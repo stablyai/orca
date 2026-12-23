@@ -19,7 +19,13 @@ export function newWorkspaceMountAdapters(
       let state: ReturnType<typeof useTarget>
       let visible = true
       const hook = hookMount(() => {
-        state = useTarget({ client, connectionId, visible })
+        state = useTarget({
+          client,
+          hostId: 'host-1',
+          executionHostId: connectionId ? `ssh:${connectionId}` : 'local',
+          connectionId,
+          visible
+        })
       })
       return {
         action(name) {
@@ -41,7 +47,7 @@ export function newWorkspaceMountAdapters(
         state: () =>
           projectObservable({
             gate: state?.sshGate,
-            detected: state?.detectedAgentIds
+            detected: state?.agentDetection.ids
           }),
         dispose: hook.unmount
       }
@@ -74,7 +80,6 @@ export function newWorkspaceMountAdapters(
           projectObservable({
             command: state?.setupCommand,
             source: state?.setupSource,
-            trust: state?.setupTrust,
             runPolicy: state?.setupRunPolicy,
             advanced: state?.showAdvanced,
             run: state?.runSetup

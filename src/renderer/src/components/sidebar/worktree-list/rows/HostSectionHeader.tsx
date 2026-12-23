@@ -3,7 +3,7 @@ import { AlertTriangle, ChevronDown, Loader2, Server, ServerOff } from 'lucide-r
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
-import { translateHostDisplayLabel } from '../../execution-host-label'
+import { translateHostDisplayLabel } from '../../../../runtime/hosts/display/execution-host-label'
 import type { HostHeaderRow } from '../../../../../../shared/sidebar-list/hosts/host-section-rows'
 import { HostSectionHeaderMenu } from './HostSectionHeaderMenu'
 import { stopRepoHeaderMenuEvent } from './header-event-guards'
@@ -114,7 +114,7 @@ export function HostSectionHeader({
         aria-expanded={!row.collapsed}
         className={cn(
           'group/host-header flex h-8 w-full cursor-pointer items-center gap-2 rounded-md border px-2 text-left transition-all',
-          onDragPointerDown && 'cursor-grab active:cursor-grabbing',
+          onDragPointerDown && 'select-none',
           isBlocked
             ? 'border-destructive/40 bg-destructive/10'
             : isDisconnected || isSuspended
@@ -122,7 +122,11 @@ export function HostSectionHeader({
               : 'border-worktree-sidebar-border bg-worktree-sidebar-accent/70',
           dragging && 'pointer-events-none opacity-0'
         )}
-        onPointerDown={onDragPointerDown}
+        onPointerDown={(event) => {
+          if (event.target instanceof Element && event.target.closest('[data-host-drag-handle]')) {
+            onDragPointerDown?.(event)
+          }
+        }}
         onClick={onToggle}
         onKeyDown={(e) => {
           if (e.key === 'Enter' || e.key === ' ') {
@@ -131,19 +135,27 @@ export function HostSectionHeader({
           }
         }}
       >
-        {row.vmState ? (
-          <VmHostIcon state={row.vmState} muted={isSuspended} />
-        ) : isDisconnected ? (
-          <ServerOff className="size-3.5 shrink-0 text-muted-foreground/80" />
-        ) : (
-          <Server className="size-3.5 shrink-0 text-muted-foreground" />
-        )}
+        <span
+          data-host-drag-handle=""
+          className={cn(
+            'inline-flex shrink-0',
+            onDragPointerDown && 'cursor-grab active:cursor-grabbing'
+          )}
+        >
+          {row.vmState ? (
+            <VmHostIcon state={row.vmState} muted={isSuspended} />
+          ) : isDisconnected ? (
+            <ServerOff className="size-3.5 shrink-0 text-muted-foreground/80" />
+          ) : (
+            <Server className="size-3.5 shrink-0 text-muted-foreground" />
+          )}
+        </span>
         {row.vmState ? null : <HostHeaderHealthIcon health={row.health} />}
         {/* Why: badge hugs the label (like repo headers) instead of floating by the hover controls. */}
         <div className="flex min-w-0 flex-1 items-center gap-1.5">
           <span
             className={cn(
-              'min-w-0 truncate text-[12px] font-semibold leading-none',
+              'min-w-0 truncate text-[12px] font-semibold leading-4',
               isDisconnected || isSuspended ? 'text-muted-foreground' : 'text-foreground'
             )}
           >
@@ -152,7 +164,7 @@ export function HostSectionHeader({
           {detail ? (
             <span
               className={cn(
-                'shrink-0 truncate text-[10px] leading-none',
+                'shrink-0 truncate text-[10px] leading-3.5',
                 detail.isWarning ? 'text-destructive' : 'text-muted-foreground/70'
               )}
             >

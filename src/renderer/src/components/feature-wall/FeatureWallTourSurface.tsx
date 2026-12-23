@@ -17,10 +17,10 @@ import type { ReviewStepId } from '../../../../shared/feature-education/explore/
 import type { FeatureWallOpenSourceTelemetry } from '../../../../shared/telemetry/schemas/telemetry-property-schemas'
 import type { FeatureWallTourDepthSummary } from '../../../../shared/feature-education/explore/feature-wall-tour-depth'
 import { track } from '@/diagnostics/telemetry/telemetry'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useFeatureWallTourSkills } from './tour/use-feature-wall-tour-skills'
 import { useActiveProjectSkillRuntime } from '@/hooks/skills/runtime/useActiveProjectSkillRuntime'
-import { usePrefersReducedMotion } from '../../hooks/usePrefersReducedMotion'
+import { usePrefersReducedMotion } from '../../hooks/theme/usePrefersReducedMotion'
 import { toFeatureWallAssetUrl, useFeatureWallAssetBaseUrl } from './tour/feature-wall-assets'
 import { useFeatureWallTaskSourcePresentation } from './setup/integrations/use-feature-wall-task-source-presentation'
 import { useFeatureWallCompletion } from './completion/use-feature-wall-completion'
@@ -34,6 +34,7 @@ import {
 import { getScreenSubmitModifierLabel } from '@/lib/keyboard/screen-submit-shortcut'
 import { useFeatureWallTourKeyboardShortcut } from './tour/use-feature-wall-tour-keyboard-shortcut'
 import { useFeatureWallTourRailKeydown } from './tour/use-feature-wall-tour-rail-keydown'
+import { appStoreActions } from '@/store/actions'
 
 type FeatureWallTourSurfaceProps = {
   isOpen: boolean
@@ -75,8 +76,8 @@ export function FeatureWallTourSurface({
           'Reopen any time from Help > Explore Orca.'
         )
       : footerTextOverride
-  const settings = useAppStore((s) => s.settings)
-  const updateSettings = useAppStore((s) => s.updateSettings)
+  const settings = useAppStoreKey('settings')
+  const updateSettings = appStoreActions.updateSettings
   const activeSkillRuntime = useActiveProjectSkillRuntime()
   const assetBaseUrl = useFeatureWallAssetBaseUrl(isOpen)
   const prefersReducedMotion = usePrefersReducedMotion()

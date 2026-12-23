@@ -1,5 +1,5 @@
 import React from 'react'
-import { Check, ChevronsUpDown, GitBranch, Star } from 'lucide-react'
+import { Check, ChevronsUpDown, GitBranch, RotateCw, Star } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
   Command,
@@ -24,13 +24,9 @@ import {
 import type { Repo } from '../../../../shared/repository/repo-types'
 import type { Worktree } from '../../../../shared/worktree/types'
 import { getRepoExecutionHostId } from '../../../../shared/execution-host/execution-host'
-import {
-  getRuntimeRepoBaseRefDefault,
-  searchRuntimeRepoBaseRefs
-} from '@/runtime/source-control/references/runtime-repo-client'
-import { isRuntimeRepoRefSearchQueryWithinLimit } from '@/runtime/source-control/references/runtime-repo-search-bounds'
+import { useCreateFromPickerRefs } from './create-from-picker-refs'
 import { useTranslate } from '@/i18n/use-translate'
-import { FilePathCursorTooltip } from '@/components/file-path-cursor-tooltip'
+import { FilePathCursorTooltip } from '@/components/file-actions/file-path-cursor-tooltip'
 
 const DEFAULT_VALUE = '__project_default__'
 
@@ -92,10 +88,9 @@ export function CreateFromPicker({
   const [open, setOpen] = React.useState(false)
   const inputRef = React.useRef<HTMLInputElement | null>(null)
   const focusFrameRef = React.useRef<number | null>(null)
-  const [defaultBaseRef, setDefaultBaseRef] = React.useState<string | null>(null)
   const [query, setQuery] = React.useState('')
-  const [searchResults, setSearchResults] = React.useState<string[]>([])
-  const [isSearching, setIsSearching] = React.useState(false)
+  const { defaultBaseRef, searchResults, isSearching, refusedWslDistro, retryStartingWslDistro } =
+    useCreateFromPickerRefs({ repoHostId, repoId, open, query })
   const listId = React.useId()
   const effectiveDefault =
     repo?.worktreeBaseRef ?? probedDefaultBranchRef(defaultBaseRef, searchResults)
@@ -104,9 +99,12 @@ export function CreateFromPicker({
     'auto.components.automations.CreateFromPicker.ef6d762538',
     'Project default'
   )
-  const selectedLabel =
-    (value ? branchRefLabel(value) : null) ||
-    (effectiveDefault ? `${branchRefLabel(effectiveDefault)} (default)` : projectDefaultLabel)
+  const defaultBranchLabel = effectiveDefault
+    ? t('auto.components.automations.CreateFromPicker.e53d306056', '{{value0}} (default)', {
+        value0: branchRefLabel(effectiveDefault)
+      })
+    : projectDefaultLabel
+  const selectedLabel = (value ? branchRefLabel(value) : null) || defaultBranchLabel
   const compactLabel = value
     ? branchRefLabel(value)
     : effectiveDefault
@@ -169,69 +167,6 @@ export function CreateFromPicker({
     },
     [focusFrameRef, setOpen]
   )
-
-  React.useEffect(() => {
-    if (!repoId || !repoHostId) {
-      return
-    }
-    let stale = false
-    setDefaultBaseRef(null)
-    void getRuntimeRepoBaseRefDefault(repoHostId, repoId)
-      .then((result) => {
-        if (!stale) {
-          setDefaultBaseRef(result.defaultBaseRef)
-        }
-      })
-      .catch(() => {
-        if (!stale) {
-          setDefaultBaseRef(null)
-        }
-      })
-    return () => {
-      stale = true
-    }
-  }, [repoHostId, repoId])
-
-  React.useEffect(() => {
-    if (!isRuntimeRepoRefSearchQueryWithinLimit(query)) {
-      setSearchResults([])
-      setIsSearching(false)
-      return
-    }
-    const trimmedQuery = query.trim()
-    // List branches on empty queries too; minimum query length would hide nondefault branches without worktrees.
-    if (!open || !repoId || !repoHostId) {
-      setSearchResults([])
-      setIsSearching(false)
-      return
-    }
-
-    let stale = false
-    setIsSearching(true)
-    const timer = window.setTimeout(() => {
-      void searchRuntimeRepoBaseRefs(repoHostId, repoId, trimmedQuery, 30)
-        .then((results) => {
-          if (!stale) {
-            setSearchResults(results)
-          }
-        })
-        .catch(() => {
-          if (!stale) {
-            setSearchResults([])
-          }
-        })
-        .finally(() => {
-          if (!stale) {
-            setIsSearching(false)
-          }
-        })
-    }, 200)
-
-    return () => {
-      stale = true
-      window.clearTimeout(timer)
-    }
-  }, [repoHostId, open, query, repoId])
 
   const compactTriggerContent = (
     <>
@@ -314,6 +249,27 @@ export function CreateFromPicker({
                 )}
               />
               <CommandList id={listId} className="max-h-72">
+                {refusedWslDistro ? (
+                  <div className="flex items-center justify-between gap-2 border-b border-border px-2 py-1.5 text-xs text-muted-foreground">
+                    <span className="min-w-0 truncate">
+                      {t(
+                        'repoBaseRefPicker.wslDistroStopped',
+                        "WSL distro '{{distro}}' is not running.",
+                        { distro: refusedWslDistro }
+                      )}
+                    </span>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="xs"
+                      className="shrink-0"
+                      onClick={retryStartingWslDistro}
+                    >
+                      <RotateCw className="size-3" />
+                      {t('repoBaseRefPicker.startAndRetry', 'Start and retry')}
+                    </Button>
+                  </div>
+                ) : null}
                 <CommandEmpty>
                   {isSearching
                     ? t(
@@ -341,18 +297,7 @@ export function CreateFromPicker({
                       )}
                     />
                     <FilePathCursorTooltip path={effectiveDefault ?? projectDefaultLabel}>
-                      <span className="min-w-0 truncate">
-                        {effectiveDefault
-                          ? t(
-                              'auto.components.automations.CreateFromPicker.e53d306056',
-                              '{{value0}} (default)',
-                              { value0: branchRefLabel(effectiveDefault) }
-                            )
-                          : t(
-                              'auto.components.automations.CreateFromPicker.ef6d762538',
-                              'Project default'
-                            )}
-                      </span>
+                      <span className="min-w-0 truncate">{defaultBranchLabel}</span>
                     </FilePathCursorTooltip>
                   </CommandItem>
                 )}

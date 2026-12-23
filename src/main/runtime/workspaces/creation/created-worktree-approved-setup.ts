@@ -9,14 +9,14 @@ import {
   getDefaultTabsLaunch,
   getEffectiveHooksFromConfig
 } from '../../../workspace-hooks/effective-hook-config'
-import { loadHooks } from '../../../workspace-hooks/hooks'
+import { loadHooksAsync } from '../../../workspace-hooks/hooks'
 import {
   checkCreatedWorktreeSetupTrust,
   defaultTabsWithCommands
 } from '../../../workspace-hooks/created-worktree-setup-trust'
 import {
   createSetupRunnerScript,
-  resolveSetupRunnerShell
+  resolveSetupRunnerShellAsync
 } from '../../../workspace-hooks/worktree-runner-script'
 import { getLocalProjectWorktreeGitOptions } from '../../../workspaces/execution-host/project-runtime-git-options'
 import type { Worktree } from '../../../../shared/worktree/types'
@@ -30,7 +30,9 @@ type ApprovedSetupRuntime = {
     options?: { matchFolders?: boolean }
   ) => Promise<Pick<Worktree, 'id' | 'repoId' | 'path' | 'displayName'>>
   requireStore: () => Pick<RuntimeStore, 'getRepo' | 'getSettings' | 'getProjectGroups'>
-  provisionManagedWorktreeTerminals: (args: WorktreeTerminalProvisioningArgs) => Promise<unknown>
+  provisionManagedWorktreeTerminals: (
+    args: WorktreeTerminalProvisioningArgs
+  ) => Promise<{ failed?: true }>
 }
 
 /**
@@ -57,7 +59,7 @@ export async function runApprovedCreatedWorktreeSetup(
   if (!repo || !hooksRoot || (isFolderRepo(repo) && !isRepoOnCatalogHost(repo))) {
     return { status: 'not_configured' }
   }
-  const yamlHooks = scopeHooksToRepoKind(repo, loadHooks(hooksRoot))
+  const yamlHooks = scopeHooksToRepoKind(repo, await loadHooksAsync(hooksRoot))
   const mismatch = checkCreatedWorktreeSetupTrust(repo, yamlHooks, 'run', { approvedSetupHash })
   if (mismatch) {
     return { status: 'mismatch', setupTrustMismatch: mismatch }
@@ -69,7 +71,7 @@ export async function runApprovedCreatedWorktreeSetup(
         hooksRoot,
         setupScript,
         storedRepo ? getLocalProjectWorktreeGitOptions(store, storedRepo) : undefined,
-        resolveSetupRunnerShell(store.getSettings()),
+        await resolveSetupRunnerShellAsync(store.getSettings()),
         yamlHooks?.setupAgentStartupPolicy,
         { worktreeId: worktree.id, displayName: worktree.displayName, workspacePath: worktree.path }
       )
@@ -79,12 +81,12 @@ export async function runApprovedCreatedWorktreeSetup(
   if (!setup && !defaultTabs) {
     return { status: 'not_configured' }
   }
-  await runtime.provisionManagedWorktreeTerminals({
+  const provisioned = await runtime.provisionManagedWorktreeTerminals({
     worktreeSelector: `id:${worktree.id}`,
     worktreeId: worktree.id,
     worktreePath: worktree.path,
     ...(setup ? { setup: { ...setup, ...(group ? { cwd: hooksRoot } : {}) } } : {}),
-    ...(defaultTabs ? { defaultTabs } : {}),
+    ...(defaultTabs ? { defaultTabs, defaultTabsBesideExisting: true as const } : {}),
     hasStartupTerminal: true,
     setupCommandPlatform: getSetupRunnerCommandPlatformForPath(
       setup?.runnerScriptPath ?? '',
@@ -92,5 +94,9 @@ export async function runApprovedCreatedWorktreeSetup(
     ),
     ...options
   })
+  if (provisioned.failed) {
+    // An error reaches every client's existing failure handling; a new status would be ignored by older ones.
+    throw new Error('Could not start the approved setup commands in this workspace.')
+  }
   return { status: 'started' }
 }

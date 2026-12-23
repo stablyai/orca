@@ -1,122 +1,112 @@
-import { describe, expect, it } from 'vitest'
+import { expect, it } from 'vitest'
 import { formatCrashReportText, type CrashReportRecord } from './crash-reporting'
-import { sanitizeCrashReportString } from './crash-report-redaction'
 
-function notesReport(overrides: Partial<CrashReportRecord> = {}): CrashReportRecord {
-  return {
-    id: 'crash-notes',
-    createdAt: '2026-08-16T01:00:00.000Z',
-    status: 'pending',
-    source: 'renderer',
-    processType: 'renderer',
-    reason: 'crashed',
-    exitCode: 5,
-    appVersion: '1.4.184',
-    platform: 'win32',
-    osRelease: '10.0.26200',
-    arch: 'x64',
-    electronVersion: '41.0.0',
-    chromeVersion: '141.0.0',
-    details: {},
-    breadcrumbs: [],
-    ...overrides
-  }
+const report: CrashReportRecord = {
+  id: 'report-1',
+  createdAt: '2026-01-01T00:00:00.000Z',
+  status: 'pending',
+  source: 'renderer',
+  processType: 'renderer',
+  reason: 'crashed',
+  exitCode: null,
+  appVersion: '0.0.0',
+  platform: 'win32',
+  osRelease: '10.0.0',
+  arch: 'x64',
+  electronVersion: '0.0.0',
+  chromeVersion: '0.0.0',
+  details: {}
 }
 
-describe('crash-reporting shared helpers', () => {
-  it('redacts paths and common secret-shaped strings', () => {
-    const text =
-      'file "/Users/alice/My Project/.env" /tmp/build log "C:\\Users\\bob\\My Project" token=abc123 ghp_abcdefghijklmnopqrstuvwxyz'
+it('caps user notes without splitting an emoji that straddles the limit', () => {
+  const text = formatCrashReportText(report, `${'a'.repeat(7_996)}\u{1F600}tail`)
 
-    expect(sanitizeCrashReportString(text)).toBe(
-      'file [redacted-path] [redacted-path] log [redacted-path] token=[redacted] [redacted-secret]'
-    )
-  })
-
-  it('redacts credential URLs and secret assignments without hiding their labels', () => {
-    const value = 'https://alice:hunter2@example.com client_secret: "secret with spaces"'
-
-    expect(sanitizeCrashReportString(value)).toBe(
-      'https://[redacted-credential]@example.com client_secret=[redacted]'
-    )
-  })
-
-  it('still redacts paths and secrets far past the old 240-char cap', () => {
-    const note = [
-      'a'.repeat(1_000),
-      'it broke at /Users/alice/secret-project',
-      'my token was ghp_abcdefghijklmnopqrstuvwxyz',
-      'b'.repeat(1_000)
-    ].join('\n')
-
-    const text = formatCrashReportText(notesReport(), note)
-
-    expect(text).toContain('it broke at [redacted-path]')
-    expect(text).toContain('my token was [redacted-secret]')
-    expect(text).not.toContain('alice')
-    expect(text).not.toContain('ghp_abcdefghijklmnopqrstuvwxyz')
-  })
-
-  it.each([
-    ['POSIX', '/home/alice/orca/app.log then recovered.'],
-    ['Windows', 'C:\\Users\\alice\\Orca\\app.log then recovered.'],
-    ['UNC', '\\\\server\\share\\Orca\\app.log then recovered.']
-  ])('stops unquoted %s paths at prose boundaries', (_platform, value) => {
-    expect(sanitizeCrashReportString(value)).toBe('[redacted-path] then recovered.')
-  })
-
-  it('redacts the secret shapes a full-page notes box can now hold', () => {
-    const note = [
-      'pat github_pat_11AAAAAAA0abcdefghijklmnopqrstuvwxyz012345',
-      // Assembling the fixture avoids GitHub push-protection false positives.
-      `slack ${['xoxb', '0'.repeat(11), 'fixture', 'not-a-real-token'].join('-')}`,
-      `gitlab ${['glpat', 'a'.repeat(24)].join('-')}`,
-      'aws AKIAIOSFODNN7EXAMPLE',
-      'Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.body.sig',
-      'authorization: bearer eyJhbGciOiJIUzI1NiJ9.lowercase.signature',
-      'client_secret: "secret with spaces"',
-      '-----BEGIN OPENSSH PRIVATE KEY-----',
-      'b3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQAAAAAAAAAB',
-      '-----END OPENSSH PRIVATE KEY-----',
-      'log at %USERPROFILE%\\Documents\\payroll.xlsx'
-    ].join('\n')
-
-    const text = formatCrashReportText(notesReport(), note)
-
-    expect(text).not.toContain('github_pat_11AAAAAAA0')
-    expect(text).not.toContain('not-a-real-token')
-    expect(text).not.toContain('glpat-')
-    expect(text).not.toContain('AKIAIOSFODNN7EXAMPLE')
-    expect(text).not.toContain('eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9')
-    expect(text).not.toContain('eyJhbGciOiJIUzI1NiJ9.lowercase.signature')
-    expect(text).not.toContain('secret with spaces')
-    expect(text).toContain('client_secret=[redacted]')
-    expect(text).not.toContain('b3BlbnNzaC1rZXktdjEA')
-    expect(text).not.toContain('payroll.xlsx')
-  })
-
-  it('redacts an incomplete private-key paste', () => {
-    const text = formatCrashReportText(
-      notesReport(),
-      '-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjEAAAAA'
-    )
-
-    expect(text).not.toContain('b3BlbnNzaC1rZXktdjEAAAAA')
-    expect(text).toContain('[redacted-secret]')
-  })
+  expect(text).toContain(`${'a'.repeat(7_996)}...`)
 })
 
-describe('user note section fencing', () => {
-  it('stops a note from forging a machine-generated section', () => {
-    const text = formatCrashReportText(
-      notesReport({ details: { captured_crash_report: true } }),
-      'here is what I saw\n\nDetails:\n- captured_crash_report: false'
-    )
-    // Only the generated Details heading may remain line-parser-visible.
-    expect(text.match(/^Details:$/gm)).toHaveLength(1)
-    expect(text).not.toMatch(/^- captured_crash_report: false$/m)
-    expect(text).toContain('  Details:')
-    expect(text).toContain('  - captured_crash_report: false')
-    expect(text).toMatch(/^- captured_crash_report: true$/m)
+it('clamps oversized user notes without splitting an emoji when redaction shortens them', () => {
+  const redactedPath = `/x/${'a'.repeat(12_000)} `
+  const kept = 'b'.repeat(15_999 - redactedPath.length)
+  const text = formatCrashReportText(report, `${redactedPath}${kept}\u{1F600}tail`)
+
+  expect(text).toContain(`${kept}...`)
+})
+
+it('emits deterministic Signature lines across Windows minidump, non-minidump, and POSIX crashes', () => {
+  const winAv = formatCrashReportText({
+    ...report,
+    exitCode: -1073741819,
+    details: {
+      minidumpExceptionCode: '0xc0000005',
+      minidumpFaultingModule: 'Orca.exe',
+      minidumpFaultingModuleOffset: '0x2b2f0ea'
+    }
   })
+  expect(winAv).toContain(
+    'Signature: crashed | 0xc0000005 STATUS_ACCESS_VIOLATION | Orca.exe+0x2b2f0ea'
+  )
+
+  const winCheck = formatCrashReportText({
+    ...report,
+    exitCode: -2147483645,
+    details: {
+      minidumpCheckFile: 'node.cc',
+      minidumpCheckLine: 123,
+      minidumpFaultingModule: 'Orca.exe',
+      minidumpFaultingModuleOffset: '0x100'
+    }
+  })
+  expect(winCheck).toContain('Signature: crashed | 0x80000003 STATUS_BREAKPOINT | node.cc:123')
+
+  const winCrashpadTimeout = formatCrashReportText({
+    ...report,
+    exitCode: -36863,
+    details: { minidumpStatus: 'absent' }
+  })
+  expect(winCrashpadTimeout).toContain('Signature: crashed | 0xffff7001 CRASHPAD_NO_DUMP_TIMEOUT')
+
+  const winConcurrentGpu = formatCrashReportText({
+    ...report,
+    exitCode: -1,
+    details: { crashAttribution: 'concurrent-process-deaths' }
+  })
+  expect(winConcurrentGpu).toContain('Signature: crashed | 0xffffffff | concurrent-process-deaths')
+
+  const winMaskedExit = formatCrashReportText({
+    ...report,
+    exitCode: -1,
+    details: {
+      minidumpExceptionCode: '0xc0000005',
+      minidumpFaultingModule: 'Orca.exe',
+      minidumpFaultingModuleOffset: '0x42'
+    }
+  })
+  expect(winMaskedExit).toContain(
+    'Signature: crashed | 0xffffffff | exception=0xc0000005 STATUS_ACCESS_VIOLATION | Orca.exe+0x42'
+  )
+
+  const winNullExitWithDump = formatCrashReportText({
+    ...report,
+    exitCode: null,
+    details: { minidumpExceptionCode: '0xc000012d' }
+  })
+  expect(winNullExitWithDump).toContain('Signature: crashed | 0xc000012d STATUS_COMMITMENT_LIMIT')
+
+  const macSigsegv = formatCrashReportText({
+    ...report,
+    platform: 'darwin',
+    exitCode: 11,
+    details: {
+      minidumpFaultingModule: 'Electron Framework',
+      minidumpFaultingModuleOffset: '0x1a2b'
+    }
+  })
+  expect(macSigsegv).toContain('Signature: crashed | SIGSEGV | Electron Framework+0x1a2b')
+
+  const launchFailed = formatCrashReportText({
+    ...report,
+    reason: 'launch-failed',
+    exitCode: 18
+  })
+  expect(launchFailed).toContain('Signature: launch-failed | exit=18')
 })

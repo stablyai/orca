@@ -9,7 +9,8 @@ import { SettingsRow } from '../../form-controls/SettingsFormControls'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import type { SettingsHostScope } from '../../host-scope/settings-host-scope'
 import { readTerminalLimit, saveTerminalLimit } from './terminal-limit-transport'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { useRuntimeHostStatusSelector } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { getRuntimeEnvironmentConnectionGeneration } from '@/store/slices/runtime-status/runtime-status-connection-generation'
 import {
   captureHostIdentityFence,
@@ -23,19 +24,20 @@ import { getTerminalLimitSearchKeywords } from '../platform/terminal-advanced-pl
 
 export function TerminalLimitSetting({ scope }: { scope: SettingsHostScope }): React.JSX.Element {
   const environmentId = scope.target.kind === 'environment' ? scope.target.environmentId : null
-  const revision = useAppStore((state) => {
-    const host = state.runtimeEnvironments.find((item) => item.id === environmentId)
-    const pairing = host?.pairingRevision ?? host?.createdAt ?? 0
-    const connection = environmentId ? getRuntimeEnvironmentConnectionGeneration(environmentId) : 0
-    const contactEpoch =
-      state.runtimeStatusByEnvironmentId.get(environmentId ?? '')?.hostContactEpoch ?? 0
-    return `${pairing}:${connection}:${contactEpoch}`
+  const pairing = useAppStoreKey('runtimeEnvironments', (runtimeEnvironments) => {
+    const host = runtimeEnvironments.find((item) => item.id === environmentId)
+    return host?.pairingRevision ?? host?.createdAt ?? 0
   })
-  const contacted = useAppStore(
-    (state) =>
-      environmentId === null ||
-      runtimeHostContactForEntry(state.runtimeStatusByEnvironmentId.get(environmentId)).verdict ===
-        'live'
+  // The connection generation advances with this host's status writes, so it is read with its entry.
+  const contact = useRuntimeHostStatusSelector(
+    environmentId,
+    (entry) =>
+      `${environmentId ? getRuntimeEnvironmentConnectionGeneration(environmentId) : 0}:${entry?.hostContactEpoch ?? 0}`
+  )
+  const revision = `${pairing}:${contact}`
+  const contacted = useRuntimeHostStatusSelector(
+    environmentId,
+    (entry) => environmentId === null || runtimeHostContactForEntry(entry).verdict === 'live'
   )
   const available = scope.available && contacted
   return (
@@ -174,6 +176,7 @@ function TerminalLimitField({ scope }: { scope: SettingsHostScope }): React.JSX.
     >
       <SettingsRow
         alignTop
+        className="[&>div:first-child]:basis-48"
         label={label}
         labelId="terminal-running-limit-label"
         description={
@@ -199,6 +202,14 @@ function TerminalLimitField({ scope }: { scope: SettingsHostScope }): React.JSX.
                 'Shared with other terminal apps. This is total capacity, not free slots.'
               )}
             </span>
+            {status?.deferred && status.editable ? (
+              <span className="mt-2 block">
+                {t(
+                  'settings.terminal.limit.deferred',
+                  'Changing this limit starts the terminal daemon.'
+                )}
+              </span>
+            ) : null}
             {unavailable ? <span className="mt-2 block">{unavailable}</span> : null}
             {status?.savedUnreadable && !failed ? (
               <span className="mt-2 block" role="status">
@@ -243,10 +254,7 @@ function TerminalLimitField({ scope }: { scope: SettingsHostScope }): React.JSX.
               placeholder={status === undefined && !failed ? '…' : '—'}
               value={draft ?? (status ? String(status.maxTerminals) : '')}
               onChange={(event) => {
-                const raw = event.target.value
-                setDraft(
-                  raw === '' ? '' : String(Math.max(1, Math.min(maximum, Math.trunc(Number(raw)))))
-                )
+                setDraft(event.target.value)
                 setFailed(false)
               }}
               onBlur={() => void commit()}

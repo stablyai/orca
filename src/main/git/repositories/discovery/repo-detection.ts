@@ -1,13 +1,20 @@
 import { existsSync, statSync } from 'node:fs'
-import { basename, dirname, resolve } from 'node:path'
+import { basename, dirname, parse, resolve } from 'node:path'
 import { normalizeRuntimePathSeparators } from '../../../../shared/file-access/cross-platform-path'
-import { parseWslUncPath, toWindowsWslPath } from '../../../../shared/file-access/wsl-paths'
+import {
+  isWslUncPath,
+  parseWslUncPath,
+  toWindowsWslPath
+} from '../../../../shared/file-access/wsl-paths'
 import { scanGitMarkerSync } from './repo-git-marker-scan'
 import { resolveRealPathSync } from '../../../../shared/file-access/real-path-sync'
+import { extractExecError } from '../../command-runner/process-capture/exec-error'
+import { localGitRuntimeDistro } from '../../command-runner/host-routing/local-git-runtime-route'
 import {
   gitRepoOutput,
+  readGitPathOutput,
+  readGitWorktreeRootCommands,
   runGitRepoCommands,
-  runGitRepoCommandsSync,
   type GitRepoCommands
 } from './repo-detection-command'
 
@@ -17,33 +24,47 @@ type GitRepoProbe = {
   insideWorkTree?: boolean
   gitDir?: string
   commonDir?: string
+  ownershipError?: string
+  /** Why Git failed, for the marker-fallback warning. */
+  gitError?: string
 }
 
-export type GitRepoRegistrationInfo = {
+export type GitRepoAccess = {
   isRepo: boolean
+  /** Git's safe.directory refusal; registering anyway would persist a project with no worktrees. */
+  ownershipError?: string
+}
+
+export type GitRepoRegistrationInfo = GitRepoAccess & {
   rootPath: string
+  /** Git toplevel of the main checkout when the path is a linked worktree. */
   mainRepoPath: string | null
 }
 
 let warnedMarkerFallbackThisSession = false
 
-function* isGitRepoCommands(path: string): GitRepoCommands<boolean> {
+function* inspectGitRepoAccessCommands(path: string): GitRepoCommands<GitRepoAccess> {
   try {
     if (!statSync(path, { throwIfNoEntry: false })?.isDirectory()) {
-      return false
+      return { isRepo: false }
     }
   } catch {
-    return false
+    return { isRepo: false }
   }
 
-  return isGitRepoFromProbe(path, (yield* probeGitRepo(path)).result)
+  const probe = yield* probeGitRepo(path)
+  return { isRepo: isGitRepoFromProbe(path, probe), ownershipError: probe.ownershipError }
 }
 
-function isGitRepoFromProbe(path: string, result: GitRepoProbeResult): boolean {
+function isGitRepoFromProbe(
+  path: string,
+  { result, ownershipError, gitError }: GitRepoProbe
+): boolean {
   if (result === 'repo') {
     return true
   }
-  if (result === 'not-repo') {
+  // Why: the .git marker would accept a repo Git refuses to operate on.
+  if (result === 'not-repo' || ownershipError) {
     return false
   }
 
@@ -51,7 +72,8 @@ function isGitRepoFromProbe(path: string, result: GitRepoProbeResult): boolean {
   if (markerScan.status === 'valid' && !warnedMarkerFallbackThisSession) {
     warnedMarkerFallbackThisSession = true
     console.warn('[isGitRepo] git rev-parse could not confirm repo; accepted via .git marker', {
-      path
+      path,
+      gitError
     })
   }
   return markerScan.status === 'valid'
@@ -83,9 +105,25 @@ function* probeGitRepo(path: string, includeLocation = false): GitRepoCommands<G
         ? yield* readGitRepoDirectories(path)
         : { gitDir, commonDir }
     return { result, insideWorkTree: insideWorkTree === 'true', ...location }
-  } catch {
-    return { result: 'indeterminate' }
+  } catch (error) {
+    return {
+      result: 'indeterminate',
+      ownershipError: readGitOwnershipError(path, error),
+      gitError: extractExecError(error).stderr
+    }
   }
+}
+
+function readGitOwnershipError(path: string, error: unknown): string | undefined {
+  // Why: detection runs host Git, but a folder whose Git runs in WSL may be trusted by that distro.
+  if (isWslUncPath(path) || localGitRuntimeDistro(path)) {
+    return undefined
+  }
+  const { stderr } = extractExecError(error)
+  const fatal = /^fatal: /m.exec(stderr)
+  const message = fatal ? stderr.slice(fatal.index + fatal[0].length).trimEnd() : ''
+  // Current "dubious ownership" and 2022 "unsafe repository" refusals both end with this command.
+  return message.includes('git config --global --add safe.directory') ? `Git ${message}` : undefined
 }
 
 function* inspectGitRepoForRegistrationCommands(
@@ -99,7 +137,7 @@ function* inspectGitRepoForRegistrationCommands(
     return { isRepo: false, rootPath: path, mainRepoPath: null }
   }
   const probe = yield* probeGitRepo(path)
-  const isRepo = isGitRepoFromProbe(path, probe.result)
+  const isRepo = isGitRepoFromProbe(path, probe)
   let rootPath = path
   let mainRepoPath: string | null = null
   if (isRepo && probe.insideWorkTree) {
@@ -130,48 +168,47 @@ function* inspectGitRepoForRegistrationCommands(
               }
         if (location.toplevel) {
           rootPath = normalizeGitRepoRootForInputPath(path, location.toplevel)
-          mainRepoPath = mainRepoPathFromProbe(path, {
+          const mainCheckout = mainRepoPathFromProbe(path, {
             result: 'repo',
             insideWorkTree: true,
             ...location
           })
+          mainRepoPath = mainCheckout
+            ? yield* getGitRepoRootCommands(mainCheckout, { outsideWorkTree: true })
+            : null
         } else {
           rootPath = rootPathFromMarker(path)
         }
       } else {
         rootPath = rootPathFromMarker(path)
       }
-    } catch {
+    } catch (error) {
+      console.warn('[isGitRepo] git could not resolve the repo root; using .git marker root', {
+        path,
+        error: extractExecError(error).stderr
+      })
       rootPath = rootPathFromMarker(path)
     }
   } else if (isRepo) {
     rootPath = rootPathFromMarker(path)
   }
-  return { isRepo, rootPath, mainRepoPath }
+  return { isRepo, ownershipError: probe.ownershipError, rootPath, mainRepoPath }
 }
 
-function* getGitRepoRootCommands(path: string): GitRepoCommands<string> {
+function* getGitRepoRootCommands(
+  path: string,
+  options?: { outsideWorkTree?: boolean }
+): GitRepoCommands<string> {
   try {
     if (!existsSync(path) || !statSync(path).isDirectory()) {
       return path
     }
-    // A bare repo has no toplevel; keep its marker fallback separate from the boolean probes.
-    const output = yield* gitRepoOutput(['rev-parse', '--is-inside-work-tree', '--show-toplevel'], {
-      cwd: path
-    })
-    const firstNewline = output.indexOf('\n')
-    if (firstNewline !== -1 && output.slice(0, firstNewline).trim() === 'true') {
-      const toplevel = readGitPathOutput(output.slice(firstNewline + 1))
-      if (toplevel) {
-        return normalizeGitRepoRootForInputPath(path, toplevel)
-      }
+    const root = yield* readGitWorktreeRootCommands(path, options)
+    if (root) {
+      return normalizeGitRepoRootForInputPath(path, root)
     }
   } catch {}
   return rootPathFromMarker(path)
-}
-
-function readGitPathOutput(output: string): string {
-  return output.endsWith('\n') ? output.slice(0, -1) : output
 }
 
 function* readGitRepoDirectories(
@@ -187,27 +224,22 @@ function* readGitRepoDirectories(
 
 function rootPathFromMarker(path: string): string {
   const markerScan = scanGitMarkerSync(path)
-  if (markerScan.status === 'valid') {
-    return normalizeGitRepoRootForInputPath(path, markerScan.rootPath)
+  let root = markerScan.status === 'valid' ? markerScan.rootPath : path
+  // Why: Git reports long names, so an 8.3 root (C:\Users\RUNNER~1) never matches later long-form paths.
+  if (process.platform === 'win32' && root.includes('~') && !isWslUncPath(root)) {
+    const longRoot = canonicalizeGitDirPath(root)
+    // realpath also unwraps subst and mapped drives; keep the drive the user picked.
+    root = pathRoot(longRoot) === pathRoot(root) ? longRoot : root
   }
-  return path
+  return markerScan.status === 'valid' ? normalizeGitRepoRootForInputPath(path, root) : root
+}
+
+function pathRoot(path: string): string {
+  return parse(normalizeRuntimePathSeparators(path)).root.toLowerCase()
 }
 
 function canonicalizeGitDirPath(path: string): string {
   return resolveRealPathSync(path) ?? path
-}
-
-/** Return the main-checkout path only when `path` is a linked worktree. */
-function* getLinkedWorktreeMainRepoRootCommands(path: string): GitRepoCommands<string | null> {
-  try {
-    if (!statSync(path, { throwIfNoEntry: false })?.isDirectory()) {
-      return null
-    }
-    const mainRepoPath = mainRepoPathFromProbe(path, yield* probeGitRepo(path, true))
-    return mainRepoPath ? yield* getGitRepoRootCommands(mainRepoPath) : null
-  } catch {
-    return null
-  }
 }
 
 function mainRepoPathFromProbe(path: string, probe: GitRepoProbe): string | null {
@@ -234,30 +266,14 @@ export function normalizeGitRepoRootForInputPath(inputPath: string, rootPath: st
   return process.platform === 'win32' ? normalizeRuntimePathSeparators(rootPath) : rootPath
 }
 
-export function isGitRepo(path: string): boolean {
-  return runGitRepoCommandsSync(isGitRepoCommands(path))
-}
-
-export function isGitRepoAsync(path: string): Promise<boolean> {
-  return runGitRepoCommands(isGitRepoCommands(path))
-}
-
-export function inspectGitRepoForRegistration(path: string): GitRepoRegistrationInfo {
-  return runGitRepoCommandsSync(inspectGitRepoForRegistrationCommands(path))
+export function inspectGitRepoAccessAsync(path: string): Promise<GitRepoAccess> {
+  return runGitRepoCommands(inspectGitRepoAccessCommands(path))
 }
 
 export function inspectGitRepoForRegistrationAsync(path: string): Promise<GitRepoRegistrationInfo> {
   return runGitRepoCommands(inspectGitRepoForRegistrationCommands(path))
 }
 
-export function getGitRepoRoot(path: string): string {
-  return runGitRepoCommandsSync(getGitRepoRootCommands(path))
-}
-
 export function getGitRepoRootAsync(path: string): Promise<string> {
   return runGitRepoCommands(getGitRepoRootCommands(path))
-}
-
-export function getLinkedWorktreeMainRepoRoot(path: string): string | null {
-  return runGitRepoCommandsSync(getLinkedWorktreeMainRepoRootCommands(path))
 }

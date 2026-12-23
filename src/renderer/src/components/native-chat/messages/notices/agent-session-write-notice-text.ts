@@ -67,6 +67,11 @@ const SENTENCES: Record<AgentSessionWriteNoticeSentence, () => string> = {
     translate('components.native-chat.writeNotice.historyUnusable', COPY.historyUnusable),
   historyUnavailable: () =>
     translate('components.native-chat.writeNotice.historyUnavailable', COPY.historyUnavailable),
+  diskFull: () => translate('components.native-chat.writeNotice.diskFull', COPY.diskFull),
+  freeDiskSpace: () =>
+    translate('components.native-chat.writeNotice.freeDiskSpace', COPY.freeDiskSpace),
+  savedInOtherFolder: () =>
+    translate('components.native-chat.writeNotice.savedInOtherFolder', COPY.savedInOtherFolder),
   savedByNewerOrca: () =>
     translate('components.native-chat.writeNotice.savedByNewerOrca', COPY.savedByNewerOrca),
   updateOrcaToKeepUsing: () =>
@@ -124,6 +129,10 @@ const SENTENCES: Record<AgentSessionWriteNoticeSentence, () => string> = {
       'components.native-chat.writeNotice.waitForBackgroundTasks',
       COPY.waitForBackgroundTasks
     ),
+  workerTaskOpen: () =>
+    translate('components.native-chat.writeNotice.workerTaskOpen', COPY.workerTaskOpen),
+  waitForWorkerTask: () =>
+    translate('components.native-chat.writeNotice.waitForWorkerTask', COPY.waitForWorkerTask),
   messagesUnsettled: () =>
     translate('components.native-chat.writeNotice.messagesUnsettled', COPY.messagesUnsettled),
   settleEarlierMessage: () =>
@@ -156,8 +165,14 @@ const SENTENCES: Record<AgentSessionWriteNoticeSentence, () => string> = {
     translate('components.native-chat.writeNotice.shortenMessage', COPY.shortenMessage),
   optionRejected: () =>
     translate('components.native-chat.writeNotice.optionRejected', COPY.optionRejected),
+  pickDropsApprovals: () =>
+    translate('components.native-chat.writeNotice.pickDropsApprovals', COPY.pickDropsApprovals),
+  pickUnavailable: () =>
+    translate('components.native-chat.writeNotice.pickUnavailable', COPY.pickUnavailable),
   goalsUnsupported: () =>
     translate('components.native-chat.writeNotice.goalsUnsupported', COPY.goalsUnsupported),
+  goalsDisabled: () =>
+    translate('components.native-chat.writeNotice.goalsDisabled', COPY.goalsDisabled),
   agentRefused: () =>
     translate('components.native-chat.writeNotice.agentRefused', COPY.agentRefused),
   ownerUnproven: () =>

@@ -4,6 +4,9 @@ import type { LinearIssueWriteRecord } from './linear-issue-write-support'
 export type LinearIssueListOptions = {
   teamId?: string
   attributeFilter?: LinearIssueAttributeFilter | null
+  /** Skip description and labels when the caller only returns summaries. */
+  summaryOnly?: boolean
+  signal?: AbortSignal
 }
 
 export type LinearIssueNode = {
@@ -16,6 +19,7 @@ export type LinearIssueNode = {
   dueDate?: string | null
   estimate?: number | null
   priority: number
+  createdAt?: string | null
   updatedAt: string
   labelIds?: string[] | null
   state?: {
@@ -69,18 +73,16 @@ export type LinearIssuePageRequest = {
 export type LinearIssueConnectionLoader = (
   page: LinearIssuePageRequest
 ) => Promise<LinearIssueConnection | null | undefined>
-export const LINEAR_ISSUE_NODE_FIELDS = `
+const LINEAR_ISSUE_SUMMARY_FIELDS = `
   id
   identifier
   title
-  branchName
-  description
   url
   dueDate
   priority
   estimate
+  createdAt
   updatedAt
-  labelIds
   state {
     name
     type
@@ -102,11 +104,30 @@ export const LINEAR_ISSUE_NODE_FIELDS = `
     displayName
     avatarUrl
   }
+`
+
+const LINEAR_ISSUE_EXTRA_FIELDS = `
+  branchName
+  description
+  labelIds
   labels(first: 50) {
     nodes {
       id
       name
     }
+  }
+`
+
+export const LINEAR_ISSUE_NODE_FIELDS = `
+  ${LINEAR_ISSUE_SUMMARY_FIELDS}
+  ${LINEAR_ISSUE_EXTRA_FIELDS}
+`
+
+// Why: agent listings read every page, so they skip the heavy fields they never return.
+const LINEAR_ISSUE_LIST_FIELDS = `
+  ${LINEAR_ISSUE_SUMMARY_FIELDS}
+  ... @include(if: $detail) {
+    ${LINEAR_ISSUE_EXTRA_FIELDS}
   }
 `
 
@@ -125,11 +146,12 @@ export const ALL_ISSUES_QUERY = `
     $first: Int,
     $after: String,
     $filter: IssueFilter,
-    $orderBy: PaginationOrderBy
+    $orderBy: PaginationOrderBy,
+    $detail: Boolean = true
   ) {
     issues(first: $first, after: $after, filter: $filter, orderBy: $orderBy) {
       nodes {
-        ${LINEAR_ISSUE_NODE_FIELDS}
+        ${LINEAR_ISSUE_LIST_FIELDS}
       }
       pageInfo {
         hasNextPage
@@ -144,12 +166,13 @@ export const VIEWER_ASSIGNED_ISSUES_QUERY = `
     $first: Int,
     $after: String,
     $filter: IssueFilter,
-    $orderBy: PaginationOrderBy
+    $orderBy: PaginationOrderBy,
+    $detail: Boolean = true
   ) {
     viewer {
       assignedIssues(first: $first, after: $after, filter: $filter, orderBy: $orderBy) {
         nodes {
-          ${LINEAR_ISSUE_NODE_FIELDS}
+          ${LINEAR_ISSUE_LIST_FIELDS}
         }
         pageInfo {
           hasNextPage
@@ -165,12 +188,13 @@ export const VIEWER_CREATED_ISSUES_QUERY = `
     $first: Int,
     $after: String,
     $filter: IssueFilter,
-    $orderBy: PaginationOrderBy
+    $orderBy: PaginationOrderBy,
+    $detail: Boolean = true
   ) {
     viewer {
       createdIssues(first: $first, after: $after, filter: $filter, orderBy: $orderBy) {
         nodes {
-          ${LINEAR_ISSUE_NODE_FIELDS}
+          ${LINEAR_ISSUE_LIST_FIELDS}
         }
         pageInfo {
           hasNextPage
@@ -230,11 +254,11 @@ export const ATTACHMENT_BY_UUID_QUERY = `
   }
 `
 
-// Fetch authors with comments to avoid SDK per-author requests holding the shared concurrency slot; retain its 50-comment page size.
+// Fetch authors with comments to avoid SDK per-author requests holding the shared concurrency slot.
 export const ISSUE_COMMENTS_QUERY = `
-  query OrcaLinearIssueComments($id: String!) {
+  query OrcaLinearIssueComments($id: String!, $first: Int, $after: String) {
     issue(id: $id) {
-      comments(first: 50) {
+      comments(first: $first, after: $after) {
         nodes {
           id
           body
@@ -244,6 +268,7 @@ export const ISSUE_COMMENTS_QUERY = `
             avatarUrl
           }
         }
+        pageInfo { hasNextPage endCursor }
       }
     }
   }
@@ -287,6 +312,7 @@ export type LinearIssueCommentsResponse = {
             user?: { displayName?: string | null; avatarUrl?: string | null } | null
           }[]
         | null
+      pageInfo?: { hasNextPage?: boolean | null; endCursor?: string | null } | null
     } | null
   } | null
 }

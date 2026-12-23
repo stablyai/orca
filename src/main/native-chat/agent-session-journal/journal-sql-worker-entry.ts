@@ -1,23 +1,29 @@
 import { JournalForkStages } from './journal-fork-stages'
-import { JOURNAL_ASYNC_QUESTION_INDEXES } from './database/journal-async-question-index'
-import { mkdirSync } from 'node:fs'
-import { dirname } from 'node:path'
+import { createJournalDeferredIndexController } from './database/journal-deferred-indexes'
 import { parentPort, workerData } from 'node:worker_threads'
 import type Database from '../../sqlite/sync-database'
-import {
-  initializeJournalDomainDatabase,
-  journalDomainDatabasePath,
-  openJournalDomainDatabase
-} from './database/journal-domain-database'
+import type { JournalLegacyCustody } from './database/journal-legacy-custody'
 import { JournalCheckpointOwner } from './database/journal-checkpoint-owner'
-import { JournalSqlBatch, JournalSqlBatchError } from './journal-sql-batch'
+import { journalWalWriterRelief } from './database/journal-wal-writer-relief'
+import { JournalSqlBatch } from './journal-sql-batch'
 import { JournalSqlCommand } from './journal-sql-command'
-import { takeJournalSqlReadyBatch } from './journal-sql-ready-batch'
-import { applyJournalWriterEffect } from './journal-writer-effects'
+import type { JournalSqlWriteContext, JournalSqlWriteRequest } from './journal-sql-write-request'
+import {
+  journalDestinationMatches,
+  openJournalSqlWorkerDatabase,
+  runJournalSqlWorkerWrites
+} from './journal-sql-worker-writes'
 import { journalSqlFailure } from './journal-sql-failure'
 import type { JournalSqlRequest, JournalSqlResponse } from './journal-sql-protocol'
-import { assertJournalWritable } from './writing/journal-write-guards'
-import { applyJournalSqlMaintenance } from './journal-sql-maintenance'
+import { tryFoldJournalTextTails } from './journal-text-tail'
+import { installWorkerSendLedger } from '../../worker-threads/worker-send-ledger'
+import { JournalSqlQueueClock } from './journal-sql-writer-timing'
+import { JournalSqlWriterQueue } from './journal-sql-writer-queue'
+import { SqliteIdleShrinkTimer } from '../../sqlite/row-cache/sqlite-idle-shrink-timer'
+import { setJournalStoredOutputWrites, settleJournalLazyOutputs } from './journal-stored-output'
+import { setJournalTextTailWrites } from './journal-text-tail-writes'
+
+installWorkerSendLedger('orca-journal-sql-writer')
 
 if (
   !parentPort ||
@@ -29,37 +35,54 @@ if (
 }
 const port = parentPort
 const stateDirectory: string = workerData.stateDirectory
+setJournalStoredOutputWrites(workerData.storedOutputWrites !== false)
+setJournalTextTailWrites(workerData.textTailWrites !== false)
+const CONTROL_COMMANDS = new Set([
+  'close',
+  'promote',
+  'stored-output-writes',
+  'text-tail-writes',
+  'start-deferred-indexes'
+])
 let db: Database.Database | undefined
 let batch: JournalSqlBatch | undefined
 let commands: JournalSqlCommand | undefined
 let forks: JournalForkStages | undefined
 let checkpoint: JournalCheckpointOwner | undefined
 let checkpointClosing: Promise<void> | undefined
+let destinationMain: string | undefined
+let legacyCustody: JournalLegacyCustody | undefined
 let readOnly = true
 let fault: unknown
 let closing = false
 let scheduled = false
-const queue: JournalSqlRequest[] = []
+const deferredIndexes = createJournalDeferredIndexController()
+const idleShrink = new SqliteIdleShrinkTimer()
+const queue = new JournalSqlWriterQueue()
+const clock = new JournalSqlQueueClock()
 
 async function open(): Promise<void> {
   try {
-    mkdirSync(dirname(workerData.filename), { recursive: true })
-    if (workerData.filename === journalDomainDatabasePath(stateDirectory)) {
-      await initializeJournalDomainDatabase(stateDirectory)
-    }
-    const opened = openJournalDomainDatabase(workerData.filename)
+    const opened = await openJournalSqlWorkerDatabase(
+      workerData.filename,
+      stateDirectory,
+      workerData.measureWriteVolume,
+      workerData.initialized === true
+    )
     db = opened.db
+    destinationMain = opened.destinationMain
     readOnly = opened.readOnly
-    if (!readOnly) {
-      db.exec(JOURNAL_ASYNC_QUESTION_INDEXES)
-    }
+    legacyCustody = opened.legacyCustody
     forks = new JournalForkStages(db, stateDirectory)
     commands = new JournalSqlCommand(db, stateDirectory, forks)
     if (!readOnly) {
-      checkpoint = new JournalCheckpointOwner(db, workerData.filename)
+      checkpoint = new JournalCheckpointOwner(db, workerData.filename, {
+        relief: journalWalWriterRelief(db, workerData.filename)
+      })
     }
     batch = new JournalSqlBatch(db, checkpoint)
     reply({ type: 'ready', readOnly })
+    scheduleIdleShrink()
   } catch (error) {
     fault = error
     reply({
@@ -68,13 +91,48 @@ async function open(): Promise<void> {
       fatal: true,
       error: journalSqlFailure(error)
     })
+    discardLegacyCustody()
     db?.close()
     port.close()
   }
 }
 void open()
 
+function discardLegacyCustody(): void {
+  legacyCustody?.endPass()
+  legacyCustody = undefined
+}
+
 port.on('message', (request: JournalSqlRequest) => {
+  if (request.command.type === 'promote') {
+    queue.promote(request.command.sessionId)
+    return
+  }
+  if (request.command.type === 'stored-output-writes') {
+    setJournalStoredOutputWrites(request.command.enabled)
+    return
+  }
+  if (request.command.type === 'text-tail-writes') {
+    setJournalTextTailWrites(request.command.enabled)
+    if (!request.command.enabled && !closing && !readOnly && db) {
+      tryFoldJournalTextTails(db)
+    }
+    return
+  }
+  if (request.command.type === 'start-deferred-indexes') {
+    if (!closing) {
+      deferredIndexes.start(
+        db,
+        readOnly,
+        () => closing || scheduled || queue.size > 0 || checkpoint?.oversized() === true,
+        () => {
+          checkpoint?.afterCommit()
+          scheduleIdleShrink()
+        }
+      )
+    }
+    return
+  }
   if (closing || !db) {
     reply({
       type: 'failed',
@@ -85,10 +143,16 @@ port.on('message', (request: JournalSqlRequest) => {
     return
   }
   if (request.command.type === 'close') {
+    idleShrink.clear()
+    deferredIndexes.stop()
     closing = true
+    discardLegacyCustody()
     checkpointClosing = checkpoint?.close()
     void checkpointClosing?.catch(() => undefined)
+  } else {
+    scheduleIdleShrink()
   }
+  clock.receive(request.id)
   queue.push(request)
   if (!scheduled) {
     scheduled = true
@@ -99,101 +163,77 @@ port.on('message', (request: JournalSqlRequest) => {
 })
 
 function reply(response: JournalSqlResponse): void {
+  settleJournalLazyOutputs(response)
   port.postMessage(response)
 }
 
-type WriteRequest = {
-  id: number
-  command: Exclude<JournalSqlRequest['command'], { type: 'close' }>
-}
-type CommitResponse = Extract<JournalSqlResponse, { type: 'committed' | 'effects' | 'maintenance' }>
 /** Bound ready work before opening a transaction, then yield after its acknowledgements. */
 async function drain(): Promise<void> {
-  const pending = takeJournalSqlReadyBatch(queue)
+  const depth = queue.size
+  const startedAt = performance.now()
+  const pending = queue.take()
+  const urgent = pending.every((request) => request.urgent)
   const writes = pending.filter(
-    (request): request is WriteRequest => request.command.type !== 'close'
+    (request): request is JournalSqlWriteRequest => !CONTROL_COMMANDS.has(request.command.type)
   )
   const close = pending.find((request) => request.command.type === 'close')
   const database = db
+  let retried = false
   if (writes.length > 0 && database && batch && commands) {
-    const executor = commands
-    let responses: JournalSqlResponse[] = []
-    try {
-      if (fault) {
-        throw fault
-      }
-      assertJournalWritable(readOnly, 'database')
-      const result = await batch.run<WriteRequest, CommitResponse>(
-        writes,
-        async (request) => {
-          const { command, id } = request
-          const checkpoint = forks!.checkpoint()
-          try {
-            if (command.type === 'maintenance') {
-              return {
-                type: 'maintenance',
-                id,
-                result:
-                  command.operation.kind === 'fork-source-hold' ||
-                  command.operation.kind === 'fork-source-release' ||
-                  command.operation.kind === 'fork-stage-begin' ||
-                  command.operation.kind === 'fork-stage-page' ||
-                  command.operation.kind === 'fork-abort'
-                    ? forks!.apply(command.operation, Date.now())
-                    : applyJournalSqlMaintenance(database, command.operation)
-              }
-            }
-            return command.type === 'write'
-              ? { type: 'committed', id, commit: await executor.apply(command.command, Date.now()) }
-              : {
-                  type: 'effects',
-                  id,
-                  results: command.effects.map((effect) =>
-                    applyJournalWriterEffect(database, stateDirectory, effect)
-                  )
-                }
-          } catch (error) {
-            forks!.rollback(checkpoint)
-            throw error
-          }
-        },
-        writes.some(
-          (request) => request.command.type === 'write' && request.command.command.forkInstall
-        )
-          ? 'full'
-          : 'normal'
-      )
-      forks!.acknowledge()
-      // All acknowledged commits precede a fault notice; it never retracts a successful COMMIT.
-      responses = result.outcomes.map((outcome, index) =>
-        outcome.committed
-          ? outcome.value
-          : {
-              type: 'failed',
-              id: writes[index]!.id,
-              outcome: 'rolled-back',
-              error: journalSqlFailure(outcome.error)
-            }
-      )
-    } catch (error) {
-      forks?.rollback()
-      const outcome = error instanceof JournalSqlBatchError ? error.outcome : 'not-dispatched'
+    const context: JournalSqlWriteContext = {
+      database,
+      executor: commands,
+      forks: forks!,
+      stateDirectory,
+      legacyCustody,
+      destinationCurrent: (operation) =>
+        journalDestinationMatches(workerData.filename, destinationMain, operation.destination)
+    }
+    const writeResult = await runJournalSqlWorkerWrites(context, batch, writes, {
+      urgent,
+      readOnly,
+      fault
+    })
+    fault = writeResult.fault
+    if (batch.fault) {
       fault ??= batch.fault
-      responses = writes.map((request) => ({
-        type: 'failed',
-        id: request.id,
-        outcome,
-        fatal: fault !== undefined,
-        error: journalSqlFailure(error)
-      }))
+      discardLegacyCustody()
     }
+    let { responses } = writeResult
+    const { rolledBack } = writeResult
+    // A whole-transaction failure (a full disk) sends each write back alone, so only its cause fails.
+    const runMs = performance.now() - startedAt
+    if (rolledBack && writes.length > 1) {
+      for (const request of writes) {
+        clock.retried(request.id, runMs)
+      }
+      queue.retryAlone(writes)
+      retried = true
+      responses = []
+    }
+    const walFrames = checkpoint?.log ?? 0
     // A transfer failure after COMMIT must surface as a lost acknowledgement, never a rollback.
-    for (const response of responses) {
-      reply(response)
+    for (const [index, response] of responses.entries()) {
+      const request = writes[index]!
+      reply({
+        ...response,
+        timing: {
+          depth,
+          ...clock.timing(request, startedAt, runMs),
+          batch: writes.length,
+          walFrames
+        }
+      })
     }
+  }
+  for (const request of retried ? [] : pending) {
+    clock.forget(request.id)
   }
   if (close) {
     try {
+      if (!readOnly && db) {
+        tryFoldJournalTextTails(db)
+      }
       await (checkpointClosing ?? checkpoint?.close())
       db?.close()
       db = undefined
@@ -213,13 +253,20 @@ async function drain(): Promise<void> {
   scheduleNextDrain()
 }
 
+function scheduleIdleShrink(): void {
+  if (!closing && db) {
+    idleShrink.schedule(() => (closing || scheduled || queue.size > 0 ? null : (db ?? null)))
+  }
+}
 function scheduleNextDrain(): void {
   scheduled = false
   // Requests admitted while this drain awaited its commands start the next drain.
-  if (queue.length > 0 && db) {
+  if (queue.size > 0 && db) {
     scheduled = true
     setImmediate(() => {
       void drain()
     })
+  } else {
+    scheduleIdleShrink()
   }
 }

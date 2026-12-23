@@ -4,6 +4,7 @@ import type { Repo } from '../../../../../../shared/repository/repo-types'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
 
 import { type SettingsSearchEntry, matchesSettingsSearch } from '../../search/settings-search'
+import { searchKeywords } from '../../search/settings-search-keywords'
 import { ProjectWindowsRuntimeSetting } from './ProjectWindowsRuntimeSetting'
 import type { ProjectRuntimeSessionSummary } from './repository-runtime-session-summary'
 import { useTranslate } from '@/i18n/use-translate'
@@ -11,7 +12,7 @@ import { useWslMoveTargetForRepo } from '../../../wsl-move/wsl-move-entry'
 import { WslMoveRuntimeRow } from '../../../wsl-move/WslMoveRuntimeRow'
 import { WslDriveProjectGitRow } from '../../../wsl-drive-project/WslDriveProjectGitRow'
 import { WslDriveUncConversionRow } from '../../../wsl-drive-project/WslDriveUncConversionRow'
-import { useWslHostsAcceptNewWork } from '../../../sidebar/use-wsl-hosts-enabled'
+import { useWslHostsAcceptNewWork } from '../../../../runtime/hosts/wsl/use-wsl-hosts-enabled'
 import { resolveProjectExecutionRuntime } from '../../../../../../shared/execution-host/project-execution-runtime'
 import { isGitRepoKind } from '../../../../../../shared/repository/repo-kind'
 
@@ -51,7 +52,10 @@ export function RepositoryWindowsRuntimeSection({
 }: RepositoryWindowsRuntimeSectionProps): React.JSX.Element | null {
   const t = useTranslate()
   // Owner decision: for a WSL project with a host, the runtime toggle becomes "Move project".
-  const wslMoveDistro = useWslMoveTargetForRepo(repo)
+  // A mapped-drive project keeps its runtime toggle; its move is on the project menu. Swapping the
+  // toggle out once the drive lookup answers would make the setting jump.
+  const resolvedMoveTarget = useWslMoveTargetForRepo(repo)
+  const wslMoveDistro = resolvedMoveTarget?.viaMappedDrive ? null : resolvedMoveTarget?.distro
   // D1c ships with WSL hosts; serve-only, a live block or the setting off hide its offers, as main
   // refuses them. A project already on Git for Windows still shows that state.
   const d1cAvailable = useWslHostsAcceptNewWork()
@@ -66,16 +70,28 @@ export function RepositoryWindowsRuntimeSection({
         'auto.components.settings.RepositoryPane.projectRuntimeDescription',
         'Choose whether this project runs on Windows or WSL.'
       )}
-      keywords={[
-        repoDisplayName,
-        'runtime',
-        'execution',
-        'windows host',
-        'wsl',
-        'distro',
-        'agent runtime',
-        'skill runtime'
-      ]}
+      keywords={searchKeywords(
+        [
+          repoDisplayName,
+          { key: 'auto.components.settings.repository.search.runtime', fallback: 'runtime' },
+          { key: 'auto.components.settings.repository.search.execution', fallback: 'execution' },
+          {
+            key: 'auto.components.settings.repository.search.windowsHost',
+            fallback: 'windows host'
+          },
+          { key: 'auto.components.settings.repository.search.wsl', fallback: 'wsl' },
+          { key: 'auto.components.settings.repository.search.distro', fallback: 'distro' },
+          {
+            key: 'auto.components.settings.repository.search.agentRuntime',
+            fallback: 'agent runtime'
+          },
+          {
+            key: 'auto.components.settings.repository.search.skillRuntime',
+            fallback: 'skill runtime'
+          }
+        ],
+        t
+      )}
       className="space-y-3"
       forceVisible={forceVisible || matchesSettingsSearch(searchQuery, searchEntries)}
     >
@@ -96,6 +112,7 @@ export function RepositoryWindowsRuntimeSection({
       {repo && isGitRepoKind(repo) && !wslCapabilitiesLoading ? (
         <WslDriveProjectGitRow
           projectId={project.id}
+          repoIds={project.sourceRepoIds}
           repoPath={repo.path}
           acceptsNewWork={d1cAvailable}
           resolution={resolveProjectExecutionRuntime({

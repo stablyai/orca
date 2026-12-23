@@ -2,6 +2,7 @@ import {
   getWorktreeIdFromHostIdentity,
   isWorktreeHostIdentity
 } from '../../worktree/host-qualified-identity'
+import { physicalWorkspaceOf } from './person-workspace-key'
 
 export type WorkspaceScope =
   | { type: 'worktree'; worktreeId: string }
@@ -48,17 +49,24 @@ export function isWorkspaceKey(value: string): value is WorkspaceKey {
   return parseWorkspaceKey(value) !== null
 }
 
+/** A sidebar row's workspace key: a folder row's id already is one. */
+export function workspaceKeyOfRow(id: string): WorkspaceKey {
+  return isWorkspaceKey(id) ? id : worktreeWorkspaceKey(id)
+}
+
 // Folder workspaces use the scoped active key; older worktree paths still use activeWorktreeId.
 export function getActiveSidebarWorkspaceId(
   activeWorkspaceKey: string | null,
   activeWorktreeId: string | null
 ): string | null {
-  const scope = activeWorkspaceKey ? parseWorkspaceKey(activeWorkspaceKey) : null
+  const scope = activeWorkspaceKey
+    ? parseWorkspaceKey(physicalWorkspaceOf(activeWorkspaceKey))
+    : null
   if (scope?.type === 'folder') {
     return folderWorkspaceKey(scope.folderWorkspaceId)
   }
   if (scope?.type === 'worktree') {
     return scope.worktreeId
   }
-  return activeWorktreeId
+  return activeWorktreeId ? physicalWorkspaceOf(activeWorktreeId) : null
 }

@@ -31,9 +31,12 @@ export type RemoteRuntimeMultiplexedTerminalCallbacks = {
   onSubscribed?: () => void
   /** The host installed the stream and named its capabilities; its initial snapshot is still on the way. */
   onSubscribeAcknowledged?: (result?: TerminalAttachmentLaunchResult) => void
+  onPreviewPhoneFitCapability?: () => void
   onOutputPauseCapability?: () => void
   /** The host discarded output while this stream was paused (negotiated streams only). */
   onPausedOutputDropped?: () => void
+  /** A complete, authoritative pushed snapshot replaced missing output. */
+  onOutputGapRecovered?: () => void
   onEnd?: (verdict: TerminalStreamEndVerdict) => void
   onError?: (message: string) => void
   onFitOverrideChanged?: (event: {
@@ -60,7 +63,7 @@ export type RemoteTerminalTransportCloseEvent = {
 export type RemoteRuntimeMultiplexedTerminal = {
   streamId: number
   /** `inputSeq` is honored only once the host negotiated `inputAck`; see `acknowledgesInput`. */
-  sendInput: (text: string, inputSeq?: number) => boolean
+  sendInput: (text: string, inputSeq?: number, queryReply?: boolean) => boolean
   // Why: until the host echoes `inputAck`, delivery of a sent byte is unknown and must never be replayed.
   acknowledgesInput: () => boolean
   /** The host ledger that dedupes this stream's input; a different one has no record of earlier sends. */

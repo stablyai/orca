@@ -22,6 +22,8 @@ import type {
   RuntimePtyWorktreeRecord
 } from '../../terminal/records/runtime-terminal-state-records'
 import type { RuntimeAgentRowSnapshot } from '../../workspaces/process-listing/runtime-hook-agent-row-selection'
+import { restatedShownDone } from './restated-shown-done'
+import { restatedSegmentAgentType } from './restated-segment-agent-type'
 import {
   classifyAgentTitle,
   getLatestAgentCandidate,
@@ -29,7 +31,7 @@ import {
   terminalTitleBlocksExplicitAgentStatus
 } from '../../workspaces/process-listing/runtime-worktree-status-projection'
 
-type RuntimeMobileAgentStatusHost = {
+export type RuntimeMobileAgentStatusHost = {
   getPaneKey(tab: RuntimeMobileSessionTerminalTab): string
   getLeaf(tab: RuntimeMobileSessionTerminalTab): RuntimeLeafRecord | null
   getTrackedTitle(ptyId: string | null): string | null
@@ -68,20 +70,9 @@ export function buildRuntimeMobileAgentStatus(
       : {}
   const leaf = host.getLeaf(tab)
   const trackerOnlyTitle = host.getTrackedTitle(pty?.ptyId ?? leaf?.ptyId ?? null)
-  const titleCandidate = pty
-    ? getLatestAgentCandidate(
-        {
-          title: pty.title,
-          updatedAt: pty.titleUpdatedAt,
-          observedAtEpochMs: pty.titleObservedAtEpochMs ?? null
-        },
-        {
-          title: pty.lastOscTitle,
-          updatedAt: pty.lastOscTitleAt,
-          observedAtEpochMs: pty.lastOscTitleEpochMs
-        }
-      )
-    : leaf
+  // Pane titles win: a phone or CLI rename stamps pty.title with a name that says nothing of the agent.
+  const leafCandidate =
+    leaf && (pty === null || leaf.ptyId === pty.ptyId)
       ? getLatestAgentCandidate(
           { title: leaf.paneTitle, updatedAt: leaf.paneTitleUpdatedAt, observedAtEpochMs: null },
           {
@@ -91,6 +82,22 @@ export function buildRuntimeMobileAgentStatus(
           }
         )
       : null
+  const titleCandidate =
+    leafCandidate ??
+    (pty
+      ? getLatestAgentCandidate(
+          {
+            title: pty.title,
+            updatedAt: pty.titleUpdatedAt,
+            observedAtEpochMs: pty.titleObservedAtEpochMs ?? null
+          },
+          {
+            title: pty.lastOscTitle,
+            updatedAt: pty.lastOscTitleAt,
+            observedAtEpochMs: pty.lastOscTitleEpochMs
+          }
+        )
+      : null)
   const ptyTitle = titleCandidate?.title?.trim() || null
   const ptyTitleClassification = classifyAgentTitle(ptyTitle)
   const nonAgentTitle = ptyTitle !== null && ptyTitleClassification !== 'agent'
@@ -121,7 +128,7 @@ export function buildRuntimeMobileAgentStatus(
   const ownerAgent = ownerRecord?.agent ?? pty?.foregroundAgent ?? null
   const ownerOptions = { ownerIsLaunch: ownerRecord?.ownerIsLaunch === true }
   const terminalTitle = normalizeCompatibleAgentTitleForOwner(
-    trackerOnlyTitle ?? (pty ? getLatestPtyTitle(pty) : null) ?? tab.title,
+    trackerOnlyTitle ?? (pty ? getLatestPtyTitle(pty) : ptyTitle) ?? tab.title,
     ownerAgent,
     ownerOptions
   )
@@ -264,20 +271,51 @@ export function buildRuntimeMobileAgentStatus(
   // Date it by title evidence, not lastOutputAt, or every output byte outranks clients' live status.
   const evidenceAt = pty?.lastOscTitleEpochMs ?? hookRow.providerSessionReceivedAt ?? Date.now()
   const agentType = ownerAgent ?? undefined
+  const state =
+    pty?.lastAgentStatus === 'working'
+      ? 'working'
+      : pty?.lastAgentStatus === 'permission'
+        ? 'blocked'
+        : 'done'
+  // Why: with no working title since the shown Done, this Done is the agent quitting or
+  // relaunching, not a new turn end (#46569); restate it so clients don't announce it again.
+  const restatedDone =
+    state === 'done'
+      ? restatedShownDone(shownSegment, pty?.lastAgentStatusWorkingStartedAtEpochMs ?? null)
+      : null
+  const statedAgentType =
+    agentType ?? restatedSegmentAgentType(restatedDone ? shownSegment : null, ptyTitle)
+  // Why: a title Done that no working status ended, title or hook, is an agent starting or leaving at rest; clients never announce a boundary.
+  // A stale-spinner clear is no turn end either, as host push already treats it.
+  const shownState =
+    shownSegment && ('payload' in shownSegment ? shownSegment.payload.state : shownSegment.state)
+  const atRest =
+    state === 'done' &&
+    !restatedDone &&
+    pty?.lastAgentStatusEndedTurn !== true &&
+    (!shownState || shownState === 'done')
   return {
     agentStatus: {
-      state:
-        pty?.lastAgentStatus === 'working'
-          ? 'working'
-          : pty?.lastAgentStatus === 'permission'
-            ? 'blocked'
-            : 'done',
+      state,
       prompt: '',
       updatedAt: pty ? ptyStatusEvidenceAt(pty, evidenceAt) : evidenceAt,
       stateStartedAt: pty?.lastAgentStatusStartedAtEpochMs ?? evidenceAt,
+      ...restatedDone,
+      ...(atRest ? { sessionBoundary: true } : {}),
       paneKey,
       ...(terminalHandle ? { terminalHandle } : {}),
-      ...(agentType ? { agentType } : {}),
+      ...(statedAgentType ? { agentType: statedAgentType } : {}),
+      // An idle session outlives hook freshness, but a shell title means the agent has quit (#26191).
+      ...(agentType &&
+      hookRow.model?.agentType === agentType &&
+      !terminalTitleBlocksExplicitAgentStatus(ptyTitle)
+        ? {
+            model: hookRow.model.model,
+            ...(hookRow.model.modelSwitchCommand
+              ? { modelSwitchCommand: hookRow.model.modelSwitchCommand }
+              : {})
+          }
+        : {}),
       ...(pty?.worktreeId ? { worktreeId: pty.worktreeId } : {}),
       tabId: tab.parentTabId,
       terminalTitle,

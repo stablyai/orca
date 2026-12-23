@@ -1,23 +1,22 @@
 import { app, BrowserWindow, nativeTheme, powerMonitor, screen } from 'electron'
 import { release } from 'node:os'
-import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { desktopPreloadPath, desktopRendererHtmlPath } from './desktop-bundle-paths'
 import { installRendererHangStackPolicy } from '../hang-watchdog/renderer-hang-stack-policy'
 import { getAppIconPath } from './desktop-integration/app-icon'
-import { browserManager } from '../browser/guest-lifecycle/manager/browser-manager'
-import { getBrowserClientHostId } from '../browser/client-hosts/lifecycle/browser-client-host-id'
-import { formatBrowserClientHostIdArgument } from '../../shared/browser/client-hosting/browser-client-host-id-argument'
-import {
-  formatWindowMaterialArgument,
-  resolveWindowMaterial
-} from '../../shared/app-lifecycle/windows/window-material'
-import { windowMaterialOptions } from './presentation/window-material-options'
+import { getLoadedBrowserHub, whenBrowserHubLoaded } from '../browser/hub/browser-hub-loader'
+import { flushStartedBrowserSessionCookiesBeforeExit } from '../browser/loaded-browser-singletons'
+import { resolveWindowMaterial } from '../../shared/app-lifecycle/windows/window-material'
+import { fullWindowChromeOptions, fullWindowPreloadArguments } from './full-window-options'
 import { rememberWindowMaterial } from './presentation/window-material-suppression'
+import { usesNativeTitleBarOverlay } from './presentation/window-title-bar-overlay'
 import { markSystemSessionEnding } from '../crash-reporting/process-exits/expected-teardown-state'
+import { agentHookServer } from '../agent-hooks/server/agent-hook-server'
 import { recordDurableCrashBreadcrumb } from '../crash-reporting/breadcrumbs/durable-crash-breadcrumb'
-import { clearTrustedUIRendererWebContentsId, setTrustedUIRendererWebContentsId } from '../ipc/ui'
+import { hasFullTrustWindow, registerAppWindow } from './app-window-registry'
+import { appWindowList } from './window-list/app-window-list-coordinator'
 import { flushUnsavedCloudSessions } from '../orca-profiles/cloud-session/profile-cloud-session-owner'
-import type { Store } from '../persistence/loading-store/store'
+import type { NativeSettingsProjection } from '../core-desktop/native-settings-projection'
 import { closeDashboardPopout } from './dashboard-popout-window'
 import { closeWorkspaceSpaceWindow } from './workspace-space-window'
 import { installMainWindowCloseLifecycle } from './main-window/main-window-close-lifecycle'
@@ -28,45 +27,39 @@ import type {
 import { mainWindowLoadErrorCode } from './renderer-recovery/main-window-load-error-code'
 import { installMainWindowFocusLifecycle } from './main-window/main-window-focus-lifecycle'
 import { installMainWindowShortcutRouting } from './main-window/main-window-shortcut-routing'
+import { installMainWindowSwipeNavigation } from './main-window/main-window-swipe-navigation'
 import { installMainWindowStateLifecycle } from './main-window/main-window-state-lifecycle'
 import { installMainWindowActivityRelay } from './main-window/main-window-activity'
 import { stopHiddenWindowFramePumpOnShow } from './visibility/hidden-window-frame-pump'
-import { wslHostsWindowArguments } from '../wsl/host-lifecycle/wsl-host-gate'
-import {
-  formatHiddenWindowFramePumpArgument,
-  shouldPumpHiddenWindowFrames
-} from '../../shared/app-lifecycle/windows/hidden-window-frame-pump'
+import { MAIN_WINDOW_KEY } from '../../shared/window-ownership/window-claims'
+import { shouldPumpHiddenWindowFrames } from '../../shared/app-lifecycle/windows/hidden-window-frame-pump'
 import {
   forceRepaint,
   installMacosVisibilityRepaint,
+  installTitleBarOverlaySync,
   MIN_HEIGHT,
-  MIN_WIDTH,
-  TITLEBAR_CSS_CENTER,
-  TRAFFIC_LIGHT_RADIUS,
-  TRAFFIC_LIGHT_X
+  MIN_WIDTH
 } from './main-window/main-window-visual-lifecycle'
 import { installMainWindowWebviewSecurity } from './security/main-window-webview-security'
+import { installWebviewHtmlFullscreenEscape } from './presentation/webview-html-fullscreen-escape'
 import { rectHasVisibleAreaOnAnyDisplay } from './presentation/window-bounds-validation'
 import { installWindowsPathRegistryChangeListener } from '../pty/environment/windows-path-registry-change'
 import { recordAgentSessionRuntimeEnd } from '../runtime/agent-session/records/agent-session-runtime-end-record'
 import { installNativeUnloadCoordinator } from './renderer-relays/native-unload-coordinator'
-
-// Node warns past this many listeners per event name. Headroom above normal subsystem fan-out,
-// still low enough that a real leak warns. Per-request listeners belong on addFanoutListener,
-// not a higher cap.
-const MAIN_WINDOW_MAX_LISTENERS_PER_EVENT = 30
+import { ELECTRON_EMITTER_MAX_LISTENERS_PER_EVENT } from './electron-emitter-listener-budget'
+import { setUnreadDockBadgeCount } from '../dock/unread-badge'
 
 export function loadMainWindow(mainWindow: BrowserWindow, observer?: MainWindowLoadObserver): void {
   installRendererHangStackPolicy(
     mainWindow.webContents,
     !app.isPackaged && process.env.ELECTRON_RENDERER_URL
       ? process.env.ELECTRON_RENDERER_URL
-      : pathToFileURL(join(__dirname, '../renderer/index.html')).href
+      : pathToFileURL(desktopRendererHtmlPath('index.html')).href
   )
   const load =
     !app.isPackaged && process.env.ELECTRON_RENDERER_URL
       ? mainWindow.loadURL(process.env.ELECTRON_RENDERER_URL)
-      : mainWindow.loadFile(join(__dirname, '../renderer/index.html'))
+      : mainWindow.loadFile(desktopRendererHtmlPath('index.html'))
   // Observe each load promise so failures cannot leave recovery waiting silently.
   load.then(
     () => observer?.onLoaded?.(),
@@ -84,10 +77,10 @@ export function loadMainWindow(mainWindow: BrowserWindow, observer?: MainWindowL
 }
 
 export function createMainWindow(
-  store: Store | null,
+  nativeSettings: NativeSettingsProjection | null,
   opts?: CreateMainWindowOptions
 ): BrowserWindow {
-  const rawSavedBounds = store?.getUI().windowBounds
+  const rawSavedBounds = nativeSettings?.getUI().windowBounds
   // Reject tiny/off-screen saved bounds so the titlebar stays reachable after display changes.
   const savedBounds =
     rawSavedBounds &&
@@ -102,8 +95,8 @@ export function createMainWindow(
       rawSavedBounds
     )
   }
-  const savedMaximized = store?.getUI().windowMaximized ?? false
-  const savedFullScreen = store?.getUI().windowFullScreen ?? false
+  const savedMaximized = nativeSettings?.getUI().windowMaximized ?? false
+  const savedFullScreen = nativeSettings?.getUI().windowFullScreen ?? false
   // Fill the primary work area on first launch; later launches honor saved bounds.
   const defaultBounds = (() => {
     try {
@@ -114,12 +107,16 @@ export function createMainWindow(
     }
   })()
 
-  const settings = store?.getSettings()
-  browserManager.setDictationShortcutForwardingPredicate(() => {
-    const voice = store?.getSettings().voice
-    // Chromium drops a page's key releases after a press cancelled here, so Hold can't see its release; the page keeps the key then.
-    return voice?.enabled === true && voice.dictationMode !== 'hold'
-  })
+  const settings = nativeSettings?.getSettings()
+  // Frame style is fixed at creation; toggling tiling mode takes effect on the next window.
+  const linuxTilingWindowMode = settings?.linuxTilingWindowMode === true
+  const cancelDictationForwarding = whenBrowserHubLoaded(({ browserManager }) =>
+    browserManager.setDictationShortcutForwardingPredicate(() => {
+      const voice = nativeSettings?.getSettings().voice
+      // Chromium drops a page's key releases after a press cancelled here, so Hold can't see its release; the page keeps the key then.
+      return voice?.enabled === true && voice.dictationMode !== 'hold'
+    })
+  )
   const windowMaterial = resolveWindowMaterial(
     settings,
     { platform: process.platform, osRelease: release() },
@@ -127,6 +124,11 @@ export function createMainWindow(
   )
 
   const pumpHiddenFrames = shouldPumpHiddenWindowFrames(process.env, process.platform)
+  const hasNativeTitleBarOverlay = usesNativeTitleBarOverlay(
+    process.platform,
+    linuxTilingWindowMode
+  )
+  const initiallyShown = false
   const mainWindow = new BrowserWindow({
     width: savedBounds?.width ?? defaultBounds.width,
     height: savedBounds?.height ?? defaultBounds.height,
@@ -134,67 +136,68 @@ export function createMainWindow(
     minWidth: MIN_WIDTH,
     minHeight: MIN_HEIGHT,
     title: opts?.title ?? 'Orca',
-    show: false,
-    // Deliver the app-activating click on macOS instead of requiring a second click.
-    acceptFirstMouse: true,
+    show: initiallyShown,
     // Save menu-bar space on Windows/Linux; Alt reveals it and macOS uses the system menu.
     autoHideMenuBar: true,
-    ...windowMaterialOptions(
+    ...fullWindowChromeOptions(
       windowMaterial,
-      process.platform,
-      nativeTheme.shouldUseDarkColors ? '#0a0a0a' : '#ffffff'
+      nativeTheme.shouldUseDarkColors ? '#0a0a0a' : '#ffffff',
+      nativeTheme.shouldUseDarkColors,
+      linuxTilingWindowMode
     ),
-    // Keep macOS traffic lights inset; hide Windows native chrome to avoid duplicate titlebars.
-    titleBarStyle:
-      process.platform === 'darwin'
-        ? 'hiddenInset'
-        : process.platform === 'win32'
-          ? 'hidden'
-          : undefined,
-    // Linux ignores hidden titleBarStyle; remove its native frame to avoid duplicate titlebars.
-    ...(process.platform === 'linux' ? { frame: false } : {}),
-    // Start at 1x traffic-light position; syncTrafficLightPosition follows zoom.
-    ...(process.platform === 'darwin'
-      ? {
-          trafficLightPosition: {
-            x: TRAFFIC_LIGHT_X,
-            y: TITLEBAR_CSS_CENTER - TRAFFIC_LIGHT_RADIUS
-          }
-        }
-      : {}),
     icon: getAppIconPath(settings?.appIcon),
     webPreferences: {
-      preload: join(__dirname, '../preload/index.js'),
+      preload: desktopPreloadPath(),
       sandbox: true,
       webviewTag: true,
-      // Pass host identity at birth so the renderer has it before first snapshot, without waiting for IPC registration.
-      additionalArguments: [
-        formatBrowserClientHostIdArgument(getBrowserClientHostId()),
-        ...(windowMaterial === 'off' ? [] : [formatWindowMaterialArgument(windowMaterial)]),
-        ...(pumpHiddenFrames ? [formatHiddenWindowFramePumpArgument()] : []),
-        ...wslHostsWindowArguments()
-      ]
+      // Keep zoom per window so full windows sharing the main session never couple via HostZoomMap.
+      zoomMode: 'isolated',
+      additionalArguments: fullWindowPreloadArguments(
+        MAIN_WINDOW_KEY,
+        'main',
+        windowMaterial,
+        pumpHiddenFrames,
+        hasNativeTitleBarOverlay
+      )
     }
   })
   rememberWindowMaterial(mainWindow, windowMaterial)
-  mainWindow.setMaxListeners(MAIN_WINDOW_MAX_LISTENERS_PER_EVENT)
-  mainWindow.webContents.setMaxListeners(MAIN_WINDOW_MAX_LISTENERS_PER_EVENT)
+  if (hasNativeTitleBarOverlay) {
+    installTitleBarOverlaySync(mainWindow)
+  }
+  mainWindow.setMaxListeners(ELECTRON_EMITTER_MAX_LISTENERS_PER_EVENT)
+  mainWindow.webContents.setMaxListeners(ELECTRON_EMITTER_MAX_LISTENERS_PER_EVENT)
   const rendererWebContentsId = mainWindow.webContents.id
   installWindowsPathRegistryChangeListener(mainWindow)
-  // Native paste fallback is privileged; trust only the top-level renderer.
-  setTrustedUIRendererWebContentsId(rendererWebContentsId)
+  // Privileged IPC trusts only registered full-window renderers, never embedded guests.
+  // Main still restores its own bounds from legacy ui.windowBounds for downgrade safety; its window-list entry tracks display/fullscreen for the macOS fullscreen cap.
+  registerAppWindow(mainWindow, { kind: 'main', restore: 'window-list' })
 
-  // Unlike query-session-end, session-end cannot be canceled before this signal is recorded.
+  // query-session-end can be canceled, so only pause resume retirement briefly here; session-end latches crash suppression and flushes.
   if (process.platform === 'win32') {
+    mainWindow.on('query-session-end', () => {
+      agentHookServer.noteSystemSessionQueryEnding()
+    })
     mainWindow.on('session-end', (event) => {
       markSystemSessionEnding()
       // Record positive OS shutdown evidence; task-kill and shutdown tree deaths otherwise look identical.
-      recordDurableCrashBreadcrumb('system_session_end', {
-        reasons: Array.isArray(event?.reasons)
-          ? event.reasons.filter((reason) => typeof reason === 'string').join(',')
-          : ''
-      })
+      recordDurableCrashBreadcrumb(
+        'system_session_end',
+        {
+          reasons: Array.isArray(event?.reasons)
+            ? event.reasons.filter((reason) => typeof reason === 'string').join(',')
+            : ''
+        },
+        undefined,
+        undefined,
+        'sync'
+      )
+      agentHookServer.flushStatusPersistSync()
       flushUnsavedCloudSessions()
+      // Windows emits no before-quit or will-quit for an OS shutdown or logoff, so flush open windows here.
+      appWindowList.freezeAndFlushForQuit()
+      opts?.onSessionEnd?.()
+      void flushStartedBrowserSessionCookiesBeforeExit().catch(() => {})
       // Windows emits no will-quit for an OS shutdown or logoff, so its teardown never records it.
       recordAgentSessionRuntimeEnd('quit')
     })
@@ -204,15 +207,15 @@ export function createMainWindow(
     // Keep hidden-window throttling; native sizing/frame invalidation recovers wake without an active viewport.
     mainWindow.webContents.setBackgroundThrottling(true)
     installMacosVisibilityRepaint(mainWindow)
+    installMainWindowSwipeNavigation(mainWindow)
   }
 
-  // Resume may preserve focus and emit no visibility events; explicitly relay terminal wake and repaint stale surfaces.
+  // The global resume broadcast notifies renderers. This listener repairs the native window.
   const onSystemResume = (): void => {
     if (mainWindow.isDestroyed() || mainWindow.webContents.isDestroyed?.() === true) {
       return
     }
     forceRepaint(mainWindow)
-    mainWindow.webContents.send('system:resumed')
     // Give a suspended recovery load its full budget on wake.
     focus.notifySystemResume()
   }
@@ -223,11 +226,12 @@ export function createMainWindow(
     revealInBackground: opts?.revealInBackground,
     savedMaximized,
     savedFullScreen,
-    store
+    nativeSettings
   })
   installMainWindowWebviewSecurity(mainWindow)
+  installWebviewHtmlFullscreenEscape(mainWindow)
   installNativeUnloadCoordinator(mainWindow, opts?.onBeforeReload)
-  const activity = installMainWindowActivityRelay(mainWindow)
+  const activity = installMainWindowActivityRelay(mainWindow, initiallyShown)
   if (pumpHiddenFrames) {
     stopHiddenWindowFramePumpOnShow(mainWindow)
   }
@@ -240,26 +244,30 @@ export function createMainWindow(
   })
   // Register after focus is initialized because the resume callback uses it.
   powerMonitor.on('resume', onSystemResume)
-  installMainWindowShortcutRouting({ focus, mainWindow, opts, store })
+  installMainWindowShortcutRouting({ focus, mainWindow, opts, nativeSettings })
   const closeLifecycle = installMainWindowCloseLifecycle({
     focus,
     mainWindow,
     opts,
     rendererWebContentsId,
     state,
-    store
+    nativeSettings
   })
 
   mainWindow.on('closed', () => {
+    // Only clear app-wide badge and dictation forwarding when no other full window remains open.
+    if (!hasFullTrustWindow()) {
+      setUnreadDockBadgeCount(0)
+      cancelDictationForwarding()
+      getLoadedBrowserHub()?.browserManager.setDictationShortcutForwardingPredicate(null)
+    }
     closeDashboardPopout()
     closeWorkspaceSpaceWindow()
     state.clearInitialRevealFallbackTimer()
     closeLifecycle.dispose()
     activity.dispose()
     focus.dispose()
-    browserManager.setDictationShortcutForwardingPredicate(null)
     powerMonitor.removeListener('resume', onSystemResume)
-    clearTrustedUIRendererWebContentsId(rendererWebContentsId)
     state.dispose()
   })
 

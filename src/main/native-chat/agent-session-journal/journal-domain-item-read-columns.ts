@@ -1,9 +1,9 @@
 import { isRootAgentJournalItem } from '../../../shared/agent-session/journal/agent-session-journal-producer'
-import { isStructuredAgentSessionCommandEntry } from '../../../shared/agent-session/structured-agent-session-command-entry'
+import { isStructuredAgentSessionCommandEntry } from '../../../shared/agent-session/requests/structured-agent-session-command-entry'
 import { readWholeAgentSessionFailureFact } from '../../../shared/agent-session/failures/agent-session-failure'
 import type { AgentJournalRenderItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
-import { isAgentSessionContextClear } from '../../../shared/agent-session/agent-session-context-clear'
-import { currentAgentSessionThreadGoalSourceBySequence } from '../../../shared/agent-session/agent-session-thread-goal'
+import { isAgentSessionContextClear } from '../../../shared/agent-session/conversation-context/agent-session-context-clear'
+import { currentAgentSessionThreadGoalSourceBySequence } from '../../../shared/agent-session/thread-goals/agent-session-thread-goal'
 import { readAgentJournalTurn } from '../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
 import { claudeAgentRowFacts } from '../../claude/subagents/claude-subagent-journaled-identities'
 import { journalDomainHistoryMetadata } from './journal-domain-history-metadata'
@@ -90,6 +90,7 @@ export const JOURNAL_DOMAIN_ITEM_COLUMNS = [
   'wire_version',
   'wire_bytes',
   'wire_json',
+  'wire_blob',
   'detail_json',
   'outline_source_json',
   'turn_item_id',
@@ -122,9 +123,10 @@ export const JOURNAL_DOMAIN_ITEM_COLUMNS = [
 export function journalDomainItemColumns(
   item: AgentJournalRenderItem,
   payload: string,
-  displayed = item
+  displayed = item,
+  payloadSource?: 'serializedItem'
 ) {
-  const metadata = journalDomainHistoryMetadata(item, payload, displayed)
+  const metadata = journalDomainHistoryMetadata(item, payload, displayed, payloadSource)
   const [, commandEntry, , assistantProse, turnScopeKind] = journalItemStatusMetadata(item)
   const turn = readAgentJournalTurn(item.body)
   const identity = parseAgentJournalItemKey(item.itemId)
@@ -138,6 +140,7 @@ export function journalDomainItemColumns(
       metadata.wireVersion,
       metadata.wireBytes,
       metadata.wireJson,
+      metadata.wireBlob,
       metadata.detailJson,
       journalDomainOutlineSource(displayed),
       item.turnScope?.kind === 'turn' ? item.turnScope.turnItemId : null,

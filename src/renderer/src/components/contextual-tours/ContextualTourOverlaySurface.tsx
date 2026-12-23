@@ -12,13 +12,11 @@ import { ArrowLeft, ArrowRight, X } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/class-names'
-import { useAppStore } from '@/store/index'
-import {
-  getContextualTour,
-  type ContextualTourId,
-  type ContextualTourStepPlacement,
-  type ContextualTourStepControl,
-  type ContextualTourStepAction
+import type {
+  ContextualTourId,
+  ContextualTourStepPlacement,
+  ContextualTourStepControl,
+  ContextualTourStepAction
 } from '../../../../shared/feature-education/contextual-tours/contextual-tours'
 import { ContextualTourArrow } from './ContextualTourArrow'
 import { ContextualTourControl } from './ContextualTourControl'
@@ -29,12 +27,13 @@ import {
 } from './contextual-tour-floating-position'
 import { useTranslate } from '@/i18n/use-translate'
 import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
-import { hasVisibleOverlay } from '@/lib/overlay-interaction/visible-overlay'
-import { getMeasurableContextualTourTarget } from './contextual-tour-gate'
+import {
+  handleContextualTourGlobalKeyDown,
+  handleContextualTourOverlayKeyDown
+} from './contextual-tour-keyboard'
 
 const FOCUSABLE_SELECTOR =
   'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
-const SKIP_BUTTON_SELECTOR = '[data-contextual-tour-dismiss]'
 
 export type ActiveTourRenderState = {
   rect: DOMRect
@@ -48,7 +47,6 @@ export type ActiveTourRenderState = {
   secondaryAction?: ContextualTourStepAction
   preferredPlacement?: ContextualTourStepPlacement
   targetPulse?: boolean
-  hidePrimaryAction?: boolean
   isLastStep: boolean
   isFirstStep: boolean
   panelHost: HTMLElement | null
@@ -134,11 +132,10 @@ export function ContextualTourOverlaySurface({
   const defaultPrimaryAction = {
     kind: renderState.isLastStep ? 'complete' : 'next',
     label: renderState.isLastStep
-      ? t('auto.components.contextual.tours.ContextualTourOverlaySurface.complete', 'Done')
+      ? t('auto.components.contextual.tours.ContextualTourOverlaySurface.complete', 'Finish')
       : t('auto.components.contextual.tours.contextual.tour.overlay.measurement.38b3155418', 'Next')
   } satisfies ContextualTourStepAction
-  const primaryAction =
-    renderState.primaryAction ?? (renderState.hidePrimaryAction ? null : defaultPrimaryAction)
+  const primaryAction = renderState.primaryAction ?? defaultPrimaryAction
   const showTargetRings = renderState.targetPulse === true
   const targetRingStyle = showTargetRings
     ? ({
@@ -255,21 +252,19 @@ export function ContextualTourOverlaySurface({
                 {renderState.secondaryAction.label}
               </Button>
             ) : null}
-            {primaryAction ? (
-              <Button
-                type="button"
-                size="xs"
-                onClick={
-                  primaryAction.kind === defaultPrimaryAction.kind &&
-                  primaryAction.label === defaultPrimaryAction.label
-                    ? onNext
-                    : () => onStepAction(primaryAction)
-                }
-              >
-                {primaryAction.label}
-                {primaryAction.kind === 'next' && !renderState.isLastStep ? <ArrowRight /> : null}
-              </Button>
-            ) : null}
+            <Button
+              type="button"
+              size="xs"
+              onClick={
+                primaryAction.kind === defaultPrimaryAction.kind &&
+                primaryAction.label === defaultPrimaryAction.label
+                  ? onNext
+                  : () => onStepAction(primaryAction)
+              }
+            >
+              {primaryAction.label}
+              {primaryAction.kind === 'next' && !renderState.isLastStep ? <ArrowRight /> : null}
+            </Button>
           </div>
         </div>
       </div>
@@ -301,43 +296,7 @@ export function ContextualTourOverlaySurface({
   )
 }
 
-export function handleContextualTourOverlayKeyDown(event: KeyboardEvent<HTMLDivElement>): void {
-  if (event.key === 'Escape') {
-    event.preventDefault()
-    event.stopPropagation()
-    const skipButton = event.currentTarget.querySelector<HTMLButtonElement>(SKIP_BUTTON_SELECTOR)
-    skipButton?.click()
-  }
-
-  // Leave highlighted UI keyboard-reachable, matching pointer access through the non-modal overlay.
-}
-
-export function handleContextualTourGlobalKeyDown(event: globalThis.KeyboardEvent): void {
-  const { activeContextualTourId: activeTourId, activeContextualTourStepIndex } =
-    useAppStore.getState()
-  if (!activeTourId || event.key !== 'Escape') {
-    return
-  }
-
-  const overlay = document.querySelector<HTMLElement>('[data-contextual-tour-overlay]')
-  const focusRoot = document.querySelector<HTMLElement>('[data-contextual-tour-panel]') ?? overlay
-  if (!overlay || !focusRoot) {
-    return
-  }
-  const step = getContextualTour(activeTourId).steps[activeContextualTourStepIndex]
-  const target = step ? getMeasurableContextualTourTarget(step.targetSelector)?.element : null
-  // A menu containing the lesson's target belongs to the tour; other popups own Escape first.
-  if (hasVisibleOverlay({ ignoreContaining: target ? [focusRoot, target] : focusRoot })) {
-    return
-  }
-
-  event.preventDefault()
-  event.stopImmediatePropagation()
-  const skipButton = focusRoot.querySelector<HTMLButtonElement>(SKIP_BUTTON_SELECTOR)
-  if (skipButton) {
-    skipButton.click()
-  }
-}
+export { handleContextualTourGlobalKeyDown, handleContextualTourOverlayKeyDown }
 
 export function getContextualTourFocusableElements(root: HTMLElement): HTMLElement[] {
   return Array.from(root.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).filter(

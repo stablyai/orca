@@ -2,7 +2,7 @@ import { replaceEqualDeep, useQueryClient } from '@tanstack/react-query'
 import { restoreStoredHostQueries } from '../../query/host-query-persistence'
 import { connectionHostStatus } from '../../query/host-status-query'
 import type { ClientSettingsActionsModel } from './use-mobile-tasks-client-settings-actions'
-import { resolveHydratedTaskViewState } from '../task-list/mobile-tasks-hydrated-view-state'
+import { normalizeLinearFilter } from '../item-detail/mobile-tasks-item-mapping'
 import { taskRuntimeStatusRead } from './mobile-task-runtime-operations'
 import { firstPaintTaskKeys } from './task-query-storage'
 import {
@@ -16,8 +16,7 @@ import { MOBILE_TASKS_CAPABILITY } from './mobile-tasks-capability'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import {
   filterAvailableTaskProviders,
-  normalizeVisibleTaskProviders,
-  resolveVisibleTaskProvider
+  normalizeVisibleTaskProviders
 } from '../../../../src/shared/work-items/task-providers'
 
 import { translate } from '../../i18n/mobile-i18n'
@@ -29,26 +28,24 @@ export function useMobileTasksRuntimeHydration(model: ClientSettingsActionsModel
     connState,
     defaultLinearTeamSelectionRef,
     hostId,
-    provider,
-    requestedTaskSource,
     resetGitHubItemsState,
     resetWorkspaceCreateState,
     setActionItem,
-    setAppliedQuery,
-    setDefaultGitHubPreset,
     setDetailPayload,
     setError,
-    setGithubKind,
-    setGithubMode,
-    setGithubPreset,
+    setGitlabMissing,
     setGithubProjectHiddenFieldIdsByView,
     setGithubProjectSettings,
     setGithubProjectTable,
     setItems,
     setLinearConnected,
+    setLinearApiKeyDraft,
+    setLinearConnectError,
+    setLinearConnectState,
     setJiraConnection,
+    jiraAccountBindingRef,
+    linearAccountBindingRef,
     jiraStatusRequestIdRef,
-    setJiraFilter,
     setLinearFilter,
     setLinearStatusPickerItem,
     setLinearTeams,
@@ -63,43 +60,29 @@ export function useMobileTasksRuntimeHydration(model: ClientSettingsActionsModel
     setProjectRepoNotInOrca,
     setProjectRowDetail,
     setProjectRowItem,
-    setProvider,
-    setQuery,
     setRuntimeTaskSettings,
     setSelectedLinearTeamIds,
     setSelectedLinearWorkspaceId,
     setShowCreateTargetPicker,
     setShowCreateTask,
-    setShowGitHubIssueSourcePicker,
-    setShowGitHubKindPicker,
-    setShowGitHubPagePicker,
-    setShowGitHubPresetPicker,
-    setShowGitHubProjectFieldsPicker,
     setShowGitHubProjectPicker,
     setShowGitHubProjectViewPicker,
-    setShowGitLabFilterPicker,
-    setShowGitLabViewPicker,
+    setShowJiraConnect,
     setShowLinearConnect,
-    setShowLinearDisplayPicker,
-    setShowLinearFilterPicker,
-    setShowLinearTeamPicker,
-    setShowLinearWorkspacePicker,
-    setShowRepoPicker,
     setSelectedRepoIds,
     setShowFilterSheet,
     setTaskStateHydrated,
     setTasksSupportState,
     setTrustedOrcaHooks,
     setVisibleProviders,
-    taskResumeRef,
-    visibleProviders
+    taskResumeRef
   } = model
   const queryClient = useQueryClient()
   // Bumped by Retry after a failed hydration, which leaves support unknown.
   const [hydrationAttempt, setHydrationAttempt] = useState(0)
   // Set once this screen has drawn a view, so a dropped connection keeps what the user has on screen.
   const viewShownRef = useRef(false)
-  // What the screen draws: source, filters and query. Safe from a stored copy, which nothing acts on.
+  // What the screen draws: sources and filters. Safe from a stored copy, which nothing acts on.
   function applyView(hydration: TaskHydration): void {
     viewShownRef.current = true
     const { settings } = hydration
@@ -122,27 +105,15 @@ export function useMobileTasksRuntimeHydration(model: ClientSettingsActionsModel
       setLinearTeams([])
       setSelectedLinearTeamIds(new Set())
       setSelectedLinearWorkspaceId(null)
+    } else if (hydration.linearWorkspaceId !== undefined) {
+      setSelectedLinearWorkspaceId(hydration.linearWorkspaceId)
     }
     setSelectedRepoIds(new Set(settings.defaultRepoSelection ?? []))
     defaultLinearTeamSelectionRef.current = settings.defaultLinearTeamSelection ?? null
-    const view = resolveHydratedTaskViewState({
-      settings,
-      resume,
-      requestedTaskSource,
-      visibleProviders: nextVisibleProviders
-    })
-
     setVisibleProviders(nextVisibleProviders)
-    setProvider(view.provider)
-    setGithubMode(resume.githubMode === 'project' ? 'project' : 'items')
-    setDefaultGitHubPreset(view.defaultGithubPreset)
-    setGithubPreset(view.githubPreset)
-    setGithubKind(view.githubKind)
-    setLinearFilter(view.linearFilter)
-    setJiraFilter(view.jiraFilter)
+    setGitlabMissing(preferredProviders.includes('gitlab') && !hydration.glabInstalled)
+    setLinearFilter(normalizeLinearFilter(resume.linearPreset))
     setGithubProjectSettings(settings.githubProjects ?? EMPTY_GITHUB_PROJECT_SETTINGS)
-    setQuery(view.query)
-    setAppliedQuery(view.appliedQuery)
   }
 
   // Until Tasks is ready the screen keeps the view it last had, from this document or an earlier launch.
@@ -173,6 +144,16 @@ export function useMobileTasksRuntimeHydration(model: ClientSettingsActionsModel
   // Open items, the create sheet and the workspace form outlive reconnects so typed drafts survive; their drawers hide until Tasks is ready again.
   // A layout effect, so a revisit opens on the kept hydration before the first frame.
   useLayoutEffect(() => {
+    function clearPendingTrackerSetup(): void {
+      jiraAccountBindingRef.current = null
+      linearAccountBindingRef.current = null
+      setShowJiraConnect(false)
+      setShowLinearConnect(false)
+      setLinearApiKeyDraft('')
+      setLinearConnectState('idle')
+      setLinearConnectError('')
+    }
+
     // A read from this document: Tasks acts on it (launch settings, hook trust, resume writes).
     function applyHydration(hydration: TaskHydration): void {
       setRuntimeTaskSettings(hydration.settings)
@@ -190,22 +171,10 @@ export function useMobileTasksRuntimeHydration(model: ClientSettingsActionsModel
       setGithubProjectHiddenFieldIdsByView({})
       setTaskStateHydrated(false)
       setTasksSupportState({ kind: 'unknown', client: null })
-      setShowLinearWorkspacePicker(false)
-      setShowLinearTeamPicker(false)
-      setShowLinearDisplayPicker(false)
-      setShowLinearConnect(false)
-      setShowGitHubKindPicker(false)
-      setShowGitHubPresetPicker(false)
-      setShowGitLabViewPicker(false)
-      setShowGitLabFilterPicker(false)
-      setShowLinearFilterPicker(false)
+      clearPendingTrackerSetup()
       setShowFilterSheet(false)
-      setShowRepoPicker(false)
-      setShowGitHubIssueSourcePicker(false)
-      setShowGitHubPagePicker(false)
       setShowGitHubProjectPicker(false)
       setShowGitHubProjectViewPicker(false)
-      setShowGitHubProjectFieldsPicker(false)
       setPendingGitHubProjectViewSelection(null)
       setProjectRepoNotInOrca(null)
       setDetailPayload(null)
@@ -224,22 +193,10 @@ export function useMobileTasksRuntimeHydration(model: ClientSettingsActionsModel
     let stale = false
     setTaskStateHydrated(false)
     setTasksSupportState({ kind: 'unknown', client })
-    setShowLinearWorkspacePicker(false)
-    setShowLinearTeamPicker(false)
-    setShowLinearDisplayPicker(false)
-    setShowLinearConnect(false)
-    setShowGitHubKindPicker(false)
-    setShowGitHubPresetPicker(false)
-    setShowGitLabViewPicker(false)
-    setShowGitLabFilterPicker(false)
-    setShowLinearFilterPicker(false)
+    clearPendingTrackerSetup()
     setShowFilterSheet(false)
-    setShowRepoPicker(false)
-    setShowGitHubIssueSourcePicker(false)
-    setShowGitHubPagePicker(false)
     setShowGitHubProjectPicker(false)
     setShowGitHubProjectViewPicker(false)
-    setShowGitHubProjectFieldsPicker(false)
     setPendingGitHubProjectViewSelection(null)
     setProjectRepoNotInOrca(null)
     setDetailPayload(null)
@@ -285,22 +242,10 @@ export function useMobileTasksRuntimeHydration(model: ClientSettingsActionsModel
         setItems([])
         resetGitHubItemsState()
         setGithubProjectTable(null)
-        setShowLinearWorkspacePicker(false)
-        setShowLinearTeamPicker(false)
-        setShowLinearDisplayPicker(false)
-        setShowLinearConnect(false)
-        setShowGitHubKindPicker(false)
-        setShowGitHubPresetPicker(false)
-        setShowGitLabViewPicker(false)
-        setShowGitLabFilterPicker(false)
-        setShowLinearFilterPicker(false)
+        clearPendingTrackerSetup()
         setShowFilterSheet(false)
-        setShowRepoPicker(false)
-        setShowGitHubIssueSourcePicker(false)
-        setShowGitHubPagePicker(false)
         setShowGitHubProjectPicker(false)
         setShowGitHubProjectViewPicker(false)
-        setShowGitHubProjectFieldsPicker(false)
         setPendingGitHubProjectViewSelection(null)
         setActionItem(null)
         setProjectRowItem(null)
@@ -351,6 +296,7 @@ export function useMobileTasksRuntimeHydration(model: ClientSettingsActionsModel
       if (stale) {
         return
       }
+      clearPendingTrackerSetup()
       setError(
         err instanceof Error
           ? err.message
@@ -364,18 +310,12 @@ export function useMobileTasksRuntimeHydration(model: ClientSettingsActionsModel
     return () => {
       stale = true
     }
-  }, [client, connState, hydrationAttempt, requestedTaskSource])
+  }, [client, connState, hostId, hydrationAttempt])
 
-  useEffect(() => {
-    if (visibleProviders.includes(provider)) {
-      return
-    }
-    setProvider(resolveVisibleTaskProvider(provider, visibleProviders))
-  }, [provider, visibleProviders])
-
-  return Object.assign(model, {
+  return {
+    ...model,
     retryTasksHydration: () => setHydrationAttempt((attempt) => attempt + 1)
-  })
+  }
 }
 
 export type RuntimeHydrationModel = ReturnType<typeof useMobileTasksRuntimeHydration>

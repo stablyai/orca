@@ -21,32 +21,32 @@ export class PluginRuntimeRpcError extends Error {
  */
 export function pluginRuntimeRpc(
   runtime: OrcaRuntimeService,
-  methods: DispatcherOptions['methods']
+  methods: DispatcherOptions['methods'],
+  lazyGroups?: DispatcherOptions['lazyGroups']
 ): PluginRuntimeRpc {
   let dispatcher: RpcDispatcher | null = null
   return async (method, params, options = {}) => {
-    dispatcher ??= new RpcDispatcher({ runtime, methods })
+    dispatcher ??= new RpcDispatcher({ runtime, methods, lazyGroups })
     // The dispatcher maps a throw to an error answer; keep the original so its code reaches the plugin.
     let refusal: unknown = null
     let thrown: unknown
+    const assertActive = () => {
+      try {
+        options.signal?.throwIfAborted()
+        options.beforeEffect?.()
+      } catch (error) {
+        refusal = error
+        throw error
+      }
+    }
     const response = await dispatcher.dispatch(
       { id: randomUUID(), authToken: 'plugin-host', method, params },
       {
         // Why the CLI's identity: a mod's action is automation, as an agent's `orca` call is.
         caller: { kind: 'local-cli' },
-        ...(options.plugin
-          ? { plugin: { ...options.plugin, assertActive: () => options.beforeEffect?.() } }
-          : {}),
+        ...(options.plugin ? { plugin: { ...options.plugin, assertActive } } : {}),
         ...(options.signal ? { signal: options.signal } : {}),
-        beforeInvoke: () => {
-          try {
-            options.signal?.throwIfAborted()
-            options.beforeEffect?.()
-          } catch (error) {
-            refusal = error
-            throw error
-          }
-        },
+        beforeInvoke: assertActive,
         onHandlerError: (error) => {
           thrown = error
         }

@@ -16,6 +16,8 @@ import {
 } from '../text-generation/execution/commit-message-agent-environment'
 import { resolveCommitMessageSettings as resolveTextGenerationParams } from '../text-generation/commit-message-text-generation'
 import { generateDictationCleanup } from '../text-generation/requests/dictation-cleanup-generation-request'
+import { textGenerationFailureCodeFields } from '../../shared/text-generation/text-generation-failure-copy'
+import { isCloudVoiceBlockedByTeam } from './voice-team-policy'
 import { cancelLocalGeneration } from '../text-generation/execution/source-control-generation-lanes'
 
 export type DictationCleanupDeps = {
@@ -38,7 +40,7 @@ export async function cleanUpDictatedText(
   deps: DictationCleanupDeps
 ): Promise<DictationCleanupResult> {
   const settings = deps.getSettings()
-  if (!input.text.trim() || !isDictationCleanupOn(settings)) {
+  if (!input.text.trim() || !isDictationCleanupOn(settings) || isCloudVoiceBlockedByTeam()) {
     return { status: 'off' }
   }
   const startedAt = Date.now()
@@ -54,7 +56,11 @@ export async function cleanUpDictatedText(
   try {
     const resolved = resolveTextGenerationParams(settings, undefined, 'dictationCleanup')
     if (!resolved.ok) {
-      return { status: 'failed', reason: resolved.error }
+      return {
+        status: 'failed',
+        reason: resolved.error,
+        ...textGenerationFailureCodeFields(resolved)
+      }
     }
     const { params } = resolved
     const prepared = await Promise.race([
@@ -65,7 +71,11 @@ export async function cleanUpDictatedText(
       return { status: prepared }
     }
     if (!prepared.ok) {
-      return { status: 'failed', reason: prepared.error }
+      return {
+        status: 'failed',
+        reason: prepared.error,
+        ...textGenerationFailureCodeFields(prepared)
+      }
     }
     await mkdir(cwd, { recursive: true })
     const generation = generateDictationCleanup({
@@ -73,7 +83,8 @@ export async function cleanUpDictatedText(
       voice: settings.voice,
       terms: input.terms,
       params,
-      target: { kind: 'local', cwd, laneId, ...(prepared.env ? { env: prepared.env } : {}) }
+      target: { kind: 'local', cwd, laneId, ...(prepared.env ? { env: prepared.env } : {}) },
+      shouldExecute: () => !isCloudVoiceBlockedByTeam()
     })
     const outcome = await Promise.race([generation, stop.promise])
     if (typeof outcome === 'string') {
@@ -81,7 +92,9 @@ export async function cleanUpDictatedText(
       return { status: outcome }
     }
     if (!outcome.success) {
-      return outcome.canceled ? { status: 'canceled' } : { status: 'failed', reason: outcome.error }
+      return outcome.canceled
+        ? { status: 'canceled' }
+        : { status: 'failed', reason: outcome.error, ...textGenerationFailureCodeFields(outcome) }
     }
     return {
       status: 'cleaned',

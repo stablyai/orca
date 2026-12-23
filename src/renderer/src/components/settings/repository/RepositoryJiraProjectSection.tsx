@@ -4,9 +4,10 @@ import type { JiraProjectReference } from '../../../../../shared/jira/jira-proje
 import { getRepoExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { taskSourceRuntimeTarget } from '@/lib/work-items/task-source-runtime-target'
 import { useAppStore } from '@/store/index'
-import { useJiraProjectInventory } from '../../use-jira-project-inventory'
-import { JiraProjectPicker } from '../../jira-project-picker'
+import { useJiraProjectInventory } from '../../task-page/jira/project-selection/use-jira-project-inventory'
+import { JiraProjectPicker } from '../../task-page/jira/project-selection/jira-project-picker'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
+import { searchKeywords } from '../search/settings-search-keywords'
 import { useTranslate } from '@/i18n/use-translate'
 
 export function RepositoryJiraProjectSection({
@@ -65,9 +66,16 @@ export function RepositoryJiraProjectSection({
       title={label}
       description={t(
         'components.RepositoryJiraProjectSection.description',
-        'Default the Jira issue picker and Tasks list to this project. You can change it for each worktree.'
+        'Default Jira project for Tasks and issue selection. Override per worktree.'
       )}
-      keywords={['jira', 'project', repo.displayName]}
+      keywords={searchKeywords(
+        [
+          { key: 'components.RepositoryJiraProjectSection.keywordJira', fallback: 'jira' },
+          { key: 'auto.components.settings.repository.search.6469de5368', fallback: 'project' },
+          repo.displayName
+        ],
+        t
+      )}
       forceVisible={forceVisible}
       className="space-y-2 py-3"
     >

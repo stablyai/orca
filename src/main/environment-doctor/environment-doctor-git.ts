@@ -1,4 +1,6 @@
+import { resolve } from 'node:path'
 import type { EnvironmentDoctorCheck } from '../../shared/workspace-setup/environment-doctor/environment-doctor-types'
+import { getGitCurrentBranchName } from '../../shared/git/refs/git-current-branch'
 import {
   check,
   PROBE_TIMEOUT_MS,
@@ -32,15 +34,11 @@ export async function probeGitCheckout(
   const result = await gitRunner(
     path,
     deps
-  )([
-    'rev-parse',
-    '--is-inside-work-tree',
-    '--show-toplevel',
-    '--path-format=absolute',
-    '--git-common-dir'
-  ])
+  )(['rev-parse', '--is-inside-work-tree', '--show-toplevel', '--show-prefix', '--git-common-dir'])
   if (result.code === 0) {
-    const [inside, root, commonDir] = result.stdout.split(/\r?\n/).map((line) => line.trim())
+    const [rawInside = '', root = '', prefix = '', rawCommonDir = ''] = result.stdout.split(/\r?\n/)
+    const inside = rawInside.trim()
+    const commonDir = rawCommonDir && root ? resolve(root, prefix, rawCommonDir) : ''
     return inside === 'true' && root && commonDir
       ? { kind: 'checkout', root, commonDir }
       : { kind: 'not-checkout' }
@@ -75,7 +73,7 @@ export async function checkGit(
     ]
   }
   const [fetch, head] = await Promise.all([
-    git(['ls-remote', remote, 'HEAD'], NETWORK_TIMEOUT_MS),
+    git(['ls-remote', '--end-of-options', remote, 'HEAD'], NETWORK_TIMEOUT_MS),
     git(['rev-parse', '--verify', '--quiet', 'HEAD'])
   ])
   if (fetch.code !== 0) {
@@ -99,7 +97,15 @@ export async function checkGit(
     return checks
   }
   const push = await git(
-    ['push', '--dry-run', '--no-verify', '--porcelain', remote, `HEAD:${PUSH_PROBE_REF}`],
+    [
+      'push',
+      '--dry-run',
+      '--no-verify',
+      '--porcelain',
+      '--end-of-options',
+      remote,
+      `HEAD:${PUSH_PROBE_REF}`
+    ],
     NETWORK_TIMEOUT_MS
   )
   checks.push(
@@ -122,8 +128,7 @@ async function resolvePushRemote(git: GitRunner): Promise<string | null> {
     const value = result.stdout.trim()
     return result.code === 0 && value && value !== '.' ? value : null
   }
-  const branch = await git(['symbolic-ref', '--quiet', '--short', 'HEAD'])
-  const name = branch.code === 0 ? branch.stdout.trim() : ''
+  const name = await getGitCurrentBranchName(git)
   const configured =
     (name ? await config(`branch.${name}.pushRemote`) : null) ??
     (await config('remote.pushDefault')) ??

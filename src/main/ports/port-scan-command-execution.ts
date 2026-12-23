@@ -2,8 +2,10 @@ import { execFile, type ChildProcess } from 'node:child_process'
 import { closeSync } from 'node:fs'
 import { spawnProcess } from '@orca/process-host'
 import { LSOF_NONBLOCKING_ARGS } from '../../shared/process-observation/lsof-nonblocking-args'
+import { psLocaleEnvironment } from '../../shared/process-observation/tables/ps-locale-environment'
 import { DarwinNetstatListeners } from './darwin-netstat-listeners'
 import { openDarwinPortScanLock } from './darwin-port-scan-lock'
+import { runLinuxSocketHolderListing } from './linux-socket-holder-listing'
 import {
   PORT_SCAN_COMMAND_TIMEOUT_MS,
   PortScanCommandTimeoutError,
@@ -19,19 +21,39 @@ const WATCHDOG_TIMEOUT_MS = PORT_SCAN_COMMAND_TIMEOUT_MS + WATCHDOG_GRACE_MS
 const activeChildren = new Set<ChildProcess>()
 let stopping = false
 
+function remainingTimeout(deadline: number, limit = PORT_SCAN_COMMAND_TIMEOUT_MS): number {
+  return Math.max(1, Math.min(limit, Math.ceil(deadline - performance.now())))
+}
+
 /** Measure spawn separately; execution beyond its budget throws PortScanCommandTimeoutError. */
 export async function runPortScanCommandInProcess(
   command: string,
   args: string[],
-  darwinOperation?: DarwinPortScanOperation
+  darwinOperation?: DarwinPortScanOperation,
+  linuxSocketInodes?: number[],
+  deadline = Infinity
 ): Promise<{ stdout: string; spawnMs: number }> {
   if (stopping) {
     throw new Error('Port scanning is shutting down.')
   }
+  if (linuxSocketInodes) {
+    return runLinuxSocketHolderListing(
+      linuxSocketInodes,
+      (child) => {
+        activeChildren.add(child)
+        return () => activeChildren.delete(child)
+      },
+      () => stopping,
+      deadline
+    )
+  }
+  if (performance.now() >= deadline) {
+    throw new Error('Port ownership verification timed out.')
+  }
   if (process.platform === 'darwin' && darwinOperation) {
     const fd = openDarwinPortScanLock(darwinOperation)
     if (fd !== null) {
-      return runDarwinPortScanCommand(command, args, darwinOperation, fd)
+      return runDarwinPortScanCommand(command, args, darwinOperation, fd, deadline)
     }
   }
   return await new Promise((resolve, reject) => {
@@ -55,14 +77,17 @@ export async function runPortScanCommandInProcess(
     }
 
     const startedAt = Date.now()
+    const timeoutMs = remainingTimeout(deadline)
     try {
       child = execFile(
         command,
         args,
         {
-          timeout: PORT_SCAN_COMMAND_TIMEOUT_MS,
-          maxBuffer: 2 * 1024 * 1024,
-          windowsHide: true
+          timeout: timeoutMs,
+          // Why: Windows runs only `netstat -ano` here, which lists TCP and UDP for IPv4 and IPv6.
+          maxBuffer: (process.platform === 'win32' ? 8 : 2) * 1024 * 1024,
+          windowsHide: true,
+          env: psLocaleEnvironment()
         },
         (error, stdout, stderr) => {
           if (error) {
@@ -72,7 +97,7 @@ export async function runPortScanCommandInProcess(
               reject(
                 timedOut
                   ? new PortScanCommandTimeoutError(
-                      portScanCommandTimeoutMessage(command, PORT_SCAN_COMMAND_TIMEOUT_MS)
+                      portScanCommandTimeoutMessage(command, timeoutMs)
                     )
                   : error
               )
@@ -97,16 +122,13 @@ export async function runPortScanCommandInProcess(
       return
     }
     activeChildren.add(child)
+    const watchdogMs = remainingTimeout(deadline, WATCHDOG_TIMEOUT_MS)
     timer = setTimeout(() => {
       settle(() => {
         child?.kill()
-        reject(
-          new PortScanCommandTimeoutError(
-            portScanCommandTimeoutMessage(command, WATCHDOG_TIMEOUT_MS)
-          )
-        )
+        reject(new PortScanCommandTimeoutError(portScanCommandTimeoutMessage(command, watchdogMs)))
       })
-    }, WATCHDOG_TIMEOUT_MS)
+    }, watchdogMs)
   })
 }
 
@@ -136,12 +158,18 @@ async function runDarwinPortScanCommand(
   command: string,
   args: string[],
   operation: DarwinPortScanOperation,
-  fd: number
+  fd: number,
+  deadline: number
 ): Promise<{ stdout: string; spawnMs: number }> {
   let child: ChildProcess
   const startedAt = Date.now()
   try {
-    child = spawnProcess({ program: command, args, stdio: [fd, 'pipe', 'pipe'] })
+    child = spawnProcess({
+      program: command,
+      args,
+      env: psLocaleEnvironment(),
+      stdio: [fd, 'pipe', 'pipe']
+    })
   } finally {
     closeSync(fd)
   }
@@ -171,14 +199,11 @@ async function runDarwinPortScanCommand(
         resolve({ stdout, spawnMs })
       }
     }
+    const timeoutMs = remainingTimeout(deadline)
     const timer = setTimeout(
       () =>
-        settle(
-          new PortScanCommandTimeoutError(
-            portScanCommandTimeoutMessage(command, PORT_SCAN_COMMAND_TIMEOUT_MS)
-          )
-        ),
-      PORT_SCAN_COMMAND_TIMEOUT_MS
+        settle(new PortScanCommandTimeoutError(portScanCommandTimeoutMessage(command, timeoutMs))),
+      timeoutMs
     )
     child.once('error', (error) => {
       if (!child.pid) {

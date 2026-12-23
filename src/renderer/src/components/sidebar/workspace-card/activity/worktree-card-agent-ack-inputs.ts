@@ -1,12 +1,23 @@
 import type { DashboardAgentRow } from '@/components/dashboard/rows/dashboard-agent-row'
-import { isAgentSubjectUnread } from '@/attention/agent-attention-acknowledgement'
+import {
+  agentAttentionTurnAt,
+  isAgentSubjectUnread
+} from '@/attention/agent-attention-acknowledgement'
 import type { AppState } from '@/store/types'
-import type { AgentStatusProjection } from '@/store/slices/agent-status/agent-status-projection'
-import { recordChangeReaches } from '@/store/keyed-record-change-reads'
+import type { AgentStatusProjection } from '@/store/slices/agent-status/projection/agent-status-projection'
+import { recordChangeReaches } from '@/store/record-transitions/keyed-record-change-reads'
 import {
   readAgentRowTurnRecords,
   type AgentRowUnreadState
 } from '@/components/dashboard/rows/dashboard-row-bucket'
+
+/** A row's unread emphasis: a live row whose current turn its acknowledgement does not cover. */
+export function isAgentRowUnvisited(
+  row: Pick<DashboardAgentRow, 'rowSource' | 'entry'>,
+  acknowledgedAt: number
+): boolean {
+  return row.rowSource === 'live' && acknowledgedAt < agentAttentionTurnAt(row.entry)
+}
 
 export function selectAgentRowsUnread(
   state: AgentRowUnreadState,

@@ -1,11 +1,12 @@
-import { realpathSync, statSync } from 'node:fs'
+import { realpath as realpathCallback, realpathSync, statSync } from 'node:fs'
 import { mkdir, mkdtemp, readdir, realpath, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { promisify } from 'node:util'
 import { runProcess } from '@orca/process-host'
 import { removeTree } from '../../../../shared/file-write/windows-transient-lock-removal'
 import '../../../codex-cli/command'
-import { withCliRuntimeOnPath } from '../../../../shared/shell/command-resolution/node-cli-command-resolution'
+import { withCliRuntimeOnPathAsync } from '../../../../shared/shell/command-resolution/node-cli-command-async-resolution'
 import { CODEX_SHORT_LIVED_PROBE_APP_SERVER_ARGS } from '../../../codex-cli/codex-read-only-app-server-args'
 import { collectListedHooks, type CodexListedHook } from '../../app-server/codex-app-server-client'
 import {
@@ -114,10 +115,11 @@ export async function listCodexHooks(
 ): Promise<CodexListedHook[]> {
   const result = await runCodexAppServerSession(
     {
+      allowHost: false,
       command: codexPath,
       // Disable plugin startup to avoid leaving marketplace clones behind short sessions.
       args: [...CODEX_SHORT_LIVED_PROBE_APP_SERVER_ARGS],
-      cliPath: codexPath,
+      cliPath: (env) => pairProbeRuntime(codexPath, env),
       ...(codexHome ? { env: { CODEX_HOME: codexHome } } : { envToDelete: ['CODEX_HOME'] }),
       timeoutMs: DERIVE_TIMEOUT_MS
     },
@@ -219,15 +221,33 @@ function describeCodexVersion(codexVersion: string): string {
   return codexVersion.replace(/^codex-cli\s+/, 'Codex ')
 }
 
+// Match realpathSync's spelling on Windows SUBST drives so existing fingerprints still match.
+const resolveFingerprintPath = promisify(realpathCallback)
+
 // Detect binary replacement by updates/reinstalls, including equal-size atomic replacements via inode.
-export function fingerprintCodex(codexPath: string): string | null {
+export async function fingerprintCodex(codexPath: string): Promise<string | null> {
   try {
-    const realPath = realpathSync(codexPath)
-    const info = statSync(realPath)
-    return `${realPath}:${info.size}:${info.mtimeMs}:${info.ino}`
+    const realPath = await resolveFingerprintPath(codexPath)
+    return formatFingerprint(realPath, await stat(realPath))
   } catch {
     return null
   }
+}
+
+export function fingerprintCodexSync(codexPath: string): string | null {
+  try {
+    const realPath = realpathSync(codexPath)
+    return formatFingerprint(realPath, statSync(realPath))
+  } catch {
+    return null
+  }
+}
+
+function formatFingerprint(
+  realPath: string,
+  info: { size: number; mtimeMs: number; ino: number }
+): string {
+  return `${realPath}:${info.size}:${info.mtimeMs}:${info.ino}`
 }
 
 export async function probeCodexVersion(codexCommand: string): Promise<string | null> {
@@ -237,7 +257,7 @@ export async function probeCodexVersion(codexCommand: string): Promise<string | 
     const result = await runProcess({
       program: codexCommand,
       args: ['--version'],
-      env: withCliRuntimeOnPath(codexCommand, { ...process.env, CODEX_HOME: scratchHome }),
+      env: await pairProbeRuntime(codexCommand, { ...process.env, CODEX_HOME: scratchHome }),
       timeoutMs: VERSION_TIMEOUT_MS,
       // A hung Windows wrapper's Codex child would survive a root-only kill.
       terminationBarrier: true
@@ -248,13 +268,29 @@ export async function probeCodexVersion(codexCommand: string): Promise<string | 
   }
 }
 
+function pairProbeRuntime(codexPath: string, env: NodeJS.ProcessEnv): Promise<NodeJS.ProcessEnv> {
+  return withCliRuntimeOnPathAsync(codexPath, env, { skipWindowsAppExecutionAliases: true })
+}
+
 export async function sweepStaleCodexScratchHomes(): Promise<void> {
   const root = tmpdir()
   const names = await readdir(root).catch(() => [])
-  for (const name of names.filter((n) => SCRATCH_PREFIXES.some((p) => n.startsWith(p)))) {
+  const now = Date.now()
+  for (let i = 0; i < names.length; i += 1) {
+    const name = names[i]
+    let matched = false
+    for (let j = 0; j < SCRATCH_PREFIXES.length; j += 1) {
+      if (name.startsWith(SCRATCH_PREFIXES[j])) {
+        matched = true
+        break
+      }
+    }
+    if (!matched) {
+      continue
+    }
     const path = join(root, name)
     const info = await stat(path).catch(() => null)
-    if (info && Date.now() - info.mtimeMs > STALE_SCRATCH_MS) {
+    if (info && now - info.mtimeMs > STALE_SCRATCH_MS) {
       await removeTree(path).catch(() => {})
     }
   }

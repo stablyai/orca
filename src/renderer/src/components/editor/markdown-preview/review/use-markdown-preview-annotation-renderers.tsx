@@ -1,11 +1,13 @@
 import { diffCommentOwnerKey } from '@/store/slices/diff-comments/diff-comment-owner'
-import { cloneElement, isValidElement, useCallback } from 'react'
+import { cloneElement, isValidElement, useCallback, useMemo } from 'react'
 import { toast } from 'sonner'
 import { Check, Copy, Plus } from 'lucide-react'
 import { translate } from '@/i18n/i18n'
+import { cn } from '@/lib/class-names'
 import {
   formatMarkdownReviewCardQuote,
   getMarkdownReviewCardQuote,
+  getMarkdownReviewHighlightedText,
   type MarkdownReviewNote
 } from '@/lib/editor/markdown/review-notes/markdown-review-notes'
 import { DiffCommentCard } from '../../../diff-comments/DiffCommentCard'
@@ -17,6 +19,7 @@ import {
   getMarkdownPreviewAnnotationQuote,
   getMarkdownPreviewBlockRange
 } from './markdown-preview-block-model'
+import { getMarkdownAnnotationSelectedText } from './markdown-preview-annotation-shortcut'
 import type {
   MarkdownPreviewBlockRange,
   MarkdownPreviewPositionNode
@@ -43,6 +46,8 @@ export function useMarkdownPreviewAnnotationRenderers({
     sourceRelativePath,
     activeAnnotationBlockKey,
     setActiveAnnotationBlockKey,
+    annotationSelection,
+    setAnnotationSelection,
     activeReviewCommentId,
     attentionReviewCommentId,
     addDiffComment,
@@ -71,20 +76,27 @@ export function useMarkdownPreviewAnnotationRenderers({
         return null
       }
       const commentsForBlock = getMarkdownCommentsForRange(range)
+      const startLine = range.startLine === range.endLine ? undefined : range.startLine
+      const activeSelectedText =
+        annotationSelection?.blockKey === blockKey ? annotationSelection.selectedText : undefined
 
       const handleSubmit = async (body: string): Promise<boolean> => {
+        const selectedText =
+          activeSelectedText ??
+          annotationQuote ??
+          getMarkdownReviewHighlightedText(content, { startLine, lineNumber: range.endLine })
         const result = await addDiffComment(commentOwner, {
           worktreeId: sourceWorktree.id,
           filePath: sourceRelativePath,
           source: 'markdown',
-          startLine: range.startLine === range.endLine ? undefined : range.startLine,
+          startLine,
           lineNumber: range.endLine,
-          ...(annotationQuote ? { selectedText: annotationQuote } : {}),
+          ...(selectedText ? { selectedText } : {}),
           body,
           side: 'modified'
         })
         if (result) {
-          setActiveAnnotationBlockKey(null)
+          setActiveAnnotationBlockKey((current) => (current === blockKey ? null : current))
           return true
         }
         // The composer keeps the draft for retry.
@@ -102,9 +114,16 @@ export function useMarkdownPreviewAnnotationRenderers({
             className="markdown-annotation-add"
             aria-label={translate('auto.components.editor.MarkdownPreview.13f94d760c', 'Add note')}
             title={translate('auto.components.editor.MarkdownPreview.13f94d760c', 'Add note')}
+            // Keep the text selection so the click below can quote it.
+            onMouseDown={(event) => event.preventDefault()}
             onClick={(event) => {
               event.preventDefault()
               event.stopPropagation()
+              const block = event.currentTarget.closest('[data-annotation-block-key]')
+              const selectedText = block
+                ? getMarkdownAnnotationSelectedText(block, window.getSelection())
+                : undefined
+              setAnnotationSelection(selectedText ? { blockKey, selectedText } : null)
               setActiveAnnotationBlockKey((current) => (current === blockKey ? null : blockKey))
             }}
           >
@@ -114,7 +133,12 @@ export function useMarkdownPreviewAnnotationRenderers({
             <MarkdownPreviewAnnotationComposer
               key={diffCommentOwnerKey(commentOwner)}
               lineNumber={range.endLine}
-              startLine={range.startLine === range.endLine ? undefined : range.startLine}
+              startLine={startLine}
+              quote={
+                formatMarkdownReviewCardQuote(activeSelectedText) ??
+                annotationQuote ??
+                getMarkdownReviewCardQuote(content, { startLine, lineNumber: range.endLine })
+              }
               onCancel={() => setActiveAnnotationBlockKey(null)}
               onSubmit={handleSubmit}
             />
@@ -211,6 +235,8 @@ export function useMarkdownPreviewAnnotationRenderers({
       activeReviewCommentId,
       attentionReviewCommentId,
       addDiffComment,
+      annotationSelection,
+      setAnnotationSelection,
       clearDeliveredDiffComments,
       copiedReviewNoteId,
       deleteDiffComment,
@@ -254,10 +280,13 @@ export function useMarkdownPreviewAnnotationRenderers({
             })
           : rendered
       }
-      const hasReviewNotes = getMarkdownCommentsForRange(range).length > 0
       return (
         <div
-          className={`markdown-annotation-block ${hasReviewNotes ? 'has-review-notes' : ''}`.trim()}
+          className={cn(
+            'markdown-annotation-block',
+            getMarkdownCommentsForRange(range).length > 0 && 'has-review-notes',
+            activeAnnotationBlockKey === blockKey && 'is-adding-note'
+          )}
           data-source-line={range.startLine}
           data-source-end-line={range.endLine}
           data-annotation-block-key={blockKey}
@@ -268,10 +297,30 @@ export function useMarkdownPreviewAnnotationRenderers({
         </div>
       )
     },
-    [getMarkdownCommentsForRange, handleAnnotatedMarkdownBlockClick, renderAnnotationControls]
+    [
+      activeAnnotationBlockKey,
+      getMarkdownCommentsForRange,
+      handleAnnotatedMarkdownBlockClick,
+      renderAnnotationControls
+    ]
   )
 
-  return { renderAnnotationControls, wrapAnnotatedBlock }
+  return useMemo(
+    () => ({
+      activeAnnotationBlockKey,
+      renderAnnotationControls,
+      wrapAnnotatedBlock,
+      getMarkdownCommentsForRange,
+      handleAnnotatedMarkdownBlockClick
+    }),
+    [
+      activeAnnotationBlockKey,
+      getMarkdownCommentsForRange,
+      handleAnnotatedMarkdownBlockClick,
+      renderAnnotationControls,
+      wrapAnnotatedBlock
+    ]
+  )
 }
 
 export type MarkdownPreviewAnnotationRenderers = ReturnType<

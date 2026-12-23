@@ -21,7 +21,7 @@ import type {
 } from '@/runtime/jira/runtime-jira-detail-client'
 import type { jiraListAssignableUsersForTarget } from '@/runtime/jira/runtime-jira-user-fields-client'
 import { TooltipProvider } from '@/components/ui/tooltip'
-import JiraIssueWorkspace from '../JiraIssueWorkspace'
+import JiraIssueWorkspace from '../task-page/jira/issue-workspace/JiraIssueWorkspace'
 
 const runtimeMocks: {
   jiraAddIssueCommentForTarget: Mock<typeof jiraAddIssueCommentForTarget>
@@ -62,36 +62,34 @@ vi.mock('@/runtime/jira/runtime-jira-detail-client', () => ({
 vi.mock('@/runtime/jira/runtime-jira-user-fields-client', () => ({
   jiraListAssignableUsersForTarget: runtimeMocks.jiraListAssignableUsersForTarget
 }))
-vi.mock('@/store', () => ({
-  useAppStore: (
-    selector: (
-      state: Pick<
-        AppState,
-        | 'settings'
-        | 'jiraStatus'
-        | 'jiraStatusContextKey'
-        | 'jiraConnectionRevisions'
-        | 'readJiraStatus'
-        | 'patchJiraIssue'
-      >
-    ) => unknown
-  ) =>
-    selector({
-      settings: editState.settings,
-      jiraStatus: { connected: false, viewer: null },
-      jiraStatusContextKey: null,
-      jiraConnectionRevisions: {},
-      readJiraStatus: store.readJiraStatus,
-      patchJiraIssue: (key: string, patch: Partial<JiraIssue>, options?: JiraPatchOptions) =>
-        store.patchJiraIssue(key, patch, options)
-    })
+vi.mock('@/store', async () => ({
+  useAppStore: (await import('zustand')).create<
+    Pick<
+      AppState,
+      | 'settings'
+      | 'jiraStatus'
+      | 'jiraStatusContextKey'
+      | 'jiraConnectionRevisions'
+      | 'readJiraStatus'
+      | 'patchJiraIssue'
+    >
+  >(() => ({
+    get settings() {
+      return editState.settings
+    },
+    jiraStatus: { connected: false, viewer: null },
+    jiraStatusContextKey: null,
+    jiraConnectionRevisions: {},
+    readJiraStatus: store.readJiraStatus,
+    patchJiraIssue: (key, patch, options) => store.patchJiraIssue(key, patch, options)
+  }))
 }))
 vi.mock('@/i18n/i18n', async (importOriginal) => ({
   ...(await importOriginal<typeof I18n>()),
   translate: (_key: string, fallback: string, options?: Parameters<typeof I18n.translate>[2]) =>
     fallback.replace(/\{\{(\w+)\}\}/g, (match, key: string) => String(options?.[key] ?? match))
 }))
-vi.mock('@/components/sidebar/CommentMarkdown', () => ({
+vi.mock('@/components/comment-markdown/CommentMarkdown', () => ({
   default: ({ content }: { content: string }) => <div>{content}</div>
 }))
 vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn() } }))

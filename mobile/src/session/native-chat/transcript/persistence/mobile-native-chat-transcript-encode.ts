@@ -3,7 +3,7 @@ import {
   trimRetainedItems,
   mergeSubmissions
 } from '../../../../../../src/shared/agent-session/view/structured-agent-session-item-retention'
-import { agentSessionHasOlderTranscript } from '../../../../../../src/shared/agent-session/agent-session-context-clear'
+import { agentSessionHasOlderTranscript } from '../../../../../../src/shared/agent-session/conversation-context/agent-session-context-clear'
 import { DEVICE_STORE_MAX_VALUE_LENGTH } from '../../../../device-store/device-store-value-codec'
 import { encodeBase64Bytes } from '../../../../transport/encryption/base64-byte-codec'
 import {
@@ -129,7 +129,7 @@ export async function encodeStoredChatTranscript(
 
 async function gzipInSlices(input: Uint8Array, breathe: () => Promise<void>): Promise<Uint8Array> {
   const parts: Uint8Array[] = []
-  const gzip = new Gzip((chunk) => parts.push(chunk))
+  const gzip = new Gzip({ level: 1 }, (chunk) => parts.push(chunk))
   for (let offset = 0; offset < input.length; offset += GZIP_CHUNK_BYTES) {
     const end = Math.min(offset + GZIP_CHUNK_BYTES, input.length)
     gzip.push(input.subarray(offset, end), end === input.length)

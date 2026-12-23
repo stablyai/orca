@@ -7,19 +7,20 @@ import {
   renameSync,
   rmSync,
   statSync,
+  symlinkSync,
   writeFileSync
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type * as NodeFs from 'node:fs'
+import type * as NodeFsPromises from 'node:fs/promises'
 import {
   acquireOrcadInstanceLock,
   ORCAD_LOCK_FILE_NAME,
   type OrcadInstanceLockHooks
 } from './orcad-instance-lock'
 import { readOrcadInstanceLockRecord, type OrcadLockRecord } from './orcad-instance-lock-record'
-import { OrcadInstanceLockError } from './orcad-data-root-privacy'
 
 // Inject a contender immediately after canonical-lock rename.
 const afterLockRename = vi.hoisted((): { next: (() => void) | null; failNext: boolean } => ({
@@ -41,6 +42,20 @@ vi.mock('node:fs', async (importOriginal) => {
         afterLockRename.next = null
         contender()
       }
+    }
+  }
+})
+
+// The heartbeat reads the lock asynchronously; tests wait for its pending stats to settle.
+const pendingLockStats = vi.hoisted((): Promise<unknown>[] => [])
+vi.mock('node:fs/promises', async (importOriginal) => {
+  const actual = await importOriginal<typeof NodeFsPromises>()
+  return {
+    ...actual,
+    stat: (...args: Parameters<typeof actual.stat>) => {
+      const result = actual.stat(...args)
+      pendingLockStats.push(result.catch(() => {}))
+      return result
     }
   }
 })
@@ -88,17 +103,6 @@ afterEach(() => {
 })
 
 describe('acquireOrcadInstanceLock', () => {
-  it('refuses a second instance while the holder is alive', () => {
-    const root = makeRoot()
-    acquireOrcadInstanceLock(root, hooks())
-    expect(() => acquireOrcadInstanceLock(root, hooks({ processIsAlive: () => true }))).toThrow(
-      OrcadInstanceLockError
-    )
-    expect(() => acquireOrcadInstanceLock(root, hooks({ processIsAlive: () => true }))).toThrow(
-      expect.objectContaining({ code: 'orcad_instance_lock_held' })
-    )
-  })
-
   it('keeps a live holder whose ticks match though its btime-derived start time drifted', () => {
     const root = makeRoot()
     const incarnation = { linuxStartTicks: '1234', bootId: 'boot-a' }
@@ -165,14 +169,6 @@ describe('acquireOrcadInstanceLock', () => {
     lock.release()
     expect(JSON.parse(readFileSync(lock.path, 'utf8')).nonce).toBe('successor')
   })
-  void [
-    ['nothing (a torn write)', ''],
-    ['invalid JSON', '{'],
-    ['an incomplete record', JSON.stringify({ pid: 424242, identity: 'uid-1000' })],
-    ['an invalid pid', JSON.stringify(persistedRecord({ pid: -1 }))],
-    ['an invalid start time', JSON.stringify({ ...persistedRecord(), startedAtMs: 'yesterday' })]
-  ]
-
   it('fails closed when the existing lock is not a regular file', () => {
     const root = makeRoot()
     mkdirSync(join(root, ORCAD_LOCK_FILE_NAME))
@@ -327,23 +323,32 @@ describe('acquireOrcadInstanceLock', () => {
 })
 
 describe('instance lock heartbeat', () => {
-  function withHeartbeat(run: () => void): void {
+  async function withHeartbeat(run: () => Promise<void>): Promise<void> {
     vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] })
     try {
-      run()
+      await run()
     } finally {
       vi.useRealTimers()
     }
   }
 
+  async function settleLockStats(): Promise<void> {
+    do {
+      await Promise.all(pendingLockStats.splice(0))
+      await new Promise<void>((resolve) => setImmediate(resolve))
+    } while (pendingLockStats.length > 0)
+  }
+
   it('restores a lock removed while held, so a second starter is still refused', () =>
-    withHeartbeat(() => {
+    withHeartbeat(async () => {
       const root = makeRoot()
       const onExclusivityLost = vi.fn()
       const lock = acquireOrcadInstanceLock(root, hooks({ onExclusivityLost }))
       rmSync(lock.path)
       vi.advanceTimersByTime(60_000)
-      expect(readOrcadInstanceLockRecord(lock.path)?.nonce).toBe(lock.record.nonce)
+      await vi.waitFor(() =>
+        expect(readOrcadInstanceLockRecord(lock.path)?.nonce).toBe(lock.record.nonce)
+      )
       expect(() => acquireOrcadInstanceLock(root, hooks({ processIsAlive: () => true }))).toThrow(
         expect.objectContaining({ code: 'orcad_instance_lock_held' })
       )
@@ -351,17 +356,64 @@ describe('instance lock heartbeat', () => {
       lock.release()
     }))
 
+  it('does not restore a lock released while the beat was still reading it', () =>
+    withHeartbeat(async () => {
+      const root = makeRoot()
+      const lock = acquireOrcadInstanceLock(root, hooks())
+      rmSync(lock.path)
+      vi.advanceTimersByTime(60_000)
+      lock.release()
+      await settleLockStats()
+      expect(readOrcadInstanceLockRecord(lock.path)).toBeNull()
+    }))
+
   it('yields once another process holds the lock, leaving its record alone', () =>
-    withHeartbeat(() => {
+    withHeartbeat(async () => {
       const root = makeRoot()
       const onExclusivityLost = vi.fn()
       const lock = acquireOrcadInstanceLock(root, hooks({ onExclusivityLost }))
       rmSync(lock.path)
       const successor = acquireOrcadInstanceLock(root, hooks())
       vi.advanceTimersByTime(2 * 60_000)
-      expect(onExclusivityLost).toHaveBeenCalledOnce()
+      await vi.waitFor(() => expect(onExclusivityLost).toHaveBeenCalledOnce())
       lock.release()
       expect(readOrcadInstanceLockRecord(lock.path)?.nonce).toBe(successor.record.nonce)
       successor.release()
     }))
+
+  it.skipIf(process.platform === 'win32')(
+    'classifies both dangling and live lock symlinks as unreadable rather than following them',
+    () => {
+      const danglingRoot = makeRoot()
+      symlinkSync(join(danglingRoot, 'missing-target'), join(danglingRoot, ORCAD_LOCK_FILE_NAME))
+      let danglingError: unknown
+      try {
+        acquireOrcadInstanceLock(danglingRoot, hooks())
+      } catch (error) {
+        danglingError = error
+      }
+      expect(danglingError).toMatchObject({ code: 'orcad_instance_lock_unreadable' })
+
+      const targetRoot = makeRoot()
+      const liveTarget = join(targetRoot, 'other.lock')
+      writeFileSync(
+        liveTarget,
+        JSON.stringify({
+          pid: process.pid,
+          identity: 'alice',
+          version: '1.0.0',
+          acquiredAt: new Date().toISOString(),
+          nonce: 'n-symlink'
+        })
+      )
+      symlinkSync(liveTarget, join(targetRoot, ORCAD_LOCK_FILE_NAME))
+      let liveError: unknown
+      try {
+        acquireOrcadInstanceLock(targetRoot, hooks())
+      } catch (error) {
+        liveError = error
+      }
+      expect(liveError).toMatchObject({ code: 'orcad_instance_lock_unreadable' })
+    }
+  )
 })

@@ -47,7 +47,7 @@ import {
   agentSessionAccountHomesEqual,
   type AgentSessionAccountHome
 } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
-import { assertReservedTabUnheld } from '../agent-session-tab-table'
+import { assertReservedTabUnheld } from '../records/agent-session-tab-table'
 
 export type AgentSessionReserveRequest = {
   forkedFrom?: AgentSessionRecord['forkedFrom']
@@ -67,10 +67,13 @@ export type AgentSessionReserveRequest = {
   models?: AgentSessionAdmissionModels
   /** Reserved tab ids are checked before spawn and claimed only when the tab publishes. */
   surfaceTabId?: string
+  /** False: founded with no host tab row, held in the background as background work is. */
+  hostTab?: false
   /** Seed an adopted handle to resume its conversation; absent means a fresh provider conversation. */
   adoptedHandleLink?: AgentSessionProviderHandleLink
-  /** Only an adopting create is named before its first message. */
+  /** An adopting create's title, or the name its caller gave it (source `user`), saved with the record. */
   conversationName?: string
+  conversationNameSource?: AgentSessionRecord['conversationNameSource']
   /** Null when the session does not exist yet; otherwise the fence the caller last observed. */
   expectedFence: number | null
   /** A supplier is invoked only when this operation wins a new reservation. */

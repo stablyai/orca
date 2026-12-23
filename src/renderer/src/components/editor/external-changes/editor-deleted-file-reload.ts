@@ -1,6 +1,7 @@
 import type { AppState } from '@/store/types'
 import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
 import { selectWorktreeHostConnectionPhase } from '@/lib/workspace/ownership/worktree-host-connection-phase'
+import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { WORKTREE_OWNER_NOT_READY_ERROR } from '../loading/editor-panel-content-types'
 import type { Dispatch, SetStateAction } from 'react'
 import { useAppStore } from '@/store/index'
@@ -21,7 +22,7 @@ export function isPathSpecificMissingFileError(error: unknown, filePath: string)
   )
 }
 
-/** On proven file absence after a prior load, retain content and mark deleted; path-specific read errors support hosts without existence probes. */
+/** On proven file absence after a prior load or under a draft, retain content and mark deleted; path-specific read errors support hosts without existence probes. */
 export function applyEditorFileLoadFailure(args: {
   error: unknown
   fileId: string
@@ -31,11 +32,12 @@ export function applyEditorFileLoadFailure(args: {
   setFileContents: Dispatch<SetStateAction<Record<string, FileContent>>>
 }): void {
   const tab = args.tabs.find((file) => file.id === args.fileId)
+  const hasDraft =
+    tab?.isDirty === true && useAppStore.getState().editorDrafts[args.fileId] !== undefined
   if (
     !tab ||
     tab.mode !== 'edit' ||
-    tab.isDirty ||
-    !tab.lastKnownDiskSignature ||
+    (!hasDraft && (tab.isDirty || !tab.lastKnownDiskSignature)) ||
     !isPathSpecificMissingFileError(args.error, args.filePath)
   ) {
     args.setFileContents((prev) => ({ ...prev, [args.fileId]: args.failure }))
@@ -47,9 +49,13 @@ export function applyEditorFileLoadFailure(args: {
   args.setFileContents((prev) => {
     const existing = prev[args.fileId]
     if (!existing || existing.loadError !== undefined) {
-      return { ...prev, [args.fileId]: args.failure }
+      // Why stale: the tab shows its draft, and the disk is read again once the file may be back.
+      const draftOnly: FileContent = { content: '', isBinary: false, isStale: true }
+      return { ...prev, [args.fileId]: hasDraft ? draftOnly : args.failure }
     }
-    return existing.isStale ? { ...prev, [args.fileId]: { ...existing, isStale: false } } : prev
+    return existing.isStale && !hasDraft
+      ? { ...prev, [args.fileId]: { ...existing, isStale: false } }
+      : prev
   })
 }
 
@@ -59,7 +65,11 @@ export function getEditorFileLoadFailureContent(
   readConnectionId: string | undefined,
   err: unknown
 ): FileContent {
-  const hostConnection = selectWorktreeHostConnectionPhase(state, worktreeId ?? null)
+  const hostConnection = selectWorktreeHostConnectionPhase(
+    state,
+    readRuntimeStatuses(),
+    worktreeId ?? null
+  )
   // Why: a read through an SSH host that is still connecting failed on the connection,
   // not the file; the retry gate waits for it rather than showing "connection dropped".
   const hostConnecting =

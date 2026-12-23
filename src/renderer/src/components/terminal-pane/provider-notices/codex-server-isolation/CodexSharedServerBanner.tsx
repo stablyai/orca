@@ -7,10 +7,11 @@ import { useEffect, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store/index'
+import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { isCodexSharedServerWarningEnabled } from '../../../../../../shared/agent-launch/startup/codex-terminal-server-isolation'
 import type { CodexSharedServerStatus } from '../../../../../../shared/agent-launch/startup/codex-shared-server-command'
 import { makePaneKey } from '../../../../../../shared/workspace-layout/stable-pane-id'
-import { useModalReturnFocus } from '@/hooks/useModalReturnFocus'
+import { useModalReturnFocus } from '@/lib/pane-manager/pane-focus/useModalReturnFocus'
 import { OldTerminalDialog } from '../terminal-upgrade/OldTerminalDialog'
 import { CodexSharedServerFixDialog } from './CodexSharedServerFixDialog'
 import { openTerminalBesideTab } from '../../context-menu/open-terminal-beside-tab'
@@ -97,11 +98,13 @@ export function CodexSharedServerBanner({
   const dismissed =
     lifetime !== undefined &&
     (dismissedLifetime === lifetime || lifetime.dismissed.has('codex-shared-server'))
-  const warningEnabled = useAppStore(
-    (state) => state.settings !== null && isCodexSharedServerWarningEnabled(state.settings)
+  const warningEnabled = useAppStoreKey(
+    'settings',
+    (settings) => settings !== null && isCodexSharedServerWarningEnabled(settings)
   )
   // Why either signal: a typed codex is seen by the process read, or by its hooks when that read has no command marks.
-  const codexInPane = useAppStore(
+  const codexInPane = useAppStoreFields(
+    ['paneForegroundAgentByPaneKey', 'agentStatusByPaneKey'],
     (state) =>
       state.paneForegroundAgentByPaneKey[paneKey]?.agent === 'codex' ||
       state.agentStatusByPaneKey.get(paneKey)?.agentType === 'codex'

@@ -2,6 +2,7 @@
 # Credentials come from CI environment variables (.github/workflows/mobile-ios-release.yml).
 
 require "base64"
+require "fileutils"
 require "json"
 require_relative "ios_release_version"
 
@@ -73,18 +74,19 @@ end
 
 # Play Console's automatic protection injects com.pairip's license check into every APK Play generates.
 # It closes the app wherever Play is disabled or unreachable (mainland China), and the GitHub APK is
-# meant for exactly those phones (#42973), so refuse to publish a protected APK.
-PLAY_LICENSE_CHECK_CLASS = "Lcom/pairip/licensecheck/".b.freeze
+# meant for exactly those phones (#42973), so refuse to publish a protected APK. Match any com.pairip
+# class: with protection off none belongs here, whichever package Play puts its check in.
+PAIRIP_CLASS_PREFIX = "Lcom/pairip/".b.freeze
 
 def reject_play_license_check(apk)
   require "zip"
   protected_dex = Zip::File.open(apk) do |zip|
-    zip.glob("classes*.dex").find { |entry| entry.get_input_stream.read.include?(PLAY_LICENSE_CHECK_CLASS) }
+    zip.glob("classes*.dex").find { |entry| entry.get_input_stream.read.include?(PAIRIP_CLASS_PREFIX) }
   end
   return unless protected_dex
   UI.user_error!(
-    "#{apk} carries Play's automatic-protection license check (#{protected_dex.name}), which closes the app " \
-    "when Google Play is disabled or unreachable. Turn off automatic protection in Play Console " \
+    "#{apk} carries Play's automatic-protection code (com.pairip, in #{protected_dex.name}), whose license " \
+    "check closes the app when Google Play is disabled or unreachable. Turn off automatic protection in Play Console " \
     "(Test and release > App integrity), then release a new versionCode.",
   )
 end
@@ -201,13 +203,18 @@ platform :ios do
     # This fastlane exposes the chosen profile through SIGH_NAME, not SIGH_PROFILE_MAPPING.
     profile_name = lane_context[SharedValues::SIGH_NAME]
 
+    # gym creates its output directory only after the archive, and the bundle phase writes the source map there.
+    FileUtils.mkdir_p(BUILD_OUTPUT_DIRECTORY)
+
     # Archive needs explicit manual signing/team/profile; omitting DEVELOPMENT_TEAM fails signing.
     build_app(
       workspace: WORKSPACE,
       scheme: SCHEME,
       configuration: "Release",
       export_method: "app-store",
+      # SOURCEMAP_FILE reaches the bundle phase as a build setting; the release publishes the map for crash reports.
       xcargs: "DEVELOPMENT_TEAM=#{team_id} " \
+        "SOURCEMAP_FILE='#{File.join(BUILD_OUTPUT_DIRECTORY, "main.jsbundle.map")}' " \
         "CODE_SIGN_STYLE=Manual " \
         "CODE_SIGN_IDENTITY='Apple Distribution' " \
         "PROVISIONING_PROFILE_SPECIFIER='#{profile_name}'",

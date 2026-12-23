@@ -4,6 +4,7 @@
   "ignorePatterns": [
     "src/components/markdown/mobile-markdown-mdast-nodes.d.ts",
     "src/terminal/document/terminal-webview-engine.generated.ts",
+    "src/terminal/document/terminal-bundled-font-css.generated.ts",
     "src/components/mermaid/mermaid-page-engine.generated.ts",
     "src/components/markdown/math/katex-page-style.generated.ts"
   ],
@@ -20,6 +21,19 @@
     "unicorn/prefer-node-protocol": "off"
   },
   "overrides": [
+    {
+      "files": ["src/**/*.{ts,tsx}"],
+      "rules": {
+        "no-restricted-properties": [
+          "error",
+          {
+            "object": "Intl",
+            "property": "ListFormat",
+            "message": "Hermes has no Intl.ListFormat, so it throws on the phone and the error boundary replaces the screen. Use formatList() from 'src/i18n/list-format.ts'."
+          }
+        ]
+      }
+    },
     {
       "files": ["src/terminal/webview/TerminalWebView.tsx"],
       "rules": {

@@ -14,30 +14,8 @@ import type {
 import { readAgentPromptWaitText } from './agent-prompt-submission-verification'
 import type { AgentStatus } from '../../../../shared/agent-status/title/agent-title-core'
 
-export abstract class OrcaRuntimeWithSerializeAgentPromptSubmission extends OrcaRuntimeWithPluginHookedTerminalInput {
+export abstract class OrcaRuntimeWithTerminalAgentStatus extends OrcaRuntimeWithPluginHookedTerminalInput {
   protected abstract getPaneKeyForTerminalHandle(handle: string): string | null
-
-  protected async serializeAgentPromptSubmission<T>(
-    ptyId: string,
-    generation: number,
-    submit: () => Promise<T>
-  ): Promise<T> {
-    const queueKey = `${ptyId}\u0000${generation}`
-    const previous = this.agentPromptSubmissionTailByPtyId.get(queueKey) ?? Promise.resolve()
-    const submission = previous.catch(() => undefined).then(submit)
-    const tail = submission.then(
-      () => undefined,
-      () => undefined
-    )
-    this.agentPromptSubmissionTailByPtyId.set(queueKey, tail)
-    try {
-      return await submission
-    } finally {
-      if (this.agentPromptSubmissionTailByPtyId.get(queueKey) === tail) {
-        this.agentPromptSubmissionTailByPtyId.delete(queueKey)
-      }
-    }
-  }
 
   async getTerminalAgentStatus(handle: string): Promise<RuntimeTerminalAgentStatus> {
     // A restored permission wait reads its screen first, so a dialog answered after the restart lifts it (#35962).
@@ -76,13 +54,14 @@ export abstract class OrcaRuntimeWithSerializeAgentPromptSubmission extends Orca
 
   protected async recheckHookAgentPresenceForPty(
     ptyId: string,
-    exitedSince?: number
+    exitedSince?: number,
+    paneKeys: Iterable<string> = this.collectAgentStatusPaneKeysForPty(ptyId)
   ): Promise<'live' | 'unverifiable' | 'exited' | null> {
     if (!this.checkHookAgentPresenceFn) {
       return null
     }
     const verdicts = await Promise.all(
-      Array.from(this.collectAgentStatusPaneKeysForPty(ptyId), (paneKey) =>
+      Array.from(paneKeys, (paneKey) =>
         // SAFETY: Keep the original TypeError if collecting pane keys invalidates this callback.
         exitedSince === undefined
           ? this.checkHookAgentPresenceFn!(paneKey)
@@ -101,12 +80,16 @@ export abstract class OrcaRuntimeWithSerializeAgentPromptSubmission extends Orca
   protected confirmPtyAgentExit(ptyId: string, recoverCompletedHook = false): void {
     const current = this.ptysById.get(ptyId)
     const incarnation = current?.incarnationId
-    void this.recheckHookAgentPresenceForPty(ptyId).then((verdict) => {
+    const paneKeys = [...this.collectAgentStatusPaneKeysForPty(ptyId)]
+    void this.recheckHookAgentPresenceForPty(ptyId, undefined, paneKeys).then((verdict) => {
       if (this.ptysById.get(ptyId) !== current || current?.incarnationId !== incarnation) {
         return
       }
-      // No identified owner keeps legacy rules; an unverifiable owned process cannot be declared exited from silence.
-      if (verdict === null || verdict === 'unverifiable') {
+      const suspended = () =>
+        paneKeys.some((paneKey) => this.readPaneAgentIdentity(paneKey)?.suspended === true)
+      if (verdict === 'unverifiable' && suspended()) {
+        this.ptyTitleTrackersByPtyId.get(ptyId)?.tracker.restoreLastAgentExit()
+      } else if (verdict === null || verdict === 'unverifiable') {
         this.confirmLegacyPtyAgentExit(ptyId, recoverCompletedHook, verdict === 'unverifiable')
       } else if (verdict === 'exited' && !recoverCompletedHook) {
         this.recordTerminalSideEffectFact(ptyId, { kind: 'agent-exited' })
@@ -240,12 +223,13 @@ export abstract class OrcaRuntimeWithSerializeAgentPromptSubmission extends Orca
     handle: string,
     ptyId: string
   ): ReturnType<typeof selectFreshExplicitAgentStatus> {
-    return selectFreshExplicitAgentStatus({
-      handle,
-      paneKey: this.getPaneKeyForTerminalHandle(handle),
-      hookRows: this.publicPaneStatusFn?.(this.getPaneKeyForTerminalHandle(handle) ?? '') ?? [],
-      screenMayHoldDialog: () => this.screenMayHoldAgentDialog(ptyId)
-    })
+    const join = this.readHookRowJoinForPty(ptyId, handle)
+    return join
+      ? selectFreshExplicitAgentStatus({
+          ...join,
+          screenMayHoldDialog: () => this.screenMayHoldAgentDialog(ptyId)
+        })
+      : null
   }
 
   protected getAgentPromptActivity(

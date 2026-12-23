@@ -6,7 +6,7 @@ import type {
   TabGroup,
   WorkspaceVisibleTabType
 } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
-import type { PaneForegroundAgentEntry } from '@/store/slices/agent-status/pane-foreground-agent'
+import type { PaneForegroundAgentEntry } from '@/store/slices/agent-status/pane-authority/pane-foreground-agent'
 import type {
   TerminalLayoutSnapshot,
   TerminalTab
@@ -16,6 +16,7 @@ import type { Worktree } from '../../../../../../shared/worktree/types'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import type { AgentMetadata, WorkspaceTabAgentMetadataState } from './workspace-tab-agent-metadata'
 import type { StructuredChatTabNames } from '@/runtime/native-chat/naming/structured-chat-tab-name'
+import type { Translate } from '@/i18n/use-translate'
 import './workspace-tab-palette-entry-builder'
 import './workspace-tab-palette-results'
 
@@ -42,6 +43,8 @@ export type SearchableWorkspaceTab = {
   agentMetadata: AgentMetadata[]
   /** Confident occupant for the row icon; null when the pane is a plain shell. */
   occupantAgent: TerminalAgent | null
+  /** Set when this tab comes from the cross-window overview and lives in another window. */
+  ownerWindowKey?: string
   isCurrentTab: boolean
   isCurrentWorktree: boolean
 }
@@ -73,4 +76,5 @@ export type BuildSearchableWorkspaceTabsOptions = WorkspaceTabAgentMetadataState
   chatNames: StructuredChatTabNames
   terminalLayoutsByTabId?: Record<string, TerminalLayoutSnapshot | undefined>
   paneForegroundAgentByPaneKey?: Record<string, PaneForegroundAgentEntry>
+  t?: Translate
 }

@@ -9,7 +9,7 @@ import { isTuiAgent } from '../../../shared/agent-launch/catalog/tui-agent-confi
 import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
 import { parseWslUncPath } from '../../../shared/file-access/wsl-paths'
 import type { ClaudeRuntimeAuthPreparation } from '../../claude-accounts/runtime-auth/runtime-auth-types'
-import { AGENT_SESSION_ACCOUNT_ENV_RUNTIME_CAPABILITY } from '../../../shared/agent-session/agent-session-create-capabilities'
+import { AGENT_SESSION_ACCOUNT_ENV_RUNTIME_CAPABILITY } from '../../../shared/agent-session/lifecycle/operations/agent-session-create-capabilities'
 import {
   wslOrcadHostDistro,
   type WslOrcadHostCapabilityVerdict
@@ -19,7 +19,10 @@ export type WslAccountTarget = { runtime: 'wsl'; wslDistro: string }
 
 export type WslOrcadAccountEnvDependencies = {
   /** `ClaudeRuntimeAuthService.prepareForClaudeLaunch`: waits for a first account setup. */
-  prepareClaudeLaunch(target: WslAccountTarget): Promise<ClaudeRuntimeAuthPreparation>
+  prepareClaudeLaunch(
+    target: WslAccountTarget,
+    purpose: 'launch' | 'push'
+  ): Promise<ClaudeRuntimeAuthPreparation>
   /** The pointer-only env a non-Claude pane gets, so a typed `claude` still follows the account. */
   claudeTerminalEnv(target: WslAccountTarget): Record<string, string>
   /** The selected Codex account's home (a UNC or guest path); null on System default. */
@@ -81,12 +84,13 @@ export function guestCodexHomePath(home: string, distro: string): string | null 
 export async function prepareWslOrcadAccountEnv(
   distro: string,
   agent: TuiAgent | null,
-  dependencies: WslOrcadAccountEnvDependencies
+  dependencies: WslOrcadAccountEnvDependencies,
+  purpose: 'launch' | 'push' = 'launch'
 ): Promise<Record<string, string>> {
   const target = distroTarget(distro)
   const env: Record<string, string> = {}
   if (agent === 'claude') {
-    const preparation = await dependencies.prepareClaudeLaunch(target)
+    const preparation = await dependencies.prepareClaudeLaunch(target, purpose)
     // Off-Windows account services route WSL targets to the host; accept patches only from the matching distro.
     if (preparation.runtime === 'wsl' && sameDistro(preparation.wslDistro, distro)) {
       Object.assign(env, accountKeysOf(preparation.envPatch))

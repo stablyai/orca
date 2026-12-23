@@ -1,16 +1,19 @@
 import type { RefObject } from 'react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useVirtualizer, type Virtualizer } from '@tanstack/react-virtual'
-import { useAppStore } from '@/store/index'
-import type { OpenFile } from '@/store/slices/editor/types/open-file'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { DirCache } from '../tree/file-explorer-types'
 import type { FileExplorerRowProjection } from '../tree/file-explorer-row-projection'
 import { useFileExplorerAutoReveal } from '../navigation/useFileExplorerAutoReveal'
 import { useFileExplorerReveal } from '../navigation/useFileExplorerReveal'
+import { appStoreActions } from '@/store/actions'
+
+const estimateFileExplorerRowHeight = (): number => 26
 
 type UseFileExplorerRowScrollingParams = {
   visibleRowCount: number
   inlineInputIndex: number
+  renamePath?: string
   rowProjection: FileExplorerRowProjection
   scrollRef: RefObject<HTMLDivElement | null>
   onRevealOutsideRoot?: () => void
@@ -23,9 +26,10 @@ type UseFileExplorerRowScrollingParams = {
   rootCache: DirCache | undefined
   loadDir: (dirPath: string, depth: number, options?: { force?: boolean }) => Promise<boolean>
   loadMoreDir?: (dirPath: string) => Promise<void>
+  selectedPath: string | null
   setSelectedPath: (path: string | null) => void
   activeFileId: string | null
-  openFiles: OpenFile[]
+  hasNameFilterQuery: boolean
 }
 
 type UseFileExplorerRowScrollingResult = {
@@ -41,6 +45,7 @@ export function useFileExplorerRowScrolling({
   onRevealOutsideRoot,
   visibleRowCount,
   inlineInputIndex,
+  renamePath,
   rowProjection,
   scrollRef,
   activeWorktreeId,
@@ -52,34 +57,39 @@ export function useFileExplorerRowScrolling({
   rootCache,
   loadDir,
   loadMoreDir,
+  selectedPath,
   setSelectedPath,
   activeFileId,
-  openFiles
+  hasNameFilterQuery
 }: UseFileExplorerRowScrollingParams): UseFileExplorerRowScrollingResult {
-  const pendingExplorerReveal = useAppStore((s) => s.pendingExplorerReveal)
-  const clearPendingExplorerReveal = useAppStore((s) => s.clearPendingExplorerReveal)
+  const pendingExplorerReveal = useAppStoreKey('pendingExplorerReveal')
+  const clearPendingExplorerReveal = appStoreActions.clearPendingExplorerReveal
   const [flashingPath, setFlashingPath] = useState<string | null>(null)
   /** Include the scrollbar, which is outside Radix’s viewport. */
   const explorerShellRef = useRef<HTMLDivElement | null>(null)
   const flashTimeoutRef = useRef<number | null>(null)
 
   const totalCount = visibleRowCount + (inlineInputIndex >= 0 ? 1 : 0)
+  const getScrollElement = useCallback(() => scrollRef.current, [scrollRef])
+  const getItemKey = useCallback(
+    (index: number) => {
+      if (index === inlineInputIndex) {
+        return '__inline_input__'
+      }
+      const rowIndex = inlineInputIndex >= 0 && index > inlineInputIndex ? index - 1 : index
+      const row = rowProjection.getRowAtIndex(rowIndex)
+      return row?.segments?.[0].path ?? row?.path ?? `__fallback_${index}`
+    },
+    [inlineInputIndex, rowProjection]
+  )
 
   const virtualizer = useVirtualizer({
     count: totalCount,
-    getScrollElement: () => scrollRef.current,
-    estimateSize: () => 26,
-    overscan: 20,
-    getItemKey: (index) => {
-      if (inlineInputIndex >= 0) {
-        if (index === inlineInputIndex) {
-          return '__inline_input__'
-        }
-        const rowIndex = index > inlineInputIndex ? index - 1 : index
-        return rowProjection.getRowAtIndex(rowIndex)?.path ?? `__fallback_${index}`
-      }
-      return rowProjection.getRowAtIndex(index)?.path ?? `__fallback_${index}`
-    }
+    getScrollElement,
+    estimateSize: estimateFileExplorerRowHeight,
+    overscan: 10,
+    getItemKey,
+    useFlushSync: false
   })
 
   const cancelRevealTimers = useFileExplorerReveal({
@@ -119,17 +129,20 @@ export function useFileExplorerRowScrolling({
     worktreePath,
     displayRootPath,
     pendingExplorerReveal,
-    openFiles,
+    hasNameFilterQuery,
     rowProjection,
+    selectedPath,
     setSelectedPath,
     virtualizer
   })
 
+  // Splitting a compact path can move the rename field below the viewport.
+  const editIndex = renamePath ? (rowProjection.getIndexByPath(renamePath) ?? -1) : inlineInputIndex
   useEffect(() => {
-    if (inlineInputIndex >= 0) {
-      virtualizer.scrollToIndex(inlineInputIndex, { align: 'auto' })
+    if (editIndex >= 0) {
+      virtualizer.scrollToIndex(editIndex, { align: 'auto' })
     }
-  }, [inlineInputIndex, virtualizer])
+  }, [editIndex, virtualizer])
 
   const scrollToIndex = useCallback(
     (index: number) => {

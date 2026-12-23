@@ -1,3 +1,5 @@
+import type { TerminalIdentityReadContext } from '../query/terminal-identity-read-context'
+import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import { sleepingRecordsEquivalentIgnoringCaptureTime } from '../../../../shared/agent-session/lifecycle/resume/agent-resume-record-equivalence'
 import { OrcaRuntimeWithStopTerminalsForWorktree } from './worktree-terminal-stop'
 import { launchStatement } from '../launch/launch-evidence'
@@ -9,9 +11,11 @@ import {
 } from './worktree-sleep-resume-records'
 import {
   hookStatusResumeCommand,
+  matchesHookStatusClear,
   quitResumeRecords,
   resumeStatusFromHookRow,
-  type PaneLaunchConfigOf
+  type PaneLaunchConfigOf,
+  type TrackedHookStatus
 } from './hook-status-resume-records'
 import type { ResumeRecordStatus } from '../../../../shared/agent-session/lifecycle/resume/agent-resume-record-from-status'
 import { applyWindowLayoutCommand } from '../layout/runtime-layout-apply'
@@ -23,25 +27,46 @@ import type {
 import type { SleepingAgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
 import { agentProviderSessionsEqual } from '../../../../shared/agent-session/lifecycle/resume/agent-provider-session-equality'
 
-import {
-  type ExecutionHostId,
-  parseExecutionHostId
-} from '../../../../shared/execution-host/execution-host'
+import { parseExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 
 export abstract class OrcaRuntimeWithWorktreeSleepResumeRecording extends OrcaRuntimeWithStopTerminalsForWorktree {
   /** Capture after earlier status writes so their saved copy participates in exact cleanup. */
   readSavedResumeSource(
     worktreeId: string,
-    paneKey: string
+    paneKey: string,
+    /** A capture resolves its workspace's host once for every pane. */
+    hostId = this.getWorkspaceSessionHostIdForWorktree(worktreeId)
   ): Promise<SleepingAgentSessionRecord | undefined> {
     return this.inResumeRecordOrder(
       async () =>
-        this.store?.getWorkspaceSession?.(this.getWorkspaceSessionHostIdForWorktree(worktreeId))
-          ?.sleepingAgentSessionsByPaneKey?.[paneKey]
+        this.store?.getWorkspaceSession?.(hostId)?.sleepingAgentSessionsByPaneKey?.[paneKey]
     )
+  }
+
+  /** A confirmed quit retires its saved recovery, which the next coalesced save persists; answers
+   *  the record saved when it quit, read through the same host route. */
+  retireExitedPaneResume(
+    paneKey: string,
+    exitedAt: number
+  ): SleepingAgentSessionRecord | undefined {
+    this.previousHookStatusByPaneKey.delete(paneKey)
+    const worktreeId = this.getTerminalWorktreeIdForPaneKey(paneKey)
+    if (!worktreeId) {
+      return undefined
+    }
+    const hostId = this.getWorkspaceSessionHostIdForWorktree(worktreeId)
+    this.inResumeRecordOrder(async () => {
+      this.store?.retireSleepingAgentSession?.(
+        paneKey,
+        (saved) => saved.updatedAt <= exitedAt,
+        hostId
+      )
+    }).catch((error) =>
+      console.warn('[runtime] could not retire an exited agent resume record', error)
+    )
+    return this.store?.getWorkspaceSession?.(hostId)?.sleepingAgentSessionsByPaneKey?.[paneKey]
   }
 
   /** Forgets a pane's saved resume the host refused because a chat is its conversation's home,
@@ -93,16 +118,26 @@ export abstract class OrcaRuntimeWithWorktreeSleepResumeRecording extends OrcaRu
   }
 
   protected readonly sleepResumeRecords: WorktreeSleepResumeRecorder = {
-    capture: (worktreeId, ptyIds) => {
+    capture: async (worktreeId, ptyIds) => {
       const paneKeysByPtyId = new Map(
         [...ptyIds].map((ptyId) => [ptyId, this.collectAgentStatusPaneKeysForPty(ptyId)])
       )
+      // Settle every pane's exit proof at once, so their process-table reads coalesce.
+      const paneKeys = new Set([...paneKeysByPtyId.values()].flatMap((keys) => [...keys]))
+      const settle = this.checkHookAgentPresenceFn
+      if (settle) {
+        await Promise.all([...paneKeys].map((key) => settle(key, 0, { settleForSleep: true })))
+      }
+      const hostId = this.getWorkspaceSessionHostIdForWorktree(worktreeId)
       return captureWorktreeSleepResumeRecords({
         worktreeId,
         paneKeysByPtyId,
         launchByPtyId: new Map([...ptyIds].map((ptyId) => [ptyId, this.ptysById.get(ptyId)])),
         readRowsForPane: (paneKey) => this.getAgentProviderSessionRowsForPaneFn?.(paneKey) ?? [],
-        checkAgentPresence: this.checkHookAgentPresenceFn,
+        readSavedRecord: (paneKey) => this.readSavedResumeSource(worktreeId, paneKey, hostId),
+        readIdentity: (paneKey, savedRecord) => this.readPaneAgentIdentity(paneKey, savedRecord),
+        checkAgentPresence: (paneKey, since) =>
+          this.checkHookAgentPresenceFn?.(paneKey, since) ?? Promise.resolve(null),
         capturedAt: Date.now()
       })
     },
@@ -113,8 +148,8 @@ export abstract class OrcaRuntimeWithWorktreeSleepResumeRecording extends OrcaRu
           (session) => applyWorktreeSleepResumeRecords(session, capture, stoppedPtyIds)
         )
       try {
-        // Switch point: a status accepted before the sleep is saved is written before it, as in the window.
-        await (ORCA_LAYOUT_OWNER_IS_MAIN ? this.inResumeRecordOrder(commit) : commit())
+        // A status accepted before the sleep is saved is written before it, as in the window.
+        await this.inResumeRecordOrder(commit)
       } catch (error) {
         // Why: the PTYs already stopped; a lost record costs the resume, not the sleep.
         console.error('[runtime] could not record slept agent sessions', { worktreeId, error })
@@ -123,17 +158,22 @@ export abstract class OrcaRuntimeWithWorktreeSleepResumeRecording extends OrcaRu
   }
 
   /** Each pane's last hook status, which a status without a provider session inherits it from. */
-  private readonly previousHookStatusByPaneKey = new Map<
-    string,
-    ResumeRecordStatus & { stateStartedAt?: number }
-  >()
+  private readonly previousHookStatusByPaneKey = new Map<string, TrackedHookStatus>()
   private hookStatusResumeWrites: Promise<void> = Promise.resolve()
 
-  protected abstract getPtyRecordForPaneKey(paneKey: string): RuntimePtyWorktreeRecord | null
+  protected abstract getPtyRecordForPaneKey(
+    paneKey: string,
+    context?: TerminalIdentityReadContext
+  ): RuntimePtyWorktreeRecord | null
 
   /** Main's word on the Orca launch running in this pane now; the one check every saved note passes. */
   getLaunchStatementForPaneKey: PaneLaunchConfigOf = (paneKey, agent) =>
     launchStatement(this.getPtyRecordForPaneKey(paneKey), agent)
+
+  /** The same word for a pane whose PTY the caller already resolved. */
+  getLaunchStatementForPty(ptyId: string, agent: string | null | undefined) {
+    return launchStatement(this.ptysById.get(ptyId), agent)
+  }
 
   // Main records accepted status for its panes even without windows, preserving window resume rules; serialize writes so statuses read prior records.
   recordHookStatusResume(row: AgentStatusIpcPayload): void {
@@ -151,7 +191,7 @@ export abstract class OrcaRuntimeWithWorktreeSleepResumeRecording extends OrcaRu
   }
 
   /** Runs `write` after every resume record write queued before it. */
-  protected inResumeRecordOrder<T>(write: () => Promise<T>): Promise<T> {
+  inResumeRecordOrder<T>(write: () => Promise<T>): Promise<T> {
     const written = this.hookStatusResumeWrites.then(write)
     this.hookStatusResumeWrites = written.then(
       () => {},
@@ -162,24 +202,17 @@ export abstract class OrcaRuntimeWithWorktreeSleepResumeRecording extends OrcaRu
 
   /** A cleared status leaves the record alone (lost contact is no evidence), as in the window. */
   forgetHookStatusResume(clear: AgentStatusClearIpcPayload): void {
-    for (const [paneKey, status] of this.previousHookStatusByPaneKey) {
-      if (
-        'paneKey' in clear
-          ? paneKey === clear.paneKey &&
-            (!clear.refusedResume ||
-              (!!clear.refusedResume.expectedStatus &&
-                status.updatedAt <= clear.refusedResume.expectedStatus.receivedAt &&
-                status.stateStartedAt === clear.refusedResume.expectedStatus.stateStartedAt &&
-                status.agentType === clear.refusedResume.agent &&
-                agentProviderSessionsEqual(
-                  status.agentType,
-                  status.providerSession,
-                  clear.refusedResume.providerSession
-                )))
-          : status.connectionId === clear.connectionId
-      ) {
-        this.previousHookStatusByPaneKey.delete(paneKey)
+    if (!('paneKey' in clear)) {
+      for (const [paneKey, status] of this.previousHookStatusByPaneKey) {
+        if (matchesHookStatusClear(status, clear)) {
+          this.previousHookStatusByPaneKey.delete(paneKey)
+        }
       }
+      return
+    }
+    const status = this.previousHookStatusByPaneKey.get(clear.paneKey)
+    if (status && matchesHookStatusClear(status, clear)) {
+      this.previousHookStatusByPaneKey.delete(clear.paneKey)
     }
   }
 
@@ -189,7 +222,7 @@ export abstract class OrcaRuntimeWithWorktreeSleepResumeRecording extends OrcaRu
     if (!tabId || !worktreeId || !this.store?.getWorkspaceSession) {
       return
     }
-    const hostIdsFor = (workspace: string): ExecutionHostId[] =>
+    const hostIdsFor = (workspace: string): WorkspaceSessionPartitionId[] =>
       this.getWorkspaceSessionHostIdsForTab(workspace, tabId)
     // Why: a paired server's panes are that server's; its own main records them.
     const hostId = hostIdsFor(worktreeId)[0]
@@ -210,15 +243,46 @@ export abstract class OrcaRuntimeWithWorktreeSleepResumeRecording extends OrcaRu
 
   /** A layout-owner build's quit capture of the agents of the panes one partition holds. */
   quitResumeRecordsFor(session: WorkspaceSessionState): SleepingAgentSessionRecord[] {
-    const statuses = (this.getAgentProviderSessionSnapshotFn?.() ?? []).flatMap((row) => {
-      const status = resumeStatusFromHookRow(row, this.previousHookStatusByPaneKey.get(row.paneKey))
+    const providerRows = this.getAgentProviderSessionSnapshotFn?.() ?? []
+    const savedRecords = Object.values(session.sleepingAgentSessionsByPaneKey ?? {})
+    if (providerRows.length === 0 && savedRecords.length === 0) {
+      return []
+    }
+    // A saved-only pane quits only while its terminal runs; an asleep pane keeps its sleep record
+    // and a live checkpoint stays as saved, as main leaves both. One identity read for every pane.
+    const context = this.createTerminalIdentityReadContext()
+    const paneKeys = new Set([
+      ...providerRows.map((row) => row.paneKey),
+      ...savedRecords
+        .filter(
+          (saved) =>
+            saved.origin !== 'live' && this.hasLiveTerminalForPaneKey(saved.paneKey, context)
+        )
+        .map((saved) => saved.paneKey)
+    ])
+    if (paneKeys.size === 0) {
+      return []
+    }
+    const statuses = [...paneKeys].flatMap((paneKey) => {
+      const identity = this.readPaneAgentIdentity(
+        paneKey,
+        session.sleepingAgentSessionsByPaneKey?.[paneKey]
+      )
+      if (!identity || identity.ended || identity.executionHost === 'shared') {
+        return []
+      }
+      const status = resumeStatusFromHookRow(
+        identity.status,
+        this.previousHookStatusByPaneKey.get(paneKey)
+      )
       return status ? [status] : []
     })
     return quitResumeRecords({
       statuses,
       session,
       worktreeIdOf: (paneKey) => this.getTerminalWorktreeIdForPaneKey(paneKey),
-      launchConfigOf: this.getLaunchStatementForPaneKey,
+      launchConfigOf: (paneKey, agent) =>
+        launchStatement(this.getPtyRecordForPaneKey(paneKey, context), agent),
       capturedAt: Date.now()
     })
   }

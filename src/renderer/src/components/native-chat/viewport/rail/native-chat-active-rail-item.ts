@@ -20,9 +20,16 @@ function railTickOf(
   ticks: readonly NativeChatRailTick[],
   index: number
 ): string | null {
+  const loaded = ticks.findLast((tick) => tick.slotIndex !== null && tick.slotIndex <= index)
+  if (loaded) {
+    return loaded.id
+  }
+  // A page can start mid-reply, or with activity that has no prompt of its own.
+  const turnKey = slots[index]?.turnKey
   return (
-    ticks.findLast((tick) => tick.slotIndex !== null && tick.slotIndex <= index)?.id ??
-    slots[index]?.turnKey ??
+    ticks.find((tick) => tick.id === turnKey)?.id ??
+    ticks.findLast((tick) => tick.slotIndex === null)?.id ??
+    ticks[0]?.id ??
     null
   )
 }
@@ -37,7 +44,7 @@ export function findActiveNativeChatRailItem({
   previousActiveId
 }: {
   slots: readonly NativeChatRailSlot[]
-  /** The loaded rail items, in slot order. */
+  /** Older outline items followed by loaded prompts in slot order. */
   ticks: readonly NativeChatRailTick[]
   virtualItems: readonly NativeChatRailVirtualItem[]
   scrollTop: number
@@ -67,7 +74,8 @@ export function findActiveNativeChatRailItem({
     return railTickOf(slots, ticks, virtualItems[0]?.index ?? -1)
   }
   // A fold beyond the virtual window is stale; retain the previous tick until commit catches up.
-  if (fold.end <= scrollTop) {
+  // A mounted next row means the top edge rests in the gap below the fold, which the fold still owns.
+  if (fold.end <= scrollTop && !virtualItems.some((item) => item.index === fold.index + 1)) {
     return previousActiveId
   }
   return railTickOf(slots, ticks, fold.index)

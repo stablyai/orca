@@ -7,6 +7,7 @@ import type { KeybindingOverrides } from '../../../../shared/keybindings/types'
 import type { BrowserLoadError } from '../../../../shared/browser/workspaces/browser-workspace-types'
 import { resolveBrowserRouteGuestPopupOpener } from '../../routing/guest-authority/browser-route-guest-popup-ownership'
 import type { BrowserPagePromptTarget } from '../prompts/browser-page-prompts'
+import { browserPagePromptStreamTarget } from '../prompts/browser-page-prompt-viewers'
 import type { ActiveDownload } from './downloads/browser-active-download'
 import type { CdpUserAgentOverrideState } from './navigation/browser-user-agent-override-state'
 import type { PendingMainFrameNavigation } from './navigation/browser-main-frame-navigation'
@@ -15,7 +16,8 @@ import type { BrowserGuestPolicy } from './registration/browser-guest-policy-pro
 import type { PopupOwnerContext } from '../popups/browser-popup-ownership'
 import type {
   BrowserDownloadFinishedEvent,
-  BrowserDownloadProgressEvent
+  BrowserDownloadProgressEvent,
+  BrowserLoadStall
 } from '../../../../shared/browser/guest-lifecycle/browser-guest-events'
 import type { BrowserGrabCancelReason } from '../../../../shared/browser/element-grab/browser-grab-types'
 import { BrowserManagerViewportScrollState } from './viewport/browser-manager-viewport-scroll-state'
@@ -25,6 +27,8 @@ import { createKeyedTrailingEdgeCoalescer } from '../../../runtime/client/events
 export type BrowserManagerSettings = {
   keybindings?: KeybindingOverrides
   mobileEmulatorEnabled?: boolean
+  /** Absent = inactive, so guests never claim the floating chords by default. */
+  floatingWorkspaceShortcutsActive?: boolean
 }
 
 /** A link a headless serve page asked to open as an Orca tab beside it. */
@@ -35,6 +39,7 @@ export type OffscreenBrowserTabOpenRequest = {
   activate: boolean
   /** The paired client whose click or key press opened it, if one did. */
   pairedDeviceId: string | null
+  httpReferrer?: Electron.Referrer
 }
 
 export abstract class BrowserManagerState extends BrowserManagerViewportScrollState {
@@ -69,6 +74,12 @@ export abstract class BrowserManagerState extends BrowserManagerViewportScrollSt
     event: PendingPermissionEvent
   ): void
   protected abstract flushPendingLoadFailure(browserTabId: string, guestWebContentsId: number): void
+  protected abstract flushPendingLoadStall(browserTabId: string, guestWebContentsId: number): void
+  protected abstract sendLoadStall(
+    browserPageId: string,
+    webContentsId: number,
+    stall: BrowserLoadStall | null
+  ): void
   protected abstract flushPendingPermissionEvents(
     browserTabId: string,
     guestWebContentsId: number
@@ -114,6 +125,7 @@ export abstract class BrowserManagerState extends BrowserManagerViewportScrollSt
     browserTabId: string | null,
     payload: BrowserDownloadFinishedEvent
   ): void
+  protected abstract stopOversizedRemoteDownload(download: ActiveDownload): boolean
   protected abstract settleClientHostedDownload(
     download: ActiveDownload,
     status: BrowserDownloadFinishedEvent['status'],
@@ -133,8 +145,10 @@ export abstract class BrowserManagerState extends BrowserManagerViewportScrollSt
     browserTabId: string,
     rawUrl: string,
     activate?: boolean,
-    agentOpened?: boolean
+    agentOpened?: boolean,
+    httpReferrer?: Electron.Referrer
   ): boolean
+  protected abstract allowsNamedTabPopup(guestId: number, browserTabId: string): boolean
 
   protected settingsResolver: (() => BrowserManagerSettings) | null = null
   protected readonly webContentsIdByTabId = new Map<string, number>()
@@ -165,13 +179,18 @@ export abstract class BrowserManagerState extends BrowserManagerViewportScrollSt
   // Guests an agent command targeted since the desktop user last gave them input.
   protected readonly agentLedGuestIds = new Set<number>()
   protected readonly offscreenGuestIds = new Set<number>()
+  // Popups opened by a paired viewer on a desktop-hosted streamed page stay hidden here and stream as tabs.
+  protected readonly viewerStreamedPopupGuestIds = new Set<number>()
   protected readonly devToolsDock = new BrowserGuestDevToolsDock()
   protected readonly policyCleanupByGuestId = new Map<number, () => void>()
   protected readonly loadErrorsByGuestId = new Map<number, BrowserLoadError>()
   // Restore the optimistically hidden error if navigation aborts.
   protected readonly clearedLoadErrorsByGuestId = new Map<number, BrowserLoadError>()
+  protected readonly httpStatusByGuestId = new Map<number, { status: number; pathKey: string }>()
   // Offscreen pages have no renderer to hold their icon for session-tab rows.
   protected readonly remoteTabFaviconUrlByGuestId = new Map<number, string>()
+  // A viewer's mute outlives the page's guest, as a desktop tab re-mutes each new guest.
+  protected readonly mutedOffscreenPageIds = new Set<string>()
   protected browserGuestStateChangedListener: ((worktreeId: string) => void) | null = null
   // Title and spinner churn on offscreen pages publishes at most about once a second.
   protected readonly offscreenGuestStateNotices = createKeyedTrailingEdgeCoalescer(
@@ -186,6 +205,9 @@ export abstract class BrowserManagerState extends BrowserManagerViewportScrollSt
     number,
     { code: number; description: string; validatedUrl: string }
   >()
+  protected readonly pendingLoadStallsByGuestId = new Map<number, BrowserLoadStall>()
+  /** The page showing a guest's stall; cleanup unmaps the guest before its clear is sent. */
+  protected readonly loadStallPageIdByGuestId = new Map<number, string>()
   protected readonly pendingPermissionEventsByGuestId = new Map<number, PendingPermissionEvent[]>()
   protected readonly pendingPopupEventsByGuestId = new Map<number, PendingPopupEvent[]>()
   protected readonly pendingDownloadIdsByGuestId = new Map<number, string[]>()
@@ -214,6 +236,11 @@ export abstract class BrowserManagerState extends BrowserManagerViewportScrollSt
 
   setSiteDisplayController(controller: BrowserSiteDisplayController): void {
     this.siteDisplayController = controller
+  }
+
+  /** Site zoom and color scheme for hosted pages, which have no renderer IPC of their own. */
+  getSiteDisplayController(): BrowserSiteDisplayController | null {
+    return this.siteDisplayController
   }
 
   installCertificateRequestGuard(session: Electron.Session): void {
@@ -261,17 +288,17 @@ export abstract class BrowserManagerState extends BrowserManagerViewportScrollSt
     guestWebContentsId: number
   ): { browserPageId: string; renderer: Electron.WebContents } | null {
     const browserPageId = this.resolveBrowserTabIdForGuestWebContentsId(guestWebContentsId)
-    if (!browserPageId) {
-      return null
-    }
-    const renderer = this.resolveRendererForBrowserTab(browserPageId)
-    return renderer ? { browserPageId, renderer } : null
+    const renderer = browserPageId ? this.resolveRendererForBrowserTab(browserPageId) : null
+    return browserPageId && renderer ? { browserPageId, renderer } : null
   }
 
   resolvePagePromptTarget(guest: Electron.WebContents): BrowserPagePromptTarget | null {
-    const context = this.getRendererContextForGuest(guest.id)
+    // Hidden viewer-streamed popups must route prompts to the stream, never the host window.
+    const context = this.viewerStreamedPopupGuestIds.has(guest.id)
+      ? null
+      : this.getRendererContextForGuest(guest.id)
     if (context) {
-      return context
+      return { ...context, standaloneWindow: !this.tabIdByWebContentsId.has(guest.id) }
     }
     // Loading can start before renderer registration.
     const awaitingRegistration =
@@ -280,7 +307,7 @@ export abstract class BrowserManagerState extends BrowserManagerViewportScrollSt
       !this.popupOwnerContextByGuestId.has(guest.id) &&
       !this.offscreenGuestIds.has(guest.id) &&
       guest.getType() === 'webview'
-    return awaitingRegistration ? 'awaiting-registration' : null
+    return awaitingRegistration ? 'awaiting-registration' : browserPagePromptStreamTarget(guest.id)
   }
 
   protected resolveBrowserTabIdForGuestWebContentsId(guestWebContentsId: number): string | null {
@@ -311,12 +338,10 @@ export abstract class BrowserManagerState extends BrowserManagerViewportScrollSt
     return null
   }
 
-  protected tryConsumePageInitiatedTab(rootGuestWebContentsId: number): boolean {
-    let budget = this.pageInitiatedTabBudgetByRootGuestId.get(rootGuestWebContentsId)
-    if (!budget) {
-      budget = createPageInitiatedTabBudget()
-      this.pageInitiatedTabBudgetByRootGuestId.set(rootGuestWebContentsId, budget)
-    }
+  protected tryConsumePageInitiatedTab(rootId: number): boolean {
+    const map = this.pageInitiatedTabBudgetByRootGuestId
+    const budget = map.get(rootId) ?? createPageInitiatedTabBudget()
+    map.set(rootId, budget)
     return budget.tryConsume(Date.now())
   }
 }

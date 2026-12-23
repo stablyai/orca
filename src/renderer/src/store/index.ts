@@ -1,9 +1,18 @@
-import { withAgentStatusOwnership } from './slices/agent-status/agent-status-ownership-boundary'
+import { setAgentFullAccessPolicy } from '../../../shared/agent-launch/permissions/agent-full-access-policy'
+import {
+  isOrcaCloudTeamFeatureBlocked,
+  ORCA_CLOUD_TEAM_POLICY_FLAGS
+} from '../../../shared/orca-profiles/orca-cloud-team-policy'
+import { logActiveWorkspaceChanges } from './active-workspace-change-log'
+import { bindAppRuntimeStatusStore } from './slices/runtime-status/views/app-runtime-status-binding'
+import { bindAppKeyedStores } from './keyed-subscriptions/keyed-store-sync'
+import { withStatusTransaction } from './status-transaction/status-transaction-boundary'
 import { withBrowserInitializationPresentations } from './slices/browser/hosts/browser-initialization-presentation-store'
 import { registerTerminalNoticeShutdownReader } from '@/components/terminal-pane/pty-transport/delivery/pty-notice-exit'
 import { registerStructuredSelectionCatalogStore } from '@/lib/agent-session/options/structured-agent-session-selection-controller'
 import { canOfferHttpLinkGroupAction } from '@/lib/browser/navigation/http-link-in-group-availability'
-import { create, type StateCreator } from 'zustand'
+import type { StateCreator } from 'zustand'
+import { createChunkedStore } from './create-chunked-store'
 import type { AppState } from './types'
 import { createRepoSlice } from './repos/create-repo-slice'
 import { createSparsePresetsSlice } from './slices/worktrees/create/sparse-presets'
@@ -34,14 +43,13 @@ import { createSshSlice } from './slices/ssh/create-ssh-slice'
 import { createRuntimeEnvironmentSshSlice } from './slices/ssh/runtime-environment-ssh'
 import { createWslHostsSlice } from './slices/wsl/wsl-hosts'
 import { createAgentStatusSlice } from './slices/agent-status/agent-status'
-import { createPaneForegroundAgentSlice } from './slices/agent-status/pane-foreground-agent'
+import { createPaneForegroundAgentSlice } from './slices/agent-status/pane-authority/pane-foreground-agent'
 import { createDiffCommentsSlice } from './slices/diff-comments/create-diff-comments-slice'
 import { createDetectedAgentsSlice } from './slices/agent-inventory/create-detected-agents-slice'
 import { createRuntimeDetectedAgentsSlice } from './slices/agent-inventory/runtime-detected-agents'
 import { createWorktreeNavHistorySlice } from './slices/ui/workspace-navigation-history'
 import { createDictationSlice } from './slices/dictation/dictation'
 import { createWorkspaceCleanupSlice } from './slices/workspace-cleanup/create-workspace-cleanup-slice'
-import { createWorkspaceCleanupBrowseSlice } from './slices/workspace-cleanup/workspace-cleanup-browse'
 import { createRuntimeStatusSlice } from './slices/runtime-status/create-runtime-status-slice'
 import { createPullRequestGenerationSlice } from './slices/hosted-review/generation/pull-request-generation'
 import { createCommitMessageGenerationSlice } from './slices/hosted-review/generation/commit-message-generation'
@@ -53,12 +61,14 @@ import { createNewIssueDraftSlice } from './slices/task-creation/new-issue-draft
 import { createFeedbackDraftSlice } from './slices/feedback/feedback-draft'
 import { createTaskCreationDraftsSlice } from './slices/task-creation/task-creation-drafts'
 import { createRemoteServerUpdatesSlice } from './slices/runtime-host-updates/remote-server-updates'
+import { createAgentCliUpdatesSlice } from './slices/runtime-host-updates/agent-cli-updates'
 import { createTerminalQuickCommandHostsSlice } from './terminals/quick-commands/terminal-quick-command-hosts'
-import { createStructuredSessionLaunchDirectorySlice } from './slices/agent-status/structured-session-launch-directories'
-import { createStructuredChatSleptAtSlice } from './slices/agent-status/structured-chat-slept-at'
-import { createStructuredChatCompanionWritesSlice } from './slices/agent-status/structured-chat-companion-writes'
+import { createStructuredSessionLaunchDirectorySlice } from './slices/agent-status/structured-sessions/structured-session-launch-directories'
+import { createStructuredChatSleptAtSlice } from './slices/agent-status/structured-sessions/structured-chat-slept-at'
+import { createStructuredChatCompanionWritesSlice } from './slices/agent-status/structured-sessions/structured-chat-companion-writes'
 import { createEphemeralVmLifecycleSlice } from './slices/ephemeral-vm/ephemeral-vm-lifecycle'
 import { createWorkspaceAttentionSlice } from './slices/workspace-attention/workspace-attention-slice'
+import { createTeammateViewSlice } from './slices/teammate-view/teammate-view-slice'
 import { e2eConfig } from '@/app-shell/startup/e2e-config'
 import type { createWebRuntimeSessionTerminal } from '@/runtime/hosted-terminals/creation/web-runtime-terminal-creation'
 import {
@@ -67,13 +77,16 @@ import {
   registerWorkspaceHttpLinkBrowserOpener
 } from '@/lib/browser/navigation/http-link-routing'
 import { registerAppHttpLinkStateAccessor } from '@/lib/browser/navigation/app-http-link-open'
+import { registerServerPortForwardStateAccessor } from '@/lib/workspace-ports/server-port-forward-support'
 import { installStoreListenerCensus } from './diagnostics/store-listener-census'
 import { installSettledSortEpoch } from './slices/ui/settled-sort-epoch'
+import { installTaskOpenActLeaveSpend } from './slices/ui/task-open-act-leave'
+import { installPageNavigationClosesAgentDrawer } from './slices/ui/page-navigation-closes-agent-drawer'
 import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '../../../shared/sidebar-list/feed/sidebar-inputs-switch'
 import { withReactCommitCascadeWriteProbe } from './diagnostics/react-commit-cascade-write-probe'
 import { withStoreIdentityChurnProbe } from './diagnostics/store-identity-churn-probe'
 import { withEditorBufferRecords } from './slices/editor/buffers/editor-buffer-record-lifecycle'
-import { withAgentConversationRetention } from './slices/agent-status/agent-conversation-retention'
+import { withAgentConversationRetention } from './slices/agent-status/conversation/agent-conversation-retention'
 import { attachEditorBufferIdentityEvents } from './slices/editor/buffers/editor-buffer-identity-events'
 import {
   registerRendererMemoryProfileContributor,
@@ -94,8 +107,8 @@ const withAppStoreWritePolicies = (createState: StateCreator<AppState, [], []>) 
 
 // Presentation ownership follows accepted buffer reconciliation; probes see the caller’s patch.
 // Why e2e checks the buffer invariant too: a writer that skips the record must fail there, not drift.
-export const useAppStore = create<AppState>()(
-  withAgentStatusOwnership(
+export const useAppStore = createChunkedStore<AppState>()(
+  withStatusTransaction(
     withBrowserInitializationPresentations(
       withEditorBufferRecords(
         withAppStoreWritePolicies(
@@ -107,6 +120,8 @@ export const useAppStore = create<AppState>()(
             }
             // Why: the inner api is only reachable here, before create() copies subscribe onto the hook.
             installStoreListenerCensus(a[2])
+            installTaskOpenActLeaveSpend(a[2])
+            installPageNavigationClosesAgentDrawer(a[2])
             return {
               ...createRepoSlice(...a),
               ...createSparsePresetsSlice(...a),
@@ -142,7 +157,6 @@ export const useAppStore = create<AppState>()(
               ...createWorktreeNavHistorySlice(...a),
               ...createDictationSlice(...a),
               ...createWorkspaceCleanupSlice(...a),
-              ...createWorkspaceCleanupBrowseSlice(...a),
               ...createRuntimeStatusSlice(...a),
               ...createPullRequestGenerationSlice(...a),
               ...createCommitMessageGenerationSlice(...a),
@@ -154,12 +168,14 @@ export const useAppStore = create<AppState>()(
               ...createFeedbackDraftSlice(...a),
               ...createTaskCreationDraftsSlice(...a),
               ...createRemoteServerUpdatesSlice(...a),
+              ...createAgentCliUpdatesSlice(...a),
               ...createTerminalQuickCommandHostsSlice(...a),
               ...createStructuredSessionLaunchDirectorySlice(...a),
               ...createStructuredChatSleptAtSlice(...a),
               ...createStructuredChatCompanionWritesSlice(...a),
               ...createWorkspaceAttentionSlice(...a),
-              ...createEphemeralVmLifecycleSlice(...a)
+              ...createEphemeralVmLifecycleSlice(...a),
+              ...createTeammateViewSlice(...a)
             }
           })
         ),
@@ -167,6 +183,15 @@ export const useAppStore = create<AppState>()(
       ),
       import.meta.env.DEV || e2eConfig.exposeStore
     )
+  )
+)
+
+bindAppRuntimeStatusStore(useAppStore)
+bindAppKeyedStores(useAppStore)
+setAgentFullAccessPolicy(() =>
+  isOrcaCloudTeamFeatureBlocked(
+    useAppStore.getState().orcaProfileAuthStatus,
+    ORCA_CLOUD_TEAM_POLICY_FLAGS.agentFullAccess
   )
 )
 
@@ -187,6 +212,7 @@ registerHttpLinkGroupActionAvailability((request) =>
   canOfferHttpLinkGroupAction(useAppStore.getState(), request)
 )
 registerAppHttpLinkStateAccessor(() => useAppStore.getState())
+registerServerPortForwardStateAccessor(() => useAppStore.getState())
 attachEditorBufferIdentityEvents(() => useAppStore.getState())
 registerWindowsPathAccessEnvironments(() => useAppStore.getState().runtimeEnvironments)
 registerWorkspaceHttpLinkBrowserOpener(async (request) => {
@@ -201,17 +227,26 @@ registerWorkspaceHttpLinkBrowserOpener(async (request) => {
       outcome.status === 'failed' ||
       (outcome.status === 'refused' && !request.linkContext.linkIntent?.targetGroupId)
     ) {
-      const { intentPresentation } =
+      const { intentPresentation, openFailure } =
         await import('@/lib/browser/workspace/workspace-browser-tab-presentation')
-      throw new Error(intentPresentation(request.intent, request.url).error)
+      throw openFailure(
+        intentPresentation(request.intent, request.url).error,
+        `link open ${outcome.status}`,
+        undefined,
+        outcome.status === 'refused'
+          ? { kind: 'link-blocked' }
+          : outcome.status === 'failed' && outcome.cause === 'client-create-rejected'
+            ? { kind: 'host-error', stage: 'create', code: 'client_create_rejected' }
+            : null
+      )
     }
     if (
       request.linkContext.linkIntent?.targetGroupId &&
       (outcome.status === 'refused' || outcome.status === 'unsupported')
     ) {
-      const { showOpenInGroupRefusedToast } =
+      const { showLinkOpenInGroupRefusedToast } =
         await import('@/components/terminal-pane/links/files/terminal-file-open-in-group-toast')
-      showOpenInGroupRefusedToast(request.url)
+      showLinkOpenInGroupRefusedToast()
     }
     return outcome.status === 'opened' ? outcome.result.browserPageId : null
   }
@@ -232,6 +267,9 @@ registerRendererMemoryProfileContributor('storeKB', () =>
 if ((import.meta.env.DEV || e2eConfig.exposeStore) && typeof window !== 'undefined') {
   const testWindow = window as unknown as Record<string, unknown>
   testWindow.__store = useAppStore
+  if (import.meta.env.DEV) {
+    logActiveWorkspaceChanges(useAppStore)
+  }
   if (e2eConfig.exposeStore) {
     testWindow.__webRuntimeSessionE2E = {
       createTerminal: async (args: Parameters<typeof createWebRuntimeSessionTerminal>[0]) =>

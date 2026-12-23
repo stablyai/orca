@@ -177,7 +177,7 @@ export function beginHostAdmittedStructuredLaunch(args: {
     notify = plan.requestedSurface === 'chat'
   ): StructuredAgentLaunchSettlement => {
     if (notify && !admitted) {
-      notifyExplicitChatFailure(plan.agent, reason)
+      notifyExplicitChatFailure(plan.agent, reason, args.worktreeId)
       resolveDelivery(NOT_DELIVERED_NOTIFIED)
       return { kind: 'failed', error, notified: true }
     }
@@ -257,7 +257,11 @@ export function beginHostAdmittedStructuredLaunch(args: {
         return { kind: 'cancelled', sessionId: null }
       }
       if (permission.kind !== 'allowed') {
-        notifyHostPermissionRefused(plan.agent, permission.kind)
+        if (permission.kind === 'unreachable') {
+          notifyHostUnreachable(plan.agent, args.executionHostId)
+        } else {
+          notifyHostPermissionRefused(plan.agent, permission.kind)
+        }
         resolveDelivery({ delivered: false, failureNotified: true })
         return {
           kind: 'failed',

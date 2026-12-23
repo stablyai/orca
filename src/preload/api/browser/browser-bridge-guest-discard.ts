@@ -1,4 +1,5 @@
 import { ipcRenderer } from 'electron'
+import { subscribeToIpc } from '../subscribe-to-ipc'
 import type { PreloadApi } from '../../api-types'
 
 export const browserGuestDiscardApi = {
@@ -9,12 +10,20 @@ export const browserGuestDiscardApi = {
       _event: Electron.IpcRendererEvent,
       request: Parameters<typeof callback>[0]
     ): void => callback(request)
-    ipcRenderer.on('browser:guest-idle-discard-due', listener)
-    return () => ipcRenderer.removeListener('browser:guest-idle-discard-due', listener)
+    return subscribeToIpc('browser:guest-idle-discard-due', listener)
   },
   preparePageAttach: (args) => ipcRenderer.invoke('browser:preparePageAttach', args),
-  reserveGuestDiscard: (args) => ipcRenderer.sendSync('browser:reserveGuestDiscard', args) === true,
+  waitForPageRestore: (marker) => ipcRenderer.invoke('browser:waitForPageRestore', marker),
+  onPageAttachFailed: (callback): (() => void) => {
+    const listener = (
+      _event: Electron.IpcRendererEvent,
+      data: Parameters<typeof callback>[0]
+    ): void => callback(data)
+    return subscribeToIpc('browser:attach-failed', listener)
+  },
+  reserveGuestDiscard: (args) => ipcRenderer.invoke('browser:reserveGuestDiscard', args),
   acknowledgeGuestRemoval: (args) => ipcRenderer.invoke('browser:acknowledgeGuestRemoval', args),
+  wakeClientPage: (args) => ipcRenderer.invoke('browser:wakeClientPage', args),
   getGuestDiscardProtection: (args) =>
     ipcRenderer.invoke('browser:getGuestDiscardProtection', args),
   onGuestDiscardProtectionChanged: (callback): (() => void) => {
@@ -22,7 +31,13 @@ export const browserGuestDiscardApi = {
       _event: Electron.IpcRendererEvent,
       data: Parameters<typeof callback>[0]
     ): void => callback(data)
-    ipcRenderer.on('browser:guest-discard-protection-changed', listener)
-    return () => ipcRenderer.removeListener('browser:guest-discard-protection-changed', listener)
+    return subscribeToIpc('browser:guest-discard-protection-changed', listener)
+  },
+  onLoadStall: (callback): (() => void) => {
+    const listener = (
+      _event: Electron.IpcRendererEvent,
+      data: Parameters<typeof callback>[0]
+    ): void => callback(data)
+    return subscribeToIpc('browser:load-stall', listener)
   }
 } satisfies Partial<PreloadApi['browser']>

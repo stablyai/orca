@@ -11,10 +11,13 @@ import { translate } from '@/i18n/i18n'
 import { acceptsAutomationDraftSchedule } from '../../../../../shared/automations/scheduling/automation-schedule-input-gate'
 import {
   draftExtraAgentArgsNeedFreshSession,
+  draftEdits,
   getDraftExtraAgentArgsError,
   parseDraftTime
 } from './automation-draft-model'
 import { saveOrcaAutomation } from './automation-orca-save'
+import { botTargetError, showAutomationValidationError } from './automation-validation'
+import { saveBotAutomation } from './automation-bot-save'
 import type { AutomationSaveContext } from './automation-save-context'
 
 /** Validates editor input then runs the Orca save transaction. */
@@ -22,15 +25,11 @@ export function createAutomationSaveAction(context: AutomationSaveContext) {
   return async function saveAutomation(now = Date.now()): Promise<void> {
     const { store, local, destinationForm, destination } = context
     const { settings } = store
-    const { draft, editingAutomationId, setIsSaving, setEditorNotice } = local
+    const { draft, editingAutomationId, setIsSaving, setEditorNotice, setEditorNoticeHost } = local
     const { draftAtOpen } = local
     const targetEdited = editingAutomationId === null || local.targetEdited
     const scheduleEdited =
-      editingAutomationId === null ||
-      !draftAtOpen ||
-      (['preset', 'time', 'dayOfWeek', 'customSchedule'] as const).some(
-        (key) => draft[key] !== draftAtOpen[key]
-      )
+      editingAutomationId === null || draftEdits(draft, draftAtOpen).scheduleEdited
     const extrasEdited =
       editingAutomationId === null ||
       !draftAtOpen ||
@@ -41,12 +40,22 @@ export function createAutomationSaveAction(context: AutomationSaveContext) {
       draft.reuseSession !== draftAtOpen.reuseSession ||
       draft.workspaceMode !== draftAtOpen.workspaceMode
     const { hour, minute } = parseDraftTime(draft.time)
+    const botTarget = draft.bot
+    if (botTarget && !draft.prompt.trim()) {
+      showAutomationValidationError(
+        local,
+        translate('automations.botTarget.promptMissing', 'Enter what it should do.')
+      )
+      return
+    }
     if (
-      (targetEdited &&
+      !botTarget &&
+      ((targetEdited &&
         (!draft.projectId || (draft.workspaceMode === 'existing' && !draft.workspaceId))) ||
-      !draft.prompt.trim()
+        !draft.prompt.trim())
     ) {
-      toast.error(
+      showAutomationValidationError(
+        local,
         translate(
           'auto.components.automations.AutomationsPage.2430fecf53',
           'Choose a run location and enter a prompt before saving.'
@@ -54,8 +63,10 @@ export function createAutomationSaveAction(context: AutomationSaveContext) {
       )
       return
     }
-    if (scheduleEdited && draft.scheduleWarning) {
-      toast.error(
+    // Only on events: the schedule fields are hidden and not saved.
+    if (scheduleEdited && draft.scheduleWarning && !draft.eventsOnly) {
+      showAutomationValidationError(
+        local,
         translate(
           'auto.components.automations.AutomationsPage.64bdb2304f',
           'Pick a supported schedule before saving.'
@@ -64,6 +75,7 @@ export function createAutomationSaveAction(context: AutomationSaveContext) {
       return
     }
     if (
+      !draft.eventsOnly &&
       scheduleEdited &&
       draft.preset === 'custom' &&
       !acceptsAutomationDraftSchedule({
@@ -72,19 +84,40 @@ export function createAutomationSaveAction(context: AutomationSaveContext) {
         validate: isValidAutomationSchedule
       })
     ) {
-      toast.error(
-        translate(
-          'auto.components.automations.AutomationsPage.6e91dab317',
-          'Enter a valid advanced schedule before saving.'
+      // The cron field explains invalid expressions inline.
+      return
+    }
+    if (botTarget) {
+      const targetError = botTargetError(botTarget)
+      if (targetError) {
+        showAutomationValidationError(local, targetError)
+        return
+      }
+      setEditorNotice(null)
+      setEditorNoticeHost(null)
+      setIsSaving(true)
+      try {
+        await saveBotAutomation(context, botTarget, { hour, minute, now })
+      } catch (error) {
+        toast.error(
+          error instanceof Error
+            ? error.message
+            : translate(
+                'auto.components.automations.AutomationsPage.b11170a008',
+                'Failed to save automation.'
+              )
         )
-      )
+      } finally {
+        setIsSaving(false)
+      }
       return
     }
     if (
       editingAutomationId === null &&
       !isTuiAgentEnabled(draft.agentId, settings?.disabledTuiAgents)
     ) {
-      toast.error(
+      showAutomationValidationError(
+        local,
         translate(
           'auto.components.automations.AutomationsPage.2360ffc956',
           'Choose an enabled agent before saving.'
@@ -118,10 +151,11 @@ export function createAutomationSaveAction(context: AutomationSaveContext) {
           )
       : getDraftExtraAgentArgsError(effectiveDraft)
     if (extrasEdited && extrasError) {
-      toast.error(extrasError)
+      showAutomationValidationError(local, extrasError)
       return
     }
     setEditorNotice(null)
+    setEditorNoticeHost(null)
     setIsSaving(true)
     try {
       if (editingAutomationId === null) {
@@ -136,7 +170,8 @@ export function createAutomationSaveAction(context: AutomationSaveContext) {
         draft.workspaceMode !== 'existing' ||
         destinationForm.dialogWorktrees.some((worktree) => worktree.id === draft.workspaceId)
       if (targetEdited && !selectedWorkspaceExists) {
-        toast.error(
+        showAutomationValidationError(
+          local,
           translate(
             'auto.components.automations.AutomationsPage.32534e7c9c',
             'Choose an available workspace before saving.'

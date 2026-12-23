@@ -13,7 +13,9 @@ export function LocalPortSection({
   onToggle,
   onStopPort,
   onShowDetails,
-  onOpenInBrowser
+  onOpenInBrowser,
+  onForwardPort,
+  isPortForwarded
 }: {
   id: string
   title: string
@@ -24,6 +26,9 @@ export function LocalPortSection({
   onStopPort: (port: WorkspacePort) => void
   onShowDetails: (port: WorkspacePort) => void
   onOpenInBrowser?: (port: WorkspacePort, event?: React.MouseEvent<HTMLButtonElement>) => void
+  /** Absent when this client has no SSH forward route to the port's host. */
+  onForwardPort?: (port: WorkspacePort) => void
+  isPortForwarded?: (port: WorkspacePort) => boolean
 }): React.JSX.Element | null {
   if (ports.length === 0 && !emptyText) {
     return null
@@ -38,16 +43,16 @@ export function LocalPortSection({
         aria-expanded={!collapsed}
         aria-controls={`local-port-section-${id}`}
       >
-        <ChevronRight
-          size={12}
-          className={cn('shrink-0 transition-transform', !collapsed && 'rotate-90')}
-        />
         <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
           {title}
         </span>
         {ports.length > 0 && (
           <span className="text-[10px] text-muted-foreground/60 ml-1">{ports.length}</span>
         )}
+        <ChevronRight
+          size={12}
+          className={cn('shrink-0 transition-transform', !collapsed && 'rotate-90')}
+        />
       </button>
       {!collapsed && (
         <div id={`local-port-section-${id}`}>
@@ -59,6 +64,7 @@ export function LocalPortSection({
                   onStop={onStopPort}
                   onShowDetails={onShowDetails}
                   onOpenInBrowser={onOpenInBrowser}
+                  onForward={isPortForwarded?.(port) ? undefined : onForwardPort}
                 />
               ))
             : emptyText && <div className="py-1 text-xs text-muted-foreground">{emptyText}</div>}

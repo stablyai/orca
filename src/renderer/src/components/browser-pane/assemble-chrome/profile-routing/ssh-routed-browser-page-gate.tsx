@@ -1,5 +1,5 @@
 import { useEffect } from 'react'
-import { Globe } from 'lucide-react'
+import { ChevronRight, Globe } from 'lucide-react'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { Button } from '@/components/ui/button'
@@ -10,7 +10,7 @@ import { admitBrowserPageMount } from '../../host-guest/retention/browser-page-m
 import {
   useSshWorkspaceBrowserRoute,
   type SshWorkspaceBrowserRouteErrorKind
-} from '../../use-ssh-workspace-browser-route'
+} from './use-ssh-workspace-browser-route'
 
 /** Require a proxy-verified partition before mounting SSH browser guests; local egress is allowed only through explicit global or per-target opt-outs. */
 export function SshRoutedBrowserPageGate({
@@ -78,9 +78,13 @@ export function SshRoutedBrowserPageGate({
             </div>
             {state.errorKind === 'unknown' ? (
               // Keep raw diagnostic errors collapsed beneath plain-language recovery.
-              <details className="max-w-full text-xs leading-5 text-muted-foreground">
-                <summary className="cursor-pointer select-none">
+              <details className="group max-w-full text-xs leading-5 text-muted-foreground">
+                <summary className="flex w-full cursor-pointer list-none items-center justify-center gap-1 select-none [&::-webkit-details-marker]:hidden">
                   {t('browser.sshRoute.showDetails', 'Show details')}
+                  <ChevronRight
+                    aria-hidden="true"
+                    className="size-3.5 shrink-0 transition-transform group-open:rotate-90"
+                  />
                 </summary>
                 <div className="mt-1 break-words">{state.message}</div>
               </details>
@@ -95,7 +99,7 @@ export function SshRoutedBrowserPageGate({
                 </Button>
               ) : null}
               <Button type="button" variant="ghost" size="sm" onClick={browseFromThisDevice}>
-                {t('browser.sshRoute.browseLocally', 'Browse from this device instead')}
+                {t('browser.sshRoute.browseLocally', 'Browse locally')}
               </Button>
             </div>
           </>

@@ -8,7 +8,8 @@ import { cn } from '@/lib/class-names'
 import { Button } from '@/components/ui/button'
 import { combinedDiffSectionScrollbarOptions } from '../monaco-view/diff-editor-scrollbar-options'
 import { isCombinedDiffSizeUnknown } from '../../combined-diff/load-sections/combined-diff-on-demand-load'
-import type { DiffSection } from './diff-section-types'
+import { diffSectionHasBom, type DiffSection } from './diff-section-types'
+import { diffModelText, restoreDiffLeadingCharacter } from '../monaco-view/diff-model-file-text'
 import { useTranslate } from '@/i18n/use-translate'
 import { LargeDiffFallback } from '../large-files/LargeDiffFallback'
 import { LargeDiffLoadPrompt } from '../large-files/LargeDiffLoadPrompt'
@@ -26,7 +27,7 @@ import {
   PLUGIN_SYNTAX_EDITOR_OPTIONS,
   applyModelLanguage
 } from '@/lib/monaco-languages/plugin-syntax-editor-options'
-import { useMonacoTheme } from '@/hooks/use-monaco-theme'
+import { useMonacoTheme } from '@/lib/editor/appearance/use-monaco-theme'
 import { wholeFileDiffTintClass } from '../monaco-view/whole-file-diff-tint'
 import { monacoTypographyOptions } from '@/lib/editor/appearance/editor-typography'
 import type { EditorTypography } from '../../../../../../shared/editor/editor-typography'
@@ -110,11 +111,21 @@ export function DiffSectionBody({
   }, [diffWordWrap])
   useEffect(() => {
     const models = diffEditorRef.current?.getModel()
-    applyModelLanguage([models?.original, models?.modified], language)
-  }, [language])
+    applyModelLanguage([models?.original, models?.modified], language, section.path)
+  }, [language, section.path])
+  const modified = isEditable
+    ? diffModelText(section.modifiedContent, diffSectionHasBom(section))
+    : section.modifiedContent
   const handleEditorMount: DiffOnMount = (diffEditor, monaco) => {
     diffEditorRef.current = diffEditor
-    applyModelLanguage([diffEditor.getModel()?.original, diffEditor.getModel()?.modified], language)
+    if (isEditable) {
+      restoreDiffLeadingCharacter(diffEditor.getModifiedEditor().getModel(), modified)
+    }
+    applyModelLanguage(
+      [diffEditor.getModel()?.original, diffEditor.getModel()?.modified],
+      language,
+      section.path
+    )
     const cleanupHorizontalWheelScroll = installDiffEditorHorizontalWheelScroll(diffEditor)
     const cleanupCursorReveal = installCombinedDiffCursorReveal(diffEditor)
     diffEditor.getModifiedEditor().onDidDispose(() => {
@@ -196,7 +207,7 @@ export function DiffSectionBody({
         </div>
       ) : section.diffResult?.kind === 'binary' ? (
         section.diffResult.tooLarge ? (
-          <DiffTooLargeNotice />
+          <DiffTooLargeNotice forConnection={section.diffResult.tooLargeForConnection} />
         ) : section.diffResult.isImage ? (
           // Why: without a row-local boundary the chunk load hides the whole virtualized list, which
           // then drops this overscan row, un-suspends, re-shows it, and loops into React #185.
@@ -253,8 +264,9 @@ export function DiffSectionBody({
           className={wholeFileDiffTintClass(section.originalContent, section.modifiedContent)}
           language={language}
           original={section.originalContent}
-          modified={section.modifiedContent}
+          modified={modified}
           theme={monacoTheme}
+          loading={t('auto.components.editor.EditorContent.b2735221f5', 'Loading...')}
           onMount={handleEditorMount}
           // The React wrapper may dispose models before widgets; retain them through teardown and dispose unattached models next tick.
           originalModelPath={`${modelPathBase}:original`}

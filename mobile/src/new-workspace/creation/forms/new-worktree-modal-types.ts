@@ -1,7 +1,7 @@
 import type { ExecutionHostId } from '../../../../../src/shared/execution-host/execution-host'
+import type { CreatedWorkspaceWarning } from '../../../host-new-worktree-session-route'
 import type { Repo as SharedRepo } from '../../../../../src/shared/repository/repo-types'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
-import type { SetupHookTrust } from '../setup-hook-trust'
 import { resolveRepoBadgeColor } from '../../../../../src/shared/repository/appearance/repo-badge-color'
 
 export type MobileWorkspaceRepo = Pick<SharedRepo, 'id' | 'displayName' | 'path'> &
@@ -15,6 +15,9 @@ export type MobileWorkspaceRepo = Pick<SharedRepo, 'id' | 'displayName' | 'path'
       | 'upstream'
       | 'repoIcon'
       | 'gitRemoteIdentity'
+      | 'hiddenAt'
+      | 'hookSettings'
+      | 'projectGroupId'
     >
   >
 
@@ -48,16 +51,17 @@ export type NewWorktreeModalProps = {
   /** The desktop's servers this phone can reach now; their repos are offered and created there. */
   serverClients?: ReadonlyMap<ExecutionHostId, RpcClient>
   hostId?: string
+  /** The paired computer's capabilities: whether it takes new projects from the phone, and relays them. */
+  hostCapabilities?: readonly string[]
   /** The host list's badge labels, so a run target reads as its row does. */
   hostLabelById?: ReadonlyMap<ExecutionHostId, string>
-  existingWorktreePaths?: readonly string[]
-  existingWorktrees?: readonly { repoId: string; branch: string }[]
+  existingWorktrees?: readonly { repoId: string; branch: string; path: string }[]
   openExternalUrl: (url: string) => void
   /** `executionHost` names the server the workspace was created on; absent for the desktop's own. */
   onCreated: (
     worktreeId: string,
     name: string,
-    warning?: string,
+    warning?: CreatedWorkspaceWarning,
     executionHost?: ExecutionHostId
   ) => void
   onClose: () => void
@@ -70,8 +74,9 @@ export type SetupHookDetails = {
   repoId: string
   command: string | null
   source: string | null
-  trust: SetupHookTrust | null
   runPolicy: SetupRunPolicy
+  /** The host reported a setup script (not only default tabs) that an agent can wait for. */
+  agentCanWaitForSetup: boolean
 }
 
 export function getMobileWorkspaceRepoBadgeColor(repo: MobileWorkspaceRepo | null): string {

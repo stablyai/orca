@@ -3,6 +3,7 @@ import {
   getOrcadSshDeployment,
   getPreferredPairedRuntimeConnection,
   getPreferredPairingOffer,
+  isWslHostRuntimeEnvironment,
   type KnownRuntimeEnvironment
 } from '../../../../shared/remote-runtime/host-catalog/runtime-environments'
 import type { RuntimeRpcResponse } from '../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
@@ -21,7 +22,7 @@ export async function getRuntimeEnvironmentStatus(
   userDataPath: string,
   selector: string,
   timeoutMs?: number,
-  options?: { observeOnly?: true; signal?: AbortSignal; reconnect?: true },
+  options?: { observeOnly?: true; signal?: AbortSignal; reconnect?: true; force?: true },
   /** False for a caller pinned to this pairing revision, which a re-pair must fail instead. */
   followRepair = true
 ): Promise<RuntimeRpcResponse<RuntimeStatus>> {
@@ -41,7 +42,9 @@ export async function getRuntimeEnvironmentStatus(
     await getRuntimeEnvironmentStatusOwner(userDataPath, environment.id)
   ).refresh({
     timeoutMs,
-    ...options
+    ...options,
+    reconnect:
+      options?.reconnect && isWslHostRuntimeEnvironment(environment) ? 'wsl' : options?.reconnect
   })
   // A retired request must not publish old status or borrow its replacement's diagnostics.
   if (getRuntimeEnvironmentCapabilityIncarnation(environment.id) !== incarnation) {

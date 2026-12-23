@@ -6,7 +6,7 @@ import type {
   WorktreeBaseSubscription,
   WorktreePollerWindowVisibility
 } from '../creation/worktree-base-directory-poller'
-import { createSingleFlight } from '../../single-flight-promise'
+import { createSingleFlight } from './single-flight-promise'
 import { onActiveGitStatusRefBindingChanged } from './worktree-git-status-ref-watch'
 import { PRIMARY_CHECKOUT_METADATA_FILES } from './worktree-git-common-metadata-files'
 import { startGitCommonPrimaryPolling } from './worktree-git-common-primary-polling'
@@ -209,6 +209,8 @@ export async function startGitCommonPrimaryWatch(
   }
 
   return {
+    isNativeLive: () =>
+      !disposed && watcher !== null && fallback === null && !fallbackFlight.pending(),
     unsubscribe: async () => {
       disposed = true
       unsubscribeBindingChanges()

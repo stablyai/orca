@@ -1,18 +1,21 @@
-import { useEffect, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
 import { toast } from 'sonner'
-import { BrowserFavicon } from '@/components/browser-favicon'
+import { BrowserFavicon } from '@/components/browser-pane/describe-page/browser-favicon'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store'
 import { findPage } from '@/store/slices/browser/pages/browser-page-records'
-import { findBrowserWorkspaceForRemotePage } from '@/runtime/web-session-tabs-sync/mirrored-browser-tabs'
+import { findBrowserWorkspaceForRemotePage } from '@/runtime/web-session-tabs-sync/tab-projection/mirrored-browser-tabs'
 import { activateBrowserPagePaletteResult } from '@/lib/browser/palette/browser-page-palette-activation'
-import { browserPageActivationFailureMessage } from '@/components/tab-bar/open-tab-selection-routing'
+import { browserPageActivationFailureMessage } from '@/components/tab-bar/create-entry/open-tab-selection-routing'
 import { useLastBrowserAgentPageId } from '../../../browser-pane/agent-cursor/browser-agent-activity-state'
 import {
   useNativeChatVisualOwner,
   type NativeChatVisualOwner
 } from '../../media/visuals/native-chat-visual-owner'
-import { findStructuredAgentSessionReadOwner } from '../../session/structured/read/structured-agent-session-read-owner-registry'
+import {
+  findStructuredAgentSessionReadOwner,
+  subscribeStructuredReadOwner
+} from '../../session/structured/read/structured-agent-session-read-owner-registry'
 import {
   nativeChatToolCategory,
   nativeChatToolRunCategory
@@ -70,9 +73,14 @@ const NO_READ_OWNER = (): (() => void) => () => {}
 
 /** The chat's newest browser call: its agent's browser activity is that call's run's. */
 function useLatestBrowserCallId(owner: NativeChatVisualOwner | null): string | null {
-  const readOwner = owner
-    ? findStructuredAgentSessionReadOwner(owner.sessionId, owner.target)
-    : undefined
+  const subscribe = useCallback(
+    (notify: () => void) =>
+      owner ? subscribeStructuredReadOwner(owner.sessionId, owner.target, notify) : NO_READ_OWNER(),
+    [owner]
+  )
+  const lookup = () =>
+    owner ? findStructuredAgentSessionReadOwner(owner.sessionId, owner.target) : undefined
+  const readOwner = useSyncExternalStore(subscribe, lookup, lookup)
   const read = (): string | null => {
     const snapshot = readOwner?.getSnapshot()
     // A transcript behind the host may lack the newer call that drove the latest activity.

@@ -39,6 +39,7 @@ export const CLI_BOOLEAN_FLAGS = new Set([
   'index-status',
   'interactive',
   'interrupt',
+  'join',
   'keep-open',
   'json',
   'latest-json',
@@ -47,7 +48,9 @@ export const CLI_BOOLEAN_FLAGS = new Set([
   'me',
   'mobile',
   'mobile-pairing',
+  'new-window',
   'no-pairing',
+  'no-screenshot',
   'screen',
   'parent-current',
   'provision',
@@ -58,6 +61,7 @@ export const CLI_BOOLEAN_FLAGS = new Set([
   'references',
   'relations',
   'relay',
+  'remove',
   'removed',
   'reinstall',
   'restore-window',
@@ -68,6 +72,7 @@ export const CLI_BOOLEAN_FLAGS = new Set([
   'show-profile',
   'staged',
   'supervise',
+  'switch',
   'tab',
   'takeover-legacy',
   'tasks',
@@ -78,6 +83,11 @@ export const CLI_BOOLEAN_FLAGS = new Set([
   'wait',
   'yes'
 ])
+
+/** Only `=false` turns a global switch off; any other value keeps it on. */
+export function isCliSwitchValueOn(value: string): boolean {
+  return value !== 'false'
+}
 
 function commandPathStartsAt(
   argv: readonly string[],

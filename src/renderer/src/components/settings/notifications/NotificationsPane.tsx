@@ -2,7 +2,9 @@ import { useEffect, useRef, useState } from 'react'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
 import { Button } from '../../ui/button'
-import { BellRing, Bot, EyeOff, MessageCircleQuestion, Siren } from 'lucide-react'
+import { BellRing, Bot, CircleDot, EyeOff, MessageCircleQuestion, Siren } from 'lucide-react'
+import { isMac } from '@/app-shell/chrome/app-window-chrome'
+import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { useAppStore } from '@/store/index'
 import {
   MacNotificationPermissionCard,
@@ -11,6 +13,7 @@ import {
 import { NotificationSettingToggle } from './NotificationSettingToggle'
 import { NotificationHostToggles } from './NotificationHostToggles'
 import { NotificationSoundSection } from './NotificationSoundSection'
+import { PerfNoticeToggles } from './PerfNoticeToggles'
 import { sendNotificationSettingsTestNotification } from '@/components/notifications/notification-test-delivery'
 import { useTranslate } from '@/i18n/use-translate'
 
@@ -209,7 +212,7 @@ export function NotificationsPane({
           )}
           description={t(
             'auto.components.settings.NotificationsPane.e4b5e909ff',
-            "When off, workspaces hidden by a Hide switch in the sidebar's Filters menu show no unread dot and send no notifications to this computer or your phone."
+            'Turn off to mute desktop and phone alerts and hide unread dots for workspaces hidden by the sidebar’s Hide switches.'
           )}
           checked={notificationSettings.notifyHiddenWorkspaces}
           onToggle={() =>
@@ -218,6 +221,23 @@ export function NotificationsPane({
             })
           }
         />
+
+        {isMac && !isWebClientLocation() ? (
+          <NotificationSettingToggle
+            icon={<CircleDot className="size-4" />}
+            label={t('settings.notifications.dockUnreadBadge.label', 'Unread count on Dock icon')}
+            description={t(
+              'settings.notifications.dockUnreadBadge.description',
+              'Count workspaces with unread activity. Off by default.'
+            )}
+            checked={notificationSettings.dockUnreadBadge}
+            onToggle={() =>
+              void updateNotificationSettings({
+                dockUnreadBadge: !notificationSettings.dockUnreadBadge
+              })
+            }
+          />
+        ) : null}
 
         <NotificationSoundSection
           notificationSettings={notificationSettings}
@@ -229,10 +249,7 @@ export function NotificationsPane({
         />
 
         <NotificationSettingToggle
-          label={t(
-            'auto.components.settings.NotificationsPane.badd7ed4cf',
-            'Suppress while focused'
-          )}
+          label={t('auto.components.settings.NotificationsPane.badd7ed4cf', 'Mute while focused')}
           description={t(
             'auto.components.settings.NotificationsPane.2772d2f257',
             'Skip notifications when the triggering worktree is already visible.'
@@ -246,13 +263,15 @@ export function NotificationsPane({
           }
         />
 
+        <PerfNoticeToggles settings={settings} />
+
         <div data-settings-row="" className="flex flex-wrap items-center gap-2 py-2">
           <Button
             variant="outline"
             size="sm"
             disabled={!notificationSettings.enabled}
             onClick={() => void handleSendTestNotification()}
-            className="gap-2"
+            className="h-auto min-h-8 max-w-full whitespace-normal"
           >
             <BellRing className="size-3.5" />
             {t('auto.components.settings.NotificationsPane.f5b0498e1f', 'Send test notification')}

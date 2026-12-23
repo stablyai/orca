@@ -5,7 +5,7 @@ import type { PublicKnownRuntimeEnvironment } from '../../../../../../shared/rem
 import type { NewWorkspaceProjectOption } from '@/lib/workspace/creation/new-workspace-project-options'
 import type { ProjectHostSetupOption } from '@/lib/workspace/creation/project-host-setup-options'
 import { NewWorkspaceComposerProjectSection } from '@/components/new-workspace/composer/NewWorkspaceComposerProjectSection'
-import { SidebarHeaderActions } from '../../sidebar-header-actions'
+import { SidebarHeaderActions } from '../../chrome/sidebar-header-actions'
 
 const ubuntuRuntime: PublicKnownRuntimeEnvironment = {
   id: 'wsl-ubuntu',
@@ -117,7 +117,13 @@ function SidebarHeaderFrame(): React.JSX.Element {
   )
 }
 
-function ComposerRunOnUbuntuFrame(): React.JSX.Element {
+function ComposerRunOnUbuntuFrame({
+  projectOptions = composerProjects,
+  selectedProjectId = 'orca'
+}: {
+  projectOptions?: NewWorkspaceProjectOption[]
+  selectedProjectId?: string | null
+} = {}): React.JSX.Element {
   return (
     <div className="min-h-[300px] space-y-4 rounded-xl border border-border bg-dialog-surface p-5">
       <div className="flex items-center justify-between">
@@ -131,8 +137,8 @@ function ComposerRunOnUbuntuFrame(): React.JSX.Element {
         selectedRepoConnectionId={null}
         selectedRepoRequiresConnection={false}
         selectedRepoConnectInProgress={false}
-        projectOptions={composerProjects}
-        selectedProjectId="orca"
+        projectOptions={projectOptions}
+        selectedProjectId={selectedProjectId}
         onProjectChange={() => {}}
         projectDescriptionId="fixture-composer-project-desc"
         onAddProject={() => {}}
@@ -152,7 +158,7 @@ function ComposerRunOnUbuntuFrame(): React.JSX.Element {
         onConnectSelectedRepo={async () => {}}
         sshStatusLabel="Connected"
         connectButtonLabel="Connect"
-        selectedProjectName="orca"
+        selectedProjectName={selectedProjectId ?? ''}
       />
     </div>
   )
@@ -207,18 +213,77 @@ export const composerSyncedHostMenu = defineFixture({
   }
 })
 
+async function waitForSelector(selector: string, timeoutMs = 2000): Promise<HTMLElement | null> {
+  const deadline = Date.now() + timeoutMs
+  while (Date.now() < deadline) {
+    const el = document.querySelector<HTMLElement>(selector)
+    if (el) {
+      return el
+    }
+    await new Promise((resolve) => setTimeout(resolve, 25))
+  }
+  return null
+}
+
+async function openComboboxCascade(frame: HTMLElement): Promise<void> {
+  frame.querySelector<HTMLInputElement>('[aria-label="Project"][role="combobox"]')?.focus()
+  await waitForSelector('[role="option"]')
+  const addProjectOption = Array.from(
+    document.querySelectorAll<HTMLElement>('[role="option"]')
+  ).find((option) => option.textContent?.includes('Add project'))
+  addProjectOption?.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }))
+  addProjectOption?.click()
+  await waitForSelector('[data-add-project-menu] [role="menuitem"]')
+  await new Promise((resolve) => setTimeout(resolve, 60))
+}
+
+const manyComposerProjects: NewWorkspaceProjectOption[] = Array.from({ length: 24 }, (_, i) => ({
+  kind: 'project',
+  id: `project-${i + 1}`,
+  projectId: `project-${i + 1}`,
+  displayName: `project-${i + 1}`,
+  badgeColor: 'var(--muted-foreground)',
+  detail: `stablyai/project-${i + 1}`
+}))
+
 export const composerComboboxCascade = defineFixture({
   width: 680,
   store: multiHostStore,
   render: () => <ComposerRunOnUbuntuFrame />,
-  interact: async (frame) => {
-    frame.querySelector<HTMLInputElement>('[aria-label="Project"][role="combobox"]')?.focus()
-    await new Promise((resolve) => setTimeout(resolve, 80))
-    const addProjectOption = Array.from(
-      document.querySelectorAll<HTMLElement>('[role="option"]')
-    ).find((option) => option.textContent?.includes('Add project'))
-    addProjectOption?.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }))
-    addProjectOption?.click()
-    await new Promise((resolve) => setTimeout(resolve, 140))
-  }
+  interact: openComboboxCascade
+})
+
+export const composerComboboxNarrowCascade = defineFixture({
+  width: 360,
+  store: multiHostStore,
+  render: () => <ComposerRunOnUbuntuFrame />,
+  interact: openComboboxCascade
+})
+
+export const composerComboboxEmptyCascade = defineFixture({
+  width: 680,
+  store: multiHostStore,
+  render: () => <ComposerRunOnUbuntuFrame projectOptions={[]} selectedProjectId={null} />,
+  interact: openComboboxCascade
+})
+
+export const composerComboboxSingleCascade = defineFixture({
+  width: 680,
+  store: multiHostStore,
+  render: () => (
+    <ComposerRunOnUbuntuFrame
+      projectOptions={composerProjects.slice(0, 1)}
+      selectedProjectId="orca"
+    />
+  ),
+  interact: openComboboxCascade
+})
+
+export const composerComboboxManyCascade = defineFixture({
+  width: 680,
+  store: multiHostStore,
+  render: () => (
+    <ComposerRunOnUbuntuFrame projectOptions={manyComposerProjects} selectedProjectId="project-1" />
+  ),
+  interact: openComboboxCascade
 })

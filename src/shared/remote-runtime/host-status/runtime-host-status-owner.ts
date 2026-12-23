@@ -2,6 +2,7 @@ import {
   runtimeHostStatusBlockedReason,
   runtimeHostStatusError,
   runtimeHostStatusFailure,
+  uncheckedRuntimeHostStatusSnapshot,
   type RuntimeHostStatusResponse,
   type RuntimeHostStatusSnapshot
 } from './runtime-host-status'
@@ -22,6 +23,9 @@ type StatusOwnerOptions = {
   request: (signal: AbortSignal) => Promise<RuntimeHostStatusResponse>
   verified: (response: Extract<RuntimeHostStatusResponse, { ok: true }>, active: boolean) => boolean
   publish: (snapshot: RuntimeHostStatusSnapshot) => void
+  /** A shared agent's host: listed with no paired server's, so readers keep it by this mark. */
+  sharedHost?: true
+  isUnanswered?: () => boolean
 }
 
 /** One verification and one retry slot, shared by all readers of this connection. */
@@ -29,9 +33,13 @@ export class RuntimeHostStatusOwner {
   private active = false
   private disposed = false
   private persistent: boolean
-  private attempt = 0
   private retry: ReturnType<typeof setTimeout> | null = null
+  /** Consecutive failed checks from any caller; only a verified status or a reconnect clears them. */
+  private failures = 0
+  /** A failed verdict stands until then: background refreshes reuse it and the owner retries at it. */
+  private nextProbeAt = 0
   private request: AbortController | null = null
+  private requestKind: 'ordinary' | 'reconnect' | 'recheck-on-failure' = 'ordinary'
   private readonly waiters = new Set<Waiter>()
   private response: RuntimeHostStatusResponse = runtimeHostStatusFailure(
     'runtime_unavailable',
@@ -41,15 +49,7 @@ export class RuntimeHostStatusOwner {
 
   constructor(private readonly options: StatusOwnerOptions) {
     this.persistent = options.persistent ?? false
-    this.snapshot = {
-      environmentId: options.environmentId,
-      pairingRevision: options.pairingRevision,
-      sequence: ++publicationSequence,
-      checkedAt: 0,
-      status: null,
-      verification: 'checking',
-      transport: 'unknown'
-    }
+    this.snapshot = uncheckedRuntimeHostStatusSnapshot(options, ++publicationSequence)
   }
 
   read(): RuntimeHostStatusSnapshot {
@@ -75,7 +75,14 @@ export class RuntimeHostStatusOwner {
   }
 
   refresh(
-    options: { timeoutMs?: number; observeOnly?: true; reconnect?: true; signal?: AbortSignal } = {}
+    options: {
+      timeoutMs?: number
+      observeOnly?: true
+      reconnect?: true | 'wsl'
+      /** A user-requested check: probe now despite a recent failure, without reconnect side effects. */
+      force?: true
+      signal?: AbortSignal
+    } = {}
   ): Promise<RuntimeHostStatusResponse> {
     if (options.signal?.aborted) {
       return Promise.reject(options.signal.reason)
@@ -87,10 +94,26 @@ export class RuntimeHostStatusOwner {
       this.active = true
     }
     if (options.reconnect) {
-      this.attempt = 0
+      // A reused WSL listener can still have a probe from before the server recovered.
+      if (options.reconnect === 'wsl' && this.request && this.requestKind === 'ordinary') {
+        this.requestKind = 'recheck-on-failure'
+      }
+      this.failures = 0
+      this.nextProbeAt = 0
       this.update({ verification: 'checking' })
     }
     if (this.snapshot.verification === 'blocked') {
+      return Promise.resolve(this.response)
+    }
+    // Why: background callers retrying a down host would otherwise each restart verification,
+    // publishing checking/unavailable far faster than the backoff schedule.
+    if (
+      !options.force &&
+      !this.request &&
+      this.snapshot.verification === 'unavailable' &&
+      Date.now() < this.nextProbeAt
+    ) {
+      this.armRetry()
       return Promise.resolve(this.response)
     }
     const result = new Promise<RuntimeHostStatusResponse>((resolve, reject) => {
@@ -126,7 +149,7 @@ export class RuntimeHostStatusOwner {
       this.waiters.add(waiter)
       options.signal?.addEventListener('abort', abort, { once: true })
     })
-    this.startRequest()
+    this.startRequest(options.reconnect === 'wsl')
     return result
   }
 
@@ -150,7 +173,7 @@ export class RuntimeHostStatusOwner {
       }
     }
     if (transport === 'ready' && this.snapshot.verification !== 'blocked') {
-      // A pre-reconnect answer cannot verify the new socket's runtime.
+      // A pre-reconnect answer cannot verify the new socket's runtime; check now without resetting the backoff.
       this.retireRequest()
       if (this.active || this.waiters.size > 0) {
         this.startRequest()
@@ -183,14 +206,15 @@ export class RuntimeHostStatusOwner {
     this.settleWaiters()
   }
 
-  private startRequest(): void {
+  private startRequest(wslReconnect = false): void {
     if (this.disposed || this.request || this.snapshot.verification === 'blocked') {
       return
     }
     this.clearRetry()
     const controller = new AbortController()
     this.request = controller
-    if (this.snapshot.verification !== 'verified') {
+    this.requestKind = wslReconnect ? 'reconnect' : 'ordinary'
+    if (this.snapshot.verification !== 'verified' && !wslReconnect) {
       this.update({ verification: 'checking' })
     }
     void this.verify(controller)
@@ -211,13 +235,23 @@ export class RuntimeHostStatusOwner {
       return
     }
     this.request = null
+    if (
+      this.requestKind === 'recheck-on-failure' &&
+      !response.ok &&
+      (response.error.code === 'remote_runtime_unavailable' ||
+        response.error.code === 'runtime_timeout')
+    ) {
+      this.startRequest(true)
+      return
+    }
     this.complete(response)
   }
 
   private complete(response: RuntimeHostStatusResponse): void {
     this.response = response
     if (response.ok) {
-      this.attempt = 0
+      this.failures = 0
+      this.nextProbeAt = 0
       this.update({ status: response.result, checkedAt: Date.now(), verification: 'verified' })
       this.persistent = this.options.verified(response, this.active)
     } else {
@@ -225,7 +259,7 @@ export class RuntimeHostStatusOwner {
       this.update({
         checkedAt: Date.now(),
         verification: blockedReason ? 'blocked' : 'unavailable',
-        ...(blockedReason ? { blockedReason } : {})
+        ...(blockedReason ? { blockedReason, status: null } : {})
       })
       this.scheduleRetry()
     }
@@ -233,19 +267,27 @@ export class RuntimeHostStatusOwner {
   }
 
   private scheduleRetry(): void {
-    if (
-      !this.active ||
-      this.disposed ||
-      this.snapshot.verification === 'blocked' ||
-      (this.persistent && this.snapshot.transport !== 'ready')
-    ) {
+    if (this.disposed || this.snapshot.verification === 'blocked') {
       return
     }
-    const delay = RETRY_DELAYS_MS[Math.min(this.attempt++, RETRY_DELAYS_MS.length - 1)]
-    this.retry = setTimeout(() => {
-      this.retry = null
-      this.startRequest()
-    }, delay)
+    // Why: passive failures count too, so callers polling faster than the owner's retry still back off.
+    this.nextProbeAt =
+      Date.now() + RETRY_DELAYS_MS[Math.min(this.failures++, RETRY_DELAYS_MS.length - 1)]
+    this.clearRetry()
+    this.armRetry()
+  }
+
+  private armRetry(): void {
+    if (this.retry || !this.active || (this.persistent && this.snapshot.transport !== 'ready')) {
+      return
+    }
+    this.retry = setTimeout(
+      () => {
+        this.retry = null
+        this.startRequest()
+      },
+      Math.max(0, this.nextProbeAt - Date.now())
+    )
   }
 
   private settleWaiters(): void {
@@ -270,12 +312,15 @@ export class RuntimeHostStatusOwner {
   }
 
   private update(patch: Partial<RuntimeHostStatusSnapshot>): void {
-    const { blockedReason, ...next } = { ...this.snapshot, ...patch }
+    const { blockedReason, unanswered: _previous, ...next } = { ...this.snapshot, ...patch }
     // Why: a retired owner is a disconnect, not a refusal, so it never carries a reason.
     const keepReason = blockedReason && next.verification === 'blocked' && !next.retired
+    // A ready connection hears the server, whatever its status checks do.
+    const mayBeUnanswered = !next.retired && next.transport !== 'ready'
     this.snapshot = {
       ...next,
       ...(keepReason ? { blockedReason } : {}),
+      ...(mayBeUnanswered && this.options.isUnanswered?.() ? { unanswered: true } : {}),
       sequence: ++publicationSequence
     }
     this.options.publish(this.snapshot)

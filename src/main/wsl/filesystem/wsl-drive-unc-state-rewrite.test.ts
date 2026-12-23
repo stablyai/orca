@@ -61,20 +61,57 @@ describe('rewriteWslDriveUncState', () => {
     })
   })
 
+  it('rewrites a forgotten checkout elsewhere on the drive, so it stays hidden', () => {
+    const before = persisted(heavyWslMoverProfile(unc))
+    before.repos = before.repos.map((row) =>
+      row.id === 'repo-a' ? { ...row, forgottenWorktreePaths: [unc.at('/scratch/old-wt')] } : row
+    )
+    const { state } = convert(before, ['repo-a', 'repo-b'])
+    expect(state.repos.find((row) => row.id === 'repo-a')?.forgottenWorktreePaths).toEqual([
+      drive.at('/scratch/old-wt')
+    ])
+  })
+
   it('refuses a project that would keep an unconverted repo', () => {
     const before = persisted(heavyWslMoverProfile(unc))
     before.projects = [{ ...before.projects[0], sourceRepoIds: ['repo-a', 'repo-b'] }]
     expect(() => convert(before, ['repo-a'])).toThrow('wsl_drive_unc_project_split')
   })
 
-  it('refuses when a converted key lands on one with different user data, naming the key', () => {
+  it('converts a project whose other repo is on another host, leaving that repo as it was', () => {
     const before = persisted(heavyWslMoverProfile(unc))
-    const oldId = `repo-a::${unc.at('/home/dev/app')}`
-    const newId = `repo-a::${drive.at('/home/dev/app')}`
-    before.worktreeMeta[newId] = { ...before.worktreeMeta[oldId], displayName: 'other' }
-    expect(() => convert(before, ['repo-a', 'repo-b'])).toThrow(
-      new WslDriveUncKeyCollisionError(newId)
+    before.projects = [{ ...before.projects[0], sourceRepoIds: ['repo-a', 'repo-b'] }]
+    before.repos = before.repos.map((row) =>
+      row.id === 'repo-b' ? { ...row, connectionId: 'ssh-1' } : row
     )
+    const remoteKeys = Object.keys(before.workspaceSession.tabsByWorktree).filter((key) =>
+      key.startsWith('repo-b::')
+    )
+    const { state } = convert(before, ['repo-a'])
+    expect(state.projects[0]?.localWindowsRuntimePreference).toEqual({
+      kind: 'wsl',
+      distro: WSL_MOVER_DISTRO,
+      git: 'windows-host'
+    })
+    expect(state.repos.find((row) => row.id === 'repo-b')).toEqual(
+      before.repos.find((row) => row.id === 'repo-b')
+    )
+    expect(remoteKeys).not.toEqual([])
+    for (const key of remoteKeys) {
+      expect(state.workspaceSession.tabsByWorktree[key]).toEqual(
+        before.workspaceSession.tabsByWorktree[key]
+      )
+    }
+  })
+
+  it('still refuses when the unconverted local repo has a same-id twin on another host', () => {
+    const before = persisted(heavyWslMoverProfile(unc))
+    before.projects = [{ ...before.projects[0], sourceRepoIds: ['repo-a', 'repo-b'] }]
+    const twin = before.repos
+      .filter((row) => row.id === 'repo-b')
+      .map((row) => ({ ...row, connectionId: 'ssh-1' }))
+    before.repos = [...before.repos, ...twin]
+    expect(() => convert(before, ['repo-a'])).toThrow('wsl_drive_unc_project_split')
   })
 
   it('drops the drive-keyed row startup discovery wrote for the saved UNC worktree', () => {
@@ -158,5 +195,18 @@ describe('rewriteWslDriveUncState', () => {
       [`repo-a::${drive.at('/home/dev/app')}`]: drive.at('/home/dev/app/src'),
       [`repo-c::${unc.at('/home/dev/other')}`]: unc.at('/home/dev/other/src')
     })
+  })
+
+  it('leaves an SSH project path alone when it shares the converted repo id', () => {
+    const before = persisted(heavyWslMoverProfile(unc))
+    before.repos = [
+      repo('repo-shared', unc.at('/home/dev/desktop')),
+      { ...repo('repo-shared', unc.at('/home/dev/remote')), connectionId: 'ssh-1' }
+    ]
+    const { state } = convert(before, ['repo-shared'])
+    expect(state.repos.map(({ path }) => path)).toEqual([
+      drive.at('/home/dev/desktop'),
+      unc.at('/home/dev/remote')
+    ])
   })
 })

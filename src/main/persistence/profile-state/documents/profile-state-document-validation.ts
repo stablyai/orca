@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto'
+import * as crypto from 'node:crypto'
 
 export type ProfileStateDocument = {
   domain: string
@@ -39,7 +39,10 @@ export class ProfileStateRevisionConflictError extends Error {
 }
 
 export function hashProfileStatePayload(payload: string): string {
-  return createHash('sha256').update(payload, 'utf8').digest('hex')
+  // Node 18 SSH companions can import this module without the one-shot API.
+  return typeof crypto.hash === 'function'
+    ? crypto.hash('sha256', payload, 'hex')
+    : crypto.createHash('sha256').update(payload, 'utf8').digest('hex')
 }
 
 export function parseProfileStateRoot(rawJson: string): Record<string, unknown> {

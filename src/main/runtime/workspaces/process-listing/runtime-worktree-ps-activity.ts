@@ -1,3 +1,4 @@
+import type { SleepingAgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
 import type { RuntimeSyncedTab } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { RuntimeWorktreePsSummary } from '../../../../shared/worktree/catalog/runtime-worktree-contracts'
 import type { Repo } from '../../../../shared/repository/repo-types'
@@ -15,6 +16,7 @@ import type {
 } from '../../terminal/records/runtime-terminal-state-records'
 import {
   connectionEvidenceHostId,
+  markActiveWorktreePsSummaries,
   type RuntimeWorktreePsSummaryLookup
 } from './runtime-worktree-summary-paths'
 import {
@@ -28,6 +30,7 @@ import {
   type TitleDisplayClear
 } from './runtime-worktree-status-projection'
 import { worktreeIdsEqual } from '../../../../shared/worktree/id'
+import { readTerminalTailPreview } from '../../terminal/output/tail/terminal-tail-state'
 import type { PtyPaneOf } from '../../terminal/surface/pty-pane-query'
 
 /** A live terminal whose title reads working or needs-permission, kept per pane so agent rows can suppress it. */
@@ -106,11 +109,8 @@ export function applyRuntimeWorktreePsTerminalActivity(args: {
       })
     }
     mergeWorktreeSummaryStatus(summary, leafStatus)
-    if (
-      leaf.preview &&
-      (summary.preview.length === 0 || (leaf.lastOutputAt ?? -1) >= (previousLastOutputAt ?? -1))
-    ) {
-      summary.preview = leaf.preview
+    if (summary.preview.length === 0 || (leaf.lastOutputAt ?? -1) >= (previousLastOutputAt ?? -1)) {
+      summary.preview = readTerminalTailPreview(leaf) || summary.preview
     }
   }
   for (const pty of args.ptysById.values()) {
@@ -169,11 +169,8 @@ export function applyRuntimeWorktreePsTerminalActivity(args: {
       })
     }
     mergeWorktreeSummaryStatus(summary, ptyStatus)
-    if (
-      pty.preview &&
-      (summary.preview.length === 0 || (pty.lastOutputAt ?? -1) >= (previousLastOutputAt ?? -1))
-    ) {
-      summary.preview = pty.preview
+    if (summary.preview.length === 0 || (pty.lastOutputAt ?? -1) >= (previousLastOutputAt ?? -1)) {
+      summary.preview = readTerminalTailPreview(pty) || summary.preview
     }
   }
   return titleEvidence
@@ -200,7 +197,7 @@ export function ptyRecordHostId(
 }
 
 export function applyRuntimeWorktreePsSessionActivity(args: {
-  store: RuntimeStore | null
+  store: Pick<RuntimeStore, 'getWorkspaceSession'> | null
   summaries: Map<string, RuntimeWorktreePsSummary>
   repoById: ReadonlyMap<string, Repo>
   ptysById: ReadonlyMap<string, RuntimePtyWorktreeRecord>
@@ -208,13 +205,17 @@ export function applyRuntimeWorktreePsSessionActivity(args: {
   paneOf: PtyPaneOf
   /** Non-minting: a listing must not issue handles, only recognise the ones already bound. */
   getTerminalHandlesForPty: (ptyId: string) => readonly string[]
+  /** A chat this host slept does not keep its workspace awake; unknown chats still do. */
+  readChatStatus?: Parameters<typeof getWorkspaceSessionTabActivityIds>[1]
   getSummary: RuntimeWorktreePsSummaryLookup
 }): {
   mirroredWorktreeIdByTabId: Map<string, string>
+  savedAgentRecords: SleepingAgentSessionRecord[]
   connectedPtyEvidence: {
     tabIds: Set<string>
     paneKeys: Set<string>
     ptyIdByTerminalHandle: Map<string, string>
+    terminalHandleByPaneKey: Map<string, string>
   }
 } {
   const mirroredWorktreeIdByTabId = new Map<string, string>()
@@ -228,8 +229,10 @@ export function applyRuntimeWorktreePsSessionActivity(args: {
       sessionsByHostId.set(hostId, session)
     }
   }
+  const savedAgentRecords: SleepingAgentSessionRecord[] = []
   // Each host's session names that host's copy of a same-id workspace.
   for (const [hostId, session] of sessionsByHostId) {
+    savedAgentRecords.push(...Object.values(session.sleepingAgentSessionsByPaneKey ?? {}))
     const getSummary = (worktreeId: string) => args.getSummary(worktreeId, hostId)
     for (const [worktreeId, tabs] of Object.entries(session.tabsByWorktree ?? {})) {
       for (const tab of tabs) {
@@ -243,19 +246,18 @@ export function applyRuntimeWorktreePsSessionActivity(args: {
         summary.hasHostSidebarActivity = true
       }
     }
-    for (const worktreeId of getWorkspaceSessionTabActivityIds(session)) {
+    for (const worktreeId of getWorkspaceSessionTabActivityIds(session, args.readChatStatus)) {
       const summary = getSummary(worktreeId)
       if (summary) {
         summary.hasHostSidebarActivity = true
       }
     }
-    if (session.activeWorktreeId) {
-      const summary = getSummary(session.activeWorktreeId)
-      if (summary) {
-        summary.isActive = true
-      }
-    }
   }
+  markActiveWorktreePsSummaries(
+    sessionsByHostId,
+    (hostId) => args.store?.getWorkspaceSession?.(hostId),
+    args.getSummary
+  )
   for (const [tabId, tab] of args.tabs) {
     if (!mirroredWorktreeIdByTabId.has(tabId)) {
       mirroredWorktreeIdByTabId.set(tabId, tab.worktreeId)
@@ -264,8 +266,17 @@ export function applyRuntimeWorktreePsSessionActivity(args: {
   const connectedPtyEvidence = {
     tabIds: new Set<string>(),
     paneKeys: new Set<string>(),
-    ptyIdByTerminalHandle: new Map<string, string>()
+    ptyIdByTerminalHandle: new Map<string, string>(),
+    terminalHandleByPaneKey: new Map<string, string>()
   }
+  // Every live terminal claims both the pane its env exported and the pane it shows in.
+  const claimants = new Map<string, Set<string>>()
+  const claim = (paneKey: string | null | undefined, ptyId: string) => {
+    if (paneKey) {
+      claimants.set(paneKey, (claimants.get(paneKey) ?? new Set()).add(ptyId))
+    }
+  }
+  const settled: { ptyId: string; paneKey: string }[] = []
   for (const pty of args.ptysById.values()) {
     if (!pty.connected) {
       continue
@@ -277,9 +288,23 @@ export function applyRuntimeWorktreePsSessionActivity(args: {
     if (paneKey) {
       connectedPtyEvidence.paneKeys.add(paneKey)
     }
+    claim(pty.spawnPaneKey, pty.ptyId)
+    claim(paneKey, pty.ptyId)
+    // Its hook rows are filed under the exported key, so only a terminal still in that pane names them.
+    if (paneKey && pty.spawnPaneKey === paneKey) {
+      settled.push({ ptyId: pty.ptyId, paneKey })
+    }
     for (const terminalHandle of args.getTerminalHandlesForPty(pty.ptyId)) {
       connectedPtyEvidence.ptyIdByTerminalHandle.set(terminalHandle, pty.ptyId)
     }
   }
-  return { mirroredWorktreeIdByTabId, connectedPtyEvidence }
+  // A pane no other live terminal exported or shows; every handle of its one PTY drives the same process.
+  for (const { ptyId, paneKey } of settled) {
+    const handle =
+      claimants.get(paneKey)?.size === 1 ? args.getTerminalHandlesForPty(ptyId)[0] : undefined
+    if (handle) {
+      connectedPtyEvidence.terminalHandleByPaneKey.set(paneKey, handle)
+    }
+  }
+  return { mirroredWorktreeIdByTabId, connectedPtyEvidence, savedAgentRecords }
 }

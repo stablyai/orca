@@ -3,6 +3,7 @@ import {
   clipboardEventPromptText,
   type ClipboardEventDataLike
 } from '../../../../../../src/shared/native-chat/input/composer/native-chat-clipboard-event'
+import { uriListLinks } from '../../../../../../src/shared/clipboard/clipboard-uri-list'
 import { isNativeChatLongPaste } from '../../../../../../src/shared/native-chat/input/composer/native-chat-long-paste'
 import type { ClipboardReader } from '../../../../platform/clipboard/clipboard'
 import type { PickedMobileImage } from '../../../../platform/media-picking/media-picker-contract'
@@ -14,6 +15,22 @@ export type MobilePastedImages = { readonly file: File | null }
 type PasteEvent = ClipboardEventDataLike<File> & {
   readonly defaultPrevented: boolean
   preventDefault: () => void
+}
+
+export function mobileNativeChatPasteText(
+  event: ClipboardEventDataLike<File>,
+  attachingFile = false
+): string {
+  const text = clipboardEventPromptText(event, attachingFile)
+  if (text) {
+    return text
+  }
+  // iOS can copy a standalone URL without plain text. An image's source URL stays with the image.
+  const data = event.clipboardData
+  if (!data || Array.from(data.items).some((item) => item.type.startsWith('image/'))) {
+    return ''
+  }
+  return uriListLinks(data.getData('text/uri-list')).join('\n')
 }
 
 /** Raw bytes; the uploader fits them for agents. The clipboard reader is the uploader's, so the composer needs no shell bridge. */
@@ -33,7 +50,7 @@ export async function readMobilePastedImages(
   return image ? [{ base64: image.data }] : []
 }
 
-/** Text pastes stay native unless long; images attach as chips like Photos picks. A disabled composer leaves pastes to the field. */
+/** Short text stays with the field; images attach as chips like Photos picks. */
 export function mobileNativeChatComposerPasteHandler({
   disabled,
   onPasteImages,
@@ -50,7 +67,7 @@ export function mobileNativeChatComposerPasteHandler({
       return
     }
     const imageFile = onPasteImages ? clipboardEventImageFile(event) : null
-    const text = clipboardEventPromptText(event, imageFile !== null)
+    const text = mobileNativeChatPasteText(event, imageFile !== null)
     if (text && onAttachPastedText && isNativeChatLongPaste(text)) {
       event.preventDefault()
       onAttachPastedText(text)

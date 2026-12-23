@@ -1,20 +1,150 @@
-import type { BrowserWindow } from 'electron'
 import { publishedOrcaSessionId } from '../../agent-hooks/identity/pane-agent-identities'
 import { agentHookServer } from '../../agent-hooks/server/agent-hook-server'
 import { setMigrationUnsupportedPtyListener } from '../../agent-hooks/observations/migration-unsupported-pty-state'
-import { getDashboardPopoutWindow } from '../../window/dashboard-popout-window'
-import { stopSyntheticTitleSpinnerTimer } from './synthetic-title-runtime'
+import {
+  appWindowByKey,
+  appWindowOfKind,
+  focusedFullWindow,
+  fullAppWindows
+} from '../../window/app-window-registry'
+import { ownerOfTab, sendToAllFullWindows, sendToMainWindow } from '../../window/app-window-routing'
 import { mainProcessState as state } from '../main-process-state'
+import { isDesktopCoreOwnerBackend } from '../../../shared/backend/desktop-core-owner-switch'
 import { pickHostTurnEnd } from '../../../shared/agent-status/contracts/agent-status-types'
+import { MAIN_WINDOW_KEY } from '../../../shared/window-ownership/window-claims'
+import { getWindowOwnershipReader } from '../../runtime/window-ownership/window-ownership-reader'
+import { cliWriterTopology } from '../../agent-hooks/server/cli-writer-topology'
+import { workspaceIdentityFor } from '../../runtime/window-ownership/workspace-identity-resolution'
+import * as windowTitleStatus from '../../window/window-title-status'
+import {
+  ownerWindowHearsMigrationNotice,
+  ownerWindowShowsAgentPane
+} from '../../agent-hooks/window/owner-window-agent-status'
+import {
+  activeMainWorkingByPaneKey,
+  clearClosedMainEffectDelegatePin,
+  clearClosedMainWorkingBaselineForPane,
+  resetClosedMainEffectDelegateForTests,
+  resolveClosedMainEffectDelegate,
+  seededDelegatePanes
+} from './closed-main-effect-delegate'
 
-export type MainWindowAgentStatusOptions = {
-  window: BrowserWindow
+export {
+  clearClosedMainWorkingBaselineForPane,
+  resetClosedMainEffectDelegateForTests,
+  resolveClosedMainEffectDelegate
+}
+
+export type ProcessAgentStatusListenerOptions = {
   onRecordAgentState: (agentType: string, status: string) => void
 }
 
-export function installMainWindowAgentStatusListeners(options: MainWindowAgentStatusOptions): void {
-  agentHookServer.setListener(
-    ({
+let recordAgentStateCallback: ProcessAgentStatusListenerOptions['onRecordAgentState'] | null = null
+
+function resolveAgentStatusWorkspace(worktreeId: string, connectionId: string | null | undefined) {
+  const hint = { connectionId }
+  return (
+    state.core.runtime?.resolveWorkspaceIdentity(worktreeId, hint) ??
+    workspaceIdentityFor(worktreeId, hint)
+  )
+}
+
+export function sendAgentStatusToFullWindows(
+  statusEvent: Record<string, unknown>,
+  worktreeId: string | undefined,
+  connectionId: string | null | undefined
+): void {
+  const ws = worktreeId ? resolveAgentStatusWorkspace(worktreeId, connectionId) : null
+  windowTitleStatus.notifyWindowTitleAgentStatusEvent(statusEvent, ws)
+  const tabId = typeof statusEvent.tabId === 'string' ? statusEvent.tabId : null
+  const ownerKey = ws && getWindowOwnershipReader() ? ownerOfTab(ws, tabId) : MAIN_WINDOW_KEY
+  const paneKey = typeof statusEvent.paneKey === 'string' ? statusEvent.paneKey : null
+  const isRealStateChange =
+    statusEvent.programStatusOnly !== true && statusEvent.identityOnly !== true
+  let baselineWorkingToSeed: Record<string, unknown> | null = null
+  if (paneKey) {
+    if (ownerKey !== MAIN_WINDOW_KEY) {
+      activeMainWorkingByPaneKey.delete(paneKey)
+      seededDelegatePanes.delete(paneKey)
+    } else if (isRealStateChange) {
+      const isPlainWorking =
+        statusEvent.state === 'working' && statusEvent.turnCompletedAt === undefined
+      if (isPlainWorking) {
+        activeMainWorkingByPaneKey.set(paneKey, statusEvent)
+      } else {
+        baselineWorkingToSeed = activeMainWorkingByPaneKey.get(paneKey) ?? null
+        if (
+          statusEvent.state === 'done' ||
+          statusEvent.state === 'idle' ||
+          statusEvent.state === 'stopped'
+        ) {
+          activeMainWorkingByPaneKey.delete(paneKey)
+        }
+      }
+    }
+  }
+  const liveFullWindows = fullAppWindows()
+  if (appWindowByKey(MAIN_WINDOW_KEY)) {
+    clearClosedMainEffectDelegatePin()
+  }
+  let effectTarget = appWindowByKey(ownerKey)
+  let ownerWindowClosed = false
+  // If main owns the workspace while main is closed, pin one pop-out so alerts still fire (D10 / F4).
+  if (!effectTarget && ownerKey === MAIN_WINDOW_KEY) {
+    effectTarget = resolveClosedMainEffectDelegate(liveFullWindows, focusedFullWindow())
+    ownerWindowClosed = effectTarget !== null
+  }
+  if (ownerWindowClosed && effectTarget && paneKey) {
+    if (
+      statusEvent.state === 'working' &&
+      statusEvent.turnCompletedAt === undefined &&
+      isRealStateChange
+    ) {
+      seededDelegatePanes.add(paneKey)
+    } else if (baselineWorkingToSeed && !seededDelegatePanes.has(paneKey)) {
+      seededDelegatePanes.add(paneKey)
+      try {
+        effectTarget.window.webContents.send('agentStatus:set', {
+          ...baselineWorkingToSeed,
+          ownerWindowClosed: true
+        })
+      } catch {
+        // Ignore disposed renderers during teardown.
+      }
+    }
+  }
+  let observeOnlyEvent: Record<string, unknown> | null = null
+  let closedOwnerEvent: Record<string, unknown> | null = null
+  for (const entry of liveFullWindows) {
+    if (entry.window.isDestroyed() || entry.window.webContents.isDestroyed()) {
+      continue
+    }
+    const isEffectTarget =
+      effectTarget !== null && entry.webContentsId === effectTarget.webContentsId
+    const payload = isEffectTarget
+      ? ownerWindowClosed
+        ? (closedOwnerEvent ??= { ...statusEvent, ownerWindowClosed: true })
+        : statusEvent
+      : (observeOnlyEvent ??= { ...statusEvent, observeOnly: true })
+    try {
+      entry.window.webContents.send('agentStatus:set', payload)
+    } catch {
+      // Ignore disposed renderers during teardown.
+    }
+  }
+}
+
+/** Process-scoped agent hook listeners: survive main-window close while other full windows remain open. */
+export function installMainWindowAgentStatusListeners(
+  options: ProcessAgentStatusListenerOptions
+): void {
+  // Backend-owned desktop routes hook rows through backend-core-ipc-forwarding instead.
+  if (isDesktopCoreOwnerBackend() && !state.isServeMode) {
+    return
+  }
+  recordAgentStateCallback = options.onRecordAgentState
+  agentHookServer.setListener((row) => {
+    const {
       paneKey,
       tabId,
       worktreeId,
@@ -41,103 +171,142 @@ export function installMainWindowAgentStatusListeners(options: MainWindowAgentSt
       agentIdentity,
       identityOnly,
       agentPresence
-    }) => {
-      if (state.mainWindow?.isDestroyed()) {
+    } = row
+    if (!ownerWindowShowsAgentPane(state.core.runtime, { paneKey, worktreeId })) {
+      return
+    }
+    // Renderer still owns structured rows; forwarding would give each pane key two writers until that bridge retires.
+    // Still report structured chat status for non-main owners (e.g. bot/tab windows) to the OS window title coordinator (W25).
+    if (structuredHost) {
+      if (!providerSessionOnly && worktreeId) {
+        const ws = resolveAgentStatusWorkspace(worktreeId, connectionId)
+        if (
+          state.core.runtime?.windowOwnership.hasNonMainOwners() &&
+          ownerOfTab(ws, tabId) !== MAIN_WINDOW_KEY
+        ) {
+          windowTitleStatus.notifyWindowTitleAgentStatusEvent(
+            {
+              ...payload,
+              paneKey,
+              ...(restoredUnconfirmed ? { restoredUnconfirmed: true } : {}),
+              ...(programStatusOnly === true ? { programStatusOnly: true } : {}),
+              ...(identityOnly === true ? { identityOnly: true } : {})
+            },
+            ws,
+            { secondaryOnly: true }
+          )
+        } else {
+          windowTitleStatus.clearWindowTitleAgentStatus(paneKey)
+        }
+      }
+      return
+    }
+    const launchConfig = state.core.runtime?.getLaunchStatementForPaneKey(
+      paneKey,
+      payload.agentType
+    )
+    // A tmux host's conversation reaches the window as shared so it leaves no resume checkpoint.
+    const shared = cliWriterTopology(row) === 'shared' ? { executionHost: 'shared' as const } : {}
+    if (providerSessionOnly) {
+      // An ended agent's retained identity is no conversation for the window to checkpoint.
+      if (agentPresence?.ended) {
         return
       }
-      // Renderer still owns structured rows; forwarding would give each pane key two writers until that bridge retires.
-      if (structuredHost) {
-        return
-      }
-      const launchConfig = state.runtime?.getLaunchStatementForPaneKey(paneKey, payload.agentType)
-      if (providerSessionOnly) {
-        // Idle Pi session_start only refreshes resume identity; skip titles, telemetry and status UI.
-        state.mainWindow?.webContents.send('agentStatus:set', {
-          ...payload,
-          paneKey,
-          ...(launchToken ? { launchToken } : {}),
-          ...(launchConfig !== undefined ? { launchConfig } : {}),
-          tabId,
-          worktreeId,
-          connectionId,
-          receivedAt,
-          ...(evidenceObservedAt !== undefined ? { evidenceObservedAt } : {}),
-          stateStartedAt,
-          ...(providerSession ? { providerSession } : {}),
-          ...(observation ? { observation } : {}),
-          providerSessionOnly: true
-        })
-        return
-      }
-      const runtime = state.runtime
-      const orchestration = runtime?.getAgentStatusOrchestrationContextForPaneKey(paneKey)
-      const terminalHandle = runtime?.getAgentStatusTerminalHandleForPaneKey(paneKey)
-      const statusEvent = {
-        ...(authorityRestartId && isReplay !== true ? { authorityRestartId } : {}),
+      // Idle Pi session_start only refreshes resume identity; skip titles, telemetry and status UI.
+      const providerSessionPayload = {
         ...payload,
         paneKey,
         ...(launchToken ? { launchToken } : {}),
         ...(launchConfig !== undefined ? { launchConfig } : {}),
-        ...(terminalHandle ? { terminalHandle } : {}),
         tabId,
         worktreeId,
         connectionId,
         receivedAt,
         ...(evidenceObservedAt !== undefined ? { evidenceObservedAt } : {}),
         stateStartedAt,
-        ...(turnStartedAt !== undefined ? { turnStartedAt } : {}),
-        ...pickHostTurnEnd({ turnEndedAt, turnEndDisposition }),
         ...(providerSession ? { providerSession } : {}),
-        ...(publishedOrcaSessionId(agentIdentity) !== undefined
-          ? { orcaSessionId: publishedOrcaSessionId(agentIdentity) }
-          : {}),
-        ...(promptInteractionKey ? { promptInteractionKey } : {}),
-        ...(restoredUnconfirmed ? { restoredUnconfirmed: true } : {}),
         ...(observation ? { observation } : {}),
-        ...(orchestration ? { orchestration } : {}),
-        ...(programStatus ? { programStatus } : {}),
-        ...(programStatusOnly === true ? { programStatusOnly: true } : {}),
-        ...(paneSleep ? { paneSleep } : {}),
-        ...(agentPresence?.session && !agentPresence.ended
-          ? { paneOwner: { agent: agentPresence.agent, session: agentPresence.session } }
-          : {}),
-        // Mark reconnect replays so cached completions do not notify again.
-        ...(isReplay === true ? { isReplay: true } : {})
+        ...shared,
+        providerSessionOnly: true
       }
-      state.mainWindow?.webContents.send('agentStatus:set', statusEvent)
-      getDashboardPopoutWindow()?.webContents.send('agentStatus:set', statusEvent)
-      // A facet-only republish (progress tick) or a settled id is not a state the agent entered.
-      if (programStatusOnly !== true && identityOnly !== true) {
-        options.onRecordAgentState(payload.agentType ?? 'unknown', payload.state)
+      if (worktreeId) {
+        const ws = resolveAgentStatusWorkspace(worktreeId, connectionId)
+        const owner = appWindowByKey(ownerOfTab(ws, tabId))
+        owner?.window.webContents.send('agentStatus:set', providerSessionPayload)
+      } else {
+        sendToMainWindow('agentStatus:set', providerSessionPayload)
       }
-    }
-  )
-  agentHookServer.setPaneStatusClearListener((clear) => {
-    if (state.mainWindow?.isDestroyed()) {
       return
     }
-    state.mainWindow?.webContents.send('agentStatus:clear', clear)
-    getDashboardPopoutWindow()?.webContents.send('agentStatus:clear', clear)
+    const runtime = state.core.runtime
+    const orchestration = runtime?.getAgentStatusOrchestrationContextForPaneKey(paneKey)
+    const terminalHandle = runtime?.getAgentStatusTerminalHandleForPaneKey(paneKey)
+    const statusEvent = {
+      ...(authorityRestartId && isReplay !== true ? { authorityRestartId } : {}),
+      ...payload,
+      paneKey,
+      ...(launchToken ? { launchToken } : {}),
+      ...(launchConfig !== undefined ? { launchConfig } : {}),
+      ...(terminalHandle ? { terminalHandle } : {}),
+      tabId,
+      worktreeId,
+      connectionId,
+      receivedAt,
+      ...(evidenceObservedAt !== undefined ? { evidenceObservedAt } : {}),
+      stateStartedAt,
+      ...(turnStartedAt !== undefined ? { turnStartedAt } : {}),
+      ...pickHostTurnEnd({ turnEndedAt, turnEndDisposition }),
+      ...(providerSession ? { providerSession } : {}),
+      ...(publishedOrcaSessionId(agentIdentity) !== undefined
+        ? { orcaSessionId: publishedOrcaSessionId(agentIdentity) }
+        : {}),
+      ...(promptInteractionKey ? { promptInteractionKey } : {}),
+      ...(restoredUnconfirmed ? { restoredUnconfirmed: true } : {}),
+      ...(observation ? { observation } : {}),
+      ...(orchestration ? { orchestration } : {}),
+      ...(programStatus ? { programStatus } : {}),
+      ...(programStatusOnly === true ? { programStatusOnly: true } : {}),
+      ...(paneSleep ? { paneSleep } : {}),
+      ...shared,
+      ...(agentPresence?.session && !agentPresence.ended
+        ? { paneOwner: { agent: agentPresence.agent, session: agentPresence.session } }
+        : {}),
+      // Mark reconnect replays so cached completions do not notify again.
+      ...(isReplay === true ? { isReplay: true } : {})
+    }
+    sendAgentStatusToFullWindows(statusEvent, worktreeId, connectionId)
+    appWindowOfKind('dashboard')?.webContents.send('agentStatus:set', statusEvent)
+    // A facet-only republish (progress tick) or a settled id is not a state the agent entered.
+    if (programStatusOnly !== true && identityOnly !== true) {
+      recordAgentStateCallback?.(payload.agentType ?? 'unknown', payload.state)
+    }
+  })
+  agentHookServer.setPaneStatusClearListener((clear) => {
+    if ('paneKey' in clear && !ownerWindowShowsAgentPane(state.core.runtime, clear)) {
+      return
+    }
+    if ('paneKey' in clear && typeof clear.paneKey === 'string') {
+      clearClosedMainWorkingBaselineForPane(clear.paneKey)
+      windowTitleStatus.clearWindowTitleAgentStatus(clear.paneKey)
+    }
+    sendToAllFullWindows('agentStatus:clear', clear)
+    appWindowOfKind('dashboard')?.webContents.send('agentStatus:clear', clear)
   })
   setMigrationUnsupportedPtyListener((event) => {
-    if (state.mainWindow?.isDestroyed()) {
+    const runtime = state.core.runtime
+    if (
+      !(event.type === 'set'
+        ? ownerWindowHearsMigrationNotice(runtime, event.entry)
+        : ownerWindowShowsAgentPane(runtime, { ptyId: event.ptyId }))
+    ) {
       return
     }
     if (event.type === 'set') {
-      state.mainWindow?.webContents.send('agentStatus:migrationUnsupported', event.entry)
+      sendToAllFullWindows('agentStatus:migrationUnsupported', event.entry)
     } else {
-      state.mainWindow?.webContents.send('agentStatus:migrationUnsupportedClear', {
+      sendToAllFullWindows('agentStatus:migrationUnsupportedClear', {
         ptyId: event.ptyId
       })
     }
   })
-}
-
-export function clearMainWindowAgentStatusListeners(): void {
-  // Detach window listeners before destroyed WebContents; only deliberate window recreation replays.
-  agentHookServer.setListener(null)
-  agentHookServer.setPaneStatusClearListener(null)
-  setMigrationUnsupportedPtyListener(null)
-  // Stop the timer only; retained working entries resume on reopened show without hook replay.
-  stopSyntheticTitleSpinnerTimer()
 }

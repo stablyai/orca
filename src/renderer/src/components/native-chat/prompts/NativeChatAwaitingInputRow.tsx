@@ -1,5 +1,4 @@
 import { NativeChatQuestionText } from './NativeChatQuestionText'
-import { ChevronRight } from 'lucide-react'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import {
@@ -7,6 +6,7 @@ import {
   type NativeChatAskRowSubject
 } from '../../../../../shared/native-chat/input/questions/native-chat-ask-row'
 import { useNativeChatDisclosure } from '../messages/disclosure/native-chat-disclosure-store'
+import { NativeChatTimelineRightSlot } from '../messages/events/native-chat-timeline-row'
 import { NativeChatToolRunIcon } from '../tools/lines/NativeChatToolIcon'
 
 const ROW_CLASS_NAME =
@@ -17,7 +17,8 @@ export function NativeChatAwaitingInputRow({
   subject,
   pending,
   disclosureKey,
-  listsQuestions = true
+  listsQuestions = true,
+  headline
 }: {
   /** Null when the payload named no question; the label carries the row alone. */
   subject: NativeChatAskRowSubject | null
@@ -27,6 +28,9 @@ export function NativeChatAwaitingInputRow({
   disclosureKey?: string
   /** False when the caller already shows each question of a grouped prompt in full. */
   listsQuestions?: boolean
+  /** The collapsed line's words when they differ from the question (an item's Markdown question in
+   *  plain words); opening the row still shows the question in full. */
+  headline?: string
 }): React.JSX.Element {
   const t = useTranslate()
   // Separate group and question keys because a pending Codex group becomes individual rows when answered.
@@ -64,18 +68,10 @@ export function NativeChatAwaitingInputRow({
         {label}
       </span>
       {question !== null && toggles && open ? null : (
-        <span className="min-w-0 truncate text-chat-foreground">{text}</span>
+        <span className="min-w-0 truncate text-chat-foreground">{headline ?? text}</span>
       )}
       {toggles ? (
-        <ChevronRight
-          aria-hidden
-          className={cn(
-            'size-3.5 shrink-0 text-chat-foreground-faint transition-all motion-reduce:transition-none',
-            open
-              ? 'rotate-90'
-              : 'can-hover:opacity-0 group-hover/ask-row:opacity-100 group-focus-visible/ask-row:opacity-100'
-          )}
-        />
+        <NativeChatTimelineRightSlot kind="chevron" open={open} className="ms-0 size-3.5" />
       ) : null}
     </>
   )
@@ -91,7 +87,7 @@ export function NativeChatAwaitingInputRow({
           onClick={() => setOpen(!open)}
           className={cn(
             ROW_CLASS_NAME,
-            'group/ask-row rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring'
+            'group/timeline-row rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring'
           )}
           aria-expanded={open}
         >

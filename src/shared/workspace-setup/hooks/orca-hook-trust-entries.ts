@@ -5,13 +5,52 @@ import type {
 
 export type OrcaHookTrustKind = Exclude<keyof PersistedTrustedOrcaHookRepo, 'all'>
 
+const ORCA_HOOK_TRUST_KINDS = [
+  'setup',
+  'initialize',
+  'refresh',
+  'commands',
+  'archive',
+  'issueCommand',
+  'vmRecipe'
+] as const satisfies readonly OrcaHookTrustKind[]
+
+export function isOrcaHookRepoIdOnSeveralHosts(
+  repos: readonly { id: string }[],
+  repoId: string
+): boolean {
+  return repos.filter((repo) => repo.id === repoId).length > 1
+}
+
 export function canUseRepoWideTrust(
   trust: PersistedTrustedOrcaHooks,
   repos: readonly { id: string }[],
   repoId: string
 ): boolean {
   // Why: with the id on two hosts, trusting one row's script could run the other's unseen.
-  return Boolean(trust[repoId]?.all) && repos.filter((repo) => repo.id === repoId).length < 2
+  return Boolean(trust[repoId]?.all) && !isOrcaHookRepoIdOnSeveralHosts(repos, repoId)
+}
+
+/**
+ * Repo-wide trust; on a single host, an approval of any hook kind also trusts the repo.
+ * A folder's archive runs in the folder every workspace shares, so only Always trust covers it.
+ */
+export function isOrcaHookRepoTrusted(
+  trust: PersistedTrustedOrcaHooks,
+  repos: readonly { id: string }[],
+  repoId: string,
+  { sharedFolderArchive = false }: { sharedFolderArchive?: boolean } = {}
+): boolean {
+  if (canUseRepoWideTrust(trust, repos, repoId)) {
+    return true
+  }
+  return (
+    !sharedFolderArchive &&
+    !isOrcaHookRepoIdOnSeveralHosts(repos, repoId) &&
+    ORCA_HOOK_TRUST_KINDS.some(
+      (kind) => approvedOrcaHookContentHashes(trust, repoId, kind).length > 0
+    )
+  )
 }
 
 // Bounded, so a long-lived repo can't accumulate every script it ever had; large enough that
@@ -84,4 +123,33 @@ export function withOrcaHookRepoAlwaysTrusted(
     return trust
   }
   return { ...trust, [repoId]: { ...existing, all: { approvedAt } } }
+}
+
+export type OrcaHookTrustMutation =
+  | { action: 'confirm'; repoId: string; kind: OrcaHookTrustKind; contentHash: string }
+  | { action: 'alwaysTrust'; repoId: string }
+  | { action: 'clear'; repoId: string }
+
+/** Apply one atomic hook-trust mutation; returns `current` unchanged on no-op. */
+export function applyOrcaHookTrustMutation(
+  current: PersistedTrustedOrcaHooks,
+  mutation: OrcaHookTrustMutation
+): PersistedTrustedOrcaHooks {
+  if (mutation.action === 'confirm') {
+    return withOrcaHookScriptConfirmed(
+      current,
+      mutation.repoId,
+      mutation.kind,
+      mutation.contentHash
+    )
+  }
+  if (mutation.action === 'alwaysTrust') {
+    return withOrcaHookRepoAlwaysTrusted(current, mutation.repoId)
+  }
+  if (!(mutation.repoId in current)) {
+    return current
+  }
+  const next = { ...current }
+  delete next[mutation.repoId]
+  return next
 }

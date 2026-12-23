@@ -10,7 +10,6 @@ import { acquire, release } from '../../execution/github-operation-slots'
 import { hostedReviewLocalGitOptionArgs } from './../github-exec-scope'
 import type { GitHubPRBranchLookupOptions } from './pull-request-lookup-data'
 import { prRefreshUpstreamError } from './../gh-error-predicates'
-import { resolvePRForBranchOutcome } from './branch-lookup-resolution'
 import {
   readRecentOpenPROutcome,
   readTimedPROutcome,
@@ -197,6 +196,8 @@ export async function preparePRBranchRead(
                   await acquire()
                   let outcome: PRRefreshOutcome
                   try {
+                    // PR lookup is per-repo on demand; its gh/REST/GraphQL stack stays out of eager main.
+                    const { resolvePRForBranchOutcome } = await import('./branch-lookup-resolution')
                     outcome = await resolvePRForBranchOutcome({
                       repoPath,
                       branchName,
@@ -271,7 +272,8 @@ export async function preparePRBranchRead(
           throwUnlessRetentionRefused(error)
           return requireRetention ? null : readCore(false, settle)
         })
-      const request = { repoPath, branch, linkedPRNumber, connectionId, localGitOptions }
+      const target = { repoPath, branch, linkedPRNumber, connectionId, localGitOptions }
+      const request = { ...target, linkedPRUrl: options.linkedPRUrl }
       const prepared: PreparedPRBranchRead = {
         key,
         matchesRequest,

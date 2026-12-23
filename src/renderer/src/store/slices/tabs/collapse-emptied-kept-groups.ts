@@ -1,5 +1,5 @@
 import type { AppState } from '../../types'
-import type { RecordDraft } from '../../keyed-record-transitions'
+import type { RecordDraft } from '../../record-transitions/keyed-record-transitions'
 import { collapseWorktreeGroupLayout } from '../../../../../shared/workspace-layout/tab-groups/tab-group-layout-tree'
 
 export type GroupLayoutDrafts = {
@@ -41,11 +41,7 @@ export function collapseEmptiedKeptGroups(
       } else {
         drafts.layout.delete(worktreeId)
       }
-      // Why: only the collapsed group's own focus moves; an untouched active group keeps it.
-      if (
-        (activeGroupId === undefined || activeGroupId === group.id) &&
-        collapsed.activeGroupId !== undefined
-      ) {
+      if (collapsed.activeGroupId !== undefined) {
         drafts.activeGroups.set(worktreeId, collapsed.activeGroupId)
       }
     }

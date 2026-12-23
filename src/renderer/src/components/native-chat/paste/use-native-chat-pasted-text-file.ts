@@ -18,7 +18,11 @@ import {
   nativeChatAttachFailedNotice,
   nativeChatAttachmentOwnerChangedNotice
 } from '../attachments/intake/native-chat-attachment-notices'
-import { cachedNativeChatPasteUploadTarget } from '../attachments/uploads/native-chat-session-attachment-upload'
+import {
+  cachedNativeChatPasteUploadTarget,
+  nativeChatPasteHostAsleep,
+  prepareNativeChatSessionAttachmentUpload
+} from '../attachments/uploads/native-chat-session-attachment-upload'
 import type { NativeChatAttachmentOwner } from '../attachments/uploads/native-chat-attachment-owner'
 import { nativeChatAttachmentOwnerUnchanged } from '../attachments/uploads/native-chat-resolved-path-ownership'
 import type { NativeChatComposerInput } from '../composer/editor/native-chat-composer-input'
@@ -28,6 +32,12 @@ import {
   resolveNativeChatPastedText,
   settleNativeChatPastedText
 } from './native-chat-composer-pasted-text-references'
+import { reportNativeChatHiddenCharacters } from '../composer/controls/native-chat-hidden-characters'
+import {
+  mayHideCharacters,
+  stripHiddenPromptCharacters,
+  textAround
+} from '../../../../../shared/text/prompt-hidden-characters'
 
 function pastedTextTooLargeNotice(): string {
   return translate(
@@ -56,26 +66,48 @@ export function useNativeChatPastedTextFile(args: {
   resolveAttachmentOwner: () => NativeChatAttachmentOwner
   insertTypedText: (text: string) => boolean
   setNotice: (notice: string | null, errorText?: string) => void
+  longPasteThreshold?: number
 }): (text: string) => boolean {
-  const { scopeKey, scopeEditor, resolveAttachmentOwner, insertTypedText, setNotice } = args
+  const {
+    scopeKey,
+    scopeEditor,
+    resolveAttachmentOwner,
+    insertTypedText,
+    setNotice,
+    longPasteThreshold
+  } = args
   return useCallback(
-    (text: string): boolean => {
+    (pasted: string): boolean => {
       const input = scopeEditor?.()
+      const { text, removed } = stripHiddenPromptCharacters(
+        pasted,
+        // The draft is read for context only when the paste has something to judge.
+        input && mayHideCharacters(pasted)
+          ? textAround(input.value, input.selectionStart ?? 0, input.selectionEnd ?? 0)
+          : undefined
+      )
+      // Said only once the text is in, so a refused paste that falls back elsewhere never counts twice.
+      const landed = (inserted: boolean): boolean => {
+        if (inserted) {
+          reportNativeChatHiddenCharacters(scopeKey, removed)
+        }
+        return inserted
+      }
       if (!scopeEditor || !input?.stagePastedText || input.disabled) {
-        return insertTypedText(text)
+        return landed(insertTypedText(text))
       }
       const { value, selectionStart, selectionEnd } = input
       const tooLarge = nativeChatDraftTooLarge(
         scopeKey,
         `${value.slice(0, selectionStart ?? 0)}${text}${value.slice(selectionEnd ?? 0)}`
       )
-      const long = isNativeChatLongPaste(text)
+      const long = isNativeChatLongPaste(text, longPasteThreshold)
       const owner = resolveAttachmentOwner()
       const target =
         owner.kind === 'runtime-session' ? cachedNativeChatPasteUploadTarget(owner) : null
       const canAttach = owner.kind === 'local' || target !== null
       if (!tooLarge && (!long || !canAttach)) {
-        return insertTypedText(text)
+        return landed(insertTypedText(text))
       }
       if (!canAttach) {
         setNotice(pastedTextTooLargeNotice())
@@ -85,45 +117,58 @@ export function useNativeChatPastedTextFile(args: {
       const id = createUuidV4()
       nativeChatPastedTextOperations.set(id, { scopeKey, text })
       input.stagePastedText(nativeChatPastedTextToken(id))
+      landed(true)
       const fail = (notice: string) => {
         if (settleNativeChatPastedText(id)) {
           setNotice(notice)
         }
       }
-      void window.api.ui
-        .savePastedTextAsFile({
+      const save = async (): Promise<string> => {
+        let uploadTarget = target
+        if (owner.kind === 'runtime-session' && nativeChatPasteHostAsleep(owner.environmentId)) {
+          const prepared = await prepareNativeChatSessionAttachmentUpload(owner, { wake: true })
+          if (!prepared.ok) {
+            throw new Error(prepared.notice)
+          }
+          uploadTarget = prepared.target
+        }
+        return window.api.ui.savePastedTextAsFile({
           text,
-          ...(target
-            ? { runtimeEnvironmentId: target.environmentId, agentSessionAttachment: target }
+          ...(uploadTarget
+            ? {
+                runtimeEnvironmentId: uploadTarget.environmentId,
+                agentSessionAttachment: uploadTarget
+              }
             : {})
         })
-        .then(
-          (path) => {
-            const destinationScope = nativeChatPastedTextOperations.get(id)?.scopeKey
-            if (nativeChatAttachmentOwnerUnchanged(owner, resolveAttachmentOwner())) {
-              const retained = settleNativeChatPastedText(id, path)
-              if (owner.kind === 'local' && owner.stagingScope) {
-                if (retained && destinationScope) {
-                  stageNativeChatDraftFile(destinationScope, path)
-                } else {
-                  releaseBrowserAttachmentFiles([path])
-                }
+      }
+      void save().then(
+        (path) => {
+          const destinationScope = nativeChatPastedTextOperations.get(id)?.scopeKey
+          if (nativeChatAttachmentOwnerUnchanged(owner, resolveAttachmentOwner())) {
+            const retained = settleNativeChatPastedText(id, path)
+            if (owner.kind === 'local' && owner.stagingScope) {
+              if (retained && destinationScope) {
+                stageNativeChatDraftFile(destinationScope, path)
+              } else {
+                releaseBrowserAttachmentFiles([path])
               }
-            } else {
-              releaseBrowserAttachmentFiles([path])
-              fail(nativeChatAttachmentOwnerChangedNotice())
             }
-          },
-          (error) =>
-            fail(
-              nativeChatAttachFailedNotice(
-                [nativeChatPastedTextLabel()],
-                extractIpcErrorMessage(error, '')
-              )
+          } else {
+            releaseBrowserAttachmentFiles([path])
+            fail(nativeChatAttachmentOwnerChangedNotice())
+          }
+        },
+        (error) =>
+          fail(
+            nativeChatAttachFailedNotice(
+              [nativeChatPastedTextLabel()],
+              extractIpcErrorMessage(error, '')
             )
-        )
+          )
+      )
       return true
     },
-    [insertTypedText, resolveAttachmentOwner, scopeEditor, scopeKey, setNotice]
+    [insertTypedText, longPasteThreshold, resolveAttachmentOwner, scopeEditor, scopeKey, setNotice]
   )
 }

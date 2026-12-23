@@ -1,12 +1,10 @@
 import { projectPRCheckOwner } from '../../../../../shared/github/checks/complete-pr-check-owner'
 import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useGitHubItemTargetContext } from './github-work-item-target-context'
-import {
-  GitHubWorkItemTargetError,
-  matchesGitHubWorkItemTarget
-} from '../../../../../shared/github/work-items/work-item-target'
+import { matchesGitHubWorkItemTarget } from '../../../../../shared/github/work-items/work-item-target'
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
-import { useGitHubTaskItems } from '@/hooks/useGitHubTaskItems'
+import { useGitHubTaskItems } from '@/lib/work-items/github/useGitHubTaskItems'
 import { useGitHubTaskRefresh } from './use-github-task-refresh'
 import { addressedGitHubIssueItem } from '@/lib/work-items/github/github-task-target'
 import {
@@ -20,8 +18,6 @@ import type {
 } from '../../../../../shared/github/work-items/work-item-types'
 import type { GitHubWorkItemDetailsArgs } from './github-item-dialog-types'
 import {
-  invalidateWorkItemDetailsCacheByMatch,
-  invalidateWorkItemDetailsCacheForKey,
   subscribeWorkItemDetailsCache,
   withWorkItemDetailsItem,
   workItemDetailsCache,
@@ -32,9 +28,12 @@ import {
 import {
   loadOrdinaryWorkItemDetails,
   ensureWorkItemDetailsFetch,
-  getAcceptedWorkItemDetails
+  getAcceptedWorkItemDetails,
+  resolveWorkItemDetailsError
 } from './work-item-details-fetch-settle'
+import { useTranslate } from '@/i18n/use-translate'
 import { syncPRFileViewedState } from './pr-file-viewed-change'
+import { useWorkItemDetailsReread } from './use-work-item-details-reread'
 
 export function useGitHubWorkItemDetails({
   workItem,
@@ -44,8 +43,11 @@ export function useGitHubWorkItemDetails({
   initialTab,
   projectOrigin,
   onReviewRequestsChange,
-  onRefreshAccepted
+  onRefreshAccepted,
+  wakeOnOpen = false,
+  openAct
 }: GitHubWorkItemDetailsArgs) {
+  const t = useTranslate()
   const [tab, setTab] = useState<ItemDialogTab>(() => normalizeItemDialogTab(workItem, initialTab))
 
   const {
@@ -99,7 +101,7 @@ export function useGitHubWorkItemDetails({
     })
   }, [cachedEntry, workItem, detailsCacheKey, resource])
 
-  const cache = useAppStore((s) => s.githubTaskCache)
+  const cache = useAppStoreKey('githubTaskCache')
   // The opened row and the loaded item both show the current record's facts; main's item lacks the row's repo.
   const taskItems = useMemo(
     () =>
@@ -130,15 +132,35 @@ export function useGitHubWorkItemDetails({
     !!resource &&
     !matchesGitHubWorkItemTarget(cachedEntry.details.item, resource)
   const loading = !!cachedEntry?.pending && !details
-  const error =
-    invalidOpenedItem || rejectedCache
-      ? resource
-        ? new GitHubWorkItemTargetError(resource).message
-        : 'Unable to identify this GitHub item. Open it again from Tasks.'
-      : cachedEntry?.error && !details
-        ? cachedEntry.error
-        : null
+  const error = resolveWorkItemDetailsError(
+    invalidOpenedItem || rejectedCache,
+    resource,
+    details,
+    cachedEntry,
+    t
+  )
   const detailsLoaded = Boolean(details)
+  // Why: an uncached item's first commit precedes the effect below that marks its read pending.
+  // Count a read that effect will start as pending, so empty copy never paints before a read confirms it.
+  const detailsReadOwed =
+    !!workItem &&
+    !!effectiveRepoId &&
+    !!detailsCacheKey &&
+    canUseDetailsRepoContext &&
+    !invalidOpenedItem &&
+    (!binding || cache.current(binding)) &&
+    (!cachedEntry || !!cachedEntry.rereadOwed)
+  const detailsPending = !details && !error && (loading || detailsReadOwed)
+
+  const { invalidateCurrentDetailsCache, claimOpenWake, claimRetryWake, retryStartingWsl } =
+    useWorkItemDetailsReread({
+      workItem,
+      repoPath,
+      effectiveRepoId,
+      detailsCacheKey,
+      wakeOnOpen,
+      openAct
+    })
 
   // Invalidation keeps shown details without changing fetch dependencies; a tick starts the one owed read.
   const [refetchTick, setRefetchTick] = useState(0)
@@ -153,6 +175,8 @@ export function useGitHubWorkItemDetails({
   }, [workItem, detailsCacheKey, cachedEntry])
 
   useEffect(() => {
+    // Spent before any guard, so a pass that reads nothing never leaves the act for a later mount.
+    const openWake = claimOpenWake()
     if (!workItem || !effectiveRepoId || !detailsCacheKey || !canUseDetailsRepoContext) {
       return
     }
@@ -170,7 +194,8 @@ export function useGitHubWorkItemDetails({
             ownerRepo: resource?.repository,
             target: operationTarget,
             expectedGhAccount,
-            item: workItem
+            item: workItem,
+            wakeWslDistro: claimRetryWake() || openWake
           },
           cache,
           binding
@@ -191,7 +216,9 @@ export function useGitHubWorkItemDetails({
     invalidOpenedItem,
     refetchTick,
     binding,
-    cache
+    cache,
+    claimOpenWake,
+    claimRetryWake
   ])
 
   const addressedWorkItem = useMemo(
@@ -234,25 +261,6 @@ export function useGitHubWorkItemDetails({
     },
     [detailsCacheKey]
   )
-
-  const invalidateCurrentDetailsCache = useCallback((): void => {
-    if (!workItem) {
-      return
-    }
-    // Invalidate all source variants for local repos; runtime-only entries require their exact scoped key.
-    if (repoPath) {
-      invalidateWorkItemDetailsCacheByMatch({
-        repoPath,
-        repoId: effectiveRepoId ?? undefined,
-        type: workItem.type,
-        number: workItem.number
-      })
-      return
-    }
-    if (detailsCacheKey) {
-      invalidateWorkItemDetailsCacheForKey(detailsCacheKey)
-    }
-  }, [detailsCacheKey, effectiveRepoId, repoPath, workItem])
 
   const targetContext = useGitHubItemTargetContext({
     resource,
@@ -304,10 +312,12 @@ export function useGitHubWorkItemDetails({
     loading,
     error,
     detailsLoaded,
+    detailsPending,
     displayWorkItem,
     addressedWorkItem,
     appendOptimisticComment,
     invalidateCurrentDetailsCache,
+    retryStartingWsl,
     handlePRFileViewedChange,
     pendingViewedPaths,
     isIssuePage

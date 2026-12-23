@@ -5,6 +5,7 @@ import type { PtyStartupIngress } from '../../../shared/terminal/pty/ingress/pty
 import type { IPtyProvider } from '../pty/provider-contract'
 import type { PtyDataEvent } from '../pty/events'
 import { getSpawnedShellName, normalizeLocalCallerSessionId } from './local-pty-launch-context'
+import { mintPtySessionId } from '../../daemon/sessions/pty-session-id'
 
 export type PtyShutdownOperation = {
   promise: Promise<void>
@@ -21,9 +22,25 @@ export type DataCallback = (payload: PtyDataEvent) => void
 
 export type ExitCallback = Parameters<IPtyProvider['onExit']>[0]
 
-let ptyCounter = 0
 export const ptyProcesses = new Map<string, pty.IPty>()
 export const ptyIncarnations = new Map<string, string>()
+/** Exact local PTY incarnations stopped by daemon restart so their panes arm restart replacement. */
+export const ptyReplacedByRestartIncarnations = new Map<string, string>()
+
+export function markLocalPtyReplacedByRestart(id: string): string | null {
+  const incarnationId = ptyIncarnations.get(id)
+  if (!incarnationId) {
+    return null
+  }
+  ptyReplacedByRestartIncarnations.set(id, incarnationId)
+  return incarnationId
+}
+
+export function clearLocalPtyReplacedByRestart(id: string, incarnationId: string | null): void {
+  if (incarnationId !== null && ptyReplacedByRestartIncarnations.get(id) === incarnationId) {
+    ptyReplacedByRestartIncarnations.delete(id)
+  }
+}
 // Why: agent sessions always sweep descendant trees; plain terminals preserve nohup children except on immediate win32 shutdown.
 export const ptyAgentSessionIds = new Set<string>()
 // Why: descendant capture is async, so reattach/duplicate shutdown must wait for the original owner, not return a dying PTY.
@@ -126,14 +143,14 @@ export function clearPtyState(id: string): void {
   ptyPhysicalExits.delete(id)
 }
 
-export function allocatePtyId(sessionId: string | undefined): string {
+export function allocatePtyId(sessionId: string | undefined, worktreeId?: string): string {
   const requested = normalizeLocalCallerSessionId(sessionId)
   if (requested) {
     return requested
   }
   let id: string
   do {
-    id = String(++ptyCounter)
+    id = mintPtySessionId(worktreeId)
   } while (ptyProcesses.has(id))
   return id
 }

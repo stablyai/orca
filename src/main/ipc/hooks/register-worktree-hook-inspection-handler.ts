@@ -1,4 +1,4 @@
-import { ipcMain } from 'electron'
+import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import {
   getRepoDialableSshTargetId,
   type ExecutionHostId
@@ -9,14 +9,17 @@ import { joinWorktreeRelativePath } from '../../runtime/files/paths/runtime-rela
 import { windowsFsPath } from '../../wsl/filesystem/wsl-unc-drive-fs-path'
 import { blockedWslDistroForPath } from '../../wsl/filesystem/wsl-unc-access-gate'
 import { readFile, stat } from 'node:fs/promises'
-import { isENOENT } from '../filesystem/access/filesystem-path-containment'
+import { isENOENT } from '../../filesystem/local-file-io/filesystem-path-containment'
 import { resolveRepoForExecutionHost } from '../worktrees/repo-host-ownership'
 import type { WorktreeIpcContext } from '../worktrees/worktree-ipc-context'
 
-export function registerWorktreeHookInspectionHandler(context: WorktreeIpcContext): void {
+export function registerWorktreeHookInspectionHandler(
+  context: Pick<WorktreeIpcContext, 'store'>,
+  ipc: IpcHandleRegistrar
+): void {
   const { store } = context
 
-  ipcMain.handle(
+  ipc.handle(
     'hooks:inspectSetupScriptImports',
     async (_event, args: { repoId: string; hostId?: ExecutionHostId }) => {
       const repo = resolveRepoForExecutionHost(store, args.repoId, args.hostId)

@@ -1,6 +1,8 @@
 import type { RuntimeTerminalRead } from '../../../shared/terminal/runtime/runtime-terminal-contracts'
 import type { OrchestrationWorkerReadResult } from '../../../shared/orchestration/workers/orchestration-worker-output'
 import { formatWorkerTranscriptMessage } from '../../../shared/native-chat/transcript/worker-transcript-text'
+import { stripAnsiEscapeSequences } from '../../../shared/terminal/protocol/escape/ansi-escape-sequences'
+import { toSafeDisplayLine } from '../../../shared/text/display-text-safety'
 
 export type LegacyWorkerReadResult = {
   dispatchId: string
@@ -19,10 +21,23 @@ export type WorkerStartReceipt = {
   effects?: unknown[]
   residualResources?: unknown[]
   nextCommands?: string[]
+  /** `--item`: the item the worker was linked to. */
+  linkedItem?: LinkedItem
+}
+
+type LinkedItem = { number: number; title: string; chatTitle: string | null }
+
+/** Printed on every link so a wrong `--item` number is seen at once. */
+export function formatLinkedItem(item: LinkedItem): string {
+  const chat = item.chatTitle ? ` (owned by chat ${JSON.stringify(item.chatTitle)})` : ''
+  return `Linked to item ${item.number} ${JSON.stringify(item.title)}${chat}`
 }
 
 export function formatWorkerStart(value: WorkerStartReceipt): string {
   const lines = [`Worker ${value.dispatchId} [${value.state}] for ${value.taskId}`]
+  if (value.linkedItem) {
+    lines.push(formatLinkedItem(value.linkedItem))
+  }
   if (value.run) {
     lines.push(
       `${value.run.created ? 'Created and bound Run' : 'In Run'} ${value.run.id}: ${value.run.objective}`
@@ -38,8 +53,10 @@ export function formatWorkerStart(value: WorkerStartReceipt): string {
   }
   if (value.lastError) {
     lines.push(`${value.failedStage ?? 'start'}: ${value.lastError}`)
-  } else if (value.warning) {
-    lines.push(`Warning: ${value.warning}`)
+  }
+  const warning = value.warning ? toSafeDisplayLine(stripAnsiEscapeSequences(value.warning)) : ''
+  if (warning) {
+    lines.push(`Warning: ${warning}`)
   }
   if (value.state !== 'ready' && (value.state === 'outcome_unknown' || value.effects?.length)) {
     lines.push(`Effects: ${JSON.stringify(value.effects ?? [])}`)
@@ -83,7 +100,9 @@ export function formatWorkerRead(
   const output =
     value.source === 'terminal'
       ? value.terminal.tail.join('\n')
-      : value.transcript.messages.map(formatWorkerTranscriptMessage).join('\n\n')
+      : value.transcript.messages
+          .flatMap((message) => formatWorkerTranscriptMessage(message) ?? [])
+          .join('\n\n')
   if (output) {
     return `${details}\n\n${output}`
   }

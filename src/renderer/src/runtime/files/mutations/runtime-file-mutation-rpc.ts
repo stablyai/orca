@@ -1,5 +1,5 @@
 import type { RuntimeStatus } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import { RUNTIME_CONNECTION_CHANGED_MESSAGE } from '../../../web/web-runtime-request-registry'
+import { RUNTIME_CONNECTION_CHANGED_MESSAGE } from '../../../web/runtime/client/web-runtime-request-registry'
 import { assertFileMutationOwnershipCapability } from '../../../../../shared/file-write/file-mutation-ownership'
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
 import { RuntimeRpcCallError } from '../../rpc/calls/runtime-rpc-result'
@@ -7,7 +7,10 @@ import {
   captureRuntimeEnvironmentRequestRevision,
   getRuntimeEnvironmentRevision
 } from '../../rpc/environment-revisions/runtime-environment-revision'
-import { getRuntimeEnvironmentConnectionGeneration } from '@/store/slices/runtime-status/runtime-status-connection-generation'
+import {
+  fencedRuntimeConnectionGeneration,
+  getRuntimeEnvironmentConnectionGeneration
+} from '@/store/slices/runtime-status/runtime-status-connection-generation'
 
 type RuntimeFileMutationTarget = { kind: 'environment'; environmentId: string }
 export type RuntimeFileImportSession = {
@@ -20,11 +23,13 @@ export type RuntimeFileImportSession = {
 
 async function getRuntimeFileMutationStatus(
   target: RuntimeFileMutationTarget,
-  expectedEnvironmentPairingRevision: number | undefined
+  expectedEnvironmentPairingRevision: number | undefined,
+  wake?: true
 ): Promise<RuntimeStatus> {
   const status = await callRuntimeRpc<RuntimeStatus>(target, 'status.get', undefined, {
     timeoutMs: 15_000,
-    expectedEnvironmentPairingRevision
+    expectedEnvironmentPairingRevision,
+    ...(wake ? { wake } : {})
   })
   assertFileMutationOwnershipCapability(status)
   return status
@@ -32,9 +37,12 @@ async function getRuntimeFileMutationStatus(
 
 export async function assertRuntimeFileMutationCapability(
   target: RuntimeFileMutationTarget,
-  expectedEnvironmentPairingRevision: number | undefined
+  expectedEnvironmentPairingRevision: number | undefined,
+  /** A person's act on this host, as a drop: the probe may wake a host stopped idle. */
+  wake?: true
 ): Promise<string> {
-  return (await getRuntimeFileMutationStatus(target, expectedEnvironmentPairingRevision)).runtimeId
+  return (await getRuntimeFileMutationStatus(target, expectedEnvironmentPairingRevision, wake))
+    .runtimeId
 }
 
 /** Thrown before sending, so nothing reached either runtime and a re-probed retry is safe. */
@@ -123,33 +131,47 @@ export function createRuntimeImportSessionGuard(
   environmentId: string,
   expectedEnvironmentPairingRevision: number | undefined,
   expectedEnvironmentConnectionGeneration: number,
-  assertCallerCurrent?: () => void
+  /** The caller's own fence; told the runtime the probe proved, so it may hold to it too. */
+  assertCallerCurrent?: (provenRuntimeId?: string) => void,
+  /** The runtime the import's probe proved and every send is pinned to. */
+  expectedEnvironmentRuntimeId?: string
 ): () => void {
+  let connectionGeneration = expectedEnvironmentConnectionGeneration
   return () => {
     if (getRuntimeEnvironmentRevision(environmentId) !== expectedEnvironmentPairingRevision) {
       throw new Error('Runtime pairing changed; retry the import.')
     }
     // Why: a replacement runtime keeps the pairing but invalidates its predecessor's capability proof.
-    if (
-      getRuntimeEnvironmentConnectionGeneration(environmentId) !==
-      expectedEnvironmentConnectionGeneration
-    ) {
+    // A host the import's own probe woke from an idle stop answers as a new connection once the
+    // window records it. That is the runtime the probe proved and every send is pinned to, on the
+    // same pairing, so the import keeps going; any other connection still ends it.
+    const held = fencedRuntimeConnectionGeneration(
+      environmentId,
+      connectionGeneration,
+      expectedEnvironmentRuntimeId
+    )
+    if (held === null) {
       throw new Error('Runtime connection changed; retry the import.')
     }
-    assertCallerCurrent?.()
+    connectionGeneration = held
+    assertCallerCurrent?.(expectedEnvironmentRuntimeId)
   }
 }
 
-export function callRuntimeFileImportMutation<TResult>(
+// Async so a stale session rejects rather than throws: cleanup's `.catch(() => {})` must see it.
+export async function callRuntimeFileImportMutation<TResult>(
   session: RuntimeFileImportSession,
   method: string,
   params: unknown,
-  timeoutMs: number
+  timeoutMs: number,
+  /** Cleanup nobody asked for: it must never wake a host Orca stopped idle. */
+  options?: { background?: boolean }
 ): Promise<TResult> {
   session.assertCurrent()
   return callRuntimeRpc<TResult>(session.target, method, params, {
     timeoutMs,
     expectedEnvironmentPairingRevision: session.expectedEnvironmentPairingRevision,
-    expectedEnvironmentRuntimeId: session.expectedEnvironmentRuntimeId
+    expectedEnvironmentRuntimeId: session.expectedEnvironmentRuntimeId,
+    ...(options?.background ? { background: true } : {})
   })
 }

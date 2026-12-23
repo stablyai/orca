@@ -1,4 +1,5 @@
 import { toast } from 'sonner'
+import { agentActionSender } from '@/lib/workspace/ownership/owner-agent-action'
 import { parseRoutableExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { translate } from '@/i18n/i18n'
@@ -17,9 +18,19 @@ import {
 import { admitStructuredLaunchOnHost } from '@/lib/agent-session/launch/structured-agent-session-host-admission'
 import { toRuntimeWorktreeSelector } from '@/runtime/rpc/targets/runtime-worktree-selector'
 import { cliConversationExitGuidance } from '@/lib/agent-session/resume/history/cli-conversation-exit-guidance'
-import { structuredLaunchFailure } from '@/lib/agent-session/launch/structured-agent-session-launch-failure'
+import { activateAiVaultStructuredSession } from '@/lib/agent-session/open/activate-ai-vault-structured-session'
+import {
+  isWorkerTaskOpenRefusal,
+  workerTaskOpenToastMessage
+} from '@/components/tab-bar/session-actions/cli-chat-resume-worker-guard'
+import {
+  structuredLaunchConversationOwner,
+  structuredLaunchFailure
+} from '@/lib/agent-session/launch/structured-agent-session-launch-failure'
+import { agentSessionWriteFailureText } from '@/components/native-chat/messages/notices/agent-session-write-notice-text'
 import { workspaceHasSleepingAgentSessions } from '@/lib/workspace/activation/worktree-agent-activation-gate'
 import { resolveWebSessionVisibleTabId } from '@/runtime/web-session-tabs-sync/navigation/web-session-focus-intent'
+import { watchChatOpenIntent } from '@/lib/agent-session/open/chat-open-intent'
 import type { AiVaultSession } from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
 
 import type { TuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent'
@@ -31,6 +42,8 @@ export type AiVaultChatReplacement = {
   afterTabId: string
   /** Told the new tab's id once it opens. */
   focusIntent: NativeChatComposerFocusIntent
+  /** Returns false once the user navigated away so delayed preparation never steals focus. */
+  current?: () => boolean
   /** Called once; null means no launch began. Return true to suppress the already-handled failure toast. */
   onSettled: (settlement: StructuredAgentLaunchSettlement | null) => boolean
 }
@@ -47,7 +60,7 @@ export function activateAiVaultResumeWorkspace(
 
 /** Adopt through the eligibility verdict; silent terminal fallback would hide actionable refusals. */
 export async function resumeAiVaultSessionInNewChat(
-  session: AiVaultSession,
+  session: AiVaultSession | { executionHostId: ExecutionHostId; sessionId: string; prepared: true },
   rowAgent: CliConversationRowAgent,
   worktreeId: string,
   requestId: string,
@@ -55,7 +68,14 @@ export async function resumeAiVaultSessionInNewChat(
 ): Promise<void> {
   try {
     const recordingHost = parseRoutableExecutionHostId(session.executionHostId)
-    const workspaceOwner = structuredLaunchOwner({ route: 'structured-native-chat' }, worktreeId)
+    // The owner listener already verified the prepared session's exact workspace and host.
+    const workspaceOwner = structuredLaunchOwner(
+      {
+        route: 'structured-native-chat',
+        executionHostId: 'prepared' in session ? session.executionHostId : undefined
+      },
+      worktreeId
+    )
     if (
       !recordingHost ||
       recordingHost.kind === 'ssh' ||
@@ -65,64 +85,140 @@ export async function resumeAiVaultSessionInNewChat(
     }
     const executionHostId = recordingHost.id
     // Reuse terminal preparation to repin Codex rows from legacy shared homes before host lookup.
-    const [preparedSession, agent] = await Promise.all([
-      prepareAiVaultSessionForResume(session),
-      adoptingAgentOnHost(rowAgent, worktreeId, executionHostId)
-    ])
-    const plan = adoptAgentSessionLaunchVerdict({
-      route: 'structured-native-chat',
-      requestId,
-      agent,
-      worktreeId,
-      executionHostId,
-      resumeFrom: { providerSessionId: preparedSession.sessionId }
-    })
-    const selection = useAppStore.getState()
-    const waitForCreate = workspaceHasSleepingAgentSessions(selection, worktreeId)
-    const launch = beginStructuredAgentSessionProvisionalLaunch({
-      plan,
-      hooks: {},
-      ...(replacing
-        ? { afterTabId: replacing.afterTabId, focusIntent: replacing.focusIntent }
-        : {}),
-      beforeOpen: waitForCreate
-        ? undefined
-        : () => {
-            if (
-              useAppStore.getState().activeWorktreeId !== worktreeId ||
-              structuredLaunchOwner({ route: 'structured-native-chat' }, worktreeId)
-                ?.executionHostId !== executionHostId
-            ) {
-              return activateAiVaultResumeWorkspace(worktreeId, executionHostId)
-            }
-            return true
-          }
-    })
-    if (!launch) {
-      replacing?.onSettled(null)
+    const prepared = 'prepared' in session ? session : prepareAiVaultSessionForResume(session)
+    const send =
+      !replacing && !('prepared' in session) && agentActionSender(worktreeId, executionHostId)
+    if (send) {
+      const { sessionId } = await prepared
+      await send({ action: 'resume', agent: rowAgent, sessionId }, requestId)
       return
     }
-    void launch.settlement.then((settlement) => {
-      const state = useAppStore.getState()
-      if (
-        waitForCreate &&
-        settlement.kind === 'structured' &&
-        state.activeWorktreeId !== worktreeId &&
-        state.activeWorktreeId === selection.activeWorktreeId &&
-        state.activeWorkspaceExecutionHostId === selection.activeWorkspaceExecutionHostId &&
-        state.activeView === selection.activeView &&
-        state.worktreeNavHistory === selection.worktreeNavHistory &&
-        state.worktreeNavHistoryIndex === selection.worktreeNavHistoryIndex &&
-        resolveWebSessionVisibleTabId(state, selection.activeWorktreeId ?? '') ===
-          resolveWebSessionVisibleTabId(selection, selection.activeWorktreeId ?? '')
-      ) {
-        activateAiVaultResumeWorkspace(worktreeId, executionHostId)
+    const intent = replacing ? undefined : watchChatOpenIntent()
+    let stopIntentOnReturn = true
+    try {
+      const [preparedSession, agent] = await Promise.all([
+        prepared,
+        adoptingAgentOnHost(rowAgent, worktreeId, executionHostId)
+      ])
+      if (replacing?.current?.() === false) {
+        replacing.onSettled(null)
+        return
       }
-      const handled = replacing?.onSettled(settlement) === true
-      if (settlement.kind === 'failed' && !settlement.notified && !handled) {
-        notifyAiVaultSessionResumeInChatFailure(settlement.error, rowAgent)
+      if (intent?.moved()) {
+        return
       }
-    })
+      const plan = adoptAgentSessionLaunchVerdict({
+        route: 'structured-native-chat',
+        requestId,
+        agent,
+        worktreeId,
+        executionHostId,
+        resumeFrom: { providerSessionId: preparedSession.sessionId }
+      })
+      const selection = useAppStore.getState()
+      const waitForCreate = workspaceHasSleepingAgentSessions(selection, worktreeId)
+      let openedTabId: string | null = null
+      let dropOpenedTab = false
+      const dropChat = (): void => {
+        dropOpenedTab = true
+        if (openedTabId) {
+          const tabId = openedTabId
+          openedTabId = null
+          useAppStore.getState().closeUnifiedTab(tabId)
+        }
+      }
+      const launch = beginStructuredAgentSessionProvisionalLaunch({
+        plan,
+        hooks: {},
+        ...(replacing
+          ? {
+              afterTabId: replacing.afterTabId,
+              focusIntent: replacing.focusIntent,
+              ...(replacing.current ? { canOpenAdmitted: replacing.current } : {})
+            }
+          : {
+              canOpenAdmitted: () => !intent?.moved(),
+              onTabOpenSettled: (tabId) => {
+                openedTabId = tabId
+                if (dropOpenedTab) {
+                  dropChat()
+                }
+              }
+            }),
+        beforeOpen: waitForCreate
+          ? undefined
+          : () => {
+              if (replacing?.current?.() === false || intent?.moved()) {
+                return false
+              }
+              if (
+                useAppStore.getState().activeWorktreeId !== worktreeId ||
+                structuredLaunchOwner({ route: 'structured-native-chat' }, worktreeId)
+                  ?.executionHostId !== executionHostId
+              ) {
+                const activate = () => activateAiVaultResumeWorkspace(worktreeId, executionHostId)
+                return intent ? intent.navigate(activate) : activate()
+              }
+              return true
+            }
+      })
+      if (!launch) {
+        replacing?.onSettled(null)
+        return
+      }
+      stopIntentOnReturn = false
+      void launch.settlement.then(async (settlement) => {
+        const moved = intent?.moved() ?? false
+        intent?.stop()
+        const state = useAppStore.getState()
+        const selectionUnchanged =
+          state.activeWorktreeId === selection.activeWorktreeId &&
+          state.activeWorkspaceExecutionHostId === selection.activeWorkspaceExecutionHostId &&
+          state.activeView === selection.activeView &&
+          state.worktreeNavHistory === selection.worktreeNavHistory &&
+          state.worktreeNavHistoryIndex === selection.worktreeNavHistoryIndex &&
+          resolveWebSessionVisibleTabId(state, selection.activeWorktreeId ?? '') ===
+            resolveWebSessionVisibleTabId(selection, selection.activeWorktreeId ?? '')
+        if (
+          waitForCreate &&
+          settlement.kind === 'structured' &&
+          !moved &&
+          state.activeWorktreeId !== worktreeId &&
+          selectionUnchanged
+        ) {
+          activateAiVaultResumeWorkspace(worktreeId, executionHostId)
+        }
+        const handled = replacing?.onSettled(settlement) === true
+        if (settlement.kind === 'failed' && !settlement.notified && !handled) {
+          const owner = !replacing && structuredLaunchConversationOwner(settlement.error)
+          if (owner) {
+            if (
+              moved ||
+              (waitForCreate && selection.activeWorktreeId !== worktreeId && !selectionUnchanged)
+            ) {
+              dropChat()
+              return
+            }
+            const openOwner = async (): Promise<void> => {
+              const opened = await activateAiVaultStructuredSession(
+                { structuredSession: owner },
+                { retry: openOwner, onSuperseded: dropChat },
+                workspaceOwner.target
+              )
+              if (opened) {
+                dropChat()
+              }
+            }
+            return openOwner()
+          }
+          notifyAiVaultSessionResumeInChatFailure(settlement.error, rowAgent)
+        }
+      })
+    } finally {
+      if (stopIntentOnReturn) {
+        intent?.stop()
+      }
+    }
   } catch (error) {
     notifyAiVaultSessionResumeInChatFailure(error, rowAgent)
     replacing?.onSettled(null)
@@ -174,6 +270,10 @@ function notifyAiVaultSessionResumeInChatFailure(
     )
     return
   }
+  if (isWorkerTaskOpenRefusal(failure)) {
+    toast.error(workerTaskOpenToastMessage())
+    return
+  }
   if (
     failure?.code === 'agent_session_identity_required' &&
     failure.details?.reason === 'transcriptNotFound'
@@ -185,6 +285,11 @@ function notifyAiVaultSessionResumeInChatFailure(
         { agent: agentLabel(rowAgent) }
       )
     )
+    return
+  }
+  // The host refuses this before any chat opens, so the toast says where it was saved.
+  if (failure?.code === 'agent_session_identity_required' && failure.details?.otherFolder) {
+    toast.error(agentSessionWriteFailureText(failure, 'read-history'))
     return
   }
   if (

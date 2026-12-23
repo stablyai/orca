@@ -1,6 +1,8 @@
 import type { MarkdownDocument } from '../../../shared/file-listing/file-document'
+import type { BotDeepLinkOutcome } from '../../../shared/bot-deep-link'
 import type { BrowserTabCreateRequest } from '../../../shared/browser/workspaces/browser-tab-create-request'
 import { ipcRenderer } from 'electron'
+import { subscribeToIpc } from '../subscribe-to-ipc'
 import type { PersistedUIState } from '../../../shared/orca-profiles/persisted-ui-state-types'
 import type { KeybindingActionId } from '../../../shared/keybindings/types'
 import type { PreloadApi } from '../../api-types'
@@ -8,6 +10,7 @@ import type {
   RemoteCliBrowserScopeQuery,
   RemoteCliBrowserScopeReply
 } from '../../../shared/browser/client-hosting/desktop-browser-bridge-protocol'
+import type { OpenInMainWindowRequest } from '../../../shared/window-ownership/main-window-view-request'
 
 export const uiStateAndMenuCommandsApi = {
   getJiraQuickFilters: () => ipcRenderer.invoke('ui:getJiraQuickFilters'),
@@ -17,23 +20,37 @@ export const uiStateAndMenuCommandsApi = {
   get: () => ipcRenderer.invoke('ui:get'),
   set: (args) => ipcRenderer.invoke('ui:set', args),
   setWithAck: (args) => ipcRenderer.invoke('ui:set', args),
+  patchActivityMarks: (patch, live) => ipcRenderer.invoke('ui:patchActivityMarks', patch, live),
   recordFeatureInteraction: (id) => ipcRenderer.invoke('ui:recordFeatureInteraction', id),
   onStateChanged: (callback: (ui: PersistedUIState) => void): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent, ui: PersistedUIState): void => callback(ui)
-    ipcRenderer.on('ui:stateChanged', listener)
-    return () => ipcRenderer.removeListener('ui:stateChanged', listener)
+    return subscribeToIpc('ui:stateChanged', listener)
   },
   onOpenSettings: (callback: () => void): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent) => callback()
-    ipcRenderer.on('ui:openSettings', listener)
-    return () => ipcRenderer.removeListener('ui:openSettings', listener)
+    return subscribeToIpc('ui:openSettings', listener)
   },
+  onOpenMobilePairing: (callback: (payload: { environmentId?: string }) => void): (() => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, payload: { environmentId?: string }) =>
+      callback(payload ?? {})
+    return subscribeToIpc('ui:openMobilePairing', listener)
+  },
+  consumePendingOpenMobilePairing: (): Promise<{ environmentId?: string } | null> =>
+    ipcRenderer.invoke('ui:consumePendingOpenMobilePairing'),
   consumePendingOpenSettings: (): Promise<boolean> =>
     ipcRenderer.invoke('ui:consumePendingOpenSettings'),
+  openInMainWindow: (request: OpenInMainWindowRequest): Promise<{ ok: boolean }> =>
+    ipcRenderer.invoke('ui:openInMainWindow', request),
+  onOpenMainView: (callback: (request: OpenInMainWindowRequest) => void): (() => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, request: OpenInMainWindowRequest): void =>
+      callback(request)
+    return subscribeToIpc('ui:openMainView', listener)
+  },
+  consumePendingOpenMainView: (): Promise<OpenInMainWindowRequest | null> =>
+    ipcRenderer.invoke('ui:consumePendingOpenMainView'),
   onQuitAndStopAllSessions: (callback: () => void): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent) => callback()
-    ipcRenderer.on('ui:quitAndStopAllSessions', listener)
-    return () => ipcRenderer.removeListener('ui:quitAndStopAllSessions', listener)
+    return subscribeToIpc('ui:quitAndStopAllSessions', listener)
   },
   consumePendingQuitAndStopAllSessions: (): Promise<boolean> =>
     ipcRenderer.invoke('ui:consumePendingQuitAndStopAllSessions'),
@@ -41,120 +58,111 @@ export const uiStateAndMenuCommandsApi = {
     ipcRenderer.invoke('ui:quitAfterStoppingAllSessions'),
   onOpenSkillShare: (callback: (shareId: string) => void): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent, shareId: string): void => callback(shareId)
-    ipcRenderer.on('ui:openSkillShare', listener)
-    return () => ipcRenderer.removeListener('ui:openSkillShare', listener)
+    return subscribeToIpc('ui:openSkillShare', listener)
   },
   consumePendingSkillShare: (): Promise<string | null> =>
     ipcRenderer.invoke('ui:consumePendingSkillShare'),
+  onBotLinkPending: (callback: () => void): (() => void) => {
+    const listener = (): void => callback()
+    return subscribeToIpc('ui:botLinkPending', listener)
+  },
+  consumePendingBotLink: (): Promise<BotDeepLinkOutcome | null> =>
+    ipcRenderer.invoke('ui:consumePendingBotLink'),
   onOpenPluginInstallLink: (callback: (link: string) => void): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent, link: string): void => callback(link)
-    ipcRenderer.on('ui:openPluginInstallLink', listener)
-    return () => ipcRenderer.removeListener('ui:openPluginInstallLink', listener)
+    return subscribeToIpc('ui:openPluginInstallLink', listener)
   },
   consumePendingPluginInstallLink: (): Promise<string | null> =>
     ipcRenderer.invoke('ui:consumePendingPluginInstallLink'),
   onOpenMarkdownFiles: (callback: (documents: MarkdownDocument[]) => void): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent, documents: MarkdownDocument[]): void =>
       callback(documents)
-    ipcRenderer.on('ui:openMarkdownFiles', listener)
-    return () => ipcRenderer.removeListener('ui:openMarkdownFiles', listener)
+    return subscribeToIpc('ui:openMarkdownFiles', listener)
   },
   consumePendingMarkdownFileOpens: (): Promise<MarkdownDocument[]> =>
     ipcRenderer.invoke('ui:consumePendingMarkdownFileOpens'),
   onOpenSetupGuide: (callback: () => void): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent) => callback()
-    ipcRenderer.on('ui:openSetupGuide', listener)
-    return () => ipcRenderer.removeListener('ui:openSetupGuide', listener)
+    return subscribeToIpc('ui:openSetupGuide', listener)
   },
   onOpenFeatureTour: (callback: () => void): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent) => callback()
-    ipcRenderer.on('ui:openFeatureTour', listener)
-    return () => ipcRenderer.removeListener('ui:openFeatureTour', listener)
+    return subscribeToIpc('ui:openFeatureTour', listener)
   },
   onOpenCrashReport: (callback: () => void): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent) => callback()
-    ipcRenderer.on('ui:openCrashReport', listener)
-    return () => ipcRenderer.removeListener('ui:openCrashReport', listener)
+    return subscribeToIpc('ui:openCrashReport', listener)
   },
   onToggleLeftSidebar: (callback: () => void): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent) => callback()
-    ipcRenderer.on('ui:toggleLeftSidebar', listener)
-    return () => ipcRenderer.removeListener('ui:toggleLeftSidebar', listener)
+    return subscribeToIpc('ui:toggleLeftSidebar', listener)
   },
-  onToggleRightSidebar: (callback: () => void): (() => void) => {
-    const listener = (_event: Electron.IpcRendererEvent) => callback()
-    ipcRenderer.on('ui:toggleRightSidebar', listener)
-    return () => ipcRenderer.removeListener('ui:toggleRightSidebar', listener)
+  onToggleRightSidebar: (
+    callback: (options?: { preferBrowserAddressBar?: boolean }) => void
+  ): (() => void) => {
+    const listener = (
+      _event: Electron.IpcRendererEvent,
+      options?: { preferBrowserAddressBar?: boolean }
+    ) => callback(options)
+    return subscribeToIpc('ui:toggleRightSidebar', listener)
   },
-  onToggleWorktreePalette: (callback: () => void): (() => void) => {
-    const listener = (_event: Electron.IpcRendererEvent) => callback()
-    ipcRenderer.on('ui:toggleWorktreePalette', listener)
-    return () => ipcRenderer.removeListener('ui:toggleWorktreePalette', listener)
+  onToggleWorktreePalette: (callback: (options?: { openOnly?: boolean }) => void): (() => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, options?: { openOnly?: boolean }) =>
+      callback(options)
+    return subscribeToIpc('ui:toggleWorktreePalette', listener)
   },
   onToggleFloatingTerminal: (callback: () => void): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent) => callback()
-    ipcRenderer.on('ui:toggleFloatingTerminal', listener)
-    return () => ipcRenderer.removeListener('ui:toggleFloatingTerminal', listener)
+    return subscribeToIpc('ui:toggleFloatingTerminal', listener)
   },
   onTerminalShortcutCaptured: (
     callback: (data: { actionId: KeybindingActionId }) => void
   ): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent, data: { actionId: KeybindingActionId }) =>
       callback(data)
-    ipcRenderer.on('ui:terminalShortcutCaptured', listener)
-    return () => ipcRenderer.removeListener('ui:terminalShortcutCaptured', listener)
+    return subscribeToIpc('ui:terminalShortcutCaptured', listener)
   },
-  onOpenQuickOpen: (callback: () => void): (() => void) => {
+  onToggleQuickOpen: (callback: () => void): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent) => callback()
-    ipcRenderer.on('ui:openQuickOpen', listener)
-    return () => ipcRenderer.removeListener('ui:openQuickOpen', listener)
+    return subscribeToIpc('ui:toggleQuickOpen', listener)
   },
   onToggleQuickCommandsMenu: (callback: () => void): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent) => callback()
-    ipcRenderer.on('ui:toggleQuickCommandsMenu', listener)
-    return () => ipcRenderer.removeListener('ui:toggleQuickCommandsMenu', listener)
+    return subscribeToIpc('ui:toggleQuickCommandsMenu', listener)
   },
   onOpenNewWorkspace: (callback: () => void): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent) => callback()
-    ipcRenderer.on('ui:openNewWorkspace', listener)
-    return () => ipcRenderer.removeListener('ui:openNewWorkspace', listener)
+    return subscribeToIpc('ui:openNewWorkspace', listener)
   },
   onOpenWorkspaceBoard: (callback: () => void): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent) => callback()
-    ipcRenderer.on('ui:openWorkspaceBoard', listener)
-    return () => ipcRenderer.removeListener('ui:openWorkspaceBoard', listener)
+    return subscribeToIpc('ui:openWorkspaceBoard', listener)
   },
   onOpenTasks: (callback: () => void): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent) => callback()
-    ipcRenderer.on('ui:openTasks', listener)
-    return () => ipcRenderer.removeListener('ui:openTasks', listener)
+    return subscribeToIpc('ui:openTasks', listener)
   },
   onToggleAgentDashboard: (callback: () => void): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent) => callback()
-    ipcRenderer.on('ui:toggleAgentDashboard', listener)
-    return () => ipcRenderer.removeListener('ui:toggleAgentDashboard', listener)
+    return subscribeToIpc('ui:toggleAgentDashboard', listener)
   },
   onJumpToWorktreeIndex: (callback: (index: number) => void): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent, index: number) => callback(index)
-    ipcRenderer.on('ui:jumpToWorktreeIndex', listener)
-    return () => ipcRenderer.removeListener('ui:jumpToWorktreeIndex', listener)
+    return subscribeToIpc('ui:jumpToWorktreeIndex', listener)
   },
   onJumpToTabIndex: (callback: (index: number) => void): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent, index: number) => callback(index)
-    ipcRenderer.on('ui:jumpToTabIndex', listener)
-    return () => ipcRenderer.removeListener('ui:jumpToTabIndex', listener)
+    return subscribeToIpc('ui:jumpToTabIndex', listener)
   },
   onWorktreeHistoryNavigate: (callback: (direction: 'back' | 'forward') => void): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent, direction: 'back' | 'forward') =>
       callback(direction)
-    ipcRenderer.on('ui:worktreeHistoryNavigate', listener)
-    return () => ipcRenderer.removeListener('ui:worktreeHistoryNavigate', listener)
+    return subscribeToIpc('ui:worktreeHistoryNavigate', listener)
   },
   onRequestTabCreate: (callback: (data: BrowserTabCreateRequest) => void): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent, data: BrowserTabCreateRequest) =>
       callback(data)
-    ipcRenderer.on('browser:requestTabCreate', listener)
-    return () => ipcRenderer.removeListener('browser:requestTabCreate', listener)
+    return subscribeToIpc('browser:requestTabCreate', listener)
   },
   replyTabCreate: (reply: { requestId: string; browserPageId?: string; error?: string }): void => {
     ipcRenderer.send('browser:tabCreateReply', reply)
@@ -167,8 +175,7 @@ export const uiStateAndMenuCommandsApi = {
   ): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent, data: RemoteCliBrowserScopeQuery) =>
       callback(data)
-    ipcRenderer.on('browser:requestRemoteCliScope', listener)
-    return () => ipcRenderer.removeListener('browser:requestRemoteCliScope', listener)
+    return subscribeToIpc('browser:requestRemoteCliScope', listener)
   },
   replyRemoteCliBrowserScope: (reply: RemoteCliBrowserScopeReply): void => {
     ipcRenderer.send('browser:remoteCliScopeReply', reply)

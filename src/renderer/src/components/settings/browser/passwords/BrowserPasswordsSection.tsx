@@ -4,8 +4,10 @@ import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { useConfirmationDialog } from '@/components/confirmation-dialog-context'
+import { useConfirmationDialog } from '@/components/dismiss/confirmation/confirmation-dialog-context'
 import { useTranslate } from '@/i18n/use-translate'
+import { useOrcaTeamFeatureBlocked } from '@/lib/orca-team-policy'
+import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '../../../../../../shared/orca-profiles/orca-cloud-team-policy'
 import type {
   BrowserPasswordEntrySummary,
   BrowserPasswordImportResult,
@@ -19,10 +21,7 @@ import {
   BrowserPasswordEntryDialog,
   type BrowserPasswordEntryFormStart
 } from './BrowserPasswordEntryDialog'
-import {
-  BrowserPasswordImportMenu,
-  type BrowserPasswordImportSource
-} from './BrowserPasswordImportMenu'
+import { BrowserPasswordImportMenu } from './BrowserPasswordImportMenu'
 import { BrowserPasswordList } from './BrowserPasswordList'
 import { BrowserPasswordNeverList } from './BrowserPasswordNeverList'
 import { toastBrowserPasswordImportResult } from './browser-password-import-toast'
@@ -118,8 +117,6 @@ function BrowserPasswordsProfile({
     await refresh()
   }
   const importCsv = (): void => void runImport(() => api.importCsv({ browserProfileId }))
-  const importBrowser = (source: BrowserPasswordImportSource): void =>
-    void runImport(() => api.importFromBrowser({ browserProfileId, ...source }))
 
   const authFailed = (): void => {
     toast.error(t('settings.browser.passwords.authFailed', 'Could not confirm it was you'))
@@ -197,18 +194,29 @@ function BrowserPasswordsProfile({
       title: t('common.delete', 'Delete'),
       description: t(
         'settings.browser.passwords.deleteAllConfirmDescription',
-        'Every saved password in the {{profile}} profile is permanently deleted. This can’t be undone.',
+        'All saved passwords, notes, and never-save sites in the {{profile}} profile will be permanently deleted. This can’t be undone.',
         { profile: profileLabel }
       ),
       confirmLabel: t('common.delete', 'Delete'),
       confirmVariant: 'destructive'
     })
-    if (confirmed && (await api.deleteAll({ browserProfileId }))) {
+    if (!confirmed) {
+      return
+    }
+    const result = await api.deleteAll({ browserProfileId })
+    if (result.ok) {
       toast.success(t('settings.browser.passwords.deletedAll', 'Password data deleted'))
       await refresh()
+    } else if (result.reason === 'auth-failed') {
+      authFailed()
+    } else {
+      toast.error(t('settings.browser.passwords.deleteAllFailed', 'Could not delete password data'))
     }
   }
 
+  const passwordImportBlocked = useOrcaTeamFeatureBlocked(
+    ORCA_CLOUD_TEAM_POLICY_FLAGS.browserPasswordImport
+  )
   const unavailableReason =
     view.status && !view.status.availability.available ? view.status.availability.reason : null
   const ready = view.loadedAt !== null && !unavailableReason
@@ -216,23 +224,26 @@ function BrowserPasswordsProfile({
 
   return (
     <>
-      <div className="flex items-center justify-between gap-3">
-        <div className="min-w-0 space-y-0.5">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+        <div className="min-w-0 grow basis-44 space-y-0.5">
           <Label>{getBrowserPasswordsSearchEntry(t).title}</Label>
           <p className="text-xs text-muted-foreground">
             {t(
               'settings.browser.passwords.profileDescription',
-              'Saved logins for the {{profile}} profile. Orca fills one only when you pick it under a sign-in field.',
+              'Orca fills a {{profile}} login only when you select it under a sign-in field.',
               { profile: profileLabel }
             )}
           </p>
         </div>
-        <div className="flex shrink-0 items-center gap-2">
-          <BrowserPasswordImportMenu
-            disabled={actionsDisabled}
-            onImportCsv={importCsv}
-            onImportBrowser={importBrowser}
-          />
+        <div className="flex max-w-full flex-wrap items-center gap-2">
+          {!passwordImportBlocked && (
+            <BrowserPasswordImportMenu
+              browserProfileId={browserProfileId}
+              disabled={actionsDisabled}
+              onImportCsv={importCsv}
+              onImported={() => void refresh()}
+            />
+          )}
           <Button
             type="button"
             variant="outline"
@@ -274,7 +285,7 @@ function BrowserPasswordsProfile({
             <p className="text-xs text-muted-foreground">
               {t(
                 'settings.browser.passwords.empty',
-                'Orca offers to save a login after you sign in. You can also bring them from another browser or a CSV file.'
+                'Save logins after signing in or import them from a browser or CSV file.'
               )}
             </p>
           </div>

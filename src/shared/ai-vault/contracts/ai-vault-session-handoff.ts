@@ -1,12 +1,26 @@
 import type { ExecutionHostId } from '../../execution-host/execution-host'
+import { splitOpenCodeSqliteCandidate } from '../../agent-session/lifecycle/provider-handles/opencode-sqlite-session-path'
 import { resolveNativeChatTranscriptAgent } from '../../native-chat/native-chat-agent-support'
 import type { AiVaultAgent } from './ai-vault-types'
 
 /** Agents whose rows name one conversation inside an account-wide database. */
 export function isAiVaultDatabaseAgent(
   agent: AiVaultAgent
-): agent is Extract<AiVaultAgent, 'opencode' | 'opencode2' | 'zcode'> {
-  return resolveNativeChatTranscriptAgent(agent) === 'opencode'
+): agent is Extract<AiVaultAgent, 'opencode' | 'opencode2' | 'zcode' | 'hermes'> {
+  return resolveNativeChatTranscriptAgent(agent) === 'opencode' || agent === 'hermes'
+}
+
+/** True for database-backed agents and SQLite-backed Devin rows (unlike exported Devin JSON files). */
+export function isAiVaultDatabaseSession(session: {
+  agent: AiVaultAgent
+  filePath?: string
+}): boolean {
+  return (
+    isAiVaultDatabaseAgent(session.agent) ||
+    (session.agent === 'devin' &&
+      typeof session.filePath === 'string' &&
+      splitOpenCodeSqliteCandidate(session.filePath, 'devin') !== null)
+  )
 }
 
 /** How long a hand-off waits for the host's saved copy before using the preview. */
@@ -29,3 +43,6 @@ export function readAiVaultSessionHandoffResult(value: unknown): AiVaultSessionH
     value && typeof value === 'object' && 'transcriptPath' in value ? value.transcriptPath : null
   return typeof transcriptPath === 'string' && transcriptPath ? { transcriptPath } : {}
 }
+
+/** The host's hand-off prompts for one History row; `full` only when the new agent can read a saved transcript. */
+export type AiVaultSessionHandoffPrompts = { focused?: string; full?: string }

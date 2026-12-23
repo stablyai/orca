@@ -1,5 +1,5 @@
 import type { NativeChatMessage } from '../../native-chat-types'
-import { NATIVE_CHAT_STREAMING_ID } from '../../native-chat-streaming'
+import { NATIVE_CHAT_STREAMING_ID } from '../streaming/native-chat-streaming'
 import {
   isLaunchPromptMessageId,
   isPendingMessageId
@@ -40,10 +40,14 @@ export function orderNativeChatDisplayEntries<T>(
   entries: readonly T[],
   messageOf: (entry: T) => NativeChatMessage
 ): T[] {
-  return [0, 1, 2, 3].flatMap((rank) => {
-    const tier = entries.filter((entry) => nativeChatDisplaySortRank(messageOf(entry)) === rank)
-    return rank === 0 ? orderNativeChatTranscriptEntries(tier, messageOf) : tier
+  const tiers: T[][] = [[], [], [], []]
+  entries.forEach((entry) => {
+    tiers[nativeChatDisplaySortRank(messageOf(entry))]!.push(entry)
   })
+  const transcript = tiers[0]!
+  const ordered =
+    transcript.length > 1 ? orderNativeChatTranscriptEntries(transcript, messageOf) : transcript
+  return ordered.concat(tiers[1]!, tiers[2]!, tiers[3]!)
 }
 
 export function orderNativeChatDisplayMessages(

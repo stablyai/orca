@@ -16,6 +16,7 @@ import {
 import type { JournalForkPreparationInput } from './journal-fork-preparation'
 import { journalForkRowBytes } from './journal-fork-workspace'
 import { AGENT_SESSION_ITEM_WIRE_VERSION } from '../agent-session-wire/publication/history/agent-session-item-presentation-contract'
+import { JOURNAL_COMPRESSED_WIRE_VERSION } from './journal-domain-item-wire'
 
 /** One dependency item and scalar admission metadata survive a bounded capture step. */
 export class JournalForkCapture {
@@ -54,7 +55,8 @@ export class JournalForkCapture {
     for (const row of this.db
       .prepare(`SELECT header.rank,header.item_id,header.provider_key,
       item.wire_version,CASE WHEN item.wire_version=${AGENT_SESSION_ITEM_WIRE_VERSION}
-        AND item.original_stop_note_json IS NOT NULL THEN item.wire_json END AS wire_json,item.payload_json
+        AND item.original_stop_note_json IS NOT NULL THEN item.wire_json END AS wire_json,item.payload_json,
+        item.output_blob,item.item_owner_json
       FROM temp.fork_headers header LEFT JOIN journal_items item
         ON item.session_id=?3 AND item.epoch=?4 AND item.item_id=header.item_id
       WHERE header.rank>?1 AND (header.rank<?2 OR EXISTS(SELECT 1 FROM temp.fork_kept WHERE member=header.member))
@@ -63,7 +65,11 @@ export class JournalForkCapture {
       if (typeof row.payload_json !== 'string') {
         throw new Error('agent_session_fork:missing-source')
       }
-      if (row.wire_version !== AGENT_SESSION_ITEM_WIRE_VERSION && !states) {
+      if (
+        row.wire_version !== AGENT_SESSION_ITEM_WIRE_VERSION &&
+        row.wire_version !== JOURNAL_COMPRESSED_WIRE_VERSION &&
+        !states
+      ) {
         const ids = this.db
           .prepare(`SELECT header.item_id ${selection}`)
           .all(this.after, this.end, remaining())
@@ -96,7 +102,8 @@ export class JournalForkCapture {
         this.db.prepare('INSERT OR IGNORE INTO temp.fork_omitted(id) VALUES(?)').run(item.itemId)
       }
       this.after = Number(row.rank)
-      account(journalForkRowBytes(row))
+      // The staged body is the restored text, not the row's stored form.
+      account(journalForkRowBytes({ ...row, payload_json: payload, output_blob: null }))
       drainEdges()
       if (!budget()) {
         exhausted = false

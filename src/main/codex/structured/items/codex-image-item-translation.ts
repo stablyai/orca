@@ -4,7 +4,7 @@ import { buildImageDataUri } from '../../../../shared/file-preview/image-data-ur
 import {
   NATIVE_CHAT_GENERATED_IMAGE_PRESENTATION,
   NATIVE_CHAT_IMAGE_OPERATION_PRESENTATION
-} from '../../../../shared/native-chat/native-chat-generated-image'
+} from '../../../../shared/native-chat/transcript/images/native-chat-generated-image'
 import { readString } from '../../app-server/codex-item-field-readers'
 import type { CodexThreadItem } from './codex-thread-item-identity'
 
@@ -47,7 +47,7 @@ export function codexImageItemBody(item: CodexThreadItem): AgentJournalMessageIt
     } else if (status !== 'completed') {
       // Codex passes the Responses API status through, not the app-server's camelCase enum.
       text =
-        status === 'in_progress' || status === 'generating'
+        status === 'in_progress' || status === 'inProgress' || status === 'generating'
           ? 'Generating image…'
           : 'Image generation: preview unavailable'
     } else {

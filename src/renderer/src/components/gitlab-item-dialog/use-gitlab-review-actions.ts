@@ -1,3 +1,4 @@
+import { inlineCommentLineNumber } from './inline-comment-line'
 import { gitLabApiFor } from '@/runtime/repository-gitlab/gitlab-owner-api'
 import { useCallback } from 'react'
 import { toast } from 'sonner'
@@ -5,7 +6,8 @@ import { getCommentBodySubmitState } from '@/lib/source-control/review/comments/
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store'
 import type { GitLabAssignableUser, GitLabWorkItem } from '../../../../shared/gitlab/gitlab-types'
-import { dedupeGitLabUsers, showGitLabMutationError } from '../gitlab-item-dialog-parts'
+import { getGitLabContextLineOldNumber } from '../../../../shared/gitlab/mr-inline-comment-position'
+import { dedupeGitLabUsers, showGitLabMutationError } from './gitlab-item-dialog-parts'
 import type { GitLabDialogRepoSelector } from './gitlab-item-dialog-types'
 import type { GitLabItemDialogState } from './use-gitlab-item-dialog-state'
 import { codeHostErrorText } from '@/lib/source-control/remote/code-host-error-copy'
@@ -41,7 +43,11 @@ export function useGitLabReviewActions(
     setReviewerOptionsLoading(true)
     const ownsResult = claimDetailsOwner()
     try {
-      const users = await gitLabApiFor(repoSelector).listAssignableUsers(repoSelector)
+      // Opened by the user's reviewer-picker click, so it may start a stopped WSL distro (E9).
+      const users = await gitLabApiFor(repoSelector).listAssignableUsers({
+        ...repoSelector,
+        wakeWslDistro: true
+      })
       if (ownsResult()) {
         setReviewerOptions(dedupeGitLabUsers(users))
       }
@@ -137,24 +143,9 @@ export function useGitLabReviewActions(
       return
     }
     const file = (details.files ?? []).find((row) => row.path === inlineCommentFilePath)
-    const line = Number.parseInt(inlineCommentLine, 10)
+    const line = inlineCommentLineNumber(inlineCommentLine)
     const bodyState = getCommentBodySubmitState(inlineCommentBody)
-    if (!file || !Number.isFinite(line) || line <= 0 || bodyState.status === 'empty') {
-      toast.error(
-        translate(
-          'auto.components.GitLabItemDialog.00d0d25825',
-          'File, line, and comment are required.'
-        )
-      )
-      return
-    }
-    if (bodyState.status === 'too-large-leading-whitespace') {
-      toast.error(
-        translate(
-          'auto.components.GitLabItemDialog.commentTooLarge',
-          'Comment is too large to submit safely.'
-        )
-      )
+    if (!file || line === null || bodyState.status !== 'ready') {
       return
     }
     if (!details.baseSha || !details.startSha || !details.headSha) {
@@ -166,7 +157,9 @@ export function useGitLabReviewActions(
       )
       return
     }
+    const oldLine = getGitLabContextLineOldNumber(file.diff, line)
     setInlineCommentSubmitting(true)
+    const ownsResult = claimDetailsOwner()
     try {
       const result = await gitLabApiFor(repoSelector).addMRInlineComment({
         ...repoSelector,
@@ -177,6 +170,7 @@ export function useGitLabReviewActions(
           path: file.path,
           ...(file.oldPath ? { oldPath: file.oldPath } : {}),
           line,
+          ...(oldLine !== undefined ? { oldLine } : {}),
           baseSha: details.baseSha,
           startSha: details.startSha,
           headSha: details.headSha
@@ -186,10 +180,13 @@ export function useGitLabReviewActions(
         return
       }
       if (result.ok) {
-        setDetails((current) =>
-          current ? { ...current, comments: [...current.comments, result.comment] } : current
-        )
-        setInlineCommentBody('')
+        if (ownsResult()) {
+          setDetails((current) =>
+            current ? { ...current, comments: [...current.comments, result.comment] } : current
+          )
+          // Text typed while this comment was sending stays.
+          setInlineCommentBody((current) => (current === inlineCommentBody ? '' : current))
+        }
         useAppStore.getState().recordFeatureInteraction('gitlab-tasks')
         toast.success(
           translate('auto.components.GitLabItemDialog.60c13320c4', 'Inline comment added')
@@ -202,11 +199,12 @@ export function useGitLabReviewActions(
         showGitLabMutationError(error)
       }
     } finally {
-      if (mountedRef.current) {
+      if (ownsResult()) {
         setInlineCommentSubmitting(false)
       }
     }
   }, [
+    claimDetailsOwner,
     details,
     inlineCommentBody,
     inlineCommentFilePath,

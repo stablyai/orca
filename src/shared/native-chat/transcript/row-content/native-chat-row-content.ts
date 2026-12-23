@@ -5,7 +5,7 @@ import {
   backgroundTaskBlocks,
   withoutBackgroundTaskRows
 } from '../../input/task-lists/native-chat-background-task-row'
-import { isWordlessProviderFrameBlock } from '../../native-chat-provider-frame-summary'
+import { isWordlessProviderFrameBlock } from '../notices/native-chat-provider-frame-summary'
 import { isNativeChatProviderTurnStartBlock } from '../turns/native-chat-provider-turn-start'
 import {
   isReplacedSubagentGroupTwin,
@@ -26,10 +26,18 @@ function readMarkdown(this: { prose: NativeChatBlock[] }): string {
   return value
 }
 
+/** Providers can save a reply that is only line breaks; it has no words to draw. */
+export function isBlankTextBlock(block: NativeChatBlock): boolean {
+  return isTextBlock(block) && !/\S/.test(block.text)
+}
+
 function derive(blocks: readonly NativeChatBlock[]) {
   const split = splitNativeChatBlocks(
     blocks.filter(
-      (block) => !isWordlessProviderFrameBlock(block) && !isNativeChatProviderTurnStartBlock(block)
+      (block) =>
+        !isBlankTextBlock(block) &&
+        !isWordlessProviderFrameBlock(block) &&
+        !isNativeChatProviderTurnStartBlock(block)
     )
   )
   const groups = subagentGroupBlocks(split.prose)
@@ -47,7 +55,7 @@ function derive(blocks: readonly NativeChatBlock[]) {
     tools: split.tools,
     subagentGroups: groups,
     backgroundTasks: tasks,
-    hasText: prose.some((block) => isTextBlock(block) && block.text.length > 0),
+    hasText: prose.some(isTextBlock),
     hasImages: prose.some((block) => block.type === 'image-ref')
   }
   // One shared accessor preserves the fast row shape without building offscreen text.

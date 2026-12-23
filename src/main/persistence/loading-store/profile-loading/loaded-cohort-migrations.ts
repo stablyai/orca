@@ -1,28 +1,42 @@
+import { isRecord } from '../../../../shared/orcad-migration/orcad-migration-manifest-fields'
 import { randomUUID } from 'node:crypto'
+import {
+  isTelemetryInstallId,
+  parseOnboardingAgentSurfaceCohort,
+  type OnboardingAgentSurfaceCohort
+} from '../../../../shared/telemetry/telemetry-settings-types'
 import type { PersistedState } from '../../../../shared/orca-profiles/persisted-state-types'
 import {
+  NEW_PROFILE_CHAT_UI_LAUNCH_TIP_AUDIENCE,
   parseChatUiLaunchTipAudience,
   type ChatUiLaunchTipAudience
-} from '../../../../shared/native-chat/chat-ui-launch-tip-audience'
-import { carriedChatUiLaunchSettings } from '../../../../shared/native-chat/native-chat-providers'
+} from '../../../../shared/feature-education/chat-ui-launch-tip-audience'
+import { carriedChatUiLaunchSettings } from '../../../../shared/native-chat/settings/native-chat-providers'
 import { savedChatUiWithTerminalDefaultView } from '../../applying-settings/terminal-settings-migrations'
 
 import type { StoreRuntimeState } from '../store-runtime-state'
+import {
+  EXISTING_PROFILE_ON_COHORT_KEYS,
+  isTelemetryOnlyProfile,
+  NEW_PROFILE_COHORT_SEEDS,
+  NEW_PROFILE_UI_SEEDS,
+  ONE_SHOT_MIGRATION_MARKERS,
+  withSidebarSectionsIntro
+} from './new-profile-cohort-seeds'
 
-type LoadedCohortMigrationOperationsRuntime = Pick<StoreRuntimeState, 'loadNeedsSave'>
+const APP_RAIL_ROLLOUT_KEYS = [
+  'experimentalAppRail',
+  'experimentalActivityCenter',
+  'showPluginsButton'
+] as const
 
 export class LoadedCohortMigrationOperations {
-  constructor(private readonly runtime: LoadedCohortMigrationOperationsRuntime) {}
+  constructor(private readonly runtime: Pick<StoreRuntimeState, 'loadNeedsSave'>) {}
 
   /** Freezes each rollout's new-or-existing cohort on first load, before a save makes a fresh install look existing. */
   migrateCohortSeeds(state: PersistedState, fileExistedOnLoad: boolean): PersistedState {
-    // Secondary profiles start with only the install's telemetry consent, before their first load.
-    const telemetryOnly =
-      Object.keys(state).length === 1 &&
-      isRecord(state.settings) &&
-      Object.keys(state.settings).length === 1 &&
-      isRecord(state.settings.telemetry)
-    const existingProfile = fileExistedOnLoad && !telemetryOnly
+    const existingProfile = fileExistedOnLoad && !isTelemetryOnlyProfile(state)
+    state = withSidebarSectionsIntro(state, existingProfile, this.runtime)
     for (const key of [
       'tabSwitchKeybindingSeed',
       'searchKeybindingSeed',
@@ -38,8 +52,26 @@ export class LoadedCohortMigrationOperations {
         ...state,
         settings: {
           ...state.settings,
-          [key]: existing === 'pending' || existingProfile ? 'legacy' : 'done'
+          [key]:
+            existing === 'pending' || existingProfile ? 'legacy' : NEW_PROFILE_COHORT_SEEDS[key]
         }
+      }
+    }
+    // Not defaults: a writer that spreads defaults into saved settings would turn existing profiles off.
+    for (const key of EXISTING_PROFILE_ON_COHORT_KEYS) {
+      if (typeof state.settings?.[key] !== 'boolean') {
+        this.runtime.loadNeedsSave = true
+        state = {
+          ...state,
+          settings: { ...state.settings, [key]: existingProfile || NEW_PROFILE_COHORT_SEEDS[key] }
+        }
+      }
+    }
+    if (!fileExistedOnLoad) {
+      state = {
+        ...state,
+        settings: { ...state.settings, ...ONE_SHOT_MIGRATION_MARKERS.settings },
+        ui: { ...state.ui, ...ONE_SHOT_MIGRATION_MARKERS.ui }
       }
     }
     if (state.settings?.claudeCodeThemeSyncOffer === undefined) {
@@ -49,8 +81,8 @@ export class LoadedCohortMigrationOperations {
         ...state,
         settings: {
           ...state.settings,
-          claudeCodeThemeSync: false,
-          claudeCodeThemeSyncOffer: 'pending'
+          claudeCodeThemeSync: NEW_PROFILE_COHORT_SEEDS.claudeCodeThemeSync,
+          claudeCodeThemeSyncOffer: NEW_PROFILE_COHORT_SEEDS.claudeCodeThemeSyncOffer
         }
       }
     }
@@ -66,8 +98,8 @@ export class LoadedCohortMigrationOperations {
     }
     // Persist this decision before later settings changes can alter the apparent audience.
     this.runtime.loadNeedsSave = true
-    if (!isRecord(savedProfile)) {
-      return { version: 1, membership: 'excluded', basis: 'new-profile' }
+    if (!isRecord(savedProfile) || isTelemetryOnlyProfile(savedProfile)) {
+      return NEW_PROFILE_CHAT_UI_LAUNCH_TIP_AUDIENCE
     }
     if (saved !== undefined) {
       // Never rederive a damaged audience record from current settings.
@@ -118,9 +150,109 @@ export class LoadedCohortMigrationOperations {
     return { ...state, settings: { ...state.settings, nativeChatResumeWorkOnRestart: false } }
   }
 
-  migrateTelemetry(state: PersistedState, fileExistedOnLoad: boolean): PersistedState {
+  /** New profiles start on Minimal (v2); existing profiles keep Classic or PR focused (v1) until they opt in. */
+  seedWorktreeCardStyle(state: PersistedState, savedProfile: unknown): PersistedState {
+    if (!isRecord(savedProfile) || isTelemetryOnlyProfile(savedProfile)) {
+      // Why: a new profile starts on Minimal (v2) with no card-style choice, so there is nothing to try or announce.
+      this.runtime.loadNeedsSave = true
+      return {
+        ...state,
+        ui: { ...state.ui, ...NEW_PROFILE_UI_SEEDS }
+      }
+    }
+    const saved = isRecord(savedProfile.settings) ? savedProfile.settings : undefined
+    const missingStyle = typeof saved?.experimentalNewWorktreeCardStyle !== 'boolean'
+    const missingV2 = typeof saved?.experimentalWorktreeCardV2 !== 'boolean'
+    if (!missingStyle && !missingV2) {
+      return state
+    }
+    this.runtime.loadNeedsSave = true
+    return {
+      ...state,
+      settings: {
+        ...state.settings,
+        ...(missingStyle ? { experimentalNewWorktreeCardStyle: false } : {}),
+        ...(missingV2 ? { experimentalWorktreeCardV2: false } : {})
+      }
+    }
+  }
+
+  /** New profiles start with the rail, Activity Center and Plugins on. Keep missing choices off for existing profiles. */
+  keepAppRailAndActivityCenterOffForExistingProfiles(
+    state: PersistedState,
+    savedProfile: unknown
+  ): PersistedState {
+    if (!isRecord(savedProfile) || isTelemetryOnlyProfile(savedProfile)) {
+      return state
+    }
+    const saved = isRecord(savedProfile.settings) ? savedProfile.settings : undefined
+    const keptOff = APP_RAIL_ROLLOUT_KEYS.filter((key) => typeof saved?.[key] !== 'boolean')
+    if (keptOff.length === 0) {
+      return state
+    }
+    this.runtime.loadNeedsSave = true
+    const off = Object.fromEntries(keptOff.map((key) => [key, false]))
+    return { ...state, settings: { ...state.settings, ...off } }
+  }
+
+  /** The sidebar Mobile item starts hidden for new profiles; profiles saved before without a choice keep it shown. */
+  keepMobileButtonForExistingProfiles(
+    state: PersistedState,
+    savedProfile: unknown
+  ): PersistedState {
+    if (!isRecord(savedProfile) || isTelemetryOnlyProfile(savedProfile)) {
+      return state
+    }
+    const saved = isRecord(savedProfile.settings) ? savedProfile.settings : undefined
+    if (typeof saved?.showMobileButton === 'boolean') {
+      return state
+    }
+    this.runtime.loadNeedsSave = true
+    return { ...state, settings: { ...state.settings, showMobileButton: true } }
+  }
+
+  /** Orca chats follow a deleted workspace on new profiles; saved ones keep the older combined switch's choice. */
+  seedDeleteOrcaChatsWithWorkspace(state: PersistedState, savedProfile: unknown): PersistedState {
+    const saved =
+      isRecord(savedProfile) && isRecord(savedProfile.settings) ? savedProfile.settings : undefined
+    const combined = saved?.deleteChatHistoryWithWorkspace === true
+    if (typeof saved?.deleteOrcaChatsWithWorkspace === 'boolean') {
+      const both =
+        saved.deleteOrcaChatsWithWorkspace && saved.deleteAgentTranscriptsWithWorkspace === true
+      // A combined switch that no longer says "both on" was changed by an older build since.
+      if (combined === both) {
+        return state
+      }
+      this.runtime.loadNeedsSave = true
+      return {
+        ...state,
+        settings: {
+          ...state.settings,
+          deleteOrcaChatsWithWorkspace: combined,
+          deleteAgentTranscriptsWithWorkspace: combined
+        }
+      }
+    }
+    const fresh = !isRecord(savedProfile) || isTelemetryOnlyProfile(savedProfile)
+    this.runtime.loadNeedsSave = true
+    return {
+      ...state,
+      settings: {
+        ...state.settings,
+        deleteOrcaChatsWithWorkspace: fresh || combined,
+        deleteAgentTranscriptsWithWorkspace: combined,
+        deleteChatHistoryWithWorkspace: combined
+      }
+    }
+  }
+
+  migrateTelemetry(
+    state: PersistedState,
+    fileExistedOnLoad: boolean,
+    assignOnboardingAgentSurfaceCohort?: () => OnboardingAgentSurfaceCohort
+  ): PersistedState {
     return this.seedMilestoneInstallCohort(
-      this.migrateTelemetryIdentity(state, fileExistedOnLoad),
+      this.migrateTelemetryIdentity(state, fileExistedOnLoad, assignOnboardingAgentSurfaceCohort),
       fileExistedOnLoad
     )
   }
@@ -152,14 +284,18 @@ export class LoadedCohortMigrationOperations {
 
   private migrateTelemetryIdentity(
     state: PersistedState,
-    fileExistedOnLoad: boolean
+    fileExistedOnLoad: boolean,
+    assignOnboardingAgentSurfaceCohort?: () => OnboardingAgentSurfaceCohort
   ): PersistedState {
     const existing = state.settings?.telemetry
+    const installId = existing?.installId
+    const validId = isTelemetryInstallId(installId)
+    const inherited = parseOnboardingAgentSurfaceCohort(existing?.onboardingAgentSurfaceCohort)
     // Partial telemetry blocks still require migration unless all invariants hold.
     if (
       typeof existing?.existedBeforeTelemetryRelease === 'boolean' &&
-      typeof existing.installId === 'string' &&
-      existing.installId.length > 0 &&
+      validId &&
+      existing.onboardingAgentSurfaceCohort === inherited &&
       (existing.optedIn === true || existing.optedIn === false || existing.optedIn === null)
     ) {
       return state
@@ -183,16 +319,14 @@ export class LoadedCohortMigrationOperations {
               : resolvedExistedBefore
                 ? null
                 : true,
-          installId:
-            typeof existing?.installId === 'string' && existing.installId.length > 0
-              ? existing.installId
-              : randomUUID()
+          installId: validId ? installId : randomUUID(),
+          onboardingAgentSurfaceCohort: validId
+            ? inherited
+            : fileExistedOnLoad
+              ? undefined
+              : assignOnboardingAgentSurfaceCohort?.()
         }
       }
     }
   }
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
