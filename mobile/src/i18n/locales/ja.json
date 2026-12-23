@@ -1720,6 +1720,9 @@
       "waitingOnCommands_other": "コマンド {{count}} 件の完了待ち",
       "waitingOnTasks_one": "バックグラウンドタスク {{count}} 件の完了待ち",
       "waitingOnTasks_other": "バックグラウンドタスク {{count}} 件の完了待ち"
+    },
+    "question": {
+      "openInItems": "「アイテム」で開く"
     }
   },
   "common": {
