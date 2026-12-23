@@ -35,6 +35,9 @@ export function unreadableRelayedDevicesMessage(audience: RelayedClientAudience)
     : 'This computer cannot read its paired phones right now.'
 }
 
+const FIRST_CHECK_RETRY_MS = 2_000
+const MAX_CHECK_RETRY_MS = 5 * 60_000
+
 /** Each server's delegated phone grants, synced once per fence and shared by racing phones.
  *  A phone dropped here reaches every server that may hold it: now if in contact, else on return. */
 export class DelegatedPhoneGrantCache {
@@ -44,6 +47,12 @@ export class DelegatedPhoneGrantCache {
   // One revocation check runs per server; a trigger during it runs it once more after.
   private readonly checking = new Set<string>()
   private readonly checkAgain = new Set<string>()
+  // A check that failed while its server stayed in contact: no contact change will run it again.
+  private readonly checkRetries = new Map<
+    string,
+    { delayMs: number; timer: ReturnType<typeof setTimeout> }
+  >()
+  private disposed = false
   private readonly stopContactWatch: () => void
 
   constructor(
@@ -77,12 +86,18 @@ export class DelegatedPhoneGrantCache {
   delete(environmentId: string): void {
     this.entries.delete(environmentId)
     this.inContact.delete(environmentId)
+    this.clearCheckRetry(environmentId)
   }
 
   dispose(): void {
+    this.disposed = true
     this.stopContactWatch()
     this.entries.clear()
     this.inContact.clear()
+    for (const { timer } of this.checkRetries.values()) {
+      clearTimeout(timer)
+    }
+    this.checkRetries.clear()
   }
 
   /** Paired phones changed (or became readable): servers that may still hold a dropped phone get
@@ -157,9 +172,11 @@ export class DelegatedPhoneGrantCache {
   }
 
   private async runChecks(environmentId: string): Promise<void> {
+    let failed = false
     try {
       do {
         this.checkAgain.delete(environmentId)
+        failed = false
         try {
           if (await this.needsSync(environmentId)) {
             const host = await this.hosts.resolve(environmentId)
@@ -170,6 +187,7 @@ export class DelegatedPhoneGrantCache {
           }
         } catch {
           // Unreachable: the server stays recorded, so its return or the next change retries.
+          failed = true
         }
       } while (this.checkAgain.has(environmentId))
     } finally {
@@ -177,6 +195,31 @@ export class DelegatedPhoneGrantCache {
       this.checking.delete(environmentId)
       this.checkAgain.delete(environmentId)
     }
+    this.retryFailedCheck(environmentId, failed)
+  }
+
+  // Why: a server that refused the list yet stays in contact (it could not save the revocation)
+  // publishes no return, so a phone dropped here would stay accepted there until something else syncs.
+  private retryFailedCheck(environmentId: string, failed: boolean): void {
+    const delayMs = this.checkRetries.get(environmentId)?.delayMs ?? 0
+    this.clearCheckRetry(environmentId)
+    if (!failed || this.disposed || this.inContact.get(environmentId) !== true) {
+      return
+    }
+    const nextMs = Math.min(Math.max(FIRST_CHECK_RETRY_MS, delayMs * 2), MAX_CHECK_RETRY_MS)
+    const timer = setTimeout(() => {
+      // Kept until the retried check ends, so a repeated failure backs off further.
+      if (this.checkRetries.get(environmentId)?.timer === timer) {
+        this.check(environmentId)
+      }
+    }, nextMs)
+    timer.unref?.()
+    this.checkRetries.set(environmentId, { delayMs: nextMs, timer })
+  }
+
+  private clearCheckRetry(environmentId: string): void {
+    clearTimeout(this.checkRetries.get(environmentId)?.timer)
+    this.checkRetries.delete(environmentId)
   }
 
   private sync(host: MobileDesktopRelayHost): Promise<DelegatedPhoneGrants> {

@@ -14,7 +14,7 @@ export class RelayedPhoneServers {
 
   constructor(userDataPath: string) {
     this.path = join(userDataPath, FILE_NAME)
-    this.ids = readIds(this.path)
+    this.ids = readRelayedPhoneServerIds(userDataPath).catch(() => new Set<string>())
   }
 
   async has(environmentId: string): Promise<boolean> {
@@ -76,13 +76,22 @@ export class RelayedPhoneServers {
   }
 }
 
-async function readIds(path: string): Promise<ReadonlySet<string>> {
+/** The record as last written: a write is one rename, so a reader never sees half of it.
+ *  Rejects when it can't be read; a file never written records no server. */
+export async function readRelayedPhoneServerIds(
+  userDataPath: string
+): Promise<ReadonlySet<string>> {
+  let text: string
   try {
-    const parsed: unknown = JSON.parse(await readFile(path, 'utf8'))
-    return new Set(
-      Array.isArray(parsed) ? parsed.filter((id): id is string => typeof id === 'string') : []
-    )
-  } catch {
-    return new Set()
+    text = await readFile(join(userDataPath, FILE_NAME), 'utf8')
+  } catch (error) {
+    if (error instanceof Error && 'code' in error && error.code === 'ENOENT') {
+      return new Set()
+    }
+    throw error
   }
+  const parsed: unknown = JSON.parse(text)
+  return new Set(
+    Array.isArray(parsed) ? parsed.filter((id): id is string => typeof id === 'string') : []
+  )
 }

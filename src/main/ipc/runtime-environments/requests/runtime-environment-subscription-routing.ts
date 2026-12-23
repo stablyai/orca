@@ -28,6 +28,7 @@ import {
 } from './runtime-environment-support-routing'
 import { pairedDesktopInstanceId } from '../connections/paired-desktop-instance-id'
 import { prepareSharedHostOutboundParams } from '../shared-host-folder-scope'
+import { bindExactEnvironmentLookups } from '../../../../shared/remote-runtime/host-store/runtime-environment-exact-lookups'
 
 const DEFAULT_REMOTE_RUNTIME_TIMEOUT_MS = 15_000
 // A browser pane on a host's page or dev server is use the host's idle probes cannot see. A
@@ -238,10 +239,10 @@ export async function subscribeRuntimeEnvironment(
     environment.id,
     method,
     rawParams,
-    (complete) => {
+    bindExactEnvironmentLookups((complete: () => void) => {
       completeTimed = complete
       return connect()
-    },
+    }),
     (handle) => handle.close(),
     signal
   )
