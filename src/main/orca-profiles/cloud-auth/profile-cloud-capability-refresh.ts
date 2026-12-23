@@ -18,7 +18,8 @@ export async function refreshCurrentOrcaProfileAuth(
   userDataPath: string
 ): Promise<RefreshCurrentOrcaProfileAuthResult> {
   const active = ensureActiveOrcaProfile(userDataPath)
-  const auth = () => getOrcaProfileAuthStatusFromProfile(active, userDataPath)
+  const auth = () =>
+    getOrcaProfileAuthStatusFromProfile(ensureActiveOrcaProfile(userDataPath), userDataPath)
   if (!active.profile.cloud) {
     return { status: 'local', auth: auth() }
   }
@@ -46,6 +47,13 @@ export async function refreshCurrentOrcaProfileAuth(
       active,
       userDataPath,
       async (session) => {
+        if (
+          session.identity &&
+          (session.identity.userId !== cloud.userId ||
+            session.identity.cloudProfileId !== cloud.cloudProfileId)
+        ) {
+          throw new Error('orca_cloud_identity_changed_during_capability_refresh')
+        }
         // Take the ticket after refresh because refreshing may relink the session.
         ticket = takeCloudSessionTicket(active.profile.id, userDataPath)
         return { session, refresh: await refreshOrcaCloudCapabilities(configState.config, session) }
@@ -76,10 +84,7 @@ export async function refreshCurrentOrcaProfileAuth(
     }
     return {
       status: 'refreshed',
-      auth: getOrcaProfileAuthStatusFromProfile(
-        ensureActiveOrcaProfile(userDataPath),
-        userDataPath
-      ),
+      auth: auth(),
       activeProfileId: list.activeProfileId,
       profiles: list.profiles
     }

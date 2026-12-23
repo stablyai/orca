@@ -1,16 +1,15 @@
 import { finished } from 'node:stream/promises'
 import type { StructuredAgentSessionEventSink } from '../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-event-sink'
-import {
+import type {
   openClaudeStreamJsonConnection,
-  type ClaudeStreamJsonConnection,
-  type ClaudeStreamJsonConnectionHandlers,
-  type ClaudeStreamJsonLaunch
+  ClaudeStreamJsonConnection,
+  ClaudeStreamJsonConnectionHandlers,
+  ClaudeStreamJsonLaunch
 } from '../claude-stream-json-connection'
 import { launchRelayedProviderProcess } from '../../provider-relay/app-provider-relays'
 import { traceRelayFallback } from '../../provider-relay/provider-relay-route'
 import { CLAUDE_RELAY_WORK_MARKERS, claudeRelayAttachTaskIds } from './claude-relay-markers'
-import { ClaudeKeptAgentResponder } from './claude-kept-agent-responder'
-import { ClaudeKeptAgentQuery } from './claude-kept-agent-query'
+import type { ClaudeKeptAgentQuery } from './claude-kept-agent-query'
 import type { SDKUserMessage } from '@anthropic-ai/claude-agent-sdk'
 import {
   claudeUnwrittenUserMessageError,
@@ -53,9 +52,9 @@ export function keptClaudeAgentRelay(
   return isKeptConnection(connection) ? connection.kept : null
 }
 
-/** The one note a chat shows when its kept agent couldn't take a message and a new one did; every
- *  message that agent turned away shares it. */
-export function noteKeptClaudeAgentReplaced(session: {
+/** The one note a chat shows when its agent (kept or faulted) couldn't take a message and a new one
+ *  did; every message that agent turned away shares it. */
+export function noteClaudeAgentReplaced(session: {
   events: StructuredAgentSessionEventSink | undefined
   acquisitionGeneration: string
 }): void {
@@ -103,7 +102,7 @@ function keptInitialization(line: string | null): unknown {
  */
 export function claudeChatConnectionOpener(
   chatKey: string,
-  open: typeof openClaudeStreamJsonConnection = openClaudeStreamJsonConnection,
+  open?: typeof openClaudeStreamJsonConnection,
   /** App-bound grants and ephemeral runs end with this app, outside the daemon. */
   {
     appBoundGrants,
@@ -123,7 +122,10 @@ export function claudeChatConnectionOpener(
   return async (launch, handlers) =>
     // A kept agent is reattached whatever this launch's grants: it carries the ones it started with.
     (await openKeptClaudeAgentConnection(chatKey, launch, handlers, appBound)) ??
-    open(appBound ? launch : { ...launch, relayChatKey: chatKey }, handlers)
+    (open ?? (await import('../claude-stream-json-connection')).openClaudeStreamJsonConnection)(
+      appBound ? launch : { ...launch, relayChatKey: chatKey },
+      handlers
+    )
 }
 
 /** The agent had already ended, or the daemon answered with a refusal; a lost reply proves nothing. */
@@ -153,6 +155,11 @@ export async function openKeptClaudeAgentConnection(
   appBound?: true
 ): Promise<ClaudeKeptAgentConnection | null> {
   let query: ClaudeKeptAgentQuery | null = null
+  // Loaded before reattaching, so a failed load cannot strand the reattached agent.
+  const [{ ClaudeKeptAgentQuery: KeptQuery }, { ClaudeKeptAgentResponder }] = await Promise.all([
+    import('./claude-kept-agent-query'),
+    import('./claude-kept-agent-responder')
+  ])
   // Reattach only: nothing is spawned, so the command is never run.
   const kept = { command: launch.pathToClaudeCodeExecutable, args: [], cwd: launch.cwd }
   const relayed = await launchRelayedProviderProcess(kept, {
@@ -196,7 +203,7 @@ export async function openKeptClaudeAgentConnection(
   }
   child.stdin.on('error', inputBroke)
   const initialization = keptInitialization(child.initializeLine)
-  const keptQuery = new ClaudeKeptAgentQuery(write, initialization)
+  const keptQuery = new KeptQuery(write, initialization)
   query = keptQuery
   const responder = new ClaudeKeptAgentResponder(handlers, launch.options.hooks, (line) => {
     void write(line).catch(inputBroke)

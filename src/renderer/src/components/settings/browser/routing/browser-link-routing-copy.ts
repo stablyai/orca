@@ -21,12 +21,12 @@ export function getBrowserLinkRoutingDescription(
   if (modifierInverts) {
     return t(
       'auto.components.settings.BrowserLinkRoutingSetting.descriptionBase',
-      'Open http(s) links from anywhere in Orca in its built-in browser. Sign-in pages still open in your system browser.'
+      'Open web links in Orca. Sign-in pages still use your system browser.'
     )
   }
   return t(
     'auto.components.settings.BrowserLinkRoutingSetting.description',
-    'Open http(s) links from anywhere in Orca in its built-in browser. Sign-in pages and {{shortcut}} always use your system browser.',
+    'Open web links in Orca. Sign-in pages and {{shortcut}} use your system browser.',
     { shortcut: getBrowserLinkRoutingShortcutLabel(platform, t) }
   )
 }
@@ -62,12 +62,12 @@ export function getLinkRoutingModifierDescription(
   return openLinksInApp
     ? t(
         'auto.components.settings.BrowserLinkRoutingModifierSetting.descriptionSystem',
-        'Links open in Orca, so {{chord}}+click sends one to your system browser instead.',
+        'Use {{chord}}+click to open a link in your system browser.',
         { chord }
       )
     : t(
         'auto.components.settings.BrowserLinkRoutingModifierSetting.descriptionOrca',
-        "Links open in your system browser. When enabled, {{chord}}+click opens one in Orca's built-in browser instead.",
+        'Use {{chord}}+click to open a link in Orca instead of your system browser.',
         { chord }
       )
 }
@@ -82,7 +82,7 @@ function getLinkRoutingBackgroundTitle(t: Translate = translate): string {
 function getLinkRoutingBackgroundDescription(t: Translate = translate): string {
   return t(
     'auto.components.settings.BrowserLinkRoutingBackgroundSetting.description',
-    'Links from the terminal, chat, and markdown join the browser without taking focus from where you clicked.'
+    'Open links from terminals, chats and Markdown without moving focus.'
   )
 }
 
@@ -118,6 +118,48 @@ export function getLinkRoutingBackgroundSearchEntry(t?: Translate): SettingsSear
       ...translateSearchKeyword(
         'auto.components.settings.browser.search.linkRoutingBackground.tab',
         'tab',
+        undefined,
+        t
+      )
+    ]
+  }
+}
+
+export function getLinkPlacementSearchEntry(t: Translate = translate): SettingsSearchEntry {
+  return {
+    title: t('auto.components.settings.BrowserLinkPlacementSetting.title', 'Open links as'),
+    description: t(
+      'auto.components.settings.BrowserLinkPlacementSetting.description',
+      'Split opens beside the current pane. Tab opens inside it.'
+    ),
+    keywords: [
+      ...translateSearchKeyword(
+        'auto.components.settings.browser.search.2d2d995c58',
+        'browser',
+        undefined,
+        t
+      ),
+      ...translateSearchKeyword(
+        'auto.components.settings.browser.search.bea27bac4b',
+        'links',
+        undefined,
+        t
+      ),
+      ...translateSearchKeyword(
+        'auto.components.settings.browser.search.linkPlacement.split',
+        'split',
+        undefined,
+        t
+      ),
+      ...translateSearchKeyword(
+        'auto.components.settings.browser.search.linkRoutingBackground.tab',
+        'tab',
+        undefined,
+        t
+      ),
+      ...translateSearchKeyword(
+        'auto.components.settings.browser.search.linkPlacement.group',
+        'group',
         undefined,
         t
       )

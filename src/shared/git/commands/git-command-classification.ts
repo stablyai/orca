@@ -9,6 +9,8 @@ const ALWAYS_READ_SUBCOMMANDS = new Set([
   'check-ignore',
   'describe',
   'diff',
+  'diff-files',
+  'diff-index',
   'diff-tree',
   'for-each-ref',
   'log',
@@ -16,6 +18,7 @@ const ALWAYS_READ_SUBCOMMANDS = new Set([
   'ls-tree',
   'merge-base',
   'name-rev',
+  'patch-id',
   'rev-list',
   'rev-parse',
   'show',
@@ -74,13 +77,14 @@ function hasBranchMutationFlag(args: readonly string[]): boolean {
 
 // Match actions only at the first non-flag argument; worktree remove list may delete a worktree named list.
 const READ_ACTION_SUBCOMMANDS: Record<string, ReadonlySet<string>> = {
+  reflog: new Set(['show']),
   remote: new Set(['get-url']),
   submodule: new Set(['status']),
   worktree: new Set(['list'])
 }
 
-// Subcommands whose action-less form only lists (`git remote`, `git submodule`).
-const BARE_FORM_IS_READ = new Set(['remote', 'submodule'])
+// Subcommands whose action-less form only lists (`git reflog`, `git remote`, `git submodule`).
+const BARE_FORM_IS_READ = new Set(['reflog', 'remote', 'submodule'])
 
 export const GIT_GLOBAL_OPTIONS_WITH_VALUE: ReadonlySet<string> = new Set([
   '-c',
@@ -178,7 +182,8 @@ function positionalAction(args: readonly string[], subcommandIndex: number): str
 export function classifyGitCommand(args: readonly string[]): GitCommandClass {
   const subcommandIndex = findGitSubcommandIndex(args)
   if (subcommandIndex === -1) {
-    return 'other'
+    // Options-only invocations (`git --version`, `git --exec-path`) cannot touch refs or the worktree.
+    return 'read'
   }
   const subcommand = args[subcommandIndex]
   if (NETWORK_SUBCOMMANDS.has(subcommand)) {

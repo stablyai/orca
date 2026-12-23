@@ -7,8 +7,9 @@ import {
 } from '@/store/plugins/syntax/plugin-syntax-packs'
 import { syntaxFilePath } from './plugin-syntax-editor-options'
 import { acquirePluginSyntaxLanguage } from './plugin-syntax-runtime'
-import { PLUGIN_SYNTAX_TOKEN_TYPES, encodePluginSyntaxTokens } from './plugin-syntax-token-legend'
-import { PIERRE_RANGE_TOKEN_TYPES, pierreRangeTokens } from './pierre-range-tokens'
+import { encodePluginSyntaxTokens } from './plugin-syntax-token-legend'
+import { SYNTAX_OVERLAY_TOKEN_TYPES } from './pierre-range-legend'
+import { pierreRangeTokens } from './pierre-range-tokens'
 
 type Model = Monaco.editor.ITextModel
 type PluginResult = { version: number; key: string; data: Uint32Array }
@@ -65,12 +66,10 @@ async function pluginRangeTokens(
 
 /** Paint through Monaco's range API while retaining the core language's editing services. */
 export function registerSyntaxOverlays(monaco: Pick<typeof Monaco, 'languages' | 'editor'>): void {
-  const tokenTypes = [...PLUGIN_SYNTAX_TOKEN_TYPES, ...PIERRE_RANGE_TOKEN_TYPES]
-  const legend = new Map(tokenTypes.map((name, index) => [name, index]))
   monaco.languages.registerDocumentRangeSemanticTokensProvider(
     [...PLUGIN_PROTECTED_CORE_LANGUAGES],
     {
-      getLegend: () => ({ tokenTypes, tokenModifiers: [] }),
+      getLegend: () => ({ tokenTypes: SYNTAX_OVERLAY_TOKEN_TYPES, tokenModifiers: [] }),
       onDidChange: (notify) => ({
         dispose: usePluginSyntaxStore.subscribe((state, previous) => {
           if (state.entries !== previous.entries) {
@@ -79,13 +78,19 @@ export function registerSyntaxOverlays(monaco: Pick<typeof Monaco, 'languages' |
         })
       }),
       async provideDocumentRangeSemanticTokens(model, range, token) {
+        const version = model.getVersionId()
         const path = syntaxFilePath(model)
+        const stale = (): boolean =>
+          token.isCancellationRequested ||
+          model.isDisposed() ||
+          model.getVersionId() !== version ||
+          syntaxFilePath(model) !== path
         const plugin = await pluginRangeTokens(model, path, range, token)
-        if (token.isCancellationRequested || model.isDisposed()) {
+        if (stale()) {
           return null
         }
-        const data = plugin ?? (await pierreRangeTokens(monaco, model, path, range, token, legend))
-        return { data: data ? encodePluginSyntaxTokens(data) : new Uint32Array() }
+        const data = plugin ?? (await pierreRangeTokens(monaco, model, path, range, token))
+        return stale() ? null : { data: data ? encodePluginSyntaxTokens(data) : new Uint32Array() }
       }
     }
   )

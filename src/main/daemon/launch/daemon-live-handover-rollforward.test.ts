@@ -12,6 +12,7 @@ import { createPtySubprocess } from '../pty-subprocess/pty-subprocess'
 import { DaemonServer } from '../server/daemon-server'
 import { HandoverImportReceiptCache } from '../server/daemon-handover-receipt-cache'
 import { DaemonClient } from '../transport/client/daemon-client'
+import { RUST_PTY_HANDOVER_PROTOCOL_VERSION } from '../protocol/daemon-protocol-version'
 import * as daemonLiveHandoverGate from './daemon-live-handover-gate'
 import { tryCrossProtocolDaemonHandover } from './daemon-live-handover'
 
@@ -37,22 +38,24 @@ describe.skipIf(process.platform === 'win32')(
       tempDirs.push(dir)
       configureDetachedRustPtyHost(dir)
 
-      const sock69 = join(dir, 'daemon-v69.sock')
-      const tok69 = join(dir, 'daemon-v69.token')
-      const pid69 = join(dir, 'daemon-v69.pid')
-      const sock70 = join(dir, 'daemon-v70.sock')
-      const tok70 = join(dir, 'daemon-v70.token')
+      const handoverV = RUST_PTY_HANDOVER_PROTOCOL_VERSION
+      const nextV = RUST_PTY_HANDOVER_PROTOCOL_VERSION + 1
+      const sock69 = join(dir, `daemon-v${handoverV}.sock`)
+      const tok69 = join(dir, `daemon-v${handoverV}.token`)
+      const pid69 = join(dir, `daemon-v${handoverV}.pid`)
+      const sock70 = join(dir, `daemon-v${nextV}.sock`)
+      const tok70 = join(dir, `daemon-v${nextV}.token`)
 
       const daemonA = new DaemonServer({
         socketPath: sock69,
         tokenPath: tok69,
-        protocolVersion: 69,
+        protocolVersion: handoverV,
         spawnSubprocess: (opts) => createPtySubprocess(opts)
       })
       const daemonC = new DaemonServer({
         socketPath: sock70,
         tokenPath: tok70,
-        protocolVersion: 70,
+        protocolVersion: nextV,
         spawnSubprocess: (opts) => createPtySubprocess(opts)
       })
       await daemonA.start()
@@ -88,7 +91,7 @@ describe.skipIf(process.platform === 'win32')(
         const clientA = new DaemonClient({
           socketPath: sock69,
           tokenPath: tok69,
-          protocolVersion: 69
+          protocolVersion: handoverV
         })
         await clientA.ensureConnectedWithin(3_000)
         const created = await clientA.request<{ pid: number; incarnationId: string }>(
@@ -124,17 +127,22 @@ describe.skipIf(process.platform === 'win32')(
         clientA.disconnect()
 
         const migrated = await tryCrossProtocolDaemonHandover({
-          legacy: { protocolVersion: 69, socketPath: sock69, tokenPath: tok69, pidPath: pid69 },
-          current: { protocolVersion: 70, socketPath: sock70, tokenPath: tok70 }
+          legacy: {
+            protocolVersion: handoverV,
+            socketPath: sock69,
+            tokenPath: tok69,
+            pidPath: pid69
+          },
+          current: { protocolVersion: nextV, socketPath: sock70, tokenPath: tok70 }
         })
-        expect(migrated).toBe(false)
+        expect(migrated).toBe('skipped')
         expect(daemonA.host.listSessions()).toHaveLength(1)
         expect(daemonC.host.listSessions()).toHaveLength(0)
 
         const verifyA = new DaemonClient({
           socketPath: sock69,
           tokenPath: tok69,
-          protocolVersion: 69
+          protocolVersion: handoverV
         })
         await verifyA.ensureConnectedWithin(3_000)
         let verifyOut = ''
@@ -190,24 +198,36 @@ describe.skipIf(process.platform === 'win32')(
       }
       const dir = await mkdtemp(join(tmpdir(), 'orca-daemon-ho-postclaim-'))
       tempDirs.push(dir)
-      configureDetachedRustPtyHost(dir)
+      let ownershipChecked = false
+      let retired = false
+      configureDetachedRustPtyHost(dir, {
+        isOwnedByAnotherDaemon: async () => {
+          ownershipChecked = true
+          return false
+        }
+      })
 
-      const sock69 = join(dir, 'daemon-v69.sock')
-      const tok69 = join(dir, 'daemon-v69.token')
-      const pid69 = join(dir, 'daemon-v69.pid')
-      const sock70 = join(dir, 'daemon-v70.sock')
-      const tok70 = join(dir, 'daemon-v70.token')
+      const handoverV = RUST_PTY_HANDOVER_PROTOCOL_VERSION
+      const nextV = RUST_PTY_HANDOVER_PROTOCOL_VERSION + 1
+      const sock69 = join(dir, `daemon-v${handoverV}.sock`)
+      const tok69 = join(dir, `daemon-v${handoverV}.token`)
+      const pid69 = join(dir, `daemon-v${handoverV}.pid`)
+      const sock70 = join(dir, `daemon-v${nextV}.sock`)
+      const tok70 = join(dir, `daemon-v${nextV}.token`)
 
       const daemonA = new DaemonServer({
         socketPath: sock69,
         tokenPath: tok69,
-        protocolVersion: 69,
+        protocolVersion: handoverV,
+        onRpcShutdown: () => {
+          retired = true
+        },
         spawnSubprocess: (opts) => createPtySubprocess(opts)
       })
       const daemonC = new DaemonServer({
         socketPath: sock70,
         tokenPath: tok70,
-        protocolVersion: 70,
+        protocolVersion: nextV,
         spawnSubprocess: (opts) => createPtySubprocess(opts)
       })
       await daemonA.start()
@@ -225,6 +245,13 @@ describe.skipIf(process.platform === 'win32')(
       const requestSpy = vi
         .spyOn(DaemonClient.prototype, 'request')
         .mockImplementation(async function (this: DaemonClient, type, payload, timeoutMs, signal) {
+          if (type === 'completeHandoverRetirement') {
+            // Lose the request before delivery and replace the published identity.
+            await writeFile(pid69, 'replacement')
+            await writeFile(tok69, 'replacement')
+            vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+            throw new Error('retirement request lost')
+          }
           const result = await originalRequest.call(this, type, payload, timeoutMs, signal)
           if (
             type === 'exportHandoverState' &&
@@ -288,7 +315,7 @@ describe.skipIf(process.platform === 'win32')(
         const clientA = new DaemonClient({
           socketPath: sock69,
           tokenPath: tok69,
-          protocolVersion: 69
+          protocolVersion: handoverV
         })
         await clientA.ensureConnectedWithin(3_000)
 
@@ -347,10 +374,21 @@ describe.skipIf(process.platform === 'win32')(
         clientA.disconnect()
 
         const migrated = await tryCrossProtocolDaemonHandover({
-          legacy: { protocolVersion: 69, socketPath: sock69, tokenPath: tok69, pidPath: pid69 },
-          current: { protocolVersion: 70, socketPath: sock70, tokenPath: tok70 }
+          legacy: {
+            protocolVersion: handoverV,
+            socketPath: sock69,
+            tokenPath: tok69,
+            pidPath: pid69
+          },
+          current: { protocolVersion: nextV, socketPath: sock70, tokenPath: tok70 }
         })
-        expect(migrated).toBe(true)
+        expect(migrated).toBe('unknown')
+        await vi.waitFor(() => expect(ownershipChecked).toBe(true))
+        await vi.advanceTimersByTimeAsync(22_000)
+        vi.useRealTimers()
+        await vi.waitFor(() => expect(retired).toBe(true))
+        expect(await readFile(pid69, 'utf8')).toBe('replacement')
+        expect(await readFile(tok69, 'utf8')).toBe('replacement')
         expect(resumeCalls).toBe(2)
         expect(claimCalls).toBe(1)
         expect(daemonA.host.listSessions()).toHaveLength(0)
@@ -358,7 +396,7 @@ describe.skipIf(process.platform === 'win32')(
         const clientC = new DaemonClient({
           socketPath: sock70,
           tokenPath: tok70,
-          protocolVersion: 70
+          protocolVersion: nextV
         })
         await clientC.ensureConnectedWithin(3_000)
 
@@ -451,6 +489,7 @@ describe.skipIf(process.platform === 'win32')(
         await clientC.request('kill', { sessionId: 'sess-bad-output' })
         clientC.disconnect()
       } finally {
+        vi.useRealTimers()
         connectSpy.mockRestore()
         resumeSpy.mockRestore()
         requestSpy.mockRestore()

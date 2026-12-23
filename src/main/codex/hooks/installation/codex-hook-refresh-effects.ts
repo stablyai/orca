@@ -1,6 +1,9 @@
 import type { CodexHookPassEffects } from './codex-hook-install-effects'
 import { createManagedCommandMatcher } from '../../../agent-hooks/installation/commands/managed-hook-command-matching'
-import { readHooksJson } from '../../../agent-hooks/installation/configuration/hooks-json-read'
+import {
+  hooksJsonErrorStatus,
+  readHooksJsonWithRaw
+} from '../../../agent-hooks/installation/configuration/hooks-json-read'
 import { syncSystemConfigIntoManagedCodexHome } from '../../configuration/settings/codex-config-mirror'
 import { upsertHookTrustEntries } from '../../trust/toml/config-toml-trust'
 import {
@@ -13,6 +16,7 @@ import { removeStaleRuntimeHookTrustEntries } from '../../trust/hooks/codex-hook
 import { getRuntimeHooksWithSystemUserHooks } from '../../trust/hooks/codex-hook-user-mirroring'
 import { getSystemCodexHomePath } from '../../configuration/homes/codex-home-paths'
 import {
+  invalidateCodexRuntimeHookTrustProvenance,
   promoteCodexRuntimeHookApprovalsToSystem,
   snapshotCodexRuntimeHookTrustProvenance
 } from '../../trust/hooks/hook-trust-promotion'
@@ -24,19 +28,18 @@ export function writeCodexRuntimeUserHookRefreshEffects(
   const configPath = getConfigPath(runtimeHomePath)
   // Save in-Orca approvals before rewriting the runtime positions they are keyed against.
   let complete = promoteCodexRuntimeHookApprovalsToSystem(runtimeHomePath)
-  const config = readHooksJson(configPath)
+  const { config, unparsable } = readHooksJsonWithRaw(configPath)
   if (!config) {
     // Malformed runtime hooks must not prevent legacy cleanup during disabled launch prep.
     return {
       kind: 'status',
       cleanupFirst: true,
-      status: {
-        agent: 'codex',
-        state: 'error',
+      status: hooksJsonErrorStatus(
+        'codex',
         configPath,
-        managedHooksPresent: false,
-        detail: 'Could not parse Codex hooks.json'
-      }
+        'Could not parse Codex hooks.json',
+        unparsable
+      )
     }
   }
 
@@ -55,6 +58,7 @@ export function writeCodexRuntimeUserHookRefreshEffects(
     }
   }
   config.hooks = hookPlan.hooks
+  invalidateCodexRuntimeHookTrustProvenance(runtimeHomePath)
   writeCodexHooksJson(configPath, hookPlan.hooks)
 
   try {

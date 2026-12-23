@@ -1,4 +1,5 @@
 // A host's turn ends, told to its turn context: each reply once final, each end once its work settles.
+import type { AgentSessionBotContextKeys } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { AgentJournalPlainStatusItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { StructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import {
@@ -8,28 +9,42 @@ import {
 
 export function subscribeTurnContextFeeds(
   host: Pick<StructuredAgentSessionHost, 'subscribeTurnCompletions' | 'journalReads'>,
-  turnContext: Pick<StructuredAgentSessionTurnContext, 'turnEnded' | 'turnReplied'> | undefined,
+  turnContext:
+    | Pick<StructuredAgentSessionTurnContext, 'turnEnded' | 'turnReplied' | 'turnRunning'>
+    | undefined,
   writeNote: (
     sessionId: string,
     clientMessageId: string,
     body: AgentJournalPlainStatusItem
-  ) => Promise<void>
+  ) => Promise<void>,
+  recordBotContextKeys?: (sessionId: string, keys: AgentSessionBotContextKeys) => void
 ): void {
   const turnItemsReader = (sessionId: string, turnId: string) => async (since: number | null) =>
     readTurnEndedItems(await host.journalReads(sessionId), turnId, since)
   const turnEnded = turnContext?.turnEnded
-  if (turnEnded) {
+  const turnRunning = turnContext?.turnRunning
+  if (turnEnded || turnRunning) {
     host.subscribeTurnCompletions({
       id: 'host-turn-context',
+      ...(turnRunning
+        ? {
+            onObserved: (sessionId, running) => {
+              if (running) {
+                turnRunning(sessionId)
+              }
+            }
+          }
+        : {}),
       emit: (event) => {
-        if (event.type === 'completion') {
-          const { sessionId, turnId, outcome } = event.completion
+        if (turnEnded && event.type === 'completion') {
+          const { sessionId, turnId, outcome, awaitingUser } = event.completion
           turnEnded(
             sessionId,
             turnId,
             turnItemsReader(sessionId, turnId),
             (clientMessageId, body) => writeNote(sessionId, clientMessageId, body),
-            { outcome }
+            { outcome, awaitingUser },
+            recordBotContextKeys ? (keys) => recordBotContextKeys(sessionId, keys) : undefined
           )
         }
       }

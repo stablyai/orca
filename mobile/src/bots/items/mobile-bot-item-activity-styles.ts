@@ -1,5 +1,5 @@
 import { LIST_ROW_PADDING } from '../../components/list/ListGroup'
-import { radii, spacing, typography } from '../../theme/mobile-theme'
+import { radii, spacing, type, typography } from '../../theme/mobile-theme'
 import { themedStyleSheet } from '../../theme/themed-styles'
 
 export const styles = themedStyleSheet((colors) => ({
@@ -66,5 +66,10 @@ export const styles = themedStyleSheet((colors) => ({
     textDecorationLine: 'line-through'
   },
   added: { fontSize: typography.bodySize, lineHeight: 20, color: colors.textPrimary },
-  meta: { fontSize: typography.metaSize, color: colors.textMuted, fontVariant: ['tabular-nums'] }
+  meta: {
+    ...type.meta,
+    color: colors.textMuted,
+    alignSelf: 'center',
+    flexShrink: 0
+  }
 }))

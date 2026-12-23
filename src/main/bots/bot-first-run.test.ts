@@ -50,10 +50,10 @@ function pairedDesktop(accountId: string): AgentJournalTypedBy {
   return typedBy
 }
 
-/** Whether the rules still ride the Chat's turn once the reply of one opened by `typedBy` is final.
- *  Its end is never told: a worker it started still holds it. */
-async function rulesAfterReplyBy(
-  typedBy: AgentJournalTypedBy | undefined,
+/** Whether the rules still ride the Chat's turn once a reply to `opener` is final. */
+async function rulesAfterReply(
+  opener: AgentJournalMessageItem,
+  turn: { state?: 'completed' | 'interrupted'; outcome?: 'success' | 'failure' } = {},
   shares?: Bot['shares']
 ): Promise<boolean> {
   let bot: Pick<Bot, 'firstRun' | 'chatSessionId' | 'shares'> = {
@@ -79,40 +79,63 @@ async function rulesAfterReplyBy(
     { block: '', name: 'Bot', delivered: true, rebuilt: false, recorded: null },
     false
   )
-  const message: AgentJournalMessageItem = {
+  const ownerMessage: AgentJournalMessageItem = {
     kind: 'message',
     role: 'user',
-    blocks: [{ type: 'text', text: 'Watch the deploys' }],
-    ...(typedBy ? { typedBy } : {})
+    blocks: [{ type: 'text', text: 'Watch the deploys' }]
   }
-  expect((await context.plan(CHAT, message, undefined))?.text).toContain(BOT_FIRST_RUN_RULES)
+  const planned = await context.plan(CHAT, ownerMessage, undefined)
+  expect(planned?.text).toContain(BOT_FIRST_RUN_RULES)
+  planned?.given({ instructionsRecorded: true })
   context.turnReplied?.(CHAT, 'turn-1', async () => ({
     items: [
-      { itemId: 'u1', revision: 1, sequence: 1, observedAt: 1, body: message },
+      { itemId: 'u1', revision: 1, sequence: 1, observedAt: 1, body: opener },
       {
         itemId: 't1',
         revision: 1,
         sequence: 2,
         observedAt: 2,
-        body: { kind: 'turn', turnId: 'turn-1', state: 'completed', userItemId: 'u1' }
+        body: {
+          kind: 'turn',
+          turnId: 'turn-1',
+          state: turn.state ?? 'completed',
+          ...(turn.outcome ? { outcome: turn.outcome } : {}),
+          userItemId: 'u1'
+        }
       }
     ],
     openerIds: new Map()
   }))
-  const next = await context.plan(CHAT, message, undefined)
+  const next = await context.plan(CHAT, ownerMessage, undefined)
   return next?.text?.includes(BOT_FIRST_RUN_RULES) ?? false
 }
 
-it('ends once the owner reply is final, with a worker still holding the turn', async () => {
-  expect(await rulesAfterReplyBy(undefined)).toBe(false)
+const msg = (extra: Partial<AgentJournalMessageItem> = {}): AgentJournalMessageItem => ({
+  kind: 'message',
+  role: 'user',
+  blocks: [{ type: 'text', text: 'Watch the deploys' }],
+  ...extra
 })
 
-it('keeps first run after a teammate opened the turn', async () => {
-  expect(await rulesAfterReplyBy(pairedDesktop(TEAMMATE.accountId), [TEAMMATE])).toBe(true)
+it('ends once an owner, automation, connector, mail, or teammate real turn completes', async () => {
+  expect(await rulesAfterReply(msg())).toBe(false)
+  expect(await rulesAfterReply(msg({ memorySource: 'automation:daily-check' }))).toBe(false)
+  expect(await rulesAfterReply(msg({ origin: 'connector', memorySource: 'Slack #ops' }))).toBe(
+    false
+  )
+  expect(
+    await rulesAfterReply(msg({ from: { kind: 'agent', senders: [], orchestration: null } }))
+  ).toBe(false)
+  expect(
+    await rulesAfterReply(msg({ typedBy: pairedDesktop(TEAMMATE.accountId) }), {}, [TEAMMATE])
+  ).toBe(false)
+  expect(await rulesAfterReply(msg({ typedBy: pairedDesktop('a1') }))).toBe(false)
 })
 
-// #64658: a WSL, SSH or `orca serve` host has no account to compare its paired desktop's with, so the
-// rules rode every message of the owner's for hours.
-it('ends on a host with no account of its own', async () => {
-  expect(await rulesAfterReplyBy(pairedDesktop('a1'))).toBe(false)
+it('keeps first run after kickoff, a restart continuation, a command turn, or a failed turn', async () => {
+  expect(await rulesAfterReply(msg({ origin: 'bot-created' }))).toBe(true)
+  expect(await rulesAfterReply(msg({ origin: 'restart-continuation' }))).toBe(true)
+  expect(await rulesAfterReply(msg({ command: { name: 'compact' } }))).toBe(true)
+  expect(await rulesAfterReply(msg(), { outcome: 'failure' })).toBe(true)
+  expect(await rulesAfterReply(msg(), { state: 'interrupted' })).toBe(true)
 })
