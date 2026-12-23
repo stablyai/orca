@@ -141,11 +141,14 @@ export function getWorkspaceCleanupAgentEvidence(
           ])
           const key = makePaneKey(tab.id, leafId)
           const connectionId = owners.get(key)?.entry.connectionId
+          const ptyHost = getPtyExecutionHost(ptyId)
           const owner = resolveDispatchOwner(state, {
             worktreeId,
             owners: ownerHosts,
             tabId: tab.id,
-            tabHost,
+            // A moved worker can leave its old tab stamp behind after the status row expires.
+            tabHost:
+              ptyHost === producer && !state.agentStatusByPaneKey.has(key) ? undefined : tabHost,
             ptyId,
             producer,
             server,
@@ -157,10 +160,7 @@ export function getWorkspaceCleanupAgentEvidence(
           // An unstamped live status can still belong to a different checkout of the same ID.
           if (
             !owner.unresolved &&
-            (tabHost ||
-              connectionId !== undefined ||
-              ownerHosts.size < 2 ||
-              getPtyExecutionHost(ptyId))
+            (tabHost || connectionId !== undefined || ownerHosts.size < 2 || ptyHost)
           ) {
             panes.add(key)
           }

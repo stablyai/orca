@@ -119,17 +119,17 @@ export function resolveDispatchOwner(
   const paired = server !== LOCAL_EXECUTION_HOST_ID
   const possible = new Set<ExecutionHostId>()
   // An absent owner cannot protect this pane from teardown of the last remaining checkout.
-  if (ptyHost === producer) {
-    if (
-      ![...owners].some(
-        (id) =>
-          (paired && id === LOCAL_EXECUTION_HOST_ID ? server : canonicalExecutionHostId(id)) ===
-          producer
-      )
-    ) {
-      return { hosts: owners, unresolved: true }
-    }
-    possible.add(producer)
+  if (
+    ptyHost &&
+    ptyHost !== 'foreign' &&
+    (local || ptyHost === producer) &&
+    ![...owners].some(
+      (id) =>
+        (paired && id === LOCAL_EXECUTION_HOST_ID ? server : canonicalExecutionHostId(id)) ===
+        ptyHost
+    )
+  ) {
+    return { hosts: owners, unresolved: true }
   }
   if (tabHost) {
     possible.add(canonicalExecutionHostId(tabHost) ?? tabHost)

@@ -185,23 +185,20 @@ describe('remote-host workspace cleanup invariants', () => {
     store.getState().setRuntimeAgentOrchestrationByPaneKey({})
     store.getState().setRuntimeAgentOrchestrationByPaneKey(dispatch, REMOTE)
     moveWorker(toRemoteRuntimePtyId('worker', 'env-1'))
-    for (const [candidate, other] of [
-      [local, remote],
-      [remote, local]
-    ]) {
-      const approved: WorkspaceCleanupCandidate = { ...candidate, blockers: ['live-agent'] }
-      expect(() =>
-        assertWorkspaceCleanupAgentStopApproved(store.getState(), candidate, undefined)
-      ).toThrow()
-      expect(() =>
-        assertWorkspaceCleanupAgentStopApproved(store.getState(), other, approved)
-      ).toThrow()
-      expect(() =>
-        assertWorkspaceCleanupAgentStopApproved(store.getState(), candidate, approved)
-      ).not.toThrow()
-    }
     expect(() =>
-      assertWorkspaceCleanupAgentStopApproved(store.getState(), makeCandidate(SSH), undefined)
+      assertWorkspaceCleanupAgentStopApproved(store.getState(), local, undefined)
+    ).not.toThrow()
+    expect(() =>
+      assertWorkspaceCleanupAgentStopApproved(store.getState(), remote, {
+        ...local,
+        blockers: ['live-agent']
+      })
+    ).toThrow()
+    expect(() =>
+      assertWorkspaceCleanupAgentStopApproved(store.getState(), remote, {
+        ...remote,
+        blockers: ['live-agent']
+      })
     ).not.toThrow()
     store.setState({ unifiedTabsByWorktree: {} })
     expect(() =>
