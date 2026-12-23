@@ -18,6 +18,7 @@ import { describeStop } from './worker-turn-stop-wording'
 import { hasRelayedWorkerReport } from '../../db/worker-presence/worker-presence-store'
 import { remoteQuotaRetryDedupe, type QuotaRetry } from './chat-request-error-read'
 import { observeWorker } from './worker-presence-report'
+import { wakeAfterTurnFailure } from './worker-turn-failure-wakes'
 import { stringifyRedactedPayload } from '../../terminal-authority/views/worker-terminal-redaction'
 import {
   readStructuredAgentSessionRecord,
@@ -247,13 +248,7 @@ function settleLocalAttempt(
       throw new NotSettled()
     }
   })
-  for (const [handle, type] of woken) {
-    try {
-      deps.notify(handle, type, id)
-    } catch (error) {
-      console.warn('[orchestration] waking for a failed worker turn failed', handle, error)
-    }
-  }
+  wakeAfterTurnFailure(db, dispatchId, woken, id, deps.notify)
   return true
 }
 

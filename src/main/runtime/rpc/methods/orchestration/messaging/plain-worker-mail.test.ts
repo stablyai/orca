@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createOrchestrationRpcHarness } from '../rpc-test-harness'
 import { createRootDispatch } from '../../../../orchestration/db/root-dispatch-test-fixture'
+import { settleFailedWorkerTurn } from '../../../../orchestration/workers/turn-stops/worker-turn-failure-settlement'
 
 const WORKER = 'term_worker'
 
@@ -40,6 +41,38 @@ describe('plain mail to a worker address', () => {
     expect(recipientOf('moved on check')).toEqual({ to_handle: WORKER })
     expect(db.getDispatchContextById(dispatch.id)?.follow_up_mail_at).toBeNull()
     expect(db.listTasks()).toHaveLength(1)
+  })
+
+  it('wakes the address when a failed turn settles the Dispatch', async () => {
+    const { db, runtime, ctx } = harness.setup()
+    vi.spyOn(runtime, 'notifyMessageArrived').mockImplementation(() => {})
+    const run = db.createRun({
+      objective: 'work',
+      coordinatorHandle: 'term_coordinator',
+      coordinatorPaneKey: null
+    })
+    const task = db.createTask({ spec: 'work', runId: run.id })
+    const dispatch = createRootDispatch(db, task.id, WORKER)
+    await harness.call(
+      'orchestration.send',
+      { from: 'term_coordinator', to: WORKER, subject: 'by address' },
+      ctx
+    )
+    const woken: string[] = []
+
+    const settled = settleFailedWorkerTurn(
+      db,
+      { kind: 'local', dispatch },
+      {
+        from: WORKER,
+        turnKey: 'turn-1',
+        requestError: { text: 'closed', kind: 'providerResponseFailed', facts: {} }
+      },
+      { notify: (handle) => woken.push(handle) }
+    )
+
+    expect(settled).toBe('settled')
+    expect(woken).toContain(WORKER)
   })
 
   it('stays at the address when the Dispatch settled while the send waited', () => {
