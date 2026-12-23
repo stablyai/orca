@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { translate } from '@/i18n/i18n'
 import type { DashboardAgentRow } from '@/components/dashboard/rows/dashboard-agent-row'
 import { getHoverAgentLines } from './hover-agent-lines'
 
@@ -31,7 +32,11 @@ function row(
 }
 
 const lines = (rows: DashboardAgentRow[]) =>
-  getHoverAgentLines(rows, TITLE, NOW).map(({ row: { tab }, kind, text }) => [tab.id, kind, text])
+  getHoverAgentLines(rows, TITLE, NOW, translate).map(({ row: { tab }, kind, text }) => [
+    tab.id,
+    kind,
+    text
+  ])
 
 describe('getHoverAgentLines', () => {
   it('lists agents that need you, then failed and working ones by newest', () => {

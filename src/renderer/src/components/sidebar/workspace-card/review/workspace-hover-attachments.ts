@@ -160,19 +160,6 @@ export function getWorkspaceLinkedItemRows(
     .toReversed()
 }
 
-function liveReviewItem(review: WorktreeCardPrDisplay): WorkspaceAttachment | null {
-  if (review.provider === 'unsupported') {
-    return null
-  }
-  return {
-    provider: review.provider,
-    type: review.provider === 'gitlab' ? 'mr' : 'pr',
-    number: review.number,
-    title: review.title,
-    url: review.url
-  }
-}
-
 /** Whether a stored link names this review; URL casing that the forge ignores does not split them. */
 export function isStoredLinkForReview(
   storedItem: WorkspaceAttachment,
@@ -190,17 +177,24 @@ export function isStoredLinkForReview(
 }
 
 export function getLiveReviewRow(review: WorktreeCardPrDisplay): WorkspaceLinkedItemRow | null {
-  const item = liveReviewItem(review)
-  return (
-    item && {
-      item,
-      key: getWorkspaceAttachmentKey(item),
-      url: item.url,
-      detail: undefined,
-      live: review,
-      liveTask: null
-    }
-  )
+  if (review.provider === 'unsupported') {
+    return null
+  }
+  const item: WorkspaceAttachment = {
+    provider: review.provider,
+    type: review.provider === 'gitlab' ? 'mr' : 'pr',
+    number: review.number,
+    title: review.title,
+    url: review.url
+  }
+  return {
+    item,
+    key: getWorkspaceAttachmentKey(item),
+    url: item.url,
+    detail: undefined,
+    live: review,
+    liveTask: null
+  }
 }
 
 /** The card's live review as a hover row when no stored link names it, so both stay reachable. */

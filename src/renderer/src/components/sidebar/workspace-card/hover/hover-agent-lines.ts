@@ -37,7 +37,7 @@ export function isSameName(a: string | null | undefined, b: string | null | unde
 }
 
 /** "Bash: pnpm test" is the command alone; "Edit: table.tsx" keeps its tool, or it says nothing. */
-function currentStep(row: DashboardAgentRow, now: number, t: Translate | undefined): string | null {
+function currentStep(row: DashboardAgentRow, now: number, t: Translate): string | null {
   const status = getCompactAgentStatus(row, now, undefined, undefined, t)
   const tool = row.entry.toolName?.trim()
   return tool && isCommandToolName(tool) && status?.startsWith(`${tool}: `)
@@ -50,7 +50,7 @@ function lineText(
   kind: HoverAgentLine['kind'],
   cardTitle: string,
   now: number,
-  t: Translate | undefined
+  t: Translate
 ): string | null {
   const { entry } = row
   if (kind === 'failed') {
@@ -74,7 +74,7 @@ export function getHoverAgentLines(
   rows: readonly DashboardAgentRow[],
   cardTitle: string,
   now: number,
-  t?: Translate
+  t: Translate
 ): HoverAgentLine[] {
   return rows
     .flatMap((row): HoverAgentLine[] => {

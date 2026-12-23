@@ -16,7 +16,7 @@ export const HOVER_CARD_LINE_ACTION = cn(
 )
 
 /** The first column: every line's mark, on its first line of text. */
-export function HoverCardGlyph({ children }: { children?: React.ReactNode }): React.JSX.Element {
+export function HoverCardGlyph({ children }: { children: React.ReactNode }): React.JSX.Element {
   return (
     <span className="flex h-4 w-3.5 shrink-0 items-center justify-center text-muted-foreground">
       {children}
