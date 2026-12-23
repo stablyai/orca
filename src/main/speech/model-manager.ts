@@ -245,10 +245,15 @@ export class ModelManager extends SpeechModelDownloadTransport {
     if (!isLocalSpeechModel(manifest)) {
       throw new Error(`Model does not support deletion: ${modelId}`)
     }
-    await this.migrationReady
-    // Leave time in the phone's 30s RPC budget for removal and the catalog refresh.
-    await this.cancelDownload(modelId, 15_000)
-    if (this.activeDownloads.has(modelId)) {
+    // Migration and transfer cleanup share half of the phone's 30s request budget.
+    const timeoutMs = 15_000
+    const deadline = performance.now() + timeoutMs
+    await sharedPromiseSettlementWaiters(this.migrationReady).wait({
+      timeoutMs,
+      createTimeoutError: () => new Error('voice_model_in_use')
+    })
+    await this.cancelDownload(modelId, deadline - performance.now())
+    if (this.activeDownloads.has(modelId) || performance.now() >= deadline) {
       throw new Error('voice_model_in_use')
     }
     await removeSpeechModelDir(this.getModelDir(modelId))
