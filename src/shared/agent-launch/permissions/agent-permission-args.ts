@@ -1,3 +1,4 @@
+import { allowedAgentPermission } from './agent-full-access-policy'
 import { getAgentSessionOptionLaunchCatalog } from '../../agent-session/options/agent-session-option-catalog'
 import type { AgentChoiceCliForm } from '../choices/agent-launch-choices'
 import type { AgentPermissionChoice } from './tui-agent-permission-choice'
@@ -228,7 +229,7 @@ export function analyzeAgentChoiceWords(
       knownValue ||
       inventory.carriers.has(name) ||
       inventory.switches.has(name) ||
-      (agent === 'codex' && ['--search', '--oss', '--no-alt-screen'].includes(name))
+      (agent === 'codex' && ['--search', '--oss', '--no-alt-screen', '--no-daemon'].includes(name))
     roles[index] = uncertain || !known ? 'uncertain' : `option:${name}`
     if (!uncertain && known) {
       optionIndices.add(index)
@@ -301,5 +302,5 @@ export function agentPermissionArgsForLaunch(
     ? ''
     : agentArgsSetPermission(agent, text)
       ? null
-      : agentPermissionArgs(agent, choice)
+      : agentPermissionArgs(agent, allowedAgentPermission(choice))
 }
