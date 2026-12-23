@@ -7,8 +7,9 @@ import nacl from 'tweetnacl'
 import WebSocket from 'ws'
 import { RelayControlClient } from '../../../../src/main/runtime/mobile-cloud-relay/control-channel/relay-control-client'
 import { CloudRelayTransport } from '../../../../src/main/runtime/rpc/transports/relay-transport'
+import { freePort } from './dev-server'
 
-export const PORT = 8789
+export const PORT = await freePort()
 export const REMOTE = process.env.MVP_URL?.replace(/\/$/, '')
 export const ORIGIN = REMOTE ?? `http://127.0.0.1:${PORT}`
 export const WS_ORIGIN = ORIGIN.replace(/^http/, 'ws')
