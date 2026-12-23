@@ -67,19 +67,29 @@ export function useAiVaultExecutionHostScope(args: {
     args.activeWorktreeId
   )
   const [savedScope, setSavedScope] = useState(readAiVaultSavedHostScope)
-  const executionHostScope = resolveAiVaultHostScope({
+  const resolvedScope = resolveAiVaultHostScope({
     savedScope,
     activeExecutionHostScope,
     defaultExecutionHostScope,
     availableExecutionHostScopes: args.availableExecutionHostScopes
   })
-  // A query typed on the fallback host stays there; the saved host listing later must not receive it unasked.
-  if (args.queryTyped && savedScope !== null && executionHostScope !== savedScope) {
-    setSavedScope(null)
+  // A typed query stays on its host until a pick or a workspace switch; a host catalog change never moves it.
+  const [queryHost, setQueryHost] = useState<{
+    scope: ExecutionHostScope
+    workspaceId: string | null
+  } | null>(null)
+  const boundScope =
+    args.queryTyped && queryHost?.workspaceId === args.activeWorktreeId ? queryHost.scope : null
+  if (args.queryTyped ? boundScope === null : queryHost !== null) {
+    setQueryHost(
+      args.queryTyped ? { scope: resolvedScope, workspaceId: args.activeWorktreeId } : null
+    )
   }
+  const executionHostScope = boundScope ?? resolvedScope
 
   const handleExecutionHostScopeChange = (nextScope: ExecutionHostScope): void => {
     noteAiVaultHostScopeChosen(nextScope)
+    setQueryHost(null)
     const nextSaved = nextAiVaultSavedHostScope({
       nextScope,
       defaultExecutionHostScope,
