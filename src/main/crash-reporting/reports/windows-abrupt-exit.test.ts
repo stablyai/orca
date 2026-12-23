@@ -86,7 +86,27 @@ it('persists an abrupt whole-app exit only on the immediately preceding launch a
   expect(text).toContain('rendererUnresponsiveForMs: 142000')
 })
 
+it('matches the incident after a long run and an earlier successful recovery', async () => {
+  const report = await record()
+  await fs.writeFile(
+    trace,
+    crumb('previous') +
+      crumb('previous', 'activity').repeat(4000) +
+      crumb('previous', 'renderer_recovery_reload_loaded') +
+      gone('previous') +
+      next
+  )
+  expect(await store.listRecent()).toEqual([
+    { ...report, details: { ...report.details, mainProcessDiedAbruptly: true } }
+  ])
+})
+
 it.each([
+  [
+    'Windows shutdown before the kill',
+    crumb('previous') + crumb('previous', 'system_session_end') + gone('previous') + next
+  ],
+  ['Windows logoff after the kill', incident + crumb('previous', 'system_session_end') + next],
   ['normal quit', incident + crumb('previous', 'main_process_quit_committed') + next],
   ['install', incident + crumb('previous', 'updater_quit_and_install_started') + next],
   ['relaunch', incident + crumb('previous', 'app_relaunch_requested') + next],

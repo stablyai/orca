@@ -37,6 +37,7 @@ import {
 } from './process-gone-sibling-correlation'
 import { selfInitiatedTreeKillDetails } from './self-initiated-tree-kill-log'
 import { getMainProcessLifecycleIdentity } from './main-process-lifecycle-identity'
+import { isSystemSessionEnding } from './expected-teardown-state'
 import { captureMinidumpSignature, scheduleCrashpadDumpPrune } from '../capture/crashpad-capture'
 import { captureLinuxOomKillDetailsAtIncident } from '../memory/pre-gone-host-memory'
 import {
@@ -237,7 +238,7 @@ export function recordProcessGoneCrash(
   )
   drainActiveSinkAsync()
 
-  if (span.spanId && isWindowsRendererKill(process.platform, event)) {
+  if (span.spanId && isWindowsRendererKill(process.platform, event) && !isSystemSessionEnding()) {
     crashDetails.processGoneSpanId = span.spanId
   }
   const crashedAtMs = Date.now()

@@ -11,7 +11,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
-async function readTraceTail(filePath: string): Promise<string[]> {
+async function readTraceTail(filePath: string): Promise<{ lines: string[]; clipped: boolean }> {
   const file = await open(filePath, 'r')
   try {
     const { size } = await file.stat()
@@ -19,18 +19,21 @@ async function readTraceTail(filePath: string): Promise<string[]> {
     const buffer = Buffer.alloc(size - offset)
     const { bytesRead } = await file.read(buffer, 0, buffer.length, offset)
     if (bytesRead !== buffer.length || buffer.at(-1) !== 10) {
-      return []
+      return { lines: [], clipped: false }
     }
-    return buffer
-      .toString('utf8')
-      .split('\n')
-      .slice(offset ? 1 : 0, -1)
+    return {
+      lines: buffer
+        .toString('utf8')
+        .split('\n')
+        .slice(offset ? 1 : 0, -1),
+      clipped: offset > 0
+    }
   } finally {
     await file.close()
   }
 }
 
-// Walk back through two adjacent launch boundaries in the same unrotated file.
+// Only the incident and the next launch must fit in the tail of a long session.
 export async function findAbruptExitReports(
   reports: CrashReportRecord[],
   currentLaunch: string,
@@ -55,8 +58,9 @@ export async function findAbruptExitReports(
   const matched: CrashReportRecord[] = []
   let sawCurrent = false
   let lastActivity = 0
+  let recovered = false
   try {
-    const lines = await readTraceTail(filePath)
+    const { lines, clipped } = await readTraceTail(filePath)
     for (let i = lines.length - 1; i >= 0; i--) {
       const span: unknown = JSON.parse(lines[i])
       if (
@@ -89,12 +93,18 @@ export async function findAbruptExitReports(
         continue
       }
       if (
+        name === 'system_session_end' ||
         name === 'main_process_quit_committed' ||
         name === 'app_relaunch_requested' ||
-        name === 'renderer_recovery_reload_loaded' ||
         name === 'updater_quit_and_install_started'
       ) {
         return []
+      }
+      if (name === 'renderer_recovery_reload_loaded') {
+        recovered = true
+      }
+      if (recovered) {
+        continue
       }
       const time = Number(span.endTimeUnixNano) / 1e6
       if (!Number.isFinite(time)) {
@@ -112,8 +122,10 @@ export async function findAbruptExitReports(
         }
       }
     }
+    // At actual file start a missing launch boundary can mean rotation.
+    return clipped ? matched : []
   } catch {
     // Missing or incomplete diagnostics are inconclusive.
+    return []
   }
-  return []
 }
