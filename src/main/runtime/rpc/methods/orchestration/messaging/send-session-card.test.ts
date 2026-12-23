@@ -16,6 +16,7 @@ import {
   type QueuedMessageTestRig
 } from '../../../../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
 import { createRootDispatch } from '../../../../orchestration/db/root-dispatch-test-fixture'
+import { readInboxReply } from '../../../../orchestration/db/messages/inbox-reply-read'
 import { readSentSessionRequestPublication } from '../../../../orchestration/db/mutation-receipts/mutation-receipt-store'
 import { RpcDispatcher } from '../../../dispatcher'
 import { ORCHESTRATION_METHODS } from '../orchestration'
@@ -77,7 +78,9 @@ it('keeps one passive sender row per accepted question or handoff across replay 
     ok: true,
     result: { message: { from_handle: from, to_handle: to } }
   })
-  expect(db.getInbox(10)).toMatchObject([{ subject: 'Review the parser' }])
+  expect(readInboxReply(db, { limit: 10 }).messages).toMatchObject([
+    { subject: 'Review the parser' }
+  ])
 
   const before = await readTestHostJournal(chat.host, HOST_TEST_SESSION)
   expect(before.items).toMatchObject([
@@ -155,7 +158,7 @@ it('keeps one passive sender row per accepted question or handoff across replay 
     })
     expect(replayed).not.toHaveProperty('result.__orcaReplayNudge')
   }
-  expect(db.getInbox(10)).toHaveLength(3)
+  expect(readInboxReply(db, { limit: 10 }).messages).toHaveLength(3)
   const handoffSaved = db.getMutationReceipt(
     db.getLocalMutationCallerFingerprint()!,
     'parser_handoff'
@@ -207,7 +210,7 @@ it('keeps one passive sender row per accepted question or handoff across replay 
   await expect(
     send('parser_settled_dispatch', { ...question, to: `dispatch:${reviewDispatch.id}` })
   ).resolves.toMatchObject({ ok: false, error: { code: 'dispatch_inactive' } })
-  expect(db.getInbox(10)).toHaveLength(3)
+  expect(readInboxReply(db, { limit: 10 }).messages).toHaveLength(3)
 
   const { dispatch: followUp } = db.createStartingWorkerDispatch({
     taskRunId: reviewRun.id,
@@ -321,7 +324,9 @@ it('keeps one passive sender row per accepted question or handoff across replay 
     expect(capture).toHaveBeenCalledExactlyOnceWith(HOST_TEST_SESSION)
     expect(publish).toHaveBeenCalledTimes(2)
     expect(readSentSessionRequestPublication(db, key)).toBeUndefined()
-    expect(db.getInbox(10).filter((message) => message.subject === request)).toHaveLength(1)
+    expect(
+      readInboxReply(db, { limit: 10 }).messages.filter((message) => message.subject === request)
+    ).toHaveLength(1)
     const journal = await readTestHostJournal(chat.host, HOST_TEST_SESSION)
     expect(journal.items.at(-1)?.body).toMatchObject({
       sentSessionRequest: { purpose: 'question', subject: request }
