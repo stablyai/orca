@@ -24,6 +24,7 @@ import { PRRefreshQueue } from './pr-refresh-queue'
 import { PRRefreshQueueDrainer, type PRRefreshRegistrationCheck } from './pr-refresh-queue-drainer'
 import {
   prWatchQueueKey,
+  restorePRWatchCandidate,
   schedulePRWatchEntry,
   type PRWatchJob,
   type PRWatchJobHooks,
@@ -86,8 +87,12 @@ export function schedulePRWatchRead(
   job: PRWatchJob,
   candidate: GitHubPRRefreshCandidate,
   dueAt: number,
-  options: { defer?: boolean; plan?: PRWatchPlan } = {}
+  options: { defer?: boolean; plan?: PRWatchPlan; candidateOnly?: boolean } = {}
 ): void {
+  if (options.candidateOnly) {
+    restorePRWatchCandidate(queue, job, candidate)
+    return
+  }
   schedulePRWatchEntry(queue, job, candidate, dueAt, options.defer === true, options.plan)
   drainer.schedule()
 }

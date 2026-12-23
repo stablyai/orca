@@ -134,6 +134,18 @@ export function schedulePRWatchEntry(
   })
 }
 
+/** Candidate-only update for a watch read a newer watch already queued; its time and plan stand. */
+export function restorePRWatchCandidate(
+  queue: PRRefreshQueue,
+  job: PRWatchJob,
+  candidate: GitHubPRRefreshCandidate
+): void {
+  const existing = queue.get(prWatchQueueKey(job))
+  if (existing) {
+    existing.candidate = candidate
+  }
+}
+
 /** Watch jobs inside the drain: they re-enqueue themselves whether or not any window shows the PR. */
 export class PRWatchJobRunner {
   private hooks: PRWatchJobHooks | null = null
@@ -226,6 +238,9 @@ export class PRWatchJobRunner {
   ): void {
     const job = entry.watch
     if (!job || dueAt === null || !(this.hooks?.isWatched(job) ?? false)) {
+      return
+    }
+    if (this.queue.get(prWatchQueueKey(job))) {
       return
     }
     schedulePRWatchEntry(this.queue, job, entry.candidate, dueAt, false, plan ?? undefined)

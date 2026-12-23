@@ -169,7 +169,11 @@ export class PRWatchService {
       return
     }
     for (const { action, candidate } of verified) {
-      this.renewWatch(pullRequestKey(action), action, candidate, this.now())
+      const prKey = pullRequestKey(action)
+      if ((this.chatWatches.get(prKey)?.lastActionAt ?? 0) > action.observedAt) {
+        continue
+      }
+      this.renewWatch(prKey, action, candidate, this.now())
     }
   }
 
@@ -266,6 +270,7 @@ export class PRWatchService {
       }
       // An action time in the future means the clock was set back, so it cannot date this read.
       if (outcome.fetchedAt < watch.lastActionAt && watch.lastActionAt <= this.now()) {
+        refresh.schedulePRWatchRead({ prKey }, watch.candidate, this.now(), { candidateOnly: true })
         return
       }
       const rollup = observedPRCheckRollup(outcome)

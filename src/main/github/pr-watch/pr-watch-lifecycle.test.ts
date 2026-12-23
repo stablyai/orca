@@ -5,8 +5,10 @@ import { assemblePRRefreshFoundOutcome } from '../client/lookup/pr-refresh-outco
 import { PRRefreshQueue } from '../pull-requests/refresh/pr-refresh-queue'
 import {
   prWatchQueueKey,
+  PRWatchJobRunner,
   schedulePRWatchEntry
 } from '../pull-requests/refresh/pr-refresh-watch-jobs'
+import { PRRefreshRetryState } from '../pull-requests/refresh/pr-refresh-retry-state'
 import type { PRPendingActionResumeDeps, PRVerifiedAction } from './pr-pending-action-types'
 import type { PRPendingActionRow } from './pr-pending-actions'
 import { PRWatchService } from './pr-watch-service'
@@ -161,11 +163,16 @@ function fixture(
     chatFence: () => null,
     logger: { warn: vi.fn() }
   })
-  const settle = (entry = verified()) => {
+  const settle = (entries: PRVerifiedAction | PRVerifiedAction[] = verified()) => {
     if (!resume.settle) {
       throw new Error('The watch service did not install its settlement callback')
     }
-    return resume.settle(ROW, [0], [entry])
+    const list = Array.isArray(entries) ? entries : [entries]
+    return resume.settle(
+      ROW,
+      list.map((_, index) => index),
+      list
+    )
   }
   const observe = (outcome: PRRefreshOutcome) => {
     const observer = vi.mocked(refresh.addPRRefreshOutcomeObserver).mock.lastCall?.[0]
@@ -176,16 +183,18 @@ function fixture(
     return finishTurn()
   }
   const isWatched = () => vi.mocked(refresh.setPRWatchJobHooks).mock.lastCall?.[0]?.isWatched(JOB)
+  const setNow = (value: number) => {
+    now = value
+  }
   return {
     service,
     settle,
     observe,
     isWatched,
+    queue,
+    setNow,
     scheduled: () => queue.get(prWatchQueueKey(JOB))?.candidate.branch,
-    pendingCI: () => pendingCI,
-    setNow: (value: number) => {
-      now = value
-    }
+    pendingCI: () => pendingCI
   }
 }
 
@@ -294,4 +303,67 @@ it('applies the read that verifies a push on a watched PR, but no read from befo
     resume.verifyRead = async () => {}
   }
   expect(heads).toEqual([nextPush])
+})
+
+function actionFor(chatId: string, observedAt: number): PRVerifiedAction['action'] {
+  return { ...action(chatId, observedAt), chatId }
+}
+
+function verifiedOn(branch: string, observedAt: number): PRVerifiedAction {
+  return {
+    action: actionFor(branch, observedAt),
+    candidate: prWatchCandidate(workspace(branch), 12),
+    movedAt: null
+  }
+}
+
+it('keeps a renewed watch on its newer checkout when an older action settles later', async () => {
+  const watch = fixture()
+  await watch.service.start()
+  await watch.settle(verifiedOn('first', OLD_TIME))
+  watch.setNow(NEW_TIME)
+  await watch.settle([verifiedOn('a', NEW_TIME), verifiedOn('second', NEW_TIME)])
+  expect(watch.scheduled()).toBe('second')
+  const before = watch.queue.get(prWatchQueueKey(JOB))!
+  watch.setNow(NEW_TIME + 5_000)
+  await watch.settle(verifiedOn('stale', OLD_TIME))
+  expect(watch.scheduled()).toBe('second')
+  expect(watch.queue.get(prWatchQueueKey(JOB))?.dueAt).toBe(before.dueAt)
+})
+
+it('restores the renewed checkout after a stale found read', async () => {
+  const watch = fixture()
+  await watch.service.start()
+  watch.setNow(NEW_TIME)
+  await watch.settle(verifiedOn('new', NEW_TIME))
+  watch.queue.get(prWatchQueueKey(JOB))!.candidate = prWatchCandidate(workspace('old'), 12)
+  watch.setNow(NEW_TIME + 5_000)
+  await watch.observe(closedRead(OLD_TIME))
+  expect(watch.scheduled()).toBe('new')
+})
+
+it('keeps a queued newer checkout when an earlier read fails upstream', () => {
+  const queue = new PRRefreshQueue(() => {})
+  const job = { prKey: PR_KEY }
+  schedulePRWatchEntry(queue, job, prWatchCandidate(workspace('new'), 12), NEW_TIME, false)
+  const runner = new PRWatchJobRunner(queue, new PRRefreshRetryState(), { schedule: vi.fn() })
+  runner.setHooks({ isWatched: () => true, readHeadChecks: async () => null })
+  const entry = {
+    key: prWatchQueueKey(job),
+    candidate: prWatchCandidate(workspace('old'), 12),
+    aliases: new Map(),
+    reason: 'watch' as const,
+    priority: 20,
+    dueAt: NEW_TIME,
+    queuedAt: 1,
+    watch: job
+  }
+  runner.afterOutcome(entry, {
+    kind: 'upstream-error',
+    errorType: 'unknown',
+    message: 'failed',
+    fetchedAt: NEW_TIME
+  })
+  expect(queue.get(prWatchQueueKey(job))?.candidate.branch).toBe('new')
+  expect(queue.get(prWatchQueueKey(job))?.dueAt).toBe(NEW_TIME)
 })
