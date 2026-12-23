@@ -15,6 +15,7 @@ import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace
 import { applyBotOpenRequest } from '@/runtime/window-ownership/bot-open-routing-listener'
 import { useAppStore } from '@/store'
 import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
+import { makeTab } from '@/store/terminals/testing/terminal-tab.test-fixture'
 import { openBotGroupMemberRoom } from './agent-session/open/open-bot-group-member-room'
 import { BotGroupRoomUnavailableError, openBotGroup, openBotGroupRoom } from './bot-group-catalog'
 import { publishBotGroups } from './bot-group-catalog-snapshot'
@@ -81,7 +82,12 @@ function openWindow(options: {
         call: async ({ method }: { method: string }) => ({
           id: 'rpc',
           ok: true,
-          result: method === 'layout.apply' ? await applyLayout() : {}
+          result:
+            method === 'layout.apply'
+              ? await applyLayout()
+              : method === 'bots.groups.list'
+                ? { groups: [group] }
+                : {}
         })
       }
     }
@@ -94,6 +100,7 @@ function openWindow(options: {
   useAppStore.setState({
     fetchFolderWorkspaces: async () => {},
     folderWorkspaces: [makeFolderWorkspace({ id: FOLDER_ID })],
+    tabsByWorktree: { [WS]: [makeTab({ id: 'terminal-tab', worktreeId: WS })] },
     unifiedTabsByWorktree: {
       [WS]: tabs.map((tab, index) => ({
         ...tab,
@@ -176,7 +183,8 @@ describe.each(ways)('opening from $way', ({ roomId, open }) => {
     'M1: selects the room tab in the window showing it, when this window $knows',
     async ({ splitByWorkspace }) => {
       openWindow({ snapshot: { ...HOME_HERE, splitByWorkspace } })
-      const setActiveTabType = vi.spyOn(useAppStore.getState(), 'setActiveTabType')
+      const setActiveTabType = vi.fn()
+      useAppStore.setState({ setActiveTabType })
 
       await open()
 

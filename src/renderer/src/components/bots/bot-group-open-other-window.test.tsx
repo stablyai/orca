@@ -19,7 +19,7 @@ import { useBotSidebarSearch } from './use-bot-sidebar-search'
 const row = vi.hoisted(() => ({ open: (): void => {} }))
 vi.mock('./BotSidebarRow', () => ({
   BotSidebarRow: ({ onOpen }: Pick<ComponentProps<typeof BotSidebarRow>, 'onOpen'>) => {
-    row.open = () => onOpen()
+    row.open = () => onOpen({ detail: 1, target: window })
     return null
   }
 }))

@@ -108,9 +108,15 @@ function main(roomId?: string) {
   const applyLayout: ConstructorParameters<typeof RuntimeSplitWorkspaces>[0]['apply'] = async (
     command,
     run
-  ) =>
-    (await split.route(command, run)) ??
-    apply(command, split.withOwnerPlacement(command, run).visibility)
+  ) => {
+    if (command.type === 'renameTabs') {
+      throw new Error('No room open renames tabs')
+    }
+    return (
+      (await split.route(command, run)) ??
+      apply(command, split.withOwnerPlacement(command, run).visibility)
+    )
+  }
   const split: RuntimeSplitWorkspaces = new RuntimeSplitWorkspaces({
     ownership: service,
     sessionHostOf: () => HOST,
