@@ -11,6 +11,7 @@ import {
   MAX_TAIL_LINES
 } from './terminal-tail-limits'
 import type { RetainedTailRedrawCursor } from './terminal-tail-redraw-buffer'
+import { rowsBelowMatch } from './terminal-tail-rows-below'
 
 export type TerminalTailLineSource = TerminalLineRing | readonly string[]
 
@@ -150,7 +151,11 @@ function tailRedrawCursorsMatch(
   if (!left || !right) {
     return false
   }
-  return left.rowFromEnd === right.rowFromEnd && left.column === right.column
+  return (
+    left.rowFromEnd === right.rowFromEnd &&
+    left.column === right.column &&
+    rowsBelowMatch(left.rowsBelow, right.rowsBelow)
+  )
 }
 
 export function buildTailLines(lines: TerminalTailLineSource, partialLine: string): string[] {
