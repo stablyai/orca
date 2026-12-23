@@ -5,12 +5,19 @@ import { useRpcClientContext } from '../transport/connection/client-context'
 import { loadHostCatalog } from '../host-catalog/host-store'
 import type { RpcClientContextValue } from '../transport/connection/rpc-client-context-contract'
 import { WorktreeCatalogSnapshotClient } from '../worktree/catalog/worktree-catalog-snapshot-client'
+import type { Worktree } from '../worktree/workspace-list/workspace-list-types'
 import {
   ServerRowSnapshots,
   fetchServerWorkspaces
 } from '../worktree/execution-hosts/server-workspaces'
-import { loadNotificationDeliveryPreferences } from '../notifications/delivery-policy/notification-delivery-preferences'
-import { loadPushNotificationsEnabled } from '../storage/preferences'
+import {
+  loadNotificationDeliveryPreferences,
+  subscribeNotificationDeliveryPreferences
+} from '../notifications/delivery-policy/notification-delivery-preferences'
+import {
+  loadPushNotificationsEnabled,
+  subscribePushNotificationsEnabled
+} from '../storage/preferences'
 import type { LiveAlertsNativeAdapter } from './live-alert-types'
 import { LiveAlertsController, startLiveAlertsController } from './live-alerts-controller'
 import type { FetchHostRows } from './live-alerts-host-poller'
@@ -30,27 +37,50 @@ function createCatalogRowFetcher(): FetchHostRows {
   const snapshots = new Map<string, WorktreeCatalogSnapshotClient>()
   // The phone's own read of a paired host is exact, so relayed rows can use deltas too.
   const serverSnapshots = new ServerRowSnapshots(true)
+  // The relayed rows this host last read successfully, per paired host: a failed relay read keeps
+  // them so a partial catalog can never read as a completion.
+  const heldRelayedRows = new Map<string, readonly Worktree[]>()
   return async (client, hostId) => {
     const snapshot = snapshots.get(hostId) ?? new WorktreeCatalogSnapshotClient()
     snapshots.set(hostId, snapshot)
     const result = await snapshot.fetch(client, hostId)
     const desktopRows = result.kind === 'response' ? snapshot.admit(result.pending) : null
+    // The paired read itself failed: report failure rather than a partial catalog, so the poller
+    // keeps the last good rows and its staleness rather than reading an empty answer as success.
+    if (desktopRows === null) {
+      return null
+    }
     const relayed = await fetchServerWorkspaces(client, serverSnapshots).catch(() => null)
     if (!relayed) {
-      return desktopRows
+      // The relay feed failed: hold what this host last saw instead of dropping those agents.
+      return mergeRelayed(heldRelayedRows.get(hostId) ?? [], desktopRows)
     }
     // A server this phone also pairs with directly answers under its own host id, so the paired
     // read already has it: keep only the relayed copies the desktop is still listing.
     const directHostIds = new Set([hostId])
     const hidden = new Set(relayed.hiddenHostIds)
-    const relayedRows = relayed.hosts.flatMap((host, index) =>
-      directHostIds.has(host.hostId) || hidden.has(host.hostId) ? [] : (relayed.rows[index] ?? [])
-    )
-    if (relayedRows.length === 0) {
-      return desktopRows
-    }
-    return [...(desktopRows ?? []), ...relayedRows]
+    const relayedRows = relayed.hosts.flatMap((host, index) => {
+      if (directHostIds.has(host.hostId) || hidden.has(host.hostId)) {
+        return []
+      }
+      // A server whose own read failed keeps its previous rows, exactly as the workspace list does.
+      return relayed.rows[index] ?? heldRowsFor(heldRelayedRows.get(hostId) ?? [], host.hostId)
+    })
+    heldRelayedRows.set(hostId, relayedRows)
+    return mergeRelayed(relayedRows, desktopRows)
   }
+}
+
+function mergeRelayed(
+  relayedRows: readonly Worktree[],
+  desktopRows: readonly Worktree[]
+): readonly Worktree[] {
+  return relayedRows.length === 0 ? desktopRows : [...desktopRows, ...relayedRows]
+}
+
+/** The rows a host kept for one relayed server, by the execution host its rows name. */
+function heldRowsFor(held: readonly Worktree[], hostId: string): readonly Worktree[] {
+  return held.filter((row) => row.hostId === hostId)
 }
 
 function startLiveAlertsWatcher(
@@ -89,6 +119,10 @@ function startLiveAlertsWatcher(
     )
   }
   refreshPush()
+  // Settings saves happen while the app is open, so a coverage change has to reach the watcher
+  // without waiting for the next AppState return.
+  const stopPush = subscribePushNotificationsEnabled(refreshPush)
+  const stopDelivery = subscribeNotificationDeliveryPreferences(refreshPush)
   let keepAlive = false
   const controller = new LiveAlertsController({
     now: () => Date.now(),
@@ -139,6 +173,8 @@ function startLiveAlertsWatcher(
   return () => {
     stopController()
     stopNames()
+    stopPush()
+    stopDelivery()
     releaseLiveAlertsKeepAlive()
   }
 }

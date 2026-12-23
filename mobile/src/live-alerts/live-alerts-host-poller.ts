@@ -85,6 +85,11 @@ export class LiveAlertsHostPoller {
       }
       const record = this.hosts.get(hostId) ?? this.addHost(hostId)
       if (!readInFlight(record, now) && isDue(record, now, intervalMs)) {
+        // Abandoning a stalled read is a failed refresh: its late reply is discarded by generation,
+        // so nothing else would record the failure, and the rows would stay 'pending' forever.
+        if (record.inFlightSince !== null) {
+          record.lastFailureAt = now
+        }
         this.start(hostId, record, client, now)
       }
     }
