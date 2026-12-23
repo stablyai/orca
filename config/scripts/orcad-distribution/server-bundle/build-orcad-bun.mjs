@@ -623,6 +623,7 @@ if (shouldSmoke) {
       `[build-orcad-bun] Smoke test PASSED (sqlite ${sqliteVersion} + preflight + load-check + live \`orcad serve\`).`
     )
   } finally {
-    rmSync(isolatedCwd, { recursive: true, force: true })
+    // On Windows the killed server's children can hold this folder briefly.
+    rmSync(isolatedCwd, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 })
   }
 }
