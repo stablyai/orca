@@ -60,7 +60,7 @@ export function HostNewBotSheet({ controller }: { controller: HostScreenControll
         })
       }}
       onCreated={(bot, computer) => {
-        newBot.created()
+        newBot.created(computer.hostId)
         if (collapseEpochRef.current !== epoch) {
           return
         }

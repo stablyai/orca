@@ -51,7 +51,7 @@ export function useMobileWorkerApprovalReceiptPlacement(
   const anchors = receipts?.length
     ? anchorNativeChatTimedRows(
         [...shown.listMessages, ...shown.waitingRows.map(({ item }) => item)].flatMap((row) =>
-          row.timestamp === null ? [] : [{ id: row.id, at: row.timestamp }]
+          row.timestamp === null ? [] : { id: row.id, at: row.timestamp }
         ),
         receipts.map((entry) => ({
           key: entry.approval.approvalId,

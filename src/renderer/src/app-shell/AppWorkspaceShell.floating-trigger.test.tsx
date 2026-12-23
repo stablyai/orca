@@ -1,16 +1,22 @@
 // @vitest-environment happy-dom
+import type * as LazyModule from '@/app-shell/startup/lazy-with-retry'
 import { cleanup, render } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import type { AppChromeLayout } from './chrome/use-app-chrome-layout'
 import type { FloatingWorkspacePanelState } from '../components/floating-terminal/workspace/use-floating-workspace-panel'
 
-vi.mock('@/app-shell/startup/lazy-with-retry', () => ({ lazyWithRetry: () => () => null }))
+vi.mock('@/app-shell/startup/lazy-with-retry', async (importOriginal) => ({
+  ...(await importOriginal<typeof LazyModule>()),
+  lazyWithRetry: () => () => null
+}))
 vi.mock('@/i18n/use-translate', () => ({
   useTranslate: () => (_key: string, fallback: string) => fallback
 }))
-vi.mock('@/store/index', () => ({
-  useAppStore: (select: (state: unknown) => unknown) =>
-    select({ activeModal: null, pendingWorktreeCreations: {} })
+vi.mock('@/store/index', async () => ({
+  useAppStore: (await import('zustand')).create(() => ({
+    activeModal: null,
+    pendingWorktreeCreations: {}
+  }))
 }))
 vi.mock('@/store/plugins/capture/plugin-view-capture', () => ({
   usePluginViewCaptureStore: (select: (state: unknown) => unknown) => select({ capturing: false })
@@ -27,18 +33,26 @@ vi.mock('@/components/bots/sharing/bot-share-receive-open', () => ({
 vi.mock('@/components/bots/hand-to-bot/hand-to-bot-open', () => ({
   useHandToBotRequest: () => null
 }))
-vi.mock('@/components/bots/slack/SlackSetupMount', () => ({ SlackSetupMount: () => null }))
-vi.mock('@/components/bots/discord/DiscordSetupMount', () => ({ DiscordSetupMount: () => null }))
-vi.mock('@/components/bots/telegram/TelegramSetupMount', () => ({ TelegramSetupMount: () => null }))
+vi.mock('@/components/bots/slack/slack-setup-request', () => ({
+  useSlackSetupRequest: () => null
+}))
+vi.mock('@/components/bots/discord/discord-setup-request', () => ({
+  useDiscordSetupRequest: () => null
+}))
+vi.mock('@/components/bots/telegram/telegram-setup-request', () => ({
+  useTelegramSetupRequest: () => null
+}))
+vi.mock('@/lib/shared-bot-pending-open', () => ({
+  useSharedBotPendingBot: () => null
+}))
 vi.mock('@/components/right-sidebar/visibility/right-sidebar-visibility', () => ({
   showsFloatingRightSidebarToggle: () => false
 }))
 vi.mock('../components/sidebar/index', () => ({ default: () => null }))
 vi.mock('../components/app-rail/AppRail', () => ({ AppRail: () => null }))
-vi.mock('../components/right-sidebar/RightSidebar', () => ({
-  default: () => <div data-testid="right-sidebar" />
+vi.mock('@/components/right-sidebar/right-sidebar-preload', () => ({
+  RightSidebar: () => <div data-testid="right-sidebar" />
 }))
-vi.mock('../components/bots/SharedBotPendingPage', () => ({ SharedBotPendingPage: () => null }))
 vi.mock('../components/floating-terminal/trigger/FloatingTerminalToggleButton', () => ({
   FloatingTerminalToggleButton: () => <div data-testid="floating-trigger" />
 }))
@@ -66,6 +80,7 @@ const layout = {
   shouldMountTerminalWorkbench: false,
   terminalWorkbenchVisible: true,
   showRightSidebarControls: true,
+  rightSidebarOpen: true,
   rightSidebarTab: 'explorer'
 } as unknown as AppChromeLayout
 

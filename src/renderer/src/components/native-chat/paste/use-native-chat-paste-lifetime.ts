@@ -1,3 +1,4 @@
+import type { AttachmentInsertion } from '../composer/editor/native-chat-composer-input'
 import { useCallback, useMemo } from 'react'
 import { basename } from '@/lib/path'
 import type { NativeChatAttachmentOwner } from '../attachments/uploads/native-chat-attachment-owner'
@@ -18,7 +19,8 @@ export function useNativeChatPasteLifetime(args: {
   beginPendingImageAttachment: (
     previewUrl?: string,
     pendingName?: string,
-    serverOwned?: boolean
+    serverOwned?: boolean,
+    gesture?: AttachmentInsertion
   ) => string | null
   revealPendingImageAttachment?: (id: string, previewUrl?: string) => void
   dropPendingImageAttachment: (id: string) => void
@@ -33,7 +35,8 @@ export function useNativeChatPasteLifetime(args: {
   /** Register the operation for the native clipboard's picture; `reveal` previews its thumbnail. */
   startClipboardImageChip: (
     owner: NativeChatAttachmentOwner,
-    pendingName?: string
+    pendingName?: string,
+    gesture?: AttachmentInsertion
   ) => {
     id: string | null
     reveal: () => void
@@ -108,9 +111,15 @@ export function useNativeChatPasteLifetime(args: {
   const startClipboardImageChip = useCallback(
     (
       owner: NativeChatAttachmentOwner,
-      pendingName?: string
+      pendingName?: string,
+      gesture?: AttachmentInsertion
     ): { id: string | null; reveal: () => void } => {
-      const id = beginPendingImageAttachment(undefined, pendingName, owner.kind === 'remote')
+      const id = beginPendingImageAttachment(
+        undefined,
+        pendingName,
+        owner.kind === 'remote',
+        gesture
+      )
       if (id) {
         pendingClipboardImages.set(id, 'pending')
       }

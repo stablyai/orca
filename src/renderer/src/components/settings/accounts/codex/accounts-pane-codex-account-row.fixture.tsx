@@ -145,3 +145,59 @@ export const resetRetry = defineFixture({
 })
 
 export const activeNeedsReauth = defineFixture({ width: 720, render: () => rows(true) })
+
+const pausedFixtureAccounts: CodexRateLimitAccountsState['accounts'] = [
+  {
+    id: 'primary',
+    email: 'Work account',
+    createdAt: day,
+    updatedAt: day,
+    lastAuthenticatedAt: day
+  },
+  {
+    id: 'backup',
+    email: 'Weekend backup',
+    createdAt: day,
+    updatedAt: day,
+    lastAuthenticatedAt: day
+  },
+  {
+    id: 'personal',
+    email: 'Side projects',
+    displayName: 'Personal',
+    createdAt: day,
+    updatedAt: day,
+    lastAuthenticatedAt: day
+  }
+]
+
+const pausedFixtureUsage = indexAccountUsageObservations(codexReading('primary', 35), [
+  { accountId: 'backup', rateLimits: codexReading('backup', 62) },
+  { accountId: 'personal', rateLimits: codexReading('personal', 18) }
+])
+
+export const pausedAccount = defineFixture({
+  width: 720,
+  render: () => {
+    const view: AccountsPaneSectionModel = {
+      ...model(false),
+      activeCodexAccountId: 'primary',
+      codexAccountUsage: pausedFixtureUsage,
+      codexAccounts: { accounts: pausedFixtureAccounts, activeAccountId: 'primary' },
+      visibleCodexAccounts: pausedFixtureAccounts,
+      pausedAccounts: {
+        isPaused: (provider, id) => provider === 'codex' && id === 'backup',
+        toggle: () => {}
+      }
+    }
+    return (
+      <div className="bg-background p-6">
+        <SettingsGroup title="Codex">
+          <div data-settings-row="" className="space-y-2 py-3">
+            {pausedFixtureAccounts.map((account) => renderCodexAccountRow(account, view))}
+          </div>
+        </SettingsGroup>
+      </div>
+    )
+  }
+})
