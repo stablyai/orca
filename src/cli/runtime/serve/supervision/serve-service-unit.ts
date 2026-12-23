@@ -251,7 +251,7 @@ function renderWindowsTask(input: ServeServiceInput, suffix: string): ServeServi
   const logPath = win32.join(directory, `${name}.log`)
   const user = xml(input.windowsUser)
   // At logon, then every five minutes so a lost server comes back; a second copy is ignored while one runs.
-  // Priority 5 is the desktop app's; the default 7 would run every terminal the server starts below normal.
+  // 4 keeps CPU, disk and memory priority normal: 5 and 6 lower memory priority, and the default 7 lowers all three.
   const content = `<?xml version="1.0" encoding="UTF-16"?>
 <Task version="1.4" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
   <RegistrationInfo>
@@ -288,7 +288,7 @@ function renderWindowsTask(input: ServeServiceInput, suffix: string): ServeServi
     <AllowStartOnDemand>true</AllowStartOnDemand>
     <Enabled>true</Enabled>
     <ExecutionTimeLimit>PT0S</ExecutionTimeLimit>
-    <Priority>5</Priority>
+    <Priority>4</Priority>
   </Settings>
   <Actions Context="Author">
     <Exec>
