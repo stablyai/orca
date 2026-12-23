@@ -190,3 +190,11 @@ export function stopWarningLines(warning: string | undefined): string[] {
   const safe = warning ? toSafeDisplayLine(stripAnsiEscapeSequences(warning)) : ''
   return safe ? [`Warning: ${safe}`] : []
 }
+
+// A start that fails again with nothing new sent is the same news, however often the mailbox retries it.
+export const REPEATABLE_START_FAILURES: ReadonlySet<string> = new Set([
+  'providerStartFailed',
+  'startFailed',
+  'restartFailed',
+  'antigravityAuthUnreachable'
+])

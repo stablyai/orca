@@ -1,11 +1,39 @@
 import { stat } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import { isLegacySharedCodexHome } from '../../../../shared/ai-vault/resume/ai-vault-resume-preparation'
+import { readCodexGoneRunRolloutFromWorker } from '../../../foreign-sqlite-readers/foreign-sqlite-reader-spawn'
 import {
   hostCodexSessionsDirs,
   resolveSessionFilePath
 } from '../../../native-chat/session-file-resolver'
 import { COMPRESSED_ROLLOUT_SUFFIX, plainWins } from './codex-rollout-compressed-twin'
+import { parseCodexRolloutThreadId } from './codex-rollout-thread-id'
+
+type CodexStoreRolloutOptions = { strictErrors?: boolean; assertCurrent?: () => void }
+
+/**
+ * The thread's current physical rollout: Codex keeps the logical thread id when it starts a new
+ * segment, so the state index names it and the thread-named file is only the fallback.
+ */
+export async function findCodexThreadRollout(
+  sessionsDir: string,
+  threadId: string,
+  options: CodexStoreRolloutOptions & { launchEnv: NodeJS.ProcessEnv }
+): Promise<string | null> {
+  const { launchEnv, ...lookup } = options
+  const indexed = await readCodexGoneRunRolloutFromWorker(
+    dirname(sessionsDir),
+    launchEnv.CODEX_SQLITE_HOME ?? null,
+    threadId
+  )
+  options.assertCurrent?.()
+  const rollout = indexed.status === 'found' ? parseCodexRolloutThreadId(indexed.suffix) : null
+  const segment =
+    rollout && rollout.segmentId !== rollout.threadId
+      ? await findCodexStoreRollout(sessionsDir, rollout.segmentId, lookup)
+      : null
+  return segment ?? findCodexStoreRollout(sessionsDir, threadId, lookup)
+}
 
 /**
  * One Codex home's rollout of a thread: the plain form, else the one Codex compressed. The legacy
@@ -14,7 +42,7 @@ import { COMPRESSED_ROLLOUT_SUFFIX, plainWins } from './codex-rollout-compressed
 export async function findCodexStoreRollout(
   sessionsDir: string,
   threadId: string,
-  options: { strictErrors?: boolean; assertCurrent?: () => void } = {}
+  options: CodexStoreRolloutOptions = {}
 ): Promise<string | null> {
   const found = await resolveSessionFilePath('codex', threadId, {
     codexSessionsDirs: [sessionsDir],

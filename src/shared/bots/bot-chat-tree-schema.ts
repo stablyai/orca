@@ -37,6 +37,10 @@ const ORIGINS = hostUnionArms<BotChatOrigin>({
   slack: true,
   linear: true,
   github: true,
+  discord: true,
+  telegram: true,
+  lark: true,
+  imessage: true,
   automation: true,
   side: true
 })
@@ -110,7 +114,18 @@ const chatSchema = lazyZodSchema(() =>
 
 export const BotChatTreeReadSchema: z.ZodType<BotChatTreeRead, unknown> = z.looseObject({
   chats: salvagingArray(chatSchema),
-  workspaceChats: salvagingRecord(z.string(), z.string())
+  workspaceChats: salvagingRecord(z.string(), z.string()),
+  workspaceChatsByHost: salvagedOptional(
+    'workspaceChatsByHost',
+    salvagingRecord(z.string(), z.string())
+  ),
+  workspaceTasks: salvagedOptional(
+    'workspaceTasks',
+    salvagingRecord(
+      z.string(),
+      z.looseObject({ title: z.string(), latest: salvagedOptional('latest', z.string()) })
+    )
+  )
 })
 
 /** `bots.chats.search`'s answer; a newer host's chat shape drops a row, not the answer. */
