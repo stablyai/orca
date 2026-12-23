@@ -250,7 +250,15 @@ export function formatTerminalSplit(result: { split: RuntimeTerminalSplit }): st
   return `Split pane ${result.split.handle} in tab ${result.split.tabId}`
 }
 
-export function formatTerminalFocus(result: { focus: RuntimeTerminalFocus }): string {
+/** `terminal switch --here` adds whether this machine's window showed the terminal. */
+export type TerminalFocusResult = { focus: RuntimeTerminalFocus & { revealedHere?: boolean } }
+
+export function formatTerminalFocus(result: TerminalFocusResult): string {
+  if (result.focus.revealedHere !== undefined) {
+    return result.focus.revealedHere
+      ? `Showed terminal ${result.focus.handle} on this machine.`
+      : `Could not show terminal ${result.focus.handle} on this machine: this machine's Orca window did not confirm it.`
+  }
   if (result.focus.navigated === false) {
     return `Focus request for terminal ${result.focus.handle} was not confirmed.`
   }

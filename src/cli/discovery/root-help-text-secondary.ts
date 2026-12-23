@@ -71,7 +71,7 @@ export const ROOT_HELP_TEXT_SECONDARY = [
   '  orca agent launch --agent <id> [--worktree <selector>] [--prompt <text>] [--model <id>] [--effort <level>] [--focus] [--json]',
   '  orca terminal create [--worktree <selector>] [--title <name>] [--command <text>] [--shell <shell>] [--focus] [--json]',
   '  orca terminal split [--terminal <handle>] [--direction horizontal|vertical] [--command <text>] [--retry-split <leafId>] [--json]',
-  '  orca terminal switch [--terminal <handle>] [--json]',
+  '  orca terminal switch [--terminal <handle>] [--here] [--json]',
   '  orca terminal close ([--terminal <handle>] [--tab] | --worktree <selector> --all) [--json]',
   '  orca project list [--json]',
   '  orca project setups [--project <id>] [--host <host>] [--json]',
