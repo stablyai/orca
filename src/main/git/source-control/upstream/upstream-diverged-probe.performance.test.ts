@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import * as gitRunner from '../../command-runner/git-exec-file'
-import { gitFetch } from '../../remotes/remote'
+import { gitFetch, gitPull } from '../../remotes/remote'
 import { getUpstreamStatus } from './upstream'
 
 let root = ''
@@ -53,6 +53,8 @@ function settle(): void {
 beforeEach(async () => {
   vi.useFakeTimers({ shouldAdvanceTime: true })
   root = await realpath(await mkdtemp(join(tmpdir(), 'orca-diverged-probe-memo-')))
+  vi.stubEnv('GIT_CONFIG_GLOBAL', join(root, 'test-config'))
+  vi.stubEnv('GIT_CONFIG_NOSYSTEM', '1')
   work = join(root, 'work')
   git(root, ['init', '-q', '--bare', 'remote.git'])
   git(root, ['init', '-q', 'work'])
@@ -67,12 +69,165 @@ beforeEach(async () => {
 })
 
 afterEach(async () => {
+  vi.unstubAllEnvs()
   vi.restoreAllMocks()
   vi.useRealTimers()
   await rm(root, { recursive: true, force: true })
 })
 
 describe('diverged upstream probe memo', () => {
+  // PR #70371: Sync should fetch and walk unchanged diverged tips only once before native Pull.
+  it('uses the fetched Sync comparison once for unchanged tips', async () => {
+    git(work, ['config', 'pull.rebase', 'true'])
+    git(work, ['reset', '--hard', 'main'])
+    await commitFile('local.txt', 'local')
+    settle()
+    const spawned = recordGit()
+    await gitFetch(work, undefined, {}, true)
+    const checked = await getUpstreamStatus(work)
+    await gitPull(work, undefined, {}, true)
+    expect(spawned.filter((args) => args[0] === 'fetch')).toHaveLength(1)
+    expect(walks(spawned)).toBe(1)
+    expect(git(work, ['rev-parse', 'HEAD^'])).toBe(checked.upstreamOid)
+  })
+
+  it('rechecks whitespace twins when info/attributes disappears between Sync and Pull', async () => {
+    git(work, ['config', 'pull.rebase', 'true'])
+    git(work, ['reset', '--hard', 'main'])
+    await commitFile('feature.txt', 'fea ture')
+    const attributes = join(work, '.git', 'info', 'attributes')
+    await mkdir(join(work, '.git', 'info'), { recursive: true })
+    await writeFile(attributes, 'feature.txt -diff\n')
+    settle()
+    const spawned = recordGit()
+    await gitFetch(work, undefined, {}, true)
+    const checked = await getUpstreamStatus(work)
+    expect(checked.hasPatchIdCollision).toBeUndefined()
+    expect(checked.behindCommitsArePatchEquivalent).toBe(false)
+    await rm(attributes)
+    await expect(gitPull(work, undefined, {}, true)).rejects.toThrow()
+    expect(walks(spawned)).toBe(2)
+    expect(git(work, ['rev-parse', 'MERGE_HEAD'])).toBe(checked.upstreamOid)
+  })
+
+  it('retries an inconclusive collision check after a fast poll instead of rebasing', async () => {
+    git(work, ['config', 'pull.rebase', 'true'])
+    git(work, ['reset', '--hard', 'main'])
+    await commitFile('feature.txt', 'fea ture')
+    settle()
+    const spawned = recordGit(true)
+    await gitFetch(work, undefined, {}, true)
+    await getUpstreamStatus(work, undefined, { divergedProbeMode: 'fast' })
+    await expect(gitPull(work, undefined, {}, true)).rejects.toThrow()
+    expect(walks(spawned)).toBe(2)
+    expect(git(work, ['rev-parse', 'MERGE_HEAD'])).toBe(git(work, ['rev-parse', 'origin/feature']))
+  })
+
+  it.each(['explicit', 'legacy', 'shadowed legacy'])(
+    'refreshes a stale %s target excluded by the fetch refspec',
+    async (kind) => {
+      git(work, ['config', 'pull.rebase', 'true'])
+      git(work, ['push', '-q', 'origin', 'main'])
+      git(work, ['config', 'remote.origin.fetch', '+refs/heads/main:refs/remotes/origin/main'])
+      git(work, ['update-ref', 'refs/remotes/origin/feature', 'main'])
+      git(work, ['reset', '--hard', 'main'])
+      await commitFile('feature.txt', 'fea ture')
+      git(work, ['branch', '--set-upstream-to=origin/main', 'feature'])
+      if (kind === 'shadowed legacy') {
+        git(work, ['tag', 'origin/feature', 'HEAD'])
+      }
+      const target =
+        kind === 'explicit' ? { remoteName: 'origin', branchName: 'feature' } : undefined
+      const spawned = recordGit()
+      settle()
+      await gitFetch(work, target, {}, true)
+      expect(await getUpstreamStatus(work, target)).toMatchObject({
+        upstreamName: 'origin/feature',
+        ahead: 1,
+        behind: 0
+      })
+      await expect(gitPull(work, target, {}, true)).rejects.toThrow()
+      expect(spawned.filter((args) => args[0] === 'fetch')).toHaveLength(2)
+      expect(git(work, ['rev-parse', 'MERGE_HEAD'])).toBe(
+        git(work, ['rev-parse', 'refs/remotes/origin/feature'])
+      )
+    }
+  )
+
+  it.each(['worktree', 'global'])(
+    'falls back when the %s remote changes despite matching tips',
+    async (scope) => {
+      git(work, ['config', 'pull.rebase', 'true'])
+      git(root, ['init', '-q', '--bare', 'other.git'])
+      git(work, ['remote', 'add', 'other', join(root, 'other.git')])
+      git(work, ['reset', '--hard', 'main'])
+      await commitFile('stale.txt', 'old tip')
+      git(work, ['push', '-q', 'other', 'HEAD:refs/heads/feature'])
+      git(work, ['update-ref', 'refs/remotes/origin/feature', 'HEAD'])
+      git(work, ['reset', '--hard', 'main'])
+      await commitFile('feature.txt', 'fea ture')
+      if (scope === 'worktree') {
+        git(work, ['config', 'extensions.worktreeConfig', 'true'])
+      } else {
+        git(work, ['config', '--unset', 'branch.feature.remote'])
+      }
+      git(work, ['config', `--${scope}`, 'branch.feature.remote', 'other'])
+      settle()
+      const spawned = recordGit()
+      await gitFetch(work, undefined, {}, true)
+      expect(git(work, ['rev-parse', 'FETCH_HEAD'])).toBe(
+        git(work, ['rev-parse', 'origin/feature'])
+      )
+      if (scope === 'worktree') {
+        await rm(join(work, '.git', 'config.worktree'))
+      } else {
+        git(work, ['config', '--global', 'branch.feature.remote', 'origin'])
+      }
+      await getUpstreamStatus(work)
+      await expect(gitPull(work, undefined, {}, true)).rejects.toThrow()
+      expect(spawned.filter((args) => args[0] === 'fetch')).toHaveLength(2)
+      expect(git(work, ['rev-parse', 'MERGE_HEAD'])).toBe(
+        git(work, ['rev-parse', 'origin/feature'])
+      )
+    }
+  )
+
+  it('never rebases after a truncated cherry walk', async () => {
+    git(work, ['config', 'pull.rebase', 'true'])
+    git(work, ['reset', '--hard', 'main'])
+    await commitFile('feature.txt', 'fea ture')
+    settle()
+    const original = gitRunner.gitExecFileAsync
+    vi.spyOn(gitRunner, 'gitExecFileAsync').mockImplementation((args, options) => {
+      if (args.includes('--cherry-mark')) {
+        return Promise.reject(
+          Object.assign(new Error('stdout maxBuffer length exceeded'), {
+            code: 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER'
+          })
+        )
+      }
+      return original(args, options)
+    })
+    const head = git(work, ['rev-parse', 'HEAD'])
+    await gitFetch(work, undefined, {}, true)
+    await getUpstreamStatus(work)
+    await expect(gitPull(work, undefined, {}, true)).rejects.toThrow()
+    expect(git(work, ['rev-parse', 'HEAD'])).toBe(head)
+  })
+
+  it('does not reuse a fetch from another branch after checkout', async () => {
+    git(work, ['config', 'pull.rebase', 'true'])
+    git(work, ['remote', 'add', 'other', join(root, 'remote.git')])
+    git(work, ['update-ref', 'refs/remotes/other/feature', 'main'])
+    git(work, ['branch', '--set-upstream-to=other/feature', 'main'])
+    await gitFetch(work, undefined, {}, true)
+    git(work, ['checkout', '-q', 'main'])
+    await commitFile('feature.txt', 'fea ture')
+    await getUpstreamStatus(work)
+    await expect(gitPull(work, undefined, {}, true)).rejects.toThrow()
+    expect(git(work, ['rev-parse', 'MERGE_HEAD'])).toBe(git(work, ['rev-parse', 'origin/feature']))
+  })
+
   it('walks patch ids once per pair of tips and again when either tip moves', async () => {
     const pushedOid = git(work, ['rev-parse', 'HEAD'])
     // Rewording keeps the patch, so the branch is 1 ahead / 1 behind and patch-equivalent.

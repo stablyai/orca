@@ -2,7 +2,7 @@ import { translate } from '@/i18n/i18n'
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
 import { translateSearchKeyword } from '../../search/settings-search-keywords'
 
-/** The Rendering group's image rows: inline images, then pasted and dropped image previews. */
+/** The Rendering group's image rows: inline images, then image previews in pane headers. */
 export const getTerminalImageSearchEntries = createLocalizedCatalog(() => [
   {
     title: translate(
@@ -11,7 +11,7 @@ export const getTerminalImageSearchEntries = createLocalizedCatalog(() => [
     ),
     description: translate(
       'auto.components.settings.TerminalRenderingSection.fffab5890b',
-      'Display images directly in the terminal using SIXEL, iTerm2 (IIP), and Kitty graphics protocols.'
+      'Display SIXEL, iTerm2 (IIP) and Kitty graphics in terminals.'
     ),
     keywords: [
       ...translateSearchKeyword('auto.components.settings.terminal.search.f66a7cf715', 'terminal'),
@@ -25,10 +25,10 @@ export const getTerminalImageSearchEntries = createLocalizedCatalog(() => [
     ]
   },
   {
-    title: translate('terminal.recentImages.setting', 'Pasted and dropped image previews'),
+    title: translate('terminal.recentImages.setting', 'Image previews in pane headers'),
     description: translate(
       'terminal.recentImages.settingDescription',
-      'Show recent local images in the pane header after you paste or drop them.'
+      'Show recent local images you paste or drop.'
     ),
     keywords: [
       ...translateSearchKeyword('auto.components.settings.terminal.search.f66a7cf715', 'terminal'),

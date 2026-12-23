@@ -10,7 +10,7 @@ import { getTerminalRenderingSearchEntries } from './terminal-typography-search'
 const QUERIES = [
   ['inline images', 'Inline images'],
   ['sixel', 'Inline images'],
-  ['image previews', 'Pasted and dropped image previews']
+  ['image previews', 'Image previews in pane headers']
 ] as const
 
 describe('Terminal image settings search', () => {

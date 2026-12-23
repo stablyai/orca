@@ -39,7 +39,7 @@ export function TerminalRenderingSection({
         title={t('auto.components.settings.TerminalPane.37389522c6', 'GPU acceleration')}
         description={t(
           'auto.components.settings.TerminalPane.f07dfb4466',
-          'Controls whether the terminal uses xterm.js WebGL rendering. Auto tries WebGL when the renderer is supported, with a conservative Linux fallback for software or unknown GPU renderers.'
+          'Auto tries WebGL and falls back to the DOM on Linux if the GPU is unknown or software-rendered.'
         )}
         keywords={searchKeywords(
           [

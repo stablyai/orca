@@ -1,4 +1,5 @@
 import * as z from 'zod'
+import { BRIDGE_WORKSPACE_PEER_ROUTES_GRANT } from '../page-lifecycle/workspace-peer-route-support'
 import {
   BRIDGE_LEGACY_EXTERNAL_LINK_CHARS,
   BRIDGE_MAX_EXTERNAL_LINK_CHARS,
@@ -55,6 +56,9 @@ export const BRIDGE_RELAYED_GROUP_ROUTE_GRANT = 'relayedGroupRoute'
 // This shell forwards orca://<source>/link return links into the focused page; older shells never do.
 export const BRIDGE_CONNECTOR_RETURN_GRANT = 'connectorReturn'
 
+// This shell accepts chat composer dismiss-zone bounds for native interactive keyboard dismissal.
+export const BRIDGE_CHAT_DISMISS_ZONE_GRANT = 'chatDismissZone'
+
 // Granted to every page this shell opens, whatever its route declares.
 export const BRIDGE_SHELL_GRANTS: readonly string[] = [
   BRIDGE_FAULT_GRANT,
@@ -64,5 +68,14 @@ export const BRIDGE_SHELL_GRANTS: readonly string[] = [
   BRIDGE_CHAT_VISUAL_FRAME_GRANT,
   BRIDGE_LONG_EXTERNAL_LINK_GRANT,
   BRIDGE_RELAYED_GROUP_ROUTE_GRANT,
-  BRIDGE_CONNECTOR_RETURN_GRANT
+  BRIDGE_CONNECTOR_RETURN_GRANT,
+  BRIDGE_WORKSPACE_PEER_ROUTES_GRANT
 ]
+
+// The dismiss zone is granted only by a shell that consumes it (iOS).
+export const bridgeShellGrants = (host: {
+  readonly onChatDismissZone?: unknown
+}): readonly string[] =>
+  host.onChatDismissZone
+    ? [...BRIDGE_SHELL_GRANTS, BRIDGE_CHAT_DISMISS_ZONE_GRANT]
+    : BRIDGE_SHELL_GRANTS

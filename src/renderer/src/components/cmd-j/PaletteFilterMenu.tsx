@@ -1,3 +1,4 @@
+import { handlePaletteButtonKeyDown } from '@/components/cmd-j/palette-button-keydown'
 import React, { useCallback, useImperativeHandle, useMemo, useState } from 'react'
 import { ChevronRight, ListFilter, X } from 'lucide-react'
 import { Command, CommandGroup, CommandItem, CommandList } from '@/components/ui/command'
@@ -206,6 +207,7 @@ export default function PaletteFilterMenu({
               variant={active ? 'secondary' : 'outline'}
               size="xs"
               aria-label={t('worktreeJumpPalette.filter.trigger', 'Filter results')}
+              onKeyDown={handlePaletteButtonKeyDown}
               aria-disabled="true"
               aria-description={pausedReason}
               data-active={active ? 'true' : undefined}
@@ -232,6 +234,7 @@ export default function PaletteFilterMenu({
           size="xs"
           aria-label={t('worktreeJumpPalette.filter.trigger', 'Filter results')}
           data-active={active ? 'true' : undefined}
+          onKeyDown={handlePaletteButtonKeyDown}
           className="ml-2"
         >
           {triggerContent}

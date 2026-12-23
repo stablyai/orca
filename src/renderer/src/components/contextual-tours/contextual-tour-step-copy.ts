@@ -1,6 +1,8 @@
 import { translate } from '@/i18n/i18n'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 import { getClientHostedBrowserTourViewer } from './client-hosted-browser-tour-viewer'
+import { WORKSPACE_LOCALIZED_STEP_COPY } from './contextual-tour-workspace-step-copy'
+import { APP_RAIL_TOUR_STEP_COPY } from '../app-rail/intro/app-rail-tour-step-copy'
 import type { ContextualTourStepId } from '../../../../shared/feature-education/contextual-tours/contextual-tours'
 
 export type LocalizedContextualTourStepCopy = {
@@ -12,7 +14,11 @@ export type LocalizedContextualTourStepCopy = {
   secondaryActionLabel?: string
 }
 
-type StepCopyThunk = () => LocalizedContextualTourStepCopy
+export type ContextualTourStepCopyOptions = {
+  isFolderWorkspace?: boolean
+}
+
+type StepCopyThunk = (options?: ContextualTourStepCopyOptions) => LocalizedContextualTourStepCopy
 
 const getProjectsCollapseModifierLabel = (): string =>
   getShortcutPlatform() === 'darwin' ? '⌥' : 'Alt'
@@ -85,16 +91,7 @@ const LOCALIZED_STEP_COPY: Partial<Record<string, StepCopyThunk>> = {
       'Split terminal'
     )
   }),
-  'agent-sessions-parallel': () => ({
-    title: translate(
-      'auto.components.contextual.tours.contextual.tour.step.copy.agent.sessions.parallel.title',
-      'Start another task in parallel'
-    ),
-    body: translate(
-      'auto.components.contextual.tours.contextual.tour.step.copy.agent.sessions.parallel.body',
-      'Each worktree gets its own branch, so parallel work stays separate.'
-    )
-  }),
+  ...WORKSPACE_LOCALIZED_STEP_COPY,
   'browser-annotate': () => ({
     title: translate(
       'auto.components.contextual.tours.contextual.tour.step.copy.browser.annotate.title',
@@ -218,46 +215,6 @@ const LOCALIZED_STEP_COPY: Partial<Record<string, StepCopyThunk>> = {
       'Agents here run in any folder you choose. Point one at the directory above your services to work across all your repos at once.'
     )
   }),
-  'floating-workspace-scratchpad': () => ({
-    title: translate(
-      'auto.components.contextual.tours.contextual.tour.step.copy.floating.workspace.scratchpad.title',
-      'Or use it as a scratchpad'
-    ),
-    body: translate(
-      'auto.components.contextual.tours.contextual.tour.step.copy.floating.workspace.scratchpad.body',
-      'Open agents, scratch terminals, notes, and browser tabs without cluttering the worktree you’re focused on.'
-    )
-  }),
-  'workspace-creation-project': () => ({
-    title: translate(
-      'auto.components.contextual.tours.contextual.tour.step.copy.workspace.creation.project.title',
-      'Pick a project'
-    ),
-    body: translate(
-      'auto.components.contextual.tours.contextual.tour.step.copy.workspace.creation.project.body',
-      'Orca isolates each task in its own worktree, branched off your base.'
-    )
-  }),
-  'workspace-creation-name': () => ({
-    title: translate(
-      'auto.components.contextual.tours.contextual.tour.step.copy.workspace.creation.name.title',
-      'Name it, or start from existing work'
-    ),
-    body: translate(
-      'auto.components.contextual.tours.contextual.tour.step.copy.workspace.creation.name.body',
-      'Start from a linked task for a short issue or PR name. Or leave it blank to auto-name it from your first agent message.'
-    )
-  }),
-  'workspace-creation-agent': () => ({
-    title: translate(
-      'auto.components.contextual.tours.contextual.tour.step.copy.workspace.creation.agent.title',
-      'Choose what agent starts the work'
-    ),
-    body: translate(
-      'auto.components.contextual.tours.contextual.tour.step.copy.workspace.creation.agent.body',
-      'Pick the agent that should be opened when this worktree is created.'
-    )
-  }),
   'projects-collapse-all-intro': () => ({
     title: translate(
       'components.contextualTours.projectsCollapseAll.intro.title',
@@ -278,11 +235,13 @@ const LOCALIZED_STEP_COPY: Partial<Record<string, StepCopyThunk>> = {
       'components.contextualTours.projectsCollapseAll.intro.action',
       'Got it'
     )
-  })
+  }),
+  ...APP_RAIL_TOUR_STEP_COPY
 } satisfies Record<ContextualTourStepId, StepCopyThunk>
 
 export function getLocalizedContextualTourStepCopy(
-  stepId: string
+  stepId: string,
+  options?: ContextualTourStepCopyOptions
 ): LocalizedContextualTourStepCopy | undefined {
-  return LOCALIZED_STEP_COPY[stepId]?.()
+  return LOCALIZED_STEP_COPY[stepId]?.(options)
 }

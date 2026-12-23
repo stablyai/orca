@@ -1,10 +1,10 @@
 import { useMemo } from 'react'
 import {
   canHidePoppedOut,
-  isProjectWindow,
-  isSingleWorkspaceWindow
+  isSecondaryAppWindow
 } from '@/lib/workspace/ownership/window-ownership-client'
 import { useAppStore } from '@/store'
+import { useAppStoreFields } from '@/store/use-app-store-keys'
 import { summarizeActiveWorkspaceFilters } from '../../../../../../shared/workspace-view/workspace-row-filters'
 import { isRepoHidden } from '../../../../../../shared/project/catalog/hidden-projects'
 import { selectSidebarFilterState, sidebarWorkspaceRowFilters } from './sidebar-filter-actions'
@@ -14,10 +14,12 @@ export function useWorkspaceOptionsFilterBadge(): {
   activeFilterCount: number
   showClearProjectFilter: boolean
 } {
-  const projectScoped = isProjectWindow() || isSingleWorkspaceWindow()
+  const projectScoped = isSecondaryAppWindow()
   const canHide = canHidePoppedOut()
   const filterState = useAppStore(selectSidebarFilterState)
-  const repos = useAppStore((s) => (!projectScoped && s.filterRepoIds.length > 0 ? s.repos : null))
+  const repos = useAppStoreFields(['filterRepoIds', 'repos'], (s) =>
+    !projectScoped && s.filterRepoIds.length > 0 ? s.repos : null
+  )
   const { listedRepoIds, hiddenRepoIds } = useMemo(() => {
     const listedRepoIds: string[] = []
     const hiddenRepoIds = new Set<string>()

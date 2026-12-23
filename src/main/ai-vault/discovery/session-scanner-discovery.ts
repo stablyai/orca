@@ -25,7 +25,7 @@ import {
   noteAiVaultScanWorkChanged,
   openAiVaultScanSource
 } from '../scan-lifecycle/ai-vault-scan-progress'
-import { isMissingTranscriptPathError } from './session-path-absence'
+import { isAbsentForUserError, isMissingTranscriptPathError } from './session-path-absence'
 import type { SessionDiscoveryStatCache } from './session-discovery-stat-cache'
 import {
   directoryMtime,
@@ -37,7 +37,7 @@ const NATIVE_DISCOVERY_CONCURRENCY = 4
 const NATIVE_DISCOVERY_BATCH_SIZE = 16
 const nativeDiscoverySlots = new PrioritySemaphore(8)
 
-async function withNativeDiscoverySlot<T>(read: () => Promise<T>): Promise<T> {
+export async function withNativeDiscoverySlot<T>(read: () => Promise<T>): Promise<T> {
   const release = await nativeDiscoverySlots.acquire(0)
   try {
     return await read()
@@ -294,10 +294,8 @@ export async function forEachSessionFile(
   } catch (error) {
     options.signal?.throwIfAborted()
     // Propagate gate refusal so stalled distros are not reported as empty trees.
-    if (
-      error instanceof WslTranscriptFsError ||
-      (options.strictErrors && !isMissingTranscriptPathError(error))
-    ) {
+    const ignorable = depth > 0 ? isAbsentForUserError(error) : isMissingTranscriptPathError(error)
+    if (error instanceof WslTranscriptFsError || (options.strictErrors && !ignorable)) {
       throw error
     }
     return

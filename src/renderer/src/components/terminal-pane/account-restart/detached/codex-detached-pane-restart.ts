@@ -199,7 +199,7 @@ async function executeDetachedCodexPaneRestart(
   const reopen = () => reopenCurrentCodexRestartPrompt(located, ptyId)
   if (
     paneOwner === 'held' &&
-    (await restartsDetachedPaneInMain(state, tab, leafId, ptyId, reopen))
+    (await restartsDetachedPaneInMain(state, tab, leafId, ptyId, reopen, agent))
   ) {
     return
   }
