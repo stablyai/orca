@@ -107,7 +107,7 @@ it.each(['rules', 'reauth', 'named'])('fences replay before home writes: %s', as
       }
       const { assertHome } = input
       await assertHome?.(selected)
-      syncSystemCodexResourcesIntoManagedHome(selected)
+      await syncSystemCodexResourcesIntoManagedHome(selected)
       if (!assertHome) {
         syncSystemConfigIntoManagedCodexHome({
           runtimeHomePath: selected,

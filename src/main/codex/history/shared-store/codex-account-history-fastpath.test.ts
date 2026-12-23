@@ -1,4 +1,5 @@
 import {
+  chmodSync,
   existsSync,
   lstatSync,
   mkdirSync,
@@ -208,4 +209,47 @@ describe('shareCodexAccountHistory fast-path', () => {
     expect(await f.share()).toBe('busy')
     expect(existsSync(join(f.account, SETTLED_CONFLICTS_FILE))).toBe(false)
   })
+
+  it('stays on the fast path when a shared store folder is itself a symlink', async () => {
+    const f = makeFixture()
+    const external = join(f.store, '..', 'dotfiles-snapshots')
+    mkdirSync(external, { recursive: true })
+    writeFileSync(join(external, 'snap.txt'), 'from dotfiles\n')
+    symlinkSync(external, join(f.store, 'shell_snapshots'), 'junction')
+    mkdirSync(join(f.account, 'shell_snapshots'), { recursive: true })
+
+    expect(await f.share()).toBe('shared')
+    expect(realpathSync(join(f.account, 'shell_snapshots'))).toBe(external)
+
+    const keepsSpy = vi.spyOn(lockHelpers, 'keepsThreadLock')
+    expect(await f.share()).toBe('shared')
+    expect(keepsSpy).not.toHaveBeenCalled()
+  })
+
+  it.skipIf(process.platform === 'win32')(
+    'leaves looping and unreadable non-store links alone without breaking the fast path or marking passes incomplete',
+    async () => {
+      const f = makeFixture()
+      symlinkSync('loop', join(f.account, 'loop'))
+      const restricted = join(f.store, '..', 'restricted')
+      mkdirSync(restricted, { recursive: true })
+      writeFileSync(join(restricted, 'AGENTS.md'), 'secret\n')
+      symlinkSync(join(restricted, 'AGENTS.md'), join(f.account, 'AGENTS.md'))
+      chmodSync(restricted, 0o000)
+
+      try {
+        expect(await f.share()).toBe('shared')
+        expect(f.warnings).toEqual([])
+        expect(lstatSync(join(f.account, 'loop')).isSymbolicLink()).toBe(true)
+        expect(lstatSync(join(f.account, 'AGENTS.md')).isSymbolicLink()).toBe(true)
+
+        const keepsSpy = vi.spyOn(lockHelpers, 'keepsThreadLock')
+        expect(await f.share()).toBe('shared')
+        expect(f.warnings).toEqual([])
+        expect(keepsSpy).not.toHaveBeenCalled()
+      } finally {
+        chmodSync(restricted, 0o700)
+      }
+    }
+  )
 })

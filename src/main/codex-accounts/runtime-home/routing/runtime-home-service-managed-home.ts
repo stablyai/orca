@@ -140,7 +140,7 @@ export abstract class CodexRuntimeHomeManagedHome extends CodexRuntimeHomeSync {
     this.lastHostAccountUsedSelfContainedHome = true
     this.sharedAuthRefreshBlockedByManagedTransition = true
     this.markSharedRuntimeAuthManaged(account.id)
-    codexHomes.syncSystemCodexResourcesIntoManagedHome(perAccountHome)
+    await codexHomes.syncSystemCodexResourcesIntoManagedHome(perAccountHome)
     ;(deferConfigSync ?? syncSystemConfigIntoManagedCodexHome)({
       runtimeHomePath: perAccountHome,
       systemHomePath: codexHomes.getSystemCodexHomePath()

@@ -67,7 +67,7 @@ describe.skipIf(process.platform === 'win32')('WSL Codex settings sync inside th
   const baselineFile = (): Record<string, unknown> =>
     JSON.parse(readFileSync(join(runtimeHome, '.orca-config-settings-baseline.json'), 'utf-8'))
 
-  it('promotes a tab edit left pending by the one-way build by rename, and a distro edit wins', () => {
+  it('promotes a tab edit left pending by the one-way build by rename, and a distro edit wins', async () => {
     writeFileSync(
       join(systemHome, 'config.toml'),
       'model = "gpt-a"\nmodel_reasoning_effort = "high"\n'
@@ -79,7 +79,7 @@ describe.skipIf(process.platform === 'win32')('WSL Codex settings sync inside th
     writeBaseline({})
     const inodeBefore = statSync(join(systemHome, 'config.toml')).ino
 
-    const output = sync()
+    const output = await sync()
 
     expect(output.homes[0]).toMatchObject({ runtimeHome, complete: true, error: null })
     expect(systemToml()).toBe('model = "gpt-b"\nmodel_reasoning_effort = "high"\n')
@@ -89,7 +89,7 @@ describe.skipIf(process.platform === 'win32')('WSL Codex settings sync inside th
     expect(runtimeToml()).toContain('model_reasoning_effort = "high"')
   })
 
-  it('turns kept values into pending edits: a newer tab edit and a distro edit both still win', () => {
+  it('turns kept values into pending edits: a newer tab edit and a distro edit both still win', async () => {
     writeFileSync(
       join(systemHome, 'config.toml'),
       'model = "gpt-a"\nmodel_reasoning_effort = "high"\n'
@@ -114,7 +114,7 @@ describe.skipIf(process.platform === 'win32')('WSL Codex settings sync inside th
       }
     })
 
-    expect(sync().homes[0]).toMatchObject({ complete: true, error: null })
+    expect((await sync()).homes[0]).toMatchObject({ complete: true, error: null })
     expect(systemToml()).toBe('model = "gpt-c"\nmodel_reasoning_effort = "high"\n')
     expect(runtimeToml()).not.toContain(MARKER)
     expect(runtimeToml()).toContain('model = "gpt-c"')
@@ -122,7 +122,7 @@ describe.skipIf(process.platform === 'win32')('WSL Codex settings sync inside th
     expect(baselineFile()).not.toHaveProperty('guestCarryForward')
   })
 
-  it('never appends a plugin table beside a plugin the distro defines inline', () => {
+  it('never appends a plugin table beside a plugin the distro defines inline', async () => {
     const distro = 'model = "gpt-a"\nplugins = { "docs@market" = { enabled = true } }\n'
     writeFileSync(join(systemHome, 'config.toml'), distro)
     writeFileSync(
@@ -131,13 +131,13 @@ describe.skipIf(process.platform === 'win32')('WSL Codex settings sync inside th
     )
     writeBaseline({})
 
-    sync()
+    await sync()
 
     // A second definition would leave the user's config unparseable.
     expect(systemToml()).toBe(distro)
   })
 
-  it('still promotes a new plugin table beside dotted plugin keys in the distro', () => {
+  it('still promotes a new plugin table beside dotted plugin keys in the distro', async () => {
     writeFileSync(
       join(systemHome, 'config.toml'),
       'model = "gpt-a"\nplugins."docs@market".enabled = true\n'
@@ -148,13 +148,13 @@ describe.skipIf(process.platform === 'win32')('WSL Codex settings sync inside th
     )
     writeBaseline({})
 
-    sync()
+    await sync()
 
     expect(systemToml()).toContain('[plugins."new@market"]')
     expect(() => parseToml(systemToml())).not.toThrow()
   })
 
-  it('syncs a home whose account store was moved off $HOME through a link', () => {
+  it('syncs a home whose account store was moved off $HOME through a link', async () => {
     const elsewhere = realpathSync(mkdtempSync(join(tmpdir(), 'orca-wsl-store-')))
     try {
       rmSync(join(home.path, '.local/share/orca/codex-accounts'), { recursive: true })
@@ -163,7 +163,7 @@ describe.skipIf(process.platform === 'win32')('WSL Codex settings sync inside th
       mkdirSync(movedHome, { recursive: true })
       writeFileSync(join(systemHome, 'config.toml'), 'model = "gpt-a"\n')
 
-      const output = runCodexConfigSyncWslPass([
+      const output = await runCodexConfigSyncWslPass([
         'sync',
         '--system-home',
         systemHome,
@@ -180,8 +180,8 @@ describe.skipIf(process.platform === 'win32')('WSL Codex settings sync inside th
     }
   })
 
-  it('refuses paths outside the guest home and drive mounts', () => {
-    expect(() =>
+  it('refuses paths outside the guest home and drive mounts', async () => {
+    await expect(
       runCodexConfigSyncWslPass([
         'sync',
         '--system-home',
@@ -191,6 +191,6 @@ describe.skipIf(process.platform === 'win32')('WSL Codex settings sync inside th
         '--protocol',
         '1'
       ])
-    ).toThrow(/refuses a path/)
+    ).rejects.toThrow(/refuses a path/)
   })
 })

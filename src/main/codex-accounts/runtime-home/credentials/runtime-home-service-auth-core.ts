@@ -1,7 +1,7 @@
 import { existsSync, chmodSync, readFileSync, rmSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
-import { getSystemCodexHomePath } from '../../../codex/configuration/homes/codex-home-paths'
+import { getImplicitCodexHomePath } from '../../../codex/configuration/homes/codex-home-paths'
 import {
   writeFileAtomically,
   writeFileAtomicallyIfUnchanged
@@ -17,7 +17,7 @@ export abstract class CodexRuntimeHomeAuthCore extends CodexRuntimeHomeLegacyMig
   /** True only when ~/.codex/auth.json, or its link's target, is surely gone: unreadable is no logout. */
   protected systemDefaultAuthIsGone(): boolean {
     try {
-      statSync(join(getSystemCodexHomePath(), 'auth.json'))
+      statSync(join(getImplicitCodexHomePath(), 'auth.json'))
       return false
     } catch (error) {
       return isDefinitiveAbsence(error)
@@ -29,7 +29,7 @@ export abstract class CodexRuntimeHomeAuthCore extends CodexRuntimeHomeLegacyMig
   }
 
   protected readSystemDefaultAuth(): string | null {
-    const systemDefaultAuthPath = join(getSystemCodexHomePath(), 'auth.json')
+    const systemDefaultAuthPath = join(getImplicitCodexHomePath(), 'auth.json')
     return existsSync(systemDefaultAuthPath) ? readFileSync(systemDefaultAuthPath, 'utf-8') : null
   }
 

@@ -15,7 +15,9 @@ import {
 } from './codex-config-sync-wsl-protocol'
 
 /** `sync --system-home <dir> --runtime-home <dir>... --protocol 1`, run inside the distro. */
-export function runCodexConfigSyncWslPass(argv: readonly string[]): CodexConfigSyncWslOutput {
+export async function runCodexConfigSyncWslPass(
+  argv: readonly string[]
+): Promise<CodexConfigSyncWslOutput> {
   const [mode, ...rest] = argv
   if (mode !== 'sync') {
     throw new Error(`Unknown Codex config sync mode: ${mode}`)
@@ -42,13 +44,20 @@ export function runCodexConfigSyncWslPass(argv: readonly string[]): CodexConfigS
   for (const path of [systemHome, ...runtimeHomes]) {
     assertAllowedPath(path, roots)
   }
+  const homes: CodexConfigSyncWslHomeResult[] = []
+  for (const runtimeHome of runtimeHomes) {
+    homes.push(await syncHome(runtimeHome, systemHome))
+  }
   return {
     protocol: CODEX_CONFIG_SYNC_WSL_PROTOCOL,
-    homes: runtimeHomes.map((runtimeHome) => syncHome(runtimeHome, systemHome))
+    homes
   }
 }
 
-function syncHome(runtimeHome: string, systemHome: string): CodexConfigSyncWslHomeResult {
+async function syncHome(
+  runtimeHome: string,
+  systemHome: string
+): Promise<CodexConfigSyncWslHomeResult> {
   const homes = { runtimeHomePath: runtimeHome, systemHomePath: systemHome }
   const warnings: string[] = []
   const warn = console.warn
@@ -56,7 +65,7 @@ function syncHome(runtimeHome: string, systemHome: string): CodexConfigSyncWslHo
     warnings.push(format(...args))
   }
   try {
-    syncCodexGlobalInstructionsIntoManagedHome({
+    await syncCodexGlobalInstructionsIntoManagedHome({
       systemHomePath: systemHome,
       managedHomePath: runtimeHome
     })

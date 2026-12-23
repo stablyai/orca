@@ -1,10 +1,13 @@
+import { createHash } from 'node:crypto'
 import { rethrowFileWriteError } from '../../../filesystem/file-write-error'
 import { mkdirSync } from 'node:fs'
+import { realpath } from 'node:fs/promises'
 import {
   observedExistsSync as existsSync,
   readObservedFileSync as readFileSync
 } from '../../../filesystem/file-content-observation'
-import { join } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
+import { normalizeRuntimePathForLocalPlatform } from '../../../../shared/file-access/cross-platform-path'
 import { writeFileAtomically } from '../../../filesystem/atomic-file-publication'
 import type { HooksConfig } from '../../../agent-hooks/installation/configuration/hook-config-schema'
 import { resolveHooksJsonWritePath } from '../../../agent-hooks/installation/configuration/hook-config-write-path'
@@ -12,7 +15,10 @@ import {
   isPlainObject,
   readHooksJsonWithRaw
 } from '../../../agent-hooks/installation/configuration/hooks-json-read'
-import { getSystemCodexHomePath } from '../../configuration/homes/codex-home-paths'
+import {
+  getImplicitCodexHomePath,
+  getSystemCodexHomePath
+} from '../../configuration/homes/codex-home-paths'
 import '../../trust/toml/config-toml-trust'
 import {
   getExplicitHomeCodexHookSourcePath as getCodexExplicitHomeHookSourcePath,
@@ -79,20 +85,37 @@ export function assertHooksJsonGeneration(
   }
 }
 
-export function backupRealHomeHooksJsonOnce(
-  userDataPath: string,
-  previousRaw: string | null
-): void {
-  if (previousRaw === null) {
-    return
+async function canonicalHomeKey(homePath: string): Promise<string> {
+  let resolved = resolve(homePath)
+  try {
+    resolved = await realpath(resolved)
+  } catch {
+    // Non-existent home: fall back to lexical resolution.
   }
+  return normalizeRuntimePathForLocalPlatform(resolved, process.platform)
+}
+
+export async function resolveRealHomeHooksBackupPath(
+  userDataPath: string,
+  homePath?: string
+): Promise<string> {
   const backupDir = getRealHomeHookStateDir(userDataPath)
-  const backupPath = join(backupDir, 'hooks.json.pre-orca')
-  if (existsSync(backupPath)) {
+  const homeKey = homePath ? await canonicalHomeKey(homePath) : null
+  const isNonDefault =
+    homeKey !== null && homeKey !== (await canonicalHomeKey(getImplicitCodexHomePath()))
+  return join(
+    backupDir,
+    isNonDefault ? createHash('sha256').update(homeKey).digest('hex') : '',
+    'hooks.json.pre-orca'
+  )
+}
+
+export function backupRealHomeHooksJsonOnce(backupPath: string, previousRaw: string | null): void {
+  if (previousRaw === null || existsSync(backupPath)) {
     return
   }
   // Backup failure must prevent real-home mutation and retain the managed lane.
-  mkdirSync(backupDir, { recursive: true })
+  mkdirSync(dirname(backupPath), { recursive: true })
   try {
     writeFileAtomically(backupPath, previousRaw, { mode: 0o600 })
   } catch (error) {

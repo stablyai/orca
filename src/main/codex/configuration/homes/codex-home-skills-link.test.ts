@@ -63,10 +63,10 @@ function managedHomeWithSkills(name: string, entries: string[]): string {
   return home
 }
 
-it("links the user's skills over the skills/.system folder codex login created", () => {
+it("links the user's skills over the skills/.system folder codex login created", async () => {
   const loggedIn = managedHomeWithSkills('logged-in', ['.system'])
 
-  syncSystemCodexResourcesIntoManagedHome(loggedIn)
+  await syncSystemCodexResourcesIntoManagedHome(loggedIn)
 
   expect(lstatSync(join(loggedIn, 'skills')).isSymbolicLink()).toBe(true)
   expect(realpathSync(join(loggedIn, 'skills'))).toBe(
@@ -74,13 +74,13 @@ it("links the user's skills over the skills/.system folder codex login created",
   )
 })
 
-it('keeps a skills folder holding anything besides .system, including OS junk', () => {
+it('keeps a skills folder holding anything besides .system, including OS junk', async () => {
   const customized = managedHomeWithSkills('customized', ['.system', 'account-only-skill'])
   const finderTouched = managedHomeWithSkills('finder-touched', ['.system'])
   writeFileSync(join(finderTouched, 'skills', '.DS_Store'), '')
 
-  syncSystemCodexResourcesIntoManagedHome(customized)
-  syncSystemCodexResourcesIntoManagedHome(finderTouched)
+  await syncSystemCodexResourcesIntoManagedHome(customized)
+  await syncSystemCodexResourcesIntoManagedHome(finderTouched)
 
   expect(lstatSync(join(customized, 'skills')).isSymbolicLink()).toBe(false)
   expect(readdirSync(join(customized, 'skills')).sort()).toEqual(['.system', 'account-only-skill'])
@@ -88,7 +88,7 @@ it('keeps a skills folder holding anything besides .system, including OS junk', 
   expect(readdirSync(join(finderTouched, 'skills')).sort()).toEqual(['.DS_Store', '.system'])
 })
 
-it('leaves skills links to other folders alone even when they hold only .system', () => {
+it('replaces a skills link to another folder without touching its target, but keeps a real folder with a linked .system', async () => {
   const elsewhere = managedHomeWithSkills('elsewhere', ['.system'])
   const linkedHome = join(root, 'linked-home')
   mkdirSync(linkedHome)
@@ -101,21 +101,23 @@ it('leaves skills links to other folders alone even when they hold only .system'
     'junction'
   )
 
-  syncSystemCodexResourcesIntoManagedHome(linkedHome)
-  syncSystemCodexResourcesIntoManagedHome(linkedSystem)
+  await syncSystemCodexResourcesIntoManagedHome(linkedHome)
+  await syncSystemCodexResourcesIntoManagedHome(linkedSystem)
 
-  expect(realpathSync(join(linkedHome, 'skills'))).toBe(realpathSync(join(elsewhere, 'skills')))
+  expect(realpathSync(join(linkedHome, 'skills'))).toBe(
+    realpathSync(join(root, 'user', '.codex', 'skills'))
+  )
   expect(lstatSync(join(linkedSystem, 'skills')).isSymbolicLink()).toBe(false)
   expect(readlinkSync(join(linkedSystem, 'skills', '.system'))).toContain('elsewhere')
   expect(readdirSync(join(elsewhere, 'skills', '.system'))).toEqual(['.codex-system-skills.marker'])
 })
 
-it('keeps the skills/.system folder and still launches when removing it fails', () => {
+it('keeps the skills/.system folder and still launches when removing it fails', async () => {
   const locked = managedHomeWithSkills('locked', ['.system'])
   failingRemovalPath.current = join(locked, 'skills')
   const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
 
-  expect(() => syncSystemCodexResourcesIntoManagedHome(locked)).not.toThrow()
+  await expect(syncSystemCodexResourcesIntoManagedHome(locked)).resolves.toBeUndefined()
 
   expect(lstatSync(join(locked, 'skills')).isSymbolicLink()).toBe(false)
   expect(readdirSync(join(locked, 'skills', '.system'))).toEqual(['.codex-system-skills.marker'])

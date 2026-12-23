@@ -130,7 +130,7 @@ export abstract class CodexRuntimeHomeLaunch extends CodexRuntimeHomeRouting {
     if (options?.assertHome) {
       await assertStableHome()
     }
-    syncSystemCodexResourcesIntoManagedHome()
+    await syncSystemCodexResourcesIntoManagedHome()
     if (options?.reusePreparedLaunch) {
       return this.getRuntimeHomePath()
     }

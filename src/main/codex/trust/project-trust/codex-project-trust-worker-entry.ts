@@ -31,8 +31,10 @@ export function handleCodexProjectTrustRequest(
         }
       case 'mirrorResources':
         assertNamedCodexHome(request.guard)
-        syncSystemCodexResourcesIntoManagedHome(request.guard.account.managedHomePath)
-        return { id: request.id, ok: true }
+        return syncSystemCodexResourcesIntoManagedHome(request.guard.account.managedHomePath).then(
+          () => ({ id: request.id, ok: true }),
+          (error: unknown) => ({ id: request.id, ok: false, error: toTransportedError(error) })
+        )
       case 'hookPass':
         return runCodexHookPassRequest(request).then(
           (hookPass) => ({ id: request.id, ok: true, hookPass }),

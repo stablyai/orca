@@ -1,6 +1,7 @@
 import {
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   rmSync,
   statSync,
@@ -251,4 +252,45 @@ describe('reconcileCodexHookEntriesInHome', () => {
       })
     }
   )
+
+  it('keeps the default hooks.json backup path for ~/.codex and uses per-folder backups for non-default homes', async () => {
+    const defaultHome = createHome('.codex')
+    const homeB = createHome('custom-b')
+    const homeC = createHome('custom-c')
+    const rawDefault = JSON.stringify({
+      hooks: { Stop: [{ hooks: [{ type: 'command', command: 'echo default' }] }] }
+    })
+    const rawB = JSON.stringify({
+      hooks: { Stop: [{ hooks: [{ type: 'command', command: 'echo b' }] }] }
+    })
+    const rawC = JSON.stringify({
+      hooks: { Stop: [{ hooks: [{ type: 'command', command: 'echo c' }] }] }
+    })
+    writeFileSync(defaultHome.hooksJsonPath, rawDefault, 'utf-8')
+    writeFileSync(homeB.hooksJsonPath, rawB, 'utf-8')
+    writeFileSync(homeC.hooksJsonPath, rawC, 'utf-8')
+
+    const args = { hashes: HASHES, isEnabled: () => true, convertOlderForms: false }
+    await reconcileCodexHookEntriesInHome(defaultHome, args, { pristineBackup: true })
+    await reconcileCodexHookEntriesInHome(homeB, args, { pristineBackup: true })
+    await reconcileCodexHookEntriesInHome(homeC, args, { pristineBackup: true })
+
+    // Re-reconciling homeB after user edits must preserve its first pristine backup.
+    writeFileSync(
+      homeB.hooksJsonPath,
+      JSON.stringify({
+        hooks: { Stop: [{ hooks: [{ type: 'command', command: 'echo later' }] }] }
+      }),
+      'utf-8'
+    )
+    await reconcileCodexHookEntriesInHome(homeB, args, { pristineBackup: true })
+
+    const backupRoot = join(rootDir, 'user-data', 'codex-real-home-hooks')
+    expect(readFileSync(join(backupRoot, 'hooks.json.pre-orca'), 'utf-8')).toBe(rawDefault)
+    const customBackups = readdirSync(backupRoot, { withFileTypes: true })
+      .filter((entry) => entry.isDirectory())
+      .map((entry) => readFileSync(join(backupRoot, entry.name, 'hooks.json.pre-orca'), 'utf-8'))
+      .sort()
+    expect(customBackups).toEqual([rawB, rawC].sort())
+  })
 })

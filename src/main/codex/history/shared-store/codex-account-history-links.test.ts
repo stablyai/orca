@@ -474,4 +474,226 @@ describe('unshareCodexAccountHistory', () => {
     expect(readFileSync(join(f.account, 'state_5.sqlite'), 'utf8')).toBe('new private db')
     expect(f.warnings).toEqual([])
   })
+
+  it('removes a dangling thread-writer-locks link without moving live private databases aside', async () => {
+    const f = fixture()
+    expect(await f.share()).toBe('shared')
+    expect(await f.unshare()).toBe(true)
+    expect(existsSync(join(f.account, '.orca-pre-share-db'))).toBe(false)
+    writeFileSync(join(f.account, 'state_5.sqlite'), 'live private index')
+
+    rmSync(join(f.store, 'thread-writer-locks'), { recursive: true, force: true })
+
+    expect(await f.unshare()).toBe(true)
+    expect(f.warnings).toEqual([])
+    expect(readdirSync(f.account)).not.toContain('thread-writer-locks')
+    expect(readFileSync(join(f.account, 'state_5.sqlite'), 'utf8')).toBe('live private index')
+    expect(existsSync(join(f.account, '.orca-pre-share-db'))).toBe(false)
+    expect(existsSync(join(f.account, '.orca-unshare-pending'))).toBe(false)
+  })
+})
+
+function snapshotTree(dir: string): Record<string, string> {
+  const out: Record<string, string> = {}
+  const walk = (current: string, prefix: string): void => {
+    for (const entry of readdirSync(current, { withFileTypes: true }).sort((a, b) =>
+      a.name.localeCompare(b.name)
+    )) {
+      const full = join(current, entry.name)
+      const rel = prefix ? `${prefix}/${entry.name}` : entry.name
+      if (entry.isDirectory()) {
+        walk(full, rel)
+      } else {
+        out[rel] = readFileSync(full, 'base64')
+      }
+    }
+  }
+  walk(dir, '')
+  return out
+}
+
+describe('history links follow the store given', () => {
+  it.each([process.platform, 'win32'] as const)(
+    'relinks any mix of links to A and B onto C in one share pass on %s while keeping A and B byte-identical',
+    async (platform) => {
+      const root = realpathSync(mkdtempSync(join(tmpdir(), 'codex-history-switch-')))
+      roots.push(root)
+      const storeA = join(root, 'store-a')
+      const storeB = join(root, 'store-b')
+      const storeC = join(root, 'store-c')
+      const account = join(root, 'account')
+      const pending = join(root, 'index-pending')
+      const warnings: unknown[] = []
+
+      for (const [store, tag] of [
+        [storeA, 'A'],
+        [storeB, 'B'],
+        [storeC, 'C']
+      ] as const) {
+        for (const dir of [
+          'thread-writer-locks',
+          'sessions',
+          'archived_sessions',
+          'rollout-migrations'
+        ]) {
+          mkdirSync(join(store, dir), { recursive: true })
+        }
+        mkdirSync(join(store, 'sessions', DAY), { recursive: true })
+        writeFileSync(join(store, 'sessions', DAY, ROLLOUT), `from ${tag}\n`)
+        mkdirSync(join(store, `extra-${tag.toLowerCase()}`), { recursive: true })
+        writeFileSync(join(store, `extra-${tag.toLowerCase()}`, 'note.txt'), `${tag}\n`)
+      }
+      if (process.platform !== 'win32') {
+        writeFileSync(join(storeA, 'AGENTS.md'), 'instructions A\n')
+      }
+      const snapA = snapshotTree(storeA)
+      const snapB = snapshotTree(storeB)
+
+      mkdirSync(account, { recursive: true })
+      if (platform === 'win32') {
+        writeFileSync(join(account, '.orca-managed-home'), 'account-1\n')
+      }
+      writeFileSync(join(account, 'auth.json'), '{"account":"1"}\n')
+      mkdirSync(join(account, 'memories'), { recursive: true })
+      writeFileSync(join(account, 'memories', 'note.md'), 'private\n')
+      writeFileSync(
+        join(account, 'config.toml'),
+        `sqlite_home = ${JSON.stringify(storeA)} # orca: Codex history shared across accounts\n`
+      )
+      symlinkSync(
+        join(storeA, 'thread-writer-locks'),
+        join(account, 'thread-writer-locks'),
+        'junction'
+      )
+      symlinkSync(join(storeA, 'sessions'), join(account, 'sessions'), 'junction')
+      symlinkSync(join(storeB, 'archived_sessions'), join(account, 'archived_sessions'), 'junction')
+      symlinkSync(
+        join(storeA, 'rollout-migrations'),
+        join(account, 'rollout-migrations'),
+        'junction'
+      )
+      symlinkSync(join(storeA, 'extra-a'), join(account, 'extra-a'), 'junction')
+      symlinkSync(join(storeB, 'extra-b'), join(account, 'extra-b'), 'junction')
+      if (process.platform !== 'win32') {
+        symlinkSync(join(storeA, 'AGENTS.md'), join(account, 'AGENTS.md'))
+      }
+
+      const result = await shareCodexAccountHistory({
+        accountHome: account,
+        storeHome: storeC,
+        sqliteHome: storeC,
+        indexPendingDir: pending,
+        platform,
+        onWarning: (error) => warnings.push(error)
+      })
+
+      expect(result).toBe('shared')
+      expect(warnings).toEqual([])
+      for (const dir of [
+        'thread-writer-locks',
+        'sessions',
+        'archived_sessions',
+        'rollout-migrations',
+        'extra-c'
+      ]) {
+        expect(lstatSync(join(account, dir)).isSymbolicLink()).toBe(true)
+        expect(realpathSync(join(account, dir))).toBe(join(storeC, dir))
+      }
+      expect(existsSync(join(account, 'extra-a'))).toBe(false)
+      expect(existsSync(join(account, 'extra-b'))).toBe(false)
+      expect(readFileSync(join(account, 'config.toml'), 'utf8')).toBe(
+        `sqlite_home = ${JSON.stringify(storeC)} # orca: Codex history shared across accounts\n`
+      )
+      expect(readFileSync(join(account, 'auth.json'), 'utf8')).toBe('{"account":"1"}\n')
+      expect(readFileSync(join(account, 'memories', 'note.md'), 'utf8')).toBe('private\n')
+      if (process.platform !== 'win32') {
+        expect(lstatSync(join(account, 'AGENTS.md')).isSymbolicLink()).toBe(true)
+      }
+      expect(snapshotTree(storeA)).toEqual(snapA)
+      expect(snapshotTree(storeB)).toEqual(snapB)
+
+      // A leftover stale extra link bypasses the fast path and is cleaned up on the next pass.
+      symlinkSync(join(storeA, 'extra-a'), join(account, 'extra-a'), 'junction')
+      expect(
+        await shareCodexAccountHistory({
+          accountHome: account,
+          storeHome: storeC,
+          sqliteHome: storeC,
+          indexPendingDir: pending,
+          platform,
+          onWarning: (error) => warnings.push(error)
+        })
+      ).toBe('shared')
+      expect(existsSync(join(account, 'extra-a'))).toBe(false)
+      expect(snapshotTree(storeA)).toEqual(snapA)
+    }
+  )
+
+  it('removes stale links to A and B when unsharing given C, leaving A, B, and C byte-identical', async () => {
+    const root = realpathSync(mkdtempSync(join(tmpdir(), 'codex-history-unshare-switch-')))
+    roots.push(root)
+    const storeA = join(root, 'store-a')
+    const storeB = join(root, 'store-b')
+    const storeC = join(root, 'store-c')
+    const account = join(root, 'account')
+    const warnings: unknown[] = []
+
+    for (const [store, tag] of [
+      [storeA, 'A'],
+      [storeB, 'B'],
+      [storeC, 'C']
+    ] as const) {
+      for (const dir of [
+        'thread-writer-locks',
+        'sessions',
+        'archived_sessions',
+        'rollout-migrations'
+      ]) {
+        mkdirSync(join(store, dir), { recursive: true })
+      }
+      writeFileSync(join(store, 'sessions', `${tag}.jsonl`), `${tag}\n`)
+    }
+    const snapA = snapshotTree(storeA)
+    const snapB = snapshotTree(storeB)
+    const snapC = snapshotTree(storeC)
+
+    mkdirSync(account, { recursive: true })
+    writeFileSync(join(account, 'state_5.sqlite'), 'shared index')
+    writeFileSync(
+      join(account, 'config.toml'),
+      `sqlite_home = ${JSON.stringify(storeA)} # orca: Codex history shared across accounts\n`
+    )
+    symlinkSync(
+      join(storeA, 'thread-writer-locks'),
+      join(account, 'thread-writer-locks'),
+      'junction'
+    )
+    symlinkSync(join(storeA, 'sessions'), join(account, 'sessions'), 'junction')
+    symlinkSync(join(storeB, 'archived_sessions'), join(account, 'archived_sessions'), 'junction')
+    symlinkSync(join(storeC, 'rollout-migrations'), join(account, 'rollout-migrations'), 'junction')
+
+    expect(
+      await unshareCodexAccountHistory({
+        accountHome: account,
+        storeHome: storeC,
+        onWarning: (error) => warnings.push(error)
+      })
+    ).toBe(true)
+
+    expect(warnings).toEqual([])
+    expect(existsSync(join(account, 'thread-writer-locks'))).toBe(false)
+    expect(existsSync(join(account, 'sessions'))).toBe(false)
+    expect(existsSync(join(account, 'archived_sessions'))).toBe(false)
+    expect(lstatSync(join(account, 'rollout-migrations')).isSymbolicLink()).toBe(false)
+    expect(readdirSync(join(account, 'rollout-migrations'))).toEqual([])
+    expect(readFileSync(join(account, 'config.toml'), 'utf8')).toBe('')
+    expect(existsSync(join(account, 'state_5.sqlite'))).toBe(false)
+    const [held] = readdirSync(join(account, '.orca-pre-share-db'))
+    expect(readFileSync(join(account, '.orca-pre-share-db', held, 'state_5.sqlite'), 'utf8')).toBe(
+      'shared index'
+    )
+    expect(snapshotTree(storeA)).toEqual(snapA)
+    expect(snapshotTree(storeB)).toEqual(snapB)
+    expect(snapshotTree(storeC)).toEqual(snapC)
+  })
 })

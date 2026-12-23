@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import { getSystemCodexHomePath } from '../../../codex/configuration/homes/codex-home-paths'
+import { getImplicitCodexHomePath } from '../../../codex/configuration/homes/codex-home-paths'
 import {
   removeFileAtomicallyIfUnchanged,
   writeFileAtomically,
@@ -16,7 +16,7 @@ export abstract class CodexRuntimeHomeAuthSync extends CodexRuntimeHomeLaunch {
       return
     }
 
-    const runtimeAuthPath = join(getSystemCodexHomePath(), 'auth.json')
+    const runtimeAuthPath = join(getImplicitCodexHomePath(), 'auth.json')
     const snapshot: CodexSystemDefaultSnapshot = {
       authJson: existsSync(runtimeAuthPath) ? readFileSync(runtimeAuthPath, 'utf-8') : null
     }
@@ -25,7 +25,7 @@ export abstract class CodexRuntimeHomeAuthSync extends CodexRuntimeHomeLaunch {
 
   protected syncRuntimeAuthWithSystemDefault(): void {
     const runtimeAuthPath = this.getRuntimeAuthPath()
-    const systemDefaultAuthPath = join(getSystemCodexHomePath(), 'auth.json')
+    const systemDefaultAuthPath = join(getImplicitCodexHomePath(), 'auth.json')
     if (!existsSync(runtimeAuthPath)) {
       return
     }
@@ -223,7 +223,7 @@ export abstract class CodexRuntimeHomeAuthSync extends CodexRuntimeHomeLaunch {
   protected restoreSystemDefaultSnapshot(options: { detectExternalLogin: boolean }): void {
     const snapshotPath = this.getSystemDefaultSnapshotPath()
     const runtimeAuthPath = this.getRuntimeAuthPath()
-    const systemDefaultAuthPath = join(getSystemCodexHomePath(), 'auth.json')
+    const systemDefaultAuthPath = join(getImplicitCodexHomePath(), 'auth.json')
     if (existsSync(systemDefaultAuthPath)) {
       const systemDefaultAuth = readFileSync(systemDefaultAuthPath, 'utf-8')
       this.captureSystemDefaultSnapshot({ force: true })
@@ -287,7 +287,7 @@ export abstract class CodexRuntimeHomeAuthSync extends CodexRuntimeHomeLaunch {
     contents: string,
     options?: { expectedContents: string | null }
   ): boolean {
-    const systemDefaultAuthPath = join(getSystemCodexHomePath(), 'auth.json')
+    const systemDefaultAuthPath = join(getImplicitCodexHomePath(), 'auth.json')
     mkdirSync(dirname(systemDefaultAuthPath), { recursive: true })
     if (!options) {
       writeFileAtomically(systemDefaultAuthPath, contents, { mode: 0o600 })

@@ -168,16 +168,15 @@ it('accepts System Default without a stored file and through a link, fencing cha
 
 it('allows an unsettled history link only on fresh starts and fences sharing changes', async () => {
   const { a, desktop, store } = await fixture(true)
-  const own = join(testState.fakeHomeDir, 'own')
-  mkdirSync(own)
-  symlinkSync(own, join(a, 'sessions'), 'junction')
+  const sessions = join(a, 'sessions')
+  writeFileSync(sessions, 'private')
   let check!: (path: string | null) => Promise<void>
   const onVerified = (verify: typeof check) => {
     check = verify
   }
   const input = { launchEnv: {}, targetAccount: target(aId), onVerified }
   expect(await desktop.prepareCodexStructuredLaunch(input)).toBe(a)
-  expect(realpathSync(join(a, 'sessions'))).toBe(realpathSync(own))
+  expect(read(sessions)).toBe('private')
   await expect(
     desktop.prepareCodexStructuredLaunch({
       ...input,

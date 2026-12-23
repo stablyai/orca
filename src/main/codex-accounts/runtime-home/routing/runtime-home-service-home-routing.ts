@@ -283,7 +283,7 @@ export abstract class CodexRuntimeHomeRouting extends CodexRuntimeHomeManagedHom
         readingAccount: { accountId: null, runtime: 'host', wslDistro: null }
       }
     }
-    this.syncMirrorForReadOnlyAppServer()
+    await this.syncMirrorForReadOnlyAppServer()
     const codexHomePath = this.getRuntimeHomePath()
     // With no host account selected, the sync just gave the mirror System default's login.
     return normalizeCodexRuntimeSelection(this.store.getSettings()).host === null
@@ -308,16 +308,16 @@ export abstract class CodexRuntimeHomeRouting extends CodexRuntimeHomeManagedHom
       return
     }
     this.syncForCurrentSelection(undefined, launchEnv)
-    syncSystemCodexResourcesIntoManagedHome()
+    await syncSystemCodexResourcesIntoManagedHome()
     // Launch preparation already mirrored these exact files; repeating it costs a full TOML merge.
     if (!(await codexHookService.isConfigPreparationCurrent(mirrorHome))) {
       syncSystemConfigIntoManagedCodexHome()
     }
   }
 
-  private syncMirrorForReadOnlyAppServer(launchEnv?: NodeJS.ProcessEnv): void {
+  private async syncMirrorForReadOnlyAppServer(launchEnv?: NodeJS.ProcessEnv): Promise<void> {
     this.syncForCurrentSelection(undefined, launchEnv)
-    syncSystemCodexResourcesIntoManagedHome()
+    await syncSystemCodexResourcesIntoManagedHome()
     syncSystemConfigIntoManagedCodexHome()
   }
 }
