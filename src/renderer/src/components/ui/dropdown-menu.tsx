@@ -5,6 +5,7 @@ import * as DropdownMenuPrimitive from 'radix-ui/dropdown-menu'
 import { useControllableState } from 'radix-ui/internal'
 
 import { cn } from '@/lib/class-names'
+import { ignoreAgentInputWindowBlur } from '@/lib/overlay-interaction/agent-input-overlay-dismissal'
 import { handleOverlayCloseAutoFocus } from '@/lib/overlay-interaction/overlay-focus-ownership'
 import { OverlayFocusScope, useOverlayFocusScope } from './use-overlay-focus-scope'
 import { handleImeOverlayEscape } from '@/lib/text-input/ime/ime-overlay-escape'
@@ -52,7 +53,7 @@ function DropdownMenu({
         data-slot="dropdown-menu"
         {...props}
         open={open}
-        onOpenChange={setOpen}
+        onOpenChange={ignoreAgentInputWindowBlur(setOpen)}
       />
     </DropdownMenuCloseContext>
   )

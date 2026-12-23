@@ -6,6 +6,7 @@ import { useComposedRefs } from 'radix-ui/internal'
 import { cva } from 'class-variance-authority'
 
 import { cn } from '@/lib/class-names'
+import { ignoreAgentInputFocusOutside } from '@/lib/overlay-interaction/agent-input-overlay-dismissal'
 import { handleOverlayCloseAutoFocus } from '@/lib/overlay-interaction/overlay-focus-ownership'
 import { getWheelScrollDeltaY } from '@/lib/wheel-scroll-delta'
 import { OverlayFocusScope, useOverlayFocusScope } from './use-overlay-focus-scope'
@@ -230,6 +231,7 @@ function PopoverContent({
               onCloseAutoFocus={(event) =>
                 handleOverlayCloseAutoFocus(event, props.onCloseAutoFocus)
               }
+              onFocusOutside={ignoreAgentInputFocusOutside(props.onFocusOutside)}
               onEscapeKeyDown={(event) => handleImeOverlayEscape(event, props.onEscapeKeyDown)}
             />
           </PopoverLayerContext>
