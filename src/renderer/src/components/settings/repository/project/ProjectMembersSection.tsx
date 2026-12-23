@@ -103,10 +103,12 @@ export function ProjectMembersSection({
   const linkedPaths = useMemo(() => {
     const paths = new Set<string>()
     for (const member of members) {
-      if (!member.repoId && (member.sourceHostId ?? LOCAL_EXECUTION_HOST_ID) !== repoHostId) {
+      const linked = member.repoId ? repoById.get(member.repoId) : undefined
+      if (!linked && (member.sourceHostId ?? LOCAL_EXECUTION_HOST_ID) !== repoHostId) {
         continue
       }
-      const path = member.repoId ? repoById.get(member.repoId)?.path : member.sourcePath
+      // Nested imports retain the disk path even if the repository is later unregistered.
+      const path = linked?.path ?? member.sourcePath
       if (path) {
         paths.add(pathKey(path))
       }
