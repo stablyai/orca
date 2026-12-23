@@ -277,6 +277,17 @@ export const storedBotItemNote = {
 /** Structured notes that ride on a status line. */
 export const storedBotStatusNotes = {
   automationResult: lazyZodSchema(() => storedAutomationResultNote.optional()),
+  silentNotice: lazyZodSchema(() =>
+    z
+      .object({
+        id: z.string(),
+        role: z.enum(['user', 'bot', 'note']),
+        markdown: z.string(),
+        label: z.string().optional(),
+        at: z.number()
+      })
+      .optional()
+  ),
   botContext: lazyZodSchema(() => storedBotContextNote.optional()),
   botMemoryUpdated: lazyZodSchema(() => BotMemoryUpdatedNoteSchema.optional()),
   tidyUp: lazyZodSchema(() => z.object({ botId: z.string(), changes: z.number() }).optional()),

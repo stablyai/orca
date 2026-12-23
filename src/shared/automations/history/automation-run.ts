@@ -192,6 +192,16 @@ export type AutomationRun = {
   setupSkippedContent?: SetupTrustMismatch
   /** Derived on read for non-final runs (never stored); older hosts omit it. */
   waiting?: AutomationRunWaiting
+  /** SHA-256 content+destination hash recorded on completed deliver-only runs for deduplication (#70732). */
+  deliverOnlyHash?: string
+  /** Set when a deliver-only run was suppressed as a duplicate; excluded from hourly delivery quota (#70732). */
+  deliverOnlyDeduped?: true
+  /** Launch-time ownership of `chatSessionId`, preserved across edits and restart recovery (#46357). */
+  ownsRunChat?: boolean
+  /** Launch-time ephemeral deletion flag, preserved across edits and restart recovery (#46357). */
+  deleteChatAfterRun?: boolean
+  /** Whether the run was launched with a delivery destination (`resultsTo !== 'none'`), so recovery never deletes a chat whose delivery was skipped by a mid-flight edit. */
+  launchHadDelivery?: boolean
 }
 
 export type AutomationRunSetupSkippedReason = 'setup-changed'
@@ -241,6 +251,11 @@ export type AutomationDispatchResult = Pick<
   launchedAt?: number
   setupSkippedReason?: AutomationRunSetupSkippedReason
   setupSkippedContent?: SetupTrustMismatch
+  deliverOnlyHash?: string
+  deliverOnlyDeduped?: true
+  ownsRunChat?: boolean
+  deleteChatAfterRun?: boolean
+  launchHadDelivery?: boolean
 }
 
 /** Merge durable pre-start failure flags onto a run update; late results never flip a cancelled run to retryable. */

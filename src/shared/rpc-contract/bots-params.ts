@@ -17,6 +17,12 @@ import { withBotOfferAnswer } from '../bots/bot-offer-answers'
 import { type BotCancelledWait, withBotCancelledWait } from '../bots/bot-cancelled-waits'
 import { withUnrecordedBotHomeAgents } from '../bots/bot-home-of'
 import { OptionalBoolean, OptionalString, requiredString } from './rpc-param-primitives'
+import {
+  SILENT_CHAT_NOTICE_ID_MAX_CHARS,
+  SILENT_CHAT_NOTICE_LABEL_MAX_CHARS,
+  SILENT_CHAT_NOTICE_MAX_CHARS,
+  SILENT_CHAT_NOTICE_ROLES
+} from '../native-chat/transcript/notices/silent-chat-notice'
 import type { BotCreate, BotDelete, BotUpdate } from './bots-lifecycle-params'
 
 export * from './bots-lifecycle-params'
@@ -129,6 +135,20 @@ export const BotChatOpen = lazyZodSchema(() =>
     chatId: requiredString('Missing chat id'),
     /** Make it the active tab; otherwise the tab is shown without taking focus. */
     focus: OptionalBoolean
+  })
+)
+
+/** Appends a visible Markdown notice to a bot chat without starting a turn or entering model history (#46357). */
+export const BotChatAppend = lazyZodSchema(() =>
+  z.object({
+    botId: OptionalString,
+    bot: OptionalString,
+    callerSessionId: OptionalString,
+    chat: requiredString('Missing chat target (use "home" or a chat id)'),
+    role: z.enum(SILENT_CHAT_NOTICE_ROLES),
+    text: z.string().trim().min(1, 'Missing text').max(SILENT_CHAT_NOTICE_MAX_CHARS),
+    id: z.string().trim().min(1, 'Missing --id').max(SILENT_CHAT_NOTICE_ID_MAX_CHARS),
+    label: z.string().trim().min(1).max(SILENT_CHAT_NOTICE_LABEL_MAX_CHARS).optional()
   })
 )
 

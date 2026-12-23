@@ -5,6 +5,19 @@ import { AUTOMATION_EVENT_KINDS } from '../automation-event-triggers'
 import { WEBHOOK_WHERE_OPS } from '../connector-webhook-contract'
 import { requiredString } from './rpc-param-primitives'
 import { BotAgentSetupSchema } from '../bots/bot-agent-setup'
+import {
+  DELIVER_ONLY_MAX_LENGTH_CAP,
+  DELIVER_ONLY_MAX_PER_HOUR_CAP
+} from '../automations/deliver-only'
+
+const AutomationBotDeliverOnlySchema = lazyZodSchema(() =>
+  z.object({
+    enabled: z.boolean(),
+    maxLength: z.number().int().min(1).max(DELIVER_ONLY_MAX_LENGTH_CAP).optional(),
+    maxPerHour: z.number().int().min(1).max(DELIVER_ONLY_MAX_PER_HOUR_CAP).optional(),
+    fallbackToAgent: z.boolean().optional()
+  })
+)
 
 const createResultPlaceRef = () => ({
   ref: z.string().min(1).optional(),
@@ -15,12 +28,14 @@ export const AutomationBotTarget = lazyZodSchema(() => {
   const ResultPlaceRef = createResultPlaceRef()
   return z.object({
     botId: requiredString('Missing bot id'),
-    runsIn: z.enum(['new', 'chat']),
+    runsIn: z.enum(['new', 'chat', 'hidden']),
     // No homeIfGone or toConversation: only the host sets them, when it picks the chat that made a wait.
     chat: z
       .object({ sessionId: requiredString('Missing chat id'), title: z.string().optional() })
       .optional(),
     letBotReact: z.boolean().optional(),
+    deleteChatAfterRun: z.boolean().optional(),
+    deliverOnly: AutomationBotDeliverOnlySchema.optional(),
     agentSetup: BotAgentSetupSchema.optional(),
     resultsTo: z.union([
       z.literal('chat'),

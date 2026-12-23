@@ -15,6 +15,7 @@ export type {
   AutomationBotRunsIn,
   AutomationBotTarget
 } from '../automation-bot-target'
+export { isNewBotAutomationConversation } from '../automation-bot-target'
 
 export type AutomationWorkspaceMode = 'existing' | 'new_per_run'
 

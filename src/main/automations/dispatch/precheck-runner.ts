@@ -11,54 +11,13 @@ import { getSshConnectionManager } from '../../ssh/targets/ssh-target-registry'
 import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quoting'
 import { admitSelfInitiatedTreeKill } from '../../pty/process-retirement/own-chromium-tree-kill-guard'
 import { errorMessage } from '../../../shared/errors/error-message'
-import { sliceTailAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
 import { resolveHookCommand } from '../../workspace-hooks/windows-hook-command'
-import {
-  decodeShellOutputTail,
-  decodeWindowsShellOutput
-} from '../../windows/windows-shell-output-decoding'
+import { decodeWindowsShellOutput } from '../../windows/windows-shell-output-decoding'
+import { buildPrecheckEnv, decodeByteTail, type TailBuffer } from './precheck-env'
 
 type AutomationPrecheckExecutionTarget =
-  | {
-      type: 'local'
-      cwd: string
-    }
-  | {
-      type: 'ssh'
-      cwd: string
-      connectionId: string
-    }
-
-type TailBuffer = {
-  content: string
-  truncated: boolean
-}
-
-function appendTail(buffer: TailBuffer, chunk: string): TailBuffer {
-  const content = `${buffer.content}${chunk}`
-  if (content.length <= MAX_AUTOMATION_PRECHECK_OUTPUT_CHARS) {
-    return { ...buffer, content }
-  }
-  return {
-    content: sliceTailAtCodeUnitLimit(content, MAX_AUTOMATION_PRECHECK_OUTPUT_CHARS),
-    truncated: true
-  }
-}
-
-// Four bytes per character keeps enough raw output to fill the character cap after decoding.
-const MAX_PRECHECK_OUTPUT_BYTES = MAX_AUTOMATION_PRECHECK_OUTPUT_CHARS * 4
-
-// Decode once at the end so characters split across chunks survive and cmd.exe messages can use its code page.
-function decodeByteTail(
-  sink: ReturnType<typeof createOutputSink>,
-  decode: (bytes: Buffer) => string
-): TailBuffer {
-  const truncated = sink.truncated()
-  return appendTail(
-    { content: '', truncated },
-    decodeShellOutputTail(sink.buffer(), truncated, decode)
-  )
-}
+  | { type: 'local'; cwd: string }
+  | { type: 'ssh'; cwd: string; connectionId: string }
 
 function createPrecheckResult(args: {
   precheck: AutomationPrecheck
@@ -131,13 +90,22 @@ export function killWindowsPrecheckProcessTree(child: ChildProcess): void {
 
 async function runLocalPrecheck(
   precheck: AutomationPrecheck,
-  target: Extract<AutomationPrecheckExecutionTarget, { type: 'local' }>
+  target: Extract<AutomationPrecheckExecutionTarget, { type: 'local' }>,
+  scrubBotTokens = false,
+  maxOutputChars = MAX_AUTOMATION_PRECHECK_OUTPUT_CHARS
 ): Promise<AutomationPrecheckResult> {
   const startedAt = Date.now()
   try {
     const runner = await resolveHookCommand(precheck.command, { failFast: false })
     try {
-      return await spawnLocalPrecheck(precheck, target, runner.command, startedAt)
+      return await spawnLocalPrecheck(
+        precheck,
+        target,
+        runner.command,
+        startedAt,
+        scrubBotTokens,
+        maxOutputChars
+      )
     } finally {
       await runner.cleanup?.()
     }
@@ -150,12 +118,15 @@ function spawnLocalPrecheck(
   precheck: AutomationPrecheck,
   target: Extract<AutomationPrecheckExecutionTarget, { type: 'local' }>,
   command: string,
-  startedAt: number
+  startedAt: number,
+  scrubBotTokens = false,
+  maxOutputChars = MAX_AUTOMATION_PRECHECK_OUTPUT_CHARS
 ): Promise<AutomationPrecheckResult> {
   const timeoutMs = precheck.timeoutSeconds * 1000
+  const maxBytes = maxOutputChars * 4
   return new Promise((resolve) => {
-    const stdout = createOutputSink(MAX_PRECHECK_OUTPUT_BYTES, 'tail')
-    const stderr = createOutputSink(MAX_PRECHECK_OUTPUT_BYTES, 'tail')
+    const stdout = createOutputSink(maxBytes, 'tail')
+    const stderr = createOutputSink(maxBytes, 'tail')
     let timedOut = false
     let settled = false
     let timeout: ReturnType<typeof setTimeout> | null = null
@@ -163,7 +134,7 @@ function spawnLocalPrecheck(
     const child = spawn(command, {
       cwd: target.cwd,
       detached: process.platform !== 'win32',
-      env: process.env,
+      env: scrubBotTokens ? buildPrecheckEnv(process.env, true) : process.env,
       shell: true,
       windowsHide: true
     })
@@ -181,8 +152,8 @@ function spawnLocalPrecheck(
         createPrecheckResult({
           precheck,
           startedAt,
-          stdout: decodeByteTail(stdout, decodeWindowsShellOutput),
-          stderr: decodeByteTail(stderr, decodeWindowsShellOutput),
+          stdout: decodeByteTail(stdout, decodeWindowsShellOutput, maxOutputChars),
+          stderr: decodeByteTail(stderr, decodeWindowsShellOutput, maxOutputChars),
           exitCode,
           timedOut,
           error
@@ -233,12 +204,20 @@ function runSshChannelPrecheck(args: {
   channel: ClientChannel
   startedAt: number
   signal?: AbortSignal
+  maxOutputChars?: number
 }): Promise<AutomationPrecheckResult> {
-  const { precheck, channel, startedAt, signal } = args
+  const {
+    precheck,
+    channel,
+    startedAt,
+    signal,
+    maxOutputChars = MAX_AUTOMATION_PRECHECK_OUTPUT_CHARS
+  } = args
   const timeoutMs = precheck.timeoutSeconds * 1000
+  const maxBytes = maxOutputChars * 4
   return new Promise((resolve) => {
-    const stdout = createOutputSink(MAX_PRECHECK_OUTPUT_BYTES, 'tail')
-    const stderr = createOutputSink(MAX_PRECHECK_OUTPUT_BYTES, 'tail')
+    const stdout = createOutputSink(maxBytes, 'tail')
+    const stderr = createOutputSink(maxBytes, 'tail')
     let exitCode: number | null = null
     let timedOut = false
     let settled = false
@@ -254,8 +233,8 @@ function runSshChannelPrecheck(args: {
         createPrecheckResult({
           precheck,
           startedAt,
-          stdout: decodeByteTail(stdout, decodeUtf8),
-          stderr: decodeByteTail(stderr, decodeUtf8),
+          stdout: decodeByteTail(stdout, decodeUtf8, maxOutputChars),
+          stderr: decodeByteTail(stderr, decodeUtf8, maxOutputChars),
           exitCode,
           timedOut,
           error
@@ -297,7 +276,8 @@ function runSshChannelPrecheck(args: {
 async function runSshPrecheck(
   precheck: AutomationPrecheck,
   target: Extract<AutomationPrecheckExecutionTarget, { type: 'ssh' }>,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  maxOutputChars = MAX_AUTOMATION_PRECHECK_OUTPUT_CHARS
 ): Promise<AutomationPrecheckResult> {
   const startedAt = Date.now()
   const manager = getSshConnectionManager()
@@ -309,7 +289,7 @@ async function runSshPrecheck(
     // Why: `cd && cmd` would still run `||`, `;` and later lines in $HOME when cd fails.
     const remoteCommand = `cd ${quotePosixShell(target.cwd)} || exit\n${precheck.command}`
     const channel = await connection.execWithClosedStdin(remoteCommand, { signal })
-    return await runSshChannelPrecheck({ precheck, channel, startedAt, signal })
+    return await runSshChannelPrecheck({ precheck, channel, startedAt, signal, maxOutputChars })
   } catch (error) {
     return failedPrecheckResult(precheck, startedAt, errorMessage(error))
   }
@@ -319,9 +299,17 @@ export async function runAutomationPrecheck(args: {
   precheck: AutomationPrecheck
   target: AutomationPrecheckExecutionTarget
   signal?: AbortSignal
+  scrubBotTokens?: boolean
+  maxOutputChars?: number
 }): Promise<AutomationPrecheckResult> {
+  const maxOutputChars = args.maxOutputChars ?? MAX_AUTOMATION_PRECHECK_OUTPUT_CHARS
   if (args.target.type === 'ssh') {
-    return await runSshPrecheck(args.precheck, args.target, args.signal)
+    return await runSshPrecheck(args.precheck, args.target, args.signal, maxOutputChars)
   }
-  return await runLocalPrecheck(args.precheck, args.target)
+  return await runLocalPrecheck(
+    args.precheck,
+    args.target,
+    args.scrubBotTokens === true,
+    maxOutputChars
+  )
 }

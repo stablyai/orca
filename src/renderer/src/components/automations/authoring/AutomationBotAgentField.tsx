@@ -4,7 +4,10 @@ import { botAgentLabel } from '@/components/bots/bot-presentation'
 import { useBotAgentMenu } from '@/components/bots/use-bot-agent-choices'
 import { launchModelLabel } from '@/components/agent/agent-launch-model-label'
 import { useTranslate } from '@/i18n/use-translate'
-import type { AutomationBotTarget } from '../../../../../shared/automations/automation-definition'
+import {
+  isNewBotAutomationConversation,
+  type AutomationBotTarget
+} from '../../../../../shared/automations/automation-definition'
 import type { Bot } from '../../../../../shared/bot-types'
 import { botAutomationSetup } from '../../../../../shared/bots/bot-agent-setup'
 import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
@@ -29,7 +32,7 @@ export function AutomationBotAgentField({
   const setup = botAutomationSetup(target, bot)
   const menu = useBotAgentMenu(bot.hostId, true, setup.agent)
   // A run in a chat continues that chat, whichever agent it is on.
-  const inChat = target.runsIn !== 'new'
+  const inChat = !isNewBotAutomationConversation(target.runsIn)
   return (
     <Field
       labelClassName={AUTOMATION_EDITOR_SECTION_LABEL_CLASS}

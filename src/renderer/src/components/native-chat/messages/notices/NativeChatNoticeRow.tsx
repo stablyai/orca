@@ -1,6 +1,7 @@
 import { useContext } from 'react'
 import { hostCopyStatusRowText } from '@/lib/host-copy/host-copy-text'
 import { NativeChatGoalCheckNotice } from './NativeChatGoalCheckNotice'
+import { NativeChatSilentNoticeRow } from './NativeChatSilentNoticeRow'
 import { NativeChatPiGoalEventRow } from './NativeChatPiGoalEventRow'
 import { NativeChatInSubagentSheet } from '../../subagents/native-chat-subagent-sheet-context'
 import { BotTidyUpLine } from '@/components/bots/BotTidyUpLine'
@@ -107,6 +108,10 @@ export function NativeChatNoticeRow({
   const t = useTranslate()
   const inSubagentSheet = useContext(NativeChatInSubagentSheet)
   const orcaStopView = useNativeChatOrcaStopView()
+
+  if (block.silentNotice) {
+    return <NativeChatSilentNoticeRow notice={block.silentNotice} messageId={messageId} />
+  }
 
   if (block.presentation === NATIVE_CHAT_GOAL_CHECK_SUMMARY) {
     return <NativeChatGoalCheckNotice text={block.text} />

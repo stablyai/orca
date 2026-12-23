@@ -7,7 +7,8 @@ import { Pressable, Text, View } from 'react-native'
 import { Check, Users } from 'lucide-react-native'
 import { BottomDrawer } from '../components/bottom-drawer/BottomDrawer'
 import { SheetHeader } from '../components/nav-bar/SheetHeader'
-import { LIST_FACE_INSET, LIST_FACE_SLOT, ListGroup, ListRow } from '../components/list/ListGroup'
+import { ListGroup, ListRow, LIST_FACE_INSET, LIST_FACE_SLOT } from '../components/list/ListGroup'
+import { SwitchRow } from '../host-screen/workspace-options/workspace-option-rows'
 import { SettingsNote } from '../settings/settings-screen-frame'
 import { TextField } from '../components/composer-input/TextField'
 import { MobileBotAvatar } from './MobileBotAvatar'
@@ -57,6 +58,9 @@ export function MobileBotGroupMembers({
     () => group?.members.map((member) => member.botId) ?? []
   )
   const [name, setName] = useState(group?.name ?? '')
+  const [localNoticesEnabled, setLocalNoticesEnabled] = useState(
+    group?.localNotices?.enabled === true
+  )
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [outdatedPeer, setOutdatedPeer] = useState<string | null>(null)
@@ -85,8 +89,11 @@ export function MobileBotGroupMembers({
           : missingKey === 'nameIt'
             ? t('bots.groups.nameIt', 'Name the group')
             : null
+  const localNoticesChanged =
+    group !== undefined && localNoticesEnabled !== (group.localNotices?.enabled === true)
   const unchanged =
     group !== undefined &&
+    !localNoticesChanged &&
     botGroupUnchanged(
       { name: group.name, botIds: savedIds },
       name,
@@ -111,7 +118,8 @@ export function MobileBotGroupMembers({
               groupId: group.id,
               revision: group.revision,
               name: name.trim(),
-              botIds
+              botIds,
+              ...(localNoticesChanged ? { localNoticesEnabled } : {})
             })
           )
         : groupCreate.interpret(await groupCreate.request(client, { name: name.trim(), botIds }))
@@ -238,6 +246,20 @@ export function MobileBotGroupMembers({
             )}
           </SettingsNote>
         </View>
+      ) : null}
+      {group ? (
+        <ListGroup>
+          <SwitchRow
+            label={t('bots.groups.allowLocalNotices', 'Allow local script notices')}
+            detail={t(
+              'bots.groups.allowLocalNoticesHelp',
+              'Let authorized local scripts post display-only notices here without waking bots.'
+            )}
+            value={localNoticesEnabled}
+            disabled={busy}
+            onChange={setLocalNoticesEnabled}
+          />
+        </ListGroup>
       ) : null}
       {missing ? <SettingsNote>{missing}</SettingsNote> : null}
       {defaultId && !selected.includes(defaultId) ? (

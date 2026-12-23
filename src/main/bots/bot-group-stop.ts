@@ -25,7 +25,13 @@ export function stopBotGroup(
       stopping(member) ? { ...member, stoppedThroughSequence: sequence } : member
     )
     // Remote members can't be stopped from here: their unanswered asks only say so.
-    for (const message of groups.store.roomMessages(groupId, threadId, 40)) {
+    for (const message of groups.store.roomMessages(
+      groupId,
+      threadId,
+      40,
+      Number.MAX_SAFE_INTEGER,
+      true
+    )) {
       const stops = (ask: NonNullable<typeof message.remoteAsks>[number]) =>
         !ask.reply && !ask.stopped && stopping({ botId: botGroupRemoteKey(ask) })
       if (message.remoteAsks?.some(stops)) {

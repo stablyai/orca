@@ -6,6 +6,7 @@ import { runtimeBotAutomationSessions } from '../bots/bot-automation-sessions'
 import { bindLookAroundToAutomations } from '../bots/bot-look-around-runtime'
 import { bindGoogleTriggersToAutomations } from '../google/google-trigger-runtime'
 import { runtimeBotRunResults } from '../bots/bot-run-results'
+import { executeDeliverOnlyAutomation, runtimeBotDeliverOnlyDependencies } from './bot-deliver-only'
 import { runtimeBotRunRefusals, runtimeBotRunsNotLaunched } from '../bots/bot-could-not-finish'
 import { runtimeBotWaits } from '../bots/bot-waits'
 import { runtimeChatHost } from '../external-conversations/external-conversation-chat'
@@ -74,6 +75,14 @@ export function botAutomationServiceOptions(runtime: OrcaRuntimeService) {
   )
   return {
     botDispatcher,
+    botDeliverOnly: (request) =>
+      executeDeliverOnlyAutomation(runtimeBotDeliverOnlyDependencies(runtime), {
+        automation: request.automation,
+        run: request.run,
+        bot: request.target.bot,
+        precheckResult: request.precheckResult,
+        isOpen: request.gate?.open
+      }),
     onRunRefused: runtimeBotRunRefusals(runtime),
     onRunNotLaunched: runtimeBotRunsNotLaunched(runtime)
   }

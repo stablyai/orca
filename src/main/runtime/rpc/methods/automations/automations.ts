@@ -23,6 +23,8 @@ import { LOOK_AROUND_REFUSAL } from '../../../../bots/bot-look-around-policy'
 import { automationForClient, readsGoogleRules } from '../../google-rules-for-client'
 import {
   assertBotGroupRoomAutomationCaller,
+  assertDeliverOnlyAutomationPolicy,
+  effectivePrecheckPresent,
   targetInCallerChat,
   withCallerHome
 } from './runs-in-caller-chat'
@@ -129,6 +131,12 @@ export const AUTOMATION_METHODS = [
           : params.bot
       const bot = inChat && withCallerHome(context.runtime, caller, inChat)
       assertBotGroupRoomAutomationCaller(bot, caller, context)
+      assertDeliverOnlyAutomationPolicy({
+        nextBot: bot,
+        hasPrecheck: Boolean(params.precheck),
+        caller,
+        context
+      })
       const { plugin } = context
       const input = { ...params, bot }
       const automation = plugin
@@ -159,6 +167,13 @@ export const AUTOMATION_METHODS = [
       const expectedOwner = mutationOwner(params.id, params.expectedOwner, context)
       const current = context.runtime.showAutomation(params.id, expectedOwner)
       assertBotGroupRoomAutomationCaller(current.bot, caller, context)
+      assertDeliverOnlyAutomationPolicy({
+        nextBot: params.updates.bot ?? current.bot,
+        currentBot: current.bot,
+        hasPrecheck: effectivePrecheckPresent(params.updates.precheck, current.precheck),
+        caller,
+        context
+      })
       const automation = await context.runtime.updateAutomation(params.id, params.updates, {
         expectedOwner,
         destination: params.destination,

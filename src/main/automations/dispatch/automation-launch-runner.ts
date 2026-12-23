@@ -24,8 +24,12 @@ import {
 import { parseWslDistroHold } from '../../../shared/remote-runtime/wsl-hosts/wsl-distro-stopped-hold'
 import { AwakeDeadlineError, withinAwakeDeadline } from '../../power/awake-deadline'
 import { dispatchStep, precheckStep, type AutomationLaunchStep } from './automation-launch-steps'
-import { createAutomationLaunchGate } from '../launch/automation-launch-gate'
+import {
+  createAutomationLaunchGate,
+  type AutomationLaunchGate
+} from '../launch/automation-launch-gate'
 import type { TrackRunCompletion } from '../run-history/run-writer'
+import type { BotDeliverOnlyOutcome } from '../bot-deliver-only'
 
 type RunTarget = Extract<AutomationRunTargetResult, { ok: true }>
 
@@ -48,6 +52,14 @@ export type AutomationLaunchContext<Target extends RunTarget = RunTarget> = {
   onLaunchTimedOut?: () => void
   /** A cancel accepted while the bot turn runs closes the gate, so its result is never delivered. */
   trackCompletion: TrackRunCompletion
+  /** Deliver-only execution for bot automations with `deliverOnly.enabled` (#70732). */
+  deliverOnly?: (input: {
+    automation: Automation
+    run: AutomationRun
+    target: Target
+    precheckResult: AutomationPrecheckResult
+    gate?: AutomationLaunchGate
+  }) => Promise<BotDeliverOnlyOutcome>
 }
 
 /** Record dispatch refusals as skips. */
@@ -79,9 +91,10 @@ export async function runAutomationLaunch<Target extends RunTarget>(
   let dispatched = false
   // A late wake-up of a timed-out step finds the gate closed, so it never starts, sends or posts.
   const gate = createAutomationLaunchGate(() => dispatched || ctx.isDispatching())
+  const isDeliverOnly = 'bot' in target && automation.bot?.deliverOnly?.enabled === true
   let precheckResult: AutomationPrecheckResult | null
   const precheck =
-    run.trigger === 'scheduled' && automation.precheck
+    (run.trigger === 'scheduled' || isDeliverOnly) && automation.precheck
       ? precheckStep(automation.precheck.timeoutSeconds)
       : null
   try {
@@ -107,6 +120,49 @@ export async function runAutomationLaunch<Target extends RunTarget>(
       precheckResult,
       error: formatAutomationPrecheckFailure(precheckResult)
     }).run
+  }
+  if (isDeliverOnly && precheckResult && ctx.deliverOnly) {
+    if (!ctx.isDispatching()) {
+      return ctx.transition({
+        status: 'dispatch_failed',
+        workspaceId: target.workspaceId,
+        precheckResult,
+        error: 'Automation dispatch was cancelled before delivery.'
+      }).run
+    }
+    const outcome = await ctx.deliverOnly({ automation, run, target, precheckResult, gate })
+    // Measure quota and deduplication windows from delivery completion rather than pre-retry start.
+    const deliveredAt = Date.now()
+    if (outcome.outcome === 'completed') {
+      return ctx.transition({
+        status: 'completed',
+        sessionKind: 'chat',
+        workspaceId: target.workspaceId,
+        workspaceDisplayName: target.bot.name,
+        chatSessionId: null,
+        terminalSessionId: null,
+        dispatchedAt: deliveredAt,
+        precheckResult,
+        outputSnapshot: outcome.outputSnapshot,
+        ...(outcome.deliverOnlyHash ? { deliverOnlyHash: outcome.deliverOnlyHash } : {}),
+        ...(outcome.deduped ? { deliverOnlyDeduped: true as const } : {}),
+        error: null
+      }).run
+    }
+    if (!outcome.allowFallback) {
+      return ctx.transition({
+        status: outcome.refusal ? 'skipped_unavailable' : 'dispatch_failed',
+        sessionKind: 'chat',
+        workspaceId: target.workspaceId,
+        workspaceDisplayName: target.bot.name,
+        chatSessionId: null,
+        terminalSessionId: null,
+        dispatchedAt: deliveredAt,
+        precheckResult,
+        outputSnapshot: outcome.outputSnapshot,
+        ...(outcome.refusal ?? { error: outcome.error })
+      }).run
+    }
   }
   let launch: AutomationLaunch
   // The agent can finish before launch returns.
@@ -185,6 +241,13 @@ export async function runAutomationLaunch<Target extends RunTarget>(
     ...(precheckResult ? { precheckResult } : {}),
     ...(launch.setupSkippedReason ? { setupSkippedReason: launch.setupSkippedReason } : {}),
     ...(launch.setupSkippedContent ? { setupSkippedContent: launch.setupSkippedContent } : {}),
+    ...(launch.ownsRunChat !== undefined ? { ownsRunChat: launch.ownsRunChat } : {}),
+    ...(launch.deleteChatAfterRun !== undefined
+      ? { deleteChatAfterRun: launch.deleteChatAfterRun }
+      : {}),
+    ...(launch.launchHadDelivery !== undefined
+      ? { launchHadDelivery: launch.launchHadDelivery }
+      : {}),
     error: null
   })
   if (!updated.applied) {

@@ -105,6 +105,13 @@ export const BotGroupLatestSchema = lazyZodSchema(() =>
   })
 )
 
+export const BotGroupLocalNoticesSchema = lazyZodSchema(() =>
+  z.object({
+    enabled: z.boolean(),
+    updatedAt: z.number()
+  })
+)
+
 export const BotGroupSchema = lazyZodSchema(() =>
   z.object({
     id: z.string().min(1),
@@ -123,6 +130,8 @@ export const BotGroupSchema = lazyZodSchema(() =>
     formerSessionIds: FormerSessionIds,
     threads: z.array(BotGroupThreadSchema).optional(),
     replyMode: BotGroupReplyMode,
+    /** Owner-controlled permission allowing local scripts to post display-only notices (#72294). Off by default. */
+    localNotices: BotGroupLocalNoticesSchema.optional().catch(undefined),
     /** Listed beside the record, never in it: its place in the sidebar, set by a drag. */
     sidebarOrder: z.number().int().nonnegative().optional(),
     /** Listed beside the record, never in it. Older hosts list neither. */

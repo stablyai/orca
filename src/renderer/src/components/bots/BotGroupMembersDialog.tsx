@@ -1,6 +1,5 @@
 import { missingText } from './bot-group-pick-copy'
 import { botErrorText } from './bot-presentation'
-import { translate } from '@/i18n/i18n'
 import { botRefKey } from '@/lib/bot-hosts'
 import { callBotGroupRpc } from '@/lib/bot-group-rpc'
 import { useTranslate } from '@/i18n/use-translate'
@@ -25,10 +24,10 @@ import { useBots } from '@/lib/bot-catalog'
 import { refreshBotGroups } from '@/lib/bot-group-list'
 import { openCreatedBotGroup } from './bot-create-open'
 import type { BotGroup } from '../../../../shared/bots/bot-group'
-import { sliceAtCodeUnitLimit } from '../../../../shared/text/surrogate-safe-text-slice'
 import type { Bot } from '../../../../shared/bot-types'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { BotGroupMemberHostGroup, BotGroupMemberRow } from './BotGroupMemberRow'
+import { BotGroupLocalNoticesField } from './BotGroupNoticeRow'
 import { useBotPurposes } from './use-bot-purposes'
 import { BotNameSuggestion, takeSuggestionOnTab } from './BotNameSuggestion'
 import {
@@ -44,12 +43,12 @@ import {
   groupMemberKeys,
   isRelayedWslBotHost,
   remoteRoster,
+  suggestGroupName,
   withUnlistedMembers
 } from './bot-group-members-dialog-roster'
 import {
   BOT_GROUP_NAME_MAX_LENGTH,
   botGroupMissing,
-  botGroupNameSuggestion,
   botGroupPickOrder,
   botGroupUnchanged
 } from '../../../../shared/bots/bot-group-pick'
@@ -87,6 +86,9 @@ export function BotGroupMembersDialog({
   const savedKeys = useMemo(() => (group ? groupMemberKeys(group) : []), [group])
   const nameRef = useBotDialogNameRef(Boolean(dismissRef))
   const [name, setName] = useState(group?.name ?? '')
+  const [openedLocalNotices] = useState(group?.localNotices?.enabled === true)
+  const [openedRevision] = useState(group?.revision)
+  const [localNoticesEnabled, setLocalNoticesEnabled] = useState(openedLocalNotices)
   // In pick order, by host-qualified key: the picture and the suggested name follow it.
   const [selected, setSelected] = useState<string[]>(savedKeys)
   const filterRef = useRef<HTMLInputElement>(null)
@@ -116,9 +118,12 @@ export function BotGroupMembersDialog({
       ? t('bots.groups.needsLocalBot', 'This group needs at least one bot on this computer.')
       : t('bots.groups.pickLocalBot', 'Pick a bot on this computer')
     : missingText(botGroupMissing(order.length, name, group !== undefined))
-  // Editing saves only a real change: a new name, or other members or order.
+  // Editing saves only a real change: a new name, members, order, or local-notice permission.
+  const localNoticesChanged = group !== undefined && localNoticesEnabled !== openedLocalNotices
   const unchanged =
-    group !== undefined && botGroupUnchanged({ name: group.name, botIds: savedKeys }, name, order)
+    group !== undefined &&
+    !localNoticesChanged &&
+    botGroupUnchanged({ name: group.name, botIds: savedKeys }, name, order)
   const shownBots = filterByName(allBots, query, (bot) => bot.name)
   // Keep the controls from moving mid-click after the user has interacted with search.
   const showFilter = allBots.length > FILTER_FROM || (!group && (query !== '' || filterUsed))
@@ -195,7 +200,14 @@ export function BotGroupMembersDialog({
       const { group: saved } = await callBotGroupRpc<{ group: BotGroup }>(
         host,
         group ? 'bots.groups.update' : 'bots.groups.create',
-        group ? { groupId: group.id, revision: group.revision, ...roster } : roster
+        group
+          ? {
+              groupId: group.id,
+              revision: openedRevision ?? group.revision,
+              ...roster,
+              ...(localNoticesChanged ? { localNoticesEnabled } : {})
+            }
+          : roster
       )
       await refreshBotGroups()
       onClose()
@@ -342,6 +354,13 @@ export function BotGroupMembersDialog({
           </p>
         ) : null}
       </div>
+      {group ? (
+        <BotGroupLocalNoticesField
+          checked={localNoticesEnabled}
+          disabled={saving}
+          onCheckedChange={setLocalNoticesEnabled}
+        />
+      ) : null}
       {removedDefault ? (
         <p className="text-xs text-muted-foreground">
           {t(
@@ -393,19 +412,4 @@ export function BotGroupMembersDialog({
       <DialogContent {...groupDialogLayout(Boolean(group))}>{body}</DialogContent>
     </Dialog>
   )
-}
-
-/** The shared suggestion, in this client's words. */
-export function suggestGroupName(names: readonly string[]): string | null {
-  const suggestion = botGroupNameSuggestion(names)
-  if (!suggestion) {
-    return null
-  }
-  const text =
-    suggestion.key === 'suggestTwo'
-      ? translate('bots.groups.suggestTwo', '{{a}} & {{b}}', suggestion.values)
-      : suggestion.key === 'suggestThree'
-        ? translate('bots.groups.suggestThree', '{{a}}, {{b}} & {{c}}', suggestion.values)
-        : translate('bots.groups.suggestMore', '{{a}}, {{b}} & {{count}} more', suggestion.values)
-  return sliceAtCodeUnitLimit(text, BOT_GROUP_NAME_MAX_LENGTH)
 }

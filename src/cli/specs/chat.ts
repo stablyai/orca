@@ -15,5 +15,36 @@ export const CHAT_COMMAND_SPECS: CommandSpec[] = [
       'orca chat rename --name "Migrate auth to OAuth"',
       'orca chat rename --session <sessionId> --name "Release notes" --json'
     ]
+  },
+  {
+    path: ['chat', 'notice'],
+    summary: 'Add a display-only Markdown notice to a chat without starting a model turn',
+    usage:
+      'orca chat notice [--session <orca_session_id>] (--text <markdown> | --text-file <path|->) [--id <key>] [--label <text>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'session', 'text', 'text-file', 'id', 'label'],
+    notes: [
+      '--session takes the chat session id. Run inside a chat, it defaults to that chat; with --environment it is required.',
+      'Adds a visible Markdown notice bubble to the chat UI without adding it to the model prompt history, running hooks, or starting a turn.',
+      'Pass --id <key> for idempotent retries: repeating the same key and text dedupes cleanly.'
+    ],
+    examples: [
+      'orca chat notice --session <orca_session_id> --text "Task X merged" --id task-x-merged',
+      'orca chat notice --text "Reviewer started" --json'
+    ]
+  },
+  {
+    path: ['chat', 'origin'],
+    summary: 'Inspect and verify the host-signed origin of the active turn in a chat',
+    usage: 'orca chat origin [--session <orca_session_id>] [--verify] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'session', 'verify'],
+    booleanFlags: ['verify'],
+    notes: [
+      'Returns the host-signed Ed25519 turn-origin attestation (human, bot, automation, webhook, or connector) and sender identity.',
+      '--verify exits non-zero if no active turn origin is present or if the Ed25519 signature does not match the host public key.'
+    ],
+    examples: [
+      'orca chat origin --session <orca_session_id> --verify --json',
+      'orca chat origin --verify'
+    ]
   }
 ]

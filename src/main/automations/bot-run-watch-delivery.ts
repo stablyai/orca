@@ -1,6 +1,7 @@
 import type {
   Automation,
-  AutomationBotResultsTo
+  AutomationBotResultsTo,
+  AutomationBotRunsIn
 } from '../../shared/automations/automation-definition'
 import type { AutomationRun } from '../../shared/automations/history/automation-run'
 import type { Bot } from '../../shared/bot-types'
@@ -14,14 +15,15 @@ export type WatchBotRunDelivery = {
   turns: BotTurnWatch
   send: BotRunSend
   results: Pick<BotRunResults, 'deliver'>
-  sessions: Pick<BotAutomationSessions, 'release'>
+  sessions: Pick<BotAutomationSessions, 'release' | 'deleteRunChat'>
   automation: Automation
   run: AutomationRun
   bot: Bot
-  runsIn: 'new' | 'chat'
+  runsIn: AutomationBotRunsIn
   resultsTo: AutomationBotResultsTo
   threadPost?: ConversationKey
   ownsConversation: boolean
+  deleteChatAfterRun?: boolean
   isOpen?: () => boolean
   signal?: AbortSignal
 }
@@ -39,6 +41,7 @@ export async function watchAndDeliverBotRun({
   resultsTo,
   threadPost,
   ownsConversation,
+  deleteChatAfterRun,
   isOpen,
   signal
 }: WatchBotRunDelivery): Promise<BotRunCompletion> {
@@ -76,19 +79,24 @@ export async function watchAndDeliverBotRun({
     return delivered
   } finally {
     signal?.removeEventListener('abort', onAbort)
-    // Only a conversation the run started is its own to release.
+    // Only a conversation the run started is its own to release or delete, and only delete once delivery succeeded.
+    const shouldDelete = deleteChatAfterRun ?? automation.bot?.deleteChatAfterRun === true
     if (ownsConversation && !signal?.aborted) {
-      // Each event is its own work, also when Run now replays it: no other run supersedes it.
-      const reconcile =
-        resultsTo !== 'thread' && !run.event && completionSucceeded !== undefined
-          ? {
-              automationId: automation.id,
-              bot,
-              scheduledFor: run.scheduledFor,
-              succeeded: completionSucceeded
-            }
-          : undefined
-      void sessions.release(send.sessionId, reconcile)
+      if (shouldDelete && completionSucceeded === true && sessions.deleteRunChat) {
+        void sessions.deleteRunChat(send.sessionId)
+      } else {
+        // Each event is its own work, also when Run now replays it: no other run supersedes it.
+        const reconcile =
+          resultsTo !== 'thread' && !run.event && completionSucceeded !== undefined
+            ? {
+                automationId: automation.id,
+                bot,
+                scheduledFor: run.scheduledFor,
+                succeeded: completionSucceeded
+              }
+            : undefined
+        void sessions.release(send.sessionId, reconcile)
+      }
     }
   }
 }

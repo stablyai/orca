@@ -27,7 +27,10 @@ export async function reserveGroupTurns(
   history: BotGroupMessage[]
   completed: Awaited<ReturnType<typeof completedGroupReplies>>
 }> {
-  const page = groups.store.roomMessages(group.id, threadId, 40)
+  // Filter display-only notices in storage before LIMIT 40 so notices never displace real turns.
+  const page = groups.store
+    .roomMessages(group.id, threadId, 40, Number.MAX_SAFE_INTEGER, true)
+    .filter((message) => message.author.kind !== 'notice')
   const neverReached = new Set<string>()
   const completed = await completedGroupReplies(
     groups,

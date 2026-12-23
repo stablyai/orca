@@ -1,6 +1,8 @@
 import { failedPrecheckResult, runAutomationPrecheck } from './precheck-runner'
 import { isDeepStrictEqual } from 'node:util'
 import type { Automation } from '../../../shared/automations/automation-definition'
+import { effectiveDeliverOnlyMaxLength } from '../../../shared/automations/deliver-only'
+import { MAX_AUTOMATION_PRECHECK_OUTPUT_CHARS } from '../../../shared/automations/launch/automation-precheck'
 import type {
   AutomationRun,
   AutomationPrecheckResult
@@ -20,6 +22,7 @@ import type {
   AutomationRunTargetResult
 } from '../ownership/run-target-resolution'
 import type { AutomationBotRunTarget } from '../bot-run-target'
+import type { BotDeliverOnlyOutcome } from '../bot-deliver-only'
 import {
   canDispatchTo,
   describeScheduledRefusal,
@@ -34,6 +37,7 @@ import {
   ORCAD_FENCED_AUTOMATION
 } from '../ownership/orcad-fenced-automation'
 import { AutomationDispatchCancelledError } from './automation-dispatch-cancelled-error'
+import { wrapGuardedDeliverOnly } from './deliver-only-dispatch-guard'
 
 export { AutomationDispatchCancelledError }
 
@@ -49,6 +53,12 @@ type DispatchContext = Pick<
   /** Read at each check: a window graph can close while the claim is acknowledged. */
   launcher(): AutomationLauncher | null
   botDispatcher: AutomationBotLauncher | null
+  botDeliverOnly?: (input: {
+    automation: Automation
+    run: AutomationRun
+    target: AutomationBotRunTarget
+    precheckResult: AutomationPrecheckResult
+  }) => Promise<BotDeliverOnlyOutcome>
   chatDispatcher?: AutomationLauncher | null
   resolveTarget(automation: Automation): AutomationRunTargetResult
   /** A claimed run skipped before launch; repeats of one refusal fold before the claim. */
@@ -174,10 +184,46 @@ export async function requestAutomationDispatch(
   const launchInMain = <Target extends RunTarget>(
     launchTarget: Target,
     dispatcher: AutomationMainLauncher<Target>,
-    sameKind: (latest: RunTarget) => latest is Target
-  ) =>
-    runAutomationLaunch({
+    sameKind: (latest: RunTarget) => latest is Target,
+    deliverOnly?: AutomationLaunchContext<Target>['deliverOnly']
+  ) => {
+    const admitLatestTarget = (): Target => {
+      if (readRun().status !== 'dispatching') {
+        throw new AutomationDispatchCancelledError('The run changed before its agent could launch.')
+      }
+      const latestTarget = resolveCurrentTarget()
+      if (!latestTarget.ok) {
+        if ('bot' in launchTarget) {
+          ctx.onRunRefused?.(automation, latestTarget.error)
+        }
+        const { ok: _ok, ...failure } = latestTarget
+        throw 'bot' in launchTarget
+          ? new AutomationDispatchRefusedError(failure)
+          : new AutomationDispatchCancelledError(latestTarget.error)
+      }
+      const latestRefusal = describeScheduledRefusal({ target: latestTarget, canDispatch: true })
+      if (latestRefusal) {
+        throw new AutomationDispatchRefusedError(latestRefusal)
+      }
+      if (!sameKind(latestTarget)) {
+        throw new AutomationDispatchCancelledError(
+          'The automation destination changed before this run could launch.'
+        )
+      }
+      return latestTarget
+    }
+    const guardedDeliverOnly = deliverOnly
+      ? wrapGuardedDeliverOnly({
+          automationId: automation.id,
+          readLatestAutomation: () =>
+            ctx.store.listAutomations().find((entry) => entry.id === automation.id),
+          admitLatestTarget,
+          deliverOnly
+        })
+      : undefined
+    return runAutomationLaunch({
       ...ctx,
+      ...(guardedDeliverOnly ? { deliverOnly: guardedDeliverOnly } : {}),
       automation,
       run,
       target: launchTarget,
@@ -200,45 +246,17 @@ export async function requestAutomationDispatch(
       dispatcher: async (request) => {
         // Resolve lazy launch modules before the final synchronous admission check so a pause/edit/stop cannot slip in across the import.
         await dispatcher.prepare?.()
-        if (readRun().status !== 'dispatching') {
-          throw new AutomationDispatchCancelledError(
-            'The run changed before its agent could launch.'
-          )
-        }
-        const latestTarget = resolveCurrentTarget()
-        if (!latestTarget.ok) {
-          if ('bot' in launchTarget) {
-            ctx.onRunRefused?.(automation, latestTarget.error)
-          }
-          // A bot paused or removed during the precheck skips the run, as it would at the claim.
-          const { ok: _ok, ...failure } = latestTarget
-          throw 'bot' in launchTarget
-            ? new AutomationDispatchRefusedError(failure)
-            : new AutomationDispatchCancelledError(latestTarget.error)
-        }
-        // Recheck WSL moves after a potentially long precheck so refusal remains a skip.
-        const latestRefusal = describeScheduledRefusal({
-          target: latestTarget,
-          canDispatch: true
-        })
-        if (latestRefusal) {
-          throw new AutomationDispatchRefusedError(latestRefusal)
-        }
-        // The destination check already refuses a changed kind; this narrows the type.
-        if (!sameKind(latestTarget)) {
-          throw new AutomationDispatchCancelledError(
-            'The automation destination changed before this run could launch.'
-          )
-        }
-        return dispatcher({ ...request, target: latestTarget })
+        return dispatcher({ ...request, target: admitLatestTarget() })
       }
     })
+  }
   if ('bot' in target) {
     return ctx.botDispatcher
       ? launchInMain(
           target,
           ctx.botDispatcher,
-          (latest): latest is AutomationBotRunTarget => 'bot' in latest
+          (latest): latest is AutomationBotRunTarget => 'bot' in latest,
+          ctx.botDeliverOnly
         )
       : refuse(automationRunFailure('noDispatchHost'))
   }
@@ -267,7 +285,10 @@ export async function runAutomationRequestPrecheck(
   if (!run) {
     throw new Error('Automation run not found.')
   }
-  if (run.trigger !== 'scheduled' || !automation.precheck) {
+  const deliverOnlyConfig =
+    automation.bot?.deliverOnly?.enabled === true ? automation.bot.deliverOnly : undefined
+  const deliverOnly = deliverOnlyConfig !== undefined
+  if ((!deliverOnly && run.trigger !== 'scheduled') || !automation.precheck) {
     return null
   }
   const target = resolveTarget(automation)
@@ -277,6 +298,15 @@ export async function runAutomationRequestPrecheck(
   return await runAutomationPrecheck({
     precheck: automation.precheck,
     signal,
+    scrubBotTokens: deliverOnly,
+    ...(deliverOnlyConfig
+      ? {
+          maxOutputChars: Math.max(
+            MAX_AUTOMATION_PRECHECK_OUTPUT_CHARS,
+            effectiveDeliverOnlyMaxLength(deliverOnlyConfig)
+          )
+        }
+      : {}),
     target:
       automation.executionTargetType === 'ssh'
         ? { type: 'ssh', cwd: target.cwd, connectionId: automation.executionTargetId }

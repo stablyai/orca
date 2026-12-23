@@ -14,6 +14,7 @@ import type { useBotGroupFileContexts } from './BotGroupTranscriptOwner'
 import type { BotGroupSession } from './BotGroupSessionReader'
 import type { BotGroupTranscriptRows } from './bot-group-transcript-rows'
 import { BotGroupPeerRequestLine } from './BotGroupPeerRequestLine'
+import { BotGroupNoticeRow } from './BotGroupNoticeRow'
 import { useBotGroupMessageRange } from './use-bot-group-message-range'
 import { BotGroupTurn } from './BotGroupTurn'
 import { BotGroupRemoteAsk } from './BotGroupRemoteAsk'
@@ -247,7 +248,9 @@ export function BotGroupMessageList({
                     : 'space-y-5 empty:hidden'
                 }
               >
-                {message.detached ? null : ownerRows.has(message.id) ? (
+                {message.detached ? null : message.author.kind === 'notice' ? (
+                  <BotGroupNoticeRow message={message} />
+                ) : ownerRows.has(message.id) ? (
                   <MessageRow
                     message={ownerRows.get(message.id)!}
                     expandSignal={false}

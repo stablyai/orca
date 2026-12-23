@@ -1,7 +1,8 @@
-import type {
-  Automation,
-  AutomationBotTarget,
-  AutomationWorkspaceMode
+import {
+  isNewBotAutomationConversation,
+  type Automation,
+  type AutomationBotTarget,
+  type AutomationWorkspaceMode
 } from '../../../../shared/automations/automation-definition'
 import type { Bot } from '../../../../shared/bot-types'
 import { quotePosixDoubleQuotedUnlessPlain } from '../../../../shared/shell/launch/shell-argument-quoting'
@@ -172,7 +173,7 @@ export function botAutomationAgent(
   target: AutomationBotTarget | undefined,
   bot: Pick<Bot, 'agent' | 'launch'>
 ): Bot['agent'] {
-  if (target?.agentSetup && target.runsIn !== 'new') {
+  if (target?.agentSetup && !isNewBotAutomationConversation(target.runsIn)) {
     throw new Error(chatRunAgentSetupRefusal())
   }
   return target ? botAutomationSetup(target, bot).agent : bot.agent

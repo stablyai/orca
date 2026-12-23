@@ -41,6 +41,7 @@ import {
   beginStructuredAgentSessionHandover,
   whileStructuredAgentSessionHandingOver
 } from './structured-agent-session-handing-over'
+import { recordHandoverTurnOrigin } from '../turn-origin-attestation'
 
 /** One input operation runs provider work outside ordering and commits its result inside it. */
 export type StructuredAgentSessionPendingHandover = {
@@ -142,8 +143,11 @@ export async function beginSubmissionHandover(
     await loadProviderHandoff()
     await rideAlong.claim(fence, scope, prepared.personal)
   }
+  let requestedAt: number
   try {
     await prepare(ctx.fence, turnScope)
+    // Preserve handover time so turn-open cannot re-anchor elapsed work.
+    requestedAt = await structuredAgentSessionHandoverOrigin(ctx.journal, submission)
   } catch (error) {
     attempt?.end()
     release?.()
@@ -168,16 +172,6 @@ export async function beginSubmissionHandover(
       await ensurePreDispatchBaseline(true)
     }
     return outgoing()
-  }
-  // Preserve handover time so turn-open cannot re-anchor elapsed work.
-  let requestedAt: number
-  try {
-    requestedAt = await structuredAgentSessionHandoverOrigin(ctx.journal, submission)
-  } catch (error) {
-    attempt?.end()
-    release?.()
-    released()
-    throw error
   }
   return {
     run: async (commit) => {
@@ -205,6 +199,9 @@ export async function beginSubmissionHandover(
                 }
               }
               unwritten = attempt?.signal.aborted === true
+              if (!unwritten && ownsChild()) {
+                await recordHandoverTurnOrigin(ctx.sessionId, clientMessageId, body, submission)
+              }
               outcome = unwritten
                 ? abortedDispatch(ctx, attempt?.signal, queued)
                 : ownsChild()

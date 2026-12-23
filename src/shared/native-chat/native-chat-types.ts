@@ -44,6 +44,7 @@ import type { PersonTypist } from '../agent-session/journal/agent-journal-typed-
 import type { BotItemNoteItem, BotItemNoteView } from '../bots/bot-item-note'
 import type { BotContextNote } from '../bots/bot-context-note'
 import type { AutomationResultNote } from '../bots/bot-automation-result-note'
+import type { SilentChatNotice } from './transcript/notices/silent-chat-notice'
 
 export const NATIVE_CHAT_SOURCES = ['transcript', 'hook', 'scrape'] as const
 export type NativeChatSource = (typeof NATIVE_CHAT_SOURCES)[number]
@@ -66,11 +67,7 @@ export type NativeChatTextBlock = {
   contextClear?: AgentSessionProviderContextBoundary
   tone?: string
   /** Optional structured detail for an otherwise ordinary fallback line. */
-  providerFrame?: {
-    provider: string
-    kind: string
-    payload: AgentJournalBoundedPayload
-  }
+  providerFrame?: { provider: string; kind: string; payload: AgentJournalBoundedPayload }
   /** On a status line that reports a failure: what failed, typed. */
   failure?: AgentSessionFailureFact
   /** Host also published live retry activity for this root retry row; transcript hides it. */
@@ -98,6 +95,8 @@ export type NativeChatTextBlock = {
   lookAroundOff?: LookAroundOffNote
   /** Failed tidy-ups turned Tidy-up off: the line says how many and the last error. */
   tidyUpOff?: TidyUpOffNote
+  /** Display-only Markdown notice appended without starting a turn or entering model history. */
+  silentNotice?: SilentChatNotice
 } & NativeChatBotCardFields
 
 /** Tool arguments remain unknown because provider shapes differ; renderers preview the serialized payload. */

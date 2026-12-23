@@ -50,7 +50,8 @@ export function AutomationBotTargetFields({
   onChange
 }: AutomationBotTargetFieldsProps): React.JSX.Element {
   const t = useTranslate()
-  const threadReady = threadReplies && hasEventThread && target.runsIn === 'new'
+  const threadReady =
+    threadReplies && hasEventThread && (target.runsIn === 'new' || target.runsIn === 'hidden')
   const botName = bot?.name ?? ''
   const chatLabel = t('automations.botTarget.chat', "{{name}}'s Chat", { name: botName })
   const choice = botResultsToChoice(target.resultsTo)
@@ -66,13 +67,15 @@ export function AutomationBotTargetFields({
           value={target.chat ? RUNS_IN_SAVED_CHAT : target.runsIn}
           onValueChange={(next: AutomationBotTarget['runsIn'] | typeof RUNS_IN_SAVED_CHAT) => {
             if (next !== RUNS_IN_SAVED_CHAT) {
-              // A run in a chat stays on that chat's agent, so its own agent goes.
-              const { agentSetup, ...rest } = target
+              // A run in a chat stays on that chat's agent and cannot delete the chat after running.
+              const { agentSetup, deleteChatAfterRun, ...rest } = target
+              const isNew = next === 'new' || next === 'hidden'
               onChange({
                 ...rest,
                 runsIn: next,
                 chat: undefined,
-                ...(next === 'new' && agentSetup ? { agentSetup } : {})
+                ...(isNew && agentSetup ? { agentSetup } : {}),
+                ...(isNew && deleteChatAfterRun ? { deleteChatAfterRun } : {})
               })
             }
           }}
@@ -173,7 +176,7 @@ export function AutomationBotTargetFields({
         ) : null}
         {placeField.hint}
         {/* A run in the Chat itself already left its result there for the bot. */}
-        {choice === 'chat' && target.runsIn === 'new' ? (
+        {choice === 'chat' && (target.runsIn === 'new' || target.runsIn === 'hidden') ? (
           <div className="mt-1 flex items-start justify-between gap-3">
             <div className="flex min-w-0 flex-col gap-0.5">
               <label htmlFor={reactId} className="text-sm">

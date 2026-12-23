@@ -8,7 +8,8 @@ import {
   BotGroupDelete,
   BotGroupNewThread,
   BotGroupRenameThread,
-  BotGroupReorder
+  BotGroupReorder,
+  BotGroupNotify
 } from '../../../../shared/bots/bot-group'
 import { discoverStoredBotGroups } from '../../../bots/bot-group-runtime-registry'
 import { loadBotSubsystems } from '../../construction/bot-subsystems-slot'
@@ -39,6 +40,38 @@ function assertRemoteRosterCaller(
       `To add or remove bots from other computers, use ${context.runtime.readMachineName()}.`
     )
   }
+}
+
+/** Only local scripts (not agent sessions or plugins) and the human owner may post local group notices. */
+export function assertBotGroupLocalNoticeCaller(
+  context: Pick<RpcContext, 'caller' | 'plugin'>,
+  callerSessionId?: string
+): void {
+  if (context.plugin !== undefined) {
+    throw new Error('Only authorized local scripts or the human owner can post group notices.')
+  }
+  const { caller } = context
+  if (!caller) {
+    throw new Error('Caller identity is required to post group notices.')
+  }
+  if (caller.kind === 'desktop') {
+    return
+  }
+  if (caller.kind === 'paired-device') {
+    if (caller.agent === true) {
+      throw new Error('Remote agents cannot post local group notices.')
+    }
+    return
+  }
+  if (caller.kind === 'local-cli') {
+    if (callerSessionId) {
+      throw new Error(
+        'Agent or bot sessions cannot post local group notices; run from an authorized local script.'
+      )
+    }
+    return
+  }
+  throw new Error('Caller is not authorized to post local group notices.')
 }
 
 /** Paired callers without a desktop tab bar (phones, relayed phones) open the room tab on the host. */
@@ -84,6 +117,13 @@ export const BOT_GROUP_METHODS = [
     handler: async (params, context) => {
       assertBotGroupOwner(context)
       assertRemoteRosterCaller(context, params.remoteBots)
+      if (
+        params.localNoticesEnabled !== undefined &&
+        (context.plugin !== undefined ||
+          (context.caller?.kind === 'paired-device' && context.caller.agent === true))
+      ) {
+        throw new Error('Only the human owner can grant or revoke local group notices.')
+      }
       const groups = await botGroups(context.runtime)
       return { group: await groups.update(params) }
     }
@@ -193,6 +233,17 @@ export const BOT_GROUP_METHODS = [
       const groups = await botGroups(context.runtime)
       await groups.delete(params.groupId)
       return { deleted: true }
+    }
+  }),
+  defineMethod({
+    name: 'bots.groups.notify',
+    permission: 'workspace',
+    share: 'not-shared',
+    params: BotGroupNotify,
+    handler: async (params, context) => {
+      assertBotGroupLocalNoticeCaller(context, params.callerSessionId)
+      const groups = await botGroups(context.runtime)
+      return groups.notify(params)
     }
   })
 ]

@@ -13,9 +13,14 @@ import {
   isWordlessProviderFrameMessage
 } from './notices/native-chat-provider-frame-summary'
 
-/** Null for wordless provider-frame rows (such as reply boundaries), which carry no text to read. */
+/** Null for wordless provider-frame rows (such as reply boundaries) and display-only silent notices. */
 export function formatWorkerTranscriptMessage(message: NativeChatMessage): string | null {
-  if (isWordlessProviderFrameMessage(message)) {
+  if (
+    isWordlessProviderFrameMessage(message) ||
+    (message.role === 'system' &&
+      message.blocks.length > 0 &&
+      message.blocks.every((block) => block.type === 'text' && block.silentNotice !== undefined))
+  ) {
     return null
   }
   const fallbacks = workerTranscriptBlockFallbacks(message.blocks)

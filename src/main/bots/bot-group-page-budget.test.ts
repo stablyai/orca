@@ -99,4 +99,31 @@ describe('bot group room page byte budget', () => {
     expect(newest.messages[0].id).toBe('post-2')
     expect(newest.hasEarlier).toBe(true)
   })
+
+  it('excludes display-only notices before applying the 40-message context limit while keeping UI pages intact', () => {
+    const groups = roomWithPosts(['owner question before notices'])
+    for (let index = 0; index < 80; index += 1) {
+      groups.store.append({
+        id: `notice-${index + 1}`,
+        groupId: 'room-1',
+        author: { kind: 'notice', label: 'Local automation', idempotencyKey: `k-${index + 1}` },
+        text: `Notice ${index + 1}`,
+        createdAt: index + 10,
+        turns: []
+      })
+    }
+
+    const contextPage = groups.store.roomMessages(
+      'room-1',
+      undefined,
+      40,
+      Number.MAX_SAFE_INTEGER,
+      true
+    )
+    expect(contextPage.map((message) => message.id)).toEqual(['post-1'])
+
+    const uiPage = groups.store.roomMessages('room-1', undefined, 40)
+    expect(uiPage).toHaveLength(40)
+    expect(uiPage.every((message) => message.author.kind === 'notice')).toBe(true)
+  })
 })

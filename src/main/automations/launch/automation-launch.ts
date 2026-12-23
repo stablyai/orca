@@ -36,6 +36,9 @@ export type AutomationLaunch = {
   delivery?: Promise<{ error: string | null }>
   setupSkippedReason?: AutomationRunSetupSkippedReason
   setupSkippedContent?: AutomationDispatchResult['setupSkippedContent']
+  ownsRunChat?: boolean
+  deleteChatAfterRun?: boolean
+  launchHadDelivery?: boolean
   completion?: Promise<
     {
       status: 'completed' | 'dispatch_failed'

@@ -6,7 +6,10 @@ import {
   isOrcaSessionId
 } from '../../shared/agent-session/identity/orca-session-address'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
-import type { AutomationBotTarget } from '../../shared/automations/automation-definition'
+import {
+  isNewBotAutomationConversation,
+  type AutomationBotTarget
+} from '../../shared/automations/automation-definition'
 import { hasAutomationSchedule } from '../../shared/automation-event-triggers'
 import {
   automationResultNoteBody,
@@ -74,7 +77,11 @@ export type BotRunNoteDependencies = {
 export function takesNote(
   target: Pick<AutomationBotTarget, 'runsIn' | 'resultsTo' | 'letBotReact'>
 ): boolean {
-  return target.resultsTo === 'chat' && target.runsIn === 'new' && !target.letBotReact
+  return (
+    target.resultsTo === 'chat' &&
+    isNewBotAutomationConversation(target.runsIn) &&
+    !target.letBotReact
+  )
 }
 
 /** Finished notes go only where the target takes a note; couldn't-finish notes go to Home Chat for
@@ -87,7 +94,9 @@ export async function leave(
   text: string
 ): Promise<{ error?: string }> {
   const shouldLeave =
-    outcome === 'couldNotFinish' ? result.target.runsIn === 'new' : takesNote(result.target)
+    outcome === 'couldNotFinish'
+      ? isNewBotAutomationConversation(result.target.runsIn)
+      : takesNote(result.target)
   if (!shouldLeave) {
     return {}
   }

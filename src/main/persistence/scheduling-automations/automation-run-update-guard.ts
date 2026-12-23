@@ -5,6 +5,7 @@ import {
   type AutomationRun
 } from '../../../shared/automations/history/automation-run'
 import { markAutomationRunResultIgnored } from './automation-run-ignored-results'
+import { normalizeSetupSkippedContent } from './automation-setup-skipped-content'
 
 export class AutomationRunNotFoundError extends Error {
   constructor() {
@@ -66,5 +67,46 @@ export function resultErrorCodeFields(
         }
       : {}),
     ...(providerDetail ? { providerDetail } : {})
+  }
+}
+
+export function resultDeliveryFields(
+  result: AutomationDispatchResult,
+  current: AutomationRun,
+  now: number
+): Pick<
+  AutomationRun,
+  | 'dispatchedAt'
+  | 'handledInTurn'
+  | 'deliverOnlyHash'
+  | 'deliverOnlyDeduped'
+  | 'ownsRunChat'
+  | 'deleteChatAfterRun'
+  | 'launchHadDelivery'
+  | 'setupSkippedReason'
+  | 'setupSkippedContent'
+> {
+  const deliverOnlyHash = result.deliverOnlyHash ?? current.deliverOnlyHash
+  const deliverOnlyDeduped = result.deliverOnlyDeduped ?? current.deliverOnlyDeduped
+  const ownsRunChat = result.ownsRunChat ?? current.ownsRunChat
+  const deleteChatAfterRun = result.deleteChatAfterRun ?? current.deleteChatAfterRun
+  const launchHadDelivery = result.launchHadDelivery ?? current.launchHadDelivery
+  return {
+    dispatchedAt:
+      result.status === 'dispatched'
+        ? (result.dispatchedAt ?? now)
+        : (result.dispatchedAt ?? current.dispatchedAt),
+    ...(result.handledInTurn ? { handledInTurn: true as const } : {}),
+    ...(deliverOnlyHash ? { deliverOnlyHash } : {}),
+    ...(deliverOnlyDeduped ? { deliverOnlyDeduped: true as const } : {}),
+    ...(ownsRunChat !== undefined ? { ownsRunChat } : {}),
+    ...(deleteChatAfterRun !== undefined ? { deleteChatAfterRun } : {}),
+    ...(launchHadDelivery !== undefined ? { launchHadDelivery } : {}),
+    ...(result.setupSkippedReason === 'setup-changed'
+      ? {
+          setupSkippedReason: result.setupSkippedReason,
+          ...normalizeSetupSkippedContent(result.setupSkippedContent)
+        }
+      : {})
   }
 }

@@ -5407,6 +5407,11 @@
       "ran": "Ran",
       "didNotStart": "{{name}} didn’t start"
     },
+    "silentNotice": {
+      "externalUser": "External notice · User",
+      "externalBot": "External notice · Bot",
+      "note": "Notice"
+    },
     "botContext": {
       "soulUpdated": "Soul updated",
       "bothUpdated": "Soul and memory updated",
@@ -7128,7 +7133,10 @@
       "correctMention": "Correct mention",
       "unavailableBot": "Unavailable bot",
       "allBotsCount": "All bots · {{count}}",
-      "mentionedCount": "{{count}} mentioned"
+      "mentionedCount": "{{count}} mentioned",
+      "allowLocalNotices": "Allow local script notices",
+      "allowLocalNoticesHelp": "Let authorized local scripts post display-only notices here without waking bots.",
+      "localAutomationLabel": "Local automation"
     },
     "templates": {
       "title": "Bot templates",

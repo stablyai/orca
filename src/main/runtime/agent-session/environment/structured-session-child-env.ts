@@ -31,6 +31,14 @@ import {
   NATIVE_CHAT_SCRATCH_DIR_ENV
 } from '../../../native-chat/conversation-files/native-chat-visuals-delivery'
 import { resolveStructuredWorkerIdentityForSession } from '../../orchestration/terminal-authority/structured-sessions/structured-worker-authority'
+import {
+  ORCA_MESSAGE_ORIGIN_FILE_ENV,
+  ORCA_MESSAGE_ORIGIN_PUBLIC_KEY_ENV
+} from '../../../../shared/agent-session/journal/agent-session-message-origin'
+import {
+  getHostTurnOriginPublicKey,
+  turnOriginFilePath
+} from '../../../native-chat/agent-session-wire/turn-origin-attestation'
 
 /** Remove inherited pane identity so hooks and the CLI cannot attribute the chat to the host's launching pane; the seal keeps a worker's own handle. */
 export const STRUCTURED_CHILD_ENV_TO_DELETE: readonly string[] = [
@@ -104,14 +112,15 @@ function childIdentity(
   const named: Record<string, string> = {
     ...(identity ? { ORCA_TERMINAL_HANDLE: identity.handle } : {}),
     [ORCA_AGENT_SESSION_ID_ENV]: sessionId,
-    [ORCA_STRUCTURED_SESSION_ENV]: '1'
+    [ORCA_STRUCTURED_SESSION_ENV]: '1',
+    [ORCA_MESSAGE_ORIGIN_PUBLIC_KEY_ENV]: getHostTurnOriginPublicKey()
   }
   const env = { ...childEnv, ...named }
-  return { env, commandEnv: { ...named, ...applyThisAppCli(env) } }
+  return { env, commandEnv: { ...named, ...applyThisAppCli(env, sessionId) } }
 }
 
 /** Without an installed app environment, no user-data root is known; inventing one would write the CLI shim into the wrong directory. */
-function applyThisAppCli(env: Record<string, string>): Record<string, string> {
+function applyThisAppCli(env: Record<string, string>, sessionId?: string): Record<string, string> {
   delete env.ORCA_CLI_COMMAND
   if (!hasAppEnvironment()) {
     return {}
@@ -119,7 +128,12 @@ function applyThisAppCli(env: Record<string, string>): Record<string, string> {
   const app = getAppEnvironment()
   const userDataPath = app.getPath('userData')
   const isPackaged = app.isPackaged()
-  const set: Record<string, string> = { ORCA_USER_DATA_PATH: userDataPath }
+  const set: Record<string, string> = {
+    ORCA_USER_DATA_PATH: userDataPath,
+    ...(sessionId
+      ? { [ORCA_MESSAGE_ORIGIN_FILE_ENV]: turnOriginFilePath(userDataPath, sessionId) }
+      : {})
+  }
   for (const key of REMOTE_RUNTIME_SELECTOR_ENV_KEYS) {
     set[key] = ''
   }

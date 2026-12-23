@@ -13,6 +13,7 @@ import { spacing } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { MobileBotGroupPeerRequestLine } from './MobileBotGroupPeerRequestLine'
+import { MobileBotGroupNoticeRow } from './MobileBotGroupNoticeRow'
 import { MobileBotGroupRemoteAsk } from './MobileBotGroupRemoteAsk'
 import { MobileBotGroupTurn } from './MobileBotGroupTurns'
 import type { MobileBotGroupSession } from './MobileBotGroupReader'
@@ -60,7 +61,9 @@ export function MobileBotGroupPost({
   }, [message])
   return (
     <View>
-      {message.detached ? null : ownerMessage ? (
+      {message.detached ? null : message.author.kind === 'notice' ? (
+        <MobileBotGroupNoticeRow message={message} fontScale={fontScale} />
+      ) : ownerMessage ? (
         <View style={styles.owner}>
           <MobileNativeChatMessage message={ownerMessage} fontScale={fontScale} withoutMeta />
           {/* A room is read later, so your own posts keep their time, as the bots' turns do. */}

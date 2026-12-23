@@ -129,7 +129,12 @@ export const BotGroupMessageSchema = lazyZodSchema(() =>
     sequence: z.number().int().nonnegative(),
     author: z.discriminatedUnion('kind', [
       z.object({ kind: z.literal('owner') }),
-      z.object({ kind: z.literal('bot'), id: z.string(), name: z.string() })
+      z.object({ kind: z.literal('bot'), id: z.string(), name: z.string() }),
+      z.object({
+        kind: z.literal('notice'),
+        label: z.string().min(1).max(64).optional(),
+        idempotencyKey: z.string().min(1).max(128).optional()
+      })
     ]),
     text: z.string(),
     /** Keep the sender's choice across remote delivery and pending-send recovery. */

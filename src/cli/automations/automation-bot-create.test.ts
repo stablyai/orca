@@ -1,6 +1,11 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { RuntimeClient } from '../runtime/client'
-import { applyBotAgentSetupEdit, getBotTargetFlags } from './automation-bot-create'
+import {
+  applyBotAgentSetupEdit,
+  editedBotTarget,
+  getBotTargetEditFlags,
+  getBotTargetFlags
+} from './automation-bot-create'
 
 describe('applyBotAgentSetupEdit', () => {
   it('refuses a Pi model without its provider, which Pi chats cannot select', () => {
@@ -36,7 +41,7 @@ describe('getBotTargetFlags', () => {
         undefined,
         { dtstart: 0 }
       )
-    ).rejects.toThrow('--runs-in must be new, chat or chat:<id>')
+    ).rejects.toThrow('--runs-in must be new, hidden, chat or chat:<id>')
 
     await expect(
       getBotTargetFlags(
@@ -111,5 +116,40 @@ describe('getBotTargetFlags', () => {
     )
 
     expect(resolved?.target).toEqual({ botId: 'bot-1', runsIn: 'new', resultsTo: 'chat' })
+  })
+
+  it('rejects --deliver-only without --bot, rejects empty delivery limits, and preserves enabled on partial edit', async () => {
+    const call = vi.fn()
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: getBotTargetFlags only calls client.call.
+    const client = { call } as unknown as RuntimeClient
+
+    await expect(
+      getBotTargetFlags(
+        new Map<string, string | boolean>([['deliver-only', true]]),
+        client,
+        undefined,
+        { dtstart: 0 }
+      )
+    ).rejects.toThrow(/need --bot/)
+
+    expect(() =>
+      getBotTargetEditFlags(new Map<string, string | boolean>([['deliver-max-length', '']]))
+    ).toThrow(/--deliver-max-length must be a positive integer/)
+
+    const edits = getBotTargetEditFlags(
+      new Map<string, string | boolean>([['deliver-max-length', '2000']])
+    )
+    const updated = editedBotTarget(
+      {
+        bot: {
+          botId: 'bot-1',
+          runsIn: 'new',
+          resultsTo: 'chat',
+          deliverOnly: { enabled: true, maxPerHour: 5 }
+        }
+      },
+      edits
+    )
+    expect(updated?.deliverOnly).toEqual({ enabled: true, maxLength: 2000, maxPerHour: 5 })
   })
 })

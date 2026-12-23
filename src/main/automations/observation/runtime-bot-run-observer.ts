@@ -1,7 +1,9 @@
 // Reattaches a retained bot automation run after restart so it watches its turn and delivers its result.
-import type {
-  Automation,
-  AutomationBotResultsTo
+import {
+  isNewBotAutomationConversation,
+  type Automation,
+  type AutomationBotResultsTo,
+  type AutomationBotRunsIn
 } from '../../../shared/automations/automation-definition'
 import type { AutomationRun } from '../../../shared/automations/history/automation-run'
 import type { Bot } from '../../../shared/bot-types'
@@ -23,7 +25,7 @@ import type { AutomationRunCompletionObservation } from './run-completion-watche
 import { resolveAutomationChatRunMessageId } from './runtime-chat-run-observer'
 
 export type ReattachedBotRunDeliveryTarget = {
-  runsIn: 'new' | 'chat'
+  runsIn: AutomationBotRunsIn
   resultsTo: AutomationBotResultsTo
   threadPost?: ConversationKey
   ownsConversation: boolean
@@ -32,19 +34,21 @@ export type ReattachedBotRunDeliveryTarget = {
 /** Rebuilds delivery target and thread-post route from the persisted automation, run and thread links. */
 export function resolveReattachedBotRunDeliveryTarget(
   automation: Pick<Automation, 'bot'>,
-  run: Pick<AutomationRun, 'trigger' | 'event'>,
+  run: Pick<AutomationRun, 'trigger' | 'event' | 'ownsRunChat'>,
   bot: Pick<Bot, 'id'>,
   sessionId: string,
   linkStore?: ExternalConversationLinkStore
 ): ReattachedBotRunDeliveryTarget {
   const runsIn = automation.bot?.runsIn ?? 'new'
+  const newMode = isNewBotAutomationConversation(runsIn)
+  const ownsConversation = run.ownsRunChat !== undefined ? run.ownsRunChat : newMode
   const saved = automation.bot?.resultsTo ?? 'chat'
   if (saved !== 'thread') {
-    return { runsIn, resultsTo: saved, ownsConversation: runsIn === 'new' }
+    return { runsIn, resultsTo: saved, ownsConversation }
   }
   const { event } = run
   if (run.trigger !== 'event') {
-    return { runsIn, resultsTo: 'none', ownsConversation: runsIn === 'new' }
+    return { runsIn, resultsTo: 'none', ownsConversation }
   }
   if (runsIn === 'chat' && event?.conversation) {
     return {
@@ -55,7 +59,7 @@ export function resolveReattachedBotRunDeliveryTarget(
     }
   }
   if (
-    runsIn === 'new' &&
+    newMode &&
     event?.conversation &&
     event.threadOwner &&
     linkStore &&
@@ -72,7 +76,7 @@ export function resolveReattachedBotRunDeliveryTarget(
     return {
       runsIn,
       resultsTo: { linearIssue: event.subject },
-      ownsConversation: runsIn === 'new'
+      ownsConversation
     }
   }
   const linked =
@@ -82,7 +86,7 @@ export function resolveReattachedBotRunDeliveryTarget(
   return {
     runsIn,
     resultsTo: linked ? 'thread' : 'none',
-    ownsConversation: runsIn === 'new'
+    ownsConversation
   }
 }
 
@@ -152,6 +156,10 @@ export async function observeBotAutomationRun(
   const results = runtimeBotRunResults(runtime)
   const turns = await results.watch()
   const sessions = runtimeBotAutomationSessions(runtime)
+  const skippedLaunchDelivery =
+    run.launchHadDelivery === true &&
+    (deliveryTarget.resultsTo === 'none' ||
+      (deliveryTarget.resultsTo === 'chat' && deliveryTarget.runsIn === 'chat'))
   return watchAndDeliverBotRun({
     turns,
     send,
@@ -161,6 +169,7 @@ export async function observeBotAutomationRun(
     run,
     bot,
     ...deliveryTarget,
+    deleteChatAfterRun: run.deleteChatAfterRun === true && !skippedLaunchDelivery,
     signal
   })
 }

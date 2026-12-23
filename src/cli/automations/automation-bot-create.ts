@@ -1,15 +1,13 @@
 import {
-  EVENT_ONLY_SCHEDULE,
-  isConnectorTrigger,
   THREAD_REPLIES_UNSUPPORTED,
   type AutomationEventTrigger
 } from '../../shared/automation-event-triggers'
-import type {
-  Automation,
-  AutomationBotResultsTo,
-  AutomationBotRunsIn,
-  AutomationBotTarget
+import {
+  isNewBotAutomationConversation,
+  type Automation,
+  type AutomationBotTarget
 } from '../../shared/automations/automation-definition'
+import { deliverOnlyValidationError } from '../../shared/automations/deliver-only'
 import { BOT_AGENTS, BOT_HELD_BACK_AGENTS, isBotAgent, type Bot } from '../../shared/bot-types'
 import { botAutomationSetup, chatRunAgentSetupRefusal } from '../../shared/bots/bot-agent-setup'
 import { botEventTriggerRefusal } from '../../shared/bot-event-sources'
@@ -28,10 +26,18 @@ import { applyBotAgentSetupEdit, type BotAgentSetupEdit } from '../bots/bot-agen
 import { getEnabledFlag } from './automation-handler-flags'
 import { getPrecheckFlag } from './automation-precheck-flag'
 import { getTimezoneFlags } from './automation-timezone-flag'
-import { legacyPlaceOf } from '../../shared/connector-place-names'
 import { callerChat } from './automation-caller-chat'
 import { automationItemFlag, linkAutomationToItem } from './automation-item-link'
-import { BOT_CHAT_ID_PREFIX } from '../../shared/bots/bot-chat-row'
+import {
+  defaultResultsTo,
+  getDeleteChatAfterRunFlag,
+  getDeliverOnlyFlagPatch,
+  getDeliverOnlyFlags,
+  hasBotOnlyDeliveryFlags,
+  parseResultsTo,
+  parseRunsIn,
+  type DeliverOnlyFlagPatch
+} from './automation-bot-delivery-flags'
 import type { AutomationOnce } from '../../shared/automation-once'
 
 export { applyBotAgentSetupEdit, type BotAgentSetupEdit } from '../bots/bot-agent-setup-edit'
@@ -106,63 +112,10 @@ function withAgentSetup(
       delete next.agentSetup
     }
   }
-  if (next.agentSetup && next.runsIn !== 'new') {
+  if (next.agentSetup && !isNewBotAutomationConversation(next.runsIn)) {
     throw new RuntimeClientError('invalid_argument', chatRunAgentSetupRefusal())
   }
   return next
-}
-
-type RunsInChoice = Pick<AutomationBotTarget, 'runsIn' | 'chat'>
-
-/** new, chat (the Home Chat), or chat:<id> for one of the bot's chats as `orca bot chats` prints it. */
-function parseRunsIn(raw: string | undefined, fallback: AutomationBotRunsIn): RunsInChoice {
-  if (raw === undefined || raw === 'new' || raw === 'chat') {
-    return { runsIn: raw ?? fallback }
-  }
-  const id = raw.startsWith(BOT_CHAT_ID_PREFIX) ? raw.slice(BOT_CHAT_ID_PREFIX.length).trim() : ''
-  if (id) {
-    return { runsIn: 'chat', chat: { sessionId: id } }
-  }
-  throw new RuntimeClientError('invalid_argument', '--runs-in must be new, chat or chat:<id>')
-}
-
-function parseResultsTo(raw: string | undefined): AutomationBotResultsTo | undefined {
-  if (
-    raw === undefined ||
-    raw === 'chat' ||
-    raw === 'none' ||
-    raw === 'thread' ||
-    raw === 'owner'
-  ) {
-    return raw
-  }
-  const [kind, ...rest] = raw.split(':')
-  const place = rest.join(':').trim()
-  // An id or key in its one spelling; the host looks a #name, link or ref up.
-  if (place && kind === 'channel') {
-    return { channel: legacyPlaceOf('slack', place) ?? place }
-  }
-  if (place && kind === 'linear') {
-    return { linearIssue: place }
-  }
-  throw new RuntimeClientError(
-    'invalid_argument',
-    '--results-to must be chat, thread, owner, none, channel:<channel> or linear:<issue>'
-  )
-}
-
-// A run started only by Slack, GitHub or Linear events answers in that event's thread unless told
-// otherwise, where the host's Orca Cloud can bind the thread.
-function defaultResultsTo(
-  runsIn: AutomationBotRunsIn,
-  on: readonly AutomationEventTrigger[] | undefined,
-  schedule: { dtstart: number },
-  threadReplies: boolean
-): AutomationBotResultsTo {
-  const eventsOnly = schedule.dtstart === EVENT_ONLY_SCHEDULE.dtstart && Boolean(on?.length)
-  return threadReplies && eventsOnly && runsIn === 'new' && (on ?? []).every(isConnectorTrigger)
-    ? 'thread'
-    : 'chat'
 }
 
 /** The bot target named by --bot, or null when the automation targets a project. A wait answers
@@ -178,11 +131,17 @@ export async function getBotTargetFlags(
   const selector = getPresentStringFlag(flags, 'bot')
   const agentEdit = getBotAgentSetupEdit(flags)
   if (!selector) {
-    // Only a bot's automations start on events.
-    if (flags.has('runs-in') || flags.has('results-to') || flags.has('on') || once) {
+    // Only a bot's automations start on events or use bot delivery/cleanup options.
+    if (
+      flags.has('runs-in') ||
+      flags.has('results-to') ||
+      flags.has('on') ||
+      once ||
+      hasBotOnlyDeliveryFlags(flags)
+    ) {
       throw new RuntimeClientError(
         'invalid_argument',
-        '--runs-in, --results-to, --on and --once need --bot'
+        '--runs-in, --results-to, --on, --once, --deliver-only and --delete-chat-after-run need --bot'
       )
     }
     if (agentEdit) {
@@ -221,16 +180,50 @@ export async function getBotTargetFlags(
   }
   const resultsTo =
     asked ?? (once ? 'chat' : defaultResultsTo(runsIn, on, schedule, bot.threadReplies))
+  const deleteChatAfterRun = getDeleteChatAfterRunFlag(flags)
+  if (deleteChatAfterRun && runsIn === 'chat') {
+    throw new RuntimeClientError(
+      'invalid_argument',
+      '--delete-chat-after-run requires --runs-in new or --runs-in hidden.'
+    )
+  }
+  const deliverOnly = getDeliverOnlyFlags(flags)
+  if (deliverOnly?.enabled) {
+    const error = deliverOnlyValidationError({
+      deliverOnly,
+      resultsTo,
+      hasPrecheck: flags.has('precheck')
+    })
+    if (error) {
+      throw new RuntimeClientError('invalid_argument', error)
+    }
+  }
   return {
     bot,
-    target: withAgentSetup({ botId: bot.id, ...runsInChoice, resultsTo }, agentEdit, bot)
+    target: withAgentSetup(
+      {
+        botId: bot.id,
+        ...runsInChoice,
+        resultsTo,
+        ...(deleteChatAfterRun !== undefined ? { deleteChatAfterRun } : {}),
+        ...(deliverOnly ? { deliverOnly } : {})
+      },
+      agentEdit,
+      bot
+    )
   }
 }
 
-/** What an edit's --runs-in and --results-to change; parsed before any host call, so a bad one fails first. */
-export function getBotTargetEditFlags(
-  flags: Map<string, string | boolean>
-): Partial<Pick<AutomationBotTarget, 'runsIn' | 'chat' | 'resultsTo'>> {
+export type BotTargetEditFlags = Partial<
+  Pick<AutomationBotTarget, 'runsIn' | 'chat' | 'resultsTo' | 'deleteChatAfterRun'>
+> & {
+  deliverOnly?: DeliverOnlyFlagPatch
+}
+
+/** What an edit's --runs-in, --results-to, --delete-chat-after-run and --deliver-only change; parsed before any host call, so a bad one fails first. */
+export function getBotTargetEditFlags(flags: Map<string, string | boolean>): BotTargetEditFlags {
+  const deleteChatAfterRun = getDeleteChatAfterRunFlag(flags)
+  const deliverOnly = getDeliverOnlyFlagPatch(flags)
   return {
     // A new --runs-in replaces the saved chat, so one without chat:<id> clears it.
     ...(flags.has('runs-in')
@@ -238,7 +231,9 @@ export function getBotTargetEditFlags(
       : {}),
     ...(flags.has('results-to')
       ? { resultsTo: parseResultsTo(getRequiredStringFlag(flags, 'results-to')) ?? 'chat' }
-      : {})
+      : {}),
+    ...(deleteChatAfterRun !== undefined ? { deleteChatAfterRun } : {}),
+    ...(deliverOnly !== undefined ? { deliverOnly } : {})
   }
 }
 
@@ -253,20 +248,43 @@ export function editNeedsBot(
 /** The saved bot target with an edit's changes; undefined when the edit changes none of them. */
 export function editedBotTarget(
   automation: Pick<Automation, 'bot'>,
-  edits: Partial<Pick<AutomationBotTarget, 'runsIn' | 'chat' | 'resultsTo'>>,
+  edits: BotTargetEditFlags,
   agentEdit?: BotAgentSetupEdit,
   bot?: Pick<Bot, 'agent' | 'launch'>
 ): AutomationBotTarget | undefined {
-  if (edits.runsIn === undefined && edits.resultsTo === undefined && !agentEdit) {
+  if (
+    edits.runsIn === undefined &&
+    edits.resultsTo === undefined &&
+    edits.deleteChatAfterRun === undefined &&
+    edits.deliverOnly === undefined &&
+    !agentEdit
+  ) {
     return undefined
   }
   if (!automation.bot) {
     throw new RuntimeClientError(
       'invalid_argument',
-      "--runs-in, --results-to, --agent, --model and --effort apply only to a bot's automation"
+      "--runs-in, --results-to, --delete-chat-after-run, --deliver-only, --agent, --model and --effort apply only to a bot's automation"
     )
   }
-  return withAgentSetup({ ...automation.bot, ...edits }, agentEdit, bot)
+  const mergedDeliverOnly =
+    edits.deliverOnly !== undefined
+      ? {
+          ...automation.bot.deliverOnly,
+          ...edits.deliverOnly,
+          enabled: edits.deliverOnly.enabled ?? automation.bot.deliverOnly?.enabled ?? false
+        }
+      : automation.bot.deliverOnly
+  const { deliverOnly: _deliverOnlyPatch, ...baseEdits } = edits
+  return withAgentSetup(
+    {
+      ...automation.bot,
+      ...baseEdits,
+      ...(mergedDeliverOnly !== undefined ? { deliverOnly: mergedDeliverOnly } : {})
+    },
+    agentEdit,
+    bot
+  )
 }
 
 /** A bot automation names only the bot; the host fills in its folder and agent. */

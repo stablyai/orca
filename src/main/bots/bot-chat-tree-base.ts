@@ -12,10 +12,7 @@ import { botOfHomeWorkspace } from '../../shared/bots/bot-homes'
 import type { BotChatTreeChat } from '../../shared/bots/bot-chat-tree'
 import { HOME_CHAT_TITLE } from '../../shared/bots/bot-chat-tree-model'
 import { botHomeRoots, botHomes, type BotHomeOf } from '../../shared/bots/bot-home-of'
-import {
-  CONNECTOR_SOURCE_NAMES,
-  type ExternalConversationLink
-} from '../../shared/connectors/external-conversation-link'
+import type { ExternalConversationLink } from '../../shared/connectors/external-conversation-link'
 import { isOrcaSessionId } from '../../shared/agent-session/identity/orca-session-address'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 import { createCanonicalOrcaSessionResolver } from '../runtime/orchestration/addressing/session-lineage/canonical-orca-session-id'
@@ -36,12 +33,13 @@ import {
 import { botChatRecordEmpty, botChatRecordRow } from '../runtime/rpc/methods/bots-chats'
 import { automationRuns, type BotActivityHost } from './bot-activity-host'
 import { isBotBackgroundRun, type BotBackgroundRuns } from './bot-background-run-records'
+import { hiddenBotAutomationSessionIds } from './bot-hidden-automation-runs'
+import { collectBotChatOrigins } from './bot-chat-tree-origins'
 import { BotDispatchPlacement } from './bot-chat-dispatches'
 import { chatPaneKey } from '../../shared/agent-session/view/structured-agent-session-projection'
 import { terminalRunChatId } from './bot-chat-tree-rows'
 import {
   setBotBaseChat,
-  automationChatOrigin,
   automationOriginsWithoutRuns,
   recordedAutomationChatOrigins,
   type BotChatOriginOf
@@ -93,7 +91,8 @@ export function botChatInputsKey(inputs: BotChatInputs): string {
       run.automationId,
       run.chatSessionId ?? null,
       run.terminalPaneKey ?? null,
-      inputs.automationById.get(run.automationId)?.name ?? null
+      inputs.automationById.get(run.automationId)?.name ?? null,
+      inputs.automationById.get(run.automationId)?.bot?.runsIn === 'hidden'
     ]),
     inputs.links.map((l) => [l.sessionId, l.source, l.place ?? null, l.title ?? null])
   ])
@@ -136,16 +135,17 @@ export type BotChatBaseBuild = {
   originBySessionId: ReadonlyMap<string, BotChatOriginOf>
   /** How a chat no saved run names is named by its recorded automation. */
   originByAutomationId: ReadonlyMap<string, BotChatOriginOf>
+  hiddenRunSessions?: ReadonlySet<string>
 }
 
 type BotChatRecordRow = NonNullable<ReturnType<typeof botChatRecordRow>>
 type BotChatBasePartial = Pick<
   BotChatBaseBuild,
-  'rootOf' | 'homeRoots' | 'originBySessionId' | 'originByAutomationId'
+  'rootOf' | 'homeRoots' | 'originBySessionId' | 'originByAutomationId' | 'hiddenRunSessions'
 >
 
 /** The row a record lists as, or null for none of the bot's (another home, cleared into a successor, a
- *  background run). */
+ *  background run or hidden automation run). */
 function botChatBaseRow(
   ctx: BotChatBaseContext,
   bot: Pick<Bot, 'folderWorkspaceId'>,
@@ -153,7 +153,9 @@ function botChatBaseRow(
   build: BotChatBasePartial
 ): BotChatRecordRow | null {
   return botOfHomeWorkspace([bot], record.location.workspaceId) &&
-    !isBotBackgroundRun(ctx.backgroundRuns, record)
+    !isBotBackgroundRun(ctx.backgroundRuns, record) &&
+    !build.hiddenRunSessions?.has(record.sessionId) &&
+    !build.hiddenRunSessions?.has(build.rootOf(record.sessionId))
     ? botChatRecordRow(record, build.rootOf, build.homeRoots)
     : null
 }
@@ -236,31 +238,28 @@ export function buildBotChatBase(
   const root = store ? createCanonicalOrcaSessionResolver(store) : (id: string) => id
   const rootOf = (id: string): string => (isOrcaSessionId(id) ? root(id) : id)
   const homeRoots = botHomeRoots(inputs.bot, rootOf)
-  const originByAutomationId = automationOriginsWithoutRuns(inputs.automationById)
-  const originBySessionId = new Map<string, BotChatOriginOf>()
-  const terminalChats = new Set<string>()
-  for (const run of inputs.runs) {
-    const automation = inputs.automationById.get(run.automationId)
-    if (run.chatSessionId && automation) {
-      originBySessionId.set(rootOf(run.chatSessionId), automationChatOrigin(automation))
-    } else if (automation) {
-      terminalChats.add(terminalRunChatId(run.id))
-    }
-  }
-  for (const link of inputs.links) {
-    originBySessionId.set(rootOf(link.sessionId), {
-      origin: Object.hasOwn(CONNECTOR_SOURCE_NAMES, link.source) ? link.source : 'side',
-      ...(link.place ? { label: link.place } : {}),
-      ...(link.title ? { title: link.title } : {})
-    })
-  }
+  const { automationById, runs, links } = inputs
+  const originByAutomationId = automationOriginsWithoutRuns(automationById)
+  const originBySessionId = collectBotChatOrigins(automationById, runs, links, rootOf)
+  const hiddenRunSessions = hiddenBotAutomationSessionIds(
+    [...automationById.values()],
+    runs,
+    rootOf
+  )
+  const terminalChats = new Set(
+    inputs.runs.flatMap((run) =>
+      !run.chatSessionId && inputs.automationById.has(run.automationId)
+        ? [terminalRunChatId(run.id)]
+        : []
+    )
+  )
   const homeRecords = records.filter((record) =>
     botOfHomeWorkspace([inputs.bot], record.location.workspaceId)
   )
   const chats = new Map<string, BotChatBaseChat>()
   const openRecordedChats = new Map<string, BotChatBaseChat>()
   const sessionOfChat = new Map<string, string>()
-  const partial = { rootOf, homeRoots, originBySessionId, originByAutomationId }
+  const partial = { rootOf, homeRoots, originBySessionId, originByAutomationId, hiddenRunSessions }
   if (store) {
     const rows = homeRecords.flatMap((record) => {
       const row = botChatBaseRow(ctx, inputs.bot, record, partial)

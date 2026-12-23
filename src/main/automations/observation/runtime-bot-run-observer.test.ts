@@ -157,6 +157,7 @@ describe('resolveReattachedBotRunDeliveryTarget', () => {
         { bot: { botId: BOT.id, runsIn: 'new', resultsTo: 'thread' } },
         {
           trigger: 'event',
+          ownsRunChat: false,
           event: testEvent({
             source: 'slack',
             conversation: slackConv,

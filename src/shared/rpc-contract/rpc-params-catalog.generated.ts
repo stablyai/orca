@@ -13,6 +13,7 @@ import {
   BotGroupCreate,
   BotGroupDelete,
   BotGroupNewThread,
+  BotGroupNotify,
   BotGroupRead,
   BotGroupRenameThread,
   BotGroupReorder,
@@ -293,6 +294,7 @@ import {
   BotAsks,
   BotChat,
   BotChatAdoptContinuedHome,
+  BotChatAppend,
   BotChatOpen,
   BotChatReset,
   BotChatSearch,
@@ -1106,6 +1108,10 @@ import {
 } from './structured-agent-session/structured-agent-session-mcp-app-params'
 import { AgentSessionMcpParams } from './structured-agent-session/structured-agent-session-mcp-params'
 import {
+  NoticeParams,
+  TurnOriginParams
+} from './structured-agent-session/structured-agent-session-notice-params'
+import {
   AcknowledgeAttentionParams,
   AgentsParams,
   AvailabilityParams,
@@ -1417,6 +1423,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'agentSession.mcpAppReadResource': AgentSessionMcpAppReadResourceParams,
   'agentSession.mcpAppSetModelContext': AgentSessionMcpAppModelContextParams,
   'agentSession.modelCatalog': ModelCatalogParams,
+  'agentSession.notice': NoticeParams,
   'agentSession.options': OptionsParams,
   'agentSession.queuedMessageDelete': QueuedMessageActionParams,
   'agentSession.queuedMessageEditHold': QueuedMessageEditHoldParams,
@@ -1454,6 +1461,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'agentSession.subscribeTurnCompletions': SubscribeTurnCompletionsParams,
   'agentSession.threadGoal': ThreadGoalParams,
   'agentSession.toolCaller': ToolCallerParams,
+  'agentSession.turnOrigin': TurnOriginParams,
   'agentSession.unsubscribe': UnsubscribeParams,
   'agentSessionAttachment.read': AttachmentReadParams,
   'agentSessionAttachment.readTextChunk': AttachmentTextReadParams,
@@ -1505,6 +1513,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'bots.avatar.slackIcon.upload': BotSlackIconUpload,
   'bots.avatar.slackIcon.wanted': BotSlackIconWanted,
   'bots.avatar.upload': BotAvatarUpload,
+  'bots.chat.append': BotChatAppend,
   'bots.chat.open': BotChat,
   'bots.chat.reset': BotChatReset,
   'bots.chatTree': BotChatTreeRead,
@@ -1565,6 +1574,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'bots.groups.delete': BotGroupDelete,
   'bots.groups.list': null,
   'bots.groups.newThread': BotGroupNewThread,
+  'bots.groups.notify': BotGroupNotify,
   'bots.groups.read': BotGroupRead,
   'bots.groups.renameThread': BotGroupRenameThread,
   'bots.groups.reorder': BotGroupReorder,

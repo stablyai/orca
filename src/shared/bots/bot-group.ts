@@ -31,7 +31,8 @@ export {
   BotGroupStop,
   BotGroupNewThread,
   BotGroupRenameThread,
-  BotGroupDelete
+  BotGroupDelete,
+  BotGroupNotify
 } from './bot-group-command-schemas'
 
 export {
@@ -193,26 +194,32 @@ export function botGroupContext(
         )
       : remoteMemberAsked(message, remoteKey)
   )
-  const lines = messages.slice(Math.max(seen, 0)).flatMap((message, index) => [
-    ...(seen !== -1 && index === 0
-      ? []
-      : [
-          {
-            author: message.author,
-            text: message.text,
-            ...(message.images?.length
-              ? { images: message.images.map(({ name, path }) => ({ name, path })) }
-              : {})
-          }
-        ]),
-    ...message.turns.flatMap((turn) => {
-      const text = completed.get(turn.operationId)
-      return text && turn.botId !== local?.botId
-        ? [{ author: { kind: 'bot' as const, id: turn.botId, name: turn.botName }, text }]
-        : []
-    }),
-    ...remoteAnswerLines(message, remoteKey)
-  ])
+  const lines = messages.slice(Math.max(seen, 0)).flatMap((message, index) => {
+    // Display-only notices never enter the context automatically supplied to bots (#72294).
+    if (message.author.kind === 'notice') {
+      return []
+    }
+    return [
+      ...(seen !== -1 && index === 0
+        ? []
+        : [
+            {
+              author: message.author,
+              text: message.text,
+              ...(message.images?.length
+                ? { images: message.images.map(({ name, path }) => ({ name, path })) }
+                : {})
+            }
+          ]),
+      ...message.turns.flatMap((turn) => {
+        const text = completed.get(turn.operationId)
+        return text && turn.botId !== local?.botId
+          ? [{ author: { kind: 'bot' as const, id: turn.botId, name: turn.botName }, text }]
+          : []
+      }),
+      ...remoteAnswerLines(message, remoteKey)
+    ]
+  })
   return fitBotGroupContext(lines)
 }
 

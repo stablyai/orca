@@ -1,4 +1,5 @@
 import { MobileNativeChatGoalCheckNotice } from './MobileNativeChatGoalCheckNotice'
+import { MobileNativeChatSilentNoticeRow } from './MobileNativeChatSilentNoticeRow'
 import * as Fallback from '../../../../../../src/shared/native-chat/transcript/notices/claude-model-fallback'
 import * as CodexReroute from '../../../../../../src/shared/native-chat/transcript/notices/codex-model-reroute'
 import { MobileNativeChatPermissionNextMessageRow } from './MobileNativeChatPermissionNextMessageRow'
@@ -92,6 +93,15 @@ export function MobileNativeChatNoticeRow({
   const openForkSource = useContext(MobileNativeChatForkedFromContext)
   const notice = nativeChatNoticeBlock(blocks)
   const quiet = { fontScale, onLongPress, disclosureKey: cardId && `notice:${cardId}` }
+  if (notice?.silentNotice) {
+    return (
+      <MobileNativeChatSilentNoticeRow
+        notice={notice.silentNotice}
+        fontScale={fontScale}
+        onLongPress={onLongPress}
+      />
+    )
+  }
   if (notice?.presentation === NATIVE_CHAT_GOAL_CHECK_SUMMARY) {
     return (
       <MobileNativeChatGoalCheckNotice

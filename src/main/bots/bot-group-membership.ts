@@ -20,6 +20,7 @@ import type { BotGroupRuntime } from './bot-group-runtime'
 import * as remote from './bot-group-remote'
 import { closeMemberChat } from './bot-mail-chat'
 import { publishMembershipRevocation } from './bot-group-membership-revocation'
+import { botGroupLocalNoticesField } from './bot-group-notify'
 import { removeBotGroupHome } from './bot-home-workspace'
 
 /** The bots behind these ids, refusing duplicates and bots this host cannot run in a room. */
@@ -115,18 +116,18 @@ export async function updateBotGroup(
         // A remote member answers when mentioned or in "all"; the default stays on this computer.
         throw new BotFailureError('groupReplierGone')
       }
+      const threads = previous.threads?.map((thread, index) => ({
+        ...thread,
+        members: roster(thread.members, joining[index + 1] ?? [])
+      }))
       return await retireMembers(groups, {
         ...previous,
         name: input.name ?? previous.name,
         members: roster(previous.members, joining[0] ?? []),
         remoteMembers: remoteMembers.length > 0 ? remoteMembers : undefined,
-        ...(previous.threads && {
-          threads: previous.threads.map((thread, index) => ({
-            ...thread,
-            members: roster(thread.members, joining[index + 1] ?? [])
-          }))
-        }),
-        replyMode
+        ...(threads ? { threads } : {}),
+        replyMode,
+        ...botGroupLocalNoticesField(previous.localNotices, input.localNoticesEnabled)
       })
     } catch (error) {
       await closeSessions(groups, joining.flat())
@@ -318,7 +319,5 @@ async function startMembers(
   return members
 }
 
-const closeSessions = async (groups: BotGroupRuntime, sessions: readonly BotGroupMember[]) => {
-  // Settled, so one session that will not close never leaves the others open.
-  await Promise.allSettled(sessions.map((member) => closeMemberChat(groups.runtime, member)))
-}
+const closeSessions = (groups: BotGroupRuntime, sessions: readonly BotGroupMember[]) =>
+  Promise.allSettled(sessions.map((member) => closeMemberChat(groups.runtime, member)))
