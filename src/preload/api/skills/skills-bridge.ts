@@ -1,4 +1,5 @@
 import { ipcRenderer } from 'electron'
+import { subscribeToIpc } from '../subscribe-to-ipc'
 import type {
   SkillDeletePlan,
   SkillDeleteRequest,
@@ -112,13 +113,11 @@ export const skillsApi = {
   onInstallProgress: (callback: (progress: SkillInstallProgress) => void): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent, progress: SkillInstallProgress): void =>
       callback(progress)
-    ipcRenderer.on('skills:installProgress', listener)
-    return () => ipcRenderer.removeListener('skills:installProgress', listener)
+    return subscribeToIpc('skills:installProgress', listener)
   },
   onShareProgress: (callback: (progress: SkillShareProgress) => void): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent, progress: SkillShareProgress): void =>
       callback(progress)
-    ipcRenderer.on('skills:shareProgress', listener)
-    return () => ipcRenderer.removeListener('skills:shareProgress', listener)
+    return subscribeToIpc('skills:shareProgress', listener)
   }
 } satisfies PreloadApi['skills']

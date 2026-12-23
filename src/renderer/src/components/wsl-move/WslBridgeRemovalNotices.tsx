@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react'
-import { toast } from 'sonner'
+import { CopyTextButton } from '@/components/clipboard/CopyTextButton'
+import { copyClipboardText } from '@/lib/clipboard/copy-clipboard-text'
 import { Info } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
@@ -58,12 +59,6 @@ export function WslBridgeRemovalNoticeCard({
             { distro }
           )
   const act = (): void => {
-    if (cohort === 'wsl1') {
-      void window.api.ui
-        .writeClipboardText(wslSetVersion2Command(distro))
-        .then(() => toast.success(t('wslMove.removalNotice.copied', 'Command copied')))
-      return
-    }
     if (cohort === 'switch-off') {
       void useAppStore.getState().updateSettings({ experimentalWslHosts: true })
       return
@@ -107,13 +102,26 @@ export function WslBridgeRemovalNoticeCard({
             {nextStep}
           </p>
           <div className="flex flex-wrap gap-1.5">
-            <Button type="button" size="xs" onClick={act} disabled={busy}>
-              {cohort === 'wsl1'
-                ? t('wslMove.removalNotice.copyCommand', 'Copy command')
-                : cohort === 'switch-off'
+            {cohort === 'wsl1' ? (
+              <CopyTextButton
+                variant="default"
+                showLabel
+                text={wslSetVersion2Command(distro)}
+                label={t('wslMove.removalNotice.copyCommand', 'Copy command')}
+                writeText={(text) =>
+                  copyClipboardText({
+                    text,
+                    failureMessage: t('browser.grabToast.copyFailed', "Couldn't copy")
+                  })
+                }
+              />
+            ) : (
+              <Button type="button" size="xs" onClick={act} disabled={busy}>
+                {cohort === 'switch-off'
                   ? t('wslMove.removalNotice.turnOn', 'Turn on WSL hosts')
                   : t('wslMove.bridgePrompt.move', 'Move…')}
-            </Button>
+              </Button>
+            )}
             {cohort === 'wsl1' ? (
               <Button
                 type="button"
@@ -148,6 +156,7 @@ export function useWslBridgeRemovalNotices(
   const folders = useAppStore(selectFolderWorkspaces)
   const settingOn = useAppStoreKey('settings', (settings) => isWslHostsSettingOn(settings))
   const acceptsNewWork = useWslHostsAcceptNewWork()
+  const bridgeOffline = useAppStoreKey('wslBridgeOffline')
   const legacyIds = useAppStoreKey(
     'settings',
     (settings) => settings?.wslDriveLegacyGitRepoIds ?? EMPTY
@@ -165,6 +174,7 @@ export function useWslBridgeRemovalNotices(
         folders: folders ?? [],
         settings: { wslDriveLegacyGitRepoIds: legacyIds },
         settingOn,
+        bridgeOffline,
         acceptsNewWork,
         records,
         recordsLoaded,
@@ -176,6 +186,7 @@ export function useWslBridgeRemovalNotices(
       folders,
       legacyIds,
       settingOn,
+      bridgeOffline,
       acceptsNewWork,
       records,
       recordsLoaded,
