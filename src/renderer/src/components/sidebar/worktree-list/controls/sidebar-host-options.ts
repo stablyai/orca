@@ -1,4 +1,4 @@
-import { shallow } from 'zustand/shallow'
+import { shallow } from '@/store/shallow'
 import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { WorkspaceHostScope } from '../../../../../../shared/ui-chrome/ui-chrome-types'
@@ -40,6 +40,8 @@ import { sshConnectFailureText } from '@/ssh/ssh-host-server-status-copy'
 import {
   getWslHostRowDetail,
   getWslHostRowHealth,
+  isUnansweredRuntimeHostEntry,
+  wslHostStatusForDisplay,
   getWslHostRowServerFilesMissingDetail,
   getWslHostRowTurnedOffDetail
 } from '../../host-admission/wsl/wsl-host-row-status'
@@ -156,7 +158,12 @@ export function buildSidebarHostOptions(
       }
     }
     const wsl = wslDistroByHostId.get(host.id)
-    const status = wsl ? args.wslHostStatuses?.[wsl.environmentId] : undefined
+    const status = wsl
+      ? wslHostStatusForDisplay(
+          args.wslHostStatuses?.[wsl.environmentId],
+          isUnansweredRuntimeHostEntry(args.runtimeStatusByEnvironmentId?.get(wsl.environmentId))
+        )
+      : undefined
     return {
       ...host,
       ...(wsl && args.wslHostServerFilesMissing === true

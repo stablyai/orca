@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process'
 import { mkdtempSync, realpathSync } from 'node:fs'
-import { mkdir, rm, writeFile } from 'node:fs/promises'
+import { mkdir, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -69,4 +69,47 @@ describe('readWorktreeAtRiskLocalFiles (real git)', () => {
       complete: true
     })
   })
+
+  it('does not take a directory named like a project file as proof that bin/ or obj/ is output', async () => {
+    await mkdir(join(worktreePath, 'tools', 'Tools.csproj'))
+    await writeWorktreeFile('tools/bin/deploy.sh')
+    await mkdir(join(worktreePath, 'local', 'Tool', 'Tool.csproj'), { recursive: true })
+    await writeWorktreeFile('local/Tool/obj/notes.json')
+
+    await expect(
+      readWorktreeAtRiskLocalFiles({ worktreePath, mainCheckoutPath: mainPath })
+    ).resolves.toEqual({
+      count: 2,
+      samplePaths: ['local/', 'tools/bin/'],
+      paths: ['local/', 'tools/bin/'],
+      complete: true
+    })
+  })
+
+  it.skipIf(process.platform === 'win32')(
+    'takes a symlink to a project file as proof, but not a symlink to a directory',
+    async () => {
+      await writeFile(join(scratch, 'Shared.csproj'), '<Project />\n')
+      await mkdir(join(scratch, 'Folder.csproj'))
+      await symlink(join(scratch, 'Shared.csproj'), join(worktreePath, 'tools', 'Tools.csproj'))
+      await writeWorktreeFile('tools/bin/Tools.dll')
+      await mkdir(join(worktreePath, 'local', 'Linked'), { recursive: true })
+      await symlink(
+        join(scratch, 'Shared.csproj'),
+        join(worktreePath, 'local', 'Linked', 'L.csproj')
+      )
+      await writeWorktreeFile('local/Linked/obj/L.assets.json')
+      await mkdir(join(worktreePath, 'local', 'Dir'), { recursive: true })
+      await symlink(join(scratch, 'Folder.csproj'), join(worktreePath, 'local', 'Dir', 'D.csproj'))
+      await writeWorktreeFile('local/Dir/obj/notes.json')
+
+      await expect(
+        readWorktreeAtRiskLocalFiles({ worktreePath, mainCheckoutPath: mainPath })
+      ).resolves.toEqual({ count: 1, samplePaths: ['local/'], paths: ['local/'], complete: true })
+      await rm(join(worktreePath, 'local', 'Dir'), { recursive: true })
+      await expect(
+        readWorktreeAtRiskLocalFiles({ worktreePath, mainCheckoutPath: mainPath })
+      ).resolves.toEqual({ count: 0, samplePaths: [], paths: [], complete: true })
+    }
+  )
 })

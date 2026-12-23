@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react'
-import { ExternalLink, Loader2, Lock } from 'lucide-react'
+import { Loader2, Lock } from 'lucide-react'
 import { toast } from 'sonner'
 import { GitHubIcon } from '@/components/icons/GitHubIcon'
 import { Button } from '@/components/ui/button'
@@ -17,8 +17,11 @@ import {
 } from '@/lib/bot-github-install-record'
 import { readBots, updateBot } from '@/lib/bot-catalog'
 import { botGitHubCalls } from '@/lib/bot-connector-host-calls'
-import { cancelConnectorConnect, useResumeAfterConnect } from '@/lib/connector-connect-state'
+import { cancelConnectorConnect } from '@/lib/connector-connect-state'
+import { useResumeAfterConnect } from '@/lib/use-resume-after-connect'
+import { connectorBrowserChoices } from '@/lib/connector-page-browser-policy'
 import { BotHostSignInButton } from '../BotHostSignInButton'
+import { ConnectorPageBrowserPicker } from '../ConnectorPageBrowserPicker'
 import { useBotHostLabel } from '../use-bot-host-label'
 import type { Bot } from '../../../../../shared/bot-types'
 import {
@@ -28,7 +31,6 @@ import {
 import { signedOutHere } from '../bot-host-copy'
 import { BOT_SLACK_DESKTOP_ERRORS } from '../../../../../shared/connector-bot-slack-contract'
 import { botErrorMessage } from '../bot-presentation'
-import { BotWhoCanAskList } from '../BotWhoCanAskList'
 import {
   OrcaCloudSignInDialogBody,
   OrcaCloudSignInGate,
@@ -36,9 +38,9 @@ import {
 } from '../orca-cloud-sign-in'
 import { ConnectWaiting, ConnectorSetupHeader, connectorSetupFor } from '../connector-connect-parts'
 import { useConfirmConnectorSignOut } from '../connector-sign-out-confirm'
-import { botGitHubErrorMessage, gitHubPushesAs } from './bot-github-copy'
+import { botGitHubErrorMessage, gitHubInstallMessage, gitHubPushesAs } from './bot-github-copy'
 import { GitHubTryItPreview } from './GitHubTryItPreview'
-import { useGitHubWhoCanAsk } from './use-github-who-can-ask'
+import { GitHubLinkedPeople } from './GitHubLinkedPeople'
 import { GitHubSetupCorner, GitHubSignedInLine } from './github-setup-header'
 import { botGitHubSetupStep } from './github-setup-step'
 import {
@@ -48,18 +50,6 @@ import {
   useGitHubInstallDismiss,
   useGitHubInstallTrip
 } from './github-install-trip'
-
-/** Once linked and installed, the owner picks who may ask the bot on GitHub. */
-function LinkedPeople({ bot }: { bot: Bot }): React.JSX.Element {
-  const t = useTranslate()
-  return (
-    <BotWhoCanAskList
-      bot={bot}
-      service={useGitHubWhoCanAsk(bot.hostId, true)}
-      compactCaption={t('bots.github.setup.whoCanAsk', 'Who can ask')}
-    />
-  )
-}
 
 const GITHUB = { id: 'github', Icon: GitHubIcon } as const
 
@@ -271,10 +261,18 @@ function BotGitHubSetupFlow({
             ) : null}
             <DialogFooter>
               {cancelButton}
-              <Button onClick={() => void signIn.start({ bot })}>
-                {t('bots.github.connect.button', 'Connect GitHub')}
-                <ExternalLink />
-              </Button>
+              <ConnectorPageBrowserPicker
+                bot={bot}
+                service="GitHub"
+                label={t('bots.github.connect.button', 'Connect GitHub')}
+                choices={connectorBrowserChoices('loopback', {
+                  hostId: bot.hostId,
+                  pairedFallback: true
+                })}
+                onChoose={(destination) => void signIn.start({ bot, destination })}
+                disabled={connect.status === 'waiting'}
+                className="w-auto"
+              />
             </DialogFooter>
           </div>
         )
@@ -288,17 +286,7 @@ function BotGitHubSetupFlow({
       case 'install':
         return (
           <div className="space-y-4">
-            <p className="text-sm text-muted-foreground">
-              {step.requested
-                ? t(
-                    'bots.github.connect.requested',
-                    'An owner of the organization has been asked to approve the Orca app.'
-                  )
-                : t(
-                    'bots.github.connect.notInstalled',
-                    'The Orca app is not on any of your repositories yet.'
-                  )}
-            </p>
+            <p className="text-sm text-muted-foreground">{gitHubInstallMessage(step)}</p>
             {trip.inSystemBrowser ? (
               <GitHubFinishInBrowser trip={trip} url={step.installUrl} />
             ) : awaiting ? (
@@ -326,7 +314,7 @@ function BotGitHubSetupFlow({
           <div className="space-y-4">
             {installed(step)}
             <section>
-              <LinkedPeople bot={bot} />
+              <GitHubLinkedPeople bot={bot} />
             </section>
             <DialogFooter>
               {cancelButton}

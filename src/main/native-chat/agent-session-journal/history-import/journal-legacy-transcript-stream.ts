@@ -2,7 +2,7 @@ import { decodeClaudeTranscriptLine } from '../../transcript-decoding/transcript
 import { decodeCodexTranscriptLine } from '../../transcript-decoding/transcript-line-decoders-codex'
 import { decodeCopilotTranscriptLine } from '../../transcript-decoding/transcript-line-decoders-copilot'
 import { decodeGrokTranscriptLine } from '../../transcript-decoding/transcript-line-decoders-grok'
-import { decodeOmpTranscriptLine } from '../../transcript-decoding/transcript-line-decoders-omp'
+import { decodeOmpChatTranscriptLine } from '../../transcript-decoding/transcript-line-decoders-omp'
 import { createReadStream } from 'node:fs'
 import { decodeTranscriptStream } from '../../transcript-streaming/transcript-stream-lines'
 import {
@@ -25,6 +25,7 @@ export async function readLegacyImportTranscript(
     filePath: string
     codex: boolean
     roots?: readonly string[]
+    signal?: AbortSignal
     salvageTrailingZstdError?: () => boolean
   },
   visit: (line: string, fallbackId: string, recordId?: string, selected?: boolean) => null,
@@ -39,8 +40,10 @@ export async function readLegacyImportTranscript(
       })
     }
   }
+  input.signal?.throwIfAborted()
+  const streamOptions = input.signal ? { signal: input.signal } : undefined
   if (isZstdTranscriptPath(input.filePath)) {
-    const raw = createReadStream(input.filePath)
+    const raw = createReadStream(input.filePath, streamOptions)
     let rawError: unknown = null
     raw.once('error', (error) => {
       rawError = error
@@ -74,7 +77,7 @@ export async function readLegacyImportTranscript(
     }
   }
   return decodeTranscriptStream(
-    createReadStream(input.filePath),
+    createReadStream(input.filePath, streamOptions),
     input.filePath,
     0,
     visit,
@@ -89,5 +92,5 @@ export const TRANSCRIPT_DECODERS = {
     decodeCodexTranscriptLine(line, fallbackId, { historyImport: true }),
   copilot: decodeCopilotTranscriptLine,
   grok: decodeGrokTranscriptLine,
-  omp: decodeOmpTranscriptLine
+  omp: decodeOmpChatTranscriptLine
 } as const

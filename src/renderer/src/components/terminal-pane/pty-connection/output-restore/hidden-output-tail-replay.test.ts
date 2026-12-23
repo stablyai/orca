@@ -1,4 +1,5 @@
-import { Terminal } from '@xterm/headless'
+import { ImageAddon } from '@xterm/addon-image'
+import { Terminal } from '@xterm/xterm'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { PtyHiddenOutputTail } from '../../../../../../shared/terminal/replay/pty-model-restore-marker'
 import { queuedByTerminal } from '@/lib/pane-manager/terminal-output/pane-terminal-output-queue-registry'
@@ -28,8 +29,8 @@ function testDouble<T>(value: unknown): T {
   return value as T
 }
 
-/** A mounted pane that painted `PAINTED` (seq 0..8) and was then hidden. */
-function createRevealedPane() {
+/** A mounted pane that painted `PAINTED` (seq 0..8) and was then hidden, or that was hidden before its first byte. */
+function createRevealedPane({ painted = true } = {}) {
   const terminal = new Terminal({ cols: 80, rows: 24, scrollback: 5_000, allowProposedApi: true })
   terminals.push(terminal)
   const replayingPanesRef = { current: new Map<number, number>() }
@@ -49,7 +50,7 @@ function createRevealedPane() {
   const session = testDouble<ConnectPanePtySession>({
     pane,
     disposed: false,
-    hasReceivedPtyOutput: true,
+    hasReceivedPtyOutput: painted,
     transport,
     transportStreamGeneration: 1,
     deps: {
@@ -95,7 +96,9 @@ function createRevealedPane() {
   })
   bindHiddenOutputRestoreDemand(session)
   bindModelRestoreNeededSubscription(session)(PTY)
-  terminal.write(session.streamPosition.admit(PTY, PAINTED, liveDelivery(0, PAINTED)) ?? '')
+  if (painted) {
+    terminal.write(session.streamPosition.admit(PTY, PAINTED, liveDelivery(0, PAINTED)) ?? '')
+  }
   const settle = async (): Promise<void> => {
     await new Promise<void>((resolve) => terminal.write('', resolve))
     await Promise.resolve()
@@ -146,6 +149,33 @@ describe('hidden output tail replay on reveal', () => {
     expect(pane.replies).toEqual(['\x1b[?1;2c'])
   })
 
+  it('replays a Kitty image printed before the pane was first shown, without forwarding its replies', async () => {
+    const pane = createRevealedPane({ painted: false })
+    pane.terminal.loadAddon(new ImageAddon({ kittySupport: true, enableSizeReports: false }))
+    const forwarded: string[] = []
+    // pty-input-forward's replay gate: xterm-generated replies reach the PTY only outside a replay.
+    pane.terminal.onData((data) => {
+      if (!isPaneReplaying(pane.session.deps.replayingPanesRef, pane.session.pane.id)) {
+        forwarded.push(data)
+      }
+    })
+    // a=q replies synchronously; a=T replies only after its asynchronous image display settles.
+    const query = '\x1b_Ga=q,i=5,s=1,v=1,f=24;AAAA\x1b\\'
+    const image = '\x1b_Ga=T,i=6,s=1,v=1,f=24;AAAA\x1b\\'
+    const tail = tailAt(0, `img${query}${image}\r\n`)
+    pane.unhide(tail)
+    await pane.settle()
+
+    expect(pane.requestSnapshotRestore).not.toHaveBeenCalled()
+    expect(pane.terminal.buffer.active.getLine(0)?.translateToString(true)).toBe('img')
+    expect(pane.ackRestoreApplied.mock.calls).toEqual([[PTY, EPISODE]])
+    expect(pane.session.streamPosition.continuesExactlyAt(PTY, tail.endSeq)).toBe(true)
+    expect(forwarded).toEqual([])
+    pane.terminal.write(query)
+    await pane.settle()
+    expect(forwarded).toEqual(['\x1b_Gi=5;OK\x1b\\'])
+  })
+
   it.each([
     ['the tail starts past bytes xterm never parsed', (_pane) => tailAt(PAINTED.length + 1)],
     [
@@ -159,6 +189,7 @@ describe('hidden output tail replay on reveal', () => {
       'the PTY grid no longer matches the view',
       (_pane) => ({ ...tailAt(PAINTED.length), cols: 100 })
     ],
+    ['the tail restarts a stream xterm already parsed', (_pane) => tailAt(0)],
     [
       'the pane remounted with a fresh stream position',
       (pane) => {

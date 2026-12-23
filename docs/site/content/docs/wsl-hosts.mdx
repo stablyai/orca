@@ -36,7 +36,11 @@ Each saved host has a **Connect on launch** switch, on by default. When it's on,
 
 ## Moving `\\wsl.localhost` projects onto a host
 
-A project you opened from a `\\wsl.localhost\<distro>\…` path keeps running from Windows until you move it. Nothing moves on its own. To move one, choose **Move to &lt;distro&gt; host…** from the project's menu in the sidebar.
+A project you opened from a `\\wsl.localhost\<distro>\…` path keeps running from Windows until it's moved. To move one yourself, choose **Move to &lt;distro&gt; host…** from the project's menu in the sidebar.
+
+While the distro is running, Orca may also show a card offering to move its projects onto the host. **Not now** hides it for a week, after which Orca asks again; it never moves them instead. **Don't ask again** stops asking for that distro.
+
+With WSL hosts turned on, Orca can move a distro's projects automatically too, but only while the distro is already running and once their terminals, agents and automations are idle. It never starts a stopped distro to do so, and never moves projects of a distro where you chose **Not now** or **Don't ask again**.
 
 When you add a new folder from a `\\wsl.localhost` path, the **Add a project** dialog offers to run that distro as a host. If the distro is already a host, the dialog offers to add the project on that host instead.
 

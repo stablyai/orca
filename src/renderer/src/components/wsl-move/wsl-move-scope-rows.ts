@@ -121,7 +121,13 @@ export function wslMoveBlockerProjects(
  * checkboxes when main refused the whole-distro preview for a reason a smaller selection may fix.
  */
 export function wslMoveCatalogCandidates(
-  catalog: Pick<WslMoveCatalog, 'repos' | 'folders'>,
+  catalog: {
+    repos: readonly Pick<Repo, 'id' | 'path' | 'connectionId' | 'executionHostId'>[]
+    folders: readonly Pick<
+      FolderWorkspace,
+      'id' | 'folderPath' | 'connectionId' | 'executionHostId'
+    >[]
+  },
   distro: string
 ): { repoIds: string[]; folderWorkspaceIds: string[] } {
   const inDistro = (path: string): boolean =>
@@ -134,6 +140,17 @@ export function wslMoveCatalogCandidates(
       .filter((folder) => isLocalFolder(folder) && inDistro(folder.folderPath))
       .map((folder) => folder.id)
   }
+}
+
+/** The folder of every local project, in either catalog: what a move from Windows could take. */
+export function wslMoveLocalProjectPaths(catalog: {
+  repos: readonly Pick<Repo, 'path' | 'connectionId' | 'executionHostId'>[]
+  folders: readonly Pick<FolderWorkspace, 'folderPath' | 'connectionId' | 'executionHostId'>[]
+}): string[] {
+  return [
+    ...catalog.repos.filter(isLocalRepo).map((repo) => repo.path),
+    ...catalog.folders.filter(isLocalFolder).map((folder) => folder.folderPath)
+  ]
 }
 
 /** The local project holding a workspace, and the distro whose host it could move to. */

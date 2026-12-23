@@ -3,7 +3,7 @@ import type {
   OrchestrationFleetWorker
 } from '../../../../../../shared/orchestration/fleet/orchestration-fleet-projection'
 import {
-  ORCHESTRATION_SESSION_WORKER_SUMMARY_MAX,
+  workerResultSummary,
   type OrchestrationSessionWorker,
   type OrchestrationSessionWorkerActivity
 } from '../../../../../../shared/orchestration-session-workers'
@@ -14,11 +14,24 @@ import { workerTaskTitle } from '../../../../orchestration/workers/identity/work
 import { chatAssigneeSessionId } from '../../../../orchestration/workers/lifecycle/chat-assignee'
 import { exposeUtcTimestamp } from '../../../../orchestration/db/utc-timestamp'
 import { structuredWorkerSession } from '../../../../orchestration/terminal-authority/structured-sessions/structured-worker-authority'
-import { structuredWorkerIdentities } from '../../../../orchestration/terminal-authority/structured-sessions/structured-worker-identity'
+import {
+  sessionIdFromStructuredWorkerIncarnation,
+  structuredWorkerIdentities
+} from '../../../../orchestration/terminal-authority/structured-sessions/structured-worker-identity'
+import {
+  createLineageRunningSessionResolver,
+  readAgentSessionRecordStore
+} from '../../../../orchestration/addressing/session-lineage/structured-session-lineage'
+import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import type { BatchedDispatchWorkerRows } from '../../../../orchestration/db/dispatch-context/batch-worker-lineage'
+import {
+  dispatchWorkerResult,
+  ownsTurnFailure
+} from '../../../../orchestration/db/dispatch-context/dispatch-worker-result'
 import { sessionWorkerBackgroundWait } from './session-worker-background-wait'
 import { sessionWorkerState } from './session-worker-state'
-import { sliceAtCodeUnitLimit } from '../../../../../../shared/text/surrogate-safe-text-slice'
+
+export { workerResultSummary }
 
 /** The worker asked its coordinator, or awaits its decision. */
 export function hasPendingQuestion(worker: OrchestrationFleetWorker): boolean {
@@ -62,6 +75,16 @@ export function projectSessionWorker(
   const running = structured ? structuredWorkerSession(structured) : null
   const provider = running?.kind === 'here' ? running.record.provider : structured?.agent
   const state = sessionWorkerState(worker, durable)
+  const summary = batch.taskSummaries
+    ? batch.taskSummaries.has(worker.taskId)
+      ? (batch.taskSummaries.get(worker.taskId) ?? null)
+      : ownsTurnFailure(dispatch?.last_failure) && dispatch?.last_failure
+        ? workerResultSummary(dispatch.last_failure)
+        : null
+    : (() => {
+        const result = dispatchWorkerResult(task?.result, dispatch?.last_failure)
+        return result ? workerResultSummary(result) : null
+      })()
   const settledAt =
     state === 'working' || state === 'unverifiable'
       ? null
@@ -71,7 +94,7 @@ export function projectSessionWorker(
     dispatchId: worker.dispatchId,
     taskId: worker.taskId,
     runId: worker.runId,
-    title: workerTaskTitle(task) ?? worker.taskId,
+    title: batch.taskTitles?.get(worker.taskId) ?? workerTaskTitle(task) ?? worker.taskId,
     agent: worker.provider?.id ?? provider ?? requestedAgent(workerDispatch?.start_options),
     state,
     activity: sessionWorkerActivity(worker, chatSessionId, chatStatusRows),
@@ -84,7 +107,7 @@ export function projectSessionWorker(
     address: durable.agentTerminalHandle ?? null,
     paneKey: structured ? null : durable.paneKey,
     chatSessionId,
-    summary: task?.result ? workerResultSummary(task.result) : null,
+    summary,
     ...(dispatch?.progress_note
       ? {
           progressNote: dispatch.progress_note,
@@ -103,7 +126,7 @@ export function sessionWorkerActivity(
   chatStatusRows: ReadonlyMap<string, Pick<AgentStatusIpcPayload, 'state'>>
 ): OrchestrationSessionWorkerActivity {
   if (worker.liveness.verdict !== 'live') {
-    return 'unknown'
+    return worker.stage.activity === 'done' ? 'done' : 'unknown'
   }
   if (worker.stage.activity !== 'unknown' || !chatSessionId) {
     return worker.stage.activity
@@ -111,25 +134,57 @@ export function sessionWorkerActivity(
   return chatStatusRows.get(chatPaneKey(chatSessionId))?.state ?? 'unknown'
 }
 
-/** A worker report is stored as JSON; its body (else its short subject) is the readable result. */
-export function workerResultSummary(result: string): string | null {
-  let text = result
-  try {
-    const parsed: unknown = JSON.parse(result)
-    if (parsed && typeof parsed === 'object') {
-      const subject = 'subject' in parsed ? parsed.subject : null
-      const body = 'body' in parsed ? parsed.body : null
-      text =
-        typeof body === 'string' && body.trim() ? body : typeof subject === 'string' ? subject : ''
-    }
-  } catch {
-    // A plain-text result is its own summary.
-  }
-  const clipped = sliceAtCodeUnitLimit(text.trim(), ORCHESTRATION_SESSION_WORKER_SUMMARY_MAX)
-  return clipped || null
-}
-
 function epochMs(timestamp: string | null): number | null {
   const parsed = timestamp ? Date.parse(exposeUtcTimestamp(timestamp) ?? timestamp) : Number.NaN
   return Number.isFinite(parsed) ? parsed : null
+}
+
+/** Keeps terminal status rows and only the structured-chat status rows owned by `workerRows`. */
+export function filterDispatchFleetStatusRows(
+  allRows: AgentStatusIpcPayload[],
+  workerRows: ReturnType<OrchestrationDb['listWorkerTerminalResources']> | undefined
+): AgentStatusIpcPayload[] {
+  if (!workerRows) {
+    return allRows
+  }
+  const panes = relevantChatPanesForWorkers(workerRows)
+  return panes ? allRows.filter((row) => !row.structuredHost || panes.has(row.paneKey)) : allRows
+}
+
+function relevantChatPanesForWorkers(
+  workerRows: ReturnType<OrchestrationDb['listWorkerTerminalResources']>
+): ReadonlySet<string> | null {
+  const panes = new Set<string>()
+  const records = readAgentSessionRecordStore()
+  const resolveSession = records ? createLineageRunningSessionResolver(records) : null
+  for (const row of workerRows) {
+    const handle = row.agentTerminalHandle
+    if (!handle) {
+      continue
+    }
+    const chat = chatAssigneeSessionId(handle)
+    const isStructured = isStructuredWorkerHandle(handle)
+    const sessionId =
+      chat ??
+      (isStructured
+        ? (sessionIdFromStructuredWorkerIncarnation(row.resource?.process_incarnation) ??
+          structuredWorkerIdentities.get(handle)?.sessionId ??
+          null)
+        : null)
+    if (isStructured && !sessionId) {
+      return null
+    }
+    if (!sessionId) {
+      continue
+    }
+    if (!resolveSession) {
+      return null
+    }
+    panes.add(chatPaneKey(sessionId))
+    const running = resolveSession(sessionId)
+    if (running.kind === 'here') {
+      panes.add(chatPaneKey(running.sessionId))
+    }
+  }
+  return panes
 }

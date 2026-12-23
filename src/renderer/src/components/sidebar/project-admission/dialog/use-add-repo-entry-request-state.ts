@@ -34,27 +34,35 @@ export function useAddRepoEntryStepState(
   return [step, setStep]
 }
 
-export function useApplyEntryWindowsDriveRefusal({
+/** Applies an entry request's refusal or clone URL once, after the host reset that would erase it. */
+export function useApplyEntryRequest({
   isOpen,
   entryRequest,
   selectedHostId,
-  showRefusal
+  showRefusal,
+  setCloneUrl
 }: {
   isOpen: boolean
   entryRequest: AddRepoDialogEntryRequest | null
   selectedHostId: ExecutionHostId | null
   showRefusal: (refusal: WslHostWindowsDriveRefusal, step?: 'add' | 'create') => void
+  setCloneUrl: (url: string) => void
 }): void {
-  const [appliedRefusalId, setAppliedRefusalId] = useState<number | null>(null)
-  if (!isOpen && appliedRefusalId !== null) {
-    setAppliedRefusalId(null)
+  const [appliedId, setAppliedId] = useState<number | null>(null)
+  if (!isOpen && appliedId !== null) {
+    setAppliedId(null)
   } else if (
     isOpen &&
-    entryRequest?.kind === 'wsl-windows-drive-refusal' &&
-    appliedRefusalId !== entryRequest.id &&
+    entryRequest &&
+    appliedId !== entryRequest.id &&
     selectedHostId === entryRequest.hostId
   ) {
-    setAppliedRefusalId(entryRequest.id)
-    showRefusal(entryRequest.refusal, 'add')
+    if (entryRequest.kind === 'wsl-windows-drive-refusal') {
+      setAppliedId(entryRequest.id)
+      showRefusal(entryRequest.refusal, 'add')
+    } else if (entryRequest.kind === 'clone' && entryRequest.cloneUrl) {
+      setAppliedId(entryRequest.id)
+      setCloneUrl(entryRequest.cloneUrl)
+    }
   }
 }

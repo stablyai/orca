@@ -7,6 +7,7 @@ import {
 } from '../../shared/execution-host/execution-host'
 import type { Project, ProjectHostSetup } from '../../shared/project/project-types'
 import type { Repo } from '../../shared/repository/repo-types'
+import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 import { isCanonicalPathContained } from '../runtime/workspaces/task-folder/task-folder-symlink'
 import type { BotProjectRuntimeEnvStore } from './bot-project-runtime-env'
 
@@ -65,27 +66,108 @@ export function getBotPrimaryProjectRepoId(
   if (!project) {
     return null
   }
-  return collectProjectLocalRepos(project, store)[0]?.id ?? project.sourceRepoIds[0] ?? null
+  return collectProjectLocalRepos(project, store)[0]?.id ?? null
+}
+
+/** Effective host-list MCP workspace key for a bot: its bound project's primary local repo ID, else `folder:<id>`. */
+export function getBotMcpWorkspaceKey(
+  bot: Pick<Bot, 'projectId' | 'folderWorkspaceId'>,
+  store: BotProjectRuntimeEnvStore | undefined
+): string {
+  return getBotPrimaryProjectRepoId(bot, store) ?? folderWorkspaceKey(bot.folderWorkspaceId)
 }
 
 /** Shared resolver for a bot's host-list MCP workspace key across launch, `orca mcp connect`, and MCP tray metadata. */
 export function resolveBotMcpWorkspaceKey(
-  bot: Pick<Bot, 'projectId'> | null | undefined,
+  bot: Pick<Bot, 'projectId' | 'folderWorkspaceId'> | null | undefined,
   runtime: {
     listRepos?: () => readonly Repo[]
     listProjects?: () => readonly Project[]
     listVisibleProjectHostSetups?: () => readonly ProjectHostSetup[]
   }
 ): string | null {
-  if (!bot?.projectId || !runtime.listProjects || !runtime.listRepos) {
+  if (!bot) {
     return null
   }
+  if (!bot.projectId || !runtime.listProjects || !runtime.listRepos) {
+    return folderWorkspaceKey(bot.folderWorkspaceId)
+  }
   const repos = runtime.listRepos()
-  return getBotPrimaryProjectRepoId(bot, {
+  return getBotMcpWorkspaceKey(bot, {
     getRepo: (repoId) => repos.find((entry) => entry.id === repoId),
     getProjects: () => [...(runtime.listProjects?.() ?? [])],
     getProjectHostSetups: () => [...(runtime.listVisibleProjectHostSetups?.() ?? [])]
   })
+}
+
+/** Home folder keys (`folder:<id>`) of bots whose host MCP servers are inherited from a bound project repo. */
+export function listProjectBoundBotHomeKeys(runtime: {
+  bots?: {
+    enabled: () => boolean
+    list: () => readonly Pick<Bot, 'projectId' | 'folderWorkspaceId'>[]
+  }
+  listRepos?: () => readonly Repo[]
+  listProjects?: () => readonly Project[]
+  listVisibleProjectHostSetups?: () => readonly ProjectHostSetup[]
+}): string[] {
+  if (!runtime.bots?.enabled()) {
+    return []
+  }
+  const keys: string[] = []
+  for (const bot of runtime.bots.list()) {
+    const homeKey = folderWorkspaceKey(bot.folderWorkspaceId)
+    if (resolveBotMcpWorkspaceKey(bot, runtime) !== homeKey) {
+      keys.push(homeKey)
+    }
+  }
+  return keys
+}
+
+export type ProjectBoundBotMcpScopesSnapshot = {
+  workspaceKeys: ReadonlyMap<string, string>
+  homeKeys: ReadonlySet<string>
+}
+
+export function snapshotProjectBoundBotMcpScopes(
+  bots: readonly Pick<Bot, 'id' | 'projectId' | 'folderWorkspaceId'>[],
+  store: BotProjectRuntimeEnvStore | undefined
+): ProjectBoundBotMcpScopesSnapshot {
+  const workspaceKeys = new Map<string, string>()
+  const homeKeys = new Set<string>()
+  for (const bot of bots) {
+    if (!bot.projectId) {
+      continue
+    }
+    const resolved = getBotMcpWorkspaceKey(bot, store)
+    workspaceKeys.set(bot.id, resolved)
+    const homeKey = folderWorkspaceKey(bot.folderWorkspaceId)
+    if (resolved !== homeKey) {
+      homeKeys.add(homeKey)
+    }
+  }
+  return { workspaceKeys, homeKeys }
+}
+
+export function diffProjectBoundBotMcpScopes(
+  previous: ProjectBoundBotMcpScopesSnapshot | null,
+  next: ProjectBoundBotMcpScopesSnapshot
+): { changedBotIds: string[]; homeKeysChanged: boolean } {
+  if (previous === null) {
+    return {
+      changedBotIds: [...next.workspaceKeys.keys()],
+      homeKeysChanged: next.workspaceKeys.size > 0
+    }
+  }
+  const changedBotIds: string[] = []
+  for (const [botId, key] of next.workspaceKeys) {
+    if (previous.workspaceKeys.get(botId) !== key) {
+      changedBotIds.push(botId)
+    }
+  }
+  const homeKeysChanged =
+    next.homeKeys.size !== previous.homeKeys.size ||
+    [...next.homeKeys].some((key) => !previous.homeKeys.has(key))
+  return { changedBotIds, homeKeysChanged }
 }
 
 function isLocalMemberSource(member: { sourcePath?: string; sourceHostId?: string }): boolean {

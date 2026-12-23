@@ -2,7 +2,6 @@ import { formatTerminalStartFailure } from '../../../../shared/terminal/pty/life
 import { readableWslDistroHoldText } from '../../../../shared/remote-runtime/wsl-hosts/wsl-distro-stopped-hold'
 import { RuntimeLineageError } from '../lineage/runtime-lineage-error'
 import { paneIdentity } from '../../terminal/identity/runtime-terminal-pane-identity'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import { shouldSeedWorktreePrimaryTerminal } from '../../../../shared/worktree/creation/worktree-first-surface'
 import { randomUUID } from 'node:crypto'
 import { getProjectHostSetupWorktreeMeta } from '../../../../shared/project/host-setup/project-host-setup-lookup'
@@ -97,10 +96,15 @@ export async function createRuntimeFolderWorktree(args: {
   const materializedTaskFolder = await maybeMaterializePlainFolderTaskFolder({
     store: deps.store,
     repo,
-    settings,
+    settings: {
+      ...settings,
+      refreshLocalBaseRefOnWorktreeCreate:
+        request.refreshLocalBaseRefOnWorktreeCreate ?? settings.refreshLocalBaseRefOnWorktreeCreate
+    },
     requestedName: request.branchNameOverride || resolvedFolderDisplayName || request.name,
     baseBranch: request.baseBranch,
     memberBaseBranches: request.memberBaseBranches,
+    selectedGitMemberIds: request.selectedGitMemberIds,
     fallbackId: instanceId
   })
   const meta = await persistWithTaskFolderRollback(materializedTaskFolder, () =>
@@ -119,11 +123,10 @@ export async function createRuntimeFolderWorktree(args: {
         path: settings.workspaceDir,
         nestWorkspaces: settings.nestWorkspaces
       },
-      ...(request.automationProvenance
-        ? { automationProvenance: request.automationProvenance }
-        : {}),
-      ...(request.cliProvenance ? { cliProvenance: request.cliProvenance } : {}),
-      ...(request.botOwner ? { botOwner: request.botOwner } : {}),
+      automationProvenance: request.automationProvenance,
+      cliProvenance: request.cliProvenance,
+      orchestrationProvenance: request.orchestrationProvenance,
+      botOwner: request.botOwner,
       creatorProvenance: request.creatorProvenance ?? { kind: 'host' },
       ...(request.linkedIssue !== undefined ? { linkedIssue: request.linkedIssue } : {}),
       ...(request.linkedPR !== undefined ? { linkedPR: request.linkedPR } : {}),
@@ -175,27 +178,33 @@ export async function createRuntimeFolderWorktree(args: {
         repo,
         worktree,
         settings,
-        runtimeTarget: deps.setup.runtimeTarget,
-        shouldUseSetupRunner: deps.setup.shouldUseSetupRunner
+        ...deps.setup,
+        store: deps.store
       })
     : undefined
   const preparedSetup = isPreparedFolderSetup(setupResult) ? setupResult : undefined
+  const warnings = (message?: string) => {
+    const warning = [message, materializedTaskFolder?.warning].filter(Boolean).join(' ')
+    return warning ? { warning } : {}
+  }
   if (preparedSetup?.setup && deps.setup) {
+    const terminals = await startRuntimeFolderWorktreeSetupTerminals({
+      request,
+      repo,
+      worktree,
+      prepared: preparedSetup,
+      startup: args.startup,
+      startupFollowup: args.startupFollowup,
+      startupLaunchRuntime: args.startupLaunchRuntime,
+      createdWithAgent: args.createdWithAgent,
+      promisedAgentChat: args.promisedAgentChat,
+      draftPaste: args.draftPaste,
+      terminals: deps.terminals
+    })
     return {
       worktree: folderCreateResultWorktree(worktree),
-      ...(await startRuntimeFolderWorktreeSetupTerminals({
-        request,
-        repo,
-        worktree,
-        prepared: preparedSetup,
-        startup: args.startup,
-        startupFollowup: args.startupFollowup,
-        startupLaunchRuntime: args.startupLaunchRuntime,
-        createdWithAgent: args.createdWithAgent,
-        promisedAgentChat: args.promisedAgentChat,
-        draftPaste: args.draftPaste,
-        terminals: deps.terminals
-      }))
+      ...terminals,
+      ...warnings(terminals.warning)
     }
   }
   const shouldActivate = request.activate === true || request.runHooks === true
@@ -203,18 +212,16 @@ export async function createRuntimeFolderWorktree(args: {
   let didSpawnStartup = false
   let startupTerminal: CreateWorktreeResult['startupTerminal']
   // Main owns failed agent startup too, so its pane can show the reason without a terminal service.
-  if (args.startup && (deps.terminals.canSpawn || ORCA_LAYOUT_OWNER_IS_MAIN)) {
+  if (args.startup) {
     try {
       const launchRuntime = args.startupLaunchRuntime
-      if (launchRuntime instanceof Error && !ORCA_LAYOUT_OWNER_IS_MAIN) {
-        throw launchRuntime
-      }
       const terminal = await deps.terminals.createTerminal(`id:${worktree.id}`, {
         command: args.startup.command,
         ...(request.startupCwd ? { cwd: request.startupCwd } : {}),
         ...paneIdentity(request.startupPaneKey),
         env: args.startup.env,
         ...(args.startup.launchConfig ? { launchConfig: args.startup.launchConfig } : {}),
+        appliedSessionOptions: args.startup.sessionOptions,
         ...(args.createdWithAgent ? { launchAgent: args.createdWithAgent } : {}),
         ...(launchRuntime instanceof Error
           ? { startFailure: launchRuntime }
@@ -225,7 +232,7 @@ export async function createRuntimeFolderWorktree(args: {
         startupCommandDelivery: args.startup.startupCommandDelivery,
         telemetry: args.startup.telemetry,
         // Keep failed main-owned starts visible in their panes.
-        ...(ORCA_LAYOUT_OWNER_IS_MAIN ? { keepPaneOnStartFailure: true as const } : {}),
+        keepPaneOnStartFailure: true as const,
         ...(shouldActivate ? {} : { surfaceOwner: false })
       })
       request.onStartupTerminalCreated?.(terminal)
@@ -260,7 +267,7 @@ export async function createRuntimeFolderWorktree(args: {
     deps.terminals.canSpawn &&
     shouldSeedWorktreePrimaryTerminal({
       // Failed agents retain their panes; do not seed a shell beside them.
-      hasPrimarySurface: didSpawnStartup || (ORCA_LAYOUT_OWNER_IS_MAIN && Boolean(args.startup)),
+      hasPrimarySurface: didSpawnStartup || Boolean(args.startup),
       // Background attribution-only creates have historically omitted the shell.
       callerProvidesSurface: args.promisedAgentChat === true || args.createdWithAgent !== undefined
     })
@@ -285,11 +292,7 @@ export async function createRuntimeFolderWorktree(args: {
       worktree.id,
       undefined,
       // Main retains failed startup presentation; the window must not take it over.
-      ORCA_LAYOUT_OWNER_IS_MAIN
-        ? undefined
-        : args.startup && !didSpawnStartup
-          ? args.startup
-          : undefined,
+      undefined,
       ...(args.promisedAgentChat && !args.startup ? ([true] as const) : [])
     )
   }
@@ -303,6 +306,6 @@ export async function createRuntimeFolderWorktree(args: {
     ...(preparedSetup?.setupTrustMismatch
       ? { setupTrustMismatch: preparedSetup.setupTrustMismatch }
       : {}),
-    ...(warning ? { warning } : {})
+    ...warnings(warning)
   }
 }

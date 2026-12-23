@@ -56,6 +56,9 @@ export const BOT_CREATE_METHOD = defineMethod({
     } else {
       bot = await runtime.bots.create(params)
     }
+    if (bot.projectId) {
+      runtime.notifyMcpServersChanged?.()
+    }
     // Made in Hand to bot: its first turn is the hand-over, once the workspace is under its home.
     if (takingOver) {
       return { bot }

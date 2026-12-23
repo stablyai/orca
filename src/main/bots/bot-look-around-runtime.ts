@@ -148,5 +148,11 @@ export function bindLookAroundToAutomations(
     void Promise.resolve()
       .then(() => runtime.botItems.usageLimitTick(Date.now()))
       .catch((error: unknown) => console.warn('[bots] usage-limit tick failed', error))
+    // Note-only Waiting items past 3 days check back once (throttled & idle-sleeping in BotItemsHost).
+    if (hasEnabledBots()) {
+      void Promise.resolve()
+        .then(() => runtime.botItems.waitingCheckBackTick(Date.now()))
+        .catch((error: unknown) => console.warn('[bots] waiting check-back tick failed', error))
+    }
   }
 }

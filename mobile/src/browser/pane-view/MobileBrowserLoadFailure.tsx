@@ -82,7 +82,7 @@ export function useMobileBrowserLoadFailure({
         description: certificateFailureDescription(
           t,
           presentationLoadError.code,
-          failure.host ?? 'this address'
+          failure.host ?? t('browser.loadFailure.thisAddress', 'this address')
         )
       }
     : formatBrowserLoadFailureText(presentationLoadError, failure)

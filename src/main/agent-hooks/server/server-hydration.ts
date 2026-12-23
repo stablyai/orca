@@ -25,8 +25,16 @@ import { readPersistedAgentExits, recordAgentExit } from './agent-exit-evidence'
 export abstract class AgentHookServerHydration extends AgentHookServerMarkedExitProof {
   /** The saved status could not be read, so a missing row proves nothing about a pane. */
   protected statusHydrationFailed = false
+  // Hydration can republish a copy of the row. Only that same observation keeps its boot.
+  protected readonly restoredTurnBoots = new Map<string, { receivedAt: number; bootId: string }>()
+
+  protected restoredTurnBoot(row: EnrichedAgentHookEventPayload): string | undefined {
+    const saved = this.restoredTurnBoots.get(row.paneKey)
+    return saved?.receivedAt === row.receivedAt ? saved.bootId : undefined
+  }
 
   protected hydrateLastStatusFromDisk(): void {
+    this.restoredTurnBoots.clear()
     this.statusHydrationFailed = false
     if (!this.lastStatusFilePath) {
       return
@@ -92,8 +100,6 @@ export abstract class AgentHookServerHydration extends AgentHookServerMarkedExit
     }
     let hydrated = 0
     let dropped = 0
-    let prunedLegacyClaudeSubagents = 0
-    let scrubbedLegacyLaunchTokens = 0
     const ttlCutoff = Date.now() - HYDRATE_MAX_AGE_MS
     for (const [paneKey, rawEntry] of Object.entries(entries)) {
       const resolvedPaneKey = this.resolvePaneKeyAlias(paneKey)
@@ -123,22 +129,25 @@ export abstract class AgentHookServerHydration extends AgentHookServerMarkedExit
             this.persistedAuthorityCommitmentsByPaneKey.set(resolvedPaneKey, evidence)
           }
         }
-        if (
-          typeof rawResolvedEntry === 'object' &&
-          rawResolvedEntry !== null &&
-          typeof (rawResolvedEntry as Record<string, unknown>).launchToken === 'string'
-        ) {
-          scrubbedLegacyLaunchTokens += 1
-        }
         const hydratedPayload = dropHydratedIdleClaudeSubagents(entry.payload)
         if (hydratedPayload !== entry.payload) {
-          prunedLegacyClaudeSubagents +=
-            (entry.payload.subagents?.length ?? 0) - (hydratedPayload.subagents?.length ?? 0)
           entry.payload = hydratedPayload
         }
         if (entry.payload.state !== 'done') {
           // Completion may have occurred offline; restored work needs confirmation.
           entry.restoredUnconfirmed = true
+          if (
+            !pastTtl &&
+            typeof rawResolvedEntry === 'object' &&
+            rawResolvedEntry !== null &&
+            'turnBootId' in rawResolvedEntry &&
+            typeof rawResolvedEntry.turnBootId === 'string'
+          ) {
+            this.restoredTurnBoots.set(entry.paneKey, {
+              receivedAt: entry.receivedAt,
+              bootId: rawResolvedEntry.turnBootId
+            })
+          }
         }
         admitLegacyAgentStatus(
           this.state,

@@ -1,6 +1,7 @@
 import type {
   WorkspaceCleanupEvaluation,
-  WorkspaceCleanupEvaluationInput
+  WorkspaceCleanupEvaluationInput,
+  WorkspaceCleanupKeepCause
 } from '../../../shared/workspace-cleanup/workspace-cleanup-evaluation'
 import { hasWorktreeAtRiskLocalFiles } from '../../../shared/worktree/removal/at-risk-local-files'
 import {
@@ -53,15 +54,36 @@ export function keptRunOutcome(
   }
 }
 
-// Acted-on rows first, then protections, then time rules still counting, then plain non-matches.
+const NOTABLE_KEPT_CAUSES: ReadonlySet<WorkspaceCleanupKeepCause> = new Set([
+  'bot-work-active',
+  'bot-workspace-shared',
+  'bot-storage-unverified',
+  'archive-script',
+  'open-pr'
+])
+
+/** True when a kept row explains why cleanup left a matched or bot-held workspace behind. */
+export function isNotableWorkspaceCleanupKeptRow(row: WorkspaceCleanupRunRow): boolean {
+  return (
+    row.outcome === 'kept' &&
+    (row.reason !== undefined ||
+      row.keptOnRecheck === true ||
+      (row.keepCause !== undefined && NOTABLE_KEPT_CAUSES.has(row.keepCause)))
+  )
+}
+
+// Acted-on rows first, then notable holds, then other protections (e.g. pinned), waiting, and non-matches.
 function rowRank(row: WorkspaceCleanupRunRow): number {
   if (row.outcome !== 'kept') {
     return 0
   }
-  if (row.keepCause === 'no-rule-matched') {
-    return 3
+  if (isNotableWorkspaceCleanupKeptRow(row)) {
+    return 1
   }
-  return row.keepCause === 'waiting' ? 2 : 1
+  if (row.keepCause === 'no-rule-matched') {
+    return 4
+  }
+  return row.keepCause === 'waiting' ? 3 : 2
 }
 
 export function summarizeWorkspaceCleanupRun(args: {
@@ -98,7 +120,12 @@ export function summarizeWorkspaceCleanupRun(args: {
     freedBytes,
     rows: rows
       .map((row, index) => ({ row, index }))
-      .sort((a, b) => rowRank(a.row) - rowRank(b.row) || a.index - b.index)
+      .sort(
+        (a, b) =>
+          rowRank(a.row) - rowRank(b.row) ||
+          a.row.worktreeId.localeCompare(b.row.worktreeId) ||
+          a.index - b.index
+      )
       .slice(0, WORKSPACE_CLEANUP_REPORT_ROW_LIMIT)
       .map(({ row }) => row),
     ...(args.chatHistory ? { chatHistory: args.chatHistory } : {}),

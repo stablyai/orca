@@ -12,8 +12,12 @@ let lastFileSearchRevision = 0
 
 export type RightSidebarState = {
   rightSidebarOpen: boolean
+  /** In memory, set only on a bot page: the workspace choice its panel stands in for, which is what persists. */
+  rightSidebarOpenBeforeBots: boolean | null
   rightSidebarWidth: number
   rightSidebarTab: ActiveRightSidebarTab
+  /** In memory, set only on a bot page: the workspace tab its panel stands in for, which is what persists. */
+  rightSidebarTabBeforeBots: ActiveRightSidebarTab | null
   rightSidebarExplorerView: RightSidebarExplorerView
   rightSidebarRouteRequestId: number
   /** Whether the latest route asked Agents to focus its search box (keyboard activation of its tab). */
@@ -50,8 +54,10 @@ export type RightSidebarState = {
 export function createRightSidebarState(set: EditorSet, _get: EditorGet): RightSidebarState {
   return {
     rightSidebarOpen: false,
+    rightSidebarOpenBeforeBots: null,
     rightSidebarWidth: 280,
     rightSidebarTab: 'explorer',
+    rightSidebarTabBeforeBots: null,
     rightSidebarExplorerView: 'files',
     rightSidebarRouteRequestId: 0,
     rightSidebarRouteFocusesVaultSearch: false,

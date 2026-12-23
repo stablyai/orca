@@ -1,3 +1,4 @@
+import { acpBeforeResumeReplacementReason } from './acp-conversation-backend-contract'
 import type { AcpLaunchSpec, AcpSessionStoreLaunchFields } from './acp-launch-contract'
 import type { AcpStructuredLaunch } from './acp-structured-launch-resolution'
 import type { AcpSessionStarted } from '../protocol/acp-session-setup'
@@ -6,10 +7,12 @@ export type AcpSessionMigrationLaunch = AcpSessionStoreLaunchFields & {
   spec: { conversationBackend?: AcpLaunchSpec['conversationBackend'] }
   antigravityChatAuth?: AcpStructuredLaunch['antigravityChatAuth']
   mcpServers?: AcpStructuredLaunch['mcpServers']
+  orcaMcpServerNames?: AcpStructuredLaunch['orcaMcpServerNames']
   botScopedMcp?: AcpStructuredLaunch['botScopedMcp']
+  hostMcpConfigAbsent?: AcpStructuredLaunch['hostMcpConfigAbsent']
   resume?: Pick<
     NonNullable<AcpStructuredLaunch['resume']>,
-    'sessionId' | 'cursor' | 'poisoned'
+    'sessionId' | 'cursor' | 'adopted' | 'poisoned'
   > | null
 }
 
@@ -19,11 +22,9 @@ export function shouldSkipAcpSessionMigration(launch: AcpSessionMigrationLaunch)
   if (!resume) {
     return false
   }
-  const backend = launch.spec.conversationBackend
   return Boolean(
     resume.poisoned ||
-    backend?.replacementReasonBeforeResume?.(resume.cursor, launch) ||
-    backend?.movedBeforeResume?.(resume.cursor, launch)
+    acpBeforeResumeReplacementReason(launch.spec.conversationBackend, launch, resume)
   )
 }
 

@@ -1,10 +1,10 @@
 import { useEffect } from 'react'
-import { useAppStore } from '../../store/index'
+import { appStoreActions } from '@/store/actions'
 
-/** Refresh cached auth on surface mount so post-launch revocation appears; retain the cached display while fetching. */
+/** Re-read auth on surface mount unless a read just landed; retain the cached display while fetching. */
 export function useOrcaProfileAuthStatusRefresh(): void {
-  const fetchAuthStatus = useAppStore((state) => state.fetchOrcaProfileAuthStatus)
+  const fetchAuthStatus = appStoreActions.fetchOrcaProfileAuthStatus
   useEffect(() => {
-    void fetchAuthStatus()
+    void fetchAuthStatus('mount')
   }, [fetchAuthStatus])
 }

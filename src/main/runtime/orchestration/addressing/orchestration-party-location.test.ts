@@ -46,3 +46,60 @@ it('locates a starting worker at its placed terminal before hand-over binds its 
   expect(locate()).toEqual({ location: null })
   db.close()
 })
+
+it('routes federated chat and unlocated workers to their paired server while keeping remote terminals', () => {
+  const db = new OrchestrationDb(':memory:')
+  try {
+    const task = db.createTask({ runId: 'run_legacy_local', spec: 'paired worker' })
+    const { dispatch } = db.createStartingWorkerDispatch({
+      creator: { kind: 'system' },
+      maxDepth: Number.MAX_SAFE_INTEGER,
+      taskId: task.id,
+      startOptions: {},
+      federation: {
+        environmentId: 'env_exact',
+        environmentName: 'Same name',
+        peerFingerprint: 'peer_exact',
+        protocolVersion: 3
+      }
+    })
+    const locate = () =>
+      locateOrchestrationParty(`dispatch:${dispatch.id}`, {
+        db,
+        records: null,
+        terminalPaneKey: () => 'local_same_name:pane',
+        terminalHandleForPaneKey: () => null
+      })
+
+    for (const handle of [null, 'structworker_exact', 'orca_session_id:session-exact']) {
+      db.db
+        .prepare('UPDATE federated_dispatches SET remote_terminal_handle = ? WHERE dispatch_id = ?')
+        .run(handle, dispatch.id)
+      db.db
+        .prepare('UPDATE worker_dispatches SET agent_terminal_handle = ? WHERE dispatch_id = ?')
+        .run(handle, dispatch.id)
+      expect(locate()).toEqual({
+        location: null,
+        pairedServer: 'env_exact',
+        pairedServerFingerprint: 'peer_exact'
+      })
+    }
+
+    db.db
+      .prepare('UPDATE federated_dispatches SET remote_terminal_handle = ? WHERE dispatch_id = ?')
+      .run('term_remote', dispatch.id)
+    db.db
+      .prepare('UPDATE worker_dispatches SET agent_terminal_handle = ? WHERE dispatch_id = ?')
+      .run('term_remote', dispatch.id)
+    expect(locate()).toEqual({
+      location: {
+        kind: 'terminal',
+        handle: 'term_remote',
+        environmentId: 'env_exact',
+        peerFingerprint: 'peer_exact'
+      }
+    })
+  } finally {
+    db.close()
+  }
+})
