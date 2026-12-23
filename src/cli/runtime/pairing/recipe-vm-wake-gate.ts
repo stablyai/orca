@@ -9,16 +9,14 @@ import {
   RUNTIME_ENVIRONMENT_WAKING_ERROR_CODE,
   recipeVmWakeIntentFor
 } from '../../../shared/remote-runtime/recipe-vm-wake'
-import type { RuntimeStatus } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { environmentFlag } from '../../hosts/remote-server-selection'
 import { resolveEnvironment } from './environments'
-import { readMetadata } from '../profile/metadata'
+import { desktopWithCapability } from './desktop-with-capability'
 import { sendRequest } from '../connection/transport'
 import { RuntimeClientError } from '../connection/types'
 
 // A recipe's resume boots a VM; the CLI waits this long before telling the user to retry.
 const RECIPE_VM_WAKE_TIMEOUT_MS = 5 * 60_000
-const DESKTOP_STATUS_TIMEOUT_MS = 10_000
 
 /** How the desktop answered a request to open a VM's workspace: the VM is up, the desktop
  *  cannot wake it, or it was still waking when the CLI stopped waiting. */
@@ -80,21 +78,9 @@ async function askDesktopToWakeRecipeVm(
   userDataPath: string,
   environmentId: string
 ): Promise<DesktopRecipeVmWake> {
-  let metadata: ReturnType<typeof readMetadata>
-  let status: Awaited<ReturnType<typeof sendRequest<RuntimeStatus>>>
-  try {
-    metadata = readMetadata(userDataPath)
-    status = await sendRequest<RuntimeStatus>(
-      metadata,
-      'status.get',
-      undefined,
-      DESKTOP_STATUS_TIMEOUT_MS
-    )
-  } catch {
-    // No desktop is running here, so nothing can run the recipe's resume.
-    return 'unsupported'
-  }
-  if (!status.ok || !status.result.capabilities?.includes(HOST_RECIPE_VM_WAKE_CAPABILITY)) {
+  const metadata = await desktopWithCapability(userDataPath, HOST_RECIPE_VM_WAKE_CAPABILITY)
+  if (!metadata) {
+    // No desktop here can run the recipe's resume.
     return 'unsupported'
   }
   try {
