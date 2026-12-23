@@ -1037,6 +1037,48 @@
       "activeFilters_other": "Workspace options ({{count}} filters active)"
     }
   },
+  "liveAlerts": {
+    "chip": {
+      "approve": "Approve",
+      "done": "Done",
+      "offline": "Offline",
+      "reply": "Reply",
+      "stopped": "Stopped",
+      "working": "Working"
+    },
+    "elapsed": {
+      "hours_one": "{{count}} h",
+      "hours_other": "{{count}} h",
+      "minutes_one": "{{count}} min",
+      "minutes_other": "{{count}} min"
+    },
+    "moreAgents_one": "+{{count}} more",
+    "moreAgents_other": "+{{count}} more",
+    "permission": {
+      "command": "command",
+      "edit": "edit",
+      "outsideAccess": "outside access",
+      "read": "read",
+      "repeatedCall": "repeated call",
+      "subagent": "subagent",
+      "webFetch": "web fetch",
+      "webSearch": "web search"
+    },
+    "settings": {
+      "oemHintOnePlus": "OxygenOS and ColorOS keep their own “Show Live Updates on Live Alerts” switch, off by default. Turn it on so the floating Live Alert shows.",
+      "oemHintSamsung": "One UI has its own Live notifications switch, off by default. Turn it on so the Live notification shows in the Now bar."
+    },
+    "title": {
+      "severalDone_one": "{{count}} agent done",
+      "severalDone_other": "{{count}} agents done",
+      "severalNeedYou_one": "{{count}} agent needs you",
+      "severalNeedYou_other": "{{count}} agents need you",
+      "severalStopped_one": "{{count}} agent stopped",
+      "severalStopped_other": "{{count}} agents stopped",
+      "severalWorking_one": "{{count}} agent working",
+      "severalWorking_other": "{{count}} agents working"
+    }
+  },
   "mcpServers": {
     "appliesBusy_one": "Applies to new sessions · {{count}} busy session",
     "appliesBusy_other": "Applies to new sessions · {{count}} busy sessions",

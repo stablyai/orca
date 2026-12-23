@@ -1,0 +1,16 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <!-- Debug builds only: src/debug is not merged into a release build, so the receiver never ships. -->
+  <application>
+    <!-- Only senders holding DUMP, such as adb's shell, get through. -->
+    <receiver
+      android:name="expo.modules.orcalivealerts.LiveAlertDebugReceiver"
+      android:exported="true"
+      android:permission="android.permission.DUMP">
+      <intent-filter>
+        <action android:name="expo.modules.orcalivealerts.DEBUG_SHOW" />
+        <action android:name="expo.modules.orcalivealerts.DEBUG_FINISH" />
+        <action android:name="expo.modules.orcalivealerts.DEBUG_SWEEP" />
+      </intent-filter>
+    </receiver>
+  </application>
+</manifest>
