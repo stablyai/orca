@@ -249,14 +249,11 @@ export const AgentLaunchPicker = memo(
       const [, parsed]: [unknown, AgentPickerDraft] = JSON.parse(summaryKey)
       return agentLaunchSetupSummary(entry, parsed, pickedModel, defaultModelLabel).join(' · ')
     }, [entry, summaryKey, pickedModel, defaultModelLabel])
-    const surface =
-      entry && !setupDisabled && !selectAgentOnTab && !entry.textGeneration
-        ? cli
-          ? 'terminal'
-          : (draft?.surface ?? entry.defaultSurface)
-        : cli
-          ? 'terminal'
-          : undefined
+    const surface = cli
+      ? 'terminal'
+      : entry && !setupDisabled && !selectAgentOnTab && !entry.textGeneration
+        ? (draft?.surface ?? entry.defaultSurface)
+        : undefined
     const selectLabel = t('agentPicker.select', 'Select agent')
     // A form field shows the surface at its right edge, so the agent name stays plain.
     const surfaceAside = inline || triggerLabel !== undefined || !agent ? undefined : surface
@@ -279,12 +276,13 @@ export const AgentLaunchPicker = memo(
     const zeroReady = menu !== 'pending' && isAgentMenuZeroReady(model) && !initialQuery.trim()
     const settled = model.state === 'settled'
     const tabbed = settled && !setupDisabled && !zeroReady
+    const blankTerminalLabel = t('auto.components.agent.AgentCombobox.986f946354', 'Blank Terminal')
     const blankTerminal: AgentPickerChoice | null = onSelectBlankTerminal
       ? {
           id: 'blank',
-          label: t('auto.components.agent.AgentCombobox.986f946354', 'Blank Terminal'),
+          label: blankTerminalLabel,
           icon: <Terminal className="size-4" />,
-          matches: agentPickerBlankTerminalMatches,
+          matches: (query) => agentPickerBlankTerminalMatches(query, blankTerminalLabel),
           isDefault: defaultAgent === 'blank',
           onSetDefault: onSetDefault ? () => onSetDefault('blank') : undefined,
           onSelect: onSelectBlankTerminal
