@@ -106,9 +106,9 @@ export class HistoryManager {
       token: randomUUID()
     }
     const activeFreeze: ActiveHistoryRecoveryFreeze = { handle }
-    this.recoveryFreezes.hold(sessionId, activeFreeze)
+    const pendingRepairs = this.recoveryFreezes.hold(sessionId, activeFreeze)
     try {
-      await this.mutations.wait(sessionId)
+      await Promise.all([this.mutations.wait(sessionId), pendingRepairs])
       activeFreeze.fingerprint = fingerprintTerminalHistorySession(this.basePath, sessionId)
       return handle
     } catch (err) {
