@@ -3,17 +3,19 @@ import { cleanup, render } from '@testing-library/react'
 import type React from 'react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store'
+import { getDefaultSettings } from '../../../../shared/orca-profiles/constants'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import type { AgentSessionContinuationRequest } from '../../../../shared/agent-session/conversation-context/agent-session-continuation'
 
 // A paired server's Agents settings (Gemini enabled and default) against this computer's.
-const host = vi.hoisted(() => ({
+type PickerProps = {
+  agent: TuiAgent | null
+  defaultAgent: TuiAgent | 'blank' | null
+  model: { rows: { agent: TuiAgent }[] }
+}
+const host = vi.hoisted((): { inherited: boolean; picker: PickerProps | null } => ({
   inherited: false,
-  picker: null as null | {
-    agent: TuiAgent | null
-    defaultAgent: TuiAgent | 'blank' | null
-    model: { rows: { agent: TuiAgent }[] }
-  }
+  picker: null
 }))
 
 const AGENTS: TuiAgent[] = ['claude', 'codex', 'gemini']
@@ -38,7 +40,7 @@ vi.mock('@/lib/agent-session/launch/inventory/useAgentDetectionTarget', () => ({
   useAgentDetectionTargetForWorktree: () => null
 }))
 vi.mock('@/components/agent/AgentLaunchPicker', () => ({
-  AgentLaunchPicker: (props: NonNullable<typeof host.picker>) => {
+  AgentLaunchPicker: (props: PickerProps) => {
     host.picker = props
     return null
   }
@@ -82,9 +84,12 @@ const request: AgentSessionContinuationRequest = {
 beforeEach(() => {
   host.inherited = false
   host.picker = null
-  const settings = useAppStore.getState().settings
   useAppStore.setState({
-    settings: { ...settings, defaultTuiAgent: 'codex', disabledTuiAgents: ['gemini'] } as never
+    settings: {
+      ...getDefaultSettings('/home/ada'),
+      defaultTuiAgent: 'codex',
+      disabledTuiAgents: ['gemini']
+    }
   })
 })
 

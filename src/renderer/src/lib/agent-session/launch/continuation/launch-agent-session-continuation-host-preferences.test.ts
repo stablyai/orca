@@ -1,9 +1,11 @@
 import { beforeEach, expect, it, vi } from 'vitest'
 import type { TuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent'
 
+type Preferences = { defaultTuiAgent?: TuiAgent | null; disabledTuiAgents?: TuiAgent[] }
+const noPreferences = vi.hoisted((): Preferences => ({}))
 const host = vi.hoisted(() => ({
   // What readAgentLaunchPreferencesForWorktree returns for the workspace's host.
-  preferences: {} as { defaultTuiAgent?: TuiAgent | null; disabledTuiAgents?: TuiAgent[] },
+  preferences: noPreferences,
   inherited: false,
   launch: vi.fn(),
   toastError: vi.fn()
