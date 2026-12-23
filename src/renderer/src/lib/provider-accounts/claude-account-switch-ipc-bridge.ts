@@ -13,11 +13,7 @@ export function registerClaudeAccountSwitchIpcBridge(unsubs: (() => void)[]): vo
   unsubs.push(
     subscribe(
       sessions.bind(({ handleRunningClaudeSessionsAfterSwitch }, change) => {
-        void handleRunningClaudeSessionsAfterSwitch({
-          owner: { kind: 'local' },
-          ...change,
-          madeElsewhere: true
-        })
+        void handleRunningClaudeSessionsAfterSwitch({ owner: { kind: 'local' }, ...change })
       })
     ),
     sessions.dispose
