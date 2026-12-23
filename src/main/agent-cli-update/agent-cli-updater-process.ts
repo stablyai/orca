@@ -18,6 +18,7 @@ export type UpdaterRun = Awaited<ReturnType<typeof runProcess>> & {
 }
 
 export async function runAgentCliUpdater(spec: {
+  agent?: string
   program: string
   args: readonly string[]
   cwd: string
@@ -25,7 +26,9 @@ export async function runAgentCliUpdater(spec: {
   valid: () => boolean
   onStart: () => void
 }): Promise<UpdaterRun> {
-  const { valid, onStart, ...run } = spec
+  const { valid, onStart, agent, ...run } = spec
+  // Hermes can spend 30 minutes waiting for active sessions before it starts updating.
+  const timeoutMs = agent === 'hermes' ? 45 * 60_000 : UPDATER_MAX_MS
   const stop = new AbortController()
   let stoppedBecause: string | null = null
   let afterExit: ReturnType<typeof setTimeout> | undefined
@@ -50,7 +53,7 @@ export async function runAgentCliUpdater(spec: {
       {
         ...run,
         args: [...run.args],
-        timeoutMs: UPDATER_MAX_MS,
+        timeoutMs,
         maxOutputBytes: OUTPUT_BYTES,
         terminationBarrier: true,
         signal: stop.signal,
@@ -79,7 +82,7 @@ export async function runAgentCliUpdater(spec: {
     return {
       ...result,
       stoppedBecause: result.timedOut
-        ? `Stopped after ${UPDATER_MAX_MS / 60_000} minutes without finishing.`
+        ? `Stopped after ${timeoutMs / 60_000} minutes without finishing.`
         : stoppedBecause
     }
   } finally {
