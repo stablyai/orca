@@ -185,7 +185,7 @@ export abstract class OrcaRuntimeWithGetStatus extends RuntimeWorkspaceChangeEve
       (floatingWorkspaceEnabled ? 1 << 24 : 0) |
       (supportsEngineScreencast ? 1 << 25 : 0) |
       (localStreamSidecar ? 1 << 26 : 0) |
-      // cliCapabilityMask holds bits 27 to 29.
+      // cliCapabilityMask holds bits 27 to 29. All 32 bits are used, so the next input needs its own key.
       (linkLanes ? 1 << 30 : 0) |
       (reconnectsWslHosts ? 1 << 31 : 0)
 
