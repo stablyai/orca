@@ -28,22 +28,18 @@ describe('internal addresses with paths or query params', () => {
     )
   })
 
-  it('keeps numeric fractions as search queries instead of IPv4 single-label hosts', () => {
-    expect(looksLikeSearchQuery('24/7')).toBe(true)
-    expect(looksLikeSearchQuery('9/11')).toBe(true)
-    expect(looksLikeSearchQuery('3/4')).toBe(true)
-    expect(normalizeBrowserNavigationUrl('24/7', 'google')).toBe(
-      'https://www.google.com/search?q=24%2F7'
-    )
-    expect(normalizeBrowserNavigationUrl('9/11', 'google')).toBe(
-      'https://www.google.com/search?q=9%2F11'
-    )
-    expect(normalizeBrowserNavigationUrl('3/4', 'google')).toBe(
-      'https://www.google.com/search?q=3%2F4'
-    )
-  })
-
   it.each([
+    ['24/7', 'https://www.google.com/search?q=24%2F7'],
+    ['10/2.5', 'https://www.google.com/search?q=10%2F2.5'],
+    ['2.5/10', 'https://www.google.com/search?q=2.5%2F10'],
+    ['1./2.', 'https://www.google.com/search?q=1.%2F2.'],
+    ['127.1/24', 'http://127.0.0.1/24'],
+    ['10:30', 'https://www.google.com/search?q=10%3A30'],
+    ['00:30', 'https://www.google.com/search?q=00%3A30'],
+    ['0:3000', 'http://0.0.0.0:3000/'],
+    ['3:1', 'https://www.google.com/search?q=3%3A1'],
+    ['8080:80', 'https://www.google.com/search?q=8080%3A80'],
+    ['1000000:1', 'https://www.google.com/search?q=1000000%3A1'],
     ['2.5', 'https://www.google.com/search?q=2.5'],
     ['3.14', 'https://www.google.com/search?q=3.14'],
     ['10.5', 'https://www.google.com/search?q=10.5'],
@@ -58,9 +54,35 @@ describe('internal addresses with paths or query params', () => {
     ['1.2.3/x', 'https://1.2.0.3/x'],
     ['example.com', 'https://example.com/'],
     ['localhost', 'http://localhost/'],
-    ['http://2.5', 'http://2.0.0.5/']
+    ['localhost:443/login', 'https://localhost/login'],
+    ['192.168.1.20/Team Docs', 'http://192.168.1.20/Team%20Docs'],
+    ['http://2.5', 'http://2.0.0.5/'],
+    ['private!.dev?token=sample', 'https://private!.dev/?token=sample'],
+    ['my_app.corp/x', 'https://my_app.corp/x'],
+    ['münchen.de', 'https://xn--mnchen-3ya.de/'],
+    ['ex%61mple.com', 'https://example.com/']
   ])('resolves %s from the address bar', (input, url) => {
     expect(normalizeBrowserNavigationUrl(input, 'google')).toBe(url)
+  })
+
+  it.each(['.gitignore', '*.ts', 'user.save()', 'a.b=c'])(
+    'searches %s, which cannot be a host name, only when search is on',
+    (input) => {
+      expect(normalizeBrowserNavigationUrl(input)).toBe(`https://${input}/`)
+      expect(normalizeBrowserNavigationUrl(input, 'google')).toBe(
+        `https://www.google.com/search?q=${encodeURIComponent(input)}`
+      )
+    }
+  )
+
+  it('searches bare text only when its last label mixes scripts as no TLD does', () => {
+    const resolve = (input: string) => normalizeBrowserNavigationUrl(input, 'google')
+    expect(resolve('6.25전쟁')).toBe('https://www.google.com/search?q=6.25%EC%A0%84%EC%9F%81')
+    // Real TLDs and anything with a URL component still open.
+    expect(resolve('네이버.한국')).toBe('https://xn--950bt9s8xi.xn--3e0b707e/')
+    expect(resolve('example.vermögensberatung')).toBe('https://example.xn--vermgensberatung-pwb/')
+    expect(resolve('www.例え。jp')).toBe('https://www.xn--r8jz45g.jp/')
+    expect(resolve('6.25전쟁?token=sample')).toBe('https://6.xn--25-j68jti/?token=sample')
   })
 
   it('leaves dotted numbers to the URL parser when search is off', () => {

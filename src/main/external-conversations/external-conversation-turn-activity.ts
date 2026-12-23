@@ -6,12 +6,14 @@ import {
 } from '../../shared/connectors/connector-turn-activity-contract'
 import {
   connectorTurnActivityLine,
-  connectorTurnActivityStepTitle
+  connectorTurnActivityStepTitle,
+  type ConnectorTurnCommand
 } from '../../shared/connectors/connector-turn-activity-line'
 import {
   nativeChatTaskListTool,
   type NativeChatTaskList
 } from '../../shared/native-chat/input/task-lists/native-chat-task-list'
+import { isCommandToolName } from '../../shared/native-chat/tools/native-chat-tool-activity'
 import type { ExternalConversationLink } from '../../shared/connectors/external-conversation-link'
 import type { ConversationPane } from './external-conversation-types'
 
@@ -66,6 +68,8 @@ export class ConversationTurnActivity {
       /** The chat's running turn, once its conversation was told it started. */
       toldTurn: (paneKey: string) => number | null
       linkedFor: (paneKey: string) => ActivityLink | null
+      /** The command the row's tool runs; the row holds only its preview. */
+      turnCommand?: (sessionId: string) => ConnectorTurnCommand | undefined
       /** The plan the chat's running turn last wrote (its todo list); null with none. */
       turnPlan?: (sessionId: string) => Promise<NativeChatTaskList | null>
       now?: () => number
@@ -84,11 +88,14 @@ export class ConversationTurnActivity {
       return
     }
     this.readPlan(paneKey, turnId, linked.link.sessionId, row)
-    const text = connectorTurnActivityLine(row.toolName, row.toolInput)
+    const command = this.deps.turnCommand?.(linked.link.sessionId)
+    const text = connectorTurnActivityLine(row.toolName, row.toolInput, command)
+    // By name too: a call's input can arrive after its name, and must not read as a new step.
+    const isCommand = command !== undefined || isCommandToolName(row.toolName ?? '')
     const last = this.told.get(paneKey)
     const sameTurn = last?.turnId === turnId
     const steps = sameTurn ? last.steps : undefined
-    const said = JSON.stringify([text, steps])
+    const said = JSON.stringify([text, isCommand, steps])
     if (sameTurn ? last.said === said : text === undefined) {
       return
     }
@@ -114,6 +121,7 @@ export class ConversationTurnActivity {
       paneKey: linked.link.paneKey,
       turnId,
       ...(text === undefined ? {} : { text }),
+      ...(isCommand ? { command: true } : {}),
       ...(steps ? { steps } : {})
     })
   }
