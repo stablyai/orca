@@ -177,11 +177,13 @@ function ReadyDetails({
           <NativeChatCardFact
             label={t('components.native-chat.automationSaved.results', 'Results')}
           >
-            {automation.bot && botName && showsRunChat(automation.bot)
-              ? t('automations.botTarget.resultsToNewChat', 'A new chat in {{name}}', {
-                  name: botName
-                })
-              : resultsPlace(automation.bot?.resultsTo)}
+            {!automation.bot || !showsRunChat(automation.bot)
+              ? resultsPlace(automation.bot?.resultsTo)
+              : botName
+                ? t('automations.botTarget.resultsToNewChat', 'A new chat in {{name}}', {
+                    name: botName
+                  })
+                : resultsPlace(undefined)}
           </NativeChatCardFact>
           <NativeChatCardFact label={t('components.native-chat.automationSaved.agent', 'Agent')}>
             {automationAgentLabel(automation)}

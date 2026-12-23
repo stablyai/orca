@@ -216,7 +216,8 @@ export async function prepareAutomationLaunchSetup<
       translate(
         'automations.botTarget.newChatHostUpdateRequired',
         AUTOMATION_SHOW_RUN_CHAT_UPDATE_REQUIRED_MESSAGE
-      )
+      ),
+      { cacheConfirmation: false }
     )
   }
   const { launchSetupPatch, ...legacy } = input
