@@ -10,6 +10,7 @@ import {
   setRepoRefMaintenanceBusyProbe
 } from '../../git/refs/maintenance/local-repo-ref-maintenance'
 import { gitExecFileAsync } from '../../git/command-runner/git-exec-file'
+import { isMaxBufferOverflowError } from '../../git/command-runner/process-capture/max-buffer-overflow'
 import { setBoundedMapEntry } from './remote-fetch-cache'
 import { withRepositoryGitCause } from '../../git/repository-git-cause'
 import { probeExactCommitRef } from '../../git/worktrees/creation/worktree-base-ref-probe'
@@ -131,16 +132,21 @@ export class RuntimeRemoteFetchController {
         repoPath,
         gitOptions,
         { family: 'fetch', reason: 'remote-fetch', cache: 'miss' },
-        () =>
-          gitExecFileAsync(
-            report ? ['fetch', '--porcelain', '--verbose', remote] : ['fetch', remote],
-            {
-              ...(report ? { terminationBarrier: true, allowTruncatedOutput: true } : {}),
-              cwd: repoPath,
-              ...gitOptions,
-              timeout: REMOTE_FETCH_TIMEOUT_MS
+        async () => {
+          const options = { cwd: repoPath, ...gitOptions, timeout: REMOTE_FETCH_TIMEOUT_MS }
+          if (report) {
+            try {
+              return await gitExecFileAsync(['fetch', '--porcelain', '--verbose', remote], options)
+            } catch (error) {
+              // A verbose listing can exceed the capture limit even when the normal fetch fits.
+              if (!isMaxBufferOverflowError(error)) {
+                throw error
+              }
             }
-          )
+          }
+          await gitExecFileAsync(['fetch', remote], options)
+          return { stdout: '' }
+        }
       )
         .then(async ({ stdout }): Promise<RemoteFetchResult> => {
           const completedAt = Date.now()
