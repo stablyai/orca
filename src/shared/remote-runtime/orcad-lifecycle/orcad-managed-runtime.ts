@@ -182,7 +182,12 @@ export type OrcadManagedRuntimeStatus = {
   recovery:
     | {
         operation: 'activate'
-        phase: 'prepared' | 'incumbent-stopped' | 'snapshot-captured' | 'candidate-ready'
+        phase:
+          | 'prepared'
+          | 'stop-requested'
+          | 'incumbent-stopped'
+          | 'snapshot-captured'
+          | 'candidate-ready'
         version: string
         startedAt: string
       }

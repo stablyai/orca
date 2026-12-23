@@ -37,15 +37,21 @@ export async function readRecoveryCapsuleState(filePath: string): Promise<Recove
 
 export async function writeRecoveryFileDurable(
   filePath: string,
-  serialized: string
+  serialized: string,
+  mode: 'publish' | 'probe' = 'publish'
 ): Promise<void> {
-  await removeStaleDurableWriteTempFiles(filePath, { minimumAgeMs: STALE_WRITE_TEMP_FILE_AGE_MS })
+  if (mode === 'publish') {
+    await removeStaleDurableWriteTempFiles(filePath, { minimumAgeMs: STALE_WRITE_TEMP_FILE_AGE_MS })
+  }
   const tempPath = durableWriteTempPath(filePath)
   try {
     await writeTempFileDurable(tempPath, serialized, 0o600)
-    await renameDurable(tempPath, filePath)
+    if (mode === 'publish') {
+      await renameDurable(tempPath, filePath)
+    }
   } finally {
-    await rm(tempPath, { force: true }).catch(() => {})
+    const cleanup = rm(tempPath, { force: true })
+    await (mode === 'probe' ? cleanup : cleanup.catch(() => {}))
   }
 }
 

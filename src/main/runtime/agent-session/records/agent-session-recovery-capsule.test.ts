@@ -1,7 +1,8 @@
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import * as durable from '../../../filesystem/durable-file-write'
 import {
   marker,
   NOW,
@@ -52,6 +53,29 @@ async function fileFailure(overrides: Partial<AgentSessionResumeFailureInput> = 
 }
 
 describe('durable restart offers', () => {
+  it('refuses a failed write probe without publishing offers or changing existing ones', async () => {
+    await capsule.record([marker({ sessionId: 'existing' })], NOW)
+    const original = await readFile(filePath, 'utf8')
+    const probe = { probeWriteWhile: () => true }
+    expect(await capsule.canRecordForAutomaticContinuation([marker()], NOW, probe)).toBe(true)
+    expect(
+      await capsule.canRecordForAutomaticContinuation([marker()], NOW, {
+        probeWriteWhile: () => false
+      })
+    ).toBe(false)
+    expect(await readFile(filePath, 'utf8')).toBe(original)
+
+    const write = durable.writeTempFileDurable
+    vi.spyOn(durable, 'writeTempFileDurable').mockImplementation(async (...args) => {
+      await write(...args)
+      throw new Error('storage flush failed')
+    })
+    expect(await capsule.canRecordForAutomaticContinuation([marker()], NOW)).toBe(true)
+    expect(await capsule.canRecordForAutomaticContinuation([marker()], NOW, probe)).toBe(false)
+    expect(await readFile(filePath, 'utf8')).toBe(original)
+    expect(await readdir(directory)).toEqual([AGENT_SESSION_RECOVERY_CAPSULE_FILE])
+  })
+
   it('previews automatic recovery without publishing, replacing a reservation or ignoring unreadable state', async () => {
     expect(await capsule.canRecordForAutomaticContinuation([marker()], NOW)).toBe(true)
     expect(await capsule.list(NOW)).toEqual([])

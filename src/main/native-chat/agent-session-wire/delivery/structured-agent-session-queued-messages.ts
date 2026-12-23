@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { isAgentSessionProviderSwitchReleased } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
 import { structuredAgentSessionSendSwitchesAgent } from '../../../../shared/agent-session/requests/structured-agent-session-send-delivery'
 import { updateAllowsSend } from '../termination/structured-agent-session-update-admission'
 import { TerminalUpdateAdmissionClosedError } from '../../../runtime/terminal/stop/terminal-update-admission'
@@ -133,6 +134,7 @@ export class StructuredAgentSessionQueuedMessageDrain {
           try {
             const switchesAgent =
               !!card.targetSelection &&
+              (this.deps.isProviderSwitchReleased?.() ?? isAgentSessionProviderSwitchReleased()) &&
               structuredAgentSessionSendSwitchesAgent(
                 card.targetSelection.agent,
                 this.deps.getRecord(sessionId)?.provider

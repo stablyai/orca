@@ -45,7 +45,9 @@ export function refuseIncompleteRecount(
 ): OrcadUpdateDecision | null {
   if (
     (first.updateBlockingChats !== undefined || recounted.updateBlockingChats !== undefined) &&
-    ((recounted.admissionClosedUntil ?? 0) <= 0 || orcadUpdateChatBlockers(recounted) == null)
+    ((recounted.admissionClosedUntil ?? 0) <= 0 ||
+      orcadUpdateChatBlockers(recounted) == null ||
+      (first.updateBlockingChats === undefined && recounted.updateBlockingChats === 0))
   ) {
     return {
       action: 'defer',

@@ -98,7 +98,7 @@ export async function assessUpdateChats(
     })
   )
   if (restart.size) {
-    await checkRestartCandidates(host, restart, safe)
+    await checkRestartCandidates(host, restart, safe, releaseIdle)
   }
 
   // A child may have started, changed generation or lost its relay during another chat's check.
@@ -154,11 +154,13 @@ async function restartMarker(
 async function checkRestartCandidates(
   host: UpdateHost,
   restart: Map<string, RestartCheck>,
-  safe: Map<string, Check>
+  safe: Map<string, Check>,
+  stillFenced?: Check
 ): Promise<void> {
   const { sessions, deps, runtimeState, now } = host
   const markers = [...restart.values()].map(({ marker }) => marker)
-  if (!(await deps.recoveryCapsule?.canRecordForAutomaticContinuation(markers, now()))) {
+  const probe = stillFenced ? { probeWriteWhile: stillFenced } : undefined
+  if (!(await deps.recoveryCapsule?.canRecordForAutomaticContinuation(markers, now(), probe))) {
     return
   }
   const derive = createStructuredAgentSessionRestartCandidateReader({

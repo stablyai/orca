@@ -26,7 +26,8 @@ import {
   createRecoveryCapsuleLock,
   publishRecoveryCapsuleState,
   serializeRecoveryCapsule,
-  readRecoveryCapsuleState
+  readRecoveryCapsuleState,
+  writeRecoveryFileDurable
 } from './agent-session-recovery-capsule-file'
 import { prepareRecoveryRecord } from './agent-session-recovery-record'
 
@@ -64,10 +65,11 @@ export class AgentSessionRecoveryCapsule {
     })
   }
 
-  /** Dry-run the same merge and bounded serialization as shutdown without spending any offers. */
+  /** Only a fenced update probes storage. Offers stay private until quit confirms child exit. */
   canRecordForAutomaticContinuation(
     markers: readonly AgentSessionResumeMarker[],
-    now: number
+    now: number,
+    options?: { probeWriteWhile: () => boolean }
   ): Promise<boolean> {
     return this.withLock(async () => {
       const { records, dismissedAt, ledger } = await prepareRecoveryRecord(
@@ -83,10 +85,18 @@ export class AgentSessionRecoveryCapsule {
           entry.state === 'pending' ? [entry.marker] : []
         )
       )
-      serializeRecoveryCapsule(records, now, dismissedAt)
-      return markers.every(
+      const serialized = serializeRecoveryCapsule(records, now, dismissedAt)
+      const eligible = markers.every(
         (marker) => pending.has(marker) && automaticallyContinuable(ledger, marker, now)
       )
+      if (!eligible || !options) {
+        return eligible
+      }
+      if (!options.probeWriteWhile()) {
+        return false
+      }
+      await writeRecoveryFileDurable(this.filePath, serialized, 'probe')
+      return options.probeWriteWhile()
     }).catch(() => false)
   }
 
