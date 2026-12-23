@@ -87,8 +87,8 @@ it('records the breakdown without showing it, and a message sent meanwhile keeps
         { name: 'System prompt', tokens: 2930 },
         { name: 'Instruction files', tokens: 353 },
         { name: 'Messages', tokens: 983 },
-        { name: 'Autocompact buffer', tokens: 78643 },
-        { name: 'Free space', tokens: 441379 }
+        { id: 'autocompact_buffer', name: 'Autocompact buffer', tokens: 78643 },
+        { id: 'free_space', name: 'Free space', tokens: 441379 }
       ]
     }).slice(1, -1)
   )

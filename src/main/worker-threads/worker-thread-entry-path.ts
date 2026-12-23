@@ -1,4 +1,4 @@
-import { basename, dirname, isAbsolute, join } from 'node:path'
+import { basename, dirname, isAbsolute, join, posix, win32 } from 'node:path'
 import { getAppEnvironment, hasAppEnvironment } from '../../shared/app-lifecycle/app-environment'
 import {
   isBunAotExecutable,
@@ -7,6 +7,7 @@ import {
 } from '../../shared/runtime/bun-compiled-executable'
 
 declare const __ORCA_BUNDLED_AOT_WORKERS__: boolean | undefined
+declare const __ORCA_DESKTOP_AOT_CORE_WORKERS__: Readonly<Record<string, string>> | undefined
 
 /** Repo-relative `.js` paths bundled into desktop `orca-runtime` beside `Bun.main`. */
 export const BUNDLED_BUN_AOT_WORKER_ENTRIES: Readonly<Record<string, string>> = {
@@ -22,7 +23,11 @@ export const BUNDLED_BUN_AOT_WORKER_ENTRIES: Readonly<Record<string, string>> = 
   'workspace-space-scan-worker-entry.js':
     'src/main/workspaces/space-analysis/workspace-space-scan-worker-entry.js',
   'claude-conversation-fork-worker-entry.js':
-    'src/main/claude/transcripts/claude-conversation-fork-worker-entry.js'
+    'src/main/claude/transcripts/claude-conversation-fork-worker-entry.js',
+  // Only the dev `--core` build defines these; the shipped runtime does not contain the core.
+  ...(typeof __ORCA_DESKTOP_AOT_CORE_WORKERS__ === 'object'
+    ? __ORCA_DESKTOP_AOT_CORE_WORKERS__
+    : {})
 }
 
 function readBunMain(): string | undefined {
@@ -32,6 +37,9 @@ function readBunMain(): string | undefined {
   }
   return undefined
 }
+
+const BUN_VIRTUAL_ROOT_RE =
+  /^(\/\$bunfs\/root|(?:\\\\\?\\)?[A-Za-z]:[\\/](?:~BUN|\$bunfs)[\\/]root)(?:[\\/]|$)/i
 
 export function resolveBundledBunAotWorkerPath(
   entryFileName: string,
@@ -56,7 +64,11 @@ export function resolveBundledBunAotWorkerPath(
   if (!bunMain || !isBunVirtualPath(bunMain)) {
     return null
   }
-  return join(dirname(bunMain), relativePath)
+  // Under --compile --aot, Bun.main keeps its repo subpath while worker entries sit at the virtual root.
+  const virtualRoot = BUN_VIRTUAL_ROOT_RE.exec(bunMain)?.[1] ?? dirname(bunMain)
+  return bunMain.includes('\\')
+    ? win32.join(virtualRoot, relativePath)
+    : posix.join(virtualRoot, relativePath)
 }
 
 /** Keep this reachable from plain-Node entries; the build guard rejects Electron imports here. */
@@ -105,15 +117,18 @@ export function currentWorkerEntryLayout(moduleDir: string): WorkerEntryLayout {
 
 /**
  * Checkout root for dev-only helper lookups, or null. Never process.cwd(): a cloned repo could plant
- * native/... there. Only an unpackaged `<checkout>/out/main` bundle qualifies, so orcad installs and
- * app-less children of a packaged app (isPackaged is false without an AppEnvironment) get none.
+ * native/... there. Only an unpackaged `<checkout>/out/main` bundle or dev core build qualifies, so orcad
+ * installs and app-less children of a packaged app (isPackaged is false without an AppEnvironment) get none.
  */
 export function resolveDevCheckoutRoot(layout: WorkerEntryLayout): string | null {
   if (layout.isPackaged || /[\\/]app\.asar(\.unpacked)?([\\/]|$)/.test(layout.moduleDir)) {
     return null
   }
   const outDir = dirname(layout.moduleDir)
-  if (basename(layout.moduleDir) === 'main' && basename(outDir) === 'out') {
+  if (
+    ['main', 'desktop-bun-aot-core'].includes(basename(layout.moduleDir)) &&
+    basename(outDir) === 'out'
+  ) {
     return dirname(outDir)
   }
   // Unbundled source runs (Vitest/tsx) execute from `<checkout>/src/main/...`, never packaged installs.

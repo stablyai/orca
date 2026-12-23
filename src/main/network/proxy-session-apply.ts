@@ -18,13 +18,13 @@ import {
 } from './proxy-policy-resolution'
 
 // Only the read can time out. Native mutations must settle before the queue advances.
-async function probeProxy(session: ProxySession, url: string): Promise<string> {
+async function probeProxy(session: ProxySession, url: string): Promise<string | null> {
   let timer: ReturnType<typeof setTimeout> | undefined
   try {
     return await Promise.race([
       session.resolveProxy(url),
-      new Promise<never>((_, reject) => {
-        timer = setTimeout(() => reject(new Error('Proxy resolution timed out')), 3_000)
+      new Promise<null>((resolve) => {
+        timer = setTimeout(() => resolve(null), 3_000)
       })
     ])
   } finally {
@@ -146,7 +146,12 @@ export async function resolveAndApplySessionProxy(
   // Release our pin before probing or it would answer instead of system policy.
   await releaseSessionProxyPin(proxySession, state)
   assertProxySessionNotRetired(state)
-  if ((await probeProxy(proxySession, options.probeUrl ?? PROXY_PROBE_URL)) !== 'DIRECT') {
+  const route = await probeProxy(proxySession, options.probeUrl ?? PROXY_PROBE_URL)
+  // A stalled lookup leaves the session in system mode, where Chromium holds each request on it. An env proxy's precedence is unknown, so that stays closed.
+  if (route === null && envTarget) {
+    throw new Error('Proxy resolution timed out')
+  }
+  if (route !== 'DIRECT') {
     return { source: 'system' }
   }
   assertProxySessionNotRetired(state)
