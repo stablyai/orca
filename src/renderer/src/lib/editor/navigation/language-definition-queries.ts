@@ -79,6 +79,7 @@ export const RUST_DEFINITIONS = `
   (mod_item !body) @import
   (macro_invocation) @import
   (macro_definition) @import
+  (struct_item (field_declaration_list (field_declaration name: (field_identifier) @outline_name)))
 `
 
 export const JAVA_DEFINITIONS = `
@@ -108,6 +109,8 @@ export const CPP_DEFINITIONS = `
   (type_definition declarator: (type_identifier) @name)
   (alias_declaration name: (type_identifier) @name)
   (namespace_definition name: (namespace_identifier) @name)
+  (namespace_alias_definition name: (namespace_identifier) @name)
+  (concept_definition name: (identifier) @name)
   (preproc_def name: (identifier) @name)
   (preproc_function_def name: (identifier) @name)
   (field_declaration declarator: (field_identifier) @outline_name)
