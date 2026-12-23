@@ -3,7 +3,11 @@ import type {
   AgentJournalToolCallItem
 } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentJournalItemIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
-import type { NativeChatBlock } from '../../../../shared/native-chat/native-chat-types'
+import type {
+  NativeChatBlock,
+  NativeChatEditPatch
+} from '../../../../shared/native-chat/native-chat-types'
+import { MAX_EDIT_CHARS } from '../../../../shared/native-chat/tools/native-chat-edit-model'
 import { journalPayload } from '../../../native-chat/agent-session-journal/item-lifecycle/journal-payload-bounds'
 import { isClaudeInjectedUserMessage } from './claude-internal-message-content'
 import {
@@ -182,17 +186,23 @@ export function claudeThinkingText(envelope: ClaudeMessageEnvelope): string | nu
   return parts.length > 0 ? parts.join('\n') : null
 }
 
+// Both sides of the longest text a card reads; a longer patch would only weigh on the journal.
+const MAX_EDIT_PATCH_CHARS = 2 * MAX_EDIT_CHARS
+
 export function claudeToolBody(input: {
   tool: ClaudeToolUse
   result?: ClaudeToolResult
+  editPatch?: NativeChatEditPatch | null
 }): AgentJournalToolCallItem {
+  const { editPatch } = input
   return {
     kind: 'tool-call',
     name: input.tool.name,
     input: input.tool.input,
     callId: input.tool.id,
     state: input.result ? (input.result.failed ? 'failed' : 'completed') : 'running',
-    ...(input.result ? { output: journalPayload(input.result.output) } : {})
+    ...(input.result ? { output: journalPayload(input.result.output) } : {}),
+    ...(editPatch && JSON.stringify(editPatch).length <= MAX_EDIT_PATCH_CHARS ? { editPatch } : {})
   }
 }
 

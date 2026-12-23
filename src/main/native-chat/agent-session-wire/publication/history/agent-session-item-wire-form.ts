@@ -60,6 +60,11 @@ export function shortenedAgentJournalItem(
   }
   const budget = maxBytes - (jsonBytes({ ...item, body: null, shortened: true }) - jsonBytes(null))
   let body = shortenJsonStringsToFit(item.body, budget)
+  if (body === null && item.body.kind === 'tool-call' && item.body.editPatch) {
+    // Its many short rows cannot shrink; the call's own text still draws the edit.
+    const withoutPatch = { ...item, body: { ...item.body, editPatch: undefined } }
+    return shortenedAgentJournalItem(withoutPatch, maxBytes)
+  }
   if (body === null && item.body.kind === 'tool-call') {
     body = shortenJsonStringsToFit(
       { ...item.body, input: boundToolInput(item.body.input, JOURNAL_RUNNING_PREVIEW_LIMITS) },

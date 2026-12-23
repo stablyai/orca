@@ -8,3 +8,16 @@ export const toolMetadataFields = () => ({
   webSearchResults: z.array(z.object({ title: z.string(), url: z.string() })).optional(),
   outputImagePaths: z.array(z.string()).optional()
 })
+
+export const EditPatch = z.object({
+  filePath: z.string().optional(),
+  hunks: z.array(
+    z.object({
+      oldStart: z.number(),
+      oldLines: z.number(),
+      newStart: z.number(),
+      newLines: z.number(),
+      lines: z.array(z.string())
+    })
+  )
+})

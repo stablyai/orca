@@ -32,7 +32,7 @@ import { claudeLocalCommandReplyText } from '../../claude/transcripts/claude-loc
 const MAX_EDIT_PATCH_ROWS = MAX_EDIT_LINES + 1
 
 /** Render resolved result hunks; call-side snippet pairs cannot supply real file line numbers. */
-function claudeEditPatch(record: Record<string, unknown>): NativeChatEditPatch | null {
+export function claudeEditPatch(record: Record<string, unknown>): NativeChatEditPatch | null {
   const result = asRecord(record.toolUseResult)
   const raw = result?.structuredPatch
   if (!Array.isArray(raw) || raw.length === 0) {

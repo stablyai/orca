@@ -48,6 +48,7 @@ import type { ClaudeThreadGoal } from './claude-thread-goal'
 import { journalClaudeCompaction } from './claude-journal-compactions'
 import type { ClaudeMcpAppCapture } from '../mcp-apps/claude-mcp-apps'
 import { writeMcpAppRow } from '../../../native-chat/mcp-apps/mcp-app-row-write'
+import { claudeEditPatch } from '../../../native-chat/transcript-decoding/transcript-line-decoders-claude'
 import { writeClaudeUnseenToolResult } from './claude-unseen-tool-result'
 
 export type ClaudeMessageJournalContext = {
@@ -237,7 +238,12 @@ export function journalClaudeMessage(
     const seen = ctx.tools.get(result.toolUseId)
     const tool = seen ?? { id: result.toolUseId, name: 'tool', input: null }
     const resultIdentity = claudeToolIdentity(envelope.sessionId, result.toolUseId)
-    const resultBody = claudeToolBody({ tool, result })
+    // A replayed transcript row spells it `toolUseResult`.
+    const editPatch =
+      results.length === 1
+        ? claudeEditPatch({ toolUseResult: message.tool_use_result ?? message.toolUseResult })
+        : null
+    const resultBody = claudeToolBody({ tool, result, editPatch })
     const resultOptions = stamp(resultIdentity, resultBody)
     const written = { ...resultOptions, lifecycle: true }
     if (seen) {
