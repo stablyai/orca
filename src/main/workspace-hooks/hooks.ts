@@ -183,12 +183,7 @@ export async function runHook(
   const wslInfo = getHookWslContext(cwd, runtimeTarget)
 
   if (wslInfo) {
-    // WSL hooks need Linux paths for ORCA_* values, including Windows UNC paths.
-    const envVars = getSetupEnvVars(repo, cwd, options.identity)
-    const wslEnv: Record<string, string> = {}
-    for (const [key, value] of Object.entries(envVars)) {
-      wslEnv[key] = toLinuxPath(value)
-    }
+    const wslEnv = getSetupEnvVars(repo, cwd, options.identity, toLinuxPath)
     // Forward unattended Git flags to WSL; keep host askpass out of the guest.
     const guardedEnv = promptGuardShellEnv(wslEnv)
     const wslCli = wslHookOrcaCliEnv()

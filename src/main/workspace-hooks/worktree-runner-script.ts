@@ -22,11 +22,7 @@ import {
   getHookWslContext,
   type HookRuntimeTarget
 } from './hook-runtime-target'
-import {
-  SETUP_RUNNER_PATH_ENV_KEYS,
-  getSetupRunnerEnvVars,
-  type HookWorkspaceIdentity
-} from './setup-hook-env-vars'
+import { getSetupRunnerEnvVars, type HookWorkspaceIdentity } from './setup-hook-env-vars'
 import { ignoreFolderSetupRunners, newFolderSetupRunnerPath } from './folder-setup-runner-files'
 import { isFolderRepo } from '../../shared/repository/repo-kind'
 import { buildPosixRunnerScript, buildWindowsRunnerScript } from './setup-runner-script-text'
@@ -98,7 +94,6 @@ async function createWorktreeRunnerScript(args: {
     setupShell,
     identity
   } = args
-  const envVars = getSetupRunnerEnvVars(repo, worktreePath, identity)
   const wslWorktree = isWslPath(worktreePath) || Boolean(runtimeTarget?.wslDistro)
   const nativeWindowsWorktree = process.platform === 'win32' && !wslWorktree
   // Preserve existing Windows cmd script syntax; only a shebang opts into bash, regardless of terminal preference.
@@ -138,24 +133,15 @@ async function createWorktreeRunnerScript(args: {
     }
   }
 
-  // WSL bash needs Linux spellings for environment paths.
-  if (wslWorktree) {
-    for (const key of Object.keys(envVars)) {
-      envVars[key] = toLinuxPath(envVars[key])
-    }
-  } else if (nativeWindowsWorktree && runnerShell.family === 'posix') {
-    // Convert only path-valued variables to the /c/... form Git Bash uses.
-    for (const key of SETUP_RUNNER_PATH_ENV_KEYS) {
-      const value = envVars[key]
-      if (value) {
-        envVars[key] = nativeWindowsPathToPosixShellPath(value)
-      }
-    }
-  }
+  const toShellPath = wslWorktree
+    ? toLinuxPath
+    : nativeWindowsWorktree && runnerShell.family === 'posix'
+      ? nativeWindowsPathToPosixShellPath
+      : undefined
 
   return {
     runnerScriptPath,
-    envVars,
+    envVars: getSetupRunnerEnvVars(repo, worktreePath, identity, toShellPath),
     // Preserve the typing shell so launch can translate WSL paths and quote for the native terminal.
     ...(launchShell ? { shell: launchShell } : {}),
     ...(waitForAgentStartup === true ? { waitForAgentStartup: true } : {})
