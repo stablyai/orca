@@ -28,6 +28,7 @@ import { useNotionSprintCounts } from './use-notion-sprint-counts'
 import { QUIBO_SHELL_THEME_VARS, type QuiboComputerOption } from './quibo-shell-types'
 import { formatComputerName, QuiboTopBar } from './QuiboTopBar'
 import { useQuiboAddOrganisation } from './use-quibo-add-organisation'
+import { useQuiboAgentScope } from './use-quibo-agent-scope'
 import { useQuiboAttention } from './use-quibo-attention'
 import { useQuiboCloudSessions } from './use-quibo-cloud-sessions'
 import { useQuiboComputerSessions } from './use-quibo-computer-sessions'
@@ -80,13 +81,10 @@ export function QuiboShell({
   )
   const {
     sessions,
-    tabs: sessionTabs,
+    tabs: unplacedTabs,
     readings: sessionsReadings,
     retry: retrySessions
   } = useQuiboComputerSessions(state, repos ?? NO_REPOS, waitingSlugs)
-  const waitingSessionsCount = sessionTabs.filter((tab) => tab.waiting).length
-  const runningSessionsCount = sessionTabs.filter((tab) => tab.live && !tab.waiting).length
-
   const orgApps = useQuiboOrgApps(
     state,
     repos ?? NO_REPOS,
@@ -120,8 +118,6 @@ export function QuiboShell({
     appStoreActions.openModal('add-repo')
   }, [setSection])
 
-  const runningSessionsForHome = useQuiboHomeSessions(state, sessionTabs, handleSelectSession)
-
   const drawer = useQuiboTicketDrawer({
     computerId: state.activeComputer.id,
     orgName: state.activeOrg?.name ?? null,
@@ -131,6 +127,33 @@ export function QuiboShell({
     state.computers,
     agentsVisible || state.section === 'factory' || drawer.opened !== null
   )
+  const orgNotion = useQuiboOrgNotion(
+    state.target,
+    state.activeOrg,
+    state.snapshot,
+    state.lastSyncedAt
+  )
+  const notionConnected = orgNotion.organisationId
+    ? Boolean(orgNotion.status?.connected)
+    : Boolean(state.snapshot?.notionConnected)
+  const { counts: sprintCounts, cardTitles } = useNotionSprintCounts(
+    state.target,
+    orgNotion,
+    state.lastSyncedAt
+  )
+
+  const { sessionTabs, cloudSessions: placedCloudSessions } = useQuiboAgentScope(
+    state,
+    unplacedTabs,
+    cloudSessions,
+    cardTitles
+  )
+  const ownTabs = useMemo(() => sessionTabs.filter(({ owner }) => owner === 'org'), [sessionTabs])
+  const waitingSessionsCount = ownTabs.filter((tab) => tab.waiting).length
+  const runningSessionsCount = ownTabs.filter((tab) => tab.live && !tab.waiting).length
+
+  const runningSessionsForHome = useQuiboHomeSessions(state, ownTabs, handleSelectSession)
+
   // Why: readiness marker for the CDP smoke; busy until the active org's snapshot has loaded.
   const orgDataBusy =
     !state.orgsError && (state.orgsLoading || (Boolean(state.activeOrg) && !state.snapshot))
@@ -160,17 +183,6 @@ export function QuiboShell({
     state.activeOrg?.waitingAgentsCount ?? 0,
     waitingSessionsCount
   )
-
-  const orgNotion = useQuiboOrgNotion(
-    state.target,
-    state.activeOrg,
-    state.snapshot,
-    state.lastSyncedAt
-  )
-  const notionConnected = orgNotion.organisationId
-    ? Boolean(orgNotion.status?.connected)
-    : Boolean(state.snapshot?.notionConnected)
-  const sprintCounts = useNotionSprintCounts(state.target, orgNotion, state.lastSyncedAt)
 
   const { attention, factoryRequest, needsYouRequest, openFactory, openItem } = useQuiboAttention(
     state,
@@ -318,6 +330,10 @@ export function QuiboShell({
               sessionsReadings={sessionsReadings}
               onRetrySessions={retrySessions}
               cloudSessions={cloudSessions}
+              placedCloudSessions={placedCloudSessions}
+              cardTitles={cardTitles}
+              runningAgentsCount={runningAgentsCount}
+              waitingAgentsCount={waitingAgentsCount}
               onOpenCloudSession={openCloudSession}
               onTeleport={handleTeleport}
               onSelectComputer={state.selectComputer}

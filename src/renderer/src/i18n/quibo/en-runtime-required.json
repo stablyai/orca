@@ -443,8 +443,18 @@
       "agents": {
         "agentCount_one": "{{count}} agent",
         "agentCount_other": "{{count}} agents",
+        "cloudCount_one": "{{count}} unfinished cloud session",
+        "cloudCount_other": "{{count}} unfinished cloud sessions",
+        "computerCloudAll_one": "{{count}} unfinished cloud session in all organisations",
+        "computerCloudAll_other": "{{count}} unfinished cloud sessions in all organisations",
         "computerCloud_one": "{{count}} cloud session",
-        "computerCloud_other": "{{count}} cloud sessions"
+        "computerCloud_other": "{{count}} cloud sessions",
+        "runningCount_one": "{{count}} agent running",
+        "runningCount_other": "{{count}} agents running",
+        "sessionCount_one": "{{count}} session",
+        "sessionCount_other": "{{count}} sessions",
+        "ticketCount_one": "{{count}} ticket",
+        "ticketCount_other": "{{count}} tickets"
       },
       "computers": {
         "count_one": "{{count}} computer",

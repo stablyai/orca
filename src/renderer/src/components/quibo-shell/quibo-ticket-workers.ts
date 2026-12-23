@@ -10,6 +10,7 @@ import type {
 } from '../../../../shared/quibo/control-room-types'
 import { claimWaits } from '../../../../shared/quibo/waiting-agents'
 import type { QuiboSessionTab } from './QuiboAgentsView'
+import { isEngineCardId, isFinishedCloudSession, type QuiboAgentOwner } from './quibo-agent-owner'
 import { sourceCardId } from './quibo-pipeline-rows'
 import { ticketForSession } from './quibo-session-ticket'
 import type { QuiboComputerOption } from './quibo-shell-types'
@@ -25,6 +26,7 @@ export type QuiboWorkerReading = {
 export type QuiboComputerCloudSession = {
   computer: QuiboComputerOption
   session: QuiboCloudSession
+  owner: QuiboAgentOwner
 }
 
 export type QuiboTicketWorker = {
@@ -33,6 +35,8 @@ export type QuiboTicketWorker = {
   place: 'local' | 'cloud' | null
   computerName: string
   waiting: boolean
+  /** Nothing tells which organisation it works for. */
+  ownerUnknown: boolean
   claim: QuiboAgentClaim | null
   session: QuiboSessionTab | null
   cloud: QuiboComputerCloudSession | null
@@ -43,6 +47,8 @@ export type QuiboTicketGroup = {
   id: string
   /** Null for a ticket named by an agent that the engine did not list. */
   ticket: QuiboEngineTicket | null
+  /** From the engine, or else from the source card. */
+  title: string | null
   waiting: boolean
   /** Empty when the engine runs the ticket without saying which agent has it. */
   workers: QuiboTicketWorker[]
@@ -52,10 +58,9 @@ type WorkerSources = {
   readings: readonly QuiboWorkerReading[]
   sessions: readonly QuiboSessionTab[]
   cloudSessions: readonly QuiboComputerCloudSession[]
+  /** Titles of the organisation's source cards, for tickets the engine does not list. */
+  cardTitles: readonly string[]
 }
-
-/** Engine card ids (T-5) repeat across organisations; ids of source cards do not. */
-const isEngineCardId = (id: string): boolean => /^T-\d+$/i.test(id)
 
 type KnownTicket = { ticket: QuiboEngineTicket; computerId: string; onlyThisOrg: boolean }
 
@@ -86,8 +91,16 @@ function sessionTicket(
   return byCard ?? bySource?.ticket ?? null
 }
 
-/** Every agent of the selected organisation's tickets, by ticket; agents without one come apart. */
-export function groupTicketWorkers({ readings, sessions, cloudSessions }: WorkerSources): {
+/**
+ * Every agent of the selected organisation's tickets, by ticket. Agents without one come apart, as do
+ * those whose organisation is unknown. Another organisation's agents and finished sessions are left out.
+ */
+export function groupTicketWorkers({
+  readings,
+  sessions,
+  cloudSessions,
+  cardTitles
+}: WorkerSources): {
   groups: QuiboTicketGroup[]
   withoutTicket: QuiboTicketWorker[]
 } {
@@ -100,7 +113,9 @@ export function groupTicketWorkers({ readings, sessions, cloudSessions }: Worker
     }
   }
   const groupOf = (key: string, id: string, ticket: QuiboEngineTicket | null): QuiboTicketGroup => {
-    const group = groups.get(key) ?? { key, id, ticket, waiting: false, workers: [] }
+    const title =
+      ticket?.title ?? cardTitles.find((card) => sourceCardId(card) === id.toUpperCase()) ?? null
+    const group = groups.get(key) ?? { key, id, ticket, title, waiting: false, workers: [] }
     groups.set(key, group)
     return group
   }
@@ -121,6 +136,7 @@ export function groupTicketWorkers({ readings, sessions, cloudSessions }: Worker
         place: kind ? (kind === 'cloud' ? 'cloud' : 'local') : null,
         computerName: claim.machineName,
         waiting: claimWaits(claim.status),
+        ownerUnknown: false,
         claim,
         session: null,
         cloud: null
@@ -134,7 +150,11 @@ export function groupTicketWorkers({ readings, sessions, cloudSessions }: Worker
   }
 
   for (const session of sessions) {
-    const ticket = sessionTicket(session, known)
+    if (session.owner === 'other') {
+      continue
+    }
+    const ownerUnknown = session.owner === 'unknown'
+    const ticket = ownerUnknown ? null : sessionTicket(session, known)
     const engine = session.ticketSlug ? parseEngineWorkspace(`quibo-${session.ticketSlug}`) : null
     // The claim's agent works in the workspace the engine made for it.
     const claimWorker =
@@ -153,13 +173,14 @@ export function groupTicketWorkers({ readings, sessions, cloudSessions }: Worker
       place: 'local',
       computerName: session.computerName,
       waiting: session.waiting,
+      ownerUnknown,
       claim: null,
       session,
       cloud: null
     }
     if (ticket) {
       groupOf(ticket.id, ticket.cardId, ticket).workers.push(worker)
-    } else if (engine) {
+    } else if (engine && !ownerUnknown) {
       groupOf(engine.slug, engine.ticketId, null).workers.push(worker)
     } else {
       withoutTicket.push(worker)
@@ -167,26 +188,28 @@ export function groupTicketWorkers({ readings, sessions, cloudSessions }: Worker
   }
 
   for (const cloud of cloudSessions) {
-    const { computer, session } = cloud
+    const { computer, session, owner } = cloud
+    if (owner === 'other' || isFinishedCloudSession(session.status)) {
+      continue
+    }
     const worker: QuiboTicketWorker = {
       key: `cloud:${computer.id}:${session.id}`,
       place: 'cloud',
       computerName: computer.label,
       waiting: false,
+      ownerUnknown: owner === 'unknown',
       claim: null,
       session: null,
       cloud
     }
     const id = session.ticket?.trim().toUpperCase()
-    if (!id) {
+    if (!id || worker.ownerUnknown) {
       withoutTicket.push(worker)
       continue
     }
     const ticket = isEngineCardId(id)
-      ? known.find(
-          (entry) =>
-            entry.onlyThisOrg && entry.computerId === computer.id && namesCard(entry.ticket, id)
-        )?.ticket
+      ? known.find((entry) => entry.computerId === computer.id && namesCard(entry.ticket, id))
+          ?.ticket
       : known.find((entry) => namesCard(entry.ticket, id))?.ticket
     const key = ticket?.id ?? (isEngineCardId(id) ? `${computer.id}:${id}` : id)
     groupOf(key, ticket?.cardId ?? id, ticket ?? null).workers.push(worker)

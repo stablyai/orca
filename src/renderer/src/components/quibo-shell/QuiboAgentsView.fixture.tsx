@@ -158,13 +158,28 @@ const cloudSessions: ViewProps['cloudSessions'] = {
     {
       ...session,
       id: 'session_01SampleBranchOnly',
-      ticket: null,
+      ticket: 'Q-210',
       status: 'branch',
       branch: 'claude/search-index-d4e5f6',
       prNumber: null
+    },
+    {
+      ...session,
+      id: 'session_01SampleMerged',
+      ticket: 'Q-198',
+      status: 'merged',
+      branch: 'claude/old-banner-a7b8c9',
+      prNumber: 40
     }
   ]
 }
+const placedCloudSessions: ViewProps['placedCloudSessions'] = cloudSessions.builder.map(
+  (entry) => ({
+    computer: fleet[2].computer,
+    session: entry,
+    owner: entry.ticket === 'T-105' ? 'unknown' : 'org'
+  })
+)
 
 const tab = (
   id: string,
@@ -180,6 +195,7 @@ const tab = (
   ticketSlug: null,
   computerId: 'builder',
   computerName: 'Builder',
+  owner: 'org',
   ...overrides
 })
 const SESSIONS = [
@@ -262,6 +278,10 @@ function view(
           fleet={fleet}
           sessionTabs={SESSIONS}
           cloudSessions={cloudSessions}
+          placedCloudSessions={placedCloudSessions}
+          cardTitles={['Q-210: Rebuild the search index']}
+          runningAgentsCount={2}
+          waitingAgentsCount={1}
           visible
           sessionOpen={false}
           onShowSession={none}
@@ -300,7 +320,15 @@ export const sessionsUnread = view({
   ]
 })
 export const nothingYet = view(
-  { activeComputer: fleet[0].computer, activeOrg: null, sessionTabs: [], fleet: fleet.slice(0, 1) },
+  {
+    activeComputer: fleet[0].computer,
+    activeOrg: null,
+    sessionTabs: [],
+    fleet: fleet.slice(0, 1),
+    placedCloudSessions: [],
+    runningAgentsCount: 0,
+    waitingAgentsCount: 0
+  },
   { bots: [] }
 )
 export const engineOffline = view(
@@ -308,6 +336,9 @@ export const engineOffline = view(
     activeComputer: fleet[2].computer,
     sessionTabs: [],
     cloudSessions: {},
+    placedCloudSessions: [],
+    runningAgentsCount: 0,
+    waitingAgentsCount: 0,
     snapshot: fleet[2].snapshot && { ...fleet[2].snapshot, online: false, claims: [], tickets: [] }
   },
   { bots: [] }

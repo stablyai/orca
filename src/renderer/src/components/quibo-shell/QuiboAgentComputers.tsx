@@ -2,6 +2,7 @@ import type React from 'react'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { claimWaits } from '../../../../shared/quibo/waiting-agents'
+import { isFinishedCloudSession } from './quibo-agent-owner'
 import { QuiboAgentWaitingBadge } from './QuiboAgentWaitingBadge'
 import { QuiboAgentsSection } from './QuiboAgentsSection'
 import {
@@ -43,7 +44,9 @@ export function QuiboAgentComputers({
           const { computer, health, orgs, snapshot } = entry
           const claims = snapshot?.claims ?? []
           const waiting = claims.filter((claim) => claimWaits(claim.status)).length
-          const cloud = cloudSessions[computer.id]?.length ?? 0
+          const cloud = (cloudSessions[computer.id] ?? []).filter(
+            ({ status }) => !isFinishedCloudSession(status)
+          ).length
           const connected = computer.connection === 'connected'
           const facts = [
             computerEngineLabel(
@@ -64,10 +67,14 @@ export function QuiboAgentComputers({
                 })
               : null,
             cloud > 0
-              ? t('quibo.shell.agents.computerCloud', '{{count}} cloud sessions', {
-                  count: cloud,
-                  defaultValue_one: '{{count}} cloud session'
-                })
+              ? t(
+                  'quibo.shell.agents.computerCloudAll',
+                  '{{count}} unfinished cloud sessions in all organisations',
+                  {
+                    count: cloud,
+                    defaultValue_one: '{{count}} unfinished cloud session in all organisations'
+                  }
+                )
               : null
           ].filter(Boolean)
           const selected = computer.id === activeComputerId

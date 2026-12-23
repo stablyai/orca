@@ -14,6 +14,7 @@ import {
 import { getFolderWorkspaceHostId } from '../../../../shared/folder-workspaces/folder-workspace-host-id'
 import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
 import type { ProjectGroup } from '../../../../shared/project/groups/project-group-types'
+import type { GitRemoteIdentity } from '../../../../shared/git/remotes/git-remote-identity'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { splitWorktreeIdForFilesystem } from '../../../../shared/worktree/id'
@@ -30,6 +31,10 @@ export type QuiboComputerSession = {
   project: string
   live: boolean
   ticketSlug: string | null
+  /** The repository's own folder, or the folder workspace's. */
+  path: string
+  /** Null for a folder, or when the remote is not known. */
+  remote: GitRemoteIdentity | null
 }
 
 export type QuiboSessionSources = {
@@ -95,7 +100,7 @@ export function collectComputerSessions(
   const add = (
     id: string,
     hostId: ExecutionHostId,
-    session: Pick<QuiboComputerSession, 'label' | 'project' | 'ticketSlug'>
+    session: Pick<QuiboComputerSession, 'label' | 'project' | 'ticketSlug' | 'path' | 'remote'>
   ): void => {
     if (inScope(hostId) && !sessions.has(id)) {
       const computerId = computerIdOfHost(hostId)
@@ -107,7 +112,9 @@ export function collectComputerSessions(
       add(worktree.id, getWorktreeExecutionHostId(worktree, repo), {
         label: worktree.displayName || repo.displayName,
         project: repo.displayName,
-        ticketSlug: sessionTicketSlug(worktree)
+        ticketSlug: sessionTicketSlug(worktree),
+        path: repo.path,
+        remote: repo.gitRemoteIdentity ?? null
       })
     const listed = selectWorktreesByRepo(sources)[repo.id] ?? []
     listed.filter(({ isArchived }) => !isArchived).forEach(addWorktree)
@@ -122,7 +129,9 @@ export function collectComputerSessions(
       add(id, getFolderWorkspaceHostId(workspace, sources.projectGroups), {
         label: workspace.name || lastFolder(workspace.folderPath),
         project: group?.name ?? lastFolder(workspace.folderPath),
-        ticketSlug: sessionTicketSlug({ path: workspace.folderPath, branch: '' })
+        ticketSlug: sessionTicketSlug({ path: workspace.folderPath, branch: '' }),
+        path: workspace.folderPath,
+        remote: null
       })
     }
   }
@@ -134,7 +143,9 @@ export function collectComputerSessions(
       add(id, getWorktreeExecutionHostId({}, owners[0]), {
         label: lastFolder(parsed.worktreePath),
         project: owners[0].displayName,
-        ticketSlug: sessionTicketSlug({ path: parsed.worktreePath, branch: '' })
+        ticketSlug: sessionTicketSlug({ path: parsed.worktreePath, branch: '' }),
+        path: owners[0].path,
+        remote: owners[0].gitRemoteIdentity ?? null
       })
     }
   }

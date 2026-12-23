@@ -89,6 +89,7 @@ export function QuiboAgentSession({
               <button
                 key={tab.id}
                 type="button"
+                data-agent-owner={tab.owner}
                 data-agent-live={tab.live || undefined}
                 data-agent-waiting={tab.waiting || undefined}
                 onClick={() => onSelectSession(tab.id)}

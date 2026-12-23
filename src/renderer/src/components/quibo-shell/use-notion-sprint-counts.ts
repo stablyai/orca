@@ -9,7 +9,7 @@ export function useNotionSprintCounts(
   target: RuntimeClientTarget,
   { organisationId, showsTasks }: QuiboOrgNotion,
   lastSyncedAt: number | null
-): QuiboSprintCounts | null {
+): { counts: QuiboSprintCounts | null; cardTitles: readonly string[] } {
   const homeNotion = useNotionTaskList(target, null, '', { organisationId, enabled: showsTasks })
   const { loadMore } = homeNotion
   const reload = useEffectEvent(() => homeNotion.reload())
@@ -43,10 +43,12 @@ export function useNotionSprintCounts(
     loadMore
   ])
 
-  return useMemo<QuiboSprintCounts | null>(() => {
+  const cardTitles = useMemo(() => homeNotion.tasks.map(({ title }) => title), [homeNotion.tasks])
+  const counts = useMemo<QuiboSprintCounts | null>(() => {
     if (homeNotion.unmapped || homeNotion.error || homeNotion.tasks.length === 0) {
       return null
     }
     return countSprintTasks(homeNotion.tasks)
   }, [homeNotion.unmapped, homeNotion.error, homeNotion.tasks])
+  return { counts, cardTitles }
 }

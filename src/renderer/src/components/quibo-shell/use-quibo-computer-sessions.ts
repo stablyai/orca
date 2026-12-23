@@ -12,6 +12,7 @@ import {
   type ExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
 import type { Repo } from '../../../../shared/repository/repo-types'
+import type { QuiboAgentWork } from './quibo-agent-owner'
 import type { QuiboSessionTab } from './QuiboAgentsView'
 import {
   collectComputerSessions,
@@ -22,15 +23,19 @@ import {
   type QuiboSessionsReading
 } from './quibo-computer-sessions'
 import { isHomeFolderRepo, reposOnComputer } from './quibo-org-apps'
+import { sourceCardId } from './quibo-pipeline-rows'
 import { useQuiboBotHomes } from './use-quibo-bot-homes'
 import type { QuiboShellState } from './use-quibo-shell-state'
 
 /** A list that has not arrived by then reads as failed: Orca only logs the error. */
 const LOADING_LIMIT_MS = 20_000
 
+/** A tab with what tells whose it is. */
+export type QuiboUnplacedSessionTab = Omit<QuiboSessionTab, 'owner'> & { work: QuiboAgentWork }
+
 export type QuiboComputerSessions = {
   sessions: readonly QuiboComputerSession[]
-  tabs: readonly QuiboSessionTab[]
+  tabs: readonly QuiboUnplacedSessionTab[]
   /** What could not be read, or not yet; empty when the list is complete. */
   readings: readonly QuiboSessionsReading[]
   retry: () => void
@@ -159,22 +164,35 @@ export function useQuiboComputerSessions(
     liveWorkspaceIds
   ])
 
-  const tabs = useMemo<QuiboSessionTab[]>(
+  const tabs = useMemo<QuiboUnplacedSessionTab[]>(
     () =>
-      sessions.map(({ id, hostId, computerId, label, project, live, ticketSlug }) => ({
-        id,
-        computerId,
-        computerName:
-          (parseExecutionHostId(hostId)?.kind === 'ssh'
-            ? null
-            : computers.find((computer) => computer.id === computerId)?.label) ?? hostLabel(hostId),
-        label,
-        subtitle: isHomeFolderRepo(project) ? t('quibo.shell.nav.home', 'Home') : project,
-        active: id === activeWorktreeId,
-        live,
-        waiting: ticketSlug !== null && waitingSlugs.has(ticketSlug),
-        ticketSlug
-      })),
+      sessions.map(
+        ({ id, hostId, computerId, label, project, live, ticketSlug, path, remote }) => ({
+          id,
+          computerId,
+          computerName:
+            (parseExecutionHostId(hostId)?.kind === 'ssh'
+              ? null
+              : computers.find((computer) => computer.id === computerId)?.label) ??
+            hostLabel(hostId),
+          label,
+          subtitle: isHomeFolderRepo(project) ? t('quibo.shell.nav.home', 'Home') : project,
+          active: id === activeWorktreeId,
+          live,
+          waiting: ticketSlug !== null && waitingSlugs.has(ticketSlug),
+          ticketSlug,
+          work: {
+            id,
+            computerId,
+            // An SSH server's folders are not the engine computer's.
+            path: parseExecutionHostId(hostId)?.kind === 'ssh' ? null : path,
+            remoteUrl: remote?.remoteUrl ?? null,
+            remoteIsUpstream: remote?.remoteName === 'upstream',
+            ticketId: sourceCardId(label),
+            ticketSlug
+          }
+        })
+      ),
     [sessions, computers, hostLabel, activeWorktreeId, waitingSlugs, t]
   )
 

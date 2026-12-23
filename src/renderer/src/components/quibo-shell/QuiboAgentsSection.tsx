@@ -10,7 +10,7 @@ export function QuiboAgentsSection({
 }: {
   testId: string
   title: string
-  count?: number
+  count?: React.ReactNode
   action?: React.ReactNode
   children: React.ReactNode
 }): React.JSX.Element {

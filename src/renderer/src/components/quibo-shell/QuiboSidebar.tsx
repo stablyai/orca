@@ -112,6 +112,10 @@ export function QuiboSidebar({
             {agentsCount > 0 ? (
               <span
                 data-testid="quibo-sidebar-agents-running"
+                title={t('quibo.shell.agents.runningCount', '{{count}} agents running', {
+                  count: agentsCount,
+                  defaultValue_one: '{{count}} agent running'
+                })}
                 className="inline-flex h-[18px] items-center gap-1 rounded-full border border-[#34d399]/30 bg-[#34d399]/15 px-1.5 font-mono text-[11px] font-medium text-[#34d399]"
               >
                 <span className="size-1.5 rounded-full bg-[#34d399]" />

@@ -79,6 +79,8 @@ function WorkerRow({
     session && role ? role : null,
     session?.subtitle ?? cloud?.session.projectPath.split(/[\\/]/).findLast(Boolean) ?? null,
     worker.computerName,
+    worker.ownerUnknown ? t('quibo.shell.agents.ownerUnknown', 'Organisation not known') : null,
+    worker.ownerUnknown ? cloud?.session.ticket : null,
     cloud && !cloud.session.branch ? t('quibo.shell.cloud.noBranch', 'No branch found') : null
   ].filter(Boolean)
   return (
@@ -175,7 +177,8 @@ function TicketRow({
   const places = (['local', 'cloud'] as const).filter((place) =>
     workers.some((worker) => worker.place === place)
   )
-  const agentCount = workers.filter(isAtWork).length
+  const cloudCount = workers.filter(({ cloud }) => cloud).length
+  const agentCount = workers.filter(isAtWork).length - cloudCount
   const waitingCount = workers.filter((worker) => worker.waiting).length
   return (
     <Collapsible asChild>
@@ -184,8 +187,11 @@ function TicketRow({
           <span className="flex min-w-0 flex-1 items-center gap-2.5 px-3.5 py-0.5 font-normal">
             <ChevronRight className="size-4 shrink-0 text-muted-foreground transition-transform group-data-[state=open]:rotate-90 motion-reduce:transition-none" />
             <span className="shrink-0 font-mono text-xs text-muted-foreground">{group.id}</span>
-            <span className="min-w-0 flex-1 truncate text-[13px] font-medium" title={ticket?.title}>
-              {ticket?.title ?? workers.find(({ session }) => session)?.session?.label ?? (
+            <span
+              className="min-w-0 flex-1 truncate text-[13px] font-medium"
+              title={group.title ?? undefined}
+            >
+              {group.title ?? workers.find(({ session }) => session)?.session?.label ?? (
                 <span className="font-normal text-muted-foreground">
                   {t('quibo.shell.agents.ticketNotListed', 'Not in the engine’s ticket list')}
                 </span>
@@ -204,12 +210,24 @@ function TicketRow({
               </span>
             ) : null}
             <span className="shrink-0 text-xs text-muted-foreground tabular-nums max-sm:hidden">
-              {agentCount === 0 && workers.length > 0
+              {agentCount + cloudCount === 0 && workers.length > 0
                 ? t('quibo.shell.agents.noTerminalRunning', 'No terminal running')
-                : t('quibo.shell.agents.agentCount', '{{count}} agents', {
-                    count: agentCount,
-                    defaultValue_one: '{{count}} agent'
-                  })}
+                : [
+                    agentCount > 0 || cloudCount === 0
+                      ? t('quibo.shell.agents.agentCount', '{{count}} agents', {
+                          count: agentCount,
+                          defaultValue_one: '{{count}} agent'
+                        })
+                      : null,
+                    cloudCount > 0
+                      ? t('quibo.shell.agents.computerCloud', '{{count}} cloud sessions', {
+                          count: cloudCount,
+                          defaultValue_one: '{{count}} cloud session'
+                        })
+                      : null
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')}
             </span>
           </span>
         </CollapsibleTrigger>
@@ -259,13 +277,24 @@ export function QuiboTicketWorkers({
 } & QuiboWorkerActions): React.JSX.Element {
   const t = useTranslate()
   const unread = computers.filter((computer) => readProblem(computer) === 'unread')
+  const ticketCount = groups.filter(
+    ({ workers }) => !workers.length || workers.some(isAtWork)
+  ).length
+  const sessionCount = withoutTicket.filter(isAtWork).length
   const loading = computers.some((computer) => readProblem(computer) === 'loading')
   return (
     <>
       <QuiboAgentsSection
         testId="quibo-ticket-workers"
         title={t('quibo.shell.agents.onTickets', 'Working on tickets')}
-        count={groups.filter(({ workers }) => !workers.length || workers.some(isAtWork)).length}
+        count={
+          ticketCount > 0
+            ? t('quibo.shell.agents.ticketCount', '{{count}} tickets', {
+                count: ticketCount,
+                defaultValue_one: '{{count}} ticket'
+              })
+            : null
+        }
         action={action}
       >
         {unread.length > 0 ? (
@@ -302,7 +331,14 @@ export function QuiboTicketWorkers({
         <QuiboAgentsSection
           testId="quibo-workers-without-ticket"
           title={t('quibo.shell.agents.withoutTicket', 'Without a ticket')}
-          count={withoutTicket.filter(isAtWork).length}
+          count={
+            sessionCount > 0
+              ? t('quibo.shell.agents.sessionCount', '{{count}} sessions', {
+                  count: sessionCount,
+                  defaultValue_one: '{{count}} session'
+                })
+              : null
+          }
         >
           <div className="overflow-hidden rounded-lg border border-border bg-card">
             <WorkerList workers={withoutTicket} {...actions} />

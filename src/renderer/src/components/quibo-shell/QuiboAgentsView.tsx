@@ -8,6 +8,7 @@ import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { botOfHomeWorkspace } from '../../../../shared/bots/bot-homes'
 import type { QuiboCloudSession } from '../../../../shared/quibo/cloud-session'
 import type { QuiboOrgSnapshot, QuiboOrgSummary } from '../../../../shared/quibo/control-room-types'
+import type { QuiboAgentOwner } from './quibo-agent-owner'
 import { QuiboAgentComputers } from './QuiboAgentComputers'
 import { QuiboAgentSession } from './QuiboAgentSession'
 import { QuiboStandingAgents } from './QuiboStandingAgents'
@@ -16,7 +17,7 @@ import type { QuiboSessionsReading } from './quibo-computer-sessions'
 import { QuiboSessionsNotice } from './QuiboSessionsNotice'
 import { pipelineComputers } from './quibo-pipeline-computers'
 import type { QuiboComputerOption, QuiboMachineOverview, QuiboSectionId } from './quibo-shell-types'
-import { groupTicketWorkers } from './quibo-ticket-workers'
+import { groupTicketWorkers, type QuiboComputerCloudSession } from './quibo-ticket-workers'
 import type { QuiboCloudSessionsByComputer } from './use-quibo-cloud-sessions'
 
 export type QuiboSessionTab = {
@@ -29,6 +30,7 @@ export type QuiboSessionTab = {
   waiting: boolean
   /** Engine ticket slug (`ticket-<n>-<id>`) of the session's workspace, when it runs one. */
   ticketSlug: string | null
+  owner: QuiboAgentOwner
   /** The computer it is reached through. */
   computerId: string
   /** Where it runs: that computer, or the SSH server behind it. */
@@ -45,6 +47,13 @@ type QuiboAgentsViewProps = {
   sessionsReadings?: readonly QuiboSessionsReading[]
   onRetrySessions?: () => void
   cloudSessions: QuiboCloudSessionsByComputer
+  /** The cloud sessions of the computers in scope, each with whose it is. */
+  placedCloudSessions: readonly QuiboComputerCloudSession[]
+  /** Titles of the organisation's source cards. */
+  cardTitles: readonly string[]
+  /** The sidebar's and the status bar's own numbers. */
+  runningAgentsCount: number
+  waitingAgentsCount: number
   /** The Agents screen is on, whichever of its two panes shows. */
   visible: boolean
   /** One agent's terminal or chat instead of the lists. */
@@ -76,6 +85,10 @@ export function QuiboAgentsView({
   sessionsReadings = NO_READINGS,
   onRetrySessions,
   cloudSessions,
+  placedCloudSessions,
+  cardTitles,
+  runningAgentsCount,
+  waitingAgentsCount,
   visible,
   sessionOpen,
   onShowSession,
@@ -113,13 +126,31 @@ export function QuiboAgentsView({
         onlyThisOrg: orgsOf(reading.computer.id).length === 1
       })),
       sessions: sessionTabs,
-      cloudSessions: fleet
-        .filter(({ computer }) => activeComputer.isAllMachines || computer.id === activeComputer.id)
-        .flatMap(({ computer }) =>
-          (cloudSessions[computer.id] ?? []).map((session) => ({ computer, session }))
-        )
+      cloudSessions: placedCloudSessions,
+      cardTitles
     })
-  }, [computers, fleet, sessionTabs, cloudSessions, activeComputer])
+  }, [computers, fleet, sessionTabs, placedCloudSessions, cardTitles])
+  const cloudCount = groups
+    .flatMap(({ workers }) => workers)
+    .concat(withoutTicket)
+    .filter(({ cloud, ownerUnknown }) => cloud && !ownerUnknown).length
+  const counts = [
+    t('quibo.shell.agents.runningCount', '{{count}} agents running', {
+      count: runningAgentsCount,
+      defaultValue_one: '{{count}} agent running'
+    }),
+    waitingAgentsCount > 0
+      ? t('quibo.shell.agents.waitingCount', '{{count}} waiting', { count: waitingAgentsCount })
+      : null,
+    cloudCount > 0
+      ? t('quibo.shell.agents.cloudCount', '{{count}} unfinished cloud sessions', {
+          count: cloudCount,
+          defaultValue_one: '{{count}} unfinished cloud session'
+        })
+      : null
+  ]
+  // The open one stays, or its terminal would show without a tab.
+  const shownTabs = sessionTabs.filter(({ owner, active }) => owner !== 'other' || active)
   const ticket =
     groups.find((group) => group.workers.some((worker) => worker.session?.active))?.ticket ?? null
 
@@ -139,6 +170,12 @@ export function QuiboAgentsView({
             <h1 className="text-lg font-semibold">{t('quibo.shell.nav.agents', 'Agents')}</h1>
             <p className="mt-0.5 text-xs text-muted-foreground">
               {[activeOrg?.name, activeComputer.label].filter(Boolean).join(' · ')}
+            </p>
+            <p
+              data-testid="quibo-agents-counts"
+              className="mt-0.5 text-xs text-muted-foreground tabular-nums"
+            >
+              {counts.filter(Boolean).join(' · ')}
             </p>
           </div>
           {visited ? (
@@ -176,7 +213,7 @@ export function QuiboAgentsView({
       <div className={sessionOpen ? 'flex min-h-0 min-w-0 flex-1' : 'hidden'}>
         <QuiboAgentSession
           activeOrg={activeOrg}
-          sessionTabs={sessionTabs}
+          sessionTabs={shownTabs}
           ticket={ticket}
           botName={bot?.name ?? null}
           hasWorkspace={activeWorktreeId !== null}

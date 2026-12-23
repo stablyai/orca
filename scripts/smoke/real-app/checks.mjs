@@ -25,19 +25,17 @@ async function checkHome({ page, timeoutMs, settleMs }) {
   return pending ? fail(pending) : pass('Home rendered')
 }
 
-// One rule with the app: an agent that waits for a person is not live, in the engine's count or as a session.
-function readAgentCounts(agentsView) {
+const LIVE_SESSION = `${AGENTS_VIEW} button[data-agent-live]:not([data-agent-waiting])`
+
+// Only the selected organisation's sessions count. An agent that waits for a person is not live, in the engine's count or as a session.
+function readAgentCounts(liveSession) {
   const firstNumber = (node) => Number(node?.textContent.match(/\d+/)?.[0] ?? Number.NaN)
   const badge = document.querySelector('[data-testid="quibo-sidebar-agents-running"]')
   const statusBar = document.querySelector('[data-quibo-status-bar]')
   const tile = document.querySelector('[data-testid^="quibo-org-tile-"][aria-current="true"]')
   return {
     orgId: tile?.dataset.testid.replace('quibo-org-tile-', '') ?? null,
-    openSessions: [
-      ...document.querySelectorAll(
-        `${agentsView} button[data-agent-live]:not([data-agent-waiting])`
-      )
-    ].length,
+    openSessions: document.querySelectorAll(`${liveSession}[data-agent-owner="org"]`).length,
     shown: {
       'Home workers': firstNumber(document.querySelector('[data-testid="machine-health-workers"]')),
       'sidebar workers': firstNumber(
@@ -45,6 +43,7 @@ function readAgentCounts(agentsView) {
       ),
       // The badge is not rendered at zero.
       'Agents badge': firstNumber(badge) || 0,
+      'Agents page': firstNumber(document.querySelector('[data-testid="quibo-agents-counts"]')),
       'status bar agents': firstNumber([...(statusBar?.querySelectorAll('button') ?? [])].at(-1))
     }
   }
@@ -68,7 +67,7 @@ async function checkWorkers({ page, timeoutMs }) {
   }
   let live = null
   const mismatch = await waitUntilReady(async () => {
-    const { orgId, openSessions, shown } = await page.evaluate(readAgentCounts, AGENTS_VIEW)
+    const { orgId, openSessions, shown } = await page.evaluate(readAgentCounts, LIVE_SESSION)
     const running = orgId === null ? 0 : await readEngineRunning(page, orgId)
     if (running === null) {
       return 'the engine did not report the selected organisation'
@@ -111,11 +110,8 @@ function luminance([red, green, blue]) {
 }
 
 // The tabs are in the page while the lists show, so no ticket has to be unfolded.
-function openSession({ agentsView, index }) {
-  const tabs = document.querySelectorAll(
-    `${agentsView} button[data-agent-live]:not([data-agent-waiting])`
-  )
-  tabs[index]?.click()
+function openSession({ liveSession, index }) {
+  document.querySelectorAll(liveSession)[index]?.click()
 }
 
 async function checkTerminalTheme({ page, timeoutMs, settleMs }) {
@@ -123,7 +119,7 @@ async function checkTerminalTheme({ page, timeoutMs, settleMs }) {
   if (pending) {
     return fail(pending)
   }
-  const { openSessions } = await page.evaluate(readAgentCounts, AGENTS_VIEW)
+  const openSessions = await page.locator(LIVE_SESSION).count()
   if (openSessions === 0) {
     return skip('no open session, so there is no terminal pane to check')
   }
@@ -131,7 +127,7 @@ async function checkTerminalTheme({ page, timeoutMs, settleMs }) {
   let missing = 'no terminal pane on screen'
   // A session can show a chat instead of a terminal, so try the next one.
   for (let index = 0; index < openSessions && missing; index += 1) {
-    await page.evaluate(openSession, { agentsView: AGENTS_VIEW, index })
+    await page.evaluate(openSession, { liveSession: LIVE_SESSION, index })
     missing = await waitUntilReady(async () => {
       terminals = await page.evaluate(readTerminalBackgrounds, AGENTS_VIEW)
       return terminals.some((terminal) => terminal.visible) ? null : 'no terminal pane on screen'
