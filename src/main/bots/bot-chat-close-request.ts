@@ -131,7 +131,7 @@ export async function closeBotChatOnRequest(
   if (await hasQueuedRecoverableSubmission(host, sessionId)) {
     return refused(WORKING)
   }
-  let late: string | null = WORKING as string | null
+  const late: { reason: string | null } = { reason: WORKING }
   const outcome = await closeStructuredAgentSessionChild(sessionId, {
     runtime,
     evictedBy: 'bot-chat-close-requested',
@@ -139,17 +139,17 @@ export async function closeBotChatOnRequest(
     admitClose: (work) => {
       const live = resolveLineageRunningSession(store, sessionId)
       const same = live.kind === 'here' && live.sessionId === sessionId
-      late =
+      late.reason =
         work.state !== 'idle'
           ? WORKING
           : !same || runtime.botItems?.itemWrites?.value !== itemsRev
             ? CHANGED
             : keptOpenBecause()
-      return late === null
+      return late.reason === null
     }
   })
   if (outcome.stopped && place(sessionId) === 'closed') {
     return { chatId, title, status: 'closed' }
   }
-  return refused(late ?? 'Its agent stopped, but Orca could not close the chat. Try again.')
+  return refused(late.reason ?? 'Its agent stopped, but Orca could not close the chat. Try again.')
 }
