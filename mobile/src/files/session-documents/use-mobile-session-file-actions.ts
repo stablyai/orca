@@ -60,10 +60,11 @@ export function useMobileSessionFileActions(scope: MobileSessionTerminalInputMod
           if (!scope.pendingSelectionRef.current && activeSessionTabIdRef.current === chat.id) {
             return
           }
-          scope.pendingSelectionRef.current =
-            client?.getState() === 'connected'
-              ? null
-              : { kind: 'tab', tabId: chat.id, fallbackTabId: chatFile.fileId }
+          scope.pendingSelectionRef.current = {
+            kind: 'tab',
+            tabId: chat.id,
+            fallbackTabId: chatFile.fileId
+          }
           scope.selectedSessionTabIdRef.current = chatFile.fileId
           // Retry once, even when the next snapshot has to wait for reconnect.
           if (chatFile.retrySequence === undefined) {

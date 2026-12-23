@@ -85,7 +85,9 @@ export function useMobileSessionTabApplication(scope: MobileSessionTerminalListM
       listFence?: number
     ): SessionTabsApplyOutcome<MobileSessionTab> => {
       const s = scopeRef.current
-      if (!acceptSessionSnapshot(result, s.appliedSnapshotMarkerRef.current)) {
+      const pick = pendingSelectionRef.current
+      const recovering = pick?.kind === 'tab' && !!pick.fallbackTabId
+      if (!acceptSessionSnapshot(result, s.appliedSnapshotMarkerRef.current, recovering)) {
         applySenderResult(result, source === 'list' ? 'superseded-list' : source, listFence)
         return { accepted: false }
       }

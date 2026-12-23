@@ -33,7 +33,8 @@ export function acceptSessionSnapshot(
 // Capabilities can arrive after connect; read them at apply time so the stable gate never rebuilds the tab stream.
 export function useSessionSnapshotGate(): (
   incoming: { publicationEpoch?: string; snapshotVersion: number },
-  marker: AppliedSnapshotMarker
+  marker: AppliedSnapshotMarker,
+  recovering: boolean
 ) => boolean {
   const settles = useRouteCapability(SESSION_TABS_PLACEHOLDER_SETTLES_RUNTIME_CAPABILITY)
   const settlesRef = useRef(settles)
@@ -41,7 +42,9 @@ export function useSessionSnapshotGate(): (
     settlesRef.current = settles
   }, [settles])
   return useCallback(
-    (incoming, marker) => acceptSessionSnapshot(incoming, marker, settlesRef.current),
+    // An unpublished frame cannot tell us if a timed-out tab activation succeeded.
+    (incoming, marker, recovering) =>
+      acceptSessionSnapshot(incoming, marker, recovering || settlesRef.current),
     []
   )
 }

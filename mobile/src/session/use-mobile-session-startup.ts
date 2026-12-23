@@ -37,6 +37,7 @@ export function useMobileSessionStartup(scope: MobileSessionKeyboardStateModel) 
     activeHandleRef,
     activeSessionTabTypeRef,
     pendingSelectionRef,
+    tabSwitchSeqRef,
     selectedSessionTabIdRef,
     pendingBrowserFocusPageIdRef,
     pendingTerminalActivationAttemptRef,
@@ -102,6 +103,7 @@ export function useMobileSessionStartup(scope: MobileSessionKeyboardStateModel) 
     clearDelayedActionTimers()
     return () => {
       stopLateTabs?.()
+      tabSwitchSeqRef.current += 1
       sessionTabActionSheetRequestSeqRef.current += 1
       sessionTabActionSheetKeyboardHideSubRef.current?.remove()
       clearPendingLiveInputCommit()
@@ -113,6 +115,7 @@ export function useMobileSessionStartup(scope: MobileSessionKeyboardStateModel) 
     clearTerminalCache,
     setSplitTerminalHandles,
     terminalPaneViewportsRef,
+    tabSwitchSeqRef,
     readLastSessionTabs,
     watchLastSessionTabs
   ])
