@@ -159,6 +159,7 @@ export type GlobalSettingsBase = AntigravityChatAuthSettings &
     showProjectsSection?: boolean
     showBotsSection?: boolean
     showThreadsSection?: boolean
+    sidebarSectionLayout?: 'stacked' | 'tabs'
     /** New profiles wait for the first upgrade before showing the sidebar shortcut. */
     sidebarSectionsIntro?: SidebarSectionsIntro
     providerAccountOrder?: ProviderAccountOrder

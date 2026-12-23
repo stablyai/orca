@@ -99,7 +99,10 @@ export function unfoldProjectsSectionForReveal(args: {
   collapsedGroups: ReadonlySet<string>
   toggleGroup: (key: string) => void
 }): boolean {
-  if (!args.collapsedGroups.has(PROJECTS_SECTION_GROUP_KEY)) {
+  if (
+    !args.collapsedGroups.has(PROJECTS_SECTION_GROUP_KEY) ||
+    globalThis.document?.querySelector('[data-sidebar-tabs-list]')
+  ) {
     return false
   }
   args.toggleGroup(PROJECTS_SECTION_GROUP_KEY)

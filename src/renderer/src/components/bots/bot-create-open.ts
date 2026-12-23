@@ -6,9 +6,22 @@ import {
   claimCreatedBotGroupInCurrentWindow,
   claimCreatedBotInCurrentWindow
 } from '@/lib/workspace/ownership/claim-created-in-window'
-import { isBotWindow } from '@/lib/workspace/ownership/window-ownership-client'
+import {
+  isBotWindow,
+  isSecondaryAppWindow
+} from '@/lib/workspace/ownership/window-ownership-client'
+import { selectBotsEnabled } from '@/lib/bots-enabled'
+import {
+  sidebarSectionTabs,
+  sidebarSectionVisibility
+} from '@/components/sidebar/sidebar-section-visibility'
 import { useAppStore } from '@/store'
+import { appStoreActions } from '@/store/actions'
 import { BOTS_GROUP_KEY } from '../../../../shared/sidebar-list/sections/group-keys'
+import {
+  folderWorkspaceKey,
+  getActiveSidebarWorkspaceId
+} from '../../../../shared/workspace/identity/workspace-scope'
 import type { Bot } from '../../../../shared/bot-types'
 import type { BotGroup } from '../../../../shared/bots/bot-group'
 import { botErrorText } from './bot-presentation'
@@ -64,10 +77,28 @@ export async function openCreatedBot(
   }
   const opened = await reveal().catch(() => false)
   if (opened) {
-    // The new bot's row must be visible, from any entry point.
-    const { collapsedGroups, toggleCollapsedGroup } = useAppStore.getState()
-    if (collapsedGroups.has(BOTS_GROUP_KEY)) {
-      toggleCollapsedGroup(BOTS_GROUP_KEY)
+    const state = useAppStore.getState()
+    const tabs = isSecondaryAppWindow()
+      ? []
+      : sidebarSectionTabs(
+          state.settings,
+          sidebarSectionVisibility(state.settings, selectBotsEnabled(state))
+        )
+    if (tabs.length > 1) {
+      const worktreeId = folderWorkspaceKey(bot.folderWorkspaceId)
+      if (
+        tabs.includes('bots') &&
+        state.activeView === 'terminal' &&
+        state.activeWorkspaceExecutionHostId === bot.hostId &&
+        getActiveSidebarWorkspaceId(state.activeWorkspaceKey, state.activeWorktreeId) === worktreeId
+      ) {
+        appStoreActions.revealWorktreeInSidebar(worktreeId, {
+          executionHostId: bot.hostId,
+          behavior: 'auto'
+        })
+      }
+    } else if (state.collapsedGroups.has(BOTS_GROUP_KEY)) {
+      appStoreActions.toggleCollapsedGroup(BOTS_GROUP_KEY)
     }
   } else {
     toast.error(

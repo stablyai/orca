@@ -4,6 +4,10 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 
+export const WorktreeTitleEditingContext = React.createContext<((editing: boolean) => void) | null>(
+  null
+)
+
 const WorktreeTitleInlineRenameEditor = lazy(() =>
   import('./WorktreeTitleInlineRenameEditor').then((module) => ({
     default: module.WorktreeTitleInlineRenameEditor
@@ -67,6 +71,7 @@ export function WorktreeTitleInlineRename({
   onBeginEditingConsumed
 }: WorktreeTitleInlineRenameProps): React.JSX.Element {
   const t = useTranslate()
+  const reportEditing = React.useContext(WorktreeTitleEditingContext)
   const editingRef = useRef(false)
   // Set while editing for an Enter/Escape close; kept after the title remounts only while the title holds focus.
   const focusBeforeEditingRef = useRef<Element | null>(null)
@@ -145,8 +150,9 @@ export function WorktreeTitleInlineRename({
       setEditing(nextEditing)
       // Notify synchronously so parents disable drag before the next editing commit.
       onEditingChange?.(nextEditing)
+      reportEditing?.(nextEditing)
     },
-    [measureTitleTruncated, onEditingChange]
+    [measureTitleTruncated, onEditingChange, reportEditing]
   )
 
   // Why: a card can remount its title mid-rename (an auto-name error coming or going) and would stay stuck renaming.

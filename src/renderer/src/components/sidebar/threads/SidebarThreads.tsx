@@ -13,7 +13,7 @@ import { getWorktreeHostIdentity } from '../../../../../shared/worktree/host-qua
 import { isBotHome } from '../../../../../shared/bots/bot-homes'
 import { physicalWorkspaceOf } from '../../../../../shared/workspace/identity/person-workspace-key'
 import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
-import { useCallback, useMemo, useRef, useState, useEffect } from 'react'
+import { useCallback, useMemo, useRef, useEffect } from 'react'
 import { toast } from 'sonner'
 import { ThreadDoneButton, ThreadCard } from './ThreadCard'
 import { ThreadDisplayMenu } from './ThreadDisplayMenu'
@@ -37,6 +37,7 @@ import {
   useAppStoreFieldsWhen,
   useAppStoreKey
 } from '@/store/use-app-store-keys'
+import { useSidebarThreadHistory } from '../SidebarSections'
 import { SidebarSectionSplit } from '../SidebarBotsSplit'
 import { SidebarSectionHeader } from '../SidebarSectionHeader'
 import { chatPaneKey } from '../../../../../shared/agent-session/view/structured-agent-session-projection'
@@ -80,7 +81,6 @@ export default function SidebarThreads({
     (groups) => projectsCollapsed && groups.has(BOTS_GROUP_KEY)
   )
   const folded = useAppStoreKey('collapsedGroups', (groups) => !standalone && groups.has(FOLD_KEY))
-  const profile = useAppStoreKey('activeOrcaProfileId')
   const { allThreads, storeData } = useAllAgentPaneThreads({ inbox: true })
   const listRef = useRef<HTMLDivElement>(null)
   const front = useAppStoreFieldsWhen(
@@ -150,9 +150,9 @@ export default function SidebarThreads({
   )
   const history = useThreadHistory(live, storeData, isBotWorkspace, allThreads)
   const { threads, doneThreads } = history
-  const reopen = useRef<AbortController | null>(null)
+  const { reopen, busy, setBusy, pendingLaunchRef, cancelLaunch } = useSidebarThreadHistory()
   const confirm = useConfirmationDialog()
-  const { deleting, deleteThread } = useDeleteThread(history, reopen)
+  const { deleting, deleteThread } = useDeleteThread(history)
   const focusAfterMove = useRef<HTMLButtonElement | null>(null)
   useEffect(() => {
     const previous = focusAfterMove.current
@@ -180,22 +180,15 @@ export default function SidebarThreads({
     acknowledgeAgents: storeData.acknowledgeAgents,
     unacknowledgeAgents: storeData.unacknowledgeAgents
   })
-  const [busy, setBusy] = useState(false)
-  const pending = useRef<AbortController | null>(null)
-  const cancelLaunch = useCallback(() => {
-    pending.current?.abort()
-    pending.current = null
-    setBusy(false)
-  }, [])
   const toggle = useCallback(() => appStoreActions.toggleCollapsedGroup(FOLD_KEY), [])
   const launch = useCallback(
     async (destination: ThreadDestination) => {
-      if (pending.current) {
+      if (pendingLaunchRef.current) {
         return
       }
-      reopen.current?.abort()
+      reopen.cancel()
       const controller = new AbortController()
-      pending.current = controller
+      pendingLaunchRef.current = controller
       setBusy(true)
       if (folded) {
         toggle()
@@ -213,13 +206,13 @@ export default function SidebarThreads({
         })
         .finally(() => {
           intent.stop()
-          if (pending.current === controller) {
-            pending.current = null
+          if (pendingLaunchRef.current === controller) {
+            pendingLaunchRef.current = null
             setBusy(false)
           }
         })
     },
-    [folded, toggle, onOpen, t]
+    [folded, toggle, onOpen, t, reopen, pendingLaunchRef, setBusy]
   )
   const { repos, repoMap, projectGroups, folderWorkspaces, worktreesByRepo } = storeData
   const picker = useMemo(
@@ -233,18 +226,11 @@ export default function SidebarThreads({
     ),
     [repos, repoMap, projectGroups, folderWorkspaces, worktreesByRepo, busy, isBotWorkspace, launch]
   )
-  useEffect(
-    () => () => {
-      cancelLaunch()
-      reopen.current?.abort()
-    },
-    [visible, profile, cancelLaunch]
-  )
   const open = useMemo(
     () => (thread: AgentPaneThread) => {
       cancelLaunch()
       onOpen()
-      reopen.current?.abort()
+      reopen.cancel()
       const saved = thread.saved
       if (saved?.pendingClose) {
         toast.error(
@@ -255,8 +241,7 @@ export default function SidebarThreads({
       if (saved) {
         cancelPendingBotThreadOpen()
         const intent = watchChatOpenIntent()
-        const controller = new AbortController()
-        reopen.current = controller
+        const controller = reopen.start()
         const initial = useAppStore.getState()
         const selection = captureWorkspaceSelection(initial)
         const tab = selectFrontTab(initial)?.id
@@ -289,7 +274,7 @@ export default function SidebarThreads({
         markThreadRead(thread)
       }
     },
-    [onOpen, selectThread, markThreadRead, t, cancelLaunch, confirm]
+    [onOpen, selectThread, markThreadRead, t, cancelLaunch, confirm, reopen]
   )
   if (!visible) {
     return null

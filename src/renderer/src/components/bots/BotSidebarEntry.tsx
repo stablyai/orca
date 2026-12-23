@@ -229,10 +229,9 @@ export function BotSidebarList({
     showOlderChats,
     toggleOlderChats
   } = useBotSidebarPaging(entryKey)
-  // Once the host answers (or can't), the rows a reveal waits for are as listed as they will get.
-  useBotsRevealSettle(entryKey, chatTree.state !== 'loading')
   const loading = chatTree.state === 'loading'
   const hasChats = chatTree.chats.length > 0
+  useBotsRevealSettle(entryKey, !loading && !hasChats)
   const capped = !loading && !hasChats ? capBotWorkspaceLines(workspaces, activeLine) : null
   const shown = capped ? (showAllWorkspaces ? workspaces : capped.visible) : null
   useBotExpandedShortcutWorkersReport(

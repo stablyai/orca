@@ -124,7 +124,10 @@ export function revealBotSidebarRow({
 }
 
 function botsFolded(state: ReturnType<typeof useAppStore.getState>): boolean {
-  if (!state.collapsedGroups.has(BOTS_GROUP_KEY)) {
+  if (
+    !state.collapsedGroups.has(BOTS_GROUP_KEY) ||
+    document.querySelector('[data-sidebar-tabs-list] [data-bot-sidebar-list]')
+  ) {
     return false
   }
   const { projects, threads } = sidebarSectionVisibility(state.settings, selectBotsListed(state))
@@ -146,6 +149,7 @@ export function canRevealBotSidebarEntry(entry: RevealableEntry): boolean {
   const state = useAppStore.getState()
   return (
     state.sidebarOpen &&
+    !document.querySelector('[data-sidebar-tabs-list] [inert] [data-bot-sidebar-list]') &&
     !botsFolded(state) &&
     (state.sidebarBody ?? 'workspaces') !== 'agents' &&
     selectBotsListed(state) &&

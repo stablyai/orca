@@ -40,6 +40,11 @@
     "refreshingDetails": "正在刷新检查详情…"
   },
   "settings": {
+    "sidebarLayout": {
+      "label": "侧边栏布局",
+      "stacked": "分区显示",
+      "tabs": "页签切换"
+    },
     "pages": {
       "groups": {
         "agents": "智能体",

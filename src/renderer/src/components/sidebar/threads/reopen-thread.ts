@@ -41,6 +41,7 @@ export async function reopenThread(
   const { workspace: worktreeId, host, chat, agent, provider } = row
   const openChat = (session: Parameters<typeof openAiVaultSessionLazily>[0]): Promise<boolean> =>
     openAiVaultSessionLazily(session, {
+      preserveSidebar: true,
       current: () => !cancelled(),
       retry: () => openChat(session)
     })
@@ -159,15 +160,11 @@ export async function reopenThread(
       session: prepared,
       commandOverride: current.settings?.agentCmdOverrides?.[session.agent]
     })
+    const activation = { executionHostId: host, revealInSidebar: false, clearSidebarFilters: false }
     // Terminal creation dispatches by ID. Select the saved copy only when the default route differs.
     if (resumeHost(worktreeId) !== host) {
       const activated = intent.navigate(() =>
-        activateAndRevealWorkspace(worktreeId, {
-          executionHostId: host,
-          providesInitialSurface: true,
-          revealInSidebar: false,
-          clearSidebarFilters: false
-        })
+        activateAndRevealWorkspace(worktreeId, { ...activation, providesInitialSurface: true })
       )
       if (activated === false || cancelled() || resumeHost(worktreeId) !== host) {
         throw new Error(translate('threads.moved', 'Workspace host changed. Try again.'))
@@ -179,7 +176,8 @@ export async function reopenThread(
       () =>
         !cancelled() &&
         !intent.moved() &&
-        selectFrontTab(useAppStore.getState())?.id === selectFrontTab(initial)?.id
+        selectFrontTab(useAppStore.getState())?.id === selectFrontTab(initial)?.id,
+      activation
     )
   } catch (error) {
     if (delegated || !superseded()) {

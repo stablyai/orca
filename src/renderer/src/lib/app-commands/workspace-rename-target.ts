@@ -1,3 +1,9 @@
+import { toast } from 'sonner'
+import { requestBotWorkerRename } from '@/components/bots/bots-sidebar-reveal-request'
+import { readSidebarRevealTarget } from '@/components/sidebar/sidebar-reveal-target-state'
+import { requestScrollToCurrentWorkspaceRevealAndRename } from '@/lib/workspace/navigation/scroll-to-current-workspace-status'
+import { useAppStore } from '@/store'
+import { appStoreActions } from '@/store/actions'
 import { translate } from '@/i18n/i18n'
 import type { SidebarRevealTarget } from '../../../../shared/sidebar-list/sidebar-reveal-target'
 
@@ -20,4 +26,24 @@ export function workspaceRenameUnsupportedReason(target: SidebarRevealTarget): s
     )
   }
   return null
+}
+
+export function renameSidebarWorkspace(): void {
+  const target = readSidebarRevealTarget()
+  const unsupported = workspaceRenameUnsupportedReason(target)
+  if (unsupported) {
+    toast.info(unsupported)
+    return
+  }
+
+  const { sidebarBody } = useAppStore.getState()
+  appStoreActions.setSidebarOpen(true)
+  if (target.section === 'bots') {
+    if (sidebarBody === 'agents') {
+      appStoreActions.setSidebarBody('workspaces')
+    }
+    requestBotWorkerRename(target)
+  } else {
+    requestScrollToCurrentWorkspaceRevealAndRename()
+  }
 }

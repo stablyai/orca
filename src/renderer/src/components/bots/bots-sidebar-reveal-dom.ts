@@ -18,7 +18,8 @@ export type BotsRevealEntry = {
 export function planBotsRevealTarget(
   target: SidebarBotsRevealTarget,
   entries: readonly BotsRevealEntry[],
-  preserveFolds?: ReadonlySet<string>
+  preserveFolds?: ReadonlySet<string>,
+  list?: HTMLElement | null
 ): {
   target: SidebarBotsRevealTarget
   wanted: 1 | 2 | 3
@@ -38,7 +39,9 @@ export function planBotsRevealTarget(
   const rowOnly = !homeOwned || (homeGroup && preserveFolds?.has(homeGroup))
   const scoped = rowOnly ? { ...target, chatId: undefined, worker: undefined } : target
   const wanted = wantedDepth(scoped)
-  const toUnfold = new Set<string>([BOTS_GROUP_KEY])
+  const toUnfold = new Set<string>(
+    list?.closest('[data-sidebar-tabs-list]') ? [] : [BOTS_GROUP_KEY]
+  )
   if (wanted > 1 && homeGroup) {
     toUnfold.add(homeGroup)
     if (wanted === 3) {

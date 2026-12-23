@@ -141,7 +141,10 @@ export function useBotSidebarSearch({
       const moveFocus = focusIsNowhere() || !!regionRef.current?.contains(focused)
       flushSync(() => {
         const { collapsedGroups, toggleCollapsedGroup } = useAppStore.getState()
-        if (collapsedGroups.has(BOTS_GROUP_KEY)) {
+        if (
+          !regionRef.current?.closest('[data-sidebar-tabs-list]') &&
+          collapsedGroups.has(BOTS_GROUP_KEY)
+        ) {
           toggleCollapsedGroup(BOTS_GROUP_KEY)
         }
         setOpen(false)

@@ -8,6 +8,7 @@ import type { Worktree } from '../../../../shared/worktree/types'
 export type BotsRevealRequest = {
   target: SidebarBotsRevealTarget
   nonce: number
+  renameRequested: boolean
   beginRename: boolean
 }
 
@@ -41,23 +42,18 @@ export function useBotsRevealSettle(entryKey: string, settled: boolean): void {
   }, [nonce, settled, settle])
 }
 
-/** Folded chat holding a reveal request's root worker line, matched by host-qualified identity. */
-export function findFoldedRevealChatId(
+/** Chat holding a reveal request's root worker line, matched by host-qualified identity. */
+export function findRevealChat(
   chats: readonly BotSidebarChatView<Worktree>[],
   revealWorker: SidebarBotsRevealTarget['worker']
-): string | undefined {
+): BotSidebarChatView<Worktree> | undefined {
   if (!revealWorker) {
     return undefined
   }
   const identity = revealWorker.ancestors[0]
     ? getWorktreeHostIdentity(revealWorker.ancestors[0])
     : revealWorker.identity
-  return chats.find(
-    (chatView) =>
-      chatView.foldable &&
-      !chatView.open &&
-      chatView.lines.some((line) => getWorktreeHostIdentity(line) === identity)
-  )?.chat.chatId
+  return chats.find(({ lines }) => lines.some((line) => getWorktreeHostIdentity(line) === identity))
 }
 
 /** Chat + root/ancestor line ids a live reveal request holds open against older-chat folding. */
