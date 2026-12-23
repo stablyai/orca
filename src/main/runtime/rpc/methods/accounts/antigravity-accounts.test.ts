@@ -6,6 +6,7 @@ import { expect, it, vi } from 'vitest'
 import { eraseRpcMethods, type RpcContext } from '../../core'
 import { RpcDispatcher } from '../../dispatcher'
 import { OrcaRuntimeService } from '../../../orca-runtime'
+import type { RuntimeStore } from '../../../construction/runtime-store-contract'
 import { OrcaRuntimeRpcServer } from '../../server/runtime-rpc'
 import { readRuntimeMetadata } from '../../server/runtime-metadata'
 import { credential, harness } from '../../../../antigravity/native-account-test-fixtures'
@@ -787,7 +788,8 @@ it('starts no sign-in for a CLI that left the socket while agy’s current login
   antigravityChatSignIn.set({ auth: 'unknown', flow: null })
   const userDataPath = mkdtempSync(join(tmpdir(), 'orca-agy-sign-in-start-'))
   const server = new OrcaRuntimeRpcServer({
-    runtime: new OrcaRuntimeService(),
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Start reads settings only to resolve the mocked launch environment.
+    runtime: new OrcaRuntimeService({ getSettings: () => ({}) } as unknown as RuntimeStore),
     methods: ANTIGRAVITY_ACCOUNT_METHODS,
     userDataPath
   })

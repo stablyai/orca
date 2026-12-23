@@ -189,6 +189,11 @@ export const ANTIGRAVITY_ACCOUNT_METHODS = [
       if (ctx.clientKind === 'mobile' && intent !== 'changeAccount') {
         throw new Error('A phone can only add Antigravity accounts.')
       }
+      // agy on gcloud ignores its Google login, so an added account would go unused. Settings hides
+      // Add there, but shows it when its list couldn't read the mode in time.
+      if (intent === 'changeAccount' && (await chatBackend.agyLaunchUsesAdc(ctx.runtime))) {
+        throw new Error('This host uses gcloud. Unset AGY_ADC_AUTH to add a Google account.')
+      }
       // One Start at a time: the next asks whether a flow holds agy's login only once the one
       // saving that login has started its flow or failed, so a Start that's refused saves nothing.
       const start = signInStarts.then(async () => {
