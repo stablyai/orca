@@ -23,10 +23,12 @@ import { wslMoveOrchestratorDistroKey } from './wsl-move-orchestrator-status'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
 import { getIndexedReposById } from '@/store/repos/repository-catalog-index'
 import type { Repo } from '../../../../shared/repository/repo-types'
+import { isFolderRepo } from '../../../../shared/repository/repo-kind'
 
 /** A project row that may sit under the bridge: a repo, or a folder-backed project group. */
 export type WslBridgeOfflineOwner = {
   path: string | null
+  kind?: Repo['kind']
   connectionId?: string | null
   executionHostId?: string | null
 }
@@ -68,6 +70,34 @@ export function selectWslBridgeOfflineRepoDistro(
 ): string | null {
   const path = selectWslBridgeOfflineLocalPath(state, owner)
   return path ? (wslUncPathSubject(path)?.distro ?? null) : null
+}
+
+/**
+ * The distro a local workspace sits inside while the bridge is offline, when its project's own
+ * folder isn't in WSL (a Windows-drive git project on a WSL runtime): the header shows nothing, so
+ * the row says it. A pure path check against the shares drive letters last mapped to, as main's
+ * offline cover is; a folder project's Task Folder stays online there, so it says nothing.
+ */
+export function selectWslBridgeOfflineWorkspaceDistro(
+  state: Pick<AppState, 'wslBridgeOffline'>,
+  owner: WslBridgeOfflineOwner,
+  workspacePath: string,
+  shares: { owner: string | null; workspace: string | null }
+): string | null {
+  const projectPath = selectWslBridgeOfflineLocalPath(state, owner)
+  if (
+    !projectPath ||
+    (owner.kind && isFolderRepo({ kind: owner.kind })) ||
+    wslUncPathSubject(projectPath) ||
+    wslBridgeOfflineMappedDistro(projectPath, shares.owner)
+  ) {
+    return null
+  }
+  const own = wslUncPathSubject(workspacePath)
+  if (own) {
+    return own.drive ? null : own.distro
+  }
+  return wslBridgeOfflineMappedDistro(workspacePath, shares.workspace)
 }
 
 /** The Windows path an offline `\\wsl.localhost\<d>\mnt\<x>` project opens at; null otherwise. */

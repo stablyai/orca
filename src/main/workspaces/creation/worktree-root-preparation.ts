@@ -10,7 +10,7 @@ import {
   computeWorkspaceRootAsync,
   getWorktreePathSettings
 } from '../../ipc/worktrees/paths/worktree-logic'
-import { getWorktreeMirrorDistro } from '../execution-host/project-runtime-git-options'
+import { getWorktreeCreationMirrorDistro } from '../execution-host/project-runtime-git-options'
 import type { ProjectRuntimeResolutionStore } from '../execution-host/local-project-runtime-resolution'
 import { blockedWslDistroForPath } from '../../wsl/filesystem/wsl-unc-access-gate'
 import { newDriveProjectPinSettled } from '../../wsl/filesystem/wsl-drive-project-pending-pin'
@@ -37,7 +37,11 @@ export async function prepareLocalWorktreeRootForRepo(
   try {
     const root = await computeWorkspaceRootAsync(
       repo.path,
-      getWorktreePathSettings(repo, store.getSettings(), getWorktreeMirrorDistro(store, repo))
+      getWorktreePathSettings(
+        repo,
+        store.getSettings(),
+        getWorktreeCreationMirrorDistro(store, repo)
+      )
     )
     // Touch the current root to preflight macOS TCC; recomputed settings still scope access.
     await mkdir(root, { recursive: true })
@@ -52,7 +56,7 @@ export async function prepareLocalWorktreeRootsForRepos(
 ): Promise<void> {
   await Promise.all(
     store.getRepos().map(async (repo) => {
-      if (await blockedWslDistroForPath(repo.path, getWorktreeMirrorDistro(store, repo))) {
+      if (await blockedWslDistroForPath(repo.path, getWorktreeCreationMirrorDistro(store, repo))) {
         return
       }
       await prepareLocalWorktreeRootForRepo(store, repo)

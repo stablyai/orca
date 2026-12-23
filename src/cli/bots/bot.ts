@@ -1,3 +1,4 @@
+import { terminalSafeLine } from '../../shared/terminal/output/terminal-safe-text'
 import type { Bot } from '../../shared/bot-types'
 import type { BotMemoryFact } from '../../shared/bot-memory-lines'
 import {
@@ -106,9 +107,10 @@ export const BOT_HANDLERS: Record<string, CommandHandler> = {
       facts.length === 0
         ? 'No parsed memory facts.'
         : facts
-            .map(
-              (fact) =>
+            .map((fact) =>
+              terminalSafeLine(
                 `Line ${fact.line + 1}: ${fact.date ? `${fact.date} — ` : ''}${fact.text}${fact.source ? ` · from: ${fact.source}` : ''}`
+              )
             )
             .join('\n')
     )
@@ -137,6 +139,7 @@ export const BOT_HANDLERS: Record<string, CommandHandler> = {
     const selector = getPresentStringFlag(flags, 'bot')
     const botId = selector ? (await findBot(client, selector)).id : undefined
     const result = await callBots<BotChatsResult>(client, 'bots.chats', {
+      excludeWorkers: true,
       ...callerChat(),
       ...(botId ? { botId } : {}),
       ...(flags.has('all') ? { all: true } : {})

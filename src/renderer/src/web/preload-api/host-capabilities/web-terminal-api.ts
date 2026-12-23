@@ -161,6 +161,8 @@ export function createSshApi(): NonNullable<Partial<PreloadApi>['ssh']> {
       Promise.reject(new Error('SSH target management is unavailable in the web client.')),
     removeTarget: () => Promise.resolve(),
     // Refuses, so the web client never forgets workspaces for a removal it cannot make.
+    removeTargetWithProjects: () =>
+      Promise.reject(new Error('SSH target management is unavailable in the web client.')),
     checkRemoveTarget: () =>
       Promise.reject(new Error('SSH target management is unavailable in the web client.')),
     importConfig: () => Promise.resolve({ targets: [], repoReadoptions: [] }),

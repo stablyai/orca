@@ -252,9 +252,10 @@ export async function updateBot(target: BotRef, updates: BotUpdateParams['update
   }
 }
 
-/** Takes a fact out of the bot's MEMORY.md on its host, so no turn end puts it back. */
-export async function forgetBotMemory(bot: BotRef, fact: string): Promise<void> {
-  await callBotRpc(bot, 'bots.memory.forget', { botId: bot.id, fact })
+/** Takes every line stating the words of the fact on `line` out of the bot's MEMORY.md on its
+ *  host, so no turn end puts them back. */
+export async function forgetBotMemory(bot: BotRef, line: string): Promise<void> {
+  await callBotRpc(bot, 'bots.memory.forget', { botId: bot.id, fact: line })
 }
 
 /** A new fact in the bot's MEMORY.md, or `fact` (its words as shown) reworded. */
@@ -298,12 +299,7 @@ export const takeOverWorkspace = (
     ({ sessionId }) => sessionId
   )
 
-export {
-  readBotAvatarPng,
-  readBotAvatarUpload,
-  readBotGenerationRevision,
-  uploadBotAvatar
-} from './bot-avatar-rpc'
+export { readBotAvatarPng, readBotAvatarUpload, uploadBotAvatar } from './bot-avatar-rpc'
 
 export const deleteBot = async (
   bot: BotRef,

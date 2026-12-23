@@ -1,8 +1,9 @@
+import { BOT_MEMORY_COMMAND_SPECS } from './bot-memory'
 import {
   CONNECTOR_REPLY_CHOICE_MAX_CHARS,
   CONNECTOR_REPLY_MAX_CHOICES,
   CONNECTOR_REPLY_MAX_FILES
-} from '../../shared/connector-action-contract'
+} from '../../shared/connectors/connector-action-metadata'
 import type { CommandSpec } from '../discovery/command-spec'
 import { CLI_GLOBAL_FLAGS as GLOBAL_FLAGS } from '../../shared/cli/cli-argument-boundary'
 import { SLACK_MARKDOWN, SLACK_MENTION, TEXT_FILE } from './slack'
@@ -111,28 +112,7 @@ export const BOT_COMMAND_SPECS: CommandSpec[] = [
       'The old chat stays in history. Run from a bot’s Home Chat it starts that bot’s, once its owner asks.'
     ]
   },
-  {
-    path: ['bot', 'memory', 'list'],
-    summary: 'List the facts Orca parses from a bot’s MEMORY.md',
-    usage: 'orca bot memory list [--bot <name>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'bot'],
-    notes: [
-      'Run from a bot’s chat to read that bot’s memory, or select a bot by name or id with --bot.',
-      'Reads the current file without changing it or its memory history. JSON facts contain a zero-based line index, date, text and source; plain output labels one-based file lines.',
-      'A missing or unreadable MEMORY.md is an error, not an empty fact list.'
-    ]
-  },
-  {
-    path: ['bot', 'memory', 'forget'],
-    hidden: true,
-    summary: 'Take a fact out of MEMORY.md',
-    usage: 'orca bot memory forget --fact <text> [--bot <name>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'fact', 'bot'],
-    notes: [
-      'Pass the fact’s words, or its whole line. Every line stating it goes.',
-      'Use it to remove or replace a line: one taken out of MEMORY.md any other way is put back when the turn ends.'
-    ]
-  },
+  ...BOT_MEMORY_COMMAND_SPECS,
   {
     path: ['bot', 'suggest'],
     hidden: true,
@@ -168,7 +148,7 @@ export const BOT_COMMAND_SPECS: CommandSpec[] = [
       `--choice puts a button under your --text in the Slack thread that woke you (up to ${CONNECTOR_REPLY_MAX_CHOICES}, each up to ${CONNECTOR_REPLY_CHOICE_MAX_CHARS} characters). Repeat it for each option. When someone who can ask you presses one, it comes back to you as their next message in the thread, with the label as its text; the first press is the answer and the buttons close. GitHub and Linear take no buttons.`,
       '--card-file <path|-> posts a JSON card (fields, table, charts, image, links) alone in the Slack thread that woke you; - reads stdin. GitHub and Linear take no cards: reply with --text.',
       'In a Slack thread, Orca manages the reactions on the message that woke you, so never add 👀 or ✅ yourself. Use `--react` only when a reaction such as 👍 is your whole response, and then make your final message only NO_REPLY.',
-      '--leave-thread stops Orca waking you in the Slack thread that woke you, until someone @mentions you there. Only you and only that thread; Orca posts the confirmation. Use it alone, when the person asking wants you to leave.',
+      '--leave-thread stops Orca waking you in the thread that woke you, until someone @mentions you there (or replies directly to you on Telegram). Only you and only that thread; Orca posts the confirmation. Use it alone, when the person asking wants you to leave.',
       TEXT_FILE,
       `In Slack: ${SLACK_MENTION} ${SLACK_MARKDOWN}`
     ]
@@ -178,12 +158,12 @@ export const BOT_COMMAND_SPECS: CommandSpec[] = [
     summary:
       'Show, per service, which tool to use, who it acts as, whether it is signed in, and where this bot is',
     usage:
-      'orca bot connectors [--offer <slack|linear|github|google|webhook> [--workspace <name>]] [--json]',
+      'orca bot connectors [--offer <slack|linear|github|google|webhook> [--workspace <org>]] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'offer', 'workspace'],
     notes: [
       "Run it from a bot's chat. GitHub and Linear act as the bot's owner (gh, orca linear); Slack is the bot itself (orca slack). A service that isn't signed in prints the one line to tell its owner.",
       "Lists each workspace the bot is in (and each Linear workspace's teams) as refs for automations.",
-      '--offer shows the owner a Connect card in this chat; when the turn answers a Slack, Linear or GitHub thread, the answer says what to tell the owner there (on Slack, a line that gets an Open in Orca link). --workspace names a workspace or org they asked for that is not listed. Already connected: it says so and shows no card. Signed out of Orca: a connector the bot has, or webhook, shows a Sign in line instead.'
+      '--offer shows the owner a Connect card in this chat; when the turn answers a Slack, Linear or GitHub thread, the answer says what to tell the owner there (on Slack, a line that gets an Open in Orca link). --workspace is for GitHub orgs only (ignored for Slack and Linear). Signed out of Orca: a connector the bot has, or webhook, shows a Sign in line instead.'
     ]
   },
   {

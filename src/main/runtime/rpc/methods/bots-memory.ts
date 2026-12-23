@@ -36,7 +36,7 @@ async function historyView(
 ): Promise<BotMemoryHistoryView[]> {
   const rows = await listed
   const titles = new Map(
-    (await readBotChats(runtime, bot, null, true)).map((chat) => [chat.id, chat.title])
+    (await readBotChats(runtime, bot, null, true, 'sessions')).map((chat) => [chat.id, chat.title])
   )
   return rows.map((row) => ({
     ...row,
