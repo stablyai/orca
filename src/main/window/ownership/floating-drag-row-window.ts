@@ -16,6 +16,7 @@ import {
   OWNERSHIP_FLOATING_ROW_CHANNEL,
   OWNERSHIP_FLOATING_ROW_EVENT_CHANNEL,
   type FloatingRowNotice,
+  type FloatingRowOutcome,
   type FloatingRowMessage,
   type FloatingRowPlacement
 } from '../../../shared/window-ownership/floating-drag-row-contract'
@@ -54,7 +55,7 @@ type FloatingRow = {
   readonly sourceId: number
   readonly detach: () => void
   shown: boolean
-  refused: boolean
+  outcome: FloatingRowOutcome
   heardAt: number
   heartbeat?: ReturnType<typeof setInterval>
 }
@@ -205,7 +206,7 @@ export function adoptFloatingDragRow(
     source,
     sourceId: source.id,
     shown: false,
-    refused: false,
+    outcome: 'moves',
     heardAt: Date.now(),
     detach: () => {
       source.off('did-start-navigation', onSourceNavigation)
@@ -255,17 +256,17 @@ function placeRow(current: FloatingRow, placement: FloatingRowPlacement): void {
 
 export type FloatingDragRowView = {
   isShownFor: (sourceWebContentsId: number) => boolean
-  setRefused: (sourceWebContentsId: number, refused: boolean) => void
+  setOutcome: (sourceWebContentsId: number, outcome: FloatingRowOutcome) => void
   onShownChanged: (listener: () => void) => () => void
 }
 
 const view: FloatingDragRowView = {
   isShownFor: (id) => row?.shown === true && row.sourceId === id,
-  setRefused: (id, refused) => {
-    safely('changing the label', () => {
-      if (row?.sourceId === id && row.refused !== refused) {
-        row.refused = refused
-        send(row, { type: 'refused', refused })
+  setOutcome: (id, outcome) => {
+    safely('changing the outcome', () => {
+      if (row?.sourceId === id && row.outcome !== outcome) {
+        row.outcome = outcome
+        send(row, { type: 'outcome', outcome })
       }
     })
   },

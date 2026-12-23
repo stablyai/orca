@@ -29,8 +29,8 @@ import {
 type DropResult = ClaimResult | boolean | undefined
 type DropRefusal = { readonly refused: WindowMoveRefusalReason | 'nothing_to_move' }
 
-// Require dragging past a row-height margin outside the viewport so edge overshoots cancel instead of detaching.
-export const WINDOW_DROP_DETACH_MARGIN_PX = 36
+// A reorder may slip a little past the edge; the floating copy is dimmed while it would go back.
+export const WINDOW_DROP_DETACH_MARGIN_PX = 12
 
 export type WindowDropReleaseDecision = 'local' | 'cancel' | 'transfer'
 
@@ -102,15 +102,16 @@ function dragKind(items: WindowDropHighlightRequest['items']): { kind?: string }
   return items ? { kind: 'workspaceKey' in items ? 'tab' : items[0]?.claim.kind } : {}
 }
 
+type DropPlace = Pick<WindowDropHighlightRequest, 'x' | 'y' | 'detaches'>
+
 /** Frame-throttled hover tracker that caches dragged items across frames and sends coordinate-only moves. */
 export function createWindowDropHighlightTracker(): WindowDropHighlightTracker {
   let frameId: number | null = null
   let pending: {
-    readonly x: number
-    readonly y: number
+    readonly at: DropPlace
     readonly source: WindowDropHighlightSource
   } | null = null
-  let lastSent: { readonly x: number; readonly y: number } | null = null
+  let lastSent: DropPlace | null = null
   let cachedDeps: readonly unknown[] | null = null
   let floatingRow: FloatingDragRow | null = null
 
@@ -137,23 +138,19 @@ export function createWindowDropHighlightTracker(): WindowDropHighlightTracker {
       return
     }
     if (!sameDeps(cachedDeps, current.source.deps)) {
-      const payload = current.source.build()
-      if (payload) {
-        noteWindowDragLeft(dragKind(payload.items))
-        lastSent = { x: current.x, y: current.y }
-        updateDropHighlight({ x: current.x, y: current.y, ...payload })
-      } else {
-        clear()
-      }
-      // Nothing to move is an answer too, kept until something it depends on changes.
+      // Nothing to move is refused everywhere, and said so.
+      const payload = current.source.build() ?? { items: [] }
+      noteWindowDragLeft(dragKind(payload.items))
       cachedDeps = current.source.deps
+      lastSent = current.at
+      updateDropHighlight({ ...current.at, ...payload })
       return
     }
-    if (!lastSent || (lastSent.x === current.x && lastSent.y === current.y)) {
+    if (lastSent?.x === current.at.x && lastSent.y === current.at.y) {
       return
     }
-    lastSent = { x: current.x, y: current.y }
-    updateDropHighlight({ x: current.x, y: current.y })
+    lastSent = current.at
+    updateDropHighlight(current.at)
   }
 
   return {
@@ -167,14 +164,15 @@ export function createWindowDropHighlightTracker(): WindowDropHighlightTracker {
       } else if (rowApi && lifted && isLeavingList(event, lifted)) {
         floatingRow = openFloatingDragRow(event, lifted, rowApi)
       }
+      const decision = classifyWindowDropRelease({
+        clientX: event.clientX,
+        clientY: event.clientY,
+        viewportWidth: window.innerWidth,
+        viewportHeight: window.innerHeight
+      })
       if (
         !source ||
-        classifyWindowDropRelease({
-          clientX: event.clientX,
-          clientY: event.clientY,
-          viewportWidth: window.innerWidth,
-          viewportHeight: window.innerHeight
-        }) === 'local' ||
+        decision === 'local' ||
         !Number.isFinite(event.screenX) ||
         !Number.isFinite(event.screenY)
       ) {
@@ -182,7 +180,8 @@ export function createWindowDropHighlightTracker(): WindowDropHighlightTracker {
         return
       }
       noteWindowDragLeft()
-      pending = { x: event.screenX, y: event.screenY, source }
+      const at = { x: event.screenX, y: event.screenY, detaches: decision === 'transfer' }
+      pending = { at, source }
       if (frameId === null) {
         frameId = window.requestAnimationFrame(flush)
       }

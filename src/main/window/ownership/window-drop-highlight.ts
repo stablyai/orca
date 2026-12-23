@@ -3,6 +3,7 @@ import type {
   WindowOwnershipSnapshot,
   WorkspaceIdentity
 } from '../../../shared/window-ownership/window-claims'
+import type { FloatingRowOutcome } from '../../../shared/window-ownership/floating-drag-row-contract'
 import { shareIdOfSharedHostId } from '../../../shared/workspace/identity/shared-folder-workspace-id'
 import {
   OWNERSHIP_DROP_HIGHLIGHT_CHANGED_CHANNEL,
@@ -23,7 +24,7 @@ import {
 } from '../app-window-registry'
 import type { FloatingDragRowView } from './floating-drag-row-window'
 import { parseWindowDropHighlightRequest } from './window-drop-highlight-request'
-import { evaluateTargetHighlight } from './window-drop-highlight-state'
+import { canOpenOwnWindow, evaluateTargetHighlight } from './window-drop-highlight-state'
 import { resolveWindowDropTarget } from './window-drop-target'
 
 type HighlightCore = {
@@ -66,6 +67,8 @@ export function createWindowDropHighlightCoordinator(deps: {
   let session: DragSession | null = null
   /** What `active` was planned for; null once the claims behind it changed. */
   let plannedItems: DragSession['items'] | null = null
+  /** Kept while over the desktop: planning thousands of items on every move is slow. */
+  let desktopPlan: { items: DragSession['items']; opens: boolean } | null = null
 
   const isWindowLive = (windowKey: string): boolean => {
     const entry = appWindowByKey(windowKey)
@@ -76,7 +79,7 @@ export function createWindowDropHighlightCoordinator(deps: {
     sourceWindowKey: string,
     targetWindowKey: string,
     items: DragSession['items']
-  ): WindowDropHighlight['state'] | null =>
+  ): WindowDropHighlight['state'] =>
     evaluateTargetHighlight({
       sourceWindowKey,
       targetWindowKey,
@@ -108,7 +111,7 @@ export function createWindowDropHighlightCoordinator(deps: {
       targetWindowKey,
       rowShown ? { state, rowShown } : named ? { state, label } : { state }
     )
-    floatingRow?.setRefused(sourceWebContentsId, state === 'refused')
+    floatingRow?.setOutcome(sourceWebContentsId, state === 'refused' ? 'refused' : 'moves')
   }
 
   const clearActive = (notifyTarget: boolean): void => {
@@ -118,7 +121,7 @@ export function createWindowDropHighlightCoordinator(deps: {
     const previous = active
     active = null
     previous.detachWatchers()
-    floatingRow?.setRefused(previous.sourceWebContentsId, false)
+    floatingRow?.setOutcome(previous.sourceWebContentsId, 'moves')
     if (notifyTarget) {
       sendState(previous.targetWindowKey, null)
     }
@@ -131,6 +134,23 @@ export function createWindowDropHighlightCoordinator(deps: {
     if (active?.sourceWebContentsId === webContentsId) {
       clearActive(true)
     }
+    desktopPlan = null
+    floatingRow?.setOutcome(webContentsId, 'moves')
+  }
+
+  const desktopOutcome = (
+    sourceWindowKey: string,
+    items: DragSession['items'],
+    detaches: boolean
+  ): FloatingRowOutcome => {
+    // As above, nothing signals the end of a tab's transfer.
+    if (desktopPlan?.items !== items || 'workspaceKey' in items) {
+      const { isTransferring } = core
+      const snapshot = core.currentClaimsSnapshot()
+      const opens = canOpenOwnWindow({ sourceWindowKey, items, snapshot, isTransferring })
+      desktopPlan = { items, opens }
+    }
+    return !desktopPlan.opens ? 'refused' : detaches ? 'moves' : 'returns'
   }
 
   // Close/destroy are already tracked via onAppWindowsChanged; only watch crashes and target minimize here.
@@ -168,8 +188,8 @@ export function createWindowDropHighlightCoordinator(deps: {
     // The target may have stopped taking the item since the last move, and may now be sent its name.
     const items =
       session?.sourceWebContentsId === active.sourceWebContentsId ? session.items : undefined
-    const state = items && evaluate(active.sourceWindowKey, active.targetWindowKey, items)
-    if (state) {
+    if (items) {
+      const state = evaluate(active.sourceWindowKey, active.targetWindowKey, items)
       active = { ...active, state }
       showActive(active)
     } else {
@@ -200,6 +220,11 @@ export function createWindowDropHighlightCoordinator(deps: {
       const target = resolveWindowDropTarget(source, request.x, request.y)
       if (!target || target === source.windowKey) {
         clearActive(true)
+        floatingRow?.setOutcome(
+          source.webContentsId,
+          // Its own window stands for one that can't take it, or for two where neither is surely on top.
+          target ? 'refused' : desktopOutcome(source.windowKey, items, request.detaches)
+        )
         return
       }
       const sameTarget =
@@ -208,10 +233,6 @@ export function createWindowDropHighlightCoordinator(deps: {
         return
       }
       const state = evaluate(source.windowKey, target, items)
-      if (!state) {
-        clearActive(true)
-        return
-      }
       // Neither a closing window nor a tab's transfer signals that its answer changed.
       plannedItems = isWindowLive(target) && !('workspaceKey' in items) ? items : null
       const nameWithheld = holdsSharedBot(target, core.currentClaimsSnapshot())
@@ -243,6 +264,7 @@ export function createWindowDropHighlightCoordinator(deps: {
     clearFromSender: endDragFrom,
     claimsChanged: (): void => {
       plannedItems = null
+      desktopPlan = null
     },
     dispose: (): void => {
       unsubscribeRegistry()

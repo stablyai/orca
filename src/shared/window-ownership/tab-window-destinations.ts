@@ -73,7 +73,7 @@ export function tabWindowDestinations(
 
 /**
  * What letting go of a tab over a window does. The drop and the outline both ask here, so they
- * can't disagree: a window that can't take the tab still gets a new tab window at that spot.
+ * can't disagree. Only the desktop gives a tab a new window; a window that can't take it refuses.
  */
 export function planTabDrop(
   snapshot: WindowOwnershipSnapshot,
@@ -81,13 +81,12 @@ export function planTabDrop(
   fromWindowKey: string,
   target: string | null
 ): 'move' | 'new-window' | 'nothing' {
-  if (
-    target !== null &&
-    tabWindowDestinations(snapshot, tab, fromWindowKey).some(
-      ({ windowKey }) => windowKey === target
-    )
-  ) {
-    return 'move'
+  if (target === null) {
+    return tab.canMoveToNewWindow ? 'new-window' : 'nothing'
   }
-  return tab.canMoveToNewWindow ? 'new-window' : 'nothing'
+  return tabWindowDestinations(snapshot, tab, fromWindowKey).some(
+    ({ windowKey }) => windowKey === target
+  )
+    ? 'move'
+    : 'nothing'
 }

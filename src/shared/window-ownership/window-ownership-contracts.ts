@@ -108,6 +108,8 @@ export type WindowDropTab = {
 export type WindowDropHighlightRequest = {
   readonly x: number
   readonly y: number
+  /** Far enough outside for a release on the desktop to open a window; any nearer it goes back. */
+  readonly detaches: boolean
   /** Sent on the first outside frame or when dragged items change; omitted on coordinate-only moves. */
   readonly items?: readonly WindowDropHighlightItem[] | WindowDropTab
   /** Sent only alongside `items`. */

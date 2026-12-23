@@ -33,10 +33,13 @@ export type FloatingRowMessage = { readonly drag: number } & (
   | { readonly type: 'alive' }
 )
 
+/** What letting go here does: the item moves, slides back into its list, or can't go there at all. */
+export type FloatingRowOutcome = 'moves' | 'returns' | 'refused'
+
 export type FloatingRowNotice =
   | { readonly type: 'shown' }
   | { readonly type: 'ping' }
-  | { readonly type: 'refused'; readonly refused: boolean }
+  | { readonly type: 'outcome'; readonly outcome: FloatingRowOutcome }
   /** The window is gone, whatever the reason; the page shows its own row again. */
   | { readonly type: 'closed' }
 

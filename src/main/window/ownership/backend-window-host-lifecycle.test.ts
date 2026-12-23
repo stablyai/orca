@@ -567,12 +567,15 @@ describe('backend window host restore, restart reseed, quit freeze, and crash gu
     })
     const other = new FakeWindow()
     other.bounds = { x: 5000, y: 0, width: 800, height: 600 }
+    rig.mainWin.bounds = { x: 8000, y: 0, width: 800, height: 600 }
     regWin(other, 'workspace', 'win-other')
-    const outlineFor = (workspaceKey: string): unknown => {
+    const outlineOn = (window: FakeWindow, workspaceKey: string): unknown => {
       const items = { hostId: LOCAL_EXECUTION_HOST_ID, workspaceKey, canMoveToNewWindow: true }
       const [onDrag] = [...(harness.ipcListeners.get(OWNERSHIP_DROP_HIGHLIGHT_CHANNEL) ?? [])]
-      onDrag?.({ sender: rig.mainWin.webContents }, { x: 5100, y: 100, items })
-      return other.webContents.sent.findLast(
+      const { x, y } = window.bounds
+      const at = { x: x + 10, y: y + 10, detaches: true }
+      onDrag?.({ sender: other.webContents }, { ...at, items })
+      return window.webContents.sent.findLast(
         ({ channel }) => channel === OWNERSHIP_DROP_HIGHLIGHT_CHANGED_CHANNEL
       )?.payload
     }
@@ -580,13 +583,13 @@ describe('backend window host restore, restart reseed, quit freeze, and crash gu
       rig.connect(peer, 'inc-1')
       await rig.bridge.restoreStartupWindows(asWin(rig.mainWin), rig.windowListReady)
       const during: unknown[] = []
-      harness.onOpenWindow = () => during.push(outlineFor(ws1))
-      await rig.claimSecondary(peer, ws1)
+      harness.onOpenWindow = () => during.push(outlineOn(rig.mainWin, ws1))
+      const [, moved] = await rig.claimSecondary(peer, ws1)
       expect(during).toEqual([{ state: 'refused' }])
-      await vi.waitFor(() => expect(outlineFor(ws1)).toBeNull())
+      await vi.waitFor(() => expect(outlineOn(moved, ws1)).toEqual({ state: 'allowed' }))
 
       harness.onOpenWindow = () => {
-        during.push(outlineFor(ws2))
+        during.push(outlineOn(rig.mainWin, ws2))
         rig.disconnect(peer)
       }
       void peer.runtime.windowOwnership.claim(
@@ -596,7 +599,7 @@ describe('backend window host restore, restart reseed, quit freeze, and crash gu
       )
       await vi.waitFor(() => expect(during).toHaveLength(2))
       expect(during[1]).toEqual({ state: 'refused' })
-      expect(outlineFor(ws2)).toBeNull()
+      expect(outlineOn(rig.mainWin, ws2)).toEqual({ state: 'allowed' })
     } finally {
       peer.disconnect()
       other.destroy()

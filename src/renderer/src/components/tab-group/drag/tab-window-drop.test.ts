@@ -151,7 +151,7 @@ describe('dropTabOutsideWindow', () => {
     } as unknown as typeof window.api
   }
 
-  it('opens a new tab window at the drop point when released over another Orca window that owns a different workspace', async () => {
+  it('gets a window of its own only on the desktop, never over a window that cannot take it', async () => {
     // Window A (main) is maximized on display A (0..1920); Window B (win-b) is maximized on display B (1920..3840) owning workspace B.
     const snapshot: WindowOwnershipSnapshot = {
       claims: [
@@ -172,14 +172,16 @@ describe('dropTabOutsideWindow', () => {
     )
     installWindowApi({ dropTarget })
 
-    const consumed = dropTabOutsideWindow(
-      makePointerEvent({ clientX: 2500, clientY: 400, screenX: 2500, screenY: 400 }),
-      makeTabDragData()
-    )
-    expect(consumed).not.toBe(false)
-    await flushMicrotasks()
+    const dropAt = async (x: number): Promise<void> => {
+      const event = makePointerEvent({ clientX: x, clientY: 400, screenX: x, screenY: 400 })
+      expect(dropTabOutsideWindow(event, makeTabDragData())).not.toBe(false)
+      await flushMicrotasks()
+      expect(dropTarget).toHaveBeenLastCalledWith(x, 400)
+    }
+    await dropAt(2500)
+    expect(callRuntimeRpc).not.toHaveBeenCalled()
 
-    expect(dropTarget).toHaveBeenCalledWith(2500, 400)
+    await dropAt(5000)
     expect(callRuntimeRpc).toHaveBeenCalledWith({ kind: 'local' }, 'window.claim', {
       item: {
         kind: 'tab',
@@ -187,14 +189,14 @@ describe('dropTabOutsideWindow', () => {
         workspaceKey: WORKSPACE_A,
         tabId: TAB_A
       },
-      dropPoint: { x: 2500, y: 400 },
+      dropPoint: { x: 5000, y: 400 },
       target: 'new-window',
       cause: 'user',
       select: true
     })
   })
 
-  it('moves the tab into a same-workspace tab window when released within 36 px of the shared monitor border', async () => {
+  it('moves the tab into a same-workspace tab window when released near the shared monitor border', async () => {
     const snapshot: WindowOwnershipSnapshot = {
       claims: [
         {
@@ -217,15 +219,15 @@ describe('dropTabOutsideWindow', () => {
     )
     installWindowApi({ dropTarget })
 
-    // 12 px into display B is inside the 36 px edge margin of display A, but directly over win-tab-b.
+    // Just past display A's edge, where the desktop would refuse it, but directly over win-tab-b.
     const consumed = dropTabOutsideWindow(
-      makePointerEvent({ clientX: 1932, clientY: 300, screenX: 1932, screenY: 300 }),
+      makePointerEvent({ clientX: 1924, clientY: 300, screenX: 1924, screenY: 300 }),
       makeTabDragData()
     )
     expect(consumed).not.toBe(false)
     await flushMicrotasks()
 
-    expect(dropTarget).toHaveBeenCalledWith(1932, 300)
+    expect(dropTarget).toHaveBeenCalledWith(1924, 300)
     expect(callRuntimeRpc).toHaveBeenCalledWith({ kind: 'local' }, 'window.moveTabs', {
       hostId: LOCAL_EXECUTION_HOST_ID,
       workspaceKey: WORKSPACE_A,
