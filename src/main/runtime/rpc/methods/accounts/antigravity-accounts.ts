@@ -201,14 +201,15 @@ export const ANTIGRAVITY_ACCOUNT_METHODS = [
       if (ctx.clientKind === 'mobile' && intent !== 'changeAccount') {
         throw new Error('A phone can only add Antigravity accounts.')
       }
-      // agy on gcloud ignores its Google login, so an added account would go unused. Settings hides
-      // Add there, but shows it when its list couldn't read the mode in time.
-      if (intent === 'changeAccount' && (await chatBackend.agyLaunchUsesAdc(ctx.runtime))) {
-        throw new Error('This host uses gcloud. Unset AGY_ADC_AUTH to add a Google account.')
-      }
       // One Start at a time: the next asks whether a flow holds agy's login only once the one
       // saving that login has started its flow or failed, so a Start that's refused saves nothing.
       const start = signInStarts.then(async () => {
+        // agy on gcloud ignores its Google login, so an added account would go unused. Settings
+        // hides Add there, but shows it when its list couldn't read the mode in time. Read at this
+        // Start's turn, since the mode can change while it waits.
+        if (intent === 'changeAccount' && (await chatBackend.agyLaunchUsesAdc(ctx.runtime))) {
+          throw new Error('This host uses gcloud. Unset AGY_ADC_AUTH to add a Google account.')
+        }
         stillAsked()
         // Adding an account replaces agy's login, so the one it has is saved first, without an
         // email when Google won't name it; a failed save refuses the sign-in rather than lose that
@@ -224,6 +225,7 @@ export const ANTIGRAVITY_ACCOUNT_METHODS = [
         // One Google won't name that expired with nothing to renew it can't sign in again.
         const dead = cur && !cur.identityKnown && cur.cannotRefresh && cur.expiredAt !== undefined
         if (cur && !dead) {
+          stillAsked()
           held = await accounts.addCurrentAccount({ keepUnidentified: true })
         }
         const replacing =
