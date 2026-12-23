@@ -1,56 +1,30 @@
 import http from 'node:http'
 import https from 'node:https'
-import type { LookupFunction } from 'node:net'
+import { addAbortSignal } from 'node:stream'
 import { waitForPromiseWithSignal } from '../../shared/concurrency/abort-signal-reason'
 import { getMainHttpClient } from '../network/http-client'
 import { mainSessionFetch } from '../network/main-session-fetch'
+import { wrapDecodedStream } from '../network/node-env-proxy-request'
 import { onProxySessionReadinessChanged } from '../network/proxy-session-readiness-listeners'
 import {
   isProxySessionApplicationReady,
   proxySessionPolicyGeneration
 } from '../network/proxy-settings'
 import { guardedLookup, linkPreviewTarget } from './link-preview-address-guard'
+import {
+  isBodyReader,
+  readHead,
+  type Hop,
+  type LinkPreviewResource,
+  type LinkPreviewResourceRequest
+} from './link-preview-body-reader'
 import { linkPreviewRoute, type LinkPreviewRoute } from './link-preview-route'
 
+export type { LinkPreviewResource, LinkPreviewResourceRequest }
+
 const MAX_REDIRECTS = 4
-const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308])
 const USER_AGENT =
   'Mozilla/5.0 (compatible; OrcaLinkPreview/1.0; +https://github.com/stablyai/orca)'
-
-export type LinkPreviewResource = {
-  /** The URL that answered, after redirects. */
-  url: URL
-  mimeType: string
-  contentType: string
-  body: Buffer
-}
-
-export type LinkPreviewResourceRequest = {
-  /** A page keeps what it read up to the cap or `</head>`; an image over the cap is dropped. */
-  kind: 'page' | 'image'
-  mimeTypes: ReadonlySet<string>
-  maxBytes: number
-  signal: AbortSignal
-  lookup?: LookupFunction
-  /** Refuse every cleartext hop, redirects included. */
-  httpsOnly?: boolean
-}
-
-type Hop =
-  | { kind: 'redirect'; location: string }
-  | { kind: 'resource'; resource: LinkPreviewResource }
-
-type ResponseHead = {
-  status: number
-  contentType: string
-  contentLength: string | undefined
-  location: string | undefined
-}
-
-type BodyReader = {
-  add(chunk: Buffer): Hop | null | undefined
-  end(): Hop
-}
 
 /** GET without cookies, re-checking every redirect hop; direct hops pin through `guardedLookup` while proxied hops follow the app's proxy policy. */
 export async function fetchLinkPreviewResource(
@@ -85,66 +59,6 @@ function requestHeaders(request: LinkPreviewResourceRequest): Record<string, str
   }
 }
 
-function readHead(
-  url: URL,
-  head: ResponseHead,
-  request: LinkPreviewResourceRequest
-): Hop | null | BodyReader {
-  const { status, location } = head
-  if (REDIRECT_STATUSES.has(status) || status < 200 || status >= 300) {
-    return REDIRECT_STATUSES.has(status) && location ? { kind: 'redirect', location } : null
-  }
-  const mimeType = head.contentType.split(';')[0].trim().toLowerCase()
-  if (
-    !request.mimeTypes.has(mimeType) ||
-    (request.kind === 'image' && Number(head.contentLength) > request.maxBytes)
-  ) {
-    return null
-  }
-  return bodyReader(url, mimeType, head.contentType, request)
-}
-
-function bodyReader(
-  url: URL,
-  mimeType: string,
-  contentType: string,
-  request: LinkPreviewResourceRequest
-): BodyReader {
-  const chunks: Buffer[] = []
-  let size = 0
-  let headTail = ''
-  const end = (): Hop => ({
-    kind: 'resource',
-    resource: { url, mimeType, contentType, body: Buffer.concat(chunks) }
-  })
-  return {
-    end,
-    add(chunk) {
-      size += chunk.length
-      if (size > request.maxBytes) {
-        if (request.kind === 'image') {
-          return null
-        }
-        chunks.push(chunk.subarray(0, chunk.length - (size - request.maxBytes)))
-        return end()
-      }
-      chunks.push(chunk)
-      if (request.kind === 'page') {
-        // Only the new chunk plus a short carry is searched, so the scan stays linear.
-        const window = headTail + chunk.toString('latin1')
-        if (/<\/head\s*>/i.test(window)) {
-          return end()
-        }
-        headTail = window.slice(-8)
-      }
-      return undefined
-    }
-  }
-}
-
-const isBodyReader = (outcome: Hop | null | BodyReader): outcome is BodyReader =>
-  outcome !== null && 'add' in outcome
-
 function requestDirect(url: URL, request: LinkPreviewResourceRequest): Promise<Hop | null> {
   return new Promise((resolve) => {
     let settled = false
@@ -164,12 +78,17 @@ function requestDirect(url: URL, request: LinkPreviewResourceRequest): Promise<H
         headers: requestHeaders(request)
       },
       (response) => {
+        const rawEncoding = response.headers['content-encoding']
+        const encoding = (Array.isArray(rawEncoding) ? rawEncoding.join(',') : rawEncoding)
+          ?.trim()
+          .toLowerCase()
+        const hasNonIdentityEncoding = Boolean(encoding && encoding !== 'identity')
         const outcome = readHead(
           url,
           {
             status: response.statusCode ?? 0,
             contentType: response.headers['content-type'] ?? '',
-            contentLength: response.headers['content-length'],
+            contentLength: hasNonIdentityEncoding ? undefined : response.headers['content-length'],
             location: response.headers.location
           },
           request
@@ -179,11 +98,21 @@ function requestDirect(url: URL, request: LinkPreviewResourceRequest): Promise<H
           settle(outcome)
           return
         }
+        const { stream: bodyStream, decoded } = wrapDecodedStream(response, encoding)
+        if (!decoded && hasNonIdentityEncoding) {
+          response.destroy()
+          settle(null)
+          return
+        }
+        if (bodyStream !== response) {
+          addAbortSignal(request.signal, bodyStream)
+        }
         const finish = (hop: Hop | null): void => {
+          bodyStream.destroy()
           response.destroy()
           settle(hop)
         }
-        response.on('data', (chunk: Buffer) => {
+        bodyStream.on('data', (chunk: Buffer) => {
           if (settled) {
             return
           }
@@ -192,9 +121,9 @@ function requestDirect(url: URL, request: LinkPreviewResourceRequest): Promise<H
             finish(hop)
           }
         })
-        response.on('end', () => finish(outcome.end()))
-        response.on('error', () => settle(null))
-        response.on('close', () => settle(null))
+        bodyStream.on('end', () => finish(outcome.end()))
+        bodyStream.on('error', () => finish(null))
+        bodyStream.on('close', () => settle(null))
       }
     )
     outgoing.on('error', () => settle(null))
