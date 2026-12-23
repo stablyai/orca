@@ -4,7 +4,7 @@ import { runProcess } from '@orca/process-host'
 import type { BunAotRolloutEnrollment } from '../../shared/runtime/bun-aot-rollout-policy'
 import { isHostQuitPending, isHostShuttingDown } from '../startup/quit/host-shutdown-state'
 
-export type BunAotHealthRole = 'daemon' | 'backend' | 'scanner' | 'sidecar'
+export type BunAotHealthRole = 'daemon' | 'jit_daemon' | 'backend' | 'scanner' | 'sidecar'
 export type BunAotHealthRuntimeMode = 'bun_aot' | 'electron_node'
 
 export type BunAotRuntimeHealthPayload = {

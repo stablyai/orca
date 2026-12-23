@@ -1,0 +1,64 @@
+#!/usr/bin/env node
+// Compile `orca-daemon-runtime`: only the terminal daemon, with bytecode and Bun's JIT. `--aot` binaries
+// have no JIT, which makes xterm's untyped parser 2-3x slower on heavy output.
+import { spawnSync } from 'node:child_process'
+import { chmodSync, mkdirSync, statSync } from 'node:fs'
+import { join, resolve } from 'node:path'
+import process from 'node:process'
+import { verifyNativeBinaryFormat } from '../native-build/native-binary-format.mjs'
+
+const ROOT = join(import.meta.dirname, '../../..')
+const outDirIndex = process.argv.indexOf('--out-dir')
+const outDir = resolve(
+  outDirIndex === -1 ? join(ROOT, 'out/desktop-daemon-jit') : process.argv[outDirIndex + 1]
+)
+const bunExecutable = process.env.ORCAD_BUN_EXECUTABLE || 'bun'
+const outFile = join(outDir, `orca-daemon-runtime${process.platform === 'win32' ? '.exe' : ''}`)
+
+function run(command, args, options) {
+  const result = spawnSync(command, args, { timeout: 300_000, ...options })
+  if (result.error || result.status !== 0) {
+    throw new Error(
+      `${command} failed (status=${result.status}): ${result.error?.message ?? result.stderr ?? ''}`
+    )
+  }
+}
+
+mkdirSync(outDir, { recursive: true })
+run(
+  bunExecutable,
+  [
+    'build',
+    join(ROOT, 'config/scripts/desktop-build/orca-daemon-runtime-bun-entry.ts'),
+    '--compile',
+    '--minify',
+    '--trim',
+    '--bytecode',
+    '--format=esm',
+    '--no-compile-autoload-dotenv',
+    '--no-compile-autoload-bunfig',
+    '--define',
+    '__ORCA_BUN_AOT__=true',
+    '--define',
+    '__ORCA_DAEMON_JIT__=true',
+    ...['electron', 'node-pty', '@parcel/watcher', 'fsevents', 'cpu-features'].flatMap((name) => [
+      '--external',
+      name
+    ]),
+    '--outfile',
+    outFile
+  ],
+  { cwd: ROOT, stdio: 'inherit' }
+)
+if (process.platform !== 'win32') {
+  chmodSync(outFile, 0o755)
+}
+verifyNativeBinaryFormat(outFile, process.platform, process.arch)
+run(outFile, ['--orca-internal-child', 'daemon-entry'], {
+  encoding: 'utf8',
+  timeout: 30_000,
+  env: { ...process.env, ORCA_DAEMON_ENTRY_LOAD_CHECK: '1' }
+})
+console.log(
+  `[build-daemon-jit] Built ${outFile} (${(statSync(outFile).size / 1024 / 1024).toFixed(1)}MB)`
+)

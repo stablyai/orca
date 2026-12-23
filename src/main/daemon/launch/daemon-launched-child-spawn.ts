@@ -35,7 +35,8 @@ import { daemonLogArgs } from './daemon-launch-paths'
 import {
   isWindowsBundledInstallTreeAotPath,
   resolveAotDaemonExecutablePath,
-  resolveDaemonBunAotRuntimePath
+  resolveDaemonBunAotRuntimePath,
+  resolveTerminalDaemonJitRuntimePath
 } from './daemon-aot-runtime-relocation'
 import { TERMINAL_SPAWN_ADMISSION_ARG } from '../admission/terminal-spawn-admission-mode'
 import { FD_CLOSING_EXEC_ARGS } from './daemon-fd-closing-exec'
@@ -204,6 +205,16 @@ export function usesBunAotForDaemonChild(
   )
 }
 
+/** The JIT daemon answers for its own failures; every other launch shares the `daemon` role. */
+export function daemonBunAotRole(
+  options: Parameters<typeof usesBunAotForDaemonChild>[0]
+): 'daemon' | 'jit_daemon' | null {
+  if (!usesBunAotForDaemonChild(options)) {
+    return null
+  }
+  return resolveTerminalDaemonJitRuntimePath(options.forkEntryPath) ? 'jit_daemon' : 'daemon'
+}
+
 /** Wrappers inherit readiness IPC; use the daemon's self-reported identity, not the wrapper PID. */
 export function spawnDaemonChildProcess(
   options: DaemonChildSpawnOptions,
@@ -243,6 +254,10 @@ export function spawnDaemonChildProcess(
     deleteEnvKeys(daemonEnv, internalChild ? ['BUN_OPTIONS', 'BUN_BE_BUN'] : ['BUN_OPTIONS'])
     if (internalChild) {
       daemonEnv.BUN_OPTIONS = '--smol'
+      if (daemonBunAotRole(options) === 'jit_daemon') {
+        // Makes the JIT heap collect sooner; the daemon entry removes it before any terminal starts.
+        daemonEnv.BUN_JSC_forceRAMSize = String(128 * 1024 * 1024)
+      }
     }
   }
   // Every PTY inherits this environment (#21119).

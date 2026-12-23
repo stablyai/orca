@@ -1,3 +1,4 @@
+import { access } from 'node:fs/promises'
 import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
 import {
   BUN_AOT_POLICY_MAX_BYTES,
@@ -8,6 +9,8 @@ import {
   type BunAotStagedHelperPolicy
 } from '../../shared/runtime/bun-aot-rollout-policy'
 import {
+  DAEMON_JIT_HELPERS,
+  daemonJitRuntimePathBeside,
   getInstalledBunAotRuntimePath,
   ORCA_DISABLE_BUN_AOT_RUNTIME_ENV,
   setStagedBunAotHelperResolver
@@ -56,7 +59,9 @@ let reportTrip: typeof trackBunAotRuntimeAutoDisabled | null = null
 const unreportedTrips: { reason: string; enrollment: BunAotRolloutEnrollment }[] = []
 
 function stagedRolesForPlatform(): readonly StagedRole[] {
-  return process.platform === 'darwin' ? MACOS_STAGED_ROLES : TERMINAL_DAEMON_STAGED_ROLES
+  const roles = process.platform === 'darwin' ? MACOS_STAGED_ROLES : TERMINAL_DAEMON_STAGED_ROLES
+  const jitDaemon = DAEMON_JIT_HELPERS[process.platform]
+  return jitDaemon ? [...roles, { helper: jitDaemon, role: 'jit_daemon' }] : roles
 }
 
 function adoptPolicy(policy: BunAotStagedHelperPolicy | null): void {
@@ -86,10 +91,15 @@ export async function prepareStagedBunAotHelpers(options: {
   if (!binaryPath) {
     return
   }
-  const [cachedPolicy] = await Promise.all([
+  const daemonJitPath = daemonJitRuntimePathBeside(binaryPath)
+  const [cachedPolicy, hasDaemonJit] = await Promise.all([
     options.isPackaged
       ? readCachedReleaseAssetPolicyAsync(STAGED_HELPER_POLICY_SPEC, userDataPath, appVersion)
       : null,
+    access(daemonJitPath).then(
+      () => true,
+      () => false
+    ),
     ...roles.map(async ({ helper, role }) => {
       const breaker = new BunAotCircuitBreaker({
         tripped: await hasBunAotDisabledAfterFailureMarker(userDataPath, appVersion, helper)
@@ -133,6 +143,9 @@ export async function prepareStagedBunAotHelpers(options: {
       bucket: options.bucket,
       policy: activePolicy
     })
+    if (helper === DAEMON_JIT_HELPERS[process.platform]) {
+      return decision.enabled && hasDaemonJit ? daemonJitPath : null
+    }
     return decision.enabled ? binaryPath : null
   })
 }

@@ -31,7 +31,7 @@ export const bunAotRuntimeHealthSchema = lazyZodSchema(() =>
   z
     .object({
       runtime_mode: z.enum(['bun_aot', 'electron_node']),
-      child_role: z.enum(['daemon', 'backend', 'scanner', 'sidecar']),
+      child_role: z.enum(['daemon', 'jit_daemon', 'backend', 'scanner', 'sidecar']),
       enrollment: z.enum(['opt_in', 'rollout', 'bundled']).optional(),
       ready_ms: z.number().int().nonnegative().optional(),
       failure_ms: z.number().int().nonnegative().optional(),

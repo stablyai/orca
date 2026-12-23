@@ -12,10 +12,10 @@ import {
 } from '../endpoint/publication/daemon-endpoint-ownership'
 import type { DaemonEndpointIdentity } from '../protocol/daemon-hello-protocol'
 import {
+  daemonBunAotRole,
   resolveAotDaemonExecutablePath,
   resolveDaemonStartupTimeoutMs,
   spawnDaemonChildProcess,
-  usesBunAotForDaemonChild,
   type DaemonChildSpawnOptions
 } from './daemon-launched-child-spawn'
 import { recordClassifiedDaemonBunAotFallback } from '../../runtime/bun-aot-circuit-breaker'
@@ -107,24 +107,19 @@ export async function launchDaemonChild(
   }
   for (;;) {
     signal?.throwIfAborted()
-    const attemptedBunAot = usesBunAotForDaemonChild(directOptions)
+    const bunRole = daemonBunAotRole(directOptions)
     const attemptStartedAt = performance.now()
     try {
       return await launchDaemonChildInEitherScope(directOptions, scopeSupported, signal)
     } catch (error) {
-      if (
-        signal?.aborted ||
-        directOptions.disableDesktopBunAot ||
-        !attemptedBunAot ||
-        isTerminal(error)
-      ) {
+      if (signal?.aborted || directOptions.disableDesktopBunAot || !bunRole || isTerminal(error)) {
         throw error
       }
       console.warn(
         '[daemon] Bun AOT launch failed; falling back to standard runtime:',
         error instanceof Error ? error.message : String(error)
       )
-      recordClassifiedDaemonBunAotFallback(error, attemptStartedAt)
+      recordClassifiedDaemonBunAotFallback(error, attemptStartedAt, bunRole)
       directOptions = { ...directOptions, disableDesktopBunAot: true, launchNonce: randomUUID() }
     }
   }
@@ -166,7 +161,8 @@ async function launchDaemonChildAttempt(
   signal?.throwIfAborted()
   options.beforeSpawn?.()
   const { pidPath, launchNonce } = options
-  const healthProbe = startBunAotHelperHealthProbe('daemon', usesBunAotForDaemonChild(options))
+  const bunRole = daemonBunAotRole(options)
+  const healthProbe = startBunAotHelperHealthProbe(bunRole ?? 'daemon', bunRole !== null)
   const child = spawnDaemonChildProcess(options, useDurableScope)
 
   // Bound startup stderr while retaining the crash tail.

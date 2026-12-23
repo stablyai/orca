@@ -12,8 +12,7 @@ import type { TerminalViewAttributes } from '../../../shared/terminal/protocol/q
 import {
   canSuspendHeadlessTerminal,
   flushHeadlessParseBarrier,
-  trackModifyOtherKeys,
-  trackProtectedContent,
+  installParserHooks,
   writeHeadlessParseBarrier
 } from './headless-emulator-modes'
 import {
@@ -98,8 +97,7 @@ export class HeadlessEmulator {
       windowsPty: opts.windowsPty ?? {}
     })
 
-    trackModifyOtherKeys(this.terminal)
-    trackProtectedContent(this.terminal)
+    installParserHooks(this.terminal)
 
     // Match renderer cell widths to prevent shifted snapshot rows.
     this.terminal.loadAddon(new Unicode11Addon())
