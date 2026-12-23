@@ -89,6 +89,24 @@ describe('Kiro session compaction', () => {
     ])
   })
 
+  it('does not fail this compaction on a failure reported for an earlier one', () => {
+    expect(
+      compact([
+        compactionFrame('in_progress'),
+        {
+          sessionId: SESSION,
+          update: { ...compactionFrame('failed').update, compactionId: 'older' }
+        },
+        kiroUsageFrame(2),
+        compactionFrame('completed', { summary: [{ type: 'text', text: '## Overview\n…' }] })
+      ])
+    ).toEqual([
+      { used: { kind: 'percentage', percentage: 2, capturedAt: 5 } },
+      { row: { kind: 'status', text: 'Context compacted', presentation: 'compaction' } },
+      { end: 'success' }
+    ])
+  })
+
   it('requests compaction only from an engine that advertises the method', () => {
     expect(kiroCompactRequest(initialized(['_kiro/session/context']), SESSION)).toBeNull()
     expect(kiroCompactRequest(initialized(), SESSION)).toBeNull()

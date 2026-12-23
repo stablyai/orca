@@ -44,6 +44,12 @@ export type AcpCompactionFrame = {
   usage?: AgentSessionContextUsage
 }
 
+/** Whether a report names this turn's compaction; an agent that reports a failure before it
+ *  reports a start names no other. */
+function ownAcpCompactionReport(compaction: AcpCompaction, compactionId: string): boolean {
+  return compaction.startedId === undefined || compaction.startedId === compactionId
+}
+
 /** Returns true when the update belongs to the compaction. */
 export function readAcpCompactionUpdate(
   compaction: AcpCompaction,
@@ -59,8 +65,9 @@ export function readAcpCompactionUpdate(
     if (report.status === 'cancelled') {
       compaction.cancelledId = report.compactionId
     }
-    // Agents report a failed compaction here and still end the prompt normally.
-    if (report.status === 'failed') {
+    // Agents report a failed compaction here and still end the prompt normally. A report for an
+    // earlier compaction, such as one this turn replaced, does not fail this one.
+    if (report.status === 'failed' && ownAcpCompactionReport(compaction, report.compactionId)) {
       compaction.failure = mergeAcpTurnFailureEvidence(compaction.failure, {
         stopReason: 'error',
         failureDetail: report.error ?? undefined
