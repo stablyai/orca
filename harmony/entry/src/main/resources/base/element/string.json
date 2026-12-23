@@ -1,0 +1,20 @@
+{
+  "string": [
+    {
+      "name": "microphone_reason",
+      "value": "用于语音听写和语音输入"
+    },
+    {
+      "name": "module_desc",
+      "value": "Orca HarmonyOS 平板伴侣客户端"
+    },
+    {
+      "name": "EntryAbility_desc",
+      "value": "Orca HarmonyOS 伴侣客户端"
+    },
+    {
+      "name": "EntryAbility_label",
+      "value": "Orca"
+    }
+  ]
+}
