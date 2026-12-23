@@ -26,6 +26,14 @@ export function closeSharedControlAfterError(args: {
   const error = recovery
     ? remoteRuntimeUnavailableError('Remote Orca runtime refused this pairing; pairing again.')
     : args.refused
+  const terminal =
+    !recovery &&
+    channelRefusalEndsRetry(args.refused) &&
+    args.generation.isCurrent(args.socketGeneration)
+  // Reset before subscriber demand: its call opens now instead of waiting on a cancelled timer.
+  if (terminal) {
+    args.retry(true)
+  }
   if (
     !args.generation.acceptClose({
       generation: args.socketGeneration,
@@ -39,10 +47,7 @@ export function closeSharedControlAfterError(args: {
   }
   args.markError(error.message)
   if (!recovery) {
-    if (channelRefusalEndsRetry(args.refused)) {
-      // The next call opens again by contract; an old circuit must not hold that demand.
-      args.retry(true)
-    } else {
+    if (!terminal) {
       args.retry()
     }
     args.publishDiagnostics()
@@ -52,6 +57,11 @@ export function closeSharedControlAfterError(args: {
   void recovery
     .catch(() => 'retry' as const)
     .then((next) => {
+      if (next === 'stop') {
+        args.retry(true)
+        args.publishDiagnostics()
+        return
+      }
       if ((next === 'retry' || next === null) && args.isClosed()) {
         args.retry()
         args.publishDiagnostics()

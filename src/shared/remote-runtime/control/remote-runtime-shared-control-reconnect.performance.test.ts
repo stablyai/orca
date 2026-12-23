@@ -1,6 +1,9 @@
 // Perf contract for #58440: callers waiting for ready must not redial a host that refuses every socket.
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { RemoteRuntimeSharedControlConnection } from './remote-runtime-shared-control-connection'
+import { SharedControlReconnectScheduler } from './remote-runtime-shared-control-reconnect'
+import { SharedControlSocketGeneration } from './remote-runtime-shared-control-socket-generation'
+import { closeSharedControlAfterError } from './remote-runtime-shared-control-refusal'
 import type {
   AuthenticatedRuntimeChannelEvents,
   AuthenticatedRuntimeChannelOpener
@@ -335,17 +338,17 @@ it('a terminal Relay refusal ends an open circuit so the next call opens at once
   const beforeTerminal = host.dials.length
   await vi.advanceTimersByTimeAsync(300_004)
   await vi.advanceTimersByTimeAsync(0)
-  // A synchronous onError request must also open now, not leave a five-minute timer behind.
-  expect(host.dials).toHaveLength(beforeTerminal + 1)
+  // Reset precedes onError, so its synchronous request opens instead of stranding its waiter.
+  expect(host.dials).toHaveLength(beforeTerminal + 2)
   expect(connection.getDiagnostics().reconnectAttempt).toBe(0)
 
   const nextCallAt = performance.now()
   void connection.request('session.ping', {}, 1_000).catch(() => {})
   await vi.advanceTimersByTimeAsync(0)
-  expect(host.dials).toHaveLength(beforeTerminal + 2)
+  expect(host.dials).toHaveLength(beforeTerminal + 3)
   expect(host.dials.at(-1)).toBe(nextCallAt)
   await vi.advanceTimersByTimeAsync(300_000)
-  expect(host.dials).toHaveLength(beforeTerminal + 2)
+  expect(host.dials).toHaveLength(beforeTerminal + 3)
   connection.close()
 })
 
@@ -383,4 +386,35 @@ it('demand honors the host retry deadline while the hold is still pending', asyn
   await vi.advanceTimersByTimeAsync(1_000)
   expect(host.dials).toHaveLength(beforeDemand + 1)
   connection.close()
+})
+
+it('authentication recovery stop cancels an already-armed demand retry', async () => {
+  const reconnect = new SharedControlReconnectScheduler()
+  const open = vi.fn()
+  reconnect.startBackoff(1)
+  expect(reconnect.deferDemandOpen(open)).toBe(true)
+  const generation = new SharedControlSocketGeneration()
+
+  closeSharedControlAfterError({
+    refused: new RemoteRuntimeClientError('unauthorized', 'pairing rejected'),
+    socketGeneration: generation.begin(),
+    generation,
+    onAuthenticationRejected: () => Promise.resolve('stop'),
+    everReady: false,
+    subscriptions: new Map(),
+    closeSocket: () => {},
+    markError: () => {},
+    isClosed: () => true,
+    retry: (terminal) => {
+      if (terminal) {
+        reconnect.reset()
+      }
+    },
+    publishDiagnostics: () => {}
+  })
+
+  await vi.advanceTimersByTimeAsync(0)
+  expect(reconnect.isScheduled).toBe(false)
+  await vi.advanceTimersByTimeAsync(300_000)
+  expect(open).not.toHaveBeenCalled()
 })
