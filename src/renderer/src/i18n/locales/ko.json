@@ -24666,7 +24666,7 @@
       },
       "group": {
         "restoreSplit": "분할 복원",
-        "maximizePane": "창 최대화"
+        "maximizePane": "패널 최대화"
       }
     },
     "workspace": {
