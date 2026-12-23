@@ -24,6 +24,7 @@ export const DEFERRED_APP_ACTIONS_NO_PLUGINS: readonly KeybindingActionId[] = [
 const GLOBAL_DISPATCH_ACTION_IDS: readonly KeybindingActionId[] = [
   ...new Set<KeybindingActionId>([
     'sidebar.search.toggle',
+    'sidebar.activity.toggle',
     'tab.close',
     'floatingWorkspace.maximize',
     ...DEFERRED_APP_ACTIONS_WITH_PLUGINS,
