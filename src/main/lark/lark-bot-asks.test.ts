@@ -102,6 +102,7 @@ describe('another bot asking on Feishu/Lark', () => {
     const { asker } = h.fake.turns[0]!
     expect(asker).toMatchObject({ app: true, role: 'member', userId: PIP.seenByOther, name: 'Pip' })
     expect(asker?.text).toBe('can you **check** the build?\nPip')
+    expect(asker?.note).toBeUndefined()
     expect(connectorAskerPrompt('lark', asker!).text).toContain(
       `from <@${PIP.seenByOther}|Pip>, another app your owner lets ask you (not a person, not your owner)`
     )

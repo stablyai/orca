@@ -162,7 +162,8 @@ export function agentLaunchSetupOptionRows(
                             }
                           ]
                         : []),
-                      ...(entry.textGeneration.defaultLabel !== undefined
+                      ...(entry.textGeneration.defaultLabel !== undefined ||
+                      (option.id === 'effort' && liveModel && !liveModel.defaultEffort)
                         ? [textEffortDefaultChoice(option.kind, t)]
                         : []),
                       ...option.kind.choices

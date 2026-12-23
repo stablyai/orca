@@ -10,8 +10,7 @@ const {
   applyAutomaticUpdatesSetting,
   storeCtorSpy,
   isMultiProfileUiEnabled,
-  getCliInstallStatus,
-  shutdownWatchersOnce
+  getCliInstallStatus
 } = vi.hoisted(() => {
   const windows: {
     isDestroyed: () => boolean
@@ -24,8 +23,7 @@ const {
     applyAutomaticUpdatesSetting: vi.fn(),
     storeCtorSpy: vi.fn(),
     isMultiProfileUiEnabled: vi.fn(() => false),
-    getCliInstallStatus: vi.fn(async () => ({ installed: false, path: null })),
-    shutdownWatchersOnce: vi.fn(async () => {})
+    getCliInstallStatus: vi.fn(async () => ({ installed: false, path: null }))
   }
 })
 
@@ -106,8 +104,6 @@ vi.mock('../ipc/cli', () => ({
   }
 }))
 
-vi.mock('./quit/filesystem-watcher-quit-shutdown', () => ({ shutdownWatchersOnce }))
-
 import { computerAwakeSettingsForMode } from '../../shared/app-lifecycle/computer-awake-mode'
 import { LEGACY_TAB_SWITCH_BINDINGS } from '../../shared/keybindings/definitions'
 import { createDetachedNativeSettingsProjection } from '../core-desktop/native-settings-projection'
@@ -124,7 +120,6 @@ describe('registerBackendNativeIpc', () => {
     browserWindows.length = 0
     applyAutomaticUpdatesSetting.mockClear()
     storeCtorSpy.mockClear()
-    shutdownWatchersOnce.mockClear()
     state.store = null
     state.core.keybindings = null
     state.agentAwakeService = null
@@ -187,13 +182,10 @@ describe('registerBackendNativeIpc', () => {
         []
       )
       await expect(ipcHandles.get('browser:listPasskeyRequests')!(fakeEvent)).resolves.toEqual([])
-      await expect(
-        ipcHandles.get('fs:watchWorktree')!(fakeEvent, {
-          worktreePath: tempRoot,
-          connectionId: 'remote-1'
-        })
-      ).resolves.toBeUndefined()
-      expect(ipcHandles.has('fs:unwatchWorktree')).toBe(true)
+      expect(ipcHandles.has('fs:watchWorktree')).toBe(false)
+      expect(ipcHandles.has('fs:unwatchWorktree')).toBe(false)
+      expect(ipcHandles.has('fs:watchFile')).toBe(false)
+      expect(ipcHandles.has('fs:unwatchFile')).toBe(false)
 
       const keybindingsSnapshot = await ipcHandles.get('keybindings:get')!(fakeEvent)
       expect(keybindingsSnapshot).toMatchObject({
@@ -260,7 +252,6 @@ describe('registerBackendNativeIpc', () => {
     expect(ipcListeners.size).toBe(0)
     expect(state.core.keybindings).toBeNull()
     expect(state.agentAwakeService).toBeNull()
-    await vi.waitFor(() => expect(shutdownWatchersOnce).toHaveBeenCalledTimes(1))
 
     // Disposed subscriptions stop reacting to subsequent settings snapshots.
     applyAutomaticUpdatesSetting.mockClear()
