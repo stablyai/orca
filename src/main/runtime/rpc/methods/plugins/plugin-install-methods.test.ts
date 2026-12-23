@@ -24,7 +24,7 @@ function lockEntry(pluginKey: string, source: PluginLockEntry['source']): Plugin
   }
 }
 
-function useLock(entries: PluginLockEntry[], catalogIds: string[] = []): void {
+function useLock(entries: PluginLockEntry[], catalogUrls: string[] = []): void {
   const plugins = Object.fromEntries(entries.map((entry) => [entry.pluginKey, entry]))
   setPluginInstallServicesForRpc({
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: these updates only read the system switch and host paths.
@@ -36,7 +36,11 @@ function useLock(entries: PluginLockEntry[], catalogIds: string[] = []): void {
     catalogs: {
       marketplace: {
         listSources: async () =>
-          catalogIds.map((id) => ({ id, source: { url: CATALOG.url }, marketplace: null })),
+          catalogUrls.map((url) => ({
+            id: marketplaceSourceId({ kind: 'git', url, ref: CATALOG.ref }),
+            source: { url, ref: CATALOG.ref },
+            marketplace: null
+          })),
         refreshSource: async () => {},
         findPlugin: async () => null
       },
@@ -61,8 +65,10 @@ const ORPHAN = lockEntry('acme.orphan', {
 
 const DROPPED_CATALOG_CASES: [string, string[]][] = [
   ['was removed', []],
-  ['no longer lists it', [marketplaceSourceId({ kind: 'git', ...CATALOG })]]
+  ['no longer lists it', [CATALOG.url]]
 ]
+
+const CATALOG_SPELLINGS = ['https://github.com/acme/catalog', 'git@github.com:acme/catalog.git']
 
 function updateMethod() {
   const method = eraseRpcMethods(PLUGIN_INSTALL_METHODS).find(
@@ -118,4 +124,20 @@ describe('plugins.update', () => {
       await expect(update).rejects.toMatchObject({ code: 'plugin_install_failed' })
     }
   )
+
+  it('fails instead of pinning when the catalog is registered under two spellings', async () => {
+    useLock([ORPHAN], CATALOG_SPELLINGS)
+    const failure = {
+      code: 'plugin_install_failed',
+      message: expect.stringContaining('registered under more than one spelling')
+    }
+
+    await expect(
+      updateMethod().handler({ pluginKey: 'acme.orphan' }, context)
+    ).rejects.toMatchObject(failure)
+    await expect(updateMethod().handler({ all: true }, context)).resolves.toMatchObject({
+      updates: [],
+      failed: [{ ...failure, reason: 'plugin_catalog_registered_twice' }]
+    })
+  })
 })
