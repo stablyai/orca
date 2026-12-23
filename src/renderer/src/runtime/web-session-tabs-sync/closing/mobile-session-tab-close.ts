@@ -14,7 +14,8 @@ export function closeMobileSessionTabInStore(
   store: Pick<AppState, 'unifiedTabsByWorktree' | 'openFiles' | 'closeFile' | 'closeUnifiedTab'> &
     WorktreeRuntimeOwnerState,
   worktreeId: string,
-  tabId: string
+  tabId: string,
+  options?: { preserveUnsavedDraft?: boolean }
 ): boolean {
   const workspaceTabs = store.unifiedTabsByWorktree[worktreeId] ?? []
   if (
@@ -24,9 +25,10 @@ export function closeMobileSessionTabInStore(
   ) {
     return false
   }
+  const closeOpts = options?.preserveUnsavedDraft ? { preserveUnsavedDraft: true } : undefined
   const exactTab = workspaceTabs.find((tab) => tab.id === tabId)
   if (exactTab) {
-    return store.closeUnifiedTab(exactTab.id) !== null
+    return store.closeUnifiedTab(exactTab.id, closeOpts) !== null
   }
   const fileTabs = workspaceTabs.filter(
     (tab) => tab.entityId === tabId && EDITOR_SESSION_CONTENT_TYPES.has(tab.contentType)
@@ -34,7 +36,7 @@ export function closeMobileSessionTabInStore(
   if (fileTabs.length > 0) {
     let closed = false
     for (const tab of fileTabs) {
-      if (store.closeUnifiedTab(tab.id) !== null) {
+      if (store.closeUnifiedTab(tab.id, closeOpts) !== null) {
         closed = true
       }
     }
@@ -46,7 +48,10 @@ export function closeMobileSessionTabInStore(
   )
   if (fallbackFile) {
     // Fallback openFiles tabs can outlive unified wrappers; mobile must close the source file too.
-    store.closeFile(fallbackFile.id, { placementWorkspaceId: worktreeId })
+    store.closeFile(fallbackFile.id, {
+      placementWorkspaceId: worktreeId,
+      ...(options?.preserveUnsavedDraft ? { preserveUnsavedDraft: true } : {})
+    })
     return true
   }
 

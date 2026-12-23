@@ -8,7 +8,13 @@ import { openBotHome, readBots, readBotsEnabled } from '@/lib/bot-catalog'
 import { findBotByWorkspace } from '@/components/bots/bot-workspace'
 import { activateAndRevealFolderWorkspaceWithOutcome } from '@/lib/workspace/activation/worktree-activation'
 import { useAppStore } from '@/store'
-import { afterPendingEntityTabs } from '@/runtime/workspace-layout/intents/layout-owner-pending-tabs'
+import { flushRemovalPendingEdits } from '@/components/editor/save/flush/removal-unsaved-editor-files'
+import { hasUnsavedEditorDraft } from '@/store/slices/editor/buffers/editor-draft-state'
+import {
+  afterPendingEntityTabs,
+  afterPendingTabs,
+  isPendingTab
+} from '@/runtime/workspace-layout/intents/layout-owner-pending-tabs'
 import { getIndexedWorktreeMap } from '@/store/slices/worktrees/listing/worktree-catalog-index'
 import {
   selectFolderWorkspaces,
@@ -84,6 +90,122 @@ export async function openWorkspaceFile(
   return fileId && (await pluginEditorOpened(workspace.id, fileId))
     ? { requestId, ok: true }
     : fail(requestId, 'editor_unavailable', 'The editor did not open.')
+}
+
+const WINDOWS_ROOT_RE = /^[a-zA-Z]:[\\/]|^\\\\/
+const WSL_UNC_RE = /^\\\\(?:wsl\.localhost|wsl\$)\\/i
+
+function normalizeRelativePath(value: string): string {
+  return value
+    .replace(/\\/g, '/')
+    .replace(/^(?:\.\/)+/, '')
+    .replace(/\/+$/, '')
+}
+
+function normalizeFilePath(value: string): string {
+  return value.replace(/\\/g, '/').replace(/\/+$/, '')
+}
+
+function isWindowsRoot(root: string): boolean {
+  if (WSL_UNC_RE.test(root)) {
+    return false
+  }
+  return WINDOWS_ROOT_RE.test(root) || (root.includes('\\') && !root.includes('/'))
+}
+
+function pathsMatch(left: string, right: string, caseInsensitive: boolean): boolean {
+  return caseInsensitive ? left.toLowerCase() === right.toLowerCase() : left === right
+}
+
+function matchesCloseMode(fileMode: string, requested?: 'edit' | 'diff'): boolean {
+  if (requested === 'diff') {
+    return fileMode === 'diff'
+  }
+  if (requested === 'edit') {
+    return fileMode === 'edit' || fileMode === 'markdown-preview'
+  }
+  return fileMode === 'edit' || fileMode === 'diff' || fileMode === 'markdown-preview'
+}
+
+export async function closeWorkspaceFile(
+  request: Extract<PluginViewRequest, { kind: 'close-file' }>
+): Promise<PluginViewReply> {
+  const { requestId, worktreeId, relativePath, mode } = request
+  const workspace = resolveWorkspace(worktreeId)
+  if (!workspace) {
+    return fail(requestId, 'workspace_not_found', `This window does not list ${worktreeId}.`)
+  }
+  const state = useAppStore.getState()
+  const targetRelative = normalizeRelativePath(relativePath)
+  const targetFilePath = normalizeFilePath(workspaceFilePath(workspace.root, targetRelative))
+  const caseInsensitive = isWindowsRoot(workspace.root)
+  const workspaceTabs = state.unifiedTabsByWorktree[workspace.id] ?? []
+  const placedIds = new Set(workspaceTabs.map((tab) => tab.entityId))
+
+  const matched = state.openFiles.filter((file) => {
+    if (file.worktreeId !== workspace.id && !placedIds.has(file.id)) {
+      return false
+    }
+    if (!matchesCloseMode(file.mode, mode)) {
+      return false
+    }
+    return (
+      pathsMatch(normalizeRelativePath(file.relativePath), targetRelative, caseInsensitive) ||
+      pathsMatch(normalizeFilePath(file.filePath), targetFilePath, caseInsensitive)
+    )
+  })
+  if (matched.length === 0) {
+    return { requestId, ok: true, closed: false }
+  }
+  flushRemovalPendingEdits(
+    state,
+    matched.map((file) => file.id)
+  )
+  const latestState = useAppStore.getState()
+  for (const file of matched) {
+    if (hasUnsavedEditorDraft(latestState, file.id)) {
+      return fail(requestId, 'unsaved_changes', 'Cannot close an editor tab with unsaved changes.')
+    }
+  }
+  for (const file of matched) {
+    if (workspaceTabs.some((tab) => tab.entityId === file.id && tab.isPinned)) {
+      return fail(requestId, 'tab_pinned', 'Cannot close a pinned editor tab.')
+    }
+  }
+  const matchedIds = new Set(matched.map((file) => file.id))
+  const matchedTabs = workspaceTabs.filter((tab) => matchedIds.has(tab.entityId))
+  const matchedTabIds = matchedTabs.map((tab) => tab.id)
+  const matchedTabIdSet = new Set(matchedTabIds)
+  const matchedEntityIdsWithTabs = new Set(matchedTabs.map((tab) => tab.entityId))
+  const tablessFileIds = new Set(
+    matched.filter((file) => !matchedEntityIdsWithTabs.has(file.id)).map((file) => file.id)
+  )
+  for (const file of matched) {
+    useAppStore
+      .getState()
+      .closeFile(file.id, { placementWorkspaceId: workspace.id, preserveUnsavedDraft: true })
+  }
+  let anyRefusedOutcome = false
+  for (let ids = matchedTabIds; ids.length > 0; ids = ids.filter(isPendingTab)) {
+    const outcomes = await new Promise<(string | null)[]>((resolve) =>
+      afterPendingTabs(ids, resolve)
+    )
+    if (outcomes.some((outcome) => outcome === null)) {
+      anyRefusedOutcome = true
+    }
+  }
+  const nextState = useAppStore.getState()
+  const nextTabs = nextState.unifiedTabsByWorktree[workspace.id] ?? []
+  const anyRefused =
+    anyRefusedOutcome ||
+    nextTabs.some((tab) => matchedTabIdSet.has(tab.id)) ||
+    nextState.openFiles.some((file) => tablessFileIds.has(file.id))
+  if (anyRefused) {
+    return matched.some((file) => hasUnsavedEditorDraft(nextState, file.id))
+      ? fail(requestId, 'unsaved_changes', 'Cannot close an editor tab with unsaved changes.')
+      : fail(requestId, 'close_refused', 'The editor tab could not be closed.')
+  }
+  return { requestId, ok: true, closed: true }
 }
 
 /** `workspace.open` of a folder workspace: the runtime activates Git worktrees only. */

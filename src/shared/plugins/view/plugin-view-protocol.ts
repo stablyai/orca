@@ -82,6 +82,8 @@ export type PluginViewRequestBody =
   | { kind: 'end-capture'; captureId?: string }
   /** A plugin worker's `editor.open`: a workspace file, by path inside the workspace. */
   | { kind: 'open-file'; worktreeId: string; relativePath: string }
+  /** A plugin worker's `editor.close`: closes clean, unpinned tabs for a workspace file. */
+  | { kind: 'close-file'; worktreeId: string; relativePath: string; mode?: 'edit' | 'diff' }
   /** A plugin worker's `commands.run`: always the built-in action, never a plugin's override. */
   | { kind: 'run-action'; action: PluginCommandAliasActionId }
   /** A plugin worker's `workspace.open` of a folder workspace, which the runtime cannot activate. */
@@ -122,7 +124,13 @@ export type PluginViewDrawnPanel = {
 
 export type PluginViewReply =
   /** `restored`: on `end-capture` after `--act`, whether the panel's atoms were put back. */
-  | { requestId: string; ok: true; panel?: PluginViewDrawnPanel; restored?: boolean }
+  | {
+      requestId: string
+      ok: true
+      panel?: PluginViewDrawnPanel
+      restored?: boolean
+      closed?: boolean
+    }
   | { requestId: string; ok: false; code: string; message: string }
 
 /** The renderer could not show the view; `code` is a stable reason callers may branch on. */

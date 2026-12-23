@@ -78,14 +78,18 @@ export abstract class OrcaRuntimeWithCloseMobileRowInMainLayout extends OrcaRunt
   protected async closeMobileEditorSessionTab(
     worktreeId: string,
     tab: MobileEditorSessionTab,
-    force: boolean | undefined
+    force: boolean | undefined,
+    allowWindowEditorForce?: boolean
   ): Promise<void> {
     const notifier = this.notifier
     await closeMobileEditorSessionTab(
       this,
       {
         ...(notifier?.closeSessionTab
-          ? { closeSessionTabInWindow: (tabId, wt) => notifier.closeSessionTab!(tabId, wt) }
+          ? {
+              closeSessionTabInWindow: (tabId, wt, opts) =>
+                notifier.closeSessionTab!(tabId, wt, opts)
+            }
           : {}),
         ownsMainLayoutTab: (id, tabId) =>
           startedMainTerminalSurfaces(this)?.ownedTabOf(id, tabId)?.id === tabId,
@@ -93,7 +97,8 @@ export abstract class OrcaRuntimeWithCloseMobileRowInMainLayout extends OrcaRunt
       },
       worktreeId,
       tab,
-      force
+      force,
+      allowWindowEditorForce
     )
   }
 

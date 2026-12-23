@@ -11,7 +11,7 @@ import type { EditorSlice } from '../types/editor-slice'
 import { getRecentlyClosedTabPosition } from '../../tabs/recently-closed-tab-position'
 import { pushRecentlyClosedTabKind } from '../../tabs/recently-closed-tabs'
 import { notifyHostOfMirroredEditorClose } from '@/runtime/web-session-tabs-sync/closing/close-mirrored-editor-tab'
-import { type ClosedEditorTabSnapshot, MAX_RECENT_CLOSED_EDITOR_TABS } from '../types/open-file'
+import { MAX_RECENT_CLOSED_EDITOR_TABS } from '../types/open-file'
 import { removeMarkdownVisibilityKeys } from '../tabs/workspace-editor-item'
 import {
   deleteUntouchedUntitledFile,
@@ -23,6 +23,7 @@ import { isSameOwnedDocument } from '../file-ids/same-owned-editor-document'
 import { omitFileKeys } from '../buffers/editor-draft-state'
 import { isEditorTabContentType } from '../tabs/editor-tab-content-type'
 import { closeFileTabsThroughLayoutOwner } from '../tabs/editor-tab-close-through-layout-owner'
+import { tabHasUnsavedDraft } from '../tabs/preserve-late-unsaved-editor-close'
 
 export function createCloseFileAction(
   set: EditorSet,
@@ -52,10 +53,13 @@ export function createCloseFileAction(
         const tabIds = (placementId ? (state.unifiedTabsByWorktree[placementId] ?? []) : [])
           .filter((tab) => tab.entityId === fileId && isEditorTabContentType(tab.contentType))
           .map((tab) => tab.id)
-        state.closeUnifiedTabs(tabIds)
+        state.closeUnifiedTabs(
+          tabIds,
+          opts?.preserveUnsavedDraft ? { preserveUnsavedDraft: true } : undefined
+        )
         return
       }
-      if (!owners?.size && editorContentIsReferenced(state, fileId)) {
+      if (!owners?.size && editorContentIsReferenced(state, fileId, opts?.exceptTabIds)) {
         return
       }
       // Why: stale same-owner records survive tab close; retain other owners and pending drafts.
@@ -98,6 +102,13 @@ export function createCloseFileAction(
           (file) => !fileIdsToClose.has(file.id) && mayShareEditorBackingFile(file, preClose)
         )
 
+      if (
+        unifiedTabIdsToClose.length === 0 &&
+        opts?.preserveUnsavedDraft &&
+        tabHasUnsavedDraft(get, fileId)
+      ) {
+        return
+      }
       // Notify mirrored host closes or its next snapshot reopens the tab.
       for (const file of preCloseFiles) {
         notifyHostOfMirroredEditorClose(get(), file.worktreeId, file.id, undefined, {
@@ -136,17 +147,13 @@ export function createCloseFileAction(
             (key) =>
               !newFiles.some((file) => file.id === key || file.markdownPreviewSourceFileId === key)
           )
-          const newMarkdownFrontmatterVisible =
-            visibilityKeysToRemove.length > 0
-              ? removeMarkdownVisibilityKeys(s.markdownFrontmatterVisible, visibilityKeysToRemove)
-              : s.markdownFrontmatterVisible
-          const newMarkdownTableOfContentsVisible =
-            visibilityKeysToRemove.length > 0
-              ? removeMarkdownVisibilityKeys(
-                  s.markdownTableOfContentsVisible,
-                  visibilityKeysToRemove
-                )
-              : s.markdownTableOfContentsVisible
+          const hasVisibilityKeys = visibilityKeysToRemove.length > 0
+          const newMarkdownFrontmatterVisible = hasVisibilityKeys
+            ? removeMarkdownVisibilityKeys(s.markdownFrontmatterVisible, visibilityKeysToRemove)
+            : s.markdownFrontmatterVisible
+          const newMarkdownTableOfContentsVisible = hasVisibilityKeys
+            ? removeMarkdownVisibilityKeys(s.markdownTableOfContentsVisible, visibilityKeysToRemove)
+            : s.markdownTableOfContentsVisible
           let newActiveId = s.activeFileId
           const newActiveFileIdByWorktree = { ...s.activeFileIdByWorktree }
 
@@ -239,17 +246,15 @@ export function createCloseFileAction(
             closedFile.mode !== 'markdown-preview'
           ) {
             const snap = closedEditorFileSnapshot(closedFile)
-            const stack = s.recentlyClosedEditorTabsByWorktree[wtRecent] ?? []
-            const position = closedPosition
             nextRecentlyClosed = {
               ...s.recentlyClosedEditorTabsByWorktree,
               [wtRecent]: [
                 {
-                  ...(snap as ClosedEditorTabSnapshot),
+                  ...snap,
                   reopenId: fileId,
-                  ...(position ? { position } : {})
+                  ...(closedPosition ? { position: closedPosition } : {})
                 },
-                ...stack
+                ...(s.recentlyClosedEditorTabsByWorktree[wtRecent] ?? [])
               ].slice(0, MAX_RECENT_CLOSED_EDITOR_TABS)
             }
             nextRecentlyClosedKinds = pushRecentlyClosedTabKind(
@@ -308,16 +313,12 @@ export function createCloseFileAction(
           unifiedTabIdsToClose,
           { worktreeId: preClose?.worktreeId ?? '', fileId },
           cleanUp,
-          opts?.captureRecentlyClosed === false ? 'cleanup' : undefined
+          opts?.captureRecentlyClosed === false ? 'cleanup' : undefined,
+          opts?.preserveUnsavedDraft
         )
         return
       }
       cleanUp()
-
-      // Why: route editor/diff closes through the unified close path (MRU + visual-neighbor fallback) so they match terminal/browser tab-close behavior.
-      for (const unifiedTabId of unifiedTabIdsToClose) {
-        get().closeUnifiedTab(unifiedTabId, { editorRetirementHandled: true })
-      }
     }
   }
 }

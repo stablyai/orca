@@ -186,6 +186,14 @@ export const PLUGIN_WORKSPACE_ACTION_HANDLERS = {
     await renderer(services).openFile(workspaceId, path)
     return { opened: true as const }
   }),
+  'editor.close': bind(
+    api['editor.close'],
+    async ({ workspaceId, path, mode }, { services, scope }) => {
+      scope.assertActive()
+      const closed = await renderer(services).closeFile(workspaceId, path, mode)
+      return { closed }
+    }
+  ),
   'commands.run': bind(api['commands.run'], async ({ action }, { pluginId, services, scope }) => {
     scope.assertActive()
     claimPluginReplacedActionRun(pluginId, action)

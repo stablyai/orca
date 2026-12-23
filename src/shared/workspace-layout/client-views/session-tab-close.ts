@@ -8,6 +8,7 @@ export type SessionTabCloseRequest = {
   tabId: string
   worktreeId: string
   expiresAt?: number
+  force?: true
 }
 
 export type SessionTabCloseResponse = {

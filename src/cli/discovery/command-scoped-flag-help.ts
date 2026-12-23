@@ -150,6 +150,11 @@ const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
     column: '--column <n>           Cursor column (1-based; requires --line)',
     focus: FILE_OPEN_FOCUS_HELP
   },
+  'file close': {
+    diff: '--diff                 Close only diff tabs for the file',
+    staged: '--staged               Close only staged diff tabs for the file',
+    force: '--force                Close even if the tab has unsaved changes or is pinned'
+  },
   'file diff': {
     focus: FILE_OPEN_FOCUS_HELP
   },

@@ -74,6 +74,12 @@ export const SESSION_TAB_CLOSE_METHODS = [
             span.setAttribute('decision', `refused-${result.refusalReason ?? 'missing-intent'}`)
             return result
           }
+          const allowWindowEditorForce =
+            context.caller?.kind === 'local-cli' &&
+            context.clientKind === undefined &&
+            context.pairedDeviceId === undefined &&
+            (context.callerScope === undefined || context.callerScope.kind === 'owner') &&
+            context.plugin === undefined
           const result = await context.runtime.closeMobileSessionTab(
             params.worktree,
             params.tabId,
@@ -82,6 +88,7 @@ export const SESSION_TAB_CLOSE_METHODS = [
               reason: 'user',
               // Only explicit reasons prove confirmation; legacy reasonless closes do not.
               ...(params.force && params.reason !== undefined ? { force: true } : {}),
+              ...(allowWindowEditorForce ? { allowWindowEditorForce: true } : {}),
               ...(params.terminal ? { expectedTerminalHandle: params.terminal } : {}),
               ...(tabTarget.clientNavigationId
                 ? { clientNavigationId: tabTarget.clientNavigationId }

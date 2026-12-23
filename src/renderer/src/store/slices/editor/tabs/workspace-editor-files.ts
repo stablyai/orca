@@ -60,14 +60,18 @@ export function workspaceEditorFiles(
 export function editorContentIsReferenced(
   state: Pick<AppState, 'unifiedTabsByWorktree'>,
   entityId: string,
-  exceptTabId?: string
+  exceptTabId?: string | ReadonlySet<string>
 ): boolean {
   const index = editorPlacementIndex(state.unifiedTabsByWorktree)
   const references = index.tabIdsByEntityId.get(entityId)
-  return Boolean(
-    (references && (references.size > 1 || !exceptTabId || !references.has(exceptTabId))) ||
-    hasPendingEntityTab(null, entityId)
-  )
+  const hasOtherReference =
+    references !== undefined &&
+    (exceptTabId === undefined
+      ? references.size > 0
+      : typeof exceptTabId === 'string'
+        ? references.size > (references.has(exceptTabId) ? 1 : 0)
+        : [...references].some((id) => !exceptTabId.has(id)))
+  return hasOtherReference || hasPendingEntityTab(null, entityId, exceptTabId)
 }
 
 type PlacementIndex = {

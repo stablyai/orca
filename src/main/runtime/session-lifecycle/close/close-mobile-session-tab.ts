@@ -291,7 +291,12 @@ export abstract class OrcaRuntimeWithCloseMobileSessionTab extends OrcaRuntimeWi
         return delegatedMobileSessionTabClose()
       }
     } else {
-      await this.closeMobileEditorSessionTab(worktreeId, tab, options.force)
+      await this.closeMobileEditorSessionTab(
+        worktreeId,
+        tab,
+        options.force,
+        options.allowWindowEditorForce
+      )
     }
     return finishCommittedClose()
   }

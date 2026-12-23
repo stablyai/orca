@@ -37,6 +37,7 @@ import { planEditorShotCleanup, runEditorShotCleanup } from './plugin-view-edito
 import { captureChrome } from './plugin-view-chrome-capture'
 import { pickWorkspaceToShow } from './plugin-view-workspace-pick'
 import {
+  closeWorkspaceFile,
   openFolderWorkspace,
   openWorkspaceFile,
   pluginEditorOpened,
@@ -240,6 +241,8 @@ export async function handlePluginViewRequest(
         return await captureChrome(request)
       case 'open-file':
         return await openWorkspaceFile(request)
+      case 'close-file':
+        return await closeWorkspaceFile(request)
       case 'run-action':
         return runBuiltInAction(request)
       case 'open-folder-workspace':

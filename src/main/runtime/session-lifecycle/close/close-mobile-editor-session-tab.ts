@@ -18,7 +18,11 @@ import type { WindowLayoutCommand } from '../../terminal/layout/runtime-layout-a
 export type MobileEditorSessionTab = RuntimeMobileSessionMarkdownTab | RuntimeMobileSessionFileTab
 
 export type MobileEditorSessionCloseOps = {
-  closeSessionTabInWindow?: (tabId: string, worktreeId: string) => void | Promise<void>
+  closeSessionTabInWindow?: (
+    tabId: string,
+    worktreeId: string,
+    options?: { force?: boolean }
+  ) => void | Promise<void>
   ownsMainLayoutTab: (worktreeId: string, tabId: string) => boolean
   applyLayoutCommand: (command: WindowLayoutCommand) => Promise<LayoutApplyReply>
 }
@@ -28,18 +32,27 @@ export async function closeMobileEditorSessionTab(
   ops: MobileEditorSessionCloseOps,
   worktreeId: string,
   tab: MobileEditorSessionTab,
-  force: boolean | undefined
+  force: boolean | undefined,
+  allowWindowEditorForce?: boolean
 ): Promise<void> {
   let windowError: Error | undefined
   if (windowOwns(worktreeId) && ops.closeSessionTabInWindow) {
     try {
-      await ops.closeSessionTabInWindow(tab.id, worktreeId)
+      const forwardForce = Boolean(force && allowWindowEditorForce === true)
+      await ops.closeSessionTabInWindow(
+        tab.id,
+        worktreeId,
+        forwardForce ? { force: true } : undefined
+      )
       return
     } catch (error) {
-      if (!(
-        error instanceof Error &&
-        (error.message === SESSION_TAB_NOT_FOUND_ERROR || error.message === 'renderer_unavailable')
-      )) {
+      if (
+        !(
+          error instanceof Error &&
+          (error.message === SESSION_TAB_NOT_FOUND_ERROR ||
+            error.message === 'renderer_unavailable')
+        )
+      ) {
         throw error
       }
       windowError = error
@@ -69,7 +82,9 @@ async function closeEditorRowInMainLayout(
     type: 'closeTabs',
     workspace: worktreeId,
     tabIds: [tab.id],
-    ...(force ? { force: true } : isDirty ? { dirtyTabIds: [tab.id] } : {})
+    ...(force
+      ? { force: true }
+      : { refusePinned: true, ...(isDirty ? { dirtyTabIds: [tab.id] } : {}) })
   })
   if (!reply.ok && reply.code === 'workspace_not_found') {
     return null

@@ -11,6 +11,7 @@ import {
 import type { AppState } from '../../../types'
 import type { OpenFile } from '../types/open-file'
 import { isEditorTabContentType } from './editor-tab-content-type'
+import { tabHasUnsavedDraft } from './preserve-late-unsaved-editor-close'
 
 /** Drop file content once all tab closes succeed, unless reopened/refused. Repeated closeFile joins pending closes and their existing cleanup; bulk closes may carry none. */
 export function closeFileTabsThroughLayoutOwner(
@@ -19,7 +20,8 @@ export function closeFileTabsThroughLayoutOwner(
   file: { worktreeId: string; fileId: string },
   cleanUp: () => void,
   /** 'cleanup' when the window keeps no reopen record; absent, closeUnifiedTab decides as the window does. */
-  recordClose?: 'cleanup'
+  recordClose?: 'cleanup',
+  preserveUnsavedDraft?: boolean
 ): void {
   // An earlier closeFile's cleanup waits on these closes: it cleans the file up, once.
   if (tabIds.every(isTabClosePending) && tabIds.some(pendingCloseCleansFile)) {
@@ -29,7 +31,8 @@ export function closeFileTabsThroughLayoutOwner(
     if (!isTabClosePending(tabId)) {
       get().closeUnifiedTab(tabId, {
         editorRetirementHandled: true,
-        ...(recordClose ? { recordClose } : {})
+        ...(recordClose ? { recordClose } : {}),
+        ...(preserveUnsavedDraft ? { preserveUnsavedDraft: true } : {})
       })
     }
   }
@@ -40,7 +43,11 @@ export function closeFileTabsThroughLayoutOwner(
       Object.values(get().unifiedTabsByWorktree)
         .flat()
         .some((tab) => tab.entityId === file.fileId)
-    if (outcomes.every((outcome) => outcome !== null) && !reopened) {
+    if (
+      outcomes.every((outcome) => outcome !== null) &&
+      !reopened &&
+      !(preserveUnsavedDraft && tabHasUnsavedDraft(get, file.fileId))
+    ) {
       cleanUp()
     }
   })

@@ -8,6 +8,10 @@ import { MAX_RECENT_CLOSED_EDITOR_TABS, type OpenFile } from '../types/open-file
 import { shouldDeleteUntouchedUntitledFile } from './untitled-file-cleanup'
 import { isEditorTabContentType } from './editor-tab-content-type'
 import { notifyHostOfMirroredEditorClose } from '@/runtime/web-session-tabs-sync/closing/close-mirrored-editor-tab'
+import { hasPendingEntityTab } from '@/runtime/workspace-layout/intents/layout-owner-pending-tabs'
+import { noticeRemovedUnsavedFiles } from '../../worktrees/teardown/removed-workspace-unsaved-files'
+import { hasUnsavedEditorDraft } from '../buffers/editor-draft-state'
+import { tabHasUnsavedDraft } from './preserve-late-unsaved-editor-close'
 import {
   editorContentIsReferenced,
   editorPlacementIndex,
@@ -20,13 +24,18 @@ export function shouldRememberEditorTab(file: OpenFile, drafts: AppState['editor
   )
 }
 
+export type EditorTabRetirementOptions = {
+  readonly discardUnsavedDraft?: boolean
+  readonly preserveUnsavedDraft?: boolean
+}
+
 /** Capture placements before their groups disappear; a bulk close publishes history once. */
 export function editorTabsRetirement(
   set: EditorSet,
   get: EditorGet,
   before: AppState,
   tabs: readonly Tab[],
-  options?: { readonly discardUnsavedDraft?: boolean }
+  options?: EditorTabRetirementOptions
 ) {
   const files = openFileIndex(before.openFiles)
   const positions = new Map<string, ReturnType<typeof createRecentlyClosedTabPositionIndex>>()
@@ -49,12 +58,16 @@ export function editorTabsRetirement(
     if (closed.length === 0) {
       return
     }
+    const retiringTabIds = new Set(closed.map(({ tab }) => tab.id))
     set((state) => {
       let history = state.recentlyClosedEditorTabsByWorktree
       let kinds = state.recentlyClosedTabKindsByWorktree
       const counts = new Map<string, number>()
       for (const { tab, file, position } of closed) {
-        if (!shouldRememberEditorTab(file, before.editorDrafts)) {
+        if (
+          hasPendingEntityTab(null, file.id, retiringTabIds) ||
+          !shouldRememberEditorTab(file, before.editorDrafts)
+        ) {
           continue
         }
         const { id, isDirty: _dirty, mirroredFromRuntimeSession: _mirrored, ...snapshot } = file
@@ -87,11 +100,17 @@ export function editorTabsRetirement(
     })
     // The tabs already left the strip, so closeFile can no longer name the host's tabs. The last view
     // of a file dirty when the close began (Save with only the host's draft) keeps its host tab.
+    const currentFiles = openFileIndex(current.openFiles)
     for (const { file, tab } of closed) {
+      if (hasPendingEntityTab(null, file.id, retiringTabIds)) {
+        continue
+      }
       const discarding = options?.discardUnsavedDraft === true
+      const currentFile = currentFiles.get(file.id)
+      const liveDirty = Boolean(currentFile?.isDirty) || hasUnsavedEditorDraft(current, file.id)
       if (
         discarding ||
-        !file.isDirty ||
+        (!file.isDirty && !liveDirty) ||
         placements.workspacesByEntityId.get(tab.entityId)?.has(tab.worktreeId)
       ) {
         notifyHostOfMirroredEditorClose(before, tab.worktreeId, file.id, tab.id, {
@@ -101,7 +120,10 @@ export function editorTabsRetirement(
     }
     const released = new Map(closed.map(({ file, tab }) => [file.id, tab.worktreeId]))
     for (const [id, workspaceId] of released) {
-      releaseUnreferencedEditorContent(get, id, workspaceId)
+      releaseUnreferencedEditorContent(get, id, workspaceId, {
+        preserveUnsavedDraft: options?.preserveUnsavedDraft,
+        exceptTabIds: retiringTabIds
+      })
     }
   }
 }
@@ -111,7 +133,7 @@ export function editorTabRetirement(
   get: EditorGet,
   before: AppState,
   tab: Tab,
-  options?: { readonly discardUnsavedDraft?: boolean }
+  options?: EditorTabRetirementOptions
 ) {
   return editorTabsRetirement(set, get, before, [tab], options)
 }
@@ -119,10 +141,38 @@ export function editorTabRetirement(
 export function releaseUnreferencedEditorContent(
   get: EditorGet,
   entityId: string,
-  placementWorkspaceId?: string
+  placementWorkspaceId?: string,
+  options?: Pick<EditorTabRetirementOptions, 'preserveUnsavedDraft'> & {
+    readonly exceptTabIds?: ReadonlySet<string>
+  }
 ): void {
+  if (hasPendingEntityTab(null, entityId, options?.exceptTabIds)) {
+    return
+  }
   const state = get()
-  if (openFileIndex(state.openFiles).has(entityId) && !editorContentIsReferenced(state, entityId)) {
-    state.closeFile(entityId, { captureRecentlyClosed: false, placementWorkspaceId })
+  if (
+    openFileIndex(state.openFiles).has(entityId) &&
+    !editorContentIsReferenced(state, entityId, options?.exceptTabIds)
+  ) {
+    const exceptOpts = options?.exceptTabIds ? { exceptTabIds: options.exceptTabIds } : {}
+    if (options?.preserveUnsavedDraft && tabHasUnsavedDraft(get, entityId)) {
+      const latest = get()
+      const keepEditorBuffer = noticeRemovedUnsavedFiles(latest, new Set([entityId]))
+      if (!keepEditorBuffer) {
+        return
+      }
+      latest.closeFile(entityId, {
+        captureRecentlyClosed: false,
+        placementWorkspaceId,
+        keepEditorBuffer,
+        ...exceptOpts
+      })
+      return
+    }
+    state.closeFile(entityId, {
+      captureRecentlyClosed: false,
+      placementWorkspaceId,
+      ...exceptOpts
+    })
   }
 }

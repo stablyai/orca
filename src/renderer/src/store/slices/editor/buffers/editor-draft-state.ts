@@ -67,6 +67,24 @@ function clearEditorDraftsOf<
   }
 }
 
+export function hasUnsavedEditorDraft(
+  state: Pick<AppState, 'editorDrafts' | 'frameEditorDraftsByFileId' | 'openFiles'>,
+  fileId: string
+): boolean {
+  if (fileId in state.editorDrafts) {
+    return true
+  }
+  const frameBaseline = state.frameEditorDraftsByFileId[fileId]
+  if (
+    frameBaseline !== undefined &&
+    !frameBaseline.locallyEdited &&
+    frameBaseline.draft?.dirtyDraftContent !== undefined
+  ) {
+    return true
+  }
+  return state.openFiles.some((file) => file.id === fileId && file.isDirty === true)
+}
+
 export function omitFileKeys<T>(
   record: Record<string, T>,
   keysToOmit: ReadonlySet<string>

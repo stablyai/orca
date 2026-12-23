@@ -27,6 +27,26 @@ export const FILE_COMMAND_SPECS: CommandSpec[] = [
     ]
   },
   {
+    path: ['file', 'close'],
+    summary: 'Close open editor or diff tabs for a file in its worktree',
+    usage: 'orca file close <path> [--diff] [--staged] [--worktree <selector>] [--force] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'path', 'diff', 'staged', 'worktree', 'force'],
+    booleanFlags: ['diff', 'staged', 'force'],
+    positionalArgs: ['path'],
+    notes: [
+      'Closes matching open editor, markdown, and diff tabs for the path. Pass --diff to close only diff tabs, or --staged to close only staged diff tabs.',
+      'Tabs with unsaved changes and pinned tabs are refused by default without closing any tab. Pass --force to close them anyway.',
+      'Idempotent: when no matching tab is open, succeeds with closed: false.',
+      'The path may be relative to the selected worktree or an absolute path inside that worktree. A leading ./ or ../ resolves from the current directory locally.'
+    ],
+    examples: [
+      'orca file close src/App.tsx',
+      'orca file close src/App.tsx --diff',
+      'orca file close src/App.tsx --staged --worktree branch:feature',
+      'orca file close src/App.tsx --force'
+    ]
+  },
+  {
     path: ['file', 'diff'],
     summary:
       'Open a file diff as a tab in its worktree without changing your view; --focus brings you to it',

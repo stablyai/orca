@@ -18,6 +18,7 @@ export type MobileSessionTabCloseOptions = {
   localPtyTeardownOwnedExternally?: boolean
   expectedPtyCloseAuthority?: RuntimePtyTabCloseAuthority
   force?: boolean
+  allowWindowEditorForce?: boolean
 }
 
 // Tombstones hide tabs until activation; only proven host retirement may hide a still-published tab.

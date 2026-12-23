@@ -166,6 +166,7 @@ export const ROOT_HELP_TEXT_PRIMARY = [
   '',
   'Files:',
   '  file open                 Open a file as a tab, view stays put (--focus brings you to it)',
+  '  file close                Close open editor or diff tabs for a file in its worktree',
   '  file diff                 Open a file diff as a tab, view stays put (--focus brings you to it)',
   '  file open-changed         Open changed files as tabs, view stays put (--focus brings you there)',
   '',
