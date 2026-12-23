@@ -34,8 +34,7 @@ vi.mock('@/runtime/provider-accounts/sign-in/runtime-antigravity-accounts-client
     method: 'oauth-personal',
     googleSignIn: { personal: false, business: false },
     apiKey: { available: false, source: null },
-    adc: { available: false, project: null },
-    liveChats: 0
+    adc: { available: false, project: null }
   })),
   subscribeAntigravityChatSignIn: (
     owner: RuntimeClientTarget,

@@ -1,5 +1,12 @@
 import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../../shared/identifiers/non-secure-context-uuid'
-import { isRecord, type IpynbCellKind } from './ipynb-parse'
+import { parseIpynb, type ParsedIpynb, type IpynbCellKind } from './ipynb-parse'
+import { editIpynbJson, type CellEdits } from './ipynb-json-edit'
+
+export type NotebookSource = string | ParsedIpynb
+
+function readNotebook(source: NotebookSource): ParsedIpynb {
+  return typeof source === 'string' ? parseIpynb(source) : source
+}
 
 function splitIpynbSource(source: string): string[] {
   if (!source) {
@@ -20,197 +27,172 @@ function splitIpynbSource(source: string): string[] {
   return lines
 }
 
-function parseNotebookRoot(content: string): Record<string, unknown> {
-  const parsed = JSON.parse(content) as unknown
-  if (!isRecord(parsed)) {
-    throw new Error('Notebook root must be a JSON object')
-  }
-  if (!Array.isArray(parsed.cells)) {
-    throw new Error('Notebook is missing a cells array')
-  }
-  return parsed
-}
-
-function ensureCell(root: Record<string, unknown>, index: number): Record<string, unknown> {
-  const cells = root.cells
-  if (!Array.isArray(cells) || !isRecord(cells[index])) {
+function rawCellIndex(notebook: ParsedIpynb, index: number): number {
+  const raw = notebook.visibleIndices[index]
+  if (raw === undefined) {
     throw new Error('Notebook cell no longer exists')
   }
-  return cells[index]
+  return raw
 }
 
-function serializeNotebook(root: Record<string, unknown>): string {
-  return `${JSON.stringify(root, null, 1)}\n`
-}
-
-export function updateIpynbCellSource(content: string, index: number, source: string): string {
-  const root = parseNotebookRoot(content)
-  ensureCell(root, index).source = splitIpynbSource(source)
-  return serializeNotebook(root)
+export function updateIpynbCellSource(
+  content: NotebookSource,
+  index: number,
+  source: string
+): string {
+  return updateIpynbCellSources(content, [{ index, source }])
 }
 
 export function updateIpynbCellSources(
-  content: string,
+  content: NotebookSource,
   updates: { index: number; source: string }[]
 ): string {
-  if (updates.length === 0) {
-    return content
+  if (!updates.length) {
+    return typeof content === 'string' ? content : content.sourceText
   }
-  const root = parseNotebookRoot(content)
+  const notebook = readNotebook(content)
+  const edits: CellEdits = []
   for (const update of updates) {
-    ensureCell(root, update.index).source = splitIpynbSource(update.source)
+    edits[rawCellIndex(notebook, update.index)] = { source: splitIpynbSource(update.source) }
   }
-  return serializeNotebook(root)
+  return editIpynbJson(notebook, edits)
 }
 
 export function updateIpynbCellKind(
-  content: string,
+  content: NotebookSource,
   index: number,
-  kind: IpynbCellKind,
-  fallbackLanguage: string
+  kind: IpynbCellKind
 ): string {
-  const root = parseNotebookRoot(content)
-  const cell = ensureCell(root, index)
-  cell.cell_type = kind
-  if (kind === 'code') {
-    cell.outputs = Array.isArray(cell.outputs) ? cell.outputs : []
-    cell.execution_count = typeof cell.execution_count === 'number' ? cell.execution_count : null
-    cell.metadata = isRecord(cell.metadata) ? cell.metadata : {}
-    const metadata = cell.metadata as Record<string, unknown>
-    const vscode = isRecord(metadata.vscode) ? metadata.vscode : {}
-    metadata.vscode = { ...vscode, languageId: fallbackLanguage }
-  } else {
-    delete cell.outputs
-    delete cell.execution_count
+  const notebook = readNotebook(content)
+  const changes =
+    kind === 'code'
+      ? { cell_type: kind }
+      : { cell_type: kind, outputs: undefined, execution_count: undefined }
+  const edits: CellEdits = []
+  edits[rawCellIndex(notebook, index)] = changes
+  return editIpynbJson(notebook, edits)
+}
+
+function newCell(notebook: ParsedIpynb, kind: IpynbCellKind): Record<string, unknown> {
+  return {
+    cell_type: kind,
+    ...(notebook.nbformatMinor >= 5 ? { id: createBrowserUuid() } : {}),
+    metadata: {},
+    source: [],
+    ...(kind === 'code' ? { execution_count: null, outputs: [] } : {})
   }
-  return serializeNotebook(root)
 }
 
 export function insertIpynbCell(
-  content: string,
+  content: NotebookSource,
   index: number,
-  kind: IpynbCellKind,
-  language: string
+  kind: IpynbCellKind
 ): string {
-  const root = parseNotebookRoot(content)
-  const cells = root.cells as unknown[]
-  const nextCell: Record<string, unknown> = {
-    cell_type: kind,
-    id: createBrowserUuid(),
-    metadata: {},
-    source: []
-  }
-  if (kind === 'code') {
-    nextCell.execution_count = null
-    nextCell.outputs = []
-    nextCell.metadata = { vscode: { languageId: language } }
-  }
-  cells.splice(Math.min(Math.max(index, 0), cells.length), 0, nextCell)
-  return serializeNotebook(root)
+  const notebook = readNotebook(content)
+  const at = notebook.visibleIndices[Math.max(index, 0)]
+  return editIpynbJson(notebook, [], (cells, format) => {
+    cells.splice(at ?? cells.length, 0, format(newCell(notebook, kind)))
+  })
 }
 
-export function deleteIpynbCell(content: string, index: number): string {
-  const root = parseNotebookRoot(content)
-  const cells = root.cells as unknown[]
-  if (cells.length <= 1) {
-    cells.splice(0, cells.length, {
-      cell_type: 'code',
-      id: createBrowserUuid(),
-      metadata: {},
-      execution_count: null,
-      outputs: [],
-      source: []
-    })
-  } else {
-    cells.splice(index, 1)
+export function deleteIpynbCell(content: NotebookSource, index: number): string {
+  const notebook = readNotebook(content)
+  const at = notebook.visibleIndices[index]
+  if (at === undefined) {
+    return notebook.sourceText
   }
-  return serializeNotebook(root)
+  return editIpynbJson(notebook, [], (cells, format) => {
+    if (notebook.cells.length === 1 && at < cells.length) {
+      cells[at] = format(newCell(notebook, 'code'))
+    } else {
+      cells.splice(at, 1)
+    }
+  })
 }
 
-export function moveIpynbCell(content: string, index: number, direction: -1 | 1): string {
-  const root = parseNotebookRoot(content)
-  const cells = root.cells as unknown[]
-  const nextIndex = index + direction
-  if (index < 0 || index >= cells.length || nextIndex < 0 || nextIndex >= cells.length) {
-    return content
+export function moveIpynbCell(content: NotebookSource, index: number, direction: -1 | 1): string {
+  const notebook = readNotebook(content)
+  const from = notebook.visibleIndices[index]
+  const to = notebook.visibleIndices[index + direction]
+  if (from === undefined || to === undefined) {
+    return notebook.sourceText
   }
-  const [cell] = cells.splice(index, 1)
-  cells.splice(nextIndex, 0, cell)
-  return serializeNotebook(root)
+  return editIpynbJson(notebook, [], (cells) => {
+    if (from < cells.length && to < cells.length) {
+      const cell = cells[from]
+      cells[from] = cells[to]
+      cells[to] = cell
+    }
+  })
+}
+
+type RunUpdate = {
+  index: number
+  outputs: Record<string, unknown>[]
+  executionCount: number | null
+}
+
+function storeRun({ outputs, executionCount }: RunUpdate) {
+  return {
+    outputs: outputs.map((output) =>
+      output.output_type === 'stream' && typeof output.text === 'string'
+        ? { ...output, text: splitIpynbSource(output.text) }
+        : output
+    ),
+    execution_count: executionCount
+  }
 }
 
 export function updateIpynbCellRun(
-  content: string,
+  content: NotebookSource,
   index: number,
   outputs: Record<string, unknown>[],
   executionCount: number | null
 ): string {
-  const root = parseNotebookRoot(content)
-  applyIpynbCellRun(root, index, outputs, executionCount)
-  return serializeNotebook(root)
+  const notebook = readNotebook(content)
+  const edits: CellEdits = []
+  edits[rawCellIndex(notebook, index)] = storeRun({ index, outputs, executionCount })
+  return editIpynbJson(notebook, edits)
 }
 
-function applyIpynbCellRun(
-  root: Record<string, unknown>,
-  index: number,
-  outputs: Record<string, unknown>[],
-  executionCount: number | null
-): void {
-  const cell = ensureCell(root, index)
-  // Like Jupyter, store stream text as lines so notebook diffs stay line-oriented.
-  cell.outputs = outputs.map((output) =>
-    output.output_type === 'stream' && typeof output.text === 'string'
-      ? { ...output, text: splitIpynbSource(output.text) }
-      : output
-  )
-  cell.execution_count = executionCount
-}
-
-export function updateIpynbCellRuns(
-  content: string,
-  updates: { index: number; outputs: Record<string, unknown>[]; executionCount: number | null }[]
-): string {
-  if (updates.length === 0) {
-    return content
+export function updateIpynbCellRuns(content: NotebookSource, updates: RunUpdate[]): string {
+  if (!updates.length) {
+    return typeof content === 'string' ? content : content.sourceText
   }
-  const root = parseNotebookRoot(content)
-  let changed = false
+  const notebook = readNotebook(content)
+  const edits: CellEdits = []
   for (const update of updates) {
-    try {
-      applyIpynbCellRun(root, update.index, update.outputs, update.executionCount)
-      changed = true
-    } catch {
-      // Preserve the successful prefix when a later cell no longer exists.
+    const index = notebook.visibleIndices[update.index]
+    // Preserve the successful prefix when a later cell no longer exists.
+    if (index === undefined) {
       break
     }
+    edits[index] = storeRun(update)
   }
-  return changed ? serializeNotebook(root) : content
+  return edits.length ? editIpynbJson(notebook, edits) : notebook.sourceText
 }
 
-export function clearIpynbOutputs(content: string): string {
-  const root = parseNotebookRoot(content)
-  for (const cell of Array.isArray(root.cells) ? root.cells : []) {
-    if (isRecord(cell) && cell.cell_type === 'code') {
-      cell.outputs = []
-      cell.execution_count = null
+export function clearIpynbOutputs(content: NotebookSource): string {
+  const notebook = readNotebook(content)
+  const edits: CellEdits = []
+  for (const [i, cell] of notebook.cells.entries()) {
+    if (cell.kind === 'code') {
+      edits[notebook.visibleIndices[i]] = 'clear'
     }
   }
-  return serializeNotebook(root)
+  return edits.length ? editIpynbJson(notebook, edits) : notebook.sourceText
 }
 
-/** Gives every cell an nbformat 4.5 id, as Jupyter does when it upgrades a 4.4 notebook. */
-export function withIpynbCellIds(content: string): string {
-  const root = parseNotebookRoot(content)
-  const cells = Array.isArray(root.cells) ? root.cells.filter(isRecord) : []
-  if (cells.every((cell) => typeof cell.id === 'string')) {
-    return content
+/** Gives every supported cell an nbformat 4.5 id, as Jupyter does when it upgrades a 4.4 notebook. */
+export function withIpynbCellIds(content: NotebookSource): string {
+  const notebook = readNotebook(content)
+  const edits: CellEdits = []
+  for (const [i, cell] of notebook.cells.entries()) {
+    if (cell.id === null) {
+      edits[notebook.visibleIndices[i]] = { id: createBrowserUuid() }
+    }
   }
-  for (const cell of cells) {
-    cell.id = typeof cell.id === 'string' ? cell.id : createBrowserUuid()
-  }
-  root.nbformat_minor = Math.max(
-    typeof root.nbformat_minor === 'number' ? root.nbformat_minor : 0,
-    5
-  )
-  return serializeNotebook(root)
+  return edits.length
+    ? editIpynbJson(notebook, edits, undefined, notebook.nbformatMinor < 5 ? 5 : undefined)
+    : notebook.sourceText
 }

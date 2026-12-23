@@ -25,6 +25,7 @@ import {
   type BotWorkspacePlace
 } from '../../../../shared/bots/bot-spawned-agent-mute'
 import { agentTurnNotificationFields } from '../../../../shared/notifications/agent-turn-notification-fields'
+import { agentPushTurnId } from '../mobile-push-delivery-policy'
 import { reserveNotificationCooldown } from '../../../../shared/notifications/notification-burst-cooldown'
 import { isNotificationSourceEnabled } from '../../../../shared/notifications/notification-source-gate'
 import type {
@@ -60,6 +61,8 @@ export type TerminalAgentPhonePushDeps = {
   /** In-memory only, as the window's: the alert must not wait on a lookup. */
   readWorkspaceLabels: (worktreeId: string, paneKey: string) => TerminalAgentWorkspaceLabels
   isWorkspaceMuted: (worktreeId: string) => boolean
+  /** Skips pushes and bells for panes outside the owner's host lists (e.g. teammate work). */
+  isHostListPane?: (paneKey: string, worktreeId: string | null | undefined) => boolean
   readBotWorkspacePlace?: (
     worktreeId: string,
     executionHostId: ExecutionHostId
@@ -80,8 +83,10 @@ export class TerminalAgentPhonePush {
   private readonly recentDispatches = new Map<string, number>()
   private readonly turnNews: TerminalAgentTurnNews<TurnNews>
   private readonly hooklessNews: TerminalHooklessNews
+  isHostListPane?: (paneKey: string, worktreeId: string | null | undefined) => boolean
 
   constructor(private readonly deps: TerminalAgentPhonePushDeps) {
+    this.isHostListPane = deps.isHostListPane
     this.turnNews = new TerminalAgentTurnNews<TurnNews>({
       readHookRow: (paneKey) => deps.readHookRow(paneKey),
       prepare: ({ paneKey, worktreeId, row }) => ({
@@ -114,6 +119,7 @@ export class TerminalAgentPhonePush {
       deliverTitleFinish: (news, title) =>
         this.send(this.hooklessPaneNews('agent-task-complete', news, title)),
       deliverBell: (news) => this.send(this.hooklessPaneNews('terminal-bell', news)),
+      readTerminalTitle: (paneKey) => deps.readTerminalTitle(paneKey),
       setTimer: (run, delayMs) => deps.setTimer(run, delayMs),
       now: () => deps.now()
     })
@@ -141,22 +147,33 @@ export class TerminalAgentPhonePush {
       return
     }
     const { sshHostId } = agentPaneWorkspace(worktreeId, batch.connectionId)
-    this.hooklessNews.noteFacts({ paneKey, worktreeId, executionHostId: sshHostId }, batch.facts)
+    // A daemon-detected BEL arrives in its own batch after the title's, so seed the pane's live title here.
+    const terminalTitle = this.deps.readTerminalTitle(paneKey) ?? undefined
+    this.hooklessNews.noteFacts(
+      {
+        paneKey,
+        worktreeId,
+        executionHostId: sshHostId,
+        ...(terminalTitle ? { terminalTitle } : {})
+      },
+      batch.facts
+    )
   }
 
   /** A bell or a title-only finish: no hook row, so no hook detail, as the window sends it. */
   private hooklessPaneNews(
     source: PaneNews['source'],
-    { paneKey, worktreeId, executionHostId }: TerminalHooklessNewsItem,
+    { paneKey, worktreeId, executionHostId, terminalTitle: itemTitle }: TerminalHooklessNewsItem,
     terminalTitle?: string
   ): PaneNews {
+    const title = terminalTitle ?? itemTitle
     return {
       source,
       worktreeId,
       paneKey,
       workspaceExecutionHostId: executionHostId,
       labels: this.readLabels(worktreeId, paneKey),
-      ...(terminalTitle ? { terminalTitle } : {})
+      ...(title ? { terminalTitle: title } : {})
     }
   }
 
@@ -195,6 +212,7 @@ export class TerminalAgentPhonePush {
     if (
       this.deps.hasWindow() ||
       this.deps.isWorkspaceMuted(worktreeId) ||
+      this.isHostListPane?.(paneKey, worktreeId) === false ||
       isCoordinatorOnlyNews(turnState, readOrchestration) ||
       isBotSpawnedNewsMuted(
         { agentState: turnState, toolName: row?.toolName },
@@ -234,6 +252,7 @@ export class TerminalAgentPhonePush {
       paneKey,
       ...(notificationId ? { notificationId } : {}),
       ...(agentState ? { agentState } : {}),
+      ...(request.agentAttentionAt ? { agentTurnId: agentPushTurnId(request) } : {}),
       emittedAt: now,
       ...(!desktopAllowed ? { desktopAllowed: false } : {})
     })

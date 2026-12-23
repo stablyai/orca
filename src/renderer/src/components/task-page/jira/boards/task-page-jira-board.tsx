@@ -18,6 +18,7 @@ import {
 } from '@/lib/work-items/jira/jira-board-drag-payload'
 import type { JiraBoardIssueDragRef } from '@/lib/work-items/jira/jira-board-drag-payload'
 import type { JiraIssue, JiraProjectStatusOrder } from '../../../../../../shared/jira/jira-types'
+import { avatarInitialFor } from '../../../../../../shared/text/avatar-initial'
 import {
   buildJiraBoardSections,
   type TaskPageJiraBoardSection
@@ -365,7 +366,7 @@ export function TaskPageJiraBoard({
                           />
                         ) : (
                           <span className="flex size-4 shrink-0 items-center justify-center rounded-full border border-border/50 bg-muted/40 text-3xs">
-                            {issue.assignee?.displayName?.slice(0, 1) ?? '-'}
+                            {avatarInitialFor(issue.assignee?.displayName) ?? '-'}
                           </span>
                         )}
                         <span className="truncate">

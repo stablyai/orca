@@ -1,9 +1,16 @@
 import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
 import { parseWslUncPath } from '../../../../shared/file-access/wsl-paths'
 import type { CodexStateDbBackfillRead } from '../../../foreign-sqlite-readers/codex-state-db-backfill-result'
-import { readCodexStateDbBackfillFromWorker } from '../../../foreign-sqlite-readers/foreign-sqlite-reader-spawn'
+import {
+  readCodexStateDbBackfillFromWorker,
+  readCodexStateDbIndexedThreadsFromWorker
+} from '../../../foreign-sqlite-readers/foreign-sqlite-reader-spawn'
 import { isBackfillDistroBlocked } from './codex-backfill-wsl-gate'
-import type { CodexStateDbBackfillPendingState, CodexStateDbBackfillStatus } from './codex-state-db'
+import type {
+  CodexStateDbBackfillPendingState,
+  CodexStateDbBackfillStatus,
+  CodexStateDbIndexedThreadsResult
+} from './codex-state-db'
 
 export type CodexStateDbBackfillPendingRead = CodexStateDbBackfillRead & {
   pending: CodexStateDbBackfillPendingState
@@ -17,12 +24,15 @@ const READ_TTL_MS = 60_000
 
 type Dependencies = {
   readWorker: typeof readCodexStateDbBackfillFromWorker
+  readIndexedThreadsWorker: typeof readCodexStateDbIndexedThreadsFromWorker
   isDistroBlocked: (codexHomePath: string) => Promise<boolean>
   now: () => number
 }
 
 const defaultDependencies: Dependencies = {
   readWorker: readCodexStateDbBackfillFromWorker,
+  // Wrapper avoids eager property lookup at import time for tests that partially mock the spawn module.
+  readIndexedThreadsWorker: (request) => readCodexStateDbIndexedThreadsFromWorker(request),
   isDistroBlocked: isBackfillDistroBlocked,
   now: Date.now
 }
@@ -139,6 +149,25 @@ export function forgetCodexStateDbBackfillRead(codexHomePath: string): void {
   cachedReads.delete(key)
   inFlightReads.delete(key)
   generations.set(key, (generations.get(key) ?? 0) + 1)
+}
+
+/** Checks backfill_state and which threadIds exist in Codex's threads table, off main. */
+export async function readCodexStateDbIndexedThreadsOffMain(
+  codexHomePath: string,
+  threadIds: readonly string[]
+): Promise<CodexStateDbIndexedThreadsResult> {
+  const isWslHome = Boolean(parseWslUncPath(codexHomePath))
+  if (isWslHome && (await dependencies.isDistroBlocked(codexHomePath))) {
+    return { kind: 'unreadable', error: 'WSL distro is not running' }
+  }
+  // Host CODEX_SQLITE_HOME is not forwarded into WSL guest invocations.
+  const sqliteHomeEnv = isWslHome ? null : (process.env.CODEX_SQLITE_HOME ?? null)
+  const result = await dependencies.readIndexedThreadsWorker({
+    codexHomePath,
+    sqliteHomeEnv,
+    threadIds
+  })
+  return result ?? { kind: 'unreadable', error: 'Codex state reader did not answer' }
 }
 
 export const _internals = {

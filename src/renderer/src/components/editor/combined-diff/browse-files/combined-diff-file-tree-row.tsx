@@ -4,7 +4,7 @@ import { STATUS_COLORS } from '@/lib/source-control/paths/git-path-decoration'
 import { STATUS_LABELS } from '../../../../../../shared/git/status/git-status-labels'
 import type { SourceControlTreeNode } from '../../../../../../shared/source-control/listing/source-control-tree'
 import { FileTypeIcon, FolderIcon } from '@/components/icons/FileTypeIcon'
-import { basename, dirname, joinPath } from '@/lib/path'
+import { basename, dirname, joinGitFilePath } from '@/lib/path'
 import { cn } from '@/lib/class-names'
 import { writeWorkspaceFileDragPaths } from '@/lib/files/drop/workspace-file-drag'
 import { writeWorkspaceFileDragSourceForWorkspace } from '@/lib/files/drop/workspace-file-drag-source'
@@ -65,7 +65,9 @@ export const CombinedDiffFileTreeRow = memo(function CombinedDiffFileTreeRow({
         }}
         draggable
         onDragStart={(event) => {
-          writeWorkspaceFileDragPaths(event.dataTransfer, [joinPath(worktreePath, node.path)])
+          writeWorkspaceFileDragPaths(event.dataTransfer, [
+            joinGitFilePath(worktreePath, node.path)
+          ])
           if (sourceWorkspaceId) {
             writeWorkspaceFileDragSourceForWorkspace(event.dataTransfer, sourceWorkspaceId)
           }
@@ -116,7 +118,9 @@ export const CombinedDiffFileTreeRow = memo(function CombinedDiffFileTreeRow({
           event.preventDefault()
           return
         }
-        writeWorkspaceFileDragPaths(event.dataTransfer, [joinPath(worktreePath, node.entry.path)])
+        writeWorkspaceFileDragPaths(event.dataTransfer, [
+          joinGitFilePath(worktreePath, node.entry.path)
+        ])
         if (sourceWorkspaceId) {
           writeWorkspaceFileDragSourceForWorkspace(event.dataTransfer, sourceWorkspaceId)
         }

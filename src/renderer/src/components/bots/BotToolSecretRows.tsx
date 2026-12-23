@@ -24,12 +24,13 @@ export function BotToolSecretRows({
   rows: SecretDraft[]
   kind: 'header' | 'variable'
   onChange: (rows: SecretDraft[]) => void
-  /** Settings' form: a lock on saved values, and no note unless saved rows are present. */
+  /** Settings' form: a lock on saved values. */
   locked?: boolean
   /** 28 px fields, as a settings card's launch fields. */
   dense?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
+  const secretKind = kind === 'header' ? 'header' : 'env'
   const [revealed, setRevealed] = useState<ReadonlySet<string>>(new Set())
   const update = (index: number, changes: Partial<SecretDraft>) =>
     onChange(rows.map((row, i) => (i === index ? { ...row, ...changes } : row)))
@@ -43,14 +44,14 @@ export function BotToolSecretRows({
       }
       return next
     })
-  const hasSaved = rows.some(hasSavedValue)
-  const showHint = !locked || hasSaved
+  const hasSaved = rows.some((row) => hasSavedValue(row, secretKind))
+  const showHint = hasSaved
 
   return (
     <div className="space-y-2">
       {rows.map((row, index) => {
         const isRevealed = revealed.has(row.id)
-        const saved = hasSavedValue(row)
+        const saved = hasSavedValue(row, secretKind)
         const showLock = locked && saved && row.value === ''
         return (
           <div

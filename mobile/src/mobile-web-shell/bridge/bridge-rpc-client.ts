@@ -296,6 +296,7 @@ export function createBridgeRpcClient(options: BridgeRpcClientOptions): BridgeRp
     getGeneration: () => snapshot().generation ?? 0,
     ...cache.pathSource(),
     getShellHostStatus: () => shellSession.current()?.hostStatus ?? null,
+    isShellHostStatusComplete: () => shellSession.current()?.hostStatusComplete === true,
     carriesRpcEnvelope: () => hasGrant(BRIDGE_RPC_ENVELOPE_GRANT),
     // Allow listener registration before init so providers can observe the first state change; it reads no unprimed value.
     onStateChange: (listener) => cache.onStateChange(listener),
@@ -304,12 +305,12 @@ export function createBridgeRpcClient(options: BridgeRpcClientOptions): BridgeRp
     notifyNavigate: notifications.notifyNavigate,
     notifyNavigateBack: notifications.notifyNavigateBack,
     notifyExternalLink: notifications.notifyExternalLink,
-    callNativeVerb: (verb, params) => {
+    callNativeVerb: (verb, params, signal) => {
       // Validate the typed verb at runtime too; widened callers must not turn this into an untracked raw desktop RPC port.
       if (!isBridgeNativeMethod(verb)) {
         return Promise.reject(new BridgeClientNotNativeVerbError(verb))
       }
-      return sendRequest(verb, params).then((reply) => {
+      return sendRequest(verb, params, signal ? { signal } : undefined).then((reply) => {
         // Native refusals reject as error frames and never forward to desktop, so the return has no RpcFailure arm.
         if (!reply.ok) {
           throw new Error(reply.error.message)
@@ -317,7 +318,8 @@ export function createBridgeRpcClient(options: BridgeRpcClientOptions): BridgeRp
         return reply
       })
     },
-    notifyStorageWrite: notifications.notifyStorageWrite,
+    notifyStorageWrite: (key, value) =>
+      shellSession.writeStorage(key, value, notifications.notifyStorageWrite),
     notifyHaptics: notifications.notifyHaptics,
     notifyPageFault: notifications.notifyPageFault,
     notifyPagePainted: notifications.notifyPagePainted,

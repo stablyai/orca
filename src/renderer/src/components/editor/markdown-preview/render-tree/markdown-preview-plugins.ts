@@ -1,5 +1,4 @@
 import type { Options as ReactMarkdownOptions } from 'react-markdown'
-import rehypeHighlight from 'rehype-highlight'
 import rehypeKatex from 'rehype-katex'
 import rehypeRaw from 'rehype-raw'
 import rehypeSanitize, { defaultSchema } from 'rehype-sanitize'
@@ -13,12 +12,17 @@ import { MARKDOWN_FRONT_MATTER_FORMATS } from '../../markdown/source-scanning/ma
 import { GITHUB_CALLOUT_SANITIZE_ATTRIBUTE } from '../../../../../../shared/github/markdown/github-callouts'
 import { remarkGitHubCallouts } from '../../../../../../shared/markdown/remark-github-callouts'
 import { remarkLineBreaks } from '../../../../../../shared/markdown/remark-line-breaks'
+import { remarkSkipImpossibleGfm } from '../../../../../../shared/markdown/remark-gfm-probes'
+import { remarkGfmTagFilter } from '../../../../../../shared/markdown/remark-gfm-tag-filter'
 import { remarkAutolinkLiteralProseBoundary } from '@/lib/markdown/remark-autolink-literal-prose-boundary'
-import { MARKDOWN_CODE_LANGUAGES } from '@/lib/markdown/markdown-code-languages'
+import { rehypePierreHighlight } from '@/lib/markdown/markdown-code-highlight'
+import { MARKDOWN_MATH_KATEX_SETTINGS } from '../../../../../../shared/markdown/markdown-math-rules'
+import { remarkSingleDollarMath } from '../../../../../../shared/markdown/chat-markdown-math'
 import {
   escapeLiteralPercent,
   filesystemPathToFileUri
 } from '../../../../../../shared/file-links/file-uri-path'
+import { toSameFolderFileLinkHref } from '../../../../../../shared/file-links/file-link-location'
 
 const WINDOWS_DRIVE_PATH_PATTERN = /^[A-Za-z]:[\\/]/
 
@@ -56,8 +60,8 @@ function isMdastNodeLike(value: unknown): value is MdastNodeLike {
   return typeof value === 'object' && value !== null
 }
 
-// Convert Windows drive paths to file:// URIs before rehypeSanitize mistakes the drive letter for a protocol.
-function remarkWindowsDriveFileLinks() {
+// Keep local file destinations from being mistaken for URL protocols by the sanitizer.
+function remarkLocalFileLinks() {
   return (tree: unknown) => {
     const visit = (node: unknown): void => {
       if (!isMdastNodeLike(node)) {
@@ -65,13 +69,17 @@ function remarkWindowsDriveFileLinks() {
       }
       if (
         (node.type === 'link' || node.type === 'image' || node.type === 'definition') &&
-        typeof node.url === 'string' &&
-        WINDOWS_DRIVE_PATH_PATTERN.test(node.url)
+        typeof node.url === 'string'
       ) {
-        try {
-          node.url = windowsDriveHrefToFileUri(node.url)
-        } catch {
-          node.url = ''
+        const url = node.url
+        if (WINDOWS_DRIVE_PATH_PATTERN.test(url)) {
+          try {
+            node.url = windowsDriveHrefToFileUri(url)
+          } catch {
+            node.url = ''
+          }
+        } else if (node.type !== 'image') {
+          node.url = toSameFolderFileLinkHref(url)
         }
       }
       if (Array.isArray(node.children)) {
@@ -135,13 +143,17 @@ const markdownPreviewSanitizeSchema = {
 type MarkdownPluginList = NonNullable<ReactMarkdownOptions['remarkPlugins']>
 export const MARKDOWN_REMARK_PLUGINS: MarkdownPluginList = [
   remarkGfm,
+  remarkSkipImpossibleGfm,
   remarkAutolinkLiteralProseBoundary,
   remarkCjkFriendly,
   remarkGitHubCallouts,
   remarkLineBreaks,
+  remarkGfmTagFilter,
   [remarkFrontmatter, MARKDOWN_FRONT_MATTER_FORMATS],
-  remarkMath,
-  remarkWindowsDriveFileLinks,
+  // Single dollars follow chat's rule so prices stay prose; remark-math keeps `$$`.
+  [remarkMath, { singleDollarTextMath: false }],
+  remarkSingleDollarMath,
+  remarkLocalFileLinks,
   remarkMarkdownDocLinks
 ]
 export const MARKDOWN_REHYPE_NORMALIZATION_PLUGINS: MarkdownPluginList = [
@@ -149,8 +161,8 @@ export const MARKDOWN_REHYPE_NORMALIZATION_PLUGINS: MarkdownPluginList = [
   rehypeSlug
 ]
 export const MARKDOWN_REHYPE_EXPANSION_PLUGINS: MarkdownPluginList = [
-  [rehypeHighlight, { languages: MARKDOWN_CODE_LANGUAGES, plainText: ['carousel'] }],
-  rehypeKatex
+  rehypePierreHighlight,
+  [rehypeKatex, MARKDOWN_MATH_KATEX_SETTINGS]
 ]
 
 // Sanitize raw HTML before math and syntax expansion.

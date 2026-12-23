@@ -38,9 +38,22 @@ export function subscribeHostAgentLaunchSettings(listener: SettingsListener): ()
   }
 }
 
-export async function readHostAgentLaunchSettings(
+type InFlightLaunchSettingsRead = {
+  environmentId: string
+  promise: Promise<AgentLaunchSettings | null>
+  abort: AbortController
+  callers: number
+}
+
+const inFlightLaunchSettingsReads = new Map<string, InFlightLaunchSettingsRead>()
+
+function launchSettingsOwnerKey(owner: AgentLaunchSettingsOwner): string {
+  return JSON.stringify([owner.environmentId, owner.pairingRevision, owner.runtimeId])
+}
+
+async function fetchHostAgentLaunchSettings(
   owner: AgentLaunchSettingsOwner,
-  signal?: AbortSignal
+  signal: AbortSignal
 ): Promise<AgentLaunchSettings | null> {
   if (
     !(await runtimeEnvironmentSupportsCapability(
@@ -52,7 +65,7 @@ export async function readHostAgentLaunchSettings(
     return null
   }
   // A caller that left while the capability was checked sends nothing.
-  signal?.throwIfAborted()
+  signal.throwIfAborted()
   const result = await callRuntimeRpc<{ settings: AgentLaunchSettings }>(
     { kind: 'environment', environmentId: owner.environmentId },
     'settings.getAgentLaunch',
@@ -65,6 +78,75 @@ export async function readHostAgentLaunchSettings(
     }
   )
   return result.settings
+}
+
+export function readHostAgentLaunchSettings(
+  owner: AgentLaunchSettingsOwner,
+  signal?: AbortSignal
+): Promise<AgentLaunchSettings | null> {
+  if (signal?.aborted) {
+    return Promise.reject(signal.reason ?? new DOMException('Aborted', 'AbortError'))
+  }
+  const key = launchSettingsOwnerKey(owner)
+  let shared = inFlightLaunchSettingsReads.get(key)
+  if (!shared) {
+    const abort = new AbortController()
+    const created: InFlightLaunchSettingsRead = {
+      environmentId: owner.environmentId,
+      promise: fetchHostAgentLaunchSettings(owner, abort.signal),
+      abort,
+      callers: 0
+    }
+    const clear = (): void => {
+      if (inFlightLaunchSettingsReads.get(key) === created) {
+        inFlightLaunchSettingsReads.delete(key)
+      }
+    }
+    created.promise.then(clear, clear)
+    inFlightLaunchSettingsReads.set(key, created)
+    shared = created
+  }
+  const active = shared
+  active.callers += 1
+  if (!signal) {
+    return active.promise
+  }
+  return new Promise<AgentLaunchSettings | null>((resolve, reject) => {
+    let settled = false
+    const onAbort = (): void => {
+      if (settled) {
+        return
+      }
+      settled = true
+      active.callers -= 1
+      if (active.callers <= 0) {
+        if (inFlightLaunchSettingsReads.get(key) === active) {
+          inFlightLaunchSettingsReads.delete(key)
+        }
+        active.abort.abort()
+      }
+      reject(signal.reason ?? new DOMException('Aborted', 'AbortError'))
+    }
+    signal.addEventListener('abort', onAbort, { once: true })
+    active.promise.then(
+      (value) => {
+        if (settled) {
+          return
+        }
+        settled = true
+        signal.removeEventListener('abort', onAbort)
+        resolve(value)
+      },
+      (error: unknown) => {
+        if (settled) {
+          return
+        }
+        settled = true
+        signal.removeEventListener('abort', onAbort)
+        reject(error)
+      }
+    )
+  })
 }
 
 /** Historical projections compose permission/model flags; restore their existing typed meaning. */
@@ -195,6 +277,11 @@ export async function mutateHostAgentLaunchSettings(
     { expectedEnvironmentPairingRevision: owner.pairingRevision, signal, timeoutMs: 15_000 }
   )
   if (!signal?.aborted) {
+    for (const [key, entry] of inFlightLaunchSettingsReads) {
+      if (entry.environmentId === owner.environmentId) {
+        inFlightLaunchSettingsReads.delete(key)
+      }
+    }
     settingsListeners.forEach((listener) => listener(owner, mutation))
   }
   return result.settings

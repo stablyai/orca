@@ -22,7 +22,8 @@ vi.mock('@orca/process-host', () => ({ runProcess }))
 vi.mock('@orca/process-host/windows-system-binary', () => ({ windowsPowerShellPath: () => 'ps' }))
 vi.mock('../../wsl/discovery/wsl-installation', () => ({
   peekWslInstallation: () => 'present',
-  readWslInstallation: async () => 'present'
+  readWslInstallation: async () => 'present',
+  wslServiceRegistryReadable: () => true
 }))
 vi.mock('../../wsl/discovery/distro-catalog', () => ({ getCachedWslDistros: () => ['Ubuntu'] }))
 vi.mock('../../persistence/profile-state/startup/profile-state-startup-authority', () => ({

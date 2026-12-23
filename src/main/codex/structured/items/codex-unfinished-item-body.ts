@@ -3,7 +3,6 @@ import {
   type AgentJournalRunningCallEnd
 } from '../../../../shared/agent-session/journal/agent-journal-tool-call-lifecycle'
 import type { AgentJournalItemBody } from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import { cancelledJournalPromptBody } from '../../../native-chat/agent-session-journal/item-lifecycle/journal-prompt-body-bounds'
 import {
   endedJournalReasoning,
   withJournalReasoningLifecycle
@@ -67,8 +66,5 @@ export function interruptedCodexItemBody(
   if (body.kind === 'diff') {
     return { kind: 'status', text: 'File changes were interrupted before completion.' }
   }
-  return (body.kind === 'approval' || body.kind === 'question') &&
-    body.resolution.state === 'pending'
-    ? (cancelledJournalPromptBody(body) ?? body)
-    : body
+  return body
 }

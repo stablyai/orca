@@ -1,12 +1,14 @@
 import { execFileSync } from 'node:child_process'
-import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { loadSsh2 } from '../ssh/authentication/ssh2-module-load'
 
 /** Signs with a throwaway SSH key, since real-Git tests cannot assume GnuPG. */
 export function configureSshSigning(repoPath: string): void {
   const keyPath = join(repoPath, '.git', 'orca-test-signing-key')
-  writeFileSync(keyPath, loadSsh2().utils.generateKeyPairSync('ed25519').private, { mode: 0o600 })
+  // Why: ssh-keygen must make the key it later signs with. ssh2's ed25519 keys drop a
+  // leading zero byte of the public key (1 in 256), which ssh-keygen then refuses to load.
+  execFileSync('ssh-keygen', ['-q', '-t', 'ed25519', '-N', '', '-C', '', '-f', keyPath], {
+    stdio: 'ignore'
+  })
   const setConfig = (key: string, value: string): void => {
     execFileSync('git', ['config', key, value], { cwd: repoPath, stdio: 'ignore' })
   }

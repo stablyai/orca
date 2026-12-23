@@ -33,9 +33,20 @@ export type SessionHostMcpServers = {
 const relayed = (server: BotToolServer): server is BotToolServer & { credential: string } =>
   'url' in server && server.credential !== undefined
 
-/** A session's servers ready for its CLI; only `SessionMcpTools.for` makes one, so no saved value slips through. */
+/** A session's servers ready for its CLI; only `SessionMcpTools.for` (or the empty singletons) makes one, so no saved value slips through. */
 export class SessionMcpTools {
-  static readonly none = new SessionMcpTools([], {}, {}, false, new Set(), null, null)
+  static readonly none = new SessionMcpTools([], {}, {}, false, new Set(), null, null, false)
+  /** Non-bot launch whose host MCP config file and `.orca` directory are absent (`ENOENT`). */
+  static readonly noneWithAbsentHostConfig = new SessionMcpTools(
+    [],
+    {},
+    {},
+    false,
+    new Set(),
+    null,
+    null,
+    true
+  )
   // A private member makes the type nominal: a plain object with the same fields isn't one.
   declare private readonly nominal: true
 
@@ -56,7 +67,9 @@ export class SessionMcpTools {
      */
     readonly front: string | null,
     /** Owning bot id when these tools belong to a bot session; null for non-bot sessions. */
-    readonly botId: string | null
+    readonly botId: string | null,
+    /** True only when the non-bot host MCP config file and `.orca` directory are absent (`ENOENT`). */
+    readonly hostMcpConfigAbsent: boolean = false
   ) {}
 
   /**
@@ -130,7 +143,8 @@ export class SessionMcpTools {
       transport: 'http',
       headers: { authorization }
     })
-    // Antigravity (Gemini) rejects array tool parameters without `items`; relayed servers normalize them.
+    // Antigravity rejects array tool parameters without `items` and regexes Go can't compile; relayed
+    // servers normalize them.
     const normalize = launch.agent === 'antigravity'
     const throughRelay =
       (scope: keyof RelayFolders) =>

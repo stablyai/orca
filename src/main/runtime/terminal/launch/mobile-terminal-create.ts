@@ -2,6 +2,7 @@ import type { OrcaRuntimeWithScheduleMobileSessionTabsChanged as SessionTabsPubl
 import { OrcaRuntimeWithFailedStartPanes } from './failed-start-pane'
 import type { WorktreeStartupLaunch } from '../../../../shared/worktree/creation/launch-types'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
+import type { TerminalCreateOptions } from './terminal-create-options'
 import type {
   AgentProviderSessionMetadata,
   SleepingAgentLaunchConfig
@@ -11,6 +12,7 @@ import type { RuntimeMobileSessionCreateTerminalResult } from '../../../../share
 import type { RuntimeTerminalPresentation } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
 import type { SpawnIntent } from '../../../../shared/terminal/pty/admission/spawn-admission-contract'
 import type { AgentLaunchRuntime } from '../../../../shared/agent-launch/startup/agent-launch-runtime'
+import type { PtyHistorySeed } from '../../../providers/pty/provider-contract'
 import {
   type RuntimeNavigationTarget,
   navigationTargetsHost
@@ -59,7 +61,7 @@ export type OwnedMobileTerminalCreateOptions = {
   env?: Record<string, string>
   envToDelete?: string[]
   startupCommandDelivery?: WorktreeStartupLaunch['startupCommandDelivery']
-  startupFollowup?: { agent: TuiAgent; prompt: string; onFailed?: () => void }
+  startupFollowup?: TerminalCreateOptions['startupFollowup']
   identity?: { tabId: string; leafId: string; sessionId?: string }
   createMutation?: { clientIdentity: string; id: string }
   launchAgent?: TuiAgent
@@ -71,6 +73,7 @@ export type OwnedMobileTerminalCreateOptions = {
   surfaceOwner?: false
   supportsSplitGroupPlacement?: boolean
   launchConfig?: SleepingAgentLaunchConfig
+  appliedSessionOptions?: TerminalCreateOptions['appliedSessionOptions']
   /** A mail wake's attempt id, so main can tell the process it started. */
   launchToken?: string
   resumeProviderSession?: AgentProviderSessionMetadata
@@ -81,6 +84,8 @@ export type OwnedMobileTerminalCreateOptions = {
   refuseSleptWorktree?: boolean
   resumesSleepingRecord?: true
   reopensPane?: true
+  historySeed?: PtyHistorySeed
+  manualStart?: Pick<TerminalCreateOptions, 'assertManualResume' | 'onPtySpawnCommitted'>
   /** See TerminalCreateOptions; a create that throws before it proves nothing spawned. */
   onPtySpawnDispatched?: () => void
   /** The PTY this create produced, reported before publication can fail. */

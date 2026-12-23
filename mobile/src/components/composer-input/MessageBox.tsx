@@ -1,4 +1,4 @@
-import { useRef, type ReactNode, type RefObject } from 'react'
+import { useRef, useState, type ReactNode, type RefObject } from 'react'
 import {
   TextInput,
   View,
@@ -9,6 +9,7 @@ import {
 } from 'react-native'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { useTextInputContentHeight } from '../../platform/text-input/text-input-content-height'
+import { fitTextInputHeight } from '../../platform/text-input/text-input-fit-height'
 import { ComposerSendButton } from './ComposerSendButton'
 import {
   composerInputStylesSheet as stylesSheet,
@@ -40,6 +41,10 @@ type MessageBoxProps = Omit<
   inline?: boolean
   /** How many lines a bare box opens at and grows to; 3 and 7 by default. */
   lines?: { min: number; max: number }
+  /** Hides native input text while an overlay paints styled text (e.g. live dictation preview). */
+  hideText?: boolean
+  /** Drawn over the input frame without remounting the TextInput. */
+  overlay?: (fieldHeight: number) => ReactNode
   style?: StyleProp<ViewStyle>
 }
 
@@ -57,15 +62,19 @@ export function MessageBox({
   monospace = false,
   inline = false,
   lines,
+  hideText = false,
+  overlay,
   style,
   editable = true,
   multiline = true,
+  placeholder,
   ...inputProps
 }: MessageBoxProps): React.JSX.Element {
   const styles = useThemedStyles(stylesSheet)
   const colors = useMobileColors()
   const ownRef = useRef<TextInputInstance>(null)
   const ref = inputRef ?? ownRef
+  const [fieldHeight, setFieldHeight] = useState(0)
   const contentHeight = useTextInputContentHeight(ref, value)
   const hasActions = leading !== undefined || trailing !== undefined || onSend !== undefined
   const minHeight = lines
@@ -84,13 +93,17 @@ export function MessageBox({
         style
       ]}
     >
-      <View style={inline ? styles.inlineText : undefined}>
+      <View
+        style={[inline ? styles.inlineText : undefined, overlay ? { overflow: 'hidden' } : null]}
+        onLayout={overlay ? (event) => setFieldHeight(event.nativeEvent.layout.height) : undefined}
+      >
         <TextInput
           ref={ref}
           value={value}
           onChangeText={onChangeText}
           editable={editable}
           multiline={multiline}
+          placeholder={hideText ? undefined : placeholder}
           textAlignVertical="top"
           placeholderTextColor={colors.textMuted}
           selectionColor={colors.accentBlue}
@@ -99,26 +112,34 @@ export function MessageBox({
             !hasActions && styles.formText,
             lines && { minHeight, maxHeight },
             monospace && styles.mono,
-            contentHeight !== undefined && {
-              height: Math.min(maxHeight, Math.max(minHeight, contentHeight))
-            },
+            contentHeight !== undefined &&
+              fitTextInputHeight(Math.max(minHeight, contentHeight), maxHeight),
+            hideText && { color: 'transparent' },
             !editable && styles.disabled
           ]}
           {...inputProps}
         />
+        {overlay?.(fieldHeight)}
       </View>
       {hasActions ? (
         <View style={[styles.actionRow, inline && styles.inlineActions]}>
-          {leading}
-          <View style={styles.actionSpacer} />
-          {trailing}
-          {onSend ? (
-            <ComposerSendButton
-              onPress={onSend}
-              canSend={canSend}
-              sending={sending}
-              label={sendAccessibilityLabel}
-            />
+          {leading ? (
+            <View style={inline ? styles.inlineLeadingActions : styles.leadingActions}>
+              {leading}
+            </View>
+          ) : null}
+          {trailing || onSend ? (
+            <View style={[styles.trailingActions, !inline && styles.trailingActionsEnd]}>
+              {trailing}
+              {onSend ? (
+                <ComposerSendButton
+                  onPress={onSend}
+                  canSend={canSend}
+                  sending={sending}
+                  label={sendAccessibilityLabel}
+                />
+              ) : null}
+            </View>
           ) : null}
         </View>
       ) : null}
