@@ -27,7 +27,6 @@ import { botErrorMessage, botErrorText } from './bot-presentation'
 import { botGroupFaces } from '../../../../shared/bots/bot-group-face-layout'
 import { BotGroupFaces } from './BotGroupFaces'
 import { WindowMarkerBadge } from '@/components/window-ownership/WindowMarkerBadge'
-import { routeWorkspaceSelectionToOwner } from '@/lib/workspace/ownership/window-ownership-client'
 import {
   getSidebarWorkspaceMarkerWindowKey,
   useWindowOwnershipIndex
@@ -109,12 +108,10 @@ export function BotGroupRow({
       beginRename={beginRename}
       onBeginRenameConsumed={onBeginRenameConsumed}
       onOpen={() => {
-        if (routeWorkspaceSelectionToOwner(workspaceId, group.hostId)) {
-          return
-        }
         void openBotGroup(group)
           .then((roomId) => {
-            if (roomId !== null) {
+            // Another window shows the room then, so this one stays as it is.
+            if (roomId !== null && !windowMarkerKey) {
               onOpen()
             }
           })

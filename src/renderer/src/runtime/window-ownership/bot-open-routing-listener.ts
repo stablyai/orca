@@ -1,10 +1,3 @@
-import { findBotGroupRoom } from '../../../../shared/bots/bot-group'
-import { readBotGroupsOnHost } from '@/lib/bot-group-catalog-snapshot'
-import { refreshBotHostGroups } from '@/lib/bot-group-list'
-import { openBotGroupRoom } from '@/lib/bot-group-catalog'
-import { botGroupRoomLabel } from '@/lib/bot-group-room-label'
-import { watchChatOpenIntent } from '@/lib/agent-session/open/chat-open-intent'
-import { cancelPendingBotThreadOpen } from '@/lib/agent-session/open/bot-thread-open-lifecycle'
 import { receiveReviewOpen } from '@/lib/workspace/ownership/review-bot-open'
 import { toast } from 'sonner'
 import { structuredAgentSessionTabId } from '../../../../shared/agent-session/view/structured-agent-session-projection'
@@ -51,6 +44,7 @@ import {
   isWorkspaceOwnedByThisWindow,
   waitForInitialOwnershipSync
 } from '@/lib/workspace/ownership/window-ownership-client'
+import { openRoutedGroupRoom, showRoutedGroupRoom } from './routed-group-room-open'
 import { formatBotClaimRefusal, moveFailedMessage } from './window-ownership-toast-labels'
 import { useAppStore } from '@/store/index'
 
@@ -67,29 +61,7 @@ async function resolveTargetBot(request: BotOpenRequest) {
 async function openDecision(request: BotOpenRequest, signal?: AbortSignal): Promise<boolean> {
   const { target } = request
   if (target.kind === 'groupRoom') {
-    cancelPendingBotThreadOpen()
-    const intent = watchChatOpenIntent()
-    try {
-      const find = () => findBotGroupRoom(readBotGroupsOnHost(request.hostId) ?? [], target.roomId)
-      if (!find()) {
-        await refreshBotHostGroups(request.hostId)
-      }
-      const room = find()
-      if (
-        !room ||
-        room.group.id !== request.botId ||
-        folderWorkspaceKey(room.group.folderWorkspaceId) !== request.homeWorkspaceKey ||
-        signal?.aborted ||
-        intent.moved()
-      ) {
-        return false
-      }
-      const label = botGroupRoomLabel(room.group, room.threadId)
-      const current = () => !intent.moved()
-      return await openBotGroupRoom(room.group, target.roomId, label, current, signal, 'shown')
-    } finally {
-      intent.stop()
-    }
+    return openRoutedGroupRoom(request, target.roomId, signal)
   }
   const bot = await resolveTargetBot(request)
   const home = request.homeWorkspaceKey
@@ -124,7 +96,10 @@ export async function applyBotOpenRequest(request: BotOpenRequest): Promise<void
   if (request.reviewId) {
     return receiveReviewOpen(request.reviewId, (signal) => openDecision(request, signal))
   }
-  if (target.kind === 'groupRoom' || target.kind === 'needsYou') {
+  if (target.kind === 'groupRoom') {
+    return showRoutedGroupRoom(request, target.roomId)
+  }
+  if (target.kind === 'needsYou') {
     await openDecision(request)
     return
   }

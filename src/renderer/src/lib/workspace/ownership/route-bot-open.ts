@@ -3,6 +3,7 @@ import type { ExecutionHostId } from '../../../../../shared/execution-host/execu
 import type { BotOpenTarget } from '../../../../../shared/window-ownership/bot-open-request'
 import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import {
+  isCurrentTabWindowWorkspace,
   isTabOwnedByThisWindow,
   isWorkspaceOwnedByThisWindow,
   routeWorkspaceSelectionToOwner
@@ -66,7 +67,12 @@ export function routeBotOpen(
       reason: target.kind === 'web' ? 'delivery_failed' : reason
     })
     // Keep the sender's link error visible.
-    if (!reviewId && target.kind !== 'file' && target.kind !== 'web') {
+    if (
+      !reviewId &&
+      target.kind !== 'file' &&
+      target.kind !== 'web' &&
+      target.kind !== 'groupRoom'
+    ) {
       routeWorkspaceSelectionToOwner(homeWorkspaceKey, bot.hostId)
     }
     onResult?.(false)
@@ -79,6 +85,30 @@ export function routeBotOpen(
     ...(reviewId ? { reviewId } : {})
   }).then((result) => (result?.ok ? onResult?.(true) : fail('owner_rejected')), fail)
   return true
+}
+
+/** True when selecting this home stays in this window, the rule `setActiveWorktree` applies. */
+export function isBotHomeOpenableHere(home: Omit<RoutableBotHome, 'id'>): boolean {
+  const homeWorkspaceKey = folderWorkspaceKey(home.folderWorkspaceId)
+  return (
+    isCurrentTabWindowWorkspace(homeWorkspaceKey, home.hostId) ||
+    isWorkspaceOwnedByThisWindow(homeWorkspaceKey, home.hostId)
+  )
+}
+
+/** Open a group's room in the window holding its home: whether main took it, or null to open it here. */
+export function routeGroupRoomToOwner(
+  group: RoutableBotHome,
+  roomId: string
+): Promise<boolean> | null {
+  if (isBotHomeOpenableHere(group)) {
+    return null
+  }
+  let settle: (ok: boolean) => void = () => {}
+  const taken = new Promise<boolean>((resolve) => {
+    settle = resolve
+  })
+  return routeBotOpen(group, { kind: 'groupRoom', roomId }, settle) ? taken : null
 }
 
 /** True when this window owns the bot's home workspace (and known Home tab) and can open it locally without awaiting cross-window routing. */

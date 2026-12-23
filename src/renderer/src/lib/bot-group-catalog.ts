@@ -19,11 +19,11 @@ import { cancelPendingBotThreadOpen } from './agent-session/open/bot-thread-open
 import { cancelPendingChatOpen } from './agent-session/open/chat-open-intent'
 import { activateAndRevealFolderWorkspaceWithOutcome } from './workspace/activation/worktree-activation'
 import {
-  isTabOwnedByThisWindow,
   selectInOwnerWindow,
   splitWindowsElsewhere,
   workspaceRefForRenderer
 } from './workspace/ownership/window-ownership-client'
+import { isFromOwnerRouting, routeGroupRoomToOwner } from './workspace/ownership/route-bot-open'
 import type { AppState } from '../store/types'
 import {
   selectActiveTabForWorktree,
@@ -55,10 +55,8 @@ function showRoomTab(workspace: string, tabId: string, executionHostId?: Executi
   const groupId = state.getTab(tabId)?.groupId
   if (groupId) {
     state.focusGroup(workspace, groupId)
-  } else if (
-    !isTabOwnedByThisWindow(workspace, tabId, executionHostId) &&
-    selectInOwnerWindow(workspaceRefForRenderer(workspace, executionHostId), tabId)
-  ) {
+  } else if (selectInOwnerWindow(workspaceRefForRenderer(workspace, executionHostId), tabId)) {
+    // Main drew the tab in another window, even when this window's ownership snapshot is behind.
     return
   }
   state.activateTab(tabId, { worktreeId: workspace })
@@ -126,7 +124,24 @@ export class BotGroupRoomUnavailableError extends Error {
   }
 }
 
-/** Opens one room of the group, the original or a thread, focusing its tab or adding it. */
+function homeUnavailable(group: BotGroup, userNotified: boolean): BotGroupRoomUnavailableError {
+  return new BotGroupRoomUnavailableError(
+    translate(
+      'bots.groups.homeUnavailable',
+      'The home workspace for “{{name}}” on {{host}} is unavailable.',
+      {
+        name: group.name,
+        host: selectExecutionHostDisplayLabel(useAppStore.getState(), group.hostId)
+      }
+    ),
+    userNotified
+  )
+}
+
+/**
+ * Opens one room of the group, the original or a thread, focusing its tab or adding it. A home
+ * another window holds opens there; true then means main handed that window the room.
+ */
 export async function openBotGroupRoom(
   group: BotGroup,
   roomId: string,
@@ -135,6 +150,8 @@ export async function openBotGroupRoom(
   signal?: AbortSignal,
   completion: 'submitted' | 'shown' = 'submitted'
 ): Promise<boolean> {
+  // Read before the first await: the routed open's mark lasts only for its synchronous part.
+  const fromOwnerRouting = isFromOwnerRouting()
   try {
     await waitForPromiseWithSignal(
       useAppStore.getState().fetchFolderWorkspaces({
@@ -150,23 +167,21 @@ export async function openBotGroupRoom(
   if (current?.() === false || signal?.aborted) {
     return false
   }
+  const routed = fromOwnerRouting ? null : routeGroupRoomToOwner(group, roomId)
+  if (routed) {
+    if (await waitForPromiseWithSignal(routed, signal)) {
+      return true
+    }
+    throw homeUnavailable(group, false)
+  }
   // Group homes are not sidebar rows, so there is nothing to reveal.
   const outcome = activateAndRevealFolderWorkspaceWithOutcome(group.folderWorkspaceId, {
     executionHostId: group.hostId,
-    revealInSidebar: false
+    revealInSidebar: false,
+    fromOwnerRouting
   })
   if ('refused' in outcome) {
-    throw new BotGroupRoomUnavailableError(
-      translate(
-        'bots.groups.homeUnavailable',
-        'The home workspace for “{{name}}” on {{host}} is unavailable.',
-        {
-          name: group.name,
-          host: selectExecutionHostDisplayLabel(useAppStore.getState(), group.hostId)
-        }
-      ),
-      outcome.refused.failureNotified
-    )
+    throw homeUnavailable(group, outcome.refused.failureNotified)
   }
   const workspace = folderWorkspaceKey(group.folderWorkspaceId)
   const state = useAppStore.getState()
