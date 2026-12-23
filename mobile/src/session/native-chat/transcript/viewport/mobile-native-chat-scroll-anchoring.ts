@@ -16,15 +16,19 @@ export class MobileNativeChatScrollAnchoring {
     private readonly following: () => boolean
   ) {}
 
-  hold(on: boolean): void {
+  hold(on: boolean, skipInitialFlush = false): void {
     this.holds = Math.max(0, this.holds + (on ? 1 : -1))
-    this.sync()
+    this.sync(skipInitialFlush)
   }
 
-  sync(): void {
+  sync(skipInitialFlush = false): void {
     const s = this.scroller()
     const next = this.holds === 0 && !this.following() ? 'auto' : 'none'
     if (this.none || !s?.style || s.style.overflowAnchor === next) {
+      return
+    }
+    if (skipInitialFlush && next === 'none') {
+      s.style.overflowAnchor = next
       return
     }
     // Flush layout under the old owner before changing ownership.

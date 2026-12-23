@@ -5,7 +5,7 @@ import type {
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
 import { translate } from '@/i18n/i18n'
-import { readClaudeRunningSessionsPolicy } from '@/lib/provider-accounts/claude-account-switch-sessions'
+import { readClaudeRunningSessionsPolicy } from '@/lib/provider-accounts/claude-account-switch-prompt'
 import { REMOTE_ACCOUNT_MUTATION_TIMEOUT_MS } from './runtime-provider-accounts-client'
 
 export type ProviderAccountSelection = {

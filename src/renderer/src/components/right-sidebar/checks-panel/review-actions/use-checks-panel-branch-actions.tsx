@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useRef, useState } from 'react'
 
 import type { ChecksPanelControllerState } from '../panel/use-checks-panel-controller-state'
 import { runWithFinally } from '@/lib/run-with-finally'
@@ -13,6 +13,7 @@ type ChecksPanelBranchActionsInput = Pick<
   | 'isRemoteOperationActive'
   | 'isSyncingBranch'
   | 'ownerTarget'
+  | 'pullBranch'
   | 'pushBranch'
   | 'setGitStatusRefreshNonce'
   | 'setIsPublishingBranch'
@@ -30,6 +31,7 @@ export function useChecksPanelBranchActions(model: ChecksPanelBranchActionsInput
     isRemoteOperationActive,
     isSyncingBranch,
     ownerTarget,
+    pullBranch,
     pushBranch,
     setGitStatusRefreshNonce,
     setIsPublishingBranch,
@@ -37,6 +39,9 @@ export function useChecksPanelBranchActions(model: ChecksPanelBranchActionsInput
     syncBranch
   } = model
   const [isForcePushingBranch, setIsForcePushingBranch] = useState(false)
+  const [isPullingBranch, setIsPullingBranch] = useState(false)
+  // Claimed synchronously so Pull and Force Push cannot overlap before busy state renders.
+  const pullOrForcePushInFlightRef = useRef(false)
   const pushBeforeCreatePullRequest = useCallback(async (): Promise<boolean> => {
     if (!activeWorktreeId || !activeWorktree?.path) {
       return false
@@ -165,16 +170,65 @@ export function useChecksPanelBranchActions(model: ChecksPanelBranchActionsInput
     setIsSyncingBranch,
     setGitStatusRefreshNonce
   ])
+  // Diverged twins: Pull merges both versions; a conflict surfaces through the git status refresh.
+  const handlePullBranch = useCallback(async (): Promise<void> => {
+    if (
+      !activeWorktreeId ||
+      !activeWorktree?.path ||
+      isPullingBranch ||
+      isForcePushingBranch ||
+      isRemoteOperationActive ||
+      pullOrForcePushInFlightRef.current
+    ) {
+      return
+    }
+    const connectionId = activeConnectionId ?? undefined
+    pullOrForcePushInFlightRef.current = true
+    setIsPullingBranch(true)
+    await runWithFinally(
+      async () => {
+        try {
+          await pullBranch(
+            activeWorktreeId,
+            activeWorktree.path,
+            connectionId,
+            activeWorktree.pushTarget,
+            { runtimeTarget: ownerTarget }
+          )
+        } catch {
+          // Store remote actions already surface the pull failure toast.
+        }
+      },
+      () => {
+        pullOrForcePushInFlightRef.current = false
+        setGitStatusRefreshNonce((value) => value + 1)
+        setIsPullingBranch(false)
+      }
+    )
+  }, [
+    activeWorktree,
+    activeWorktreeId,
+    activeConnectionId,
+    isForcePushingBranch,
+    isPullingBranch,
+    isRemoteOperationActive,
+    ownerTarget,
+    pullBranch,
+    setGitStatusRefreshNonce
+  ])
   const handleForcePushBranch = useCallback(async (): Promise<void> => {
     if (
       !activeWorktreeId ||
       !activeWorktree?.path ||
       isForcePushingBranch ||
-      isRemoteOperationActive
+      isPullingBranch ||
+      isRemoteOperationActive ||
+      pullOrForcePushInFlightRef.current
     ) {
       return
     }
     const connectionId = activeConnectionId ?? undefined
+    pullOrForcePushInFlightRef.current = true
     setIsForcePushingBranch(true)
     await runWithFinally(
       async () => {
@@ -199,6 +253,7 @@ export function useChecksPanelBranchActions(model: ChecksPanelBranchActionsInput
         }
       },
       () => {
+        pullOrForcePushInFlightRef.current = false
         setGitStatusRefreshNonce((value) => value + 1)
         setIsForcePushingBranch(false)
       }
@@ -209,6 +264,7 @@ export function useChecksPanelBranchActions(model: ChecksPanelBranchActionsInput
     activeConnectionId,
     fetchUpstreamStatus,
     isForcePushingBranch,
+    isPullingBranch,
     isRemoteOperationActive,
     ownerTarget,
     pushBranch,
@@ -219,7 +275,9 @@ export function useChecksPanelBranchActions(model: ChecksPanelBranchActionsInput
     pushBeforeCreatePullRequest,
     handlePublishBranch,
     handleSyncBranch,
+    handlePullBranch,
     handleForcePushBranch,
+    isPullingBranch,
     isForcePushingBranch
   }
 }

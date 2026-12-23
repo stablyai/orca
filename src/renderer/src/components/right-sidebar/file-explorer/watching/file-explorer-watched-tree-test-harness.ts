@@ -1,6 +1,7 @@
 import { act, renderHook } from '@testing-library/react'
 import { useCallback, useMemo, type Dispatch, type SetStateAction } from 'react'
 import { useAppStore } from '@/store'
+import { useAppStoreEntry } from '@/store/use-app-store-keys'
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
 import type { FsChangedPayload } from '../../../../../../shared/file-watch/filesystem-change-event'
 import { getExplorerEffectiveExpanded } from '../navigation/file-explorer-display-root'
@@ -54,7 +55,7 @@ export function useWatchedTree(
     onRead
   }: WatchedTreeOptions = {}
 ) {
-  const storeExpanded = useAppStore((s) => s.expandedDirs[worktreeId])
+  const storeExpanded = useAppStoreEntry('expandedDirs', worktreeId)
   const expanded = heldExpansion ?? storeExpanded ?? NO_EXPANDED
   const effectiveExpanded = useMemo(
     () => getExplorerEffectiveExpanded(expanded, displayRootPath ?? null),

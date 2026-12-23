@@ -68,4 +68,26 @@ describe('fetchDiscussionComments', () => {
       { id: 2, path: 'b.ts', line: 9 }
     ])
   })
+
+  it('distinguishes a standalone MR comment from a thread with no replies', async () => {
+    fetchAllGitLabPagesMock.mockResolvedValue([
+      {
+        id: 'single',
+        individual_note: true,
+        notes: [{ id: 1, body: 'Thanks!', resolvable: false }]
+      },
+      {
+        id: 'thread',
+        individual_note: false,
+        notes: [{ id: 2, body: 'Please update the docs', resolvable: true, resolved: false }]
+      }
+    ])
+
+    const comments = await fetchDiscussionComments('/repo', projectRef, 'mr', 7, null, {}, false)
+
+    expect(comments.map(({ id, threadId, isResolved }) => ({ id, threadId, isResolved }))).toEqual([
+      { id: 1, threadId: undefined, isResolved: undefined },
+      { id: 2, threadId: 'thread', isResolved: false }
+    ])
+  })
 })
