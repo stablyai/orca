@@ -5,7 +5,10 @@ import type { AgentMessageSource } from '../../../../../shared/agent-session/jou
 import type { StructuredAgentSessionTargetSelection } from '../../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import { vi, type Mock } from 'vitest'
 import { parseAgentJournalItemKey } from '../../../../../shared/agent-session/journal/agent-session-journal-item-key'
-import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
+import {
+  AGENT_JOURNAL_THREAD_SCOPE,
+  type AgentJournalMessageItem
+} from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import { activeProviderContext } from '../../../../../shared/agent-session/conversation-context/agent-session-provider-context'
 import {
   claudeProviderHandle,
@@ -19,7 +22,8 @@ import type { StructuredAgentSessionHost } from '../structured-agent-session-hos
 import { startsWhenPublished } from './structured-agent-session-instant-start.test-fixture'
 import {
   HOST_TEST_NOW as NOW,
-  HOST_TEST_THREAD as THREAD
+  HOST_TEST_THREAD as THREAD,
+  hostTestMessage
 } from './structured-agent-session-host-test-data.test-fixture'
 
 // With how the rig opens its record store, such as the bots teammates' Homes are titled by.
@@ -159,7 +163,15 @@ export function createQueuedRigProvider(
           options.endedBeforeAcquire && starts.mock.calls.length === 1
             ? KEPT_ENDED_GENERATION
             : 'generation-1',
-        ...(accountHome ? { accountHome } : {}),
+        launchAccount:
+          accountHome || accountKey !== undefined
+            ? {
+                kind: 'fresh' as const,
+                route: accountKey ? ('managed' as const) : ('unknown' as const),
+                ...(accountHome ? { accountHome } : {}),
+                ...(accountKey ? { accountId: accountKey } : {})
+              }
+            : { kind: 'untracked' as const },
         ...(accountKey === undefined ? {} : { accountKey }),
         ...(options.linksOnOpen ? {} : { link })
       }
@@ -300,6 +312,8 @@ export type RigSendOptions = {
   /** With internal: a host send of a person's words, as a bot room delivers one. */
   personsMessage?: true
   from?: AgentMessageSource
+  /** With internal: what Orca writes on a message it delivers, such as a connector's. */
+  origin?: AgentJournalMessageItem['origin']
   carried?: Readonly<Record<string, string>>
   optionsAgent?: 'claude' | 'codex'
   targetSelection?: StructuredAgentSessionTargetSelection
@@ -307,4 +321,12 @@ export type RigSendOptions = {
   fence?: number
   /** Another chat on the rig's host; the rig's own otherwise. */
   sessionId?: string
+}
+
+export function rigMessage(text: string, options?: RigSendOptions): AgentJournalMessageItem {
+  return {
+    ...hostTestMessage(text),
+    ...(options?.from ? { from: options.from } : {}),
+    ...(options?.origin ? { origin: options.origin } : {})
+  }
 }

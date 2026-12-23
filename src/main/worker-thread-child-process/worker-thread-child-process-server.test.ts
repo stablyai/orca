@@ -8,6 +8,7 @@ import {
 } from '../windows/windows-process-table'
 import type {
   WorkerThreadChildEvent,
+  WorkerThreadServerEvent,
   WorkerThreadChildRequest
 } from './worker-thread-child-process-protocol'
 import {
@@ -44,11 +45,11 @@ function createFakeChild(pid: number): ChildProcessWithoutNullStreams {
 
 function createTestPort(): {
   port: WorkerThreadChildPort
-  events: WorkerThreadChildEvent[]
+  events: WorkerThreadServerEvent[]
   send: (request: WorkerThreadChildRequest) => void
 } {
   const listeners: ((request: WorkerThreadChildRequest) => void)[] = []
-  const events: WorkerThreadChildEvent[] = []
+  const events: WorkerThreadServerEvent[] = []
   return {
     port: {
       on: (_event, listener) => {
@@ -92,7 +93,9 @@ describe('serveWorkerThreadChildProcesses Windows creation-time capture', () => 
     const { port, events, send } = createTestPort()
     serveWorkerThreadChildProcesses(port)
     send({ type: 'spawn', id: 1, spec: { program: 'git.exe', args: ['status'] } })
-    await new Promise((resolve) => setImmediate(resolve))
+    await vi.waitFor(() => {
+      expect(events.some((event) => event.type === 'spawn')).toBe(true)
+    })
 
     const spawnEvent = events.find(
       (event): event is Extract<WorkerThreadChildEvent, { type: 'spawn' }> => event.type === 'spawn'
@@ -127,7 +130,9 @@ describe('serveWorkerThreadChildProcesses Windows creation-time capture', () => 
     const { port, events, send } = createTestPort()
     serveWorkerThreadChildProcesses(port)
     send({ type: 'spawn', id: 2, spec: { program: 'git.exe', args: ['status'] } })
-    await new Promise((resolve) => setImmediate(resolve))
+    await vi.waitFor(() => {
+      expect(events.some((event) => event.type === 'spawn')).toBe(true)
+    })
 
     const spawnEvent = events.find(
       (event): event is Extract<WorkerThreadChildEvent, { type: 'spawn' }> => event.type === 'spawn'
@@ -166,3 +171,49 @@ describe('serveWorkerThreadChildProcesses Windows creation-time capture', () => 
     expect(vi.mocked(readWindowsProcessCreationTime)).not.toHaveBeenCalled()
   })
 })
+
+const readRegistryHives = vi.hoisted(() => vi.fn())
+const selectWindowsShell = vi.hoisted(() => vi.fn(() => ({ kind: 'shell', shell: 'cmd.exe' })))
+vi.mock('../pty/environment/windows-environment-path', () => ({ readRegistryHives }))
+vi.mock('../startup/shell-environment/windows-shell-path-hydration', () => ({ selectWindowsShell }))
+
+it.each([10, 100])(
+  'skips %i stale discoveries while live launches and selection proceed',
+  async (count) => {
+    selectWindowsShell.mockClear()
+    Object.defineProperty(process, 'platform', { value: 'win32' })
+    vi.mocked(readWindowsProcessCreationTime).mockReturnValue(222)
+    const { port, send, events } = createTestPort()
+    serveWorkerThreadChildProcesses(port)
+    const deadlineAt = Number.MAX_SAFE_INTEGER
+    for (let id = 1; id <= count; id++) {
+      if (id % 2) {
+        send({ type: 'discover', id, deadlineAt: 0, query: { kind: 'registry' } })
+      } else {
+        send({ type: 'discover', id, deadlineAt, query: { kind: 'shell', shell: 'stale' } })
+        send({ type: 'cancel-discover', id })
+      }
+    }
+    const root = createFakeChild(900)
+    vi.mocked(spawnProcess).mockReturnValueOnce(root).mockReturnValueOnce(createFakeChild(901))
+    send({ type: 'spawn', id: 101, spec: { program: 'git.exe', args: [] } })
+    const spec = { program: 'taskkill.exe', args: [], treeRoot: { pid: 900, id: 101 } }
+    send({ type: 'spawn', id: 102, spec })
+    send({ type: 'discover', id: 103, deadlineAt, query: { kind: 'shell', shell: 'cmd.exe' } })
+    await vi.waitFor(() => expect(events).toHaveLength(4))
+    expect(events).toContainEqual(expect.objectContaining({ type: 'discovered', id: 103 }))
+    expect(events.filter((e) => e.type === 'spawn').map((e) => e.id)).toEqual([101, 102])
+    expect(readRegistryHives).not.toHaveBeenCalled()
+    expect(selectWindowsShell).toHaveBeenCalledTimes(1)
+    send({ type: 'spawn', id: 104, spec })
+    Object.assign(root, { exitCode: 0 })
+    root.emit('exit', 0, null)
+    const native = { pid: 900, createdBefore: 222 }
+    const replaced = { pid: 900, creationTimeMs: 111 }
+    send({ type: 'spawn', id: 105, spec: { ...spec, treeRoot: native } })
+    send({ type: 'spawn', id: 106, spec: { ...spec, treeRoot: replaced } })
+    const errors = () => events.flatMap((e) => (e.type === 'spawn-error' ? [e.id] : []))
+    await vi.waitFor(() => expect(errors()).toEqual([104, 105, 106]))
+    expect(spawnProcess).toHaveBeenCalledTimes(2)
+  }
+)

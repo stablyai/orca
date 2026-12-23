@@ -108,16 +108,15 @@ export class RelayReconnectController {
     if (reason === 'app-resume' && this.needsRecovery(logical.getState())) {
       this.reset(true)
     }
+    const isLive = (): boolean =>
+      logical.getActivePath() === 'relay' && logical.getState() === 'connected'
     // A connectivity handoff (STA-20052) gets one dial ahead of the backoff, never ahead of Retry-After.
+    // Beside a live relay the wait is a refused spare's (4429, say), which a handoff does not cut short.
     this.failureCount.handoffs.onNudge(reason, () => {
-      this.nextAttemptAt = this.retryAfterUntil
+      this.nextAttemptAt = isLive() ? this.nextAttemptAt : this.retryAfterUntil
       this.onRetry()
     })
-    if (
-      this.recoveryGate === 'fresh-credential' ||
-      logical.getActivePath() !== 'relay' ||
-      logical.getState() !== 'connected'
-    ) {
+    if (this.recoveryGate === 'fresh-credential' || !isLive()) {
       this.onRetry()
     }
   }

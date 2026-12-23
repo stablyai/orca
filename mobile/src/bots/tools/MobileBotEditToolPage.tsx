@@ -8,6 +8,7 @@ import {
   botToolDraftError,
   botToolDraftInput,
   draftFromServer,
+  hasSavedValue,
   type BotToolDraft,
   type SecretDraft
 } from '../../../../src/shared/bots/bot-tool-draft'
@@ -253,7 +254,8 @@ export function MobileBotEditToolPage(props: {
       const index = sub.index
       const row = index === null ? null : secrets[index]
       // The saved value stays only under its saved name; any other name needs a new value.
-      const keeps = (key: string) => key.trim() === row?.savedKey
+      const keeps = (key: string) =>
+        hasSavedValue({ key: key.trim(), savedKey: row?.savedKey }, url ? 'header' : 'env')
       return (
         <MobileBotToolValuePage
           title={url ? t('bots.tools.header', 'Header') : t('bots.tools.variable', 'Variable')}

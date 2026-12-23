@@ -31,7 +31,7 @@ import { ClaudeJournalPrompts } from './claude-structured-journal-prompts'
 import { claudeChildToolQueries } from '../../subagents/claude-child-tool-queries'
 import { journalClaudeMessage, journalClaudeStream } from './claude-message-journaling'
 import type { ClaudeMessageJournalContext } from './claude-message-journaling'
-import { journalClaudeResult, type ClaudeResultJournalContext } from './claude-result-journaling'
+import * as claudeResults from './claude-result-journaling'
 import { endClaudeStreams } from './claude-open-stream-endings'
 import { ClaudeAssistantFailures } from './claude-assistant-failures'
 import { ClaudeUsageLimits } from './claude-usage-limits'
@@ -57,12 +57,14 @@ export function createClaudeJournalTranslator(
   const streamedBlocks = createClaudeStreamedBlockRegistry()
   const journaled = new ClaudeJournaledSubagents(() => deps.sink.journalSnapshot?.() ?? null)
   const toolOrigins = new ClaudeToolOriginRegistry(journaled.launchOrigin)
+  const usageLimits = new ClaudeUsageLimits()
   const turn = new ClaudeOpenTurn({
     sink: deps.sink,
     // Keep existing stamps when superseding a turn ends pending attribution corrections.
     turnSuperseded: () => corrections.abandon(),
     endOpenWork: (...e) => endClaudeStreams(streamedThinking, streamedText, streamedBlocks, ...e),
     onOpen: (opened) => {
+      usageLimits.adoptAttempt(opened, opened.userItemId)
       context.markActivity()
       toolOrigins.rememberTurn(opened)
     },
@@ -136,11 +138,11 @@ export function createClaudeJournalTranslator(
     corrections,
     turn,
     assistantFailures: new ClaudeAssistantFailures(deps.account, deps.model, deps.externalAuth),
-    usageLimits: new ClaudeUsageLimits(),
+    usageLimits,
     threadGoal: new ClaudeThreadGoal(() => deps.sink.journalSnapshot?.()?.threadGoal),
     ...(deps.mcpApps ? { mcpApps: deps.mcpApps } : {})
   }
-  const resultContext: ClaudeResultJournalContext = {
+  const resultContext: claudeResults.ClaudeResultJournalContext = {
     ...messageContext,
     prompts,
     context,
@@ -157,31 +159,30 @@ export function createClaudeJournalTranslator(
     prompts.retryPendingCancellations()
     flush()
     corrections.abandon()
+    usageLimits.clearPending()
     backgroundTasks.settleSession()
     turnActivity.reset()
     pluginInput.settleClaudeInterruptedTurn(turn, observedAt, failed, stopCheck)
   }
   const handle = withClaudeConversationContent((event) => {
     if (event.type === 'retiring') {
-      pluginInput.journalClaudePluginInputFailure({ event, turn, sink: deps.sink, finish })
-      return
+      return pluginInput.journalClaudePluginInputFailure({ event, turn, sink: deps.sink, finish })
     }
     if (event.type === 'ended') {
-      finish(event.observedAt ?? Date.now(), event.failure?.kind === 'pluginInputRequired')
-      return
+      return finish(event.observedAt ?? Date.now(), event.failure?.kind === 'pluginInputRequired')
     }
     turn.observeStartedSend(event.type === 'message' ? (event.startedSend ?? null) : null)
     const at = (event.type === 'message' ? event.observedAt : undefined) ?? Date.now()
     if (event.type === 'message') {
       observeClaudeRootCycleFrame(event, { context, turn, deps, turnScope })
       promptCache.observe(event)
-    }
-    if (event.type === 'message' && absorbClaudeCommandFrame(messageContext, event.message, at)) {
-      return
-    }
-    if (event.type === 'message' && journalClaudeStream(messageContext, event.message, at)) {
-      turnActivity.publish(event)
-      return
+      usageLimits.observe(event.message, at, turn.usageLimitAttempt, event.startedSend)
+      if (absorbClaudeCommandFrame(messageContext, event.message, at)) {
+        return
+      }
+      if (journalClaudeStream(messageContext, event.message, at)) {
+        return turnActivity.publish(event)
+      }
     }
     // Observe announcements before flushing so buffered rows receive their resolved producer stamp.
     const announced = event.type === 'message' && subagents.observeFrame(event.message)
@@ -200,13 +201,13 @@ export function createClaudeJournalTranslator(
       prompts.retryPendingCancellations()
       prompts.cancel(event.promptKey, event.agentEnded)
     } else if (event.type === 'message' && event.message.type === 'result') {
-      journalClaudeResult(resultContext, event.message, at)
+      claudeResults.journalClaudeResult(resultContext, event.message, at)
     } else if (event.type === 'message') {
       backgroundTasks.observe(event.message, at)
-      messageContext.usageLimits.observe(event.message, at, turn.command?.rejections)
       messageContext.assistantFailures.observe(event.message)
       messageContext.assistantFailures.authRetry(event.message, turn.command ? null : turn.id)
       if (
+        !prompts.completeElicitation(event.message, at) &&
         !journalClaudeMessage(
           messageContext,
           event.message,
@@ -231,8 +232,7 @@ export function createClaudeJournalTranslator(
       if (claudeSessionStateEndsTurn(event.message)) {
         corrections.abandon()
         turnActivity.reset()
-        // No verdict: the CLI said the turn is over, not how it ended.
-        turn.settle({ state: 'completed', completedAt: at })
+        claudeResults.settleClaudeIdle(messageContext, at)
       }
     } else if (event.type === 'provider-frame') {
       providerFallback.append(event.kind, event.payload)

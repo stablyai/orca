@@ -1,8 +1,9 @@
 /**
- * What Orca's own moves (Stage 2) did while the user was away: what moved, or that one stopped for
- * good and needs them. The move reloads the window when it commits and runs while nobody watches,
- * so a passing toast would be missed: the notice stays until dismissed, across reloads and
- * restarts, because main keeps it on the record until the window reports it seen.
+ * What Orca's own moves (Stage 2) did while the user was away: what moved, that one stopped for
+ * good and needs them, or that the projects left can't move without them. The move reloads the
+ * window when it commits and runs while nobody watches, so a passing toast would be missed: the
+ * notice stays until dismissed, across reloads and restarts, because main keeps it on the record
+ * until the window reports it seen.
  */
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
@@ -44,7 +45,7 @@ const NAMES_SHOWN = 3
  */
 function skippedText(
   distro: string,
-  notice: Extract<WslMoveOrchestratorNotice, { kind: 'moved' }>,
+  notice: Extract<WslMoveOrchestratorNotice, { kind: 'moved' | 'left-behind' }>,
   nameOf: WslAutoMoveNoticeRepoName
 ): string | null {
   const skipped = notice.skipped ?? []
@@ -113,6 +114,16 @@ function noticeText(
       description: skipped ? `${moved} ${skipped}` : moved
     }
   }
+  if (notice.kind === 'left-behind') {
+    return {
+      title: translate(
+        'wslMove.orchestrator.autoLeftBehindNotice',
+        'Some {{distro}} projects stay on this computer.',
+        { distro }
+      ),
+      description: skippedText(distro, notice, nameOf) ?? ''
+    }
+  }
   const { state } = record
   const line =
     state.kind === 'parked' && state.reason === notice.reason
@@ -146,7 +157,7 @@ export function showWslAutoMoveNotices(
     if (!notice) {
       continue
     }
-    if (notice.kind === 'moved') {
+    if (notice.kind !== 'needs-attention') {
       for (const { id } of notice.skipped ?? []) {
         if (nameOf(id) === undefined) {
           unnamed.add(id)

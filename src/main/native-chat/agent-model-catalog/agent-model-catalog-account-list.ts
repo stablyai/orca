@@ -1,10 +1,8 @@
 import type { AgentSessionModelCatalogResult } from '../../../shared/agent-session/agent-session-wire'
 import { isNativeLocalLocation } from '../../../shared/execution-host/execution-host'
 import { independentAgentModelCatalog } from '../../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
-import {
-  agentModelCatalogListingKey,
-  agentModelCatalogResultFromEntry
-} from './agent-model-catalog-entry'
+import { agentModelCatalogResultFromEntry } from './agent-model-catalog-entry'
+import { agentModelCatalogListingKey } from './agent-model-catalog-listing-key'
 import { agentModelCatalogFingerprintForRecord } from './agent-model-catalog-fingerprint'
 import { agentModelCatalogScopedRecord } from './agent-model-catalog-read-scope'
 import type {
@@ -27,8 +25,9 @@ export function seedAccountList(
   const listing = entry.discovered
   // Configured effort may already be folded into rows; only the folder can declare its default.
   const models = listing.models.map(
-    ({ defaultEffort: _effort, declaredDefaultEffort: _declared, ...model }) => ({
+    ({ defaultEffort: _effort, declaredDefaultEffort: _declared, defaultFastMode, ...model }) => ({
       ...model,
+      ...(agent !== 'codex' && defaultFastMode !== undefined ? { defaultFastMode } : {}),
       isDefault: false
     })
   )

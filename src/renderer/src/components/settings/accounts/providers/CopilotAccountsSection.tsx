@@ -5,7 +5,7 @@ import { translate } from '@/i18n/i18n'
 import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { openAppHttpLinkFromAnchor } from '@/lib/browser/navigation/app-http-link-open'
-import { useAppStore } from '../../../../store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { Badge } from '../../../ui/badge'
 import { Button } from '../../../ui/button'
 import type { CopilotAccountStatus } from '../../../../../../shared/agent-usage/rate-limits/rate-limit-types'
@@ -19,6 +19,7 @@ import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { AccountProvider } from '../account-provider'
 import { ACCOUNTS_SECTION_IDS } from '../accounts-search'
 import { appStoreActions } from '@/store/actions'
+import { CopilotCachedUsageNote } from './CopilotCachedUsageNote'
 
 const COPILOT_SETTINGS_URL = 'https://github.com/settings/copilot'
 const SEARCH_KEYWORDS = ['copilot', 'github', 'aic', 'ai credits', 'usage', 'rate limit']
@@ -75,7 +76,7 @@ export function CopilotAccountsSection(): React.JSX.Element {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
   const refreshCopilotRateLimits = appStoreActions.refreshCopilotRateLimits
-  const copilotUsage = useAppStore((s) => s.rateLimits.copilot)
+  const copilotUsage = useAppStoreKey('rateLimits', (rateLimits) => rateLimits.copilot)
   const [status, setStatus] = useState<CopilotAccountStatus | null>(null)
   const [loading, setLoading] = useState(true)
   const [refreshing, setRefreshing] = useState(false)
@@ -113,9 +114,10 @@ export function CopilotAccountsSection(): React.JSX.Element {
     }
   }, [])
 
+  // A CLI-cache reading keeps the same updatedAt across refreshes, so its reason also signals a new one.
   useEffect(() => {
     void loadStatus()
-  }, [loadStatus, copilotUsage?.updatedAt])
+  }, [loadStatus, copilotUsage?.updatedAt, copilotUsage?.error])
 
   const handleRefreshUsage = (): void => {
     void runCopilotRefresh(refreshCopilotRateLimits, setRefreshing)
@@ -140,10 +142,10 @@ export function CopilotAccountsSection(): React.JSX.Element {
         ? (copilotUsage.error ?? null)
         : null
       : null
-  const staleUsageError =
-    signedIn && copilotUsage?.status === 'error' && buckets.length > 0
-      ? (copilotUsage.error ?? null)
-      : null
+  const ghMismatchLogin = effectiveSource === 'cli-cache' ? (status?.mismatchLogin ?? null) : null
+  // The mismatch line already explains a reading that waits on `gh` setup.
+  const showCachedUsageNote =
+    signedIn && !(ghMismatchLogin && copilotUsage?.usageMetadata?.refreshNeedsGhSetup)
 
   return (
     <AccountProvider
@@ -160,7 +162,7 @@ export function CopilotAccountsSection(): React.JSX.Element {
       }
       description={t(
         'auto.components.settings.CopilotAccountsSection.subtitle',
-        'Shows AI credit usage for your Copilot CLI sign-in on this computer. Orca never uses or stores your GitHub token.'
+        'Read credits from your local Copilot CLI login. Orca never uses or stores your GitHub token.'
       )}
       action={
         <a
@@ -175,14 +177,14 @@ export function CopilotAccountsSection(): React.JSX.Element {
         </a>
       }
     >
-      <div className="flex items-start gap-3 py-3">
+      <div className="flex flex-wrap items-start gap-3 py-3">
         <ShieldCheck
           className={cn(
             'mt-0.5 size-4 shrink-0',
             signedIn && buckets.length > 0 ? 'text-foreground' : 'text-muted-foreground'
           )}
         />
-        <div className="min-w-0 flex-1 space-y-1">
+        <div className="min-w-0 grow basis-44 space-y-1">
           {loading ? (
             <p className="text-xs text-muted-foreground">
               {t('auto.components.settings.CopilotAccountsSection.loading', 'Loading…')}
@@ -212,12 +214,12 @@ export function CopilotAccountsSection(): React.JSX.Element {
                       'Signed in via Copilot CLI on this computer.'
                     )}
               </p>
-              {status?.mismatchLogin && effectiveSource === 'cli-cache' ? (
+              {ghMismatchLogin ? (
                 <p className="text-xs text-muted-foreground">
                   {t(
                     'auto.components.settings.CopilotAccountsSection.ghMismatch',
                     'GitHub CLI is signed in as @{{ghLogin}}; using Copilot CLI cache for @{{copilotLogin}}.',
-                    { ghLogin: status.mismatchLogin, copilotLogin: status.login ?? '' }
+                    { ghLogin: ghMismatchLogin, copilotLogin: status?.login ?? '' }
                   )}
                 </p>
               ) : null}
@@ -301,14 +303,8 @@ export function CopilotAccountsSection(): React.JSX.Element {
                 })}
               </p>
             ) : null}
-            {staleUsageError ? (
-              <p className="text-xs text-destructive">
-                {t(
-                  'auto.components.settings.CopilotAccountsSection.staleUsage',
-                  'Last known usage — the latest refresh failed: {{reason}}',
-                  { reason: staleUsageError }
-                )}
-              </p>
+            {copilotUsage && showCachedUsageNote ? (
+              <CopilotCachedUsageNote usage={copilotUsage} />
             ) : null}
           </div>
         </SearchableSetting>

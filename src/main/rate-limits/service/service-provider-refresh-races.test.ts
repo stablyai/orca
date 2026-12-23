@@ -77,6 +77,9 @@ vi.mock('../providers/zcode/zcode-usage-credentials', async (importOriginal) => 
   ...(await importOriginal<typeof ZcodeUsageCredentials>()),
   isZcodeUsageCredentialCurrent: vi.fn(() => true)
 }))
+vi.mock('../providers/mistral-vibe/mistral-vibe-usage-fetcher', () => ({
+  fetchMistralVibeRateLimits: async () => okReading('mistral-vibe', 99)
+}))
 vi.mock('../providers/muse/muse-usage-fetcher', () => ({
   fetchMuseRateLimits: vi.fn()
 }))
@@ -170,6 +173,7 @@ describe('RateLimitService provider refresh races', () => {
 
   afterEach(() => {
     vi.restoreAllMocks()
+    vi.unstubAllEnvs()
     vi.useRealTimers()
   })
 
@@ -305,7 +309,30 @@ describe('RateLimitService provider refresh races', () => {
       session: null,
       weekly: null
     })
-    vi.unstubAllEnvs()
+  })
+
+  it('ignores live Claude usage while disabled and restores the earlier reading on re-enable', async () => {
+    vi.stubEnv('CLAUDE_CONFIG_DIR', '')
+    const service = new RateLimitService()
+    const policy: PolicyHarnessState = { disabledTuiAgents: [] }
+    wirePolicy(service, policy)
+    await service.refresh(['claude'])
+    const ingest = (usedPercent: number) =>
+      service.ingestLiveClaudeRateLimits({
+        configDir: null,
+        fiveHour: { used_percentage: usedPercent, resets_at: START_MS / 1000 + 3600 },
+        sevenDay: null
+      })
+    ingest(30)
+
+    policy.disabledTuiAgents = ['claude', 'claude-agent-teams']
+    service.reconcileProviderUsage()
+    ingest(42)
+    expect((await service.getState()).claude?.status).toBe('unavailable')
+
+    policy.disabledTuiAgents = []
+    service.reconcileProviderUsage()
+    expect((await service.getState()).claude?.session?.usedPercent).toBe(30)
   })
 
   it('drains scoped System-default refreshes queued behind a global refresh', async () => {
@@ -374,6 +401,31 @@ describe('RateLimitService provider refresh races', () => {
     await service.fetchInactiveClaudeAccountsOnOpen()
     await vi.waitFor(() => expect(savedUsage).toBe(47))
     unsubscribe()
+  })
+
+  it('refreshes the newly inactive Codex account while the previous selection is still resolving', async () => {
+    const service = new RateLimitService()
+    const home = Promise.withResolvers<{ kind: 'ready'; managedHomePath: string }>()
+    let inactive = 'a'
+    service.setInactiveCodexAccountsResolver(() => [
+      {
+        id: inactive,
+        resolveHome: () =>
+          inactive === 'a' ? home.promise : { kind: 'ready' as const, managedHomePath: 'b' }
+      }
+    ])
+
+    const preview = service.fetchInactiveCodexAccountsOnOpen()
+    inactive = 'b'
+    await service.refreshForCodexAccountChange('b')
+    vi.mocked(fetchCodexRateLimits).mockResolvedValueOnce(okReading('codex', 63))
+    const refresh = service.fetchInactiveCodexAccountsOnOpen(true)
+    home.resolve({ kind: 'ready', managedHomePath: 'a' })
+    await Promise.all([preview, refresh])
+
+    expect((await service.getState()).inactiveCodexAccounts).toMatchObject([
+      { accountId: 'b', rateLimits: { session: { usedPercent: 63 } } }
+    ])
   })
 
   it('does not resolve saved Codex homes from the Usage header after the cooldown', async () => {

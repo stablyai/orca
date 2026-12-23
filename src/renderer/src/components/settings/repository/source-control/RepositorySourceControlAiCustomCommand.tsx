@@ -1,5 +1,5 @@
 import type React from 'react'
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import type { SourceControlAiSettings } from '../../../../../../shared/source-control/ai/settings/source-control-ai-settings-types'
 import { Input } from '../../../ui/input'
 import { Label } from '../../../ui/label'
@@ -32,6 +32,7 @@ export function RepositorySourceControlAiCustomCommand({
   onCommit
 }: RepositorySourceControlAiCustomCommandProps): React.JSX.Element {
   const t = useTranslate()
+  const selectId = useId()
   // Retain empty Repository command intent so selecting that mode cannot snap back before typing.
   const [forceRepoMode, setForceRepoMode] = useState(false)
   const hasRepoCommand = isRepoCommand(value)
@@ -46,7 +47,7 @@ export function RepositorySourceControlAiCustomCommand({
     >
       <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
         <div className="min-w-0 space-y-0.5">
-          <Label className="text-xs font-medium">
+          <Label htmlFor={selectId}>
             {t(
               'auto.components.settings.RepositorySourceControlAiCustomCommand.ebffc5a28c',
               'Custom command'
@@ -80,7 +81,11 @@ export function RepositorySourceControlAiCustomCommand({
             onCommit(undefined)
           }}
         >
-          <SelectTrigger size="sm" className="h-8 w-full text-xs sm:w-[150px]">
+          <SelectTrigger
+            id={selectId}
+            size="sm"
+            className="h-auto! min-h-8 max-w-full text-left whitespace-normal w-full sm:w-fit sm:min-w-[150px] sm:max-w-[45%]"
+          >
             <SelectValue />
           </SelectTrigger>
           <SelectContent>

@@ -7,6 +7,7 @@ import { sendGuestCdpCommand } from './guest-cdp-command'
 import { isOrcaFrameSessionTraffic } from '../input/guest-frame-input-sessions'
 import type { CapturePaintHold } from './guest-paint-hold'
 import { isAccessibilityTreeMethod, maskPasswordAxTreeResult } from '../snapshots/password-ax-mask'
+import { holdBrowserPinchZoom } from '../../guest-lifecycle/input/browser-pinch-zoom'
 import {
   cancelOwnerDescribeProbeWaiters,
   runBoundedNativeDescribeNode,
@@ -66,7 +67,15 @@ export class CdpDebuggerChannel {
       // Electron uses an empty root session ID; agent-browser expects its attachToTarget ID.
       const msg: Record<string, unknown> = { method, params }
       msg.sessionId = sessionId || this.sessions.rootEventSessionId(method)
-      this.responder.send(msg, client)
+      try {
+        this.responder.send(msg, client)
+      } catch (error) {
+        // JSON.stringify throws RangeError past the engine string limit, and that quits the app.
+        if (!(error instanceof RangeError)) {
+          throw error
+        }
+        console.warn('[cdp] dropped an oversized debugger event:', method)
+      }
     }
     this.debuggerDetachHandler = () => {
       this.detachDebugger()
@@ -190,7 +199,8 @@ export class CdpDebuggerChannel {
     if (method === 'Page.startScreencast') {
       this.sessions.routeScreencastEventsTo(msgSessionId)
       if (!this.screencastPaintRelease) {
-        this.screencastPaintRelease = this.holdPaint()
+        const releases = [this.holdPaint(), holdBrowserPinchZoom(this.webContents)]
+        this.screencastPaintRelease = () => releases.forEach((release) => release())
         return this.screencastPaintRelease
       }
     } else if (method === 'Page.stopScreencast') {

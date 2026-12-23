@@ -1,5 +1,5 @@
 import React from 'react'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { BotConnectorsSection } from '../settings/bots/BotConnectorsSection'
 import { useBotForWorkspace } from './bot-workspace'
 import { useBotHostOffline } from '@/lib/bot-host-views'
@@ -11,7 +11,7 @@ import type { Bot } from '../../../../shared/bot-types'
 
 /** The bot page's Connectors tab: the same list as Settings › Bots › Connectors. */
 export default function BotConnectorsPanel(): React.JSX.Element | null {
-  const workspaceId = useAppStore((s) => s.activeWorktreeId)
+  const workspaceId = useAppStoreKey('activeWorktreeId')
   const bot = useBotForWorkspace(workspaceId)
   return bot ? <BotConnectorsPanelBody key={botRefKey(bot)} bot={bot} /> : null
 }

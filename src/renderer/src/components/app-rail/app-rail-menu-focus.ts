@@ -1,5 +1,6 @@
 import type React from 'react'
 import { useLayoutEffect, useRef, useState } from 'react'
+import { returnFocusFromBody } from '@/components/languages/focus-return'
 import { useTranslate } from '@/i18n/use-translate'
 
 export type AppRailCustomizeRow = {
@@ -26,18 +27,12 @@ export function useMenuHeldInPlace(
   const [alignOffset, setAlignOffset] = useState(0)
   useLayoutEffect(() => {
     openedTopRef.current = open ? (anchorRef.current?.getBoundingClientRect().top ?? null) : null
-    setAlignOffset(0)
   }, [open, anchorRef])
   useLayoutEffect(() => {
     const openedTop = openedTopRef.current
-    if (openedTop === null) {
-      return
-    }
-    const top = anchorRef.current?.getBoundingClientRect().top
-    if (top !== undefined) {
-      setAlignOffset(openedTop - top)
-    }
-  }, [moveKey, anchorRef])
+    const top = open ? anchorRef.current?.getBoundingClientRect().top : undefined
+    setAlignOffset(openedTop !== null && top !== undefined ? openedTop - top : 0)
+  }, [open, moveKey, anchorRef])
   // Radix's default "partial" stickiness would pull the menu back to touch the moved anchor.
   return { alignOffset, sticky: 'always' }
 }
@@ -47,12 +42,7 @@ export function useMenuHeldInPlace(
  * to the menu's trigger then. Checked a frame later, after the dismissing click's own focus change.
  */
 export function refocusTriggerIfFocusLost(trigger: HTMLElement | null): void {
-  requestAnimationFrame(() => {
-    const active = document.activeElement
-    if ((!active || active === document.body || !active.isConnected) && trigger?.isConnected) {
-      trigger.focus({ preventScroll: true })
-    }
-  })
+  requestAnimationFrame(() => returnFocusFromBody(trigger))
 }
 
 export function useAppRailCustomizeLabel(): string {
