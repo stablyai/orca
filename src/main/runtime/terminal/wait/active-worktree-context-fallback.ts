@@ -34,17 +34,13 @@ export function activeSessionWorkspaceId(
   )
 }
 
-/** Search order for a call naming no workspace: the focused workspace's rows, then the rest. */
-export function focusedWorkspaceFirst<T extends { worktree: string }>(
-  rows: Iterable<T>,
+/** A call naming no workspace searches the focused one, then every workspace (null). */
+export function terminalSearchScopes(
+  targetWorktreeId: string | null,
   session: Parameters<typeof activeSessionWorkspaceId>[0]
-): T[] {
-  const all = [...rows]
-  const focused = activeSessionWorkspaceId(session)
-  return [
-    ...all.filter((row) => row.worktree === focused),
-    ...all.filter((row) => row.worktree !== focused)
-  ]
+): (string | null)[] {
+  const focused = targetWorktreeId ? null : activeSessionWorkspaceId(session)
+  return focused ? [focused, null] : [targetWorktreeId]
 }
 
 /**

@@ -1,5 +1,5 @@
 import { shownTerminalHandle } from '../../session-lifecycle/projection/mobile-terminal-ready-pty'
-import { focusedWorkspaceFirst } from '../wait/active-worktree-context-fallback'
+import { terminalSearchScopes } from '../wait/active-worktree-context-fallback'
 import type { RuntimeMobileSessionProjectionHost } from '../../session-lifecycle/projection/runtime-mobile-session-projection-contract'
 import type { TerminalIdentityReadContext } from '../query/terminal-identity-read-context'
 import { recordPtySurface } from '../surface/pty-recorded-surface-topology'
@@ -153,28 +153,6 @@ export abstract class OrcaRuntimeWithAdoptTerminalOrphansFromInventory extends O
     })
   }
 
-  // The terminal tab a window shows in the worktree. With none named, look in the focused
-  // workspace first, since a call that names no workspace lands there, then in any other.
-  private async findShownTerminal(worktreeId: string | null): Promise<string | null> {
-    const snapshots = worktreeId
-      ? [
-          await this.getMobileSessionTabsForWorktree(worktreeId, undefined, {
-            includeAgentSenders: false
-          })
-        ]
-      : focusedWorkspaceFirst(
-          await this.listAllMobileSessionTabs(undefined, { includeAgentSenders: false }),
-          this.store?.getWorkspaceSession?.()
-        )
-    for (const snapshot of snapshots) {
-      const shown = snapshot.tabs.find(isShownReadyTerminalTab)
-      if (shown) {
-        return shown.terminal
-      }
-    }
-    return null
-  }
-
   // Omitted --terminal follows the current worktree's active terminal, like browser active-tab resolution.
   async resolveActiveTerminal(
     worktreeSelector?: string,
@@ -183,37 +161,59 @@ export abstract class OrcaRuntimeWithAdoptTerminalOrphansFromInventory extends O
     const targetWorktreeId = worktreeSelector
       ? (await this.resolveWorkspaceSelector(worktreeSelector)).id
       : null
+    // Active-tab focus cannot establish the caller's identity.
+    const scopes = options.requireUnambiguous
+      ? [targetWorktreeId]
+      : terminalSearchScopes(targetWorktreeId, this.store?.getWorkspaceSession?.())
     if (this.graphStatus !== 'ready') {
-      const shown = await this.findShownTerminal(targetWorktreeId)
-      // Active-tab focus cannot establish the caller's identity.
-      if (shown && !options.requireUnambiguous) {
-        return shown
-      }
-      const listed = await this.listTerminals(worktreeSelector, undefined, {
-        includeVisualLayouts: false
-      })
-      // Multiple terminals make any identity claim an arbitrary guess.
-      if (options.requireUnambiguous && listed.terminals.length > 1) {
-        throw new Error('no_active_terminal')
-      }
-      const first = listed.terminals[0]?.handle
-      if (first) {
-        return first
+      const frameOptions = { includeAgentSenders: false }
+      const frames = targetWorktreeId
+        ? [await this.getMobileSessionTabsForWorktree(targetWorktreeId, undefined, frameOptions)]
+        : await this.listAllMobileSessionTabs(undefined, frameOptions)
+      for (const scope of scopes) {
+        const shown = frames
+          .filter((frame) => !scope || frame.worktree === scope)
+          .flatMap((frame) => frame.tabs)
+          .find(isShownReadyTerminalTab)
+        if (shown && !options.requireUnambiguous) {
+          return shown.terminal
+        }
+        const listed = await this.listTerminals(
+          worktreeSelector ?? (scope ? `id:${scope}` : undefined),
+          undefined,
+          { includeVisualLayouts: false }
+        )
+        // Multiple terminals make any identity claim an arbitrary guess.
+        if (options.requireUnambiguous && listed.terminals.length > 1) {
+          throw new Error('no_active_terminal')
+        }
+        const first = listed.terminals[0]?.handle
+        if (first) {
+          return first
+        }
       }
       throw new Error('no_active_terminal')
     }
     this.assertGraphReady()
 
+    for (const scope of scopes) {
+      const handle = this.findGraphTerminal(scope, options.requireUnambiguous ?? false)
+      if (handle) {
+        return handle
+      }
+    }
+    throw new Error('no_active_terminal')
+  }
+
+  private findGraphTerminal(
+    targetWorktreeId: string | null,
+    requireUnambiguous: boolean
+  ): string | null {
     // Why: every terminal tab has an activeLeafId, so the tab loop alone picks the leftmost tab.
-    // A call naming no worktree (a cwd outside every workspace, a paired host) looks in the
-    // focused workspace first, as findShownTerminal does.
-    if (!options.requireUnambiguous) {
+    if (!requireUnambiguous) {
       const published = targetWorktreeId
         ? [this.mobileSessionTabsByWorktree.get(targetWorktreeId)]
-        : focusedWorkspaceFirst(
-            this.mobileSessionTabsByWorktree.values(),
-            this.store?.getWorkspaceSession?.()
-          )
+        : this.mobileSessionTabsByWorktree.values()
       for (const snapshot of published) {
         const shown =
           snapshot && shownTerminalHandle(snapshot, this.getMobileSessionProjectionHost())
@@ -224,7 +224,7 @@ export abstract class OrcaRuntimeWithAdoptTerminalOrphansFromInventory extends O
     }
 
     // Prefer last-focused panes only outside identity claims.
-    for (const tab of options.requireUnambiguous ? [] : this.tabs.values()) {
+    for (const tab of requireUnambiguous ? [] : this.tabs.values()) {
       if (targetWorktreeId && tab.worktreeId !== targetWorktreeId) {
         continue
       }
@@ -245,7 +245,7 @@ export abstract class OrcaRuntimeWithAdoptTerminalOrphansFromInventory extends O
       if (targetWorktreeId && leaf.worktreeId !== targetWorktreeId) {
         continue
       }
-      if (!options.requireUnambiguous) {
+      if (!requireUnambiguous) {
         return this.issueHandle(leaf)
       }
       candidates.push(leaf)
@@ -253,11 +253,7 @@ export abstract class OrcaRuntimeWithAdoptTerminalOrphansFromInventory extends O
         break
       }
     }
-    if (candidates.length === 1) {
-      return this.issueHandle(candidates[0]!)
-    }
-
-    throw new Error('no_active_terminal')
+    return candidates.length === 1 ? this.issueHandle(candidates[0]!) : null
   }
 
   // Dispatch uses remint-stable pane keys; unresolved handles return null so best-effort dispatch can proceed.

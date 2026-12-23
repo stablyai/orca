@@ -54,6 +54,28 @@ it.each([
   }
 )
 
+it.each([
+  ['a window shows both workspaces', true],
+  ['no window is attached', false]
+])(
+  "a call naming no workspace keeps to the focused one's terminals while it shows a file when %s",
+  async (_case, attached) => {
+    // Terminals [A1, A2, B1, B2]; the desktop focuses B, whose shown tab is a file.
+    const { runtime, terminals, showInWindow, openEditor, focus } = await setupTerminals(
+      2,
+      undefined,
+      [WORKTREE_ID, OTHER_WORKTREE_ID]
+    )
+    const editorTabId = await openEditor(OTHER_WORKTREE_ID)
+    if (attached) {
+      await showInWindow(terminals[1]!.tabId!, editorTabId)
+    }
+    focus(OTHER_WORKTREE_ID)
+
+    expect(await runtime.resolveActiveTerminal()).toBe(terminals[2]!.handle)
+  }
+)
+
 it('still refuses to guess an identity among several terminals', async () => {
   const { runtime, terminals, showInWindow } = await setupTerminals(2)
   await showInWindow(terminals[1]!.tabId!)

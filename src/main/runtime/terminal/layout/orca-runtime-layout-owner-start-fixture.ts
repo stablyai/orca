@@ -219,8 +219,25 @@ export async function setupTerminals(
       viewByWorkspace: Object.fromEntries(views)
     })
   }
+  // The active tab of `worktreeId` becomes a file, not a terminal.
+  const openEditor = async (worktreeId: string): Promise<string> => {
+    const tabId = `editor-${worktreeId}`
+    const reply = await runtime.applyLayoutCommand({
+      type: 'openEditorTab',
+      workspace: worktreeId,
+      tabId,
+      fileId: 'notes.md',
+      contentType: 'editor',
+      file: { filePath: '/notes.md', relativePath: 'notes.md', language: 'markdown' }
+    })
+    if (!reply.ok) {
+      throw new Error('the editor tab was refused')
+    }
+    worktreeOfTab.set(tabId, worktreeId)
+    return tabId
+  }
   // The desktop focuses `worktreeId` in the sidebar.
   const focus = (worktreeId: string) =>
     store.setWorkspaceSession({ ...store.getWorkspaceSession(), activeWorktreeId: worktreeId })
-  return { runtime, terminals, showInWindow, focus }
+  return { runtime, terminals, showInWindow, openEditor, focus }
 }
