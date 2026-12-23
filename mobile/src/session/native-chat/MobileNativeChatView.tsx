@@ -368,12 +368,10 @@ export function MobileNativeChatView({
     return <View style={rootStyle}>{emptyStateView}</View>
   }
 
+  const loadingTitle = t('session.nativeChatView.loading', 'Loading conversation…')
   const body =
     status === 'loading' && messages.length === 0 ? (
-      <MobileStateView
-        loading
-        title={t('session.nativeChatView.loading', 'Loading conversation…')}
-      />
+      <MobileStateView loading title={loadingTitle} />
     ) : firstScreen ? (
       <MobileBotFirstScreen firstScreen={firstScreen} />
     ) : (
