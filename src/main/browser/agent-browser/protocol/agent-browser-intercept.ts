@@ -3,10 +3,9 @@ import { isRecord } from '../../../../shared/agent-status/child-work/agent-statu
 import { BrowserError } from '../../browser-error'
 import {
   BATCH_OPTIONS,
-  extractBatchSteps,
-  parseBatchStepTokens,
-  resolveBatchOutcomeTokens
+  parseBatchStepTokens
 } from '../observation/agent-browser-passthrough-frame-scope'
+import { batchRouteReader } from './agent-browser-raw-routes'
 import { unconfirmedBatchStep } from './agent-browser-batch-command'
 import { assertAgentBrowserOperands } from './agent-browser-operands'
 
@@ -46,13 +45,12 @@ export async function applyInterceptPatterns(
 ): Promise<void> {
   const batch: string[] = []
   const flush = async (): Promise<void> => {
-    let steps: unknown
-    try {
-      steps = await run(batch.map((pattern) => ['network', action, pattern]))
-    } catch (error) {
+    // Synchronous admission failures cannot change the helper's routes.
+    const pending = run(batch.map((pattern) => ['network', action, pattern]))
+    const steps = await pending.catch((error) => {
       unconfirmed?.(batch)
       throw error
-    }
+    })
     for (const [index, pattern] of batch.entries()) {
       const step: unknown = Array.isArray(steps) ? steps[index] : undefined
       if (!isRecord(step) || step.success !== true) {
@@ -118,12 +116,7 @@ export function isInterceptRecovery(args: readonly string[]): Promise<boolean> {
   return visitSteps(
     args,
     (tokens) =>
-      tokens[0] === 'console' ||
-      tokens[0] === 'errors' ||
-      tokens[0] === 'snapshot' ||
-      tokens[0] === 'screenshot' ||
-      tokens[0] === 'get' ||
-      tokens[0] === 'is' ||
+      ['console', 'errors', 'snapshot', 'screenshot', 'get', 'is'].includes(tokens[0]) ||
       (tokens[0] === 'cookies' && (tokens[1] === undefined || tokens[1] === 'get')) ||
       (tokens[0] === 'clipboard' && tokens[1] === 'read') ||
       (tokens[0] === 'storage' &&
@@ -188,35 +181,17 @@ export async function updateRoutesFromExec(
     const uncertainRoutes = new Set<string>()
     let unconfirmedAll = false
     // Read backwards so a later plain route protects its earlier unroute in the same batch.
-    let batch: ReturnType<typeof extractBatchSteps> | undefined
+    const readRoute = batchRouteReader(args)
     for (let i = result.length - 1; i >= 0 && (enabled.size || pending?.size); i--) {
       if ((result.length - i) % 1024 === 0) {
         await setImmediate()
         assertCurrent()
       }
-      const step: unknown = result[i]
-      if (!isRecord(step)) {
+      const route = readRoute(result[i], i)
+      if (!route) {
         continue
       }
-      const uncertain = unconfirmedBatchStep(step)
-      if (
-        !uncertain &&
-        (step.success !== true ||
-          !isRecord(step.result) ||
-          (typeof step.result.unrouted !== 'string' && typeof step.result.routed !== 'string'))
-      ) {
-        continue
-      }
-      // The helper reports "all" for both a literal pattern and an unqualified unroute.
-      if (!Array.isArray(step.command)) {
-        batch ??= extractBatchSteps(args)
-      }
-      const command = resolveBatchOutcomeTokens(
-        step,
-        i,
-        batch?.rawSteps ?? [],
-        batch?.nonEmptySteps ?? []
-      )
+      const { command, uncertain } = route
       const [verb, action, operand] = command
       if (verb !== 'network' || (action !== 'route' && action !== 'unroute')) {
         continue

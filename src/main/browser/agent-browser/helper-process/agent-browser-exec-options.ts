@@ -11,6 +11,6 @@ export type AgentBrowserExecOptions = {
   stdinText?: string
   /** Send tokens as argv so global options apply; only for Orca-authored or raw CLI tokens. */
   cliArgv?: boolean
-  skipInterceptRestore?: boolean
+  interceptStep?: 'snapshot' | 'sync' | 'rollback'
   signal?: AbortSignal
 }

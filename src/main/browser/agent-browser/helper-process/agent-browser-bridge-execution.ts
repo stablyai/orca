@@ -100,7 +100,7 @@ export abstract class AgentBrowserBridgeExecution extends AgentBrowserBridgeTabs
     const entry = this.processingQueues.get(sessionName)
     const savedCount = this.pageInterceptPatterns.get(sessionName)?.size ?? 0
     if (
-      !execOptions?.skipInterceptRestore &&
+      !execOptions?.interceptStep &&
       (session.unconfirmedRoutes?.size || session.activeInterceptPatterns.size < savedCount)
     ) {
       const recovery = await isInterceptRecovery(commandArgs)
@@ -117,7 +117,7 @@ export abstract class AgentBrowserBridgeExecution extends AgentBrowserBridgeTabs
       throw this.createPageUnavailableError(sessionName)
     }
 
-    this.assertNotInterrupted(entry)
+    this.assertNotInterrupted(execOptions?.interceptStep === 'rollback' ? undefined : entry)
     // Recheck revocation before each helper spawn within a command.
     assertRemoteCliBrowserAccess(session.webContentsId)
     assertExpectedPageUrlForStep()
@@ -127,8 +127,7 @@ export abstract class AgentBrowserBridgeExecution extends AgentBrowserBridgeTabs
       session.proxy.pointAtNextNode(true)
     }
     const rawRoutes =
-      !execOptions?.skipInterceptRestore &&
-      (commandArgs[0] === 'batch' || commandArgs[0] === 'network')
+      !execOptions?.interceptStep && (commandArgs[0] === 'batch' || commandArgs[0] === 'network')
         ? (session.rawRoutes ??= new Set<string>())
         : undefined
     let translated: ReturnType<typeof translateResult>

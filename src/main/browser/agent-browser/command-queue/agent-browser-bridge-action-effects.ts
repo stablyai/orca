@@ -6,7 +6,10 @@ import type { ResolvedBrowserCommandTarget } from '../session-routing/agent-brow
 import { assertRemoteCliPageAccess } from '../../routing/input-ownership/remote-cli-page-admission'
 import type { ActionEffectsHost } from '../observation/agent-browser-action-effects'
 import { isPageTextWithheld } from '../agent-browser-withheld-page-text'
-import { throwIfSignalAborted } from '../../../../shared/concurrency/abort-signal-reason'
+import {
+  throwIfSignalAborted,
+  waitForPromiseWithSignal
+} from '../../../../shared/concurrency/abort-signal-reason'
 import type { EnqueueTargetedCommandOptions } from './agent-browser-queued-command'
 import { runPageRead } from './agent-browser-page-read-lane'
 
@@ -24,7 +27,10 @@ export abstract class AgentBrowserBridgeActionEffects extends AgentBrowserBridge
     if (pageAction && (saved || this.sessions.get(sessionName)?.unconfirmedRoutes?.size)) {
       const entry = this.processingQueues.get(sessionName)
       throwIfSignalAborted(signal)
-      await this.ensureSession(sessionName, target.browserPageId, target.webContentsId)
+      await waitForPromiseWithSignal(
+        this.ensureSession(sessionName, target.browserPageId, target.webContentsId),
+        signal
+      )
       const session = this.requireLiveSession(sessionName)
       if (session.webContentsId !== target.webContentsId) {
         throw this.createPageUnavailableError(sessionName)
@@ -36,10 +42,10 @@ export abstract class AgentBrowserBridgeActionEffects extends AgentBrowserBridge
         throwIfSignalAborted(signal)
         await this.syncRoutes(sessionName, undefined, signal)
         this.requireLiveSession(sessionName, session)
-        assertRemoteCliBrowserAccess(target.webContentsId)
-        assertExpectedPageUrlForStep()
       }
       this.assertNotInterrupted(entry)
+      assertRemoteCliBrowserAccess(target.webContentsId)
+      assertExpectedPageUrlForStep()
     }
     return deliver()
   }
@@ -100,7 +106,7 @@ export abstract class AgentBrowserBridgeActionEffects extends AgentBrowserBridge
             // A wedged page must not hold a finished action for agent-browser's 30 s.
             timeoutMs: EFFECTS_SNAPSHOT_TIMEOUT_MS,
             // This optional read can run before the action's URL check.
-            skipInterceptRestore: true,
+            interceptStep: 'snapshot',
             timeoutError: new BrowserError('browser_timeout', 'Timed out reading the page')
           })
           const session = this.sessions.get(sessionName)

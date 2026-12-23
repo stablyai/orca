@@ -5,13 +5,13 @@ export async function syncPageRoutes(
   session: SessionState,
   enabled: Set<string>,
   next: Set<string> | undefined,
-  run: (commands: string[][]) => Promise<unknown>,
+  run: (commands: string[][], rollback?: boolean) => Promise<unknown>,
   failure: (message: string) => Error
 ): Promise<void> {
   const active = session.activeInterceptPatterns
   const cleanup = async (): Promise<void> => {
     if (session.unconfirmedRoutes?.size) {
-      await apply('unroute', session.unconfirmedRoutes, run, failure)
+      await apply('unroute', session.unconfirmedRoutes, (batch) => run(batch, true), failure)
       session.unconfirmedRoutes = undefined
     }
   }

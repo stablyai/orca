@@ -50,13 +50,25 @@ export async function recordRawRoutes(
     note(command)
     return
   }
-  let batch: ReturnType<typeof extractBatchSteps> | undefined
+  const readRoute = batchRouteReader(command)
   for (const [index, step] of result.entries()) {
     if (index && index % 1024 === 0) {
       await setImmediate()
     }
-    if (index < firstStep || !isRecord(step)) {
-      continue
+    const route = index < firstStep ? undefined : readRoute(step, index)
+    if (route) {
+      note(route.command, route.uncertain)
+    }
+  }
+}
+
+export function batchRouteReader(
+  args: readonly string[]
+): (step: unknown, index: number) => { command: string[]; uncertain: boolean } | undefined {
+  let batch: ReturnType<typeof extractBatchSteps> | undefined
+  return (step, index) => {
+    if (!isRecord(step)) {
+      return
     }
     const uncertain = unconfirmedBatchStep(step)
     if (
@@ -65,14 +77,18 @@ export async function recordRawRoutes(
         !isRecord(step.result) ||
         (typeof step.result.unrouted !== 'string' && typeof step.result.routed !== 'string'))
     ) {
-      continue
+      return
     }
+    // The helper reports "all" for both a literal pattern and an unqualified unroute.
     if (!Array.isArray(step.command)) {
-      batch ??= extractBatchSteps(command)
+      batch ??= extractBatchSteps(args)
     }
-    note(
-      resolveBatchOutcomeTokens(step, index, batch?.rawSteps ?? [], batch?.nonEmptySteps ?? []),
-      uncertain
+    const command = resolveBatchOutcomeTokens(
+      step,
+      index,
+      batch?.rawSteps ?? [],
+      batch?.nonEmptySteps ?? []
     )
+    return { command, uncertain }
   }
 }

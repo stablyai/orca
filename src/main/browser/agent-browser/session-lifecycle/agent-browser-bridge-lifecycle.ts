@@ -51,13 +51,15 @@ export abstract class AgentBrowserBridgeLifecycle extends AgentBrowserBridgeRawP
     const session = this.requireLiveSession(key)
     const assertCurrent = () => this.requireLiveSession(key, session)
     const enabled = this.pageInterceptPatterns.get(key) ?? new Set<string>()
-    const run = (commands: string[][]): Promise<unknown> => {
+    const entry = this.processingQueues.get(key)
+    const run = (commands: string[][], rollback = false): Promise<unknown> => {
       assertCurrent()
       throwIfSignalAborted(signal)
+      this.assertNotInterrupted(rollback ? undefined : entry)
       return this.execAgentBrowser(key, ['batch', '--bail'], {
         cliArgv: true,
         signal,
-        skipInterceptRestore: true,
+        interceptStep: rollback ? 'rollback' : 'sync',
         stdinText: agentBrowserBatchInput(...commands)
       })
     }
