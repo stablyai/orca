@@ -136,6 +136,8 @@ export type GlobalSettingsBase = AntigravityChatAuthSettings &
   WslDriveLegacyGitSetting & {
     /** Frozen on first load. Only existing profiles retain the Skills page and sharing UI. */
     skillsPageAvailable?: boolean
+    /** Hash of the parked OpenCode Go key, as stored, that lost to the machine-wide one, so clearing that one sticks. */
+    legacyOpencodeGoApiKeySupersededHash?: string
     /** Experimental: run Desktop helper processes via the compiled Bun AOT runtime. */
     experimentalBunAotRuntime?: boolean
     /** Recorded when a user explicitly disables Bun AOT so staged rollouts never re-enable it. */

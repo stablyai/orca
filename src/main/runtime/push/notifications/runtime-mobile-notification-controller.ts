@@ -25,7 +25,7 @@ import {
   recordMobileNotificationDelivery
 } from './mobile-notification-replay'
 // Shared contract, not the dispatcher: phones typecheck this file and must not pull in Node timers.
-import type { NotificationPushCoverageRequest as PushCoverageRequest } from '../../../../shared/rpc-contract/notifications/notifications-params'
+import type * as Rpc from '../../../../shared/rpc-contract/notifications/notifications-params'
 import { notifyRuntimeListeners as notify } from '../../events/runtime-listener-delivery'
 import { getRuntimeDesktopSurface } from '../../construction/runtime-desktop-surface'
 import { MobileNotificationDismissalStore } from './mobile-notification-dismissal-store'
@@ -54,6 +54,7 @@ export type MobileNotificationDispatchEvent = {
   notificationEpoch?: string
   // Additive state distinguishes input-needed from finished in push; old clients ignore it.
   agentState?: AgentStatusState
+  agentTurnId?: string
   /** See `NotificationDispatchRequest.attentionKey`: cooldowns key on it instead of the workspace. */
   attentionKey?: string
   structuredOrigin?: StructuredAttentionOrigin
@@ -76,7 +77,7 @@ export type MobilePushRegistrar = {
   test(deviceId: string): Promise<MobilePushTestResult>
   register(input: MobilePushRegisterInput): Promise<MobilePushRegisterResult>
   unregister(deviceId: string): Promise<{ unregistered: boolean }>
-  coveredTokenDigests(request: PushCoverageRequest): Promise<string[]>
+  coveredTokenDigests(request: Rpc.PushCoverageRequest): Promise<Rpc.PushCoverageResult>
 }
 
 /** Host news for its owner with no agent turn behind it; `id` keys its cooldown and its phone notice. */
@@ -153,8 +154,8 @@ export class RuntimeMobileNotificationController {
   }
 
   /** The subset of these phones this host pushes itself; empty when it pushes none. */
-  async coveredPushTokenDigests(request: PushCoverageRequest): Promise<string[]> {
-    return (await this.pushRegistrar?.coveredTokenDigests(request)) ?? []
+  async coveredPushTokenDigests(request: Rpc.PushCoverageRequest): Promise<Rpc.PushCoverageResult> {
+    return (await this.pushRegistrar?.coveredTokenDigests(request)) ?? { coveredTokenDigests: [] }
   }
 
   /** `bindForget` runs for a connection without a live report, before it is recorded. */
