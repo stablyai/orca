@@ -2478,7 +2478,7 @@
     "mainWindow": "Ventana principal",
     "moveWorkspaceToNewWindow": "Mover espacio de trabajo a una ventana nueva",
     "moveTabToNewWindow": "Mover pestaña a una ventana nueva",
-    "moveBackToMainWindow": "Devolver a la ventana principal",
+    "moveBackToMainWindow": "Mover a la ventana principal",
     "windowTitleFormat": "{{title}} — Orca"
   },
   "tray": {
@@ -28301,10 +28301,11 @@
       "moveToWindow": "Mover a ventana",
       "showWindow": "Mostrar ventana",
       "mainWindow": "Ventana principal",
-      "moveBackToMainWindow": "Devolver a la ventana principal",
-      "moveCountBackToMainWindow": "Devolver {{count}} a la ventana principal",
+      "moveBackToMainWindow": "Mover a la ventana principal",
+      "moveAllBackToMainWindow": "Mover los {{count}} a la ventana principal",
+      "moveCountBackToMainWindow": "Mover {{count}} a la ventana principal",
       "showHostWindow": "{{host}} (Mostrar ventana)",
-      "moveHostBackToMain": "{{host}} (Devolver a principal)",
+      "moveHostBackToMain": "{{host}} (Mover a principal)",
       "floatingTerminal": "Terminal flotante",
       "busy": "El espacio de trabajo ya se está moviendo entre ventanas.",
       "archived": "Los espacios de trabajo archivados no se pueden abrir en una ventana nueva.",
@@ -29423,9 +29424,6 @@
     "itemLabel": "{{number}} — {{title}}"
   },
   "projectViews": {
-    "empty": {
-      "repoSelection": "Ninguno de los elementos que devolvió GitHub coincide con los repositorios seleccionados en Orca."
-    },
     "layout": {
       "board": "Tablero",
       "roadmap": "Hoja de ruta",
@@ -35600,7 +35598,6 @@
       "notFound": "El bot ya no está disponible.",
       "failed": "No se pudo abrir el bot en una ventana nueva.",
       "moveBackFailed": "No se pudo devolver el bot a la ventana principal.",
-      "moveBackToMainWindow": "Devolver a la ventana principal",
       "openCountInNewWindow_one": "Abrir {{count}} bot en una ventana nueva",
       "openCountInNewWindow_many": "Abrir {{count}} bots en una ventana nueva",
       "openCountInNewWindow_other": "Abrir {{count}} bots en una ventana nueva"
@@ -36587,7 +36584,6 @@
   "window": {
     "workspaceHeader": {
       "moveBack": "Devolver",
-      "moveBackToMain": "Devolver a la ventana principal",
       "moveBackToProject": "Devolver a la ventana del proyecto",
       "moveBackToBot": "Devolver a la ventana del bot"
     },
@@ -36604,6 +36600,14 @@
       "reparentedTitle": "{{name}} se movió a {{window}} junto con su elemento principal",
       "moveFailedNoActiveWorkspace": "Selecciona un espacio de trabajo antes de moverlo a una ventana nueva",
       "moveFailedArchived": "Los espacios de trabajo archivados no se pueden abrir en una ventana nueva"
+    },
+    "dropHighlight": {
+      "dropHere": "Soltar aquí",
+      "dropNamed": "Soltar {{name}} aquí",
+      "dropBots": "Soltar {{count}} bots aquí",
+      "dropWorkspaces": "Soltar {{count}} espacios de trabajo aquí",
+      "dropItems": "Soltar {{count}} elementos aquí",
+      "cannotDropHere": "No se puede soltar aquí"
     }
   },
   "ownership": {
