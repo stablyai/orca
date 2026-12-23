@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest'
+import { editFilesFromToolPair } from '../../../shared/native-chat/tools/native-chat-edit-normalize'
 import {
   editFilesFromPatchText,
   type NativeChatEditFileSummary
@@ -6,7 +7,9 @@ import {
 import type { AcpDialect } from '../acp-dialects/acp-dialect'
 import { CODEBUDDY_ACP_DIALECT } from '../acp-dialects/codebuddy-dialect'
 import { CURSOR_ACP_DIALECT } from '../acp-dialects/cursor-dialect'
+import { GROK_ACP_DIALECT } from '../acp-dialects/grok-dialect'
 import { HERMES_ACP_DIALECT } from '../acp-dialects/hermes-dialect'
+import { OMP_ACP_DIALECT } from '../acp-dialects/omp-dialect'
 import { OPENCODE_ACP_DIALECT } from '../acp-dialects/opencode-dialect'
 import { QODER_CN_ACP_DIALECT } from '../acp-dialects/qoder-cn-dialect'
 import { QWEN_CODE_ACP_DIALECT } from '../acp-dialects/qwen-code-dialect'
@@ -93,4 +96,112 @@ it("reads only Cursor's /dev/null new file marker as added", () => {
     removed: 0
   })
   expect(card({ newText: 'a\n' })).toMatchObject({ changeKind: 'edited', added: 1, removed: 0 })
+})
+
+it("reads Grok's Bash exit_code only where it is the command's real exit", () => {
+  const bash = (fields: Record<string, unknown>) => ({
+    type: 'Bash',
+    output: [],
+    output_for_prompt: '',
+    exit_code: 0,
+    command: 'npm test',
+    truncated: false,
+    signal: null,
+    timed_out: false,
+    current_dir: '/repo',
+    ...fields
+  })
+  const exitCode = (status: string, rawOutput: Record<string, unknown>) => {
+    const lane = new AcpTimelineTranslator({ sessionId: 's', dialect: GROK_ACP_DIALECT })
+    lane.openPrompt('p', 1)
+    const events = lane.notification(
+      'session/update',
+      {
+        sessionId: 's',
+        update: {
+          sessionUpdate: 'tool_call',
+          toolCallId: 'c',
+          title: 'npm test',
+          status,
+          rawOutput
+        }
+      },
+      2
+    )
+    const call = events.find((event) => 'body' in event && event.body.kind === 'tool-call')
+    return call && 'body' in call && call.body.kind === 'tool-call' ? call.body.exitCode : null
+  }
+  // Grok reports a non-zero exit with no signal as completed.
+  expect(exitCode('completed', bash({ exit_code: 1 }))).toBe(1)
+  expect(exitCode('failed', bash({ exit_code: 2 }))).toBe(2)
+  expect(exitCode('in_progress', bash({}))).toBeUndefined()
+  expect(exitCode('failed', bash({ exit_code: -1 }))).toBeUndefined()
+  // Grep exits 1 for no matches.
+  expect(exitCode('completed', { type: 'GrepSearch', exit_code: 1 })).toBeUndefined()
+})
+
+it('lists an OMP file write as a changed file with every line added', () => {
+  const lane = new AcpTimelineTranslator({ sessionId: 's', dialect: OMP_ACP_DIALECT })
+  lane.openPrompt('p', 1)
+  const update = (fields: Record<string, unknown>, at: number) =>
+    lane.notification(
+      'session/update',
+      { sessionId: 's', update: { toolCallId: 'c', ...fields } },
+      at
+    )
+  update(
+    {
+      sessionUpdate: 'tool_call',
+      name: 'write',
+      title: 'write',
+      kind: 'edit',
+      status: 'pending',
+      rawInput: { path: 'notes.md', content: 'a\nb\n' }
+    },
+    2
+  )
+  const events = update(
+    {
+      sessionUpdate: 'tool_call_update',
+      status: 'completed',
+      content: [{ type: 'content', content: { type: 'text', text: 'Successfully wrote 4 bytes' } }]
+    },
+    3
+  )
+  const close = events.find((event) => event.type === 'item.close')
+  if (!close || !('body' in close) || close.body.kind !== 'tool-call') {
+    throw new Error('no closed tool call')
+  }
+  const { body } = close
+  const output = body.output?.head
+  const [written] =
+    editFilesFromToolPair({
+      name: body.name,
+      input: body.input,
+      state: body.state,
+      ...(output === undefined ? {} : { result: { output } })
+    }) ?? []
+  expect(written).toMatchObject({ path: 'notes.md', changeKind: 'edited' })
+  expect(written?.lines.map((line) => [line.kind, line.text])).toEqual([
+    ['add', 'a'],
+    ['add', 'b']
+  ])
+  // OMP's internal URLs and SQLite rows are not workspace files.
+  for (const path of ['local:/PLAN.md', 'app.db:users:42']) {
+    const opened = update(
+      {
+        toolCallId: path,
+        sessionUpdate: 'tool_call',
+        name: 'write',
+        title: 'write',
+        kind: 'edit',
+        status: 'pending',
+        rawInput: { path, content: 'a\n' }
+      },
+      4
+    ).find((event) => event.type === 'item.open')
+    expect(opened && 'body' in opened && opened.body.kind === 'tool-call' && opened.body.name).toBe(
+      'write'
+    )
+  }
 })

@@ -13,6 +13,8 @@ type AccountPin = { accountHomeVariable: string } | { accountLocatorKind: 'openc
 
 export type AcpAccountBinding = {
   pin: AccountPin
+  /** Each launch records the saved profile it ran on, so a usage limit is charged to that profile. */
+  recordsLaunchHome?: true
   /** Resolves the current selection without side effects. */
   resolve(input: {
     launchEnv: NodeJS.ProcessEnv
@@ -28,13 +30,14 @@ export type AcpAccountBinding = {
     antigravityChatAuth?: AntigravityChatAuthConfig,
     assertCurrent?: () => void,
     purpose?: 'chat' | 'listing',
-    envToDelete?: readonly string[]
+    envToDelete?: readonly string[],
+    invocation?: { command?: string; prefixArgs?: readonly string[]; explicitCommand?: boolean }
   ): Promise<AcpPreparedAccount | void>
 }
 
 export function directoryAccountBinding(
   variable: string,
-  defaultHome: (homePath: string, launchEnv: NodeJS.ProcessEnv) => string
+  defaultHome: (homePath: string, env: NodeJS.ProcessEnv) => string
 ): AcpAccountBinding {
   return {
     pin: { accountHomeVariable: variable },
@@ -43,7 +46,7 @@ export function directoryAccountBinding(
       path: resolveStructuredEnvAccountHomePath({
         launchEnv,
         variable,
-        defaultPath: (homePath) => defaultHome(homePath, launchEnv)
+        defaultPath: defaultHome
       })
     }),
     environment: (home, env) => {

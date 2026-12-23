@@ -11,6 +11,7 @@ import {
   nativeChatRowRendersContent
 } from '../../../native-chat/transcript/row-content/native-chat-row-content'
 import { withoutSentImagePromptMarkers } from '../../../native-chat/transcript/images/native-chat-sent-image-prompt-markers'
+import { isNativeChatDirectiveLine } from '../../../native-chat/visuals/native-chat-visual-directive'
 import { iterateProcessOutputLines } from '../../../process-observation/process-output-field-scanner'
 import { createMarkdownFenceTracker } from '../../../markdown/markdown-fence-scanner'
 import { agentJournalSubmissionKey } from '../../journal/agent-session-journal-item-key'
@@ -24,6 +25,8 @@ export const AGENT_SESSION_OUTLINE_PREVIEW_MAX_CHARS = 200
 
 export type AgentSessionConversationOutlineEntry = {
   itemId: string
+  /** Transcript time, absent on older hosts. */
+  timestamp?: number | null
   /** Creation sequence, so a client can tell which entries its loaded window already covers. */
   sequence: number
   /** Collapsed prose capped for preview; empty for images-only messages or when omitted to fit the reply. */
@@ -70,7 +73,7 @@ export function nativeChatUserMessagePreview(
 
 const replies = new WeakMap<readonly NativeChatBlock[], string>()
 
-/** An assistant message as preview prose: fenced code, rules and markdown markers
+/** An assistant message as preview prose: fenced code, directive lines, rules and markdown markers
  *  dropped, cut to the preview cap. */
 export function assistantReplyProse(blocks: readonly NativeChatBlock[]): string {
   const cached = replies.get(blocks)
@@ -84,6 +87,9 @@ export function assistantReplyProse(blocks: readonly NativeChatBlock[]): string 
   for (const raw of iterateProcessOutputLines(deriveNativeChatRowContent(blocks).markdown)) {
     const line = raw.trim()
     if (fences.consume(line) || fences.insideFence) {
+      continue
+    }
+    if (isNativeChatDirectiveLine(raw)) {
       continue
     }
     const plain = line
@@ -198,6 +204,7 @@ export function projectAgentSessionConversationOutline(
     const reply = turnKey === undefined ? undefined : replies.get(turnKey)
     entries.push({
       itemId: message.id,
+      timestamp: message.timestamp,
       sequence,
       preview: preview.text,
       imageCount: preview.imageCount,

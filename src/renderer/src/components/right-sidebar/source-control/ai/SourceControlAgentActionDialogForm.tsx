@@ -144,6 +144,10 @@ export function SourceControlAgentActionDialogForm({
           'Save & start agent'
         )
       : startLabel
+  const saveForLabel = t(
+    'auto.components.right.sidebar.SourceControlAgentActionDialogForm.013c9ac04a',
+    'Save for'
+  )
 
   const currentPick = useRef(onAgentPick)
   useLayoutEffect(() => {
@@ -346,14 +350,14 @@ export function SourceControlAgentActionDialogForm({
             </label>
             {saveLaunchRecipe ? (
               <div className="grid grid-cols-[5.5rem_1fr] items-center gap-2 border-t border-border pt-2">
-                <span className="text-[11px] text-muted-foreground">
-                  {t(
-                    'auto.components.right.sidebar.SourceControlAgentActionDialogForm.013c9ac04a',
-                    'Save for'
-                  )}
-                </span>
+                <span className="text-[11px] text-muted-foreground">{saveForLabel}</span>
                 <Select value={saveTargetValue} onValueChange={onSaveAgentDefaultChange}>
-                  <SelectTrigger size="sm" className="h-8 w-full text-xs">
+                  <SelectTrigger
+                    size="sm"
+                    density="compact"
+                    className="w-full"
+                    aria-label={saveForLabel}
+                  >
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>

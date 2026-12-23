@@ -1,3 +1,5 @@
+import type { AgentSessionUsageLimitContinue } from '../../../../shared/agent-session/lifecycle/stopping/agent-session-usage-limit-continue-wire'
+import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { ProviderRateLimits } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type {
   AutomaticSwitchAdapter,
@@ -5,7 +7,12 @@ import type {
 } from '../../../providers/accounts/automatic-switch-adapter'
 
 export type UsageLimitAccountSwitching = {
+  manualSwitchAt?: (provider: string) => number
   automaticSwitchAdapters?: ReadonlyMap<AutomaticSwitchProvider, AutomaticSwitchAdapter>
+  /** A turn succeeded on the account `record` launched under (`startedAt` lower-bounds its start); must not throw. */
+  noteTurnSucceeded?: (record: AgentSessionRecord, startedAt: number) => void
+  /** Subscribes to rate-limit state updates that clear recovered fallback cooldowns. */
+  subscribeFallbackCooldownUsageRecovery?: () => () => void
 }
 
 export type UsageLimitAccountUsage = {
@@ -16,8 +23,15 @@ export type UsageLimitAccountUsage = {
 
 export type UsageLimitAccountScope = {
   scope: string
+  nonSubscription?: boolean
   account?: UsageLimitAccountUsage
   bootstrap?: (notWithinMs?: number) => boolean
+}
+
+export type UsageLimitAccountLabel = {
+  label: string
+  /** Set when `label` is only the sign-in method's name. */
+  method?: AgentSessionUsageLimitContinue['limitedAccountMethod']
 }
 
 export type UsageLimitAccountVerdict = {
@@ -29,4 +43,5 @@ export type UsageLimitAccountVerdict = {
   releasedByRoom: boolean
   /** The saved account the chat moved to, out of quota until `resetsAt`; '' when it has no name. */
   limitedAccount?: string
+  limitedAccountMethod?: UsageLimitAccountLabel['method']
 }

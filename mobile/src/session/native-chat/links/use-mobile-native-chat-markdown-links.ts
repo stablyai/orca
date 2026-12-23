@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useState } from 'react'
+import { useContext, useEffect, useLayoutEffect, useMemo, useState } from 'react'
 import * as z from 'zod'
 import {
   normalizeRuntimePathForComparison,
@@ -19,6 +19,7 @@ import {
   type NativeChatFileLinkExistence,
   type NativeChatFileLinkSnapshot
 } from '../../../../../src/shared/native-chat/file-access/native-chat-file-link-existence'
+import { nativeChatRootName } from '../../../../../src/shared/native-chat/file-access/native-chat-root-name'
 import {
   createPathExistenceBatch,
   requirePathExistenceResults
@@ -29,6 +30,7 @@ import {
   useRecheckNativeChatFileLinksWhenSettled,
   type MobileMarkdownLinks
 } from '../../../components/markdown/links/mobile-markdown-links-context'
+import { BotItemNumberOpenContext } from '../../../bots/bot-item-open'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import type { UnvalidatedRpcRequestPort } from '../../../transport/rpc/unvalidated-rpc-request-port'
 import { isMobileMethodUnavailableError } from '../../../transport/rpc/mobile-method-unavailable'
@@ -85,6 +87,7 @@ export function createMobileNativeChatFileLinkExistence(
     }
   })
   const worktree = `id:${worktreeId}`
+  const rootName = nativeChatRootName(pathBase ?? worktreePath)
   const checker = createNativeChatFileLinkChecker<string>({
     lookup: (link) => {
       if (hostForbidsTilde && /^~[\\/]/.test(link.pathText)) {
@@ -148,6 +151,10 @@ export function createMobileNativeChatFileLinkExistence(
       }
     },
     recheck: checker.recheck,
+    // Why: an older host links code spans unchecked, so a stripped guess would go unverified.
+    get rootName() {
+      return hostChecks ? rootName : undefined
+    },
     setKnownWorkspaceRoots: (next) => {
       if (sameWorkspaceRootSet(knownWorkspaceRoots, next)) {
         return
@@ -293,5 +300,6 @@ export function useMobileNativeChatMarkdownLinks({
     }
   }, [client, asksGithub, worktreeId, worktreeHostId])
 
-  return useMemo(() => ({ fileLinks, githubRepo }), [fileLinks, githubRepo])
+  const openItem = useContext(BotItemNumberOpenContext)
+  return useMemo(() => ({ fileLinks, githubRepo, openItem }), [fileLinks, githubRepo, openItem])
 }

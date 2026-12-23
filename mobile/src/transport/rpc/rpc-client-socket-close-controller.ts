@@ -90,14 +90,18 @@ export class RpcClientSocketCloseController {
       attempt: this.options.reconnect.getAttempt()
     })
     const scheduleReconnect = options?.scheduleReconnect !== false
+    const immediateResumeRedial =
+      scheduleReconnect && this.options.reconnect.consumeImmediateResumeRedial()
     this.options.emitWarning(
       'WebSocket closed',
-      `${closeCode == null ? 'Close code unavailable' : `Close code ${closeCode}`}; ${scheduleReconnect ? 'reconnect scheduled' : 're-dialing immediately'}`,
+      `${closeCode == null ? 'Close code unavailable' : `Close code ${closeCode}`}; ${scheduleReconnect && !immediateResumeRedial ? 'reconnect scheduled' : 're-dialing immediately'}`,
       { code: 'socket-closed' }
     )
     this.options.requests.rejectAll('Connection interrupted', { deliveryUnknown: true })
     this.options.connectionState.publish('reconnecting')
-    if (scheduleReconnect) {
+    if (immediateResumeRedial) {
+      this.options.reconnect.redialNow('app-resume', false)
+    } else if (scheduleReconnect) {
       this.options.reconnect.schedule()
     }
   }

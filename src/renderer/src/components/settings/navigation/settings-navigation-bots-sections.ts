@@ -1,4 +1,4 @@
-import { Bot as BotIcon } from 'lucide-react'
+import { BotFaceIcon } from '@/components/icons/BotFaceIcon'
 import { translate } from '@/i18n/i18n'
 import type { SettingsNavSection } from '@/components/settings/navigation/settings-navigation-types'
 import { botAgentLabel } from '@/components/bots/bot-presentation'
@@ -8,7 +8,10 @@ import {
   botSettingsSectionId
 } from '@/components/settings/bots/bot-settings-section-ids'
 import type { SettingsNavigationBuildOptions } from './settings-navigation-build-options'
-import { getWorkspaceCleanupSettingsSearchParts } from '../workspace-cleanup/workspace-cleanup-settings-search'
+import {
+  botsSearchKeywords,
+  getWorkspaceCleanupSettingsSearchParts
+} from '../workspace-cleanup/workspace-cleanup-settings-search'
 
 // Bots live on this computer; a web client has none of its own.
 
@@ -28,11 +31,20 @@ export function buildBotsPageSettingsSections({
         'settings.bots.description',
         'Your AI teammate with a name, memory and automations.'
       ),
-      icon: BotIcon,
+      icon: BotFaceIcon,
+      searchKeywords: botsSearchKeywords(),
       searchEntries: [
         {
           title: translate('settings.bots.title', 'Bots'),
           keywords: [translate('settings.bots.connectors', 'Connectors')]
+        },
+        {
+          title: translate('settings.bots.queueFollowUps', 'Queue follow-ups while a bot works'),
+          description: translate(
+            'settings.bots.queueFollowUpsDescription',
+            'Wait until the bot finishes. When off, it reads follow-ups at its next step. Slack is unaffected.'
+          ),
+          keywords: botsSearchKeywords()
         },
         getWorkspaceCleanupSettingsSearchParts().botWorkspaces
       ],
@@ -54,7 +66,7 @@ export function buildBotSettingsSections({
     id: botSettingsSectionId(bot.id),
     title: bot.name,
     description: botAgentLabel(bot.agent),
-    icon: BotIcon,
+    icon: BotFaceIcon,
     searchEntries: [
       {
         title: bot.name,
@@ -64,15 +76,18 @@ export function buildBotSettingsSections({
           translate('settings.bots.permissions', 'Permissions'),
           translate('settings.bots.notifications', 'Notifications'),
           translate('settings.bots.connectors', 'Connectors'),
-          // Not Webhooks: only the bot's host knows whether it offers them, and asking means a host read.
-          ...ACCOUNT_CONNECTORS.filter((connector) => connector.available).map(
-            (connector) => connector.label
-          ),
+          // Not Webhooks or gated connectors: only the host/cloud knows whether they're offered.
+          ...ACCOUNT_CONNECTORS.filter(
+            (connector) =>
+              connector.available &&
+              connector.id !== 'discord' &&
+              connector.id !== 'telegram' &&
+              connector.id !== 'lark'
+          ).map((connector) => connector.label),
           translate('settings.bots.whoCanAsk', 'Who can ask {{bot}}', { bot: bot.name })
         ]
       }
     ],
-    group: 'bots',
-    bot
+    group: 'bots'
   }))
 }

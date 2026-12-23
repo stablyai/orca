@@ -27,9 +27,10 @@ import {
   structuredAgentSessionEchoRows
 } from './structured-agent-session-echo-rows'
 import {
-  automationResultMarks,
+  clearedAutomationResultIds,
   withAutomationResultMarks
 } from '../../bots/bot-automation-result-marks'
+import { structuredAgentSessionUnreadSteers } from './structured-agent-session-unread-steers'
 import { isActionableStructuredAgentSessionPrompt } from './structured-agent-session-live-turn'
 import {
   agentSessionContextSequenceFor,
@@ -190,11 +191,14 @@ export function projectStructuredAgentSessionMessageRows(
   // Avoid placement work on every stream commit when no stopped sends exist.
   const placement =
     stoppedBeforeStart.size > 0 ? placeStoppedSends(items, submissions, stoppedBeforeStart) : null
-  const { shown: inPlace, resent } = structuredAgentSessionRejectedShownInPlace(
-    submissions,
-    structuredAgentSessionCommandItemIds(items),
-    items.filter((item) => isAgentSessionContextClear(item.body)).map((item) => item.sequence)
-  )
+  const { shown: inPlace, resent } =
+    rejected.size === 0 && stoppedBeforeStart.size === 0
+      ? { shown: new Set<string>(), resent: new Set<string>() }
+      : structuredAgentSessionRejectedShownInPlace(
+          submissions,
+          structuredAgentSessionCommandItemIds(items),
+          items.filter((item) => isAgentSessionContextClear(item.body)).map((item) => item.sequence)
+        )
   const replacedFailures = resent.size > 0 ? startFailureRowsAfter(items, resent) : resent
   const visibleItems: AgentJournalRenderItem[] = []
   const unsentItems: AgentJournalRenderItem[] = []
@@ -205,14 +209,17 @@ export function projectStructuredAgentSessionMessageRows(
       visibleItems.push(item)
     }
   }
-  const journalled = new Set(visibleItems.map((item) => item.itemId))
+  const journalled = new Set(
+    optimistic.length > 0 ? visibleItems.map((item) => item.itemId) : undefined
+  )
   const submissionsByItemId = new Map(
     submissions.map((submission) => [
       agentJournalSubmissionKey(submission.clientMessageId),
       submission
     ])
   )
-  const marks = automationResultMarks(visibleItems)
+  const unreadSteers = structuredAgentSessionUnreadSteers(visibleItems, submissions)
+  const clearedNotes = clearedAutomationResultIds(visibleItems)
   const delivered: NativeChatMessage[] = []
   const held: NativeChatMessage[] = []
   const shownStopped = new Set<string>()
@@ -224,11 +231,12 @@ export function projectStructuredAgentSessionMessageRows(
         ? {
             ...row,
             deliveryState: submission.dispatchState,
+            ...(unreadSteers.has(row.id) ? { unreadSteer: true as const } : {}),
             ...(submission.queuedMessageId ? { queuedMessageId: submission.queuedMessageId } : {})
           }
         : submission?.queuedMessageId && row.from
           ? deliveredAgentMailRow(row, submission.queuedMessageId)
-          : row
+          : withNotAnswered(row, submission)
     // Until handover, queued sends have no conversation position.
     if (
       submission &&
@@ -237,7 +245,7 @@ export function projectStructuredAgentSessionMessageRows(
     ) {
       held.push({ ...message, queued: true })
     } else if (!placement || !stoppedBeforeStart.has(message.id)) {
-      delivered.push(withAutomationResultMarks(message, marks))
+      delivered.push(withAutomationResultMarks(message, clearedNotes))
     } else {
       const { opensTurn, position } = placement(message.id)
       moved ||= position !== undefined
@@ -319,4 +327,13 @@ export function pendingStructuredSessionPrompts({
       item.body.resolution.state === 'pending' &&
       isActionableStructuredAgentSessionPrompt(item.itemId, actionablePromptIds)
   )
+}
+
+/** A steer a Stop or a close cut off before the agent read it; other marker values are ignored. */
+function withNotAnswered(
+  row: NativeChatMessage,
+  submission: AgentJournalSubmission | undefined
+): NativeChatMessage {
+  const notAnswered = submission?.dispatchState === 'accepted' ? submission.notAnswered : undefined
+  return notAnswered === 'stop' || notAnswered === 'close' ? { ...row, notAnswered } : row
 }

@@ -10,7 +10,7 @@ import {
   structuredLaunchModelSeedOptions
 } from '../../../../../../../../shared/native-chat/input/session-options/native-chat-session-option-defaults'
 import type { TuiAgent } from '../../../../../../../../shared/agent-launch/catalog/tui-agent'
-import type { CoordinatorChatPermission } from '../worker-chat-permission'
+import { workerChatPermissionMode, type CoordinatorChatPermission } from '../worker-chat-permission'
 import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '../../../../../../../../shared/agent-launch/permissions/agent-chat-permission-mode-option-id'
 import {
   agentChatPermissionModes,
@@ -29,6 +29,10 @@ export type WorkerEffect = {
   id?: string
   /** A created worktree's name, so the coordinator can tell the user where the worker runs. */
   name?: string
+  /** Epoch ms when a created worktree finished creation, for cleanup ownership checks without a terminal row. */
+  createdAt?: number
+  /** JSON WorkerTerminalHostScope where a created worktree lives, so remote/SSH workspaces never match local ones. */
+  hostScope?: string
   state?: string
   tabId?: string
   leafId?: string
@@ -133,24 +137,20 @@ export async function createStructuredWorkerSessionForWorktree(args: {
   effects: WorkerEffect[]
   person: NewChatTabPerson
 }): Promise<Awaited<ReturnType<typeof createStructuredWorkerSession>>> {
+  const settings = args.runtime.requireStore().getSettings()
   const requested = narrowStructuredLaunchSeedOptions(args.launchPreferences)
   const selection = requested?.model
     ? supportedStructuredSeedOptions(
         args.agent,
-        structuredLaunchModelSeedOptions(args.runtime.requireStore().getSettings(), args.agent, {
+        structuredLaunchModelSeedOptions(settings, args.agent, {
           ...requested,
           model: requested.model
         })
       )
     : requested
   const support = agentChatPermissionModes(args.agent)
-  const { parentPermission } = args
-  // Another agent's own settings say nothing about this one's: it takes the new-chat default.
-  const inheritedMode =
-    parentPermission?.mode === 'own' && parentPermission.agent !== args.agent
-      ? undefined
-      : parentPermission?.mode
-  // Auto its agent turns out not to offer on this account becomes Ask at start (`autoFallsBackToAsk`).
+  const inheritedMode = workerChatPermissionMode(args.parentPermission, args.agent, settings)
+  // Auto its agent turns out not to offer on this account becomes Ask at first start.
   const options =
     support && inheritedMode !== undefined
       ? {

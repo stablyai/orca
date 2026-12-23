@@ -1,10 +1,11 @@
 import { addWslEnvKeys } from '../../../../shared/shell/wsl/wsl-env'
 import { withConfiguredProxyEnv } from '../../../network/configured-proxy-child-env'
 import { extractExecError, parseRetryAfterMs } from '../process-capture/exec-error'
-import { resolveCommand } from '../host-routing/wsl-command-resolution'
+import { resolveCommandAsync } from '../host-routing/wsl-command-resolution'
 import { resolveDefaultWslCliFallback } from './default-wsl-cli-fallback'
 import { isHostCommandMissing } from './github-cli-host-fallback'
 import { execFileCaptureToTermination } from '../process-capture/exec-file-capture'
+import { withWslCliDistroSlot } from './wsl-cli-distro-gate'
 import { logHostedCliDeadlineKill } from './hosted-cli-deadline-log'
 import type { GitExecOptions } from '../git-exec-options'
 import { argsLookIdempotent } from './gh-idempotency'
@@ -50,32 +51,44 @@ export function redirectPortedHostnameToEnv(
 export async function glabExecFileAsync(
   args: string[],
   options: GlabExecOptions = {}
-): Promise<{ stdout: string; stderr: string }> {
+): Promise<{ stdout: string; stderr: string; stdoutTruncated?: boolean }> {
   ;({ args, options } = redirectPortedHostnameToEnv(args, options))
   // WSLENV is not extended, so wsl.exe-routed glab keeps the distro's proxy like WSL terminals.
   const env = withConfiguredProxyEnv(options.env)
-  let resolved = resolveCommand('glab', args, options.cwd, options.wslDistro, { env })
+  let resolved = await resolveCommandAsync('glab', args, options.cwd, options.wslDistro, { env })
   const timeoutMs = options.timeout ?? DEFAULT_GLAB_EXEC_TIMEOUT_MS
   let lastError: unknown
   let attemptedDefaultWslFallback = false
   for (let attempt = 0; attempt <= GH_RETRY_DELAYS_MS.length; attempt++) {
     try {
-      // Kill the whole shim tree so descendants cannot outlive the deadline.
-      const { stdout, stderr } = await execFileCaptureToTermination(
-        resolved.binary,
-        resolved.args,
+      const command = resolved
+      const { stdout, stderr, stdoutTruncated } = await withWslCliDistroSlot(
+        command,
         {
-          cwd: resolved.cwd,
-          encoding: (options.encoding ?? 'utf-8') as BufferEncoding,
-          maxBuffer: options.maxBuffer,
-          timeout: timeoutMs,
-          env,
           signal: options.signal,
-          onDeadlineKill: () => logHostedCliDeadlineKill('glab', resolved.binary, args, timeoutMs)
+          timeoutMs,
+          urgent: !(options.idempotent ?? argsLookIdempotent(args))
         },
-        resolved.termination
+        (remainingMs) =>
+          // Kill the whole shim tree so descendants cannot outlive the deadline.
+          execFileCaptureToTermination(
+            command.binary,
+            command.args,
+            {
+              cwd: command.cwd,
+              encoding: (options.encoding ?? 'utf-8') as BufferEncoding,
+              maxBuffer: options.maxBuffer,
+              allowTruncatedOutput: options.allowTruncatedOutput,
+              timeout: remainingMs,
+              env,
+              signal: options.signal,
+              onDeadlineKill: () =>
+                logHostedCliDeadlineKill('glab', command.binary, args, timeoutMs)
+            },
+            command.termination
+          )
       )
-      return { stdout: stdout as string, stderr: stderr as string }
+      return { stdout: stdout as string, stderr: stderr as string, stdoutTruncated }
     } catch (err) {
       lastError = err
       const { stderr } = extractExecError(err)

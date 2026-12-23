@@ -4,7 +4,10 @@ import {
   BOTS_ITEMS_RUNTIME_CAPABILITY,
   BOTS_MOBILE_RUNTIME_CAPABILITY
 } from '../../../src/shared/bot-runtime-capabilities'
-import { botItemUidOfPaneKey } from '../../../src/shared/bots/bot-notification-pane-keys'
+import {
+  botItemPaneKey,
+  botItemUidOfPaneKey
+} from '../../../src/shared/bots/bot-notification-pane-keys'
 import type { BotPanelOpen } from '../bots/MobileBotPanel'
 import {
   BOT_ITEMS_OPEN_PANE_KEY,
@@ -12,17 +15,25 @@ import {
   botItemsPageKey,
   botItemsPageOpenParam,
   isBotItemsPageInFront,
+  useCoverUntilBotItemsPage,
   useBotItemsPagePublished
 } from '../bots/bot-items-page-host'
 import { MobileBotAvatar } from '../bots/MobileBotAvatar'
 import { botHomeChatReset, botSessionStart } from '../bots/bot-sheet-operations'
 import { mobileAgentSessionRefusalText } from './native-chat/agent-session/mobile-agent-session-refusal-text'
 import { readAgentSessionErrorRefusal } from '../../../src/shared/agent-session/failures/agent-session-write-failure'
-import { readBotAgentChoices } from '../bots/new-bot-host-reads'
-import type { BotAgent } from '../../../src/shared/bot-types'
+import { readHostNewChatAgents } from '../bots/new-bot-host-reads'
+import type { RpcClient } from '../transport/rpc/rpc-client-contract'
+import { isBotAgent, type BotAgent } from '../../../src/shared/bot-types'
+import {
+  hostBotSideChatAgents,
+  type BotNewChatAgent
+} from '../../../src/shared/bots/bot-agent-choices'
 import { MobileAgentIcon } from '../components/icons/MobileAgentIcon'
 import { botStatusLine } from '../bots/host-bot-row-facts'
-import { hostBotsKey } from '../bots/host-bots-read'
+import { botHomeWorktreeId, hostBotsKey } from '../bots/host-bots-read'
+import { readListedHostBots } from '../bots/host-bot-store'
+import { readBotItemNumberTarget } from '../bots/items/bot-item-number-open'
 import { botAgentLabel, botStatusFromDots } from '../bots/mobile-bot-sheet-copy'
 import { useRouteBot } from '../bots/use-route-bot'
 import { useNow } from '../hooks/use-now'
@@ -38,9 +49,11 @@ import {
 } from './tabs/pending-session-selection'
 import type { MobileSessionPanelRouteActionsModel } from './use-mobile-session-panel-route-actions'
 import type { MobileNewTabBotActions } from './tabs/MobileNewTabSheet'
-import type { MobileSessionItemLink } from './mobile-session-item-target'
+import { BOT_ITEMS_LIST_REQUEST, type MobileSessionItemLink } from './mobile-session-item-target'
 import { SESSION_PANE_INTENT_PARAM } from './session-pane-intent'
 import { useSessionRouteRequest } from './use-session-route-request'
+import { useOpenMobileSession } from './use-open-mobile-session'
+import { ITEM_ONLY_PARAM } from '../navigation/host-stack-navigation'
 
 const ITEMS_LIST: BotPanelOpen = { tab: 'items' }
 
@@ -60,12 +73,14 @@ export function useMobileSessionBot(
     pendingSelectionRef,
     fetchSessionTabs,
     showToast,
+    getSendCompletionGeneration,
     showCreateTabDrawer,
     canDockPanel,
     activePanel,
     setActivePanel,
     handlePanelTap,
-    botItemsPageSlot
+    botItemsPageSlot,
+    itemOnly
   } = scope
   const executionHost = useWorkspaceExecutionHost()
   const botsOnPhone = useRouteCapability(BOTS_MOBILE_RUNTIME_CAPABILITY)
@@ -125,7 +140,9 @@ export function useMobileSessionBot(
     (open: BotPanelOpen, options?: { restored?: boolean }) => {
       const now = opener.current
       now.refreshRouteBot?.()
-      if (now.canDockPanel) {
+      // A direct Activity open needs its own Back destination at every width.
+      const only = 'only' in open && open.only
+      if (now.canDockPanel && !only) {
         setBotPanel(open)
         now.setActivePanel('items')
       } else if (now.published) {
@@ -134,7 +151,8 @@ export function useMobileSessionBot(
         }
         now.handlePanelTap('items', {
           at: botItemsPageOpenParam(open, now.botItemsPageSlot),
-          ...(options?.restored ? { [BOT_ITEMS_RESTORED_PARAM]: '1' } : {})
+          ...(options?.restored ? { [BOT_ITEMS_RESTORED_PARAM]: '1' } : {}),
+          ...(only ? { [ITEM_ONLY_PARAM]: '1' } : {})
         })
       } else {
         waiting.current = { key: now.pageKey, open, restored: options?.restored }
@@ -147,6 +165,65 @@ export function useMobileSessionBot(
     (open: BotPanelOpen) => openBotPanelWithOptions(open),
     [openBotPanelWithOptions]
   )
+  const routeBotId = routeBot?.bot.id
+  const routeBotsKey = routeBot?.hostKey
+  const openMobileSession = useOpenMobileSession()
+  // An agent's `item:<n>` link, read on this route's computer and placed by the rule desktop uses: the
+  // bot's own item opens here, another listed bot's on that bot's Home, any other says it isn't there.
+  // A newer tap, or leaving this chat, screen or route, drops a reply still on its way, so it never
+  // opens over what the owner went to.
+  const itemLinkOpens = useRef(0)
+  const openItemNumber = useCallback(
+    async (number: number) => {
+      if (!client || !routeBotId || !routeBotsKey || !hostId) {
+        return
+      }
+      const open = ++itemLinkOpens.current
+      const surface = getSendCompletionGeneration()
+      const target = await readBotItemNumberTarget(
+        client,
+        number,
+        { id: routeBotId },
+        () => readListedHostBots(routeBotsKey),
+        t
+      )
+      if (
+        open !== itemLinkOpens.current ||
+        surface !== getSendCompletionGeneration() ||
+        opener.current.pageKey !== pageKey
+      ) {
+        return
+      }
+      if (target.kind === 'failed') {
+        showToast(target.line, 2400)
+        return
+      }
+      if (!target.opensFirst) {
+        openBotPanel({ item: target.uid, fromChat: true })
+        return
+      }
+      openMobileSession({
+        hostId,
+        executionHost,
+        worktreeId: botHomeWorktreeId(target.opensFirst),
+        name: target.opensFirst.name,
+        paneKey: botItemPaneKey(target.uid)
+      })
+    },
+    [
+      client,
+      routeBotId,
+      routeBotsKey,
+      hostId,
+      executionHost,
+      pageKey,
+      getSendCompletionGeneration,
+      openBotPanel,
+      openMobileSession,
+      showToast,
+      t
+    ]
+  )
   useEffect(() => {
     const pending = waiting.current
     if (pending && pending.key === pageKey && (published || canDockPanel)) {
@@ -154,16 +231,21 @@ export function useMobileSessionBot(
       openBotPanelWithOptions(pending.open, { restored: pending.restored })
     }
   }, [pageKey, published, canDockPanel, openBotPanelWithOptions])
-  // The page reads the bot's requests as it opens, so the push's request needs no route read.
+  const paneRequest = useSessionRouteRequest('paneKey', SESSION_PANE_INTENT_PARAM)
+  // Later notifications can reuse this session after an item opens its chat.
+  const [initial] = useState(() => (itemOnly ? { paneRequest, accessId: access?.requestId } : null))
+  const directAccess = useRef(initial?.accessId)
   const accessId = access && itemsOnPhone ? access.requestId : null
   useEffect(() => {
     if (accessId && access) {
+      const only = directAccess.current === accessId
+      directAccess.current = undefined
       access.reviewed()
-      openBotPanel({ access: accessId })
+      const list = accessId === BOT_ITEMS_LIST_REQUEST
+      openBotPanel(list ? ITEMS_LIST : { access: accessId, ...(only ? { only: true } : {}) })
     }
   }, [accessId, access, openBotPanel])
   // An item question's push or cold/handed-off Items route opens once the bot is read.
-  const paneRequest = useSessionRouteRequest('paneKey', SESSION_PANE_INTENT_PARAM)
   const openedPaneRequest = useRef<typeof paneRequest>(null)
   useEffect(() => {
     if (!itemsOnPhone || openedPaneRequest.current === paneRequest) {
@@ -172,12 +254,18 @@ export function useMobileSessionBot(
     const itemUid = botItemUidOfPaneKey(paneRequest?.value)
     if (itemUid) {
       openedPaneRequest.current = paneRequest
-      openBotPanel({ item: itemUid })
+      openBotPanel(
+        initial?.paneRequest === paneRequest ? { item: itemUid, only: true } : { item: itemUid }
+      )
     } else if (paneRequest?.value === BOT_ITEMS_OPEN_PANE_KEY) {
       openedPaneRequest.current = paneRequest
       openBotPanelWithOptions(ITEMS_LIST, { restored: true })
     }
-  }, [paneRequest, itemsOnPhone, openBotPanel, openBotPanelWithOptions])
+  }, [paneRequest, itemsOnPhone, initial, openBotPanel, openBotPanelWithOptions])
+  const coverBot = useCoverUntilBotItemsPage(
+    pageKey,
+    Boolean(initial?.accessId || botItemUidOfPaneKey(initial?.paneRequest?.value))
+  )
   const now = useNow(60_000, routeBot !== null)
 
   const botStatus = useMemo(() => {
@@ -205,23 +293,37 @@ export function useMobileSessionBot(
       : { status, line: botStatusLine(status, routeBot.bot.paused, t) }
   }, [routeBot, visibleTabs, now, t])
 
-  // The agents the host can start a side chat on, read as + opens; only the bot's own until then.
-  const [agentChoices, setAgentChoices] = useState<readonly BotAgent[] | null>(null)
-  const routeBotId = routeBot?.bot.id
+  // The agents enabled on the host, as its + menu lists them, read as + opens; only the bot's own
+  // until then, or when the host can't say. A list read for another bot, agent, host or connection
+  // is never shown.
+  const routeBotAgent = routeBot?.bot.agent
+  const sideChatsKey =
+    routeBotId && routeBotsKey && routeBotAgent
+      ? `${routeBotsKey}\n${routeBotId}\n${routeBotAgent}`
+      : null
+  const [agentChoices, setAgentChoices] = useState<{
+    client: RpcClient
+    key: string
+    agents: readonly BotNewChatAgent<string, string>[] | null
+  } | null>(null)
   useEffect(() => {
-    if (!showCreateTabDrawer || !client || !routeBotId) {
+    if (!showCreateTabDrawer || !client || !sideChatsKey || !routeBotAgent) {
       return
     }
     let live = true
-    void readBotAgentChoices(client).then((agents) => {
+    void readHostNewChatAgents(client, routeBotAgent).then((agents) => {
       if (live) {
-        setAgentChoices(agents)
+        setAgentChoices({ client, key: sideChatsKey, agents })
       }
     })
     return () => {
       live = false
     }
-  }, [showCreateTabDrawer, client, routeBotId])
+  }, [showCreateTabDrawer, client, sideChatsKey, routeBotAgent])
+  const hostAgents =
+    agentChoices?.client === client && agentChoices.key === sideChatsKey
+      ? agentChoices.agents
+      : null
   const [confirmingHomeChat, setConfirmingHomeChat] = useState(false)
 
   // Opens the chat the host made, armed before asking so a tab picked meanwhile wins over it.
@@ -272,38 +374,63 @@ export function useMobileSessionBot(
     }
   }
 
-  const botNewTabActions: MobileNewTabBotActions | null = routeBot
-    ? {
-        homeChat: {
-          label: t('bots.newHomeChat.action', 'New Home Chat'),
-          status: t('bots.newHomeChat.hint', 'starts fresh'),
-          renderIcon: () => <MobileBotAvatar avatar={routeBot.avatar} size={16} />,
-          onPress: () => setConfirmingHomeChat(true)
-        },
-        sideChatsTitle: t('bots.sideChatsWith', 'Side chats with {{name}}', {
-          name: routeBot.bot.name
-        }),
-        // The bot's own agent is the host's default, even one this build can't name.
-        sideChats: [
-          { agent: routeBot.bot.agent, pick: undefined },
-          ...(agentChoices ?? [])
-            .filter((agent) => agent !== routeBot.bot.agent)
-            .map((agent) => ({ agent, pick: agent }))
-        ].map(({ agent, pick }) => ({
+  let botNewTabActions: MobileNewTabBotActions | null = null
+  if (routeBot) {
+    const homeChatHint = t('bots.newHomeChat.hint', 'starts fresh')
+    botNewTabActions = {
+      homeChat: {
+        label: t('bots.newHomeChat.sheetLabel', 'Home chat'),
+        status: homeChatHint,
+        accessibilityLabel: `${t('bots.newHomeChat.action', 'New Home Chat')}, ${homeChatHint}`,
+        renderIcon: () => <MobileBotAvatar avatar={routeBot.avatar} size={16} />,
+        onPress: () => setConfirmingHomeChat(true)
+      },
+      sideChatsTitle: t('bots.sideChatsWith', 'Side chats with {{name}}', {
+        name: routeBot.bot.name
+      }),
+      // An agent this build can't name is left out, but for the bot's own: a chat on that names
+      // none, so the host starts its own. Another the host can't start a chat on now stays listed,
+      // as on desktop, but can't be tapped. The bot's own stays tappable when listed, as before (a
+      // host still checking its agents calls every one unavailable); if it can't start, the host's
+      // refusal says why.
+      sideChats: hostBotSideChatAgents(
+        routeBot.bot,
+        hostAgents?.filter(({ agent }) => isBotAgent(agent) || agent === routeBot.bot.agent) ?? null
+      ).map(({ agent, unavailable }) => {
+        const agentName = botAgentLabel(agent)
+        const unavailableLabel =
+          unavailable && agent !== routeBot.bot.agent
+            ? t('bots.newAgentChatUnavailable', 'Unavailable')
+            : undefined
+        const chatAccessibilityLabel = t('bots.newAgentChat', 'New {{agent}} Chat', {
+          agent: agentName
+        })
+        return {
           id: agent,
-          label: t('bots.newAgentChat', 'New {{agent}} Chat', { agent: botAgentLabel(agent) }),
+          label: agentName,
+          accessibilityLabel: unavailableLabel
+            ? `${chatAccessibilityLabel}, ${unavailableLabel}`
+            : chatAccessibilityLabel,
           renderIcon: () => <MobileAgentIcon agentId={agent} size={16} />,
-          onPress: () => startSideChat(routeBot.bot.id, pick)
-        }))
-      }
-    : null
+          ...(unavailableLabel ? { disabled: true, status: unavailableLabel } : {}),
+          onPress: () =>
+            startSideChat(
+              routeBot.bot.id,
+              agent !== routeBot.bot.agent && isBotAgent(agent) ? agent : undefined
+            )
+        }
+      })
+    }
+  }
 
   return {
     routeBot,
+    coverBot,
     botStatus,
     itemsOnPhone,
     botPanel,
     openBotPanel,
+    openItemNumber: itemsOnPhone ? openItemNumber : null,
     botNewTabActions,
     confirmingHomeChat,
     setConfirmingHomeChat,

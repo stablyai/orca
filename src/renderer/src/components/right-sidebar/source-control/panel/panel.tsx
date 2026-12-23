@@ -1,19 +1,25 @@
 import { memo } from 'react'
+import { useRepoById } from '@/store/repos/use-repository-catalog'
+import { useActiveWorktree } from '@/store/workspaces/selection/use-selected-worktree'
 import { useTranslate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
+import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import { isFolderRepo } from '../../../../../../shared/repository/repo-kind'
+import { useOriginalFolderProject } from '../../folder-workspaces/use-original-folder-project'
+import { OriginalFolderOverview } from '../../folder-workspaces/OriginalFolderOverview'
 import { SourceControlPanelReady } from './panel-ready'
-import { TaskFolderUnifiedSourceControl } from './TaskFolderUnifiedSourceControl'
+import { TaskFolderRepoSourceControl } from './task-folder-repo-source-control'
 import { useSourceControlPanelModel } from './use-panel-model'
+import { useSourceControlScope } from './worktree-scope'
 
-export const SourceControlPanel = memo(function SourceControlPanel() {
+function SourceControlSingleRepoPanel(): React.JSX.Element {
   const t = useTranslate()
-  useUiLanguageRevision()
   const model = useSourceControlPanelModel()
   const { activeRepo, activeWorktree, isFolder, worktreePath } = model
 
   if (!activeWorktree || !activeRepo || !worktreePath) {
     return (
-      <div className="flex items-center justify-center h-full text-xs text-muted-foreground px-4 text-center">
+      <div className="flex h-full items-center justify-center px-4 text-center text-xs text-muted-foreground">
         {t(
           'auto.components.right.sidebar.SourceControl.c07b236287',
           'Select a workspace to view changes'
@@ -22,26 +28,8 @@ export const SourceControlPanel = memo(function SourceControlPanel() {
     )
   }
   if (isFolder) {
-    const hasLocalMultiRepoMembers =
-      Boolean(activeWorktree.taskFolderRoot) &&
-      (activeWorktree.taskFolderMembers?.some((member) => member.kind === 'git') ?? false) &&
-      (!activeWorktree.hostId || activeWorktree.hostId === 'local')
-    if (hasLocalMultiRepoMembers && activeWorktree.taskFolderRoot) {
-      return (
-        <div className="flex h-full flex-col overflow-auto scrollbar-sleek">
-          <TaskFolderUnifiedSourceControl
-            key={activeWorktree.id}
-            worktreeId={activeWorktree.id}
-            taskFolderRoot={activeWorktree.taskFolderRoot}
-            members={activeWorktree.taskFolderMembers ?? []}
-            anchorCheckoutPath=""
-            anchorContent={null}
-          />
-        </div>
-      )
-    }
     return (
-      <div className="flex items-center justify-center h-full text-xs text-muted-foreground px-4 text-center">
+      <div className="flex h-full items-center justify-center px-4 text-center text-xs text-muted-foreground">
         {t(
           'auto.components.right.sidebar.SourceControl.e131cd7128',
           'Source Control is only available for Git repositories'
@@ -49,7 +37,6 @@ export const SourceControlPanel = memo(function SourceControlPanel() {
       </div>
     )
   }
-
   return (
     <SourceControlPanelReady
       activeRepo={activeRepo}
@@ -59,4 +46,53 @@ export const SourceControlPanel = memo(function SourceControlPanel() {
       worktreePath={worktreePath}
     />
   )
+}
+
+function SourceControlActiveWorkspacePanel(): React.JSX.Element {
+  const activeWorktree = useActiveWorktree()
+  const activeRepo = useRepoById(activeWorktree?.repoId ?? null)
+  const originalProject = useOriginalFolderProject(activeRepo, activeWorktree)
+  if (activeRepo && activeWorktree && originalProject) {
+    return (
+      <OriginalFolderOverview key={activeWorktree.id} repo={activeRepo} project={originalProject} />
+    )
+  }
+
+  const panel = <SourceControlSingleRepoPanel />
+  if (!activeRepo || !activeWorktree?.taskFolderRoot || !activeWorktree.path) {
+    return panel
+  }
+  const members = activeWorktree.taskFolderMembers?.filter((member) => member.kind === 'git')
+  const anchorPath = isFolderRepo(activeRepo) ? null : activeWorktree.path
+  if (!members?.length || (anchorPath && members.length === 1)) {
+    return panel
+  }
+  const taskKey = JSON.stringify([
+    activeWorktree.runtimeOwnerEnvironmentId,
+    activeWorktree.hostId ?? getRepoExecutionHostId(activeRepo),
+    activeWorktree.id,
+    activeWorktree.instanceId,
+    activeWorktree.taskFolderId
+  ])
+  return (
+    <TaskFolderRepoSourceControl
+      key={taskKey}
+      taskKey={taskKey}
+      activeRepo={activeRepo}
+      activeWorktree={activeWorktree}
+      members={members}
+      anchorPath={anchorPath}
+    >
+      {panel}
+    </TaskFolderRepoSourceControl>
+  )
+}
+
+export const SourceControlPanel = memo(function SourceControlPanel() {
+  useUiLanguageRevision()
+  const scoped = useSourceControlScope() !== null
+  if (scoped) {
+    return <SourceControlSingleRepoPanel />
+  }
+  return <SourceControlActiveWorkspacePanel />
 })

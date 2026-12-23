@@ -19,19 +19,25 @@ export class StructuredMailPasses {
     return this.inFlight.has(mailboxHandle)
   }
 
+  /** Waits until the current pass and any queued reruns for this mailbox finish. */
+  whenIdle(mailbox: string): Promise<void> {
+    if (!this.inFlight.has(mailbox)) {
+      return Promise.resolve()
+    }
+    let idle = this.idle.get(mailbox)
+    if (!idle) {
+      idle = Promise.withResolvers<void>()
+      this.idle.set(mailbox, idle)
+    }
+    return idle.promise
+  }
+
   /** A failed escalation waits behind current work without polling its mailbox. */
   afterPass = async <T>(mailbox: string, run: () => Promise<T>): Promise<T> => {
     const previous = this.escalationTails.get(mailbox)
     const pending = (async () => {
       await previous?.catch(() => {})
-      if (this.inFlight.has(mailbox)) {
-        let idle = this.idle.get(mailbox)
-        if (!idle) {
-          idle = Promise.withResolvers<void>()
-          this.idle.set(mailbox, idle)
-        }
-        await idle.promise
-      }
+      await this.whenIdle(mailbox)
       return run()
     })()
     this.escalationTails.set(mailbox, pending)

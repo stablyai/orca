@@ -58,4 +58,6 @@ export type WorkspaceLoadArgs = {
   layouts: Map<string, TerminalLayoutSnapshot>
   /** A dropped row's id → the tab-bar terminal that holds its terminals. */
   canonicalTabIdBySubsumedTabId: { set(tabId: string, canonicalTabId: string): void }
+  /** Called when `context.editorViewsOf` drops a transient content tab. */
+  onTransientTabPruned?: () => void
 }

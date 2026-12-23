@@ -1,8 +1,10 @@
-import { useCallback, useMemo, useState } from 'react'
-import { Check, LoaderCircle, RotateCcw, X } from 'lucide-react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { Check, Copy, RotateCcw, X } from 'lucide-react'
+import { useClipboardTextCopyFeedback } from '@/hooks/clipboard/use-clipboard-text-copy-feedback'
 import { botTarget } from '@/lib/bot-hosts'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
+import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
@@ -22,7 +24,7 @@ import {
   type NativeChatSignInNoticeView
 } from '../native-chat/host-access/native-chat-sign-in-notice'
 import { useNativeChatVisualOwner } from '../native-chat/media/visuals/native-chat-visual-owner'
-import { useBotForWorkspace } from './bot-workspace'
+import { useBotForChat } from './bot-workspace'
 import { BotAvatar } from './BotAvatar'
 import { StepIcon } from '../worktree-creation/WorktreeSetupSteps'
 import { NativeChatDetailsDisclosure } from '../native-chat/messages/diagnostics/NativeChatProviderDetails'
@@ -36,11 +38,11 @@ import { useBotSignInWhere } from './bot-sign-in-where'
 function RowMark({ state }: { state: FirstLookRow['state'] }): React.JSX.Element {
   switch (state) {
     case 'done':
-      return <Check className="size-3.5 text-chat-foreground-faint" />
+      return <Check className="size-3.5" />
     case 'running':
-      return <LoaderCircle className="size-3.5 animate-spin text-chat-foreground-faint" />
+      return <LoadingSpinner className="size-3.5" />
     case 'stopped':
-      return <X className="size-3.5 text-chat-foreground-faint" />
+      return <X className="size-3.5" />
   }
 }
 
@@ -52,6 +54,18 @@ async function tryAgain(bot: Bot): Promise<void> {
     toast.error(translate('bots.firstScreen.retryFailed', 'Could not try again. Try in a moment.'))
   }
 }
+
+function RetryIcon(): React.JSX.Element {
+  const [slow, setSlow] = useState(false)
+  useEffect(() => {
+    const timer = window.setTimeout(() => setSlow(true), 200)
+    return () => window.clearTimeout(timer)
+  }, [])
+  return slow ? <LoadingSpinner className="size-3.5" /> : <RotateCcw className="size-3.5" />
+}
+
+const actionClass =
+  'h-auto min-h-7 max-w-full whitespace-normal [overflow-wrap:anywhere] @max-[17rem]/actions:w-full'
 
 function TryAgain({
   bot,
@@ -70,41 +84,75 @@ function TryAgain({
   const [asked, setAsked] = useState(false)
   const settingsAction = openAgentSettingsAction(botTarget(bot), t)
   const button = signIn?.button ?? null
+  const hint = signIn?.steps ?? signInWhere
   return (
-    <div className="mt-1 flex items-center gap-2 border-t border-border pt-2">
-      {/* An agent whose Sign in opens its CLI says the step to take there. */}
-      <span className="min-w-0 flex-1 text-xs text-muted-foreground">
-        {signIn?.steps ?? signInWhere ?? t('bots.firstScreen.failed', 'Couldn’t finish setting up')}
-      </span>
-      {commandSetting ? (
-        <Button variant="outline" size="xs" onClick={settingsAction.onClick}>
-          {settingsAction.label}
-        </Button>
+    <div className="@container/actions mt-1 flex flex-col gap-2 border-t border-border pt-2">
+      {hint ? (
+        <p className="text-xs text-muted-foreground [overflow-wrap:anywhere]">{hint}</p>
       ) : null}
-      {/* The chat's own Sign in; once it's done, Try again sends the setup again. */}
-      {button ? (
+      <div className="flex flex-wrap items-center justify-end gap-2">
         <Button
-          size="xs"
-          disabled={button.busy}
-          title={button.description}
-          aria-description={button.description}
-          onClick={button.onClick}
+          variant={button || commandSetting ? 'outline' : 'default'}
+          size="sm"
+          className={actionClass}
+          aria-busy={asked}
+          disabled={asked || button?.busy}
+          onClick={() => {
+            setAsked(true)
+            void tryAgain(bot).finally(() => setAsked(false))
+          }}
         >
-          {button.label}
+          {asked ? <RetryIcon /> : <RotateCcw className="size-3.5" />}
+          {t('bots.firstScreen.tryAgain', 'Try again')}
         </Button>
-      ) : null}
-      <Button
-        variant="outline"
-        size="xs"
-        disabled={asked}
-        onClick={() => {
-          setAsked(true)
-          void tryAgain(bot).finally(() => setAsked(false))
-        }}
+        {commandSetting ? (
+          <Button size="sm" className={actionClass} onClick={settingsAction.onClick}>
+            {settingsAction.label}
+          </Button>
+        ) : null}
+        {button ? (
+          <Button
+            size="sm"
+            className={actionClass}
+            disabled={button.busy || asked}
+            aria-description={button.description}
+            onClick={button.onClick}
+          >
+            {button.label}
+          </Button>
+        ) : null}
+      </div>
+    </div>
+  )
+}
+
+function SetupFailureDetails({ detail }: { detail: string }): React.JSX.Element {
+  const t = useTranslate()
+  const [open, setOpen] = useState(false)
+  const { canCopy, copyText, status } = useClipboardTextCopyFeedback(detail)
+  return (
+    <div className="ml-3.5">
+      <NativeChatDetailsDisclosure
+        open={open}
+        onOpenChange={setOpen}
+        summaryClassName="font-sans"
+        bodyClassName="[overflow-wrap:anywhere]"
+        summary={t('components.native-chat.notices.details', 'Details')}
       >
-        <RotateCcw />
-        {t('bots.firstScreen.tryAgain', 'Try again')}
-      </Button>
+        {detail}
+      </NativeChatDetailsDisclosure>
+      {open && canCopy ? (
+        <div className="mt-1 flex justify-end">
+          <Button size="xs" variant="ghost-muted" onClick={() => void copyText()}>
+            {status === 'copied' ? <Check aria-hidden /> : <Copy aria-hidden />}
+            {status === 'copied'
+              ? t('bots.firstScreen.copied', 'Copied')
+              : status === 'failed'
+                ? t('bots.firstScreen.copyFailed', 'Copy failed')
+                : t('bots.firstScreen.copyDetails', 'Copy details')}
+          </Button>
+        </div>
+      ) : null}
     </div>
   )
 }
@@ -163,15 +211,21 @@ function BotSetupSteps({
         )
       : null
   return (
-    <div className="mt-6 w-96 max-w-full rounded-lg border border-border bg-card px-3 py-2 text-sm text-foreground">
-      <ol className="flex flex-col">
+    <div className="w-full rounded-lg border border-border bg-card px-3 py-2 text-sm text-foreground">
+      <ol className="flex flex-col" aria-live="polite">
         {steps.map(({ id, step, label }) => (
           <li key={id} className="flex flex-col gap-0.5 py-1">
             <div className="flex items-center gap-2">
-              <StepIcon state={step.state} />
+              {step.state === 'running' ? (
+                <span className="inline-flex text-muted-foreground">
+                  <LoadingSpinner className="size-3.5" />
+                </span>
+              ) : (
+                <StepIcon state={step.state} />
+              )}
               <span
                 className={cn(
-                  'min-w-0 flex-1 truncate',
+                  'min-w-0 flex-1 [overflow-wrap:anywhere]',
                   step.state === 'pending' && 'text-muted-foreground',
                   step.state === 'failed' && 'text-destructive'
                 )}
@@ -181,19 +235,11 @@ function BotSetupSteps({
             </div>
             {/* Install says what is missing; the host's sentence points at a chat this card covers. */}
             {step.detail && !((install || signIn) && id === 'start') ? (
-              <p className="ml-5.5 line-clamp-3 break-words text-xs text-muted-foreground">
+              <p className="ml-5.5 text-xs text-muted-foreground [overflow-wrap:anywhere]">
                 {step.detail}
               </p>
             ) : null}
-            {step.providerDetail ? (
-              <div className="ml-4">
-                <NativeChatDetailsDisclosure
-                  summary={t('components.native-chat.notices.details', 'Details')}
-                >
-                  {step.providerDetail}
-                </NativeChatDetailsDisclosure>
-              </div>
-            ) : null}
+            {step.providerDetail ? <SetupFailureDetails detail={step.providerDetail} /> : null}
           </li>
         ))}
       </ol>
@@ -226,7 +272,7 @@ export function BotFirstScreen({
   isVisible: boolean
 }): React.JSX.Element | null {
   const t = useTranslate()
-  const bot = useBotForWorkspace(useNativeChatVisualOwner()?.worktreeId ?? null)
+  const bot = useBotForChat(useNativeChatVisualOwner())
   const failed = firstScreen.phase === 'failed'
   const rows = useMemo(() => firstLookRows(firstScreen.turn, failed), [firstScreen.turn, failed])
   if (!bot) {
@@ -234,39 +280,45 @@ export function BotFirstScreen({
   }
   const reading = rows.some((row) => row.state === 'running')
   return (
-    <div className="scrollbar-sleek absolute inset-0 flex flex-col items-center justify-center-safe overflow-y-auto px-6 pb-10">
-      <BotAvatar
-        bot={bot}
-        size="large"
-        className={cn(
-          'size-20 rounded-2xl text-3xl',
-          !failed && isVisible && 'animate-pulse motion-reduce:animate-none'
-        )}
-      />
-      <span className="pt-4 text-xl font-semibold text-chat-foreground-strong">{bot.name}</span>
-      <span className="pt-1 text-sm text-chat-foreground-faint">
-        {t('bots.firstScreen.subtitle', 'Your new bot · runs your {{agent}}', {
-          agent: botAgentLabel(bot.agent)
-        })}
-      </span>
-      <BotSetupSteps bot={bot} firstScreen={firstScreen} isVisible={isVisible} />
-      {rows.length > 0 ? (
-        <div className="flex w-96 max-w-full flex-col gap-2 pt-6">
-          <span className="text-xs text-chat-foreground-faint">
-            {reading || !failed
-              ? t('bots.firstScreen.reading', 'Getting to know your setup…')
-              : t('bots.firstScreen.read', 'Getting to know your setup')}
-          </span>
-          {rows.map((row) => (
-            <div key={row.area} className="flex items-center gap-2 text-sm text-chat-foreground">
-              <span className="flex size-4 shrink-0 items-center justify-center">
-                <RowMark state={row.state} />
-              </span>
-              <span className="min-w-0 truncate">{firstLookRowText(row, t)}</span>
-            </div>
-          ))}
+    <div className="scrollbar-sleek absolute inset-0 flex flex-col items-center justify-center-safe overflow-y-auto px-4 py-5">
+      <div className="flex w-96 max-w-full shrink-0 flex-col gap-4">
+        <div className="flex min-w-0 flex-col items-center text-center [overflow-wrap:anywhere]">
+          <BotAvatar
+            bot={bot}
+            size="large"
+            className={cn(
+              'size-14 rounded-2xl text-3xl',
+              !failed && isVisible && 'animate-pulse motion-reduce:animate-none'
+            )}
+          />
+          <h2 className="pt-2 text-xl font-semibold text-chat-foreground-strong">{bot.name}</h2>
+          <p className="pt-1 text-sm text-chat-foreground-faint" role="status">
+            {failed
+              ? t('bots.firstScreen.failed', 'Couldn’t finish setting up')
+              : t('bots.firstScreen.subtitle', 'Your new bot · runs your {{agent}}', {
+                  agent: botAgentLabel(bot.agent)
+                })}
+          </p>
         </div>
-      ) : null}
+        <BotSetupSteps bot={bot} firstScreen={firstScreen} isVisible={isVisible} />
+        {rows.length > 0 ? (
+          <div className="flex flex-col gap-2">
+            <span className="text-xs text-chat-foreground-faint">
+              {reading || !failed
+                ? t('bots.firstScreen.reading', 'Getting to know your setup…')
+                : t('bots.firstScreen.read', 'Getting to know your setup')}
+            </span>
+            {rows.map((row) => (
+              <div key={row.area} className="flex items-start gap-2 text-sm text-chat-foreground">
+                <span className="flex h-5 w-3.5 shrink-0 items-center justify-center text-chat-foreground-faint">
+                  <RowMark state={row.state} />
+                </span>
+                <span className="min-w-0 [overflow-wrap:anywhere]">{firstLookRowText(row, t)}</span>
+              </div>
+            ))}
+          </div>
+        ) : null}
+      </div>
     </div>
   )
 }

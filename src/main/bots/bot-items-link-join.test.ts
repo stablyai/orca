@@ -1,9 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
+import { orchestrationReader } from '../runtime/orchestration/db/reader-worker/orchestration-reader-client'
+import { EVENT_ONLY_SCHEDULE } from '../../shared/automation-event-triggers'
 import { BotItemLinkJoin } from './bot-items-link-join'
 import type { BotWorkRuntime } from './bot-work-runtime'
 import { botItemActivity, botItemWorkerStopReason } from '../../shared/bots/bot-item-activity'
 import { BotItemShowReadSchema } from '../../shared/bots/bot-item-schema'
+import { botItemWorkerRow } from '../../shared/bots/bot-item-link-rows'
 import { makeTestBotItem } from '../../shared/bots/bot-item.test-fixture'
 import type { BotItemLinkView } from '../../shared/bots/bot-items'
 
@@ -11,7 +14,10 @@ let db: OrchestrationDb
 beforeEach(() => {
   db = new OrchestrationDb(':memory:')
 })
-afterEach(() => db.close())
+afterEach(() => {
+  vi.restoreAllMocks()
+  db.close()
+})
 
 function failedWorker(
   error: string,
@@ -85,6 +91,38 @@ describe('item worker links', () => {
     ])
   })
 
+  it('preserves remote host environment id through link projection, schema parsing and worker row mapping', async () => {
+    const task = db.createTask({ runId: 'run_legacy_local', spec: 'Same worker title' })
+    const { dispatch } = db.createStartingWorkerDispatch({
+      creator: { kind: 'system' },
+      maxDepth: 10,
+      taskId: task.id,
+      startOptions: { agent: 'codex' },
+      federation: {
+        environmentId: 'env_paired_1',
+        environmentName: 'Same server name',
+        peerFingerprint: 'peer_1',
+        protocolVersion: 3
+      }
+    })
+    const remote = await itemLink(dispatch.id)
+    const malformed = { ...remote, ref: 'ctx_malformed', hostEnvironmentId: ['env_paired_1'] }
+    const { item } = BotItemShowReadSchema.parse({
+      item: { ...makeTestBotItem(1), links: [remote, malformed] },
+      events: []
+    })
+    const rows = item.links.flatMap((link) =>
+      link.kind === 'dispatch' ? [botItemWorkerRow(link)] : []
+    )
+    expect(rows).toHaveLength(2)
+    expect([rows[0]?.dispatchId, rows[0]?.hostId, rows[0]?.host]).toEqual([
+      dispatch.id,
+      'runtime:env_paired_1',
+      'remote'
+    ])
+    expect([rows[1]?.dispatchId, rows[1]?.host]).toEqual(['ctx_malformed', undefined])
+  })
+
   it('show the reason the worker strip shows for a worker that stopped without a report', async () => {
     const link = await itemLink(failedWorker('Agent process exited with code 137'))
     expect(link.state).toBe('failed')
@@ -132,7 +170,7 @@ describe('item worker links', () => {
     db.updateTaskStatus(
       db.getDispatchContextById(id)!.task_id,
       'failed',
-      JSON.stringify({ subject: 'Late report', body: null })
+      JSON.stringify({ provenance: 'turn_failure', subject: 'Late report', body: null })
     )
     expect((await itemLink(id, join)).report).toEqual({ subject: 'Late report', body: null })
   })
@@ -146,6 +184,25 @@ describe('item worker links', () => {
     await itemLinkKept(id, join)
     db.updateTaskStatus(taskId, 'failed', report(`a${'y'.repeat(100)}a`))
     expect((await itemLink(id, join)).report?.body).toBe(`a${'y'.repeat(100)}a`)
+  })
+
+  it('leaves linked workers unknown when off-thread report and reason reads fail', async () => {
+    const id = failedWorker('Agent process exited with code 1')
+    const join = newJoin()
+    const reader = orchestrationReader()
+    const originalRead = reader.read.bind(reader)
+    vi.spyOn(reader, 'read').mockImplementation(
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: generic signature of reader.read cannot narrow inside mockImplementation.
+      ((dbArg, readName, args, signal) => {
+        if (readName === 'linkedWorkerReportsAndReasons') {
+          return Promise.reject(new Error('reader busy'))
+        }
+        return originalRead(dbArg, readName, args, signal)
+      }) as typeof reader.read
+    )
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const reads = await join.readLinkedWorkers([id])
+    expect(reads.size).toBe(0)
   })
 })
 
@@ -175,5 +232,100 @@ describe('an automation link', () => {
       on: [{ source: 'github', event: 'ci_finished', subject: 'o/r#5' }]
     })
     expect(view('gone')).toEqual({ kind: 'automation', ref: 'gone', name: null, active: false })
+  })
+
+  it('derives wakesAt from actual wake deadlines while ignoring expiry without a run and schedule sentinels', () => {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: an automation link reads no worker state.
+    const runtime = {} as unknown as BotWorkRuntime
+    const deadline = 1_765_000_000_000
+    const nextRun = 1_765_100_000_000
+    const join = new BotItemLinkJoin(
+      runtime,
+      () => ({ pr: {}, issue: {} }),
+      () => [
+        {
+          id: 'reminder',
+          name: 'Check usage',
+          enabled: true,
+          once: { by: deadline },
+          ...EVENT_ONLY_SCHEDULE,
+          nextRunAt: EVENT_ONLY_SCHEDULE.dtstart
+        },
+        {
+          id: 'event-with-by',
+          name: 'Run 47983019896',
+          enabled: true,
+          on: [{ id: 't1', source: 'github', event: 'workflow_finished', in: ['o/r'] }],
+          once: { by: deadline },
+          ...EVENT_ONLY_SCHEDULE,
+          nextRunAt: EVENT_ONLY_SCHEDULE.dtstart
+        },
+        {
+          id: 'event-no-by',
+          name: 'Wait on Slack',
+          enabled: true,
+          on: [{ id: 't2', source: 'slack', event: 'message' }],
+          once: {},
+          bot: { botId: 'bot', runsIn: 'new', resultsTo: 'chat' },
+          createdAt: 1_764_000_000_000,
+          ...EVENT_ONLY_SCHEDULE,
+          nextRunAt: EVENT_ONLY_SCHEDULE.dtstart
+        },
+        {
+          id: 'expires-unrun',
+          name: 'Wait on Slack without a bot',
+          enabled: true,
+          on: [{ id: 't4', source: 'slack', event: 'message' }],
+          once: {},
+          createdAt: 1_764_000_000_000,
+          ...EVENT_ONLY_SCHEDULE,
+          nextRunAt: EVENT_ONLY_SCHEDULE.dtstart
+        },
+        {
+          id: 'scheduled',
+          name: 'Daily check',
+          enabled: true,
+          dtstart: 1_760_000_000_000,
+          nextRunAt: nextRun
+        },
+        {
+          id: 'scheduled-never',
+          name: 'No next run',
+          enabled: true,
+          dtstart: 1_760_000_000_000,
+          nextRunAt: 0
+        },
+        {
+          id: 'event-only-recurring',
+          name: 'PR watcher',
+          enabled: true,
+          on: [{ id: 't3', source: 'github', event: 'pr_merged' }],
+          ...EVENT_ONLY_SCHEDULE,
+          nextRunAt: EVENT_ONLY_SCHEDULE.dtstart
+        },
+        {
+          id: 'disabled',
+          name: 'Paused reminder',
+          enabled: false,
+          once: { by: deadline }
+        }
+      ]
+    )
+    const view = (ref: string) =>
+      join.linkView({ itemUid: 'item', kind: 'automation', ref, addedEvent: 1 }, undefined)
+
+    expect(view('reminder')).toMatchObject({ active: true, wakesAt: deadline })
+    expect(view('event-with-by')).toMatchObject({ active: true, wakesAt: deadline })
+    expect(view('event-no-by')).toMatchObject({ active: true, wakesAt: 1_764_604_800_000 })
+    expect(view('expires-unrun')).not.toHaveProperty('wakesAt')
+    expect(view('scheduled')).toMatchObject({ active: true, wakesAt: nextRun })
+    expect(view('scheduled-never')).not.toHaveProperty('wakesAt')
+    expect(view('event-only-recurring')).not.toHaveProperty('wakesAt')
+    expect(view('disabled')).toEqual({
+      kind: 'automation',
+      ref: 'disabled',
+      name: 'Paused reminder',
+      active: false
+    })
   })
 })

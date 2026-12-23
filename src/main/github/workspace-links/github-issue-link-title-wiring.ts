@@ -9,9 +9,7 @@ import type { WorkspaceAttachment } from '../../../shared/worktree/types'
 import { getRepoRoutingConnectionId } from '../../../shared/execution-host/execution-host'
 import type { Store } from '../../persistence/loading-store/store'
 import { getLocalProjectGhExecOptions } from '../../workspaces/execution-host/project-runtime-git-options'
-import { getGitHubIssueLinkMetadata } from './github-issue-link-metadata'
 import { installGitHubIssueLinkTitleFill } from './github-issue-link-title-fill'
-import { readGitHubRepoUnlessWslStopped } from '../../ipc/source-control/github-repo-routing'
 
 const GITHUB_ISSUE_PATH = /^\/([^/]+)\/([^/]+)\/issues\/(\d+)$/
 
@@ -36,6 +34,7 @@ async function readGitHubIssueLinkTitle(
 ): Promise<string | null> {
   const connectionId = getRepoRoutingConnectionId(repo)
   const options = getLocalProjectGhExecOptions(store, repo)
+  const { getGitHubIssueLinkMetadata } = await import('./github-issue-link-metadata')
   if (link.url) {
     const url = new URL(link.url)
     const route = GITHUB_ISSUE_PATH.exec(url.pathname)
@@ -63,15 +62,18 @@ export function wireGitHubIssueLinkTitleFill(
   return installGitHubIssueLinkTitleFill({
     store,
     // Background reads never start a stopped WSL distro; the link just stays untitled.
-    readIssueTitle: (repo, link) =>
-      readGitHubRepoUnlessWslStopped(
+    readIssueTitle: async (repo, link) => {
+      const { readGitHubRepoUnlessWslStopped } =
+        await import('../../ipc/source-control/github-repo-routing')
+      return readGitHubRepoUnlessWslStopped(
         store,
         repo,
         () => readGitHubIssueLinkTitle(store, repo, link),
         {
           wake: false
         }
-      ),
+      )
+    },
     publish: ({ worktreeId, hostId, meta }) => {
       // Resolved rows embed metadata; refresh them so the next listing read agrees.
       runtime.invalidateResolvedWorktreeCache()

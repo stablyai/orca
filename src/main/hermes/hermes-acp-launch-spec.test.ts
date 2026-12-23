@@ -4,6 +4,8 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { structuredAgentRuntimeMetadata } from '../runtime/agent-session/installation/structured-agent-runtime-metadata'
 import { structuredAgentConfiguredArgs } from '../native-chat/agent-launch/structured-agent-configured-args'
+import { acpProcessEnvironment } from '../acp/launch/acp-launch-invocation'
+import { HERMES_LAUNCH_SPEC } from './hermes-acp-launch-spec'
 
 const unused = (): never => {
   throw new Error('unused')
@@ -28,6 +30,7 @@ describe('Hermes chat account home', () => {
 
   afterEach(async () => {
     vi.restoreAllMocks()
+    vi.unstubAllEnvs()
     if (originalHermesHome === undefined) {
       delete process.env.HERMES_HOME
     } else {
@@ -37,13 +40,17 @@ describe('Hermes chat account home', () => {
   })
 
   // The Arguments field, through the producer and services a chat start uses.
-  const resolvePath = async (args: string, home = root) => {
+  const resolvePath = async (
+    args: string,
+    home = root,
+    launchEnv: NodeJS.ProcessEnv = { HERMES_HOME: home }
+  ) => {
     const metadata = structuredAgentRuntimeMetadata('hermes')
     if (!metadata) {
       throw new Error('Hermes has no chat runtime')
     }
     const resolved = await metadata.resolveAccountHome(
-      { launchEnv: { HERMES_HOME: home }, location: null, purpose: 'launch', workspacePath: null },
+      { launchEnv, location: null, purpose: 'launch', workspacePath: null },
       {
         getClaudeConfigDirectory: unused,
         prepareCodexLaunchHome: unused,
@@ -83,6 +90,25 @@ describe('Hermes chat account home', () => {
     expect(await resolvePath('-p default', join(root, 'profiles', 'work'))).toBe(root)
   })
 
+  it('finds the Windows install from the host LOCALAPPDATA the settings overlay omits', async () => {
+    const originalPlatform = process.platform
+    const hostLocal = join(root, 'host', 'Local')
+    const overrideLocal = join(root, 'override', 'Local')
+    await mkdir(join(hostLocal, 'hermes'), { recursive: true })
+    await mkdir(join(overrideLocal, 'hermes'), { recursive: true })
+    vi.stubEnv('HERMES_HOME', undefined)
+    vi.stubEnv('LOCALAPPDATA', hostLocal)
+    Object.defineProperty(process, 'platform', { value: 'win32', configurable: true })
+    try {
+      expect(await resolvePath('', root, {})).toBe(join(hostLocal, 'hermes'))
+      expect(await resolvePath('', root, { LOCALAPPDATA: overrideLocal })).toBe(
+        join(overrideLocal, 'hermes')
+      )
+    } finally {
+      Object.defineProperty(process, 'platform', { value: originalPlatform, configurable: true })
+    }
+  })
+
   it('warns once per problem across repeated chat starts', async () => {
     const warn = vi.mocked(console.warn)
     for (const args of ['-p nowhere', '-p "Odd Name"', '-p default']) {
@@ -92,5 +118,21 @@ describe('Hermes chat account home', () => {
       }
       expect(warn).toHaveBeenCalledTimes(1)
     }
+  })
+
+  it('strips per-chat scratch variables from the spawned Hermes process environment', () => {
+    const processEnv = acpProcessEnvironment({
+      spec: HERMES_LAUNCH_SPEC,
+      env: {
+        HERMES_HOME: root,
+        ORCA_CHAT_SCRATCH_DIR: '/orca-data/chat-scratch/abc',
+        ORCA_CHAT_VISUALS_DIR: '/orca-data/native-chat-visuals/abc'
+      },
+      envToDelete: []
+    })
+    expect(processEnv.env.ORCA_CHAT_SCRATCH_DIR).toBeUndefined()
+    expect(processEnv.env.ORCA_CHAT_VISUALS_DIR).toBeUndefined()
+    expect(processEnv.envToDelete).toContain('ORCA_CHAT_SCRATCH_DIR')
+    expect(processEnv.envToDelete).toContain('ORCA_CHAT_VISUALS_DIR')
   })
 })

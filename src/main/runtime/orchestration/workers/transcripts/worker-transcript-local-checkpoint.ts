@@ -30,8 +30,8 @@ export async function readLocalTranscriptPathBoundaryCheckpoint(
     const handleAfter = localWorkerTranscriptSourceIdentity(await handle.stat({ bigint: true }))
     const pathAfter = await readLocalTranscriptSourceIdentity(filePath)
     return checkpoint &&
-      !workerTranscriptSourceChanged(sourceIdentity, handleAfter, offset) &&
-      !workerTranscriptSourceChanged(sourceIdentity, pathAfter, offset)
+      !workerTranscriptSourceChanged(sourceIdentity, handleAfter, offset, filePath) &&
+      !workerTranscriptSourceChanged(sourceIdentity, pathAfter, offset, filePath)
       ? checkpoint
       : null
   } finally {

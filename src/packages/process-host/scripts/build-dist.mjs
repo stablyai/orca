@@ -12,7 +12,7 @@ import {
 import { createRequire } from 'node:module'
 import { dirname, join, relative, resolve } from 'node:path'
 import { runProcess } from '@orca/process-host'
-import lockfile from 'proper-lockfile'
+import { lock } from '../../../shared/filesystem/file-lock.ts'
 
 const STAGING_PREFIX = '.dist-staging-'
 const LOCK_PATH = '.dist-build.lock'
@@ -141,7 +141,7 @@ export async function buildPackageDist(packageDir) {
   const lockfilePath = join(packageDir, LOCK_PATH)
   let compromised
   // Held across compile and sync so an older source snapshot cannot publish after a newer one.
-  const release = await lockfile.lock(packageDir, {
+  const release = await lock(packageDir, {
     lockfilePath,
     realpath: false,
     stale: LOCK_STALE_MS,
@@ -162,7 +162,7 @@ export async function buildPackageDist(packageDir) {
     assertLockHeld()
     return result
   } finally {
-    // proper-lockfile already untracks compromised locks; releasing one could affect its new owner.
+    // Compromised locks are already untracked; releasing one could affect its new owner.
     if (!compromised) {
       await release()
     }

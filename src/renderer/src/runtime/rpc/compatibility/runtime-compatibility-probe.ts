@@ -13,7 +13,7 @@ import {
 import { RUNTIME_IDLE_STOPPED_ERROR_CODE } from '../../../../../shared/remote-runtime/orcad-lifecycle/orcad-idle-stop-signal'
 import { waitForPromiseWithSignal } from '../../../../../shared/concurrency/abort-signal-reason'
 
-function isIdleStopRefusal(error: unknown): boolean {
+export function isIdleStopRefusal(error: unknown): boolean {
   return (
     typeof error === 'object' &&
     error !== null &&
@@ -31,8 +31,14 @@ export async function ensureRuntimeEnvironmentCompatible(
     admissionSignal?: AbortSignal
     /** The caller's own wake intent: the probe is what reaches an idle-stopped WSL host first. */
     wake?: boolean
+    /** The caller's own explicit act: the probe is also what first meets a host that is down. */
+    personAsked?: boolean
+    /** An automatic caller (a poll, a catalog load): its probe is tagged so too, and never wakes
+     *  a WSL host its machine stopped idle (E9). A person's call probes untagged. */
+    background?: boolean
   } = {}
 ): Promise<RuntimeStatus | null> {
+  const background = options.background === true
   const cached = getCachedRuntimeCompatibilityCheck(environmentId, options)
   if (cached) {
     try {
@@ -40,12 +46,16 @@ export async function ensureRuntimeEnvironmentCompatible(
       return cached.status
     } catch (error) {
       // A probe that met the idle stop proves nothing about compatibility; a wake probes afresh.
-      if (!options.wake || !isIdleStopRefusal(error)) {
+      // So does an automatic probe's refusal for a person's call: it was never allowed to wake.
+      if (!(options.wake && isIdleStopRefusal(error)) && !(cached.background && !background)) {
         throw error
       }
     }
   }
   const entry = compatibilityEntry()
+  if (background) {
+    entry.background = true
+  }
   const check = (async () => {
     const response = await callRuntimeEnvironmentWithRevision({
       environmentId,
@@ -53,7 +63,9 @@ export async function ensureRuntimeEnvironmentCompatible(
       params: undefined,
       timeoutMs: options.timeoutMs,
       expectedEnvironmentPairingRevision: options.expectedEnvironmentPairingRevision,
-      wake: options.wake
+      wake: options.wake,
+      personAsked: options.personAsked,
+      ...(background ? { background: true } : {})
     })
     const status = unwrapRuntimeRpcResult<RuntimeStatus>(
       response as RuntimeRpcResponse<RuntimeStatus>
@@ -88,7 +100,8 @@ export async function ensureRuntimeEnvironmentCompatible(
 
 export async function getRuntimeEnvironmentStatus(
   environmentId: string,
-  timeoutMs?: number
+  timeoutMs?: number,
+  wake?: boolean
 ): Promise<RuntimeStatus> {
   const trimmed = environmentId.trim()
   const entry = compatibilityEntry()
@@ -97,7 +110,9 @@ export async function getRuntimeEnvironmentStatus(
     const response = await window.api.runtimeEnvironments.call({
       selector: trimmed,
       method: 'status.get',
-      timeoutMs
+      timeoutMs,
+      // Only an explicit act passes `wake` here.
+      ...(wake ? { wake, personAsked: true } : {})
     })
     const status = unwrapRuntimeRpcResult<RuntimeStatus>(
       response as RuntimeRpcResponse<RuntimeStatus>
