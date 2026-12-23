@@ -69,6 +69,10 @@ export function classifyRuntimeLongPoll(request: RpcRequest): RuntimeLongPollCla
   if (request.method === 'terminal.wait') {
     return 'wait'
   }
+  // Holds up to 20 s for the sign-in's next change.
+  if (request.method === 'accounts.antigravityChatSignInWait') {
+    return 'wait'
+  }
   if (request.method === 'agent.wait') {
     return 'agent-wait'
   }
