@@ -145,7 +145,7 @@ it('wakes GitHub for an entry into the GitLab the page hides, after the GitLab h
     activeGitlabFilter: 'opened',
     gitlabMRInvolvement: null,
     appliedGitlabSearch: '',
-    gitlabRefreshNonce: 0,
+    gitlabReloads: { user: 0, itemsChanged: 0 },
     gitlabListQueryKey: null,
     unreachableTaskSourceHostIds: new Set(),
     unreachableTaskSourceHostKey: ''
