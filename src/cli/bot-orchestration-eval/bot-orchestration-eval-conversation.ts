@@ -6,7 +6,12 @@ import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promi
 import { tmpdir } from 'node:os'
 import { isAbsolute, join } from 'node:path'
 import { runProcess } from '@orca/process-host'
-import { BOT_FIRST_RUN_RULES, botRulesBlock, buildBotPreamble } from '../../main/bots/bot-preamble'
+import {
+  BOT_FIRST_RUN_RULES,
+  botRulesBlock,
+  buildBotPreamble,
+  installBotArtifactSharingReader
+} from '../../main/bots/bot-preamble'
 import { formatBotRulesUpdate } from '../../shared/bots/bot-rules-update-text'
 import { botConnectedChatApps } from '../../shared/connectors/chat-app-registry'
 import { parseClaude, parseCodex } from './bot-orchestration-eval-agent-stream'
@@ -199,6 +204,7 @@ export async function runBotThread(input: {
         break
       }
       const chatApps = current.bots[0] ? botConnectedChatApps(current.bots[0]) : []
+      installBotArtifactSharingReader(() => current.artifactSharing === 'on')
       const rulesBlock = botRulesBlock(input.agent, null, chatApps)
       const preamble =
         sessionId && launchedPreamble

@@ -11,7 +11,7 @@ import type { Bot } from '../../shared/bot-types'
 import type { BotRequestAsker } from '../../shared/bots/bot-acts-for'
 import type { LinearRun } from './bot-automation-eval-linear'
 import type { BotWorkPullRequest } from '../../shared/bots/bot-work-pull-request'
-import { buildBotPreamble } from '../../main/bots/bot-preamble'
+import { buildBotPreamble, installBotArtifactSharingReader } from '../../main/bots/bot-preamble'
 import { botConnectedChatApps } from '../../shared/connectors/chat-app-registry'
 import { writeOwnerToolShims } from './bot-automation-eval-owner-tools'
 import type { StandInMessage } from '../bot-orchestration-eval/bot-orchestration-eval-mail'
@@ -325,6 +325,7 @@ export async function runBotTurn(input: {
     }
     await writeFile(join(evalFolder(home), 'state.json'), JSON.stringify(state))
     await writeFile(join(evalFolder(home), 'log.jsonl'), '')
+    installBotArtifactSharingReader(() => state.artifactSharing === 'on')
     const preamble = buildBotPreamble({
       name: EVAL_BOT.name,
       agent: input.agent,

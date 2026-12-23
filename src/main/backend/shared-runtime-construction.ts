@@ -16,6 +16,7 @@ import {
 import { ArtifactCloudService } from '../artifacts/artifact-cloud-service'
 import { SkillCloudService } from '../skills/cloud/skill-cloud-package-service'
 import { isArtifactSharingEnabled } from '../../shared/artifacts/artifact-sharing-gate'
+import { installBotArtifactSharingReader } from '../bots/bot-preamble'
 import type { GlobalSettings } from '../../shared/settings/global-settings-types'
 import { skillPackageDownloadOrigins } from '../skills/runtime-transfer/skill-package-download-origins'
 import type {
@@ -183,13 +184,13 @@ export function configureSharedCloudServices(
   options: { userDataPath: string; isPackaged: boolean; getSettings: () => GlobalSettings }
 ): void {
   const { userDataPath, isPackaged, getSettings } = options
+  const artifactSharingEnabled = (): boolean => isArtifactSharingEnabled(getSettings())
   runtime.setArtifactService(
-    new ArtifactCloudService(
-      userDataPath,
-      () => isArtifactSharingEnabled(getSettings()),
-      () => runtime.publishingServerName()
+    new ArtifactCloudService(userDataPath, artifactSharingEnabled, () =>
+      runtime.publishingServerName()
     )
   )
+  installBotArtifactSharingReader(artifactSharingEnabled)
   runtime.setSkillCloudService(
     new SkillCloudService(userDataPath, () => runtime.publishingServerName())
   )
