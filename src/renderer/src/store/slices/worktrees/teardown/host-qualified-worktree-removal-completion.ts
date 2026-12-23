@@ -138,10 +138,7 @@ export function captureRemovalCheckout(
   // A new checkout can take this host and path during any teardown wait.
   let replaced = false
   const replacement = () => {
-    if (!instanceId) {
-      return undefined
-    }
-    const row = currentRow()
+    const row = instanceId ? currentRow() : undefined
     const current = row?.instanceId ?? row?.identity?.instanceId
     return current && current !== instanceId ? row : undefined
   }
@@ -224,10 +221,8 @@ export async function completeRemovalBranch(args: {
   if (autoDeleted) {
     return undefined
   }
-  if (!args.canDelete()) {
-    if (cleanup) {
-      forgetPreservedBranchCleanup(cleanup)
-    }
+  if (cleanup && !args.canDelete()) {
+    forgetPreservedBranchCleanup(cleanup)
     return { ...preservedBranch, ...branchCleanupOptions, head: undefined }
   }
   return { ...preservedBranch, ...branchCleanupOptions }

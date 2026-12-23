@@ -34728,13 +34728,8 @@
       "lookNowPaused": "Включите бота, чтобы он осмотрелся.",
       "lookNowFailed": "Не удалось начать осмотр. Повторите попытку.",
       "startFailed": "Этого предложения больше нет в списке.",
-      "newSuggestions_one": "{{count}} новое предложение · нажмите, чтобы посмотреть",
-      "newSuggestions_other": "{{count}} нового предложения · нажмите, чтобы посмотреть",
-      "newSuggestions_few": "{{count}} новых предложения · нажмите, чтобы посмотреть",
-      "newSuggestions_many": "{{count}} новых предложений · нажмите, чтобы посмотреть",
       "lookingShort": "Осматривается",
-      "newCount": "Новых: {{count}}",
-      "newSuggestions": "Новых предложений: {{count}} · нажмите, чтобы посмотреть"
+      "newCount": "Новых: {{count}}"
     },
     "webhooks": {
       "hookCount": "Хуков: {{count}}",

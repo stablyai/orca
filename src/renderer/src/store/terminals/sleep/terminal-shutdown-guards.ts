@@ -231,20 +231,18 @@ export function createTerminalShutdownGuardController({
     const byId = Map.groupBy(rows ?? [], (tab) => tab.id)
     for (const id of new Set(tabs.map((tab) => tab.id))) {
       const group = byId.get(id)
-      if (
-        terminalTabHasOwnerOutside(state.tabsByWorktree, id, worktreeId) ||
-        (replaced && !group?.every(owns))
-      ) {
-        continue
-      }
-      const layout = layouts.get(id)
+      const owned = group?.every(owns)
+      // Clear captured rows independently of shared maps that now belong to a successor.
+      const protectedMaps =
+        terminalTabHasOwnerOutside(state.tabsByWorktree, id, worktreeId) || (replaced && !owned)
+      const layout = !protectedMaps && layouts.get(id)
       if (layout) {
         layouts.set(id, releaseTerminalLayoutPtyIds(layout, stopped))
       }
-      const ids = ptys.get(id) ?? []
+      const ids = protectedMaps ? [] : (ptys.get(id) ?? [])
       const kept = ids.filter((pty) => !stopped.has(pty))
       const fallback = kept.at(-1) ?? null
-      const relay = state.lastKnownRelayPtyIdByTabId[id]
+      const relay = !protectedMaps && state.lastKnownRelayPtyIdByTabId[id]
       if (relay && stopped.has(relay)) {
         relays.push([id, fallback])
       }
@@ -254,12 +252,15 @@ export function createTerminalShutdownGuardController({
       } else if (removed) {
         ptys.delete(id)
       }
+      const primary = owned
+        ? fallback
+        : (kept.findLast((pty) => notices?.has(pty) && captured(pty)) ?? null)
       const live = new Set(kept)
       for (const tab of group ?? []) {
         if (!owns(tab) || (!removed && !(tab.ptyId && stopped.has(tab.ptyId)))) {
           continue
         }
-        const ptyId = tab.ptyId && live.has(tab.ptyId) ? tab.ptyId : fallback
+        const ptyId = tab.ptyId && live.has(tab.ptyId) ? tab.ptyId : primary
         const pending = getPendingActivationSpawnCount(tab.pendingActivationSpawn) - removed
         const pendingActivationSpawn = pending > 1 ? pending : pending === 1 || undefined
         if (tab.ptyId !== ptyId || pendingActivationSpawn !== tab.pendingActivationSpawn) {
