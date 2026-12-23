@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   buildPackageSubpathCandidates,
   clearPackageSubpathImportsCache,
+  loadNearestPackageSubpathImports,
   parsePackageSubpathImportsJson
 } from './package-subpath-imports-resolver'
 import {
@@ -63,12 +64,13 @@ describe('package.json #subpath imports resolution', () => {
       'packages/web/src/utils/$&route.js'
     )
 
-    // Nested `null` exclusions, unreachable keys after `default: null`, external targets, trailing-slash prefix mappings, and empty wildcard captures.
+    // Nested `null` exclusions, null-only arrays, array fallbacks after `null`, unreachable keys after `default: null`, external targets, trailing-slash prefix mappings, and empty wildcard captures.
     const edgeConfig = parsePackageSubpathImportsJson(
       JSON.stringify({
         imports: {
           '#*': './src/*.ts',
-          '#blocked-arr': [null, './src/nope.ts'],
+          '#blocked-arr': [null],
+          '#null-array-fallback': [null, './src/fallback.ts'],
           '#blocked-cond': { default: null, import: './src/unreachable.ts' },
           '#blocked-import': { import: null, default: './src/fallback.ts' },
           '#browser-null-node': { browser: null, default: './src/node-only.ts' },
@@ -80,6 +82,9 @@ describe('package.json #subpath imports resolution', () => {
       'packages/web'
     )
     expect(buildPackageSubpathCandidates('#blocked-arr', edgeConfig)).toEqual([])
+    expect(buildPackageSubpathCandidates('#null-array-fallback', edgeConfig)[0]).toBe(
+      'packages/web/src/fallback.ts'
+    )
     expect(buildPackageSubpathCandidates('#blocked-cond', edgeConfig)).toEqual([])
     expect(buildPackageSubpathCandidates('#blocked-import', edgeConfig)).toEqual([])
     expect(buildPackageSubpathCandidates('#browser-null-node', edgeConfig)[0]).toBe(
@@ -96,6 +101,36 @@ describe('package.json #subpath imports resolution', () => {
     expect(buildPackageSubpathCandidates('#dir/', edgeConfig)).toContain(
       'packages/web/src/dir/index.ts'
     )
+  })
+
+  it('resolves package.json #imports saved with a UTF-8 BOM', async () => {
+    const files: Record<string, string> = {
+      '/repo/package.json': `\uFEFF${JSON.stringify({ imports: { '#lib/*': './src/lib/*.ts' } })}`,
+      '/repo/src/lib/format.ts':
+        'export function formatLabel(value: string) { return value.trim() }\n'
+    }
+    const host: DefinitionSearchHost = {
+      searchFiles: vi.fn(async () => ({ files: [], totalMatches: 0, truncated: false })),
+      readFile: async (p) => (files[p] ? { content: files[p] } : null),
+      pathsExist: async (paths) => paths.map((p) => p in files)
+    }
+    const source = `import { formatLabel } from '#lib/format'\nformatLabel('x')\n`
+    const targets = await resolveSymbolDefinitions(
+      {
+        worktreePath: '/repo',
+        filePath: '/repo/src/app.ts',
+        relativePath: 'src/app.ts',
+        languageId: 'typescript',
+        sourceText: source,
+        lineText: `formatLabel('x')`,
+        lineNumber: 2,
+        column: 2,
+        symbolName: 'formatLabel',
+        disableWorkspaceSearch: true
+      },
+      host
+    )
+    expect(targets.map((t) => `${t.relativePath}:${t.line}`)).toEqual(['src/lib/format.ts:1'])
   })
 
   it('does not fall back to tsconfig.json paths when package.json explicitly excludes a subpath with null', async () => {
@@ -294,5 +329,34 @@ describe('package.json #subpath imports resolution', () => {
     expect(await resolveAt(`import { legacy } from '#legacy'`)).toEqual(['src/legacy.ts'])
     // The import target is missing on disk, so navigation falls back to the require target.
     expect(await resolveAt(`import { unbuilt } from '#unbuilt'`)).toEqual(['src/unbuilt.ts'])
+  })
+
+  it('retries after a transient package.json stat or read failure instead of caching the miss', async () => {
+    const files: Record<string, string> = {
+      '/repo/package.json': JSON.stringify({ imports: { '#lib/*': './src/lib/*.ts' } })
+    }
+    let failStat = true
+    let failRead = true
+    const pathsExist = async (paths: string[]) => {
+      if (failStat) {
+        failStat = false
+        throw new Error('transient stat error')
+      }
+      return paths.map((p) => p in files)
+    }
+    const readFile = async (p: string) => {
+      if (failRead) {
+        failRead = false
+        throw new Error('transient read error')
+      }
+      return files[p] ? { content: files[p] } : null
+    }
+    const load = () => loadNearestPackageSubpathImports('/repo', 'src/app.ts', pathsExist, readFile)
+
+    expect(await load()).toBeNull()
+    expect(await load()).toBeNull()
+    const recovered = await load()
+    expect(recovered?.pkgDirRel).toBe('')
+    expect(buildPackageSubpathCandidates('#lib/format', recovered!)[0]).toBe('src/lib/format.ts')
   })
 })

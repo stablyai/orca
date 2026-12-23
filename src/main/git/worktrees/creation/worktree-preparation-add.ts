@@ -83,7 +83,16 @@ export async function addLockedWorktreePreparation(
         options.signal?.throwIfAborted()
         try {
           await gitExecFileAsync(
-            ['worktree', 'add', '--detach', '--no-checkout', ...lockArgs, worktreePath, baseRef],
+            [
+              'worktree',
+              'add',
+              '--detach',
+              '--no-checkout',
+              ...lockArgs,
+              '--',
+              worktreePath,
+              baseRef
+            ],
             {
               ...gitExecOptions(repoPath, options),
               observeChildTermination: (terminated, writes) => {

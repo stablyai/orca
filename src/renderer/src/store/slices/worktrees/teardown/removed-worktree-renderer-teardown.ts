@@ -4,7 +4,10 @@ import type { WorktreeSliceGet, WorktreeSliceSet } from '../listing/worktree-sli
 import type { WorktreeCatalogVersion } from '../../../../../../shared/worktree/catalog/catalog-version'
 import { getRepoIdFromWorktreeId } from '../../../../../../shared/worktree/id'
 import { appliedWorktreeCatalogVersionPatch } from '../listing/worktree-catalog-version-state'
-import { cleanupEphemeralVmRuntimesForDeleted } from '@/runtime/ephemeral-vm/ephemeral-vm-runtime-cleanup'
+import {
+  cleanupEphemeralVmRuntimesForDeleted,
+  type PairedWorkspaceVmCleanup
+} from '@/runtime/ephemeral-vm/ephemeral-vm-runtime-cleanup'
 import { forgetAgentStartupDeliveriesForTabs } from '@/lib/agent-session/launch/startup/agent-startup-delivery-guards'
 import { forgetForegroundTerminalTabs } from '@/components/terminal-pane/parking/retention/foreground-terminal-tabs'
 import { forgetNativeChatCliForkOriginsForWorktree } from '@/lib/agent-session/resume/cli-fork/native-chat-cli-fork-origins'
@@ -29,11 +32,29 @@ export async function tearDownRemovedWorktreeRendererState(args: {
   hostId: ExecutionHostId | undefined
   requiredExecutionHostId: ExecutionHostId | null
   beforeRemoval: WorktreeStateBeforeRemoval
+  paired?: PairedWorkspaceVmCleanup
   /** The catalog the host's removal produced, when the host stamps it. */
   catalogVersion?: WorktreeCatalogVersion
   confirmedDiscards?: ConfirmedUnsavedDiscards
 }): Promise<void> {
   const { set, get, worktreeId, hostId, requiredExecutionHostId, beforeRemoval } = args
+  const cleanupVm = () =>
+    cleanupEphemeralVmRuntimesForDeleted(
+      requiredExecutionHostId
+        ? {
+            paired: args.paired,
+            hostScopedWorkspaces: [
+              { workspaceId: worktreeId, executionHostId: requiredExecutionHostId }
+            ]
+          }
+        : { workspaceIds: [worktreeId] }
+    )
+  const current = () => args.paired?.pairingRevision() !== null
+  const finishDetached = async () =>
+    purgeOrphanedRuntimeSshProjects(get, (await cleanupVm()).destroyedSshTargetIds)
+  if (!current()) {
+    return finishDetached()
+  }
   // Record removal version before await so earlier listings cannot restore its row.
   if (hostId && args.catalogVersion) {
     const catalogVersion = args.catalogVersion
@@ -62,6 +83,9 @@ export async function tearDownRemovedWorktreeRendererState(args: {
   await Promise.resolve(
     get().shutdownWorktreeBrowsers(worktreeId, { preserveWorktreeSelection: true })
   )
+  if (!current()) {
+    return finishDetached()
+  }
   // Why here too: an SSH or paired workspace's pages use this desktop's profile, which that host's removal never reaches.
   void get().deleteManagedBrowserSessionProfile({ kind: 'worktree', id: worktreeId })
   await get().shutdownWorktreeTerminals(worktreeId, {
@@ -70,15 +94,10 @@ export async function tearDownRemovedWorktreeRendererState(args: {
     backendOwnsPtyTeardown: true
   })
   // Why: dispose the SSH relay AFTER terminal teardown so a still-mounted pane can't hit a gone relay and toast "SSH not active".
-  const runtimeCleanup = await cleanupEphemeralVmRuntimesForDeleted(
-    requiredExecutionHostId
-      ? {
-          hostScopedWorkspaces: [
-            { workspaceId: worktreeId, executionHostId: requiredExecutionHostId }
-          ]
-        }
-      : { workspaceIds: [worktreeId] }
-  )
+  const runtimeCleanup = await cleanupVm()
+  if (!current()) {
+    return purgeOrphanedRuntimeSshProjects(get, runtimeCleanup.destroyedSshTargetIds)
+  }
   const tabs = get().tabsByWorktree[worktreeId] ?? []
   const tabIds = new Set(tabs.map((t) => t.id))
 
@@ -105,6 +124,9 @@ export async function tearDownRemovedWorktreeRendererState(args: {
   retireRemovedWorktreeTerminalNotices(beforeRemoval.terminalNotices)
   // Purge destroyed-target projects after row removal so selection clears with the row, not earlier.
   await purgeOrphanedRuntimeSshProjects(get, runtimeCleanup.destroyedSshTargetIds)
+  if (!current()) {
+    return
+  }
   get().removeWorkspaceSpaceWorktrees?.(
     hostId ? [{ id: worktreeId, executionHostId: hostId }] : [worktreeId]
   )

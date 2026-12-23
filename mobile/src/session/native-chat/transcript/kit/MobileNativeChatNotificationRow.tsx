@@ -1,0 +1,169 @@
+// Something that happened, as one quiet line: who or what, a few words, and when. A worker's mail, an
+// automation's run, another bot's answer and a finished card all read the same; a tap opens the rest.
+import type { ReactNode } from 'react'
+import { Pressable, Text, View } from 'react-native'
+import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
+import { feedback, pressedStyle, radii, spacing } from '../../../../theme/mobile-theme'
+import {
+  chatMetaType,
+  chatRowType,
+  TRANSCRIPT_GLYPH_SLOT,
+  TRANSCRIPT_TEXT_INDENT,
+  TURN_LINE_HEIGHT,
+  turnLineHit
+} from '../messages/mobile-native-chat-message-styles'
+import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
+
+export type MobileNativeChatNotificationRowProps = {
+  /** A logo, a face or a glyph at NOTIFICATION_MARK size, in the glyph slot. */
+  leading: ReactNode
+  /** How many messages the row stands for, as a badge on the glyph; 1 or less draws none. */
+  count?: number
+  title: string
+  preview?: string | null
+  /** What went wrong in it, after the preview: the only colour a line has besides its glyph. */
+  warning?: string | null
+  /** A time, or a state where the time goes ("Not taken yet"). */
+  trailing?: string | null
+  /** The line's one fix, where the time goes. */
+  action?: { label: string; onPress: () => void } | null
+  /** Not taken yet, or waiting: the row is quieter. */
+  dimmed?: boolean
+  /** A whole sentence that wraps, rather than a line cut to fit. */
+  wraps?: boolean
+  onPress?: () => void
+  /** Only beside `onPress`: a row with a long press alone would have no way in by keyboard. */
+  onLongPress?: () => void
+  accessibilityLabel?: string
+  fontScale: number
+  testID?: string
+}
+
+export function MobileNativeChatNotificationRow({
+  leading,
+  count = 0,
+  title,
+  preview,
+  warning,
+  trailing,
+  action,
+  dimmed = false,
+  wraps = false,
+  onPress,
+  onLongPress,
+  accessibilityLabel,
+  fontScale,
+  testID
+}: MobileNativeChatNotificationRowProps): React.JSX.Element {
+  const styles = useThemedStyles(stylesSheet)
+  const t = useMobileTranslation()
+  return (
+    <View style={styles.line} testID={testID}>
+      <Pressable
+        accessibilityRole={onPress ? 'button' : undefined}
+        accessibilityLabel={
+          accessibilityLabel ??
+          [title, count > 1 ? String(count) : null, preview, warning, trailing]
+            .filter(Boolean)
+            .join(', ')
+        }
+        disabled={!onPress}
+        onPress={onPress}
+        onLongPress={onLongPress}
+        accessibilityActions={
+          onPress && onLongPress
+            ? [{ name: 'longpress', label: t('chat.message.moreActions', 'More actions') }]
+            : undefined
+        }
+        onAccessibilityAction={(event) => {
+          if (event.nativeEvent.actionName === 'longpress') {
+            onLongPress?.()
+          }
+        }}
+        style={({ pressed }) => [
+          styles.row,
+          wraps && styles.wrapping,
+          dimmed && styles.dimmed,
+          pressed && onPress && pressedStyle
+        ]}
+      >
+        <View style={[styles.glyph, wraps && { height: chatRowType(fontScale).lineHeight }]}>
+          {leading}
+          {count > 1 ? (
+            <View style={styles.badge}>
+              <Text style={styles.badgeText}>{count > 99 ? '99+' : count}</Text>
+            </View>
+          ) : null}
+        </View>
+        <Text numberOfLines={wraps ? 3 : 1} style={[styles.words, chatRowType(fontScale)]}>
+          <Text style={styles.title}>{title}</Text>
+          {preview ? `${WORD_GAP}${preview}` : null}
+          {warning ? (
+            <>
+              {' · '}
+              <Text style={styles.warning}>{warning}</Text>
+            </>
+          ) : null}
+        </Text>
+        {trailing ? (
+          <Text style={[styles.trailing, chatMetaType(fontScale)]}>{trailing}</Text>
+        ) : null}
+      </Pressable>
+      {action ? (
+        <Pressable
+          accessibilityRole="button"
+          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+          onPress={action.onPress}
+          style={({ pressed }) => pressed && pressedStyle}
+        >
+          <Text style={[styles.action, chatMetaType(fontScale)]}>{action.label}</Text>
+        </Pressable>
+      ) : null}
+    </View>
+  )
+}
+
+/** Between a name and the quiet words after it: a page collapses plain spaces to one. */
+export const WORD_GAP = '\u00a0 '
+
+/** What a row's leading logo, face or glyph is drawn at, inside the transcript's glyph slot. */
+export const NOTIFICATION_MARK = 16
+
+const stylesSheet = themedStyleSheet((colors) => ({
+  line: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
+  row: {
+    flex: 1,
+    minWidth: 0,
+    flexDirection: 'row',
+    alignItems: 'center',
+    // The words start on the transcript's text column, as every other row's do.
+    gap: TRANSCRIPT_TEXT_INDENT - TRANSCRIPT_GLYPH_SLOT,
+    ...turnLineHit
+  },
+  wrapping: {
+    alignItems: 'flex-start',
+    minHeight: TURN_LINE_HEIGHT,
+    marginVertical: 0,
+    paddingVertical: spacing.xsm
+  },
+  dimmed: { opacity: feedback.pressedOpacity },
+  glyph: { width: TRANSCRIPT_GLYPH_SLOT, alignItems: 'center', justifyContent: 'center' },
+  badge: {
+    position: 'absolute',
+    right: -8,
+    bottom: -3,
+    minWidth: 14,
+    height: 14,
+    paddingHorizontal: 3,
+    borderRadius: radii.pill,
+    backgroundColor: colors.textSecondary,
+    alignItems: 'center',
+    justifyContent: 'center'
+  },
+  badgeText: { color: colors.bgBase, fontSize: 9, lineHeight: 14, fontWeight: '700' },
+  words: { flex: 1, minWidth: 0, color: colors.textMuted },
+  title: { color: colors.chatForegroundStrong },
+  warning: { color: colors.statusAmberText },
+  trailing: { color: colors.textMuted, fontVariant: ['tabular-nums'] },
+  action: { color: colors.textPrimary, fontWeight: '500' }
+}))

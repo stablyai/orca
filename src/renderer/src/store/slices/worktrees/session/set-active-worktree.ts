@@ -1,3 +1,4 @@
+import { projectSnapshot } from '@/store/chunked-snapshot'
 import { cancelActiveWorktreeRemoval } from '@/store/workspaces/selection/active-worktree-deselection-intent'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
 import { projectWorktreeTabModelReconciliation } from '../../tabs/tabs-reconciliation'
@@ -126,7 +127,9 @@ export function createSetActiveWorktree(
     }
     let shouldPrepareTerminalTabs = false
     set((current) => {
-      const transitioned = stateTransition ? { ...current, ...stateTransition.patch } : current
+      const transitioned = stateTransition
+        ? projectSnapshot(current, stateTransition.patch)
+        : current
       const reconciliation = worktreeId
         ? projectWorktreeTabModelReconciliation(transitioned, worktreeId)
         : null
@@ -135,7 +138,7 @@ export function createSetActiveWorktree(
       )
       const s =
         reconciliation && reconciliationChanged
-          ? { ...transitioned, ...reconciliation.patch }
+          ? projectSnapshot(transitioned, reconciliation.patch)
           : transitioned
       const reconciledActiveTabId = reconciliation?.activeRenderableTabId ?? null
       if (!worktreeId) {

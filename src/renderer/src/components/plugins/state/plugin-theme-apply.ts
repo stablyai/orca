@@ -1,3 +1,5 @@
+// @protected-copy scope=file
+// Why: its Now using / Switch back keys are reused by the language-pack Try it toast.
 import { translate } from '@/i18n/i18n'
 import { resolveDocumentTheme } from '@/app-shell/appearance/document-theme'
 import { pluginAppThemeSlotUpdate } from '../../../../../shared/plugins/appearance/plugin-theme-settings'
@@ -27,6 +29,20 @@ export function isPluginAppThemeSelected(
   return (
     (theme.base === 'dark' ? settings.pluginAppThemeDark : settings.pluginAppThemeLight) ===
     theme.id
+  )
+}
+
+export function pluginTerminalFor(
+  theme: PluginThemeRegistration,
+  terminals: readonly PluginTerminalThemeRegistration[]
+): PluginTerminalThemeRegistration | null {
+  const own = terminals.filter(
+    (terminal) =>
+      terminal.pluginKey === theme.pluginKey &&
+      (terminal.mode === theme.base || terminal.mode === 'unknown')
+  )
+  return (
+    own.find((terminal) => terminal.label === theme.label) ?? (own.length === 1 ? own[0] : null)
   )
 }
 

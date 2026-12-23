@@ -29,7 +29,8 @@ import {
   retireJournalDomainEditHolds
 } from './journal-domain-edit-leases'
 import { readJournalDomainTurnScope } from './journal-domain-turn-scope'
-import { writeJournalDomainQueueReopenMark } from './journal-domain-queue-pauses'
+import * as pauses from './journal-domain-queue-pauses'
+import { writeJournalDomainReopenFloor } from './journal-domain-queue-reopen-mark'
 import { appendJournalSqlEvent } from './journal-sql-event-tail'
 import { advanceJournalDomainSubmissionRevision } from './journal-domain-submission-revision'
 import {
@@ -108,11 +109,7 @@ export function applyJournalDomainSubmission(
   const floor = facts.reopenFloor
   if (floor?.epoch === target.epoch) {
     const sequence = initial.sequence + 1
-    // Each standing floor is written with its own cause: a close part waits for the person.
-    writeJournalDomainQueueReopenMark(db, target, sequence, floor.sequence, 'restart')
-    if (floor.held) {
-      writeJournalDomainQueueReopenMark(db, target, sequence, floor.held, 'close')
-    }
+    writeJournalDomainReopenFloor(db, target, sequence, floor)
     appendJournalSqlEvent(
       db,
       target,
@@ -129,6 +126,7 @@ export function applyJournalDomainSubmission(
     })
   }
   const sequence = initial.sequence + result.coordinates.length + 1
+  pauses.protectDraftsOnMailRelease(db, target, sequence, facts, input.body.from)
   const cursor = { epoch: target.epoch, sequence }
   const familyId = operation.consume?.messageId ?? input.queuedMessageId
   const options = readAgentSessionExecutionOptions(input.options)

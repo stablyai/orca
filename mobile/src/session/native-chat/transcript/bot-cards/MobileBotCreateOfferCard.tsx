@@ -1,6 +1,7 @@
 // The card a bot shows with `orca bot create --offer`: a new bot it proposes. Nothing is made until
 // the owner presses Create bot (or creates from Edit); the card then reads Created, from the bots there are.
 import { useEffect, useMemo, useState } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 import { recomputeOn } from '../../../../hooks/recompute-on'
 import { Text, View } from 'react-native'
 import { Check, ChevronDown, ChevronUp } from 'lucide-react-native'
@@ -154,6 +155,7 @@ function MobileSameHostBotOfferCard({
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
+  const queryClient = useQueryClient()
   const say = mobileBotCreateOfferSay(t)
   const host = useMobileBotCardHost()
   const client = host?.client ?? null
@@ -234,7 +236,9 @@ function MobileSameHostBotOfferCard({
         client,
         proposalCreateParams(proposal, agent, { templatePackages: takesTemplates, fromOffer })
       )
-      .then((response) => publishHostBot(host.hostKey, botCreate.interpret(response).bot))
+      .then((response) =>
+        publishHostBot(host.hostKey, botCreate.interpret(response).bot, queryClient)
+      )
       .catch(fail)
       .finally(() => setBusy(false))
   }

@@ -5,13 +5,19 @@ import {
   accessRequestPerson
 } from '../../../src/shared/bots/bot-access-request'
 import type { ConnectorAccessRequest } from '../../../src/shared/connector-bot-access-contract'
-import { botAccessGrantFacts } from '../../../src/shared/bots/bot-access-grant'
+import {
+  botAccessApproval,
+  botAccessGrantFacts,
+  botAccessScope,
+  botAccessTitleId
+} from '../../../src/shared/bots/bot-access-grant'
 import { CONNECTOR_SOURCE_NAMES } from '../../../src/shared/connectors/external-conversation-link'
 import type { HostStatusReply } from '../transport/hosts/host-status-reply-schema'
 import { normalizeMachineName } from '../../../src/shared/remote-runtime/host-metadata/machine-name'
 import type { AgentChatPermissionMode } from '../../../src/shared/agent-launch/permissions/agent-chat-permission-mode'
 import {
   botAccessConfirm,
+  CONNECTOR_CONFIRM_COPY,
   botStartingPermission,
   type BotAccessConfirmRow,
   type BotAccessConnector
@@ -32,10 +38,14 @@ export type PhoneAccessBot = {
   google?: boolean
 }
 
-export function phoneAccessHost(status: HostStatusReply | undefined): BotAccessHost {
+/** `shownAs`: how the screen names it, for a computer reached through another, whose status isn't kept. */
+export function phoneAccessHost(
+  status: HostStatusReply | undefined,
+  shownAs?: string
+): BotAccessHost {
   return {
     kind: 'unknown',
-    name: normalizeMachineName(status?.machineName) || null
+    name: normalizeMachineName(status?.machineName) || shownAs || null
   }
 }
 
@@ -72,9 +82,20 @@ export type AccessDecisionRow = {
 /** Who would get access, from where: a request's asker, or the people picked to add. */
 export type PhoneAccessGrant = {
   /** identity: who the connector says they are, when asked from a request. */
-  people: readonly { id: string; name: string; identity?: string }[]
+  people: readonly {
+    id: string
+    name: string
+    identity?: string
+    app?: true
+    role?: true
+    group?: true
+  }[]
+  /** What the connector goes by there, e.g. Feishu for a Lark app of that region. */
+  service?: string
   connector: BotAccessConnector
   workspace: string | null
+  /** A person already on the list, or a teammate, can approve too. */
+  invited?: boolean
 }
 
 export function accessRequestGrant(request: ConnectorAccessRequest): PhoneAccessGrant {
@@ -106,8 +127,10 @@ export function accessDecisionCopy(
   warning: string
   tone: 'high' | 'medium'
   rows: AccessDecisionRow[]
+  /** Who a role or group lets in; null for people. */
+  scope: string | null
 } {
-  const connector = CONNECTOR_SOURCE_NAMES[grant.connector]
+  const connector = grant.service ?? CONNECTOR_SOURCE_NAMES[grant.connector]
   const { person, firstName, names, count, identity } = botAccessGrantFacts({
     botName: bot.name,
     people: grant.people,
@@ -117,7 +140,8 @@ export function accessDecisionCopy(
   // Without a handle, the full name, since the title shows only the first.
   const who = person
     ? identity || (person !== firstName ? person : '')
-    : mobileBotAccessNames(names, intlLocale)
+    : mobileBotAccessNames(t, names, intlLocale)
+  const scope = botAccessScope(grant.people)
   const { tone, rows } = botAccessConfirm({
     permission: botStartingPermission(bot, null),
     connector: grant.connector,
@@ -125,9 +149,19 @@ export function accessDecisionCopy(
     google: bot.google === true
   })
   return {
-    title: firstName
-      ? mobileBotAccessCopy(t, 'titleOne', { person: firstName, name: bot.name })
-      : mobileBotAccessCopy(t, 'titleMany', { count, name: bot.name }),
+    title: mobileBotAccessCopy(t, botAccessTitleId(grant.people), {
+      person: firstName ?? '',
+      count,
+      name: bot.name
+    }),
+    scope: scope
+      ? mobileBotAccessCopy(t, scope.id, {
+          roles: mobileBotAccessNames(t, scope.names, intlLocale),
+          groups: mobileBotAccessNames(t, scope.names, intlLocale),
+          server: grant.workspace ?? connector,
+          name: bot.name
+        })
+      : null,
     // Its own line for several people: "they" inside the one-person line doesn't translate.
     whatTheyCanDo: firstName
       ? mobileBotAccessCopy(t, 'whatTheyCanDo', { person: firstName })
@@ -151,25 +185,17 @@ export function accessDecisionCopy(
             text: mobileBotAccessCopy(t, 'confirmMaySkipApprovals'),
             warn: true
           }
-        case 'approves':
-          return {
-            kind: row.kind,
-            text: firstName
-              ? mobileBotAccessCopy(t, 'confirmApproveOne', { person: firstName })
-              : mobileBotAccessCopy(t, 'confirmApproveMany')
-          }
+        case 'approves': {
+          const { id, ...values } = botAccessApproval(grant.people, grant.invited === true)
+          return { kind: row.kind, text: mobileBotAccessCopy(t, id, values) }
+        }
         case 'google':
           return { kind: row.kind, text: mobileBotAccessCopy(t, 'confirmGoogle') }
         case 'connector':
           return {
             kind: row.kind,
             connector: row.connector,
-            text:
-              row.connector === 'slack'
-                ? mobileBotAccessCopy(t, 'reachSlack', { name: bot.name })
-                : row.connector === 'github'
-                  ? mobileBotAccessCopy(t, 'confirmGitHub')
-                  : mobileBotAccessCopy(t, 'confirmLinear')
+            text: mobileBotAccessCopy(t, CONNECTOR_CONFIRM_COPY[row.connector], { name: bot.name })
           }
       }
     })

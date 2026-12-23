@@ -1,3 +1,4 @@
+import type { AgentHookNotice } from '../../../../shared/agent-hook-listener/configuration/agent-hook-notice'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { EmulatorSessionInfo } from '../../../emulator/emulator-types'
 import type { StartupDraftNotPastedEvent } from '../../../../shared/agent-launch/contracts/startup-draft-not-pasted'
@@ -49,12 +50,15 @@ import type {
 
 export type ActivateWorktreeContext = {
   hostId?: ExecutionHostId
+  allowRuntimeEnvironment?: true
   fromCreate?: true
   creatorWindowKey?: string
 }
 
 export type FocusEditorTabOptions = { userInitiated: true } | { inPlace: true }
 export type RuntimeNotifier = {
+  /** CLI hooks a launch in this terminal set up, for the window showing it. */
+  agentHookNotice?(ptyId: string, notice: AgentHookNotice): void
   automationsChanged?(payload: {
     selector?: { kind: 'self' } | { kind: 'ssh'; targetId: string } | { kind: 'orphan' }
     reason?: 'definition' | 'run' | 'usage'

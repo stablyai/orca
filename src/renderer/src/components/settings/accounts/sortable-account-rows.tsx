@@ -24,6 +24,8 @@ export type SavedAccountReorder<T> = {
   saving?: boolean
 }
 
+const ACCOUNT_ROWS_POINTER_SENSOR_OPTIONS = { activationConstraint: { distance: 5 } }
+
 export function SortableAccountRows<T extends { id: string }>({
   accounts,
   renderAccount,
@@ -35,7 +37,7 @@ export function SortableAccountRows<T extends { id: string }>({
   reorder: SavedAccountReorder<T>
   t: Translate
 }): React.JSX.Element {
-  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }))
+  const sensors = useSensors(useSensor(PointerSensor, ACCOUNT_ROWS_POINTER_SENSOR_OPTIONS))
   const [ids, setIds] = useState(() => accounts.map(({ id }) => id))
   // dnd-kit rebuilds each row’s sortable metadata when the items array changes identity.
   if (ids.length !== accounts.length || accounts.some(({ id }, index) => id !== ids[index])) {
@@ -95,8 +97,10 @@ function SortableAccountRow({
   const { setNodeRef, setActivatorNodeRef, listeners, transform, transition, isDragging } =
     useSortable({ id, disabled: saving })
   return (
+    // The row rule and the in-card scroller's row count land on this wrapper, not the card inside.
     <div
       ref={setNodeRef}
+      data-settings-row=""
       style={{ transform: CSS.Translate.toString(transform), transition }}
       className={cn('group/account-row', isDragging && 'relative z-10 opacity-80')}
     >

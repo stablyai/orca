@@ -84,7 +84,12 @@ describe('codex rollout turn-end failure and rate-limit reset', () => {
     expect(stopped?.mainAgent?.failure).toEqual({
       error: 'usage_limit_exceeded',
       message: "You've hit your usage limit. Try again at 8:00 PM.",
-      resetsAt: RESET_SEC * 1000
+      resetsAt: RESET_SEC * 1000,
+      usageLimit: {
+        window: 'session',
+        resetsAt: RESET_SEC * 1000,
+        blockers: [{ provider: 'codex', scope: 'window', minutes: 300, resetsAt: RESET_SEC * 1000 }]
+      }
     })
   })
 
@@ -128,6 +133,36 @@ describe('codex rollout turn-end failure and rate-limit reset', () => {
     const changed = applyCodexParentTranscript(transcript, new Map(), [JSON.parse(withLimits)])
     expect(changed).toBe(false)
     expect(transcript.rateLimits?.primary).toEqual({ usedPercent: 100, resetsAt: 1800000000 })
+  })
+
+  it.each([
+    { initial: 99, patch: { used_percent: 100 } },
+    { initial: 100, patch: { used_percent: '100', window_minutes: '300', resets_at: 'bad' } }
+  ])('retains a reversed window after sparse rollout patch $patch', ({ initial, patch }) => {
+    const transcript = createCodexSubagentTranscriptState()
+    applyCodexParentTranscript(transcript, new Map(), [
+      ev({
+        type: 'token_count',
+        rate_limits: {
+          primary: {
+            used_percent: initial,
+            window_minutes: 10080,
+            resets_at: RESET_SEC
+          }
+        }
+      }),
+      ev({ type: 'token_count', rate_limits: { primary: patch } }),
+      ev({
+        type: 'task_complete',
+        turn_id: 'turn',
+        error: { codex_error_info: 'usage_limit_exceeded' }
+      })
+    ])
+    expect(codexTranscriptTurnEnd(transcript, 'turn')?.failure?.usageLimit).toEqual({
+      window: 'weekly',
+      resetsAt: RESET_SEC * 1000,
+      blockers: [{ provider: 'codex', scope: 'window', minutes: 10080, resetsAt: RESET_SEC * 1000 }]
+    })
   })
 
   it('ignores an expired 100% window and picks a live nearly-spent window reset', () => {
