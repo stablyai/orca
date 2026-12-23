@@ -10,7 +10,7 @@ import type {
   AgentPaneThread
 } from './activity-thread-types'
 
-type PaneThreadInputs = {
+export type PaneThreadInputs = {
   events: readonly ActivityEvent[]
   live: ActivityLiveAgentSnapshot | undefined
   paneEntry: AgentStatusEntry | undefined
@@ -33,7 +33,7 @@ export function createAgentPaneThreadReuseCache(): AgentPaneThreadReuseCache {
 
 const NO_EVENTS: readonly ActivityEvent[] = []
 
-function arrayItemsEqual<T>(a: readonly T[], b: readonly T[]): boolean {
+export function arrayItemsEqual<T>(a: readonly T[], b: readonly T[]): boolean {
   if (a.length !== b.length) {
     return false
   }
@@ -160,6 +160,28 @@ function buildPaneThread(
   return { ...built, events: [...built.events].sort((a, b) => b.observedAt - a.observedAt) }
 }
 
+export function resolvePaneThread(
+  paneKey: string,
+  inputs: PaneThreadInputs,
+  previous: (PaneThreadInputs & { thread: AgentPaneThread }) | undefined,
+  generatedTitlesEnabled: boolean,
+  reusable: boolean
+): AgentPaneThread {
+  if (
+    reusable &&
+    previous &&
+    previous.live === inputs.live &&
+    previous.paneEntry === inputs.paneEntry &&
+    arrayItemsEqual(previous.events, inputs.events)
+  ) {
+    return previous.thread
+  }
+  return reuseThreadIfEqual(
+    previous?.thread,
+    buildPaneThread(paneKey, inputs, generatedTitlesEnabled)
+  )
+}
+
 export function buildAgentPaneThreads(
   args: {
     events: ActivityEvent[]
@@ -202,17 +224,7 @@ export function buildAgentPaneThreads(
         paneEntry: args.paneEntryByPaneKey?.[paneKey]
       }
       const previous = reuseCache?.previousByPaneKey.get(paneKey)
-      const thread =
-        reusable &&
-        previous !== undefined &&
-        previous.live === inputs.live &&
-        previous.paneEntry === inputs.paneEntry &&
-        arrayItemsEqual(previous.events, inputs.events)
-          ? previous.thread
-          : reuseThreadIfEqual(
-              previous?.thread,
-              buildPaneThread(paneKey, inputs, generatedTitlesEnabled)
-            )
+      const thread = resolvePaneThread(paneKey, inputs, previous, generatedTitlesEnabled, reusable)
       nextByPaneKey.set(paneKey, { ...inputs, thread })
       if (changedPaneKeys) {
         keptPaneCount += Number(previous !== undefined)

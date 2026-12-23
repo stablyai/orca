@@ -1,145 +1,121 @@
 import { readRecordChanges } from '@/store/record-transitions/keyed-record-change-reads'
+import { tabHasLivePty } from '../../../../../shared/workspace-layout/terminal-surfaces/tab-has-live-pty'
 import type { AgentStatusEntry } from '../../../../../shared/agent-status/contracts/agent-status-types'
-import type { ActivityEvent, ActivityLiveAgentSnapshot } from '../threads/activity-thread-types'
-import type { ActivityEventBuildCache } from './activity-event-build-cache'
+import type { ActivityEventBuildCache, PaneBuild } from './activity-event-build-cache'
 import type { BuildActivityEventsArgs } from './activity-event-builder'
-import { capActivityEventsWithHistory, mergeActivityEventsWithHistory } from './activity-event-cap'
+import type { ActivityEventHistoryIndex } from './activity-event-history-index'
+import { patchEventSnapshot } from './activity-event-snapshot'
+import { assembleFromCachedSlots } from './activity-event-collector'
 import {
-  assembleFromCachedSlots,
-  patchLiveAgentRecord,
-  patchPaneEntryRecord
-} from './activity-event-collector'
-import {
+  deleteCachedLivePaneSlot,
   setCachedLivePaneSlot,
   type ActivityBuildInputDiff,
-  type ActivityEventsBuildOutput,
   type CachedActivityEventsResult,
   type LiveBuildSnapshot,
   type LivePaneCacheSlot
 } from './activity-live-pane-slot-cache'
 
-const EMPTY_EVENTS: readonly ActivityEvent[] = []
 const EMPTY_KEY_SET: ReadonlySet<string> = new Set()
+type DirtyPanes = { dirty: Set<string>; appended: Set<string> }
 
-function sameEventList(a: readonly ActivityEvent[], b: readonly ActivityEvent[]): boolean {
-  if (a === b) {
-    return true
-  }
-  if (a.length !== b.length) {
-    return false
-  }
-  for (let i = 0; i < a.length; i += 1) {
-    if (a[i] !== b[i]) {
-      return false
-    }
-  }
-  return true
-}
-
-function splitPaneEvents(events: readonly ActivityEvent[]): {
-  working: ActivityEvent[]
-  nonWorking: ActivityEvent[]
-} {
-  const working: ActivityEvent[] = []
-  const nonWorking: ActivityEvent[] = []
-  for (const event of events) {
-    if (event.state === 'working') {
-      working.push(event)
-    } else {
-      nonWorking.push(event)
-    }
-  }
-  return { working, nonWorking }
-}
-
-/** Addressed keys between two records, or null when a full scan is required. */
+/** Plain record replacements need a key diff, never a walk of the accepted statuses. */
 function addressedRecordKeys(
   next: Record<string, unknown> | undefined,
   previous: Record<string, unknown> | undefined
-): ReadonlySet<string> | null {
+): ReadonlySet<string> {
   if (next === previous) {
     return EMPTY_KEY_SET
   }
-  if (!next || !previous) {
-    return null
+  const changes = next && previous && readRecordChanges(next, previous)
+  if (changes?.kind === 'addressed') {
+    return changes.keys
   }
-  const changes = readRecordChanges(next, previous)
-  if (!changes) {
-    return EMPTY_KEY_SET
+  const keys = new Set<string>()
+  for (const record of [previous, next]) {
+    if (!record) {
+      continue
+    }
+    for (const key in record) {
+      if (Object.hasOwn(record, key) && next?.[key] !== previous?.[key]) {
+        keys.add(key)
+      }
+    }
   }
-  return changes.kind === 'addressed' ? changes.keys : null
+  return keys
 }
 
-/** Returns the exact set of dirty pane keys when status membership, owners and global inputs hold; null otherwise. */
+/** Returns the exact set of dirty pane keys when owners and global inputs hold; null otherwise. */
 export function collectIncrementalDirtyPaneKeys(
   cache: ActivityEventBuildCache,
   previousLive: LiveBuildSnapshot,
   previousResult: CachedActivityEventsResult,
   diff: ActivityBuildInputDiff
-): Set<string> | null {
+): DirtyPanes | null {
   const { args } = diff
   const statuses = args.agentStatusByPaneKey
   if (
     previousResult.hasAliasedOrDuplicatePaneKey ||
     !diff.sameProjection ||
-    !diff.sameRowOwnersRevision ||
     statuses.replacementCount !== 0 ||
     statuses.refreshKeys.length !== 0 ||
     !diff.forwardClock ||
     !diff.sameOwnerGeneration ||
-    !diff.sameRepresentedTabs ||
-    !diff.sameOrchestration ||
     diff.hasUnsupported ||
     !diff.sameMigrationUnsupported ||
     diff.knownChangedTabIds === null ||
-    diff.hasReadMarkAliases ||
-    cache.live.size !== statuses.size
+    diff.hasReadMarkAliases
   ) {
     return null
   }
-  const statusChanges = statuses.projection.changesSince(previousLive.cursor)
-  const ackChanges = diff.sameAck
-    ? EMPTY_KEY_SET
-    : addressedRecordKeys(args.acknowledgedAgentsByPaneKey, previousLive.acknowledged)
-  const clearedChanges = diff.sameCleared
-    ? EMPTY_KEY_SET
-    : addressedRecordKeys(args.activityClearedAtByPaneKey, previousLive.cleared)
-  const ptyChanges = diff.samePtyIds
-    ? EMPTY_KEY_SET
-    : addressedRecordKeys(diff.ptyIdsByTabId, previousLive.ptyIdsByTabId)
-  if (
-    statusChanges === null ||
-    ackChanges === null ||
-    clearedChanges === null ||
-    ptyChanges === null
-  ) {
+  const statusChanges = statuses.projection.paneChanges.since(previousLive.cursor)
+  if (!statusChanges) {
     return null
   }
-  const dirty = new Set(statusChanges)
+  const { dirty, appended } = statusChanges
   for (const paneKey of cache.deadlines.takeDue(args.now)) {
     dirty.add(paneKey)
   }
-  for (const tabId of diff.knownChangedTabIds) {
+  const markTab = (tabId: string) => {
     for (const paneKey of cache.liveByTabId.get(tabId) ?? EMPTY_KEY_SET) {
       dirty.add(paneKey)
     }
   }
-  for (const tabId of ptyChanges) {
-    for (const paneKey of cache.liveByTabId.get(tabId) ?? EMPTY_KEY_SET) {
-      dirty.add(paneKey)
+  diff.knownChangedTabIds.forEach(markTab)
+  for (const tabId of addressedRecordKeys(diff.ptyIdsByTabId, previousLive.ptyIdsByTabId)) {
+    if (
+      tabHasLivePty(diff.ptyIdsByTabId, tabId) !== tabHasLivePty(previousLive.ptyIdsByTabId, tabId)
+    ) {
+      markTab(tabId)
     }
   }
-  for (const paneKey of ackChanges) {
+  const markPane = (paneKey: string) => {
     if (cache.live.has(paneKey)) {
       dirty.add(paneKey)
     }
   }
-  for (const paneKey of clearedChanges) {
-    if (cache.live.has(paneKey)) {
-      dirty.add(paneKey)
+  addressedRecordKeys(args.acknowledgedAgentsByPaneKey, previousLive.acknowledged).forEach(markPane)
+  addressedRecordKeys(args.activityClearedAtByPaneKey, previousLive.cleared).forEach(markPane)
+  addressedRecordKeys(args.runtimeAgentOrchestrationByPaneKey, previousLive.orchestration).forEach(
+    markPane
+  )
+  if (!diff.sameRepresentedTabs) {
+    for (const [key, tab] of previousLive.representedTabs) {
+      if (diff.representedTabs.get(key) !== tab) {
+        markPane(key)
+      }
+    }
+    for (const key of diff.representedTabs.keys()) {
+      if (!previousLive.representedTabs.has(key)) {
+        markPane(key)
+      }
     }
   }
-  return dirty
+  // A key may have changed before being reinserted in a later skipped build.
+  for (const key of appended) {
+    dirty.delete(key)
+    dirty.add(key)
+  }
+  return { dirty, appended }
 }
 
 /** Rebuilds only `dirtyPaneKeys` and patches the cached result without rescanning untouched panes. */
@@ -147,138 +123,43 @@ export function applyIncrementalActivityPaneUpdates(params: {
   cache: ActivityEventBuildCache
   previousResult: CachedActivityEventsResult
   args: BuildActivityEventsArgs
-  dirtyPaneKeys: ReadonlySet<string>
+  index: ActivityEventHistoryIndex
+  dirtyPaneKeys: DirtyPanes
   buildLivePane: (
     paneKey: string,
     entry: AgentStatusEntry,
     seenCacheKeys: Set<string> | null
   ) => LivePaneCacheSlot
 }): CachedActivityEventsResult {
-  const { cache, previousResult, args, dirtyPaneKeys, buildLivePane } = params
-  if (dirtyPaneKeys.size === 0) {
+  const { cache, previousResult, args, dirtyPaneKeys, buildLivePane, index } = params
+  const { dirty, appended } = dirtyPaneKeys
+  if (!dirty.size) {
     return previousResult
   }
-  const statuses = args.agentStatusByPaneKey
-  const rowEntryUpdates: [string, AgentStatusEntry | undefined][] = []
-  const liveUpdates: [string, ActivityLiveAgentSnapshot | null][] = []
-  const dirtyWorkingByPaneKey = new Map<string, ActivityEvent[]>()
-  let anyEventsChanged = false
-  let historyChanged = false
-  let hasAliasedPaneKey = false
-
-  for (const paneKey of dirtyPaneKeys) {
-    const entry = statuses.get(paneKey)
+  const updates = new Map<string, PaneBuild | null | undefined>()
+  let aliased = false
+  for (const key of dirty) {
+    const entry = args.agentStatusByPaneKey.get(key)
     if (!entry) {
-      historyChanged = true
+      if (deleteCachedLivePaneSlot(cache, key)) {
+        cache.panes.delete(`live:${key}`)
+        cache.deadlines.delete(key)
+        updates.set(key, undefined)
+      }
       continue
     }
-    const prevSlot = cache.live.get(paneKey)
-    const nextSlot = buildLivePane(paneKey, entry, null)
-    setCachedLivePaneSlot(cache, paneKey, nextSlot)
-    if (!nextSlot.build) {
-      cache.panes.delete(nextSlot.cacheKey)
+    const slot = buildLivePane(key, entry, null)
+    setCachedLivePaneSlot(cache, key, slot)
+    if (!slot.build) {
+      cache.panes.delete(slot.cacheKey)
     }
-    cache.deadlines.set(paneKey, nextSlot.build ? nextSlot.decaysAfter : undefined)
-    const prevBuild = prevSlot?.build ?? null
-    const nextBuild = nextSlot.build
-    if (entry.paneKey !== paneKey || (nextBuild && nextBuild.rowEntry.paneKey !== paneKey)) {
-      hasAliasedPaneKey = true
+    cache.deadlines.set(key, slot.build ? slot.decaysAfter : undefined)
+    if (entry.paneKey !== key || (slot.build && slot.build.rowEntry.paneKey !== key)) {
+      aliased = true
     }
-    if (prevBuild?.rowEntry !== nextBuild?.rowEntry) {
-      rowEntryUpdates.push([paneKey, nextBuild?.rowEntry])
-    }
-    if ((prevBuild?.live ?? null) !== (nextBuild?.live ?? null)) {
-      liveUpdates.push([paneKey, nextBuild?.live ?? null])
-    }
-    const prevEvents = prevBuild?.events ?? EMPTY_EVENTS
-    const nextEvents = nextBuild?.events ?? EMPTY_EVENTS
-    if (!sameEventList(prevEvents, nextEvents)) {
-      anyEventsChanged = true
-      if (!historyChanged) {
-        const prevSplit = splitPaneEvents(prevEvents)
-        const nextSplit = splitPaneEvents(nextEvents)
-        if (
-          !sameEventList(prevSplit.nonWorking, nextSplit.nonWorking) ||
-          prevSplit.working.length === 0 ||
-          nextSplit.working.length === 0
-        ) {
-          historyChanged = true
-        } else if (!sameEventList(prevSplit.working, nextSplit.working)) {
-          dirtyWorkingByPaneKey.set(paneKey, nextSplit.working)
-        }
-      }
-    }
+    updates.set(key, slot.build)
   }
-
-  if (hasAliasedPaneKey) {
-    return assembleFromCachedSlots(cache, args, true)
-  }
-
-  const paneEntryByPaneKey = patchPaneEntryRecord(
-    previousResult.output.paneEntryByPaneKey,
-    rowEntryUpdates,
-    cache,
-    statuses
-  )
-  const liveAgentByPaneKey = patchLiveAgentRecord(
-    previousResult.output.liveAgentByPaneKey,
-    liveUpdates,
-    cache,
-    statuses
-  )
-
-  let events = previousResult.output.events
-  // Derived from history only, so a working-only change keeps it.
-  let readOverflow = previousResult.output.readOverflow
-  let history = previousResult.history
-  let working = previousResult.working
-  if (anyEventsChanged) {
-    if (!historyChanged) {
-      const nextWorking: ActivityEvent[] = []
-      let skippedPaneKey: string | null = null
-      for (const event of previousResult.working) {
-        const key = event.entry.paneKey
-        if (key === skippedPaneKey) {
-          continue
-        }
-        const replacement = dirtyWorkingByPaneKey.get(key)
-        if (replacement !== undefined) {
-          for (const nextEvent of replacement) {
-            nextWorking.push(nextEvent)
-          }
-          skippedPaneKey = key
-        } else {
-          skippedPaneKey = null
-          nextWorking.push(event)
-        }
-      }
-      working = nextWorking
-      events = mergeActivityEventsWithHistory(history, working)
-    } else {
-      // Aliased and duplicate pane keys take the full path. Only the events need rebuilding here.
-      const allEvents: ActivityEvent[] = []
-      for (const paneKey of statuses.keys()) {
-        const build = cache.live.get(paneKey)?.build
-        if (build) {
-          for (const event of build.events) {
-            allEvents.push(event)
-          }
-        }
-      }
-      const capped = capActivityEventsWithHistory(allEvents)
-      events = capped.events
-      readOverflow = capped.readOverflow
-      history = capped.history
-      working = capped.working
-    }
-  }
-
-  const output: ActivityEventsBuildOutput =
-    events === previousResult.output.events &&
-    readOverflow === previousResult.output.readOverflow &&
-    liveAgentByPaneKey === previousResult.output.liveAgentByPaneKey &&
-    paneEntryByPaneKey === previousResult.output.paneEntryByPaneKey
-      ? previousResult.output
-      : { events, readOverflow, liveAgentByPaneKey, paneEntryByPaneKey }
-  return { output, history, working, hasAliasedOrDuplicatePaneKey: false }
+  return aliased
+    ? assembleFromCachedSlots(cache, args, true)
+    : patchEventSnapshot(index, previousResult, updates, appended)
 }

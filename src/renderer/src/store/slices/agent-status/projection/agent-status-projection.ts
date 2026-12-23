@@ -39,6 +39,7 @@ import { publishProjectionRows } from './agent-status-projection-publish-rows'
 import { publishProjectionArrangement } from './agent-status-projection-publish-arrangement'
 import { notifyProjectionListeners } from './agent-status-projection-notify'
 
+import { AgentPaneChangeJournal } from './agent-pane-change-journal'
 import { KeyedChangeJournal } from '../../../../../../shared/collections/keyed-change-journal'
 
 const EMPTY_DASHBOARD_ROWS: DashboardAgentRow[] = []
@@ -47,6 +48,8 @@ export const NOOP_AGENT_PROJECTION_COMMIT = (): void => {}
 /** Live keyed derivatives; historical views capture explicitly. */
 export class AgentStatusProjection {
   private data = new AgentStatusProjectionState()
+  private readonly paneJournal = new AgentPaneChangeJournal()
+  readonly paneChanges: Pick<AgentPaneChangeJournal, 'cursor' | 'since'> = this.paneJournal
   private changes = new KeyedChangeJournal()
   private worktreeJournal = new KeyedChangeJournal()
   /** Workspaces whose rows, arrangement or summary moved, by commit; null when any may have. */
@@ -237,6 +240,17 @@ export class AgentStatusProjection {
           changed.add(row.paneKey)
         }
       }
+      // Activity reads statuses and row owners, but never decorative terminal titles or layouts.
+      const paneDirty = new Set(refreshKeys)
+      for (const { paneKey } of changes) {
+        paneDirty.add(paneKey)
+      }
+      const owners = new Map<string, string | undefined>()
+      for (const key of changed) {
+        if (!paneDirty.has(key)) {
+          owners.set(key, this.rowWorktree(key))
+        }
+      }
       data.fullResync ||= fullResync
       for (const key of refreshKeys) {
         data.notices.add(`status\0${key}`)
@@ -253,6 +267,12 @@ export class AgentStatusProjection {
       publishProjectionTopology(data, state, changes, topology, rows)
       const rowUpdates = publishProjectionRows(data, state, topology, rows)
       publishProjectionArrangement(data, state, topology, rows, rowUpdates)
+      for (const [key, before] of owners) {
+        if (before !== this.rowWorktree(key)) {
+          paneDirty.add(key)
+        }
+      }
+      this.paneJournal.publish(paneDirty, changes, topology.moved, fullResync)
       // Membership changes can move a key across commits a reader skipped.
       this.changes.publish(
         fullResync ||

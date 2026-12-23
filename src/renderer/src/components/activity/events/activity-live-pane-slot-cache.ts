@@ -40,17 +40,13 @@ export type LivePaneCacheSlot = {
 export type LiveBuildSnapshot = {
   projection: AcceptedAgentStatuses['projection']
   cursor: number
-  rowOwnersRevision: number
   ownerGeneration: number
   representedTabs: ReadonlyMap<string, StructuredTab>
   orchestration: BuildActivityEventsArgs['runtimeAgentOrchestrationByPaneKey']
   migrationUnsupportedByPtyId: BuildActivityEventsArgs['migrationUnsupportedByPtyId']
-  ptyIdsByTabId: BuildActivityEventsArgs['ptyIdsByTabId']
+  ptyIdsByTabId: Record<string, string[]>
   acknowledged: BuildActivityEventsArgs['acknowledgedAgentsByPaneKey']
   cleared: BuildActivityEventsArgs['activityClearedAtByPaneKey']
-  tabsByWorktree: BuildActivityEventsArgs['tabsByWorktree']
-  unifiedTabsByWorktree: BuildActivityEventsArgs['unifiedTabsByWorktree']
-  chatNames: BuildActivityEventsArgs['chatNames']
   now: number
 }
 
@@ -64,8 +60,8 @@ export type ActivityEventsBuildOutput = {
 
 export type CachedActivityEventsResult = {
   output: ActivityEventsBuildOutput
-  history: ActivityEvent[]
-  working: ActivityEvent[]
+  cells?: { [K in keyof ActivityEventsBuildOutput]: () => ActivityEventsBuildOutput[K] }
+  affectedThreadPanes?: ReadonlySet<string>
   /** True if any status key differed from `entry.paneKey` or collided, forcing full dedup assembly. */
   hasAliasedOrDuplicatePaneKey: boolean
 }
@@ -118,13 +114,11 @@ export type ActivityBuildInputDiff = {
   tabContext: Map<string, ActivityTabContext>
   representedTabs: ReadonlyMap<string, StructuredTab>
   ptyIdsByTabId: Record<string, string[]>
-  rowOwnersRevision: number
   ownerGeneration: number
   hasUnsupported: boolean
   hasReadMarkAliases: boolean
   knownChangedTabIds: ReadonlySet<string> | null
   sameProjection: boolean
-  sameRowOwnersRevision: boolean
   sameOwnerGeneration: boolean
   sameRepresentedTabs: boolean
   sameOrchestration: boolean
@@ -132,7 +126,6 @@ export type ActivityBuildInputDiff = {
   samePtyIds: boolean
   sameAck: boolean
   sameCleared: boolean
-  sameTabs: boolean
   forwardClock: boolean
 }
 
@@ -142,7 +135,6 @@ export function diffActivityBuildInputs(params: {
   tabContext: Map<string, ActivityTabContext>
   representedTabs: ReadonlyMap<string, StructuredTab>
   ptyIdsByTabId: Record<string, string[]>
-  rowOwnersRevision: number
   ownerGeneration: number
   hasUnsupported: boolean
   hasReadMarkAliases: boolean
@@ -155,7 +147,6 @@ export function diffActivityBuildInputs(params: {
     tabContext: params.tabContext,
     representedTabs: params.representedTabs,
     ptyIdsByTabId: params.ptyIdsByTabId,
-    rowOwnersRevision: params.rowOwnersRevision,
     ownerGeneration: params.ownerGeneration,
     hasUnsupported: params.hasUnsupported,
     hasReadMarkAliases: params.hasReadMarkAliases,
@@ -163,8 +154,6 @@ export function diffActivityBuildInputs(params: {
     sameProjection:
       previousLive !== undefined &&
       previousLive.projection === args.agentStatusByPaneKey.projection,
-    sameRowOwnersRevision:
-      previousLive !== undefined && previousLive.rowOwnersRevision === params.rowOwnersRevision,
     sameOwnerGeneration:
       previousLive !== undefined && previousLive.ownerGeneration === params.ownerGeneration,
     sameRepresentedTabs:
@@ -182,12 +171,6 @@ export function diffActivityBuildInputs(params: {
       previousLive !== undefined &&
       previousLive.cleared === args.activityClearedAtByPaneKey &&
       !params.hasReadMarkAliases,
-    sameTabs:
-      previousLive !== undefined &&
-      ((previousLive.tabsByWorktree === args.tabsByWorktree &&
-        previousLive.unifiedTabsByWorktree === args.unifiedTabsByWorktree &&
-        previousLive.chatNames === args.chatNames) ||
-        (knownChangedTabIds !== null && knownChangedTabIds.size === 0)),
     forwardClock: previousLive !== undefined && args.now >= previousLive.now
   }
 }
@@ -212,6 +195,10 @@ export function canReuseLivePaneSlot(
   if (slot.parsedTabId === null) {
     return true
   }
+  // A unified host can change while the terminal tab object stays identical.
+  if (diff.knownChangedTabIds?.has(slot.parsedTabId)) {
+    return false
+  }
   const needsDoneRowWorktree = entry.state === 'done' && !representedTab && slot.isChatPane
   let hasRowWorktree: boolean | undefined
   if (needsDoneRowWorktree) {
@@ -223,11 +210,7 @@ export function canReuseLivePaneSlot(
       return true
     }
   }
-  if (!(
-    slot.fromTabContext &&
-    (diff.sameTabs ||
-      (diff.knownChangedTabIds !== null && !diff.knownChangedTabIds.has(slot.parsedTabId)))
-  )) {
+  if (!slot.fromTabContext || diff.knownChangedTabIds === null) {
     const contextFromTab = diff.tabContext.get(slot.parsedTabId)
     if (contextFromTab) {
       if (

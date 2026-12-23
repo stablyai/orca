@@ -19,10 +19,12 @@ import type { Worktree } from '../../../../../shared/worktree/types'
 import { createActivityEventBuildCache } from '../events/activity-event-build-cache'
 import { buildActivityEvents } from '../events/activity-event-builder'
 import { hasFreshActivityLiveAgent } from '../events/activity-event-state'
+import { updatePane } from './activity-thread-fleet.test-fixture'
 import { buildAgentPaneThreads } from './activity-thread-builder'
 import {
   getActivityThreadInputs,
   readActivityThreadSnapshot,
+  readActivityInboxThreadSnapshot,
   subscribeActivityThreads,
   type ActivityThreadInputs,
   type ActivityThreadMode,
@@ -594,4 +596,112 @@ describe('activity-thread-projection property equivalence', () => {
       unsubLive()
     }
   )
+
+  it('matches cold events, both modes and inbox over 250 mutations starting with 95 panes', () => {
+    const rand = mulberry32(46490)
+    const ids = seedPropertyStore()
+    const wt = ids.wtIds[0]
+    const tabs = Array.from({ length: 87 }, (_, i) => makeTerminalTab(`extra-${i}`, wt, 'term'))
+    const entries = tabs.map((tab, i): [string, AgentStatusEntry] => {
+      const key = paneKeyForTab(tab.id)
+      return [
+        key,
+        makeStatusEntry(key, {
+          tabId: tab.id,
+          worktreeId: wt,
+          state: 'done',
+          stateStartedAt: BASE_NOW - 10 - i
+        })
+      ]
+    })
+    useAppStore.setState((s) => ({
+      tabsByWorktree: replaceTabBuckets(s.tabsByWorktree, [
+        [wt, [...s.tabsByWorktree[wt], ...tabs]]
+      ]),
+      agentStatusByPaneKey: s.agentStatusByPaneKey.replace(entries),
+      acknowledgedAgentsByPaneKey: Object.fromEntries(entries.map(([key]) => [key, BASE_NOW]))
+    }))
+    const cache = createActivityEventBuildCache()
+    const nextDynamicId = { value: 100 }
+    const stopAll = subscribeActivityThreads('all', () => {})
+    const stopLive = subscribeActivityThreads('live', () => {})
+    let titles = false
+    const verify = (step: number, label: string) => {
+      const raw = getActivityThreadInputs('all')
+      const inputs = { ...raw, storeData: { ...raw.storeData, generatedTitlesEnabled: titles } }
+      const args = activityEventsArgsFromStoreData(inputs.storeData, inputs.chatNames, Date.now())
+      const context = `step ${step} ${label}`
+      const incremental = buildActivityEvents(args, cache)
+      const cold = buildActivityEvents(args)
+      expect(incremental, context).toEqual(cold)
+      expect(Object.keys(incremental.liveAgentByPaneKey)).toEqual(
+        Object.keys(cold.liveAgentByPaneKey)
+      )
+      expect(Object.keys(incremental.paneEntryByPaneKey)).toEqual(
+        Object.keys(cold.paneEntryByPaneKey)
+      )
+      const all = buildAgentPaneThreads({ ...cold, generatedTitlesEnabled: titles })
+      expect(readActivityThreadSnapshot('all', inputs).allThreads, context).toEqual(all)
+      expect(readActivityThreadSnapshot('live', inputs).allThreads, context).toEqual(
+        fullRecomputeSnapshot('live', inputs, Date.now()).allThreads
+      )
+      const listed = new Set(all.map((t) => t.paneKey))
+      const overflow = buildAgentPaneThreads({
+        events: cold.readOverflow.filter((event) => !listed.has(event.entry.paneKey)),
+        liveAgentByPaneKey: {},
+        paneEntryByPaneKey: cold.paneEntryByPaneKey,
+        generatedTitlesEnabled: titles
+      })
+      expect(readActivityInboxThreadSnapshot(inputs).allThreads, context).toEqual([
+        ...all,
+        ...overflow
+      ])
+    }
+    try {
+      expect(useAppStore.getState().agentStatusByPaneKey.size).toBe(95)
+      verify(0, 'initial')
+      for (let step = 1; step <= 250; step++) {
+        if (step === 1 || step % 4 === 0) {
+          const [key] = entries[Math.floor(rand() * 75)]
+          updatePane(key, {
+            state: step === 1 ? 'working' : STATES[Math.floor(rand() * 4)],
+            updatedAt: Date.now(),
+            stateStartedAt: BASE_NOW - Math.floor(rand() * 12),
+            stateObservedAt: BASE_NOW - Math.floor(rand() * 100),
+            stateHistory: []
+          })
+          verify(step, 'rank change')
+        } else if (step % 7 === 0) {
+          const start = Math.floor(rand() * 70)
+          const batch = entries.slice(start, start + 4)
+          useAppStore.setState((s) => ({
+            agentStatusByPaneKey: s.agentStatusByPaneKey.replace(batch.map(([key]) => [key, null]))
+          }))
+          verify(step, 'batch deletion')
+          useAppStore.setState((s) => ({
+            agentStatusByPaneKey: s.agentStatusByPaneKey.replace(batch.toReversed())
+          }))
+          verify(step, 'batch insertion')
+        } else if (step % 23 === 0) {
+          titles = !titles
+          verify(step, 'generated titles')
+        } else {
+          verify(
+            step,
+            applyRandomPropertyStep({
+              step,
+              rand,
+              ids,
+              nextDynamicId,
+              allowUnsupported: false,
+              advanceTime: (ms) => vi.advanceTimersByTime(ms)
+            })
+          )
+        }
+      }
+    } finally {
+      stopLive()
+      stopAll()
+    }
+  })
 })

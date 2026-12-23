@@ -3,7 +3,7 @@ import type { ActivityEvent } from '../threads/activity-thread-types'
 // Cap each pane’s history so one busy pane cannot crowd out others; export the bound to skip unused history construction.
 export const EVENTS_PER_PANE_CAP = 5
 
-const ACTIVITY_EVENTS_CAP = 80
+export const ACTIVITY_EVENTS_CAP = 80
 const NO_EVENTS: ActivityEvent[] = []
 
 const newestFirst = (a: ActivityEvent, b: ActivityEvent): number => b.observedAt - a.observedAt
@@ -39,7 +39,10 @@ function paneHeadIndexes(events: ActivityEvent[]): number[] {
 }
 
 /** Stable merge of two newest-first lists; `first` wins ties, as in a stable sort of first ++ second. */
-function mergeNewestFirst(first: ActivityEvent[], second: ActivityEvent[]): ActivityEvent[] {
+export function mergeNewestFirst(
+  first: readonly ActivityEvent[],
+  second: readonly ActivityEvent[]
+): ActivityEvent[] {
   const merged: ActivityEvent[] = []
   let i = 0
   let j = 0
@@ -94,6 +97,16 @@ export function capActivityEventsWithHistory(events: ActivityEvent[]): CappedAct
       working
     }
   }
+  const history = capSmallActivityHistory(events)
+  return {
+    events: mergeActivityEventsWithHistory(history, working),
+    readOverflow: NO_EVENTS,
+    history,
+    working
+  }
+}
+
+export function capSmallActivityHistory(events: ActivityEvent[]): ActivityEvent[] {
   const sorted = events
     .filter((event) => event.state !== 'working')
     .sort((a, b) => b.observedAt - a.observedAt)
@@ -129,13 +142,7 @@ export function capActivityEventsWithHistory(events: ActivityEvent[]): CappedAct
     includedEventIds.add(event.id)
     capped.push(event)
   }
-  const history = capped.sort(newestFirst)
-  return {
-    events: mergeActivityEventsWithHistory(history, working),
-    readOverflow: NO_EVENTS,
-    history,
-    working
-  }
+  return capped.sort(newestFirst)
 }
 
 export function capActivityEvents(events: ActivityEvent[]): ActivityEvent[] {

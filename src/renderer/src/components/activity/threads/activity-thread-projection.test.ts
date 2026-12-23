@@ -11,6 +11,8 @@ import type { TerminalTab } from '../../../../../shared/workspace-layout/termina
 import type { Worktree } from '../../../../../shared/worktree/types'
 import { createActivityEventBuildCache } from '../events/activity-event-build-cache'
 import { buildActivityEvents, type BuildActivityEventsArgs } from '../events/activity-event-builder'
+import { seedFleet, updatePane } from './activity-thread-fleet.test-fixture'
+import { readActivityThread, subscribeActivityThreadChanges } from './activity-thread-change-feed'
 import { buildAgentPaneThreads } from './activity-thread-builder'
 import {
   getActivityThreadInputs,
@@ -361,5 +363,176 @@ describe('activity-thread-projection incremental equivalence', () => {
     const rewound = buildActivityEvents(makeArgs(BASE_NOW + 10), cache)
     expect(rewound.liveAgentByPaneKey[paneKey]?.state).toBe('working')
     expect(rewound).toEqual(buildActivityEvents(makeArgs(BASE_NOW + 10)))
+  })
+
+  const all = () => readActivityThreadSnapshot('all', getActivityThreadInputs('all')).allThreads
+  const live = () => readActivityThreadSnapshot('live', getActivityThreadInputs('live')).allThreads
+  const args = () => {
+    const inputs = getActivityThreadInputs('all')
+    return activityEventsArgsFromStoreData(inputs.storeData, inputs.chatNames, Date.now())
+  }
+
+  it.each([false, true])(
+    'publishes exactly the changed panes across rank 80 (unread=%s)',
+    (unread) => {
+      const keys = seedFleet(95)
+      if (unread) {
+        useAppStore.setState((s) => ({
+          acknowledgedAgentsByPaneKey: replaceRecordEntries<number>(s.acknowledgedAgentsByPaneKey, [
+            [keys[80], null]
+          ])
+        }))
+      }
+      const changes: (ReadonlySet<string> | null)[] = []
+      const stop = subscribeActivityThreadChanges('all', (changed) => changes.push(changed))
+      try {
+        const before = all()
+        const promoted = before[80]
+        expect(Boolean(promoted)).toBe(unread)
+        const expected = new Set(unread ? [keys[0]] : [keys[0], keys[80]])
+        updatePane(keys[0], { state: 'working' })
+        const after = all()
+        expect(after.at(-1)?.paneKey).toBe(keys[80])
+        expect(readActivityThread('all', keys[80])).toBe(after.at(-1))
+        expect(after[1]).toBe(before[1])
+        if (unread) {
+          expect(after.at(-1)).toBe(promoted)
+        }
+        updatePane(keys[0], { state: 'done' })
+        expect(all().map((t) => t.paneKey)).toEqual(before.map((t) => t.paneKey))
+        expect(readActivityThread('all', keys[80])).toBe(promoted)
+        expect(changes).toEqual([null, expected, expected])
+      } finally {
+        stop()
+      }
+    }
+  )
+
+  it('reserves the 80th head ahead of an untouched pane’s extra history and restores it', () => {
+    const keys = seedFleet(80, (i) => ({
+      state: i === 79 ? 'working' : 'done',
+      stateHistory:
+        i === 0
+          ? Array.from({ length: 5 }, (_, j) => ({
+              state: 'done',
+              startedAt: BASE_NOW - 1000 + j,
+              prompt: String(j)
+            }))
+          : []
+    }))
+    const timestamps = () => all()[0].events.map((e) => BASE_NOW - e.timestamp)
+    expect(timestamps()).toEqual([100, 996])
+    updatePane(keys[79], { state: 'done' })
+    expect(timestamps()).toEqual([100])
+    updatePane(keys[79], { state: 'working' })
+    expect(timestamps()).toEqual([100, 996])
+  })
+
+  it('breaks ties by history, source order, then live-only rows', () => {
+    const stamp = BASE_NOW - 100
+    const keys = seedFleet(5, (i) => ({
+      state: i < 3 ? 'working' : 'done',
+      stateStartedAt: stamp,
+      workingMode: i === 1 ? 'monitoring' : undefined
+    }))
+    const order = () => all().map((t) => keys.indexOf(t.paneKey))
+    expect(order()).toEqual([3, 4, 0, 2, 1])
+    updatePane(keys[2], { stateHistory: [{ state: 'waiting', prompt: 'prior', startedAt: stamp }] })
+    expect(order()).toEqual([2, 3, 4, 0, 1])
+    expect(all()[0].events.map((e) => e.state)).toEqual(['waiting', 'working'])
+    updatePane(keys[3], { stateObservedAt: stamp - 1 })
+    expect(order()).toEqual([2, 4, 0, 3, 1])
+  })
+
+  it('keeps lazy event snapshots immutable and shares unchanged arrays across writes', () => {
+    const keys = seedFleet(95)
+    const cache = createActivityEventBuildCache()
+    const build = () => buildActivityEvents(args(), cache)
+    build()
+    updatePane(keys[0], { state: 'working' })
+    const first = build()
+    const expected = buildActivityEvents(args())
+    updatePane(keys[90], { prompt: 'new read overflow' })
+    const second = build()
+    updatePane(keys[0], { prompt: 'new work' })
+    const third = build()
+    updatePane(keys[0], { state: 'done' })
+    expect(build()).toEqual(buildActivityEvents(args()))
+    expect(first).toEqual(expected)
+    expect(second.events).toBe(first.events)
+    expect(second.liveAgentByPaneKey).toBe(first.liveAgentByPaneKey)
+    expect(second.readOverflow).not.toBe(first.readOverflow)
+    expect(third.readOverflow).toBe(second.readOverflow)
+    expect(third.events).not.toBe(second.events)
+  })
+
+  it.each([3, 18])('resumes live after skipping %i shared builds', (count) => {
+    const keys = seedFleet(20, () => ({ state: 'working' }))
+    const before = live()
+    for (let i = 0; i < count; i++) {
+      updatePane(keys[i], { prompt: 'changed', stateStartedAt: BASE_NOW - count + i })
+      all()
+    }
+    const after = live()
+    expect(after).toEqual(buildAgentPaneThreads(buildActivityEvents(args())))
+    expect(after.at(-1)).toBe(before.at(-1))
+  })
+
+  it('keeps source order across skipped deletes, reinsertions and tied turns', () => {
+    const keys = seedFleet(5, () => ({ state: 'working', stateStartedAt: BASE_NOW - 100 }))
+    const cache = createActivityEventBuildCache()
+    const build = () => buildActivityEvents(args(), cache)
+    const before = live()
+    build()
+    const original = keys.map((key) => useAppStore.getState().agentStatusByPaneKey.get(key)!)
+    useAppStore.setState((s) => ({
+      agentStatusByPaneKey: s.agentStatusByPaneKey.replace([
+        [keys[0], null],
+        [keys[1], null],
+        [keys[2], null]
+      ])
+    }))
+    useAppStore.setState((s) => ({
+      agentStatusByPaneKey: s.agentStatusByPaneKey.replace([
+        [keys[2], original[2]],
+        [keys[1], original[1]],
+        [keys[0], original[0]]
+      ])
+    }))
+    useAppStore.setState((s) => ({
+      agentStatusByPaneKey: s.agentStatusByPaneKey.replace([
+        [keys[1], null],
+        [keys[1], original[1]]
+      ])
+    }))
+    const expected = [3, 4, 2, 0, 1].map((i) => keys[i])
+    const after = build()
+    expect(Object.keys(after.liveAgentByPaneKey)).toEqual(expected)
+    expect(Object.keys(after.paneEntryByPaneKey)).toEqual(expected)
+    expect(after).toEqual(buildActivityEvents(args()))
+    const threads = live()
+    expect(threads.map((t) => t.paneKey)).toEqual(expected)
+    expect(threads[0]).toBe(before[3])
+    expect(threads[4]).toBe(before[1])
+    useAppStore.setState((s) => ({
+      agentStatusByPaneKey: s.agentStatusByPaneKey.replace([
+        [keys[1], null],
+        [keys[1], original[1]]
+      ])
+    }))
+    expect(live()).toBe(threads)
+  })
+
+  it('expires the last fresh live pane strictly after its deadline and revives it on rewind', () => {
+    seedFleet(100, (i) => (i === 99 ? { state: 'working', updatedAt: BASE_NOW } : {}))
+    const at = (offset: number) => {
+      vi.setSystemTime(BASE_NOW + AGENT_STATUS_STALE_AFTER_MS + offset)
+      useAppStore.setState((s) => ({ agentStatusEpoch: s.agentStatusEpoch + 1 }))
+      return live()
+    }
+    expect(at(-1)).toHaveLength(1)
+    expect(at(0)).toHaveLength(1)
+    expect(at(1)).toHaveLength(0)
+    expect(at(0)).toHaveLength(1)
   })
 })

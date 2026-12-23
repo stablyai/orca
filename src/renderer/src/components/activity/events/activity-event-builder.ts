@@ -17,9 +17,11 @@ import type { TerminalTab } from '../../../../../shared/workspace-layout/termina
 import type { Worktree } from '../../../../../shared/worktree/types'
 import type { ActivityLiveAgentSnapshot } from '../threads/activity-thread-types'
 import { capActivityEventsWithHistory } from './activity-event-cap'
-import './activity-pane-events'
+import { ActivityEventHistoryIndex } from './activity-event-history-index'
+import { hasOwnEntry } from './activity-live-agent-index'
+import { resolveActivityTabIndexes } from './activity-tab-index'
 import {
-  resolveActivityTabIndexes,
+  resetActivityEventBuildCache,
   type ActivityEventBuildCache
 } from './activity-event-build-cache'
 import { resolveActivityOwnerCache } from './activity-event-owner-cache'
@@ -44,18 +46,6 @@ import type { Translate } from '@/i18n/use-translate'
 import { hasLoadedChatReadMarkAliases } from '@/store/slices/agent-status/structured-sessions/chat-read-mark-aliases'
 
 const EMPTY_PTY_IDS_BY_TAB_ID: Record<string, string[]> = {}
-
-function hasOwnEntry(record: Record<string, unknown> | undefined): boolean {
-  if (!record) {
-    return false
-  }
-  for (const key in record) {
-    if (Object.hasOwn(record, key)) {
-      return true
-    }
-  }
-  return false
-}
 
 export type BuildActivityEventsArgs = {
   chatNames: StructuredChatTabNames
@@ -86,18 +76,23 @@ export function buildActivityEvents(
   t?: Translate
 ): ActivityEventsBuildOutput {
   const statuses = args.agentStatusByPaneKey
-  const cursor = statuses.projection.changeCursor()
-  const rowOwnersRevision = statuses.projection.rowOwnersRevision()
+  const cursor = statuses.projection.paneChanges.cursor()
+  if (cache && !cache.lastLive && cache.live.size) {
+    // Recover deadlines and partially applied slots after an interrupted build.
+    resetActivityEventBuildCache(cache)
+  }
+  const previousIndex = cache?.historyIndex
   const previousLive = cache?.lastLive
   const previousResult = cache?.lastResult
   if (cache) {
     // Cleared until this build finishes so an interrupted build cannot mislead the next one.
+    cache.historyIndex = undefined
     cache.lastLive = undefined
     cache.lastResult = undefined
   }
   const { indexes: tabIndexes, changedTabIds } = resolveActivityTabIndexes(args, cache)
   const { context: tabContext, hosts: tabHostIndex } = tabIndexes
-  const owners = resolveActivityOwnerCache(args, tabIndexes, cache, t)
+  const owners = resolveActivityOwnerCache(args, cache, t)
   const ownerCache = owners.entries
   const ownerGeneration = owners.generation
   const hasUnsupported = hasOwnEntry(args.migrationUnsupportedByPtyId)
@@ -113,19 +108,20 @@ export function buildActivityEvents(
     tabContext,
     representedTabs,
     ptyIdsByTabId,
-    rowOwnersRevision,
     ownerGeneration,
     hasUnsupported,
     hasReadMarkAliases,
     changedTabIds
   })
 
-  const commitCache = (result: CachedActivityEventsResult): ActivityEventsBuildOutput => {
+  const commitCache = (
+    result: CachedActivityEventsResult,
+    index?: ActivityEventHistoryIndex
+  ): ActivityEventsBuildOutput => {
     if (cache) {
       const nextLive: LiveBuildSnapshot = {
         projection: statuses.projection,
         cursor,
-        rowOwnersRevision,
         ownerGeneration,
         representedTabs,
         orchestration: args.runtimeAgentOrchestrationByPaneKey,
@@ -133,11 +129,12 @@ export function buildActivityEvents(
         ptyIdsByTabId,
         acknowledged: args.acknowledgedAgentsByPaneKey,
         cleared: args.activityClearedAtByPaneKey,
-        tabsByWorktree: args.tabsByWorktree,
-        unifiedTabsByWorktree: args.unifiedTabsByWorktree,
-        chatNames: args.chatNames,
         now: args.now
       }
+      if (result !== previousResult) {
+        cache.deltaHistory.publish(result.affectedThreadPanes ?? null)
+      }
+      cache.historyIndex = result.hasAliasedOrDuplicatePaneKey ? undefined : index
       cache.lastLive = nextLive
       cache.lastResult = result
     }
@@ -162,21 +159,27 @@ export function buildActivityEvents(
   ) => buildLiveActivityPaneSlot(paneBuildCtx, paneKey, entry, seenCacheKeys)
 
   const incrementalDirty =
-    cache && previousLive && previousResult
+    cache && previousIndex && previousLive && previousResult
       ? collectIncrementalDirtyPaneKeys(cache, previousLive, previousResult, diff)
       : null
-  if (cache && previousResult && incrementalDirty !== null) {
+  if (cache && previousIndex && previousResult && incrementalDirty !== null) {
     return commitCache(
       applyIncrementalActivityPaneUpdates({
         cache,
         previousResult,
+        index: previousIndex,
         args,
         dirtyPaneKeys: incrementalDirty,
         buildLivePane
-      })
+      }),
+      previousIndex
     )
   }
 
+  const index =
+    cache && !hasUnsupported && !statuses.replacementCount && !statuses.refreshKeys.length
+      ? new ActivityEventHistoryIndex()
+      : undefined
   const collector = createActivityEventCollector()
   const liveAgentByPaneKey: Record<string, ActivityLiveAgentSnapshot> = {}
   // Live entries evict via deleteCachedLivePaneSlot and `!slot.build`; sweep `cache.panes` only when unsupported entries exist or changed.
@@ -200,6 +203,7 @@ export function buildActivityEvents(
     } else if (slot.build) {
       seenCacheKeys?.add(slot.cacheKey)
     }
+    index?.set(paneKey, slot.build)
     if (!slot.build) {
       continue
     }
@@ -239,15 +243,17 @@ export function buildActivityEvents(
     }
   }
   const capped = capActivityEventsWithHistory(collector.events)
-  return commitCache({
-    output: {
-      events: capped.events,
-      readOverflow: capped.readOverflow,
-      liveAgentByPaneKey,
-      paneEntryByPaneKey: collector.paneEntryByPaneKey
+  index?.finishHistory(capped.history)
+  return commitCache(
+    {
+      output: {
+        events: capped.events,
+        readOverflow: capped.readOverflow,
+        liveAgentByPaneKey,
+        paneEntryByPaneKey: collector.paneEntryByPaneKey
+      },
+      hasAliasedOrDuplicatePaneKey: hasAliasedPaneKey || collector.hasDuplicatePaneKey
     },
-    history: capped.history,
-    working: capped.working,
-    hasAliasedOrDuplicatePaneKey: hasAliasedPaneKey || collector.hasDuplicatePaneKey
-  })
+    index
+  )
 }

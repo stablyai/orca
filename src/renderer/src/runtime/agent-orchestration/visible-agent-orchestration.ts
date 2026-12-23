@@ -156,7 +156,7 @@ function projection(state: VisibleOrchestrationState): NonNullable<typeof cache>
     }
   }
   if (state.agentStatusByPaneKey) {
-    for (const entry of state.agentStatusByPaneKey.values()) {
+    for (const entry of state.agentStatusByPaneKey.embeddedParentEntries()) {
       embedded(entry)
     }
   }

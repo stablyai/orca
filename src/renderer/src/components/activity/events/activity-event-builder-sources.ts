@@ -19,7 +19,7 @@ export function appendUnsupportedEvents(context: {
     context: { worktreeId: string; tab: TerminalTab },
     entry: AgentStatusEntry,
     terminalPtyId?: string | null
-  ) => { worktree: Worktree; repo: Repo | null; knownWorktree: boolean }
+  ) => { worktree: Worktree; repo: Repo | null }
   pushPaneEvents: (paneEvents: ActivityEvent[], rowEntry: AgentStatusEntry) => void
 }): void {
   const {

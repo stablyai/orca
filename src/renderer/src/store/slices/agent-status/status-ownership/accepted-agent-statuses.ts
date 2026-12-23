@@ -8,6 +8,8 @@ import {
 
 export type AgentStatusReplacement = readonly [string, AgentStatusEntry | null]
 
+// The visible orchestration selector only needs rows with an embedded parent to translate.
+const parentRows = new WeakMap<Map<string, AgentStatusEntry>, Map<string, AgentStatusEntry>>()
 const EMPTY_PENDING_MAP = new Map<string, AgentStatusEntry | null>()
 const EMPTY_CHANGES: AgentStatusChange[] = []
 const EMPTY_REFRESHES: readonly string[] = []
@@ -48,6 +50,23 @@ export class AcceptedAgentStatuses implements ReadonlyMap<string, AgentStatusEnt
 
   sharesOwner(other: AcceptedAgentStatuses): boolean {
     return this.rows === other.rows
+  }
+
+  embeddedParentEntries(): Iterable<AgentStatusEntry> {
+    if (this.pending) {
+      return this.values()
+    }
+    let parents = parentRows.get(this.rows)
+    if (!parents) {
+      parents = new Map()
+      for (const [key, entry] of this.rows) {
+        if (entry.orchestration?.parentPaneKey) {
+          parents.set(key, entry)
+        }
+      }
+      parentRows.set(this.rows, parents)
+    }
+    return parents.values()
   }
 
   get size(): number {
@@ -211,6 +230,17 @@ export class AcceptedAgentStatuses implements ReadonlyMap<string, AgentStatusEnt
       this.sessionRevision = sessionRevision
       for (const [key, value] of this.operations) {
         this.sessionTabIndex.applyOperation(key, value)
+        const parents = parentRows.get(this.rows)
+        if (parents && value?.orchestration?.parentPaneKey) {
+          if (this.rows.has(key) && !parents.has(key)) {
+            // A new parent on an existing row must keep its original iteration position.
+            parentRows.delete(this.rows)
+          } else {
+            parents.set(key, value)
+          }
+        } else {
+          parents?.delete(key)
+        }
         if (value === null) {
           this.rows.delete(key)
         } else {

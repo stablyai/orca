@@ -8,13 +8,17 @@ import {
 } from '@/runtime/native-chat/naming/structured-chat-name-observation'
 import type { StructuredChatTabNames } from '@/runtime/native-chat/naming/structured-chat-tab-name'
 import { buildActivityEvents } from '../events/activity-event-builder'
-import { hasFreshActivityLiveAgent } from '../events/activity-event-state'
+import { ActivityFreshLiveIndex } from '../events/activity-live-agent-index'
 import {
   createActivityEventBuildCache,
   resetActivityEventBuildCache
 } from '../events/activity-event-build-cache'
 import { standaloneActivityWorktreeScope } from '../events/activity-standalone-worktree'
-import { buildAgentPaneThreads, createAgentPaneThreadReuseCache } from './activity-thread-builder'
+import {
+  createThreadProjection,
+  projectAgentPaneThreadsForMode,
+  type ThreadProjection
+} from './activity-thread-order-index'
 import type { AgentPaneThread } from './activity-thread-types'
 import { publishActivityThreadChanges } from './activity-thread-change-feed'
 import {
@@ -51,25 +55,9 @@ export type ActivityThreadInputs = {
 
 type ActivityEventsBuild = ReturnType<typeof buildActivityEvents>
 
-type ThreadProjection = {
-  cache: ReturnType<typeof createAgentPaneThreadReuseCache>
-  build: ActivityEventsBuild | null
-  generatedTitlesEnabled: boolean
-  threads: AgentPaneThread[]
-}
-
 const MODES: readonly ActivityThreadMode[] = ['all', 'live']
 const NO_THREADS: AgentPaneThread[] = []
 const UNSUBSCRIBED_RELEASE_MS = 1000
-
-function createThreadProjection(): ThreadProjection {
-  return {
-    cache: createAgentPaneThreadReuseCache(),
-    build: null,
-    generatedTitlesEnabled: false,
-    threads: NO_THREADS
-  }
-}
 
 // One owner per window: Activity, the sidebar and the phone publisher read the same build.
 const listeners: Record<ActivityThreadMode, Set<() => void>> = { all: new Set(), live: new Set() }
@@ -82,6 +70,7 @@ const snapshots: Record<
   { inputs: ActivityThreadInputs; snapshot: ActivityThreadSnapshot } | null
 > = { all: null, live: null }
 const eventBuildCache = createActivityEventBuildCache()
+let freshLive = new ActivityFreshLiveIndex()
 let eventsProjection: { inputs: ActivityThreadInputs; build: ActivityEventsBuild } | null = null
 let currentInputs: ActivityThreadInputs | null = null
 // Kept apart from the inputs so a cached build never holds the whole store (drafts, buffers) alive.
@@ -113,6 +102,7 @@ function releaseEventsProjection(): void {
 }
 
 function releaseAll(): void {
+  freshLive = new ActivityFreshLiveIndex()
   releaseEventsProjection()
   releaseActivityTabProjection()
   for (const mode of MODES) {
@@ -225,10 +215,9 @@ function projectActivityEvents(inputs: ActivityThreadInputs): ActivityEventsBuil
     return eventsProjection.build
   }
   // Global history caps affect live-thread unread and search state; agentStatusEpoch rebuilds on freshness expiry.
-  const build = buildActivityEvents(
-    activityEventsArgsFromStoreData(inputs.storeData, inputs.chatNames, Date.now()),
-    eventBuildCache
-  )
+  const args = activityEventsArgsFromStoreData(inputs.storeData, inputs.chatNames, Date.now())
+  const build = buildActivityEvents(args, eventBuildCache)
+  freshLive.sync(args.agentStatusByPaneKey, args.now, eventBuildCache.live)
   eventsProjection = { inputs, build }
   return build
 }
@@ -236,9 +225,10 @@ function projectActivityEvents(inputs: ActivityThreadInputs): ActivityEventsBuil
 function projectThreads(inputs: ActivityThreadInputs, mode: ActivityThreadMode): AgentPaneThread[] {
   if (
     mode === 'live' &&
-    !hasFreshActivityLiveAgent(
+    !freshLive.hasFresh(
       inputs.storeData.agentStatusByPaneKey,
-      inputs.storeData.migrationUnsupportedByPtyId
+      inputs.storeData.migrationUnsupportedByPtyId,
+      Date.now()
     )
   ) {
     if (threadProjections.live.build !== null) {
@@ -246,7 +236,7 @@ function projectThreads(inputs: ActivityThreadInputs, mode: ActivityThreadMode):
       publishActivityThreadChanges('live', null)
     }
     // An empty badge alone keeps nothing; with a full reader mounted the shared build stays warm.
-    if (listeners.all.size === 0) {
+    if (listeners.all.size === 0 && threadProjections.all.build === null) {
       releaseEventsProjection()
     }
     return NO_THREADS
@@ -254,26 +244,16 @@ function projectThreads(inputs: ActivityThreadInputs, mode: ActivityThreadMode):
   const build = projectActivityEvents(inputs)
   const projection = threadProjections[mode]
   const { generatedTitlesEnabled } = inputs.storeData
-  if (projection.build === build && projection.generatedTitlesEnabled === generatedTitlesEnabled) {
-    return projection.threads
+  if (
+    projection.build === build &&
+    projection.cache.generatedTitlesEnabled === generatedTitlesEnabled
+  ) {
+    return projection.cache.previousList
   }
   const fresh = projection.build === null
-  projection.threads = buildAgentPaneThreads(
-    {
-      events:
-        mode === 'live'
-          ? build.events.filter((event) => build.liveAgentByPaneKey[event.entry.paneKey])
-          : build.events,
-      liveAgentByPaneKey: build.liveAgentByPaneKey,
-      paneEntryByPaneKey: build.paneEntryByPaneKey,
-      generatedTitlesEnabled
-    },
-    projection.cache
-  )
-  projection.build = build
-  projection.generatedTitlesEnabled = generatedTitlesEnabled
+  projectAgentPaneThreadsForMode(mode, eventBuildCache, build, generatedTitlesEnabled, projection)
   publishActivityThreadChanges(mode, projection.cache, fresh)
-  return projection.threads
+  return projection.cache.previousList
 }
 
 /** useSyncExternalStore's snapshot: only selects inputs, so a burst of store writes in one task costs
@@ -309,7 +289,7 @@ export function readActivityInboxThreadSnapshot(
   inputs: ActivityThreadInputs
 ): ActivityThreadSnapshot {
   const base = readActivityThreadSnapshot('all', inputs)
-  return withInboxOverflowThreads(base, threadProjections.all.build)
+  return withInboxOverflowThreads(base, threadProjections.all.build, eventBuildCache)
 }
 
 /** Observe the projection; the first reader attaches it, and caches go shortly after the last one leaves. */

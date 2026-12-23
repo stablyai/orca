@@ -27,7 +27,6 @@ export type ActivityTabContext = { worktreeId: string; tab: TerminalTab }
 export type ActivityEventOwner = {
   worktree: Worktree
   repo: Repo | null
-  knownWorktree: boolean
   missingWorktree?: boolean
 }
 export type ActivityTabHostIndex = Map<string, Map<string, ExecutionHostId | null>>
@@ -64,17 +63,25 @@ export function terminalTabFromAgentSessionTab(
 export function buildActivityTabContext(
   tabsByWorktree: Record<string, TerminalTab[]>,
   unifiedTabsByWorktree: Record<string, Tab[]> | undefined,
-  names: StructuredChatTabNames
+  names: StructuredChatTabNames,
+  duplicates: Set<string>
 ): Map<string, ActivityTabContext> {
   const contexts = new Map<string, ActivityTabContext>()
   for (const [worktreeId, tabs] of Object.entries(tabsByWorktree)) {
     for (const tab of tabs) {
+      if (contexts.has(tab.id)) {
+        duplicates.add(tab.id)
+      }
       contexts.set(tab.id, { worktreeId, tab })
     }
   }
   for (const [worktreeId, tabs] of Object.entries(unifiedTabsByWorktree ?? {})) {
     for (const tab of tabs) {
-      if (tab.contentType !== 'agent-session' || contexts.has(tab.id)) {
+      if (tab.contentType !== 'agent-session') {
+        continue
+      }
+      if (contexts.has(tab.id)) {
+        duplicates.add(tab.id)
         continue
       }
       contexts.set(tab.id, { worktreeId, tab: terminalTabFromAgentSessionTab(tab, names) })
@@ -94,18 +101,29 @@ export function attributedActivityTabContext(entry: AgentStatusEntry): ActivityT
   return context
 }
 
-function activityTabHostsOf(tabs: readonly Tab[]): Map<string, ExecutionHostId | null> | null {
+export function activityHostTabId(tab: Tab): string | undefined {
+  return tab.contentType === 'terminal'
+    ? tab.entityId
+    : tab.contentType === 'agent-session'
+      ? tab.id
+      : undefined
+}
+
+function activityTabHostsOf(
+  tabs: readonly Tab[],
+  duplicates?: Set<string>
+): Map<string, ExecutionHostId | null> | null {
   let byTabId: Map<string, ExecutionHostId | null> | null = null
   for (const tab of tabs) {
-    if (
-      (tab.contentType !== 'terminal' && tab.contentType !== 'agent-session') ||
-      !tab.executionHostId
-    ) {
+    const contextTabId = activityHostTabId(tab)
+    if (contextTabId === undefined || !tab.executionHostId) {
       continue
     }
     byTabId ??= new Map()
-    const contextTabId = tab.contentType === 'terminal' ? tab.entityId : tab.id
     const existing = byTabId.get(contextTabId)
+    if (existing !== undefined) {
+      duplicates?.add(contextTabId)
+    }
     byTabId.set(
       contextTabId,
       existing === undefined || existing === tab.executionHostId ? tab.executionHostId : null
@@ -115,126 +133,17 @@ function activityTabHostsOf(tabs: readonly Tab[]): Map<string, ExecutionHostId |
 }
 
 export function buildActivityTabHostIndex(
-  unifiedTabsByWorktree?: Record<string, Tab[]>
+  unifiedTabsByWorktree?: Record<string, Tab[]>,
+  duplicates?: Set<string>
 ): ActivityTabHostIndex {
   const index: ActivityTabHostIndex = new Map()
   for (const [worktreeId, tabs] of Object.entries(unifiedTabsByWorktree ?? {})) {
-    const byTabId = activityTabHostsOf(tabs)
+    const byTabId = activityTabHostsOf(tabs, duplicates)
     if (byTabId) {
       index.set(worktreeId, byTabId)
     }
   }
   return index
-}
-
-export type TabBucketChange<T extends TerminalTab | Tab> = {
-  worktreeId: string
-  before: readonly T[]
-  after: readonly T[]
-}
-
-/**
- * Whether a replaced bucket kept every tab's id and kind in place with no id repeated, so each
- * id's winning occurrence and owner stay where they were.
- */
-export function keepsActivityTabIdentities<T extends TerminalTab | Tab>({
-  before,
-  after
-}: TabBucketChange<T>): boolean {
-  return (
-    before.length === after.length &&
-    new Set(after.map((tab) => tab.id)).size === after.length &&
-    before.every(
-      (tab, index) =>
-        tab.id === after[index].id &&
-        ('contentType' in tab ? tab.contentType : null) ===
-          ('contentType' in after[index] ? after[index].contentType : null)
-    )
-  )
-}
-
-export type ActivityTabIndexPatchResult = {
-  changedTabIds: ReadonlySet<string>
-  hostsChanged: boolean
-}
-
-function tabHostMapsEqual(
-  a: Map<string, ExecutionHostId | null> | undefined,
-  b: Map<string, ExecutionHostId | null> | null
-): boolean {
-  if (!a || !b) {
-    return !a && !b
-  }
-  if (a.size !== b.size) {
-    return false
-  }
-  for (const [tabId, hostId] of a) {
-    if (b.get(tabId) !== hostId || (hostId === undefined && !b.has(tabId))) {
-      return false
-    }
-  }
-  return true
-}
-
-/**
- * Patches the indexes in place for buckets that kept their tab identities. Returns null, having
- * changed nothing, when a context's owner can't be proven from the replaced buckets alone.
- */
-export function patchActivityTabIndexes(
-  context: Map<string, ActivityTabContext>,
-  hosts: ActivityTabHostIndex,
-  terminalChanges: readonly TabBucketChange<TerminalTab>[],
-  unifiedChanges: readonly TabBucketChange<Tab>[],
-  names: StructuredChatTabNames
-): ActivityTabIndexPatchResult | null {
-  const updates: [string, ActivityTabContext][] = []
-  for (const { worktreeId, before, after } of terminalChanges) {
-    after.forEach((tab, index) => {
-      // A later bucket may hold the same id and win; only the entry this bucket placed moves.
-      const entry = context.get(tab.id)
-      if (
-        tab !== before[index] &&
-        entry?.worktreeId === worktreeId &&
-        entry.tab === before[index]
-      ) {
-        updates.push([tab.id, { worktreeId, tab }])
-      }
-    })
-  }
-  for (const { worktreeId, before, after } of unifiedChanges) {
-    for (const [index, tab] of after.entries()) {
-      const prior = before[index]
-      if (tab.contentType !== 'agent-session' || tab === prior) {
-        continue
-      }
-      const entry = context.get(tab.id)
-      if (!entry || entry.worktreeId !== worktreeId) {
-        continue
-      }
-      if (entry.tab !== terminalTabFromAgentSessionTab(prior, names)) {
-        return null
-      }
-      updates.push([tab.id, { worktreeId, tab: terminalTabFromAgentSessionTab(tab, names) }])
-    }
-  }
-  const changedTabIds = new Set<string>()
-  for (const [tabId, entry] of updates) {
-    context.set(tabId, entry)
-    changedTabIds.add(tabId)
-  }
-  let hostsChanged = false
-  for (const { worktreeId, after } of unifiedChanges) {
-    const byTabId = activityTabHostsOf(after)
-    if (!tabHostMapsEqual(hosts.get(worktreeId), byTabId)) {
-      hostsChanged = true
-      if (byTabId) {
-        hosts.set(worktreeId, byTabId)
-      } else {
-        hosts.delete(worktreeId)
-      }
-    }
-  }
-  return { changedTabIds, hostsChanged }
 }
 
 export function resolveActivityExecutionHostId(
@@ -303,10 +212,7 @@ export function resolveActivityEventOwner(
     missingWorktree:
       !resolvedWorktree &&
       executionHostId !== undefined &&
-      args.confirmsWorktreeAbsence?.(context.worktreeId, executionHostId),
-    knownWorktree: Boolean(
-      resolvedWorktree || mappedWorktree || args.tabsByWorktree[context.worktreeId]
-    )
+      args.confirmsWorktreeAbsence?.(context.worktreeId, executionHostId)
   }
   ownerCache.set(ownerCacheKey, owner)
   return owner
