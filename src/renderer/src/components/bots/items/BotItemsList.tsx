@@ -163,10 +163,8 @@ export function BotItemsList(props: BotItemsListProps): React.JSX.Element {
   const act = useLatestHandler((item: BotItem, action: BotItemRowAction): void => {
     if (action.kind === 'open') {
       onOpen(item)
-    } else if (action.kind === 'done') {
-      void move([item], 'done')
     } else {
-      void move([item], 'canceled')
+      void move([item], action.kind === 'done' ? 'done' : 'canceled')
     }
   })
 
