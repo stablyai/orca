@@ -1,7 +1,12 @@
+import { rmSync } from 'node:fs'
 import type * as FsPromises from 'node:fs/promises'
 import { mkdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import {
+  getAppEnvironment,
+  setAppEnvironment
+} from '../../../../shared/app-lifecycle/app-environment'
 import { composeWorktreeId } from '../../../../shared/worktree/id'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import { claudeProviderHandle } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
@@ -18,6 +23,11 @@ import {
 import { StructuredAgentSessionSettledTurnRoutes } from './structured-agent-session-settled-turn-routes'
 import type { DispatchWorkCheck } from './structured-agent-session-idle-child-history-refresh'
 import { ReaderSlot } from '../../agent-session-journal/journal-sql-reader-slot'
+import { getCanonicalUserDataPath } from '../../../persistence/loading-store/user-data-path'
+import {
+  recordRolloutPayload,
+  resetRolloutConfigForTests
+} from '../../../updater/rollout/rollout-flags'
 import { claudeAndCodexAgents } from '../providers/testing/structured-agent-session-adapter-router.test-fixture'
 import { refreshOpenStructuredAgentSessionAtRestHistory } from './structured-agent-session-at-rest-history-refresh'
 import {
@@ -61,6 +71,8 @@ beforeEach(() =>
 afterEach(async () => {
   vi.useRealTimers()
   vi.restoreAllMocks()
+  resetRolloutConfigForTests()
+  rmSync(join(getCanonicalUserDataPath(), 'rollout-flags.json'), { force: true })
   await active?.dispose()
   active = undefined
 })
@@ -238,6 +250,62 @@ it.each([false, true])(
     }
   }
 )
+
+it('applies the terminal-history-sync switch live both ways on a stable build with zero work while off', async () => {
+  const prevEnv = getAppEnvironment()
+  setAppEnvironment({ ...prevEnv, getVersion: () => '1.4.318' })
+  const { rig, session, refresh, write } = await warmChat()
+  const sync = (state: 'off' | 'default') =>
+    recordRolloutPayload({ rollout: { version: 1, flags: { 'terminal-history-sync': { state } } } })
+  const sub = collectSubscriber()
+  const delivered = Promise.withResolvers<void>()
+  const unsubscribe = await rig.host.subscribe({
+    id: 'switch-viewer',
+    sessionId: SESSION,
+    emit: (event) => {
+      sub.emit(event)
+      if (readerSaw(sub.events).texts.includes('Terminal reply')) {
+        delivered.resolve()
+      }
+    }
+  })
+  try {
+    const requests = vi.spyOn(ReaderSlot.prototype, 'request')
+    await refresh()
+    await rig.host.serialize(SESSION, async () => {})
+    await session.activityRead
+    requests.mockClear()
+    Object.assign(io, { stat: 0, open: 0, readdir: 0, opendir: 0, readFile: 0 })
+    for (let i = 0; i < 100; i++) {
+      await refresh()
+    }
+    expect(io).toEqual({ stat: 100, open: 0, readdir: 0, opendir: 0, readFile: 0 })
+    expect(requests).not.toHaveBeenCalled()
+
+    await write(outside)
+    await sync('off')
+    requests.mockClear()
+    Object.assign(io, { stat: 0, open: 0, readdir: 0, opendir: 0, readFile: 0 })
+    for (let i = 0; i < 100; i++) {
+      await refresh()
+    }
+    expect(io).toEqual({ stat: 0, open: 0, readdir: 0, opendir: 0, readFile: 0 })
+    expect(requests).not.toHaveBeenCalled()
+    expect(rig.adapter.confirmIdle).not.toHaveBeenCalled()
+    expect(rig.adapter.closeSession).not.toHaveBeenCalled()
+    expect(session.child).not.toBeNull()
+    expect(readerSaw(sub.events).texts).not.toContain('Terminal reply')
+
+    await sync('default')
+    await refresh()
+    expect(session.child).toBeNull()
+    await delivered.promise
+    expect(readerSaw(sub.events).texts.filter((t) => t === 'Terminal reply')).toHaveLength(1)
+  } finally {
+    unsubscribe()
+    setAppEnvironment(prevEnv)
+  }
+})
 
 it('lets a send win during idle confirmation and abandons a changed source', async () => {
   const { rig, session, refresh, write, send, settle } = await warmChat()

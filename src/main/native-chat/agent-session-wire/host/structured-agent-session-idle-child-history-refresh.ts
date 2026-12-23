@@ -11,6 +11,7 @@ import type { RefreshOpenAtRestHistoryContext } from './structured-agent-session
 import type { StructuredAgentSessionGoneRun } from './structured-agent-session-conversation-open'
 import type { StructuredAgentSessionHostSession } from './structured-agent-session-host-types'
 import { sameProviderChild } from './structured-agent-session-provider-child'
+import { journalRolloutFlagForLaunch } from '../../agent-session-journal/journal-rollout-flag'
 
 /** Memory-only boundary of the latest terminal provider turn commit on an open handle. */
 export type StructuredAgentSessionTurnCommit = {
@@ -54,6 +55,9 @@ export async function releaseStaleChild(
   record: AgentSessionConversationView,
   prove: NonNullable<StructuredAgentSessionAdapter['proveExternalHistoryAdvance']>
 ): Promise<AgentSessionConversationView | null> {
+  if (!journalRolloutFlagForLaunch('terminal-history-sync')) {
+    return null
+  }
   const { deps, sessions, runtimeState, retireIdleChild, signal } = context
   const { child, journal, lastProviderTurnCommit: settlement } = session
   const id = record.sessionId

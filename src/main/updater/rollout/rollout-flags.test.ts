@@ -137,6 +137,21 @@ it('keeps compressed tool-output writes on for stable builds until the kill swit
   expect(resolve({ state: 'off' })).toBe(false)
 })
 
+it('keeps terminal-history-sync on for stable builds until the kill switch', () => {
+  const resolve = (entry: unknown) =>
+    resolveRolloutFlag('terminal-history-sync', {
+      config: parseRolloutConfig({
+        rollout: { version: 1, flags: entry ? { 'terminal-history-sync': entry } : {} }
+      }),
+      appVersion: '1.4.318',
+      installId: null
+    })
+  expect(resolve(undefined)).toBe(true)
+  expect(resolve({ state: 'on', percent: 0 })).toBe(true)
+  expect(resolve({ state: 'off', maxVersion: '1.4.317' })).toBe(true)
+  expect(resolve({ state: 'off' })).toBe(false)
+})
+
 it('deletes the old chat journal on no build, prerelease included, until the block admits a share', () => {
   const resolve = (entry: unknown, appVersion: string, installId: string | null = 'install') =>
     resolveRolloutFlag('legacy-journal-delete', {
