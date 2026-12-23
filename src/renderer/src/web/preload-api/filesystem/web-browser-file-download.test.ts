@@ -2,6 +2,12 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { encodeBase64Bytes } from '@/lib/base64-bytes'
 import { BLOB_DOWNLOAD_MAX_BYTES, createWebDownloadMethods } from './web-browser-file-download'
 
+type ToastOptions = { action: { onClick: () => void } }
+
+const toastMock = vi.hoisted(() => vi.fn<(message: string, options: ToastOptions) => void>())
+
+vi.mock('sonner', () => ({ toast: toastMock }))
+
 function stubSavePicker(pickedName: string): {
   written: Uint8Array[]
   closed: () => boolean
@@ -116,5 +122,27 @@ describe('web download methods', () => {
     await expect(methods.finishDownloadedFile({ transferId: started.transferId })).rejects.toThrow(
       'Download is no longer in progress'
     )
+  })
+
+  it('asks for a fresh click when the picker gesture expired instead of buffering in memory', async () => {
+    const sink = stubSavePicker('big.iso')
+    const realPicker = Reflect.get(globalThis, 'showSaveFilePicker')
+    let calls = 0
+    vi.stubGlobal('showSaveFilePicker', async (options: { suggestedName: string }) => {
+      calls += 1
+      if (calls === 1) {
+        throw new DOMException('Must be handling a user gesture', 'SecurityError')
+      }
+      return realPicker(options)
+    })
+    toastMock.mockImplementationOnce((_message, options) => options.action.onClick())
+
+    const started = await createWebDownloadMethods().startDownloadedFile({
+      suggestedName: 'big.iso'
+    })
+
+    expect(started).toMatchObject({ canceled: false, destinationPath: 'big.iso' })
+    expect(calls).toBe(2)
+    expect(sink.written).toEqual([])
   })
 })

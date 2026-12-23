@@ -1,3 +1,5 @@
+import { toast } from 'sonner'
+import { translate } from '@/i18n/i18n'
 import { decodeBase64Bytes } from '@/lib/base64-bytes'
 import { createNonSecureContextUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
 import type { PreloadApi } from '../../../../../preload/api-types'
@@ -46,19 +48,68 @@ function hasSaveFilePicker(scope: object): scope is { showSaveFilePicker: SaveFi
   return typeof Reflect.get(scope, 'showSaveFilePicker') === 'function'
 }
 
+type SaveFileHandle = Awaited<ReturnType<SaveFilePicker>>
+
+function isDomError(error: unknown, name: string): boolean {
+  return error instanceof DOMException && error.name === name
+}
+
+/** Asks for a fresh click, the only way to reopen the picker once the original gesture expired. */
+function pickAfterFreshGesture(
+  picker: SaveFilePicker,
+  name: string
+): Promise<SaveFileHandle | null> {
+  return new Promise((resolve, reject) => {
+    let picking = false
+    toast(
+      translate('auto.web.preloadApi.downloadPickAgain', "Choose where to save '{{value0}}'", {
+        value0: name
+      }),
+      {
+        duration: Infinity,
+        action: {
+          label: translate('auto.web.preloadApi.downloadPickAgainAction', 'Save…'),
+          onClick: () => {
+            picking = true
+            picker({ suggestedName: name }).then(resolve, (error: unknown) =>
+              isDomError(error, 'AbortError') ? resolve(null) : reject(error)
+            )
+          }
+        },
+        cancel: {
+          label: translate('auto.web.preloadApi.downloadPickAgainCancel', 'Cancel'),
+          onClick: () => resolve(null)
+        },
+        onDismiss: () => {
+          if (!picking) {
+            resolve(null)
+          }
+        }
+      }
+    )
+  })
+}
+
 async function openBrowserDownload(name: string): Promise<BrowserDownload | null> {
   if (!hasSaveFilePicker(globalThis)) {
     return { kind: 'blob', name, parts: [], bufferedBytes: 0 }
   }
-  let handle: Awaited<ReturnType<SaveFilePicker>>
+  const picker: SaveFilePicker = globalThis.showSaveFilePicker.bind(globalThis)
+  let handle: SaveFileHandle | null
   try {
-    handle = await globalThis.showSaveFilePicker({ suggestedName: name })
+    handle = await picker({ suggestedName: name })
   } catch (error) {
-    if (error instanceof DOMException && error.name === 'AbortError') {
+    if (isDomError(error, 'AbortError')) {
       return null
     }
-    // The picker needs a recent user gesture, which a slow host round trip can outlive.
-    return { kind: 'blob', name, parts: [], bufferedBytes: 0 }
+    if (!isDomError(error, 'SecurityError')) {
+      return { kind: 'blob', name, parts: [], bufferedBytes: 0 }
+    }
+    // A slow host round trip outlived the click; falling back to a Blob would cap the download size.
+    handle = await pickAfterFreshGesture(picker, name)
+  }
+  if (!handle) {
+    return null
   }
   // Once a destination is picked, failing to open it must surface rather than save elsewhere.
   return { kind: 'stream', name: handle.name, writable: await handle.createWritable() }

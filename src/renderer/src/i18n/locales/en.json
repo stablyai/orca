@@ -3783,6 +3783,9 @@
         "unauthorizedLinkUsedOrExpired": "Unauthorized. This pairing link may have expired or already been used. Create a new pairing link in Orca and open it."
       },
       "preloadApi": {
+        "downloadPickAgain": "Choose where to save '{{value0}}'",
+        "downloadPickAgainAction": "Save…",
+        "downloadPickAgainCancel": "Cancel",
         "attachFileAgain": "Attach the file again.",
         "attachmentOverLimit": "'{{fileName}}' is over the {{maxMb}} MB chat attachment limit",
         "cliManagedOnServer": "CLI registration is managed on the Orca server, not in the web browser."
