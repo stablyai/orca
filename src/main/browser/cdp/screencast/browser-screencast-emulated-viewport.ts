@@ -313,17 +313,20 @@ export function createBrowserScreencastEmulatedViewport(deps: {
       released = true
       pendingHostRollback = false
       failedHostViewportSize = null
-      const pending = syncHostViewport(null)
-      if (!pending) {
-        return
-      }
-      return new Promise<void>((resolve) => {
-        const timer = setTimeout(resolve, SCREENCAST_HOST_RELEASE_TIMEOUT_MS)
-        void pending.finally(() => {
-          clearTimeout(timer)
-          resolve()
+      if (lastHostViewportSize !== null || hostViewportTouched) {
+        const pending = syncHostViewport(null)
+        if (!pending) {
+          return undefined
+        }
+        return new Promise<void>((resolve) => {
+          const timer = setTimeout(resolve, SCREENCAST_HOST_RELEASE_TIMEOUT_MS)
+          void pending.finally(() => {
+            clearTimeout(timer)
+            resolve()
+          })
         })
-      })
+      }
+      return undefined
     }
   }
 }

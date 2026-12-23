@@ -146,22 +146,28 @@ export abstract class BrowserManagerViewportScrollState {
     remote: boolean
   ): void {
     const previous = this.viewportPresetByTabId.get(browserTabId)
+    // Keep a legacy size until a replacement succeeds. Remote requests also need final authorization.
+    const retainCurrent = remote || this.transientAgentViewportTabIds.has(browserTabId)
+    const prior = previous?.guestWebContentsId === guestId ? previous : undefined
+    const requested = retainCurrent ? (prior?.requested ?? null) : override
     if (guestId !== undefined) {
-      // Keep a legacy size until a replacement succeeds. Remote requests also need final authorization.
-      const retainCurrent = remote || this.transientAgentViewportTabIds.has(browserTabId)
-      const prior = previous?.guestWebContentsId === guestId ? previous : undefined
       this.viewportPresetByTabId.set(browserTabId, {
         guestWebContentsId: guestId,
-        requested: retainCurrent ? (prior?.requested ?? null) : override,
+        requested,
         applied: prior?.applied ?? null,
         deferredReset: prior?.deferredReset
       })
     }
+    this.clearChangedScrollBounds(browserTabId, previous?.requested, requested)
+  }
+
+  protected clearChangedScrollBounds(
+    browserTabId: string,
+    previous: BrowserViewportOverride | null | undefined,
+    override: BrowserViewportOverride | null
+  ): void {
     // Discard stale wheel bounds until the renderer re-reports them; a same-size request never would.
-    if (
-      previous?.requested?.width !== override?.width ||
-      previous?.requested?.height !== override?.height
-    ) {
+    if (previous?.width !== override?.width || previous?.height !== override?.height) {
       this.viewportScrollStateByTabId.delete(browserTabId)
     }
   }

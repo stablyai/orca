@@ -1,5 +1,5 @@
 import {
-  beginGuestMetricsWrite,
+  writeGuestMetrics,
   bumpGuestDeviceMetricsEpoch,
   hasNewerVisibleSize,
   readGuestDeviceMetricsEpoch,
@@ -160,19 +160,17 @@ export function sendGuestCdpCommand(
           'A connected viewer controls the page viewport.'
         )
       }
-      const write = beginGuestMetricsWrite(guest, method, options?.onMetricsApplied)
-      try {
-        return await changeOffscreenPageViewport(guest, () => {
+      return changeOffscreenPageViewport(guest, () =>
+        runDebuggerCommandWithTimeout(method, () => {
           assertRemoteCliPageAccess(guest.id)
-          // A revoked write can still need cleanup if Chromium confirms it after the deadline.
-          const submitted = submitViewportCommand(guest, method, params, send, sessionId).then(
-            write.confirm
+          return writeGuestMetrics(
+            guest,
+            method,
+            () => submitViewportCommand(guest, method, params, send, sessionId),
+            options?.onMetricsApplied
           )
-          return runDebuggerCommandWithTimeout(method, () => submitted)
         })
-      } finally {
-        write.finish()
-      }
+      )
     })
   }
   if (method === 'Page.captureScreenshot') {

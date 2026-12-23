@@ -263,7 +263,7 @@ export abstract class AgentBrowserBridgeMouseCommands extends AgentBrowserBridge
     return this.enqueueTargetedCommand(worktreeId, browserPageId, async (sessionName, target) => {
       if (viewerOwnsViewport(this.requireTargetWebContents(target))) {
         // The helper probes a throwaway socket first. Bind the preset to its live connection.
-        await this.execAgentBrowser(sessionName, ['get', 'url'])
+        await this.execAgentBrowser(sessionName, ['get', 'url']).catch(() => {})
       }
       const session = this.requireLiveSession(sessionName)
       const { result, metrics } = await session.proxy.withDevicePreset(() =>

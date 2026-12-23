@@ -9,6 +9,7 @@ import {
 import { sendGuestCdpCommand } from '../../../cdp/debugger/guest-cdp-command'
 import {
   canRestoreGuestMetrics,
+  beginViewportSetting,
   readSettingsEpoch,
   type ViewportAttempt
 } from '../../../cdp/debugger/guest-cdp-metrics'
@@ -111,7 +112,7 @@ export abstract class BrowserManagerAgentViewport extends BrowserManagerDevTools
             }
             const ownsMetrics = (): boolean =>
               appliedEpoch !== undefined &&
-              canRestoreGuestMetrics(guest, appliedEpoch, retry, 'command')
+              canRestoreGuestMetrics(guest, appliedEpoch, () => retry, 'command')
             const retry = (): void => {
               const all = kind === 'transient' && attempt.touch !== undefined
               const reapply = async (): Promise<boolean> =>
@@ -173,7 +174,7 @@ export abstract class BrowserManagerAgentViewport extends BrowserManagerDevTools
       if (previousHeld?.keepUserAgent && !keepUserAgent && source !== 'load') {
         // agent-browser's device user agent outlives the metrics; Orca's own identity takes over again.
         // A destroyed guest or detached debugger already dropped it.
-        attempt.identity = readSettingsEpoch()
+        attempt.identity = beginViewportSetting(guest, 'identity')
         userAgentCleared =
           (await this.writeCdpUserAgentOverride(guest, { userAgent: '' })) ||
           !this.canOverrideUserAgentOverCdp(guest)
@@ -210,10 +211,9 @@ export abstract class BrowserManagerAgentViewport extends BrowserManagerDevTools
         source === 'agent' && this.transientAgentViewportTabIds.has(browserTabId)
           ? current.requested
           : (kept ?? this.paneViewportByTabId.get(browserTabId) ?? null)
-      this.viewportPresetByTabId.set(browserTabId, {
-        ...current,
-        requested: applied ? effective : fallback
-      })
+      const next = applied ? effective : fallback
+      this.clearChangedScrollBounds(browserTabId, current.requested, next)
+      this.viewportPresetByTabId.set(browserTabId, { ...current, requested: next })
     }
     // A reloaded renderer's mirror catches up here; an older caller's size ends at this load.
     if (source === 'load') {
@@ -254,6 +254,7 @@ export abstract class BrowserManagerAgentViewport extends BrowserManagerDevTools
           return false
         }
         const previous = this.viewportPresetByTabId.get(browserTabId)
+        this.clearChangedScrollBounds(browserTabId, previous?.requested, override)
         this.viewportPresetByTabId.set(browserTabId, {
           guestWebContentsId,
           requested: override,

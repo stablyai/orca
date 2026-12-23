@@ -17,10 +17,7 @@ import {
   viewerOwnsViewport
 } from '../../../cdp/debugger/guest-cdp-command'
 import { assertRemoteCliBrowserAccess } from '../../../../runtime/desktop-browser-bridge/remote-cli-browser-scope'
-import {
-  canRestoreGuestMetrics,
-  applyViewportSetting
-} from '../../../cdp/debugger/guest-cdp-metrics'
+import { restoreViewerMetrics, applyViewportSetting } from '../../../cdp/debugger/guest-cdp-metrics'
 import { sendDebuggerCommand } from '../../../cdp/screencast/browser-screencast-debugger-command'
 import { touchEmulationParams } from '../../../cdp/input/guest-touch-emulation'
 import { BrowserManagerAgentViewport } from './browser-manager-agent-viewport'
@@ -58,11 +55,10 @@ export abstract class BrowserManagerViewport extends BrowserManagerAgentViewport
         const onMetricsApplied = (value: number): void => {
           currentEpoch = value
         }
-        const current = (): boolean =>
-          this.screencastHostViewportGen.get(guest) === restoreGen &&
-          canRestoreGuestMetrics(guest, currentEpoch, enqueue)
-        const enqueue = (): Promise<boolean> =>
+        const enqueue = (ready: () => boolean): Promise<boolean> =>
           this.enqueueViewportOp(browserPageId, async () => {
+            const current = (): boolean =>
+              this.screencastHostViewportGen.get(guest) === restoreGen && ready()
             // A replacement stream or later CDP write supersedes the queued restore.
             const preset = current() && this.presetForRestore(browserPageId, guestWebContentsId)
             if (!preset) {
@@ -81,8 +77,8 @@ export abstract class BrowserManagerViewport extends BrowserManagerAgentViewport
                 restoreEpoch: epoch
               })
             return (await restore()) || !current() || restore()
-          }).catch(() => false)
-        return (await enqueue()) && delivered
+          })
+        return (await restoreViewerMetrics(guest, () => currentEpoch, enqueue)) && delivered
       }
       return delivered
     }

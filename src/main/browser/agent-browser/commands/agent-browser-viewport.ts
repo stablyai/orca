@@ -4,7 +4,7 @@ import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
 import type { BrowserViewportOverride } from '../../../../shared/browser/workspaces/browser-workspace-types'
 import { BrowserError } from '../../browser-error'
 import { assertRemoteCliBrowserAccess } from '../../../runtime/desktop-browser-bridge/remote-cli-browser-scope'
-import { readSettingsEpoch, type ViewportAttempt } from '../../cdp/debugger/guest-cdp-metrics'
+import { beginViewportSetting, type ViewportAttempt } from '../../cdp/debugger/guest-cdp-metrics'
 import { runDebuggerCommandWithTimeout } from '../../cdp/screencast/browser-screencast-debugger-command'
 import {
   sendGuestCdpCommand,
@@ -48,7 +48,7 @@ export async function applyAgentViewport(
       await sendGuestViewportOverride(guest, override, attempt?.onMetricsApplied)
       if (attempt) {
         assertRemoteCliBrowserAccess(guest.id)
-        attempt.touch = readSettingsEpoch()
+        attempt.touch = beginViewportSetting(guest, 'touch')
       }
       const touch = 'Emulation.setTouchEmulationEnabled'
       await runDebuggerCommandWithTimeout(touch, () =>

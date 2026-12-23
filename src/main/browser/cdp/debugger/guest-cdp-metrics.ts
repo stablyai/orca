@@ -15,15 +15,12 @@ type MetricsWrites = {
 const writesByGuest = new WeakMap<WebContents, MetricsWrites>()
 
 function beginWrite(guest: WebContents): MetricsWrites {
-  const writes = writesByGuest.get(guest) ?? {
-    attempt: 0,
-    metrics: 0,
-    visible: 0,
-    pending: 0,
-    resume: {}
+  let writes = writesByGuest.get(guest)
+  if (!writes) {
+    writes = { attempt: 0, metrics: 0, visible: 0, pending: 0, resume: {} }
+    writesByGuest.set(guest, writes)
   }
   writes.attempt++
-  writesByGuest.set(guest, writes)
   return writes
 }
 
@@ -46,45 +43,60 @@ export function hasNewerVisibleSize(guest: WebContents, epoch: number | undefine
 export function canRestoreGuestMetrics(
   guest: WebContents,
   epoch: number,
-  resume: () => void,
+  defer: () => () => void,
   source: Restore = 'viewer'
 ): boolean {
   const writes = writesByGuest.get(guest)
-  if (!writes) {
-    return true
+  if (!writes?.pending || writes.metrics > epoch) {
+    return !writes || writes.metrics <= epoch
   }
-  if (writes.metrics > epoch) {
-    return false
-  }
-  if (writes.pending === 0) {
-    return true
-  }
-  writes.resume[source] = AsyncLocalStorage.bind(resume)
+  writes.resume[source] = AsyncLocalStorage.bind(defer())
   return false
 }
 
-export function beginGuestMetricsWrite(
+// Release the manager queue while a raw command owns the outcome. Report the resumed result.
+export function restoreViewerMetrics(
+  guest: WebContents,
+  epoch: () => number,
+  run: (ready: () => boolean) => Promise<boolean>
+): Promise<boolean> {
+  const done = Promise.withResolvers<boolean>()
+  const enqueue = async (): Promise<void> => {
+    let waiting = false
+    const defer = (): (() => void) => {
+      waiting = true
+      return enqueue
+    }
+    const ok = await run(() => canRestoreGuestMetrics(guest, epoch(), defer)).catch(() => false)
+    if (!waiting) {
+      done.resolve(ok)
+    }
+  }
+  void enqueue()
+  return withTimeout(done.promise, DEBUGGER_COMMAND_TIMEOUT_MS, false)
+}
+
+export async function writeGuestMetrics(
   guest: WebContents,
   method: string,
-  onMetricsApplied?: (epoch: number) => void
-): { confirm: (result: unknown) => unknown; finish: () => void } {
+  send: () => Promise<unknown>,
+  onApplied?: (epoch: number) => void
+): Promise<unknown> {
   const writes = beginWrite(guest)
   const { attempt } = writes
   const key = method === 'Emulation.setVisibleSize' ? 'visible' : 'metrics'
   writes.pending++
-  return {
-    confirm(result) {
-      writes[key] = Math.max(writes[key], attempt)
-      onMetricsApplied?.(attempt)
-      return result
-    },
-    finish() {
-      if (--writes.pending === 0) {
-        const { viewer, command } = writes.resume
-        writes.resume = {}
-        viewer?.()
-        command?.()
-      }
+  try {
+    const result = await send()
+    writes[key] = Math.max(writes[key], attempt)
+    onApplied?.(attempt)
+    return result
+  } finally {
+    if (--writes.pending === 0) {
+      const { viewer, command } = writes.resume
+      writes.resume = {}
+      viewer?.()
+      command?.()
     }
   }
 }
@@ -94,9 +106,23 @@ type SettingWrites = { issued: number; confirmed: number; pending: number; settl
 const debuggerSettings = new WeakMap<WebContents, Partial<Record<Setting, SettingWrites>>>()
 let settingSequence = 0
 
+export function beginViewportSetting(guest: WebContents, setting: Setting): number {
+  const writes = debuggerSettings.get(guest)?.[setting]
+  if (writes) {
+    writes.settled = undefined
+  }
+  return settingSequence
+}
+
 export function readSettingsEpoch(): number {
   return settingSequence
 }
+
+const settingMethods = new Map<string, Setting>([
+  ['Emulation.setTouchEmulationEnabled', 'touch'],
+  ['Emulation.setUserAgentOverride', 'identity'],
+  ['Network.setUserAgentOverride', 'identity']
+])
 
 // External debugger settings remain independent of the manager's own preset writes.
 export function trackDebuggerSetting(
@@ -104,15 +130,8 @@ export function trackDebuggerSetting(
   method: string,
   sent: Promise<unknown>
 ): Promise<unknown> {
-  let setting: Setting
-  if (method === 'Emulation.setTouchEmulationEnabled') {
-    setting = 'touch'
-  } else if (
-    method === 'Emulation.setUserAgentOverride' ||
-    method === 'Network.setUserAgentOverride'
-  ) {
-    setting = 'identity'
-  } else {
+  const setting = settingMethods.get(method)
+  if (!setting) {
     return sent
   }
   const sequence = ++settingSequence
@@ -131,7 +150,9 @@ export function trackDebuggerSetting(
     .finally(() => {
       if (--writes.pending === 0) {
         writes.issued = writes.confirmed
-        writes.settled?.()
+        const settled = writes.settled
+        writes.settled = undefined
+        settled?.()
       }
     })
 }
@@ -150,23 +171,21 @@ export async function applyViewportSetting(
 ): Promise<boolean> {
   if (rollback) {
     const since = rollback[setting]
-    if (since === undefined) {
-      return true
-    }
     const writes = debuggerSettings.get(guest)?.[setting]
-    if (writes && writes.confirmed <= since && writes.issued > since) {
-      // The per-page queue admits one restore. A rejected debugger call leaves the old value.
-      const settled = new Promise<void>((resolve) => {
-        writes.settled = resolve
-      })
-      await withTimeout(settled, DEBUGGER_COMMAND_TIMEOUT_MS, undefined)
-      writes.settled = undefined
+    if (since === undefined || (writes && writes.confirmed > since)) {
+      return true
     }
     if (writes && writes.issued > since) {
-      return true
+      // The debugger can reject after the caller deadline. A later manager write cancels recovery.
+      const settled = new Promise<boolean>((resolve) => {
+        writes.settled = AsyncLocalStorage.bind(() => resolve(writes.confirmed > since || apply()))
+      })
+      return withTimeout(settled, DEBUGGER_COMMAND_TIMEOUT_MS, true)
     }
-  } else if (attempt) {
-    attempt[setting] = settingSequence
+  }
+  const epoch = beginViewportSetting(guest, setting)
+  if (attempt) {
+    attempt[setting] = epoch
   }
   return apply()
 }
