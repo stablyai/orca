@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { chmod, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import { TERMINAL_OPEN_RELAY_COMMAND } from '../../../shared/terminal/open-relay/terminal-open-document'
 
 const RELAY_DIR_NAME = 'terminal-open-relay'
@@ -32,6 +32,8 @@ function relayScript(tool: RelayTool): string {
     '  [ -n "$orca_relay_dir" ] || continue',
     '  orca_relay_real_dir=$(CDPATH= cd -- "$orca_relay_dir" 2>/dev/null && pwd -P) || continue',
     '  [ "$orca_relay_real_dir" = "$orca_relay_self" ] && continue',
+    // Another Orca profile's shim would look for the next one too, and two of them would run each other forever.
+    `  case "$orca_relay_real_dir" in */${RELAY_DIR_NAME}) continue ;; esac`,
     `  if [ -x "$orca_relay_dir/${tool}" ]; then real="$orca_relay_dir/${tool}"; break; fi`,
     'done',
     'set +f',
@@ -141,6 +143,12 @@ export function applyTerminalOpenRelayEnv(
 ): void {
   delete env[TERMINAL_OPEN_RELAY_DIR_ENV]
   delete env[TERMINAL_OPEN_RELAY_CLI_ENV]
+  // An Orca started from another Orca's terminal inherits that one's shim on PATH.
+  const path = env.PATH?.split(':') ?? []
+  const rest = path.filter((entry) => basename(entry) !== RELAY_DIR_NAME)
+  if (rest.length !== path.length) {
+    env.PATH = rest.join(':')
+  }
   const inherited = options.inheritedEnv ?? process.env
   const disabled =
     env[TERMINAL_OPEN_RELAY_DISABLE_ENV] === '1' ||
@@ -149,8 +157,7 @@ export function applyTerminalOpenRelayEnv(
     return
   }
   const dir = options.terminalOpenRelayDir
-  const rest = (env.PATH ?? '').split(':').filter((entry) => entry.length > 0 && entry !== dir)
-  env.PATH = [dir, ...rest].join(':')
+  env.PATH = [dir, ...rest.filter((entry) => entry.length > 0)].join(':')
   env[TERMINAL_OPEN_RELAY_DIR_ENV] = dir
   env[TERMINAL_OPEN_RELAY_CLI_ENV] = cliLauncher
 }
