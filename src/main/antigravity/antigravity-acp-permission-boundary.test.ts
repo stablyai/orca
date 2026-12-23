@@ -175,7 +175,7 @@ it("launches without full access while the team blocks it, even from the agent's
           env: {},
           kept: undefined
         },
-        { permissionMode, readOnly: null, record: {} }
+        { permissionMode, readOnly: null, toolFree: false, record: {} }
       )
     ).fullAccess
   expect(await Promise.all([launch('own'), launch('full-access')])).toEqual([true, true])

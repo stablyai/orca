@@ -118,7 +118,7 @@ describe('a team that blocks full access', () => {
       'auto'
     )
     const picker = structuredAgentSessionPermissionDescriptor({
-      record: { agent: 'claude' } as never,
+      record: { agent: 'claude', values: {} },
       permissionMode: 'full-access'
     })
     expect(picker?.kind).toMatchObject({ currentValue: 'ask' })
