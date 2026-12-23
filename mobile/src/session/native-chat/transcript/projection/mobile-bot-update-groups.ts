@@ -41,6 +41,14 @@ export function isUnfinishedRun(row: NativeChatMessage): boolean {
   return notice?.automationResult?.outcome === 'couldNotFinish'
 }
 
+/** Item mail, or a row emptied by a fold: it neither joins nor ends a run of updates. */
+export function drawsNoBotRow(row: NativeChatMessage): boolean {
+  return (
+    isBotItemMail(row) ||
+    (row.role === 'system' && row.blocks.length === 0 && !isNativeChatOrcaCard(row))
+  )
+}
+
 /** What a bot chat folds: background updates, whichever way they ended. */
 export function isMobileBotUpdate(row: NativeChatMessage): boolean {
   return nativeChatBotChatRowKind(row) === 'update' || isUnfinishedRun(row)
@@ -115,9 +123,7 @@ export function mobileBotUpdateGroups(
       flush()
       return
     }
-    const hidden =
-      isBotItemMail(row) ||
-      (row.role === 'system' && row.blocks.length === 0 && !isNativeChatOrcaCard(row))
+    const hidden = drawsNoBotRow(row)
     if (!hidden && !isMobileBotUpdate(row)) {
       flush()
       return

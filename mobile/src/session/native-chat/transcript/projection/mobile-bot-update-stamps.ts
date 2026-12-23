@@ -1,7 +1,7 @@
 // Updates that arrived on their own after a turn share one time over the first of them.
 import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
 import { nativeChatBotChatRowKind } from '../../../../../../src/shared/native-chat/transcript/bot-chat/native-chat-bot-chat-rows'
-import { isMobileBotUpdate } from './mobile-bot-update-groups'
+import { drawsNoBotRow, isMobileBotUpdate } from './mobile-bot-update-groups'
 import type { MobileNativeChatStamp } from '../messages/MobileNativeChatTimeStamp'
 
 /** Updates this long after what came before them get a time, though no turn's break parts them. */
@@ -25,11 +25,12 @@ export function mobileBotUpdateStamps(
   }
   rows.forEach((row, index) => {
     const at = row.timestamp !== null && Number.isFinite(row.timestamp) ? row.timestamp : null
+    if (drawsNoBotRow(row) || nativeChatBotChatRowKind(row) === 'hidden') {
+      return
+    }
     if (!isMobileBotUpdate(row)) {
-      if (nativeChatBotChatRowKind(row) !== 'hidden') {
-        end()
-        before = at ?? before
-      }
+      end()
+      before = at ?? before
     } else if (at !== null) {
       run ??= { id: row.id, from: at, to: at, parted: index === 0 || opens(index, row) }
       // The journal's order isn't always the clock's.
