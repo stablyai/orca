@@ -13,7 +13,7 @@ import {
   assertExpectedPageUrlForStep,
   runWithoutExpectedPageUrl
 } from '../../cdp/input/browser-expected-page-url'
-import { sendGuestCdpCommand } from '../../cdp/debugger/guest-cdp-command'
+import { sendGuestCdpCommand, viewerOwnsViewport } from '../../cdp/debugger/guest-cdp-command'
 import { touchEmulationParams as touchParams } from '../../cdp/input/guest-touch-emulation'
 import { assertRemoteCliBrowserAccess } from '../../../runtime/desktop-browser-bridge/remote-cli-browser-scope'
 import { forgetRemoteCliHeldMousePress } from '../../routing/input-ownership/remote-cli-page-admission'
@@ -261,12 +261,16 @@ export abstract class AgentBrowserBridgeMouseCommands extends AgentBrowserBridge
 
   async setDevice(name: string, worktreeId?: string, browserPageId?: string): Promise<unknown> {
     return this.enqueueTargetedCommand(worktreeId, browserPageId, async (sessionName, target) => {
-      const session = await this.connectDeviceSession(sessionName)
       const run = () => this.execAgentBrowser(sessionName, ['set', 'device', name])
-      const { result, metrics } = await session.proxy.withDevicePreset(run)
+      const { result, metrics } = viewerOwnsViewport(this.requireTargetWebContents(target))
+        ? await (await this.connectDeviceSession(sessionName)).proxy.withDevicePreset(run)
+        : { result: await run(), metrics: undefined }
       const wc = this.requireTargetWebContents(target)
       const preset = metrics ?? result
       const mobile = isRecord(preset) && preset.mobile === true
+      if (!metrics) {
+        await sendGuestCdpCommand(wc, 'Emulation.setTouchEmulationEnabled', touchParams(mobile))
+      }
       const device = AgentBrowserDevice.safeParse(preset)
       if (device.success) {
         // Held across loads like `viewport`, but the page keeps the device's own user agent.
@@ -275,8 +279,6 @@ export abstract class AgentBrowserBridgeMouseCommands extends AgentBrowserBridge
         await applyAgentViewport(this.browserManager, wc, target, override, options)
       } else if (metrics) {
         throw new BrowserError('browser_error', 'Invalid device dimensions')
-      } else {
-        await sendGuestCdpCommand(wc, 'Emulation.setTouchEmulationEnabled', touchParams(mobile))
       }
       return result
     })

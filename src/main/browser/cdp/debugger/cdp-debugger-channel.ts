@@ -141,7 +141,6 @@ export class CdpDebuggerChannel {
     params: Record<string, unknown>,
     sessionId?: string
   ): Promise<unknown> {
-    // The browser manager applies the named device once, or defers it for a viewer.
     if (
       this.devicePresetClient &&
       this.getClient() === this.devicePresetClient &&

@@ -6,7 +6,7 @@ import {
   runOutsideRemoteCliBrowserScope,
   assertRemoteCliBrowserAccess
 } from '../../../../runtime/desktop-browser-bridge/remote-cli-browser-scope'
-import { sendGuestCdpCommand } from '../../../cdp/debugger/guest-cdp-command'
+import { sendGuestCdpCommand, viewerOwnsViewport } from '../../../cdp/debugger/guest-cdp-command'
 import * as cdp from '../../../cdp/debugger/guest-cdp-metrics'
 import { BrowserManagerDevTools } from '../devtools/browser-manager-devtools'
 import type {
@@ -115,7 +115,9 @@ export abstract class BrowserManagerAgentViewport extends BrowserManagerDevTools
               void this.enqueueViewportOp(browserTabId, reapply).catch(() => {})
             }
             late = () => runOutsideRemoteCliBrowserScope(retry)
-            const restoreNow = revoked || attempt.device
+            // The helper's live preset survives a failed hold unless access ended.
+            const restoreNow =
+              revoked || (attempt.device === 'live' ? appliedEpoch !== undefined : attempt.device)
             if (restoreNow && (kind === 'held' || appliedEpoch !== undefined)) {
               await runOutsideRemoteCliBrowserScope(() =>
                 restore(ownsMetrics() ? undefined : 'preserve')
@@ -174,15 +176,14 @@ export abstract class BrowserManagerAgentViewport extends BrowserManagerDevTools
           (await this.writeCdpUserAgentOverride(guest, { userAgent: '' })) ||
           !this.canOverrideUserAgentOverCdp(guest)
       } else if (keepUserAgent && source === 'agent') {
-        // The device helper already applied touch and identity before the hold began.
-        const epoch = cdp.readSettingsEpoch()
-        Object.assign(attempt, { device: true, touch: epoch, identity: epoch })
+        attempt.device = viewerOwnsViewport(guest) ? 'deferred' : 'live'
+        attempt.touch = attempt.identity = cdp.readSettingsEpoch()
         this.cdpUserAgentOverrideStateByGuestId.delete(guest.id)
       }
       // A rejected replacement can leave the old preset in place without its device UA.
       if (source !== 'load' && previousHeld?.keepUserAgent && userAgentCleared) {
         previousHeld.keepUserAgent = false
-        attempt.device = true
+        attempt.device ??= 'cleared'
       }
     }
     assertRemoteCliBrowserAccess(guestId)
