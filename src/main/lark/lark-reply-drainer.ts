@@ -55,6 +55,7 @@ export type LarkReplyDrainerDeps = {
   clearAckReactions?: (appId: string, messageIds: readonly string[]) => Promise<void>
   onSendOutcome?: (appId: string, outcome: LarkSendOutcome) => void
   onQuotaResume?: () => void
+  isBusy?: (externalId: string) => boolean
   retryBaseMs?: number
 }
 
@@ -156,17 +157,14 @@ export class LarkReplyDrainer {
         'lark',
         page,
         async (first, ids) =>
-          !client.quotaPause?.() &&
+          !(client.quotaPause?.() || this.deps.isBusy?.(first.conversation.externalId)) &&
           this.drainTokens.get(appId) === token &&
           runLarkOutboxSend({
             appId,
             send: () => this.sendGroup(client, appId, first, ids),
             onSendOutcome: this.deps.onSendOutcome,
-            cleanup: async () => {
-              await this.deps
-                .recallStatusCard(client, first.conversation.externalId, ids)
-                .catch(() => {})
-            }
+            cleanup: () =>
+              this.deps.recallStatusCard(client, first.conversation.externalId, ids).catch(() => {})
           }),
         (error) => {
           if (isLarkQuotaExceededError(error)) {

@@ -9,6 +9,7 @@ export type UiActivateWorktreePayload = {
   repoId?: string
   worktreeId: string
   executionHostId?: ExecutionHostId
+  allowRuntimeEnvironment?: true
   tabId?: string
   portUrl?: string
   revealFolderPath?: string
