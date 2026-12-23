@@ -17,6 +17,7 @@ import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 import { useLatestHandler } from '@/lib/use-latest-handler'
 import { useAppStore } from '@/store'
+import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { routeNativeChatHref } from '../../../../../shared/native-chat/file-access/native-chat-href-routing'
 import { resolveNativeChatFileLink } from '../../native-chat/links/actions/native-chat-file-link'
 import type { NativeChatFileLinkContext } from '../../native-chat/links/actions/native-chat-file-link-context'
@@ -144,6 +145,15 @@ export function botItemDirectLinkOpen(
   }
   if (route.kind !== 'web') {
     return 'none'
+  }
+  if (/^mailto:/i.test(route.url)) {
+    if (event.defaultPrevented) {
+      const actions =
+        isTerminalLinkActionActivation(event) &&
+        nativeChatPlainLinkClickBehavior(useAppStore.getState().settings) === 'actions'
+      return actions ? 'none' : 'immediate'
+    }
+    return isWebClientLocation() && isNativeAnchorNavigation(event) ? 'defer' : 'none'
   }
   if (/^https?:/i.test(route.url)) {
     if (isTerminalLinkDirectActivation(event)) {

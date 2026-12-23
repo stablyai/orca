@@ -21,7 +21,11 @@ export type HostModelCatalogLaunch = { newLaunch: boolean; worktree?: string; se
 function withoutNamedDefault(catalog: ListedHostModelCatalog): ListedHostModelCatalog {
   return {
     ...catalog,
-    models: catalog.models.map((model) => ({ ...model, isDefault: false })),
+    models: catalog.models.map(({ defaultFastMode, ...model }) => ({
+      ...model,
+      ...(defaultFastMode !== undefined && !model.serviceTiers?.length ? { defaultFastMode } : {}),
+      isDefault: false
+    })),
     listingNamesConfiguredModel: false
   }
 }

@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ConnectorSharesMineSchema } from '../../../shared/connector-share-contract'
 import type { SharedBotHostsState } from '../../../shared/bots/shared-bot-hosts'
 import { agentCardAvatar } from '../../../shared/bots/shared-agent-card'
+import { setSharedBotHostSidebarOrder } from './shared-bot-mine-apply'
 import { SharedBotHosts } from './shared-bot-hosts'
 import { newSharedBotHostEntry, SharedBotHostStore } from './shared-bot-host-store'
 import type { MineShare } from './shared-bot-pairing'
@@ -298,5 +299,22 @@ describe('a share offered to this account', () => {
     await again.service.refresh()
     again.service.stop()
     expect(again.service.views()[0]?.placedAt).toBe(7_000)
+  })
+
+  it('keeps a viewer’s local sidebarOrder across cloud refreshes and restarts', async () => {
+    const { service, dir } = hosts(undefined, { now: () => 7_000 })
+    await service.refresh()
+    await service.accept('share-1')
+    const environmentId = service.views()[0]!.environmentId
+    expect(setSharedBotHostSidebarOrder(service.store, environmentId, 3)).toBe('changed')
+    expect(service.views()[0]?.sidebarOrder).toBe(3)
+    await service.refresh()
+    expect(service.views()[0]?.sidebarOrder).toBe(3)
+    service.stop()
+    await service.flushed()
+    const again = hosts(dir, { now: () => 9_000 })
+    await again.service.refresh()
+    again.service.stop()
+    expect(again.service.views()[0]?.sidebarOrder).toBe(3)
   })
 })
