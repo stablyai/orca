@@ -56,6 +56,12 @@ export function buildDelegatedComposerEditorProps(
 ): EditorOptions['editorProps'] {
   return {
     attributes,
+    handleDOMEvents: {
+      mousedown: (view, event) =>
+        getOptions().editorProps?.handleDOMEvents?.mousedown?.(view, event) ?? false,
+      keydown: (view, event) =>
+        getOptions().editorProps?.handleDOMEvents?.keydown?.(view, event) ?? false
+    },
     handlePaste: (view, event, slice) =>
       getOptions().editorProps?.handlePaste?.(view, event, slice) ?? false,
     transformPasted: (slice, view, plain) =>
