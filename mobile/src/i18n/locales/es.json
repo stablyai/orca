@@ -2425,7 +2425,6 @@
         "via": "{{name}} mediante {{bot}}"
       },
       "slackMirror": {
-        "retry": "Reintentar",
         "switch": "Publicar este chat en Slack",
         "delete": "Eliminar de Slack",
         "channel": "También se publica en el hilo de {{channel}}",
