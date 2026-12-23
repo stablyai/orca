@@ -3,6 +3,7 @@ import {
   routeNativeChatHref
 } from '../../../../../shared/native-chat/file-access/native-chat-href-routing'
 import { formatFileLinkLocation } from '../../../../../shared/file-links/file-link-location'
+import { isCopyOnlyAppLink } from '@/lib/clipboard/copy-app-link'
 import { filePreviewForPath } from '../../../../../shared/file-preview/file-preview-kind'
 import {
   authoredNativeChatLinkUrl,
@@ -31,6 +32,7 @@ export const NATIVE_CHAT_PREVIEWED_LINK_PROPERTY = 'dataNativeChatImagePreviewed
 type ResolvedDefinition = {
   title?: string | null
   previewHref: string | null
+  url?: string
   rewrite: FileRewrite | null
 }
 
@@ -139,6 +141,11 @@ function rewriteFileDestinations(
     (node.type === 'linkReference' || node.type === 'imageReference') && node.identifier
       ? definitions.get(node.identifier.toUpperCase())
       : undefined
+  const href = definition?.url ?? node.url
+  if ((node.type === 'link' || node.type === 'linkReference') && href && isCopyOnlyAppLink(href)) {
+    // Keep the authored spelling for the clipboard instead of percent-encoding the address.
+    node.data = { ...node.data, hProperties: { ...node.data?.hProperties, href } }
+  }
   const rewrite = definition
     ? definition.rewrite
     : node.type === 'link' || node.type === 'image'
@@ -183,6 +190,7 @@ export function remarkNativeChatFileDestinations(): (tree: MarkdownNode) => void
         if (!definitions.has(identifier)) {
           definitions.set(identifier, {
             title: node.title,
+            url: node.url,
             previewHref: hostImageHref(node.url),
             rewrite: fileRewrite(node.url)
           })

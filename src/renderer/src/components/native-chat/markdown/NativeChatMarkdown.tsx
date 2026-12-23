@@ -42,6 +42,7 @@ import {
   NATIVE_CHAT_PREVIEWED_LINK_PROPERTY,
   remarkNativeChatFileDestinations
 } from './native-chat-markdown-file-destinations'
+import { appLinkProtocols, renderNativeChatCopyAppLink } from './NativeChatCopyAppLink'
 import { isBoldOnlyParagraph } from './native-chat-bold-paragraph'
 import { remarkNativeChatListItemNumbers } from './native-chat-markdown-list-item-numbers'
 import { createNativeChatItemLinkExtension } from './native-chat-markdown-item-links'
@@ -143,6 +144,7 @@ function withFileDestinations(
         ...(items.sanitizeAttributes.span ?? [])
       ]
     },
+    extraHrefProtocols: appLinkProtocols,
     components: { ...visualExtension?.components, ...mentions?.components, ...items.components }
   }
 }
@@ -284,6 +286,10 @@ function createNativeChatImageExtension(
           <NativeChatMarkdownImageFallback src={src} alt={alt} Anchor={Anchor} />
         ),
       a: (props) => {
+        const copyLink = renderNativeChatCopyAppLink(props, renderImages)
+        if (copyLink) {
+          return copyLink
+        }
         const renderAnchor = (children: ReactNode): ReactNode => {
           const anchor =
             typeof Anchor === 'function' ? (

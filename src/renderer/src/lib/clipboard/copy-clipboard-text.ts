@@ -6,9 +6,11 @@ export async function copyClipboardText(args: {
   text: string
   failureMessage: string
   successMessage?: string
+  writeText?: (text: string) => Promise<void>
 }): Promise<boolean> {
   try {
-    await window.api.ui.writeClipboardText(args.text)
+    const writeText = args.writeText ?? window.api.ui.writeClipboardText
+    await writeText(args.text)
   } catch (error) {
     toast.error(args.failureMessage, { description: describeClipboardWriteFailure(error) })
     return false
