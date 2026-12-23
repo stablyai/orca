@@ -288,12 +288,14 @@ describe('unfinished windows', () => {
     vi.useFakeTimers()
     try {
       const asset = { path: 'a.js', sha256: 'a'.repeat(64), byteLength: 8, contentType: 'text/js' }
-      const windows = createHostPartialWindows().of(HOST_KEY, 'build')
+      const hosts = createHostPartialWindows()
+      const windows = hosts.of(HOST_KEY, 'build')
       const partial = { whole: new Uint8Array(8), received: new Set([0]) }
 
       windows.put(asset, 4, partial)
       vi.advanceTimersByTime(9 * 60_000)
       expect(windows.take(asset, 8, 4)).toBe(partial)
+      expect(vi.getTimerCount()).toBe(0)
 
       // The first one's ten minutes end while the second still has nine left.
       const second = { whole: new Uint8Array(8), received: new Set([4]) }
@@ -304,6 +306,11 @@ describe('unfinished windows', () => {
       windows.put(asset, 4, { whole: new Uint8Array(8), received: new Set([0]) })
       vi.advanceTimersByTime(10 * 60_000)
       expect(windows.take(asset, 8, 4)).toBeUndefined()
+
+      windows.put(asset, 4, partial)
+      hosts.of(HOST_KEY, 'newer build')
+      windows.put(asset, 4, partial)
+      expect(vi.getTimerCount()).toBe(0)
     } finally {
       vi.useRealTimers()
     }
