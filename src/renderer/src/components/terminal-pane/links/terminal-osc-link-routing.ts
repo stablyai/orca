@@ -84,7 +84,9 @@ export function handleOscLink(
     const context = deps.linkActionContext
     if (
       !isTerminalLinkActionActivation(event) ||
-      !context?.pointerGesture.canRequestAction(mouseEvent) ||
+      !context ||
+      context.plainClickBehavior === 'none' ||
+      !context.pointerGesture.canRequestAction(mouseEvent) ||
       !context.claimPtyMouse()
     ) {
       return false

@@ -230,9 +230,11 @@ export function installTerminalPaneLinkHandling(context: PaneLinkContext): void 
       oscTooltipHoverToken += 1
       const hoverToken = oscTooltipHoverToken
       if (isCopyableTerminalAppLink(resolvedText)) {
-        pane.linkTooltip.textContent = getLinkActionContext(pane.id)
-          ? `${resolvedText} (${copyOnlyAppLinkLabel()})`
-          : resolvedText
+        const context = getLinkActionContext(pane.id)
+        pane.linkTooltip.textContent =
+          context && context.plainClickBehavior !== 'none'
+            ? `${resolvedText} (${copyOnlyAppLinkLabel()})`
+            : resolvedText
         pane.linkTooltip.style.display = ''
         return
       }
