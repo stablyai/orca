@@ -1667,6 +1667,7 @@
     "agents": {
       "permissionsTitle": "Permissions",
       "permissionsChoiceExplanation": "Set what agents can do without asking. Override individual agents below.",
+      "fullAccessTeamDisabled": "Full access is turned off by your team. Agents set to it ask for approval instead.",
       "permissionEachOwn": "Each agent's own settings",
       "codexTerminalServerIsolation": {
         "title": "Separate server per Codex terminal",
@@ -1998,7 +1999,10 @@
           "orcaUpdates": "Orca Updates",
           "aboutTitle": "About",
           "nest": "nest",
-          "nonOrca": "non-Orca"
+          "nonOrca": "non-Orca",
+          "dotfiles": "dotfiles",
+          "sync": "sync",
+          "backup": "backup"
         }
       },
       "cli": {
@@ -2081,6 +2085,19 @@
         "keywordRunOn": "run on",
         "keywordSsh": "ssh",
         "keywordServer": "server"
+      },
+      "settingsFile": {
+        "edit": "Edit file",
+        "unreadable": "Orca can’t read this file, so your last settings stay in use.",
+        "unwritable": "Orca can’t save to this file.",
+        "pending": "Changes you make here are kept on this computer.",
+        "invalid": "Not applied because the value isn’t valid: {{keys}}",
+        "ignored": "Can’t be set from this file: {{keys}}",
+        "openFailed": "Couldn’t open settings.json",
+        "title": "Settings file",
+        "description": "Your preferences, in a file you can sync or keep with your dotfiles. Accounts, folders and commands aren’t in it.",
+        "repeated": "{{key}} is listed again on line {{line}}.",
+        "mistake": "Check the JSON near line {{line}}."
       }
     },
     "openInApp": {
@@ -2474,7 +2491,8 @@
       "askAgentSwitch": "Ask before switching a bot’s agent",
       "askAgentSwitchDescription": "Switching agents in Home Chat also changes the bot’s default agent.",
       "queueFollowUps": "Queue follow-ups while a bot works",
-      "queueFollowUpsDescription": "Wait until the bot finishes. When off, it reads follow-ups at its next step. Slack is unaffected."
+      "queueFollowUpsDescription": "Wait until the bot finishes. When off, it reads follow-ups at its next step. Slack is unaffected.",
+      "permissionDefaultTooltipTeamDisabled": "{{configured}} is turned off by your team, so it starts in {{mode}}."
     },
     "windowMaterial": {
       "description": "What shows behind translucent terminals. Requires restart.",
