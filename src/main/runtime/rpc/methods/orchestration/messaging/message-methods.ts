@@ -7,6 +7,7 @@ import { abbreviateOrchestrationTasks } from '../../../../../../shared/orchestra
 import { orchestrationCallerIdentity } from '../runs/run-scope'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import { resolveOrchestrationParty } from '../../../../orchestration/addressing/orchestration-party'
+import { orchestrationReader } from '../../../../orchestration/db/reader-worker/orchestration-reader-client'
 import {
   InboxParams,
   TaskCreateParams,
@@ -22,7 +23,7 @@ export const ORCHESTRATION_MESSAGE_METHODS = [
     share: 'not-shared',
     params: InboxParams,
     access: { kind: 'reads', targets: { terminal: 'party', run: 'run' }, collection: true },
-    handler: (params, { runtime }) => {
+    handler: async (params, { runtime }) => {
       const db = runtime.getOrchestrationDb()
       // Why: an empty list for a mistyped Run (or a `run:` mailbox address) reads as "no mail".
       if (params.run && !db.getRun(params.run)) {
@@ -32,20 +33,12 @@ export const ORCHESTRATION_MESSAGE_METHODS = [
         throw new OrchestrationError('run_not_found', `Run ${params.run} was not found.${hint}`)
       }
       // Return empty for stale/unknown handles because historical mail outlives handle deletion (design doc §3.3).
-      const messages = params.terminal
-        ? db.getAllMessagesForHandle(
-            resolveOrchestrationParty(params.terminal, db).address,
-            params.limit,
-            undefined,
-            params.run
-          )
-        : db.getInbox(params.limit, params.run)
-      return {
-        messages: messages.map(
-          ({ answer_sender_snapshot: _answer, reply_to: _replyTo, ...message }) => message
-        ),
-        count: messages.length
-      }
+      const { messages, truncated } = await orchestrationReader().read(db, 'inboxReply', {
+        mailbox: params.terminal && resolveOrchestrationParty(params.terminal, db).address,
+        runId: params.run,
+        limit: params.limit
+      })
+      return { messages, count: messages.length, truncated }
     }
   }),
 

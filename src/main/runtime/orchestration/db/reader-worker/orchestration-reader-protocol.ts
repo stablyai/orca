@@ -24,6 +24,7 @@ import type {
   readPeerWorkerReportPage,
   readConsumedWorkerReports
 } from '../peer-runs/peer-worker-report-queries'
+import type { InboxReply, InboxReplyArgs } from '../messages/inbox-reply-read'
 
 /** Each read the thread runs, by name, with its arguments and answer. */
 export type OrchestrationReads = {
@@ -88,6 +89,10 @@ export type OrchestrationReads = {
       reports: Map<string, LinkedWorkerState['report']>
       reasons: Map<string, string>
     }
+  }
+  inboxReply: {
+    args: InboxReplyArgs
+    value: InboxReply
   }
 }
 

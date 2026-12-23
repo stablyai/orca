@@ -26,6 +26,7 @@ import {
   readPrints
 } from '../../../../bots/bot-items-linked-worker-print-reads'
 import { readWorkerDockReasons } from '../../dock/worker-dock-reasons'
+import { readInboxReply } from '../messages/inbox-reply-read'
 import type { OrchestrationDbConnection } from '../orchestration-db'
 import type {
   OrchestrationReaderRequest,
@@ -119,6 +120,8 @@ function runRead(
         reports: batchDispatchReports(connection, request.args.reportDispatchIds),
         reasons: readWorkerDockReasons(connection, request.args.reasonDispatchIds)
       }
+    case 'inboxReply':
+      return readInboxReply(connection, request.args)
   }
 }
 

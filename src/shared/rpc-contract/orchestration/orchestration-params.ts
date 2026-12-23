@@ -108,6 +108,7 @@ export const ReplyParams = lazyZodSchema(() =>
 
 export const InboxParams = lazyZodSchema(() =>
   z.object({
+    // Any size is accepted; the server caps each reply and sets `truncated` when that cut it.
     limit: OptionalFiniteNumber,
     // Filter inbox by handle to agree with check --all.
     terminal: OptionalString,
