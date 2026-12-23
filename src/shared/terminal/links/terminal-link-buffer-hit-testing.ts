@@ -1,7 +1,7 @@
 import { buildTerminalHttpLogicalLines, hasHardWrappedRows } from './terminal-http-logical-lines'
 import { extractTerminalHttpLinks } from './terminal-http-url-extraction'
 import { dedupeLogicalLines } from './terminal-link-logical-line-deduplication'
-import { rangeForParsedLinkOnRow } from './terminal-link-row-range'
+import { rangeForParsedLinkFromRow, rangeForParsedLinkOnRow } from './terminal-link-row-range'
 import {
   extractTerminalFileLinkReadings,
   type ParsedTerminalFileLink,
@@ -116,9 +116,7 @@ export function findTerminalFileLinksAtBufferPosition(
   for (const logicalLine of buildCandidateLogicalLinesForBufferPosition(buffer, position.y)) {
     const readings = extractLogicalLineFileLinkReadings(logicalLine, windowsHost)
     const covering = (parsed: ParsedTerminalFileLink): boolean => {
-      const range = logicalLine.rowScopedLinks
-        ? rangeForParsedLinkOnRow(logicalLine, parsed.startIndex, parsed.endIndex, position.y)
-        : rangeForParsedFileLink(logicalLine, parsed.startIndex, parsed.endIndex)
+      const range = rangeForParsedLinkFromRow(logicalLine, parsed, position.y)
       return range !== null && rangeContainsBufferPosition(range, position, terminalColumns)
     }
     for (const parsed of readings.links.filter(covering)) {
