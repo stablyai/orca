@@ -66,6 +66,14 @@ describe('argv prompt separator (#48072)', () => {
     )
   })
 
+  it.each<[AgentStartupShell, string]>([
+    ['posix', "opencode run '--' 'Reply OK'"],
+    ['powershell', "opencode run '--' 'Reply OK'"],
+    ['cmd', 'opencode run "--" "Reply OK"']
+  ])('quotes the OpenCode run separator on %s so a .ps1 shim forwards it', (shell, launch) => {
+    expect(promptLaunch('', shell, 'opencode', 'opencode run')).toBe(launch)
+  })
+
   describe.each<[AgentStartupShell, (arg: string) => string]>([
     ['posix', (arg) => `'${arg}'`],
     ['powershell', (arg) => `'${arg}'`],
