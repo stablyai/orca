@@ -44,6 +44,23 @@ describe('a waiting move', () => {
     expect(h.ports.start).toHaveBeenCalledTimes(2)
   })
 
+  it('looks again only half an hour after a check that found the distro stopped', async () => {
+    vi.mocked(h.ports.preview).mockResolvedValue(ready('Ubuntu', [blocker]))
+    await h.orchestrator().trigger('Ubuntu', 'connect')
+    goIdle()
+    h.running = []
+    vi.mocked(h.ports.prepareHost).mockClear()
+    await h.ports.advance(MINUTE)
+    expect(h.ports.prepareHost).toHaveBeenCalledTimes(1)
+    for (let minute = 1; minute < 30; minute++) {
+      await h.ports.advance(MINUTE)
+    }
+    expect(h.ports.prepareHost).toHaveBeenCalledTimes(1)
+    await h.ports.advance(MINUTE)
+    expect(h.ports.prepareHost).toHaveBeenCalledTimes(2)
+    expect(h.connect).not.toHaveBeenCalled()
+  })
+
   it('goes on once automatic moves are turned off and on again', async () => {
     vi.mocked(h.ports.preview).mockResolvedValue(ready('Ubuntu', [blocker]))
     await h.orchestrator().trigger('Ubuntu', 'connect')
