@@ -14,7 +14,7 @@ import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
 } from '../../../../../../shared/execution-host/execution-host'
-import { normalizeRuntimePathForComparison as pathKey } from '../../../../../../shared/file-access/cross-platform-path'
+import { isWindowsAbsolutePathLike } from '../../../../../../shared/file-access/cross-platform-path'
 import type {
   Project,
   ProjectMember,
@@ -49,6 +49,13 @@ type ProjectMembersSectionProps = {
     updates: ProjectUpdateArgs['updates']
   ) => Promise<unknown> | void
   forceVisible?: boolean
+}
+
+// Git and the Windows picker can disagree on separators. Keep POSIX names byte-exact.
+function pathKey(path: string): string {
+  return !path.startsWith('/') && isWindowsAbsolutePathLike(path)
+    ? path.replaceAll('\\', '/')
+    : path
 }
 
 function defaultMemberForRepo(repo: Repo): ProjectMember {
