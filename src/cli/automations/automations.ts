@@ -9,13 +9,12 @@ import {
   formatAutomationList,
   formatAutomationRemoved,
   formatAutomationRun,
-  formatAutomationRuns,
-  formatAutomationRunsPage,
   formatAutomationShow,
   printAutomationResult,
   type AutomationListPayload,
   type AutomationShowPayload
 } from './automation-format'
+import { formatAutomationRuns, formatAutomationRunsPage } from './automation-runs-format'
 import { printResult } from '../output/command-result-output'
 import {
   getOptionalPositiveIntegerFlag,

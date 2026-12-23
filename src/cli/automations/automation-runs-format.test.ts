@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { AutomationRun } from '../../shared/automations/history/automation-run'
-import { formatAutomationRunsPage } from './automation-format'
+import { formatAutomationRunsPage } from './automation-runs-format'
 
 const run: AutomationRun = {
   id: 'run-1',
