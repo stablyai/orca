@@ -3,6 +3,7 @@
 import { randomBytes } from 'node:crypto'
 import nacl from 'tweetnacl'
 import type { WebSocket as NodeWebSocket } from 'ws'
+import type { RpcBinarySendOptions } from '@orca/test-host/main/runtime/rpc/transports/rpc-binary-sender'
 import { E2EEChannel } from '@orca/test-host/main/runtime/rpc/mobile/e2ee/e2ee-channel'
 import { connectMobileRelayRpcSession } from '@orca/test-mobile/transport/relay/mobile-relay-rpc-session'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
@@ -12,8 +13,11 @@ const PACKET_BYTES = 1400
 // Text on the wire is base64 of incompressible bytes, so compression can't change what a reply weighs.
 const BUNDLE_WINDOW_BYTES = 48 * 1024
 
+/** Rates and delay may be changed while a session runs. */
 type SimulatedLinkOptions = {
   bytesPerSecond: number
+  /** The phone's uplink, when it differs. */
+  upBytesPerSecond?: number
   roundTripMs: number
   /** Share of packets lost, each resent after a round trip and later ones after twice as long. */
   loss?: number
@@ -32,7 +36,7 @@ function openSimulatedRelaySession(options: SimulatedLinkOptions) {
     state = (Math.imul(state, 1664525) + 1013904223) >>> 0
     return state / 2 ** 32
   }
-  const direction = (): Direction => {
+  const direction = (bytesPerSecond: () => number): Direction => {
     let freeAt = 0
     let deliveredAt = 0
     // TCP's own slow start: 10 packets, then one more for each that is acknowledged.
@@ -49,7 +53,7 @@ function openSimulatedRelaySession(options: SimulatedLinkOptions) {
           held -= acknowledged.bytes
           mayHold += acknowledged.bytes
         }
-        freeAt += (packet / options.bytesPerSecond) * 1000
+        freeAt += (packet / bytesPerSecond()) * 1000
         let arrivesAt = freeAt + options.roundTripMs / 2
         for (let waitMs = options.roundTripMs; random() < (options.loss ?? 0); waitMs *= 2) {
           arrivesAt += waitMs
@@ -66,8 +70,8 @@ function openSimulatedRelaySession(options: SimulatedLinkOptions) {
       }, deliveredAt - Date.now())
     }
   }
-  const down = direction()
-  const up = direction()
+  const down = direction(() => options.bytesPerSecond)
+  const up = direction(() => options.upBytesPerSecond ?? options.bytesPerSecond)
   const wire = { downFrames: 0, downBytes: 0, upFrames: 0, upBytes: 0 }
 
   const phone = {
@@ -101,6 +105,7 @@ function openSimulatedRelaySession(options: SimulatedLinkOptions) {
       }
     })
   }
+  const desktopClosed: string[] = []
   const desktopSocket = { OPEN: 1, readyState: 1, bufferedAmount: 0, send: sendToPhone }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the channel only reads these fields and sends.
   const channel = new E2EEChannel(desktopSocket as unknown as NodeWebSocket, {
@@ -115,17 +120,26 @@ function openSimulatedRelaySession(options: SimulatedLinkOptions) {
     }),
     onReady: () => {},
     onError: (code, reason) => {
-      throw new Error(`desktop closed the session: ${code} ${reason}`)
+      desktopClosed.push(`${code} ${reason}`)
+      desktopSocket.readyState = 3
     },
     transportContext: { transport: 'relay', relayHostId: RELAY_HOST_ID },
     requireV2: true
   })
-  channel.onMessage((plaintext, reply) => {
+  const host: {
+    push: (text: string) => void
+    pushBinary: (bytes: Uint8Array<ArrayBufferLike>, options?: RpcBinarySendOptions) => unknown
+  } = { push: () => {}, pushBinary: () => {} }
+  channel.onMessage((plaintext, reply, sendBinary) => {
     const request: {
       id: string
       method: string
       params?: { clientCapabilities?: string[]; bytes?: number }
     } = JSON.parse(plaintext)
+    if (request.method === 'terminal.subscribe') {
+      host.push = reply
+      host.pushBinary = sendBinary
+    }
     if (request.method === 'runtime.clientCapabilities.update') {
       channel.capabilitySource.replace(
         request.params?.clientCapabilities?.filter((entry) => entry !== options.hideCapability)
@@ -187,6 +201,8 @@ function openSimulatedRelaySession(options: SimulatedLinkOptions) {
   return {
     session,
     wire,
+    host,
+    desktopClosed,
     /** The link goes silent both ways without closing, as a dead radio path does. */
     cut: () => {
       cut = true
@@ -219,23 +235,36 @@ afterEach(() => {
 async function connect(options: SimulatedLinkOptions): Promise<Link> {
   const link = openSimulatedRelaySession(options)
   open.push(link)
-  await vi.waitFor(() => expect(link.session.getResumeConfirmation()).not.toBeNull(), {
-    timeout: 20_000
-  })
+  // Not vi.waitFor, which moves simulated time only as fast as real time.
+  for (let step = 0; step < 200 && !link.session.getResumeConfirmation(); step++) {
+    await vi.advanceTimersByTimeAsync(100)
+  }
+  expect(link.session.getResumeConfirmation()).not.toBeNull()
   return link
 }
 
 /** Four readers at a time, as a bundle download runs; resolves with how long it all took. */
-async function readWindows(link: Link, count: number): Promise<number> {
+async function readWindows(
+  link: Link,
+  count: number,
+  bytes = BUNDLE_WINDOW_BYTES
+): Promise<number> {
   const startedAt = Date.now()
   let left = count
   const reader = async (): Promise<void> => {
     while (left-- > 0) {
-      await link.session.sendRequest(BUNDLE_WINDOW, { bytes: BUNDLE_WINDOW_BYTES }, NO_TIMEOUT)
+      await link.session.sendRequest(BUNDLE_WINDOW, { bytes }, NO_TIMEOUT)
     }
   }
   await Promise.all([reader(), reader(), reader(), reader()])
   return Date.now() - startedAt
+}
+
+/** Lets the host push on the lane that terminal output and screen frames use. */
+async function subscribe(link: Link): Promise<void> {
+  const subscribed = link.session.sendRequest('terminal.subscribe', {}, NO_TIMEOUT)
+  await vi.advanceTimersByTimeAsync(3_000)
+  await subscribed
 }
 
 async function waitFor(link: Link, method: string): Promise<number> {
@@ -309,4 +338,94 @@ it.each([
       result: { data: expect.stringMatching(/^.{120000}$/) }
     })
   }
+})
+
+it('fills a link again after its round trip rises from 60 to 800 ms', async () => {
+  const options = { bytesPerSecond: 200_000, roundTripMs: 60 }
+  const link = await connect(options)
+  readWindows(link, 1_000).catch(() => {})
+  await vi.advanceTimersByTimeAsync(20_000)
+  options.roundTripMs = 800
+  await vi.advanceTimersByTimeAsync(40_000)
+  const sentBefore = link.wire.downBytes
+  await vi.advanceTimersByTimeAsync(20_000)
+  expect(link.wire.downBytes - sentBefore).toBeGreaterThan(0.9 * 20 * 200_000)
+})
+
+it('still answers within 6 s after ten minutes of downloading at 1.2 KB/s', async () => {
+  const link = await connect({ bytesPerSecond: 1_200, roundTripMs: 800 })
+  readWindows(link, 100).catch(() => {})
+  await vi.advanceTimersByTimeAsync(600_000)
+  const waited = waitFor(link, 'terminal.list')
+  await vi.advanceTimersByTimeAsync(200_000)
+  await expect(waited).resolves.toBeLessThan(6_000)
+})
+
+it('answers promptly again once the backlog from a sudden slowdown has drained', async () => {
+  const options = { bytesPerSecond: 2_000_000, roundTripMs: 300 }
+  const link = await connect(options)
+  readWindows(link, 1_000, 1_000_000).catch(() => {})
+  await vi.advanceTimersByTimeAsync(20_000)
+  options.bytesPerSecond = 20_000
+  await vi.advanceTimersByTimeAsync(150_000)
+  const waited = waitFor(link, 'terminal.list')
+  await vi.advanceTimersByTimeAsync(200_000)
+  await expect(waited).resolves.toBeLessThan(3_000)
+})
+
+it('finishes a phone upload that holds its receipts back for over a minute', async () => {
+  const link = await connect({ bytesPerSecond: 200_000, upBytesPerSecond: 5_000, roundTripMs: 200 })
+  const primed = link.session.sendRequest('worktree.ps', { bytes: 90_000 }, NO_TIMEOUT)
+  await vi.advanceTimersByTimeAsync(20_000)
+  await primed
+  await subscribe(link)
+  const event = JSON.stringify({ id: 'event', ok: true, result: { text: 'y'.repeat(900) } })
+  const output = setInterval(() => link.host.push(event), 200)
+  const upload = link.session.sendRequest('files.write', { text: 'x'.repeat(341_000) }, NO_TIMEOUT)
+  const settled = Promise.allSettled([upload])
+  await vi.advanceTimersByTimeAsync(120_000)
+  clearInterval(output)
+  expect(link.session.getState()).toBe('connected')
+  expect(await settled).toMatchObject([{ status: 'fulfilled', value: { ok: true } }])
+})
+
+it('lets a phone wait 34 s on its own upload while the host has nothing to say', async () => {
+  const link = await connect({
+    bytesPerSecond: 200_000,
+    upBytesPerSecond: 20_000,
+    roundTripMs: 200
+  })
+  const primed = link.session.sendRequest('worktree.ps', { bytes: 90_000 }, NO_TIMEOUT)
+  await vi.advanceTimersByTimeAsync(20_000)
+  await primed
+  const upload = link.session.sendRequest('files.write', { text: 'x'.repeat(512_000) }, NO_TIMEOUT)
+  const settled = Promise.allSettled([upload])
+  await vi.advanceTimersByTimeAsync(60_000)
+  expect(await settled).toMatchObject([{ status: 'fulfilled', value: { ok: true } }])
+})
+
+it('keeps a host serving a phone that went silent for as many frames as an unpaced one', async () => {
+  const link = await connect({ bytesPerSecond: 200_000, roundTripMs: 200 })
+  await subscribe(link)
+  link.cut()
+  for (let frame = 0; frame < 6_000; frame++) {
+    link.host.push(JSON.stringify({ id: 'event', ok: true, result: { text: 'y'.repeat(200) } }))
+    await vi.advanceTimersByTimeAsync(10)
+  }
+  expect(link.desktopClosed).toEqual([])
+})
+
+it('keeps screen frames coming while a bundle fills a slow link', async () => {
+  const link = await connect({ bytesPerSecond: 100_000, roundTripMs: 200 })
+  await subscribe(link)
+  readWindows(link, 1_000).catch(() => {})
+  await vi.advanceTimersByTimeAsync(5_000)
+  let sent = 0
+  for (let frame = 0; frame < 200; frame++) {
+    const accepted = link.host.pushBinary(randomBytes(20_000), { dropWhenBacklogged: true })
+    sent += accepted === true ? 1 : 0
+    await vi.advanceTimersByTimeAsync(100)
+  }
+  // The link has room for about half of these, and the download keeps a share.
+  expect(sent).toBeGreaterThan(40)
 })

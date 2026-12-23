@@ -144,7 +144,8 @@ export function createDesktopMobileE2EEV2OutboundQueue(args: {
       const window = args.deliveryWindow()
       return (
         window && {
-          isOpen: () => window.isOpen(),
+          opensInMs: () => window.opensInMs(),
+          partBytes: () => window.partBytes(),
           takePart: (item, lane) => takePacedPart(item, lane, window)
         }
       )

@@ -19,7 +19,9 @@ export type WsOutboundOverflowEvidence = {
 
 /** Sends frames below high priority in parts, and only while the link has room for more. */
 export type WsOutboundPacing<TFrame> = {
-  isOpen: () => boolean
+  /** How long until more may go without a flush; 0 while there is room now. */
+  opensInMs: () => number
+  partBytes: () => number
   /** The part to send now and what is left of the frame; `rest` is null with the last part. */
   takePart: (
     frame: TFrame,
@@ -70,7 +72,7 @@ export type WsOutboundBackpressureQueue<TFrame> = {
   enqueue: (frame: TFrame, options?: WsOutboundEnqueueOptions) => boolean
   /** Queue-or-send a frame and allow its owner to cancel it before wire delivery. */
   enqueueCancelable: (frame: TFrame, options?: WsOutboundEnqueueOptions) => WsOutboundEnqueueResult
-  /** True when nothing is parked and the wire has room, so enqueue would send this size directly. */
+  /** True when nothing is parked ahead of a normal frame of this size and the wire has room for it. */
   isIdle: (frameBytes: number) => boolean
   /** Drain now rather than at the next poll, e.g. when pacing reopens. */
   flush: () => void
@@ -92,6 +94,8 @@ const DEFAULT_SOFT_CAP_BYTES = 8 * 1024 * 1024
 const DEFAULT_MAX_QUEUED_BYTES = 64 * 1024 * 1024
 const DEFAULT_MAX_QUEUED_FRAMES = 4_096
 const DEFAULT_DRAIN_POLL_MS = 25
+// Waiting bulk gets one part for this many of other traffic, so steady output can't stall a download for good.
+const PARTS_PER_BULK_PART = 3
 
 export function createWsOutboundBackpressureQueue<TFrame>(
   options: WsOutboundBackpressureQueueOptions<TFrame>
@@ -121,6 +125,8 @@ export function createWsOutboundBackpressureQueue<TFrame>(
   let queued = 0
   let queuedFrames = 0
   let timer: ReturnType<typeof setTimeout> | null = null
+  let timerAwaitsPacing = false
+  let bytesSinceBulk = 0
   let overflowed = false
   let disposed = false
 
@@ -128,6 +134,7 @@ export function createWsOutboundBackpressureQueue<TFrame>(
     if (timer !== null) {
       clearTimer(timer)
       timer = null
+      timerAwaitsPacing = false
     }
   }
 
@@ -190,8 +197,17 @@ export function createWsOutboundBackpressureQueue<TFrame>(
     return true
   }
 
+  const armTimer = (delayMs: number, awaitsPacing = false): void => {
+    timerAwaitsPacing = awaitsPacing
+    timer = setTimer(drain, delayMs)
+  }
+
+  // A silent peer must not hit the caps sooner than it would unpaced, so past an eighth of them nothing waits.
+  const backlogOutgrowsPacing = (): boolean =>
+    queuedFrames > maxQueuedFrames / 8 || queued > maxQueuedBytes / 8
+
   const drain = (): void => {
-    timer = null
+    stopTimer()
     if (disposed || overflowed) {
       return
     }
@@ -201,25 +217,32 @@ export function createWsOutboundBackpressureQueue<TFrame>(
       return
     }
     let drainedFrames = 0
+    let pacingDelayMs = 0
     while (!disposed && !overflowed && queuedFrames > 0 && drainedFrames < maxDrainFramesPerTurn) {
       if (bufferedAmount() > softCapBytes) {
         break
       }
-      const next = lanes.peekNext()
+      const pacing = options.pacing?.()
+      const bulkTurn = pacing && bytesSinceBulk >= PARTS_PER_BULK_PART * pacing.partBytes()
+      const next = lanes.peekNext(Boolean(bulkTurn))
       if (!next || !(options.canSend?.(next.bytes, true) ?? true)) {
         break
       }
       let part: TFrame = next.frame!
       let rest: TFrame | null = null
-      const pacing = next.priority === 'high' ? null : options.pacing?.()
       if (pacing && next.priority !== 'high') {
-        if (!pacing.isOpen()) {
+        pacingDelayMs = backlogOutgrowsPacing() ? 0 : pacing.opensInMs()
+        if (pacingDelayMs > 0) {
           break
         }
         ;({ part, rest } = pacing.takePart(part, next.priority))
+        bytesSinceBulk =
+          next.priority === 'bulk' || lanes.bulkCount() === 0
+            ? 0
+            : bytesSinceBulk + options.byteLengthOf(part)
       }
       if (rest === null) {
-        lanes.popNext()
+        lanes.pop(next)
         releaseEntry(next)
       } else {
         // Keeps its place and its claim: the peer needs the rest before anything else in this lane.
@@ -235,23 +258,16 @@ export function createWsOutboundBackpressureQueue<TFrame>(
       return
     }
     if (queuedFrames > 0) {
-      const nextDrainDelay = drainedFrames >= maxDrainFramesPerTurn ? 0 : drainPollMs
-      timer = setTimer(drain, nextDrainDelay)
+      const pollMs = drainedFrames >= maxDrainFramesPerTurn ? 0 : drainPollMs
+      armTimer(Math.ceil(pacingDelayMs) || pollMs, pacingDelayMs > 0)
     } else {
       lanes.resetAll()
       stopTimer()
     }
   }
 
-  const isIdle = (bytes: number): boolean =>
-    queuedFrames === 0 &&
-    options.isWritable() &&
-    bufferedAmount() <= softCapBytes &&
-    (options.pacing?.()?.isOpen() ?? true) &&
-    (options.canSend?.(bytes, false) ?? true)
-
-  const canSendHighImmediately = (bytes: number): boolean =>
-    lanes.highCount() === 0 &&
+  const canSendNow = (bytes: number, framesAhead: number): boolean =>
+    framesAhead === 0 &&
     options.isWritable() &&
     bufferedAmount() <= softCapBytes &&
     (options.canSend?.(bytes, false) ?? true)
@@ -269,9 +285,9 @@ export function createWsOutboundBackpressureQueue<TFrame>(
       return { accepted: false, queued: false, cancel: () => false }
     }
     const priority: WsOutboundQueuePriority = enqueueOptions?.priority ?? 'normal'
-    const idle = priority === 'high' ? canSendHighImmediately(bytes) : isIdle(bytes)
+    const sendable = canSendNow(bytes, priority === 'high' ? lanes.highCount() : queuedFrames)
     const paced = priority !== 'high' && Boolean(options.pacing?.())
-    if (idle && !paced) {
+    if (sendable && !paced) {
       return {
         accepted: sendFrame(frame),
         queued: false,
@@ -297,10 +313,12 @@ export function createWsOutboundBackpressureQueue<TFrame>(
       failOverflow(queued > maxQueuedBytes ? 'maxQueuedBytes' : 'maxQueuedFrames')
       return { accepted: false, queued: false, cancel: () => false }
     }
-    if (idle) {
+    if (sendable || (timerAwaitsPacing && backlogOutgrowsPacing())) {
       drain()
-    } else if (timer === null) {
-      timer = setTimer(drain, drainPollMs)
+    } else if (timer === null || (timerAwaitsPacing && priority === 'high')) {
+      // Pacing never holds urgent frames, so they wait only for the socket.
+      stopTimer()
+      armTimer(drainPollMs)
     }
     return {
       accepted: !overflowed,
@@ -314,10 +332,9 @@ export function createWsOutboundBackpressureQueue<TFrame>(
       return enqueueCancelable(frame, enqueueOptions).accepted
     },
     enqueueCancelable,
-    isIdle,
+    isIdle: (bytes) => canSendNow(bytes, queuedFrames - lanes.bulkCount()),
     flush(): void {
-      if (timer !== null) {
-        stopTimer()
+      if (timerAwaitsPacing) {
         drain()
       }
     },

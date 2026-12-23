@@ -1,4 +1,4 @@
-/** Drained in this order; `bulk` waits for everything else. */
+/** Drained in this order, except that a paced queue gives waiting `bulk` a small share. */
 export type WsOutboundQueuePriority = 'high' | 'normal' | 'bulk'
 
 export type WsOutboundLaneEntry<TFrame> = {
@@ -20,10 +20,12 @@ const LANE_COMPACTION_HEAD_THRESHOLD = 64
 
 export type WsOutboundPriorityLanes<TFrame> = {
   highCount: () => number
+  bulkCount: () => number
   storageSlots: () => number
   push: (entry: WsOutboundLaneEntry<TFrame>) => void
-  peekNext: () => WsOutboundLaneEntry<TFrame> | null
-  popNext: () => void
+  peekNext: (bulkTurn?: boolean) => WsOutboundLaneEntry<TFrame> | null
+  /** Removes the head entry that peekNext returned. */
+  pop: (entry: WsOutboundLaneEntry<TFrame>) => void
   removeCanceled: (entry: WsOutboundLaneEntry<TFrame>) => void
   dropAll: () => void
   resetAll: () => void
@@ -35,6 +37,7 @@ export function createWsOutboundPriorityLanes<TFrame>(): WsOutboundPriorityLanes
   const bulk: LaneState<TFrame> = { entries: [], head: 0, count: 0 }
   const lanes = { high, normal, bulk }
   const drainOrder = [high, normal, bulk]
+  const bulkTurnOrder = [high, bulk, normal]
   const laneFor = (priority: WsOutboundQueuePriority): LaneState<TFrame> => lanes[priority]
 
   const advanceHead = (lane: LaneState<TFrame>): void => {
@@ -59,8 +62,8 @@ export function createWsOutboundPriorityLanes<TFrame>(): WsOutboundPriorityLanes
     }
   }
 
-  const activeLane = (): LaneState<TFrame> | null => {
-    for (const lane of drainOrder) {
+  const activeLane = (bulkTurn: boolean): LaneState<TFrame> | null => {
+    for (const lane of bulkTurn ? bulkTurnOrder : drainOrder) {
       if (lane.count > 0) {
         advanceHead(lane)
         if (lane.head < lane.entries.length) {
@@ -85,23 +88,22 @@ export function createWsOutboundPriorityLanes<TFrame>(): WsOutboundPriorityLanes
 
   return {
     highCount: () => high.count,
+    bulkCount: () => bulk.count,
     storageSlots: () => high.entries.length + normal.entries.length + bulk.entries.length,
     push(entry): void {
       const lane = laneFor(entry.priority)
       lane.entries.push(entry)
       lane.count += 1
     },
-    peekNext(): WsOutboundLaneEntry<TFrame> | null {
-      const lane = activeLane()
+    peekNext(bulkTurn = false): WsOutboundLaneEntry<TFrame> | null {
+      const lane = activeLane(bulkTurn)
       return lane?.entries[lane.head] ?? null
     },
-    popNext(): void {
-      const lane = activeLane()
-      if (lane) {
-        lane.entries[lane.head++] = undefined
-        lane.count -= 1
-        compactLane(lane)
-      }
+    pop(entry): void {
+      const lane = laneFor(entry.priority)
+      lane.entries[lane.head++] = undefined
+      lane.count -= 1
+      compactLane(lane)
     },
     removeCanceled(entry): void {
       const lane = laneFor(entry.priority)

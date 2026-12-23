@@ -29,9 +29,9 @@ import type { RuntimeClientCapabilities } from '../../callers/runtime-client-cap
 import { compressMobileE2EEV2Item } from './mobile-e2ee-v2-compressed-frame'
 import {
   PACED_FRAMES_CLIENT_CAPABILITY,
-  pacedFramesDisabled,
   readPacedReceipt
 } from '../../../../../shared/remote-runtime/e2ee/paired-e2ee-paced-frame'
+import { loadPacedFramesRollout, pacedFramesEnabled } from './mobile-paced-frames-rollout'
 import { MobileE2EEDeliveryWindow } from './mobile-e2ee-delivery-window'
 
 // Liveness probes, auth control frames, and interactive chat/terminal input jump ahead of parked bulk responses.
@@ -90,6 +90,7 @@ export class MobileE2EEDesktopOutboundOwner {
     memoryBudget: MobileE2EEOutboundMemoryBudget = createMobileE2EEOutboundMemoryBudget()
   ) {
     this.memoryBudget = memoryBudget
+    loadPacedFramesRollout()
     this.socketMemory = memoryBudget.registerBufferedAmount(() => ws.bufferedAmount)
   }
 
@@ -144,8 +145,8 @@ export class MobileE2EEDesktopOutboundOwner {
     if (
       !this.deliveryWindow &&
       this.transport === 'relay' &&
-      !pacedFramesDisabled() &&
-      this.clientCapabilities.current.includes(PACED_FRAMES_CLIENT_CAPABILITY)
+      this.clientCapabilities.current.includes(PACED_FRAMES_CLIENT_CAPABILITY) &&
+      pacedFramesEnabled()
     ) {
       this.deliveryWindow = new MobileE2EEDeliveryWindow()
     }
@@ -196,7 +197,7 @@ export class MobileE2EEDesktopOutboundOwner {
     const priority: WsOutboundQueuePriority =
       plain.kind === 'text' && isHighPriorityMobileE2EEMethod(method)
         ? 'high'
-        : this.pacedWindow() && BULK_MOBILE_E2EE_METHODS.has(method)
+        : plain.kind === 'text' && this.pacedWindow() && BULK_MOBILE_E2EE_METHODS.has(method)
           ? 'bulk'
           : 'normal'
     return this.enqueue(this.v2Queue, item, bytes, method, priority)

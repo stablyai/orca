@@ -4,12 +4,19 @@ const MAX_WINDOW_BYTES = 8 * 1024 * 1024
 const MIN_PART_BYTES = 2 * 1024
 // Small enough that a link that suddenly slows still finishes one within the phone's liveness checks.
 const MAX_PART_BYTES = 32 * 1024
-// Bytes kept queued past what the link holds: enough to stay busy, little enough that urgent frames wait about this long.
-const TARGET_QUEUE_MS = 500
+// Bytes kept queued past what the link holds: urgent frames wait about this long, and less would leave
+// a lossy link idle while a lost packet is resent.
+const TARGET_QUEUE_MS = 750
 // A path's floor round trip can rise (e.g. a cell handover), so it is measured again this often.
 const ROUND_TRIP_EPOCH_MS = 10_000
+const MIN_EPOCH_RECEIPTS = 6
 // Resending a lost packet delays receipts without the link being slower, so the best recent rate counts.
 const RATE_SAMPLES = 8
+// A phone's own upload can hold its receipts back for a minute, and its liveness checks need to hear something meanwhile.
+const MIN_OVERDUE_MS = 2_000
+const MAX_OVERDUE_MS = 5_000
+// Far more than a full window needs; only a phone gone silent leaves this many unanswered.
+const MAX_AWAITED_PARTS = 4096
 
 type SentPart = {
   receipt: number
@@ -18,6 +25,15 @@ type SentPart = {
   /** What had been delivered when this was sent, and when the last of that was sent. */
   deliveredBytes: number
   deliveredSentAt: number
+}
+
+function newEpoch(startedAt: number): {
+  startedAt: number
+  lowestMs: number
+  /** Time between receipts for each byte between them. */
+  msPerByte: number[]
+} {
+  return { startedAt, lowestMs: Number.POSITIVE_INFINITY, msPerByte: [] }
 }
 
 /**
@@ -34,16 +50,36 @@ export class MobileE2EEDeliveryWindow {
   private roundTripMs: number | null = null
   private readonly recentRates: number[] = []
   private lowestMs = Number.POSITIVE_INFINITY
-  private epoch = { startedAt: 0, lowestMs: Number.POSITIVE_INFINITY }
+  private epoch = newEpoch(0)
+  private lastReceiptAt = 0
+  private lastElapsedMs = 0
 
   constructor(private readonly now: () => number = () => performance.now()) {}
 
-  isOpen(): boolean {
-    // Only a receipt can reopen the window, so with none due it must not stay shut.
-    return this.awaiting.length === 0 || this.sentBytes - this.deliveredBytes < this.windowBytes
+  /** 0 while open. A receipt reopens it sooner; without one, each wait lets out about one part. */
+  opensInMs(): number {
+    const newest = this.awaiting.at(-1)
+    if (!newest || !this.isFull()) {
+      return 0
+    }
+    // On a slow link receipts take long but keep coming; letting more out then would only grow its queue.
+    const expectedMs = Math.max(2 * (this.roundTripMs ?? 0), 1.5 * this.lastElapsedMs)
+    const overdueMs = Math.min(
+      MAX_OVERDUE_MS,
+      Math.max(MIN_OVERDUE_MS, expectedMs + TARGET_QUEUE_MS)
+    )
+    return Math.max(0, Math.max(newest.sentAt, this.lastReceiptAt) + overdueMs - this.now())
+  }
+
+  private isFull(): boolean {
+    return this.sentBytes - this.deliveredBytes >= this.windowBytes
   }
 
   partBytes(): number {
+    if (this.isFull()) {
+      // Overdue, so sent only to be heard: a large part each time could outpace a link that collapsed.
+      return MIN_PART_BYTES
+    }
     return Math.min(MAX_PART_BYTES, Math.max(MIN_PART_BYTES, Math.floor(this.windowBytes / 4)))
   }
 
@@ -72,6 +108,9 @@ export class MobileE2EEDeliveryWindow {
       deliveredBytes: this.deliveredBytes,
       deliveredSentAt: this.deliveredSentAt ?? sentAt
     })
+    if (this.awaiting.length > MAX_AWAITED_PARTS) {
+      this.awaiting.shift()
+    }
     return this.lastReceipt
   }
 
@@ -81,10 +120,21 @@ export class MobileE2EEDeliveryWindow {
       return
     }
     const part = this.awaiting.splice(0, index + 1).at(-1)!
-    this.deliveredBytes = part.sentBytes
-    this.deliveredSentAt = part.sentAt
     const now = this.now()
     const elapsedMs = Math.max(1, now - part.sentAt)
+    this.epoch.msPerByte.push((now - this.lastReceiptAt) / (part.sentBytes - this.deliveredBytes))
+    this.lastReceiptAt = now
+    this.lastElapsedMs = elapsedMs
+    this.deliveredBytes = part.sentBytes
+    this.deliveredSentAt = part.sentAt
+    if (
+      this.roundTripMs !== null &&
+      elapsedMs > 4 * (this.roundTripMs + TARGET_QUEUE_MS) &&
+      part.sentBytes - part.deliveredBytes > 4 * MIN_WINDOW_BYTES
+    ) {
+      // So late behind so much shows a large queue on a link that collapsed, not a longer path.
+      this.epoch = newEpoch(now)
+    }
     this.noteRoundTrip(elapsedMs, now)
     // Parts held back by one resent packet land together; the time they took to send bounds that burst.
     const intervalMs = Math.max(elapsedMs, part.sentAt - part.deliveredSentAt)
@@ -92,21 +142,36 @@ export class MobileE2EEDeliveryWindow {
   }
 
   private noteRoundTrip(elapsedMs: number, now: number): void {
-    this.lowestMs = Math.min(this.lowestMs, elapsedMs)
     this.epoch.lowestMs = Math.min(this.epoch.lowestMs, elapsedMs)
+    this.lowestMs = Math.min(this.lowestMs, elapsedMs)
     if (this.roundTripMs === null || elapsedMs <= this.roundTripMs) {
       this.roundTripMs = elapsedMs
-    } else if (now - this.epoch.startedAt >= ROUND_TRIP_EPOCH_MS) {
+    } else if (
+      now - this.epoch.startedAt < ROUND_TRIP_EPOCH_MS ||
+      this.epoch.msPerByte.length < MIN_EPOCH_RECEIPTS
+    ) {
+      return
+    } else if (this.epoch.lowestMs > this.roundTripMs + TARGET_QUEUE_MS) {
+      // Every receipt was late: the path got longer, or the link is too slow for even the smallest window.
+      const pathMs = this.epoch.lowestMs - Math.max(TARGET_QUEUE_MS / 2, this.smallestQueueMs())
+      if (pathMs > this.roundTripMs) {
+        this.roundTripMs = this.lowestMs = pathMs
+      }
+    } else {
       // Every busy sample includes our own queue. Take off a little more than we aim for, or an
       // estimate once too high would keep the queue that confirms it.
-      this.roundTripMs = Math.min(
-        this.roundTripMs * 1.5,
-        Math.max(this.lowestMs, this.epoch.lowestMs - TARGET_QUEUE_MS * 1.5)
-      )
-    } else {
-      return
+      this.roundTripMs = Math.max(this.lowestMs, this.epoch.lowestMs - TARGET_QUEUE_MS * 1.5)
     }
-    this.epoch = { startedAt: now, lowestMs: Number.POSITIVE_INFINITY }
+    this.epoch = newEpoch(now)
+  }
+
+  /**
+   * How long the link takes over the smallest window: a wait we cause however long the path is. Skips
+   * the closest receipts, as parts held back by a resent packet land together.
+   */
+  private smallestQueueMs(): number {
+    const spacings = this.epoch.msPerByte.toSorted((a, b) => a - b)
+    return MIN_WINDOW_BYTES * spacings[Math.floor(spacings.length * 0.3)]!
   }
 
   private resize(bytesPerMs: number, elapsedMs: number): void {

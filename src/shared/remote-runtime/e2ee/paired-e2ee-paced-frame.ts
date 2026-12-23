@@ -79,6 +79,10 @@ export class PacedFrameAssembler {
     const lane: PacedLane = flags & FLAG_BULK ? 'bulk' : 'normal'
     const pending = this.open.get(lane) ?? { parts: [], byteLength: 0 }
     const bytes = frame.subarray(PART_HEADER_BYTES)
+    if (bytes.byteLength === 0 && !(flags & FLAG_FINAL)) {
+      // The byte limit below would never stop these.
+      throw new Error('Paced frame part is empty')
+    }
     pending.parts.push(bytes)
     pending.byteLength += bytes.byteLength
     if (pending.byteLength > REMOTE_RUNTIME_MAX_OUTBOUND_BINARY_FRAME_BYTES) {
