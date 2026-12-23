@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest'
+import type { FolderWorkspace } from '../../../../../../shared/folder-workspaces/folder-workspace-types'
 import type { ProjectGroup } from '../../../../../../shared/project/groups/project-group-types'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import { preparePendingSidebarRowReveal } from './pending-reveal-inputs'
@@ -56,7 +57,7 @@ const groupHeader = (hostId: 'local' | 'ssh:box') =>
 function reveal(
   renderRows: RevealArgs['renderRows'],
   collapsed: string[],
-  target: { rowKey: string; groups: ProjectGroup[]; repo: Repo } = {
+  target: { rowKey: string; groups: ProjectGroup[]; repo: Repo; folders?: FolderWorkspace[] } = {
     rowKey: 'repo:r',
     groups: [group],
     repo: remoteRepo
@@ -68,6 +69,7 @@ function reveal(
       groupBy: 'repo',
       renderRows,
       repoMap: new Map([[target.repo.id, target.repo]]),
+      folderWorkspaces: target.folders ?? [],
       projectGroups: target.groups,
       collapsedGroups: new Set(collapsed),
       toggleGroup: (key) => toggled.push(key),
@@ -122,6 +124,25 @@ it("opens a nested group's own host and leaves the same-named local parent folde
 
   const withoutRepos = { ...withRemoteRepo, groups: [group, emptyRemoteNested], repo: remoteRepo }
   expect(reveal(rows, [localFold, 'host:ssh:box'], withoutRepos)).toEqual(opensRemoteHost)
+
+  const remoteFolder: FolderWorkspace = {
+    id: 'f',
+    projectGroupId: 'H',
+    name: 'f',
+    folderPath: '/f',
+    connectionId: 'box',
+    linkedTask: null,
+    comment: '',
+    isArchived: false,
+    isUnread: false,
+    isPinned: false,
+    sortOrder: 0,
+    lastActivityAt: 0,
+    createdAt: 0,
+    updatedAt: 0
+  }
+  const withRemoteFolder = { ...withRemoteRepo, repo: remoteRepo, folders: [remoteFolder] }
+  expect(reveal(rows, [localFold, 'host:ssh:box'], withRemoteFolder)).toEqual(opensRemoteHost)
 })
 
 it('does not open a folded host section that lacks the requested header', () => {

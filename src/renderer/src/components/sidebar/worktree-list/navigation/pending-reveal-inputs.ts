@@ -244,6 +244,7 @@ export function preparePendingSidebarRowReveal(
     PendingSidebarRevealArgs,
     | 'collapsedGroups'
     | 'defaultHostId'
+    | 'folderWorkspaces'
     | 'groupBy'
     | 'projectGrouping'
     | 'projectGroups'

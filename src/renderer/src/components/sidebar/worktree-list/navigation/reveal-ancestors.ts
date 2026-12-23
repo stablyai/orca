@@ -2,15 +2,18 @@ import {
   getRepoExecutionHostIdOrDefault,
   type ExecutionHostId
 } from '../../../../../../shared/execution-host/execution-host'
+import type { FolderWorkspace } from '../../../../../../shared/folder-workspaces/folder-workspace-types'
 import type { ProjectGroup } from '../../../../../../shared/project/groups/project-group-types'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import { getProjectGroupExecutionHostIdForRows } from '../../../../../../shared/sidebar-list/hosts/host-filtering'
+import { getFolderWorkspaceHostId } from '../../../../../../shared/sidebar-list/hosts/folder-workspace-host-id'
 import { createProjectGroupHostLookup } from '../../../../../../shared/sidebar-list/hosts/project-group-host-ids'
 import {
   getProjectGroupHeaderKey,
   PROJECTS_SECTION_GROUP_KEY
 } from '../../../../../../shared/sidebar-list/sections/group-keys'
 import type { ProjectGroupingModel } from '../../../../../../shared/sidebar-list/sections/project-section-grouping'
+import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
 import type { RenderRow } from '../listing/render-row'
 
 function getProjectIdFromHeaderRowKey(rowKey: string): string | null {
@@ -100,10 +103,11 @@ export function getSidebarRowRevealAncestorKeys(args: {
   return [...keys]
 }
 
-/** The hosts whose section can draw this header: its projects' hosts, or an empty group's own host. */
+/** The hosts whose section can draw this header; an empty group draws under its own host. */
 export function getHeaderRowTargetHostIds(args: {
   rowKey: string
   repoMap: Map<string, Repo>
+  folderWorkspaces: readonly FolderWorkspace[]
   projectGroups: readonly ProjectGroup[]
   projectGrouping?: ProjectGroupingModel
   defaultHostId: ExecutionHostId
@@ -116,16 +120,30 @@ export function getHeaderRowTargetHostIds(args: {
     )
   }
   const groupId = args.rowKey.slice('project-group:'.length)
-  const projectHostIds = createProjectGroupHostLookup(
-    [...args.repoMap.values()],
-    args.projectGroups,
-    args.defaultHostId
-  )(groupId)
-  if (projectHostIds.length > 0) {
-    return new Set(projectHostIds)
+  const findGroup = (id: string): ProjectGroup | undefined =>
+    args.projectGroups.findLast((candidate) => candidate.id === id)
+  const hostIds = new Set(
+    createProjectGroupHostLookup(
+      [...args.repoMap.values()],
+      args.projectGroups,
+      args.defaultHostId
+    )(groupId)
+  )
+  for (const folderWorkspace of selectFolderWorkspaces(args)) {
+    const folderGroupId = folderWorkspace.projectGroupId
+    const folderGroup = findGroup(folderGroupId)
+    if (
+      folderGroup &&
+      getProjectGroupAncestorKeys(folderGroupId, args.projectGroups).includes(args.rowKey)
+    ) {
+      hostIds.add(getFolderWorkspaceHostId(folderWorkspace, folderGroup, args.defaultHostId))
+    }
   }
-  const group = args.projectGroups.findLast((candidate) => candidate.id === groupId)
-  return new Set(group ? [getProjectGroupExecutionHostIdForRows(group, args.defaultHostId)] : [])
+  const group = findGroup(groupId)
+  if (hostIds.size === 0 && group) {
+    hostIds.add(getProjectGroupExecutionHostIdForRows(group, args.defaultHostId))
+  }
+  return hostIds
 }
 
 /** A found row lives in the Projects list, so a folded Projects section is its outermost collapsed
