@@ -3,6 +3,7 @@
  * removed outside Orca), and Sleep cannot find one; it is skipped only when proven gone with no
  * terminal or chat of it left. The move's exit proof still covers every skipped one.
  */
+import type { AgentSessionWorkspaceSleepResult } from '../../../../shared/agent-session/lifecycle/stopping/agent-session-workspace-sleep'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import type { WorkspaceSleepOutcome } from '../../../../shared/workspace/lifecycle/workspace-sleep'
 import type { WslMovePauseReason } from '../../../../shared/wsl-move/wsl-move-pause-reason'
@@ -16,14 +17,25 @@ import {
 // When several workspaces failed, the first of these names the move's reason.
 const REASON_ORDER = ['chat_unproven', 'terminal_stop', 'workspace_not_found'] as const
 
+export type WslMoveSleepFacts = WslMoveRemovedWorkspaceFacts & {
+  /** What this pause's earlier attempts already paused. */
+  pausedIds: readonly string[]
+  /** Stops the workspace's chats on this computer, outside Sleep's queue. */
+  stopChats: (worktreeId: string) => Promise<AgentSessionWorkspaceSleepResult>
+}
+
 export async function wslMoveSleepFailures(
-  outcomes: readonly WorkspaceSleepOutcome[],
-  facts: WslMoveRemovedWorkspaceFacts
+  slept: readonly WorkspaceSleepOutcome[],
+  facts: WslMoveSleepFacts
 ): Promise<WslMoveSleepResult> {
+  const outcomes = await Promise.all(slept.map((outcome) => withChatsChecked(outcome, facts)))
   const removed = await wslMoveRemovedWorkspaces(
     outcomes.filter(onlyMissing).map((outcome) => outcome.worktreeId),
     facts,
-    outcomes.filter((outcome) => !stayedAwake(outcome)).map((outcome) => outcome.worktreeId)
+    [
+      ...facts.pausedIds,
+      ...outcomes.filter((outcome) => !stayedAwake(outcome)).map((outcome) => outcome.worktreeId)
+    ]
   )
   const failed = outcomes.filter(
     (outcome) => stayedAwake(outcome) && !removed.has(outcome.worktreeId)
@@ -38,6 +50,38 @@ export async function wslMoveSleepFailures(
   }
 }
 
+/** A project id saved on two hosts makes Sleep look the workspace up first, so a removed one's chats
+ *  were never reached: stop them here. */
+async function withChatsChecked(
+  outcome: WorkspaceSleepOutcome,
+  { stopChats }: WslMoveSleepFacts
+): Promise<WorkspaceSleepOutcome> {
+  if (
+    outcome.failure !== WORKSPACE_SELECTOR_NOT_FOUND ||
+    outcome.chatFailed ||
+    hasLocalReceipt(outcome)
+  ) {
+    return outcome
+  }
+  try {
+    const { stoppedSessionIds, failures } = await stopChats(outcome.worktreeId)
+    return {
+      ...outcome,
+      chatFailed: (failures?.length ?? 0) > 0,
+      receipts: [
+        ...outcome.receipts,
+        { executionHostId: LOCAL_EXECUTION_HOST_ID, stoppedSessionIds }
+      ]
+    }
+  } catch {
+    return { ...outcome, chatFailed: true }
+  }
+}
+
+function hasLocalReceipt(outcome: WorkspaceSleepOutcome): boolean {
+  return outcome.receipts.some((receipt) => receipt.executionHostId === LOCAL_EXECUTION_HOST_ID)
+}
+
 function stayedAwake(outcome: WorkspaceSleepOutcome): boolean {
   return outcome.chatFailed || Boolean(outcome.vmSuspendFailure) || Boolean(outcome.failure)
 }
@@ -48,7 +92,7 @@ function onlyMissing(outcome: WorkspaceSleepOutcome): boolean {
     outcome.failure === WORKSPACE_SELECTOR_NOT_FOUND &&
     !outcome.chatFailed &&
     !outcome.vmSuspendFailure &&
-    outcome.receipts.some((receipt) => receipt.executionHostId === LOCAL_EXECUTION_HOST_ID)
+    hasLocalReceipt(outcome)
   )
 }
 

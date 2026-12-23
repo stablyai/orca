@@ -24,8 +24,12 @@ export type WslMoveSleepResult = { failedWorktreeIds: string[]; pauseReason?: Ws
 
 export type WslMoveQuiesceDeps = {
   gateInputs: () => Promise<WslMoveGateInputs>
-  /** Return failed workspaces; reject if the renderer cannot answer. */
-  sleepWorkspaces: (workspaceIds: readonly string[]) => Promise<WslMoveSleepResult>
+  /** Return failed workspaces; reject if the renderer cannot answer. `pausedIds` are the ones this
+   *  pause's earlier attempts already paused. */
+  sleepWorkspaces: (
+    workspaceIds: readonly string[],
+    pausedIds: readonly string[]
+  ) => Promise<WslMoveSleepResult>
   /** Include degraded-mode PTYs absent from daemon censuses. */
   livePtyIds: (workspaceIds: readonly string[]) => readonly string[]
   captureRestoreHints: (
@@ -52,7 +56,10 @@ export async function sleepUntilPaused(
 ): Promise<WslMoveSleepResult> {
   let pending = workspaceIds
   for (let attempt = 1; ; attempt += 1) {
-    const slept = await deps.sleepWorkspaces(pending)
+    const slept = await deps.sleepWorkspaces(
+      pending,
+      workspaceIds.filter((id) => !pending.includes(id))
+    )
     if (slept.failedWorktreeIds.length === 0 || attempt >= SLEEP_ATTEMPTS) {
       return slept
     }

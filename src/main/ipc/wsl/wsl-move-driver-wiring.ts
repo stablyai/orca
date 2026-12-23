@@ -184,7 +184,7 @@ export function createWslMoveDriverDeps(
     sleptSessionPanes: (workspaceIds, reported) =>
       listWslMoveSleptSessionPanes(store.getWorkspaceSession(), workspaceIds, reported),
     quiesce: {
-      sleepWorkspaces: async (workspaceIds) => {
+      sleepWorkspaces: async (workspaceIds, pausedIds) => {
         const window = mainWindow()
         if (!window) {
           throw new Error('renderer_unavailable')
@@ -193,6 +193,8 @@ export function createWslMoveDriverDeps(
         const outcomes = await pauseWorkspacesForProjectMove(window, runtime, workspaceIds)
         const slept = await wslMoveSleepFailures(outcomes, {
           store,
+          pausedIds,
+          stopChats: (worktreeId) => runtime.stopLocalWorkspaceChats(worktreeId),
           refreshTerminals: () => runtime.refreshWslMoveLiveTerminals(),
           hasLiveTerminal: (worktreeId) => runtime.listWslMoveLiveTerminals([worktreeId]).length > 0
         })

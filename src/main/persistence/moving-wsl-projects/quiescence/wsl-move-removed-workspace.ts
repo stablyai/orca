@@ -43,7 +43,7 @@ export type WslMoveRemovedWorkspaceFacts = {
   hasLiveTerminal: (worktreeId: string) => boolean
 }
 
-/** Which of `worktreeIds` are gone; `pausedIds` are the workspaces the same Sleep paused. */
+/** Which of `worktreeIds` are gone; `pausedIds` are the workspaces the same pause already paused. */
 export async function wslMoveRemovedWorkspaces(
   worktreeIds: readonly string[],
   facts: WslMoveRemovedWorkspaceFacts,
