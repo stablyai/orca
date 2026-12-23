@@ -6,10 +6,20 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as ExecCommandModule from '../../ssh/remote-exec/remote-exec-command'
 
+const execState = vi.hoisted((): { commands: string[]; env: NodeJS.ProcessEnv | undefined } => ({
+  commands: [],
+  env: undefined
+}))
+
 vi.mock('../../ssh/remote-exec/remote-exec-command', async (importOriginal) => ({
   ...(await importOriginal<typeof ExecCommandModule>()),
-  execCommand: async (_conn: unknown, command: string) =>
-    execFileSync('/bin/sh', ['-c', String(command)], { encoding: 'utf8' })
+  execCommand: async (_conn: unknown, command: string) => {
+    execState.commands.push(command)
+    return execFileSync('/bin/sh', ['-c', String(command)], {
+      encoding: 'utf8',
+      ...(execState.env ? { env: execState.env } : {})
+    })
+  }
 }))
 
 import {
@@ -58,6 +68,8 @@ function deadPid(): string {
 }
 
 beforeEach(() => {
+  execState.commands = []
+  execState.env = undefined
   root = mkdtempSync(join(tmpdir(), 'orcad-dead-incumbent-'))
   remoteDir = join(root, '.orca-remote', 'orcad-0.1.0+old')
   mkdirSync(remoteDir, { recursive: true })
@@ -177,6 +189,12 @@ describeOnPosix('rolling back past an incumbent that could not start', () => {
     const candidateDir = join(root, '.orca-remote', 'orcad-0.2.0+new')
     mkdirSync(candidateDir, { recursive: true })
     writeFileSync(join(candidateDir, ORCAD_PID_FILENAME), `${deadPid()}\n`)
+    execState.env = {
+      ...process.env,
+      LANG: 'zh_CN.utf8',
+      LC_ALL: 'zh_CN.utf8',
+      LANGUAGE: 'zh_CN:zh'
+    }
     const lock = lockControl()
     const restored = await restoreAfterRejectedCandidate(options(), lock, {
       launchedDir: candidateDir,
@@ -189,6 +207,12 @@ describeOnPosix('rolling back past an incumbent that could not start', () => {
     expect(restored).toContain('left stopped')
     expect(lock.retain).not.toHaveBeenCalled()
     expect(lock.recovered).toHaveBeenCalled()
+    const pidStateProbes = execState.commands.filter((cmd) => cmd.includes('orcad_pid_state()'))
+    expect(pidStateProbes.length).toBeGreaterThan(0)
+    for (const probe of pidStateProbes) {
+      expect(probe).toContain('$(export LC_ALL=C; kill -0 ')
+      expect(probe).not.toContain('LC_ALL=C kill -0')
+    }
   })
 
   it('releases the fence after a snapshot failure without relaunching', async () => {

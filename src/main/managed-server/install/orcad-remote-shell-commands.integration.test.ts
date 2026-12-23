@@ -1,5 +1,5 @@
 // Execute generated commands in /bin/sh to catch quoting and shell-semantic errors.
-import { execFileSync, spawn } from 'node:child_process'
+import { execFileSync, spawn, spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import {
   existsSync,
@@ -40,6 +40,7 @@ import {
   orcadLaunchExitedDuringWait,
   orcadReadinessWaitCommand
 } from './orcad-remote-readiness-wait'
+import { posixSlotLaunchGuardCommands } from './orcad-remote-pid-marker'
 import {
   orcadSnapshotSpaceCommand,
   parseOrcadSnapshotSpace
@@ -425,6 +426,71 @@ describeOnPosix('liveness and stop commands, run for real', () => {
         encoding: 'utf8'
       })
       expect(parseOrcadLiveness(probe)).toBe('DEAD')
+    })
+
+    // Older bash (e.g. 4.1.17) ignores a prefix `LC_ALL=C` on the `kill` builtin (#79201).
+    it('exports LC_ALL=C in a subshell across liveness, launch guard, and readiness wait under non-English locales', () => {
+      const dead = exitedPid()
+      const zhEnv = {
+        ...process.env,
+        LANG: 'zh_CN.utf8',
+        LC_ALL: 'zh_CN.utf8',
+        LANGUAGE: 'zh_CN:zh'
+      }
+      const livenessCommand = orcadLivenessProbeCommand(host, versionDir)
+      const waitCommand = orcadReadinessWaitCommand(host, versionDir, 5)
+      const guardCommands = posixSlotLaunchGuardCommands({
+        host,
+        lockPath: join(root, 'launch.lock'),
+        pidFile: join(versionDir, ORCAD_PID_FILENAME),
+        readinessFile: join(versionDir, ORCAD_READINESS_FILENAME),
+        slotBootTag: 'tag',
+        crossNsProbe: 'echo UNKNOWN',
+        launcher: join(versionDir, 'orcad.js'),
+        server: join(versionDir, 'orcad-server.js'),
+        standalone: join(versionDir, 'orcad')
+      }).join(' ')
+
+      for (const script of [livenessCommand, waitCommand, guardCommands]) {
+        expect(script).toContain('$(export LC_ALL=C; kill -0 ')
+        expect(script).not.toContain('LC_ALL=C kill -0')
+      }
+
+      // Liveness probe classifies dead PID as DEAD and preserves the parent shell's locale.
+      writeFileSync(join(versionDir, ORCAD_PID_FILENAME), dead)
+      const livenessOut = execFileSync(
+        '/bin/sh',
+        ['-c', `${livenessCommand}; printf 'PARENT_LC_ALL=%s\\n' "$LC_ALL"`],
+        { encoding: 'utf8', env: zhEnv }
+      )
+      const [livenessLine, localeLine] = livenessOut.trim().split('\n')
+      expect(parseOrcadLiveness(livenessLine ?? '')).toBe('DEAD')
+      expect(localeLine).toBe('PARENT_LC_ALL=zh_CN.utf8')
+
+      // Launch guard's orcad_pid_state returns 1 for a dead PID, 0 for a live PID, and keeps parent LC_ALL.
+      const pidStateFn = /orcad_pid_state\(\) \{.*?return 0; \};/u.exec(guardCommands)?.[0]
+      expect(pidStateFn).toBeDefined()
+      const deadGuard = spawnSync(
+        '/bin/sh',
+        ['-c', `${pidStateFn} orcad_pid_state ${dead}; rc=$?; printf '%s:%s\\n' "$rc" "$LC_ALL"`],
+        { encoding: 'utf8', env: zhEnv }
+      )
+      expect(deadGuard.stdout.trim()).toBe('1:zh_CN.utf8')
+      const liveGuard = spawnSync('/bin/sh', ['-c', `${pidStateFn} orcad_pid_state $$`], {
+        encoding: 'utf8',
+        env: zhEnv
+      })
+      expect(liveGuard.status).toBe(0)
+
+      // Readiness wait detects an early exit immediately under non-English locales.
+      writeFileSync(join(versionDir, ORCAD_PID_MACHINE_FILENAME), `boot-1\n${sh('uname -n')}`)
+      const fakeBootId =
+        'cat() { [ "$1" = /proc/sys/kernel/random/boot_id ] && { echo boot-1; return 0; }; command cat "$@"; };'
+      const waitOut = execFileSync('/bin/sh', ['-c', `${fakeBootId} ${waitCommand}`], {
+        encoding: 'utf8',
+        env: zhEnv
+      })
+      expect(orcadLaunchExitedDuringWait(host, waitOut)).toBe(true)
     })
   })
 
