@@ -52,7 +52,7 @@ import {
   needsCleanupGitEvidence,
   withCleanupHostBlockers
 } from './workspace-cleanup-host-evidence'
-import { readCleanupSessions } from './workspace-cleanup-session-evidence'
+import { readCleanupSession, readCleanupSessions } from './workspace-cleanup-session-evidence'
 import { workspaceCleanupPaneAgentStates } from './workspace-cleanup-terminal-activity'
 
 export { listWorkspaceCleanupOwnedRepos } from './workspace-cleanup-host-evidence'
@@ -271,7 +271,10 @@ export async function collectWorkspaceCleanupWorkspaces(args: {
       preGit
     })
 
-    const sessionOf = readCleanupSessions(store, runtime)
+    const sessionOf =
+      summaries.length === 1
+        ? (id: string) => readCleanupSession(store, runtime, id)
+        : readCleanupSessions(store, runtime)
     const scanned = new Set(gitTargets)
     const reviewAt = args.reviewNow ? args.reviewNow() : now
     return summaries.map((summary, index) => {

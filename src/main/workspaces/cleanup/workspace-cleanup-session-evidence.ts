@@ -26,6 +26,31 @@ export function readCleanupSessions(
   }
 }
 
+/** Same answer for one workspace, without normalising the path of every saved agent. */
+export function readCleanupSession(
+  store: RuntimeStore,
+  runtime: OrcaRuntimeService,
+  worktreeId: string
+): CleanupSessionEvidence {
+  const session = store.getWorkspaceSession?.(LOCAL_EXECUTION_HOST_ID)
+  const key = worktreeIdentityKey(worktreeId)
+  return {
+    dirtyEditor: dirtyEditorWorktreeKeys(session, runtime).has(key),
+    savedAgentTurnAt: savedAgentTurnAtByWorktreeKey(session, mayHaveIdentityKey(key)).get(key)
+  }
+}
+
+/** False only when an id's identity key cannot be `key`; a doubtful id passes and gets the full comparison. */
+function mayHaveIdentityKey(key: string): (worktreeId: string) => boolean {
+  const keyEnd = key.charCodeAt(key.length - 1)
+  return (worktreeId) => {
+    const end = worktreeId.charCodeAt(worktreeId.length - 1)
+    // Identity folding never changes a final a-z or 0-9; it can change any other ending.
+    const endIsExact = (end >= 97 && end <= 122) || (end >= 48 && end <= 57)
+    return !endIsExact || end === keyEnd
+  }
+}
+
 /** Every connected window, this host's own included, reports its unsaved buffers; the session adds drafts no window holds open. */
 function dirtyEditorWorktreeKeys(
   session: WorkspaceSessionState | undefined,
@@ -42,10 +67,16 @@ function dirtyEditorWorktreeKeys(
 
 /** The last turn of each workspace's newest agent with a saved resume, which outlives the row a reboot drops. */
 function savedAgentTurnAtByWorktreeKey(
-  session: WorkspaceSessionState | undefined
+  session: WorkspaceSessionState | undefined,
+  mayMatch?: (worktreeId: string) => boolean
 ): Map<string, number> {
   const turnAt = new Map<string, number>()
-  for (const record of Object.values(session?.sleepingAgentSessionsByPaneKey ?? {})) {
+  const records = session?.sleepingAgentSessionsByPaneKey ?? {}
+  for (const paneKey in records) {
+    const record = records[paneKey]!
+    if (mayMatch && !mayMatch(record.worktreeId)) {
+      continue
+    }
     const key = worktreeIdentityKey(record.worktreeId)
     // capturedAt is when the app quit, not when the agent last worked.
     const at = record.mainAgent?.stateStartedAt ?? record.updatedAt
