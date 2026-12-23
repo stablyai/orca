@@ -5,11 +5,8 @@ import { readAppRuntimeEnvironment } from '@/store/slices/runtime-status/views/a
 export function checkStructuredMessageHost(environmentId: string, sendQueuedAt?: number) {
   const host = readAppRuntimeEnvironment(environmentId)
   // A new pairing may only be known to main, which verifies the route before forcing a probe.
-  if (!host) {
-    return ensureRuntimeEnvironmentCompatible(environmentId, { freshDirectStatus: true })
-  }
   return ensureRuntimeEnvironmentCompatible(
     environmentId,
-    canRecheckPairedRuntimeOnSend(host) ? { freshDirectStatus: true, sendQueuedAt } : {}
+    !host || canRecheckPairedRuntimeOnSend(host) ? { freshDirectStatus: true, sendQueuedAt } : {}
   )
 }

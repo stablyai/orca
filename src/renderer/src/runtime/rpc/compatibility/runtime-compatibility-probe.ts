@@ -63,8 +63,9 @@ export async function ensureRuntimeEnvironmentCompatible(
   if (background) {
     entry.background = true
   }
+  let verifiedDirectFailure = false
   const check = (async () => {
-    const response = await callRuntimeEnvironmentWithRevision({
+    const response = (await callRuntimeEnvironmentWithRevision({
       environmentId,
       method: 'status.get',
       params: undefined,
@@ -74,10 +75,9 @@ export async function ensureRuntimeEnvironmentCompatible(
       personAsked: options.personAsked,
       ...(freshDirectStatus ? { freshDirectStatus: true } : {}),
       ...(background ? { background: true } : {})
-    })
-    const status = unwrapRuntimeRpcResult<RuntimeStatus>(
-      response as RuntimeRpcResponse<RuntimeStatus>
-    )
+    })) as RuntimeRpcResponse<RuntimeStatus>
+    verifiedDirectFailure = !response.ok && response._meta?.freshDirectStatus === true
+    const status = unwrapRuntimeRpcResult<RuntimeStatus>(response)
     assertRuntimeStatusCompatible(status)
     entry.status = status
     entry.statusCheckedAt = Date.now()
@@ -100,8 +100,8 @@ export async function ensureRuntimeEnvironmentCompatible(
       } else {
         // Startup repo/group/folder bursts should pay one offline-host timeout, not three.
         entry.failedAt = Date.now()
-        // Before catalog hydration, main may have used a managed host's ordinary check.
-        if (options.sendQueuedAt === undefined) {
+        // The renderer's pairing list can be stale or still loading.
+        if (!verifiedDirectFailure) {
           delete entry.freshDirectStatus
         }
       }

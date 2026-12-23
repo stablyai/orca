@@ -150,7 +150,7 @@ async function callPairedRuntimeEnvironmentInner(
         userDataPath,
         selector,
         timeoutMs,
-        statusOptions,
+        { ...statusOptions, expectedEnvironmentPairingRevision },
         expectedEnvironmentPairingRevision === undefined
       )
     )

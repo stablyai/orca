@@ -80,6 +80,8 @@ export type RuntimeRpcFailure = {
   }
   _meta?: {
     runtimeId: string | null
+    /** Main confirmed that a send checked the current direct pairing. */
+    freshDirectStatus?: true
   }
 }
 
