@@ -13,15 +13,27 @@ import {
 const split: WorkspaceChatSplit = {
   layout: 'horizontal',
   panes: [
-    { worktreeId: 'first', tabId: 'chat-a', groupId: 'group-chat-a', owner: 'local' },
-    { worktreeId: 'folder:second', tabId: 'chat-b', groupId: 'group-chat-b', owner: 'local' }
+    {
+      worktreeId: 'first',
+      tabId: 'chat-a',
+      sessionId: 'session-chat-a',
+      groupId: 'group-chat-a',
+      owner: 'local'
+    },
+    {
+      worktreeId: 'folder:second',
+      tabId: 'chat-b',
+      sessionId: 'session-chat-b',
+      groupId: 'group-chat-b',
+      owner: 'local'
+    }
   ]
 }
 
 function makeState(panes = split.panes): AppState {
   const tabs: Tab[] = panes.map((pane) => ({
     id: pane.tabId,
-    entityId: `session-${pane.tabId}`,
+    entityId: pane.sessionId,
     worktreeId: pane.worktreeId,
     groupId: pane.groupId,
     executionHostId: pane.owner,
@@ -88,6 +100,7 @@ describe('workspace chat split ownership', () => {
     for (const changed of [
       { ...tab, executionHostId: 'runtime:other' as const },
       { ...tab, id: 'replacement' },
+      { ...tab, entityId: 'different-conversation' },
       { ...tab, worktreeId: 'different-workspace' },
       { ...tab, groupId: 'different-group' },
       { ...tab, contentType: 'terminal' as const }

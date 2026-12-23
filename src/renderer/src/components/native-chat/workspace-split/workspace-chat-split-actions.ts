@@ -77,6 +77,7 @@ export function focusWorkspaceChatSplitPane(entry: ShownNativeChatSurfaceEntry):
   const current = selectedWorkspaceChat(state, entry.worktreeId)
   if (
     current?.tabId !== entry.tab.id ||
+    current.sessionId !== entry.tab.entityId ||
     current.owner !== entry.owner ||
     current.groupId !== entry.groupId
   ) {
