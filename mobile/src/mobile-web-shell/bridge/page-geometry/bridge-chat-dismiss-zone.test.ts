@@ -1,10 +1,14 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   BRIDGE_CHAT_DISMISS_ZONE_NOTIFY,
+  finishInteractiveKeyboardDrag,
+  freezeDuringInteractiveKeyboardDrag,
+  isInteractiveKeyboardDragActive,
   measureChatDismissZone,
   normalizeChatDismissZone,
   publishChatDismissZonePublisher,
   reportChatDismissZone,
+  syncSettledKeyboardInset,
   type BridgeChatDismissZone
 } from './bridge-chat-dismiss-zone'
 import { BRIDGE_CHAT_DISMISS_ZONE_GRANT } from '../protocol/bridge-frame-fields'
@@ -90,6 +94,48 @@ describe('normalizeChatDismissZone and measureChatDismissZone', () => {
       { composerTop: 390, composerHeight: 118 },
       null
     ])
+  })
+})
+
+describe('interactive drag settlement', () => {
+  it('thaws layout once, whether the matching inset arrives or never does', () => {
+    vi.useFakeTimers()
+    let layouts = 0
+    const layout = freezeDuringInteractiveKeyboardDrag(() => (layouts += 1), true)
+    const drag = (): void => {
+      Reflect.set(globalThis, '__orcaInteractiveKeyboardDrag', true)
+      finishInteractiveKeyboardDrag(-1)
+      layout.run()
+    }
+    try {
+      publishChatDismissZonePublisher(() => {})
+      syncSettledKeyboardInset(336)
+
+      drag()
+      finishInteractiveKeyboardDrag(0)
+      expect([isInteractiveKeyboardDragActive(), layouts]).toEqual([true, 0])
+      syncSettledKeyboardInset(0)
+      vi.runAllTimers()
+      expect([isInteractiveKeyboardDragActive(), layouts]).toEqual([false, 1])
+
+      drag()
+      finishInteractiveKeyboardDrag(200)
+      syncSettledKeyboardInset(324)
+      expect(isInteractiveKeyboardDragActive()).toBe(true)
+      vi.runAllTimers()
+      expect([isInteractiveKeyboardDragActive(), layouts]).toEqual([false, 2])
+
+      // A drag that starts before the last one settled owns the freeze.
+      drag()
+      finishInteractiveKeyboardDrag(200)
+      drag()
+      vi.runAllTimers()
+      expect(isInteractiveKeyboardDragActive()).toBe(true)
+    } finally {
+      finishInteractiveKeyboardDrag(null)
+      layout.dispose()
+      vi.useRealTimers()
+    }
   })
 })
 

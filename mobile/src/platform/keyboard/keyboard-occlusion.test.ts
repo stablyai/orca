@@ -56,6 +56,8 @@ describe('iosKeyboardWindowOverlap and interactive drag suppression', () => {
     expect(iosKeyboardWindowOverlap({ screenY: 508, height: Number.NaN }, 844)).toBe(0)
     expect(iosKeyboardWindowOverlap({ screenY: -100, height: 336 }, 844)).toBe(236)
     expect(iosKeyboardWindowOverlap({ height: 336 }, 844)).toBe(336)
+    // An iPad window shorter than its screen sits at an unknown offset, so 100 pt too little must not be reported.
+    expect(iosKeyboardWindowOverlap({ screenY: 700, height: 324 }, 800, 1024)).toBe(324)
   })
 
   it('delivers zero-duration settled height changes and buffers reserved-first partial drags until drag exit', () => {

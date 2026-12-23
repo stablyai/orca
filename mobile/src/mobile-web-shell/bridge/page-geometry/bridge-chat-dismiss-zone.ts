@@ -89,6 +89,9 @@ const dragSettledListeners = new Set<() => void>()
 let committedInset: number | null = null
 let pendingSettle: readonly [number, boolean] | null = null
 let settleFrame: number | null = null
+let settleDeadline: ReturnType<typeof setTimeout> | null = null
+// The shell's matching inset follows a drag within a frame or two; without it, layout must not stay frozen.
+const SETTLE_DEADLINE_MS = 500
 
 const stopSettleFrame = (): void => {
   if (settleFrame !== null && typeof cancelAnimationFrame === 'function') {
@@ -96,11 +99,18 @@ const stopSettleFrame = (): void => {
   }
   settleFrame = null
 }
+const stopSettleDeadline = (): void => {
+  if (settleDeadline !== null) {
+    clearTimeout(settleDeadline)
+  }
+  settleDeadline = null
+}
 const insetMatches = (s: number | null, target: number, unchanged: boolean): boolean =>
   s === null || (target === 0 ? s === 0 : s > 0 && (unchanged || Math.abs(s - target) <= 1))
 const finalizeDrag = (): void => {
   pendingSettle = null
   stopSettleFrame()
+  stopSettleDeadline()
   const style = typeof document !== 'undefined' ? document.documentElement.style : null
   style?.removeProperty(LIVE_KEYBOARD_TRANSITION_CSS_VAR)
   style?.removeProperty(LIVE_KEYBOARD_INSET_CSS_VAR)
@@ -110,6 +120,7 @@ const finalizeDrag = (): void => {
 export function finishInteractiveKeyboardDrag(target: number | null, unchanged = false): void {
   if (target !== null && target < 0) {
     pendingSettle = null
+    stopSettleDeadline()
     return stopSettleFrame()
   }
   if (target === null || insetMatches(committedInset, target, unchanged)) {
@@ -119,6 +130,8 @@ export function finishInteractiveKeyboardDrag(target: number | null, unchanged =
     return
   }
   pendingSettle = [target, unchanged]
+  stopSettleDeadline()
+  settleDeadline = setTimeout(finalizeDrag, SETTLE_DEADLINE_MS)
 }
 export function syncSettledKeyboardInset(inset: number, defer = false): void {
   stopSettleFrame()
@@ -209,6 +222,7 @@ export function publishChatDismissZonePublisher(publisher: Publisher | null): vo
   if (publisher === null) {
     committedInset = pendingSettle = null
     stopSettleFrame()
+    stopSettleDeadline()
     Reflect.deleteProperty(globalThis, '__orcaInteractiveKeyboardDragEnd')
     return
   }
