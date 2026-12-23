@@ -51,9 +51,6 @@ type PointerSelection = {
   reservedTypes: ReadonlySet<string> | undefined
   /** A terminal's own mailbox leaves rows a Run owns undelivered for routing to move. */
   excludeRunOwnedDirect?: boolean
-  newestFirst?: boolean
-  /** Only these types, by the typed inbox index. */
-  types?: MessageType[]
 }
 
 function pointerExclusions(input: PointerSelection, excludeIds?: readonly string[]) {
@@ -96,7 +93,6 @@ export function selectOrchestrationPointerMessageIds(
     : input.excludeIds
   return selectUndeliveredUnreadMessageIds(input.db, input.mailboxHandle, {
     ...pointerExclusions(input, excludeIds),
-    newestFirst: input.newestFirst,
     limit: ORCHESTRATION_DELIVERY_BATCH_LIMIT
   })
 }
@@ -109,19 +105,22 @@ export function selectOrchestrationPointerBatch(
   }
   const held = input.db.getOutstandingMailboxDelivery?.(input.mailboxHandle)
   return {
-    messages: input.db.getUndeliveredUnreadMessages(input.mailboxHandle, input.types, {
+    messages: input.db.getUndeliveredUnreadMessages(input.mailboxHandle, undefined, {
       ...pointerExclusions(input, held?.messageIds),
-      newestFirst: input.newestFirst,
       limit: ORCHESTRATION_DELIVERY_BATCH_LIMIT
     }),
     heldDeliveryId: held?.id
   }
 }
 
-/** A pointer batch without bodies, for a session owner to decide what it takes; `pastSequence`
- *  continues after the previous page. */
+/** A pointer batch without bodies, for a session owner to decide what it takes. */
 export function selectOrchestrationPointerOwnership(
-  input: PointerSelection & { pastSequence?: number }
+  input: PointerSelection & {
+    /** Only these types, by the typed inbox index. */
+    types?: MessageType[]
+    /** The previous page's last sequence. */
+    afterSequence?: number
+  }
 ): MailOwnershipRow[] {
   if (hasUnfilteredOrchestrationWaiter(input.waiters)) {
     return []
@@ -129,8 +128,7 @@ export function selectOrchestrationPointerOwnership(
   const held = input.db.getOutstandingMailboxDelivery?.(input.mailboxHandle)
   return selectUndeliveredMailOwnership(input.db, input.mailboxHandle, input.types, {
     ...pointerExclusions(input, held?.messageIds),
-    newestFirst: input.newestFirst,
-    pastSequence: input.pastSequence,
+    afterSequence: input.afterSequence,
     limit: ORCHESTRATION_DELIVERY_BATCH_LIMIT
   })
 }

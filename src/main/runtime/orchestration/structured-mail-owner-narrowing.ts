@@ -12,16 +12,14 @@ import type { QueuedMessageOwed } from '../../native-chat/agent-session-journal/
 type Owner = Pick<StructuredMailboxPointerHost, 'narrowBatch' | 'mailHeld'>
 type Selection = Omit<
   Parameters<typeof selectOrchestrationPointerOwnership>[0],
-  'waiters' | 'pastSequence'
+  'waiters' | 'afterSequence'
 > & {
   sessionId: string
   offerable: (message: Pick<MessageRow, 'id'>) => boolean
 }
 
-/** The next mail a pass may offer `sessionId`, narrowed by its owner. Mail the owner ended is
- *  stamped delivered, and selection looks past it, so the pass sees only mail it can carry. Mail
- *  the owner holds stays undelivered and must not hide later mail: a pass pages past it, yielding
- *  between pages so a long backlog can't stall the main process. Null when the owner changed. */
+/** The next mail a pass may offer `sessionId`; null when the owner changed. Held mail stays
+ *  undelivered and must not hide later mail; pages yield so a backlog can't stall main. */
 export async function selectOwnedMail(
   deps: {
     host: Owner
@@ -33,13 +31,13 @@ export async function selectOwnedMail(
   { sessionId, offerable, ...selection }: Selection
 ): Promise<MessageRow[] | null> {
   const { mailboxHandle } = selection
-  let pastSequence: number | undefined
+  let afterSequence: number | undefined
   for (;;) {
     if (deps.host.mailHeld?.(sessionId, mailboxHandle)) {
       return []
     }
     const waiters = deps.getMessageWaiters(mailboxHandle)
-    const page = selectOrchestrationPointerOwnership({ ...selection, waiters, pastSequence })
+    const page = selectOrchestrationPointerOwnership({ ...selection, waiters, afterSequence })
     const selected = page.filter(offerable)
     const narrowed = deps.host.narrowBatch?.(sessionId, selected, mailboxHandle)
     const { messages, ended, held } = narrowed ?? { messages: selected, ended: [], held: false }
@@ -54,7 +52,7 @@ export async function selectOwnedMail(
       )
       return messages.flatMap(({ id }) => offered.get(id) ?? [])
     }
-    pastSequence = last.sequence
+    afterSequence = last.sequence
     await setImmediate()
     if (deps.resolveStructuredTarget(mailboxHandle)?.sessionId !== sessionId) {
       return null
