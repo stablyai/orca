@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { attachDragPointerWindowListeners } from './drag-pointer-match'
+import { attachDragPointerWindowListeners } from './drag-pointer-listeners'
 
 let session: ReturnType<typeof press> | null
 let calls: string[]

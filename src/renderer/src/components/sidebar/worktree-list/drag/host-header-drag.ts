@@ -16,7 +16,8 @@ import {
   readHostHeaderRects,
   type HostHeaderRect
 } from './host-header-drag-dom'
-import { attachDragPointerWindowListeners, type DragPointerSession } from './drag-pointer-match'
+import { attachDragPointerWindowListeners } from './drag-pointer-listeners'
+import type { DragPointerSession } from './drag-pointer-match'
 import { isOutsideDropWindow } from '@/lib/workspace/ownership/window-drop'
 import { swallowNextClickOnDragHandle } from './header-drag-click-swallow'
 
