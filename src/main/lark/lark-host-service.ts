@@ -93,6 +93,7 @@ export class LarkHostService {
       stateStore: this.stateStore,
       getApp: (appId) => this.appsCache.get(appId) ?? null,
       getBot: (botId) => this.deps.getBots().find((b) => b.id === botId) ?? null,
+      asAsker: (event) => this.bridge.asAsker(event),
       onAuthorizedMessage: (routed) => {
         this.recheck(routed.app)
         return this.bridge.dispatchInbound(routed)
@@ -120,7 +121,7 @@ export class LarkHostService {
           }
           this.deps.onStateChanged?.()
         },
-        onMessage: async (event) => this.router.handleMessage(await this.bridge.asAsker(event)),
+        onMessage: (event) => this.router.handleMessage(event),
         onCardAction: (event) => this.router.handleCardAction(event),
         onBotChat: (event) => invalidateLarkDirectory(event.appId)
       }
@@ -200,7 +201,8 @@ export class LarkHostService {
     }
     const { appId, appSecret, region } = credential
     const baseUrl = this.deps.domainOverride
-    const client = new LarkRestClient({ appId, appSecret, region, ...(baseUrl ? { baseUrl } : {}) })
+    const login = { appId, appSecret, region }
+    const client = new LarkRestClient({ ...login, ...(baseUrl ? { baseUrl } : {}) })
     this.clearRetryTimer(appId)
     this.appsCache.set(appId, credential)
     this.replies.bind(appId, credential.installationId)
@@ -209,12 +211,7 @@ export class LarkHostService {
     }
     this.clients.set(appId, client)
     this.bridge.startWatching(true)
-    const started = await this.wsManager.connectApp({
-      appId,
-      appSecret,
-      region,
-      domainOverride: baseUrl
-    })
+    const started = await this.wsManager.connectApp({ ...login, domainOverride: baseUrl })
     this.connectAttempts.delete(appId)
     void this.bridge.drainReplies(appId)
     return started

@@ -61,7 +61,8 @@ export function readJournalSqlObserver(
         input.authority,
         state.summary.openAsyncQuestion?.itemId ?? null
       ),
-      ...(state.toolCommand ? { toolCommand: state.toolCommand } : {})
+      ...(state.toolCommand ? { toolCommand: state.toolCommand } : {}),
+      ...(state.planWrite ? { planWrite: state.planWrite } : {})
     }
   }
 }

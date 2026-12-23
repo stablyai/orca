@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { searchSshConfigHosts } from './ssh-config-host-picker'
 import {
   loadUserSshConfig,
-  loadUserSshConfigWithText,
+  loadUserSshConfigText,
   parseSshConfig,
   sshConfigHostsToTargets
 } from './ssh-config-parser'
@@ -249,9 +249,8 @@ Host 'quoted-key' team#1 # comment
       'Include recursive.conf\nHost nested\n  HostName nested.example.com\n'
     )
 
-    const { hosts, text } = loadUserSshConfigWithText()
-    expect(text.match(/^Host shared$/gm)).toHaveLength(2)
-    expect(hosts.map((host) => host.host)).toEqual(['shared', 'nested', 'recursive'])
+    expect(loadUserSshConfigText().match(/^Host shared$/gm)).toHaveLength(2)
+    expect(loadUserSshConfig().map((host) => host.host)).toEqual(['shared', 'nested', 'recursive'])
   })
 })
 

@@ -131,17 +131,12 @@ export function conversationReplyFill(
 ): ConversationReplyFill {
   return async (turn) => {
     if (turn.stamps.length === 0) {
-      if (
+      const cut =
         turn.reportUsageLimit &&
         turn.outcome === 'failure' &&
         turn.failure?.category === 'usage_limit'
-      ) {
-        const paused = await pause?.(turn, [])
-        return paused
-          ? { covered: new Set(), paused: true, ...paused }
-          : { covered: new Set(), paused: false }
-      }
-      return { covered: new Set(), paused: false }
+      const paused = cut && (await pause?.(turn, []))
+      return { covered: new Set(), paused: Boolean(paused), ...(paused || undefined) }
     }
     const store = journal()
     if (!store) {
@@ -184,6 +179,8 @@ export function conversationReplyFill(
     const claimedHere = (row: JournalConnectorReplyRow) =>
       row.claimMessageId !== undefined &&
       agentJournalSubmissionKey(row.claimMessageId) === turn.openerItemId
+    const cutHere = ({ fill, cut }: JournalConnectorReplyRow) =>
+      !fill && cut?.kind === 'usage_limit' && cut.turnId === turn.turnItemId
     const own = rows.filter(
       (row) => !row.fill && (claimedHere(row) || (row.claimMessageId === undefined && !row.cut))
     )
@@ -191,8 +188,11 @@ export function conversationReplyFill(
       return { covered, paused: false }
     }
     const paused =
-      turn.outcome === 'failure' && turn.failure?.category === 'usage_limit' && own.length > 0
-        ? await pause?.(turn, own)
+      turn.outcome === 'failure' && turn.failure?.category === 'usage_limit'
+        ? own.length > 0
+          ? await pause?.(turn, own)
+          : // Recovery recorded this turn's pause first.
+            rows.some((row) => cutHere(row) && row.claimMessageId === undefined) && {}
         : false
     if (paused) {
       return { covered, paused: true, ...paused }

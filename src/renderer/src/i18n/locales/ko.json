@@ -251,7 +251,7 @@
         "textSize": "텍스트 크기",
         "textSizeDescription": "메시지, 활동 및 입력에 적용됩니다. 채팅에서 {{increase}} 또는 {{decrease}}로 조절하세요.",
         "codeTextSize": "코드 텍스트 크기",
-        "codeTextSizeDescription": "코드 블록, 인라인 코드, 명령 및 도구 출력.",
+        "codeTextSizeDescription": "코드 블록, 명령 및 도구 출력.",
         "lineHeight": "줄 높이",
         "lineHeightDescription": "메시지 단락과 목록의 줄 간격입니다.",
         "lineHeightKeywordLineHeight": "줄 높이",
@@ -332,7 +332,10 @@
       },
       "worktreeCardStyle": {
         "prFocused": "PR 중심",
-        "minimal": "미니멀"
+        "minimal": "미니멀",
+        "preview": "미리보기",
+        "sampleTitle": "결제 합계 수정",
+        "sampleAgentMessage": "이제 합계에 세금이 포함됩니다"
       },
       "warpThemes": {
         "couldNotReadFile": "파일을 읽을 수 없습니다.",
@@ -932,8 +935,8 @@
       "useExample": "이 예시 사용",
       "description": "워크스페이스 생성 시 공유 폴더에서 실행합니다. 로컬 스크립트는 여기에 저장됩니다. `orca.yaml`은 팀과 공유됩니다.",
       "invalidSetup": "파일은 있지만 Orca가 유효한 설정 스크립트를 찾을 수 없습니다.",
-      "supportedKeys": "지원되는 키만 정의하세요: `scripts` 및 `setup`.",
-      "supportedArchiveKeys": "지원하는 키만 정의하세요: `scripts`, `setup`, `archive`.",
+      "supportedKeys": "지원되는 최상위 키는 {{keys}}입니다. `setup` 항목을 `scripts` 아래에 작성하세요.",
+      "supportedArchiveKeys": "지원되는 최상위 키는 {{keys}}입니다. `setup` 및 `archive` 항목을 `scripts` 아래에 작성하세요.",
       "invalidArchive": "파일은 있지만 Orca가 유효한 setup 또는 archive 스크립트를 찾지 못했습니다."
     },
     "uninstall": {
@@ -2425,7 +2428,7 @@
     "mainWindow": "기본 창",
     "moveWorkspaceToNewWindow": "워크스페이스를 새 창으로 이동",
     "moveTabToNewWindow": "탭을 새 창으로 이동",
-    "moveBackToMainWindow": "기본 창으로 되돌리기",
+    "moveBackToMainWindow": "기본 창으로 이동",
     "windowTitleFormat": "{{title}} — Orca"
   },
   "tray": {
@@ -10493,7 +10496,7 @@
           "175daba180": "예시",
           "623e0c9f31": "`orca.yaml`을 구문 분석할 수 없습니다",
           "07ba35bc68": "`scripts:` 아래의 들여쓰기를 확인하세요. 훅 키는 두 칸, 명령 줄은 네 칸을 사용해야 합니다.",
-          "787ca433ef": "지원되는 키만 정의하세요: `scripts`, `setup`, `archive`, `issueCommand`.",
+          "787ca433ef": "지원되는 최상위 키는 {{keys}}입니다. `setup` 및 `archive` 항목을 `scripts` 아래에 작성하세요.",
           "ecc73d9125": "아래의 작동하는 템플릿과 비교하고 필요한 경우 그 형식을 복사하세요.",
           "0cc712b823": "핵심 구성 파일이 저장소 루트에 있지만 Orca가 아직 지원되는 훅 정의를 구문 분석할 수 없습니다.",
           "aba825233f": "파일에는 이 버전의 Orca가 인식하지 못하는 구성 키가 포함되어 있습니다. Orca를 업데이트하거나 파일에 오타가 있는지 확인해야 할 수도 있습니다.",
@@ -12116,7 +12119,7 @@
             },
             "worktreeCardStyle": {
               "title": "카드 스타일",
-              "description": "사이드바에서 워크스페이스 카드가 보이는 방식을 선택합니다."
+              "description": "워크스페이스 카드가 보이는 방식입니다."
             },
             "appRail": {
               "title": "앱 레일",
@@ -13526,11 +13529,6 @@
           "permissionsTitle": "로컬 앱을 사용하려면 설정을 완료하세요."
         },
         "WorkspaceDirectorySetting": {
-          "1a2b3c4d5e": "클라이언트 기본값",
-          "2b3c4d5e6f": "적용 대상",
-          "3c4d5e6f7a": "클라이언트 기본값 재정의",
-          "4d5e6f7a8b": "클라이언트 기본값 상속",
-          "5e6f7a8b9c": "재설정",
           "6f7a8b9cad": "프로젝트별로는 .orca/worktrees 같은 상대 경로를, 공유 폴더에는 절대 경로를 사용하세요."
         },
         "ProviderHostScopeControl": {
@@ -13548,8 +13546,6 @@
           "projectOnThisHost": "이 호스트의 프로젝트",
           "repositorySourceControlAi": "이 프로젝트는 변경할 때까지 이 기기의 소스 제어 AI 기본값을 상속합니다.",
           "agentLaunchDefaults": "선택한 호스트가 에이전트 기본값, 명령, 인수 및 실행 변수를 저장합니다.",
-          "hostOverride": "호스트 재정의",
-          "workspaceDirectory": "호스트에 자체 워크트리 디렉터리가 필요하기 전까지 클라이언트 기본값을 상속합니다.",
           "providerHost": "공급자 호스트",
           "providerAccounts": "각 통합을 관리하는 호스트가 자격 증명을 저장하고 계정을 확인합니다.",
           "hostCollectionProjectScopes": "명령 범위",
@@ -14773,6 +14769,7 @@
             "updateAnyway": "그래도 업데이트",
             "notNow": "나중에",
             "forceUpdate": "터미널은 계속 실행되며 서버가 다시 시작되면 다시 연결됩니다.",
+            "forceUpdateLegacyChats": "현재 채팅과 터미널은 계속 실행될 수 있습니다. 이 서버는 이전 버전이므로 업데이트 중에 보낸 메시지의 전달이 중단될 수 있습니다. 업데이트가 끝난 후에 다음 메시지를 보내세요.",
             "forceUpdateUncounted": "Orca가 이 호스트의 터미널 수를 확인하지 못했습니다. 업데이트는 그곳에서 터미널 데몬이 실행 중이지 않을 때만 진행되며, Orca 서버가 직접 실행하는 터미널은 모두 종료됩니다."
           },
           "description": "Orca는 빈 SSH 호스트에 자신을 설치하고 스스로 최신 상태를 유지합니다.",
@@ -14855,8 +14852,9 @@
             "hostNewer": "완료되지 않음: 이 호스트의 서버를 마지막으로 실행한 것은 더 최신 버전의 Orca입니다. Orca를 업데이트한 뒤 다시 시도하세요.",
             "preflightFailed": "완료되지 않음: 새 Orca 서버가 이 호스트에서 시작 검사를 통과하지 못해 Orca가 호스트를 그대로 두었습니다.",
             "defaultServerRowMenu": "완료되지 않음: 이 서버는 새 프로젝트의 기본 호스트입니다. 중지하기 전에 서버의 ⋯ 메뉴에서 기본 호스트를 변경하세요.",
-            "chatsRunning": "아직 완료되지 않았습니다: 이 호스트에서 채팅이 실행 중입니다. 완료된 후 업데이트하세요.",
-            "chatsUncounted": "아직 완료되지 않았습니다: 이 호스트의 서버가 채팅 실행 여부를 확인할 수 없으며 업데이트하면 채팅이 종료됩니다. 호스트가 유휴 상태일 때 업데이트하세요."
+            "chatInterrupted": "업데이트하면 “{{title}}” 채팅이 중단될 수 있습니다. 채팅이 유휴 상태가 되면 다시 시도하세요. 이전 버전의 서버에서는 에이전트가 중지될 때까지 기다려야 할 수 있습니다.",
+            "chatsRunning": "업데이트하면 서버가 다시 시작되어 채팅이 중단될 수 있습니다. 에이전트가 작업을 마치면 다시 시도하세요. 이전 버전의 서버는 유휴 채팅도 집계할 수 있습니다.",
+            "chatsUncounted": "Orca에서 서버를 다시 시작하면 채팅이 중단될지 확인할 수 없습니다. 이 호스트가 유휴 상태일 때 업데이트를 다시 시도하세요."
           },
           "reassurance": "SSH로 연결합니다. Orca의 프로젝트, 탭, 터미널 목록만 호스트로 이동합니다. 코드와 파일은 그대로 유지됩니다."
         },
@@ -22268,6 +22266,7 @@
       "composer": {
         "planMode": "계획",
         "send": "보내기",
+        "sendShortcutHint": "{{shortcut}}(으)로 보내기",
         "alternateSteerHint": "{{shortcut}}(으)로 지금 보내기",
         "alternateInterruptHint": "{{shortcut}}(으)로 중단하고 보내기",
         "previewQueue": "대기열에 추가",
@@ -24804,6 +24803,11 @@
         "markNewMessagesTitle": "새 메시지 표시",
         "markNewMessagesCopy": "돌아오면 새 메시지가 시작되는 위치를 표시합니다. 최신 메시지를 보고 있었다면 표시 위치로 스크롤합니다.",
         "markNewMessagesSearchUnread": "읽지 않음",
+        "followUpBehaviorShortcutCopy": "턴이 끝날 때까지 메시지와 이미지를 대기시킵니다. {{shortcut}}은(는) 메시지 하나에 대해 이 동작을 반대로 적용합니다. 입력란이 비어 있으면 첫 대기 메시지를 즉시 보냅니다.",
+        "sendShortcutTitle": "메시지 전송 키",
+        "sendShortcutCopy": "{{shortcut}}을(를) 선택하면 Enter로 줄을 바꿀 수 있습니다.",
+        "sendShortcutSearchNewLine": "줄바꿈",
+        "sendShortcutSearchShortcut": "키보드 단축키",
         "followUpBehaviorCopy": "턴이 끝날 때까지 메시지와 이미지를 대기시킵니다. Cmd/Ctrl+Enter는 메시지 하나에 대해 이 동작을 반대로 적용합니다. 입력란이 비어 있으면 첫 대기 메시지를 즉시 보냅니다.",
         "inlineVisualsTitle": "인라인 시각 자료",
         "inlineVisualsCopy": "새 채팅에 에이전트가 차트, 다이어그램 및 목업을 포함하도록 허용합니다.",
@@ -27004,10 +27008,11 @@
       "moveToWindow": "창으로 이동",
       "showWindow": "창 표시",
       "mainWindow": "기본 창",
-      "moveBackToMainWindow": "기본 창으로 되돌리기",
-      "moveCountBackToMainWindow": "{{count}}개를 기본 창으로 되돌리기",
+      "moveBackToMainWindow": "기본 창으로 이동",
+      "moveAllBackToMainWindow": "{{count}}개 모두 기본 창으로 이동",
+      "moveCountBackToMainWindow": "{{count}}개를 기본 창으로 이동",
       "showHostWindow": "{{host}} (창 표시)",
-      "moveHostBackToMain": "{{host}} (기본 창으로 되돌리기)",
+      "moveHostBackToMain": "{{host}} (기본 창으로 이동)",
       "floatingTerminal": "플로팅 터미널",
       "busy": "워크스페이스가 이미 창 간에 이동 중입니다.",
       "archived": "보관된 워크스페이스는 새 창에서 열 수 없습니다.",
@@ -27026,6 +27031,7 @@
     },
     "botWindow": {
       "offlineNotice": "호스트가 오프라인 상태입니다. 다시 연결될 때까지 작업을 수행할 수 없습니다.",
+      "hostFullNotice": "{{bot}}의 컴퓨터가 연결 한도에 도달했습니다. Orca가 계속 연결을 시도합니다.",
       "offlineBot": "오프라인 봇"
     },
     "tabWindow": {
@@ -27038,6 +27044,16 @@
     },
     "threadsSplit": {
       "resize": "스레드 영역 높이 조절"
+    },
+    "hoverCard": {
+      "pullRequest": "PR {{reference}}",
+      "mergeRequest": "MR {{reference}}",
+      "issue": "이슈 {{reference}}",
+      "startedByAutomation": "자동화로 시작됨",
+      "startedBy": "시작: {{name}}",
+      "madeWithCli": "Orca CLI로 생성",
+      "stopPort": "중지",
+      "stopNamedPort": "{{name}} 중지"
     }
   },
   "editor": {
@@ -27550,6 +27566,7 @@
       "savedBranchRecipeGlobal": "브랜치 이름 레시피를 전역 기본값으로 저장했습니다."
     },
     "remoteError": {
+      "trackingIncomplete": "푸시했습니다. 다시 푸시하기 전에 이 브랜치의 업스트림 설정을 확인하세요.",
       "submodule": {
         "namedRemoteChanged": "'{{name}}' 하위 모듈에 원격 변경 사항이 있습니다. 하위 모듈 내에서 풀한 후 다시 시도하세요.",
         "remoteChanged": "하위 모듈에 원격 변경 사항이 있습니다. 하위 모듈 내에서 풀한 후 다시 시도하세요.",
@@ -28295,7 +28312,7 @@
       "more": "더 많은 공급자",
       "multiple": "{{value0}}개 활성",
       "noWsl": "이 호스트에서는 WSL을 사용할 수 없습니다.",
-      "order": "드래그해 우선순위를 설정하세요. 일시 중지된 계정으로도 수동 전환할 수 있습니다.",
+      "order": "Claude, Codex 또는 Antigravity에 저장된 계정이 두 개 이상이면 드래그해 우선순위를 설정할 수 있습니다. 일시 중지된 계정으로도 수동 전환할 수 있습니다.",
       "pending": "먼저 현재 로그인을 완료하거나 취소하세요.",
       "reapply": "계정 다시 적용",
       "refresh": "Claude 및 Codex 사용량 새로고침",
@@ -28725,9 +28742,6 @@
     "itemLabel": "{{number}} — {{title}}"
   },
   "projectViews": {
-    "empty": {
-      "repoSelection": "GitHub에서 가져온 항목 중 Orca에서 선택한 저장소와 일치하는 항목이 없습니다."
-    },
     "layout": {
       "board": "보드",
       "roadmap": "로드맵",
@@ -29725,6 +29739,7 @@
     "leaveDefault": "WSL은 다시 선택할 수 없습니다. 대신 각 프로젝트를 WSL 호스트에 추가할 수 있습니다. 기본값을 사용하는 프로젝트도 WSL에서 제외됩니다."
   },
   "wslDriveUnc": {
+    "chatsBusy": "이 프로젝트의 일부 채팅이 작업 중입니다. 끝날 때까지 기다리거나 중지한 다음 다시 시도하세요.",
     "label": "위치",
     "description": "Orca가 이 프로젝트를 WSL을 통해 엽니다. 대신 {{drivePath}}에서 여세요. Git이 Windows에서 실행되어 훨씬 빠르고, 터미널과 에이전트는 {{distro}}에 그대로 남습니다.",
     "convert": "{{drivePath}}에서 열기",
@@ -30250,6 +30265,10 @@
       "done": "완료"
     },
     "blocker": {
+      "chatWorking": "채팅이 작업 중이거나 답변을 기다리고 있습니다",
+      "chatWorkingNamed": "작업 중이거나 답변을 기다리는 채팅: {{names}}",
+      "chatUnverifiable": "Orca가 지금 채팅을 확인할 수 없습니다",
+      "chatUnverifiableNamed": "Orca가 지금 이 채팅을 확인할 수 없습니다: {{names}}",
       "agentWorkingOne": "에이전트가 작업 중이거나 응답을 기다리고 있습니다",
       "agentWorkingMany": "에이전트 {{n}}개가 작업 중이거나 응답을 기다리고 있습니다",
       "processRunningOne": "터미널에서 프로그램이 실행 중입니다",
@@ -30266,6 +30285,7 @@
       "scrollbackTooLargeMany": "터미널 {{n}}개의 출력 기록이 너무 많아 이동할 수 없습니다"
     },
     "blockerHint": {
+      "chatWorking": "끝날 때까지 기다리거나 채팅에서 중지한 다음 다시 확인하세요.",
       "agentWorking": "완료될 때까지 기다리거나 해당 터미널에서 중지한 후 다시 확인하세요.",
       "processRunning": "프로그램(예: 개발 서버나 편집기)을 중지한 후 다시 확인하세요.",
       "agentNotResumable": "해당 터미널에서 에이전트를 종료한 후 다시 확인하세요.",
@@ -30289,6 +30309,8 @@
       "title": "이동을 완료하려면 다시 로드하세요"
     },
     "orchestrator": {
+      "chatNotOpened": "Orca가 해당 채팅을 열 수 없습니다. 다시 확인하여 새로 고치세요.",
+      "showChat": "채팅 표시",
       "showTerminal": "터미널 표시",
       "moveAgain": "다시 이동",
       "move": "이동",
@@ -31083,7 +31105,6 @@
       "hideBotWorkspaces": "봇 워크스페이스 숨기기",
       "hideBotWorkspacesAria": "봇이 만들거나 넘겨받은 워크스페이스를 프로젝트가 아닌 봇 아래에만 표시",
       "madeBy": "{{name}}이(가) 만듦",
-      "botHeader": "봇",
       "moveToProject": "프로젝트로 이동",
       "heading": "워크스페이스 · {{total}}"
     },
@@ -32382,6 +32403,7 @@
       "delete": "봇 삭제",
       "runsOn": "{{host}}에서 실행 중",
       "disconnected": "연결 끊김",
+      "hostFull": "연결 한도 도달",
       "idle": "유휴 상태",
       "paused": "일시 중지됨",
       "reading": "메시지를 읽는 중",
@@ -33485,11 +33507,8 @@
       "lookNowPaused": "둘러보려면 봇을 켜세요.",
       "lookNowFailed": "둘러보기를 시작하지 못했습니다. 다시 시도하세요.",
       "startFailed": "이 제안은 더 이상 목록에 없습니다.",
-      "newSuggestions_other": "새 제안 {{count}}개 · 클릭하여 보기",
       "newCount": "새 제안 {{count}}개",
-      "newSuggestions": "새 제안 {{count}}개 · 클릭하여 보기",
-      "lookingShort": "둘러보는 중",
-      "newSuggestions_one": "새 제안 {{count}}개 · 클릭하여 보기"
+      "lookingShort": "둘러보는 중"
     },
     "firstScreen": {
       "namesMore": "{{names}} 외 {{count}}개",
@@ -34948,7 +34967,6 @@
       "notFound": "봇을 더 이상 사용할 수 없습니다.",
       "failed": "새 창에서 봇을 열 수 없습니다.",
       "moveBackFailed": "봇을 기본 창으로 되돌릴 수 없습니다.",
-      "moveBackToMainWindow": "기본 창으로 되돌리기",
       "openCountInNewWindow_one": "봇 {{count}}개를 새 창에서 열기",
       "openCountInNewWindow_other": "봇 {{count}}개를 새 창에서 열기"
     },
@@ -35897,7 +35915,6 @@
   "window": {
     "workspaceHeader": {
       "moveBack": "되돌리기",
-      "moveBackToMain": "기본 창으로 되돌리기",
       "moveBackToProject": "프로젝트 창으로 되돌리기",
       "moveBackToBot": "봇 창으로 되돌리기"
     },
@@ -35914,6 +35931,14 @@
       "reparentedTitle": "{{name}}이(가) 상위 항목과 함께 {{window}}(으)로 이동했습니다",
       "moveFailedNoActiveWorkspace": "새 창으로 이동하기 전에 워크스페이스를 선택하세요",
       "moveFailedArchived": "보관된 워크스페이스는 새 창에서 열 수 없습니다"
+    },
+    "dropHighlight": {
+      "dropHere": "여기에 놓기",
+      "dropNamed": "여기에 {{name}} 놓기",
+      "dropBots": "여기에 봇 {{count}}개 놓기",
+      "dropWorkspaces": "여기에 워크스페이스 {{count}}개 놓기",
+      "dropItems": "여기에 항목 {{count}}개 놓기",
+      "cannotDropHere": "여기에 놓을 수 없음"
     }
   },
   "ownership": {

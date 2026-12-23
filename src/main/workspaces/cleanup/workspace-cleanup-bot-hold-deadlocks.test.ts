@@ -216,6 +216,54 @@ describe('bot workspace cleanup hold deadlocks', () => {
     ]).toEqual([['bot-work-active'], unv, unv, unv, unv])
   })
 
+  it.each([
+    ['merged', { headInDefaultBranch: true, companionMerged: true }],
+    [
+      'reached the coordinator branch',
+      { headInDefaultBranch: false, headInCoordinatorBranch: true, companionMerged: false }
+    ]
+  ])('waits for the user of an open agent when only another repo %s', (_name, landed) => {
+    const store = partialRuntimeStore({
+      getRepos: () => [repo],
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: holds read botOwner and linkedPR.
+      getWorktreeMeta: () => ({ linkedPR: null, botOwner }) as never
+    })
+    const qualifies = (hasSavedAgent: boolean, idleMs: number) =>
+      evaluateBotWorkspaceEvidence({
+        summary: mkSum('r1::/tmp/wt-multi', 'refs/heads/bot/multi'),
+        repo,
+        store,
+        prCache: {},
+        botHomeKeys: new Set(),
+        input: {
+          reasons: [],
+          blockers: [],
+          lastActivityAt: NOW - idleMs,
+          git: {
+            clean: true,
+            upstreamAhead: 0,
+            upstreamBehind: 0,
+            checkedAt: NOW,
+            merge: { ...landed, aheadOfDefault: 1, anchorUnchanged: true }
+          }
+        },
+        automationIndex: buildBotAutomationIndex(store),
+        orchestrationSnapshot: { status: 'absent' },
+        botItemsHolds: { status: 'absent' },
+        heldFileWorktreeIds: new Set(),
+        isSharedFolderMember: false,
+        hasSavedAgent,
+        ownInstallationId: 'i1',
+        now: NOW
+      }).qualifiesForBotWorkspace
+    const day = 24 * 60 * 60 * 1000
+    expect([qualifies(true, day), qualifies(false, day), qualifies(true, 8 * day)]).toEqual([
+      false,
+      true,
+      true
+    ])
+  })
+
   it('releases certified-exited stopped/abandoned worker terminals while preserving uncertified, shutdown-acknowledged, user_kept, user_owned, live, and retained succeeded rows', async () => {
     const noop = () => {}
     const onPtyExit = vi.fn()

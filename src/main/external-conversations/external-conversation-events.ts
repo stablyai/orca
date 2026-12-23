@@ -2,13 +2,15 @@ import { setPromptPublication } from './external-conversation-prompt-publication
 import type { ExternalConversationLink } from '../../shared/connectors/external-conversation-link'
 import type { ConnectorActsFor } from '../../shared/connectors/connector-cloud-contract'
 import { isAsyncQuestionPrompt } from './external-conversation-async-questions'
-import { liveLinkAgent } from './external-conversation-chat'
+import { chatPaneKey, liveLinkAgent } from './external-conversation-chat'
 import { ChatTurns } from './external-conversation-chat-turns'
 import { allLinks, findLinkForPane, type LinkedConversation } from './external-conversation-links'
 import { writeLinkFact } from './external-conversation-link-writes'
 import { AnsweredPrompts } from './external-conversation-answered-prompts'
 import { ShownPrompts } from './external-conversation-snapshot-prompts'
 import { ConversationTurnActivity } from './external-conversation-turn-activity'
+import { connectorReplyStampsOf } from '../../shared/agent-session/journal/journal-connector-reply-turn'
+import { stampedRequests } from './external-conversation-turn-opener'
 import { conversationPane, replyTargetOf, type ReplyTarget } from './external-conversation-types'
 import type {
   ConversationEvent,
@@ -85,7 +87,10 @@ export class ConversationEvents {
           this.syncAsync(change.paneKey)
         }
       })
-      const releaseChats = this.deps.onChatNews((news) => this.answered.tell(news))
+      const releaseChats = this.deps.onChatNews(
+        (news) => this.answered.tell(news),
+        (sessionId, revision) => this.activity.observe(chatPaneKey(sessionId), revision)
+      )
       this.release = () => {
         unsubscribe()
         releaseChats()
@@ -191,6 +196,7 @@ export class ConversationEvents {
           working: hears && this.chats.dates.leadWorking(link.paneKey, row),
           prompt,
           turnId: hears ? this.chats.adopt(link.paneKey) : null,
+          ...(hears ? this.answersOf(link) : {}),
           activeAt: Math.max(link.createdAt, row?.receivedAt ?? 0),
           ...this.chats.workers.snapshotOf(link.paneKey),
           trace: {
@@ -281,7 +287,18 @@ export class ConversationEvents {
     }
   }
 
-  private emit(event: ConversationEvent): void {
+  /** The requests the chat's running turn answers. */
+  private answersOf(link: ExternalConversationLink): Pick<ConversationEvent, 'answers'> {
+    const opener = link.source === 'lark' ? this.deps.turnOpener(link.sessionId) : null
+    return opener
+      ? { answers: stampedRequests(connectorReplyStampsOf(opener, [opener]), link) }
+      : {}
+  }
+
+  private emit(told: ConversationEvent): void {
+    const running = ['turn-started', 'activity', 'prompt'].includes(told.kind)
+    const link = running ? this.linkedFor(told.paneKey)?.link : undefined
+    const event = link ? { ...told, ...this.answersOf(link) } : told
     this.answered.saw(event)
     if (event.kind === 'turn-started') {
       this.confirmedAsync.delete(event.paneKey)

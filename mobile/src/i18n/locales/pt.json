@@ -1022,7 +1022,6 @@
       "metaResets": "Redefinição: {{time}}",
       "metaLimitedAccount": "{{account}} · {{time}}",
       "autoContinue": "Continuar automaticamente",
-      "autoContinueAt": "Continuar automaticamente: {{time}}",
       "autoContinueFailed": "Não foi possível alterar a opção de continuar automaticamente. Tente novamente.",
       "providerAccounts": "Conta do {{agent}}",
       "providerAccountsNote": "Altera a conta de todos os chats com {{agent}} neste computador.",
@@ -2399,7 +2398,6 @@
         "via": "{{name}} via {{bot}}"
       },
       "slackMirror": {
-        "retry": "Tentar novamente",
         "switch": "Publicar este chat no Slack",
         "delete": "Excluir do Slack",
         "channel": "Também publica na thread de {{channel}}",
@@ -2835,7 +2833,12 @@
       "sessionLimit": "Há dispositivos demais ditando neste computador. Tente de novo quando um deles terminar.",
       "sessionLost": "O ditado perdeu a conexão com o computador. Tente novamente.",
       "updateFailed": "Falha ao atualizar as configurações de ditado",
-      "connectionTooSlow": "A conexão está lenta demais para ditado por voz. Tente novamente quando a conexão melhorar."
+      "connectionTooSlow": "A conexão está lenta demais para ditado por voz. Tente novamente quando a conexão melhorar.",
+      "modelInUse": "Este modelo de voz está ocupado. Aguarde um momento e tente novamente.",
+      "modelNotDownloadable": "Este modelo de voz não pode ser baixado.",
+      "modelUnknown": "Este modelo de voz não está mais disponível.",
+      "modelNotDeletable": "Este modelo de voz não pode ser excluído.",
+      "dictationUnavailable": "O ditado por voz não está disponível no momento."
     },
     "controls": {
       "start": "Ditar",
@@ -3366,6 +3369,7 @@
       "serverUpdateAnyway": "Atualizar {{server}} mesmo assim?",
       "updateAnyway": "Atualizar mesmo assim",
       "notNow": "Agora não",
+      "updateAnywayLegacyChats": "Os chats e terminais atuais podem continuar em execução. Este servidor antigo pode interromper a entrega de mensagens enviadas durante a atualização. Aguarde o fim da atualização antes de enviar mais mensagens.",
       "updateAnywayUncounted": "O Orca não conseguiu contar os terminais neste host. A atualização só prossegue se nenhum daemon de terminal estiver em execução lá, e todos os terminais que o próprio servidor do Orca executa serão encerrados.",
       "updateAnywayCounted": "Há terminais em execução neste host. Eles continuam em execução durante a atualização, e seus painéis se reconectam quando o servidor do Orca reiniciar.",
       "serverUpdatedTo": "{{server}} atualizado para {{version}}",
@@ -6562,7 +6566,8 @@
       "openIssues": "Issues abertas",
       "closedIssues": "Issues fechadas",
       "closedPullRequests": "Pull requests fechados",
-      "mergedPullRequests": "Pull requests mesclados"
+      "mergedPullRequests": "Pull requests mesclados",
+      "showMore": "Mostrar mais"
     },
     "itemDetailPage": {
       "checkPassed": "Aprovada",
@@ -8270,8 +8275,6 @@
     "items": {
       "chat": {
         "opensInItems": "Abre em Itens",
-        "moreItems": "+{{count}} mais",
-        "commentOn": "Em",
         "marked": "Marcou {{items}} como Concluído",
         "canceled": "Cancelou {{items}}",
         "added": "Adicionou {{items}}",
@@ -8290,12 +8293,10 @@
         "youMoved": "Você moveu {{items}} para {{status}}",
         "youChanged": "Você alterou {{items}}",
         "changes": "{{from}} → {{to}} · {{count}} alterações",
-        "chipLabel": "{{title}}, {{status}}",
         "addedAndMoved": "Adicionou e moveu {{items}} para {{status}}",
         "addedAndAsked": "Adicionou e perguntou a você sobre {{items}}",
         "addedAndDone": "Adicionou e marcou {{items}} como Concluído",
         "addedAndCanceled": "Adicionou e cancelou {{items}}",
-        "openChat": "Abrir {{chat}}",
         "byChat": {
           "moved": "{{chat}} moveu {{items}} para {{status}}",
           "askedYou": "{{chat}} perguntou a você sobre {{items}}",
@@ -8833,8 +8834,6 @@
       "startAgent": "Iniciar {{agent}}",
       "stepReply": "Primeira mensagem",
       "retryFailed": "Não foi possível tentar novamente. Tente daqui a pouco.",
-      "subtitle": "Seu novo bot · usa seu {{agent}}",
-      "setup": "Configuração",
       "failed": "Não foi possível concluir a configuração",
       "tryAgain": "Tentar novamente",
       "reading": "Conhecendo sua configuração…",

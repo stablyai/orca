@@ -178,7 +178,7 @@ export async function endRepliedTurn(
   const stamps = turn.stamps ?? []
   const rawProse = (link.bot ? turn.turnBotProse : turn.turnProse) ?? ''
   const prose = turn.promptShown && link.bot && !rawProse.trim() ? BOT_QUIET_MARKER : rawProse
-  const { covered, resumesAt } = await fill({
+  const { covered, paused, resumesAt } = await fill({
     sessionId: end.news.sessionId,
     turnItemId: turn.turnItemId,
     stamps,
@@ -235,6 +235,7 @@ export async function endRepliedTurn(
       ...end.ended,
       ...end.turnFor(turn),
       stateOnly: true,
+      ...(paused ? { paused } : {}),
       ...failure,
       ...(resumesAt !== undefined && failure.failure
         ? {

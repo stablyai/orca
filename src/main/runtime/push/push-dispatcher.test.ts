@@ -281,7 +281,7 @@ describe('PushDispatcher', () => {
     const covered = dispatcher.coveredTokenDigests({ subject: 'wt', tokenDigests: ['digest'] })
     await vi.waitFor(() => expect(retry).toBeDefined())
     retry!()
-    expect(await covered).toEqual(['digest'])
+    expect((await covered).coveredTokenDigests).toEqual(['digest'])
     expect(sends).toBe(2)
   })
 })

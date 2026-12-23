@@ -657,7 +657,7 @@
       "sendAndKeepPlanning": "发送并继续规划",
       "declineWords": "改告诉 {{agent}}…",
       "declineWordsPlan": "或告诉 {{agent}} 要修改什么…",
-      "declineWordsHint": "你的说明将随「{{option}}」一起发送",
+      "declineWordsHint": "你的说明将随“{{option}}”一起发送",
       "runCommandTitle": "运行此命令？",
       "allowForSession": "本次会话允许",
       "denyAndStop": "拒绝并停止",
@@ -748,13 +748,13 @@
       "effort": "推理强度",
       "fast": "快速",
       "fastMode": "快速模式",
-      "high": "High",
-      "low": "Low",
-      "max": "Max",
-      "medium": "Medium",
-      "mediumShort": "Med",
-      "minimal": "Minimal",
-      "minimalShort": "Min",
+      "high": "高",
+      "low": "低",
+      "max": "最大",
+      "medium": "中",
+      "mediumShort": "中",
+      "minimal": "最小",
+      "minimalShort": "最小",
       "model": "模型",
       "notSet": "未设置",
       "off": "关闭",
@@ -775,8 +775,8 @@
       "toggleOption": "切换{{value0}}",
       "ultra": "极致",
       "persistent": "持续",
-      "xhigh": "Extra high",
-      "xhighShort": "XHigh"
+      "xhigh": "极高",
+      "xhighShort": "极高"
     },
     "sessionOptionPickers": {
       "dispatchUnconfirmed": "已发送给智能体 — 尚未确认",
@@ -977,7 +977,6 @@
       "metaResets": "{{time}} 重置",
       "metaLimitedAccount": "{{account}} · {{time}}",
       "autoContinue": "自动继续",
-      "autoContinueAt": "{{time}} 自动继续",
       "autoContinueFailed": "无法更改自动继续设置。请重试。",
       "providerAccounts": "{{agent}} 账户",
       "providerAccountsNote": "这会更改此电脑上所有 {{agent}} 聊天使用的账户。",
@@ -1179,7 +1178,7 @@
       "manage": "管理 MCP 服务器",
       "stillFailing": "重新连接后仍然失败。",
       "needsNewerOrca": "请更新 {{host}} 上的 Orca，以便在这里管理 MCP 服务器",
-      "pasteHintCopyLink": "浏览器无法自动打开。请轻按「复制链接」，在浏览器中打开它，然后将最终地址粘贴回这里。"
+      "pasteHintCopyLink": "浏览器无法自动打开。请轻按“复制链接”，在浏览器中打开它，然后将最终地址粘贴回这里。"
     },
     "fork": {
       "busy": "另一个聊天或终端正在打开。请稍候，再次为 {{agent}} 聊天创建分支",
@@ -1588,7 +1587,7 @@
       "openOnComputer": "此文件类型无法在手机上预览。请在电脑上打开 {{name}}。",
       "hostUpdateFeature": "附件预览需要更新版本。",
       "loading": "正在加载附件…",
-      "markdownTruncated": "正在显示前 {{loaded}} / {{total}}。轻按「源码」查看其余内容。",
+      "markdownTruncated": "正在显示前 {{loaded}} / {{total}}。轻按“源码”查看其余内容。",
       "changed": "附件在加载时已更改。"
     },
     "agentSession": {
@@ -2358,7 +2357,6 @@
         "via": "{{name}}（通过 {{bot}}）"
       },
       "slackMirror": {
-        "retry": "重试",
         "switch": "将此聊天发布到 Slack",
         "delete": "从 Slack 中删除",
         "channel": "同时发布到 {{channel}} 中的话题",
@@ -2762,7 +2760,12 @@
       "sessionLimit": "这台电脑上正在听写的设备过多。请等其中一台结束后再试",
       "sessionLost": "听写与电脑的连接已断开。请重试",
       "updateFailed": "更新听写设置失败",
-      "connectionTooSlow": "当前连接过慢，无法使用语音听写。请在网络改善后重试。"
+      "connectionTooSlow": "当前连接过慢，无法使用语音听写。请在网络改善后重试。",
+      "modelInUse": "此语音模型正忙。请稍候再试。",
+      "modelNotDownloadable": "无法下载此语音模型。",
+      "modelUnknown": "此语音模型已不可用。",
+      "modelNotDeletable": "无法删除此语音模型。",
+      "dictationUnavailable": "语音听写当前不可用。"
     },
     "controls": {
       "start": "听写",
@@ -3279,6 +3282,7 @@
       "serverUpdateAnyway": "仍要更新 {{server}} 吗？",
       "updateAnyway": "仍然更新",
       "notNow": "暂不",
+      "updateAnywayLegacyChats": "当前的聊天和终端可以继续运行。此服务器版本较旧，更新期间发送的消息可能无法送达。请等更新完成后再发送新消息。",
       "updateAnywayUncounted": "Orca 无法统计此主机上的终端数量。只有在该主机上没有终端守护进程运行时才会继续更新，且由 Orca 服务器自身运行的终端都会停止运行。",
       "updateAnywayCounted": "此主机上有终端正在运行。更新期间它们会继续运行，Orca 服务器重启后其窗格会重新连接。",
       "serverUpdatedTo": "{{server}} 已更新到 {{version}}",
@@ -3900,8 +3904,8 @@
     },
     "prViewPanel": {
       "branchUnavailable": "当前分支不可用",
-      "hostUnsupportedPanel": "应用内评审详情目前仅支持 GitHub 和 GitLab 远程仓库。请从「更改」创建评审并在浏览器中打开。",
-      "supportedRemoteRequired": "此标签页需要 GitHub 或 GitLab 远程仓库才能显示评审详情。对于其他受支持的主机，请从「更改」创建评审并在浏览器中打开。"
+      "hostUnsupportedPanel": "应用内评审详情目前仅支持 GitHub 和 GitLab 远程仓库。请从“更改”创建评审并在浏览器中打开。",
+      "supportedRemoteRequired": "此标签页需要 GitHub 或 GitLab 远程仓库才能显示评审详情。对于其他受支持的主机，请从“更改”创建评审并在浏览器中打开。"
     },
     "reviewerPickerDrawer": {
       "loadFailed": "加载人员失败",
@@ -6148,7 +6152,8 @@
       "openIssues": "未完成的议题",
       "closedIssues": "已关闭的议题",
       "closedPullRequests": "已关闭的拉取请求",
-      "mergedPullRequests": "已合并的拉取请求"
+      "mergedPullRequests": "已合并的拉取请求",
+      "showMore": "显示更多"
     },
     "itemDetailPage": {
       "checkPassed": "已通过",
@@ -8066,8 +8071,6 @@
     "items": {
       "chat": {
         "opensInItems": "在“事项”中打开",
-        "moreItems": "还有 {{count}} 项",
-        "commentOn": "已开启",
         "marked": "将 {{items}} 标记为已完成",
         "canceled": "取消了 {{items}}",
         "added": "添加了 {{items}}",
@@ -8086,12 +8089,10 @@
         "youMoved": "你将 {{items}} 移至“{{status}}”",
         "youChanged": "你更改了 {{items}}",
         "changes": "{{from}} → {{to}} · {{count}} 次更改",
-        "chipLabel": "{{title}}，{{status}}",
         "addedAndMoved": "添加了 {{items}} 并将其移至“{{status}}”",
         "addedAndAsked": "添加了 {{items}} 并就此向你提问",
         "addedAndDone": "添加了 {{items}} 并将其标记为已完成",
         "addedAndCanceled": "添加并取消了 {{items}}",
-        "openChat": "打开 {{chat}}",
         "byChat": {
           "moved": "{{chat}} 将 {{items}} 移至“{{status}}”",
           "askedYou": "{{chat}} 就 {{items}} 向你提问",
@@ -8669,8 +8670,6 @@
       "startAgent": "启动 {{agent}}",
       "stepReply": "首条消息",
       "retryFailed": "无法重试。请稍后再试",
-      "subtitle": "你的新 bot · 由你的 {{agent}} 驱动",
-      "setup": "初始设置",
       "failed": "无法完成设置",
       "tryAgain": "重试",
       "reading": "正在了解你的工作环境…",

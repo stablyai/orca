@@ -68,6 +68,8 @@ export type ConversationEvent =
       stateOnly?: true
       /** Paused at a usage limit with a known reset: an automatic continue picks it up then. */
       resumes?: true
+      /** Paused at a usage limit, its requests answered by an automatic continue; never sent. */
+      paused?: true
       /** Of a turn its conversation didn't ask for, shown for its prompt. */
       adopted?: true
     } & Pick<Extract<ConnectorEvent, { kind: 'turn-ended' }>, 'turnFor' | 'answerDeliveryId'>)
@@ -114,7 +116,10 @@ export type ConversationEventsDeps = {
   ) => StructuredAgentSessionPromptStanding
   promptCursor?: (link: ExternalConversationLink, id: string) => AgentJournalCursor | undefined
   /** Native chats' prompts and turn ends; returns the release. */
-  onChatNews: (listener: (news: ChatNews) => void) => () => void
+  onChatNews: (
+    listener: (news: ChatNews) => void,
+    onPlan: (sessionId: string, revision: string) => void
+  ) => () => void
   onWatchDisposed?: () => void
   /** Read once per ended chat turn. */
   chatTurnOrigin: (sessionId: string, turnAt: number | null) => ConnectorTurnOrigin
@@ -145,6 +150,7 @@ export type ConversationEventsDeps = {
   /** The turn-opening message behind an open async question, kept once its turn ends. */
   asyncQuestionOpener: (sessionId: string) => AgentJournalRenderItem | null
   turnCommand?: ConstructorParameters<typeof ConversationTurnActivity>[0]['turnCommand']
+  planWrite?: ConstructorParameters<typeof ConversationTurnActivity>[0]['planWrite']
   turnPlan?: ConstructorParameters<typeof ConversationTurnActivity>[0]['turnPlan']
   turnStartedAt?: (sessionId: string) => number | null
   resolvedPrompt?: (

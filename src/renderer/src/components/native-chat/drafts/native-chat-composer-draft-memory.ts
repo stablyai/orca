@@ -35,7 +35,7 @@ export type UnconfirmedDraftChange = {
 
 export const records = new Map<string, DraftRecord>()
 export type NativeChatDraftPosition = (
-  | { at: 'start' | 'end' }
+  | { at: 'loaded' | 'end' }
   | { at: 'selection'; from: number; to: number }
 ) & { target?: string; pending: boolean }
 type DraftPositions = WeakMap<NativeChatComposerDraft, NativeChatDraftPosition>
