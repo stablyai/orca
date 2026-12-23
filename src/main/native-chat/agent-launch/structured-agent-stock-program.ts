@@ -3,7 +3,6 @@ import { stat } from 'node:fs/promises'
 import { posix, win32 } from 'node:path'
 import {
   expandLeadingHome,
-  resolveExecutableCommand,
   type resolveCliCommand
 } from '../../../shared/shell/command-resolution/node-cli-command-resolution'
 import { resolveExecutableCommandAsync } from '../../../shared/shell/command-resolution/node-cli-command-async-resolution'
@@ -28,14 +27,9 @@ export function resolveStockProgram(
     resolve?: typeof resolveCliCommand
   ) => string | null
 ): string | null {
-  if (resolve || !namesOneFile(agent, command)) {
-    return lookUp(command, options, resolve)
-  }
-  // The same Windows extensions the async path tries; a missing file stays the literal path.
-  return (
-    resolveExecutableCommand(command, options) ??
-    expandLeadingHome(command, options.platform ?? process.platform, options.homePath)
-  )
+  return !resolve && namesOneFile(agent, command)
+    ? expandLeadingHome(command, options.platform ?? process.platform, options.homePath)
+    : lookUp(command, options, resolve)
 }
 
 export async function resolveStockProgramAsync(

@@ -311,15 +311,3 @@ describe('resolveStructuredAgentCommandAsync', () => {
     }
   )
 })
-
-it('runs the same file for a custom agent path without its Windows extension, sync or async', async () => {
-  const dir = createTempDir()
-  writeFileSync(join(dir, 'agent.cmd'), '@echo off\r\n')
-  const options = { platform: 'win32' as const, pathEnv: '' }
-  const stock = { command: join(dir, 'agent') }
-  const expected = { command: join(dir, 'agent.cmd'), prefixArgs: [] }
-  expect(resolveStructuredAgentCommand('custom-acp-x', {}, options, stock)).toEqual(expected)
-  expect(await resolveStructuredAgentCommandAsync('custom-acp-x', {}, options, stock)).toEqual(
-    expected
-  )
-})
