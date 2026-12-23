@@ -13,7 +13,11 @@ import {
   listPairedServerAsks,
   type PairedServerAskRow
 } from '../../db/federation/paired-server-asks-store'
-import { declineHeldPairedServerAsk, safeJson } from './paired-server-ask-import'
+import {
+  declineHeldPairedServerAsk,
+  safeJson,
+  type PairedServerDeclineReason
+} from './paired-server-ask-import'
 import { toSafeDisplayLine } from '../../../../../shared/text/display-text-safety'
 import { pairedServerLabel } from './paired-server-display-name'
 
@@ -33,7 +37,8 @@ async function admit(runtime: OrcaRuntimeService, row: PairedServerAskRow): Prom
     return
   }
   const { rootSession: _root, ...ask } = parsed.data
-  const decline = () => declineHeldPairedServerAsk(runtime, row)
+  const decline = (reason?: PairedServerDeclineReason) =>
+    declineHeldPairedServerAsk(runtime, row, reason)
   // Its agent is gone: an address by its id would fall back to a name match on another agent.
   if (!runtime.bots.list().some((bot) => bot.id === row.bot_id)) {
     decline()
@@ -104,8 +109,9 @@ async function admit(runtime: OrcaRuntimeService, row: PairedServerAskRow): Prom
       return
     }
     if (error instanceof OrchestrationError) {
-      // Refused here (a paused or removed bot): its asker hears it was declined.
-      decline()
+      // Refused here (a paused or removed bot): its asker hears it was declined, or where a moved
+      // bot went.
+      decline(error.code === 'bot_moved' ? { kind: 'declined', message: error.message } : undefined)
       return
     }
     // Anything else leaves it waiting in 'admit' for the next pass.
