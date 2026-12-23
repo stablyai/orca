@@ -10,6 +10,33 @@ import {
 import { formatEndpoint, testHostReachability, unreachableHostDetail } from './host-reachability'
 import type { CheckResult, DiagnosticStatus } from './troubleshoot-view'
 
+const INTERNET_CHECK_URL = 'https://orca.dev/robots.txt'
+const INTERNET_CHECK_ORIGIN = 'https://orca.dev'
+const INTERNET_CHECK_PATH = '/robots.txt'
+
+// Reject redirects and captive-portal/firewall 200 pages; React Native's XHR follows redirects without setting resp.redirected.
+async function isValidInternetCheckResponse(resp: Response): Promise<boolean> {
+  if (resp.status !== 200 || resp.redirected) {
+    return false
+  }
+  if (resp.url) {
+    try {
+      const resolved = new URL(resp.url)
+      if (resolved.origin !== INTERNET_CHECK_ORIGIN || resolved.pathname !== INTERNET_CHECK_PATH) {
+        return false
+      }
+    } catch {
+      return false
+    }
+  }
+  const contentType = resp.headers?.get('content-type')?.split(';', 1)[0]?.trim().toLowerCase()
+  if (contentType !== 'text/plain') {
+    return false
+  }
+  const body = await resp.text()
+  return /^user-agent:/im.test(body)
+}
+
 export function useTroubleshootDiagnostics() {
   const t = useMobileTranslation()
   const [diagnosticStatus, setDiagnosticStatus] = useState<DiagnosticStatus>('idle')
@@ -103,14 +130,20 @@ export function useTroubleshootDiagnostics() {
     const internetCheck = startDiagnosticFetchTimeout(5000)
     activeInternetCheckRef.current = internetCheck
     try {
-      const resp = await fetch('https://dns.google/resolve?name=example.com&type=A', {
+      const resp = await fetch(INTERNET_CHECK_URL, {
+        redirect: 'manual',
+        cache: 'no-store',
         signal: internetCheck.signal
       })
       if (!isCurrentRun()) {
         return
       }
+      const connected = await isValidInternetCheckResponse(resp)
+      if (!isCurrentRun()) {
+        return
+      }
       results.push(
-        resp.ok
+        connected
           ? {
               label: t('diagnostics.useTroubleshootDiagnostics.internet', 'Internet'),
               status: 'pass',
