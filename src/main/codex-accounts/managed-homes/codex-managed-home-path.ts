@@ -1,4 +1,5 @@
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { lstat } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
 import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
@@ -53,6 +54,33 @@ export class CodexManagedHomePath {
       systemCodexHomePath: getSystemCodexHomePath(),
       expectedAccountId
     })
+  }
+
+  /** True only when the home provably holds no auth.json, checked in the distro for a WSL home. It
+   *  reads nothing there, so a home whose cleanup already removed its marker still qualifies. */
+  async hasNoLogin(candidatePath: string, accountId: string): Promise<boolean> {
+    const wslInfo = parseWslUncPath(candidatePath)
+    if (!wslInfo) {
+      return lstat(join(candidatePath, 'auth.json')).then(
+        () => false,
+        (error: unknown) => isDefinitiveAbsence(error)
+      )
+    }
+    if (process.platform !== 'win32') {
+      return false
+    }
+    const script = [
+      'set -euo pipefail',
+      `candidate=${quotePosixShell(wslInfo.linuxPath)}`,
+      'managed_root_real=$(readlink -f -- "${HOME%/}/.local/share/orca/codex-accounts")',
+      `test "$(readlink -f -- "$candidate")" = "$managed_root_real/"${quotePosixShell(accountId)}"/home"`,
+      // An unsearchable folder hides auth.json from -e, so it never reads as absent.
+      'test -d "$candidate/" && test -x "$candidate/"',
+      'if [ -e "$candidate/auth.json" ] || [ -L "$candidate/auth.json" ]; then exit 0; fi',
+      'printf "absent\\n"'
+    ].join('\n')
+    const answer = await this.validateWslPath(wslInfo.distro, script).catch(() => '')
+    return answer.trim() === 'absent'
   }
 
   readHostOwnership(candidatePath: string, expectedAccountId: string): Promise<string | null> {

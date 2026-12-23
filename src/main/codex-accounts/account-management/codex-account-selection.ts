@@ -17,6 +17,7 @@ import type { CodexAccountServiceLifecycle } from './codex-account-service-types
 import { toCodexManagedAccountSummary } from './codex-account-service-types'
 import {
   assertCodexRemovalLogin,
+  type CodexRemovalHome,
   codexHomeLeftMessage,
   type CodexRemovalExpected
 } from './codex-removal-identity'
@@ -52,11 +53,8 @@ type CodexAccountSelectionDependencies = {
     expectedAccountId: string,
     validate?: (auth: string) => boolean
   ) => ResolvedCodexIdentity
-  /** Ownership-checked read of any home, WSL included. */
-  readIdentityFromHome: (
-    managedHomePath: string,
-    expectedAccountId: string
-  ) => Promise<ResolvedCodexIdentity>
+  /** Ownership-checked reads of any home, WSL included, for a confirmed removal. */
+  removalHome: CodexRemovalHome
   /** False when the home could stay on disk with its sign-in. */
   removeManagedHome: (
     candidatePath: string,
@@ -101,7 +99,7 @@ export class CodexAccountSelection {
   /** Refuses a confirmed removal whose row vanished or now signs in another email or workspace. */
   async assertRemovalEmail(accountId: string, ...expected: CodexRemovalExpected) {
     const account = this.requireAccount(accountId)
-    await assertCodexRemovalLogin(this.dependencies.readIdentityFromHome, account, ...expected)
+    await assertCodexRemovalLogin(this.dependencies.removalHome, account, ...expected)
   }
 
   async remove(accountId: string, ...expected: CodexRemovalExpected) {

@@ -82,9 +82,7 @@ export class CodexAccountService {
     this.mutations = new HostAccountMutationQueue('codex', store)
     this.managedHomePaths = new CodexManagedHomePath()
     this.managedHomes = new CodexManagedHomeLifecycle(this.managedHomePaths)
-    this.identity = new CodexAccountIdentity((path, accountId) =>
-      this.managedHomePaths.assert(path, accountId)
-    )
+    this.identity = new CodexAccountIdentity(this.managedHomePaths)
     this.configMirror = new CodexConfigMirror(store, (path, accountId) =>
       this.managedHomePaths.assert(path, accountId)
     )
@@ -111,7 +109,7 @@ export class CodexAccountService {
           this.managedHomePaths.assertHostOwnership(path, accountId),
           validate
         ),
-      readIdentityFromHome: this.identity.readFromHome.bind(this.identity),
+      removalHome: this.identity,
       removeManagedHome: this.managedHomes.safeRemove.bind(this.managedHomes),
       discardResetAttempts: (accountId) => this.resetCredits.discardForRemovedAccount(accountId)
     })
