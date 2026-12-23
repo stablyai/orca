@@ -325,14 +325,11 @@ export function MobileNativeChatComposer({
                 {collapsed && editable ? <InputFocusBackdrop inputRef={fieldRef} /> : null}
                 <MobileNativeChatComposerPromptSuggestionSurface
                   ref={fieldRef}
-                  collapsed={collapsed}
-                  fieldPlaceholder={fieldPlaceholder}
+                  {...{ collapsed, fieldPlaceholder, mentionBots, draftScopeKey }}
                   promptSuggestion={composerPromptSuggestion}
                   onAcceptSuggestion={menu.acceptSuggestion}
                   value={menu.display.text}
                   skillToken={menu.skillToken}
-                  mentionBots={mentionBots}
-                  draftScopeKey={draftScopeKey}
                   onChangeText={menu.onFieldChange}
                   onKeyboardSubmit={() => {
                     if (readOnly || menu.submit()) {
@@ -382,8 +379,7 @@ export function MobileNativeChatComposer({
                   {collapsed ? null : (
                     <MobileNativeChatComposerModeRow
                       fade={collapse.fade}
-                      {...{ roomReplies, focused, fieldRef }}
-                      sessionOptions={options}
+                      {...{ roomReplies, focused, fieldRef, sessionOptions: options }}
                       title={tuiAgentDisplayName(agent ?? '') ?? undefined}
                       context={modes.context}
                       sendInFlight={sending || isAttaching}
@@ -392,9 +388,7 @@ export function MobileNativeChatComposer({
                     />
                   )}
                 </MobileNativeChatDictationLeading>
-                {corner.widthToggle ? (
-                  <MobileNativeChatWidthToggle {...corner.widthToggle} />
-                ) : null}
+                {corner.widthToggle && <MobileNativeChatWidthToggle {...corner.widthToggle} />}
                 {editSession ? mic : null}
                 {editSession ? (
                   <MobileNativeChatEditActions
