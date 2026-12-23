@@ -11,7 +11,7 @@ export const getTerminalBoldFontWeightSearchEntry = createLocalizedCatalog(() =>
     ),
     description: translate(
       'auto.components.settings.TerminalAdvancedTypographyControls.0e0d1ee15a',
-      'Adjust independently from Font Weight. Some fonts map several values to one face, so lower Font Weight or choose another font if bold looks unchanged.'
+      'Some fonts use the same face for several weights. If bold looks unchanged, lower the regular weight or switch fonts.'
     ),
     keywords: [
       ...translateSearchKeyword('auto.components.settings.terminal.search.f66a7cf715', 'terminal'),

@@ -23,9 +23,14 @@ export class BrowserSessionProfileMap extends Map<string, BrowserSessionProfile>
     super.clear()
   }
 
+  invalidateSessionIndex(): void {
+    this.idsBySession = null
+  }
+
   idForSession(
     candidate: Electron.Session,
-    fromPartition: (partition: string) => Electron.Session
+    fromPartition: (partition: string) => Electron.Session,
+    isDeferred?: (partition: string) => boolean
   ): string | null {
     const cached = this.idsBySession?.get(candidate)
     if (cached !== undefined) {
@@ -33,6 +38,9 @@ export class BrowserSessionProfileMap extends Map<string, BrowserSessionProfile>
     }
     let id: string | null = null
     for (const profile of this.values()) {
+      if (isDeferred?.(profile.partition)) {
+        continue
+      }
       if (fromPartition(profile.partition) === candidate) {
         id = profile.id
         break
