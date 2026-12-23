@@ -115,6 +115,7 @@ describe('browser password login detection invariants', () => {
       [ch.submitted]: forward(readBrowserPasswordSubmitted, (t, s) => t.submitted(ORIGIN, s)),
       [ch.formGone]: forward(readSig, (t, sig) => t.formGone(sig)),
       [ch.formReturned]: forward(readSig, (t, sig) => t.formReturned(sig)),
+      [ch.formEdited]: forward(readSig, (t, sig) => t.formReturned(sig, 'edit')),
       [ch.pageForms]: forward(readBrowserPasswordFormSummaries, (t, f) => t.pageForms(f))
     }
     installBrowserPasswordDetector({

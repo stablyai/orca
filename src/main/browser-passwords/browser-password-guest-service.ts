@@ -156,12 +156,13 @@ function installGuestHandlers(): void {
     ctx.state.tracker.typed(ctx.origin, capture)
   )
   onGuest(channels.submitted, readBrowserPasswordSubmitted, (ctx, submitted) =>
-    ctx.state.tracker.submitted(ctx.origin, submitted)
+    ctx.state.tracker.submitted(ctx.origin, submitted, ctx.state.guest.isLoadingMainFrame())
   )
   const readSig = (payload: unknown): string | null =>
     readBrowserPasswordToken(payload, 'formSignature')
   onGuest(channels.formGone, readSig, (ctx, sig) => ctx.state.tracker.formGone(sig))
   onGuest(channels.formReturned, readSig, (ctx, sig) => ctx.state.tracker.formReturned(sig))
+  onGuest(channels.formEdited, readSig, (ctx, sig) => ctx.state.tracker.formReturned(sig, 'edit'))
   onGuest(channels.pageForms, readBrowserPasswordFormSummaries, (ctx, forms) =>
     ctx.state.tracker.pageForms(forms)
   )

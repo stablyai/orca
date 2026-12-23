@@ -42,7 +42,7 @@ export type BrowserPasswordFormScanner = {
   scan: () => ScannedPasswordForm[]
   scanFormOf: (
     input: HTMLInputElement,
-    options?: { visibleOnly: boolean }
+    options?: { replacement: boolean }
   ) => ScannedPasswordForm | null
   summaryOf: (form: ScannedPasswordForm) => BrowserPasswordFormSummary
 }
@@ -241,13 +241,14 @@ export function createBrowserPasswordFormScanner(
   const parseGroup = (
     root: BrowserPasswordFormRoot,
     inputs: readonly HTMLInputElement[],
-    visibleOnly = false
+    replacement = false
   ): ScannedPasswordForm | null => {
-    const fields = inputs
-      .map(describe)
-      .filter(
-        (field): field is DomPasswordField => field !== null && (!visibleOnly || field.visible)
-      )
+    let fields = inputs.map(describe).filter((field) => field !== null)
+    if (replacement) {
+      // A password step may identify its account only in a hidden username field.
+      const hasVisibleText = fields.some((field) => !field.wasPassword && field.visible)
+      fields = fields.filter((field) => field.visible || (!field.wasPassword && !hasVisibleText))
+    }
     if (fields.length === 0) {
       return null
     }
@@ -306,7 +307,7 @@ export function createBrowserPasswordFormScanner(
     },
     scanFormOf(input, options) {
       const root = formRootOf(input)
-      return parseGroup(root, groupInputs().get(root) ?? [], options?.visibleOnly)
+      return parseGroup(root, groupInputs().get(root) ?? [], options?.replacement)
     },
     summaryOf(form) {
       const { parsed } = form

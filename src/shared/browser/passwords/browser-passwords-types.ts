@@ -26,6 +26,7 @@ export const BROWSER_PASSWORDS_GUEST_CHANNELS = {
   formGone: 'browserPasswords:guest:formGone',
   /** A submitted form that left the screen reappeared (e.g. after a loading spinner rejected). */
   formReturned: 'browserPasswords:guest:formReturned',
+  formEdited: 'browserPasswords:guest:formEdited',
   fieldFocused: 'browserPasswords:guest:fieldFocused',
   fieldBlurred: 'browserPasswords:guest:fieldBlurred',
   fillResult: 'browserPasswords:guest:fillResult'

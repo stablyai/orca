@@ -114,13 +114,16 @@ export function createBrowserPasswordSubmitTracker(
     watched = null
   }
 
-  const reportFormReturned = (entry: WatchedSubmission): void => {
+  const reportFormReturned = (
+    entry: WatchedSubmission,
+    channel: 'formReturned' | 'formEdited' = 'formReturned'
+  ): void => {
     clearWatched()
     lastGesture = null
     const payload: BrowserPasswordGuestFormReturned = {
       formSignature: entry.snapshot.summary.formSignature
     }
-    context.port.send(PRELOAD_BROWSER_PASSWORDS_GUEST_CHANNELS.formReturned, payload)
+    context.port.send(PRELOAD_BROWSER_PASSWORDS_GUEST_CHANNELS[channel], payload)
   }
 
   const sendFormGone = (entry: WatchedSubmission): void => {
@@ -229,7 +232,7 @@ export function createBrowserPasswordSubmitTracker(
       if (watched && performance.now() - watched.submittedAt >= SAME_DOCUMENT_RETRACTION_MS) {
         clearWatched()
       } else if (watched && isWatchedFieldEdit(context.scanner, input, watched.snapshot)) {
-        reportFormReturned(watched)
+        reportFormReturned(watched, 'formEdited')
       }
     },
     onSubmit(event) {
