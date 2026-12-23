@@ -215,7 +215,8 @@ export class JournalSqlBackgroundMaintenance {
         }
       }
     } catch (error) {
-      pass.failed = true
+      // A read cancelled by stop is not a failed discard.
+      pass.failed = !this.stopped.signal.aborted
       throw error
     } finally {
       pass.report()
