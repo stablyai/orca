@@ -81,12 +81,15 @@ export function getPluginFilesState(pluginDir = getPluginDir()): {
   unmanaged: boolean
   error: boolean
   detail: string | null
+  contents: ReadonlyMap<string, string>
 } {
+  const contents = new Map<string, string>()
   let managedCount = 0
   let hasUnmanaged = false
   for (const filePath of [getManifestPath(pluginDir), getInitPath(pluginDir)]) {
     try {
       const content = readFileSync(filePath, 'utf-8')
+      contents.set(filePath, content)
       if (content.includes(HERMES_PLUGIN_MARKER)) {
         managedCount += 1
       } else {
@@ -99,7 +102,8 @@ export function getPluginFilesState(pluginDir = getPluginDir()): {
           managed: false,
           unmanaged: false,
           error: true,
-          detail: error instanceof Error ? error.message : String(error)
+          detail: error instanceof Error ? error.message : String(error),
+          contents
         }
       }
     }
@@ -110,18 +114,20 @@ export function getPluginFilesState(pluginDir = getPluginDir()): {
       managed: false,
       unmanaged: true,
       error: false,
-      detail: UNMANAGED_HERMES_PLUGIN_DETAIL
+      detail: UNMANAGED_HERMES_PLUGIN_DETAIL,
+      contents
     }
   }
   if (managedCount === 2) {
-    return { present: true, managed: true, unmanaged: false, error: false, detail: null }
+    return { present: true, managed: true, unmanaged: false, error: false, detail: null, contents }
   }
   return {
     present: false,
     managed: false,
     unmanaged: false,
     error: false,
-    detail: 'Managed Hermes plugin files are missing'
+    detail: 'Managed Hermes plugin files are missing',
+    contents
   }
 }
 
@@ -135,6 +141,9 @@ export function writePluginFiles(pluginDir = getPluginDir()): void {
     [getManifestPath(pluginDir), getPluginManifest()],
     [getInitPath(pluginDir), getPluginInitSource()]
   ] as const) {
+    if (state.contents.get(filePath) === contents) {
+      continue
+    }
     // Replaced whole, so a gateway loading the plugin never reads a half-written file.
     const existing = statSync(filePath, { throwIfNoEntry: false })
     writeFileAtomically(filePath, contents, existing ? { mode: existing.mode & 0o777 } : undefined)
