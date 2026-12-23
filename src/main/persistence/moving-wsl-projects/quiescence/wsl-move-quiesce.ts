@@ -76,8 +76,23 @@ export async function sleepUntilPaused(
   }
 }
 
-/** The chats that kept a pause from finishing because they started work after the gate passed. */
-export async function chatsBlockingWslMovePause(
+/** Sleeps the workspaces, and names the chats that started work after the gate passed. */
+export async function pauseUnlessChatsWork(
+  deps: Pick<WslMoveQuiesceDeps, 'sleepWorkspaces' | 'wait'>,
+  workspaceIds: readonly string[],
+  gateInputs: () => Promise<WslMoveGateInputs>
+): Promise<{ slept: WslMoveSleepResult; blockers: WslMoveGateBlocker[] }> {
+  const slept = await sleepUntilPaused(deps, workspaceIds)
+  const blockers = await chatsBlockingWslMovePause(slept, gateInputs)
+  if (slept.pauseReason !== 'chat_running' || blockers.length > 0) {
+    return { slept, blockers }
+  }
+  // Its turn may have just ended. Only once more: a process left by an earlier run never ends.
+  const again = await sleepUntilPaused(deps, workspaceIds)
+  return { slept: again, blockers: await chatsBlockingWslMovePause(again, gateInputs) }
+}
+
+async function chatsBlockingWslMovePause(
   slept: WslMoveSleepResult,
   gateInputs: () => Promise<WslMoveGateInputs>
 ): Promise<WslMoveGateBlocker[]> {
@@ -193,12 +208,15 @@ async function quiesceUnderLock(
   }
 
   try {
-    const slept = await sleepUntilPaused(deps, scope.workspaceIds)
+    const { slept, blockers } = await pauseUnlessChatsWork(
+      deps,
+      scope.workspaceIds,
+      deps.gateInputs
+    )
+    if (blockers.length > 0) {
+      return refuse({ reason: 'terminals-blocked', blockers })
+    }
     if (slept.failedWorktreeIds.length > 0) {
-      const blockers = await chatsBlockingWslMovePause(slept, deps.gateInputs)
-      if (blockers.length > 0) {
-        return refuse({ reason: 'terminals-blocked', blockers })
-      }
       return refuse({ reason: 'sleep-failed', ...slept })
     }
   } catch (error) {
@@ -246,6 +264,11 @@ async function proveAndRecord(
   }
   if (proof.verdict === 'unverifiable') {
     return refuse({ reason: 'exit-unverifiable', detail: proof.reason })
+  }
+  // The fence stops new terminals, not a message that starts a chat's agent again.
+  const blockers = wslMoveChatBlockers((await deps.gateInputs()).chats)
+  if (blockers.length > 0) {
+    return refuse({ reason: 'terminals-blocked', blockers })
   }
   const quiesced: WslMoveCutover = {
     ...fenced,
