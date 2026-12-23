@@ -56,7 +56,8 @@ export function readJournalSqlObserver(
       : {}),
     work: {
       ...readJournalSqlWorkState(context, work, input.authority),
-      ...(state.toolCommand ? { toolCommand: state.toolCommand } : {})
+      ...(state.toolCommand ? { toolCommand: state.toolCommand } : {}),
+      ...(state.planWrite ? { planWrite: state.planWrite } : {})
     }
   }
 }
