@@ -10,6 +10,8 @@ import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { GroupHeaderRow } from '../../../../../../shared/sidebar-list/row-types'
 import { RepoScanUnavailableIndicator } from './RepoScanUnavailableIndicator'
 
+let pendingProjectMuteWrite: Promise<void> = Promise.resolve()
+
 function useProjectMuteState(repo: Repo, hostRepos?: ReadonlyMap<string, Repo>) {
   const keys = useMemo(
     () => [
@@ -36,17 +38,23 @@ export function ProjectNotificationMuteMenuItem({
   const ready = useAppStoreKey('settings', (s) => s !== null)
 
   const handleToggle = (): void => {
-    const notifications = useAppStore.getState().settings?.notifications
-    if (!notifications) {
-      return
-    }
+    const nextMuted = !muted
     const keySet = new Set(keys)
-    const mutedNotificationProjectKeys = muted
-      ? notifications.mutedNotificationProjectKeys.filter((k) => !keySet.has(k))
-      : [...new Set([...notifications.mutedNotificationProjectKeys, ...keys])]
-    void appStoreActions.updateSettings({
-      notifications: { ...notifications, mutedNotificationProjectKeys }
-    })
+    // Serialize rapid toggles so each write reads the acknowledged muted list.
+    pendingProjectMuteWrite = pendingProjectMuteWrite
+      .catch(() => {})
+      .then(async () => {
+        const notifications = useAppStore.getState().settings?.notifications
+        if (!notifications) {
+          return
+        }
+        const mutedNotificationProjectKeys = nextMuted
+          ? [...new Set([...notifications.mutedNotificationProjectKeys, ...keys])]
+          : notifications.mutedNotificationProjectKeys.filter((k) => !keySet.has(k))
+        await appStoreActions.updateSettings({
+          notifications: { ...notifications, mutedNotificationProjectKeys }
+        })
+      })
   }
 
   return (

@@ -1,5 +1,6 @@
 import type { AppState } from '@/store/types'
 import {
+  findIndexedFolderWorkspaceOwner,
   findIndexedWorktreeOwner,
   findIndexedWorktreeOwnerForHost,
   findIndexedWorktrees
@@ -8,13 +9,20 @@ import {
   resolveIndexedRepoOwner,
   resolveQualifiedIndexedRepoOwnerForHost
 } from '@/lib/workspace/ownership/repo-owner-index'
-import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
+import {
+  selectFolderWorkspaces,
+  selectWorktreesByRepo
+} from '@/store/workspaces/catalog/workspace-record-fields'
 import {
   LOCAL_EXECUTION_HOST_ID,
   canonicalExecutionHostId,
+  getRepoExecutionHostId,
   getSshTargetIdForExecutionHost,
-  toRuntimeExecutionHostId
+  toRuntimeExecutionHostId,
+  type ExecutionHostId
 } from '../../../shared/execution-host/execution-host'
+import { getFolderWorkspaceHostId } from '../../../shared/folder-workspaces/folder-workspace-host-id'
+import { getProjectIdentityKey } from '../../../shared/project/host-setup/project-host-setup-projection'
 import {
   toNotificationProjectKey,
   toNotificationProjectKeyForParts,
@@ -27,11 +35,59 @@ import {
 
 type State = Pick<AppState, 'settings' | 'repos'> & {
   worktreesByRepo: Parameters<typeof findIndexedWorktreeOwner>[0]
+  folderWorkspaces?: AppState['folderWorkspaces']
+  projectGroups?: AppState['projectGroups']
 }
 type Req = Pick<
   NotificationDispatchRequest,
   'worktreeId' | 'executionHost' | 'workspaceExecutionHostId'
 >
+
+function resolveFolderProjectKey(
+  state: State,
+  folderWorkspaceId: string,
+  rtHost: ExecutionHostId | null,
+  physHost: ExecutionHostId | null
+): string | undefined {
+  const hostId = rtHost ?? physHost
+  const nestedSsh =
+    rtHost && physHost?.startsWith('ssh:') ? getSshTargetIdForExecutionHost(physHost) : undefined
+  const folders = selectFolderWorkspaces(state)
+  const folder = folders
+    ? findIndexedFolderWorkspaceOwner(folders, folderWorkspaceId, hostId ?? undefined)
+    : null
+  if (folder) {
+    const folderHost =
+      hostId ??
+      canonicalExecutionHostId(getFolderWorkspaceHostId(folder, state.projectGroups ?? []))
+    const expectedSsh =
+      nestedSsh ??
+      (folder.executionHostId?.startsWith('runtime:')
+        ? folder.connectionId?.trim() || null
+        : undefined)
+    const onHost = (repo: State['repos'][number]): boolean =>
+      (!folderHost || canonicalExecutionHostId(getRepoExecutionHostId(repo)) === folderHost) &&
+      (expectedSsh === undefined || (repo.connectionId?.trim() || null) === expectedSsh)
+    if (folder.projectId) {
+      const matches = state.repos.filter(
+        (repo) =>
+          onHost(repo) &&
+          (repo.id === folder.projectId || getProjectIdentityKey(repo) === folder.projectId)
+      )
+      return matches.length === 1 ? toNotificationProjectKey(matches[0]) : undefined
+    }
+    const pathMatches = state.repos.filter(
+      (repo) => repo.kind === 'folder' && onHost(repo) && repo.path === folder.folderPath
+    )
+    return pathMatches.length === 1 ? toNotificationProjectKey(pathMatches[0]) : undefined
+  }
+  const res = hostId
+    ? resolveQualifiedIndexedRepoOwnerForHost(state.repos, folderWorkspaceId, hostId, nestedSsh)
+    : resolveIndexedRepoOwner(state.repos, folderWorkspaceId)
+  return res.kind === 'resolved' && res.owner.kind === 'folder'
+    ? toNotificationProjectKey(res.owner)
+    : undefined
+}
 
 export function resolveMutedNotificationProjectKey(state: State, req: Req): string | undefined {
   if (!state.settings?.notifications?.mutedNotificationProjectKeys.length || !req.worktreeId) {
@@ -41,15 +97,7 @@ export function resolveMutedNotificationProjectKey(state: State, req: Req): stri
   const physHost = canonicalExecutionHostId(req.workspaceExecutionHostId)
   const scope = parseWorkspaceKey(req.worktreeId)
   if (scope?.type === 'folder') {
-    const hostId = rtHost ?? physHost
-    const ssh =
-      rtHost && physHost?.startsWith('ssh:') ? getSshTargetIdForExecutionHost(physHost) : undefined
-    const res = hostId
-      ? resolveQualifiedIndexedRepoOwnerForHost(state.repos, scope.folderWorkspaceId, hostId, ssh)
-      : resolveIndexedRepoOwner(state.repos, scope.folderWorkspaceId)
-    return res.kind === 'resolved' && res.owner.kind === 'folder'
-      ? toNotificationProjectKey(res.owner)
-      : undefined
+    return resolveFolderProjectKey(state, scope.folderWorkspaceId, rtHost, physHost)
   }
 
   const id = normalizeWorkspaceSessionKeyToWorkspaceId(req.worktreeId)
