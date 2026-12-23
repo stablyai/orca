@@ -5,7 +5,7 @@ import {
   deliverLaunchPromptToAgentTab,
   seedNativeChatLaunchDraftForAgentTab
 } from '../../../lib/agent-session/launch/prompt/agent-launch-prompt-delivery'
-import type { CreatedWebRuntimeSessionTerminal } from './terminal-create-contracts'
+import type { CreatedWebRuntimeSessionTerminal, HandoffReceipt } from './terminal-create-contracts'
 
 /** Deliver only after the selected create route has settled its startup recipe. */
 export async function deliverCreatedWebRuntimeAgentSessionPrompt(
@@ -14,6 +14,7 @@ export async function deliverCreatedWebRuntimeAgentSessionPrompt(
     agent: TuiAgent
     rendererTabId?: string
     beforePaste?: () => boolean
+    handoffReceipt?: HandoffReceipt
     pasteReceipt?: AgentPasteReceipt
     onUnconfirmedDelivery?: () => void
     launchPty?: Promise<string | null>
@@ -25,6 +26,12 @@ export async function deliverCreatedWebRuntimeAgentSessionPrompt(
 ): Promise<boolean> {
   if (created.outcome.status === 'failed') {
     return false
+  }
+  const receipt = args.handoffReceipt
+  // Recovered tabs can outlive the original PTY. Only a native prefill travelled with the create.
+  if (receipt && !receipt.launchPtyId) {
+    receipt.contextNotSent = args.promptAfterReady !== undefined
+    return !receipt.contextNotSent
   }
   const tabId =
     args.rendererTabId ??
@@ -42,7 +49,7 @@ export async function deliverCreatedWebRuntimeAgentSessionPrompt(
       beforePaste: args.beforePaste,
       pasteReceipt: args.pasteReceipt,
       onUnconfirmedDelivery: args.onUnconfirmedDelivery,
-      launchPty: args.launchPty
+      launchPty: receipt?.launchPtyId ? Promise.resolve(receipt.launchPtyId) : args.launchPty
     }).catch(() => false)
   }
   if (args.launchDraft !== undefined && tabId) {

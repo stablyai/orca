@@ -5,7 +5,9 @@ import {
   WORKTREE_ID,
   TAB_ID,
   LEAF_A,
-  PTY_A
+  LEAF_B,
+  PTY_A,
+  PTY_B
 } from './main-owned-workspace-runtime-fixture'
 
 const pane = { worktreeId: WORKTREE_ID, tabId: TAB_ID, leafId: LEAF_A }
@@ -32,6 +34,35 @@ it('moves the replacement when a window drags during the stop', async () => {
   expect(reply).toMatchObject({ ok: true, result: { ptyId: 'new' } })
   const tab = reply.ok && reply.result.tabId
   expect(tab && session().terminalLayoutsByTabId[tab]?.ptyIdsByLeafId?.[LEAF_A]).toBe('new')
+})
+
+it('refuses to join another tab with a different process than the drag captured', async () => {
+  const { runtime, session } = await setupMainOwnedWorkspace({ split: true })
+  const detached = await runtime.applyLayoutCommand({
+    type: 'movePaneToNewTab',
+    workspace: WORKTREE_ID,
+    tabId: TAB_ID,
+    leafId: LEAF_B,
+    windowDetach: { ptyId: PTY_B }
+  })
+  if (!detached.ok || !detached.result.tabId) {
+    throw new Error('missing destination tab')
+  }
+  const before = session()
+  const finish = runtime['paneStarter']().claimReplacement(pane, PTY_A)!
+  const moving = runtime.applyLayoutCommand({
+    type: 'movePaneToTab',
+    workspace: WORKTREE_ID,
+    tabId: TAB_ID,
+    expectedPtyId: PTY_A,
+    leafId: LEAF_A,
+    targetTabId: detached.result.tabId,
+    targetLeafId: LEAF_B,
+    side: 'right'
+  })
+  finish('replacement')
+  expect(await moving).toMatchObject({ ok: false, code: 'pty_mismatch' })
+  expect(session()).toEqual(before)
 })
 
 it('holds the fallback drag while unbound, including a window-only move', async () => {

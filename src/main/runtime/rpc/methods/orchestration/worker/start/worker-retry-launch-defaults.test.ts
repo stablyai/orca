@@ -225,7 +225,7 @@ describe('worker-start --retry-of launch preference rehydration', () => {
   it('treats model and effort as a unit when --model or --effort is passed', async () => {
     const { db, runtime, callStart, startFailedAttempt } = createRetryStartFixture()
     activeDb = db
-    // Claude opus accepts effort=high, whereas haiku accepts no effort levels at all.
+    // Haiku accepts effort=high too, so a carried-over level would launch instead of being refused.
     const first = await startFailedAttempt({
       agent: 'claude',
       model: 'opus',

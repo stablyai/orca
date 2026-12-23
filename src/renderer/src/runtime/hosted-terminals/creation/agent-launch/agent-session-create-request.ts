@@ -1,3 +1,4 @@
+import { toRemoteRuntimePtyId } from '../../../../../../shared/remote-runtime/remote-runtime-pty-id'
 import { AGENT_LAUNCH_CHOICES_CAPABILITY } from '../../../../../../shared/agent-launch/contracts/agent-launch-runtime-capability'
 import {
   AGENT_SESSION_CREATE_REPLAY_ONLY_RUNTIME_CAPABILITY,
@@ -126,14 +127,22 @@ export function guardAgentCreate(
     }
     return null
   }
-  const readIdentity = (method: AgentCreateCall['method'], id: string, result: unknown) => {
+  const readIdentity = (
+    method: AgentCreateCall['method'] | 'lookup',
+    id: string,
+    result: unknown
+  ) => {
     try {
       const identity =
-        method === 'terminal.createAgentSession'
-          ? readCreatedAgentTerminalIdentity(result)
-          : readLegacyAgentTerminalIdentity(result)
+        method === 'session.tabs.createTerminal'
+          ? readLegacyAgentTerminalIdentity(result)
+          : readCreatedAgentTerminalIdentity(result)
       if (handoffReceipt) {
         handoffReceipt.createUnconfirmed = false
+        handoffReceipt.launchPtyId =
+          method !== 'lookup' && identity.terminal.launchHandle
+            ? toRemoteRuntimePtyId(identity.terminal.launchHandle, environmentId)
+            : undefined
       }
       return identity
     } catch (error) {
@@ -181,7 +190,7 @@ export function guardAgentCreate(
     ) {
       const recovered = await replay()
       if (recovered?.ok) {
-        return readIdentity(request.method, recovered.id, recovered.result)
+        return readIdentity('lookup', recovered.id, recovered.result)
       }
     }
     throw new DOMException('Agent launch cancelled', 'AbortError')
@@ -195,7 +204,7 @@ export function guardAgentCreate(
     if (!recovered?.ok) {
       throw error
     }
-    return readIdentity('terminal.createAgentSession', recovered.id, recovered.result)
+    return readIdentity('lookup', recovered.id, recovered.result)
   }
   return { callAgentCreate, recoverAgentCreate }
 }

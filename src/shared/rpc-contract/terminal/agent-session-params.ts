@@ -8,6 +8,10 @@ import {
 import { getAgentResumeArgv } from '../../agent-launch/startup/agent-resume-argv'
 import { AGENT_EFFORT_LEVEL } from '../../agent-launch/choices/agent-effort-level'
 import {
+  MAX_PROVIDER_SESSION_MODEL_LENGTH,
+  PROVIDER_SESSION_MODEL
+} from '../../agent-session/lifecycle/resume/provider-session-live-settings'
+import {
   parseAgentSessionOperationTimestamp,
   type RuntimeCreateAgentSessionRequest,
   type RuntimeEnsureAgentSessionRequest
@@ -119,6 +123,11 @@ export const ProviderSession = lazyZodSchema(() =>
             Buffer.byteLength(value, 'utf8') <= MAX_TRANSCRIPT_PATH_BYTES,
           'Invalid transcript path'
         )
+        .optional(),
+      model: z
+        .string()
+        .max(MAX_PROVIDER_SESSION_MODEL_LENGTH)
+        .regex(PROVIDER_SESSION_MODEL, 'Invalid provider session model')
         .optional(),
       effort: z.string().regex(AGENT_EFFORT_LEVEL, 'Invalid effort level').optional()
     })

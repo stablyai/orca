@@ -59,6 +59,7 @@ export type CreateWebRuntimeSessionTerminalArgs = {
 }
 
 export type HandoffReceipt = {
+  launchPtyId?: string
   findAfterReconnect?: (
     stillEligible: () => boolean
   ) => Promise<boolean | 'navigation-cancelled' | 'not-revealed'>
@@ -82,4 +83,5 @@ export type CreatedWebRuntimeSessionTerminal = {
 
 export type CreatedAgentTerminalIdentity = Pick<RuntimeTerminalCreate, 'tabId' | 'paneKey'> & {
   leafId?: string
+  launchHandle?: string
 }

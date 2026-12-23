@@ -81,9 +81,13 @@ export async function launchAgentInWebHostTab(args: {
   )
   const hasPrompt = prompt.length > 0
   const pairingRevision = environmentId ? getRuntimeEnvironmentRevision(environmentId) : undefined
-  const runtimeId = environmentId
-    ? lastVerifiedRuntimeStatus(readRuntimeHostStatusEntry(environmentId))?.runtimeId
-    : undefined
+  const readStatus = () =>
+    environmentId ? lastVerifiedRuntimeStatus(readRuntimeHostStatusEntry(environmentId)) : undefined
+  const runtimeId = readStatus()?.runtimeId
+  const sameHost = () =>
+    !environmentId ||
+    (getRuntimeEnvironmentRevision(environmentId) === pairingRevision &&
+      (!runtimeId || readStatus()?.runtimeId === runtimeId))
   let legacyPreparationCancelled = false
   let startup: LaunchAgentStartupPromptPlan
   let launch: CreateWebRuntimeSessionTerminalOnHostArgs
@@ -107,9 +111,7 @@ export async function launchAgentInWebHostTab(args: {
       throw new DOMException('Agent launch cancelled', 'AbortError')
     }
     // Why: prompt delivery is client-owned; the host supplies launch settings.
-    const hostStatus = environmentId
-      ? lastVerifiedRuntimeStatus(readRuntimeHostStatusEntry(environmentId))
-      : undefined
+    const hostStatus = readStatus()
     const platform = args.launchPlatform ?? hostStatus?.hostPlatform
     startup = planHostedAgentPrompt(agent, prompt, promptDelivery, {
       ...hostedAgentPromptHostFacts(platform, hostStatus?.terminalWindowsShell),
@@ -155,19 +157,10 @@ export async function launchAgentInWebHostTab(args: {
                 return null
               })
             : null
-          const status = environmentId
-            ? lastVerifiedRuntimeStatus(readRuntimeHostStatusEntry(environmentId))
-            : undefined
-          if (args.isCancelled?.()) {
+          if (args.isCancelled?.() || !sameHost()) {
             throw new DOMException('Agent launch cancelled', 'AbortError')
           }
-          if (
-            environmentId &&
-            (getRuntimeEnvironmentRevision(environmentId) !== pairingRevision ||
-              (runtimeId && status?.runtimeId !== runtimeId))
-          ) {
-            throw new DOMException('Agent launch cancelled', 'AbortError')
-          }
+          const status = readStatus()
           if (hostSettings) {
             const platform = args.launchPlatform ?? status?.hostPlatform ?? 'linux'
             const shell =
@@ -254,13 +247,14 @@ export async function launchAgentInWebHostTab(args: {
   }
   const pasteReceipt = receipt ? { pasted: false, submitted: false } : undefined
   let blindPaste = false
-  const canDeliver = (): boolean => !args.isCancelled?.()
+  const canDeliver = (): boolean => !args.isCancelled?.() && (!receipt || sameHost())
   const deliveryResult =
     hasPrompt &&
     canDeliver() &&
     (await deliverCreatedWebRuntimeAgentSessionPrompt(created, {
       agent,
       beforePaste: canDeliver,
+      handoffReceipt: receipt,
       pasteReceipt,
       onUnconfirmedDelivery: () => {
         blindPaste = true
@@ -278,7 +272,7 @@ export async function launchAgentInWebHostTab(args: {
     receipt.draftPending = true
     return { delivered: false, failureNotified: false, outcome: created.outcome }
   }
-  if (args.isCancelled?.()) {
+  if (receipt?.contextNotSent || !canDeliver()) {
     if (receipt && promptDelivered && blindPaste) {
       onPromptDelivered?.()
     }

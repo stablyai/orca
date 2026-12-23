@@ -47,19 +47,20 @@ it.each([
   ['lost after a dropped request on an older host', 'unconfirmed', 0],
   ['lost after a dropped reply on an older host', 'unconfirmed', 1],
   ['available after a dropped request', true, 1],
+  ['available after a replayed retry', 'context-not-sent', 1],
   ['available after a dropped request and final lost response', 'unconfirmed', 1, true],
-  ['available after lookup following two lost replies', true, 1, true],
+  ['available after lookup following two lost replies', 'context-not-sent', 1, true],
   ['available with two lost replies on an older host', 'unconfirmed', 1],
   ['available with a lost legacy response', 'unconfirmed', 1],
   ['available with runtime_timeout', 'unconfirmed', 1, true],
   ['available with legacy remote_runtime_unavailable', 'unconfirmed', 1],
   ['available with agent_session_operation_unknown', 'unconfirmed', 1, true],
   ['available with a masked create', 'unconfirmed', 1, true],
-  ['available after lookup of masked create', true, 1, true],
-  ['available after lookup of unknown create', true, 1, true],
-  ['available after lookup of unknown create following reply loss', true, 1, true],
+  ['available after lookup of masked create', 'context-not-sent', 1, true],
+  ['available after lookup of unknown create', 'context-not-sent', 1, true],
+  ['available after lookup of unknown create following reply loss', 'context-not-sent', 1, true],
   ['available with unknown create following reply loss', 'unconfirmed', 1, true],
-  ['available after lookup of malformed identity', true, 1, true],
+  ['available after lookup of malformed identity', 'context-not-sent', 1, true],
   ['available with malformed identity', 'unconfirmed', 1, true],
   ['available after a dropped request and malformed identity', 'unconfirmed', 1, true],
   ['available with malformed legacy identity', 'unconfirmed', 1],
@@ -76,9 +77,10 @@ it.each([
   ['available with masked refusal', false, 0],
   ['available but timed out before dispatch', false, 0],
   ['available but timed out before retry', 'unconfirmed', 1, true],
-  ['available after lookup when timed out before retry', true, 1, true],
+  ['available after lookup when timed out before retry', 'context-not-sent', 1, true],
   ['available but rejected on retry', false, 0],
   ['available but refused', false, 0],
+  ['available without a launch handle', 'context-not-sent', 1],
   ['still available', true, 1]
 ] as const)(
   'settles a paired handoff only after terminal creation when the destination is %s',
@@ -213,8 +215,21 @@ it.each([
           terminals.has(id) &&
           params.clientOperationReplayOnly === true &&
           firstRevision === expectedEnvironmentPairingRevision
-        if (recovered && destination.includes('after lookup')) {
-          return { ok: true, result: { terminal: {}, disposition: 'replayed' } }
+        if (destination === 'available after a replayed retry' && !terminals.has(id)) {
+          terminals.add(id)
+          throw new Error('Lost create reply')
+        }
+        if (
+          (recovered && destination.includes('after lookup')) ||
+          destination === 'available after a replayed retry'
+        ) {
+          return {
+            ok: true,
+            result: {
+              terminal: { tabId: 'target', handle: 'term_original' },
+              disposition: 'replayed'
+            }
+          }
         }
         if (recovered && destination.includes('unsupported lookup')) {
           return { ok: false, error: { code: 'method_not_found', message: 'Unsupported' } }
@@ -294,7 +309,11 @@ it.each([
       if (terminals.size && code) {
         return { ok: false, error: { code, message: code } }
       }
-      return { ok: true, result: { terminal: {} } }
+      const terminal =
+        destination === 'available without a launch handle'
+          ? { tabId: 'target' }
+          : { handle: 'term_new' }
+      return { ok: true, result: { terminal, disposition: 'created' } }
     }
     vi.stubGlobal('window', { api: { runtimeEnvironments: { call } } })
     const started = await launchAgentSessionContinuation({
@@ -311,5 +330,8 @@ it.each([
     expect(started).toBe(expectedStarted)
     expect(terminals.size).toBe(expectedTerminals)
     expect(recovered).toBe(expectRecovery)
+    expect(
+      useAppStore.getState().nativeChatLaunchPromptByTabId['web-terminal-target']
+    ).toBeUndefined()
   }
 )
