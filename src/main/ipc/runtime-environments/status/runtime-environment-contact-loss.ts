@@ -1,5 +1,6 @@
 import {
   runtimeHostStatusBlockedReason,
+  UNREACHED_RUNTIME_HOST_CODES,
   type RuntimeHostStatusResponse
 } from '../../../../shared/remote-runtime/host-status/runtime-host-status'
 import { systemPowerGeneration } from '../../../power/system-power-lifecycle'
@@ -18,13 +19,6 @@ const UNANSWERED_AFTER_MS = 50_000
  *  5 minutes apart; a longer gap means it was not trying (the computer slept), so the old
  *  failures say nothing about now. */
 const MAX_FAILURE_GAP_MS = 6 * 60_000
-
-/** The dial failed or nothing answered: no evidence the server is there. */
-const UNREACHED_CODES: ReadonlySet<string> = new Set([
-  'remote_runtime_unavailable',
-  'runtime_timeout',
-  'runtime_unavailable'
-])
 
 type Outage = {
   since: number
@@ -93,7 +87,7 @@ export function noteRuntimeEnvironmentStatusContact(
 ): void {
   if (response.ok || runtimeHostStatusBlockedReason(response)) {
     noteReached(environmentId)
-  } else if (UNREACHED_CODES.has(response.error.code)) {
+  } else if (UNREACHED_RUNTIME_HOST_CODES.has(response.error.code)) {
     noteUnreached(environmentId, now)
   }
 }
