@@ -30,17 +30,6 @@ export function getBotSidebarEntries<
   )
 }
 
-/** A group's members' bots, as loaded, in the room's member order. */
-export function botGroupMemberBots<B extends { id: string }>(
-  group: Pick<BotGroup, 'members'>,
-  bots: readonly B[] | ReadonlyMap<string, B>
-): B[] {
-  return group.members.flatMap(
-    (member) =>
-      ('get' in bots ? bots.get(member.botId) : bots.find((bot) => bot.id === member.botId)) ?? []
-  )
-}
-
 /** A group row's second line: the room's newest post, else who is in it, as a new bot's row says hello. */
 export function botGroupRowLine(
   group: Pick<BotGroup, 'latest'>,

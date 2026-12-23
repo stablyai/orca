@@ -170,6 +170,7 @@ export function installPtyRuntimeController(deps: PtyRuntimeControllerDeps): voi
         /* best effort: an older daemon rejects the request */
       }
     },
+    prepareInput: (ptyId) => getProviderForPty(ptyId).prepareInput?.(ptyId),
     hasPty: (ptyId) => hasPtyFromRuntimeController(deps, ptyId),
     getPtyAvailability: (ptyId) => getPtyAvailabilityFromRuntimeController(deps, ptyId),
     awaitLocalPtyProviderStartup: async () => {

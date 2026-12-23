@@ -1,5 +1,6 @@
 import { stripAnsiEscapeSequences } from '../../terminal/protocol/escape/ansi-escape-sequences'
 import { isPushHookFailure } from '../../source-control/recovery/source-control-push-failure'
+import { findRemoteRejection } from './git-push-remote-rejection'
 import {
   sliceAtCodeUnitLimit,
   sliceTailAtCodeUnitLimit
@@ -251,6 +252,11 @@ export function isExecKilledError(error: unknown): boolean {
 
 export type GitRemoteOperation = 'push' | 'pull' | 'fetch' | 'upstream'
 
+// Why: Git's closing push summary; it names the remote, not the cause.
+export const PUSH_TRACKING_FAILURE_PREFIX = 'Pushed successfully, but could not set upstream.'
+
+export const PUSH_SUMMARY_ERROR_LINE_PREFIX = 'error: failed to push some refs'
+
 export const GIT_AUTHENTICATION_FAILED_MESSAGE =
   'Authentication failed. Check your remote credentials.'
 
@@ -316,7 +322,19 @@ export function normalizeGitErrorMessage(error: unknown, operation?: GitRemoteOp
     return 'Pull would overwrite untracked files. Move, remove, or add them before pulling.'
   }
 
-  return extractDiagnosticLine(raw)
+  const diagnostic = extractDiagnosticLine(raw)
+  // Why: Git's closing summary names the remote, not why the server refused the ref.
+  const rejection =
+    operation === 'push' && diagnostic.startsWith(PUSH_SUMMARY_ERROR_LINE_PREFIX)
+      ? findRemoteRejection(stderrTail(raw))
+      : null
+  if (!rejection) {
+    return diagnostic
+  }
+  const reason = extractDiagnosticLine(rejection.reason)
+  const refStatus = extractDiagnosticLine(rejection.refStatus)
+  // Why: the ref status keeps a server refusal out of local push-hook classification downstream.
+  return reason === refStatus ? reason : `${reason}\n${refStatus}`
 }
 
 // Why: require a `fatal:` prefix so wrapped command text or hook/progress output can't spuriously match and mask real failures.

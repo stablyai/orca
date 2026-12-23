@@ -1,3 +1,8 @@
+import {
+  hasWorktreeConversationLinks,
+  getWorktreePushTargetAliases,
+  type WorktreePushTargetRow
+} from '../worktree-metadata/worktree-host-meta-projection'
 import type { WorkspaceAttachmentMutation } from '../../../../shared/workspace-attachments/workspace-attachment-mutation'
 import type { DiffCommentBaseMutation } from '../../../../shared/file-review/diff-comment-mutation'
 
@@ -6,7 +11,11 @@ import { toWorkspaceLineageRow } from '../../../../shared/worktree/lineage/workt
 import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
-import type { HostWorktreeTarget } from '../../../../shared/worktree/host-qualified-identity'
+import {
+  composeWorktreeHostIdentity,
+  type HostWorktreeTarget
+} from '../../../../shared/worktree/host-qualified-identity'
+import { worktreeMetaHostFor } from '../../../../shared/worktree/metadata/local-only-worktree-meta-ids'
 import {
   type WorkspaceKey,
   folderWorkspaceKey,
@@ -21,11 +30,13 @@ import {
   getWorktreeMetaForHost as getWorktreeMetaForHostOperation,
   listAllWorktreeMetaEntries as listAllWorktreeMetaEntriesOperation,
   migrateWorktreeMetadataLocator,
+  peekWorktreeMetaForHost,
   setWorktreeMetaBatchForHost as setWorktreeMetaBatchForHostOperation,
   setWorktreeMetaForHost as setWorktreeMetaForHostOperation
 } from '../worktree-metadata/worktree-identity-metadata'
 import type { WorktreeMetaUpdateInput } from '../worktree-metadata/worktree-meta-write-normalization'
 import * as saved from '../../profile-save-domains'
+import { notifyWorkspaceOwnershipGone } from '../../window-ownership-item-gone'
 import { releaseMatchingLineage } from './workspace-lineage-release'
 import { removeWorktreeMetaRowsBatch } from './worktree-metadata-removal'
 import {
@@ -92,6 +103,21 @@ export class MetadataLineageOperations {
     )
   }
 
+  getWorktreePushTargetAliases(hostId: ExecutionHostId, repoId: string): WorktreePushTargetRow[] {
+    return getWorktreePushTargetAliases(
+      this[metadataLineageOperationsContext].runtime.state,
+      hostId,
+      repoId
+    )
+  }
+
+  hasWorktreeConversationLinks(getHosts: () => ReadonlySet<ExecutionHostId>): boolean {
+    return hasWorktreeConversationLinks(
+      this[metadataLineageOperationsContext].runtime.state,
+      getHosts
+    )
+  }
+
   listAllWorktreeMetaEntries() {
     return listAllWorktreeMetaEntriesOperation(this[metadataLineageOperationsContext].runtime)
   }
@@ -129,9 +155,18 @@ export class MetadataLineageOperations {
 
   removeWorktreeMeta(target: HostWorktreeTarget): void {
     const { runtime, scheduling, sessions } = this[metadataLineageOperationsContext]
+    const alias = composeWorktreeHostIdentity(
+      worktreeMetaHostFor(target.id, target.hostId),
+      target.id
+    )
+    const instanceId =
+      (runtime.state.worktreeIdentityAliases?.[alias]?.length ?? 0) > 1
+        ? undefined
+        : peekWorktreeMetaForHost(runtime, target.id, target.hostId)?.instanceId
     removeWorktreeMetaRowsBatch(runtime, scheduling, sessions, [
       { worktreeId: target.id, hostId: target.hostId }
     ])
+    notifyWorkspaceOwnershipGone(target.hostId, target.id, instanceId)
   }
 
   removeWorktreeMetaBatch(targets: readonly HostWorktreeTarget[]): void {

@@ -31,7 +31,7 @@ import { radii } from '../../theme/mobile-theme'
 import { useMobileColorScheme, useMobileColors } from '../../theme/use-mobile-color-scheme'
 
 // Match desktop repo-icon picker’s lucide glyphs so mobile project headers retain chosen icons.
-const REPO_LUCIDE_ICONS: Record<string, LucideIcon> = {
+export const REPO_LUCIDE_ICONS: Record<string, LucideIcon> = {
   Folder,
   Code2,
   SquareTerminal,

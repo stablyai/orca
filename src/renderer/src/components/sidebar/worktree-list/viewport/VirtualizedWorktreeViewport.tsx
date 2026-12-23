@@ -1,5 +1,5 @@
 import { useRuntimeProjectViewport } from '@/hooks/ipc-events/workspace-catalog/runtime-project-viewport'
-import React, { useImperativeHandle, useLayoutEffect, useMemo } from 'react'
+import React, { useImperativeHandle, useLayoutEffect, useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useAppStore } from '@/store'
 import { createProgrammaticScrollMarks } from '@/lib/list-interaction/virtualized-scrolling/programmatic-scroll-marks'
@@ -19,6 +19,7 @@ import { useVirtualRowMeasurementSync } from './use-row-measurement'
 import { useVisiblePrRefreshReporting } from './use-visible-review-refresh'
 import { useWorkspaceStatusRowDrag } from '../drag/use-status-row-drag'
 import { useWorktreeDragRuntime } from '../drag/use-runtime'
+import { WORKTREE_ROW_DRAG_INITIAL_STATE } from '../drag/row-state'
 import { useWorktreeDragSession } from '../drag/use-session'
 import { useWorktreeDocumentDrop } from '../drag/use-document-drop'
 import { useWorktreeLineageDropCommit } from '../drag/use-lineage-drop-commit'
@@ -27,6 +28,7 @@ import type { SidebarKeyboardPreview } from '../navigation/sidebar-keyboard-cycl
 import { useWorktreeRowGeometry } from './use-row-geometry'
 import { useWorktreeListVirtualizer, type WorktreeListVirtualizer } from './use-virtualizer'
 import { useWorktreeNativeDrag } from '../drag/use-native-drag'
+import { getLiftedWorkspaceRows, type WorktreeLift } from '../drag/lifted-workspace-rows'
 import { useWorktreePointerDrag } from '../drag/use-pointer-drag'
 import { useWorktreeSidebarHeaderDrag } from '../drag/use-header-drag'
 import type { WorktreeSidebarScrollSuppression } from './use-scroll-suppression'
@@ -123,8 +125,13 @@ export const VirtualizedWorktreeViewport = React.memo(function VirtualizedWorktr
     onScrollIntent: markDirectScrollInput
   })
 
+  const [worktreeLift, setWorktreeLift] = useState<WorktreeLift | null>(null)
   const virtualization = useWorktreeListVirtualizer({
     renderRows,
+    lifted: useMemo(
+      () => getLiftedWorkspaceRows(renderRows, projection, worktreeLift),
+      [projection, renderRows, worktreeLift]
+    ),
     projection,
     firstHeaderIndex,
     scrollRef,
@@ -145,7 +152,8 @@ export const VirtualizedWorktreeViewport = React.memo(function VirtualizedWorktr
   const runtime = useWorktreeDragRuntime({
     worktreeDragSessionRef: session.worktreeDragSessionRef,
     statusDropAnchorsRef: session.statusDropAnchorsRef,
-    onWorkspaceBoardDragPreviewCancel: props.onWorkspaceBoardDragPreviewCancel
+    onWorkspaceBoardDragPreviewCancel: props.onWorkspaceBoardDragPreviewCancel,
+    setWorktreeLift
   })
 
   const primaryActive = usePrimaryActiveWorktreeRow({
@@ -183,10 +191,19 @@ export const VirtualizedWorktreeViewport = React.memo(function VirtualizedWorktr
     virtualization.activeStickyRef.current.groupIndex
   )
 
-  const { toggleGroupWithScrollAnchor, getLineageToggleHandler } = useGroupToggleWithScrollAnchor({
-    scrollRef,
-    toggleGroup
-  })
+  const { toggleGroupWithScrollAnchor, getLineageToggleHandler, recordSectionToggleScrollAnchor } =
+    useGroupToggleWithScrollAnchor({
+      scrollRef,
+      scrollAnchorRef,
+      activeStickyRef: virtualization.activeStickyRef,
+      renderRows,
+      toggleGroup
+    })
+  useImperativeHandle(
+    props.recordSectionToggleScrollAnchorRef,
+    () => recordSectionToggleScrollAnchor,
+    [recordSectionToggleScrollAnchor]
+  )
 
   const dropCtx = useWorktreeDropCommitContext({
     scrollRef,
@@ -204,6 +221,7 @@ export const VirtualizedWorktreeViewport = React.memo(function VirtualizedWorktr
     ctx: dropCtx,
     session,
     runtime,
+    worktreeLift,
     scrollRef,
     markScrollMovement: scrollSuppression.cancelRevealScroll,
     selectedWorktreeIds: props.selectedWorktreeIds,
@@ -274,11 +292,17 @@ export const VirtualizedWorktreeViewport = React.memo(function VirtualizedWorktr
     return () => scrollElement.removeAttribute('aria-activedescendant')
   }, [activeDescendant, scrollElement])
 
-  const draggingWorktreeId = runtime.worktreeDragState.draggingWorktreeId
+  // Once the dragged card has left the list, the rows close up as for any card that goes.
+  const grabbedId = runtime.worktreeDragState.draggingWorktreeId
+  const worktreeDragState =
+    grabbedId === null || projection.occurrencesByIdentity.has(grabbedId)
+      ? runtime.worktreeDragState
+      : WORKTREE_ROW_DRAG_INITIAL_STATE
+  const draggingWorktreeId = worktreeDragState.draggingWorktreeId
   const hiddenDragRanges = useDraggedSubtreeRanges(projection, draggingWorktreeId)
   const rowContext = buildWorktreeVirtualRowContext({
     dragUnitsByRow:
-      runtime.worktreeDragState.previewOffsetsByWorktreeId.size > 0
+      worktreeDragState.previewOffsetsByWorktreeId.size > 0
         ? rowGeometry.getRanges(draggingWorktreeId).byRow
         : EMPTY_DRAG_UNITS_BY_ROW,
     hiddenDragRanges,
@@ -296,7 +320,7 @@ export const VirtualizedWorktreeViewport = React.memo(function VirtualizedWorktr
     newCardStyleV2,
     projectGroups,
     session,
-    runtime,
+    runtime: { ...runtime, worktreeDragState },
     primaryActive,
     reveal,
     statusDrag,
@@ -321,7 +345,7 @@ export const VirtualizedWorktreeViewport = React.memo(function VirtualizedWorktr
       >
         {renderWorktreeSidebarDropIndicators({
           headerDrag,
-          worktreeDragState: runtime.worktreeDragState
+          worktreeDragState
         })}
         {renderWorktreeVirtualRows(rowContext, virtualItems, t)}
       </div>

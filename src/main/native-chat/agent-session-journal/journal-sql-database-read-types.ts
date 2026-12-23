@@ -7,6 +7,7 @@ import type { LoadedAgentSessionStoreState } from '../../runtime/agent-session/r
 import type { StoredAgentSessionBackground } from '../../runtime/agent-session/records/agent-session-tab-table'
 import type { readCommandReceipt } from './writing/command-receipt-table'
 import type { CommandReceiptScope } from './writing/command-receipt-schema'
+import type { AutomationQueuedCard, AutomationQueuedPrompts } from './journal-message-chats'
 import type { JournalLegacyCompare } from './database/journal-legacy-compare'
 import type { JournalLegacyAbsorbedSource } from './database/journal-legacy-source-receipt'
 import type { DeletedChat } from '../chat-deletion/deleted-chats'
@@ -38,6 +39,7 @@ export type JournalSqlDatabaseRead =
   | { kind: 'chat-exists'; sessionId: string }
   | { kind: 'chat-copy-state'; sessionId: string }
   | { kind: 'message-chats'; messageId: string }
+  | ({ kind: 'automation-queue-cards' } & AutomationQueuedPrompts)
   | { kind: 'chat-bytes'; sessionIds: readonly string[] }
   | { kind: 'retired-heads'; after: string | null; through: string | null }
   | { kind: 'attachment-claims'; after: number }
@@ -58,7 +60,9 @@ export type JournalSqlDatabaseRead =
       kind: 'connector-reply-unsent'
       sessionId: string
       conversation: { source: string; externalId: string }
-      turnStartedAt: number
+      turnStartedAt?: number
+      account?: string
+      excludeDeliveryIds?: readonly string[]
     }
   | { kind: 'stored-output-prepare-oversized'; rowid: number }
   | { kind: 'usage-limit-chats'; sessionIds: readonly string[] }
@@ -85,6 +89,7 @@ export type JournalSqlDatabaseReadResult =
   | { kind: 'chat-exists'; exists: boolean }
   | { kind: 'chat-copy-state'; state: 'copied' | 'absent' | 'pending' }
   | { kind: 'message-chats'; sessionIds: string[] }
+  | { kind: 'automation-queue-cards'; cards: AutomationQueuedCard[] }
   | { kind: 'chat-bytes'; bytes: [string, number][] }
   | { kind: 'legacy-compares'; compares: JournalLegacyCompare[] }
   | ({ kind: 'legacy-absorbed' } & JournalLegacyAbsorbedSource)

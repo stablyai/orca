@@ -25,6 +25,9 @@ import { taskSourceRelayedWslHost } from '../../../../../shared/work-items/task-
 
 export function useSmartWorkspaceNameFieldController(props: SmartWorkspaceNameFieldProps) {
   const t = useTranslate()
+  const resultsListRef = useRef<HTMLDivElement>(null)
+  const showResultsLoadingRef = useRef<() => void>(null)
+  const resultsRetryRef = useRef<HTMLButtonElement>(null)
   const search = useWorkItemSourceSearch({
     ...props,
     defaultLinearWorkspaceId: 'all',
@@ -88,8 +91,7 @@ export function useSmartWorkspaceNameFieldController(props: SmartWorkspaceNameFi
     }
     search.setMode(mode)
     if (!search.disabled && mode !== 'text') {
-      focus.markSourcePopoverUserEngaged()
-      focus.setOpen(true)
+      focus.openSourcePopover(mode)
     } else {
       focus.setOpen(false)
     }
@@ -129,6 +131,39 @@ export function useSmartWorkspaceNameFieldController(props: SmartWorkspaceNameFi
       applyEmojiReplacement(completedEmoji)
     }
   }, [applyEmojiReplacement, emojiCursor, emojiDatasetReady, value])
+  const { handleSelect } = actions
+  const autoSelectedJiraValueRef = useRef<string | null>(null)
+  const { jiraSource, rows } = search
+  const { focusToKeepOnAutoSelectRef, localInputRef } = focus
+  useEffect(() => {
+    const trimmed = value.trim()
+    if (autoSelectedJiraValueRef.current !== trimmed) {
+      autoSelectedJiraValueRef.current = null
+    }
+    const row = rows[0]
+    // Why: a settled URL lookup leaves only the resolved issue row; removing that pick with the same URL still in the field must stick.
+    if (
+      !jiraSource.boundSourceContext ||
+      row?.kind !== 'jira' ||
+      autoSelectedJiraValueRef.current !== null
+    ) {
+      return
+    }
+    autoSelectedJiraValueRef.current = trimmed
+    const active = document.activeElement
+    focusToKeepOnAutoSelectRef.current =
+      active !== null && active !== document.body && active !== localInputRef.current
+        ? active
+        : null
+    handleSelect(row)
+  }, [
+    focusToKeepOnAutoSelectRef,
+    handleSelect,
+    jiraSource.boundSourceContext,
+    localInputRef,
+    rows,
+    value
+  ])
   const copy = getSmartWorkspaceNameFieldCopy(
     {
       ...search,
@@ -139,6 +174,9 @@ export function useSmartWorkspaceNameFieldController(props: SmartWorkspaceNameFi
   const jiraRelayedWslMachine = useJiraRelayedWslMachine(props.jiraSourceContext)
   return {
     ...foundation,
+    resultsListRef,
+    showResultsLoadingRef,
+    resultsRetryRef,
     jiraRelayedWslMachine,
     ...actions,
     ...copy,

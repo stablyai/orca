@@ -253,15 +253,17 @@ describe('handleBotItemAskPress', () => {
     })
     expect(botItemAskStaleText()).not.toMatch(/#\d+|item:\d+/)
 
-    // With the default switch off, stale presses on already-posted cards refuse quietly without posting.
-    const { enabled: _enabled, ...defaultDeps } = deps
-    const offResult = await handleBotItemAskPress(defaultDeps, {
-      botId: 'b1',
-      link: THREAD_LINK,
-      deliveryId: 'del-stale-off',
-      choice: { postId: botItemQuestionPostId(uid, firstAskId), index: 0 },
-      asker: askerOf()
-    })
+    // With the off switch enabled, stale presses on already-posted cards refuse quietly without posting.
+    const offResult = await handleBotItemAskPress(
+      { ...deps, enabled: false },
+      {
+        botId: 'b1',
+        link: THREAD_LINK,
+        deliveryId: 'del-stale-off',
+        choice: { postId: botItemQuestionPostId(uid, firstAskId), index: 0 },
+        asker: askerOf()
+      }
+    )
     expect(offResult).toEqual({ outcome: 'refused', reason: 'prompt_not_pending' })
     expect(acts).toHaveLength(1)
   })

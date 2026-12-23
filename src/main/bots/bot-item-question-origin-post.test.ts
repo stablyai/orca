@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import {
   CONNECTOR_CLOUD_REPLY_CHOICES_REF_FEATURE,
   ConnectorDelivery
@@ -8,12 +8,15 @@ import {
   botItemQuestionOriginEnabled,
   botItemQuestionPostId,
   botItemQuestionThread,
+  installBotItemSlackQuestionCardsReader,
   isBotItemAskChoicePostId,
   parseBotItemAskChoice,
   slackActionRef,
   slackChannelThreadPlace,
   type OriginThread
 } from './bot-item-question-origin-card'
+import { botSessionInstructions } from './bot-session-instructions'
+import { createBotTurnContext } from './bot-turn-context'
 
 const THREAD_LINK: OriginThread = {
   source: 'slack',
@@ -39,11 +42,83 @@ function matchOrigin(
 }
 
 describe('botItemQuestionOrigin gating', () => {
-  it('keeps the origin-card switch off by default', () => {
+  afterEach(() => {
+    installBotItemSlackQuestionCardsReader(() => BOT_ITEM_QUESTION_ORIGIN_CARD_ENABLED)
+  })
+
+  it('defaults the origin-card switch off while honoring live host reader and explicit overrides', () => {
     expect(BOT_ITEM_QUESTION_ORIGIN_CARD_ENABLED).toBe(false)
     expect(botItemQuestionOriginEnabled({})).toBe(false)
     expect(botItemQuestionOriginEnabled({ enabled: false })).toBe(false)
     expect(botItemQuestionOriginEnabled({ enabled: true })).toBe(true)
+    expect(botItemQuestionOriginEnabled({ enabled: () => true })).toBe(true)
+    installBotItemSlackQuestionCardsReader(() => true)
+    expect(botItemQuestionOriginEnabled({})).toBe(true)
+    expect(botItemQuestionOriginEnabled({ enabled: false })).toBe(false)
+  })
+
+  it('refreshes a running chat only when Slack cards change for that bot', async () => {
+    let enabled = false
+    installBotItemSlackQuestionCardsReader(() => enabled)
+    const memFs = {
+      readText: async () => null,
+      replaceText: async () => true,
+      writeText: async () => true
+    }
+    const bot = {
+      id: 'b1',
+      name: 'OpsBot',
+      agent: 'claude' as const,
+      folderWorkspaceId: 'folder-b1'
+    }
+    const slack = { teamId: 'T1', appId: 'A1' }
+    const currentBot = { ...bot, slack, slackApps: new Array<typeof slack>() }
+    const turnContext = createBotTurnContext(
+      memFs,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      () => currentBot
+    )
+    const sessionId = 'sess-1'
+    await botSessionInstructions(
+      turnContext,
+      [currentBot],
+      {
+        sessionId,
+        provider: 'claude',
+        location: { workspaceId: 'folder:folder-b1' },
+        providerHandleChain: [],
+        instructionsEachStart: false
+      },
+      '/tmp/bot-home',
+      null,
+      memFs
+    )
+    const keyOff = turnContext.launchedInstructions?.(sessionId)?.key
+    expect(keyOff).toBeTruthy()
+    const msg = {
+      kind: 'message' as const,
+      role: 'user' as const,
+      blocks: [{ type: 'text' as const, text: 'hi' }]
+    }
+    enabled = true
+    expect(await turnContext.plan(sessionId, msg, keyOff)).toBeNull()
+
+    currentBot.slackApps.push(slack)
+    const connected = await turnContext.plan(sessionId, msg, keyOff)
+    expect(connected?.instructionsKey).toBeTruthy()
+    expect(connected?.instructionsKey).not.toBe(keyOff)
+    connected?.given({ instructionsRecorded: true })
+    expect(await turnContext.plan(sessionId, msg, connected?.instructionsKey)).toBeNull()
+
+    currentBot.slackApps = []
+    const disconnected = await turnContext.plan(sessionId, msg, connected?.instructionsKey)
+    expect(disconnected?.instructionsKey).toBe(keyOff)
   })
 
   it('matches only when both link Slack URL and startedIn are present and byte-equal', () => {
