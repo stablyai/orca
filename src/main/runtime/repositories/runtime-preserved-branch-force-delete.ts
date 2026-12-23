@@ -25,6 +25,7 @@ export type PreservedBranchCleanupTarget = {
   hostId?: ExecutionHostId
   branchName: string
   head: string
+  cleanupId?: string
   pushTarget?: GitPushTarget
 }
 
@@ -35,7 +36,8 @@ export async function forceDeletePreservedBranch(
   branchName: string,
   expectedHead: string,
   hostId: string | undefined,
-  deleteTarget: (worktreeId: string, hostId?: ExecutionHostId) => void
+  deleteTarget: (worktreeId: string, hostId?: ExecutionHostId) => void,
+  cleanupId?: string
 ): Promise<ForceDeleteWorktreeBranchResult> {
   const removalTarget = parseExactWorktreeIdSelector(worktreeSelector)
   const normalizedHostId = parseExecutionHostId(hostId)?.id
@@ -61,7 +63,8 @@ export async function forceDeletePreservedBranch(
     !removalTarget ||
     !target ||
     target.branchName !== branchName ||
-    target.head !== expectedHead
+    target.head !== expectedHead ||
+    (cleanupId !== undefined && cleanupId !== target.cleanupId)
   ) {
     throw new Error(notPendingMessage(branchName))
   }
@@ -91,15 +94,21 @@ export async function forceDeletePreservedBranch(
       import('../../ipc/worktrees/worktree-remote')
     ]
   )
-  await (Object.keys(options).length > 0
-    ? forceDeleteLocalBranch(
-        repo.path,
-        target.branchName,
-        target.head,
-        (argv, cwd) => gitExecFileAsync(argv, { cwd, ...options }),
-        options
-      )
-    : forceDeleteLocalBranch(repo.path, target.branchName, target.head))
+  const isPending = () => targets.get(preservedBranchCleanupScopeKey(target)) === target
+  await forceDeleteLocalBranch(
+    repo.path,
+    target.branchName,
+    target.head,
+    Object.keys(options).length > 0
+      ? (argv, cwd) => gitExecFileAsync(argv, { cwd, ...options })
+      : undefined,
+    options,
+    () => {
+      if (!isPending()) {
+        throw new Error(notPendingMessage(branchName))
+      }
+    }
+  )
   await cleanupUnusedWorktreePushTargetRemote(
     repo.path,
     removalTarget.id,
@@ -108,6 +117,8 @@ export async function forceDeletePreservedBranch(
     options,
     getRepoExecutionHostId(repo)
   )
-  deleteTarget(removalTarget.id, target.hostId)
+  if (isPending()) {
+    deleteTarget(removalTarget.id, target.hostId)
+  }
   return { deleted: true }
 }

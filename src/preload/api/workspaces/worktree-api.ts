@@ -151,6 +151,7 @@ export type WorktreeApi = {
     branchName: string
     expectedHead: string
     hostId?: ExecutionHostId
+    runtimeOwner?: { runtimeId: string; cleanupId?: string }
   }) => Promise<ForceDeleteWorktreeBranchResult>
   updateMeta: (args: {
     worktreeId: string

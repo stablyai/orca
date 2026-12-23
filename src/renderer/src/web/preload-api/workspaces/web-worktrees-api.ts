@@ -209,13 +209,21 @@ export function createWorktreesApi(): NonNullable<Partial<PreloadApi>['worktrees
     forgetLocal: () => {
       throw new Error('Forgetting a workspace is unavailable in paired web clients.')
     },
-    forceDeletePreservedBranch: ({ worktreeId, branchName, expectedHead, hostId }) =>
-      callRuntimeResult<ForceDeleteWorktreeBranchResult>('worktree.forceDeleteBranch', {
-        worktree: toRuntimeWorktreeSelector(worktreeId),
+    forceDeletePreservedBranch: ({
+      worktreeId,
+      branchName,
+      expectedHead,
+      hostId,
+      runtimeOwner
+    }) => {
+      const selector = toRuntimeWorktreeSelector(worktreeId)
+      return callRuntimeResult<ForceDeleteWorktreeBranchResult>('worktree.forceDeleteBranch', {
+        worktree: runtimeOwner ? { selector, ...runtimeOwner } : selector,
         branchName,
         expectedHead,
         ...(hostId ? { hostId } : {})
-      }),
+      })
+    },
     updateMeta: async ({ worktreeId, updates }) => {
       if (updates.linkedItems !== undefined) {
         await assertAttachmentWriteSupported(updates)

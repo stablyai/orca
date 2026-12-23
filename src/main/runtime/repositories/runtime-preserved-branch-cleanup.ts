@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import type {
   ForceDeleteWorktreeBranchResult,
   RemoveWorktreeResult
@@ -27,10 +28,14 @@ export class RuntimePreservedBranchCleanup {
           `Cannot safely offer force-delete for preserved branch "${result.preservedBranch.branchName}" without its saved commit.`
         )
       }
+      // A checkout can be recreated at the same path, branch and commit.
+      const cleanupId = randomUUID()
+      result.preservedBranch = { ...result.preservedBranch, cleanupId }
       this.targets.set(preservedBranchCleanupScopeKey({ worktreeId, hostId }), {
         worktreeId,
         ...(hostId ? { hostId } : {}),
         branchName: result.preservedBranch.branchName,
+        cleanupId,
         head,
         ...(pushTarget ? { pushTarget } : {})
       })
@@ -60,7 +65,8 @@ export class RuntimePreservedBranchCleanup {
     worktreeSelector: string,
     branchName: string,
     expectedHead: string,
-    hostId?: string
+    hostId?: string,
+    cleanupId?: string
   ): Promise<ForceDeleteWorktreeBranchResult> {
     const store = this.getStore()
     if (!store) {
@@ -74,7 +80,8 @@ export class RuntimePreservedBranchCleanup {
       branchName,
       expectedHead,
       hostId,
-      (worktreeId, targetHostId) => this.delete(worktreeId, targetHostId)
+      (worktreeId, targetHostId) => this.delete(worktreeId, targetHostId),
+      cleanupId
     )
   }
 }

@@ -144,6 +144,7 @@ export async function completeSameIdHostScopedRemoval(args: {
   suppressPreservedBranchToast: boolean
   paired?: PairedWorkspaceVmCleanup
   samePairing: () => boolean
+  ownsBranchCleanup: () => boolean
 }): Promise<Awaited<RemoveWorktreeSliceResult>> {
   const {
     set,
@@ -175,7 +176,7 @@ export async function completeSameIdHostScopedRemoval(args: {
   await purgeOrphanedRuntimeSshProjects(get, runtimeCleanup.destroyedSshTargetIds)
   // No force-delete action can safely target a different pairing.
   const preservedBranch =
-    args.samePairing() || !removalResult?.preservedBranch
+    (args.samePairing() && args.ownsBranchCleanup()) || !removalResult?.preservedBranch
       ? removalResult?.preservedBranch
       : { ...removalResult.preservedBranch, head: undefined }
   if (!preservedBranch) {

@@ -8,7 +8,7 @@ import { captureRuntimeTargetPairing } from '@/runtime/rpc/environment-revisions
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import type { RemoveWorktreeResult } from '../../../../../../shared/worktree/create-types'
 import type { WorktreeOperationRoute } from '@/lib/workspace/ownership/worktree-operation-route'
-import { preservedBranchCleanupKey } from '../../../../../../shared/git/branches/preserved-branch-cleanup'
+import { preservedBranchCleanupScopeKey } from '../../../../../../shared/git/branches/preserved-branch-cleanup'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { PreservedBranchCleanup } from '../../../../../../shared/git/branches/preserved-branch-cleanup'
 
@@ -20,10 +20,11 @@ export type PreservedBranchRequest = {
 export type PreservedBranchTarget = RuntimeClientTarget | (() => PreservedBranchRequest)
 
 // A branch confirmation is a new call. Only the removing runtime may use renewed credentials.
-export function captureBranchOwner(
-  target: Extract<RuntimeClientTarget, { kind: 'environment' }>,
-  runtimeId?: string
-) {
+export function captureBranchOwner(target: RuntimeClientTarget, runtimeId?: string) {
+  // The web preload serves the paired server through the local API.
+  if (target.kind === 'local') {
+    return { target: (selectorRuntimeId?: string) => () => ({ target, selectorRuntimeId }) }
+  }
   const id = runtimeEnvironmentPairingId(target.environmentId)
   if (!id) {
     return undefined
@@ -55,9 +56,9 @@ export function captureBranchOwner(
   }
 }
 
-export const preservedBranchRuntimeTargetByCleanupKey = new Map<
+export const preservedBranchRuntimeTargetByScope = new Map<
   string,
-  { cleanup: PreservedBranchCleanup; target: PreservedBranchTarget }
+  { cleanup: PreservedBranchCleanup; target: PreservedBranchTarget; cleanupId?: string }
 >()
 
 export function rememberPreservedBranchCleanup(
@@ -79,8 +80,9 @@ export function rememberPreservedBranchCleanup(
       }
     : null
   if (cleanup?.expectedHead) {
-    preservedBranchRuntimeTargetByCleanupKey.set(preservedBranchCleanupKey(cleanup), {
+    preservedBranchRuntimeTargetByScope.set(preservedBranchCleanupScopeKey(cleanup), {
       cleanup,
+      cleanupId: preservedBranch?.cleanupId,
       target
     })
   }
@@ -88,8 +90,8 @@ export function rememberPreservedBranchCleanup(
 }
 
 export function forgetPreservedBranchCleanup(cleanup: PreservedBranchCleanup): void {
-  const key = preservedBranchCleanupKey(cleanup)
-  if (preservedBranchRuntimeTargetByCleanupKey.get(key)?.cleanup === cleanup) {
-    preservedBranchRuntimeTargetByCleanupKey.delete(key)
+  const key = preservedBranchCleanupScopeKey(cleanup)
+  if (preservedBranchRuntimeTargetByScope.get(key)?.cleanup === cleanup) {
+    preservedBranchRuntimeTargetByScope.delete(key)
   }
 }

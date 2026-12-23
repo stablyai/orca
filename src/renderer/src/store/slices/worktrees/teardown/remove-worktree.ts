@@ -7,6 +7,7 @@ import {
 } from '../../../../../../shared/worktree/removal/removal'
 import { wslBridgeOfflineRefusalDistro } from '../../../../../../shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
 import { StructuredSessionTeardownRefusedError } from '../../../../../../shared/worktree/removal/structured-session-teardown-refusal'
+import { preservedBranchCleanupScopeKey } from '../../../../../../shared/git/branches/preserved-branch-cleanup'
 import { getWorktreeDeleteStateKey } from './worktree-delete-state'
 import { resolveWorktreeRemovalPreference } from './worktree-removal-preference'
 import type { WorktreeSlice } from '../worktree-slice-contract'
@@ -19,6 +20,7 @@ export function createRemoveWorktree(
   get: WorktreeSliceGet,
   completeRemoval: CompleteWorktreeRemoval
 ): WorktreeSlice['removeWorktree'] {
+  const branchOwners = new Map<string, object>()
   return async (removalTarget, force, options) => {
     const worktreeId = removalTarget.id
     const policy = resolveWorktreeRemovalPreference(get(), removalTarget, force, options)
@@ -50,6 +52,13 @@ export function createRemoveWorktree(
       canForceDelete: false,
       forceDeleteReason: null
     }
+    const scope = preservedBranchCleanupScopeKey({
+      worktreeId,
+      hostId,
+      runtimeEnvironmentId: removalRoute?.runtimeEnvironmentId ?? undefined
+    })
+    const ownsBranchCleanup = () => branchOwners.get(scope) === deleteMark
+    branchOwners.set(scope, deleteMark)
     set((s) => ({
       deleteStateByWorktreeId: { ...s.deleteStateByWorktreeId, [deleteStateKey]: deleteMark }
     }))
@@ -65,6 +74,8 @@ export function createRemoveWorktree(
         removalGenerationGuard,
         sameIdSurvivingHostId,
         deleteMark,
+        branchScope: scope,
+        ownsBranchCleanup,
         deleteStateKey
       })
     } catch (err) {
@@ -107,6 +118,10 @@ export function createRemoveWorktree(
         }
       }))
       return { ok: false as const, error, ...failureReason }
+    } finally {
+      if (ownsBranchCleanup()) {
+        branchOwners.delete(scope)
+      }
     }
   }
 }

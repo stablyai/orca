@@ -207,6 +207,8 @@ export abstract class OrcaRuntimeWithRemoveManagedWorktree extends RuntimeWorksp
             }
           })
         }
+        // A recreated checkout supersedes the old confirmation before Git can unlist it.
+        this.preservedBranchCleanup.delete(removalTarget.id, cleanupHostId)
         const deleteBranch = options.deleteBranch ?? removedMeta?.preserveBranchOnDelete !== true
         const staleResult = await mods.tryRemoveRuntimeStaleWorktreeRegistration({
           store,

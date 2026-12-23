@@ -181,8 +181,8 @@ async function requestWorktreeRemoval(
     return window.api.worktrees.forgetLocal({ worktreeId, hostId, ...snapshotPruneBatch })
   }
   const beforeSend = () => {
-    args.assertCurrent()
     options?.assertBeforeDispatch?.()
+    args.assertCurrent()
   }
   if (target.kind === 'local') {
     beforeSend()

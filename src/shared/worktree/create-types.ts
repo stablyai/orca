@@ -231,6 +231,7 @@ export type WorktreeCreateBaseFallback = {
 }
 
 export type PreservedWorktreeBranch = {
+  cleanupId?: string
   branchName: string
   head?: string
   /** 'detached-commits': Orca created this branch to hold a detached checkout's unpushed commits;

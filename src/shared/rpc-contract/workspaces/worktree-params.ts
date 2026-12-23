@@ -184,7 +184,9 @@ export const WorktreePreviewNestedRemoval = lazyZodSchema(() =>
 
 export const WorktreeForceDeleteBranch = lazyZodSchema(() =>
   WorktreeSelector.extend({
-    worktree: WorktreeSelector.shape.worktree.or(RuntimeWorktreeSelector),
+    worktree: WorktreeSelector.shape.worktree.or(
+      RuntimeWorktreeSelector.extend({ cleanupId: z.uuid() })
+    ),
     hostId: OptionalExecutionHostId,
     branchName: z
       .unknown()

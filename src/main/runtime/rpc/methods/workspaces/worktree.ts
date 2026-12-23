@@ -289,7 +289,13 @@ export const WORKTREE_METHODS = [
     handler: async ({ worktree, branchName, expectedHead, hostId }, { runtime }) => {
       const selector = removalSelector(worktree, runtime)
       const owner = resolvePairedCallerHostId(() => runtime.listRepos(), selector, hostId)
-      return runtime.forceDeletePreservedBranch(selector, branchName, expectedHead, owner)
+      return runtime.forceDeletePreservedBranch(
+        selector,
+        branchName,
+        expectedHead,
+        owner,
+        typeof worktree === 'string' ? undefined : worktree.cleanupId
+      )
     }
   })
 ]
