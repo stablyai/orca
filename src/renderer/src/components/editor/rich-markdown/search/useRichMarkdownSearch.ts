@@ -204,10 +204,10 @@ export function useRichMarkdownSearch({
   }, [editor, getLiveMatches, replaceQuery, searchQuery])
 
   const moveToMatch = useCallback(
-    (direction: 1 | -1) => {
+    (direction: 1 | -1): boolean => {
       const liveMatchCount = getLiveMatches().length
       if (liveMatchCount === 0) {
-        return
+        return false
       }
 
       setRawActiveMatchIndex((currentIndex) => {
@@ -216,6 +216,7 @@ export function useRichMarkdownSearch({
       })
       setDebouncedQuery(searchQuery)
       setNavigationRequest((request) => ({ revision: request.revision + 1, selectMatch: true }))
+      return true
     },
     [getLiveMatches, searchQuery]
   )

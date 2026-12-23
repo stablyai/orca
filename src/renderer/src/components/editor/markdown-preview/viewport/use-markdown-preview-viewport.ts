@@ -73,10 +73,10 @@ export function useMarkdownPreviewViewport({
   })
 
   const moveToMatch = useCallback(
-    (direction: 1 | -1) => {
+    (direction: 1 | -1): boolean => {
       const count = largePreview ? matchCount : matchesRef.current.length
       if (count === 0) {
-        return
+        return false
       }
       if (largePreview) {
         largeNavigationRef?.current?.search()
@@ -85,6 +85,7 @@ export function useMarkdownPreviewViewport({
         const base = cur >= 0 ? cur : direction === 1 ? -1 : 0
         return (base + direction + count) % count
       })
+      return true
     },
     [largeNavigationRef, largePreview, matchCount, matchesRef, setActiveMatchIndex]
   )
@@ -187,7 +188,7 @@ export function useMarkdownPreviewViewport({
   )
 
   useMarkdownPreviewDomSearch(foundation, largePreview)
-  useFindNavigationKeys(rootRef, isSearchOpen ? matchCount : 0, moveToMatch)
+  useFindNavigationKeys(rootRef, isSearchOpen, moveToMatch)
 
   useLayoutEffect(() => {
     if (!initialAnchor) {

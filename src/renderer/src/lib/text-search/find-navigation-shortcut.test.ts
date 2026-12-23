@@ -52,18 +52,18 @@ describe('useFindNavigationKeys', () => {
     document.body.replaceChildren()
   })
 
-  const setup = (matchCount: number) => {
+  const setup = (enabled: boolean, moved = true) => {
     const root = document.createElement('div')
     const inside = document.createElement('span')
     const outside = document.createElement('span')
     root.append(inside)
     document.body.append(root, outside)
     const rootRef = { current: root }
-    const moveToMatch = vi.fn()
+    const moveToMatch = vi.fn(() => moved)
     const globalOwner = vi.fn()
     addAppKeyListener('keydown', globalOwner)
     globalOwners.push(globalOwner)
-    renderHook(() => useFindNavigationKeys(rootRef, matchCount, moveToMatch))
+    renderHook(() => useFindNavigationKeys(rootRef, enabled, moveToMatch))
     const press = (target: Element, init: KeyboardEventInit) => {
       const event = new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init })
       target.dispatchEvent(event)
@@ -73,7 +73,7 @@ describe('useFindNavigationKeys', () => {
   }
 
   it('claims Mod+G and Mod+Shift+G inside the surface and blocks earlier-registered global owners', () => {
-    const { inside, moveToMatch, globalOwner, press } = setup(3)
+    const { inside, moveToMatch, globalOwner, press } = setup(true)
     const mod = getShortcutPlatform() === 'darwin' ? { metaKey: true } : { ctrlKey: true }
     const next = press(inside, { key: 'g', code: 'KeyG', ...mod })
     expect(next.defaultPrevented).toBe(true)
@@ -84,7 +84,7 @@ describe('useFindNavigationKeys', () => {
   })
 
   it('leaves other keys and events outside the surface to global owners', () => {
-    const { inside, outside, moveToMatch, globalOwner, press } = setup(3)
+    const { inside, outside, moveToMatch, globalOwner, press } = setup(true)
     const mod = getShortcutPlatform() === 'darwin' ? { metaKey: true } : { ctrlKey: true }
     press(inside, { key: 'G', code: 'KeyG', shiftKey: true, altKey: true, ...mod })
     press(outside, { key: 'G', code: 'KeyG', shiftKey: true, ...mod })
@@ -92,12 +92,21 @@ describe('useFindNavigationKeys', () => {
     expect(globalOwner).toHaveBeenCalledTimes(2)
   })
 
-  it('leaves the chord to global owners while the find bar is closed or has no matches', () => {
-    // Callers pass 0 both when the bar is closed and when the open search has no results.
-    const { inside, moveToMatch, globalOwner, press } = setup(0)
+  it('leaves the chord to global owners while the find bar is closed', () => {
+    const { inside, moveToMatch, globalOwner, press } = setup(false)
     const mod = getShortcutPlatform() === 'darwin' ? { metaKey: true } : { ctrlKey: true }
     press(inside, { key: 'g', code: 'KeyG', ...mod })
     expect(moveToMatch).not.toHaveBeenCalled()
+    expect(globalOwner).toHaveBeenCalledOnce()
+  })
+
+  it('leaves the chord to global owners when the live query has nothing to step to', () => {
+    // Why: the surface stays enabled while its debounced count can lag the live query; only a real move claims the chord.
+    const { inside, moveToMatch, globalOwner, press } = setup(true, false)
+    const mod = getShortcutPlatform() === 'darwin' ? { metaKey: true } : { ctrlKey: true }
+    const event = press(inside, { key: 'G', code: 'KeyG', shiftKey: true, ...mod })
+    expect(moveToMatch).toHaveBeenCalledWith(-1)
+    expect(event.defaultPrevented).toBe(false)
     expect(globalOwner).toHaveBeenCalledOnce()
   })
 })

@@ -8,20 +8,19 @@ import {
 } from './find-navigation-shortcut'
 
 /**
- * While a surface's open find bar has matches, Mod+G / Mod+Shift+G inside that surface step through them.
- * Runs first and stops only those chords, so global owners (e.g. Source Control on Mod+Shift+G) keep
- * every other key, every event from outside the surface, and the chords themselves when nothing matches.
+ * While a surface's find bar is open, Mod+G / Mod+Shift+G inside that surface step through its matches.
+ * Runs first and claims the chord only when `moveToMatch` actually moved, so global owners (e.g. Source
+ * Control on Mod+Shift+G) keep every other key, every event from outside the surface, and the chords
+ * themselves whenever the live query has nothing to step to.
  */
 export function useFindNavigationKeys(
   rootRef: RefObject<HTMLElement | null>,
-  /** 0 while the find bar is closed or has no results. */
-  matchCount: number,
-  moveToMatch: (direction: FindNavigationDirection) => void
+  enabled: boolean,
+  /** Steps from the live query and returns whether there was a match to move to. */
+  moveToMatch: (direction: FindNavigationDirection) => boolean
 ): void {
-  // Why: like terminal find, which only steps once it has a query, an empty search must not swallow the chord.
-  const active = matchCount > 0
   useEffect(() => {
-    if (!active) {
+    if (!enabled) {
       return
     }
     const handleKeyDown = (event: KeyboardEvent): void => {
@@ -37,11 +36,14 @@ export function useFindNavigationKeys(
       if (direction === null) {
         return
       }
-      event.preventDefault()
-      event.stopImmediatePropagation()
-      moveToMatch(direction)
+      // Why: gate on the live result, not a debounced count, so an empty or just-edited query never
+      // swallows the chord (Source Control still opens) and a freshly typed match steps at once.
+      if (moveToMatch(direction)) {
+        event.preventDefault()
+        event.stopImmediatePropagation()
+      }
     }
     addAppKeyListener('keydown', handleKeyDown, { first: true })
     return () => removeAppKeyListener('keydown', handleKeyDown)
-  }, [active, moveToMatch, rootRef])
+  }, [enabled, moveToMatch, rootRef])
 }
