@@ -65,8 +65,8 @@ export function resolveSelectedProjectRowRepo(input: {
 }
 
 export type VisibleProjectTable = GitHubProjectTable & {
-  /** Keep the reason for an empty view with its rows when the repository index refreshes. */
-  hiddenByRepoSelection?: boolean
+  /** Rows the repository scope hid, by reason; absent when it hid none. */
+  hiddenRows?: { unmatched: number; unselected: number }
 }
 
 export function filterProjectTableRowsBySelectedRepos(
@@ -75,6 +75,7 @@ export function filterProjectTableRowsBySelectedRepos(
   slugIndexReady: boolean,
   selectedRepoIds: ReadonlySet<string>
 ): VisibleProjectTable {
+  const hiddenRows = { unmatched: 0, unselected: 0 }
   const rows = table.rows.filter((row) => {
     // Drafts and restricted items belong to the Project, not a repository.
     // Keyed on kind so an older host's content-less Issue/PR rows stay hidden.
@@ -88,6 +89,11 @@ export function filterProjectTableRowsBySelectedRepos(
       slugIndexReady,
       selectedRepoIds
     })
+    if (resolution.status === 'no_global_match' || resolution.status === 'invalid_slug') {
+      hiddenRows.unmatched += 1
+    } else if (resolution.status === 'unselected_match') {
+      hiddenRows.unselected += 1
+    }
     return (
       resolution.status === 'selected_match' || resolution.status === 'ambiguous_selected_match'
     )
@@ -99,6 +105,6 @@ export function filterProjectTableRowsBySelectedRepos(
     ...table,
     rows,
     totalCount: rows.length,
-    hiddenByRepoSelection: slugIndexReady && table.rows.length > 0 && rows.length === 0
+    ...(hiddenRows.unmatched + hiddenRows.unselected > 0 ? { hiddenRows } : {})
   }
 }
