@@ -1,7 +1,11 @@
 import { historySqliteSource } from '../../../shared/agent-session/lifecycle/provider-handles/opencode-sqlite-session-path'
-import { isAiVaultAgent } from '../../../shared/ai-vault/contracts/ai-vault-types'
+import {
+  isAiVaultAgent,
+  type AiVaultAgent
+} from '../../../shared/ai-vault/contracts/ai-vault-types'
 import { aiVaultSessionLogFilePath } from '../../../shared/ai-vault/session-display/ai-vault-session-log-resource'
 import { splitOrcaJournalSessionPath } from '../../../shared/ai-vault/session-display/orca-journal-session-path'
+import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
 import type { PluginSessionHistoryInvocation } from '../../../shared/plugins/commands/plugin-session-history'
 import { historySourceToken } from '../../ai-vault/listing/ai-vault-history-source'
 import { aiVaultSessionListCacheGeneration } from '../../ai-vault/listing/cached-session-list'
@@ -10,6 +14,18 @@ import { peekOpenedAgentSessionRecordStore } from '../../runtime/agent-session/r
 
 function unavailable(): never {
   throw new Error('The selected session is no longer current')
+}
+
+async function companionLogAvailable(agent: AiVaultAgent, path: string): Promise<boolean> {
+  try {
+    return (await wslGatedStat(path, 'scan')).isFile()
+  } catch (error) {
+    // These scanners can list metadata before the first message file exists.
+    return (
+      isDefinitiveAbsence(error) &&
+      (agent === 'kiro' || agent === 'grok' || agent === 'cline' || agent === 'rovo')
+    )
+  }
 }
 
 export function historySelectionGuard({
@@ -59,7 +75,7 @@ export function historySelectionGuard({
       if (!(await wslGatedStat(sourcePath, 'scan')).isFile()) {
         unavailable()
       }
-      if (log && log !== sourcePath && !(await wslGatedStat(log, 'scan')).isFile()) {
+      if (log && log !== sourcePath && !(await companionLogAvailable(agent, log))) {
         unavailable()
       }
     } catch {

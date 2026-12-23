@@ -8,7 +8,6 @@ import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execu
 import { extractString } from '../../../../shared/text/trimmed-string'
 import { JOURNAL_READ_SNAPSHOT_SLOW_MS } from '../../../native-chat/agent-session-journal/journal-read-snapshot-span'
 import { tableExists } from '../../../opencode-usage/schema-helpers'
-import { journalHistorySessionId } from './journal-history-session-id'
 import { asRecord } from '../../parsing/session-record-fields'
 import {
   openCodeDatabaseScanIssue,
@@ -136,7 +135,7 @@ export function readOrcaJournalDiscoveryRows(args: {
             )
             found.push({
               sessionId,
-              nativeId: journalHistorySessionId(provider, row.native_id),
+              nativeId: extractString(row.native_id),
               agent: provider,
               cwd,
               mtimeMs,
