@@ -46,6 +46,7 @@ function chat(source: 'lark' | 'slack', fields: Partial<AgentJournalMessageItem>
     toolName: 'Bash',
     toolInput: 'pnpm test'
   } satisfies AgentStatusIpcPayload
+  let opened = true
   let change: (change: AgentPaneChange) => void = () => {}
   let news: (news: ChatNews) => void = () => {}
   const deps = {
@@ -78,7 +79,7 @@ function chat(source: 'lark' | 'slack', fields: Partial<AgentJournalMessageItem>
     workLinks: async () => [],
     workerActivities: async () => null,
     promptsAudience: () => true,
-    turnOpener: () => message(fields),
+    turnOpener: () => (opened ? message(fields) : null),
     replyFill: () => async () => ({ covered: new Set([`${source}:topic`]), paused: true }),
     setTimer: () => ({ cancel: () => {} }),
     now: () => 2_000
@@ -100,7 +101,8 @@ function chat(source: 'lark' | 'slack', fields: Partial<AgentJournalMessageItem>
   )
   return {
     told,
-    observe: (at = 1_500) => {
+    observe: (at = 1_500, hasOpener = true) => {
+      opened = hasOpener
       row.stateStartedAt = at
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the pane is read
       change({ paneKey } as AgentPaneChange)
@@ -211,4 +213,21 @@ it('says a turn paused when recovery recorded its pause first, not one another t
   expect((await paused('turn-0')).paused).toBe(false)
   // Its continuation already runs.
   expect((await paused('turn-1', 'continue-1')).paused).toBe(false)
+})
+
+it('hears a Lark turn whose opening message comes after its row reads working', async () => {
+  for (const [source, dated, heard] of [
+    ['lark', 4_000, ['turn-started', 'activity']],
+    ['lark', 4_050, ['turn-started', 'activity']],
+    ['slack', 4_000, []]
+  ] as const) {
+    const fields = { connectorDelivery: stamp(source, 'om_2') }
+    const { told, observe, end } = chat(source, fields, false)
+    end({ turnItemId: 'turn-1', stamps: [] })
+    observe(4_000, false)
+    expect(told).toHaveLength(1)
+    observe(dated)
+    observe(dated)
+    expect(told.slice(1).map(({ kind }) => kind)).toEqual(heard)
+  }
 })

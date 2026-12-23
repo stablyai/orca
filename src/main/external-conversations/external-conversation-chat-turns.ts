@@ -23,11 +23,9 @@ import {
 import {
   chatTurnFor,
   conversationOwnsTurn,
-  conversationWorking,
   leadOf,
   TurnEndSettler
 } from './external-conversation-turn-state'
-export { conversationOwnsTurn, conversationWorking, leadOf }
 
 /**
  * Chats' turn events: starts from the lead's state on the status row; prompts and ends from the host's
@@ -191,6 +189,8 @@ export class ChatTurns {
     ) {
       if (open !== undefined) {
         this.dates.showed(paneKey, lead.stateStartedAt, this.openerOf(paneKey) ?? null)
+        // Its opener can come after the row reads working.
+        void (this.asked(linked.link) && this.delivered(paneKey, linked.link.sessionId))
       }
       return
     }
