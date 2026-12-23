@@ -7,7 +7,10 @@ import { getShortcutPlatform } from './shortcut-platform'
 
 type Sends = 'send' | 'alternate'
 
-function shortcutKeys(shortcut: NativeChatSendShortcut, sends: Sends): string[] {
+export function getNativeChatSendShortcutKeys(
+  shortcut: NativeChatSendShortcut,
+  sends: Sends
+): string[] {
   const platform = getShortcutPlatform()
   const keys = formatKeybinding(NATIVE_CHAT_SEND_BINDINGS[shortcut][sends], platform)
   // Off macOS, spell Shift out like the other modifiers.
@@ -18,12 +21,14 @@ export function getNativeChatSendShortcutLabel(
   shortcut: NativeChatSendShortcut,
   sends: Sends = 'send'
 ): string {
-  return shortcutKeys(shortcut, sends).join(getShortcutPlatform() === 'darwin' ? ' ' : '+')
+  return getNativeChatSendShortcutKeys(shortcut, sends).join(
+    getShortcutPlatform() === 'darwin' ? ' ' : '+'
+  )
 }
 
 /** The key held with Enter to send, or undefined where Enter alone sends. */
 export function getNativeChatSendModifierLabel(
   shortcut: NativeChatSendShortcut
 ): string | undefined {
-  return shortcut === 'enter' ? undefined : shortcutKeys(shortcut, 'send')[0]
+  return shortcut === 'enter' ? undefined : getNativeChatSendShortcutKeys(shortcut, 'send')[0]
 }
