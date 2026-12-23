@@ -60,7 +60,13 @@ const plugin = {
   }
 }
 
-function panelShots(capturePage: () => Promise<NativeImage>, windowShown: () => boolean) {
+const listed = [{ pluginKey: 'p', status: 'running' }]
+
+function panelShots(
+  capturePage: () => Promise<NativeImage>,
+  windowShown: () => boolean,
+  list = async (): Promise<unknown[]> => listed
+) {
   const contents = {
     isDestroyed: () => false,
     getBackgroundThrottling: () => false,
@@ -71,10 +77,7 @@ function panelShots(capturePage: () => Promise<NativeImage>, windowShown: () => 
   return createPluginViewDesktop({
     rendererContents: () => contents,
     windowShown,
-    source: {
-      list: async () => [{ pluginKey: 'p', status: 'running' }],
-      findValidPlugin: () => plugin
-    },
+    source: { list, findValidPlugin: () => plugin },
     guestsOf: () => [],
     logsSince: () => ({ lines: [], cursor: 'c' })
   } as unknown as PluginViewDesktopDeps)
@@ -117,6 +120,23 @@ it('ends a shot whose capture never returns and still captures the next shot', a
     'open-panel current theme',
     'end-capture'
   ])
+})
+
+it('lets open wait as long as the plugin list takes, past the shot step limit', async () => {
+  vi.useFakeTimers()
+  const view = panelShots(
+    async () => drawn,
+    () => false,
+    () => new Promise((resolve) => setTimeout(() => resolve(listed), 15_000))
+  )
+  const opened = view.open({ pluginKey: 'p' })
+  await vi.advanceTimersByTimeAsync(15_000)
+  await expect(opened).resolves.toEqual({
+    pluginKey: 'p',
+    kind: 'panel',
+    panelId: 'main',
+    title: 'Main'
+  })
 })
 
 it('decides the theme when its turn comes, so a window shown while it waited is not themed', async () => {

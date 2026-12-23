@@ -21,7 +21,7 @@ import {
   withPaintingWhileHidden
 } from './plugin-view-capture'
 import { requestPluginViewFromRenderer } from './plugin-view-renderer-relay'
-import { queuePluginShot } from './plugin-view-shot-queue'
+import { queuePluginShot, withinPluginShotStep } from './plugin-view-shot-queue'
 import { pluginShotActRefusal, pluginShotThemeDecision } from './plugin-shot-policy'
 import { shootPluginReplay, type PluginShotReplayResult } from './plugin-view-replay-shot'
 import type {
@@ -147,6 +147,15 @@ export function createPluginViewDesktop(deps: PluginViewDesktopDeps): PluginView
     }
     return contents
   }
+  // Why only shots: a shot lists plugins in the window's queue, where a list that never ends would
+  // hold every later shot; `open` waits in no queue, so it waits as long as the list takes.
+  const shotDeps: PluginViewDesktopDeps = {
+    ...deps,
+    source: {
+      list: () => withinPluginShotStep(deps.source.list(), "listing Orca's plugins"),
+      findValidPlugin: (pluginKey) => deps.source.findValidPlugin(pluginKey)
+    }
+  }
 
   return {
     open: async ({ pluginKey, panelId, filePath }) => {
@@ -191,11 +200,11 @@ export function createPluginViewDesktop(deps: PluginViewDesktopDeps): PluginView
 
     shotEditor: (params) => {
       const contents = requireContents()
-      return queuePluginShot(contents, () => shootPluginEditor(deps, contents, params))
+      return queuePluginShot(contents, () => shootPluginEditor(shotDeps, contents, params))
     },
     shotChrome: (params) => {
       const contents = requireContents()
-      return queuePluginShot(contents, () => shootPluginChrome(deps, contents, params))
+      return queuePluginShot(contents, () => shootPluginChrome(shotDeps, contents, params))
     },
 
     shotReplay: (params) => {
@@ -210,7 +219,7 @@ export function createPluginViewDesktop(deps: PluginViewDesktopDeps): PluginView
       // Why the panel and both window decisions inside the queue: an earlier shot can run for
       // tens of seconds, and a window shown meanwhile must not be themed or clicked.
       return queuePluginShot(contents, async () => {
-        const panel = await resolvePluginViewPanel(deps.source, pluginKey, panelId)
+        const panel = await resolvePluginViewPanel(shotDeps.source, pluginKey, panelId)
         const actRefusal = acts ? pluginShotActRefusal(panel.ui, deps.windowShown()) : null
         if (actRefusal) {
           throw new PluginCliError('invalid_argument', actRefusal.message, {
