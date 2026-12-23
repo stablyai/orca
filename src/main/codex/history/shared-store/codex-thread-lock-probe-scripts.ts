@@ -25,7 +25,7 @@ $| = 1;
 sub answer { print "$_[0]\\n"; exit 0 }
 my @coordination;
 for my $dir (@dirs) {
-  open(my $c, '+>>', "$dir/${COORDINATION_LOCK}") or answer('unknown');
+  open(my $c, $mode eq 'inspect' ? '+<' : '+>>', "$dir/${COORDINATION_LOCK}") or answer('unknown');
   flock($c, LOCK_EX | LOCK_NB) or answer('unknown');
   push @coordination, $c;
 }
@@ -41,10 +41,11 @@ for my $i (0 .. $#dirs) {
   }
   for my $name (@names) {
     next unless $name =~ /${THREAD_LOCK_NAME.source}/i;
+    next if $mode eq 'inspect' && !$only{lc((split /\\./, $name)[0])};
     my $path = "$dir/$name";
     my $l;
     unless (open($l, '+<', $path)) { next if $!{ENOENT}; answer('unknown') }
-    if (flock($l, LOCK_EX | LOCK_NB)) { flock($l, LOCK_UN); close $l; unlink $path; next }
+    if (flock($l, LOCK_EX | LOCK_NB)) { flock($l, LOCK_UN); close $l; unlink $path if $mode ne 'inspect'; next }
     $!{EWOULDBLOCK} ? ($held ||= $i == 0 && (!%only || $only{lc((split /\\./, $name)[0])})) : answer('unknown');
   }
 }
@@ -70,8 +71,13 @@ mode=$1; shift
 answer() { echo "$1"; exit 0; }
 fd=3
 for dir in "$@"; do
-  (: >>"$dir/${COORDINATION_LOCK}") || answer unknown
-  eval "exec $fd>>\\"\\$dir/${COORDINATION_LOCK}\\""
+  if [ "$mode" = inspect ]; then
+    [ -f "$dir/${COORDINATION_LOCK}" ] || answer unknown
+    eval "exec $fd<\\"\\$dir/${COORDINATION_LOCK}\\""
+  else
+    (: >>"$dir/${COORDINATION_LOCK}") || answer unknown
+    eval "exec $fd>>\\"\\$dir/${COORDINATION_LOCK}\\""
+  fi
   flock -n "$fd" || answer unknown
   fd=$((fd + 1))
 done
@@ -81,10 +87,15 @@ i=0
 try_lock() {
   path=$1
   case "\${path##*/}" in ${SH_THREAD_LOCK_NAME}) ;; *) return ;; esac
+  if [ "$mode" = inspect ]; then
+    stem=\${path##*/}; stem=\${stem%%.*}
+    case $stem in *[A-F]*) stem=$(printf '%s' "$stem" | tr 'A-F' 'a-f') ;; esac
+    case ",$ORCA_CODEX_THREAD_IDS," in *",$stem,"*) ;; *) return ;; esac
+  fi
   lock=unopened
   { if flock -n 9; then flock -u 9; lock=free; else lock=held; fi; } 9<"$path"
   case $lock in
-    free) rm -f -- "$path" ;;
+    free) [ "$mode" = inspect ] || rm -f -- "$path" ;;
     held)
       # Expansions only: no process per held lock while coordination is locked.
       if [ "$i" -eq 0 ]; then
@@ -139,9 +150,11 @@ export const POWERSHELL_PROBE = [
   "$checkOnly = $env:ORCA_CODEX_HOLD -eq 'check'",
   'do {',
   '$coordination = @()',
+  "$inspect = $env:ORCA_CODEX_INSPECT -eq '1'",
+  "$openMode = if ($inspect) { 'Open' } else { 'OpenOrCreate' }",
   '$retry = $false',
   'foreach ($dir in $dirs) {',
-  `  try { $c = [IO.File]::Open((Join-Path $dir '${COORDINATION_LOCK}'), 'OpenOrCreate', 'ReadWrite', 'ReadWrite, Delete'); $coordination += $c; $c.Lock(0, 1) }`,
+  `  try { $c = [IO.File]::Open((Join-Path $dir '${COORDINATION_LOCK}'), $openMode, 'ReadWrite', 'ReadWrite, Delete'); $coordination += $c; $c.Lock(0, 1) }`,
   "  catch { if (!$waitForIdle -or ($_.Exception.GetBaseException().HResult -band 0xFFFF) -ne 33) { Answer 'unknown' }; $retry = $true; break }",
   '}',
   'if ($retry) {',
@@ -157,11 +170,12 @@ export const POWERSHELL_PROBE = [
   '  if ($sweepStdin -or $sweep.Count -gt 0) { $paths = @($sweep | ForEach-Object { Join-Path $dirs[$i] "$_.lock" }) } else { try { $paths = [IO.Directory]::GetFiles($dirs[$i]) } catch { Answer \'unknown\' } }',
   '  foreach ($path in $paths) {',
   '    if ([IO.Path]::GetFileName($path) -notmatch $pattern) { continue }',
+  '    if ($inspect -and $ids -notcontains [IO.Path]::GetFileNameWithoutExtension($path)) { continue }',
   "    try { $l = [IO.File]::Open($path, 'Open', 'ReadWrite', 'ReadWrite, Delete') }",
   "    catch [IO.FileNotFoundException] { continue } catch { Answer 'unknown' }",
   '    $free = $false',
   "    try { $l.Lock(0, 1); $l.Unlock(0, 1); $free = $true } catch { if (($_.Exception.GetBaseException().HResult -band 0xFFFF) -eq 33) { if (($i -eq 0 -or $waitForIdle -or $checkOnly) -and ($ids.Count -eq 0 -or $ids -contains [IO.Path]::GetFileNameWithoutExtension($path))) { $held = $true } } else { $l.Dispose(); Answer 'unknown' } } finally { $l.Dispose() }",
-  '    if ($free -and !$checkOnly) { try { [IO.File]::Delete($path) } catch {} }',
+  '    if ($free -and !$checkOnly -and !$inspect) { try { [IO.File]::Delete($path) } catch {} }',
   '  }',
   '}',
   'if ($waitForIdle -and $held) {',

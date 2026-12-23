@@ -1,3 +1,5 @@
+import { handoverResolvedCodexSession } from './daemon-codex-handover-route'
+import type { CodexSessionHandoverRequest } from '../../protocol/daemon-codex-handover'
 import { DaemonPtyTargetInspection } from './daemon-pty-target-inspection'
 import { terminateResolvedDaemonSession } from '../../server/daemon-fenced-termination'
 import type { PtyFencedTerminationRequest } from '../../../../shared/terminal/pty/lifecycle/pty-fenced-termination'
@@ -145,6 +147,11 @@ export class DaemonPtyRouter implements IPtyProvider {
 
   supportsFencedTermination = (id: string, requireIdle?: true): boolean =>
     this.ownerResolver.getVerifiedRoute(id)?.supportsFencedTermination?.(id, requireIdle) === true
+
+  handoverIdleCodex = (request: CodexSessionHandoverRequest) =>
+    handoverResolvedCodexSession(request, () =>
+      this.ownerResolver.resolveTermination(request.sessionId, request.expectedIncarnationId)
+    )
 
   killFenced = (request: PtyFencedTerminationRequest) =>
     terminateResolvedDaemonSession(request, () =>
@@ -296,13 +303,9 @@ export class DaemonPtyRouter implements IPtyProvider {
     return this.subscriptions.onExit(callback)
   }
 
-  ackColdRestore(sessionId: string): void {
-    this.adapterFor(sessionId).ackColdRestore(sessionId)
-  }
+  ackColdRestore = (sessionId: string): void => this.adapterFor(sessionId).ackColdRestore(sessionId)
 
-  clearTombstone(sessionId: string): void {
-    this.adapterFor(sessionId).clearTombstone(sessionId)
-  }
+  clearTombstone = (sessionId: string): void => this.adapterFor(sessionId).clearTombstone(sessionId)
 
   async reconcileOnStartup(
     validWorktreeIds: Set<string>
@@ -337,17 +340,12 @@ export class DaemonPtyRouter implements IPtyProvider {
   getCurrentAdapter = (): DaemonPtyAdapter => this.current
 
   // Preserve array identity while removing exited legacy adapters in place.
-  getLegacyAdapters(): readonly DaemonPtyAdapter[] {
-    return this.legacy
-  }
+  getLegacyAdapters = (): readonly DaemonPtyAdapter[] => this.legacy
 
-  getAllAdapters(): readonly DaemonPtyAdapter[] {
-    return this.allAdapters()
-  }
+  getAllAdapters = (): readonly DaemonPtyAdapter[] => this.allAdapters()
 
-  private adapterFor(sessionId: string): DaemonPtyAdapter {
-    return this.sessionAdapters.get(sessionId) ?? this.current
-  }
+  private adapterFor = (sessionId: string): DaemonPtyAdapter =>
+    this.sessionAdapters.get(sessionId) ?? this.current
 
   private allAdapters = (): DaemonPtyAdapter[] => [this.current, ...this.legacy]
 }

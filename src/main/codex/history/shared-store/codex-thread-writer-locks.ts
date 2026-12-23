@@ -7,13 +7,7 @@ import { spawnProcess } from '@orca/process-host'
 import { windowsPowerShellPath } from '@orca/process-host/windows-system-binary'
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
 import { DirectoryLinkError, lstatIfPresent } from '../../../filesystem/merged-directory-link'
-import {
-  COORDINATION_LOCK,
-  PERL_PROBE,
-  POWERSHELL_PROBE,
-  SH_PROBE,
-  THREAD_LOCK_NAME
-} from './codex-thread-lock-probe-scripts'
+import * as probeScripts from './codex-thread-lock-probe-scripts'
 
 export const WRITER_LOCKS = 'thread-writer-locks'
 const PROBE_TIMEOUT_MS = 10_000
@@ -55,6 +49,7 @@ export async function startCodexThreadLockProbe(
     perlPath?: string
     sweepViaStdin?: boolean
     windowsWriterProbe?: 'check' | 'wait'
+    inspect?: boolean
   } = {}
 ): Promise<LockHold | null> {
   options.signal?.throwIfAborted()
@@ -71,26 +66,29 @@ export async function startCodexThreadLockProbe(
   if (process.platform === 'win32') {
     return run({
       program: windowsPowerShellPath(),
-      args: ['-NoLogo', '-NoProfile', '-NonInteractive', '-Command', POWERSHELL_PROBE],
+      args: ['-NoLogo', '-NoProfile', '-NonInteractive', '-Command', probeScripts.POWERSHELL_PROBE],
       env: {
         ...env,
         ORCA_CODEX_THREAD_LOCKS: dirs.join('|'),
-        ORCA_CODEX_HOLD: options.windowsWriterProbe ?? (hold ? '1' : '0')
+        ORCA_CODEX_HOLD: options.windowsWriterProbe ?? (hold ? '1' : '0'),
+        ORCA_CODEX_INSPECT: options.inspect ? '1' : '0'
       },
       stdin
     })
   }
-  const args = [hold ? 'hold' : 'sweep', ...dirs]
+  const args = [options.inspect ? 'inspect' : hold ? 'hold' : 'sweep', ...dirs]
   const perl = await run({
     program: options.perlPath ?? (await perlProgram()),
-    args: ['-e', PERL_PROBE, '--', ...args],
+    args: ['-e', probeScripts.PERL_PROBE, '--', ...args],
     env,
     stdin
   })
   return perl?.answer === 'unavailable' && options.allowShellFallback !== false
-    ? run({ program: '/bin/sh', args: ['-c', SH_PROBE, 'sh', ...args], env, stdin })
+    ? run({ program: '/bin/sh', args: ['-c', probeScripts.SH_PROBE, 'sh', ...args], env, stdin })
     : perl
 }
+
+export { probeCodexThreadWriterLock } from './codex-thread-writer-lock-inspect'
 
 // A missing or unrunnable program; any other spawn error (EAGAIN, EMFILE) may pass, so stays busy.
 function isMissingProgram(error: unknown): boolean {
@@ -338,14 +336,14 @@ export async function keepsThreadLock(locks: string): Promise<boolean> {
   const names = await readdir(locks).catch((error: unknown) =>
     isDefinitiveAbsence(error) ? [] : null
   )
-  return names === null || names.some((name) => THREAD_LOCK_NAME.test(name))
+  return names === null || names.some((name) => probeScripts.THREAD_LOCK_NAME.test(name))
 }
 
 // A thread lock in both folders as different files can't merge: the account's may have been taken
 // since the sweep, and dropping either name would let a second writer lock the other.
 async function hasThreadLockConflict(accountHome: string, storeHome: string): Promise<boolean> {
   for (const name of await readdir(join(accountHome, WRITER_LOCKS)).catch(() => [])) {
-    if (name === COORDINATION_LOCK) {
+    if (name === probeScripts.COORDINATION_LOCK) {
       continue
     }
     const [mine, theirs] = await Promise.all([

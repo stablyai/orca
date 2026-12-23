@@ -3,6 +3,10 @@ import { agentRowDisplayDotState } from '../../../../../../shared/agent-row-dot-
 import { agentPaneConversationForEntry } from '@/store/slices/agent-status/conversation/agent-pane-conversation'
 import type { AgentDotState } from '@/components/agent/status/AgentStateDot'
 import type { AiVaultSession } from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
+import { getKnownExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner'
+import { normalizeRuntimePathForComparison } from '../../../../../../shared/file-access/cross-platform-path'
+import { normalizeWorkspaceSessionKeyToWorkspaceId } from '../../../../../../shared/workspace/identity/workspace-scope'
+import { toHostSessionPaneKey } from '../../../../../../shared/workspace-layout/terminal-surface-id'
 import {
   promptsMatchSession,
   resolveOriginalPaneTarget,
@@ -104,7 +108,12 @@ export function createLazyAiVaultOriginalPaneIndex(
   }
 }
 
-type PaneHint = { paneKey: string; worktreeId?: string; tabId?: string }
+type PaneHint = {
+  paneKey: string
+  worktreeId?: string
+  tabId?: string
+  providerSession?: { transcriptPath?: string } | null
+}
 
 /** Exact provider-session panes in jump priority order; prompt matches are never ownership proof. */
 function exactProviderPaneTiers(
@@ -132,29 +141,54 @@ function resolvePaneHint(
 
 export function findOriginalAiVaultSessionPaneInIndex(
   index: AiVaultOriginalPaneIndex,
-  session: AiVaultSession
+  session: Pick<AiVaultSession, 'agent' | 'sessionId' | 'title' | 'previewMessages'>,
+  identity?: {
+    executionHostId: string
+    paneKey?: string
+    workspaceId?: string
+    transcriptPath?: string
+  }
 ): AiVaultOriginalPaneTarget | null {
+  const matchesIdentity = (target: AiVaultOriginalPaneTarget): boolean =>
+    !identity ||
+    ((!identity.paneKey ||
+      toHostSessionPaneKey(target.paneKey) === toHostSessionPaneKey(identity.paneKey)) &&
+      (!identity.workspaceId ||
+        target.worktreeId === normalizeWorkspaceSessionKeyToWorkspaceId(identity.workspaceId)) &&
+      getKnownExecutionHostIdForWorktree(index.state, target.worktreeId) ===
+        identity.executionHostId)
+  const matchesTranscript = (transcriptPath: string | undefined): boolean =>
+    !identity?.transcriptPath ||
+    (Boolean(transcriptPath) &&
+      normalizeRuntimePathForComparison(transcriptPath ?? '') ===
+        normalizeRuntimePathForComparison(identity.transcriptPath))
+
   for (const panes of exactProviderPaneTiers(
     index,
     providerKey(session.agent, session.sessionId)
   )) {
     for (const pane of panes) {
+      if (!matchesTranscript(pane.providerSession?.transcriptPath)) {
+        continue
+      }
       const target = resolvePaneHint(index, pane)
-      if (target) {
+      if (target && matchesIdentity(target)) {
         return target
       }
     }
   }
 
   const promptMatchedTargets: AiVaultOriginalPaneTarget[] = []
-  for (const panes of [
-    index.liveWithoutProviderByAgent.get(session.agent) ?? [],
-    index.conversationsWithoutProviderByAgent.get(session.agent) ?? []
-  ]) {
-    for (const pane of panes) {
-      const target = promptsMatchSession(session, pane) ? resolvePaneHint(index, pane) : null
-      if (target) {
-        promptMatchedTargets.push(target)
+  if (!identity) {
+    for (const panes of [
+      index.liveWithoutProviderByAgent.get(session.agent) ?? [],
+      index.conversationsWithoutProviderByAgent.get(session.agent) ?? []
+    ]) {
+      for (const pane of panes) {
+        const target = promptsMatchSession(session, pane) ? resolvePaneHint(index, pane) : null
+        if (target) {
+          promptMatchedTargets.push(target)
+        }
       }
     }
   }

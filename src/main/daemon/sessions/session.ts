@@ -1,3 +1,4 @@
+import { assertSessionAcceptsInput } from './session-idle-handover'
 import type { PtyCellSize } from '../../../shared/terminal/pty/pty-cell-size'
 import type { PosixIdlePtyGuard } from '../../pty/process-retirement/idle-pty-teardown-refusal'
 import { createSessionInitialOutput } from './session-initial-output'
@@ -10,13 +11,7 @@ import type { TerminalShellRecoveryBarrier } from '../shell-readiness/terminal-s
 import { SessionTerminationController } from './session-termination-controller'
 import { SessionProcessInspection } from './session-process-inspection'
 import type { HandoverSessionRecord } from './session-handover-state'
-import {
-  detachSessionResourcesForHandover,
-  disposeSessionResources,
-  exportSessionHandoverRecord,
-  handleSessionSubprocessExit,
-  type SessionTeardownContext
-} from './session-exit-teardown'
+import * as t from './session-exit-teardown'
 import type { SessionOptions } from './session-options'
 import { WslShellExitMarkerScanner } from './session-wsl-shell-exit-marker'
 import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
@@ -133,6 +128,7 @@ export class Session extends SessionProcessInspection {
   }
 
   write(data: string): void {
+    assertSessionAcceptsInput(this)
     // Human input must reach rc-file readers while automatic startup commands wait for readiness.
     if (this.isAlive && !this._disposed && !this.startupIngress.answerLiveQueryReply(data)) {
       this.output.noteActivity()
@@ -157,6 +153,7 @@ export class Session extends SessionProcessInspection {
 
   /** Orca's own startup command: held by the shell-ready barrier until the shell can read it. */
   writeStartupCommand(data: string): void {
+    assertSessionAcceptsInput(this)
     if (this._state !== 'exited' && !this._disposed && !this.shellReady.tryEnqueue(data)) {
       this.writeInput(data)
     }
@@ -173,11 +170,14 @@ export class Session extends SessionProcessInspection {
   }
 
   /** Apply PTY backpressure with separate lost-resume and stream-stall protection. */
-  pauseProducer(source?: 'stream', onStall?: StreamStallHandler) {
-    const exited = this._state === 'exited' || this._disposed
-    const canPause = this.termination.streamPauseAnswer(this.hasAttachedClients)
-    return exited ? 'exited' : this.producerPause.pause(source, canPause, onStall)
-  }
+  pauseProducer = (source?: 'stream', onStall?: StreamStallHandler) =>
+    this._state === 'exited' || this._disposed
+      ? ('exited' as const)
+      : this.producerPause.pause(
+          source,
+          this.termination.streamPauseAnswer(this.hasAttachedClients),
+          onStall
+        )
 
   resumeProducer = (source?: 'stream'): void => this.producerPause.resumeClient(source)
   setHandoverPaused = (paused: boolean): void => this.producerPause.setHandoverPaused(paused)
@@ -189,6 +189,7 @@ export class Session extends SessionProcessInspection {
   signal = (sig: string): void => this.termination.signal(sig)
 
   attachClient(client: Omit<AttachedClient, 'token'>): symbol {
+    assertSessionAcceptsInput(this)
     const firstViewer = !this.output.hasAttachedClients
     const token = this.output.attachClient(client)
     this.producerPause.noteViewerAttached(firstViewer)
@@ -232,6 +233,7 @@ export class Session extends SessionProcessInspection {
         )
   getCwd = (): string | null => this.output.getCwd()
   getEmulatorDiagnostics = () => this.output.getEmulatorDiagnostics()
+  confirmShellForeground = (): Promise<boolean> => this.recoveryBarrier.confirmOwnerSettled()
   settleShellOwnershipConfirmation = async (): Promise<void> => {
     await this.recoveryBarrier.awaitProofSettled()
     await this.output.flushParsedWrites()
@@ -254,7 +256,7 @@ export class Session extends SessionProcessInspection {
     return held
   }
 
-  private teardownContext(): SessionTeardownContext {
+  private teardownContext(): t.SessionTeardownContext {
     return {
       incarnationId: this.incarnationId,
       getState: () => this._state,
@@ -275,15 +277,13 @@ export class Session extends SessionProcessInspection {
     }
   }
 
-  dispose = (): void => disposeSessionResources(this.teardownContext())
+  dispose = (): void => t.disposeSessionResources(this.teardownContext())
   disposeSubprocess(): void {
     this.#teardownSubprocess()
     this._state = 'exited'
   }
-  async forceKillAndDisposeSubprocess(): Promise<void> {
-    await this.forceKillAndWaitForExit()
-    this.dispose()
-  }
+  forceKillAndDisposeSubprocess = (): Promise<void> =>
+    this.forceKillAndWaitForExit().then(() => this.dispose())
 
   #teardownSubprocess(): void {
     if (this._disposed) {
@@ -305,12 +305,11 @@ export class Session extends SessionProcessInspection {
     this.recoveryBarrier.flushPending()
   }
 
-  private handleSubprocessExit(code: number, cause?: TerminalExitCause): void {
-    handleSessionSubprocessExit(this.teardownContext(), code, cause)
-  }
+  private handleSubprocessExit = (code: number, cause?: TerminalExitCause): void =>
+    t.handleSessionSubprocessExit(this.teardownContext(), code, cause)
 
   exportHandoverRecord = (): Promise<HandoverSessionRecord | null> =>
-    exportSessionHandoverRecord(this, this.subprocess.rustPtyMeta, this._disposed, this.output)
+    t.exportSessionHandoverRecord(this, this.subprocess.rustPtyMeta, this._disposed, this.output)
 
   detachForHandover = (): void => {
     this.focusReport.finishGain()
@@ -318,7 +317,7 @@ export class Session extends SessionProcessInspection {
       return
     }
     this._disposed = true
-    detachSessionResourcesForHandover({
+    t.detachSessionResourcesForHandover({
       markDisposed: () => {},
       ...this.teardownContext(),
       detachSubprocess: () => this.subprocess.detachWithoutKilling?.()

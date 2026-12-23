@@ -1,8 +1,4 @@
-import {
-  notifyAiVaultSessionNoContinuationContext,
-  notifyAiVaultSessionPreparationFailure,
-  resolveAiVaultSessionLaunchTargetOrNotify
-} from './ai-vault-session-launch-feedback'
+import * as feedback from './ai-vault-session-launch-feedback'
 import { copyClipboardText } from '@/lib/clipboard/copy-clipboard-text'
 import { useCallback, useContext, useRef, useState } from 'react'
 import { toast } from 'sonner'
@@ -13,11 +9,7 @@ import {
 } from '@/lib/agent-session/resume/history/ai-vault-resume-command'
 import { launchAiVaultSessionAndReveal } from '@/lib/agent-session/resume/history/launch-ai-vault-session-and-reveal'
 import { useAppStore } from '@/store/index'
-import {
-  dropDeletedRemoteResumeCwd,
-  prepareAiVaultSessionForResume,
-  prepareAiVaultSessionForTerminalResume
-} from '@/lib/agent-session/resume/history/ai-vault-session-resume-preparation'
+import * as resumePrep from '@/lib/agent-session/resume/history/ai-vault-session-resume-preparation'
 import { translate } from '@/i18n/i18n'
 import { describeAiVaultCliForkFailure, launchAiVaultCliFork } from './ai-vault-session-cli-fork'
 import { loadDatabaseAiVaultSessionContinuation } from './ai-vault-session-continuation'
@@ -28,6 +20,8 @@ import { adoptsCliConversations } from '../../../../../../shared/agent-session/v
 
 import { createNonSecureContextUuid } from '../../../../../../shared/identifiers/non-secure-context-uuid'
 import { describeAiVaultResumeFailure } from '@/lib/agent-session/resume/history/ai-vault-resume-refusal'
+import { revealExistingCodexResumePane } from '@/lib/agent-session/resume/history/codex-session-resume-navigation'
+import { codexSessionResumeOwnershipFromError } from '../../../../../../shared/agent-session/lifecycle/codex-session-resume-ownership'
 import { resumeAiVaultSessionInNewChat } from './ai-vault-session-resume-in-chat-launch'
 import { resolveAiVaultTargetWorkspacePath } from './ai-vault-session-launch-target'
 import type {
@@ -93,10 +87,10 @@ export function useAiVaultSessionLaunchActions({
       }
       let command: string
       try {
-        const preparedSession = await prepareAiVaultSessionForResume(session)
+        const preparedSession = await resumePrep.prepareAiVaultSessionForResume(session)
         command = buildResumeCommand(preparedSession, worktreeId)
       } catch (error) {
-        notifyAiVaultSessionPreparationFailure(error, session.agent)
+        feedback.notifyAiVaultSessionPreparationFailure(error, session.agent)
         return
       }
       await copyClipboardText({
@@ -120,9 +114,10 @@ export function useAiVaultSessionLaunchActions({
       session: AiVaultSession,
       targetWorktreeId: string | undefined,
       prepareStartup: (worktreeId: string) => Promise<AiVaultTerminalLaunchStartup>,
-      describeFailure: (message: string) => string = (message) => message
+      describeFailure: (message: string) => string = (message) => message,
+      resume?: { retry: () => void }
     ): void => {
-      const targetId = resolveAiVaultSessionLaunchTargetOrNotify({
+      const targetId = feedback.resolveAiVaultSessionLaunchTargetOrNotify({
         sessionFilePath: session.filePath,
         sessionExecutionHostId: session.executionHostId,
         activeWorktreeId: activeWorktreeId ?? activeWorktree?.id ?? null,
@@ -145,32 +140,52 @@ export function useAiVaultSessionLaunchActions({
       }
       pending?.add(key)
       void prepareStartup(targetId.worktreeId)
-        .then((startup) =>
-          launchAiVaultSessionAndReveal(
+        .then((startup) => {
+          if (resume && revealExistingCodexResumePane(session)) {
+            return null
+          }
+          return launchAiVaultSessionAndReveal(
             { agent: session.agent, worktreeId: targetId.worktreeId, ...startup },
             describeFailure
           )
-        )
-        .catch((error: unknown) =>
-          notifyAiVaultSessionPreparationFailure(error, session.agent, describeFailure)
-        )
+        })
+        .catch((error: unknown) => {
+          const ownership = codexSessionResumeOwnershipFromError(error)
+          if (
+            resume &&
+            ownership?.kind === 'existing' &&
+            revealExistingCodexResumePane(session, ownership.owner)
+          ) {
+            return
+          }
+          feedback.notifyAiVaultSessionPreparationFailure(
+            error,
+            session.agent,
+            describeFailure,
+            ownership ? resume?.retry : undefined
+          )
+        })
         .finally(() => pending?.delete(key))
     },
     [activeWorktree?.id, activeWorktreeId, targetState]
   )
 
   const handleResume = useCallback(
-    (session: AiVaultSession, targetWorktreeId?: string): void => {
+    function resumeSession(session: AiVaultSession, targetWorktreeId?: string): void {
       if (session.structuredSession) {
         void activateAiVaultStructuredSession(session)
+        return
+      }
+      if (revealExistingCodexResumePane(session)) {
         return
       }
       launchInTerminal(
         session,
         targetWorktreeId,
         (worktreeId) =>
-          prepareAiVaultSessionForTerminalResume(session)
-            .then(dropDeletedRemoteResumeCwd)
+          resumePrep
+            .prepareAiVaultSessionForTerminalResume(session)
+            .then(resumePrep.dropDeletedRemoteResumeCwd)
             .then((preparedSession): AiVaultTerminalLaunchStartup => ({
               ...buildResumeStartup(preparedSession, worktreeId),
               aiVaultTitle: {
@@ -178,7 +193,8 @@ export function useAiVaultSessionLaunchActions({
                 ...(session.titleKind ? { kind: session.titleKind } : {})
               }
             })),
-        (message) => describeAiVaultResumeFailure(new Error(message), session.agent)
+        (message) => describeAiVaultResumeFailure(new Error(message), session.agent),
+        { retry: () => resumeSession(session, targetWorktreeId) }
       )
     },
     [buildResumeStartup, launchInTerminal]
@@ -187,7 +203,7 @@ export function useAiVaultSessionLaunchActions({
   // Native chat keeps the conversation it owns; the terminal gets a copy (see the fork builder).
   const handleResumeInNewCli = useCallback(
     (session: AiVaultSession, targetWorktreeId: string): void => {
-      const targetId = resolveAiVaultSessionLaunchTargetOrNotify({
+      const targetId = feedback.resolveAiVaultSessionLaunchTargetOrNotify({
         sessionFilePath: session.filePath,
         sessionExecutionHostId: session.executionHostId,
         activeWorktreeId: activeWorktreeId ?? activeWorktree?.id ?? null,
@@ -199,7 +215,7 @@ export function useAiVaultSessionLaunchActions({
       }
       void launchAiVaultCliFork({ session, worktreeId: targetId.worktreeId, confirm }).catch(
         (error: unknown) =>
-          notifyAiVaultSessionPreparationFailure(
+          feedback.notifyAiVaultSessionPreparationFailure(
             error,
             session.agent,
             describeAiVaultCliForkFailure
@@ -216,12 +232,7 @@ export function useAiVaultSessionLaunchActions({
       }
       const worktreeId = targetWorktreeId ?? activeWorktreeId ?? activeWorktree?.id ?? null
       if (!worktreeId) {
-        toast.error(
-          translate(
-            'auto.components.right.sidebar.AiVaultPanel.openWorkspaceBeforeResuming',
-            'Open a workspace before resuming a session.'
-          )
-        )
+        notifyOpenWorkspaceBeforeResuming()
         return
       }
       void resumeAiVaultSessionInNewChat(
@@ -236,7 +247,7 @@ export function useAiVaultSessionLaunchActions({
 
   const handleContinueInNewSession = useCallback(
     (session: AiVaultSession, targetWorktreeId: string): void => {
-      const targetId = resolveAiVaultSessionLaunchTargetOrNotify({
+      const targetId = feedback.resolveAiVaultSessionLaunchTargetOrNotify({
         sessionFilePath: session.filePath,
         sessionExecutionHostId: session.executionHostId,
         activeWorktreeId: activeWorktreeId ?? activeWorktree?.id ?? null,
@@ -252,12 +263,7 @@ export function useAiVaultSessionLaunchActions({
         targetId.worktreeId
       )
       if (!targetWorkspacePath) {
-        toast.error(
-          translate(
-            'auto.components.right.sidebar.AiVaultPanel.openWorkspaceBeforeResuming',
-            'Open a workspace before resuming a session.'
-          )
-        )
+        notifyOpenWorkspaceBeforeResuming()
         return
       }
       const target = { session, targetWorktreeId: targetId.worktreeId, targetWorkspacePath }
@@ -272,12 +278,10 @@ export function useAiVaultSessionLaunchActions({
         if (continuationAttempt.current !== attempt) {
           return
         }
-        if (request) {
-          setContinuation({ request })
-          return
+        setContinuation(request ? { request } : null)
+        if (!request) {
+          feedback.notifyAiVaultSessionNoContinuationContext()
         }
-        setContinuation(null)
-        notifyAiVaultSessionNoContinuationContext()
       })
     },
     [activeWorktree?.id, activeWorktreeId, targetState]
@@ -301,4 +305,13 @@ export function useAiVaultSessionLaunchActions({
     continuationRequest: continuation?.request ?? null,
     handleContinuationDialogOpenChange
   }
+}
+
+function notifyOpenWorkspaceBeforeResuming(): void {
+  toast.error(
+    translate(
+      'auto.components.right.sidebar.AiVaultPanel.openWorkspaceBeforeResuming',
+      'Open a workspace before resuming a session.'
+    )
+  )
 }

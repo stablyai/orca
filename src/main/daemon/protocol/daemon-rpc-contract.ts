@@ -1,3 +1,7 @@
+import type {
+  CodexSessionHandoverIdentity,
+  CodexSessionHandoverRequest
+} from './daemon-codex-handover'
 import type { PtyCellSize } from '../../../shared/terminal/pty/pty-cell-size'
 import type { HostedProviderRequest } from './daemon-provider-process-protocol'
 import type { ProviderRelayRequest } from './daemon-provider-relay-protocol'
@@ -52,6 +56,7 @@ export type CreateOrAttachRequest = {
     /** Optional; an old daemon ignores it. */
     startupNotice?: string
     startupCommandDelivery?: StartupCommandDelivery
+    codexSessionIdentity?: CodexSessionHandoverIdentity
     launchAgent?: TuiAgent
     /** Canonical agent-command classification from main so `orca-terminal-host` enforces exact root-cwd parity. */
     isRecognizedAgentLaunch?: boolean
@@ -258,6 +263,7 @@ export type TakePendingOutputResult = {
 }
 
 export type DaemonRequest =
+  | { id: string; type: 'handoverIdleCodex'; payload: CodexSessionHandoverRequest }
   | HostedProviderRequest
   | ProviderRelayRequest
   | ToolRelayFrontRequest

@@ -26,6 +26,7 @@ import type { SessionOptionValue } from '../../../../shared/native-chat/input/na
 import { readLaunchSessionOptions } from '../../../../shared/agent-launch/startup/launch-session-options'
 
 export type PtyIpcSpawnState = {
+  codexSessionIdentity?: PtySpawnOptions['codexSessionIdentity']
   deps: PtySpawnIpcDeps
   args: PtySpawnIpcArgs
   spawnTiming: PtySpawnTiming

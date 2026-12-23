@@ -47,6 +47,7 @@ type OrcadAccountServices = {
       OrcaRuntimeService,
       | 'setAccountServices'
       | 'setCommitMessageAgentEnvironmentResolvers'
+      | 'inspectCodexSessionResume'
       | 'getAutomaticSwitchRuntime'
     >
   ) => void
@@ -70,6 +71,7 @@ export function createOrcadAccountServices(args: {
     return null
   }
   const { store, clientCodexHomes } = args
+  let inspectOwnership: OrcaRuntimeService['inspectCodexSessionResume'] | undefined
   const services = createProviderAccountServices(store, {
     setClaudeStatusLineListener: args.setClaudeStatusLineListener
   })
@@ -141,12 +143,15 @@ export function createOrcadAccountServices(args: {
       prepareAiVaultSessionResume: (resumeArgs) =>
         prepareCodexAiVaultSessionResume(resumeArgs, {
           runtimeHome: codexRuntimeHome,
+          inspectOwnership: (request) =>
+            inspectOwnership?.(request) ?? Promise.resolve({ kind: 'blocked', reason: 'unknown' }),
           systemCodexHomePath: resolveHostCodexSessionSourceHome(store.getSettings()),
           preparePinnedLaunchHome: (home) => resumeLaunch.prepareCodexPinnedLaunchHome(home)
         })
     },
     listCodexSessionHomes: () => codexRuntimeHome.getHostCodexHomePathsForSessionDiscovery(),
     attachToRuntime: (runtime) => {
+      inspectOwnership = runtime.inspectCodexSessionResume.bind(runtime)
       attachedRuntime = runtime
       runtime.setAccountServices({
         claudeAccounts: services.claudeAccounts,

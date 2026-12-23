@@ -25,6 +25,7 @@ import { readIpcErrorMessage } from '../../../../runtime/errors/ipc-error'
 import type { AiVaultResumeCommandSession } from '../../../../../../shared/ai-vault/resume/ai-vault-resume-startup'
 import { agentForksThroughChat } from '../../../../../../shared/agent-launch/startup/agent-resume-argv'
 import { translate } from '@/i18n/i18n'
+import { CodexSessionResumeOwnershipError } from '../../../../../../shared/agent-session/lifecycle/codex-session-resume-ownership'
 
 export function prepareAiVaultSessionForResume(session: AiVaultSession): Promise<AiVaultSession> {
   return session.structuredSession || !aiVaultSessionNeedsResumePreparation(session)
@@ -48,10 +49,14 @@ export async function prepareAiVaultTerminalResumeRequest(
   args: AiVaultPrepareSessionResumeArgs
 ): Promise<AiVaultPrepareSessionResumeResult> {
   try {
-    return aiVaultTerminalResumeResult(
+    const result = aiVaultTerminalResumeResult(
       args,
       await prepareAiVaultSessionResumeRequest(aiVaultTerminalResumeRequest(args))
     )
+    if (result.ownership && result.ownership.kind !== 'ready') {
+      throw new CodexSessionResumeOwnershipError(result.ownership)
+    }
+    return result
   } catch (error) {
     if (
       !args.fork &&

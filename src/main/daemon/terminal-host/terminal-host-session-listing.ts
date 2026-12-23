@@ -1,3 +1,4 @@
+import { codexSessionHandoverIdentity } from './terminal-host-codex-handover'
 import type { ClaimedAgentPtyOwnerRegistry } from '../../../shared/agent-session/lifecycle/leases/claimed-agent-pty-owner'
 import type { Session } from '../sessions/session'
 import type { SessionInfo } from '../protocol/daemon-session-info'
@@ -68,7 +69,10 @@ export function listLiveTerminalHostSessions(
               : {})
           }
         : {}),
-      agentSessionOwners: agentSessionOwners.listForPty(session.sessionId)
+      agentSessionOwners: agentSessionOwners.listForPty(session.sessionId),
+      ...(codexSessionHandoverIdentity(session)
+        ? { codexSessionIdentity: codexSessionHandoverIdentity(session) }
+        : {})
     })
   }
   return result

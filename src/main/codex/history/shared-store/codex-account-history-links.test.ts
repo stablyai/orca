@@ -19,6 +19,7 @@ import { zstdCompressSync } from 'node:zlib'
 import { spawnProcess } from '@orca/process-host'
 import { afterEach, describe, expect, it } from 'vitest'
 import { shareCodexAccountHistory, unshareCodexAccountHistory } from './codex-account-history-links'
+import { probeCodexThreadWriterLock } from './codex-thread-writer-locks'
 
 const ROLLOUT = 'rollout-2026-11-14T10-00-00-0199a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b.jsonl'
 const OTHER = 'rollout-2026-11-14T11-00-00-0199a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5c.jsonl'
@@ -87,6 +88,44 @@ afterEach(() => {
   for (const root of roots.splice(0)) {
     rmSync(root, { recursive: true, force: true })
   }
+})
+
+describe('Codex resume writer inspection', () => {
+  it('reports the target writer without deleting free or unrelated lock files', async () => {
+    const { account } = fixture()
+    const locks = join(account, 'thread-writer-locks')
+    const thread = '0199a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b'
+    const other = '0199a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5c'
+    mkdirSync(locks)
+    writeFileSync(join(locks, '.coordination.lock'), '')
+    writeFileSync(join(locks, `${thread}.lock`), 'target')
+    writeFileSync(join(locks, `${other}.lock`), 'other')
+    const release = await holdThreadLock(join(locks, `${thread}.lock`))
+    try {
+      expect(await probeCodexThreadWriterLock(account, thread)).toBe('held')
+      expect(await probeCodexThreadWriterLock(account, other)).toBe('idle')
+      expect(readFileSync(join(locks, `${thread}.lock`), 'utf8')).toBe('target')
+      expect(readFileSync(join(locks, `${other}.lock`), 'utf8')).toBe('other')
+    } finally {
+      await release()
+    }
+    expect(await probeCodexThreadWriterLock(account, thread)).toBe('idle')
+    expect(readFileSync(join(locks, `${thread}.lock`), 'utf8')).toBe('target')
+  })
+
+  it('refuses an in-progress writer before it publishes its thread lock', async () => {
+    const { account } = fixture()
+    const locks = join(account, 'thread-writer-locks')
+    mkdirSync(locks)
+    const release = await holdThreadLock(join(locks, '.coordination.lock'))
+    try {
+      expect(
+        await probeCodexThreadWriterLock(account, '0199a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b')
+      ).toBe('unknown')
+    } finally {
+      await release()
+    }
+  })
 })
 
 describe('shareCodexAccountHistory', () => {

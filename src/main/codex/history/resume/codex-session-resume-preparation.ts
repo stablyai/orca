@@ -32,6 +32,7 @@ export async function prepareCodexSessionResume(args: {
   }
   return {
     outcome: 'resume',
+    transcriptPath: provenance.transcriptPath,
     codexHomePath: await args.resolveVerifiedResumeHome({
       homePath: provenance.homePath,
       transcriptPath: provenance.transcriptPath

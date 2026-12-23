@@ -15,10 +15,9 @@ import {
   awaitWslAgentPluginGuestReadiness,
   loadWslHookRelayManager
 } from '../../../agent-hooks/wsl-relay/lazy-wsl-hook-relay'
-import type { CodexSessionResumePreparation } from '../../../codex/history/resume/codex-session-resume-home'
 import type { CodexAccountSelectionTarget } from '../../../../shared/agent-accounts/codex/codex-selection-lane'
 import { isSafePtySessionId } from '../../../daemon/sessions/pty-session-id'
-import type { IPtyProvider } from '../../../providers/pty/provider-contract'
+import type { IPtyProvider, PtySpawnOptions } from '../../../providers/pty/provider-contract'
 import { stampWslOrchestrationCompatibilityHost } from '../../../pty/shell-startup/wsl-orca-env'
 import { getRuntimeSourceStamp } from '../../../runtime/hosts/platform-probe/host-descriptor'
 import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
@@ -35,34 +34,19 @@ import {
 } from './codex-home'
 import {
   bindCodexResumeDispatchValidator,
+  resolveCodexSessionIdentity,
   shouldSkipCodexResumePrep,
   type CodexResumeLaunch,
-  type PrepareCodexResumeHomeArgs,
-  type PreparedCodexResumeHome
+  type PtySpawnCodexResumeDeps
 } from './codex-resume'
+export type { PtySpawnCodexResumeDeps } from './codex-resume'
 import { inheritOmpLaunchEnvironment } from './omp-launch-environment'
 import { createPtyHostBaseEnv, promoteAgentTeamsShimPath } from './path'
 import type { GetSelectedCodexHomePath } from './types'
 import { clearProviderPtyState } from '../provider/state-cleanup'
 
-export type PtySpawnCodexResumeDeps = {
-  prepareCodexResumeHome: (args: PrepareCodexResumeHomeArgs) => PreparedCodexResumeHome | null
-  resolveCodexResumeLaunch: (
-    command: string | undefined,
-    prepared: PreparedCodexResumeHome
-  ) => Promise<CodexResumeLaunch>
-  noCodexResumeLaunch: (command: string | undefined) => CodexResumeLaunch
-  reconcileSharedRuntimeResumeHome: (
-    resumeHome: Extract<CodexSessionResumePreparation, { outcome: 'resume' }>,
-    resolveCurrent: () => string | null | Promise<string | null>
-  ) => Promise<string>
-  stripSequencedStartupResumeArgv: <T extends Record<string, string> | undefined>(
-    env: T,
-    launch: CodexResumeLaunch
-  ) => T
-}
-
 export type PtySpawnHostEnv = {
+  codexSessionIdentity?: PtySpawnOptions['codexSessionIdentity']
   codexResumeLaunch: CodexResumeLaunch
   launchCommand: string | undefined
   /** Environment before host injection; window commits report this snapshot. */
@@ -204,7 +188,14 @@ async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<
   const skipCodexHomeEnv = args.isDaemonHostSpawn && isWsl && !selectedCodexHomePath
   const hooks = ptyHookSettings(args.isDaemonHostSpawn ? deps.getSettings : undefined, isWsl)
   const ptySettings = hooks.settings
+  const codexSessionIdentity = resolveCodexSessionIdentity(
+    codexResumeHome,
+    codexResumeLaunch.providerSession,
+    selectedCodexHomePath,
+    target
+  )
   const hostEnv: PtySpawnHostEnv = {
+    ...(codexSessionIdentity ? { codexSessionIdentity } : {}),
     codexResumeLaunch,
     launchCommand,
     baseEnv,

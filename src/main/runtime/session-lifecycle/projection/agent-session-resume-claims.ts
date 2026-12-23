@@ -46,6 +46,18 @@ export class AgentSessionResumeClaims {
     }
   ) {}
 
+  owner(session: ResumedAgentSession): AgentSessionResumeHold | null {
+    const held = this.find(session)
+    return held
+      ? {
+          agent: held.agent,
+          providerSession: held.providerSession,
+          paneKey: held.paneKey,
+          claimedAt: held.claimedAt
+        }
+      : null
+  }
+
   isHeld(session: ResumedAgentSession): boolean {
     return !!this.find(session, false)
   }

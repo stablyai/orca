@@ -31,10 +31,14 @@ export function notifyAiVaultSessionNoContinuationContext(): void {
 export function notifyAiVaultSessionPreparationFailure(
   error: unknown,
   agent: AiVaultAgent,
-  describeFailure: (message: string) => string = (message) => message
+  describeFailure: (message: string) => string = (message) => message,
+  retry?: () => void
 ): void {
   const described = error instanceof Error ? new Error(describeFailure(error.message)) : error
-  toast.error(describeAiVaultResumeFailure(described, agent))
+  toast.error(
+    describeAiVaultResumeFailure(described, agent),
+    retry ? { action: { label: translate('common.retry', 'Retry'), onClick: retry } } : undefined
+  )
 }
 
 export function resolveAiVaultSessionLaunchTargetOrNotify(

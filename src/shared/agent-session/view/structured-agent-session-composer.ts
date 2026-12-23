@@ -7,6 +7,7 @@ import type {
   SessionOptionValue
 } from '../../native-chat/input/native-chat-session-options'
 import type { SlashCommandSuggestion } from '../../native-chat/input/commands/native-chat-slash-commands'
+import { getHostClaimedNativeChatCommands } from '../../native-chat/input/commands/native-chat-agent-profiles'
 import {
   CONVERSATION_COMMANDS,
   NEW_COMMAND_AGENTS,
@@ -101,8 +102,12 @@ function isAgentOwnedCompact(
   )
 }
 
-function structuredRecognizedCommands(): readonly SlashCommandSuggestion[] {
-  return [...STRUCTURED_AGENT_SESSION_SLASH_COMMANDS, ...CONVERSATION_COMMANDS]
+function structuredRecognizedCommands(agent?: AgentType): readonly SlashCommandSuggestion[] {
+  return [
+    ...STRUCTURED_AGENT_SESSION_SLASH_COMMANDS,
+    ...CONVERSATION_COMMANDS,
+    ...(agent === 'codex' ? getHostClaimedNativeChatCommands(agent) : [])
+  ]
 }
 
 /** Whether the chat host, rather than the agent, owns this command. Callers also
@@ -115,7 +120,7 @@ export function isStructuredAgentSessionComposerCommand(
 ): boolean {
   const command = commandParts(text, agent)
   return Boolean(
-    (command && structuredRecognizedCommands().some((entry) => entry.name === command.name)) ||
+    (command && structuredRecognizedCommands(agent).some((entry) => entry.name === command.name)) ||
     (agentSessionInteractionCommand(agent ?? '', text) !== null &&
       snapshot.some((entry) => entry.id === 'interactionMode'))
   )
@@ -148,7 +153,7 @@ export function prepareStructuredAgentSessionComposerCommand(
   agent: AgentType,
   _reported?: readonly AgentSessionSlashCommand[]
 ): (text: string) => boolean {
-  const names = new Set(structuredRecognizedCommands().map((entry) => entry.name))
+  const names = new Set(structuredRecognizedCommands(agent).map((entry) => entry.name))
   return (text) => {
     const command = commandParts(text, agent)
     return command !== null && names.has(command.name)
@@ -211,11 +216,14 @@ export function isBareStructuredAgentSessionClearCommand(text: string, agent?: A
   return command?.name === 'clear' && command.argument === ''
 }
 
-function unavailable(name: string): StructuredAgentSessionCommandOutcome {
+function unavailable(name: string, agent?: AgentType): StructuredAgentSessionCommandOutcome {
   return {
     handled: true,
-    accepted: true,
-    ...structuredComposerFailure('commandUnavailable', { name })
+    accepted: false,
+    ...structuredComposerFailure(
+      agent === 'codex' ? 'commandRequiresTerminal' : 'commandUnavailable',
+      { name }
+    )
   }
 }
 
@@ -293,7 +301,7 @@ export async function dispatchStructuredAgentSessionComposerCommand(
     }
   }
   if (command.name !== 'model' && command.name !== 'effort') {
-    return unavailable(command.name)
+    return unavailable(command.name, controller.agent)
   }
   const descriptor = controller.snapshot.find((entry) => entry.id === command.name)
   if (!command.argument) {

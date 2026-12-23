@@ -22,6 +22,7 @@ export type CodexSessionResumePreparation =
   | {
       outcome: 'resume'
       codexHomePath: string
+      transcriptPath?: string
       reconcileSharedRuntimeAuth?: boolean
       windowsRestartKeptOldAccount?: boolean
       /** Synchronous pre-dispatch check verifying selection and owner eligibility on fresh dispatch. */
