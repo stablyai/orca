@@ -27,6 +27,11 @@ export function resolveDeclarationNode(captureNode: Node): Node {
   if (scopeOwner?.type === 'class' || scopeOwner?.type === 'module') {
     current = scopeOwner
   }
+  // TypeScript dotted namespaces/modules (`namespace A.B`) name their final segment via a `nested_identifier`.
+  const namespaceOwner = current.type === 'nested_identifier' ? current.parent : null
+  if (namespaceOwner?.type === 'internal_module' || namespaceOwner?.type === 'module') {
+    current = namespaceOwner
+  }
   // Ruby `attr_accessor :name` lists its symbols inside the macro call's `argument_list`.
   if (current.type === 'argument_list' && current.parent?.type === 'call') {
     current = current.parent
@@ -166,6 +171,7 @@ export function classifyDocumentSymbolKind(declNode: Node): DocumentSymbolKindNa
   }
   if (
     parentType === 'delegate_declaration' ||
+    parentType === 'associated_type' ||
     parentType === 'concept_definition' ||
     /type_|alias/.test(parentType)
   ) {
