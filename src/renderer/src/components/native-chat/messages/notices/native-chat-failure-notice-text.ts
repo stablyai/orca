@@ -12,6 +12,8 @@ import { sayAgentSessionFailureTranslated } from './agent-session-failure-words-
 
 const REWORDABLE_FAILURE_KINDS: ReadonlySet<AgentSessionFailureFact['kind']> = new Set([
   'notSignedIn',
+  'antigravityAuthUnreachable',
+  'autoPermissionUnavailable',
   'savedConversationMissing',
   'claudeBackgroundSessionOwned',
   'pluginInputRequired',
@@ -19,7 +21,9 @@ const REWORDABLE_FAILURE_KINDS: ReadonlySet<AgentSessionFailureFact['kind']> = n
   'providerUnavailable',
   'providerSafetyStopped',
   'providerResponseFailed',
-  'sessionRestoredWithHistory'
+  'permissionCheckUnavailable',
+  'sessionRestoredWithHistory',
+  'sessionReplacedForMcpServers'
 ])
 
 const FAILURE_SURFACES = ['row', 'rejection'] as const

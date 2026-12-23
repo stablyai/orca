@@ -43,6 +43,7 @@ export type WorktreeCardHoverContentProps = Omit<
   detailsHoverControl: WorktreeCardDetailsHoverControl
   showIdentityHeader: boolean
   showAttachmentCollection: boolean
+  linkedItemsFilter?: 'reviews' | 'tasks'
   onWorkspaceTitleEditingChange: (editing: boolean) => void
 }
 
@@ -60,6 +61,8 @@ export function WorktreeCardHoverContent({
   bot,
   branchName,
   workspaceTitle,
+  identityNotes,
+  renameFrom,
   identityOrder = 'workspace-first',
   workspaceTitleRenameDisabled = false,
   autoNameFailure,
@@ -77,7 +80,8 @@ export function WorktreeCardHoverContent({
   onOpenAutomationRun,
   detailsHoverControl,
   showIdentityHeader,
-  showAttachmentCollection
+  showAttachmentCollection,
+  linkedItemsFilter
 }: WorktreeCardHoverContentProps): React.JSX.Element {
   const t = useTranslate()
   const { reviewMenuOpen, handleIssueMenuOpenChange, handleReviewMenuOpenChange, closeHover } =
@@ -114,12 +118,15 @@ export function WorktreeCardHoverContent({
         onClick={(event) => event.stopPropagation()}
         onDoubleClick={(event) => event.stopPropagation()}
         onAuxClickCapture={onAuxClickCapture}
+        onWheel={(event) => event.stopPropagation()}
       >
         <SelectedTextCopyMenu className="space-y-3">
           {showIdentityHeader && (
             <WorktreeCardHoverIdentityHeader
               branchName={branchName}
               workspaceTitle={workspaceTitle}
+              identityNotes={identityNotes}
+              renameFrom={renameFrom}
               identityOrder={identityOrder}
               workspaceTitleRenameDisabled={workspaceTitleRenameDisabled}
               onRenameWorkspaceTitle={onRenameWorkspaceTitle}
@@ -165,6 +172,7 @@ export function WorktreeCardHoverContent({
             linearIssue={linearIssue}
             jiraIssue={jiraIssue}
             showItems={showAttachmentCollection}
+            filter={linkedItemsFilter}
             onManage={onManageLinks ? dismissAndRun(onManageLinks) : undefined}
             onOpen={onOpenLink}
             taskMenu={{ actions: taskActions, onOpenChange: handleIssueMenuOpenChange }}
@@ -174,8 +182,11 @@ export function WorktreeCardHoverContent({
                 review={live}
                 onOpenChange={handleReviewMenuOpenChange}
                 onOpenInOrca={onOpenReviewInOrca}
+                // An unstored live row can only be hidden by GitHub's suppression; others have no link to drop.
                 onUnlink={
-                  onUnlinkReview && storedItem ? () => onUnlinkReview(storedItem) : undefined
+                  onUnlinkReview && (storedItem || live?.provider === 'github')
+                    ? () => onUnlinkReview(storedItem)
+                    : undefined
                 }
                 closeHover={closeHover}
               />

@@ -8,6 +8,7 @@ import {
   RTL_LETTER_PATTERN,
   type TextDirection
 } from '../../../../shared/text/first-strong-text-direction'
+import { orderedListWideNumberIndent } from './markdown-ordered-list-indent'
 
 const URL_OR_PATH_PATTERN = /^(?:https?:\/\/|file:\/\/|\/|\.\.?\/|[A-Za-z]:\\)/i
 
@@ -98,6 +99,9 @@ function collectProseText(
   budget: number
 ): number {
   for (const child of node.children) {
+    if (budget <= 0) {
+      return 0
+    }
     if (child.type === 'text') {
       if (child.value.length >= budget) {
         parts.push(child.value.slice(0, budget))
@@ -106,9 +110,12 @@ function collectProseText(
       if (child.value) {
         parts.push(child.value)
         budget -= child.value.length
+      } else {
+        budget -= 1
       }
       continue
     }
+    budget -= 1
     if (child.type !== 'element') {
       continue
     }
@@ -130,6 +137,7 @@ function collectProseText(
     }
     if (parts.length > before && BLOCK_SEPARATOR_TAGS.has(child.tagName)) {
       parts.push(' ')
+      budget -= 1
     }
   }
   return budget
@@ -141,6 +149,10 @@ export function markdownNodeDirection(
 ): TextDirection | undefined {
   if (!node) {
     return undefined
+  }
+  const only = node.children.length === 1 ? node.children[0] : undefined
+  if (only?.type === 'text') {
+    return detectMarkdownTextDirection(only.value.slice(0, DIRECTION_SAMPLE_CHARS))
   }
   const parts: string[] = []
   collectProseText(node, parts, options?.skipNestedLists === true, DIRECTION_SAMPLE_CHARS)
@@ -309,8 +321,14 @@ export function MarkdownList({
       {children}
     </MarkdownListDirectionContext.Provider>
   )
+  const wideNumberIndent = tag === 'ol' ? orderedListWideNumberIndent(node) : undefined
   return tag === 'ol' ? (
-    <ol start={start} dir={dir} className={className}>
+    <ol
+      start={start}
+      dir={dir}
+      className={className}
+      style={wideNumberIndent ? { paddingInlineStart: wideNumberIndent } : undefined}
+    >
       {content}
     </ol>
   ) : (

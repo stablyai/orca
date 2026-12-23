@@ -3,17 +3,26 @@ export const POWERSHELL_TYPOGRAPHIC_SINGLE_QUOTES = '\u2018\u2019\u201A\u201B'
 const SINGLE_QUOTES = new RegExp(`['${POWERSHELL_TYPOGRAPHIC_SINGLE_QUOTES}]`, 'g')
 
 export function quotePowerShellLiteral(value: string): string {
-  if (/[\r\n]/.test(value)) {
-    return quotePowerShellMultilineLiteral(value)
+  if (/[\r\n\t]/.test(value)) {
+    return quotePowerShellEscapedDoubleQuotedLiteral(value)
   }
   return `'${value.replace(SINGLE_QUOTES, '$&$&')}'`
 }
 
-/** Raw newlines submit PowerShell input and strand 5.1 without PSReadLine at >>. Backtick escapes keep one physical line
- * while preserving CR/LF bytes exactly. */
-function quotePowerShellMultilineLiteral(value: string): string {
-  const escaped = value.replace(/[`$"\u201C\u201D\u201E\r\n]/g, (char) =>
-    char === '\r' ? '`r' : char === '\n' ? '`n' : `\`${char}`
+const DOUBLE_QUOTED_ESCAPES: Record<string, string> = {
+  '"': '""',
+  '\r': '`r',
+  '\n': '`n',
+  '\t': '`t'
+}
+
+/** Raw CR/LF submit PowerShell input (stranding 5.1 at >>) and raw TAB triggers completion. Backtick escapes keep one
+ * physical line without raw control bytes while preserving CR/LF/TAB identically across PowerShell 5.1 and 7+.
+ * A doubled `"` reads the same in PowerShell and keeps cmd.exe's quote parity, so cmd operators stay quoted there. */
+export function quotePowerShellEscapedDoubleQuotedLiteral(value: string): string {
+  const escaped = value.replace(
+    /[`$"\u201C\u201D\u201E\r\n\t]/g,
+    (char) => DOUBLE_QUOTED_ESCAPES[char] ?? `\`${char}`
   )
   return `"${escaped}"`
 }

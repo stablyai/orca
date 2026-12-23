@@ -1,7 +1,9 @@
 import { providerTimelineTurnKeyPart } from '../../../native-chat/agent-session-timeline/provider-timeline-identity'
 import { ACP_PROMPT_TURN_PREFIX, acpTurnEndEvents } from '../../timeline/acp-prompt-turns'
-import { structuredAgentSessionCommandTurn } from '../../../../shared/agent-session/view/structured-agent-session-command-turn-identity'
-import { isStructuredAgentSessionCommandTurnId } from '../../../native-chat/agent-session-wire/operations/structured-agent-session-command-turn'
+import {
+  isStructuredAgentSessionCommandTurnId,
+  structuredAgentSessionCommandTurn
+} from '../../../../shared/agent-session/view/structured-agent-session-command-turn-identity'
 import type { StructuredAgentSessionCommandRun } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import type { PromptResponse } from '../../generated/acp-protocol.generated'
 import {
@@ -13,6 +15,7 @@ import {
   applyAcpPermissionModeWithDeferral
 } from '../../options/acp-deferred-permission-mode'
 import { carryKeptAcpBackgroundWork } from './acp-kept-background-work'
+import { bindKeptAcpPrompts } from './acp-kept-prompt-binding'
 import { probeAcpChildStops } from '../../turns/acp-structured-child-stop'
 import { assertAcpStartingSession, type AcpStructuredChild } from '../children/acp-structured-child'
 
@@ -112,25 +115,33 @@ export async function carryOnKeptAcpAgent<Opened>(
       child.lane?.beginCommand(command)
     }
     const journaled = unopened === null
+    // A prompt-steered dialect can have steers already on the wire behind the active prompt. The
+    // newest prompts answer the newest sends, so each binds from the end; one left without a prompt
+    // stays unbound.
+    const steerIds = work?.unansweredSendIds?.filter((id) => id !== clientMessageId) ?? []
+    const [activePrompt, ...steerPrompts] = bindKeptAcpPrompts(
+      steerIds.length + 1,
+      kept.earlierPrompts?.(steerIds.length + 1) ?? []
+    )
     // Output is acked only past an open message's or call's start, so the replay rewrites each row
     // whole; a turn whose first lines were acked anyway (the daemon's cap) numbers rows anew.
-    const renumber = journaled && !kept.promptReplayedWhole ? kept.replayKey : undefined
-    const steerId = work?.unansweredSendIds?.find((id) => id !== clientMessageId)
-    const multi = kept.earlierPrompts?.(steerId ? 2 : 1)
+    const whole = activePrompt?.whole ?? kept.promptReplayedWhole
+    const renumber = journaled && !whole ? kept.replayKey : undefined
     const answered = (
       received?: (response: PromptResponse) => void,
       rejected?: (error: unknown) => void
     ) =>
       child.connection.earlierPrompt?.(work?.sentAt ?? undefined) ??
-      multi?.[0]?.answered(received, rejected) ??
+      activePrompt?.answered(received, rejected) ??
       kept.earlierPrompt()
     child.turns.adoptEarlier(clientMessageId, answered, command?.turnId, journaled, renumber)
-    // A prompt-steered dialect can have an overlapping steer already on the wire behind the active prompt.
-    const steerPrompt = multi?.[1]
-    if (steerPrompt && steerId) {
-      child.turns.adoptEarlier(steerId, (received, rejected) =>
-        steerPrompt.answered(received, rejected)
-      )
+    for (const [index, steerId] of steerIds.entries()) {
+      const prompt = steerPrompts[index]
+      if (prompt) {
+        child.turns.adoptEarlier(steerId, (received, rejected) =>
+          prompt.answered(received, rejected)
+        )
+      }
     }
   } else {
     // A turn the agent began itself, which this run's translator doesn't know: it ends as the open

@@ -1,3 +1,4 @@
+import { structuralValuesEqualIgnoringUndefined } from '../../../../shared/collections/structural-value-equality'
 import { writeClaudeTerminalFailure } from './claude-terminal-failure'
 import { endClaudeStreams } from './claude-open-stream-endings'
 import { claudeResultEndedStepEarly, claudeResultOutcome } from '../turns/claude-result-outcome'
@@ -95,7 +96,8 @@ export function journalClaudeResult(
     return
   }
   // Orca interrupted the retries of a rejected credential, so the cut-short result is that failure.
-  const authRetry = settlesTurn && !command ? assistantFailures.takeAuthFailure(turnId) : null
+  const authRetry =
+    settlesTurn && !command ? assistantFailures.takeAuthFailure(turnId, message) : null
   if (
     settlesTurn &&
     !command &&
@@ -104,6 +106,7 @@ export function journalClaudeResult(
     steerAwaitingEcho()
   ) {
     // The steer continues this open turn, so only the cut-off step's streamed output ends here.
+    assistantFailures.clearRootAuthFailure(turnId)
     corrections.abandon()
     endClaudeStreams(
       streamedThinking,
@@ -116,6 +119,13 @@ export function journalClaudeResult(
     return
   }
   if (settlesTurn && !command) {
+    const reclassifiedAuth = assistantFailures.reclassifyFromResult(message, turnId)
+    if (reclassifiedAuth) {
+      sink.appendItem(reclassifiedAuth.identity, reclassifiedAuth.row, {
+        turnScope: endedTurnScope,
+        lifecycle: true
+      })
+    }
     writeClaudeAutoCompactionFailure(sink, turn, message)
   }
   const failure = claudeResultFailure(message)
@@ -124,14 +134,23 @@ export function journalClaudeResult(
     command &&
     commandResult?.end.outcome === 'failure' &&
     (command.failed !== null || failure !== null)
-      ? { ...command.failed, rejections: command.rejections }
+      ? { ...command.failed }
       : undefined
   const usageLimit = settlesTurn
-    ? usageLimits.result(message, !command && failure !== null, usageEvidence, compactionFailure)
+    ? usageLimits.result(
+        message,
+        observedAt,
+        !command && failure !== null,
+        usageEvidence,
+        compactionFailure,
+        turn.usageLimitAttempt
+      )
     : null
-  // A sign-in notice from the hidden reply outranks quota, as on an ordinary send. Claude also
-  // labels a 403 access denial authentication_failed; its result, not sign-in guidance, says why.
-  const notice = compactionFailure && message.api_error_status !== 403 ? command?.notice : null
+  // A sign-in or model notice from the hidden reply outranks quota, as on an ordinary send.
+  // Non-401 denials, external-auth errors, and upstream api_errors leave the failure to the result.
+  const notice = compactionFailure
+    ? assistantFailures.commandNotice(command?.notice ?? null, message)
+    : null
   // A retry that got through before the interrupt landed is no failure.
   const authFailure = claudeResultOutcome(message) === 'success' ? null : authRetry
   const terminalFailure =
@@ -213,7 +232,7 @@ export function journalClaudeResult(
     providerFallback.append(
       kind,
       message,
-      usageLimit ?? failure?.text,
+      usageLimit ?? failure?.display,
       undefined,
       { reportsFailure: failure !== null },
       settlesTurn
@@ -229,4 +248,21 @@ export function journalClaudeResult(
         : undefined
     )
   }
+}
+
+export function settleClaudeIdle(
+  { turn, sink }: Pick<ClaudeResultJournalContext, 'turn' | 'sink'>,
+  at: number
+): void {
+  const { admitted, refusal } = turn.usageLimitEvidence ?? {}
+  const identity = turn.identity
+  if (
+    !turn.command &&
+    identity &&
+    refusal &&
+    !structuralValuesEqualIgnoringUndefined(admitted, refusal.failure.usageLimit ?? {})
+  ) {
+    writeClaudeTerminalFailure(sink, identity, refusal)
+  }
+  turn.settle({ state: 'completed', completedAt: at })
 }

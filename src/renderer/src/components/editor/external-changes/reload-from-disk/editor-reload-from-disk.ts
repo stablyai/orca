@@ -103,8 +103,8 @@ async function reconcileAfterFlush(
     if (!stillSameTab(file) || !stillSameTab(decider)) {
       return { kind: 'skipped' }
     }
-    const missing = isPathSpecificMissingFileError(error, file.filePath)
-    if (!missing && !isAbsolutePathTab(file)) {
+    const missing = isPathSpecificMissingFileError(error, decider.filePath)
+    if (!missing && !isAbsolutePathTab(decider)) {
       return { kind: 'read-failed', error }
     }
     // The loader owns deleted tombstones and grant renewal for files outside the workspace, but an

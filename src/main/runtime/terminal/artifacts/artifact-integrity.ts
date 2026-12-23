@@ -7,6 +7,7 @@ import type {
   TerminalFileGrant
 } from './file-grants'
 import { isBinaryBuffer } from '../../../../shared/file-preview/binary-buffer'
+import { clampUtf8TextPrefix } from '../../../../shared/text/utf8-byte-limits'
 import {
   LOCAL_PREVIEWABLE_BINARY_MAX_BYTES,
   MOBILE_FILE_READ_MAX_BYTES
@@ -127,7 +128,7 @@ export function truncateMobileFilePreview(content: string): {
     return { content, truncated: false, byteLength: buffer.byteLength }
   }
   return {
-    content: buffer.subarray(0, MOBILE_FILE_READ_MAX_BYTES).toString('utf8'),
+    content: clampUtf8TextPrefix(content, MOBILE_FILE_READ_MAX_BYTES),
     truncated: true,
     byteLength: buffer.byteLength
   }

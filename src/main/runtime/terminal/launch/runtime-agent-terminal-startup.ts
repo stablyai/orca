@@ -23,6 +23,7 @@ import {
 } from './agent-launch-typed-line-shell'
 import { resolveTerminalStartupCwd } from '../../../../shared/shell/launch/terminal-startup-cwd'
 import { resolveAgentStartupPlanInputs } from '../../../../shared/agent-launch/startup/agent-startup-plan-inputs'
+import { withAntigravityAgentViewOnStart } from '../../../antigravity/antigravity-cli-settings'
 import { agentStartedTelemetry } from '../../../agent-launch/agent-started-telemetry'
 import { terminalShellOverrideRefusal } from './terminal-shell-override-host-support'
 import {
@@ -32,15 +33,16 @@ import {
 import {
   agentLaunchPlatformForScope,
   agentLaunchProjectRuntime,
-  resolveAgentLaunchRuntime
+  resolveTerminalAgentLaunchRuntime
 } from './agent-launch-scope-runtime'
-import { resolveQoderTerminalCommand } from './qoder-terminal-command-resolution'
+import {
+  isQoderLaunchAgent,
+  resolveQoderTerminalCommand
+} from './qoder-terminal-command-resolution'
 import { resolveStartupShell } from '../../../../shared/agent-launch/startup/tui-agent-startup-shell'
 import { resolveWslSessionContext } from '../../../daemon/pty-subprocess/wsl-session-context'
 import { assertTuiAgentLaunchEnabled } from '../../../agent-launch/disabled-agent-launch-refusal'
 import { resolveWslHostAgentLaunchInputs } from './wsl-host-agent-terminal-launch'
-import { isWindowsGitBashShell } from '../../../../shared/shell/launch/windows-terminal-shell'
-import { warmGitBashAvailabilityCache } from '../../../pty/shell-startup/git-bash'
 
 /** No launch command could be built for a requested `startupAgent`. */
 export class AgentLaunchUnbuildableError extends Error {}
@@ -117,19 +119,13 @@ export async function resolveAgentTerminalCreateOptions(
   if (!launchAgent || !store) {
     return opts
   }
-  const configuredShell = opts.shellOverride ?? store.getSettings().terminalWindowsShell
-  if (
-    process.platform === 'win32' &&
-    !workspace.connectionId &&
-    isWindowsGitBashShell(configuredShell)
-  ) {
-    await warmGitBashAvailabilityCache()
-  }
-  const runtime =
-    opts.launchRuntime ??
-    (plannedAgent
-      ? resolveAgentLaunchRuntime(store, workspace, opts.shellOverride, plannedAgent)
-      : undefined)
+  const runtime = await resolveTerminalAgentLaunchRuntime(
+    store,
+    workspace,
+    launchAgent,
+    opts,
+    Boolean(plannedAgent)
+  )
   const launch =
     plannedAgent && runtime
       ? await buildRuntimeAgentTerminalStartupOptions(
@@ -187,17 +183,19 @@ async function buildRuntimeAgentTerminalStartupOptions(
   }
   const scope = {
     inputs: resolveWslHostAgentLaunchInputs(
-      resolveAgentStartupPlanInputs({
-        agent,
-        settings,
-        platform: runtime.platform,
-        isRemote,
-        ...(opts.agentArgs !== undefined ? { agentArgs: opts.agentArgs } : {}),
-        ...(opts.extraAgentArgs !== undefined ? { extraAgentArgs: opts.extraAgentArgs } : {}),
-        shell: agentLaunchQuotingShell(runtime),
-        sessionOptions: sessionOptions ?? host.toSessionOptions(opts.launchPreferences),
-        ...(opts.suppressStartupUpdatePrompt ? { suppressStartupUpdatePrompt: true } : {})
-      }),
+      await withAntigravityAgentViewOnStart(
+        resolveAgentStartupPlanInputs({
+          agent,
+          settings,
+          platform: runtime.platform,
+          isRemote,
+          ...(opts.agentArgs !== undefined ? { agentArgs: opts.agentArgs } : {}),
+          ...(opts.extraAgentArgs !== undefined ? { extraAgentArgs: opts.extraAgentArgs } : {}),
+          shell: agentLaunchQuotingShell(runtime),
+          sessionOptions: sessionOptions ?? host.toSessionOptions(opts.launchPreferences),
+          ...(opts.suppressStartupUpdatePrompt ? { suppressStartupUpdatePrompt: true } : {})
+        })
+      ),
       opts.env?.PATH
     ),
     prompt: opts.startupPrompt ?? '',
@@ -256,6 +254,7 @@ async function buildRuntimeAgentTerminalStartupOptions(
     ...(env ? { env } : {}),
     launchConfig: startupPlan.launchConfig,
     launchAgent: agent,
+    ...(startupPlan.sessionOptions ? { appliedSessionOptions: startupPlan.sessionOptions } : {}),
     ...(fallbackPrompt && !opts.onStartupPromptCarry
       ? { startupFollowup: { agent, prompt: fallbackPrompt } }
       : {}),
@@ -265,14 +264,14 @@ async function buildRuntimeAgentTerminalStartupOptions(
   }
 }
 
-/** Qoder ships under two command names; the launch runs whichever the machine that runs it has. */
+/** Each Qoder agent ships under a primary command and an alias; the launch runs whichever the machine has. */
 function resolveQoderLaunchCommand(
   launch: TerminalCreateOptions,
   workspace: TerminalWorkspaceLaunchScope,
   store: RuntimeStore,
   runtime: AgentLaunchRuntime | undefined
 ): Promise<TerminalCreateOptions> {
-  if (launch.launchAgent !== 'qoder') {
+  if (!isQoderLaunchAgent(launch.launchAgent)) {
     return Promise.resolve(launch)
   }
   if (workspace.connectionId) {

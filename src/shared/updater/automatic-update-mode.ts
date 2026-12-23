@@ -1,3 +1,5 @@
+import type { AgentCliAutoUpdateDefault, AgentCliUpdateMode } from './agent-cli-update-mode'
+
 export const AUTOMATIC_UPDATE_MODES = ['off', 'notify', 'auto'] as const
 
 export type AutomaticUpdateMode = (typeof AUTOMATIC_UPDATE_MODES)[number]
@@ -9,6 +11,10 @@ export type UpdateGlobalSettings = {
   automaticUpdates?: boolean
   /** Whether Orca checks for updates to installed agent CLIs; absent/true enables checks. */
   checkAgentCliUpdates?: boolean
+  agentCliUpdateMode?: AgentCliUpdateMode
+  agentCliAutoUpdatePromptSeen?: boolean
+  /** Main-owned: whether an unset mode means auto-update yet. */
+  agentCliAutoUpdateDefault?: AgentCliAutoUpdateDefault
 }
 
 function isAutomaticUpdateMode(value: unknown): value is AutomaticUpdateMode {

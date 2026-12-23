@@ -1,9 +1,8 @@
 /**
- * Demo animations resolve from a hosted media base (currently https://orca.dev/whats-new,
- * ready to move to Cloudflare R2 such as https://media.orca.dev via NEXT_PUBLIC_DOCS_MEDIA_BASE)
- * so heavy video/GIF binaries do not bloat the git repository.
+ * Demo animations resolve from Cloudflare R2 (https://media.orca.dev/docs by default,
+ * overridable via NEXT_PUBLIC_DOCS_MEDIA_BASE) so heavy video binaries stay out of git.
  */
-const DEFAULT_DEMO_MEDIA_BASE = 'https://orca.dev/whats-new'
+const DEFAULT_DEMO_MEDIA_BASE = 'https://media.orca.dev/docs'
 
 function getMediaBase() {
   const configured = process.env.NEXT_PUBLIC_DOCS_MEDIA_BASE?.trim()

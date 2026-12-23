@@ -1,12 +1,15 @@
-import { isMacosFocusActive } from './macos-focus-state'
-import { isWindowsFocusAssistActive } from './windows-focus-state'
+import { isAppSilencedByMacosFocus } from './macos-focus-state'
+import { getMacosNotificationBundleId } from './macos-notification-bundle-id'
+import { isAppSilencedByWindowsFocusAssist } from './windows-focus-state'
+import { getWindowsNotificationAppUserModelId } from './windows-notification-app-user-model-id'
 
-export async function isNotificationFocusActive(): Promise<boolean> {
+/** True when a system Focus may silence Orca's notifications, so Orca must not play their sound. */
+export async function isOrcaSilencedByFocus(): Promise<boolean> {
   if (process.platform === 'darwin') {
-    return isMacosFocusActive()
+    return isAppSilencedByMacosFocus(getMacosNotificationBundleId())
   }
   if (process.platform === 'win32') {
-    return isWindowsFocusAssistActive()
+    return isAppSilencedByWindowsFocusAssist(getWindowsNotificationAppUserModelId())
   }
   return false
 }

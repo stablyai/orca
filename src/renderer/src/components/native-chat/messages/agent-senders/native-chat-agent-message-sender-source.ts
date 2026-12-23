@@ -1,5 +1,5 @@
-import { useCallback, useMemo, useSyncExternalStore } from 'react'
-import { useAppStateView } from '@/store/retained-views/app-state-view'
+import { useCallback, useMemo } from 'react'
+import { useAppStateView, useAppViewExternalStore } from '@/store/retained-views/app-state-view'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { readingAgentSenders } from '@/runtime/native-chat/agent-senders/agent-sender-index'
 import type { AppState } from '@/store/types'
@@ -137,7 +137,7 @@ export function useLeasedSenderSelector<T>(
     [store, locate, select]
   )
   const getSnapshot = useCallback(() => select(store.getState()), [store, select])
-  return useSyncExternalStore(subscribe, getSnapshot, getSnapshot)
+  return useAppViewExternalStore(subscribe, getSnapshot, getSnapshot)
 }
 
 /** The card's runtime target, stable across renders that rebuild an equal one. */

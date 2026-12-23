@@ -18,6 +18,8 @@ export type WorktreeBaseSubscription = {
   unsubscribe: () => Promise<void>
   /** Membership changed on watcher sync; owners that route by repo id re-read it. */
   syncRepos?: () => void
+  /** True while a native admin-dir watch covers this target without polling fallback. */
+  isNativeLive?: () => boolean
 }
 
 export type WorktreePollerWindowVisibility = {

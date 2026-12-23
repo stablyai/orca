@@ -40,10 +40,31 @@ export function loadedBotMemoryLines(
   return { lines: lines.slice(0, cap), omitted: Math.max(0, lines.length - cap) }
 }
 
+/** How a notice says the lines past the cap it did not load. */
+export function botMemoryOmittedNote(omitted: number): string {
+  return `(${omitted} more ${omitted === 1 ? 'line' : 'lines'} in MEMORY.md not loaded)`
+}
+
+/** Lines of `text` past the cap that `known` does not state: what an agent knowing `known` has not
+ *  been given. A fact it knows is known wherever it sits now. */
+export function unknownBotMemoryLineCount(text: string, known: string): number {
+  const knownFacts = botMemoryFactKeys(known)
+  return lineKeys(text.trimEnd().split(/\r?\n/))
+    .slice(BOT_MEMORY_INDEX_LINE_CAP)
+    .filter((key) => key === null || !knownFacts.has(key)).length
+}
+
 /** Counted as the session loader counts them, so the gauge matches what the bot sees. */
 export function countBotMemoryLines(text: string): number {
   const trimmed = text.trimEnd()
-  return trimmed === '' ? 0 : trimmed.split(/\r?\n/).length
+  if (trimmed === '') {
+    return 0
+  }
+  let count = 1
+  for (let lf = trimmed.indexOf('\n'); lf !== -1; lf = trimmed.indexOf('\n', lf + 1)) {
+    count++
+  }
+  return count
 }
 
 type FactParts = Omit<BotMemoryFact, 'line'> & { prefix: string }
@@ -120,7 +141,7 @@ export function tagBotMemoryChanges(before: string, after: string, label: string
       earlier.set(raw, seen - 1)
       const fact = seen > 0 ? null : facts[index]
       // A separator lookalike left in the text would read as a source.
-      const text = fact ? oneLine(defusedSeparators(fact.text)) : ''
+      const text = fact ? singleLine(defusedSeparators(fact.text)) : ''
       if (!fact || !text) {
         return raw
       }
@@ -206,22 +227,24 @@ export function onlyBotMemoryFactsChanged(before: string, after: string): boolea
 
 /** The facts `after` has that `before` hasn't, and the reverse. */
 export function botMemoryChange(before: string, after: string): BotMemoryChange {
-  const only = (from: string, other: string): BotMemoryLine[] => {
-    const keys = new Set(lineKeys(splitLines(other).lines))
+  const afterKeys = new Set<string | null>()
+  const only = (from: string, other: string | typeof afterKeys, collect?: typeof afterKeys) => {
+    const keys = typeof other === 'string' ? new Set(lineKeys(splitLines(other).lines)) : other
     const lines: BotMemoryLine[] = []
     let previous: string | null = null
     const rows = splitLines(from).lines
     const rowKeys = lineKeys(rows)
-    for (const [index, raw] of rows.entries()) {
+    for (let index = 0; index < rows.length; index++) {
       const key = rowKeys[index]
+      collect?.add(key)
       if (key !== null && !keys.has(key)) {
-        lines.push({ line: raw, after: previous })
+        lines.push({ line: rows[index], after: previous })
       }
-      previous = raw.trim() === '' ? previous : raw
+      previous = rows[index].trim() === '' ? previous : rows[index]
     }
     return lines
   }
-  return { added: only(after, before), removed: only(before, after) }
+  return { added: only(after, before, afterKeys), removed: only(before, afterKeys) }
 }
 
 /** `text` with `change` made: its removed facts gone, and each added one not already there where
@@ -241,7 +264,7 @@ export function applyBotMemoryChange(text: string, change: BotMemoryChange): str
   let changed = kept.length !== lines.length
   // Nothing to add reads no more of the file.
   const present = new Set(change.added.length > 0 ? lineKeys(kept) : [])
-  const putBack = change.added.length > 0 ? botMemoryPutBack(kept) : () => {}
+  const putBack = change.added.length > 0 ? botMemoryPutBack(kept, rawFactKey) : () => {}
   for (const added of change.added) {
     const key = rawFactKey(added.line)
     if (key === null || present.has(key)) {
@@ -262,7 +285,7 @@ export function botMemorySourceLink(source: string): { text: string; url: string
 
 /** A fact's identity: its text without Orca's mark, spacing aside. */
 function factKey(text: string): string {
-  return oneLine(text)
+  return text.replace(/\s+/g, ' ').trim()
 }
 
 function defusedSeparators(text: string): string {
@@ -287,9 +310,11 @@ export function findBotMemoryFact(text: string, fact: BotMemoryFact): BotMemoryF
   return facts.find((entry) => same(entry) && entry.line === fact.line) ?? facts.find(same)
 }
 
-/** One fact is one line. */
-function oneLine(fact: string): string {
-  return fact.replace(/\s+/g, ' ').trim()
+const LINE_BREAK = /[\r\n\v\f\u2028\u2029]/
+
+/** One fact is one line, keeping interior spaces and tabs as written. */
+function singleLine(fact: string): string {
+  return fact.trim().replace(/\s+/g, (run) => (LINE_BREAK.test(run) ? ' ' : run))
 }
 
 function factLine(
@@ -304,7 +329,7 @@ function factLine(
 /** Rewrites one fact, keeping its bullet, date and source; an empty fact removes the line. */
 export function editBotMemoryFact(text: string, fact: BotMemoryFact, nextText: string): string {
   const { lines, eol } = splitLines(text)
-  const next = oneLine(defusedSeparators(nextText))
+  const next = singleLine(defusedSeparators(nextText))
   if (next === '') {
     lines.splice(fact.line, 1)
   } else {
@@ -329,7 +354,7 @@ export function forgetBotMemoryFact(text: string, fact: BotMemoryFact): string {
 /** Newest first: above the first fact, else at the end, or above a code fence the end is in. The
  *  text as it was when it already states the fact. */
 export function addBotMemoryFact(text: string, fact: string, date: string): string {
-  const next = oneLine(defusedSeparators(fact))
+  const next = singleLine(defusedSeparators(fact))
   if (next === '') {
     return text
   }

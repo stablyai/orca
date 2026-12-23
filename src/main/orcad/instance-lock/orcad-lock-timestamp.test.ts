@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type * as NodeFsPromises from 'node:fs/promises'
 import { acquireOrcadInstanceLock, type OrcadInstanceLockHooks } from './orcad-instance-lock'
 import { readOrcadInstanceLockRecord } from './orcad-instance-lock-record'
+import type * as OrcadInstanceLockReclaim from './orcad-instance-lock-reclaim'
 
 type Deferred = { promise: Promise<void>; resolve: () => void }
 
@@ -94,6 +95,15 @@ vi.mock('node:fs/promises', async (importOriginal) => {
   }
 })
 
+// The gates below target the refresh's open, so the beat's ownership read stays off the mocked open.
+vi.mock('./orcad-instance-lock-reclaim', async (importOriginal) => {
+  const actual = await importOriginal<typeof OrcadInstanceLockReclaim>()
+  return {
+    ...actual,
+    readBoundedLockFileAsync: async (path: string) => actual.readBoundedLockFile(path)
+  }
+})
+
 const SENTINEL_MS = Date.UTC(2020, 0, 1)
 const HEARTBEAT_MS = Date.UTC(2026, 6, 1)
 const NEXT_HEARTBEAT_MS = Date.UTC(2026, 6, 1, 0, 1)
@@ -130,6 +140,8 @@ function hooks(overrides: OrcadInstanceLockHooks = {}): OrcadInstanceLockHooks {
 }
 
 async function flushRefreshes(): Promise<void> {
+  // The beat starts its refresh only after its own read resolves.
+  await new Promise<void>((resolve) => setImmediate(resolve))
   await Promise.all(gate.inFlightSettled.splice(0))
   await new Promise<void>((resolve) => setImmediate(resolve))
 }

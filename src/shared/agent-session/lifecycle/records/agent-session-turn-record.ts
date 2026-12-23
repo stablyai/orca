@@ -57,6 +57,7 @@ export function agentJournalTurnBody(turn: AgentJournalTurnLifecycle): AgentJour
     durationMs,
     contextUsage: savedContextUsage,
     providerTurnId,
+    originTurnItemId,
     ...extensions
   } = turn
   return {
@@ -76,7 +77,8 @@ export function agentJournalTurnBody(turn: AgentJournalTurnLifecycle): AgentJour
     ...(isAdmissibleAgentSessionContextUsage(savedContextUsage)
       ? { contextUsage: savedContextUsage }
       : {}),
-    ...(nonemptyString(providerTurnId) ? { providerTurnId } : {})
+    ...(nonemptyString(providerTurnId) ? { providerTurnId } : {}),
+    ...(nonemptyString(originTurnItemId) ? { originTurnItemId } : {})
   }
 }
 

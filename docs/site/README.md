@@ -68,7 +68,7 @@ pnpm start
 
 To prevent binary bloat in the public `stablyai/orca` repository, `pnpm check:media` (enforced in `.github/workflows/docs.yml`) enforces:
 
-- **No video or GIF binaries in `docs/site/public/`** (`.gif`, `.mp4`, `.mov`, `.webm`, etc.). Animated demo clips resolve via `src/lib/demoMedia.mjs` from `NEXT_PUBLIC_DOCS_MEDIA_BASE` (defaulting to `https://orca.dev/whats-new`, ready to switch to a Cloudflare R2 bucket such as `https://media.orca.dev` with a single environment variable).
+- **No video or GIF binaries in `docs/site/public/`** (`.gif`, `.mp4`, `.mov`, `.webm`, etc.). Animated demo clips resolve via `src/lib/demoMedia.mjs` from `NEXT_PUBLIC_DOCS_MEDIA_BASE` (defaulting to Cloudflare R2 at `https://media.orca.dev/docs`).
 - **250 KB max per static image** under `docs/site/public/` (prefer compressed WebP/AVIF screenshots) and **3 MB total budget** for `docs/site/public/`.
 - **Reference integrity**: every `/docs/...` image referenced in `content/docs/**/*.mdx` must exist on disk, and `/whats-new/` or legacy `onorca.dev` site links are rejected.
 
@@ -163,6 +163,12 @@ branch and name an existing release that meets the same checks. Mobile,
 prerelease, draft, and human-authored releases are skipped. Fork pull requests
 remain build-only because GitHub does not expose deployment secrets to fork
 jobs.
+
+Before redeploying an older tag, or cutting a stable release from an older
+branch, check that it contains `public/docs/oauth/client-metadata.json`. Orca signs in to some MCP servers with
+that address as its identity. A deploy from a tag without the file removes it:
+new sign-ins at those servers fail, and existing ones stop renewing until a
+deploy brings it back.
 
 ## Versioning
 

@@ -1,20 +1,23 @@
 import { ActivityIndicator, Pressable } from 'react-native'
-import { Check, Copy } from 'lucide-react-native'
+import { Check, CircleAlert, Copy, ExternalLink } from 'lucide-react-native'
+import { agentCliManualUpdate } from '../../../../../src/shared/agent-launch/installation/agent-cli-update'
 import type { AgentCliUpdateHostRow } from '../../../../../src/shared/agent-launch/installation/agent-cli-update-runs'
 import { AGENT_CLI_PRODUCT_NAMES } from '../../../../../src/shared/agent-launch/installation/agent-cli-product-names'
 import { ListRow } from '../../../components/list/ListGroup'
 import { MobileAgentIcon } from '../../../components/icons/MobileAgentIcon'
 import { MobileBotTextButton } from '../../../bots/MobileBotTextButton'
+import { openExternalLink } from '../../../platform/external-links/external-link'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
 
-/** One agent CLI on the computer: what's out, its update as it runs, or the command to run by hand. */
+/** One agent CLI on the computer: what's out, its update as it runs, or how to update it by hand. */
 export function HostAgentCliUpdateRow(props: {
   row: AgentCliUpdateHostRow
   /** The version it reached on this visit, once updated. */
   updatedTo: string | undefined
   online: boolean
   onUpdate: () => void
+  copiedCommand: string | undefined
   onCopy: (command: string) => void
   onOpenFailure: () => void
 }) {
@@ -56,7 +59,21 @@ export function HostAgentCliUpdateRow(props: {
       />
     )
   }
+  const update = row.update
+  const manual = update ? agentCliManualUpdate(update) : null
   if (run?.phase === 'failed') {
+    if (manual && 'message' in manual) {
+      return (
+        <ListRow
+          title={product}
+          leading={leading}
+          subtitle={manual.message}
+          subtitleLines={6}
+          onPress={props.onOpenFailure}
+          accessory={<CircleAlert size={17} color={colors.statusRed} strokeWidth={2.2} />}
+        />
+      )
+    }
     return (
       <ListRow
         title={product}
@@ -65,7 +82,7 @@ export function HostAgentCliUpdateRow(props: {
         subtitleColor={colors.statusRed}
         onPress={props.onOpenFailure}
         accessory={
-          row.update?.runnable ? (
+          update?.runnable ? (
             <MobileBotTextButton
               accent
               label={t('host.updates.tryAgain', 'Try again')}
@@ -77,26 +94,48 @@ export function HostAgentCliUpdateRow(props: {
       />
     )
   }
-  const update = row.update
   if (!update) {
     return null
   }
-  if (!update.runnable) {
+  if (manual && 'message' in manual) {
+    return <ListRow title={product} leading={leading} subtitle={manual.message} subtitleLines={6} />
+  }
+  if (manual && 'url' in manual) {
+    const page = `${t('host.updates.updateInstructions', 'Update instructions:')} ${manual.url}`
+    return (
+      <ListRow
+        title={product}
+        leading={leading}
+        subtitle={page}
+        subtitleLines={4}
+        onPress={() => void openExternalLink(manual.url)}
+        accessibilityRole="link"
+        accessibilityLabel={page}
+        accessory={<ExternalLink size={17} color={colors.textSecondary} />}
+      />
+    )
+  }
+  if (manual) {
+    const { command } = manual
+    const copied = command === props.copiedCommand
+    const CopyIcon = copied ? Check : Copy
     // People read a command before they run it, so it wraps instead of truncating.
     return (
       <ListRow
         title={product}
         leading={leading}
-        subtitle={update.command}
+        subtitle={command}
         subtitleMono
         subtitleLines={4}
-        onPress={() => props.onCopy(update.command)}
-        accessibilityLabel={t('host.updates.copyCommand', 'Copy {{command}}', {
-          command: update.command
-        })}
+        onPress={() => props.onCopy(command)}
+        accessibilityLabel={
+          copied
+            ? t('common.copied', 'Copied')
+            : t('host.updates.copyCommand', 'Copy {{command}}', { command })
+        }
         accessory={
-          <Pressable hitSlop={8} onPress={() => props.onCopy(update.command)}>
-            <Copy size={17} color={colors.textSecondary} />
+          <Pressable hitSlop={8} onPress={() => props.onCopy(command)}>
+            <CopyIcon size={17} color={colors.textSecondary} />
           </Pressable>
         }
       />
