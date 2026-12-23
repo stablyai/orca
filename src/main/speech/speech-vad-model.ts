@@ -11,7 +11,7 @@ export function speechModelDownload(modelId: string): SpeechModelDownload | unde
 
 /** Fetch the VAD for later dictations; until it lands, offline text arrives at stop as before. */
 export function downloadSileroVadInBackground(models: Pick<ModelManager, 'downloadModel'>): void {
-  models.downloadModel(SILERO_VAD_MODEL.id, 'prefetch').catch((error: unknown) => {
+  models.downloadModel(SILERO_VAD_MODEL.id).catch((error: unknown) => {
     console.warn('[speech] Silero VAD download failed:', error)
   })
 }

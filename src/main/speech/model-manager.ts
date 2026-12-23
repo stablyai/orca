@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync } from 'node:fs'
 import { mkdir, rm } from 'node:fs/promises'
-import { join, relative, resolve } from 'node:path'
+import { join } from 'node:path'
 import type { SpeechModelState, SpeechModelStatus } from '../../shared/speech/speech-types'
 import { SPEECH_MODEL_CATALOG, getCatalogModel, isLocalSpeechModel } from './model-catalog'
 import type { SpeechModelDownload } from './model-download-catalog'
@@ -9,6 +9,7 @@ import { hasCloudSpeechCredentials } from './cloud-transcription-target'
 import { getSupportedSpeechModels } from './speech-platform-support'
 import {
   getSpeechModelCacheDirCandidates,
+  speechModelCachePath,
   migrateSpeechModelCacheIfNeeded,
   type SpeechModelCacheDir
 } from './model-cache-path'
@@ -29,7 +30,7 @@ type ProgressCallback = (modelId: string, progress: number) => void
 export class ModelManager extends SpeechModelDownloadTransport {
   private modelsDir: string
   private migrationSourceDir: string | null
-  private readonly migrateModel: ReturnType<typeof migrateSpeechModelCacheIfNeeded>
+  private readonly migration: ReturnType<typeof migrateSpeechModelCacheIfNeeded>
   private activeDownloads = new Map<string, DownloadHandle>()
   private deletions = new Map<string, Promise<void>>()
   private modelStates = new Map<string, SpeechModelState>()
@@ -47,7 +48,18 @@ export class ModelManager extends SpeechModelDownloadTransport {
     this.modelsDir = modelsDir
     this.migrationSourceDir = migrationSourceDir
     // Gate reads on asynchronous migration so large copies do not block the UI.
-    this.migrateModel = migrateSpeechModelCacheIfNeeded(migrationSourceDir, modelsDir)
+    this.migration = migrateSpeechModelCacheIfNeeded(
+      migrationSourceDir,
+      modelsDir,
+      this.verifyFileSha256.bind(this),
+      (id, current) => {
+        // A valid offline copy can land after a failed or canceled transfer released readers.
+        const status = this.modelStates.get(id)?.status
+        if (status === 'error' || status === 'not-downloaded') {
+          this.updateState(id, current ? 'ready' : 'not-downloaded')
+        }
+      }
+    )
   }
 
   setProgressCallback(cb: ProgressCallback): () => void {
@@ -89,15 +101,15 @@ export class ModelManager extends SpeechModelDownloadTransport {
   }
 
   async getModelState(modelId: string): Promise<SpeechModelState> {
-    await this.migrateModel?.(modelId)
-    const cached = this.modelStates.get(modelId)
-    if (cached && (cached.status === 'downloading' || cached.status === 'extracting')) {
-      return cached
-    }
-
     const manifest = speechModelDownload(modelId)
     if (!manifest) {
       return { id: modelId, status: 'error', error: 'Unknown model' }
+    }
+
+    await this.migration?.get(modelId)?.ready
+    const cached = this.modelStates.get(modelId)
+    if (cached && (cached.status === 'downloading' || cached.status === 'extracting')) {
+      return cached
     }
 
     if (manifest.provider !== 'local') {
@@ -119,28 +131,14 @@ export class ModelManager extends SpeechModelDownloadTransport {
   }
 
   getModelDir(modelId: string): string {
-    return this.getSafeModelDir(modelId)
-  }
-
-  private getSafeModelDir(modelId: string, root: string = this.modelsDir): string {
-    const manifest = speechModelDownload(modelId)
-    if (!manifest) {
-      throw new Error(`Unknown model: ${modelId}`)
-    }
-    const modelsRoot = resolve(root)
-    const modelDir = resolve(modelsRoot, modelId)
-    const rel = relative(modelsRoot, modelDir)
-    if (rel.startsWith('..') || rel === '' || rel.includes('..') || resolve(rel) === rel) {
-      throw new Error(`Invalid model id: ${modelId}`)
-    }
-    return modelDir
+    return speechModelCachePath(this.modelsDir, modelId)
   }
 
   isModelDownloadBlocked(modelId: string): boolean {
     return this.deletions.has(modelId) || this.activeDownloads.get(modelId)?.closing === true
   }
 
-  async downloadModel(modelId: string, intent?: 'prefetch'): Promise<void> {
+  async downloadModel(modelId: string): Promise<void> {
     if (this.isModelDownloadBlocked(modelId)) {
       throw new Error(`Model cleanup in progress: ${modelId}`)
     }
@@ -160,8 +158,8 @@ export class ModelManager extends SpeechModelDownloadTransport {
     }
 
     const modelDir = this.getModelDir(modelId)
-    const ready = () => hasSpeechModelFiles(manifest.downloadFiles, modelDir)
-    if (ready()) {
+    this.migration?.get(modelId)?.beginDownload()
+    if (hasSpeechModelFiles(manifest.downloadFiles, modelDir)) {
       return this.updateState(modelId, 'ready')
     }
 
@@ -171,7 +169,6 @@ export class ModelManager extends SpeechModelDownloadTransport {
     const abortController = new AbortController()
     const { signal } = abortController
     const settled = Promise.withResolvers<void>()
-    const cancelMigrationWait = this.migrateModel ? Promise.withResolvers<void>() : null
 
     // Reserve before the first await so immediate cancellation and deletion see the download.
     const download = {
@@ -179,7 +176,6 @@ export class ModelManager extends SpeechModelDownloadTransport {
       abort: () => {
         download.closing = true
         abortController.abort()
-        cancelMigrationWait?.resolve()
       },
       settled: settled.promise
     }
@@ -187,15 +183,6 @@ export class ModelManager extends SpeechModelDownloadTransport {
 
     try {
       this.updateState(modelId, 'downloading', 0)
-      // Migration can copy stale partials. Never resume them.
-      if (cancelMigrationWait && this.migrateModel) {
-        await Promise.race([this.migrateModel(modelId), cancelMigrationWait.promise])
-        signal.throwIfAborted()
-        // A fresh install still needs its verified transfer, even if migration filled the directory.
-        if (intent === 'prefetch' && ready()) {
-          return this.updateState(modelId, 'ready')
-        }
-      }
       await clearStaging()
       signal.throwIfAborted()
       await rm(join(this.modelsDir, `${modelId}.tar.bz2`), { force: true }).catch(() => {})
@@ -206,6 +193,11 @@ export class ModelManager extends SpeechModelDownloadTransport {
       await this.downloadModelFiles(manifest, stagingDir, modelId, signal)
       signal.throwIfAborted()
 
+      // Keep an offline fallback if the transfer fails. Only the final swap conflicts with migration.
+      if (this.migration) {
+        await this.migration.get(modelId)?.stop()
+        signal.throwIfAborted()
+      }
       await swapInSpeechModelDir(stagingDir, modelDir)
       ownsStaging = false
       this.updateState(modelId, 'ready')
@@ -219,6 +211,9 @@ export class ModelManager extends SpeechModelDownloadTransport {
         await clearStaging().catch((error: unknown) => {
           console.warn('[speech] Failed to remove partial model download:', modelId, error)
         })
+      }
+      if (!this.deletions.has(modelId) && this.migration?.get(modelId)?.restoredCurrent) {
+        return this.updateState(modelId, 'ready')
       }
       if (signal.aborted) {
         this.updateState(modelId, 'not-downloaded')
@@ -251,7 +246,6 @@ export class ModelManager extends SpeechModelDownloadTransport {
   }
 
   private async removeFiles(modelId: string): Promise<void> {
-    await this.migrateModel?.(modelId)
     const manifest = getCatalogModel(modelId)
     if (!manifest) {
       throw new Error(`Unknown model: ${modelId}`)
@@ -260,14 +254,15 @@ export class ModelManager extends SpeechModelDownloadTransport {
       throw new Error(`Model does not support deletion: ${modelId}`)
     }
     await this.cancelDownload(modelId)
+    await this.migration?.get(modelId)?.stop()
     // Remove the migration source too or next launch resurrects the model.
     const modelDirs = [this.getModelDir(modelId)]
     if (this.migrationSourceDir) {
-      modelDirs.push(this.getSafeModelDir(modelId, this.migrationSourceDir))
+      modelDirs.push(speechModelCachePath(this.migrationSourceDir, modelId))
     }
     for (const modelDir of modelDirs) {
       for (const path of [modelDir, `${modelDir}.partial`, previousSpeechModelDir(modelDir)]) {
-        await rm(path, { recursive: true, force: true })
+        await rm(path, { recursive: true, force: true, maxRetries: 2 })
       }
     }
     await rm(join(this.modelsDir, `${modelId}.tar.bz2`), { force: true })
