@@ -115,6 +115,23 @@ it('keeps the newer first page and the deeper WSL tail when a shorter scan finis
   ])
 })
 
+it('keeps a newer page below its limit complete when an older deeper scan returns extra rows', async () => {
+  const removed = { ...aiVaultSessionAt('/home/ada/removed'), filePath: `${home}\\removed.jsonl` }
+  vi.mocked(resolveLocalAiVaultScanRoots)
+    .mockResolvedValueOnce(confirmed)
+    .mockResolvedValueOnce(confirmed)
+    .mockResolvedValueOnce(unknown)
+  const finish = await holdScan({ limit: 100 })
+  vi.mocked(scanAiVaultSessionsInBackground)
+    .mockResolvedValueOnce({ ...empty, sessions: [kept] })
+    .mockResolvedValueOnce(empty)
+  await listAiVaultSessions({ limit: 50 })
+  await finish({ ...empty, sessions: [kept, removed] })
+
+  const next = await listAiVaultSessions({ force: true })
+  expect(next.sessions.map((row) => row.id)).toEqual(['/home/ada/kept'])
+})
+
 it('does not revive WSL rows after a newer scan at another depth confirms an empty scope', async () => {
   vi.mocked(resolveLocalAiVaultScanRoots)
     .mockResolvedValueOnce(confirmed)

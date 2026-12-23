@@ -70,7 +70,11 @@ function recordConfirmation(
   sessions: AiVaultSession[],
   homes: readonly string[]
 ): void {
-  const coverage = { depth, count: sessions.length, homes }
+  // A page below its limit has no unseen tail. An older scan could restore a removed file.
+  const coverage =
+    depth !== 'unlimited' && sessions.length >= depth
+      ? { depth, count: sessions.length, homes }
+      : undefined
   if (order >= scope.confirmed) {
     scope.confirmed = order
     scope.coverage = coverage
@@ -83,7 +87,6 @@ function recordConfirmation(
   const current = scope.coverage
   if (
     !current ||
-    current.count === 0 ||
     current.homes.length === 0 ||
     current.count >= sessions.length ||
     aiVaultSessionDepthCovers(current.depth, depth) ||
