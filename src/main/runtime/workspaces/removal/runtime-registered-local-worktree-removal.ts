@@ -285,4 +285,4 @@ export type RuntimeLocalWorktreeRemovalFinishArgs = Pick<
   | 'closeWatchers'
   | 'preserveBranchHead'
   | 'finishRemoval'
-> & { target: { id: string } }
+> & { target: Pick<RuntimeWorktreeRemovalTarget, 'id' | 'instanceId'> }
