@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest'
 
 import { findCommandSpec, isCommandGroup } from '../arguments/args'
+import { assertLocalCwdWorktreeSelector } from '../hosts/local-environment-selector'
+import { RuntimeClient } from '../runtime/client'
 import { COMMAND_SPECS } from '../specs'
 import { formatCommandHelp, formatGroupHelp } from './help'
+import { ROOT_HELP_TEXT_SECONDARY } from './root-help-text-secondary'
 
 describe('formatGroupHelp', () => {
   it('reaches every command, hidden ones included, from its group typed by name', () => {
@@ -61,5 +64,23 @@ describe('formatCommandHelp', () => {
       )
       .map((spec) => spec.path.join(' '))
     expect(bareForce).toEqual([])
+  })
+
+  it('notes that active/current worktree shortcuts are local-only in terminal create and root help', () => {
+    const remoteClient = new RuntimeClient('/tmp/orca-unused', 1_000, null, 'box')
+    expect(() => assertLocalCwdWorktreeSelector('active', remoteClient)).toThrow(
+      'active is a local cwd shortcut and cannot be resolved against a remote runtime.'
+    )
+
+    const spec = findCommandSpec(COMMAND_SPECS, ['terminal', 'create'])
+    expect(spec).toBeDefined()
+    const help = formatCommandHelp(spec!)
+    expect(help).toContain('active/current (local only; remote calls need an explicit selector)')
+    expect(help).toContain(
+      'active and current are local-only worktree shortcuts; with --environment or --pairing-code, pass an explicit server-side selector'
+    )
+    expect(ROOT_HELP_TEXT_SECONDARY).toContain(
+      'active/current (local only; remote calls need an explicit selector)'
+    )
   })
 })
