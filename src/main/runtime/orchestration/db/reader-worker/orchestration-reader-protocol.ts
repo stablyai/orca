@@ -20,6 +20,7 @@ import type {
   PrintedRows
 } from '../../../../bots/bot-items-linked-worker-print-reads'
 import type { LinkedWorkerState } from '../../../../bots/bot-items-linked-worker-states'
+import type { ServerOwnedWorkerRow } from '../../../../bots/bot-work-server-owned-worker-rows'
 import type {
   readPeerWorkerReportPage,
   readConsumedWorkerReports
@@ -73,6 +74,10 @@ export type OrchestrationReads = {
   workerLineageRows: {
     args: { dispatchIds: readonly string[] }
     value: WorkerLineageRows
+  }
+  serverOwnedWorkerRows: {
+    args: { dispatchIds: readonly string[] }
+    value: ServerOwnedWorkerRow[]
   }
   workerAttentionInputs: {
     args: { dispatchIds: readonly string[] }
