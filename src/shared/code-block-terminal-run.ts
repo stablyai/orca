@@ -37,6 +37,8 @@ const POLL_MS = 500
 const QUIET_TIMEOUT_MS = 5 * 60_000
 export const CODE_BLOCK_RUN_HARD_TIMEOUT_MS = 60 * 60_000
 const QUIET_WAITING_MS = 5000
+// Reads in a row that may fail before the run counts as lost: one failed read proves nothing about the run.
+const READ_FAILURES_MAX = 10
 const PROMPT_QUIET_MS = 1500
 // `? Pick one`, `Password:`, `Continue?`, `[y/N]`, `(yes/no)`: what interactive CLIs end on while they wait.
 const PROMPT_LINE = /(?:^\s*\?\s.*|[?:]|\[(?:y\/n|yes\/no)\]|\((?:y\/n|yes\/no)\))$/i
@@ -186,6 +188,7 @@ export async function runCodeBlockScript(args: {
     const startedAt = Date.now()
     let changedAt = startedAt
     let waiting = false
+    let readFailures = 0
     while (
       Date.now() - startedAt < CODE_BLOCK_RUN_HARD_TIMEOUT_MS &&
       (waiting || Date.now() - changedAt < QUIET_TIMEOUT_MS)
@@ -201,15 +204,20 @@ export async function runCodeBlockScript(args: {
       const hostExitCode = typeof host.exitCode === 'number' ? host.exitCode : null
       // Read after the host's answer, so a finished run's output is all there. A finished run's
       // terminal may close before this read; its exit still stands, with the output read so far.
+      // Unfinished, a failed read is asked again like the status: only a run of failures ends it.
       let read: TerminalRead
       try {
         read = await call<TerminalRead>('terminal.read', { terminal: handle, limit: 1000 })
+        readFailures = 0
       } catch (error) {
-        if (hostExitCode === null) {
+        if (hostExitCode !== null) {
+          onUpdate({ status: 'done', output, exitCode: hostExitCode })
+          return
+        }
+        if (++readFailures >= READ_FAILURES_MAX) {
           throw error
         }
-        onUpdate({ status: 'done', output, exitCode: hostExitCode })
-        return
+        continue
       }
       const result = codeBlockRunOutput(read.terminal.tail, mark, started)
       if (result.output !== output) {

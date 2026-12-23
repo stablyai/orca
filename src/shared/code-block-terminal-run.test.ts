@@ -84,6 +84,43 @@ describe('runCodeBlockScript', () => {
   })
 })
 
+describe('runCodeBlockScript when a read fails', () => {
+  // A transient read failure must not abandon and close a run that is still going.
+  it('keeps polling a running block past a failed output read', async () => {
+    vi.useFakeTimers()
+    try {
+      const mark = `__orca_run_${'c'.repeat(32)}`
+      let reads = 0
+      const call: CodeBlockRunCall = async (method) => {
+        if (method === 'terminal.read' && ++reads === 1) {
+          throw new Error('timeout')
+        }
+        return JSON.parse(
+          JSON.stringify(
+            method === 'terminal.runCodeBlock'
+              ? { terminal: { handle: 'term-1' }, mark }
+              : method === 'terminal.codeBlockRunStarted'
+                ? { started: true }
+                : { terminal: { tail: [`${mark}_start`, 'ok', '', `${mark}_done_0`] } }
+          )
+        )
+      }
+      const states: CodeBlockRunState[] = []
+      const run = runCodeBlockScript({
+        call,
+        worktreeId: 'wt',
+        block: { script: 'echo ok', shell: 'bash' },
+        onUpdate: (state) => states.push(state)
+      })
+      await vi.advanceTimersByTimeAsync(2000)
+      await run
+      expect(states.at(-1)).toEqual({ status: 'done', output: 'ok', exitCode: 0 })
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+})
+
 describe('runCodeBlockScript before the block starts', () => {
   // Startup output overflowed the host's buffer: a truncated read is no proof the wrapper started.
   it('offers no Stop, reply or terminal until the start mark shows, past long startup output', async () => {
