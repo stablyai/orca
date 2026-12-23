@@ -16,11 +16,7 @@ import {
 import { createRequire } from 'node:module'
 import { basename, dirname, join, resolve } from 'node:path'
 import { build } from 'esbuild'
-import {
-  describePrivacyState,
-  printPrivacyDecisions,
-  timeHelperCopies
-} from './launchd-proof-diagnostics.mjs'
+import { timeHelperCopies } from './helper-copy-timing.mjs'
 
 const require = createRequire(import.meta.url)
 const root = resolve(import.meta.dirname, '../../../..')
@@ -246,8 +242,8 @@ async function assembleApp(scratch, identity, entitlementsPath) {
   return appPath
 }
 
-/** Grants what a user grants in System Settings: Full Disk Access to the app's designated requirement. */
-function grantFullDiskAccess(scratch, appPath) {
+/** Grants Accessibility to the app's designated requirement, as System Settings does. */
+function grantAccessibility(scratch, appPath) {
   const requirement = execFileSync(
     '/bin/sh',
     ['-c', `/usr/bin/codesign -d -r- "${appPath}" 2>/dev/null`],
@@ -261,7 +257,7 @@ function grantFullDiskAccess(scratch, appPath) {
   run('sudo', [
     '/usr/bin/sqlite3',
     '/Library/Application Support/com.apple.TCC/TCC.db',
-    `INSERT OR REPLACE INTO access (service, client, client_type, auth_value, auth_reason, auth_version, csreq, flags, indirect_object_identifier_type, indirect_object_identifier) VALUES ('kTCCServiceSystemPolicyAllFiles', '${APP_ID}', 0, 2, 4, 1, X'${hex}', 0, 0, 'UNUSED');`
+    `INSERT OR REPLACE INTO access (service, client, client_type, auth_value, auth_reason, auth_version, csreq, flags, indirect_object_identifier_type, indirect_object_identifier) VALUES ('kTCCServiceAccessibility', '${APP_ID}', 0, 2, 4, 1, X'${hex}', 0, 0, 'UNUSED');`
   ])
   run('/bin/sh', ['-c', 'sudo /usr/bin/killall tccd || true; sleep 2'])
 }
@@ -295,12 +291,11 @@ await build({
   logLevel: 'error'
 })
 timeHelperCopies(appPath, scratch)
-describePrivacyState(APP_ID)
 const failures = []
 for (const phase of ['lifecycle', 'ungranted', 'granted']) {
   console.log(`::group::${phase}`)
   if (phase === 'granted') {
-    grantFullDiskAccess(scratch, appPath)
+    grantAccessibility(scratch, appPath)
   }
   try {
     run(join(appPath, 'Contents', 'MacOS', 'Orca'), [
@@ -311,9 +306,6 @@ for (const phase of ['lifecycle', 'ungranted', 'granted']) {
     ])
   } catch (error) {
     failures.push(`${phase}: ${error.message}`)
-  }
-  if (phase !== 'lifecycle') {
-    printPrivacyDecisions(APP_ID)
   }
   console.log('::endgroup::')
 }

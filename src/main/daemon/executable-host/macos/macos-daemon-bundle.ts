@@ -8,7 +8,7 @@ import { bunAotSqliteLibraryPath } from '../../../../shared/runtime/bun-aot-sqli
 import { resolveDesktopBunAotRuntimePath } from '../../../../shared/runtime/desktop-bun-aot-runtime'
 import { buildOrcaInternalChildArgs } from '../../../../shared/runtime/orcad-internal-child'
 import { DAEMON_V8_FLAGS } from '../../launch/daemon-launched-child-spawn'
-import { ensurePrivateDir } from '../../endpoint/publication/daemon-private-file-modes'
+import { ensurePrivateDirAsync } from '../../endpoint/publication/daemon-private-file-modes'
 import { inspectMacProcessCodeIdentity } from './daemon-mac-code-identity'
 import { withMacBundlePublishLock } from './macos-bundle-publish-lock'
 
@@ -183,7 +183,7 @@ export async function materializeMacDaemonBundle(
   if (await isCopyReady()) {
     return copy
   }
-  ensurePrivateDir(root)
+  await ensurePrivateDirAsync(root)
   // The PID keeps our collector from deleting an in-progress staging copy.
   const staging = await mkdtemp(join(root, `${name}.staging-${process.pid}-`))
   try {
@@ -202,6 +202,7 @@ export async function materializeMacDaemonBundle(
       maxOutputBytes: 8192,
       signal
     })
+    signal.throwIfAborted()
     if (verified.code !== 0 || verified.timedOut) {
       throw new Error("The macOS terminal host copy does not satisfy the app's signature")
     }

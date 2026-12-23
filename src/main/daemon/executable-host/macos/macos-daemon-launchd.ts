@@ -19,6 +19,7 @@ import {
 import type { DaemonProcessHandle } from '../../launch/daemon-spawner'
 import { DAEMON_SHUTDOWN_TIMEOUT_MS } from '../../launch/daemon-shutdown-deadline'
 import * as macBundle from './macos-daemon-bundle'
+import { prepareBunAotDaemonBundle } from './macos-daemon-bundle-preparation'
 import * as bundleRetire from './macos-daemon-bundle-retirement'
 import * as jobState from './macos-daemon-job-state'
 import { readMacDaemonRecoveryJob } from './macos-retired-daemon-jobs'
@@ -104,12 +105,9 @@ export async function launchMacDaemonJob(
   const prepareFailure = () => (timeoutSignal.aborted && !isBunAot ? 'deadline' : 'prepare-failed')
   let bundle: macBundle.MacDaemonBundle
   try {
-    bundle = await macBundle.materializeMacDaemonBundle(
-      root,
-      prepareSignal,
-      options.entryFileName,
-      runtime
-    )
+    bundle = isBunAot
+      ? await prepareBunAotDaemonBundle(root, prepareSignal, options.entryFileName)
+      : await macBundle.materializeMacDaemonBundle(root, prepareSignal, options.entryFileName)
   } catch (error) {
     signal?.throwIfAborted()
     return fallBack(prepareFailure(), error)

@@ -1,134 +1,34 @@
 // Runs inside a self-signed Orca.app stand-in and drives the real launcher; see run-launchd-daemon-proof.mjs.
 import { execFileSync } from 'node:child_process'
-import { randomBytes } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
-import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { getMacDaemonBundleRoot } from '../../../../src/main/daemon/executable-host/macos/macos-daemon-bundle'
-import { getLastMacDaemonForkReason } from '../../../../src/main/daemon/executable-host/macos/macos-daemon-fork-reason'
-import { getDaemonRuntimeDir } from '../../../../src/main/daemon/launch/daemon-launch-paths'
-import { createOutOfProcessLauncher } from '../../../../src/main/daemon/launch/daemon-out-of-process-launcher'
-import {
-  getDaemonPidPath,
-  getDaemonSocketPath,
-  getDaemonTokenPath
-} from '../../../../src/main/daemon/launch/daemon-spawner'
-import {
-  setBunAotFallbackObserver,
-  setBunAotReadyObserver
-} from '../../../../src/main/runtime/bun-aot-runtime-health'
-import { setAppEnvironment } from '../../../../src/shared/app-lifecycle/app-environment'
-import { setInstalledBunAotRuntimePath } from '../../../../src/shared/runtime/desktop-bun-aot-runtime'
-import { Session, spawnProvider } from './launchd-daemon-session'
+import { spawnProvider } from './launchd-daemon-session'
 import {
   check,
   codeIdentity,
-  commandLine,
-  isAlive,
-  launchdService,
   memoryMb,
   run,
   runtimeOf,
-  uuidOf,
   type Runtime
 } from './macos-process-inspection'
-
-const [appPath = '', phase = 'lifecycle', reportPath = ''] = process.argv.slice(2)
-const resourcesPath = join(appPath, 'Contents', 'Resources')
-const bunAotPath = join(resourcesPath, 'runtime', 'bun-aot', 'orca-runtime')
-const report: Record<string, unknown> = {}
-const fallbacks: string[] = []
-let version = '1.0.0'
-let userData = ''
-
-Object.assign(process, {
+import {
+  appPath,
+  bunAotPath,
+  fallbacks,
+  freshProfile,
+  launch,
+  phase,
+  prepareCopy,
+  profile,
+  proveIdentity,
+  report,
+  reportPath,
   resourcesPath,
-  type: 'browser',
-  getSystemVersion: () => run('/usr/bin/sw_vers', ['-productVersion'])
-})
-setAppEnvironment({
-  getPath: (name) => (name === 'userData' ? userData : homedir()),
-  getAppPath: () => join(resourcesPath, 'app.asar'),
-  getVersion: () => version,
-  isPackaged: () => true,
-  onWillQuit: () => {},
-  exit: (code) => process.exit(code),
-  getAppMetrics: () => []
-})
-setBunAotFallbackObserver((role, reason) => fallbacks.push(`${role}:${reason}`))
-setBunAotReadyObserver((role) => console.log(`[proof] bun aot ready: ${role}`))
-
-function freshProfile(name: string): void {
-  userData = join(
-    process.env.RUNNER_TEMP ?? '/tmp',
-    `orca-proof-${name}-${randomBytes(3).toString('hex')}`
-  )
-  mkdirSync(userData, { recursive: true, mode: 0o700 })
-}
-
-function selectRuntime(runtime: Runtime): void {
-  setInstalledBunAotRuntimePath(runtime === 'bun-aot' ? bunAotPath : null)
-}
-
-async function launch(): Promise<{ session: Session; readyMs: number }> {
-  const dir = getDaemonRuntimeDir()
-  const launcher = createOutOfProcessLauncher(dir, { macosLoginSessionWatch: true })
-  const startedAt = performance.now()
-  const handle = await launcher(
-    getDaemonSocketPath(dir),
-    getDaemonTokenPath(dir),
-    getDaemonPidPath(dir)
-  )
-  const readyMs = Math.round(performance.now() - startedAt)
-  const session = new Session(handle)
-  await session.client.ensureConnected()
-  return { session, readyMs }
-}
-
-async function stop(session: Session): Promise<void> {
-  const { pid } = session
-  await session.client.request('shutdown', { killSessions: true }).catch(() => {})
-  session.release()
-  for (let i = 0; i < 100 && isAlive(pid); i++) {
-    await delay(100)
-  }
-  check(!isAlive(pid), `daemon ${pid} exits on shutdown`)
-}
-
-async function proveIdentity(session: Session, runtime: Runtime): Promise<void> {
-  const { pid } = session
-  check(runtimeOf(pid) === runtime, `the launchd daemon runs on ${runtime}`)
-  check(getLastMacDaemonForkReason() === null, 'the launch did not fall back to a fork')
-  check(launchdService(pid).startsWith('com.stablyai.orca.terminal.'), 'launchd owns the daemon')
-  const daemon = codeIdentity(pid)
-  const app = codeIdentity(process.pid)
-  check(
-    daemon.identifier === 'com.stablyai.orca',
-    'the live process is signed as com.stablyai.orca'
-  )
-  check(
-    app.requirement && daemon.requirement === app.requirement,
-    "it has the app's designated requirement"
-  )
-  check(
-    daemon.executable?.startsWith(getMacDaemonBundleRoot(userData)),
-    'it runs from the userData copy'
-  )
-  check(
-    uuidOf(daemon.executable) === uuidOf(app.executable),
-    "its executable carries the app's Local Network UUID"
-  )
-  check(
-    session.client.getDaemonIdentity()?.providerSpawn === true,
-    'it offers to host chat providers'
-  )
-  report[`${runtime}Identity`] = {
-    ...daemon,
-    uuid: uuidOf(daemon.executable),
-    command: commandLine(pid)
-  }
-}
+  selectRuntime,
+  stop
+} from './launchd-proof-app'
 
 async function lifecycle(): Promise<void> {
   freshProfile('lifecycle')
@@ -146,7 +46,8 @@ async function lifecycle(): Promise<void> {
   check(adopted.session.pid === nodePid, 'turning Bun on keeps the running Node daemon')
   adopted.session.release()
 
-  version = '1.0.1'
+  await prepareCopy('bun-aot')
+  profile.version = '1.0.1'
   const upgraded = await launch()
   await proveIdentity(upgraded.session, 'bun-aot')
   await upgraded.session.openShell('kept')
@@ -166,7 +67,7 @@ async function lifecycle(): Promise<void> {
     )) === '0',
     'Bun-only variables do not reach the shell'
   )
-  await spawnProvider(upgraded.session, userData)
+  await spawnProvider(upgraded.session, profile.userData)
 
   // An update replaces the app bundle under the running daemon.
   const parked = `${appPath}.replaced`
@@ -189,7 +90,7 @@ async function lifecycle(): Promise<void> {
 
   // The kill switch, or a downgrade, returns to Node with the same terminal.
   selectRuntime('node')
-  version = '1.0.2'
+  profile.version = '1.0.2'
   const downgraded = await launch()
   await proveIdentity(downgraded.session, 'node')
   await downgraded.session.openShell('kept')
@@ -211,7 +112,7 @@ async function proveFailOpen(kind: 'exits' | 'hangs'): Promise<void> {
   })
   const cdhash = /^CDHash=(.*)$/m.exec(details)?.[1]
   const macos = join(
-    getMacDaemonBundleRoot(userData),
+    getMacDaemonBundleRoot(profile.userData),
     `terminal-host-${cdhash}`,
     'app.noindex/Orca Agents.app/Contents/MacOS'
   )
@@ -238,14 +139,13 @@ async function proveFailOpen(kind: 'exits' | 'hangs'): Promise<void> {
 }
 
 async function measure(): Promise<void> {
-  const samples: Record<
-    Runtime,
-    { firstReadyMs?: number; readyMs: number; footprint: number; rss: number }[]
-  > = {
+  const samples: Record<Runtime, { readyMs: number; footprint: number; rss: number }[]> = {
     node: [],
     'bun-aot': []
   }
   freshProfile('measure')
+  await prepareCopy('node')
+  await prepareCopy('bun-aot')
   for (let pair = 0; pair < 6; pair++) {
     const order: Runtime[] = pair % 2 === 0 ? ['node', 'bun-aot'] : ['bun-aot', 'node']
     for (const runtime of order) {
@@ -262,21 +162,50 @@ async function measure(): Promise<void> {
   report.samples = samples
 }
 
-/** The daemon itself enumerates a folder only Full Disk Access opens. */
+/** First launch of an app version: the helper must be copied and verified before it can start. */
+async function measureColdLaunches(): Promise<void> {
+  const cold: Record<Runtime, { readyMs: number; served: Runtime }[]> = { node: [], 'bun-aot': [] }
+  for (let pair = 0; pair < 6; pair++) {
+    const order: Runtime[] = pair % 2 === 0 ? ['node', 'bun-aot'] : ['bun-aot', 'node']
+    for (const runtime of order) {
+      freshProfile(`cold-${runtime}`)
+      selectRuntime(runtime)
+      fallbacks.length = 0
+      const { session, readyMs } = await launch()
+      const served = runtimeOf(session.pid)
+      cold[runtime].push({ readyMs, served })
+      await stop(session)
+      if (served !== runtime) {
+        check(fallbacks.length === 0, 'a slow copy is not blamed on Bun')
+        await delay(30_000)
+        const next = await launch()
+        check(
+          runtimeOf(next.session.pid) === runtime,
+          `the launch after a slow copy uses ${runtime}`
+        )
+        await stop(next.session)
+      }
+    }
+  }
+  report.cold = cold
+}
+
+/** Asks tccd from a terminal, whose responsible process is the daemon. */
 async function tcc(expected: string): Promise<void> {
+  const query = `osascript -l JavaScript -e 'ObjC.import("ApplicationServices"); $.AXIsProcessTrusted()'`
   for (const runtime of ['node', 'bun-aot'] as const) {
     freshProfile(`tcc-${runtime}`)
     selectRuntime(runtime)
+    await prepareCopy(runtime)
     const { session } = await launch()
     await proveIdentity(session, runtime)
     await session.openShell('tcc')
-    for (const name of ['Application Support/com.apple.TCC', 'Safari', 'Mail', 'Messages']) {
-      const cwd = join(homedir(), 'Library', name)
-      const reply = await session.client.request<{ outcome?: string }>('probeProviderCwd', { cwd })
-      const listed = await session.shell('tcc', `ls "${cwd}" 2>&1 | tail -1 | cut -c1-120`)
-      report[`tcc-${expected}-${runtime}-${name}`] = { daemon: reply?.outcome, listed }
-      console.log(`[proof] tcc ${expected} ${runtime} ${name}: ${reply?.outcome}, ls: ${listed}`)
-    }
+    const trusted = await session.shell('tcc', `${query} 2>&1 | tail -1`)
+    report[`tcc-${expected}-${runtime}`] = trusted
+    check(
+      trusted === String(expected === 'granted'),
+      `Accessibility is ${expected} for a terminal on ${runtime} (${trusted})`
+    )
     await stop(session)
   }
 }
@@ -288,6 +217,7 @@ async function main(): Promise<void> {
     await proveFailOpen('exits')
     await proveFailOpen('hangs')
     await measure()
+    await measureColdLaunches()
   } else {
     await tcc(phase)
   }
@@ -297,7 +227,7 @@ main()
   .catch((error: unknown) => {
     console.error(error)
     report.error = String(error)
-    const log = join(userData, 'logs')
+    const log = join(profile.userData, 'logs')
     console.error(
       existsSync(log) ? run('/bin/sh', ['-c', `tail -n 60 "${log}"/*`]) : 'no daemon log'
     )

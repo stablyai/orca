@@ -3,7 +3,8 @@ import { getAppEnvironment } from '../../../../shared/app-lifecycle/app-environm
 import { NODE_RUNTIME_DARWIN_MINIMUM_OS } from '../../../../shared/node-runtime/node-runtime-pin'
 import { compareDottedVersions } from '../../../orcad/native-runtime/native-host-abi'
 import { recordBunAotFallback } from '../../../runtime/bun-aot-runtime-health'
-import { isMacBunAotDaemonBundled } from './macos-daemon-bundle'
+import { getMacDaemonBundleRoot, isMacBunAotDaemonBundled } from './macos-daemon-bundle'
+import { startNodeDaemonStandby } from './macos-daemon-bundle-preparation'
 import { setLastMacDaemonForkReason } from './macos-daemon-fork-reason'
 import type { MacDaemonLaunchOptions } from './macos-daemon-launch-job'
 import { launchMacDaemonJob, type MacStableBundleLaunchResult } from './macos-daemon-launchd'
@@ -22,10 +23,23 @@ export async function launchMacDaemonFromStableBundle(
   }
   if (isMacBunAotDaemonBundled()) {
     const startedAt = performance.now()
-    const result = await launchMacDaemonJob(options, deadlineMs, signal, 'bun-aot')
+    const standby = startNodeDaemonStandby(
+      getMacDaemonBundleRoot(options.userDataPath),
+      options.entryFileName,
+      signal
+    )
+    let result: MacStableBundleLaunchResult | undefined
+    try {
+      result = await launchMacDaemonJob(options, deadlineMs, signal, 'bun-aot')
+    } finally {
+      if (result?.kind !== 'fallback' || result.reason === 'endpoint-taken') {
+        void standby.discard()
+      }
+    }
     if (result.kind === 'launched' || result.reason === 'endpoint-taken') {
       return result
     }
+    await standby.settled()
     signal?.throwIfAborted()
     // The other reasons fail before Bun runs, so they say nothing about it.
     if (result.reason === 'exited-before-ready' || result.reason === 'deadline') {
