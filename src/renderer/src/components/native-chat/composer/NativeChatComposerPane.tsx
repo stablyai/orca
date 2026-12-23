@@ -367,7 +367,7 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
     const workspaceFooter =
       editSession || launchPrompt ? undefined : <NativeChatComposerDetails {...workspace} />
     const dict = Dictation.useNativeChatDictation(textareaRef, disabled)
-    const { contextUsage, onCompact } = useNativeChatContextUsage(structuredTransport, agent)
+    const ringProps = useNativeChatContextUsage(structuredTransport, agent, unavailableHint)
     const hasNotices = up.notices.length > 0
     useLayoutEffect(() => {
       const sibling = root.current?.parentElement
@@ -414,7 +414,7 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
             sessionOptionsSnapshot={sessionOptions.snapshot}
             sessionOptionsPickerRequest={structuredTransport?.optionPickerRequest ?? null}
             harnessSwitch={structuredTransport?.harnessSwitch ?? null}
-            {...{ agent, launchPrompt, workspaceFooter, imageAttachments, contextUsage, onCompact }}
+            {...{ agent, launchPrompt, workspaceFooter, imageAttachments, ...ringProps }}
             {...fieldOverrides}
           />
         </NativeChatComposerRoomProvider>

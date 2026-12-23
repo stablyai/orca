@@ -155,7 +155,7 @@ export function NativeChatContextUsageRing({
   const t = useTranslate()
   const { filled, critical, tokens } = contextUsageRingReadout(usage)
   const percent = String(Math.round(usage.percentage * 10) / 10)
-  const label = tokens
+  const readout = tokens
     ? t(
         'components.native-chat.contextUsage.label',
         'Context {{used}} of {{window}} tokens, {{percent}}% used',
@@ -164,6 +164,12 @@ export function NativeChatContextUsageRing({
     : t('components.native-chat.contextUsage.percentLabel', 'Context {{percent}}% used', {
         percent
       })
+  // The button compacts, so its name says so; the card keeps naming only what it reads.
+  const label = onCompact
+    ? t('components.native-chat.contextUsage.compactLabel', 'Compact context. {{readout}}', {
+        readout
+      })
+    : readout
   const { open, setOpen, setOpenAfterHover } = useContextCardOpen()
   const rows = keyContextUsageRows(usage.rows)
   const counted = rows.filter(({ row }) => !row.deferred)
@@ -236,7 +242,7 @@ export function NativeChatContextUsageRing({
           </button>
         </PopoverTrigger>
         <PopoverContent
-          aria-label={label}
+          aria-label={readout}
           side="top"
           align="end"
           sideOffset={8}
@@ -254,7 +260,7 @@ export function NativeChatContextUsageRing({
                 {tokens ? `${tokens.used}/${tokens.window} (${percent}%)` : `${percent}%`}
               </span>
             </div>
-            <Progress value={filled} aria-label={label} className="mt-2 h-1.5" />
+            <Progress value={filled} aria-label={readout} className="mt-2 h-1.5" />
             {counted.length > 0 ? <ContextUsageRowList rows={counted} className="mt-3" /> : null}
             {deferred.length > 0 ? (
               <div className="mt-3 border-t border-border pt-3">

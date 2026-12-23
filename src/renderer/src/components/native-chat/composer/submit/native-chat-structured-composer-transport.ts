@@ -27,6 +27,8 @@ export type NativeChatStructuredComposerTransport = {
     text: string,
     botId?: string
   ) => { text: string; command?: true } | { error: string }
+  /** The member whose usage `contextUsage` reports, where a command names its recipient in its text. */
+  contextUsageBotId?: string
   conversationCommands?: readonly AgentSessionConversationCommand[]
   compactInstructions?: boolean
   send: (

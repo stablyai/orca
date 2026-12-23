@@ -232,6 +232,7 @@ export function BotGroupChat({
       group,
       bots: localBots,
       chosen,
+      contextUsageBotId: recipientId,
       onSent,
       onError: setError,
       onSubmitted: jumpToLatest
