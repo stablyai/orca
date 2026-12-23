@@ -108,8 +108,8 @@ export class WorkspaceSleepCoordinator {
     return sleepWorkspaces(this.deps(request.workerRelease), this.queue(), request, admit)
   }
 
-  /** Outside the queue, for a workspace whose removal left nothing to look its queue up by. */
-  readonly stopOwnChats = (worktreeId: string) => this.deps().stopOwnChats(worktreeId, false)
+  /** A project move's, outside the queue: a removed workspace may have nothing to look its queue up by. */
+  readonly stopOwnChats = (id: string) => this.deps().stopOwnChats(id, false, undefined, true)
 
   /** A phone is answered on acceptance: it ignores the result and chat stops can outlast its request timeout. */
   async sleepOwnWorktree(
@@ -292,13 +292,13 @@ export class WorkspaceSleepCoordinator {
       notify: (notice) => runtime.notifyWorkspaceSleep(notice),
       sleepOwnTerminals: (id) => runtime.sleepTerminalsForWorktree(`id:${id}`, { workerRelease }),
       callEnvironment: (environmentId) => environmentCall(platform, environmentId),
-      stopOwnChats: async (worktreeId, markAsleep, admit) => {
+      stopOwnChats: async (worktreeId, markAsleep, admit, projectMove) => {
         await runtime.ensureStructuredAgentSessionHost()
         const host = getStructuredAgentSessionHost()
         if (!host) {
           throw new Error('structured_agent_session_host_unavailable')
         }
-        return host.sleepWorkspace(worktreeId, markAsleep, admit, workerRelease?.count)
+        return host.sleepWorkspace(worktreeId, markAsleep, admit, workerRelease?.count, projectMove)
       },
       suspendVm: platform
         ? (worktreeId, wanted) => this.queueVmSuspend(platform, worktreeId, wanted)
