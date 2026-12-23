@@ -17,6 +17,7 @@ import {
 import { isSafePluginGitRef } from '../../../shared/plugins/installation/plugin-git-install-input'
 import { gitExecFileAsync, gitExecFileAsyncBuffer } from '../../git/command-runner/git-exec-file'
 import { offlineGitEnv } from '../../git/command-runner/git-environment/git-process-env'
+import { memoizeSuccessfulLoad } from '../../../shared/concurrency/memoize-successful-load'
 import { readGitCommandFailureText } from '../../../shared/git/commands/git-command-failure-text'
 import { MAX_PLUGIN_TOTAL_BYTES } from '../artifacts/plugin-content-hash'
 import {
@@ -129,14 +130,9 @@ async function runBoundedDownload(
   }
 }
 
-let blobFetchSupport: Promise<boolean> | undefined
-export function gitSupportsBlobFetch(): Promise<boolean> {
-  blobFetchSupport ??= runPluginGit(['version'], tmpdir()).then(
-    pluginGitSupportsBlobFetch,
-    () => false
-  )
-  return blobFetchSupport
-}
+export const gitSupportsBlobFetch = memoizeSuccessfulLoad(() =>
+  runPluginGit(['version'], tmpdir()).then(pluginGitSupportsBlobFetch)
+)
 
 /** Whether Git downloads `url` over HTTPS once the user's insteadOf rewrites apply. */
 export async function pluginGitUrlResolvesToHttps(url: string): Promise<boolean> {

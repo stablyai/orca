@@ -7,14 +7,17 @@ import {
   listReadySharedControlSockets,
   type ReadySharedControlSocket
 } from '../ipc/runtime-environments/connections/runtime-environment-shared-control-answers'
+import { getSystemPowerState } from '../power/system-power-lifecycle'
 
 const SAMPLE_INTERVAL_MS = 5_000
+// Wayland reports zero idle for five seconds. Leave two sampling intervals after that.
+const RECOVERY_WINDOW_MS = 3 * SAMPLE_INTERVAL_MS
 const REPORT_TIMEOUT_MS = 10_000
 
 type Sent = { socket: string; away: boolean; at: number }
 
 export type DesktopPresenceReporterDeps = {
-  readAway: () => boolean | undefined
+  readAway: (recentInputSeconds?: number) => boolean | undefined
   listTargets: (capability: string) => ReadySharedControlSocket[]
   now?: () => number
 }
@@ -22,7 +25,6 @@ export type DesktopPresenceReporterDeps = {
 /** Report desktop presence so headless hosts can honor phones’ away-only policy. */
 export type DesktopPresenceReporter = {
   tick(): void
-  /** Latched across ticks, so a sample between suspend and sleep cannot report present. */
   setForcedAway(forced: boolean): void
 }
 
@@ -30,17 +32,25 @@ export function createDesktopPresenceReporter(
   deps: DesktopPresenceReporterDeps
 ): DesktopPresenceReporter {
   const now = deps.now ?? Date.now
+  // Keepalives count time asleep. Clock corrections must not shorten the recovery hold.
+  const recoveryNow = deps.now ?? (() => performance.now())
   const sent = new Map<string, Sent>()
-  let forcedAway = false
+  let forcedAwayAt: number | undefined
   const tick = (): void => {
     const targets = deps.listTargets(NOTIFICATIONS_DESKTOP_PRESENCE_RUNTIME_CAPABILITY)
     if (targets.length === 0) {
       sent.clear()
       return
     }
-    // Unknown presence must not silence a phone.
-    const away = forcedAway || deps.readAway() !== false
     const at = now()
+    // Only fresh input on an awake desktop can stand in for a missed unlock or resume.
+    const away =
+      getSystemPowerState() === 'suspended' ||
+      (forcedAwayAt !== undefined && recoveryNow() - forcedAwayAt < RECOVERY_WINDOW_MS) ||
+      deps.readAway(forcedAwayAt === undefined ? undefined : RECOVERY_WINDOW_MS / 1000) !== false
+    if (!away) {
+      forcedAwayAt = undefined
+    }
     const live = new Set(targets.map((target) => target.environmentId))
     for (const environmentId of sent.keys()) {
       if (!live.has(environmentId)) {
@@ -53,6 +63,7 @@ export function createDesktopPresenceReporter(
         last &&
         last.socket === target.socket &&
         last.away === away &&
+        at >= last.at &&
         at - last.at < DESKTOP_PRESENCE_REPORT_INTERVAL_MS
       ) {
         continue
@@ -72,7 +83,7 @@ export function createDesktopPresenceReporter(
   return {
     tick,
     setForcedAway: (forced) => {
-      forcedAway = forced
+      forcedAwayAt = forced ? recoveryNow() : undefined
       tick()
     }
   }
@@ -93,7 +104,6 @@ export function listCapableSharedControlSockets(capability: string): ReadyShared
 
 export function startDesktopPresenceReporter(
   deps: DesktopPresenceReporterDeps & {
-    /** Hold away through sleep/lock until resume/unlock. */
     subscribePowerEvents: (handlers: { away: () => void; back: () => void }) => () => void
   }
 ): () => void {

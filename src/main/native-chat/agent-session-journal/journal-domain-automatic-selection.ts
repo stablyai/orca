@@ -26,6 +26,7 @@ export function selectJournalAutomaticSubmission(
     ),
     selection.mailJoinsTurn,
     selection.picks,
-    selection.takesSendNow === true
+    selection.takesSendNow === true,
+    selection.queueBoundary
   )
 }
