@@ -10,6 +10,7 @@ import {
 } from '../../../../shared/workspace/identity/workspace-scope'
 import { splitWorktreeIdForFilesystem } from '../../../../shared/worktree/id'
 import { worktreeMetaIdentityKey } from '../../../../shared/worktree/identity'
+import { windowOwns } from '../../session-tabs/person/person-workspace-target'
 
 type WorktreeMetaLabel = { displayName?: string; instanceId?: string; hostId?: ExecutionHostId }
 export type ActiveWorkspaceContext = {
@@ -41,6 +42,11 @@ export function terminalSearchScopes(
 ): (string | null)[] {
   const focused = targetWorktreeId ? null : activeSessionWorkspaceId(session)
   return focused ? [focused, null] : [targetWorktreeId]
+}
+
+/** "Every workspace" (null) leaves out teammates' own lists in a shared agent's Home. */
+export function inSearchScope(worktreeId: string, scope: string | null): boolean {
+  return scope ? worktreeId === scope : windowOwns(worktreeId)
 }
 
 /**

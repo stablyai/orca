@@ -1,5 +1,5 @@
 import { shownTerminalHandle } from '../../session-lifecycle/projection/mobile-terminal-ready-pty'
-import { terminalSearchScopes } from '../wait/active-worktree-context-fallback'
+import { inSearchScope, terminalSearchScopes } from '../wait/active-worktree-context-fallback'
 import type { RuntimeMobileSessionProjectionHost } from '../../session-lifecycle/projection/runtime-mobile-session-projection-contract'
 import type { TerminalIdentityReadContext } from '../query/terminal-identity-read-context'
 import { recordPtySurface } from '../surface/pty-recorded-surface-topology'
@@ -172,7 +172,7 @@ export abstract class OrcaRuntimeWithAdoptTerminalOrphansFromInventory extends O
         : await this.listAllMobileSessionTabs(undefined, frameOptions)
       for (const scope of scopes) {
         const shown = frames
-          .filter((frame) => !scope || frame.worktree === scope)
+          .filter((frame) => inSearchScope(frame.worktree, scope))
           .flatMap((frame) => frame.tabs)
           .find(isShownReadyTerminalTab)
         if (shown && !options.requireUnambiguous) {
@@ -209,14 +209,15 @@ export abstract class OrcaRuntimeWithAdoptTerminalOrphansFromInventory extends O
     targetWorktreeId: string | null,
     requireUnambiguous: boolean
   ): string | null {
+    // An unnamed identity claim still counts teammates' terminals: the caller may sit in one.
+    const inScope = (worktreeId: string) =>
+      inSearchScope(worktreeId, targetWorktreeId) || (requireUnambiguous && !targetWorktreeId)
     // Why: every terminal tab has an activeLeafId, so the tab loop alone picks the leftmost tab.
     if (!requireUnambiguous) {
-      const published = targetWorktreeId
-        ? [this.mobileSessionTabsByWorktree.get(targetWorktreeId)]
-        : this.mobileSessionTabsByWorktree.values()
-      for (const snapshot of published) {
+      for (const [worktreeId, snapshot] of this.mobileSessionTabsByWorktree) {
         const shown =
-          snapshot && shownTerminalHandle(snapshot, this.getMobileSessionProjectionHost())
+          inScope(worktreeId) &&
+          shownTerminalHandle(snapshot, this.getMobileSessionProjectionHost())
         if (shown) {
           return shown
         }
@@ -225,7 +226,7 @@ export abstract class OrcaRuntimeWithAdoptTerminalOrphansFromInventory extends O
 
     // Prefer last-focused panes only outside identity claims.
     for (const tab of requireUnambiguous ? [] : this.tabs.values()) {
-      if (targetWorktreeId && tab.worktreeId !== targetWorktreeId) {
+      if (!inScope(tab.worktreeId)) {
         continue
       }
       if (!tab.activeLeafId) {
@@ -242,7 +243,7 @@ export abstract class OrcaRuntimeWithAdoptTerminalOrphansFromInventory extends O
     // Worker children carry ORCA_TERMINAL_HANDLE; ordinary structured chats instead use ORCA_STRUCTURED_SESSION so the CLI refuses guesses even with one pane.
     const candidates: RuntimeLeafRecord[] = []
     for (const leaf of this.leaves.values()) {
-      if (targetWorktreeId && leaf.worktreeId !== targetWorktreeId) {
+      if (!inScope(leaf.worktreeId)) {
         continue
       }
       if (!requireUnambiguous) {
