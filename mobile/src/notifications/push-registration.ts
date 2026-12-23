@@ -18,8 +18,7 @@ import type { UnvalidatedRpcRequestPort } from '../transport/rpc/unvalidated-rpc
 import { startRuntimeCapabilityProbe } from '../transport/connection/runtime-capability-probe'
 import {
   sendRegister,
-  sendUnregister,
-  unregisterHostWithinBudget
+  sendUnregister
 } from './push-registration/mobile-push-registration-operations'
 import {
   loadPushNotificationsEnabled,
@@ -274,7 +273,10 @@ export async function unregisterPushForRemovedHost(hostId: string): Promise<() =
   state?.capabilityProbeStop?.()
   if (state) {
     state.capabilityProbeStop = null
-    await unregisterHostWithinBudget(state, REMOVAL_TIMEOUT_MS)
+  }
+  // Desktop serializes register and unregister per phone, so unregister can go out immediately.
+  if (state?.connection.client && state.supported !== false) {
+    await sendUnregister(state.connection.client, REMOVAL_TIMEOUT_MS)
   }
   await mutateRecords((current) => {
     current.registered.delete(hostId)

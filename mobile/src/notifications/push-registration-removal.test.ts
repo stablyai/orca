@@ -1,8 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type {
-  SendRequestOptions,
-  UnvalidatedRpcRequestPort
-} from '../transport/rpc/unvalidated-rpc-request-port'
+import type { UnvalidatedRpcRequestPort } from '../transport/rpc/unvalidated-rpc-request-port'
 import type { RpcResponse } from '../transport/rpc/rpc-wire-types'
 
 const storage = new Map<string, string>()
@@ -32,10 +29,7 @@ vi.mock('expo-notifications', () => ({
   AndroidImportance: { HIGH: 4 }
 }))
 
-type Deferred<T> = {
-  promise: Promise<T>
-  resolve: (value: T) => void
-}
+type Deferred<T> = { promise: Promise<T>; resolve: (value: T) => void }
 
 function createDeferred<T>(): Deferred<T> {
   let resolve!: (value: T) => void
@@ -53,41 +47,27 @@ async function flushMicrotasks(): Promise<void> {
 
 describe('unregisterPushForRemovedHost', () => {
   beforeEach(() => {
-    vi.useFakeTimers()
     vi.resetModules()
     storage.clear()
   })
 
   afterEach(() => {
-    vi.useRealTimers()
     vi.clearAllMocks()
   })
 
-  it('bounds stalled queue work to 2s and keeps late queue completion from reviving the host', async () => {
+  it('sends unregister immediately while registerPush is stalled and ignores the late register reply', async () => {
     const pushRegistration = await import('./push-registration')
     const { loadRemotePushHostRegistrations } = await import('../storage/preferences')
 
-    const registerCalls: Deferred<RpcResponse>[] = []
-    const unregisterCalls: {
-      options: SendRequestOptions | undefined
-      reply: Deferred<RpcResponse>
-    }[] = []
-    let notifyRegister: (() => void) | null = null
-    const waitForRegister = () =>
-      new Promise<void>((resolve) => {
-        if (registerCalls.length > 0) {
-          resolve()
-          return
-        }
-        notifyRegister = () => {
-          notifyRegister = null
-          resolve()
-        }
-      })
+    const registerReply = createDeferred<RpcResponse>()
+    const registerSent = createDeferred<void>()
+    const unregisterReply = createDeferred<RpcResponse>()
+    const unregisterSent = createDeferred<void>()
+    let unregisterCalls = 0
     let nextId = 1
 
     const client: UnvalidatedRpcRequestPort = {
-      sendRequest: (method, _params, options) => {
+      sendRequest: (method) => {
         const id = String(nextId++)
         if (method === 'status.get') {
           return Promise.resolve({
@@ -97,123 +77,37 @@ describe('unregisterPushForRemovedHost', () => {
           })
         }
         if (method === 'notifications.registerPush') {
-          const reply = createDeferred<RpcResponse>()
-          registerCalls.push(reply)
-          notifyRegister?.()
-          return reply.promise
+          registerSent.resolve()
+          return registerReply.promise
         }
         if (method === 'notifications.unregisterPush') {
-          const reply = createDeferred<RpcResponse>()
-          unregisterCalls.push({ options, reply })
-          return reply.promise
+          unregisterCalls++
+          unregisterSent.resolve()
+          return unregisterReply.promise
         }
         return Promise.resolve({ id, ok: true, result: {} })
       }
     }
 
     await pushRegistration.setRemotePushEnabled(true)
-    const firstRegister = waitForRegister()
     pushRegistration.attachPushRegistration('host-slow', client)
-    await firstRegister
+    await registerSent.promise
 
-    // Remove the host while its in-flight registerPush RPC is still stuck on state.chain.
-    let settled = false
-    const removePromise = pushRegistration.unregisterPushForRemovedHost('host-slow').then(() => {
-      settled = true
-    })
+    const removePromise = pushRegistration.unregisterPushForRemovedHost('host-slow')
+    await unregisterSent.promise
+    expect(unregisterCalls).toBe(1)
 
-    await vi.advanceTimersByTimeAsync(1_999)
-    expect(settled).toBe(false)
-
-    await vi.advanceTimersByTimeAsync(1)
-    await flushMicrotasks()
-    expect(settled).toBe(true)
+    unregisterReply.resolve({ id: 'unreg', ok: true, result: { unregistered: true } })
     await removePromise
 
-    // When the stalled registerPush finishes later, it must not revive the removed host or send a late unregister.
-    registerCalls[0].resolve({ id: 'late-register', ok: true, result: { registered: true } })
+    // When the stalled registerPush finishes later, the removed computer must not come back.
+    registerReply.resolve({ id: 'late-reg', ok: true, result: { registered: true } })
     await flushMicrotasks()
 
-    expect(unregisterCalls).toHaveLength(0)
     expect(pushRegistration.getHostPushSupported('host-slow')).toBeNull()
     expect(await loadRemotePushHostRegistrations()).toEqual({
       registeredHostIds: [],
       pendingUnregisterHostIds: []
     })
-  })
-
-  it('shares the single 2s budget across queue wait and unregisterPush', async () => {
-    const pushRegistration = await import('./push-registration')
-
-    const registerCalls: Deferred<RpcResponse>[] = []
-    const unregisterCalls: {
-      options: SendRequestOptions | undefined
-      reply: Deferred<RpcResponse>
-    }[] = []
-    let notifyRegister: (() => void) | null = null
-    const waitForRegister = () =>
-      new Promise<void>((resolve) => {
-        if (registerCalls.length > 0) {
-          resolve()
-          return
-        }
-        notifyRegister = () => {
-          notifyRegister = null
-          resolve()
-        }
-      })
-    let nextId = 1
-
-    const client: UnvalidatedRpcRequestPort = {
-      sendRequest: (method, _params, options) => {
-        const id = String(nextId++)
-        if (method === 'status.get') {
-          return Promise.resolve({
-            id,
-            ok: true,
-            result: { capabilities: ['notifications.remote-push.v1'] }
-          })
-        }
-        if (method === 'notifications.registerPush') {
-          const reply = createDeferred<RpcResponse>()
-          registerCalls.push(reply)
-          notifyRegister?.()
-          return reply.promise
-        }
-        if (method === 'notifications.unregisterPush') {
-          const reply = createDeferred<RpcResponse>()
-          unregisterCalls.push({ options, reply })
-          return reply.promise
-        }
-        return Promise.resolve({ id, ok: true, result: {} })
-      }
-    }
-
-    await pushRegistration.setRemotePushEnabled(true)
-    const firstRegister = waitForRegister()
-    pushRegistration.attachPushRegistration('host-budget', client)
-    await firstRegister
-
-    let settled = false
-    const removePromise = pushRegistration.unregisterPushForRemovedHost('host-budget').then(() => {
-      settled = true
-    })
-
-    // Queue finishes after 1,200ms, leaving 800ms of the 2,000ms budget for unregisterPush.
-    await vi.advanceTimersByTimeAsync(1_200)
-    registerCalls[0].resolve({ id: 'slow-register', ok: true, result: { registered: true } })
-    await flushMicrotasks()
-
-    expect(unregisterCalls).toHaveLength(1)
-    expect(unregisterCalls[0].options?.timeoutMs).toBe(800)
-    expect(settled).toBe(false)
-
-    await vi.advanceTimersByTimeAsync(799)
-    expect(settled).toBe(false)
-
-    await vi.advanceTimersByTimeAsync(1)
-    await flushMicrotasks()
-    expect(settled).toBe(true)
-    await removePromise
   })
 })
