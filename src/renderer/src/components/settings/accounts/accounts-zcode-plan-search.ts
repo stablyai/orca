@@ -49,6 +49,15 @@ const getBaseAccountsZcodePlanSearchEntries = createLocalizedCatalog((): Setting
         'rate limit'
       )
     ]
+  },
+  {
+    targetSectionId: ACCOUNTS_ZCODE_SECTION_ID,
+    title: translate('auto.components.settings.ZcodePlanAccountsSection.siteTitle', 'Plan site'),
+    description: translate(
+      'auto.components.settings.ZcodePlanAccountsSection.siteDescription',
+      'Choose Z.AI for international plans or Zhipu BigModel for mainland China.'
+    ),
+    keywords: ZCODE_SEARCH_KEYWORDS
   }
 ])
 
