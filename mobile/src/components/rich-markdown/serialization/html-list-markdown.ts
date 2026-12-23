@@ -53,6 +53,17 @@ function hasOwnedBlock(item: Element): boolean {
     if (ITEM_BLOCK.test(tag)) {
       return true
     }
+    if (tag === 'ul' || tag === 'ol') {
+      // A final list, including one in a task's content div, needs no separate block pass.
+      let outer = node
+      while (!outer.nextSibling && outer.parentElement && outer.parentElement !== item) {
+        outer = outer.parentElement
+      }
+      const next = outer.nextSibling
+      if (next && !(next instanceof Element && next.matches('ul, ol'))) {
+        return true
+      }
+    }
     if (BLOCK_WRAPPER.test(tag)) {
       for (let child = node.firstElementChild; child; child = child.nextElementSibling) {
         pending.push(child)
@@ -206,7 +217,8 @@ function listItemBlockMarkdown(
 export function directNestedLists(item: Element): Element[] {
   const lists = Array.from(item.querySelectorAll('ul, ol')).filter(
     (list) =>
-      list.closest('li, blockquote, table') === item && !list.parentElement?.matches('ul, ol')
+      list.closest('ul > li, ol > li, blockquote, table') === item &&
+      !list.parentElement?.matches('ul, ol')
   )
   let next = item.nextElementSibling
   while (next && !next.matches('li')) {

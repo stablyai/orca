@@ -1,5 +1,5 @@
 import { isBareUrl, isWrapBreak } from './html-emphasis-delimiter'
-import { textContent } from './html-inline-elements'
+import { textContent, type InlineLineBreaks } from './html-inline-elements'
 import { WORKSPACE_IMAGE_PATH_ATTRIBUTE } from './markdown-inline-render'
 import {
   backtickRuns,
@@ -7,8 +7,16 @@ import {
   type BacktickRuns
 } from './markdown-code-span-boundaries'
 
-const INLINE_FLUSH_RE = /^(?:em|i|strong|b|s|del|strike|a|img|br|ul|ol|pre)$/
-const ITEM_FLUSH_RE = /^(?:em|i|strong|b|s|del|strike|a|img|br|p|div|ul|ol|pre)$/
+const FLUSH_RE = {
+  newline: /^(?:em|i|strong|b|s|del|strike|a|img|br|ul|ol|pre)$/,
+  item: /^(?:em|i|strong|b|s|del|strike|a|img|br|p|div|ul|ol|pre)$/,
+  cell: /^(?:em|i|strong|b|s|del|strike|a|img|br|li|th|td)$/
+}
+
+function visitContents(tag: string, breaks: InlineLineBreaks): boolean {
+  return breaks === 'cell' || (tag !== 'ul' && tag !== 'ol' && tag !== 'pre')
+}
+
 const codeText = (node: Node) => textContent(node).replace(/\r\n?|\n/g, ' ')
 
 function attrValues(el: Element, tag: string): (string | null)[] {
@@ -62,8 +70,9 @@ export function hasMarkContent(root: Element, itemMode: boolean): boolean {
 function collectNonEmpty(
   nodes: Iterable<Node>,
   hasInherited: boolean,
-  itemMode: boolean
+  breaks: InlineLineBreaks
 ): [Set<Node>, Set<Node>] | null {
+  const itemMode = breaks === 'item'
   const order: Node[] = Array.from(nodes)
   let hasBacktickOrCode = hasInherited
   for (let i = 0; i < order.length; i++) {
@@ -72,14 +81,14 @@ function collectNonEmpty(
       hasBacktickOrCode ||= Boolean(node.textContent?.includes('`'))
     } else if (node instanceof Element) {
       const tag = node.tagName.toLowerCase()
-      if (tag === 'code') {
+      if (tag === 'code' && node.parentElement?.localName !== 'pre') {
         hasBacktickOrCode = true
       } else if (tag === 'img' || tag === 'a') {
         hasBacktickOrCode ||= attrValues(node, tag).some((a) => a?.includes('`'))
         if (tag === 'a') {
           pushChildren(order, node)
         }
-      } else if (tag !== 'ul' && tag !== 'ol' && tag !== 'pre' && tag !== 'label') {
+      } else if (tag !== 'label' && visitContents(tag, breaks)) {
         pushChildren(order, node)
       }
     }
@@ -125,12 +134,13 @@ function collectNonEmpty(
 export function createFollowingBacktickRuns(
   inherited: BacktickRuns | null,
   nodes: Iterable<Node>,
-  itemMode: boolean
+  breaks: InlineLineBreaks
 ): (node: Node) => BacktickRuns | null {
+  const itemMode = breaks === 'item'
   let runsByNode: Map<Node, BacktickRuns> | null = null
   const build = (): Map<Node, BacktickRuns> => {
     const map = new Map<Node, BacktickRuns>()
-    const sets = collectNonEmpty(nodes, inherited !== null, itemMode)
+    const sets = collectNonEmpty(nodes, inherited !== null, breaks)
     if (!sets) {
       return map
     }
@@ -140,7 +150,7 @@ export function createFollowingBacktickRuns(
     let prevSize = 0
     const codeChunks: string[] = []
     const textChunks: string[] = []
-    const flushRe = itemMode ? ITEM_FLUSH_RE : INLINE_FLUSH_RE
+    const flushRe = FLUSH_RE[breaks]
     const sync = () => {
       if (running.size !== prevSize) {
         snapshot = backtickRuns(inherited, new Set(running))
@@ -186,7 +196,7 @@ export function createFollowingBacktickRuns(
         // Match runInline: a link or image splits code, but wrappers and adjacent code merge.
         if (inCode && tag !== 'img' && (tag !== 'a' || isBareUrl(node))) {
           pushChildren(stack, node)
-        } else if (tag === 'code') {
+        } else if (tag === 'code' && node.parentElement?.localName !== 'pre') {
           inCode = true
           stack.push('end-code')
           pushChildren(stack, node)
@@ -200,7 +210,7 @@ export function createFollowingBacktickRuns(
             flushChunks(codeChunks, true)
             flushChunks(textChunks, false)
           }
-          if (tag !== 'ul' && tag !== 'ol' && tag !== 'pre') {
+          if (visitContents(tag, breaks)) {
             if (tag === 'a' || (itemMode && (tag === 'p' || tag === 'div'))) {
               if (snapshot) {
                 map.set(node, snapshot)

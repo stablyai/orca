@@ -38,7 +38,6 @@ function listWrappers(element: Element): Set<Element> {
       parent &&
       parent !== element &&
       !wrappers.has(parent) &&
-      !BLOCK.test(parent.tagName) &&
       parent.tagName.toLowerCase() !== 'li'
     ) {
       wrappers.add(parent)
@@ -69,7 +68,13 @@ function* blockNodes(element: Element): Generator<Node | null> {
       pushChildren(node)
     } else if (
       node instanceof Element &&
-      !BLOCK.test(node.tagName) &&
+      (!BLOCK.test(node.tagName) ||
+        // The toolbar can also put a list directly in a code block. Keep that fence.
+        (node.localName === 'pre' &&
+          node.parentElement &&
+          node.parentElement !== element &&
+          !BLOCK_WRAPPER.test(node.parentElement.tagName) &&
+          !node.hasAttribute('data-language'))) &&
       (/^(span|label)$/i.test(node.tagName) ||
         (node.childElementCount > 0 && (lists ??= listWrappers(element)).has(node)))
     ) {
@@ -135,6 +140,7 @@ export function blocksMarkdown(
     if (child instanceof Element) {
       const tag = child.tagName.toLowerCase()
       if (child === metadata) {
+        flushInline()
         continue
       }
       const loose = context === 'document' && child.parentElement === element

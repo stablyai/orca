@@ -1,9 +1,6 @@
-import {
-  createRawMarkdownCodeSpanScanner,
-  type MarkdownCodeSpanScanner
-} from '../../../../../src/shared/markdown/markdown-code-span-runs'
+import { readsAsLinkLabel } from './markdown-inline-url-ends'
 import { encodeStars, isBareUrl, nonEmpty, oddBsAt } from './html-emphasis-delimiter'
-import { bareUrlLinkEnd, createParenCloseLookup, scanLink } from './markdown-inline-scanners'
+import { bareUrlLinkEnd, createParenCloseLookup } from './markdown-inline-scanners'
 import {
   backtickRuns,
   recordBacktickRuns,
@@ -14,10 +11,12 @@ import {
   decodeMarkdownEntities,
   encodeImageAltText,
   encodeLiteralEntities,
-  encodeLiteralEntitiesOutsideCode
+  encodeLiteralEntitiesOutsideCode,
+  isSafeUrlSlice
 } from './markdown-escaping'
 import {
   BARE_URL_TAIL_ATTRIBUTE,
+  OPEN_PATH_ATTRIBUTE,
   WORKSPACE_IMAGE_PATH_ATTRIBUTE,
   bareUrlHtml,
   renderInline
@@ -57,11 +56,7 @@ export function codeMarkdown(code: string): string {
   return `${delimiter}${pad}${code}${pad}${delimiter}`
 }
 
-const TITLE_ESCAPES: Record<string, string> = {
-  '"': '&quot;',
-  ')': '&#41;',
-  '\\': '&#92;'
-}
+const TITLE_ESCAPES: Record<string, string> = { '"': '&quot;', ')': '&#41;', '\\': '&#92;' }
 
 export function titleMarkdown(node: Element): string {
   const title = node.getAttribute('title')
@@ -94,22 +89,13 @@ export function imgMd(el: Element, spell: boolean): string {
   return `![${alt}](${encodeLiteralEntities(path)}${titleMarkdown(el)})`
 }
 
-/** Whether the reader would take all of this text back as one link's label, with all of the address after it. */
-export function readsAsLinkLabel(label: string, address = 'x'): boolean {
-  const text = `[${label}](${address})`
-  let codeSpans: MarkdownCodeSpanScanner | undefined
-  const getCodeSpans = () => (codeSpans ??= createRawMarkdownCodeSpanScanner(text))
-  const link = scanLink(text, 0, getCodeSpans, createParenCloseLookup(text), null)[0]
-  return link?.[0] === label.length + 1 && link[1] === text.length - 1
-}
-
 const PART_PLAIN = 0
 const PART_OTHER = 1
 
 const numeric = (c: string) => `&#${c.charCodeAt(0)};`
 
-function linkAddress(target: string): string {
-  if (!/^https?:\/\//.test(target) || !/[()]/.test(target)) {
+function linkAddress(target: string, original = false): string {
+  if (!/[()]/.test(target)) {
     return target
   }
   let depth = 0
@@ -120,18 +106,23 @@ function linkAddress(target: string): string {
       break
     }
   }
-  return depth === 0 && readsAsLinkLabel('x', target) ? target : target.replace(/[()]/g, numeric)
+  return (depth === 0 || original) && readsAsLinkLabel('x', target)
+    ? target
+    : target.replace(/[\\()]/g, numeric)
 }
 
 // A bare URL as `[url](url)`. As on read, punctuation outside the address stays as literal text.
 export function explicitLink(url: string): string {
   const text = decodeMarkdownEntities(url)
   const end = bareUrlLinkEnd(text)
-  const link = text.slice(0, end)
-  const label = encodeLiteralEntities(link).replace(/[[\]`]/g, numeric)
+  const link = encodeLiteralEntities(text.slice(0, end))
+  const label = link.replace(/[[\]`]/g, numeric)
   const tail = encodeLiteralEntities(text.slice(end)).replace(/[*_~!]/g, numeric)
-  const visible = oddBsAt(label, label.length) ? `${label.slice(0, -1)}&#92;` : label
-  return `[${visible}](${linkAddress(encodeLiteralEntities(link))})${tail}`
+  const href = linkAddress(link)
+  // Keep the final backslash from escaping the closing delimiter in Markdown previews.
+  return oddBsAt(label, label.length)
+    ? `[${label.slice(0, -1)}&#92;](${href} "")${tail}`
+    : `[${label}](${href})${tail}`
 }
 
 // A URL touching Markdown syntax would consume it. Only the trailing address needs an explicit link.
@@ -139,26 +130,36 @@ export function protectUrl(
   parts: string[],
   kinds: number[],
   index: number,
-  textUrls: Map<number, number>
+  textUrls: Map<number, number>,
+  laterClose: boolean
 ): void {
   // Extra punctuation typed after an auto-link can be a separate text node.
-  while (kinds[index] === PART_PLAIN && !/[\s<>]|:\/\//.test(parts[index]!)) {
+  while (kinds[index] === PART_PLAIN && !/[\s<>]|:\/\/|\]\(/.test(parts[index]!)) {
     index--
   }
-  const value = parts[index]
-  if (!value?.includes('://')) {
-    return
-  }
+  const value = parts[index] ?? ''
   const start =
     kinds[index] === PART_OTHER && /^https?:\/\/[^\s<>]+$/.test(value) ? 0 : textUrls.get(index)
   if (start === undefined) {
     // Without a balanced target the reader could take a neighboring image's ')' as the link end.
     const address = value.lastIndexOf('](') + 2
-    if (kinds[index] === PART_PLAIN && address > 1 && !value.includes('`')) {
-      const end = createParenCloseLookup(value)(address - 1)
-      if (end !== null) {
-        parts[index] =
-          `${value.slice(0, address)}${linkAddress(value.slice(address, end))}${value.slice(end)}`
+    if (!laterClose || kinds[index] !== PART_PLAIN || address < 2 || value.includes('`')) {
+      return
+    }
+    const at = value.lastIndexOf('[', address - 3)
+    if (at === -1 || oddBsAt(value, at) || !readsAsLinkLabel(value.slice(at + 1, address - 2))) {
+      return
+    }
+    if (!isSafeUrlSlice(value, address, value.length)) {
+      return
+    }
+    const end = createParenCloseLookup(value)(address - 1)
+    if (end === null) {
+      parts[index] = `${value.slice(0, address - 1)}&#40;${value.slice(address)}`
+    } else {
+      const target = value.slice(address, end)
+      if (target.includes('(') && !/[)\s]/.test(target)) {
+        parts[index] = `${value.slice(0, end)} ""${value.slice(end)}`
       }
     }
     return
@@ -195,33 +196,30 @@ export function anchorMd(
   kinds: number[],
   canTouchPrev: boolean,
   hasOddBs: () => boolean
-): [string, number] {
+): [string, number, number?] {
   if (isBareUrl(el)) {
     return [label(0, null), -1]
   }
   let resetBsAt = -1
-  if (canTouchPrev) {
-    const prevIdx = parts.length - 1
-    const p = prevIdx >= 0 && kinds[prevIdx] === PART_PLAIN ? parts[prevIdx]! : ''
-    if (p) {
-      if (hasOddBs()) {
-        parts[prevIdx] = `${p.slice(0, -1)}&#92;`
-        resetBsAt = prevIdx
-      } else if (p.endsWith('!')) {
-        parts[prevIdx] = `${p.slice(0, -1)}&#33;`
-      }
-    }
+  const prevIdx = parts.length - 1
+  const p = canTouchPrev && kinds[prevIdx] === PART_PLAIN && parts[prevIdx]
+  if (p && hasOddBs()) {
+    parts[prevIdx] = `${p.slice(0, -1)}&#92;`
+    resetBsAt = prevIdx
+  } else if (p && p.endsWith('!')) {
+    parts[prevIdx] = `${p.slice(0, -1)}&#33;`
   }
-  const target = `${linkAddress(encodeLiteralEntities(el.getAttribute('href') ?? ''))}${titleMarkdown(el)}`
+  const href = el.getAttribute('href') ?? ''
+  const original = href.includes('(') && el.getAttribute(OPEN_PATH_ATTRIBUTE) === href
+  const target = `${linkAddress(encodeLiteralEntities(href), original)}${titleMarkdown(el)}`
   let mode = 0
   let runs: BacktickRuns | null = null
   let text = label(0, null)
   // Isolate matching-length backticks before bracket and emphasis checks so newly exposed marks are caught too.
   if (text.includes('`')) {
-    const after = followingRuns()
-    runs = after
+    runs = followingRuns()
     if (target.includes('`')) {
-      const merged = backtickRuns(after)
+      const merged = backtickRuns(runs)
       recordBacktickRuns(target, merged)
       runs = merged
     }
@@ -255,7 +253,7 @@ export function anchorMd(
   if (oddBsAt(text, text.length)) {
     text = `${text.slice(0, -1)}&#92;`
   }
-  return [`[${text}](${target})`, resetBsAt]
+  return [`[${text}](${target})`, resetBsAt, original ? target.length : 0]
 }
 
 // Each bare URL with a `*`, `_` or `~` tail in the write in progress, as the reader must show it again.
