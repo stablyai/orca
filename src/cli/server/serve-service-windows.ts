@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs'
-import { mkdir, rename, rm, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import { windowsSystem32Binary } from '@orca/process-host/windows-system-binary'
 import { RuntimeClientError } from '../runtime/connection/types'
@@ -101,13 +101,22 @@ export async function installWindowsServeTask(
     await mkdir(dirname(spec.unitPath), { recursive: true })
     // schtasks reads task XML as UTF-16.
     await writeFile(spec.unitPath, `\uFEFF${spec.content}`, 'utf16le')
-    const staged = `${spec.launchScript.path}.new`
-    await writeFile(staged, spec.launchScript.content)
+    const script = spec.launchScript.path
+    const previous = await readFile(script).catch(() => null)
+    // In place before /Create, which registers the task enabled; the old task is disabled until then.
+    await writeFile(`${script}.new`, spec.launchScript.content)
+    await rename(`${script}.new`, script)
+    try {
+      await schtasks(run, ['/Create', '/TN', spec.name, '/XML', spec.unitPath, '/F'])
+    } catch (error) {
+      // A refused registration leaves the old task, which must keep the script it had.
+      if (previous) {
+        await writeFile(script, previous)
+      }
+      throw error
+    }
     // Reinstalling retries a supervisor stopped by the crash-loop brake.
     clearServeSupervisorBrake(userDataPath)
-    await schtasks(run, ['/Create', '/TN', spec.name, '/XML', spec.unitPath, '/F'])
-    // Only now: after a refused registration the old task still runs the script it had.
-    await rename(staged, spec.launchScript.path)
   })
   notes.push(await grantTaskToItsUser(run, spec.name))
   await schtasks(run, ['/Run', '/TN', spec.name])
