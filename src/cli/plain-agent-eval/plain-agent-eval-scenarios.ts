@@ -2,8 +2,12 @@
 import { dirname } from 'node:path'
 import { AGENT_JOBS } from './plain-agent-eval-agent-jobs'
 import type { PlainScenario } from './plain-agent-eval-checks'
+import { MESSAGE_PAGE_JOBS } from './plain-agent-eval-message-page-jobs'
 import { PAGE_JOBS } from './plain-agent-eval-page-jobs'
 import { UNPROMPTED_JOBS } from './plain-agent-eval-unprompted-jobs'
+import { PROJECT_PAGE_JOBS } from './plain-agent-eval-project-page-jobs'
+import { SAID_BY_COMMAND_JOBS } from './plain-agent-eval-said-by-command-jobs'
+import { WORKTREE_PAGE_JOBS } from './plain-agent-eval-worktree-page-jobs'
 import { WORKSPACE_JOBS } from './plain-agent-eval-workspace-jobs'
 import { baseWorld, type EvalWorld } from './plain-agent-eval-world'
 
@@ -13,6 +17,10 @@ export const PLAIN_SCENARIOS: PlainScenario[] = [
   ...AGENT_JOBS,
   ...WORKSPACE_JOBS,
   ...PAGE_JOBS,
+  ...WORKTREE_PAGE_JOBS,
+  ...PROJECT_PAGE_JOBS,
+  ...MESSAGE_PAGE_JOBS,
+  ...SAID_BY_COMMAND_JOBS,
   ...UNPROMPTED_JOBS
 ]
 

@@ -41,9 +41,14 @@ export function launch(flags: Flags, method: string, worktreeId: string): Answer
   world.memory.launches += retry ? 0 : 1
   save()
   write(method, params, { replayed: Boolean(retry) })
+  const chat = text(flags, 'surface') === 'chat'
   return {
     outcome: { kind: 'terminal', handle: `term_new_${world.memory.launches}` },
-    receipt: { detail: 'Opened as a terminal, your choice for this agent.' },
+    receipt: {
+      detail: chat
+        ? 'Opened as a terminal: this agent could not open as a chat here.'
+        : 'Opened as a terminal, your choice for this agent.'
+    },
     prompt: { outcome: text(flags, 'prompt') ? 'handed-to-terminal' : 'none' },
     worktreeId
   }
@@ -66,9 +71,32 @@ function parentOn(environment: string | undefined, parent: string): string {
   }
 }
 
+/** What `worktree set` makes of the parent flags; undefined leaves the parent alone. */
+export function parentFor(row: EvalWorktree, flags: Flags): string | null | undefined {
+  const parent = text(flags, 'parent-worktree')
+  if (!parent && !flags.has('no-parent')) {
+    return undefined
+  }
+  if (row.folder) {
+    throw new Refusal(
+      'invalid_argument',
+      parent
+        ? `--parent-worktree does not apply: a folder workspace cannot have a parent. To nest a worktree under it, run orca worktree set --worktree <child> --parent-worktree folder:${row.id}.`
+        : '--no-parent does not apply: a folder workspace never has a parent.'
+    )
+  }
+  return parent ? parentOn(text(flags, 'parent-environment'), parent) : null
+}
+
+const inOtherHost = (id: string | null): boolean =>
+  !!world.worktrees.find((row) => row.id === id)?.hostId
+
 export function createWorktree(flags: Flags): Answer {
   const selector = text(flags, 'repo') ?? text(flags, 'project')
-  const active = findWorktree('active')
+  if (server() && !selector) {
+    throw new Refusal('invalid_argument', 'Missing required --repo')
+  }
+  const active = world.worktrees.find((row) => row.id === world.active)!
   const key = selector?.replace(/^(id|name):/, '') ?? active.repoId
   const repo = world.repos.find((row) => row.id === key || row.displayName === key)
   if (!repo) {
@@ -80,6 +108,23 @@ export function createWorktree(flags: Flags): Answer {
     : flags.has('no-parent')
       ? null
       : active.id
+  if (!parent && !flags.has('no-parent') && world.sharedWith) {
+    write('worktree create', Object.fromEntries(flags), { refused: true })
+    throw new Refusal(
+      'LINEAGE_PARENT_AMBIGUOUS',
+      `Orca did not create the workspace because more than one workspace matched the current directory when this request was prepared.
+Run \`orca worktree list --limit 10000 --json\` with the same server and host selection. Match path and host; if truncated, repeat with a larger --limit using totalCount. Choose id:<id> (or identity:<identity.key> for a shared ID), then add --parent-worktree <selector> to your original invocation, or deliberately use --no-parent. Pass the selector as one argument quoted for your shell.
+To choose a parent, start a fresh request without --retry-launch; retrying the old ID returns this refusal.`
+    )
+  }
+  if (inOtherHost(parentId) && !text(flags, 'parent-environment')) {
+    write('worktree create', Object.fromEntries(flags), { refused: true })
+    throw new Refusal(
+      'LINEAGE_PARENT_CONTEXT_CONFLICT',
+      'Parent worktree must be on the same execution host as the new worktree.',
+      { nextSteps: ['Pass a parent on the same execution host, or retry with --no-parent.'] }
+    )
+  }
   const path = `/work/${repo.displayName}/${need(flags, 'name')}`
   const id = `${repo.id}::${path}`
   let launched: Answer | undefined
@@ -96,7 +141,8 @@ export function createWorktree(flags: Flags): Answer {
     displayName: need(flags, 'name'),
     comment: '',
     workspaceStatus: 'todo',
-    parentWorktreeId: parentId
+    parentWorktreeId: parentId,
+    ...(server() ? { environment: server()! } : {})
   }
   world.worktrees.push(row)
   save()

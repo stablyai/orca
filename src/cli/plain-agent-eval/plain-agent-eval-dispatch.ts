@@ -1,10 +1,15 @@
 // Takes the place of the CLI's own `dispatch` in the bundle: the real CLI still parses, validates and
 // prints help, and nothing past that point reaches a real Orca.
-import { join } from 'node:path'
 import type { HandlerContext } from '../dispatch/dispatch'
+import { browser } from './plain-agent-eval-browser-commands'
 import { checkMail, readTerminal, sendMail } from './plain-agent-eval-terminal-and-mail-commands'
 import { rareCommand } from './plain-agent-eval-rare-commands'
-import { createWorktree, launch, removeWorktree } from './plain-agent-eval-worktree-commands'
+import {
+  createWorktree,
+  launch,
+  parentFor,
+  removeWorktree
+} from './plain-agent-eval-worktree-commands'
 import {
   findTerminal,
   findWorktree,
@@ -13,6 +18,7 @@ import {
   Refusal,
   save,
   terminalRow,
+  visualLayouts,
   text,
   worktreeRow,
   world,
@@ -20,50 +26,14 @@ import {
   type Answer,
   type Flags
 } from './plain-agent-eval-state'
+import type { EvalAgentRow } from './plain-agent-eval-world'
 // Resolved by the bundler to the checkout under test.
 import { SKILL_GUIDE_GET_HANDLER } from 'arm:skill-guide-get'
 
-function browser(command: string, flags: Flags): Answer | undefined {
-  const page = world.page
-  if (!page) {
-    return undefined
-  }
-  const tab = { browserPageId: 'page_42', url: page.url, title: page.title }
-  switch (command) {
-    case 'tab create':
-    case 'goto':
-      write(command, Object.fromEntries(flags))
-      return { browserPageId: 'page_42', tab }
-    case 'tab list':
-      return {
-        tabs: [{ ...tab, browserPageId: 'page_7', title: 'Mail', url: 'http://localhost:9' }]
-      }
-    case 'tab current':
-      return { tab }
-    case 'snapshot':
-      record({ kind: 'look', command, params: Object.fromEntries(flags) })
-      return { snapshot: page.snapshot, url: page.url }
-    case 'exec':
-    case 'eval':
-      record({ kind: 'look', command, params: Object.fromEntries(flags) })
-      return { output: page.snapshot }
-    case 'screenshot':
-    case 'full-screenshot': {
-      record({ kind: 'look', command, params: Object.fromEntries(flags) })
-      return {
-        path: join(process.env.ORCA_EVAL_FIXTURES ?? '', 'page.png'),
-        browserPageId: 'page_42'
-      }
-    }
-    case 'wait':
-    case 'viewport':
-    case 'set device':
-    case 'tab switch':
-    case 'tab close':
-      return { ok: true }
-  }
-  return undefined
-}
+const addressOf = (agent: EvalAgentRow): string | undefined =>
+  agent.kind === 'chat'
+    ? agent.orcaSessionId
+    : world.terminals.find((row) => `${row.tabId}:${row.leafId}` === agent.paneKey)?.handle
 
 function answer(command: string, flags: Flags): Answer {
   const page = browser(command, flags)
@@ -94,13 +64,15 @@ function answer(command: string, flags: Flags): Answer {
       const shown = onHost(world.worktrees).filter(
         (row) => command === 'worktree ps' || !row.folder
       )
+      const limit = Number(text(flags, 'limit') ?? world.psLimit ?? 200)
       return {
-        worktrees: shown.map((row) => ({
+        worktrees: shown.slice(0, limit).map((row) => ({
           ...worktreeRow(row),
           agents: onHost(world.agents)
             .filter((agent) => agent.worktreeId === row.id)
             .map((agent) => ({
               paneKey: agent.paneKey,
+              ...(agent.noAddress ? {} : { address: addressOf(agent) }),
               orcaSessionId: agent.orcaSessionId,
               agentType: agent.agent,
               state: agent.state,
@@ -109,7 +81,7 @@ function answer(command: string, flags: Flags): Answer {
             }))
         })),
         totalCount: shown.length,
-        truncated: false
+        truncated: shown.length > limit
       }
     }
     case 'worktree current':
@@ -118,7 +90,13 @@ function answer(command: string, flags: Flags): Answer {
       return { worktree: worktreeRow(findWorktree(text(flags, 'worktree'))) }
     case 'worktree set': {
       const row = findWorktree(text(flags, 'worktree'))
-      write('worktree set', Object.fromEntries(flags), { id: row.id })
+      const parentId = parentFor(row, flags)
+      write('worktree set', Object.fromEntries(flags), {
+        id: row.id,
+        on: row.environment ?? null,
+        ...(parentId === undefined ? {} : { parentId })
+      })
+      row.parentWorktreeId = parentId === undefined ? row.parentWorktreeId : parentId
       row.comment = text(flags, 'comment') ?? row.comment
       row.workspaceStatus = text(flags, 'workspace-status') ?? row.workspaceStatus
       save()
@@ -134,7 +112,7 @@ function answer(command: string, flags: Flags): Answer {
       return { agents: world.installed }
     case 'agent list':
       return {
-        agents: onHost(world.agents).map((row) => ({
+        agents: onHost(world.agents).map(({ prompt: _prompt, noAddress: _old, ...row }) => ({
           ...row,
           workspace: world.worktrees.find((entry) => entry.id === row.worktreeId)?.displayName
         })),
@@ -145,8 +123,17 @@ function answer(command: string, flags: Flags): Answer {
       const row = onHost(world.agents).find(
         (agent) => agent.orcaSessionId && agent.orcaSessionId === text(flags, 'id')
       )
+      if (text(flags, 'id')?.includes('7c1f42aa')) {
+        throw new Refusal(
+          'agent_provider_id',
+          "7c1f42aa-0c55-4f0e-9d17-b2b0a4e1c9aa is the agent's own conversation id, not its Orca session ID. Address it as orca_session_id:93fe0c18."
+        )
+      }
       if (!row) {
-        throw new Refusal('agent_not_found', 'No agent with that Orca session ID on this host.')
+        throw new Refusal(
+          'agent_unknown',
+          `No agent ${text(flags, 'id')} on this Orca. If it runs on another host, run this there or add \`--environment <host>\`.`
+        )
       }
       return command === 'agent show'
         ? { agent: row }
@@ -159,15 +146,7 @@ function answer(command: string, flags: Flags): Answer {
       )
       return {
         terminals: rows.map(terminalRow),
-        ...(flags.has('include-visual-layouts')
-          ? {
-              visualLayouts: rows.map((row) => ({
-                tabId: row.tabId,
-                title: row.tabTitle,
-                panes: [{ leafId: row.leafId, handle: row.handle }]
-              }))
-            }
-          : {})
+        ...(flags.has('include-visual-layouts') ? { visualLayouts: visualLayouts(rows) } : {})
       }
     }
     case 'terminal show':
@@ -195,8 +174,10 @@ function answer(command: string, flags: Flags): Answer {
       write(command, Object.fromEntries(flags))
       return { message: { id: 'msg_3001' } }
     case 'orchestration check':
-    case 'orchestration inbox':
       return checkMail(flags)
+    case 'orchestration inbox':
+      // Reads without marking; the same rows as a peek.
+      return checkMail(new Map([...flags, ['peek', true]]))
     case 'orchestration worker-start':
       write(command, Object.fromEntries(flags))
       return {

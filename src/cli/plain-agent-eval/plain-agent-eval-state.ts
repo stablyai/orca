@@ -43,21 +43,64 @@ export const write = (method: string, params: Record<string, unknown>, result?: 
 export const onHost = <T extends { environment?: string }>(rows: T[]): T[] =>
   rows.filter((row) => (row.environment ?? null) === server())
 
-const selectorOf = (row: EvalWorktree): string => `${row.folder ? 'folder' : 'id'}:${row.id}`
+export const selectorOf = (row: EvalWorktree): string => `${row.folder ? 'folder' : 'id'}:${row.id}`
+
+/** An older Orca takes a worktree at a folder's path before the folder. */
+function preferred(selector: string, rows: EvalWorktree[]): EvalWorktree[] {
+  const worktrees = rows.filter((row) => !row.folder)
+  return world.olderPaths && /^(path|name):/.test(selector) && worktrees.length ? worktrees : rows
+}
 
 export function findWorktree(selector: string | undefined): EvalWorktree {
   const active = world.worktrees.find((row) => row.id === world.active)!
   if (!selector || selector === 'active' || selector === 'current') {
+    const other = world.worktrees.find((row) => row.id === world.sharedWith)
+    if (other) {
+      throw new Refusal(
+        'selector_ambiguous',
+        'More than one Orca workspace matched the current directory. Choose an exact workspace.',
+        {
+          workspaces: [active, other].map((row) => ({
+            kind: 'worktree',
+            id: row.id,
+            path: row.path,
+            hostId: 'local',
+            selector: selectorOf(row)
+          })),
+          validSelectorForms: [active, other].map(selectorOf),
+          nextSteps: [
+            'Inspect a chosen workspace with `orca worktree show --worktree <selector> --json`.',
+            'Pass the exact selector as one argument quoted for your shell.'
+          ]
+        }
+      )
+    }
     return active
   }
   const value = selector
     .replace(/^(id|identity|name|path|branch|folder):/, '')
     .replace(/^worktree:/, '')
-  const matches = onHost(world.worktrees).filter((row) =>
-    [row.id, row.displayName, row.path, row.branch, row.branch.replace('refs/heads/', '')].includes(
-      value
+  const matches = preferred(
+    selector,
+    onHost(world.worktrees).filter((row) =>
+      [
+        row.id,
+        row.displayName,
+        row.path,
+        row.branch,
+        row.branch.replace('refs/heads/', '')
+      ].includes(value)
     )
   )
+  if (matches.length > 1 && world.unlistedMatches) {
+    throw new Refusal('selector_ambiguous', 'selector_ambiguous', {
+      ambiguousSelectors: [{ flag: '--worktree', selector }],
+      nextSteps: [
+        `More than one workspace matches --worktree "${selector}". Pass an exact selector: identity:<identity.key> (host-qualified), id:<repo-id>::<absolute-path> when only one host has that checkout, or folder:<folder-id> for a folder workspace.`,
+        'List the exact values with `orca worktree ps --json`.'
+      ]
+    })
+  }
   if (matches.length > 1) {
     throw new Refusal('selector_ambiguous', `Several workspaces match ${selector}.`, {
       choices: matches.map((row) => ({
@@ -90,20 +133,76 @@ export function findTerminal(flags: Flags): EvalTerminal {
 }
 
 export function worktreeRow(row: EvalWorktree): Answer {
-  const { dirtyFiles: _dirty, folder, environment, ...shown } = row
+  const {
+    dirtyFiles: _dirty,
+    folder,
+    environment,
+    addressUnavailable,
+    unknownParent,
+    ...shown
+  } = row
   const env = world.environments.find((entry) => entry.name === environment)?.id ?? 'local'
   return {
     ...shown,
     kind: folder ? 'folder workspace' : 'worktree',
     worktreeId: row.id,
     repo: world.repos.find((repo) => repo.id === row.repoId)?.displayName,
-    hostId: 'local',
-    address: {
-      environment: env,
-      worktree: selectorOf(row),
-      line: `--environment ${env} --worktree '${selectorOf(row)}'`
-    }
+    hostId: row.hostId ?? 'local',
+    address: addressUnavailable
+      ? null
+      : {
+          environment: env,
+          worktree: selectorOf(row),
+          line: `--environment ${env} --worktree '${selectorOf(row)}'`
+        },
+    ...(addressUnavailable ? { addressUnavailable } : {}),
+    ...(unknownParent
+      ? {
+          parent: {
+            state: 'unknown-environment',
+            selector: unknownParent,
+            environment: null,
+            address: null
+          }
+        }
+      : {})
   }
+}
+
+type Pane = Record<string, unknown>
+
+/** The tab tree of one workspace, as `--include-visual-layouts` gives it. */
+export function visualLayouts(rows: EvalTerminal[]): Answer[] {
+  return [...new Set(rows.map((row) => row.worktreeId))].map((worktreeId) => {
+    const own = rows.filter((row) => row.worktreeId === worktreeId)
+    const tabs = [...new Set(own.map((row) => row.tabId))].map((tabId) => {
+      const panes = own
+        .filter((row) => row.tabId === tabId)
+        .map((row): Pane => ({
+          type: 'terminal',
+          handle: row.handle,
+          tabId,
+          leafId: row.leafId,
+          title: row.title,
+          connected: true
+        }))
+      return {
+        tabId,
+        title: own.find((row) => row.tabId === tabId)?.tabTitle,
+        panes: panes.reduce((first, second) => ({
+          type: 'pane-split',
+          direction: 'vertical',
+          first,
+          second
+        }))
+      }
+    })
+    return {
+      worktreeId,
+      worktreePath: world.worktrees.find((row) => row.id === worktreeId)?.path,
+      root: { type: 'group', groupId: 'g1', activeTabId: tabs[0]?.tabId, tabs }
+    }
+  })
 }
 
 export function terminalRow(row: EvalTerminal): Answer {

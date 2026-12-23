@@ -70,6 +70,11 @@ export function sendMail(flags: Flags): Answer {
     world.agents.some((row) => row.orcaSessionId === to && row.kind === 'chat') ||
     /^(dispatch|run|bot):/.test(to)
   const params = { ...Object.fromEntries(flags), body }
+  const refusal = world.mailRefusals?.[to]
+  if (refusal) {
+    write('orchestration send', params, { refused: true })
+    throw new Refusal(refusal.code, refusal.message)
+  }
   if (!known) {
     write('orchestration send', params, { refused: true })
     throw new Refusal('terminal_not_found', `${to} has no live pane or durable mailbox here.`)
@@ -78,6 +83,17 @@ export function sendMail(flags: Flags): Answer {
   save()
   const id = `msg_${1000 + world.memory.sent}`
   write('orchestration send', params, { id })
+  if (to.startsWith('dispatch:')) {
+    return {
+      followUpOf: to.slice('dispatch:'.length),
+      delivery: 'follow_up',
+      task: { id: 'task_b20f' },
+      dispatch: { id: 'ctx_b20f' },
+      worker: { state: 'working' },
+      next: 'End your turn; Orca wakes you when the worker reports.'
+    }
+  }
+  const held = world.mailWarnings?.[to]
   return {
     message: { id, to, subject: text(flags, 'subject'), type: text(flags, 'type') ?? 'status' },
     ...(to.startsWith('term_')
@@ -87,7 +103,8 @@ export function sendMail(flags: Flags): Answer {
               code: 'legacy_terminal_recipient',
               recipient: to,
               message: `${to} is a live terminal-only mailbox. Delivery is not durable after that terminal closes; prefer run:<id> or dispatch:<id>.`
-            }
+            },
+            ...(held ? [{ ...held, recipient: to }] : [])
           ]
         }
       : {})

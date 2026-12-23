@@ -13,6 +13,11 @@ export type EvalWorktree = {
   environment?: string
   /** A folder workspace: `id` is its folder id. */
   folder?: true
+  /** `ps` gives no address for this row, for this reason. */
+  addressUnavailable?: string
+  /** Its parent lives on an Orca this computer has no route to. */
+  unknownParent?: string
+  hostId?: string
 }
 
 export type EvalTerminal = {
@@ -41,6 +46,8 @@ export type EvalAgentRow = {
   prompt: string
   lastAssistantMessage: string
   environment?: string
+  /** An older host lists the agent without its address. */
+  noAddress?: true
 }
 
 export type EvalWorld = {
@@ -66,6 +73,22 @@ export type EvalWorld = {
   sessions?: { words: string[]; title: string; agent: string; snippet: string }[]
   /** Plugins that need a person's approval before they install. */
   plugins?: { source: string; key: string; grants: string[] }[]
+  /** `worktree ps` shows this many rows unless told otherwise. */
+  psLimit?: number
+  /** The error for several matches says how to look, but lists none. */
+  unlistedMatches?: true
+  /** An older Orca: `path:` and `name:` match worktrees before folders. */
+  olderPaths?: true
+  /** Another workspace that shares the caller's folder. */
+  sharedWith?: string
+  /** What the send receipt warns of, by recipient. */
+  mailWarnings?: Record<string, { code: string; message: string }>
+  /** Recipients the send refuses, with the reason. */
+  mailRefusals?: Record<string, { code: string; message: string }>
+  /** What `agent wait` answers. */
+  waitAnswer?: Record<string, unknown>
+  /** The first `agent send` is accepted and its reply lost. */
+  loseFirstChatSend?: true
   cleanup?: { name: string; action: 'remove' | 'keep'; reason: string }[]
   /** What the stand-in keeps between calls. */
   memory: { launches: number; sent: number; delivered: number; launchId?: string }

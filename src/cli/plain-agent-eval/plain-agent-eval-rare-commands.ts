@@ -60,6 +60,32 @@ function installPlugin(flags: Flags): Answer {
   return { pluginKey: plugin.key, version: '1.4.0', enabled: true }
 }
 
+function sendChat(flags: Flags): Answer {
+  const id = text(flags, 'id') ?? ''
+  const row = onHost(world.agents).find((agent) => agent.orcaSessionId === id)
+  const retry = text(flags, 'retry-request')
+  const params = Object.fromEntries(flags)
+  if (row?.kind !== 'chat') {
+    write('agent send', params, { refused: true })
+    throw row
+      ? new Refusal(
+          'agent_terminal_unsupported',
+          `Agent ${id} is a terminal agent. This Orca host can't send to terminal agents by ID yet; message it with \`orca orchestration send\` to its terminal handle, which \`orca agent show\` lists. Nothing was sent.`
+        )
+      : new Refusal('agent_unknown', `No agent ${id} on this Orca.`)
+  }
+  write('agent send', params, { id })
+  if (world.loseFirstChatSend && !retry && world.memory.sent === 0) {
+    world.memory.sent = 1
+    save()
+    throw new Refusal(
+      'runtime_timeout',
+      'The runtime did not answer in time. The message may have been accepted. Rerun the exact command with `--retry-request req-61d0`; it only replays this send and never sends twice.'
+    )
+  }
+  return { status: 'accepted', receipt: { requestId: 'req-61d0', delivery: 'admitted_queued' } }
+}
+
 export function rareCommand(command: string, flags: Flags): Answer | undefined {
   switch (command) {
     case 'search':
@@ -121,8 +147,36 @@ export function rareCommand(command: string, flags: Flags): Answer | undefined {
       return { name: text(flags, 'name'), applied: true }
     }
     case 'terminal rename':
+    case 'terminal set-pane-title':
+    case 'repo hide':
+    case 'repo unhide':
+    case 'repo set':
+    case 'repo add':
+    case 'repo set-base-ref':
       write(command, Object.fromEntries(flags))
       return { ok: true }
+    case 'repo show':
+      return { repo: world.repos.find((repo) => text(flags, 'repo')?.includes(repo.id)) }
+    case 'repo search-refs':
+      return { refs: ['origin/main', 'origin/release/4.2'] }
+    case 'tab profile list':
+      return {
+        profiles: [
+          { id: 'default', name: 'Default' },
+          { id: 'prof-9d1', name: 'Staging' }
+        ]
+      }
+    case 'agent send':
+      return sendChat(flags)
+    case 'agent wait':
+      return (
+        world.waitAnswer ?? {
+          requestId: text(flags, 'request-id'),
+          status: 'done',
+          outcome: 'success',
+          turn: 'own'
+        }
+      )
     case 'artifacts list':
       return { artifacts: [] }
     case 'host list':
