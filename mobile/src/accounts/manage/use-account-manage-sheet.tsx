@@ -25,7 +25,12 @@ type AccountManageRowProps = {
   onAccessibilityAction?: (event: AccessibilityActionEvent) => void
 }
 
-type ManagedAccount = { id: string; email: string; displayName?: string | null }
+type ManagedAccount = {
+  id: string
+  email: string
+  displayName?: string | null
+  workspaceAccountId?: string | null
+}
 
 export type AccountManageTarget = {
   provider: OrderedAccountProvider

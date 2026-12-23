@@ -79,7 +79,9 @@ export const RemoveAccountParams = lazyZodSchema(() =>
   z.object({
     accountId: z.string().min(1, 'Missing accountId'),
     // Why: a re-sign-in keeps the row ID, so the caller names the login it confirmed removing.
-    expectedEmail: z.string().optional()
+    expectedEmail: z.string().optional(),
+    // Why: a Codex re-sign-in can keep the email but change workspace; the confirmed one binds removal.
+    expectedWorkspaceAccountId: z.string().nullable().optional()
   })
 )
 

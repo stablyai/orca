@@ -24,17 +24,23 @@ export async function renameManagedAccount(
   })
 }
 
-/** The host refuses when the row now holds a login other than `expectedEmail`, the one confirmed.
+/** The host refuses when the row now holds a login other than the confirmed email and workspace.
  *  Resolves the host's warning when it dropped the row but sign-in files stayed on disk. */
 export async function removeManagedAccount(
   client: RpcClient,
   provider: OrderedAccountProvider,
-  account: { id: string; email: string }
+  account: { id: string; email: string; workspaceAccountId?: string | null }
 ): Promise<string | undefined> {
   const result = await send(
     client,
     provider === 'claude' ? 'accounts.removeClaude' : 'accounts.removeCodex',
-    { accountId: account.id, expectedEmail: account.email }
+    {
+      accountId: account.id,
+      expectedEmail: account.email,
+      ...(provider === 'codex'
+        ? { expectedWorkspaceAccountId: account.workspaceAccountId ?? null }
+        : {})
+    }
   )
   const warning =
     result && typeof result === 'object' && 'cleanupWarning' in result

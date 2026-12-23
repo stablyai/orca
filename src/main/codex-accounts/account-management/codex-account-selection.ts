@@ -15,10 +15,13 @@ import { codexAuthIdentityContradictsAccount } from '../credentials/codex-auth-i
 import { hasStoredCodexSubscription } from '../credentials/managed-codex-auth-readiness'
 import type { CodexAccountServiceLifecycle } from './codex-account-service-types'
 import { toCodexManagedAccountSummary } from './codex-account-service-types'
-import { codexHomeEmailForRemoval, codexHomeLeftMessage } from './codex-removal-identity'
+import {
+  assertCodexRemovalLogin,
+  codexHomeLeftMessage,
+  type CodexRemovalExpected
+} from './codex-removal-identity'
 import type { ManagedHomeRemoval } from '../managed-homes/codex-managed-home-lifecycle'
 import {
-  assertManagedAccountEmail,
   normalizeManagedAccountDisplayName,
   withManagedAccountDisplayName
 } from '../../../shared/agent-accounts/managed-account-display-names'
@@ -95,17 +98,14 @@ export class CodexAccountSelection {
     return account
   }
 
-  /** Refuses a confirmed removal whose row vanished or now signs in another email. */
-  async assertRemovalEmail(accountId: string, expectedEmail: string | undefined): Promise<void> {
+  /** Refuses a confirmed removal whose row vanished or now signs in another email or workspace. */
+  async assertRemovalEmail(accountId: string, ...expected: CodexRemovalExpected) {
     const account = this.requireAccount(accountId)
-    if (expectedEmail !== undefined) {
-      const email = await codexHomeEmailForRemoval(this.dependencies.readIdentityFromHome, account)
-      assertManagedAccountEmail(expectedEmail, () => email)
-    }
+    await assertCodexRemovalLogin(this.dependencies.readIdentityFromHome, account, ...expected)
   }
 
-  async remove(accountId: string, expectedEmail?: string): Promise<CodexRateLimitAccountsState> {
-    await this.assertRemovalEmail(accountId, expectedEmail)
+  async remove(accountId: string, ...expected: CodexRemovalExpected) {
+    await this.assertRemovalEmail(accountId, ...expected)
     const account = this.requireAccount(accountId)
     const settings = this.dependencies.store.getSettings()
     const nextAccounts = settings.codexManagedAccounts.filter((entry) => entry.id !== accountId)

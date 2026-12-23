@@ -66,11 +66,11 @@ it('refreshes usage for a saved selection whose runtime auth sync throws', async
   expect(refreshedWhileSelected).toEqual(['account-a'])
 })
 
-async function accountServiceFor(home: string) {
+async function accountServiceFor(home: string, savedAccountId = 'acct-a') {
   const store = createStore(
     createSettings({
       codexManagedAccounts: [
-        createCodexAccountRecord('account-a', 'a@example.test', 'acct-a', home)
+        createCodexAccountRecord('account-a', 'a@example.test', savedAccountId, home)
       ]
     })
   )
@@ -97,6 +97,22 @@ it.each([
   const { service, ids } = await accountServiceFor(home)
 
   await expect(service.removeAccount('account-a', 'a@example.test')).rejects.toThrow(
+    'Nothing was removed'
+  )
+
+  expect(ids()).toEqual(['account-a'])
+  expect(existsSync(join(home, 'auth.json'))).toBe(true)
+})
+
+it('refuses a confirmed removal after the row was relabelled to another workspace of the same email', async () => {
+  const home = createManagedAuth(
+    testState.userDataDir,
+    'account-a',
+    createCodexAuthJson('a@example.test', 'acct-b', 'b')
+  )
+  const { service, ids } = await accountServiceFor(home, 'acct-b')
+
+  await expect(service.removeAccount('account-a', 'a@example.test', 'acct-a')).rejects.toThrow(
     'Nothing was removed'
   )
 

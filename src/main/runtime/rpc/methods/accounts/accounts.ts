@@ -232,7 +232,11 @@ const ACCOUNT_METHOD_DEFINITIONS = [
     ...notShared('accounts-admin'),
     params: RemoveAccountParams,
     handler: async (params, context) =>
-      context.runtime.removeCodexAccount(params.accountId, removalExpectedEmail(params, context))
+      context.runtime.removeCodexAccount(
+        params.accountId,
+        removalExpectedEmail(params, context),
+        params.expectedWorkspaceAccountId
+      )
   }),
   ...ACCOUNT_RENAME_METHODS,
   defineMethod({

@@ -215,12 +215,12 @@ export class CodexAccountService {
     return this.serializeMutation(() => this.registration.reauthenticate(accountId, options))
   }
 
-  removeAccount(accountId: string, expectedEmail?: string): Promise<CodexRateLimitAccountsState> {
+  removeAccount(...removal: Parameters<CodexAccountSelection['remove']>) {
     // A refused removal must not cancel a pending re-auth, and a login started later is not ours to cancel.
     const pendingCancel = this.cancelPendingCodexLogin
-    return this.selection.assertRemovalEmail(accountId, expectedEmail).then(() => {
+    return this.selection.assertRemovalEmail(...removal).then(() => {
       this.supersedePendingLogin(pendingCancel)
-      return this.serializeMutation(() => this.selection.remove(accountId, expectedEmail))
+      return this.serializeMutation(() => this.selection.remove(...removal))
     })
   }
 
