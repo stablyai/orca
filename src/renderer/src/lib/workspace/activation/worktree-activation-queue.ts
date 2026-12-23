@@ -1,6 +1,8 @@
 import { useAppStore } from '@/store/index'
+import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
 import { sleepingAgentRecordIndex } from '@/store/terminals/sleep/sleeping-agent-record-index'
-import type { SleepingAgentSessionRecord } from '../../../../../shared/agent-session/lifecycle/agent-session-resume'
+import { getProviderSessionClaimKey } from '../../../../../shared/agent-session/lifecycle/resume/sleeping-record-legacy-pane-key'
+import { dispatchHibernatedAgentWake } from '../../agent-session/resume/hibernated-agent-wake-owners'
 import type { ResumeSleepingAgentSessionsOptions } from '../../agent-session/resume/sleeping-agent-session-launch'
 import type { WorktreeAgentActivationOutcome } from './worktree-agent-activation-gate'
 import { resolveActivationPtyListScope } from './worktree-activation-pty-inventory'
@@ -9,26 +11,59 @@ type Wake = ResumeSleepingAgentSessionsOptions
 type Activation = {
   connectionId: string | null
   gate: Promise<WorktreeAgentActivationOutcome>
+  desktopRequested: boolean
   wake?: Wake
+  hasFreshClaims: boolean
 }
 
 const inFlight = new Map<string, Activation>()
-// Inventory requests expire on a host switch. A phone wake belongs to the sleeping
-// records instead, so removing or replacing those records also retires the wake.
-const wakes = new WeakMap<SleepingAgentSessionRecord, Map<string | null, Wake>>()
+const pendingWakes = new Map<string, Wake & { release: () => void }>()
 
-function sleepers(worktreeId: string) {
-  return sleepingAgentRecordIndex.entries(
-    useAppStore.getState().sleepingAgentSessionsByPaneKey,
-    worktreeId
+// Provider heartbeats replace the record object. Keep a wake only while the
+// same pane still represents the requested conversation on its original host.
+function rememberWake(owner: string, worktreeId: string, wake: Wake) {
+  pendingWakes.get(owner)?.release()
+  const records = useAppStore.getState().sleepingAgentSessionsByPaneKey
+  const claims = new Map(
+    sleepingAgentRecordIndex
+      .entries(records, worktreeId)
+      .map(([key, record]) => [key, getProviderSessionClaimKey(record)] as const)
   )
+  const unsubscribe = subscribeAppStoreKeys(['sleepingAgentSessionsByPaneKey'], () => {
+    const current = useAppStore.getState().sleepingAgentSessionsByPaneKey
+    for (const [key, claim] of claims) {
+      const record = current[key]
+      if (!record || getProviderSessionClaimKey(record) !== claim) {
+        claims.delete(key)
+      }
+    }
+    if (claims.size === 0) {
+      pending.release()
+    }
+  })
+  const pending = {
+    ...wake,
+    matchesWake: (record) => claims.get(record.paneKey) === getProviderSessionClaimKey(record),
+    release: () => {
+      unsubscribe()
+      if (pendingWakes.get(owner) === pending) {
+        pendingWakes.delete(owner)
+      }
+    }
+  } satisfies Wake & { release: () => void }
+  if (claims.size > 0) {
+    pendingWakes.set(owner, pending)
+  } else {
+    unsubscribe()
+  }
+  return pending
 }
 
 export function queueWorktreeActivation(
   worktreeId: string,
   run: (
     isCurrent: () => boolean,
-    getWake: () => Wake | undefined
+    getWake: (liveClaims?: ReadonlySet<string>) => Wake | undefined
   ) => Promise<WorktreeAgentActivationOutcome>,
   mobileWake?: Wake
 ): Promise<WorktreeAgentActivationOutcome> {
@@ -40,40 +75,49 @@ export function queueWorktreeActivation(
     return Promise.resolve('blocked')
   }
 
-  const pendingWake = (): Wake | undefined => {
-    for (const [, record] of sleepers(worktreeId)) {
-      const pending = wakes.get(record)?.get(connectionId)
-      if (pending) {
-        return pending
-      }
-    }
-    return undefined
-  }
+  const owner = JSON.stringify([worktreeId, connectionId])
   const existing = inFlight.get(worktreeId)
-  const prior = pendingWake()
-  const wake = mobileWake && {
-    ...mobileWake,
-    wakeRecords: new WeakSet(sleepers(worktreeId).map(([, record]) => record)),
-    skipClaimKeys: new Set([...(prior?.skipClaimKeys ?? []), ...(mobileWake.skipClaimKeys ?? [])])
-  }
-  if (wake) {
-    for (const [, record] of sleepers(worktreeId)) {
-      const byHost = wakes.get(record) ?? new Map<string | null, Wake>()
-      wakes.set(record, byHost.set(connectionId, wake))
-    }
-  }
+  const wake = mobileWake ? rememberWake(owner, worktreeId, mobileWake) : pendingWakes.get(owner)
   if (existing?.connectionId === connectionId) {
-    existing.wake = wake ?? prior ?? existing.wake
+    existing.desktopRequested ||= !mobileWake
+    existing.hasFreshClaims ||= Boolean(mobileWake)
+    existing.wake = wake ?? existing.wake
     return existing.gate
   }
 
   const isCurrent = (): boolean =>
     inFlight.get(worktreeId) === request && inventoryConnection() === connectionId
-  const getWake = (): Wake | undefined => {
-    // The initiator owns selection. Desktop tab creation already limits global
-    // focus to the active workspace, even if the user navigates away mid-read.
+  const getWake = (liveClaims?: ReadonlySet<string>): Wake | undefined => {
     const mobile = request.wake
-    return mobile && !mobileWake ? { ...mobile, suppressNavigation: false } : mobile
+    if (!mobile) {
+      return undefined
+    }
+    // A pending mount survives a blocked gate. An in-place spawn may have
+    // failed or the pane may have closed, so consult its owner again on return.
+    const skipClaimKeys = new Set<string>()
+    if (mobile.skipClaimKeys?.size && !request.hasFreshClaims) {
+      const records = useAppStore.getState().sleepingAgentSessionsByPaneKey
+      for (const [paneKey, record] of sleepingAgentRecordIndex.entries(records, worktreeId)) {
+        const claim = getProviderSessionClaimKey(record)
+        if (
+          mobile.skipClaimKeys.has(claim) &&
+          mobile.matchesWake?.(record) &&
+          !liveClaims?.has(claim)
+        ) {
+          dispatchHibernatedAgentWake({
+            worktreeId,
+            paneKey,
+            wokenClaimKeys: skipClaimKeys,
+            skipDeferredRetry: true
+          })
+        }
+      }
+    }
+    return {
+      ...mobile,
+      suppressNavigation: !request.desktopRequested,
+      skipClaimKeys: request.hasFreshClaims ? mobile.skipClaimKeys : skipClaimKeys
+    }
   }
   const attempt = (): Promise<WorktreeAgentActivationOutcome> =>
     isCurrent() ? run(isCurrent, getWake) : Promise.resolve('blocked')
@@ -86,21 +130,18 @@ export function queueWorktreeActivation(
         request.wake &&
         inFlight.get(worktreeId)?.connectionId !== connectionId &&
         inventoryConnection() === connectionId &&
-        pendingWake() === request.wake
+        pendingWakes.get(owner) === request.wake
       ) {
+        request.hasFreshClaims = false
         inFlight.set(worktreeId, request)
         return attempt()
       }
       return outcome
     })
     .then((outcome) => {
-      if (outcome !== 'blocked' && request.wake) {
-        for (const [, record] of sleepers(worktreeId)) {
-          const byHost = wakes.get(record)
-          if (byHost?.get(connectionId) === request.wake) {
-            byHost.delete(connectionId)
-          }
-        }
+      const pending = pendingWakes.get(owner)
+      if (outcome !== 'blocked' && pending && pending === request.wake) {
+        pending.release()
       }
       return outcome
     })
@@ -113,7 +154,13 @@ export function queueWorktreeActivation(
         inFlight.delete(worktreeId)
       }
     })
-  const request: Activation = { connectionId, gate, wake: wake ?? prior }
+  const request: Activation = {
+    connectionId,
+    gate,
+    desktopRequested: !mobileWake,
+    hasFreshClaims: Boolean(mobileWake),
+    wake
+  }
   inFlight.set(worktreeId, request)
   return gate
 }

@@ -117,7 +117,7 @@ function dispatchBackgroundMount(
 export function wakeSleepingAgentsForWorktreeInBackground(
   worktreeId: string,
   paneKey?: string
-): void {
+): void | ReturnType<typeof gateWorktreeAgentActivation> {
   const state = useAppStore.getState()
   const records = state.sleepingAgentSessionsByPaneKey
   if (paneKey) {
@@ -185,8 +185,7 @@ export function wakeSleepingAgentsForWorktreeInBackground(
   }
   // Inactive panes look unowned locally even with live host PTYs; require host inventory to prove exit (STA-3859). Paired runtimes instead retain per-pane mirror parking.
   if (resolveActivationPtyListScope(state, worktreeId)) {
-    void gateWorktreeAgentActivation(worktreeId, resumeOptions)
-    return
+    return gateWorktreeAgentActivation(worktreeId, resumeOptions)
   }
   resumeSleepingAgentSessionsForWorktree(worktreeId, resumeOptions)
 }

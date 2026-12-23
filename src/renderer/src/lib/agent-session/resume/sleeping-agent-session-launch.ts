@@ -23,7 +23,7 @@ import type { SleepingAgentSessionRecord } from '../../../../../shared/agent-ses
 export type ResumeSleepingAgentSessionsOptions = {
   suppressNavigation?: boolean
   /** A later desktop sweep can recover other records, but only these requested a phone mount. */
-  wakeRecords?: WeakSet<SleepingAgentSessionRecord>
+  matchesWake?: (record: SleepingAgentSessionRecord) => boolean
   // Mounted in-place wakes own these claim keys until spawn succeeds; generic resume must neither launch nor clear their records.
   skipClaimKeys?: ReadonlySet<string>
   /** Called with the tab id of each freshly launched resume tab, so
@@ -64,7 +64,7 @@ export function launchSleepingAgentSession(
   record: SleepingAgentSessionRecord,
   options?: ResumeSleepingAgentSessionsOptions
 ): boolean {
-  const requested = !options?.wakeRecords || options.wakeRecords.has(record)
+  const requested = !options?.matchesWake || options.matchesWake(record)
   if (!requested && options?.suppressNavigation) {
     return false
   }
