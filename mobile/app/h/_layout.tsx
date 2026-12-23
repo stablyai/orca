@@ -13,6 +13,7 @@ import {
 } from '../../src/storage/preferences'
 import { HostProtocolGate } from '../../src/components/host-connection/HostProtocolGate'
 import { HostScreen } from '../../src/host-screen/HostScreen'
+import { updateLastConnected } from '../../src/host-catalog/host-connection-history'
 import { HostStack } from '../../src/navigation/host-stack'
 import { RouteShownContext, useRouteShown } from '../../src/navigation/route-shown'
 import { AgentSpinnerActiveContext } from '../../src/agents/presentation/agent-spinner-visibility'
@@ -66,6 +67,13 @@ export default function HostGroupLayout() {
       stale = true
     }
   }, [])
+
+  // Recorded natively here: on phones the computer's own screen runs in the page, which cannot write it.
+  useEffect(() => {
+    if (hostId) {
+      void updateLastConnected(hostId)
+    }
+  }, [hostId])
 
   const hideSidebar = useCallback(() => setSidebarOpen(false), [])
   const revealSidebar = useCallback(() => setSidebarOpen(true), [])

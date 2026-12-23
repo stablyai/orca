@@ -120,10 +120,6 @@ vi.mock('../host-catalog/host-store', () => ({
   loadHosts: async () => [{ id: 'host-1', name: 'Desk', endpoint: 'wss://desk.test' }]
 }))
 
-vi.mock('../host-catalog/host-connection-history', () => ({
-  updateLastConnected: async () => {}
-}))
-
 vi.mock('../host-descriptors/use-host-display', () => ({
   useHostDisplay: () => ({ title: 'Desk', machineLine: null, descriptorLine: null })
 }))
