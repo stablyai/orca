@@ -1,10 +1,10 @@
 import { ipcRenderer } from 'electron'
+import { subscribeToIpc } from '../subscribe-to-ipc'
 import type { BrowserPasswordsApi } from './browser-passwords-api'
 
 function subscribe<T>(channel: string, callback: (payload: T) => void): () => void {
   const listener = (_event: Electron.IpcRendererEvent, payload: T): void => callback(payload)
-  ipcRenderer.on(channel, listener)
-  return () => ipcRenderer.removeListener(channel, listener)
+  return subscribeToIpc(channel, listener)
 }
 
 export const browserPasswordsApi: BrowserPasswordsApi = {

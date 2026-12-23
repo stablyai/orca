@@ -112,6 +112,7 @@ export function upsertEphemeralVmRuntimeRollbackRecovery(
       MAX_EPHEMERAL_VM_RUNTIME_STORE_FILE_BYTES,
       { durable: true }
     )
+    notifyEphemeralVmRuntimesChanged()
   } catch (error) {
     if (error instanceof JsonStringifyByteLimitError) {
       throw new EphemeralVmRuntimeStoreError(
@@ -275,9 +276,12 @@ function writeEphemeralVmRuntimeStore(
       MAX_EPHEMERAL_VM_RUNTIME_STORE_FILE_BYTES,
       { durable: preparedFeatures.length > 0 || features.features.length > 0 }
     )
-    // Main first so a record gaining its recipe result is never absent from both files.
-    writeWriteAheadRuntimes(userDataPath, writeAhead)
-    notifyEphemeralVmRuntimesChanged()
+    // Main first so a record gaining its recipe result is never absent from both files; invalidate caches even if sidecar write fails.
+    try {
+      writeWriteAheadRuntimes(userDataPath, writeAhead)
+    } finally {
+      notifyEphemeralVmRuntimesChanged()
+    }
     if (!features.writable && requiredFeatures.length > 0) {
       throw new EphemeralVmRuntimeStoreError(
         'runtime_error',

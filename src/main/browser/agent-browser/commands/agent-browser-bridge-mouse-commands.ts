@@ -284,12 +284,6 @@ export abstract class AgentBrowserBridgeMouseCommands extends AgentBrowserBridge
     })
   }
 
-  async setOffline(state?: string, worktreeId?: string, browserPageId?: string): Promise<unknown> {
-    return this.enqueueTargetedCommand(worktreeId, browserPageId, (sessionName) =>
-      this.execAgentBrowser(sessionName, state ? ['set', 'offline', state] : ['set', 'offline'])
-    )
-  }
-
   async setHeaders(
     headersJson: string,
     worktreeId?: string,
