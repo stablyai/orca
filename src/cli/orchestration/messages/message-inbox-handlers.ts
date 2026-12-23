@@ -18,6 +18,7 @@ import { resolveOrchestrationTerminalHandle } from '../identity/terminal-identit
 import { withReceiptNext } from '../receipt-next-text'
 import { printOrchestrationResult } from '../agent-view'
 import { formatMessageViewText, toMessageView, type MessageView } from './message-agent-views'
+import { resolveRecipientReference } from '../../tab-reference/copied-tab-reference'
 
 export const ORCHESTRATION_INBOX_HANDLERS: Record<string, CommandHandler> = {
   'orchestration reply': async (ctx) => {
@@ -61,12 +62,18 @@ export const ORCHESTRATION_INBOX_HANDLERS: Record<string, CommandHandler> = {
   'orchestration inbox': async ({ flags, client, json }) => {
     const full = flags.has('full')
     const run = getPresentStringFlag(flags, 'run')
+    const terminalFlag = getPresentStringFlag(flags, 'terminal')
+    const terminal = terminalFlag
+      ? await resolveRecipientReference(client, terminalFlag, {
+          flag: '--terminal'
+        })
+      : terminalFlag
     const result = await client.call<{
       messages: MessageSummary[]
       count: number
     }>('orchestration.inbox', {
       limit: getOptionalPositiveIntegerValueFlag(flags, 'limit'),
-      terminal: getPresentStringFlag(flags, 'terminal'),
+      terminal,
       run
     })
     // Why: a server older than v1.4.257 (reachable via --environment) drops `run` and returns every Run's mail.
