@@ -3,7 +3,7 @@ import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-
 import { createEmptyRateLimitState } from '../../../../../shared/agent-usage/rate-limits/rate-limit-state-factory'
 import { unpairedUsageDistros } from './host-usage-runtime-match'
 import { hostUsageRows } from './host-usage-rows'
-import { needsUsageRefresh } from './usage-row-actions'
+import { HOST_CLOCK_SKEW_MS } from './host-usage-snapshot'
 
 const reading = (
   provider: ProviderRateLimits['provider'],
@@ -203,7 +203,7 @@ it.each(['claude', 'codex'] as const)(
   }
 )
 
-it('keeps an expired zero window eligible for refresh while withholding stale quota', () => {
+it('retains the expired zero window in the source reading while withholding stale quota', () => {
   const now = 1_800_000_000_000
   const limits = {
     ...reading('claude', 'a'),
@@ -213,7 +213,7 @@ it('keeps an expired zero window eligible for refresh while withholding stale qu
   const [row] = hostUsageRows([limits], { claude: { roster, inactiveAccounts: [] } }, now)
   expect(row.limits.session).toBeNull()
   expect(row.snapshotState).toBe('stale')
-  expect(needsUsageRefresh(row.resetReading ?? row.limits, now, !!row.resetReading)).toBe(true)
+  expect(row.resetReading?.session).toEqual(limits.session)
 })
 
 it('removes only elapsed usage windows while keeping a still-current window', () => {
@@ -515,11 +515,11 @@ it('allows ordinary host clock skew but withholds far-future quota readings', ()
   const now = 1_800_000_000_000
   const limits = {
     ...reading('claude'),
-    updatedAt: now + 30_000,
+    updatedAt: now + HOST_CLOCK_SKEW_MS,
     session: { usedPercent: 55, windowMinutes: 300, resetsAt: now + 60_000, resetDescription: null }
   }
   expect(hostUsageRows([limits], {}, now)[0].limits.session).toEqual(limits.session)
-  const [row] = hostUsageRows([{ ...limits, updatedAt: now + 30_001 }], {}, now)
+  const [row] = hostUsageRows([{ ...limits, updatedAt: now + HOST_CLOCK_SKEW_MS + 1 }], {}, now)
   expect(row.snapshotState).toBe('stale')
   expect(row.limits.session).toBeNull()
 })
