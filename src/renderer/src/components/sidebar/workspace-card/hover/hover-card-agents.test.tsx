@@ -44,6 +44,7 @@ vi.mock('@/runtime/native-chat/status/structured-agent-session-status-feed', asy
 }))
 
 const WORKSPACE = `${TEST_REPO.id}::/sample`
+const NOW = Date.UTC(2026, 0, 5)
 const LEAF = '00000000-0000-4000-8000-000000000001'
 const CHAT = '11111111-1111-4111-8111-111111111111'
 
@@ -51,15 +52,18 @@ const CHAT = '11111111-1111-4111-8111-111111111111'
 beforeAll(async () => {
   await import('../../workspace-actions/context-menu/WorktreeContextMenuPopup')
 })
-beforeEach(() => mocks.open.mockClear())
+beforeEach(() => {
+  mocks.open.mockClear()
+  vi.setSystemTime(NOW)
+})
 afterEach(() => {
+  vi.useRealTimers()
   cleanup()
   mocks.chats.clear()
   useAppStore.setState(useAppStore.getInitialState(), true)
 })
 
 function status(paneKey: string, entry: Partial<AgentStatusEntry>): [string, AgentStatusEntry] {
-  const now = Date.now()
   return [
     paneKey,
     {
@@ -68,8 +72,8 @@ function status(paneKey: string, entry: Partial<AgentStatusEntry>): [string, Age
       agentType: 'claude',
       state: 'working',
       prompt: 'Draft a checklist',
-      updatedAt: now,
-      stateStartedAt: now,
+      updatedAt: NOW,
+      stateStartedAt: NOW,
       stateHistory: [],
       ...entry
     }
