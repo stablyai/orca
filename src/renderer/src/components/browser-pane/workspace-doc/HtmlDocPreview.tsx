@@ -61,7 +61,8 @@ export function HtmlDocPreview({
   convertedFrom = null,
   convertedTo = null,
   isFullscreen = false,
-  onToggleFullscreen
+  onToggleFullscreen,
+  onExitFullscreen
 }: HtmlDocPreviewProps): React.JSX.Element {
   const t = useTranslate()
   const confirm = useConfirmationDialog()
@@ -139,7 +140,9 @@ export function HtmlDocPreview({
     containerRef,
     isActive,
     chromeShortcutScope,
-    toolsReady: state === 'ready' && !isUnavailable
+    toolsReady: state === 'ready' && !isUnavailable,
+    isFullscreen,
+    onExitFullscreen
   })
   const { handleAnnotationViewportMessage, resetBrowserOverlayViewport } = guestTools
   const previewDocument = useMemo(

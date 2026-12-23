@@ -111,6 +111,7 @@ const BLOCKING_OVERLAY_SELECTOR = [
   '[role="dialog"]',
   '[role="alertdialog"]',
   '[role="menu"]',
+  '[data-browser-find-bar]',
   '[data-slot="select-content"]',
   '[data-slot="popover-content"]',
   '[data-slot="hover-card-content"]'
@@ -164,17 +165,42 @@ export function shouldExitPreviewFullscreenOnEscape(
   return true
 }
 
+/** True when a page-scoped guest Escape should exit preview fullscreen rather than yield to an inner overlay/tool. */
+export function shouldExitPreviewFullscreenOnGuestEscape(options: {
+  activeModal: string
+  hasBlockingOverlay: boolean
+  hasActiveInnerMode: boolean
+}): boolean {
+  if (options.hasActiveInnerMode) {
+    return false
+  }
+  if (options.activeModal !== 'none' || options.hasBlockingOverlay) {
+    return false
+  }
+  return true
+}
+
 export type PreviewScrollSnapshot = {
   element: HTMLElement
   scrollTop: number
   previousMaxScroll: number
 }
 
-const SCROLL_CONTAINER_SELECTOR = [
+// Search document viewports in priority order so an earlier-in-DOM overflowing TOC never steals the scroll target.
+const PRIMARY_SCROLL_CONTAINER_SELECTORS = [
   '.markdown-preview',
-  '.mermaid-viewer',
-  '.scrollbar-editor'
-].join(',')
+  '.rich-markdown-editor-shell .scrollbar-editor',
+  '.mermaid-viewer'
+] as const
+
+const EXCLUDED_SCROLL_CONTAINER_ANCESTOR = '.markdown-toc-panel'
+
+export function selectExitScrollSnapshot(
+  freshSnapshot: PreviewScrollSnapshot | null,
+  retainedEntrySnapshot: PreviewScrollSnapshot | null
+): PreviewScrollSnapshot | null {
+  return freshSnapshot ?? retainedEntrySnapshot
+}
 
 export function computeProportionalScrollTop({
   scrollTop,
@@ -198,23 +224,37 @@ export function computeProportionalScrollTop({
   return Math.round(ratio * nextMaxScroll)
 }
 
-function findPrimaryPreviewScrollContainer(root: HTMLElement | null): HTMLElement | null {
+function isScrollablePreviewViewport(element: HTMLElement): boolean {
+  return (
+    element.clientHeight > 0 &&
+    element.scrollHeight > element.clientHeight + 1 &&
+    !element.closest(EXCLUDED_SCROLL_CONTAINER_ANCESTOR)
+  )
+}
+
+export function findPrimaryPreviewScrollContainer(root: HTMLElement | null): HTMLElement | null {
   if (!root) {
     return null
   }
-  for (const el of root.querySelectorAll<HTMLElement>(SCROLL_CONTAINER_SELECTOR)) {
-    if (el.clientHeight > 0 && el.scrollHeight > el.clientHeight + 1) {
+  for (const selector of PRIMARY_SCROLL_CONTAINER_SELECTORS) {
+    for (const el of root.querySelectorAll<HTMLElement>(selector)) {
+      if (isScrollablePreviewViewport(el)) {
+        return el
+      }
+    }
+  }
+  for (const el of root.querySelectorAll<HTMLElement>('.scrollbar-editor')) {
+    if (isScrollablePreviewViewport(el)) {
       return el
     }
+  }
+  if (typeof document === 'undefined' || typeof NodeFilter === 'undefined') {
+    return null
   }
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT)
   let current = walker.nextNode()
   while (current) {
-    if (
-      current instanceof HTMLElement &&
-      current.clientHeight > 0 &&
-      current.scrollHeight > current.clientHeight + 1
-    ) {
+    if (current instanceof HTMLElement && isScrollablePreviewViewport(current)) {
       const overflowY = getComputedStyle(current).overflowY
       if (overflowY === 'auto' || overflowY === 'scroll') {
         return current

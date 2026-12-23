@@ -19,4 +19,5 @@ export type HtmlDocPreviewProps = {
   convertedTo?: BrowserPageConversionOrigin | null
   isFullscreen?: boolean
   onToggleFullscreen?: () => void
+  onExitFullscreen?: () => void
 }

@@ -37,6 +37,7 @@ import type {
   BrowserPageConversionOrigin,
   BrowserViewportPresetId
 } from '../../../../../shared/browser/workspaces/browser-workspace-types'
+import type { BrowserChromeShortcutScope } from '../describe-page/browser-page-types'
 import {
   advanceAcrossBrowserPageConversion,
   returnAcrossBrowserPageConversion
@@ -56,6 +57,8 @@ export function BrowserPageToolbar({
   sessionProfileId,
   viewportPresetId,
   isActive,
+  chromeShortcutScope,
+  findOpen = false,
   canGoBack,
   canGoForward,
   convertedFrom,
@@ -94,6 +97,8 @@ export function BrowserPageToolbar({
   sessionProfileId: string | null
   viewportPresetId: BrowserViewportPresetId | null
   isActive: boolean
+  chromeShortcutScope?: BrowserChromeShortcutScope
+  findOpen?: boolean
   canGoBack: boolean
   canGoForward: boolean
   /** Set on a page the address bar converted; Back returns across it once guest history runs out. */
@@ -153,10 +158,19 @@ export function BrowserPageToolbar({
   useBrowserExtensionsTour(extensionDiscoveryTarget, extensionToolbar !== null)
   // Local HTML and file previews open as file: URLs in BrowserPagePane.
   const isLocalDocumentPreview = currentBrowserUrl.startsWith('file:')
+  const isFocusedSplit =
+    chromeShortcutScope === undefined ||
+    chromeShortcutScope === 'focused' ||
+    chromeShortcutScope === 'owned-target-focused'
   const { isFullscreen, toggleFullscreen } = usePreviewFullscreen({
     surfaceId: `doc-preview:${browserPageId}`,
     enabled: isLocalDocumentPreview,
-    isVisible: isActive
+    isVisible: isActive,
+    isFocused: isFocusedSplit,
+    guestEscape: {
+      browserPageId,
+      hasActiveInnerMode: !grabIdle || markupIsActive || findOpen
+    }
   })
 
   return (

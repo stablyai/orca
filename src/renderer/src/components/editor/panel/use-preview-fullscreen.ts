@@ -7,24 +7,36 @@ import {
   type RefObject
 } from 'react'
 import { useAppStore } from '@/store/index'
+import { useGuestEscape } from '@/components/browser-pane/host-guest/input/use-guest-escape'
 import {
   capturePreviewScrollSnapshot,
   exitPreviewFullscreen,
   getPreviewFullscreenSurfaceId,
   hasOpenBlockingOverlay,
   restorePreviewScrollSnapshot,
+  selectExitScrollSnapshot,
   shouldExitPreviewFullscreenOnEscape,
+  shouldExitPreviewFullscreenOnGuestEscape,
   subscribePreviewFullscreen,
   togglePreviewFullscreen,
   type PreviewScrollSnapshot
 } from './preview-fullscreen'
 
+type PreviewFullscreenGuestEscapeOptions = {
+  browserPageId: string
+  hasActiveInnerMode?: boolean
+}
+
 type UsePreviewFullscreenOptions = {
   surfaceId: string | null
   enabled: boolean
   isVisible: boolean
+  /** When split focus moves to another split group, exit fullscreen so the focused pane is visible. */
+  isFocused?: boolean
   /** Optional root container whose scrollable viewport keeps proportional scroll across reflows. */
   containerRef?: RefObject<HTMLElement | null>
+  /** Optional page-scoped guest Escape wiring for focused <webview> document previews. */
+  guestEscape?: PreviewFullscreenGuestEscapeOptions
 }
 
 export function useIsPreviewFullscreenSurface(surfaceId: string | null): boolean {
@@ -35,11 +47,39 @@ export function useIsPreviewFullscreenSurface(surfaceId: string | null): boolean
   )
 }
 
+export function usePreviewFullscreenGuestEscape({
+  browserPageId,
+  isFullscreen,
+  hasActiveInnerMode,
+  onExitFullscreen
+}: {
+  browserPageId: string
+  isFullscreen: boolean
+  hasActiveInnerMode: boolean
+  onExitFullscreen?: () => void
+}): void {
+  useGuestEscape(browserPageId, isFullscreen && Boolean(onExitFullscreen), () => {
+    const activeModal = useAppStore.getState().activeModal
+    if (
+      !shouldExitPreviewFullscreenOnGuestEscape({
+        activeModal,
+        hasBlockingOverlay: hasOpenBlockingOverlay(),
+        hasActiveInnerMode
+      })
+    ) {
+      return
+    }
+    onExitFullscreen?.()
+  })
+}
+
 export function usePreviewFullscreen({
   surfaceId,
   enabled,
   isVisible,
-  containerRef
+  isFocused = true,
+  containerRef,
+  guestEscape
 }: UsePreviewFullscreenOptions): {
   isFullscreen: boolean
   toggleFullscreen: () => void
@@ -47,11 +87,23 @@ export function usePreviewFullscreen({
 } {
   const isFullscreen = useIsPreviewFullscreenSurface(surfaceId)
   const pendingScrollRef = useRef<PreviewScrollSnapshot | null>(null)
+  const retainedEntryScrollRef = useRef<PreviewScrollSnapshot | null>(null)
   const prevFullscreenRef = useRef(isFullscreen)
+  const prevFocusedRef = useRef(isFocused)
 
-  const snapshotScroll = useCallback(() => {
-    pendingScrollRef.current = capturePreviewScrollSnapshot(containerRef?.current ?? null)
-  }, [containerRef])
+  const captureTransitionSnapshot = useCallback(
+    (enteringFullscreen: boolean) => {
+      const fresh = capturePreviewScrollSnapshot(containerRef?.current ?? null)
+      if (enteringFullscreen) {
+        retainedEntryScrollRef.current = fresh
+        pendingScrollRef.current = fresh
+        return
+      }
+      pendingScrollRef.current = selectExitScrollSnapshot(fresh, retainedEntryScrollRef.current)
+      retainedEntryScrollRef.current = null
+    },
+    [containerRef]
+  )
 
   useLayoutEffect(() => {
     const previous = prevFullscreenRef.current
@@ -61,6 +113,9 @@ export function usePreviewFullscreen({
     }
     const snapshot = pendingScrollRef.current
     pendingScrollRef.current = null
+    if (!isFullscreen) {
+      retainedEntryScrollRef.current = null
+    }
     if (!snapshot) {
       return
     }
@@ -89,6 +144,15 @@ export function usePreviewFullscreen({
   }, [isFullscreen])
 
   useEffect(() => {
+    const previousFocused = prevFocusedRef.current
+    prevFocusedRef.current = isFocused
+    if (surfaceId && isFullscreen && previousFocused && !isFocused) {
+      captureTransitionSnapshot(false)
+      exitPreviewFullscreen(surfaceId)
+    }
+  }, [captureTransitionSnapshot, isFocused, isFullscreen, surfaceId])
+
+  useEffect(() => {
     if (!surfaceId) {
       return
     }
@@ -102,6 +166,8 @@ export function usePreviewFullscreen({
       return
     }
     return () => {
+      pendingScrollRef.current = null
+      retainedEntryScrollRef.current = null
       exitPreviewFullscreen(surfaceId)
     }
   }, [surfaceId])
@@ -121,30 +187,37 @@ export function usePreviewFullscreen({
         return
       }
       event.preventDefault()
-      snapshotScroll()
+      captureTransitionSnapshot(false)
       exitPreviewFullscreen(surfaceId)
     }
     window.addEventListener('keydown', onKeyDown)
     return () => {
       window.removeEventListener('keydown', onKeyDown)
     }
-  }, [isFullscreen, snapshotScroll, surfaceId])
+  }, [captureTransitionSnapshot, isFullscreen, surfaceId])
 
   const toggleFullscreen = useCallback(() => {
     if (!surfaceId || !enabled) {
       return
     }
-    snapshotScroll()
+    captureTransitionSnapshot(!isFullscreen)
     togglePreviewFullscreen(surfaceId)
-  }, [enabled, snapshotScroll, surfaceId])
+  }, [captureTransitionSnapshot, enabled, isFullscreen, surfaceId])
 
   const exitFullscreen = useCallback(() => {
     if (!surfaceId) {
       return
     }
-    snapshotScroll()
+    captureTransitionSnapshot(false)
     exitPreviewFullscreen(surfaceId)
-  }, [snapshotScroll, surfaceId])
+  }, [captureTransitionSnapshot, surfaceId])
+
+  usePreviewFullscreenGuestEscape({
+    browserPageId: guestEscape?.browserPageId ?? '',
+    isFullscreen: Boolean(isFullscreen && surfaceId && guestEscape?.browserPageId),
+    hasActiveInnerMode: Boolean(guestEscape?.hasActiveInnerMode),
+    onExitFullscreen: exitFullscreen
+  })
 
   return { isFullscreen, toggleFullscreen, exitFullscreen }
 }

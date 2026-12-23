@@ -41,10 +41,11 @@ export function WorkspaceDocPagePane({
       store.activeBrowserTabIdByWorktree[placementWorkspaceId] === page.workspaceId
   )
 
-  const { isFullscreen, toggleFullscreen } = usePreviewFullscreen({
+  const { isFullscreen, toggleFullscreen, exitFullscreen } = usePreviewFullscreen({
     surfaceId: `doc-preview:${page.id}`,
     enabled: Boolean(docLocation),
-    isVisible: isActive
+    isVisible: isActive,
+    isFocused: chromeShortcutScope === 'focused' || chromeShortcutScope === 'owned-target-focused'
   })
 
   if (!docLocation) {
@@ -72,6 +73,7 @@ export function WorkspaceDocPagePane({
         convertedTo={page.convertedTo ?? null}
         isFullscreen={isFullscreen}
         onToggleFullscreen={toggleFullscreen}
+        onExitFullscreen={exitFullscreen}
       />
     </div>
   )

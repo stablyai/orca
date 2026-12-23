@@ -5,8 +5,11 @@ import {
   computeProportionalScrollTop,
   enterPreviewFullscreen,
   exitPreviewFullscreen,
+  findPrimaryPreviewScrollContainer,
   getPreviewFullscreenSurfaceId,
+  selectExitScrollSnapshot,
   shouldExitPreviewFullscreenOnEscape,
+  shouldExitPreviewFullscreenOnGuestEscape,
   togglePreviewFullscreen
 } from './preview-fullscreen'
 
@@ -163,5 +166,113 @@ describe('preview fullscreen state machine', () => {
         nextMaxScroll: 1880
       })
     ).toBe(0)
+  })
+
+  it('prefers the document viewport over an earlier overflowing TOC scroller', () => {
+    const makeNode = ({
+      clientHeight,
+      scrollHeight,
+      insideToc = false
+    }: {
+      clientHeight: number
+      scrollHeight: number
+      insideToc?: boolean
+    }): HTMLElement =>
+      ({
+        clientHeight,
+        scrollHeight,
+        closest: (selector: string) =>
+          insideToc && selector === '.markdown-toc-panel' ? ({} as Element) : null
+      }) as unknown as HTMLElement
+
+    const tocScroller = makeNode({ clientHeight: 400, scrollHeight: 1200, insideToc: true })
+    const markdownPreview = makeNode({ clientHeight: 400, scrollHeight: 2400 })
+    const richDocScroller = makeNode({ clientHeight: 400, scrollHeight: 1800 })
+    const nonOverflowingDoc = makeNode({ clientHeight: 900, scrollHeight: 800 })
+
+    const markdownRoot = {
+      querySelectorAll: (selector: string) => {
+        if (selector === '.markdown-preview') {
+          return [markdownPreview]
+        }
+        if (selector === '.scrollbar-editor') {
+          return [tocScroller]
+        }
+        return []
+      }
+    } as unknown as HTMLElement
+    expect(findPrimaryPreviewScrollContainer(markdownRoot)).toBe(markdownPreview)
+
+    const richRoot = {
+      querySelectorAll: (selector: string) => {
+        if (selector === '.rich-markdown-editor-shell .scrollbar-editor') {
+          return [tocScroller, richDocScroller]
+        }
+        if (selector === '.scrollbar-editor') {
+          return [tocScroller, richDocScroller]
+        }
+        return []
+      }
+    } as unknown as HTMLElement
+    expect(findPrimaryPreviewScrollContainer(richRoot)).toBe(richDocScroller)
+
+    const fitsInFullscreenRoot = {
+      querySelectorAll: (selector: string) => {
+        if (selector === '.markdown-preview') {
+          return [nonOverflowingDoc]
+        }
+        if (selector === '.scrollbar-editor') {
+          return [tocScroller]
+        }
+        return []
+      }
+    } as unknown as HTMLElement
+    expect(findPrimaryPreviewScrollContainer(fitsInFullscreenRoot)).toBeNull()
+  })
+
+  it('falls back to the retained entry scroll snapshot only when fullscreen has no overflow', () => {
+    const element = {} as HTMLElement
+    const entrySnapshot = { element, scrollTop: 700, previousMaxScroll: 1000 }
+    const fullscreenTopSnapshot = { element, scrollTop: 0, previousMaxScroll: 400 }
+
+    expect(selectExitScrollSnapshot(null, entrySnapshot)).toBe(entrySnapshot)
+    expect(selectExitScrollSnapshot(fullscreenTopSnapshot, entrySnapshot)).toBe(
+      fullscreenTopSnapshot
+    )
+    expect(selectExitScrollSnapshot(null, null)).toBeNull()
+  })
+
+  it('gates page-scoped guest Escape on modals, overlays, and active inner browser tools', () => {
+    expect(
+      shouldExitPreviewFullscreenOnGuestEscape({
+        activeModal: 'none',
+        hasBlockingOverlay: false,
+        hasActiveInnerMode: false
+      })
+    ).toBe(true)
+
+    expect(
+      shouldExitPreviewFullscreenOnGuestEscape({
+        activeModal: 'none',
+        hasBlockingOverlay: false,
+        hasActiveInnerMode: true
+      })
+    ).toBe(false)
+
+    expect(
+      shouldExitPreviewFullscreenOnGuestEscape({
+        activeModal: 'diagram-viewer',
+        hasBlockingOverlay: false,
+        hasActiveInnerMode: false
+      })
+    ).toBe(false)
+
+    expect(
+      shouldExitPreviewFullscreenOnGuestEscape({
+        activeModal: 'none',
+        hasBlockingOverlay: true,
+        hasActiveInnerMode: false
+      })
+    ).toBe(false)
   })
 })

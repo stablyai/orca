@@ -201,6 +201,7 @@ function EditorPanelInner({
       surfaceId: activeViewStateId ? `editor:${activeViewStateId}` : null,
       enabled: Boolean(activeFile),
       isVisible,
+      isFocused: isCmdSaveOwner,
       containerRef: panelRef
     })
 
