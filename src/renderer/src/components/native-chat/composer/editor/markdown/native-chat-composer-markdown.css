@@ -21,7 +21,7 @@
   background: var(--chat-inline-code-fill);
   color: var(--chat-inline-code-foreground, inherit);
   font-family: var(--font-mono);
-  font-size: 0.9em;
+  font-size: var(--chat-inline-code-size, 0.9em);
   line-height: 1;
 }
 

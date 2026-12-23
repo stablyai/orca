@@ -58,7 +58,7 @@
   -webkit-box-decoration-break: clone;
   box-decoration-break: clone;
   color: var(--chat-inline-code-foreground, inherit);
-  font-size: 0.9em;
+  font-size: var(--chat-inline-code-size, 0.9em);
   line-height: 1; /* Keeps lines with code as tall as the rest. */
 }
 
