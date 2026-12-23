@@ -2042,6 +2042,13 @@
       "dismissNotice": "Masquer l'avis"
     },
     "htmlPreview": {
+      "loading": "Chargement de l’aperçu HTML…",
+      "restrictWorkspaceFiles": "Restreindre l’accès aux fichiers de l’espace de travail",
+      "allowWorkspaceFiles": "Autoriser tous les fichiers de l’espace de travail",
+      "workspaceFileAccess": "Ce document HTML peut lire tous les fichiers de l’espace de travail tant que l’aperçu reste ouvert.",
+      "allowWorkspaceFilesConfirm": "Autoriser l’accès",
+      "openLink": "Ouvrir le lien externe ?",
+      "openLinkConfirm": "Ouvrir le lien",
       "previewRenderedHtml": "Afficher un aperçu du rendu HTML",
       "title": "Aperçu HTML",
       "viewHtmlSource": "Afficher le code source HTML"

@@ -2042,6 +2042,13 @@
       "dismissNotice": "Descartar aviso"
     },
     "htmlPreview": {
+      "loading": "Carregando prévia HTML…",
+      "restrictWorkspaceFiles": "Restringir arquivos do espaço de trabalho",
+      "allowWorkspaceFiles": "Permitir todos os arquivos do espaço de trabalho",
+      "workspaceFileAccess": "Este HTML pode ler qualquer arquivo do espaço de trabalho enquanto a prévia estiver aberta.",
+      "allowWorkspaceFilesConfirm": "Permitir acesso",
+      "openLink": "Abrir link externo?",
+      "openLinkConfirm": "Abrir link",
       "previewRenderedHtml": "Pré-visualizar HTML renderizado",
       "title": "Pré-visualização de HTML",
       "viewHtmlSource": "Ver código-fonte HTML"

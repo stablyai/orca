@@ -1980,6 +1980,13 @@
       "dismissNotice": "通知を閉じる"
     },
     "htmlPreview": {
+      "loading": "HTML プレビューを読み込んでいます…",
+      "restrictWorkspaceFiles": "ワークスペースのファイルへのアクセスを制限",
+      "allowWorkspaceFiles": "ワークスペースのすべてのファイルへのアクセスを許可",
+      "workspaceFileAccess": "プレビューを開いている間、この HTML はワークスペース内のすべてのファイルを読み取れます。",
+      "allowWorkspaceFilesConfirm": "アクセスを許可",
+      "openLink": "外部リンクを開きますか？",
+      "openLinkConfirm": "リンクを開く",
       "previewRenderedHtml": "レンダリングした HTML をプレビュー",
       "title": "HTMLプレビュー",
       "viewHtmlSource": "HTML ソースを表示"

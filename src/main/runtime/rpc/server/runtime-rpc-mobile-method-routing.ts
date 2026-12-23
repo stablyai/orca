@@ -20,6 +20,7 @@ const taskFileMethods = [
   'files.readChunk',
   'files.readDir',
   'files.readDocPreview',
+  'files.readDocPreviewChunk',
   'files.readPreview',
   'files.resolveTerminalPath',
   'files.search',

@@ -13,10 +13,9 @@ import androidx.webkit.WebViewFeature
 internal val MOBILE_WEB_SHELL_NETWORK_API_BLOCKER = """
   (function(){
   var deny=function(){throw new TypeError('Network access is disabled')};
-  try{Object.defineProperty(globalThis,'WebSocket',{value:deny,configurable:false,writable:false})}catch(_){}
-  try{Object.defineProperty(globalThis,'RTCPeerConnection',{value:deny,configurable:false,writable:false})}catch(_){}
-  try{Object.defineProperty(globalThis,'webkitRTCPeerConnection',{value:deny,configurable:false,writable:false})}catch(_){}
-  try{Object.defineProperty(globalThis,'mozRTCPeerConnection',{value:deny,configurable:false,writable:false})}catch(_){}
+  for(var name of ['WebSocket','WebTransport','RTCPeerConnection','webkitRTCPeerConnection','mozRTCPeerConnection','RTCDataChannel']){
+    try{Object.defineProperty(globalThis,name,{value:deny,configurable:false,writable:false})}catch(_){}
+  }
   try{Object.defineProperty(Navigator.prototype,'serviceWorker',{get:function(){return undefined},configurable:false})}catch(_){}
   try{Object.defineProperty(navigator,'serviceWorker',{value:undefined,configurable:false,writable:false})}catch(_){}
   })();

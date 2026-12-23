@@ -1975,6 +1975,13 @@
       "dismissNotice": "알림 닫기"
     },
     "htmlPreview": {
+      "loading": "HTML 미리 보기 로딩 중…",
+      "restrictWorkspaceFiles": "작업 공간 파일 접근 제한",
+      "allowWorkspaceFiles": "작업 공간의 모든 파일 허용",
+      "workspaceFileAccess": "미리 보기가 열려 있는 동안 이 HTML은 작업 공간의 모든 파일을 읽을 수 있습니다.",
+      "allowWorkspaceFilesConfirm": "파일 접근 허용",
+      "openLink": "외부 링크를 열까요?",
+      "openLinkConfirm": "링크 열기",
       "previewRenderedHtml": "렌더링된 HTML 미리보기",
       "title": "HTML 미리보기",
       "viewHtmlSource": "HTML 소스 보기"

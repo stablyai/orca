@@ -1,3 +1,6 @@
+import { MobileNativeDocPreview } from './MobileNativeDocPreview'
+import { useWorkspaceDocPreview } from './use-workspace-doc-preview'
+import { isMobileHtmlPath } from '../../../mobile-web-shell/bridge/native-capabilities/bridge-doc-preview-verb'
 import { useMemo } from 'react'
 import { View } from 'react-native'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
@@ -8,6 +11,8 @@ import { useHtmlPreviewLinkGrant } from './use-html-preview-link-grant'
 
 export type MobileHtmlPreviewProps = {
   html: string
+  worktreeId?: string
+  entryRelativePath?: string
   // Rendered when the user flips to "Source" (the existing syntax view).
   renderSource: () => React.ReactNode
   /** Picked in the nav bar's Preview / Source switch. */
@@ -24,11 +29,20 @@ export const MOBILE_HTML_PREVIEW_SANDBOX = 'allow-top-navigation-by-user-activat
 // Without externalNavigation, omit navigation sandbox token too: older shell cancels/drops taps. Keep this fence and html-preview-inert-links rewrite; neither replaces other.
 export const MOBILE_HTML_PREVIEW_SEALED_SANDBOX = ''
 
-// Use srcdoc: inherits shipped CSP without matching frame-src; blob is blocked by frame-src none and WebKit frame-ancestors none.
-// Inherited img/font/connect/script policies still constrain artifact; https images can report view through fixed author URL, but scripts cannot add dynamic data.
-// Shell Referrer-Policy:no-referrer is required: WebKit ignores iframe referrerPolicy for srcdoc images, unlike Chromium.
-export function MobileHtmlPreview({ html, renderSource, mode, notice }: MobileHtmlPreviewProps) {
+// The policy is also needed when srcdoc is rendered outside the native shell.
+const SRCDOC_POLICY = `<!doctype html><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:; base-uri 'none'; form-action 'none'">`
+
+// Use native protocol when the shell supports it so relative assets and sanitized scripts resolve in an isolated preview.
+export function MobileHtmlPreview({
+  html,
+  worktreeId,
+  entryRelativePath,
+  renderSource,
+  mode,
+  notice
+}: MobileHtmlPreviewProps) {
   const styles = useThemedStyles(stylesSheet)
+  const { bridge, executionHost } = useWorkspaceDocPreview()
   // Read immutable session grants once after init, before page mounts.
   const linksOpen = useHtmlPreviewLinkGrant()
   // Keep the rewrite across mode switches, but defer parsing until Preview is shown.
@@ -36,6 +50,7 @@ export function MobileHtmlPreview({ html, renderSource, mode, notice }: MobileHt
     let rendered: string | undefined
     return () => (rendered ??= linksOpen ? html : htmlPreviewWithInertLinks(html))
   }, [html, linksOpen])
+  const fallback = () => <PreviewFrame html={getPreviewHtml()} linksOpen={linksOpen} />
 
   return (
     <View style={styles.container}>
@@ -43,7 +58,16 @@ export function MobileHtmlPreview({ html, renderSource, mode, notice }: MobileHt
       {mode === 'preview' ? (
         <>
           {notice}
-          <PreviewFrame html={getPreviewHtml()} linksOpen={linksOpen} />
+          {bridge && worktreeId && entryRelativePath && isMobileHtmlPath(entryRelativePath) ? (
+            <MobileNativeDocPreview
+              bridge={bridge}
+              sourceRevision={html}
+              source={{ worktreeId, entryRelativePath, executionHost }}
+              fallback={fallback}
+            />
+          ) : (
+            fallback()
+          )}
         </>
       ) : (
         renderSource()
@@ -61,7 +85,7 @@ function PreviewFrame({ html, linksOpen }: { html: string; linksOpen: boolean })
       <iframe
         title={t('components.htmlPreview.title', 'HTML preview')}
         sandbox={linksOpen ? MOBILE_HTML_PREVIEW_SANDBOX : MOBILE_HTML_PREVIEW_SEALED_SANDBOX}
-        srcDoc={html}
+        srcDoc={SRCDOC_POLICY + html}
         style={IFRAME_STYLE}
         // Prevent navigation referrer/opener access alongside sandbox’s window.open denial; WebKit subresource referrers still require shell header.
         referrerPolicy="no-referrer"

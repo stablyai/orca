@@ -341,6 +341,8 @@ function FileReaderDocument({
         />
         <MobileHtmlPreview
           html={doc.content}
+          worktreeId={worktreeId}
+          entryRelativePath={relativePath}
           mode={previewMode}
           renderSource={() => renderSourceText(doc.content)}
         />

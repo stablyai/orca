@@ -1,3 +1,4 @@
+import * as docPreview from './bridge-doc-preview-verb'
 import * as z from 'zod'
 import { isChatAttachmentStorePath } from '../../../../../src/shared/native-chat/attachments/native-chat-text-attachment-references'
 import {
@@ -59,6 +60,7 @@ export const BRIDGE_NATIVE_VERB_NAMES = [
   'native.storage.read',
   'native.pdf.view',
   'native.document.view',
+  docPreview.BRIDGE_DOC_PREVIEW_VERB,
   'native.file.share',
   'native.image.act',
   BRIDGE_SPEECH_VERB,
@@ -248,6 +250,7 @@ export const BRIDGE_NATIVE_VERBS: Readonly<Record<BridgeNativeVerb, BridgeNative
     params: storageReadParamsSchema,
     result: storageReadResultSchema
   },
+  [docPreview.BRIDGE_DOC_PREVIEW_VERB]: docPreview.DOC_PREVIEW_SPEC,
   'native.pdf.view': {
     params: pdfViewParamsSchema,
     result: pdfViewResultSchema,
@@ -299,12 +302,6 @@ export function isBridgeNativeMethod(method: string): boolean {
 
 export function readBridgeNativeVerb(method: string): BridgeNativeVerb | null {
   return BRIDGE_NATIVE_VERB_NAMES.find((verb) => verb === method) ?? null
-}
-
-// Unknown native methods count as desktop-bound so they wait like any request until refused.
-export function isPhoneOnlyNativeVerb(method: string): boolean {
-  const verb = readBridgeNativeVerb(method)
-  return verb !== null && BRIDGE_NATIVE_VERBS[verb].desktop !== true
 }
 
 export type BridgeNativeVerbRefusal = 'unknown-verb' | 'ungranted' | 'invalid-params'
