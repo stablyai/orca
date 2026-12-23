@@ -31428,6 +31428,7 @@
       "cantReach": "無法連線",
       "signInOrca": "適用於 Claude 和 Codex",
       "finishing": "正在完成登入…",
+      "interrupted": "登入已中斷",
       "updateHost": "請更新 {{host}} 上的 Orca 以登入應用程式",
       "updateServer": "請更新伺服器上的 Orca 以登入應用程式",
       "updateHostShort": "更新 {{host}} 上的 Orca",
@@ -34422,6 +34423,7 @@
         "desktopOnly": "請在 {{host}} 上的 Orca 中登入。",
         "denied": "未獲准存取。",
         "expired": "登入已逾期。請再試一次。",
+        "interrupted": "登入因重新啟動而中斷。請再試一次。",
         "couldNotSignIn": "無法登入。請再試一次。"
       },
       "lostLogin": "缺少已儲存的登入資訊或金鑰"

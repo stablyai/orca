@@ -33397,6 +33397,7 @@
         "desktopOnly": "{{host}} üzerindeki Orca’dan oturum açın.",
         "denied": "Erişime izin verilmedi.",
         "expired": "Oturum açmanın süresi doldu. Yeniden deneyin.",
+        "interrupted": "Oturum açma bir yeniden başlatma nedeniyle kesildi. Yeniden deneyin.",
         "couldNotSignIn": "Oturum açılamadı. Yeniden deneyin."
       },
       "lostLogin": "Kayıtlı oturum açma bilgisi veya anahtar eksik"
@@ -34182,6 +34183,7 @@
       "cantReach": "Ulaşılamıyor",
       "signInOrca": "Claude ve Codex ile çalışır",
       "finishing": "Oturum açma tamamlanıyor…",
+      "interrupted": "Oturum açma kesildi",
       "updateHost": "Uygulamalarda oturum açmak için {{host}} üzerindeki Orca'yı güncelleyin",
       "updateServer": "Uygulamalarda oturum açmak için sunucudaki Orca'yı güncelleyin",
       "updateHostShort": "{{host}} üzerindeki Orca'yı güncelle",

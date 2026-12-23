@@ -31503,6 +31503,7 @@
       "cantReach": "接続できません",
       "signInOrca": "Claude と Codex で使えます",
       "finishing": "サインインを完了しています…",
+      "interrupted": "サインインが中断されました",
       "updateHost": "アプリにサインインするには {{host}} の Orca を更新してください",
       "updateServer": "アプリにサインインするにはサーバーの Orca を更新してください",
       "updateHostShort": "{{host}} の Orca を更新",
@@ -34567,6 +34568,7 @@
         "desktopOnly": "{{host}} の Orca からサインインしてください。",
         "denied": "アクセスが許可されませんでした。",
         "expired": "サインインの有効期限が切れました。もう一度お試しください。",
+        "interrupted": "再起動によりサインインが中断されました。もう一度お試しください。",
         "couldNotSignIn": "サインインできませんでした。もう一度お試しください。"
       },
       "lostLogin": "保存されたサインイン情報またはキーがありません"
