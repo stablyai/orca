@@ -199,10 +199,14 @@ export async function materializeMacDaemonBundle(
   await ensurePrivateDirAsync(root)
   // The PID keeps our collector from deleting an in-progress staging copy.
   const staging = await mkdtemp(join(root, `${name}.staging-${process.pid}-`))
+  const stagedExecPath = describeCopy(staging, runtime, resolvedEntry).execPath
+  let bunScan: Promise<void> | undefined
   try {
     const stagedBundle = macDaemonCopyBundlePath(staging)
     await mkdir(dirname(stagedBundle))
     await cloneMacTree(source, stagedBundle, signal)
+    // Orca's other Bun helpers already run this file unverified, so its scan need not wait for the check.
+    bunScan = runtime === 'bun-aot' ? absorbFirstRunScan(stagedExecPath, signal) : undefined
     // Matching the running app’s designated requirement preserves its privacy grants.
     const requirement = await readCodesignField(
       ['--display', '-r-', appBundle],
@@ -219,6 +223,8 @@ export async function materializeMacDaemonBundle(
     if (verified.code !== 0 || verified.timedOut) {
       throw new Error("The macOS terminal host copy does not satisfy the app's signature")
     }
+    await (bunScan ?? absorbFirstRunScan(stagedExecPath, signal))
+    signal.throwIfAborted()
     await withMacBundlePublishLock(join(root, `${name}.lock`), signal, async () => {
       if (await isCopyReady()) {
         return
@@ -234,9 +240,9 @@ export async function materializeMacDaemonBundle(
         await rename(staging, copy.directory)
       })
     })
-    await absorbFirstRunScan(copy.execPath, signal)
     return copy
   } finally {
+    await bunScan
     await rm(staging, { recursive: true, force: true }).catch(() => {})
   }
 }

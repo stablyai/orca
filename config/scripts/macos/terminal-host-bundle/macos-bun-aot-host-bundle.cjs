@@ -19,6 +19,9 @@ const {
   writePlist
 } = require('./macos-terminal-host-bundle.cjs')
 
+/** Signed proof of which helper this is: the app and the Node helper share its identifier and team. */
+const RUNTIME_INFO_KEY = 'OrcaAgentsRuntime'
+
 /** `runtimePath` is the public `runtime/bun-aot/orca-runtime`; the bundle beside it holds the only copy. */
 function macBunAotHostPaths(runtimePath) {
   const bundle = join(dirname(runtimePath), `${MAC_TERMINAL_HOST_NAME}.app`)
@@ -66,14 +69,14 @@ async function buildMacBunAotHost({
     chmodSync(helper, 0o755)
   }
   const appInfo = readPlist(join(appPath, 'Contents', 'Info.plist'))
-  writePlist(
-    paths.infoPlist,
-    buildMacTerminalHostInfo({
+  writePlist(paths.infoPlist, {
+    ...buildMacTerminalHostInfo({
       appInfo,
       usageDescriptions,
       minimumOs: readMinimumOs(paths.executable)
-    })
-  )
+    }),
+    [RUNTIME_INFO_KEY]: 'bun-aot'
+  })
   for (const code of [paths.sqliteLibrary, paths.terminalHostBin, paths.processQueryBin]) {
     await signCode(code, {})
   }
@@ -96,11 +99,11 @@ function verifyMacBunAotHost({ appPath, runtimePath, arch, usageDescriptions, ex
   }
   const appId = readPlist(join(appPath, 'Contents', 'Info.plist')).CFBundleIdentifier
   const minimumOs = readMinimumOs(paths.executable)
-  const problems = findMacTerminalHostInfoProblems(readPlist(paths.infoPlist), {
-    appId,
-    usageDescriptions,
-    minimumOs
-  })
+  const info = readPlist(paths.infoPlist)
+  const problems = findMacTerminalHostInfoProblems(info, { appId, usageDescriptions, minimumOs })
+  if (info[RUNTIME_INFO_KEY] !== 'bun-aot') {
+    problems.push(`${RUNTIME_INFO_KEY} is ${info[RUNTIME_INFO_KEY]}, expected bun-aot`)
+  }
   try {
     assertMacExecutableUuid(paths.executable, appId, basename(appPath, '.app'))
   } catch (error) {
