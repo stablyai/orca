@@ -28942,7 +28942,7 @@
       "savedBranchRecipeGlobal": "Receta de nombres de rama guardada como valor predeterminado global."
     },
     "remoteError": {
-      "forcePushDestinationUnverified": "Configura la rama remota de seguimiento o elige explícitamente el destino del push. Luego actualiza la vista y revisa la rama remota.",
+      "forcePushDestinationUnverified": "Configura una rama upstream o elige explícitamente el destino del push. Luego actualiza la vista y revisa la rama remota.",
       "forcePushDestinationChanged": "El destino del push cambió. Actualiza la vista y revisa la rama remota.",
       "trackingIncomplete": "El envío se completó. Revisa la configuración de seguimiento de esta rama antes de volver a enviar cambios.",
       "submodule": {
