@@ -111,6 +111,7 @@ export class AgentStatusProjectionState {
     }
   >()
   readonly fullRows = new Map<string, { revision: number; rows: DashboardAgentRow[] }>()
+  readonly fullEntries = new Map<string, { revision: number; entries: AgentStatusEntry[] }>()
   getBucket(owner: string): Bucket {
     let b = this.worktrees.get(owner)
     if (!b) {
