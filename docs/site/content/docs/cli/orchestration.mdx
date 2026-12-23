@@ -214,22 +214,27 @@ orca orchestration task-list
 orca orchestration worker-start --task task_check --worktree current --agent codex
 ```
 
-After the checker reports, Merge should still be `blocked`. A checker can finish successfully **and find a bug**. Check that the worker changed only the expected file. Stop if the worktree is dirty or the reported SHAs differ. Run the assertions yourself.
+After the checker reports, inspect its task status. Merge should still be `blocked`.
+
+- If Check is `failed`, the worker couldn't finish. A replacement Check can't satisfy the original Merge dependency. Create a fresh Check, a Merge that depends on it, and a gate on that Merge. Use the new IDs below.
+- If Check is `completed`, read the report. A checker can finish successfully **and find a bug**.
+
+Compare the reported SHAs with `HEAD` and review the diff. Run the assertions yourself on a clean worktree. Only a passing run sets `reviewed`.
 
 ```bash
-git status --short
 reviewed=
-candidate=$(git rev-parse HEAD)
-git show "$candidate"
-node --input-type=module -e '
-  import assert from "node:assert/strict"
-  import { uniqueTags } from "./tags.mjs"
-  assert.deepEqual(uniqueTags(["b", "a", "b"]), ["b", "a"])
-  assert.deepEqual(uniqueTags([]), [])
-' && reviewed=$candidate
+changes=$(git status --short) && test -z "$changes" &&
+  candidate=$(git rev-parse HEAD) &&
+  git show "$candidate" &&
+  node --input-type=module -e '
+    import assert from "node:assert/strict"
+    import { uniqueTags } from "./tags.mjs"
+    assert.deepEqual(uniqueTags(["b", "a", "b"]), ["b", "a"])
+    assert.deepEqual(uniqueTags([]), [])
+  ' && reviewed=$candidate
 ```
 
-If a check fails (for example, the output is `["a", "b"]`), leave the gate pending. Create fresh Fix and Check tasks for the failed case and repeat the review. Keep the original Merge task and gate. Resolving with `no` would also lift the block once dependencies are complete.
+If a completed Check reports a bug or your assertions fail, leave the gate pending. For example, if the output is `["a", "b"]`, create fresh Fix and Check tasks to correct the ordering and repeat the review. You can keep the original Merge and gate because their Check dependency completed. Resolving with `no` would also lift the block once dependencies are complete.
 
 When both checks pass and the reviewed SHA still matches `HEAD`, record that SHA in the decision:
 
