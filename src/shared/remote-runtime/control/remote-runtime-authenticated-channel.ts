@@ -44,6 +44,8 @@ export type AuthenticatedRuntimeChannelEvents = {
 export type ChannelClose = {
   code: number
   reason: string
+  /** The reason in the close frame itself: Relay tells some closes with one code apart by it. */
+  wireReason?: string
   /** Relay refused the dial in its hello, so the code is its verdict and not how a link ended. */
   rejectedByRelayHello?: boolean
 }
