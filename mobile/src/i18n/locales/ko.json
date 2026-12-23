@@ -1299,7 +1299,8 @@
       "temporaryErrorWithHttpStatusRetryingInAttempts": "일시적 오류 · {{duration}} 후 재시도 ({{attempt}}/{{maxAttempts}}) (HTTP {{httpStatus}})",
       "temporaryErrorWithHttpStatusRetryingIn": "일시적 오류 · {{duration}} 후 재시도 (HTTP {{httpStatus}})",
       "temporaryErrorWithHttpStatusRetryingAttempts": "일시적 오류 · 재시도 중 ({{attempt}}/{{maxAttempts}}) (HTTP {{httpStatus}})",
-      "temporaryErrorWithHttpStatusRetrying": "일시적 오류 · 재시도 중 (HTTP {{httpStatus}})"
+      "temporaryErrorWithHttpStatusRetrying": "일시적 오류 · 재시도 중 (HTTP {{httpStatus}})",
+      "retryWithAttemptNumber": "{{label}} (#{{attempt}})"
     },
     "usageLimit": {
       "reached": "{{agent}}이(가) 사용 한도에 도달했습니다.",
@@ -9505,6 +9506,8 @@
       "showMoreWorkers_other": "워커 {{count}}개 더 보기",
       "moreMatches_one": "{{count}}개 더 일치합니다. 범위를 좁히려면 이름을 더 입력해 검색하세요.",
       "moreMatches_other": "{{count}}개 더 일치합니다. 범위를 좁히려면 이름을 더 입력해 검색하세요.",
+      "moreRuns_one": "실행 {{count}}개 더",
+      "moreRuns_other": "실행 {{count}}개 더",
       "readFailedTitle": "채팅을 불러오지 못함",
       "runningCount": "{{count}}개 실행 중",
       "needsYouCount": "확인 필요 {{count}}개",

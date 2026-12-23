@@ -193,7 +193,6 @@
 1 src/renderer/src/components/onboarding/landing/landing-preflight-runtime.ts:wildcard
 2 src/renderer/src/components/onboarding/use-onboarding-agent-surface.ts:wildcard
 1 src/renderer/src/components/onboarding/use-onboarding-flow.ts:wildcard
-1 src/renderer/src/components/pet/PetOverlay.tsx:wildcard
 1 src/renderer/src/components/plugins/page/PluginAddsSection.tsx:wildcard
 1 src/renderer/src/components/plugins/page/PluginContributionActionNewFile.tsx:wildcard
 1 src/renderer/src/components/plugins/page/PluginContributionActionPanel.tsx:wildcard
