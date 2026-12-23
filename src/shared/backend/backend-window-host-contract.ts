@@ -151,7 +151,8 @@ export const BackendWindowHostActionSchema = lazyZodSchema(() =>
       windowKey: s(),
       ref: workspaceRefZ(),
       providesInitialSurface: z.boolean().optional(),
-      tabId: s().optional()
+      tabId: s().optional(),
+      leafId: s().optional()
     }),
     z.object({ type: z.literal('destroy'), windowKey: s() }),
     z.object({ type: z.literal('close'), windowKey: s() }),

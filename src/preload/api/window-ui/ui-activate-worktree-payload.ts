@@ -10,6 +10,7 @@ export type UiActivateWorktreePayload = {
   worktreeId: string
   executionHostId?: ExecutionHostId
   tabId?: string
+  leafId?: string
   portUrl?: string
   revealFolderPath?: string
   setup?: WorktreeSetupLaunch

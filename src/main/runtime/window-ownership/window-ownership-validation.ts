@@ -109,8 +109,12 @@ export type ClaimableWindowClaim = Stage1WindowClaim | BotWindowClaim
 export function initialViewForClaim(
   claim: ClaimableWindowClaim,
   diff: WorkspaceOwnerDiff,
-  targetWindowKey: string
+  targetWindowKey: string,
+  front: WindowWorkspaceRef | null = null
 ): WindowOwnershipView {
+  if (front) {
+    return { activeWorkspace: front, activeRepoId: claim.kind === 'project' ? claim.repoId : null }
+  }
   if (claim.kind === 'workspace') {
     return {
       activeWorkspace: { hostId: claim.hostId, workspaceKey: claim.workspaceKey },
@@ -168,16 +172,6 @@ export function currentOwnerOfClaim(
     )
   }
   return state.claimByItem.get(claimItemIdentity(claim)) ?? MAIN_WINDOW_KEY
-}
-
-export function workspaceRefForClaim(claim: WindowClaim): WindowWorkspaceRef | null {
-  if (claim.kind === 'workspace') {
-    return { hostId: claim.hostId, workspaceKey: claim.workspaceKey }
-  }
-  if (claim.kind === 'bot') {
-    return { hostId: claim.hostId, workspaceKey: claim.homeWorkspaceKey }
-  }
-  return null
 }
 
 export function validateWindowClaimRequest(

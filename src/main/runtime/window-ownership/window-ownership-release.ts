@@ -10,7 +10,8 @@ import type { CommitMutationFn } from './window-ownership-commit'
 import type { WindowOwnershipPorts } from './window-ownership-ports'
 import type { WindowOwnershipState } from './window-ownership-state'
 import { executeClaimMutationReconcile } from './window-ownership-reconcile-commit'
-import { initialViewForClaim, workspaceRefForClaim } from './window-ownership-validation'
+import { movedFrontWorkspace, selectArrival } from './window-arrival-front'
+import { initialViewForClaim } from './window-ownership-validation'
 import type { WindowGroupOwnership } from './window-group-service'
 import {
   reopenMainWindowIfNeeded,
@@ -78,6 +79,15 @@ async function commitValidatedRelease(params: {
     return { ok: false, code: 'commit_failed' }
   }
   const primaryItem = items[0]
+  const front =
+    targetWindowKey === undefined || options?.select === false
+      ? null
+      : movedFrontWorkspace(
+          state,
+          ports,
+          state.planMutation(ports, mutate(state.currentWindowClaims()).windows).diff,
+          targetWindowKey
+        )
   const result = await executeClaimMutationReconcile({
     state,
     ports,
@@ -101,7 +111,7 @@ async function commitValidatedRelease(params: {
             ? {
                 resolveTargetView: (diff) => ({
                   windowKey: targetWindowKey,
-                  view: initialViewForClaim(primaryItem, diff, targetWindowKey)
+                  view: initialViewForClaim(primaryItem, diff, targetWindowKey, front)
                 })
               }
             : {})
@@ -119,15 +129,8 @@ async function commitValidatedRelease(params: {
     return result
   }
   if (targetWindowKey !== undefined) {
-    if (options?.select !== false && primaryItem) {
-      const ref = workspaceRefForClaim(primaryItem)
-      if (ref) {
-        ports.windows.selectWorkspace?.(
-          targetWindowKey,
-          ref,
-          primaryItem.kind === 'bot' ? { providesInitialSurface: true } : undefined
-        )
-      }
+    if (options?.select !== false) {
+      selectArrival(ports, targetWindowKey, items, front)
     }
     if (!state.frozenForQuit) {
       ports.windows.focusWindow(targetWindowKey, 'focus')

@@ -7,6 +7,8 @@ import {
 import { collectLeafIds } from '../../../../shared/workspace-layout/terminal-topology/terminal-pane-layout-tree'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import type { AppState } from '@/store/types'
+import { useAppStore } from '@/store/index'
+import { showPaneWithCaret } from './moved-in-pane-caret'
 import type { MovedInRuntimeWorkspace } from './window-ownership-move-in-detection'
 
 type RehydrationStore = {
@@ -251,6 +253,10 @@ function restoreSavedSelection(state: AppState, ws: string, session: WorkspaceSe
   const activeGroupId = session.activeGroupIdByWorktree?.[ws]
   if (activeGroupId && groups.some((entry) => entry.id === activeGroupId)) {
     state.focusGroup(ws, activeGroupId)
+  }
+  for (const { id } of session.tabsByWorktree[ws] ?? []) {
+    const leafId = session.terminalLayoutsByTabId[id]?.activeLeafId
+    showPaneWithCaret(id, leafId, useAppStore.getState().activeTabId === id)
   }
 }
 

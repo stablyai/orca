@@ -212,6 +212,7 @@ export function createDesktopWindowHost(deps: DesktopWindowHostDeps): DesktopWin
           executionHostId: ref.hostId,
           keepFolds: true,
           ...(options?.tabId ? { tabId: options.tabId } : {}),
+          ...(options?.leafId ? { leafId: options.leafId } : {}),
           ...(options?.providesInitialSurface ? { providesInitialSurface: true } : {})
         })
       }

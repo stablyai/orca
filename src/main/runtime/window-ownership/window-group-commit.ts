@@ -283,15 +283,18 @@ export function showInFront(
   windowKey: string,
   tab: WorkspaceLayout['tabs'][number] | undefined
 ): void {
-  const tabs = ctx.ports.layout.readWorkspace?.(
-    workspaceIdentityOf(ref.hostId, ref.workspaceKey)
-  )?.tabs
+  const ws = workspaceIdentityOf(ref.hostId, ref.workspaceKey)
+  const tabs = ctx.ports.layout.readWorkspace?.(ws)?.tabs
   const shown =
     tab &&
     (tabs?.find(({ id }) => id === tab.id) ??
       tabs?.find(({ kind, entityId }) => kind === tab.kind && entityId === tab.entityId))
   if (shown) {
-    ctx.ports.windows.selectWorkspace?.(windowKey, ref, { tabId: shown.id })
+    const leafId = ctx.ports.layout.activePaneOfTab?.(ws, shown.entityId)
+    ctx.ports.windows.selectWorkspace?.(windowKey, ref, {
+      tabId: shown.id,
+      ...(leafId ? { leafId } : {})
+    })
   }
 }
 

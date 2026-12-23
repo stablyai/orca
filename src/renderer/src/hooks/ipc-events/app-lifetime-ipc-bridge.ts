@@ -233,7 +233,7 @@ export function installAppLifetimeIpcEvents(): () => void {
         request
       if (tabId && useAppStore.getState().activeWorktreeId === worktreeId) {
         useAppStore.getState().setActiveView('terminal')
-        if (tabReveal.selectRevealedTabInWorktree(worktreeId, tabId)) {
+        if (tabReveal.selectRevealedTabInWorktree(worktreeId, tabId, request.leafId)) {
           return
         }
       }
