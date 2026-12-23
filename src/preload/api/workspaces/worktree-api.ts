@@ -146,13 +146,16 @@ export type WorktreeApi = {
     hostId?: ExecutionHostId
     snapshotPruneBatchId?: string
   }) => Promise<RemoveWorktreeResult>
-  forceDeletePreservedBranch: (args: {
-    worktreeId: string
-    branchName: string
-    expectedHead: string
-    hostId?: ExecutionHostId
-    runtimeOwner?: { runtimeId: string; cleanupId?: string }
-  }) => Promise<ForceDeleteWorktreeBranchResult>
+  forceDeletePreservedBranch: (
+    args: {
+      worktreeId: string
+      branchName: string
+      expectedHead: string
+      hostId?: ExecutionHostId
+      runtimeOwner?: { runtimeId: string; cleanupId?: string }
+    },
+    beforeSend?: () => void
+  ) => Promise<ForceDeleteWorktreeBranchResult>
   updateMeta: (args: {
     worktreeId: string
     executionHostId?: ExecutionHostId

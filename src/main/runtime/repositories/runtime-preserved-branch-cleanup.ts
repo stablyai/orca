@@ -79,11 +79,14 @@ export class RuntimePreservedBranchCleanup {
                 row.head === checkout.head
             )
           }
-          if (error instanceof Error && (retireOnRelease || this.targets.get(key) !== target)) {
-            retiredBranchCleanupErrors.add(error)
-          }
           throw error
         },
+      reject: (error: unknown) => {
+        if (error instanceof Error && (retireOnRelease || this.targets.get(key) !== target)) {
+          retiredBranchCleanupErrors.add(error)
+        }
+        throw error
+      },
       release: () => {
         if (retireOnRelease && this.targets.get(key) === target) {
           this.targets.delete(key)

@@ -22,11 +22,7 @@ import {
 import { keepReplaced } from './worktree-delete-state'
 import { pruneHostedReviewLinkMutationGenerations } from '../metadata/hosted-review-link-mutation'
 import { rememberAuthoritativelyRemovedWorktrees } from '../listing/authoritative-worktree-removal-memory'
-import {
-  captureBranchOwner,
-  suspendPreservedBranchCleanup,
-  rememberPreservedBranchCleanup
-} from './preserved-branch-cleanup-target'
+import * as branches from './preserved-branch-cleanup-target'
 import {
   isRuntimeRepoNotFoundError,
   isRuntimeSelectorNotFoundError
@@ -58,7 +54,11 @@ export type AdmittedWorktreeRemoval = Pick<
   policy: ReturnType<typeof resolveWorktreeRemovalPreference>
   deleteStateKey: string
   deleteMark: WorktreeDeleteState
-  branchCleanup: { scope: string; owns: () => boolean; claim: () => boolean }
+  branchCleanup: {
+    scope: string
+    current: () => boolean
+    claim?: ReturnType<typeof branches.suspendPreservedBranchCleanup>
+  }
 }
 
 export type CompleteWorktreeRemoval = (
@@ -110,11 +110,11 @@ export function createCompleteWorktreeRemoval(
         ? await capturePairedRemoval(target, requiredExecutionHostId, worktreeId, get)
         : undefined
     const { proof, samePairing = () => true } = original ?? {}
-    const branch = captureBranchOwner(target, proof?.runtimeId)
+    const branch = branches.captureBranchOwner(target, proof?.runtimeId)
     if (!policy.forgetLocalOnly) {
       removalGenerationGuard?.assertCurrent(proof?.runtimeId)
     }
-    let suspension: ReturnType<typeof suspendPreservedBranchCleanup>
+    const ownsBranchCleanup = () => branchCleanup.claim?.owns() === true
     let removalResult: RemoveWorktreeResult
     let snapshotPruneHandledByLocalMain = policy.forgetLocalOnly || target.kind === 'local'
     try {
@@ -128,13 +128,13 @@ export function createCompleteWorktreeRemoval(
         options: policy.options,
         proof,
         recordRuntime: branch?.recordRuntime,
-        onRefused: () => suspension?.refuse(),
+        onRefused: () => branchCleanup.claim?.refuse(),
         assertCurrent: () => {
           removalGenerationGuard?.assertCurrent(proof?.runtimeId)
-          if (!samePairing() || (paired && !proof && hasTwin()) || !branchCleanup.claim()) {
+          if (!samePairing() || (paired && !proof && hasTwin()) || !branchCleanup.current()) {
             throw remoteHostCollisionError()
           }
-          suspension ??= suspendPreservedBranchCleanup(branchCleanup.scope)
+          branchCleanup.claim ??= branches.suspendPreservedBranchCleanup(branchCleanup.scope)
         }
       })
     } catch (error) {
@@ -176,7 +176,7 @@ export function createCompleteWorktreeRemoval(
         throw error
       }
     } finally {
-      suspension?.release()
+      branchCleanup.claim?.release()
     }
 
     if (removalResult?.replacementCheckoutAtPath) {
@@ -235,7 +235,7 @@ export function createCompleteWorktreeRemoval(
           suppressPreservedBranchToast: options?.suppressPreservedBranchToast === true,
           paired: pairedVmCleanup,
           samePairing,
-          ownsBranchCleanup: branchCleanup.owns
+          ownsBranchCleanup
         })
         archiveHook.warn(removalResult)
         return canPruneScan ? { ...scopedResult, canPruneScan } : scopedResult
@@ -275,7 +275,7 @@ export function createCompleteWorktreeRemoval(
       catalogVersion: removalResult?.catalogVersion,
       confirmedDiscards: options?.confirmedDiscards
     })
-    if (!samePairing() || !branchCleanup.owns()) {
+    if (!samePairing() || !ownsBranchCleanup()) {
       if (get().deleteStateByWorktreeId[deleteStateKey] === deleteMark) {
         get().clearWorktreeDeleteState(worktreeId, hostId)
       }
@@ -287,7 +287,7 @@ export function createCompleteWorktreeRemoval(
       }
     }
     const preservedBranch = removalResult?.preservedBranch
-    const cleanup = rememberPreservedBranchCleanup(
+    const cleanup = branches.rememberPreservedBranchCleanup(
       worktreeId,
       preservedBranch,
       hostId,

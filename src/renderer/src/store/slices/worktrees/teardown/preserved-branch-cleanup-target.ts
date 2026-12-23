@@ -62,30 +62,52 @@ export const preservedBranchRuntimeTargetByScope = new Map<
     cleanup: PreservedBranchCleanup
     target: PreservedBranchTarget
     cleanupId?: string
-    suspensions?: number
   }
 >()
 
+const removals = new Map<
+  string,
+  { issued: number; settled: number; active: number; pending: Set<number> }
+>()
+
+export function hasPendingRemoval(scope: string): boolean {
+  return !!removals.get(scope)?.pending.size
+}
+
 export function suspendPreservedBranchCleanup(scope: string) {
-  const previous = preservedBranchRuntimeTargetByScope.get(scope)
-  if (!previous) {
-    return undefined
+  const group = removals.get(scope) ?? {
+    issued: 0,
+    settled: 0,
+    active: 0,
+    pending: new Set<number>()
   }
-  previous.suspensions = (previous.suspensions ?? 0) + 1
+  removals.set(scope, group)
+  const id = ++group.issued
+  group.active++
+  group.pending.add(id)
   let refused = false
   return {
+    owns: () => group.settled === id,
     refuse: () => {
       refused = true
     },
     release: () => {
-      if (preservedBranchRuntimeTargetByScope.get(scope) !== previous) {
-        return
-      }
-      // Only a definite refusal from every overlapping attempt leaves the confirmation active.
-      if (refused) {
-        previous.suspensions = (previous.suspensions ?? 1) - 1
-      } else {
+      group.pending.delete(id)
+      // A refused overlap never takes the first removal's receipt. A lost reply still supersedes it.
+      if (!refused && id > group.settled) {
+        group.settled = id
         preservedBranchRuntimeTargetByScope.delete(scope)
+        for (const earlier of group.pending) {
+          if (earlier > id) {
+            break
+          }
+          group.pending.delete(earlier)
+        }
+      }
+    },
+    dispose: () => {
+      if (--group.active === 0) {
+        removals.delete(scope)
       }
     }
   }

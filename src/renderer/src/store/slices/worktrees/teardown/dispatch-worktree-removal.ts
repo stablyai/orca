@@ -96,10 +96,10 @@ export async function dispatchWorktreeRemoval(args: {
     reply = receipt.result
   }
   // The host answered: decode outside recovery, so no reply text can start it.
-  if (reply && ('refused' in reply || reply.replacementCheckoutAtPath)) {
+  const result = readWorktreeRemovalReply(reply, args.onRefused)
+  if (result?.replacementCheckoutAtPath === true) {
     args.onRefused?.()
   }
-  const result = readWorktreeRemovalReply(reply)
   showNestedWorktreePreservedBranchesToast(result?.nestedPreservedBranches)
   warnIfDetachedCommitsNotSaved(result)
   // An older relay can reconnect to a new runtime without checking which one receives the request.
@@ -167,7 +167,8 @@ async function readConfirmedHostRow(
 }
 
 function readWorktreeRemovalReply(
-  reply: RemoveWorktreeResult | WorktreeRemovalRefusedReply
+  reply: RemoveWorktreeResult | WorktreeRemovalRefusedReply,
+  onRefused?: () => void
 ): RemoveWorktreeResult {
   // `!reply`: existing callers already tolerate an undefined reply from stale harnesses.
   if (!reply || !('refused' in reply)) {
@@ -175,6 +176,7 @@ function readWorktreeRemovalReply(
   }
   const refusal = readStructuredSessionTeardownRefusal(reply.refused)
   if (refusal && typeof reply.message === 'string') {
+    onRefused?.()
     throw new StructuredSessionTeardownRefusedError(reply.message, refusal.observation)
   }
   // Malformed proof is no proof: a plain failure, never a session reason and never a lost reply.

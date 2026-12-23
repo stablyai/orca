@@ -56,6 +56,7 @@ export async function removeRuntimeUnregisteredWorktree(args: {
   acquireWatcherRemoval: (path: string) => Promise<RemovalGate>
   /** `accepted` is what an early reply to a caller inside the target reports (replyBeforeCallerStop). */
   stopPtys: (worktreeId: string, allow: boolean, accepted?: CallerStopAccepted) => Promise<void>
+  retirePreservedBranch?: () => void
   finishRemoval: () => void | Promise<void>
 }): Promise<RemoveWorktreeResult> {
   const { repo, target, registeredWorktrees, removedMeta, route } = args
@@ -209,6 +210,7 @@ async function deleteUnregisteredDirectory(
       archiveSkippedFields(args.repo, 'not-attempted')
     )
     await assertRuntimeWorktreeRemovalTargetUnchanged(args.store, args.target)
+    args.retirePreservedBranch?.()
     await (usesNativeWindowsRemoval(args.target.path, args.localOptions)
       ? removeWorktree(args.repo.path, args.target.path, args.force, {
           ...args.localOptions,

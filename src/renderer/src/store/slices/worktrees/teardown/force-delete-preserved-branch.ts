@@ -13,6 +13,7 @@ import type { ForceDeleteWorktreeBranchResult } from '../../../../../../shared/w
 
 import {
   forgetPreservedBranchCleanup,
+  hasPendingRemoval,
   preservedBranchRuntimeTargetByScope,
   type PreservedBranchRequest
 } from './preserved-branch-cleanup-target'
@@ -69,7 +70,7 @@ export function createForceDeletePreservedBranch(
         const current = preservedBranchRuntimeTargetByScope.get(retainedKey)
         if (
           current !== retainedTarget ||
-          current?.suspensions ||
+          hasPendingRemoval(retainedKey) ||
           (current &&
             (current.cleanup.branchName !== branchName ||
               current.cleanup.expectedHead !== expectedHead)) ||
@@ -119,13 +120,16 @@ export function createForceDeletePreservedBranch(
       let result: ForceDeleteWorktreeBranchResult
       if (target.kind === 'local') {
         awaitingElectronIpc = true
-        result = await window.api.worktrees.forceDeletePreservedBranch({
-          worktreeId,
-          branchName,
-          expectedHead,
-          ...(runtimeOwner ? { runtimeOwner } : {}),
-          ...(effectiveHostId ? { hostId: effectiveHostId } : {})
-        })
+        result = await window.api.worktrees.forceDeletePreservedBranch(
+          {
+            worktreeId,
+            branchName,
+            expectedHead,
+            ...(runtimeOwner ? { runtimeOwner } : {}),
+            ...(effectiveHostId ? { hostId: effectiveHostId } : {})
+          },
+          assertPending
+        )
         awaitingElectronIpc = false
       } else {
         const selector = toRuntimeWorktreeSelector(worktreeId)

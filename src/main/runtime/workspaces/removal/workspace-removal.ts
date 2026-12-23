@@ -96,7 +96,7 @@ export abstract class OrcaRuntimeWithRemoveManagedWorktree extends RuntimeWorksp
       ...worktreeHostIdentity(store, removalTarget.id, fenceHostId)
     }
     const emitRemoved = (): void => this.emitWorktreeLifecycle(removed)
-    const scope = { worktreeId: removalTarget.id, hostId: cleanupHostId }
+    const scope = { worktreeId: removed.worktreeId, hostId: removed.hostId ?? 'local' } as const
     const scopeKey = preservedBranchCleanupScopeKey(scope)
     const key = options.beforeCallerStop ? null : getRuntimeWorktreeRemovalOptionsKey(options)
     const inFlightRemoval = this.removeManagedWorktreeInFlight.get(scopeKey, removalTarget.id, key)
@@ -105,7 +105,7 @@ export abstract class OrcaRuntimeWithRemoveManagedWorktree extends RuntimeWorksp
         ? mods.finishAcceptedWorktreeRemoval(await inFlightRemoval, removalTarget.id, cleanupHostId)
         : inFlightRemoval
     }
-    const cleanup = this.preservedBranchCleanup.suspend(removalTarget.id, cleanupHostId)
+    const cleanup = this.preservedBranchCleanup.suspend(scope.worktreeId, scope.hostId)
     const removal = (async (): Promise<RemoveWorktreeResult & { warning?: string }> =>
       withWorktreeSpan({ stage: 'remove', path: removalTarget.path }, async () => {
         if (repoOwner.kind === 'ambiguous') {
@@ -194,6 +194,7 @@ export abstract class OrcaRuntimeWithRemoveManagedWorktree extends RuntimeWorksp
             localOptions: localWorktreeGitOptions,
             store,
             acquireWatcherRemoval: this.acquireFileWatcherRemoval,
+            retirePreservedBranch: cleanup?.retire,
             stopPtys,
             finishRemoval: async () => {
               this.preservedBranchCleanup.delete(removalTarget.id, cleanupHostId)
@@ -292,7 +293,7 @@ export abstract class OrcaRuntimeWithRemoveManagedWorktree extends RuntimeWorksp
       }))()
     this.removeManagedWorktreeInFlight.track(scopeKey, key, removal)
     try {
-      const accepted = await removal
+      const accepted = await removal.catch(cleanup?.reject)
       // A background removal emits this when Git finishes instead.
       if (!accepted.removing && !accepted.replacementCheckoutAtPath) {
         emitRemoved()

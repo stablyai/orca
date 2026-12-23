@@ -12,7 +12,7 @@ import { getWorktreeDeleteStateKey } from './worktree-delete-state'
 import { resolveWorktreeRemovalPreference } from './worktree-removal-preference'
 import type { WorktreeSlice } from '../worktree-slice-contract'
 import type { WorktreeSliceGet, WorktreeSliceSet } from '../listing/worktree-slice-types'
-import type { CompleteWorktreeRemoval } from './remove-worktree-body'
+import type { AdmittedWorktreeRemoval, CompleteWorktreeRemoval } from './remove-worktree-body'
 
 /** The delete mark lands synchronously (callers leave the row right after); the heavy removal body loads on first use. */
 export function createRemoveWorktree(
@@ -21,7 +21,6 @@ export function createRemoveWorktree(
   completeRemoval: CompleteWorktreeRemoval
 ): WorktreeSlice['removeWorktree'] {
   const admitted = new Map<string, object>()
-  const branchOwners = new Map<string, object>()
   return async (removalTarget, force, options) => {
     const worktreeId = removalTarget.id
     const policy = resolveWorktreeRemovalPreference(get(), removalTarget, force, options)
@@ -59,13 +58,9 @@ export function createRemoveWorktree(
       runtimeEnvironmentId: removalRoute?.runtimeEnvironmentId ?? undefined
     })
     admitted.set(scope, deleteMark)
-    const ownsBranchCleanup = () => branchOwners.get(scope) === deleteMark
-    const claimBranchCleanup = () => {
-      if (admitted.get(scope) !== deleteMark) {
-        return false
-      }
-      branchOwners.set(scope, deleteMark)
-      return true
+    const branchCleanup: AdmittedWorktreeRemoval['branchCleanup'] = {
+      scope,
+      current: () => admitted.get(scope) === deleteMark
     }
     set((s) => ({
       deleteStateByWorktreeId: { ...s.deleteStateByWorktreeId, [deleteStateKey]: deleteMark }
@@ -82,7 +77,7 @@ export function createRemoveWorktree(
         removalGenerationGuard,
         sameIdSurvivingHostId,
         deleteMark,
-        branchCleanup: { scope, owns: ownsBranchCleanup, claim: claimBranchCleanup },
+        branchCleanup,
         deleteStateKey
       })
     } catch (err) {
@@ -129,9 +124,7 @@ export function createRemoveWorktree(
       if (admitted.get(scope) === deleteMark) {
         admitted.delete(scope)
       }
-      if (ownsBranchCleanup()) {
-        branchOwners.delete(scope)
-      }
+      branchCleanup.claim?.dispose()
     }
   }
 }
