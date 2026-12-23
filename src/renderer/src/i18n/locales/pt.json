@@ -602,10 +602,6 @@
     "agentFallback": "Agente",
     "agentTaskComplete": {
       "fallbackBody": "{{agentLabel}} {{statusText}}."
-    },
-    "longRunningCommand": {
-      "finishedWithExit": "Comando concluído (saída {{exitCode}}) após {{duration}}",
-      "finished": "Comando concluído após {{duration}}"
     }
   },
   "app": {
@@ -3525,17 +3521,6 @@
           "taskbar": "barra de tarefas",
           "badge": "selo",
           "unread": "não lido"
-        }
-      },
-      "longRunningCommand": {
-        "label": "Comando demorado concluído",
-        "description": "Um comando do shell termina após rodar por mais tempo que o limite. Agentes e programas em tela cheia são ignorados.",
-        "threshold": "Limite",
-        "seconds": "segundos",
-        "search": {
-          "command": "comando",
-          "duration": "duração",
-          "build": "build"
         }
       }
     },

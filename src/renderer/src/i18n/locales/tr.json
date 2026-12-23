@@ -2215,17 +2215,6 @@
           "badge": "rozet",
           "unread": "okunmamış"
         }
-      },
-      "longRunningCommand": {
-        "label": "Uzun süren komut tamamlandı",
-        "description": "Eşikten uzun çalışan bir kabuk komutu biter. Ajanlar ve tam ekran programlar atlanır.",
-        "threshold": "Eşik",
-        "seconds": "saniye",
-        "search": {
-          "command": "komut",
-          "duration": "süre",
-          "build": "derleme"
-        }
       }
     },
     "cloudConsole": {
@@ -28082,10 +28071,6 @@
     "agentFallback": "Ajan",
     "agentTaskComplete": {
       "fallbackBody": "{{agentLabel}} {{statusText}}."
-    },
-    "longRunningCommand": {
-      "finishedWithExit": "Komut tamamlandı (çıkış {{exitCode}}), süre {{duration}}",
-      "finished": "Komut tamamlandı, süre {{duration}}"
     }
   },
   "sessionSearch": {
