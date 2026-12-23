@@ -5468,7 +5468,16 @@
     "question": {
       "fromChat": "From {{chat}}",
       "saved": "Question saved in Items",
-      "answer": "Answer"
+      "answer": "Answer",
+      "notSent": "Couldn’t send your answer. Try again.",
+      "movedOn": "This question was already answered.",
+      "typeAnswer": "Type your answer",
+      "answering": "Answering “{{question}}”",
+      "stopAnswering": "Stop answering",
+      "ownWords": "Answer in your own words",
+      "readMore": "Tap to read more",
+      "wordsOnly": "An answer here is words only. Close this to send files to the chat.",
+      "noLongerOpen": "This no longer needs an answer. Close this to go back to the chat."
     },
     "turnEffects": {
       "automationUpdated": "{{name}} updated",
