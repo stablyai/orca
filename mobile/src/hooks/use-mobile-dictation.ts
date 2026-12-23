@@ -68,6 +68,7 @@ export function useMobileDictation(options: UseMobileDictationOptions): UseMobil
   const recordingRef = useRef(new MobileDictationRecording())
   const sendHeldAudioRef = useRef(() => {})
   const stopWhenStartedRef = useRef(false)
+  const cutShortRef = useRef(false)
   const generationRef = useRef(0)
 
   useLayoutEffect(() => {
@@ -138,6 +139,7 @@ export function useMobileDictation(options: UseMobileDictationOptions): UseMobil
       enabled: enabledRef,
       generation: generationRef,
       stopWhenStarted: stopWhenStartedRef,
+      cutShort: cutShortRef,
       audioPhase: audioPhaseRef,
       pendingChunks: pendingChunksRef,
       pendingAudioBudget: pendingAudioBudgetRef,
@@ -195,6 +197,7 @@ export function useMobileDictation(options: UseMobileDictationOptions): UseMobil
       // A new dictation replaces a failed one's kept recording.
       setKeptFailure(null)
       recordingRef.current.clear()
+      cutShortRef.current = false
       await startMobileDictation(run, capture)
     },
     [capture, run, setKeptFailure]
@@ -253,6 +256,7 @@ export function useMobileDictation(options: UseMobileDictationOptions): UseMobil
     status: statusRef,
     audioPhase: audioPhaseRef,
     stopWhenStarted: stopWhenStartedRef,
+    cutShort: cutShortRef,
     applyStatus,
     finish: finishDictation,
     abandon: abandonDictation

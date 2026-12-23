@@ -16,11 +16,12 @@ import {
 } from '../../../../shared/speech/dictation/dictation-transcript-spacing'
 import { focusedBrowserPageId } from '@/app-shell/chrome/resolve-zoom-target'
 import { BROWSER_KEYBOARD_PROXY_SELECTOR } from '@/lib/text-input/focus/editable-target'
+import { claimForCollector } from './dictation-collect-request'
 import {
   followDictationDraft,
-  getDictationComposerTarget,
   insertIntoDictationComposer,
   registerDictationComposerTarget,
+  focusedDictationComposer,
   type DictationComposerTarget
 } from './dictation-composer-registry'
 
@@ -97,6 +98,10 @@ export async function pressDictationTerminalEnter(
 }
 
 export function captureInsertionTarget(): DictationInsertionTarget | null {
+  const collecting = claimForCollector()
+  if (collecting !== undefined) {
+    return collecting
+  }
   let target = readFocusedInsertionTarget()
   if (!target) {
     focusOwnedInput()
@@ -106,18 +111,6 @@ export function captureInsertionTarget(): DictationInsertionTarget | null {
     followDictationDraft(target)
   }
   return target
-}
-
-export function focusedDictationComposer() {
-  for (let root = document.activeElement; root; root = root.parentElement) {
-    if (root instanceof HTMLElement) {
-      const target = getDictationComposerTarget(root)
-      if (target) {
-        return { kind: 'composer' as const, ...target, root }
-      }
-    }
-  }
-  return null
 }
 
 function readFocusedInsertionTarget(): DictationInsertionTarget | null {
@@ -210,6 +203,10 @@ export async function insertText(
   previousText = ''
 ): Promise<boolean> {
   if (target.kind === 'composer') {
+    if (target.collect) {
+      target.collect(text)
+      return true
+    }
     return insertIntoDictationComposer(target, text)
   }
   if (target.kind === 'terminal') {

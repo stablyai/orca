@@ -60,7 +60,7 @@ export function NativeChatComposerField({
   afterStop,
   attachDisabled,
   dictationDisabled,
-  voiceCallMessages,
+  voiceCall: voiceSource,
   isDictating,
   isDictationHoldMode,
   imeEnterGesture,
@@ -197,10 +197,10 @@ export function NativeChatComposerField({
   const send = useLatestHandler(onSend)
   const voiceCall = useNativeChatComposerVoiceCall({
     tabId: positionTarget,
-    messages: editSession || launchPrompt ? undefined : voiceCallMessages,
+    messages: editSession || launchPrompt ? undefined : voiceSource?.messages,
     isWorking,
     textareaRef,
-    send
+    send: voiceSource?.send
   })
   const runSteerPreview = useLatestHandler(onSteerPreview ?? noop)
   const stop = useLatestHandler(onStop ?? noop)

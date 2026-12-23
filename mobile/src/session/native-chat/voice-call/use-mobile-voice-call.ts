@@ -22,6 +22,7 @@ import {
   createMobileVoiceCallSession,
   type MobileVoiceCallState
 } from './mobile-voice-call-session'
+import { whenDictationSettles } from './mobile-voice-call-mic-wait'
 
 export type MobileVoiceCallChat = {
   sendSurfaceId: string
@@ -62,8 +63,34 @@ export function useMobileVoiceCall(chat: MobileVoiceCallChat): MobileVoiceCall |
   // The turn whose words are still owed, and whether its mic has been seen open.
   const openRef = useRef<{ sink: MobileDictationCallSink; seen: boolean } | null>(null)
 
+  // Set while another dictation finishes into its draft, ahead of this call's first words.
+  const waitingRef = useRef(false)
+
   const [session] = useState(() =>
     createMobileVoiceCallSession({
+      whenMicFree: (ready) => {
+        const current = latest.current.host
+        if (!current) {
+          ready()
+          return () => {}
+        }
+        waitingRef.current = true
+        const stopWaiting = whenDictationSettles(
+          current,
+          () => {
+            waitingRef.current = false
+            ready()
+          },
+          () => {
+            waitingRef.current = false
+            session.interrupted()
+          }
+        )
+        return () => {
+          waitingRef.current = false
+          stopWaiting()
+        }
+      },
       listen: ({ deliver, failed }) => {
         const settle = (): void => {
           openRef.current = null
@@ -71,7 +98,7 @@ export function useMobileVoiceCall(chat: MobileVoiceCallChat): MobileVoiceCall |
         const sink: MobileDictationCallSink = {
           deliver: (text) => {
             settle()
-            deliver(text)
+            return deliver(text)
           },
           failed: () => {
             settle()
@@ -119,7 +146,7 @@ export function useMobileVoiceCall(chat: MobileVoiceCallChat): MobileVoiceCall |
     }
     const unsubscribeMic = host.subscribe(() => {
       const current = latest.current.host
-      if (!current) {
+      if (!current || waitingRef.current) {
         return
       }
       const open = openRef.current

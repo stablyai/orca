@@ -136,38 +136,48 @@ export function MobileDictationHostProvider({ children }: { children: ReactNode 
     })
   })
 
+  // Kept wherever the words land, even if they end up only on the clipboard.
+  const keepTranscript = (current: MobileDictationOwner, text: string) => {
+    recordTerminalInputHistory(text, 'dictation')
+    const starting = screenFor(screensRef.current, current, true)
+    if (starting?.shown() && starting.insert(text)) {
+      return
+    }
+    void insertMobileDictationAway(current, text).then((inserted) => {
+      if (inserted) {
+        say(dictationAwayCopy.insertedIn(current, translate), current)
+        return
+      }
+      triggerError()
+      void clipboard.writeText(text).then(
+        () => say(nativeChatDictationCopy.insertFailedCopied()),
+        () => say(nativeChatDictationCopy.insertFailed())
+      )
+    })
+  }
+
   const dictation = useMobileDictation({
     client: owner?.client ?? null,
     enabled: true,
     removeFillerWords: owner?.removeFillerWords ?? true,
     dictationTerms: owner?.dictationTerms,
     worktreeId: owner?.worktreeId,
-    onTranscript: (text) => {
+    onTranscript: (text, partial) => {
       const current = ownerRef.current
       if (!current) {
         return
       }
-      if (current.call) {
-        current.call.deliver(text)
+      // A call never sends a cut-off utterance.
+      if (current.call && !partial) {
+        void current.call.deliver(text).then((sent) => {
+          if (!sent) {
+            keepTranscript(current, text)
+          }
+        })
         return
       }
-      // Kept wherever the words land, even if they end up only on the clipboard.
-      recordTerminalInputHistory(text, 'dictation')
-      const starting = screenFor(screensRef.current, current, true)
-      if (starting?.shown() && starting.insert(text)) {
-        return
-      }
-      void insertMobileDictationAway(current, text).then((inserted) => {
-        if (inserted) {
-          say(dictationAwayCopy.insertedIn(current, translate), current)
-          return
-        }
-        triggerError()
-        void clipboard.writeText(text).then(
-          () => say(nativeChatDictationCopy.insertFailedCopied()),
-          () => say(nativeChatDictationCopy.insertFailed())
-        )
-      })
+      current.call?.failed()
+      keepTranscript(current, text)
     },
     onError: (err, { kept }) => {
       ownerRef.current?.call?.failed()

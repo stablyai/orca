@@ -13,9 +13,10 @@ export type MobileDictationHostToast = {
   action?: { label: string; onPress: () => void }
 }
 
-// A voice call's turn: its words go to the call, never into a draft.
+// A voice call's turn: whole utterances go to the call; anything it doesn't send stays in the chat's draft.
 export type MobileDictationCallSink = {
-  readonly deliver: (text: string) => void
+  /** False when the call didn't send the words. */
+  readonly deliver: (text: string) => Promise<boolean>
   readonly failed: () => void
 }
 

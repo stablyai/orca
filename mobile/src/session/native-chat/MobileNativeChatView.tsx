@@ -336,7 +336,7 @@ export function MobileNativeChatView({
       />
       <MobileVoiceCallHost
         {...{ sendSurfaceId, messages, working: agentWorking === true || waitingOnYou }}
-        blocked={member || !!offlineQueue.lockReason || (!structuredActivityUi && hasPrompt)}
+        {...{ member, offlineQueue, promptHeld: !structuredActivityUi && hasPrompt }}
         send={(text, intent) => sendWithPin(() => onSend(text, intent))}
       >
         <View style={promptOwnsInput || offlineQueue.composerHidden ? styles.hidden : undefined}>

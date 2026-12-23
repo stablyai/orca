@@ -14,14 +14,25 @@ const row = (id: string, role: 'user' | 'assistant', text: string): NativeChatMe
   source: 'transcript'
 })
 
-function startCall() {
+function startCall({ micBusy = false } = {}) {
+  let micFreed: () => void = () => {}
   const sent: string[] = []
   const spoken: string[] = []
-  let sink: { deliver: (text: string) => void } | null = null
+  let sink: { deliver: (text: string) => Promise<boolean> } | null = null
   let mics = 0
   let heardAt = 0
   let finishSpeaking: (how: MobileVoiceCallEnd) => void = () => {}
   const session = createMobileVoiceCallSession({
+    whenMicFree: (ready) => {
+      if (micBusy) {
+        micFreed = ready
+      } else {
+        ready()
+      }
+      return () => {
+        micFreed = () => {}
+      }
+    },
     listen: (next) => {
       sink = next
       mics++
@@ -48,6 +59,8 @@ function startCall() {
     sent,
     spoken,
     mics: () => mics,
+    freeMic: () => micFreed(),
+    deliver: (text: string) => sink!.deliver(text),
     say: async () => {
       heardAt = Date.now()
       await vi.advanceTimersByTimeAsync(END_OF_TURN_MS + 500)
@@ -112,5 +125,30 @@ describe('mobile voice call session', () => {
     await vi.advanceTimersByTimeAsync(60_000)
     expect(call.spoken).toEqual([])
     expect(call.mics()).toBe(1)
+  })
+
+  it('opens its mic only once another dictation has finished, and not after being ended', async () => {
+    const call = startCall({ micBusy: true })
+    call.session.start()
+    // The other dictation's speech and pause are not this call's turn.
+    await call.say()
+    expect(call.mics()).toBe(0)
+    call.freeMic()
+    expect(call.mics()).toBe(1)
+    expect(call.sent).toEqual([])
+
+    const ended = startCall({ micBusy: true })
+    ended.session.start()
+    ended.session.end()
+    ended.freeMic()
+    expect(ended.mics()).toBe(0)
+  })
+
+  it('refuses words that arrive after the call stopped waiting, so they stay a draft', async () => {
+    const call = startCall()
+    call.session.start()
+    call.session.toggleMute()
+    await expect(call.deliver('said too late')).resolves.toBe(false)
+    expect(call.sent).toEqual([])
   })
 })

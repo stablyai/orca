@@ -13,6 +13,7 @@ import type { NativeChatMessage } from '../../../../../shared/native-chat/native
 import { nativeChatMessageCopyText } from '../../../../../shared/native-chat/transcript/messages/native-chat-message-copy-text'
 import { voiceCallSpokenText } from '../../../../../shared/speech/voice-call/voice-call-spoken-text'
 import { dispatchDictationControl } from '../../dictation/dictation-control-events'
+import { canStartDictation, isDictationUnderway } from '../../dictation/dictation-session-machine'
 import { subscribeDictationMeter } from '../../dictation/dictation-meter-store'
 import type { NativeChatComposerInput } from '../composer/editor/native-chat-composer-input'
 import { readReplySpeech, subscribeReplySpeech } from './reply-speech-player'
@@ -22,6 +23,7 @@ import {
   useSpeechVoices,
   type SpeechPlayback
 } from './voice-call-speech-playback'
+import { startVoiceCallTurn, type VoiceCallTurn } from './voice-call-dictation-turn'
 
 export type BotVoiceCallPhase = 'off' | 'listening' | 'waiting' | 'speaking'
 
@@ -35,6 +37,9 @@ const REPLY_WAIT_MS = 20000
 const REPLY_SETTLE_MS = 600
 // A reply with nothing to say aloud (only code, a table or an image) gets this long to gain words.
 const UNSPOKEN_REPLY_WAIT_MS = 3000
+
+// Last started wins: one composer's call ends any other's.
+let endOpenCall: (() => void) | null = null
 
 /**
  * The assistant's words since the chat's last user message, ready to speak, keyed by the last reply
@@ -82,7 +87,8 @@ export function useBotVoiceCall({
   messages: readonly NativeChatMessage[]
   isWorking: boolean
   textareaRef: RefObject<NativeChatComposerInput | null>
-  send: () => void
+  /** Sends these words alone, leaving the draft; false if the chat didn't take them. */
+  send: (words: string) => Promise<boolean>
 }): BotVoiceCall {
   const [phase, setPhase] = useState<BotVoiceCallPhase>('off')
   const [muted, setMuted] = useState(false)
@@ -94,45 +100,31 @@ export function useBotVoiceCall({
   const sentAfterRef = useRef<string | null>(null)
   const turnStartedRef = useRef(false)
 
-  const startDictation = useCallback(() => {
-    textareaRef.current?.focus()
-    dispatchDictationControl('start')
-  }, [textareaRef])
+  const turnRef = useRef<VoiceCallTurn | null>(null)
 
   /** Back to the user's turn; the mic opens unless the call is muted. */
-  const listenAgain = useCallback(() => {
-    setPhase('listening')
-    if (!muted) {
-      startDictation()
-    }
-  }, [muted, startDictation])
+  const listenAgain = useCallback(() => setPhase('listening'), [])
   const listenAgainFromEffect = useEffectEvent(() => listenAgain())
-
-  const start = useCallback(() => {
-    setMuted(false)
-    setPhase('listening')
-    startDictation()
-  }, [startDictation])
 
   const end = useCallback(() => {
     playbackRef.current?.cancel()
     playbackRef.current = null
-    if (phase === 'listening' && !muted) {
-      dispatchDictationControl('cancel')
-    }
+    turnRef.current?.keep()
     setPhase('off')
-  }, [phase, muted])
+  }, [])
+  const endRef = useRef(end)
+  const endThisCall = useCallback(() => endRef.current(), [])
 
-  const toggleMute = useCallback(() => {
-    if (phase === 'listening') {
-      if (muted) {
-        startDictation()
-      } else {
-        dispatchDictationControl('cancel')
-      }
+  const start = useCallback(() => {
+    if (endOpenCall !== endThisCall) {
+      endOpenCall?.()
+      endOpenCall = endThisCall
     }
-    setMuted(!muted)
-  }, [phase, muted, startDictation])
+    setMuted(false)
+    setPhase('listening')
+  }, [endThisCall])
+
+  const toggleMute = useCallback(() => setMuted((value) => !value), [])
 
   const skipSpeaking = useCallback(() => {
     playbackRef.current?.cancel()
@@ -140,60 +132,101 @@ export function useBotVoiceCall({
     listenAgain()
   }, [listenAgain])
 
-  const sendTurn = useEffectEvent(() => {
+  const sendTurn = useEffectEvent((turn: VoiceCallTurn) => {
     sentAfterRef.current = lastUserMessageId(messages)
     turnStartedRef.current = false
     setPhase('waiting')
-    send()
+    turn.finish(send, (heard) => {
+      // Words that didn't go stay in the draft, and the call waits muted beside them.
+      if (heard) {
+        setMuted(true)
+      }
+      setPhase((value) => (value === 'off' ? value : 'listening'))
+    })
   })
 
-  // Listening: once the user has spoken, a pause sends what dictation heard. Dictation ending
+  // Listening: once the user has spoken, a pause sends what the call heard. Dictation ending
   // on its own (its silence limit, or the pill's stop) mutes the call rather than leaving a dead mic.
   useEffect(() => {
     if (phase !== 'listening' || muted) {
       return undefined
     }
+    let turn: VoiceCallTurn | null = null
+    let gone = false
+    let underway = false
     let heard = false
     let sending = false
     let pause: ReturnType<typeof setTimeout> | undefined
+    const begin = (): void => {
+      if (gone || turn) {
+        return
+      }
+      textareaRef.current?.focus()
+      turn = startVoiceCallTurn()
+      turnRef.current = turn
+      if (!turn) {
+        setMuted(true)
+      }
+    }
     const unsubscribeMeter = subscribeDictationMeter((meter) => {
+      // Another dictation may still be finishing; its speech isn't this call's.
+      if (!underway) {
+        return
+      }
       if (meter.isSpeaking) {
         heard = true
         clearTimeout(pause)
         pause = undefined
       } else if (heard && pause === undefined) {
         pause = setTimeout(() => {
-          sending = true
-          sendTurn()
+          if (turn) {
+            sending = true
+            sendTurn(turn)
+          }
         }, END_OF_TURN_MS)
       }
     })
     // Another reply read aloud (or a voice preview) would be heard as the user, so the call mutes.
     const unsubscribeSpeech = subscribeReplySpeech(() => {
       if (readReplySpeech().status === 'speaking') {
-        dispatchDictationControl('cancel')
         setMuted(true)
       }
     })
-    let was = useAppStore.getState().dictationState
     const unsubscribeDictation = subscribeAppStoreKeys(['dictationState'], () => {
       const now = useAppStore.getState().dictationState
-      if (
-        !sending &&
-        (was === 'listening' || was === 'starting') &&
-        (now === 'idle' || now === 'error')
-      ) {
+      if (!turn) {
+        if (now === 'idle') {
+          queueMicrotask(begin)
+        } else if (now === 'error') {
+          setMuted(true)
+        }
+      } else if (isDictationUnderway(now)) {
+        underway = true
+      } else if (underway && !sending && (now === 'idle' || now === 'error')) {
+        turn.keep()
+        turn = null
         setMuted(true)
       }
-      was = now
     })
+    const state = useAppStore.getState().dictationState
+    if (canStartDictation(state)) {
+      begin()
+    } else {
+      // A dictation already running finishes into its draft, then the call listens.
+      dispatchDictationControl('stop')
+    }
     return () => {
+      gone = true
       clearTimeout(pause)
       unsubscribeMeter()
       unsubscribeSpeech()
       unsubscribeDictation()
+      if (turn && !sending) {
+        turn.keep()
+        dispatchDictationControl('cancel')
+      }
     }
-  }, [phase, muted])
+  }, [phase, muted, textareaRef])
 
   const speak = useEffectEvent((reply: { key: string; text: string }) => {
     setPhase('speaking')
@@ -251,13 +284,10 @@ export function useBotVoiceCall({
 
   // Leaving the chat, or hiding its tab, ends the call; nothing may reopen the mic behind the user.
   const endOnLeave = useEffectEvent(() => {
-    const playback = playbackRef.current
-    playbackRef.current = null
-    playback?.cancel()
-    if (phase === 'listening' && !muted) {
-      dispatchDictationControl('cancel')
+    end()
+    if (endOpenCall === endThisCall) {
+      endOpenCall = null
     }
-    setPhase('off')
   })
   useEffect(() => () => endOnLeave(), [])
 

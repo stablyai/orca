@@ -80,7 +80,6 @@ export function useMobileScreenDictation(
     host.subscribe,
     shown ? host.getDictation : host.getIdleDictation
   )
-  const busyElsewhere = useSyncExternalStore(host.subscribe, host.getUnderway) && !shown
   // The screen's own navigation: bringing it back pops what was pushed over it, never another session's screen.
   const navigation = useNavigation()
 
@@ -221,7 +220,8 @@ export function useMobileScreenDictation(
 
   const beginDictation = useCallback(
     (call?: MobileDictationCallSink): boolean => {
-      if (busyElsewhere) {
+      // Asked at the press: a call starts this as another chat's dictation settles.
+      if (host.getUnderway() && !shown) {
         // One dictation per phone: the pill for the other one is on screen.
         triggerError()
         return false
@@ -266,7 +266,8 @@ export function useMobileScreenDictation(
       computerName,
       hostId,
       activeHandle,
-      busyElsewhere,
+      host.getUnderway,
+      shown,
       client,
       destination.captureDestination,
       dictationCanStart,
@@ -288,7 +289,6 @@ export function useMobileScreenDictation(
     ]
   )
   const startDictation = useCallback(() => void beginDictation(), [beginDictation])
-
   const cancelDictation = useCallback(() => {
     dictationRouteContextRef.current = null
     void dictation.cancel()

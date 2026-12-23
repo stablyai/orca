@@ -13,7 +13,8 @@ export type MobileDictationKeptFailure = { message: string; offline: boolean }
 export type UseMobileDictationOptions = {
   client: RpcClient | null
   enabled: boolean
-  onTranscript: (text: string) => void
+  /** `partial`: the recording was cut short or failed, so these may not be the whole utterance. */
+  onTranscript: (text: string, partial: boolean) => void
   // kept: the recording is kept for Retry, so the failure shows in place rather than as a toast.
   onError?: (error: Error, outcome: { kept: boolean }) => void
   // The computer's filler switch, for text the phone recognizes itself; unknown means on.

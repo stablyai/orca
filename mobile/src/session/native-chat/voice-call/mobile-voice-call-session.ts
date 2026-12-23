@@ -23,8 +23,10 @@ const ECHO_GUARD_MS = 400
 export type MobileVoiceCallEnd = 'ended' | 'stopped' | 'replaced'
 
 export type MobileVoiceCallDeps = {
+  /** Calls `ready` once no other dictation holds the mic, finishing one if needed; returns a cancel. */
+  whenMicFree: (ready: () => void) => () => void
   /** Opens the mic for one turn; false when dictation can't start now. */
-  listen: (sink: { deliver: (text: string) => void; failed: () => void }) => boolean
+  listen: (sink: { deliver: (text: string) => Promise<boolean>; failed: () => void }) => boolean
   /** Stops the mic and delivers what it heard. */
   finishListening: () => void
   /** Closes the mic and drops what it heard. */
@@ -62,6 +64,7 @@ export function createMobileVoiceCallSession(deps: MobileVoiceCallDeps): MobileV
   let micOpen = false
   let timer: ReturnType<typeof setTimeout> | undefined
   let poll: ReturnType<typeof setInterval> | undefined
+  let stopWaiting: (() => void) | undefined
 
   const set = (next: Partial<MobileVoiceCallState>): void => {
     state = { ...state, ...next }
@@ -70,9 +73,11 @@ export function createMobileVoiceCallSession(deps: MobileVoiceCallDeps): MobileV
   const clearTimers = (): void => {
     clearTimeout(timer)
     clearInterval(poll)
+    stopWaiting?.()
   }
   const closeMic = (): void => {
     clearInterval(poll)
+    stopWaiting?.()
     if (micOpen) {
       micOpen = false
       deps.cancelListening()
@@ -91,6 +96,14 @@ export function createMobileVoiceCallSession(deps: MobileVoiceCallDeps): MobileV
     if (state.muted) {
       return
     }
+    stopWaiting = deps.whenMicFree(() => {
+      if (mine === generation) {
+        openMic(mine)
+      }
+    })
+  }
+
+  function openMic(mine: number): void {
     const openedAt = Date.now()
     let finishing = false
     micOpen = true
@@ -99,8 +112,9 @@ export function createMobileVoiceCallSession(deps: MobileVoiceCallDeps): MobileV
         if (mine === generation && micOpen) {
           micOpen = false
           clearInterval(poll)
-          void send(text)
+          return send(text)
         }
+        return Promise.resolve(false)
       },
       failed: () => {
         if (mine === generation && micOpen) {
@@ -129,21 +143,22 @@ export function createMobileVoiceCallSession(deps: MobileVoiceCallDeps): MobileV
     }, LISTEN_POLL_MS)
   }
 
-  async function send(text: string): Promise<void> {
+  async function send(text: string): Promise<boolean> {
     const mine = ++generation
     const sent = { text, after: lastUserMessageId(messages) }
     set({ phase: 'thinking' })
     const accepted = await deps.send(text).catch(() => false)
     if (mine !== generation) {
-      return
+      return accepted
     }
     if (!accepted) {
       // The chat shows why; the call waits for the user rather than sending again.
       set({ phase: 'listening', muted: true })
-      return
+      return false
     }
     turn = sent
     await0()
+    return true
   }
 
   // Waiting on the reply: every transcript or turn change restarts the wait.
@@ -239,6 +254,7 @@ export function createMobileVoiceCallSession(deps: MobileVoiceCallDeps): MobileV
       // The mic now belongs to someone else, so drop ours without cancelling theirs.
       micOpen = false
       clearInterval(poll)
+      stopWaiting?.()
       set({ muted: true })
     }
   }
