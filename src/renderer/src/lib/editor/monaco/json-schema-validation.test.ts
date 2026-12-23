@@ -339,7 +339,7 @@ describe('JSON schema cache, SSRF guard, and fetch policy', () => {
     )
     await expect(
       fetchJsonSchema('https://example.com/big', AbortSignal.timeout(1_000))
-    ).rejects.toThrow('2 MB')
+    ).rejects.toThrow('5 MB')
     expect(cancel).toHaveBeenCalledOnce()
   })
 })
