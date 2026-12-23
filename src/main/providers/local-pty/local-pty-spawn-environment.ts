@@ -24,9 +24,14 @@ export function buildLocalPtySpawnEnvironment(args: {
   spawn: PtySpawnOptions
   getOptions: () => LocalPtyProviderOptions
   plan: LocalPtyLaunchPlan
+  vsCodeGitAskpassDead?: boolean
 }): Record<string, string> | Promise<Record<string, string>> {
-  const { id, spawn, getOptions, plan } = args
-  const spawnEnv = buildInheritedLocalPtyEnvironment(spawn.env, spawn.envToDelete)
+  const { id, spawn, getOptions, plan, vsCodeGitAskpassDead } = args
+  const spawnEnv = buildInheritedLocalPtyEnvironment(
+    spawn.env,
+    spawn.envToDelete,
+    vsCodeGitAskpassDead
+  )
 
   // Windows LANG cannot set Python console encoding; PYTHONUTF8 prevents garbled CJK stdio.
   if (process.platform === 'win32') {
@@ -57,12 +62,15 @@ export function buildLocalPtySpawnEnvironment(args: {
 
 export function buildInheritedLocalPtyEnvironment(
   explicitEnv: Record<string, string> | undefined,
-  envToDelete: readonly string[] = []
+  envToDelete: readonly string[] = [],
+  vsCodeGitAskpassDead = false
 ): Record<string, string> {
   const inheritedEnv = stripInheritedBuildModeEnv(process.env)
   restoreManagedDataAccountEnvironment(inheritedEnv)
   removeChromiumCrashpadPipeName(inheritedEnv)
-  removeInheritedVsCodeGitAskpass(inheritedEnv)
+  if (vsCodeGitAskpassDead) {
+    removeInheritedVsCodeGitAskpass(inheritedEnv)
+  }
   const spawnEnv: Record<string, string> = {
     ...mergeGitConfigEnvProtocol(inheritedEnv, explicitEnv),
     TERM: 'xterm-256color',

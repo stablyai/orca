@@ -1,3 +1,5 @@
+import { probeLocalSocket } from '../../network/local-socket-probe'
+
 // VS Code's git extension points terminal git at an IPC socket in its own window (terminalAuthentication).
 const VSCODE_GIT_BRIDGE_KEYS = new Set([
   'VSCODE_GIT_IPC_HANDLE',
@@ -23,10 +25,13 @@ function isVsCodeAskpassScript(path: string, askpassMain: string | undefined): b
   )
 }
 
-/**
- * Orca started from a VS Code terminal inherits that window's git askpass bridge; once the window
- * closes, every HTTPS credential prompt in a pane fails on the dead socket. A user's own GIT_ASKPASS stays.
- */
+/** True only when Orca inherited a bridge whose VS Code window is gone; a live window still answers prompts. */
+export async function isInheritedVsCodeGitAskpassDead(): Promise<boolean> {
+  const handle = process.env.VSCODE_GIT_IPC_HANDLE
+  return handle ? (await probeLocalSocket(handle)) === 'absent' : false
+}
+
+/** Every HTTPS credential prompt fails on a dead bridge. A user's own GIT_ASKPASS stays. */
 export function removeInheritedVsCodeGitAskpass(env: Record<string, string | undefined>): void {
   const keys = Object.keys(env)
   const keyFor = (name: string): string | undefined =>

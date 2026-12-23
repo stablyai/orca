@@ -178,11 +178,16 @@ function removeInheritedDevAgentHookEndpoint(
 }
 
 /** A persistent daemon's inherited environment cannot supply ownership for a new pane. */
-export function createDaemonPtyEnvironment(opts: PtySubprocessOptions): Record<string, string> {
+export function createDaemonPtyEnvironment(
+  opts: PtySubprocessOptions,
+  vsCodeGitAskpassDead = false
+): Record<string, string> {
   const inheritedEnv = stripInheritedBuildModeEnv(process.env)
   restoreManagedDataAccountEnvironment(inheritedEnv)
   removeChromiumCrashpadPipeName(inheritedEnv)
-  removeInheritedVsCodeGitAskpass(inheritedEnv)
+  if (vsCodeGitAskpassDead) {
+    removeInheritedVsCodeGitAskpass(inheritedEnv)
+  }
   const env: Record<string, string> = {
     ...mergeGitConfigEnvProtocol(inheritedEnv, opts.env),
     TERM: 'xterm-256color',
