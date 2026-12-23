@@ -202,13 +202,19 @@ function startAppLeftover() {
   const { ELECTRON_RUN_AS_NODE: _drop, CODEX_HOME: _codex, ...env } = process.env
   void _drop
   void _codex
+  const userDataDir = mkdtempSync(path.join(work, 'leftover-profile-'))
+  const home = path.join(userDataDir, 'home')
+  mkdirSync(home, { recursive: true })
   const child = spawn(
     path.join(INSTALL_DIR, 'Orca.exe'),
     ['--in-process-gpu', '--disable-gpu', '--enable-features=NetworkServiceInProcess'],
     {
       env: {
         ...env,
-        ORCA_E2E_USER_DATA_DIR: mkdtempSync(path.join(work, 'leftover-profile-')),
+        HOME: home,
+        USERPROFILE: home,
+        ORCA_E2E_HOME_DIR: home,
+        ORCA_E2E_USER_DATA_DIR: userDataDir,
         ORCA_BACKGROUND_LAUNCH: '1'
       },
       detached: true,
