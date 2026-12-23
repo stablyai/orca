@@ -20,6 +20,8 @@ import {
 } from './serve-service-windows-task'
 
 const KILL_WAIT_MS = 10_000
+/** A command can wait out a loaded machine; the scan's own bound suits the app's polling. */
+const SCAN_TIMEOUT_MS = 30_000
 const POLL_MS = 500
 
 /** The native `orca.exe` launcher and the supervisor it starts both run with these arguments. */
@@ -80,7 +82,7 @@ async function taskProcesses(
 ): Promise<ReturnType<typeof windowsServeTaskProcesses>> {
   let rows: WindowsCimProcessRow[]
   try {
-    rows = await readWindowsProcessRowsWithCim()
+    rows = await readWindowsProcessRowsWithCim(SCAN_TIMEOUT_MS)
   } catch (error) {
     throw new RuntimeClientError(
       'service_manager_failed',

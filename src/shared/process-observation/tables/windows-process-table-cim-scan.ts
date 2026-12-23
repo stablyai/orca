@@ -80,11 +80,13 @@ export function parseWindowsCimProcessRows(stdout: string): WindowsCimProcessRow
 }
 
 /** Reject failures: an empty table would falsely prove process trees dead. */
-export async function readWindowsProcessRowsWithCim(): Promise<WindowsCimProcessRow[]> {
+export async function readWindowsProcessRowsWithCim(
+  timeoutMs = WINDOWS_CIM_QUERY_TIMEOUT_MS
+): Promise<WindowsCimProcessRow[]> {
   const result = await runProcess({
     program: windowsPowerShellPath(),
     args: ['-NoProfile', '-NonInteractive', '-Command', POWERSHELL_PROCESS_QUERY],
-    timeoutMs: WINDOWS_CIM_QUERY_TIMEOUT_MS,
+    timeoutMs,
     maxOutputBytes: WINDOWS_CIM_MAX_OUTPUT_BYTES
   })
   if (result.timedOut || result.code !== 0) {
