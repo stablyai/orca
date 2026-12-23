@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { serializeWithAbsoluteCursor } from './terminal-serialize-absolute-cursor'
 import {
   buildParityMainBufferSnapshot,
   createRendererParityTerminal,
@@ -58,5 +59,20 @@ describe('snapshot restore keeps custom tab stops', () => {
 
     expect(visibleRows(restored.terminal)).toEqual(visibleRows(source.terminal))
     expect(visibleRows(source.terminal)[1]).toBe('  $ a   b       c')
+  })
+  it('leaves a wider pane its own tab stops when a saved layout replays', async () => {
+    const source = createRendererParityTerminal({ cols: 20, rows: 5 })
+    await writeToTerminal(source.terminal, '$ ')
+    const saved = serializeWithAbsoluteCursor(
+      source.serializeAddon,
+      source.terminal,
+      undefined,
+      null,
+      { replaysAtCaptureWidth: false, flattenOutput: true }
+    )
+    const wider = createRendererParityTerminal({ cols: 40, rows: 5 })
+    await writeToTerminal(wider.terminal, `${saved}\x1b[1;25Ha\tb`)
+
+    expect(visibleRows(wider.terminal)[0]).toBe('$                       a       b')
   })
 })

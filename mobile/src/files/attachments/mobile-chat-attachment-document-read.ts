@@ -58,13 +58,13 @@ export async function readMobileChatAttachmentDocument(
   path: string,
   signal?: AbortSignal
 ): Promise<MobileChatAttachmentDocumentContent> {
-  const parts: Uint8Array[] = []
+  let joined: Uint8Array | undefined
   let offset = 0
   let size = 0
   let snapshot: string | undefined
   let eof = false
 
-  while (offset < MOBILE_DOCUMENT_ATTACHMENT_MAX_BYTES) {
+  do {
     signal?.throwIfAborted()
     const length = Math.min(
       MAX_FILE_RANGE_READ_BYTES,
@@ -104,10 +104,16 @@ export async function readMobileChatAttachmentDocument(
     snapshot = reply.snapshot
     size = reply.size
     eof = reply.eof
-    if (bytes.length > 0) {
-      parts.push(bytes)
-      offset += bytes.length
+    // The preview cap is two full ranges, so only the second read needs a copy.
+    if (joined) {
+      const combined = new Uint8Array(offset + bytes.length)
+      combined.set(joined)
+      combined.set(bytes, offset)
+      joined = combined
+    } else {
+      joined = bytes
     }
+    offset += bytes.length
     // Oversized HTML goes straight to paged source, so don't fetch a second preview chunk.
     if (
       eof ||
@@ -115,14 +121,8 @@ export async function readMobileChatAttachmentDocument(
     ) {
       break
     }
-  }
+  } while (offset < MOBILE_DOCUMENT_ATTACHMENT_MAX_BYTES)
 
-  const joined = new Uint8Array(offset)
-  let at = 0
-  for (const part of parts) {
-    joined.set(part, at)
-    at += part.length
-  }
   const truncated = !eof && offset < size
   const slice = truncated ? trimIncompleteTrailingUtf8(joined) : joined
   let content: string

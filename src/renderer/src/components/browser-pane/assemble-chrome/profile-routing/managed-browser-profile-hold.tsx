@@ -1,12 +1,12 @@
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
 
 /** Pending or failed while main creates the workspace's managed profile; its pages must not mount until then. */
 export function useManagedBrowserProfileStatus(
   sessionProfileId: string | null | undefined
 ): 'pending' | 'failed' | undefined {
-  return useAppStore((s) =>
-    sessionProfileId ? s.managedBrowserProfileStatusById[sessionProfileId] : undefined
+  return useAppStoreKey('managedBrowserProfileStatusById', (managedBrowserProfileStatusById) =>
+    sessionProfileId ? managedBrowserProfileStatusById[sessionProfileId] : undefined
   )
 }
 

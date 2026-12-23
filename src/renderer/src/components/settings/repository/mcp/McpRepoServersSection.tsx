@@ -6,7 +6,7 @@ import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
 import { useTranslate } from '@/i18n/use-translate'
-import { BotToolLogo } from '@/components/bots/apps/BotToolAppRow'
+import { BotToolLogo } from '@/components/bots/apps/BotToolLogo'
 import { botToolErrorMessage } from '@/components/bots/bot-tools-client'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
@@ -15,7 +15,11 @@ import {
   setMcpServerWorkspaces,
   type McpServerView
 } from '@/runtime/mcp-servers/mcp-servers-client'
-import { SettingsGroup, SettingsGroupSubsection } from '../../section-layout/SettingsGroup'
+import {
+  SettingsGroup,
+  SettingsGroupScrollRows,
+  SettingsGroupSubsection
+} from '../../section-layout/SettingsGroup'
 import { useMcpServers, useStableMcpTarget } from '../../mcp-servers/use-mcp-servers'
 import { isMcpWorkspaceOn, withMcpWorkspace } from '../../mcp-servers/mcp-server-workspace-choice'
 import {
@@ -157,6 +161,12 @@ export function McpRepoServersSection({
     void files.loadConfigs()
   }
   const isBusyRefreshing = refreshing || files.loading
+  const onTitle = isFolder
+    ? t('settings.mcpServers.folder.on', 'On in this folder')
+    : t('settings.mcpServers.repo.on', 'On in this repo')
+  const filesTitle = isFolder
+    ? t('settings.mcpServers.folder.files', 'From this folder’s files')
+    : t('settings.mcpServers.repo.files', 'From this repo’s files')
 
   return (
     <SettingsGroup
@@ -164,7 +174,7 @@ export function McpRepoServersSection({
       title={t('settings.mcpServers.title', 'MCP servers')}
       description={t(
         'settings.mcpServers.repo.inheritedDescription',
-        'Inherits global MCP servers enabled for all workspaces on {{host}}. Toggle a server below to override it here.',
+        'Inherit servers enabled for all workspaces on {{host}}. Override individual servers below.',
         { host: hostName }
       )}
       action={
@@ -180,13 +190,7 @@ export function McpRepoServersSection({
         </span>
       }
     >
-      <SettingsGroupSubsection
-        title={
-          isFolder
-            ? t('settings.mcpServers.folder.on', 'On in this folder')
-            : t('settings.mcpServers.repo.on', 'On in this repo')
-        }
-      >
+      <SettingsGroupSubsection title={onTitle}>
         {error ? (
           <div
             data-settings-row=""
@@ -211,68 +215,72 @@ export function McpRepoServersSection({
             <span>{t('settings.mcpServers.loading', 'Reading MCP servers…')}</span>
           </div>
         ) : null}
-        {servers.map((server) => {
-          const title = mcpServerTitle(server.name)
-          const status = mcpServerStatus(server, undefined, hostName, t)
-          const needsSignIn = mcpServerNeedsSignIn(server)
-          const keyMissing = mcpServerKeyMissing(server)
-          const saving = savingIds.has(server.id)
-          const isOn = isMcpWorkspaceOn(server.workspaces, repo.id)
-          const isInherited =
-            isOn && server.workspaces.later && !server.workspaces.on.includes(repo.id)
-          const isExcluded = server.workspaces.later && server.workspaces.off.includes(repo.id)
-          const scopeLabel = isInherited
-            ? t('settings.mcpServers.repo.scopeInherited', 'Inherited')
-            : isExcluded
-              ? t('settings.mcpServers.repo.scopeOffHere', 'Off here')
-              : isOn
-                ? t('settings.mcpServers.repo.scopeOnlyHere', 'Project override')
-                : null
-          return (
-            <ServerRow
-              key={server.id}
-              name={title}
-              logoName={server.name}
-              detail={server.detail}
-              line={server.plugin ? server.plugin.name : mcpServerLine(server)}
-              status={status}
-              onOpen={() => openMcpServersSettings(target, server.id)}
-              control={
-                <span className="flex shrink-0 items-center gap-2">
-                  {scopeLabel ? (
-                    <span className="text-xs text-muted-foreground">{scopeLabel}</span>
-                  ) : null}
-                  {needsSignIn ? (
-                    <Button
-                      variant="secondary"
-                      size="pill"
-                      onClick={() =>
-                        setSigningIn({ id: server.id, name: server.name, detail: server.detail })
-                      }
-                    >
-                      {t('settings.mcpServers.signIn', 'Sign in')}
-                    </Button>
-                  ) : keyMissing && !server.plugin ? (
-                    <Button
-                      variant="secondary"
-                      size="pill"
-                      onClick={() => openMcpServersSettings(target, server.id, { enterKey: true })}
-                    >
-                      {t('bots.toolApp.enterKey', 'Enter key')}
-                    </Button>
-                  ) : null}
-                  <Switch
-                    checked={isOn}
-                    disabled={saving}
-                    pending={saving ? 'saving' : undefined}
-                    aria-label={title}
-                    onCheckedChange={(on) => setOn(server, on)}
-                  />
-                </span>
-              }
-            />
-          )
-        })}
+        <SettingsGroupScrollRows preserveRowState rowCount={servers.length} label={onTitle}>
+          {servers.map((server) => {
+            const title = mcpServerTitle(server.name)
+            const status = mcpServerStatus(server, undefined, hostName, t)
+            const needsSignIn = mcpServerNeedsSignIn(server)
+            const keyMissing = mcpServerKeyMissing(server)
+            const saving = savingIds.has(server.id)
+            const isOn = isMcpWorkspaceOn(server.workspaces, repo.id)
+            const isInherited =
+              isOn && server.workspaces.later && !server.workspaces.on.includes(repo.id)
+            const isExcluded = server.workspaces.later && server.workspaces.off.includes(repo.id)
+            const scopeLabel = isInherited
+              ? t('settings.mcpServers.repo.scopeInherited', 'Inherited')
+              : isExcluded
+                ? t('settings.mcpServers.repo.scopeOffHere', 'Off here')
+                : isOn
+                  ? t('settings.mcpServers.repo.scopeOnlyHere', 'Project override')
+                  : null
+            return (
+              <ServerRow
+                key={server.id}
+                name={title}
+                logoName={server.name}
+                detail={server.detail}
+                line={server.plugin ? server.plugin.name : mcpServerLine(server)}
+                status={status}
+                onOpen={() => openMcpServersSettings(target, server.id)}
+                control={
+                  <span className="flex shrink-0 items-center gap-2">
+                    {scopeLabel ? (
+                      <span className="text-xs text-muted-foreground">{scopeLabel}</span>
+                    ) : null}
+                    {needsSignIn ? (
+                      <Button
+                        variant="secondary"
+                        size="pill"
+                        onClick={() =>
+                          setSigningIn({ id: server.id, name: server.name, detail: server.detail })
+                        }
+                      >
+                        {t('settings.mcpServers.signIn', 'Sign in')}
+                      </Button>
+                    ) : keyMissing && !server.plugin ? (
+                      <Button
+                        variant="secondary"
+                        size="pill"
+                        onClick={() =>
+                          openMcpServersSettings(target, server.id, { enterKey: true })
+                        }
+                      >
+                        {t('bots.toolApp.enterKey', 'Enter key')}
+                      </Button>
+                    ) : null}
+                    <Switch
+                      checked={isOn}
+                      disabled={saving}
+                      pending={saving ? 'saving' : undefined}
+                      aria-label={title}
+                      onCheckedChange={(on) => setOn(server, on)}
+                    />
+                  </span>
+                }
+              />
+            )
+          })}
+        </SettingsGroupScrollRows>
         <McpAddServerRow
           label={
             isFolder
@@ -289,11 +297,7 @@ export function McpRepoServersSection({
       </SettingsGroupSubsection>
       {fileServers.length > 0 || broken.length > 0 || files.inspectionUnavailableMessage ? (
         <SettingsGroupSubsection
-          title={
-            isFolder
-              ? t('settings.mcpServers.folder.files', 'From this folder’s files')
-              : t('settings.mcpServers.repo.files', 'From this repo’s files')
-          }
+          title={filesTitle}
           action={
             contributing.length > 0 ? (
               <span className="flex flex-wrap items-center gap-1">
@@ -314,40 +318,46 @@ export function McpRepoServersSection({
             ) : undefined
           }
         >
-          {fileServers.map(({ server, config }) => {
-            const detailText =
-              (server.url ?? server.command)?.replace(/^https?:\/\//i, '').trim() ||
-              server.issue ||
-              t('settings.mcp.invalidServer', 'Invalid server')
-            const invalidStatus: McpRowStatus | undefined =
-              server.status === 'invalid' || server.issue
-                ? {
-                    label: server.issue ?? t('settings.mcp.invalidServer', 'Invalid server'),
-                    tone: 'failed',
-                    replacesLine: false
+          <SettingsGroupScrollRows
+            preserveRowState
+            rowCount={fileServers.length + broken.length}
+            label={filesTitle}
+          >
+            {fileServers.map(({ server, config }) => {
+              const detailText =
+                (server.url ?? server.command)?.replace(/^https?:\/\//i, '').trim() ||
+                server.issue ||
+                t('settings.mcp.invalidServer', 'Invalid server')
+              const invalidStatus: McpRowStatus | undefined =
+                server.status === 'invalid' || server.issue
+                  ? {
+                      label: server.issue ?? t('settings.mcp.invalidServer', 'Invalid server'),
+                      tone: 'failed',
+                      replacesLine: false
+                    }
+                  : undefined
+              return (
+                <ServerRow
+                  key={`${config.candidate.relativePath}:${server.name}`}
+                  name={server.name}
+                  detail={server.url}
+                  line={
+                    invalidStatus
+                      ? config.candidate.relativePath
+                      : `${detailText} · ${config.candidate.relativePath}`
                   }
-                : undefined
-            return (
-              <ServerRow
-                key={`${config.candidate.relativePath}:${server.name}`}
-                name={server.name}
-                detail={server.url}
-                line={
-                  invalidStatus
-                    ? config.candidate.relativePath
-                    : `${detailText} · ${config.candidate.relativePath}`
-                }
-                status={invalidStatus}
+                  status={invalidStatus}
+                />
+              )
+            })}
+            {broken.map((config) => (
+              <McpConfigFileRow
+                key={config.candidate.relativePath}
+                config={config}
+                onOpen={files.handleOpen}
               />
-            )
-          })}
-          {broken.map((config) => (
-            <McpConfigFileRow
-              key={config.candidate.relativePath}
-              config={config}
-              onOpen={files.handleOpen}
-            />
-          ))}
+            ))}
+          </SettingsGroupScrollRows>
           {files.inspectionUnavailableMessage ? (
             <p data-settings-row="" className="text-xs text-muted-foreground">
               {files.inspectionUnavailableMessage}

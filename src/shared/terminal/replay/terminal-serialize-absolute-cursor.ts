@@ -107,8 +107,12 @@ export function serializeWithAbsoluteCursor(
   terminal: SnapshotTerminal,
   opts?: SnapshotSerializeOptions,
   savedCursor?: SavedCursorRegister | null,
-  // Off for replays into a pane of unknown width, where repainted cells would land on reflowed rows.
-  { repaintPendingWrap = true }: { repaintPendingWrap?: boolean } = {}
+  // Off for replays into a pane of unknown width: repainted cells would land on reflowed rows, and a
+  // wider pane would have no tab stops past the captured width.
+  {
+    replaysAtCaptureWidth = true,
+    flattenOutput = false
+  }: { replaysAtCaptureWidth?: boolean; flattenOutput?: boolean } = {}
 ): string {
   const serialized = serializer.serialize(opts)
   // Empty means nothing to restore to callers; a bare CUP would persist every idle pane.
@@ -119,10 +123,11 @@ export function serializeWithAbsoluteCursor(
   const mouseEncodingRestore = serializesModes(opts)
     ? buildMouseEncodingRestoreSequence(readTerminalMouseEncoding(terminal))
     : ''
+  const restoresFullScreen = replaysAtCaptureWidth && isFullSnapshot(opts, terminal)
   const cursorRestore = buildAbsoluteCursorRestoreSequence(
     terminal,
     savedCursor,
-    repaintPendingWrap && isFullSnapshot(opts, terminal)
+    restoresFullScreen
       ? {
           pendingWrapRestore: (cupCursorY, pinOriginRow) =>
             buildPendingWrapRestore(serializer, terminal, cupCursorY, pinOriginRow)
@@ -131,9 +136,11 @@ export function serializeWithAbsoluteCursor(
   )
   // Tab stops are set by moving the cursor, so they need the absolute cursor restore after them.
   const tabStopRestore =
-    cursorRestore !== '' && isFullSnapshot(opts, terminal)
-      ? buildTabStopRestoreSequence(terminal)
-      : ''
+    cursorRestore !== '' && restoresFullScreen ? buildTabStopRestoreSequence(terminal) : ''
+  // Parked layouts otherwise keep the serializer's chain of per-cell strings alive.
+  if (flattenOutput) {
+    return [serialized, mouseEncodingRestore, tabStopRestore, cursorRestore].join('')
+  }
   return `${serialized}${mouseEncodingRestore}${tabStopRestore}${cursorRestore}`
 }
 

@@ -4,7 +4,10 @@ import {
   type WorkspaceRowFilters
 } from '../../../../../../shared/workspace-view/workspace-row-filters'
 import { resolveVisibleWorkspaceHostIds } from '../../../../../../shared/workspace-view/workspace-host-visibility'
-import { withoutProjectAndHostFilters } from '../../../../../../shared/sidebar-list/project-window-scope'
+import {
+  withoutProjectAndHostFilters,
+  type ProjectWindowScope
+} from '../../../../../../shared/sidebar-list/project-window-scope'
 import type { AppState } from '../../../../store/types'
 import type {
   ExecutionHostId,
@@ -47,30 +50,29 @@ export function sidebarWorkspaceRowFilters(
   return options?.ignoreProjectAndHost ? withoutProjectAndHostFilters(filters) : filters
 }
 
-let cachedSidebarFilterState: Pick<AppState, keyof SidebarFilterState> | undefined
+export const SIDEBAR_FILTER_KEYS = [
+  'showSleepingWorkspaces',
+  'filterRepoIds',
+  'hideDefaultBranchWorkspace',
+  'hideAutomationGeneratedWorkspaces',
+  'hideCliCreatedWorkspaces',
+  'hideDetachedHeadWorkspaces',
+  'hideWorkspacesFromOtherDevices',
+  'hidePoppedOutWorkspaces',
+  'alwaysShowDefaultBranchWorkspace',
+  'visibleWorkspaceHostIds',
+  'workspaceHostScope'
+] as const satisfies readonly (keyof SidebarFilterState)[]
+
+type StoreFilters = Pick<AppState, (typeof SIDEBAR_FILTER_KEYS)[number]>
+
+let cachedSidebarFilterState: StoreFilters | undefined
 
 /** The store fields behind the sidebar filters, referentially stable while unchanged. */
-export function selectSidebarFilterState(
-  state: AppState
-): Pick<AppState, keyof SidebarFilterState> {
-  if (
-    cachedSidebarFilterState &&
-    cachedSidebarFilterState.showSleepingWorkspaces === state.showSleepingWorkspaces &&
-    cachedSidebarFilterState.filterRepoIds === state.filterRepoIds &&
-    cachedSidebarFilterState.hideDefaultBranchWorkspace === state.hideDefaultBranchWorkspace &&
-    cachedSidebarFilterState.hideAutomationGeneratedWorkspaces ===
-      state.hideAutomationGeneratedWorkspaces &&
-    cachedSidebarFilterState.hideCliCreatedWorkspaces === state.hideCliCreatedWorkspaces &&
-    cachedSidebarFilterState.hideDetachedHeadWorkspaces === state.hideDetachedHeadWorkspaces &&
-    cachedSidebarFilterState.hideWorkspacesFromOtherDevices ===
-      state.hideWorkspacesFromOtherDevices &&
-    cachedSidebarFilterState.hidePoppedOutWorkspaces === state.hidePoppedOutWorkspaces &&
-    cachedSidebarFilterState.alwaysShowDefaultBranchWorkspace ===
-      state.alwaysShowDefaultBranchWorkspace &&
-    cachedSidebarFilterState.visibleWorkspaceHostIds === state.visibleWorkspaceHostIds &&
-    cachedSidebarFilterState.workspaceHostScope === state.workspaceHostScope
-  ) {
-    return cachedSidebarFilterState
+export function selectSidebarFilterState(state: StoreFilters): StoreFilters {
+  const cached = cachedSidebarFilterState
+  if (cached && SIDEBAR_FILTER_KEYS.every((key) => cached[key] === state[key])) {
+    return cached
   }
   cachedSidebarFilterState = {
     showSleepingWorkspaces: state.showSleepingWorkspaces,
@@ -86,6 +88,33 @@ export function selectSidebarFilterState(
     workspaceHostScope: state.workspaceHostScope
   }
   return cachedSidebarFilterState
+}
+
+export function getWindowSidebarFilters(
+  filterState: StoreFilters,
+  projectWindowScope?: ProjectWindowScope
+): StoreFilters {
+  const isTabScope = projectWindowScope?.kind === 'tab'
+  return projectWindowScope
+    ? {
+        ...filterState,
+        filterRepoIds: [],
+        visibleWorkspaceHostIds: null,
+        workspaceHostScope: 'all',
+        hidePoppedOutWorkspaces: false,
+        // Tab windows have no filter bar; inherited row filters must never hide the source workspace.
+        ...(isTabScope
+          ? {
+              showSleepingWorkspaces: true,
+              hideDefaultBranchWorkspace: false,
+              hideAutomationGeneratedWorkspaces: false,
+              hideCliCreatedWorkspaces: false,
+              hideDetachedHeadWorkspaces: false,
+              hideWorkspacesFromOtherDevices: false
+            }
+          : {})
+      }
+    : filterState
 }
 
 export function sidebarHasActiveFilters(

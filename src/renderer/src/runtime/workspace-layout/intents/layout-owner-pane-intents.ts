@@ -28,24 +28,40 @@ export function expectPaneToClose(tabId: string, leafId: string, kind: PaneClose
   }
 }
 
-const unfocused = new Map<string, string>()
+const focused = new Map<string, { tabId: string }>()
 
-/** A split of the window's that leaves focus on its source pane (a tab's startup split). */
-export function expectPaneToMountUnfocused(tabId: string, leafId: string): () => void {
-  remember(unfocused, leafId, tabId)
+/** The user's own split in this window, whose new pane takes keyboard focus when drawn. */
+export function expectPaneToMountFocused(tabId: string, leafId: string): () => void {
+  const intent = { tabId }
+  remember(focused, leafId, intent)
   return () => {
-    if (unfocused.get(leafId) === tabId) {
-      unfocused.delete(leafId)
+    if (focused.get(leafId) === intent) {
+      focused.delete(leafId)
     }
   }
 }
 
-export function takePaneMountUnfocused(tabId: string, leafId: string): boolean {
-  if (unfocused.get(leafId) !== tabId) {
+export function takePaneMountFocused(tabId: string, leafId: string): boolean {
+  if (focused.get(leafId)?.tabId !== tabId) {
     return false
   }
-  unfocused.delete(leafId)
+  focused.delete(leafId)
   return true
+}
+
+/** A cold tab can mount with the new pane already in the tree, bypassing insertion. */
+export function takeRestoredPaneFocus(
+  tabId: string,
+  panes: ReadonlyMap<string, number>
+): number | undefined {
+  let requested: number | undefined
+  for (const [leafId, intent] of focused) {
+    if (intent.tabId === tabId && panes.has(leafId)) {
+      focused.delete(leafId)
+      requested = panes.get(leafId)
+    }
+  }
+  return requested
 }
 
 /** Of these panes, how many no close of this window's is about to take. */

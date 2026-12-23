@@ -28,7 +28,7 @@ export function wslMoveOrchestratorLine(
       kind: 'deferred',
       text: t(
         'wslMove.orchestrator.deferred',
-        'Finishing your move to the {{distro}} host: some terminals are still busy.',
+        'Finishing your move to the {{distro}} host: some terminals or chats are still busy.',
         { distro: record.distro }
       )
     }

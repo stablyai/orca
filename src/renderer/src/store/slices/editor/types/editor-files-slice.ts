@@ -157,6 +157,7 @@ export type EditorFilesSlice = {
       captureRecentlyClosed?: boolean
       keepEditorBuffer?: EditorBufferKeepRequest
       placementWorkspaceId?: string
+      discardUnsavedDraft?: boolean
     }
   ) => void
   closeAllFiles: () => void
@@ -253,7 +254,11 @@ export type EditorFilesSlice = {
     check: OpenCheckRunDetailsState['check'],
     state: CheckRunDetailsTabPatch
   ) => void
-  reloadOpenCheckRunDetailsTab: (fileId: string) => Promise<void>
+  /** `wakeWslDistro`: the tab's Refresh, a user act that may start a stopped WSL distro. */
+  reloadOpenCheckRunDetailsTab: (
+    fileId: string,
+    options?: { wakeWslDistro?: boolean }
+  ) => Promise<void>
   openBranchAllDiffs: (
     worktreeId: string,
     worktreePath: string,

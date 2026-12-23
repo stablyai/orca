@@ -1,3 +1,4 @@
+import { formatDeviceKeyFingerprint } from '../runtime/rpc/server/pairing/device-key-fingerprint'
 import { usesLegacyE2EE } from '../runtime/rpc/server/pairing/device-sighting'
 import { app, ipcMain, shell, type IpcMainInvokeEvent } from 'electron'
 import type { IpcHandleRegistrar } from './lazy-ipc-handle-group'
@@ -173,14 +174,19 @@ export function registerMobileHandlers(
     return {
       devices: all
         .filter((d) => isPairedMobileDevice(d) && !isSupersededMobileTokenRow(d, all))
-        .map((d) => ({
-          deviceId: d.deviceId,
-          name: d.name,
-          pairedAt: d.pairedAt,
-          lastSeenAt: d.lastSeenAt,
-          usesLegacyEncryption: usesLegacyE2EE(d),
-          ...(usesOlderPairingMethod(d, all) ? { olderPairingMethod: true as const } : {})
-        }))
+        .map((d) => {
+          const keyFingerprint = formatDeviceKeyFingerprint(d.devicePublicKeyB64)
+          return {
+            deviceId: d.deviceId,
+            name: d.name,
+            pairedAt: d.pairedAt,
+            lastSeenAt: d.lastSeenAt,
+            usesLegacyEncryption: usesLegacyE2EE(d),
+            ...(d.accountPhone ? { signedIn: true as const } : {}),
+            ...(usesOlderPairingMethod(d, all) ? { olderPairingMethod: true as const } : {}),
+            ...(keyFingerprint ? { keyFingerprint } : {})
+          }
+        })
     }
   })
 
@@ -205,7 +211,7 @@ export function registerMobileHandlers(
     if (!registry) {
       return { revoked: false }
     }
-    const revoked = await rpcServer.revokeMobileDevice(args.deviceId)
+    const { revoked, ...rest } = await rpcServer.revokeMobileDevice(args.deviceId)
     if (
       !revoked &&
       registry.isReadable() &&
@@ -213,7 +219,7 @@ export function registerMobileHandlers(
     ) {
       return { revoked: false, alreadyRevoked: true }
     }
-    return { revoked }
+    return { revoked, ...rest }
   })
 
   ipc.handle('mobile:revokeRuntimeAccess', (_event, args: { deviceId: string }) => {

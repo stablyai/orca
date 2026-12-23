@@ -188,6 +188,7 @@ export class MainSurfacePublisher {
     return {
       ptyId: pane.ptyId,
       hasStatus: status !== null,
+      manualTitle: facts.manualTitle,
       starting: status === 'starting' || status === 'resuming'
     }
   }
