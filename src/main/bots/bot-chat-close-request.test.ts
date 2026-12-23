@@ -96,19 +96,25 @@ describe('orca bot chats close', () => {
     const automations: Automation[] = []
     const linked = new Set<string>()
     const tabPeople = new Map<string, TabPerson[]>()
+    /** What happens after the agent stopped, before its tab goes. */
+    const beforeTabGoes: { run?: () => Promise<unknown> } = {}
     const runtime = asRuntime({
       ensureStructuredAgentSessionHost: async () => {},
       bots: { list: () => bots, assertEnabled: () => {} },
       chatTabPeople: (id: string) => tabPeople.get(id) ?? ['owner'],
       chatTabPersonOf: () => 'owner' as const,
-      closeChatTabs: async () => ({ hostList: true }),
+      closeChatTabs: async () => {
+        await beforeTabGoes.run?.()
+        return { hostList: true }
+      },
       captureStructuredAgentSessionPresentation: () => ({ raw: null, saved: [] }),
       currentLocalStructuredSessionPresentation: () => null,
       retireStructuredAgentSessionTabFromSnapshot: vi.fn(),
       removeCapturedStructuredSessionSavedTabs: vi.fn(),
       getExistingOrchestrationDb: () => d,
       getOrchestrationDb: () => d,
-      teammateOfTerminalHandle: () => null,
+      teammateOfTerminalHandle: (handle: string) =>
+        handle === 'mate-terminal' ? { botId: 'bot-2100', accountId: 'acct-mate' } : null,
       listAutomations: () => automations,
       listAutomationRuns: () => [],
       lookAround: { botOfLook: () => null, botOfTidyUp: () => null },
@@ -121,19 +127,20 @@ describe('orca bot chats close', () => {
       }
     })
     /** Runs the command from `from` (else the owner's own terminal): each chat's status or reason. */
-    const close = async (chatIds: string[], from?: OrcaSessionId) => {
+    const close = async (chatIds: string[], from?: OrcaSessionId, terminalHandle?: string) => {
       const { chats } = await BOT_CHATS_CLOSE_METHOD.handler(
         { bot: 'Finish Bot', chatIds, ...(from ? { callerSessionId: from } : {}) },
         asStub<RpcContext>({
           runtime,
           caller: { kind: 'local-cli' },
-          callerScope: { kind: 'host' }
+          callerScope: { kind: 'host' },
+          ...(terminalHandle ? { orchestrationCompatibilityEvidence: { terminalHandle } } : {})
         })
       )
       return chats.map((chat) => (chat.status === 'refused' ? chat.reason : chat.status))
     }
     const place = (id: string) => sessionTabPlaceCheck(readAgentSessionRecordStore()!)(id)
-    return { r, d, store, bots, automations, linked, tabPeople, close, place }
+    return { r, d, store, bots, automations, linked, tabPeople, beforeTabGoes, close, place }
   }
 
   it('leaves every chat that is still needed open, and says why', async () => {
@@ -188,6 +195,24 @@ describe('orca bot chats close', () => {
     expect(place(TASK_CHAT)).toBe('closed')
   })
 
+  it('keeps the tab of a chat that a message started again while it closed', async () => {
+    const { r, beforeTabGoes, close, place } = await setup()
+    beforeTabGoes.run = () => r.workingSend()
+    expect(await close([TASK_CHAT])).toEqual(['It changed while it was being closed. Try again.'])
+    expect(place(TASK_CHAT)).toBe('tab')
+    expect(r.host.hasSession(TASK_CHAT)).toBe(true)
+  })
+
+  it('says it cannot tell yet about a chat a crash left without an answer', async () => {
+    const { r, close, place } = await setup()
+    await r.crashRestartHostFromDisk()
+    setStructuredAgentSessionHost(r.host)
+    expect(await close([TASK_CHAT])).toEqual([
+      'Orca cannot tell yet whether it is working. Try again.'
+    ])
+    expect(place(TASK_CHAT)).toBe('tab')
+  })
+
   it('closes a chat a restart left unloaded', async () => {
     const { r, close, place } = await setup()
     await r.host.close(TASK_CHAT, 'evict')
@@ -218,6 +243,9 @@ describe('orca bot chats close', () => {
     }
     expect(await close([MATE_CHAT], OTHER_HOME)).toEqual(["It is a teammate's chat."])
     await expect(close([TASK_CHAT], MATE_CHAT)).rejects.toThrow("Only the owner's own bots")
+    await expect(close([TASK_CHAT], OTHER_HOME, 'mate-terminal')).rejects.toThrow(
+      "Only the owner's own bots"
+    )
     expect(place(TASK_CHAT)).toBe('tab')
     expect(await close([TASK_CHAT], OTHER_HOME)).toEqual(['closed'])
   })

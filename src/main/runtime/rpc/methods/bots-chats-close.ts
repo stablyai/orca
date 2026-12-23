@@ -14,14 +14,15 @@ import { botNamed, namedOrCallerBot } from './bots-caller-bot'
 function callsForOwner(context: RpcContext, askingChatId: string | undefined): boolean {
   const { runtime } = context
   const bots = runtime.bots.list()
-  if (askingChatId) {
-    return chatPersonOf(runtime, bots, askingChatId).starter === 'owner'
-  }
   const { terminalHandle: handle, paneKey } = context.orchestrationCompatibilityEvidence ?? {}
   const caller = handle
     ? { kind: 'terminal' as const, handle, ...(paneKey ? { paneKey } : {}) }
     : { kind: 'system' as const }
-  return dispatchStarterOf(runtime, bots, caller, context.callerScope) === 'owner'
+  // A teammate's terminal is theirs whatever chat its agent reports.
+  return (
+    dispatchStarterOf(runtime, bots, caller, context.callerScope) === 'owner' &&
+    (!askingChatId || chatPersonOf(runtime, bots, askingChatId).starter === 'owner')
+  )
 }
 
 export const BOT_CHATS_CLOSE_METHOD = defineMethod({

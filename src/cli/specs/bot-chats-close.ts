@@ -19,6 +19,6 @@ export const BOT_CHATS_CLOSE_COMMAND_SPEC: CommandSpec = {
   ],
   examples: [
     'orca bot chats close chat:orca_session_id:2f9e... --bot ranger',
-    "orca bot chats --bot ranger --json | jq -r '.result.chats[] | select(.lastActivityAt < (now - 7*86400)*1000) | .id' | xargs -n 100 orca bot chats close --bot ranger"
+    "orca bot chats --bot ranger --json | jq -r '.result.chats[] | select(.lastActivityAt < (now - 7*86400)*1000) | .id' | xargs -r -n 100 orca bot chats close --bot ranger"
   ]
 }

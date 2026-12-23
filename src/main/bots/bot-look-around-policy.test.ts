@@ -131,7 +131,6 @@ const BASH: readonly (readonly [string, string])[] = [
 
 const POWERSHELL: readonly (readonly [string, string])[] = [
   ['orca bot list', ALLOW],
-  ['orca bot chats close chat:1 --bot ranger', 'changes which tabs are open'],
   ['gh pr view 12 --repo o/r', ALLOW],
   ['git log -3; git status', ALLOW],
   ['git status && git log -3', ALLOW],

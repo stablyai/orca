@@ -149,6 +149,14 @@ export const BOT_HANDLERS: Record<string, CommandHandler> = {
       ...callerChat(),
       ...(bot ? { bot } : {}),
       chatIds
+    }).catch((error: unknown) => {
+      if (error instanceof RuntimeClientError && error.code === 'method_not_found') {
+        throw new RuntimeClientError(
+          'incompatible_runtime',
+          'This Orca cannot close chats yet. Update Orca and try again.'
+        )
+      }
+      throw error
     })
     if (result.result.chats.some((chat) => chat.status === 'refused')) {
       process.exitCode = 1

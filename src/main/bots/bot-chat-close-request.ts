@@ -26,6 +26,7 @@ import { sideChatBoundAutomations } from './bot-side-chat-handover'
 import { chatPersonOf } from './team-share/chat-tab-person'
 
 const WORKING = 'It is working, has a message waiting, or waits for an answer.'
+const UNKNOWN = 'Orca cannot tell yet whether it is working. Try again.'
 const CHANGED = 'It changed while it was being closed. Try again.'
 
 /** Closes `chatId`, or leaves it open and says why. `askingChatId` is the chat the request came from. */
@@ -131,7 +132,7 @@ export async function closeBotChatOnRequest(
   if (await hasQueuedRecoverableSubmission(host, sessionId)) {
     return refused(WORKING)
   }
-  const late: { reason: string | null } = { reason: WORKING }
+  const late: { reason: string | null } = { reason: UNKNOWN }
   const outcome = await closeStructuredAgentSessionChild(sessionId, {
     runtime,
     evictedBy: 'bot-chat-close-requested',
@@ -141,7 +142,9 @@ export async function closeBotChatOnRequest(
       const same = live.kind === 'here' && live.sessionId === sessionId
       late.reason =
         work.state !== 'idle'
-          ? WORKING
+          ? work.state === 'busy'
+            ? WORKING
+            : UNKNOWN
           : !same || runtime.botItems?.itemWrites?.value !== itemsRev
             ? CHANGED
             : keptOpenBecause()
@@ -151,5 +154,10 @@ export async function closeBotChatOnRequest(
   if (outcome.stopped && place(sessionId) === 'closed') {
     return { chatId, title, status: 'closed' }
   }
-  return refused(late.reason ?? 'Its agent stopped, but Orca could not close the chat. Try again.')
+  // A message that landed after the agent stopped started it again.
+  const cameBack = host.hasSession(sessionId) || host.reads.agentStarting(sessionId)
+  return refused(
+    late.reason ??
+      (cameBack ? CHANGED : 'Its agent stopped, but Orca could not close the chat. Try again.')
+  )
 }
