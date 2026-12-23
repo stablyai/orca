@@ -41,22 +41,32 @@ import { useAgentRowConversationName } from './rows/use-agent-row-conversation-n
 import { lastEnteredDoneAt } from './rows/agent-finished-timestamp'
 import { agentChildRowMessageLine } from '@/components/agent/status/agent-child-row-text'
 import { agentNoUpdateText } from '@/components/agent/status/agent-no-update-text'
-import { getIntlLocaleForCopy, translate } from '@/i18n/i18n'
+import { getIntlLocaleForCopy } from '@/i18n/i18n'
 import { formatUiShortTimeAgo } from '@/i18n/short-time-ago'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import { useAgentRowMenuTrigger } from '@/components/sidebar/workspace-actions/context-menu/agent-row-menu-target'
 
-function formatTimeAgo(ts: number, now: number, t: Translate = translate): string {
-  if (now - ts < 60_000) {
+// Detached roots can keep the same translator across resource revisions.
+function timeAgoLocale(
+  startedAt: number | null,
+  doneAt: number | null,
+  now: number,
+  _t: Translate,
+  _revision: number
+): string | null {
+  return (startedAt !== null && now - startedAt >= 60_000) ||
+    (doneAt !== null && now - doneAt >= 60_000)
+    ? getIntlLocaleForCopy('auto.components.dashboard.DashboardAgentRow.timeAgo')
+    : null
+}
+
+function formatTimeAgo(ts: number, now: number, t: Translate, locale: string | null): string {
+  if (locale === null || now - ts < 60_000) {
     return t('auto.components.dashboard.DashboardAgentRow.justNow', 'just now')
   }
   return t('auto.components.dashboard.DashboardAgentRow.timeAgo', '{{duration}} ago', {
-    duration: formatUiShortTimeAgo(
-      ts,
-      getIntlLocaleForCopy('auto.components.dashboard.DashboardAgentRow.timeAgo'),
-      now
-    )
+    duration: formatUiShortTimeAgo(ts, locale, now)
   })
 }
 
@@ -72,7 +82,6 @@ function rowNoUpdateLabel(agent: DashboardAgentRowData, now: number, t: Translat
 function stateDotTooltipLabel(
   agent: DashboardAgentRowData,
   dotState: AgentDotState,
-  now: number,
   t: Translate
 ): string {
   if (dotState === 'interrupted') {
@@ -82,10 +91,7 @@ function stateDotTooltipLabel(
       ? t('auto.components.dashboard.DashboardAgentRowMessage.1ec01cef03', 'Interrupted by user')
       : agentStateLabel(dotState, t)
   }
-  // Report the observed silence; only the user knows whether a long build or download explains it.
-  return dotState === 'unverifiable'
-    ? rowNoUpdateLabel(agent, now, t)
-    : agentStateLabel(dotState, t)
+  return agentStateLabel(dotState, t)
 }
 
 type Props = {
@@ -140,7 +146,7 @@ const DashboardAgentRow = React.memo(function DashboardAgentRow({
   onSendTargetClick
 }: Props) {
   const t = useTranslate()
-  useUiLanguageRevision()
+  const revision = useUiLanguageRevision()
   const view = useClaudeAgentRowView(agent)
   const highlighted = view ? view.current && view.focused : isFocusedPane
   const hasChildDisclosure =
@@ -208,20 +214,19 @@ const DashboardAgentRow = React.memo(function DashboardAgentRow({
       : [formatAgentTypeLabel(agent.agentType), model].filter(Boolean).join(' · ')
   // Surface failed main-agent outcomes even while subagents continue running.
   const dotState: AgentDotState = dotStateOverride ?? agentRowDisplayDotState(agent)
+  const noUpdateLabel = dotState === 'unverifiable' ? rowNoUpdateLabel(agent, now, t) : null
   const dotStatusLabel = agentStateProgressLabel(
     dotState,
     presentation.progress,
-    stateDotTooltipLabel(agent, dotState, now, t)
+    noUpdateLabel ?? stateDotTooltipLabel(agent, dotState, t)
   )
   const dotTooltipLabel =
     isUnvisited && dotState === 'done'
       ? t('workspace.activity.unreadLabel', '{{status}} · Unread', { status: dotStatusLabel })
       : dotStatusLabel
-  // Unverifiable rows expose elapsed silence in their timestamp slot; do not hide their only content in a tooltip.
-  const noUpdateLabel = dotState === 'unverifiable' ? rowNoUpdateLabel(agent, now, t) : null
-
-  const startedTimeAgo = startedAt !== null ? formatTimeAgo(startedAt, now, t) : null
-  const doneTimeAgo = doneAt !== null ? formatTimeAgo(doneAt, now, t) : null
+  const locale = timeAgoLocale(startedAt, doneAt, now, t, revision)
+  const startedTimeAgo = startedAt !== null ? formatTimeAgo(startedAt, now, t, locale) : null
+  const doneTimeAgo = doneAt !== null ? formatTimeAgo(doneAt, now, t, locale) : null
   const relativeTimestamp = noUpdateLabel ?? doneTimeAgo ?? startedTimeAgo
   const tsParts: string[] = noUpdateLabel ? [noUpdateLabel] : []
   if (startedTimeAgo !== null) {
