@@ -4,6 +4,7 @@ import { managesUpdates } from '../../shared/orca-profiles/orca-cloud-team-polic
 import {
   agentCliUpdateSettingsForMode,
   effectiveAgentCliUpdateMode,
+  isAgentCliAutoUpdateByDefault,
   resolveAgentCliUpdateMode
 } from '../../shared/updater/agent-cli-update-mode'
 import {
@@ -111,19 +112,47 @@ function snapshot(owner: AgentCliConsentOwner) {
   }
 }
 
+class AgentCliConsentRefused extends Error {}
+
+/** Saves the default-on card's answer only while no other choice or team policy has replaced it. */
+export async function answerAgentCliAutoUpdateCard(
+  store: Store,
+  mode: 'auto' | 'remind'
+): Promise<{ saved: boolean }> {
+  try {
+    const save = prepareAgentCliConsent(
+      store,
+      agentCliUpdateSettingsForMode(mode),
+      undefined,
+      isAgentCliAutoUpdateByDefault
+    )
+    await save()
+    return { saved: true }
+  } catch (error) {
+    if (error instanceof AgentCliConsentRefused) {
+      return { saved: false }
+    }
+    throw error
+  }
+}
+
 export function prepareAgentCliConsent(
   store: Store,
   updates: Partial<GlobalSettings>,
-  rpc?: { owner: AgentCliConsentOwner; expectedRevision: string }
+  rpc?: { owner: AgentCliConsentOwner; expectedRevision: string },
+  stillWanted?: (current: GlobalSettings) => boolean
 ) {
   const fence = captureAgentCliPolicy()
   const generation = generations.get(store) ?? 0
   const mode = resolveAgentCliUpdateMode(updates)
-  const refusal = () => {
+  const refusal = (current: GlobalSettings) => {
     if (fence !== captureAgentCliPolicy() || getActiveAgentCliPolicy() !== 'member') {
       return 'Agent CLI updates are managed by your team'
     }
-    if (!rpc && generation !== (generations.get(store) ?? 0)) {
+    if (
+      (!rpc && generation !== (generations.get(store) ?? 0)) ||
+      stillWanted?.(current) === false
+    ) {
       return 'Agent CLI consent changed. Refresh and try again.'
     }
     if (rpc) {
@@ -131,11 +160,11 @@ export function prepareAgentCliConsent(
       if (!owner.active || owner.store !== store) {
         return 'Agent CLI consent unavailable'
       }
-      const current = snapshot(owner)
-      if (current.revision !== expectedRevision) {
+      const consent = snapshot(owner)
+      if (consent.revision !== expectedRevision) {
         return 'Agent CLI consent changed. Refresh and try again.'
       }
-      if (mode === 'auto' && !current.canAuto) {
+      if (mode === 'auto' && !consent.canAuto) {
         return 'Agent CLI auto-update unavailable'
       }
     }
@@ -144,9 +173,9 @@ export function prepareAgentCliConsent(
   if (rpc) {
     requireAvailable(store)
   }
-  const denied = refusal()
+  const denied = refusal(store.getSettings())
   if (denied) {
-    throw new Error(denied)
+    throw new AgentCliConsentRefused(denied)
   }
   Object.assign(updates, agentCliUpdateSettingsForMode(mode))
   return async (
@@ -168,7 +197,7 @@ export function prepareAgentCliConsent(
         deriveUpdates,
         shouldUpdate: (current) => {
           // Throwing inside a durable mutation freezes all profile writes.
-          refused = refusal()
+          refused = refusal(current)
           if (!refused) {
             prior = consentKeys(current)
           }
@@ -176,7 +205,7 @@ export function prepareAgentCliConsent(
         }
       })
       if (refused) {
-        throw new Error(refused)
+        throw new AgentCliConsentRefused(refused)
       }
       generations.set(store, generation + 1)
       revisions.delete(store)
