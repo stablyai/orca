@@ -42,14 +42,14 @@ export function endAdoptedTurn(
   end: ChatTurnEnd,
   promptsAudience: () => boolean,
   read?: EndedChatTurn
-): void {
+): Promise<void> {
   const failed = end.news.outcome === 'failure'
   const reading: Promise<EndedChatTurn> = read
     ? Promise.resolve(read)
     : failed
       ? end.news.readTurn()
       : (end.news.readAttribution?.() ?? Promise.resolve({}))
-  void reading.then(async (turn) => {
+  return reading.then(async (turn) => {
     if (!end.current()) {
       return
     }
@@ -61,6 +61,7 @@ export function endAdoptedTurn(
       ...end.ended,
       ...end.turnFor(turn),
       origin: 'local',
+      adopted: true,
       ...(failed ? { failure: connectorFailure(turn.failure, end.agent, end.news.sessionId) } : {})
     })
   })
@@ -72,8 +73,8 @@ export function endMirroredTurn(
   end: ChatTurnEnd,
   mirrored: SlackMirrorTurn,
   link: ExternalConversationLink
-): void {
-  void end.news.readTurn().then(async (read) => {
+): Promise<void> {
+  return end.news.readTurn().then(async (read) => {
     if (!end.current()) {
       return
     }
@@ -158,7 +159,7 @@ export async function endRepliedTurn(
   }
   let threw = false
   const stamps = turn.stamps ?? []
-  const { covered, resumesAt } = await fill({
+  const { covered, paused, resumesAt } = await fill({
     sessionId: end.news.sessionId,
     turnItemId: turn.turnItemId,
     stamps,
@@ -214,6 +215,7 @@ export async function endRepliedTurn(
       ...end.ended,
       ...end.turnFor(turn),
       stateOnly: true,
+      ...(paused ? { paused } : {}),
       ...failure,
       ...(resumesAt !== undefined && failure.failure
         ? {

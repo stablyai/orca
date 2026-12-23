@@ -31,12 +31,23 @@ vi.mock('../../../../components/nav-bar/PullDownMenu', () => ({
     groups
   }: {
     visible: boolean
-    groups: readonly (readonly { id?: string; label: string; onPress: () => void }[])[]
+    groups: readonly (readonly {
+      id?: string
+      label: string
+      disabled?: boolean
+      onPress: () => void
+    }[])[]
   }) =>
     visible ? (
       <div role="menu">
         {groups.flat().map((item) => (
-          <button key={item.id ?? item.label} type="button" role="menuitem" onClick={item.onPress}>
+          <button
+            key={item.id ?? item.label}
+            type="button"
+            role="menuitem"
+            disabled={item.disabled}
+            onClick={item.onPress}
+          >
             {item.label}
           </button>
         ))}
@@ -303,5 +314,59 @@ describe('MobileNativeChatPermission', () => {
     expect(texts('[data-testid="native-chat-approval-actions"] [role="button"]')).toEqual([])
     await act(async () => q('[aria-label="Deny and send"]').click())
     expect(sent).toEqual([[expect.stringContaining('%22deny%22'), 'Use ls instead']])
+  })
+
+  it('routes cancelDismissesOnly only to claude, claude-agent-teams, and pi; omp keeps onCancel in ⋯', async () => {
+    for (const agent of ['claude', 'claude-agent-teams', 'pi'] as const) {
+      expect(project({}, agent, true).cancelDismissesOnly).toBe(true)
+    }
+    for (const agent of ['omp', 'prime-agent', 'codex', 'opencode'] as const) {
+      expect(project({}, agent, true).cancelDismissesOnly).toBeUndefined()
+    }
+    const onCancel = vi.fn(async () => true)
+    act(() =>
+      root.render(
+        <MobileNativeChatPermission
+          permission={project({}, 'omp', true)}
+          onRespond={async () => true}
+          onCancel={onCancel}
+        />
+      )
+    )
+    click(q('[data-testid="approval-card-more"]'))
+    const items = [...container.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')]
+    expect(items).toHaveLength(2)
+    expect(items[1]!.disabled).toBe(false)
+    click(items[1]!)
+    await vi.waitFor(() => expect(onCancel).toHaveBeenCalledTimes(1))
+  })
+
+  it('keeps an enabled onCancel menu action for newer-host unknown subjects that also include a cancel option', async () => {
+    const unknownWithCancel = {
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: tests an unknown newer-host subject kind, which is branded at the type level.
+      subject: { kind: 'future_subject' } as StructuredApprovalItem['body']['subject'],
+      options: [...baseOptions, { id: 'cancel', label: 'Stop' }]
+    }
+    for (const agent of ['codex', 'claude'] as const) {
+      const sent: string[] = []
+      const onCancel = vi.fn(async () => true)
+      act(() =>
+        root.render(
+          <MobileNativeChatPermission
+            key={agent}
+            permission={project(unknownWithCancel, agent, true)}
+            onRespond={async (s) => (sent.push(s), true)}
+            onCancel={onCancel}
+          />
+        )
+      )
+      click(q('[data-testid="approval-card-more"]'))
+      const items = [...container.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')]
+      expect(items).toHaveLength(1)
+      expect(items[0]!.disabled).toBe(false)
+      click(items[0]!)
+      await vi.waitFor(() => expect(onCancel).toHaveBeenCalledTimes(1))
+      expect(sent).toEqual([])
+    }
   })
 })
