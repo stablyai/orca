@@ -22490,7 +22490,13 @@
         "temporaryErrorWithHttpStatusRetryingIn": "临时错误 · {{duration}}后重试 (HTTP {{httpStatus}})",
         "temporaryErrorWithHttpStatusRetryingAttempts": "临时错误 · 正在重试 ({{attempt}}/{{maxAttempts}}) (HTTP {{httpStatus}})",
         "temporaryErrorWithHttpStatusRetrying": "临时错误 · 正在重试 (HTTP {{httpStatus}})",
-        "switchingAccounts": "{{agent}} 已达到用量上限 · 正在切换账户…"
+        "switchingAccounts": "{{agent}} 已达到用量上限 · 正在切换账户…",
+        "retryWithAttemptNumber": "{{label}} (#{{attempt}})",
+        "retryReasonStreamIdleTimeout": "流空闲超时",
+        "retryReasonRequestTimedOut": "请求超时",
+        "retryReasonConnectionRefused": "连接被拒绝",
+        "retryReasonConnectionClosed": "连接已关闭",
+        "retryReasonNetworkError": "网络错误"
       },
       "jumpToLatest": "跳到最新消息",
       "find": {
@@ -24093,9 +24099,12 @@
         "alwaysAllow": "始终允许",
         "thisServer": "此服务器",
         "title": "{{from}} 想给此计算机上的 {{to}} 发消息",
-        "notNow": "暂不",
-        "serverTitle": "允许 {{server}} 上的智能体向这里的 bots 发送消息？",
-        "serverTitlePills": "允许 <server>{{server}}</server> 上的智能体向这里的 bots 发送消息？"
+        "accessTitle": "允许 {{server}} 向你的 bots 发送消息？",
+        "about": "关于此请求",
+        "aboutBody": "{{server}} 上的智能体向你的一个 bot 发送了一条消息，正在等待你处理。",
+        "onceEffect": "送达这条消息",
+        "alwaysAllowEffect": "送达来自 {{server}} 的所有消息",
+        "denyEffect": "丢弃这条消息"
       },
       "clientAsk": {
         "declined": "已拒绝",

@@ -2717,6 +2717,7 @@
     "notifications": {
       "dockUnreadBadge": {
         "label": "Unread count on Dock icon",
+        "taskbarLabel": "Unread count on taskbar icon",
         "description": "Count workspaces with unread activity. Off by default.",
         "search": {
           "dock": "dock",
@@ -23895,7 +23896,13 @@
         "temporaryErrorWithHttpStatusRetryingIn": "Temporary error · retrying in {{duration}} (HTTP {{httpStatus}})",
         "temporaryErrorWithHttpStatusRetryingAttempts": "Temporary error · retrying ({{attempt}}/{{maxAttempts}}) (HTTP {{httpStatus}})",
         "temporaryErrorWithHttpStatusRetrying": "Temporary error · retrying (HTTP {{httpStatus}})",
-        "switchingAccounts": "{{agent}} hit its usage limit · switching accounts…"
+        "switchingAccounts": "{{agent}} hit its usage limit · switching accounts…",
+        "retryWithAttemptNumber": "{{label}} (#{{attempt}})",
+        "retryReasonStreamIdleTimeout": "Stream idle timeout",
+        "retryReasonRequestTimedOut": "Request timed out",
+        "retryReasonConnectionRefused": "Connection refused",
+        "retryReasonConnectionClosed": "Connection closed",
+        "retryReasonNetworkError": "Network error"
       },
       "backgroundTasks": {
         "monitoring": "Monitoring background tasks",
@@ -25357,9 +25364,12 @@
         "alwaysAllow": "Always allow",
         "thisServer": "this server",
         "title": "{{from}} wants to message {{to}} on this computer",
-        "notNow": "Not now",
-        "serverTitle": "Let agents on {{server}} message bots here?",
-        "serverTitlePills": "Let agents on <server>{{server}}</server> message bots here?"
+        "accessTitle": "Let {{server}} message your bots?",
+        "about": "About this request",
+        "aboutBody": "An agent on {{server}} sent one of your bots a message. It’s waiting for you.",
+        "onceEffect": "Deliver this message",
+        "alwaysAllowEffect": "Deliver all from {{server}}",
+        "denyEffect": "Drop this message"
       },
       "clientAsk": {
         "declined": "Declined",
@@ -28752,6 +28762,7 @@
   "fileSearch": {
     "failed": "Search failed. Try again.",
     "filters": {
+      "textOnlyNote": "Filters and match options apply to Text results, not Files.",
       "toggle": "Toggle search details",
       "active": "{{count}} active",
       "includeSummary": "Include: {{patterns}}",

@@ -23831,7 +23831,13 @@
         "temporaryErrorWithHttpStatusRetryingIn": "暫時性錯誤 · {{duration}} 後重試（HTTP {{httpStatus}}）",
         "temporaryErrorWithHttpStatusRetryingAttempts": "暫時性錯誤 · 正在重試（{{attempt}}/{{maxAttempts}}）（HTTP {{httpStatus}}）",
         "temporaryErrorWithHttpStatusRetrying": "暫時性錯誤 · 正在重試（HTTP {{httpStatus}}）",
-        "switchingAccounts": "{{agent}} 已達到用量上限 · 正在切換帳戶…"
+        "switchingAccounts": "{{agent}} 已達到用量上限 · 正在切換帳戶…",
+        "retryWithAttemptNumber": "{{label}}（#{{attempt}}）",
+        "retryReasonStreamIdleTimeout": "串流閒置逾時",
+        "retryReasonRequestTimedOut": "要求逾時",
+        "retryReasonConnectionRefused": "連線遭拒",
+        "retryReasonConnectionClosed": "連線已關閉",
+        "retryReasonNetworkError": "網路錯誤"
       },
       "backgroundTasks": {
         "monitoring": "監控背景任務",
@@ -25105,9 +25111,12 @@
         "alwaysAllow": "一律允許",
         "thisServer": "此伺服器",
         "title": "{{from}} 想傳訊息給這台電腦上的 {{to}}",
-        "notNow": "暫不",
-        "serverTitle": "允許 {{server}} 上的代理程式傳訊息給這裡的 bots？",
-        "serverTitlePills": "允許 <server>{{server}}</server> 上的代理程式傳訊息給這裡的 bots？"
+        "accessTitle": "允許 {{server}} 傳訊息給你的 bots？",
+        "about": "關於此要求",
+        "aboutBody": "{{server}} 上的代理程式傳了一則訊息給你的一個 bot，正在等你處理。",
+        "onceEffect": "送達這則訊息",
+        "alwaysAllowEffect": "送達來自 {{server}} 的所有訊息",
+        "denyEffect": "捨棄這則訊息"
       },
       "clientAsk": {
         "declined": "已拒絕",

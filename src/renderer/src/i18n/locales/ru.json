@@ -24655,7 +24655,13 @@
         "temporaryErrorWithHttpStatusRetrying": "Временная ошибка · повтор (HTTP {{httpStatus}})",
         "waitingFor": "Ожидание агента {{agent}}…",
         "sendingTo": "Отправка агенту {{agent}}…",
-        "switchingAccounts": "Достигнут лимит использования {{agent}} · переключение учётной записи…"
+        "switchingAccounts": "Достигнут лимит использования {{agent}} · переключение учётной записи…",
+        "retryWithAttemptNumber": "{{label}} (#{{attempt}})",
+        "retryReasonStreamIdleTimeout": "Превышено время ожидания потока",
+        "retryReasonRequestTimedOut": "Превышено время ожидания запроса",
+        "retryReasonConnectionRefused": "В подключении отказано",
+        "retryReasonConnectionClosed": "Соединение закрыто",
+        "retryReasonNetworkError": "Ошибка сети"
       },
       "backgroundTasks": {
         "monitoring": "Наблюдает за фоновыми задачами",
@@ -25962,9 +25968,12 @@
         "alwaysAllow": "Всегда разрешать",
         "thisServer": "этот сервер",
         "title": "Запрос на отправку сообщения на этом компьютере: {{from}} → {{to}}",
-        "notNow": "Не сейчас",
-        "serverTitle": "Разрешить агентам на {{server}} писать ботам здесь?",
-        "serverTitlePills": "Разрешить агентам на <server>{{server}}</server> писать ботам здесь?"
+        "accessTitle": "Разрешить агентам на {{server}} писать вашим ботам?",
+        "about": "Об этом запросе",
+        "aboutBody": "Агент на {{server}} отправил сообщение одному из ваших ботов. Оно ждёт вашего решения.",
+        "onceEffect": "Доставить это сообщение",
+        "alwaysAllowEffect": "Доставлять все сообщения от агентов на {{server}}",
+        "denyEffect": "Отбросить это сообщение"
       },
       "clientAsk": {
         "declined": "Отклонено",

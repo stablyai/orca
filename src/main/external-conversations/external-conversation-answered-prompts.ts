@@ -1,4 +1,8 @@
-import type { AgentJournalRenderItem } from '../../shared/agent-session/journal/agent-session-journal-types'
+import type {
+  AgentJournalPromptCancelCause,
+  AgentJournalRenderItem
+} from '../../shared/agent-session/journal/agent-session-journal-types'
+import { readAgentJournalTurn } from '../../shared/agent-session/lifecycle/records/agent-session-turn-record'
 import { agentSessionPromptQuestions } from '../../shared/agent-session/requests/prompts/agent-session-question-answer'
 import type {
   ConversationEvent,
@@ -62,6 +66,13 @@ function answeredWith(item: AgentJournalRenderItem | null): string | undefined {
   return sliceAtCodeUnitLimit(labels.join(', '), 80) || undefined
 }
 
+/** Recorded when a prompt's turn went with it; after any other cause that turn may work on. */
+const TURN_WENT_TOO: readonly (AgentJournalPromptCancelCause | undefined)[] = [
+  'turnEnded',
+  'agentEnded',
+  'restarted'
+]
+
 /** Prompts told to the cloud, by pane, until the agent works past one: someone answered it in Orca.
  *  A conversation is shown its chat's first pending prompt, then the next once that is answered. */
 export class AnsweredPrompts {
@@ -103,10 +114,8 @@ export class AnsweredPrompts {
     }
   }
 
-  /**
-   * Every prompt the watch tells, live or in a snapshot. One a turn end already dropped needs no
-   * forgetting: the cloud closed its card then, so a later answered report changes nothing.
-   */
+  /** Every prompt the watch tells, live or in a snapshot. A turn end doesn't forget it here, so
+   *  `settle` can meet it on a later turn. */
   saw(event: ConversationEvent | ConversationSnapshot): void {
     if (event.kind === 'snapshot') {
       for (const { conversation, worktreeId, paneKey, prompt } of event.conversations) {
@@ -191,25 +200,59 @@ export class AnsweredPrompts {
       this.shown.delete(paneKey)
       this.settling.add(paneKey)
       const generation = this.generation
-      const emit = (item: AgentJournalRenderItem | null) => {
+      const emit = (item: AgentJournalRenderItem | null, unanswered = false) => {
         if (generation !== this.generation) {
           return
         }
         this.settling.delete(paneKey)
-        const label = answeredWith(item)
-        this.deps.emit({ ...shown, answered: true, ...(label ? { answeredWith: label } : {}) })
+        if (!unanswered) {
+          const label = answeredWith(item)
+          this.deps.emit({ ...shown, answered: true, ...(label ? { answeredWith: label } : {}) })
+        }
         this.next(paneKey)
       }
       if (shown.prompt.open && this.deps.resolvedPrompt) {
-        void Promise.resolve(
-          this.deps.resolvedPrompt(shown.prompt.open.sessionId, shown.prompt.promptId)
-        )
-          .catch(() => null)
-          .then(emit)
+        const { sessionId } = shown.prompt.open
+        void Promise.resolve(this.deps.resolvedPrompt(sessionId, shown.prompt.promptId))
+          .then(async (item) => ({
+            item,
+            unanswered: item !== null && (await this.endedWithTurn(paneKey, sessionId, item))
+          }))
+          .catch(() => ({ item: null, unanswered: false }))
+          .then(({ item, unanswered }) => emit(item, unanswered))
       } else {
         emit(null)
       }
     }
+  }
+
+  /** Cancelled along with its turn: nobody answered, and that turn's end or the next turn closes the card. */
+  private async endedWithTurn(
+    paneKey: string,
+    sessionId: string,
+    item: AgentJournalRenderItem
+  ): Promise<boolean> {
+    const { body, turnScope } = item
+    if (
+      (body.kind !== 'approval' && body.kind !== 'question') ||
+      body.resolution.state !== 'cancelled'
+    ) {
+      return false
+    }
+    if (TURN_WENT_TOO.includes(body.resolution.cancelCause)) {
+      return true
+    }
+    const row = this.deps.readHookRow(paneKey)
+    if (!conversationWorking(row) || row?.mainAgent?.stopping) {
+      return true
+    }
+    // The chat works, perhaps on a later turn than the one that asked.
+    const asking =
+      turnScope?.kind === 'turn'
+        ? await this.deps.resolvedPrompt?.(sessionId, turnScope.turnItemId)
+        : null
+    const turn = asking && readAgentJournalTurn(asking.body)
+    return turn ? turn.state !== 'running' : false
   }
 
   /** After an answer, the next pending prompt is told once its attention hold is over; one still
