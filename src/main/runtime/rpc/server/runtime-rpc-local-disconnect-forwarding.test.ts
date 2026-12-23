@@ -38,13 +38,17 @@ it('aborts each plugin shot whose local caller disconnects while it waits', asyn
   await server.start()
   try {
     const metadata = readRuntimeMetadata(userDataPath)!
+    // Qualified `<publisher>.<id>` keys: the params check refuses any other before its handler.
     const sessions = [
-      { method: 'plugins.shot', params: { pluginKey: 'p' } },
-      { method: 'plugins.shotEditor', params: { pluginKey: 'p', filePath: '/work/plan.board' } },
-      { method: 'plugins.shotChrome', params: { pluginKey: 'p', region: 'status-bar' } },
+      { method: 'plugins.shot', params: { pluginKey: 'acme.board' } },
+      {
+        method: 'plugins.shotEditor',
+        params: { pluginKey: 'acme.board', filePath: '/work/plan.board' }
+      },
+      { method: 'plugins.shotChrome', params: { pluginKey: 'acme.board', region: 'status-bar' } },
       {
         method: 'plugins.shotReplay',
-        params: { pluginKey: 'p', panelId: 'main', scenario: 's', tree: null }
+        params: { pluginKey: 'acme.board', panelId: 'main', scenario: 's', tree: null }
       }
     ].map(({ method, params }) =>
       openFramedSession(metadata.transports[0]!.endpoint, {

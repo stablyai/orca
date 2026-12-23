@@ -65,8 +65,10 @@ vi.mock('node:fs/promises', () => ({
   copyFile: async () => {},
   realpath: (path: string) =>
     path.startsWith('/offline/') ? new Promise(() => {}) : Promise.resolve(path),
-  rm: async (path: string, options: { maxRetries?: number }) => {
-    scratch.removed.push({ path, retried: (options.maxRetries ?? 0) > 0 })
+  rm: async (path: string, options: { maxRetries?: number; retryDelay?: number }) => {
+    // Retries with no wait between them end before Windows lets go of the folder.
+    const retried = (options.maxRetries ?? 0) > 0 && (options.retryDelay ?? 0) > 0
+    scratch.removed.push({ path, retried })
     throw new Error('EBUSY: resource busy or locked, rmdir')
   }
 }))
