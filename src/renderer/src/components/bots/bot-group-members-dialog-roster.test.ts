@@ -9,8 +9,11 @@ import {
   toRuntimeExecutionHostId,
   type ExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
+import { toRelayedWslHostEnvironmentId } from '../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
 import {
+  blocksPick,
   groupMemberKeys,
+  isRelayedWslBotHost,
   remoteRoster,
   withUnlistedMembers
 } from './bot-group-members-dialog-roster'
@@ -50,5 +53,88 @@ describe('bot group members roster', () => {
     const offline = withUnlistedMembers([local], group)
     expect(offline.map(botRefKey)).toEqual([botRefKey(local), botRefKey(wsl)])
     expect(remoteRoster(groupMemberKeys(group), offline, group)).toEqual(remoteBots)
+  })
+
+  it('makes a group only on one paired computer’s WSL host, never mixed with another host', () => {
+    const relayed = toRuntimeExecutionHostId(
+      toRelayedWslHostEnvironmentId({
+        pairedEnvironmentId: 'paired-env',
+        hostEnvironmentId: WSL_ENVIRONMENT_ID
+      })
+    )
+    const paired = toRuntimeExecutionHostId('paired-env')
+    const ownWsl = toRuntimeExecutionHostId(WSL_ENVIRONMENT_ID)
+    const creating = (...hosts: ExecutionHostId[]) => ({
+      picked: false,
+      pickHosts: new Set(hosts),
+      roomHere: false
+    })
+
+    expect(isRelayedWslBotHost(relayed)).toBe(true)
+    expect(isRelayedWslBotHost(ownWsl)).toBe(false)
+    expect(isRelayedWslBotHost(paired)).toBe(false)
+    // All on one relayed host: the group is made on that host, so its bots stay pickable.
+    expect(blocksPick(relayed, creating())).toBe(false)
+    expect(blocksPick(relayed, creating(relayed))).toBe(false)
+    // Mixed with this computer's bots, either way round, it would span computers: blocked.
+    expect(blocksPick(relayed, creating(LOCAL_EXECUTION_HOST_ID))).toBe(true)
+    expect(blocksPick(LOCAL_EXECUTION_HOST_ID, creating(relayed))).toBe(true)
+    expect(blocksPick(paired, creating(relayed))).toBe(true)
+    // A room already here never takes one.
+    expect(blocksPick(relayed, { picked: false, pickHosts: new Set(), roomHere: true })).toBe(true)
+    // Other hosts mix as before.
+    expect(blocksPick(paired, creating(LOCAL_EXECUTION_HOST_ID))).toBe(false)
+    expect(blocksPick(ownWsl, creating(LOCAL_EXECUTION_HOST_ID))).toBe(false)
+    expect(blocksPick(LOCAL_EXECUTION_HOST_ID, creating(paired))).toBe(false)
+  })
+
+  it('lets a saved member on a paired computer’s WSL host be removed, and not picked again', () => {
+    const local = bot(LOCAL_EXECUTION_HOST_ID, 'here')
+    const relayedHost = toRuntimeExecutionHostId(
+      toRelayedWslHostEnvironmentId({
+        pairedEnvironmentId: 'paired-env',
+        hostEnvironmentId: WSL_ENVIRONMENT_ID
+      })
+    )
+    const relayed = bot(relayedHost, 'dora')
+    const group: BotGroup = {
+      id: 'group-1',
+      name: 'Release crew',
+      hostId: LOCAL_EXECUTION_HOST_ID,
+      revision: 1,
+      createdAt: 1,
+      folder: 'release-crew',
+      folderWorkspaceId: 'workspace-1',
+      replyMode: { kind: 'mentions' },
+      members: [{ botId: local.id, sessionId: 'session-here' }],
+      remoteMembers: remoteRoster([botRefKey(relayed)], [relayed], undefined).map((member) => ({
+        ...member,
+        computer: 'Zephyrus',
+        joinedAfter: 0
+      }))
+    }
+    const saved = groupMemberKeys(group)
+    const bots = withUnlistedMembers([local, relayed], group)
+
+    // Picked as saved, its row can be toggled off; unpicked, it can't be picked again.
+    const pickHosts = new Set<ExecutionHostId>([LOCAL_EXECUTION_HOST_ID, relayedHost])
+    expect(
+      blocksPick(relayedHost, {
+        picked: saved.includes(botRefKey(relayed)),
+        pickHosts,
+        roomHere: true
+      })
+    ).toBe(false)
+    expect(
+      blocksPick(relayedHost, {
+        picked: false,
+        pickHosts: new Set([LOCAL_EXECUTION_HOST_ID]),
+        roomHere: true
+      })
+    ).toBe(true)
+    expect(remoteRoster(saved, bots, group).map((member) => member.botId)).toEqual(['dora'])
+    // Unpicking it and saving sends a roster without it, so the room stops asking it.
+    const unpicked = saved.filter((key) => key !== botRefKey(relayed))
+    expect(remoteRoster(unpicked, bots, group)).toEqual([])
   })
 })

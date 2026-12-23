@@ -1,6 +1,6 @@
 import React, { useCallback, useLayoutEffect, useMemo, useRef } from 'react'
 import { useVirtualizer } from '@tanstack/react-virtual'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { WorkspaceStatus, Worktree } from '../../../../../../shared/worktree/types'
 import { getWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
@@ -48,7 +48,7 @@ function WorkspaceKanbanLaneCardList({
   onAssignWorkspaceStatus
 }: WorkspaceKanbanLaneCardListProps): React.JSX.Element {
   const spacerRef = useRef<HTMLDivElement | null>(null)
-  const multipleProjects = useAppStore((s) => hasMultipleVisibleProjects(s.repos))
+  const multipleProjects = useAppStoreKey('repos', hasMultipleVisibleProjects)
   const itemIds = useMemo(() => items.map(getWorktreeHostIdentity), [items])
   const virtualizer = useVirtualizer({
     count: items.length,

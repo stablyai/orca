@@ -12,6 +12,7 @@ import { createHash, randomUUID, timingSafeEqual } from 'node:crypto'
 import { RELAY_PROTOCOL_LIMITS } from '../../../packages/relay-contract/src/protocol-limits'
 import type { DeviceCredentialInstalled, DeviceResumeConfirmed } from '../../../packages/relay-contract/src/index'
 import {
+  INVITE_BUSY,
   RelayCredentialStore,
   RelayStoreError,
   type CredentialReservation,
@@ -23,6 +24,7 @@ import type { RelayDatabase } from '../../relay/src/database/database'
 import { EdgePostgresDatabase, isEdgeDatabaseTransientError } from './edge-database'
 import { edgeConfig, type Env } from './env'
 
+export { INVITE_BUSY }
 export type { CredentialReservation }
 
 export type ResumeLookup =
@@ -36,7 +38,7 @@ export type EdgeBackend = {
   // Missing seat: does the assignment row name another cell (4409) or this one/none (4404)?
   assignedElsewhere(userId: string, relayHostId: string): Promise<boolean>
   lookupResume(relayHostId: string, token: string): Promise<ResumeLookup>
-  reserveCredential(relayHostId: string, token: string): Promise<CredentialReservation | null>
+  reserveCredential(relayHostId: string, token: string): Promise<CredentialReservation | typeof INVITE_BUSY | null>
   failReservation(reservation: CredentialReservation): Promise<void>
   recordConnectionBasis(
     input: CredentialReservation & { basisConnId: string; owningControlGeneration: number; deadline: number }

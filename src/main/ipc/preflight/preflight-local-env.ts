@@ -1,9 +1,9 @@
 import {
   cachedPersistedWindowsPathSegments,
-  hasCachedPersistedWindowsPath,
-  mergePersistedWindowsPath
+  mergePersistedWindowsPathAsync
 } from '../../pty/environment/windows-environment-path'
 import { mergeWindowsPathSegments } from '../../pty/environment/windows-path-segment-merge'
+import { createWindowsAppPathSnapshot } from '../../pty/environment/windows-app-path'
 import {
   readGuestWindowsDriveMounts,
   withoutWindowsDriveMountDirs
@@ -19,10 +19,10 @@ function stringOnlyProcessEnv(env: NodeJS.ProcessEnv): Record<string, string> {
   return result
 }
 
-export function buildLocalPreflightEnv(
+export async function buildLocalPreflightEnv(
   guestWindowsDriveMounts: readonly string[] = readGuestWindowsDriveMounts(),
   options?: { useCachedWindowsPathOnly?: boolean }
-): Record<string, string> | undefined {
+): Promise<Record<string, string> | undefined> {
   if (process.platform !== 'win32') {
     if (guestWindowsDriveMounts.length === 0) {
       return undefined
@@ -32,12 +32,12 @@ export function buildLocalPreflightEnv(
     env.PATH = withoutWindowsDriveMountDirs(env.PATH ?? '', guestWindowsDriveMounts)
     return env
   }
-  const env = stringOnlyProcessEnv(process.env)
-  if (options?.useCachedWindowsPathOnly && hasCachedPersistedWindowsPath()) {
+  const env = createWindowsAppPathSnapshot(process.env)
+  if (options?.useCachedWindowsPathOnly) {
     mergeWindowsPathSegments(env, cachedPersistedWindowsPathSegments(), 'win32', process.env)
   } else {
     // Repopulate once if cold/invalidated (e.g. WM_SETTINGCHANGE), otherwise merge persisted Windows PATH.
-    mergePersistedWindowsPath(env)
+    await mergePersistedWindowsPathAsync(env)
   }
   return env
 }

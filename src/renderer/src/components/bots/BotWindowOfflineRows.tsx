@@ -6,7 +6,7 @@ import {
   readBotHostListFailed,
   subscribeToBotChanges
 } from '@/lib/bot-catalog-snapshot'
-import { readBotHostDown } from '@/lib/bot-host-views'
+import { readBotHostDown, type BotHostDown } from '@/lib/bot-host-views'
 import { cn } from '@/lib/class-names'
 import type { Bot } from '../../../../shared/bot-types'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
@@ -15,9 +15,12 @@ import { botHostDownText } from './BotRowActivityLine'
 import { BOT_SIDEBAR_ROW_CLASS_NAME } from './BotSidebarRow'
 
 export function BotWindowOfflineStrip({
-  down
+  down,
+  botName
 }: {
-  down: 'offline' | 'connecting'
+  down: Exclude<BotHostDown, null>
+  /** Unknown until its computer's bots are listed. */
+  botName: string | undefined
 }): React.JSX.Element {
   const t = useTranslate()
   return (
@@ -32,18 +35,24 @@ export function BotWindowOfflineStrip({
         <Unplug className="size-3.5 shrink-0" aria-hidden />
       )}
       <span className="min-w-0 flex-1 leading-4">
-        {down === 'connecting'
+        {down === 'connecting' || (down === 'full' && !botName)
           ? botHostDownText(t, down)
-          : t(
-              'sidebar.botWindow.offlineNotice',
-              'Host is offline. Actions are unavailable until it reconnects.'
-            )}
+          : down === 'full'
+            ? t(
+                'sidebar.botWindow.hostFullNotice',
+                '{{bot}}’s computer has reached its connection limit. Orca will keep trying.',
+                { bot: botName }
+              )
+            : t(
+                'sidebar.botWindow.offlineNotice',
+                'Host is offline. Actions are unavailable until it reconnects.'
+              )}
       </span>
     </div>
   )
 }
 
-type UnresolvedBotHostStatus = 'loading' | 'offline' | 'connecting' | 'missing'
+type UnresolvedBotHostStatus = 'loading' | Exclude<BotHostDown, null> | 'missing'
 
 function readUnresolvedBotHostStatus(hostId: ExecutionHostId): UnresolvedBotHostStatus {
   const down = readBotHostDown(hostId)
@@ -75,9 +84,7 @@ export function BotWindowUnresolvedBotRow({
     return null
   }
   const statusText =
-    status === 'offline' || status === 'connecting'
-      ? botHostDownText(t, status)
-      : t('bots.offline', 'Offline')
+    status === 'missing' ? t('bots.offline', 'Offline') : botHostDownText(t, status)
   return (
     <div
       role="status"

@@ -8,7 +8,9 @@ import {
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import { MINUTE, makeWorktree, seedWorkspaces } from '../../worktree-card-slot-fixture-seeds'
 import WorktreeCard from './WorktreeCard'
-import { WorktreeCardDisplayMenuItem } from './worktree-card-option-items'
+import { WorktreeCardDisplayMenuItem } from './worktree-card-display-menu'
+import { setRendererUiLanguage } from '@/i18n/i18n'
+import type { UiLanguage } from '../../../../../../shared/i18n/ui-language'
 
 const NOW = 1_796_900_000_000
 const ZH_REPOS: Repo[] = [
@@ -36,7 +38,7 @@ const EN_REPOS: Repo[] = [
     path: '/p/en2',
     displayName: 'enterprise-billing-reconciliation-service',
     badgeColor: '#737373',
-    connectionId: 'ssh-devbox',
+    executionHostId: 'runtime:devbox',
     addedAt: 2
   },
   {
@@ -155,13 +157,12 @@ function cardListFixture({
               worktreeCardProjectName: true
             }
           : null,
-        workspacePortScan: dense
-          ? {
-              key: 'tight',
-              result: {
-                platform: 'unknown',
-                scannedAt: NOW - MINUTE,
-                ports: [
+        workspacePortScansByKey: {
+          'environment:devbox:all': {
+            platform: 'unknown',
+            scannedAt: NOW - MINUTE,
+            ports: dense
+              ? [
                   {
                     kind: 'workspace',
                     id: 'p1',
@@ -178,9 +179,9 @@ function cardListFixture({
                     }
                   }
                 ]
-              }
-            }
-          : null
+              : []
+          }
+        }
       }))
     },
     render: () => (
@@ -224,42 +225,72 @@ export const popoverFromName = defineFixture({
   }
 })
 
-export const cardDisplayMenu = defineFixture({
-  width: 480,
-  setup: () =>
-    useAppStore.setState((state) => ({
-      repos: ZH_REPOS,
-      groupBy: 'none',
-      worktreeCardProperties: ['status', 'inline-agents', 'host', 'pr'],
-      settings: state.settings
-        ? {
-            ...state.settings,
-            experimentalNewWorktreeCardStyle: true,
-            experimentalWorktreeCardV2: true,
-            worktreeCardProjectBadge: true,
-            worktreeCardProjectName: true
-          }
-        : null
-    })),
-  interact: async (frame) => {
-    await new Promise((resolve) => setTimeout(resolve, 100))
-    const trigger = frame.ownerDocument.querySelector<HTMLElement>('[role="menuitem"]')
-    trigger?.focus()
-    trigger?.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }))
-    await new Promise((resolve) => setTimeout(resolve, 150))
-  },
-  render: () => (
-    <div className="min-h-[420px]">
-      <DropdownMenu defaultOpen>
-        <DropdownMenuTrigger asChild>
-          <button type="button" className="rounded border border-border px-2 py-1 text-xs">
-            Options
-          </button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="start" className="w-48">
-          <WorktreeCardDisplayMenuItem preserveWorkspaceBoardOpen={false} />
-        </DropdownMenuContent>
-      </DropdownMenu>
-    </div>
-  )
+function cardDisplayMenuFixture({
+  prFocused = false,
+  openMore = false,
+  locale = 'en'
+}: {
+  prFocused?: boolean
+  openMore?: boolean
+  locale?: UiLanguage
+} = {}) {
+  return defineFixture({
+    width: 520,
+    setup: () =>
+      useAppStore.setState((state) => ({
+        repos: ZH_REPOS,
+        groupBy: 'none',
+        worktreeCardProperties: ['status', 'inline-agents', 'host', 'pr', 'jira-issue', 'ports'],
+        settings: state.settings
+          ? {
+              ...state.settings,
+              experimentalNewWorktreeCardStyle: true,
+              experimentalWorktreeCardV2: !prFocused,
+              worktreeCardProjectBadge: true,
+              worktreeCardProjectName: true,
+              uiLanguage: locale
+            }
+          : null
+      })),
+    interact: async (frame) => {
+      await setRendererUiLanguage(locale)
+      await new Promise((resolve) => setTimeout(resolve, 100))
+      const openSub = async (trigger: HTMLElement | null | undefined): Promise<void> => {
+        trigger?.focus()
+        trigger?.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }))
+        await new Promise((resolve) => setTimeout(resolve, 150))
+      }
+      const doc = frame.ownerDocument
+      await openSub(doc.querySelector<HTMLElement>('[role="menuitem"]'))
+      if (openMore) {
+        await openSub(
+          [...doc.querySelectorAll<HTMLElement>('[role="menuitem"][aria-haspopup]')].at(-1)
+        )
+      }
+    },
+    render: () => (
+      <div className="min-h-[520px]">
+        <DropdownMenu defaultOpen>
+          <DropdownMenuTrigger asChild>
+            <button type="button" className="rounded border border-border px-2 py-1 text-xs">
+              Options
+            </button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="start" className="w-40">
+            <WorktreeCardDisplayMenuItem preserveWorkspaceBoardOpen={false} />
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </div>
+    )
+  })
+}
+
+export const cardDisplayMenu = cardDisplayMenuFixture()
+export const cardDisplayMenuMore = cardDisplayMenuFixture({ openMore: true })
+export const cardDisplayMenuPrFocused = cardDisplayMenuFixture({ prFocused: true })
+export const cardDisplayMenuRussianPrFocusedMore = cardDisplayMenuFixture({
+  prFocused: true,
+  openMore: true,
+  locale: 'ru'
 })
+export const cardDisplayMenuGermanMore = cardDisplayMenuFixture({ openMore: true, locale: 'de' })
