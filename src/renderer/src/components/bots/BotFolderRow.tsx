@@ -1,4 +1,4 @@
-import { useContext, useRef, type PointerEventHandler } from 'react'
+import { useContext, type PointerEventHandler } from 'react'
 import { ArrowDown, ArrowUp, Ellipsis, Palette, Pencil, Plus, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
@@ -24,7 +24,7 @@ import { FolderMenuContext, FolderGlyph, folderTint } from './BotFolderMenu'
 import { BOT_ROW_END_CLASS_NAME, BotRowText } from './BotRowText'
 import { BOT_SIDEBAR_ROW_CLASS_NAME } from './BotSidebarRow'
 import type { BotSidebarSelectionEntry as Entry } from './use-bot-sidebar-selection'
-import { BotSidebarTreeContext } from './use-bot-sidebar-tree'
+import { BotSidebarTreeContext, useBotTreeFolderHeaderPress } from './use-bot-sidebar-tree'
 import { BotTreeFolderHeading } from './BotTreeFolderHeading'
 import { botFolderSizeLabel } from './bot-folder-size-label'
 
@@ -135,7 +135,7 @@ export function BotFolderRow({
   const { folder, members } = row
   const unread = folder.folded && members.some((e) => e.home.isUnread)
   const tree = useContext(BotSidebarTreeContext)
-  const pressedHeader = useRef(false)
+  const headerPress = useBotTreeFolderHeaderPress(tree !== null, onPointerDown)
   const options = (
     <div
       onClick={(event) => event.stopPropagation()}
@@ -177,23 +177,10 @@ export function BotFolderRow({
             data-bot-folder-active-path={tree?.activePath.has(row.id) || undefined}
             data-bot-folder-folded={tree && folder.folded ? '' : undefined}
             data-project-group-header-drag-handle={onPointerDown ? '' : undefined}
-            onPointerDownCapture={
-              tree
-                ? () => {
-                    pressedHeader.current = false
-                  }
-                : undefined
-            }
-            onPointerDown={
-              tree
-                ? (event) => {
-                    pressedHeader.current = true
-                    onPointerDown?.(event)
-                  }
-                : onPointerDown
-            }
+            onPointerDownCapture={headerPress.onPointerDownCapture}
+            onPointerDown={headerPress.onPointerDown}
             onClick={(event) => {
-              if (tree && event.detail > 0 && !pressedHeader.current) {
+              if (!headerPress.allowsClick(event.detail)) {
                 return
               }
               void saveFolders((l) => ({

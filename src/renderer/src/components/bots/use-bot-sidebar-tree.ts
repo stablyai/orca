@@ -1,4 +1,4 @@
-import { createContext, useLayoutEffect, useMemo, useRef } from 'react'
+import { createContext, useLayoutEffect, useMemo, useRef, type PointerEventHandler } from 'react'
 import { readSidebarRevealTarget } from '@/components/sidebar/sidebar-reveal-target-state'
 import { hasLayoutBox } from '@/lib/list-interaction/virtualized-hidden-row-measurement'
 import { botSidebarTreeBranches } from './bot-sidebar-tree-branches'
@@ -18,6 +18,26 @@ export type BotSidebarTree = TreeGeometry & {
 }
 
 export const BotSidebarTreeContext = createContext<BotSidebarTree | null>(null)
+
+export function useBotTreeFolderHeaderPress(
+  enabled: boolean,
+  onPointerDown: PointerEventHandler<HTMLElement> | undefined
+) {
+  const pressedHeader = useRef(false)
+  const startPress: PointerEventHandler<HTMLElement> = (event) => {
+    pressedHeader.current = true
+    onPointerDown?.(event)
+  }
+  return {
+    onPointerDownCapture: enabled
+      ? () => {
+          pressedHeader.current = false
+        }
+      : undefined,
+    onPointerDown: enabled ? startPress : onPointerDown,
+    allowsClick: (detail: number) => !enabled || detail <= 0 || pressedHeader.current
+  }
+}
 
 export type BotSidebarTreeInputs = {
   list: Pick<SidebarList, 'rows' | 'grouped' | 'arranged' | 'facts'>
