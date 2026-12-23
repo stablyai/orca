@@ -105,11 +105,17 @@ type EditorShotFile = {
   target: { filePathAliases?: string[]; fallbackFolder: string }
 }
 
+// Why 6 x 1s: Node waits 1s longer on each retry, about 21s in all, which outlasts a renderer that
+// answers end-capture after its 10s limit and only then lets go of the scratch workspace.
+const SCRATCH_RM_RETRIES = { maxRetries: 6, retryDelay: 1_000 }
+
 function removeScratchDir(scratchDir: string | null): void {
   // Why not awaited: a folder Windows still holds, or a slow drive, must not replace the shot's
   // own result or error.
   if (scratchDir) {
-    void rm(scratchDir, { recursive: true, force: true }).catch(() => undefined)
+    void rm(scratchDir, { recursive: true, force: true, ...SCRATCH_RM_RETRIES }).catch(
+      () => undefined
+    )
   }
 }
 
