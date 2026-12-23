@@ -6,6 +6,7 @@ import { unwrapRuntimeRpcResult } from '../calls/runtime-rpc-result'
 import {
   compatibilityEntry,
   getCachedRuntimeCompatibilityCheck,
+  notifyRuntimeCompatibilityStatusChanged,
   rememberRuntimeEnvironmentCompatibility,
   runtimeCompatibilityChecks
 } from './runtime-compatibility-cache'
@@ -30,8 +31,12 @@ export async function ensureRuntimeEnvironmentCompatible(
     admissionSignal?: AbortSignal
     /** The caller's own wake intent: the probe is what reaches an idle-stopped WSL host first. */
     wake?: boolean
+    /** An automatic caller (a poll, a catalog load): its probe is tagged so too, and never wakes
+     *  a WSL host its machine stopped idle (E9). A person's call probes untagged. */
+    background?: boolean
   } = {}
 ): Promise<RuntimeStatus | null> {
+  const background = options.background === true
   const cached = getCachedRuntimeCompatibilityCheck(environmentId, options)
   if (cached) {
     try {
@@ -39,12 +44,16 @@ export async function ensureRuntimeEnvironmentCompatible(
       return cached.status
     } catch (error) {
       // A probe that met the idle stop proves nothing about compatibility; a wake probes afresh.
-      if (!options.wake || !isIdleStopRefusal(error)) {
+      // So does an automatic probe's refusal for a person's call: it was never allowed to wake.
+      if (!(options.wake && isIdleStopRefusal(error)) && !(cached.background && !background)) {
         throw error
       }
     }
   }
   const entry = compatibilityEntry()
+  if (background) {
+    entry.background = true
+  }
   const check = (async () => {
     const response = await callRuntimeEnvironmentWithRevision({
       environmentId,
@@ -52,7 +61,8 @@ export async function ensureRuntimeEnvironmentCompatible(
       params: undefined,
       timeoutMs: options.timeoutMs,
       expectedEnvironmentPairingRevision: options.expectedEnvironmentPairingRevision,
-      wake: options.wake
+      wake: options.wake,
+      ...(background ? { background: true } : {})
     })
     const status = unwrapRuntimeRpcResult<RuntimeStatus>(
       response as RuntimeRpcResponse<RuntimeStatus>
@@ -61,6 +71,7 @@ export async function ensureRuntimeEnvironmentCompatible(
     entry.status = status
     entry.statusCheckedAt = Date.now()
     entry.statusObservedAt = entry.statusCheckedAt
+    notifyRuntimeCompatibilityStatusChanged(environmentId)
   })()
   entry.check = check
   rememberRuntimeEnvironmentCompatibility(environmentId, entry)
@@ -105,6 +116,7 @@ export async function getRuntimeEnvironmentStatus(
     entry.statusCheckedAt = Date.now()
     entry.statusObservedAt = entry.statusCheckedAt
     entry.provenCompatible = true
+    notifyRuntimeCompatibilityStatusChanged(trimmed)
   })()
   entry.check = check
   rememberRuntimeEnvironmentCompatibility(trimmed, entry)

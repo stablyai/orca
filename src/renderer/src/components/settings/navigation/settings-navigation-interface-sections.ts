@@ -1,4 +1,5 @@
 import { getAppearancePaneSearchEntries } from '@/components/settings/appearance/appearance-search'
+import { getWorktreeCardStyleEntry } from '@/components/settings/appearance/appearance-worktree-card-style-search'
 import { getChatAppearanceSearchEntries } from '@/components/settings/appearance/chat/chat-appearance-search'
 import { getChatBehaviorSearchEntries } from '@/components/settings/chat/chat-behavior-search'
 import { getChatTurnActivitySearchEntries } from '@/components/settings/chat/chat-turn-activity-search'
@@ -25,7 +26,12 @@ export function buildInterfaceSettingsSections(
     typedChatPermissions,
     managedBrowserCreationEnabled,
     mobileEmulatorCreationEnabled,
-    showWorkspaceCardLayout
+    showWorkspaceCardLayout,
+    showPluginIconTheme,
+    worktreeCardStyleInSettings,
+    floatingWorkspaceShortcutsActive,
+    workspaceBoardAvailable = true,
+    showLocalNotifications = !isWebClient
   }: SettingsNavigationBuildOptions,
   t: Translate = translate
 ): SettingsNavSection[] {
@@ -39,13 +45,17 @@ export function buildInterfaceSettingsSections(
         'Theme, zoom, app and terminal appearance, sidebars, and status bar.'
       ),
       icon: Palette,
-      searchEntries: getAppearancePaneSearchEntries({
-        showDesktopThemeImports: showDesktopOnlySettings,
-        showSystemTray: showDesktopOnlySettings && isWindows,
-        showMenuBarIcon: showDesktopOnlySettings && isMac,
-        showTilingWindowMode: showDesktopOnlySettings && !isMac && !isWindows,
-        showWorkspaceCardLayout
-      }),
+      searchEntries: [
+        ...getAppearancePaneSearchEntries({
+          showDesktopThemeImports: showDesktopOnlySettings,
+          showSystemTray: showDesktopOnlySettings && !isMac,
+          showMenuBarIcon: showDesktopOnlySettings && isMac,
+          showTilingWindowMode: showDesktopOnlySettings && !isMac && !isWindows,
+          showWorkspaceCardLayout,
+          showPluginIconTheme
+        }),
+        ...(worktreeCardStyleInSettings ? [getWorktreeCardStyleEntry()] : [])
+      ],
       group: 'interface'
     },
     {
@@ -88,7 +98,9 @@ export function buildInterfaceSettingsSections(
               'Native desktop notifications for agent and terminal events.'
             ),
             icon: Bell,
-            searchEntries: getNotificationsPaneSearchEntries(),
+            searchEntries: getNotificationsPaneSearchEntries({
+              includeLocalNotifications: showLocalNotifications
+            }),
             group: 'interface'
           }
         ]
@@ -101,9 +113,12 @@ export function buildInterfaceSettingsSections(
         'Keyboard shortcuts for common actions.'
       ),
       icon: Keyboard,
+      searchKeywords: ['hotkeys', 'keybinds', 'keybindings', 'keymaps'],
       searchEntries: getShortcutsPaneSearchEntries({
         includeManagedBrowser: managedBrowserCreationEnabled,
-        includeMobileEmulator: mobileEmulatorCreationEnabled
+        includeMobileEmulator: mobileEmulatorCreationEnabled,
+        includeFloatingWorkspace: floatingWorkspaceShortcutsActive,
+        includeWorkspaceBoard: workspaceBoardAvailable
       }),
       group: 'interface'
     },

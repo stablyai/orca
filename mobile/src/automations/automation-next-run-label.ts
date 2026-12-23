@@ -1,8 +1,12 @@
 import type { Translate } from '../i18n/mobile-i18n'
-import type { MobileAutomationRow } from './automation-reply-schema'
+import { hasAutomationSchedule } from '../../../src/shared/automation-event-triggers'
+import { waitRunsAt } from '../../../src/shared/automation-once'
+import { shownNextRunAt } from '../../../src/shared/automations/scheduling/automation-schedule-spread'
+import type { MobileAutomation } from './automation-reply-schema'
 import { automationDate } from './automation-run-presentation'
 
-type NextRunFields = Pick<MobileAutomationRow['automation'], 'enabled' | 'nextRunAt' | 'timezone'>
+type NextRunFields = Pick<MobileAutomation, 'enabled' | 'nextRunAt' | 'dtstart'> &
+  Parameters<typeof waitRunsAt>[0]
 
 const DAY_MS = 24 * 60 * 60 * 1000
 
@@ -21,11 +25,17 @@ export function automationNextRunShortLabel(
   if (!automation.enabled) {
     return t('automations.mobile.noNextScheduledRun', 'No next scheduled run')
   }
-  const at = new Date(automation.nextRunAt)
+  // A wait or an events-only automation keeps a schedule no Orca reaches.
+  const dueAt = hasAutomationSchedule(automation) ? automation.nextRunAt : waitRunsAt(automation)
+  if (dueAt === undefined) {
+    return t('automations.botEvents.nextRun', 'Runs on events')
+  }
+  const runAt = shownNextRunAt(dueAt, now)
+  const at = new Date(runAt)
   const time = new Intl.DateTimeFormat(intlLocale, { hour: 'numeric', minute: '2-digit' }).format(
     at
   )
-  const days = localDay(automation.nextRunAt) - localDay(now)
+  const days = localDay(runAt) - localDay(now)
   if (days === 0) {
     return t('automations.mobile.nextRunToday', 'Next run today at {{time}}', { time })
   }
@@ -41,6 +51,6 @@ export function automationNextRunShortLabel(
     })
   }
   return t('automations.mobile.nextRunDate', 'Next run {{date}}', {
-    date: automationDate(automation.nextRunAt, t, intlLocale)
+    date: automationDate(runAt, t, intlLocale)
   })
 }

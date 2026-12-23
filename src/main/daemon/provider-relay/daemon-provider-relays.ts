@@ -5,6 +5,11 @@ import {
   type ProviderRelayCapability
 } from '../protocol/daemon-provider-relay-protocol'
 import { ProviderRelayHost } from './provider-relay-host'
+import type { DaemonToolRelayFront } from '../tool-relay-front/daemon-tool-relay-front'
+import type { HelloMessage } from '../protocol/daemon-hello-protocol'
+
+/** How long an older app's connection waits for the kept agents it can't see to end. */
+const UNAWARE_APP_WAIT_MS = 2000
 
 type DaemonProviderRelayOptions = {
   tokenPath: string
@@ -18,24 +23,50 @@ type DaemonProviderRelayOptions = {
   log: DaemonFileLog
 }
 
+/** `toolRelayFront` is the front itself, which the connections layer splices into. */
+type DaemonProviderRelayIdentity = Partial<
+  Record<Exclude<ProviderRelayCapability, 'toolRelayFront'>, true>
+> & {
+  toolRelayFront?: DaemonToolRelayFront
+  /** Holds back an app that can't reattach Windows kept agents until they end (Windows only). */
+  beforeHello?: (hello: HelloMessage) => Promise<boolean> | undefined
+}
+
 /** The daemon's chat-agent host and the hello capability that tells an app it may use it. */
 export function createDaemonProviderRelays(options: DaemonProviderRelayOptions): {
   relays: ProviderRelayHost
-  identity: Partial<Record<ProviderRelayCapability, true>>
+  identity: DaemonProviderRelayIdentity
 } {
+  const advertised = providerRelayCapabilities(options.protocolVersion)
   const relays = new ProviderRelayHost({
     runtimeDir: dirname(options.tokenPath),
     appVersion: options.appVersion ?? null,
     entryPath: options.entryPath ?? null,
     daemonInstance: options.daemonInstance,
+    toolRelayFront: advertised.includes('toolRelayFront'),
     acceptsWork: options.acceptsWork,
     onLiveCountChanged: options.onLiveCountChanged,
     log: (event, details) => options.log.log(event, details)
   })
-  const identity: Partial<Record<ProviderRelayCapability, true>> = {}
-  const advertised = relays.supported ? providerRelayCapabilities(options.protocolVersion) : []
-  for (const capability of advertised) {
-    identity[capability] = true
+  const identity: DaemonProviderRelayIdentity = {}
+  if (process.platform === 'win32' && relays.supported) {
+    // Such an app would start a second agent beside each one it can't see, so it waits until they
+    // have all exited, and is turned away (it reconnects) if one hasn't.
+    identity.beforeHello = (hello) => {
+      if (hello.role !== 'control' || hello.windowsProviderRelay === true) {
+        return undefined
+      }
+      options.log.log('client-hello-unaware', { clientId: hello.clientId })
+      return relays.windowsJobs.endDetached(UNAWARE_APP_WAIT_MS)
+    }
+  }
+  for (const capability of relays.supported ? advertised : []) {
+    if (capability !== 'toolRelayFront') {
+      identity[capability] = true
+    }
+  }
+  if (relays.toolRelayFront) {
+    identity.toolRelayFront = relays.toolRelayFront
   }
   return { relays, identity }
 }

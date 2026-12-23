@@ -13,7 +13,7 @@ import {
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { CameraView, useCameraPermissions } from 'expo-camera'
-import { useRouter } from 'expo-router'
+import { useFocusEffect, useRouter } from 'expo-router'
 import {
   CameraOff,
   ChevronLeft,
@@ -50,7 +50,7 @@ import {
   ScanReticle,
   waitForBeat
 } from '../src/pairing/pairing-visuals'
-import { triggerSuccess } from '../src/platform/haptics/haptics'
+import { triggerError, triggerSelection, triggerSuccess } from '../src/platform/haptics/haptics'
 import { getPairingFailureMessage } from '../src/pairing/pairing-failure-message'
 
 // Bound initial pairing at ~25s (one connect timeout plus retry) so broken routes show an actionable error/log; live RPC retries indefinitely.
@@ -81,6 +81,13 @@ export default function PairScanScreen() {
   const processingRef = useRef(false)
   const mountedRef = useRef(true)
   const activePairingAttemptRef = useRef<PreProfilePairingAttempt | null>(null)
+  const [focused, setFocused] = useState(true)
+  useFocusEffect(
+    useCallback(() => {
+      setFocused(true)
+      return () => setFocused(false)
+    }, [])
+  )
 
   useEffect(() => {
     const subscription = AppState.addEventListener('change', (state) => {
@@ -112,6 +119,7 @@ export default function PairScanScreen() {
 
       const offer = decodePairingUrl(data)
       if (!offer) {
+        triggerError()
         setStatus('error')
         setErrorMessage(getPairingScanErrorMessage(data, t))
         processingRef.current = false
@@ -119,6 +127,7 @@ export default function PairScanScreen() {
       }
 
       setDecoded(true)
+      triggerSelection()
       void waitForBeat(SCAN_DECODE_BEAT_MS).then(() => testAndSave(offer))
     },
     [t]
@@ -138,6 +147,7 @@ export default function PairScanScreen() {
 
       const offer = parsePairingCode(input)
       if (!offer) {
+        triggerError()
         setStatus('error')
         setErrorMessage(
           t(
@@ -248,6 +258,7 @@ export default function PairScanScreen() {
         return
       }
       console.warn('[pair] connect failed', err)
+      triggerError()
       setStatus('error')
       setErrorMessage(
         getPairingFailureMessage({
@@ -340,14 +351,14 @@ export default function PairScanScreen() {
   } else {
     body = (
       <View style={styles.camera} onLayout={handleCameraLayout}>
-        {/* Pause camera behind paste sheet to save power and prevent unnoticed scans. */}
-        {permission?.granted && !pasteVisible ? (
+        {/* Pause camera behind paste sheet or unfocused routes to save power and prevent unnoticed scans. */}
+        {permission?.granted && !pasteVisible && focused ? (
           <>
             <CameraView
               style={StyleSheet.absoluteFill}
               facing="back"
               barcodeScannerSettings={{ barcodeTypes: ['qr'] }}
-              onBarcodeScanned={handleBarCodeScanned}
+              onBarcodeScanned={decoded ? undefined : handleBarCodeScanned}
             />
             <ScanReticle size={reticleSize} decoded={decoded} />
           </>

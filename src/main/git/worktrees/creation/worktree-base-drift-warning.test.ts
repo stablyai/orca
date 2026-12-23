@@ -16,15 +16,17 @@ describe('getLocalBaseRefDriftWarningForWorktreeCreate', () => {
     gitExecFileAsyncMock.mockReset()
   })
 
-  const mockLocalRefAndCount = (count: string): void => {
-    gitExecFileAsyncMock.mockImplementation(async (args: string[] | undefined) =>
-      args?.[0] === 'rev-list'
-        ? { stdout: count }
-        : args?.[3]?.startsWith('refs/remotes/')
-          ? { stdout: '' }
-          : { stdout: 'local-sha\n' }
-    )
+  // The probe globs its last character (`refs/heads/mai[n]`) and expects the exact ref echoed back.
+  const mockRefAndCount = (namespace: 'refs/heads/' | 'refs/remotes/', count: string): void => {
+    gitExecFileAsyncMock.mockImplementation(async (args: string[]) => {
+      if (args[0] === 'rev-list') {
+        return { stdout: count }
+      }
+      const ref = args.at(-1)?.replace(/\[(.)\]$/, '$1') ?? ''
+      return { stdout: ref.startsWith(namespace) ? `${ref}\tcommit\tbase-sha\t\t\n` : '' }
+    })
   }
+  const mockLocalRefAndCount = (count: string): void => mockRefAndCount('refs/heads/', count)
 
   it('reports a local base that is behind the detected default', async () => {
     mockLocalRefAndCount('0\t692\n')
@@ -107,12 +109,12 @@ describe('getLocalBaseRefDriftWarningForWorktreeCreate', () => {
     ).resolves.toBeUndefined()
     expect(gitExecFileAsyncMock).not.toHaveBeenCalled()
 
-    gitExecFileAsyncMock.mockResolvedValueOnce({ stdout: 'remote-sha\n' })
+    mockRefAndCount('refs/remotes/', '0\t3\n')
     await expect(
       getLocalBaseRefDriftWarningForWorktreeCreate('/repo', 'origin/release', 'origin/main')
     ).resolves.toBeUndefined()
 
-    gitExecFileAsyncMock.mockResolvedValue({ stdout: 'not-a-count' })
+    mockLocalRefAndCount('not-a-count')
     await expect(
       getLocalBaseRefDriftWarningForWorktreeCreate('/repo', 'work/stale', 'origin/main')
     ).resolves.toBeUndefined()

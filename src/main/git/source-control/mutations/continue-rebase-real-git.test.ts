@@ -1,4 +1,5 @@
-import { rmSync } from 'node:fs'
+import { rmSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { detectConflictOperation } from './git-conflict-operation'
 import { continueRebase } from './rebase-continue'
@@ -121,6 +122,19 @@ describe('continueRebase against real git', () => {
       continueRebase(repoPath, 'continue', { expected: await stopToken(repoPath) })
     ).resolves.toMatchObject({ outcome: 'empty' })
     await expect(detectConflictOperation(repoPath)).resolves.toBe('rebase')
+  })
+
+  it('does not report a paused git am as a rebase', async () => {
+    const { repoPath, git } = createFeatureBehindConflictingMain()
+    // am stops in rebase-apply too; Git then refuses rebase --continue and --abort.
+    writeFileSync(
+      join(repoPath, '.git', 'a.patch'),
+      git('format-patch', '-1', '--stdout', 'HEAD~1')
+    )
+    git('checkout', '--quiet', 'main')
+    expect(() => git('am', '-3', join(repoPath, '.git', 'a.patch'))).toThrow()
+
+    await expect(detectConflictOperation(repoPath)).resolves.toBe('unknown')
   })
 
   it('observes staged content changes at the same rebase stop', async () => {

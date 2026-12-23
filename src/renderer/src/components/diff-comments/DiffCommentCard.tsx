@@ -7,6 +7,8 @@ import { useMountedRef } from '@/hooks/useMountedRef'
 import { useTranslate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
+import { useActiveEditorTransientDraft } from './active-diff-comment-drafts'
+import { DiffCommentQuote } from './DiffCommentQuote'
 
 // Render note cards in per-zone React roots; keep persisted DiffComment names while UI says Note to distinguish PR review comments.
 
@@ -59,6 +61,7 @@ export function DiffCommentCard({
   const [submitting, setSubmitting] = useState(false)
   const mountedRef = useMountedRef()
   const cardRef = useRef<HTMLDivElement | null>(null)
+  useActiveEditorTransientDraft(editing, cardRef)
   const textareaRef = useRef<HTMLTextAreaElement | null>(null)
   const resizeAfterCloseRef = useRef(false)
   const observesRenderedSize = observeRenderedSize === true && onContentResize !== undefined
@@ -263,11 +266,7 @@ export function DiffCommentCard({
         </div>
 
         {/* Quote Block */}
-        {quote ? (
-          <div className="orca-diff-comment-quote">
-            <div className="orca-diff-comment-quote-text">{quote}</div>
-          </div>
-        ) : null}
+        <DiffCommentQuote quote={quote} />
 
         {/* Body or Edit Mode */}
         {editing ? (
@@ -276,6 +275,7 @@ export function DiffCommentCard({
               ref={textareaRef}
               className="orca-diff-comment-popover-textarea"
               value={draft}
+              readOnly={submitting}
               onChange={(e) => {
                 setDraft(e.target.value)
                 // Why: rich-review layout measures every note; skip it when this card stayed put.
@@ -286,10 +286,13 @@ export function DiffCommentCard({
               onKeyDown={(e) => {
                 if (e.key === 'Escape') {
                   e.preventDefault()
+                  if (submitting) {
+                    return
+                  }
                   handleCancel()
                   return
                 }
-                if (e.key === 'Enter' && !e.nativeEvent.isComposing && !e.shiftKey) {
+                if (e.key === 'Enter' && !e.nativeEvent.isComposing && !e.shiftKey && !e.altKey) {
                   e.preventDefault()
                   if (!canSubmit) {
                     return

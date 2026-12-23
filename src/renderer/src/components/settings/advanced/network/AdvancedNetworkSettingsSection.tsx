@@ -9,9 +9,10 @@ import {
   type ProxyUrlFailureCode
 } from '../../../../../../shared/network/network-proxy'
 import { cn } from '@/lib/class-names'
-import { useAppStore } from '../../../../store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { Button } from '../../../ui/button'
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '../../../ui/collapsible'
+import { Collapse } from '../../../ui/collapse'
+import { Collapsible, CollapsibleTrigger } from '../../../ui/collapsible'
 import { Input } from '../../../ui/input'
 import { Label } from '../../../ui/label'
 import { Textarea } from '../../../ui/textarea'
@@ -152,7 +153,7 @@ export function AdvancedNetworkSettingsSection({
   updateSettings
 }: AdvancedNetworkSettingsSectionProps): React.JSX.Element {
   const t = useTranslate()
-  const searchQuery = useAppStore((s) => s.settingsSearchQuery)
+  const searchQuery = useAppStoreKey('settingsSearchQuery')
   const [proxyConfigOpen, setProxyConfigOpen] = useState(false)
   const proxyRevealRef = useSettingsTargetReveal<HTMLDivElement>(() => setProxyConfigOpen(true))
   const proxyConfigForcedOpen =
@@ -232,17 +233,7 @@ export function AdvancedNetworkSettingsSection({
         'auto.components.settings.AdvancedNetworkSettingsSection.823e0f15b1',
         'Proxy URL for Orca network requests and local terminal children.'
       )}
-      keywords={[
-        'proxy',
-        'http_proxy',
-        'https_proxy',
-        'no_proxy',
-        'network',
-        'bypass',
-        'localhost',
-        'mirror',
-        'nodejs'
-      ]}
+      keywords={getAdvancedNetworkSearchEntries()[0]?.keywords}
       className="space-y-3 py-3"
     >
       <div className="flex items-center justify-between gap-4">
@@ -253,7 +244,7 @@ export function AdvancedNetworkSettingsSection({
           <p className="text-xs text-muted-foreground">
             {t(
               'auto.components.settings.AdvancedNetworkSettingsSection.1e214e265a',
-              'Leave empty to use system proxy settings and inherited proxy environment variables.'
+              'Leave blank to use system settings and inherited proxy variables.'
             )}
           </p>
         </div>
@@ -281,7 +272,7 @@ export function AdvancedNetworkSettingsSection({
           </Button>
         </CollapsibleTrigger>
         {/* Mounted while closed so a settings jump can find and reveal the proxy fields. */}
-        <CollapsibleContent forceMount className="data-[state=closed]:hidden">
+        <Collapse open={proxyConfigExpanded} keepMounted>
           <div className="mt-2 space-y-4 rounded-md border border-border/60 bg-muted/20 px-3 py-3">
             <div className="space-y-2">
               <Label htmlFor="settings-http-proxy-url">
@@ -365,7 +356,7 @@ export function AdvancedNetworkSettingsSection({
               />
             </div>
           </div>
-        </CollapsibleContent>
+        </Collapse>
       </Collapsible>
     </SearchableSetting>
   )

@@ -2,6 +2,7 @@ import { redactBrowserMetadata } from '../../../../shared/browser/browser-metada
 import { mkdir } from 'node:fs/promises'
 import path from 'node:path'
 import { BrowserError } from '../../browser-error'
+import { agentBrowserOfflineCommand } from '../protocol/agent-browser-offline'
 import { assertClipboardTextWriteWithinLimitWithYield } from '../../../../shared/clipboard/clipboard-text'
 import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
 import {
@@ -15,6 +16,7 @@ import type {
   BrowserStopResult
 } from '../../../../shared/browser/runtime/runtime-browser-contracts'
 import { AgentBrowserBridgeSiteDisplayCommands } from './agent-browser-bridge-site-display-commands'
+import { navigateWebContentsHistory } from './agent-browser-history-navigation'
 import {
   answerBrowserJavaScriptDialog,
   getBrowserJavaScriptDialog
@@ -36,6 +38,15 @@ import {
 export type BrowserDialogAnswer = { accepted: boolean; browserPageId?: string; checkedUrl?: string }
 
 export abstract class AgentBrowserBridgeUtilityCommands extends AgentBrowserBridgeSiteDisplayCommands {
+  async setOffline(state?: string, worktreeId?: string, browserPageId?: string): Promise<unknown> {
+    return this.enqueueTargetedCommand(worktreeId, browserPageId, (sessionName) =>
+      this.execAgentBrowser(
+        sessionName,
+        agentBrowserOfflineCommand(state, this.sessions.get(sessionName)?.offline)
+      )
+    )
+  }
+
   async clipboardRead(worktreeId?: string, browserPageId?: string): Promise<unknown> {
     return this.enqueueTargetedCommand(worktreeId, browserPageId, async (sessionName) => {
       return await this.execAgentBrowser(sessionName, ['clipboard', 'read'])
@@ -221,19 +232,23 @@ export abstract class AgentBrowserBridgeUtilityCommands extends AgentBrowserBrid
   }
 
   async back(worktreeId?: string, browserPageId?: string): Promise<BrowserBackResult> {
-    return this.enqueueInertAction(worktreeId, browserPageId, async (sessionName) => {
-      return redactBrowserMetadata(
-        (await this.execAgentBrowser(sessionName, ['back'])) as BrowserBackResult
-      )
-    })
+    return this.enqueueInertAction(
+      worktreeId,
+      browserPageId,
+      (_sessionName, target) =>
+        navigateWebContentsHistory(this.getWebContents(target.webContentsId), 'back'),
+      { ensureSession: false }
+    )
   }
 
   async forward(worktreeId?: string, browserPageId?: string): Promise<BrowserBackResult> {
-    return this.enqueueInertAction(worktreeId, browserPageId, async (sessionName) => {
-      return redactBrowserMetadata(
-        (await this.execAgentBrowser(sessionName, ['forward'])) as BrowserBackResult
-      )
-    })
+    return this.enqueueInertAction(
+      worktreeId,
+      browserPageId,
+      (_sessionName, target) =>
+        navigateWebContentsHistory(this.getWebContents(target.webContentsId), 'forward'),
+      { ensureSession: false }
+    )
   }
 
   // Not queued: the load it stops may be the queued command ahead of it, such as a reload.

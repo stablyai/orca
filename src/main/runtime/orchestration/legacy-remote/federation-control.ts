@@ -14,11 +14,13 @@ import {
 } from './federation-attachment-observation'
 import { releaseRemoteAttachment } from './federated-worker-release-host'
 import { readRemoteAttachmentArchive } from './remote-attachment-archive-read'
+import { readWorkerModelWaitStall } from '../workers/turn-stops/worker-model-wait-stalls'
 import {
   FederationDispatchParams,
   FederationFleetSnapshotParams,
   FederationOutputReadParams,
-  FederationReadParams
+  FederationReadParams,
+  FederationReleaseParams
 } from '../../../../shared/rpc-contract/orchestration/orchestration-federation-control-params'
 
 export const ORCHESTRATION_FEDERATION_CONTROL_METHODS = [
@@ -26,6 +28,7 @@ export const ORCHESTRATION_FEDERATION_CONTROL_METHODS = [
     name: 'orchestration.federationFleetSnapshot',
     access: { kind: 'localOnly', targets: { dispatchIds: 'dispatch' } },
     permission: 'workspace',
+    share: 'not-shared',
     params: FederationFleetSnapshotParams,
     handler: async (params, { runtime, authenticatedCallerFingerprint }) => {
       const items = await mapWithConcurrency(params.dispatchIds, 16, async (dispatchId) => {
@@ -40,6 +43,10 @@ export const ORCHESTRATION_FEDERATION_CONTROL_METHODS = [
         const observation = await observeRemoteAttachmentLiveness(runtime, dispatchId)
         const db = runtime.getOrchestrationDb()
         const autoReleaseAt = db.getLiveWorkerTerminalAutoReleaseAt(dispatchId)
+        const modelWait =
+          params.includeModelWait && observation.status === 'live' && observation.exact
+            ? readWorkerModelWaitStall(dispatchId)
+            : undefined
         return {
           dispatchId,
           observation: {
@@ -52,7 +59,8 @@ export const ORCHESTRATION_FEDERATION_CONTROL_METHODS = [
             ...(db.getRemoteDispatchAttachment(dispatchId)?.stage === 'released'
               ? { released: true }
               : {}),
-            ...(autoReleaseAt ? { autoReleaseAt } : {})
+            ...(autoReleaseAt ? { autoReleaseAt } : {}),
+            ...(modelWait ? { modelWait } : {})
           }
         }
       })
@@ -63,7 +71,8 @@ export const ORCHESTRATION_FEDERATION_CONTROL_METHODS = [
     name: 'orchestration.federationRelease',
     access: { kind: 'localOnly', targets: { dispatchId: 'dispatch' } },
     permission: 'workspace',
-    params: FederationDispatchParams,
+    share: 'not-shared',
+    params: FederationReleaseParams,
     handler: async (params, { runtime, authenticatedCallerFingerprint }) => {
       const attachment = requireHomeAttachment(
         runtime,
@@ -71,13 +80,19 @@ export const ORCHESTRATION_FEDERATION_CONTROL_METHODS = [
         authenticatedCallerFingerprint
       )
       const observation = await inspectRemoteAttachment(runtime, params.dispatchId)
-      return releaseRemoteAttachment({ runtime, attachment, observation })
+      return releaseRemoteAttachment({
+        runtime,
+        attachment,
+        observation,
+        homeSettledState: params.homeSettledState
+      })
     }
   }),
   defineOrchestrationMethod({
     name: 'orchestration.federationRetain',
     access: { kind: 'localOnly', targets: { dispatchId: 'dispatch' } },
     permission: 'workspace',
+    share: 'not-shared',
     params: FederationDispatchParams,
     handler: (params, { runtime, authenticatedCallerFingerprint }) => {
       requireHomeAttachment(runtime, params.dispatchId, authenticatedCallerFingerprint)
@@ -91,6 +106,7 @@ export const ORCHESTRATION_FEDERATION_CONTROL_METHODS = [
     name: 'orchestration.federationShow',
     access: { kind: 'localOnly', targets: { dispatchId: 'dispatch' } },
     permission: 'workspace',
+    share: 'not-shared',
     params: FederationDispatchParams,
     handler: async (params, { runtime, authenticatedCallerFingerprint }) => {
       const attachment = requireHomeAttachment(
@@ -99,6 +115,10 @@ export const ORCHESTRATION_FEDERATION_CONTROL_METHODS = [
         authenticatedCallerFingerprint
       )
       const observation = await observeRemoteAttachmentLiveness(runtime, params.dispatchId)
+      const modelWait =
+        observation.status === 'live' && observation.exact
+          ? readWorkerModelWaitStall(params.dispatchId)
+          : undefined
       return {
         dispatchId: params.dispatchId,
         runtimeEpoch: runtime.getRuntimeId(),
@@ -112,7 +132,8 @@ export const ORCHESTRATION_FEDERATION_CONTROL_METHODS = [
           status: observation.status,
           exactWorker: observation.exact,
           ...(observation.reason ? { reason: observation.reason } : {}),
-          ...(observation.agentWait !== undefined ? { agentWait: observation.agentWait } : {})
+          ...(observation.agentWait !== undefined ? { agentWait: observation.agentWait } : {}),
+          ...(modelWait ? { modelWait } : {})
         }
       }
     }
@@ -121,6 +142,7 @@ export const ORCHESTRATION_FEDERATION_CONTROL_METHODS = [
     name: 'orchestration.federationRead',
     access: { kind: 'localOnly', targets: { dispatchId: 'dispatch' } },
     permission: 'workspace',
+    share: 'not-shared',
     params: FederationReadParams,
     handler: async (params, { runtime, authenticatedCallerFingerprint }) => {
       requireHomeAttachment(runtime, params.dispatchId, authenticatedCallerFingerprint)
@@ -146,6 +168,7 @@ export const ORCHESTRATION_FEDERATION_CONTROL_METHODS = [
     name: 'orchestration.federationReadOutput',
     access: { kind: 'localOnly', targets: { dispatchId: 'dispatch' } },
     permission: 'workspace',
+    share: 'not-shared',
     params: FederationOutputReadParams,
     handler: async (params, { runtime, authenticatedCallerFingerprint }) => {
       const attachment = requireHomeAttachment(
@@ -231,6 +254,7 @@ export const ORCHESTRATION_FEDERATION_CONTROL_METHODS = [
     name: 'orchestration.federationStop',
     access: { kind: 'localOnly', targets: { dispatchId: 'dispatch' } },
     permission: 'workspace',
+    share: 'not-shared',
     params: FederationDispatchParams,
     handler: async (params, { runtime, authenticatedCallerFingerprint, orchestrationMutation }) => {
       requireHomeAttachment(runtime, params.dispatchId, authenticatedCallerFingerprint)

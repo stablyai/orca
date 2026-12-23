@@ -8,8 +8,10 @@ import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrom
 import type { RuntimeFileReadArgs } from '@/runtime/files/runtime-file-client-types'
 import {
   isClientLocalRuntimeFile,
-  openRuntimeFileWithDefaultApp
+  openRuntimeFileWithDefaultApp,
+  opensRuntimeFileInPlace
 } from '@/runtime/files/reads/runtime-file-default-app-open'
+import { showWslHostFileOpenFailedToast } from '@/runtime/files/reads/runtime-file-wsl-host-open'
 
 async function openWithDefaultApp(
   source: RuntimeFileReadArgs
@@ -34,13 +36,18 @@ export function BinaryFileDefaultAppButton({
   if (isPairedWebClientWindow()) {
     return null
   }
-  const local = isClientLocalRuntimeFile(source)
+  const opensInPlace = opensRuntimeFileInPlace(source)
   const open = async (): Promise<void> => {
     setPending(true)
     setOpenFailed(false)
     const outcome = await openWithDefaultApp(source)
     setPending(false)
-    if ('error' in outcome && !local) {
+    // Why in-place opens too: a WSL host that can't answer its stat (stopped) refuses before the open.
+    if ('error' in outcome && opensInPlace && !isClientLocalRuntimeFile(source)) {
+      showWslHostFileOpenFailedToast(outcome.error, basename(source.filePath))
+      return
+    }
+    if ('error' in outcome && !isClientLocalRuntimeFile(source)) {
       toast.error(
         extractIpcErrorMessage(
           outcome.error,
@@ -58,7 +65,7 @@ export function BinaryFileDefaultAppButton({
   return (
     <div className="flex flex-col items-center gap-2">
       <Button variant="outline" size="sm" disabled={pending} onClick={() => void open()}>
-        {local
+        {opensInPlace
           ? t('auto.components.editor.BinaryFileDefaultAppButton.open', 'Open with default app')
           : t('auto.components.editor.BinaryFileDefaultAppButton.downloadOpen', 'Download & open')}
       </Button>

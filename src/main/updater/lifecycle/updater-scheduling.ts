@@ -17,6 +17,10 @@ export abstract class UpdaterScheduling extends UpdaterCheckFailure {
   }
 
   protected scheduleAutomaticUpdateCheck(delayMs: number): void {
+    if (!this.areBackgroundUpdateChecksEnabled()) {
+      this.clearAutomaticUpdateTimers()
+      return
+    }
     let effectiveDelayMs = delayMs
     // The retry constant identifies all retry-cadence callers, keeping backoff centralized.
     if (delayMs === AUTO_UPDATE_RETRY_INTERVAL_MS) {
@@ -50,6 +54,9 @@ export abstract class UpdaterScheduling extends UpdaterCheckFailure {
   protected runBackgroundUpdateCheck(
     nudgeId: string | null = this.getPersistedPendingUpdateNudgeId()
   ): boolean {
+    if (!this.areBackgroundUpdateChecksEnabled()) {
+      return false
+    }
     if (
       this.pendingQuitAndInstallTimer ||
       this.quitAndInstallInProgress ||
@@ -86,7 +93,6 @@ export abstract class UpdaterScheduling extends UpdaterCheckFailure {
     this.backgroundCheckLaunchPending = true
     this.backgroundCheckPromotedToUserInitiated = false
     const attemptId = this.beginUpdateCheckAttempt()
-    const autoUpdater = this.getAutoUpdater()
     const launch = (): Promise<unknown> | undefined => {
       if (
         this.pendingQuitAndInstallTimer ||
@@ -98,8 +104,16 @@ export abstract class UpdaterScheduling extends UpdaterCheckFailure {
       if (!this.isActiveUpdateCheckAttempt(attemptId)) {
         return undefined
       }
-      this.markUpdateCheckLaunched(attemptId)
-      return autoUpdater.checkForUpdates()
+      if (
+        this.isTeamUpdatesDisabled() ||
+        (!this.areBackgroundUpdateChecksEnabled() && !this.backgroundCheckPromotedToUserInitiated)
+      ) {
+        this.cancelInFlightBackgroundUpdateCheck({
+          includeUserInitiated: this.isTeamUpdatesDisabled()
+        })
+        return undefined
+      }
+      return this.launchUpdateCheck(attemptId)
     }
     const run = this.pinDefaultReleaseFeed().then((preflightResult) =>
       preflightResult === 'not-available' ? this.settleHeldUpdateCheck(attemptId) : launch()

@@ -5,7 +5,10 @@ import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import type { AgentSessionCapabilities } from '../capabilities/agent-session-capabilities'
 import { isStructuredAgentId } from '../lifecycle/provider-handles/agent-session-provider-handle-encoding'
 import { openEnum } from '../../validation/zod-salvage'
-import { MANAGED_RUNTIME_INSTALL_RUNTIME_CAPABILITY } from '../../agent-launch/installation/managed-runtime-install'
+import {
+  MANAGED_RUNTIME_INSTALL_RUNTIME_CAPABILITY,
+  managedRuntimeRetired
+} from '../../agent-launch/installation/managed-runtime-install'
 
 export const AGENT_SESSION_AGENTS_METHOD = 'agentSession.agents'
 
@@ -31,6 +34,7 @@ const registeredAgentSchema = lazyZodSchema(() =>
     agent: z.string().refine(isStructuredAgentId),
     capabilities: z.object({
       rewind: capabilityFlag,
+      portableRewind: z.literal(true).optional().catch(undefined),
       compact: capabilityFlag,
       threadGoal: capabilityFlag,
       // Optional, like fork: absent stays absent, and anything but true offers no MCP panel.
@@ -38,7 +42,8 @@ const registeredAgentSchema = lazyZodSchema(() =>
       contextUsage: capabilityFlag,
       imagePrompts: capabilityFlag,
       // An unknown fork level reads as absent: the host never forks for this client.
-      fork: z.enum(['checkpoint', 'tip']).optional().catch(undefined),
+      fork: z.enum(['checkpoint', 'tip', 'portable']).optional().catch(undefined),
+      portableFork: z.literal(true).optional().catch(undefined),
       // Holding a follow-up until the turn ends never interrupts one the client cannot reason about.
       steering: openEnum(['inject', 'queue'] as const, 'queue')
         .optional()
@@ -70,7 +75,8 @@ export function decodeAgentSessionAgentsResult(
     const parsed = registeredAgentSchema.safeParse(row)
     if (parsed.success && !seen.has(parsed.data.agent)) {
       seen.add(parsed.data.agent)
-      decoded.push(parsed.data)
+      const { managedRuntime, ...row } = parsed.data
+      decoded.push(managedRuntime && !managedRuntimeRetired(row.agent) ? parsed.data : row)
     }
   }
   return decoded

@@ -94,7 +94,9 @@ export type CodexSessionOptionCatalog = AgentSessionOptionsResult
 export type CodexModelCatalogListing = {
   models: AgentSessionModelOption[]
   complete?: boolean
-  configured?: { model?: string; effort?: string }
+  canPersistVerification?: false
+  usesLocalModelCatalog?: true
+  configured?: { model?: string; effort?: string; serviceTier?: string }
   /** Retain installed tiers when the current child's model row overrides its controls. */
   listedServiceTiers?: readonly string[]
 }
@@ -195,11 +197,16 @@ export async function fetchCodexModelCatalogListing(input: {
   return {
     models: applyCodexConfiguredLaunchDefaults(parsedModels, configured),
     complete: complete && configured !== null,
+    ...(configured?.authCredentialStore && configured.authCredentialStore !== 'file'
+      ? { canPersistVerification: false }
+      : {}),
+    ...(configured?.usesLocalModelCatalog ? { usesLocalModelCatalog: true as const } : {}),
     ...(configured
       ? {
           configured: {
             ...(configured.model ? { model: configured.model } : {}),
-            ...(configured.effort ? { effort: configured.effort } : {})
+            ...(configured.effort ? { effort: configured.effort } : {}),
+            ...(configured.serviceTier ? { serviceTier: configured.serviceTier } : {})
           }
         }
       : {})
@@ -219,7 +226,13 @@ export function composeCodexSessionOptionCatalog(
     applyCodexConfiguredLaunchDefaults(
       listing.models,
       listing.configured
-        ? { model: listing.configured.model ?? null, effort: listing.configured.effort ?? null }
+        ? {
+            model: listing.configured.model ?? null,
+            effort: listing.configured.effort ?? null,
+            ...(listing.configured.serviceTier
+              ? { serviceTier: listing.configured.serviceTier }
+              : {})
+          }
         : null
     ).map((entry) => ({ ...entry })),
     input.current.model,

@@ -313,17 +313,17 @@ export function TaskPageJiraIssueList({
             <div className="bg-muted/35">
               <CollapsibleTrigger type="button" variant="full-bleed-row" className="h-9">
                 <span className="flex w-full min-w-0 items-center gap-2 rail-page-row-gutter">
-                  {open ? (
-                    <ChevronDown className="size-3 shrink-0 text-muted-foreground" />
-                  ) : (
-                    <ChevronRight className="size-3 shrink-0 text-muted-foreground" />
-                  )}
                   <span className="min-w-0 truncate text-[13px] font-medium text-foreground">
                     {section.label}
                   </span>
                   <span className="shrink-0 text-2xs font-normal text-muted-foreground">
                     {section.issues.length}
                   </span>
+                  {open ? (
+                    <ChevronDown className="size-3 shrink-0 text-muted-foreground" />
+                  ) : (
+                    <ChevronRight className="size-3 shrink-0 text-muted-foreground" />
+                  )}
                 </span>
               </CollapsibleTrigger>
             </div>

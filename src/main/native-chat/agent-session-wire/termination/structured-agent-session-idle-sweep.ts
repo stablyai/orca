@@ -3,14 +3,17 @@
 
 import { DEFAULT_NATIVE_CHAT_IDLE_STOP_MINUTES } from '../../../../shared/native-chat/settings/native-chat-idle-stop'
 import { isQueuedAgentJournalSubmission } from '../../../../shared/agent-session/requests/agent-session-queued-submission'
+import type { StructuredAgentSessionTaskQueue } from '../host/structured-agent-session-task-queue'
 import type { StructuredAgentSessionHostSession } from '../host/structured-agent-session-host-types'
 import type { AgentSessionIdleConfirmation } from '../providers/structured-agent-session-adapter'
 import type { StructuredAgentSessionLogger } from '../host/structured-agent-session-logger'
 import type { StructuredAgentSessionCurrentWorkHost } from '../observations/structured-agent-session-host-current-work'
-import { readHostStructuredAgentSessionWork } from '../observations/structured-agent-session-read-work'
+import { readHostStructuredAgentSessionWork as readHostWork } from '../observations/structured-agent-session-read-work'
 import type { JournalWorkAnswer } from '../../agent-session-journal/journal-work-read'
+import { unchangedStructuredAgentSessionChild } from './structured-agent-session-unchanged-child'
 
 type RunningChild = NonNullable<StructuredAgentSessionHostSession['child']>
+type IdleEviction = 'idle-sweep' | 'idle-release' | 'outside-history-refresh'
 
 export const STRUCTURED_AGENT_SESSION_IDLE_SWEEP_INTERVAL_MS = 5 * 60_000
 export const STRUCTURED_AGENT_SESSION_IDLE_MS = DEFAULT_NATIVE_CHAT_IDLE_STOP_MINUTES * 60_000
@@ -31,9 +34,13 @@ export type StructuredAgentSessionIdleSweepDeps = {
   providerHoldsDispatch: (sessionId: string) => boolean
   /** Provider-declared background work, asked fresh before a running child's idle stop. */
   confirmIdle: (sessionId: string) => Promise<AgentSessionIdleConfirmation> | undefined
+  /** Settle stale provider child work past its bounded idle hold before checking childWorkOpen. */
+  reconcileStaleChildWork?: (sessionId: string) => boolean
+  /** Bounded wait for provider writes already admitted; never rejects. */
+  drainProviderEvidence: (sessionId: string) => Promise<unknown>
   store: StructuredAgentSessionCurrentWorkHost['store']
-  /** Already inside nonreentrant session serialization. */
-  stopAgent: (sessionId: string) => Promise<void>
+  /** Already inside nonreentrant session serialization; decide again at the point of close. */
+  stopAgent: (sessionId: string, evictedBy: IdleEviction, onlyIf?: () => boolean) => Promise<void>
   stopStartingAgent: (sessionId: string) => Promise<void>
   /** Whether the start's own deadline, which runs on awake time, still times this child. */
   startTimed: (sessionId: string, child: RunningChild) => boolean
@@ -44,6 +51,8 @@ export type StructuredAgentSessionIdleSweepDeps = {
   idleMs?: () => number | null
   /** A client is subscribed to the chat; an early release leaves it to the window. */
   viewed?: (sessionId: string) => boolean
+  /** Optional periodic hook piggybacked on the sweep tick (e.g. daily quiet bot-chat close). */
+  onTick?: (now: number) => Promise<void> | void
 }
 
 export type StructuredAgentSessionChildWorkReads = {
@@ -51,7 +60,10 @@ export type StructuredAgentSessionChildWorkReads = {
   currentWork: () => Promise<JournalWorkAnswer<'child-work'> | null>
   /** Provider evidence; bounded stores may have refused a record. */
   childWorkOpen: () => boolean
-  hasOpenDispatch: () => boolean
+  /** Open non-agent child work (background commands, monitors, workflows) that runs without model calls. */
+  nonAgentChildWorkOpen?: () => boolean
+  /** Orchestration dispatch custody; omitted when only live child-process work blocks eviction. */
+  hasOpenDispatch?: () => boolean
   providerHoldsDispatch: () => boolean
 }
 
@@ -63,7 +75,7 @@ export function structuredAgentSessionChildHasOpenWork(
   return (
     work?.activeTurn === true ||
     reads.childWorkOpen() ||
-    reads.hasOpenDispatch() ||
+    reads.hasOpenDispatch?.() === true ||
     reads.providerHoldsDispatch() ||
     work?.actionablePrompt === true
   )
@@ -109,6 +121,16 @@ export class StructuredAgentSessionIdleSweep {
           )
         )
       )
+      if (!this.deps.isDisposed() && this.deps.onTick) {
+        try {
+          await this.deps.onTick(this.deps.now())
+        } catch (error: unknown) {
+          this.deps.logger.warn('an idle sweep hook failed', {
+            scope: 'idle-sweep',
+            error
+          })
+        }
+      }
     } finally {
       this.running = false
     }
@@ -116,11 +138,57 @@ export class StructuredAgentSessionIdleSweep {
 
   /** Stop now what a sweep past the window would, for a finished run nobody watches; Never keeps
    *  it. `anyway` also stops a viewed or Never chat's idle agent, e.g. after an account switch. */
-  async release(sessionId: string, anyway = false): Promise<void> {
+  async release(sessionId: string, anyway = false, onlyAccountKey?: string): Promise<void> {
     const window = (): 0 | null => (anyway ? 0 : this.releaseWindow(sessionId))
     if (!this.deps.isDisposed() && window() === 0) {
-      await this.sweepSession(sessionId, 0, window)
+      await this.sweepSession(sessionId, 0, window, onlyAccountKey)
     }
+  }
+
+  /** A verified outside exchange invalidates the attachment, even when idle expiry is disabled. */
+  retireIdleChild = async (
+    tasks: StructuredAgentSessionTaskQueue,
+    id: string,
+    current: () => boolean,
+    revalidate: (signal?: AbortSignal) => Promise<boolean>,
+    initialCheck: (read: () => Promise<boolean>) => Promise<boolean>
+  ): Promise<boolean> => {
+    const { deps } = this
+    const session = deps.sessions.get(id)
+    const idle = () =>
+      !deps.isDisposed() &&
+      current() &&
+      !deps.deliveryActive(id) &&
+      !structuredAgentSessionChildHasOpenWork(this.workReads(id), null)
+    if (!session?.child) {
+      return false
+    }
+    const journalFree = async (signal?: AbortSignal) =>
+      !(await this.owesWork(id, session, signal, true)) &&
+      !signal?.aborted &&
+      !(await session.journal.reads.pendingSubmissions()).length
+    const free = async (signal?: AbortSignal) =>
+      !signal?.aborted &&
+      idle() &&
+      (signal ? await journalFree(signal) : await initialCheck(journalFree)) &&
+      idle()
+    const confirmed = (await free()) && ((await deps.confirmIdle(id)) ?? 'idle') === 'idle'
+    if (!confirmed || !idle() || !(await revalidate())) {
+      return false
+    }
+    return tasks.retireIfIdle(
+      id,
+      async (signal) =>
+        idle() &&
+        (await deps.drainProviderEvidence(id)) === 'drained' &&
+        (await free(signal)) &&
+        !signal.aborted &&
+        (await revalidate(signal)),
+      async (currentTask) => {
+        await deps.stopAgent(id, 'outside-history-refresh', () => currentTask() && idle())
+        return deps.sessions.get(id) === session && !session.child && !deps.isDisposed()
+      }
+    )
   }
 
   private idleWindow(): number | null {
@@ -135,16 +203,23 @@ export class StructuredAgentSessionIdleSweep {
   private async sweepSession(
     sessionId: string,
     agentIdleMs: number | null,
-    release?: () => 0 | null
+    release?: () => 0 | null,
+    onlyAccountKey?: string
   ): Promise<void> {
     const unconfirmed = await this.deps.serialize(sessionId, () =>
-      this.tickUnderSerialize(sessionId, release ? release() : agentIdleMs, null, !!release)
+      this.tickUnderSerialize(
+        sessionId,
+        release ? release() : agentIdleMs,
+        null,
+        !!release,
+        onlyAccountKey
+      )
     )
-    if (!unconfirmed) {
+    if (!unconfirmed || this.deps.isDisposed()) {
       return
     }
     const answer = (await this.deps.confirmIdle(sessionId)) ?? 'idle'
-    if (answer === 'unknown') {
+    if (answer === 'unknown' || this.deps.isDisposed()) {
       return
     }
     await this.deps.serialize(sessionId, async () => {
@@ -154,7 +229,8 @@ export class StructuredAgentSessionIdleSweep {
           sessionId,
           release ? release() : this.idleWindow(),
           unconfirmed,
-          !!release
+          !!release,
+          onlyAccountKey
         )
       } else if (this.deps.sessions.get(sessionId)?.child === unconfirmed) {
         this.deps.sessions.touch(sessionId)
@@ -167,21 +243,40 @@ export class StructuredAgentSessionIdleSweep {
     sessionId: string,
     agentIdleMs: number | null,
     confirmed: RunningChild | null,
-    releasing = false
+    releasing = false,
+    onlyAccountKey?: string
   ): Promise<RunningChild | null> {
     const session = this.deps.sessions.get(sessionId)
     if (!session || this.deps.isDisposed()) {
+      return null
+    }
+    if (onlyAccountKey !== undefined && session.child?.accountKey !== onlyAccountKey) {
       return null
     }
     // Wall-clock idle counts sleep, so it never ends a start its own deadline still times.
     if (session.child?.phase === 'starting' && this.deps.startTimed(sessionId, session.child)) {
       return null
     }
+    // Land provider writes still committing so the work read and snapshot below include them.
+    const unchanged =
+      confirmed && session.child === confirmed && !confirmed.close
+        ? await this.snapshotAfterDrain(sessionId, session, confirmed)
+        : null
+    // Reconcile expired provider holds even under Never or when child-work tracking has no handle.
+    if (
+      session.child &&
+      session.child.phase !== 'starting' &&
+      this.deps.reconcileStaleChildWork?.(sessionId)
+    ) {
+      await this.deps.drainProviderEvidence(sessionId)
+    }
     // Renew owed work every tick to allow a full window for the lead’s post-child wake-up.
     if (
       session.child &&
       session.child.phase !== 'starting' &&
-      (await this.owesWork(sessionId, session))
+      ((!releasing && this.deps.childWorkOpen(sessionId)) ||
+        this.deps.deliveryActive(sessionId) ||
+        (await this.owesWork(sessionId, session)))
     ) {
       this.deps.sessions.touch(sessionId)
       return null
@@ -207,36 +302,48 @@ export class StructuredAgentSessionIdleSweep {
       if (session.child !== confirmed) {
         return session.child
       }
-      await this.deps.stopAgent(sessionId)
+      const evictedBy = releasing ? 'idle-release' : 'idle-sweep'
+      const stillIdle = () =>
+        unchanged?.() === true &&
+        !this.deps.deliveryActive(sessionId) &&
+        !structuredAgentSessionChildHasOpenWork(this.workReads(sessionId), null)
+      await this.deps.stopAgent(sessionId, evictedBy, unchanged ? stillIdle : undefined)
     }
     await this.deps.closeConversation(sessionId)
     return null
   }
 
-  private async queuedOrDelivering(sessionId: string, session: StructuredAgentSessionHostSession) {
-    return (
-      this.deps.deliveryActive(sessionId) ||
-      (await session.journal.reads.input({ kind: 'recoverable-submissions' })).submissions.some(
-        isQueuedAgentJournalSubmission
-      )
-    )
+  private async snapshotAfterDrain(
+    sessionId: string,
+    session: StructuredAgentSessionHostSession,
+    child: RunningChild
+  ): Promise<() => boolean> {
+    await this.deps.drainProviderEvidence(sessionId)
+    return unchangedStructuredAgentSessionChild(session, child)
+  }
+
+  private workReads(sessionId: string): Omit<StructuredAgentSessionChildWorkReads, 'currentWork'> {
+    return {
+      childWorkOpen: () => this.deps.childWorkOpen(sessionId),
+      hasOpenDispatch: () => this.deps.hasOpenDispatch(sessionId),
+      providerHoldsDispatch: () => this.deps.providerHoldsDispatch(sessionId)
+    }
   }
 
   /** Without a child, leftover turns/prompts are history and cannot retain the handle. */
   private async owesWork(
-    sessionId: string,
-    session: StructuredAgentSessionHostSession
+    id: string,
+    session: StructuredAgentSessionHostSession,
+    signal?: AbortSignal,
+    journalOnly = false
   ): Promise<boolean> {
-    return (
-      (await this.queuedOrDelivering(sessionId, session)) ||
-      structuredAgentSessionChildHasOpenWork(
-        {
-          childWorkOpen: () => this.deps.childWorkOpen(sessionId),
-          hasOpenDispatch: () => this.deps.hasOpenDispatch(sessionId),
-          providerHoldsDispatch: () => this.deps.providerHoldsDispatch(sessionId)
-        },
-        await readHostStructuredAgentSessionWork(this.deps, sessionId, { kind: 'child-work' })
-      )
-    )
+    const { submissions } = await session.journal.reads.input({ kind: 'recoverable-submissions' })
+    if (signal?.aborted || submissions.some(isQueuedAgentJournalSubmission)) {
+      return true
+    }
+    const work = await readHostWork(this.deps, id, { kind: 'child-work' }, signal)
+    return journalOnly
+      ? work.activeTurn || work.actionablePrompt
+      : structuredAgentSessionChildHasOpenWork(this.workReads(id), work)
   }
 }

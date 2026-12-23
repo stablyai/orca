@@ -3,6 +3,7 @@ import type { StructuredAgentSessionMutationContext } from '../operations/struct
 import type { AgentSessionTurnContext } from '../operations/structured-agent-session-turns'
 import { contextStructuredAgentSessionCurrentWork } from '../observations/structured-agent-session-current-work'
 import { structuredAgentSessionSendBlock } from '../operations/structured-agent-session-send-preparation'
+import { notePickedSessionLaunchOption } from './structured-agent-session-launch-reset'
 
 /** Reserve under admission; provider work and its readback never hold that lane. */
 export async function confirmIdleStructuredAgentSessionOption(
@@ -12,7 +13,11 @@ export async function confirmIdleStructuredAgentSessionOption(
 ): Promise<void> {
   const { sessionId, fence } = ctx
   const { adapter, store } = context.deps
-  const child = context.sessions.get(sessionId)?.child
+  const session = context.sessions.get(sessionId)
+  if (input.value) {
+    notePickedSessionLaunchOption(session, input.key)
+  }
+  const child = session?.child
   const eligible = async (value: string): Promise<boolean> => {
     const record = store.getRecord(sessionId)
     const work = await contextStructuredAgentSessionCurrentWork(ctx)

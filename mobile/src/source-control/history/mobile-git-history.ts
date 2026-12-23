@@ -1,5 +1,7 @@
 import { translate, type Translate } from '../../i18n/mobile-i18n'
+import { userOpenKey } from '../../query/user-open-intent'
 import { formatCommitTime } from './mobile-commit-time'
+import { formatEventTime } from '../../i18n/event-time-format'
 import type {
   MobileGitHistoryBranchRange,
   MobileGitHistoryItem,
@@ -49,19 +51,23 @@ export type MobileGitHistoryPageRequest = {
   skip: number
 }
 
+/** The key a tap opening Commits (or a route pushed to it) notes for the list's first read (E9). */
+export const gitHistoryOpenKey = (worktreeId: string) => userOpenKey('git-history', worktreeId)
+
 export async function fetchMobileGitHistory(
   client: UnvalidatedRpcRequestPort,
   worktreeId: string,
-  page?: MobileGitHistoryPageRequest
+  page?: MobileGitHistoryPageRequest,
+  /** A user act (opening the list, Refresh, Retry) may start a stopped WSL distro (E9). */
+  wakeWslDistro = false
 ): Promise<MobileGitHistoryResult> {
-  const params = page
-    ? {
-        worktree: `id:${worktreeId}`,
-        limit: MOBILE_GIT_HISTORY_PAGE_SIZE,
-        skip: page.skip,
-        ...(page.baseRef ? { baseRef: page.baseRef, branchOnly: true } : {})
-      }
-    : { worktree: `id:${worktreeId}`, limit: MOBILE_GIT_HISTORY_PAGE_SIZE }
+  const params = {
+    worktree: `id:${worktreeId}`,
+    limit: MOBILE_GIT_HISTORY_PAGE_SIZE,
+    ...(page ? { skip: page.skip } : {}),
+    ...(page?.baseRef ? { baseRef: page.baseRef, branchOnly: true } : {}),
+    ...(wakeWslDistro ? { wakeWslDistro: true } : {})
+  }
   // Transport rejection must escape as its original error object.
   const reply = await gitHistoryRead.request(client, params)
   try {
@@ -197,13 +203,7 @@ export function buildMobileCommitDetail(
             coAuthors: coAuthors.join(', ')
           })
         : author,
-    date:
-      item.timestamp == null
-        ? ''
-        : new Date(item.timestamp).toLocaleString(intlLocale, {
-            dateStyle: 'medium',
-            timeStyle: 'short'
-          })
+    date: item.timestamp == null ? '' : formatEventTime(item.timestamp, intlLocale)
   }
 }
 

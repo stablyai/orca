@@ -1,9 +1,10 @@
+import { setRendererUiLanguage } from '@/i18n/i18n'
 import { acceptedAgentStatuses } from '@/store/slices/agent-status/status-ownership/accepted-agent-statuses'
 import { defineFixture } from '../../component-fixtures/component-fixture'
 import { stubUsageLimitFeed } from '../../component-fixtures/fixture-usage-limit-feed'
 import { publishBots } from '@/lib/bot-catalog-snapshot'
 import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
-import { structuredAgentSessionStatusPaneKey } from '../../../../shared/agent-session/view/structured-agent-session-tab'
+import { chatPaneKey } from '../../../../shared/agent-session/view/structured-agent-session-projection'
 import type { AgentStatusEntry } from '../../../../shared/agent-status/contracts/agent-status-types'
 import type { Bot } from '../../../../shared/bot-types'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
@@ -42,10 +43,16 @@ const longName = {
   name: 'Eng - Release Coordination and Infrastructure Reviewer'
 }
 const owners = [devOpsOn, devOpsOff, longName]
+const resumesBot = {
+  ...longName,
+  id: 'resumes',
+  folderWorkspaceId: 'fw-resumes',
+  chatSessionId: 'chat-resumes'
+}
 const LIMIT_RESET = now + 40 * MIN
 
-const chats: AgentStatusEntry[] = owners.map((owner) => ({
-  paneKey: structuredAgentSessionStatusPaneKey(`chat-${owner.id}`),
+const chats: AgentStatusEntry[] = [...owners, resumesBot].map((owner) => ({
+  paneKey: chatPaneKey(`chat-${owner.id}`),
   worktreeId: folderWorkspaceKey(owner.folderWorkspaceId),
   agentType: 'claude',
   prompt: '',
@@ -109,3 +116,66 @@ export const usageLimitRows = defineFixture({
     </ConfirmationDialogProvider>
   )
 })
+
+function tipFixture(topPad: string, language?: 'de') {
+  return defineFixture({
+    width: 220,
+    store: usageLimitRows.store,
+    setup: () => {
+      publishBots([resumesBot], { threadReplies: false, webhooks: undefined, waits: {} })
+      stubUsageLimitFeed([
+        {
+          sessionId: 'look-resumes',
+          workspaceId: folderWorkspaceKey(resumesBot.folderWorkspaceId),
+          name: 'Look around',
+          resetsAt: now + 2 * 24 * 60 * MIN,
+          auto: true
+        }
+      ])
+    },
+    render: () => (
+      <ConfirmationDialogProvider>
+        <div
+          className={cn(
+            'flex w-[200px] flex-col bg-worktree-sidebar pr-1.5 text-worktree-sidebar-foreground',
+            topPad
+          )}
+        >
+          <BotRow
+            bot={resumesBot}
+            home={makeFolderWorkspace({
+              id: resumesBot.folderWorkspaceId,
+              name: resumesBot.name,
+              folderPath: `/bots/${resumesBot.folder}`
+            })}
+            isActive={false}
+            onOpen={() => {}}
+          />
+        </div>
+      </ConfirmationDialogProvider>
+    ),
+    // Reached by keyboard, as Tab does: the tip opens on focus.
+    interact: async (frame) => {
+      if (language) {
+        await setRendererUiLanguage(language)
+        await new Promise((resolve) => setTimeout(resolve, 300))
+      }
+      const badge = frame.querySelector<HTMLElement>('[role="img"][tabindex="0"]')
+      if (!badge) {
+        throw new Error('Usage-limit badge missing')
+      }
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true }))
+      badge.focus()
+      await new Promise((resolve) => setTimeout(resolve, 300))
+    }
+  })
+}
+
+/** A narrow sidebar: the tip wraps and shifts clear of the sidebar's left edge. */
+export const usageLimitTipNarrow = tipFixture('pt-24')
+
+/** At the window's top edge, as in a short window: the tip flips below the badge. */
+export const usageLimitTipTopEdge = tipFixture('pt-0')
+
+/** German UI: the tip's date follows the app's language, and the longer words wrap. */
+export const usageLimitTipGerman = tipFixture('pt-24', 'de')

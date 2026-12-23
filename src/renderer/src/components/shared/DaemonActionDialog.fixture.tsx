@@ -66,8 +66,23 @@ export const killAllBusy = dialogFixture(api('killAll', { busy: true }))
 
 export const restart = dialogFixture(api('restart'))
 
+export const discoveredDaemon = dialogFixture({
+  ...api('restart'),
+  pending: { adoptedNonce: 'existing' }
+})
+
 export const restartBusy = dialogFixture(api('restart', { busy: true }))
 
 export const restartError = dialogFixture(
   api('restart', { error: 'Couldn’t restart the terminal service.' })
 )
+
+export const relayFailure = dialogFixture({
+  ...api('restart'),
+  pending: { adoptedNonce: 'relay-only', relay: 'review' }
+})
+
+export const relayConfirmation = dialogFixture({
+  ...api('restart'),
+  pending: { adoptedNonce: 'approved-relay', relay: 'confirm' }
+})

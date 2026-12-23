@@ -2,6 +2,7 @@ import { withOrcaClaudeChatEntrypoint } from '../../../../shared/agent-launch/st
 import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
 import {
   assertStructuredAgentResolutionCurrent,
+  resolutionSignal,
   resolveAgainAfterRefreshOnMissingProgram,
   type StructuredAgentCommand,
   type StructuredAgentResolutionOperation
@@ -10,11 +11,16 @@ import {
 // `--version` probe that runs the same binary.
 
 import { withCliRuntimeOnPath } from '../../../../shared/shell/command-resolution/node-cli-command-resolution'
+import { withCliRuntimeOnPathAsync } from '../../../../shared/shell/command-resolution/node-cli-command-async-resolution'
 import { applyClaudeEnvPatch } from '../../../claude-accounts/runtime-auth/environment'
-import { resolveClaudeCommand } from '../../../codex-cli/command'
+import { resolveClaudeCommandAsync } from '../../../codex-cli/command'
 import { withoutInheritedClaudeConfigDir } from './claude-config-dir-pin'
 import { stripInheritedAgentSessionEnv } from '../../../../shared/agent-launch/startup/parent-agent-session-env'
 import { overlayEnvironmentVariables } from '../../../../shared/shell/launch/environment-overlay'
+import {
+  inheritWindowsDiscoveryPath,
+  readWindowsDiscoveryPath
+} from '../../../pty/environment/windows-app-path'
 
 function cloneDefinedEnv(env: NodeJS.ProcessEnv | Record<string, string>): Record<string, string> {
   const next: Record<string, string> = {}
@@ -32,7 +38,8 @@ export type ClaudeEnvDeps = {
   resolveCommand?: (options?: {
     pathEnv?: string | null
     homePath?: string
-  }) => StructuredAgentCommand
+    signal?: AbortSignal
+  }) => Promise<StructuredAgentCommand> | StructuredAgentCommand
   /** Refresh once after command lookup misses; absent disables retry. */
   refreshEnvironmentAfterMiss?: (askedAt: number) => Promise<void>
   /** Cwd used to resolve relative PATH entries; defaults to Orca's cwd. */
@@ -55,38 +62,42 @@ export function resolveClaudeChildEnvSources(deps: ClaudeEnvDeps): Promise<Claud
     () => readClaudeChildEnvSources(deps),
     deps.refreshEnvironmentAfterMiss,
     {
-      env: ({ inheritedEnv, overlay }) =>
-        overlayEnvironmentVariables(inheritedEnv, overlay, process.platform),
+      env: ({ inheritedEnv, overlay }) => {
+        const effective = overlayEnvironmentVariables(inheritedEnv, overlay, process.platform)
+        inheritWindowsDiscoveryPath(inheritedEnv, effective)
+        return effective
+      },
       cwd: deps.resolveWorkingDirectory,
-      signal: deps.signal
+      signal: resolutionSignal(deps.signal, deps.operation)
     },
     deps.operation
   )
 }
 
 async function readClaudeChildEnvSources(deps: ClaudeEnvDeps): Promise<ClaudeChildEnvSources> {
+  const signal = resolutionSignal(deps.signal, deps.operation)
   assertStructuredAgentResolutionCurrent(deps.operation)
-  const configured = await waitForPromiseWithSignal(
-    Promise.resolve(deps.resolveEnv?.()),
-    deps.signal
-  )
+  const configured = await waitForPromiseWithSignal(Promise.resolve(deps.resolveEnv?.()), signal)
   const overlay = configured
     ? overlayEnvironmentVariables({}, cloneDefinedEnv(configured), process.platform)
     : undefined
   assertStructuredAgentResolutionCurrent(deps.operation)
   const inheritedEnv = deps.resolveInheritedEnv
-    ? await waitForPromiseWithSignal(deps.resolveInheritedEnv(), deps.signal)
+    ? await waitForPromiseWithSignal(deps.resolveInheritedEnv(), signal)
     : cloneDefinedEnv(process.env)
   assertStructuredAgentResolutionCurrent(deps.operation)
-  deps.signal?.throwIfAborted()
+  signal?.throwIfAborted()
   const effectiveEnv = overlayEnvironmentVariables(inheritedEnv, overlay, process.platform)
+  inheritWindowsDiscoveryPath(inheritedEnv, effectiveEnv)
   const options = {
-    pathEnv: effectiveEnv.PATH ?? effectiveEnv.Path ?? null,
-    homePath: effectiveEnv.HOME ?? effectiveEnv.USERPROFILE
+    pathEnv:
+      readWindowsDiscoveryPath(effectiveEnv) ?? effectiveEnv.PATH ?? effectiveEnv.Path ?? null,
+    homePath: effectiveEnv.HOME ?? effectiveEnv.USERPROFILE,
+    ...(signal ? { signal } : {})
   }
   const invocation = deps.resolveCommand
-    ? deps.resolveCommand(options)
-    : { command: resolveClaudeCommand(options), prefixArgs: [] }
+    ? await waitForPromiseWithSignal(Promise.resolve(deps.resolveCommand(options)), signal)
+    : { command: await resolveClaudeCommandAsync(options), prefixArgs: [] }
   return { ...invocation, overlay: overlay ? cloneDefinedEnv(overlay) : undefined, inheritedEnv }
 }
 
@@ -105,11 +116,42 @@ export function claudeChildEnv(
     : env
 }
 
+/** Async counterpart to claudeChildEnv, keeping runtime PATH pairing off the main thread. */
+export async function claudeChildEnvAsync(
+  sources: ClaudeChildEnvSources,
+  decorateEnv: (env: Record<string, string>) => Record<string, string> = (env) => env,
+  { runtimeOnPath = true, signal }: { runtimeOnPath?: boolean; signal?: AbortSignal } = {}
+): Promise<Record<string, string>> {
+  const inherited = withoutInheritedClaudeConfigDir(sources.inheritedEnv, process.platform)
+  stripInheritedAgentSessionEnv(inherited)
+  const env = decorateEnv(overlayEnvironmentVariables(inherited, sources.overlay, process.platform))
+  return runtimeOnPath
+    ? withCliRuntimeOnPathAsync(sources.command, env, {
+        platform: process.platform,
+        ...(signal ? { signal } : {})
+      })
+    : env
+}
+
 // Version probes need the launch runtime and PATH, without auth credentials.
 export function claudeProbeEnv(sources: ClaudeChildEnvSources): Record<string, string> {
   return withOrcaClaudeChatEntrypoint(
     applyClaudeEnvPatch(
       claudeChildEnv(sources),
+      {},
+      { stripAuthEnv: true, platform: process.platform }
+    ),
+    process.platform
+  )
+}
+
+/** Async counterpart to claudeProbeEnv, keeping runtime PATH pairing off the main thread. */
+export async function claudeProbeEnvAsync(
+  sources: ClaudeChildEnvSources
+): Promise<Record<string, string>> {
+  return withOrcaClaudeChatEntrypoint(
+    applyClaudeEnvPatch(
+      await claudeChildEnvAsync(sources),
       {},
       { stripAuthEnv: true, platform: process.platform }
     ),

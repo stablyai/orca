@@ -30,7 +30,7 @@ function handlers(): Map<string, () => boolean> {
     activeWorktreeId: s.activeWorktreeId,
     actions: { toggleSidebar: () => useAppStore.getState().toggleSidebar() },
     creationLayoutActive: false,
-    floatingTerminalEnabled: false,
+    floatingWorkspaceShortcutsActive: false,
     floatingTerminalOpen: false,
     floatingVisibleTabCount: 0,
     keybindings: s.keybindings,
@@ -47,6 +47,7 @@ function setUp(railOn: boolean, sidebarOpen: boolean): void {
   useAppStore.setState({
     settings: {
       ...(initial.settings ?? getDefaultSettings('/fixture-home')),
+      skillsPageAvailable: true,
       experimentalAppRail: railOn
     },
     activeView: 'terminal',

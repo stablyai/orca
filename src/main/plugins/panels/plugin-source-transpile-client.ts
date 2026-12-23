@@ -15,6 +15,8 @@ import type {
 export const PLUGIN_SOURCE_MODULE_BUDGET_MS = 2_000
 /** A new worker not ready after this is terminated, so one that never comes up still fails. */
 const WORKER_BOOT_BUDGET_MS = 10_000
+/** Retire the warm transpiler isolate after idle so one-shot plugin loads do not pin a V8 isolate. */
+const WORKER_IDLE_TEARDOWN_MS = 60_000
 
 export type PluginSourceTranspile = (
   relativePath: string,
@@ -43,17 +45,49 @@ function defaultWorkerFactory(): PluginSourceTranspileWorker {
  * budget starts once the worker reports ready, so cold start does not count against a file.
  */
 export function createPluginSourceTranspileClient(
-  options: { createWorker?: () => PluginSourceTranspileWorker; budgetMs?: number } = {}
+  options: {
+    createWorker?: () => PluginSourceTranspileWorker
+    budgetMs?: number
+    idleTeardownMs?: number
+  } = {}
 ): PluginSourceTranspile {
   const createWorker = options.createWorker ?? defaultWorkerFactory
   const budgetMs = options.budgetMs ?? PLUGIN_SOURCE_MODULE_BUDGET_MS
+  const idleTeardownMs = options.idleTeardownMs ?? WORKER_IDLE_TEARDOWN_MS
   let worker: PluginSourceTranspileWorker | null = null
   let workerReady = false
   let nextId = 0
+  let pendingCount = 0
+  let idleTimer: ReturnType<typeof setTimeout> | null = null
   let queue: Promise<unknown> = Promise.resolve()
+
+  const clearIdleTimer = (): void => {
+    if (idleTimer !== null) {
+      clearTimeout(idleTimer)
+      idleTimer = null
+    }
+  }
+
+  const scheduleIdleTeardown = (): void => {
+    clearIdleTimer()
+    if (!worker || pendingCount > 0 || idleTeardownMs <= 0) {
+      return
+    }
+    idleTimer = setTimeout(() => {
+      idleTimer = null
+      if (worker && pendingCount === 0) {
+        const stale = worker
+        worker = null
+        workerReady = false
+        void stale.terminate()
+      }
+    }, idleTeardownMs)
+    idleTimer.unref?.()
+  }
 
   const runOne = (request: PluginSourceTranspileRequest): Promise<PluginSourceTranspiled> =>
     new Promise((resolve) => {
+      clearIdleTimer()
       let active: PluginSourceTranspileWorker
       try {
         if (!worker) {
@@ -74,6 +108,7 @@ export function createPluginSourceTranspileClient(
         active.off('exit', onFailure)
         if (discardWorker && worker === active) {
           worker = null
+          workerReady = false
           void active.terminate()
         }
         resolve(result)
@@ -117,7 +152,16 @@ export function createPluginSourceTranspileClient(
 
   return (relativePath, source) => {
     const request = { id: (nextId += 1), relativePath, source }
-    const result = queue.then(() => runOne(request))
+    pendingCount += 1
+    clearIdleTimer()
+    const result = queue
+      .then(() => runOne(request))
+      .finally(() => {
+        pendingCount -= 1
+        if (pendingCount === 0) {
+          scheduleIdleTeardown()
+        }
+      })
     queue = result
     return result
   }

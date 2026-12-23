@@ -201,11 +201,12 @@ describe('fold: chats that claim a workspace id two physical workspaces share', 
   })
 
   it('takes no evidence from a worker past the shown finished page', () => {
-    // B's remote run is its oldest of three: past the two finished rows the read shows.
+    // B's remote run is its oldest of four: past the two finished rows the read shows.
     const tree = withHiddenB([
       { id: 'b1', chatId: 'chat-b', worktreeId: 'w', at: DAYS_AGO_5, hostEnvironmentId: 'env-r' },
       { id: 'b2', chatId: 'chat-b', worktreeId: 'x', at: DAYS_AGO_4 },
-      { id: 'b3', chatId: 'chat-b', worktreeId: 'y', at: DAYS_AGO_4 }
+      { id: 'b3', chatId: 'chat-b', worktreeId: 'y', at: DAYS_AGO_4 },
+      { id: 'b4', chatId: 'chat-b', worktreeId: 'z', at: DAYS_AGO_4 }
     ])
     expect(tree.chats.find((chat) => chat.chatId === 'chat-b')!.finished).toHaveLength(2)
     const result = sidebar(tree, [{ id: 'w', host: 'local' }])

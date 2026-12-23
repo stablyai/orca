@@ -26,6 +26,7 @@ export const AutomationBotTarget = lazyZodSchema(() => {
       z.literal('chat'),
       z.literal('none'),
       z.literal('thread'),
+      z.literal('owner'),
       // An id or key, or a link or #name the host looks up; ref and label as the host saved them.
       z.object({ channel: requiredString('Missing channel'), ...ResultPlaceRef }),
       z.object({ linearIssue: requiredString('Missing Linear issue'), ...ResultPlaceRef })
@@ -48,6 +49,8 @@ const createEventTriggerFields = () => ({
   subject: FilterText.optional(),
   // People by id, or a name the host looks up; absent means anyone.
   from: z.array(FilterText).optional(),
+  // People by id, or a name the host looks up; never these people's events.
+  exceptFrom: z.array(FilterText).optional(),
   onOwnerMessage: z.literal(true).optional(),
   // The owner's own events too; the store keeps it to github.pr_opened.
   fromOwner: z.literal(true).optional()
@@ -77,7 +80,9 @@ export const AutomationEventTriggers = lazyZodSchema(() => {
           .object({
             ...EventTriggerFields,
             source: z.literal('linear'),
-            event: z.enum(AUTOMATION_EVENT_KINDS.linear)
+            event: z.enum(AUTOMATION_EVENT_KINDS.linear),
+            // Linear projects by name, id or ref; absent listens in every project.
+            project: z.array(FilterText).optional()
           })
           .strict(),
         // Checked on this host only; the store checks sizes and minutes.

@@ -28,6 +28,7 @@ export function validateProfileStateDomainTransaction(
     !Array.isArray(transaction.replacements) ||
     (transaction.replacements.length === 0 &&
       transaction.automationRunsAfter === undefined &&
+      transaction.automationRunsPatch === undefined &&
       !transaction.patches?.length)
   ) {
     throw new Error('Profile state domain transaction requires at least one replacement')
@@ -40,7 +41,17 @@ export function validateProfileStateDomainTransaction(
     }
     domains.add(replacement.domain)
   }
-  if (transaction.automationRunsAfter !== undefined && domains.has('automationRuns')) {
+  if (
+    transaction.automationRunsAfter !== undefined &&
+    transaction.automationRunsPatch !== undefined
+  ) {
+    throw new Error('Profile state transaction cannot combine automationRuns delta and patch')
+  }
+  if (
+    (transaction.automationRunsAfter !== undefined ||
+      transaction.automationRunsPatch !== undefined) &&
+    domains.has('automationRuns')
+  ) {
     throw new Error('Profile state automationRuns delta repeats domain: automationRuns')
   }
 }

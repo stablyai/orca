@@ -37,13 +37,21 @@ function searchableMessage(
   const sessions = formatSessionCount(status.filesIndexed, intlLocale)
   if (status.messagesIndexed === undefined) {
     return t('sessionHistory.status.searchableSessions', '{{sessions}} sessions searchable', {
-      sessions
+      count: status.filesIndexed,
+      sessions,
+      defaultValue_one: '{{sessions}} session searchable'
     })
   }
+  const messages = formatMessageCount(status.messagesIndexed, intlLocale)
   return t(
     'sessionHistory.status.searchable',
     '{{sessions}} sessions · {{messages}} messages searchable',
-    { sessions, messages: formatMessageCount(status.messagesIndexed, intlLocale) }
+    {
+      count: status.filesIndexed,
+      sessions,
+      messages,
+      defaultValue_one: '{{sessions}} session · {{messages}} messages searchable'
+    }
   )
 }
 
@@ -100,15 +108,21 @@ export function sessionSearchStatusDetails(
     lines.push(
       t(
         'sessionHistory.status.unreadable',
-        '{{failed}} sessions could not be read and will be retried.',
-        { failed: status.filesFailed }
+        '{{count}} sessions could not be read and will be retried.',
+        {
+          count: status.filesFailed,
+          failed: status.filesFailed,
+          defaultValue_one: '{{count}} session could not be read and will be retried.'
+        }
       )
     )
   }
   if (status.degradedRoots.length > 0) {
     lines.push(
-      t('sessionHistory.status.roots', '{{roots}} session folders could not be checked.', {
-        roots: status.degradedRoots.length
+      t('sessionHistory.status.roots', '{{count}} session folders could not be checked.', {
+        count: status.degradedRoots.length,
+        roots: status.degradedRoots.length,
+        defaultValue_one: '{{count}} session folder could not be checked.'
       })
     )
   }

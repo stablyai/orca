@@ -57,3 +57,16 @@ valid:
 invalid:
   - "vi.doMock('./git', async () => ({ ...(await vi.importActual<typeof Git>('./git')) }))"
   - "it('creates', async () => { const actual = await vi.importActual<typeof Git>('./git') })"
+---
+id: test-no-byte-wise-buffer-equal
+valid:
+  - expect(readFileSync(path).equals(before)).toBe(true)
+  - "expect(readFileSync(path, 'utf8')).toEqual('hello')"
+  - "expect(await readFile(path, 'utf8')).toEqual(text)"
+  - expect(JSON.parse(readFileSync(path))).toEqual({})
+  - expect(readFileSync(path)).toHaveLength(4)
+invalid:
+  - expect(readFileSync(path)).toEqual(before)
+  - expect(await readFile(result.path)).toEqual(bytes)
+  - expect(fs.readFileSync(join(dir, 'a.bin'))).toStrictEqual(expected)
+  - expect(stored).toEqual(readFileSync(path))
