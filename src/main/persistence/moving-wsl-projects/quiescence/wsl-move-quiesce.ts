@@ -9,6 +9,7 @@ import type {
 } from '../terminal-state/wsl-move-restore-hints'
 import {
   assessWslMoveTerminals,
+  wslMoveChatBlockers,
   type WslMoveGateBlocker,
   type WslMoveGateInputs
 } from './wsl-move-terminal-gate'
@@ -20,7 +21,12 @@ export type WslMoveQuiesceScope = {
   panes: readonly WslMoveRestoreHintPane[]
 }
 
-export type WslMoveSleepResult = { failedWorktreeIds: string[]; pauseReason?: WslMovePauseReason }
+export type WslMoveSleepResult = {
+  failedWorktreeIds: string[]
+  pauseReason?: WslMovePauseReason
+  /** Chats paused though nothing proved their agent gone, for telemetry's count. */
+  unprovenChatIds?: string[]
+}
 
 export type WslMoveQuiesceDeps = {
   gateInputs: () => Promise<WslMoveGateInputs>
@@ -68,6 +74,17 @@ export async function sleepUntilPaused(
       SLEEP_RETRY_MS * attempt
     )
   }
+}
+
+/** The chats that kept a pause from finishing because they started work after the gate passed. */
+export async function chatsBlockingWslMovePause(
+  slept: WslMoveSleepResult,
+  gateInputs: () => Promise<WslMoveGateInputs>
+): Promise<WslMoveGateBlocker[]> {
+  if (slept.pauseReason !== 'chat_running' && slept.pauseReason !== 'chat_unverifiable') {
+    return []
+  }
+  return wslMoveChatBlockers((await gateInputs()).chats)
 }
 
 export type WslMoveQuiesceRefusalReason =
@@ -178,6 +195,10 @@ async function quiesceUnderLock(
   try {
     const slept = await sleepUntilPaused(deps, scope.workspaceIds)
     if (slept.failedWorktreeIds.length > 0) {
+      const blockers = await chatsBlockingWslMovePause(slept, deps.gateInputs)
+      if (blockers.length > 0) {
+        return refuse({ reason: 'terminals-blocked', blockers })
+      }
       return refuse({ reason: 'sleep-failed', ...slept })
     }
   } catch (error) {

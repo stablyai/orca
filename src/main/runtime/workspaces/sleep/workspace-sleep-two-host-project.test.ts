@@ -29,7 +29,7 @@ async function pauseRemovedWorkspace(chats: AgentSessionWorkspaceSleepResult) {
   // The queue a build with `ORCA_SIDEBAR_INPUTS=main` has.
   Object.assign(runtime, { workspaceLifecycle: new WorkspaceLifecycleQueue() })
   vi.spyOn(runtime, 'ensureStructuredAgentSessionHost').mockResolvedValue(undefined)
-  const sleepWorkspace = vi.fn(async () => chats)
+  const sleepWorkspace = vi.fn(async (..._args: unknown[]) => chats)
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Sleep calls only this.
   setStructuredAgentSessionHost({ sleepWorkspace } as unknown as StructuredAgentSessionHost)
   const worktreeId = `twin::${join(root, 'gone')}`
@@ -51,19 +51,23 @@ async function pauseRemovedWorkspace(chats: AgentSessionWorkspaceSleepResult) {
     refreshTerminals: async () => true,
     hasLiveTerminal: () => false
   })
-  expect(sleepWorkspace).toHaveBeenCalledTimes(1)
+  // As a move, so a chat an earlier run left without proof may pause.
+  expect(sleepWorkspace.mock.calls).toEqual([[worktreeId, false, undefined, undefined, true]])
   return { worktreeId, result }
 }
 
 it('a move skips it once its chats were stopped here', async () => {
-  const { result } = await pauseRemovedWorkspace({ stoppedSessionIds: [] })
-  expect(result).toEqual({ failedWorktreeIds: [] })
+  const { result } = await pauseRemovedWorkspace({
+    stoppedSessionIds: ['left'],
+    unprovenSessionIds: ['left']
+  })
+  expect(result).toEqual({ failedWorktreeIds: [], unprovenChatIds: ['left'] })
 })
 
 it('a move refuses it when a chat here did not stop', async () => {
   const { worktreeId, result } = await pauseRemovedWorkspace({
     stoppedSessionIds: [],
-    failures: [{ sessionId: 'chat', reason: 'stop-unverifiable' }]
+    failures: [{ sessionId: 'chat', reason: 'stop-unverifiable', moveRefusal: 'chat_running' }]
   })
-  expect(result).toEqual({ failedWorktreeIds: [worktreeId], pauseReason: 'chat_unproven' })
+  expect(result).toEqual({ failedWorktreeIds: [worktreeId], pauseReason: 'chat_running' })
 })

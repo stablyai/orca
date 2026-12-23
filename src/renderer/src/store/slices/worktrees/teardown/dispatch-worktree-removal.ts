@@ -48,16 +48,24 @@ export async function dispatchWorktreeRemoval(args: {
     reply = await requestWorktreeRemoval(args, receiptId)
   } catch (error) {
     const lost = isWorktreeRemovalReplyLost(error)
-    if (!lost && (args.target.kind === 'local' || error instanceof RuntimeRpcCallError)) {
-      args.onRefused?.()
-    }
     if (error instanceof RuntimeRpcCallError) {
-      const refusal = readStructuredSessionTeardownRefusal(error.response.error.data)
+      const data = error.response.error.data
+      const refusal = readStructuredSessionTeardownRefusal(data)
+      const retired =
+        data &&
+        typeof data === 'object' &&
+        'branchCleanupRetired' in data &&
+        data.branchCleanupRetired === true
+      if (!retired && (!lost || refusal)) {
+        args.onRefused?.()
+      }
       if (refusal) {
         throw new StructuredSessionTeardownRefusedError(error.message, refusal.observation, {
           cause: error
         })
       }
+    } else if (!lost && args.target.kind === 'local') {
+      args.onRefused?.()
     }
     if (args.options?.mode === 'forget-local' || !lost) {
       throw error

@@ -405,6 +405,16 @@
     },
     "threadsSplit": {
       "resize": "Resize threads"
+    },
+    "hoverCard": {
+      "pullRequest": "Pull request {{reference}}",
+      "mergeRequest": "Merge request {{reference}}",
+      "issue": "Issue {{reference}}",
+      "startedByAutomation": "Started by an automation",
+      "startedBy": "Started by {{name}}",
+      "madeWithCli": "Made with the Orca CLI",
+      "stopPort": "Stop",
+      "stopNamedPort": "Stop {{name}}"
     }
   },
   "app": {
@@ -1339,7 +1349,7 @@
         "textSize": "Text size",
         "textSizeDescription": "Applies to messages, activity and input. Adjust in chat with {{increase}} or {{decrease}}.",
         "codeTextSize": "Code text size",
-        "codeTextSizeDescription": "Code blocks, inline code, commands and tool output.",
+        "codeTextSizeDescription": "Code blocks, commands and tool output.",
         "lineHeight": "Line height",
         "lineHeightDescription": "Line spacing for message paragraphs and lists.",
         "lineHeightKeywordLineHeight": "line height",
@@ -2300,7 +2310,7 @@
           "urlPlaceholder": "https://example.com/mcp",
           "transport": "Streamable HTTP · localhost means this bot’s computer.",
           "headers": "Headers",
-          "authHint": "If the server needs browser sign-in, Sign in appears after its native check.",
+          "authHint": "If browser sign-in is required, “Sign in” appears after Orca checks the server.",
           "executable": "Executable",
           "commandPlaceholder": "npx",
           "args": "Arguments",
@@ -2320,7 +2330,7 @@
           "disclosure": "Edit details",
           "nameTaken": "A tool named {{name}} already exists. Choose another name.",
           "useName": "Use {{name}}",
-          "commandWarning": "The command runs in this bot’s home folder on this computer. Adding or saving can start it during the native check. Only add software you trust.",
+          "commandWarning": "The command runs in this bot’s home folder on this computer. Orca may also run it to test the tool when you add or save it. Only add software you trust.",
           "cancel": "Cancel",
           "saving": "Saving…",
           "save": "Save changes",
@@ -2339,7 +2349,7 @@
           "unconfirmed": "Not confirmed",
           "checkAgain": "Check again",
           "executionContextOnHost": "{{agent}} · {{host}}",
-          "commandWarningOnHost": "The command runs in this bot’s home folder on {{host}}. Adding or saving can start it during the native check. Only add software you trust.",
+          "commandWarningOnHost": "The command runs in this bot’s home folder on {{host}}. Orca may also run it to test the tool when you add or save it. Only add software you trust.",
           "hideValue": "Hide value",
           "showValue": "Show value"
         },
@@ -14559,11 +14569,6 @@
           }
         },
         "WorkspaceDirectorySetting": {
-          "1a2b3c4d5e": "Client default",
-          "2b3c4d5e6f": "Apply to",
-          "3c4d5e6f7a": "Overrides client default",
-          "4d5e6f7a8b": "Inherits the client default",
-          "5e6f7a8b9c": "Reset",
           "6f7a8b9cad": "Use a relative path like .orca/worktrees per project or an absolute path for a shared folder."
         },
         "agent-awake-copy": {
@@ -14709,8 +14714,6 @@
           "projectOnThisHost": "Project on this host",
           "repositorySourceControlAi": "This project inherits Source Control AI defaults from this device until you override them.",
           "agentLaunchDefaults": "The selected host saves agent defaults, commands, arguments and launch variables.",
-          "hostOverride": "Host override",
-          "workspaceDirectory": "The client default is inherited until a host needs its own worktree directory.",
           "providerHost": "Provider host",
           "providerAccounts": "The host that manages each integration stores its credentials and checks its accounts.",
           "hostCollectionProjectScopes": "Command scope",
@@ -29563,6 +29566,10 @@
       "done": "Done"
     },
     "blocker": {
+      "chatWorking": "A chat is working or waiting for an answer",
+      "chatWorkingNamed": "Chats working or waiting for an answer: {{names}}",
+      "chatUnverifiable": "Orca cannot check a chat right now",
+      "chatUnverifiableNamed": "Orca cannot check these chats right now: {{names}}",
       "agentWorkingOne": "An agent is working or waiting for an answer",
       "agentWorkingMany": "{{n}} agents are working or waiting for an answer",
       "processRunningOne": "A terminal is running a program",
@@ -29579,6 +29586,7 @@
       "scrollbackTooLargeMany": "{{n}} terminals have too much output history to move"
     },
     "blockerHint": {
+      "chatWorking": "Let it finish, or stop it in the chat, then check again.",
       "agentWorking": "Let it finish, or stop it in its terminal, then check again.",
       "processRunning": "Stop the program (for example a dev server or editor), then check again.",
       "agentNotResumable": "Exit the agent in its terminal, then check again.",
@@ -29602,6 +29610,8 @@
       "title": "Reload to finish the move"
     },
     "orchestrator": {
+      "chatNotOpened": "Orca could not open that chat. Check again to refresh.",
+      "showChat": "Show chat",
       "showTerminal": "Show terminal",
       "moveAgain": "Move again",
       "move": "Move",
@@ -30267,6 +30277,7 @@
     "leaveDefault": "WSL can't be selected again; you can add projects on their WSL host instead. Projects that use the default also leave WSL."
   },
   "wslDriveUnc": {
+    "chatsBusy": "Some chats in this project are working. Let them finish or stop them, then try again.",
     "label": "Location",
     "description": "Orca opens this project through WSL. Open it at {{drivePath}} instead: Git runs on Windows, which is much faster here, and terminals and agents stay in {{distro}}.",
     "convert": "Open at {{drivePath}}",
@@ -31597,7 +31608,6 @@
       "hideBotWorkspaces": "Hide bot workspaces",
       "hideBotWorkspacesAria": "List a bot's workspaces, made or taken over, only under the bot, not in their project",
       "madeBy": "Made by {{name}}",
-      "botHeader": "Bot",
       "moveToProject": "Move to Project",
       "heading": "Workspaces · {{total}}"
     },

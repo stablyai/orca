@@ -69,6 +69,7 @@ export function createForceDeletePreservedBranch(
         const current = preservedBranchRuntimeTargetByScope.get(retainedKey)
         if (
           current !== retainedTarget ||
+          current?.suspensions ||
           (current &&
             (current.cleanup.branchName !== branchName ||
               current.cleanup.expectedHead !== expectedHead)) ||
@@ -95,6 +96,12 @@ export function createForceDeletePreservedBranch(
       const request: Partial<PreservedBranchRequest> =
         typeof retained === 'function' ? retained() : { target: retained }
       const { target: saved, expectedEnvironmentRuntimeId, selectorRuntimeId } = request
+      if (selectorRuntimeId && !retainedTarget?.cleanupId) {
+        throw new PreservedBranchRendererRefusal(
+          'cleanup_not_pending',
+          notPendingMessage(branchName)
+        )
+      }
       const target = saved ?? runtimeTargetForWorkspaceOwner(get(), { workspaceId: worktreeId })
       if (!target) {
         throw new Error(ambiguousWorkspaceOwnerMessage(get(), worktreeId))

@@ -9,6 +9,9 @@ import type { ExecutionHostId } from '../../../shared/execution-host/execution-h
 import type { RuntimeStore } from '../construction/runtime-store-contract'
 import type { PreservedBranchCleanupTarget } from './runtime-preserved-branch-force-delete'
 
+// Keep the original error and its structured refusal through the RPC dispatcher.
+export const retiredBranchCleanupErrors = new WeakSet<Error>()
+
 export class RuntimePreservedBranchCleanup {
   private readonly targets = new Map<string, PreservedBranchCleanupTarget>()
 
@@ -62,25 +65,25 @@ export class RuntimePreservedBranchCleanup {
       retire: () => {
         retireOnRelease = true
       },
-      verifyAfterRefusal: async (
-        checkout: GitWorktreeInfo,
-        read: () => Promise<{ registeredWorktrees: GitWorktreeInfo[] }>
-      ) => {
-        if (this.targets.get(key) !== target) {
-          return
-        }
-        // A failed hook can still have removed the checkout.
-        const rows = await read().then(
-          (result) => result.registeredWorktrees,
-          () => []
-        )
-        retireOnRelease = !rows.some(
-          (row) =>
-            row.path === checkout.path &&
-            row.branch === checkout.branch &&
-            row.head === checkout.head
-        )
-      },
+      onRefusal:
+        (checkout: GitWorktreeInfo, read: () => Promise<GitWorktreeInfo[]>) =>
+        async (error: unknown): Promise<never> => {
+          // A failed hook or stale registration cleanup can still have removed the checkout.
+          if (this.targets.get(key) === target) {
+            const rows = await read().catch(() => [])
+            retireOnRelease = !rows.some(
+              (row) =>
+                !row.prunable &&
+                row.path === checkout.path &&
+                row.branch === checkout.branch &&
+                row.head === checkout.head
+            )
+          }
+          if (error instanceof Error && (retireOnRelease || this.targets.get(key) !== target)) {
+            retiredBranchCleanupErrors.add(error)
+          }
+          throw error
+        },
       release: () => {
         if (retireOnRelease && this.targets.get(key) === target) {
           this.targets.delete(key)

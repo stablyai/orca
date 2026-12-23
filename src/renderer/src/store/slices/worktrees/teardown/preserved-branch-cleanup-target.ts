@@ -62,16 +62,31 @@ export const preservedBranchRuntimeTargetByScope = new Map<
     cleanup: PreservedBranchCleanup
     target: PreservedBranchTarget
     cleanupId?: string
+    suspensions?: number
   }
 >()
 
-export function suspendPreservedBranchCleanup(scope: string, owns: () => boolean): () => void {
+export function suspendPreservedBranchCleanup(scope: string) {
   const previous = preservedBranchRuntimeTargetByScope.get(scope)
-  preservedBranchRuntimeTargetByScope.delete(scope)
-  // Only a definite refusal can restore the earlier confirmation.
-  return () => {
-    if (previous && owns() && !preservedBranchRuntimeTargetByScope.has(scope)) {
-      preservedBranchRuntimeTargetByScope.set(scope, previous)
+  if (!previous) {
+    return undefined
+  }
+  previous.suspensions = (previous.suspensions ?? 0) + 1
+  let refused = false
+  return {
+    refuse: () => {
+      refused = true
+    },
+    release: () => {
+      if (preservedBranchRuntimeTargetByScope.get(scope) !== previous) {
+        return
+      }
+      // Only a definite refusal from every overlapping attempt leaves the confirmation active.
+      if (refused) {
+        previous.suspensions = (previous.suspensions ?? 1) - 1
+      } else {
+        preservedBranchRuntimeTargetByScope.delete(scope)
+      }
     }
   }
 }

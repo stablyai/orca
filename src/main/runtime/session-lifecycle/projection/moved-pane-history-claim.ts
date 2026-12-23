@@ -25,8 +25,8 @@ export type MovedPaneHistoryClaimResult = {
 
 /**
  * Installs any unbound parked leaves of `tab.parentTabId` and resolves the pane's restore session
- * id (preserving `storedSessionId` when already bound). Fails hard on parked-install hazards so
- * the caller refuses the bind and preserves parked records for retry.
+ * id (preserving `storedSessionId` when already bound). Fails hard on parked-install hazards, except
+ * a split sibling's, so the caller refuses the bind and preserves parked records for retry.
  */
 export async function claimMovedPaneHistorySession(input: {
   worktreeId: string
@@ -55,6 +55,7 @@ export async function claimMovedPaneHistorySession(input: {
     historyRoot,
     worktreeId: input.worktreeId,
     tabId: input.tab.parentTabId,
+    leafId: input.tab.leafId,
     session: input.session,
     resolveLocalCwd: async () => {
       const scope = await getScope()

@@ -61,11 +61,11 @@ export abstract class OrcaRuntimeWithRemoveManagedWorktree extends RuntimeWorksp
     const removalPolicy = { force, allowUnverifiedPtyStop }
     const allowFailedArchiveHook = options.allowFailedArchiveHook ?? false
     const store = this.requireStore()
-    const cleanupHostId = parseExecutionHostId(options.hostId)?.id
+    const requestedHostId = parseExecutionHostId(options.hostId)?.id
     const removalTarget =
       options.resolvedTarget ??
-      (await this.resolveWorktreeRemovalTarget(worktreeSelector, cleanupHostId))
-    const targetHostId = worktreeRemovalTargetHost(removalTarget, cleanupHostId)
+      (await this.resolveWorktreeRemovalTarget(worktreeSelector, requestedHostId))
+    const targetHostId = worktreeRemovalTargetHost(removalTarget, requestedHostId)
     const [mods, { removeOrphanOrFolderWorktree }, { removeRuntimeRegisteredLocalWorktree }] =
       await Promise.all([
         import('./workspace-removal-modules'),
@@ -76,8 +76,9 @@ export abstract class OrcaRuntimeWithRemoveManagedWorktree extends RuntimeWorksp
     const repoOwner =
       removalTarget.owner ??
       mods.resolveWorktreeRemovalRepoOwner(store, removalTarget.repoId, targetHostId)
-    const fenceHostId =
-      repoOwner.kind === 'resolved' ? getRepoExecutionHostId(repoOwner.repo) : targetHostId
+    const repo = repoOwner.kind === 'resolved' ? repoOwner.repo : undefined
+    const fenceHostId = repo ? getRepoExecutionHostId(repo) : targetHostId
+    const cleanupHostId = requestedHostId ?? (repo && fenceHostId)
     if (isWslMoveSourceHost(fenceHostId)) {
       assertWslMoveWorkspaceWritable(store, removalTarget.id)
     }
@@ -114,18 +115,16 @@ export abstract class OrcaRuntimeWithRemoveManagedWorktree extends RuntimeWorksp
         }
         await cleanup?.drained
         mods.assertRuntimeWorktreeRemovalRepoUnchanged(store, removalTarget)
-        const repo = repoOwner.kind === 'resolved' ? repoOwner.repo : undefined
-        const removalHostId = repo ? (cleanupHostId ?? getRepoExecutionHostId(repo)) : cleanupHostId
-        this.assertNoLiveChildWorker(removalTarget.id, removalHostId)
+        this.assertNoLiveChildWorker(removalTarget.id, cleanupHostId)
         const purgeRemovedWorktree = (): Promise<void> =>
-          this.purgeRemovedWorktree(store, removalTarget.id, removalTarget.repoId, removalHostId)
+          this.purgeRemovedWorktree(store, removalTarget.id, removalTarget.repoId, cleanupHostId)
         const stopPtys = this.removalPtyStop(removalTarget.id, options)
         const orphanOrFolderResult = await removeOrphanOrFolderWorktree({
           runtime: this,
           store,
           removalTarget,
           cleanupHostId,
-          removalHostId,
+          removalHostId: cleanupHostId,
           repo,
           ...removalPolicy,
           archive: { runHooks, allowFailedArchiveHook },
@@ -135,14 +134,14 @@ export abstract class OrcaRuntimeWithRemoveManagedWorktree extends RuntimeWorksp
           return orphanOrFolderResult
         }
         // Use one host for list/prune/delete; executionHostId-only SSH rows must never fall back to this client. Missing/folder repos returned earlier.
-        const route = mods.resolveWorktreeRemovalRoute(removalHostId!)
+        const route = mods.resolveWorktreeRemovalRoute(cleanupHostId!)
         const { localWorktreeGitOptions, registeredWorktrees } =
           await mods.listWorktreesOnRemovalRoute(route, repo!, this.requireStore())
         const removedMeta = mods.resolveWorktreeRemovalMetadata(
           store,
           removalTarget.repoId,
           removalTarget.id,
-          removalHostId!,
+          cleanupHostId!,
           repoOwner.kind === 'resolved' ? repoOwner.ownerCount : undefined
         )
         const removedPushTarget = removedMeta?.pushTarget ?? removalTarget.pushTarget
@@ -212,7 +211,14 @@ export abstract class OrcaRuntimeWithRemoveManagedWorktree extends RuntimeWorksp
             removedPushTarget
           )
         const deleteBranch = options.deleteBranch ?? removedMeta?.preserveBranchOnDelete !== true
-        const staleResult = await mods.tryRemoveRuntimeStaleWorktreeRegistration({
+        const verifyRefusal = cleanup?.onRefusal(registeredWorktree, async () => {
+          const { registeredWorktrees: rows, localWorktreeGitOptions: git } =
+            await mods.listWorktreesOnRemovalRoute(route, repo!, store)
+          // A locked worktree stays registered even when its directory has disappeared.
+          const root = await mods.readCheckoutRootState(removalTarget.path, git)
+          return root.kind === 'directory' ? rows : []
+        })
+        const stale = mods.tryRemoveRuntimeStaleWorktreeRegistration({
           store,
           repo: repo!,
           removalTarget,
@@ -220,7 +226,7 @@ export abstract class OrcaRuntimeWithRemoveManagedWorktree extends RuntimeWorksp
           removedMeta,
           localWorktreeGitOptions,
           removedPushTarget,
-          removalHostId: removalHostId!,
+          removalHostId: cleanupHostId!,
           deleteBranch,
           ...removalPolicy,
           isArchive: Boolean(options.archive),
@@ -235,6 +241,7 @@ export abstract class OrcaRuntimeWithRemoveManagedWorktree extends RuntimeWorksp
           purgeRemovedWorktree,
           notifyWorktreesChanged: () => this.notifyWorktreesChanged(repo!.id)
         })
+        const staleResult = await stale.catch(verifyRefusal)
         if (staleResult) {
           return staleResult
         }
@@ -265,7 +272,7 @@ export abstract class OrcaRuntimeWithRemoveManagedWorktree extends RuntimeWorksp
             options,
             store,
             removalTarget.id,
-            removalHostId!
+            cleanupHostId!
           ),
           retirePreservedBranch: cleanup?.retire,
           closeWatchers: (path) => this.closeFileWatchersForRemoval(path),
@@ -281,14 +288,7 @@ export abstract class OrcaRuntimeWithRemoveManagedWorktree extends RuntimeWorksp
           },
           onRemoved: emitRemoved,
           publish: () => this.publishWorktreeRemovalChange(repo!.id)
-        }).catch(async (error: unknown) => {
-          if (cleanup) {
-            await cleanup.verifyAfterRefusal(registeredWorktree, () =>
-              mods.listWorktreesOnRemovalRoute(route, repo!, store)
-            )
-          }
-          throw error
-        })
+        }).catch(verifyRefusal)
       }))()
     this.removeManagedWorktreeInFlight.track(scopeKey, key, removal)
     try {

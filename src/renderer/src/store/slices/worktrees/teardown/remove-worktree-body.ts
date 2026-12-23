@@ -114,7 +114,7 @@ export function createCompleteWorktreeRemoval(
     if (!policy.forgetLocalOnly) {
       removalGenerationGuard?.assertCurrent(proof?.runtimeId)
     }
-    let restoreCleanup: (() => void) | undefined
+    let suspension: ReturnType<typeof suspendPreservedBranchCleanup>
     let removalResult: RemoveWorktreeResult
     let snapshotPruneHandledByLocalMain = policy.forgetLocalOnly || target.kind === 'local'
     try {
@@ -128,13 +128,13 @@ export function createCompleteWorktreeRemoval(
         options: policy.options,
         proof,
         recordRuntime: branch?.recordRuntime,
-        onRefused: () => restoreCleanup?.(),
+        onRefused: () => suspension?.refuse(),
         assertCurrent: () => {
           removalGenerationGuard?.assertCurrent(proof?.runtimeId)
           if (!samePairing() || (paired && !proof && hasTwin()) || !branchCleanup.claim()) {
             throw remoteHostCollisionError()
           }
-          restoreCleanup ??= suspendPreservedBranchCleanup(branchCleanup.scope, branchCleanup.owns)
+          suspension ??= suspendPreservedBranchCleanup(branchCleanup.scope)
         }
       })
     } catch (error) {
@@ -175,6 +175,8 @@ export function createCompleteWorktreeRemoval(
       } else {
         throw error
       }
+    } finally {
+      suspension?.release()
     }
 
     if (removalResult?.replacementCheckoutAtPath) {
