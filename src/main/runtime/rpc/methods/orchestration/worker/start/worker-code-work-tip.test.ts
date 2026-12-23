@@ -326,9 +326,9 @@ it('shows once when two starts run at the same time, after a failed one', async 
 it('never shows for a bot whose work record holds an earlier start, closed ones too', async () => {
   await say(HOME, TYPED)
   recordWork('earlier')
-  work.close(work.liveRows(bot.id)[0]!, 'stopped')
+  work.close(work.liveRows(bot.id)[0]!, 'stopped', 1000)
   expect(await start(HOME)).not.toContain(TIP)
-  work.pruneClosed(Date.now() + 1, 0)
+  expect(work.pruneClosed(1001, 0)).toBe(1)
   expect(await start(HOME)).not.toContain(TIP)
 })
 
