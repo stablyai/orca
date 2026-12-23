@@ -40,8 +40,8 @@ describe('sortsAsUnread', () => {
 function visit() {
   let committed: ActivityInboxRanks = NO_ACTIVITY_INBOX_RANKS
   return {
-    order: (entries: readonly ActivityInboxEntry[]): string[] => {
-      const { ordered, ranks } = orderActivityInboxEntries(committed, entries)
+    order: (entries: readonly ActivityInboxEntry[], unreadsOnly = true): string[] => {
+      const { ordered, ranks } = orderActivityInboxEntries(committed, entries, unreadsOnly)
       committed = ranks
       return keys(ordered)
     },
@@ -53,25 +53,45 @@ function visit() {
 }
 
 describe('orderActivityInboxEntries', () => {
-  it('lists unread and to-dos above read, newest first within each, in both modes alike', () => {
-    const entries = [
-      entry('read-new', 50, { read: true }),
-      entry('unread-old', 10),
-      entry('todo-read', 20, { kind: 'agent', read: true, todo: true }),
-      entry('access', 5, { kind: 'access' }),
-      entry('read-old', 1, { read: true }),
-      entry('unread-new', 40)
-    ]
-    expect(visit().order(entries)).toEqual([
-      'unread-new',
-      'todo-read',
-      'unread-old',
-      'access',
-      'read-new',
-      'read-old'
-    ])
+  /** `marked`: the same rows at the same times, every read mark flipped and the to-do answered. */
+  const rows = (marked = false): ActivityInboxEntry[] => [
+    entry('read-new', 50, { read: !marked }),
+    entry('unread-old', 10, { read: marked }),
+    entry('todo-read', 20, { kind: 'agent', read: !marked, ...(marked ? {} : { todo: true }) }),
+    entry('access', 5, { kind: 'access' }),
+    entry('read-old', 1, { read: !marked }),
+    entry('unread-new', 40, { read: marked })
+  ]
+  const unreadFirst = ['unread-new', 'todo-read', 'unread-old', 'access', 'read-new', 'read-old']
+  const newestFirst = ['read-new', 'unread-new', 'todo-read', 'unread-old', 'access', 'read-old']
+
+  it('lists unread and to-dos above read with Unreads on, and every row by time with it off', () => {
+    const entries = rows()
+    expect(visit().order(entries, true)).toEqual(unreadFirst)
+    expect(visit().order(entries, false)).toEqual(newestFirst)
     // The input is left as it was.
     expect(keys(entries)[0]).toBe('read-new')
+  })
+
+  it('orders either mode right from the same ranks, so a flip from another window needs no reset', () => {
+    const { order, committed } = visit()
+    order(rows(), false)
+    const ranks = committed()
+    expect(order(rows(), true)).toEqual(unreadFirst)
+    expect(sameActivityInboxRanks(ranks, committed())).toBe(true)
+    // Reading, re-marking and answering at the same time move no row in either mode.
+    expect(order(rows(true), false)).toEqual(newestFirst)
+    expect(order(rows(true), true)).toEqual(unreadFirst)
+  })
+
+  it('breaks a tie by key alone with Unreads off, whatever group each row is in', () => {
+    const tied = [
+      entry('item:b', 7),
+      entry('item:a', 7, { read: true }),
+      entry('item:c', 7, { kind: 'access' })
+    ]
+    expect(visit().order(tied, false)).toEqual(['item:a', 'item:b', 'item:c'])
+    expect(visit().order(tied, true)).toEqual(['item:b', 'item:c', 'item:a'])
   })
 
   it('breaks a tie in time by key, whatever order the rows come in', () => {
@@ -128,20 +148,20 @@ describe('orderActivityInboxEntries', () => {
     // a is read now: it keeps its unread-group place above the newer read b.
     const now = [entry('a', 10, { read: true }), entry('b', 20)]
     // A render React throws away (suspended, aborted) orders without a's row and is never committed.
-    const discarded = orderActivityInboxEntries(before, [now[1]])
+    const discarded = orderActivityInboxEntries(before, [now[1]], true)
     expect(keys(discarded.ordered)).toEqual(['b'])
     expect(committed()).toBe(before)
     expect([...before.keys()]).toEqual(['a', 'b'])
     // The render that commits still finds a's group, so a stays above b.
-    expect(keys(orderActivityInboxEntries(before, now).ordered)).toEqual(['a', 'b'])
+    expect(keys(orderActivityInboxEntries(before, now, true).ordered)).toEqual(['a', 'b'])
   })
 
   it('orders the same when a render runs it twice, and the second pass commits nothing new', () => {
     const { order, committed } = visit()
     order([entry('u1', 10), entry('r1', 20, { read: true })])
     const flipped = [entry('u1', 10, { read: true }), entry('r1', 20)]
-    const first = orderActivityInboxEntries(committed(), flipped)
-    const second = orderActivityInboxEntries(committed(), flipped)
+    const first = orderActivityInboxEntries(committed(), flipped, true)
+    const second = orderActivityInboxEntries(committed(), flipped, true)
     expect(keys(second.ordered)).toEqual(keys(first.ordered))
     expect(keys(first.ordered)).toEqual(['u1', 'r1'])
     expect(sameActivityInboxRanks(committed(), first.ranks)).toBe(true)
@@ -177,26 +197,15 @@ describe('orderActivityInboxEntries', () => {
 })
 
 describe('sameActivityInboxRanks', () => {
+  const ranksOf = (entries: ActivityInboxEntry[]): ActivityInboxRanks =>
+    orderActivityInboxEntries(NO_ACTIVITY_INBOX_RANKS, entries, true).ranks
+
   it("compares each row's time and group", () => {
-    const a = orderActivityInboxEntries(NO_ACTIVITY_INBOX_RANKS, [
-      entry('x', 1),
-      entry('y', 2, { read: true })
-    ]).ranks
-    const b = orderActivityInboxEntries(NO_ACTIVITY_INBOX_RANKS, [
-      entry('x', 1),
-      entry('y', 2, { read: true })
-    ]).ranks
+    const a = ranksOf([entry('x', 1), entry('y', 2, { read: true })])
+    const b = ranksOf([entry('x', 1), entry('y', 2, { read: true })])
     expect(sameActivityInboxRanks(a, b)).toBe(true)
-    const moved = orderActivityInboxEntries(NO_ACTIVITY_INBOX_RANKS, [
-      entry('x', 3),
-      entry('y', 2, { read: true })
-    ]).ranks
+    const moved = ranksOf([entry('x', 3), entry('y', 2, { read: true })])
     expect(sameActivityInboxRanks(a, moved)).toBe(false)
-    expect(
-      sameActivityInboxRanks(
-        a,
-        orderActivityInboxEntries(NO_ACTIVITY_INBOX_RANKS, [entry('x', 1)]).ranks
-      )
-    ).toBe(false)
+    expect(sameActivityInboxRanks(a, ranksOf([entry('x', 1)]))).toBe(false)
   })
 })

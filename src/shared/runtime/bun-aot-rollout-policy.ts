@@ -1,8 +1,11 @@
-export type BunAotRolloutPlatform = 'darwin' | 'linux' | 'win32'
+/** `darwin-pre-14.6` is Macs whose own SQLite could not read chats, so they ramp separately (#78037). */
+export const BUN_AOT_ROLLOUT_PLATFORMS = ['darwin', 'darwin-pre-14.6', 'linux', 'win32'] as const
+
+export type BunAotRolloutPlatform = (typeof BUN_AOT_ROLLOUT_PLATFORMS)[number]
 
 export const BUN_AOT_POLICY_MAX_BYTES = 8 * 1024
 
-/** Dormant until widened via `config/bun-aot-policy/{next,stable}.json` or a subsequent release. */
+/** Dormant until widened via `config/bun-aot-policy/v2/{next,stable}.json` or a subsequent release. */
 export const BUN_AOT_RUNTIME_DEFAULT_ROLLOUT_PERCENT = 0
 
 export type BunAotRolloutPolicy = {
@@ -22,7 +25,7 @@ export type BunAotRolloutDecision = {
 }
 
 function isRolloutPlatform(value: string): value is BunAotRolloutPlatform {
-  return value === 'darwin' || value === 'linux' || value === 'win32'
+  return BUN_AOT_ROLLOUT_PLATFORMS.some((platform) => platform === value)
 }
 
 const ALLOWED_TOP_LEVEL_KEYS = new Set<string>([

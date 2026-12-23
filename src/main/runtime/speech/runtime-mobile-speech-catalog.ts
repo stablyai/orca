@@ -108,7 +108,11 @@ export class RuntimeMobileSpeechCatalog {
     if (!manifest || !isLocalSpeechModel(manifest) || !hasLocalSpeechRecognizer()) {
       throw new Error('voice_model_not_downloadable')
     }
-    void getSpeechModelManager(store)
+    const manager = getSpeechModelManager(store)
+    if (manager.isModelDownloadBlocked(modelId)) {
+      throw new Error('voice_model_in_use')
+    }
+    void manager
       .downloadModel(modelId)
       .catch((err) =>
         console.error('[runtime] mobile speech model download failed', { modelId, err })

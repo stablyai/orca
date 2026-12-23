@@ -1,5 +1,5 @@
 import {
-  canReuseUnlockedListing,
+  assertAcceptedMarkerPresent,
   checkRegistrationBeforeTeardown,
   probeWorktreeLock,
   refreshRemovalRegistration
@@ -19,7 +19,7 @@ import {
   SUBMODULE_REMOVAL_REFUSAL
 } from '../../../../shared/worktree/removal/removal'
 import type { GitWorktreeInfo } from '../../../../shared/worktree/types'
-import { listWorktreesStrict } from '../../../git/worktrees/catalog/worktree-listing'
+import { readRegisteredWorktreeForRemoval } from './registered-worktree-removal-reads'
 import { findExistingWorktreeSymlinkPaths } from '../../../git/worktrees/content-paths/worktree-symlink-detection'
 import { hasLinkedWorktreeSubmoduleStore } from '../../../git/worktrees/removal/prunable-worktree-registration-removal'
 import {
@@ -95,22 +95,32 @@ export async function runRegisteredArchiveHook(args: {
     projectStore: args.projectStore,
     verifyCheckout: async () => {
       const guard = await captureAcceptedCheckoutGuard(path, markerOptions, accepted)
-      if (!(await canReuseUnlockedListing(repo, registeredWorktree, guard.gitdir, localOptions))) {
+      const initialProbe = await probeWorktreeLock(
+        repo,
+        registeredWorktree,
+        guard.gitdir,
+        markerOptions
+      )
+      let verifiedMarker = initialProbe.status === 'unlocked' ? initialProbe.marker : undefined
+      if (initialProbe.status !== 'unlocked') {
         const current = await refreshRemovalRegistration(repo, path, localOptions)
-        const lock = current.locked
-          ? 'locked'
-          : await probeWorktreeLock(repo, current, guard.gitdir, localOptions)
-        if (lock === 'locked') {
+        const refreshedProbe = current.locked
+          ? ({ status: 'locked' } as const)
+          : await probeWorktreeLock(repo, current, guard.gitdir, markerOptions)
+        if (refreshedProbe.status === 'locked') {
           throw new PreflightWorktreeLockError(
             createLockedWorktreeRemovalError(current.lockReason).message
           )
         }
         // Another repo may now own this path while the old repo still lists it as unlocked.
-        if (lock === 'unknown') {
+        if (refreshedProbe.status === 'unknown') {
           throw unconfirmedCheckoutAtPathError(path)
         }
+        verifiedMarker = refreshedProbe.marker
       }
-      if (!(await isAcceptedMarkerStillPresent(path, guard.gitdir, markerOptions))) {
+      if (verifiedMarker !== undefined) {
+        assertAcceptedMarkerPresent(path, verifiedMarker, guard.gitdir)
+      } else if (!(await isAcceptedMarkerStillPresent(path, guard.gitdir, markerOptions))) {
         throw differentCheckoutAtPathError(path)
       }
       args.verifyInstance?.()
@@ -145,12 +155,18 @@ export async function prepareRegisteredLocalWorktreeRemoval(args: {
   removeLinkedPaths: () => Promise<void>
 } | null> {
   const { repo, registeredWorktree, force, localOptions, hasLocalOptions, linkedPaths } = args
+  const { discardSubmoduleWork = false } = args
   const canonicalWorktreePath = registeredWorktree.path
-  const refreshedWorktrees =
-    args.prelistedWorktrees ??
-    (hasLocalOptions
-      ? await listWorktreesStrict(repo.path, localOptions)
-      : await listWorktreesStrict(repo.path))
+  const { worktrees: refreshedWorktrees, ...reads } = await readRegisteredWorktreeForRemoval({
+    repoPath: repo.path,
+    worktreePath: canonicalWorktreePath,
+    force,
+    discardSubmoduleWork,
+    localOptions,
+    hasLocalOptions,
+    accepted: args.checkoutGuard,
+    prelistedWorktrees: args.prelistedWorktrees
+  })
   const refreshed = findRegisteredDeletableWorktree(
     repo.path,
     canonicalWorktreePath,
@@ -175,11 +191,7 @@ export async function prepareRegisteredLocalWorktreeRemoval(args: {
   args.beforeUnlockCheck?.(refreshed)
   // After a hook has run, even a lock refusal must report failure instead of a clean skip.
   assertPreflightUnlocked(refreshed, force, args.canSkipLocked)
-  const guard = await captureAcceptedCheckoutGuard(
-    canonicalWorktreePath,
-    { ...localOptions, recognizeAnnexLink: true },
-    args.checkoutGuard
-  )
+  const guard = reads.guard()
   // After the archive hook had its chance to restore the gitdir file, before any teardown.
   assertGitCanRemoveMarker(canonicalWorktreePath, guard.gitdir)
   const ignoredLinkedPaths = force
@@ -196,7 +208,8 @@ export async function prepareRegisteredLocalWorktreeRemoval(args: {
     ignoredLinkedPaths,
     markerMissing,
     guard.markerOptions,
-    args.discardSubmoduleWork ?? false
+    discardSubmoduleWork,
+    reads.forcedCheck
   )
   return {
     refreshed,
@@ -227,7 +240,8 @@ export async function assertRegisteredLocalWorktreePreflight(
   ignoredLinkedPaths: readonly string[],
   markerMissing: boolean,
   markerOptions: { expectedMarker?: string; forbidAnyMarker?: boolean } = {},
-  discardSubmoduleWork = false
+  discardSubmoduleWork = false,
+  forcedCheck?: () => void
 ): Promise<void> {
   try {
     if (markerOptions.forbidAnyMarker) {
@@ -254,6 +268,8 @@ export async function assertRegisteredLocalWorktreePreflight(
         },
         true
       )
+    } else if (forcedCheck) {
+      forcedCheck()
     } else if (!markerMissing) {
       const preflightOptions: WorktreeRemovalPreflightOptions = {
         ...(hasLocalOptions ? localOptions : {}),
