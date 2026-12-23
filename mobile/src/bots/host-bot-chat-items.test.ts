@@ -49,6 +49,7 @@ const item = (worktreeId: string, isActive = false): WorkspaceListItem => ({
 function items(activeId: string | null, closedWithChild = false): string[] {
   const branches: HostBotWorkerBranch[] = ['theirs', 'mine'].map((id) => ({
     id,
+    botOwner: { how: 'created' },
     lines: [item(id, id === activeId)]
   }))
   if (closedWithChild) {
@@ -59,6 +60,7 @@ function items(activeId: string | null, closedWithChild = false): string[] {
     ]
     branches.push({
       id: 'theirs',
+      botOwner: { how: 'created' },
       lines: [{ ...local, row: { ...local.row, hostId: 'runtime:remote' } }]
     })
   }
