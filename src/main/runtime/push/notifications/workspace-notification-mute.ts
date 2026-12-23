@@ -118,8 +118,9 @@ export function isWorkspaceHiddenBySidebarFilters(
   const rowsFor = (id: string): Row[] => {
     const meta = deps.store.getWorktreeMeta(id)
     const listed = deps.resolvedWorktrees?.filter((worktree) => worktree.id === id) ?? []
+    // A resolved row already carries its own host's metadata; the legacy row belongs to one host.
     if (listed.length > 0) {
-      return listed.map((row) => ({ listed: row, meta }))
+      return listed.map((row) => ({ listed: row }))
     }
     // The legacy row stands for its first host only, so it cannot vouch for other hosts' rows.
     const hosts = deps.store.getRepoRegistrations?.(getRepoIdFromWorktreeId(id)).length ?? 1
@@ -161,11 +162,16 @@ export function isWorkspaceHiddenBySidebarFilters(
       return known
     }
     shown.set(id, false)
-    let childShown: boolean | undefined
-    const hasShownChild = (): boolean =>
-      (childShown ??= lineage.some(
-        (entry) => entry.parentWorktreeId === id && isShown(entry.worktreeId)
-      ))
+    // An edge names its parent's instance, so a same-id row on another host gets no child.
+    const hasShownChild = ({ listed, meta }: Row): boolean => {
+      const instanceId = listed?.instanceId ?? meta?.instanceId
+      return lineage.some(
+        (entry) =>
+          entry.parentWorktreeId === id &&
+          (!instanceId || entry.parentWorktreeInstanceId === instanceId) &&
+          isShown(entry.worktreeId)
+      )
+    }
     const rows = rowsFor(id)
     // Status is a hard boundary: a shown child never brings back a status-hidden row.
     const result =
@@ -173,7 +179,7 @@ export function isWorkspaceHiddenBySidebarFilters(
       rows.some(
         (row) =>
           !isStatusHidden(row.listed ?? row.meta ?? {}) &&
-          (!isRowHidden(id, row) || hasShownChild())
+          (!isRowHidden(id, row) || hasShownChild(row))
       )
     shown.set(id, result)
     return result
