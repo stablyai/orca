@@ -90,14 +90,19 @@ export function growFullWidthPathRanges(
     if (expectedClosers) {
       continue
     }
-    if (closes) {
+    const closerIndex = unopenedAsciiCloserIndex(lineText.slice(path.startIndex, endIndex))
+    if (closerIndex !== -1) {
+      // Why: ending before the closer also stops growth across the next space (`(/tmp/a【b】.md) end`).
+      endIndex = path.startIndex + closerIndex
+    }
+    if (closes && endIndex >= segmentStart) {
       addRange({
         text: lineText.slice(path.startIndex, segmentStart),
         startIndex: path.startIndex,
         endIndex: segmentStart
       })
     }
-    if (segment) {
+    if (endIndex > segmentStart) {
       const range = trimTerminalPathBoundaryPunctuation(
         lineText.slice(path.startIndex, endIndex),
         path.startIndex
@@ -105,10 +110,7 @@ export function growFullWidthPathRanges(
       addRange(range && trimGluedNonAsciiProse(range))
       addRange(range)
     }
-    const closerIndex = unopenedAsciiCloserIndex(lineText.slice(path.startIndex, endIndex))
     if (closerIndex !== -1) {
-      // Why: ending before the closer also stops growth across the next space (`(/tmp/a【b】.md) end`).
-      endIndex = path.startIndex + closerIndex
       break
     }
   }
