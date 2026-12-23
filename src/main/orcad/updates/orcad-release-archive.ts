@@ -29,18 +29,20 @@ const MAX_VERSION_FILE_BYTES = 4 * 1024
 const SHA256_PATTERN = /^[a-f0-9]{64}$/
 const FULL_VERSION_PATTERN = /^\d+\.\d+\.\d+\+[a-f0-9]{12}$/
 
+/** Where a Bun release keeps the Node server of the same version. */
+export const ORCAD_RELEASE_FALLBACK_DIRNAME = 'orcad-node'
+
+export type ExtractedNodeOrcad = {
+  runtime: 'node'
+  orcadDir: string
+  fullVersion: string
+  nodeVersion: string
+  nodeSha256: string
+  bundledNodeExecutablePath: string
+}
+
 export type ExtractedOrcadRelease =
-  | {
-      runtime: 'node'
-      stagingDir: string
-      topDir: string
-      orcadDir: string
-      appVersion: string
-      fullVersion: string
-      nodeVersion: string
-      nodeSha256: string
-      bundledNodeExecutablePath: string
-    }
+  | (ExtractedNodeOrcad & { stagingDir: string; topDir: string; appVersion: string })
   | {
       runtime: 'standalone-bun'
       stagingDir: string
@@ -48,6 +50,8 @@ export type ExtractedOrcadRelease =
       orcadDir: string
       appVersion: string
       fullVersion: string
+      bunVersion?: string
+      fallback?: ExtractedNodeOrcad
       nodeVersion?: undefined
       nodeSha256?: undefined
       bundledNodeExecutablePath?: undefined
@@ -79,6 +83,50 @@ async function readReleaseMarker(path: string, signal?: AbortSignal): Promise<st
     throw new Error(`Release archive contains an invalid marker at ${path}.`)
   }
   return readFile(path, { encoding: 'utf8', signal })
+}
+
+async function readExtractedNodeOrcad(
+  release: { topDir: string; orcadDir: string; fullVersion: string; nodeVersion: string },
+  signal: AbortSignal | undefined
+): Promise<ExtractedNodeOrcad> {
+  const { topDir, orcadDir, fullVersion, nodeVersion } = release
+  if (!/^\d+\.\d+\.\d+$/u.test(nodeVersion)) {
+    throw new Error('Release archive has incompatible target or Node metadata.')
+  }
+  const nodeSha256 = (
+    await readReleaseMarker(join(orcadDir, ORCAD_NODE_RUNTIME_MARKER_FILENAME), signal)
+  ).trim()
+  if (!SHA256_PATTERN.test(nodeSha256)) {
+    throw new Error('Release archive has an invalid orcad/.runtime-node digest.')
+  }
+  const bundledNodeExecutablePath = join(
+    topDir,
+    ORCAD_RUNTIMES_DIRNAME,
+    `${ORCAD_NODE_RUNTIME_DIR_PREFIX}${nodeSha256}`,
+    ...ORCAD_NODE_RUNTIME_POSIX_EXECUTABLE.split('/')
+  )
+  const bundledNode = await stat(bundledNodeExecutablePath)
+  if (!bundledNode.isFile() || !(bundledNode.mode & 0o111)) {
+    throw new Error('Release archive has no executable bundled Node runtime.')
+  }
+  return {
+    runtime: 'node',
+    orcadDir,
+    fullVersion,
+    nodeVersion,
+    nodeSha256,
+    bundledNodeExecutablePath
+  }
+}
+
+async function readSlotVersion(orcadDir: string, expected: string, signal?: AbortSignal) {
+  const found = (await readReleaseMarker(join(orcadDir, ORCAD_VERSION_FILENAME), signal)).trim()
+  if (found !== expected || !FULL_VERSION_PATTERN.test(found)) {
+    throw new Error(
+      `Release archive orcad/.version (${found}) does not match VERSION (${expected}).`
+    )
+  }
+  return found
 }
 
 export async function downloadAndExtractOrcadRelease(options: {
@@ -161,14 +209,7 @@ export async function downloadAndExtractOrcadRelease(options: {
       throw new Error(`Release archive ${release.assetName} has incompatible target metadata.`)
     }
     const orcadDir = join(topDir, 'orcad')
-    const fullVersion = (
-      await readReleaseMarker(join(orcadDir, ORCAD_VERSION_FILENAME), signal)
-    ).trim()
-    if (fullVersion !== versionInfo.orcadVersion) {
-      throw new Error(
-        `Release archive orcad/.version (${fullVersion}) does not match VERSION (${versionInfo.orcadVersion}).`
-      )
-    }
+    const fullVersion = await readSlotVersion(orcadDir, versionInfo.orcadVersion, signal)
     if (versionInfo.runtime === 'standalone-bun') {
       for (const rel of ['orcad', 'bin/orca-terminal-host', 'bin/orca-sidecar']) {
         const entryStat = await stat(join(orcadDir, ...rel.split('/')))
@@ -176,6 +217,19 @@ export async function downloadAndExtractOrcadRelease(options: {
           throw new Error(`Release archive is missing executable orcad/${rel}.`)
         }
       }
+      const { bunVersion, fallback } = versionInfo
+      const fallbackDir = join(topDir, ORCAD_RELEASE_FALLBACK_DIRNAME)
+      const node = fallback
+        ? await readExtractedNodeOrcad(
+            {
+              topDir,
+              orcadDir: fallbackDir,
+              fullVersion: await readSlotVersion(fallbackDir, fallback.orcadVersion, signal),
+              nodeVersion: fallback.nodeVersion
+            },
+            signal
+          )
+        : undefined
       signal?.throwIfAborted()
       return {
         runtime: 'standalone-bun',
@@ -183,42 +237,17 @@ export async function downloadAndExtractOrcadRelease(options: {
         topDir,
         orcadDir,
         appVersion: versionInfo.appVersion,
-        fullVersion
+        fullVersion,
+        ...(bunVersion ? { bunVersion } : {}),
+        ...(node ? { fallback: node } : {})
       }
     }
-    if (!/^\d+\.\d+\.\d+$/u.test(versionInfo.nodeVersion)) {
-      throw new Error(
-        `Release archive ${release.assetName} has incompatible target or Node metadata.`
-      )
-    }
-    const nodeSha256 = (
-      await readReleaseMarker(join(orcadDir, ORCAD_NODE_RUNTIME_MARKER_FILENAME), signal)
-    ).trim()
-    if (!SHA256_PATTERN.test(nodeSha256)) {
-      throw new Error('Release archive has an invalid orcad/.runtime-node digest.')
-    }
-    const bundledNodeExecutablePath = join(
-      topDir,
-      ORCAD_RUNTIMES_DIRNAME,
-      `${ORCAD_NODE_RUNTIME_DIR_PREFIX}${nodeSha256}`,
-      ...ORCAD_NODE_RUNTIME_POSIX_EXECUTABLE.split('/')
+    const node = await readExtractedNodeOrcad(
+      { topDir, orcadDir, fullVersion, nodeVersion: versionInfo.nodeVersion },
+      signal
     )
-    const bundledNode = await stat(bundledNodeExecutablePath)
-    if (!bundledNode.isFile() || !(bundledNode.mode & 0o111)) {
-      throw new Error('Release archive has no executable bundled Node runtime.')
-    }
     signal?.throwIfAborted()
-    return {
-      runtime: 'node',
-      stagingDir,
-      topDir,
-      orcadDir,
-      appVersion: versionInfo.appVersion,
-      fullVersion,
-      nodeVersion: versionInfo.nodeVersion,
-      nodeSha256,
-      bundledNodeExecutablePath
-    }
+    return { ...node, stagingDir, topDir, appVersion: versionInfo.appVersion }
   } catch (error) {
     await rm(stagingDir, { recursive: true, force: true }).catch((cleanupError: unknown) => {
       throw new AggregateError([error, cleanupError], 'Release staging and scratch cleanup failed.')

@@ -117,6 +117,10 @@ export class PairedE2EEV2PhysicalChannel {
     return this.enqueueReady({ kind: 'binary', plaintext })
   }
 
+  queuedBytes(): number {
+    return this.outboundQueue.queuedBytes()
+  }
+
   getTranscriptHashB64(): string | null {
     return this.args.handshake.transcriptHashB64()
   }

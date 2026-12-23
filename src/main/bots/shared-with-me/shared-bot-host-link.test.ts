@@ -5,9 +5,15 @@ import type { RemoteRuntimeSharedConnectionDiagnostics } from '../../../shared/r
 
 type Edge = {
   listener: ((event: { environmentId: string; diagnostics: { state: string } }) => void) | null
+  dials: number
+  full: { full: boolean; heldMs: number }
 }
 
-const edge = vi.hoisted((): Edge => ({ listener: null }))
+const edge = vi.hoisted((): Edge => ({
+  listener: null,
+  dials: 0,
+  full: { full: false, heldMs: 0 }
+}))
 
 vi.mock(
   '../../ipc/runtime-environments/connections/runtime-environment-request-connections',
@@ -15,12 +21,15 @@ vi.mock(
     closeRemoteRuntimeRequestConnection: () => {},
     ensureRemoteRuntimeSharedControlConnection: () => {},
     getRemoteRuntimeSharedControlDiagnostics: () => null,
-    reconnectRemoteRuntimeSharedControlConnection: () => {},
+    reconnectRemoteRuntimeSharedControlConnection: () => void (edge.dials += 1),
     sendRemoteRuntimeSharedControlRequest: () => Promise.reject(new Error('unused'))
   })
 )
 vi.mock('../../ipc/runtime-environments/connections/runtime-environment-relay-link', () => ({
-  clearRelayDialHolds: () => {}
+  clearRelayDialHolds: () => void (edge.full.heldMs = 0),
+  clearRelayHostOfflineHolds: () => {},
+  unlabelSharedHostFull: () => {},
+  sharedHostFull: () => edge.full
 }))
 vi.mock('../../ipc/runtime-environments/status/runtime-environment-diagnostics-broadcast', () => ({
   onRuntimeEnvironmentDiagnostics: (listener: NonNullable<typeof edge.listener>) => {
@@ -40,6 +49,8 @@ const { sharedBotHostLink } = await import('./shared-bot-host-link')
 afterEach(() => {
   vi.useRealTimers()
   edge.listener = null
+  edge.dials = 0
+  edge.full = { full: false, heldMs: 0 }
 })
 
 const publish = (state: RemoteRuntimeSharedConnectionDiagnostics['state']) =>
