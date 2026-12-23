@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useState, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useTranslate } from '@/i18n/use-translate'
+import { cn } from '@/lib/class-names'
 import { SCROLL_TO_CURRENT_WORKSPACE_REVEAL_REQUEST_EVENT } from '@/lib/workspace/navigation/scroll-to-current-workspace-status'
 import { useAppStore } from '@/store'
 import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
@@ -52,12 +53,14 @@ export function SidebarSections({
       />
     </SidebarLoadingBoundary>
   )
-  if (tabbed && rowsMounted) {
+  if (tabbed && (rowsMounted || threads)) {
     return (
-      <>
-        <SidebarSectionTabs projects={projects} bots={bots} />
-        {threads}
-      </>
+      <SidebarSectionTabs
+        projects={rowsMounted && projects}
+        bots={rowsMounted && bots}
+        threads={threads}
+        visible={rowsMounted}
+      />
     )
   }
   const sections = {
@@ -78,12 +81,13 @@ export function SidebarSections({
   return order.map((section) => (rowsMounted || section === 'threads' ? sections[section] : null))
 }
 
-type SectionTab = 'projects' | 'bots'
+type SectionTab = SidebarSection
 const TAB_STORAGE_KEY = 'orca.sidebar.sectionTab.v1'
 
 function readSavedTab(): SectionTab {
   try {
-    return localStorage.getItem(TAB_STORAGE_KEY) === 'bots' ? 'bots' : 'projects'
+    const saved = localStorage.getItem(TAB_STORAGE_KEY)
+    return saved === 'bots' || saved === 'threads' ? saved : 'projects'
   } catch {
     return 'projects'
   }
@@ -108,9 +112,25 @@ function readPendingTab(): SectionTab | undefined {
   return undefined
 }
 
-function SidebarSectionTabs({ projects, bots }: Record<SectionTab, ReactNode>): React.JSX.Element {
+function SidebarSectionTabs({
+  projects,
+  bots,
+  threads,
+  visible
+}: Record<SectionTab, ReactNode> & { visible: boolean }): React.JSX.Element {
   const t = useTranslate()
-  const [tab, setTab] = useState(() => readPendingTab() ?? readSavedTab())
+  const [selectedTab, setTab] = useState(() => readPendingTab() ?? readSavedTab())
+  const tab = selectedTab === 'threads' && !threads ? 'projects' : selectedTab
+  if (tab !== selectedTab) {
+    setTab(tab)
+  }
+  const sections: SectionTab[] = threads ? ['projects', 'bots', 'threads'] : ['projects', 'bots']
+  const labels = {
+    projects: t('dashboard.sidebar.projects', 'Projects'),
+    bots: t('bots.section.title', 'Bots'),
+    threads: t('threads.title', 'Threads')
+  }
+  const panels = { projects, bots, threads }
 
   useEffect(() => saveTab(tab), [tab])
 
@@ -149,20 +169,27 @@ function SidebarSectionTabs({ projects, bots }: Record<SectionTab, ReactNode>): 
   return (
     <Tabs
       data-sidebar-tabs-list=""
-      className="isolate min-h-30 flex-1"
+      className={cn('isolate min-h-30 flex-1', !visible && 'hidden')}
       value={tab}
-      onValueChange={(value) => setTab(value === 'bots' ? 'bots' : 'projects')}
+      onValueChange={(value) => {
+        if (value === 'projects' || value === 'bots' || (value === 'threads' && threads)) {
+          setTab(value)
+        }
+      }}
     >
       <TabsList
         size="segmented"
         aria-label={t('settings.sidebarLayout.label', 'Sidebar layout')}
         className="mx-2 mt-2 w-auto shrink-0"
       >
-        <TabsTrigger value="projects">{t('dashboard.sidebar.projects', 'Projects')}</TabsTrigger>
-        <TabsTrigger value="bots">{t('bots.section.title', 'Bots')}</TabsTrigger>
+        {sections.map((section) => (
+          <TabsTrigger key={section} value={section}>
+            {labels[section]}
+          </TabsTrigger>
+        ))}
       </TabsList>
       <div className="relative min-h-0 flex-1">
-        {(['projects', 'bots'] as const).map((section) => (
+        {sections.map((section) => (
           <div
             key={section}
             inert={tab !== section}
@@ -170,7 +197,7 @@ function SidebarSectionTabs({ projects, bots }: Record<SectionTab, ReactNode>): 
           >
             <TabsContent value={section} forceMount className="flex min-h-0 flex-col">
               <div className="worktree-sidebar-scrollbar flex min-h-0 flex-1 flex-col overflow-y-auto">
-                {section === 'projects' ? projects : bots}
+                {panels[section]}
               </div>
             </TabsContent>
           </div>

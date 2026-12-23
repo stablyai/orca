@@ -14,8 +14,7 @@ import { appStoreActions } from '@/store/actions'
 
 // The hook's numeric size; 0 renders the class's default 40% cap.
 const DEFAULT_CAP = 0
-const FLEXIBLE_LIST_SELECTOR =
-  ':scope > :is([data-sidebar-projects-list]:not(.hidden), [data-sidebar-tabs-list])'
+const PROJECTS_LIST_SELECTOR = ':scope > [data-sidebar-projects-list]:not(.hidden)'
 const SIZED_ATTRIBUTE = 'data-sidebar-section-sized'
 
 function renderedHeight(element: HTMLElement): number {
@@ -29,8 +28,8 @@ function sectionMinimum(section: HTMLElement): number {
   )
 }
 
-function visibleFlexibleList(section: HTMLElement): HTMLElement | null {
-  return section.parentElement?.querySelector<HTMLElement>(FLEXIBLE_LIST_SELECTOR) ?? null
+function visibleProjectsList(section: HTMLElement): HTMLElement | null {
+  return section.parentElement?.querySelector<HTMLElement>(PROJECTS_LIST_SELECTOR) ?? null
 }
 
 /** The other resizable section: Threads for Bots, Bots for Threads. */
@@ -49,7 +48,7 @@ function isOpen(section: HTMLElement): boolean {
 
 /** Tallest a section may be dragged right now, from the live height its neighbors can give up. */
 export function measureSidebarBotsMaxHeight(section: HTMLElement): number {
-  const list = visibleFlexibleList(section)
+  const list = visibleProjectsList(section)
   const sibling = siblingSection(section)
   const siblingSpare = sibling ? renderedHeight(sibling) - sectionMinimum(sibling) : 0
   if (!list && section.hasAttribute('data-sidebar-threads-split')) {
@@ -64,10 +63,9 @@ export function measureSidebarBotsMaxHeight(section: HTMLElement): number {
   const viewport = section.parentElement
   // In a short window part of the list is already scrolled out of view, so it is not free.
   const overflow = viewport ? viewport.scrollHeight - viewport.clientHeight : 0
-  const listMinimum = list?.hasAttribute('data-sidebar-tabs-list') ? sectionMinimum(list) : 0
   return computeSidebarBotsMaxHeight(
     renderedHeight(section),
-    list ? renderedHeight(list) - listMinimum - overflow : Infinity,
+    list ? renderedHeight(list) - overflow : Infinity,
     siblingSpare
   )
 }
@@ -91,7 +89,7 @@ type HeldSibling = { section: HTMLElement; height: number }
 type ResizeStart = { height: number; hold: string; sibling: HeldSibling | null }
 
 function openSibling(section: HTMLElement): HTMLElement | null {
-  const sibling = visibleFlexibleList(section) && siblingSection(section)
+  const sibling = visibleProjectsList(section) && siblingSection(section)
   return sibling && isOpen(sibling) ? sibling : null
 }
 
@@ -127,7 +125,7 @@ function unsqueezedHeight(section: HTMLElement): number {
 function applyUserResize(section: HTMLElement, size: number, { sibling }: ResizeStart): void {
   applyBotsCap(section, size)
   // Until the resize ends only the neighbors give way: Projects first, then the other section.
-  section.style.flexShrink = visibleFlexibleList(section) ? '0' : ''
+  section.style.flexShrink = visibleProjectsList(section) ? '0' : ''
   if (sibling && openSibling(section) === sibling.section) {
     applyBotsCap(sibling.section, sibling.height)
   }
@@ -139,7 +137,7 @@ function applyUserResize(section: HTMLElement, size: number, { sibling }: Resize
 /** The size to keep if the window got shorter mid-drag: what fits with the other section usable. */
 function fitUserResize(section: HTMLElement, size: number, start: ResizeStart): number {
   const viewport = section.parentElement
-  if (!viewport || !visibleFlexibleList(section)) {
+  if (!viewport || !visibleProjectsList(section)) {
     return size
   }
   // It may have opened, closed or been replaced since the start.

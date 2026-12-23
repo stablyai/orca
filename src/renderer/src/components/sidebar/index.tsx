@@ -261,13 +261,11 @@ function Sidebar({
       key="threads"
       visible={threadsShown && sidebarOpen}
       onOpen={closeWorkspaceBoard}
-      standalone={projectsHidden && !botsShown}
-      reorderable={!tabbedSections}
+      standalone={tabbedSections || (projectsHidden && !botsShown)}
       projectsCollapsed={projectsCollapsed}
       projectsFirst={
-        tabbedSections ||
         sectionOrder.indexOf(projectsCollapsed ? 'bots' : 'projects') <
-          sectionOrder.indexOf('threads')
+        sectionOrder.indexOf('threads')
       }
     />
   )

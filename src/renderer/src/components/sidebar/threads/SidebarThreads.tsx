@@ -64,14 +64,12 @@ export default function SidebarThreads({
   onOpen,
   visible,
   standalone,
-  reorderable = true,
   projectsCollapsed,
   projectsFirst
 }: {
   onOpen: () => void
   visible: boolean
   standalone: boolean
-  reorderable?: boolean
   projectsCollapsed: boolean
   projectsFirst: boolean
 }) {
@@ -309,7 +307,7 @@ export default function SidebarThreads({
         customizeSection="threads"
         title={t('threads.title', 'Threads')}
         sectionId="threads"
-        reorderable={reorderable && !standalone}
+        reorderable={!standalone}
         fold={
           standalone
             ? undefined

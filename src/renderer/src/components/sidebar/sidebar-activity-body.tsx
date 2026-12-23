@@ -87,7 +87,6 @@ export function ThreadsSection(props: {
   onOpen: () => void
   visible: boolean
   standalone: boolean
-  reorderable?: boolean
   projectsCollapsed: boolean
   projectsFirst: boolean
 }) {
