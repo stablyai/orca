@@ -6,6 +6,8 @@ import { appUpdateNotice } from '@/components/status-bar/attention/attention-upd
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { appStoreActions } from '@/store/actions'
 import { agentCliUpdateBusy } from '../../../../../shared/agent-launch/installation/agent-cli-update-runs'
 import * as model from './sidebar-update-pill-model'
 
@@ -16,11 +18,12 @@ const TRIG =
 
 export function SidebarUpdatePill() {
   const t = useTranslate()
-  const updateStatus = useAppStore((x) => x.updateStatus)
-  const dismissedUpdateVersion = useAppStore((x) => x.dismissedUpdateVersion)
-  const updateUserInitiatedCycle = useAppStore((x) => x.updateUserInitiatedCycle)
-  const localCliBusy = useAppStore((x) => {
-    const runs = x.agentCliUpdates.get('')?.runs
+  const updateStatus = useAppStoreKey('updateStatus')
+  const dismissedUpdateVersion = useAppStoreKey('dismissedUpdateVersion')
+  const updateUserInitiatedCycle = useAppStoreKey('updateUserInitiatedCycle')
+  const updateSettingsRun = useAppStoreKey('updateSettingsRun')
+  const localCliBusy = useAppStoreKey('agentCliUpdates', (agentCliUpdates) => {
+    const runs = agentCliUpdates.get('')?.runs
     return runs
       ? Object.values(runs).some((run) => agentCliUpdateBusy({ run: run ?? null }))
       : false
@@ -28,7 +31,7 @@ export function SidebarUpdatePill() {
   const [open, setOpen] = useState(false)
 
   const v = model.deriveSidebarUpdatePillView(
-    { updateStatus, dismissedUpdateVersion, updateUserInitiatedCycle },
+    { updateStatus, dismissedUpdateVersion, updateUserInitiatedCycle, updateSettingsRun },
     { t, localCliBusy }
   )
   if (!v) {
@@ -46,6 +49,8 @@ export function SidebarUpdatePill() {
       s.state === 'downloaded' &&
       (s.requiredByTeam || s.requiredByOrca || s.installOnQuit || s.teamRestart)
     if (v.appKind === 'avail' || (err?.failurePhase === 'download' && err.retryable !== false)) {
+      // A run started here reports its failure here, even after a Settings attempt.
+      appStoreActions.setUpdateStartedInSettings(false)
       void window.api.updater.download()
     } else if (
       (v.appKind === 'ready' || err?.retryAction === 'install') &&
@@ -53,6 +58,7 @@ export function SidebarUpdatePill() {
       !card
     ) {
       setOpen(false)
+      appStoreActions.setUpdateStartedInSettings(false)
       void window.api.updater.quitAndInstall()
     } else {
       openCard()

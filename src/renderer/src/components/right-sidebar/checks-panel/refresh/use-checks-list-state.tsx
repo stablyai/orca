@@ -27,12 +27,20 @@ export type ChecksListProps = {
   checksError?: string | null
   checksLoading: boolean
   checkDetailsContextKey: string
-  onLoadCheckDetails?: (check: PRCheckDetail) => Promise<PRCheckRunDetails | null>
+  onLoadCheckDetails?: (
+    check: PRCheckDetail,
+    options?: CheckDetailsReadOptions
+  ) => Promise<PRCheckRunDetails | null>
   worktreeId?: string
   detailsStickySurface?: CheckDetailsStickySurface
   getGitLabProjectRef?: () => GitLabProjectRef | null
   githubRepository?: GitHubRepositoryIdentity | null
 }
+
+/** `wakeWslDistro`: the user's own click or Retry, which may start a stopped WSL distro. */
+export type CheckDetailsReadOptions = { wakeWslDistro?: boolean }
+
+const USER_CHECK_DETAILS_READ: CheckDetailsReadOptions = { wakeWslDistro: true }
 
 export function useChecksListState({
   checks,
@@ -98,7 +106,7 @@ export function useChecksListState({
   }
 
   const requestCheckDetails = useCallback(
-    (row: { check: PRCheckDetail; key: string }) => {
+    (row: { check: PRCheckDetail; key: string }, options?: CheckDetailsReadOptions) => {
       if (detailsByCheckKey[row.key]?.loading || detailsByCheckKey[row.key]?.details) {
         return
       }
@@ -152,7 +160,7 @@ export function useChecksListState({
           gitlabProjectRef: getGitLabProjectRef?.() ?? null
         })
       }
-      const request = Promise.resolve().then(() => onLoadCheckDetails(row.check))
+      const request = Promise.resolve().then(() => onLoadCheckDetails(row.check, options))
       void request
         .then((details) => {
           if (resolvedWorktreeId) {
@@ -298,12 +306,19 @@ export function useChecksListState({
         return next
       })
       if (willExpand) {
-        requestCheckDetails(row)
+        requestCheckDetails(row, USER_CHECK_DETAILS_READ)
       }
     },
     [expandedCheckKeys, requestCheckDetails]
   )
+  // Retry is the user's own act; auto-expand on render is not.
+  const retryCheckDetails = useCallback(
+    (row: { check: PRCheckDetail; key: string }) =>
+      requestCheckDetails(row, USER_CHECK_DETAILS_READ),
+    [requestCheckDetails]
+  )
   return {
+    retryCheckDetails,
     resolvedWorktreeId,
     checksExpanded,
     setChecksExpanded,

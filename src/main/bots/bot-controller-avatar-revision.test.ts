@@ -1,4 +1,13 @@
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync
+} from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -238,6 +247,45 @@ describe('BotController', () => {
       ).toBe(3)
     })
 
+    it('refuses every picture edit once the home is gone, writing neither the folder nor the record', async () => {
+      const { id } = await bots.create({ name: 'Reviewer', avatar: mascotAvatar('A1') })
+      const folder = join(botsRoot(), 'reviewer')
+      rmSync(folder, { recursive: true })
+      const saved = structuredClone(bots.list())
+      const missing = `This bot's folder was moved or deleted. Restore it to ${folder} to make changes.`
+
+      await expect(
+        bots.update(id, { name: 'Renamed', avatar: mascotAvatar('B1') })
+      ).rejects.toThrow(missing)
+      await expect(bots.update(id, { avatarColor: 'blue' })).rejects.toThrow(missing)
+      await expect(bots.update(id, { avatarOutfit: null })).rejects.toThrow(missing)
+      await expect(bots.setAvatarImage(id, squarePng(512))).rejects.toThrow(missing)
+      await expect(bots.setAvatarImage(id, squarePng(512), 0)).rejects.toThrow(missing)
+      await expect(bots.generationRevision(id, 0)).rejects.toThrow(missing)
+      expect(existsSync(folder)).toBe(false)
+      expect(bots.list()).toEqual(saved)
+
+      expect((await bots.update(id, { name: 'Renamed' })).name).toBe('Renamed')
+      expect(existsSync(folder)).toBe(false)
+      await bots.delete({ botId: id, deleteFolder: true })
+      expect(bots.list()).toEqual([])
+    })
+
+    it('still takes a picture in an empty home and through a linked one', async () => {
+      const { id } = await bots.create({ name: 'Reviewer' })
+      const folder = join(botsRoot(), 'reviewer')
+      rmSync(folder, { recursive: true })
+      mkdirSync(folder)
+      await bots.update(id, { avatar: mascotAvatar('B1') })
+      expect(existsSync(join(folder, 'bot.json'))).toBe(true)
+
+      const moved = join(osHome.dir, 'moved-home')
+      renameSync(folder, moved)
+      symlinkSync(moved, folder, 'junction')
+      await bots.setAvatarImage(id, squarePng(512))
+      expect(existsSync(join(moved, BOT_AVATAR_FILE))).toBe(true)
+    })
+
     it('restores a mascot under a look picked at its revision only while the automatic replacement is current', async () => {
       const bot = await bots.create({ name: 'Reviewer', avatar: mascotAvatar('A1') })
       const look = { avatarOutfit: 'tie', lookAtRevision: 0 }
@@ -264,6 +312,99 @@ describe('BotController', () => {
         'bot_avatar_changed'
       )
       expect((await bots.setAvatarImage(bot.id, squarePng(512, 1), 1)).avatarRevision).toBe(2)
+    })
+
+    it('reads uploaded and non-SHA256 migrated avatars with their stored label, and nulls mascots', async () => {
+      const bot = await bots.create({ name: 'Reviewer', avatar: mascotAvatar('A1') })
+      expect(await bots.readAvatarUpload(bot.id)).toEqual({ png: null, avatar: null })
+
+      const firstPng = squarePng(512, 1)
+      const uploaded = await bots.setAvatarImage(bot.id, firstPng)
+      expect(await bots.readAvatarUpload(bot.id)).toEqual({
+        png: Buffer.from(firstPng),
+        avatar: uploaded.avatar
+      })
+
+      store.saveBot({ ...uploaded, avatar: 'upload:migrated-1700000000' })
+      expect(await bots.readAvatarUpload(bot.id)).toEqual({
+        png: Buffer.from(firstPng),
+        avatar: 'upload:migrated-1700000000'
+      })
+    })
+
+    it('serializes readAvatarUpload against concurrent setAvatarImage so bytes and label never tear', async () => {
+      const bot = await bots.create({ name: 'Reviewer' })
+      await bots.setAvatarImage(bot.id, squarePng(512, 1))
+      const secondPng = squarePng(512, 2)
+      const originalWriteBytes = localBotHomeFilesystem.writeBytes.bind(localBotHomeFilesystem)
+      let concurrentRead: Promise<{ png: Buffer | null; avatar: string | null }> | null = null
+      let releaseWrite: (() => void) | null = null
+      const writeGate = new Promise<void>((resolve) => {
+        releaseWrite = resolve
+      })
+
+      vi.spyOn(localBotHomeFilesystem, 'writeBytes').mockImplementationOnce(async (path, bytes) => {
+        await originalWriteBytes(path, bytes)
+        // avatar.png now holds secondPng while the store still holds the first avatar label.
+        concurrentRead = bots.readAvatarUpload(bot.id)
+        await writeGate
+      })
+
+      try {
+        const writePromise = bots.setAvatarImage(bot.id, secondPng)
+        while (!concurrentRead) {
+          await new Promise((resolve) => setTimeout(resolve, 0))
+        }
+        releaseWrite!()
+        const [saved, observed] = await Promise.all([writePromise, concurrentRead])
+        expect(observed).toEqual({
+          png: Buffer.from(secondPng),
+          avatar: saved.avatar
+        })
+      } finally {
+        vi.restoreAllMocks()
+      }
+    })
+
+    it('runs readAvatarUpload outside the controller queue and retries if setAvatarImage lands mid-read', async () => {
+      const bot = await bots.create({ name: 'Reviewer' })
+      await bots.setAvatarImage(bot.id, squarePng(512, 1))
+      const secondPng = squarePng(512, 2)
+      const originalReadBytes = localBotHomeFilesystem.readBytes.bind(localBotHomeFilesystem)
+      let enteredRead!: () => void
+      const readStarted = new Promise<void>((resolve) => {
+        enteredRead = resolve
+      })
+      let releaseRead!: () => void
+      const readGate = new Promise<void>((resolve) => {
+        releaseRead = resolve
+      })
+      const order: string[] = []
+
+      vi.spyOn(localBotHomeFilesystem, 'readBytes').mockImplementationOnce(async (path) => {
+        enteredRead()
+        await readGate
+        order.push('first-read')
+        return originalReadBytes(path)
+      })
+
+      try {
+        const readPromise = bots.readAvatarUpload(bot.id)
+        await readStarted
+        await bots.update(bot.id, { name: 'Fast' })
+        order.push('update')
+        const saved = await bots.setAvatarImage(bot.id, secondPng)
+        order.push('set-avatar')
+        releaseRead()
+        const observed = await readPromise
+        expect(order).toEqual(['update', 'set-avatar', 'first-read'])
+        expect(observed).toEqual({
+          png: Buffer.from(secondPng),
+          avatar: saved.avatar
+        })
+      } finally {
+        vi.restoreAllMocks()
+      }
     })
   })
 })
