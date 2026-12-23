@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT } from '../../../../../shared/agent-session/agent-session-attachments'
 import { SendParams } from '../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-params'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 import type { RuntimeStatus } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
@@ -303,6 +304,141 @@ describe('partial-note-image-retry', () => {
         text: 'Follow-up screenshots for the previously sent notes (Design Feedback: /settings):\n- /remote/shot-1.png (replaces /tmp/shot-1.png)'
       },
       { type: 'image-ref', path: '/remote/shot-1.png' }
+    ])
+  })
+
+  it('recovers screenshots beyond the 20-image cap via retry without re-sending note text on both same-host and paired-host sends', async () => {
+    const allPaths = Array.from(
+      { length: AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT + 2 },
+      (_, index) => `/tmp/overflow-${index + 1}.png`
+    )
+    const firstBatch = allPaths.slice(0, AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT)
+    const overflow = allPaths.slice(AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT)
+
+    // 1. Same-host send with 22 screenshots sends first 20 + overflow note, then retry sends only 21..22.
+    const sameHostArgs: Parameters<typeof sendMessageToAgent>[0] = {
+      worktreeId: 'workspace-1',
+      target: {
+        kind: 'structured-session',
+        sessionId: 'sess-same-host-overflow',
+        runtimeTarget: { kind: 'local' }
+      },
+      prompt: '## Design Feedback: /gallery\n\nCheck every card screenshot',
+      imagePaths: allPaths,
+      sourceHostId: LOCAL_EXECUTION_HOST_ID
+    }
+    expect(await sendMessageToAgent(sameHostArgs)).toEqual({ status: 'sent-without-all-images' })
+    expect(await sendMessageToAgent(sameHostArgs)).toEqual({ status: 'sent' })
+
+    const sameHostBlocks = mocks.call.mock.calls
+      .filter(([, method]) => method === 'agentSession.send')
+      .map(([, , params]) => SendParams.parse(params).body.blocks)
+    expect(sameHostBlocks).toHaveLength(2)
+    expect(sameHostBlocks[0]).toEqual([
+      {
+        type: 'text',
+        text: [
+          '## Design Feedback: /gallery\n\nCheck every card screenshot',
+          '',
+          'Note: Some screenshots were not attached because of the 20-image per-message limit:',
+          `- ${overflow[0]}`,
+          `- ${overflow[1]}`
+        ].join('\n')
+      },
+      ...firstBatch.map((path) => ({ type: 'image-ref' as const, path }))
+    ])
+    expect(sameHostBlocks[1]).toEqual([
+      {
+        type: 'text',
+        text: [
+          'Follow-up screenshots for the previously sent notes (Design Feedback: /gallery):',
+          `- ${overflow[0]}`,
+          `- ${overflow[1]}`
+        ].join('\n')
+      },
+      ...overflow.map((path) => ({ type: 'image-ref' as const, path }))
+    ])
+
+    // 2. Paired-host send with 22 screenshots uploads only first 20 (with 1 failure + 2 overflow),
+    //    then retry uploads only the 3 missing paths without re-sending the note body.
+    mocks.call.mockClear()
+    const uploadedBatches: string[][] = []
+    let attempt = 0
+    const pairedDeps: StructuredNoteImageUploadDeps = {
+      resolveOwner: ({ sessionId }) => ({ ...REMOTE_OWNER, sessionId }),
+      prepareUpload: async () => ({ ok: true, target: UPLOAD_TARGET }),
+      uploadPaths: async (paths) => {
+        uploadedBatches.push([...paths])
+        attempt += 1
+        if (attempt === 1) {
+          const succeeded = paths.slice(0, -1)
+          const failedPath = paths.at(-1) ?? ''
+          return {
+            uploaded: succeeded.map((sourcePath) => ({
+              sourcePath,
+              path: sourcePath.replace('/tmp/', '/remote/')
+            })),
+            skipped: [],
+            failed: [{ sourcePath: failedPath, reason: 'transient error' }]
+          }
+        }
+        return {
+          uploaded: paths.map((sourcePath) => ({
+            sourcePath,
+            path: sourcePath.replace('/tmp/', '/remote/')
+          })),
+          skipped: [],
+          failed: []
+        }
+      }
+    }
+    const pairedArgs: Parameters<typeof sendMessageToAgent>[0] = {
+      worktreeId: 'workspace-1',
+      target: {
+        kind: 'structured-session',
+        sessionId: 'sess-paired-overflow',
+        runtimeTarget: REMOTE_TARGET
+      },
+      prompt: '## Design Feedback: /checkout\n\nCheck full checkout flow',
+      imagePaths: allPaths,
+      sourceHostId: LOCAL_EXECUTION_HOST_ID
+    }
+    expect(await sendMessageToAgent(pairedArgs, pairedDeps)).toEqual({
+      status: 'sent-without-all-images'
+    })
+    expect(await sendMessageToAgent(pairedArgs, pairedDeps)).toEqual({ status: 'sent' })
+
+    const failedFromFirstBatch = firstBatch.at(-1) ?? ''
+    expect(uploadedBatches).toEqual([firstBatch, [failedFromFirstBatch, ...overflow]])
+    const pairedBlocks = mocks.call.mock.calls
+      .filter(([, method]) => method === 'agentSession.send')
+      .map(([, , params]) => SendParams.parse(params).body.blocks)
+    expect(pairedBlocks).toHaveLength(2)
+    expect(pairedBlocks[0][0]).toEqual({
+      type: 'text',
+      text: [
+        '## Design Feedback: /checkout\n\nCheck full checkout flow',
+        '',
+        'Note: Some screenshots could not be attached and their local paths above are not accessible from this host:',
+        `- ${failedFromFirstBatch} (transient error)`,
+        `- ${overflow[0]} (exceeds 20-image per-message limit)`,
+        `- ${overflow[1]} (exceeds 20-image per-message limit)`
+      ].join('\n')
+    })
+    expect(pairedBlocks[0].slice(1)).toHaveLength(AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT - 1)
+    expect(pairedBlocks[1]).toEqual([
+      {
+        type: 'text',
+        text: [
+          'Follow-up screenshots for the previously sent notes (Design Feedback: /checkout):',
+          `- ${failedFromFirstBatch.replace('/tmp/', '/remote/')} (replaces ${failedFromFirstBatch})`,
+          `- ${overflow[0].replace('/tmp/', '/remote/')} (replaces ${overflow[0]})`,
+          `- ${overflow[1].replace('/tmp/', '/remote/')} (replaces ${overflow[1]})`
+        ].join('\n')
+      },
+      { type: 'image-ref', path: failedFromFirstBatch.replace('/tmp/', '/remote/') },
+      { type: 'image-ref', path: overflow[0].replace('/tmp/', '/remote/') },
+      { type: 'image-ref', path: overflow[1].replace('/tmp/', '/remote/') }
     ])
   })
 })

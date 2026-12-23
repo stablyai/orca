@@ -10,6 +10,7 @@ import {
 import {
   needsCrossHostNoteImageUpload,
   normalizeStructuredNoteImagePaths,
+  prepareSameHostNoteImages,
   prepareStructuredNoteImages,
   type StructuredNoteImageUploadDeps
 } from './structured-note-image-upload'
@@ -47,18 +48,47 @@ export function createStructuredSendPreparation(
   },
   deps: StructuredNoteImageUploadDeps
 ): StructuredSendPreparation {
-  const uniquePaths = normalizeStructuredNoteImagePaths(input.imagePaths)
+  const requestedUniquePaths = normalizeStructuredNoteImagePaths(input.imagePaths)
   const targetHostId = executionHostIdForStructuredTarget(input.runtime)
+  const retryKey: PartialNoteImageRetryKey = {
+    targetHostId,
+    sessionId: input.sessionId,
+    worktreeId: input.worktreeId,
+    prompt: input.prompt,
+    imagePaths: requestedUniquePaths
+  }
   if (!needsCrossHostNoteImageUpload(input)) {
     const sameHost = input.sourceHostId === targetHostId
+    if (!sameHost || requestedUniquePaths.length === 0) {
+      return {
+        ok: true,
+        initialText: input.prompt,
+        attachments: [],
+        imagesIncomplete: () => false,
+        unsupportedHost: () => false,
+        earlyRefusal: () => null,
+        recordDelivered: () => {}
+      }
+    }
+    const existingRetry = getPartialNoteImageRetry(retryKey)
+    const pathsToSend = existingRetry ? existingRetry.missingImagePaths : requestedUniquePaths
+    const prepared = prepareSameHostNoteImages(
+      input.prompt,
+      pathsToSend,
+      existingRetry?.noteReference
+    )
+    const incomplete = Boolean(prepared.imagesIncomplete)
+    const uploadedSourcePaths = prepared.uploadedSourcePaths ?? []
+    const missingSourcePaths = prepared.missingSourcePaths ?? []
     return {
       ok: true,
-      initialText: input.prompt,
-      attachments: sameHost ? uniquePaths.map((path) => ({ path, previewUri: '' })) : [],
-      imagesIncomplete: () => false,
+      initialText: prepared.prompt,
+      attachments: prepared.attachments,
+      imagesIncomplete: () => incomplete,
       unsupportedHost: () => false,
       earlyRefusal: () => null,
-      recordDelivered: () => {}
+      recordDelivered: () =>
+        recordPartialNoteImageDelivery(retryKey, { uploadedSourcePaths, missingSourcePaths })
     }
   }
   const resolveOwner = deps.resolveOwner ?? resolveNativeChatRuntimeSessionAttachmentOwner
@@ -72,15 +102,8 @@ export function createStructuredSendPreparation(
     }
   }
 
-  const retryKey: PartialNoteImageRetryKey = {
-    targetHostId,
-    sessionId: input.sessionId,
-    worktreeId: input.worktreeId,
-    prompt: input.prompt,
-    imagePaths: uniquePaths
-  }
   const existingRetry = getPartialNoteImageRetry(retryKey)
-  const pathsToUpload = existingRetry ? existingRetry.missingImagePaths : uniquePaths
+  const pathsToUpload = existingRetry ? existingRetry.missingImagePaths : requestedUniquePaths
   const initialText = existingRetry
     ? existingRetry.noteReference
       ? `Follow-up screenshots for the previously sent notes (${existingRetry.noteReference})`

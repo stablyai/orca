@@ -11,10 +11,14 @@ import { createNonSecureContextUuid } from '../../../../../shared/identifiers/no
 import type { StructuredAgentSessionAttachment } from '../../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import {
+  formatSameHostOverflowNotePrompt,
   formatUnsupportedHostImageUploadPrompt,
   resolveCrossHostNoteImageUpload
 } from './cross-workspace-notes-context'
-import { formatMissingScreenshotsRetryPrompt } from './partial-note-image-retry'
+import {
+  formatMissingScreenshotsRetryPrompt,
+  formatSameHostScreenshotsRetryPrompt
+} from './partial-note-image-retry'
 import type { ActiveAgentNotesSendResult } from './terminal/active-agent-note-send-result'
 import { executionHostIdForStructuredTarget } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
 import { resolveNativeChatRuntimeSessionAttachmentOwner } from '@/components/native-chat/attachments/uploads/native-chat-attachment-owner'
@@ -72,10 +76,40 @@ function uploadErrorReason(error: unknown): string {
 export function normalizeStructuredNoteImagePaths(
   imagePaths: readonly string[] | undefined
 ): string[] {
-  return [...new Set((imagePaths ?? []).map((p) => p.trim()).filter(Boolean))].slice(
-    0,
-    AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT
-  )
+  return [...new Set((imagePaths ?? []).map((p) => p.trim()).filter(Boolean))]
+}
+
+export function prepareSameHostNoteImages(
+  prompt: string,
+  requestedUniquePaths: readonly string[],
+  retryNoteReference?: string
+): Extract<PreparedStructuredNoteImages, { ok: true }> {
+  const batchPaths = requestedUniquePaths.slice(0, AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT)
+  const overflowPaths = requestedUniquePaths.slice(AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT)
+  const imagesIncomplete = overflowPaths.length > 0
+  if (retryNoteReference !== undefined) {
+    const resolved = formatSameHostScreenshotsRetryPrompt(
+      retryNoteReference,
+      batchPaths,
+      overflowPaths
+    )
+    return {
+      ok: true,
+      prompt: resolved.prompt,
+      attachments: resolved.attachmentPaths.map((path) => ({ path, previewUri: '' })),
+      ...(imagesIncomplete ? { imagesIncomplete: true } : {}),
+      uploadedSourcePaths: batchPaths,
+      missingSourcePaths: overflowPaths
+    }
+  }
+  return {
+    ok: true,
+    prompt: formatSameHostOverflowNotePrompt(prompt, overflowPaths),
+    attachments: batchPaths.map((path) => ({ path, previewUri: '' })),
+    ...(imagesIncomplete ? { imagesIncomplete: true } : {}),
+    uploadedSourcePaths: batchPaths,
+    missingSourcePaths: overflowPaths
+  }
 }
 
 export function needsCrossHostNoteImageUpload(input: {
@@ -112,19 +146,17 @@ export async function prepareStructuredNoteImages(
   deps: StructuredNoteImageUploadDeps = {},
   controls: StructuredNoteImageUploadControls = {}
 ): Promise<PreparedStructuredNoteImages> {
-  const uniquePaths = normalizeStructuredNoteImagePaths(input.imagePaths)
-  if (uniquePaths.length === 0) {
+  const requestedUniquePaths = normalizeStructuredNoteImagePaths(input.imagePaths)
+  if (requestedUniquePaths.length === 0) {
     return { ok: true, prompt: input.prompt, attachments: [] }
   }
   const targetHostId = executionHostIdForStructuredTarget(input.runtime)
   if (input.sourceHostId === targetHostId) {
-    return {
-      ok: true,
-      prompt: input.prompt,
-      attachments: uniquePaths.map((path) => ({ path, previewUri: '' }))
-    }
+    return prepareSameHostNoteImages(input.prompt, requestedUniquePaths, input.retryNoteReference)
   }
   if (input.sourceHostId === LOCAL_EXECUTION_HOST_ID && input.runtime.kind === 'environment') {
+    const batchPaths = requestedUniquePaths.slice(0, AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT)
+    const overflowPaths = requestedUniquePaths.slice(AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT)
     const resolveOwner = deps.resolveOwner ?? resolveNativeChatRuntimeSessionAttachmentOwner
     const prepareUpload = deps.prepareUpload ?? prepareNativeChatSessionAttachmentUpload
     const uploadPaths = deps.uploadPaths ?? uploadNativeChatSessionAttachmentPaths
@@ -206,13 +238,13 @@ export async function prepareStructuredNoteImages(
           imagesIncomplete: true,
           unsupportedHost: true,
           uploadedSourcePaths: [],
-          missingSourcePaths: uniquePaths,
+          missingSourcePaths: requestedUniquePaths,
           ...(isRetry ? { retrySkippedSend: true } : {})
         }
       }
       uploadStarted = true
       uploadResult = await Promise.race([
-        uploadPaths(uniquePaths, prepared.target, requestId),
+        uploadPaths(batchPaths, prepared.target, requestId),
         abortPromise
       ])
     } catch (error) {
@@ -227,7 +259,7 @@ export async function prepareStructuredNoteImages(
       uploadResult = {
         uploaded: [],
         skipped: [],
-        failed: uniquePaths.map((sourcePath) => ({ sourcePath, reason }))
+        failed: batchPaths.map((sourcePath) => ({ sourcePath, reason }))
       }
     } finally {
       if (stallTimer !== null) {
@@ -239,7 +271,7 @@ export async function prepareStructuredNoteImages(
     }
     const uploadedSourcePaths = uploadResult.uploaded.map((entry) => entry.sourcePath)
     const uploadedSet = new Set(uploadedSourcePaths)
-    const missingSourcePaths = uniquePaths.filter((path) => !uploadedSet.has(path))
+    const missingSourcePaths = requestedUniquePaths.filter((path) => !uploadedSet.has(path))
     const imagesIncomplete =
       missingSourcePaths.length > 0 ||
       uploadResult.failed.length > 0 ||
@@ -257,7 +289,11 @@ export async function prepareStructuredNoteImages(
           retrySkippedSend: true
         }
       }
-      const resolved = formatMissingScreenshotsRetryPrompt(retryNoteReference, uploadResult)
+      const resolved = formatMissingScreenshotsRetryPrompt(
+        retryNoteReference,
+        uploadResult,
+        overflowPaths
+      )
       return {
         ok: true,
         prompt: resolved.prompt,
@@ -268,7 +304,7 @@ export async function prepareStructuredNoteImages(
       }
     }
 
-    const resolved = resolveCrossHostNoteImageUpload(input.prompt, uploadResult)
+    const resolved = resolveCrossHostNoteImageUpload(input.prompt, uploadResult, overflowPaths)
     return {
       ok: true,
       prompt: resolved.prompt,

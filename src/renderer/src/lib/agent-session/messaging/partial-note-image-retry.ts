@@ -1,6 +1,9 @@
 import type { AgentSessionAttachmentPathUploadResult } from '../../../../../shared/agent-session/agent-session-attachments'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import { resolveCrossHostNoteImageUpload } from './cross-workspace-notes-context'
+import {
+  formatSameHostOverflowNotePrompt,
+  resolveCrossHostNoteImageUpload
+} from './cross-workspace-notes-context'
 
 export type PartialNoteImageRetryKey = {
   targetHostId: ExecutionHostId
@@ -75,7 +78,8 @@ export function summarizeDeliveredNoteReference(prompt: string): string {
 /** Formats a short follow-up message carrying only the newly uploaded retry screenshots. */
 export function formatMissingScreenshotsRetryPrompt(
   noteReference: string,
-  uploadResult: AgentSessionAttachmentPathUploadResult
+  uploadResult: AgentSessionAttachmentPathUploadResult,
+  overflowPaths: readonly string[] = []
 ): { prompt: string; attachmentPaths: string[] } {
   const lead = noteReference
     ? `Follow-up screenshots for the previously sent notes (${noteReference}):`
@@ -84,11 +88,15 @@ export function formatMissingScreenshotsRetryPrompt(
     lead,
     ...uploadResult.uploaded.map((entry) => `- ${entry.path} (replaces ${entry.sourcePath})`)
   ]
-  const remaining = resolveCrossHostNoteImageUpload('', {
-    uploaded: [],
-    skipped: uploadResult.skipped,
-    failed: uploadResult.failed
-  }).prompt.trim()
+  const remaining = resolveCrossHostNoteImageUpload(
+    '',
+    {
+      uploaded: [],
+      skipped: uploadResult.skipped,
+      failed: uploadResult.failed
+    },
+    overflowPaths
+  ).prompt.trim()
   const stillMissingNote = remaining
     ? remaining.replace(
         'Note: Screenshots could not be attached',
@@ -98,6 +106,22 @@ export function formatMissingScreenshotsRetryPrompt(
   return {
     prompt: stillMissingNote ? `${lines.join('\n')}\n\n${stillMissingNote}` : lines.join('\n'),
     attachmentPaths: uploadResult.uploaded.map((entry) => entry.path)
+  }
+}
+
+/** Formats a short follow-up message carrying only the next batch of same-host screenshots. */
+export function formatSameHostScreenshotsRetryPrompt(
+  noteReference: string,
+  attachedPaths: readonly string[],
+  overflowPaths: readonly string[] = []
+): { prompt: string; attachmentPaths: string[] } {
+  const lead = noteReference
+    ? `Follow-up screenshots for the previously sent notes (${noteReference}):`
+    : 'Follow-up screenshots for the previously sent notes:'
+  const body = [lead, ...attachedPaths.map((path) => `- ${path}`)].join('\n')
+  return {
+    prompt: formatSameHostOverflowNotePrompt(body, overflowPaths),
+    attachmentPaths: [...attachedPaths]
   }
 }
 

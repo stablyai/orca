@@ -1,4 +1,7 @@
-import type { AgentSessionAttachmentPathUploadResult } from '../../../../../shared/agent-session/agent-session-attachments'
+import {
+  AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT,
+  type AgentSessionAttachmentPathUploadResult
+} from '../../../../../shared/agent-session/agent-session-attachments'
 import type { BotItemStatus } from '../../../../../shared/bots/bot-items'
 import type {
   DiffComment,
@@ -170,10 +173,26 @@ export function formatUnsupportedHostImageUploadPrompt(prompt: string): string {
   return `${prompt}\n\nNote: Screenshots could not be attached because this paired host does not support chat image uploads; the local image paths above are not accessible from this host.`
 }
 
+/** Appends a note listing same-host screenshots omitted due to the per-message image limit. */
+export function formatSameHostOverflowNotePrompt(
+  prompt: string,
+  overflowPaths: readonly string[]
+): string {
+  if (overflowPaths.length === 0) {
+    return prompt
+  }
+  const lines = [
+    `Note: Some screenshots were not attached because of the ${AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT}-image per-message limit:`,
+    ...overflowPaths.map((path) => `- ${sanitizePathValue(path)}`)
+  ]
+  return prompt ? `${prompt}\n\n${lines.join('\n')}` : lines.join('\n')
+}
+
 /** Rewrites uploaded screenshot paths and annotates any unattached images; falls back to text-only if none upload. */
 export function resolveCrossHostNoteImageUpload(
   prompt: string,
-  uploadResult: AgentSessionAttachmentPathUploadResult
+  uploadResult: AgentSessionAttachmentPathUploadResult,
+  overflowPaths: readonly string[] = []
 ): { prompt: string; attachmentPaths: string[] } {
   const unattached = [
     ...uploadResult.failed.map((entry) => ({
@@ -183,6 +202,10 @@ export function resolveCrossHostNoteImageUpload(
     ...uploadResult.skipped.map((entry) => ({
       sourcePath: sanitizePathValue(entry.sourcePath),
       reason: `skipped: ${sanitizeInlineValue(entry.reason)}`
+    })),
+    ...overflowPaths.map((sourcePath) => ({
+      sourcePath: sanitizePathValue(sourcePath),
+      reason: `exceeds ${AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT}-image per-message limit`
     }))
   ]
 
