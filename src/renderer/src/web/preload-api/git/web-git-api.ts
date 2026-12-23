@@ -284,6 +284,12 @@ export function createGitApi(): NonNullable<Partial<PreloadApi>['git']> {
         sha,
         wakeWslDistro: true
       })
+    },
+    remoteRepoLink: async ({ worktreePath }) => {
+      const worktree = await resolveRuntimeWorktreeByPath(worktreePath)
+      return callRuntimeResult('git.remoteRepoLink', {
+        worktree: toRuntimeWorktreeSelector(worktree.id)
+      })
     }
   }
 }

@@ -1,7 +1,8 @@
 import { defineMethod } from '../../../core'
 import {
   GitRemoteCommitUrl,
-  GitRemoteFileUrl
+  GitRemoteFileUrl,
+  GitRemoteRepoLink
 } from '../../../../../../shared/rpc-contract/source-control/git-params'
 
 export const GIT_REMOTE_URL_METHODS = [
@@ -30,5 +31,12 @@ export const GIT_REMOTE_URL_METHODS = [
         params.sha,
         params.wakeWslDistro === true
       )
+  }),
+  defineMethod({
+    name: 'git.remoteRepoLink',
+    permission: 'workspace',
+    share: 'not-shared',
+    params: GitRemoteRepoLink,
+    handler: async (params, { runtime }) => runtime.getRuntimeGitRemoteRepoLink(params.worktree)
   })
 ]

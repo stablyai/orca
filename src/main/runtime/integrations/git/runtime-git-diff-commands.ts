@@ -1,3 +1,4 @@
+import type { RemoteRepoWebLink } from '../../../../shared/git/remotes/remote-repo-web-link'
 import type {
   GitBranchCompareResult,
   GitCommitCompareResult,
@@ -167,6 +168,14 @@ export class RuntimeGitDiffCommands {
       target,
       () => requireRuntimeGitProvider(target).getRemoteCommitUrl(target.worktree.path, sha),
       wakeWslDistro
+    )
+  }
+
+  async getRuntimeGitRemoteRepoLink(worktreeSelector: string): Promise<RemoteRepoWebLink | null> {
+    const target = await this.host.resolveRuntimeGitTarget(worktreeSelector)
+    // Looked up when the row menu opens, so it must not boot a stopped WSL distro (E9).
+    return readRuntimeGitUnlessWslStopped(target, () =>
+      requireRuntimeGitProvider(target).getRemoteRepoLink(target.worktree.path)
     )
   }
 

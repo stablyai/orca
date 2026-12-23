@@ -13,6 +13,7 @@ import { translate } from '@/i18n/i18n'
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
 import { RuntimeRpcCallError } from '../../rpc/calls/runtime-rpc-result'
 import { toRuntimeWorktreeSelector } from '../../rpc/targets/runtime-worktree-selector'
+import type { RemoteRepoWebLink } from '../../../../../shared/git/remotes/remote-repo-web-link'
 
 export async function stageRuntimeGitPath(
   context: RuntimeGitContext,
@@ -257,6 +258,25 @@ export async function getRuntimeGitRemoteFileUrl(
       wakeWslDistro: true
     },
     { timeoutMs: 15_000 }
+  )
+}
+
+export async function getRuntimeGitRemoteRepoLink(
+  context: RuntimeGitContext
+): Promise<RemoteRepoWebLink | null> {
+  const target = context.target
+  if (target.kind === 'local' || !context.worktreeId) {
+    return window.api.git.remoteRepoLink({
+      worktreePath: resolveLocalWorktreePath(context),
+      connectionId: context.connectionId
+    })
+  }
+  return callRuntimeRpc<RemoteRepoWebLink | null>(
+    target,
+    'git.remoteRepoLink',
+    { worktree: toRuntimeWorktreeSelector(context.worktreeId) },
+    // Looked up when the row menu opens, so it must not wake a stopped host (E9).
+    { timeoutMs: 15_000, background: true, wake: false }
   )
 }
 
