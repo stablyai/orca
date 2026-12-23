@@ -134,6 +134,12 @@ describe('remote-host workspace cleanup invariants', () => {
     const leafId = '11111111-1111-4111-8111-111111111111'
     const paneKey = `${tab.id}:${leafId}`
     seedStore(store, {
+      worktreesByRepo: {
+        repo1: [
+          makeWorktree({ id: WT, repoId: 'repo1', path: '/shared/workspace', hostId: LOCAL }),
+          makeWorktree({ id: WT, repoId: 'repo1', path: '/shared/workspace', hostId: REMOTE })
+        ]
+      },
       tabsByWorktree: { [WT]: [tab] },
       unifiedTabsByWorktree: {
         [WT]: [
@@ -153,9 +159,10 @@ describe('remote-host workspace cleanup invariants', () => {
     store
       .getState()
       .setAgentStatus(paneKey, { agentType: 'claude', state: 'working', prompt: 'review' })
-    store.getState().setRuntimeAgentOrchestrationByPaneKey({
-      [paneKey]: { taskId: 'task', dispatchId: 'job', dispatchStatus: 'dispatched' }
-    })
+    const dispatch = {
+      [paneKey]: { taskId: 'task', dispatchId: 'job', dispatchStatus: 'dispatched' as const }
+    }
+    store.getState().setRuntimeAgentOrchestrationByPaneKey(dispatch)
     store.getState().removeAgentStatus(paneKey)
     const local = makeCandidate(LOCAL)
     const remote = makeCandidate(REMOTE)
@@ -165,16 +172,19 @@ describe('remote-host workspace cleanup invariants', () => {
     expect(() =>
       assertWorkspaceCleanupAgentStopApproved(state, local, { ...local, blockers: ['live-agent'] })
     ).not.toThrow()
-    const remotePty = toRemoteRuntimePtyId('worker', 'env-1')
-    store.setState({
-      ptyIdsByTabId: { [tab.id]: [remotePty] },
-      terminalLayoutsByTabId: {
-        [tab.id]: {
-          ...state.terminalLayoutsByTabId[tab.id],
-          ptyIdsByLeafId: { [leafId]: remotePty }
+    const moveWorker = (ptyId: string) =>
+      store.setState({
+        ptyIdsByTabId: { [tab.id]: [ptyId] },
+        terminalLayoutsByTabId: {
+          [tab.id]: {
+            ...state.terminalLayoutsByTabId[tab.id],
+            ptyIdsByLeafId: { [leafId]: ptyId }
+          }
         }
-      }
-    })
+      })
+    store.getState().setRuntimeAgentOrchestrationByPaneKey({})
+    store.getState().setRuntimeAgentOrchestrationByPaneKey(dispatch, REMOTE)
+    moveWorker(toRemoteRuntimePtyId('worker', 'env-1'))
     for (const [candidate, other] of [
       [local, remote],
       [remote, local]
@@ -193,6 +203,22 @@ describe('remote-host workspace cleanup invariants', () => {
     expect(() =>
       assertWorkspaceCleanupAgentStopApproved(store.getState(), makeCandidate(SSH), undefined)
     ).not.toThrow()
+    store.setState({ unifiedTabsByWorktree: {} })
+    expect(() =>
+      assertWorkspaceCleanupAgentStopApproved(store.getState(), remote, undefined)
+    ).toThrow()
+    moveWorker(toRemoteRuntimePtyId('worker'))
+    const twins = new Set([LOCAL, REMOTE])
+    for (const candidate of [local, remote]) {
+      expect(() =>
+        assertWorkspaceCleanupAgentStopApproved(
+          store.getState(),
+          candidate,
+          { ...candidate, blockers: ['live-agent'] },
+          twins
+        )
+      ).toThrow()
+    }
     store.setState({ ptyIdsByTabId: { [tab.id]: [] } })
     expect(() =>
       assertWorkspaceCleanupAgentStopApproved(store.getState(), local, undefined)

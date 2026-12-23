@@ -94,22 +94,46 @@ type DispatchOwner = { hosts: ReadonlySet<ExecutionHostId>; unresolved?: true }
 
 export function resolveDispatchOwner(
   state: AppState,
-  worktreeId: string,
-  owners: ReadonlySet<ExecutionHostId>,
-  tabId: string,
-  tabHost: ExecutionHostId | null | undefined,
-  ptyId: string,
-  producer: ExecutionHostId,
-  server: ExecutionHostId,
-  connectionId: string | null | undefined
+  {
+    worktreeId,
+    owners,
+    tabId,
+    tabHost,
+    ptyId,
+    producer,
+    server,
+    connectionId
+  }: {
+    worktreeId: string
+    owners: ReadonlySet<ExecutionHostId>
+    tabId: string
+    tabHost: ExecutionHostId | null | undefined
+    ptyId: string
+    producer: ExecutionHostId
+    server: ExecutionHostId
+    connectionId: string | null | undefined
+  }
 ): DispatchOwner | undefined {
   const ptyHost = getPtyExecutionHost(ptyId)
   const local = producer === server
   const paired = server !== LOCAL_EXECUTION_HOST_ID
   const possible = new Set<ExecutionHostId>()
+  // An absent owner cannot protect this pane from teardown of the last remaining checkout.
+  if (ptyHost === producer) {
+    if (
+      ![...owners].some(
+        (id) =>
+          (paired && id === LOCAL_EXECUTION_HOST_ID ? server : canonicalExecutionHostId(id)) ===
+          producer
+      )
+    ) {
+      return { hosts: owners, unresolved: true }
+    }
+    possible.add(producer)
+  }
   if (tabHost) {
     possible.add(canonicalExecutionHostId(tabHost) ?? tabHost)
-  } else if (tabHost === null) {
+  } else if (tabHost === null && ptyHost !== producer) {
     // Conflicting stamps are collapsed to null by the activity index.
     for (const stamp of state.unifiedTabsByWorktree[worktreeId] ?? []) {
       if (
@@ -127,6 +151,9 @@ export function resolveDispatchOwner(
   if (paired && possible.delete(LOCAL_EXECUTION_HOST_ID)) {
     possible.add(server)
   }
+  if (connectionId === null && ptyHost?.startsWith('ssh:') && !tabHost) {
+    possible.add(server)
+  }
   if (connectionId) {
     const hook = getConnectionExecutionHostId(connectionId)
     if (local && !ptyHost && tabHost === undefined) {
@@ -140,35 +167,37 @@ export function resolveDispatchOwner(
     ...findIndexedDetectedWorktrees(selectDetectedWorktreesByRepo(state), worktreeId)
   ]
   if (ptyHost === 'foreign') {
-    const kind = ptyId.startsWith('ssh:') ? 'ssh' : 'runtime'
-    for (const host of owners) {
-      if (parseExecutionHostId(host)?.kind === kind) {
-        possible.add(canonicalExecutionHostId(host) ?? host)
-      }
+    // Focus can hide a twin from the terminal router, including a server's own checkout beside SSH.
+    for (const id of owners) {
+      possible.add(id === LOCAL_EXECUTION_HOST_ID ? server : (canonicalExecutionHostId(id) ?? id))
     }
     if (!local && !possible.has(producer)) {
-      return undefined
+      return { hosts: possible, unresolved: true }
     }
     const remote = parseRemoteRuntimePtyId(ptyId)
     if (remote?.environmentId === null && remote.handle.trim() && possible.size <= 2) {
-      // Legacy IDs follow the same unambiguous owner as terminal retirement.
       const owner = resolveTerminalPtyOwner(state, worktreeId, 'spawn')
       if (owner.kind === 'runtime' && possible.has(toRuntimeExecutionHostId(owner.environmentId))) {
+        if (possible.size === 1) {
+          return { hosts: possible }
+        }
+        const rows = aliases()
         if (
-          possible.size === 1 ||
-          aliases().some(
-            ({ hostId, runtimeOwnerEnvironmentId }) =>
-              hostId &&
-              parseExecutionHostId(hostId)?.kind === 'ssh' &&
-              possible.has(hostId) &&
-              runtimeOwnerEnvironmentId === owner.environmentId
-          )
+          rows.length &&
+          rows.every(({ hostId, runtimeOwnerEnvironmentId }) => {
+            const host = parseExecutionHostId(hostId)
+            return (
+              host?.kind === 'ssh' &&
+              possible.has(canonicalExecutionHostId(host.id) ?? host.id) &&
+              runtimeOwnerEnvironmentId?.trim() === owner.environmentId
+            )
+          })
         ) {
           return { hosts: possible }
         }
       }
     }
-    return { hosts: possible.size ? possible : owners, unresolved: true }
+    return { hosts: possible, unresolved: true }
   }
   if (ptyHost) {
     possible.add(ptyHost)
@@ -194,21 +223,24 @@ export function resolveDispatchOwner(
   // A detected-only refresh may stamp the paired owner before the visible catalog catches up.
   if (producer !== LOCAL_EXECUTION_HOST_ID) {
     for (const { hostId, runtimeOwnerEnvironmentId } of aliases()) {
+      const host = canonicalExecutionHostId(hostId)
       if (
-        hostId &&
-        parseExecutionHostId(hostId)?.kind === 'ssh' &&
-        runtimeOwnerEnvironmentId &&
-        toRuntimeExecutionHostId(runtimeOwnerEnvironmentId) === producer &&
-        (possible.has(producer) || possible.has(hostId))
+        host &&
+        parseExecutionHostId(host)?.kind === 'ssh' &&
+        runtimeOwnerEnvironmentId?.trim() &&
+        toRuntimeExecutionHostId(runtimeOwnerEnvironmentId.trim()) === producer &&
+        (possible.has(producer) || possible.has(host))
       ) {
         possible.add(producer)
-        possible.add(hostId)
+        possible.add(host)
       }
     }
   }
   const fromLocal =
     local &&
-    (possible.size > 1 || [...possible].some((host) => parseExecutionHostId(host)?.kind === 'ssh'))
+    (ptyHost ||
+      possible.size > 1 ||
+      [...possible].some((host) => parseExecutionHostId(host)?.kind === 'ssh'))
   if (!possible.has(producer) && !fromLocal) {
     return undefined
   }

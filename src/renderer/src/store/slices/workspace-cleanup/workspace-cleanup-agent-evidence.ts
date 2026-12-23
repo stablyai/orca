@@ -141,17 +141,16 @@ export function getWorkspaceCleanupAgentEvidence(
           ])
           const key = makePaneKey(tab.id, leafId)
           const connectionId = owners.get(key)?.entry.connectionId
-          const owner = resolveDispatchOwner(
-            state,
+          const owner = resolveDispatchOwner(state, {
             worktreeId,
-            ownerHosts,
-            tab.id,
+            owners: ownerHosts,
+            tabId: tab.id,
             tabHost,
             ptyId,
             producer,
             server,
             connectionId
-          )
+          })
           if (!owner) {
             continue
           }
