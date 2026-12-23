@@ -104,3 +104,33 @@ it('names the model only for per-model weekly limits', () => {
     'The bot’s owner’s Claude Code account hit its weekly limit until Fri 7:00 AM EST. Send again then.'
   )
 })
+
+it('words an agent error by its cause as the cloud does, with the number only when known', () => {
+  const line = (failure: object, party: { botName?: string } = { botName: 'Scout' }) =>
+    connectorFailureSentence(
+      { category: 'agent_error', agentName: 'Claude', ...failure },
+      { platform: 'darwin', ...party },
+      AT
+    )
+  expect([
+    line({ cause: 'unavailable', httpStatus: 503 }),
+    line({ cause: 'unavailable' }),
+    line({ cause: 'overloaded', httpStatus: 529 }),
+    line({ cause: 'connection_lost' }),
+    line({ cause: 'model_unavailable' }),
+    line({ cause: 'other' }),
+    line({}),
+    line({ agentName: undefined, cause: 'model_unavailable' }, {}),
+    line({ agentName: undefined, cause: 'other' }, {})
+  ]).toEqual([
+    'Claude is unavailable right now (error 503), so Scout stopped. Send again in a moment.',
+    'Claude is unavailable right now, so Scout stopped. Send again in a moment.',
+    'Claude is overloaded right now (error 529), so Scout stopped. Send again in a moment.',
+    'Claude lost its connection, so Scout stopped. Send again to retry.',
+    'Claude can’t use the model Scout is set to, so Scout stopped. Ask the bot’s owner to pick another in Orca.',
+    'Claude ran into an error, so Scout stopped. Send again to retry. Details are in Scout’s chat in Orca.',
+    'Claude ran into an error, so Scout stopped. Send again to retry.',
+    'The agent can’t use the model it is set to, so Orca stopped. Ask the bot’s owner to pick another in Orca.',
+    'The agent ran into an error, so Orca stopped. Send again to retry. Details are in the chat in Orca.'
+  ])
+})

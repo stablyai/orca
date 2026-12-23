@@ -14,6 +14,17 @@ export const CONNECTOR_FAILURE_CATEGORIES = [
 ] as const
 export type ConnectorFailureCategory = (typeof CONNECTOR_FAILURE_CATEGORIES)[number]
 
+/** What kind of agent_error it was, from the agent's typed signals; `other` when they don't say.
+ *  A code only: the agent's own words never leave the machine. */
+export const CONNECTOR_FAILURE_CAUSES = [
+  'unavailable',
+  'overloaded',
+  'connection_lost',
+  'model_unavailable',
+  'other'
+] as const
+export type ConnectorFailureCause = (typeof CONNECTOR_FAILURE_CAUSES)[number]
+
 export const ConnectorFailure = lazyZodSchema(() =>
   z.object({
     category: z.enum(CONNECTOR_FAILURE_CATEGORIES),
@@ -29,7 +40,10 @@ export const ConnectorFailure = lazyZodSchema(() =>
       })
       .optional(),
     /** This machine's IANA time zone, for sources that can't show a time in each reader's clock. */
-    timeZone: z.string().optional()
+    timeZone: z.string().optional(),
+    cause: z.enum(CONNECTOR_FAILURE_CAUSES).optional().catch(undefined),
+    /** The HTTP error the agent's service answered with, beside unavailable and overloaded. */
+    httpStatus: z.number().int().min(400).max(599).optional().catch(undefined)
   })
 )
 export type ConnectorFailure = z.infer<typeof ConnectorFailure>

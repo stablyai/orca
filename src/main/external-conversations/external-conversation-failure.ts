@@ -12,7 +12,9 @@ import type {
 import { tuiAgentDisplayName } from '../../shared/agent-launch/catalog/tui-agent-display-names'
 import { usageLimitModelFamily } from '../../shared/agent-session/failures/agent-session-usage-limit'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import { agentErrorCause, type AgentErrorFrame } from './external-conversation-failure-cause'
 import { refused, type Delivery } from './external-conversation-types'
+import type { JournalConnectorReplyOutcome } from '../../shared/agent-session/journal/journal-connector-reply'
 import type { AgentJournalSubmission } from '../../shared/agent-session/journal/agent-session-journal-types'
 import { queuedHandOffOutcome } from '../native-chat/agent-session-journal/projection/journal-dispatch-settlement'
 import type { JournalSqlReads } from '../native-chat/agent-session-journal/journal-sql-reads'
@@ -66,7 +68,8 @@ export function rejectedSendVerdict(
 export function connectorFailure(
   fact: AgentSessionFailureFact | undefined,
   agent: string,
-  sessionId?: string
+  sessionId?: string,
+  frame?: AgentErrorFrame
 ): ConnectorFailure {
   const agentName = tuiAgentDisplayName(agent)
   const limit = fact?.kind === 'usageLimitReached' ? fact.usageLimit : undefined
@@ -78,12 +81,24 @@ export function connectorFailure(
           getStructuredAgentSessionHost()?.deps.store.getConversation(sessionId)?.options?.model
         )
       : undefined
+  const category = (fact && CATEGORY_OF[fact.kind]) ?? 'agent_error'
   return {
-    category: (fact && CATEGORY_OF[fact.kind]) ?? 'agent_error',
+    category,
     ...(agentName ? { agentName } : {}),
     ...(limit ? { usageLimit: model ? { ...limit, model } : limit } : {}),
-    ...(timeZone ? { timeZone } : {})
+    ...(timeZone ? { timeZone } : {}),
+    ...(category === 'agent_error' ? agentErrorCause(fact, frame) : {})
   }
+}
+
+/** A recovered row's reason; a turn that died without one still names its agent. */
+export function verdictFailure(
+  { outcome, failure }: { outcome: JournalConnectorReplyOutcome; failure?: ConnectorFailure },
+  agent: string
+): { failure?: ConnectorFailure } {
+  const why =
+    failure ?? (outcome === 'interrupted' ? connectorFailure(undefined, agent) : undefined)
+  return why ? { failure: why } : {}
 }
 
 /** Why the connector hears a send the chat rejected: stopped for a person's Stop, else why it failed. */

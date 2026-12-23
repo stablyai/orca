@@ -95,7 +95,8 @@ describe('a restart cut, continued at launch', () => {
     expect(p.outcomes()).toEqual({ d1: { outcome: null } })
     launch.resolve()
     await vi.advanceTimersByTimeAsync(2_000)
-    expect(p.outcomes()).toEqual({ d1: { outcome: 'interrupted', head: 'd1' } })
+    const crashed = { outcome: 'interrupted', head: 'd1', category: 'agent_error' }
+    expect(p.outcomes()).toEqual({ d1: crashed })
   })
 
   it('never lets the cut turn’s own late end fill a row its continuation claimed', async () => {

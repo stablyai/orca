@@ -1,0 +1,21 @@
+{
+  "sent": [
+    { "category": "agent_error", "agentName": "Claude", "cause": "unavailable", "httpStatus": 503 },
+    { "category": "agent_error", "agentName": "Claude", "cause": "overloaded", "httpStatus": 529 },
+    { "category": "agent_error", "agentName": "Claude", "cause": "overloaded", "httpStatus": 429 },
+    { "category": "agent_error", "agentName": "Codex", "cause": "overloaded" },
+    { "category": "agent_error", "agentName": "Codex", "cause": "connection_lost" },
+    { "category": "agent_error", "agentName": "Codex", "cause": "unavailable", "httpStatus": 502 },
+    { "category": "agent_error", "agentName": "Codex", "cause": "unavailable" },
+    { "category": "agent_error", "agentName": "Codex", "cause": "model_unavailable" },
+    { "category": "agent_error", "agentName": "Claude", "cause": "other" },
+    { "category": "agent_error", "agentName": "Codex", "cause": "other" },
+    { "category": "agent_error", "agentName": "Claude" }
+  ],
+  "unreadable": [
+    { "category": "agent_error", "agentName": "Claude", "cause": "new_cause", "httpStatus": 42 },
+    { "category": "agent_error", "agentName": "Claude", "cause": 7, "httpStatus": 503.5 },
+    { "category": "agent_error", "agentName": "Claude", "cause": null, "httpStatus": "503" },
+    { "category": "agent_error", "agentName": "Claude", "detail": "API Error: 503 at gateway.corp.internal" }
+  ]
+}

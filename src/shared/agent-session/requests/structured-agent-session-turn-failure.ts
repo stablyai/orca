@@ -49,6 +49,19 @@ export function structuredAgentSessionTurnFailure(
   return undefined
 }
 
+/** The provider's frame behind one turn's newest error row, for its typed fields only. */
+export function structuredAgentSessionTurnErrorFrame(
+  items: readonly AgentJournalRenderItem[],
+  turnItemId: string
+): AgentJournalStatusItem['providerFrame'] {
+  for (const body of turnStatusRows(items, turnItemId)) {
+    if (body.tone === 'error' && body.failure?.kind !== 'providerRetrying') {
+      return body.providerFrame
+    }
+  }
+  return undefined
+}
+
 // Redact before bounding; the provider's full text stays in the Chat's disclosure.
 function failureLine(text: string): string {
   return sanitizeCrashReportString(

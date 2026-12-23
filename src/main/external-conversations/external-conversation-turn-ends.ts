@@ -62,7 +62,7 @@ export function endAdoptedTurn(
       ...end.turnFor(turn),
       origin: 'local',
       adopted: true,
-      ...(failed ? { failure: connectorFailure(turn.failure, end.agent, end.news.sessionId) } : {})
+      ...turnFailure(end, turn)
     })
   })
 }
@@ -89,9 +89,7 @@ export function endMirroredTurn(
       origin: 'local',
       mirror: true,
       ...(message ? { lastAssistantMessage: message } : {}),
-      ...(end.news.outcome === 'failure'
-        ? { failure: connectorFailure(read.failure, end.agent, end.news.sessionId) }
-        : {})
+      ...turnFailure(end, read)
     })
     // Its line posts on its own once its end is let go and taken, kept owed until it posts.
     end.leave.settle('held')
@@ -254,8 +252,9 @@ export function turnFailure(
   end: ChatTurnEnd,
   turn: EndedChatTurn
 ): { failure?: ReturnType<typeof connectorFailure> } {
-  return end.news.outcome === 'failure'
-    ? { failure: connectorFailure(turn.failure, end.agent, end.news.sessionId) }
+  const { outcome, sessionId } = end.news
+  return outcome === 'failure'
+    ? { failure: connectorFailure(turn.failure, end.agent, sessionId, turn.errorFrame) }
     : {}
 }
 
