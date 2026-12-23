@@ -525,9 +525,8 @@ describe('Document Symbols (Cmd+Shift+O) across all 12 grammars', () => {
         symbols.map((s) => `${s.name}:${s.kind}`)
       )
     ).resolves.toEqual(['Store:interface', 'Item:type', 'Output:type', 'get:method'])
-    expect(await findDefinitionsInText('rust', src, 'Item')).toEqual([
-      { line: 2, column: 10, endLine: 2, endColumn: 14 }
-    ])
+    // A bare `Item` never names the trait member, so it must not win over an imported type.
+    expect(await findDefinitionsInText('rust', src, 'Item')).toEqual([])
   })
 })
 
