@@ -414,7 +414,8 @@
       "startedByAutomation": "Started by an automation",
       "startedBy": "Started by {{name}}",
       "madeWithCli": "Made with the Orca CLI",
-      "stopPort": "Stop"
+      "stopPort": "Stop",
+      "stopNamedPort": "Stop {{name}}"
     }
   },
   "app": {

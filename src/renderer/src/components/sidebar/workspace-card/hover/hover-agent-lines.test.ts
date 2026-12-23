@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { translate } from '@/i18n/i18n'
 import type { DashboardAgentRow } from '@/components/dashboard/rows/dashboard-agent-row'
 import { makeTerminalTab } from '../../../worktree-jump/worktree-jump-palette-test-fixtures'
-import { getHoverAgentLines } from './hover-agent-lines'
+import { chatRequest, getHoverAgentLines } from './hover-agent-lines'
 
 const NOW = 1_800_000_000_000
 const TITLE = 'Move billing emails to the new queue'
@@ -104,4 +104,54 @@ describe('getHoverAgentLines', () => {
       'Check the retry limit'
     )
   })
+
+  it('names the command or file a terminal agent asks to use', () => {
+    const asks = (tool: string, summary: string, toolInput = summary) =>
+      row('asks', 'waiting', {
+        toolName: tool,
+        toolInput,
+        interactivePrompt: JSON.stringify({ approval: { tool, summary } })
+      })
+    expect(lines([asks('Bash', 'pnpm build')])[0][2]).toBe('Allow Bash? pnpm build')
+    expect(lines([asks('Write', '{"file_path":"src/a.ts"}', 'src/a.ts')])[0][2]).toBe(
+      'Allow Write? src/a.ts'
+    )
+  })
+
+  it('skips blank questions', () => {
+    const questions = ['  ', 'Which region?'].map((question) => ({
+      question,
+      options: [{ label: 'EU' }]
+    }))
+    const asks = (count: number) =>
+      row('asks', 'waiting', {
+        interactivePrompt: JSON.stringify({ questions: questions.slice(0, count) })
+      })
+    expect(lines([asks(2)])[0][2]).toBe('Which region?')
+    expect(lines([asks(1)])[0][2]).toBeNull()
+  })
+
+  it('never shows an older message or task as the question', () => {
+    const earlier = { lastAssistantMessage: 'I read the file.', prompt: 'Check the retry limit' }
+    expect(lines([row('asks', 'waiting', earlier)])[0][2]).toBeNull()
+  })
+})
+
+it('says what a chat waits on, whichever way its provider names it', () => {
+  const summary = {
+    sessionId: 's',
+    workspaceId: 'w',
+    agent: 'claude',
+    status: 'attention'
+  } as const
+  const base = { ...summary, latestPrompt: '', updatedAt: 1 }
+  const approval = (tool: string, input?: string) =>
+    chatRequest({ ...base, awaitsApproval: { tool, ...(input ? { input } : {}) } })
+  expect(chatRequest({ ...base, awaitsBlockingQuestion: { text: 'Which region?' } })).toBe(
+    'Which region?'
+  )
+  expect(approval('Bash', 'pnpm build')).toBe('Allow Bash? pnpm build')
+  expect(approval('Run a command?', 'pnpm build')).toBe('Run a command? pnpm build')
+  expect(approval('ExitPlanMode')).toBe('Review proposed plan')
+  expect(chatRequest(base)).toBeNull()
 })

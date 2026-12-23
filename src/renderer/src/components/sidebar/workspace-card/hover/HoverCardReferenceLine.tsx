@@ -3,14 +3,12 @@ import { handleShimmerAnimationStart } from '@/components/ui/shared-animation-cl
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { observeOffscreenAnimation } from '@/lib/window-activity/offscreen-animation-pause'
-import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { WorkspaceAttachment } from '../../../../../../shared/worktree/types'
 import { ReviewChecksIndicator } from '../metadata/WorktreeCardMetadataStatusBadges'
 import { ReferenceStateIcon } from '../review/WorktreeCardReferenceRow'
-import type { WorkspaceLinkedItemRow } from '../review/workspace-hover-attachments'
 import { STALE_REVIEW_SHIMMER } from '../review/worktree-review-presentation'
 import { HOVER_CARD_LINE, HoverCardGlyph, HoverCardLineAction } from './hover-card-line'
-import { getHoverReferenceText, getHoverTaskState } from './hover-references'
+import { getHoverTaskState, type HoverReference } from './hover-references'
 
 function kindAndNumber(type: WorkspaceAttachment['type'], reference: string, t: Translate): string {
   return type === 'issue'
@@ -23,28 +21,31 @@ function kindAndNumber(type: WorkspaceAttachment['type'], reference: string, t: 
 /** A linked pull request or issue: its title, then its number with today's check mark. */
 export function HoverCardReferenceLine({
   row,
-  cardTitle,
-  repo,
+  title,
+  repeatsCard,
+  number,
+  facts,
+  stale,
   actions,
   onOpenLink,
   onManageLinks
-}: {
-  row: WorkspaceLinkedItemRow
-  cardTitle: string | undefined
-  repo: Repo | undefined
+}: HoverReference & {
   actions: ReactNode
   onOpenLink: (url: string, event: MouseEvent) => void
   onManageLinks?: (event: MouseEvent) => void
 }): React.JSX.Element {
   const t = useTranslate()
   const { item, url, live } = row
-  const stale = row.detail?.stale
-  const { title, number, facts } = getHoverReferenceText(row, cardTitle, repo, t)
-  const name = title ?? kindAndNumber(item.type, number, t)
+  const kind = kindAndNumber(item.type, number, t)
+  // Alone on its line: the title is missing, or is the card's own.
+  const short = !title || repeatsCard
+  const name = short ? kind : title
+  const label = title ? `${kind}, ${title}` : kind
   // The link covers its whole line; the marks and the three dots sit above it.
   const nameClassName = cn(
-    'line-clamp-2 min-w-0 break-words text-left outline-none after:absolute after:inset-0 after:rounded-md focus-visible:after:ring-2 focus-visible:after:ring-ring',
-    !title && stale && STALE_REVIEW_SHIMMER
+    short ? 'shrink-0' : 'line-clamp-2 min-w-0 break-words',
+    ' text-left outline-none after:absolute after:inset-0 after:rounded-md focus-visible:after:ring-2 focus-visible:after:ring-ring',
+    short && stale && STALE_REVIEW_SHIMMER
   )
   return (
     <div
@@ -66,13 +67,15 @@ export function HoverCardReferenceLine({
           />
         </span>
       </HoverCardGlyph>
-      <div className={cn('min-w-0 flex-1', !title && 'flex gap-1')}>
+      <div className={cn('min-w-0 flex-1', short && 'flex gap-1')}>
         {url ? (
           <a
             href={url}
             target="_blank"
             rel="noreferrer"
             className={nameClassName}
+            aria-label={label}
+            title={short ? undefined : name}
             onClick={(event) => {
               event.stopPropagation()
               onOpenLink(url, event)
@@ -86,6 +89,8 @@ export function HoverCardReferenceLine({
           <button
             type="button"
             className={nameClassName}
+            aria-label={label}
+            title={short ? undefined : name}
             disabled={!onManageLinks}
             onClick={onManageLinks}
             onKeyDown={(event) => event.stopPropagation()}
@@ -93,19 +98,16 @@ export function HoverCardReferenceLine({
             {name}
           </button>
         )}
-        <div className="flex min-w-0 flex-1 items-center gap-2 text-muted-foreground">
+        <div className="flex min-w-0 flex-1 items-end gap-2 text-muted-foreground">
           <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-1">
-            {title ? <span className={cn(stale && STALE_REVIEW_SHIMMER)}>{number}</span> : null}
+            {!short ? <span className={cn(stale && STALE_REVIEW_SHIMMER)}>{number}</span> : null}
             {live?.status ? (
               <span className="relative inline-flex">
                 <ReviewChecksIndicator status={live.status} checksSummary={live.checksSummary} />
               </span>
             ) : null}
             {facts.length > 0 ? (
-              <span className="[overflow-wrap:anywhere]">
-                {title || live?.status ? '· ' : ''}
-                {facts.join(' · ')}
-              </span>
+              <span className="[overflow-wrap:anywhere]">· {facts.join(' · ')}</span>
             ) : null}
           </span>
           <HoverCardLineAction>{actions}</HoverCardLineAction>

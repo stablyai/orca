@@ -453,7 +453,8 @@
       "startedByAutomation": "Запущено автоматизацией",
       "startedBy": "Запуск: {{name}}",
       "madeWithCli": "Создано через Orca CLI",
-      "stopPort": "Остановить"
+      "stopPort": "Остановить",
+      "stopNamedPort": "Остановить {{name}}"
     }
   },
   "app": {

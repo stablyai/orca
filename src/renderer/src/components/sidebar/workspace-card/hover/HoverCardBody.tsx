@@ -5,6 +5,10 @@ import { useClipboardTextCopyFeedback } from '@/hooks/clipboard/use-clipboard-te
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { CommentMarkdownAsync } from '../../../comment-markdown/comment-markdown-lazy'
+import {
+  WORKTREE_CONTEXT_MENU_PORTAL_SCOPE_ATTR,
+  WorktreeContextMenuPortalScope
+} from '../../workspace-actions/context-menu/worktree-context-menu-policy'
 import type { WorktreeCardDetailsHoverControl } from '../details/worktree-card-details-hover-state'
 import { WorktreeTitleInlineRename } from '../identity/WorktreeTitleInlineRename'
 import { hasComment } from '../metadata/WorktreeCardMetaBadges'
@@ -13,6 +17,7 @@ import type { WorktreeCardDetailsHoverProps } from '../metadata/worktree-card-me
 import { WorktreeCardLinkedReviewActions } from '../review/WorktreeCardReviewActions'
 import { WorktreeCardTaskActions } from '../review/WorktreeCardTaskDetailSection'
 import { getWorktreeCardTaskActions } from '../review/worktree-card-task-actions'
+import { useWslHostOffForRepo } from '../review/use-wsl-host-off-review'
 import type { WorkspaceLinkedItemRow } from '../review/workspace-hover-attachments'
 import { HoverCardAgentLines } from './HoverCardAgentLines'
 import { HoverCardOriginLines } from './HoverCardOriginLines'
@@ -20,7 +25,7 @@ import { HoverCardPortLine } from './HoverCardPortLine'
 import { HoverCardReferenceLine } from './HoverCardReferenceLine'
 import { isSameName } from './hover-agent-lines'
 import { HoverCardCopyIcon, HoverCardGlyph, HoverCardLineAction } from './hover-card-line'
-import { getHoverReferenceRows, type HoverReferenceSource } from './hover-references'
+import { getHoverReferences, type HoverReferenceSource } from './hover-references'
 
 const LazyWorktreeCardAutoNameFailureSection = lazyWithRetry(
   () =>
@@ -51,6 +56,8 @@ export function HoverCardBody({
   const { workspace, repo, ports = [], portTarget, comment, detailsHoverControl } = props
   const { closeHover, handleIssueMenuOpenChange, handleReviewMenuOpenChange } = detailsHoverControl
   const { onManageLinks, onUnlinkReview, onOpenAutomation, onOpenAutomationRun } = props
+  const menuScope = React.useContext(WorktreeContextMenuPortalScope)
+  const hostOff = useWslHostOffForRepo(repo)
   const title = props.workspaceTitle || props.branchName
   const taskActions = getWorktreeCardTaskActions(closeHover, props)
   const dismissing = (handler: ((event: React.MouseEvent) => void) | undefined) =>
@@ -101,7 +108,10 @@ export function HoverCardBody({
   ) : null
 
   const lines = (
-    <div className="flex min-w-0 flex-1 flex-col empty:hidden">
+    <div
+      className="flex min-w-0 flex-1 flex-col empty:hidden"
+      {...{ [WORKTREE_CONTEXT_MENU_PORTAL_SCOPE_ATTR]: menuScope ?? undefined }}
+    >
       {props.autoNameFailure ? (
         <React.Suspense fallback={null}>
           <div className="py-1">
@@ -110,14 +120,18 @@ export function HoverCardBody({
         </React.Suspense>
       ) : null}
       {title && workspace ? (
-        <HoverCardAgentLines workspace={workspace} cardTitle={title} closeHover={closeHover} />
+        <HoverCardAgentLines
+          workspace={workspace}
+          repo={repo}
+          cardTitle={title}
+          closeHover={closeHover}
+        />
       ) : null}
-      {getHoverReferenceRows(props).map((row) => (
+      {getHoverReferences(props, { cardTitle: title, hostOff, t }).map(({ row, ...reference }) => (
         <HoverCardReferenceLine
           key={row.key}
           row={row}
-          cardTitle={title}
-          repo={repo}
+          {...reference}
           actions={referenceActions(row)}
           onOpenLink={onOpenLink}
           onManageLinks={manageLinks}

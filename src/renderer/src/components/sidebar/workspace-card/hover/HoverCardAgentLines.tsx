@@ -1,4 +1,4 @@
-import React from 'react'
+import type React from 'react'
 import { AgentTypeIcon } from '@/components/agent/icons/agent-type-icon'
 import { AgentStateDot, agentStateLabel } from '@/components/agent/status/AgentStateDot'
 import { useAgentRowConversationName } from '@/components/dashboard/rows/use-agent-row-conversation-name'
@@ -7,47 +7,50 @@ import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { viewClaudeAgentFromRow } from '@/lib/agent-session/navigation/claude-agent-row-view'
 import { cn } from '@/lib/class-names'
 import { useNow } from '@/lib/window-activity/use-now'
-import { findIndexedWorktrees } from '@/lib/workspace/ownership/worktree-runtime-owner-index'
-import { worktreeCopyOwnerKey } from '@/store/slices/worktrees/metadata/worktree-copy-review-clear'
-import { useAppStoreFields } from '@/store/use-app-store-keys'
-import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
+import { appStoreActions } from '@/store/actions'
 import { formatAgentTypeLabel } from '../../../../../../shared/agent-status/presentation/agent-type-label'
-import { toRuntimeExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { Worktree } from '../../../../../../shared/worktree/types'
 import { useAgentRowMenuTrigger } from '../../workspace-actions/context-menu/agent-row-menu-target'
-import {
-  WORKTREE_CONTEXT_MENU_PORTAL_SCOPE_ATTR,
-  WorktreeContextMenuPortalScope
-} from '../../workspace-actions/context-menu/worktree-context-menu-policy'
+import WorktreeCardAgents from '../activity/WorktreeCardAgents'
 import { useWorktreeActivityStatus } from '../activity/use-worktree-activity-status'
 import { useWorktreeAgentActivation } from '../activity/use-worktree-agent-activation'
+import { useIsWorktreePickingSendTarget } from '../activity/use-worktree-agent-send-targets'
+import { getWorktreeActivityHostId } from '../activity/worktree-activity-host'
 import { useWorktreeAgentRows } from '../activity/useWorktreeAgentRows'
 import { HOVER_CARD_LINE, HoverCardGlyph } from './hover-card-line'
 import { getHoverAgentLines, isSameName, type HoverAgentLine } from './hover-agent-lines'
+import { useChatRequest } from './use-chat-request'
 
-/** One line per agent that works, failed or needs you. Mounted only while the card is open. */
-export function HoverCardAgentLines({
-  workspace,
-  cardTitle,
-  closeHover
-}: {
+type AgentLinesProps = {
   workspace: Worktree
+  repo: Repo | undefined
   cardTitle: string
   closeHover: () => void
-}): React.JSX.Element | null {
+}
+
+/** The workspace's agents; while a note picks a recipient, the rows that can be picked. */
+export function HoverCardAgentLines(props: AgentLinesProps): React.JSX.Element {
+  const { workspace, repo } = props
+  const hostId = getWorktreeActivityHostId(workspace, repo)
+  return useIsWorktreePickingSendTarget(workspace.id) ? (
+    <WorktreeCardAgents worktreeId={workspace.id} executionHostId={hostId} />
+  ) : (
+    <AgentLines {...props} hostId={hostId} />
+  )
+}
+
+/** One line per agent that works, failed or needs you. */
+function AgentLines({
+  workspace,
+  hostId,
+  cardTitle,
+  closeHover
+}: AgentLinesProps & { hostId: ExecutionHostId }): React.JSX.Element {
   const t = useTranslate()
   const now = useNow(30_000)
-  const menuScope = React.useContext(WorktreeContextMenuPortalScope)
-  const hasHostCopies = useAppStoreFields(['worktreesByRepo'], (state) => {
-    const copies = findIndexedWorktrees(selectWorktreesByRepo(state), workspace.id)
-    return copies.some((copy) => worktreeCopyOwnerKey(copy) !== worktreeCopyOwnerKey(copies[0]))
-  })
-  const runtimeOwner = workspace.runtimeOwnerEnvironmentId?.trim()
-  const hostId =
-    hasHostCopies && runtimeOwner
-      ? toRuntimeExecutionHostId(runtimeOwner)
-      : (workspace.hostId ?? 'local')
-  const status = useWorktreeActivityStatus(workspace.id, hasHostCopies ? hostId : undefined)
+  const status = useWorktreeActivityStatus(workspace.id, hostId)
   const activate = useWorktreeAgentActivation(workspace.id, hostId)
   const lines = getHoverAgentLines(
     useWorktreeAgentRows(workspace.id, true, hostId),
@@ -58,11 +61,8 @@ export function HoverCardAgentLines({
   // Why: a terminal can ask before any agent is known.
   const needsYouWithoutAgent =
     status === 'permission' && !lines.some((line) => line.kind === 'needs-you')
-  if (lines.length === 0 && !needsYouWithoutAgent) {
-    return null
-  }
   return (
-    <div {...{ [WORKTREE_CONTEXT_MENU_PORTAL_SCOPE_ATTR]: menuScope ?? undefined }}>
+    <>
       {needsYouWithoutAgent ? (
         <div className="flex gap-2 py-1">
           <HoverCardGlyph>
@@ -84,7 +84,7 @@ export function HoverCardAgentLines({
           }}
         />
       ))}
-    </div>
+    </>
   )
 }
 
@@ -102,20 +102,29 @@ function HoverCardAgentLine({
   const t = useTranslate()
   const locale = useIntlLocale()
   const chatName = useAgentRowConversationName(row)
-  const menuTrigger = useAgentRowMenuTrigger(row, onOpen, undefined)
+  const request = useChatRequest(row)
+  const menuTrigger = useAgentRowMenuTrigger(row, onOpen, undefined, () =>
+    appStoreActions.dropAgentStatus(row.paneKey)
+  )
   const word =
     kind === 'needs-you'
       ? t('sidebar.cardSlot.needsYou', 'Needs you')
       : kind === 'failed'
         ? t('sidebar.cardSlot.failed', 'Failed')
         : t('sidebar.cardSlot.working', 'Working')
-  const shown = text ?? (chatName && !isSameName(chatName, cardTitle) ? chatName : word)
+  const own = (kind === 'needs-you' && request) || text
+  const shown = own ?? (chatName && !isSameName(chatName, cardTitle) ? chatName : word)
   const time = at === null ? null : formatUiShortTimeAgo(at, locale, now)
   return (
     <button
       type="button"
       data-workspace-agent-row=""
-      aria-label={[formatAgentTypeLabel(row.agentType), agentStateLabel(state, t), shown, time]
+      aria-label={[
+        formatAgentTypeLabel(row.agentType),
+        agentStateLabel(state, t),
+        shown !== word && shown,
+        time
+      ]
         .filter(Boolean)
         .join(', ')}
       className={cn(
@@ -129,6 +138,7 @@ function HoverCardAgentLine({
         <AgentStateDot state={state} size="md" title={null} progress={progress} />
       </HoverCardGlyph>
       <span
+        title={shown}
         className={cn(
           'min-w-0 flex-1',
           kind === 'needs-you'

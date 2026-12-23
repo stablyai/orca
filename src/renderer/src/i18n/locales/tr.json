@@ -399,7 +399,8 @@
       "startedByAutomation": "Bir otomasyon tarafından başlatıldı",
       "startedBy": "Başlatan: {{name}}",
       "madeWithCli": "Orca CLI ile oluşturuldu",
-      "stopPort": "Durdur"
+      "stopPort": "Durdur",
+      "stopNamedPort": "Durdur: {{name}}"
     }
   },
   "app": {

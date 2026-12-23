@@ -27069,7 +27069,8 @@
       "startedByAutomation": "由自动化启动",
       "startedBy": "由 {{name}} 启动",
       "madeWithCli": "使用 Orca CLI 创建",
-      "stopPort": "停止"
+      "stopPort": "停止",
+      "stopNamedPort": "停止 {{name}}"
     }
   },
   "editor": {

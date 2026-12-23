@@ -399,7 +399,8 @@
       "startedByAutomation": "Von einer Automatisierung gestartet",
       "startedBy": "Gestartet von {{name}}",
       "madeWithCli": "Mit der Orca-CLI erstellt",
-      "stopPort": "Stoppen"
+      "stopPort": "Stoppen",
+      "stopNamedPort": "{{name}} stoppen"
     }
   },
   "app": {

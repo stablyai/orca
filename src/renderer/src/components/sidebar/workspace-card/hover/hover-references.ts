@@ -17,6 +17,7 @@ import {
   getLiveReviewRow,
   getUnstoredLiveReviewRow,
   getWorkspaceLinkedItemRows,
+  isStoredLinkForReview,
   type WorkspaceLinkedItemRow
 } from '../review/workspace-hover-attachments'
 import {
@@ -37,16 +38,21 @@ export type HoverReferenceSource = Pick<
 }
 
 /** The card's pull requests, then its issues. */
-export function getHoverReferenceRows(source: HoverReferenceSource): WorkspaceLinkedItemRow[] {
+function getReferenceRows(source: HoverReferenceSource): WorkspaceLinkedItemRow[] {
   const { workspace, review, issue, linearIssue, jiraIssue, referenceDetails } = source
   if (!source.showAttachmentCollection || !workspace) {
+    const savedReview =
+      review &&
+      getWorkspaceAttachments(workspace ?? {}).find((item) =>
+        isStoredLinkForReview(item, review, referenceDetails)
+      )
     const reviewRow = review && getLiveReviewRow(review)
     const tasks = getCardTasks(issue, linearIssue, jiraIssue).map(
       ({ item, title }): WorkspaceLinkedItemRow => ({
         item: { ...item, title },
         key: getWorkspaceAttachmentKey(item),
         url: item.url,
-        detail: undefined,
+        detail: referenceDetails?.[getWorkspaceAttachmentKey(item)],
         live: null,
         liveTask:
           item.provider === 'jira'
@@ -54,7 +60,10 @@ export function getHoverReferenceRows(source: HoverReferenceSource): WorkspaceLi
             : ((item.provider === 'linear' ? linearIssue : issue) ?? null)
       })
     )
-    return reviewRow ? [reviewRow, ...tasks] : tasks
+    const detail = savedReview
+      ? referenceDetails?.[getWorkspaceAttachmentKey(savedReview)]
+      : undefined
+    return reviewRow ? [{ ...reviewRow, detail }, ...tasks] : tasks
   }
   const linked = getWorkspaceLinkedItemRows(workspace, source, referenceDetails)
   const live = getUnstoredLiveReviewRow(
@@ -71,43 +80,61 @@ export function getHoverReferenceRows(source: HoverReferenceSource): WorkspaceLi
   ]
 }
 
-export type HoverReferenceText = {
-  /** Null when the card's title already says it, or nothing has loaded one. */
+export type HoverReference = {
+  row: WorkspaceLinkedItemRow
+  /** Null until something has loaded one. */
   title: string | null
+  /** The card's title already says it, so the line does not. */
+  repeatsCard: boolean
   /** "#409", "!4", "ENG-128". */
   number: string
   /** What only some references need: another repository or provider, an unusual target branch. */
   facts: string[]
+  /** Its state is the last known one, not a current one. */
+  stale: boolean
 }
 
-export function getHoverReferenceText(
-  { item, detail, live }: WorkspaceLinkedItemRow,
-  cardTitle: string | undefined,
-  repo: Repo | undefined,
-  t: Translate
-): HoverReferenceText {
-  const title = detail?.title || item.title || (live?.url ? live.title : '')
-  const target = live && 'baseRefName' in live ? live.baseRefName : undefined
-  const facts = [
-    target && target !== 'main' && target !== 'master'
-      ? t('workspace.links.reviewTarget', 'Target: {{branch}}', { branch: target })
-      : null,
-    item.provider === 'github' ? null : workspaceAttachmentProviderLabel(item),
-    item.provider === 'linear' ||
-    item.provider === 'jira' ||
-    isWorkspaceRepositoryAttachment(item, repo)
-      ? null
-      : getWorkspaceAttachmentSourceLabel(item)
-  ]
-  return {
-    title: title && !isSameName(title, cardTitle) ? title : null,
-    number: workspaceAttachmentReferenceLabel(item, {
-      pr: (number) => `#${number}`,
-      mr: (number) => `!${number}`,
-      issue: (number) => `#${number}`
-    }),
-    facts: facts.filter((fact) => fact !== null)
-  }
+export function getHoverReferences(
+  source: HoverReferenceSource & { repo?: Repo },
+  { cardTitle, hostOff, t }: { cardTitle: string | undefined; hostOff: boolean; t: Translate }
+): HoverReference[] {
+  const references = getReferenceRows(source).map((row): HoverReference => {
+    const { item, detail, live } = row
+    const title = detail?.title || item.title || (live?.url ? live.title : '') || null
+    const target = live && 'baseRefName' in live ? live.baseRefName : undefined
+    const elsewhere =
+      item.provider !== 'linear' &&
+      item.provider !== 'jira' &&
+      !isWorkspaceRepositoryAttachment({ ...item, url: row.url }, source.repo)
+    const facts = [
+      target && target !== 'main' && target !== 'master'
+        ? t('workspace.links.reviewTarget', 'Target: {{branch}}', { branch: target })
+        : null,
+      item.provider === 'github' ? null : workspaceAttachmentProviderLabel(item),
+      elsewhere ? getWorkspaceAttachmentSourceLabel({ ...item, url: row.url }) : null
+    ]
+    return {
+      row,
+      title,
+      repeatsCard: isSameName(title, cardTitle),
+      number: workspaceAttachmentReferenceLabel(item, {
+        pr: (number) => `#${number}`,
+        mr: (number) => `!${number}`,
+        issue: (number) => `#${number}`
+      }),
+      facts: facts.filter((fact) => fact !== null),
+      stale: hostOff || detail?.stale === true
+    }
+  })
+  // The site or organization, only for references that would otherwise read the same.
+  const reads = ({ number, facts }: HoverReference): string => [number, ...facts].join('\0')
+  return references.map((reference) => {
+    const same = references.filter((other) => reads(other) === reads(reference))
+    const origin =
+      same.length > 1 &&
+      getWorkspaceAttachmentSourceLabel({ ...reference.row.item, url: reference.row.url })
+    return origin ? { ...reference, facts: [...reference.facts, origin] } : reference
+  })
 }
 
 export function getHoverTaskState(

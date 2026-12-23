@@ -921,7 +921,8 @@
       "startedByAutomation": "Iniciado por uma automação",
       "startedBy": "Iniciado por {{name}}",
       "madeWithCli": "Criado com a CLI do Orca",
-      "stopPort": "Parar"
+      "stopPort": "Parar",
+      "stopNamedPort": "Parar {{name}}"
     }
   },
   "tray": {

@@ -400,7 +400,8 @@
       "startedByAutomation": "由自動化啟動",
       "startedBy": "由 {{name}} 啟動",
       "madeWithCli": "使用 Orca CLI 建立",
-      "stopPort": "停止"
+      "stopPort": "停止",
+      "stopNamedPort": "停止 {{name}}"
     }
   },
   "app": {

@@ -27056,7 +27056,8 @@
       "startedByAutomation": "自動化により開始",
       "startedBy": "開始元: {{name}}",
       "madeWithCli": "Orca CLI で作成",
-      "stopPort": "停止"
+      "stopPort": "停止",
+      "stopNamedPort": "{{name}} を停止"
     }
   },
   "editor": {

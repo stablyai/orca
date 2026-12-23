@@ -22,6 +22,7 @@ export function HoverCardPortLine({
   const t = useTranslate()
   const { processLabel, address, canStop, handleOpen, copyStatus, handleCopy, handleStop } =
     useWorktreePortRow(port, runtimeTarget)
+  const shownAddress = address.replace(/^https?:\/\//, '')
   return (
     <div className={HOVER_CARD_LINE}>
       <HoverCardGlyph>
@@ -30,18 +31,26 @@ export function HoverCardPortLine({
       <button
         type="button"
         className="min-w-0 flex-1 truncate text-left outline-none after:absolute after:inset-0 after:rounded-md focus-visible:after:ring-2 focus-visible:after:ring-ring"
+        title={`${shownAddress} ${processLabel}`}
         onClick={handleOpen}
       >
-        <span className="underline-offset-2 group-hover/line:underline">
-          {address.replace(/^https?:\/\//, '')}
-        </span>
+        <span className="underline-offset-2 group-hover/line:underline">{shownAddress}</span>
         <span className="text-muted-foreground"> {processLabel}</span>
       </button>
       <span className="flex h-4 shrink-0 items-center">
         <HoverCardCopyIcon value={address} copied={copyStatus === 'copied'} onCopy={handleCopy} />
         {canStop ? (
           <HoverCardLineAction>
-            <Button type="button" variant="ghost" size="xs" className="h-5" onClick={handleStop}>
+            <Button
+              type="button"
+              variant="ghost"
+              size="xs"
+              className="h-5"
+              aria-label={t('sidebar.hoverCard.stopNamedPort', 'Stop {{name}}', {
+                name: shownAddress
+              })}
+              onClick={handleStop}
+            >
               {t('sidebar.hoverCard.stopPort', 'Stop')}
             </Button>
           </HoverCardLineAction>

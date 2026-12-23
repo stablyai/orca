@@ -28352,7 +28352,8 @@
       "startedByAutomation": "Iniciado por una automatización",
       "startedBy": "Iniciado por {{name}}",
       "madeWithCli": "Creado con la CLI de Orca",
-      "stopPort": "Detener"
+      "stopPort": "Detener",
+      "stopNamedPort": "Detener {{name}}"
     }
   },
   "rendererRecovery": {

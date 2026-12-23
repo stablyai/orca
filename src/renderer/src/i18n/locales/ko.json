@@ -27056,7 +27056,8 @@
       "startedByAutomation": "자동화로 시작됨",
       "startedBy": "시작: {{name}}",
       "madeWithCli": "Orca CLI로 생성",
-      "stopPort": "중지"
+      "stopPort": "중지",
+      "stopNamedPort": "{{name}} 중지"
     }
   },
   "editor": {

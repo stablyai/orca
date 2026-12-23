@@ -1,0 +1,262 @@
+// @vitest-environment happy-dom
+
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest'
+import { TooltipProvider } from '@/components/ui/tooltip'
+import { useAppStore } from '@/store'
+import { TEST_REPO } from '@/store/repos/repo.test-fixture'
+import { acceptedAgentStatuses } from '@/store/slices/agent-status/status-ownership/accepted-agent-statuses'
+import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
+import { makeTab } from '@/store/terminals/testing/terminal-tab.test-fixture'
+import type { AgentSessionStatusSummary } from '../../../../../../shared/agent-session/agent-session-wire'
+import type { AgentStatusEntry } from '../../../../../../shared/agent-status/contracts/agent-status-types'
+import { chatPaneKey } from '../../../../../../shared/agent-session/view/structured-agent-session-projection'
+import { toAppSshPtyId } from '../../../../../../shared/remote-runtime/ssh/ssh-pty-id'
+import type { Repo } from '../../../../../../shared/repository/repo-types'
+import type { Tab } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
+import type { Worktree } from '../../../../../../shared/worktree/types'
+import { useWorktreeCardDetailsHoverControl } from '../details/worktree-card-details-hover-state'
+import WorktreeContextMenu from '../../workspace-actions/context-menu/WorktreeContextMenu'
+import { HoverCardBody } from './HoverCardBody'
+
+const mocks = vi.hoisted(() => ({
+  open: vi.fn(() => false),
+  chats: new Map<string, unknown>()
+}))
+vi.mock('@/lib/workspace/activation/worktree-activation', async (original) => ({
+  ...(await original<object>()),
+  activateAndRevealWorkspace: mocks.open
+}))
+vi.mock('@/runtime/native-chat/status/structured-agent-session-status-feed', async (original) => ({
+  ...(await original<object>()),
+  getStructuredAgentSessionStatusFeed: () => ({
+    activate: () => () => {},
+    subscribe: () => () => {},
+    subscribeSession: () => () => {},
+    getSnapshot: () => mocks.chats,
+    getNamingSnapshot: () => new Map(),
+    getNamingRevision: () => 0,
+    getNamingActive: () => null,
+    getAssociationRevision: () => 0,
+    getSessionSleepState: () => undefined,
+    getSessionObservation: () => 'live'
+  })
+}))
+
+const WORKSPACE = `${TEST_REPO.id}::/sample`
+const LEAF = '00000000-0000-4000-8000-000000000001'
+const CHAT = '11111111-1111-4111-8111-111111111111'
+
+// The menu loads on the first right-click; a cold import must not count against the wait.
+beforeAll(async () => {
+  await import('../../workspace-actions/context-menu/WorktreeContextMenuPopup')
+})
+beforeEach(() => mocks.open.mockClear())
+afterEach(() => {
+  cleanup()
+  mocks.chats.clear()
+  useAppStore.setState(useAppStore.getInitialState(), true)
+})
+
+function status(paneKey: string, entry: Partial<AgentStatusEntry>): [string, AgentStatusEntry] {
+  const now = Date.now()
+  return [
+    paneKey,
+    {
+      paneKey,
+      worktreeId: WORKSPACE,
+      agentType: 'claude',
+      state: 'working',
+      prompt: 'Draft a checklist',
+      updatedAt: now,
+      stateStartedAt: now,
+      stateHistory: [],
+      ...entry
+    }
+  ]
+}
+
+function Card({ worktree, repo }: { worktree: Worktree; repo: Repo }): React.JSX.Element {
+  return (
+    <TooltipProvider>
+      <HoverCardBody
+        workspace={worktree}
+        repo={repo}
+        workspaceTitle="Sample"
+        issue={null}
+        linearIssue={null}
+        review={null}
+        comment={null}
+        showAttachmentCollection={false}
+        detailsHoverControl={useWorktreeCardDetailsHoverControl()}
+        onOpenLink={() => {}}
+      />
+    </TooltipProvider>
+  )
+}
+
+/** One terminal agent per `[tab, pty id, status]`. */
+function seedTerminals(
+  repo: Repo,
+  worktrees: Worktree[],
+  agents: [string, string, Partial<AgentStatusEntry>][]
+): void {
+  useAppStore.setState({
+    repos: [repo],
+    worktreesByRepo: { [repo.id]: worktrees },
+    tabsByWorktree: {
+      [WORKSPACE]: agents.map(([id, ptyId]) => makeTab({ id, ptyId, worktreeId: WORKSPACE }))
+    },
+    ptyIdsByTabId: Object.fromEntries(agents.map(([id, ptyId]) => [id, [ptyId]])),
+    terminalLayoutsByTabId: Object.fromEntries(
+      agents.map(([id, ptyId]) => [
+        id,
+        {
+          root: { type: 'leaf' as const, leafId: LEAF },
+          activeLeafId: LEAF,
+          expandedLeafId: null,
+          ptyIdsByLeafId: { [LEAF]: ptyId }
+        }
+      ])
+    ),
+    agentStatusByPaneKey: acceptedAgentStatuses(
+      agents.map(([id, , entry]) => status(`${id}:${LEAF}`, entry))
+    )
+  })
+}
+
+const agentLines = (): string[] =>
+  [...document.querySelectorAll('[data-workspace-agent-row]')].map((row) => row.textContent ?? '')
+
+it('shows and opens the agents of an SSH project whose workspace carries no host of its own', () => {
+  const repo: Repo = { ...TEST_REPO, connectionId: 'box' }
+  const worktree = makeWorktree({ id: WORKSPACE, repoId: repo.id })
+  seedTerminals(
+    repo,
+    [worktree],
+    [['far', toAppSshPtyId('box', 'pty'), { toolName: 'Edit', toolInput: 'src/a.ts' }]]
+  )
+  render(<Card worktree={worktree} repo={repo} />)
+
+  fireEvent.click(screen.getByRole('button', { name: /src\/a\.ts/ }))
+  expect(mocks.open).toHaveBeenCalledWith(
+    WORKSPACE,
+    expect.objectContaining({ executionHostId: 'ssh:box' })
+  )
+})
+
+it('says what a chat asks for instead of its last message', () => {
+  const chat: Tab = {
+    id: 'chat',
+    entityId: CHAT,
+    contentType: 'agent-session',
+    agentSessionAgent: 'claude',
+    worktreeId: WORKSPACE,
+    groupId: 'group',
+    executionHostId: 'local',
+    label: 'Chat',
+    customLabel: null,
+    color: null,
+    sortOrder: 0,
+    createdAt: 1
+  }
+  const worktree = makeWorktree({ id: WORKSPACE, repoId: TEST_REPO.id })
+  useAppStore.setState({
+    repos: [TEST_REPO],
+    worktreesByRepo: { [TEST_REPO.id]: [worktree] },
+    unifiedTabsByWorktree: { [WORKSPACE]: [chat] },
+    agentStatusByPaneKey: acceptedAgentStatuses([
+      status(chatPaneKey(CHAT), { state: 'blocked', lastAssistantMessage: 'I read the file.' })
+    ])
+  })
+  const summary: Partial<AgentSessionStatusSummary> = {
+    awaitsApproval: { tool: 'Bash', input: 'pnpm build' }
+  }
+  mocks.chats.set(CHAT, summary)
+  render(<Card worktree={worktree} repo={TEST_REPO} />)
+
+  expect(agentLines()).toEqual([expect.stringContaining('Allow Bash? pnpm build')])
+})
+
+it('offers every agent as a recipient while a note is being sent, and opens none', () => {
+  const worktree = makeWorktree({ id: WORKSPACE, repoId: TEST_REPO.id })
+  seedTerminals(
+    TEST_REPO,
+    [worktree],
+    [
+      ['busy', 'pty-1', { state: 'working' }],
+      ['asks', 'pty-2', { state: 'waiting' }]
+    ]
+  )
+  const send = vi.fn(async () => true)
+  useAppStore.setState({ sendPromptToSidebarAgentTarget: send })
+  useAppStore.getState().openAgentSendPopoverTargetMode({
+    id: 'notes',
+    worktreeId: WORKSPACE,
+    source: 'diff-notes',
+    prompt: 'Review notes',
+    label: 'Notes',
+    launchSource: 'notes_send'
+  })
+  render(<Card worktree={worktree} repo={TEST_REPO} />)
+
+  const targets = [...document.querySelectorAll('[data-agent-send-target]')]
+  expect(targets.map((row) => row.getAttribute('data-agent-send-target')).toSorted()).toEqual([
+    'disabled',
+    'eligible'
+  ])
+  fireEvent.click(document.querySelector('[data-agent-send-target="eligible"]')!)
+  expect(send).toHaveBeenCalledWith(`busy:${LEAF}`)
+  expect(mocks.open).not.toHaveBeenCalled()
+})
+
+it('keeps the agents of two paired servers apart when both reach the same SSH host', () => {
+  const [one, two] = ['one', 'two'].map((environment) =>
+    makeWorktree({
+      id: WORKSPACE,
+      repoId: TEST_REPO.id,
+      hostId: 'ssh:box',
+      runtimeOwnerEnvironmentId: environment
+    })
+  )
+  seedTerminals(
+    TEST_REPO,
+    [one, two],
+    [
+      ['a', 'remote:one@@pty', { toolName: 'Edit', toolInput: 'one.ts' }],
+      ['b', 'remote:two@@pty', { toolName: 'Edit', toolInput: 'two.ts' }]
+    ]
+  )
+  render(<Card worktree={two} repo={TEST_REPO} />)
+  expect(agentLines()).toEqual([expect.stringContaining('two.ts')])
+})
+
+it('dismisses a stuck agent from the right-click menu of its line', async () => {
+  const worktree = makeWorktree({ id: WORKSPACE, repoId: TEST_REPO.id })
+  seedTerminals(TEST_REPO, [worktree], [['stuck', 'pty-1', { state: 'working' }]])
+  render(
+    <TooltipProvider>
+      <WorktreeContextMenu worktree={worktree}>
+        <Card worktree={worktree} repo={TEST_REPO} />
+      </WorktreeContextMenu>
+    </TooltipProvider>
+  )
+  fireEvent.contextMenu(document.querySelector('[data-workspace-agent-row]')!)
+  fireEvent.click(await screen.findByRole('menuitem', { name: 'Dismiss agent' }))
+  await waitFor(() => expect(agentLines()).toEqual([]))
+})
+
+it('leaves out an agent that asks in the same folder workspace on another computer', () => {
+  const folder = 'folder:shared'
+  const here = makeWorktree({ id: folder, repoId: '', hostId: 'local' })
+  const there = 'remote:server@@pty'
+  useAppStore.setState({
+    tabsByWorktree: { [folder]: [makeTab({ id: 'far', ptyId: there, worktreeId: folder })] },
+    ptyIdsByTabId: { far: [there] },
+    agentStatusByPaneKey: acceptedAgentStatuses([
+      status(`far:${LEAF}`, { state: 'waiting', worktreeId: folder })
+    ])
+  })
+  const { container } = render(<Card worktree={here} repo={TEST_REPO} />)
+  expect(container.textContent).not.toContain('Needs you')
+})

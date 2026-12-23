@@ -27775,7 +27775,8 @@
       "startedByAutomation": "Lancé par une automatisation",
       "startedBy": "Lancé par {{name}}",
       "madeWithCli": "Créé avec la CLI Orca",
-      "stopPort": "Arrêter"
+      "stopPort": "Arrêter",
+      "stopNamedPort": "Arrêter {{name}}"
     }
   },
   "editor": {
