@@ -1,6 +1,6 @@
 import { lstat, readFile } from 'node:fs/promises'
 import { isRasterImagePath } from '../../../../shared/file-preview/file-preview-kind'
-import { isBinaryBuffer } from '../../../../shared/file-preview/binary-buffer'
+import { hasPdfHeader, isBinaryBuffer } from '../../../../shared/file-preview/binary-buffer'
 import { isMissingGitBlobPath } from '../../../../shared/git/diff/git-blob-absence'
 import { readGitCommandFailureStderr } from '../../../../shared/git/commands/git-command-failure-text'
 
@@ -306,11 +306,8 @@ async function bufferToBlob(
 ): Promise<GitBlobReadResult> {
   // Encode previewable binaries for the renderer.
   const isPreviewableBinary = isImageOrPdfPreviewPath(filePath)
-  // A PDF may hold no NUL for its first 8 KB (text objects, XMP); readers take its header within
-  // the first 1024 bytes. Only preview paths, so a text file starting with %PDF- stays text.
-  const isBinary =
-    isBinaryBuffer(buffer) ||
-    (isPreviewableBinary && buffer.subarray(0, 1024).includes('%PDF-', 0, 'latin1'))
+  // A PDF may hold no early NUL; only preview paths, so text starting with %PDF- stays text.
+  const isBinary = isBinaryBuffer(buffer) || (isPreviewableBinary && hasPdfHeader(buffer))
   const inspectLegacy =
     options &&
     (options.guessFileEncoding !== false ||
