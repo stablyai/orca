@@ -67,8 +67,9 @@ export async function recordRunSession(
   closed: boolean,
   keepPane = false
 ): Promise<void> {
-  // A run closed before its agent reported a result ends there; its saved output stays.
-  const unfinished = closed && !isFinalAutomationRunStatus(run.status)
+  // A terminal run closed before its agent reported a result ends there; its saved output stays. A
+  // chat's observer reads the result from its journal, so an unfinished chat's stays the observer's.
+  const unfinished = closed && !isFinalAutomationRunStatus(run.status) && run.sessionKind !== 'chat'
   await service.markDispatchResult({
     ...(unfinished
       ? {

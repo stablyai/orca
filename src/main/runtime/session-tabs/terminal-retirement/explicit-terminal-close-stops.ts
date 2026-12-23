@@ -6,7 +6,7 @@ import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id
 import type { ResolvedWorktree } from '../../workspaces/catalog/runtime-worktree-path-identity'
 import type { LayoutApplyReply } from '../../../../shared/workspace-layout/workspace-layout-command-types'
 import type { WindowLayoutCommand } from '../../terminal/layout/runtime-layout-apply'
-import { closeMainOwnedPaneByHandle } from '../layout/main-handle-close'
+import { CLOSE_NO_LONGER_WANTED, closeMainOwnedPaneByHandle } from '../layout/main-handle-close'
 import {
   NO_STOP,
   OrcaRuntimeWithExplicitCloseTabPtyStops
@@ -88,7 +88,10 @@ export abstract class OrcaRuntimeWithStopExplicitlyClosedTabPtys extends OrcaRun
       options.stillWanted
     )
     if (mainClose) {
-      this.claudeAgentTeams.removeTeamForLeaderHandle(handle)
+      // A kept pane's leader runs on, so its team stays registered.
+      if (mainClose.ptyStopReason !== CLOSE_NO_LONGER_WANTED) {
+        this.claudeAgentTeams.removeTeamForLeaderHandle(handle)
+      }
       return mainClose
     }
 
@@ -244,7 +247,10 @@ export abstract class OrcaRuntimeWithStopExplicitlyClosedTabPtys extends OrcaRun
       true
     )
     if (mainClose) {
-      this.claudeAgentTeams.removeTeamForLeaderHandle(handle)
+      // A kept pane's leader runs on, so its team stays registered.
+      if (mainClose.ptyStopReason !== CLOSE_NO_LONGER_WANTED) {
+        this.claudeAgentTeams.removeTeamForLeaderHandle(handle)
+      }
       return mainClose
     }
 

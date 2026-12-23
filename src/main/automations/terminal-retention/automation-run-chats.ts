@@ -11,6 +11,7 @@ import type {
 } from '../../../shared/automations/history/automation-run-session'
 import { automationRunRecency } from '../../../shared/automations/history/automation-session-reuse'
 import { reusableChatRecord } from '../launch/automation-chat-session-reuse'
+import { resolveAutomationChatRunMessageId } from '../observation/runtime-chat-run-observer'
 import type { StructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { closeChatTab } from '../../runtime/agent-session/lifecycle/chat-tab-close'
@@ -78,7 +79,7 @@ function liveSession(sessionId: string): string {
 }
 
 // Messages this process saw the chat take before the sweep first looked: at most the run's own
-// prompt, and only when this process sent it (admitted sends are counted in memory), so a message a
+// accepted prompt, and only when this process sent it (admitted sends are counted in memory), so a message a
 // person sent before that look still counts as theirs. The sweep saves `interactive` on its next
 // tick (each minute), so only a restart inside that minute can miss a message.
 // An entry goes once the chat closes, by the sweep or by hand.
@@ -90,10 +91,16 @@ const processStartedAt = Date.now() - process.uptime() * 1000
 const backgroundKeeps = new Map<string, Promise<void> | null>()
 
 function typedSinceFirstSight(run: RunChat, sessionId: string): boolean {
-  const count = getStructuredAgentSessionHost()?.deps.store.admittedSendCount(sessionId) ?? 0
+  const store = getStructuredAgentSessionHost()?.deps.store
+  const count = store?.admittedSendCount(sessionId) ?? 0
   let own = runOwnSends.get(sessionId)
   if (own === undefined) {
-    own = (run.startedAt ?? run.createdAt) >= processStartedAt ? Math.min(count, 1) : 0
+    // Only a prompt its launch receipt shows accepted is the run's; an unconfirmed one never was.
+    own =
+      (run.startedAt ?? run.createdAt) >= processStartedAt &&
+      resolveAutomationChatRunMessageId(store, run, false) !== null
+        ? Math.min(count, 1)
+        : 0
     runOwnSends.set(sessionId, own)
   }
   return count > own

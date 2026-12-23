@@ -143,29 +143,25 @@ export function createRuntimeRunTerminalRetention(
           !(run.terminalPtyId && runtime.hasRawTerminalViewSubscriber(run.terminalPtyId))
         )
       }
-      // Saved only once the close still stands, so a kept session's screen stays out of run history.
       if (!unchanged()) {
         return false
       }
-      if (outputSnapshot) {
-        await service.markDispatchResult({ ...keptRunOutcome(run), outputSnapshot })
-        if (!unchanged()) {
-          return false
-        }
-      }
       // A completed run's own workspace sleeps, as retention always did, so its tab stays resumable;
       // recordRunSession clears its PTY with the closed session in one write.
-      if (run.status === 'completed' && runOwnsWorkspace(run)) {
-        return (await sleepRunPty(run, unchanged)) && 'slept'
+      const outcome =
+        run.status === 'completed' && runOwnsWorkspace(run)
+          ? (await sleepRunPty(run, unchanged)) && ('slept' as const)
+          : // Pane-scoped, so a person's split in the run's tab keeps running; the tab goes with its last pane.
+            await closeRunPane(runtime, handle, isFinalAutomationRunStatus(run.status), unchanged)
+      // Saved only once the close stands, so a kept session's screen stays out of run history.
+      if (outcome && outputSnapshot) {
+        await service
+          .markDispatchResult({ ...keptRunOutcome(run), outputSnapshot })
+          .catch((error: unknown) => {
+            console.warn('[automations] could not save a closed run terminal screen:', error)
+          })
       }
-      // Pane-scoped, so a person's split in the run's tab keeps running; the tab goes with its last pane.
-      const closed = await closeRunPane(
-        runtime,
-        handle,
-        isFinalAutomationRunStatus(run.status),
-        unchanged
-      )
-      return closed === true ? 'closed' : closed
+      return outcome === true ? 'closed' : outcome
     },
     recordRunSession: (run, session, closed, keepPane) =>
       recordRunSession(service, run, session, closed, keepPane),
