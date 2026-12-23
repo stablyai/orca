@@ -58,6 +58,8 @@ export async function attachOrcadRuntimeServices(args: {
     await import('../../ipc/worktrees/listing/lazy-folder-repo-git-upgrade')
   startLazyFolderRepoGitUpgradeWatch(store, null)
   registerCleanup(stopLazyFolderRepoGitUpgradeWatch)
+  runtime.repositoryForkBackfill.start()
+  registerCleanup(() => runtime.repositoryForkBackfill.stop())
   const { wireGitHubIssueLinkTitleFill } =
     await import('../../github/workspace-links/github-issue-link-title-wiring')
   registerCleanup(wireGitHubIssueLinkTitleFill(store, runtime))

@@ -121,9 +121,12 @@ export async function fetchGitHubForkParent(
 export async function probeRepoUpstream(
   repoPath: string,
   connectionId?: string | null,
-  options: HostedReviewExecutionOptions = {},
+  options: HostedReviewExecutionOptions & { signal?: AbortSignal } = {},
   resolveParent = true
 ): Promise<RepoUpstreamProbe> {
+  if (options.signal?.aborted) {
+    return { upstream: undefined, origin: null }
+  }
   return withSharedRemoteUrlReads(async () => {
     let origin: GitHubApiRepository | null = null
     try {
@@ -137,6 +140,9 @@ export async function probeRepoUpstream(
           return { upstream: null, origin }
         }
         throw error
+      }
+      if (options.signal?.aborted) {
+        return { upstream: undefined, origin }
       }
       // An unserved remote host is not evidence of a missing origin.
       if (url === null) {
@@ -169,7 +175,7 @@ export async function probeRepoUpstream(
       )
       origin = execution.ownerRepo
       // Missing auth for an arbitrary custom host does not prove it is another forge.
-      if (!origin || !resolveParent) {
+      if (!origin || !resolveParent || options.signal?.aborted) {
         return { upstream: undefined, origin }
       }
       const upstream = await getGitHubApiRepositoryForRemote(
@@ -181,8 +187,11 @@ export async function probeRepoUpstream(
       if (upstream && !sameOwnerRepo(upstream, origin)) {
         return { upstream, origin }
       }
+      if (options.signal?.aborted) {
+        return { upstream: undefined, origin }
+      }
       return {
-        upstream: await queryGitHubForkParent(origin, execution.ghOptions),
+        upstream: await queryGitHubForkParent(origin, execution.ghOptions, options.signal),
         origin
       }
     } catch {
