@@ -190,7 +190,7 @@ async function assembleApp(scratch, identity, entitlementsPath, { released = fal
     join(root, `native/process-query-macos/.build/darwin-${arch}/orca-process-query`),
     join(macos, 'orca-process-query')
   )
-  const signCode = (path, { entitlements } = {}) => {
+  const signCode = (path, { entitlements, identifier } = {}) => {
     run('/usr/bin/codesign', [
       '--force',
       '--sign',
@@ -201,6 +201,7 @@ async function assembleApp(scratch, identity, entitlementsPath, { released = fal
       'runtime',
       '--timestamp=none',
       ...(entitlements ? ['--entitlements', entitlements] : []),
+      ...(identifier ? ['--identifier', identifier] : []),
       path
     ])
     run('/usr/bin/codesign', ['--verify', '--strict', path])
