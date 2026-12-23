@@ -193,7 +193,7 @@ export function execFileCapture(
           if (settled) {
             return
           }
-          if (options.canStart?.() === false) {
+          if (options.canStart?.() === false || options.canDispatch?.() === false) {
             reportChildTerminated()
             finish(createAbortError())
             return
@@ -208,7 +208,7 @@ export function execFileCapture(
             )
           )
         } else {
-          if (options.canStart?.() === false) {
+          if (options.canStart?.() === false || options.canDispatch?.() === false) {
             reportChildTerminated()
             finish(createAbortError())
             return

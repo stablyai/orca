@@ -49,10 +49,6 @@ export function useMobileTasksTaskListLoading(model: TaskStreamsModel) {
     selectedRepoIds,
     effectiveRepoIds,
     setError,
-    setGithubPages,
-    setGithubRepoSources,
-    setGithubSourceErrors,
-    setGithubSourceFallbacks,
     setGithubCountedTotalPages,
     setItems,
     setLoading,
@@ -72,6 +68,7 @@ export function useMobileTasksTaskListLoading(model: TaskStreamsModel) {
   const activeWakeRef = useRef<{ generation: number; wake: TasksWslWake } | null>(null)
   const {
     begin,
+    beginInFlight,
     shown,
     settle,
     clearShown,
@@ -167,6 +164,10 @@ export function useMobileTasksTaskListLoading(model: TaskStreamsModel) {
             } else {
               begin(params, provider)
             }
+            const hosted = provider === 'github'
+            const inFlightSource = hosted
+              ? beginInFlight(params, savedRepoKey, activeListRef.current?.repos)
+              : null
             try {
               if (provider !== 'github' || githubMode !== 'items') {
                 resetGitHubItemsState()
@@ -174,7 +175,6 @@ export function useMobileTasksTaskListLoading(model: TaskStreamsModel) {
               // Linear needs repos only for workspace creation, not issue reads.
               const repoListRequest = repoListEnsureLoaded()
               void repoListRequest.catch(() => {})
-              const hosted = provider === 'github'
               const hostedRepos = hosted ? await repoListRequest : []
               if (!isCurrent()) {
                 return
@@ -184,31 +184,30 @@ export function useMobileTasksTaskListLoading(model: TaskStreamsModel) {
                 savedRepoKey ? savedRepoKey.split('\n') : []
               )
               const repos = listTaskSourceRepos(hostedRepos, resolvedRepoIds)
+              inFlightSource?.setRepos(repos)
               // Project rows match against repos without listing work items; a hosted filter with no repos has nothing to read.
               if (!params || (hosted && repos.length === 0)) {
                 setItems([])
                 resetGitHubItemsState()
                 return
               }
-              const snapshot = await readTaskList(
-                queryClient,
-                { hostId, client: requestClient },
-                params,
-                (signal) =>
-                  readTaskListRows(
-                    {
-                      ...model,
-                      client: requestClient,
-                      repos,
-                      ...(wakeWslDistro ? { wakeWslDistro } : {})
-                    },
-                    signal
-                  )
-              )
+              const readRows = (signal: AbortSignal) =>
+                readTaskListRows(
+                  {
+                    ...model,
+                    client: requestClient,
+                    repos,
+                    ...(wakeWslDistro ? { wakeWslDistro } : {})
+                  },
+                  signal
+                )
+              const snapshot = await (inFlightSource
+                ? inFlightSource.read(requestClient, repos, isCurrent, readRows)
+                : readTaskList(queryClient, { hostId, client: requestClient }, params, readRows))
               if (!isCurrent()) {
                 return
               }
-              shown(provider, params, hosted ? repos : undefined)
+              shown(provider, params, hosted ? repos : undefined, snapshot, keepPages)
               const { github, items: read } = snapshot
               setItems((current) =>
                 github && keepPages
@@ -221,12 +220,7 @@ export function useMobileTasksTaskListLoading(model: TaskStreamsModel) {
                     ? read.filter((item) => !matchesRemovedTask(item, options.left!))
                     : read
               )
-              setError(snapshot.notice ?? '')
               if (snapshot.github) {
-                setGithubRepoSources((current) => ({ ...current, ...snapshot.github.sources }))
-                setGithubSourceErrors(snapshot.github.sourceErrors)
-                setGithubSourceFallbacks(snapshot.github.sourceFallbacks)
-                setGithubPages((pages) => [snapshot.items, ...(keepPages ? pages.slice(1) : [])])
                 setGithubPagesShifted(keepPages)
                 setFirstPageIncompleteRepoIds(snapshot.incompleteRepoIds ?? [])
                 if (resolvedRepoIds.size > 0) {
@@ -261,6 +255,7 @@ export function useMobileTasksTaskListLoading(model: TaskStreamsModel) {
                     : translate('tasks.listErrors.loadTasksFailed', 'Failed to load tasks')
               )
             } finally {
+              inFlightSource?.clear()
               if (activeWakeRef.current?.generation === generation) {
                 activeWakeRef.current = null
               }
@@ -290,9 +285,12 @@ export function useMobileTasksTaskListLoading(model: TaskStreamsModel) {
       linearFilter,
       linearOrderBy,
       begin,
+      beginInFlight,
       cancelRead,
       queryClient,
       rememberPageCount,
+      setError,
+      setGithubCountedTotalPages,
       settle,
       shown,
       repoListEnsureLoaded,
