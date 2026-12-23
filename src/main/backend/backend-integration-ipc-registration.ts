@@ -103,7 +103,7 @@ export type RegisterBackendIntegrationIpcOptions = {
   ) => void
 }
 
-/** Registers Row 11a + 11b integration IPC groups (GitHub, hosted review, link preview, GitLab, Linear, Bitbucket) in the desktop backend. */
+/** Registers Row 11a + 11b integration IPC groups (GitHub, hosted review, link preview, GitLab, Jira, Linear, Bitbucket) in the desktop backend. */
 export function registerBackendIntegrationIpcHandlers(
   opts: RegisterBackendIntegrationIpcOptions
 ): void {
@@ -160,7 +160,16 @@ export function registerBackendIntegrationIpcHandlers(
       await import('../ipc/source-control/github-account-handlers')
     registerGitHubAccountHandlers(store, ipc)
   })
-  registerLazyBackendIpcGroup(registrar, channelsByPrefix('hostedReview:'), async (ipc) => {
+  // Populated boots poll PR status; its own group keeps it off the heavy lazy-workspace chunk.
+  registerLazyBackendIpcGroup(registrar, ['hostedReview:forBranch'], async (ipc) => {
+    const { registerHostedReviewForBranchHandler } =
+      await import('../ipc/source-control/hosted-review-for-branch')
+    registerHostedReviewForBranchHandler(store, services.stats, ipc)
+  })
+  const hostedReviewChannels = channelsByPrefix('hostedReview:').filter(
+    (channel) => channel !== 'hostedReview:forBranch'
+  )
+  registerLazyBackendIpcGroup(registrar, hostedReviewChannels, async (ipc) => {
     const { registerHostedReviewHandlers } = await import('../ipc/source-control/hosted-review')
     registerHostedReviewHandlers(store, services.stats, ipc)
   })
@@ -171,6 +180,19 @@ export function registerBackendIntegrationIpcHandlers(
   registerLazyBackendIpcGroup(registrar, channelsByPrefix('gitlab:'), async (ipc) => {
     const { registerGitLabHandlers } = await import('../ipc/source-control/gitlab')
     registerGitLabHandlers(store, ipc)
+  })
+  registerLazyBackendIpcGroup(registrar, channelsByPrefix('jira:'), async (ipc) => {
+    const [{ registerJiraHandlers }, { registerJiraIssueSummaryGenerationHandlers }] =
+      await Promise.all([
+        import('../ipc/jira/register-handlers'),
+        import('../ipc/jira/issue-summary-generation')
+      ])
+    registerJiraHandlers(ipc)
+    registerJiraIssueSummaryGenerationHandlers(
+      store,
+      runtime.getCommitMessageAgentEnvironmentResolvers(),
+      ipc
+    )
   })
   registerLazyBackendIpcGroup(registrar, channelsByPrefix('linear:'), async (ipc) => {
     const { registerLinearHandlers } = await import('../ipc/linear/register-handlers')

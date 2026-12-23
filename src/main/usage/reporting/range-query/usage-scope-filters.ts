@@ -29,3 +29,12 @@ export function filterUsageSessions<
     return scope === 'all' || session.locationBreakdown.some((entry) => entry.worktreeId !== null)
   })
 }
+
+/** Rows on or after `day`; every scanner keeps daily rows sorted by day, oldest first. */
+export function dailyRowsFrom<T extends { day: string }>(rows: readonly T[], day: string): T[] {
+  let start = rows.length
+  while (start > 0 && rows[start - 1].day >= day) {
+    start--
+  }
+  return rows.slice(start)
+}

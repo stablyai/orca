@@ -1,82 +1,81 @@
-import { acceptedAgentStatuses } from '@/store/slices/agent-status/status-ownership/accepted-agent-statuses'
 import { useMemo } from 'react'
-import { useAppStore } from '@/store'
 import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
+import type { RuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import type { AppState } from '@/store/types'
 import { deriveRunningAgentSendTargets } from '@/lib/agent-session/messaging/running-agent-targets'
-import { recomputeOn } from '@/lib/recompute-on'
 import { selectSendApprovalGuardEnvironmentIds } from '@/runtime/hosts/capabilities/send-approval-guard-hosts'
 
-// Why: selectors that opt out of a slice must return one stable reference, or every store tick looks like a change.
-const EMPTY_AGENT_STATUS_BY_PANE_KEY: AppState['agentStatusByPaneKey'] = acceptedAgentStatuses()
-const EMPTY_TABS_BY_WORKTREE: AppState['tabsByWorktree'] = {}
-const EMPTY_UNIFIED_TABS_BY_WORKTREE: AppState['unifiedTabsByWorktree'] = {}
-const EMPTY_TERMINAL_LAYOUTS_BY_TAB_ID: AppState['terminalLayoutsByTabId'] = {}
-const EMPTY_PTY_IDS_BY_TAB_ID: AppState['ptyIdsByTabId'] = {}
-const EMPTY_RUNTIME_PANE_TITLES_BY_TAB_ID: AppState['runtimePaneTitlesByTabId'] = {}
-const NO_GUARDED_HOSTS: ReadonlySet<string> = new Set()
+function createAgentSendTargetSelector() {
+  let prevMode: AppState['agentSendPopoverTargetMode']
+  let prevEpoch = -1
+  let prevStatus: AppState['agentStatusByPaneKey'] | undefined
+  let prevTabs: AppState['tabsByWorktree'] | undefined
+  let prevUnified: AppState['unifiedTabsByWorktree'] | undefined
+  let prevLayouts: AppState['terminalLayoutsByTabId'] | undefined
+  let prevPtys: AppState['ptyIdsByTabId'] | undefined
+  let prevTitles: AppState['runtimePaneTitlesByTabId'] | undefined
+  let prevGuarded: ReadonlySet<string> | undefined
+  let prevResult: string | null = null
+
+  return (state: AppState, statuses: RuntimeStatuses): string | null => {
+    const mode = state.agentSendPopoverTargetMode
+    if (!mode) {
+      if (!prevMode) {
+        return null
+      }
+      prevStatus = undefined
+      prevTabs = undefined
+      prevUnified = undefined
+      prevLayouts = undefined
+      prevPtys = undefined
+      prevTitles = undefined
+      prevGuarded = undefined
+      prevMode = mode
+      prevResult = null
+      return null
+    }
+    const guarded = selectSendApprovalGuardEnvironmentIds(statuses)
+    if (
+      prevMode === mode &&
+      prevEpoch === state.agentStatusEpoch &&
+      prevStatus === state.agentStatusByPaneKey &&
+      prevTabs === state.tabsByWorktree &&
+      prevUnified === state.unifiedTabsByWorktree &&
+      prevLayouts === state.terminalLayoutsByTabId &&
+      prevPtys === state.ptyIdsByTabId &&
+      prevTitles === state.runtimePaneTitlesByTabId &&
+      prevGuarded === guarded
+    ) {
+      return prevResult
+    }
+    prevMode = mode
+    prevEpoch = state.agentStatusEpoch
+    prevStatus = state.agentStatusByPaneKey
+    prevTabs = state.tabsByWorktree
+    prevUnified = state.unifiedTabsByWorktree
+    prevLayouts = state.terminalLayoutsByTabId
+    prevPtys = state.ptyIdsByTabId
+    prevTitles = state.runtimePaneTitlesByTabId
+    prevGuarded = guarded
+    const targets = deriveRunningAgentSendTargets(
+      {
+        agentStatusByPaneKey: state.agentStatusByPaneKey,
+        tabsByWorktree: state.tabsByWorktree,
+        unifiedTabsByWorktree: state.unifiedTabsByWorktree,
+        terminalLayoutsByTabId: state.terminalLayoutsByTabId,
+        ptyIdsByTabId: state.ptyIdsByTabId,
+        runtimePaneTitlesByTabId: state.runtimePaneTitlesByTabId,
+        sendApprovalGuardEnvironmentIds: guarded
+      },
+      mode.worktreeId
+    )
+    prevResult = targets.some((target) => target.status === 'eligible') ? mode.worktreeId : null
+    return prevResult
+  }
+}
 
 // Force the picker’s target workspace visible only while a running agent there can receive the message.
 export function useAgentSendTargetWorktreeId(): string | null {
-  const agentSendPopoverTargetMode = useAppStore((s) => s.agentSendPopoverTargetMode)
-  // Why: eligibility only matters while the picker is open; when closed, don't subscribe to wake-time layout churn.
-  const agentTargetStatusByPaneKey = useAppStore((s) =>
-    agentSendPopoverTargetMode ? s.agentStatusByPaneKey : EMPTY_AGENT_STATUS_BY_PANE_KEY
-  )
-  const agentTargetStatusEpoch = useAppStore((s) =>
-    agentSendPopoverTargetMode ? s.agentStatusEpoch : 0
-  )
-  const agentTargetTabsByWorktree = useAppStore((s) =>
-    agentSendPopoverTargetMode ? s.tabsByWorktree : EMPTY_TABS_BY_WORKTREE
-  )
-  const agentTargetUnifiedTabsByWorktree = useAppStore((s) =>
-    agentSendPopoverTargetMode ? s.unifiedTabsByWorktree : EMPTY_UNIFIED_TABS_BY_WORKTREE
-  )
-  const agentTargetTerminalLayoutsByTabId = useAppStore((s) =>
-    agentSendPopoverTargetMode ? s.terminalLayoutsByTabId : EMPTY_TERMINAL_LAYOUTS_BY_TAB_ID
-  )
-  const agentTargetPtyIdsByTabId = useAppStore((s) =>
-    agentSendPopoverTargetMode ? s.ptyIdsByTabId : EMPTY_PTY_IDS_BY_TAB_ID
-  )
-  const agentTargetRuntimePaneTitlesByTabId = useAppStore((s) =>
-    agentSendPopoverTargetMode ? s.runtimePaneTitlesByTabId : EMPTY_RUNTIME_PANE_TITLES_BY_TAB_ID
-  )
-  const agentTargetGuardedHosts = useAppStoreWithHostStatuses((_s, statuses) =>
-    agentSendPopoverTargetMode ? selectSendApprovalGuardEnvironmentIds(statuses) : NO_GUARDED_HOSTS
-  )
-  return useMemo(
-    () =>
-      recomputeOn([agentTargetStatusEpoch], () => {
-        if (!agentSendPopoverTargetMode) {
-          return null
-        }
-        const targets = deriveRunningAgentSendTargets(
-          {
-            agentStatusByPaneKey: agentTargetStatusByPaneKey,
-            tabsByWorktree: agentTargetTabsByWorktree,
-            unifiedTabsByWorktree: agentTargetUnifiedTabsByWorktree,
-            terminalLayoutsByTabId: agentTargetTerminalLayoutsByTabId,
-            ptyIdsByTabId: agentTargetPtyIdsByTabId,
-            runtimePaneTitlesByTabId: agentTargetRuntimePaneTitlesByTabId,
-            sendApprovalGuardEnvironmentIds: agentTargetGuardedHosts
-          },
-          agentSendPopoverTargetMode.worktreeId
-        )
-        return targets.some((target) => target.status === 'eligible')
-          ? agentSendPopoverTargetMode.worktreeId
-          : null
-      }),
-    [
-      // Why: eligibility can flip when the stale-boundary scheduler bumps this epoch without replacing the status map.
-      agentTargetStatusEpoch,
-      agentSendPopoverTargetMode,
-      agentTargetStatusByPaneKey,
-      agentTargetTabsByWorktree,
-      agentTargetUnifiedTabsByWorktree,
-      agentTargetTerminalLayoutsByTabId,
-      agentTargetPtyIdsByTabId,
-      agentTargetRuntimePaneTitlesByTabId,
-      agentTargetGuardedHosts
-    ]
-  )
+  const selectTarget = useMemo(() => createAgentSendTargetSelector(), [])
+  return useAppStoreWithHostStatuses(selectTarget)
 }

@@ -7,6 +7,7 @@ import { useConfirmationDialog } from '@/components/dismiss/confirmation/confirm
 import { persistConfirmationSkipPreference } from '@/components/dismiss/confirmation/confirmation-skip-preference'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
 import { artifactName } from './artifact-display-labels'
 import { artifactAccountIdentity } from './useArtifactPagination'
@@ -93,10 +94,7 @@ export function useArtifactDeletion({
   deletedAnnouncement: ArtifactDeletionAnnouncement | null
 } {
   const t = useTranslate()
-  const settings = useAppStore((state) => state.settings)
-  const updateSettings = useAppStore((state) => state.updateSettings)
-  const openSettingsPage = useAppStore((state) => state.openSettingsPage)
-  const openSettingsTarget = useAppStore((state) => state.openSettingsTarget)
+  const settings = useAppStoreKey('settings')
   const confirm = useConfirmationDialog()
   // The one running operation's token (see reserveArtifactDelete for why a ref, not state).
   const deleteLock = useRef<symbol | null>(null)
@@ -153,14 +151,7 @@ export function useArtifactDeletion({
         dontAskAgain: bulk
           ? undefined
           : {
-              onConfirmed: () =>
-                persistConfirmationSkipPreference({
-                  updates: { skipDeleteArtifactConfirm: true },
-                  settingsSectionId: 'general-skip-delete-artifact-confirm',
-                  updateSettings,
-                  openSettingsPage,
-                  openSettingsTarget
-                })
+              onConfirmed: () => persistConfirmationSkipPreference('skipDeleteArtifactConfirm')
             }
       })
     }

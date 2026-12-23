@@ -1,3 +1,5 @@
+// @protected-copy scope=file
+// Why: the install and review buttons on catalog cards.
 import { Loader2 } from 'lucide-react'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
@@ -35,7 +37,8 @@ export function PluginCardAction({
   onOpen,
   installedHandlers,
   busy = false,
-  refreshing = false
+  refreshing = false,
+  fit = false
 }: {
   entry: PluginListEntry
   refreshing?: boolean
@@ -46,9 +49,12 @@ export function PluginCardAction({
   installedHandlers: InstalledRowHandlers
   /** A remove or switch for this plugin is in flight. */
   busy?: boolean
+  /** Buttons take their label's width, for dense rows; cards keep one fixed slot. */
+  fit?: boolean
 }): React.JSX.Element | null {
   const t = useTranslate()
   const installed = entry.installed
+  const slotWidth = fit ? undefined : 'w-32'
   const inUse = usePluginInUse(installed ? entry.pluginKey : null)
   if (installed) {
     const controls = installedPluginControls(
@@ -97,7 +103,7 @@ export function PluginCardAction({
   }
   if (phase?.kind === 'installing') {
     return (
-      <Button variant="outline" size="xs" className="w-32" disabled>
+      <Button variant="outline" size="xs" className={slotWidth} disabled>
         <Loader2 className="animate-spin" />
         {installButtonLabel(phase, t)}
       </Button>
@@ -108,7 +114,7 @@ export function PluginCardAction({
       <Button
         variant="outline"
         size="xs"
-        className="w-32"
+        className={slotWidth}
         aria-label={t(
           'auto.components.settings.PluginCardAction.reviewLabel',
           'Review and install {{value0}}',
@@ -124,7 +130,7 @@ export function PluginCardAction({
     <Button
       variant="outline"
       size="xs"
-      className="w-32"
+      className={slotWidth}
       disabled={refreshing}
       aria-label={t(
         'auto.components.settings.PluginManagerRows.installName',

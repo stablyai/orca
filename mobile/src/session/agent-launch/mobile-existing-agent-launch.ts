@@ -21,6 +21,7 @@ import {
 import { sendReplayingAmbiguousDelivery } from '../../new-workspace/creation/replay-on-ambiguous-delivery'
 import { structuredSessionOperationId } from '../native-chat/agent-session/structured-session-operation-id'
 import { rememberMobileCreatedStructuredSession } from '../native-chat/agent-session/mobile-created-structured-sessions'
+import { translate } from '../../i18n/mobile-i18n'
 import {
   reservedAgentLaunchFields,
   type MobileAgentLaunchReservation
@@ -36,12 +37,12 @@ export const AGENT_LAUNCH_UPDATE_REQUIRED_MESSAGE =
 // host-status-gates keeps re-reading a failed status in the background, so the user need not act.
 export const AGENT_LAUNCH_STATUS_UNREADABLE_MESSAGE = "Could not read this host's status. Retrying…"
 
-export const AGENT_LAUNCH_UNCONFIRMED_MESSAGE =
-  "Couldn't confirm the agent started. Check the workspace before trying again."
-
-export const AGENT_LAUNCH_RESERVATION_TAKEN_MESSAGE = "Couldn't start the agent. Try again."
-export const AGENT_LAUNCH_TAB_CLOSED_MESSAGE =
-  "The agent's tab was closed, so the agent was stopped."
+export function agentLaunchUnconfirmedMessage(): string {
+  return translate(
+    'session.agentLaunch.unconfirmed',
+    "Couldn't confirm the agent started. Check the workspace before trying again."
+  )
+}
 
 export type MobileExistingAgentLaunch =
   | { kind: 'launched'; result: AgentLaunchResult; promptDelivered: boolean | null }
@@ -117,7 +118,7 @@ export async function launchAgentInExistingWorkspace(args: {
       { kind: 'durable' }
     )
   } catch {
-    return { kind: 'unknown', message: AGENT_LAUNCH_UNCONFIRMED_MESSAGE }
+    return { kind: 'unknown', message: agentLaunchUnconfirmedMessage() }
   }
   const { response, replayed } = sent
   if (!response.ok) {
@@ -127,7 +128,7 @@ export async function launchAgentInExistingWorkspace(args: {
   try {
     result = agentLaunchReplayRun.interpret(response)
   } catch {
-    return { kind: 'unknown', message: AGENT_LAUNCH_UNCONFIRMED_MESSAGE }
+    return { kind: 'unknown', message: agentLaunchUnconfirmedMessage() }
   }
   return {
     kind: 'launched',
@@ -148,22 +149,37 @@ function classifyLaunchRefusal(
       return { kind: 'unsupported' }
     case 'unknown': {
       const refusal = error.code === 'invalid_argument' ? error.message?.trim() : undefined
+      const unconfirmed = agentLaunchUnconfirmedMessage()
       return {
         kind: 'unknown',
-        message: refusal
-          ? `${AGENT_LAUNCH_UNCONFIRMED_MESSAGE} ${refusal}`
-          : AGENT_LAUNCH_UNCONFIRMED_MESSAGE
+        message: refusal ? `${unconfirmed} ${refusal}` : unconfirmed
       }
     }
     case 'failed': {
       if (isAgentLaunchReservationTakenRefusal(error)) {
-        return { kind: 'failed', message: AGENT_LAUNCH_RESERVATION_TAKEN_MESSAGE }
+        return {
+          kind: 'failed',
+          message: translate(
+            'session.agentLaunch.reservationTaken',
+            "Couldn't start the agent. Try again."
+          )
+        }
       }
       if (error.code === AGENT_LAUNCH_TAB_CLOSED_CODE) {
-        return { kind: 'tab-closed', message: AGENT_LAUNCH_TAB_CLOSED_MESSAGE }
+        return {
+          kind: 'tab-closed',
+          message: translate(
+            'session.agentLaunch.tabClosed',
+            "The agent's tab was closed, so the agent was stopped."
+          )
+        }
       }
       const message = error.message?.trim()
-      return { kind: 'failed', message: message || "Couldn't start the agent." }
+      return {
+        kind: 'failed',
+        message:
+          message || translate('session.agentLaunch.startFailed', "Couldn't start the agent.")
+      }
     }
   }
 }

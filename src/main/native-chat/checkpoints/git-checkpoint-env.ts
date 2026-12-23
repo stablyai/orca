@@ -1,3 +1,4 @@
+import type { GitAdmissionTier } from '../../../shared/rpc-contract/source-control/git-admission-tier-params'
 import { gitExecFileAsync } from '../../git/command-runner/git-exec-file'
 import { PATHSPEC_MODE_RESET_GIT_ENV } from '../../git/command-runner/git-environment/git-process-env'
 import { parseWslPath } from '../../wsl/filesystem/unc-path-access'
@@ -31,6 +32,7 @@ export type CheckpointGitTarget = {
   wslDistro?: string | null
   signal?: AbortSignal
   timeoutMs?: number
+  admissionTier?: GitAdmissionTier
 }
 
 export type CheckpointGitResult = {
@@ -83,7 +85,7 @@ export async function runCheckpointGit(
       ...(options.terminationBarrier
         ? { terminationBarrier: process.platform === 'win32' ? true : 'wait-for-posix-group' }
         : {}),
-      admissionTier: 'interactive'
+      admissionTier: target.admissionTier ?? 'interactive'
     })
     return { exitCode: 0, stdout: result.stdout, stderr: result.stderr }
   } catch (error) {
@@ -109,20 +111,6 @@ export function quoteGitAlternatePath(value: string): string {
   }
   const escaped = value.replaceAll('\\', '\\\\').replaceAll('"', '\\"')
   return `"${escaped}"`
-}
-
-export function gitConfigEnv(
-  baseEnv: NodeJS.ProcessEnv,
-  key: string,
-  value: string
-): NodeJS.ProcessEnv {
-  const rawCount = Number(baseEnv.GIT_CONFIG_COUNT ?? '0')
-  const count = Number.isInteger(rawCount) && rawCount >= 0 ? rawCount : 0
-  return {
-    GIT_CONFIG_COUNT: String(count + 1),
-    [`GIT_CONFIG_KEY_${count}`]: key,
-    [`GIT_CONFIG_VALUE_${count}`]: value
-  }
 }
 
 export function buildCheckpointEnv(overrides: NodeJS.ProcessEnv = {}): NodeJS.ProcessEnv {
