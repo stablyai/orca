@@ -126,7 +126,7 @@ export function buildAgentList(
   const query = toComposedSearchQuery(options.query.trim())
 
   // Unread is the desktop's verdict, or a relayed host's own. Rows with neither stay: hiding them
-  // would claim they were read. A coordinator stays for its unread worker.
+  // would claim they were read. An unread worker keeps its coordinator visible while read workers are filtered.
   const isUnread = (row: AgentListRow) => row.unread === true
   const shown = (row: AgentListRow) =>
     !view.unreadOnly ||
@@ -158,7 +158,10 @@ export function buildAgentList(
     }
     // A worker that needs the user can't hide inside a folded coordinator.
     const surfaced = host.roots.flatMap((root) => root.workers.filter(rowNeedsYou).map(asTopLevel))
-    return [...host.roots, ...surfaced].filter(shown)
+    const rows = [...host.roots, ...surfaced].filter(shown)
+    return view.unreadOnly
+      ? rows.map((row) => ({ ...row, workers: row.workers.filter(shown) }))
+      : rows
   }
 
   const section = (

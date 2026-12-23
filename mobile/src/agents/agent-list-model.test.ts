@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { AgentListStatus } from '../../../src/shared/agent-status/presentation/agent-list-status'
 import type { RuntimeWorktreeAgentRow } from '../../../src/shared/worktree/catalog/runtime-worktree-contracts'
 import type { HomeAgentEntry } from '../worktree/catalog/home-worktree-info'
-import { buildAgentList, DEFAULT_AGENT_LIST_VIEW } from './agent-list-model'
+import { agentListRowsIn, buildAgentList, DEFAULT_AGENT_LIST_VIEW } from './agent-list-model'
 import { selectActiveAgents, selectAgentsNeedingYou } from './agent-list-rows'
 
 const NOW = 1_000_000
@@ -229,6 +229,50 @@ describe('buildAgentList Unread only', () => {
     expect(
       sections.flatMap((section) => section.rows.map((row) => row.entry.agent.paneKey))
     ).toContain('lead')
+  })
+
+  it('excludes read sibling workers from grouped unread rows and bulk clear targets', () => {
+    const workers = ['read', 'new'].map((paneKey): HomeAgentEntry => {
+      const base = entry(paneKey, 'done', 'lead')
+      const activity = base.agent.activity?.listed
+        ? { ...base.agent.activity, unread: paneKey === 'new', clearable: true }
+        : undefined
+      return { ...base, agent: { ...base.agent, activity } }
+    })
+    const { sections } = buildAgentList(
+      {
+        hosts: [{ id: 'host' }],
+        hostStates: { host: 'connected' },
+        worktreeInfo: {
+          host: {
+            hostId: 'host',
+            totalWorktrees: 1,
+            activeCount: 1,
+            agents: [entry('lead', 'working'), ...workers]
+          }
+        },
+        now: NOW
+      },
+      {
+        view: { ...DEFAULT_AGENT_LIST_VIEW, groupBy: 'workspace', unreadOnly: true },
+        hostFilter: null,
+        query: ''
+      }
+    )
+
+    expect(
+      sections.flatMap((section) =>
+        section.rows.map((row) => [
+          row.entry.agent.paneKey,
+          row.workers.map((worker) => worker.entry.agent.paneKey)
+        ])
+      )
+    ).toEqual([['lead', ['new']]])
+    expect(
+      agentListRowsIn(sections)
+        .filter((row) => row.clearable)
+        .map((row) => row.entry.agent.paneKey)
+    ).toEqual(['new'])
   })
 
   it("claims nothing from a relayed host's last-seen verdict while the desktop is away", () => {
