@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
@@ -30,6 +30,18 @@ it('refuses a confirmed removal when the folder login cannot be read, but not wh
   await expect(
     assertClaudeRemovalEmail('a@example.com', account, join(root, 'missing'))
   ).resolves.toBeUndefined()
+})
+
+it('refuses the saved email as a fallback while the folder still holds credentials', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'claude-removal-'))
+  roots.push(root)
+  const home = join(root, 'acct-a')
+  mkdirSync(home)
+  writeFileSync(join(home, '.credentials.json'), '{}')
+
+  await expect(assertClaudeRemovalEmail('a@example.com', account, home)).rejects.toThrow(
+    "doesn't say which login"
+  )
 })
 
 it('binds a confirmed WSL removal with no saved home to delete nothing', async () => {

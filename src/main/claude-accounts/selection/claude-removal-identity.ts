@@ -1,4 +1,5 @@
 import { stat } from 'node:fs/promises'
+import { join } from 'node:path'
 import type { ClaudeManagedAccount } from '../../../shared/agent-accounts/managed-account-types'
 import { assertManagedAccountEmail } from '../../../shared/agent-accounts/managed-account-display-names'
 import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
@@ -9,6 +10,7 @@ import {
   savedWslClaudeAccountHome,
   wslClaudeProfile
 } from '../profiles/wsl/claude-profile-wsl-paths'
+import { readClaudeKeychainCredentialsAllSpellings } from '../runtime-auth/keychain'
 import { claudeStateFileAsync, claudeStateLogin } from '../sign-in/claude-account-folder'
 import { readClaudeStateObjectAsync } from '../sign-in/claude-state-login'
 
@@ -18,8 +20,31 @@ const CLAUDE_WSL_FOLDER_MOVED_MESSAGE =
   "This account's Claude folder in WSL is not where Orca would delete it now, so removing it could leave its sign-in behind. Nothing was removed."
 const CLAUDE_FOLDER_UNVERIFIED_MESSAGE =
   "Orca couldn't read this account's Claude folder to check who is signed in there. Nothing was removed; try again."
+const CLAUDE_LOGIN_UNNAMED_MESSAGE =
+  "This account still holds a Claude sign-in that doesn't say which login it is, so Orca can't confirm it is the one you chose. Nothing was removed; remove it from the desktop."
 
-/** The login the folder holds now; the saved email when its login is provably absent; null when the folder is. */
+/** Cleanup also deletes the profile's credentials file and Keychain items, which outlive its login record. */
+async function assertNoClaudeCredentials(folder: string, unverified: string): Promise<void> {
+  const inFile = await stat(join(folder, '.credentials.json')).then(
+    () => true,
+    (error: unknown) => {
+      if (isDefinitiveAbsence(error)) {
+        return false
+      }
+      throw new Error(unverified)
+    }
+  )
+  const held =
+    inFile ||
+    (await readClaudeKeychainCredentialsAllSpellings(folder).catch(() => {
+      throw new Error(unverified)
+    })) !== null
+  if (held) {
+    throw new Error(CLAUDE_LOGIN_UNNAMED_MESSAGE)
+  }
+}
+
+/** The login the folder holds now; the saved email when no credentials remain; null when the folder is gone. */
 async function claudeFolderEmail(
   folder: string,
   savedEmail: string,
@@ -29,6 +54,7 @@ async function claudeFolderEmail(
     await stat(folder)
   } catch (error) {
     if (isDefinitiveAbsence(error)) {
+      await assertNoClaudeCredentials(folder, unverified)
       return null
     }
     throw new Error(unverified)
@@ -46,13 +72,15 @@ async function claudeFolderEmail(
   })
   // Uncached and strict: the listing's read turns I/O failures into "no login".
   const state = await readClaudeStateObjectAsync(await claudeStateFileAsync(folder))
-  if (state.kind === 'absent') {
-    return savedEmail
-  }
-  if (state.kind === 'io-error' || state.value === null) {
+  if (state.kind === 'io-error' || (state.kind === 'parsed' && state.value === null)) {
     throw new Error(unverified)
   }
-  return claudeStateLogin(state.value)?.email ?? savedEmail
+  const email = state.kind === 'parsed' && state.value ? claudeStateLogin(state.value)?.email : null
+  if (email) {
+    return email
+  }
+  await assertNoClaudeCredentials(folder, unverified)
+  return savedEmail
 }
 
 /** The folder cleanup would delete, re-derived from the distro's current home; null when unresolvable. */
