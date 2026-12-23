@@ -4,7 +4,7 @@ import type { AcpStructuredLaunch } from '../../launch/acp-structured-launch-res
 import { askAcpContextReport } from '../../turns/acp-context-report'
 import type { AcpStructuredTurnsDeps } from '../../turns/acp-turn-dispatch-contract'
 import type { InitializeResponse } from '../../generated/acp-protocol.generated'
-import type { AcpCompactRequest } from '../../acp-dialects/acp-compact-request-dialect'
+import { requestAcpCompaction } from '../../turns/acp-compaction-request'
 
 /** The spec's dialect, how its turns compact (a slash command, the agent's own request, or the
  *  spec's own side channel) and what follows its last prompt. */
@@ -36,7 +36,14 @@ export function acpTurnsDialectDeps(
     },
     ...(compactRequest
       ? {
-          compactSession: () => requestAcpCompaction(compactRequest, child, sessionId, initialized)
+          compactSession: (signal: AbortSignal) =>
+            requestAcpCompaction({
+              compactRequest,
+              connection: child.connection,
+              sessionId,
+              initialized,
+              signal
+            })
         }
       : compactSession
         ? {
@@ -53,23 +60,5 @@ export function acpTurnsDialectDeps(
               })
           }
         : {})
-  }
-}
-
-async function requestAcpCompaction(
-  compactRequest: AcpCompactRequest,
-  child: AcpStructuredChild,
-  sessionId: string,
-  initialized: InitializeResponse
-): Promise<void> {
-  const request = compactRequest.request(initialized, sessionId)
-  if (!request) {
-    throw new Error(compactRequest.unavailable)
-  }
-  const refusal = compactRequest.refusal(
-    await child.connection.requestExtension(request.method, request.params, request.timeoutMs)
-  )
-  if (refusal !== undefined) {
-    throw new Error(refusal)
   }
 }
