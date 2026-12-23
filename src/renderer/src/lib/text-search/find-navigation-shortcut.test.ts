@@ -1,11 +1,10 @@
 // @vitest-environment happy-dom
-import { describe, expect, it, vi } from 'vitest'
-import {
-  FIND_BAR_OPEN_ATTRIBUTE,
-  handleOpenFindBarKeyDown,
-  hasOpenFindBar,
-  matchFindNavigationShortcut
-} from './find-navigation-shortcut'
+import { cleanup, renderHook } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
+import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
+import { matchFindNavigationShortcut } from './find-navigation-shortcut'
+import { useFindNavigationKeys } from './use-find-navigation-keys'
 
 const key = (overrides: Partial<KeyboardEvent>) => ({
   key: 'g',
@@ -43,43 +42,61 @@ describe('matchFindNavigationShortcut', () => {
   })
 })
 
-describe('hasOpenFindBar', () => {
-  it('reports whether a find bar is mounted', () => {
-    const container = document.createElement('div')
-    expect(hasOpenFindBar(container)).toBe(false)
-    const bar = document.createElement('div')
-    bar.setAttribute(FIND_BAR_OPEN_ATTRIBUTE, '')
-    container.append(bar)
-    expect(hasOpenFindBar(container)).toBe(true)
+describe('useFindNavigationKeys', () => {
+  const globalOwners: ((event: KeyboardEvent) => void)[] = []
+  afterEach(() => {
+    cleanup()
+    for (const owner of globalOwners.splice(0)) {
+      removeAppKeyListener('keydown', owner)
+    }
+    document.body.replaceChildren()
   })
-})
 
-describe('handleOpenFindBarKeyDown', () => {
-  const run = (init: KeyboardEventInit) => {
-    const event = new KeyboardEvent('keydown', { cancelable: true, ...init })
-    const close = vi.fn()
+  const setup = (enabled: boolean) => {
+    const root = document.createElement('div')
+    const inside = document.createElement('span')
+    const outside = document.createElement('span')
+    root.append(inside)
+    document.body.append(root, outside)
+    const rootRef = { current: root }
     const moveToMatch = vi.fn()
-    const handled = handleOpenFindBarKeyDown(event, 'darwin', { close, moveToMatch })
-    return { event, handled, close, moveToMatch }
+    const globalOwner = vi.fn()
+    addAppKeyListener('keydown', globalOwner)
+    globalOwners.push(globalOwner)
+    renderHook(() => useFindNavigationKeys(rootRef, enabled, moveToMatch))
+    const press = (target: Element, init: KeyboardEventInit) => {
+      const event = new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init })
+      target.dispatchEvent(event)
+      return event
+    }
+    return { inside, outside, moveToMatch, globalOwner, press }
   }
 
-  it('steps through matches with Cmd+G and Cmd+Shift+G and claims the chord', () => {
-    const next = run({ key: 'g', code: 'KeyG', metaKey: true })
-    expect(next.handled).toBe(true)
-    expect(next.event.defaultPrevented).toBe(true)
-    expect(next.moveToMatch).toHaveBeenCalledWith(1)
-    const previous = run({ key: 'G', code: 'KeyG', metaKey: true, shiftKey: true })
-    expect(previous.moveToMatch).toHaveBeenCalledWith(-1)
-    expect(previous.close).not.toHaveBeenCalled()
+  it('claims Mod+G and Mod+Shift+G inside the surface and blocks earlier-registered global owners', () => {
+    const { inside, moveToMatch, globalOwner, press } = setup(true)
+    const mod = getShortcutPlatform() === 'darwin' ? { metaKey: true } : { ctrlKey: true }
+    const next = press(inside, { key: 'g', code: 'KeyG', ...mod })
+    expect(next.defaultPrevented).toBe(true)
+    expect(moveToMatch).toHaveBeenLastCalledWith(1)
+    press(inside, { key: 'G', code: 'KeyG', shiftKey: true, ...mod })
+    expect(moveToMatch).toHaveBeenLastCalledWith(-1)
+    expect(globalOwner).not.toHaveBeenCalled()
   })
 
-  it('closes on Escape and leaves other keys alone', () => {
-    const escape = run({ key: 'Escape', code: 'Escape' })
-    expect(escape.handled).toBe(true)
-    expect(escape.close).toHaveBeenCalledOnce()
-    const other = run({ key: 'g', code: 'KeyG' })
-    expect(other.handled).toBe(false)
-    expect(other.event.defaultPrevented).toBe(false)
-    expect(other.moveToMatch).not.toHaveBeenCalled()
+  it('leaves other keys and events outside the surface to global owners', () => {
+    const { inside, outside, moveToMatch, globalOwner, press } = setup(true)
+    const mod = getShortcutPlatform() === 'darwin' ? { metaKey: true } : { ctrlKey: true }
+    press(inside, { key: 'G', code: 'KeyG', shiftKey: true, altKey: true, ...mod })
+    press(outside, { key: 'G', code: 'KeyG', shiftKey: true, ...mod })
+    expect(moveToMatch).not.toHaveBeenCalled()
+    expect(globalOwner).toHaveBeenCalledTimes(2)
+  })
+
+  it('does nothing while the find bar is closed', () => {
+    const { inside, moveToMatch, globalOwner, press } = setup(false)
+    const mod = getShortcutPlatform() === 'darwin' ? { metaKey: true } : { ctrlKey: true }
+    press(inside, { key: 'g', code: 'KeyG', ...mod })
+    expect(moveToMatch).not.toHaveBeenCalled()
+    expect(globalOwner).toHaveBeenCalledOnce()
   })
 })

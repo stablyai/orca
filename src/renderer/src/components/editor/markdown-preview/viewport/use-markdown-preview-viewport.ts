@@ -16,7 +16,8 @@ import { useMarkdownPreviewDomSearch } from '../search/use-markdown-preview-dom-
 import type { MarkdownPreviewFoundation } from '../surface/use-markdown-preview-foundation'
 import { useMarkdownPreviewScrollViewport } from './use-markdown-preview-scroll-viewport'
 import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
-import { handleOpenFindBarKeyDown } from '@/lib/text-search/find-navigation-shortcut'
+import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
+import { useFindNavigationKeys } from '@/lib/text-search/use-find-navigation-keys'
 
 const MAX_INITIAL_ANCHOR_ATTEMPTS = 30
 
@@ -186,6 +187,7 @@ export function useMarkdownPreviewViewport({
   )
 
   useMarkdownPreviewDomSearch(foundation, largePreview)
+  useFindNavigationKeys(rootRef, isSearchOpen, moveToMatch)
 
   useLayoutEffect(() => {
     if (!initialAnchor) {
@@ -286,14 +288,15 @@ export function useMarkdownPreviewViewport({
         return
       }
 
-      if (targetInsidePreview || target === inputRef.current) {
-        handleOpenFindBarKeyDown(event, getShortcutPlatform(), {
-          close: () => {
-            closeSearch()
-            root.focus()
-          },
-          moveToMatch
-        })
+      if (
+        event.key === 'Escape' &&
+        !isImeOwnedKeyboardEvent(event) &&
+        (targetInsidePreview || target === inputRef.current)
+      ) {
+        event.preventDefault()
+        event.stopPropagation()
+        closeSearch()
+        root.focus()
       }
     }
 
@@ -307,7 +310,6 @@ export function useMarkdownPreviewViewport({
     isSearchOpen,
     keybindings,
     markdownAnnotationsEnabled,
-    moveToMatch,
     openSearch,
     rootRef,
     setActiveAnnotationBlockKey
