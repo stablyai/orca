@@ -53,12 +53,11 @@ async function savedTerminalFolders(
   historyDir: string,
   sessionId: string
 ): Promise<WslMoveSavedFolders> {
-  const [meta, checkpoint] = await Promise.all([
-    readTerminalHistoryMetaAsync(historyDir, sessionId),
-    readTerminalHistoryCheckpoint(
-      join(historyDir, getHistorySessionDirName(sessionId), 'checkpoint.json')
-    )
-  ])
+  // In this order: a checkpoint is saved before the probed folder it replaces is cleared.
+  const meta = await readTerminalHistoryMetaAsync(historyDir, sessionId)
+  const checkpoint = await readTerminalHistoryCheckpoint(
+    join(historyDir, getHistorySessionDirName(sessionId), 'checkpoint.json')
+  )
   const folders = [
     ...(meta.status === 'readable' ? [meta.meta.cwd, meta.meta.lastProbedCwd] : []),
     ...(checkpoint.status === 'readable' ? [checkpoint.checkpoint.cwd] : [])
