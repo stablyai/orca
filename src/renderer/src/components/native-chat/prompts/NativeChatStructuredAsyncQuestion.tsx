@@ -36,6 +36,17 @@ const useNativeChatAnswerGivenBack = createNativeChatAnswerGivenBackHook({ useEf
 
 type PromptAnswerOperation = NativeChatAnswerOperation & { promptKey: string }
 
+/** Reads a new question out. Mounted before any question, so a screen reader hears the words arrive. */
+export function NativeChatAsyncQuestionAnnouncement({
+  announcement
+}: Pick<ReturnType<typeof useNativeChatAsyncQuestions>, 'announcement'>): React.JSX.Element {
+  return (
+    <span className="sr-only" role="status" aria-live="polite">
+      <span key={announcement.id}>{announcement.text}</span>
+    </span>
+  )
+}
+
 /** Async questions leave the composer usable; the next ordinary send answers them, and Skip hides
  *  them on every device where the host saves it, else on this screen only. */
 export function NativeChatStructuredAsyncQuestion({
@@ -72,16 +83,17 @@ export function NativeChatStructuredAsyncQuestion({
     KEPT_PROMPT_VIEWS
   )
   const queuedTexts = useMemo(() => queuedCards?.map((card) => card.text), [queuedCards])
-  const { prompt, dismiss, ownerKey, answerPending, heldSteers } = useNativeChatAsyncQuestions({
-    paneKey,
-    sourceKey,
-    sourceScope,
-    viewKey: paneKey,
-    messages: session.messages,
-    settled: session.readPhase === 'ready' && !blocked,
-    queuedTexts,
-    skip
-  })
+  const { prompt, announcement, dismiss, ownerKey, answerPending, heldSteers } =
+    useNativeChatAsyncQuestions({
+      paneKey,
+      sourceKey,
+      sourceScope,
+      viewKey: paneKey,
+      messages: session.messages,
+      settled: session.readPhase === 'ready' && !blocked,
+      queuedTexts,
+      skip
+    })
   // A held steer is its queue card: withdrawn before its handoff, it gives its answer back.
   const answerCards = useMemo(
     () => (heldSteers.length > 0 ? [...(queuedCards ?? []), ...heldSteers] : queuedCards),
@@ -113,12 +125,14 @@ export function NativeChatStructuredAsyncQuestion({
       focusPromptCard(card)
     }
   }, [collapsed])
+  const status = <NativeChatAsyncQuestionAnnouncement announcement={announcement} />
   if (!prompt || !keys) {
-    return null
+    return status
   }
   const { promptKey, memoryKey } = keys
   return (
     <>
+      {status}
       <div
         ref={cardContainerRef}
         data-native-chat-dock-contents
