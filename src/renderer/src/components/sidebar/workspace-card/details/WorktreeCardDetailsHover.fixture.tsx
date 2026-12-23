@@ -162,27 +162,6 @@ export const jiraIssueOnly = defineFixture({
   )
 })
 
-export const closedIssueManyLabels = defineFixture({
-  width: 400,
-  render: () => (
-    <OpenHover
-      issue={{
-        ...issue,
-        number: 9021,
-        state: 'closed',
-        title: 'Terminal paste drops trailing newline',
-        labels: ['bug', 'terminal', 'good first issue', 'needs-repro', 'os:Linux', 'priority:high']
-      }}
-      linearIssue={null}
-      review={null}
-      onManageLinks={noop}
-      onEditIssue={noop}
-      onOpenGitHubIssueInOrca={noop}
-      onOpenIssueInBrowser={noop}
-    />
-  )
-})
-
 export const linkedCollection = defineFixture({
   width: 400,
   render: () => (
@@ -270,22 +249,5 @@ export const narrowLongMetadata = defineFixture({
         onOpenReviewInOrca={noop}
       />
     </>
-  )
-})
-
-export const longLabels = defineFixture({
-  width: 400,
-  render: () => (
-    <OpenHover
-      issue={{
-        ...issue,
-        url: 'https://github.com/some-very-long-organization-name/an-equally-long-repository/issues/14882',
-        labels: ['needs-investigation-from-platform', 'regression', 'p1']
-      }}
-      linearIssue={null}
-      review={null}
-      onManageLinks={noop}
-      onEditIssue={noop}
-    />
   )
 })

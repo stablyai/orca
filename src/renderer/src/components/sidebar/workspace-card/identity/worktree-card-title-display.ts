@@ -1,5 +1,4 @@
 import type { Worktree } from '../../../../../../shared/worktree/types'
-import type { WorktreeCardController } from '../controller/use-worktree-card-controller'
 
 type WorktreeCardTitleDisplayInput = {
   storedDisplayName: string | null | undefined
@@ -62,23 +61,4 @@ export function getWorktreeCardTitleDisplay({
     normalizeTitle(reviewTitle) ??
     (normalizedStoredDisplayName ? visibleStoredDisplayName : '')
   )
-}
-
-/** Under a worker line's title: its newest task, then its project and the workspace name people use elsewhere. */
-export function lineIdentityNotes({
-  visibleCardTitle: title,
-  lineTask,
-  worktree,
-  repo,
-  branch
-}: Pick<
-  WorktreeCardController,
-  'visibleCardTitle' | 'lineTask' | 'worktree' | 'repo' | 'branch'
->): string[] {
-  const task = lineTask?.latest ?? lineTask?.title
-  const name = [title, branch].includes(worktree.displayName) ? null : worktree.displayName
-  return [
-    ...(task && task !== title ? [task] : []),
-    [repo?.displayName, name].filter(Boolean).join(' · ')
-  ].filter((note) => note !== '')
 }
