@@ -62,7 +62,14 @@ function MiniBar({
   display: UsagePercentageDisplay
 }): React.JSX.Element {
   // Why plain: usage is colored only inside a provider's details card, never in the status bar.
-  return <UsageBar usedPercent={usedPct} display={display} className="h-[6px] w-[48px] shrink-0" />
+  return (
+    <UsageBar
+      usedPercent={usedPct}
+      display={display}
+      trackClassName="bg-foreground/20"
+      className="h-[6px] w-[48px] shrink-0 *:bg-muted-foreground"
+    />
+  )
 }
 
 function WindowLabel({
