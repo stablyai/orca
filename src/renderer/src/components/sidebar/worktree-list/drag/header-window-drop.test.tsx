@@ -295,6 +295,27 @@ it.each([true, false])("leaves a bot's workspace with the bot, hidden: %s", (hid
   publishBots([])
 })
 
+it.each([
+  { front: 'api::/main', shown: true },
+  { front: 'other::/main', shown: false }
+])('a group or part of a project shows $front on arrival: $shown', async ({ front, shown }) => {
+  const selects: unknown[] = []
+  vi.spyOn(window.api.runtime, 'call').mockImplementation(async ({ params }) => {
+    selects.push(Object(params).select)
+    return { id: '1', ok: false, error: { code: 'unavailable', message: '' } }
+  })
+  const keys = ['app::/main', 'api::/main', 'other::/main']
+  useAppStore.setState({ activeWorktreeId: front, activeWorkspaceExecutionHostId: 'local' })
+  setOwned(keys, keys)
+  inSecondWindow(MAIN_WINDOW_KEY)
+
+  projectGroupWindowDrop.onWindowDrop(released, 'outer')
+  projectWindowDrop.onWindowDrop(released, repo('api', 'inner'))
+  await act(async () => {})
+
+  expect(selects).toEqual([shown, shown])
+})
+
 it('opens an awake workspace from a second window too', async () => {
   useAppStore.setState({ browserTabsByWorktree: { 'api::/main': [browserTab] } })
   setOwned(

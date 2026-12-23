@@ -31,6 +31,7 @@ import {
   selectFolderWorkspaces,
   selectWorktreesByRepo
 } from '@/store/workspaces/catalog/workspace-record-fields'
+import { captureWorkspaceSelection } from '@/lib/workspace/ownership/active-workspace-host'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
@@ -209,7 +210,14 @@ function headerWindowDrop<Header>(build: (header: Header) => WindowDropPayload |
     onWindowDrop: (event: PointerEvent, header: Header) =>
       dropOutsideWindow(event, (target, point, deadline) => {
         const items = build(header)?.items ?? []
-        const select = items[0]?.claim.kind === 'project'
+        const front = captureWorkspaceSelection(useAppStore.getState())
+        const select = items.some(
+          ({ claim }) =>
+            claim.kind === 'project' ||
+            (claim.kind === 'workspace' &&
+              claim.workspaceKey === front.worktreeId &&
+              claim.hostId === (front.executionHostId ?? LOCAL_EXECUTION_HOST_ID))
+        )
         return dispatchWindowDropClaims(items, target, point, { deadline, select })
       })
   }
