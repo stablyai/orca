@@ -73,24 +73,30 @@ function SubagentRow({
   const t = useMobileTranslation()
   const [sheet, setSheet] = useState<'closed' | 'open' | 'closing'>('closed')
   const state = normalizeSubagentState(agent.state)
-  const details = subagentDetails(agent, t)
+  // A token count guarantees sheet content, so other details can wait until it opens.
+  const hasTokens = typeof agent.tokens === 'number'
+  const needsDetails = !hasTokens || sheet !== 'closed'
+  const details = needsDetails ? subagentDetails(agent, t) : null
+  const canOpen = hasTokens || details !== null
   const result =
     state === 'working'
       ? null
       : mobileNativeChatFirstSentence(subagentMessageText(agent.lastMessage ?? '') ?? '')
   const workStartedAt = subagentWorkStartedAt(agent)
-  // A finished agent shows how long it took only when both ends were recorded, and says "done" only
-  // when it completed; a stopped, idle or unverified one says its state.
-  const value =
-    state === 'failed' ? (
-      t('chat.eventRow.failedValue', 'failed')
-    ) : state === 'working' ? (
-      workStartedAt !== null ? (
+  // Token and activity updates change the sheet without changing this row's status.
+  const value = useMemo(() => {
+    if (state === 'failed') {
+      return t('chat.eventRow.failedValue', 'failed')
+    }
+    if (state === 'working') {
+      return workStartedAt !== null ? (
         <MobileNativeChatElapsed startedAt={workStartedAt} settledAt={null} counting />
       ) : null
-    ) : state !== 'completed' ? (
-      subagentStateLabel(state, 1, 1, mobileNativeChatSubagentGroupSay(t))
-    ) : workStartedAt !== null && agent.settledAt !== undefined ? (
+    }
+    if (state !== 'completed') {
+      return subagentStateLabel(state, 1, 1, mobileNativeChatSubagentGroupSay(t))
+    }
+    return workStartedAt !== null && agent.settledAt !== undefined ? (
       <MobileNativeChatElapsed
         startedAt={workStartedAt}
         settledAt={agent.settledAt}
@@ -99,6 +105,7 @@ function SubagentRow({
     ) : (
       t('chat.eventRow.doneValue', 'done')
     )
+  }, [agent.settledAt, state, t, workStartedAt])
   return (
     <>
       <MobileNativeChatEventRow
@@ -110,7 +117,7 @@ function SubagentRow({
         valueTone={state === 'failed' ? 'failed' : undefined}
         disclosureKey={`subagent:${groupId}:${agent.id}`}
         fontScale={fontScale}
-        onOpen={details ? () => setSheet('open') : undefined}
+        onOpen={canOpen ? () => setSheet('open') : undefined}
       >
         <MobileNativeChatEventName>{agent.label}</MobileNativeChatEventName>
       </MobileNativeChatEventRow>

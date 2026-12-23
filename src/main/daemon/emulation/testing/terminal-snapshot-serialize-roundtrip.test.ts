@@ -4,8 +4,12 @@ import { describe, expect, it } from 'vitest'
 import { Terminal } from '@xterm/headless'
 import { SerializeAddon } from '@xterm/addon-serialize'
 import { HeadlessEmulator } from '../headless-emulator'
-import { ColdRestorePayloadCache } from '../../history/restoration/cold-restore-payload-cache'
+import {
+  ColdRestorePayloadCache,
+  coldRestorePayloadFromInfo
+} from '../../history/restoration/cold-restore-payload-cache'
 import { SessionOutputPlane } from '../../sessions/session-output-plane'
+import { POST_REPLAY_MODE_RESET } from '../../../../shared/terminal/protocol/input-modes/terminal-mode-reset-profiles'
 import { buildFreshShellViewportSequence } from '../../../../shared/terminal/viewport/terminal-fresh-shell-viewport'
 import {
   readSavedCursorRegister,
@@ -387,4 +391,29 @@ describe('cold history prompt placement', () => {
       }
     }
   )
+})
+
+describe('replacement shell wrapping', () => {
+  it.each<[string, (snapshot: ReturnType<HeadlessEmulator['getSnapshot']>) => string]>([
+    [
+      'the cold-restore payload',
+      (snapshot) => coldRestorePayloadFromInfo({ ...snapshot, cwd: '/fixture' })!.scrollback
+    ],
+    [
+      'the post-replay reset and a cursor restore',
+      // Why: DECRC can restore disabled wrapping if the reset saved the cursor too early.
+      (snapshot) => `${snapshot.snapshotAnsi}${POST_REPLAY_MODE_RESET}\x1b8`
+    ]
+  ])('preserves overflowing shell output after %s', (_name, replaySnapshot) => {
+    const source = new HeadlessEmulator({ cols: 10, rows: 4 })
+    const restored = new HeadlessEmulator({ cols: 10, rows: 4 })
+    try {
+      source.writeSync('$ pi\r\n\x1b[?7lcomposer')
+      restored.writeSync(`${replaySnapshot(source.getSnapshot())}\r\n0123456789PASS`)
+      expect(restored.getVisibleLines()).toEqual(['$ pi', 'composer', '0123456789', 'PASS'])
+    } finally {
+      restored.dispose()
+      source.dispose()
+    }
+  })
 })
