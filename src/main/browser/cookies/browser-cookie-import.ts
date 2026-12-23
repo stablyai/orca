@@ -1,3 +1,4 @@
+import { runKeyedSerializedOperation } from '../../../shared/concurrency/keyed-serialized-operations'
 import type { BrowserCookieImportResult } from '../../../shared/browser/workspaces/browser-workspace-types'
 import { browserCookieImportFailure } from '../../../shared/browser/cookies/browser-cookie-import-failure-copy'
 import { cookieImportSite } from '../../../shared/browser/cookies/cookie-import-sites'
@@ -9,7 +10,10 @@ import { importCookiesFromSafari } from './sources/browser-cookie-safari-import'
 import { saveSessionCookiesAfterImport } from './session-restore/browser-session-cookie-save-now'
 import { isTeamBrowserCookieImportBlocked } from '../browser-team-policy'
 import { isBrowserRoutePartition } from '../routing/partitions/browser-route-identity'
+import { readCookieImportPartitionGeneration } from './refresh/browser-cookie-import-record'
 import { browserSessionRegistry } from '../sessions/profiles/browser-session-registry'
+
+const importsByPartition = new Map<string, Promise<void>>()
 
 /** Every import from a browser lands here: it records what it wrote, or runs a refresh. */
 export async function importCookiesFromBrowser(
@@ -23,6 +27,7 @@ export async function importCookiesFromBrowser(
   if (options.signal?.aborted) {
     return { ok: false, reason: 'Import was canceled.' }
   }
+  const generation = readCookieImportPartitionGeneration(targetPartition)
   const hasProfileLookup = typeof browserSessionRegistry.profileIdForPartition === 'function'
   const targetProfileId = browserSessionRegistry.profileIdForPartition?.(targetPartition) ?? null
   if (hasProfileLookup && targetProfileId === null && !isBrowserRoutePartition(targetPartition)) {
@@ -41,14 +46,34 @@ export async function importCookiesFromBrowser(
     }
     throw error
   }
+  // Keep refresh planning and recording in the same order as writes to this jar.
+  return runKeyedSerializedOperation(importsByPartition, targetPartition, () =>
+    importIntoPartition(browser, targetPartition, targetProfileId, options, generation)
+  )
+}
+
+async function importIntoPartition(
+  browser: DetectedBrowser,
+  targetPartition: string,
+  targetProfileId: string | null,
+  options: CookieImportOptions,
+  generation: number
+): Promise<BrowserCookieImportResult> {
   if (
     targetProfileId !== null &&
     browserSessionRegistry.profileIdForPartition?.(targetPartition) !== targetProfileId
   ) {
     return browserCookieImportFailure('profileNotFound')
   }
-  if (options.signal?.aborted) {
+  const cleared = generation !== readCookieImportPartitionGeneration(targetPartition)
+  if (options.signal?.aborted || (cleared && !options.refresh)) {
     return { ok: false, reason: 'Import was canceled.' }
+  }
+  if (isTeamBrowserCookieImportBlocked()) {
+    return browserCookieImportFailure('blockedByTeamPolicy')
+  }
+  if (cleared) {
+    return browserCookieImportFailure('noRefreshSource')
   }
   // Capture the freshness watermark and clear epoch before snapshot acquisition so mid-import changes win.
   const startedAt = Date.now()
@@ -64,11 +89,6 @@ export async function importCookiesFromBrowser(
   if (refreshPlan && 'result' in refreshPlan) {
     return refreshPlan.result
   }
-  const { readCookieImportPartitionGeneration } =
-    await import('./refresh/browser-cookie-import-record')
-  const generation = refreshPlan
-    ? refreshPlan.generation
-    : readCookieImportPartitionGeneration(targetPartition)
   const isTargetProfileActive = (): boolean =>
     targetProfileId === null ||
     browserSessionRegistry.profileIdForPartition?.(targetPartition) === targetProfileId

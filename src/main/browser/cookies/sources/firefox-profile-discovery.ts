@@ -267,6 +267,7 @@ export async function discoverFirefoxProfilesWithFs(
     // A junction must not displace the registration that owns the saved directory ID.
     const direct = directByPath.get(realKey)
     if (
+      entry.realFolder &&
       direct &&
       direct !== entry &&
       (direct.stat || spelling(direct.profile.folder) !== spelling(realFolder))
@@ -299,7 +300,8 @@ export async function discoverFirefoxProfilesWithFs(
       }
     }
 
-    const id = firefoxCustomProfileId(realFolder)
+    // A sibling can verify a label, but cannot change the ID saved for this registration.
+    const id = firefoxCustomProfileId(entry.realFolder ?? entry.profile.folder)
     if (usedIds.has(id)) {
       continue
     }
