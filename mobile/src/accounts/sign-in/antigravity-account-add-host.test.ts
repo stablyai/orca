@@ -181,4 +181,18 @@ describe('phone adds an Antigravity account over real RPC', { timeout: 60_000 },
     expect(child.kill).toHaveBeenCalledWith('SIGTERM')
     expect(vault.saves).toEqual([{ keepUnidentified: true }])
   })
+
+  it("refuses a phone's plain sign-in, which would replace agy's login without saving it", async () => {
+    const app = await pairPhone()
+
+    for (const params of [{}, { intent: 'signIn' }]) {
+      const answer = await app.sendRequest('accounts.antigravityChatSignInStart', params)
+      expect(answer).toMatchObject({
+        ok: false,
+        error: { message: 'A phone can only add Antigravity accounts.' }
+      })
+    }
+    expect(agy.spawned).toEqual([])
+    expect(vault.saves).toEqual([])
+  })
 })
