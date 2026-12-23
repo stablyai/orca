@@ -5,10 +5,13 @@ import { NativeChatPiGoalEventRow } from './NativeChatPiGoalEventRow'
 import { NativeChatInSubagentSheet } from '../../subagents/native-chat-subagent-sheet-context'
 import { BotTidyUpLine } from '@/components/bots/BotTidyUpLine'
 import { BotTurnedOffLine } from '@/components/bots/BotTurnedOffLine'
+import { planMarkdown } from './native-chat-plan-markdown'
 import { nativeChatBotCard } from '../../native-chat-bot-cards'
 import { nativeChatSwitchNoticeText } from './native-chat-switch-notice-text'
 import { NativeChatPermissionNextMessageRow } from './NativeChatPermissionNextMessageRow'
 import { AlertCircle, AlertTriangle, Globe, Info, Notebook } from 'lucide-react'
+import { nativeChatVoiceTranscriptSpeaker } from '../../../../../../shared/native-chat/native-chat-voice-transcript'
+import { NativeChatVoiceTranscriptLine } from '../../live-voice/NativeChatVoiceTranscriptLine'
 import { NativeChatForkedFromRow } from './NativeChatForkedFromRow'
 import { NativeChatHarnessSwitchedRow } from './NativeChatHarnessSwitchedRow'
 import { NativeChatAutomaticSwitchRow } from '../reasoning/NativeChatSwitchingAccountsLine'
@@ -16,10 +19,8 @@ import { NativeChatAutoReviewDenialRow } from './NativeChatAutoReviewDenialRow'
 import { NativeChatPullRequestEventLine } from './NativeChatPullRequestEventLine'
 import { NativeChatEventRow } from '../events/NativeChatEventRow'
 import { PULL_REQUEST_EVENT_PRESENTATION } from '../../../../../../shared/native-chat/transcript/notices/native-chat-pull-request-event'
-import { NativeChatMarkdown } from '../../markdown/NativeChatMarkdown'
 import { NativeChatChecklist } from '../../tools/tasks/NativeChatTaskList'
 import * as PlanChecklist from '../../../../../../shared/native-chat/input/task-lists/native-chat-plan-checklist'
-import { NativeChatCodeBlock } from '../../markdown/code/NativeChatCodeBlock'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
@@ -73,19 +74,6 @@ function toneClass(tone: NativeChatNoticeTone): string {
       : 'text-chat-foreground-faint'
 }
 
-function planMarkdown(content: string, rowKey?: string): React.JSX.Element {
-  return (
-    <NativeChatMarkdown
-      rowKey={rowKey}
-      content={content}
-      variant="document"
-      renderCodeBlock={NativeChatCodeBlock}
-      className="text-sm text-chat-foreground"
-      linkifyFilePaths
-    />
-  )
-}
-
 export function NativeChatNoticeRow({
   block,
   messageId,
@@ -124,6 +112,10 @@ export function NativeChatNoticeRow({
     return (
       <NativeChatPullRequestEventLine block={block} messageId={messageId} timestamp={timestamp} />
     )
+  }
+  const speaker = nativeChatVoiceTranscriptSpeaker(block.presentation)
+  if (speaker) {
+    return <NativeChatVoiceTranscriptLine speaker={speaker} text={block.text} />
   }
   const look = nativeChatNoticeLook(block, messageId)
   if (look.kind === 'forked-from') {

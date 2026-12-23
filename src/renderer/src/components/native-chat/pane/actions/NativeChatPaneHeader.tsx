@@ -1,3 +1,4 @@
+import type { ComponentProps } from 'react'
 import { MessageSquarePlus } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -21,12 +22,17 @@ import { useBotHomeRuleApplies } from '@/lib/bot-host-status'
 import { NativeChatSettingsButton } from '../../appearance/NativeChatSettingsButton'
 import type { NativeChatStructuredViewProps } from '../../native-chat-view-types'
 import type { NativeChatHandOff } from './use-native-chat-hand-off'
+import { NativeChatLiveVoiceButton } from '../../live-voice/NativeChatLiveVoiceButton'
 
 const HEADER_STYLE: React.CSSProperties & Record<'--orca-pane-title-bg', string> = {
   '--orca-pane-title-bg': 'var(--chat-canvas)'
 }
 
 export type NativeChatHeaderHandOff = { open: () => void; disabled: boolean }
+type NativeChatHeaderLiveVoice = Omit<
+  ComponentProps<typeof NativeChatLiveVoiceButton>,
+  'sessionId' | 'worktreeId'
+>
 
 export function NativeChatPaneHeader({
   tabId,
@@ -35,7 +41,8 @@ export function NativeChatPaneHeader({
   nativeChat,
   focused,
   colorScheme,
-  handOff
+  handOff,
+  liveVoice
 }: {
   tabId: string
   worktreeId: string
@@ -44,6 +51,7 @@ export function NativeChatPaneHeader({
   focused: boolean
   colorScheme: React.CSSProperties['colorScheme']
   handOff?: NativeChatHeaderHandOff
+  liveVoice?: NativeChatHeaderLiveVoice
 }): React.JSX.Element {
   const t = useTranslate()
   const actions = useStructuredChatPaneActions(tabId, worktreeId, groupId)
@@ -122,6 +130,14 @@ export function NativeChatPaneHeader({
             </TooltipContent>
           </Tooltip>
         ) : null}
+        {focused && liveVoice ? (
+          <NativeChatLiveVoiceButton
+            key={JSON.stringify([nativeChat.sessionId, liveVoice.target])}
+            sessionId={nativeChat.sessionId}
+            worktreeId={worktreeId}
+            {...liveVoice}
+          />
+        ) : null}
         {continueInTerminalShown &&
         !onBotPage &&
         nativeChat.agent &&
@@ -156,7 +172,8 @@ export function nativeChatPaneHeader(
   >,
   worktreeId: string | null,
   colorScheme: React.CSSProperties['colorScheme'],
-  handOff?: NativeChatHandOff
+  handOff?: NativeChatHandOff,
+  liveVoice?: NativeChatHeaderLiveVoice
 ): React.JSX.Element | null {
   return view.isVisible && worktreeId && view.groupId && !view.contextMenuActions ? (
     <NativeChatPaneHeader
@@ -166,6 +183,7 @@ export function nativeChatPaneHeader(
       nativeChat={{ sessionId: view.sessionId, agent: view.agent }}
       focused={view.isFocusedGroup}
       colorScheme={colorScheme}
+      liveVoice={liveVoice}
       handOff={
         handOff?.available
           ? { open: handOff.open, disabled: handOff.preparing || handOff.dialog !== null }

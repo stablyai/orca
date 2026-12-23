@@ -165,6 +165,7 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
     hidePendingSwitchNotice: hidePreWorkSwitchUi
   })
   const install = useNativeChatInstallSlot(activeProps, installLayout, sessionActive, harnessSwitch)
+  const composerReady = composerShown && install.unavailableHint === undefined
   const surface = useNativeChatSurface({
     tabId: props.tabId,
     sessionId: props.sessionId,
@@ -174,8 +175,8 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
     questionAnswerInputRef,
     transcriptRef: submits.messageListRef,
     fileLinkContext,
-    composerReady: composerShown && install.unavailableHint === undefined,
-    surfaceReady: !composerShown || install.unavailableHint !== undefined,
+    composerReady,
+    surfaceReady: !composerReady,
     conversationShown: viewState.kind === 'ready',
     ...paneCommands
   })
@@ -257,7 +258,10 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
               activeProps,
               ownerWorktreeId,
               surface.appearance.colorScheme,
-              handOff
+              handOff,
+              provisionalLaunch.transportEnabled
+                ? { target: props.target, composerRef, canDraft: composerReady }
+                : undefined
             )}
             <NativeChatWorkerAutoCloseBanner pane={activeProps} />
             <NativeChatDockTranscript>
