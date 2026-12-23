@@ -29,6 +29,7 @@ export const ORCA_JOURNAL_DISCOVERY_PAGE_SIZE = 256
 export function readOrcaJournalDiscoveryRows(args: {
   dbPath: string
   folderWorkspacePathsById?: Readonly<Record<string, string>>
+  taskFolderRootsByWorkspaceId?: Readonly<Record<string, string>>
   pageSize?: number
   onSnapshot?: (durationMs: number) => void
 }): OrcaJournalDiscoverValue {
@@ -123,7 +124,8 @@ export function readOrcaJournalDiscoveryRows(args: {
               extractString(row.launch_directory),
               extractString(row.workspace_id),
               extractString(row.workspace_kind),
-              args.folderWorkspacePathsById
+              args.folderWorkspacePathsById,
+              args.taskFolderRootsByWorkspaceId
             )
             const lastActivity = Number(row.last_activity_at ?? 0)
             const recordUpdated = Number(row.record_updated_at ?? 0)
@@ -184,6 +186,7 @@ export function handleOrcaJournalSqliteRequest(
         const value = readOrcaJournalDiscoveryRows({
           dbPath: request.dbPath,
           folderWorkspacePathsById: request.folderWorkspacePathsById,
+          taskFolderRootsByWorkspaceId: request.taskFolderRootsByWorkspaceId,
           onSnapshot
         })
         return {
@@ -201,6 +204,7 @@ export function handleOrcaJournalSqliteRequest(
           platform: request.platform,
           fullFirstUserPrompt: request.fullFirstUserPrompt,
           folderWorkspacePathsById: request.folderWorkspacePathsById,
+          taskFolderRootsByWorkspaceId: request.taskFolderRootsByWorkspaceId,
           onSnapshot
         })
         return {
@@ -217,6 +221,7 @@ export function handleOrcaJournalSqliteRequest(
           orcaSessionId: request.orcaSessionId,
           platform: request.platform,
           folderWorkspacePathsById: request.folderWorkspacePathsById,
+          taskFolderRootsByWorkspaceId: request.taskFolderRootsByWorkspaceId,
           resume: request.resume,
           onSnapshot
         })

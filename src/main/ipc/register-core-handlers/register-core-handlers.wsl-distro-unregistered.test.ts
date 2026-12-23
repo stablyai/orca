@@ -39,7 +39,8 @@ vi.mock('../ephemeral-vm/lazy-ephemeral-vm-handlers', () => ({
 }))
 vi.mock('../ai-vault/lazy-ai-vault-handlers', () => ({ registerLazyAiVaultHandlers: vi.fn() }))
 vi.mock('../../ai-vault/discovery/ai-vault-session-sources-registry', () => ({
-  folderWorkspacePathsFromList: vi.fn()
+  folderWorkspacePathsFromList: vi.fn(),
+  taskFolderRootsFromStore: vi.fn()
 }))
 vi.mock('../lazy-native-chat-handlers', () => ({ registerLazyNativeChatHandlers: vi.fn() }))
 vi.mock('../notifications/notifications', () => ({ registerNotificationHandlers: vi.fn() }))

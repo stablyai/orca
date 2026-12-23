@@ -505,4 +505,83 @@ describe('Orca journal discovery for isolated-slot Antigravity chats', () => {
     expect(listed.sessions.map((session) => session.sessionId)).toEqual([convId, 'ext-cap-2'])
     expect(isOrcaJournalSessionPath(listed.sessions[0]!.filePath)).toBe(true)
   })
+
+  it('scopes task-folder Antigravity slot and journal chats to taskFolderRoot instead of the parent project path', async () => {
+    const userData = join(root, 'ud-task-folder')
+    const parentProjectDir = join(root, 'projects', 'mono')
+    const taskFolderRoot = join(root, 'workspaces', 'reconstruct')
+    const workspaceId = `folder-1::${parentProjectDir}::workspace:8c33532b-7de2-4dfb-90b4-29a50369a210`
+    const agyChatId = '832199e5-dead-4eef-b001-000000090001'
+    const devinChatId = '832199e5-dead-4eef-b001-000000090002'
+    const convId = 'conv-task-folder-slot'
+    const t = 1_750_000_000_000
+    await mkdir(parentProjectDir, { recursive: true })
+    await mkdir(taskFolderRoot, { recursive: true })
+    const roots = {
+      ...isolatedScanRoots(root),
+      antigravitySessionSlotsDirs: antigravitySessionSlotRoots(userData, { userHome: root }),
+      taskFolderRootsByWorkspaceId: { [workspaceId]: taskFolderRoot }
+    }
+    const slotBrain = join(antigravitySessionSlotDir(userData, agyChatId), 'brain')
+    await writeExternalTranscript(slotBrain, convId, 'Explain workspace hierarchy', t)
+
+    // Production multi-repo task-folder records omit launchDirectory and carry the parent path in workspaceId.
+    const agyChat = makeRecord({
+      sessionId: agyChatId,
+      provider: 'antigravity',
+      workspaceId,
+      conversationName: 'Explain workspace hierarchy',
+      handle: acpHandle('antigravity', convId)
+    })
+    const devinChat = makeRecord({
+      sessionId: devinChatId,
+      provider: 'devin',
+      workspaceId,
+      conversationName: 'Task folder journal chat',
+      handle: acpHandle('devin', 'devin-task-folder-1')
+    })
+    seedJournalDb(roots.orcaJournalDbPath, [
+      {
+        record: agyChat,
+        lastActivityAt: t + 2_000,
+        lastSequence: 6,
+        messages: [{ itemId: 'a1', ordinal: 1, role: 'user', text: 'Explain workspace hierarchy' }]
+      },
+      {
+        record: devinChat,
+        lastActivityAt: t + 1_000,
+        lastSequence: 4,
+        messages: [{ itemId: 'd1', ordinal: 1, role: 'user', text: 'Task folder journal chat' }]
+      }
+    ])
+    installChats([agyChat, devinChat])
+
+    const scopedToTaskFolder = projectStructuredAiVaultSessions(
+      await scanAiVaultSessions({
+        ...roots,
+        scopePaths: [taskFolderRoot],
+        scopeOnly: true
+      }),
+      OPENS_EVERY_STRUCTURED_CHAT
+    )
+    expect(
+      scopedToTaskFolder.sessions.map((session) => ({
+        sessionId: session.sessionId,
+        cwd: session.cwd
+      }))
+    ).toEqual([
+      { sessionId: convId, cwd: taskFolderRoot },
+      { sessionId: 'devin-task-folder-1', cwd: taskFolderRoot }
+    ])
+
+    const scopedToParentProject = projectStructuredAiVaultSessions(
+      await scanAiVaultSessions({
+        ...roots,
+        scopePaths: [parentProjectDir],
+        scopeOnly: true
+      }),
+      OPENS_EVERY_STRUCTURED_CHAT
+    )
+    expect(scopedToParentProject.sessions).toEqual([])
+  })
 })

@@ -73,6 +73,7 @@ export async function prepareOrcaJournalDiscovery(
   const rows = await discoverOrcaJournalRowsViaWorker({
     dbPath,
     folderWorkspacePathsById: options.folderWorkspacePathsById,
+    taskFolderRootsByWorkspaceId: options.taskFolderRootsByWorkspaceId,
     issues: dbIssues,
     signal: options.signal
   })
