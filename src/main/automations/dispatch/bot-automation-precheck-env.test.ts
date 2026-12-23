@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { ORCA_AGENT_SESSION_ID_ENV } from '../../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import { setStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { StructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-host'
+import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import {
   botAutomationNamedChatGone,
   botAutomationPrecheckEnv,
@@ -12,12 +13,15 @@ afterEach(() => {
   setStructuredAgentSessionHost(null)
 })
 
-function hostWithConversations(ids: readonly string[]): void {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the gone check only reads getConversation.
+const OWN = { chatSessionId: 'home-session', folderWorkspaceId: 'own-folder' }
+
+function hostWithConversations(ids: readonly string[], folderId = OWN.folderWorkspaceId): void {
+  const location = { workspaceId: folderWorkspaceKey(folderId) }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the precheck env only reads getConversation.
   setStructuredAgentSessionHost({
     deps: {
       store: {
-        getConversation: (id: string) => (ids.includes(id) ? { sessionId: id } : null)
+        getConversation: (id: string) => (ids.includes(id) ? { sessionId: id, location } : null)
       }
     }
   } as unknown as StructuredAgentSessionHost)
@@ -69,20 +73,27 @@ describe('bot automation precheck session', () => {
   it('injects Home for a deleted named chat that may fall back', () => {
     hostWithConversations(['home-session'])
     expect(
-      botAutomationPrecheckEnv(
-        { chatSessionId: 'home-session' },
-        { chat: { sessionId: 'named-chat', homeIfGone: true } }
-      )
+      botAutomationPrecheckEnv(OWN, { chat: { sessionId: 'named-chat', homeIfGone: true } })
     ).toEqual({ [ORCA_AGENT_SESSION_ID_ENV]: 'home-session' })
   })
 
   it('injects ORCA_AGENT_SESSION_ID when a session is known', () => {
-    expect(botAutomationPrecheckEnv({ chatSessionId: 'home-session' }, {})).toEqual({
+    expect(botAutomationPrecheckEnv(OWN, {})).toEqual({
       [ORCA_AGENT_SESSION_ID_ENV]: 'home-session'
     })
   })
 
+  it('passes a named chat only when it belongs to this bot', () => {
+    const target = { chat: { sessionId: 'named-chat', homeIfGone: true as const } }
+    hostWithConversations(['named-chat'])
+    expect(botAutomationPrecheckEnv(OWN, target)).toEqual({
+      [ORCA_AGENT_SESSION_ID_ENV]: 'named-chat'
+    })
+    hostWithConversations(['named-chat'], 'other-folder')
+    expect(botAutomationPrecheckEnv(OWN, target)).toBeUndefined()
+  })
+
   it('omits env when the bot has no Home yet', () => {
-    expect(botAutomationPrecheckEnv({ chatSessionId: null }, {})).toBeUndefined()
+    expect(botAutomationPrecheckEnv({ ...OWN, chatSessionId: null }, {})).toBeUndefined()
   })
 })

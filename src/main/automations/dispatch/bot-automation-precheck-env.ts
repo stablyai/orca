@@ -2,6 +2,7 @@ import type { AutomationBotTarget } from '../../../shared/automations/automation
 import { ORCA_AGENT_SESSION_ID_ENV } from '../../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import type { Bot } from '../../../shared/bot-types'
 import { botHome } from '../../../shared/bots/bot-home-of'
+import { botOfHomeWorkspace } from '../../../shared/bots/bot-homes'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 
 /** True only when the session host is loaded and this chat's conversation record is gone.
@@ -30,14 +31,18 @@ export function botAutomationPrecheckSessionId(
 
 /** Inject the bot chat into a local precheck so `orca slack` / `orca bot …` resolve without --bot. */
 export function botAutomationPrecheckEnv(
-  bot: Pick<Bot, 'chatSessionId' | 'shares' | 'shareViewer'>,
+  bot: Pick<Bot, 'chatSessionId' | 'shares' | 'shareViewer' | 'folderWorkspaceId'>,
   target: Pick<AutomationBotTarget, 'chat' | 'home'>
 ): Record<string, string> | undefined {
   const named = target.chat?.sessionId?.trim()
-  const sessionId = botAutomationPrecheckSessionId(
-    bot,
-    target,
-    named ? botAutomationNamedChatGone(named) : false
-  )
+  const gone = named ? botAutomationNamedChatGone(named) : false
+  // Why: the run refuses a chat that isn't this bot's, so no identity (and no Home stand-in) here.
+  if (named && !(gone && target.chat?.homeIfGone)) {
+    const store = getStructuredAgentSessionHost()?.deps?.store
+    if (!botOfHomeWorkspace([bot], store?.getConversation(named)?.location.workspaceId)) {
+      return undefined
+    }
+  }
+  const sessionId = botAutomationPrecheckSessionId(bot, target, gone)
   return sessionId ? { [ORCA_AGENT_SESSION_ID_ENV]: sessionId } : undefined
 }
