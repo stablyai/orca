@@ -28,7 +28,10 @@ import { pressedStyle, spacing, typography } from '../../../../theme/mobile-them
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import type { MobileStructuredHarnessSwitch } from '../../agent-session/mobile-structured-agent-session-contract'
 import { mobileNativeChatSessionOptionSay } from './native-chat-session-option-copy'
-import { mobileSessionOptionSummaryValue } from './mobile-native-chat-session-option-labels'
+import {
+  mobileModelPillName,
+  mobileSessionOptionSummaryValue
+} from './mobile-native-chat-session-option-labels'
 import {
   descriptorRowElements,
   SessionOptionCaption,
@@ -145,7 +148,7 @@ export function resolvePickerPillCopy(
             agent
           })
     return {
-      primary,
+      primary: mobileModelPillName(targetModel, primary),
       accessibleName: permissionColor
         ? `${baseLabel}, ${permissionDeferred ?? permissionReported ?? t('components.native-chat.composer.permissionFullAccess', 'Full access')}`
         : baseLabel
@@ -165,7 +168,7 @@ export function resolvePickerPillCopy(
     .filter(Boolean)
     .join(' ')
   return {
-    primary,
+    primary: mobileModelPillName(liveModel, primary),
     accessibleName: liveModel
       ? permissionColor && !modelPermission
         ? t('chat.sessionOptionPickers.modelFullAccessLabel', 'Model, {{value}}, full access', {
