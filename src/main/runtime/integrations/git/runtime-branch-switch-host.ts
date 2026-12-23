@@ -218,7 +218,9 @@ export function createBranchSwitchHost<P extends ConnectedPty>(
         // Read the row this write targets; the unqualified getter may return a same-id twin's.
         const meta =
           store.getWorktreeMetaForHost(target.id, target.hostId) ?? store.getWorktreeMeta(target.id)
+        // Why: a detached checkout (e.g. a commit from Git Graph) still belongs to the review's branch.
         const hasBranchScopedLinks =
+          !detached &&
           meta !== undefined &&
           (HOSTED_REVIEW_LINK_KEYS.some((key) => meta[key] != null) ||
             meta.pushTarget !== undefined)
