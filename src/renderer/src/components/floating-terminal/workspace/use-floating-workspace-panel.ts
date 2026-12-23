@@ -10,6 +10,7 @@ import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import {
   TOGGLE_FLOATING_TERMINAL_EVENT,
+  beginFloatingTerminalOpen,
   requestFloatingTerminalMaximizeToggle,
   requestFloatingTerminalOpenMaximized
 } from '@/components/floating-terminal/workspace/floating-workspace-open-intent'
@@ -172,6 +173,9 @@ export function useFloatingWorkspacePanel() {
       setOpen(false)
     }
   }, [isOwnedByThisWindow, open, setOpen])
+
+  // Why layout: it must run before the panel's passive effect registers its toggle.
+  useLayoutEffect(() => (effectiveOpen ? beginFloatingTerminalOpen() : undefined), [effectiveOpen])
 
   /** The built-in maximize action: opens a closed panel maximized, toggles an open one. */
   const openMaximized = useCallback((): void => {
