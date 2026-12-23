@@ -242,3 +242,28 @@ it('launches again without waiting for a retry, which still waits for refresh', 
     vi.useRealTimers()
   }
 })
+
+it('refuses an account setup that starts while its removal deletes the folder', async () => {
+  const router = savedRouter()
+  const rm = Promise.withResolvers<{ code: number; stdout: string }>()
+  const events: string[] = []
+  guest.run.mockImplementation(async ({ script }: { script: string }) => {
+    if (!script.startsWith('rm -rf')) {
+      return { code: 0, stdout: '' }
+    }
+    events.push('rm')
+    return rm.promise
+  })
+  guest.helper.mockImplementation(async ({ input }) => {
+    if (!input) {
+      events.push('setup')
+    }
+    return ''
+  })
+  const removal = router.removeAccount('Ubuntu', SAVED_ACCOUNT.id)
+  await vi.waitFor(() => expect(events).toEqual(['rm']))
+  await expect(router.prepareAccount('Ubuntu', SAVED_ACCOUNT.id)).rejects.toThrow()
+  rm.resolve({ code: 0, stdout: '' })
+  await expect(removal).resolves.toBe(true)
+  expect(events).toEqual(['rm'])
+})
