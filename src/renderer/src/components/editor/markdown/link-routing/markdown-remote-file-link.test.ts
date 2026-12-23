@@ -37,6 +37,7 @@ import {
   MARKDOWN_REMARK_PLUGINS
 } from '../../markdown-preview/render-tree/markdown-preview-plugins'
 import { markdownPreviewUrlTransform } from '../../markdown-preview/links/markdown-preview-url-transform'
+import { parseMarkdownPreviewDocument } from '../../markdown-preview/document-worker/markdown-preview-document-tree'
 import { resolveMarkdownLinkTarget } from './markdown-internal-links'
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -303,6 +304,27 @@ describe('resolveRemoteMarkdownFileLink', () => {
 })
 
 describe('Markdown preview link sanitization cross-platform invariant', () => {
+  it('keeps the first item definition as data without allowing item: navigation', () => {
+    const { tree } = parseMarkdownPreviewDocument(
+      [
+        '[Task][TASK] [Docs][docs] [Invalid](item:207?host=other)',
+        '',
+        '[task]: item:207',
+        '[task]: item:999',
+        '[docs]: https://example.org/',
+        '[docs]: item:208'
+      ].join('\n')
+    )
+    const paragraph = tree.children[0]
+    const links =
+      paragraph?.type === 'element'
+        ? paragraph.children.flatMap((child) =>
+            child.type === 'element' && child.tagName === 'a' ? [child.properties] : []
+          )
+        : []
+    expect(links).toEqual([{ dataOrcaBotItem: 'item:207' }, { href: 'https://example.org/' }, {}])
+  })
+
   it('preserves same-folder line links as relative paths through preview sanitization', () => {
     const processor = unified()
       .use(remarkParse)
