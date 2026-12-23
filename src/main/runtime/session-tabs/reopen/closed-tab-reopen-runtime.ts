@@ -66,10 +66,13 @@ export abstract class OrcaRuntimeWithClosedTabReopen extends OrcaRuntimeWithRela
     isPaneReplacing: (...args) => this.isPaneReplacing(...args),
     pendingPaneMove: (...args) => this.pendingPaneMove(...args),
     onUserPaneClose: (close, { stoppedPtys }) => {
+      const paneKey = paneKeyOf(close.tabId, close.leafId)
       const pty = stoppedPtys?.[0]
       if (pty && this.intentionalPtyStops.claimExit(pty.ptyId, pty.incarnationId).length === 0) {
-        this.retireUserClosedPaneResumeFn?.(paneKeyOf(close.tabId, close.leafId))
+        this.retireUserClosedPaneResumeFn?.(paneKey)
       }
+      // A terminal that died with an earlier run sends no exit to clear the pane's agent row.
+      this.reconcileAgentStatusForEndedProcessFn?.([paneKey])
     }
   }
 

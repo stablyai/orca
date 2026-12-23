@@ -1,5 +1,6 @@
 import { paneSessionPartition } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import { agentHookServer } from '../../../agent-hooks/server/agent-hook-server'
+import { findWorktreeIdForTab } from '../../../persistence/restoring-sessions/pane-identity-migration'
 import type { Store } from '../../../persistence/loading-store/store'
 import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
 import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
@@ -106,9 +107,9 @@ export function bindTerminalPaneStatusLifecycle(
           isLocalHookConnectionId(row.connectionId ?? null) ? null : row.connectionId
         )
       )
-      const tab = session.tabsByWorktree?.[row.worktreeId]?.find((tab) => tab.id === parsed.tabId)
-      return Boolean(
-        tab &&
+      // By tab, not row.worktreeId: a workspace whose id changed keeps its tabs, its rows keep the old id.
+      return (
+        findWorktreeIdForTab(session, parsed.tabId) !== undefined &&
         collectLeafIds(session.terminalLayoutsByTabId?.[parsed.tabId]?.root).includes(parsed.leafId)
       )
     }
