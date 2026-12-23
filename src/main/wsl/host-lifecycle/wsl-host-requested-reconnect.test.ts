@@ -400,6 +400,18 @@ it('reconnects a host Orca stopped idle for this computer’s CLI only while its
   }
 })
 
+it('never reconnects a host Orca stopped idle for a poll or a repeated status read', async () => {
+  const { connect, distro, environmentId, relayed } = await crashedHost()
+  noteWslHostIdleStop(environmentId)
+  await expect(relayed(true, 'repo.list', true)).rejects.toMatchObject(UNAVAILABLE)
+  expect(connect).not.toHaveBeenCalled()
+  // The first status read may wake the host; one soon after must leave it asleep.
+  await relayed(true, 'status.get')
+  noteWslHostIdleStop(environmentId)
+  await expect(relayed(true, 'status.get')).rejects.toMatchObject(UNAVAILABLE)
+  expect(connect.mock.calls).toEqual([[distro]])
+})
+
 it('reconnects for this computer’s CLI within the same limits, unless the user disconnected it', async () => {
   const { connect, crash, distro, environmentId, gate, relayed } = await crashedHost()
   setWslHostPhoneGate(gate)
