@@ -5,7 +5,7 @@ import { z } from 'zod'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import type { DocsReadView, DocsWriteView } from '../../shared/google/google-files-types'
 import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
-import { alignTextOffset, pageOfText } from '../../shared/tool-output-limits'
+import { pageOfText } from '../../shared/tool-output-limits'
 import { GoogleToolError, parseGoogleJson, type GoogleApi } from './google-api-client'
 import { appendRequests } from './google-docs-markdown'
 import { commentsInBudget, openComments } from './google-docs-comments'
@@ -66,7 +66,7 @@ export async function readDoc(
     ...(page.nextOffset !== undefined || laterPage
       ? {
           part: {
-            from: alignTextOffset(rendered.text, args.offset),
+            from: page.from,
             to: page.nextOffset ?? page.total,
             of: page.total
           }

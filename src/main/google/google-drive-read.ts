@@ -3,7 +3,7 @@
 import type { DriveDownload, DriveReadView } from '../../shared/google/google-files-types'
 import { sheetTable, splitA1 } from '../../shared/google/sheets-a1'
 import { decodeTextWithByteOrderMark } from '../../shared/text/byte-order-mark'
-import { alignTextOffset, pageOfText } from '../../shared/tool-output-limits'
+import { pageOfText } from '../../shared/tool-output-limits'
 import { GoogleToolError, type GoogleApi } from './google-api-client'
 import {
   DOC_TYPE,
@@ -140,7 +140,7 @@ export async function readDrive(
     ...(page.nextOffset !== undefined || (args.offset ?? 0) > 0
       ? {
           part: {
-            from: alignTextOffset(text, args.offset),
+            from: page.from,
             to: page.nextOffset ?? text.length,
             of: text.length
           }
