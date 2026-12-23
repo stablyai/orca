@@ -174,6 +174,7 @@ async function gitExecFileAsyncUnlocked(
           admissionTier: options.admissionTier,
           spawnOnWorkerThread: options.spawnOnWorkerThread,
           ...(options.canStart && { canStart: options.canStart }),
+          ...(options.canDispatch && { canDispatch: options.canDispatch }),
           onChildTerminated: reportTerminated,
           onWorkerLost: () => {
             workerLost = true

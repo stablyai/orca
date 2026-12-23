@@ -5958,7 +5958,8 @@
       "openIssues": "尚未關閉的議題",
       "closedIssues": "已關閉的議題",
       "closedPullRequests": "已關閉的拉取請求",
-      "mergedPullRequests": "已合併的拉取請求"
+      "mergedPullRequests": "已合併的拉取請求",
+      "showMore": "顯示更多"
     },
     "itemDetailPage": {
       "checkPassed": "通過",
