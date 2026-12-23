@@ -1,6 +1,6 @@
-import { useContext, useMemo, useSyncExternalStore, type ReactNode } from 'react'
+import { useContext, useMemo, type ReactNode } from 'react'
 import { botRefKey, isSameBot } from '@/lib/bot-hosts'
-import { readLiveBotHostIds, subscribeToBotChanges } from '@/lib/bot-catalog-snapshot'
+import { useLiveBotHostIds } from '@/lib/bot-host-views'
 import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import {
   LOCAL_EXECUTION_HOST_ID,
@@ -37,16 +37,17 @@ import { refreshBotPurposes, useKnownBotPurposes } from './use-bot-purposes'
 import { useBotMentionTargets } from './use-bot-mention-targets'
 import { BotMentionHostBadge } from './BotMentionHostBadge'
 import { useBotHostLabels } from './use-bot-host-label'
+import { isRelayedWslBotHost } from './bot-group-members-dialog-roster'
 import { useAppStore } from '@/store'
 import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
 
 /** `@` lists the owner's bots above files, each with what it is for, sent as `[Bot: <name>](bot:<id>)`
  *  so the host tells the agent how to ask them; in a bot's own chat that bot comes first, for its other
  *  chats, where chats can be picked. A chat on this computer lists its paired servers' bots too, after
- *  its own, with the server's pill, named `(bot:<id>@<server>)`, which this computer reaches with
+ *  its own, with the server's pill, named `(bot:<id>@<encoded server>)`, which this computer reaches with
  *  `--on`; a server that is down dims its bots in place. A chat on a server lists that server's, then
  *  those of each host here paired to it (this computer, WSL, other servers), named for that host.
- *  Paused bots show but can't be picked. */
+ *  Paused bots, and bots this computer can't message, show but can't be picked. */
 export function useBotChatComposerRoom(
   workspaceId: string | undefined,
   hostId: ExecutionHostId | null,
@@ -72,10 +73,9 @@ export function useBotChatComposerRoom(
       ? [...first, ...bots.filter((bot) => clientHosts.has(bot.hostId))]
       : first
   }, [bots, self, hostId, selfChats, clientHosts])
-  const live = useSyncExternalStore(subscribeToBotChanges, readLiveBotHostIds, readLiveBotHostIds)
-  const hostLabels = useBotHostLabels(
-    listed.flatMap((bot) => (bot.hostId === hostId ? [] : [bot.hostId]))
-  )
+  const otherHosts = listed.flatMap((bot) => (bot.hostId === hostId ? [] : [bot.hostId]))
+  const live = useLiveBotHostIds(otherHosts.length > 0)
+  const hostLabels = useBotHostLabels(otherHosts)
   // Badges are relative to the chat's computer, so this window's own agents take its name too.
   const localLabel = useAppStore((state) =>
     selectExecutionHostDisplayLabel(state, LOCAL_EXECUTION_HOST_ID, { t })
@@ -117,7 +117,12 @@ export function useBotChatComposerRoom(
             : {}),
           ...(hostOffline ? { dimmed: true as const } : {}),
           ...(own ? { note: t('bots.chat.mentionOwnChats', 'Your other chats') } : {}),
-          ...(bot.paused ? { unavailable: t('bots.chat.mentionPaused', 'Paused') } : {})
+          // Agent mail can't reach a paired computer's WSL host, so its agent would never be told.
+          ...(bot.paused
+            ? { unavailable: t('bots.chat.mentionPaused', 'Paused') }
+            : elsewhere && !clientHosts.has(bot.hostId) && isRelayedWslBotHost(bot.hostId)
+              ? { unavailable: t('bots.chat.mentionUnreachable', 'Unreachable') }
+              : {})
         }
       }),
       // Every chat, a bot's own too, names a picked bot by id, so one rule covers them all.

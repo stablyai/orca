@@ -1,3 +1,4 @@
+import { Badge } from '@/components/ui/badge'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { SettingsGroupNestedRows } from '../section-layout/SettingsGroup'
@@ -25,14 +26,17 @@ export function SidebarSectionsSetting({
         control={null}
       />
       <SettingsGroupNestedRows>
-        {Object.entries(controls).map(([id, { icon: Icon, label, ...control }]) => (
+        {Object.entries(controls).map(([id, { icon: Icon, label, badge, ...control }]) => (
           <SettingsSwitchRow
             key={id}
             {...control}
             label={
-              <span className="inline-flex items-center gap-2.5">
-                <Icon className="size-4 text-muted-foreground" />
-                {label}
+              <span className="flex min-w-0 items-center gap-2.5">
+                <Icon className="size-4 shrink-0 text-muted-foreground" />
+                <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+                  {label}
+                  {badge ? <Badge variant="warning">{badge}</Badge> : null}
+                </span>
               </span>
             }
           />

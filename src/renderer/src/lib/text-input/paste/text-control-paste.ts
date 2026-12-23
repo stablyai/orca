@@ -1,4 +1,5 @@
 import { yieldToEventLoop } from '../../../../../shared/concurrency/event-loop-yield'
+import { runKeyedSerializedOperation } from '../../../../../shared/concurrency/keyed-serialized-operations'
 import { getUtf8ChunkEndIndex } from '../../../../../shared/text/utf8-byte-limits'
 import {
   createTextControlCancelledResult,
@@ -20,6 +21,11 @@ import {
   type TextControlPastePayloadMeasurement,
   type TextControlPasteResult
 } from './text-control-paste-model'
+
+const pendingTextControlPastes = new WeakMap<
+  HTMLInputElement | HTMLTextAreaElement,
+  Promise<void>
+>()
 
 export function measureTextControlPasteByteLength(
   text: string,
@@ -141,10 +147,20 @@ function defaultNow(): number {
   return globalThis.performance?.now?.() ?? Date.now()
 }
 
-export async function pasteTextIntoTextControl(
+export function pasteTextIntoTextControl(
   target: HTMLInputElement | HTMLTextAreaElement,
   text: string,
   options: TextControlPasteOptions = {}
+): Promise<TextControlPasteResult> {
+  return runKeyedSerializedOperation(pendingTextControlPastes, target, () =>
+    executeTextControlPaste(target, text, options)
+  )
+}
+
+async function executeTextControlPaste(
+  target: HTMLInputElement | HTMLTextAreaElement,
+  text: string,
+  options: TextControlPasteOptions
 ): Promise<TextControlPasteResult> {
   const source = getTextControlPasteSource(options.source)
   const now = options.now ?? defaultNow
@@ -172,8 +188,9 @@ export async function pasteTextIntoTextControl(
   const chunkMaxBytes = options.chunkMaxBytes ?? TEXT_CONTROL_PASTE_CHUNK_MAX_BYTES
   const continuePaste = options.canContinue
   const inputType = options.inputType ?? 'insertFromPaste'
+  const isEmailInput = target.type === 'email'
 
-  if (pastePayloadMeasurement.exceededLimit) {
+  if (pastePayloadMeasurement.exceededLimit || (isEmailInput && byteLength > directMaxBytes)) {
     return createTextControlRejectedResult(
       'too-large',
       pastePayloadMeasurement,
@@ -195,9 +212,25 @@ export async function pasteTextIntoTextControl(
     target.focus()
 
     if (byteLength <= directMaxBytes) {
-      const { start, end } = getSelectionRange(target)
-      target.setRangeText(text, start, end, 'end')
-      dispatchTextControlInputEvent(target, text, inputType)
+      if (isEmailInput) {
+        // Email inputs lack setRangeText support, but Chromium can edit their native selection.
+        const { ownerDocument } = target
+        if (
+          ownerDocument.activeElement !== target ||
+          !ownerDocument.execCommand('insertText', false, text)
+        ) {
+          return createTextControlRejectedResult(
+            'target-unavailable',
+            pastePayloadMeasurement,
+            source,
+            getDurationMs()
+          )
+        }
+      } else {
+        const { start, end } = getSelectionRange(target)
+        target.setRangeText(text, start, end, 'end')
+        dispatchTextControlInputEvent(target, text, inputType)
+      }
       return createTextControlPastedResult({
         byteLength,
         chunksWritten: 1,

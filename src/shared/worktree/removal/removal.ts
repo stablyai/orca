@@ -74,6 +74,12 @@ export function isProvenLivePtyRemovalError(error: string): boolean {
   )
 }
 
+/** A lock confirmed before teardown. A later Git failure may have already stopped processes. */
+export class PreflightWorktreeLockError extends Error {}
+
+/** Refused because an older paired server lacks host-qualified removal for a same-path twin. */
+export class PairedServerUpdateRequiredRemovalError extends Error {}
+
 export function createLockedWorktreeRemovalError(lockReason?: string): Error {
   const reason = lockReason?.trim()
   return new Error(
@@ -158,11 +164,11 @@ export function classifyWorktreeForceDeleteReason(
   if (isUnstoppedPtyRemovalError(error)) {
     return allowUnverifiedPtyStop ? null : 'unstopped-pty'
   }
+  if (isSubmoduleWorktreeRemovalRefusal(error)) {
+    return force && allowUnverifiedPtyStop ? null : 'submodules'
+  }
   if (force) {
     return null
-  }
-  if (isSubmoduleWorktreeRemovalRefusal(error)) {
-    return 'submodules'
   }
   if (error.includes('Worktree is no longer registered with Git but its directory remains')) {
     return 'orphan-directory'

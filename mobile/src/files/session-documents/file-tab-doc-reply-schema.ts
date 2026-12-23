@@ -39,9 +39,9 @@ const fileTabBinaryDiffSchema = z.looseObject({
   originalContent: salvagedOptional('originalContent', z.string()),
   modifiedContent: salvagedOptional('modifiedContent', z.string()),
   isImage: salvagedOptional('isImage', z.boolean()),
+  tooLarge: salvagedOptional('tooLarge', z.boolean()),
   modifiedDeleted: salvagedOptional('modifiedDeleted', z.boolean()),
-  mimeType: z.string().optional(),
-  tooLarge: salvagedOptional('tooLarge', z.boolean())
+  mimeType: z.string().optional()
 })
 
 export type MobileFileTabDiff =

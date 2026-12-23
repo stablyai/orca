@@ -70,10 +70,9 @@ export async function resolveMobileFileTabDoc(
           return { status: 'ready', kind: 'media', media }
         }
       }
-      throw new Error(result.tooLarge === true ? 'file_too_large' : 'binary_file')
+      throw new Error(result.tooLarge ? 'file_too_large' : 'binary_file')
     }
-    // The host blanks both sides past its render limit, which would read as an unchanged file.
-    if (result.largeDiffRenderLimit?.limited === true) {
+    if (result.largeDiffRenderLimit?.limited) {
       throw new Error('file_too_large')
     }
     const diff = buildMobileDiffLines(result.originalContent, result.modifiedContent, {
