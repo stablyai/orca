@@ -35,6 +35,7 @@ export type CommitCompareLike = Pick<
 // Snapshot skippedConflicts to keep combined-diff exclusion notices stable across polls.
 // Keep combined-branch entries across inactive-workspace switches when compare caches are stale.
 export type OpenFile = {
+  markdownDropReadScope?: import('../../../../../../shared/document-preview/doc-preview-file-access').MarkdownDropReadScope
   id: string
   filePath: string
   relativePath: string
@@ -122,6 +123,8 @@ export const MAX_RECENT_CLOSED_EDITOR_TABS = 10
  * How an editor open selects its tab. 'focus' (default) selects it as a user action; 'background'
  * selects it inside its own worktree without stamping its focus time; 'none' only adds it.
  */
+export type EditorPlacementDecision = 'accepted' | 'refused' | 'unknown'
+
 export type EditorTabSelection = 'focus' | 'background' | 'none'
 
 export type EditorOpenTargetOptions = {

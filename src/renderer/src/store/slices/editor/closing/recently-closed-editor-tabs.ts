@@ -47,6 +47,17 @@ export function createRecentlyClosedEditorTabs(
         }
       }))
       const { position, reopenId, ...file } = next
+      if (file.mode === 'markdown-preview' && file.markdownDropReadScope) {
+        // Restoring through the preview action carries the original read scope.
+        get().openMarkdownPreview(file, {
+          placementWorkspaceId: worktreeId,
+          targetGroupId: position?.groupId,
+          sourceFileId: file.markdownPreviewSourceFileId,
+          anchor: file.markdownPreviewAnchor,
+          markdownDropReadScope: file.markdownDropReadScope
+        })
+        return true
+      }
       const groups = get().groupsByWorktree[worktreeId] ?? []
       // A collapsed split's indices describe a group that no longer exists; reopen where an untargeted open would.
       const placement =
@@ -195,10 +206,13 @@ export function createRecentlyClosedEditorTabs(
           const positionIndex = createRecentlyClosedTabPositionIndex(records, activeWorktreeId)
           for (const f of [...capturedFiles].toReversed()) {
             // Skip deleted empty placeholders, ephemeral previews and chat visuals so undo retains useful paths only.
-            if (untitledIdsToDelete.has(f.id) || f.mode === 'markdown-preview') {
+            const snap = closedEditorFileSnapshot(f, records.unifiedTabsByWorktree)
+            if (
+              untitledIdsToDelete.has(f.id) ||
+              (f.mode === 'markdown-preview' && !snap.markdownDropReadScope)
+            ) {
               continue
             }
-            const snap = closedEditorFileSnapshot(f)
             const position = positionIndex.positionFor(f.id)
             nextRecentClosed = [
               {

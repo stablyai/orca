@@ -22,11 +22,13 @@ export function pruneClosedRecordEntries<T>(
 }
 
 export function seedCachedFileContents(
-  openFiles: readonly OpenFile[]
+  openFiles: readonly OpenFile[],
+  scope?: FileContent['markdownDropReadScope'],
+  scopedFileId?: string
 ): Record<string, FileContent> {
   const seeded: Record<string, FileContent> = {}
   for (const file of openFiles) {
-    const entry = cachedFileContents.get(file.id)
+    const entry = scope && file.id === scopedFileId ? undefined : cachedFileContents.get(file.id)
     if (entry) {
       // Mark stale so the active loader silently revalidates without flashing "Loading...".
       seeded[file.id] = { ...entry, isStale: true }
@@ -66,6 +68,10 @@ export function syncEditorPanelContentCache(
   }
   for (const id of Object.keys(fileContents)) {
     const entry = fileContents[id]
+    if (entry.markdownDropReadScope) {
+      cachedFileContents.delete(id)
+      continue
+    }
     if (
       openIds.has(id) &&
       !entry.loadError &&

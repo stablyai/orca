@@ -1,12 +1,14 @@
 import { editorContentIsReferenced } from './workspace-editor-files'
 import type { AppState } from '../../../types'
 import type { EditorSlice } from '../types/editor-slice'
-import type { EditorTabSelection, OpenFile } from '../types/open-file'
+import type { EditorPlacementDecision, EditorTabSelection, OpenFile } from '../types/open-file'
 import { resolveEditorOpenTargetGroupId } from './editor-open-target-group'
 import { areEditorPreviewTabsEnabled } from './editor-preview-tab-setting'
 import { replaceablePreviewTab } from './replaceable-preview-tab'
 import { isEditorTabContentType, type EditorTabContentType } from './editor-tab-content-type'
 import { getOpenFileExecutionHostId } from '@/lib/workspace/ownership/unified-tab-host-ownership'
+import type { MarkdownDropReadScope } from '../../../../../../shared/document-preview/doc-preview-file-access'
+import { setMarkdownDropTabScope } from './markdown-drop-tab-scope'
 import type { Tab } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
 import {
   openEditorTabThroughLayoutOwner,
@@ -23,7 +25,9 @@ export function openWorkspaceEditorItem(
   targetGroupId?: string,
   selection: EditorTabSelection = 'focus',
   /** Where in its group a reopened tab goes back to. */
-  index?: number
+  index?: number,
+  onDecision?: (decision: EditorPlacementDecision) => void,
+  markdownDropReadScope?: MarkdownDropReadScope
 ): string {
   // A worktree shows one graph or PR tab; another workspace (a folder's repo cards) shows one per worktree.
   const isWorktreeSingleton = contentType === 'git-graph' || contentType === 'pull-request'
@@ -52,7 +56,11 @@ export function openWorkspaceEditorItem(
     if (existing) {
       // An open that rewrote the tab's file record or view reaches main.
 
-      sendReusedEditorTabToLayoutOwner(state, existing)
+      if (markdownDropReadScope) {
+        setMarkdownDropTabScope(existing.id, markdownDropReadScope)
+      }
+      sendReusedEditorTabToLayoutOwner(state, existing, markdownDropReadScope)
+      onDecision?.('accepted')
 
       if (selection !== 'none') {
         // Why: sidebar preview reopens focus the tab without promoting it; explicit activation still promotes previews by default.
@@ -68,7 +76,7 @@ export function openWorkspaceEditorItem(
     const file = isEditorTabContentType(contentType)
       ? state.openFiles.find((entry) => entry.id === fileId)
       : undefined
-    return state.createUnifiedTab?.(worktreeId, contentType, {
+    const drawn = state.createUnifiedTab?.(worktreeId, contentType, {
       ...(id ? { id } : {}),
       entityId: fileId,
       label,
@@ -81,6 +89,10 @@ export function openWorkspaceEditorItem(
       ...(selection === 'none' ? { activate: false } : {}),
       ...(selection === 'background' ? { recordFocus: false } : {})
     })
+    if (drawn && markdownDropReadScope) {
+      setMarkdownDropTabScope(drawn.id, markdownDropReadScope)
+    }
+    return drawn
   }
   // Main opens the tab under the window's proposed id and its frame draws it.
 
@@ -93,13 +105,17 @@ export function openWorkspaceEditorItem(
     groupId: resolvedGroupId,
     selection,
     index,
-    drawHere
+    drawHere,
+    onDecision,
+    markdownDropReadScope
   })
   if (sent) {
     return sent
   }
 
-  return drawHere(fixedTabId)?.id ?? fileId
+  const drawn = drawHere(fixedTabId)
+  onDecision?.(drawn ? 'accepted' : 'refused')
+  return drawn?.id ?? fileId
 }
 export function getReplaceablePreviewFileId(
   state: AppState,

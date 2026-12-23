@@ -1,3 +1,4 @@
+import type { MarkdownDropReadScope } from '../../document-preview/doc-preview-file-access'
 // Share nonplain editor views with runtime layout records and renderer open files.
 
 import type {
@@ -104,6 +105,7 @@ export type EditorTabView =
       mode: 'markdown-preview'
       markdownPreviewSourceFileId?: string
       markdownPreviewAnchor?: string
+      markdownDropReadScope?: MarkdownDropReadScope
     }
   | { mode: 'conflict-review'; conflictReview?: ConflictReviewState }
   | { mode: 'git-graph' }

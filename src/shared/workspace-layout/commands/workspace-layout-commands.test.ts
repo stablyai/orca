@@ -623,3 +623,89 @@ describe('layout command effects', () => {
     ).toEqual({ ok: false, code: 'tab_not_found' })
   })
 })
+
+it('retains a scoped preview when an older client repeats an unscoped open', () => {
+  const ctx = testContext()
+  const scope = {
+    version: 1 as const,
+    workspaceId: WS,
+    workspaceRoot: '/w',
+    executionHostId: 'local',
+    runtimeEnvironmentId: null,
+    relativePath: 'a.md',
+    canonicalRoot: '/w',
+    canonicalPath: '/w/a.md',
+    generation: 'g'
+  }
+  const file = { filePath: '/w/a.md', relativePath: 'a.md', language: 'markdown' }
+  const view = { file, view: { mode: 'markdown-preview' as const, markdownDropReadScope: scope } }
+  const first = build(ctx, [
+    { type: 'openEditorTab', workspace: WS, fileId: 'preview', contentType: 'editor', view }
+  ])
+  const tabId = first.results[0]!.tabId!
+  const next = build(
+    ctx,
+    [
+      {
+        type: 'openEditorTab',
+        workspace: WS,
+        tabId,
+        fileId: 'preview',
+        contentType: 'editor',
+        view: { file, view: { mode: 'markdown-preview' } }
+      }
+    ],
+    first.model
+  )
+  expect(next.model.workspaces[WS]!.editorViews?.[tabId]).toEqual(view)
+})
+
+it('preserves each placement scope when a rename supplies an ordinary preview view', () => {
+  const ctx = testContext()
+  const scope = {
+    version: 1 as const,
+    workspaceId: WS,
+    workspaceRoot: '/w',
+    executionHostId: 'local',
+    runtimeEnvironmentId: null,
+    relativePath: 'a.md',
+    canonicalRoot: '/w',
+    canonicalPath: '/w/a.md',
+    generation: 'g'
+  }
+  const file = { filePath: '/w/a.md', relativePath: 'a.md', language: 'markdown' }
+  const first = build(ctx, [
+    {
+      type: 'openEditorTab',
+      workspace: WS,
+      fileId: 'preview',
+      contentType: 'editor',
+      view: { file, view: { mode: 'markdown-preview', markdownDropReadScope: scope } }
+    }
+  ])
+  const tabId = first.results[0]!.tabId!
+  const next = build(
+    ctx,
+    [
+      {
+        type: 'renameEditorFiles',
+        workspace: WS,
+        renames: [
+          {
+            fileId: 'preview',
+            newFileId: 'renamed',
+            view: {
+              file: { ...file, filePath: '/w/b.md', relativePath: 'b.md' },
+              view: { mode: 'markdown-preview' }
+            }
+          }
+        ]
+      }
+    ],
+    first.model
+  )
+  expect(next.model.workspaces[WS]!.editorViews?.[tabId]?.view).toEqual({
+    mode: 'markdown-preview',
+    markdownDropReadScope: scope
+  })
+})

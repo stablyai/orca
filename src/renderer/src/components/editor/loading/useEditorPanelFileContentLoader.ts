@@ -1,3 +1,5 @@
+import { loadMarkdownDropFileContent } from './editor-panel-scoped-file-load'
+import { markdownDropTabScope } from '@/store/slices/editor/tabs/markdown-drop-tab-scope'
 import { useCallback } from 'react'
 import { translate } from '@/i18n/i18n'
 import { readEditorPanelFileContent } from './editor-panel-file-reads'
@@ -11,24 +13,15 @@ import { getRuntimeFileReadScope } from '@/runtime/files/runtime-file-routing'
 import { keepShownCsvPreview, readEditorCsvFileContent } from '../csv/preview/csv-file-content'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { requireRuntimeTargetForFileOwner } from '@/lib/files/access/file-owner-runtime-target'
-import type { RuntimeWorkspaceFileRoute } from '@/lib/files/access/runtime-workspace-file-route'
-import {
-  LOCAL_EXECUTION_HOST_ID,
-  toRuntimeExecutionHostId,
-  toSshExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
 import {
   WORKTREE_OWNER_NOT_READY_ERROR,
   type EditorPanelFileContentLoader,
   type UseEditorPanelFileContentLoaderParams
 } from './editor-panel-content-types'
-import {
-  migrateRestoredEditorFileOwner,
-  restoredOwnerMigrationErrorMessage
-} from '../file-ownership/migrate-restored-editor-file-owner'
+import { createRestoredEditorFileReowner } from './editor-panel-restored-file-reown'
 import { findRestoredEditorWorkspaceRuntimeOwner } from '../file-ownership/restored-editor-workspace-runtime-owner'
 import { editorTabFileAccess, isClientLocalReadOnlyTab } from '@/lib/files/access/local-file-access'
-import { placeAbsoluteTab } from '../file-ownership/absolute-tab-placement'
+import { resolveAbsoluteEditorReadPlacement } from './editor-panel-absolute-read-placement'
 import type { RuntimeFileReadArgs } from '@/runtime/files/runtime-file-client-types'
 import { stampCleanTabDiskBaseline } from '../external-changes/editor-clean-tab-disk-baseline'
 import {
@@ -42,6 +35,7 @@ import {
 import { whenFloatingWorkspacePathResolved } from './when-floating-workspace-path-resolved'
 
 export function useEditorPanelFileContentLoader({
+  markdownDropView,
   fileLoadRetryAttemptsRef,
   fileReadGenerationCounterRef,
   fileReadGenerationRef,
@@ -62,7 +56,15 @@ export function useEditorPanelFileContentLoader({
         file.filePath === filePath &&
         (worktreeId === undefined || file.worktreeId === worktreeId) &&
         (relativePath === undefined || file.relativePath === relativePath)
+      const scopedView = markdownDropView?.fileId === id ? markdownDropView : undefined
       const requestCurrent = (): boolean => {
+        if (
+          scopedView &&
+          markdownDropTabScope(scopedView.workspaceId, scopedView.tabId)?.generation !==
+            scopedView.scope.generation
+        ) {
+          return false
+        }
         if (fileReadGenerationRef.current[id] !== generation) {
           return false
         }
@@ -81,6 +83,34 @@ export function useEditorPanelFileContentLoader({
         }
       }
       try {
+        if (scopedView) {
+          requestedFile = useAppStore.getState().openFiles.find((file) => file.id === id)
+          requiredLive = true
+          if (
+            !requestedFile ||
+            !matchesRequest(requestedFile) ||
+            requestedFile.worktreeId !== scopedView.scope.workspaceId ||
+            (requestedFile.runtimeEnvironmentId ?? null) !== scopedView.scope.runtimeEnvironmentId
+          ) {
+            return
+          }
+          // Scoped disk content is withheld until this read has been revalidated.
+          setFileContents((prev) => {
+            if (!prev[id]) return prev
+            const next = { ...prev }
+            delete next[id]
+            return next
+          })
+          const result = await loadMarkdownDropFileContent(
+            scopedView.scope,
+            filePath,
+            !options?.force
+          )
+          if (requestCurrent()) {
+            setFileContents((prev) => (requestCurrent() ? { ...prev, [id]: result } : prev))
+          }
+          return
+        }
         await whenFloatingWorkspacePathResolved(worktreeId)
         const resolvedConnectionId = getConnectionIdForFile(worktreeId ?? null, filePath)
         const connectionId = resolvedConnectionId ?? undefined
@@ -111,24 +141,13 @@ export function useEditorPanelFileContentLoader({
         let readGrantId = restoredOpenFile?.terminalArtifactGrantId
         let readGrantPairing: number | undefined
         // Re-owning re-keys the tab, which starts a fresh load under the new owner.
-        const reownRestoredFile = async (
-          route: RuntimeWorkspaceFileRoute,
-          runtimeEnvironmentId: string | null
-        ): Promise<void> => {
-          const migration = await migrateRestoredEditorFileOwner(id, route, runtimeEnvironmentId)
-          if (!migration.ok) {
-            throw new Error(restoredOwnerMigrationErrorMessage(migration.reason))
-          }
-          if (fileReadGenerationRef.current[id] !== generation) {
-            return
-          }
-          fileReadGenerationRef.current[id] = ++fileReadGenerationCounterRef.current
-          setFileContents((prev) => {
-            const next = { ...prev }
-            delete next[id]
-            return next
-          })
-        }
+        const reownRestoredFile = createRestoredEditorFileReowner({
+          id,
+          generation,
+          generationRef: fileReadGenerationRef,
+          counterRef: fileReadGenerationCounterRef,
+          setFileContents
+        })
         const workspaceRuntimeOwner =
           restoredOpenFile && !isClientLocalTab
             ? findRestoredEditorWorkspaceRuntimeOwner(
@@ -154,44 +173,22 @@ export function useEditorPanelFileContentLoader({
           throw new Error(WORKTREE_OWNER_NOT_READY_ERROR)
         }
         if (restoredOpenFile?.filePath === filePath && restoredOpenFile.relativePath === filePath) {
-          // Absolute paths in SSH workspaces belong to their resolved host, including legacy tabs without terminal-link stamps.
-          const externalSshOwnerId =
-            restoredOpenFile.externalSshTargetId?.trim() ||
-            (isClientLocalTab ? undefined : connectionId)
-          const runtimeEnvironmentId = isClientLocalTab ? undefined : readOwnerEnvironmentId
-          if (isClientLocalTab) {
-            readConnectionId = undefined
-          } else {
-            const executionHostId = externalSshOwnerId
-              ? toSshExecutionHostId(externalSshOwnerId)
-              : runtimeEnvironmentId
-                ? toRuntimeExecutionHostId(runtimeEnvironmentId)
-                : LOCAL_EXECUTION_HOST_ID
-            const placement = await placeAbsoluteTab({
-              state: useAppStore.getState(),
-              worktreeId,
-              tab: { ...restoredOpenFile, terminalArtifactGrantId: readGrantId },
-              executionHostId,
-              readTarget,
-              runtimeEnvironmentId
-            })
-            if (placement.kind === 'move') {
-              await reownRestoredFile(placement.route, runtimeEnvironmentId ?? null)
-              return
-            }
-            if (placement.kind === 'grant') {
-              readGrantId = placement.grantId
-              readGrantPairing = placement.pairing
-              // Why: a read-only grant stays off the tab, so its save asks the host again and is refused.
-              if (!placement.readOnly) {
-                useAppStore.getState().setTerminalArtifactGrant(id, readGrantId)
-              }
-            }
-            if (!externalSshOwnerId) {
-              // Client-local external tabs must stay off the workspace’s SSH host.
-              readConnectionId = undefined
-            }
+          const placement = await resolveAbsoluteEditorReadPlacement({
+            file: restoredOpenFile,
+            worktreeId,
+            connectionId,
+            isClientLocalTab,
+            runtimeEnvironmentId: readOwnerEnvironmentId,
+            readTarget,
+            grantId: readGrantId,
+            reown: reownRestoredFile
+          })
+          if (!placement) {
+            return
           }
+          readConnectionId = placement.connectionId
+          readGrantId = placement.grantId
+          readGrantPairing = placement.pairing
         }
         if (restoredOpenFile && !matchesRequest(restoredOpenFile)) {
           return
@@ -301,6 +298,7 @@ export function useEditorPanelFileContentLoader({
       }
     },
     [
+      markdownDropView,
       fileLoadRetryAttemptsRef,
       fileReadGenerationCounterRef,
       fileReadGenerationRef,

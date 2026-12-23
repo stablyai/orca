@@ -1,4 +1,6 @@
 import { closedEditorTabOrder } from '../closing/recently-closed-editor-tabs'
+import { markdownDropTabScope, forgetMarkdownDropTabScope } from './markdown-drop-tab-scope'
+import { discardMarkdownDropContent } from '@/lib/files/drop/markdown-drop-content-cache'
 import type { Tab } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
 import type { AppState } from '../../../types'
 import type { EditorSet, EditorGet } from '../types/editor-set-get'
@@ -40,7 +42,8 @@ export function editorTabsRetirement(
       index = createRecentlyClosedTabPositionIndex(before, tab.worktreeId)
       positions.set(tab.worktreeId, index)
     }
-    return [{ tab, file, position: index.positionFor(file.id, tab.id) }]
+    const scope = markdownDropTabScope(tab.worktreeId, tab.id)
+    return [{ tab, file, scope, position: index.positionFor(file.id, tab.id) }]
   })
   return () => {
     const current = get()
@@ -53,8 +56,11 @@ export function editorTabsRetirement(
       let history = state.recentlyClosedEditorTabsByWorktree
       let kinds = state.recentlyClosedTabKindsByWorktree
       const counts = new Map<string, number>()
-      for (const { tab, file, position } of closed) {
-        if (!shouldRememberEditorTab(file, before.editorDrafts)) {
+      for (const { tab, file, scope, position } of closed) {
+        if (
+          !shouldRememberEditorTab(file, before.editorDrafts) &&
+          !(file.mode === 'markdown-preview' && scope)
+        ) {
           continue
         }
         const { id, isDirty: _dirty, mirroredFromRuntimeSession: _mirrored, ...snapshot } = file
@@ -62,7 +68,12 @@ export function editorTabsRetirement(
           history = { ...history }
         }
         history[tab.worktreeId] = [
-          { ...snapshot, reopenId: id, ...(position ? { position } : {}) },
+          {
+            ...snapshot,
+            ...(scope ? { markdownDropReadScope: scope } : {}),
+            reopenId: id,
+            ...(position ? { position } : {})
+          },
           ...(history[tab.worktreeId] ?? [])
         ].slice(0, MAX_RECENT_CLOSED_EDITOR_TABS)
         counts.set(tab.worktreeId, (counts.get(tab.worktreeId) ?? 0) + 1)
@@ -85,6 +96,12 @@ export function editorTabsRetirement(
         ...closedEditorTabOrder(state, closedIdsByWorkspace)
       }
     })
+    for (const { tab, scope } of closed) {
+      if (scope) {
+        discardMarkdownDropContent(scope)
+        forgetMarkdownDropTabScope(tab.id)
+      }
+    }
     // The tabs already left the strip, so closeFile can no longer name the host's tabs. The last view
     // of a file dirty when the close began (Save with only the host's draft) keeps its host tab.
     for (const { file, tab } of closed) {

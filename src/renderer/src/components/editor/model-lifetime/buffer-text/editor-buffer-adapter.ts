@@ -57,7 +57,13 @@ function savedEditorText(
   loaded: FileContent | undefined,
   content: string
 ): FileContent | undefined {
-  if (!loaded || loaded.isBinary || loaded.loadError || loaded.csvPreview) {
+  if (
+    !loaded ||
+    loaded.markdownDropReadScope ||
+    loaded.isBinary ||
+    loaded.loadError ||
+    loaded.csvPreview
+  ) {
     return undefined
   }
   return loaded.content === content ? loaded : { ...loaded, content }

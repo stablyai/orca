@@ -26,6 +26,8 @@ import { getAppEnvironment } from '../../../../../shared/app-lifecycle/app-envir
 import { listEnvironments } from '../../../../../shared/remote-runtime/host-store/runtime-environment-store'
 import { openTeammateLayoutStream } from '../../../../bots/team-share/teammate-layout-stream'
 
+import { LAYOUT_MARKDOWN_DROP_SCOPE_CAPABILITY } from '../../../../../shared/workspace-layout/published-layout/layout-intents-capability'
+
 let layoutSubscriptionSeq = 0
 
 // Connection-owned keys prevent one subscriber from ending another's stream.
@@ -57,7 +59,12 @@ export const WORKSPACE_LAYOUT_METHODS = [
       if (pairedDeviceId != null) {
         hiddenKinds.add('pull-request')
       }
-      const project = hiddenKinds.size > 0 ? createGitGraphFrameProjection(hiddenKinds) : null
+      const hideScopedMarkdown =
+        clientCapabilities?.includes(LAYOUT_MARKDOWN_DROP_SCOPE_CAPABILITY) !== true
+      const project =
+        hiddenKinds.size > 0 || hideScopedMarkdown
+          ? createGitGraphFrameProjection(hiddenKinds, hideScopedMarkdown)
+          : null
       const emit = (frame: WorkspaceLayoutStreamFrame): void =>
         emitFrame(project ? project(frame) : frame)
       const keys = params?.workspaces

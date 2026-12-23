@@ -193,6 +193,8 @@ export type LayoutApplyHandlers = {
   refused?: (code: WindowRefusalCode) => void
   /** Main replied over RPC; its matching frame may still be awaited. */
   replied?: () => void
+  /** Observes the RPC decision before any frame wait. */
+  decided?: (decision: 'accepted' | 'refused' | 'unknown') => void
   /** The window already drew the change: frames keep its tabs as drawn until the answer is in. */
   drawn?: true
   /** The local call that applies it, when not `layout.apply` (a new tab main also starts). */
@@ -267,7 +269,16 @@ export function sendLayoutApply(
     answer,
     onReplied,
     server ? undefined : handlers.call,
-    server?.route.environmentId
+    server?.route.environmentId,
+    handlers.decided
+      ? (reply) => {
+          // A compatibility refusal still needs the window's local draw.
+          if (reply && !reply.ok && !server && refusalActsAsToday(state, worktreeId, reply.code)) {
+            return
+          }
+          handlers.decided?.(reply === null ? 'unknown' : reply.ok ? 'accepted' : 'refused')
+        }
+      : undefined
   )
   return true
 }

@@ -1,5 +1,11 @@
 // Window writes OpenFile immediately but selects proposed tabs only after main frames draw them. Tab consumers wait via afterPendingTab.
 
+import type { MarkdownDropReadScope } from '../../../../../../shared/document-preview/doc-preview-file-access'
+import {
+  markdownDropTabScope,
+  setMarkdownDropTabScope,
+  forgetMarkdownDropTabScope
+} from './markdown-drop-tab-scope'
 import type { Tab } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
 import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../../shared/identifiers/non-secure-context-uuid'
 import {
@@ -12,7 +18,7 @@ import {
 } from '@/runtime/workspace-layout/intents/layout-owner-pending-tabs'
 import { newGroupSplitOf } from '@/runtime/workspace-layout/commands/layout-owner-new-group-split'
 import type { AppState } from '../../../types'
-import type { EditorTabSelection, OpenFile } from '../types/open-file'
+import type { EditorPlacementDecision, EditorTabSelection, OpenFile } from '../types/open-file'
 import { isEditorTabContentType, type EditorTabContentType } from './editor-tab-content-type'
 import { restorableEditorFile } from './editor-tab-layout-owner'
 import { previewHoldsDraft } from './replaceable-preview-tab'
@@ -37,14 +43,21 @@ type EditorTabOpen = {
   index?: number
   /** Today's draw, for a twin main may route to a paired server. */
   drawHere: (tabId: string) => Pick<Tab, 'id'> | undefined
+  onDecision?: (decision: EditorPlacementDecision) => void
+  markdownDropReadScope?: MarkdownDropReadScope
 }
 
 /** What lets a reload or a second client rebuild the tab: an edit file's record, any view. */
 export function editorTabContent(
   file: OpenFile,
-  placementWorkspaceId = file.worktreeId
+  placementWorkspaceId = file.worktreeId,
+  markdownDropReadScope?: MarkdownDropReadScope
 ): Pick<Extract<WindowLayoutCommand, { type: 'openEditorTab' }>, 'file' | 'view'> {
-  const view = layoutEditorViewOfOpenFile(file, placementWorkspaceId)
+  const baseView = layoutEditorViewOfOpenFile(file, placementWorkspaceId)
+  const view =
+    baseView?.view.mode === 'markdown-preview' && markdownDropReadScope
+      ? { ...baseView, view: { ...baseView.view, markdownDropReadScope } }
+      : baseView
   return {
     ...(file.mode === 'edit' && placementWorkspaceId === file.worktreeId
       ? { file: restorableEditorFile(file) }
@@ -107,6 +120,9 @@ export function openEditorTabThroughLayoutOwner(
     return null
   }
   const tabId = open.fixedTabId ?? createBrowserUuid()
+  if (open.markdownDropReadScope) {
+    setMarkdownDropTabScope(tabId, open.markdownDropReadScope)
+  }
   const groupId = placementGroupId(state, worktreeId, open.groupId)
   const dirtyTabIds = open.isPreview ? keepDraftPreviewsBeforeOpen(state, worktreeId, groupId) : []
   const command: WindowLayoutCommand = {
@@ -114,14 +130,26 @@ export function openEditorTabThroughLayoutOwner(
     tabId,
     fileId,
     contentType: open.contentType,
-    ...editorTabContent(file, worktreeId),
+    ...editorTabContent(file, worktreeId, open.markdownDropReadScope),
     ...(groupId ? { groupId, ...newGroupSplitOf(state, worktreeId, groupId, tabId) } : {}),
     ...(open.index !== undefined ? { index: open.index } : {}),
     // Main stamps the tab's time (ledger L186); the frame draws it.
     ...(open.isPreview ? { preview: true } : {}),
     ...(dirtyTabIds.length > 0 ? { dirtyTabIds } : {})
   }
-  const settle = beginPendingTab(tabId, worktreeId, fileId, { kind: 'open', groupId })
+  let decided = false
+  const decide = (decision: EditorPlacementDecision): void => {
+    if (!decided) {
+      decided = true
+      if (decision === 'refused') {
+        forgetMarkdownDropTabScope(tabId)
+      }
+      open.onDecision?.(decision)
+    }
+  }
+  const settle = beginPendingTab(tabId, worktreeId, fileId, { kind: 'open', groupId }, () =>
+    decide('unknown')
+  )
   const show = (shownId: string): void => {
     if (!isPendingTab(tabId)) {
       return
@@ -138,15 +166,22 @@ export function openEditorTabThroughLayoutOwner(
     layoutFrameWorkspace(worktreeId)?.tabs.some((entry) => entry.id === tabId) === true
   const repeat = frameShowsTab()
   const sent = sendLayoutApply(state, worktreeId, command, {
+    decided: decide,
     apply: (result) => show(result.tabId ?? tabId),
     ...(repeat ? {} : { framed: { shows: frameShowsTab, act: () => show(tabId) } }),
     asToday: () => {
       if (!isPendingTab(tabId)) {
+        decide('unknown')
         return
       }
       let shownId: string | null = null
       try {
         shownId = open.drawHere(tabId)?.id ?? null
+        decide(shownId ? 'accepted' : 'refused')
+      } catch (error) {
+        // A throwing draw may already have changed the store.
+        decide('unknown')
+        throw error
       } finally {
         settle(shownId)
       }
@@ -154,6 +189,7 @@ export function openEditorTabThroughLayoutOwner(
     refused: () => settle(null)
   })
   if (!sent) {
+    forgetMarkdownDropTabScope(tabId)
     settle(null)
     return null
   }
@@ -197,13 +233,18 @@ function frameHoldsEditorContent(
 /** An open the window answered with a tab it already shows: main takes its current record and view. */
 export function sendReusedEditorTabToLayoutOwner(
   state: AppState,
-  tab: Pick<Tab, 'id' | 'entityId' | 'worktreeId' | 'groupId' | 'contentType'>
+  tab: Pick<Tab, 'id' | 'entityId' | 'worktreeId' | 'groupId' | 'contentType'>,
+  scope?: MarkdownDropReadScope
 ): void {
   const file = openFileOf(state, tab.entityId)
   if (!file || !isEditorTabContentType(tab.contentType)) {
     return
   }
-  const content = editorTabContent(file, tab.worktreeId)
+  const content = editorTabContent(
+    file,
+    tab.worktreeId,
+    scope ?? markdownDropTabScope(tab.worktreeId, tab.id)
+  )
   if ((!content.file && !content.view) || frameHoldsEditorContent(tab, content)) {
     return
   }

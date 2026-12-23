@@ -72,3 +72,33 @@ it('reopens into the surviving tab after the closed tab’s split group collapse
   expect(tabs.map((tab) => [tab.groupId, tab.entityId])).toEqual([[leftGroupId, guide.filePath]])
   expect(store.getState().groupsByWorktree['wt-1']?.[0]?.activeTabId).toBe(tabs[0]?.id)
 })
+
+it('restores a scoped Markdown preview with its original read authority', async () => {
+  const store = createEditorTabsStore()
+  drawn = await drawTabsFromMain(store)
+  const scope = {
+    version: 1 as const,
+    workspaceId: 'wt-1',
+    workspaceRoot: '/repo',
+    executionHostId: 'local',
+    runtimeEnvironmentId: null,
+    relativePath: 'docs/guide.md',
+    canonicalRoot: '/repo',
+    canonicalPath: '/repo/docs/guide.md',
+    generation: 'scope-1'
+  }
+  store.getState().openMarkdownPreview(guide, { markdownDropReadScope: scope })
+  await drawn.settle()
+  const tab = store
+    .getState()
+    .unifiedTabsByWorktree['wt-1']?.find((entry) => entry.entityId.includes('markdown-preview'))
+  expect(tab).toBeDefined()
+  store.getState().closeUnifiedTab(tab!.id)
+  await drawn.settle()
+  expect(store.getState().reopenClosedEditorTab('wt-1')).toBe(true)
+  await drawn.settle()
+  expect(
+    store.getState().openFiles.find((file) => file.mode === 'markdown-preview')
+      ?.markdownDropReadScope
+  ).toEqual(scope)
+})

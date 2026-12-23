@@ -61,6 +61,10 @@ function untitledOf(
 export function editorTabRow(tab: LayoutContentTab, scope: EditorRowScope): EditorRow | null {
   const editorView = scope.workspace.editorViews?.[tab.id]
   if (editorView?.view.mode === 'markdown-preview') {
+    // Legacy rows cannot carry or enforce a scoped read.
+    if (editorView.view.markdownDropReadScope) {
+      return null
+    }
     return markdownPreviewRow(
       tab,
       editorView.file,

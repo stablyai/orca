@@ -16,7 +16,8 @@ export function callLayoutApply(
   answer: (reply: LayoutApplyReply | null) => void,
   replied?: () => void,
   call?: () => Promise<LayoutApplyReply>,
-  positionKey?: string
+  positionKey?: string,
+  decided?: (reply: LayoutApplyReply | null) => void
 ): void {
   void (
     call?.() ??
@@ -26,6 +27,7 @@ export function callLayoutApply(
   )
     .then(
       (reply) => {
+        decided?.(reply)
         replied?.()
         afterLayoutFrame(
           reply.frameSeq,
@@ -36,6 +38,7 @@ export function callLayoutApply(
       (error: unknown) => {
         // Thrown writes roll back; indeterminate disk writes may leave minted panes main’s frames draw. Never replay a possibly applied intent.
         console.warn(`[layout-owner] ${command.type} refused: call_failed`, errorMessage(error))
+        decided?.(null)
         answer(null)
       }
     )

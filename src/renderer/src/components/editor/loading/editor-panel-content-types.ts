@@ -1,3 +1,4 @@
+import type { MarkdownDropReadScope } from '../../../../../shared/document-preview/doc-preview-file-access'
 import type { Dispatch, MutableRefObject, SetStateAction } from 'react'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import type { EditorPanelContentLoadOptions } from '../external-changes/useEditorPanelExternalContentEvents'
@@ -35,6 +36,7 @@ export const USER_RETRY: ReloadContentOptions = { wakeWslDistro: true }
 export const HOST_STARTED: ReloadContentOptions = { onlyIfFailed: true }
 
 export type FileContent = {
+  markdownDropReadScope?: MarkdownDropReadScope
   mediaUrl?: string
   size?: number
   csvPreview?: CsvFilePreview
@@ -80,6 +82,12 @@ export type EditorPanelFileContentLoader = (
 ) => Promise<void>
 
 export type UseEditorPanelFileContentLoaderParams = {
+  markdownDropView?: {
+    workspaceId: string
+    tabId: string
+    fileId: string
+    scope: MarkdownDropReadScope
+  }
   fileLoadRetryAttemptsRef: MutableRefObject<Record<string, number>>
   fileReadGenerationCounterRef: MutableRefObject<number>
   fileReadGenerationRef: MutableRefObject<Record<string, number>>

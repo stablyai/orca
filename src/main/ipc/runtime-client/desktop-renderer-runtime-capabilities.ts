@@ -1,3 +1,4 @@
+import { LAYOUT_MARKDOWN_DROP_SCOPE_CAPABILITY } from '../../../shared/workspace-layout/published-layout/layout-intents-capability'
 import { DESKTOP_RPC_CALLER } from '../../runtime/rpc/callers/rpc-caller-identity'
 import { OWNER_RPC_CALLER_SCOPE } from '../../runtime/rpc/callers/rpc-caller-scope'
 import {
@@ -25,6 +26,7 @@ import {
 
 /** Curate one capability set for unary/streaming desktop calls; remote-only gates can alter local semantics even on the same build. */
 export const DESKTOP_RENDERER_RUNTIME_CLIENT_CAPABILITIES: readonly RuntimeCapability[] = [
+  LAYOUT_MARKDOWN_DROP_SCOPE_CAPABILITY,
   GIT_GRAPH_TAB_CAPABILITY,
   GIT_REVERT_CONFLICT_CLIENT_CAPABILITY,
   ...STRUCTURED_AGENT_SESSION_RENDERER_CLIENT_CAPABILITIES,

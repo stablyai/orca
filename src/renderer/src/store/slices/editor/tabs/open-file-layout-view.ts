@@ -69,12 +69,17 @@ export function openFileOfLayoutEditorView(
   editorView: LayoutEditorView,
   tab: { entityId: string; worktreeId: string; isPreview?: boolean }
 ): OpenFile {
+  const { view } = editorView
+  const fileView =
+    view.mode === 'markdown-preview'
+      ? (({ markdownDropReadScope: _scope, ...ordinary }) => ordinary)(view)
+      : view
   return {
     id: tab.entityId,
     worktreeId: tab.worktreeId,
     ...editorView.file,
     isDirty: false,
     ...(tab.isPreview ? { isPreview: true } : {}),
-    ...editorView.view
+    ...fileView
   }
 }

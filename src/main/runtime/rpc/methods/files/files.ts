@@ -129,7 +129,8 @@ export const FILE_METHODS = [
         params.implicitRootRelativePath,
         params.authorizedRootRelativePaths,
         remoteFileContentBudget(clientKind, requestId),
-        params.strictCanonicalBoundary
+        params.strictCanonicalBoundary,
+        params.markdownDrop
       )
   }),
   defineMethod({

@@ -5,7 +5,18 @@ const mocks: {
   connectionId: string | null
   wslRuntimeDistro: string | null
   worktreePath: string
-} = vi.hoisted(() => ({ connectionId: null, wslRuntimeDistro: null, worktreePath: '' }))
+  previewOutcome: boolean | null
+} = vi.hoisted(() => ({
+  connectionId: null,
+  wslRuntimeDistro: null,
+  worktreePath: '',
+  previewOutcome: null
+}))
+
+vi.mock('./terminal-markdown-drop-preview', () => ({
+  captureMarkdownDropPreview: () =>
+    mocks.previewOutcome === null ? null : { open: async () => mocks.previewOutcome }
+}))
 
 vi.mock('sonner', () => ({
   toast: { error: vi.fn(), loading: vi.fn(), dismiss: vi.fn() }
@@ -175,7 +186,11 @@ function fakeDataTransfer() {
   }
 }
 
-async function dropOnTerminal(executionHostId: DropCase['executionHostId'], dragged: string[]) {
+async function dropOnTerminal(
+  executionHostId: DropCase['executionHostId'],
+  dragged: string[],
+  altKey = false
+) {
   const sent: string[] = []
   const container = document.createElement('div')
   const surface = document.createElement('div')
@@ -211,7 +226,8 @@ async function dropOnTerminal(executionHostId: DropCase['executionHostId'], drag
     cwd: undefined,
     dataTransfer,
     dropTarget: surface,
-    paneLeafId: 'leaf-1'
+    paneLeafId: 'leaf-1',
+    altKey
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the handler only reads panes and transports through the members faked above.
   const args = fakes as never
@@ -222,6 +238,7 @@ async function dropOnTerminal(executionHostId: DropCase['executionHostId'], drag
 describe('handleInternalTerminalFileDrop target paths', () => {
   beforeEach(() => {
     document.body.replaceChildren()
+    mocks.previewOutcome = null
   })
 
   afterEach(() => {
@@ -250,4 +267,23 @@ describe('handleInternalTerminalFileDrop target paths', () => {
       expect(drop.written).toBe(written)
     }
   )
+})
+
+it.each([
+  { consumed: true, written: '' },
+  { consumed: false, written: '/repo/guide.md ' }
+])('writes a dropped path only when the preview declines it', async ({ consumed, written }) => {
+  document.body.replaceChildren()
+  mocks.worktreePath = '/repo'
+  mocks.wslRuntimeDistro = null
+  mocks.connectionId = null
+  mocks.previewOutcome = consumed
+  try {
+    const drop = await dropOnTerminal('local', ['/repo/guide.md'], true)
+    expect(drop.result.status).toBe('pasted')
+    expect(drop.written).toBe(written)
+  } finally {
+    mocks.previewOutcome = null
+    document.body.replaceChildren()
+  }
 })

@@ -236,9 +236,10 @@ export function createCloseFileAction(
             wtRecent &&
             opts?.captureRecentlyClosed !== false &&
             !shouldDeleteFromDisk &&
-            closedFile.mode !== 'markdown-preview'
+            (closedFile.mode !== 'markdown-preview' ||
+              closedEditorFileSnapshot(closedFile, s.unifiedTabsByWorktree).markdownDropReadScope)
           ) {
-            const snap = closedEditorFileSnapshot(closedFile)
+            const snap = closedEditorFileSnapshot(closedFile, s.unifiedTabsByWorktree)
             const stack = s.recentlyClosedEditorTabsByWorktree[wtRecent] ?? []
             const position = closedPosition
             nextRecentlyClosed = {

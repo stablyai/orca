@@ -85,13 +85,25 @@ function renameInWorkspace(
     renames.flatMap((rename) => (rename.view ? [[rename.newFileId, rename.view] as const] : []))
   )
   const entityOf = new Map(tabs.map((tab) => [tab.id, tab.entityId]))
+  const losesScope = Object.entries(workspace.editorViews ?? {}).some(([id, old]) => {
+    if (old.view.mode !== 'markdown-preview' || !old.view.markdownDropReadScope) return false
+    const replacement = views.get(entityOf.get(tabId(id)) ?? '')
+    return replacement !== undefined && replacement.view.mode !== 'markdown-preview'
+  })
+  if (losesScope) return refuse('invalid_params')
   const editorViews =
     workspace.editorViews &&
     Object.fromEntries(
-      Object.entries(workspace.editorViews).map(([id, view]) => [
-        tabId(id),
-        views.get(entityOf.get(tabId(id)) ?? '') ?? view
-      ])
+      Object.entries(workspace.editorViews).map(([id, view]) => {
+        const replacement = views.get(entityOf.get(tabId(id)) ?? '') ?? view
+        const scoped = view.view.mode === 'markdown-preview' && view.view.markdownDropReadScope
+        return [
+          tabId(id),
+          scoped && replacement.view.mode === 'markdown-preview'
+            ? { ...replacement, view: { ...replacement.view, markdownDropReadScope: scoped } }
+            : replacement
+        ]
+      })
     )
   const editorFiles = renamedEditorFiles(
     workspace.editorFiles,

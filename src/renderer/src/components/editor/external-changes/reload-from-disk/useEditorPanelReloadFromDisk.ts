@@ -1,3 +1,4 @@
+import type { MarkdownDropReadScope } from '../../../../../../shared/document-preview/doc-preview-file-access'
 import { useCallback, useEffect, useRef } from 'react'
 import { useAppStore } from '@/store/index'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
@@ -86,6 +87,7 @@ export function requestEditorReloadFromDisk(fileId: string): void {
 }
 
 type UseEditorPanelReloadFromDiskArgs = {
+  markdownDropScope?: MarkdownDropReadScope
   activeFile: OpenFile | null
   fileContents: Record<string, FileContent>
   reloadContent: (file: OpenFile, options?: ReloadContentOptions) => void
@@ -94,6 +96,7 @@ type UseEditorPanelReloadFromDiskArgs = {
 
 export function useEditorPanelReloadFromDisk({
   activeFile,
+  markdownDropScope,
   fileContents,
   reloadContent,
   isVisible
@@ -114,13 +117,18 @@ export function useEditorPanelReloadFromDisk({
       if (!activeFileId) {
         return
       }
+      if (markdownDropScope && activeFile) {
+        reloadContentRef.current(activeFile, USER_RETRY)
+        return
+      }
       void runEditorReloadFromDisk(activeFileId, () => fileContentsRef.current[activeFileId], {
+        ordinaryPlacement: true,
         retryFailedLoad: (file) => reloadContentRef.current(file, USER_RETRY),
         announce: ui?.announce,
         focusScope: ui?.focusScope
       })
     },
-    [activeFileId]
+    [activeFileId, activeFile, markdownDropScope]
   )
 
   useEffect(() => {
@@ -161,6 +169,10 @@ export function useEditorPanelReloadFromDisk({
         if (running || isEditorReloadInFlight(activeFileId) || !shouldCheckOnReveal(state, file)) {
           return
         }
+        if (markdownDropScope && file) {
+          reloadContentRef.current(file)
+          return
+        }
         running = true
         // A click on any tab of this model during the silent read wins and this result is dropped.
         const explicit = watchExplicitReloads(
@@ -168,6 +180,7 @@ export function useEditorPanelReloadFromDisk({
         )
         void reloadEditorFileFromDisk(activeFileId, fileContentsRef.current[activeFileId], {
           background: true,
+          ordinaryPlacement: true,
           isSuperseded: () => !active || explicit.overtaken()
         }).finally(() => {
           explicit.stop()
@@ -185,7 +198,7 @@ export function useEditorPanelReloadFromDisk({
         clearTimeout(timer)
       }
     }
-  }, [activeFileId, isVisible, paused])
+  }, [activeFileId, isVisible, paused, markdownDropScope])
 
   return { reloadFromDisk }
 }

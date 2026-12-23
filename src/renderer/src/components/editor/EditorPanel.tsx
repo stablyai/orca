@@ -1,3 +1,4 @@
+import { useMarkdownDropTabScope } from '@/store/slices/editor/tabs/markdown-drop-tab-scope'
 import React, { useCallback, useMemo } from 'react'
 import { useAppStore } from '@/store'
 import { useAppStoreEntry, useAppStoreKey } from '@/store/use-app-store-keys'
@@ -47,12 +48,14 @@ import { appStoreActions } from '@/store/actions'
 function EditorPanelInner({
   activeFileId: activeFileIdProp,
   activeViewStateId: activeViewStateIdProp,
+  placementWorkspaceId,
   isVisible = true,
   isCmdSaveOwner = isVisible,
   markdownAnnotationsEnabled = true
 }: {
   activeFileId?: string | null
   activeViewStateId?: string | null
+  placementWorkspaceId?: string
   isVisible?: boolean
   isCmdSaveOwner?: boolean
   markdownAnnotationsEnabled?: boolean
@@ -64,6 +67,8 @@ function EditorPanelInner({
   )
   const activeViewStateId = activeViewStateIdProp ?? activeFileId
   const activeFile = openFiles.find((f) => f.id === activeFileId) ?? null
+  const tabMarkdownDropScope = useMarkdownDropTabScope(placementWorkspaceId, activeViewStateIdProp)
+  const markdownDropScope = tabMarkdownDropScope
   const markdownDocumentStateFileId = activeFile
     ? activeFile.mode === 'markdown-preview'
       ? (activeFile.markdownPreviewSourceFileId ?? activeFile.filePath)
@@ -119,8 +124,21 @@ function EditorPanelInner({
     activeFileHasGitBaseline &&
     canUseChangesModeForFile(activeFile) &&
     editorViewMode[activeFile.id] === 'changes'
+  const markdownDropView = useMemo(
+    () =>
+      markdownDropScope && activeFile
+        ? {
+            workspaceId: placementWorkspaceId ?? activeFile.worktreeId,
+            tabId: activeViewStateIdProp ?? '',
+            fileId: activeFile.id,
+            scope: markdownDropScope
+          }
+        : undefined,
+    [markdownDropScope, placementWorkspaceId, activeViewStateIdProp, activeFile]
+  )
   const { fileContents, diffContents, reloadContent } = useEditorPanelContentState({
     activeFile,
+    markdownDropView,
     isChangesMode: requestedChangesMode,
     openFiles,
     gitStatusEntries,
@@ -128,6 +146,7 @@ function EditorPanelInner({
     isVisible
   })
   const { reloadFromDisk } = useEditorPanelReloadFromDisk({
+    markdownDropScope,
     activeFile,
     fileContents,
     reloadContent,

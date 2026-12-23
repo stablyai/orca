@@ -10,4 +10,6 @@ export const LAYOUT_REOPEN_HELD_PANES_CAPABILITY = 'layout.reopenHeldPanes.v1' a
 export const LAYOUT_EMPTY_GROUPS_CAPABILITY = 'layout.emptyGroups.v1' as const
 
 // Paired-desktop pure-client contract: PublishedPane.terminalHandle on remote frames, viewId-scoped layout.reportView, and full remote layout.apply.
+export const LAYOUT_MARKDOWN_DROP_SCOPE_CAPABILITY = 'layout.markdownDropScope.v1' as const
+
 export const LAYOUT_REMOTE_CLIENT_CAPABILITY = 'layout.remoteClient.v1' as const

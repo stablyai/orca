@@ -5,6 +5,7 @@ import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '../../../shared/sidebar-list/feed/s
 import {
   LAYOUT_EMPTY_GROUPS_CAPABILITY,
   LAYOUT_INTENTS_RUNTIME_CAPABILITY,
+  LAYOUT_MARKDOWN_DROP_SCOPE_CAPABILITY,
   LAYOUT_REMOTE_CLIENT_CAPABILITY,
   LAYOUT_REOPEN_HELD_PANES_CAPABILITY
 } from '../../../shared/workspace-layout/published-layout/layout-intents-capability'
@@ -13,6 +14,7 @@ import { WORKSPACE_UNREAD_HOST_RAISES_CAPABILITY } from '../../../shared/worktre
 export function darkSwitchRuntimeCapabilities(): RuntimeCapability[] {
   const capabilities: RuntimeCapability[] = [
     LAYOUT_INTENTS_RUNTIME_CAPABILITY,
+    LAYOUT_MARKDOWN_DROP_SCOPE_CAPABILITY,
     LAYOUT_REOPEN_HELD_PANES_CAPABILITY,
     LAYOUT_EMPTY_GROUPS_CAPABILITY,
     LAYOUT_REMOTE_CLIENT_CAPABILITY

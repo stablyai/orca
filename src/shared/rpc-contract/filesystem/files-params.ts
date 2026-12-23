@@ -102,7 +102,15 @@ export const DocPreviewFileRead = lazyZodSchema(() =>
     entryRelativePath: z.string().min(1),
     implicitRootRelativePath: z.string().nullable(),
     authorizedRootRelativePaths: z.array(z.string()),
-    strictCanonicalBoundary: z.literal(true).optional()
+    strictCanonicalBoundary: z.literal(true).optional(),
+    markdownDrop: z
+      .object({
+        version: z.literal(1),
+        workspaceRoot: z.string().min(1),
+        canonicalRoot: z.string().min(1).optional(),
+        canonicalPath: z.string().min(1).optional()
+      })
+      .optional()
   })
 )
 

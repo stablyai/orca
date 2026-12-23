@@ -1,3 +1,4 @@
+import * as RuntimeRpcCall from '@/runtime/rpc/calls/runtime-rpc-call'
 import type * as RuntimeRpcCallModule from '@/runtime/rpc/calls/runtime-rpc-call'
 import { expect, it, vi } from 'vitest'
 import {
@@ -5,7 +6,11 @@ import {
   createEditorTabsStore
 } from '@/store/slices/editor/editor-slice-test-harness'
 import { layoutApplyTestTransport } from '@/runtime/workspace-layout/testing/layout-apply-test-transport.test-fixture'
-import { hasPendingEntityTab } from '@/runtime/workspace-layout/intents/layout-owner-pending-tabs'
+import {
+  hasPendingEntityTab,
+  retirePendingWorkspaceTabs
+} from '@/runtime/workspace-layout/intents/layout-owner-pending-tabs'
+import * as ResolveOwner from '@/lib/workspace/ownership/resolve-owner'
 import { resolveMarkdownPreviewTarget } from '@/store/slices/editor/file-ids/editor-file-ids'
 import { drawTabsFromMain } from '@/store/slices/tabs/tabs-drawn-from-main.test-fixture'
 import { openDroppedMarkdownPreview } from './open-dropped-markdown-preview'
@@ -123,6 +128,126 @@ it('reuses the preview in the requested group without drawing another tab', asyn
     expect(await reopened).toBe(true)
     expect(store.getState().unifiedTabsByWorktree['wt-1']?.map((tab) => tab.id)).toEqual(before)
   } finally {
+    drawn.close()
+  }
+})
+
+it('does not fall back while an accepted placement waits for its frame', async () => {
+  const store = createEditorTabsStore()
+  const drawn = await drawTabsFromMain(store)
+  try {
+    layoutApplyTestTransport.answerWith((command) =>
+      command.type === 'openEditorTab'
+        ? { ok: true, result: { tabId: command.tabId }, frameSeq: 1000 }
+        : 'apply'
+    )
+    let outcome: boolean | undefined
+    const opening = openDroppedMarkdownPreview(store.getState, file, 'wt-1').then((value) => {
+      outcome = value
+    })
+    await drawn.settle()
+    expect(outcome).toBe(true)
+    await opening
+  } finally {
+    drawn.close()
+  }
+})
+it('does not fall back after an ambiguous layout transport failure', async () => {
+  const store = createEditorTabsStore()
+  const drawn = await drawTabsFromMain(store)
+  const rpc = vi.spyOn(RuntimeRpcCall, 'callRuntimeRpc')
+  try {
+    rpc.mockRejectedValueOnce(new Error('connection lost'))
+    expect(await openDroppedMarkdownPreview(store.getState, file, 'wt-1')).toBe(true)
+  } finally {
+    rpc.mockRestore()
+    drawn.close()
+  }
+})
+
+it('honors a definitive refusal after the former drop deadline', async () => {
+  const store = createEditorTabsStore()
+  const drawn = await drawTabsFromMain(store)
+  try {
+    layoutApplyTestTransport.answerWith('pending')
+    vi.useFakeTimers()
+    let outcome: boolean | undefined
+    const opening = openDroppedMarkdownPreview(store.getState, file, 'wt-1').then((value) => {
+      outcome = value
+      return value
+    })
+    await vi.advanceTimersByTimeAsync(12_000)
+    expect(outcome).toBeUndefined()
+    layoutApplyTestTransport.answerPending({ ok: false, code: 'invalid_params' })
+    expect(await opening).toBe(false)
+  } finally {
+    vi.useRealTimers()
+    drawn.close()
+  }
+})
+
+it('consumes an ambiguous transport failure and retires the pending tab', async () => {
+  const store = createEditorTabsStore()
+  const drawn = await drawTabsFromMain(store)
+  const rpc = vi.spyOn(RuntimeRpcCall, 'callRuntimeRpc')
+  const { id } = resolveMarkdownPreviewTarget(store.getState(), file, null)
+  try {
+    rpc.mockRejectedValueOnce(new Error('connection lost'))
+    expect(await openDroppedMarkdownPreview(store.getState, file, 'wt-1')).toBe(true)
+    expect(hasPendingEntityTab('wt-1', id)).toBe(false)
+  } finally {
+    rpc.mockRestore()
+    drawn.close()
+  }
+})
+
+it.each([true, false])(
+  'decides a deferred compatibility draw by its outcome (%s)',
+  async (draws) => {
+    const store = createEditorTabsStore()
+    const drawn = await drawTabsFromMain(store)
+    const owner = vi.spyOn(ResolveOwner, 'runtimeEnvironmentIdForWorkspaceOwner')
+    try {
+      if (!draws) {
+        store.setState({ createUnifiedTab: vi.fn().mockReturnValue(undefined) })
+      }
+      layoutApplyTestTransport.answerWith('pending')
+      const decisions: string[] = []
+      store.getState().openMarkdownPreview(file, {
+        placementWorkspaceId: 'wt-1',
+        onPlacementDecision: (decision) => decisions.push(decision)
+      })
+      expect(decisions).toEqual([])
+      owner.mockReturnValue({ kind: 'ambiguous' })
+      layoutApplyTestTransport.answerPending({ ok: false, code: 'host_not_owned' })
+      await drawn.settle()
+      expect(decisions).toEqual([draws ? 'accepted' : 'refused'])
+      expect(Boolean(store.getState().unifiedTabsByWorktree['wt-1']?.length)).toBe(draws)
+    } finally {
+      owner.mockRestore()
+      drawn.close()
+    }
+  }
+)
+
+it('consumes a retired pending placement and ignores its late compatibility reply', async () => {
+  const store = createEditorTabsStore()
+  const drawn = await drawTabsFromMain(store)
+  const owner = vi.spyOn(ResolveOwner, 'runtimeEnvironmentIdForWorkspaceOwner')
+  const { id } = resolveMarkdownPreviewTarget(store.getState(), file, null)
+  try {
+    layoutApplyTestTransport.answerWith('pending')
+    const opening = openDroppedMarkdownPreview(store.getState, file, 'wt-1')
+    expect(hasPendingEntityTab('wt-1', id)).toBe(true)
+    retirePendingWorkspaceTabs(new Set(['wt-1']), new Set())
+    expect(await opening).toBe(true)
+    expect(hasPendingEntityTab('wt-1', id)).toBe(false)
+    owner.mockReturnValue({ kind: 'ambiguous' })
+    layoutApplyTestTransport.answerPending({ ok: false, code: 'host_not_owned' })
+    await drawn.settle()
+    expect(store.getState().unifiedTabsByWorktree['wt-1'] ?? []).toEqual([])
+  } finally {
+    owner.mockRestore()
     drawn.close()
   }
 })

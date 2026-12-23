@@ -24,7 +24,27 @@ export type DocPreviewFileTarget = {
   targetPath: string
 }
 
+export type MarkdownDropReadScope = {
+  version: 1
+  workspaceId: string
+  workspaceRoot: string
+  executionHostId: string
+  runtimeEnvironmentId: string | null
+  relativePath: string
+  canonicalRoot: string
+  canonicalPath: string
+  generation: string
+}
+
+export type MarkdownDropReadRequest = {
+  version: 1
+  workspaceRoot: string
+  canonicalRoot?: string
+  canonicalPath?: string
+}
+
 export type DocPreviewFileAccessRequest = DocPreviewFileTarget & {
+  markdownDrop?: MarkdownDropReadRequest
   maxTextBytes: number
   maxBinaryBytes: number
   strictCanonicalBoundary?: true
@@ -51,6 +71,7 @@ export type DocPreviewFileAccessResult = {
   isBinary: boolean
   mimeType?: string
   canonicalBoundaryVerified?: true
+  markdownDropProof?: { version: 1; canonicalRoot: string; canonicalPath: string }
 }
 
 const DOC_PREVIEW_BINARY_MIME_TYPES: Record<string, string> = {
@@ -90,8 +111,16 @@ export function isDocPreviewHtmlPath(filePath: string): boolean {
 }
 
 export async function openAuthorizedDocPreviewTarget(
-  request: DocPreviewFileTarget & { strictCanonicalBoundary?: true }
-): Promise<{ handle: FileHandle; canonicalTarget: string; stats: Stats }> {
+  request: DocPreviewFileTarget & {
+    strictCanonicalBoundary?: true
+    markdownDrop?: MarkdownDropReadRequest
+  }
+): Promise<{
+  handle: FileHandle
+  canonicalTarget: string
+  canonicalBoundary: string
+  stats: Stats
+}> {
   const [canonicalBoundary, canonicalEntry, canonicalTarget, canonicalImplicitRoot] =
     await Promise.all([
       realpath(request.boundaryPath),
@@ -103,6 +132,18 @@ export async function openAuthorizedDocPreviewTarget(
     request.authorizedRootPaths.map((root) => realpath(root))
   )
 
+  if (
+    request.markdownDrop &&
+    (request.strictCanonicalBoundary !== true ||
+      request.markdownDrop.version !== 1 ||
+      request.boundaryPath !== request.markdownDrop.workspaceRoot ||
+      (request.markdownDrop.canonicalRoot !== undefined &&
+        request.markdownDrop.canonicalRoot !== canonicalBoundary) ||
+      (request.markdownDrop.canonicalPath !== undefined &&
+        request.markdownDrop.canonicalPath !== canonicalTarget))
+  ) {
+    throw authorizationError()
+  }
   const exactBoundary = canonicalBoundary.endsWith(sep)
     ? canonicalBoundary
     : `${canonicalBoundary}${sep}`
@@ -142,7 +183,7 @@ export async function openAuthorizedDocPreviewTarget(
     ) {
       throw authorizationError()
     }
-    return { handle, canonicalTarget, stats: openedStats }
+    return { handle, canonicalTarget, canonicalBoundary, stats: openedStats }
   } catch (error) {
     await handle.close()
     throw error
@@ -153,7 +194,8 @@ export async function openAuthorizedDocPreviewTarget(
 export async function readAuthorizedDocPreviewFile(
   request: DocPreviewFileAccessRequest
 ): Promise<DocPreviewFileAccessResult> {
-  const { handle, canonicalTarget } = await openAuthorizedDocPreviewTarget(request)
+  const { handle, canonicalTarget, canonicalBoundary } =
+    await openAuthorizedDocPreviewTarget(request)
   try {
     if (request.strictCanonicalBoundary && !/\.(md|mdx|markdown)$/i.test(canonicalTarget)) {
       throw authorizationError()
@@ -173,7 +215,16 @@ export async function readAuthorizedDocPreviewFile(
       : {
           content: buffer.toString('utf8'),
           isBinary: false,
-          ...(request.strictCanonicalBoundary ? { canonicalBoundaryVerified: true as const } : {})
+          ...(request.strictCanonicalBoundary ? { canonicalBoundaryVerified: true as const } : {}),
+          ...(request.markdownDrop
+            ? {
+                markdownDropProof: {
+                  version: 1 as const,
+                  canonicalRoot: canonicalBoundary,
+                  canonicalPath: canonicalTarget
+                }
+              }
+            : {})
         }
   } catch (error) {
     if (error instanceof NodeFileReadTooLargeError) {

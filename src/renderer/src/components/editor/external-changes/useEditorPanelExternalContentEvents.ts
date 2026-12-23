@@ -1,5 +1,4 @@
-import { useEffect, useRef, type Dispatch, type MutableRefObject, type SetStateAction } from 'react'
-import { openFileIndex } from '@/store/slices/editor/tabs/workspace-editor-files'
+import { useEffect, type Dispatch, type MutableRefObject, type SetStateAction } from 'react'
 import { useAppStore } from '@/store/index'
 import { getConnectionIdForFile } from '@/lib/workspace/ownership/connection-context'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
@@ -10,8 +9,8 @@ import {
   type EditorFileSavedDetail,
   type EditorPathMutationTarget
 } from '../autosave/editor-autosave'
+import type { UseEditorPanelFileContentLoaderParams } from '../loading/editor-panel-content-types'
 import type { DiffContent, FileContent } from '../loading/editor-panel-content-types'
-import { pruneClosedRecordEntries } from '../loading/editor-panel-content-cache'
 import { isReloadableSingleFileDiffTab } from '../loading/editor-panel-diff-reload'
 import { createEditorWatcherReloadCoalescer } from './editor-watcher-reload-coalescer'
 import { markFileChangedOnDisk } from './editor-changed-on-disk-mark'
@@ -34,6 +33,7 @@ export type EditorPanelContentLoadOptions = {
 
 type UseEditorPanelExternalContentEventsParams = {
   activeContentFileIdRef: MutableRefObject<string | null>
+  markdownDropView?: UseEditorPanelFileContentLoaderParams['markdownDropView']
   invalidateContent: (fileIds: string[]) => void
   invalidateDiffContent: (fileIds: string[]) => void
   isVisibleRef: MutableRefObject<boolean>
@@ -65,6 +65,7 @@ function getExternalEventGeneration(event: Event): number {
 }
 
 export function useEditorPanelExternalContentEvents({
+  markdownDropView,
   activeContentFileIdRef,
   invalidateContent,
   invalidateDiffContent,
@@ -185,7 +186,31 @@ export function useEditorPanelExternalContentEvents({
       }
       const file = openFilesRef.current.find((openFile) => openFile.id === detail.fileId)
       const recordViewIds = detail.recordViewIds ?? [detail.fileId]
-      updateSavedPreviewTabs(openFilesRef.current, detail, setFileContents)
+      const scopedFile =
+        markdownDropView &&
+        openFilesRef.current.find((entry) => entry.id === markdownDropView.fileId)
+      if (
+        scopedFile &&
+        (recordViewIds.includes(scopedFile.markdownPreviewSourceFileId ?? '') ||
+          detail.fileId === scopedFile.markdownPreviewSourceFileId)
+      ) {
+        invalidateContent([scopedFile.id])
+        if (isVisibleRef.current && activeContentFileIdRef.current === scopedFile.id) {
+          void loadFileContent(
+            scopedFile.filePath,
+            scopedFile.id,
+            scopedFile.worktreeId,
+            scopedFile.relativePath,
+            { force: true }
+          )
+        }
+      }
+      updateSavedPreviewTabs(
+        openFilesRef.current,
+        detail,
+        setFileContents,
+        markdownDropView?.fileId
+      )
       if (!file) {
         // Saved text still reaches record siblings after the saving view closes.
         setFileContents((prev) =>
@@ -193,7 +218,10 @@ export function useEditorPanelExternalContentEvents({
         )
         return
       }
-      if (file.mode === 'edit' || file.mode === 'markdown-preview') {
+      if (
+        (file.mode === 'edit' || file.mode === 'markdown-preview') &&
+        file.id !== markdownDropView?.fileId
+      ) {
         setFileContents((prev) => ({
           ...withRecordDiskText(prev, recordViewIds, file.id, detail.content),
           [file.id]: { content: detail.content, isBinary: false }
@@ -231,6 +259,8 @@ export function useEditorPanelExternalContentEvents({
     }
   }, [
     activeContentFileIdRef,
+    invalidateContent,
+    markdownDropView,
     isVisibleRef,
     loadFileContent,
     openFilesRef,
@@ -242,7 +272,8 @@ export function useEditorPanelExternalContentEvents({
 function updateSavedPreviewTabs(
   openFiles: OpenFile[],
   detail: EditorFileSavedDetail,
-  setFileContents: Dispatch<SetStateAction<Record<string, FileContent>>>
+  setFileContents: Dispatch<SetStateAction<Record<string, FileContent>>>,
+  scopedFileId?: string
 ): void {
   // Why the record's views: the saving view may have closed while its siblings' previews remain.
   const sources = new Set<string | undefined>([detail.fileId, ...(detail.recordViewIds ?? [])])
@@ -256,50 +287,12 @@ function updateSavedPreviewTabs(
   setFileContents((prev) => {
     const next = { ...prev }
     for (const previewTab of previewTabs) {
+      if (previewTab.id === scopedFileId || prev[previewTab.id]?.markdownDropReadScope) {
+        delete next[previewTab.id]
+        continue
+      }
       next[previewTab.id] = { content: detail.content, isBinary: false }
     }
     return next
   })
-}
-
-export function usePruneClosedEditorContent(
-  openFiles: OpenFile[],
-  fileLoadRetryAttemptsRef: MutableRefObject<Record<string, number>>,
-  fileReadGenerationRef: MutableRefObject<Record<string, number>>,
-  diffReadGenerationRef: MutableRefObject<Record<string, number>>,
-  setFileContents: Dispatch<SetStateAction<Record<string, FileContent>>>,
-  setDiffContents: Dispatch<SetStateAction<Record<string, DiffContent>>>
-): void {
-  const previousOpenFileIdsRef = useRef<ReadonlyMap<string, OpenFile> | null>(null)
-
-  useEffect(() => {
-    const openIds = openFileIndex(openFiles)
-    for (const fileId of Object.keys(fileLoadRetryAttemptsRef.current)) {
-      if (!openIds.has(fileId)) {
-        delete fileLoadRetryAttemptsRef.current[fileId]
-      }
-    }
-    // Conflict-review IDs can lack tabs; prune generations only when their tab closes.
-    for (const fileId of Object.keys(fileReadGenerationRef.current)) {
-      if (previousOpenFileIdsRef.current?.has(fileId) && !openIds.has(fileId)) {
-        delete fileReadGenerationRef.current[fileId]
-      }
-    }
-    for (const fileId of Object.keys(diffReadGenerationRef.current)) {
-      if (previousOpenFileIdsRef.current?.has(fileId) && !openIds.has(fileId)) {
-        delete diffReadGenerationRef.current[fileId]
-      }
-    }
-    previousOpenFileIdsRef.current = openIds
-    setFileContents((prev) => pruneClosedRecordEntries(prev, openIds))
-    setDiffContents((prev) => pruneClosedRecordEntries(prev, openIds))
-  }, [
-    diffReadGenerationRef,
-    fileLoadRetryAttemptsRef,
-    fileReadGenerationRef,
-    previousOpenFileIdsRef,
-    openFiles,
-    setDiffContents,
-    setFileContents
-  ])
 }

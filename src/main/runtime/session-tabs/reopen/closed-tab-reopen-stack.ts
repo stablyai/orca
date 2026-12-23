@@ -112,7 +112,7 @@ export function closedTabRecordOf(
   }
   const view = workspace.editorViews?.[tab.id]
   // A rendered preview is a throwaway view of another file, as the window's stack skips it.
-  if (view?.view.mode === 'markdown-preview') {
+  if (view?.view.mode === 'markdown-preview' && !view.view.markdownDropReadScope) {
     return null
   }
   const file = editorTabFile(workspace, tab.entityId)
@@ -212,6 +212,10 @@ function rebased(
   }
   if (record.kind !== 'editor') {
     return record
+  }
+  if (record.view?.view.mode === 'markdown-preview' && record.view.view.markdownDropReadScope) {
+    // A renamed workspace requires a fresh canonical proof.
+    return null
   }
   const file = record.file && { ...record.file, filePath: rebase(record.file.filePath) }
   const view = record.view && {

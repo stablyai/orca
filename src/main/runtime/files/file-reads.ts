@@ -47,7 +47,8 @@ import type {
   DocPreviewFileAccessResult,
   DocPreviewFileChunk,
   DocPreviewFileChunkRequest,
-  DocPreviewFileTarget
+  DocPreviewFileTarget,
+  MarkdownDropReadRequest
 } from '../../../shared/document-preview/doc-preview-file-access'
 import type { LocalFilesystemProvider } from '../../providers/filesystem/local-provider'
 
@@ -124,7 +125,8 @@ export class RuntimeFileReads {
     implicitRootRelativePath: string | null,
     authorizedRootRelativePaths: string[],
     maxContentBytes?: number,
-    strictCanonicalBoundary?: true
+    strictCanonicalBoundary?: true,
+    markdownDrop?: MarkdownDropReadRequest
   ): Promise<DocPreviewFileAccessResult> {
     const { target, provider } = await this.resolveDocPreviewTarget(
       worktreeSelector,
@@ -141,7 +143,8 @@ export class RuntimeFileReads {
         ...target,
         maxTextBytes: MOBILE_FILE_READ_MAX_BYTES,
         maxBinaryBytes: binaryPreviewMaxBytes(maxContentBytes),
-        ...(strictCanonicalBoundary ? { strictCanonicalBoundary } : {})
+        ...(strictCanonicalBoundary ? { strictCanonicalBoundary } : {}),
+        ...(markdownDrop ? { markdownDrop } : {})
       }),
       maxContentBytes
     )

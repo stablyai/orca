@@ -33,6 +33,8 @@ export type EditorReloadOutcome =
   | { kind: 'skipped' }
 
 export type EditorReloadDeps = {
+  /** The visible panel explicitly owns an ordinary placement of this shared file. */
+  ordinaryPlacement?: boolean
   /** The panel's explicit reload, used for a tab that is showing a load error (its own Retry). */
   retryFailedLoad?: (file: OpenFile) => void
   /** The silent paused-root check: only compare-and-reload text with a baseline; never re-read anything else. */

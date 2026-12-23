@@ -1,3 +1,4 @@
+import type { UseEditorPanelFileContentLoaderParams } from './editor-panel-content-types'
 import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import type { useAppStore } from '@/store/index'
@@ -7,10 +8,8 @@ import type {
   OutstandingDiffRead,
   ReloadContentOptions
 } from './editor-panel-content-types'
-import {
-  useEditorPanelExternalContentEvents,
-  usePruneClosedEditorContent
-} from '../external-changes/useEditorPanelExternalContentEvents'
+import { useEditorPanelExternalContentEvents } from '../external-changes/useEditorPanelExternalContentEvents'
+import { usePruneClosedEditorContent } from '../external-changes/usePruneClosedEditorContent'
 import { useEditorPanelFileLoadRetry } from './useEditorPanelFileLoadRetry'
 import { useLocalLogTail } from './log-tail/useLocalLogTail'
 import { useEditorPanelFileContentLoader } from './useEditorPanelFileContentLoader'
@@ -28,6 +27,7 @@ type EditorViewModeByFile = ReturnType<typeof useAppStore.getState>['editorViewM
 
 type UseEditorPanelContentStateParams = {
   activeFile: OpenFile | null
+  markdownDropView?: UseEditorPanelFileContentLoaderParams['markdownDropView']
   isVisible?: boolean
   isChangesMode: boolean
   openFiles: OpenFile[]
@@ -43,6 +43,7 @@ type UseEditorPanelContentStateResult = {
 
 export function useEditorPanelContentState({
   activeFile,
+  markdownDropView,
   isVisible = true,
   isChangesMode,
   openFiles,
@@ -50,7 +51,7 @@ export function useEditorPanelContentState({
   editorViewMode
 }: UseEditorPanelContentStateParams): UseEditorPanelContentStateResult {
   const [fileContents, setFileContents] = useState<Record<string, FileContent>>(() =>
-    seedCachedFileContents(openFiles)
+    seedCachedFileContents(openFiles, markdownDropView?.scope, markdownDropView?.fileId)
   )
   const [diffContents, setDiffContents] = useState<Record<string, DiffContent>>(() =>
     seedCachedDiffContents(openFiles)
@@ -74,6 +75,19 @@ export function useEditorPanelContentState({
       : null
   const activeContentFileId = selectedConflictReviewFile?.id ?? activeFile?.id ?? null
   const activeContentFileIdRef = useRef(activeContentFileId)
+  const activeDropFileId = activeFile?.id
+  const previousDropView = useRef<{ id: string; generation?: string } | undefined>(undefined)
+  useLayoutEffect(() => {
+    const next = activeDropFileId
+      ? { id: activeDropFileId, generation: markdownDropView?.scope.generation }
+      : undefined
+    const previous = previousDropView.current
+    if (next && previous?.id === next.id && previous.generation !== next.generation) {
+      fileReadGenerationRef.current[next.id] = ++fileReadGenerationCounterRef.current
+      delete outstandingFileReadsRef.current[next.id]
+    }
+    previousDropView.current = next
+  }, [activeDropFileId, markdownDropView?.scope.generation])
 
   useLayoutEffect(() => {
     // Why: event-driven readers must only observe state from committed renders.
@@ -97,6 +111,11 @@ export function useEditorPanelContentState({
       let changed = false
       for (const fileId of uniqueIds) {
         const existing = next[fileId]
+        if (existing?.markdownDropReadScope) {
+          delete next[fileId]
+          changed = true
+          continue
+        }
         // Keep last-known text until lazy reload lands to avoid Loading flashes on reveal.
         if (existing && existing.isStale !== true) {
           next[fileId] = { ...existing, isStale: true }
@@ -136,6 +155,7 @@ export function useEditorPanelContentState({
   )
 
   const loadFileContent = useEditorPanelFileContentLoader({
+    markdownDropView,
     fileLoadRetryAttemptsRef,
     fileReadGenerationCounterRef,
     fileReadGenerationRef,
@@ -194,6 +214,7 @@ export function useEditorPanelContentState({
 
   useEditorPanelActiveTabContentLoad({
     activeFile,
+    markdownDropScope: markdownDropView?.scope,
     selectedConflictReviewFile,
     isVisible,
     isChangesMode,
@@ -232,6 +253,7 @@ export function useEditorPanelContentState({
 
   useEditorPanelExternalContentEvents({
     activeContentFileIdRef,
+    markdownDropView,
     invalidateContent,
     invalidateDiffContent,
     isVisibleRef,
@@ -251,5 +273,11 @@ export function useEditorPanelContentState({
     setDiffContents
   )
 
-  return { fileContents, diffContents, reloadContent }
+  const activeId = activeFile?.id
+  const visibleContents =
+    activeId &&
+    fileContents[activeId]?.markdownDropReadScope?.generation !== markdownDropView?.scope.generation
+      ? Object.fromEntries(Object.entries(fileContents).filter(([id]) => id !== activeId))
+      : fileContents
+  return { fileContents: visibleContents, diffContents, reloadContent }
 }

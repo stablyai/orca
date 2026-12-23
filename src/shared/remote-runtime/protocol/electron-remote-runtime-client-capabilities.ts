@@ -1,3 +1,4 @@
+import { LAYOUT_MARKDOWN_DROP_SCOPE_CAPABILITY } from '../../workspace-layout/published-layout/layout-intents-capability'
 import { GIT_REVERT_CONFLICT_CLIENT_CAPABILITY } from '../../git/commands/git-commit-action'
 import { ACCOUNT_USAGE_UPDATES_CLIENT_CAPABILITY } from '../../agent-usage/rate-limits/rate-limit-usage-updates'
 import { GIT_GRAPH_TAB_CAPABILITY } from '../../source-control/runtime/git-graph-capabilities'
@@ -32,6 +33,7 @@ import {
 // Electron clients can decode client-hosted page placement; becoming a page
 // host still requires the separate authenticated browser-client lease.
 export const ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES = [
+  LAYOUT_MARKDOWN_DROP_SCOPE_CAPABILITY,
   ACCOUNT_USAGE_UPDATES_CLIENT_CAPABILITY,
   GIT_GRAPH_TAB_CAPABILITY,
   GIT_REVERT_CONFLICT_CLIENT_CAPABILITY,

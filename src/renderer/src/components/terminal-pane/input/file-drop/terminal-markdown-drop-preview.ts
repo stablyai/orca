@@ -1,90 +1,44 @@
 import { openDroppedMarkdownPreview } from './open-dropped-markdown-preview'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
-import { useAppStore } from '@/store/index'
-import { findKnownWorktreeById } from '@/store/slices/worktrees/listing/detected-worktree-meta'
-import { resolveExactWorktreeRoute } from '@/lib/workspace/ownership/worktree-owner-route'
-import { resolveWorktreeOperationRouteResultForHost } from '@/lib/workspace/ownership/worktree-operation-route'
 import {
-  parseExecutionHostId,
-  toRuntimeExecutionHostId,
-  type ExecutionHostId
-} from '../../../../../../shared/execution-host/execution-host'
-import { isWslUncPath } from '../../../../../../shared/file-access/wsl-paths'
-import type { DocPreviewFileAccessResult } from '../../../../../../shared/document-preview/doc-preview-file-access'
+  markdownDropRelativePath,
+  markdownDropWorkspaceRoot,
+  seedMarkdownDropContent,
+  readMarkdownDropContent,
+  type MarkdownDropOwner
+} from '@/lib/files/drop/markdown-drop-read-scope'
+import { useAppStore } from '@/store/index'
+import { resolveMarkdownPreviewTarget } from '@/store/slices/editor/file-ids/editor-file-ids'
+import { serverLayoutApplyRoute } from '@/runtime/workspace-layout/server/server-layout-apply-routes'
+import { createNonSecureContextUuid } from '../../../../../../shared/identifiers/non-secure-context-uuid'
+import type {
+  DocPreviewFileAccessResult,
+  MarkdownDropReadScope
+} from '../../../../../../shared/document-preview/doc-preview-file-access'
 
-type PreviewOwner = {
-  workspaceId: string
-  executionHostId: ExecutionHostId
-  runtimeEnvironmentId: string | null
-}
-
-function workspaceRoot(owner: PreviewOwner): string | null {
-  const state = useAppStore.getState()
-  const catalogHost = owner.runtimeEnvironmentId
-    ? toRuntimeExecutionHostId(owner.runtimeEnvironmentId)
-    : owner.executionHostId
-  const worktree = findKnownWorktreeById(state, owner.workspaceId, catalogHost)
-  if (!worktree) {
-    return null
-  }
-  const exact = resolveExactWorktreeRoute(state, worktree)
-  const route =
-    exact.kind === 'missing'
-      ? resolveWorktreeOperationRouteResultForHost(state, owner.workspaceId, catalogHost)
-      : exact
-  if (route.kind !== 'resolved') {
-    return null
-  }
-  const routeHost = route.route.executionHostId ?? 'local'
-  const effectiveHost =
-    routeHost === 'local' && route.route.runtimeEnvironmentId
-      ? toRuntimeExecutionHostId(route.route.runtimeEnvironmentId)
-      : routeHost
-  if (
-    effectiveHost !== owner.executionHostId ||
-    (route.route.runtimeEnvironmentId ?? null) !== owner.runtimeEnvironmentId
-  ) {
-    return null
-  }
-  return worktree.path
-}
-
-export function markdownDropRelativePath(root: string, path: string): string | null {
-  if (isWslUncPath(root) || isWslUncPath(path) || !/\.(md|mdx|markdown)$/i.test(path)) {
-    return null
-  }
-  const windows = /^[a-z]:[\\/]/i.test(root) || root.startsWith('\\\\')
-  const normalize = (value: string) => (windows ? value.replace(/\\/g, '/') : value)
-  const base = normalize(root).replace(/\/+$/, '')
-  const candidate = normalize(path)
-  const prefix = base ? `${base}/` : '/'
-  if (!candidate.startsWith(prefix)) {
-    return null
-  }
-  const relative = candidate.slice(prefix.length)
-  return relative && !relative.split('/').some((part) => !part || part === '.' || part === '..')
-    ? relative
-    : null
-}
+export { markdownDropRelativePath } from '@/lib/files/drop/markdown-drop-read-scope'
 
 export function captureMarkdownDropPreview(
-  owner: PreviewOwner,
+  owner: MarkdownDropOwner,
   path: string,
   placementWorkspaceId: string
 ) {
-  const host = parseExecutionHostId(owner.executionHostId)
-  // Direct SSH and WSL aliases cannot prove this local/runtime canonical boundary.
-  if (!host || host.kind === 'ssh') {
+  // A paired layout owner must preserve the scope when it draws or restores the tab.
+  if (
+    owner.runtimeEnvironmentId &&
+    !serverLayoutApplyRoute(owner.runtimeEnvironmentId, placementWorkspaceId)
+      ?.holdsMarkdownDropScope
+  ) {
     return null
   }
-  const root = workspaceRoot(owner)
+  const root = markdownDropWorkspaceRoot(owner)
   const relativePath = root && markdownDropRelativePath(root, path)
   if (!root || !relativePath) {
     return null
   }
   return {
     async open(assertCurrent: () => boolean): Promise<boolean> {
-      const current = () => assertCurrent() && workspaceRoot(owner) === root
+      const current = () => assertCurrent() && markdownDropWorkspaceRoot(owner) === root
       let result: DocPreviewFileAccessResult
       try {
         if (!current()) {
@@ -101,17 +55,59 @@ export function captureMarkdownDropPreview(
             entryRelativePath: relativePath,
             implicitRootRelativePath: null,
             authorizedRootRelativePaths: [],
-            strictCanonicalBoundary: true
+            strictCanonicalBoundary: true,
+            markdownDrop: { version: 1, workspaceRoot: root }
           }
         )
       } catch {
         return false
       }
-      if (!current() || result.isBinary || result.canonicalBoundaryVerified !== true) {
+      const proof = result.markdownDropProof
+      if (
+        !current() ||
+        result.isBinary ||
+        result.canonicalBoundaryVerified !== true ||
+        proof?.version !== 1 ||
+        !proof.canonicalRoot ||
+        !proof.canonicalPath
+      ) {
         return false
       }
-      // The ordinary viewer independently authorizes subsequent reads under its workspace rules.
-      // The preflight does not pin the file or source-root boundary for those reads.
+      const scope: MarkdownDropReadScope = {
+        ...owner,
+        version: 1,
+        workspaceRoot: root,
+        relativePath,
+        canonicalRoot: proof.canonicalRoot,
+        canonicalPath: proof.canonicalPath,
+        generation: createNonSecureContextUuid()
+      }
+      const file = {
+        filePath: path,
+        relativePath,
+        worktreeId: owner.workspaceId,
+        runtimeEnvironmentId: owner.runtimeEnvironmentId,
+        language: 'markdown',
+        externalSshTargetId: undefined
+      }
+      const resolvePaths = () => {
+        const state = useAppStore.getState()
+        const target = resolveMarkdownPreviewTarget(state, file, owner.runtimeEnvironmentId)
+        return [target.id, target.sourceFileId].map((id) => ({
+          id,
+          path: state.openFiles.find((open) => open.id === id)?.filePath ?? path
+        }))
+      }
+      const reused = resolvePaths()
+      try {
+        for (const candidate of reused) {
+          if (candidate.path !== path) await readMarkdownDropContent(scope, candidate.path)
+        }
+      } catch {
+        return false
+      }
+      if (!current() || JSON.stringify(resolvePaths()) !== JSON.stringify(reused)) return false
+      seedMarkdownDropContent(scope, result.content, path)
       return openDroppedMarkdownPreview(
         useAppStore.getState,
         {
@@ -122,7 +118,8 @@ export function captureMarkdownDropPreview(
           language: 'markdown',
           externalSshTargetId: undefined
         },
-        placementWorkspaceId
+        placementWorkspaceId,
+        scope
       )
     }
   }

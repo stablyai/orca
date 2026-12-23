@@ -1,3 +1,4 @@
+import type { MarkdownDropReadScope } from '../../../../../../shared/document-preview/doc-preview-file-access'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import type { HttpLinkSourceOwner } from '@/lib/browser/navigation/http-link-routing'
 import type { CheckRunDetailsTabPatch } from '@/components/editor/check-details/actions/check-run-details-tab'
@@ -20,6 +21,7 @@ import type {
   CommitCompareLike,
   EditorOpenTargetOptions,
   EditorTabSelection,
+  EditorPlacementDecision,
   OpenFile
 } from './open-file'
 import type { EditorBufferRecords } from '../buffers/editor-buffer-record'
@@ -141,7 +143,10 @@ export type EditorFilesSlice = {
       targetGroupId?: string
       /** Receives the actual tab id after placement, or null when refused. */
       onPlaced?: (tabId: string | null) => void
+      /** Reports the layout decision before waiting for its frame. */
+      onPlacementDecision?: (decision: EditorPlacementDecision) => void
       sourceFileId?: string
+      markdownDropReadScope?: MarkdownDropReadScope
       placementWorkspaceId?: string
       /** A link's captured intent: placed beside its source like an editor link open; refused opens nothing. */
       linkIntent?: EditorOpenLinkIntent | null

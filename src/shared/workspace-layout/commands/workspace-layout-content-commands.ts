@@ -121,9 +121,17 @@ function withEditorView(
     return model
   }
   const workspace = model.workspaces[key]!
+  const previous = workspace.editorViews?.[tabId]
+  // Older clients may repeat an open without the scoped view fields.
+  const retained =
+    previous?.view.mode === 'markdown-preview' &&
+    previous.view.markdownDropReadScope &&
+    !(view.view.mode === 'markdown-preview' && view.view.markdownDropReadScope)
+      ? previous
+      : view
   return withWorkspace(model, key, {
     ...workspace,
-    editorViews: { ...workspace.editorViews, [tabId]: view }
+    editorViews: { ...workspace.editorViews, [tabId]: retained }
   })
 }
 

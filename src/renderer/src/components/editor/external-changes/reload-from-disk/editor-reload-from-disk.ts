@@ -1,4 +1,5 @@
 import { useAppStore } from '@/store/index'
+import { markdownDropTabScope } from '@/store/slices/editor/tabs/markdown-drop-tab-scope'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import { getDiskBaselineSignature } from '../../../../../../shared/file-write/disk-baseline-signature'
 import type { FileContent } from '../../loading/editor-panel-content-types'
@@ -29,6 +30,13 @@ export async function reloadEditorFileFromDisk(
   deps: EditorReloadDeps = {}
 ): Promise<EditorReloadOutcome> {
   const state = useAppStore.getState()
+  if (
+    !deps.ordinaryPlacement &&
+    Object.values(state.unifiedTabsByWorktree ?? {})
+      .flat()
+      .some((tab) => tab.entityId === fileId && markdownDropTabScope(tab.worktreeId, tab.id))
+  )
+    return { kind: 'skipped' }
   const file = liveTab(state, fileId)
   if (!file || !isEditorReloadEligible(file)) {
     return { kind: 'skipped' }

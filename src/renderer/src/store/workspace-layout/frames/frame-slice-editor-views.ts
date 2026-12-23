@@ -67,7 +67,13 @@ export function withFramedViewFiles(
     }
     placed.add(frameEditorFileKey(file.worktreeId, file.id))
     // An edit tab on a conflicted file: the saved record is the file, the view its conflict.
-    return { ...file, ...framedFile.view }
+    const { markdownDropReadScope: _scope, ...ordinaryFile } = file
+    const view = framedFile.view
+    const ordinaryView =
+      view.mode === 'markdown-preview'
+        ? (({ markdownDropReadScope: _scope, ...rest }) => rest)(view)
+        : view
+    return { ...ordinaryFile, ...ordinaryView }
   })
   const rebuilt = [...framed].flatMap(([key, { file }]) => (placed.has(key) ? [] : [file]))
   return [...files, ...rebuilt]

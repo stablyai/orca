@@ -14,6 +14,7 @@ type PendingTab = {
   entityId: string
   ask: PendingAsk
   waiters: ((outcome: Outcome) => void)[]
+  onRetired?: () => void
 }
 
 const pending = new Map<string, PendingTab>()
@@ -39,9 +40,10 @@ export function beginPendingTab(
   tabId: string,
   worktreeId: string,
   entityId: string,
-  ask: PendingAsk
+  ask: PendingAsk,
+  onRetired?: () => void
 ): (outcome: Outcome) => void {
-  const entry: PendingTab = { worktreeId, entityId, ask, waiters: [] }
+  const entry: PendingTab = { worktreeId, entityId, ask, waiters: [], onRetired }
   const replaced = pending.get(tabId)
   if (replaced) {
     forgetPendingTab(tabId, replaced)
@@ -202,6 +204,7 @@ export function retirePendingWorkspaceTabs(
   for (const [id, entry] of pending) {
     if (workspaceIds.has(entry.worktreeId) || entityIds.has(entry.entityId)) {
       forgetPendingTab(id, entry)
+      entry.onRetired?.()
       queueMicrotask(() => {
         for (const waiter of entry.waiters) {
           waiter(null)

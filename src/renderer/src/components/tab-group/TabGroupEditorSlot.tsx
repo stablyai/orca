@@ -224,6 +224,7 @@ export function TabGroupEditorSlot({
           }
         >
           <EditorPanel
+            placementWorkspaceId={worktreeId}
             activeFileId={activeFileId}
             activeViewStateId={activeViewStateId}
             isVisible={isVisible}

@@ -7,6 +7,7 @@ import {
 } from './server-layout-browser-handover'
 import { readBrowserClientHostId } from '../../browser/client-hosting/browser-client-host-identity'
 import type { AppState } from '@/store/types'
+import { markdownDropTabScope } from '@/store/slices/editor/tabs/markdown-drop-tab-scope'
 import { editorTabContent } from '@/store/slices/editor/tabs/editor-tab-open-through-layout-owner'
 import { isEditorTabContentType } from '@/store/slices/editor/tabs/editor-tab-content-type'
 import { isRowlessEditorView } from '../../../../../shared/workspace-layout/published-layout/session-tabs-rowless-tabs'
@@ -228,6 +229,21 @@ export function createServerEditorHandover(options: {
       }
       // Recomputed on each ask: a tab opened meanwhile goes too, and a tab closed meanwhile does not.
       const state = options.getState()
+      // A server without this placement cannot safely re-own its local read authority.
+      const scopedLocal = (state.unifiedTabsByWorktree[key] ?? []).some((tab) => {
+        const scope = markdownDropTabScope(key, tab.id)
+        if (!scope) return false
+        const serverView = options.serverLayout(key)?.tabs.find((entry) => entry.id === tab.id)
+          ?.editorView?.view
+        return (
+          serverView?.mode !== 'markdown-preview' ||
+          serverView.markdownDropReadScope?.generation !== scope.generation
+        )
+      })
+      if (scopedLocal) {
+        awaitingRoute.add(key)
+        return false
+      }
       const reowns = restoredEditorReowns(state, key, options.environmentId)
       if (reowns.some(({ route }) => !route)) {
         awaitingRoute.add(key)

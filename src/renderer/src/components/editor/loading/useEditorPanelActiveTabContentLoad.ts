@@ -3,6 +3,7 @@ import {
   conflictOverviewView,
   conflictOverviewViewsKey
 } from '@/store/slices/editor/buffers/editor-buffer-conflict-overview'
+import type { MarkdownDropReadScope } from '../../../../../shared/document-preview/doc-preview-file-access'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import { joinGitFilePath } from '@/lib/path'
 import { useAppStore } from '@/store/index'
@@ -29,6 +30,7 @@ type GitStatusByWorktree = ReturnType<typeof useAppStore.getState>['gitStatusByW
 
 type UseEditorPanelActiveTabContentLoadParams = {
   activeFile: OpenFile | null
+  markdownDropScope?: MarkdownDropReadScope
   selectedConflictReviewFile: OpenFile | null
   isVisible: boolean
   isChangesMode: boolean
@@ -55,6 +57,7 @@ function hasLiveRead(
 
 export function useEditorPanelActiveTabContentLoad({
   activeFile,
+  markdownDropScope,
   selectedConflictReviewFile,
   isVisible,
   isChangesMode,
@@ -99,7 +102,10 @@ export function useEditorPanelActiveTabContentLoad({
   const needsFileRead = (fileId: string): boolean => {
     const cached = fileContents[fileId]
     return (
-      (!cached || cached.isStale === true) &&
+      (!cached ||
+        cached.isStale === true ||
+        (fileId === activeFile?.id &&
+          cached.markdownDropReadScope?.generation !== markdownDropScope?.generation)) &&
       !hasLiveRead(fileReadGenerationRef.current, outstandingFileReadsRef.current, fileId)
     )
   }
@@ -117,6 +123,9 @@ export function useEditorPanelActiveTabContentLoad({
     )
   }
 
+  const activeScopeGeneration = activeFile
+    ? fileContents[activeFile.id]?.markdownDropReadScope?.generation
+    : undefined
   const wokenTabIdRef = useRef<string | null>(null)
   useEffect(() => {
     if (!isVisible) {
@@ -188,6 +197,8 @@ export function useEditorPanelActiveTabContentLoad({
     // oxlint-disable-next-line react-hooks/exhaustive-deps
   }, [
     activeFile?.id,
+    markdownDropScope?.generation,
+    activeScopeGeneration,
     activeFile?.mode,
     activeFile?.isDirty,
     activeFile?.conflictReview?.selectedFileId,
