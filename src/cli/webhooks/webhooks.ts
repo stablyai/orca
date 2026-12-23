@@ -13,7 +13,7 @@ import type {
   WebhookSummary
 } from '../../shared/rpc-contract/webhooks-params'
 import type { CommandHandler } from '../dispatch/dispatch'
-import { getOptionalStringFlag, getRequiredStringFlag } from '../arguments/flags'
+import { getPresentNonBlankStringFlag, getRequiredStringFlag } from '../arguments/flags'
 import { printResult } from '../output/command-result-output'
 import { formatAutomationShow, printAutomationResult } from '../automations/automation-format'
 import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
@@ -144,7 +144,7 @@ export const WEBHOOK_HANDLERS: Record<string, CommandHandler> = {
   },
   'webhooks calls': async ({ flags, client, json }) => {
     const hookId = getRequiredStringFlag(flags, 'hook')
-    const callId = getOptionalStringFlag(flags, 'call')
+    const callId = getPresentNonBlankStringFlag(flags, 'call')
     if (callId) {
       const result = await client.call<WebhookCallText>('webhooks.call', { hookId, callId })
       printResult(result, json, ({ text, ignored }) =>

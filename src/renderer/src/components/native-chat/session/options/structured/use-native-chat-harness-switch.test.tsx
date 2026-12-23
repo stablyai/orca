@@ -21,7 +21,24 @@ import {
   resetNativeChatComposerDraftLoadForTests
 } from '../../../drafts/native-chat-composer-draft-load'
 
-const { released } = vi.hoisted(() => ({ released: vi.fn(() => true) }))
+import {
+  AGENT_SESSION_STAGED_TARGET_SELECTION_CAPABILITY,
+  AGENT_SESSION_SWITCH_PROVIDER_CAPABILITY
+} from '../../../../../../../shared/agent-session/capabilities/agent-session-runtime-capabilities'
+
+const { released, remoteCapability, callSession, hostStatusSelector, clientVersion } = vi.hoisted(
+  () => ({
+    released: vi.fn(() => true),
+    remoteCapability: vi.fn<
+      (target: unknown, capability: string) => 'supported' | 'unsupported' | 'unknown'
+    >(() => 'unknown'),
+    callSession: vi.fn<
+      (target: unknown, method: string, params?: unknown) => Promise<{ ok: boolean }>
+    >(() => Promise.resolve({ ok: true })),
+    hostStatusSelector: vi.fn(() => null),
+    clientVersion: vi.fn<() => Promise<string>>(() => Promise.resolve('1.4.295'))
+  })
+)
 
 vi.mock(
   '../../../../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release',
@@ -29,6 +46,18 @@ vi.mock(
     isAgentSessionProviderSwitchReleased: released
   })
 )
+
+vi.mock('@/runtime/native-chat/host-capabilities/structured-agent-session-host-capability', () => ({
+  useStructuredAgentSessionHostCapabilityState: remoteCapability
+}))
+
+vi.mock('@/runtime/native-chat/requests/structured-agent-session-call', () => ({
+  callStructuredAgentSession: callSession
+}))
+
+vi.mock('@/store/slices/runtime-status/views/use-runtime-status-view', () => ({
+  useRuntimeHostStatusViewSelector: hostStatusSelector
+}))
 
 const args = {
   sessionId: 'session',
@@ -45,12 +74,23 @@ beforeEach(async () => {
   disk = createMemoryNativeChatComposerDraftStorage()
   setNativeChatComposerDraftStorageForTests(disk)
   resetNativeChatComposerDraftLoadForTests()
+  Object.defineProperty(window, 'api', {
+    configurable: true,
+    value: { updater: { getVersion: clientVersion } }
+  })
   await hydrateNativeChatComposerDrafts()
 })
 
 afterEach(() => {
   cleanup()
   released.mockReturnValue(true)
+  remoteCapability.mockReset()
+  remoteCapability.mockReturnValue('unknown')
+  callSession.mockReset()
+  callSession.mockResolvedValue({ ok: true })
+  hostStatusSelector.mockClear()
+  clientVersion.mockReset()
+  clientVersion.mockResolvedValue('1.4.295')
   clearDraftMemoryForTests()
   resetNativeChatComposerDraftPersistenceForTests()
   setNativeChatComposerDraftStorageForTests(null)
@@ -158,10 +198,31 @@ it('sends the chat agent explicitly, before any pick and after a pick back', asy
   await act(async () => {
     await hook.result.current?.switchTo('claude', { model: 'opus' })
   })
-  // A card queued after the pick back must return to Claude once the Codex card switched the chat.
+  // Picking back to the running agent clears the stored pick; sends still carry the active agent by default.
   expect(hook.result.current?.targetSelection).toEqual({ agent: 'claude' })
   expect(hook.result.current?.pickedTargetSelection).toBeUndefined()
-  expect(readNativeChatComposerDraft(scope).targetSelection?.agent).toBe('claude')
+  expect(readNativeChatComposerDraft(scope).targetSelection).toBeUndefined()
+})
+
+it('invalidates a stamped pick once the chat moves to another agent, even if it later returns', async () => {
+  let activeAgent = 'claude'
+  const hook = renderHook(() => useNativeChatHarnessSwitch({ ...args, activeAgent }))
+  await act(async () => {
+    await hook.result.current?.switchTo('codex', CODEX.options, 'GPT-6.2 Sol')
+  })
+  expect(hook.result.current?.pendingSwitch?.agent).toBe('codex')
+
+  activeAgent = 'antigravity'
+  hook.rerender()
+  expect(hook.result.current?.pendingSwitch).toBeNull()
+  expect(hook.result.current?.targetSelection).toEqual({ agent: 'antigravity' })
+  expect(readNativeChatComposerDraft(scope).targetSelection).toBeUndefined()
+
+  activeAgent = 'claude'
+  hook.rerender()
+  expect(hook.result.current?.pendingSwitch).toBeNull()
+  expect(hook.result.current?.targetSelection).toEqual({ agent: 'claude' })
+  expect(readNativeChatComposerDraft(scope).targetSelection).toBeUndefined()
 })
 
 it('keeps switching unavailable when the gate is off', async () => {
@@ -196,4 +257,276 @@ it('drops a pick saved with switching on once it is off, so a cleared draft is d
   const persistence = await import('../../../drafts/native-chat-composer-draft-persistence')
   await persistence.nativeChatComposerDraftWritesSettled()
   expect(restarted.drafts.has(scope)).toBe(false)
+})
+
+const remoteArgs = {
+  ...args,
+  target: { kind: 'environment' as const, environmentId: 'env-old' }
+}
+
+it('marks an unsupported remote host as host-unsupported with 0 extra host-status subscriptions or version IPC while closed', async () => {
+  remoteCapability.mockReturnValue('unsupported')
+  const hook = renderHook(() => useNativeChatHarnessSwitch(remoteArgs))
+  const control = hook.result.current
+  expect(control?.unavailable).toEqual({
+    environmentId: 'env-old',
+    reason: 'host-unsupported'
+  })
+  expect(hostStatusSelector).not.toHaveBeenCalled()
+  expect(clientVersion).not.toHaveBeenCalled()
+  expect(control?.selectedAgent).toBe('claude')
+  expect(control?.pendingSwitch).toBeNull()
+  expect(control?.targetSelection).toBeUndefined()
+  expect(control?.pickedTargetSelection).toBeUndefined()
+  await act(async () => {
+    expect(await control?.switchTo('codex', CODEX.options, 'GPT-6.2 Sol')).toBe(false)
+    expect(await control?.switchTo('claude', { model: 'opus' })).toBe(true)
+  })
+  await nativeChatComposerDraftWritesSettled()
+  expect(readNativeChatComposerDraft(scope).targetSelection).toBeUndefined()
+  expect(disk.drafts.has(scope)).toBe(false)
+})
+
+it('marks a remote host with unknown capability as host-unreachable with no targetSelection', () => {
+  remoteCapability.mockReturnValue('unknown')
+  const hook = renderHook(() => useNativeChatHarnessSwitch(remoteArgs))
+  expect(hook.result.current?.unavailable).toEqual({
+    environmentId: 'env-old',
+    reason: 'host-unreachable'
+  })
+  expect(hostStatusSelector).not.toHaveBeenCalled()
+  expect(clientVersion).not.toHaveBeenCalled()
+  expect(hook.result.current?.targetSelection).toBeUndefined()
+})
+
+it('returns null on a remote host when the release flag is off', () => {
+  remoteCapability.mockReturnValue('unsupported')
+  released.mockReturnValue(false)
+  const gated = renderHook(() => useNativeChatHarnessSwitch(remoteArgs))
+  expect(gated.result.current).toBeNull()
+})
+
+it('calls agentSession.setTargetSelection on capable hosts and reverts optimistic pick on refusal', async () => {
+  const hook = renderHook(() => useNativeChatHarnessSwitch(args))
+  await act(async () => {
+    expect(await hook.result.current?.switchTo('codex', CODEX.options, 'GPT-6.2 Sol')).toBe(true)
+  })
+  expect(callSession).toHaveBeenCalledWith(
+    args.target,
+    'agentSession.setTargetSelection',
+    expect.objectContaining({
+      targetSelection: CODEX
+    })
+  )
+
+  callSession.mockResolvedValueOnce({ ok: false })
+  await act(async () => {
+    expect(await hook.result.current?.switchTo('antigravity')).toBe(false)
+  })
+  // Reverted back to the previous pick when the host refused.
+  expect(hook.result.current?.selectedAgent).toBe('codex')
+  expect(hook.result.current?.targetSelection).toEqual(CODEX)
+})
+
+it('derives pendingSwitch from statusSummary.stagedTargetSelection across windows/reloads', () => {
+  const hook = renderHook(() =>
+    useNativeChatHarnessSwitch({
+      ...args,
+      stagedTargetSelection: { agent: 'antigravity', options: { model: 'gemini-4-neon-medium' } }
+    })
+  )
+  expect(hook.result.current?.pendingSwitch).toEqual({
+    agent: 'antigravity',
+    model: 'gemini-4-neon-medium'
+  })
+  expect(hook.result.current?.selectedAgent).toBe('antigravity')
+})
+
+it('falls back to local draft without calling setTargetSelection on older .v2 remote hosts', async () => {
+  remoteCapability.mockImplementation((_target, capability) =>
+    capability === AGENT_SESSION_SWITCH_PROVIDER_CAPABILITY
+      ? 'supported'
+      : capability === AGENT_SESSION_STAGED_TARGET_SELECTION_CAPABILITY
+        ? 'unsupported'
+        : 'unknown'
+  )
+  const hook = renderHook(() => useNativeChatHarnessSwitch(remoteArgs))
+  await act(async () => {
+    expect(await hook.result.current?.switchTo('codex', CODEX.options, 'GPT-6.2 Sol')).toBe(true)
+  })
+  expect(callSession).not.toHaveBeenCalled()
+  expect(hook.result.current?.targetSelection).toEqual(CODEX)
+})
+
+it('treats authoritative stagedTargetSelection: null as ground truth over stale localStorage on mount and clears it', async () => {
+  // Seed stale localStorage pick while unmounted.
+  ;(await pickCodex()).unmount()
+  expect(readNativeChatComposerDraft(scope).targetSelection?.agent).toBe('codex')
+
+  const reopened = renderHook(() =>
+    useNativeChatHarnessSwitch({ ...args, stagedTargetSelection: null })
+  )
+  expect(reopened.result.current?.pendingSwitch).toBeNull()
+  expect(reopened.result.current?.selectedAgent).toBe('claude')
+  expect(reopened.result.current?.targetSelection).toEqual({ agent: 'claude' })
+  expect(readNativeChatComposerDraft(scope).targetSelection).toBeUndefined()
+})
+
+it('shows in-flight optimistic switch-back and re-pick immediately over stale hostStaged', async () => {
+  let resolveBack: (value: { ok: boolean }) => void = () => {}
+  callSession.mockImplementationOnce(
+    () =>
+      new Promise<{ ok: boolean }>((resolve) => {
+        resolveBack = resolve
+      })
+  )
+  const hook = renderHook(() =>
+    useNativeChatHarnessSwitch({ ...args, stagedTargetSelection: CODEX })
+  )
+  expect(hook.result.current?.selectedAgent).toBe('codex')
+
+  let backPromise: Promise<boolean> | undefined
+  act(() => {
+    backPromise = hook.result.current?.switchTo('claude')
+  })
+  expect(hook.result.current?.selectedAgent).toBe('claude')
+  expect(hook.result.current?.pendingSwitch).toBeNull()
+
+  await act(async () => {
+    resolveBack({ ok: true })
+    expect(await backPromise).toBe(true)
+  })
+})
+
+it('ignores out-of-order earlier switchTo RPC failure so it does not clobber a newer pick', async () => {
+  let resolveFirst: (value: { ok: boolean }) => void = () => {}
+  callSession
+    .mockImplementationOnce(
+      () =>
+        new Promise<{ ok: boolean }>((resolve) => {
+          resolveFirst = resolve
+        })
+    )
+    .mockResolvedValueOnce({ ok: true })
+
+  const hook = renderHook(() =>
+    useNativeChatHarnessSwitch({ ...args, stagedTargetSelection: null })
+  )
+  let firstPromise: Promise<boolean> | undefined
+  act(() => {
+    firstPromise = hook.result.current?.switchTo('codex', CODEX.options, 'GPT-6.2 Sol')
+  })
+  await act(async () => {
+    expect(await hook.result.current?.switchTo('antigravity')).toBe(true)
+  })
+  expect(hook.result.current?.selectedAgent).toBe('antigravity')
+
+  // Earlier codex RPC now fails; antigravity must survive in both state and localStorage.
+  await act(async () => {
+    resolveFirst({ ok: false })
+    expect(await firstPromise).toBe(false)
+  })
+  expect(hook.result.current?.selectedAgent).toBe('antigravity')
+  expect(readNativeChatComposerDraft(scope).targetSelection?.agent).toBe('antigravity')
+})
+
+it('keeps in-flight optimistic switch-back when an unrelated status re-parse creates a new equal stagedTargetSelection object', async () => {
+  let resolveBack: (value: { ok: boolean }) => void = () => {}
+  callSession.mockImplementationOnce(
+    () =>
+      new Promise<{ ok: boolean }>((resolve) => {
+        resolveBack = resolve
+      })
+  )
+  let stagedTargetSelection: typeof CODEX | null = {
+    agent: 'codex',
+    options: { model: 'gpt-6.2-sol' }
+  }
+  const hook = renderHook(() => useNativeChatHarnessSwitch({ ...args, stagedTargetSelection }))
+  let backPromise: Promise<boolean> | undefined
+  act(() => {
+    backPromise = hook.result.current?.switchTo('claude')
+  })
+  expect(hook.result.current?.selectedAgent).toBe('claude')
+
+  // Simulate unrelated status update (phase/stopping/optionStamp) re-parsing a fresh equal object.
+  stagedTargetSelection = { agent: 'codex', options: { model: 'gpt-6.2-sol' } }
+  hook.rerender()
+  expect(hook.result.current?.selectedAgent).toBe('claude')
+  expect(hook.result.current?.pendingSwitch).toBeNull()
+
+  await act(async () => {
+    resolveBack({ ok: true })
+    expect(await backPromise).toBe(true)
+  })
+})
+
+it('does not let an earlier in-flight request publishing Codex override a newer in-flight cancel to Claude', async () => {
+  let resolveA: (value: { ok: boolean }) => void = () => {}
+  let resolveB: (value: { ok: boolean }) => void = () => {}
+  callSession
+    .mockImplementationOnce(
+      () =>
+        new Promise<{ ok: boolean }>((resolve) => {
+          resolveA = resolve
+        })
+    )
+    .mockImplementationOnce(
+      () =>
+        new Promise<{ ok: boolean }>((resolve) => {
+          resolveB = resolve
+        })
+    )
+  let stagedTargetSelection: typeof CODEX | null = null
+  const hook = renderHook(() => useNativeChatHarnessSwitch({ ...args, stagedTargetSelection }))
+
+  let promiseA: Promise<boolean> | undefined
+  let promiseB: Promise<boolean> | undefined
+  act(() => {
+    promiseA = hook.result.current?.switchTo('codex', CODEX.options, 'GPT-6.2 Sol')
+  })
+  act(() => {
+    promiseB = hook.result.current?.switchTo('claude')
+  })
+  expect(hook.result.current?.selectedAgent).toBe('claude')
+
+  // Request A commits on host and publishes stagedTargetSelection = Codex while cancel B is still in flight.
+  stagedTargetSelection = { agent: 'codex', options: { model: 'gpt-6.2-sol' } }
+  hook.rerender()
+  expect(hook.result.current?.selectedAgent).toBe('claude')
+  expect(hook.result.current?.pendingSwitch).toBeNull()
+
+  await act(async () => {
+    resolveA({ ok: true })
+    resolveB({ ok: true })
+    await promiseA
+    expect(await promiseB).toBe(true)
+  })
+  expect(hook.result.current?.selectedAgent).toBe('claude')
+})
+
+it('preserves hidePendingSwitchNotice on the unavailable remote-host branch', () => {
+  remoteCapability.mockReturnValue('unknown')
+  const remoteTarget = { kind: 'environment' as const, environmentId: 'env-offline' }
+  const hook = renderHook(
+    ({ hide }: { hide: boolean }) =>
+      useNativeChatHarnessSwitch({
+        ...args,
+        target: remoteTarget,
+        hidePendingSwitchNotice: hide
+      }),
+    { initialProps: { hide: true } }
+  )
+  expect(hook.result.current?.unavailable).toEqual({
+    environmentId: 'env-offline',
+    reason: 'host-unreachable'
+  })
+  expect(hook.result.current?.hidePendingSwitchNotice).toBe(true)
+
+  hook.rerender({ hide: false })
+  expect(hook.result.current?.unavailable).toEqual({
+    environmentId: 'env-offline',
+    reason: 'host-unreachable'
+  })
+  expect(hook.result.current?.hidePendingSwitchNotice).toBeUndefined()
 })

@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import type { WebContents } from 'electron'
+import { ipcMain, type WebContents } from 'electron'
 import { afterEach, expect, it, vi } from 'vitest'
 import { z } from 'zod'
 import { registerRuntimeEnvironmentBrowserClientHostHandler } from '../browser-hosting/runtime-environment-browser-client-host-handler'
@@ -14,7 +14,7 @@ import { getPreferredPairedRuntimeConnection } from '../../../../shared/remote-r
 import { BROWSER_CLIENT_AUTOMATION_HOST_CAPABILITY } from '../../../../shared/browser/client-hosting/browser-client-automation-protocol'
 import { remoteRuntimeOneLinkFor } from '../../../../shared/remote-runtime/control/remote-runtime-one-link'
 import { RpcDispatcher } from '../../../runtime/rpc/dispatcher'
-import { ALL_RPC_METHODS } from '../../../runtime/rpc/methods/rpc-method-registry'
+import { DEFAULT_RPC_DISPATCH_CONFIG } from '../../../runtime/rpc/methods/eager-rpc-method-registry'
 import {
   rig,
   settleTeammateRig,
@@ -76,15 +76,18 @@ it('routes runtimeEnvironments:prepareBrowserClientHostPlacement on a view selec
   const r = await rig()
   setTeammateViewHost({
     runtime: r.runtime,
-    dispatcher: new RpcDispatcher({ runtime: r.runtime, methods: ALL_RPC_METHODS })
+    dispatcher: new RpcDispatcher({ runtime: r.runtime, ...DEFAULT_RPC_DISPATCH_CONFIG })
   })
   const selector = `teammate-view:${personWorkspaceKey({ folderWorkspaceId: r.folderId, ...TEAMMATE })}`
   const userDataPath = mkdtempSync(join(tmpdir(), 'view-placement-'))
   tempDirs.push(userDataPath)
-  registerRuntimeEnvironmentBrowserClientHostHandler({
-    getUserDataPath: () => userDataPath,
-    getSettings: () => ({ browserClientHostedRemoteEnabled: false })
-  })
+  registerRuntimeEnvironmentBrowserClientHostHandler(
+    {
+      getUserDataPath: () => userDataPath,
+      getSettings: () => ({ browserClientHostedRemoteEnabled: false })
+    },
+    ipcMain
+  )
   const prepare = handlers.get('runtimeEnvironments:prepareBrowserClientHostPlacement')!
 
   await expect(prepare(windowEvent({ subframe: true }), { selector })).rejects.toThrow(
@@ -97,7 +100,7 @@ it('releases a linked view one-link when its share ends or the view host resets'
   const r = await rig()
   setTeammateViewHost({
     runtime: r.runtime,
-    dispatcher: new RpcDispatcher({ runtime: r.runtime, methods: ALL_RPC_METHODS })
+    dispatcher: new RpcDispatcher({ runtime: r.runtime, ...DEFAULT_RPC_DISPATCH_CONFIG })
   })
   const selector = `teammate-view:${personWorkspaceKey({ folderWorkspaceId: r.folderId, ...TEAMMATE })}`
   const environment = linkTeammateView(selector, r.runtime.readMachineName())
@@ -119,7 +122,7 @@ it('hosts a page the owner opens while viewing on this computer, over the view, 
   const mate = await r.subscribe('mate-desk')
   setTeammateViewHost({
     runtime: r.runtime,
-    dispatcher: new RpcDispatcher({ runtime: r.runtime, methods: ALL_RPC_METHODS })
+    dispatcher: new RpcDispatcher({ runtime: r.runtime, ...DEFAULT_RPC_DISPATCH_CONFIG })
   })
   const K = personWorkspaceKey({ folderWorkspaceId: r.folderId, ...TEAMMATE })
   const selector = `teammate-view:${K}`

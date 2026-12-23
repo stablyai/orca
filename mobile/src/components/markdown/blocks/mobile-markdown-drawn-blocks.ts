@@ -31,7 +31,8 @@ function sameStyle(a: unknown, b: unknown): boolean {
   return keys.length === Object.keys(b).length && keys.every((key) => a[key] === b[key])
 }
 
-/** `mermaidOccurrences` is left out: diagrams draw only once the text stops growing. */
+/** `mermaidOccurrences` is left out: diagrams draw only once the text stops growing. So is `fade`:
+ *  a finished block's words have been drawn, so its element, spans and all, stands. */
 function sameContext(a: MarkdownBlockContext, b: MarkdownBlockContext): boolean {
   return (
     a.growing === b.growing &&
@@ -49,9 +50,11 @@ function sameContext(a: MarkdownBlockContext, b: MarkdownBlockContext): boolean 
     a.filePathsLinkedInTree === b.filePathsLinkedInTree &&
     a.rowLongPress === b.rowLongPress &&
     a.renderImage === b.renderImage &&
+    a.documentImages === b.documentImages &&
     a.renderVisual === b.renderVisual &&
     sameStyle(a.listText, b.listText) &&
     sameStyle(a.listMarker, b.listMarker) &&
+    a.listLevel === b.listLevel &&
     a.directives.length === b.directives.length &&
     a.directives.every(
       (directive, index) =>

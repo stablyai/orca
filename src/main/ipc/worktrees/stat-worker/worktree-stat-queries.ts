@@ -65,6 +65,7 @@ export class WorktreeStatQueries {
   clear(): void {
     this.gitCommon.clear()
     this.gitPrimary.clear()
+    this.markers.forEach((marker, path) => (marker.ac.abort(), this.markers.delete(path)))
     this.missingCommonDirs.clear()
     this.missingDirs.clear()
     this.missingFolderMarkers.clear()
@@ -210,7 +211,7 @@ export class WorktreeStatQueries {
       marker = pending
     }
     const signature = marker.sig === undefined ? await marker.timely : marker.sig
-    if (signature !== undefined) {
+    if (signature !== undefined && this.markers.get(path) === marker) {
       this.markers.delete(path)
     }
     return signature ?? null

@@ -23,6 +23,7 @@ import type {
   CaptureStructuredAgentSessionPresentation,
   StructuredAgentSessionWriteOutcome
 } from '../../session/structured/writes/use-structured-agent-session-mutate'
+import type { AgentJournalMessageItem } from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
 import { returnMessageToComposer } from '../../session/structured/delivery/structured-agent-session-message-hand-back'
 import type { NativeChatRewindSurface } from './use-native-chat-rewind-host'
 
@@ -65,11 +66,15 @@ export function useNativeChatRewind(input: RewindInput) {
         notify,
         ...(scope
           ? {
-              returnToComposer: (
-                itemId: string,
-                blocks: Parameters<typeof returnMessageToComposer>[2]
-              ) => {
-                returnMessageToComposer(scope, `rewound-${itemId}`, blocks)
+              returnToComposer: (itemId: string, message: AgentJournalMessageItem) => {
+                returnMessageToComposer(
+                  scope,
+                  `rewound-${itemId}`,
+                  message.blocks,
+                  undefined,
+                  undefined,
+                  message.skills
+                )
               }
             }
           : {})

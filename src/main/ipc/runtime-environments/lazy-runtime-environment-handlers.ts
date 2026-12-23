@@ -4,6 +4,7 @@ import {
   registerManagedServerActions,
   type ManagedServerActions
 } from '../../runtime/hosts/management/managed-server-actions-registry'
+import { registerManagedHostAgentHookStatusReader } from '../../runtime/hosts/management/managed-host-agent-hook-status-registry'
 import { registerLazyIpcHandleGroup } from '../lazy-ipc-handle-group'
 import { clearPublishedManagedServer } from '../ssh/ssh-renderer-broadcast'
 
@@ -60,7 +61,10 @@ export function registerLazyRuntimeEnvironmentHandlers(
   const { store, getUserDataPath, invalidateTransport } = options
 
   registerLazyIpcHandleGroup(
-    ['runtimeEnvironments:prepareBrowserClientHostPlacement'],
+    [
+      'runtimeEnvironments:prepareBrowserClientHostPlacement',
+      'runtimeEnvironments:browserClientHostViewer'
+    ],
     async (ipc) => {
       const { registerRuntimeEnvironmentBrowserClientHostHandler } =
         await import('./browser-hosting/runtime-environment-browser-client-host-handler')
@@ -138,6 +142,11 @@ export function registerLazyRuntimeEnvironmentHandlers(
 
   // CLI runtime RPC uses managedServer actions even before any desktop maintenance IPC fires.
   registerManagedServerActions(createLazyManagedServerActions(options))
+  registerManagedHostAgentHookStatusReader(async () => {
+    const { readManagedHostAgentHookStatuses } =
+      await import('./managed-orcad/managed-host-agent-hook-status')
+    return readManagedHostAgentHookStatuses(getUserDataPath)
+  })
   registerLazyIpcHandleGroup(
     [
       'runtimeEnvironments:updateOrcad',

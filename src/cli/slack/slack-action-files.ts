@@ -2,11 +2,13 @@
 // one it attaches goes from disk to the source's upload URL, and one it downloads comes from Orca
 // Cloud's stream to disk. Neither passes through the host as bytes, and Orca sets no size cap.
 import { randomUUID } from 'node:crypto'
-import { openAsBlob } from 'node:fs'
-import { open, stat, unlink, type FileHandle } from 'node:fs/promises'
+import { createReadStream, openAsBlob } from 'node:fs'
+import { open, realpath, stat, unlink, type FileHandle } from 'node:fs/promises'
 import { basename, extname, resolve } from 'node:path'
+import { isCommittedAgentSessionAttachmentPath } from '../../shared/agent-session/agent-session-attachments'
 import { escapeWindowsDeviceName } from '../../shared/browser/downloads/browser-download-filename'
 import type { ConnectorActionArgs } from '../../shared/connector-action-contract'
+import { slackHtmlUploadBytes } from '../../shared/connectors/slack-html-upload'
 import { resolveCallerFilePath } from '../arguments/caller-file-path'
 import { getWslCallerDistro, toWslCallerPath } from '../hosts/wsl-caller-distro'
 import { RuntimeClientError } from '../runtime/connection/types'
@@ -23,6 +25,7 @@ export type DownloadedFile = {
   url?: string
   ticket?: string
   data?: string
+  filePath?: string
 }
 
 type Fetch = typeof fetch
@@ -71,6 +74,8 @@ const UPLOAD_CONTENT_TYPES: Readonly<Record<string, string>> = {
   '.htm': 'text/html'
 }
 
+const HTML_MAX_BYTES = 10 * 1024 * 1024
+
 /** The file's bytes to the source's upload URL, read from disk as they go; the URL itself is the
  *  credential, so nothing else is sent. A file that changed size since staging is refused, as the
  *  slot was cut for the old size. */
@@ -80,7 +85,7 @@ export async function uploadFile(
   request: Fetch = (input, init) => fetch(input, init)
 ): Promise<void> {
   const type = UPLOAD_CONTENT_TYPES[extname(file.name).toLowerCase()]
-  const blob = await openAsBlob(file.path, type ? { type } : undefined)
+  let blob = await openAsBlob(file.path, type ? { type } : undefined)
   if (blob.size !== file.size) {
     throw new RuntimeClientError(
       'invalid_argument',
@@ -89,6 +94,12 @@ export async function uploadFile(
   }
   let response: Response
   try {
+    if (type && blob.size <= HTML_MAX_BYTES) {
+      const page = Buffer.from(await blob.arrayBuffer())
+      blob = new Blob([Uint8Array.from(slackHtmlUploadBytes(file.name, page, HTML_MAX_BYTES))], {
+        type
+      })
+    }
     response = await request(url, { method: 'POST', body: blob })
   } catch {
     throw UPLOAD_FAILED(file.name)
@@ -166,8 +177,19 @@ export async function saveDownload(
   file: DownloadedFile,
   request: Fetch = (input, init) => fetch(input, init)
 ): Promise<string> {
+  let storedPath: string | undefined
+  if (file.filePath !== undefined) {
+    const resolved = await realpath(file.filePath).catch(() => null)
+    if (!resolved || !isCommittedAgentSessionAttachmentPath(resolved)) {
+      throw new RuntimeClientError(
+        'invalid_argument',
+        'Refused to read a download outside the Orca attachment store.'
+      )
+    }
+    storedPath = resolved
+  }
   const link = file.url && file.ticket ? { url: file.url, ticket: file.ticket } : undefined
-  if (file.data === undefined && !link) {
+  if (file.data === undefined && !storedPath && !link) {
     throw new RuntimeClientError(
       'cloud_lacks_direct_files',
       "Orca Cloud didn't send a link to the file; update Orca and try again."
@@ -178,6 +200,10 @@ export async function saveDownload(
   try {
     if (file.data !== undefined) {
       await handle.writeFile(Buffer.from(file.data, 'base64'))
+    } else if (storedPath) {
+      for await (const chunk of createReadStream(storedPath)) {
+        await handle.writeFile(chunk)
+      }
     } else if (link) {
       await streamDownload(handle, file, link, request)
     }
@@ -229,13 +255,21 @@ async function streamDownload(
     }
     const before = written
     let ended = false
+    let writing = false
     try {
       for await (const chunk of response.body) {
-        await handle.write(chunk)
+        writing = true
+        // Unlike write, writeFile finishes a short write (a disk nearly full) or throws.
+        await handle.writeFile(chunk)
+        writing = false
         written += chunk.length
       }
       ended = true
-    } catch {
+    } catch (error) {
+      // A disk that takes no more isn't a broken stream; asking again can't help.
+      if (writing) {
+        throw error
+      }
       // Broken off; asked again from here below, if this try brought anything.
     }
     if (ended && (expected === undefined || written >= expected)) {

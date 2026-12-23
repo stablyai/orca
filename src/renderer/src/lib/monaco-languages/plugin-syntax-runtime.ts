@@ -32,7 +32,7 @@ function slotPool(): PluginSyntaxSlotPool<PluginSyntaxEngine> {
  *  revision gets its own slot, so a plugin update re-highlights open files with the new grammar. */
 export function acquirePluginSyntaxLanguage(
   syntax: PluginSyntaxMetadata
-): PluginSyntaxLease | null {
+): PluginSyntaxLease<PluginSyntaxEngine> | null {
   const lease = slotPool().acquire(pluginSyntaxRevisionKey(syntax))
   if (!lease) {
     console.warn(`[plugins] ${syntax.id} shows plain text: every syntax slot is in use`)

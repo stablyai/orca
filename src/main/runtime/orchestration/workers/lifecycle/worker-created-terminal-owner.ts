@@ -9,6 +9,7 @@ import {
   WORKER_TERMINAL_PANE_KEY_MATCH_SUFFIX_SQL
 } from '../../db/pane-key-match'
 import { bindWorkerTerminal } from '../../db/worker-terminal/worker-bound-terminals'
+import { WORKER_TERMINAL_RESOURCE_COLUMN_LIST } from '../../db/row-column-lists'
 import { resolveStructuredWorkerIdentityForSession } from '../../terminal-authority/structured-sessions/structured-worker-authority'
 
 /** `orca terminal create` run by a worker's own agent binds the new terminal to that worker, so it closes
@@ -71,10 +72,10 @@ function workerResourceForPane(
   paneKey: string
 ): WorkerTerminalResourceRow | undefined {
   // A reminted tab id still names the same leaf, as worker resources match elsewhere.
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: SELECT * of the table the row type mirrors.
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: WORKER_TERMINAL_RESOURCE_COLUMN_LIST names every column of WorkerTerminalResourceRow.
   const candidates = db.db
     .prepare(
-      `SELECT * FROM worker_terminal_resources
+      `SELECT ${WORKER_TERMINAL_RESOURCE_COLUMN_LIST}, process_boot_id FROM worker_terminal_resources
         WHERE pane_key = ? OR (pane_key IS NOT NULL AND ${WORKER_TERMINAL_PANE_KEY_MATCH_SUFFIX_SQL} = ?)
         ORDER BY updated_at DESC`
     )

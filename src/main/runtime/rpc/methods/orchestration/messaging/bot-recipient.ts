@@ -126,6 +126,8 @@ export type ActingSender = {
   worker?: string
   /** The sender has neither an identified chat session nor a worker Dispatch. */
   sessionless?: true
+  /** The sending worker's own Dispatch, whoever started it. */
+  dispatchId?: string
 }
 
 const OWNER_TURN: BotActingTurn = {
@@ -168,8 +170,9 @@ export type ActingMail = {
   sender: OrchestrationCallerIdentity
   /** The declared sender; a background-wake name here marks a job's exit wake. */
   from?: string
-  /** Set when the mail came from an agent on a paired computer, or over a paired device's connection. */
-  pairedSender?: PairedSender
+  /** Set when the mail came from an agent on a paired computer, or over a paired device's connection;
+   *  `cardless` when that computer left no card for it in the asking chat. */
+  pairedSender?: PairedSender & { cardless?: true }
   pairedDevice?: boolean
   params?: { type?: string }
   /** Whom a paired computer's sending turn acts for, beside this sender's own. */
@@ -244,7 +247,8 @@ async function readOwnActingSender(
         turn: { ...OWNER_TURN, askers: read.actsFor, askedBy: read.actsFor },
         conversation: read.conversation,
         triggeredBy: read.triggeredBy,
-        worker: creator.dispatchId
+        worker: creator.dispatchId,
+        dispatchId: creator.dispatchId
       }
     }
     // The owner's own orchestration; a worker whose starter Orca can't name is no one's.
@@ -255,7 +259,8 @@ async function readOwnActingSender(
       turn: known
         ? OWNER_TURN
         : { ...OWNER_TURN, askers: [{ kind: 'unknown' }], askedBy: [{ kind: 'unknown' }] },
-      conversation: null
+      conversation: null,
+      dispatchId: creator.dispatchId
     }
   }
   if (!callerSessionId) {

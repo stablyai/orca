@@ -18,6 +18,7 @@ import {
   marked
 } from 'marked'
 import { ORDERED_LIST_MARKER_PATTERN } from '@tiptap/extension-list'
+import { decodeProseEntities } from '../schema/rich-markdown-prose-entities'
 import { findProseUrlEnd } from '../../../../../../shared/text/prose-url-boundary'
 
 // Same item start Tiptap's ordered list accepts, so every list it built can be re-read here.
@@ -75,6 +76,14 @@ class RichMarkdownTokenizer extends Tokenizer {
       }
     }
     return undefined
+  }
+
+  inlineText(source: string): Tokens.Text | undefined {
+    const token = super.inlineText(source)
+    if (token?.text.includes('&')) {
+      token.text = decodeProseEntities(token.text)
+    }
+    return token
   }
 
   // GFM ends a bare url only at whitespace; end it at CJK prose punctuation as chat does.
@@ -169,7 +178,6 @@ export function createTiptapMarkedFacade(): typeof marked {
             return facade
           }
         default:
-          // oxlint-disable-next-line anti-slop/no-reflect-get -- Proxy `get` trap: only Reflect.get forwards a raw string|symbol key with the proxy receiver.
           return Reflect.get(target, property, receiver)
       }
     }

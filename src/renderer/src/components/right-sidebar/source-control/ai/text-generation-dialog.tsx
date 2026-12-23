@@ -16,9 +16,7 @@ import type { SourceControlTextActionId } from '../../../../../../shared/source-
 import type { SourceControlRenderSettings } from '../listing/use-worktree-context'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { SourceControlAiWriteTarget } from '../../../../../../shared/source-control/ai/settings/source-control-ai-recipe-save'
-import { buildBranchNamePrompt } from '../../../../../../shared/source-control/ai/naming/branch-name-from-work'
-import { buildCommitMessagePrompt } from '../../../../../../shared/source-control/ai/generation/commit-message-generation'
-import { buildPullRequestFieldsPrompt } from '../../../../../../shared/source-control/ai/generation/pull-request-generation'
+import { sourceControlTextGenerationDefaultsMatchTarget } from './text-generation-defaults'
 import {
   SourceControlTextGenerationDialogForm,
   type SourceControlTextGenerationSaveTarget
@@ -49,40 +47,6 @@ type SourceControlTextGenerationDialogProps = SourceControlTextGenerationBaseDia
   title: string
   description: string
   generateLabel: string
-}
-
-function buildBasePromptPreview(actionId: SourceControlTextActionId): string {
-  switch (actionId) {
-    case 'commitMessage':
-      return buildCommitMessagePrompt(
-        {
-          branch: 'feature/example',
-          stagedSummary: 'M src/example.ts',
-          stagedPatch: 'diff --git a/src/example.ts b/src/example.ts\n+addSourceControlAiPreview()'
-        },
-        ''
-      )
-    case 'pullRequest':
-      return buildPullRequestFieldsPrompt(
-        {
-          branch: 'feature/example',
-          base: 'main',
-          branchChangedByPreparation: false,
-          currentTitle: 'Draft title',
-          currentBody: 'Draft description',
-          currentDraft: false,
-          commitSummary: 'a1b2c3d Add Source Control AI prompt previews',
-          changeSummary: 'src/example.ts | 12 ++++++++++--',
-          patch: 'diff --git a/src/example.ts b/src/example.ts\n+addSourceControlAiPreview()'
-        },
-        ''
-      )
-    case 'branchName':
-      return buildBranchNamePrompt({
-        firstPrompt: 'Add source-control AI prompt previews',
-        assistantMessage: 'I will update the generation dialog variable chip preview.'
-      })
-  }
 }
 
 function savedRecipeMessage(
@@ -189,15 +153,49 @@ export function SourceControlTextGenerationDialog({
           successMessage: savedRecipeMessage(actionId, 'global', t)
         }
       ]
-  const formKey = open
-    ? JSON.stringify([
-        actionId,
-        baseParams?.agentId ?? '',
-        baseParams?.commandInputTemplate ?? '',
-        baseParams?.agentArgs ?? '',
-        baseParams?.customAgentCommand ?? ''
-      ])
-    : 'closed'
+  const recipeVersion = (params: ResolvedSourceControlAiGenerationParams | null): string =>
+    JSON.stringify([
+      actionId,
+      discoveryHostKey,
+      repo?.id,
+      params?.agentId,
+      params?.commandInputTemplate?.trim(),
+      params?.agentArgs?.trim() ?? '',
+      params?.customAgentCommand ?? ''
+    ])
+  const version = open ? recipeVersion(baseParams) : 'closed'
+  const [form, setForm] = React.useState({ version, key: 0 })
+  const [submitted, setSubmitted] = React.useState<{
+    version: string
+    target: SourceControlAiWriteTarget
+    params: ResolvedSourceControlAiGenerationParams
+  } | null>(null)
+  // Only our own save should preserve the draft and confirmation across a recipe refresh.
+  if (form.version !== version) {
+    const ownSave = submitted?.version === version
+    setForm({ version, key: ownSave ? form.key : form.key + 1 })
+    setSubmitted(null)
+  } else if (
+    submitted &&
+    sourceControlTextGenerationDefaultsMatchTarget({ ...submitted, actionId, settings, repo })
+  ) {
+    // A repository override can mask a successful global save.
+    setSubmitted(null)
+  }
+
+  const saveDefaults: SourceControlTextGenerationBaseDialogProps['onSaveDefaults'] = async (
+    target,
+    params
+  ) => {
+    const saving = { target, params, version: recipeVersion(params) }
+    setSubmitted(saving)
+    try {
+      await onSaveDefaults(target, params)
+    } catch (error) {
+      setSubmitted((current) => (current === saving ? null : current))
+      throw error
+    }
+  }
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -215,18 +213,17 @@ export function SourceControlTextGenerationDialog({
         ) : null}
 
         <SourceControlTextGenerationDialogForm
-          key={formKey}
+          key={form.key}
           actionId={actionId}
           generateLabel={generateLabel}
           settings={settings}
           repo={repo ?? null}
           baseParams={baseParams}
-          basePromptPreview={buildBasePromptPreview(actionId)}
           linkedIssue={linkedIssue}
           saveTargets={saveTargets}
           onGenerate={onGenerate}
           onOpenChange={onOpenChange}
-          onSaveDefaults={onSaveDefaults}
+          onSaveDefaults={saveDefaults}
         />
       </DialogContent>
     </Dialog>

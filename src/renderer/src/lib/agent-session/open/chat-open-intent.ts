@@ -1,4 +1,5 @@
 import { useAppStore } from '@/store'
+import type { AppState } from '@/store/types'
 import type { StructuredSessionOpenSource } from '../../../../../shared/agent-session/view/open-structured-agent-session'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { botThreadPaneHoverIsFocusing, botThreadOpenRevision } from './bot-thread-open-lifecycle'
@@ -15,6 +16,7 @@ type OpenWatch = {
   links: number
   users: number
   navigating: boolean
+  observers?: Set<(state: AppState) => void>
   unsubscribe?: () => void
 }
 
@@ -32,7 +34,20 @@ export function historyChatOpenKey(
 function retire(watch: OpenWatch): void {
   if (active === watch) {
     active = undefined
+    watch.observers?.clear()
     watch.unsubscribe?.()
+  }
+}
+
+export function observeActiveChatOpen(observe: (state: AppState) => void): () => void {
+  const watch = active
+  if (!watch) {
+    return () => {}
+  }
+  watch.observers ??= new Set()
+  watch.observers.add(observe)
+  return () => {
+    watch.observers?.delete(observe)
   }
 }
 
@@ -64,7 +79,9 @@ export function watchChatOpenIntent(key?: string): ChatOpenIntent {
         !botThreadPaneHoverIsFocusing()
       if (
         !watch.navigating &&
-        (state.activeView !== previous.activeView ||
+        ((previous.activeOrcaProfileId != null &&
+          state.activeOrcaProfileId !== previous.activeOrcaProfileId) ||
+          state.activeView !== previous.activeView ||
           state.activeWorktreeId !== previous.activeWorktreeId ||
           (state.activeWorkspaceKey ?? state.activeWorktreeId) !==
             (previous.activeWorkspaceKey ?? previous.activeWorktreeId) ||
@@ -73,6 +90,8 @@ export function watchChatOpenIntent(key?: string): ChatOpenIntent {
           splitChanged)
       ) {
         retire(watch)
+      } else if (!watch.navigating) {
+        watch.observers?.forEach((observe) => observe(state))
       }
     })
   }

@@ -1,5 +1,6 @@
 // Shared data for the timeline row fixtures: a teammate on this computer and its answers.
 import { publishBots } from '@/lib/bot-catalog-snapshot'
+import { subscribeThroughCall } from '@/component-fixtures/fixture-runtime-subscribe'
 import type { Bot } from '../../../../shared/bot-types'
 
 export const FIXTURE_AT = Date.parse('2026-11-14T18:12:00Z')
@@ -51,4 +52,5 @@ export function installFixtureTeammates(
       ? { id: args.method, ok: true, _meta: { runtimeId: 'fixture' }, result: answer(args.params) }
       : call(args)
   }
+  Reflect.set(window.api.runtime, 'subscribe', subscribeThroughCall)
 }

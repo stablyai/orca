@@ -4,6 +4,7 @@ import { exposeQuestionTimestamps } from '../utc-timestamp'
 import type { OrchestrationDb } from '../orchestration-db'
 import { generateId } from '../generated-id'
 import { handHelperMailToRun } from '../messages/helper-mailbox-hand-back'
+import { everyColumnOf } from '../row-column-lists'
 
 export function createQuestion(
   this: OrchestrationDb,
@@ -69,10 +70,26 @@ export function getQuestion(this: OrchestrationDb, messageId: string): QuestionR
   return question ? exposeQuestionTimestamps(question) : undefined
 }
 
+const QUESTION_THREAD_COLUMNS = everyColumnOf<QuestionRow>()([
+  'message_id',
+  'run_id',
+  'dispatch_id',
+  'asker_handle',
+  'status',
+  'answer_message_id',
+  'answer_body',
+  'answered_by_generation',
+  'created_at',
+  'answered_at',
+  'closed_at',
+  'told'
+])
+
 export function getQuestionRaw(this: OrchestrationDb, messageId: string): QuestionRow | undefined {
-  return this.db.prepare('SELECT * FROM question_threads WHERE message_id = ?').get(messageId) as
-    | QuestionRow
-    | undefined
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: QUESTION_THREAD_COLUMNS names every column of QuestionRow.
+  return this.db
+    .prepare(`SELECT ${QUESTION_THREAD_COLUMNS} FROM question_threads WHERE message_id = ?`)
+    .get(messageId) as QuestionRow | undefined
 }
 
 export function answerQuestion(
@@ -187,6 +204,17 @@ export function awaitsAnswerToLatestQuestion(this: OrchestrationDb, dispatchId: 
                WHERE m.to_handle = 'dispatch:' || q.dispatch_id AND m.sequence > asked.sequence
             )
        ) OR EXISTS (
+         -- Bot questions settle through bot request outcomes, outside question_threads. CROSS JOIN keeps
+         -- the small open set as the outer loop so the Dispatch's sent history is never scanned.
+         SELECT 1 FROM open_bot_requests o
+           CROSS JOIN message_dispatch_provenance p ON p.message_id = o.message_id
+           CROSS JOIN messages asked ON asked.id = p.message_id
+          WHERE p.dispatch_id = ? AND asked.type = 'question'
+            AND NOT EXISTS (
+              SELECT 1 FROM messages m
+               WHERE m.to_handle = 'dispatch:' || p.dispatch_id AND m.sequence > asked.sequence
+            )
+       ) OR EXISTS (
          -- A paired worker's question lives at its Run home, so only its timestamp orders it here.
          SELECT 1 FROM remote_questions q
           WHERE q.dispatch_id = ? AND q.status = 'pending'
@@ -196,7 +224,7 @@ export function awaitsAnswerToLatestQuestion(this: OrchestrationDb, dispatchId: 
             )
        ) AS pending`
     )
-    .get(dispatchId, dispatchId)
+    .get(dispatchId, dispatchId, dispatchId)
   return row?.pending === 1
 }
 

@@ -1,12 +1,17 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createOrchestrationRpcHarness } from '../rpc-test-harness'
-import { DOCS_CHAT, RANGER_THREAD, setupBotMail } from './bot-recipient.test-fixture'
+import {
+  DOCS_CHAT,
+  RANGER_THREAD,
+  WORKER,
+  dispatchWorker,
+  serveLiveChats,
+  setupBotMail
+} from './bot-recipient.test-fixture'
 import { tellSenderNotStarted } from './bot-request-sender-notice'
 import { replyFollowUp, chatReader } from './reply-follow-up'
 import { testOrcaSessionId } from '../../../../../../shared/agent-session/identity/orca-session-address-test-fixture'
-import { botChat } from '../federation/sending-bot-turn.test-fixture'
 import { setStructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
-import type { StructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-host'
 
 // The pending notice's advice must start the failed chat's turn when its sender follows it, from
 // whichever mailbox Orca's own routing delivered the notice to.
@@ -28,27 +33,13 @@ vi.mock(
   async () => (await import('./bot-recipient.test-fixture')).botChatStatusLineMock
 )
 
-const WORKER = '55555555-5555-4555-8555-555555555555'
 const docsChat = `orca_session_id:${DOCS_CHAT}`
 const harness = createOrchestrationRpcHarness()
 let mail: ReturnType<typeof setupBotMail>
 
 beforeEach(() => {
   mail = setupBotMail(harness)
-  // The host's session records, so routing reads every chat as the live chat it is.
-  const records = new Map(
-    [RANGER_THREAD, DOCS_CHAT, WORKER].map((id) => [id, botChat('Chat', id).record])
-  )
-  const host = {
-    deps: {
-      store: {
-        getConversation: (id: string) => records.get(id) ?? null,
-        listConversations: () => [...records.values()]
-      }
-    }
-  }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: routing reads only the host's record store.
-  setStructuredAgentSessionHost(host as unknown as StructuredAgentSessionHost)
+  serveLiveChats()
 })
 afterEach(() => {
   setStructuredAgentSessionHost(null)
@@ -127,19 +118,7 @@ it('a chat coordinating a Run replies to the notice in its Run mailbox', async (
 })
 
 it('a worker replies to the notice in its Dispatch mailbox', async () => {
-  const run = mail.db.createRun({
-    objective: 'Ranger run',
-    coordinatorHandle: null,
-    coordinatorPaneKey: null,
-    coordinatorOrcaSessionId: testOrcaSessionId(RANGER_THREAD)
-  })
-  const task = mail.db.createTask({ runId: run.id, spec: 'ask Docs' })
-  const dispatch = mail.db.createDispatchContext({
-    taskId: task.id,
-    assigneeHandle: `orca_session_id:${WORKER}`,
-    creator: { kind: 'system' },
-    maxDepth: Number.MAX_SAFE_INTEGER
-  })
+  const dispatch = dispatchWorker(mail.db)
   const { request, notice } = await notStartedNotice(WORKER)
   expect(notice.to_handle).toBe(`dispatch:${dispatch.id}`)
   await replyPromptsDocs(WORKER, request, notice)

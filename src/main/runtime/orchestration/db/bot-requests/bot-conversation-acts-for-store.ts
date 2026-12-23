@@ -13,7 +13,8 @@ CREATE TABLE IF NOT EXISTS bot_conversation_acts_for (
   acts_for     TEXT NOT NULL,
   triggered_by TEXT,
   created_at   TEXT NOT NULL DEFAULT (datetime('now')),
-  list_holder  TEXT
+  list_holder  TEXT,
+  automation_id TEXT
 );
 `
 
@@ -24,6 +25,8 @@ export type BotConversationActsFor = {
   /** The list its tab is in, named by who made it: a chat the owner made in a teammate's workspace,
    *  or one a teammate's request made (`teammate:<agent>:<account>`). Absent, its tab follows `actsFor`. */
   listHolder?: string
+  /** The automation whose run started the conversation; it outlives the run's place in the history. */
+  automationId?: string
 }
 
 /** The first record wins: a conversation's acts-for is set when it starts. */
@@ -34,14 +37,15 @@ export function recordBotConversationActsFor(
 ): void {
   this.db
     .prepare(
-      `INSERT OR IGNORE INTO bot_conversation_acts_for (session_id, acts_for, triggered_by, list_holder)
-       VALUES (?, ?, ?, ?)`
+      `INSERT OR IGNORE INTO bot_conversation_acts_for (session_id, acts_for, triggered_by, list_holder, automation_id)
+       VALUES (?, ?, ?, ?, ?)`
     )
     .run(
       sessionId,
       JSON.stringify(record.actsFor),
       record.triggeredBy ? JSON.stringify(record.triggeredBy) : null,
-      record.listHolder ?? null
+      record.listHolder ?? null,
+      record.automationId ?? null
     )
 }
 
@@ -50,6 +54,7 @@ type ActsForRow = {
   acts_for: string
   triggered_by: string | null
   list_holder: string | null
+  automation_id: string | null
 }
 
 function parseActsForRow(row: ActsForRow): BotConversationActsFor {
@@ -62,7 +67,8 @@ function parseActsForRow(row: ActsForRow): BotConversationActsFor {
         ? // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: as above.
           { triggeredBy: JSON.parse(row.triggered_by) as AutomationTriggeredBy }
         : {}),
-      ...(row.list_holder ? { listHolder: row.list_holder } : {})
+      ...(row.list_holder ? { listHolder: row.list_holder } : {}),
+      ...(row.automation_id ? { automationId: row.automation_id } : {})
     }
   } catch {
     // An unreadable record names no one, which no check lets through.
@@ -87,22 +93,51 @@ export function listBotConversationActsFor(
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the schema above pins every column as TEXT.
   const rows = this.db
-    .prepare(`SELECT session_id, acts_for, triggered_by, list_holder FROM bot_conversation_acts_for
+    .prepare(`SELECT session_id, acts_for, triggered_by, list_holder, automation_id FROM bot_conversation_acts_for
        WHERE session_id IN (SELECT value FROM json_each(?))`)
     .all(JSON.stringify(sessionIds)) as ActsForRow[]
   return new Map(rows.map((row) => [row.session_id, parseActsForRow(row)]))
+}
+
+/** Removes acts-for rows for a deleted bot's sessions and teammate tab lists. */
+export function deleteBotConversationActsFor(
+  this: OrchestrationDb,
+  input: { sessionIds?: readonly string[]; listHolderPrefix?: string }
+): number {
+  let deleted = 0
+  if (input.sessionIds && input.sessionIds.length > 0) {
+    deleted += Number(
+      this.db
+        .prepare(
+          'DELETE FROM bot_conversation_acts_for WHERE session_id IN (SELECT value FROM json_each(?))'
+        )
+        .run(JSON.stringify(input.sessionIds)).changes
+    )
+  }
+  if (input.listHolderPrefix) {
+    const prefix = input.listHolderPrefix
+    const upper = `${prefix.slice(0, -1)}${String.fromCharCode(prefix.charCodeAt(prefix.length - 1) + 1)}`
+    deleted += Number(
+      this.db
+        .prepare('DELETE FROM bot_conversation_acts_for WHERE list_holder >= ? AND list_holder < ?')
+        .run(prefix, upper).changes
+    )
+  }
+  return deleted
 }
 
 export type BotConversationActsForMethods = {
   recordBotConversationActsFor: typeof recordBotConversationActsFor
   getBotConversationActsFor: typeof getBotConversationActsFor
   listBotConversationActsFor: typeof listBotConversationActsFor
+  deleteBotConversationActsFor: typeof deleteBotConversationActsFor
 }
 
 export function attachBotConversationActsForStore(ctor: { prototype: object }): void {
   Object.assign(ctor.prototype, {
     recordBotConversationActsFor,
     getBotConversationActsFor,
-    listBotConversationActsFor
+    listBotConversationActsFor,
+    deleteBotConversationActsFor
   })
 }

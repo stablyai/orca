@@ -1,3 +1,5 @@
+import type { DragPointerSession } from './drag-pointer-match'
+import type { DragPoint } from './project-group-header-drag-contract'
 import type { RootProjectHeaderDrag } from './root-project-header-drop'
 import type { PointerEvent } from 'react'
 
@@ -17,6 +19,8 @@ export const INITIAL_REPO_DRAG_STATE: RepoDragState = {
 }
 
 export type UseRepoHeaderDragArgs = RootProjectHeaderDrag & {
+  /** False when the list has its own order: a project can then only be dragged to another window. */
+  canReorder: boolean
   orderedRepoIds: string[]
   sidebarRepoHeaderIdsByBucket: ReadonlyMap<ProjectHeaderDragBucketKey, readonly string[]>
   repoById: ReadonlyMap<string, Repo>
@@ -32,19 +36,18 @@ export type RepoHeaderDragController = {
   onHandlePointerDown: (event: PointerEvent<HTMLElement>, repo: Repo) => void
 }
 
-export type ProjectHeaderDragSession = {
+export type ProjectHeaderDragSession = DragPointerSession & {
   // Why the row, not its id: a twin on another host shares the id.
   repo: Repo
   bucketKey: ProjectHeaderDragBucketKey
   sidebarRepoHeaderIds: readonly string[]
   rootProjectHeaderKeys?: readonly string[]
   rootProjectHeaderHostId?: string
-  pointerId: number
   headerRects: ProjectHeaderDragRect[]
   handleEl: HTMLElement
   startX: number
   startY: number
-  latestPointerY: number
+  latestPoint: DragPoint
   promoted: boolean
 }
 
