@@ -173,6 +173,8 @@ export async function handOverSteersAheadOfSend(
           body: card.body,
           steer: true
         })
+        // No commit listener ran and the pressed card stays, so wake delivery as the drain does.
+        context.wakeDelivery(ctx.sessionId)
       }
       // Earlier ones already reached the agent, so the Send says they went; the failure is logged.
       if (handedOver > 0) {

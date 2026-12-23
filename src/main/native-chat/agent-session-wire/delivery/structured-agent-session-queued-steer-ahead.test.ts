@@ -75,6 +75,7 @@ function makeRig(rows: QueuedMessageRow[], setup: { work?: unknown } = {}) {
   const editing = new Set<string>()
   const admitted = vi.fn()
   const warn = vi.fn()
+  const wakeDelivery = vi.fn()
   const guard = new Map<string, () => never>()
   /** Each card the guard was asked about, and whether it was asked quietly. */
   const asked: [string, boolean][] = []
@@ -127,6 +128,7 @@ function makeRig(rows: QueuedMessageRow[], setup: { work?: unknown } = {}) {
   const context = {
     sessions: new Map(),
     readStopping: async () => null,
+    wakeDelivery,
     deps: {
       adapter: {},
       logger: { warn, error: vi.fn() },
@@ -199,7 +201,8 @@ function makeRig(rows: QueuedMessageRow[], setup: { work?: unknown } = {}) {
     submitted,
     editing,
     admitted,
-    warn
+    warn,
+    wakeDelivery
   }
 }
 
@@ -391,6 +394,19 @@ describe('a steer ahead that breaks', () => {
     expect(rig.handedOver).toEqual([])
     expect(rig.admitted).not.toHaveBeenCalled()
     expect(rig.state('pressed')).toBe('waiting')
+  })
+
+  // No commit listener runs for a write that broke after it committed, and the pressed card stays.
+  it('wakes delivery once when it was written before it broke', async () => {
+    rig.breaks.set('first', 'after')
+    await rig.sendNowAnswer(rig.cards.get('pressed')!)
+    expect(rig.wakeDelivery.mock.calls).toEqual([['s1']])
+  })
+
+  it('wakes no delivery when it broke before it was written', async () => {
+    rig.breaks.set('first', 'before')
+    await expect(rig.sendNowAnswer(rig.cards.get('pressed')!)).rejects.toThrow('disk full')
+    expect(rig.wakeDelivery).not.toHaveBeenCalled()
   })
 })
 
