@@ -33658,11 +33658,7 @@
       "lookNowPaused": "Activez le bot pour faire un tour d’horizon.",
       "lookNowFailed": "Impossible de lancer un tour d’horizon. Réessayez.",
       "startFailed": "Cette suggestion n’est plus dans la liste.",
-      "newSuggestions_one": "{{count}} nouvelle suggestion · cliquez pour la voir",
-      "newSuggestions_other": "{{count}} nouvelles suggestions · cliquez pour les voir",
-      "newSuggestions_many": "{{count}} nouvelles suggestions · cliquez pour les voir",
       "newCount": "Nouveautés : {{count}}",
-      "newSuggestions": "{{count}} nouvelles suggestions · cliquez pour les voir",
       "lookingShort": "Tour d’horizon en cours"
     },
     "firstScreen": {

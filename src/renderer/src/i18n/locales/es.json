@@ -34116,11 +34116,7 @@
       "lookNowPaused": "Activa el bot para que revise.",
       "lookNowFailed": "No se pudo iniciar la revisión. Inténtalo de nuevo.",
       "startFailed": "Esa sugerencia ya no aparece en la lista.",
-      "newSuggestions_one": "{{count}} sugerencia nueva · haz clic para verla",
-      "newSuggestions_other": "{{count}} sugerencias nuevas · haz clic para verlas",
-      "newSuggestions_many": "{{count}} sugerencias nuevas · haz clic para verlas",
       "newCount": "{{count}} nuevas",
-      "newSuggestions": "{{count}} sugerencias nuevas · haz clic para verlas",
       "lookingShort": "Revisando"
     },
     "firstScreen": {

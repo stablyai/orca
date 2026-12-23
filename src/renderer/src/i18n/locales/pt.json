@@ -34117,11 +34117,7 @@
       "lookNowRunning": "Já está dando uma olhada.",
       "lookNowPaused": "Ative o bot para ele dar uma olhada.",
       "lookNowFailed": "Não foi possível iniciar a olhada. Tente novamente.",
-      "startFailed": "Esta sugestão não está mais listada.",
-      "newSuggestions_one": "{{count}} nova sugestão · clique para ver",
-      "newSuggestions_other": "{{count}} novas sugestões · clique para ver",
-      "newSuggestions_many": "{{count}} novas sugestões · clique para ver",
-      "newSuggestions": "{{count}} novas sugestões · clique para ver"
+      "startFailed": "Esta sugestão não está mais listada."
     },
     "webhooks": {
       "delete": {
