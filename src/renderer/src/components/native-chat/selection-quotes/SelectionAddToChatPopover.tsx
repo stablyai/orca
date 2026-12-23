@@ -150,6 +150,7 @@ export function SelectionAddToChatPopover({
       {request ? (
         <PopoverContent
           ref={contentRef}
+          tone="toolbar"
           align="start"
           side="top"
           sideOffset={6}
@@ -164,7 +165,7 @@ export function SelectionAddToChatPopover({
         >
           <div className="p-0.5">
             <Button
-              variant="ghost"
+              variant="ghost-on-accent"
               size="xs"
               onClick={(event) => {
                 // Taken or not (the composer may have locked since), the offer is spent.
