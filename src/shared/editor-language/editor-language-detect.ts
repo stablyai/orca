@@ -16,7 +16,6 @@ const EXT_TO_LANGUAGE: Record<string, string> = {
   '.tsx': 'typescript',
   '.cts': 'typescript',
   '.mts': 'typescript',
-  '.ets': 'ets',
   '.js': 'javascript',
   '.jsx': 'javascript',
   '.mjs': 'javascript',
@@ -58,12 +57,12 @@ const EXT_TO_LANGUAGE: Record<string, string> = {
   '.py': 'python',
   '.pyi': 'python',
   '.smk': 'python',
-  '.j2': 'jinja',
-  '.jinja': 'jinja',
-  '.jinja2': 'jinja',
+  // Starlark (*.bazel, *.bzl, *.star) is a Python dialect.
+  '.bazel': 'python',
+  '.bzl': 'python',
+  '.star': 'python',
   '.rs': 'rust',
   '.zig': 'zig',
-  '.odin': 'odin',
   '.go': 'go',
   '.java': 'java',
   '.kt': 'kotlin',
@@ -198,6 +197,8 @@ const SHEBANG_INTERPRETER_TO_LANGUAGE: Record<string, string> = {
   fish: 'shell',
   python: 'python',
   pypy: 'python',
+  // `#!/usr/bin/env -S uv run --script` runs PEP 723 inline-metadata Python scripts.
+  uv: 'python',
   node: 'javascript',
   nodejs: 'javascript',
   deno: 'javascript',
@@ -206,6 +207,7 @@ const SHEBANG_INTERPRETER_TO_LANGUAGE: Record<string, string> = {
   tsx: 'typescript',
   ruby: 'ruby',
   perl: 'perl',
+  rscript: 'r',
   php: 'php',
   lua: 'lua',
   luajit: 'lua',
@@ -237,10 +239,6 @@ export function detectLanguage(filePath: string, content?: string): string {
   }
 
   const ext = extname(lowerFilename)
-  if (EXT_TO_LANGUAGE[ext] === 'jinja') {
-    const inner = extname(lowerFilename.slice(0, -ext.length))
-    return !inner || ['.htm', '.html', '.xhtml'].includes(inner) ? 'jinja' : 'jinja-plain'
-  }
   // Scoped dotenv names fall back to dotenv only when no specific extension matches.
   const language =
     EXT_TO_LANGUAGE[ext] ??

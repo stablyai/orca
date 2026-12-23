@@ -147,4 +147,55 @@ describe('Slack refusal detail across desktop setup and post-as', () => {
 
     expect(toastError).toHaveBeenCalledWith(`Slack refused to set up the app: ${reason}`)
   })
+
+  it('shows the cloud reason or error code when bots.slack.state fails on connect', async () => {
+    const otherHostReason =
+      'This bot runs on another computer; change its Slack setup on that computer.'
+    let failure: { ok: false; error: string; detail?: string } = {
+      ok: false,
+      error: 'other_host',
+      detail: otherHostReason
+    }
+    Reflect.set(window, 'api', {
+      runtimeEnvironments: {
+        call: async ({ method }: { method: string }) => {
+          if (method === 'status.get') {
+            return createCompatibleRuntimeStatusResponse('build-box')
+          }
+          if (method === 'bots.slack.state') {
+            return answered(failure)
+          }
+          return { ok: false, error: { code: 'runtime_error', message: method } }
+        }
+      }
+    })
+
+    let setup!: ReturnType<typeof useBotSlackSetup>
+    function Harness() {
+      setup = useBotSlackSetup(pairedAgent, undefined)
+      return null
+    }
+    await act(async () => {
+      root.render(<Harness />)
+    })
+
+    expect(setup.step).toMatchObject({
+      kind: 'failed',
+      code: 'other_host',
+      detail: otherHostReason
+    })
+    expect(setup.step.kind === 'failed' && botSlackErrorMessage(setup.step, 'build-box')).toBe(
+      otherHostReason
+    )
+
+    failure = { ok: false, error: 'host_key_mismatch' }
+    await act(async () => {
+      await setup.retry()
+    })
+
+    expect(setup.step).toMatchObject({ kind: 'failed', code: 'host_key_mismatch' })
+    expect(setup.step.kind === 'failed' && botSlackErrorMessage(setup.step, 'build-box')).toBe(
+      'Something went wrong. Try again. (host_key_mismatch)'
+    )
+  })
 })

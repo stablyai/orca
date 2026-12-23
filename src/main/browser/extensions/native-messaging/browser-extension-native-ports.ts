@@ -97,7 +97,11 @@ function finish(port: NativePort): void {
   if (port.owner.kind === 'frame') {
     framePortCount -= 1
   }
-  port.task?.end()
+  try {
+    port.task?.end()
+  } catch {
+    // Electron can destroy the worker before reporting it stopped. Its host still needs closing.
+  }
   port.connection?.close()
   if (frameSweep && framePortCount === 0) {
     clearInterval(frameSweep)

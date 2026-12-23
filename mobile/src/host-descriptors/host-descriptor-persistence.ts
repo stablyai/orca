@@ -12,7 +12,8 @@ export async function updateHostDescriptor(
   if (
     descriptor.machineName === null &&
     descriptor.platform === null &&
-    (descriptor.machine ?? null) === null
+    (descriptor.machine ?? null) === null &&
+    descriptor.installationId === undefined
   ) {
     return
   }
@@ -29,5 +30,24 @@ export async function updateHostDescriptor(
     })
   } catch {
     // Unreadable storage is the next read's problem, not this bookkeeping's.
+  }
+}
+
+/** Drop persisted store identity after revocation so a relaunch never re-seeds a refused pairing. */
+export async function clearPersistedHostInstallation(hostId: string): Promise<void> {
+  try {
+    await mutateStoredHosts((hosts) => {
+      const index = hosts.findIndex((host) => host.id === hostId)
+      const current = index === -1 ? null : hosts[index]!
+      if (!current || current.lastKnownInstallationId === undefined) {
+        return hosts
+      }
+      const { lastKnownInstallationId: _cleared, ...rest } = current
+      const next = hosts.slice()
+      next[index] = rest
+      return next
+    })
+  } catch {
+    // Best-effort cleanup; revocation already fences in-memory state.
   }
 }

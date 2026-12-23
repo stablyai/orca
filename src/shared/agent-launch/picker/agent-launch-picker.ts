@@ -1,6 +1,7 @@
 import { parseExecutionHostId, type ExecutionHostId } from '../../execution-host/execution-host'
 import type { TextActionPickerCatalog } from './agent-launch-picker-text-action'
 import { agentPickerLaunchChoices } from './agent-launch-picker-effective-choices'
+import { codexChatPickDefaults } from './agent-launch-picker-codex-defaults'
 import { agentPickerPanelArguments } from './agent-launch-picker-arguments'
 import { agentPickerArgumentsKnown } from './agent-launch-picker-authority'
 
@@ -66,6 +67,9 @@ export type AgentPickerEntry = {
   worktreeId?: string
   defaultsPending?: boolean
   structuredDefaultsPending?: boolean
+  /** The workspace's chat seed could not be read: the host applies its own default, so no
+   *  listed model is shown as chosen. */
+  structuredDefaultsUnread?: boolean
   /** Chooses a setup to keep (a bot's), not a launch: these permissions in the card with
    *  the inherited one as a choice, or none where the permission is set beside the picker. */
   keptSetup?: {
@@ -191,6 +195,18 @@ export function agentPickerFreshLaunchInputs(
     // Why: choosing a control can materialize settings text without authoring Arguments.
     return agentPickerLaunchInputs({ ...draft, arguments: undefined })
   }
+  if (destination.surface === 'chat' && entry && draft.agent === 'codex' && draft.choices.model) {
+    const defaults = codexChatPickDefaults(entry, { ...draft, surface: 'chat' })
+    if (Object.keys(defaults).length) {
+      return agentPickerLaunchInputs(
+        {
+          ...draft,
+          choices: { ...draft.choices, options: { ...defaults, ...draft.choices.options } }
+        },
+        entry
+      )
+    }
+  }
   return agentPickerLaunchInputs(draft, entry)
 }
 
@@ -204,6 +220,10 @@ export function agentPickerButtonOrder(entry: AgentPickerEntry): AgentPickerSurf
 export { type AgentPickerSetup } from './agent-launch-picker-search'
 
 export { agentPickerEffectiveChoices } from './agent-launch-picker-effective-choices'
+export {
+  codexChatPickDefaults,
+  codexLiveSwitchDefaults
+} from './agent-launch-picker-codex-defaults'
 
 export { agentPickerSessionOptions } from '../choices/agent-launch-choices'
 
