@@ -242,7 +242,9 @@ it('dismisses a stuck agent from the right-click menu of its line', async () => 
     </TooltipProvider>
   )
   fireEvent.contextMenu(document.querySelector('[data-workspace-agent-row]')!)
-  fireEvent.click(await screen.findByRole('menuitem', { name: 'Dismiss agent' }))
+  const item = await screen.findByRole('menuitem', { name: 'Dismiss agent' })
+  fireEvent.pointerDown(item, { button: 0 })
+  fireEvent.click(item)
   await waitFor(() => expect(agentLines()).toEqual([]))
 })
 
