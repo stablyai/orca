@@ -1,11 +1,20 @@
 // Gives the bundled Bun AOT runtime Orca's own app identity, so launchd can run the terminal daemon on it.
-const { chmodSync, cpSync, existsSync, mkdirSync, renameSync, symlinkSync } = require('node:fs')
+const {
+  chmodSync,
+  cpSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  renameSync,
+  symlinkSync,
+  writeFileSync
+} = require('node:fs')
 const { spawnSync } = require('node:child_process')
 const { basename, dirname, join, relative } = require('node:path')
 const { bunAotSqliteLibraryPath } = require('../../../bundled-bun-aot-runtime.cjs')
 const {
   assertMacExecutableUuid,
-  giveMacExecutableUniqueUuid
+  rewriteMachOUuids
 } = require('../../desktop-distribution/macos/macos-executable-uuid.cjs')
 const {
   MAC_TERMINAL_HOST_NAME,
@@ -34,6 +43,42 @@ function macBunAotHostPaths(runtimePath) {
     icon: join(contents, 'Resources', 'icon.icns'),
     terminalHostBin: join(contents, 'Resources', 'daemon', 'bin', 'orca-terminal-host')
   }
+}
+
+const BUN_AOT_MAGIC = Buffer.from('BUNAOT01')
+/** The compiled code's header is the magic, an 8-byte hash, then the LC_UUID of the Bun it belongs to. */
+const BUN_AOT_UUID_OFFSET = 16
+
+/** Bun refuses compiled code whose header names another LC_UUID, so both change together. */
+function rewriteBunAotUuid(buffer, appId, uuidName) {
+  const [{ before, after }] = rewriteMachOUuids(buffer, appId, uuidName)
+  const uuidBytes = (uuid) => Buffer.from(uuid.replaceAll('-', ''), 'hex')
+  const slots = []
+  for (
+    let at = buffer.indexOf(BUN_AOT_MAGIC);
+    at !== -1;
+    at = buffer.indexOf(BUN_AOT_MAGIC, at + 1)
+  ) {
+    const slot = at + BUN_AOT_UUID_OFFSET
+    if (buffer.subarray(slot, slot + 16).equals(uuidBytes(before))) {
+      slots.push(slot)
+    }
+  }
+  if (slots.length !== 1) {
+    throw new Error(
+      `[macos-bun-aot-host] expected one compiled-code header naming ${before}, found ${slots.length}`
+    )
+  }
+  uuidBytes(after).copy(buffer, slots[0])
+  return { before, after }
+}
+
+/** Leaves the signature invalid; the bundle is signed next. */
+function giveBunAotExecutableUuid(executable, appId, uuidName) {
+  const buffer = readFileSync(executable)
+  const { before, after } = rewriteBunAotUuid(buffer, appId, uuidName)
+  writeFileSync(executable, buffer)
+  console.log(`[macos-bun-aot-host] UUID ${before} -> ${after}`)
 }
 
 function readMinimumOs(executable) {
@@ -68,11 +113,7 @@ async function buildMacBunAotHost({
   }
   const appInfo = readPlist(join(appPath, 'Contents', 'Info.plist'))
   // Terminals' responsible process is this executable, so it needs the app's Local Network UUID (#21988).
-  giveMacExecutableUniqueUuid(
-    paths.executable,
-    appInfo.CFBundleIdentifier,
-    basename(appPath, '.app')
-  )
+  giveBunAotExecutableUuid(paths.executable, appInfo.CFBundleIdentifier, basename(appPath, '.app'))
   writePlist(
     paths.infoPlist,
     buildMacTerminalHostInfo({
@@ -146,4 +187,9 @@ function verifyMacBunAotHost({ appPath, runtimePath, arch, usageDescriptions, ex
   console.log(`[macos-bun-aot-host] OK — ${paths.bundle} (${arch}, macOS ${minimumOs}+)`)
 }
 
-module.exports = { buildMacBunAotHost, macBunAotHostPaths, verifyMacBunAotHost }
+module.exports = {
+  buildMacBunAotHost,
+  macBunAotHostPaths,
+  rewriteBunAotUuid,
+  verifyMacBunAotHost
+}
