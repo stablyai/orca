@@ -55,7 +55,9 @@ function buildDevcontainerCandidate(
   for (const field of SETUP_LIFECYCLE_COMMANDS) {
     commands.push(...lifecycleCommandToShell(config[field], field, unsupportedFields))
   }
-  const setup = joinSetupScriptImportCommands(commands)
+  const isolatedCommands =
+    commands.length > 1 ? commands.map((command) => `(\n${command}\n)`) : commands
+  const setup = joinSetupScriptImportCommands(isolatedCommands)
   if (!setup) {
     return null
   }
