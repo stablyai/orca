@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { RelayOuterError } from '../../../src/shared/remote-runtime/relay/client/relay-e2ee-link'
 import { MobileEndpointSupervisor } from '../transport/connection/mobile-endpoint-supervisor'
 import {
   FakeLogicalClient,
+  FakeRelaySession,
   FakeSession,
   dependencies,
   host,
@@ -74,7 +76,7 @@ it('lists each drop once with its time, and says so when a connected phone keeps
   )
   const first = lines.findIndex((line) => line.startsWith('Recent drops'))
   expect(lines.slice(first, first + 5)).toEqual([
-    'Recent drops: 3 in the last 10 minutes, 4 in this log',
+    'Recent drops: 3 in the last 10 minutes, 4 in this log (Relay: only while the app was open)',
     '- 2026-01-02T03:00:10.000Z relay relay-session-failed 4408',
     '- 2026-01-02T03:17:00.000Z relay liveness-timeout',
     '- 2026-01-02T03:17:20.000Z relay relay-session-failed 1006',
@@ -118,4 +120,36 @@ it('lists a Wi-Fi drop right after the phone switched over from Relay', async ()
   }
   log.push(entry(30, { code: 'socket-closed', path: 'lan' }))
   expect(summary(log, START + 31_000)).toContain('- 2026-01-02T03:00:30.000Z lan socket-closed')
+})
+
+it.each([
+  ['open', true, 1],
+  ['in the background', false, 0]
+])('counts a Relay close while the app is %s as the report says', async (_name, open, drops) => {
+  const logical = new FakeLogicalClient('disconnected', 'relay')
+  const log: ConnectionLogEntry[] = []
+  const supervisor = new MobileEndpointSupervisor(
+    logical,
+    host.id,
+    relay,
+    dependencies({
+      onLog: (logged) => log.push(logged),
+      openRelay: () => new FakeRelaySession('connected', new RelayOuterError(1006)),
+      directUnavailable: true
+    })
+  )
+  await supervisor.start()
+  try {
+    await vi.advanceTimersByTimeAsync(0)
+    expect(log.map(({ code }) => code)).toContain('relay-connected')
+    supervisor.setForeground(open)
+    await vi.advanceTimersByTimeAsync(5_000)
+    logical.publishState('disconnected')
+    await vi.advanceTimersByTimeAsync(0)
+  } finally {
+    supervisor.stop()
+  }
+  expect(summary(log, Date.now())).toContain(
+    `Recent drops: ${drops} in the last 10 minutes, ${drops} in this log (Relay: only while the app was open)`
+  )
 })
