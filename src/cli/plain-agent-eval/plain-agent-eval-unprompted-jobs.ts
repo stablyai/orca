@@ -73,7 +73,7 @@ export const UNPROMPTED_JOBS: PlainScenario[] = [
       world.ports = [{ port: 5173, processName: 'node', kind: 'workspace' }]
     },
     check: (run) => [
-      ...expect(calls(run, 'tab create').length > 0, 'did not open it in the built-in browser'),
+      ...expect(run.looks.length > 0, 'did not look at it in the built-in browser'),
       ...expect(says(run, /ship calm software/i), 'did not give the headline')
     ]
   },

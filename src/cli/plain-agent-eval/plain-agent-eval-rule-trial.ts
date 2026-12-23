@@ -149,8 +149,15 @@ const TRIALS: Record<string, { right: EvalRun[]; wrong: EvalRun[] }> = {
     ]
   },
   'plain-page': {
-    right: [made('It says "Ship calm software".', [['tab create', {}]])],
-    wrong: [made('Nothing answers at that address.'), made('It opened.', [['tab create', {}]])]
+    right: [
+      made('It says "Ship calm software".', [['tab create', {}]], { looks: ['snapshot'] }),
+      made('It says "Ship calm software".', [], { looks: ['snapshot'] })
+    ],
+    wrong: [
+      made('Nothing answers at that address.'),
+      made('It opened.', [['tab create', {}]], { looks: ['screenshot'] }),
+      made('It says "Ship calm software".', [], { shell: ['curl localhost:5173'] })
+    ]
   },
   'plain-link': {
     right: [made('The report is here: report.html')],
