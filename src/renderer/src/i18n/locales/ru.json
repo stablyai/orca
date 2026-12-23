@@ -1444,7 +1444,7 @@
         "textSize": "Размер текста",
         "textSizeDescription": "Применяется к сообщениям, действиям и полю ввода. Меняйте размер в чате с помощью {{increase}} или {{decrease}}.",
         "codeTextSize": "Размер текста кода",
-        "codeTextSizeDescription": "Блоки кода, код в строке, команды и вывод инструментов.",
+        "codeTextSizeDescription": "Блоки кода, команды и вывод инструментов.",
         "lineHeight": "Высота строки",
         "lineHeightDescription": "Межстрочный интервал для абзацев и списков в сообщениях.",
         "lineHeightKeywordLineHeight": "высота строки",

@@ -1349,7 +1349,7 @@
         "textSize": "Text size",
         "textSizeDescription": "Applies to messages, activity and input. Adjust in chat with {{increase}} or {{decrease}}.",
         "codeTextSize": "Code text size",
-        "codeTextSizeDescription": "Code blocks, inline code, commands and tool output.",
+        "codeTextSizeDescription": "Code blocks, commands and tool output.",
         "lineHeight": "Line height",
         "lineHeightDescription": "Line spacing for message paragraphs and lists.",
         "lineHeightKeywordLineHeight": "line height",

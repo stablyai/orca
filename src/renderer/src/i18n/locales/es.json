@@ -251,7 +251,7 @@
         "textSize": "Tamaño del texto",
         "textSizeDescription": "Se aplica a los mensajes, la actividad y la entrada. Ajústalo en el chat con {{increase}} o {{decrease}}.",
         "codeTextSize": "Tamaño del texto del código",
-        "codeTextSizeDescription": "Bloques de código, código en línea, comandos y salida de herramientas.",
+        "codeTextSizeDescription": "Bloques de código, comandos y salida de herramientas.",
         "lineHeight": "Altura de línea",
         "lineHeightDescription": "Interlineado para párrafos y listas de mensajes.",
         "lineHeightKeywordLineHeight": "altura de línea",

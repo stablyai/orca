@@ -251,7 +251,7 @@
         "textSize": "텍스트 크기",
         "textSizeDescription": "메시지, 활동 및 입력에 적용됩니다. 채팅에서 {{increase}} 또는 {{decrease}}로 조절하세요.",
         "codeTextSize": "코드 텍스트 크기",
-        "codeTextSizeDescription": "코드 블록, 인라인 코드, 명령 및 도구 출력.",
+        "codeTextSizeDescription": "코드 블록, 명령 및 도구 출력.",
         "lineHeight": "줄 높이",
         "lineHeightDescription": "메시지 단락과 목록의 줄 간격입니다.",
         "lineHeightKeywordLineHeight": "줄 높이",
