@@ -22,9 +22,15 @@ export function safePluginDisplayText(schema: z.ZodString): z.ZodString {
 }
 
 /** Dotted paths of display strings in a raw manifest or catalog that Orca would have to change. */
-export function unsafePluginDisplayTextPaths(raw: unknown, path = ''): string[] {
+export function unsafePluginDisplayTextPaths(
+  raw: unknown,
+  path = '',
+  includeListKeys = true
+): string[] {
   if (Array.isArray(raw)) {
-    return raw.flatMap((item, index) => unsafePluginDisplayTextPaths(item, `${path}[${index}]`))
+    return raw.flatMap((item, index) =>
+      unsafePluginDisplayTextPaths(item, `${path}[${index}]`, includeListKeys)
+    )
   }
   if (typeof raw !== 'object' || raw === null) {
     return []
@@ -34,14 +40,14 @@ export function unsafePluginDisplayTextPaths(raw: unknown, path = ''): string[] 
     if (typeof value === 'string') {
       return DISPLAY_TEXT_KEYS.has(key) && sanitizePluginDisplayText(value) !== value ? [at] : []
     }
-    if (Array.isArray(value) && DISPLAY_TEXT_LIST_KEYS.has(key)) {
+    if (includeListKeys && Array.isArray(value) && DISPLAY_TEXT_LIST_KEYS.has(key)) {
       return value.flatMap((item, index) =>
         typeof item === 'string' && sanitizePluginDisplayText(item) !== item
           ? [`${at}[${index}]`]
           : []
       )
     }
-    return unsafePluginDisplayTextPaths(value, at)
+    return unsafePluginDisplayTextPaths(value, at, includeListKeys)
   })
 }
 

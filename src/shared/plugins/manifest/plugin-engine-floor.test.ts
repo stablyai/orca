@@ -174,6 +174,18 @@ describe('manifest and catalog keywords', () => {
       error: expect.stringMatching(/keywords.*1\.4\.322/)
     })
     expect(
+      parsePluginManifest({
+        manifestVersion: 1,
+        pluginApi: 1,
+        id: 'legacy',
+        publisher: 'samples',
+        name: 'Legacy',
+        version: '1.0.0',
+        engines: { orca: '>=1.4.160' },
+        keywords: ['legacy\nmetadata']
+      })
+    ).toMatchObject({ ok: true })
+    expect(
       parseHostPluginManifest({
         manifestVersion: 1,
         pluginApi: 1,

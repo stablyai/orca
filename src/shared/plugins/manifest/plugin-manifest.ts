@@ -294,7 +294,7 @@ export function parsePluginManifest(raw: unknown): PluginManifestParseResult {
     return parsed
   }
   // Why only here: hosts strip these characters so installed plugins keep loading.
-  const unsafe = unsafePluginDisplayTextPaths(raw)
+  const unsafe = unsafePluginDisplayTextPaths(raw, '', parsed.manifest.manifestVersion === 2)
   if (unsafe.length > 0) {
     return {
       ok: false,
