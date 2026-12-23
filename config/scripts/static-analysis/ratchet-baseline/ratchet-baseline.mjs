@@ -115,6 +115,10 @@ export function runEntryRatchet(ratchet, root, arg) {
   }
   for (const entry of added) {
     console.error(`::error::New ${ratchet.name} entry not allowed: ${entry}`)
+    // Why: a bare key or path does not say what is wrong with it; a ratchet may know.
+    if (ratchet.explain) {
+      console.error(`        ${ratchet.explain(entry, root)}`)
+    }
   }
   if (added.length > 0) {
     console.error(`\n${ratchet.fix.join('\n')}`)
