@@ -17,6 +17,7 @@ import { errorMessage } from '../../../../../shared/errors/error-message'
 import { callRuntimeResult } from '../../runtime/client/web-runtime-calls'
 import { withTimeout } from '../../../../../shared/concurrency/promise-timeout-fallback'
 import { pairedDictationFinishTimeoutMs } from '../../../../../shared/speech/dictation/dictation-finish-deadlines'
+import { MAX_DICTATION_CLEANUP_TIMEOUT_SECONDS } from '../../../../../shared/speech/dictation/dictation-cleanup'
 
 const MAX_CHUNK_SAMPLES = MAX_DICTATION_AUDIO_CHUNK_BYTES / PCM_BYTES_PER_SAMPLE
 // A slow link can leave a backlog of chunks behind Stop; past this, keep the text so far instead.
@@ -222,8 +223,14 @@ export function createWebSpeechApi(): Pick<
         }
         const { text } = await callRuntimeResult<{ text: string }>(
           'speech.dictation.finish',
-          { dictationId: dictation.dictationId },
-          pairedDictationFinishTimeoutMs(dictation.sentAudioSeconds)
+          {
+            dictationId: dictation.dictationId,
+            cleanupWaitSeconds: MAX_DICTATION_CLEANUP_TIMEOUT_SECONDS
+          },
+          pairedDictationFinishTimeoutMs(
+            dictation.sentAudioSeconds,
+            MAX_DICTATION_CLEANUP_TIMEOUT_SECONDS
+          )
         )
         if (typeof text === 'string') {
           emit(finalListeners, { sessionId, text })

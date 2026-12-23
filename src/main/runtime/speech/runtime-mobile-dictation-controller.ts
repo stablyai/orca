@@ -14,7 +14,14 @@ import {
 } from './mobile-dictation-chunk-order'
 import type { RuntimeStore } from '../construction/runtime-store-contract'
 import { hostDictationTerms } from './runtime-dictation-terms'
-import { dictationTextSettingsFor } from '../../../shared/speech/dictation/dictation-cleanup'
+import {
+  dictationCleanupTimeoutSeconds,
+  dictationTextSettingsFor
+} from '../../../shared/speech/dictation/dictation-cleanup'
+import {
+  pairedCleanupBudgetSeconds,
+  pairedDictationFinishTimeoutMs
+} from '../../../shared/speech/dictation/dictation-finish-deadlines'
 import type { DictationTerm } from '../../../shared/speech/dictation/dictation-dictionary'
 import { cleanUpDictatedText } from '../../speech/dictation-cleanup-service'
 import type { CommitMessageAgentEnvironmentResolvers } from '../../text-generation/execution/commit-message-agent-environment'
@@ -38,6 +45,8 @@ type MobileDictationSession = {
   chunkOrder: MobileDictationChunkOrder
   // Cloud audio past the upload cap is dropped, so the client should stop and insert what was kept.
   audioLimitReached: boolean
+  /** Audio fed so far, so an older client's finish deadline can be recomputed. */
+  audioSeconds: number
   abandonTimer?: ReturnType<typeof setTimeout>
 }
 
@@ -113,7 +122,8 @@ export class RuntimeMobileDictationController {
       reportedRevision: 0,
       reportedAt: 0,
       chunkOrder: new MobileDictationChunkOrder(),
-      audioLimitReached: false
+      audioLimitReached: false,
+      audioSeconds: 0
     }
     this.sessions.set(clientId, session)
     try {
@@ -180,9 +190,10 @@ export class RuntimeMobileDictationController {
 
   /** `agentEnv`: what AI cleanup runs the user's agent with, when it's on. */
   async finish(
-    params: { dictationId: string; clientId?: string },
+    params: { dictationId: string; clientId?: string; cleanupWaitSeconds?: number },
     agentEnv?: CommitMessageAgentEnvironmentResolvers
   ): Promise<{ dictationId: string; text: string }> {
+    const finishStartedAt = Date.now()
     const session = this.requireOwnedSession(params)
     for (const chunk of session.chunkOrder.drain()) {
       this.feedChunk(session, chunk)
@@ -194,8 +205,23 @@ export class RuntimeMobileDictationController {
     const heard = session.transcript.snapshot().text
     // The phone waits out cleanup inside its finish deadline; on any failure it gets the words as heard.
     const store = this.requireStore()
+    const configuredSeconds = dictationCleanupTimeoutSeconds(store.getSettings().voice)
+    const clientWait = params.cleanupWaitSeconds
+    const budgetSeconds =
+      typeof clientWait === 'number' && Number.isFinite(clientWait)
+        ? Math.min(configuredSeconds, Math.max(0, Math.floor(clientWait)))
+        : Math.min(
+            configuredSeconds,
+            pairedCleanupBudgetSeconds(
+              pairedDictationFinishTimeoutMs(session.audioSeconds),
+              Date.now() - finishStartedAt
+            )
+          )
+    if (budgetSeconds < 1) {
+      return { dictationId: params.dictationId, text: heard }
+    }
     const cleaned = await cleanUpDictatedText(
-      { text: heard, terms: session.terms },
+      { text: heard, terms: session.terms, timeoutSeconds: budgetSeconds },
       { getSettings: () => store.getSettings(), getAgentEnvResolvers: () => agentEnv }
     )
     return {
@@ -227,6 +253,9 @@ export class RuntimeMobileDictationController {
     const samples = new Float32Array(Math.floor(pcm.length / 2))
     for (let i = 0; i < samples.length; i += 1) {
       samples[i] = pcm.readInt16LE(i * 2) / 32768
+    }
+    if (chunk.sampleRate > 0) {
+      session.audioSeconds += samples.length / chunk.sampleRate
     }
     const speech = getSpeechSttService(this.requireStore())
     if (speech.feedAudio(samples, chunk.sampleRate, session.owner)) {

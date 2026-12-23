@@ -146,6 +146,8 @@ export type VoiceSettings = {
   aiCleanupInstructions?: string
   /** Said to take back what came just before it; only AI cleanup acts on it. Absent = "scratch that". */
   dictationCorrectionWord?: string
+  /** Seconds AI cleanup may run before the text lands as heard. Absent = 10. Clamped to 1–60. */
+  aiCleanupTimeoutSeconds?: number
 }
 
 /** Where a dictation goes: an engine in the desktop's own process takes repoTerms, a host resolves worktreeId itself. */

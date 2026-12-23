@@ -58,7 +58,9 @@ export const DictationChunk = lazyZodSchema(() =>
 
 export const DictationHandle = lazyZodSchema(() =>
   z.object({
-    dictationId: requiredString('Missing dictation ID')
+    dictationId: requiredString('Missing dictation ID'),
+    /** Seconds this client will wait for cleanup past the old finish deadline. Older clients omit it. */
+    cleanupWaitSeconds: z.number().finite().nonnegative().optional()
   })
 )
 

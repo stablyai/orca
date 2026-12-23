@@ -3,7 +3,7 @@ import { mkdir } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
-  DICTATION_CLEANUP_TIMEOUT_MS,
+  dictationCleanupTimeoutSeconds,
   isDictationCleanupOn,
   type DictationCleanupResult
 } from '../../shared/speech/dictation/dictation-cleanup'
@@ -36,7 +36,13 @@ const cleanupFolder = (): string => join(tmpdir(), 'orca-dictation-cleanup')
 
 /** Runs the user's agent on dictated text, on this computer, in an empty folder of its own. */
 export async function cleanUpDictatedText(
-  input: { text: string; terms: readonly DictationTerm[]; requestId?: string },
+  input: {
+    text: string
+    terms: readonly DictationTerm[]
+    requestId?: string
+    /** Caps this run below the saved setting, for a paired client that cannot wait the full setting. */
+    timeoutSeconds?: number
+  },
   deps: DictationCleanupDeps
 ): Promise<DictationCleanupResult> {
   const settings = deps.getSettings()
@@ -45,7 +51,12 @@ export async function cleanUpDictatedText(
   }
   const startedAt = Date.now()
   const stop = Promise.withResolvers<'timed-out' | 'canceled'>()
-  const timer = setTimeout(() => stop.resolve('timed-out'), DICTATION_CLEANUP_TIMEOUT_MS)
+  const configuredSeconds = dictationCleanupTimeoutSeconds(settings.voice)
+  const timeoutSeconds =
+    input.timeoutSeconds === undefined
+      ? configuredSeconds
+      : Math.min(configuredSeconds, Math.max(0, input.timeoutSeconds))
+  const timer = setTimeout(() => stop.resolve('timed-out'), timeoutSeconds * 1000)
   if (input.requestId) {
     skipsByRequest.set(input.requestId, () => stop.resolve('canceled'))
   }

@@ -26270,7 +26270,10 @@
           "agentDescription": "Runs on this computer. A small, fast model keeps the wait short.",
           "correctionWord": "Correction word",
           "correctionWordDescription": "Say it to take back what you just said: “at four, {{word}}, at five”.",
-          "correctionWordOff": "None"
+          "correctionWordOff": "None",
+          "timeout": "Timeout",
+          "timeoutDescription": "Seconds cleanup may run, from {{min}} to {{max}}. After that the text is inserted as heard.",
+          "timeoutUnit": "seconds"
         },
         "localOnlyNotice": "Dictate in any pane on this computer. {{host}} keeps its own settings."
       },
