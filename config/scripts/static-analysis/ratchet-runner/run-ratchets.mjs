@@ -1,9 +1,10 @@
-import { spawn } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
 import { readdirSync } from 'node:fs'
 import { availableParallelism } from 'node:os'
 import path from 'node:path'
 import process from 'node:process'
 import { pathToFileURL } from 'node:url'
+import { resolvePinnedBunExecutable } from '../../tool-invocation/pinned-bun-executable.mjs'
 
 // Discover CI ratchets by filename; local lint keeps its separate explicit check list.
 const RATCHET_SCRIPT = /^check-.+-ratchets?\.mjs$/
@@ -38,15 +39,48 @@ const MAIN_BLOCKING_RUNNER = path.join(
   'ratchet-runner',
   'run-main-blocking-ratchets.mjs'
 )
-const HEAVY_RATCHETS = new Set(['check-react-compiler-compat-ratchet.mjs'])
+const HEAVY_RATCHETS = new Set([
+  'check-react-compiler-compat-ratchet.mjs',
+  'check-mobile-react-compiler-hazard-ratchet.mjs',
+  'check-legacy-relay-fence-ratchet.mjs'
+])
+const BUN_PREFERRED_RATCHETS = new Set([
+  path.basename(MAIN_BLOCKING_RUNNER),
+  'check-mobile-react-compiler-hazard-ratchet.mjs',
+  'check-legacy-relay-fence-ratchet.mjs',
+  'check-bot-card-field-reader-ratchet.mjs',
+  'check-layout-writer-ratchets.mjs'
+])
 
-function runRatchet(scriptsDir, name, root) {
+function resolveBunRuntime(root) {
+  if (process.env.ORCA_MAIN_BLOCKING_RATCHET_RUNTIME === 'bun') {
+    return 'bun'
+  }
+  return resolvePinnedBunExecutable(
+    root,
+    ({ program, args, cwd, env, timeoutMs, maxOutputBytes }) => {
+      const res = spawnSync(program, args, {
+        cwd,
+        env,
+        timeout: timeoutMs,
+        maxBuffer: maxOutputBytes,
+        encoding: 'utf8'
+      })
+      return {
+        code: res.status ?? 1,
+        signal: res.signal,
+        timedOut: res.error?.code === 'ETIMEDOUT',
+        stdout: res.stdout ?? ''
+      }
+    }
+  )
+}
+
+function runRatchet(scriptsDir, name, root, bunRuntime) {
   return new Promise((resolve) => {
     let output = ''
     const runtime =
-      name === MAIN_BLOCKING_RUNNER && process.env.ORCA_MAIN_BLOCKING_RATCHET_RUNTIME === 'bun'
-        ? 'bun'
-        : process.execPath
+      bunRuntime && BUN_PREFERRED_RATCHETS.has(path.basename(name)) ? bunRuntime : process.execPath
     const child = spawn(runtime, [path.join(scriptsDir, name)], { cwd: root })
     child.stdout.on('data', (chunk) => (output += chunk))
     child.stderr.on('data', (chunk) => (output += chunk))
@@ -59,6 +93,7 @@ function runRatchet(scriptsDir, name, root) {
 
 async function main(root) {
   const scriptsDir = path.join(root, 'config', 'scripts')
+  const bunRuntime = resolveBunRuntime(root)
   const discovered = listRatchetScripts(scriptsDir).filter(
     (name) => !MAIN_BLOCKING_RATCHETS.has(path.basename(name))
   )
@@ -72,7 +107,7 @@ async function main(root) {
   await Promise.all(
     Array.from({ length: Math.max(2, availableParallelism()) }, async () => {
       while (pending.length > 0) {
-        const result = await runRatchet(scriptsDir, pending.shift(), root)
+        const result = await runRatchet(scriptsDir, pending.shift(), root, bunRuntime)
         // Whole per-script blocks, so concurrent ratchets never interleave their lines.
         process.stdout.write(`\n▶ ${result.name}\n${result.output}`)
         if (!result.ok) {

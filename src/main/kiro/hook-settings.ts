@@ -2,6 +2,7 @@ import { join, posix as pathPosix } from 'node:path'
 import { resolveKiroHomeDir } from '../../shared/agent-launch/environment/kiro-home'
 import {
   createManagedCommandMatcher,
+  hasNonEmptySiblingArgs,
   hookDefinitionHasManagedCommand,
   removeManagedCommands
 } from '../agent-hooks/installation/commands/managed-hook-command-matching'
@@ -128,7 +129,10 @@ export function kiroListHookRunsManagedCommand(
 ): boolean {
   const action = isPlainObject(entry) ? entry.action : undefined
   return (
-    isPlainObject(action) && typeof action.command === 'string' && isManagedCommand(action.command)
+    isPlainObject(action) &&
+    !hasNonEmptySiblingArgs(action) &&
+    typeof action.command === 'string' &&
+    isManagedCommand(action.command)
   )
 }
 

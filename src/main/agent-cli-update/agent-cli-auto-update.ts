@@ -1,23 +1,18 @@
-import { basename } from 'node:path'
-import { supportsAgentCliAutoUpdate } from '../runtime/host-runtime-capabilities'
+import { createAgentCliSchedule } from './agent-cli-schedule'
+import { ReceiptHistory } from './agent-cli-receipt-history'
+import { agentCliAutoUpdateOffer, cachedTarget } from './agent-cli-auto-update-offer'
+import { allowed, consentWrite } from './agent-cli-consent'
 import type { AutoRunRequest } from '../../shared/rpc-contract/host-management/agent-cli-update-params'
 import type { RuntimeStore } from '../runtime/construction/runtime-store-contract'
 import {
-  resolveAgentCliUpdateMode,
+  effectiveAgentCliUpdateMode,
   type AgentCliAutoUpdateState
 } from '../../shared/updater/agent-cli-update-mode'
 import {
-  getActivePolicyRefreshState,
-  getActiveTeamCapabilities,
-  isActiveManagedAuthBlocked
+  getActiveAgentCliPolicy,
+  captureAgentCliPolicy
 } from '../orca-profiles/cloud-auth/active-team-capabilities'
-import { managesUpdates } from '../updater/releases/updater-release-policy'
-import { hostShellEnvironment } from '../runtime/agent-session/environment/structured-agent-shell-environment'
-import {
-  CLAUDE_MANAGED_RUNTIME,
-  claudeUpdateChannel
-} from '../claude/managed-runtime/claude-managed-runtime'
-import { findOwnAgentCli } from './agent-cli-own-install'
+import { claudeUpdateChannel } from '../claude/managed-runtime/claude-managed-runtime'
 import { isAgentCliAutoUpdateEligible } from './agent-cli-auto-update-admission'
 import {
   type Receipt,
@@ -32,117 +27,85 @@ import {
   reconcileAgentCliAutoUpdateAttempts
 } from './agent-cli-auto-update-attempts'
 import { runAgentCliUpdate } from './agent-cli-update-service'
+import { notifyAgentCliUpdateFinished as announce } from './agent-cli-update-events'
 
-function allowed(): boolean {
-  return (
-    supportsAgentCliAutoUpdate() &&
-    getActivePolicyRefreshState() !== 'member' &&
-    !isActiveManagedAuthBlocked() &&
-    !managesUpdates(getActiveTeamCapabilities()?.teamPolicy)
-  )
-}
-
-function cachedTarget() {
-  const pin = CLAUDE_MANAGED_RUNTIME.pinWithFreshness?.()
-  return pin?.fresh === true ? pin.value?.version : undefined
-}
+type Fence = ReturnType<typeof captureAgentCliPolicy>
 
 export function createAgentCliAutoUpdate(
-  store: Pick<RuntimeStore, 'getSettings' | 'updateSettingsAndFlush'>,
+  store: Pick<RuntimeStore, 'getSettings' | 'onSettingsChanged'>,
   busy: () => boolean,
   notify: (state: AgentCliAutoUpdateState) => void
 ) {
   let controller: AbortController | undefined
-  let localController: AbortController | undefined
+  const history = new ReceiptHistory()
+  let started = false
   let recovery: Promise<void> | undefined
-  const automatic = () => resolveAgentCliUpdateMode(store.getSettings()) === 'auto' && allowed()
-  const implicit = (settings: ReturnType<RuntimeStore['getSettings']>) =>
-    resolveAgentCliUpdateMode(settings) === 'remind' &&
-    settings.agentCliUpdateMode === undefined &&
-    !settings.agentCliAutoUpdatePromptSeen
+  let disposed = false
+  const automatic = (fence: Fence) =>
+    !disposed &&
+    history.current() &&
+    !consentWrite(store) &&
+    effectiveAgentCliUpdateMode(store.getSettings(), getActiveAgentCliPolicy()) === 'auto' &&
+    allowed(fence)
+  const queued = () => (started ? undefined : controller)
+  const schedule = createAgentCliSchedule(store, automatic, busy, evaluate, queued, notify, recover)
 
-  async function offer(remote = false) {
-    const targetVersion = cachedTarget()
-    const settings = store.getSettings()
-    const cli = targetVersion && (await findOwnAgentCli('claude', settings))
-    if (!cli || !targetVersion) {
-      return
-    }
-    const candidate = {
-      remote,
-      agent: 'claude',
-      settings,
-      release: { fresh: true, value: targetVersion },
-      userEnv: await hostShellEnvironment()
-    }
-    const installedVersion = basename(cli.realPath)
-    return (await isAgentCliAutoUpdateEligible({ ...candidate, cli, installedVersion }))
-      ? { candidate, cli, targetVersion }
-      : undefined
-  }
-
-  async function claimPrompt() {
-    let claimed = false
-    const offerNow = implicit(store.getSettings()) && allowed() ? await offer() : undefined
-    if (offerNow) {
-      await store.updateSettingsAndFlush?.(
-        { agentCliAutoUpdatePromptSeen: true },
-        {
-          notifyListeners: true,
-          shouldUpdate: (current) => {
-            claimed =
-              current === offerNow.candidate.settings &&
-              implicit(current) &&
-              allowed() &&
-              cachedTarget() === offerNow.targetVersion
-            return claimed
-          }
-        }
-      )
-    }
-    return { claimed }
-  }
-
-  // Host-admin scope authorizes remote requests independently of the host desktop mode.
-  async function autoPlan() {
-    if (!allowed() || busy()) {
+  async function autoPlan(fence = captureAgentCliPolicy()) {
+    const valid = () => !disposed && automatic(fence) && !busy()
+    if (!valid()) {
       return null
     }
     if (!cachedTarget()) {
       const { latestAgentCliReleaseWithFreshness } = await import('./agent-cli-latest-release')
+      if (!valid()) {
+        return null
+      }
       await latestAgentCliReleaseWithFreshness({ kind: 'claude' })
     }
-    const eligible = allowed() && !busy() && (await offer(true))
-    return eligible ? { agent: 'claude', targetVersion: eligible.targetVersion } : null
+    const eligible = valid() && (await agentCliAutoUpdateOffer(store.getSettings(), true))
+    return eligible &&
+      valid() &&
+      eligible.settings === store.getSettings() &&
+      cachedTarget() === eligible.targetVersion
+      ? { agent: 'claude', targetVersion: eligible.targetVersion }
+      : null
   }
 
   const flights = new Map<string, { request: AutoRunRequest; result: Promise<Receipt> }>()
-  async function autoRun(request: AutoRunRequest): Promise<Receipt> {
+  async function autoRun(
+    request: AutoRunRequest,
+    fence = captureAgentCliPolicy()
+  ): Promise<Receipt> {
     const flight = flights.get(request.requestId)
     if (flight) {
       checkRequest(flight.request, request)
       return flight.result
     }
-    const result = execute(request).finally(() => flights.delete(request.requestId))
+    const result = execute(request, fence).finally(() => flights.delete(request.requestId))
     flights.set(request.requestId, { request, result })
     return result
   }
 
-  async function execute(request: AutoRunRequest): Promise<Receipt> {
+  async function execute(request: AutoRunRequest, fence: Fence): Promise<Receipt> {
     const collision = !!controller
     controller ??= new AbortController()
     try {
       await recover()
-      const retained = await readReceipt(request.requestId, true)
+      const retained = await readReceipt(request.requestId, !collision, history.root)
       if (retained) {
         checkRequest(retained, request)
         return retained
       }
       const row: Receipt = { ...request, retryUsed: false, outcome: 'deferred' }
-      const terminal = collision ? row : await evaluate(row)
+      const terminal = collision ? row : await evaluate(fence, row)
+      if (terminal && (terminal.outcome === 'failed' || terminal.outcome === 'succeeded')) {
+        return terminal
+      }
       return await saveReceipt(
         terminal ?? { ...row, outcome: 'deferred' },
-        row.outcome === 'pending' && !terminal
+        row.outcome === 'pending' && !terminal,
+        undefined,
+        history
       )
     } finally {
       if (!collision) {
@@ -152,40 +115,43 @@ export function createAgentCliAutoUpdate(
   }
 
   function recover() {
-    recovery ??= reconcileAgentCliAutoUpdateAttempts().catch((error) => {
+    recovery ??= reconcileAgentCliAutoUpdateAttempts(history).catch((error) => {
       recovery = undefined
       throw error
     })
-    return recovery
+    return history.resume?.() ?? recovery
   }
 
-  async function evaluate(row?: Receipt): Promise<Receipt | undefined> {
+  async function evaluate(fence: Fence, row?: Receipt): Promise<Receipt | undefined> {
     const changed = row ? undefined : notify
-    const authorized = row ? allowed : automatic
-    if (!row && (!automatic() || controller)) {
+    const authorized = () => !disposed && automatic(fence)
+    if (!row && (!authorized() || controller)) {
       return
     }
-    if (!controller) {
-      controller = new AbortController()
-      localController = controller
-    }
+    controller ??= new AbortController()
     const { signal } = controller
     try {
       await recover()
       if (signal.aborted || busy() || !authorized() || (row && row.agent !== 'claude')) {
         return
       }
-      const eligible = await offer(!!row)
-      if (!eligible || (row && row.targetVersion !== eligible.targetVersion)) {
+      const eligible = await agentCliAutoUpdateOffer(store.getSettings(), !!row)
+      if (
+        !eligible ||
+        signal.aborted ||
+        !authorized() ||
+        (row && row.targetVersion !== eligible.targetVersion)
+      ) {
         return
       }
       const { candidate, cli, targetVersion } = eligible
-      const install = { program: cli.program, channel: await claudeUpdateChannel(cli.env) }
+      const channel = await claudeUpdateChannel(cli.env)
+      const install = { root: history.root, program: cli.program, channel }
       const valid = () =>
         !signal.aborted &&
         authorized() &&
         !busy() &&
-        store.getSettings() === candidate.settings &&
+        store.getSettings() === eligible.settings &&
         cachedTarget() === targetVersion
       const attempt = {
         outcome: 'pending' as const,
@@ -204,18 +170,22 @@ export function createAgentCliAutoUpdate(
       if (!canRecordAgentCliAttempt(previous, attempt, retryAt)) {
         return row?.retryOfRequestId ? { ...row, outcome: 'manual' as const } : undefined
       }
-      if (row) {
+      row ??= history.scheduled(targetVersion)
+      if (row.outcome === 'deferred') {
         row.installKey = installKey(install)
         row.attemptedAt = attempt.attemptedAt
         row.outcome = 'pending'
-        const accepted = await saveReceipt(row, false, retryAt)
+        const accepted = await saveReceipt(row, false, retryAt, history)
         if (accepted.outcome !== 'pending') {
           return accepted
         }
       }
+      if (!valid()) {
+        return
+      }
       let reserved = false
-      let started = false
-      const result = await runAgentCliUpdate('claude', candidate.settings, {
+      const result = await runAgentCliUpdate('claude', eligible.settings, {
+        valid,
         cli,
         targetVersion,
         signal,
@@ -247,37 +217,61 @@ export function createAgentCliAutoUpdate(
         const detail =
           !result.ok && result.output === "Couldn't verify update" ? result.output : 'Update failed'
         const update = { agent: 'claude' as const, targetVersion }
-        changed?.(
-          result.ok ? { ...update, status: 'succeeded' } : { ...update, status: 'failed', detail }
-        )
-        if (!(await recordAgentCliAutoUpdateAttempt(install, { ...attempt, outcome }))) {
-          throw new Error('CLI attempt write failed')
+        let recorded = false
+        const terminal: Receipt = { ...row, outcome }
+        const code = detail === 'Update failed' ? 'install' : 'verification'
+        const failure = result.ok ? undefined : code
+        const info = { previousVersion: eligible.installedVersion, failure } as const
+        await history.persist(async () => {
+          recorded ||= await recordAgentCliAutoUpdateAttempt(install, { ...attempt, outcome })
+          return recorded && saveReceipt(terminal, false, undefined, history, info)
+        })
+        if (!disposed && allowed(fence)) {
+          changed?.(
+            result.ok ? { ...update, status: 'succeeded' } : { ...update, status: 'failed', detail }
+          )
         }
-        return row && { ...row, outcome }
+        return terminal
       }
     } catch (error) {
-      if (row) {
+      if (!changed) {
         throw error
+      }
+      if (started && !disposed) {
+        changed({ agent: 'claude', status: 'idle' })
       }
       if (!signal.aborted) {
         console.warn('[agent-cli-update] Automatic update deferred', error)
       }
     } finally {
-      if (!row) {
-        controller = undefined
-        localController = undefined
+      try {
+        if (changed && !started && row?.outcome === 'pending') {
+          // A check asked while it held the CLI may have had no read to answer with.
+          await saveReceipt(row, false, undefined, history, 'remove').then(() => announce('claude'))
+        }
+      } finally {
+        if (changed) {
+          controller = undefined
+        }
+        started = false
       }
     }
     return undefined
   }
 
   return {
+    ...schedule,
+    installing: () => started,
+    token: () => history.snapshot?.token,
+    receipts: () => recover().then(history.read),
     autoPlan,
     autoRun,
     autoResult: async (id: string) =>
-      (await readReceipt(id, !flights.has(id)).catch(() => null)) ?? null,
-    claimPrompt,
-    evaluate: () => evaluate(),
-    cancel: () => localController?.abort()
+      (await readReceipt(id, !controller, history.root).catch(() => null)) ?? null,
+    evaluate: (fence = captureAgentCliPolicy()) => evaluate(fence),
+    dispose: () => {
+      disposed = true
+      schedule.dispose()
+    }
   }
 }

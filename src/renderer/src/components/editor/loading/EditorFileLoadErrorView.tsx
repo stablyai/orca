@@ -84,7 +84,7 @@ export function EditorFileLoadErrorView({
           <div className="font-medium text-foreground">
             {t('auto.components.editor.EditorContent.39f018b052', 'Unable to load file')}
           </div>
-          <div className="mt-1 break-words">
+          <div className="mt-1 [overflow-wrap:anywhere]">
             {formatFileLoadErrorMessage(localizeFileLoadError(message, code, t))}
           </div>
           <Button type="button" variant="outline" size="sm" className="mt-3" onClick={onRetry}>

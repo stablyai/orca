@@ -1,6 +1,6 @@
 import { getIntlLocale, translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
-import { formatCompactThousandsOrMillions } from '@/lib/compact-count-format'
+import { formatCompactThousandsAndUp } from '@/lib/compact-count-format'
 import type { AutomationUsageSummary } from '../../../../../shared/automations/history/automation-usage-summary'
 import type { AutomationRunUsage } from '../../../../../shared/automations/history/automation-run'
 
@@ -14,7 +14,7 @@ export function formatAutomationTokens(
     return '0'
   }
   if (value >= 1_000) {
-    return formatCompactThousandsOrMillions(value, 'M')
+    return formatCompactThousandsAndUp(value, 'M')
   }
   return value.toLocaleString(intlLocale)
 }

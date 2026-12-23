@@ -63,4 +63,13 @@ describe('SqlJournalReopenMarks', () => {
     await marks.mark(owed(8), async () => 8, undefined, 'close')
     expect(marks.floor()).toEqual({ epoch: 'e', sequence: 20, held: 20 })
   })
+
+  it('keeps a failed lost-conversation floor apart from a close and a restart', async () => {
+    const marks = new SqlJournalReopenMarks()
+    await expect(marks.mark(owed(30), failing, undefined, 'lost-conversation')).rejects.toThrow()
+    expect(marks.floor()).toEqual({ epoch: 'e', sequence: 0, lost: 30 })
+    await expect(marks.mark(owed(8), failing, undefined, 'close')).rejects.toThrow()
+    marks.adopt({ epoch: 'e', sequence: 20 })
+    expect(marks.floor()).toEqual({ epoch: 'e', sequence: 20, held: 8, lost: 30 })
+  })
 })

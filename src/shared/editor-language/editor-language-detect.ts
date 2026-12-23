@@ -16,7 +16,6 @@ const EXT_TO_LANGUAGE: Record<string, string> = {
   '.tsx': 'typescript',
   '.cts': 'typescript',
   '.mts': 'typescript',
-  '.ets': 'ets',
   '.js': 'javascript',
   '.jsx': 'javascript',
   '.mjs': 'javascript',
@@ -27,6 +26,7 @@ const EXT_TO_LANGUAGE: Record<string, string> = {
   '.excalidraw': 'json',
   // Dedicated jsonl coloring avoids whole-document JSON diagnostics flagging every record after the first.
   '.jsonl': 'jsonl',
+  '.ndjson': 'jsonl',
   '.env': 'dotenv',
   '.ipynb': 'notebook',
   '.md': 'markdown',
@@ -58,12 +58,12 @@ const EXT_TO_LANGUAGE: Record<string, string> = {
   '.py': 'python',
   '.pyi': 'python',
   '.smk': 'python',
-  '.j2': 'jinja',
-  '.jinja': 'jinja',
-  '.jinja2': 'jinja',
+  // Starlark (*.bazel, *.bzl, *.star) is a Python dialect.
+  '.bazel': 'python',
+  '.bzl': 'python',
+  '.star': 'python',
   '.rs': 'rust',
   '.zig': 'zig',
-  '.odin': 'odin',
   '.go': 'go',
   '.java': 'java',
   '.kt': 'kotlin',
@@ -89,6 +89,11 @@ const EXT_TO_LANGUAGE: Record<string, string> = {
   '.just': 'shell',
   '.bash': 'shell',
   '.zsh': 'shell',
+  '.zsh-theme': 'shell',
+  '.ksh': 'shell',
+  // Gentoo ebuilds and eclasses are bash scripts.
+  '.ebuild': 'shell',
+  '.eclass': 'shell',
   '.fish': 'shell',
   '.bat': 'bat',
   '.cmd': 'bat',
@@ -156,15 +161,27 @@ const FILENAME_TO_LANGUAGE: Record<string, string> = {
   GNUmakefile: 'makefile',
   Snakefile: 'python',
   Justfile: 'shell',
+  // Arch and Alpine package recipes are bash scripts without a shebang.
+  PKGBUILD: 'shell',
+  APKBUILD: 'shell',
   '.justfile': 'shell',
   'CMakeLists.txt': 'cmake',
   Fastfile: 'ruby',
   Appfile: 'ruby',
   'pubspec.lock': 'yaml',
   'Podfile.lock': 'yaml',
+  // Package files that are TOML (shown as ini, like .toml) or JSON under another name.
+  'Cargo.lock': 'ini',
+  'poetry.lock': 'ini',
+  'uv.lock': 'ini',
+  Pipfile: 'ini',
+  'Pipfile.lock': 'json',
+  'composer.lock': 'json',
+  'flake.lock': 'json',
   '.gitignore': 'ini',
   '.gitattributes': 'ini',
   '.editorconfig': 'ini',
+  '.gitmodules': 'ini',
   '.env': 'dotenv',
   '.env.local': 'dotenv',
   '.env.development': 'dotenv',
@@ -175,7 +192,9 @@ const FILENAME_TO_LANGUAGE: Record<string, string> = {
   '.bash_profile': 'shell',
   '.bash_login': 'shell',
   '.bash_logout': 'shell',
+  '.bash_aliases': 'shell',
   '.profile': 'shell',
+  '.xprofile': 'shell',
   '.zshrc': 'shell',
   '.zshenv': 'shell',
   '.zprofile': 'shell',
@@ -198,6 +217,8 @@ const SHEBANG_INTERPRETER_TO_LANGUAGE: Record<string, string> = {
   fish: 'shell',
   python: 'python',
   pypy: 'python',
+  // `#!/usr/bin/env -S uv run --script` runs PEP 723 inline-metadata Python scripts.
+  uv: 'python',
   node: 'javascript',
   nodejs: 'javascript',
   deno: 'javascript',
@@ -206,6 +227,7 @@ const SHEBANG_INTERPRETER_TO_LANGUAGE: Record<string, string> = {
   tsx: 'typescript',
   ruby: 'ruby',
   perl: 'perl',
+  rscript: 'r',
   php: 'php',
   lua: 'lua',
   luajit: 'lua',
@@ -237,10 +259,6 @@ export function detectLanguage(filePath: string, content?: string): string {
   }
 
   const ext = extname(lowerFilename)
-  if (EXT_TO_LANGUAGE[ext] === 'jinja') {
-    const inner = extname(lowerFilename.slice(0, -ext.length))
-    return !inner || ['.htm', '.html', '.xhtml'].includes(inner) ? 'jinja' : 'jinja-plain'
-  }
   // Scoped dotenv names fall back to dotenv only when no specific extension matches.
   const language =
     EXT_TO_LANGUAGE[ext] ??

@@ -1,3 +1,5 @@
+import { expectElementWraps } from '@/component-fixtures/expect-element-wraps'
+
 /** A host error quoting a socket path: one unbroken token wider than the dialog. */
 export function hostSocketError(action: string): Error {
   return new Error(
@@ -12,16 +14,9 @@ export function clickDialogConfirm(): void {
 }
 
 /** Waits for the dialog's error line and throws unless it wraps inside the dialog. */
-export async function expectHostErrorWraps(): Promise<void> {
-  for (let attempt = 0; attempt < 20; attempt += 1) {
-    const line = document.querySelector<HTMLElement>('[role="dialog"] p.text-destructive')
-    if (line) {
-      if (line.scrollWidth > line.clientWidth + 1) {
-        throw new Error(`Host error must wrap: ${line.scrollWidth}/${line.clientWidth}px`)
-      }
-      return
-    }
-    await new Promise((resolve) => requestAnimationFrame(resolve))
-  }
-  throw new Error('A failed action must show the host error')
+export function expectHostErrorWraps(): Promise<void> {
+  return expectElementWraps(
+    () => document.querySelector('[role="dialog"] p.text-destructive'),
+    'Host error'
+  )
 }

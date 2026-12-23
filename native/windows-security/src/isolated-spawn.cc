@@ -11,6 +11,7 @@
 
 #include <windows.h>
 
+#include <atomic>
 #include <string>
 #include <vector>
 
@@ -18,27 +19,66 @@ namespace {
 
 struct ExitWatch {
   HANDLE process = nullptr;
-  HANDLE wait = nullptr;
+  std::atomic<HANDLE> wait{nullptr};
+  std::atomic<bool> shuttingDown{false};
+  std::atomic<bool> tsfnReleased{false};
+  bool cleanupHookRegistered = false;
   Napi::ThreadSafeFunction onExit;
 };
+
+void OnEnvCleanup(void* arg);
+
+// Runs on the JS thread once the ThreadSafeFunction has drained or aborted.
+void FinalizeExitWatch(Napi::Env env, ExitWatch* watch, void* /*context*/) {
+  if (watch->cleanupHookRegistered) {
+    watch->cleanupHookRegistered = false;
+    napi_remove_env_cleanup_hook(env, OnEnvCleanup, watch);
+  }
+  HANDLE wait = watch->wait.exchange(nullptr, std::memory_order_acq_rel);
+  if (wait != nullptr) {
+    // Non-blocking unregister: wait callback already completed or was canceled on env teardown.
+    UnregisterWait(wait);
+  }
+  if (watch->process != nullptr) {
+    CloseHandle(watch->process);
+    watch->process = nullptr;
+  }
+  delete watch;
+}
+
+// Runs synchronously during env teardown before the JS thread exits.
+void OnEnvCleanup(void* arg) {
+  auto* watch = static_cast<ExitWatch*>(arg);
+  watch->cleanupHookRegistered = false;
+  watch->shuttingDown.store(true, std::memory_order_release);
+  HANDLE wait = watch->wait.exchange(nullptr, std::memory_order_acq_rel);
+  if (wait != nullptr) {
+    // Blocking wait guarantees OnProcessExited is not executing before TSFN finalization frees watch.
+    UnregisterWaitEx(wait, INVALID_HANDLE_VALUE);
+  }
+  if (!watch->tsfnReleased.exchange(true, std::memory_order_acq_rel)) {
+    watch->onExit.Abort();
+  }
+}
 
 // Runs on a wait thread once the process is signaled; hands the code to the JS thread.
 void CALLBACK OnProcessExited(PVOID context, BOOLEAN /*timedOut*/) {
   auto* watch = static_cast<ExitWatch*>(context);
+  if (watch->shuttingDown.load(std::memory_order_acquire)) {
+    return;
+  }
   DWORD code = 0;
   if (!GetExitCodeProcess(watch->process, &code)) {
     code = static_cast<DWORD>(-1);
   }
-  watch->onExit.NonBlockingCall([watch, code](Napi::Env env, Napi::Function callback) {
-    // Non-blocking unregister: the callback already ran once (WT_EXECUTEONLYONCE).
-    UnregisterWait(watch->wait);
-    CloseHandle(watch->process);
+  watch->onExit.NonBlockingCall([code](Napi::Env env, Napi::Function callback) {
     if (env != nullptr && !callback.IsEmpty()) {
       callback.Call({Napi::Number::New(env, static_cast<double>(code))});
     }
-    watch->onExit.Release();
-    delete watch;
   });
+  if (!watch->tsfnReleased.exchange(true, std::memory_order_acq_rel)) {
+    watch->onExit.Release();
+  }
 }
 
 Napi::Value ThrowWin32(Napi::Env env, const char* syscall, DWORD code) {
@@ -125,19 +165,26 @@ Napi::Value SpawnDetachedIsolated(const Napi::CallbackInfo& info) {
   auto result = Napi::Object::New(env);
   result.Set("pid", static_cast<double>(created.dwProcessId));
   result.Set("breakawayDenied", Napi::Boolean::New(env, breakawayDenied));
-  auto* watch = new ExitWatch{created.hProcess};
+  auto* watch = new ExitWatch();
+  watch->process = created.hProcess;
   watch->onExit = Napi::ThreadSafeFunction::New(env, info[4].As<Napi::Function>(),
-                                                "orcaIsolatedSpawnExit", 0, 1);
+                                                "orcaIsolatedSpawnExit", 0, 1,
+                                                static_cast<void*>(nullptr), FinalizeExitWatch,
+                                                watch);
   watch->onExit.Unref(env);
-  if (!RegisterWaitForSingleObject(&watch->wait, created.hProcess, OnProcessExited, watch, INFINITE,
+  HANDLE waitHandle = nullptr;
+  if (!RegisterWaitForSingleObject(&waitHandle, created.hProcess, OnProcessExited, watch, INFINITE,
                                    WT_EXECUTEONLYONCE)) {
-    // The child runs on; only its exit goes unobserved.
+    // The child runs on; only its exit goes unobserved. FinalizeExitWatch releases handles.
     result.Set("exitWatchError", static_cast<double>(GetLastError()));
-    watch->onExit.Release();
-    CloseHandle(created.hProcess);
-    delete watch;
+    if (!watch->tsfnReleased.exchange(true, std::memory_order_acq_rel)) {
+      watch->onExit.Release();
+    }
     return result;
   }
+  watch->wait.store(waitHandle, std::memory_order_release);
+  napi_add_env_cleanup_hook(env, OnEnvCleanup, watch);
+  watch->cleanupHookRegistered = true;
   result.Set("exitWatchError", env.Null());
   return result;
 }

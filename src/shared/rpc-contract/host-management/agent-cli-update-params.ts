@@ -31,3 +31,11 @@ export const AgentCliAutoRunParams = lazyZodSchema(() =>
 )
 export const AgentCliAutoResultParams = lazyZodSchema(() => z.strictObject({ requestId }))
 export type AutoRunRequest = z.infer<typeof AgentCliAutoRunParams>
+
+export const AgentCliConsentGetParams = lazyZodSchema(() => z.strictObject({}))
+export const AgentCliConsentSetParams = lazyZodSchema(() =>
+  z.strictObject({
+    mode: z.enum(['off', 'remind', 'auto']),
+    expectedRevision: z.uuid()
+  })
+)

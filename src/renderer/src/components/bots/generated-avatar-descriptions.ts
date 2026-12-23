@@ -1,6 +1,7 @@
 // The description that made a picture, kept so its caption can show it: in memory by the picture's
 // PNG until it is saved, then in settings by the bot's saved avatar, so it survives a restart.
 import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 
 /** Pictures made this session, newest last; a picture applied later finds its description here. */
 const made = new Map<string, string>()
@@ -86,7 +87,7 @@ export function keepSavedPictureDescription(
 /** The description saved with the owner's current avatar, if it was generated. */
 export function useSavedPictureDescription(owner: SavedPictureOwner): string | null {
   const key = savedKey(owner)
-  return useAppStore((store) =>
-    key ? (store.settings?.generatedAvatarDescriptions?.[key] ?? null) : null
+  return useAppStoreKey('settings', (settings) =>
+    key ? (settings?.generatedAvatarDescriptions?.[key] ?? null) : null
   )
 }
