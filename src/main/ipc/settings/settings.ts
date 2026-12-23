@@ -203,10 +203,10 @@ export function registerSettingsHandlers(
     const { applySettingsUpdateSideEffects } = await import('./settings-update-side-effects')
     await applySettingsUpdateSideEffects({ store, sanitizedArgs: updates, before, result })
   })
-  onSettingsFileStatusChanged(store, () => {
+  onSettingsFileStatusChanged(store, (status) => {
     for (const window of BrowserWindow.getAllWindows()) {
       if (!window.isDestroyed()) {
-        window.webContents.send('settings:file-status-changed')
+        window.webContents.send('settings:file-status-changed', status)
       }
     }
   })

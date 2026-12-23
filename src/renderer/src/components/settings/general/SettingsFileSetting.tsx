@@ -122,7 +122,8 @@ export function SettingsFileSetting(): React.JSX.Element | null {
     }
     read()
     window.addEventListener('focus', read)
-    const unsubscribe = window.api.settings.onFileStatusChanged?.(read)
+    // Reading retries a waiting write, so a change must not cause another read.
+    const unsubscribe = window.api.settings.onFileStatusChanged?.(setStatus)
     return () => {
       current = false
       window.removeEventListener('focus', read)

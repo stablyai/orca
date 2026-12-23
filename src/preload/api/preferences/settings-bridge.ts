@@ -54,8 +54,10 @@ export const settingsApi = {
   getFileStatus: (args?: { create?: boolean }): Promise<SettingsFileStatus | null> =>
     ipcRenderer.invoke('settings:file-status', args),
 
-  onFileStatusChanged: (callback: () => void): (() => void) =>
-    subscribeToIpc('settings:file-status-changed', () => callback()),
+  onFileStatusChanged: (callback: (status: SettingsFileStatus) => void): (() => void) =>
+    subscribeToIpc('settings:file-status-changed', (_event, status: SettingsFileStatus) =>
+      callback(status)
+    ),
 
   listFonts: (): Promise<string[]> => ipcRenderer.invoke('settings:listFonts'),
 

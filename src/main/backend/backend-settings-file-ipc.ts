@@ -19,9 +19,9 @@ export function registerBackendSettingsFileIpc(
   registrar.handle('settings:file-status', (_event, args?: { create?: unknown }) =>
     readSettingsFileStatus(store, args)
   )
-  const unsubscribeStatus = onSettingsFileStatusChanged(store, () => {
+  const unsubscribeStatus = onSettingsFileStatusChanged(store, (status) => {
     if (hasLiveDesktopRenderer()) {
-      void hostSend(null, 'settings:file-status-changed', [])
+      void hostSend(null, 'settings:file-status-changed', [status])
     }
   })
   const unsubscribeApplied = onSettingsFileApplied(store, ({ updates, before, result }) =>

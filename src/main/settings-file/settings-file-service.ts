@@ -42,10 +42,12 @@ export type SettingsFileAppliedListener = (change: {
  * last known values plus the changes the file does not have yet, so a broken, blank, read-only or
  * deleted file, or a crash, never loses a setting.
  */
+export type SettingsFileStatusListener = (status: SettingsFileStatus) => void
+
 export class SettingsFileService {
   private readonly defaults = getDefaultSettings(homedir())
   private readonly appliedListeners = new Set<SettingsFileAppliedListener>()
-  private readonly statusListeners = new Set<() => void>()
+  private readonly statusListeners = new Set<SettingsFileStatusListener>()
   private values: SettingsFileValues | null = null
   private lastText: string | null = null
   private status: Omit<SettingsFileStatus, 'path' | 'pendingCount'> = {
@@ -147,7 +149,7 @@ export class SettingsFileService {
     return () => this.appliedListeners.delete(listener)
   }
 
-  onStatusChanged(listener: () => void): () => void {
+  onStatusChanged(listener: SettingsFileStatusListener): () => void {
     this.statusListeners.add(listener)
     return () => this.statusListeners.delete(listener)
   }
@@ -162,10 +164,10 @@ export class SettingsFileService {
     await this.queue
   }
 
-  private notifyStatusChanged(): void {
+  private notifyStatusChanged(status: SettingsFileStatus): void {
     for (const listener of this.statusListeners) {
       try {
-        listener()
+        listener(status)
       } catch (error) {
         console.error('[settings-file] A status listener failed:', error)
       }
@@ -178,8 +180,9 @@ export class SettingsFileService {
       try {
         return await task()
       } finally {
-        if (!isDeepStrictEqual(before, this.getStatus())) {
-          this.notifyStatusChanged()
+        const after = this.getStatus()
+        if (!isDeepStrictEqual(before, after)) {
+          this.notifyStatusChanged(after)
         }
       }
     })

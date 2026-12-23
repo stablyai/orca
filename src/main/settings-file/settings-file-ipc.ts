@@ -1,6 +1,9 @@
 import type { SettingsFileStatus } from '../../shared/settings/settings-file/settings-file-types'
 import type { Store } from '../persistence/loading-store/store'
-import type { SettingsFileAppliedListener } from './settings-file-service'
+import type {
+  SettingsFileAppliedListener,
+  SettingsFileStatusListener
+} from './settings-file-service'
 import { settingsFileFor } from './settings-file-startup'
 
 /** Answers after rereading the file, so the caller never sees a stale error. */
@@ -30,7 +33,7 @@ export function onSettingsFileApplied(
 
 export function onSettingsFileStatusChanged(
   store: Store,
-  listener: () => void
+  listener: SettingsFileStatusListener
 ): (() => void) | undefined {
   return settingsFileFor(store)?.onStatusChanged(listener)
 }

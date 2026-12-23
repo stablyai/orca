@@ -201,23 +201,29 @@ describe('settings.json', () => {
     expect(fileValues()).toEqual({ terminalFontSize: 18, theme: 'dark' })
   })
 
-  it('lets a later outside edit win once a repaired file is readable but not writable', async () => {
-    writeFileSync(path, '{"terminalFontSize": oops')
-    const { store, service } = await launch()
-    store.updateSettings({ terminalFontSize: 25 })
-    writeFileSync(path, '{"terminalFontSize": 18}')
-    chmodSync(path, 0o444)
-    await service.refresh()
-    expect(store.getSettings().terminalFontSize).toBe(25)
+  // Root ignores file permissions.
+  it.skipIf(process.getuid?.() === 0)(
+    'lets a later outside edit win once a repaired file is readable but not writable',
+    async () => {
+      writeFileSync(path, '{"terminalFontSize": oops')
+      const { store, service } = await launch()
+      store.updateSettings({ terminalFontSize: 25 })
+      writeFileSync(path, '{"terminalFontSize": 18}')
+      chmodSync(path, 0o444)
+      await service.refresh()
+      expect(store.getSettings().terminalFontSize).toBe(25)
+      expect(fileValues()).toEqual({ terminalFontSize: 18 })
+      expect(service.getStatus().pendingCount).toBe(1)
 
-    chmodSync(path, 0o644)
-    writeFileSync(path, '{"terminalFontSize": 16}')
-    chmodSync(path, 0o444)
-    await service.refresh()
+      chmodSync(path, 0o644)
+      writeFileSync(path, '{"terminalFontSize": 16}')
+      chmodSync(path, 0o444)
+      await service.refresh()
 
-    expect(store.getSettings().terminalFontSize).toBe(16)
-    chmodSync(path, 0o644)
-  })
+      expect(store.getSettings().terminalFontSize).toBe(16)
+      chmodSync(path, 0o644)
+    }
+  )
 
   it('takes a change back out of the file when saving it to the profile fails', async () => {
     writeFileSync(path, '{"terminalFontSize": 12}')
