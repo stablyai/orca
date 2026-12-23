@@ -84,6 +84,11 @@ export class SharedControlReconnectScheduler {
   retryNow(): boolean {
     // Wake evidence resets backoff even with an open in flight, without starting a parallel retry (#9092).
     this.attempt = 0
+    return this.endWait()
+  }
+
+  /** Opens now if a retry is waiting. Its count stays: if this one fails too, the next waits longer. */
+  endWait(): boolean {
     if (!this.timer || !this.pendingOpen) {
       return false
     }
