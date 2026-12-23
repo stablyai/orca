@@ -20,6 +20,7 @@ import {
 import { readWorktreeMetaForHost } from '../../../persistence/host-qualified-worktree-meta'
 import { errorMessage } from '../../../../shared/errors/error-message'
 import { rethrowWslBridgeOfflineRefusal } from '../../../../shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
+import { removeCompanionCheckout } from './companion-checkout-removal'
 import { companionMarkerInodeMatches } from './companion-marker-identity'
 import {
   assertCompanionMembersCleanForRemoval,
@@ -195,10 +196,7 @@ export async function cleanupCompanionMembersForWorktree(args: {
             stdout: await runTaskFolderGit(member.checkoutPath, gitArgs)
           }))
           await assertCompanionSubmodulesSafe(member, args)
-          const removeArgs = args.force
-            ? ['worktree', 'remove', '--force', '--', member.checkoutPath]
-            : ['worktree', 'remove', '--', member.checkoutPath]
-          await runTaskFolderGit(member.sourcePath, removeArgs)
+          await removeCompanionCheckout(member, checkedOutBranch, args)
         } else if (!args.force) {
           // A moved checkout can still depend on its original registration and index.
           throw new Error('Missing companion checkout')

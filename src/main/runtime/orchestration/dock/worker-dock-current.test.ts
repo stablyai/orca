@@ -6,7 +6,7 @@ import { refreshWorkerDockActivity } from './worker-dock-activity'
 import { subscribeWorkerDock } from './worker-dock-stream'
 
 // The strip's current-work rule: live work always; failures only while recent, unacknowledged,
-// not stopped by the owner, not replaced by a retry or follow-up and not on a completed task; unresolved or
+// not stopped by the owner, not replaced by a retry or follow-up and not on a completed or cancelled task; unresolved or
 // unverified rows age out.
 const session = createOrcaSessionId(() => '22222222-2222-4222-8222-222222222222')
 const party = `orca_session_id:${session}`

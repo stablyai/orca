@@ -33,6 +33,9 @@ export function nativeChatEnterAction(
     }
     return shortcut === 'shift-enter' ? 'send' : 'newline'
   }
+  if (event.altKey && !event.ctrlKey && !event.metaKey) {
+    return 'newline'
+  }
   if (shortcut === 'enter') {
     return mod ? 'alternate' : 'send'
   }

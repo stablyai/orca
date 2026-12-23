@@ -2032,7 +2032,11 @@
         "ran": "Ran",
         "automationCreated": "Automation created",
         "automationUpdated": "Automation updated",
-        "waitOver": "Wait over"
+        "waitOver": "Wait over",
+        "ranTimes": "Ran {{count}} times",
+        "didNotFinish": "{{count}} didn't finish",
+        "messages": "{{count}} messages",
+        "since": "since {{time}}"
       },
       "botRequest": {
         "asked": "Asked",
@@ -2095,10 +2099,12 @@
         "noAccess": "no access",
         "earlierMessages_one": "{{count}} earlier message in the thread",
         "earlierMessages_other": "{{count}} earlier messages in the thread",
-        "via": "{{name}} via {{bot}}"
+        "via": "{{name}} via {{bot}}",
+        "itemPlace": "{{source}} {{place}}",
+        "captionPlace": "via {{place}}",
+        "caption": "{{name}} via {{place}}"
       },
       "slackMirror": {
-        "retry": "Retry",
         "switch": "Post this chat to Slack",
         "delete": "Delete from Slack",
         "channel": "Also posts to {{channel}} thread",
@@ -2129,7 +2135,11 @@
         "shortThread": "Slack thread",
         "someonesDm": "Also posts to a DM with {{bot}}",
         "theirDm": "Also posts to {{name}}'s DM with {{bot}}",
-        "thread": "Also posts to the Slack thread"
+        "thread": "Also posts to the Slack thread",
+        "copyText": "Copy text",
+        "reasonEmpty": "There was nothing to post.",
+        "reasonTooLong": "The message is too long for Slack.",
+        "reasonFile": "A file is too large for Slack."
       },
       "dismissDeliveryNotice": "Dismiss",
       "typedBy": {
@@ -2230,6 +2240,17 @@
       },
       "usageLimitActions": {
         "statusUnknown": "Reset time unknown."
+      },
+      "botRuns": {
+        "today": "Today",
+        "yesterday": "Yesterday",
+        "didNotFinish": "Didn’t finish",
+        "finished": "Finished",
+        "runs": "Runs",
+        "since": "{{count}} runs since {{time}}",
+        "all": "All",
+        "count_one": "{{count}} run",
+        "count_other": "{{count}} runs"
       }
     },
     "hostOfflineBanner": {
@@ -4294,7 +4315,8 @@
       "temporaryErrorWithHttpStatusRetryingIn": "Temporary error · retrying in {{duration}} (HTTP {{httpStatus}})",
       "temporaryErrorWithHttpStatusRetryingAttempts": "Temporary error · retrying ({{attempt}}/{{maxAttempts}}) (HTTP {{httpStatus}})",
       "temporaryErrorWithHttpStatusRetrying": "Temporary error · retrying (HTTP {{httpStatus}})",
-      "waitingForYou": "Waiting for you"
+      "waitingForYou": "Waiting for you",
+      "retryWithAttemptNumber": "{{label}} (#{{attempt}})"
     },
     "message": {
       "copyMessage": "Copy message",
@@ -4351,8 +4373,7 @@
       "harnessSwitched": "Switched from {{from}} to {{to}}",
       "changedFromCli": "Changed from the command line · {{when}}",
       "changedInChat": "Changed in this chat · {{when}}",
-      "changedAt": "Changed · {{when}}",
-      "opensDetails": "Shows the whole notice"
+      "changedAt": "Changed · {{when}}"
     },
     "lookAroundOff": {
       "turnedOff_one": "Look around turned off: the last {{count}} look failed. Turn it back on in Settings.",
@@ -4549,12 +4570,19 @@
       "metaResets": "Resets {{time}}",
       "metaLimitedAccount": "{{account}} · {{time}}",
       "autoContinue": "Auto-continue",
-      "autoContinueAt": "Auto-continue at {{time}}",
       "autoContinueFailed": "Couldn't change auto-continue. Try again.",
       "providerAccounts": "{{agent}} account",
       "providerAccountsNote": "Changes the account for every {{agent}} chat on this computer.",
       "accountOutUntil": "Out until {{time}}",
-      "accountPercentUsed": "{{value}}% used"
+      "accountPercentUsed": "{{value}}% used",
+      "continuesAt": "Continues at {{time}}",
+      "continueAt": "Continue at {{time}}",
+      "continueOnReset": "Continue when it resets",
+      "sessionReached": "Session limit reached",
+      "weeklyReached": "Weekly limit reached",
+      "weeklyModelReached": "Weekly model limit reached",
+      "creditsReached": "Extra usage limit reached",
+      "limitReached": "Usage limit reached"
     },
     "composerPlaceholder": {
       "waitingForTerminal": "Waiting for terminal…"
@@ -5203,6 +5231,14 @@
         "cantReach": "Can’t reach {{tool}}",
         "unsupported": "{{tool}} isn’t supported yet",
         "updateNeeded": "{{tool}} needs a newer Orca"
+      },
+      "step": {
+        "asks": "Waiting for you",
+        "done": "Done",
+        "current": "In progress",
+        "stopped": "Paused",
+        "failed": "Failed",
+        "todo": "Not started"
       }
     },
     "eventRow": {
@@ -5410,8 +5446,7 @@
       "waitingUntil": "Waiting until {{time}}",
       "updated": "Updated",
       "created": "Created",
-      "ran": "Ran",
-      "didNotStart": "{{name}} didn’t start"
+      "ran": "Ran"
     },
     "botContext": {
       "soulUpdated": "Soul updated",
@@ -5425,6 +5460,32 @@
       "earlierMessages": "Earlier messages",
       "notCarriedOver": "Not carried over",
       "carriedOver": "Carried over"
+    },
+    "card": {
+      "savedForLater": "{{what}} saved for later",
+      "moreOptions": "More options",
+      "notNow": "Not now"
+    },
+    "question": {
+      "fromChat": "From {{chat}}",
+      "saved": "Question saved in Items",
+      "answer": "Answer",
+      "notSent": "Couldn’t send your answer. Try again.",
+      "movedOn": "This question was already answered.",
+      "typeAnswer": "Type your answer",
+      "answering": "Answering “{{question}}”",
+      "stopAnswering": "Stop answering",
+      "ownWords": "Answer in your own words",
+      "readMore": "Tap to read more",
+      "wordsOnly": "An answer here is words only. Close this to send files to the chat.",
+      "noLongerOpen": "This no longer needs an answer. Close this to go back to the chat."
+    },
+    "turnEffects": {
+      "automationUpdated": "{{name}} updated",
+      "automationCreated": "{{name}} created",
+      "remembered_one": "{{count}} thing remembered",
+      "remembered_other": "{{count}} things remembered",
+      "title": "What changed"
     }
   },
   "sourceControl": {
@@ -7662,6 +7723,8 @@
       "showMoreWorkers_other": "Show {{count}} more workers",
       "moreMatches_one": "{{count}} more match. Search for more of a name to narrow it.",
       "moreMatches_other": "{{count}} more matches. Search for more of a name to narrow it.",
+      "moreRuns_one": "{{count}} more run",
+      "moreRuns_other": "{{count}} more runs",
       "readFailedTitle": "Couldn’t load chats",
       "runningCount": "{{count}} running",
       "needsYouCount": "{{count}} needs you",
@@ -7702,8 +7765,6 @@
     "items": {
       "chat": {
         "opensInItems": "Opens in Items",
-        "moreItems": "+{{count}} more",
-        "commentOn": "On",
         "marked": "Marked {{items}} done",
         "canceled": "Canceled {{items}}",
         "added": "Added {{items}}",
@@ -7722,12 +7783,10 @@
         "youMoved": "You moved {{items}} to {{status}}",
         "youChanged": "You changed {{items}}",
         "changes": "{{from}} → {{to}} · {{count}} changes",
-        "chipLabel": "{{title}}, {{status}}",
         "addedAndMoved": "Added and moved {{items}} to {{status}}",
         "addedAndAsked": "Added and asked you about {{items}}",
         "addedAndDone": "Added and marked {{items}} done",
         "addedAndCanceled": "Added and canceled {{items}}",
-        "openChat": "Open {{chat}}",
         "byChat": {
           "moved": "{{chat}} moved {{items}} to {{status}}",
           "askedYou": "{{chat}} asked you about {{items}}",
@@ -7744,7 +7803,24 @@
         "forBotLead": "For",
         "forBot": "For {{name}}",
         "itemUpdate": "Item update",
-        "itemUpdateForBot": "Item update, for {{name}}"
+        "itemUpdateForBot": "Item update, for {{name}}",
+        "card": {
+          "itemsAdded_one": "{{count}} item added",
+          "itemsAdded_other": "{{count}} items added",
+          "itemsDone_one": "{{count}} item done",
+          "itemsDone_other": "{{count}} items done",
+          "itemsUpdated_one": "{{count}} item updated",
+          "itemsUpdated_other": "{{count}} items updated",
+          "byYou": "by you",
+          "byAnotherAgent": "by another agent",
+          "inChat": "in {{chat}}",
+          "newStatus": "New · {{status}}",
+          "forOwner": "for {{name}}",
+          "stateWith": "{{state}} · {{context}}",
+          "commented": "Commented · {{status}}",
+          "linkedTo": "Linked {{name}} · {{status}}",
+          "linked": "Linked · {{status}}"
+        }
       },
       "status": {
         "planned": "Planned",
@@ -8305,8 +8381,6 @@
       "startAgent": "Start {{agent}}",
       "stepReply": "First message",
       "retryFailed": "Could not try again. Try in a moment.",
-      "subtitle": "Your new bot · runs your {{agent}}",
-      "setup": "Setup",
       "failed": "Couldn’t finish setting up",
       "tryAgain": "Try again",
       "reading": "Getting to know your setup…",
@@ -8335,7 +8409,9 @@
       "toolsDone": "Looked at your MCP servers",
       "toolsNone": "No MCP servers yet",
       "toolsOne": "1 MCP server: {{names}}",
-      "toolsMany": "{{count}} MCP servers: {{names}}"
+      "toolsMany": "{{count}} MCP servers: {{names}}",
+      "settingUp": "Setting up {{name}}",
+      "fewMoments": "This takes a few moments."
     },
     "accessRequest": {
       "review": "Review"

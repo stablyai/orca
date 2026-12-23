@@ -1,3 +1,8 @@
+import {
+  withoutBlockedFullAccess,
+  withoutBlockedFullAccessSpawn
+} from '../permissions/agent-full-access-args'
+import { isAgentFullAccessBlocked } from '../permissions/agent-full-access-policy'
 import { getAgentForkArgv, getAgentResumeArgv } from './agent-resume-argv'
 import type {
   AgentProviderSessionMetadata,
@@ -38,7 +43,7 @@ import {
 // These open their session by path (Hermes by store), which reads across the WSL boundary.
 const OPENS_SESSION_BY_PATH: ReadonlySet<TuiAgent> = new Set(['pi', 'prime-agent', 'omp', 'hermes'])
 
-export function buildAgentResumeStartupPlan(args: {
+export function buildAgentResumeStartupPlan(requested: {
   agent: ResumableTuiAgent
   providerSession: AgentProviderSessionMetadata
   cmdOverrides: Partial<Record<TuiAgent, string>>
@@ -68,6 +73,12 @@ export function buildAgentResumeStartupPlan(args: {
   /** The shell typing the launch line, by name (`zsh`, `fish`); unset when unknown. */
   typedLineShell?: string
 }): AgentStartupPlan | null {
+  const shell = resolveStartupShell(requested.platform, requested.shell)
+  const args = withoutBlockedFullAccess(requested, {
+    agent: requested.agent,
+    platform: requested.platform,
+    shell
+  })
   const sessionArgv = (session: AgentProviderSessionMetadata): string[] | null =>
     args.fork
       ? getAgentForkArgv(args.agent, session)
@@ -94,11 +105,11 @@ export function buildAgentResumeStartupPlan(args: {
   ) {
     return null
   }
-  const shell = resolveStartupShell(args.platform, args.shell)
   // Why: Codex restores a resumed thread's saved permissions unless the launch passes one, so
   // replaying Orca's launch-time flag would undo a change made inside the session (#10886).
+  // While the team blocks full access that change could be to it, so the recorded choice stays.
   const recorded =
-    args.agent === 'codex' && !args.fork
+    args.agent === 'codex' && !args.fork && !isAgentFullAccessBlocked()
       ? dropRecordedAgentPermissionArgs(args.agent, args, shell)
       : args
   const resolvedAgentCommand = recorded.agentCommand?.trim()
@@ -189,7 +200,10 @@ export function buildAgentResumeStartupPlan(args: {
     : baseCommand.command
   // Last step on the agent line, so the head-parsing steps above see the program, not `&`.
   const agentLaunch = withPowerShellCallOperator(
-    buildAgentResumeLaunchCommand(args.agent, suppressedCommand, argv, shell),
+    withoutBlockedFullAccessSpawn(
+      { command: buildAgentResumeLaunchCommand(args.agent, suppressedCommand, argv, shell) },
+      { agent: args.agent, platform: args.platform, shell }
+    ).command,
     args.shell
   )
   const resumeCommand = `${claudeResumeFolderPrefix(args.claudeResumeFolder, shell, args.typedLineShell)}${agentLaunch}`

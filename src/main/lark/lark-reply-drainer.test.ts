@@ -563,8 +563,8 @@ describe('LarkReplyDrainer', () => {
 
   it.each([
     ['success', 'Final answer text.', 'Done · 7s', 'Final answer text.', false],
-    ['success', '', null, null, false],
-    [null, '', null, null, false],
+    ['success', '', 'Done · 7s', null, false],
+    [null, '', 'Done · 7s', null, false],
     [
       'failure',
       'Partial leaked text.',
@@ -729,8 +729,10 @@ describe('LarkReplyDrainer', () => {
       const direct = await runPath('direct')
       expect(direct).toEqual(journalled)
 
-      if (expectedFold === null) {
-        expect(direct).toEqual({ patched: [], sent: [], deleted: ['om_status_1'] })
+      if (expectedText === null) {
+        expect(direct).toMatchObject({ sent: [], deleted: [] })
+        expect(direct.patched).toHaveLength(1)
+        expect(JSON.stringify(direct.patched[0])).toContain(expectedFold)
       } else if (patchFails) {
         expect(direct.patched).toEqual([])
         expect(direct.deleted).toEqual(['om_status_1'])
