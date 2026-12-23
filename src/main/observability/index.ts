@@ -22,6 +22,7 @@ import {
   type UploadBundleOptions,
   type UploadBundleResult
 } from './diagnostic-bundle-upload'
+import { relayHistoryRecord } from './relay-history'
 import { setActiveSink, startSpan } from './tracer'
 import { setSecurePathHardeningReporter } from '../../shared/secure-storage/secure-path-hardening-report'
 import { withTimeout } from '../../shared/concurrency/promise-timeout-fallback'
@@ -214,7 +215,8 @@ export async function collectDiagnosticBundle(
     daemonLogFilePath: getDaemonLogFilePath(),
     daemonLogMaxFiles: DAEMON_LOG_MAX_FILES,
     ...bundleMeta,
-    nativeHangRecord
+    nativeHangRecord,
+    relayHistoryRecord: relayHistoryRecord() ?? undefined
   })
 }
 

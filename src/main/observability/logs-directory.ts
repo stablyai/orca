@@ -26,6 +26,10 @@ export function getTraceFilePath(): string {
   return join(getLogsDirectory(), 'main.trace.ndjson')
 }
 
+export function getRelayHistoryFilePath(): string {
+  return join(getLogsDirectory(), 'relay-history.json')
+}
+
 export function getOrcadTraceFilePath(): string {
   return join(getLogsDirectory(), 'orcad.trace.ndjson')
 }

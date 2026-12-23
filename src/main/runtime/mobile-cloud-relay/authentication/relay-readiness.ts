@@ -1,3 +1,5 @@
+import { recordRelayHistory } from '../../../observability/relay-history'
+import type { MobileRelayStatus } from '../../../../shared/remote-runtime/relay/mobile-relay-status'
 import { RelayHttpError } from '../director/relay-http-client'
 import { RelayHostProofClockSkewError } from '../control-channel/relay-host-proof'
 import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
@@ -66,6 +68,15 @@ export function relayUnavailableFor(error: unknown): Omit<RelayUnavailable, 'ret
   return {
     reason: relayUnavailableReasonFor(error),
     ...(error instanceof RelayHostProofClockSkewError ? { clockOffsetMs: error.clockOffsetMs } : {})
+  }
+}
+
+export function recordRelayUnavailable(
+  status: MobileRelayStatus,
+  reason: RelayUnavailableReason
+): void {
+  if (status === 'offline') {
+    recordRelayHistory('unavailable', reason)
   }
 }
 

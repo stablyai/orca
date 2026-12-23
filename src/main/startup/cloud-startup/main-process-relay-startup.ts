@@ -1,4 +1,7 @@
 import { app } from 'electron'
+import { getDiagnosticsStatus } from '../../observability/index'
+import { getRelayHistoryFilePath } from '../../observability/logs-directory'
+import { openRelayHistory } from '../../observability/relay-history'
 import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
 import type { OrcaRuntimeRpcServer } from '../../runtime/rpc/server/runtime-rpc'
 import { installRelayHost } from '../../runtime/mobile-cloud-relay/relay-host-install'
@@ -13,6 +16,9 @@ import { isMainProcessCloudFenced } from './cloud-lifecycle'
 export function startMainProcessRelayService(runtimeRpc: OrcaRuntimeRpcServer): void {
   if (isMainProcessCloudFenced()) {
     return
+  }
+  if (getDiagnosticsStatus().localFileEnabled) {
+    openRelayHistory(getRelayHistoryFilePath())
   }
   state.core.relayHost = installRelayHost({
     runtimeRpc,
