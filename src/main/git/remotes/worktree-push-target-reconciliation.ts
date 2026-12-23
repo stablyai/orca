@@ -12,6 +12,7 @@ import {
   listRepoPushTargets,
   hasBranchConfigUsingRemote,
   referencesPushTargetRemote,
+  removeUnusedRemote,
   type GitRemoteExec,
   type WorktreePushTargetStore
 } from './worktree-push-target-cleanup'
@@ -95,24 +96,25 @@ export async function reconcileOrphanedPrRemotesWithExec(
       continue
     }
     // A locator migration can move an owner without replacing the metadata object.
-    const current = listRepoPushTargets(store, repoId, hostId).filter(references)
     const stale = new Map<PushTargetRow['meta'], Set<string>>()
     for (const { meta, worktreeId } of initial) {
       const locators = stale.get(meta) ?? new Set<string>()
       locators.add(worktreeId)
       stale.set(meta, locators)
     }
-    if (
-      !current.some((entry) => createdOnHost(entry, hostId)) ||
-      current.some(
-        ({ meta, worktreeId }) =>
-          (!meta.hostId || meta.hostId === hostId) && !stale.get(meta)?.has(worktreeId)
+    const unused = () => {
+      const current = listRepoPushTargets(store, repoId, hostId).filter(references)
+      return (
+        current.some((entry) => createdOnHost(entry, hostId)) &&
+        !current.some(
+          ({ meta, worktreeId }) =>
+            (!meta.hostId || meta.hostId === hostId) && !stale.get(meta)?.has(worktreeId)
+        )
       )
-    ) {
-      continue
     }
-    await execGit(['remote', 'remove', remote.name], repoPath)
-    reclaimed.push(remote.name)
+    if (await removeUnusedRemote(execGit, repoPath, remote.name, unused)) {
+      reclaimed.push(remote.name)
+    }
   }
   return reclaimed
 }
@@ -132,6 +134,11 @@ function logReclaimed(repoPath: string, reclaimed: string[]): void {
       `[worktrees] Reclaimed ${reclaimed.length} orphaned PR remote(s) in ${repoPath}: ${reclaimed.join(', ')}`
     )
   }
+}
+
+export function cleanupRemoteExec(gitOptions: { wslDistro?: string }): GitRemoteExec {
+  return (args, cwd, canDispatch) =>
+    gitExecFileAsync(args, { cwd, ...gitOptions, canDispatch, spawnOnWorkerThread: true })
 }
 
 /** Best-effort, rate-limited sweep run alongside single-target cleanup (see call sites). */
@@ -158,7 +165,7 @@ export async function reconcileOrphanedPrRemotes(
         repoPath,
         repoId,
         store,
-        (args, cwd) => gitExecFileAsync(args, { cwd, ...gitOptions }),
+        cleanupRemoteExec(gitOptions),
         async () =>
           (await listWorktreesSharedStrictAllowingTrueEmpty(repoPath, gitOptions)).map(
             (worktree) => worktree.path

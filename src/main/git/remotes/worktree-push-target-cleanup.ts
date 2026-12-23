@@ -16,7 +16,8 @@ import { iterateProcessOutputLines } from '../../../shared/process-observation/p
 
 export type GitRemoteExec = (
   args: string[],
-  cwd: string
+  cwd: string,
+  canDispatch?: () => boolean
 ) => Promise<{ stdout: string; stderr?: string }>
 export type WorktreePushTargetStore = Pick<Store, 'getAllWorktreeMeta'> &
   Partial<
@@ -215,6 +216,27 @@ async function remoteHasOrcaProvenance(
   }
 }
 
+export async function removeUnusedRemote(
+  execGit: GitRemoteExec,
+  repoPath: string,
+  name: string,
+  unused: () => boolean
+): Promise<boolean> {
+  if (!unused()) {
+    return false
+  }
+  try {
+    // A new owner may register while Git admission or the spawn worker is pending.
+    await execGit(['remote', 'remove', name], repoPath, unused)
+    return true
+  } catch (error) {
+    if (error instanceof Error && error.name === 'AbortError') {
+      return false
+    }
+    throw error
+  }
+}
+
 export async function cleanupUnusedWorktreePushTargetRemoteWithExec(
   repoPath: string,
   removedWorktreeId: string,
@@ -273,8 +295,7 @@ export async function cleanupUnusedWorktreePushTargetRemoteWithExec(
   } catch {
     return
   }
-  if (!sameGitHubRemoteUrl(configuredRemoteUrl, target.remoteUrl) || claimed()) {
-    return
+  if (sameGitHubRemoteUrl(configuredRemoteUrl, target.remoteUrl)) {
+    await removeUnusedRemote(execGit, repoPath, target.remoteName, () => !claimed())
   }
-  await execGit(['remote', 'remove', target.remoteName], repoPath)
 }

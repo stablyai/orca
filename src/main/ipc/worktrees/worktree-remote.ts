@@ -156,7 +156,10 @@ import {
   type GitRemoteExec,
   type WorktreePushTargetStore
 } from '../../git/remotes/worktree-push-target-cleanup'
-import { reconcileOrphanedPrRemotes } from '../../git/remotes/worktree-push-target-reconciliation'
+import {
+  cleanupRemoteExec,
+  reconcileOrphanedPrRemotes
+} from '../../git/remotes/worktree-push-target-reconciliation'
 import {
   configureCreatedWorktreePushTargetWithExec,
   prepareWorktreePushTargetWithExec,
@@ -943,7 +946,7 @@ export async function cleanupUnusedWorktreePushTargetRemote(
       removedWorktreeId,
       removed,
       store,
-      (args, cwd) => gitExecFileAsync(args, { cwd, ...gitOptions }),
+      cleanupRemoteExec(gitOptions),
       preservedBranchHostId
     )
   } catch (error) {
