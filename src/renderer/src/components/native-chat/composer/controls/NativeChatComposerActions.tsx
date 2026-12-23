@@ -5,8 +5,10 @@ import { ArrowUp, CircleStop, CornerDownRight, ListEnd, Loader2, Save, Square } 
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
-import { getScreenSubmitShortcutLabel } from '@/lib/keyboard/screen-submit-shortcut'
+import { getNativeChatSendShortcutLabel } from '@/lib/keyboard/native-chat-send-shortcut-label'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
+import { nativeChatSendShortcut } from '../../../../../../shared/native-chat/input/composer/native-chat-send-shortcut'
 import type { NativeChatFollowUpBehavior } from '../../../../../../shared/native-chat/input/composer/native-chat-follow-up-behavior'
 import type {
   SessionOptionDescriptor,
@@ -114,9 +116,11 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
 }: NativeChatComposerActionsProps): React.JSX.Element {
   const t = useTranslate()
   useUiLanguageRevision()
+  const sendShortcut = useAppStoreKey('settings', nativeChatSendShortcut)
   const saveReason =
     editSession && sendDisabled && saveReasonId ? editSession.saveBlockedReason : undefined
-  const roomReplies = useContext(NativeChatRoomContext)?.replies
+  const room = useContext(NativeChatRoomContext)
+  const roomReplies = room?.replies
   const mode = useNativeChatPlanMode({
     surface: sessionOptionsSurface,
     snapshot: sessionOptionsSnapshot,
@@ -136,25 +140,31 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
     }
   }
   const sendReason = stops ? null : (sendBlockedReason ?? null)
-  const sendHint =
-    sendReason ??
-    (!stops && alternateSend
+  const alternateShortcut = getNativeChatSendShortcutLabel(sendShortcut, 'alternate')
+  const alternateHint =
+    !stops && alternateSend
       ? alternateSend === 'steer'
         ? steerInterrupts
           ? t(
               'components.native-chat.composer.alternateInterruptHint',
               '{{shortcut}} to interrupt & send',
-              {
-                shortcut: getScreenSubmitShortcutLabel()
-              }
+              { shortcut: alternateShortcut }
             )
           : t('components.native-chat.composer.alternateSteerHint', '{{shortcut}} to steer', {
-              shortcut: getScreenSubmitShortcutLabel()
+              shortcut: alternateShortcut
             })
         : t('components.native-chat.composer.alternateQueueHint', '{{shortcut}} to queue', {
-            shortcut: getScreenSubmitShortcutLabel()
+            shortcut: alternateShortcut
           })
-      : null)
+      : null
+  // Enter sending is what people expect; only the other choice needs saying.
+  const plainHint =
+    sendShortcut === 'mod-enter' && !stops && !editSession
+      ? t('components.native-chat.composer.sendShortcutHint', '{{shortcut}} to send', {
+          shortcut: getNativeChatSendShortcutLabel(sendShortcut)
+        })
+      : null
+  const sendHint = sendReason ?? ([plainHint, alternateHint].filter(Boolean).join(' · ') || null)
   const interruptsPreview =
     steerInterrupts && isWorking && (steerPreview === 'steer' || steerPreview === 'steer-queued')
   const steerPreviewLabel =
@@ -256,11 +266,20 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
           {
             id: 'goal',
             priority: 4,
-            content: <NativeChatComposerGoalChip onExit={onExitGoalMode} />,
+            // Same as Plan: leaving via the focused chip must put the caret back in the box.
+            content: (
+              <NativeChatComposerGoalChip
+                onExit={() => {
+                  onExitGoalMode()
+                  focusComposer?.()
+                }}
+              />
+            ),
             overflow: (close: () => void) => (
               <NativeChatComposerGoalChip
                 onExit={() => {
                   onExitGoalMode()
+                  focusComposer?.()
                   close()
                 }}
               />
@@ -284,12 +303,17 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
         />
       )
     },
-    ...(contextUsage
+    ...(contextUsage || room?.holdsContextUsage
       ? [
           {
             id: 'context',
-            priority: 0,
-            content: <NativeChatContextUsageRing usage={contextUsage} />
+            // A room's ring holds its place: folding it away would move it, or leave an empty menu.
+            priority: room?.holdsContextUsage ? undefined : 0,
+            content: contextUsage ? (
+              <NativeChatContextUsageRing usage={contextUsage} />
+            ) : (
+              <span aria-hidden className="size-7 pointer-coarse:size-11" />
+            )
           }
         ]
       : []),

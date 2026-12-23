@@ -254,13 +254,15 @@ export function useBotSidebarOlderChats(input: {
     }
     return times
   }, [baseTimes, attentionIds, watched])
+  // Until a chat is due, hover and refresh cannot change either list.
+  const holdNewFolds = dueCount > 0 && (!fresh || input.held)
   const split = useMemo(() => {
     const shown = olderByBot.get(entryKey)
     // No fresh read, or the owner over or in the list (or not yet sampled on mount): only what was folded
     // before stays folded, and with nothing drawn before, nothing folds.
-    const keepFoldedOnly = !fresh || input.held ? (shown ?? new Set<string>()) : null
+    const keepFoldedOnly = holdNewFolds ? (shown ?? new Set<string>()) : null
     return splitOlderBotSidebarChats(views, foldTimes, now, keepFoldedOnly)
-  }, [entryKey, fresh, input.held, now, views, foldTimes])
+  }, [entryKey, holdNewFolds, now, views, foldTimes])
   const olderKey = split.older.map((view) => view.chat.chatId).join('\n')
   useEffect(() => {
     olderByBot.set(entryKey, new Set(olderKey ? olderKey.split('\n') : []))

@@ -54,6 +54,7 @@ type IncumbentArgs = {
   paired?: PairingOffer | null
   /** The staged candidate, whose runtime can read owner records if the incumbent's broke (#52171). */
   candidateVersion?: string
+  assessChatRestart?: boolean
 }
 
 const UNREADABLE: WslOrcadIncumbent = {
@@ -158,7 +159,10 @@ export async function readWslOrcadIncumbent(
     return await stoppedIncumbent(args, record.active, error, dependencies)
   }
   const counts = updateTerminalCounts((options) =>
-    countIncumbentTerminals(args, readiness, activatedAt, dependencies, options)
+    countIncumbentTerminals(args, readiness, activatedAt, dependencies, {
+      ...options,
+      assessChatRestart: args.assessChatRestart && options.closeAdmissionForMs !== 0
+    })
   )
   return {
     census: await counts.countFirst(),

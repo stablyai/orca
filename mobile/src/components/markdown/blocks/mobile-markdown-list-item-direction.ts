@@ -85,14 +85,20 @@ export function listItemReadsRtl(
   return firstStrongDirection([first], { budget: DIRECTION_SAMPLE_CHARS, pictures }) === 'rtl'
 }
 
+/** How many digits a list's widest number has. Chat keeps numbers as typed, so it may sit anywhere;
+ *  read once per list, not per item. */
+export function listNumberDigits(node: List): number {
+  const start = node.start ?? 1
+  return node.children.reduce(
+    (widest, item, index) => Math.max(widest, String(item.data?.value ?? start + index).length),
+    1
+  )
+}
+
 /** Numbers end on the edge beside the text, in a column as wide as the longest, so every item's text starts together. */
-export function listNumberColumn(node: List, fontSize: number, rtl: boolean): TextStyle | null {
-  if (!node.ordered) {
-    return null
-  }
-  const lastNumber = (node.start ?? 1) + node.children.length - 1
+export function listNumberColumn(digits: number, fontSize: number, rtl: boolean): TextStyle {
   return {
-    minWidth: (String(lastNumber).length + 1) * 0.6 * fontSize,
+    minWidth: (digits + 1) * 0.6 * fontSize,
     textAlign: rtl ? 'left' : 'right',
     writingDirection: rtl ? 'rtl' : undefined,
     fontVariant: ['tabular-nums']

@@ -21,6 +21,7 @@ import { activeAgentNotesSendFailureMessage } from '@/lib/agent-session/messagin
 import { getAgentCatalog } from '@/lib/agent-catalog/agent-catalog'
 import { translate } from '@/i18n/i18n'
 import { readAgentMenuTerminalPending } from './agent-menu-launch-facts'
+import { botChatDefaults } from '../../terminal/keyboard-shortcuts/agent-tab-shortcut-launch'
 
 export type QuickLaunchAgentMenuItemsProps = {
   worktreeId: string
@@ -103,7 +104,8 @@ export function useTabAgentMenuLaunch({
               },
               pickerEntry
             )
-          : {}),
+          : // Like the New Agent shortcut, a bot home's chat starts on the bot's saved choices.
+            { chatSessionOptions: botChatDefaults(worktreeId, agent) }),
         worktreeId,
         groupId,
         // A caller's prompt (notes) owns the launch; otherwise the picker panel's typed one.

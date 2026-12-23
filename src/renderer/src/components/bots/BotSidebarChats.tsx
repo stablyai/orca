@@ -1,13 +1,12 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import { useShallow } from '@/store/shallow'
 import { AttachedWorktreeCards } from '@/components/sidebar/AttachedWorktreeCards'
-import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
+import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { openBotHomeTab } from '@/lib/bot-catalog'
-import { formatUiShortTimeAgo } from '@/i18n/short-time-ago'
 import { cn } from '@/lib/class-names'
 import { useAppStoreFields } from '@/store/use-app-store-keys'
 import type { Bot } from '../../../../shared/bot-types'
-import { botChatFoldKey, chatFoldSummary } from '../../../../shared/bots/bot-chat-tree'
+import { botChatFoldKey } from '../../../../shared/bots/bot-chat-tree'
 import {
   botLiveWorkspaceIds,
   botSidebarListedChats,
@@ -16,12 +15,13 @@ import {
 import {
   botSidebarWorkerPagingLabel,
   buildBotSidebarTree,
-  type BotSidebarChatTrailing,
   type BotSidebarChatView
 } from '../../../../shared/bots/bot-sidebar-tree'
 import type { Worktree } from '../../../../shared/worktree/types'
+import { useBotWorkerLines, type BotWorkerLines } from './use-bot-worker-lines'
 import { BotChatStatusSlot, useBotChatLabel } from './BotChatOriginIcon'
-import { BotChatPaging, BotChatRowEnd, useBotChatPress } from './BotChatRowControls'
+import { BotChatPaging, botChatTrailingText, useBotChatPress } from './BotChatRowControls'
+import { BOT_ROW_END_CLASS_NAME, BotRowText } from './BotRowText'
 import type { BotChatTree } from './use-bot-chat-tree'
 import { BotChatContextMenu, BotChatMoreButton, botChatHasMenu } from './BotChatRowMenu'
 import { openBotSession } from './bot-session-open'
@@ -80,7 +80,6 @@ export function BotSidebarChats({
   onOpen: () => void
   onShortcutWorkersChange?: BotWindowEntryWorkersHandler
 }): React.JSX.Element | null {
-  const t = useTranslate()
   const { chats, workspaceChats, workspaceChatsByHost: byHost } = tree
   // Only this bot's chats' folds, so a fold anywhere else re-renders nothing here.
   // Only the chats it lists, keyed once per chat list, not on every store write the selector runs for.
@@ -212,18 +211,7 @@ export function BotSidebarChats({
     lineageChildrenByParentIdentity
   )
 
-  const notes = useMemo(() => {
-    const labels = new Map<string, string>()
-    for (const [worktreeId, note] of view.notes) {
-      labels.set(
-        worktreeId,
-        note === 'handed-over'
-          ? t('bots.chats.handedOverInline', 'handed over')
-          : t('bots.chats.fromClosedChatInline', 'from closed chat')
-      )
-    }
-    return labels
-  }, [view.notes, t])
+  const workerLines = useBotWorkerLines(view.notes, tree.workspaceTasks, hostId)
 
   const chatRow = (chatView: BotSidebarChatView<Worktree>, folded: boolean): React.JSX.Element => (
     <BotSidebarChat
@@ -236,7 +224,7 @@ export function BotSidebarChats({
       // The list's one front-tab read marks the current row, so no row subscribes to the tabs itself.
       active={front?.entityId === chatView.chat.chatId}
       onOlderFocus={setOlderFocused}
-      notes={notes}
+      workerLines={workerLines}
       lineageChildrenByParentIdentity={lineageChildrenByParentIdentity}
       onStep={(next) => onStep(chatView.chat.chatId, next)}
       onOpen={onOpen}
@@ -270,14 +258,16 @@ export function BotSidebarChats({
     <div ref={holdRef} className="contents" {...holdHandlers}>
       {rows}
       {view.stray.length > 0 ? (
-        <AttachedWorktreeCards
-          roots={view.stray}
-          lineageChildrenByParentIdentity={lineageChildrenByParentIdentity}
-          compactLine
-          lineOwnerHostId={bot.hostId}
-          lineNotes={notes}
-          onOpen={onOpen}
-        />
+        <div className="-ml-1 flex flex-col gap-1">
+          <AttachedWorktreeCards
+            roots={view.stray}
+            lineageChildrenByParentIdentity={lineageChildrenByParentIdentity}
+            compactLine
+            lineOwnerHostId={bot.hostId}
+            {...workerLines}
+            onOpen={onOpen}
+          />
+        </div>
       ) : null}
     </div>
   )
@@ -296,25 +286,13 @@ function olderRowView(chatView: BotSidebarChatView<Worktree>): BotSidebarChatVie
   }
 }
 
-function trailingText(
-  t: Translate,
-  trailing: BotSidebarChatTrailing | null,
-  intlLocale: string
-): string | null {
-  return !trailing
-    ? null
-    : trailing.kind === 'summary'
-      ? chatFoldSummary(t, trailing.counts)
-      : formatUiShortTimeAgo(trailing.at, intlLocale)
-}
-
 function BotSidebarChat({
   bot,
   view,
   folded,
   active,
   onOlderFocus,
-  notes,
+  workerLines,
   lineageChildrenByParentIdentity,
   onStep,
   onOpen
@@ -327,7 +305,7 @@ function BotSidebarChat({
   active: boolean
   /** The row's chat id when focus enters a listed older row (or its menu), null when it leaves. */
   onOlderFocus: (chatId: string | null) => void
-  notes: ReadonlyMap<string, string>
+  workerLines: BotWorkerLines
   lineageChildrenByParentIdentity: ReadonlyMap<string, Worktree[]>
   onStep: (steps: number) => void
   onOpen: () => void
@@ -338,7 +316,7 @@ function BotSidebarChat({
   const { toggle, highlight } = useBotChatPress(bot, chat.chatId)
   const title = chat.origin === 'home' ? t('bots.chats.home', 'Home Chat') : chat.title
   const label = useBotChatLabel(chat, title)
-  const trailing = trailingText(t, view.trailing, intlLocale)
+  const trailing = botChatTrailingText(t, view.trailing, intlLocale)
   // A press only switches to the chat; only the chevron shows or hides its workers. Pressed while
   // its chat is already in front, it flashes that chat's pane so the press visibly lands.
   const pressRow = (event: { detail: number; repeat?: boolean }): void => {
@@ -363,7 +341,7 @@ function BotSidebarChat({
       onBlur={folded ? () => onOlderFocus(null) : undefined}
     >
       <BotChatContextMenu bot={bot} chat={chat} onOpen={() => pressRow({ detail: 1 })}>
-        {/* Its label names the slot's kind and state; pr-0.5 puts the chevron on the bot chevron's edge. */}
+        {/* Its label names the slot's kind and state. */}
         <div
           role="button"
           data-bot-sidebar-chat={chat.chatId}
@@ -373,7 +351,8 @@ function BotSidebarChat({
           tabIndex={0}
           aria-expanded={foldable ? open : undefined}
           className={cn(
-            'group/bot-chat flex h-6 min-w-0 cursor-pointer items-center gap-1.5 rounded-md pr-0.5 pl-1 text-xs text-muted-foreground outline-none hover:bg-sidebar-accent focus-visible:ring-[3px] focus-visible:ring-ring/50',
+            'group/bot-chat flex h-6 min-w-0 cursor-pointer items-center gap-1.5 rounded-md pl-1 text-xs text-muted-foreground outline-none hover:bg-sidebar-accent focus-visible:ring-[3px] focus-visible:ring-ring/50',
+            BOT_ROW_END_CLASS_NAME.line,
             active && 'bg-sidebar-accent'
           )}
           onClick={pressRow}
@@ -385,34 +364,40 @@ function BotSidebarChat({
           }}
         >
           <BotChatStatusSlot chat={chat} />
-          <span
-            className={cn(
-              'min-w-0 flex-1 truncate text-foreground',
-              (chat.unread || active) && 'font-semibold'
-            )}
-          >
-            {title}
-          </span>
-          <BotChatRowEnd
-            text={trailing}
+          <BotRowText
+            value={trailing}
             fold={foldable ? { open, name: title, onToggle: () => toggle(open) } : null}
             menu={
               botChatHasMenu(chat) ? (
-                <BotChatMoreButton bot={bot} chat={chat} onOpen={() => pressRow({ detail: 1 })} />
+                <BotChatMoreButton
+                  bot={bot}
+                  chat={chat}
+                  onOpen={() => pressRow({ detail: 1 })}
+                  // The line shows it, with the chevron.
+                  className={cn('opacity-100', !foldable && '-mr-1.25')}
+                />
               ) : null
             }
-            className="max-w-[60%]"
-          />
+          >
+            <span
+              className={cn(
+                'min-w-0 truncate text-foreground',
+                (chat.unread || active) && 'font-semibold'
+              )}
+            >
+              {title}
+            </span>
+          </BotRowText>
         </div>
       </BotChatContextMenu>
       {open ? (
-        <div className="ml-3 flex flex-col gap-1">
+        <div className="-ml-1 flex flex-col gap-1">
           <AttachedWorktreeCards
             roots={lines}
             lineageChildrenByParentIdentity={lineageChildrenByParentIdentity}
             compactLine
             lineOwnerHostId={bot.hostId}
-            lineNotes={notes}
+            {...workerLines}
             onOpen={onOpen}
           />
           <BotChatPaging
@@ -427,7 +412,7 @@ function BotSidebarChat({
                 : []
             }
             onFewer={steps > 0 ? () => onStep(0) : null}
-            className="pr-2 pb-1 pl-1"
+            className="pr-2 pb-1 pl-8.75"
           />
         </div>
       ) : null}

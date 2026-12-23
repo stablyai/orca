@@ -9,14 +9,12 @@ import {
 } from '../../../../shared/execution-host/execution-host'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 
-function countRepoOwners(repos: readonly Repo[], repoId: string): number {
-  let count = 0
-  for (const candidate of repos) {
-    if (candidate.id === repoId) {
-      count += 1
-    }
-  }
-  return count
+/** Registrations of this project ID across every host. */
+export function countRepoOwners(store: Store, repoId: string): number {
+  return (
+    store.getRepoRegistrations?.(repoId).length ??
+    store.getRepos().filter((candidate) => candidate.id === repoId).length
+  )
 }
 
 export function hasConflictingStoredWorktreeOwner(
@@ -28,7 +26,7 @@ export function hasConflictingStoredWorktreeOwner(
     return false
   }
   const expectedHostId = getRepoExecutionHostId(repo)
-  const repoOwnerCount = countRepoOwners(store.getRepos(), repo.id)
+  const repoOwnerCount = countRepoOwners(store, repo.id)
   for (const worktreeId of worktreeIds) {
     const meta = store.getWorktreeMeta(worktreeId)
     if (meta && (meta.hostId ? meta.hostId !== expectedHostId : repoOwnerCount > 1)) {

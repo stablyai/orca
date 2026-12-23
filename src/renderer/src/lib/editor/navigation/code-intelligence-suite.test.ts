@@ -510,6 +510,51 @@ describe('Document Symbols (Cmd+Shift+O) across all 12 grammars', () => {
       'f:property'
     ])
   })
+
+  it('lists Rust trait associated types in the document outline', async () => {
+    const src = [
+      'trait Store {',
+      '    type Item;',
+      '    type Output: Clone;',
+      '    fn get(&self) -> Self::Item;',
+      '}',
+      ''
+    ].join('\n')
+    await expect(
+      findAllDefinitionsInText('rust', src).then((symbols) =>
+        symbols.map((s) => `${s.name}:${s.kind}`)
+      )
+    ).resolves.toEqual(['Store:interface', 'Item:type', 'Output:type', 'get:method'])
+    // A bare `Item` never names the trait member, so it must not win over an imported type.
+    expect(await findDefinitionsInText('rust', src, 'Item')).toEqual([])
+  })
+
+  it('lists Rust struct fields as outline-only properties', async () => {
+    const src = [
+      'pub struct Config {',
+      '    pub name: String,',
+      '    count: usize,',
+      '    items: Vec<String>,',
+      '}',
+      '',
+      'impl Config {',
+      '    fn save(&self) {}',
+      '}',
+      '',
+      'enum E { V { hidden: u8 } }',
+      ''
+    ].join('\n')
+    const symbols = await findAllDefinitionsInText('rust', src)
+    expect(symbols.map((s) => `${s.name}:${s.kind}`)).toEqual([
+      'Config:struct',
+      'name:property',
+      'count:property',
+      'items:property',
+      'save:method',
+      'E:enum'
+    ])
+    expect(symbols.filter((s) => s.kind === 'property').every((s) => s.outlineOnly)).toBe(true)
+  })
 })
 
 describe('Honest Definition-Signature Hover & Markdown injection safety', () => {
