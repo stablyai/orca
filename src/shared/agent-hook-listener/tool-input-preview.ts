@@ -1,4 +1,5 @@
 import { isRecord } from '../agent-status/child-work/agent-status-child-work-value-guards'
+import { beginPatchFirstPath } from '../native-chat/tools/native-chat-begin-patch'
 import type { ToolSnapshot } from './listener-event'
 
 // Why a Map: tool names are untrusted, so 'toString' or '__proto__' must not resolve to Object.prototype members.
@@ -16,6 +17,10 @@ const TOOL_INPUT_KEYS_BY_TOOL: ReadonlyMap<string, readonly string[]> = new Map(
     Grep: ['pattern'],
     WebFetch: ['url'],
     WebSearch: ['query'],
+    // Claude Code (Agent, formerly Task) and Qwen Code (agent) name the subagent's job in a 3-5 word description.
+    Agent: ['description'],
+    Task: ['description'],
+    agent: ['description'],
     FetchUrl: ['url'],
     // Kimi Code; lookups are case-sensitive, so FetchURL needs its own entry beside Droid's FetchUrl.
     FetchURL: ['url'],
@@ -45,6 +50,7 @@ const TOOL_INPUT_KEYS_BY_TOOL: ReadonlyMap<string, readonly string[]> = new Map(
     ask_user: ['question', 'prompt', 'message'],
     AskUserQuestion: ['questions', 'question', 'prompt', 'message'],
     ask_user_question: ['questions', 'question', 'prompt', 'message'],
+    request_user_input: ['questions'],
     bash: ['command'],
     powershell: ['command'],
     create: ['path', 'file_path'],
@@ -53,6 +59,8 @@ const TOOL_INPUT_KEYS_BY_TOOL: ReadonlyMap<string, readonly string[]> = new Map(
     edit: ['path', 'file_path'],
     view: ['path', 'file_path'],
     grep: ['pattern'],
+    rg: ['pattern'],
+    str_replace_editor: ['path', 'file_path'],
     web_search: ['query'],
     fetch_content: ['url'],
     terminal: ['command'],
@@ -111,7 +119,7 @@ const FALLBACK_TOOL_INPUT_KEYS = [
   'Prompt'
 ] as const
 
-/** Claude AskUserQuestion and Grok ask_user_question send `questions: [{ question }]`, not a string. */
+/** Claude AskUserQuestion, Grok ask_user_question and Codex request_user_input send `questions: [{ question }]`, not a string. */
 function readQuestionsPreview(value: unknown): string | undefined {
   if (!Array.isArray(value)) {
     return undefined
@@ -154,7 +162,10 @@ export function deriveToolInputPreview(
       return questions
     }
   }
-  return undefined
+  // Codex apply_patch hooks send the whole patch envelope as `command`.
+  return toolName === 'apply_patch' && typeof record.command === 'string'
+    ? (beginPatchFirstPath(record.command) ?? undefined)
+    : undefined
 }
 
 export function deriveFallbackToolInputPreview(toolInput: unknown): string | undefined {
