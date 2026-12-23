@@ -54,7 +54,9 @@ export function DeferredBrowserContent({
       hiddenAt.current = null
       return
     }
-    hiddenAt.current ??= performance.now()
+    if (hiddenAt.current === null) {
+      hiddenAt.current = performance.now()
+    }
     if (idleMs === null) {
       return
     }
