@@ -53,9 +53,7 @@ export function useBotLinkHostAnswers(botId?: string, threadFallback = false): B
   useEffect(() => {
     let live = true
     const cancelDiscoveries = () => {
-      for (const discovery of discoveries.current.values()) {
-        discovery?.controller?.abort()
-      }
+      discoveries.current.forEach((item) => item?.controller?.abort())
       discoveries.current.clear()
     }
     void loadHostCatalog()
@@ -125,7 +123,6 @@ export function useBotLinkHostAnswers(botId?: string, threadFallback = false): B
         previous?.controller?.abort()
         unreachableHost(entry.hostId)
       } else if (entry.state === 'connected') {
-        // A transport handoff can replace the connection while the first list is still in flight.
         const epoch = hostConnectionEpoch(entry.client)
         if (
           previous?.client === entry.client &&
@@ -138,11 +135,10 @@ export function useBotLinkHostAnswers(botId?: string, threadFallback = false): B
         // Keep the last complete listing if the refresh misses the deadline.
         const controller = new AbortController()
         discoveries.current.set(entry.hostId, { client: entry.client, epoch, controller })
-        void readBotLinkComputerAnswers(entry.client, entry.hostId, {
-          signal: controller.signal
-        }).then((answers) => {
+        const { signal } = controller
+        void readBotLinkComputerAnswers(entry.client, entry.hostId, { signal }).then((answers) => {
           if (
-            controller.signal.aborted ||
+            signal.aborted ||
             context.getExistingClient(entry.hostId) !== entry.client ||
             hostConnectionEpoch(entry.client) !== epoch
           ) {
@@ -193,18 +189,15 @@ export function useBotLinkHostAnswers(botId?: string, threadFallback = false): B
     }
     const states = new Map(clients.map(({ hostId, client }) => [hostId, client.getState()]))
     const all = [...computers.values()]
-    const live = new Set(
-      all
-        .filter(
-          ({ pairedHostId, answer }) =>
-            states.get(pairedHostId) === 'connected' && answer.kind === 'bots'
-        )
-        .map(botLinkRoute)
-    )
+    const live = new Set<string | undefined>()
+    for (const entry of all) {
+      if (states.get(entry.pairedHostId) === 'connected' && entry.answer.kind === 'bots') {
+        live.add(botLinkRoute(entry))
+      }
+    }
     // Keep the opening snapshot through the first decision. A last-moment drop must not pick a different copy.
     const listings = all.map((entry): BotLinkComputerAnswer => {
       const state = states.get(entry.pairedHostId)
-      // Replacing a client can temporarily leave the paired host out of the registry.
       const waiting = (settled === 'opening' || threadFallback) && state !== 'auth-failed'
       const route = botLinkRoute(entry)
       if (state === 'connected' || (waiting && (!route || !live.has(route)))) {

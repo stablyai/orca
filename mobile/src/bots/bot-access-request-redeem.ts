@@ -1,4 +1,7 @@
 import * as z from 'zod'
+import { BOT_ACCESS_LINK_COPY } from '../../../src/shared/bots/bot-access-link-copy'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../src/shared/execution-host/execution-host'
+import { LogicalClientCutoverError } from '../transport/connection/logical-client-cutover-error'
 import { BOTS_DISABLED_CODE } from '../../../src/shared/bots-switch'
 import { RUNTIME_IDLE_STOPPED_ERROR_CODE } from '../../../src/shared/remote-runtime/orcad-lifecycle/orcad-idle-stop-signal'
 import { RUNTIME_RPC_QUEUE_OVERLOAD_CODE } from '../../../src/shared/remote-runtime/remote-runtime-client-error-classification'
@@ -70,21 +73,27 @@ export async function redeemBotAccessRequest(
     routes.clientFor(preferred.pairedHostId)?.getState() === 'connected'
       ? preferred
       : (liveAlternate(preferred, routes) ?? preferred)
-  const read = { signal, timeoutMs: 5000, failWhenDisconnected: true, budgetSpansConnect: true }
   function bind(entry: BotLinkComputerAnswer) {
     const paired = routes.clientFor(entry.pairedHostId)
     if (!paired) {
       return
     }
+    const { executionHost, installationEpoch, peer } = entry
     const client = botPlaceClient(paired, entry)
+    const envelope = peer ? { expectedPeerFingerprint: peer } : undefined
+    const send = { signal, failWhenDisconnected: true, envelope }
+    const read = { ...send, timeoutMs: 5000, budgetSpansConnect: true }
     const feed = () => botRelayFeed(client)
-    const epoch = () => botListEpoch(client, entry.executionHost, feed())
-    const expected = entry.installationId ?? relayInstall(feed(), entry.executionHost)
-    let verifiedEpoch = entry.installationEpoch
+    const epoch = () => botListEpoch(client, executionHost, feed())
+    const expected = entry.installationId ?? relayInstall(feed(), executionHost)
+    const listed = () =>
+      executionHost === LOCAL_EXECUTION_HOST_ID ||
+      (expected && relayInstall(feed(), executionHost) === expected)
+    let verifiedEpoch = installationEpoch
     let runtimeId = entry.runtimeId
-    const registered = () => routes.clientFor(entry.pairedHostId) === paired
+    const bound = () => routes.clientFor(entry.pairedHostId) === paired
     const valid = (checking = false) => {
-      if (!registered() || signal.aborted || paired.getState() === 'auth-failed') {
+      if (!bound() || signal.aborted || paired.getState() === 'auth-failed') {
         return false
       }
       if (entry.separateRuntime && entry.runtimeId && !checking && verifiedEpoch !== epoch()) {
@@ -102,7 +111,6 @@ export async function redeemBotAccessRequest(
       }
       return install !== undefined && (!expected || expected === install)
     }
-    // Without live inventory, verify a new connection even after the token has been spent.
     const revalidate = async () => {
       if (!verifiedEpoch || !expected || !valid(true) || paired.getState() !== 'connected') {
         return false
@@ -123,7 +131,7 @@ export async function redeemBotAccessRequest(
       return valid()
     }
     const runtime = () => expected && runtimeId && JSON.stringify([expected, runtimeId])
-    return { entry, paired, client, valid, epoch, revalidate, registered, runtime }
+    return { entry, paired, client, send, read, valid, epoch, revalidate, bound, runtime, listed }
   }
   type Route = NonNullable<ReturnType<typeof bind>>
   let original = bind(computer)
@@ -136,10 +144,14 @@ export async function redeemBotAccessRequest(
     if (cached) {
       return cached
     }
+    const verify = route.entry.installationEpoch && !route.entry.peer && !route.listed()
+    if (verify && !(await route.revalidate())) {
+      return null
+    }
     let attempted = false
     const beforeSend = () => {
       if (!route.valid() || route.paired.getState() !== 'connected') {
-        throw new Error('Bot link host disconnected')
+        throw new LogicalClientCutoverError()
       }
       attempted = true
     }
@@ -147,7 +159,7 @@ export async function redeemBotAccessRequest(
       const onFrameRefused = () => {
         attempted = false
       }
-      const options = { signal, failWhenDisconnected: true, beforeSend, onFrameRefused }
+      const options = { ...route.send, beforeSend, onFrameRefused }
       const result = await accessRequestRedeem.request(route.client, { token }, options)
       // The host account answers for every path to this process. A transport refusal belongs to one.
       routes.replies.set(result.ok && runtime ? runtime : route.entry.key, result)
@@ -168,7 +180,7 @@ export async function redeemBotAccessRequest(
     if (fallback?.valid()) {
       original = fallback
     } else if (
-      !original.registered() ||
+      !original.bound() ||
       (original.paired.getState() === 'connected' && original.epoch() === firstEpoch) ||
       !(await waitForRpcClientReconnected(original.paired, 5000, signal)) ||
       (!original.valid() && !(await original.revalidate()))
@@ -187,7 +199,7 @@ export async function redeemBotAccessRequest(
   }
   const reply = accessRequestRedeem.interpret(result)
   if (!reply.accepted || reply.value.kind === 'failed') {
-    throw new Error('Bot link redemption not confirmed')
+    throw new Error(BOT_ACCESS_LINK_COPY.failed)
   }
   if (reply.value.kind !== 'redeemed') {
     return reply.value
@@ -198,41 +210,31 @@ export async function redeemBotAccessRequest(
   type Answer = BotLinkComputerAnswer['answer']
   const hasBot = (answer: Answer) =>
     answer.kind === 'bots' && answer.bots.some((bot) => bot.id === botId)
-  const lookup = async (
-    { entry, client, valid, revalidate }: Route,
-    refresh = false
-  ): Promise<Answer> => {
+  const lookup = async (route: Route, refresh = false): Promise<Answer> => {
+    const { entry, client, valid, revalidate, listed } = route
     if (!valid() && !(await revalidate())) {
       return { kind: 'unreachable' }
     }
-    const current = () => valid() && client.getState() === 'connected'
-    if (!refresh && valid() && hasBot(entry.answer)) {
+    if (!refresh && listed() && hasBot(entry.answer)) {
       return entry.answer
     }
+    const current = () => valid() && client.getState() === 'connected'
     if (!current()) {
       return { kind: 'unreachable' }
     }
-    const result = await readHostBots(client, entry.key, read, current)
-    if (
-      entry.installationId &&
-      result.kind === 'bots' &&
-      result.listedInstallationId &&
-      entry.installationId !== result.listedInstallationId
-    ) {
-      return { kind: 'unreadable' }
-    }
-    return result
+    const result = await readHostBots(client, entry.key, route.read, current)
+    const id = result.kind === 'bots' && result.listedInstallationId
+    return id && entry.installationId && id !== entry.installationId
+      ? { kind: 'unreadable' }
+      : result
   }
   let route = original
   const epoch = original.epoch()
   let answer = await lookup(original)
   const offline = original.paired.getState() !== 'connected'
   const missing = !hasBot(answer)
-  if (
-    !signal.aborted &&
-    answer.kind !== 'no-capability' &&
-    (missing || offline || !original.valid())
-  ) {
+  const interrupted = missing || offline || !original.valid()
+  if (interrupted && !signal.aborted && answer.kind !== 'no-capability') {
     const alternate = liveAlternate(original.entry, routes, botId)
     const other = alternate && bind(alternate)
     if (other) {

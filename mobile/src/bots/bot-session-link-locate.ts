@@ -16,6 +16,7 @@ import {
   structuredOpenLocation,
   structuredSessionWorkers
 } from '../session/native-chat/agent-session/mobile-structured-session-open-rpc'
+import { peerBoundRpcClient } from '../worktree/execution-hosts/peer-bound-rpc-client'
 import { scopeRpcClientToExecutionHost } from '../worktree/execution-hosts/execution-host-scoped-rpc-client'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../src/shared/execution-host/execution-host'
 
@@ -35,7 +36,7 @@ type BotSessionLocation =
   | { kind: 'open'; session: LocatedBotSession }
   | { kind: 'home'; home: LocatedBot }
   | { kind: 'update-needed'; home: LocatedBot; servingHost?: true }
-  | { kind: 'failed'; home: LocatedBot }
+  | { kind: 'failed'; home: LocatedBot; unverified?: true }
 
 const readOptions = { timeoutMs: 5000, failWhenDisconnected: true, budgetSpansConnect: true }
 
@@ -115,10 +116,11 @@ function locateOnComputers(
         clientFor(computer.pairedHostId) === paired &&
         paired.getState() === 'connected' &&
         hostConnectionEpoch(paired) === epoch
-      const client =
+      const route =
         computer.executionHost === LOCAL_EXECUTION_HOST_ID
           ? paired
           : scopeRpcClientToExecutionHost(paired, computer.executionHost)
+      const client = computer.peer ? peerBoundRpcClient(route, computer.peer) : route
       const home: LocatedBot = { computer, bot, client, current }
       try {
         return await readWhileBotLinkConnected(
@@ -156,7 +158,7 @@ function locateOnComputers(
               (install && computer.installationId && install !== computer.installationId) ||
               (checkRuntime && computer.runtimeId && runtimeId !== computer.runtimeId)
             ) {
-              return { kind: 'failed', home }
+              return { kind: 'failed', home, unverified: true }
             }
             if (!capabilities.includes(BOTS_SESSION_LINKS_RUNTIME_CAPABILITY)) {
               return { kind: 'update-needed', home }

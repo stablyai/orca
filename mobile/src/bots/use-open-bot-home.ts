@@ -1,4 +1,5 @@
 import { useCallback } from 'react'
+import { peerBoundRpcClient } from '../worktree/execution-hosts/peer-bound-rpc-client'
 import { chatPaneKey } from '../../../src/shared/agent-session/view/chat-pane-address'
 import {
   LOCAL_EXECUTION_HOST_ID,
@@ -21,7 +22,7 @@ import { getUiIntlLocale } from '../i18n/ui-intl-locale'
 import { readBotItemNumberTarget } from './items/bot-item-number-open'
 
 /** Where a bot runs: the paired computer that reaches it, and the server it relays, if any. */
-export type BotHomePlace = { pairedHostId: string; executionHost: ExecutionHostId }
+export type BotHomePlace = { pairedHostId: string; executionHost: ExecutionHostId; peer?: string }
 
 /** The route to a computer: its paired host's client, scoped to the server it relays. */
 export function botPlaceClient(paired: RpcClient, place: BotHomePlace): RpcClient {
@@ -73,6 +74,7 @@ export function useOpenBotHome({ standalone = false } = {}): (
       const openHome = (targetPaneKey?: string | null, itemUid?: string, home: HostBot = bot) =>
         openMobileSession({
           hostId: place.pairedHostId,
+          expectedPeerFingerprint: place.peer,
           worktreeId: botHomeWorktreeId(home),
           name: home.name,
           ...(itemUid
@@ -110,7 +112,8 @@ export function useOpenBotHome({ standalone = false } = {}): (
         openHome()
         return
       }
-      const scoped = botPlaceClient(client, place)
+      const server = botPlaceClient(client, place)
+      const scoped = place.peer ? peerBoundRpcClient(server, place.peer) : server
       if (item !== undefined) {
         void readBotItemNumberTarget(scoped, item, bot, () => hostBots, translate).then(
           (target) => {

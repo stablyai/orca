@@ -252,13 +252,8 @@ export function relayError(error: unknown, fallback: string): RemoteRuntimeClien
 
 /** A phone's refusal reply for a relayed request. */
 export function failure(id: string, code: string, message: string, notForwarded = false): string {
-  const data = notForwarded ? RELAY_REQUEST_NOT_FORWARDED : undefined
-  return JSON.stringify({
-    id,
-    ok: false,
-    error: { code, message, data },
-    _meta: { runtimeId: null }
-  })
+  const error = { code, message, data: notForwarded ? RELAY_REQUEST_NOT_FORWARDED : undefined }
+  return JSON.stringify({ id, ok: false, error, _meta: { runtimeId: null } })
 }
 
 /** One deadline for everything a link does after its server is prepared (grant sync, then the

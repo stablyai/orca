@@ -378,7 +378,7 @@ function BotLinkResolver({
           onOpenThread(pickedRef.current.hostId)
           return
         }
-        const opening = pickedRef.current && toOpen(liveBotMatch(pickedRef.current, gate))
+        const opening = pickedRef.current && toOpen(pickedRef.current)
         if (opening) {
           onOpen(opening)
         }

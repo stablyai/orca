@@ -93,7 +93,6 @@ export function BotSessionLinkResolver({
     if (!ready) {
       return
     }
-    // Hold one discovery snapshot through activation, even as connections change.
     const computers = readComputers()
     let live = true
     const attempt = new AbortController()
@@ -154,7 +153,7 @@ export function BotSessionLinkResolver({
         if (!live || attempt.signal.aborted) {
           return
         }
-        const thread = !target.sessionId
+        const thread = !target.sessionId && !(found.kind === 'failed' && found.unverified)
         if (thread && !target.hostKey && (found.kind === 'missing' || found.kind === 'ambiguous')) {
           handedOff = true
           fallBack()
@@ -196,6 +195,7 @@ export function BotSessionLinkResolver({
             open({
               hostId: home.computer.pairedHostId,
               executionHost: home.computer.executionHost,
+              expectedPeerFingerprint: home.computer.peer,
               worktreeId: botHomeWorktreeId(home.bot),
               name: home.bot.name,
               ...(opened.sessionId ? { paneKey: chatPaneKey(opened.sessionId) } : {})
@@ -228,6 +228,7 @@ export function BotSessionLinkResolver({
             open({
               hostId: computer.pairedHostId,
               executionHost: computer.executionHost,
+              expectedPeerFingerprint: computer.peer,
               worktreeId: opened.target.worktreeId,
               paneKey: chatPaneKey(sessionId),
               ...(itemId ? { botItem: JSON.stringify({ sessionId, itemId }) } : {})

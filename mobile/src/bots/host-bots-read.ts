@@ -48,6 +48,7 @@ export type HostBotsRead =
       bots: PhoneBot[]
       listedInstallationId?: string | null
       listedRuntimeId?: string
+      listedPeer?: string
       listedEpoch?: string
       hideBotCreated: boolean
       view: BotSidebarView
@@ -225,6 +226,8 @@ export async function readHostBots(
       read.listedRuntimeId = status?.runtimeId
       read.listedInstallationId = verifiedInstall
       read.listedEpoch = listedEpoch
+      const peer = status?.peerFingerprint
+      read.listedPeer = typeof peer === 'string' ? peer : undefined
     }
     publishHostBots(key, read, source, verifiedInstall, listedEpoch)
     noteListedBots(client, key, read.bots)
