@@ -49,6 +49,15 @@ async function readNativeShare(): Promise<boolean> {
   }
 }
 
+// Whether an unread share is waiting now, before the async read that clears it.
+export function hasUnreadNativeShare(): boolean {
+  try {
+    return Platform.OS === 'android' && getSharedPayloads().length > 0
+  } catch {
+    return false
+  }
+}
+
 // Linking, mount and foreground can all ask at once; reads run in turn so none clears another's intent.
 let lastRead: Promise<boolean> = Promise.resolve(false)
 
