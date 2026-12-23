@@ -103,6 +103,8 @@ export async function ensureRuntimeEnvironmentCompatible(
       }
     }
     throw error
+  } finally {
+    entry.previousFailure = undefined
   }
 }
 
