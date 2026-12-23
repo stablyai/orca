@@ -1,18 +1,38 @@
-// The bot asked you something: the question in full, its picture, and Answer, which opens the item.
-import { useContext } from 'react'
-import { View } from 'react-native'
+// The bot asked you something. Its ready answers are the buttons; without any, Answer puts you in the
+// message box. Answered, the question stays as the bot's words with your answer under it.
+import { useContext, useState, type ReactNode } from 'react'
+import { Text, View } from 'react-native'
+import { stripSentImagePromptMarkers } from '../../../../../../src/shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
 import type { BotItemNoteView } from '../../../../../../src/shared/bots/bot-item-note'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
+import { triggerError, triggerSelection } from '../../../../platform/haptics/haptics'
+import { INLINE_TEXT_SELECTION } from '../../../../platform/text-selection/inline-text-selection'
 import { spacing } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
+import { MobileBotItemCommentImages } from '../../../../bots/items/MobileBotItemCommentAttachments'
 import { MobileBotItemImageThumb } from '../../../../bots/items/MobileBotItemImageThumb'
-import { CHAT_CARD_INSET } from '../kit/mobile-native-chat-card-layout'
+import { MobileNativeChatBotIdentityContext } from '../../mobile-native-chat-bot-identity'
+import { useMobileBotCardHost } from '../bot-cards/mobile-bot-card-host'
+import { MobileBotQuestionAnsweringContext } from '../bot-questions/mobile-bot-question-answering'
+import {
+  useMobileBotQuestion,
+  type MobileBotQuestionLive
+} from '../bot-questions/mobile-bot-question-reads'
+import {
+  sendMobileBotQuestionAnswer,
+  useMobileBotQuestionSupport
+} from '../bot-questions/mobile-bot-question-send'
+import { CHAT_CARD_INSET, chatCardQuestionType } from '../kit/mobile-native-chat-card-layout'
 import { MobileNativeChatCard } from '../kit/MobileNativeChatCard'
 import { MobileNativeChatRowOverlaysContext } from '../message-actions/mobile-native-chat-row-overlays'
 import { useMobileNativeChatRowVisible } from '../viewport/mobile-native-chat-row-visibility'
 import { botItemsCardFrom, type BotItemsCardRow } from './mobile-native-chat-bot-items-card'
+import { stylesSheet as messageStylesSheet } from './mobile-native-chat-message-styles'
 
 const PICTURE = 132
+const ANSWERED_PICTURE = 88
+/** More ready answers than this and the item's page lists them. */
+const MOST_ANSWERS = 5
 
 export function MobileNativeChatBotItemAskRow({
   row,
@@ -30,22 +50,142 @@ export function MobileNativeChatBotItemAskRow({
 }): React.JSX.Element {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
+  const host = useMobileBotCardHost()
+  const identity = useContext(MobileNativeChatBotIdentityContext)
+  const answering = useContext(MobileBotQuestionAnsweringContext)
+  const support = useMobileBotQuestionSupport()
   const { imageSource } = useContext(MobileNativeChatRowOverlaysContext)
   const images = row.askPreview?.images?.length ? row.askPreview.images : null
   const visible = useMobileNativeChatRowVisible(images ? rowId : null)
-  const answer = open ? () => open(row.item.uid) : null
+  const [sending, setSending] = useState<string | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const { uid } = row.item
+  const questionId = row.askPreview?.questionId
+  const question = row.askPreview?.question || row.item.title
+  const hostKey = host?.hostKey ?? ''
+  const live = useMobileBotQuestion({
+    client: host?.client ?? null,
+    hostKey,
+    botId: note.owner?.botId ?? identity?.botId ?? null,
+    uid,
+    questionId
+  })
+  const [only, ...more] = live.kind === 'open' ? (live.decisions ?? []) : []
+  const single = only && more.length === 0 && !only.multi ? only : null
+  const ready = support && questionId && single ? single.replies : []
+  const offers = ready.length > 0 && ready.length <= MOST_ANSWERS
+  // Several questions, or one to pick many from, are answered on the item's page.
+  const inBox =
+    answering?.boxShown === true &&
+    support !== null &&
+    questionId !== undefined &&
+    (live.kind !== 'open' || live.decisions === null || offers || ready.length === 0) &&
+    more.length === 0 &&
+    !only?.multi
+  const answer = inBox
+    ? () => answering.start({ hostKey, uid, questionId, question })
+    : open
+      ? () => open(uid)
+      : null
+  const send = (label: string): void => {
+    if (!support || !questionId) {
+      return
+    }
+    triggerSelection()
+    setSending(label)
+    setError(null)
+    void sendMobileBotQuestionAnswer({
+      client: host?.client ?? null,
+      target: { hostKey, uid, questionId },
+      text: label,
+      once: label,
+      requestIds: support.requestIds,
+      hostName: host?.hostLabel ?? '',
+      t
+    })
+      .catch(() => t('chat.question.notSent', 'Couldn’t send your answer. Try again.'))
+      .then((failed) => {
+        setSending(null)
+        if (failed) {
+          triggerError()
+          setError(failed)
+        } else {
+          answering?.stop(questionId)
+        }
+      })
+  }
+  // What the card leaves out is on the item's page, which also takes the answer.
+  const hasMore =
+    single !== null &&
+    live.kind === 'open' &&
+    (live.body.trim() !== '' ||
+      single.question.trim().includes('\n') ||
+      single.replies.some((reply) => reply.detail))
+  const readMore = hasMore && open !== null
+  const recommended = ready.findIndex((reply) => reply.recommended)
+  const answers = offers
+    ? ready.toSorted((a, b) => Number(b.recommended) - Number(a.recommended))
+    : []
   // Only a question another of the bot's chats asked says where it is from.
   const { chat } = botItemsCardFrom(row, note, t)
   return (
     <MobileNativeChatCard
       id={row.key}
-      title={row.askPreview?.question || row.item.title}
+      title={question}
       question
-      text={chat ? t('chat.question.fromChat', 'From {{chat}}', { chat: chat.name }) : null}
-      later={{ label: t('chat.question.saved', 'Question saved in Items') }}
-      onOpen={answer ?? undefined}
-      onOpenHint={t('bots.items.chat.opensInItems', 'Opens in Items')}
-      actions={[answer && { label: t('chat.question.answer', 'Answer'), onPress: answer }]}
+      text={
+        readMore
+          ? t('chat.question.readMore', 'Tap to read more')
+          : chat
+            ? t('chat.question.fromChat', 'From {{chat}}', { chat: chat.name })
+            : null
+      }
+      problem={error ? { tone: 'red', text: error } : null}
+      later={{
+        label: t('chat.question.saved', 'Question saved in Items'),
+        disabled: sending !== null,
+        onClose: () => {
+          setError(null)
+          if (questionId) {
+            answering?.stop(questionId)
+          }
+        }
+      }}
+      onOpen={readMore ? () => open(uid) : (answer ?? undefined)}
+      onOpenHint={
+        inBox && !readMore
+          ? t('chat.question.ownWords', 'Answer in your own words')
+          : t('bots.items.chat.opensInItems', 'Opens in Items')
+      }
+      quiet={offers && recommended === -1}
+      actions={
+        offers
+          ? answers.map(({ label }) => ({
+              label,
+              pending: sending === label,
+              disabled: sending !== null && sending !== label,
+              onPress: () => send(label)
+            }))
+          : [answer && { label: t('chat.question.answer', 'Answer'), onPress: answer }]
+      }
+      settled={
+        live.kind === 'open' ? null : (
+          <AnsweredQuestion
+            {...{ question, live, rowId, fontScale }}
+            picture={
+              images ? (
+                <MobileBotItemImageThumb
+                  images={images}
+                  source={imageSource ?? null}
+                  size={ANSWERED_PICTURE}
+                  visible={visible}
+                />
+              ) : null
+            }
+          />
+        )
+      }
+      cut={live.first}
       fontScale={fontScale}
       testID="bot-item-chat-ask-row"
     >
@@ -64,6 +204,68 @@ export function MobileNativeChatBotItemAskRow({
   )
 }
 
-const stylesSheet = themedStyleSheet(() => ({
-  picture: { marginTop: spacing.md, marginHorizontal: CHAT_CARD_INSET }
+function AnsweredQuestion({
+  question,
+  picture,
+  live,
+  rowId,
+  fontScale
+}: {
+  question: string
+  picture: ReactNode
+  live: MobileBotQuestionLive
+  rowId: string
+  fontScale: number
+}): React.JSX.Element {
+  const styles = useThemedStyles(stylesSheet)
+  const message = useThemedStyles(messageStylesSheet)
+  const { imageSource } = useContext(MobileNativeChatRowOverlaysContext)
+  const answers = live.kind === 'answered' ? live.answers : []
+  const visible = useMobileNativeChatRowVisible(
+    answers.some(({ images }) => images.length > 0) ? rowId : null
+  )
+  return (
+    <View testID="bot-item-chat-answered">
+      <Text
+        selectable={INLINE_TEXT_SELECTION}
+        style={[styles.words, chatCardQuestionType(fontScale)]}
+      >
+        {question}
+      </Text>
+      {picture ? <View style={styles.answeredPicture}>{picture}</View> : null}
+      {answers.map(({ key, text, images }) => {
+        const words = stripSentImagePromptMarkers(text, images.length).trim()
+        return (
+          <View key={key} style={styles.answer}>
+            {images.length > 0 ? (
+              <MobileBotItemCommentImages
+                images={images}
+                source={imageSource ?? null}
+                inChat
+                visible={visible}
+              />
+            ) : null}
+            {words ? (
+              <View style={message.userBubble}>
+                <Text
+                  selectable={INLINE_TEXT_SELECTION}
+                  style={[styles.answerWords, chatCardQuestionType(fontScale)]}
+                >
+                  {words}
+                </Text>
+              </View>
+            ) : null}
+          </View>
+        )
+      })}
+    </View>
+  )
+}
+
+const stylesSheet = themedStyleSheet((colors) => ({
+  picture: { marginTop: spacing.md, marginHorizontal: CHAT_CARD_INSET },
+  words: { color: colors.chatForegroundStrong },
+  answeredPicture: { marginTop: spacing.sm },
+  answer: { marginTop: spacing.lg, alignItems: 'flex-end', gap: spacing.sm },
+  answerWords: { color: colors.textPrimary }
 }))
