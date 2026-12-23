@@ -41,17 +41,33 @@ export function isUnfinishedRun(row: NativeChatMessage): boolean {
   return notice?.automationResult?.outcome === 'couldNotFinish'
 }
 
-/** Item mail, or a row emptied by a fold: it neither joins nor ends a run of updates. */
-export function drawsNoBotRow(row: NativeChatMessage): boolean {
-  return (
-    isBotItemMail(row) ||
-    (row.role === 'system' && row.blocks.length === 0 && !isNativeChatOrcaCard(row))
-  )
-}
-
 /** What a bot chat folds: background updates, whichever way they ended. */
 export function isMobileBotUpdate(row: NativeChatMessage): boolean {
   return nativeChatBotChatRowKind(row) === 'update' || isUnfinishedRun(row)
+}
+
+/** `hidden`: draws nothing (item mail, a row emptied by a fold, mail its request card shows), so it
+ *  neither joins nor ends a run of updates. `kept`: ends one. A worker's receipt sits under its row, so
+ *  that row stands alone. */
+export type MobileBotRowRole = 'hidden' | 'update' | 'kept'
+
+export function mobileBotRowRole(
+  row: NativeChatMessage,
+  receipts: ReadonlyMap<string, unknown> | null,
+  foldedMail: ReadonlySet<string> | undefined
+): MobileBotRowRole {
+  if (receipts?.has(row.id)) {
+    return 'kept'
+  }
+  const mail = foldedMail?.size ? mailNoticeMessageIds(row.from) : []
+  if (
+    isBotItemMail(row) ||
+    (row.role === 'system' && row.blocks.length === 0 && !isNativeChatOrcaCard(row)) ||
+    (mail.length > 0 && mail.every((id) => foldedMail?.has(id)))
+  ) {
+    return 'hidden'
+  }
+  return isMobileBotUpdate(row) ? 'update' : 'kept'
 }
 
 export function mobileBotUpdateGroups(
@@ -119,12 +135,9 @@ export function mobileBotUpdateGroups(
           ids.map((id) => localDispatch.get(id)).find(Boolean)
         return !owner || attention.has(owner)
       })
-    if (receipts?.has(row.id) || (dispatch && attention.has(dispatch)) || needsAttention) {
-      flush()
-      return
-    }
-    const hidden = drawsNoBotRow(row)
-    if (!hidden && !isMobileBotUpdate(row)) {
+    const role = mobileBotRowRole(row, receipts, foldedMail)
+    const hidden = role === 'hidden'
+    if (role === 'kept' || (dispatch && attention.has(dispatch)) || needsAttention) {
       flush()
       return
     }
@@ -162,8 +175,7 @@ export function mobileBotUpdateGroups(
       flush()
       return
     }
-    const ids = foldedMail?.size ? mailNoticeMessageIds(row.from) : []
-    if (!hidden && !(ids.length && ids.every((id) => foldedMail?.has(id)))) {
+    if (!hidden) {
       updates.push(row)
     }
   })
