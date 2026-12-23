@@ -6,6 +6,7 @@ import {
 } from './provider-child'
 import { ProviderStderrTail, STDERR_TAIL_MAX_CHARS } from './provider-stderr-tail'
 import { DirectProviderChild } from './direct-provider-child'
+import { providerWriterExitObserved } from './provider-writer-exit-proof'
 import { registerAgentProcess } from '../memory/agent-process-registry'
 import { noteRuntimeReleaseUser } from '../node-runtime/managed-runtime-release-users'
 import { spawnProviderProcess, type ProviderProcessSpawner } from './provider-process-spawn'
@@ -278,8 +279,12 @@ export function spawnManagedProviderProcess(
           ? { briefGraceMs: PROVIDER_BRIEF_SIGTERM_GRACE_MS }
           : {})
       })
+      if (result.root === 'live' && (await providerWriterExitObserved(child, platform))) {
+        observeExit({ code: null, signal: null, processless: false, outcomeLost: true })
+      }
       lastCloseResult = {
         ...result,
+        root: rootVerdict(),
         ...(lastCloseResult?.killDelivered || tree?.killDelivered ? { killDelivered: true } : {})
       }
       return lastCloseResult

@@ -31,6 +31,18 @@ export type ProviderProcessRowReader = (
   resolution?: ProviderProcessRow['startResolution']
 ) => Promise<ProcessRowRead>
 
+/** Undefined for Linux clock ticks, which mean nothing without the boot time. */
+export function providerProcessStartTimeMs(row: ProviderProcessRow): number | undefined {
+  if (row.startResolution === 'clock-tick') {
+    return undefined
+  }
+  const micros = /^microsecond:(\d+):(\d+)$/.exec(row.startedAt)
+  const startTimeMs = micros
+    ? Number(micros[1]) * 1000 + Math.floor(Number(micros[2]) / 1000)
+    : Date.parse(row.startedAt)
+  return Number.isFinite(startTimeMs) ? startTimeMs : undefined
+}
+
 /** Older native readers can omit a PID when inspection fails; only ESRCH proves absence. */
 export function providerOwnerPidAbsent(pid: number): boolean {
   try {

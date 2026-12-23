@@ -35,7 +35,7 @@ export class DirectProviderChild extends EventEmitter implements ProviderChild {
   watcherPid?: number
   pid?: number
   private publication?: Promise<Ownership>
-  private ownership?: Ownership
+  ownership?: Ownership
   private control?: Duplex
   private gate?: Writable
   private readonly releaseRaw: () => void
