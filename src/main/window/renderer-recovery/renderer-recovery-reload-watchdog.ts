@@ -6,6 +6,7 @@ import type {
   CreateMainWindowOptions,
   MainWindowLoadObserver
 } from '../main-window/main-window-contracts'
+import { quitAttemptCoordinator } from '../quit-attempt-coordinator'
 import { mainWindowLoadErrorCode } from './main-window-load-error-code'
 
 // Field recoveries took up to 30.4s; allow 45s before retrying a load with no document.
@@ -101,8 +102,10 @@ export function createRendererRecoveryReloadWatchdog(args: {
   let prompt: RecoveryPromptSubject | null = null
   let documentLanded = false
   let timer: ReturnType<typeof setTimeout> | null = null
-
+  let unregisterQuit: (() => void) | undefined
   const clearTimer = (): void => {
+    unregisterQuit?.()
+    unregisterQuit = undefined
     if (timer) {
       clearTimeout(timer)
       timer = null
@@ -267,12 +270,24 @@ export function createRendererRecoveryReloadWatchdog(args: {
       return
     }
     if (errorCode === 'ERR_FAILED' && reload.milestone === 'none') {
-      timer = setTimeout(() => {
-        timer = null
-        if (latest === reload && !prompt && !isRecoveryPending() && !stopping()) {
+      const decide = (): void => {
+        if (latest !== reload) {
+          return
+        }
+        clearTimer()
+        if (prompt || mainWindow.isDestroyed() || isSystemSessionEnding()) {
+          return
+        }
+        if (quitAttemptCoordinator.hasActiveAttempt()) {
+          // Let all windows finish clearing their quit flags before resuming this decision.
+          unregisterQuit = quitAttemptCoordinator.registerParticipant({
+            onQuitAttemptAborted: () => queueMicrotask(decide)
+          })
+        } else if (!isRecoveryPending() && !stopping()) {
           recoverFailedLoad(reload)
         }
-      }, PROCESS_GONE_GRACE_MS)
+      }
+      timer = setTimeout(decide, PROCESS_GONE_GRACE_MS)
       timer.unref?.()
       return
     }

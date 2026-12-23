@@ -2,6 +2,7 @@ import { BrowserWindow } from 'electron'
 import { expect, it, onTestFinished, vi } from 'vitest'
 import type { MainWindowLoadObserver } from '../main-window/main-window-contracts'
 import { installMainWindowFocusLifecycle } from '../main-window/main-window-focus-lifecycle'
+import { quitAttemptCoordinator } from '../quit-attempt-coordinator'
 
 vi.mock('electron', async () => {
   const { EventEmitter } = await import('node:events')
@@ -40,6 +41,7 @@ async function recover(reason: 'launch-failed' | 'crashed') {
   })
   onTestFinished(() => {
     lifecycle.dispose()
+    quitAttemptCoordinator.resetForTests()
     vi.useRealTimers()
   })
   const gone = () =>
@@ -83,7 +85,7 @@ it('retains the bounded fallback across resume when no death follows', async () 
   expect(vi.getTimerCount()).toBe(0)
 })
 
-it.each(['closed', 'quitting', 'dispose', 'loaded'] as const)(
+it.each(['closed', 'dispose', 'loaded'] as const)(
   'cancels deferred recovery on %s',
   async (stop) => {
     const { loads, prompts, state, lifecycle } = await recover('launch-failed')
@@ -125,4 +127,40 @@ it('leaves an open crash prompt in charge when the outstanding load rejects', as
   expect(prompts).toEqual(['crash-loop'])
   expect(loads).toHaveLength(3)
   expect(vi.getTimerCount()).toBe(0)
+})
+
+it.each([false, true])(
+  'resumes one failed load after quit is canceled (death during quit: %s)',
+  async (death) => {
+    const { loads, outcomes, prompts, state, gone } = await recover('launch-failed')
+    loads[0]!.onError!(new Error('ERR_FAILED'))
+    quitAttemptCoordinator.beginAttempt()
+    state.quitting = true
+    if (death) {
+      gone()
+    }
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(loads).toHaveLength(1)
+    state.quitting = false
+    quitAttemptCoordinator.abortAttempt()
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(loads).toHaveLength(2)
+    expect(outcomes).toEqual(['failed'])
+    expect(prompts).toEqual([])
+  }
+)
+
+it('drops deferred recovery when quit completes', async () => {
+  const { loads, outcomes, prompts, state, lifecycle } = await recover('crashed')
+  loads[0]!.onError!(new Error('ERR_FAILED'))
+  quitAttemptCoordinator.beginAttempt()
+  state.quitting = true
+  await vi.advanceTimersByTimeAsync(1000)
+  state.closed = true
+  lifecycle.dispose()
+  quitAttemptCoordinator.clearActiveAttempt()
+  expect(vi.getTimerCount()).toBe(0)
+  expect(loads).toHaveLength(1)
+  expect(outcomes).toEqual(['failed'])
+  expect(prompts).toEqual([])
 })
