@@ -19,7 +19,6 @@ import type { DiffComment } from '../../../../../../shared/file-review/diff-comm
 import type { WorkspaceResource } from '@/lib/workspace/ownership/workspace-copy-owner'
 import { toast } from 'sonner'
 import { useTranslate } from '@/i18n/use-translate'
-import { includeMarkdownReviewExcerpts } from '@/lib/editor/markdown/review-notes/markdown-review-notes-setting'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { isMarkdownComment } from '@/lib/source-control/review/comments/diff-comment-compat'
 import {
@@ -124,11 +123,10 @@ export function useMonacoMarkdownAnnotations(params: {
       ? scrollToDiffCommentId
       : null
   }, [markdownComments, scrollToDiffCommentId, shouldShowMarkdownAnnotations])
-  const includeExcerpts = useAppStoreKey('settings', includeMarkdownReviewExcerpts)
   const formatMarkdownCommentPrompt = useCallback(
-    (comment: DiffComment) =>
+    (comment: DiffComment, includeExcerpts: boolean) =>
       formatMarkdownReviewNotes([comment as MarkdownReviewNote], content, includeExcerpts),
-    [content, includeExcerpts]
+    [content]
   )
 
   useDiffCommentDecorator({

@@ -15,9 +15,14 @@ import {
 import { translate } from '@/i18n/i18n'
 import { TranslationScopeProvider } from '@/i18n/translation-scope-provider'
 
+export type FormatCommentPrompt = (
+  comment: DecoratedDiffComment,
+  includeExcerpts: boolean
+) => string
+
 export function getRenderSignature(
   comment: DecoratedDiffComment,
-  formatCommentPrompt?: (comment: DecoratedDiffComment) => string
+  formatCommentPrompt?: FormatCommentPrompt
 ): string {
   return JSON.stringify({
     body: comment.body,
@@ -28,13 +33,14 @@ export function getRenderSignature(
     url: comment.url ?? null,
     canDelete: comment.canDelete ?? null,
     canEdit: comment.canEdit ?? null,
-    sendPrompt: formatCommentPrompt ? formatCommentPrompt(comment) : null
+    // Track source edits even while excerpts are off. The picker may enable them before sending.
+    sendPrompt: formatCommentPrompt ? formatCommentPrompt(comment, true) : null
   })
 }
 
 function getSingleCommentSendScopes(
   comment: DecoratedDiffComment,
-  formatCommentPrompt?: (comment: DecoratedDiffComment) => string
+  formatCommentPrompt?: FormatCommentPrompt
 ): NotesSendMenuScope<DecoratedDiffComment>[] {
   return [
     {
@@ -46,7 +52,7 @@ function getSingleCommentSendScopes(
       notes: comment.sentAt ? [] : [comment],
       formatPrompt: (_, includeExcerpts) =>
         formatCommentPrompt
-          ? formatCommentPrompt(comment)
+          ? formatCommentPrompt(comment, includeExcerpts)
           : formatDiffComments([comment], includeExcerpts)
     }
   ]
@@ -58,7 +64,7 @@ export type DiffCommentZoneCardContext = {
   worktreeId: string
   filePath: string
   activeGroupId: string
-  formatCommentPrompt?: (comment: DecoratedDiffComment) => string
+  formatCommentPrompt?: FormatCommentPrompt
   resizeZone: (commentId: string) => void
   onDeleteCommentRef: RefObject<(commentId: string) => void>
   onUpdateCommentRef: RefObject<((commentId: string, body: string) => Promise<boolean>) | undefined>
