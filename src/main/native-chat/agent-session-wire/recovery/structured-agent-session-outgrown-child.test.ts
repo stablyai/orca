@@ -39,6 +39,7 @@ const MAIL_NOTICE_SUBMISSION: AgentJournalSubmission = {
 function usageLimitedSession(
   options: {
     usageLimited?: boolean
+    signedOut?: boolean
     accountKey?: string
     nextMessage?: AgentJournalMessageItem | null
   } = {}
@@ -58,7 +59,7 @@ function usageLimitedSession(
       physicalCursor: () => ({ epoch: physicalEpoch, sequence }),
       reads: {
         outgrownChild: async () => ({
-          signedOut: false,
+          signedOut: options.signedOut ?? false,
           usageLimited: options.usageLimited ?? true,
           nextMessage: options.nextMessage ?? null,
           newestTurnCompletedAt: undefined
@@ -78,16 +79,23 @@ async function retire(
   race: {
     duringWorkRead?: () => void
     childWorkOpensBeforeStop?: boolean
+    nonAgentChildWorkOpensBeforeStop?: boolean
     settledChildWork?: boolean
     activeTurn?: boolean
+    childWorkOpen?: boolean
+    nonAgentChildWorkOpen?: boolean
+    providerHoldsDispatch?: boolean
     launchAccountKey?: string
+    launchAuthRetired?: boolean
+    launchAuthSwitched?: boolean
     accountSwitch?: boolean
     next?: AgentJournalSubmission
     requiresModelTransitionRestart?: (next: AgentJournalSubmission) => boolean
   } = {}
 ): Promise<boolean> {
   let stopped = false
-  let childWorkOpen = false
+  let childWorkOpen = race.childWorkOpen === true
+  let nonAgentChildWorkOpen = race.nonAgentChildWorkOpen === true
   const childWork = race.settledChildWork
     ? [
         {
@@ -118,7 +126,11 @@ async function retire(
       },
       childWork: () => childWork,
       childWorkOpen: () => childWorkOpen,
-      providerHoldsDispatch: () => false
+      ...(race.nonAgentChildWorkOpen !== undefined ||
+      race.nonAgentChildWorkOpensBeforeStop !== undefined
+        ? { nonAgentChildWorkOpen: () => nonAgentChildWorkOpen }
+        : {}),
+      providerHoldsDispatch: () => race.providerHoldsDispatch === true
     },
     ...(race.next ? { next: race.next } : {}),
     ...(race.requiresModelTransitionRestart
@@ -126,6 +138,12 @@ async function retire(
       : {}),
     ...(race.launchAccountKey !== undefined
       ? { launchAccountKey: () => race.launchAccountKey! }
+      : {}),
+    ...(race.launchAuthRetired !== undefined
+      ? { launchAuthRetired: () => race.launchAuthRetired! }
+      : {}),
+    ...(race.launchAuthSwitched !== undefined
+      ? { launchAuthSwitched: () => race.launchAuthSwitched! }
       : {}),
     ...(race.accountSwitch
       ? {
@@ -136,7 +154,13 @@ async function retire(
         }
       : {}),
     stopAgent: async (_id, onlyIf) => {
-      childWorkOpen = race.childWorkOpensBeforeStop === true
+      if (race.childWorkOpensBeforeStop) {
+        childWorkOpen = true
+      }
+      if (race.nonAgentChildWorkOpensBeforeStop) {
+        childWorkOpen = true
+        nonAgentChildWorkOpen = true
+      }
       stopped = !onlyIf || onlyIf()
     },
     logger: { warn: vi.fn(), error: vi.fn() }
@@ -172,8 +196,198 @@ describe('retireOutgrownStructuredAgentSessionChild', () => {
   })
 
   it('keeps the agent when child work opens just before the stop decides', async () => {
-    const { session } = usageLimitedSession()
-    expect(await retire(session, { childWorkOpensBeforeStop: true })).toBe(false)
+    const healthy = usageLimitedSession({ usageLimited: false, accountKey: 'acct-a' })
+    expect(
+      await retire(healthy.session, {
+        launchAccountKey: 'acct-b',
+        childWorkOpensBeforeStop: true
+      })
+    ).toBe(false)
+
+    // Same-account usage-limit retry still respects child work opening before stop.
+    const sameAccountLimited = usageLimitedSession({ usageLimited: true, accountKey: 'acct-a' })
+    expect(
+      await retire(sameAccountLimited.session, {
+        launchAccountKey: 'acct-a',
+        childWorkOpensBeforeStop: true
+      })
+    ).toBe(false)
+
+    // Automatic host continue on a switched spent account still respects a background command opening before stop.
+    const switchedLimited = usageLimitedSession({ usageLimited: true, accountKey: 'acct-a' })
+    expect(
+      await retire(switchedLimited.session, {
+        launchAccountKey: 'acct-b',
+        next: { ...MAIL_NOTICE_SUBMISSION, origin: 'host' },
+        nonAgentChildWorkOpensBeforeStop: true
+      })
+    ).toBe(false)
+  })
+
+  it('retires spent-account children after switching accounts over stalled subagents and over background commands on person sends', async () => {
+    const clientSend: AgentJournalSubmission = { ...MAIL_NOTICE_SUBMISSION, origin: 'client' }
+    const externalPersonSend: AgentJournalSubmission = {
+      ...MAIL_NOTICE_SUBMISSION,
+      origin: 'host',
+      source: { kind: 'user' }
+    }
+    const hostContinue: AgentJournalSubmission = { ...MAIL_NOTICE_SUBMISSION, origin: 'host' }
+    const limited = usageLimitedSession({ usageLimited: true, accountKey: 'acct-a' })
+
+    // On the same account (no switch), open child work still holds — including subagents and commands.
+    expect(
+      await retire(limited.session, {
+        childWorkOpen: true,
+        nonAgentChildWorkOpen: false,
+        launchAccountKey: 'acct-a',
+        next: clientSend
+      })
+    ).toBe(false)
+    expect(
+      await retire(limited.session, {
+        childWorkOpen: true,
+        nonAgentChildWorkOpen: true,
+        launchAccountKey: 'acct-a',
+        next: clientSend
+      })
+    ).toBe(false)
+
+    // After switching away from a spent account, stalled subagents alone retire on auto-continue and person sends.
+    expect(
+      await retire(limited.session, {
+        childWorkOpen: true,
+        nonAgentChildWorkOpen: false,
+        launchAccountKey: 'acct-b',
+        next: hostContinue
+      })
+    ).toBe(true)
+    expect(
+      await retire(limited.session, {
+        childWorkOpen: true,
+        nonAgentChildWorkOpen: false,
+        launchAccountKey: 'acct-b',
+        activeTurn: true
+      })
+    ).toBe(false)
+    expect(
+      await retire(limited.session, {
+        childWorkOpen: true,
+        nonAgentChildWorkOpen: false,
+        launchAccountKey: 'acct-b',
+        providerHoldsDispatch: true
+      })
+    ).toBe(false)
+
+    // Live background commands still hold automatic host continues, while explicit person sends
+    // (client or host-routed user messages like Slack) retire the switched spent child.
+    expect(
+      await retire(limited.session, {
+        childWorkOpen: true,
+        nonAgentChildWorkOpen: true,
+        launchAccountKey: 'acct-b',
+        next: hostContinue
+      })
+    ).toBe(false)
+    expect(
+      await retire(limited.session, {
+        childWorkOpen: true,
+        nonAgentChildWorkOpen: true,
+        launchAccountKey: 'acct-b',
+        next: clientSend
+      })
+    ).toBe(true)
+    expect(
+      await retire(limited.session, {
+        childWorkOpen: true,
+        nonAgentChildWorkOpen: true,
+        launchAccountKey: 'acct-b',
+        next: externalPersonSend
+      })
+    ).toBe(true)
+    expect(
+      await retire(limited.session, {
+        childWorkOpen: true,
+        nonAgentChildWorkOpen: true,
+        launchAccountKey: 'acct-b',
+        next: clientSend,
+        activeTurn: true
+      })
+    ).toBe(false)
+
+    // Signed-out also requires switched-account evidence before dropping open background commands;
+    // same-account auth retirement alone is not an account switch.
+    const signedOut = usageLimitedSession({
+      usageLimited: false,
+      signedOut: true,
+      accountKey: 'acct-a'
+    })
+    expect(
+      await retire(signedOut.session, {
+        childWorkOpen: true,
+        nonAgentChildWorkOpen: true,
+        launchAccountKey: 'acct-a',
+        next: clientSend
+      })
+    ).toBe(false)
+    expect(
+      await retire(signedOut.session, {
+        childWorkOpen: true,
+        nonAgentChildWorkOpen: true,
+        launchAccountKey: 'acct-a',
+        launchAuthRetired: true,
+        next: clientSend
+      })
+    ).toBe(false)
+    expect(
+      await retire(signedOut.session, {
+        childWorkOpen: true,
+        nonAgentChildWorkOpen: false,
+        launchAccountKey: 'acct-a',
+        launchAuthRetired: true,
+        next: hostContinue
+      })
+    ).toBe(false)
+    expect(
+      await retire(signedOut.session, {
+        childWorkOpen: true,
+        nonAgentChildWorkOpen: true,
+        launchAccountKey: 'acct-b',
+        launchAuthRetired: true,
+        next: clientSend
+      })
+    ).toBe(true)
+
+    // Keyless auth replacement (e.g. saving a new API key) still counts as switching away.
+    const keylessSpent = usageLimitedSession({ usageLimited: false, signedOut: true })
+    expect(
+      await retire(keylessSpent.session, {
+        childWorkOpen: true,
+        nonAgentChildWorkOpen: false,
+        launchAuthRetired: true,
+        launchAuthSwitched: true,
+        next: clientSend
+      })
+    ).toBe(true)
+    expect(
+      await retire(keylessSpent.session, {
+        childWorkOpen: true,
+        nonAgentChildWorkOpen: true,
+        launchAuthRetired: true,
+        launchAuthSwitched: true,
+        next: clientSend
+      })
+    ).toBe(true)
+
+    // Healthy children keep both subagents and background commands.
+    const healthy = usageLimitedSession({ usageLimited: false, accountKey: 'acct-a' })
+    expect(
+      await retire(healthy.session, {
+        childWorkOpen: true,
+        nonAgentChildWorkOpen: false,
+        launchAccountKey: 'acct-b',
+        next: clientSend
+      })
+    ).toBe(false)
   })
 
   it('retires a usage-limited child with a settled subagent on send while keeping accountSwitch wake-ups and healthy children', async () => {

@@ -1,4 +1,6 @@
+import { isBotGroupMemberSession } from '../../../../src/shared/bots/bot-group'
 import { useMobileBotUpdateList } from './transcript/projection/use-mobile-bot-update-list'
+import { MobileNativeChatWaitingOnYouContext } from './transcript/turn-state/mobile-native-chat-waiting-on-you'
 import { MobileBotFirstScreen, useMobileBotFirstScreen } from './MobileBotFirstScreen'
 import { MobileBotCardSendContext } from './transcript/bot-cards/mobile-bot-card-host'
 import { mobileNativeChatOtherBotCard } from './transcript/bot-cards/mobile-native-chat-bot-cards'
@@ -35,6 +37,7 @@ import { useMobileNativeChatTurnDisclosure } from './transcript/turn-state/use-m
 import { mobileNativeChatComposerPlaceholder } from './composer/field/use-mobile-native-chat-input-lease'
 import { MobileNativeChatFloatingControls } from './lower-region/MobileNativeChatFloatingControls'
 import { MobileNativeChatDraftComposer } from './composer/MobileNativeChatDraftComposer'
+import { liveKeyboardBottomPadStyle } from './composer/use-chat-dismiss-zone'
 import { MobileNativeChatPromptCard } from './input/prompts/MobileNativeChatPromptCard'
 import {
   MobileWorkerApprovalReceiptsContext,
@@ -91,6 +94,7 @@ export function MobileNativeChatView({
   onSend,
   sendSurfaceId,
   sessionId = null,
+  pickedTargetSelection,
   getSendCompletionGeneration,
   getComposerEditGeneration,
   pending,
@@ -153,7 +157,7 @@ export function MobileNativeChatView({
   const t = useMobileTranslation()
   const insets = useSafeAreaInsets()
   const bottomPad = keyboardInset > 0 ? keyboardInset + insets.bottom : insets.bottom
-  const rootStyle = [styles.root, { paddingBottom: bottomPad }]
+  const rootStyle = [styles.root, liveKeyboardBottomPadStyle(bottomPad, insets.bottom)]
   const { fontScale, pinchGesture } = useMobileNativeChatPinchGesture()
   const { font, lineSpacing } = useNativeChatTextSettings()
 
@@ -161,12 +165,17 @@ export function MobileNativeChatView({
     { folded, streaming, pending, imagePreviewsByMessageId },
     sendSurfaceId
   )
-  const tail = useMobileNativeChatTailFollow({ hasItems: data.length > 0, scopeKey: sendSurfaceId })
-  const { jumpToTail, recordScrollMetrics, scrollMayLoadEarlier } = tail
+  const tail = useMobileNativeChatTailFollow({
+    hasItems: data.length > 0,
+    scopeKey: sendSurfaceId,
+    turnLive: agentWorking === true
+  })
+  const { jumpToTail, sendWithPin, recordScrollMetrics, scrollMayLoadEarlier } = tail
 
   const hasAttachments = Boolean(attachments?.length || structured?.files.length || isAttaching)
   const {
     collapsed,
+    chatHasPrompt,
     promptShown,
     promptCardState,
     promptDeferred,
@@ -180,51 +189,41 @@ export function MobileNativeChatView({
     { workerApprovals, sendErrorMessage, onDismissSendError },
     inputRef
   )
+  const waitingOnYou = chatHasPrompt || awaitingInput != null
   // Lock only terminal-backed Send (shown or deferred): it can answer an agent prompt, while drafting is harmless and structured sends queue.
-  const expandedPromptOwnsSend = !structuredActivityUi && (promptShown || promptDeferred)
+  const hasPrompt = promptShown || promptDeferred
+  const member = isBotGroupMemberSession(sessionId)
   const offlineQueue = useMobileNativeChatOfflineQueue({
     scope: draftKey,
     inputLockReason: inputLockReason ?? null,
-    held: structuredActivityUi
-      ? status !== 'ready'
-      : (ask ?? permission ?? question ?? collapsedPrompt ?? awaitingInput) != null,
-    send: onSend
+    held: member || (structuredActivityUi ? status !== 'ready' : waitingOnYou),
+    send: onSend,
+    readTargetSelection: useCallback(() => pickedTargetSelection, [pickedTargetSelection])
   })
+  // Typed card fallbacks still need the host's refusal. Never add them to a member's queue.
+  const sendMessage = member ? onSend : offlineQueue.send
   const handleSend = useCallback(
     async (...send: Parameters<typeof onSend>): Promise<boolean> => {
       // Retire the previous notice before this action can report a new one.
       onClearSendError?.()
-      const accepted = await offlineQueue.send(...send)
-      if (!accepted) {
-        return false
-      }
-      jumpToTail()
-      return true
+      return sendWithPin(() => sendMessage(...send))
     },
-    [offlineQueue.send, onClearSendError, jumpToTail]
+    [sendMessage, onClearSendError, sendWithPin]
   )
 
   // A bot card's answer: a card answer on hosts that take one, else typed.
   const sendFromCard = useMemo(() => ({ typed: handleSend, sessionId }), [handleSend, sessionId])
   const drawReplyCard = useCallback(
     (card: NativeChatDirectiveBotCard) =>
-      mobileNativeChatOtherBotCard(card, {
-        cardId: '',
-        timestamp: null,
-        fallback: '',
-        fontScale
-      }),
+      mobileNativeChatOtherBotCard(card, { cardId: '', timestamp: null, fallback: '', fontScale }),
     [fontScale]
   )
   const loadEarlier = useCallback(() => onLoadEarlier?.(), [onLoadEarlier])
-  // After failure require a tap; automatic near-top retries could spin forever.
   const loadEarlierNearTop = hasMore && olderPages === 'idle' ? loadEarlier : undefined
-
   const onScroll = useCallback(
     (e: NativeSyntheticEvent<NativeScrollEvent>) => {
       const { contentOffset } = e.nativeEvent
       recordScrollMetrics(e.nativeEvent)
-      // Only reader drags trigger native pagination; tail-pin offsets may also look near-top.
       if (contentOffset.y < 60 && scrollMayLoadEarlier()) {
         loadEarlierNearTop?.()
       }
@@ -249,7 +248,7 @@ export function MobileNativeChatView({
     activityText: turnIndicator?.activityText ?? null,
     retry: turnIndicator?.retry ?? null,
     stopping: turnIndicator?.stopping === true,
-    lineYields: ask != null || permission != null || question != null,
+    lineYields: chatHasPrompt,
     receipts,
     scopeKey: sendSurfaceId,
     showsTurnDiffs: turnBot === null
@@ -273,11 +272,10 @@ export function MobileNativeChatView({
     actionablePromptIds
   })
 
-  const { list } = useMobileBotUpdateList(turns, renderItem, disclosures, {
+  const { list } = useMobileBotUpdateList(turns, renderItem, {
     workerReceipts,
     workerDock,
     fontScale,
-    releaseFollow: tail.releaseFollow,
     keyOf: rowKeys.keyOf,
     itemNavigation
   })
@@ -297,13 +295,15 @@ export function MobileNativeChatView({
   const footer = mobileNativeChatListFooter({
     awaitingInput,
     liveLine: turns.liveLine,
+    gapAbove: turns.footerGap,
     agent,
     onToggleReasoning: turns.onToggleReasoning,
     fontScale,
     waitingRows: turns.waitingRows,
     renderRow: renderItem
   })
-  const emptyState = mobileNativeChatEmptyState(status, agent, t, error, sessionLive, clearing)
+  const emptyAgent = pickedTargetSelection?.agent ?? agent
+  const emptyState = mobileNativeChatEmptyState(status, emptyAgent, t, error, sessionLive, clearing)
 
   const composerPlaceholder = mobileNativeChatComposerPlaceholder(
     offlineQueue.lockReason,
@@ -315,16 +315,17 @@ export function MobileNativeChatView({
   // The queue sits above a shown prompt card in a closed box, rather than tucking into the composer.
   const lowerContent = (
     <>
-      <MobileNativeChatPromptStrip prompt={collapsed ?? workerApproval.strip} />
+      <MobileNativeChatPromptStrip prompt={collapsed} />
+      <MobileNativeChatPromptStrip prompt={workerApproval.strip} />
       <MobileNativeChatInputLockStatus
         lockReason={offlineQueue.lockReason}
         waitingText={composerPlaceholder}
         hostOutage={hostOutage}
       />
       <MobileNativeChatSendErrorBanner message={banner} onDismiss={onDismissSendError} />
-      <MobileNativeChatQueueAbovePromptContext value={promptShown}>
+      <MobileNativeChatQueueAbovePromptContext value={promptShown || workerApproval.card !== null}>
         {trayContent}
-        <MobileNativeChatOfflineQueue queue={offlineQueue} />
+        <MobileNativeChatOfflineQueue queue={offlineQueue} agent={agent} sessionId={sessionId} />
       </MobileNativeChatQueueAbovePromptContext>
       {workerApproval.card}
       <MobileNativeChatPromptCard
@@ -341,10 +342,8 @@ export function MobileNativeChatView({
         <MobileNativeChatDraftComposer
           draftScopeKey={composerScopeKey}
           structured={structuredActivityUi ? structured : null}
-          draftKey={draftKey}
-          onChangeText={onComposerTextChange}
-          onSend={handleSend}
-          sendSurfaceId={sendSurfaceId}
+          {...{ draftKey, sendSurfaceId, readOnly: member }}
+          {...{ onChangeText: onComposerTextChange, onSend: handleSend }}
           {...{ getSendCompletionGeneration, getComposerEditGeneration, inputRef, sendFollowUp }}
           steerHead={tray.steerHead}
           {...{ agent, sessionOptions, contextUsage }}
@@ -352,13 +351,9 @@ export function MobileNativeChatView({
           {...{ isAttaching, onMicPress, micActive, micStarting, micProcessing }}
           {...{ dictationMode, onMicPressIn, onMicPressOut }}
           {...offlineQueue.composerLock}
-          sendDisabled={expandedPromptOwnsSend}
+          sendDisabled={!structuredActivityUi && hasPrompt}
           placeholder={composerPlaceholder}
-          promptSuggestion={
-            !promptShown && !promptDeferred && offlineQueue.sends.length === 0
-              ? promptSuggestion
-              : null
-          }
+          promptSuggestion={hasPrompt || offlineQueue.sends.length ? null : promptSuggestion}
           {...{ filePaths, onNeedFiles, fileReference, skillDiscovery, onNeedSkills }}
           stop={canStop ? { onStop, held: turnIndicator?.stopRequestInFlight === true } : null}
         />
@@ -388,13 +383,15 @@ export function MobileNativeChatView({
                 runPlacements={rowKeys.runPlacements}
               >
                 <MobileWorkerApprovalReceiptsContext value={workerReceipts}>
-                  <MobileNativeChatRowList
-                    {...list}
-                    {...{ tail, rowKeys, footer, emptyStateView, onScroll, layoutKey }}
-                    {...{ header, hasHeader: hasMore === true, onNearTop: loadEarlierNearTop }}
-                    {...{ roots: disclosures.roots, contentContainerStyle: styles.listContent }}
-                    {...{ itemJump, pinchGesture, promptCardState }}
-                  />
+                  <MobileNativeChatWaitingOnYouContext value={waitingOnYou}>
+                    <MobileNativeChatRowList
+                      {...list}
+                      {...{ tail, rowKeys, footer, emptyStateView, onScroll, layoutKey }}
+                      {...{ header, hasHeader: hasMore === true, onNearTop: loadEarlierNearTop }}
+                      {...{ roots: disclosures.roots, contentContainerStyle: styles.listContent }}
+                      {...{ itemJump, pinchGesture, promptCardState }}
+                    />
+                  </MobileNativeChatWaitingOnYouContext>
                 </MobileWorkerApprovalReceiptsContext>
               </MobileNativeChatScrollRootsBoundary>
             </MobileMarkdownBotCardContext.Provider>

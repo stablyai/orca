@@ -29,6 +29,7 @@ If asked, quote the settings line or report unknown. Never infer effort from num
 `ORCA` stands for the executable you used to run `skills get`; type it in its
 place and use it for every command.
 
+Single-quote `--body`, `--subject`, `--question` and `--note` to keep backticks and `$()` literal. In fish, double literal backslashes first. Write an apostrophe as `'\''` in Bash, zsh or fish. In PowerShell double each apostrophe, including curly ones (`'I''m ready'` or `'I’’m ready'`). In cmd.exe use double quotes for simple values, as in `--subject "Blocked" --body "Need access"`, `--question "Which host?"` or `--note "In progress"`. For embedded quotes or trailing backslashes in Windows PowerShell 5.1 or cmd.exe, or `%` or `!` in cmd.exe, put the text in a file and pass `--body-file <path>` or `--note-file <path>`. Keep subjects and questions simple.
 Write multiline text to a file with your file tool, then pass that file: --body-file, --spec-file, git commit -F, gh ... --body-file.
 Never use heredocs (<<) or here-strings (<<<); they can hang the shell.
 If send, reply or worker-start fails, do only what the CLI prints and keep that file unchanged. Never retry on your own or with a new ID.
@@ -62,11 +63,12 @@ that the CLI is installed; a missing one fails as an `agent_readiness` timeout.
   an existing workspace selector; `new-child` and `new-top-level` create Git
   worktrees only). For another existing workspace—when the user names or passes
   one, when work is expected to continue on an existing workspace already in
-  progress (such as a branch, PR or lane from `ORCA worktree ps` with no live
-  worker to message), or when `SOUL.md` says to—pass `--worktree <selector>`
-  and omit `--repo` (add `--on <server>` on a paired server); message a live
-  worker already running there rather than starting a second one, and never
-  touch unrelated active workspaces. Use a new Git worktree only when the user
+  progress (such as a branch, PR or lane from `ORCA worktree ps` with no worker
+  of yours to continue), or when `SOUL.md` says to—pass `--worktree <selector>`
+  and omit `--repo` (add `--on <server>` on a paired server); continue a worker
+  you started on that work—live, finished, or closed—with `send` rather than
+  starting a second one, and never touch unrelated active workspaces. Use a new
+  Git worktree only when the user
   asks or sharing would conflict (or by default for fresh, unrelated Git code
   work from a bot): `--worktree new-child --name <short-name>` nests it under
   yours (bots and multi-repo folder workspaces add `--repo <git-repo>`). For
@@ -81,17 +83,45 @@ that the CLI is installed; a missing one fails as an `agent_readiness` timeout.
   project, or when your workspace has no project: load
   `references/placement-and-remote.md` ("Which machine"). Otherwise your
   current workspace's project runs where you are, with no host check.
-- Add `--model` only if the user named one.
-- If `worker-start` fails, do not rerun it; read `failedStage` and load
-  `references/recovery-and-cleanup.md`.
+- Add `--model` only if the user named one. If it is not one of your agent's models, run `ORCA agent models` to find the installed agent that has it, and use that agent.
+- If `worker-start` fails with a `failedStage`, do not rerun it; load
+  `references/recovery-and-cleanup.md`. Without a `failedStage` (such as
+  `runtime_unavailable`), do only what the CLI prints, including a rerun it
+  asks for.
 - To talk to a worker, use
-  `ORCA orchestration send --to dispatch:<dispatch_id> --subject "<topic>" --body "<message>"`
-  in any state. A finished or closed worker gets it as a follow-up Task and
-  reports with `worker_done` (do not pass `--on` for a Dispatch follow-up).
-  Add --interrupt to stop a busy worker's current turn so the message is its next input; if that worker can't be interrupted it arrives as normal mail, and the receipt says which.
-  If a legacy paired-server attachment refuses `send --to dispatch:<id>` with
-  `dispatch_inactive`, start new work there with `worker-start --on <server>`
-  (load `references/placement-and-remote.md` first).
+  `ORCA orchestration send --to dispatch:<dispatch_id> --subject '<clear task title>' --body '<message>'`
+  in any state. If the provider accepts input mid-turn, mail can steer a busy
+  chat without stopping it. Otherwise mail waits for the turn to end.
+  A finished or closed worker you started in this Run can take direct follow-up
+  work too—locally or on a paired server advertising
+  `orchestration.remote-owned-workers.v1`—instead of starting a second worker
+  with `worker-start`: Orca continues it in place or reopens its saved
+  conversation/thread as a follow-up Task that reports with `worker_done` (do
+  not pass `--on` for a Dispatch follow-up). Use the default `--type status`
+  (or `dispatch`/`handoff`), not `--type question` (which refuses finished
+  workers); the `--subject` becomes the follow-up task title, and the receipt
+  reports `follow_up`, `reopened`, or `started_fresh`. Find a finished worker's
+  `dispatch:<dispatch_id>` from `ORCA orchestration worker-list`, its Item link,
+  or a bot's `ORCA bot work list`; if its Item is closed or no longer listed,
+  check `ORCA bot item list --all` then `ORCA bot item show <n>` (do not scan
+  unrelated Items). Only the chat coordinating that Run can send follow-ups to
+  its finished worker; if `send` refuses with `consumer_fenced` (started from
+  another chat) or if a legacy paired-server attachment refuses with
+  `dispatch_inactive`, start a new worker in its workspace with
+  `worker-start --worktree <selector>` (adding `--on <server>` on a paired
+  server; load `references/placement-and-remote.md` first). In the same chat,
+  `send` without `--item` continues a finished worker even when it belonged to
+  an earlier Item; pass `--item <n>` only for a local finished worker that has
+  no Item or already belongs to open Item `<n>` (never pass `--item` to a
+  paired-server worker, and do not rebind a worker to a different Item—omit
+  `--item`, or reopen its completed Item with
+  `ORCA bot item set <n> --status in-progress`, asking first if your owner
+  canceled it). Only a worker you started counts; unrelated work, an
+  independent/blind review, an explicit fresh start, and parallel work each get
+  a new worker (the same folder alone is not a continuation).
+  Add `--interrupt` to stop a running worker's current turn and make the message
+  the next input. Check the receipt; if the worker couldn't be interrupted, it
+  gets normal mail.
 - Bots: status never wakes. A bot's `--type status` to another bot or to its
   own other chat goes on an item, and the other bot reads it there. To answer a
   bot waiting on you, use `ORCA orchestration reply --id <message_id>`; to make
@@ -115,8 +145,10 @@ Never:
 - In a chat, each message arrives whole as its own message: act on it. A wake
   that names a `check` command (a terminal, or one message too large for a chat
   message) means run that command. Answer a `question` with
-  `ORCA orchestration reply --id <message_id> --body "<answer>"` when the answer
+  `ORCA orchestration reply --id <message_id> --body '<answer>'` when the answer
   follows from the task or the user's instructions; otherwise ask the user first.
+  While you ask the user, keep the worker (the question's `from`) waiting with
+  `ORCA orchestration send --to dispatch:<dispatch_id> --thread-id <message_id> --subject 'Asking the user' --body '<what you asked>'`.
 - An `escalation` with `stopReason` means the worker stopped without
   `worker_done`: for `lost`, inspect `worker-show` first — the original agent
   may still be running, and `unverifiable` liveness does not authorize sending

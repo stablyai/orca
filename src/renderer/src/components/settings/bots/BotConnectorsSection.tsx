@@ -107,15 +107,15 @@ function NoConnectors({ bot, onAdd }: { bot: Bot; onAdd: (() => void) | null }):
   const available = useBotConnectorAvailable(bot.hostId)
   return (
     <div className="flex flex-col items-center gap-3 px-4 py-8 text-center">
-      <div className="flex gap-2">
+      <div className="flex flex-wrap justify-center gap-2">
         {ACCOUNT_CONNECTORS.filter((connector) => available(connector)).map((connector) => (
           <BotAppBrandLogo key={connector.id} app={connector} />
         ))}
       </div>
-      <p className="max-w-64 text-xs leading-5 text-muted-foreground">
+      <p className="max-w-64 text-xs leading-5 text-pretty text-muted-foreground [overflow-wrap:anywhere]">
         {t(
           'bots.connectors.emptyNote',
-          'Let people reach {{name}} in Slack, GitHub and Linear, and let it work in your Google and other apps.',
+          'Reach {{name}} in Slack, GitHub and Linear. Connect Google and other apps it can use.',
           { name: bot.name }
         )}
       </p>
