@@ -2,6 +2,7 @@ import type { RuntimeTerminalCreate } from '../../shared/terminal/runtime/runtim
 import { readReachableCliStatus } from '../runtime/status/reachable-cli-status'
 import { readCallerPaneKey } from '../../shared/agent-hook-listener/transport/agent-hook-scrub-safe-env'
 import type {
+  RuntimeTerminalAgentStatus,
   RuntimeTerminalFocus,
   RuntimeTerminalListResult,
   RuntimeTerminalRead,
@@ -14,6 +15,7 @@ import type {
 import type { CommandHandler } from '../dispatch/dispatch'
 import { shouldUseRendererBackedInteractiveTerminal } from './codex-command-classification'
 import {
+  formatTerminalAgentStatus,
   formatTerminalCreate,
   formatTerminalFocus,
   formatTerminalList,
@@ -89,6 +91,15 @@ export const TERMINAL_HANDLERS: Record<string, CommandHandler> = {
       terminal: await getTerminalHandle(flags, cwd, client)
     })
     printResult(result, json, formatTerminalShow)
+  },
+  'terminal agent-status': async ({ flags, client, cwd, json }) => {
+    const result = await client.call<{ agentStatus: RuntimeTerminalAgentStatus }>(
+      'terminal.agentStatus',
+      {
+        terminal: await getTerminalHandle(flags, cwd, client)
+      }
+    )
+    printResult(result, json, formatTerminalAgentStatus)
   },
   'terminal read': async ({ flags, client, cwd, json }) => {
     const cursorFlag = getPresentStringFlag(flags, 'cursor')
