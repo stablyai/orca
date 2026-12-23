@@ -4,7 +4,7 @@ import type { AgentStartupShell } from './tui-agent-startup-shell'
 
 // Resolve in the terminal after profiles load. npm's .cmd stops at LF, and the .ps1
 // forwards quotes through PowerShell 5.1's legacy native argument handling. Any launcher
-// this cannot read still starts OMP itself.
+// this cannot read, or a locked-down PowerShell without .NET access, still starts OMP itself.
 function powerShellOmpMultilineCommand(program: string): string {
   const escapeQuotes = escapePowerShellNativeArgQuotesExpression('$_')
   const invoke = String.raw`& { param($name)
@@ -26,7 +26,7 @@ function powerShellOmpMultilineCommand(program: string): string {
     if (!(Test-Path -LiteralPath $bun -PathType Leaf)) {
       $bun = Get-Command bun.exe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty Source
     };
-    if (!$js -or !$bun -or !(Test-Path -LiteralPath $js -PathType Leaf)) {
+    if (!$js -or !$bun -or !(Test-Path -LiteralPath $js -PathType Leaf) -or $ExecutionContext.SessionState.LanguageMode -ne 'FullLanguage') {
       if (!$ps1) { Write-Warning 'Orca: This OMP batch file may drop prompt text after the first line. Use omp.exe or the npm OMP launcher.' -WarningAction Continue };
       & $name @args; return
     };
