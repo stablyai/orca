@@ -33,6 +33,7 @@ import {
 import type { AiVaultPrepareSessionResumeArgs } from '../../../shared/ai-vault/resume/ai-vault-resume-preparation'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import {
+  historyRowOfDeletedChat,
   historyRowOwners,
   historyRowOwnershipLookup,
   oneRowPerChat,
@@ -60,6 +61,7 @@ export function projectStructuredAiVaultSessions(
 ): AiVaultListResult {
   const listed = listsChatOnce ? mergeCodexPaginatedSessionRows(result.sessions) : result.sessions
   const owner = historyRowOwnershipLookup()
+  const deleted = historyRowOfDeletedChat()
   if (!owner) {
     return listed === result.sessions
       ? result
@@ -72,12 +74,14 @@ export function projectStructuredAiVaultSessions(
   const rows = listed.flatMap(
     (session): HistoryRowWithOwner<(typeof result.sessions)[number]>[] => {
       const local = session.executionHostId === LOCAL_EXECUTION_HOST_ID
-      const ownership = local ? owner(session) : null
-      if (ownership === 'hidden') {
+      if (local && deleted?.(session)) {
         return []
       }
+      const ownership = local ? owner(session) : null
       if (!ownership) {
-        return local && isCursorAcpSessionRow(session)
+        // A chat forgotten since the scan: its journal or ACP row no longer opens anywhere.
+        return local &&
+          (isCursorAcpSessionRow(session) || isOrcaJournalSessionPath(session.filePath))
           ? []
           : [{ row: session, ownership, filePath: session.filePath }]
       }
@@ -130,18 +134,21 @@ export function projectStructuredAiVaultSearchResponse(
     return response
   }
   const owner = historyRowOwnershipLookup()
+  const deleted = historyRowOfDeletedChat()
   if (!owner) {
     return finalizeUnprojectedSearchResponse(response, transport)
   }
   const rows = response.hits.flatMap(
     (hit): HistoryRowWithOwner<(typeof response.hits)[number]>[] => {
-      const filePath = hit.source.filePath
-      const ownership = owner({ agent: hit.agent, sessionId: hit.sessionId, filePath })
-      if (ownership === 'hidden') {
+      if (deleted?.(hit)) {
         return []
       }
+      const filePath = hit.source.filePath
+      const ownership = owner({ agent: hit.agent, sessionId: hit.sessionId, filePath })
       if (!ownership) {
-        return [{ row: redactForTransport(hit, transport), ownership, filePath }]
+        return filePath && isOrcaJournalSessionPath(filePath)
+          ? []
+          : [{ row: redactForTransport(hit, transport), ownership, filePath }]
       }
       if (!opensChat(ownership.provider)) {
         return []

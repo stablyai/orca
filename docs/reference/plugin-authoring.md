@@ -218,7 +218,8 @@ The workspace ID matches `workspace.list` or is `null` if unknown, ambiguous or 
 Never substitute the focused workspace.
 The selection excludes titles, paths and messages and needs no `history:read` grant.
 Only current desktop snapshots can supply a selection. Orca checks the selected source
-again after activation. If it disappears or History changes, refresh and reopen the menu.
+again after activation. A transcript can still disappear after that check. If a later
+operation cannot find the session, ask the user to refresh History and select the row again.
 
 The palette and shortcuts still run the same command without a selection. Check
 `args?.sessionHistory` before using the row. That argument is reserved for the menu on opted-in

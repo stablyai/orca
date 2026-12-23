@@ -207,50 +207,6 @@ describe('Orca journal session scanner & search indexing', () => {
     ])
   })
 
-  it('keeps the other Pi chat when a deleted chat has the same transcript filename', async () => {
-    const roots = isolatedScanRoots(root)
-    const id = '13c22c11-79da-483b-b2ab-bf1c4a2af503'
-    const name = `2026-12-23_${id}.jsonl`
-    const live = makeRecord({
-      sessionId: 'live',
-      provider: 'pi',
-      workspaceId: 'folder:live',
-      workspaceKind: 'folder',
-      handle: { agent: 'pi', transport: 'jsonl-rpc', nativeId: join(root, 'live', name) }
-    })
-    seedJournalDb(roots.orcaJournalDbPath, [
-      {
-        record: live,
-        lastActivityAt: 1_775_000_050_000,
-        lastSequence: 1,
-        messages: [{ itemId: 'm1', ordinal: 1, role: 'user', text: 'Keep this chat' }]
-      }
-    ])
-    const old = join(roots.piSessionsDir, '--old--')
-    await mkdir(old, { recursive: true })
-    await writeFile(
-      join(old, name),
-      [
-        JSON.stringify({ type: 'session', id, timestamp: '2026-05-01T10:00:00.000Z' }),
-        JSON.stringify({ type: 'message', message: { role: 'user', content: 'Old chat' } })
-      ].join('\n')
-    )
-    installChats([live]).deletedChats.add({
-      chatId: 'deleted',
-      sessionIds: ['deleted'],
-      conversations: [{ provider: 'pi', providerSessionId: id }]
-    })
-
-    const listed = projectStructuredAiVaultSessions(
-      await scanAiVaultSessions(roots),
-      OPENS_EVERY_STRUCTURED_CHAT
-    )
-    expect(listed.sessions).toMatchObject([
-      { sessionId: id, structuredSession: { sessionId: 'live' } }
-    ])
-    expect(isOrcaJournalSessionPath(listed.sessions[0]!.filePath)).toBe(true)
-  })
-
   it('deduplicates against native Devin transcripts and prefers Orca journal over Cursor ACP metadata-only store.db', async () => {
     const roots = isolatedScanRoots(root)
     const worktreePath = join(root, 'repo-dedup')

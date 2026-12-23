@@ -15,7 +15,7 @@ import {
 } from '../../file-access/cross-platform-path'
 import type { AiVaultSession } from '../contracts/ai-vault-types'
 import type { Worktree } from '../../worktree/types'
-import { aiVaultSessionCwdRemainders } from '../scanning/ai-vault-session-cwd-candidates'
+import { rankAiVaultSessionCwdCandidates } from '../scanning/ai-vault-session-cwd-candidates'
 import { aiVaultPriorWorktreePaths } from '../scanning/ai-vault-prior-worktree-paths'
 import { aiVaultWorkspaceScopeRoot } from '../scanning/ai-vault-workspace-scope-root'
 
@@ -112,22 +112,18 @@ function resolveWorktreeInfoFromCandidates(
     return null
   }
 
-  const remainders = aiVaultSessionCwdRemainders(session, session.cwd, hostCandidates)
-  const matched = [...remainders.keys()].sort((left, right) => {
-    const byRoot = right.normalizedPathLength - left.normalizedPathLength
-    const byDistance = session.cwdAliases?.length
-      ? (remainders.get(left) ?? 0) - (remainders.get(right) ?? 0)
-      : 0
-    return (
-      byDistance ||
-      byRoot ||
+  const { matches, remainders } = rankAiVaultSessionCwdCandidates(
+    session,
+    session.cwd,
+    hostCandidates,
+    (left, right) =>
+      right.normalizedPathLength - left.normalizedPathLength ||
       Number(left.source === 'prior-path') - Number(right.source === 'prior-path') ||
       Number(right.worktree.id === paneOwnerWorkspaceId) -
         Number(left.worktree.id === paneOwnerWorkspaceId)
-    )
-  })
+  )
 
-  const best = matched[0]
+  const best = matches[0]
   if (!best) {
     return unavailableWorktreeInfo(session.cwd)
   }
@@ -137,7 +133,7 @@ function resolveWorktreeInfoFromCandidates(
   if (
     best.status === 'active' &&
     !paneOwnerWorkspaceId &&
-    matched.some(
+    matches.some(
       (other) =>
         other.status === 'active' &&
         other.worktree.id !== best.worktree.id &&
@@ -205,13 +201,26 @@ function resolveWorktreeDisplayFromCandidates(
     return resolved
   }
 
-  const path = session.cwd?.trim() || extractWorktreePathFromSessionTitle(session.title)
-  if (path) {
-    return unavailableWorktreeInfo(path)
+  const cwd = session.cwd?.trim()
+  if (cwd) {
+    return unavailableWorktreeInfo(cwd)
+  }
+
+  const titlePath = extractWorktreePathFromSessionTitle(session.title)
+  if (titlePath) {
+    return unavailableWorktreeInfo(titlePath)
   }
 
   const branch = session.branch?.trim()
-  return branch ? { status: 'unavailable', label: branch, path: branch } : null
+  if (branch) {
+    return {
+      status: 'unavailable',
+      label: branch,
+      path: branch
+    }
+  }
+
+  return null
 }
 
 /** Precompute candidates once and cache per-session ownership per pane-owner hint across streaming batches. */

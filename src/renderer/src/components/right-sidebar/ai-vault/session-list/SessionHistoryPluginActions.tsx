@@ -31,6 +31,7 @@ import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host
 import { pluginHistorySelectionSchema } from '../../../../../../shared/plugins/commands/plugin-session-history'
 import type { PluginHostListEntry } from '../../../../../../shared/plugins/plugin-list-entry'
 import { pluginHistoryChatId } from '../../../../../../shared/plugins/workers/plugin-history-chat-id'
+import { pluginHistorySessionId } from '../../../../../../shared/plugins/workers/plugin-history-session-id'
 import { pluginHistoryWorkspaceIdSchema } from '../../../../../../shared/plugins/workers/plugin-session-reference'
 import { pluginWorkspaceId } from '../../../../../../shared/plugins/workers/plugin-host-api-workspace-methods'
 import type { Worktree } from '../../../../../../shared/worktree/types'
@@ -96,7 +97,7 @@ function HistoryCommands({ menuKind, session, workspaceId }: RowProps) {
   const selection = pluginHistorySelectionSchema.safeParse({
     hostId: session.executionHostId,
     agent: session.agent,
-    sessionId: session.sessionId,
+    sessionId: pluginHistorySessionId(session, session.filePath),
     ...(chatId ? { chatId } : {}),
     workspaceId:
       session.structuredSession && !chatId

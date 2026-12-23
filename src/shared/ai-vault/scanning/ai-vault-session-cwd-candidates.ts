@@ -20,12 +20,23 @@ export function aiVaultSessionProjectCwdKey(
   ])
 }
 
-/** Shortest unmatched suffix per root. The same directory can have aliases of different lengths. */
-export function aiVaultSessionCwdRemainders<T extends CwdCandidate>(
+/** Try cwd and host-reported symlink aliases, best match first. */
+export function matchAiVaultSessionCwdCandidates<T extends CwdCandidate>(
   session: SessionCwd,
   cwd: string,
-  candidates: readonly T[]
-): ReadonlyMap<T, number> {
+  candidates: readonly T[],
+  compare: (left: T, right: T) => number
+): T[] {
+  return rankAiVaultSessionCwdCandidates(session, cwd, candidates, compare).matches
+}
+
+/** Expose ties before display-only tiebreakers choose the native jump target. */
+export function rankAiVaultSessionCwdCandidates<T extends CwdCandidate>(
+  session: SessionCwd,
+  cwd: string,
+  candidates: readonly T[],
+  compare: (left: T, right: T) => number
+): { matches: T[]; remainders: ReadonlyMap<T, number> } {
   const normalizedCwds = [cwd, ...(session.cwdAliases ?? [])].map(normalizeRuntimePathForComparison)
   const remainderByCandidate = new Map<T, number>()
   for (const candidate of candidates) {
@@ -41,24 +52,14 @@ export function aiVaultSessionCwdRemainders<T extends CwdCandidate>(
       )
     }
   }
-  return remainderByCandidate
-}
-
-/** Try cwd and host-reported symlink aliases, best match first. */
-export function matchAiVaultSessionCwdCandidates<T extends CwdCandidate>(
-  session: SessionCwd,
-  cwd: string,
-  candidates: readonly T[],
-  compare: (left: T, right: T) => number
-): T[] {
-  const remainderByCandidate = aiVaultSessionCwdRemainders(session, cwd, candidates)
   const matches = [...remainderByCandidate.keys()]
-  if (!session.cwdAliases?.length) {
-    return matches.sort(compare)
-  }
-  return matches.sort(
-    (left, right) =>
-      (remainderByCandidate.get(left) ?? 0) - (remainderByCandidate.get(right) ?? 0) ||
-      compare(left, right)
+  // Symlinked roots have unrelated lengths. The shortest remainder identifies the closest root.
+  matches.sort(
+    session.cwdAliases?.length
+      ? (left, right) =>
+          (remainderByCandidate.get(left) ?? 0) - (remainderByCandidate.get(right) ?? 0) ||
+          compare(left, right)
+      : compare
   )
+  return { matches, remainders: remainderByCandidate }
 }
