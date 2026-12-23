@@ -14,7 +14,8 @@ import type { RepoSlice } from './repo-state'
 import { arrayElementsUnchanged } from '../../lib/catalog-reconciliation/catalog-identity'
 import {
   latestAllHostRepoCatalogGenerationByStore,
-  startLocalRepoCatalogFetch
+  startLocalRepoCatalogFetch,
+  startRuntimeRepoCatalogFetch
 } from './repo-catalog-fencing'
 import {
   claimHostCatalogFence,
@@ -202,44 +203,51 @@ export function createAllHostRepoCatalogActions(
         get,
         'repos',
         async (target, fence) => {
-          const [catalogResult, visibilitySnapshot] = await Promise.all([
-            fetchRepoCatalogForTarget(target, get().repos, get().githubSourceCollections).then(
-              (catalog) => ({ ok: true as const, catalog }),
-              (error: unknown) => ({ ok: false as const, error })
-            ),
-            readRuntimeWorktreeVisibilitySnapshot(target.environmentId)
-          ])
-          const visibilityDefaults = visibilitySnapshot.defaults
-          const hostId = getRuntimeTargetHostId(target)
-          if (visibilityDefaults !== undefined && isCurrent(fence)) {
-            set((state) =>
-              isRemovedRuntimeHostId(hostId, state.removedRuntimeEnvironmentIds)
-                ? state
-                : {
-                    worktreeVisibilityDefaultsByHost: {
-                      ...state.worktreeVisibilityDefaultsByHost,
-                      [hostId]: visibilityDefaults
-                    },
-                    // Why: the settings page mirrors only the default host's source-defaults support.
-                    ...(state.settings?.activeRuntimeEnvironmentId === target.environmentId
-                      ? {
-                          worktreeVisibilitySourceDefaultsSupportedRuntimeEnvironmentId:
-                            visibilitySnapshot.sourceDefaultsSupported ? target.environmentId : null
-                        }
-                      : {})
-                  }
-            )
-          }
-          if (catalogResult.ok) {
-            if (!applyCatalog(catalogResult.catalog, fence)) {
-              failed = true
+          const settleCatalog = startRuntimeRepoCatalogFetch(get, target.environmentId)
+          try {
+            const [catalogResult, visibilitySnapshot] = await Promise.all([
+              fetchRepoCatalogForTarget(target, get().repos, get().githubSourceCollections).then(
+                (catalog) => ({ ok: true as const, catalog }),
+                (error: unknown) => ({ ok: false as const, error })
+              ),
+              readRuntimeWorktreeVisibilitySnapshot(target.environmentId)
+            ])
+            const visibilityDefaults = visibilitySnapshot.defaults
+            const hostId = getRuntimeTargetHostId(target)
+            if (visibilityDefaults !== undefined && isCurrent(fence)) {
+              set((state) =>
+                isRemovedRuntimeHostId(hostId, state.removedRuntimeEnvironmentIds)
+                  ? state
+                  : {
+                      worktreeVisibilityDefaultsByHost: {
+                        ...state.worktreeVisibilityDefaultsByHost,
+                        [hostId]: visibilityDefaults
+                      },
+                      // Why: the settings page mirrors only the default host's source-defaults support.
+                      ...(state.settings?.activeRuntimeEnvironmentId === target.environmentId
+                        ? {
+                            worktreeVisibilitySourceDefaultsSupportedRuntimeEnvironmentId:
+                              visibilitySnapshot.sourceDefaultsSupported
+                                ? target.environmentId
+                                : null
+                          }
+                        : {})
+                    }
+              )
             }
-          } else {
-            failed = true
-            console.warn(
-              `Skipped repos for runtime environment ${target.environmentId}:`,
-              catalogResult.error
-            )
+            if (catalogResult.ok) {
+              if (!applyCatalog(catalogResult.catalog, fence)) {
+                failed = true
+              }
+            } else {
+              failed = true
+              console.warn(
+                `Skipped repos for runtime environment ${target.environmentId}:`,
+                catalogResult.error
+              )
+            }
+          } finally {
+            settleCatalog()
           }
         },
         () => latestAllHostRepoCatalogGenerationByStore.get(get) === generation
