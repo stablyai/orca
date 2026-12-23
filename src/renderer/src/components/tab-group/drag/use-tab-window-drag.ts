@@ -60,7 +60,8 @@ export function useTabWindowDrag(): {
         event.pointerType !== 'touch' &&
         !(x >= 0 && y >= 0 && x < viewport.width && y < viewport.height)
       isTabOutsideRef.current = outside
-      const lifted = (liftedRef.current ??= liftTab(previewRef.current, start))
+      const lifted = liftedRef.current ?? liftTab(previewRef.current, start)
+      liftedRef.current = lifted
       // A tab well inside reorders and splits as always, at no extra cost.
       if (
         !outside &&
