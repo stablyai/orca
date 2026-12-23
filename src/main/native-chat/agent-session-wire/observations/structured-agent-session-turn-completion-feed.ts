@@ -13,6 +13,7 @@ import {
 } from './structured-agent-session-turn-completion-subscribers'
 export type { StructuredAgentSessionTurnCompletionSubscriber }
 import { structuredAgentSessionTurnHold } from './structured-agent-session-turn-hold'
+import { TurnReplyEnds } from './structured-agent-session-turn-reply-ends'
 import {
   onlyQuestions,
   PromptHoldGate,
@@ -74,6 +75,8 @@ export class StructuredAgentSessionTurnCompletionFeed {
   private readonly subscribers = new TurnCompletionSubscriberRegistry()
   private readonly baselines = new Map<string, SessionBaseline>()
   private readonly promptHoldGate = new PromptHoldGate()
+  /** Hears each commit; an observation may cover several. */
+  readonly replyEnds = new TurnReplyEnds(this.subscribers, () => this.deps.now())
 
   constructor(private readonly deps: StructuredAgentSessionTurnCompletionFeedDeps) {}
 
@@ -101,6 +104,7 @@ export class StructuredAgentSessionTurnCompletionFeed {
   forget(sessionId: string): void {
     this.promptHoldGate.delete(this.baselines.get(sessionId)?.promptHolds)
     this.baselines.delete(sessionId)
+    this.replyEnds.forget(sessionId)
     this.subscribers.notifyClosed(sessionId)
   }
 
@@ -111,6 +115,7 @@ export class StructuredAgentSessionTurnCompletionFeed {
   clear(): void {
     this.promptHoldGate.stop()
     this.baselines.clear()
+    this.replyEnds.clear()
   }
 
   /** When prompt and clean completion coincide, keep prompt identity; send completion only to legacy clients.
@@ -157,6 +162,8 @@ export class StructuredAgentSessionTurnCompletionFeed {
     if (this.subscribers.hasObserved()) {
       this.subscribers.notifyObserved(sessionId, chatTurnRunning(state), chatAwaitsPerson(state))
     }
+    // Before the newest turn's own news, so ends are told in order.
+    this.replyEnds.observe(sessionId, session.params.location, cursor, state, options)
     const request = state.latestRequest
     const prompts = new Set(state.pendingPromptIds)
     const asksOnlyQuestions = state.summary.attentionAsksOnlyQuestions === true
@@ -270,10 +277,7 @@ export class StructuredAgentSessionTurnCompletionFeed {
       baseline.promptHolds.clearOwed()
       return null
     }
-    if (
-      !request ||
-      (baseline.settled?.kind === request.kind && baseline.settled.id === request.id)
-    ) {
+    if (!request || sameMark(baseline.settled, request)) {
       return null
     }
     const switchCut =

@@ -56,6 +56,7 @@ export function subscribeTurnContextFeeds(
     host.subscribeTurnCompletions({
       id: 'host-turn-replied',
       includeHeld: true,
+      includeEveryReply: true,
       emit: (event) => {
         if (event.type === 'completion') {
           const { sessionId, turnId } = event.completion

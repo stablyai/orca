@@ -20,6 +20,9 @@ export type StructuredAgentSessionTurnCompletionSubscriber = {
   includePrompts?: boolean
   /** Also hears an end live work holds, when it ends, and not again when it is announced. */
   includeHeld?: boolean
+  /** Also hears a successful end while a newer message or turn keeps the chat busy; one still the
+   *  newest when the chat goes idle is announced again. */
+  includeEveryReply?: boolean
   /** In-process reconciliation on restore and prompt removal. */
   onState?: (state: StructuredAttentionState) => void
   /** The session closed; a turn it was running ends with no completion. */
