@@ -8638,8 +8638,6 @@
       "stepCreate": "Bot erstellen",
       "stepReply": "Erste Nachricht",
       "retryFailed": "Erneuter Versuch nicht möglich. Versuche es gleich noch einmal.",
-      "subtitle": "Dein neuer Bot · nutzt dein {{agent}}",
-      "setup": "Einrichtung",
       "failed": "Einrichtung konnte nicht abgeschlossen werden",
       "tryAgain": "Erneut versuchen",
       "reading": "Lerne dein Setup kennen…",
