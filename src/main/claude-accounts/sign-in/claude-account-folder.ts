@@ -9,7 +9,7 @@ import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import { resolveClaudeGlobalConfigFile } from '../../claude/configuration/claude-folder-trust-file'
 import { resolveClaudeGlobalConfigFileAsync } from '../../claude/configuration/claude-folder-trust-file-async'
 import { describeClaudeProfile, readClaudeProfileObject } from '../profiles/claude-profile-paths'
-import { deleteClaudeKeychainCredentials } from '../runtime-auth/keychain'
+import { claudeKeychainService, deleteClaudeKeychainCredentials } from '../runtime-auth/keychain'
 import { readClaudeStateObjectAsync } from './claude-state-login'
 
 export type ClaudeFolderLogin = {
@@ -263,32 +263,34 @@ async function readObservedLogin(
   return outcome.kind === 'parsed' ? outcome.login : null
 }
 
-/** Removes current profiles only; legacy `claude-accounts/` folders stay untouched. */
+/** Removes current profiles only; legacy `claude-accounts/` folders stay untouched. Returns the
+ *  Keychain items it could not delete, which outlive the folder. */
 export async function removeClaudeAccountFolder(
   dataRoot: string,
   accountId: string
-): Promise<void> {
+): Promise<string[]> {
   const { home } = describeClaudeProfile(dataRoot, accountId, {
     executionHostId: 'local',
     runtime: 'host'
   })
-  await deleteClaudeKeychainCredentials(home, homedir()).catch((error: unknown) => {
-    console.warn('[claude-accounts] Could not remove Keychain credentials:', error)
-  })
+  // Unknown spellings still name the plain one, so a failure is never reported as clean.
+  const deleteItems = (configDir: string): Promise<string[]> =>
+    deleteClaudeKeychainCredentials(configDir, homedir()).catch((error: unknown) => {
+      console.warn('[claude-accounts] Could not remove Keychain credentials:', error)
+      return [claudeKeychainService(configDir)]
+    })
+  const left = await deleteItems(home)
   const folder = dirname(home)
   if (process.platform === 'darwin') {
     for (const name of await readdir(folder).catch(() => [])) {
       if (name.startsWith('.reauth-')) {
-        await deleteClaudeKeychainCredentials(join(folder, name), homedir()).catch(
-          (error: unknown) => {
-            console.warn('[claude-accounts] Could not remove staged Keychain credentials:', error)
-          }
-        )
+        left.push(...(await deleteItems(join(folder, name))))
       }
     }
   }
   await unlinkLinks(folder)
   await rm(folder, { recursive: true, force: true })
+  return left
 }
 
 // Unlink shared history before recursive deletion can follow Windows junctions.

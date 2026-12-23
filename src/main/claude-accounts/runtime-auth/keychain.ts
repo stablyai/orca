@@ -190,19 +190,25 @@ export async function deleteActiveClaudeKeychainCredentials(configDir: string): 
   await deleteKeychainService(claudeKeychainService(configDir), getKeychainUser())
 }
 
+/** Returns the Keychain services it could not delete, so a caller can name them for cleanup. */
 export async function deleteClaudeKeychainCredentials(
   configDir: string,
   userHome = homedir()
-): Promise<void> {
+): Promise<string[]> {
   if (process.platform !== 'darwin') {
-    return
+    return []
   }
   const services = new Set(
     (await claudeConfigDirSpellings(configDir, userHome)).map(claudeKeychainService)
   )
+  const left: string[] = []
   for (const service of services) {
-    await deleteKeychainService(service)
+    await deleteKeychainService(service).catch((error: unknown) => {
+      console.warn(`[claude-accounts] Could not remove Keychain item ${service}:`, error)
+      left.push(service)
+    })
   }
+  return left
 }
 
 /** Decode macOS `security -w` hex output when the stored value contains non-ASCII UTF-8 bytes. */

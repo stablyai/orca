@@ -46,28 +46,28 @@ export async function prepareClaudeProfileForLaunch(
 
 /** Serialize account removal against in-flight setup and concurrent removals for the same account. */
 function createAccountRemovalLock() {
-  const removals = new Map<string, Promise<void>>()
+  const removals = new Map<string, Promise<string[]>>()
   return {
-    wait: (accountId: string): Promise<void> | undefined => removals.get(accountId),
+    wait: (accountId: string): Promise<unknown> | undefined => removals.get(accountId),
     async remove(
       dataRoot: string,
       accountId: string,
       pendingSetup: Promise<unknown> | undefined,
       homesCache: { invalidateAccountHomes: () => void }
-    ): Promise<void> {
+    ): Promise<string[]> {
       const previous = removals.get(accountId)
       const run = (async () => {
         await previous?.catch(() => {})
         await pendingSetup?.catch(() => {})
         try {
-          await removeClaudeAccountFolder(dataRoot, accountId)
+          return await removeClaudeAccountFolder(dataRoot, accountId)
         } finally {
           homesCache.invalidateAccountHomes()
         }
       })()
       removals.set(accountId, run)
       try {
-        await run
+        return await run
       } finally {
         if (removals.get(accountId) === run) {
           removals.delete(accountId)
@@ -96,7 +96,7 @@ export class ClaudeProfileSetup {
     private readonly homesCache: { invalidateAccountHomes: () => void }
   ) {}
 
-  removeAccount(accountId: string, check?: Promise<unknown>): Promise<void> {
+  removeAccount(accountId: string, check?: Promise<unknown>): Promise<string[]> {
     this.deferredHooks.delete(accountId)
     const pending = this.setups.get(accountId) ?? this.releases.get(accountId)
     return this.removalLock.remove(

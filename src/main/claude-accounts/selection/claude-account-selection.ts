@@ -27,6 +27,7 @@ import { CLAUDE_ACCOUNT_NEEDS_SIGN_IN_MESSAGE } from '../../../shared/agent-acco
 import {
   accountHoldsNoLogin,
   CLAUDE_WSL_FOLDER_LEFT_MESSAGE,
+  claudeKeychainLeftMessage,
   CLAUDE_WSL_FOLDER_UNCHECKED_MESSAGE,
   claudeAccountRemovalPatch,
   claudeSelectionApplier,
@@ -186,7 +187,11 @@ export class ClaudeAccountSelection {
     return {
       ...state,
       cleanupWarning:
-        folder === 'left' ? CLAUDE_WSL_FOLDER_LEFT_MESSAGE : CLAUDE_WSL_FOLDER_UNCHECKED_MESSAGE
+        typeof folder === 'object'
+          ? claudeKeychainLeftMessage(folder.keychainLeft)
+          : folder === 'left'
+            ? CLAUDE_WSL_FOLDER_LEFT_MESSAGE
+            : CLAUDE_WSL_FOLDER_UNCHECKED_MESSAGE
     }
   }
 

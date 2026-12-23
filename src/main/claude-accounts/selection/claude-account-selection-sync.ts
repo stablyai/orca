@@ -2,6 +2,7 @@ import { readClaudeOAuthCredentials } from '../../rate-limits/providers/claude/c
 import { resolveLoginShellEnvironment } from '../../startup/shell-environment/login-shell-environment'
 import type { ClaudeAccountRuntime, ClaudeAccountSettings } from './claude-account-selection'
 import type { ClaudeAccountSelectionTarget } from './runtime-selection'
+import type { ClaudeAccountFolderRemoval } from '../runtime-auth/runtime-auth-types'
 import { withManagedAccountDisplayName } from '../../../shared/agent-accounts/managed-account-display-names'
 
 type ClaudeSelectionPointer = Pick<
@@ -87,6 +88,11 @@ export const CLAUDE_WSL_FOLDER_LEFT_MESSAGE =
   'Removed the account, but Orca could not delete its Claude folder in WSL. Delete it there to remove its sign-in.'
 
 // No folder cleanup would delete was checked, so a folder found there may hold another sign-in.
+/** Names the items so they can be deleted in Keychain Access; Orca keeps no record of them after removal. */
+export function claudeKeychainLeftMessage(services: readonly string[]): string {
+  return `Removed the account, but Orca couldn't delete its Claude sign-in from the macOS Keychain, so it stays on this Mac. To delete it, remove these items in Keychain Access: ${services.join(', ')}.`
+}
+
 export const CLAUDE_WSL_FOLDER_UNCHECKED_MESSAGE =
   "Removed the account. Orca couldn't confirm which Claude folder in WSL holds its sign-in, so it deleted nothing in WSL. Don't delete anything there unless you know whose sign-in it is."
 
@@ -102,7 +108,7 @@ export async function removeClaudeAccountFolderOrRestore(
   target: ClaudeAccountSelectionTarget,
   restore: false | (() => Promise<void>),
   verifiedWslHome?: string | null
-): Promise<'removed' | 'left' | 'unchecked'> {
+): Promise<ClaudeAccountFolderRemoval> {
   if (verifiedWslHome === null) {
     return 'unchecked'
   }

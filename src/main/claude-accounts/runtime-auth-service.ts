@@ -16,7 +16,10 @@ import {
 } from './profiles/routing/claude-profile-installed-router'
 import { ClaudeObservedConfigDirs } from './profiles/routing/claude-observed-config-dirs'
 import type { ClaudeAccountSelectionTarget } from './selection/runtime-selection'
-import type { ClaudeRuntimeAuthPreparation } from './runtime-auth/runtime-auth-types'
+import type {
+  ClaudeAccountFolderRemoval,
+  ClaudeRuntimeAuthPreparation
+} from './runtime-auth/runtime-auth-types'
 
 /** `readPath` exposes a guest configDir to the host through UNC on WSL. */
 export type ClaudeAccountFolder = { configDir: string; readPath: string }
@@ -149,16 +152,16 @@ export class ClaudeRuntimeAuthService {
 
   /** Throws when a host folder stays. A WSL folder may stay (removal goes on): `left` when deleting
    *  it failed, `unchecked` when the home moved off the checked one or could not be read, so
-   *  nothing was deleted. */
+   *  nothing was deleted. A host folder can go while its Keychain items stay: `keychainLeft`. */
   async removeAccountFolder(
     accountId: string,
     target: ClaudeAccountSelectionTarget,
     verifiedWslHome?: string
-  ): Promise<'removed' | 'left' | 'unchecked'> {
+  ): Promise<ClaudeAccountFolderRemoval> {
     const wsl = this.wslRouteFor(target)
     if (!wsl) {
-      await this.router.removeAccount(accountId)
-      return 'removed'
+      const keychainLeft = await this.router.removeAccount(accountId)
+      return keychainLeft.length > 0 ? { keychainLeft } : 'removed'
     }
     // Deleted distros must not block account removal.
     return wsl.router.removeAccount(wsl.distro, accountId, verifiedWslHome).then(

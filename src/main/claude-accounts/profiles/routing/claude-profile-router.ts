@@ -257,7 +257,8 @@ export class ClaudeProfileRouter {
   }
 
   /** Wait for setup before deleting so it cannot recreate the folder or race junction unlinking. */
-  removeAccount(accountId: string): Promise<void> {
+  /** Resolves with the Keychain items the removal could not delete. */
+  removeAccount(accountId: string): Promise<string[]> {
     const pending = this.checks.get(accountId)
     return this.setup.removeAccount(accountId, pending).finally(() => this.checks.delete(accountId))
   }
