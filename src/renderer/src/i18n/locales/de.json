@@ -33252,10 +33252,7 @@
       "lookNowPaused": "Schalte den Bot ein, damit er sich umsieht.",
       "lookNowFailed": "Das Umsehen konnte nicht gestartet werden. Versuche es erneut.",
       "startFailed": "Dieser Vorschlag ist nicht mehr aufgeführt.",
-      "newSuggestions_one": "{{count}} neuer Vorschlag · zum Ansehen klicken",
-      "newSuggestions_other": "{{count}} neue Vorschläge · zum Ansehen klicken",
       "newCount": "{{count}} neu",
-      "newSuggestions": "{{count}} neue Vorschläge · zum Ansehen klicken",
       "lookingShort": "Sieht sich um"
     },
     "firstScreen": {
