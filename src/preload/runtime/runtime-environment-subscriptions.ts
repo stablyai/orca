@@ -10,6 +10,7 @@ type RuntimeEnvironmentSubscribeArgs = {
   expectedEnvironmentRuntimeId?: string
   background?: boolean
   wake?: boolean
+  personAsked?: boolean
 }
 
 type RuntimeEnvironmentSubscriptionCallbacks = {

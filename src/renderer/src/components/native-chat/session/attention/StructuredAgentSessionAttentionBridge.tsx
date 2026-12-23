@@ -1,5 +1,8 @@
-import { toRuntimeExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
-import { useEffect, useMemo, useRef, useSyncExternalStore } from 'react'
+import {
+  toRuntimeExecutionHostId,
+  type ExecutionHostId
+} from '../../../../../../shared/execution-host/execution-host'
+import { memo, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { useShallow } from '@/store/shallow'
 import {
   registerAgentSubjectReadCapture,
@@ -10,11 +13,12 @@ import {
 import { findStructuredAgentSessionReadOwner } from '../structured/read/structured-agent-session-read-owner-registry'
 import { structuredAttentionReadObservation } from './structured-attention-read-observation'
 import { useAppStore } from '@/store'
-import { useAppStoreFields } from '@/store/use-app-store-keys'
+import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
+import { workspaceOwnerKeys } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
 import { alertsOnViewedPrompts } from '../../../../../../shared/notifications/notification-source-gate'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import {
-  structuredAgentSessionOwnerForTab,
+  resolveStructuredAgentSessionOwner,
   structuredAgentSessionTargetForHost
 } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
 import { getStructuredAgentSessionTurnCompletionFeed } from '@/runtime/native-chat/status/structured-agent-session-turn-completion-feed'
@@ -27,27 +31,26 @@ import {
   dispatchStructuredPromptAttention,
   dispatchStructuredTurnCompletionAttention
 } from './structured-attention-dispatch'
-import {
-  getStructuredAgentSessionTabs,
-  type StructuredTab
-} from '../status/structured-agent-session-tabs'
+import type { StructuredTab } from '../status/structured-agent-session-tabs'
+import { createAttentionTabsSelector } from './structured-attention-tabs'
 import { chatPaneKey } from '../../../../../../shared/agent-session/view/structured-agent-session-projection'
 import {
   readBotBackgroundSessionTabs,
   subscribeBotBackgroundSessionTabs
 } from '../../../bots/bot-background-sessions'
+import { useSharedBotTablessAttention } from './shared-bot-tabless-attention'
 
 /** Subscribe per open tab: attention needs that tab’s surface/liveness, and reading it retires its host-pushed phone alerts. */
-function StructuredAgentSessionAttention({
-  tab
+const StructuredAgentSessionAttention = memo(function StructuredAgentSessionAttention({
+  tab,
+  owner
 }: {
   tab: StructuredTab
+  owner: ExecutionHostId | null
 }): React.JSX.Element | null {
-  // The same owner the chat pane and status bridge read, so all of them follow one host.
-  const owner = useAppStore((state) => structuredAgentSessionOwnerForTab(state, tab))
   const target = useMemo(() => structuredAgentSessionTargetForHost(owner), [owner])
   return target ? <StructuredAgentSessionOwnedAttention tab={tab} target={target} /> : null
-}
+})
 
 function StructuredAgentSessionOwnedAttention({
   tab,
@@ -288,28 +291,64 @@ function isLaterCursor(candidate: AgentJournalCursor, current: AgentJournalCurso
   return candidate.epoch !== current.epoch || candidate.sequence > current.sequence
 }
 
-export function StructuredAgentSessionAttentionBridge(): React.JSX.Element {
-  const tabs = useAppStoreFields(
-    ['unifiedTabsByWorktree'],
-    useShallow((state) => getStructuredAgentSessionTabs(state.unifiedTabsByWorktree))
-  )
+export function StructuredAgentSessionAttentionBridge(): React.JSX.Element | null {
+  const [selectTabs] = useState(createAttentionTabsSelector)
+  const tabs = useAppStoreKey('unifiedTabsByWorktree', selectTabs)
   const background = useSyncExternalStore(
     subscribeBotBackgroundSessionTabs,
     readBotBackgroundSessionTabs,
     readBotBackgroundSessionTabs
   )
-  const seen = new Set<string>()
+  const sessions = useMemo(() => {
+    // A tab and a bot's background session can share one read capture.
+    const seen = new Set<string>()
+    return [...tabs, ...background].filter((tab) => {
+      if (seen.has(tab.entityId)) {
+        return false
+      }
+      seen.add(tab.entityId)
+      return true
+    })
+  }, [tabs, background])
+  useSharedBotTablessAttention()
+  return sessions.length ? <SessionAttentionTargets sessions={sessions} /> : null
+}
+
+function SessionAttentionTargets({
+  sessions
+}: {
+  sessions: readonly StructuredTab[]
+}): React.JSX.Element {
+  const unstamped = useMemo(
+    () => [
+      ...new Set(sessions.filter((tab) => tab.executionHostId == null).map((tab) => tab.worktreeId))
+    ],
+    [sessions]
+  )
+  const owners = useLegacyOwners(unstamped)
   return (
     <>
-      {/* A bot's thread or run has no tab until it is opened, and still notifies. One bridge per
-          conversation: its read capture is registered under the conversation's pane key. */}
-      {[...tabs, ...background].map((tab) => {
-        if (seen.has(tab.entityId)) {
-          return null
-        }
-        seen.add(tab.entityId)
-        return <StructuredAgentSessionAttention key={`${tab.id}:${tab.entityId}`} tab={tab} />
-      })}
+      {sessions.map((tab) => (
+        <StructuredAgentSessionAttention
+          key={`${tab.id}:${tab.entityId}`}
+          tab={tab}
+          owner={tab.executionHostId ?? owners?.get(tab.worktreeId) ?? null}
+        />
+      ))}
     </>
+  )
+}
+
+// Pass only IDs. The store's subscription can outlive the tabs it first resolved.
+function useLegacyOwners(
+  ids: readonly string[]
+): ReadonlyMap<string, ExecutionHostId | null> | null {
+  return useAppStoreFields(
+    workspaceOwnerKeys,
+    useShallow((state) =>
+      ids.length === 0
+        ? null
+        : new Map(ids.map((id) => [id, resolveStructuredAgentSessionOwner(state, id)] as const))
+    )
   )
 }

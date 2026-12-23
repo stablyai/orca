@@ -1,3 +1,5 @@
+import { STRUCTURED_AGENT_SESSION_CLIENT_COALESCE_MS } from '../../../../../../../shared/agent-session/view/live-read/structured-agent-session-coalescer'
+import { markDocumentHeldDrawn } from './document-viewer-visibility'
 import type { AgentProviderSessionMetadata } from '../../../../../../../shared/agent-session/lifecycle/agent-session-resume'
 import { agentProviderSessionsEqual } from '../../../../../../../shared/agent-session/lifecycle/resume/agent-provider-session-equality'
 import {
@@ -12,13 +14,15 @@ import type { StructuredAgentSessionReadSnapshot } from './structured-agent-sess
 export function createStructuredAgentSessionReadSnapshotStore({
   emit,
   observeActivity,
-  canTrim
+  canTrim,
+  initialSnapshot
 }: {
   emit: () => void
   observeActivity: (state: StructuredAgentSessionState) => void
   canTrim: () => boolean
+  initialSnapshot?: StructuredAgentSessionReadSnapshot
 }) {
-  let snapshot: StructuredAgentSessionReadSnapshot = {
+  let snapshot: StructuredAgentSessionReadSnapshot = initialSnapshot ?? {
     state: EMPTY_STRUCTURED_AGENT_SESSION,
     loadingOlder: false,
     olderHistoryGeneration: 0,
@@ -121,4 +125,107 @@ export function createStructuredAgentSessionReadSnapshotStore({
     invalidateOlderPages,
     trimUnusedHistory
   }
+}
+
+const CATCHUP_STAGE_CAP_MS = 1000
+
+export function createReadOwnerStaging({
+  sessionId,
+  store,
+  flushPending
+}: {
+  sessionId: string
+  store: ReturnType<typeof createStructuredAgentSessionReadSnapshotStore>
+  flushPending: () => void
+}) {
+  let stageTimer: ReturnType<typeof setTimeout> | null = null
+  let stageCurrentSeen = false
+  let stageDeadline = 0
+  let stageRun = 0
+  let stagePendingWaits = 0
+  const clearStageTimer = (): void => {
+    if (stageTimer !== null) {
+      clearTimeout(stageTimer)
+      stageTimer = null
+    }
+  }
+  const releaseStaging = (markHeldDrawn = true): void => {
+    clearStageTimer()
+    stageRun++
+    stagePendingWaits = 0
+    if (markHeldDrawn && store.isStaging()) {
+      // Flush coalesced live-tail frames into this staged commit; keep stageCurrentSeen set so apply() cannot re-arm stageTimer.
+      stageCurrentSeen = true
+      flushPending()
+      clearStageTimer()
+    }
+    stageCurrentSeen = false
+    stageDeadline = 0
+    store.release(markHeldDrawn ? () => markDocumentHeldDrawn(sessionId) : undefined)
+  }
+  const armStageTimer = (delayMs: number): void => {
+    clearStageTimer()
+    stageTimer = setTimeout(() => {
+      stageTimer = null
+      releaseStaging(true)
+    }, delayMs)
+  }
+  const beginStaging = (): void => {
+    stageRun++
+    stagePendingWaits = 0
+    stageCurrentSeen = false
+    stageDeadline = Date.now() + CATCHUP_STAGE_CAP_MS
+    store.beginStaging()
+    armStageTimer(CATCHUP_STAGE_CAP_MS)
+  }
+  const armCurrentRelease = (): void => {
+    if (
+      store.isStaging() &&
+      !stageCurrentSeen &&
+      stagePendingWaits === 0 &&
+      store.getWorkingSnapshot().current
+    ) {
+      stageCurrentSeen = true
+      const remaining = Math.min(
+        STRUCTURED_AGENT_SESSION_CLIENT_COALESCE_MS,
+        Math.max(0, stageDeadline - Date.now())
+      )
+      if (remaining === 0) {
+        releaseStaging(true)
+      } else {
+        armStageTimer(remaining)
+      }
+    }
+  }
+  const apply: typeof store.apply = (action) => {
+    store.apply(action)
+    if (store.isStaging() && action.type === 'older-page') {
+      releaseStaging(true)
+      return
+    }
+    armCurrentRelease()
+  }
+  const waitForStaging = (ready: Promise<void> | null): void => {
+    if (!ready || !store.isStaging()) {
+      return
+    }
+    const run = stageRun
+    stagePendingWaits++
+    if (stageCurrentSeen) {
+      stageCurrentSeen = false
+      const remainingCap = Math.max(0, stageDeadline - Date.now())
+      if (remainingCap === 0) {
+        releaseStaging(true)
+        return
+      }
+      armStageTimer(remainingCap)
+    }
+    void ready.finally(() => {
+      if (run === stageRun && store.isStaging()) {
+        stagePendingWaits--
+        armCurrentRelease()
+      }
+    })
+  }
+  return { beginStaging, releaseStaging, apply, waitForStaging }
 }

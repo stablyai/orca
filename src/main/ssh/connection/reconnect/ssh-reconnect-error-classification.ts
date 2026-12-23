@@ -23,6 +23,10 @@ export function isAuthError(err: Error): boolean {
     msg.includes('all configured authentication methods failed') ||
     msg.includes('authentication failed') ||
     msg.includes('too many authentication failures') ||
+    msg.includes('fido_err_pin') ||
+    msg.includes('cannot sign with security key') ||
+    msg.includes('user verification required') ||
+    /key type sk-\S+ not supported/.test(msg) ||
     /permission denied(?:, please try again\.?| \([^)]*(?:publickey|password|keyboard-interactive|gssapi|hostbased)[^)]*\))/.test(
       msg
     ) ||
@@ -89,6 +93,9 @@ const OPENSSH_HOST_CONNECT_FAILURE =
 
 const EMPTY_SYSTEM_SSH_PROBE_EXIT_255 = /^system ssh probe failed \(exit 255\)\.$/
 
+// ssh2 reports errnos where OpenSSH prints "could not resolve hostname", "network is down" or "host is down".
+const RECONNECT_ONLY_ERRNO_CODES = new Set(['ENOTFOUND', 'ENETDOWN', 'EHOSTDOWN'])
+
 /** Keep broad network recovery in the bounded ladder: widening initial retries multiplies timeouts/key touches. Authentication remains permanent on both paths. */
 export function isTransientReconnectError(err: Error): boolean {
   // Typed host-key denial stays final regardless of network-like reason text.
@@ -98,8 +105,8 @@ export function isTransientReconnectError(err: Error): boolean {
   if (isAuthError(err) || isPassphraseError(err)) {
     return false
   }
-  // ssh2's ENOTFOUND is OpenSSH's "could not resolve hostname": a known host's DNS is not back yet.
-  if (isTransientError(err) || ('code' in err && err.code === 'ENOTFOUND')) {
+  const code = 'code' in err ? err.code : undefined
+  if (isTransientError(err) || (typeof code === 'string' && RECONNECT_ONLY_ERRNO_CODES.has(code))) {
     return true
   }
   const message = err.message.toLowerCase()
