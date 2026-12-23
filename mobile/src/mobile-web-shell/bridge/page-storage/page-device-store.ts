@@ -26,7 +26,10 @@ export type PageDeviceStoreWriteResult =
 // memory as they did before the store existed.
 export type PageDeviceStore = {
   readonly available: () => boolean
-  readonly startEarlyWrite?: (key: string, write: (signal: AbortSignal) => Promise<void>) => void
+  readonly startEarlyWrite?: (
+    key: string,
+    write: (claim: () => AbortSignal) => Promise<void>
+  ) => void
   // A key the store can't hold reads as a miss.
   read(table: PageDeviceStoreTable, keys: readonly string[]): Promise<PageDeviceStoreRead>
   // A bad key or a value over the store's cap refuses the call before anything is written. A large call
@@ -135,14 +138,21 @@ function createStoreLane(client: Pick<BridgeRpcClient, 'callNativeVerb' | 'nativ
     })
   // A lost reply holds this key until a newer save or the bridge timeout. Keep the last slot free.
   const early = new Map<string, AbortController>()
-  const startEarlyWrite = (key: string, write: (signal: AbortSignal) => Promise<void>) => {
+  const startEarlyWrite: NonNullable<PageDeviceStore['startEarlyWrite']> = (key, write) => {
     if (early.size >= MAX_EARLY_WRITES || early.has(key) || waiting.length || !hasRoom(1)) {
       return
     }
     const request = new AbortController()
-    early.set(key, request)
-    const done = () => early.delete(key)
-    void write(request.signal).then(done, done)
+    const done = () => {
+      if (early.get(key) === request) {
+        early.delete(key)
+      }
+    }
+    // Oversized and unchanged rows can decline synchronously. Only a real write takes a slot.
+    void write(() => {
+      early.set(key, request)
+      return request.signal
+    }).then(done, done)
   }
   return { call, startEarlyWrite, early }
 }

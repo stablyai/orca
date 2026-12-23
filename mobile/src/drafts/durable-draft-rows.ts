@@ -216,7 +216,7 @@ async function load(row: Row, ignoreRetryWait = false): Promise<void> {
   }
 }
 
-async function write(row: Row, signal?: AbortSignal): Promise<void> {
+async function write(row: Row, claim?: () => AbortSignal): Promise<void> {
   if (row.state !== 'loaded' || !row.backend) {
     // Still unread: save again once a read may be retried, so the text doesn't stay only in memory.
     row.timer ??= setTimeout(() => flush(row), Math.max(0, row.retryReadAt - Date.now()))
@@ -225,7 +225,7 @@ async function write(row: Row, signal?: AbortSignal): Promise<void> {
   const value = row.owner.snapshot() ?? null
   const serialized = JSON.stringify(value)
   // Leave expensive retries of oversized drafts to the regular save.
-  if (signal && !fitsUnencoded(serialized)) {
+  if (claim && !fitsUnencoded(serialized)) {
     return
   }
   row.editedSinceWrite = false
@@ -237,7 +237,7 @@ async function write(row: Row, signal?: AbortSignal): Promise<void> {
   row.latestSnapshot = serialized
   row.writeFailed = true
   const version = changed ? ++row.writeVersion : row.writeVersion
-  if ((await row.backend.write(value, signal)) && row.writeVersion === version) {
+  if ((await row.backend.write(value, claim?.())) && row.writeVersion === version) {
     row.writeFailed = false
     if (!row.editedSinceWrite) {
       row.owner.saved?.()
@@ -323,7 +323,7 @@ export function durableDraftRow(key: string, owner: DurableDraftRowOwner): Durab
       tryEarlySave: () => {
         if (!row.steps) {
           // A lost early reply must not block the scheduled save or next edit.
-          row.backend?.startEarlyWrite?.(key, (signal) => write(row, signal))
+          row.backend?.startEarlyWrite?.(key, (claim) => write(row, claim))
         }
       },
       save: (timing, edited) => {
