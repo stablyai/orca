@@ -14,6 +14,7 @@ import BotFollowUpsChangeDialog from './components/bots/BotFollowUpsChangeDialog
 import WorktreeBaseFallbackDialog from './components/sidebar/workspace-creation/base-ref-update/WorktreeBaseFallbackDialog'
 import AccountSwitchDialog from './components/provider-accounts/account-switch/AccountSwitchDialog'
 import { UnreadDockBadgeSync } from './attention/unread/UnreadDockBadgeSync'
+import { supportsUnreadIconBadge } from './app-shell/platform/unread-icon-badge-support'
 import { isWebClientLocation } from './app-shell/platform/web-client-location'
 import { AppBackgroundServices } from './app-shell/AppBackgroundServices'
 import { AppRootSurfaces } from './app-shell/AppRootSurfaces'
@@ -26,7 +27,6 @@ import {
   WINDOW_CONTROLS_HEIGHT,
   WINDOW_CONTROLS_WIDTH,
   hasCustomWindowControls,
-  isMac,
   supportsLinuxTilingWindowMode
 } from './app-shell/chrome/app-window-chrome'
 import { useAppChromeLayout, type AppChromeLayout } from './app-shell/chrome/use-app-chrome-layout'
@@ -69,7 +69,7 @@ const SkillFreshnessNudge = lazy(() =>
 
 // Local browser pages and the Space window have no event source on paired web clients.
 const desktop = !isWebClientLocation()
-const showsDockBadge = isMac && desktop
+const showsDockBadge = supportsUnreadIconBadge()
 
 function AppGlobalKeybindings({
   layout,

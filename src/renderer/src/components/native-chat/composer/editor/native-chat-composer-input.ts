@@ -41,6 +41,7 @@ export type NativeChatComposerInput = Pick<
   trackTextPosition?: (offset: number, onChange: (offset: number | null) => void) => () => void
   insertAgentReferences?: (references: OrchestrationAgentReference[]) => void
   contains?: (node: Node | null) => boolean
+  scrollCaretIntoView?: () => void
   clearValueAndResetUndoHistory?: () => void
   insertText?: (text: string) => void
   insertSkill?: (from: number, to: number, token: string, path?: string) => void
