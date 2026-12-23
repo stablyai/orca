@@ -34,6 +34,10 @@ import type {
   WorktreeCardJiraIssueDisplay
 } from '../metadata/worktree-card-meta-types'
 import type { WorktreeCardPrDisplay } from './worktree-card-pr-display'
+import {
+  WorktreeCardReviewTarget,
+  WorktreeCardBitbucketReviewerDecisions
+} from './WorktreeCardReviewMetadata'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 
 function getLinkedTaskState(
@@ -187,11 +191,10 @@ export function WorktreeCardLinkedItemsSection({
                         }
                       />
                       {live && 'baseRefName' in live && live.baseRefName ? (
-                        <div className="pl-5 text-2xs text-muted-foreground">
-                          {t('workspace.links.reviewTarget', 'Target: {{branch}}', {
-                            branch: live.baseRefName
-                          })}
-                        </div>
+                        <WorktreeCardReviewTarget branch={live.baseRefName} />
+                      ) : null}
+                      {item.provider === 'bitbucket' && item.type === 'pr' ? (
+                        <WorktreeCardBitbucketReviewerDecisions review={live} />
                       ) : null}
                     </div>
                   )
