@@ -14,7 +14,7 @@ import {
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
 import { isPRFileViewed } from '@/components/github/pr-file-content-size'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { shouldIgnoreTrimWhitespace } from '../../../../../shared/source-control/diff/diff-whitespace'
 import { useTranslate } from '@/i18n/use-translate'
 import type { GitHubPRFile } from '../../../../../shared/github/pull-requests/pull-request-types'
@@ -89,8 +89,8 @@ export function PRFilesDiffToolbar({
   onSideBySideChange: (sideBySide: boolean) => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const diffShowWhitespace = useAppStore((s) => s.settings?.diffShowWhitespace)
-  const diffWordWrap = useAppStore((s) => s.settings?.diffWordWrap)
+  const diffShowWhitespace = useAppStoreKey('settings', (settings) => settings?.diffShowWhitespace)
+  const diffWordWrap = useAppStoreKey('settings', (settings) => settings?.diffWordWrap)
   const updateSettings = appStoreActions.updateSettings
   const hideWhitespace = shouldIgnoreTrimWhitespace(diffShowWhitespace)
   const viewedCount = files.filter(isPRFileViewed).length
@@ -178,6 +178,7 @@ export function PRFilesDiffToolbar({
         type="single"
         variant="outline"
         size="xs"
+        aria-label={t('auto.components.PullRequestPage.diffOptions', 'Diff options')}
         className="@max-2xl:hidden"
         value={layout}
         onValueChange={(value) => {
@@ -242,6 +243,7 @@ export function PRFilesDiffToolbar({
           <DropdownMenuSeparator />
           <DropdownMenuRadioGroup
             value={layout}
+            aria-label={t('auto.components.PullRequestPage.diffOptions', 'Diff options')}
             onValueChange={(value) => onSideBySideChange(value === 'split')}
           >
             <DropdownMenuRadioItem value="unified">{unifiedLabel}</DropdownMenuRadioItem>

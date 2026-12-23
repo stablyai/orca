@@ -6,6 +6,7 @@ import type {
   MarkdownToken
 } from '@tiptap/core'
 import { Paragraph } from '@tiptap/extension-paragraph'
+import { encodeEdgeSpaces } from './rich-markdown-prose-entities'
 
 type ParagraphMarkdownParser = (
   token: MarkdownToken,
@@ -20,6 +21,8 @@ const baseRenderMarkdown =
 
 // Table cell paragraphs render inside pipes and cannot open block constructs on reparse.
 const TABLE_PARENT_TYPES = new Set(['table', 'tableCell', 'tableHeader'])
+// Their parsers trim every Unicode space around the content.
+const TRIMMING_PARENT_TYPES = new Set([...TABLE_PARENT_TYPES, 'taskItem'])
 const MAY_START_BLOCK = /^ {0,3}[-+#=\d|:]/m
 const FIRST_LINE_BULLET = /^( {0,3})([-+])(?=[ \t]|$)/
 const CONTINUATION_BULLET = /^( {0,3})([-+])(?=[ \t])/
@@ -122,9 +125,15 @@ export const RichMarkdownParagraph = Paragraph.extend({
     return baseParseMarkdown(token, helpers)
   },
   renderMarkdown: (node, helpers, ctx) => {
-    const rendered = baseRenderMarkdown
+    const base = baseRenderMarkdown
       ? baseRenderMarkdown(node, helpers, ctx)
       : helpers.renderChildren(node.content ?? [])
+    // Alone, no-break spaces would read back as an empty paragraph or document.
+    const isBlankSpacing = base.includes('\u00a0') && base.trim() === ''
+    const rendered =
+      isBlankSpacing || TRIMMING_PARENT_TYPES.has(ctx?.parentType ?? '')
+        ? encodeEdgeSpaces(base)
+        : base
     if (
       !rendered ||
       TABLE_PARENT_TYPES.has(ctx?.parentType ?? '') ||

@@ -35,7 +35,6 @@ import {
   decodeWindowOwnershipPayload,
   encodeWindowOwnershipPayload,
   hasMembershipClaim,
-  isBotWindowClaims,
   parseWindowClaim,
   projectIdentityOf,
   type WindowClaims,
@@ -58,6 +57,7 @@ import {
   botClaim,
   folderParentsOf,
   groupClaim,
+  isBotWindowClaims,
   resolveAndCheck
 } from './window-bot-claims.test-fixture'
 import {
@@ -481,14 +481,14 @@ describe('window-bot-claims pure model (B1)', () => {
       { fromWindowKey: 'win-bot-2', toWindowKey: 'win-bot-3', workspaces: [idHome, id1] }
     ])
 
-    // Multi-claim bot windows admit additional bot claims + floating terminal (W11), never project/workspace/group.
+    // Multi-claim bot windows admit additional bot/workspace claims + floating terminal (W11), never project/group.
     const secondBotSameWin = assignWindowClaim(moved.windows, 'win-bot-3', botClaim('bot-home-2'))
     expect(secondBotSameWin.windows[0].claims).toHaveLength(2)
     expect(isBotWindowClaims(secondBotSameWin.windows[0].claims)).toBe(true)
     const projOnBotWin = assignWindowClaim(moved.windows, 'win-bot-3', projClaim('repoA'))
     expect(projOnBotWin.windows).toBe(moved.windows)
     const wsOnBotWin = assignWindowClaim(moved.windows, 'win-bot-3', wsClaim(w1.id, 'i1'))
-    expect(wsOnBotWin.windows).toBe(moved.windows)
+    expect(wsOnBotWin.windows[0].claims).toHaveLength(2)
     const groupOnBotWin = assignWindowClaim(moved.windows, 'win-bot-3', groupClaim(home.id, 'g1'))
     expect(groupOnBotWin.windows).toBe(moved.windows)
 
@@ -689,7 +689,7 @@ describe('window-bot-claims pure model (B1)', () => {
     }
     expect(ownerOfGroup(levelsBotAndTab, idHome, 'g-home')).toBe('win-bot-2')
     expect(ownerOfGroup(levelsBotAndTab, idHome, 'g-side')).toBe('win-tab-4')
-    // Tab parents come from persistedParentOf(state.applied.get(home)), leaving parentWindowKeyOfClaim inert on groups.
+    // Tab parents come from state.applied.get(home), leaving parentWindowKeyOfClaim inert on groups.
     expect(ownerOf(desiredBotAndTab, idHome)).toBe('win-bot-2')
     expect(
       parentWindowKeyOfClaim(groupClaim(home.id, 'g-side'), botAndTab, rootsBotAndTab, 'win-tab-4')

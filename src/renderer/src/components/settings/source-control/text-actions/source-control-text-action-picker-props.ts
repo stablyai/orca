@@ -21,10 +21,17 @@ export type TextActionPickerProps = {
   source?: SourceControlAiSettings
   repoId?: string
   repoAi?: RepoSourceControlAiOverrides
+  /** Paired remote host environment ID when editing that host's global text action (#72122). */
+  remoteEnvironmentId?: string
+  /** Host's own defaultTuiAgent / disabledTuiAgents when editing a remote host (#72122). */
+  hostDefaultTuiAgent?: TuiAgent | 'blank' | null
+  hostDisabledTuiAgents?: TuiAgent[]
   draft: ActionRecipeDraftValue
   draftScope?: object
   disabled?: boolean
   defaultAgentLabel?: string
+  /** Whether following this default agent runs its draft Model and Effort, so the label shows them. */
+  defaultAgentRunsPick?: (agent: TuiAgent) => boolean
   onAgentChange: (value: string) => void
   onChange?: TextModelChange
   /** Saves model lists the CLI reports; without it the menu shows only saved lists. */

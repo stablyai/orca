@@ -5,6 +5,7 @@ import type { AgentJournalSkillRef } from '../../../../../../src/shared/agent-se
 import type { PendingNativeChatImage } from '../attachments/mobile-native-chat-image-attachment'
 import type { PendingNativeChatFile } from '../attachments/mobile-native-chat-file-attachment'
 import { saveMobileNativeChatDraft } from './mobile-native-chat-draft-persistence'
+import type { MobileNativeChatSavedTargetSelection } from './mobile-native-chat-saved-drafts'
 import { MobileNativeChatDraftDestination } from './mobile-native-chat-draft-destination'
 export { MobileNativeChatDraftDestination }
 import type {
@@ -17,6 +18,8 @@ export type MobileNativeChatDraftInputs = {
   files: readonly PendingNativeChatFile[]
   skills: readonly AgentJournalSkillRef[]
   pending?: number
+  targetSelection?: MobileNativeChatSavedTargetSelection
+  targetSelectionTouched?: true
 }
 const empty: MobileNativeChatDraftInputs = { images: [], files: [], skills: [] }
 const drafts = new Map<string, MobileNativeChatDraftInputs>()
@@ -177,11 +180,16 @@ export function pruneMobileNativeChatTabInputs(
 // Read when dictation starts: where its text will land and how to put it there.
 export type MobileNativeChatTextDestination = {
   scope: string | null
+  /** The question its draft answers, if any. */
+  question?: string | null
   anchor: MobileDictationAnchor | null
   insert: (text: string) => boolean | void
 }
 // The words heard so far, drawn in grey where the destination will put them.
-export type MobileNativeChatDictationPreview = MobileDictationPreview & { scope: string | null }
+export type MobileNativeChatDictationPreview = MobileDictationPreview & {
+  scope: string | null
+  question?: string | null
+}
 const textDestinations = new Map<string, () => MobileNativeChatTextDestination>()
 let focusedScope: string | null = null
 export function registerMobileNativeChatTextDestination(

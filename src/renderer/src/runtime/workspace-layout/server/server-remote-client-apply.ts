@@ -17,9 +17,13 @@ import {
 } from '../../../../../shared/workspace-session/workspace-session-pane-ownership'
 import type { LayoutEditorFile } from '../../../../../shared/workspace-layout/workspace-layout-model'
 import type { WindowLayoutCommand } from '../commands/layout-apply-send'
-import { desktopEditorEntityId, serverEditorViewFile } from './server-layout-editor-ids'
+import {
+  createDesktopEditorEntityIdResolver,
+  serverEditorViewFile
+} from './server-layout-editor-ids'
 import { serverLayoutApplyRoute, type ServerLayoutApplyRoute } from './server-layout-apply-routes'
 import { isDesktopOwnBrowserTab, type DesktopBrowserPages } from './desktop-own-browser-tab'
+import { translateMoveTabsSteps, type ServerMoveTabsDrawn } from './server-remote-client-move-tabs'
 
 /** Additional commands routed to paired servers advertising layout.remoteClient.v1. */
 export const SERVER_REMOTE_CLIENT_LAYOUT_COMMANDS = [
@@ -68,7 +72,9 @@ export function routesSplitCommandThroughDesktopMain(
   )
 }
 
-export type ServerRemoteClientDrawn = DesktopBrowserPages & WorktreeRuntimeOwnerState
+export type ServerRemoteClientDrawn = DesktopBrowserPages &
+  WorktreeRuntimeOwnerState &
+  ServerMoveTabsDrawn
 
 export function isRemoteClientRoutedCommand(
   command: WindowLayoutCommand,
@@ -116,9 +122,8 @@ function existingServerEditorEntityId(
 ): string {
   const layout = route.serverLayout?.()
   if (layout) {
-    const matched = layout.tabs.find(
-      (tab) => desktopEditorEntityId(tab.entityId, layout, route.environmentId) === desktopEntityId
-    )
+    const resolve = createDesktopEditorEntityIdResolver(layout, route.environmentId)
+    const matched = layout.tabs.find((tab) => resolve(tab.entityId) === desktopEntityId)
     if (matched) {
       return matched.entityId
     }
@@ -218,21 +223,8 @@ export function translateRemoteClientLayoutCommand(
     return tabId && paneKey ? { type: 'wake', tabId, paneKeys: [paneKey] } : null
   }
   if (command.type === 'moveTabs') {
-    const moves: CommandOf<'moveTabs'>['moves'] = []
-    for (const move of command.moves) {
-      const tabId = route.serverTabId(move.tabId)
-      if (!tabId) {
-        return null
-      }
-      if (move.afterTabId === undefined || move.afterTabId === null) {
-        moves.push({ ...move, tabId })
-        continue
-      }
-      const { afterTabId, ...rest } = move
-      const serverAnchor = route.serverTabId(afterTabId)
-      moves.push(serverAnchor ? { ...rest, tabId, afterTabId: serverAnchor } : { ...rest, tabId })
-    }
-    return { ...command, moves }
+    const moves = translateMoveTabsSteps(command, worktreeId, route, drawn)
+    return moves ? { ...command, moves } : null
   }
   if (command.type === 'renameEditorFiles') {
     const renames = translateEditorRenames(command.renames, worktreeId, route)

@@ -31,7 +31,13 @@ const mergeRequest = (number: number): GitLabWorkItem => ({
 })
 
 const dialog = (item: GitLabWorkItem | null) => (
-  <GitLabItemDialog item={item} repoPath="/repo" repoId="repo" onClose={() => {}} />
+  <GitLabItemDialog
+    item={item}
+    repoPath="/repo"
+    repoId="repo"
+    onClose={() => {}}
+    onItemChanged={() => {}}
+  />
 )
 
 const openTab = (name: RegExp) =>
@@ -129,6 +135,12 @@ it('sends only the edited fields after a failed save rereads a teammate change',
     addLabels: ['bug'],
     removeLabels: ['ready']
   })
+})
+
+it('names the detail tab bar for screen readers', async () => {
+  api.workItemDetails.mockResolvedValueOnce({ item: mergeRequest(3), body: '', comments: [] })
+  render(dialog(mergeRequest(3)))
+  expect(await screen.findByRole('tablist', { name: 'Work item' })).toBeTruthy()
 })
 
 it('names the editable title, description and labels fields', async () => {

@@ -46,6 +46,7 @@ async function endTurn(
     workLinks: async () => [],
     promptsAudience: () => true,
     turnOpener: () => null,
+    asyncQuestionOpener: () => null,
     keepAdoptedTurn: () => {},
     ...(fill ? { replyFill: () => fill } : {})
   })

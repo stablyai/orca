@@ -21,6 +21,10 @@ import {
   type WorktreeDeleteOptions
 } from './worktree-delete-request'
 import { runWorktreeDeletesInParallel } from './worktree-delete-execution'
+import {
+  openWslOfflineWorkspaceForget,
+  wslOfflineWorkspaceDistro
+} from './wsl-offline-workspace-forget'
 import { collectRemovalUnsavedFiles } from '@/components/editor/save/flush/removal-unsaved-editor-files'
 
 /** Standard Git-worktree deletion funnel; stale record/instance guards precede confirmation preferences. */
@@ -64,6 +68,12 @@ export function runWorktreeDelete(worktreeId: string, options: WorktreeDeleteOpt
     : matchingRepos.length === 1
       ? matchingRepos[0]
       : null
+  // An offline workspace's files can't be reached from Windows; Orca can only forget it.
+  const offlineDistro = isPairedWebClientWindow() ? null : wslOfflineWorkspaceDistro(state, target)
+  if (offlineDistro) {
+    openWslOfflineWorkspaceForget(state, target, offlineDistro)
+    return
+  }
   const sshResolution = isPairedWebClientWindow()
     ? { kind: 'not-ssh' as const }
     : resolveSshWorkspaceForget({
@@ -94,6 +104,7 @@ export function runWorktreeDelete(worktreeId: string, options: WorktreeDeleteOpt
   const hasLineageChildren = deleteLineage.descendants.length > 0
   // Skip-confirm preferences never authorize discarding unsaved editor text.
   const skipConfirm =
+    !target.taskFolderRoot &&
     (state.settings?.skipDeleteWorktreeConfirm ?? false) &&
     collectRemovalUnsavedFiles(useAppStore.getState, [target]).length === 0
   if (skipConfirm && !hasLineageChildren) {
@@ -142,6 +153,14 @@ export function runWorktreeBatchDelete(
     }
   }
 
+  if (targets.length === 1 && !isPairedWebClientWindow()) {
+    const offlineDistro = wslOfflineWorkspaceDistro(state, targets[0])
+    if (offlineDistro) {
+      openWslOfflineWorkspaceForget(state, targets[0], offlineDistro)
+      return true
+    }
+  }
+
   // Bulk removal can destroy multiple directories; retain explicit confirmation.
   const singleTargetLineage =
     targets.length === 1
@@ -155,6 +174,7 @@ export function runWorktreeBatchDelete(
   const skipConfirm =
     !options.forceConfirm &&
     targets.length === 1 &&
+    !targets[0].taskFolderRoot &&
     !singleTargetHasLineageChildren &&
     (state.settings?.skipDeleteWorktreeConfirm ?? false) &&
     collectRemovalUnsavedFiles(useAppStore.getState, targets).length === 0

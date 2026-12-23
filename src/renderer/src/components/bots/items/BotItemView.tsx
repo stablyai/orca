@@ -15,6 +15,7 @@ import type { BotItem } from '../../../../../shared/bots/bot-items'
 import { useBotItemQuestionSteps } from './use-bot-item-question-steps'
 import { botItemOtherDraftsScope } from './bot-item-other-drafts'
 import type { BotItemHeldAnswer } from '../../../../../shared/bots/bot-item-held-answers'
+import '../../native-chat/appearance/native-chat-appearance.css'
 import { NativeChatJumpToLatest } from '../../native-chat/viewport/scroll/NativeChatJumpToLatest'
 import { NativeChatPaneFileDropSurface } from '../../native-chat/attachments/intake/NativeChatPaneFileDropSurface'
 import {
@@ -36,7 +37,10 @@ import { useBotItemStatusNotes } from './BotItemStatusNoteDialog'
 import { BotItemClampedText } from './BotItemClampedText'
 import { BotItemCommentBox, type BotItemCommentBoxHandle } from './BotItemCommentBox'
 import { NativeChatSelectionQuote } from '../../native-chat/selection-quotes/NativeChatSelectionQuote'
-import { revealBotItemComment, useScrollToInitialBotItemQuestion } from './bot-item-comment-reveal'
+import {
+  useBotItemQuestionReveal,
+  useScrollToInitialBotItemQuestion
+} from './bot-item-comment-reveal'
 import { BotItemHeader } from './BotItemHeader'
 import { setBotItemsStatus } from './use-bot-items'
 import { useBotItemSnoozing } from './BotItemSnooze'
@@ -56,32 +60,31 @@ import {
 import { BotItemChatLink } from './BotItemChatLink'
 import { botItemChatTarget } from './bot-item-chat-target'
 import { useBotItemLinkHost } from './bot-item-link-opened'
+import { useBotItemOffline } from './bot-item-offline-context'
 import { BOT_ITEM_GUTTER as GUTTER } from './bot-item-gutter'
 
-export function BotItemView({
-  bot,
-  uid,
-  listed,
-  takeFocus,
-  commentRef,
-  nav,
-  onShown,
-  onLoading,
-  onGone
-}: {
-  bot: Bot
-  uid: string
-  listed?: BotItem
-  commentRef?: React.RefObject<BotItemCommentBoxHandle | null>
+type BotItemViewChrome = {
   /** Whether the item should take focus as it shows (nothing else in the pane holds it). */
   takeFocus?: () => boolean
+  /** Where the comment box's handle goes, for the pane's type-to-focus. */
+  commentRef?: React.RefObject<BotItemCommentBoxHandle | null>
   /** The previous / next arrows, for the comment box's tool row. */
   nav?: React.ReactNode
-  /** Called once, when the item first shows. */
-  onShown?: (item: BotItem) => void
-  onLoading?: () => (() => void) | undefined
-  onGone?: (uid: string) => void
-}): React.JSX.Element {
+}
+
+export function BotItemView(
+  p: BotItemViewChrome & {
+    bot: Bot
+    uid: string
+    listed?: BotItem
+    /** Called once, when the item first shows. */
+    onShown?: (item: BotItem) => void
+    onLoading?: () => (() => void) | undefined
+    onGone?: (uid: string) => void
+  }
+): React.JSX.Element {
+  const { bot, uid, listed, takeFocus, commentRef, nav, onShown, onLoading, onGone } = p
+  const offline = useBotItemOffline()
   const view = useBotItemView(bot, uid, listed)
   const { deleted, item } = view
   useFollowReassignedItem(bot, item?.owner.botId, uid)
@@ -99,7 +102,11 @@ export function BotItemView({
     return (
       <BotItemUnread takeFocus={takeFocus} failed={view.failed} deleted={deleted} nav={nav}>
         {deleted ? <BotItemDeletedNotice /> : null}
-        {view.failed ? <BotItemsReadFailed onRetry={view.retry} /> : null}
+        {view.failed ? (
+          <fieldset disabled={offline} className="contents">
+            <BotItemsReadFailed onRetry={view.retry} />
+          </fieldset>
+        ) : null}
         {!view.failed && !deleted ? <BotItemLoading /> : null}
       </BotItemUnread>
     )
@@ -120,19 +127,14 @@ export function BotItemView({
 
 /** No item to show yet (reading, or the read failed): the arrows still sit at the bottom, and it holds
  *  focus a removed control (Retry) dropped. */
-function BotItemUnread({
-  takeFocus,
-  failed,
-  deleted,
-  nav,
-  children
-}: {
+function BotItemUnread(p: {
   takeFocus?: () => boolean
   failed: boolean
   deleted: boolean
   nav?: React.ReactNode
   children: React.ReactNode
 }): React.JSX.Element {
+  const { takeFocus, failed, deleted, nav, children } = p
   const pane = useRef<HTMLDivElement | null>(null)
   useEffect(
     () => void (takeFocus?.() && pane.current?.focus({ preventScroll: true })),
@@ -161,29 +163,19 @@ export function BotItemDeletedNotice(): React.JSX.Element {
 }
 
 /** The open item, from a read the caller owns. */
-export function BotItemBody({
-  bot: viewBot,
-  view,
-  item,
-  notice,
-  deleted = false,
-  takeFocus,
-  commentRef,
-  nav
-}: {
-  bot: Bot
-  view: BotItemViewRead
-  item: BotItem
-  notice?: React.ReactNode
-  /** Gone from the host: shown as last read, with no status or comment. */
-  deleted?: boolean
-  takeFocus?: () => boolean
-  /** Where the comment box's handle goes, for the pane's type-to-focus. */
-  commentRef?: React.RefObject<BotItemCommentBoxHandle | null>
-  /** The previous / next arrows, for the comment box's tool row. */
-  nav?: React.ReactNode
-}): React.JSX.Element {
+export function BotItemBody(
+  p: BotItemViewChrome & {
+    bot: Bot
+    view: BotItemViewRead
+    item: BotItem
+    notice?: React.ReactNode
+    /** Gone from the host: shown as last read, with no status or comment. */
+    deleted?: boolean
+  }
+): React.JSX.Element {
+  const { bot: viewBot, view, item, notice, deleted = false, takeFocus, commentRef, nav } = p
   const t = useTranslate()
+  const offline = useBotItemOffline()
   const { botNames, owningBot: bot } = useBotItemHostOwnership(viewBot, item.owner.botId)
   const snoozing = useBotItemSnoozing(bot)
   const pane = useRef<HTMLDivElement | null>(null)
@@ -208,16 +200,12 @@ export function BotItemBody({
   const fileContext = useBotItemViewFileContext(bot)
   const resolveWebLinkSource = useBotItemWebLinkSource(bot.hostId)
   const runtimeContext = fileContext?.runtimeContext
-  const attachTo = useMemo(
-    () =>
-      runtimeContext?.worktreeId
-        ? {
-            worktreeId: runtimeContext.worktreeId,
-            runtimeEnvironmentId: runtimeTargetEnvironmentId(runtimeContext.target)
-          }
-        : null,
-    [runtimeContext]
-  )
+  const attachTo = useMemo(() => {
+    const worktreeId = runtimeContext?.worktreeId
+    return worktreeId
+      ? { worktreeId, runtimeEnvironmentId: runtimeTargetEnvironmentId(runtimeContext.target) }
+      : null
+  }, [runtimeContext])
   const { session: attachSession } = useBotItemCommentAttachments(viewBot, item, attachTo)
   const pending = useBotItemPendingComments(
     viewBot,
@@ -240,13 +228,14 @@ export function BotItemBody({
     pending.send(text, paths, view.events.at(-1)?.id ?? item.lastEventId, ...rest)
     jumpToLatest()
   }) satisfies Parameters<typeof useBotItemQuestionSteps>[3])
+  const fileLinkContext = fileContext?.fileLinkContext ?? null
   const imageOwner = useMemo(
     (): NativeChatMarkdownImageOwner => ({
-      fileLinkContext: fileContext?.fileLinkContext ?? null,
+      fileLinkContext,
       runtimeContext: runtimeContext ?? null,
       isVisible: true
     }),
-    [fileContext?.fileLinkContext, runtimeContext]
+    [fileLinkContext, runtimeContext]
   )
   // `waitingLine`: the question the comment box names, until a reply is on its way.
   const { steps, sent, quick, fromBox, answerNone, answerWaiting, waitingLine, replyMark } =
@@ -257,6 +246,7 @@ export function BotItemBody({
         ? undefined
         : {
             send: quick,
+            sendDisabled: offline,
             edit: (text: string) => {
               answerWaiting()
               comment.current?.fill(text)
@@ -275,7 +265,7 @@ export function BotItemBody({
             // The bot the steps and sends key by, not the card's owning bot, for a reassigned item.
             otherDraftsScope: (askId: string) => botItemOtherDraftsScope(viewBot, item.uid, askId)
           },
-    [deleted, comment, quick, answerNone, answerWaiting, steps, sent, viewBot, item.uid]
+    [deleted, comment, quick, offline, answerNone, answerWaiting, steps, sent, viewBot, item.uid]
   )
   const headerRef = useScrollToInitialBotItemQuestion(
     scrollRef,
@@ -284,8 +274,9 @@ export function BotItemBody({
     activityMounted,
     follow.scrollMessageToTop
   )
+  const questionReveal = useBotItemQuestionReveal(scrollRef, follow.scrollMessageToTop)
   const waitingOn = waitingLine ? { ...waitingLine, asker: item.owner.name ?? bot.name } : null
-  const links = useBotItemLinkHost(fileContext?.fileLinkContext ?? null, pane, resolveWebLinkSource)
+  const links = useBotItemLinkHost(fileLinkContext, pane, resolveWebLinkSource)
   return (
     <div
       ref={pane}
@@ -296,7 +287,11 @@ export function BotItemBody({
       {...links.paneProps}
     >
       {notice}
-      {view.failed ? <BotItemsReadFailed onRetry={view.retry} /> : null}
+      {view.failed ? (
+        <fieldset disabled={offline} className="contents">
+          <BotItemsReadFailed onRetry={view.retry} />
+        </fieldset>
+      ) : null}
       {/* Pasted-text and file pills open their preview from the bot's host; files drop anywhere here. */}
       <NativeChatMarkdownImageOwnerContext value={imageOwner}>
         <NativeChatTextAttachmentScope enabled>
@@ -314,7 +309,13 @@ export function BotItemBody({
                       <div
                         ref={scrollRef}
                         {...scrollerProps}
-                        className="scrollbar-sleek min-h-0 flex-1 overflow-y-auto [overflow-anchor:none]"
+                        data-bot-item-scroll={deleted ? '' : 'comment-box'}
+                        onWheel={(event) =>
+                          !headerRef.current?.querySelector('[data-bot-item-title]:active') &&
+                          scrollerProps.onWheel?.(event)
+                        }
+                        // Chromium's selection autoscroll jumps to the top while the sticky title is dragged over.
+                        className="scrollbar-sleek min-h-0 flex-1 overflow-y-auto scroll-pb-[var(--native-chat-dock-fade)] [overflow-anchor:none] has-[[data-bot-item-title]:active]:overflow-y-hidden has-[[data-bot-item-title]:active]:[scrollbar-gutter:stable]"
                       >
                         <BotItemHeader
                           bot={bot}
@@ -337,31 +338,38 @@ export function BotItemBody({
                           {item.status === 'canceled' || item.status === 'done' ? (
                             <BotItemCloseNote item={item} />
                           ) : null}
-                          <dl className="grid grid-cols-[84px_minmax(0,1fr)] items-start gap-x-2 gap-y-1 text-xs @max-[284px]:grid-cols-[72px_minmax(0,1fr)]">
-                            <BotItemAssigneeRow bot={bot} item={item} disabled={deleted} />
-                            <dt className="leading-6 text-muted-foreground">
-                              {t('bots.items.field.chat', 'Chat')}
-                            </dt>
-                            <dd className="flex h-6 items-center">
-                              <BotItemChatLink bot={bot} chat={chat} title={chatTitle} />
-                            </dd>
-                            {item.doneMeans ? (
-                              <>
-                                <dt className="leading-[18px] text-muted-foreground">
-                                  {t('bots.items.field.doneMeans', 'Done means')}
-                                </dt>
-                                <dd className="leading-[18px] text-foreground [overflow-wrap:anywhere]">
-                                  {item.doneMeans}
-                                </dd>
-                              </>
-                            ) : null}
-                          </dl>
-                          <section className="pb-2">
+                          <fieldset disabled={offline} className="contents">
+                            <dl className="grid grid-cols-[84px_minmax(0,1fr)] items-start gap-x-2 gap-y-1 text-xs @max-[284px]:grid-cols-[72px_minmax(0,1fr)]">
+                              <BotItemAssigneeRow bot={bot} item={item} disabled={deleted} />
+                              <dt className="leading-6 text-muted-foreground">
+                                {t('bots.items.field.chat', 'Chat')}
+                              </dt>
+                              <dd className="flex h-6 items-center">
+                                <BotItemChatLink bot={bot} chat={chat} title={chatTitle} />
+                              </dd>
+                              {item.doneMeans ? (
+                                <>
+                                  <dt className="leading-[18px] text-muted-foreground">
+                                    {t('bots.items.field.doneMeans', 'Done means')}
+                                  </dt>
+                                  <dd className="leading-[18px] text-foreground [overflow-wrap:anywhere]">
+                                    {item.doneMeans}
+                                  </dd>
+                                </>
+                              ) : null}
+                            </dl>
+                          </fieldset>
+                          <section className="pb-6">
                             <h3 className="mb-1.5 text-xs text-muted-foreground">
                               {t('bots.items.view.activity', 'Activity')}
                             </h3>
                             {view.hasEarlier ? (
-                              <Button variant="ghost" size="xs" onClick={view.loadEarlier}>
+                              <Button
+                                variant="ghost"
+                                size="xs"
+                                disabled={offline}
+                                onClick={view.loadEarlier}
+                              >
                                 {t('bots.items.view.showEarlier', 'Show earlier')}
                               </Button>
                             ) : null}
@@ -374,17 +382,13 @@ export function BotItemBody({
                                   events={view.events}
                                   pending={pending}
                                   quickReplies={quickReplies}
+                                  onWindowDrawn={follow.repinIfFollowing}
                                 />
                               </BotItemBotNamesContext>
                             ) : null}
                           </section>
                         </div>
                       </div>
-                      {/* A soft edge over the comment box: activity scrolling under it reads as more below. */}
-                      <div
-                        aria-hidden
-                        className="pointer-events-none absolute inset-x-0 bottom-0 h-4 bg-linear-to-b from-transparent to-[var(--bot-item-surface,var(--sidebar))]"
-                      />
                       <NativeChatJumpToLatest visible={showJump} onJump={jumpToLatest} />
                     </div>
                   </NativeChatLinkActionRequestContext>
@@ -408,9 +412,8 @@ export function BotItemBody({
                 nav={nav}
                 question={waitingOn}
                 replyMark={replyMark}
-                onShowQuestion={(eventId) =>
-                  revealBotItemComment(scrollRef.current, eventId, 'flash')
-                }
+                onShowQuestion={questionReveal.show}
+                onHeld={questionReveal.held}
                 onSend={fromBox}
               />
             )}

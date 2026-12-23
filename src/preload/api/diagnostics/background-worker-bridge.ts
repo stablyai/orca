@@ -1,4 +1,5 @@
 import { ipcRenderer } from 'electron'
+import { subscribeToIpc } from '../subscribe-to-ipc'
 import {
   BACKGROUND_WORKER_IS_PAUSED_CHANNEL,
   BACKGROUND_WORKER_PAUSED_CHANNEL,
@@ -9,8 +10,7 @@ import type { BackgroundWorkerApi } from './background-worker-api'
 
 function subscribe(channel: string, callback: () => void): () => void {
   const listener = (): void => callback()
-  ipcRenderer.on(channel, listener)
-  return () => ipcRenderer.removeListener(channel, listener)
+  return subscribeToIpc(channel, listener)
 }
 
 export const backgroundWorkerApi: BackgroundWorkerApi = {

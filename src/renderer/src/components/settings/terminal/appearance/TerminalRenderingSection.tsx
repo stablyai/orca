@@ -11,6 +11,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { resolveTerminalInlineImagesEnabled } from '../../../../../../shared/terminal/images/terminal-inline-images-settings'
 import { resolveTerminalBoldBrightColors } from '@/lib/pane-manager/pane-terminal-options'
 import { getTerminalBoldBrightSearchEntry } from './terminal-typography-search'
+import { getTerminalImageSearchEntries } from './terminal-image-search'
 import { SettingsGroup } from '../../section-layout/SettingsGroup'
 
 type TerminalRenderingSectionProps = {
@@ -24,6 +25,7 @@ export function TerminalRenderingSection({
 }: TerminalRenderingSectionProps): React.JSX.Element {
   const t = useTranslate()
   const [boldBright] = getTerminalBoldBrightSearchEntry()
+  const [inlineImages, imagePreviews] = getTerminalImageSearchEntries()
   return (
     <SettingsGroup
       key="rendering"
@@ -37,7 +39,7 @@ export function TerminalRenderingSection({
         title={t('auto.components.settings.TerminalPane.37389522c6', 'GPU acceleration')}
         description={t(
           'auto.components.settings.TerminalPane.f07dfb4466',
-          'Controls whether the terminal uses xterm.js WebGL rendering. Auto tries WebGL when the renderer is supported, with a conservative Linux fallback for software or unknown GPU renderers.'
+          'Auto tries WebGL and falls back to the DOM on Linux if the GPU is unknown or software-rendered.'
         )}
         keywords={searchKeywords(
           [
@@ -57,6 +59,7 @@ export function TerminalRenderingSection({
         )}
       >
         <SettingsRow
+          className="[&>div:first-child]:basis-48"
           label={t('auto.components.settings.TerminalPane.37389522c6', 'GPU acceleration')}
           description={
             settings.terminalGpuAcceleration === 'off'
@@ -76,6 +79,7 @@ export function TerminalRenderingSection({
           }
           control={
             <SettingsSegmentedControl
+              wrap
               ariaLabel={t('auto.components.settings.TerminalPane.37389522c6', 'GPU acceleration')}
               value={settings.terminalGpuAcceleration ?? 'auto'}
               onChange={(option) => updateSettings({ terminalGpuAcceleration: option })}
@@ -114,35 +118,10 @@ export function TerminalRenderingSection({
           }
         />
       </SearchableSetting>
-      <SearchableSetting
-        title={t('auto.components.settings.TerminalRenderingSection.08db7947d8', 'Inline images')}
-        description={t(
-          'auto.components.settings.TerminalRenderingSection.fffab5890b',
-          'Display images directly in the terminal using SIXEL, iTerm2 (IIP), and Kitty graphics protocols.'
-        )}
-        keywords={searchKeywords(
-          [
-            { key: 'auto.components.settings.terminal.search.f66a7cf715', fallback: 'terminal' },
-            { key: 'components.settings.terminal.search.image', fallback: 'image' },
-            { key: 'components.settings.terminal.search.images', fallback: 'images' },
-            {
-              key: 'components.settings.terminal.search.inline',
-              fallback: 'inline',
-              aliases: ['sixel', 'iterm', 'iip', 'kitty']
-            },
-            { key: 'auto.components.settings.terminal.search.7d924d870d', fallback: 'graphics' },
-            { key: 'components.settings.terminal.search.picture', fallback: 'picture' }
-          ],
-          t
-        )}
-        className="py-2"
-      >
+      <SearchableSetting {...inlineImages} className="py-2">
         <SettingsSwitchRow
-          label={t('auto.components.settings.TerminalRenderingSection.08db7947d8', 'Inline images')}
-          description={t(
-            'auto.components.settings.TerminalRenderingSection.fffab5890b',
-            'Display images directly in the terminal using SIXEL, iTerm2 (IIP), and Kitty graphics protocols.'
-          )}
+          label={inlineImages.title}
+          description={inlineImages.description}
           checked={resolveTerminalInlineImagesEnabled(settings.terminalInlineImages)}
           onChange={() =>
             updateSettings({
@@ -153,33 +132,10 @@ export function TerminalRenderingSection({
           }
         />
       </SearchableSetting>
-      <SearchableSetting
-        title={t('terminal.recentImages.setting', 'Pasted and dropped image previews')}
-        description={t(
-          'terminal.recentImages.settingDescription',
-          'Show recent local images in the pane header after you paste or drop them.'
-        )}
-        keywords={searchKeywords(
-          [
-            { key: 'auto.components.settings.terminal.search.f66a7cf715', fallback: 'terminal' },
-            {
-              key: 'auto.components.settings.terminal.clipboard.search.5fb3512e8c',
-              fallback: 'paste'
-            },
-            { key: 'components.settings.terminal.search.drop', fallback: 'drop' },
-            { key: 'components.settings.terminal.search.image', fallback: 'image' },
-            { key: 'auto.components.settings.terminal.search.7718d70356', fallback: 'preview' }
-          ],
-          t
-        )}
-        className="py-2"
-      >
+      <SearchableSetting {...imagePreviews} className="py-2">
         <SettingsSwitchRow
-          label={t('terminal.recentImages.setting', 'Pasted and dropped image previews')}
-          description={t(
-            'terminal.recentImages.settingDescription',
-            'Show recent local images in the pane header after you paste or drop them.'
-          )}
+          label={imagePreviews.title}
+          description={imagePreviews.description}
           checked={settings.terminalDroppedImagesPreview !== false}
           onChange={() =>
             updateSettings({
