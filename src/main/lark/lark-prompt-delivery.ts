@@ -32,7 +32,9 @@ export async function postLarkPromptCard(
   replyInThreadDisabled: Set<string>
 ): Promise<LarkPendingPrompt | null> {
   if (prompt.kind === 'unsupported') {
-    return null
+    const question = `${prompt.text ?? 'Needs attention in Orca.'}\n\nAnswer in Orca to continue.`
+    const asked: ConnectorPrompt = { ...prompt, kind: 'question', question, options: [] }
+    return postLarkPromptCard(client, target, externalId, asked, replyInThreadDisabled)
   }
   // Outside a DM an Orca-raised prompt shows neither its text nor its option labels.
   if (prompt.raisedBy === 'orca' && target.isGroup) {
