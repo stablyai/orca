@@ -1,5 +1,5 @@
 import { useEffect, useEffectEvent, useMemo, useState } from 'react'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { getRuntimeWorktreeAtRiskLocalFiles } from '@/runtime/source-control/git/runtime-git-status-client'
 import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
@@ -28,7 +28,7 @@ export function useDeleteWorktreeAtRiskLocalFiles({
   deleteTargets: readonly Worktree[]
   repoMap: ReadonlyMap<string, Repo>
 }): ReadonlyMap<string, DeleteWorktreeLocalFilesState> {
-  const repos = useAppStore((state) => state.repos)
+  const repos = useAppStoreKey('repos')
   const generation = isOpen
     ? deleteTargets
         .map((target) =>

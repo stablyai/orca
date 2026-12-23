@@ -34,6 +34,7 @@ const RunSchema = lazyZodSchema(() =>
   z.object({
     sessionId: z.string(),
     startedAt: z.number(),
+    scheduledAt: z.number().optional().catch(undefined),
     endedAt: z.number().optional(),
     error: z.string().optional(),
     alerted: z.literal(true).optional(),
@@ -57,6 +58,7 @@ const BotLookSchema = lazyZodSchema(() =>
         z.object({
           title: z.string(),
           key: z.string().optional(),
+          link: z.string().optional(),
           at: z.number()
         })
       )

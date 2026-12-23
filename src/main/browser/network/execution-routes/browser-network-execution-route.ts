@@ -13,7 +13,10 @@ import type {
   BrowserNetworkExecutionRoute,
   BrowserNetworkExecutionRouteContext
 } from './browser-network-execution-route-contract'
-import { openConnectedSocket } from '../tunnels/browser-network-connected-socket'
+import {
+  BROWSER_TUNNEL_DIAL_OPTIONS,
+  openConnectedSocket
+} from '../tunnels/browser-network-connected-socket'
 import {
   auditBrowserTunnelDestinationBlocked,
   browserTunnelRemoteTargetBlockReason,
@@ -43,7 +46,7 @@ export function resolveNativeBrowserNetworkExecutionRoute(
 }
 
 const nativeDialer: BrowserNetworkTunnelDialer = {
-  connect: (target) => connect({ ...target, allowHalfOpen: true }),
+  connect: (target) => connect({ ...target, ...BROWSER_TUNNEL_DIAL_OPTIONS }),
   openTransport: openConnectedSocket
 }
 
@@ -52,7 +55,7 @@ const guardedNativeDialer: BrowserNetworkTunnelDialer = {
   connect: (target) =>
     connect({
       ...target,
-      allowHalfOpen: true,
+      ...BROWSER_TUNNEL_DIAL_OPTIONS,
       lookup: createBrowserTunnelGuardedLookup(target.port, (reason) =>
         auditBrowserTunnelDestinationBlocked(target.host, target.port, reason)
       )
