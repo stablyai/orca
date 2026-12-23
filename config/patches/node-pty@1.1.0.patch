@@ -709,7 +709,7 @@ index c53e086b4968d6fb0bf601ace3a813809433fedb..7b5d219c2188df0eaaf9ff7b2aff7ef8
  
  interface IConptyProcess {
 diff --git a/src/unix/pty.cc b/src/unix/pty.cc
-index 7b4b9e1f990fbf95b51528bb56dc9717f5b87532..4b0c4d6fbd7e437d08e50661777885c742bc0629 100644
+index 7b4b9e1f990fbf95b51528bb56dc9717f5b87532..181196b48f6258afe02f9a44d4f9803a9bf1dc19 100644
 --- a/src/unix/pty.cc
 +++ b/src/unix/pty.cc
 @@ -23,8 +23,11 @@
@@ -1510,7 +1510,7 @@ index 7b4b9e1f990fbf95b51528bb56dc9717f5b87532..4b0c4d6fbd7e437d08e50661777885c7
  }
  #endif
  
-@@ -788,11 +1338,201 @@ done:
+@@ -788,11 +1338,220 @@ done:
   * Init
   */
  
@@ -1696,10 +1696,29 @@ index 7b4b9e1f990fbf95b51528bb56dc9717f5b87532..4b0c4d6fbd7e437d08e50661777885c7
 +  return env.Undefined();
 +}
 +
++#if defined(__GLIBC__)
++#include <malloc.h>
++
++/* Off the JS thread: glibc walks every arena, holding each one's lock in turn. */
++class OrcaMallocTrimWorker : public Napi::AsyncWorker {
++ public:
++  explicit OrcaMallocTrimWorker(Napi::Env env) : Napi::AsyncWorker(env) {}
++  void Execute() override { malloc_trim(0); }
++};
++
++Napi::Value OrcaTrimMalloc(const Napi::CallbackInfo& info) {
++  (new OrcaMallocTrimWorker(info.Env()))->Queue();
++  return info.Env().Undefined();
++}
++#endif
++
  Napi::Object init(Napi::Env env, Napi::Object exports) {
 +  exports.Set("foregroundProcessGroup", Napi::Function::New(env, PtyForegroundGroup));
 +  exports.Set("watchProcessExit", Napi::Function::New(env, OrcaWatchProcessExit));
 +  exports.Set("unwatchProcessExit", Napi::Function::New(env, OrcaUnwatchProcessExit));
++#if defined(__GLIBC__)
++  exports.Set("trimMalloc", Napi::Function::New(env, OrcaTrimMalloc));
++#endif
    exports.Set("fork",    Napi::Function::New(env, PtyFork));
    exports.Set("open",    Napi::Function::New(env, PtyOpen));
    exports.Set("resize",  Napi::Function::New(env, PtyResize));
