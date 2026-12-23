@@ -62,7 +62,11 @@ export const clearWindowTitleAgentStatus = (paneKey: string): void =>
 
 export const formatFullWindowBaseTitle = (windowKey: string, ownedTitle: string): string => {
   // The renderer leaves document.title at 'Orca' unless the opt-in workspace window title is on.
-  const rendererTitle = appWindowByKey(windowKey)?.window.webContents.getTitle()
+  const window = appWindowByKey(windowKey)?.window
+  const rendererTitle =
+    window && !window.isDestroyed() && !window.webContents.isDestroyed()
+      ? window.webContents.getTitle()
+      : ''
   if (rendererTitle && rendererTitle !== 'Orca') {
     return rendererTitle
   }

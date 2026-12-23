@@ -2,11 +2,17 @@ import { describe, expect, it, vi } from 'vitest'
 import type * as AppWindowRegistry from './app-window-registry'
 
 const titles = vi.hoisted(() => new Map<string, string>())
+const destroyed = vi.hoisted(() => new Set<string>())
 vi.mock('./app-window-registry', async (importOriginal) => ({
   ...(await importOriginal<typeof AppWindowRegistry>()),
   appWindowByKey: (windowKey: string) =>
     titles.has(windowKey)
-      ? { window: { webContents: { getTitle: () => titles.get(windowKey) } } }
+      ? {
+          window: {
+            isDestroyed: () => destroyed.has(windowKey),
+            webContents: { isDestroyed: () => false, getTitle: () => titles.get(windowKey) }
+          }
+        }
       : null
 }))
 
@@ -27,5 +33,11 @@ describe('formatFullWindowBaseTitle', () => {
   it('falls back to the owned title for secondary windows with an idle renderer', () => {
     titles.set('w2', 'Orca')
     expect(formatFullWindowBaseTitle('w2', 'fix-login')).toBe('fix-login — Orca')
+  })
+
+  it('does not read the renderer title of a destroyed window', () => {
+    titles.set('w3', 'Orca — orca / fix-login')
+    destroyed.add('w3')
+    expect(formatFullWindowBaseTitle('w3', 'fix-login')).toBe('fix-login — Orca')
   })
 })
