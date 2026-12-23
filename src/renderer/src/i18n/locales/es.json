@@ -427,6 +427,7 @@
         "worktreeProfileLabel": "Espacio de trabajo: {{name}}"
       },
       "extensions": {
+        "teamDisabled": "Tu equipo desactivó las extensiones del navegador.",
         "sourceUnpacked": "Descomprimida",
         "sourceWebStore": "Chrome Web Store",
         "options": "Opciones",
@@ -584,6 +585,7 @@
       }
     },
     "agents": {
+      "fullAccessTeamDisabled": "Tu equipo desactivó el acceso total. Los agentes configurados con ese permiso pedirán aprobación en su lugar.",
       "codexTerminalServerIsolation": {
         "title": "Servidor separado por terminal de Codex",
         "description": "Los terminales nuevos registran su estado y se cierran de forma independiente. Desactívalo para usar la vista general de agentes de Codex."
@@ -1114,6 +1116,7 @@
       }
     },
     "bots": {
+      "permissionDefaultTooltipTeamDisabled": "Tu equipo desactivó «{{configured}}», así que el bot se inicia en el modo «{{mode}}».",
       "fileChangedOnDisk": "{{file}} cambió en el disco.",
       "pictureCurrent": "Imagen actual",
       "agent": "Agente",
@@ -1348,7 +1351,7 @@
           "urlPlaceholder": "https://example.com/mcp",
           "transport": "Streamable HTTP · localhost se refiere al equipo de este bot.",
           "headers": "Encabezados",
-          "authHint": "Si el servidor requiere iniciar sesión en el navegador, aparecerá «Iniciar sesión» después de su comprobación nativa.",
+          "authHint": "Si necesitas iniciar sesión en el navegador, «Iniciar sesión» aparecerá después de que Orca compruebe el servidor.",
           "executable": "Ejecutable",
           "commandPlaceholder": "npx",
           "args": "Argumentos",
@@ -1368,7 +1371,7 @@
           "disclosure": "Editar detalles",
           "nameTaken": "Ya existe una herramienta llamada {{name}}. Elige otro nombre.",
           "useName": "Usar {{name}}",
-          "commandWarning": "El comando se ejecuta en la carpeta de inicio de este bot en este equipo. Al agregarlo o guardarlo, puede iniciarse durante la comprobación nativa. Agrega solo software de confianza.",
+          "commandWarning": "El comando se ejecuta en la carpeta de inicio de este bot en este equipo. Cuando agregas o guardas la herramienta, Orca también puede ejecutar el comando para probarla. Agrega solo software en el que confíes.",
           "cancel": "Cancelar",
           "saving": "Guardando…",
           "save": "Guardar cambios",
@@ -1387,7 +1390,7 @@
           "unconfirmed": "Sin confirmar",
           "checkAgain": "Verificar de nuevo",
           "executionContextOnHost": "{{agent}} · {{host}}",
-          "commandWarningOnHost": "El comando se ejecuta en la carpeta de inicio de este bot en {{host}}. Al agregarlo o guardarlo, puede iniciarse durante la comprobación nativa. Agrega solo software de confianza.",
+          "commandWarningOnHost": "El comando se ejecuta en la carpeta de inicio de este bot en {{host}}. Cuando agregas o guardas la herramienta, Orca también puede ejecutar el comando para probarla. Agrega solo software en el que confíes.",
           "hideValue": "Ocultar valor",
           "showValue": "Mostrar valor"
         },
@@ -2055,6 +2058,7 @@
       }
     },
     "shareSkills": {
+      "teamDisabled": "Tu equipo desactivó la opción de compartir skills.",
       "hostReadFailed": "No se pudo cargar la configuración de publicación de habilidades desde {{host}}.",
       "hostUnsupported": "{{host}} necesita una versión más reciente de Orca para compartir habilidades. Actualiza Orca en {{host}}."
     },
@@ -25249,6 +25253,7 @@
           "excellent": "Excelente"
         },
         "models": {
+          "teamLocalOnly": "Tu equipo desactivó los modelos de reconocimiento de voz en la nube y la corrección con IA.",
           "retired": "Ya no se ofrece. Bórralo para liberar espacio.",
           "sendsToOpenAi": "Envía tu audio a OpenAI.",
           "openAiCompatibleLabel": "Compatible con OpenAI",
