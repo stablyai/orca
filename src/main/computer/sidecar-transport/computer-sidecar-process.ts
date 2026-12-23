@@ -141,6 +141,7 @@ export class ComputerSidecarProcess {
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => {
         this.pending.delete(id)
+        this.retireUnprovenBunRuntime()
         this.shutdown()
         reject(new RuntimeClientError('action_timeout', `computer sidecar ${method} timed out`))
       }, REQUEST_TIMEOUT_MS)
