@@ -19,11 +19,13 @@ import {
   resolveSameIdSurvivingHostId,
   prepareHostScopedRemovalCompletion
 } from './host-qualified-worktree-row-removal'
-import '../../../../../../shared/git/branches/preserved-branch-cleanup'
 import { keepReplaced } from './worktree-delete-state'
 import { pruneHostedReviewLinkMutationGenerations } from '../metadata/hosted-review-link-mutation'
 import { rememberAuthoritativelyRemovedWorktrees } from '../listing/authoritative-worktree-removal-memory'
-import { rememberPreservedBranchCleanup } from './preserved-branch-cleanup-target'
+import {
+  captureBranchOwner,
+  rememberPreservedBranchCleanup
+} from './preserved-branch-cleanup-target'
 import {
   isRuntimeRepoNotFoundError,
   isRuntimeSelectorNotFoundError
@@ -104,11 +106,11 @@ export function createCompleteWorktreeRemoval(
       paired && hasTwin()
         ? await capturePairedRemoval(target, requiredExecutionHostId, worktreeId, get)
         : undefined
-    const proof = original?.proof
+    const { proof, samePairing = () => true } = original ?? {}
+    const branch = paired ? captureBranchOwner(target, proof?.runtimeId) : undefined
     if (!policy.forgetLocalOnly) {
       removalGenerationGuard?.assertCurrent(proof?.runtimeId)
     }
-    const samePairing = original?.samePairing ?? (() => true)
     let removalResult: RemoveWorktreeResult
     let snapshotPruneHandledByLocalMain = policy.forgetLocalOnly || target.kind === 'local'
     try {
@@ -121,6 +123,7 @@ export function createCompleteWorktreeRemoval(
         target,
         options: policy.options,
         proof,
+        recordRuntime: branch?.recordRuntime,
         assertCurrent: () => {
           removalGenerationGuard?.assertCurrent(proof?.runtimeId)
           if (!samePairing() || (paired && !proof && hasTwin())) {
@@ -190,9 +193,8 @@ export function createCompleteWorktreeRemoval(
       })
     }
 
-    const pairedVmCleanup = original?.vmCleanup
-    const canPruneScan = original?.canPruneScan
-    const branchTarget = original?.branchTarget ?? target
+    const { vmCleanup: pairedVmCleanup, canPruneScan } = original ?? {}
+    const branchTarget = branch?.target(removalResult?.preservedBranchRuntimeId) ?? target
     // A new pairing can own the same IDs by now. Finish the old deletion without touching its successor.
     if (requiredExecutionHostId) {
       const detached = !samePairing()

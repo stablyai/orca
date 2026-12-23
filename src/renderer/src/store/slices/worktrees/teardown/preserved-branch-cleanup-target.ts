@@ -1,3 +1,10 @@
+import { runtimeEnvironmentPairingId } from '@/runtime/hosts/teammate-views/teammate-view-environment'
+import {
+  captureRuntimeEnvironmentMachine,
+  getRuntimeEnvironmentRegistration
+} from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
+import { runtimeEnvironmentPairingChangedError } from '@/runtime/rpc/environment-revisions/runtime-environment-pairing-refresh'
+import { captureRuntimeTargetPairing } from '@/runtime/rpc/environment-revisions/runtime-target-pairing'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import type { RemoveWorktreeResult } from '../../../../../../shared/worktree/create-types'
 import type { WorktreeOperationRoute } from '@/lib/workspace/ownership/worktree-operation-route'
@@ -8,8 +15,45 @@ import type { PreservedBranchCleanup } from '../../../../../../shared/git/branch
 export type PreservedBranchRequest = {
   target: RuntimeClientTarget
   expectedEnvironmentRuntimeId?: string
+  selectorRuntimeId?: string
 }
 export type PreservedBranchTarget = RuntimeClientTarget | (() => PreservedBranchRequest)
+
+// A branch confirmation is a new call. Only the removing runtime may use renewed credentials.
+export function captureBranchOwner(
+  target: Extract<RuntimeClientTarget, { kind: 'environment' }>,
+  runtimeId?: string
+) {
+  const id = runtimeEnvironmentPairingId(target.environmentId)
+  if (!id) {
+    return undefined
+  }
+  const machine = captureRuntimeEnvironmentMachine(id)
+  const proven = getRuntimeEnvironmentRegistration(id)
+    ? machine.isProven
+    : captureRuntimeTargetPairing(target).isCurrent
+  const assertCurrent = () => {
+    if (!proven() || !runtimeId?.trim()) {
+      throw runtimeEnvironmentPairingChangedError()
+    }
+  }
+  return {
+    recordRuntime: (answer: string | undefined) => {
+      runtimeId ??= answer
+    },
+    target: (selectorRuntimeId?: string) => (): PreservedBranchRequest => {
+      assertCurrent()
+      if (selectorRuntimeId !== undefined && selectorRuntimeId !== runtimeId) {
+        throw runtimeEnvironmentPairingChangedError()
+      }
+      return {
+        target: captureRuntimeTargetPairing(target, undefined, assertCurrent).target,
+        expectedEnvironmentRuntimeId: runtimeId,
+        selectorRuntimeId
+      }
+    }
+  }
+}
 
 export const preservedBranchRuntimeTargetByCleanupKey = new Map<
   string,

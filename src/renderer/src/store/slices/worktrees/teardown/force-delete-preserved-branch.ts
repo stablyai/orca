@@ -11,7 +11,10 @@ import {
 } from '../../../../../../shared/git/branches/preserved-branch-cleanup'
 import type { ForceDeleteWorktreeBranchResult } from '../../../../../../shared/worktree/create-types'
 
-import { preservedBranchRuntimeTargetByCleanupKey } from './preserved-branch-cleanup-target'
+import {
+  preservedBranchRuntimeTargetByCleanupKey,
+  type PreservedBranchRequest
+} from './preserved-branch-cleanup-target'
 import { ambiguousWorkspaceOwnerMessage } from '@/lib/workspace/ownership/duplicate-paired-servers'
 import { notPendingMessage } from '../../../../../../shared/git/branches/preserved-branch-force-delete-refusal'
 import {
@@ -73,10 +76,9 @@ export function createForceDeletePreservedBranch(
       const cleanupHostId = options?.hostId ?? retainedTarget?.cleanup.hostId
       // Why: the removed row no longer records its nested HUB owner, so retain the deletion-time route.
       const retained = retainedTarget?.target
-      const { target: saved, expectedEnvironmentRuntimeId } =
-        typeof retained === 'function'
-          ? retained()
-          : { target: retained, expectedEnvironmentRuntimeId: undefined }
+      const request: Partial<PreservedBranchRequest> =
+        typeof retained === 'function' ? retained() : { target: retained }
+      const { target: saved, expectedEnvironmentRuntimeId, selectorRuntimeId } = request
       const target = saved ?? runtimeTargetForWorkspaceOwner(get(), { workspaceId: worktreeId })
       if (!target) {
         throw new Error(ambiguousWorkspaceOwnerMessage(get(), worktreeId))
@@ -99,11 +101,12 @@ export function createForceDeletePreservedBranch(
         })
         awaitingElectronIpc = false
       } else {
+        const selector = toRuntimeWorktreeSelector(worktreeId)
         result = await callRuntimeRpc<ForceDeleteWorktreeBranchResult>(
           target,
           'worktree.forceDeleteBranch',
           {
-            worktree: toRuntimeWorktreeSelector(worktreeId),
+            worktree: selectorRuntimeId ? { selector, runtimeId: selectorRuntimeId } : selector,
             branchName,
             expectedHead,
             ...(effectiveHostId ? { hostId: effectiveHostId } : {})

@@ -4,9 +4,7 @@ import {
   getRuntimeEnvironmentRevision,
   resolveContinuedRuntimeEnvironmentRevision
 } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
-import { runtimeEnvironmentPairingChangedError } from '@/runtime/rpc/environment-revisions/runtime-environment-pairing-refresh'
 import { runtimeEnvironmentPairingId } from '@/runtime/hosts/teammate-views/teammate-view-environment'
-import { captureRuntimeTargetPairing } from '@/runtime/rpc/environment-revisions/runtime-target-pairing'
 import { runtimeEnvironmentCapabilityProof } from '@/runtime/rpc/compatibility/runtime-capability-proof'
 import { WORKTREE_REMOVE_HOST_QUALIFIED_RUNTIME_CAPABILITY } from '../../../../../../shared/remote-runtime/protocol/worktree-runtime-capabilities'
 import type { WorktreeSliceGet, WorktreeSliceSet } from '../listing/worktree-slice-types'
@@ -29,7 +27,6 @@ import { completePreservedBranchCleanup } from './complete-preserved-branch-clea
 import { preservedBranchCleanupKey } from '../../../../../../shared/git/branches/preserved-branch-cleanup'
 import {
   preservedBranchRuntimeTargetByCleanupKey,
-  type PreservedBranchRequest,
   type PreservedBranchTarget
 } from './preserved-branch-cleanup-target'
 import { worktreeHostMatchOptions, worktreeMatchesHost } from '../listing/worktree-host-ownership'
@@ -101,11 +98,6 @@ export async function capturePairedRemoval(
     machine.isCurrent() &&
     getRuntimeEnvironmentRevision(id) === revision() &&
     (revision() !== pairingRevision || getRuntimeEnvironmentRegistration(id) === registration)
-  const assertBranchOwner = () => {
-    if (registration ? !machine.isProven() : !samePairing()) {
-      throw runtimeEnvironmentPairingChangedError()
-    }
-  }
   const owners = await captureWorkspaceVmOwners(worktreeId)
   return {
     proof: { runtimeId: proof.runtimeId, revision, samePairing },
@@ -115,15 +107,6 @@ export async function capturePairedRemoval(
       owners,
       workspaceId: worktreeId,
       pairingRevision: () => (samePairing() ? revision() : null)
-    },
-    // Confirming a branch later starts a separate RPC under the same machine’s current credentials.
-    branchTarget: (): PreservedBranchRequest => {
-      assertBranchOwner()
-      return {
-        target: captureRuntimeTargetPairing(target, undefined, assertBranchOwner).target,
-        // A relay pairing can survive replacement of the WSL runtime behind it.
-        expectedEnvironmentRuntimeId: id === target.environmentId ? undefined : proof.runtimeId
-      }
     }
   }
 }

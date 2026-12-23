@@ -46,6 +46,19 @@ import { WORKTREE_SET_METHOD } from './worktree-set-method'
 import { runApprovedCreatedWorktreeSetup } from '../../../workspaces/creation/created-worktree-approved-setup'
 import { worktreeCreateDedupeOptions } from '../../../workspaces/creation/worktree-create-idempotency'
 
+function removalSelector(
+  worktree: string | { selector: string; runtimeId: string },
+  runtime: { getRuntimeId(): string }
+): string {
+  if (typeof worktree === 'string') {
+    return worktree
+  }
+  if (worktree.runtimeId !== runtime.getRuntimeId()) {
+    throw new Error('The workspace host changed before removal. Refresh and try again.')
+  }
+  return worktree.selector
+}
+
 export const WORKTREE_METHODS = [
   ...WORKTREE_CATALOG_METHODS,
   defineMethod({
@@ -220,10 +233,7 @@ export const WORKTREE_METHODS = [
     params: WorktreeRemoveRequest,
     handler: async ({ worktree, ...request }, context) => {
       const { runtime } = context
-      if (typeof worktree !== 'string' && worktree.runtimeId !== runtime.getRuntimeId()) {
-        throw new Error('The workspace host changed before removal. Refresh and try again.')
-      }
-      const selector = typeof worktree === 'string' ? worktree : worktree.selector
+      const selector = removalSelector(worktree, runtime)
       const params = { ...request, worktree: selector }
       assertCanAnswerCallerFirst(params)
       if (runtime.ownsRecipeWorkspaceRemoval?.(params)) {
@@ -276,24 +286,10 @@ export const WORKTREE_METHODS = [
     name: 'worktree.forceDeleteBranch',
     ...notShared('workspace'),
     params: WorktreeForceDeleteBranch,
-    handler: async (params, { runtime }) => {
-      const hostId = resolvePairedCallerHostId(
-        () => runtime.listRepos(),
-        params.worktree,
-        params.hostId
-      )
-      return hostId
-        ? runtime.forceDeletePreservedBranch(
-            params.worktree,
-            params.branchName,
-            params.expectedHead,
-            hostId
-          )
-        : runtime.forceDeletePreservedBranch(
-            params.worktree,
-            params.branchName,
-            params.expectedHead
-          )
+    handler: async ({ worktree, branchName, expectedHead, hostId }, { runtime }) => {
+      const selector = removalSelector(worktree, runtime)
+      const owner = resolvePairedCallerHostId(() => runtime.listRepos(), selector, hostId)
+      return runtime.forceDeletePreservedBranch(selector, branchName, expectedHead, owner)
     }
   })
 ]
