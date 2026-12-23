@@ -187,7 +187,7 @@ export function useMarkdownPreviewViewport({
   )
 
   useMarkdownPreviewDomSearch(foundation, largePreview)
-  useFindNavigationKeys(rootRef, isSearchOpen, moveToMatch)
+  useFindNavigationKeys(rootRef, isSearchOpen ? matchCount : 0, moveToMatch)
 
   useLayoutEffect(() => {
     if (!initialAnchor) {

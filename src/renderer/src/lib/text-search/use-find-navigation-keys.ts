@@ -8,17 +8,20 @@ import {
 } from './find-navigation-shortcut'
 
 /**
- * While a surface's find bar is open, Mod+G / Mod+Shift+G inside that surface step through its matches.
+ * While a surface's open find bar has matches, Mod+G / Mod+Shift+G inside that surface step through them.
  * Runs first and stops only those chords, so global owners (e.g. Source Control on Mod+Shift+G) keep
- * every other key and every event from outside the surface, whatever they are bound to.
+ * every other key, every event from outside the surface, and the chords themselves when nothing matches.
  */
 export function useFindNavigationKeys(
   rootRef: RefObject<HTMLElement | null>,
-  enabled: boolean,
+  /** 0 while the find bar is closed or has no results. */
+  matchCount: number,
   moveToMatch: (direction: FindNavigationDirection) => void
 ): void {
+  // Why: like terminal find, which only steps once it has a query, an empty search must not swallow the chord.
+  const active = matchCount > 0
   useEffect(() => {
-    if (!enabled) {
+    if (!active) {
       return
     }
     const handleKeyDown = (event: KeyboardEvent): void => {
@@ -40,5 +43,5 @@ export function useFindNavigationKeys(
     }
     addAppKeyListener('keydown', handleKeyDown, { first: true })
     return () => removeAppKeyListener('keydown', handleKeyDown)
-  }, [enabled, moveToMatch, rootRef])
+  }, [active, moveToMatch, rootRef])
 }

@@ -317,7 +317,7 @@ export default function RichMarkdownEditor({
   }, [handleLocalImagePick, toggleLinkFromToolbar])
 
   const search = useRichMarkdownSearch({ editor, rootRef, scrollContainerRef })
-  useFindNavigationKeys(rootRef, search.searchState.isSearchOpen, search.searchActions.moveToMatch)
+  useFindNavigationKeys(rootRef, search.searchState.matchCount, search.searchActions.moveToMatch)
   // Refresh callbacks before paint so ProseMirror handlers cannot observe a passive-effect delay.
   useLayoutEffect(() => {
     onContentChangeRef.current = onContentChange
