@@ -29,6 +29,7 @@ import {
 } from './setup-hook-env-vars'
 import { ignoreFolderSetupRunners, newFolderSetupRunnerPath } from './folder-setup-runner-files'
 import { isFolderRepo } from '../../shared/repository/repo-kind'
+import { devcontainerSetup } from './devcontainer-setup'
 import { buildPosixRunnerScript, buildWindowsRunnerScript } from './setup-runner-script-text'
 
 import type { WorkspaceHookOwner } from '../../shared/workspace-setup/hooks/workspace-hook-owner'
@@ -57,7 +58,7 @@ async function getGitPath(cwd: string, relativePath: string): Promise<string> {
 export async function createSetupRunnerScript(
   repo: WorkspaceHookOwner,
   worktreePath: string,
-  script: string,
+  source: string | { script: string; anchor: string },
   projectRuntime?: ProjectExecutionRuntimeResolution | HookRuntimeTarget,
   setupShell?: SetupRunnerShell,
   projectStartupPolicy?: SetupAgentStartupPolicy,
@@ -67,7 +68,7 @@ export async function createSetupRunnerScript(
     identity,
     repo,
     worktreePath,
-    script,
+    ...(typeof source === 'string' ? { script: source } : source),
     runnerBaseName: 'setup-runner',
     runtimeTarget: getHookRuntimeTarget(projectRuntime),
     waitForAgentStartup: shouldWaitForSetupBeforeAgentStartup(
@@ -82,6 +83,7 @@ async function createWorktreeRunnerScript(args: {
   repo: WorkspaceHookOwner
   worktreePath: string
   script: string
+  anchor?: string
   runnerBaseName: 'setup-runner'
   runtimeTarget?: HookRuntimeTarget
   waitForAgentStartup?: boolean
@@ -129,10 +131,11 @@ async function createWorktreeRunnerScript(args: {
     await ignoreFolderSetupRunners(dirname(dirname(runnerFsPath)))
   }
 
+  const steps = devcontainerSetup(repo, script, args.anchor)
   if (runnerShell.family === 'cmd') {
-    await writeFile(runnerFsPath, buildWindowsRunnerScript(script), 'utf-8')
+    await writeFile(runnerFsPath, buildWindowsRunnerScript(script, true, steps), 'utf-8')
   } else {
-    await writeFile(runnerFsPath, buildPosixRunnerScript(script), 'utf-8')
+    await writeFile(runnerFsPath, buildPosixRunnerScript(script, steps), 'utf-8')
     if (!nativeWindowsWorktree) {
       await chmod(runnerFsPath, 0o755)
     }
