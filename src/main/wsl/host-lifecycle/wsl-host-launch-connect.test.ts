@@ -402,6 +402,34 @@ describe('connecting WSL hosts at launch', () => {
       expect(h.statuses.get(ID)?.state).toBe('ready')
     })
 
+    it.each([
+      ['orcad_update_terminals_running', 2],
+      ['orcad_activation_policy_refused', 1]
+    ])(
+      'after a connect that failed with the deferral %s, connects %i time(s)',
+      async (code, connects) => {
+        let calls = 0
+        const h = harness([record()], RUNNING, {
+          connect: async (_distro, self) => {
+            calls += 1
+            if (calls === 1) {
+              self.statuses.set(ID, {
+                environmentId: ID,
+                distro: UBUNTU,
+                state: 'failed',
+                detail: null,
+                deferredUpdate: { candidateVersion: '2', code, reason: 'y', forceable: true }
+              })
+              throw new Error('deferred')
+            }
+          }
+        })
+        await connectWslHostsAtLaunch(h.port)
+        await vi.advanceTimersByTimeAsync(3 * 60 * 60_000)
+        expect(h.connects).toHaveLength(connects)
+      }
+    )
+
     it('stops at the first retry only the user can clear', async () => {
       let calls = 0
       const h = harness([record()], RUNNING, {

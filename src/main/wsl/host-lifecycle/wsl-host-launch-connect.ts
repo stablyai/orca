@@ -22,6 +22,7 @@ import {
   orcadLaunchBlockClearsItself,
   orcadLaunchBlockedCause
 } from '../../managed-server/activation/orcad-launch-blocked'
+import { isWaitingOrcadUpdateDeferral } from '../../managed-server/lifecycle/orcad-managed-auto-update'
 import { isNoBootRefusal, WslOrcadNotInstalledError } from '../orcad/wsl-orcad-connection-errors'
 import { isFinalWslOrcadFailure } from '../orcad/wsl-orcad-liveness-recovery'
 
@@ -83,7 +84,12 @@ export function wslHostLaunchSkip(
   const status = port.status(record.environmentId)
   // An update this run deferred waits on the user's Update or Force. In memory only: at launch the
   // connect itself re-decides (downgrades refused, live terminals defer).
-  if (status?.deferredUpdate) {
+  // Failed on a temporary deferral means the running server didn't answer: a retry may adopt it.
+  const unanswered =
+    retry &&
+    status?.state === 'failed' &&
+    isWaitingOrcadUpdateDeferral(status.deferredUpdate?.code ?? '')
+  if (status?.deferredUpdate && !unanswered) {
     return 'update-pending'
   }
   // Something else (a focus, the user's Connect, liveness) already connected or decided it.
