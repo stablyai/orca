@@ -35,6 +35,8 @@ export type SharedHostLinkEntry = {
     version: number
     // Where the host's relay is now: it can move cells after the invite.
     relay: { cellUrl: string; relayHostId: string }
+    // When it was installed or last renewed here; absent from an entry kept before this was.
+    renewedAt?: number
   }
 }
 
