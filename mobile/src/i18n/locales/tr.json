@@ -975,7 +975,6 @@
       "metaResets": "Sıfırlanma zamanı: {{time}}",
       "metaLimitedAccount": "{{account}} · {{time}}",
       "autoContinue": "Otomatik devam et",
-      "autoContinueAt": "Otomatik devam zamanı: {{time}}",
       "autoContinueFailed": "Otomatik devam ayarı değiştirilemedi. Yeniden deneyin.",
       "providerAccounts": "{{agent}} hesabı",
       "providerAccountsNote": "Bu bilgisayardaki tüm {{agent}} sohbetlerinde kullanılan hesabı değiştirir.",

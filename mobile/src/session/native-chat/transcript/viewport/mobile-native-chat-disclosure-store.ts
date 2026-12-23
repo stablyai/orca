@@ -9,6 +9,10 @@ import {
   useSyncExternalStore
 } from 'react'
 import { setBoundedScopeCacheEntry } from '../../../../../../src/shared/native-chat/input/composer/native-chat-scope-cache'
+import {
+  createMobileNativeChatOpenCards,
+  type MobileNativeChatOpenCards
+} from '../kit/mobile-native-chat-open-cards'
 import { MobileNativeChatScrollRoots } from './mobile-native-chat-scroll-roots'
 import { MAX_CACHED_TRANSCRIPTS } from '../persistence/mobile-native-chat-transcript-cache'
 import type { MobileNativeChatRootPosition } from './mobile-native-chat-scroll-root-handle'
@@ -22,6 +26,8 @@ export type MobileNativeChatDisclosureStore = {
   // Keep scroll offsets outside React state so scrolling a run cannot rerender the transcript.
   runScroll: Map<string, MobileNativeChatRunScroll>
   roots: MobileNativeChatScrollRoots
+  /** The cards waiting on the reader; absent where a list draws no bot cards. */
+  cards?: MobileNativeChatOpenCards
 }
 
 export const MobileNativeChatDisclosureContext =
@@ -94,7 +100,8 @@ function chatDisclosuresOf(kept: KeptDisclosures, scopeKey: string): ScopedDiscl
       }
     },
     runScroll,
-    roots
+    roots,
+    cards: createMobileNativeChatOpenCards()
   }
 
   return { scopeKey, open, runScroll, roots, store }

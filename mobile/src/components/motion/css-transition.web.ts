@@ -11,7 +11,8 @@ const CSS_PROPERTY: Record<TransitionedProperty, string> = {
   backgroundColor: 'background-color',
   width: 'width',
   height: 'height',
-  opacity: 'opacity'
+  opacity: 'opacity',
+  filter: 'filter'
 }
 
 export function cssTransition(
