@@ -250,17 +250,15 @@ async function loadLinkPreview(url: string, skipCache: () => void): Promise<Link
     signal
   })
   if (!page) {
+    if (signal.aborted) {
+      skipCache()
+    }
     return UNAVAILABLE
   }
+  const link = { url: page.url.href, contentType: page.contentType }
   const metadata =
-    page.metadata !== undefined
-      ? page.metadata
-      : await readPageMetadata(
-          page.body,
-          { url: page.url.href, contentType: page.contentType },
-          signal
-        )
-  if (!metadata) {
+    page.metadata !== undefined ? page.metadata : await readPageMetadata(page.body, link, signal)
+  if (!metadata || signal.aborted) {
     skipCache()
   }
   if (!metadata || (!metadata.title && !metadata.description)) {
@@ -277,6 +275,7 @@ async function loadLinkPreview(url: string, skipCache: () => void): Promise<Link
   }
   return {
     kind: 'page',
+    ...(signal.aborted ? { retryable: true as const } : {}),
     preview: {
       url: page.url.href,
       title: metadata.title,

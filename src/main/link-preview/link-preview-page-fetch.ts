@@ -154,13 +154,6 @@ const isBodyReader = (outcome: Hop | null | BodyReader): outcome is BodyReader =
 
 function requestDirect(url: URL, request: LinkPreviewResourceRequest): Promise<Hop | null> {
   return new Promise((resolve) => {
-    let settled = false
-    const settle = (hop: Hop | null): void => {
-      if (!settled) {
-        settled = true
-        resolve(hop)
-      }
-    }
     const client = url.protocol === 'https:' ? https : http
     const outgoing = client.get(
       url,
@@ -183,7 +176,7 @@ function requestDirect(url: URL, request: LinkPreviewResourceRequest): Promise<H
         )
         if (!isBodyReader(outcome)) {
           response.destroy()
-          settle(outcome)
+          resolve(outcome)
           return
         }
         const read = async (): Promise<Hop | null> => {
@@ -195,10 +188,11 @@ function requestDirect(url: URL, request: LinkPreviewResourceRequest): Promise<H
           }
           return outcome.end()
         }
-        void read().then(settle, () => settle(null))
+        // The response now owns completion, including any head already sent to the worker.
+        resolve(read().catch(() => null))
       }
     )
-    outgoing.on('error', () => settle(null))
+    outgoing.on('error', () => resolve(null))
   })
 }
 

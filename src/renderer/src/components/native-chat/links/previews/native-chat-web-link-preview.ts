@@ -60,7 +60,13 @@ async function fetchWebLinkPreview(
         { timeoutMs: 15_000 }
       )
     : await window.api.linkPreview.get({ url })
-  return result.kind === 'page' ? result.preview : null
+  if (result.kind !== 'page') {
+    return null
+  }
+  if (result.retryable) {
+    previews.expire(cacheKey(url, runtimeEnvironmentId))
+  }
+  return result.preview
 }
 
 export function readCachedWebLinkPreview(

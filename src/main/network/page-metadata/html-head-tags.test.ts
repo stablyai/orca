@@ -16,3 +16,11 @@ it('skips commented page metadata without treating quoted markers as comments', 
   expect(tags.title).toBe('Dashboard')
   expect(tags.iconHref).toBe('/dashboard.svg')
 })
+
+it('waits for the real head cutoff when a select ignores an end tag', () => {
+  const prefix = '<head><select></head/>'
+  expect(readHeadTags(prefix).closed).toBe(false)
+  const page = readHeadTags(`${prefix}</select><title>Dashboard</title></head>`)
+  expect(page.title).toBe('Dashboard')
+  expect(page.closed).toBe(true)
+})

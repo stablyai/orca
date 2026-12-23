@@ -25,7 +25,12 @@ class HeadParser extends Parser<DefaultTreeAdapterMap> {
 
   override onEndTag(token: Token.TagToken): void {
     // Stray text can already have popped the head before its closing token arrives.
-    if (token.tagName === 'head' && !this.currentNotInHTML && !this.openElements.tmplCount) {
+    if (
+      token.tagName === 'head' &&
+      !this.currentNotInHTML &&
+      !this.openElements.tmplCount &&
+      !this.openElements.hasInSelectScope(html.TAG_ID.SELECT)
+    ) {
       this.closed = true
     }
     super.onEndTag(token)
