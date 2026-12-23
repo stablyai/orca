@@ -40,7 +40,7 @@ function lineOf(...rows: Row[]) {
       links: [SLACK],
       chats: ['side-a', 'side-b'].map((chat) => ({
         paneKey: chatPaneKey(chat),
-        title: 'its been over a month since we looked at the…'
+        title: 'can you compare the two signup forms from last…'
       })),
       waits: [],
       now: 100
