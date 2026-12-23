@@ -245,6 +245,15 @@ describe('cron minute steps with a fixed hour across DST (#59253)', () => {
       runsBetween('*/15 * * * *', '2026-11-01T05:40:00Z', '2026-11-01T06:20:00Z', newYork, dtstart)
     ).toEqual(['2026-11-01T05:45:00.000Z', '2026-11-01T06:00:00.000Z', '2026-11-01T06:15:00.000Z'])
     expect(
+      runsBetween(
+        '*/15 0-6 * * *',
+        '2026-11-01T05:40:00Z',
+        '2026-11-01T06:20:00Z',
+        newYork,
+        dtstart
+      )
+    ).toEqual(['2026-11-01T05:45:00.000Z', '2026-11-01T06:00:00.000Z', '2026-11-01T06:15:00.000Z'])
+    expect(
       runsBetween('0 */2 * * *', '2026-10-24T23:00:00Z', '2026-10-25T03:00:00Z', berlin, dtstart)
     ).toEqual(['2026-10-25T00:00:00.000Z', '2026-10-25T01:00:00.000Z', '2026-10-25T03:00:00.000Z'])
   })
@@ -255,6 +264,9 @@ describe('cron minute steps with a fixed hour across DST (#59253)', () => {
     ['0,30 2 * * *', true],
     ['30 2 * * *', true],
     ['*/30 2,14 * * *', true],
+    ['0,30 0-6 * * *', true],
+    ['*/15 0-6 * * *', false],
+    ['*/30 23,0 * * *', false],
     ['*/15 * * * *', false],
     ['0 */2 * * *', false],
     ['* 2 * * *', false],
