@@ -4,6 +4,7 @@ import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { ActionSheetModal } from '../components/sheets/ActionSheetModal'
 import { MobileNativeChatPermission } from '../session/native-chat/input/prompts/MobileNativeChatPermission'
 import { MobileNativeChatQuestion } from '../session/native-chat/input/prompts/MobileNativeChatQuestion'
+import { mobileChatPermissionKey } from '../session/native-chat/input/prompts/mobile-native-chat-permission'
 import { MobileNativeChatPromptStrip } from '../session/native-chat/input/prompts/MobileNativeChatPromptStrip'
 import { useMobileComposerFocused } from '../session/native-chat/composer/drafts/mobile-native-chat-draft-inputs'
 import { useMobileNativeChatDraftHasText } from '../session/native-chat/composer/drafts/mobile-native-chat-draft-store'
@@ -96,7 +97,7 @@ export function MobileBotGroupApprovalDock({
       ) : request.permission ? (
         <MobileNativeChatPermission
           // One card per occurrence, as in the chat, so an accepted answer's hold ends with its prompt.
-          key={`${requestMember.sessionId}:${JSON.stringify({ ...request.permission, options: undefined })}`}
+          key={`${requestMember.sessionId}:${mobileChatPermissionKey(request.permission)}`}
           permission={request.permission}
           onRespond={request.respondPermission}
           onCancel={request.cancelPrompt}

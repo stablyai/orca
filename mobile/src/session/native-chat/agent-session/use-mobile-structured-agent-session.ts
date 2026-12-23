@@ -14,6 +14,7 @@ import {
 } from '../../../../../src/shared/agent-session/view/structured-agent-session-live-turn'
 import { mobileStructuredLinkedPrompts } from '../input/prompts/mobile-structured-linked-prompts'
 import { projectStructuredQuestion } from '../input/prompts/mobile-structured-agent-prompts'
+import { useRetireStructuredPromptDrafts } from '../input/prompts/mobile-native-chat-prompt-drafts'
 import { useMobileStructuredPermission } from '../input/prompts/use-mobile-structured-permission'
 import type {
   MobileStructuredAgentSessionArgs,
@@ -108,6 +109,7 @@ export function useMobileStructuredAgentSession(
     [state, args.itemLink, sessionId]
   )
   const { approvalPrompt, questionPrompt } = linked
+  useRetireStructuredPromptDrafts(sessionKey, state, savedAt)
 
   const sends = useMobileStructuredSends({
     ...common,
@@ -267,8 +269,8 @@ export function useMobileStructuredAgentSession(
       requestCancel(prompt ?? linked.promptIdentity),
     receipts,
     actionablePromptIds: state.actionablePromptIds,
-    permission: useMobileStructuredPermission(approvalPrompt, args),
-    question: projectStructuredQuestion(questionPrompt),
+    permission: useMobileStructuredPermission(approvalPrompt, { ...args, sessionKey }),
+    question: projectStructuredQuestion(questionPrompt, sessionKey),
     ...promptResponses,
     queued,
     commandRefusalCauses: useMemo(

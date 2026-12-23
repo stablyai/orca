@@ -5,6 +5,7 @@ import { documentQueryClient } from '../../../../test-support/rpc-recording/reac
 import { decodeAgentSessionQuestionAnswers } from '../../../../../../src/shared/agent-session/requests/prompts/agent-session-question-answer'
 import type { AgentJournalQuestion } from '../../../../../../src/shared/agent-session/journal/agent-session-journal-types'
 import { MobileNativeChatStructuredAsk } from './MobileNativeChatStructuredAsk'
+import { projectStructuredQuestion } from './mobile-structured-agent-prompts'
 
 vi.mock('@react-native-async-storage/async-storage', () => ({
   default: { getItem: vi.fn(), setItem: vi.fn(), removeItem: vi.fn() }
@@ -240,4 +241,77 @@ it("keeps a single-select's choice tapped again, while multi-select still untogg
     { questionId: 'q1', optionIds: ['q1:a'] },
     { questionId: 'q2', optionIds: ['q2:b'] }
   ])
+})
+
+it('keeps an unsent answer for its own prompt until the host takes it', async () => {
+  const onAnswer = vi.fn(async (_encoded: string) => false)
+  const questions = [
+    question(1, true),
+    { ...question(2, true), multiSelect: true, freeTextQuestionId: 'q2' }
+  ]
+  const open = (chat: string, revision: number): void => {
+    const asked = projectStructuredQuestion(
+      {
+        itemId: 'ask',
+        revision,
+        sequence: 1,
+        observedAt: 0,
+        body: {
+          kind: 'question',
+          question: 'Question 1?',
+          options: [],
+          questions,
+          resolution: { state: 'pending' }
+        }
+      },
+      chat
+    )
+    act(() => {
+      tree = createWithQueryClient(
+        createElement(MobileNativeChatStructuredAsk, {
+          questions,
+          onAnswer,
+          draftKey: asked?.draftKey
+        })
+      )
+    })
+  }
+  const leave = async (): Promise<void> => {
+    act(() => tree.unmount())
+    await queries.end()
+  }
+  const typed = (): ReactTestInstance => tree.root.find((node) => isHost(node, 'MessageBox'))
+
+  open('host 1, chat 1', 1)
+  pick('1 B')
+  await pressFooter('Next')
+  pick('2 A')
+  pick('Other…')
+  act(() => typed().props.onChangeText('Only on Safari'))
+  await pressFooter('Send')
+  await leave()
+
+  open('host 2, chat 1', 1)
+  expect(shows('Question 1?')).toBe(true)
+  expect(footer('Skip').props.disabled).toBe(false)
+  await leave()
+  open('host 1, chat 1', 2)
+  expect(shows('Question 1?')).toBe(true)
+  expect(footer('Skip').props.disabled).toBe(false)
+  await leave()
+
+  open('host 1, chat 1', 1)
+  expect(shows('Question 2?')).toBe(true)
+  expect(typed().props.value).toBe('Only on Safari')
+  onAnswer.mockResolvedValue(true)
+  await pressFooter('Send')
+  expect(decodeAgentSessionQuestionAnswers(onAnswer.mock.calls[1]![0])).toEqual([
+    { questionId: 'q1', optionIds: ['q1:b'] },
+    { questionId: 'q2', optionIds: ['q2:a'], other: 'Only on Safari' }
+  ])
+  await leave()
+
+  open('host 1, chat 1', 1)
+  expect(shows('Question 1?')).toBe(true)
+  expect(footer('Skip').props.disabled).toBe(false)
 })

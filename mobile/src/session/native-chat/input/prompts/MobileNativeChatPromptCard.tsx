@@ -9,9 +9,15 @@ import type {
   NativeChatAnswerSource
 } from '../../../../../../src/shared/native-chat/input/questions/native-chat-ask-answer'
 import type { AskPrompt } from '../../../../../../src/shared/native-chat/input/questions/native-chat-ask-types'
+import { nativeChatAskDismissKey } from '../../../../../../src/shared/native-chat/input/questions/native-chat-ask-dismiss-key'
 import { MobileNativeChatAsk } from './MobileNativeChatAsk'
 import { MobileNativeChatPermission } from './MobileNativeChatPermission'
-import type { MobileChatPermission } from './mobile-native-chat-permission'
+import { mobileChatPermissionKey, type MobileChatPermission } from './mobile-native-chat-permission'
+import {
+  dropMobileNativeChatPromptDraft,
+  mobileNativeChatAskDrafts,
+  mobileNativeChatPromptDraftKey
+} from './mobile-native-chat-prompt-drafts'
 import { MobileNativeChatQuestion } from './MobileNativeChatQuestion'
 import { MobileNativeChatTerminalAsk } from './MobileNativeChatTerminalAsk'
 import type { MobileNativeChatCollapsedPrompt } from './MobileNativeChatPromptStrip'
@@ -26,6 +32,8 @@ import { MobileNativeChatPromptCardSlot } from './MobileNativeChatPromptCardSlot
 
 // Keep dismissal in the controller across chat/terminal toggles; the shared resolver already chose the terminal card.
 export function MobileNativeChatPromptCard({
+  sendSurfaceId,
+  sessionId = null,
   ask,
   askPending,
   askSendSource,
@@ -49,6 +57,9 @@ export function MobileNativeChatPromptCard({
   asker,
   queue
 }: {
+  /** The chat's host, workspace and tab. */
+  sendSurfaceId?: string
+  sessionId?: string | null
   ask?: AskPrompt | null
   askSendSource?: NativeChatAnswerSource
   askPending?: boolean
@@ -77,19 +88,29 @@ export function MobileNativeChatPromptCard({
   notice?: string | null
 } & MobileNativeChatPromptCardHeader): React.JSX.Element | null {
   const styles = useThemedStyles(stylesSheet)
+  const askDraftKey =
+    ask && sendSurfaceId
+      ? mobileNativeChatPromptDraftKey(sendSurfaceId, sessionId, nativeChatAskDismissKey(ask))
+      : undefined
   const card =
     ask && requiresTerminal ? (
       <MobileNativeChatTerminalAsk prompt={ask} onAnswerInTerminal={onAnswerInTerminal} />
     ) : ask ? (
       <MobileNativeChatAsk
-        key={askKey ?? 'ask'}
+        // Two chats can ask the same thing: each card keeps its own answer.
+        key={`${sendSurfaceId}\0${askKey ?? 'ask'}`}
         prompt={ask}
+        questionKeys={ask.questions.map((_, index) => String(index))}
+        drafts={mobileNativeChatAskDrafts(askDraftKey)}
         answerPending={askPending}
         answerSendSource={askSendSource}
         onAnswer={async (selections, hooks) => {
           const accepted = (await onAnswerAsk?.(ask, selections, hooks)) ?? false
-          if (accepted && !ask.replyAsMessage) {
-            onDismissAsk?.()
+          if (accepted) {
+            dropMobileNativeChatPromptDraft(askDraftKey)
+            if (!ask.replyAsMessage) {
+              onDismissAsk?.()
+            }
           }
           return accepted
         }}
@@ -97,6 +118,7 @@ export function MobileNativeChatPromptCard({
           // The agent is not waiting on this card, and Escape would interrupt its turn.
           const accepted = ask.replyAsMessage ? true : ((await onCancelAsk?.()) ?? false)
           if (accepted) {
+            dropMobileNativeChatPromptDraft(askDraftKey)
             onDismissAsk?.()
           }
           return accepted
@@ -107,8 +129,8 @@ export function MobileNativeChatPromptCard({
       />
     ) : permission ? (
       <MobileNativeChatPermission
-        // Re-aimed options stay one occurrence, so an in-flight answer keeps its card locked.
-        key={JSON.stringify({ ...permission, options: undefined })}
+        // One card per occurrence, so an in-flight answer keeps its card locked.
+        key={mobileChatPermissionKey(permission)}
         permission={permission}
         onRespond={async (send, words) => (await onRespondPermission?.(send, words)) ?? false}
         onCancel={onCancelPrompt}

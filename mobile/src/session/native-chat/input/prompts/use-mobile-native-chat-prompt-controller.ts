@@ -99,6 +99,7 @@ export function useMobileNativeChatPromptController({
     ),
     startedAt: nativeChatPromptStartedAt,
     scopeKey,
+    sessionId,
     sessionKey: nativeChatAskPrompt?.replyAsMessage ? streamIdentity : sessionId,
     observing:
       visible && (nativeChatAskPrompt != null || (nativeChatTranscriptSettled && !askDisplaced))

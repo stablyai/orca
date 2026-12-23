@@ -103,7 +103,7 @@ export function MobileNativeChatAsk({
   const colors = useMobileColors()
   const t = useMobileTranslation()
   const micLive = isAskMicLive(askDictation)
-  const [index, setIndex] = useState(0)
+  const [index, setIndex] = useState(() => drafts?.step ?? 0)
   const questionKey = questionKeys?.[index] ?? String(index)
   const { scrollRef, inputRef, revealReply, scrollProps } = useMobileNativeChatReplyScroll(
     askDictation?.activeQuestionKey === questionKey
@@ -154,6 +154,7 @@ export function MobileNativeChatAsk({
     inputRef.current?.blur()
     scrollRef.current?.scrollTo({ y: 0, animated: false })
     setIndex(next)
+    drafts?.onStep?.(next(index))
   }
 
   // A question with no options is answered by typing alone.
