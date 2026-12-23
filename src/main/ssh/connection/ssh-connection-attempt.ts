@@ -10,10 +10,14 @@ import { resolveEffectiveProxy, spawnProxyCommand } from '../system-transport/ss
 import { resolveWithSshG, type SshResolvedConfig } from '../config/ssh-g-config-resolution'
 import { createCancelledConnectAttemptError } from './reconnect/ssh-connect-attempt-cancellation'
 import {
+  findPostQuantumIdentityKeyType,
   requiresSystemSshForSecurityKey,
   shouldUseSystemSshTransport
 } from '../system-transport/ssh-transport-selection'
-import { findSystemSshForSecurityKey } from '../system-transport/system-ssh-binary'
+import {
+  findSystemSshForKeyType,
+  findSystemSshForSecurityKey
+} from '../system-transport/system-ssh-binary'
 import {
   installSsh2HostKeyVerification,
   readHostKeyTrustSources,
@@ -106,13 +110,19 @@ export abstract class SshConnectionAttempt extends SshConnectionSystemTransport 
       resolved,
       signal
     )
+    const postQuantumKeyType = requiresSecurityKeyTransport
+      ? null
+      : await findPostQuantumIdentityKeyType(this.target, resolved, signal)
+    const postQuantumSshPath = postQuantumKeyType
+      ? await findSystemSshForKeyType(postQuantumKeyType)
+      : null
     if (!this.isCurrentConnectAttempt(connectGeneration)) {
       throw createCancelledConnectAttemptError()
     }
-    if (usesConfiguredSystemTransport || requiresSecurityKeyTransport) {
-      const securityKeySshPath = requiresSecurityKeyTransport
+    if (usesConfiguredSystemTransport || requiresSecurityKeyTransport || postQuantumSshPath) {
+      const identitySshPath = requiresSecurityKeyTransport
         ? await findSystemSshForSecurityKey({ host: this.target.configHost || this.target.host })
-        : null
+        : postQuantumSshPath
       if (!this.isCurrentConnectAttempt(connectGeneration)) {
         throw createCancelledConnectAttemptError()
       }
@@ -120,7 +130,7 @@ export abstract class SshConnectionAttempt extends SshConnectionSystemTransport 
         connectGeneration,
         resolved,
         false,
-        securityKeySshPath
+        identitySshPath
       )
       return
     }

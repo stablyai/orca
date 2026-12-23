@@ -12,11 +12,14 @@ import { isAuthError } from '../connection/reconnect/ssh-reconnect-error-classif
 // ssh2 discovers no keys itself; probe regular/FIDO2 default paths for users without agents.
 const DEFAULT_KEY_NAMES = ['id_ed25519', 'id_rsa', 'id_ecdsa', 'id_dsa', 'id_xmss']
 const DEFAULT_SECURITY_KEY_NAMES = ['id_ed25519_sk', 'id_ecdsa_sk']
+const DEFAULT_POST_QUANTUM_KEY_NAMES = ['id_mldsa44_ed25519', 'id_mldsa87_p384']
 
 const DEFAULT_KEY_PATHS = DEFAULT_KEY_NAMES.map((name) => `~/.ssh/${name}`)
-const DEFAULT_IDENTITY_PATHS = [...DEFAULT_KEY_NAMES, ...DEFAULT_SECURITY_KEY_NAMES].map(
-  (name) => `~/.ssh/${name}`
-)
+const DEFAULT_IDENTITY_PATHS = [
+  ...DEFAULT_KEY_NAMES,
+  ...DEFAULT_SECURITY_KEY_NAMES,
+  ...DEFAULT_POST_QUANTUM_KEY_NAMES
+].map((name) => `~/.ssh/${name}`)
 const WINDOWS_OPENSSH_AGENT_PIPE = '\\\\.\\pipe\\openssh-ssh-agent'
 
 // IdentityFile paths were already expanded; compare expanded defaults too.

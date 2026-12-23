@@ -5,9 +5,15 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { SshTarget } from '../../../shared/remote-runtime/ssh/ssh-types'
 import { resolvePrivateKeys } from './ssh-auth-resolution'
-import { requiresSystemSshForSecurityKey } from '../system-transport/ssh-transport-selection'
+import {
+  findPostQuantumIdentityKeyType,
+  requiresSystemSshForSecurityKey
+} from '../system-transport/ssh-transport-selection'
 import { buildSshArgs } from '../system-transport/system-ssh-args'
-import { createOpenSshPrivateKeyFixture } from './testing/ssh-security-key-identity.test-fixture'
+import {
+  createOpenSshPrivateKeyFixture,
+  createOpenSshPublicKeyFixture
+} from './testing/ssh-security-key-identity.test-fixture'
 
 const { homedirMock } = vi.hoisted(() => ({
   homedirMock: vi.fn(() => '/home/testuser')
@@ -80,5 +86,28 @@ describe('IdentityFile none fallback', () => {
     )
     expect(args).toContain('IdentityFile=none')
     expect(args).not.toContain('-i')
+  })
+})
+
+describe('post-quantum identities', () => {
+  it('leaves ssh2 only when the first present identity is post-quantum', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'orca-ssh-pq-'))
+    tempDirs.push(dir)
+    const encryptedPq = join(dir, 'pq')
+    const classic = join(dir, 'classic')
+    const agentHeld = join(dir, 'agent-held')
+    writeFileSync(
+      encryptedPq,
+      createOpenSshPrivateKeyFixture(['ssh-mldsa44-ed25519'], { encrypted: true })
+    )
+    writeFileSync(classic, createOpenSshPrivateKeyFixture(['ssh-ed25519']))
+    writeFileSync(`${agentHeld}.pub`, createOpenSshPublicKeyFixture('ssh-mldsa87-p384'))
+    const keyTypeFor = (...identityFile: string[]): Promise<string | null> =>
+      findPostQuantumIdentityKeyType(makeTarget(), { identityFile })
+
+    expect(await keyTypeFor(join(dir, 'absent'), encryptedPq, classic)).toBe('ssh-mldsa44-ed25519')
+    expect(await keyTypeFor(classic, encryptedPq)).toBeNull()
+    expect(await keyTypeFor(agentHeld)).toBe('ssh-mldsa87-p384')
+    expect(await keyTypeFor(agentHeld, classic)).toBeNull()
   })
 })

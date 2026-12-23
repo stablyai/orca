@@ -7,6 +7,7 @@ import {
 } from '../authentication/ssh-auth-resolution'
 import { resolveSshConfigHomePath } from '../config/ssh-config-path-expansion'
 import {
+  findOpenSshPostQuantumKeyType,
   isOpenSshSecurityKeyPrivateKey,
   isOpenSshSecurityKeyPublicKey
 } from '../authentication/ssh-security-key-identity'
@@ -88,17 +89,62 @@ export function shouldUseSystemSshTransport(
   )
 }
 
+// Use ssh -G identity candidates, including built-in defaults; guess defaults only when config resolution failed.
+function listCandidateIdentityPaths(
+  target: SshTarget,
+  resolved: Pick<SshResolvedConfig, 'identityFile'> | null
+): string[] {
+  const resolvedPaths = resolveIdentityFilePaths(target, resolved)
+  return resolvedPaths.length === 0 && !resolved && !target.identityFile && !target.identityFileNone
+    ? listDefaultIdentityFilePaths()
+    : resolvedPaths
+}
+
+async function readIdentityInSlot(path: string, signal?: AbortSignal): Promise<Buffer | null> {
+  const release = await identitySlots.acquire(0, signal)
+  try {
+    signal?.throwIfAborted()
+    return (await readSshIdentityFile(path)).contents
+  } finally {
+    release()
+  }
+}
+
+// Only the first present identity counts: ssh2 throws on that one but skips later ones, and moving a working host would drop the host key Orca stored for it.
+export async function findPostQuantumIdentityKeyType(
+  target: SshTarget,
+  resolved: Pick<SshResolvedConfig, 'identityFile'> | null,
+  signal?: AbortSignal
+): Promise<string | null> {
+  let keyType: string | null = null
+  try {
+    for (const keyPath of listCandidateIdentityPaths(target, resolved)) {
+      const path = resolveSshConfigHomePath(keyPath)
+      const identity = await readIdentityInSlot(path, signal)
+      if (identity) {
+        keyType = findOpenSshPostQuantumKeyType(identity)
+        break
+      }
+      // A lone `.pub` names a key held by the agent.
+      const publicIdentity = keyType ? null : await readIdentityInSlot(`${path}.pub`, signal)
+      keyType ??= publicIdentity && findOpenSshPostQuantumKeyType(publicIdentity)
+    }
+    signal?.throwIfAborted()
+  } catch (error) {
+    if (signal?.aborted) {
+      throw createCancelledConnectAttemptError()
+    }
+    throw error
+  }
+  return keyType
+}
+
 export async function requiresSystemSshForSecurityKey(
   target: SshTarget,
   resolved: Pick<SshResolvedConfig, 'identityFile'> | null,
   signal?: AbortSignal
 ): Promise<boolean> {
-  const resolvedPaths = resolveIdentityFilePaths(target, resolved)
-  // Use ssh -G identity candidates, including built-in defaults; guess defaults only when config resolution failed.
-  const identityPaths =
-    resolvedPaths.length === 0 && !resolved && !target.identityFile && !target.identityFileNone
-      ? listDefaultIdentityFilePaths()
-      : resolvedPaths
+  const identityPaths = listCandidateIdentityPaths(target, resolved)
   try {
     for (let i = 0; i < identityPaths.length; i++) {
       const release = await identitySlots.acquire(0, signal)
