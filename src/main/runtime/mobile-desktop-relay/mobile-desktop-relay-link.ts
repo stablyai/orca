@@ -14,6 +14,7 @@ import type { MobileDesktopRelayHost, MobileDesktopRelayHosts } from './mobile-d
 import type { RelayAntigravityCapabilityCache } from './relay-antigravity-generation'
 import { PendingRelayedGenerationRegistry } from './relay-generation-cancellation'
 import { RelayedPhoneReplies } from './relayed-phone-frames'
+import { phoneWakeFor } from '../../wsl/host-lifecycle/wsl-host-phone-reach'
 import { RELAYED_WSL_WAKE_BUDGET_MS } from '../../../shared/remote-runtime/relay/relayed-wsl-wake-budget'
 
 export type OpenedRelayLink = {
@@ -92,7 +93,7 @@ export class RelayLink {
   private retiredWhilePreparing = false
   /** Preparing for a request its client tagged a poll: that open never wakes an idle WSL host. */
   private preparingBackground = false
-  /** A request on this link that its client says a person asked for. */
+  /** The first request on this link a person asked for that may reconnect its host. */
   private askedMethod: string | null = null
   /** One deadline for the whole open, from the link's first request: preparation (with any hold,
    *  or a wake of the host), grant sync and the socket. */
@@ -110,14 +111,19 @@ export class RelayLink {
     }
   }
 
+  /** A feed never reconnects the host, so it must not stand in for a person's later call. */
+  private noteAsked(method: string, personAsked: boolean): void {
+    if (personAsked && phoneWakeFor(method) !== 'never') {
+      this.askedMethod ??= method
+    }
+  }
+
   async prepare(
     hosts: Pick<MobileDesktopRelayHosts, 'resolve' | 'userDisconnects'>,
     openingMethod: string,
     { background, personAsked }: RelayedRequestAsk
   ): Promise<MobileDesktopRelayHost | null> {
-    if (personAsked) {
-      this.askedMethod ??= openingMethod
-    }
+    this.noteAsked(openingMethod, personAsked)
     this.preparingOpen = recipeVmWakeIntentFor(openingMethod) === 'wake'
     this.preparingBackground = background
     const disconnects = hosts.userDisconnects?.(this.environmentId)
@@ -162,9 +168,7 @@ export class RelayLink {
     end: (refusal: RemoteRuntimeClientError) => void,
     { background, personAsked }: RelayedRequestAsk
   ): Promise<boolean> {
-    if (personAsked) {
-      this.askedMethod ??= method
-    }
+    this.noteAsked(method, personAsked)
     // A person's call never joins a poll's open: that open refuses rather than wake an idle WSL
     // host, so the call would get a refusal it may wake past (E9). The poll's link ends; the call
     // opens its own, which may wake the host.

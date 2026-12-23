@@ -9,6 +9,11 @@ import type * as ConnectionRecord from './wsl-host-connection-record'
 import { noteWslHostIdleStop } from './wsl-host-idle-stop'
 import { phoneWakeFor, WslHostPhoneGate } from './wsl-host-phone-reach'
 import { WslHostService } from './wsl-host-service'
+import { OrcadLaunchBlockedError } from '../../managed-server/activation/orcad-launch-blocked'
+import {
+  clearRuntimeEnvironmentManualDisconnect,
+  markRuntimeEnvironmentManuallyDisconnected
+} from '../../ipc/runtime-environments/connectivity/runtime-environment-manual-disconnect'
 
 const store = vi.hoisted((): { records: WslHostDeploymentRecord[] } => ({ records: [] }))
 vi.mock('./wsl-host-connection-record', async (importOriginal) => ({
@@ -38,9 +43,18 @@ async function crashedHost(extra: Partial<WslHostDeploymentRecord> = {}) {
   store.records = [
     { kind: 'wsl', distro, localPort: 1, remotePort: 2, environmentId, createdAt: 1, ...extra }
   ]
-  const wsl: { reachability: WslHostReachability; enabled: boolean; connecting: boolean } = {
+  const wsl: {
+    reachability: WslHostReachability
+    enabled: boolean
+    connecting: boolean
+    settling: boolean
+    /** Holds a reachability read until it settles. */
+    reading: Promise<void> | null
+  } = {
     reachability: 'available',
     connecting: false,
+    settling: false,
+    reading: null,
     enabled: true
   }
   const created = new WslHostService({
@@ -72,8 +86,12 @@ async function crashedHost(extra: Partial<WslHostDeploymentRecord> = {}) {
   const connector = {
     get: () => null,
     isConnecting: () => wsl.connecting,
-    isSettling: () => false,
-    reachability: async () => wsl.reachability,
+    isSettling: () => wsl.settling,
+    reachability: async () => {
+      const seen = wsl.reachability
+      await wsl.reading
+      return seen
+    },
     connect
   } as unknown as WslHostConnector
   created.attach(connector)
@@ -246,4 +264,97 @@ it('answers a request within 20 s while a slow connect goes on', async () => {
   slow.resolve()
   await vi.waitFor(() => relayed(true))
   expect(connect).toHaveBeenCalledOnce()
+})
+
+it.each<[string, (host: Awaited<ReturnType<typeof crashedHost>>) => void]>([
+  ['a Disconnect', (host) => markRuntimeEnvironmentManuallyDisconnected(host.environmentId)],
+  [
+    'a Remove',
+    () => {
+      const pendingStop = { since: 1, reason: 'live', verdict: 'live' as const }
+      store.records = store.records.map((record) => ({ ...record, pendingStop }))
+    }
+  ]
+])('starts nothing when %s lands while the host is being checked', async (_what, land) => {
+  const host = await crashedHost()
+  const read = Promise.withResolvers<void>()
+  host.wsl.reading = read.promise
+  const asked = host.created.reconnectRequested(host.environmentId)
+  await vi.advanceTimersByTimeAsync(0)
+  land(host)
+  read.resolve()
+  await expect(asked).resolves.toBe(false)
+  expect(host.connect).not.toHaveBeenCalled()
+  clearRuntimeEnvironmentManualDisconnect(host.environmentId)
+})
+
+it('never reconnects while liveness decides whether the distro stopped', async () => {
+  const { connect, relayed, wsl } = await crashedHost()
+  wsl.settling = true
+  await expect(relayed(true)).rejects.toMatchObject(UNAVAILABLE)
+  expect(connect).not.toHaveBeenCalled()
+})
+
+it('counts no stable run for a server that never answered but is shown ready', async () => {
+  const { connect, crash, ready, relayed, wsl } = await crashedHost()
+  connect.mockImplementation(async () => {
+    await ready()
+    wsl.reachability = 'unreachable'
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the service only stores it
+    return {} as WslOrcadConnection
+  })
+  for (let request = 0; request < 12; request += 1) {
+    await expect(relayed(true)).rejects.toMatchObject(UNAVAILABLE)
+    await vi.advanceTimersByTimeAsync(5 * 60_000)
+    if (request % 2) {
+      await crash()
+    }
+  }
+  expect(connect).toHaveBeenCalledTimes(3)
+})
+
+it('counts no stable run once a check finds the server gone while it is shown ready', async () => {
+  const { connect, crash, relayed, wsl } = await crashedHost()
+  for (let request = 0; request < 3; request += 1) {
+    await relayed(true)
+    wsl.reachability = 'unreachable'
+    await vi.advanceTimersByTimeAsync(5 * 60_000)
+  }
+  await expect(relayed(true)).rejects.toMatchObject(UNAVAILABLE)
+  // The status catches up only now.
+  await crash()
+  await expect(relayed(true)).rejects.toMatchObject(UNAVAILABLE)
+  expect(connect).toHaveBeenCalledTimes(3)
+})
+
+it('spends no attempt on a launch refused before it started, and spaces those out', async () => {
+  const { connect, relayed } = await crashedHost()
+  const reconnects = connect.getMockImplementation()!
+  connect.mockRejectedValue(new OrcadLaunchBlockedError('S2', false))
+  for (let request = 0; request < 5; request += 1) {
+    await expect(relayed(true)).rejects.toMatchObject(UNAVAILABLE)
+    // A tight repeat reaches no launch check.
+    await expect(relayed(true)).rejects.toMatchObject(UNAVAILABLE)
+    expect(connect).toHaveBeenCalledTimes(request + 1)
+    await vi.advanceTimersByTimeAsync(30_000)
+  }
+  connect.mockImplementation(reconnects)
+  await relayed(true)
+})
+
+it('drops an attempt that hangs once the user connects, and never connects for it later', async () => {
+  const { connect, crash, created, environmentId, relayed, wsl } = await crashedHost()
+  const read = Promise.withResolvers<void>()
+  wsl.reading = read.promise
+  const hung = created.reconnectRequested(environmentId)
+  await vi.advanceTimersByTimeAsync(0)
+  wsl.reading = null
+  await created.connect(environmentId)
+  await crash()
+  await relayed(true)
+  expect(connect).toHaveBeenCalledTimes(2)
+  await crash()
+  read.resolve()
+  await expect(hung).resolves.toBe(false)
+  expect(connect).toHaveBeenCalledTimes(2)
 })

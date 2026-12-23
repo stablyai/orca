@@ -1,13 +1,18 @@
 /** A person's own request reconnects a host whose distro runs but whose server or bridge is down. */
 import type { WslHostDeploymentRecord } from '../../../shared/remote-runtime/host-store/wsl-host-deployment-store'
 import type { WslHostStatus } from '../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
+import { isRuntimeEnvironmentManuallyDisconnected } from '../../ipc/runtime-environments/connectivity/runtime-environment-manual-disconnect'
+import { orcadLaunchBlockedCause } from '../../managed-server/activation/orcad-launch-blocked'
 import { readWslDistroRegistryIdShared } from '../discovery/wsl-distro-registry-id'
+import { WslOrcadNotInstalledError } from '../orcad/wsl-orcad-connection-errors'
 import type { WslHostConnector, WslHostServiceDependencies } from './wsl-host-connector-contract'
 import { isWslHostIdleStopped } from './wsl-host-idle-stop'
 
 /** Attempts a crashing server gets before only a stable run or the user on this computer adds more. */
 export const REQUESTED_RECONNECT_ATTEMPTS = 3
 export const REQUESTED_RECONNECT_STABLE_MS = 60_000
+/** An attempt that started nothing is not counted, so this alone spaces the next one. */
+export const REQUESTED_RECONNECT_REFUSED_PAUSE_MS = 30_000
 /** Inside a relayed call's budget; a slower connect goes on and serves the next call. */
 const CALLER_WAIT_MS = 20_000
 
@@ -29,9 +34,10 @@ type RequestedReconnectPort = {
 }
 
 export class WslHostRequestedReconnects {
-  private readonly inFlight = new Map<string, Promise<boolean>>()
+  private readonly inFlight = new Map<string, { result: Promise<boolean> }>()
   private readonly attempts = new Map<string, number>()
   private readonly readySince = new Map<string, number>()
+  private readonly refusedAt = new Map<string, number>()
   /** Connects the service runs, counted per host. */
   private readonly serviceConnects = new Map<string, number>()
 
@@ -41,19 +47,26 @@ export class WslHostRequestedReconnects {
   async reconnect(environmentId: string): Promise<boolean> {
     let pending = this.inFlight.get(environmentId)
     if (!pending) {
-      pending = this.attempt(environmentId)
+      const run = { result: Promise.resolve(false) }
+      const isCurrent = (): boolean => this.inFlight.get(environmentId) === run
+      this.inFlight.set(environmentId, run)
+      run.result = this.attempt(environmentId, isCurrent)
         .catch((error: unknown) => {
           console.warn(`[wsl-hosts] Could not reconnect ${environmentId} for a request:`, error)
           return false
         })
-        .finally(() => this.inFlight.delete(environmentId))
-      this.inFlight.set(environmentId, pending)
+        .finally(() => {
+          if (isCurrent()) {
+            this.inFlight.delete(environmentId)
+          }
+        })
+      pending = run
     }
     let timer: ReturnType<typeof setTimeout> | undefined
     const waitedOut = new Promise<boolean>((resolve) => {
       timer = setTimeout(() => resolve(false), CALLER_WAIT_MS)
     })
-    return Promise.race([pending, waitedOut]).finally(() => clearTimeout(timer))
+    return Promise.race([pending.result, waitedOut]).finally(() => clearTimeout(timer))
   }
 
   /** Runs a Connect, Update or Force, steps between its connects included; no request starts another. */
@@ -79,13 +92,15 @@ export class WslHostRequestedReconnects {
     }
   }
 
-  /** The user connected the host on this computer, or removed it. */
+  /** The user connected the host on this computer, or removed it; an attempt that hangs is dropped. */
   reset(environmentId: string): void {
+    this.inFlight.delete(environmentId)
     this.attempts.delete(environmentId)
+    this.refusedAt.delete(environmentId)
     this.readySince.delete(environmentId)
   }
 
-  private async attempt(environmentId: string): Promise<boolean> {
+  private async attempt(environmentId: string, isCurrent: () => boolean): Promise<boolean> {
     const connector = this.port.connector()
     const record = await this.port.record(environmentId)
     if (!connector || !record || !this.mayReconnect(connector, record)) {
@@ -96,36 +111,56 @@ export class WslHostRequestedReconnects {
     if (reachability !== 'unreachable') {
       return reachability === 'available'
     }
+    // The server is gone whatever the status shows, so time shown ready proves no stable run.
+    this.readySince.delete(environmentId)
     if (!(await this.isSameDistro(record))) {
       return false
     }
-    // Read again: a Remove, a switch-off or the user's own Connect may have landed meanwhile.
+    // Read again: a Remove, Disconnect, switch-off or the user's own Connect may have landed meanwhile.
     const current = await this.port.record(environmentId)
-    if (!current || !this.mayReconnect(connector, current) || !this.takeAttempt(environmentId)) {
+    if (!current || !isCurrent() || !this.mayReconnect(connector, current)) {
       return false
     }
-    await connector.connect(distro, { noBoot: true, background: true, requireInstalled: true })
-    // Only while it still shows ready: a crash during the connect must not count as a stable run.
-    if (this.port.status(environmentId)?.state === 'ready') {
-      this.noteState(environmentId, 'ready')
+    if (!this.takeAttempt(environmentId)) {
+      return false
     }
-    return (await connector.reachability(distro, environmentId)) === 'available'
+    await connector
+      .connect(distro, { noBoot: true, background: true, requireInstalled: true })
+      .catch((error: unknown) => {
+        if (isCurrent() && startedNothing(error)) {
+          this.refundAttempt(environmentId)
+        }
+        throw error
+      })
+    const reconnected = (await connector.reachability(distro, environmentId)) === 'available'
+    if (isCurrent()) {
+      // Only a server that answers starts a run: a crash during the connect must not count as one.
+      this.readySince.delete(environmentId)
+      if (reconnected && this.port.status(environmentId)?.state === 'ready') {
+        this.noteState(environmentId, 'ready')
+      }
+    }
+    return reconnected
   }
 
   private mayReconnect(connector: WslHostConnector, record: WslHostDeploymentRecord): boolean {
     const { environmentId } = record
     const status = this.port.status(environmentId)
+    const refusedAt = this.refusedAt.get(environmentId)
     return (
       this.port.deps().isEnabled() &&
       this.port.mayWake(record) &&
       record.connectOnLaunch !== false &&
+      !isRuntimeEnvironmentManuallyDisconnected(environmentId) &&
       !this.port.parked.has(environmentId) &&
       !isWslHostIdleStopped(environmentId) &&
       !status?.deferredUpdate &&
       !(status && UNTOUCHED_STATES.has(status.state)) &&
       !this.serviceConnects.has(environmentId) &&
       !connector.isConnecting(record.distro) &&
-      !connector.isSettling(record.distro)
+      !connector.isSettling(record.distro) &&
+      (refusedAt === undefined ||
+        performance.now() - refusedAt >= REQUESTED_RECONNECT_REFUSED_PAUSE_MS)
     )
   }
 
@@ -139,8 +174,12 @@ export class WslHostRequestedReconnects {
     return (await read(record.distro).catch(() => null)) === record.distroId
   }
 
+  private refundAttempt(environmentId: string): void {
+    this.attempts.set(environmentId, Math.max(0, (this.attempts.get(environmentId) ?? 0) - 1))
+    this.refusedAt.set(environmentId, performance.now())
+  }
+
   private takeAttempt(environmentId: string): boolean {
-    this.endReadyRun(environmentId)
     const used = this.attempts.get(environmentId) ?? 0
     if (used >= REQUESTED_RECONNECT_ATTEMPTS) {
       return false
@@ -156,4 +195,10 @@ export class WslHostRequestedReconnects {
       this.attempts.delete(environmentId)
     }
   }
+}
+
+/** Proven to have spawned no server (a launch check, held or fresh, or none installed); any other
+ *  failure may have, so it counts. */
+function startedNothing(error: unknown): boolean {
+  return orcadLaunchBlockedCause(error) !== null || error instanceof WslOrcadNotInstalledError
 }

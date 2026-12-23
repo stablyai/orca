@@ -42,7 +42,6 @@ import {
 import { WslHostPhoneGate } from '../../wsl/host-lifecycle/wsl-host-phone-reach'
 import { readWslHostRecordsQuietly } from '../../wsl/host-lifecycle/wsl-host-connection-record'
 import { retireRemovedRuntimeEnvironment } from '../runtime-environments/catalog/runtime-environment-removal-cleanup'
-import { isRuntimeEnvironmentManuallyDisconnected } from '../runtime-environments/connectivity/runtime-environment-manual-disconnect'
 import { getRuntimeEnvironmentStatus } from '../runtime-environments/status/runtime-environment-status-probe'
 import { reconcileWslHostBridgePorts } from '../../../shared/remote-runtime/host-store/runtime-environment-wsl-host-store'
 import { changesWslHostAccounts } from '../../wsl/orcad/wsl-orcad-host-account-push'
@@ -142,9 +141,7 @@ async function createService(args: WslHostHandlerArgs): Promise<WslHostService |
         await created.ensureForRuntimeCall(environmentId, () => true, true)
         return true
       },
-      reconnectRequested: async (environmentId) =>
-        !isRuntimeEnvironmentManuallyDisconnected(environmentId) &&
-        (await created.reconnectRequested(environmentId)),
+      reconnectRequested: (environmentId) => created.reconnectRequested(environmentId),
       ...runGate
     })
   )
