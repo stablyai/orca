@@ -83,6 +83,9 @@ export type BotChatTreeChat = {
   unseen?: boolean
   /** A terminal-only automation run, listed as a chat of its own: opening it reveals its terminal. */
   run?: { automationId: string; runId: string; worktreeId?: string; paneKey?: string }
+  /** Its automation's id, when its host is certain it is a run that ended well in a chat nothing else
+   *  wrote in: only such runs may fold. Absent from older hosts. */
+  foldableRunOf?: string
   /** Line 2: the last thing said. */
   preview?: string
   /** The teammate it acts for, on the owner's list; absent for the owner's own and unrecorded chats. */
@@ -139,13 +142,14 @@ function orderRank(chat: BotChatTreeChat): number {
   if (waitsOnOwner(chat)) {
     return 1
   }
-  if (chat.live === 'replying') {
+  if (chatIsGoing(chat)) {
     return 2
   }
   return 3
 }
 
-/** Home pinned, then chats waiting on the owner, then replying, then newest; closed last. */
+/** Home pinned, then chats waiting on the owner, then ones replying or with a
+ *  worker running, then newest; closed last. */
 export function orderBotChats(chats: readonly BotChatTreeChat[]): BotChatTreeChat[] {
   return [...chats].sort((a, b) => orderRank(a) - orderRank(b) || b.lastActiveAt - a.lastActiveAt)
 }

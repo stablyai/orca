@@ -5588,6 +5588,7 @@ private func peerAuditToken(_ fd: Int32) -> audit_token_t? {
 }
 
 private struct CodeSigningIdentity {
+    let identifier: String?
     let teamIdentifier: String?
     let hardenedRuntime: Bool
 }
@@ -5612,6 +5613,7 @@ private func codeSigningIdentity(_ code: SecCode) -> CodeSigningIdentity? {
     let teamId = dict[kSecCodeInfoTeamIdentifier as String] as? String
     let flags = (dict[kSecCodeInfoFlags as String] as? NSNumber)?.uint32Value ?? 0
     return CodeSigningIdentity(
+        identifier: dict[kSecCodeInfoIdentifier as String] as? String,
         teamIdentifier: teamId?.isEmpty == false ? teamId : nil,
         hardenedRuntime: flags & SecCodeSignatureFlags.runtime.rawValue != 0
     )
@@ -5633,7 +5635,11 @@ private let requiredPeerTeamIdentifier: String? = {
     )
 }()
 
-private func isSignedBySameTeam(auditToken: audit_token_t, expectedTeamId: String) -> Bool {
+private func isSignedBySameTeam(
+    auditToken: audit_token_t,
+    expectedTeamId: String,
+    expectedIdentifier: String?
+) -> Bool {
     var token = auditToken
     let tokenData = Data(bytes: &token, count: MemoryLayout<audit_token_t>.size)
     let attributes = [kSecGuestAttributeAudit as String: tokenData] as CFDictionary
@@ -5641,19 +5647,21 @@ private func isSignedBySameTeam(auditToken: audit_token_t, expectedTeamId: Strin
     guard SecCodeCopyGuestWithAttributes(nil, attributes, [], &guestCode) == errSecSuccess,
           let guestCode,
           SecCodeCheckValidity(guestCode, [], nil) == errSecSuccess,
-          let peerTeamId = codeSigningIdentity(guestCode)?.teamIdentifier
+          let identity = codeSigningIdentity(guestCode),
+          let peerTeamId = identity.teamIdentifier
     else {
         return false
     }
     return peerTeamId == expectedTeamId
+        && (expectedIdentifier == nil || identity.identifier == expectedIdentifier)
 }
 
 private func isAuthorizedAgentPeer(fd: Int32) -> Bool {
-    guard let pid = peerProcessId(fd),
-          let command = processCommand(pid),
-          command.contains("/out/main/computer-sidecar.js")
-              || command.contains("/Contents/Resources/app.asar.unpacked/out/main/computer-sidecar.js")
-    else {
+    guard let pid = peerProcessId(fd) else {
+        return false
+    }
+    let isBunSidecar = isBunSidecarProcess(pid)
+    guard isBunSidecar || processCommand(pid).map(AgentPeerCommandPolicy.isElectronSidecar) == true else {
         return false
     }
     // Release-signed helpers require cryptographic SecCode verification via LOCAL_PEERTOKEN.
@@ -5661,7 +5669,11 @@ private func isAuthorizedAgentPeer(fd: Int32) -> Bool {
         guard let auditToken = peerAuditToken(fd) else {
             return false
         }
-        return isSignedBySameTeam(auditToken: auditToken, expectedTeamId: expectedTeamId)
+        return isSignedBySameTeam(
+            auditToken: auditToken,
+            expectedTeamId: expectedTeamId,
+            expectedIdentifier: isBunSidecar ? AgentPeerCommandPolicy.bunRuntimeSigningIdentifier : nil
+        )
     }
     // Dev helpers (ad-hoc or locally signed) are driven by an ad-hoc Electron, so they match bundle ids.
     if isTrustedOrcaApplication(pid) {
@@ -5669,6 +5681,35 @@ private func isAuthorizedAgentPeer(fd: Int32) -> Bool {
     }
     guard let parentPid = parentProcessId(pid) else { return false }
     return isTrustedOrcaApplication(parentPid)
+}
+
+private func isBunSidecarProcess(_ pid: pid_t) -> Bool {
+    guard let executablePath = processExecutablePath(pid),
+          let procArgs = processArgumentBytes(pid),
+          let arguments = AgentPeerCommandPolicy.arguments(procArgs: procArgs)
+    else {
+        return false
+    }
+    return AgentPeerCommandPolicy.isBunSidecar(executablePath: executablePath, arguments: arguments)
+}
+
+private func processExecutablePath(_ pid: pid_t) -> String? {
+    var buffer = [UInt8](repeating: 0, count: 4 * Int(MAXPATHLEN))
+    let length = proc_pidpath(pid, &buffer, UInt32(buffer.count))
+    return length > 0 ? String(bytes: buffer.prefix(Int(length)), encoding: .utf8) : nil
+}
+
+private func processArgumentBytes(_ pid: pid_t) -> [UInt8]? {
+    var mib: [Int32] = [CTL_KERN, KERN_PROCARGS2, pid]
+    var size = 0
+    guard sysctl(&mib, UInt32(mib.count), nil, &size, nil, 0) == 0, size > 0 else {
+        return nil
+    }
+    var buffer = [UInt8](repeating: 0, count: size)
+    guard sysctl(&mib, UInt32(mib.count), &buffer, &size, nil, 0) == 0 else {
+        return nil
+    }
+    return Array(buffer.prefix(size))
 }
 
 private func isTrustedOrcaApplication(_ pid: pid_t) -> Bool {

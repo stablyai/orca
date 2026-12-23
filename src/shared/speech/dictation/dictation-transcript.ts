@@ -28,6 +28,8 @@ export class DictationTranscript {
       const text = event.text?.trim()
       if (text) {
         this.committed = appendDictationText(this.committed, text)
+      }
+      if (text || this.tentative) {
         this.tentative = ''
         this.revisionCount += 1
       }
