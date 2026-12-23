@@ -1,6 +1,6 @@
 // Publishing an edited agent config (or deleting one) without blocking the thread: only while the
-// file still holds the bytes the edit was made from, after keeping those bytes, unless blank, in a
-// rolling `.bak`.
+// file still holds the bytes the edit was made from, after keeping those bytes, unless blank or
+// Orca's own last write, in a rolling `.bak`.
 // The agent or an editor can save at any moment, so the file is taken aside before its last check and
 // the edit goes in only where no newer save took the name: a save that lands meanwhile is kept.
 // (atomic-file-publication's guarded write is synchronous and repairs folder ACLs, which suits
@@ -75,6 +75,10 @@ async function assertHardLinks(target: string): Promise<void> {
 const configQueues = new Map<string, Promise<void>>()
 const oneAtATime = <T>(target: string, run: () => Promise<T>): Promise<T> =>
   runKeyedSerializedOperation(configQueues, target, run)
+
+// What this process last published at each config: an edit of exactly that text (Move, then its
+// bridge sync) keeps the `.bak` from before Orca's first edit, so no original entry is lost.
+const lastPublished = new Map<string, string>()
 
 /** The file's text (BOM kept), or null when it is definitely absent. */
 export async function readAgentConfigText(
@@ -185,31 +189,31 @@ async function writeAgentConfigIfUnchangedUnlocked(
     if (process.platform !== 'win32') {
       await chmod(temp, mode)
     }
-    try {
-      await copyFile(target, backupTemp)
-    } catch (error) {
-      if (isDefinitiveAbsence(error)) {
-        return false
+    if (lastPublished.get(target) !== computedFrom) {
+      try {
+        await copyFile(target, backupTemp)
+        // A save that lands while the copy is made keeps the previous backup and refuses the edit.
+        if ((await readFile(target, 'utf8')) !== computedFrom) {
+          return false
+        }
+      } catch (error) {
+        if (isDefinitiveAbsence(error)) {
+          return false
+        }
+        throw error
       }
-      throw error
-    }
-    // A save that lands while the copy is made keeps the previous backup and refuses the edit.
-    const current = await readFile(target, 'utf8').catch((error: unknown) => {
-      if (isDefinitiveAbsence(error)) {
-        return null
+      // A blank file (empty, whitespace or a crash's NULs, #18766) never replaces the last good backup.
+      if (!isBlankFileContent(computedFrom)) {
+        await replaceBackup(backupTemp, `${target}.bak`)
       }
-      throw error
-    })
-    if (current !== computedFrom) {
-      return false
     }
-    // A blank file (empty, whitespace or a crash's NULs, #18766) never replaces the last good backup.
-    if (!isBlankFileContent(computedFrom)) {
-      await replaceBackup(backupTemp, `${target}.bak`)
-    }
-    return await withConfigHeldUnlocked(target, computedFrom, () =>
+    const published = await withConfigHeldUnlocked(target, computedFrom, () =>
       linkWithoutReplacing(temp, target)
     )
+    if (published) {
+      lastPublished.set(target, contents)
+    }
+    return published
   } finally {
     // Best effort: a Windows scanner holding the published file's second name must not fail it.
     await Promise.all([temp, backupTemp].map((file) => rm(file, { force: true }).catch(() => {})))

@@ -6,6 +6,8 @@ import type {
 } from '../../shared/agent-session/journal/agent-session-journal-types'
 import { leaveEligibleBatch } from '../external-conversations/external-conversation-leave-eligibility'
 import { leaveThreadRefusal } from './bot-leave-thread-authority'
+import { botMessageBody } from './bot-run-message-body'
+import { automationRunMemoryLabel } from './bot-turn-source'
 
 const THREAD = { source: 'slack', externalId: 'T1:C1:1800000000.000100:U0BOT' }
 const REF = 'slack:T1:C1:1800000000.000100:1800000000.000200'
@@ -39,6 +41,25 @@ const fromThread = (asker: unknown, extra: Record<string, unknown> = {}) => ({
   ...extra
 })
 const typedInOrca = { kind: 'message', role: 'user', text: 'leave this thread' }
+// An automation run's prompt as the launcher sends it: Orca's run record, and its event's label.
+const automationRun = botMessageBody('Answer, then leave the thread. Someone wrote: hi', {
+  memorySource: automationRunMemoryLabel('Route reports', { source: 'slack', place: '#bugs' }),
+  automationRun: {
+    runId: 'r1',
+    automation: {
+      id: 'a1',
+      name: 'Route reports',
+      enabled: true,
+      nextRunAt: 0,
+      updatedAt: 0,
+      dtstart: 0,
+      rrule: '',
+      workspaceId: null
+    },
+    trigger: 'event',
+    instructionsLength: 33
+  }
+})
 
 type Sent = Pick<AgentJournalSubmission, 'origin' | 'source' | 'queuedMessageId'>
 // The owner's send from Orca, and Orca's own continue after a restart or a usage limit.
@@ -126,9 +147,38 @@ const cases: [string, ReturnType<typeof running>, ReturnType<typeof leaveThreadR
     running({ ...typedInOrca, typedBy: { by: 'agent' } }, [], PERSON),
     'leave_refused_mixed'
   ],
+  ['the bot’s own automation run', running(automationRun), null],
   [
-    'an automation’s run',
-    running({ ...typedInOrca, automationRun: { runId: 'r1' } }, [], PERSON),
+    'the run of a wait it set',
+    running({
+      ...automationRun,
+      automationRun: { ...automationRun.automationRun!, wait: { kind: 'deadline', at: 1 } }
+    }),
+    null
+  ],
+  [
+    'its automation run, then a person in this thread',
+    running(automationRun, [fromThread(person())]),
+    null
+  ],
+  [
+    'an automation run Orca has no record of',
+    running({ ...automationRun, automationRun: { runId: 'r1' } }),
+    'leave_refused_mixed'
+  ],
+  [
+    'an automation run batched with a worker’s report',
+    running(automationRun, [{ ...typedInOrca, from: { sessionId: 'worker-1' } }]),
+    'leave_refused_mixed'
+  ],
+  [
+    'an automation run batched with another app',
+    running(automationRun, [fromThread(person('member', { app: true }))]),
+    'leave_refused_mixed'
+  ],
+  [
+    'a message only claiming a run',
+    running({ ...typedInOrca, automationRun: automationRun.automationRun }, [], PERSON),
     'leave_refused_mixed'
   ],
   [
@@ -180,5 +230,24 @@ describe('the mark a delivered batch carries', () => {
     expect(leaveEligibleBatch(link, undefined)).toEqual({})
     expect(leaveEligibleBatch({ ...link, bot: undefined }, person())).toEqual({})
     expect(leaveEligibleBatch({ ...link, source: 'github' }, person())).toEqual({})
+    expect(
+      leaveEligibleBatch({ ...link, externalId: 'T1:D1:1800000000.000100:U0BOT' }, person())
+    ).toEqual({})
+  })
+
+  it('matches both the Slack thread and the opaque conversation', () => {
+    const key = { source: 'slack', externalId: 'trigger:abc123deadbeef' }
+    const slackPlace = { teamId: 'T1', channelId: 'C1', threadTs: '1800000000.000100' }
+    const thread = { ...key, slackPlace }
+    const message = fromThread(person(), { connectorConversation: key })
+    const { items, submissions } = running(message)
+    expect(leaveEligibleBatch({ ...thread, bot: { kind: 'bot' } }, person())).toEqual({
+      leaveEligible: true
+    })
+    expect(leaveThreadRefusal(items, submissions, thread)).toBeNull()
+    expect(leaveThreadRefusal(items, submissions, key)).toBe('leave_refused_mixed')
+    expect(leaveThreadRefusal(items, submissions, { ...thread, externalId: 'trigger:other' })).toBe(
+      'leave_refused_mixed'
+    )
   })
 })

@@ -72,7 +72,17 @@ export function useWorktreeJumpPaletteListEntries({
           )
         : undefined
     const visibleMiddleItems = middleItems.filter((item) => item !== browserNavigationItem)
-    const pushTasks = (): void => {
+    const pushCreate = (): void => {
+      if (showCreateAction) {
+        entries.push({ id: CREATE_WORKTREE_ITEM_ID, type: 'create-worktree' })
+      }
+    }
+    const pushTasksAndCreate = (): void => {
+      // Keep the lone Create row in place when asynchronous task results arrive.
+      const createFirst = entries.length === 0
+      if (createFirst) {
+        pushCreate()
+      }
       if (taskItems.length) {
         entries.push({
           id: '__header_tasks__',
@@ -80,6 +90,9 @@ export function useWorktreeJumpPaletteListEntries({
           label: t('worktreeJumpPalette.tasksHeader', 'Tasks')
         })
         appendPaletteListEntries(entries, taskItems)
+      }
+      if (!createFirst) {
+        pushCreate()
       }
     }
     const pushOverflowHint = (id: string, overflowCount: number, onSeeMore?: () => void): void => {
@@ -186,9 +199,7 @@ export function useWorktreeJumpPaletteListEntries({
       if (visibleWorktreeItems.length > 0) {
         pushWorktreeSection()
       }
-      if (showCreateAction) {
-        entries.push({ id: CREATE_WORKTREE_ITEM_ID, type: 'create-worktree' })
-      }
+      pushCreate()
       if (browserNavigationItem) {
         entries.push(browserNavigationItem)
       }
@@ -220,10 +231,7 @@ export function useWorktreeJumpPaletteListEntries({
       })
       pushExtras('after-workspaces')
       pushProjectAndMiddleSections()
-      pushTasks()
-      if (showCreateAction) {
-        entries.push({ id: CREATE_WORKTREE_ITEM_ID, type: 'create-worktree' })
-      }
+      pushTasksAndCreate()
       return { listEntries: entries, defaultSelectionStart: 0 }
     }
     if (middleLeadsSections) {
@@ -242,10 +250,7 @@ export function useWorktreeJumpPaletteListEntries({
     if (!openTabsLeadSections) {
       pushOpenTabSection()
     }
-    pushTasks()
-    if (showCreateAction) {
-      entries.push({ id: CREATE_WORKTREE_ITEM_ID, type: 'create-worktree' })
-    }
+    pushTasksAndCreate()
     return { listEntries: entries, defaultSelectionStart: 0 }
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- translate() reads the UI language implicitly.
   }, [
