@@ -66,8 +66,10 @@ export function ChangesModeView({
     !dc.modifiedFromCommit &&
     dc.modifiedUtf8DiskSignature !== undefined &&
     dc.modifiedUtf8DiskSignature === activeFile.lastKnownDiskSignature
+  // The tab's text belongs to the link's target, so saving it from a diff of the link would overwrite that file.
+  const isSymlink = dc.modifiedIsSymlink === true
   const modifiedContent =
-    !hasEditBuffer && isCurrentDecodedFile ? dc.modifiedContent : workingTreeContent
+    isSymlink || (!hasEditBuffer && isCurrentDecodedFile) ? dc.modifiedContent : workingTreeContent
   const isIdentical = !isDiffBodyPruned && dc.originalContent === modifiedContent
   // Rotate only the HEAD model after commit/pull/rebase to refresh Monaco’s retained snapshot while preserving modified-side undo.
   const headContentSignature = getDiffContentSignature(dc.originalContent)
@@ -82,7 +84,8 @@ export function ChangesModeView({
       )}
       <div className="flex min-h-0 flex-1 flex-col">
         <DiffViewer
-          key={viewStateScopeId}
+          // DiffViewer wires editing only at mount.
+          key={`${viewStateScopeId}:${isSymlink}`}
           modelKey={diffViewStateKey}
           modelOwnerKey={activeFile.id}
           viewStateId={viewStateScopeId}
@@ -94,7 +97,7 @@ export function ChangesModeView({
           filePath={activeFile.filePath}
           relativePath={activeFile.relativePath}
           sideBySide={sideBySide}
-          editable={true}
+          editable={!isSymlink}
           worktreeId={activeFile.worktreeId}
           noteSource={activeFile}
           onContentChange={onContentChange}
