@@ -5,12 +5,7 @@ import {
   canonicalExecutionHostId,
   type ExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
-import {
-  activeDispatchesByTab,
-  mergeDispatchOwner,
-  resolveDispatchOwner,
-  type DispatchOwner
-} from './workspace-cleanup-dispatches'
+import { activeDispatchesByTab, resolveDispatchOwner } from './workspace-cleanup-dispatches'
 import { collectLeafIds } from '../../../../../shared/workspace-layout/terminal-topology/terminal-pane-layout-tree'
 import { makePaneKey, parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
 import {
@@ -53,7 +48,13 @@ export function assertWorkspaceCleanupAgentStopApproved(
       )
     )
   }
-  if (evidence?.status === 'live' && !approvedCandidate?.blockers.includes('live-agent')) {
+  if (
+    evidence?.status === 'live' &&
+    (!approvedCandidate?.blockers.includes('live-agent') ||
+      approvedCandidate.worktreeId !== candidate.worktreeId ||
+      resolveWorkspaceCleanupRemovalHostId(approvedCandidate) !==
+        resolveWorkspaceCleanupRemovalHostId(candidate))
+  ) {
     throw new Error(
       getWorkspaceCleanupAgentStartedFailure(
         {
@@ -110,7 +111,7 @@ export function getWorkspaceCleanupAgentEvidence(
     const owners = new Map(
       rows.filter((row) => row.rowSource !== 'subagent').map((row) => [row.paneKey, row])
     )
-    const panes = new Map<string, DispatchOwner>()
+    const panes = new Set<string>()
     // A live Dispatch outlasts a dropped status row. A sibling's PTY cannot keep a dead worker live.
     if (jobsByTab.size) {
       let ownerHosts: ReadonlySet<ExecutionHostId> | undefined
@@ -149,15 +150,21 @@ export function getWorkspaceCleanupAgentEvidence(
             server,
             owners.get(key)?.entry.connectionId
           )
-          if (owner) {
-            panes.set(key, mergeDispatchOwner(panes.get(key), owner))
+          if (!owner) {
+            continue
+          }
+          panes.add(key)
+          if (!owner.hosts.size) {
+            recordAgent(undefined, true, true)
+          }
+          for (const host of owner.hosts) {
+            recordAgent(host, true, owner.unresolved)
           }
         }
       }
     }
     for (const row of rows) {
-      const dispatchHost = row.rowSource !== 'subagent' ? panes.get(row.paneKey) : undefined
-      if (dispatchHost) {
+      if (row.rowSource !== 'subagent' && panes.has(row.paneKey)) {
         continue
       }
       const isLive = row.state === 'working' || row.state === 'blocked' || row.state === 'waiting'
@@ -184,18 +191,6 @@ export function getWorkspaceCleanupAgentEvidence(
           )
         : undefined
       recordAgent(hostId, isLive)
-    }
-    for (const owner of panes.values()) {
-      if (owner instanceof Set) {
-        if (!owner.size) {
-          recordAgent(undefined, true, true)
-        }
-        for (const possible of owner) {
-          recordAgent(possible, true, true)
-        }
-      } else {
-        recordAgent(owner, true)
-      }
     }
 
     function recordAgent(

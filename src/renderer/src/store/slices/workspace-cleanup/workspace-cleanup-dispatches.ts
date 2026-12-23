@@ -1,6 +1,12 @@
 import type { AppState } from '../../types'
-import { findIndexedWorktreeOwnerForHost } from '@/lib/workspace/ownership/worktree-runtime-owner-index'
-import { selectWorktreesByRepo } from '../../workspaces/catalog/workspace-record-fields'
+import {
+  findIndexedWorktrees,
+  findIndexedDetectedWorktrees
+} from '@/lib/workspace/ownership/worktree-runtime-owner-index'
+import {
+  selectWorktreesByRepo,
+  selectDetectedWorktreesByRepo
+} from '../../workspaces/catalog/workspace-record-fields'
 import { parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
 import { getPairedWebClientEnvironmentId } from '@/app-shell/platform/paired-web-client-host'
 import {
@@ -81,21 +87,8 @@ export function activeDispatchesByTab(state: AppState): {
   return dispatchCache
 }
 
-// A set means the live pane may belong to any of its named hosts. Approval for one cannot cover another.
-export type DispatchOwner = ExecutionHostId | Set<ExecutionHostId>
-
-export function mergeDispatchOwner(
-  current: DispatchOwner | undefined,
-  next: DispatchOwner
-): DispatchOwner {
-  if (!current || next === current) {
-    return next
-  }
-  return new Set([
-    ...(typeof current === 'string' ? [current] : current),
-    ...(typeof next === 'string' ? [next] : next)
-  ])
-}
+// Each named checkout needs its own stop consent. Unidentified workers stay a hard refusal.
+type DispatchOwner = { hosts: ReadonlySet<ExecutionHostId>; unresolved?: true }
 
 export function resolveDispatchOwner(
   state: AppState,
@@ -127,7 +120,7 @@ export function resolveDispatchOwner(
     }
   }
   if ([...possible].some((host) => !parseExecutionHostId(host))) {
-    return new Set(owners)
+    return { hosts: owners, unresolved: true }
   }
   if (paired && possible.delete(LOCAL_EXECUTION_HOST_ID)) {
     possible.add(server)
@@ -135,7 +128,8 @@ export function resolveDispatchOwner(
   if (connectionId) {
     const hook = getConnectionExecutionHostId(connectionId)
     if (local && !ptyHost && tabHost === undefined) {
-      return hook
+      possible.add(hook)
+      return { hosts: possible }
     }
     possible.add(hook)
   }
@@ -149,7 +143,7 @@ export function resolveDispatchOwner(
     if (!local && !possible.has(producer)) {
       return undefined
     }
-    return possible.size ? possible : new Set(owners)
+    return { hosts: possible.size ? possible : owners, unresolved: true }
   }
   if (ptyHost) {
     possible.add(ptyHost)
@@ -168,22 +162,27 @@ export function resolveDispatchOwner(
         }
       }
       if (local && ![...possible].some((host) => parseExecutionHostId(host)?.kind === 'ssh')) {
-        return possible.size ? possible : new Set(owners)
+        return { hosts: possible.size ? possible : owners, unresolved: true }
       }
     }
   }
-  // An SSH checkout behind a paired server carries both its physical and logical host.
-  if (possible.size === 2 && possible.has(producer) && producer !== LOCAL_EXECUTION_HOST_ID) {
-    const rows = selectWorktreesByRepo(state)
-    const owner = findIndexedWorktreeOwnerForHost(rows, worktreeId, producer)
-    const physical = owner?.hostId
-    if (
-      physical &&
-      parseExecutionHostId(physical)?.kind === 'ssh' &&
-      possible.has(physical) &&
-      findIndexedWorktreeOwnerForHost(rows, worktreeId, physical) === owner
-    ) {
-      return producer
+  // A detected-only refresh may stamp the paired owner before the visible catalog catches up.
+  if (producer !== LOCAL_EXECUTION_HOST_ID) {
+    const aliases = [
+      ...findIndexedWorktrees(selectWorktreesByRepo(state), worktreeId),
+      ...findIndexedDetectedWorktrees(selectDetectedWorktreesByRepo(state), worktreeId)
+    ]
+    for (const { hostId, runtimeOwnerEnvironmentId } of aliases) {
+      if (
+        hostId &&
+        parseExecutionHostId(hostId)?.kind === 'ssh' &&
+        runtimeOwnerEnvironmentId &&
+        toRuntimeExecutionHostId(runtimeOwnerEnvironmentId) === producer &&
+        (possible.has(producer) || possible.has(hostId))
+      ) {
+        possible.add(producer)
+        possible.add(hostId)
+      }
     }
   }
   const fromLocal =
@@ -192,5 +191,5 @@ export function resolveDispatchOwner(
   if (!possible.has(producer) && !fromLocal) {
     return undefined
   }
-  return possible.size === 1 ? possible.values().next().value : possible
+  return { hosts: possible }
 }

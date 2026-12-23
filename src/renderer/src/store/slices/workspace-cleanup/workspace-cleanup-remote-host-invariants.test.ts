@@ -175,13 +175,20 @@ describe('remote-host workspace cleanup invariants', () => {
         }
       }
     })
-    for (const candidate of [local, remote]) {
+    for (const [candidate, other] of [
+      [local, remote],
+      [remote, local]
+    ]) {
+      const approved: WorkspaceCleanupCandidate = { ...candidate, blockers: ['live-agent'] }
       expect(() =>
-        assertWorkspaceCleanupAgentStopApproved(store.getState(), candidate, {
-          ...candidate,
-          blockers: ['live-agent']
-        })
+        assertWorkspaceCleanupAgentStopApproved(store.getState(), candidate, undefined)
       ).toThrow()
+      expect(() =>
+        assertWorkspaceCleanupAgentStopApproved(store.getState(), other, approved)
+      ).toThrow()
+      expect(() =>
+        assertWorkspaceCleanupAgentStopApproved(store.getState(), candidate, approved)
+      ).not.toThrow()
     }
     expect(() =>
       assertWorkspaceCleanupAgentStopApproved(store.getState(), makeCandidate(SSH), undefined)
