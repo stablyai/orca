@@ -100,7 +100,7 @@ export class RemoteRuntimeSharedControlConnection {
     return this.requests.subscribe<TResult>(method, params, timeoutMs, callbacks, signal, stream)
   }
   close(error?: Error): void {
-    releaseControlOneLink(this)
+    releaseControlOneLink(this, this.options)
     this.intentionallyClosed = true
     this.opening = null
     this.retryEpoch += 1

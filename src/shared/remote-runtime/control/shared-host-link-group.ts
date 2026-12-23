@@ -101,7 +101,14 @@ export class LinkGroup {
   }
 
   noteOpeningFailed(member: LinkMember): void {
-    this.idle.add(member)
+    if (member.args.reopen) {
+      this.idle.add(member)
+    }
+  }
+
+  /** Its connection closed for good: nothing is left to reopen. */
+  noteClosedForGood(member: LinkMember): void {
+    this.idle.delete(member)
   }
 
   /** The link takes lanes: a share waiting out its own retry can ride it now, for no dial. */

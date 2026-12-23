@@ -4,6 +4,7 @@ import '../../../../shared/remote-runtime/host-store/environment-store-worker-te
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import nacl from 'tweetnacl'
 import type * as RelayPlatformModule from '../../../../shared/remote-runtime/relay/client/node/node-relay-client-platform'
+import { LinkGroup } from '../../../../shared/remote-runtime/control/shared-host-link-group'
 import type { RelayClientPlatform } from '../../../../shared/remote-runtime/relay/client/relay-client-platform'
 import type { SharedHostLinkEntry } from '../../../../shared/remote-runtime/relay/client/shared-host-relay-link'
 import { setSharedHosts } from '../../../../shared/remote-runtime/pairing/shared-host-keys'
@@ -26,6 +27,8 @@ vi.mock(
   }
 )
 
+const { sharedHostFull } =
+  await import('../../../ipc/runtime-environments/connections/runtime-environment-relay-link')
 const { sharedBotHostLink } = await import('../../../bots/shared-with-me/shared-bot-host-link')
 
 withTeamSharingOn()
@@ -105,7 +108,8 @@ it(
     host.cellState.capacity = 0
     const before = host.dials.length
     host.cell.cut()
-    await vi.waitFor(() => expect(host.dials.length).toBe(before + 1), 3_000)
+    // Heard by the shares, not only sent by the cell.
+    await vi.waitFor(() => expect(sharedHostFull(ids[1]!).heldMs).toBeGreaterThan(0), 3_000)
     await vi.waitFor(() => expect(states()).toEqual(Array(4).fill('offline')))
 
     markRuntimeEnvironmentManuallyDisconnected(ids[0]!)
@@ -118,6 +122,12 @@ it(
     await vi.waitFor(() => expect(states()).toEqual(['offline', 'live', 'live', 'live']), 2_000)
     expect(host.dials.slice(before).map(({ code }) => code)).toEqual([4429, null])
     expect(host.openLinks()).toBe(1)
+
+    const forgets = vi.spyOn(LinkGroup.prototype, 'noteClosedForGood')
+    links[0]!.close()
+    expect(forgets.mock.calls.map(([{ args }]) => args.connection.pairedDeviceId)).toEqual([
+      host.shares[0]!.deviceId
+    ])
   },
   // A real host and cell: a few dials over loopback.
   30_000

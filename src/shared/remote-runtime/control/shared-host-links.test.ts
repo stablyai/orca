@@ -96,7 +96,7 @@ function computerWithShares(names: readonly string[], on = true, invited: readon
         onAnswer: () => {},
         onClosed: (_error, _reason, close) => void closed.push(`${share} ${close?.code}`)
       })
-    return { memory, open }
+    return { memory, open, leave: member.leave }
   })
   return { clock, dials, shares, closed, reopened }
 }
@@ -155,6 +155,16 @@ describe('the shares of one computer', () => {
     dials[1]!.letIn()
     await vi.waitFor(() => expect(reopened).toEqual(['b']))
     expect(dials).toHaveLength(2)
+  })
+
+  it('forgets one whose connection closed for good while it waited', async () => {
+    const { dials, shares, reopened } = computerWithShares(['a', 'b', 'gone'])
+    shares.forEach((share) => share.open())
+    dials[0]!.end(new RelayOuterError(4404, true))
+    shares[2]!.leave()
+    shares[0]!.open()
+    dials[1]!.letIn()
+    await vi.waitFor(() => expect(reopened).toEqual(['b']))
   })
 
   it('a refused invite holds back only its own share: the next one dials', () => {

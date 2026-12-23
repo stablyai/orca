@@ -16,6 +16,8 @@ export type SharedHostLinkMember = {
   ) => AuthenticatedRuntimeChannelOpener
   /** The wait on a full host that this share's dials keep: one for all that would dial together. */
   full: () => RelayHostFullBackoff
+  /** Its connection closed and won't open again. */
+  leave: () => void
 }
 
 /**
@@ -39,7 +41,8 @@ export class SharedHostLinks {
     return {
       opener: (own, clientCapabilities) => (events) =>
         new LinkOpening(member, own, clientCapabilities, events).start(),
-      full: () => member.full()
+      full: () => member.full(),
+      leave: () => group.noteClosedForGood(member)
     }
   }
 }

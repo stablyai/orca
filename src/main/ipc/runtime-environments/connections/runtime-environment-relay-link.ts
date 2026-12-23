@@ -27,6 +27,7 @@ import {
   SharedHostLinks,
   type SharedHostLinkMember
 } from '../../../../shared/remote-runtime/control/shared-host-links'
+import { isRuntimeEnvironmentManuallyDisconnected } from '../connectivity/runtime-environment-manual-disconnect'
 import { sharedHostOneLinkOn } from '../../../bots/team-share/shared-host-one-link-switch'
 import { pairedRuntimeConnectionIdentity } from '../../../../shared/remote-runtime/pairing/paired-runtime-connection'
 
@@ -153,12 +154,18 @@ export function controlLinkOptions(
   connection: PairedRuntimeConnection,
   // Tests reach a stand-in cell; the app dials the real one.
   platform = NODE_RELAY_CLIENT_PLATFORM,
-  reopen?: () => void
+  // Ends the connection's wait for its next retry.
+  retryNow?: () => void
 ): Pick<
   RemoteRuntimeSharedControlConnectionOptions,
-  'binaryChannels' | 'openChannel' | 'retryNotBeforeMs'
+  'binaryChannels' | 'openChannel' | 'retryNotBeforeMs' | 'onClosedForGood'
 > {
   const relay = sharedHostKey(environmentId)?.relay
+  const reopen = (): void => {
+    if (!isRuntimeEnvironmentManuallyDisconnected(environmentId)) {
+      retryNow?.()
+    }
+  }
   const { memory, member } = relayDialing(connection, relay, platform, sharedHostLinks, reopen)
   const openChannel = relayControlChannelOpener(
     connection,
@@ -176,7 +183,8 @@ export function controlLinkOptions(
     return {
       binaryChannels: true,
       openChannel,
-      retryNotBeforeMs: () => memory.hostFull.remainingMs()
+      retryNotBeforeMs: () => memory.hostFull.remainingMs(),
+      onClosedForGood: member?.leave
     }
   }
   return { binaryChannels: remoteRuntimeOneLinkAllowed(environmentId, connection) }
