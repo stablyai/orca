@@ -199,6 +199,11 @@ const FILES_REPAIR_SQL =
     `sessions.agent = 'antigravity'`,
     '*agy-sessions*'
   ) +
+  sessionFilesRepairSql(
+    'antigravity_fallback_slot_task_folder_cwd_files_version',
+    `sessions.agent = 'antigravity'`,
+    '*[/\\].gemini[/\\]sessions[/\\]*'
+  ) +
   sessionFilesRepairSql('orca_journal_task_folder_cwd_files_version', '1 = 1', '*#orca-journal:*')
 
 export function openSessionSearchDatabase(path: string): SyncDatabase {
