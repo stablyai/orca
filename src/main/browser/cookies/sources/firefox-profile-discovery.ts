@@ -192,7 +192,7 @@ export async function discoverFirefoxProfilesWithFs(
       }
       if (rootForChildren) {
         const realChild = join(rootForChildren, dir)
-        resolved.set(scanned, realChild)
+        resolved.set(scanned, spelling(realChild))
         byPath.set(isWin32 ? realChild.toLowerCase() : realChild, scanned)
       }
       const baseLower = dir.toLowerCase()
@@ -212,16 +212,9 @@ export async function discoverFirefoxProfilesWithFs(
         return { profile, stat: null, realFolder: profile.folder }
       }
       const realFolder = await fsApi.realpath(profile.folder)
-      // Prefer the verified folder's own name, then the first named alias in INI order.
-      const registered =
+      const label =
         names.get(spelling(profile.folder)) ??
         (realFolder ? names.get(spelling(realFolder)) : undefined)
-      const label =
-        registered &&
-        realFolder &&
-        firefoxProfileFolderKey(profile.folder) === firefoxProfileFolderKey(realFolder)
-          ? { name: registered.name, rank: -1 }
-          : registered
       return { profile, stat, realFolder, label }
     }
   )
@@ -242,8 +235,14 @@ export async function discoverFirefoxProfilesWithFs(
       continue
     }
     const entryInode = inodeKey(entry.stat)
-    const realFolder =
-      entry.realFolder ?? (entryInode && canonical.get(entryInode)) ?? entry.profile.folder
+    const verified = entry.realFolder ?? (entryInode && canonical.get(entryInode))
+    const realFolder = verified ?? entry.profile.folder
+    // A matching inode can recover the real path even when this registration could not resolve it.
+    const target = spelling(realFolder)
+    const registered = names.get(target)
+    if (verified && registered && spelling(entry.profile.folder) === target) {
+      entry.label = { name: registered.name, rank: -1 }
+    }
     const realKey = firefoxProfileFolderKey(realFolder)
     const existing =
       (entryInode && byInode.get(entryInode)) ??
@@ -252,7 +251,7 @@ export async function discoverFirefoxProfilesWithFs(
     if (existing) {
       // Windows can enable case-sensitive directories. A folded spelling alone cannot prove identity.
       const samePath =
-        !isWin32 || existing.folder === realFolder || resolved.get(existing) === realFolder
+        !isWin32 || spelling(existing.folder) === target || resolved.get(existing) === target
       if (!samePath && entryInode && !byInode.has(entryInode)) {
         await indexInode(existing)
       }
@@ -274,7 +273,6 @@ export async function discoverFirefoxProfilesWithFs(
     ) {
       if (
         entry.label &&
-        !(direct.label && spelling(direct.profile.folder) === spelling(realFolder)) &&
         entry.label.rank < (direct.label?.rank ?? Infinity) &&
         direct.stat &&
         (direct.realFolder === realFolder || (entryInode && inodeKey(direct.stat) === entryInode))
@@ -308,7 +306,7 @@ export async function discoverFirefoxProfilesWithFs(
     const { folder } = entry.profile
     const added = { name: basename(folder), directory: id, folder }
     applyName(added, entry.label)
-    resolved.set(added, realFolder)
+    resolved.set(added, spelling(realFolder))
     if (!byPath.has(realKey)) {
       byPath.set(realKey, added)
     }
