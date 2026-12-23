@@ -66,7 +66,11 @@ export class AcpSteerCancel<TSend> {
       this.writeCancel(send)
     } else if (!this.activeOutsidePrompt) {
       this.armSteerTimeout(stillWaiting)
-      if (this.cancelWrite === 'failed' || (retry && this.cancelWrite === null)) {
+      const steerAfterStop = reason === 'steer' && this.reason === 'stop'
+      if (
+        this.cancelWrite === 'failed' ||
+        (this.cancelWrite === null && (retry || steerAfterStop))
+      ) {
         this.writeCancel(send)
       }
     }

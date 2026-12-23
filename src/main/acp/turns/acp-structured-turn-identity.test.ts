@@ -8,7 +8,8 @@ it.each([
   'stale journal',
   'adopted command',
   'retry after cancel write',
-  'retry after rejected write'
+  'retry after rejected write',
+  'steer after sent write'
 ] as const)('targets the provider turn: %s', async (scenario) => {
   let blocked = false
   const lane = new AcpStructuredLane({
@@ -54,11 +55,13 @@ it.each([
       return
     }
     turns.dispatch({ clientMessageId: 'first', requestedAt: 1, prompt: [] }, 'cancel')
-    if (scenario === 'retry after rejected write') {
+    if (scenario === 'retry after rejected write' || scenario === 'steer after sent write') {
       vi.useFakeTimers()
-      cancel.mockImplementationOnce(async () => {
-        throw new Error('Outbound queue full')
-      })
+      if (scenario === 'retry after rejected write') {
+        cancel.mockRejectedValueOnce(new Error('Outbound queue full'))
+      } else {
+        cancel.mockResolvedValueOnce(undefined)
+      }
       expect(turns.interruptActiveTurn('p:agy-session:prompt%3Afirst')).toBe(true)
       await vi.advanceTimersByTimeAsync(0)
       turns.dispatch({ clientMessageId: 'next', requestedAt: 2, prompt: [] }, 'cancel')
