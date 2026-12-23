@@ -1,10 +1,12 @@
 // @vitest-environment happy-dom
-import { renderHook, act } from '@testing-library/react'
+import { renderHook, act, render } from '@testing-library/react'
+import { createElement } from 'react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type * as BotHosts from '@/lib/bot-hosts'
 import type { BotToolSignInStatus } from '../../../../shared/bot-tool-sign-in'
 import { BOTS_TOOLS_OWNED_SIGN_IN_RUNTIME_CAPABILITY } from '../../../../shared/bot-runtime-capabilities'
 import { connectBotTool, resetBotToolSignInsForTest } from './bot-tools-client'
+import { NativeChatToolAddedCard } from '../native-chat/NativeChatToolAddedCard'
 import { useBotTools } from './bot-tool-checks'
 import { changed } from './bot-tools-revision'
 import { holdHostSignIn } from './bot-tool-host-sign-in'
@@ -22,11 +24,16 @@ vi.mock('@/lib/bot-hosts', async (importOriginal) => {
   const actual = await importOriginal<typeof BotHosts>()
   return { ...actual, callBotRpc: rpc }
 })
-vi.mock('@/lib/bot-catalog', () => ({ useBots: () => [], readHostBots: () => [] }))
+vi.mock('@/lib/bot-catalog', () => ({
+  useBots: () => [],
+  readHostBots: () => [],
+  useCardBot: () => ({ bot: null, ref: localBot })
+}))
 vi.mock('@/lib/bot-host-status', () => ({ readBotHostStatus: readStatus }))
 vi.mock('@/lib/connector-page-browser-open', () => ({ openConnectorPageIn }))
 vi.mock('@/i18n/use-translate', () => ({
-  useTranslate: () => (_key: string, fallback: string) => fallback
+  useTranslate: () => (_key: string, fallback: string) => fallback,
+  useIntlLocale: () => 'en-US'
 }))
 
 const localBot = { id: 'bot-local', hostId: 'local' } as const
@@ -537,4 +544,30 @@ it('stays on finishing until the current list shows the sign-in, whatever a repl
   await act(async () => lists.at(-1)!.resolve(listed({ state: 'signed-in', limited: false })))
   expect(faces.at(-1)).toBe('signed-in')
   expect(faces).not.toContain('needs-sign-in')
+})
+
+it('stops finishing in the chat card when the list can’t be read after the sign-in', async () => {
+  const tool = { name: 'notes', detail: 'https://notes.example', remote: true }
+  const added = {
+    addedAt: 1,
+    botId: localBot.id,
+    tool: { ...tool, signIn: { state: 'signed-out' as const } }
+  }
+  const ended = Promise.withResolvers<unknown>()
+  let read = Promise.withResolvers<never>()
+  rpc.mockImplementation((_bot, method) =>
+    method === 'bots.tools.list'
+      ? read.promise
+      : method === 'bots.tools.signIn.wait'
+        ? ended.promise
+        : Promise.resolve(waitingView())
+  )
+  const card = render(createElement(NativeChatToolAddedCard, { added, timestamp: null })).container
+  await act(async () => void (await connectBotTool(localBot, 'notes', true, 'regular')))
+  await act(async () => read.reject(new Error('offline')))
+  read = Promise.withResolvers<never>()
+  await act(async () => ended.resolve({ ...waitingView(), state: 'done' }))
+  expect(card.textContent).toContain('Finishing')
+  await act(async () => read.reject(new Error('offline')))
+  expect(card.textContent).not.toContain('Finishing')
 })

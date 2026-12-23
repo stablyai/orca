@@ -114,7 +114,9 @@ export function botToolSignInBrowserChoices(
 export function useBotToolSignInAction(
   bot: BotRef & { agent?: BotAgent },
   tool: BotOwnTool,
-  problem: BotToolProblem | undefined
+  problem: BotToolProblem | undefined,
+  /** The list could not be read, so nothing is on its way to replace `tool`. */
+  listFailed = false
 ): BotToolSignInAction {
   const t = useTranslate()
   const { active: started, outcome, failure, hostName } = useBotToolSignIn(bot, tool.name)
@@ -123,7 +125,7 @@ export function useBotToolSignInAction(
   if (started && signingIn !== tool) {
     setSigningIn(tool)
   }
-  const awaitsList = !started && outcome === 'done' && signingIn === tool
+  const awaitsList = !listFailed && !started && outcome === 'done' && signingIn === tool
   // Kept with the chat tab when shown in a chat: a card released mid-connect returns still connecting.
   const [busy, setBusy] = useNativeChatViewGuard(`bot-tool-sign-in:${bot.id}:${tool.name}`, false)
   const host = useBotToolHostSignIn(bot, tool.name)
