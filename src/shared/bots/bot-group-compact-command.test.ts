@@ -36,6 +36,7 @@ it.each([
 })
 
 it.each([
+  '    /compact',
   'Please run /compact when you can',
   '@Scout what does /compact do?',
   '`/compact`',

@@ -2,10 +2,13 @@ import { describe, expect, it } from 'vitest'
 import { formatNativeChatFileReference } from '../native-chat/input/composer/agent-image-paste'
 import {
   botGroupAudience,
+  botGroupDraftAudience,
   botGroupQuotedReplyDraft,
   botGroupReplyDraft,
   botGroupReplyMentions
 } from './bot-group-mentions'
+import { BotGroupSend } from './bot-group-command-schemas'
+import { botGroupPostReach } from './bot-group-post-reach'
 import { BotFailureError } from './bot-failure-copy'
 import type { BotGroup } from './bot-group-schema'
 
@@ -107,6 +110,23 @@ it('keeps a header reply addressed to the shorter name without losing extra ment
   const extra = botGroupReplyDraft('bot-alice', 'ask @Code Review', group, roster)
   expect(extra).toBe('@Code, ask @Code Review')
   expect(botGroupAudience(extra, group, roster)).toEqual(['bot-alice', 'bot-bob'])
+})
+
+it.each([
+  '    @everyone\n@Bob check',
+  'Example:\n\n    @everyone here\n    @Alice too\n\n@Bob check',
+  'Example:\r\n\r\n\t@everyone\r\n@Bob check',
+  '- Review\n\n    @Bob check\n\n      @everyone'
+])('ignores indented code in the draft and sent audience: %s', (text) => {
+  const room = { ...group, replyMode: { kind: 'all' as const } }
+  const sent = BotGroupSend.parse({
+    groupId: 'room',
+    revision: 1,
+    messageId: '00000000-0000-4000-8000-000000000001',
+    text
+  })
+  expect(botGroupPostReach(sent.text, 0, room, bots).audience).toEqual(['bot-bob'])
+  expect(botGroupDraftAudience(text, room, bots)).toEqual({ ids: ['bot-bob'], addressed: true })
 })
 
 describe('botGroupQuotedReplyDraft', () => {
