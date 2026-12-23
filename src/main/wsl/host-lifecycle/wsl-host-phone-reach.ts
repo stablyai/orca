@@ -18,6 +18,7 @@ import type { WslHostStatus } from '../../../shared/remote-runtime/wsl-hosts/wsl
 export type PhoneWake = 'never' | 'status' | 'call'
 // Longer than the 5 min idle timeout, so a phone's status probes cannot keep a host awake.
 const PHONE_STATUS_WAKE_INTERVAL_MS = 15 * 60_000
+const PHONE_RECONNECT_COOLDOWN_MS = 30_000
 
 // Opened by a client on its own to follow a host, never because a person asked: like no method
 // at all, they never wake an idle-stopped host (E9). A person's next call does. A client reopens
@@ -75,8 +76,44 @@ export function wslHostPhoneRefusal(
   )
 }
 
-type GateStatus = Pick<WslHostStatus, 'environmentId' | 'state'>
-type GateRecord = Pick<WslHostDeploymentRecord, 'distro' | 'environmentId' | 'pendingStop'>
+type GateStatus = Pick<WslHostStatus, 'environmentId' | 'state' | 'deferredUpdate'>
+type GateRecord = Pick<
+  WslHostDeploymentRecord,
+  'distro' | 'environmentId' | 'pendingStop' | 'connectOnLaunch'
+>
+
+/** Reattaches a missing bridge only for an already-running, opted-in host (E9). */
+export function createWslHostRelayReconnector(deps: {
+  connector: Pick<WslHostConnector, 'get' | 'reachability'>
+  statuses: () => readonly GateStatus[]
+  records: () => readonly GateRecord[] | Promise<readonly GateRecord[]>
+  ensureForRuntimeCall: (environmentId: string) => Promise<void>
+}): (environmentId: string) => Promise<WslHostReachability | 'skipped'> {
+  return async (environmentId) => {
+    const status = deps.statuses().find((entry) => entry.environmentId === environmentId)
+    if (status?.deferredUpdate || isWslHostIdleStopped(environmentId)) {
+      return 'skipped'
+    }
+    const record = (await deps.records()).find((entry) => entry.environmentId === environmentId)
+    if (!record || record.pendingStop || record.connectOnLaunch === false) {
+      return 'skipped'
+    }
+    const reach = await deps.connector.reachability(record.distro, environmentId)
+    if (reach === 'stopped') {
+      // Delegate stopped checks so WslHostService parks and watches for the next running edge.
+      await deps.ensureForRuntimeCall(environmentId).catch(() => {})
+      return 'stopped'
+    }
+    if (reach === 'available') {
+      return 'available'
+    }
+    if (reach !== 'unreachable') {
+      return 'skipped'
+    }
+    await deps.ensureForRuntimeCall(environmentId)
+    return deps.connector.get(record.distro) ? 'available' : 'unavailable'
+  }
+}
 
 /** What a paired phone may reach through this desktop: a host that already runs, never a start. */
 export class WslHostPhoneGate {
@@ -84,6 +121,8 @@ export class WslHostPhoneGate {
   // yet). It holds only while that status is still the host's current one.
   private readonly confirmedStops = new Map<string, GateStatus | undefined>()
   private readonly statusWakes = new Map<string, number>()
+  private readonly reconnectCooldowns = new Map<string, number>()
+  private readonly inFlightReconnects = new Map<string, Promise<WslHostReachability | 'skipped'>>()
 
   constructor(
     private readonly host: {
@@ -94,8 +133,15 @@ export class WslHostPhoneGate {
       hasServerFiles: () => boolean
       /** Wakes the host if Orca stopped it idle; false when it did not. */
       wakeIdleStopped?: (environmentId: string) => Promise<boolean>
+      /** Cooldown-gated no-boot reconnect when no bridge exists in this process. */
+      reconnectIfRunning?: (environmentId: string) => Promise<WslHostReachability | 'skipped'>
+      now?: () => number
     }
   ) {}
+
+  private now(): number {
+    return this.host.now?.() ?? Date.now()
+  }
 
   /** A paired phone's call: serve a host that already runs, never start its distro for it. */
   async requireRunningWithoutStart(
@@ -132,7 +178,22 @@ export class WslHostPhoneGate {
     const reachability: WslHostReachability = await focusReachability(this.host.connector, record)
     if (reachability === 'available') {
       this.confirmedStops.delete(environmentId)
+      this.reconnectCooldowns.delete(environmentId)
       return
+    }
+    let reconnectStopped = false
+    if (
+      reachability === 'unreachable' &&
+      !this.host.connector.get(record.distro) &&
+      this.mayReconnectRunning(environmentId, record, before, wake)
+    ) {
+      const outcome = await this.reconnectRunning(environmentId)
+      if (outcome === 'available') {
+        this.confirmedStops.delete(environmentId)
+        this.reconnectCooldowns.delete(environmentId)
+        return
+      }
+      reconnectStopped = outcome === 'stopped'
     }
     const current = this.statusOf(environmentId)
     // Why: a read can be shared with one begun before a ready status, so it never outranks ready.
@@ -140,12 +201,61 @@ export class WslHostPhoneGate {
       this.confirmedStops.set(environmentId, before)
     }
     // The record was read above; only the status can have moved during the read.
-    const reach = wslHostPhoneReach({
-      mayRun: true,
-      state: current?.state,
-      confirmedStopped: this.isConfirmedStop(environmentId, current)
-    })
+    const reach = reconnectStopped
+      ? 'stopped'
+      : wslHostPhoneReach({
+          mayRun: true,
+          state: current?.state,
+          confirmedStopped: this.isConfirmedStop(environmentId, current)
+        })
     throw wslHostPhoneRefusal(reach, record.distro, audience)
+  }
+
+  private mayReconnectRunning(
+    environmentId: string,
+    record: GateRecord,
+    before: GateStatus | undefined,
+    wake: PhoneWake
+  ): boolean {
+    if (
+      !this.host.reconnectIfRunning ||
+      wake === 'never' ||
+      record.connectOnLaunch === false ||
+      before?.deferredUpdate ||
+      this.isConfirmedStop(environmentId, before)
+    ) {
+      return false
+    }
+    if (this.inFlightReconnects.has(environmentId)) {
+      return true
+    }
+    const last = this.reconnectCooldowns.get(environmentId)
+    return last === undefined || this.now() - last >= PHONE_RECONNECT_COOLDOWN_MS
+  }
+
+  private reconnectRunning(environmentId: string): Promise<WslHostReachability | 'skipped'> {
+    const existing = this.inFlightReconnects.get(environmentId)
+    if (existing) {
+      return existing
+    }
+    const attempt = Promise.resolve()
+      .then(() => this.host.reconnectIfRunning!(environmentId))
+      .catch((): WslHostReachability =>
+        this.statusOf(environmentId)?.state === 'distro-stopped' ? 'stopped' : 'unavailable'
+      )
+      .then((outcome) => {
+        if (outcome !== 'available' && outcome !== 'skipped') {
+          this.reconnectCooldowns.set(environmentId, this.now())
+        }
+        return outcome
+      })
+      .finally(() => {
+        if (this.inFlightReconnects.get(environmentId) === attempt) {
+          this.inFlightReconnects.delete(environmentId)
+        }
+      })
+    this.inFlightReconnects.set(environmentId, attempt)
+    return attempt
   }
 
   /** A phone opening a screen reads status first, but status also backs its reconnect probes:
@@ -185,6 +295,13 @@ export class WslHostPhoneGate {
       if (!reaches.has(environmentId)) {
         // Removed: its confirmation goes with it.
         this.confirmedStops.delete(environmentId)
+      }
+    }
+    if (records.length > 0) {
+      for (const environmentId of this.reconnectCooldowns.keys()) {
+        if (!reaches.has(environmentId)) {
+          this.reconnectCooldowns.delete(environmentId)
+        }
       }
     }
     return reaches

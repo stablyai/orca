@@ -200,6 +200,10 @@ export function createWslHostConnector(options: {
       const ownConnect = Boolean(
         options.intent || options.freshPairing || options.requireVerifiedIdentity
       )
+      if (pending && pending.intent && !ownConnect && noBoot && options.background) {
+        // Keep an active Update/Force connect's liveness generation and recheck intact.
+        return pending.promise
+      }
       if (pending && !pending.intent && !ownConnect && (noBoot || !pending.noBoot)) {
         // While the pending connect waits out an idle-stopped orcad's exit, `get` still names the
         // fenced server and no bridge connect runs yet: share that connect's replacement.

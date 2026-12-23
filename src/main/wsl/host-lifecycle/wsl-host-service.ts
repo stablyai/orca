@@ -192,13 +192,11 @@ export class WslHostService {
     if (!record) {
       throw new Error('This server is not a WSL host.')
     }
-    const port = {
-      deps: this.deps,
-      connector: this.wsl,
-      removing: this.removing,
-      parked: this.parked
-    }
-    await connectWslHostForUser(port, record, { ...options, withdrawPendingRemoval })
+    await connectWslHostForUser(
+      { deps: this.deps, connector: this.wsl, removing: this.removing, parked: this.parked },
+      record,
+      { ...options, withdrawPendingRemoval }
+    )
   }
 
   /** A runtime call (a poll, a fetch) never boots a distro (E9); see ensureWslHostForRuntimeCall. */
@@ -206,7 +204,8 @@ export class WslHostService {
     environmentId: string,
     isVisible: () => boolean = () => this.visible.has(environmentId),
     wake = false,
-    background = false
+    background = false,
+    requireInstalled = false
   ): Promise<void> {
     const record = await this.recordForEnvironment(environmentId)
     await ensureWslHostForRuntimeCall(environmentId, {
@@ -223,9 +222,13 @@ export class WslHostService {
         this.setStatus(record, { state: 'distro-stopped', terminals: 'exited', recovering: false }),
       publishReady: (record, connection) =>
         this.setStatus(record, { state: 'ready', census: null }, connection),
-      retry: () => this.ensureForRuntimeCall(environmentId),
+      retry: () =>
+        this.ensureForRuntimeCall(environmentId, undefined, false, false, requireInstalled),
       wake,
-      background
+      background,
+      requireInstalled,
+      deferredUpdate: () => Boolean(this.board.get(environmentId)?.deferredUpdate),
+      latestRecord: () => this.recordForEnvironment(environmentId)
     })
   }
 
@@ -257,12 +260,8 @@ export class WslHostService {
 
   /** A host whose Remove is pending is never woken, by focus or by a due automation. */
   private mayWake(record: WslHostDeploymentRecord): boolean {
-    return (
-      !record.pendingStop &&
-      Boolean(this.connector) &&
-      this.canRun() &&
-      !this.removing.has(record.environmentId)
-    )
+    const id = record.environmentId
+    return !record.pendingStop && Boolean(this.connector) && this.canRun() && !this.removing.has(id)
   }
 
   /** Whether the host's server answers through this process now; never starts a stopped distro. */
@@ -325,7 +324,7 @@ export class WslHostService {
       await connectWslHostsAtLaunch({
         deps: this.deps,
         connector: this.connector,
-        records: () => this.records(),
+        records: () => readWslHostRecordsQuietly(this.deps.userDataPath(), { rethrow: true }),
         mayWake: (record) => this.mayWake(record),
         status: (environmentId) => this.board.get(environmentId),
         publish: (record, status, connection) => this.setStatus(record, status, connection),

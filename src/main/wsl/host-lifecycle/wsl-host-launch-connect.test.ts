@@ -1,6 +1,6 @@
 // @orca-isolated-worker -- vi.mock replaces the environment store the launch module imports.
 // #49559: launch connects opted-in WSL hosts whose distro already runs, and never boots one.
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { WslHostDeploymentRecord } from '../../../shared/remote-runtime/host-store/wsl-host-deployment-store'
 import type { WslHostStatus } from '../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
 import type { WslOrcadConnectionStatus } from '../orcad/wsl-orcad-connection-status'
@@ -11,8 +11,13 @@ import { connectWslHostsAtLaunch, type WslHostLaunchPort } from './wsl-host-laun
 import { noteWslHostIdleStop, withWslHostIdleStop } from './wsl-host-idle-stop'
 import {
   WslDistroNotRunningError,
+  WslOrcadConnectionSupersededError,
+  WslOrcadLaunchDeferredError,
   WslOrcadNotInstalledError
 } from '../orcad/wsl-orcad-connection-errors'
+import { OrcadHostUnsupportedError } from '../../orcad/diagnostics/orcad-host-unavailable'
+import { OrcadLaunchBlockedError } from '../../managed-server/activation/orcad-launch-blocked'
+import { OrcadManagedIdentityError } from '../../managed-server/lifecycle/orcad-managed-tunnel-identity'
 
 const resolveEnvironment = vi.hoisted(() => vi.fn())
 vi.mock('../../../shared/remote-runtime/host-store/runtime-environment-store', () => ({
@@ -45,7 +50,11 @@ type Harness = {
   published: WslOrcadConnectionStatus[]
   statuses: Map<string, WslHostStatus>
   /** Another path (a focus, the user's Connect, liveness) publishing this host's status. */
-  setState: (environmentId: string, state: WslHostStatus['state']) => void
+  setState: (
+    environmentId: string,
+    state: WslHostStatus['state'],
+    deferredUpdate?: WslHostStatus['deferredUpdate']
+  ) => void
 }
 
 // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the launch only checks it exists
@@ -69,9 +78,19 @@ function harness(
   const statuses = new Map<string, WslHostStatus>()
   const bridges = new Set<string>()
   const listeners = new Set<() => void>()
-  const setState = (environmentId: string, state: WslHostStatus['state']): void => {
+  const setState = (
+    environmentId: string,
+    state: WslHostStatus['state'],
+    deferredUpdate?: WslHostStatus['deferredUpdate']
+  ): void => {
     const distro = records.find((entry) => entry.environmentId === environmentId)?.distro ?? ''
-    statuses.set(environmentId, { environmentId, distro, state, detail: null })
+    statuses.set(environmentId, {
+      environmentId,
+      distro,
+      state,
+      detail: null,
+      ...(deferredUpdate ? { deferredUpdate } : {})
+    })
     listeners.forEach((listener) => listener())
   }
   const deps = {
@@ -126,6 +145,10 @@ const KEY = `wsl-host-launch:${ID}`
 
 const RUNNING: WslRunningDistrosRead = { status: 'confirmed', distros: [UBUNTU] }
 const STOPPED: WslRunningDistrosRead = { status: 'confirmed', distros: [] }
+
+afterEach(() => {
+  vi.useRealTimers()
+})
 
 beforeEach(() => {
   resolveEnvironment.mockReset()
@@ -298,5 +321,365 @@ describe('connecting WSL hosts at launch', () => {
     await connectWslHostsAtLaunch(h.port)
     expect(h.published).toEqual([{ state: 'connecting' }, { state: 'closed' }])
     expect(h.deferred.size).toBe(0)
+  })
+
+  it('retries a transient launch error after backoff while the distro stays running', async () => {
+    vi.useFakeTimers()
+    let calls = 0
+    const h = harness([record()], RUNNING, {
+      connect: async (_distro, self) => {
+        calls += 1
+        if (calls === 1) {
+          self.setState(ID, 'failed')
+          throw new Error('EADDRINUSE')
+        }
+      }
+    })
+    await connectWslHostsAtLaunch(h.port)
+    expect(calls).toBe(1)
+    expect(h.statuses.get(ID)?.state).toBe('failed')
+
+    await vi.advanceTimersByTimeAsync(2_000)
+    expect(calls).toBe(2)
+    expect(h.statuses.get(ID)?.state).toBe('ready')
+  })
+
+  it('retries a quiet transient launch error after resetting the spinner to closed', async () => {
+    vi.useFakeTimers()
+    let calls = 0
+    const h = harness([record()], RUNNING, {
+      connect: async () => {
+        calls += 1
+        if (calls === 1) {
+          throw new Error('transient quiet failure')
+        }
+      }
+    })
+    await connectWslHostsAtLaunch(h.port)
+    expect(calls).toBe(1)
+    expect(h.statuses.get(ID)?.state).toBe('closed')
+
+    await vi.advanceTimersByTimeAsync(2_000)
+    expect(calls).toBe(2)
+    expect(h.statuses.get(ID)?.state).toBe('ready')
+  })
+
+  it('retries when distro registry identity is temporarily unreadable, but skips a mismatch', async () => {
+    vi.useFakeTimers()
+    const distroId = '00000000-0000-0000-0000-000000000001'
+    let reads = 0
+    const h = harness([record({ distroId })], RUNNING, {
+      readDistroId: async () => (++reads === 1 ? null : distroId)
+    })
+    await connectWslHostsAtLaunch(h.port)
+    expect(h.connects).toHaveLength(0)
+
+    await vi.advanceTimersByTimeAsync(2_000)
+    expect(h.connects).toEqual([{ distro: UBUNTU, options: NO_BOOT }])
+    expect(h.statuses.get(ID)?.state).toBe('ready')
+  })
+
+  it('stops retrying and defers if the distro stops before the retry timer fires', async () => {
+    vi.useFakeTimers()
+    let readResult: WslRunningDistrosRead = RUNNING
+    const h = harness([record()], RUNNING, {
+      connect: async () => {
+        readResult = STOPPED
+        throw new Error('transient restart error')
+      }
+    })
+    h.port.deps.readRunningDistros = async () => readResult
+    await connectWslHostsAtLaunch(h.port)
+    expect(h.connects).toHaveLength(1)
+
+    await vi.advanceTimersByTimeAsync(2_000)
+    expect(h.connects).toHaveLength(1)
+    expect(h.statuses.get(ID)?.state).toBe('distro-stopped')
+    expect(h.deferred.has(KEY)).toBe(true)
+  })
+
+  it('does not retry permanent launch errors or after ready arrives from another path', async () => {
+    vi.useFakeTimers()
+    const deferredLaunch = new WslOrcadLaunchDeferredError({
+      outcome: 'deferred',
+      distro: 'Ubuntu',
+      reason: 'live terminals',
+      code: 'deferred',
+      candidateVersion: '2',
+      forceable: true
+    })
+    const permanentBlockedDeferred = new WslOrcadLaunchDeferredError({
+      outcome: 'deferred',
+      distro: 'Ubuntu',
+      reason: 'blocked',
+      code: 'S2:blocked',
+      candidateVersion: '2',
+      forceable: false,
+      launchBlocked: new OrcadLaunchBlockedError('S2:blocked', false)
+    })
+    const retryableDeferredLaunch = new WslOrcadLaunchDeferredError({
+      outcome: 'deferred',
+      distro: 'Ubuntu',
+      reason: 'launch lock',
+      code: 'M2:lock',
+      candidateVersion: '2',
+      forceable: false,
+      launchBlocked: new OrcadLaunchBlockedError('M2:lock', true)
+    })
+    const blocked = new OrcadLaunchBlockedError('S2:blocked', false)
+    const unsupported = new OrcadHostUnsupportedError('unsupported')
+    const superseded = new WslOrcadConnectionSupersededError('superseded')
+    const sealedForeign = OrcadManagedIdentityError.foreignPort(6800, 'sealed', true)
+    const keyChanged = OrcadManagedIdentityError.wslHostKeyChanged('Ubuntu', 'changed')
+    const replaced = OrcadManagedIdentityError.replacedServer(
+      { id: ID, name: 'Ubuntu' },
+      'replaced'
+    )
+    for (const err of [
+      deferredLaunch,
+      permanentBlockedDeferred,
+      blocked,
+      unsupported,
+      superseded,
+      sealedForeign,
+      keyChanged,
+      replaced
+    ]) {
+      const h = harness([record()], RUNNING, {
+        connect: async () => {
+          throw err
+        }
+      })
+      await connectWslHostsAtLaunch(h.port)
+      await vi.advanceTimersByTimeAsync(60_000)
+      expect(h.connects).toHaveLength(1)
+    }
+
+    for (const retryableErr of [
+      new OrcadLaunchBlockedError('M2:lock', true),
+      retryableDeferredLaunch,
+      OrcadManagedIdentityError.foreignPort(6800, 'restart', false)
+    ]) {
+      let tries = 0
+      const h = harness([record()], RUNNING, {
+        connect: async (_distro, self) => {
+          tries += 1
+          if (tries === 1) {
+            if (retryableErr instanceof WslOrcadLaunchDeferredError) {
+              self.setState(ID, 'failed', {
+                candidateVersion: '2',
+                code: 'M2:lock',
+                reason: 'launch lock',
+                forceable: false
+              })
+            }
+            throw retryableErr
+          }
+        }
+      })
+      await connectWslHostsAtLaunch(h.port)
+      expect(h.connects).toHaveLength(1)
+      await vi.advanceTimersByTimeAsync(2_000)
+      expect(h.connects).toHaveLength(2)
+    }
+
+    let delayedDeferredTries = 0
+    const delayedDeferred = harness([record()], RUNNING, {
+      connect: async () => {
+        delayedDeferredTries += 1
+        if (delayedDeferredTries === 1) {
+          throw retryableDeferredLaunch
+        }
+      }
+    })
+    await connectWslHostsAtLaunch(delayedDeferred.port)
+    delayedDeferred.setState(ID, 'failed', {
+      candidateVersion: '2',
+      code: 'M2:lock',
+      reason: 'launch lock',
+      forceable: false
+    })
+    await vi.advanceTimersByTimeAsync(2_000)
+    expect(delayedDeferred.connects).toHaveLength(2)
+
+    const concurrentDeferral = harness([record()], RUNNING, {
+      connect: async (_distro, self) => {
+        self.setState(ID, 'failed', {
+          candidateVersion: '2',
+          code: 'deferred',
+          reason: 'live terminals',
+          forceable: true
+        })
+        throw new Error('EADDRINUSE')
+      }
+    })
+    await connectWslHostsAtLaunch(concurrentDeferral.port)
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(concurrentDeferral.connects).toHaveLength(1)
+
+    const cancelled = harness([record()], RUNNING, {
+      connect: async () => {
+        throw new Error('transient error')
+      }
+    })
+    await connectWslHostsAtLaunch(cancelled.port)
+    cancelled.setState(ID, 'ready')
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(cancelled.connects).toHaveLength(1)
+  })
+
+  it('keeps retrying when running-list reads return unavailable and skips replaced failed statuses', async () => {
+    vi.useFakeTimers()
+    const unavailable: WslRunningDistrosRead = { status: 'unavailable' }
+    let reads = 0
+    const h = harness([record()], RUNNING, {
+      connect: async () => {
+        if (reads <= 1) {
+          throw new Error('transient error')
+        }
+      }
+    })
+    h.port.deps.readRunningDistros = async () => {
+      reads += 1
+      return reads === 2 ? unavailable : RUNNING
+    }
+    await connectWslHostsAtLaunch(h.port)
+    expect(h.connects).toHaveLength(1)
+    await vi.advanceTimersByTimeAsync(2_000)
+    expect(h.connects).toHaveLength(1)
+    expect(h.deferred.has(KEY)).toBe(false)
+    await vi.advanceTimersByTimeAsync(5_000)
+    expect(h.connects).toHaveLength(2)
+
+    const replaced = harness([record()], RUNNING, {
+      connect: async (_distro, state) => {
+        state.setState(ID, 'failed')
+        throw new Error('transient error')
+      }
+    })
+    await connectWslHostsAtLaunch(replaced.port)
+    replaced.setState(ID, 'failed')
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(replaced.connects).toHaveLength(1)
+  })
+
+  it('keeps retry alive across delayed Failed after Closed and honors post-await opt-out', async () => {
+    vi.useFakeTimers()
+    let attempts = 0
+    const delayed = harness([record()], RUNNING, {
+      connect: async () => {
+        attempts += 1
+        if (attempts === 1) {
+          throw new Error('transient')
+        }
+      }
+    })
+    await connectWslHostsAtLaunch(delayed.port)
+    delayed.setState(ID, 'failed')
+    await vi.advanceTimersByTimeAsync(2_000)
+    expect(delayed.connects).toHaveLength(2)
+
+    let current = record()
+    const optedOut = harness([current], RUNNING, {
+      readDistroId: async () => {
+        current = record({ connectOnLaunch: false })
+        return 'guid-1'
+      }
+    })
+    current = record({ distroId: 'guid-1' })
+    optedOut.port.records = async () => [current]
+    await connectWslHostsAtLaunch(optedOut.port)
+    expect(optedOut.connects).toHaveLength(0)
+
+    let failReads = 0
+    const exhausted = harness([record()], RUNNING, {
+      connect: async (_distro, state) => {
+        if (failReads <= 1) {
+          state.setState(ID, 'failed')
+          throw new Error('transient')
+        }
+      }
+    })
+    exhausted.port.deps.readRunningDistros = async () => {
+      failReads += 1
+      return failReads === 1 ? RUNNING : { status: 'unavailable' }
+    }
+    await connectWslHostsAtLaunch(exhausted.port)
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(exhausted.deferred.has(KEY)).toBe(true)
+    failReads = 10
+    await exhausted.deferred.get(KEY)?.()
+    expect(exhausted.connects).toHaveLength(2)
+
+    const distroId = '00000000-0000-0000-0000-000000000099'
+    const unreadable = harness([record({ distroId })], RUNNING, {
+      readDistroId: async () => null
+    })
+    await connectWslHostsAtLaunch(unreadable.port)
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(unreadable.deferred.has(KEY)).toBe(true)
+    expect(unreadable.connects).toHaveLength(0)
+  })
+
+  it('retries transient store and pairing read errors, while stopping on removal or unpaired host', async () => {
+    vi.useFakeTimers()
+    const baseRecord = record()
+    let storeReads = 0
+    const storeFlake = harness([baseRecord], RUNNING, {
+      connect: async () => {
+        if (storeReads <= 3) {
+          throw new Error('transient connect')
+        }
+      }
+    })
+    storeFlake.port.records = async () => {
+      storeReads += 1
+      if (storeReads === 4) {
+        throw new Error('EIO')
+      }
+      return [baseRecord]
+    }
+    await connectWslHostsAtLaunch(storeFlake.port)
+    expect(storeFlake.connects).toHaveLength(1)
+    await vi.advanceTimersByTimeAsync(2_000)
+    expect(storeFlake.connects).toHaveLength(1)
+    await vi.advanceTimersByTimeAsync(5_000)
+    expect(storeFlake.connects).toHaveLength(2)
+
+    let removedReads = 0
+    const removed = harness([baseRecord], RUNNING, {
+      connect: async () => {
+        throw new Error('transient connect')
+      }
+    })
+    removed.port.records = async () => (++removedReads >= 4 ? [] : [baseRecord])
+    await connectWslHostsAtLaunch(removed.port)
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(removed.connects).toHaveLength(1)
+    expect(removed.deferred.has(KEY)).toBe(false)
+
+    let envCalls = 0
+    resolveEnvironment.mockImplementation(async (_path: string, id: string) => {
+      envCalls += 1
+      if (envCalls === 1) {
+        throw new Error('transient env read')
+      }
+      return {
+        id,
+        orcadDeployment: { kind: 'wsl', distro: UBUNTU, localPort: 6801, remotePort: 6800 }
+      }
+    })
+    const envFlake = harness([baseRecord], RUNNING)
+    await connectWslHostsAtLaunch(envFlake.port)
+    expect(envFlake.connects).toHaveLength(0)
+    await vi.advanceTimersByTimeAsync(2_000)
+    expect(envFlake.connects).toHaveLength(1)
+
+    resolveEnvironment.mockResolvedValue({ id: ID, orcadDeployment: null })
+    const unpaired = harness([baseRecord], RUNNING)
+    await connectWslHostsAtLaunch(unpaired.port)
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(unpaired.connects).toHaveLength(0)
+    expect(unpaired.deferred.has(KEY)).toBe(false)
   })
 })

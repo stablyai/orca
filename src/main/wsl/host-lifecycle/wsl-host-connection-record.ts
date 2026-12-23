@@ -145,9 +145,10 @@ export function wslHostAddProgress(
   }
 }
 
-/** The registered WSL hosts; an unreadable store reads as none rather than failing the caller. */
+/** The registered WSL hosts; an unreadable store reads as none unless `rethrow` is set. */
 export async function readWslHostRecordsQuietly(
-  userDataPath: string
+  userDataPath: string,
+  options?: { rethrow?: boolean }
 ): Promise<WslHostDeploymentRecord[]> {
   try {
     const { deployments } = await readWslHostDeployments(userDataPath)
@@ -156,6 +157,9 @@ export async function readWslHostRecordsQuietly(
     return deployments
   } catch (error) {
     console.warn('[wsl-hosts] Could not read WSL host records:', error)
+    if (options?.rethrow) {
+      throw error
+    }
     return []
   }
 }

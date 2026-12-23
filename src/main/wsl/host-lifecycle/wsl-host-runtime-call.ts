@@ -2,6 +2,7 @@
 import { assertWslHostRunAllowed, wslHostRuntimeCallGuard } from './wsl-host-gate'
 import type { WslHostDeploymentRecord } from '../../../shared/remote-runtime/host-store/wsl-host-deployment-store'
 import { deferUntilWslDistroRunning } from '../discovery/wsl-background-distro-gate'
+import { readWslDistroRegistryId } from '../discovery/wsl-distro-registry-id'
 import {
   rethrowRetryable,
   retryableConnectFailure,
@@ -51,6 +52,12 @@ export type WslHostRuntimeCallPort = {
   wake?: boolean
   /** A poll: refused while idle-stopped, never waiting on a wake. */
   background?: boolean
+  /** True while an update deferral waits on the user's Update or Force. */
+  deferredUpdate?: () => boolean
+  /** Require an installed server and fresh distro-identity check even when desktop work is visible (relay recovery). */
+  requireInstalled?: boolean
+  /** Re-reads the stored record after awaits so concurrent opt-outs are honored. */
+  latestRecord?: () => Promise<WslHostDeploymentRecord | null>
 }
 
 /**
@@ -101,16 +108,77 @@ export async function ensureWslHostForRuntimeCall(
   if (parked.has(environmentId)) {
     throw wslHostRuntimeCallGuard(wslHostStoppedMessage(record.distro), 'parked')
   }
-  // Unconfirmed (running list unreadable, or possibly stale right after an exit) or not
-  // visible: refuse rather than risk a boot; liveness publishes the verdict.
-  if (reachability !== 'unreachable' || !port.isVisible()) {
+  // Unconfirmed or not visible: refuse rather than risk a boot; foreground/relay calls reattach running hosts.
+  const needsGuardedReconnect =
+    reachability === 'unreachable' &&
+    (port.isVisible() ? Boolean(port.requireInstalled) : !port.background)
+  let invisibleReconnect = false
+  if (needsGuardedReconnect) {
+    const currentRecord = port.latestRecord ? await port.latestRecord() : record
+    if (
+      !currentRecord ||
+      currentRecord.pendingStop ||
+      currentRecord.connectOnLaunch === false ||
+      port.deferredUpdate?.()
+    ) {
+      throw wslHostRuntimeCallGuard(
+        wslHostNotConnectedMessage(currentRecord?.distro ?? record.distro),
+        'unavailable'
+      )
+    }
+    if (port.readyGeneration() !== generation) {
+      return ensureWslHostForRuntimeCall(environmentId, port)
+    }
+    if (currentRecord.distroId) {
+      const readId = deps.readDistroId ?? readWslDistroRegistryId
+      const found = await readId(currentRecord.distro).catch(() => null)
+      if (port.readyGeneration() !== generation) {
+        return ensureWslHostForRuntimeCall(environmentId, port)
+      }
+      const rechecked = port.latestRecord ? await port.latestRecord() : currentRecord
+      if (port.readyGeneration() !== generation) {
+        return ensureWslHostForRuntimeCall(environmentId, port)
+      }
+      if (
+        found !== currentRecord.distroId ||
+        !rechecked ||
+        found !== rechecked.distroId ||
+        rechecked.pendingStop ||
+        rechecked.connectOnLaunch === false ||
+        port.deferredUpdate?.()
+      ) {
+        throw wslHostRuntimeCallGuard(
+          wslHostNotConnectedMessage(currentRecord.distro),
+          'unavailable'
+        )
+      }
+    }
+    if (!port.isVisible()) {
+      invisibleReconnect = true
+    }
+  }
+  if (parked.has(environmentId)) {
+    throw wslHostRuntimeCallGuard(wslHostStoppedMessage(record.distro), 'parked')
+  }
+  if (reachability !== 'unreachable' || (!port.isVisible() && !invisibleReconnect)) {
     throw wslHostRuntimeCallGuard(wslHostNotConnectedMessage(record.distro), 'unavailable')
+  }
+  if (needsGuardedReconnect) {
+    assertWslHostRunAllowed(deps, port.removing, environmentId)
+  }
+  if (isWslHostIdleStopped(environmentId)) {
+    return wakeIdleStoppedHost(record, port)
   }
   if (connector.isSettling(record.distro)) {
     throw settlingConnectFailure(record.distro)
   }
+  const requireInstalled = Boolean(invisibleReconnect || port.requireInstalled)
   await connector
-    .connect(record.distro, { noBoot: true, ...(port.wake ? {} : { background: true }) })
+    .connect(record.distro, {
+      noBoot: true,
+      ...(port.wake && !requireInstalled ? {} : { background: true }),
+      ...(requireInstalled ? { requireInstalled: true } : {})
+    })
     .catch((error: unknown) => refuseAfterNoBootConnect(error, record, port, generation))
 }
 
@@ -192,9 +260,14 @@ function parkStopped(record: WslHostDeploymentRecord, port: WslHostRuntimeCallPo
   port.retireConnectionChange(distro)
   // A stop liveness may never hear (an adopted holder): the distro that runs next may launch again.
   port.connector?.forgetLaunchRefusal?.(distro)
-  if (!port.parked.has(environmentId)) {
+  const alreadyParked = port.parked.has(environmentId)
+  if (!alreadyParked) {
     port.parked.add(environmentId)
     port.publishStopped(record)
+  }
+  // Never let a relay stop check downgrade an already-parked desktop retry to requireInstalled.
+  if (alreadyParked && port.requireInstalled) {
+    return
   }
   const deferUntilRunning = port.deps.deferUntilRunning ?? deferUntilWslDistroRunning
   deferUntilRunning(distro, `wsl-host-parked:${environmentId}`, () => {
@@ -217,7 +290,11 @@ async function resumeAfterStop(
     port.publishReady(record, connection)
     return
   }
-  if (port.isVisible()) {
+  const latest = port.isVisible() ? record : port.latestRecord ? await port.latestRecord() : record
+  if (
+    port.isVisible() ||
+    (!port.background && latest && !latest.pendingStop && latest.connectOnLaunch !== false)
+  ) {
     await port.retry()
   }
 }

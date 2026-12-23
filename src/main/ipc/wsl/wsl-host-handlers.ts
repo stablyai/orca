@@ -39,7 +39,10 @@ import {
   setWslHostPhoneGate,
   setWslHostService
 } from '../../wsl/host-lifecycle/wsl-host-service-instance'
-import { WslHostPhoneGate } from '../../wsl/host-lifecycle/wsl-host-phone-reach'
+import {
+  createWslHostRelayReconnector,
+  WslHostPhoneGate
+} from '../../wsl/host-lifecycle/wsl-host-phone-reach'
 import { readWslHostRecordsQuietly } from '../../wsl/host-lifecycle/wsl-host-connection-record'
 import { retireRemovedRuntimeEnvironment } from '../runtime-environments/catalog/runtime-environment-removal-cleanup'
 import { getRuntimeEnvironmentStatus } from '../runtime-environments/status/runtime-environment-status-probe'
@@ -141,6 +144,13 @@ async function createService(args: WslHostHandlerArgs): Promise<WslHostService |
         await created.ensureForRuntimeCall(environmentId, () => true, true)
         return true
       },
+      reconnectIfRunning: createWslHostRelayReconnector({
+        connector,
+        statuses: () => created.getStatuses(),
+        records: async () => await readWslHostRecordsQuietly(args.getUserDataPath()),
+        ensureForRuntimeCall: (environmentId) =>
+          created.ensureForRuntimeCall(environmentId, undefined, false, false, true)
+      }),
       ...runGate
     })
   )
