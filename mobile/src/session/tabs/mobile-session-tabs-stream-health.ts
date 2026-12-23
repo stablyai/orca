@@ -250,7 +250,8 @@ export class MobileSessionTabsStreamHealth<Result, Tab> {
       const result = sessionTabsListRead.interpret(response) as Result
       if (
         owner.barrier !== this.barrier ||
-        owner.applicationRevision !== this.readApplicationRevision()
+        (owner.applicationRevision !== this.readApplicationRevision() &&
+          !this.options.canApplyConcurrentList?.(result))
       ) {
         // Sender metadata orders by its own revision even when the tab list is superseded.
         this.options.observeListResult?.(result, owner.listFence)

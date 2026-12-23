@@ -5,7 +5,6 @@ import {
 } from '../../../../src/shared/remote-runtime/session-graph/host-session-snapshot-authority'
 import { SESSION_TABS_PLACEHOLDER_SETTLES_RUNTIME_CAPABILITY } from '../../../../src/shared/remote-runtime/protocol/session-tabs-runtime-capabilities'
 import type { SessionTabsResult } from './mobile-session-tabs'
-import type { PendingSessionSelection } from './pending-session-selection'
 import { useRouteCapability } from '../../worktree/execution-hosts/use-route-capability'
 
 export type AppliedSnapshotMarker = { epoch: string | null; version: number }
@@ -34,27 +33,20 @@ export function acceptSessionSnapshot(
 
 // Capabilities can arrive after connect; read them at apply time so the stable gate never rebuilds the tab stream.
 export function useSessionSnapshotGate(): (
-  incoming: SessionTabsResult & { type?: string },
+  incoming: SessionTabsResult,
   marker: AppliedSnapshotMarker,
-  recovering: Extract<PendingSessionSelection, { kind: 'tab' }> | null
+  recovering: boolean
 ) => boolean {
   const settles = useRouteCapability(SESSION_TABS_PLACEHOLDER_SETTLES_RUNTIME_CAPABILITY)
   const settlesRef = useRef(settles)
   useEffect(() => {
     settlesRef.current = settles
   }, [settles])
-  return useCallback((incoming, marker, recovering) => {
-    if (!acceptSessionSnapshot(incoming, marker, !!recovering || settlesRef.current)) {
-      return false
-    }
-    // Keep the version floor, but a queued update cannot refuse a return before its list arrives.
-    return !(
-      recovering?.verifying &&
-      incoming.type === 'updated' &&
-      incoming.navigationIntent !== 'follow' &&
-      incoming.tabs.some((tab) => tab.id === recovering.tabId && !tab.isActive)
-    )
-  }, [])
+  return useCallback(
+    (incoming, marker, recovering) =>
+      acceptSessionSnapshot(incoming, marker, recovering || settlesRef.current),
+    []
+  )
 }
 
 export function confirmsMirroredTabSelection(publicationEpoch?: string): boolean {

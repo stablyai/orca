@@ -33,6 +33,7 @@ export function useMobileSessionTabReconciliation(scope: MobileSessionMarkdownAc
     activeSessionTabIdRef,
     terminalsRef,
     appliedSessionTabsRevisionRef,
+    appliedSnapshotMarkerRef,
     closedTabTombstonesRef,
     orphanedMarkdownTabIdsRef,
     setMarkdownDocs,
@@ -41,6 +42,7 @@ export function useMobileSessionTabReconciliation(scope: MobileSessionMarkdownAc
     terminalGestureInputInFlightRef,
     terminalDiagnosticsRef,
     pendingBrowserFocusPageIdRef,
+    pendingSelectionRef,
     openingLinkPageId,
     switchSessionTabRef,
     setBrowserScreencastSupported,
@@ -106,16 +108,32 @@ export function useMobileSessionTabReconciliation(scope: MobileSessionMarkdownAc
   useLayoutEffect(() => {
     openingPageRef.current = openingLinkPageId
   }, [openingLinkPageId])
-  const hasSessionTabsRecoveryNeed = useCallback(
-    () =>
+  const hasSessionTabsRecoveryNeed = useCallback(() => {
+    const pending = pendingSelectionRef.current
+    return (
+      (pending?.kind === 'tab' && (pending.retryUntil ?? 0) > Date.now()) ||
       closedTabTombstonesRef.current.size > 0 ||
       (pendingBrowserFocusPageIdRef.current !== null &&
         pendingBrowserFocusPageIdRef.current !== openingPageRef.current) ||
       hasConnectedTerminalAbsentFromSessionTabs(terminalsRef.current, sessionTabsRef.current) ||
       hasSenderSyncNeed() ||
       // Exhausted/absent chat handles need a fresh tab snapshot to discover the graph reload’s replacement.
-      nativeChatStream.hasTabsRecoveryNeed(),
-    [hasSenderSyncNeed, nativeChatStream]
+      nativeChatStream.hasTabsRecoveryNeed()
+    )
+  }, [hasSenderSyncNeed, nativeChatStream, pendingSelectionRef])
+  // A stream can update inventory during Back verification without superseding a newer list.
+  const canApplyConcurrentList = useCallback(
+    (result: SessionTabsResult) => {
+      const pending = pendingSelectionRef.current
+      const marker = appliedSnapshotMarkerRef.current
+      return (
+        pending?.kind === 'tab' &&
+        !!pending.fallbackTabId &&
+        (result.publicationEpoch ?? null) === marker.epoch &&
+        result.snapshotVersion >= marker.version
+      )
+    },
+    [pendingSelectionRef, appliedSnapshotMarkerRef]
   )
   const getSessionTabsApplicationRevision = useCallback(
     () => appliedSessionTabsRevisionRef.current,
@@ -165,6 +183,7 @@ export function useMobileSessionTabReconciliation(scope: MobileSessionMarkdownAc
     applySessionTabs,
     consumeAcceptedSessionTabs,
     observeListResult: observeListSenderResult,
+    canApplyConcurrentList,
     captureListFence: captureListSenderFence,
     fetchTerminals,
     terminalInventoryRecoveryScopeKey: terminalInventoryRecoveryScope,

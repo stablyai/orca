@@ -86,7 +86,7 @@ export function useMobileSessionTabApplication(scope: MobileSessionTerminalListM
     ): SessionTabsApplyOutcome<MobileSessionTab> => {
       const s = scopeRef.current
       const pick = pendingSelectionRef.current
-      const recovering = pick?.kind === 'tab' && pick.fallbackTabId ? pick : null
+      const recovering = pick?.kind === 'tab' && !!pick.fallbackTabId
       if (!acceptSessionSnapshot(result, s.appliedSnapshotMarkerRef.current, recovering)) {
         applySenderResult(result, source === 'list' ? 'superseded-list' : source, listFence)
         return { accepted: false }
@@ -194,7 +194,7 @@ export function useMobileSessionTabApplication(scope: MobileSessionTerminalListM
         clearPendingTerminalSelection(s, true)
         s.pendingBrowserFocusPageIdRef.current = null
       } else {
-        const launch = resolvePendingSelection(pending, nextTabs, fromHost, result)
+        const launch = resolvePendingSelection(pending, nextTabs, fromHost, result, source)
         pendingSelectionRef.current = launch.selection
         selectedSessionTabIdRef.current = launch.restoredTabId ?? selectedSessionTabIdRef.current
         if (launch.landed && pending?.kind === 'launched') {
@@ -226,7 +226,7 @@ export function useMobileSessionTabApplication(scope: MobileSessionTerminalListM
       })
       let active = resolved.activeTab
       let selectionSource: string = resolved.selectionSource
-      if (resolved.clearPendingActiveSessionTabId) {
+      if (resolved.clearPendingActiveSessionTabId && (followsHost || !recovering)) {
         const localAck =
           !followsHost &&
           nextTabs.find((tab) => tab.isActive)?.id === pendingActiveSessionTabId &&

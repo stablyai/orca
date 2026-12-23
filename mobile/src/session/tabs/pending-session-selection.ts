@@ -2,7 +2,7 @@ import type { MobileSessionTab, SessionTabsResult } from './mobile-session-tabs'
 
 // Use one pending choice so tab, handle and launch selections cannot each leave stale state; later picks replace launch-owned locks.
 export type PendingSessionSelection =
-  | { kind: 'tab'; tabId: string; fallbackTabId?: string; verifying?: boolean }
+  | { kind: 'tab'; tabId: string; fallbackTabId?: string; retryUntil?: number }
   | { kind: 'terminal'; handle: string; tabId: string | null }
   | LaunchedSessionSelection
 
@@ -107,7 +107,8 @@ export function resolvePendingSelection(
   selection: PendingSessionSelection | null,
   tabs: readonly MobileSessionTab[],
   fromHost: boolean,
-  snapshot: SessionTabsResult
+  snapshot: SessionTabsResult,
+  source?: 'stream' | 'list'
 ): {
   selection: PendingSessionSelection | null
   landed: MobileSessionTab | null
@@ -116,6 +117,10 @@ export function resolvePendingSelection(
   // A dropped reply can hide a successful return. A cached row cannot confirm or refuse it.
   if (selection?.kind === 'tab' && selection.fallbackTabId && fromHost) {
     const chat = tabs.find((tab) => tab.id === selection.tabId)
+    // A stream can still describe the pre-activation selection while supplying newer tab inventory.
+    if (source === 'stream' && selection.retryUntil === undefined && chat && !chat.isActive) {
+      return { selection, landed: null }
+    }
     if (
       chat?.type === 'agent-session' &&
       snapshot.agentSessionsUnverifiable &&
