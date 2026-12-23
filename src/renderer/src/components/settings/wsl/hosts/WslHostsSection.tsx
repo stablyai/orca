@@ -11,6 +11,8 @@ import {
 } from '../../../../../../shared/remote-runtime/host-catalog/runtime-environments'
 import { toRuntimeExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { useTranslate } from '@/i18n/use-translate'
+import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
+import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   AddRemoteHostDialog,
@@ -64,6 +66,8 @@ export function WslHostsSection({
   const [confirmingForceId, setConfirmingForceId] = useState<string | null>(null)
   const [restarting, setRestarting] = useState<PublicKnownRuntimeEnvironment | null>(null)
   const hosts = environments.filter(isWslHostRuntimeEnvironment)
+  const hostDisplayLabel = (id: string): string =>
+    selectExecutionHostDisplayLabel(useAppStore.getState(), toRuntimeExecutionHostId(id), { t })
   const connectOnLaunch = useWslHostConnectOnLaunch(hosts)
   // The switch stays reachable while off; disabled hosts stay listed so projects cannot appear to vanish.
   if (!wslHostsAvailable()) {
@@ -159,7 +163,7 @@ export function WslHostsSection({
       ) : null}
       {enabled && !serverFilesMissing ? <WslMoveUnfinishedNotice /> : null}
       <WslHostRestartAsWslHostDialog
-        hostName={restarting?.name ?? null}
+        hostName={restarting ? hostDisplayLabel(restarting.id) : null}
         onOpenChange={(open) => {
           if (!open) {
             setRestarting(null)
@@ -183,7 +187,7 @@ export function WslHostsSection({
             }
           }}
           hostId={toRuntimeExecutionHostId(removing.id)}
-          label={removing.name}
+          label={hostDisplayLabel(removing.id)}
           target={{ kind: 'wsl', environmentId: removing.id }}
         />
       ) : null}

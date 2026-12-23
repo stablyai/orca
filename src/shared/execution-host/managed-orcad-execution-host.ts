@@ -8,7 +8,7 @@ import type { ExecutionHostRegistryEntry } from './execution-host-registry-entry
 import type { SshConnectionState } from '../remote-runtime/ssh/ssh-types'
 
 /** The deployment fields host pairing reads; a WSL distro has no SSH host row to merge with. */
-export type ManagedOrcadDeploymentSummary = { kind?: 'ssh'; sshTargetId: string } | { kind: 'wsl' }
+export type ManagedOrcadDeploymentSummary = { kind?: 'ssh'; sshTargetId?: string } | { kind: 'wsl' }
 
 export type ManagedOrcadEnvironmentSummary = {
   id: string
@@ -29,7 +29,7 @@ export function getManagedOrcadSshTargetId(
   environment: ManagedOrcadEnvironmentSummary
 ): string | null {
   const deployment = environment.orcadDeployment
-  return (deployment?.kind !== 'wsl' && deployment?.sshTargetId.trim()) || null
+  return (deployment?.kind !== 'wsl' && deployment?.sshTargetId?.trim()) || null
 }
 
 /** Pair SSH hosts with managed servers in place. Show the serving route’s row: the server unless main reports SSH on its relay. */

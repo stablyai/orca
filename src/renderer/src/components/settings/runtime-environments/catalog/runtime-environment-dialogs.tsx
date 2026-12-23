@@ -76,6 +76,7 @@ export function RuntimeEnvironmentSwitchDialog({
 
 export function RuntimeEnvironmentRemoveDialog({
   pendingRemove,
+  displayName,
   removingId,
   removeError,
   removingActiveServer,
@@ -84,6 +85,7 @@ export function RuntimeEnvironmentRemoveDialog({
   onConfirm
 }: {
   pendingRemove: PublicKnownRuntimeEnvironment | null
+  displayName?: string
   removingId: string | null
   removeError: string | null
   removingActiveServer: boolean
@@ -113,7 +115,7 @@ export function RuntimeEnvironmentRemoveDialog({
         </DialogHeader>
         {pendingRemove ? (
           <div className="rounded-md border border-border/70 bg-muted/35 px-3 py-2 text-xs">
-            <div className="truncate font-medium">{pendingRemove.name}</div>
+            <div className="truncate font-medium">{displayName ?? pendingRemove.name}</div>
             <div className="mt-0.5 truncate font-mono text-muted-foreground">
               {pendingRemove.endpoints[0]?.endpoint ??
                 t('auto.components.settings.RuntimeEnvironmentsPane.6ef71985da', 'No endpoint')}

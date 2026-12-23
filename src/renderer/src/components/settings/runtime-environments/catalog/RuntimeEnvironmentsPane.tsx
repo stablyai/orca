@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
 import type { PublicKnownRuntimeEnvironment } from '../../../../../../shared/remote-runtime/host-catalog/runtime-environments'
+import { toRuntimeExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
+import { runtimeEnvironmentById } from '@/runtime/hosts/runtime-environment-catalog-index'
 import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useRemoteServerUpdates } from '@/runtime/hosts/updates/use-remote-server-updates'
@@ -74,10 +77,10 @@ export function RuntimeEnvironmentsPane({
       return t('auto.components.settings.RuntimeEnvironmentsPane.b07070ed3c', 'No server connected')
     }
     // The default may be WSL, which this listed-server subset omits.
-    return (
-      useAppStore.getState().runtimeEnvironments.find((environment) => environment.id === value)
-        ?.name ?? 'remote server'
-    )
+    const state = useAppStore.getState()
+    return runtimeEnvironmentById(state.runtimeEnvironments, value)
+      ? selectExecutionHostDisplayLabel(state, toRuntimeExecutionHostId(value), { t })
+      : 'remote server'
   }
   const {
     connectingId,
@@ -156,6 +159,7 @@ export function RuntimeEnvironmentsPane({
   const removingActiveServer = pendingRemove
     ? isRuntimeEnvironmentRemovalBlocked(settings.activeRuntimeEnvironmentId, pendingRemove.id)
     : false
+  const pendingRemoveDisplayName = pendingRemove ? getEnvironmentLabel(pendingRemove.id) : undefined
   const searchEntry = canGeneratePairingUrl
     ? getRuntimeEnvironmentsSearchEntry()
     : getWebRuntimeEnvironmentsSearchEntry()
@@ -325,6 +329,7 @@ export function RuntimeEnvironmentsPane({
 
       <RuntimeEnvironmentRemoveDialog
         pendingRemove={pendingRemove}
+        displayName={pendingRemoveDisplayName}
         removingId={removingId}
         removeError={removeError}
         removingActiveServer={removingActiveServer}

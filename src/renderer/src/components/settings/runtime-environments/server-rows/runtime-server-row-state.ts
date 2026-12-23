@@ -3,7 +3,13 @@ import {
   type PublicKnownRuntimeEnvironment,
   type RuntimePairingRepairRoute
 } from '../../../../../../shared/remote-runtime/host-catalog/runtime-environments'
+import { toRuntimeExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { resolveHostDisplay } from '../../../../../../shared/execution-host/host-display-resolution'
+import {
+  resolveHostDisplayLabelIdentity,
+  resolveHostDisplayLabelOverride
+} from '../../../sidebar/host-lifecycle/host-rename-remove'
+import { useAppStoreFields } from '@/store/use-app-store-keys'
 import {
   lastVerifiedRuntimeStatus,
   type RuntimeEnvironmentStatus
@@ -40,6 +46,7 @@ export type RuntimeServerRowState = {
   descriptorStatus: RuntimeStatus | null | undefined
   hostDescriptorText: string | null
   title: string
+  savedDisplayLabel: string | undefined
 }
 
 const selectEntry = (entry: RuntimeEnvironmentStatus | undefined) => entry
@@ -49,6 +56,16 @@ export function useRuntimeServerRowState(
   details: RuntimeHostDetails | undefined
 ): RuntimeServerRowState {
   const t = useTranslate()
+  const savedDisplayLabel = useAppStoreFields(
+    ['settings', 'runtimeEnvironments', 'sshTargetLabels'],
+    (s) =>
+      resolveHostDisplayLabelOverride(
+        s.settings,
+        resolveHostDisplayLabelIdentity(toRuntimeExecutionHostId(environment.id), s, environment)
+      )
+  )
+  // Deduplicate machineName against environment.name unless renamed so unrenamed rows keep main defaults.
+  const effectiveName = savedDisplayLabel ?? environment.name
   const runtimeStatusEntry = useRuntimeHostStatusSelector(environment.id, selectEntry)
   // Share the host verdict across Settings surfaces: an unverifiable probe can leave transport connected, so raw entry.status would offer Connect while repository setup still reports reachability.
   const entryReachable =
@@ -85,7 +102,7 @@ export function useRuntimeServerRowState(
   // Keep last verified descriptors across lost probes; latest status alone can be absent.
   const descriptorStatus = lastVerifiedRuntimeStatus(runtimeStatusEntry)
   const hostDisplay = resolveHostDisplay({
-    name: environment.name,
+    name: effectiveName,
     machineName: descriptorStatus?.machineName,
     platform: descriptorStatus?.hostPlatform
   })
@@ -102,12 +119,12 @@ export function useRuntimeServerRowState(
     accessRevoked,
     repairRoute,
     problem: accessRevoked
-      ? getRevokedDescription(environment.name, repairRoute, t)
+      ? getRevokedDescription(effectiveName, repairRoute, t)
       : serverReplaced
         ? t(
             'auto.components.settings.RuntimeEnvironmentsPane.serverReplaced',
             '{{value0}} is not the Orca server this computer paired with: Orca connects to the host as a different SSH user, or its server was reinstalled. Open the ⋯ menu here and choose Forget…, then connect the SSH host to pair with its current server.',
-            { value0: environment.name }
+            { value0: effectiveName }
           )
         : getHostDetailsDescription(effectiveDetails, t),
     probeFailed:
@@ -116,7 +133,8 @@ export function useRuntimeServerRowState(
     serverReplaced,
     descriptorStatus,
     hostDescriptorText: hostDisplay.descriptorLine,
-    title: hostDisplay.title
+    title: hostDisplay.title,
+    savedDisplayLabel
   }
 }
 

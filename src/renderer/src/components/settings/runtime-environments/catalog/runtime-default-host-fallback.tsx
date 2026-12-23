@@ -1,6 +1,8 @@
 import type { PublicKnownRuntimeEnvironment } from '../../../../../../shared/remote-runtime/host-catalog/runtime-environments'
+import { toRuntimeExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { useTranslate } from '@/i18n/use-translate'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { selectExecutionHostDisplayLabelOverride } from '@/runtime/hosts/display/execution-host-display-label'
+import { useAppStoreFieldsWhen, useAppStoreKey } from '@/store/use-app-store-keys'
 import { Button } from '../../../ui/button'
 import { LOCAL_RUNTIME_VALUE, NO_RUNTIME_VALUE } from './runtime-environment-selection'
 
@@ -24,17 +26,21 @@ export function RuntimeDefaultHostFallback({
   const savedEnvironments = useAppStoreKey('runtimeEnvironments')
   // Before the catalog loads every saved id looks missing; say nothing until it settles.
   const catalogHydrated = useAppStoreKey('runtimeEnvironmentCatalogHydrated')
-  if (
-    !catalogHydrated ||
-    activeValue === LOCAL_RUNTIME_VALUE ||
-    activeValue === NO_RUNTIME_VALUE ||
-    environments.some((environment) => environment.id === activeValue)
-  ) {
+  const hasEnv = activeValue !== LOCAL_RUNTIME_VALUE && activeValue !== NO_RUNTIME_VALUE
+  const savedOverride = useAppStoreFieldsWhen(
+    hasEnv,
+    ['settings', 'runtimeEnvironments', 'sshTargetLabels'],
+    (state) =>
+      selectExecutionHostDisplayLabelOverride(state, toRuntimeExecutionHostId(activeValue)),
+    undefined
+  )
+  if (!catalogHydrated || !hasEnv || environments.some((env) => env.id === activeValue)) {
     return null
   }
   // Saved hosts the list filters out (such as WSL) keep their name; a missing id reads as unavailable.
+  const saved = savedEnvironments.find((environment) => environment.id === activeValue)
   const name =
-    savedEnvironments.find((environment) => environment.id === activeValue)?.name ??
+    (saved ? (savedOverride ?? saved.name) : undefined) ??
     t('auto.components.settings.SettingsHostScopePicker.unavailable', '{{value0}} (unavailable)', {
       value0: activeValue
     })

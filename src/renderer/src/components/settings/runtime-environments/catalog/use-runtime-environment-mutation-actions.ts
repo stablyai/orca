@@ -3,6 +3,7 @@ import { toast } from 'sonner'
 import { useTranslate } from '@/i18n/use-translate'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { useAppStore } from '@/store/index'
+import { resolveRuntimeEnvironmentDisplayLabel } from '../../../sidebar/host-lifecycle/host-rename-remove'
 import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
 import type { PublicKnownRuntimeEnvironment } from '../../../../../../shared/remote-runtime/host-catalog/runtime-environments'
 import type { RuntimeStatus } from '../../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
@@ -39,6 +40,8 @@ export function useRuntimeEnvironmentMutationActions({
   const [name, setName] = useState('')
   const [pairingCode, setPairingCode] = useState('')
   const [addServerFailure, setAddServerFailure] = useState<RuntimeHostAccessFailure | null>(null)
+  const displayLabelOf = (environment: PublicKnownRuntimeEnvironment): string =>
+    resolveRuntimeEnvironmentDisplayLabel(useAppStore.getState(), environment)
 
   const closeAddServerForm = (): void => {
     if (isSaving) {
@@ -92,7 +95,7 @@ export function useRuntimeEnvironmentMutationActions({
           t(
             'auto.components.settings.RuntimeEnvironmentsPane.serverAlreadyPaired',
             'This server is already paired as {{value0}}; updated its connection.',
-            { value0: result.environment.name }
+            { value0: displayLabelOf(result.environment) }
           )
         )
       }
@@ -110,7 +113,7 @@ export function useRuntimeEnvironmentMutationActions({
             t(
               'auto.components.settings.RuntimeEnvironmentsPane.connectedNewProjectsRowMenuHint',
               'Connected to {{value0}}. To create new projects there by default, choose Open new projects here in its ⋯ menu.',
-              { value0: result.environment.name }
+              { value0: displayLabelOf(result.environment) }
             )
           )
         }
@@ -152,6 +155,7 @@ export function useRuntimeEnvironmentMutationActions({
         }
         return false
       }
+      const displayName = displayLabelOf(environment)
       const removal = await window.api.runtimeEnvironments.remove({ selector: environment.id })
       forgetCachedRuntimeHostDetails(environment.id)
       await loadEnvironments()
@@ -159,7 +163,7 @@ export function useRuntimeEnvironmentMutationActions({
       if (mountedRef.current && !warnWslHostServerStop(removal?.serverStop)) {
         toast.success(
           t('auto.components.settings.RuntimeEnvironmentsPane.b5b5114cb0', 'Removed {{value0}}.', {
-            value0: environment.name
+            value0: displayName
           })
         )
       }

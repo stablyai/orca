@@ -18,7 +18,9 @@ import { isRepoOnProjectsHiddenHost } from '../project/catalog/hidden-projects'
 import { annotateManagedOrcadExecutionHosts } from './managed-orcad-execution-host'
 import {
   annotateRelayedWslHosts,
-  readRelayedWslHosts
+  formatRelayedWslHostLabel,
+  readRelayedWslHosts,
+  relayedWslHostOf
 } from '../remote-runtime/relay/relayed-wsl-hosts'
 import {
   foldRelayedWslDirectCopies,
@@ -248,13 +250,30 @@ export function buildExecutionHostRegistry(args: {
   if (!overrides || overrides.size === 0) {
     return [...hosts.values()]
   }
+  const resolveOverride = (host: ExecutionHostRegistryEntry): string | undefined => {
+    const visible =
+      host.mergedIntoHostId && !relayedWslHostOf(host.id)
+        ? (hosts.get(host.mergedIntoHostId) ?? host)
+        : host
+    const sshAliasId = visible.aliasHostIds?.find((id) => id.startsWith('ssh:'))
+    return (
+      (sshAliasId ? overrides.get(sshAliasId) : undefined) ??
+      overrides.get(visible.id) ??
+      visible.aliasHostIds?.map((id) => overrides.get(id)).find(Boolean)
+    )
+  }
   return [...hosts.values()].map((host) => {
-    // A rename on a merged-away alias still names the merged row.
-    const label =
-      overrides.get(host.id) ??
-      host.aliasHostIds?.map((aliasHostId) => overrides.get(aliasHostId)).find(Boolean)
-    return label
-      ? { ...host, label, ...(host.kind === 'local' ? { isDefaultLocalLabel: false } : {}) }
+    const label = resolveOverride(host)
+    if (label) {
+      return { ...host, label, ...(host.kind === 'local' ? { isDefaultLocalLabel: false } : {}) }
+    }
+    const relayed = relayedWslHostOf(host.id)
+    const parentId = relayed && toRuntimeExecutionHostId(relayed.pairedEnvironmentId)
+    const parentLabel =
+      parentId &&
+      (hosts.has(parentId) ? resolveOverride(hosts.get(parentId)!) : overrides.get(parentId))
+    return relayed && parentLabel
+      ? { ...host, label: formatRelayedWslHostLabel(relayed.distro, parentLabel) }
       : host
   })
 }

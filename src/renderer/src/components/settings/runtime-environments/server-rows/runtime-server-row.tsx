@@ -3,6 +3,9 @@ import {
   getOrcadSshDeployment,
   type PublicKnownRuntimeEnvironment
 } from '../../../../../../shared/remote-runtime/host-catalog/runtime-environments'
+import { toRuntimeExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import { useAppStoreFieldsWhen } from '@/store/use-app-store-keys'
+import { HostRenameDialog } from '../../../sidebar/host-lifecycle/HostRenameDialog'
 import type { SshTarget } from '../../../../../../shared/remote-runtime/ssh/ssh-types'
 import type { ManagedOrcadPreloadApi } from '../../../../../../preload/api/runtime/managed-orcad-api'
 import type { RemoteServerUpdateEntry } from '../../../../../../shared/remote-runtime/host-updates/remote-server-update-coordinator'
@@ -117,16 +120,31 @@ export function RuntimeServerRow({
   const [repairOpen, setRepairOpen] = useState(false)
   const repairTriggerRef = useRef<HTMLButtonElement>(null)
   const menuTriggerRef = useRef<HTMLButtonElement>(null)
+  const [renameOpen, setRenameOpen] = useState(false)
   const [sshDialogOpen, setSshDialogOpen] = useState(false)
   const [expanded, setExpanded] = useState(false)
+  const deployment = getOrcadSshDeployment(environment)
   const row = useRuntimeServerRowState(environment, details)
+  const liveSshLabel = useAppStoreFieldsWhen(
+    Boolean(deployment),
+    ['sshTargetLabels', 'sshTargetsHydrated'],
+    (s) =>
+      deployment
+        ? (s.sshTargetLabels.get(deployment.sshTargetId) ??
+          (s.sshTargetsHydrated
+            ? undefined
+            : sshTargets.find((target) => target.id === deployment.sshTargetId)?.label))
+        : undefined,
+    undefined
+  )
+  const derivedTitle = deployment ? (liveSshLabel ?? environment.name) : environment.name
+  const displayName = row.savedDisplayLabel ? row.title : deployment ? derivedTitle : row.title
   const managedForgettable = managed ? managedServerForgettable(managed, row.serverReplaced) : false
   const actionBusy = connecting || switching || disconnecting || removing
   const repairable = row.repairRoute === 'access-link'
   // Revoked access-link tokens fail every Connect; only Re-pair can restore access.
   const canConnect = !(row.accessRevoked && repairable)
   const updateActionable = remoteUpdate?.phase === 'available' || remoteUpdate?.phase === 'failed'
-  const deployment = getOrcadSshDeployment(environment)
   const sshAccess = environment.sshAccess
   const pendingSshAccess = environment.pendingSshAccessOperation
 
@@ -298,12 +316,7 @@ export function RuntimeServerRow({
     <>
       <ServerListRow
         sectionId={environment.id}
-        name={
-          deployment
-            ? (sshTargets.find((target) => target.id === deployment.sshTargetId)?.label ??
-              environment.name)
-            : row.title
-        }
+        name={displayName}
         descriptor={row.hostDescriptorText}
         layout="inline-status"
         chips={
@@ -351,6 +364,7 @@ export function RuntimeServerRow({
             onDisconnect={() => onDisconnect(environment)}
             onMakeDefault={() => onMakeDefault?.(environment, menuTriggerRef.current)}
             onMakeLocalDefault={() => onMakeLocalDefault?.(menuTriggerRef.current)}
+            onRename={() => setRenameOpen(true)}
             onCheckForUpdates={
               onCheckForUpdates
                 ? (options) => onCheckForUpdates(options, menuTriggerRef.current)
@@ -370,7 +384,7 @@ export function RuntimeServerRow({
         open={repairOpen}
         onOpenChange={setRepairOpen}
         environmentId={environment.id}
-        name={environment.name}
+        name={row.title}
         onCloseAutoFocus={(event) => {
           const trigger = repairTriggerRef.current ?? menuTriggerRef.current
           if (trigger?.isConnected) {
@@ -384,9 +398,19 @@ export function RuntimeServerRow({
           open={sshDialogOpen}
           api={sshAccessApi}
           environment={environment}
+          displayName={row.title}
           targets={sshTargets}
           onOpenChange={setSshDialogOpen}
           onChanged={() => onChanged?.()}
+        />
+      ) : null}
+      {renameOpen ? (
+        <HostRenameDialog
+          open
+          onOpenChange={setRenameOpen}
+          hostId={toRuntimeExecutionHostId(environment.id)}
+          derivedLabel={derivedTitle}
+          returnFocusRef={menuTriggerRef}
         />
       ) : null}
     </>

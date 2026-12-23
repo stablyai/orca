@@ -1,4 +1,5 @@
-import { FolderInput, TerminalSquare, Trash2 } from 'lucide-react'
+import { useRef, useState } from 'react'
+import { FolderInput, Pencil, TerminalSquare, Trash2 } from 'lucide-react'
 import {
   ORCAD_HOST_NEWER_DEFERRAL_CODE,
   ORCAD_NOT_WSL_HOST_LAUNCH_DEFERRAL_CODE,
@@ -6,6 +7,8 @@ import {
   type WslHostPastLiveTerminals,
   type WslHostStatus
 } from '../../../../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
+import { toRuntimeExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import { getHostDisplayLabelOverride } from '../../../sidebar/host-lifecycle/host-rename-remove'
 import type { PublicKnownRuntimeEnvironment } from '../../../../../../shared/remote-runtime/host-catalog/runtime-environments'
 import type { OrcadWslDeploymentLink } from '../../../../../../shared/remote-runtime/host-catalog/wsl-host-deployment-link'
 import { translate } from '@/i18n/i18n'
@@ -27,6 +30,7 @@ import {
   ORCAD_UPDATE_LEGACY_CHATS_CODE
 } from '../../../../../../shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
 import { ServerListRow, ServerRowChip, type ServerRowStatus } from '../../host-rows/ServerListRow'
+import { HostRenameDialog } from '../../../sidebar/host-lifecycle/HostRenameDialog'
 import { WslMoveOrchestratorStatusLine } from '../../../wsl-move/WslMoveOrchestratorStatusLine'
 import { hasOpenWslMoveNewDistroProjects } from '../../../wsl-move/WslMoveNotFoundLine'
 import { wslMoveOrchestratorLine } from '../../../wsl-move/wsl-move-orchestrator-copy'
@@ -116,6 +120,12 @@ export function WslHostRow({
   onConnectOnLaunchChange
 }: WslHostRowProps): React.JSX.Element {
   const t = useTranslate()
+  const menuTriggerRef = useRef<HTMLButtonElement>(null)
+  const [renameOpen, setRenameOpen] = useState(false)
+  const hostId = toRuntimeExecutionHostId(environment.id)
+  const savedDisplayLabel = useAppStoreKey('settings', (s) =>
+    getHostDisplayLabelOverride(s, hostId)
+  )
   const desktopSignedIn = useAppStoreKey(
     'orcaProfileAuthStatus',
     (orcaProfileAuthStatus) => orcaProfileAuthStatus?.state === 'connected'
@@ -176,11 +186,15 @@ export function WslHostRow({
         onRemoveHost={() => onRemove(environment)}
       />
     ) : undefined
-  return (
+  const row = (
     <ServerListRow
       sectionId={environment.id}
-      name={environment.name}
+      name={savedDisplayLabel ?? environment.name}
+      descriptor={
+        savedDisplayLabel && savedDisplayLabel !== environment.name ? environment.name : null
+      }
       icon={<TerminalSquare className="size-4" />}
+      menuTriggerRef={menuTriggerRef}
       chips={<ServerRowChip>{t('auto.components.settings.wslHosts.chip', 'WSL')}</ServerRowChip>}
       meta={
         <span
@@ -279,6 +293,10 @@ export function WslHostRow({
               {t('auto.components.settings.wslHosts.connect', 'Connect')}
             </DropdownMenuItem>
           ) : null}
+          <DropdownMenuItem onSelect={() => setRenameOpen(true)}>
+            <Pencil />
+            {t('auto.components.sidebar.HostSectionHeaderMenu.8d1e2f3a4b', 'Rename…')}
+          </DropdownMenuItem>
           {!offersMove ? null : (
             <DropdownMenuItem
               onSelect={() => openWslMoveDialogFor(environment.orcadDeployment.distro)}
@@ -298,5 +316,19 @@ export function WslHostRow({
         </>
       }
     />
+  )
+  return (
+    <>
+      {row}
+      {renameOpen ? (
+        <HostRenameDialog
+          open
+          onOpenChange={setRenameOpen}
+          hostId={hostId}
+          derivedLabel={environment.name}
+          returnFocusRef={menuTriggerRef}
+        />
+      ) : null}
+    </>
   )
 }

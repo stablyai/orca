@@ -48,6 +48,7 @@ import {
 import { readRuntimeHostStatusEntry } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { resolveHostRemoval } from '../../host-lifecycle/host-rename-remove'
 import { translateHostDisplayLabel } from '../../../../runtime/hosts/display/execution-host-label'
+import { selectHostRenameDerivedLabel } from '@/runtime/hosts/display/execution-host-display-label'
 import { runWithFinally } from '@/lib/run-with-finally'
 import { relayedWslHostOf } from '../../../../../../shared/remote-runtime/relay/relayed-wsl-hosts'
 import { wakeRelayedWslHost } from '@/runtime/hosts/relayed-wsl-hosts/relayed-wsl-host-wake'
@@ -77,6 +78,14 @@ function openManageHost(row: HostHeaderRow): void {
     state.openSettingsTarget({ pane: 'general', repoId: null })
   }
   state.openSettingsPage()
+}
+
+function getHostRenameDerivedLabel(
+  hostId: HostHeaderRow['hostId'],
+  fallback: string,
+  t: Translate
+): string {
+  return selectHostRenameDerivedLabel(useAppStore.getState(), hostId, t) || fallback
 }
 
 export function HostSectionHeaderMenuBody({
@@ -339,12 +348,15 @@ export function HostSectionHeaderMenuBody({
           </>
         )}
       </DropdownMenuContent>
-      <HostRenameDialog
-        open={renameOpen}
-        onOpenChange={setRenameOpen}
-        hostId={row.hostId}
-        derivedLabel={row.label}
-      />
+      {renameOpen ? (
+        <HostRenameDialog
+          key={row.hostId}
+          open
+          onOpenChange={setRenameOpen}
+          hostId={row.hostId}
+          derivedLabel={getHostRenameDerivedLabel(row.hostId, row.label, t)}
+        />
+      ) : null}
       {runtimeEnvironmentId && (
         <RuntimeRepairDialog
           open={repairOpen}
