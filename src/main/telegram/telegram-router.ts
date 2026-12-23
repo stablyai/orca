@@ -198,10 +198,6 @@ export class TelegramRouter {
         ? msg.message_thread_id || undefined
         : undefined
     const isTopic = topicId !== undefined
-    // A paused bot keeps nothing, so no paused message reaches a later request's context.
-    if (!bot.paused) {
-      this.deps.recentContext.pushMessage(botId, topicId, msg, author)
-    }
     const reply = getRealReply(msg)
     const bound =
       isTopic && topicId !== undefined
@@ -209,6 +205,10 @@ export class TelegramRouter {
         : reply
           ? this.deps.stateStore.findThreadByReply(botId, msg.chat.id, reply.message_id)
           : null
+    // A paused bot keeps nothing, so no paused message reaches a later request's context.
+    if (!bot.paused) {
+      this.deps.recentContext.pushMessage(botId, topicId, msg, author, bound?.rootMessageId)
+    }
     const hasMedia = hasTelegramAttachments(msg)
     if (
       !rawText &&
@@ -263,7 +263,8 @@ export class TelegramRouter {
             msg.message_id,
             bot,
             botRef.ownerUserId,
-            decision.reopenedLeftThread ? (bound?.lastHandledMessageId ?? 0) : undefined
+            decision.reopenedLeftThread ? (bound?.lastHandledMessageId ?? 0) : undefined,
+            bound?.rootMessageId
           )
         : []
     return {

@@ -31,6 +31,8 @@ export async function ensureRuntimeEnvironmentCompatible(
     admissionSignal?: AbortSignal
     /** The caller's own wake intent: the probe is what reaches an idle-stopped WSL host first. */
     wake?: boolean
+    /** The caller's own explicit act: the probe is also what first meets a host that is down. */
+    personAsked?: boolean
     /** An automatic caller (a poll, a catalog load): its probe is tagged so too, and never wakes
      *  a WSL host its machine stopped idle (E9). A person's call probes untagged. */
     background?: boolean
@@ -62,6 +64,7 @@ export async function ensureRuntimeEnvironmentCompatible(
       timeoutMs: options.timeoutMs,
       expectedEnvironmentPairingRevision: options.expectedEnvironmentPairingRevision,
       wake: options.wake,
+      personAsked: options.personAsked,
       ...(background ? { background: true } : {})
     })
     const status = unwrapRuntimeRpcResult<RuntimeStatus>(
@@ -108,7 +111,8 @@ export async function getRuntimeEnvironmentStatus(
       selector: trimmed,
       method: 'status.get',
       timeoutMs,
-      ...(wake ? { wake } : {})
+      // Only an explicit act passes `wake` here.
+      ...(wake ? { wake, personAsked: true } : {})
     })
     const status = unwrapRuntimeRpcResult<RuntimeStatus>(
       response as RuntimeRpcResponse<RuntimeStatus>

@@ -392,6 +392,7 @@
     },
     "botWindow": {
       "offlineNotice": "Host is offline. Actions are unavailable until it reconnects.",
+      "hostFullNotice": "{{bot}}’s computer has reached its connection limit. Orca will keep trying.",
       "offlineBot": "Offline bot"
     },
     "tabWindow": {
@@ -1546,7 +1547,8 @@
           "profileUnavailable": "Browser profile is not available for extensions",
           "alreadyAdded": "{{name}} is already added"
         },
-        "enabledToggleLabel": "Turn browser extensions on or off"
+        "enabledToggleLabel": "Turn browser extensions on or off",
+        "teamDisabled": "Browser extensions are turned off by your team."
       },
       "passwords": {
         "searchKeywords": {
@@ -1665,6 +1667,7 @@
     "agents": {
       "permissionsTitle": "Permissions",
       "permissionsChoiceExplanation": "Set what agents can do without asking. Override individual agents below.",
+      "fullAccessTeamDisabled": "Full access is turned off by your team. Agents set to it ask for approval instead.",
       "permissionEachOwn": "Each agent's own settings",
       "codexTerminalServerIsolation": {
         "title": "Separate server per Codex terminal",
@@ -1996,7 +1999,10 @@
           "orcaUpdates": "Orca Updates",
           "aboutTitle": "About",
           "nest": "nest",
-          "nonOrca": "non-Orca"
+          "nonOrca": "non-Orca",
+          "dotfiles": "dotfiles",
+          "sync": "sync",
+          "backup": "backup"
         }
       },
       "cli": {
@@ -2079,6 +2085,19 @@
         "keywordRunOn": "run on",
         "keywordSsh": "ssh",
         "keywordServer": "server"
+      },
+      "settingsFile": {
+        "edit": "Edit file",
+        "unreadable": "Orca can’t read this file, so your last settings stay in use.",
+        "unwritable": "Orca can’t save to this file.",
+        "pending": "Changes you make here are kept on this computer.",
+        "invalid": "Not applied because the value isn’t valid: {{keys}}",
+        "ignored": "Can’t be set from this file: {{keys}}",
+        "openFailed": "Couldn’t open settings.json",
+        "title": "Settings file",
+        "description": "Your preferences, in a file you can sync or keep with your dotfiles. Accounts, folders and commands aren’t in it.",
+        "repeated": "{{key}} is listed again on line {{line}}.",
+        "mistake": "Check the JSON near line {{line}}."
       }
     },
     "openInApp": {
@@ -2472,7 +2491,8 @@
       "askAgentSwitch": "Ask before switching a bot’s agent",
       "askAgentSwitchDescription": "Switching agents in Home Chat also changes the bot’s default agent.",
       "queueFollowUps": "Queue follow-ups while a bot works",
-      "queueFollowUpsDescription": "Wait until the bot finishes. When off, it reads follow-ups at its next step. Slack is unaffected."
+      "queueFollowUpsDescription": "Wait until the bot finishes. When off, it reads follow-ups at its next step. Slack is unaffected.",
+      "permissionDefaultTooltipTeamDisabled": "{{configured}} is turned off by your team, so it starts in {{mode}}."
     },
     "windowMaterial": {
       "description": "What shows behind translucent terminals. Requires restart.",
@@ -2574,8 +2594,8 @@
       "useExample": "Use this example",
       "description": "Run in the shared folder when creating a workspace. Local scripts stay here. Your team shares `orca.yaml`.",
       "invalidSetup": "The file is present, but Orca could not find a valid setup script.",
-      "supportedKeys": "Define only the supported keys: `scripts` and `setup`.",
-      "supportedArchiveKeys": "Define only the supported keys: `scripts`, `setup`, and `archive`.",
+      "supportedKeys": "Supported top-level keys include {{keys}}. Put `setup` under `scripts`.",
+      "supportedArchiveKeys": "Supported top-level keys include {{keys}}. Put `setup` and `archive` under `scripts`.",
       "invalidArchive": "The file is present, but Orca could not find a valid setup or archive script."
     },
     "uninstall": {
@@ -2767,7 +2787,8 @@
     },
     "shareSkills": {
       "hostReadFailed": "Couldn’t load skill publishing settings from {{host}}.",
-      "hostUnsupported": "{{host}} needs a newer Orca to share skills. Update Orca on {{host}}."
+      "hostUnsupported": "{{host}} needs a newer Orca to share skills. Update Orca on {{host}}.",
+      "teamDisabled": "Skill sharing is turned off by your team."
     },
     "navigation": {
       "browse": "Browse settings",
@@ -3786,7 +3807,9 @@
             "gitStatusUnavailable": "Orca couldn't check this workspace's git status. Try again, or delete it from its host-specific sidebar or project list.",
             "gitStatusUnavailableOlderPeer": "Orca couldn't match this git-status failure to a host. Update the older connected peer, or delete the workspace from its host-specific sidebar or project list.",
             "forceNeedsApproval": "Review and confirm this workspace before force deleting it.",
-            "agentStartedSinceConfirmation": "An agent is running in this workspace. Delete it again to review stopping the agent."
+            "agentStartedSinceConfirmation": "An agent is running in this workspace. Delete it again to review stopping the agent.",
+            "hostCollisionUpdateNamedServer": "This workspace exists on multiple hosts at the same path. Update Orca on {{server}} to remove it safely.",
+            "hostCollisionUpdateServer": "This workspace exists on multiple hosts at the same path. Update Orca on the paired server to remove it safely."
           }
         },
         "worktrees": {
@@ -11706,7 +11729,7 @@
           "175daba180": "Example",
           "623e0c9f31": "`orca.yaml` could not be parsed",
           "07ba35bc68": "Check the indentation under `scripts:`. Hook keys should use two spaces, and command lines should use four.",
-          "787ca433ef": "Define only the supported keys: `scripts`, `setup`, `archive`, and `issueCommand`.",
+          "787ca433ef": "Supported top-level keys include {{keys}}. Put `setup` and `archive` under `scripts`.",
           "ecc73d9125": "Compare your file against the working template below and copy that shape if needed.",
           "0cc712b823": "The core configuration file exists in the repo root, but Orca could not parse the supported hook definitions yet.",
           "aba825233f": "The file contains configuration keys that this version of Orca does not recognize. You may need to update Orca, or check the file for typos.",
@@ -15794,6 +15817,7 @@
             "updateAnyway": "Update anyway",
             "notNow": "Not now",
             "forceUpdate": "Terminals keep running and reconnect after the server restarts.",
+            "forceUpdateLegacyChats": "Current chats and terminals can keep running. This older server could interrupt messages sent during the update. Wait until it finishes to send more.",
             "forceUpdateUncounted": "Orca couldn’t count the terminals on this host. The update goes ahead only if no terminal daemon is running there, and any terminals Orca’s server runs itself will end."
           },
           "description": "Orca installs itself on an empty SSH host and keeps itself up to date.",
@@ -15862,8 +15886,9 @@
           },
           "loadFailed": "Orca couldn’t load SSH hosts and unfinished moves. Reopen Settings to try again.",
           "outcome": {
-            "chatsRunning": "Not done yet: chats are running on this host. Update when they finish.",
-            "chatsUncounted": "Not done yet: this host’s server can’t say whether chats are running, and updating would end them. Update when the host is idle.",
+            "chatInterrupted": "Updating could interrupt “{{title}}”. Retry when the chat is idle. Older servers may need the agent to stop first.",
+            "chatsRunning": "Updating restarts the server and could interrupt a chat. Try again when agents finish. Older servers may count idle chats too.",
+            "chatsUncounted": "Orca couldn’t tell whether a restart would interrupt a chat. Try updating again when this host is idle.",
             "live": "Not done: terminals or kept chats on this server are still active. Close them and try again.",
             "unverifiable": "Not done: Orca couldn’t confirm what is running on this server. Try again when the host is reachable.",
             "migration": "Not done: a move onto this server is unfinished. Resume it first.",
@@ -17368,6 +17393,10 @@
             "d7492cafce": "Could not refresh Source Control. Retry Create PR.",
             "473f18758e": "Source Control AI settings",
             "createPrIntentConfigureAi": "Add a commit message or configure Source Control AI settings.",
+            "memberPushSkipped": "Committed locally. Another operation is running. Push when it finishes.",
+            "memberReviewChanged": "Repository changed. Refresh and review the changes before retrying.",
+            "incompleteTaskIndex": "Source Control can’t show all changes. Reduce the change set and refresh before committing.",
+            "createPrIntentReviewStaged": "Review the staged changes, then retry Create PR.",
             "createPrIntentGenerateFailed": "Could not generate a commit message. Add one and retry.",
             "createPrIntentCommitFailed": "Could not commit changes. Fix the issue, then retry Create PR.",
             "createPrIntentNeedsSync": "Sync this branch before creating a review.",
@@ -23524,6 +23553,7 @@
         "planMode": "Plan",
         "moreControls": "More chat controls",
         "exitPlanMode": "Exit plan mode",
+        "sendShortcutHint": "{{shortcut}} to send",
         "alternateSteerHint": "{{shortcut}} to steer",
         "alternateInterruptHint": "{{shortcut}} to interrupt & send",
         "previewQueue": "Queue",
@@ -25983,6 +26013,11 @@
         "inlineVisualsTitle": "Inline visuals",
         "inlineVisualsCopy": "Let agents include charts, diagrams and mockups in new chats.",
         "inlineVisualsToggleLabel": "Toggle inline visuals",
+        "followUpBehaviorShortcutCopy": "Hold messages and images until the turn ends. {{shortcut}} reverses this for one message. With an empty box, it sends the first queued message now.",
+        "sendShortcutTitle": "Send messages with",
+        "sendShortcutCopy": "Choose {{shortcut}} to add new lines with Enter.",
+        "sendShortcutSearchNewLine": "new line",
+        "sendShortcutSearchShortcut": "keyboard shortcut",
         "followUpBehaviorCopy": "Hold messages and images until the turn ends. Cmd/Ctrl+Enter reverses this for one message. With an empty box, it sends the first queued message now.",
         "behaviorTitle": "Behavior",
         "resumeSearchUpdate": "update",
@@ -26146,7 +26181,8 @@
             "whisperTurbo": "Most languages, about 100. Slow without a GPU.",
             "senseVoice": "Fast. For Chinese, Japanese and Korean.",
             "nemotron": "{{languages}} languages, including Arabic, Hindi and Japanese."
-          }
+          },
+          "teamLocalOnly": "Cloud speech models and AI cleanup are turned off by your team."
         },
         "vocabulary": {
           "title": "Vocabulary",
@@ -26298,6 +26334,7 @@
         "orcaYamlApprovalTitle": "orca.yaml scripts",
         "orcaYamlApprovalDescription": "Approve shared repository scripts to run without prompting.",
         "orcaYamlApproved": "Approved",
+        "orcaYamlApprovalUnavailable": "Server approval unavailable",
         "orcaYamlNeedsApproval": "Needs approval",
         "approveOrcaYaml": "Approve",
         "approveOrcaYamlAria": "Approve orca.yaml scripts",
@@ -27462,6 +27499,8 @@
       "selected_one": "{{count}} of {{total}}",
       "selected": "{{count}} of {{total}}"
     },
+    "looseFilesAcrossDrives": "Orca couldn’t link some files outside Git across drives. Open them in the project folder or create a workspace on the same drive as the project.",
+    "looseFilesUnavailable": "Orca couldn’t link some files outside Git to this workspace. Open them in the project folder.",
     "memberOnOtherFilesystem": "“{{member}}” is on {{memberPlace}}, but this workspace’s folder is on {{rootPlace}}, where its checkout would not work. Choose a workspace folder on {{memberPlace}} in this project’s settings, or leave “{{member}}” out, then try again."
   },
   "sourceControl": {
@@ -27669,6 +27708,7 @@
       "savedBranchRecipeGlobal": "Saved branch-name recipe as a global default."
     },
     "remoteError": {
+      "trackingIncomplete": "Push succeeded. Check this branch’s upstream settings before pushing again.",
       "submodule": {
         "namedRemoteChanged": "Submodule '{{name}}' has remote changes. Pull inside the submodule, then try again.",
         "remoteChanged": "A submodule has remote changes. Pull inside the submodule, then try again.",
@@ -27733,6 +27773,8 @@
       },
       "syncRequiresReview": "Sync stopped. Review the diverged branches before pushing.",
       "syncRemoteMoved": "Sync failed — remote moved while syncing. Try again.",
+      "forcePushDestinationUnverified": "Set an upstream branch or choose an explicit push destination, then refresh and review the remote branch.",
+      "forcePushDestinationChanged": "The push destination changed. Refresh and review the remote branch.",
       "forcePushRejected": "Force push rejected — remote changed since last fetch. Fetch first, then try again.",
       "pushRejected": "Push rejected — remote has changes. Pull first, then try again.",
       "untrackedFilesBlocked": {
@@ -28297,7 +28339,7 @@
       "search": "Search all providers and accounts",
       "refresh": "Refresh Claude and Codex usage",
       "more": "More providers",
-      "order": "Drag to set priority. You can still switch to paused accounts manually.",
+      "order": "Drag to set priority when Claude, Codex or Antigravity has two or more saved accounts. You can still switch to paused accounts manually.",
       "auto": "Try the next eligible account when a usage limit is reached.",
       "switch": "Switch",
       "details": "Details",
@@ -31128,6 +31170,7 @@
       "settings": "Bot settings…",
       "share": "Share…",
       "disconnected": "Disconnected",
+      "hostFull": "Connection limit reached",
       "connecting": "Connecting…",
       "runsOn": "Runs on {{host}}",
       "permissionNeeded": "Permission needed"
@@ -32248,10 +32291,7 @@
       "lookNowPaused": "Turn the bot on to look around.",
       "lookNowFailed": "Could not start a look. Try again.",
       "startFailed": "That suggestion is no longer listed.",
-      "newSuggestions_one": "{{count}} new suggestion · click to see",
-      "newSuggestions_other": "{{count}} new suggestions · click to see",
       "newCount": "{{count}} new",
-      "newSuggestions": "{{count}} new suggestions · click to see",
       "lookingShort": "Looking around"
     },
     "firstScreen": {
@@ -35886,7 +35926,8 @@
           "workspaceMissing": "Workspace no longer exists",
           "forceNeedsApproval": "Needs confirmation before force delete",
           "hostOwnerUnclear": "Host owner unclear",
-          "removalFailed": "Removal failed"
+          "removalFailed": "Removal failed",
+          "pairedServerUpdateRequired": "Paired server needs an update"
         }
       }
     }

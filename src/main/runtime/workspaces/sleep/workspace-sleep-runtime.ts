@@ -108,6 +108,9 @@ export class WorkspaceSleepCoordinator {
     return sleepWorkspaces(this.deps(request.workerRelease), this.queue(), request, admit)
   }
 
+  /** Outside the queue, for a workspace whose removal left nothing to look its queue up by. */
+  readonly stopOwnChats = (worktreeId: string) => this.deps().stopOwnChats(worktreeId, false)
+
   /** A phone is answered on acceptance: it ignores the result and chat stops can outlast its request timeout. */
   async sleepOwnWorktree(
     worktreeId: string,

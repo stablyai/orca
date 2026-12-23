@@ -241,7 +241,9 @@ export function SidebarBotsSectionContent({
             onNewGroup={() => setEditingGroup('new')}
           />
         ) : null}
-        {!collapsed && offlineStripDown ? <BotWindowOfflineStrip down={offlineStripDown} /> : null}
+        {!collapsed && offlineStripDown ? (
+          <BotWindowOfflineStrip down={offlineStripDown} botName={bots[0]?.name} />
+        ) : null}
         <BotSidebarSearchHost
           search={search}
           isDragArmed={drag.isDragArmed}
