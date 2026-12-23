@@ -24,6 +24,8 @@ export type SlackOrcaStep = {
 }
 /** Orca adds the bot, with nothing to press in Slack. */
 export type SlackAddingStep = { kind: 'adding'; teamId: string }
+/** Slack's answer to adding the bot got lost: the person looks in Slack, then Orca tries again. */
+type LostStep = { kind: 'uncertain'; teamId: string }
 /** Orca is allowed there, yet Slack wants this bot approved by itself, as today. */
 type OwnApprovalStep = { kind: 'prepare'; teamId: string; update: false; ownApproval: true }
 
@@ -67,7 +69,13 @@ export function slackSetupTeamIds(
 export function slackOrcaStart(
   state: ConnectorBotSlackStateResponse,
   teamId: string
-): SlackOrcaStep | SlackAddingStep | null {
+): SlackOrcaStep | SlackAddingStep | LostStep | null {
+  // While Orca still adds the bot it reads the same way, so only once that ended.
+  const ended = state.viaOrca?.some((entry) => entry.teamId === teamId && entry.step === 'ready')
+  // grant_expired: the same, for someone who never needed a token.
+  if (ended && ['uncertain', 'grant_expired'].includes(slackTeamState(state, teamId).state)) {
+    return { kind: 'uncertain', teamId }
+  }
   const orca = slackOrcaWorkspace(state, teamId)
   if (!orca) {
     return null
@@ -82,12 +90,12 @@ export function slackOrcaStart(
 export function slackOrcaShown(
   step: SlackOrcaStep,
   state: ConnectorBotSlackStateResponse | null
-): SlackOrcaStep | SlackAddingStep | OwnApprovalStep {
+): SlackOrcaStep | SlackAddingStep | LostStep | OwnApprovalStep {
   if (!state || step.busy) {
     return step
   }
   const next = slackOrcaStart(state, step.teamId)
-  if (next?.kind === 'adding') {
+  if (next && next.kind !== 'orca') {
     return next
   }
   return slackTeamState(state, step.teamId).state === 'created' ? ownApproval(step.teamId) : step
