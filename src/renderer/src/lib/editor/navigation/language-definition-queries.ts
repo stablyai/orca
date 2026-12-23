@@ -25,6 +25,9 @@ export const TS_COMMON_DEFINITIONS = `
   (internal_module body: (statement_block (export_statement declaration: (function_signature name: (identifier) @name))))
   (module body: (statement_block (function_signature name: (identifier) @name)))
   (module body: (statement_block (export_statement declaration: (function_signature name: (identifier) @name))))
+  (internal_module name: (nested_identifier property: (property_identifier) @name))
+  (module name: (identifier) @name)
+  (module name: (nested_identifier property: (property_identifier) @name))
   (import_statement) @import
 `
 
@@ -69,6 +72,7 @@ export const RUST_DEFINITIONS = `
   (struct_item name: (type_identifier) @name)
   (enum_item name: (type_identifier) @name)
   (trait_item name: (type_identifier) @name)
+  (associated_type name: (type_identifier) @outline_name)
   (type_item name: (type_identifier) @name)
   (union_item name: (type_identifier) @name)
   (mod_item name: (identifier) @name)
