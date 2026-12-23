@@ -144,11 +144,10 @@ export function BotFolderRow({
         <ContextMenuTrigger asChild>
           {/* A bot row's frame and two lines, so folders and bots share one height and left edge. */}
           <div
-            // Wider than a bot row on the left; the padding keeps its icon on the bots' edge.
             className={cn(
               BOT_SIDEBAR_ROW_CLASS_NAME,
               BOT_ROW_END_CLASS_NAME.card,
-              'ml-0 pl-2.25 hover:bg-worktree-sidebar-accent'
+              'worktree-sidebar-card-hover'
             )}
             data-bot-folder-header=""
             data-project-group-header-drag-handle={onPointerDown ? '' : undefined}
