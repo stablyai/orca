@@ -654,6 +654,7 @@ describe('the share guard', () => {
         'bots.chats.own',
         'bots.chats.search',
         'bots.items.owner.comment',
+        'bots.items.owner.edit',
         'bots.items.owner.list',
         'bots.items.owner.mark',
         'bots.items.owner.opened',

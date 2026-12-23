@@ -61,7 +61,7 @@ import { MobileBotItemPageHeader } from './MobileBotItemPageHeader'
 import { MobileBotItemPageMissing } from './MobileBotItemPageMissing'
 import { MobileBotItemStepRow } from './MobileBotItemStepRow'
 import { useBotItemPageTitleScroll } from './use-bot-item-page-title-scroll'
-import { MobileBotItemDescription } from './MobileBotItemDescription'
+import { MobileBotItemTitle } from './MobileBotItemTitle'
 import { usePhoneBotItemPendingComments } from './use-phone-bot-item-pending-comments'
 import { botItemCommentDraftKey, useBotItemCommentDraftEmpty } from './bot-item-comment-drafts'
 import { useMobileNativeChatDraftInputs } from '../../session/native-chat/composer/drafts/mobile-native-chat-draft-inputs'
@@ -264,10 +264,13 @@ export function MobileBotItemPage({
               scrollEventThrottle={32}
             >
               <View style={[styles.head, !item.description && styles.titleOnly]}>
-                <Text style={styles.title} onLayout={titleScroll.onTitleLayout}>
-                  {item.title}
-                </Text>
-                {item.description ? <MobileBotItemDescription text={item.description} /> : null}
+                <MobileBotItemTitle
+                  item={item}
+                  client={client}
+                  online={online}
+                  onLayout={titleScroll.onTitleLayout}
+                  showToast={showToast}
+                />
               </View>
               {view.failed ? (
                 <ListGroup>

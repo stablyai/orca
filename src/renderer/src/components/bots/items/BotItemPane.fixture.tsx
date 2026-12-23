@@ -93,6 +93,13 @@ export const last = defineFixture({
   render: () => <Pane state={walk(14, 14)} shown={{ ...item, status: 'done' }} />
 })
 export const only = defineFixture({ width: 340, render: () => <Pane state={walk(1, 1)} /> })
+export const renaming = defineFixture({
+  width: 340,
+  render: () => <Pane state={walk(3, 14)} />,
+  interact: (frame) => {
+    frame.querySelector<HTMLButtonElement>('[aria-label="Rename item"]')?.click()
+  }
+})
 export const pageFailed = defineFixture({
   width: 340,
   render: () => <Pane state={walk(9, 14, { failed: true })} shown={{ ...item, status: 'done' }} />

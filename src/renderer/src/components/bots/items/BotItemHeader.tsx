@@ -16,13 +16,13 @@ import { useTranslate } from '@/i18n/use-translate'
 import type { Bot } from '../../../../../shared/bot-types'
 import {
   botItemPickerStatuses,
-  formatBotItemNumber,
   isBotItemSnoozed,
   isOpenBotItemStatus,
   type BotItem,
   type BotItemStatus
 } from '../../../../../shared/bots/items/bot-items'
 import { BotItemLinkChips } from './BotItemLinkChips'
+import { BotItemTitle } from './BotItemTitle'
 import { BotItemStatusIcon } from './BotItemStatusIcon'
 import { BotItemSnoozeMenuItems, type BotItemSnoozing } from './BotItemSnooze'
 import { formatBotItemSnoozeTime } from './bot-item-snooze-time'
@@ -67,16 +67,7 @@ export function BotItemHeader({
     >
       <fieldset disabled={offline} className="contents">
         <div>
-          <h2
-            data-bot-item-title=""
-            title={item.title}
-            className="line-clamp-2 break-words text-[15px] font-semibold leading-[21px] text-foreground [@media(max-height:620px)]:line-clamp-1"
-          >
-            <span className="font-normal tabular-nums text-muted-foreground">
-              {formatBotItemNumber(item.number)}
-            </span>{' '}
-            {item.title}
-          </h2>
+          <BotItemTitle bot={bot} item={item} deleted={deleted || offline} />
           <div className="mt-1 flex min-w-0 flex-wrap items-center gap-x-2">
             <StatusMenu
               item={item}

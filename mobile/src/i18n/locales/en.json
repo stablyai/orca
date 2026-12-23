@@ -7945,7 +7945,9 @@
         "placeOf": "{{index}} of {{total}}",
         "previous": "Previous item",
         "next": "Next item",
-        "numberLabel": "Item {{number}}"
+        "numberLabel": "Item {{number}}",
+        "renameTitle": "Rename item",
+        "titleRequired": "An item needs a title."
       },
       "readFailedShort": "Couldn’t load items.",
       "lastRead": "Showing the last items read.",

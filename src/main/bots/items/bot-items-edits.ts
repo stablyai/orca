@@ -209,7 +209,7 @@ export class BotItemsEdits extends BotItemsReads {
     return { uid, eventId }
   }
 
-  private writeFields(
+  protected writeFields(
     item: BotItemRecord,
     fields: Partial<Record<TextField, { to: string | null }>>
   ): void {

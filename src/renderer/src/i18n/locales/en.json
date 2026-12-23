@@ -34648,7 +34648,9 @@
         "lastItem": "Last item",
         "deleted": "This item was deleted.",
         "moreLinks": "{{count}} more links",
-        "loading": "Loading item…"
+        "loading": "Loading item…",
+        "renameTitle": "Rename item",
+        "titleRequired": "An item needs a title."
       },
       "loading": "Loading items…",
       "readFailed": "Couldn't read items.",
