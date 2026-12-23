@@ -11,7 +11,7 @@ ORCA worktree ps --environment <server> --json
 - Copy a row's `address`: `address.worktree` for `--worktree` and `address.environment` for `--environment`. Never build one yourself, and never take a server name from `hostId`. If `address` is null, change nothing there and tell the user the reason in `addressUnavailable`.
 - When an error says several workspaces match, nothing was changed. Pass the listed selector whose project and path fit the job. If it lists none, compare the rows of `worktree ps`. If you still cannot tell, ask the user.
 - `active` is the innermost workspace around your folder, so inside a worktree in a folder workspace it is the worktree. For the folder, pass its `folder:<folderId>`.
-- `worktree rm` stops the workspace's agents and terminals, even without `--force`. It can stop some and then still fail. With `--force`, or for a folder workspace, it does not check that they stopped.
+- `worktree rm` can stop the workspace's agents and terminals even without `--force`, and then still fail. With `--force`, or for a folder workspace, success does not prove that they stopped.
 
 ## Folder workspaces
 
@@ -23,7 +23,7 @@ ORCA worktree create --repo id:<repoId> --name <name> --parent-worktree folder:<
 ```
 
 - The second makes a worktree that belongs to the folder. A folder has no project of its own, so name one with `--repo`.
-- `worktree rm` on a folder workspace makes Orca forget it; the files stay.
+- `worktree rm --worktree folder:<folderId>` makes Orca forget it; the files stay. With an `id:` selector, `rm` can remove Git checkouts.
 
 ## Parents
 
@@ -32,10 +32,10 @@ ORCA worktree set --worktree <selector> --parent-worktree <selector> --json
 ORCA worktree set --worktree <selector> --no-parent --json
 ```
 
-Orca looks for the parent only on the server where the child is. When the two are on different servers, say where the parent is:
+Orca looks for the parent on the server where the child is; only `active` always means this computer. When the two are on different servers, say where the parent is:
 
 ```text
-ORCA worktree create --name <name> --parent-worktree '<address.worktree>' --parent-environment <address.environment> --json
+ORCA worktree create --environment local --name <name> --parent-worktree '<address.worktree>' --parent-environment <address.environment> --json
 ORCA worktree create --environment <server> --repo id:<repoId> --name <name> --parent-worktree active --json
 ```
 
