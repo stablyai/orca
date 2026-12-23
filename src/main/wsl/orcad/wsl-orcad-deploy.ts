@@ -159,6 +159,7 @@ async function launchOverTransport(
           context,
           slot,
           paired: options.pairedOffer ?? null,
+          assessChatRestart: intent !== 'connect',
           candidateVersion
         })
       : null
