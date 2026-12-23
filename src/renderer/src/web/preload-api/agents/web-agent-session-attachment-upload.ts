@@ -1,6 +1,6 @@
 import {
   AGENT_SESSION_ATTACHMENT_CHUNK_BYTES,
-  AGENT_SESSION_ATTACHMENT_MAX_BYTES,
+  chatAttachmentUploadLimit,
   agentSessionAttachmentAppends,
   agentSessionAttachmentUploadDestination,
   agentSessionPastedImageName,
@@ -195,8 +195,6 @@ async function* browserFileAppends(file: Blob): AsyncGenerator<AttachmentAppend>
   } while (offset < file.size)
 }
 
-const MAX_MEGABYTES = AGENT_SESSION_ATTACHMENT_MAX_BYTES / (1024 * 1024)
-
 /** Upload picked/dropped file tokens concurrently while preserving input order, matching desktop path uploads. */
 export async function uploadBrowserFilesToWebAgentSessionAttachments(
   args: AgentSessionAttachmentUploadTarget & { paths: readonly string[]; requestId?: string }
@@ -222,14 +220,15 @@ export async function uploadBrowserFilesToWebAgentSessionAttachments(
               sourceIndex
             })
         }
-        if (file.size > AGENT_SESSION_ATTACHMENT_MAX_BYTES) {
+        const limit = chatAttachmentUploadLimit(file.name, target.sessionId)
+        if (file.size > limit) {
           return () =>
             result.failed.push({
               sourcePath,
               reason: translate(
                 'auto.web.preloadApi.attachmentOverLimit',
                 "'{{fileName}}' is over the {{maxMb}} MB chat attachment limit",
-                { fileName: file.name, maxMb: MAX_MEGABYTES }
+                { fileName: file.name, maxMb: limit / (1024 * 1024) }
               ),
               sourceIndex
             })
@@ -246,14 +245,14 @@ export async function uploadBrowserFilesToWebAgentSessionAttachments(
             imageMimeType && localImageBlobFits('', file.size)
               ? new Blob([await file.arrayBuffer()], { type: imageMimeType })
               : null
-          if (imageSnapshot && imageSnapshot.size > AGENT_SESSION_ATTACHMENT_MAX_BYTES) {
+          if (imageSnapshot && imageSnapshot.size > limit) {
             return () =>
               result.failed.push({
                 sourcePath,
                 reason: translate(
                   'auto.web.preloadApi.attachmentOverLimit',
                   "'{{fileName}}' is over the {{maxMb}} MB chat attachment limit",
-                  { fileName: file.name, maxMb: MAX_MEGABYTES }
+                  { fileName: file.name, maxMb: limit / (1024 * 1024) }
                 ),
                 sourceIndex
               })

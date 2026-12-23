@@ -1,5 +1,4 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { AGENT_SESSION_ATTACHMENT_MAX_BYTES } from '../../../../../shared/agent-session/agent-session-attachments'
 import { attachNativeChatLocalAttachmentPaths } from '../attachments/intake/native-chat-local-attachment-drop'
 import {
   addIntakeRefusals,
@@ -45,11 +44,14 @@ describe('native chat intake refusals & upload failures', () => {
     const stat = vi.fn(async ({ filePath }: { filePath: string }) => {
       if (filePath.endsWith('big.mov')) {
         return {
-          size: AGENT_SESSION_ATTACHMENT_MAX_BYTES + 1,
+          size: 513 * 1024 * 1024,
           isDirectory: false,
           mtime: 0,
           mode: 0o644
         }
+      }
+      if (filePath.endsWith('recording.mov')) {
+        return { size: 260 * 1024 * 1024, isDirectory: false, mtime: 0, mode: 0o644 }
       }
       if (filePath.endsWith('missing.pdf')) {
         throw new Error('ENOENT: no such file or directory')
@@ -68,7 +70,8 @@ describe('native chat intake refusals & upload failures', () => {
         { path: '/tmp/big.mov', chipId: 'c1' },
         { path: '/tmp/missing.pdf', chipId: 'c2' },
         { path: '/tmp/locked.zip', chipId: 'c3' },
-        { path: '/tmp/good.txt', chipId: 'c4' }
+        { path: '/tmp/good.txt', chipId: 'c4' },
+        { path: '/tmp/recording.mov', chipId: 'c5' }
       ],
       owner: OWNER,
       draftScopeKey: SCOPE,
@@ -84,11 +87,11 @@ describe('native chat intake refusals & upload failures', () => {
       attachResolvedPaths: (paths) => attached.push(...paths),
       setNotice
     })
-    expect(attached).toEqual(['/tmp/good.txt'])
+    expect(attached).toEqual(['/tmp/good.txt', '/tmp/recording.mov'])
     expect(dropped).toEqual(['c1', 'c2', 'c3'])
     expect(setNotice).not.toHaveBeenCalled()
     expect(getIntakeRefusals(SCOPE).map(({ id: _id, ...rest }) => rest)).toEqual([
-      { kind: 'over-limit', name: 'big.mov' },
+      { kind: 'over-limit', name: 'big.mov', limit: 512 * 1024 * 1024 },
       { kind: 'missing', name: 'missing.pdf' },
       { kind: 'permission-denied', name: 'locked.zip' }
     ])
@@ -96,7 +99,7 @@ describe('native chat intake refusals & upload failures', () => {
 
   it('renders up to 3 refusal rows, collapses >3 into N more, and clears on dismiss or send', () => {
     addIntakeRefusals(SCOPE, [
-      { kind: 'over-limit', name: 'demo-recording.mov' },
+      { kind: 'over-limit', name: 'demo-recording.mov', limit: 512 * 1024 * 1024 },
       { kind: 'missing', name: 'design-notes.pdf' },
       { kind: 'permission-denied', name: 'server-logs.zip' }
     ])
@@ -106,7 +109,7 @@ describe('native chat intake refusals & upload failures', () => {
       onDismissOverflow: () => dismissOverflowIntakeRefusals(SCOPE)
     })
     expect(three.map((n) => n.text)).toEqual([
-      'demo-recording.mov is too large (max 50 MB)',
+      'demo-recording.mov is too large (max 512 MB)',
       "design-notes.pdf can't be found",
       "Can't read server-logs.zip"
     ])

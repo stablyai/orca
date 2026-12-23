@@ -1,5 +1,4 @@
 import { basename } from 'node:path'
-import { AGENT_SESSION_ATTACHMENT_MAX_BYTES } from '../../../shared/agent-session/agent-session-attachments'
 import { englishTranslate, type CopyTranslate } from '../../../shared/i18n/english-translate'
 import { formatByteCeiling } from '../runtime-transfers/runtime-import-limits'
 
@@ -46,6 +45,7 @@ export const attachmentUploadHostRestartedMessage = (
 export const uploadOverLimitMessage = (
   sourcePath: string,
   byteLength: number,
+  maxFileBytes: number,
   translate: CopyTranslate = englishTranslate
 ): string =>
   translate(
@@ -54,6 +54,6 @@ export const uploadOverLimitMessage = (
     {
       fileName: basename(sourcePath),
       fileSize: formatByteCeiling(byteLength),
-      limit: formatByteCeiling(AGENT_SESSION_ATTACHMENT_MAX_BYTES)
+      limit: formatByteCeiling(maxFileBytes)
     }
   )
