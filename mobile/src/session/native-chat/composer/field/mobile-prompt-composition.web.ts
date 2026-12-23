@@ -1,12 +1,19 @@
 import { isHistoryTransaction } from '@tiptap/pm/history'
 import type { EditorState, Transaction } from '@tiptap/pm/state'
 import type { EditorView } from '@tiptap/pm/view'
+import { fieldKey } from './mobile-bot-prompt-document.web'
 
-export function flushDomObserver(view: EditorView): void {
+const agent = globalThis.navigator?.userAgent ?? ''
+const WEBKIT = /AppleWebKit/.test(agent) && !/Chrome|Chromium|Android/.test(agent)
+
+export function flushDomObserver(
+  view: EditorView,
+  method: 'forceFlush' | 'flushSoon' = 'forceFlush'
+): void {
   const obs: unknown = Reflect.get(view, 'domObserver')
-  const fn: unknown = obs && typeof obs === 'object' ? Reflect.get(obs, 'forceFlush') : null
+  const fn: unknown = obs && typeof obs === 'object' ? Reflect.get(obs, method) : null
   if (typeof fn === 'function') {
-    Reflect.apply(fn, obs, [true])
+    Reflect.apply(fn, obs, method === 'forceFlush' ? [true] : [])
   }
 }
 
@@ -48,9 +55,21 @@ export function createPromptComposition() {
   let resetAt = 0
   let flush: 'reset' | 'capture' | undefined
   let confirmed = false
+  let imeKey = false
+  let paragraph: number | undefined
   let inserted: { from: number; to: number } | undefined
   let guard: 'reset' | 'edited' | undefined
   let candidate: { state: EditorState; length: number; inputPending: boolean } | undefined
+
+  function finishParagraph(view?: EditorView): void {
+    if (paragraph !== undefined) {
+      window.clearTimeout(paragraph)
+      paragraph = undefined
+      if (view) {
+        flushDomObserver(view)
+      }
+    }
+  }
 
   function restore(view: EditorView): void {
     if (!candidate) {
@@ -58,7 +77,11 @@ export function createPromptComposition() {
     }
     flushDomObserver(view)
     if (candidate) {
-      view.updateState(candidate.state)
+      const { state } = candidate
+      const field = fieldKey.getState(view.state)
+      view.updateState(
+        field === fieldKey.getState(state) ? state : state.apply(state.tr.setMeta(fieldKey, field))
+      )
       candidate = undefined
       inserted = undefined
       text = ''
@@ -73,16 +96,26 @@ export function createPromptComposition() {
       return flush === 'reset'
     },
     get pending() {
-      return !!candidate
+      return !!candidate || paragraph !== undefined
+    },
+    destroy: () => finishParagraph(),
+    keyDown(event: KeyboardEvent) {
+      imeKey = event.keyCode === 229
     },
     restore,
     start(view: EditorView) {
       restore(view)
       inserted = undefined
+      if (guard) {
+        guard = 'edited'
+      }
       confirmed = true
       text = ''
     },
     update(view: EditorView, event: CompositionEvent) {
+      if (flush === 'reset') {
+        return
+      }
       // Dictation can legitimately omit compositionstart. Only a reset can leave an old candidate.
       if (guard && !confirmed) {
         if (!candidate) {
@@ -112,25 +145,53 @@ export function createPromptComposition() {
       confirmed = false
       text = ''
     },
-    reset(view: EditorView) {
+    reset(view: EditorView, source: 'draft' | 'paste') {
       // ProseMirror can finish the editor transaction before the keyboard sends compositionend.
-      if (!view.composing && !text && !candidate) {
+      const interrupted = view.composing || text || candidate
+      if (!interrupted && paragraph === undefined) {
         return
       }
-      restore(view)
-      inserted = undefined
-      resetAt = performance.now()
-      confirmed = false
-      guard = 'reset'
-      text = ''
-      flush = 'reset'
+      // A host rewrite already has the next draft's callbacks. Only a paste can publish a buffered edit.
+      flush = source === 'draft' ? 'reset' : undefined
       try {
+        finishParagraph(view)
+        if (!interrupted) {
+          return
+        }
+        restore(view)
+        inserted = undefined
+        resetAt = performance.now()
+        confirmed = false
+        guard = 'reset'
+        text = ''
+        flush = 'reset'
         resetPromptComposition(view)
       } finally {
         flush = undefined
       }
     },
     beforeInput(view: EditorView, event: InputEvent) {
+      if (WEBKIT && (event.inputType === 'insertParagraph' || event.inputType === 'insertText')) {
+        if (paragraph !== undefined) {
+          return
+        }
+        // WebKit can split one IME commit. Redrawing its first paragraph detaches the next insertion.
+        const split =
+          event.inputType === 'insertParagraph'
+            ? imeKey || text.includes('\n')
+            : candidate &&
+              event.data &&
+              text[event.data.length] === '\n' &&
+              text.startsWith(event.data)
+        if (split) {
+          if (candidate && !text.includes('\n')) {
+            restore(view)
+          }
+          flushDomObserver(view, 'flushSoon')
+          paragraph = window.setTimeout(() => finishParagraph(view), 0)
+          return
+        }
+      }
       if (!candidate) {
         return
       }
@@ -186,12 +247,8 @@ export function createPromptComposition() {
       }
       if (guard && tr.docChanged) {
         inserted = undefined
-        guard =
-          tr.doc.content.size > tr.before.content.size &&
-          !tr.getMeta('uiEvent') &&
-          !isHistoryTransaction(tr)
-            ? 'edited'
-            : 'reset'
+        const cleared = tr.doc.childCount === 1 && tr.doc.firstChild?.content.size === 0
+        guard = cleared || tr.getMeta('uiEvent') || isHistoryTransaction(tr) ? 'reset' : 'edited'
       }
       return true
     }

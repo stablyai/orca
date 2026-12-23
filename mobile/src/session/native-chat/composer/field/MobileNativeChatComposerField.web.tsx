@@ -80,6 +80,7 @@ export function MobileNativeChatComposerField(props: MobileNativeChatComposerFie
   // Separate useEffectEvent so submit reads the fresh props committed by flushSync(flushDomObserver).
   const submit = useEffectEvent(() => props.onKeyboardSubmit?.())
   const keyDown = useEffectEvent((view: EditorView, event: KeyboardEvent): void => {
+    composition.keyDown(event)
     const action = mobileNativeChatComposerFieldKeyAction(event, {
       composingText: composition.text,
       primaryModifier: primaryModifierKey(),
@@ -103,7 +104,7 @@ export function MobileNativeChatComposerField(props: MobileNativeChatComposerFie
       event.preventDefault()
       const text = mobileNativeChatPasteText(event)
       if (text && editable !== false) {
-        composition.reset(view)
+        composition.reset(view, 'paste')
         view.dispatch(
           view.state.tr
             .replaceSelection(
@@ -210,6 +211,7 @@ export function MobileNativeChatComposerField(props: MobileNativeChatComposerFie
         TextInput.State?.blurTextInput?.(asTextInput(dom))
       }
       setEditor(null)
+      composition.destroy()
       instance.destroy()
       pills.flush()
     }
@@ -234,7 +236,7 @@ export function MobileNativeChatComposerField(props: MobileNativeChatComposerFie
     draftScope.current = draftScopeKey
     let sync = promptDoc.draftSyncTransaction(view.state, value, imageCount)
     if ((view.composing || composition.text || composition.pending) && (sync || switched)) {
-      composition.reset(view)
+      composition.reset(view, 'draft')
       sync = promptDoc.draftSyncTransaction(view.state, value, imageCount)
     }
     if (sync) {
