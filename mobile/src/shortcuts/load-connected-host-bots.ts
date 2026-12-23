@@ -1,4 +1,4 @@
-import { readAllListedHostBots } from '../bots/host-bot-store'
+import { allListedHostBots, readAllListedHostBots, subscribeHostBots } from '../bots/host-bot-store'
 import { hostBotsKey, readHostBots } from '../bots/host-bots-read'
 import { hostReadClient } from '../query/host-read-client'
 import { hostConnectionEpoch } from '../query/host-status-query'
@@ -51,9 +51,22 @@ export function loadConnectedHostBots(hosts: ConnectedHosts): () => void {
       look(hostId)
     }
   }
+  // Removal, revocation or a closed @ picker drops a listing; read that computer once more.
+  const stopBots = subscribeHostBots(() => {
+    const listed = allListedHostBots()
+    for (const hostId of loaded) {
+      if (!listed.has(hostBotsKey(hostId))) {
+        loaded.delete(hostId)
+        const client = hosts.getAllClients().find((entry) => entry.hostId === hostId)?.client
+        void (client && triedEpochs.delete(client))
+        look(hostId)
+      }
+    }
+  })
   const stopHosts = hosts.subscribeAllHosts(lookAtAll)
   lookAtAll()
   return () => {
+    stopBots()
     stopHosts()
     hostStops.forEach((stop) => stop())
   }

@@ -44,9 +44,10 @@ import {
   createFakeRpcClient,
   rpcSuccess
 } from '../mobile-web-shell/test-support/bridge-host-test-fakes'
-import { publishHostBots } from '../bots/host-bot-store'
+import { evictUnwatchedHostBots, forgetHostBots, publishHostBots } from '../bots/host-bot-store'
 import type { PhoneBot } from '../bots/host-bots-operations'
 import type { ConnectionState } from '../transport/connection/connection-state'
+import { loadConnectedHostBots } from './load-connected-host-bots'
 import { startShortcutBotSnapshot } from './shortcut-bot-snapshot'
 import { shortcutBotSnapshotSchema } from './shortcut-bots'
 
@@ -180,3 +181,37 @@ it('should keep bots not read since launch up to date when their computer is ren
   })
   stop()
 })
+
+it.each([
+  ['it is paired again', () => forgetHostBots('mac')],
+  ['its @ picker closes', () => void evictUnwatchedHostBots('mac\nlocal')]
+])(
+  'should read a computer’s bots once more when its listing is dropped as %s',
+  async (_case, drop) => {
+    forgetHostBots('mac')
+    let reads = 0
+    const client = createFakeRpcClient({ getState: () => 'connected', getLastConnectedAt: () => 1 })
+    client.sendRequest = async (method: string) => {
+      if (method === 'status.get') {
+        return rpcSuccess('status', { capabilities: [BOTS_MOBILE_RUNTIME_CAPABILITY] })
+      }
+      reads += 1
+      return rpcSuccess('bots', { bots: [ADA], botsEnabled: true, hideBotCreatedWorkspaces: false })
+    }
+    const stop = loadConnectedHostBots({
+      getAllClients: () => [{ hostId: 'mac', client }],
+      getKnownState: () => 'connected',
+      subscribeAllHosts: () => () => {},
+      subscribeHostState: () => () => {}
+    })
+    await vi.advanceTimersByTimeAsync(2_000)
+    expect(reads).toBe(1)
+
+    drop()
+    await vi.advanceTimersByTimeAsync(2_000)
+    expect(reads).toBe(2)
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(reads).toBe(2)
+    stop()
+  }
+)
