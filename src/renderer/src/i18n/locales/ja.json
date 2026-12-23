@@ -22339,7 +22339,7 @@
           "low": "低",
           "medium": "中",
           "high": "高",
-          "xhigh": "最高",
+          "xhigh": "超高",
           "max": "最大",
           "ultra": "ウルトラ",
           "persistent": "持続",
@@ -27442,7 +27442,7 @@
       "medium": "中",
       "high": "高",
       "max": "最大",
-      "xhigh": "最高"
+      "xhigh": "超高"
     },
     "variables": {
       "basePrompt": "Orca が安全に収集できるコンテキストを含む、この操作用の組み込みプロンプトです。",
