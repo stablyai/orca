@@ -1342,7 +1342,7 @@
         "textSize": "Metin boyutu",
         "textSizeDescription": "Mesajlar, etkinlik ve giriş alanı için geçerlidir. Sohbette {{increase}} veya {{decrease}} ile ayarlayın.",
         "codeTextSize": "Kod metni boyutu",
-        "codeTextSizeDescription": "Kod blokları, satır içi kod, komutlar ve araç çıktısı.",
+        "codeTextSizeDescription": "Kod blokları, komutlar ve araç çıktısı.",
         "lineHeight": "Satır yüksekliği",
         "lineHeightDescription": "Mesaj paragrafları ve listeleri için satır aralığı.",
         "lineHeightKeywordLineHeight": "satır yüksekliği",
