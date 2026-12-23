@@ -406,10 +406,11 @@
       "moveToWindow": "Переместить в окно",
       "showWindow": "Показать окно",
       "mainWindow": "Главное окно",
-      "moveBackToMainWindow": "Вернуть в главное окно",
-      "moveCountBackToMainWindow": "Вернуть {{count}} в главное окно",
+      "moveBackToMainWindow": "Переместить в главное окно",
+      "moveAllBackToMainWindow": "Переместить все {{count}} в главное окно",
+      "moveCountBackToMainWindow": "Переместить {{count}} в главное окно",
       "showHostWindow": "{{host}} (показать окно)",
-      "moveHostBackToMain": "{{host}} (вернуть в главное)",
+      "moveHostBackToMain": "{{host}} (в главное окно)",
       "floatingTerminal": "Плавающий терминал",
       "busy": "Рабочее пространство уже перемещается между окнами.",
       "archived": "Архивные рабочие пространства нельзя открыть в новом окне.",
@@ -444,6 +445,16 @@
     },
     "threadsSplit": {
       "resize": "Изменить высоту раздела обсуждений"
+    },
+    "hoverCard": {
+      "pullRequest": "Пул-реквест {{reference}}",
+      "mergeRequest": "Запрос на слияние {{reference}}",
+      "issue": "Задача {{reference}}",
+      "startedByAutomation": "Запущено автоматизацией",
+      "startedBy": "Запуск: {{name}}",
+      "madeWithCli": "Создано через Orca CLI",
+      "stopPort": "Остановить",
+      "stopNamedPort": "Остановить {{name}}"
     }
   },
   "app": {
@@ -1434,7 +1445,7 @@
         "textSize": "Размер текста",
         "textSizeDescription": "Применяется к сообщениям, действиям и полю ввода. Меняйте размер в чате с помощью {{increase}} или {{decrease}}.",
         "codeTextSize": "Размер текста кода",
-        "codeTextSizeDescription": "Блоки кода, код в строке, команды и вывод инструментов.",
+        "codeTextSizeDescription": "Блоки кода, команды и вывод инструментов.",
         "lineHeight": "Высота строки",
         "lineHeightDescription": "Межстрочный интервал для абзацев и списков в сообщениях.",
         "lineHeightKeywordLineHeight": "высота строки",
@@ -1513,7 +1524,10 @@
       },
       "worktreeCardStyle": {
         "minimal": "Минимальный",
-        "prFocused": "С упором на PR"
+        "prFocused": "С упором на PR",
+        "preview": "Предпросмотр",
+        "sampleTitle": "Исправить итог заказа",
+        "sampleAgentMessage": "Итоги теперь включают налог"
       },
       "warpThemes": {
         "couldNotReadFile": "Не удалось прочитать файл.",
@@ -3712,7 +3726,7 @@
     "mainWindow": "Главное окно",
     "moveWorkspaceToNewWindow": "Переместить рабочее пространство в новое окно",
     "moveTabToNewWindow": "Переместить вкладку в новое окно",
-    "moveBackToMainWindow": "Вернуть в главное окно",
+    "moveBackToMainWindow": "Переместить в главное окно",
     "windowTitleFormat": "{{title}} — Orca"
   },
   "tray": {
@@ -13804,7 +13818,7 @@
             },
             "worktreeCardStyle": {
               "title": "Стиль карточек",
-              "description": "Выберите, как карточки рабочих пространств выглядят на боковой панели."
+              "description": "Как выглядят карточки рабочих пространств."
             },
             "appRail": {
               "title": "Панель приложения",
@@ -29876,9 +29890,6 @@
     "itemLabel": "{{number}} — {{title}}"
   },
   "projectViews": {
-    "empty": {
-      "repoSelection": "Orca не удалось сопоставить ни один из элементов, полученных от GitHub, с выбранными репозиториями."
-    },
     "layout": {
       "board": "Доска",
       "roadmap": "Дорожная карта",
@@ -34190,7 +34201,6 @@
       "hideBotWorkspaces": "Скрыть рабочие пространства ботов",
       "hideBotWorkspacesAria": "Показывать рабочие пространства бота, созданные или взятые им на себя, только под этим ботом, а не в их проекте",
       "madeBy": "Создал {{name}}",
-      "botHeader": "Бот",
       "moveToProject": "Переместить в проект",
       "heading": "Рабочие пространства · {{total}}"
     },
@@ -35675,7 +35685,6 @@
       "notFound": "Бот больше недоступен.",
       "failed": "Не удалось открыть бота в новом окне.",
       "moveBackFailed": "Не удалось вернуть бота в главное окно.",
-      "moveBackToMainWindow": "Вернуть в главное окно",
       "openCountInNewWindow_one": "Открыть {{count}} бота в новом окне",
       "openCountInNewWindow_few": "Открыть {{count}} бота в новом окне",
       "openCountInNewWindow_many": "Открыть {{count}} ботов в новом окне",
@@ -37090,7 +37099,6 @@
   "window": {
     "workspaceHeader": {
       "moveBack": "Вернуть",
-      "moveBackToMain": "Вернуть в главное окно",
       "moveBackToProject": "Вернуть в окно проекта",
       "moveBackToBot": "Вернуть в окно бота"
     },
@@ -37107,6 +37115,14 @@
       "reparentedTitle": "{{name}} перемещено в {{window}} вместе с родителем",
       "moveFailedNoActiveWorkspace": "Выберите рабочее пространство перед перемещением в новое окно",
       "moveFailedArchived": "Архивные рабочие пространства нельзя открыть в новом окне"
+    },
+    "dropHighlight": {
+      "dropHere": "Перетащите сюда",
+      "dropNamed": "Перетащите {{name}} сюда",
+      "dropBots": "Перетащите сюда ботов: {{count}}",
+      "dropWorkspaces": "Перетащите сюда рабочие пространства: {{count}}",
+      "dropItems": "Перетащите сюда элементы: {{count}}",
+      "cannotDropHere": "Нельзя перетащить сюда"
     }
   },
   "ownership": {

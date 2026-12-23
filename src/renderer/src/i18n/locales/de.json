@@ -355,10 +355,11 @@
       "moveToWindow": "In Fenster verschieben",
       "showWindow": "Fenster anzeigen",
       "mainWindow": "Hauptfenster",
-      "moveBackToMainWindow": "Zurück ins Hauptfenster verschieben",
-      "moveCountBackToMainWindow": "{{count}} zurück ins Hauptfenster verschieben",
+      "moveBackToMainWindow": "Ins Hauptfenster verschieben",
+      "moveAllBackToMainWindow": "Alle {{count}} ins Hauptfenster verschieben",
+      "moveCountBackToMainWindow": "{{count}} ins Hauptfenster verschieben",
       "showHostWindow": "{{host}} (Fenster anzeigen)",
-      "moveHostBackToMain": "{{host}} (Zurück ins Hauptfenster)",
+      "moveHostBackToMain": "{{host}} (Ins Hauptfenster)",
       "floatingTerminal": "Schwebendes Terminal",
       "busy": "Arbeitsbereich wird bereits zwischen Fenstern verschoben.",
       "archived": "Archivierte Arbeitsbereiche können nicht in einem neuen Fenster geöffnet werden.",
@@ -390,6 +391,16 @@
     },
     "threadsSplit": {
       "resize": "Höhe des Thread-Bereichs ändern"
+    },
+    "hoverCard": {
+      "pullRequest": "Pull Request {{reference}}",
+      "mergeRequest": "Merge Request {{reference}}",
+      "issue": "Issue {{reference}}",
+      "startedByAutomation": "Von einer Automatisierung gestartet",
+      "startedBy": "Gestartet von {{name}}",
+      "madeWithCli": "Mit der Orca-CLI erstellt",
+      "stopPort": "Stoppen",
+      "stopNamedPort": "{{name}} stoppen"
     }
   },
   "app": {
@@ -1332,7 +1343,7 @@
         "textSize": "Textgröße",
         "textSizeDescription": "Gilt für Nachrichten, Aktivitäten und Eingabe. Im Chat mit {{increase}} oder {{decrease}} anpassen.",
         "codeTextSize": "Code-Textgröße",
-        "codeTextSizeDescription": "Codeblöcke, Inline-Code, Befehle und Werkzeugausgaben.",
+        "codeTextSizeDescription": "Codeblöcke, Befehle und Werkzeugausgaben.",
         "lineHeight": "Zeilenhöhe",
         "lineHeightDescription": "Zeilenabstand für Nachrichtenabsätze und Listen.",
         "lineHeightKeywordLineHeight": "Zeilenhöhe",
@@ -1411,7 +1422,10 @@
       },
       "worktreeCardStyle": {
         "prFocused": "PR-fokussiert",
-        "minimal": "Minimal"
+        "minimal": "Minimal",
+        "preview": "Vorschau",
+        "sampleTitle": "Checkout-Summe korrigieren",
+        "sampleAgentMessage": "Summen enthalten jetzt Steuern"
       },
       "warpThemes": {
         "couldNotReadFile": "Datei konnte nicht gelesen werden.",
@@ -3504,7 +3518,7 @@
     "mainWindow": "Hauptfenster",
     "moveWorkspaceToNewWindow": "Arbeitsbereich in neues Fenster verschieben",
     "moveTabToNewWindow": "Tab in neues Fenster verschieben",
-    "moveBackToMainWindow": "Zurück ins Hauptfenster verschieben",
+    "moveBackToMainWindow": "Ins Hauptfenster verschieben",
     "windowTitleFormat": "{{title}} — Orca"
   },
   "tray": {
@@ -13289,7 +13303,7 @@
             },
             "worktreeCardStyle": {
               "title": "Kartenstil",
-              "description": "Lege fest, wie Arbeitsbereichskarten in der Seitenleiste aussehen."
+              "description": "So sehen Arbeitsbereichskarten aus."
             },
             "appRail": {
               "title": "App-Leiste",
@@ -28769,9 +28783,6 @@
     "itemLabel": "{{number}} — {{title}}"
   },
   "projectViews": {
-    "empty": {
-      "repoSelection": "Orca konnte keines der von GitHub zurückgegebenen Elemente den ausgewählten Repositorys zuordnen."
-    },
     "layout": {
       "board": "Board",
       "roadmap": "Roadmap",
@@ -30955,7 +30966,6 @@
       "hideBotWorkspaces": "Arbeitsbereiche von Bots ausblenden",
       "hideBotWorkspacesAria": "Vom Bot erstellte oder übernommene Arbeitsbereiche ausschließlich unter dem Bot auflisten",
       "madeBy": "Erstellt von {{name}}",
-      "botHeader": "Bot",
       "moveToProject": "Ins Projekt verschieben",
       "heading": "Arbeitsbereiche · {{total}}"
     },
@@ -34829,7 +34839,6 @@
       "notFound": "Bot ist nicht mehr verfügbar.",
       "failed": "Bot konnte nicht in einem neuen Fenster geöffnet werden.",
       "moveBackFailed": "Bot konnte nicht zurück ins Hauptfenster verschoben werden.",
-      "moveBackToMainWindow": "Zurück ins Hauptfenster verschieben",
       "openCountInNewWindow_one": "{{count}} Bot in neuem Fenster öffnen",
       "openCountInNewWindow_other": "{{count}} Bots in neuem Fenster öffnen"
     },
@@ -35917,7 +35926,6 @@
   "window": {
     "workspaceHeader": {
       "moveBack": "Zurückverschieben",
-      "moveBackToMain": "Zurück ins Hauptfenster verschieben",
       "moveBackToProject": "Zurück ins Projektfenster verschieben",
       "moveBackToBot": "Zurück ins Bot-Fenster verschieben"
     },
@@ -35934,6 +35942,14 @@
       "reparentedTitle": "{{name}} wurde mit dem übergeordneten Element nach {{window}} verschoben",
       "moveFailedNoActiveWorkspace": "Wähle einen Arbeitsbereich aus, bevor du ihn in ein neues Fenster verschiebst",
       "moveFailedArchived": "Archivierte Arbeitsbereiche können nicht in einem neuen Fenster geöffnet werden"
+    },
+    "dropHighlight": {
+      "dropHere": "Hier ablegen",
+      "dropNamed": "{{name}} hier ablegen",
+      "dropBots": "{{count}} Bots hier ablegen",
+      "dropWorkspaces": "{{count}} Arbeitsbereiche hier ablegen",
+      "dropItems": "{{count}} Elemente hier ablegen",
+      "cannotDropHere": "Ablegen hier nicht möglich"
     }
   },
   "ownership": {

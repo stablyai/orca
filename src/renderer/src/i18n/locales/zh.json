@@ -253,7 +253,7 @@
         "textSize": "文字大小",
         "textSizeDescription": "适用于消息、活动和输入框。在聊天中使用 {{increase}} 或 {{decrease}} 调整。",
         "codeTextSize": "代码文字大小",
-        "codeTextSizeDescription": "代码块、行内代码、命令和工具输出",
+        "codeTextSizeDescription": "代码块、命令和工具输出",
         "lineHeight": "行高",
         "lineHeightDescription": "消息段落和列表的行间距。",
         "lineHeightKeywordLineHeight": "行高",
@@ -332,7 +332,10 @@
       },
       "worktreeCardStyle": {
         "prFocused": "PR 优先",
-        "minimal": "极简"
+        "minimal": "极简",
+        "preview": "预览",
+        "sampleTitle": "修复结账总额",
+        "sampleAgentMessage": "总额现已含税"
       },
       "warpThemes": {
         "couldNotReadFile": "无法读取文件。",
@@ -2429,7 +2432,7 @@
     "mainWindow": "主窗口",
     "moveWorkspaceToNewWindow": "将工作区移至新窗口",
     "moveTabToNewWindow": "将标签页移至新窗口",
-    "moveBackToMainWindow": "移回主窗口",
+    "moveBackToMainWindow": "移至主窗口",
     "windowTitleFormat": "{{title}} — Orca"
   },
   "tray": {
@@ -12124,7 +12127,7 @@
             },
             "worktreeCardStyle": {
               "title": "卡片样式",
-              "description": "选择侧边栏中工作区卡片的样式"
+              "description": "工作区卡片的样式"
             },
             "appRail": {
               "title": "应用栏",
@@ -27024,10 +27027,11 @@
       "moveToWindow": "移至窗口",
       "showWindow": "显示窗口",
       "mainWindow": "主窗口",
-      "moveBackToMainWindow": "移回主窗口",
-      "moveCountBackToMainWindow": "将 {{count}} 项移回主窗口",
+      "moveBackToMainWindow": "移至主窗口",
+      "moveAllBackToMainWindow": "将全部 {{count}} 项移至主窗口",
+      "moveCountBackToMainWindow": "将 {{count}} 项移至主窗口",
       "showHostWindow": "{{host}}（显示窗口）",
-      "moveHostBackToMain": "{{host}}（移回主窗口）",
+      "moveHostBackToMain": "{{host}}（移至主窗口）",
       "floatingTerminal": "浮动终端",
       "busy": "工作区正在窗口间移动。",
       "archived": "已归档的工作区无法在新窗口中打开。",
@@ -27059,6 +27063,16 @@
     },
     "threadsSplit": {
       "resize": "调整对话区域的高度"
+    },
+    "hoverCard": {
+      "pullRequest": "PR {{reference}}",
+      "mergeRequest": "合并请求 {{reference}}",
+      "issue": "议题 {{reference}}",
+      "startedByAutomation": "由自动化启动",
+      "startedBy": "由 {{name}} 启动",
+      "madeWithCli": "使用 Orca CLI 创建",
+      "stopPort": "停止",
+      "stopNamedPort": "停止 {{name}}"
     }
   },
   "editor": {
@@ -28747,9 +28761,6 @@
     "itemLabel": "{{number}} — {{title}}"
   },
   "projectViews": {
-    "empty": {
-      "repoSelection": "GitHub 返回的事项中，没有与 Orca 中所选仓库匹配的事项"
-    },
     "layout": {
       "board": "看板",
       "roadmap": "路线图",
@@ -34092,7 +34103,6 @@
       "hideBotWorkspaces": "隐藏 bot 工作区",
       "hideBotWorkspacesAria": "bot 创建或接管的工作区只列在该 bot 下，不列在其所属项目中",
       "madeBy": "由 {{name}} 创建",
-      "botHeader": "Bot",
       "moveToProject": "移至项目",
       "heading": "工作区 · {{total}}"
     },
@@ -34881,7 +34891,6 @@
       "notFound": "bot 已不可用。",
       "failed": "无法在新窗口中打开 bot。",
       "moveBackFailed": "无法将 bot 移回主窗口。",
-      "moveBackToMainWindow": "移回主窗口",
       "openCountInNewWindow_one": "在新窗口中打开 {{count}} 个 bot",
       "openCountInNewWindow_other": "在新窗口中打开 {{count}} 个 bot"
     },
@@ -35927,7 +35936,6 @@
   "window": {
     "workspaceHeader": {
       "moveBack": "移回",
-      "moveBackToMain": "移回主窗口",
       "moveBackToProject": "移回项目窗口",
       "moveBackToBot": "移回 bot 窗口"
     },
@@ -35944,6 +35952,14 @@
       "reparentedTitle": "{{name}} 已随其父项移至 {{window}}",
       "moveFailedNoActiveWorkspace": "请先选择一个工作区，再将其移至新窗口",
       "moveFailedArchived": "已归档的工作区无法在新窗口中打开"
+    },
+    "dropHighlight": {
+      "dropHere": "拖放到此处",
+      "dropNamed": "将 {{name}} 拖放到此处",
+      "dropBots": "将 {{count}} 个 bot 拖放到此处",
+      "dropWorkspaces": "将 {{count}} 个工作区拖放到此处",
+      "dropItems": "将 {{count}} 个项目拖放到此处",
+      "cannotDropHere": "无法拖放到此处"
     }
   },
   "ownership": {

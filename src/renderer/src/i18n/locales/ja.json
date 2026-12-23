@@ -251,7 +251,7 @@
         "textSize": "テキストサイズ",
         "textSizeDescription": "メッセージ、アクティビティ、入力欄に適用します。チャット内で {{increase}} または {{decrease}} でも調整できます。",
         "codeTextSize": "コードのテキストサイズ",
-        "codeTextSizeDescription": "コードブロック、インラインコード、コマンド、ツールの出力。",
+        "codeTextSizeDescription": "コードブロック、コマンド、ツールの出力。",
         "lineHeight": "行の高さ",
         "lineHeightDescription": "メッセージの段落やリストの行間。",
         "lineHeightKeywordLineHeight": "行の高さ",
@@ -332,7 +332,10 @@
       },
       "worktreeCardStyle": {
         "prFocused": "PR 重視",
-        "minimal": "ミニマル"
+        "minimal": "ミニマル",
+        "preview": "プレビュー",
+        "sampleTitle": "購入合計を修正",
+        "sampleAgentMessage": "合計に税が含まれるようになりました"
       },
       "warpThemes": {
         "couldNotReadFile": "ファイルを読み取れませんでした。",
@@ -2425,7 +2428,7 @@
     "mainWindow": "メインウィンドウ",
     "moveWorkspaceToNewWindow": "ワークスペースを新規ウィンドウへ移動",
     "moveTabToNewWindow": "タブを新規ウィンドウへ移動",
-    "moveBackToMainWindow": "メインウィンドウに戻す",
+    "moveBackToMainWindow": "メインウィンドウに移動",
     "windowTitleFormat": "{{title}} — Orca"
   },
   "tray": {
@@ -12171,7 +12174,7 @@
             },
             "worktreeCardStyle": {
               "title": "カードのスタイル",
-              "description": "サイドバーでのワークスペースカードの見た目を選択します。"
+              "description": "ワークスペースカードの見た目。"
             },
             "appRail": {
               "title": "アプリレール",
@@ -27005,10 +27008,11 @@
       "moveToWindow": "ウィンドウへ移動",
       "showWindow": "ウィンドウを表示",
       "mainWindow": "メインウィンドウ",
-      "moveBackToMainWindow": "メインウィンドウに戻す",
-      "moveCountBackToMainWindow": "{{count}} 件をメインウィンドウに戻す",
+      "moveBackToMainWindow": "メインウィンドウに移動",
+      "moveAllBackToMainWindow": "{{count}} 件すべてをメインウィンドウに移動",
+      "moveCountBackToMainWindow": "{{count}} 件をメインウィンドウに移動",
       "showHostWindow": "{{host}}（ウィンドウを表示）",
-      "moveHostBackToMain": "{{host}}（メインに戻す）",
+      "moveHostBackToMain": "{{host}}（メインに移動）",
       "floatingTerminal": "フローティングターミナル",
       "busy": "ワークスペースはすでにウィンドウ間で移動中です。",
       "archived": "アーカイブ済みのワークスペースは新規ウィンドウで開けません。",
@@ -27040,6 +27044,16 @@
     },
     "threadsSplit": {
       "resize": "スレッド欄の高さを調整"
+    },
+    "hoverCard": {
+      "pullRequest": "PR {{reference}}",
+      "mergeRequest": "MR {{reference}}",
+      "issue": "Issue {{reference}}",
+      "startedByAutomation": "自動化により開始",
+      "startedBy": "開始元: {{name}}",
+      "madeWithCli": "Orca CLI で作成",
+      "stopPort": "停止",
+      "stopNamedPort": "{{name}} を停止"
     }
   },
   "editor": {
@@ -28728,9 +28742,6 @@
     "itemLabel": "{{number}} — {{title}}"
   },
   "projectViews": {
-    "empty": {
-      "repoSelection": "GitHub から取得した項目のうち、Orca で選択したリポジトリに一致するものはありません。"
-    },
     "layout": {
       "board": "ボード",
       "roadmap": "ロードマップ",
@@ -31154,7 +31165,6 @@
       "hideBotWorkspaces": "ボットのワークスペースを非表示",
       "hideBotWorkspacesAria": "ボットが作成または引き継いだワークスペースを、プロジェクト内ではなくボットの下にのみ表示します",
       "madeBy": "作成: {{name}}",
-      "botHeader": "ボット",
       "moveToProject": "プロジェクトに移動",
       "heading": "ワークスペース · {{total}}"
     },
@@ -35017,7 +35027,6 @@
       "notFound": "ボットは利用できなくなりました。",
       "failed": "ボットを新規ウィンドウで開けませんでした。",
       "moveBackFailed": "ボットをメインウィンドウに戻せませんでした。",
-      "moveBackToMainWindow": "メインウィンドウに戻す",
       "openCountInNewWindow_one": "{{count}} 件のボットを新規ウィンドウで開く",
       "openCountInNewWindow_other": "{{count}} 件のボットを新規ウィンドウで開く"
     },
@@ -35906,7 +35915,6 @@
   "window": {
     "workspaceHeader": {
       "moveBack": "戻す",
-      "moveBackToMain": "メインウィンドウに戻す",
       "moveBackToProject": "プロジェクトウィンドウに戻す",
       "moveBackToBot": "ボットウィンドウに戻す"
     },
@@ -35923,6 +35931,14 @@
       "reparentedTitle": "{{name}} は親とともに {{window}} へ移動しました",
       "moveFailedNoActiveWorkspace": "新規ウィンドウへ移動する前にワークスペースを選択してください",
       "moveFailedArchived": "アーカイブ済みのワークスペースは新規ウィンドウで開けません"
+    },
+    "dropHighlight": {
+      "dropHere": "ここにドロップ",
+      "dropNamed": "{{name}} をここにドロップ",
+      "dropBots": "{{count}} 個のボットをここにドロップ",
+      "dropWorkspaces": "{{count}} 個のワークスペースをここにドロップ",
+      "dropItems": "{{count}} 個の項目をここにドロップ",
+      "cannotDropHere": "ここにはドロップできません"
     }
   },
   "ownership": {
