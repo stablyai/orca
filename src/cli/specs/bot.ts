@@ -5,6 +5,7 @@ import {
 } from '../../shared/connectors/connector-action-metadata'
 import type { CommandSpec } from '../discovery/command-spec'
 import { CLI_GLOBAL_FLAGS as GLOBAL_FLAGS } from '../../shared/cli/cli-argument-boundary'
+import { BOT_CHATS_READ_COMMAND_SPEC } from './bot-chats-read'
 import { SLACK_MARKDOWN, SLACK_MENTION, TEXT_FILE } from './slack'
 
 const BOT_NOTES = ['A bot lives on the computer that runs the command, in ~/.orca/bots/<name>.']
@@ -100,6 +101,7 @@ export const BOT_COMMAND_SPECS: CommandSpec[] = [
     ],
     examples: ['orca bot chats open chat:orca_session_id:2f9e... --bot ranger --focus']
   },
+  BOT_CHATS_READ_COMMAND_SPEC,
   {
     path: ['bot', 'new-chat'],
     hidden: true,

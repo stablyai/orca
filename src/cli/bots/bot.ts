@@ -9,11 +9,20 @@ import {
 } from '../../shared/bot-roster'
 import type { BotConnectors } from '../../shared/bot-event-sources'
 import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
-import { getOptionalStringFlag, getPresentStringFlag } from '../arguments/flags'
+import {
+  getOptionalPositiveIntegerFlag,
+  getOptionalStringFlag,
+  getPresentStringFlag
+} from '../arguments/flags'
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { callerChat } from '../automations/automation-caller-chat'
-import { formatBotChats, type BotChatsResult } from './bot-chats-format'
+import {
+  formatBotChatRead,
+  formatBotChats,
+  type BotChatReadResult,
+  type BotChatsResult
+} from './bot-chats-format'
 import { formatBotAsks, type BotAsksResult } from './bot-asks-format'
 import { readInjectedBotToken } from '../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import { orcaCloudNeedsSignIn } from '../../shared/bots/host-orca-sign-in'
@@ -82,6 +91,18 @@ export async function findBot(
     cloudSignedOut: orcaCloudNeedsSignIn(result.connectorStatus),
     ...(result.signInServer !== undefined ? { signInServer: result.signInServer } : {})
   }
+}
+
+/** An omitted `--limit` keeps the default of 20. A present empty value is not that default. */
+function botChatReadLimit(flags: HandlerContext['flags']): number | undefined {
+  if (!flags.has('limit')) {
+    return undefined
+  }
+  const limit = getOptionalPositiveIntegerFlag(flags, 'limit')
+  if (limit === undefined) {
+    throw new RuntimeClientError('invalid_argument', 'Missing value for --limit.')
+  }
+  return limit
 }
 
 export const BOT_HANDLERS: Record<string, CommandHandler> = {
@@ -154,6 +175,19 @@ export const BOT_HANDLERS: Record<string, CommandHandler> = {
       (value) =>
         `${value.focused ? 'Opened and focused' : 'Opened'} ${value.title ? JSON.stringify(value.title) : value.chatId} in ${value.bot}'s tabs.`
     )
+  },
+  'bot chats read': async ({ flags, client, json }) => {
+    const chatId = getOptionalStringFlag(flags, 'chat')
+    if (!chatId) {
+      throw new RuntimeClientError('invalid_argument', 'Missing <chat-id>')
+    }
+    const limit = botChatReadLimit(flags)
+    const result = await callBots<BotChatReadResult>(client, 'bots.chats.read', {
+      ...callerChat(),
+      chatId,
+      ...(limit !== undefined ? { limit } : {})
+    })
+    printResult(result, json, (value) => formatBotChatRead(value))
   },
   'bot list': async ({ client, json }) => {
     const callerTerminalHandle = process.env.ORCA_TERMINAL_HANDLE?.trim() || undefined
