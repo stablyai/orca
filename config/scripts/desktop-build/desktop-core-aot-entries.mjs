@@ -12,12 +12,15 @@ const NOT_CORE_WORKERS = new Set([
   ORCAD_CHILD_ENTRY_POINTS.sttWorker
 ])
 
+// Started only by the desktop core, so the server's list does not have it.
+const DESKTOP_ONLY_WORKERS = ['src/main/imessage/imessage-worker-entry.ts']
+
 /** Bun build inputs for every worker thread the shared core starts beyond those already bundled. */
 export function desktopCoreBuildArgs(alreadyBundled, root) {
   const bundled = new Set(
     alreadyBundled.map((entry) => relative(root, entry).replaceAll('\\', '/'))
   )
-  const workers = Object.values(ORCAD_CHILD_ENTRY_POINTS).filter(
+  const workers = [...Object.values(ORCAD_CHILD_ENTRY_POINTS), ...DESKTOP_ONLY_WORKERS].filter(
     (entry) =>
       !bundled.has(entry) &&
       !NOT_CORE_WORKERS.has(entry) &&

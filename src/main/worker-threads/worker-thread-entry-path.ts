@@ -117,15 +117,18 @@ export function currentWorkerEntryLayout(moduleDir: string): WorkerEntryLayout {
 
 /**
  * Checkout root for dev-only helper lookups, or null. Never process.cwd(): a cloned repo could plant
- * native/... there. Only an unpackaged `<checkout>/out/main` bundle qualifies, so orcad installs and
- * app-less children of a packaged app (isPackaged is false without an AppEnvironment) get none.
+ * native/... there. Only an unpackaged `<checkout>/out/main` bundle or dev core build qualifies, so orcad
+ * installs and app-less children of a packaged app (isPackaged is false without an AppEnvironment) get none.
  */
 export function resolveDevCheckoutRoot(layout: WorkerEntryLayout): string | null {
   if (layout.isPackaged || /[\\/]app\.asar(\.unpacked)?([\\/]|$)/.test(layout.moduleDir)) {
     return null
   }
   const outDir = dirname(layout.moduleDir)
-  if (basename(layout.moduleDir) === 'main' && basename(outDir) === 'out') {
+  if (
+    ['main', 'desktop-bun-aot-core'].includes(basename(layout.moduleDir)) &&
+    basename(outDir) === 'out'
+  ) {
     return dirname(outDir)
   }
   // Unbundled source runs (Vitest/tsx) execute from `<checkout>/src/main/...`, never packaged installs.
