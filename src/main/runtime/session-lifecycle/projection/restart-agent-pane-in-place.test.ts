@@ -609,7 +609,7 @@ it('does not stop a new process registered on the same terminal during checks', 
 })
 
 it("continues another organization's Claude chat only on a consented move to the selected account", async () => {
-  const dialogOff: (string | undefined)[] = []
+  const launches: { env?: string; onCommand: boolean }[] = []
   for (const [allowed, useSelectedAccount] of [
     [false, true],
     [true, false],
@@ -633,7 +633,10 @@ it("continues another organization's Claude chat only on a consented move to the
         return true
       },
       spawn: committingSpawn(runtime, async (args) => {
-        dialogOff.push(args.env?.CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG)
+        launches.push({
+          env: args.env?.CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG,
+          onCommand: Boolean(args.command?.includes('CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG'))
+        })
         return { id: 'replacement' }
       })
     })
@@ -644,5 +647,10 @@ it("continues another organization's Claude chat only on a consented move to the
     })
     rmSync(folder, { recursive: true, force: true })
   }
-  expect(dialogOff).toEqual([undefined, undefined, '1'])
+  // On the launched command only: in the shell's env it would outlive the restart (and miss WSL).
+  expect(launches).toEqual([
+    { env: undefined, onCommand: false },
+    { env: undefined, onCommand: false },
+    { env: undefined, onCommand: true }
+  ])
 })

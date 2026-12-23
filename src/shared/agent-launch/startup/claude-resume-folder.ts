@@ -5,6 +5,7 @@ import {
 } from '../../agent-accounts/claude/claude-profile-routing'
 import { findAgentExecutableIndex } from './agent-executable-args'
 import {
+  clearEnvCommand,
   isPosixStartupShell,
   quoteStartupArg,
   tokenizeStartupCommand,
@@ -46,6 +47,33 @@ export function claudeResumeFolderPrefix(
   return folder.kind === 'config-dir'
     ? `${CLAUDE_CONFIG_DIR_ENV}=${quoteStartupArg(folder.configDir, shell)} `
     : `${SYSTEM_DEFAULT_WORD} `
+}
+
+// `--allow-account-switch` works only with --print; interactive Claude 2.1.339+ reads this, older ones ignore it.
+const CLAUDE_DISABLE_ACCOUNT_DIALOG_ENV = 'CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG'
+
+/**
+ * `launch` with Claude's "belongs to another account" screen off for that one launch only, on the
+ * command line rather than the spawn env: the pane's shell keeps no trace of it for a later
+ * hand-typed `claude`, and it reaches Claude inside WSL, whose wsl.exe drops env not in WSLENV.
+ * A named shell without `NAME=value command` (csh) keeps the screen rather than fail the launch.
+ */
+export function withClaudeAccountDialogOff(
+  launch: string,
+  shell: AgentStartupShell,
+  typedLineShell: string | undefined
+): string {
+  const name = CLAUDE_DISABLE_ACCOUNT_DIALOG_ENV
+  if (shell === 'powershell') {
+    return `$env:${name}='1'; ${launch}; ${clearEnvCommand(name, shell)}`
+  }
+  if (shell === 'cmd') {
+    return `set "${name}=1" && ${launch} & ${clearEnvCommand(name, shell)}`
+  }
+  if (typedLineShell && !PER_COMMAND_ASSIGNMENT_SHELLS.has(typedLineShell)) {
+    return launch
+  }
+  return `${name}=1 ${launch}`
 }
 
 export const isClaudeLaunchWord = (word: string): boolean =>

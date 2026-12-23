@@ -120,8 +120,8 @@ export abstract class OrcaRuntimeWithResolveMobileSessionTerminalCommand extends
       isRemote: Boolean(workspace.connectionId),
       launchCwd: workspace.path,
       ...(record.claudeAllowAccountSwitch && { claudeAllowAccountSwitch: true }),
-      ...(record.claudeResumeFolder && {
-        claudeResumeFolder: record.claudeResumeFolder,
+      ...(record.claudeResumeFolder && { claudeResumeFolder: record.claudeResumeFolder }),
+      ...((record.claudeResumeFolder || record.claudeAllowAccountSwitch) && {
         typedLineShell: nameLocalTypedLineShell({
           isRemote: Boolean(workspace.connectionId),
           shellOverride: launchRuntime.pty.shellOverride

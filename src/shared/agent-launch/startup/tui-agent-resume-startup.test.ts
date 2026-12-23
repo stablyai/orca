@@ -39,6 +39,40 @@ it("puts a Claude resume's own folder on the claude invocation, after a cd to it
 })
 
 it.each([
+  ['linux', 'posix', 'zsh', "CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG=1 claude '--resume' 's-1'"],
+  // WSL: wsl.exe forwards only WSLENV names, so the guest shell must set it.
+  ['win32', 'posix', undefined, "CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG=1 claude '--resume' 's-1'"],
+  ['linux', 'posix', 'csh', "claude '--resume' 's-1'"],
+  [
+    'win32',
+    'powershell',
+    undefined,
+    "$env:CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG='1'; claude '--resume' 's-1'; Remove-Item Env:CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG -ErrorAction SilentlyContinue"
+  ],
+  [
+    'win32',
+    'cmd',
+    undefined,
+    'set "CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG=1" && claude "--resume" "s-1" & set "CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG="'
+  ]
+] as const)(
+  "turns off Claude's other-account screen on the launched command only (%s, %s, %s)",
+  (platform, shell, typedLineShell, expected) => {
+    const resumed = buildAgentResumeStartupPlan({
+      agent: 'claude',
+      providerSession: { key: 'session_id', id: 's-1' },
+      cmdOverrides: {},
+      platform,
+      shell,
+      typedLineShell,
+      claudeAllowAccountSwitch: true
+    })
+    expect(resumed!.launchCommand).toBe(expected)
+    expect(resumed!.env).toEqual({ DISABLE_AUTOUPDATER: '1' })
+  }
+)
+
+it.each([
   ['darwin', 'posix'],
   ['win32', 'powershell'],
   ['win32', 'cmd']

@@ -22,7 +22,11 @@ import { buildAiVaultResumeShellCommand } from '../../ai-vault/resume/ai-vault-r
 import { normalizeRuntimePathForComparison } from '../../file-access/cross-platform-path'
 import { parseWslUncPath } from '../../file-access/wsl-paths'
 import { dropRecordedAgentPermissionArgs } from '../permissions/tui-agent-permission-lift'
-import { claudeResumeFolderPrefix, type ClaudeResumeFolder } from './claude-resume-folder'
+import {
+  claudeResumeFolderPrefix,
+  withClaudeAccountDialogOff,
+  type ClaudeResumeFolder
+} from './claude-resume-folder'
 import {
   agentSessionRecordedOnAnotherOs,
   sessionPathUnopenableOnHost
@@ -161,16 +165,12 @@ export function buildAgentResumeStartupPlan(args: {
     buildAgentResumeLaunchCommand(args.agent, suppressedCommand, argv, shell),
     args.shell
   )
-  const resumeCommand = `${claudeResumeFolderPrefix(args.claudeResumeFolder, shell, args.typedLineShell)}${agentLaunch}`
-  // `--allow-account-switch` works only with --print; interactive Claude 2.1.339+ reads this instead.
-  const accountSwitchEnv =
+  const claudeLaunch = `${claudeResumeFolderPrefix(args.claudeResumeFolder, shell, args.typedLineShell)}${agentLaunch}`
+  const resumeCommand =
     args.agent === 'claude' && args.claudeAllowAccountSwitch
-      ? { CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG: '1' }
-      : undefined
-  const env =
-    suppression.env || accountSwitchEnv
-      ? { ...args.agentEnv, ...suppression.env, ...accountSwitchEnv }
-      : args.agentEnv
+      ? withClaudeAccountDialogOff(claudeLaunch, shell, args.typedLineShell)
+      : claudeLaunch
+  const env = suppression.env ? { ...args.agentEnv, ...suppression.env } : args.agentEnv
   const agentCwd = args.providerSession.cwd
   const launchCommand =
     agentCwd && args.launchCwd && !args.resumeInLaunchCwd && !isSameFolder(agentCwd, args.launchCwd)
