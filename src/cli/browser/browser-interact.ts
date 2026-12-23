@@ -208,7 +208,7 @@ export const BROWSER_INTERACT_HANDLERS: Record<string, CommandHandler> = {
       selector: element,
       ...target
     })
-    printResult(result, json, (v) => String(v))
+    printResult(result, json, (v) => String(readElementState(v, what)))
   },
   inserttext: async ({ flags, client, cwd, json }) => {
     const text = getRequiredStringFlag(flags, 'text')
@@ -228,7 +228,7 @@ export const BROWSER_INTERACT_HANDLERS: Record<string, CommandHandler> = {
     if (!runtimeCapabilities?.includes(BROWSER_MOUSE_CLICK_EXPECT_URL_CAPABILITY)) {
       throw new RuntimeClientError(
         'incompatible_runtime',
-        'This Orca runtime is too old for atomic `orca mouse click`. Update Orca on it or use `orca mouse move`, `mouse down`, and `mouse up`.'
+        'This Orca runtime is too old for atomic `orca browser mouse click`. Update Orca on it or use `orca browser mouse move`, `mouse down`, and `mouse up`.'
       )
     }
     const result = await client.call<unknown>('browser.mouseClick', {
@@ -291,4 +291,10 @@ export const BROWSER_INTERACT_HANDLERS: Record<string, CommandHandler> = {
     const result = await client.call<unknown>('browser.highlight', { selector, ...target })
     printResult(result, json, () => `Highlighted ${selector}`)
   }
+}
+
+// Why: the helper answers `{ [what]: boolean, origin }`; printing the object showed `[object Object]`.
+function readElementState(result: unknown, what: string): unknown {
+  const state = typeof result === 'object' && result ? Reflect.get(result, what) : undefined
+  return typeof state === 'boolean' ? state : result
 }

@@ -79,7 +79,7 @@ export function SshHostRestartServerDialog({
           <DialogDescription>
             {t(
               'auto.components.settings.restartServer.description',
-              'Orca restarts its server on this host from your current connection. It restarts only when no terminals are running on the host, because terminals that are still open stay cut off. Close them first.'
+              'Close all terminals on this host first. Restarting the server over this connection would disconnect open sessions.'
             )}
           </DialogDescription>
         </DialogHeader>

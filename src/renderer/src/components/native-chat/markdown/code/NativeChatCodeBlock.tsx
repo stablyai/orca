@@ -107,7 +107,11 @@ export function NativeChatCodeBlock({
         {highlights && language ? (
           <code>
             {colored && !previewing ? (
-              <NativeChatHighlightedCode code={code} language={language} />
+              <NativeChatHighlightedCode
+                code={code}
+                language={language}
+                streaming={growing && !fenceClosed}
+              />
             ) : (
               code
             )}

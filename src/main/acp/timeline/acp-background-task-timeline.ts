@@ -15,12 +15,22 @@ import type { ToolCallUpdate } from '../generated/acp-protocol.generated'
 import { acpBackgroundTaskRemovedEvidence } from './acp-background-task-child-work'
 import { UNVERIFIABLE_BACKGROUND_IDLE_HOLD_MS } from './acp-tool-background-handoff'
 import type { AcpToolTimeline } from './acp-tool-timeline'
+import type { AcpLocalPidProbe } from './acp-local-pid-probe'
+
+export {
+  probeLocalPid,
+  type AcpLocalPidProbe,
+  type AcpLocalPidProbeResult
+} from './acp-local-pid-probe'
 
 /** Retain running snapshots and bounded settled labels; the assembler owns durable placement. */
 export class AcpBackgroundTaskTimeline {
   private readonly running = new Map<string, NativeChatBackgroundTaskBlock>()
   /** Tasks pinned from receipts without completion notices: taskId -> last confirming turn and bounded hold. */
-  private readonly wakePinned = new Map<string, { turn: string | undefined; holdUntil: number }>()
+  private readonly wakePinned = new Map<
+    string,
+    { turn: string | undefined; holdUntil: number; pid?: number }
+  >()
   private readonly settled = new BoundedMap<string, NativeChatBackgroundTaskBlock>({
     maxEntries: 128,
     maxBytes: 1024 * 1024,
@@ -28,13 +38,26 @@ export class AcpBackgroundTaskTimeline {
   })
   private readonly pendingRemovals: AgentChildWorkEvidence[] = []
 
-  constructor(private readonly tools: Pick<AcpToolTimeline, 'join' | 'backgrounded'>) {}
+  constructor(
+    private readonly tools: Pick<AcpToolTimeline, 'join' | 'backgrounded'>,
+    private readonly probeLocalPid?: AcpLocalPidProbe
+  ) {}
 
   hasTask(taskId: string): boolean {
     return this.running.has(taskId) || this.settled.peek(taskId) !== undefined
   }
 
   /** Tasks still running, by the id their agent names them. */
+  /** True when at least one background task is live in the active turn (excludes demoted daemons). */
+  get hasLiveRunning(): boolean {
+    for (const id of this.running.keys()) {
+      if (!this.hidesFromChildWork(id)) {
+        return true
+      }
+    }
+    return false
+  }
+
   get runningIds(): string[] {
     return [...this.running.keys()]
   }
@@ -51,6 +74,24 @@ export class AcpBackgroundTaskTimeline {
       .map(([id]) => id)
   }
 
+  /** Wake-pinned tasks whose observed-local OS process has since exited. */
+  wakePinnedExited(): string[] {
+    if (!this.probeLocalPid || this.wakePinned.size === 0) {
+      return []
+    }
+    const exited: string[] = []
+    for (const [id, entry] of this.wakePinned) {
+      if (
+        this.running.has(id) &&
+        entry.pid !== undefined &&
+        this.probeLocalPid(entry.pid) === 'exited'
+      ) {
+        exited.push(id)
+      }
+    }
+    return exited
+  }
+
   /** Renew bounded holds while the chat itself stays active so quiet time counts from last turn. */
   touchWakePinned(at: number): void {
     const next = at + UNVERIFIABLE_BACKGROUND_IDLE_HOLD_MS
@@ -64,9 +105,15 @@ export class AcpBackgroundTaskTimeline {
 
   /** Settle wake-pinned tasks whose bounded hold elapsed without poll or reactive wake. */
   expireWakePinned(at: number, thread: string): ProviderTimelineEvent[] {
-    const expired = [...this.wakePinned.entries()]
-      .filter(([id, entry]) => this.running.has(id) && at >= entry.holdUntil)
-      .map(([taskId]) => ({ taskId, state: 'unverifiable' as const, settledAt: at }))
+    if (this.wakePinned.size === 0) {
+      return []
+    }
+    const expired: AcpBackgroundTaskUpdate[] = []
+    for (const [taskId, entry] of this.wakePinned) {
+      if (this.running.has(taskId) && at >= entry.holdUntil) {
+        expired.push({ taskId, state: 'unverifiable', settledAt: at })
+      }
+    }
     if (expired.length === 0) {
       return []
     }
@@ -154,7 +201,7 @@ export class AcpBackgroundTaskTimeline {
     at = Date.now()
   ): ProviderTimelineEvent[] {
     return updates.flatMap((update) => {
-      const { fallbackLabel, fallbackKind, knownOnly, wakePinned, ...fields } = update
+      const { fallbackLabel, fallbackKind, knownOnly, wakePinned, pid, ...fields } = update
       const aliased = this.tools.backgrounded.alias(update.taskId)
       const taskId = aliased ?? update.taskId
       const previous = this.running.get(taskId) ?? this.settled.get(taskId)
@@ -195,15 +242,35 @@ export class AcpBackgroundTaskTimeline {
       } else {
         this.settled.delete(block.taskId)
         if (wakePinned) {
+          const existingPid = this.wakePinned.get(block.taskId)?.pid
+          const trackedPid = this.resolveTrackedLocalPid(pid, existingPid)
           this.wakePinned.set(block.taskId, {
             turn: join.turn,
-            holdUntil: at + UNVERIFIABLE_BACKGROUND_IDLE_HOLD_MS
+            holdUntil: at + UNVERIFIABLE_BACKGROUND_IDLE_HOLD_MS,
+            ...(trackedPid === undefined ? {} : { pid: trackedPid })
           })
         }
         this.running.set(block.taskId, block)
       }
       return [this.event(block, join)]
     })
+  }
+
+  private resolveTrackedLocalPid(
+    pid: number | undefined,
+    existingPid: number | undefined
+  ): number | undefined {
+    if (!this.probeLocalPid) {
+      return undefined
+    }
+    if (pid === undefined) {
+      return existingPid
+    }
+    if (pid === existingPid) {
+      return pid
+    }
+    // Only track PIDs observed alive locally so remote/sandbox PIDs cannot trigger false ESRCH exits.
+    return this.probeLocalPid(pid) === 'alive' ? pid : undefined
   }
 
   private event(

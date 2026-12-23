@@ -1,3 +1,4 @@
+import { getAccountsMistralVibeSearchEntries } from './providers/mistral-vibe-accounts-search'
 import type { SettingsSearchEntry } from '../search/settings-search'
 import { translate } from '@/i18n/i18n'
 import { translateSearchKeyword } from '../search/settings-search-keywords'
@@ -44,7 +45,7 @@ export const getAccountsLocationSearchEntries = createLocalizedCatalog(() => [
     title: translate('auto.components.settings.accounts.search.5e2101f61f', 'Account location'),
     description: translate(
       'auto.components.settings.accounts.search.b84a5b0c8a',
-      'Choose whether provider accounts are inspected and added on this device or in WSL.'
+      'View and add accounts on this device or in WSL.'
     ),
     keywords: [
       ...translateSearchKeyword('auto.components.settings.accounts.search.06662af91e', 'account'),
@@ -63,7 +64,7 @@ export const getAccountsCodexSearchEntries = createLocalizedCatalog(() => [
     title: translate('auto.components.settings.accounts.search.54c541fc6e', 'Codex accounts'),
     description: translate(
       'auto.components.settings.accounts.search.b40d5b6570',
-      'Optional account switching for Codex and live rate limit fetching.'
+      'Switch Codex accounts and check live rate limits.'
     ),
     keywords: [
       ...translateSearchKeyword('auto.components.settings.accounts.search.70d1b8def5', 'codex'),
@@ -94,7 +95,7 @@ export const getAccountsCodexSearchEntries = createLocalizedCatalog(() => [
     title: translate('auto.components.settings.accounts.search.4518496456', 'Active Codex account'),
     description: translate(
       'auto.components.settings.accounts.search.87a4a8584e',
-      'Choose which optional saved Codex account powers live quota reads.'
+      'Select the account to check for remaining quota.'
     ),
     keywords: [
       ...translateSearchKeyword('auto.components.settings.accounts.search.70d1b8def5', 'codex'),
@@ -136,7 +137,7 @@ export const getAccountsOpencodeSearchEntries = createLocalizedCatalog(() => [
   {
     title: translate(
       'auto.components.settings.accounts.search.8eef999193',
-      'OpenCode Go workspace id'
+      'OpenCode Go workspace ID'
     ),
     description: translate(
       'auto.components.settings.accounts.search.38d22ff8d6',
@@ -161,7 +162,7 @@ export const getAccountsOpencodeSearchEntries = createLocalizedCatalog(() => [
     ),
     description: translate(
       'auto.components.settings.AccountsPane.opencodeGo.apiKey.description',
-      'Optional override. Orca otherwise uses the key OpenCode saved when you ran /connect, then OPENCODE_API_KEY.'
+      'Optional override. Orca checks the key saved by /connect first, then OPENCODE_API_KEY.'
     ),
     keywords: [
       ...translateSearchKeyword('auto.components.settings.accounts.search.8dcbef1856', 'opencode', {
@@ -186,7 +187,7 @@ export const getAccountsOpencodeSearchEntries = createLocalizedCatalog(() => [
 export const getAccountsGrokSearchEntries = createLocalizedCatalog(() => [
   {
     targetSectionId: ACCOUNTS_SECTION_IDS.grok,
-    title: translate('auto.components.settings.accounts.search.f4a8c2e1b7', 'Grok (xAI) Usage'),
+    title: translate('auto.components.settings.accounts.search.f4a8c2e1b7', 'Grok (xAI) usage'),
     description: translate(
       'auto.components.settings.accounts.search.e3b7d1f9a2',
       'OAuth sign-in via Grok CLI (grok login) for weekly credit usage.'
@@ -240,7 +241,7 @@ export const getAccountsCursorSearchEntries = createLocalizedCatalog(() => [
     title: translate('auto.components.settings.accounts.search.cursor.39bbdebe13', 'Cursor usage'),
     description: translate(
       'auto.components.settings.accounts.search.cursor.description',
-      'Plan usage read from the Cursor sign-in already on this computer (cursor-agent login).'
+      'Check plan usage with your local Cursor login (cursor-agent login).'
     ),
     keywords: [
       ...translateSearchKeyword(
@@ -279,6 +280,7 @@ function buildAccountsPaneSearchEntries(includeZcodeCliSetup: boolean): Settings
     ...getAccountsGeminiSearchEntries(),
     ...getAccountsCursorSearchEntries(),
     ...getAccountsCopilotSearchEntries(),
+    ...getAccountsMistralVibeSearchEntries(),
     ...getAccountsZcodePlanSearchEntries({ includeCliSetup: includeZcodeCliSetup }),
     ...getAccountsDeepSeekSearchEntries()
   ]

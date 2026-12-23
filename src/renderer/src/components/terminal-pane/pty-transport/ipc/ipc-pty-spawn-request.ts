@@ -1,3 +1,4 @@
+import type { PtyCellSize } from '../../../../../../shared/terminal/pty/pty-cell-size'
 import type { IpcPtyTransportOptions, PtyConnectResult, PtyTransport } from '../pty-transport-types'
 import type { RuntimeCreateAgentSessionResult } from '../../../../../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
 import {
@@ -15,6 +16,7 @@ const modelLaunchOperations = new WeakMap<IpcPtyTransportOptions, AgentSessionCr
 export type IpcPtySpawnResponse = PtyConnectResult & {
   isReattach?: boolean
   incarnationId?: string
+  appliedCell?: PtyCellSize
   effectiveShellOverride?: string
   wslDistro?: string | null
 }
@@ -129,14 +131,24 @@ export async function spawnIpcPty(
     terminalColorQueryReplies,
     terminalKittyKeyboardProtocol,
     telemetry,
-    agentLaunch
+    agentLaunch,
+    launchSessionOptions
   } = transportOptions
   const resumesAgent = Boolean(connectOptions.resumeProviderSession ?? resumeProviderSession)
   // Live reattaches return before the daemon's spawn gate; dead-session cold restores still spawn and must declare intent.
   const spawnIntent = resumesAgent ? connectOptions.resumeSpawnIntent : undefined
   // Why: a reattach under an admitted session id must never stop the PTY it is reattaching.
   const replacesPtyId = admittedSessionId ? null : (connectOptions.claimReplacedPtyId?.() ?? null)
+  const cell =
+    !connectionId &&
+    !admittedSessionId &&
+    connectOptions.cols &&
+    connectOptions.rows &&
+    !(typeof navigator !== 'undefined' && navigator.userAgent.includes('Windows'))
+      ? transportOptions.getCellSize?.('peek')
+      : undefined
   return window.api.pty.spawn({
+    ...(cell ? { cell } : {}),
     cols: connectOptions.cols ?? 80,
     rows: connectOptions.rows ?? 24,
     cwd,
@@ -187,6 +199,13 @@ export async function spawnIpcPty(
     ...(terminalColorQueryReplies ? { terminalColorQueryReplies } : {}),
     ...(terminalKittyKeyboardProtocol === true ? { terminalKittyKeyboardProtocol: true } : {}),
     ...(telemetry ? { telemetry } : {}),
-    ...(agentLaunch && !admittedSessionId ? { agentLaunch } : {})
+    ...(agentLaunch && !admittedSessionId ? { agentLaunch } : {}),
+    // Only the pane's own startup command applies them; a resume override runs another.
+    ...(launchSessionOptions &&
+    command &&
+    connectOptions.command === undefined &&
+    !admittedSessionId
+      ? { launchSessionOptions }
+      : {})
   })
 }

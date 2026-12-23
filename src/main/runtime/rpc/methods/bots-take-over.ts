@@ -71,8 +71,9 @@ export const BOT_TAKE_OVER_METHOD = defineMethod({
         )
       } catch (error) {
         // No empty chat stays behind for a hand-over that did not happen.
-        await closeBotSession(runtime, sessionId).catch((closeError: unknown) =>
-          console.warn('[bots] could not close a refused hand-over chat', closeError)
+        await closeBotSession(runtime, sessionId, 'bot-take-over-refused').catch(
+          (closeError: unknown) =>
+            console.warn('[bots] could not close a refused hand-over chat', closeError)
         )
         throw refused(error)
       }
