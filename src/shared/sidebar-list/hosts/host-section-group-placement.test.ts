@@ -274,22 +274,25 @@ describe('a fold applies only to its own host copy', () => {
     expect(itemsByHost(render([local.key], ['ssh:box']))['above host sections']).toContain('r1')
   })
 
-  it('keeps an empty group folded on its own host while the list stays flat', () => {
-    const groupKeys = (hosts: ExecutionHostId[]) =>
+  it('folds an empty group on its own host while the list stays flat', () => {
+    const groupKeys = (collapsed: string[], hosts: ExecutionHostId[] = ['local', 'ssh:box']) =>
       drawnRows(
         hostSectionRows(
-          [repo('a', { projectGroupId: 'L' })],
+          [repo('a')],
           [worktree('a1', 'a')],
-          [group('L'), group('E', SSH)],
-          new Set(),
+          [group('O', SSH), group('H', { ...SSH, parentGroupId: 'O' })],
+          new Set(collapsed),
           hosts
         )
       ).flatMap((row) => (row.kind === 'group' ? [row.key] : []))
-    expect(groupKeys(['local', 'ssh:box'])).toEqual([
-      'project-group:E:host:ssh:box',
-      'project-group:L'
-    ])
-    expect(groupKeys(['ssh:box'])).toContain('project-group:E:host:ssh:box')
+    const outer = 'project-group:O:host:ssh:box'
+    const both = [outer, 'project-group:H:host:ssh:box']
+
+    expect(groupKeys([])).toEqual(both)
+    expect(groupKeys([], ['ssh:box'])).toEqual(both)
+    expect(groupKeys([outer])).toEqual([outer])
+    // The local fold of a same-named group belongs to the local copy only.
+    expect(groupKeys(['project-group:O'])).toEqual(both)
   })
 
   it('keeps a child group drawn on the host whose parent copy is open', () => {

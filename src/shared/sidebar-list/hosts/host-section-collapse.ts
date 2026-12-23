@@ -94,7 +94,9 @@ export function deferHostSectionCollapse(
 function createCollapsedAncestorCheck(
   plannedRows: readonly Row[],
   collapsedGroups: ReadonlySet<string>,
-  defaultHostId: ExecutionHostId
+  defaultHostId: ExecutionHostId,
+  /** In a flat list, the host of each header that is not the list's own. */
+  flatHeaderHosts: ReadonlyMap<string, ExecutionHostId>
 ): (groupId: string, contextHostId: ExecutionHostId | null) => boolean {
   if (![...collapsedGroups].some(isProjectGroupHeaderKey)) {
     return () => false
@@ -125,10 +127,12 @@ function createCollapsedAncestorCheck(
       parent = parentOf(parent.id)
     ) {
       seen.add(parent.id)
-      const hostId = contextHostId ?? getProjectGroupExecutionHostIdForRows(parent, defaultHostId)
-      if (
-        collapsedGroups.has(getHostSectionCollapseKey(getProjectGroupHeaderKey(parent.id), hostId))
-      ) {
+      const parentKey = getProjectGroupHeaderKey(parent.id)
+      const hostId =
+        flatHeaderHosts.get(parentKey) ??
+        contextHostId ??
+        getProjectGroupExecutionHostIdForRows(parent, defaultHostId)
+      if (collapsedGroups.has(getHostSectionCollapseKey(parentKey, hostId))) {
         hidden = true
         break
       }
@@ -150,7 +154,14 @@ export function scopeHostSectionCollapse(args: {
   const isUnderCollapsedGroup = createCollapsedAncestorCheck(
     args.plannedRows,
     args.collapsedGroups,
-    args.defaultHostId
+    args.defaultHostId,
+    new Map(
+      args.localizedHostId
+        ? args.rows.flatMap((row) =>
+            row.type === 'header' && row.hostId ? [[row.key, row.hostId] as const] : []
+          )
+        : []
+    )
   )
   let sectionCollapsed = false
   // A collapsed project group hides its host section's rows until a header at its depth or above.

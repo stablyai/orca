@@ -291,7 +291,7 @@ export function preparePendingSidebarRowReveal(
     )
   )
   const foldedTargetHostId = foldedCopyHostIds.find((hostId) => targetHostIds.has(hostId))
-  if (!foldedTargetHostId && unfoldTargetHostSection(args, targetHostIds)) {
+  if (!foldedTargetHostId && unfoldTargetHostSection(args, request.rowKey, targetHostIds)) {
     return false
   }
   const foldedHostId = foldedTargetHostId ?? foldedCopyHostIds[0] ?? LOCAL_EXECUTION_HOST_ID

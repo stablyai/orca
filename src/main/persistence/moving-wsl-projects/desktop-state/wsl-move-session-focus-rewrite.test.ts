@@ -88,7 +88,10 @@ describe("the committed move's session-globals store", () => {
     const profile = {
       ...profileAfterPause(),
       getUI: vi.fn(),
+      getFolderWorkspaces: () => [],
+      getProjectGroups: () => [],
       getProjects: () => [],
+      getRepos: () => [],
       updateUI: vi.fn(),
       setWorkspaceSession: vi.fn(),
       flushPendingOrThrowAsync: async () => {}

@@ -26,7 +26,7 @@ const remoteRepo: Repo = {
   connectionId: 'box',
   projectGroupId: 'G'
 }
-const hostHeader = (hostId: 'local' | 'ssh:box', collapsed: boolean) =>
+const hostHeader = (hostId: 'local' | 'ssh:box', collapsedHeaderKeys?: string[]) =>
   ({
     type: 'host-header',
     key: `host:${hostId}`,
@@ -35,7 +35,8 @@ const hostHeader = (hostId: 'local' | 'ssh:box', collapsed: boolean) =>
     label: hostId,
     detail: '',
     health: 'available',
-    collapsed,
+    collapsed: collapsedHeaderKeys !== undefined,
+    collapsedHeaderKeys,
     count: 1
   }) as const
 const groupHeader = (hostId: 'local' | 'ssh:box') =>
@@ -70,22 +71,35 @@ function reveal(renderRows: RevealArgs['renderRows'], collapsed: string[]) {
   return { toggled, ready }
 }
 
-it("opens the target's folded host before touching another host's group fold", () => {
+const localRows = [hostHeader('local'), groupHeader('local')]
+const localFold = 'project-group:G'
+const remoteFold = 'project-group:G:host:ssh:box'
+
+it("unfolds the target's host and group, one pass at a time, and leaves the local fold alone", () => {
+  const remoteKeys = ['project-group:G', 'repo:r']
   expect(
     reveal(
-      [hostHeader('local', false), groupHeader('local'), hostHeader('ssh:box', true)],
-      ['project-group:G', 'host:ssh:box']
+      [...localRows, hostHeader('ssh:box', remoteKeys)],
+      [localFold, remoteFold, 'host:ssh:box']
     )
   ).toEqual({ toggled: ['host:ssh:box'], ready: false })
-  expect(
-    reveal(
-      [
-        hostHeader('local', false),
-        groupHeader('local'),
-        hostHeader('ssh:box', false),
-        groupHeader('ssh:box')
-      ],
-      ['project-group:G', 'project-group:G:host:ssh:box']
-    )
-  ).toEqual({ toggled: ['project-group:G:host:ssh:box'], ready: false })
+
+  const remoteOpen = [...localRows, hostHeader('ssh:box'), groupHeader('ssh:box')]
+  expect(reveal(remoteOpen, [localFold, remoteFold])).toEqual({
+    toggled: [remoteFold],
+    ready: false
+  })
+
+  const target = {
+    ...groupHeader('ssh:box'),
+    key: 'repo:r',
+    repo: remoteRepo,
+    projectGroup: undefined
+  }
+  expect(reveal([...remoteOpen, target], [localFold])).toEqual({ toggled: [], ready: true })
+})
+
+it('does not open a folded host section that lacks the requested header', () => {
+  const { toggled } = reveal([hostHeader('ssh:box', ['repo:other'])], ['host:ssh:box'])
+  expect(toggled).toEqual([])
 })

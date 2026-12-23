@@ -108,20 +108,22 @@ export function unfoldProjectsSectionForReveal(args: {
   return true
 }
 
-/** A folded host section hides its header copies, so the reveal opens the target's section before it
- * touches another host's folds. True when it toggled. */
+/** A folded host section hides its header copies, so the reveal opens the target host's section
+ * that holds the requested header before it touches another host's folds. True when it toggled. */
 export function unfoldTargetHostSection(
   args: {
     renderRows: readonly RenderRow[]
     collapsedGroups: ReadonlySet<string>
     toggleGroup: (key: string) => void
   },
+  rowKey: string,
   targetHostIds: ReadonlySet<ExecutionHostId>
 ): boolean {
   for (const row of args.renderRows) {
     if (
       row.type === 'host-header' &&
       targetHostIds.has(row.hostId) &&
+      row.collapsedHeaderKeys?.includes(rowKey) &&
       args.collapsedGroups.has(row.key)
     ) {
       args.toggleGroup(row.key)
