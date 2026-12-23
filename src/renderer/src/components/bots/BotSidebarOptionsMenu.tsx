@@ -1,6 +1,7 @@
 import React from 'react'
-import { GitBranch, Moon, Pause, Users } from 'lucide-react'
-import { DropdownMenuSeparator } from '@/components/ui/dropdown-menu'
+import { FunnelX, GitBranch, Moon, Pause, SquareArrowOutUpRight, Users } from 'lucide-react'
+import { canHidePoppedOut } from '@/lib/workspace/ownership/window-ownership-client'
+import { DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdown-menu'
 import { FilterToggleRow } from '@/components/sidebar/worktree-list/controls/FilterToggleRow'
 import { OptionChoiceSubmenu } from '@/components/sidebar/worktree-list/controls/OptionChoiceSubmenu'
 import { SidebarOptionsPopover } from '@/components/sidebar/worktree-list/controls/SidebarOptionsPopover'
@@ -18,7 +19,7 @@ import {
   type HostedEntry
 } from '../../../../shared/bots/bot-sidebar-host-filter'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   isSharedBotHost,
   useSharedBotHosts,
@@ -29,16 +30,9 @@ import {
   countActiveBotSidebarFilters,
   type BotSidebarSortBy
 } from '../../../../shared/bots/bot-sidebar-view'
+import { BOT_SORT_LABELS } from './bot-manual-sort-switch'
 import { appStoreActions } from '@/store/actions'
 
-// Take the render's t: React Compiler caches the choices on their inputs, so module translate()
-// here kept the sort menu in the previous language after a switch.
-const SORT_LABELS: Record<BotSidebarSortBy, (t: Translate) => string> = {
-  manual: (t) => t('bots.options.sortManual', 'Manual'),
-  smart: (t) => t('bots.options.sortSmart', 'Agent Activity'),
-  recent: (t) => t('bots.options.sortRecent', 'Recent'),
-  name: (t) => t('bots.options.sortName', 'Name')
-}
 const SORT_DESCRIPTIONS: Partial<Record<BotSidebarSortBy, (t: Translate) => string>> = {
   manual: (t) =>
     t('bots.options.sortManualDescription', 'Drag bots to arrange them. New bots go on top.'),
@@ -52,7 +46,7 @@ function BotHostsOptionItem({
   botHostOptions: readonly SidebarHostOption[]
 }): React.JSX.Element {
   const t = useTranslate()
-  const visibleHostIds = useAppStore((s) => s.botsVisibleHostIds)
+  const visibleHostIds = useAppStoreKey('botsVisibleHostIds')
   const setVisibleHostIds = appStoreActions.setBotsVisibleHostIds
   return (
     <SidebarHostScopeMenuSection
@@ -85,21 +79,28 @@ export function BotSidebarOptionsMenu({
     entries,
     (hostId) => anyShared && isSharedBotHost(hostId)
   )
-  const showHosts = useAppStore((s) =>
-    shouldShowBotHostFilter(pickerExecutionHosts(botHostOptions).length, s.botsVisibleHostIds)
+  const showHosts = useAppStoreKey('botsVisibleHostIds', (botsVisibleHostIds) =>
+    shouldShowBotHostFilter(pickerExecutionHosts(botHostOptions).length, botsVisibleHostIds)
   )
-  const view = useAppStore((s) => s.botSidebarView)
+  const view = useAppStoreKey('botSidebarView')
   const setView = appStoreActions.setBotSidebarView
-  const hostFiltered = useAppStore((s) => s.botsVisibleHostIds !== null)
+  const hostFiltered = useAppStoreKey(
+    'botsVisibleHostIds',
+    (botsVisibleHostIds) => botsVisibleHostIds !== null
+  )
+  const showHidePoppedOut = canHidePoppedOut()
   const activeFilterCount =
-    countActiveBotSidebarFilters(sharingOffered ? view : { ...view, hideSharedBots: false }) +
-    Number(hostFiltered)
+    countActiveBotSidebarFilters({
+      ...view,
+      hideSharedBots: sharingOffered && view.hideSharedBots,
+      hidePoppedOutBots: showHidePoppedOut && view.hidePoppedOutBots
+    }) + Number(hostFiltered)
   // Only while team sharing is offered and something is shared with this account (or on to undo).
   const showHideShared = sharingOffered && (anyShared || view.hideSharedBots)
   const title = t('bots.options.title', 'Bot options')
   const choices = BOT_SIDEBAR_SORT_CHOICES.map(({ id }) => ({
     id,
-    label: SORT_LABELS[id](t),
+    label: BOT_SORT_LABELS[id](t),
     description: SORT_DESCRIPTIONS[id]?.(t) ?? null
   }))
   return (
@@ -156,6 +157,14 @@ export function BotSidebarOptionsMenu({
         checked={view.hideSleepingWorkers}
         onChange={(hideSleepingWorkers) => setView({ hideSleepingWorkers })}
       />
+      {showHidePoppedOut ? (
+        <FilterToggleRow
+          icon={<SquareArrowOutUpRight className="size-3.5" />}
+          label={t('bots.options.hidePoppedOut', 'Hide popped-out bots')}
+          checked={view.hidePoppedOutBots}
+          onChange={(hidePoppedOutBots) => setView({ hidePoppedOutBots })}
+        />
+      ) : null}
       {showHideShared ? (
         <FilterToggleRow
           icon={<Users className="size-3.5" />}
@@ -163,6 +172,28 @@ export function BotSidebarOptionsMenu({
           checked={view.hideSharedBots}
           onChange={(hideSharedBots) => setView({ hideSharedBots })}
         />
+      ) : null}
+      {activeFilterCount > 0 ? (
+        <>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem
+            onSelect={() => {
+              setView({
+                hidePausedBots: false,
+                hideSleepingBots: false,
+                hideSleepingWorkers: false,
+                ...(showHidePoppedOut ? { hidePoppedOutBots: false } : {}),
+                ...(showHideShared ? { hideSharedBots: false } : {})
+              })
+              if (hostFiltered) {
+                appStoreActions.setBotsVisibleHostIds(null)
+              }
+            }}
+          >
+            <FunnelX className="size-3.5" />
+            {t('bots.items.filter.clearAll', 'Clear filters')}
+          </DropdownMenuItem>
+        </>
       ) : null}
     </SidebarOptionsPopover>
   )

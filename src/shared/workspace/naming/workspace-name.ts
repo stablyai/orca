@@ -99,8 +99,11 @@ function getLinkedWorkItemTitleSubject(item: LinkedWorkItemTitle): string {
     .replace(/^#\d+\s*[:-]\s*/, '')
   // GitLab merge requests use !N, so #N can refer to a separate issue.
   const ownReference = item.number && item.type !== 'mr' ? `#${item.number}` : null
+  const ownParenthesized = item.number ? `(${item.number})` : null
   const subject = title.replace(/\([#!]?\d+\)|(?<!\S)#\d+(?!\S)/g, (reference) =>
-    reference.startsWith('(') || reference === ownReference ? '' : reference
+    /^\([#!]/.test(reference) || reference === ownReference || reference === ownParenthesized
+      ? ''
+      : reference
   )
   return subject === title ? title : subject.replace(/\s+/g, ' ').trim()
 }
@@ -178,8 +181,9 @@ function compactWorkItemTitle(title: string, item: WorkspaceIntentWorkItem): str
     title
       .trim()
       .replace(LEADING_WORK_ITEM_REFERENCE, '')
-      .replace(/\([#!]?\d+\)/g, '')
-      .replace(/^[^:]{1,32}:\s*/, '')
+      .replace(/\([#!]\d+\)/g, '')
+      // Why: a URL scheme colon (https://) is subject text, not a "Bug:" style prefix.
+      .replace(/^[^:]{1,32}:(?!\/\/)\s*/, '')
       .trim() || title
   if (item.number > 0) {
     // Only references to this item are redundant; bare numbers are title content (Node 18.2, 2 users).
@@ -189,6 +193,7 @@ function compactWorkItemTitle(title: string, item: WorkspaceIntentWorkItem): str
         `^${ownNumber}\\s*[:-]\\s+`,
         `(?<![\\w-])${WORK_ITEM_REFERENCE_KEYWORDS}[\\s-]*[#!]?${ownNumber}[\\s.:,-]*`,
         `\\[[#!]?${ownNumber}\\]`,
+        `\\(${ownNumber}\\)`,
         `(?:[#!]|(?<![\\w-])gh-)${ownNumber}`
       ].join('|'),
       'gi'
@@ -225,7 +230,7 @@ function workItemIdentity(item: WorkspaceIntentWorkItem): string {
 export function getLinkedWorkItemWorkspaceName(
   item: WorkspaceIntentWorkItem,
   options: WorkspaceSeedNameOptions = {}
-): WorkspaceIntentName | null {
+): WorkspaceIntentName {
   const identifier = item.linearIdentifier ?? item.jiraIdentifier
   let subject = getLinkedWorkItemTitleSubject(item) || item.title.trim()
   if (identifier) {
@@ -241,10 +246,12 @@ export function getLinkedWorkItemWorkspaceName(
       : undefined,
     options.jiraIssueKeyCasing
   )
-  if (!seedName) {
-    return null
+  // Non-ASCII titles whose letters all drop out of the slug fall back to the item identity.
+  const lostLetters = !/[a-z]/i.test(seedName) && /\p{L}/u.test(displayName)
+  return {
+    displayName,
+    seedName: seedName && !lostLetters ? seedName : slugifyForWorkspaceName(workItemIdentity(item))
   }
-  return { displayName, seedName }
 }
 
 function defaultActionForWorkItem(item: WorkspaceIntentWorkItem): string | null {

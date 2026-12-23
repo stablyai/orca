@@ -139,6 +139,13 @@ export function serializeSidebarRow(
         field('depth', row.depth),
         field('groupDepth', row.groupDepth)
       ])
+    case 'project-window-marker':
+      return line('PROJECT_WINDOW', [
+        field('key', row.key),
+        field('windowKey', row.windowKey),
+        field('repo', row.repoId),
+        field('hostId', row.hostId)
+      ])
   }
 }
 

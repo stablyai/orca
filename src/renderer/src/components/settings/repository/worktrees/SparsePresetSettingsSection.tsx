@@ -1,19 +1,19 @@
 import { useEffect, useRef, useState } from 'react'
 import { Plus, RefreshCcw } from 'lucide-react'
 import type { SparsePreset } from '../../../../../../shared/worktree/create-types'
-import { useAppStore } from '../../../../store/index'
+import { useAppStoreEntry, useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   parseSparsePresetDirectories,
   validateSparsePresetName
 } from '@/components/sparse/sparse-preset-draft'
 import { useMountedRef } from '@/hooks/useMountedRef'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { Button } from '../../../ui/button'
-import { getSparsePresetOperationErrorMessage } from './sparse-preset-operation-error'
 import { SparsePresetInlineEditor } from '../../../sparse/SparsePresetInlineEditor'
 import type { SparsePresetDraft } from '../../../sparse/SparseCheckoutPresetDraftForm'
 import { SparsePresetSettingsRow } from './sparse-preset-settings-row'
 import { useTranslate } from '@/i18n/use-translate'
-import { SettingsGroup } from '../../section-layout/SettingsGroup'
+import { SettingsGroup, SettingsGroupScrollRows } from '../../section-layout/SettingsGroup'
 import { appStoreActions } from '@/store/actions'
 
 type SparsePresetSettingsSectionProps = {
@@ -24,10 +24,14 @@ export function SparsePresetSettingsSection({
   repoId
 }: SparsePresetSettingsSectionProps): React.JSX.Element {
   const t = useTranslate()
-  const repo = useAppStore((s) => s.repos.find((entry) => entry.id === repoId))
-  const presets = useAppStore((s) => s.sparsePresetsByRepo[repoId])
-  const loadStatus = useAppStore((s) => s.sparsePresetsLoadStatusByRepo[repoId] ?? 'idle')
-  const loadError = useAppStore((s) => s.sparsePresetsErrorByRepo[repoId])
+  const repo = useAppStoreKey('repos', (repos) => repos.find((entry) => entry.id === repoId))
+  const presets = useAppStoreEntry('sparsePresetsByRepo', repoId)
+  const loadStatus = useAppStoreEntry(
+    'sparsePresetsLoadStatusByRepo',
+    repoId,
+    (entry) => entry ?? 'idle'
+  )
+  const loadError = useAppStoreEntry('sparsePresetsErrorByRepo', repoId)
   const fetchSparsePresets = appStoreActions.fetchSparsePresets
   const saveSparsePreset = appStoreActions.saveSparsePreset
   const removeSparsePreset = appStoreActions.removeSparsePreset
@@ -68,9 +72,7 @@ export function SparsePresetSettingsSection({
     if (presets === undefined && loadStatus === 'idle') {
       void fetchSparsePresets(repoId).catch((error: unknown) => {
         if (mountedRef.current) {
-          setOperationError(
-            getSparsePresetOperationErrorMessage(error, 'Failed to load sparse presets.')
-          )
+          setOperationError(readIpcErrorDetail(error) ?? 'Failed to load sparse presets.')
         }
       })
     }
@@ -145,10 +147,8 @@ export function SparsePresetSettingsSection({
     } catch (error) {
       if (mountedRef.current) {
         setOperationError(
-          getSparsePresetOperationErrorMessage(
-            error,
-            draft.mode === 'new' ? 'Failed to save preset.' : 'Failed to update preset.'
-          )
+          readIpcErrorDetail(error) ??
+            (draft.mode === 'new' ? 'Failed to save preset.' : 'Failed to update preset.')
         )
       }
     } finally {
@@ -176,7 +176,7 @@ export function SparsePresetSettingsSection({
       }
     } catch (error) {
       if (mountedRef.current) {
-        setOperationError(getSparsePresetOperationErrorMessage(error, 'Failed to delete preset.'))
+        setOperationError(readIpcErrorDetail(error) ?? 'Failed to delete preset.')
         setConfirmingDeleteId(preset.id)
       }
     } finally {
@@ -208,13 +208,15 @@ export function SparsePresetSettingsSection({
     />
   ) : null
 
+  const title = t(
+    'auto.components.settings.SparsePresetSettingsSection.124ff6ea6c',
+    'Sparse checkout presets'
+  )
+
   return (
     <section ref={sectionRef}>
       <SettingsGroup
-        title={t(
-          'auto.components.settings.SparsePresetSettingsSection.124ff6ea6c',
-          'Sparse checkout presets'
-        )}
+        title={title}
         description={t(
           'auto.components.settings.SparsePresetSettingsSection.17f8c4ce10',
           'Manage saved directory sets for sparse worktree creation.'
@@ -266,10 +268,7 @@ export function SparsePresetSettingsSection({
                     void fetchSparsePresets(repoId).catch((error: unknown) => {
                       if (mountedRef.current) {
                         setOperationError(
-                          getSparsePresetOperationErrorMessage(
-                            error,
-                            'Failed to load sparse presets.'
-                          )
+                          readIpcErrorDetail(error) ?? 'Failed to load sparse presets.'
                         )
                       }
                     })
@@ -289,7 +288,7 @@ export function SparsePresetSettingsSection({
             )}
           </div>
         ) : (
-          <div>
+          <SettingsGroupScrollRows rowCount={sortedPresets.length} label={title}>
             {sortedPresets.map((preset) =>
               draft?.presetId === preset.id ? (
                 <div key={preset.id} data-settings-row="" className="py-3">
@@ -308,7 +307,7 @@ export function SparsePresetSettingsSection({
                 />
               )
             )}
-          </div>
+          </SettingsGroupScrollRows>
         )}
       </SettingsGroup>
     </section>

@@ -90,8 +90,12 @@ export async function resolveDefaultAgentForWorktreeNewTab(
 ): Promise<TuiAgent | null> {
   const workspace = worktreeLaunchWorkspace(worktreeId)
   const [{ detected: detectedAgentIds }, preferences] = await Promise.all([
-    acquireAgentLaunchChoices(workspace, () =>
-      loadDetectedAgentsForWorktree(getState(), worktreeId)
+    acquireAgentLaunchChoices(
+      workspace,
+      () => loadDetectedAgentsForWorktree(getState(), worktreeId),
+      undefined,
+      false,
+      getState
     ),
     ensureAgentLaunchPreferences(getState(), workspace).catch((error: unknown) => {
       if (error instanceof DOMException && error.name === 'AbortError') {

@@ -1,5 +1,5 @@
 import { BROWSER_EXTENSION_METHODS } from './browser-extension-rpc-methods'
-import { resolveViewerClipboardCapture } from '../../../../browser/guest-lifecycle/input/browser-streamed-clipboard-capture'
+import { resolveViewerClipboardCapture } from '../../../../browser/guest-lifecycle/input/browser-streamed-clipboard-rpc'
 import { notShared, defineMethod } from '../../core'
 import { defineLayoutWriteMethod } from '../../layout-write-method'
 import {

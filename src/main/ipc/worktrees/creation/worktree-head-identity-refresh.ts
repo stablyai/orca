@@ -1,7 +1,10 @@
 import { basename } from 'node:path'
-import type { BrowserWindow } from 'electron'
+import {
+  hasLiveFullWindowOrFallback,
+  type BroadcastableWindow
+} from '../../../host/full-window-broadcast-port'
 import type { WorktreeHeadIdentity } from '../../../../shared/worktree/types'
-import { notifyWorktreeHeadIdentitiesChanged } from '../worktree-remote'
+import { notifyWorktreeHeadIdentitiesChanged } from '../worktree-change-notifications'
 import {
   createWorktreeHeadIdentityCache,
   readGitCommonHeadIdentities,
@@ -15,11 +18,12 @@ import {
   mergeHeadIdentityScopes,
   type WorktreeHeadIdentityScope
 } from './worktree-head-identity-scope'
+import type { WorktreeBaseRepoWatchConfig } from './worktree-base-directory-event-filter'
 
 type HeadIdentityWatchHost = {
   path: string
-  repos: ReadonlyMap<string, unknown>
-  mainWindow: BrowserWindow
+  repos: ReadonlyMap<string, Pick<WorktreeBaseRepoWatchConfig, 'primaryCheckoutPath'>>
+  mainWindow: BroadcastableWindow | null
   disposed: boolean
 }
 
@@ -85,7 +89,7 @@ function scheduleRebaseline(
   state: WorktreeHeadIdentityRefreshState
 ): void {
   disposeWorktreeHeadIdentityRefreshState(state)
-  if (host.disposed || host.mainWindow.isDestroyed()) {
+  if (host.disposed || !hasLiveFullWindowOrFallback(host.mainWindow)) {
     return
   }
   const dueInMs = Math.max(
@@ -99,6 +103,15 @@ function scheduleRebaseline(
   }, dueInMs)
   timer.unref?.()
   state.rebaselineTimer = timer
+}
+
+function primaryCheckoutPathOf(host: HeadIdentityWatchHost): string | undefined {
+  for (const config of host.repos.values()) {
+    if (config.primaryCheckoutPath) {
+      return config.primaryCheckoutPath
+    }
+  }
+  return undefined
 }
 
 function headIdentitySignature(identity: { head: string; branch: string | null }): string {
@@ -149,7 +162,7 @@ export async function refreshWorktreeHeadIdentities(
   onUnverified?: () => void,
   onVerified?: UnverifiedHeadFallback['onVerified']
 ): Promise<void> {
-  if (host.disposed || host.mainWindow.isDestroyed()) {
+  if (host.disposed || !hasLiveFullWindowOrFallback(host.mainWindow)) {
     return
   }
   if (onUnverified) {
@@ -196,9 +209,14 @@ export async function refreshWorktreeHeadIdentities(
   state.inFlight = true
   try {
     const { identities, complete, headlessEntryKeys, evictedEntryKeys } =
-      await readGitCommonHeadIdentities(host.path, state.cache, effectiveScope)
+      await readGitCommonHeadIdentities(
+        host.path,
+        state.cache,
+        effectiveScope,
+        primaryCheckoutPathOf(host)
+      )
     evictedNow = evictedEntryKeys.size > 0
-    if (host.disposed || host.mainWindow.isDestroyed()) {
+    if (host.disposed || !hasLiveFullWindowOrFallback(host.mainWindow)) {
       return
     }
     // Discarded or incomplete reads cannot establish a full freshness checkpoint.
@@ -253,7 +271,7 @@ export async function refreshWorktreeHeadIdentities(
     state.inFlight = false
     // A silent pass's structural re-list settles earlier debt, but may predate what this pass itself dropped.
     state.evictedSinceRelist = (requestedEmit && state.evictedSinceRelist) || evictedNow
-    if (!host.disposed && !host.mainWindow.isDestroyed()) {
+    if (!host.disposed && hasLiveFullWindowOrFallback(host.mainWindow)) {
       let relisted = false
       for (const fallback of unverifiedCallbacks) {
         // A headless entry or unborn primary checkout has no identity to publish.

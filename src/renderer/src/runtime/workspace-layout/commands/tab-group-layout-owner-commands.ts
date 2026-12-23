@@ -15,7 +15,6 @@ import { layoutFramesFlowing } from '@/runtime/workspace-layout/frames/layout-fr
 import { splitRatioIntentAt } from '../../../../../shared/workspace-layout/tab-groups/split-ratio-intents'
 import { serverTabCount } from '@/store/workspace-layout/frames/frame-drawn-desktop-created-tabs'
 import { tabOrderAnchor } from '../../../../../shared/workspace-layout/tab-groups/tab-order'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
 
 export type TabDrop =
   | { kind: 'reorder'; tabId: string; groupId: string; tabOrder: string[] }
@@ -33,7 +32,7 @@ type TabReorder = Extract<TabDrop, { kind: 'reorder' }>
 
 /** Reorder within one group via main when it owns layout, else locally with the web-runtime mirror; true means main took it. */
 export function reorderTabInGroup(worktreeId: string, reorder: TabReorder): boolean {
-  if (ORCA_LAYOUT_OWNER_IS_MAIN && dropTabThroughLayoutOwner(worktreeId, reorder)) {
+  if (dropTabThroughLayoutOwner(worktreeId, reorder)) {
     return true
   }
   useAppStore.getState().reorderUnifiedTabs(reorder.groupId, reorder.tabOrder)
@@ -51,35 +50,52 @@ export function reorderTabInGroup(worktreeId: string, reorder: TabReorder): bool
 export function dropTabThroughLayoutOwner(
   worktreeId: string,
   drop: TabDrop,
-  completion?: TabDropCompletion
+  completion?: TabDropCompletion,
+  pending?: { moves: Map<string, { forget: () => void }>; key: string; current: () => boolean }
 ): boolean {
-  const command = commandFor(worktreeId, drop)
+  const command = tabDropCommandFor(worktreeId, drop)
   if (!command) {
     return false
   }
   const forget = completion ? () => {} : expectSelectionAfterMove(worktreeId, drop)
+  const previous = pending?.moves.get(pending.key)
+  if (previous) {
+    previous.forget = forget
+    return true
+  }
+  const entry = { forget }
+  pending?.moves.set(pending.key, entry)
+  const settle = (clearSelection = true) => {
+    if (pending?.moves.get(pending.key) === entry) {
+      pending.moves.delete(pending.key)
+    }
+    if (clearSelection) {
+      entry.forget()
+    }
+  }
   const sent = sendLayoutCommandToOwner(worktreeId, command, {
     // Forget after the answering frame; without a stream, retain selection intent for the reconnect snapshot.
     apply: (_result, origin) => {
-      if (layoutFramesFlowing(origin.framesKey)) {
-        forget()
-      }
+      settle(layoutFramesFlowing(origin.framesKey))
     },
     asToday: () => {
-      forget()
+      settle()
+      if (pending && !pending.current()) {
+        return
+      }
       if (completion) {
-        completion.moveHere(() => moveAsToday(worktreeId, drop))
+        completion.moveHere(() => applyTabDropAsToday(worktreeId, drop))
       } else {
-        moveAsToday(worktreeId, drop)
+        applyTabDropAsToday(worktreeId, drop)
       }
     },
     refused: () => {
-      forget()
+      settle()
       completion?.refused()
     }
   })
   if (!sent) {
-    forget()
+    settle()
   }
   return sent
 }
@@ -102,7 +118,7 @@ function expectSelectionAfterMove(worktreeId: string, drop: TabDrop): () => void
   return forget
 }
 
-function commandFor(worktreeId: string, drop: TabDrop): WindowLayoutCommand | null {
+export function tabDropCommandFor(worktreeId: string, drop: TabDrop): WindowLayoutCommand | null {
   const { tabId, groupId } = drop
   const state = useAppStore.getState()
   const groups = state.groupsByWorktree[worktreeId] ?? []
@@ -143,7 +159,7 @@ function commandFor(worktreeId: string, drop: TabDrop): WindowLayoutCommand | nu
 }
 
 /** Apply the window-owned fallback and mirror it to the web runtime. */
-function moveAsToday(worktreeId: string, drop: TabDrop): boolean {
+export function applyTabDropAsToday(worktreeId: string, drop: TabDrop): boolean {
   const state = useAppStore.getState()
   const { tabId, groupId: targetGroupId } = drop
   if (drop.kind === 'reorder') {
@@ -168,6 +184,7 @@ function moveAsToday(worktreeId: string, drop: TabDrop): boolean {
   }
   const { index } = drop
   const moved = state.dropUnifiedTab(tabId, {
+    worktreeId,
     groupId: targetGroupId,
     ...(index === undefined ? {} : { index })
   })

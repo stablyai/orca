@@ -3,7 +3,7 @@ import { useShallow } from '@/store/shallow'
 import { botTarget } from '@/lib/bot-hosts'
 import { buildWorktreeAgentRows } from '@/components/sidebar/workspace-card/activity/worktree-agent-rows'
 import { selectLiveAgentStatusEntriesForWorktree } from '@/components/sidebar/workspace-card/activity/worktree-agent-row-selectors'
-import { useNow } from '@/lib/window-activity/use-now'
+import { useNow, useNowSnapshot } from '@/lib/window-activity/use-now'
 import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
 import type { BotHostDown } from '@/lib/bot-host-views'
 import {
@@ -15,9 +15,9 @@ import { usePublishedBotNeedsYou } from './bot-needs-you-published'
 import { useStructuredAgentSessionsStarting } from '@/components/native-chat/session/status/structured-agent-session-status-hooks'
 import { formatUiShortTimeAgo } from '@/i18n/short-time-ago'
 import { formatUiRelativeTime } from '@/i18n/relative-time-format'
-import { stripInlineMarkdownForToc } from '@/components/editor/markdown/navigation/markdown-toc-text'
 import { cn } from '@/lib/class-names'
 import { useAppStore } from '@/store'
+import { useAppStoreFields } from '@/store/use-app-store-keys'
 import { chatPaneKey } from '../../../../shared/agent-session/view/structured-agent-session-projection'
 import type { Bot } from '../../../../shared/bot-types'
 import type { AgentStatusEntry } from '../../../../shared/agent-status/contracts/agent-status-types'
@@ -26,10 +26,16 @@ import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folde
 import { formatWaitTime } from './bot-wait-copy'
 import { CONNECTOR_SOURCE_ICONS } from '../native-chat/NativeChatConnectorAskerTag'
 import { selectBotRowLine, type BotRowLine, type BotRowPlace } from './bot-row-activity-line'
+import { foldBotStatus, type BotRowStatus } from '../../../../shared/bots/bot-row-status'
 import { botRowLineText, botRowReplyingAt } from '../../../../shared/bots/bot-row-line'
 import { countLiveBotWorkspaces } from '../../../../shared/bots/bot-sidebar-workspaces'
 import { useBotStatusWorkerWorkspaces, useLiveWorkspaceStatuses } from './use-bot-worker-statuses'
 import { useBotOthersWorkScope, useBotOwnChats } from '@/lib/bot-own-work'
+import {
+  isWorkspaceOwnedByThisWindow,
+  useWindowOwnershipSnapshot
+} from '@/lib/workspace/ownership/window-ownership-client'
+import { useBotHomeFeedAgentStatusEntries } from './bot-feed-home-status'
 import { useBotHomeStatus } from './use-bot-home-status'
 import {
   botRowLimit,
@@ -46,11 +52,19 @@ const NO_ENTRIES: AgentStatusEntry[] = []
 export function useBotRowLine(
   bot: Bot,
   home: FolderWorkspace,
-  needsYou?: number
-): { line: BotRowLine | null; limit: BotRowLimit | null; now: number; needsYou: boolean } {
+  needsYou?: number,
+  options?: { readonly skipHostReads?: boolean; readonly skipIdleTicks?: boolean }
+): {
+  line: BotRowLine | null
+  limit: BotRowLimit | null
+  now: number
+  needsYou: boolean
+  status: BotRowStatus
+} {
+  const skipHostReads = options?.skipHostReads === true
   const t = useTranslate()
   const links = home.externalConversations ?? NO_LINKS
-  const chats = useBotOwnChats(bot.paused ? null : bot)
+  const chats = useBotOwnChats(bot.paused || skipHostReads ? null : bot)
   const paneKeys = useMemo(
     () =>
       bot.paused
@@ -63,7 +77,8 @@ export function useBotRowLine(
     [bot.paused, bot.chatSessionId, links, chats]
   )
   // Its chats' and threads' own status rows: a settled chat has no tab, so the home's row list drops it.
-  const ownEntries = useAppStore(
+  const ownEntries = useAppStoreFields(
+    ['agentStatusByPaneKey'],
     useShallow((state) =>
       paneKeys.flatMap((paneKey) => {
         const entry = state.agentStatusByPaneKey.get(paneKey)
@@ -71,21 +86,38 @@ export function useBotRowLine(
       })
     )
   )
+  const homeWorkspaceId = folderWorkspaceKey(home.id)
+  const ownershipSnapshot = useWindowOwnershipSnapshot()
+  const ownedHere = isWorkspaceOwnedByThisWindow(homeWorkspaceId, bot.hostId, ownershipSnapshot)
   // The rest of its home's open sessions (runs, Look around), which count only as needing you or working.
   const homeEntries = useAppStore((state) =>
-    bot.paused
-      ? NO_ENTRIES
-      : selectLiveAgentStatusEntriesForWorktree(state, folderWorkspaceKey(home.id))
+    bot.paused ? NO_ENTRIES : selectLiveAgentStatusEntriesForWorktree(state, homeWorkspaceId)
+  )
+  // When another window owns the home, stand-ins are fenced there; read live chat rows from the feed.
+  const feedEntries = useBotHomeFeedAgentStatusEntries(
+    bot,
+    homeWorkspaceId,
+    !bot.paused && !ownedHere
   )
   // Other people's chats and workers in the Home are theirs, not this reader's work.
-  const others = useBotOthersWorkScope(bot)
+  const others = useBotOthersWorkScope(skipHostReads ? null : bot)
   const entries = useMemo(() => {
-    const own = new Set(ownEntries.map((entry) => entry.paneKey))
-    return [
-      ...ownEntries,
-      ...homeEntries.filter((entry) => !own.has(entry.paneKey) && !others.hasPane(entry.paneKey))
-    ]
-  }, [ownEntries, homeEntries, others])
+    const seen = new Set(ownEntries.map((entry) => entry.paneKey))
+    const merged: AgentStatusEntry[] = [...ownEntries]
+    for (const entry of homeEntries) {
+      if (!seen.has(entry.paneKey) && !others.hasPane(entry.paneKey)) {
+        seen.add(entry.paneKey)
+        merged.push(entry)
+      }
+    }
+    for (const entry of feedEntries) {
+      if (!seen.has(entry.paneKey) && !others.hasPane(entry.paneKey)) {
+        seen.add(entry.paneKey)
+        merged.push(entry)
+      }
+    }
+    return merged
+  }, [ownEntries, homeEntries, feedEntries, others])
   const sessionIds = useMemo(
     () =>
       bot.paused
@@ -96,7 +128,7 @@ export function useBotRowLine(
   const startingSessionIds = useStructuredAgentSessionsStarting(sessionIds, botTarget(bot))
   const waits = useBotWaits(bot)
   const pairedServerAsk = useBotPairedServerAsk(bot)
-  const statusWorkers = useBotStatusWorkerWorkspaces(bot, home)
+  const statusWorkers = useBotStatusWorkerWorkspaces(skipHostReads ? null : bot, home)
   const workerIds = useMemo(
     () => (bot.paused ? [] : statusWorkers.map((worktree) => worktree.id)),
     [bot.paused, statusWorkers]
@@ -108,10 +140,17 @@ export function useBotRowLine(
   )
   const [stop] = useBotUsageLimitStops(bot, stopWorkspaces)
   const workers = useMemo(() => countLiveBotWorkspaces(workerStatuses.values()), [workerStatuses])
-  const now = useNow(60_000)
+  // Sidebar ages tick separately. The panel also needs the clock for its next scheduled action.
+  const now = useNow(
+    60_000,
+    !options?.skipIdleTicks ||
+      entries.some((entry) => entry.state !== 'done' || entry.subagents?.length) ||
+      waits.length > 0 ||
+      stop !== undefined
+  )
   const rows = useMemo(() => buildWorktreeAgentRows({ tabs: [], entries, now }), [entries, now])
   // Its home's own status also reads terminal pane titles, which `rows` (built without tabs) misses.
-  const homeStatus = useBotHomeStatus(bot, folderWorkspaceKey(home.id))
+  const homeStatus = useBotHomeStatus(bot, homeWorkspaceId, { skipHostReads })
   // The panel, tab badge or toggle's count when one is mounted for the bot; else the rows' own asks
   // plus the items its host's list counted. Neither starts a read.
   const published = usePublishedBotNeedsYou(bot)
@@ -160,7 +199,10 @@ export function useBotRowLine(
     t
   )
   const limit = botRowLimit(stop, line, busy, bot.chatSessionId, t)
-  return { line, limit, now, needsYou: hasNeedsYou }
+  // A paired server's prompt waits in its Home chat: the row's dot says it needs the owner.
+  const status =
+    pairedServerAsk && !bot.paused ? 'permission' : foldBotStatus(homeStatus, bot.paused)
+  return { line, limit, now, needsYou: hasNeedsYou, status }
 }
 
 /** How long ago the line's activity was, shown on the row's first line. */
@@ -172,6 +214,12 @@ export function botRowLineAge(
   return line?.kind === 'activity' && line.at !== null
     ? formatUiShortTimeAgo(line.at, intlLocale, now)
     : null
+}
+
+export function BotActivityAge({ at }: { at: number }): React.JSX.Element {
+  const intlLocale = useIntlLocale()
+  const age = useNowSnapshot(60_000, (now) => formatUiShortTimeAgo(at, intlLocale, now))
+  return <span className="min-w-0 truncate py-0.5">{age}</span>
 }
 
 /** The second line: its text truncates first, the trailing control stays. */
@@ -275,10 +323,7 @@ export function BotHoverLatestLine({
     line.kind === 'activity' && line.at !== null
       ? formatUiRelativeTime(line.at - now, intlLocale)
       : null
-  // Block markers first (list bullets, headings, quotes), then inline links and emphasis.
-  const text = stripInlineMarkdownForToc(
-    lineText(t, line, now).replace(/^\s*(?:[-*+]|\d+\.|#{1,6}|>)\s+/gm, '')
-  )
+  const text = lineText(t, line, now)
   return (
     <div
       className={cn(

@@ -134,15 +134,22 @@ export function openJournalDomainDatabase(
 ): OpenJournalDatabase {
   const db =
     measureWriteVolume === true
-      ? new JournalSqlWriteVolumeDatabase(filename)
-      : new Database(filename)
+      ? new JournalSqlWriteVolumeDatabase(filename, { timeout: JOURNAL_BUSY_TIMEOUT_MS })
+      : new Database(filename, { timeout: JOURNAL_BUSY_TIMEOUT_MS })
   let transferred = false
   try {
     const stored = journalPragmaNumber(db, 'user_version')
     if (stored > JOURNAL_DOMAIN_SCHEMA_VERSION) {
       db.close()
       transferred = true
-      return { db: new Database(filename, { readonly: true, fileMustExist: true }), readOnly: true }
+      return {
+        db: new Database(filename, {
+          readonly: true,
+          fileMustExist: true,
+          timeout: JOURNAL_BUSY_TIMEOUT_MS
+        }),
+        readOnly: true
+      }
     }
     if (stored === 0) {
       db.pragma('auto_vacuum = INCREMENTAL')
@@ -157,6 +164,10 @@ export function openJournalDomainDatabase(
     // Before any chat opens or reader starts, so recovery settles the whole saved text.
     tryFoldJournalTextTails(db)
     ensurePRWatchTables(db)
+    db.pragma('analysis_limit = 400')
+    if (stored < JOURNAL_DOMAIN_SCHEMA_VERSION) {
+      db.pragma('optimize = 0x10002')
+    }
     hardenSqliteDatabaseFiles(filename)
     transferred = true
     return { db, readOnly: false }

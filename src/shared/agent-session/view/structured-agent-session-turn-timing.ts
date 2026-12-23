@@ -39,9 +39,9 @@ export type StructuredAgentTurnTiming = {
 }
 
 function readTiming(
-  item: Pick<AgentJournalRenderItem, 'body' | 'observedAt'>
+  item: Pick<AgentJournalRenderItem, 'body' | 'observedAt'>,
+  turn = readAgentJournalTurn(item.body)
 ): StructuredAgentTurnTiming | null {
-  const turn = readAgentJournalTurn(item.body)
   if (!turn) {
     return null
   }
@@ -94,7 +94,7 @@ function readStructuredAgentJournalTurns(
     if (anchor === undefined || !turn) {
       continue
     }
-    const timing = readTiming(item)
+    const timing = readTiming(item, turn)
     byTurnId.set(turn.turnId, timing)
     if (timing?.verdict === 'failure' && movedTurns.has(item.itemId)) {
       byAnchor.set(anchor, null)

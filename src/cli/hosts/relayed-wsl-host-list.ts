@@ -1,6 +1,7 @@
-// `orca host list`'s relayed WSL hosts: each paired machine's own `mobileRelay.hosts.list`, the
+// `orca host list --include-wsl`'s relayed WSL hosts: each paired machine's own `mobileRelay.hosts.list`, the
 // catalog the desktop window reads. It reports a stopped distro as stopped and never names one in
 // `executionHost`, so listing reaches no WSL host and never wakes one.
+import { isHostPlatform } from '../../shared/execution-host/host-platform-label'
 import { MOBILE_RELAY_HOSTS_LIST_METHOD } from '../../shared/remote-runtime/relay/mobile-relay-hosts-contract'
 import { relayedWslHostsFrom } from '../../shared/remote-runtime/relay/relayed-wsl-host-rows'
 import type { RelayedWslHostView } from '../../shared/remote-runtime/relay/relayed-wsl-host-view'
@@ -47,7 +48,8 @@ export function couldRelayWslHosts(environment: {
 export async function listRelayedWslHostEntries(
   environments: readonly { id: string; name: string }[],
   deps: RelayedWslListDeps
-): Promise<{ hosts: RelayedWslHostListEntry[]; unknown: string[] }> {
+) {
+  const platforms = new Map<string, NodeJS.Platform>()
   const answers = await Promise.all(
     environments.map(async (environment) => {
       try {
@@ -60,7 +62,12 @@ export async function listRelayedWslHostEntries(
           MOBILE_RELAY_HOSTS_LIST_METHOD,
           undefined,
           RELAYED_WSL_LIST_TIMEOUT_MS,
-          (status) => assertMachineRelays(status, environment.name)
+          (status) => {
+            if (status.ok && isHostPlatform(status.result.hostPlatform)) {
+              platforms.set(environment.id, status.result.hostPlatform)
+            }
+            assertMachineRelays(status, environment.name)
+          }
         )
         return response.ok ? relayedWslHostsFrom(environment, response.result).map(toEntry) : null
       } catch (error) {
@@ -70,6 +77,7 @@ export async function listRelayedWslHostEntries(
     })
   )
   return {
+    platforms,
     hosts: answers.flatMap((answer) => answer ?? []),
     unknown: environments.flatMap((environment, index) =>
       answers[index] === null ? [environment.name] : []

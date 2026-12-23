@@ -1,5 +1,5 @@
 import React from 'react'
-import { useAppStore } from '@/store'
+import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { DropdownMenuCheckboxItem, DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import { useTranslate } from '@/i18n/use-translate'
 import SidebarRepositoryFilterSection from '@/components/sidebar/worktree-list/controls/SidebarRepositoryFilterSection'
@@ -14,18 +14,23 @@ import { appStoreActions } from '@/store/actions'
 /** Persisted Agents scope is separate from workspace navigation filters; the parent owns the Filters label/separator. */
 export function ActivityScopeFilterMenuItems(): React.JSX.Element {
   const t = useTranslate()
-  const agentsVisibleHostIds = useAppStore((s) => s.agentsVisibleHostIds)
+  const agentsVisibleHostIds = useAppStoreKey('agentsVisibleHostIds')
   const setAgentsVisibleHostIds = appStoreActions.setAgentsVisibleHostIds
-  const agentsFilterRepoIds = useAppStore((s) => s.agentsFilterRepoIds)
+  const agentsFilterRepoIds = useAppStoreKey('agentsFilterRepoIds')
   const setAgentsFilterRepoIds = appStoreActions.setAgentsFilterRepoIds
-  const hideAutomationGenerated = useAppStore((s) => s.agentsHideAutomationGeneratedWorkspaces)
+  const hideAutomationGenerated = useAppStoreKey('agentsHideAutomationGeneratedWorkspaces')
   const setHideAutomationGenerated = appStoreActions.setAgentsHideAutomationGeneratedWorkspaces
-  const hideCliCreated = useAppStore((s) => s.agentsHideCliCreatedWorkspaces)
+  const hideCliCreated = useAppStoreKey('agentsHideCliCreatedWorkspaces')
   const setHideCliCreated = appStoreActions.setAgentsHideCliCreatedWorkspaces
-  const hideFromOtherDevices = useAppStore((s) => s.agentsHideWorkspacesFromOtherDevices)
+  const hideFromOtherDevices = useAppStoreKey('agentsHideWorkspacesFromOtherDevices')
   const setHideFromOtherDevices = appStoreActions.setAgentsHideWorkspacesFromOtherDevices
   // Same gate as the workspace menu: other-client provenance only exists with paired runtimes.
-  const showOtherClientFilter = useAppStore(
+  const showOtherClientFilter = useAppStoreFields(
+    [
+      'runtimeEnvironmentCatalogHydrated',
+      'runtimeEnvironments',
+      'agentsHideWorkspacesFromOtherDevices'
+    ],
     (s) =>
       !s.runtimeEnvironmentCatalogHydrated ||
       s.runtimeEnvironments.length > 0 ||
@@ -109,7 +114,14 @@ export function ActivityScopeFilterMenuItems(): React.JSX.Element {
 
 /** Count persisted filters, including stale repo IDs, so hidden agents stay discoverable and resettable. */
 export function useActivityScopeFilterCount(): number {
-  return useAppStore(
+  return useAppStoreFields(
+    [
+      'agentsVisibleHostIds',
+      'agentsFilterRepoIds',
+      'agentsHideWorkspacesFromOtherDevices',
+      'agentsHideAutomationGeneratedWorkspaces',
+      'agentsHideCliCreatedWorkspaces'
+    ],
     (state) =>
       (state.agentsVisibleHostIds !== null ? 1 : 0) +
       state.agentsFilterRepoIds.length +
