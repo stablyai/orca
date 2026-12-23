@@ -19,6 +19,7 @@ import { BotAvatar } from './BotAvatar'
 import { botRowLineAge, BotHoverLatestLine, BotRowLineView } from './BotRowActivityLine'
 import { selectBotGroupRowLine, type BotRowLine } from './bot-row-activity-line'
 import { botGroupStatus } from '../../../../shared/bots/bot-group-status'
+import { useMovedGroupStatus } from './bot-feed-home-status'
 import { BotSidebarRow, type BotSidebarRowSelection } from './BotSidebarRow'
 import { BotRowWindowMenuItems } from './BotRowWindowMenuItems'
 import { botErrorMessage, botErrorText } from './bot-presentation'
@@ -75,7 +76,11 @@ export function BotGroupRow({
   const now = useNow(60_000)
   // Recompute only when agentStatusEpoch or group changes (turn/state updates and freshness ticks).
   const [selectGroupStatus] = useState(createBotGroupStatusSelector)
-  const status = useAppStore((state) => selectGroupStatus(state, group))
+  const storeStatus = useAppStore((state) =>
+    windowMarkerKey ? null : selectGroupStatus(state, group)
+  )
+  const movedStatus = useMovedGroupStatus(group, Boolean(windowMarkerKey))
+  const status = windowMarkerKey ? movedStatus : storeStatus
   const line: BotRowLine = {
     kind: 'activity',
     place: null,
@@ -92,6 +97,7 @@ export function BotGroupRow({
         windowMarkerKey ? <WindowMarkerBadge windowKey={windowMarkerKey} variant="icon" /> : null
       }
       windowMarkerKey={windowMarkerKey}
+      windowMarkerStatus={status === 'working' ? status : null}
       workspaceId={workspaceId}
       hostId={LOCAL_EXECUTION_HOST_ID}
       status={status}

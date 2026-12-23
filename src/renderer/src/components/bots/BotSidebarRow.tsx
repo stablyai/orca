@@ -37,6 +37,8 @@ export type BotSidebarRowProps = {
   windowBadge?: React.ReactNode
   /** Set when this row is a marker for a bot owned by another window. */
   windowMarkerKey?: string | null
+  /** What the row's end shows beside the window icon: its own work, or its folded workspaces' state. */
+  windowMarkerStatus?: WorktreeStatus | null
   /** Its home's key: the status and unread mark are the home's. */
   workspaceId: string
   hostId: ExecutionHostId
@@ -97,11 +99,13 @@ export function BotSidebarRowPicture({
   windowMarker?: boolean
 }): React.JSX.Element {
   return (
-    <span
-      data-window-marker-avatar={windowMarker ? '' : undefined}
-      className="relative mr-2 shrink-0"
-    >
-      <span className={cn('flex', pictureClassName)} style={pictureStyle}>
+    <span className="relative mr-2 shrink-0">
+      {/* Only the picture greys out in another window's row; its mark keeps its colour. */}
+      <span
+        data-window-marker-avatar={windowMarker ? '' : undefined}
+        className={cn('flex', pictureClassName)}
+        style={pictureStyle}
+      >
         {picture}
       </span>
       {mark}
@@ -116,6 +120,7 @@ export function BotSidebarRow({
   windowBadge = null,
   entryKey,
   windowMarkerKey = null,
+  windowMarkerStatus = null,
   workspaceId,
   hostId,
   status,
@@ -247,7 +252,7 @@ export function BotSidebarRow({
                   <div className="flex min-w-0 items-center gap-1.5">
                     <WorktreeTitleInlineRename
                       displayName={name}
-                      showUnreadEmphasis={!isWindowMarker && isUnread}
+                      showUnreadEmphasis={isUnread}
                       dimReadTitle={!isWindowMarker}
                       className="text-[13px] leading-5"
                       editingClassName="flex-1"
@@ -274,7 +279,17 @@ export function BotSidebarRow({
                         {nameMark}
                         <WorktreeCardNotificationsMutedBadge worktreeId={workspaceId} />
                         {windowBadge ? (
-                          <span className="ml-auto flex shrink-0 items-center">{windowBadge}</span>
+                          <span className="ml-auto flex shrink-0 items-center gap-1.5">
+                            {windowMarkerStatus ? (
+                              <>
+                                <StatusIndicator status={windowMarkerStatus} showTooltip={false} />
+                                <span className="sr-only">
+                                  {getWorktreeStatusLabel(windowMarkerStatus)}
+                                </span>
+                              </>
+                            ) : null}
+                            {windowBadge}
+                          </span>
                         ) : age ? (
                           <span className="ml-auto shrink-0 text-3xs leading-none text-muted-foreground tabular-nums">
                             {age}

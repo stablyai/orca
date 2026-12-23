@@ -63,11 +63,21 @@ type BotRowProps = {
   fold?: BotRowFold | null
   /** Set when another window owns this bot's home; renders as a quiet marker row with zero host reads. */
   windowMarkerKey?: string | null
+  /** The marker row's workspaces, which it cannot unfold to show. */
+  windowMarkerCounts?: BotWorkspaceLiveCounts
   /** The Bots section's reorder: this row is where a drag starts. */
   dragHandle?: boolean
   beginRename?: boolean
   onBeginRenameConsumed?: () => void
   selection?: BotSidebarRowSelection
+}
+
+const NO_LIVE_WORKSPACES: BotWorkspaceLiveCounts = { permission: 0, working: 0, failed: 0 }
+
+/** One mark: a folded workspace's ask outranks the bot's own work, which outranks the rest. */
+function botRowEndMark(folded: BotWorkspaceLiveCounts, working: boolean) {
+  const live = botFoldLiveStatus(folded)
+  return live !== 'permission' && working ? 'working' : live
 }
 
 export function BotRow({
@@ -77,6 +87,7 @@ export function BotRow({
   onOpen,
   fold = null,
   windowMarkerKey = null,
+  windowMarkerCounts = NO_LIVE_WORKSPACES,
   dragHandle = false,
   beginRename = false,
   onBeginRenameConsumed,
@@ -126,6 +137,9 @@ export function BotRow({
           ) : null
         }
         windowMarkerKey={windowMarkerKey}
+        windowMarkerStatus={
+          isMarker && !offline ? botRowEndMark(windowMarkerCounts, status === 'working') : null
+        }
         workspaceId={workspaceId}
         hostId={bot.hostId}
         status={offline ? null : status}
@@ -303,9 +317,7 @@ function BotRowFoldToggle({
   const t = useTranslate()
   const statusId = useId()
   const { folded, counts } = fold
-  const live = folded ? botFoldLiveStatus(counts) : null
-  // One mark: a folded workspace's ask outranks the bot's own work, which outranks the rest.
-  const mark = live === 'permission' ? live : working ? 'working' : live
+  const mark = botRowEndMark(folded ? counts : NO_LIVE_WORKSPACES, working)
   const label = folded
     ? t('bots.chats.unfold', 'Unfold {{name}}', { name: botName })
     : t('bots.chats.fold', 'Fold {{name}}', { name: botName })
