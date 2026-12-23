@@ -80,6 +80,8 @@ import { hasActivePairedPageHost } from '../browser-host/leases/browser-host-lea
 import { peekBrowserHostRequestRegistry } from '../browser-host/leases/browser-host-request-registry'
 import { DESKTOP_BROWSER_BRIDGE_RUNTIME_CAPABILITY } from '../../../shared/browser/client-hosting/desktop-browser-bridge-protocol'
 import { fleetCapabilitiesMask, switchedRuntimeCapabilities } from './runtime-status-fleet'
+import { sharedHostOneLinkOn } from '../../bots/team-share/shared-host-one-link-switch'
+import { RELAY_LINK_LANES_CAPABILITY } from '../../../shared/remote-runtime/protocol/relay-link-lanes'
 import { supportsDurableTerminalPromptDelivery } from '../terminal/input/durable-terminal-prompt-delivery-support'
 import { RuntimeWorkspaceChangeEvents } from '../workspaces/catalog/runtime-workspace-change-events'
 import { BOTS_ITEM_SET_VERSION_RUNTIME_CAPABILITY } from '../../../shared/bots/bot-item-version-capability'
@@ -141,6 +143,7 @@ export abstract class OrcaRuntimeWithGetStatus extends RuntimeWorkspaceChangeEve
     const desktopBrowserBridge = isDesktopBrowserBridgeHostEnabled()
     const olderUnreadHost = process.env.ORCA_E2E_OLDER_UNREAD_HOST === '1'
     const mobileWebBundle = hasValidBundledMobileWebBundle()
+    const linkLanes = sharedHostOneLinkOn()
 
     const settings = this.store?.getSettings?.()
     const floatingWorkspaceEnabled = settings?.floatingTerminalEnabled === true
@@ -179,10 +182,12 @@ export abstract class OrcaRuntimeWithGetStatus extends RuntimeWorkspaceChangeEve
       (floatingWorkspaceEnabled ? 1 << 24 : 0) |
       (supportsEngineScreencast ? 1 << 25 : 0) |
       (localStreamSidecar ? 1 << 26 : 0) |
-      (fleetCapabilitiesMask(settings) << 30)
+      (linkLanes ? 1 << 30 : 0)
+    // The 32 int bits are taken; the fleet's bits ride above them (exact as a double).
+    const capabilitiesKey = capabilitiesMask + fleetCapabilitiesMask(settings) * 2 ** 32
 
     let capabilities = this.cachedCapabilities
-    if (capabilities === null || capabilitiesMask !== this.cachedCapabilitiesMask) {
+    if (capabilities === null || capabilitiesKey !== this.cachedCapabilitiesMask) {
       capabilities = RUNTIME_CAPABILITIES.filter(
         (capability) =>
           // The browser engine (an orcad's sidecar app may be older) holds the profiles these clear.
@@ -237,11 +242,12 @@ export abstract class OrcaRuntimeWithGetStatus extends RuntimeWorkspaceChangeEve
         ...(hasRecipeVmWaker ? [HOST_RECIPE_VM_WAKE_CAPABILITY] : []),
         ...(desktopBrowserBridge ? [DESKTOP_BROWSER_BRIDGE_RUNTIME_CAPABILITY] : []),
         ...switchedRuntimeCapabilities(this.store?.getSettings?.()),
+        ...(linkLanes ? [RELAY_LINK_LANES_CAPABILITY] : []),
         // Dev/serve installs may lack or have a partial out/mobile-web; advertise only when manifest.json validates.
         ...(mobileWebBundle ? [MOBILE_WEB_BUNDLE_CAPABILITY] : [])
       )
       Object.freeze(capabilities)
-      this.cachedCapabilitiesMask = capabilitiesMask
+      this.cachedCapabilitiesMask = capabilitiesKey
       this.cachedCapabilities = capabilities
     }
 

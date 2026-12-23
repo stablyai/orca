@@ -40,7 +40,7 @@ export const REPO_COMMAND_SPECS: CommandSpec[] = [
     notes: [
       'show and hide override the global non-Orca worktree visibility default for this repo; inherit clears the override.',
       'Per-worktree visibility rules still apply.',
-      "--browser-profile picks the profile new browser tabs in this repo use, overriding the Browser setting's profile for new tabs; inherit clears it. Ids come from `orca tab profile list`; `default` is the Default profile.",
+      "--browser-profile picks the profile new browser tabs in this repo use, overriding the Browser setting's profile for new tabs; inherit clears it. Ids come from `orca browser tab profile list`; `default` is the Default profile.",
       '--agent-workspace-trust pre-trust marks the repo\'s folders as trusted before an agent starts, so agents (and orchestration workers) skip their "trust this folder?" prompt; agent-asks lets the agent ask; inherit clears the decision. The global Agent folder trust setting being off still wins. Works on a headless host with --environment, where the desktop prompt never appears.',
       'repo show --json and repo list --json include agentWorkspaceTrust when the repo has a decision.'
     ],
