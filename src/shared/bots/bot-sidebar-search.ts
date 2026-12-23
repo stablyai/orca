@@ -19,6 +19,7 @@ const COMBINING_MARKS = /\p{M}/gu
 const UNSPACED = String.raw`[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}ーｰﾞﾟ]`
 const STARTS_UNSPACED = new RegExp(`^${UNSPACED}`, 'u')
 const WORD = new RegExp(String.raw`(?:(?!${UNSPACED})[\p{L}\p{N}])+`, 'gu')
+const ASCII_WORD = /[a-z0-9]+/g
 const WHITESPACE = /\s+/u
 
 export function startsUnspacedBotSearchWord(text: string): boolean {
@@ -68,7 +69,7 @@ function sourceRange(text: FoldedBotSearchText, start: number, end: number): Bot
 }
 
 /** A query folded once per keystroke: the whole phrase and its words. */
-export type BotSearchQuery = { phrase: string; tokens: string[] }
+export type BotSearchQuery = { phrase: string; tokens: { token: string; unspaced: boolean }[] }
 
 /** Null for a query with nothing to match. */
 export function parseBotSearchQuery(query: string): BotSearchQuery | null {
@@ -76,14 +77,25 @@ export function parseBotSearchQuery(query: string): BotSearchQuery | null {
   if (!phrase) {
     return null
   }
-  return { phrase, tokens: phrase.split(WHITESPACE).filter(Boolean) }
+  const tokens = phrase
+    .split(WHITESPACE)
+    .filter(Boolean)
+    .map((token) => ({
+      token,
+      unspaced: startsUnspacedBotSearchWord(token)
+    }))
+  return { phrase, tokens }
 }
 
 export type IndexedText = FoldedBotSearchText & { wordStarts: number[] }
 
 export function indexText(text: string): IndexedText {
   const folded = foldBotSearchText(text)
-  const wordStarts = [...folded.folded.matchAll(WORD)].map((match) => match.index)
+  const wordStarts: number[] = []
+  const pattern = folded.starts ? WORD : ASCII_WORD
+  for (let match = pattern.exec(folded.folded); match; match = pattern.exec(folded.folded)) {
+    wordStarts.push(match.index)
+  }
   return { ...folded, wordStarts }
 }
 
@@ -97,8 +109,8 @@ export function matchIndexed(text: IndexedText, query: BotSearchQuery): BotSearc
   }
   // Every word of the query starts a word of the text, in any order: "rev eng" finds "Eng - Reviewer".
   const ranges: BotSearchRange[] = []
-  for (const token of query.tokens) {
-    const start = startsUnspacedBotSearchWord(token)
+  for (const { token, unspaced } of query.tokens) {
+    const start = unspaced
       ? text.folded.indexOf(token)
       : text.wordStarts.find((wordStart) => text.folded.startsWith(token, wordStart))
     if (start === undefined || start < 0) {
