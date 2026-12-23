@@ -114,6 +114,15 @@ export function mobileNativeChatDraftTakesWords(
   return question === null || question === readMobileNativeChatBoxQuestion(scope)
 }
 
+/** Where a refused command goes back: the answer it was typed over while that has the box, else the chat's
+ *  message, since it was meant for the chat. */
+export function shownMobileNativeChatDraft(
+  scope: string,
+  question: MobileNativeChatDraftQuestion = null
+): MobileNativeChatDraftQuestion {
+  return mobileNativeChatDraftTakesWords(scope, question) ? question : null
+}
+
 /** Has the box answer a question until the returned call gives it back to the chat's message. */
 export function answerInMobileNativeChatBox(scope: string, question: string): () => void {
   showInBox(scope, question)
