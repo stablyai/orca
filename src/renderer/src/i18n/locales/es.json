@@ -22872,7 +22872,13 @@
         "temporaryErrorWithHttpStatusRetryingIn": "Error temporal · reintentando en {{duration}} (HTTP {{httpStatus}})",
         "temporaryErrorWithHttpStatusRetryingAttempts": "Error temporal · reintentando ({{attempt}}/{{maxAttempts}}) (HTTP {{httpStatus}})",
         "temporaryErrorWithHttpStatusRetrying": "Error temporal · reintentando (HTTP {{httpStatus}})",
-        "switchingAccounts": "{{agent}} alcanzó su límite de uso · cambiando de cuenta…"
+        "switchingAccounts": "{{agent}} alcanzó su límite de uso · cambiando de cuenta…",
+        "retryWithAttemptNumber": "{{label}} (#{{attempt}})",
+        "retryReasonStreamIdleTimeout": "Tiempo de espera de inactividad del flujo agotado",
+        "retryReasonRequestTimedOut": "Tiempo de espera de la solicitud agotado",
+        "retryReasonConnectionRefused": "Conexión rechazada",
+        "retryReasonConnectionClosed": "Conexión cerrada",
+        "retryReasonNetworkError": "Error de red"
       },
       "jumpToLatest": "Saltar a lo último",
       "newRowsAnnouncement": "Llegaron mensajes nuevos mientras no estabas",
