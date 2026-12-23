@@ -40,7 +40,31 @@ function resolveListItemContext(editor: Editor): ListItemContext | null {
 }
 
 export function indentRichMarkdownListItem(editor: Editor): boolean {
-  return editor.commands.sinkListItem(resolveListItemContext(editor)?.itemType ?? 'listItem')
+  const context = resolveListItemContext(editor)
+  const { $from, $to } = editor.state.selection
+  if (context?.itemType !== 'listItem' || $from.index(context.itemDepth - 1) !== 0) {
+    return editor.commands.sinkListItem(context?.itemType ?? 'listItem')
+  }
+
+  const depth = context.itemDepth - 1
+  const range = $from.blockRange($to, (node) => node.type.name === 'orderedList')
+  const previous = $from.node(depth - 1).maybeChild($from.index(depth - 1) - 1)
+  if (range?.depth !== depth || previous?.type !== range.parent.type) {
+    return editor.commands.sinkListItem('listItem')
+  }
+
+  // A restarted list has no previous item to sink under. Join only the selected prefix.
+  return editor
+    .chain()
+    .command(({ tr }) => {
+      if (range.endIndex < range.parent.childCount) {
+        tr.split(range.end)
+      }
+      tr.join($from.before(depth))
+      return true
+    })
+    .sinkListItem('listItem')
+    .run()
 }
 
 export function outdentRichMarkdownListItem(editor: Editor): boolean {
