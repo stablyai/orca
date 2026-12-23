@@ -60,7 +60,14 @@ export async function saveBotOrder(
     }))
     const here = new Set(shown)
     const now = rows.flatMap(({ id }) => (here.has(id) ? [id] : []))
-    const order = moved && now.includes(moved) ? replayMove(now, shown, moved) : shown
+    const order =
+      moved && now.includes(moved)
+        ? replayMove(
+            now,
+            shown.filter((id) => byId.has(id)),
+            moved
+          )
+        : shown
     let changes = placeRanks(rows, order)
     // Rows can't be numbered around others that aren't loaded or can't be saved.
     if (changes.some(({ id }) => !here.has(id) && (!complete || !canSaveBotOrder(byId.get(id)!)))) {

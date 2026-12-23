@@ -158,10 +158,8 @@ function Headers({
   const listRef = useRef<HTMLDivElement | null>(null)
   const groups = useProjectGroupHeaderDrag({
     sidebarProjectGroupHeaderIdsByBucket: new Map([['root', ['outer', 'empty']]]),
-    projectGroupById: new Map(
-      ['outer', 'empty'].map((id, tabOrder) => [id, { parentGroupId: null, tabOrder }])
-    ),
-    onCommitProjectGroupTabOrder: onReorder,
+    projectGroupById: new Map(['outer', 'empty'].map((id) => [id, { parentGroupId: null }])),
+    onCommitHeaderOrder: onReorder,
     getScrollContainer: () => listRef.current,
     ...projectGroupWindowDrop
   })

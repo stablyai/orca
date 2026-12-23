@@ -15,10 +15,7 @@ import { startTransition, useCallback, useMemo, useRef, useState } from 'react'
 import type React from 'react'
 import type { ProjectGroupDragState } from '@/components/sidebar/worktree-list/drag/project-group-header-drag-contract'
 import { useFloatingProjectGroupHeaderDrag } from '@/components/sidebar/worktree-list/drag/use-floating-project-group-header-drag'
-import {
-  ROOT_PROJECT_GROUP_HEADER_BUCKET,
-  type ProjectGroupHeaderDragItem
-} from '@/components/sidebar/worktree-list/drag/project-group-header-drop'
+import { ROOT_PROJECT_GROUP_HEADER_BUCKET } from '@/components/sidebar/worktree-list/drag/project-group-header-drop'
 import { readBotHostState, readLiveBotHostIds } from '@/lib/bot-catalog-snapshot'
 import { poppedOutBotEntryKeys } from './bot-sidebar-entry-keys'
 import { captureBotSortSwitchGuard } from './bot-manual-sort-switch'
@@ -47,25 +44,18 @@ export function useBotSidebarReorder(
   const folderDrag = canReorder ? groupedDrag : undefined
   const listedEntries = groupedDrag?.visibleEntries
   const dragItemById = useMemo(() => {
-    const items = new Map<string, ProjectGroupHeaderDragItem>(
-      // Without ranks here, a move reports each row from the first one it changes; the save works out the ranks.
-      entries.map(({ id }) => [id, { parentGroupId: null, tabOrder: -1 }])
-    )
-    for (const folder of folders ?? []) {
-      items.set(`folder:${folder.id}`, { parentGroupId: null, tabOrder: -1 })
-    }
-    return items
+    const folderIds = folders?.map(({ id }) => `folder:${id}`) ?? []
+    const ids = [...entries.map(({ id }) => id), ...folderIds]
+    return new Map(ids.map((id) => [id, { parentGroupId: null }]))
   }, [entries, folders])
   const draggedIdRef = useRef<string | null>(null)
   const restingHeightRef = useRef(0)
   const commitOrder = useCallback(
-    (moved: readonly string[]) => {
+    (order: readonly string[]) => {
       const dragged = entries.find(({ id }) => id === draggedIdRef.current)
       if (dragged && !canSaveBotOrder(dragged)) {
         return
       }
-      // The rows above the first one that moved aren't reported.
-      const order = [...entries.map(({ id }) => id).filter((id) => !moved.includes(id)), ...moved]
       const sortGuard = captureBotSortSwitchGuard()
       const saved = saveBotOrder(order, everyEntry, manual ? dragged?.id : undefined)
       startTransition(() => previewBotOrder(order, saved, sortGuard, showOrder))
@@ -171,10 +161,7 @@ export function useBotSidebarReorder(
   const drag = useFloatingProjectGroupHeaderDrag({
     sidebarProjectGroupHeaderIdsByBucket: botIdsByBucket,
     projectGroupById: dragItemById,
-    onCommitProjectGroupTabOrder:
-      canReorder && !folderDrag
-        ? (updates) => commitOrder(updates.map(({ groupId }) => groupId))
-        : () => {},
+    onCommitHeaderOrder: canReorder && !folderDrag ? commitOrder : () => {},
     getWindowDropSource: getBotDropSource,
     placeDrag: (point) => {
       setWindowDrop(null)
