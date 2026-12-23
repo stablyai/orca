@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { htmlToText } from './google-html-text'
+import { htmlMessageToText, htmlToText } from './google-html-text'
 
 describe('htmlToText', () => {
   // Outlook and Word mail carries Windows-1252 numeric references; a surrogate is not a character.
@@ -114,6 +114,19 @@ describe('htmlToText links', () => {
         'Or open acme.test/confirm.\n' +
         'Questions? Write to us (mailto:help@acme.test?subject=Sign%20up) or help@acme.test. Back to top'
     )
+  })
+
+  it('decodes every named reference in an address once, as a browser does', async () => {
+    const addressOf = (href: string): Promise<string> =>
+      htmlMessageToText(`<a href="${href}">Open</a>`)
+    expect(await addressOf('https://x.test/a&sol;b/&frac12;')).toBe('Open (https://x.test/a/b/½)')
+    expect(await addressOf('https://x.test/?a=1&amp;sol;&&num;47;&b=2')).toBe(
+      'Open (https://x.test/?a=1&sol;&#47;&b=2)'
+    )
+    expect(await addressOf('https://x.test/?a=1&foo;b=1&notit;&sol;')).toBe(
+      'Open (https://x.test/?a=1&foo;b=1&notit;/)'
+    )
+    expect(await addressOf('https&colon;&sol;&sol;x.test')).toBe('Open (https://x.test)')
   })
 
   it('writes a hostile address as one visible token of bounded length', () => {

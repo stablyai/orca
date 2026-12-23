@@ -1,7 +1,20 @@
+import type { WorktreeRemovalPreflightOptions } from '../../../git/worktrees/worktree-operation-options'
+import { hasLinkedWorktreeSubmoduleStore } from '../../../git/worktrees/removal/prunable-worktree-registration-removal'
+import {
+  CheckoutIdentityRefusal,
+  SUBMODULE_REMOVAL_REFUSAL
+} from '../../../../shared/worktree/removal/removal'
+import { isOrphanCompatiblePreflightError } from '../paths/worktree-logic'
 import { isWindowsAbsolutePathLike } from '../../../../shared/file-access/cross-platform-path'
 import { listWorktreesStrict } from '../../../git/worktrees/catalog/worktree-listing'
-import { usesNativeWindowsRemoval } from '../../../git/worktrees/removal/windows-worktree-removal'
-import { assertWorktreeCleanForRemoval } from '../../../git/worktrees/removal/worktree-removal-preflight'
+import {
+  authorizeWindowsCheckout,
+  usesNativeWindowsRemoval
+} from '../../../git/worktrees/removal/windows-worktree-removal'
+import {
+  WorktreeStatusRefusal,
+  assertWorktreeCleanForRemoval
+} from '../../../git/worktrees/removal/worktree-removal-preflight'
 import type { LocalProjectWorktreeGitOptions } from '../../../workspaces/execution-host/project-runtime-git-options'
 import {
   captureAcceptedCheckoutGuard,
@@ -85,5 +98,68 @@ export async function readRegisteredWorktreeForRemoval(args: {
     worktrees: valueOf(worktrees),
     guard: () => valueOf(guard),
     ...(checksForced ? { forcedCheck: () => valueOf(forcedCheck) } : {})
+  }
+}
+
+export async function assertRegisteredLocalWorktreePreflight(
+  repoPath: string,
+  canonicalWorktreePath: string,
+  worktree: GitWorktreeInfo,
+  force: boolean,
+  localOptions: LocalProjectWorktreeGitOptions,
+  hasLocalOptions: boolean,
+  ignoredLinkedPaths: readonly string[],
+  markerMissing: boolean,
+  markerOptions: { expectedMarker?: string; forbidAnyMarker?: boolean } = {},
+  discardSubmoduleWork = false,
+  forcedCheck?: () => void
+): Promise<void> {
+  try {
+    if (markerOptions.forbidAnyMarker) {
+      // A dead markerless worktree's admin directory can still hold initialized submodule repositories.
+      if (
+        !(force && discardSubmoduleWork) &&
+        (await hasLinkedWorktreeSubmoduleStore(repoPath, canonicalWorktreePath, localOptions))
+      ) {
+        throw new Error(SUBMODULE_REMOVAL_REFUSAL)
+      }
+      return
+    }
+    if (usesNativeWindowsRemoval(canonicalWorktreePath, localOptions)) {
+      await authorizeWindowsCheckout(
+        repoPath,
+        canonicalWorktreePath,
+        force,
+        {
+          ...localOptions,
+          ...markerOptions,
+          knownRemovedWorktree: worktree,
+          ignoredUntrackedPaths: ignoredLinkedPaths,
+          discardSubmoduleWork
+        },
+        true
+      )
+    } else if (forcedCheck) {
+      forcedCheck()
+    } else if (!markerMissing) {
+      const preflightOptions: WorktreeRemovalPreflightOptions = {
+        ...(hasLocalOptions ? localOptions : {}),
+        ...(ignoredLinkedPaths.length > 0 ? { ignoredUntrackedPaths: ignoredLinkedPaths } : {}),
+        ...(discardSubmoduleWork ? { discardSubmoduleWork: true } : {})
+      }
+      await (Object.keys(preflightOptions).length > 0
+        ? assertWorktreeCleanForRemoval(canonicalWorktreePath, force, preflightOptions)
+        : assertWorktreeCleanForRemoval(canonicalWorktreePath, force))
+    }
+  } catch (error) {
+    // A refusal names the path, which may itself contain text the orphan classifier matches.
+    if (
+      error instanceof CheckoutIdentityRefusal ||
+      error instanceof WorktreeStatusRefusal ||
+      !isOrphanCompatiblePreflightError(error)
+    ) {
+      throw error
+    }
+    // Git may discover orphaning after preflight; recursive fallback still requires strict PTY teardown.
   }
 }
