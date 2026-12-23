@@ -26,7 +26,8 @@ import { mergeWorkspaceCleanupUIState } from '../../../../../shared/workspace-cl
 import { getDefaultUIState } from '../../../../../shared/orca-profiles/constants'
 import { pinnedBotUiState } from './paired-bot-ui-state'
 import { getStoredSettings } from './web-preferences-store'
-import { UI_STORAGE_KEY, readJson } from '../web-storage'
+import { withClientReadMarkKeys } from '@/runtime/activity-marks/activity-mark-client-pane-key'
+import { UI_STORAGE_KEY, readJson, writeJson } from '../web-storage'
 
 export function mergeWebUIState(
   base: PersistedUIState,
@@ -113,6 +114,30 @@ export function mergeHostWebUIState(
     onboardingSettled: incoming.onboardingSettled !== false,
     localBaseRefSuggestionFirstSkipped: incoming.localBaseRefSuggestionFirstSkipped !== false
   }
+}
+
+export function persistHostWebUIState(
+  hostUI: PairedUiState,
+  environmentId: string | undefined,
+  onZoomLevel: (level: number) => void
+): PersistedUIState {
+  const incoming = withClientReadMarkKeys(hostUI, environmentId)
+  const local = readLocalWebUIState()
+  const next = {
+    ...mergeHostWebUIState(local, incoming),
+    osc52ClipboardDefaultOnNoticePending: mergeOsc52ClipboardNoticePending(local, incoming),
+    featureInteractions: mergeFeatureInteractionState(
+      local.featureInteractions,
+      incoming.featureInteractions
+    ),
+    contextualToursSeenIds: mergeContextualTourSeenIds(
+      local.contextualToursSeenIds,
+      incoming.contextualToursSeenIds
+    )
+  }
+  writeJson(UI_STORAGE_KEY, next)
+  onZoomLevel(next.uiZoomLevel)
+  return next
 }
 
 export function mergeFeatureInteractionState(

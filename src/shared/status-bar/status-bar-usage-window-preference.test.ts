@@ -4,7 +4,9 @@ import type {
   RateLimitBucket
 } from '../agent-usage/rate-limits/rate-limit-types'
 import {
+  applyStatusBarUsageWindowOverridesPatch,
   buildBucketWindowSelector,
+  diffStatusBarUsageWindowOverrides,
   getStatusBarUsageWindowPreference,
   listStatusBarUsageWindowOptions,
   MAX_STATUS_BAR_USAGE_WINDOW_PREFERENCE_LENGTH,
@@ -154,5 +156,29 @@ describe('statusBarUsageWindow selector length bounds', () => {
     expect(listStatusBarUsageWindowOptions(limits, OPTION_LABELS).map((o) => o.value)).toContain(
       selector
     )
+  })
+})
+
+describe('statusBarUsageWindow overrides per-provider patch', () => {
+  it('diffs only changed or cleared providers without carrying unrelated pins from another host', () => {
+    const previousHostMap = { claude: 'weekly', codex: 'monthly' }
+    const editedMap = setStatusBarUsageWindowPreference(
+      setStatusBarUsageWindowPreference(previousHostMap, 'kimi', 'session'),
+      'codex',
+      'auto'
+    )
+    const patch = diffStatusBarUsageWindowOverrides(previousHostMap, editedMap)
+    expect(patch).toEqual({ codex: undefined, kimi: 'session' })
+    expect('claude' in patch).toBe(false)
+  })
+
+  it('applies a patch onto the destination host map without dropping its unrelated pins', () => {
+    const destinationMap = { gemini: 'monthly', codex: 'session' }
+    const merged = applyStatusBarUsageWindowOverridesPatch(destinationMap, {
+      codex: undefined,
+      kimi: 'weekly'
+    })
+    expect(merged).toEqual({ gemini: 'monthly', kimi: 'weekly' })
+    expect(applyStatusBarUsageWindowOverridesPatch(destinationMap, {})).toEqual(destinationMap)
   })
 })

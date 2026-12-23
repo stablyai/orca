@@ -125,6 +125,51 @@ export function setStatusBarUsageWindowPreference(
   return next
 }
 
+/** Per-provider pin edits; `undefined` clears that provider back to `'auto'`. */
+export type StatusBarUsageWindowOverridesPatch = Partial<
+  Record<StatusBarUsageWindowProvider, string | undefined>
+>
+
+export function diffStatusBarUsageWindowOverrides(
+  base: StatusBarUsageWindowOverrides | null | undefined,
+  next: StatusBarUsageWindowOverrides | null | undefined
+): StatusBarUsageWindowOverridesPatch {
+  const normalizedBase = normalizeStatusBarUsageWindowOverrides(base)
+  const normalizedNext = normalizeStatusBarUsageWindowOverrides(next)
+  const patch: StatusBarUsageWindowOverridesPatch = {}
+  for (const provider of STATUS_BAR_USAGE_WINDOW_PROVIDERS) {
+    const before = normalizedBase[provider]
+    const after = normalizedNext[provider]
+    if (before !== after) {
+      patch[provider] = after
+    }
+  }
+  return patch
+}
+
+export function applyStatusBarUsageWindowOverridesPatch(
+  base: StatusBarUsageWindowOverrides | null | undefined,
+  patch: StatusBarUsageWindowOverridesPatch
+): StatusBarUsageWindowOverrides {
+  const result = normalizeStatusBarUsageWindowOverrides(base)
+  for (const provider of STATUS_BAR_USAGE_WINDOW_PROVIDERS) {
+    if (!(provider in patch)) {
+      continue
+    }
+    const value = patch[provider]
+    const normalized =
+      value === undefined
+        ? DEFAULT_STATUS_BAR_USAGE_WINDOW_PREFERENCE
+        : normalizeStatusBarUsageWindowPreference(value)
+    if (normalized === DEFAULT_STATUS_BAR_USAGE_WINDOW_PREFERENCE) {
+      delete result[provider]
+    } else {
+      result[provider] = normalized
+    }
+  }
+  return result
+}
+
 export function buildBucketWindowSelector(bucket: { id?: string; name: string }): string {
   return `${BUCKET_SELECTOR_PREFIX}${encodeURIComponent(bucket.id ?? bucket.name)}`
 }
