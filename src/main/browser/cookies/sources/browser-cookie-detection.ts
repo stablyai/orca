@@ -23,9 +23,8 @@ async function hasRegularFile(filePath: string): Promise<boolean> {
 
 export async function detectFirefox(options?: {
   requireCookies?: boolean
-  checkCaseAliases?: boolean
 }): Promise<DetectedBrowser | null> {
-  const folders = await discoverFirefoxProfiles(options)
+  const folders = await discoverFirefoxProfiles()
   if (folders.length === 0) {
     return null
   }
@@ -215,9 +214,7 @@ export async function detectInstalledBrowserByFamily(
   return chromium ? detectChromiumBrowser(chromium, options) : null
 }
 
-export async function detectInstalledBrowsers(options?: {
-  checkCaseAliases?: boolean
-}): Promise<DetectedBrowser[]> {
+export async function detectInstalledBrowsers(): Promise<DetectedBrowser[]> {
   const detected: DetectedBrowser[] = []
   for (const browser of CHROMIUM_BROWSERS) {
     const found = await detectChromiumBrowser(browser)
@@ -226,7 +223,7 @@ export async function detectInstalledBrowsers(options?: {
     }
   }
 
-  const firefox = await detectFirefox(options)
+  const firefox = await detectFirefox()
   if (firefox) {
     detected.push(firefox)
   }

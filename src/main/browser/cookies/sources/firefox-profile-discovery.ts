@@ -13,7 +13,6 @@ import {
 } from './firefox-profiles-ini'
 
 const PROBE_CONCURRENCY = 8
-const MAX_CASE_ALIASES = 8
 
 export type FirefoxFolderStat = {
   isDirectory: () => boolean
@@ -43,8 +42,7 @@ function inodeKey(stat: FirefoxFolderStat | null): string | null {
 }
 
 export async function discoverFirefoxProfilesWithFs(
-  fsApi: FirefoxDiscoveryFs,
-  options?: { checkCaseAliases?: boolean }
+  fsApi: FirefoxDiscoveryFs
 ): Promise<DiscoveredFirefoxProfile[]> {
   const locations = firefoxInstallLocations()
   if (locations.length === 0) {
@@ -140,38 +138,32 @@ export async function discoverFirefoxProfilesWithFs(
     }
   }
 
-  // Pass 2: collect registered profiles. A case-only match on Windows needs a file identity check.
+  // A case variant can lead to a different share. Never probe it just to find a label.
+  const spelling = (path: string) =>
+    isWin32 ? path.replace(/^[a-z]:/, (drive) => drive.toUpperCase()) : path
   const pending = new Map<string, FirefoxIniProfile>()
-  const caseNames = new Map<string, Map<string, string>>()
+  const names = new Map<string, string>()
   for (const iniDir of iniDirsToRead) {
     const registered = await readProfilesIniFromDir(iniDir, fsApi)
     registered.sort((a, b) => Number(b.isDefault) - Number(a.isDefault))
     for (const profile of registered) {
       const lexicalKey = firefoxProfileFolderKey(profile.folder)
       const scanned = byPath.get(lexicalKey)
-      if (scanned && (!isWin32 || scanned.folder === profile.folder)) {
-        applyName(scanned, profile.name)
-        continue
+      const exact = spelling(profile.folder)
+      if (profile.name && !names.has(exact)) {
+        names.set(exact, profile.name)
       }
-      const prior = pending.get(lexicalKey)
-      if (prior?.folder === profile.folder) {
-        prior.name ??= profile.name
-      } else if (prior || scanned) {
-        // A second spelling can name an entirely different folder. It can never own the ID.
-        if (options?.checkCaseAliases && profile.name) {
-          const aliases = caseNames.get(lexicalKey) ?? new Map<string, string>()
-          if (aliases.size < MAX_CASE_ALIASES && !aliases.has(profile.folder)) {
-            aliases.set(profile.folder, profile.name)
-          }
-          caseNames.set(lexicalKey, aliases)
+      if (scanned) {
+        if (spelling(scanned.folder) === exact) {
+          applyName(scanned, profile.name)
         }
-      } else {
+      } else if (!pending.has(lexicalKey)) {
         pending.set(lexicalKey, profile)
       }
     }
   }
 
-  if (pending.size === 0 && !caseNames.size) {
+  if (pending.size === 0) {
     return folders
   }
 
@@ -219,6 +211,7 @@ export async function discoverFirefoxProfilesWithFs(
         return { profile, stat: null, realFolder: profile.folder }
       }
       const realFolder = (await fsApi.realpath(profile.folder)) ?? profile.folder
+      profile.name ??= names.get(spelling(profile.folder)) ?? names.get(spelling(realFolder))
       return { profile, stat, realFolder }
     }
   )
@@ -298,24 +291,5 @@ export async function discoverFirefoxProfilesWithFs(
     folders.push(added)
   }
 
-  // Only the desktop picker checks extra spellings, after source membership is final.
-  if (caseNames.size) {
-    await mapWithConcurrency(folders, PROBE_CONCURRENCY, async (folder) => {
-      const aliases = caseNames.get(firefoxProfileFolderKey(folder.folder))
-      if (!aliases || named.has(folder)) {
-        return
-      }
-      const id = inodeKey(await fsApi.statPath(folder.folder))
-      if (!id) {
-        return
-      }
-      for (const [alias, name] of aliases) {
-        if (inodeKey(await fsApi.statPath(alias)) === id) {
-          applyName(folder, name)
-          return
-        }
-      }
-    })
-  }
   return folders
 }

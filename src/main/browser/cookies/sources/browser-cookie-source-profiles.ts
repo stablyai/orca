@@ -281,9 +281,7 @@ export function firefoxProfilesRoot(): string | null {
   return firefoxInstallLocations()[0]?.profilesRoot ?? null
 }
 
-export async function discoverFirefoxProfiles(options?: {
-  checkCaseAliases?: boolean
-}): Promise<FirefoxProfileFolder[]> {
+export async function discoverFirefoxProfiles(): Promise<FirefoxProfileFolder[]> {
   const fsApi: FirefoxDiscoveryFs = {
     readDirEntries: (dir) => readdir(dir, { withFileTypes: true }),
     readUtf8: (filePath) => readFile(filePath, 'utf8'),
@@ -303,5 +301,5 @@ export async function discoverFirefoxProfiles(options?: {
     },
     isSafeDirName: isSafeBrowserProfileDirectory
   }
-  return discoverFirefoxProfilesWithFs(fsApi, options)
+  return discoverFirefoxProfilesWithFs(fsApi)
 }
