@@ -6428,6 +6428,7 @@
       "createLinearIssueFailed": "Linear Issue の作成に失敗しました",
       "createProviderIssueFailed": "{{provider}} Issue の作成に失敗しました",
       "createTaskFailed": "タスクの作成に失敗しました",
+      "gitlabInboxSourceUnavailable": "選択した受信トレイのソースは利用できません。",
       "loadGitLabTasksFailed": "GitLab タスクの読み込みに失敗しました",
       "loadGitHubTasksFailed": "GitHub タスクの読み込みに失敗しました",
       "loadLinearContextFailed": "Linear コンテキストの読み込みに失敗しました",
@@ -9490,7 +9491,8 @@
         "unknownBot": "Orca Cloud はまだこのボットを認識していません。1 分ほどしてから、もう一度お試しください。",
         "wrongWorkspace": "このボットの Slack アプリは別のワークスペースにあります。先に Slack から削除してください。",
         "notInstalled": "先にこのボットを Slack に追加してください。",
-        "unreachable": "Orca Cloud に接続できませんでした。接続を確認して、もう一度お試しください。"
+        "unreachable": "Orca Cloud に接続できませんでした。接続を確認して、もう一度お試しください。",
+        "orcaLimit": "現在、Orca はこの Slack ワークスペースにこれ以上ボットを追加できません。このボットだけを接続することはできます。"
       },
       "setup": {
         "checking": "Slack を確認中…",
@@ -9572,6 +9574,14 @@
         "whyNeeded": "Orca にはこのワークスペースで使用できる Slack のトークンがありません。",
         "continue": "続行",
         "stopped": "{{host}} が使用しているトークンを Slack が受け付けなくなりました。"
+      },
+      "orca": {
+        "only": "{{name}} だけを接続",
+        "already": "{{workspace}} の Slack にはすでに Orca があります。Slack で「許可する」を押すと {{name}} が追加されます。",
+        "waitingDetail": "Slack で完了してください。管理者による Orca の承認が必要な場合は、承認されたらここに戻ってください。",
+        "continue": "Slack で続ける",
+        "adding": "{{name}} を Slack に追加中…",
+        "ownApproval": "Slack では {{name}} を個別に承認する必要があります。"
       }
     },
     "cloudSignIn": {

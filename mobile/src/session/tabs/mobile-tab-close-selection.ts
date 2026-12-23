@@ -1,5 +1,9 @@
+import { desktopTabKey } from './mobile-session-tab-rows'
+
 type BulkClosableTab = {
   id: string
+  type?: string
+  parentTabId?: string
   isDirty?: boolean
   isPinned?: boolean
 }
@@ -9,10 +13,12 @@ export function selectBulkCloseTabs<T extends BulkClosableTab>(
   tabs: readonly T[],
   anchorTabId: string
 ): T[] {
-  const anchorIndex = tabs.findIndex((tab) => tab.id === anchorTabId)
-  if (anchorIndex === -1) {
+  const anchor = tabs.find((tab) => tab.id === anchorTabId)
+  if (!anchor) {
     return []
   }
-  const candidates = tabs.filter((_, index) => index !== anchorIndex)
-  return candidates.filter((tab) => tab.isDirty !== true && tab.isPinned !== true)
+  const anchorKey = desktopTabKey(anchor)
+  return tabs.filter(
+    (tab) => desktopTabKey(tab) !== anchorKey && tab.isDirty !== true && tab.isPinned !== true
+  )
 }

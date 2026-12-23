@@ -410,7 +410,7 @@ function BotSidebarChat({
                 : []
             }
             onFewer={steps > 0 ? () => onStep(0) : null}
-            className="pr-2 pb-1 pl-1"
+            className="pr-2 pb-1 pl-4.75"
           />
         </div>
       ) : null}

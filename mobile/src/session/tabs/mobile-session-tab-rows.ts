@@ -221,7 +221,7 @@ export function buildMobileSessionTabRow(
 }
 
 // The phone gets one tab per split pane; panes of one desktop tab share its id as parentTabId.
-function desktopTabKey(tab: MobileSessionTab): string {
+export function desktopTabKey(tab: { id: string; type?: string; parentTabId?: string }): string {
   return tab.type === 'terminal' ? (tab.parentTabId ?? tab.id) : tab.id
 }
 
@@ -280,9 +280,23 @@ export function groupMobileSessionSplitTabs<T extends MobileSessionTabSummary>(
   return entries
 }
 
+/** The pane a split opens on from outside: the desktop's active pane, else the split's focused leaf, else its first. */
+export function mobileSessionSplitDefaultPane<T extends MobileSessionTabSummary>(
+  panes: readonly T[]
+): T {
+  return (
+    panes.find((pane) => pane.tab.isActive) ??
+    panes.find(
+      ({ tab }) =>
+        tab.type === 'terminal' && !!tab.leafId && tab.leafId === tab.parentLayout?.activeLeafId
+    ) ??
+    panes[0]
+  )
+}
+
 /**
  * The tabs a swipe steps to, in the desktop's tab order and wrapping at both ends. A split is one
- * stop that lands on the pane last open in it, else the desktop's active pane, else its first; a
+ * stop that lands on the pane last open in it, else the desktop's active or focused pane, else its first; a
  * lone desktop tab has no stops. `lastPane` (by split key) is updated here and keeps only live splits.
  */
 export function mobileSessionSwipeStops<T extends MobileSessionTabSummary>(
@@ -309,9 +323,7 @@ export function mobileSessionSwipeStops<T extends MobileSessionTabSummary>(
     return { previous: undefined, next: undefined }
   }
   const stop = ([key, panes]: [string, T[]]): T =>
-    panes.find((pane) => pane.tab.id === lastPane.get(key)) ??
-    panes.find((pane) => pane.tab.isActive) ??
-    panes[0]
+    panes.find((pane) => pane.tab.id === lastPane.get(key)) ?? mobileSessionSplitDefaultPane(panes)
   return {
     previous: stop(groups[(index - 1 + groups.length) % groups.length]),
     next: stop(groups[(index + 1) % groups.length])

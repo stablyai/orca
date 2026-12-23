@@ -219,7 +219,8 @@ export function connectorRows(input: ConnectorRowsInput): ReactNode[] {
             title={title}
             subtitle={face?.description}
             subtitleLines={1}
-            value={face?.status?.label}
+            // An unfinished setup's description says it already.
+            value={face?.next === 'finish' ? undefined : face?.status?.label}
             navigates
             onPress={() => setPage({ kind: 'slack', teamId: entry.teamId })}
           />

@@ -83,6 +83,8 @@ export type AgentHookRelayEnvelope = {
   opensTurn?: true
   /** Live Claude /clear SessionStart continuing the pane's owning session in place; never replayed. */
   continuesOwnerSession?: true
+  /** Session id replaced by a live Claude /clear SessionStart; never replayed. */
+  continuesFromSession?: string
   /** Active Claude compact generation, keyed by provider prompt identity. */
   compactTrigger?: 'manual' | 'auto'
   /** Claude tool execution id, when the source hook provides one. */
