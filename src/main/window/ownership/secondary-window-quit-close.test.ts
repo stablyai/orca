@@ -264,8 +264,7 @@ describe('secondary full window quit and cancel lifecycle', () => {
 
   function openSecondary(windowKey = 'win-sec-1'): FakeWindow {
     const open = createSecondaryFullWindowOpener({
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: opener only accesses windowOwnership
-      runtime: { windowOwnership: mocks.windowOwnership } as never,
+      handleWindowClosing: mocks.windowOwnership.handleWindowClosing,
       nativeSettings: null,
       isQuitting: () => mainProcessState.isQuitting,
       onQuitAborted: abortMainProcessQuit,

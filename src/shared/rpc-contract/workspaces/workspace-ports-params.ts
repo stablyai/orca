@@ -4,7 +4,8 @@ import { OptionalString, requiredNumber, requiredString } from '../rpc-param-pri
 
 export const WorkspacePortScanParams = lazyZodSchema(() =>
   z.object({
-    repoId: OptionalString
+    repoId: OptionalString,
+    background: z.boolean().optional()
   })
 )
 
