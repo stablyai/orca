@@ -125,8 +125,8 @@ export function aiVaultTerminalResumeResult(
       }
 }
 
-/** The Codex home a prepared session resumes in: null for the system home (`useRealCodexHome`),
- *  the selected account's when the host repinned it, else the recorded one. */
+/** The session with its host's answer applied: the installed command, or the Codex home it resumes in (null
+ *  for the system home, the selected account's when the host repinned it, else the recorded one). */
 export function aiVaultSessionAfterResumePreparation<
   S extends Pick<AiVaultSession, 'codexHome' | 'installedAgentCommand'>
 >(session: S, result: AiVaultPrepareSessionResumeResult): S {
