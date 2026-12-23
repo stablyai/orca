@@ -389,6 +389,7 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
             mentionFiles={mentions.listed}
             activeSuggestion={mentions.activeIndex ?? activeSuggestion}
             notices={up.notices}
+            addressPreviews={addressPreviews}
             numberImages={Boolean(structuredTransport)}
             attachmentEnvironmentId={structuredTransport?.runtimeEnvironmentId ?? undefined}
             terminalHost={structuredTransport ? undefined : imageOwner?.runtimeContext}
@@ -412,14 +413,7 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
             sessionOptionsSnapshot={sessionOptions.snapshot}
             sessionOptionsPickerRequest={structuredTransport?.optionPickerRequest ?? null}
             harnessSwitch={structuredTransport?.harnessSwitch ?? null}
-            {...{
-              agent,
-              launchPrompt,
-              workspaceFooter,
-              imageAttachments,
-              addressPreviews,
-              contextUsage
-            }}
+            {...{ agent, launchPrompt, workspaceFooter, imageAttachments, contextUsage }}
             {...fieldOverrides}
           />
         </NativeChatComposerRoomProvider>

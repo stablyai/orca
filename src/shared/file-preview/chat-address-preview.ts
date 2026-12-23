@@ -41,3 +41,9 @@ export type ChatAddressPreviewEntry = {
   source: string
   result: ChatAddressPreviewResult | null
 }
+
+/** Desktop-only: pasted paths always name files on this client, never a paired server. */
+export type ChatAddressPreviewApi = {
+  previewAddress: (args: ChatAddressPreviewRequest) => Promise<ChatAddressPreviewResult>
+  releaseAddressPreview: (args: { id: string }) => Promise<void>
+}

@@ -14,8 +14,9 @@ type UseNativeChatComposerHandleArgs = Parameters<typeof useNativeChatTypedInser
   Omit<UseNativeChatComposerPasteArgs, 'insertTypedText'> & {
     /** Intake only: captured with the paste action, never consulted during settlement. */
     resend?: NativeChatComposerHandle['resend']
-    draft: string
-    addressPreviewsEnabled: boolean
+    draft?: string
+    /** Chat composer only; an item comment box just takes the paste. */
+    addressPreviewsEnabled?: boolean
     /** A structured chat's editor while it shows this scope, where a long paste saved as a file lands. */
     pastedTextEditor: (() => NativeChatComposerInput | null) | null
     /** Text this long pastes as a "Pasted text" file; defaults to chat's. */
@@ -29,11 +30,11 @@ export function useNativeChatComposerHandle(
 ) {
   const {
     textareaRef,
-    draft,
+    draft = '',
     isComposing,
     setDraft,
     setActiveSuggestion,
-    addressPreviewsEnabled,
+    addressPreviewsEnabled = false,
     ...pasteArgs
   } = args
   const addressPreviews = useNativeChatAddressPreviews({

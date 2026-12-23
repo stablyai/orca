@@ -52,10 +52,6 @@ import type {
   PreparedDroppedPaths,
   StoreLocalChatImageResult as LocalChatImageResult
 } from '../../../shared/file-import/native-file-drop-preparation'
-import type {
-  ChatAddressPreviewRequest,
-  ChatAddressPreviewResult
-} from '../../../shared/file-preview/chat-address-preview'
 
 export type ExportApi = {
   htmlToPdf: (args: { html: string; title: string }) => Promise<PdfExportResult>
@@ -64,9 +60,6 @@ export type ExportApi = {
 export type FilesystemApi = {
   fs: FileWatchApi & {
     getPathForFile?: (file: File) => string
-    /** Desktop-only: pasted paths always name files on this client, never a paired server. */
-    previewAddress?: (args: ChatAddressPreviewRequest) => Promise<ChatAddressPreviewResult>
-    releaseAddressPreview?: (args: { id: string }) => Promise<void>
     prepareDroppedPaths: (args: PrepareDroppedPathsRequest) => Promise<PreparedDroppedPaths>
     readFileChunk: (args: {
       filePath: string

@@ -75,6 +75,7 @@ import { sessionApi } from './api/workspaces/session-bridge'
 import { updaterApi } from './api/updater/updater-bridge'
 import { docPreviewApi } from './api/document-preview/doc-preview-bridge'
 import { notebookApi } from './api/document-preview/notebook-bridge'
+import { chatAddressPreviewApi } from './api/filesystem/chat-address-preview-bridge'
 import { fsApi } from './api/filesystem/fs-bridge'
 import { gitApi } from './api/source-control/git-bridge'
 import { uiApi } from './api/window-ui/ui-bridge'
@@ -197,7 +198,7 @@ const api = {
   updater: updaterApi,
   docPreview: docPreviewApi,
   notebook: notebookApi,
-  fs: fsApi,
+  fs: { ...fsApi, ...chatAddressPreviewApi },
   git: gitApi,
   ui: uiApi,
   ownership: ownershipApi,
