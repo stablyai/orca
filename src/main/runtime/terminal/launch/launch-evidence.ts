@@ -13,8 +13,8 @@ export type LaunchEvidence =
       readonly kind: 'held'
       readonly incarnationId: PtyIncarnationId | null
       readonly agent: TuiAgent
-      readonly token: string
-      readonly config: SleepingAgentLaunchConfig
+      readonly token?: string
+      readonly config?: SleepingAgentLaunchConfig
       /** Date.now() of a fresh launch; absent when a reattach proved it. */
       readonly startedAt?: number
     }
@@ -35,6 +35,7 @@ export function heldLaunchConfig(
 ): SleepingAgentLaunchConfig | undefined {
   const evidence = pty?.launchEvidence
   return evidence?.kind === 'held' &&
+    evidence.config !== undefined &&
     // A launch recorded before its process id was known belongs to the process until a replacement.
     (evidence.incarnationId === null || evidence.incarnationId === pty?.incarnationId) &&
     agent &&
@@ -52,7 +53,8 @@ export function isLaunchStarting(pty: PtyLaunchFacts, agent: TuiAgent): boolean 
   return (
     evidence?.kind === 'held' &&
     evidence.startedAt !== undefined &&
-    heldLaunchConfig(pty, agent) !== undefined &&
+    (evidence.incarnationId === null || evidence.incarnationId === pty.incarnationId) &&
+    sameAgentIdentity(evidence.agent, agent) &&
     Date.now() - evidence.startedAt < LAUNCH_STARTING_MS
   )
 }
@@ -78,17 +80,16 @@ export function holdLaunch(
 /** A freshly started process: its own launch is held, and any other process runs none. */
 export function recordFreshLaunch(pty: PtyLaunchFacts, launch: Partial<HeldLaunch> = {}): void {
   const { agent, token, config } = launch
-  pty.launchEvidence =
-    agent && token && config
-      ? {
-          kind: 'held',
-          incarnationId: pty.incarnationId,
-          agent,
-          token,
-          config,
-          startedAt: Date.now()
-        }
-      : { kind: 'gone', incarnationId: pty.incarnationId }
+  pty.launchEvidence = agent
+    ? {
+        kind: 'held',
+        incarnationId: pty.incarnationId,
+        agent,
+        ...(token ? { token } : {}),
+        ...(token && config ? { config } : {}),
+        startedAt: Date.now()
+      }
+    : { kind: 'gone', incarnationId: pty.incarnationId }
 }
 
 /** A finished command or confirmed exit; sticky for this process until a fresh launch. */

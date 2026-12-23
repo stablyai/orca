@@ -134,6 +134,8 @@ export async function spawnIpcPty(
     agentLaunch,
     launchSessionOptions
   } = transportOptions
+  const effectiveLaunchConfig =
+    connectOptions.launchConfig === null ? undefined : (connectOptions.launchConfig ?? launchConfig)
   const resumesAgent = Boolean(connectOptions.resumeProviderSession ?? resumeProviderSession)
   // Live reattaches return before the daemon's spawn gate; dead-session cold restores still spawn and must declare intent.
   const spawnIntent = resumesAgent ? connectOptions.resumeSpawnIntent : undefined
@@ -160,9 +162,7 @@ export async function spawnIpcPty(
     ...((connectOptions.commandDelivery ?? commandDelivery)
       ? { commandDelivery: connectOptions.commandDelivery ?? commandDelivery }
       : {}),
-    ...((connectOptions.launchConfig ?? launchConfig)
-      ? { launchConfig: connectOptions.launchConfig ?? launchConfig }
-      : {}),
+    ...(effectiveLaunchConfig ? { launchConfig: effectiveLaunchConfig } : {}),
     ...((connectOptions.resumeProviderSession ?? resumeProviderSession)
       ? { resumeProviderSession: connectOptions.resumeProviderSession ?? resumeProviderSession }
       : {}),

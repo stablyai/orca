@@ -19,7 +19,10 @@ import {
   agentResumeOriginNamesAnotherExecutionHost,
   sleepingRecordNamesAnotherExecutionHost
 } from '@/lib/agent-session/resume/sleeping-record-execution-host-scope'
-import { resolveResumeLaunchRecipe } from '../../../../../../shared/agent-launch/choices/resume-launch-recipe'
+import {
+  hasRecordedResumeLaunchRecipe,
+  resolveResumeLaunchRecipe
+} from '../../../../../../shared/agent-launch/choices/resume-launch-recipe'
 import {
   isResumableTuiAgent,
   normalizeAgentProviderSession
@@ -115,11 +118,13 @@ export function bindBuildColdRestoreAgentResumeStartup(session: ConnectPanePtySe
         session.executionHostId
       )
     })
+    const recipe = resolveResumeLaunchRecipe(launchConfig, agent, providerSession)
+    const recordsLaunchConfig = hasRecordedResumeLaunchRecipe(launchConfig, recipe)
     const startupPlan = buildAgentResumeStartupPlan({
       agent,
       providerSession,
       cmdOverrides: state.settings?.agentCmdOverrides ?? {},
-      ...resolveResumeLaunchRecipe(launchConfig, agent, providerSession),
+      ...recipe,
       platform: resumeTarget.platform,
       agentHostPlatform: resumeTarget.agentHostPlatform,
       shell: resumeTarget.shell,
@@ -136,7 +141,7 @@ export function bindBuildColdRestoreAgentResumeStartup(session: ConnectPanePtySe
         ...startupPlan.env,
         ORCA_AGENT_LAUNCH_TOKEN: coldRestoreLaunchToken
       },
-      launchConfig: startupPlan.launchConfig,
+      ...(recordsLaunchConfig ? { launchConfig: startupPlan.launchConfig } : {}),
       resumeProviderSession: providerSession,
       connectionId:
         entry?.connectionId !== undefined

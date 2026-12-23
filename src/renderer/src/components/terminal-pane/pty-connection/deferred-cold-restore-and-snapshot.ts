@@ -38,16 +38,18 @@ export function bindDeferredColdRestoreAndSnapshot(session: ConnectPanePtySessio
         resumeSource: startup.resumeSource
       }
     }
-    state.registerAgentLaunchConfig(session.cacheKey, startup.launchConfig, {
-      agentType: startup.agent,
-      launchToken: startup.launchToken,
-      tabId: session.deps.tabId,
-      leafId: session.pane.leafId
-    })
-    if (startup.resumeSource) {
-      session.savedStartupLaunchRegistration = {
-        source: startup.resumeSource,
-        entry: useAppStore.getState().agentLaunchConfigByPaneKey[session.cacheKey]
+    if (startup.launchConfig) {
+      state.registerAgentLaunchConfig(session.cacheKey, startup.launchConfig, {
+        agentType: startup.agent,
+        launchToken: startup.launchToken,
+        tabId: session.deps.tabId,
+        leafId: session.pane.leafId
+      })
+      if (startup.resumeSource) {
+        session.savedStartupLaunchRegistration = {
+          source: startup.resumeSource,
+          entry: useAppStore.getState().agentLaunchConfigByPaneKey[session.cacheKey]
+        }
       }
     }
     return true

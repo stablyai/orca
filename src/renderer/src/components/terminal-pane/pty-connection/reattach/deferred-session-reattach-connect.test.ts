@@ -173,14 +173,16 @@ describe('deferred dead-session reattach admission and live-replacement attach',
       1,
       expect.objectContaining({
         sessionId: PRESERVED_SESSION_ID,
-        resumeSpawnIntent: 'automatic-restore'
+        resumeSpawnIntent: 'automatic-restore',
+        launchConfig: null
       })
     )
     expect(connect).toHaveBeenNthCalledWith(
       2,
       expect.objectContaining({
         sessionId: PRESERVED_SESSION_ID,
-        resumeSpawnIntent: 'automatic-restore'
+        resumeSpawnIntent: 'automatic-restore',
+        launchConfig: null
       })
     )
     session.disposeSpawnDeferral()

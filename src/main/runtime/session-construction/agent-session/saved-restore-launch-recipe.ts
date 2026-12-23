@@ -1,5 +1,8 @@
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
-import { resolveResumeLaunchRecipe } from '../../../../shared/agent-launch/choices/resume-launch-recipe'
+import {
+  hasRecordedResumeLaunchRecipe,
+  resolveResumeLaunchRecipe
+} from '../../../../shared/agent-launch/choices/resume-launch-recipe'
 import {
   normalizeAgentProviderSession,
   type AgentProviderSessionMetadata,
@@ -16,7 +19,7 @@ export function resolveSavedRestoreLaunchRecipe(args: {
   /** The source pane's record and latest status on this host. */
   record: SleepingAgentSessionRecord | undefined
   liveRow: AgentStatusIpcPayload | undefined
-}): SleepingAgentLaunchConfig {
+}): { recipe: SleepingAgentLaunchConfig; hasRecordedLaunchConfig: boolean } {
   const { agent } = args
   const sameSession = (session: AgentProviderSessionMetadata | null | undefined) =>
     session && agentProviderSessionsEqual(agent, session, args.providerSession) ? session : null
@@ -25,11 +28,18 @@ export function resolveSavedRestoreLaunchRecipe(args: {
       ? args.record
       : undefined
   if (recorded?.launchConfig) {
-    return resolveResumeLaunchRecipe(recorded.launchConfig, agent, recorded.providerSession)
+    return {
+      recipe: resolveResumeLaunchRecipe(recorded.launchConfig, agent, recorded.providerSession),
+      hasRecordedLaunchConfig: true
+    }
   }
   const live =
     args.liveRow?.agentType === agent
       ? sameSession(normalizeAgentProviderSession(args.liveRow.providerSession))
       : null
-  return resolveResumeLaunchRecipe(undefined, agent, live ?? recorded?.providerSession)
+  const recipe = resolveResumeLaunchRecipe(undefined, agent, live ?? recorded?.providerSession)
+  return {
+    recipe,
+    hasRecordedLaunchConfig: hasRecordedResumeLaunchRecipe(undefined, recipe)
+  }
 }

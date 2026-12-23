@@ -25,6 +25,8 @@ import type {
 } from '../recovery/restored-pane-start'
 import { stopReplacedTerminals } from '../recovery/layout-command-pane-starts'
 import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state-records'
+import { normalizeAgentProviderSession } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
+import { statusLaunchConfig } from '../stop/hook-status-resume-records'
 import { launchStatement } from '../launch/launch-evidence'
 import { refusesPaneResume } from '../../../agent-hooks/server/pane-agent-identity'
 import { isPaneLocalHookRow } from '../../session-lifecycle/projection/hook-row-pane-resume-record'
@@ -222,7 +224,10 @@ export abstract class RuntimeReplacedPaneStop extends RuntimePtyExitWorkerObserv
       null
     )
     const preKillLaunchConfig = latestRow?.providerSession
-      ? (launchStatement(pty, latestRow.agentType) ?? undefined)
+      ? statusLaunchConfig(launchStatement(pty, latestRow.agentType), saved, {
+          agentType: latestRow.agentType,
+          providerSession: normalizeAgentProviderSession(latestRow.providerSession) ?? undefined
+        })
       : undefined
     const preKillResume =
       localSessionRows.length > 0

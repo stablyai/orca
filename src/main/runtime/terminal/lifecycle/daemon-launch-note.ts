@@ -38,7 +38,7 @@ export abstract class OrcaRuntimeWithDaemonLaunchNote extends OrcaRuntimeWithInv
   /** Keep main's held launch in the daemon, which outlives main. */
   protected armDaemonLaunchNote(pty: RuntimePtyWorktreeRecord): void {
     const evidence = pty.launchEvidence
-    if (evidence?.kind === 'held') {
+    if (evidence?.kind === 'held' && evidence.token && evidence.config) {
       this.ptyController?.setLaunchNote?.(pty.ptyId, {
         arm: { launchToken: evidence.token, launchConfig: evidence.config }
       })
@@ -69,7 +69,11 @@ export abstract class OrcaRuntimeWithDaemonLaunchNote extends OrcaRuntimeWithInv
   /** A finished command or confirmed exit; the daemon outlives main, so a reattach must not re-arm it. */
   protected retireHeldLaunch(ptyId: string): RuntimePtyWorktreeRecord | undefined {
     const pty = this.ptysById.get(ptyId)
-    if (pty?.launchEvidence?.kind === 'held') {
+    if (
+      pty?.launchEvidence?.kind === 'held' &&
+      pty.launchEvidence.token &&
+      pty.launchEvidence.config
+    ) {
       this.ptyController?.setLaunchNote?.(ptyId, { retire: pty.launchEvidence.token })
     }
     if (pty) {

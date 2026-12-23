@@ -16,7 +16,10 @@ import type { AgentResumeLaunchTarget } from '@/lib/agent-session/resume/agent-r
 import { getExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import { runtimeEnvironmentIdUnlessTwin } from '@/lib/workspace/ownership/resolve-owner'
 import { getLocalProjectExecutionRuntimeContext } from '@/runtime/hosts/preflight/local-preflight-context'
-import { resolveResumeLaunchRecipe } from '../../../../../shared/agent-launch/choices/resume-launch-recipe'
+import {
+  hasRecordedResumeLaunchRecipe,
+  resolveResumeLaunchRecipe
+} from '../../../../../shared/agent-launch/choices/resume-launch-recipe'
 import { translate } from '@/i18n/i18n'
 import type { SleepingAgentSessionRecord } from '../../../../../shared/agent-session/lifecycle/agent-session-resume'
 
@@ -64,12 +67,14 @@ export function launchSleepingAgentSession(
 ): boolean {
   const state = useAppStore.getState()
   const launchConfig = record.launchConfig
+  const recipe = resolveResumeLaunchRecipe(launchConfig, record.agent, record.providerSession)
+  const recordsLaunchConfig = hasRecordedResumeLaunchRecipe(launchConfig, recipe)
   const resumeTarget = getResumeLaunchTarget(record.worktreeId)
   const startupPlan = buildAgentResumeStartupPlan({
     agent: record.agent,
     providerSession: record.providerSession,
     cmdOverrides: state.settings?.agentCmdOverrides ?? {},
-    ...resolveResumeLaunchRecipe(launchConfig, record.agent, record.providerSession),
+    ...recipe,
     platform: resumeTarget.platform,
     agentHostPlatform: resumeTarget.agentHostPlatform,
     shell: resumeTarget.shell,
@@ -91,7 +96,7 @@ export function launchSleepingAgentSession(
     pendingStartup: {
       command: startupPlan.launchCommand,
       ...(startupPlan.env ? { env: startupPlan.env } : {}),
-      launchConfig: startupPlan.launchConfig,
+      ...(recordsLaunchConfig ? { launchConfig: startupPlan.launchConfig } : {}),
       resumeProviderSession: record.providerSession,
       resumeOrigin: 'saved',
       resumeSource: {

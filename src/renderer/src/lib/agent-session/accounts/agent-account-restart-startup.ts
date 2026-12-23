@@ -25,7 +25,10 @@ import type {
   AgentProviderSessionMetadata,
   SleepingAgentLaunchConfig
 } from '../../../../../shared/agent-session/lifecycle/agent-session-resume'
-import { resolveResumeLaunchRecipe } from '../../../../../shared/agent-launch/choices/resume-launch-recipe'
+import {
+  hasRecordedResumeLaunchRecipe,
+  resolveResumeLaunchRecipe
+} from '../../../../../shared/agent-launch/choices/resume-launch-recipe'
 import { resolveAgentLaunchCommand } from '../../../../../shared/agent-launch/startup/tui-agent-launch-command'
 import { resolveStartupShell } from '../../../../../shared/agent-launch/startup/tui-agent-startup-shell'
 import { withPowerShellCallOperator } from '../../../../../shared/agent-launch/startup/powershell-call-operator'
@@ -145,11 +148,13 @@ export function resolveAgentAccountRestartResumeStartup(
     args.startupCwd !== undefined
       ? (args.startupCwd ?? undefined)
       : state.tabsByWorktree[args.worktreeId]?.find((tab) => tab.id === args.tabId)?.startupCwd
+  const recipe = resolveResumeLaunchRecipe(launchConfig, agent, providerSession)
+  const recordsLaunchConfig = hasRecordedResumeLaunchRecipe(launchConfig, recipe)
   const startupPlan = buildAgentResumeStartupPlan({
     agent,
     providerSession,
     cmdOverrides: state.settings?.agentCmdOverrides ?? {},
-    ...resolveResumeLaunchRecipe(launchConfig, agent, providerSession),
+    ...recipe,
     platform: resumeTarget.platform,
     agentHostPlatform: resumeTarget.agentHostPlatform,
     shell: resumeTarget.shell,
@@ -169,7 +174,7 @@ export function resolveAgentAccountRestartResumeStartup(
     launchAgent: agent,
     command: startupPlan.launchCommand,
     ...(startupPlan.env ? { env: startupPlan.env } : {}),
-    launchConfig: startupPlan.launchConfig,
+    ...(recordsLaunchConfig ? { launchConfig: startupPlan.launchConfig } : {}),
     // Main repins launch home only when the spawn names its resumed session; keep that identity with the account move.
     resumeProviderSession: providerSession
   }

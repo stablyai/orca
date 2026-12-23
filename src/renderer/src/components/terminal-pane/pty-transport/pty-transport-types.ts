@@ -214,7 +214,7 @@ export type PtyTransport = {
     commandDelivery?: 'renderer' | 'provider'
     env?: Record<string, string>
     envToDelete?: string[]
-    launchConfig?: SleepingAgentLaunchConfig
+    launchConfig?: SleepingAgentLaunchConfig | null
     resumeProviderSession?: AgentProviderSessionMetadata
     resumeOrigin?: 'saved'
     launchToken?: string

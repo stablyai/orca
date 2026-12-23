@@ -14,7 +14,10 @@ import { buildAgentResumeStartupPlan } from '../../../../shared/agent-launch/sta
 import type { ClaudeResumeFolder } from '../../../../shared/agent-launch/startup/claude-resume-folder'
 import { nameLocalTypedLineShell } from './agent-launch-typed-line-shell'
 import { buildAgentStartupPlan } from '../../../../shared/agent-launch/startup/tui-agent-startup'
-import { resolveResumeLaunchRecipe } from '../../../../shared/agent-launch/choices/resume-launch-recipe'
+import {
+  hasRecordedResumeLaunchRecipe,
+  resolveResumeLaunchRecipe
+} from '../../../../shared/agent-launch/choices/resume-launch-recipe'
 import { resolveAgentStartupPlanInputs } from '../../../../shared/agent-launch/startup/agent-startup-plan-inputs'
 import {
   resolveWslHostAgentLaunchInputs,
@@ -96,12 +99,13 @@ export abstract class OrcaRuntimeWithResolveMobileSessionTerminalCommand extends
     const sessionOptions = this.toAgentSessionOptions(record.launchPreferences)
     const launchRuntime = this.resolveAgentLaunchRuntime(workspace, record.agent)
     const { launchConfig } = record
+    const recipe = resolveResumeLaunchRecipe(launchConfig, record.agent, providerSession)
     // Throws WslHostWindowsOnlyAgentError; callers choose refusal or a plain-shell restore.
     const resumeInputs = resolveWslHostAgentResumeInputs({
       agent: record.agent,
       providerSession,
       cmdOverrides: settings.agentCmdOverrides ?? {},
-      ...resolveResumeLaunchRecipe(launchConfig, record.agent, providerSession),
+      ...recipe,
       ...(sessionOptions
         ? {
             sessionOptions,
@@ -128,10 +132,15 @@ export abstract class OrcaRuntimeWithResolveMobileSessionTerminalCommand extends
     if (!startupPlan) {
       return null
     }
+    const recordsLaunchConfig = hasRecordedResumeLaunchRecipe(
+      launchConfig,
+      recipe,
+      Boolean(sessionOptions)
+    )
     return {
       command: startupPlan.launchCommand,
       env: startupPlan.env,
-      launchConfig: startupPlan.launchConfig,
+      ...(recordsLaunchConfig ? { launchConfig: startupPlan.launchConfig } : {}),
       launchAgent: record.agent,
       startupCommandDelivery: startupPlan.startupCommandDelivery,
       launchRuntime,

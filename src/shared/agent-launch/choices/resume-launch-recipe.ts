@@ -30,3 +30,17 @@ export function resolveResumeLaunchRecipe(
       : {})
   }
 }
+
+/** True when a resume recipe came from a recorded launch, explicit override, or attested bypass — not the bare fallback. */
+export function hasRecordedResumeLaunchRecipe(
+  launchConfig: SleepingAgentLaunchConfig | undefined,
+  recipe: SleepingAgentLaunchConfig,
+  hasExplicitOptionOverrides = false
+): boolean {
+  return (
+    launchConfig !== undefined ||
+    hasExplicitOptionOverrides ||
+    recipe.agentArgs.trim().length > 0 ||
+    Object.keys(recipe.agentEnv).length > 0
+  )
+}

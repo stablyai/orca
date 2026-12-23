@@ -11,6 +11,7 @@ import {
 import {
   isPaneSleepRecord,
   normalizeAgentProviderSession,
+  type AgentProviderSessionMetadata,
   type SleepingAgentLaunchConfig,
   type SleepingAgentSessionRecord
 } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
@@ -23,6 +24,8 @@ import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id
 import { isLocalHookConnectionId } from '../../../../shared/agent-hook-listener/transport/wsl-hook-relay-contract'
 import type { CommandOf } from '../../../../shared/workspace-layout/workspace-layout-command-types'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+import { sameAgentIdentity } from '../../../../shared/agent-status/title/agent-title-owner'
+import { launchStatement, type PtyLaunchFacts } from '../launch/launch-evidence'
 
 /** The part of a pane's previous status the next one may inherit its provider session from. */
 export type PreviousHookStatus = Pick<
@@ -60,15 +63,37 @@ export type PaneLaunchConfigOf = (
 ) => SleepingAgentLaunchConfig | null | undefined
 
 /** Main's word on the launch, else the pane's earlier record of this session when main can't tell. */
-function statusLaunchConfig(
+export function statusLaunchConfig(
   statement: SleepingAgentLaunchConfig | null | undefined,
   existing: SleepingAgentSessionRecord | undefined,
-  status: ResumeRecordStatus,
+  status: Pick<ResumeRecordStatus, 'agentType' | 'providerSession'>,
   keepsEarlier = true
 ): SleepingAgentLaunchConfig | undefined {
   return statement === undefined && keepsEarlier
     ? recordLaunchConfigForStatus(existing, status)
     : (statement ?? undefined)
+}
+
+/** Main's word on a PTY's launch, else `pty.launchConfig` or the pane's saved same-session record when unknown. */
+export function resolvePaneRestartLaunchConfig(
+  pty: PtyLaunchFacts & { launchAgent?: ResumeRecordStatus['agentType'] | null },
+  agent: ResumeRecordStatus['agentType'],
+  providerSession: AgentProviderSessionMetadata,
+  readSession: () =>
+    | Pick<WorkspaceSessionState, 'sleepingAgentSessionsByPaneKey'>
+    | null
+    | undefined,
+  paneKey: string | null | undefined
+): SleepingAgentLaunchConfig | undefined {
+  const statement = launchStatement(pty, agent)
+  if (statement !== undefined) {
+    return statement ?? undefined
+  }
+  if (pty.launchConfig && pty.launchAgent && agent && sameAgentIdentity(pty.launchAgent, agent)) {
+    return pty.launchConfig
+  }
+  const saved = paneKey ? readSession()?.sleepingAgentSessionsByPaneKey?.[paneKey] : undefined
+  return statusLaunchConfig(statement, saved, { agentType: agent, providerSession })
 }
 
 /** A sleep's snapshot of this session waits for its wake; a status from no Orca launch neither

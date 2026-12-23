@@ -17,6 +17,7 @@ import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id
 import type { AutomaticSwitchTerminalPane } from '../../../providers/accounts/automatic-switch-adapter'
 import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
 import { OrcaRuntimeWithResumeAgentSessionInWorkspace } from './resume-agent-session-in-workspace'
+import { resolvePaneRestartLaunchConfig } from '../../terminal/stop/hook-status-resume-records'
 import { isLocalLivePty } from '../../terminal/identity/terminal-pane-account-match'
 import type { AgentPaneRestartResult, PaneRestartSession } from './restart-agent-pane-types'
 
@@ -268,44 +269,46 @@ export abstract class OrcaRuntimeWithPaneRestartPreflight extends OrcaRuntimeWit
     if (exact && !providerSession) {
       return null
     }
-    return this.resolveTerminalWorkspaceLaunchScope(
-      `id:${physicalWorkspaceOf(pty.worktreeId)}`,
-      undefined,
-      exact ? { readOnly: true } : undefined
-    )
-      .then((workspace) => {
-        if (exact && workspace.connectionId) {
-          return null
-        }
-        return providerSession
-          ? this.resolveMobileSessionResumeCommand(workspace, {
-              ...session,
+    try {
+      const workspace = await this.resolveTerminalWorkspaceLaunchScope(
+        `id:${physicalWorkspaceOf(pty.worktreeId)}`,
+        undefined,
+        exact ? { readOnly: true } : undefined
+      )
+      if (exact && workspace.connectionId) {
+        return null
+      }
+      const resume = await (providerSession
+        ? this.resolveMobileSessionResumeCommand(workspace, {
+            ...session,
+            providerSession,
+            launchConfig: resolvePaneRestartLaunchConfig(
+              pty,
+              session.agent,
               providerSession,
-              launchConfig: pty.launchConfig ?? undefined
-            })
-          : ((this.store &&
-              resolveRecordedFreshAntigravityRestartCommand(
-                pty,
-                session,
-                this.store.getSettings().disabledTuiAgents,
-                () => this.resolveAgentLaunchRuntime(workspace, session.agent)
-              )) ??
-              this.resolveMobileSessionTerminalCommand(workspace, { agent: session.agent }))
-      })
-      .then((resume) => {
-        if (exact && resume) {
-          const runtime = resume.launchRuntime
-          if (
-            !resume.command ||
-            (runtime &&
-              localAgentHostPlatform(runtime.platform, runtime.pty.shellOverride) !==
-                process.platform)
-          ) {
-            return null
-          }
-        }
-        return resume
-      })
-      .catch(() => null)
+              () => this.getWorkspaceSessionForWorktree(pty.worktreeId),
+              this.paneOfPty(pty).paneKey
+            )
+          })
+        : ((this.store &&
+            resolveRecordedFreshAntigravityRestartCommand(
+              pty,
+              session,
+              this.store.getSettings().disabledTuiAgents,
+              () => this.resolveAgentLaunchRuntime(workspace, session.agent)
+            )) ??
+          this.resolveMobileSessionTerminalCommand(workspace, { agent: session.agent })))
+      const rt = exact ? resume?.launchRuntime : undefined
+      if (
+        exact &&
+        (!resume?.command ||
+          (rt && localAgentHostPlatform(rt.platform, rt.pty.shellOverride) !== process.platform))
+      ) {
+        return null
+      }
+      return resume
+    } catch {
+      return null
+    }
   }
 }

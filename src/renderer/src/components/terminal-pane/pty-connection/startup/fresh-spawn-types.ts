@@ -30,7 +30,7 @@ export type ColdRestoreAgentResumeStartup = PendingStartupCommand & {
   connectionId?: string | null
   /** Built from the pane's saved facts, so the host refuses it for a chat's conversation. */
   resumeOrigin: 'saved'
-  launchConfig: NonNullable<ReturnType<typeof buildAgentResumeStartupPlan>>['launchConfig']
+  launchConfig?: NonNullable<ReturnType<typeof buildAgentResumeStartupPlan>>['launchConfig']
   launchToken: string
   useLiveEntry: boolean
   hasSleepingRecord: boolean

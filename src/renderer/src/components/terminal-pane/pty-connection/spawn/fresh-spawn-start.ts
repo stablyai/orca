@@ -12,12 +12,9 @@ import { STARTUP_CWD_FALLBACK_NOTICE } from '../../../../../../shared/shell/laun
 import { pendingSpawnByPaneKey, pendingSpawnGenerationByPaneKey } from './pending-pane-spawn'
 import { shouldWritePtyOutputForeground } from '../output/foreground-output-visibility'
 import { toProcessExitStartup } from '../startup/process-exit-startup'
+import { isColdRestoreStartup } from '../startup/pane-resume-record'
 import { runPaneResumeAttempt } from '../startup/in-place-resume-hold'
-import type {
-  PendingStartupCommand,
-  FreshSpawnOptions,
-  ColdRestoreAgentResumeStartup
-} from '../startup/fresh-spawn-types'
+import type { PendingStartupCommand, FreshSpawnOptions } from '../startup/fresh-spawn-types'
 
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 import { findTerminalTabForPane } from '../terminal-tab-id'
@@ -54,10 +51,7 @@ export function bindStartFreshSpawn(session: ConnectPanePtySession): void {
     // Fresh processes cannot inherit the previous TUI’s screen or mouse/Kitty modes.
     session.groundInputModesForNewProcess()
     session.prepareFreshShellViewportForSpawn(options)
-    const coldRestoreOverride =
-      startupOverride && 'launchConfig' in startupOverride
-        ? (startupOverride as ColdRestoreAgentResumeStartup)
-        : null
+    const coldRestoreOverride = isColdRestoreStartup(startupOverride) ? startupOverride : null
     // Declare before spawn to suppress daemon seeding; ordered Electron IPC needs no await, and the captured generation later settles/clears ownership (docs/mobile-prefer-renderer-scrollback.md).
     const preSignalPromise = session.runtimeEnvironmentId
       ? Promise.resolve(null)
@@ -103,7 +97,7 @@ export function bindStartFreshSpawn(session: ConnectPanePtySession): void {
       releaseDeferredCwdFence(session)
       clearPreSignaledSerializer()
       session.finishReattachLiveDataDeferral(false, outputCallbacks.generation)
-      if (session.paneStartup?.launchConfig || coldRestoreOverride) {
+      if (session.paneStartup?.launchConfig || coldRestoreOverride?.launchConfig) {
         session.clearRegisteredStartupLaunchConfig(activeStartup)
       }
     }
@@ -124,7 +118,7 @@ export function bindStartFreshSpawn(session: ConnectPanePtySession): void {
         : {}),
       ...(coldRestoreOverride
         ? {
-            launchConfig: coldRestoreOverride.launchConfig,
+            launchConfig: coldRestoreOverride.launchConfig ?? null,
             resumeProviderSession: coldRestoreOverride.resumeProviderSession,
             resumeOrigin: coldRestoreOverride.resumeOrigin,
             launchToken: coldRestoreOverride.launchToken,

@@ -3852,7 +3852,8 @@ export function createRemoteRuntimePtyTransport(
       const startupCommandDeliveryToSend = options.startupCommandDelivery ?? startupCommandDelivery
       const envToSend = options.env ?? env
       const envToDeleteToSend = options.envToDelete ?? envToDelete
-      const launchConfigToSend = options.launchConfig ?? launchConfig
+      const launchConfigToSend =
+        options.launchConfig === null ? undefined : (options.launchConfig ?? launchConfig)
       const resumeProviderSessionToSend = options.resumeProviderSession ?? resumeProviderSession
       const launchTokenToSend = options.launchToken ?? launchToken
       const launchAgentToSend = options.launchAgent ?? launchAgent

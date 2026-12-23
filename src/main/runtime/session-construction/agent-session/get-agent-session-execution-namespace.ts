@@ -22,7 +22,6 @@ import {
 import { OrchestrationError } from '../../orchestration/orchestration-error'
 import { withAgentSessionAccountEnv } from '../../agent-session/environment/agent-session-account-env'
 import { resolveWslHostAgentResumeInputs } from '../../terminal/launch/wsl-host-agent-terminal-launch'
-import type { SleepingAgentLaunchConfig } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
 import { isTerminalLeafId, makePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import { resolveSavedRestoreLaunchRecipe } from './saved-restore-launch-recipe'
 import { worktreeIdsEqual } from '../../../../shared/worktree/id'
@@ -98,7 +97,7 @@ export abstract class OrcaRuntimeWithGetAgentSessionExecutionNamespace extends O
   private savedRestoreRecipe(
     worktreeId: string,
     request: Extract<RuntimeEnsureAgentSessionRequest, { kind: 'explicit' }>
-  ): SleepingAgentLaunchConfig {
+  ): ReturnType<typeof resolveSavedRestoreLaunchRecipe> {
     // Why the source pane: a Wake opens a new tab, so `placement` names a pane that never ran it.
     const { tabId, leafId } = request.placement ?? {}
     const sourcePaneKey =
@@ -169,6 +168,7 @@ export abstract class OrcaRuntimeWithGetAgentSessionExecutionNamespace extends O
     const shell = agentLaunchQuotingShell(launchRuntime)
     // Use the resolved PTY route, not display repo metadata that may belong to another host.
     const isRemote = Boolean(workspace.connectionId)
+    const sessionOptions = this.toAgentSessionOptions(request.launchPreferences)
     const restored =
       request.resumeOrigin === 'saved' ? this.savedRestoreRecipe(workspace.id, request) : undefined
     const startup = buildAgentResumeStartupPlan(
@@ -176,15 +176,15 @@ export abstract class OrcaRuntimeWithGetAgentSessionExecutionNamespace extends O
         agent: request.agent,
         providerSession: identity.providerSession,
         cmdOverrides: settings.agentCmdOverrides ?? {},
-        ...(restored ?? {
+        ...(restored?.recipe ?? {
           agentArgs:
             request.agentArgs !== undefined
               ? request.agentArgs
               : resolveTuiAgentLaunchRawArgs(request.agent, settings, undefined, shell),
           agentEnv: resolveTuiAgentLaunchEnv(request.agent, settings)
         }),
-        ompResumeFilePath: restored?.ompResumeFilePath ?? request.ompResumeFilePath,
-        sessionOptions: this.toAgentSessionOptions(request.launchPreferences),
+        ompResumeFilePath: restored?.recipe.ompResumeFilePath ?? request.ompResumeFilePath,
+        sessionOptions,
         sessionOptionsOverrideAgentArgs: Boolean(request.launchPreferences),
         platform,
         agentHostPlatform: isRemote
@@ -200,13 +200,15 @@ export abstract class OrcaRuntimeWithGetAgentSessionExecutionNamespace extends O
     if (_caller.signal?.aborted) {
       throw new Error('client_disconnected')
     }
+    const recordsLaunchConfig =
+      !restored || restored.hasRecordedLaunchConfig || Boolean(sessionOptions)
     const terminal = await this.createTerminal(`id:${workspace.id}`, {
       ...(_caller.holder ? { holder: _caller.holder } : {}),
       // Only the agent-session RPC reaches here: the caller's own act.
       wslUserAct: true,
       command: startup.launchCommand,
       env: withAgentSessionAccountEnv(startup.env, request.accountEnv),
-      launchConfig: startup.launchConfig,
+      ...(recordsLaunchConfig ? { launchConfig: startup.launchConfig } : {}),
       startupCommandDelivery: startup.startupCommandDelivery,
       launchAgent: request.agent,
       // Host-built resumes must name their session so readers can address it.

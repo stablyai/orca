@@ -29,7 +29,7 @@ export function paneResumeRecord(
   if (!agent || !isResumableTuiAgent(agent) || !providerSession) {
     return null
   }
-  const launchConfig = coldRestore?.launchConfig ?? session.paneStartup?.launchConfig
+  const launchConfig = coldRestore ? coldRestore.launchConfig : session.paneStartup?.launchConfig
   const now = Date.now()
   return {
     paneKey: session.cacheKey,
