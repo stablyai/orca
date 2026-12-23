@@ -7,6 +7,7 @@ import {
 import { runtimeEnvironmentPairingChangedError } from '../environment-revisions/runtime-environment-pairing-refresh'
 import type { RuntimeStatus } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import {
+  canJoinCompatibilityCheck,
   runtimeCompatibilityChecks,
   RUNTIME_CAPABILITY_STATUS_TTL_MS
 } from './runtime-compatibility-cache'
@@ -108,7 +109,7 @@ async function resolveRuntimeEnvironmentCapabilities(
   const trimmed = environmentId.trim()
   const cached = runtimeCompatibilityChecks.get(trimmed)
   // Capability reads must discard rejected probes like ordinary RPCs or a recovered host stays blocked until failure TTL.
-  if (cached && cached.failedAt === null) {
+  if (cached && cached.failedAt === null && canJoinCompatibilityCheck(cached)) {
     let cachedError: unknown = null
     let failed = false
     try {
@@ -119,7 +120,12 @@ async function resolveRuntimeEnvironmentCapabilities(
     }
     let current = runtimeCompatibilityChecks.get(trimmed)
     // Join any sibling refresh already started while we awaited instead of duplicating status.get.
-    if (current && current !== cached && current.failedAt === null) {
+    if (
+      current &&
+      current !== cached &&
+      current.failedAt === null &&
+      canJoinCompatibilityCheck(current)
+    ) {
       try {
         await waitForPromiseWithSignal(current.check, admissionSignal)
         current = runtimeCompatibilityChecks.get(trimmed)
