@@ -22,7 +22,7 @@ import {
   setBunAotReadyObserver
 } from '../../../../src/main/runtime/bun-aot-runtime-health'
 import { setAppEnvironment } from '../../../../src/shared/app-lifecycle/app-environment'
-import { setInstalledBunAotRuntimePath } from '../../../../src/shared/runtime/desktop-bun-aot-runtime'
+import { setStagedBunAotHelperResolver } from '../../../../src/shared/runtime/desktop-bun-aot-runtime'
 import { Session } from './launchd-daemon-session'
 import {
   check,
@@ -98,7 +98,7 @@ export function plantBrokenBunCopy(kind: 'exits' | 'hangs'): void {
 }
 
 export function selectRuntime(runtime: Runtime): void {
-  setInstalledBunAotRuntimePath(runtime === 'bun-aot' ? bunAotPath : null)
+  setStagedBunAotHelperResolver(() => (runtime === 'bun-aot' ? bunAotPath : null))
 }
 
 export async function launch(): Promise<{ session: Session; readyMs: number }> {
