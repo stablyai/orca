@@ -44,7 +44,9 @@ describe('botWorkTurnNote', () => {
     })
 
     expect(note).toContain(`--worktree 'id:repo-1::/home/me/My Work/$HOME'\\''s' --spec '...'`)
-    expect(note).toContain('for code follow-ups start a new worker in its workspace')
+    expect(note).toContain(
+      'Unless `SOUL.md` has you do code work yourself, start a new worker in its workspace for code follow-ups'
+    )
   })
 
   it('scopes follow-ups to code work and allows quick questions or small local edits directly', () => {
@@ -60,13 +62,17 @@ describe('botWorkTurnNote', () => {
       workspace: { name: 'client-pack', branch: null, head: 'HEAD', pullRequest: null }
     })
     expect(runningNote).toContain("this conversation's worker is")
-    expect(runningNote).toContain('Send code follow-ups on its work to it')
+    expect(runningNote).toContain(
+      'Unless `SOUL.md` has you do code work yourself, send code follow-ups on its work to it'
+    )
     expect(runningNote).toContain(
       'handle quick questions or small, clear local file edits/renames yourself without messaging it (unless it is actively editing those exact files or you are asked to tell it)'
     )
 
     const unknownNote = botWorkTurnNote({ row, worker: null, workspace: null })
-    expect(unknownNote).toContain('Send code follow-ups on its work to it')
+    expect(unknownNote).toContain(
+      'Unless `SOUL.md` has you do code work yourself, send code follow-ups on its work to it'
+    )
     expect(unknownNote).toContain(
       'handle quick questions or small, clear local file edits/renames yourself'
     )
