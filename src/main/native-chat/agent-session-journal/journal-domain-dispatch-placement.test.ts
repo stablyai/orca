@@ -9,6 +9,7 @@ import { applyJournalDomainSubmission } from './journal-domain-submission-admiss
 import { applyJournalDomainDispatch } from './journal-domain-dispatch'
 import { applyJournalDomainItem } from './journal-domain-item'
 import { readJournalDomainDispatchItem } from './journal-domain-dispatch-placement'
+import { readJournalDomainRestartCut } from './journal-sql-restart-cut'
 import { readJournalSqlUsageLimitCut } from './journal-sql-status-cuts'
 import { JournalSqlStatusContext } from './journal-sql-status-context'
 import { journalDomainSubmission } from './journal-domain-status-inputs'
@@ -142,6 +143,17 @@ function journal() {
 }
 
 describe('a steer answered in a turn', () => {
+  it('keeps a restart offer for the turn that accepted a steer until the next request', () => {
+    const chat = journal()
+    chat.send('m1')
+    chat.openTurn('t1', 'm1')
+    chat.send('m2')
+    chat.acceptSteer('m2', 't1')
+    expect(readJournalDomainRestartCut(chat.db, target).movedOn).toBe(false)
+    chat.send('m3')
+    expect(readJournalDomainRestartCut(chat.db, target).movedOn).toBe(true)
+  })
+
   it('stays where it was sent when it joined a turn already running', () => {
     // The usual steer: the agent takes the message into the turn it is running.
     const chat = journal()

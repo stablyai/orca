@@ -27,7 +27,20 @@ export function endsWithUrl(parts: string[], kinds: number[], active: number[], 
   return tail.includes('http://') || tail.includes('https://')
 }
 
-export function recordBacktickRuns(text: string, out: Set<number>, isCode = false): void {
+export type BacktickRuns = Pick<ReadonlySet<number>, 'has'>
+type RecordedRuns = Pick<Set<number>, 'add' | 'has'>
+
+// Each label only adds its own runs. Copying every later length for every link can be superlinear.
+export function backtickRuns(
+  inherited: BacktickRuns | null,
+  local = new Set<number>()
+): RecordedRuns {
+  return inherited
+    ? { add: (n) => local.add(n), has: (n) => local.has(n) || inherited.has(n) }
+    : local
+}
+
+export function recordBacktickRuns(text: string, out: RecordedRuns, isCode = false): void {
   let longest = 0
   for (const [run] of text.matchAll(/`+/g)) {
     out.add(run.length)
@@ -38,7 +51,7 @@ export function recordBacktickRuns(text: string, out: Set<number>, isCode = fals
   }
 }
 
-function encodeMatchingBackticks(text: string, seenRuns: Set<number>): string {
+function encodeMatchingBackticks(text: string, seenRuns: RecordedRuns): string {
   return text.replace(/`+/g, (run) => {
     if (seenRuns.has(run.length)) {
       return '&#96;'.repeat(run.length)
@@ -50,7 +63,7 @@ function encodeMatchingBackticks(text: string, seenRuns: Set<number>): string {
 
 function encodeUnmatchedBackticks(
   p: string,
-  seenRuns: Set<number>,
+  seenRuns: RecordedRuns,
   insideLink: boolean,
   baseOffset = 0,
   urlEnds: Map<number, number> | null = null,
@@ -180,7 +193,7 @@ function writeBackPlainRun(parts: string[], start: number, end: number, encoded:
 export function protectCodeBackticks(
   parts: string[],
   partKinds: number[],
-  extraRuns: ReadonlySet<number> | null = null,
+  extraRuns: BacktickRuns | null = null,
   flags = 0,
   allowLineBreaks = false
 ): void {
@@ -222,7 +235,7 @@ export function protectCodeBackticks(
   if (firstBreak !== -1 && lastPlainBacktick > firstBreak && lastPlainBacktick > lastCode) {
     lastCode = plainRunStart(partKinds, lastPlainBacktick)
   }
-  const hasExternal = scanAll || (extraRuns !== null && extraRuns.size > 0)
+  const hasExternal = scanAll || extraRuns !== null
   const scanFrom = hasExternal ? parts.length - 1 : lastCode - 1
   if (scanFrom < 0) {
     return
@@ -239,7 +252,7 @@ export function protectCodeBackticks(
     urlEntries = Array.from(urlEnds)
     uIdx = urlEntries.length - 1
   }
-  const seenRuns = new Set<number>(extraRuns ?? undefined)
+  const seenRuns = backtickRuns(extraRuns)
   for (let i = parts.length - 1; i >= 0; i--) {
     if (partKinds[i] !== PART_PLAIN) {
       if (parts[i]!.includes('`')) {
