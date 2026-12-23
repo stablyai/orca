@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { Bot } from '../bot-types'
+import { makeTestBot } from './bot.test-fixture'
 import { applyBotUpdates } from '../rpc-contract/bots-params'
 import {
   type BotMove,
@@ -109,7 +109,7 @@ describe('a bot move', () => {
 
   it('is set on the bot record by a host update and cleared by null', () => {
     const move = nextBotMove(undefined, { kind: 'created', ...started })!
-    const bot = { id: 'b', name: 'reviewer', members: [] } as unknown as Bot
+    const bot = makeTestBot({ id: 'b', name: 'reviewer' })
     const moving = applyBotUpdates(bot, { move })
     expect(moving.move).toEqual(move)
     expect(applyBotUpdates(moving, {}).move).toEqual(move)
