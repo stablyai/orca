@@ -1,8 +1,10 @@
 // Local async JSON state for Feishu/Lark: active threads, seen people, and 7-day message_id dedup.
 import {
+  appendThreadReplyMessage,
   capForApp,
   clonePendingStatusCard,
   deleteForApp,
+  findThreadRecord,
   listForApp,
   pairKey,
   readSnapshotFile,
@@ -198,24 +200,24 @@ export class LarkStateStore {
     this.schedulePersist()
   }
 
+  recordThreadReplyMessage(appId: string, threadId: string, messageId?: string, now = Date.now()) {
+    if (!messageId || messageId === threadId) {
+      return
+    }
+    const key = pairKey(appId, threadId)
+    const existing = this.threads.get(key)
+    const updated = existing ? appendThreadReplyMessage(existing, messageId, now) : null
+    if (updated) {
+      this.threads.set(key, updated)
+      this.schedulePersist()
+    }
+  }
+
   findThread(
     appId: string,
-    lookup: { threadId?: string; rootMessageId?: string }
+    lookup: { threadId?: string; rootMessageId?: string; replyMessageId?: string }
   ): LarkThreadRecord | null {
-    if (lookup.threadId) {
-      const byThread = this.threads.get(pairKey(appId, lookup.threadId))
-      if (byThread) {
-        return { ...byThread }
-      }
-    }
-    if (lookup.rootMessageId) {
-      for (const entry of this.threads.values()) {
-        if (entry.appId === appId && entry.rootMessageId === lookup.rootMessageId) {
-          return { ...entry }
-        }
-      }
-    }
-    return null
+    return findThreadRecord(this.threads, appId, lookup)
   }
 
   listThreadsForApp(appId: string): LarkThreadRecord[] {

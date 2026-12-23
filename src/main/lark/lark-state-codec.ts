@@ -16,6 +16,7 @@ export type LarkThreadRecord = {
   chatId: string
   botId: string
   replyMode?: LarkGroupReplyMode
+  replyMessageIds?: string[]
   createdAt: number
   updatedAt: number
   lastHandledCreateTime?: string
@@ -48,6 +49,7 @@ const LarkThreadRecordSchema = lazyZodSchema(() =>
     chatId: z.string(),
     botId: z.string(),
     replyMode: LarkGroupReplyModeSchema.optional().catch(undefined),
+    replyMessageIds: z.array(z.string()).optional().catch(undefined),
     createdAt: z.number(),
     updatedAt: z.number(),
     lastHandledCreateTime: z.string().optional()
@@ -97,6 +99,60 @@ const LarkStateSnapshotSchema = lazyZodSchema(() =>
 
 export function pairKey(appId: string, id: string): string {
   return `${appId}\0${id}`
+}
+
+const MAX_REPLY_MESSAGE_IDS_PER_THREAD = 64
+
+export function cloneThreadRecord(entry: LarkThreadRecord): LarkThreadRecord {
+  return {
+    ...entry,
+    ...(entry.replyMessageIds ? { replyMessageIds: [...entry.replyMessageIds] } : {})
+  }
+}
+
+export function appendThreadReplyMessage(
+  existing: LarkThreadRecord,
+  messageId: string,
+  now: number
+): LarkThreadRecord | null {
+  const prev = existing.replyMessageIds ?? []
+  if (prev.includes(messageId)) {
+    return null
+  }
+  const replyMessageIds = [...prev, messageId].slice(-MAX_REPLY_MESSAGE_IDS_PER_THREAD)
+  return { ...existing, replyMessageIds, updatedAt: now }
+}
+
+export function findThreadRecord(
+  threads: ReadonlyMap<string, LarkThreadRecord>,
+  appId: string,
+  lookup: { threadId?: string; rootMessageId?: string; replyMessageId?: string }
+): LarkThreadRecord | null {
+  if (lookup.threadId) {
+    const byThread = threads.get(pairKey(appId, lookup.threadId))
+    if (byThread) {
+      return cloneThreadRecord(byThread)
+    }
+  }
+  if (lookup.replyMessageId) {
+    const byId = threads.get(pairKey(appId, lookup.replyMessageId))
+    if (byId) {
+      return cloneThreadRecord(byId)
+    }
+    for (const entry of threads.values()) {
+      if (entry.appId === appId && entry.replyMessageIds?.includes(lookup.replyMessageId)) {
+        return cloneThreadRecord(entry)
+      }
+    }
+  }
+  if (lookup.rootMessageId) {
+    for (const entry of threads.values()) {
+      if (entry.appId === appId && entry.rootMessageId === lookup.rootMessageId) {
+        return cloneThreadRecord(entry)
+      }
+    }
+  }
+  return null
 }
 
 export function clonePendingStatusCard(

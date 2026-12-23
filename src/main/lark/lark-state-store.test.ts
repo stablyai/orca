@@ -3,6 +3,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { LARK_SEEN_MESSAGE_TTL_MS, LarkStateStore } from './lark-state-store'
+import { openOrReuseLarkContainer } from './lark-topic-turn'
+import { makeTestBot } from '../bots/bot.test-fixture'
 
 describe('LarkStateStore', () => {
   const stores: LarkStateStore[] = []
@@ -295,5 +297,91 @@ describe('LarkStateStore', () => {
     } finally {
       await rm(dir, { recursive: true, force: true })
     }
+  })
+
+  it('persists main-chat replyMessageIds and resolves threads by replyMessageId across reload', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'lark-state-replies-'))
+    try {
+      const filePath = join(dir, 'state.json')
+      const store = new LarkStateStore(filePath)
+      stores.push(store)
+      await store.load()
+      store.upsertThread({
+        appId: 'cli_a1b2c3d4e5f60001',
+        threadId: 'om_mention_1',
+        rootMessageId: 'om_mention_1',
+        chatId: 'oc_group_1',
+        botId: 'bot-scout',
+        replyMode: 'main_chat',
+        now: 1_700_000_000_000
+      })
+      store.recordThreadReplyMessage(
+        'cli_a1b2c3d4e5f60001',
+        'om_mention_1',
+        'om_bot_card_1',
+        1_700_000_001_000
+      )
+      await store.flush()
+
+      const reloaded = new LarkStateStore(filePath)
+      stores.push(reloaded)
+      await reloaded.load()
+      expect(
+        reloaded.findThread('cli_a1b2c3d4e5f60001', { replyMessageId: 'om_bot_card_1' })
+      ).toMatchObject({
+        threadId: 'om_mention_1',
+        replyMode: 'main_chat',
+        replyMessageIds: ['om_bot_card_1']
+      })
+      expect(
+        reloaded.findThread('cli_a1b2c3d4e5f60001', { replyMessageId: 'om_mention_1' })
+      ).toMatchObject({
+        threadId: 'om_mention_1'
+      })
+    } finally {
+      await rm(dir, { recursive: true, force: true })
+    }
+  })
+
+  it('degrades to thread mode and preserves messageId target if Lark returns an omt_* threadId for a main_chat reply', async () => {
+    const store = makeStore()
+    const bot = makeTestBot({ id: 'bot-race', name: 'RaceBot', larkGroupReplyMode: 'main_chat' })
+    const client = {
+      replyMessage: vi.fn(async () => ({ messageId: 'om_card_race', threadId: 'omt_race_1' })),
+      patchCardMessage: vi.fn(async () => undefined)
+    }
+    const opened = await openOrReuseLarkContainer({
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal mock client for openLarkGroupThread.
+      client: client as never,
+      routed: {
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal app credential for container test.
+        app: { appId: 'cli_a1b2c3d4e5f60001', botId: bot.id, botOpenId: 'ou_bot_race' } as never,
+        bot,
+        event: {
+          appId: 'cli_a1b2c3d4e5f60001',
+          messageId: 'om_race_mention',
+          chatId: 'oc_grp_race',
+          chatType: 'group',
+          msgType: 'text',
+          content: '{}',
+          senderOpenId: 'ou_owner',
+          senderType: 'user',
+          mentions: []
+        },
+        text: 'hello',
+        role: 'owner',
+        isGroup: true,
+        teammateContext: []
+      },
+      stateStore: store,
+      replyInThreadDisabled: new Set(),
+      now: 1_700_000_000_000
+    })
+    expect(opened.containerId).toBe('omt_race_1')
+    expect(opened.replyMode).toBe('thread')
+    expect(opened.replyToMessageId).toBe('om_race_mention')
+    expect(store.findThread('cli_a1b2c3d4e5f60001', { threadId: 'omt_race_1' })?.replyMode).toBe(
+      'thread'
+    )
   })
 })

@@ -291,6 +291,7 @@ describe('Lark bot-level default group reply mode (real LarkHostService + FakeLa
       messageId: 'om_b_grp1',
       text: '@_user_1 beta in group 1'
     })
+    await vi.waitFor(() => expect(deliveries).toHaveLength(2))
     await pushGroupMsg(srv, {
       appId: APP_B,
       botOpenId: 'ou_bot_beta',
@@ -712,5 +713,109 @@ describe('Lark bot-level default group reply mode (real LarkHostService + FakeLa
     expect(
       srv.ops.find((op) => op.kind === 'reply' && op.targetId === 'om_ext_override')?.replyInThread
     ).toBe(false)
+  })
+
+  it('continues separate main-chat conversations by parentId when mentions quote the same earlier post', async () => {
+    const bot = makeTestBot({
+      id: 'bot-quote',
+      name: 'QuoteBot',
+      larkGroupReplyMode: 'main_chat',
+      members: [
+        { id: 'oc_grp_q', name: 'Quote Group', kind: 'group', source: 'lark', workspaceId: APP_A }
+      ]
+    })
+    const {
+      server: srv,
+      service: svc,
+      deliveries
+    } = await boot({
+      bots: [bot],
+      apps: [
+        {
+          appId: APP_A,
+          appSecret: 'sec_q',
+          botId: bot.id,
+          botOpenId: 'ou_bot_q',
+          botName: 'QuoteBot',
+          ownerOpenId: 'ou_owner',
+          messagesById: {
+            om_earlier: [
+              {
+                message_id: 'om_earlier',
+                chat_id: 'oc_grp_q',
+                msg_type: 'text',
+                sender: { id: 'ou_owner', sender_type: 'user' },
+                body: { content: JSON.stringify({ text: 'Earlier group post' }) }
+              }
+            ]
+          }
+        }
+      ]
+    })
+
+    await pushGroupMsg(srv, {
+      appId: APP_A,
+      botOpenId: 'ou_bot_q',
+      botName: 'QuoteBot',
+      chatId: 'oc_grp_q',
+      senderOpenId: 'ou_owner',
+      messageId: 'om_q1',
+      text: '@_user_1 first question',
+      extra: { root_id: 'om_earlier', parent_id: 'om_earlier' }
+    })
+    await vi.waitFor(() => expect(deliveries).toHaveLength(1))
+    await pushGroupMsg(srv, {
+      appId: APP_A,
+      botOpenId: 'ou_bot_q',
+      botName: 'QuoteBot',
+      chatId: 'oc_grp_q',
+      senderOpenId: 'ou_owner',
+      messageId: 'om_q2',
+      text: '@_user_1 second question',
+      extra: { root_id: 'om_earlier', parent_id: 'om_earlier' }
+    })
+    await vi.waitFor(() => expect(deliveries).toHaveLength(2))
+
+    const card1 = srv.ops.find((op) => op.kind === 'reply' && op.targetId === 'om_q1')?.messageId
+    const card2 = srv.ops.find((op) => op.kind === 'reply' && op.targetId === 'om_q2')?.messageId
+    expect(card1).toBeTruthy()
+    expect(card2).toBeTruthy()
+    expect(svc.stateStore.findThread(APP_A, { replyMessageId: card1! })?.threadId).toBe('om_q1')
+    expect(svc.stateStore.findThread(APP_A, { replyMessageId: card2! })?.threadId).toBe('om_q2')
+
+    // Replying to each bot card with inherited root_id='om_earlier' and no @mention routes back to its own conversation.
+    await pushGroupMsg(srv, {
+      appId: APP_A,
+      botOpenId: 'ou_bot_q',
+      botName: 'QuoteBot',
+      chatId: 'oc_grp_q',
+      senderOpenId: 'ou_owner',
+      messageId: 'om_q2_follow',
+      text: 'follow up on second',
+      mention: false,
+      extra: { root_id: 'om_earlier', parent_id: card2 }
+    })
+    await vi.waitFor(() => expect(deliveries).toHaveLength(3))
+    await pushGroupMsg(srv, {
+      appId: APP_A,
+      botOpenId: 'ou_bot_q',
+      botName: 'QuoteBot',
+      chatId: 'oc_grp_q',
+      senderOpenId: 'ou_owner',
+      messageId: 'om_q1_follow',
+      text: 'follow up on first',
+      mention: false,
+      extra: { root_id: 'om_earlier', parent_id: card1 }
+    })
+    await vi.waitFor(() => expect(deliveries).toHaveLength(4))
+
+    expect(deliveries[2]).toMatchObject({
+      kind: 'send',
+      externalId: larkConversationExternalId(APP_A, 'om_q2')
+    })
+    expect(deliveries[3]).toMatchObject({
+      kind: 'send',
+      externalId: larkConversationExternalId(APP_A, 'om_q1')
+    })
   })
 })

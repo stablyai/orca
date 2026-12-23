@@ -10,7 +10,7 @@ import { deliverLocalMessage } from '../external-conversations/local-connector-a
 import { localConnectorContextItem } from '../local-connectors/admission'
 import { buildConnectorAsker, openLarkGroupThread } from './lark-bridge-delivery'
 import {
-  normalizeLarkGroupReplyMode,
+  effectiveLarkGroupReplyMode,
   resolveLarkGroupReplyMode,
   type LarkGroupReplyModeResolver
 } from './lark-group-reply-mode'
@@ -62,14 +62,8 @@ export async function openOrReuseLarkContainer(params: {
   resolveGroupReplyMode?: LarkGroupReplyModeResolver
   now: number
 }) {
-  const {
-    client,
-    routed,
-    stateStore,
-    replyInThreadDisabled,
-    resolveGroupReplyMode = resolveLarkGroupReplyMode,
-    now
-  } = params
+  const { client, routed, stateStore, replyInThreadDisabled, now } = params
+  const resolveGroupReplyMode = params.resolveGroupReplyMode ?? resolveLarkGroupReplyMode
   const existingThreadId = routed.existingThreadId ?? routed.event.threadId
   const existingThread =
     routed.isGroup && existingThreadId
@@ -81,26 +75,31 @@ export async function openOrReuseLarkContainer(params: {
   let replyMode: LarkGroupReplyMode | undefined
   if (routed.isGroup && routed.existingThreadId) {
     containerId = routed.existingThreadId
-    replyMode = normalizeLarkGroupReplyMode(existingThread?.replyMode)
+    const threadTarget = existingThread?.threadId ?? routed.existingThreadId
+    replyMode = effectiveLarkGroupReplyMode(existingThread?.replyMode, threadTarget)
     replyToMessageId =
       replyMode === 'main_chat'
-        ? (existingThread?.threadId ?? routed.existingThreadId)
+        ? threadTarget
         : (routed.existingRootMessageId ?? routed.event.messageId)
   } else if (routed.isGroup) {
     // Only a new main-chat @mention reads the reply-mode setting; existing threads stay in-thread.
-    replyMode = routed.event.threadId
+    const requestedMode = routed.event.threadId
       ? 'thread'
       : resolveGroupReplyMode({
           bot: routed.bot,
           appId: routed.app.appId,
           chatId: routed.event.chatId
         })
-    const opened = await openLarkGroupThread(client, routed, replyInThreadDisabled, replyMode)
-    ;({ threadId: containerId, statusMessageId } = opened)
-    // A main-chat reply or newly minted thread anchors on this message, not a quoted rootId.
-    const mintedThread = !routed.event.threadId && containerId !== routed.event.messageId
+    ;({ threadId: containerId, statusMessageId } = await openLarkGroupThread(
+      client,
+      routed,
+      replyInThreadDisabled,
+      requestedMode
+    ))
+    replyMode = effectiveLarkGroupReplyMode(requestedMode, containerId)
     const rootMessageId =
-      replyMode === 'main_chat' || mintedThread
+      replyMode === 'main_chat' ||
+      (!routed.event.threadId && containerId !== routed.event.messageId)
         ? routed.event.messageId
         : (routed.event.rootId ?? routed.event.messageId)
     replyToMessageId = replyMode === 'main_chat' ? containerId : rootMessageId
@@ -113,6 +112,10 @@ export async function openOrReuseLarkContainer(params: {
       replyMode,
       now
     })
+  }
+  if (routed.isGroup && replyMode === 'main_chat') {
+    const replyId = routed.existingThreadId ? routed.event.messageId : statusMessageId
+    stateStore.recordThreadReplyMessage(routed.app.appId, containerId, replyId, now)
   }
   return { containerId, statusMessageId, replyToMessageId, replyMode, existingThread }
 }

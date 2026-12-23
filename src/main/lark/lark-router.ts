@@ -137,6 +137,14 @@ export class LarkRouter {
       isGroup && event.threadId
         ? this.deps.stateStore.findThread(app.appId, { threadId: event.threadId })
         : null
+    if (isGroup && !thread && !event.threadId && event.parentId) {
+      const byParent = this.deps.stateStore.findThread(app.appId, {
+        replyMessageId: event.parentId
+      })
+      if (byParent && !byParent.threadId.startsWith('omt_')) {
+        thread = byParent
+      }
+    }
     // Only plain-reply fallbacks (non-omt_ IDs) match by root_id; real omt_* threads require thread_id.
     // A main_chat record only matches main-chat follow-ups so replies inside an existing thread stay in-thread.
     if (isGroup && !thread && event.rootId) {

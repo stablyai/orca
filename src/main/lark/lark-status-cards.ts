@@ -5,6 +5,7 @@ import { LocalTurnUi, type ActiveTurnSlot } from '../local-connectors/turn-ui'
 import { INITIAL_STATUS_KEY, clearTrailingPatchTimer } from './lark-activity-patch'
 import {
   deliverLarkMessage,
+  mainChatReplyRecorder,
   type ActiveLarkTurnUi,
   type LarkDeliveryTarget
 } from './lark-bridge-delivery'
@@ -119,6 +120,10 @@ export function openLarkMessageTurn(
   const { statusMessageId, replyToMessageId, replyMode } = options
   const { appId } = routed.app
   const { messageId } = routed.event
+  const containerId = parseLarkConversationExternalId(externalId)?.containerId
+  const recordSentMessage = routed.isGroup
+    ? mainChatReplyRecorder(stateStore, appId, containerId, replyMode)
+    : undefined
   return openLarkTurn(turnUi, stateStore, client, {
     accountId: appId,
     externalId,
@@ -130,6 +135,7 @@ export function openLarkMessageTurn(
       chatId: routed.event.chatId,
       replyToMessageId: routed.isGroup ? replyToMessageId : undefined,
       ...(routed.isGroup && replyMode ? { replyMode } : {}),
+      ...(recordSentMessage ? { recordSentMessage } : {}),
       isGroup: routed.isGroup,
       inboundMessageId: messageId,
       ...(statusMessageId ? { lastPatchedKey: INITIAL_STATUS_KEY } : {})

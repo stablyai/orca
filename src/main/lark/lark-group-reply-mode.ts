@@ -26,3 +26,13 @@ export function normalizeLarkGroupReplyMode(
 ): LarkGroupReplyMode {
   return mode ?? DEFAULT_LARK_GROUP_REPLY_MODE
 }
+
+/** Keeps omt_* platform threads in thread mode so replyToMessageId is never a thread ID. */
+export function effectiveLarkGroupReplyMode(
+  mode: LarkGroupReplyMode | undefined,
+  containerId: string
+): LarkGroupReplyMode {
+  return normalizeLarkGroupReplyMode(mode) === 'main_chat' && !containerId.startsWith('omt_')
+    ? 'main_chat'
+    : 'thread'
+}

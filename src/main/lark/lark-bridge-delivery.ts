@@ -8,7 +8,7 @@ import {
   type LarkGroupReplyMode
 } from '../../shared/connector-bot-lark-contract'
 import { localConnectorContextItem } from '../local-connectors/admission'
-import { normalizeLarkGroupReplyMode } from './lark-group-reply-mode'
+import { effectiveLarkGroupReplyMode } from './lark-group-reply-mode'
 import {
   LARK_WORKING_STATUS_TEXT,
   buildNoteCard,
@@ -34,6 +34,7 @@ export type LarkDeliveryTarget = {
   receiveIdType?: 'chat_id' | 'open_id'
   replyToMessageId?: string
   replyMode?: LarkGroupReplyMode
+  recordSentMessage?: (messageId: string) => void
   isGroup: boolean
 }
 
@@ -65,15 +66,28 @@ export function resolveLarkDeliveryTarget(
   if (!thread) {
     return { appId, botName, chatId: parsed.containerId, isGroup: false }
   }
-  const replyMode = normalizeLarkGroupReplyMode(thread.replyMode)
+  const replyMode = effectiveLarkGroupReplyMode(thread.replyMode, thread.threadId)
   return {
     appId,
     botName,
     chatId: thread.chatId,
     replyToMessageId: replyMode === 'main_chat' ? thread.threadId : thread.rootMessageId,
     replyMode,
+    recordSentMessage: mainChatReplyRecorder(stateStore, appId, thread.threadId, replyMode),
     isGroup: true
   }
+}
+
+export function mainChatReplyRecorder(
+  stateStore: LarkStateStore,
+  appId: string,
+  containerId: string | undefined,
+  replyMode: LarkGroupReplyMode | undefined
+): ((messageId: string) => void) | undefined {
+  if (replyMode !== 'main_chat' || !containerId) {
+    return undefined
+  }
+  return (messageId: string) => stateStore.recordThreadReplyMessage(appId, containerId, messageId)
 }
 
 export function buildConnectorAsker(
@@ -160,13 +174,15 @@ export async function deliverLarkMessage(
     })
   }
   if (target.replyMode === 'main_chat') {
-    return client.replyMessage({
+    const sent = await client.replyMessage({
       messageId: replyToMessageId,
       msgType,
       content,
       replyInThread: false,
       uuid: options.uuid
     })
+    target.recordSentMessage?.(sent.messageId)
+    return sent
   }
   return replyPreferringThread(
     (replyInThread) =>
