@@ -4648,6 +4648,8 @@
           "title": "Secrets",
           "noProject": "The project settings of this app are not loaded.",
           "loading": "Loading secrets…",
+          "computer": "This repository is on {{computer}}, so its secrets open there.",
+          "otherComputers": "A value is saved only on the computer chosen below. Adding or removing a secret changes the list on every computer with this app.",
           "ssh": "Sessions of this app run over plain SSH and do not receive these secrets.",
           "delivery": "New terminals and agents in this app's workspaces receive these secrets. Ones that are already open keep what they started with.",
           "fileUnread": "Could not read orca.yaml of this repository. Secrets it declares may be missing here."

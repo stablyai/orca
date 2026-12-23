@@ -11,10 +11,14 @@ import { checkRuntimeHooks } from '@/runtime/repo-hooks/runtime-hooks-client'
 import { appStoreActions } from '@/store/actions'
 import { getProjectHostSetupProjectionFromState } from '@/store/projects/project-host-setup-selector'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import { getRepoExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import {
+  getRepoExecutionHostId,
+  parseExecutionHostId
+} from '../../../../shared/execution-host/execution-host'
 import type { ProjectUpdateArgs } from '../../../../shared/project/project-types'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import type { OrcaHooks } from '../../../../shared/workspace-setup/orca-yaml-hook-types'
+import { QuiboSecretsComputer } from './quibo-secrets-computer'
 
 /** The secrets `orca.yaml` declares are part of the list, so it waits for that file. */
 function useDeclaredHooks(repo: Repo): {
@@ -41,7 +45,14 @@ function useDeclaredHooks(repo: Repo): {
 }
 
 /** Orca's own project secrets for the app. Values are written to the computer and never read back. */
-export function QuiboAppSecrets({ repo }: { repo: Repo }): React.JSX.Element {
+export function QuiboAppSecrets({
+  repo,
+  computer
+}: {
+  repo: Repo
+  /** The repository's computer, as the app page names it. */
+  computer: string
+}): React.JSX.Element {
   const t = useTranslate()
   const repos = useAppStoreKey('repos')
   const projects = useAppStoreKey('projects')
@@ -49,7 +60,7 @@ export function QuiboAppSecrets({ repo }: { repo: Repo }): React.JSX.Element {
   const [provider, setProvider] = useState<SecretProviderDialogKind>(null)
   const { hooks, state } = useDeclaredHooks(repo)
   const hostId = getRepoExecutionHostId(repo)
-  const project = useMemo(() => {
+  const { project, setups } = useMemo(() => {
     const projection = getProjectHostSetupProjectionFromState({
       repos,
       projects,
@@ -58,7 +69,10 @@ export function QuiboAppSecrets({ repo }: { repo: Repo }): React.JSX.Element {
     const setup = projection.setups.find(
       (entry) => entry.repoId === repo.id && entry.hostId === hostId
     )
-    return projection.projects.find(({ id }) => id === setup?.projectId) ?? null
+    return {
+      project: projection.projects.find(({ id }) => id === setup?.projectId) ?? null,
+      setups: projection.setups
+    }
   }, [repos, projects, projectHostSetups, repo.id, hostId])
   const updateProject = useCallback(
     (projectId: string, updates: ProjectUpdateArgs['updates']) =>
@@ -81,8 +95,31 @@ export function QuiboAppSecrets({ repo }: { repo: Repo }): React.JSX.Element {
       <DelayedLoadingStatus label={t('quibo.shell.apps.secrets.loading', 'Loading secrets…')} />
     )
   }
+  const computers = new Set(
+    setups
+      .filter(
+        (setup) =>
+          setup.projectId === project.id && parseExecutionHostId(setup.hostId)?.kind !== 'ssh'
+      )
+      .map((setup) => setup.hostId)
+  )
   return (
     <div className="max-w-3xl space-y-4">
+      {repo.connectionId ? null : (
+        <p data-testid="quibo-app-secrets-computer" className="text-xs">
+          {t(
+            'quibo.shell.apps.secrets.computer',
+            'This repository is on {{computer}}, so its secrets open there.',
+            { computer }
+          )}
+          {computers.size > 1
+            ? ` ${t(
+                'quibo.shell.apps.secrets.otherComputers',
+                'A value is saved only on the computer chosen below. Adding or removing a secret changes the list on every computer with this app.'
+              )}`
+            : null}
+        </p>
+      )}
       <p className="text-xs text-muted-foreground">
         {repo.connectionId
           ? t(
@@ -102,13 +139,15 @@ export function QuiboAppSecrets({ repo }: { repo: Repo }): React.JSX.Element {
           )}
         </p>
       ) : null}
-      <ProjectSecretsSection
-        project={project}
-        yamlHooks={hooks}
-        updateProject={updateProject}
-        onRequestProviderSetup={setProvider}
-        forceVisible
-      />
+      <QuiboSecretsComputer hostId={hostId} setups={setups}>
+        <ProjectSecretsSection
+          project={project}
+          yamlHooks={hooks}
+          updateProject={updateProject}
+          onRequestProviderSetup={setProvider}
+          forceVisible
+        />
+      </QuiboSecretsComputer>
       <ProjectSecretConnectorsSection
         project={project}
         updateProject={updateProject}

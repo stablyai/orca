@@ -184,7 +184,11 @@ export function QuiboAppDetail({
               )}
             </TabsContent>
             <TabsContent value="secrets" className="mt-2">
-              <QuiboAppSecrets key={`${getRepoExecutionHostId(repo)}:${repo.id}`} repo={repo} />
+              <QuiboAppSecrets
+                key={`${getRepoExecutionHostId(repo)}:${repo.id}`}
+                repo={repo}
+                computer={repoComputer}
+              />
             </TabsContent>
           </Tabs>
         ) : (
