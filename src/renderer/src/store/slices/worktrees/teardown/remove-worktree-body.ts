@@ -286,10 +286,9 @@ export function createCompleteWorktreeRemoval(
       branchTarget
     )
     const branchCleanupOptions = {
-      ...(hostId ? { hostId } : {}),
-      ...(removalRoute?.runtimeEnvironmentId
-        ? { runtimeEnvironmentId: removalRoute.runtimeEnvironmentId }
-        : {})
+      hostId: cleanup?.hostId,
+      runtimeEnvironmentId: cleanup?.runtimeEnvironmentId,
+      confirmation: cleanup ?? undefined
     }
     const autoDeletedBranch = await completePreservedBranchCleanup({
       get,
@@ -305,16 +304,7 @@ export function createCompleteWorktreeRemoval(
     archiveHook.warn(removalResult)
     const success = { ok: true as const, ...(canPruneScan ? { canPruneScan } : {}) }
     return preservedBranch && cleanup && !autoDeletedBranch
-      ? {
-          ...success,
-          preservedBranch: {
-            ...preservedBranch,
-            ...(cleanup.hostId ? { hostId: cleanup.hostId } : {}),
-            ...(cleanup.runtimeEnvironmentId
-              ? { runtimeEnvironmentId: cleanup.runtimeEnvironmentId }
-              : {})
-          }
-        }
+      ? { ...success, preservedBranch: { ...preservedBranch, cleanup } }
       : success
   }
 }

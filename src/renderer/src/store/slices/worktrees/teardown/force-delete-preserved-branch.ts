@@ -12,6 +12,7 @@ import {
 import type { ForceDeleteWorktreeBranchResult } from '../../../../../../shared/worktree/create-types'
 
 import {
+  forgetPreservedBranchCleanup,
   preservedBranchRuntimeTargetByCleanupKey,
   type PreservedBranchRequest
 } from './preserved-branch-cleanup-target'
@@ -60,7 +61,11 @@ export function createForceDeletePreservedBranch(
         (options?.hostId || options?.runtimeEnvironmentId || matchingRetainedTargets.length !== 1
           ? undefined
           : matchingRetainedTargets[0])
-      if ((options?.hostId || options?.runtimeEnvironmentId) && !retainedTarget) {
+      // Two removals can share every field in the key, even on different machines.
+      if (
+        (options?.confirmation && options.confirmation !== retainedTarget?.cleanup) ||
+        ((options?.hostId || options?.runtimeEnvironmentId) && !retainedTarget)
+      ) {
         throw new PreservedBranchRendererRefusal(
           'cleanup_not_pending',
           notPendingMessage(branchName)
@@ -114,9 +119,9 @@ export function createForceDeletePreservedBranch(
           { timeoutMs: 15_000, expectedEnvironmentRuntimeId }
         )
       }
-      preservedBranchRuntimeTargetByCleanupKey.delete(
-        retainedTarget ? preservedBranchCleanupKey(retainedTarget.cleanup) : requestedCleanupKey
-      )
+      if (retainedTarget) {
+        forgetPreservedBranchCleanup(retainedTarget.cleanup)
+      }
       return { ok: true as const, ...result }
     } catch (err) {
       const failure = toPreservedBranchForceDeleteFailure(err, branchName, {

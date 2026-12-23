@@ -78,11 +78,18 @@ export function rememberPreservedBranchCleanup(
           : {})
       }
     : null
-  if (preservedBranch) {
-    preservedBranchRuntimeTargetByCleanupKey.set(preservedBranchCleanupKey(cleanup!), {
-      cleanup: cleanup!,
+  if (cleanup?.expectedHead) {
+    preservedBranchRuntimeTargetByCleanupKey.set(preservedBranchCleanupKey(cleanup), {
+      cleanup,
       target
     })
   }
   return cleanup
+}
+
+export function forgetPreservedBranchCleanup(cleanup: PreservedBranchCleanup): void {
+  const key = preservedBranchCleanupKey(cleanup)
+  if (preservedBranchRuntimeTargetByCleanupKey.get(key)?.cleanup === cleanup) {
+    preservedBranchRuntimeTargetByCleanupKey.delete(key)
+  }
 }

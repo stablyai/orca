@@ -24,9 +24,8 @@ import {
 } from '@/runtime/ephemeral-vm/ephemeral-vm-runtime-cleanup'
 import { purgeOrphanedRuntimeSshProjects } from './orphaned-runtime-ssh-project-purge'
 import { completePreservedBranchCleanup } from './complete-preserved-branch-cleanup'
-import { preservedBranchCleanupKey } from '../../../../../../shared/git/branches/preserved-branch-cleanup'
 import {
-  preservedBranchRuntimeTargetByCleanupKey,
+  rememberPreservedBranchCleanup,
   type PreservedBranchTarget
 } from './preserved-branch-cleanup-target'
 import { worktreeHostMatchOptions, worktreeMatchesHost } from '../listing/worktree-host-ownership'
@@ -182,23 +181,18 @@ export async function completeSameIdHostScopedRemoval(args: {
   if (!preservedBranch) {
     return { ok: true as const }
   }
-  const runtimeEnvironment = removalRoute?.runtimeEnvironmentId
-    ? { runtimeEnvironmentId: removalRoute.runtimeEnvironmentId }
-    : {}
-  const cleanup = {
+  const cleanup = rememberPreservedBranchCleanup(
     worktreeId,
-    branchName: preservedBranch.branchName,
-    expectedHead: preservedBranch.head,
+    preservedBranch,
+    requiredExecutionHostId,
+    removalRoute,
+    target
+  )
+  const branchCleanupOptions = {
     hostId: requiredExecutionHostId,
-    ...runtimeEnvironment
+    runtimeEnvironmentId: cleanup?.runtimeEnvironmentId,
+    confirmation: cleanup ?? undefined
   }
-  if (preservedBranch.head) {
-    preservedBranchRuntimeTargetByCleanupKey.set(preservedBranchCleanupKey(cleanup), {
-      cleanup,
-      target
-    })
-  }
-  const branchCleanupOptions = { hostId: requiredExecutionHostId, ...runtimeEnvironment }
   const autoDeletedBranch = await completePreservedBranchCleanup({
     get,
     worktreeId,
@@ -209,14 +203,6 @@ export async function completeSameIdHostScopedRemoval(args: {
   })
   return {
     ok: true as const,
-    ...(!autoDeletedBranch
-      ? {
-          preservedBranch: {
-            ...preservedBranch,
-            hostId: requiredExecutionHostId,
-            ...runtimeEnvironment
-          }
-        }
-      : {})
+    ...(cleanup && !autoDeletedBranch && { preservedBranch: { ...preservedBranch, cleanup } })
   }
 }
