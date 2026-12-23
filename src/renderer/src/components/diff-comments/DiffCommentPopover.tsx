@@ -1,13 +1,10 @@
+import { useCommentField } from '@/components/diff-comments/use-comment-field'
 import { ImeTextarea } from '@/lib/text-input/ime/ime-text-field'
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { CornerDownLeft } from 'lucide-react'
-import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { useMountedRef } from '@/hooks/useMountedRef'
-import {
-  getCommentBodySubmitState,
-  hasBoundedCommentBodyText
-} from '@/lib/source-control/review/comments/comment-body-submit-state'
+import { getCommentBodySubmitState } from '@/lib/source-control/review/comments/comment-body-submit-state'
 import { useTranslate } from '@/i18n/use-translate'
 import { installOpenDraftAddReviewNoteGuard } from '../editor/commands/editor-shortcuts'
 import { resolveDiffCommentPopoverTop } from './diff-comment-popover-position'
@@ -161,16 +158,7 @@ export function DiffCommentPopover({
       return
     }
     const bodyState = getCommentBodySubmitState(body)
-    if (bodyState.status === 'empty') {
-      return
-    }
-    if (bodyState.status === 'too-large-leading-whitespace') {
-      toast.error(
-        t(
-          'auto.components.diff.comments.DiffCommentPopover.commentTooLarge',
-          'Comment is too large to submit safely.'
-        )
-      )
+    if (bodyState.status !== 'ready') {
       return
     }
     setSubmitting(true)
@@ -182,7 +170,7 @@ export function DiffCommentPopover({
       }
     }
   }
-  const canSubmitComment = hasBoundedCommentBodyText(body)
+  const field = useCommentField(body)
 
   return (
     <div
@@ -213,10 +201,12 @@ export function DiffCommentPopover({
         </div>
         <DiffCommentQuote quote={quote} />
         <ImeTextarea
+          {...field.props}
           ref={focusTextareaRef}
           className="orca-diff-comment-popover-textarea"
           placeholder={placeholder}
           value={body}
+          readOnly={submitting}
           onChange={(e) => {
             setBody(e.target.value)
             autoResize(e.currentTarget)
@@ -224,6 +214,9 @@ export function DiffCommentPopover({
           onKeyDown={(e) => {
             if (e.key === 'Escape') {
               e.preventDefault()
+              if (submitting) {
+                return
+              }
               onCancel()
               return
             }
@@ -238,11 +231,12 @@ export function DiffCommentPopover({
           }}
           rows={3}
         />
+        {field.hint}
         <div className="orca-diff-comment-popover-footer">
-          <Button variant="ghost" size="sm" onClick={onCancel}>
+          <Button variant="ghost" size="sm" onClick={onCancel} disabled={submitting}>
             {t('auto.components.diff.comments.DiffCommentPopover.2b3ce6d394', 'Cancel')}
           </Button>
-          <Button size="sm" onClick={handleSubmit} disabled={submitting || !canSubmitComment}>
+          <Button size="sm" onClick={handleSubmit} disabled={submitting || !field.canSubmit}>
             {submitting ? submittingLabel : submitLabel}
             {!submitting && <CornerDownLeft className="ml-1 size-3 opacity-70" />}
           </Button>

@@ -71,7 +71,7 @@ export function provenManagedSwitchCooldown(
   sourcePayer: () => codec.CooldownPayer | undefined,
   recovery?: {
     rateLimits?: Pick<RateLimitService, 'cachedAccountUsage'> | null
-    hasRecoveredAfter?: (key: string, since: number) => boolean
+    hasRecoveredAfter?: (key: string, since: number, now: number) => boolean
   }
 ): { explicit: Record<string, number>; guessed: Record<string, number>; resetAt: number } {
   if (onward) {
@@ -94,7 +94,7 @@ export function provenManagedSwitchCooldown(
   const ge = recovery ? Object.entries(acc.guessed) : []
   if (ge.length > 0 && recovery) {
     const obs = recovery.rateLimits?.cachedAccountUsage(provider, true)
-    const rec = createProviderRecoveryCheck(provider, obs, recovery.hasRecoveredAfter)
+    const rec = createProviderRecoveryCheck(provider, obs, now, recovery.hasRecoveredAfter)
     ge.forEach(([k, u]) => rec(k, u - DEFAULT_ACCOUNT_COOLDOWN_MS) && delete acc.guessed[k])
   }
   const resetAt = Math.max(0, ...ds.map((e) => codec.effectiveCutCooldownResetAt(e.cut, now)))

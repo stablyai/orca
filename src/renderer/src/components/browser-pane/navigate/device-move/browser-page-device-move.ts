@@ -92,7 +92,8 @@ export async function moveBrowserPageAcrossDevices(args: {
         environmentId,
         url: resolveBrowserPageMoveUrl(args.url),
         // The server's profile id: each side keeps its own cookie jar for it, so nothing crosses.
-        profileId: state.remoteBrowserPageHandlesByPageId[browserPageId]?.browserProfileId ?? null,
+        profileId:
+          state.remoteBrowserPageHandlesByPageId[browserPageId]?.browserProfileId ?? 'default',
         placementPreference: args.destination,
         focusOnCreate: true,
         selectWorktree: false,

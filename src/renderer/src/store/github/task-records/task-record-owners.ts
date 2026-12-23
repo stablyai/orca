@@ -13,6 +13,7 @@ import {
 import { githubTaskIdentity } from '@/lib/work-items/github/github-task-target'
 import { getWorkItemRepo } from '@/lib/work-items/work-item-repo-row'
 import { parseGitHubIssueOrPRLink } from '../../../../../shared/github/repositories/links'
+import { mergeGitHubLabelColors } from '../../../../../shared/github/work-items/label-colors'
 import { getRepoExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { nextProviderRequestId } from '../requests/request-coordination'
 import {
@@ -250,8 +251,16 @@ export abstract class TaskRecordOwners {
   }
   protected publish(value: GitHubWorkItem, observation: GitHubTaskObservation) {
     const ownerRepo = parseGitHubIssueOrPRLink(value.url)?.slug
+    const baseFacts = facts(value)
+    const patch = (row: GitHubWorkItem): Partial<GitHubWorkItem> => {
+      const mergedLabelColors = mergeGitHubLabelColors(row.labelColors, value.labelColors)
+      return {
+        ...baseFacts,
+        ...(mergedLabelColors ? { labelColors: mergedLabelColors } : {})
+      }
+    }
     for (const { source } of observation.associations) {
-      this.store.getState().patchWorkItem(value.id, facts(value), value.repoId, {
+      this.store.getState().patchWorkItem(value.id, patch, value.repoId, {
         sourceContext: source,
         ownerRepo
       })

@@ -1,5 +1,5 @@
 import { webContents, type BrowserWindow } from 'electron'
-import { BACKEND_RUNTIME_CORE_IPC_INVOKE_METHOD } from '../../../shared/backend/backend-runtime-contract'
+import { BACKEND_RUNTIME_CONTROL_INVOKE_METHOD } from '../../../shared/backend/backend-control-lane'
 import {
   BACKEND_WINDOW_HOST_CORE_CHANNEL,
   WindowOwnershipSnapshotSchema,
@@ -28,6 +28,10 @@ import { appWindowByKey } from '../app-window-registry'
 import type { PersistedWindowRecord } from '../window-list/window-list-types'
 import { createBackendWindowHostRestore } from './backend-window-host-restore'
 import {
+  createBackendWindowMenuSource,
+  type BackendWindowMenuSource
+} from './backend-window-menu-source'
+import {
   createDesktopWindowHost,
   type DesktopWindowHost,
   type DesktopWindowHostDeps
@@ -37,6 +41,7 @@ import { setBackendWindowOwnershipQuitHandler } from './window-ownership-quit'
 
 export type BackendWindowHostBridgeDeps = Omit<DesktopWindowHostDeps, 'core'> & {
   readonly backend: BackendRuntimeControlClient
+  readonly onWindowUnregistered?: (windowKey: string) => void
 }
 export type BackendWindowHostBridge = {
   readonly host: DesktopWindowHost
@@ -66,7 +71,7 @@ export function createBackendWindowHostBridge(
   setWindowOwnershipReader(reader)
 
   const invoke = (call: BackendWindowHostCoreCall): Promise<unknown> =>
-    deps.backend.callRuntimeControl(BACKEND_RUNTIME_CORE_IPC_INVOKE_METHOD, {
+    deps.backend.callRuntimeControl(BACKEND_RUNTIME_CONTROL_INVOKE_METHOD, {
       channel: BACKEND_WINDOW_HOST_CORE_CHANNEL,
       senderId: 0,
       args: [call]
@@ -77,6 +82,7 @@ export function createBackendWindowHostBridge(
     }
   }
   let hostRef: DesktopWindowHost | null = null
+  let menuSourceRef: BackendWindowMenuSource | null = null
   const restoreController = createBackendWindowHostRestore({
     invoke,
     isQuitting: deps.isQuitting,
@@ -86,6 +92,7 @@ export function createBackendWindowHostBridge(
         reader.update(empty)
         hostRef?.windows.broadcastChanged(empty)
       }
+      menuSourceRef?.clear()
     },
     onConnectedSync: () => {
       if (quitFrozen) {
@@ -131,7 +138,9 @@ export function createBackendWindowHostBridge(
         closing.delete(windowKey)
       }
     },
-    handleWindowUnregistered: () => {},
+    handleWindowUnregistered: (windowKey) => {
+      deps.onWindowUnregistered?.(windowKey)
+    },
     handleWindowRendererGone: (windowKey, expectedRendererId) => {
       if (!disposed) {
         void invoke({
@@ -164,6 +173,8 @@ export function createBackendWindowHostBridge(
 
   const host = createDesktopWindowHost({ ...deps, core })
   hostRef = host
+  const menuSource = createBackendWindowMenuSource({ reader, host, invoke })
+  menuSourceRef = menuSource
   const { windows: w, persistence: p } = host
 
   const handleAction = async (a: BackendWindowHostAction): Promise<unknown> => {
@@ -205,6 +216,8 @@ export function createBackendWindowHostBridge(
     } else if (a.type === 'changed') {
       reader.update(a.snapshot)
       w.broadcastChanged(a.snapshot)
+    } else if (a.type === 'titles') {
+      menuSource.applyTitles(a.titles, a.needsYou)
     } else if (a.type === 'payload') {
       const opts = a.parentWindowKey ? { parentWindowKey: a.parentWindowKey } : undefined
       if (a.payload) {
@@ -260,6 +273,7 @@ export function createBackendWindowHostBridge(
         setDesktopWindowHostActionHandler(null)
         setWindowOwnershipReader(null)
         closing.clear()
+        menuSource.dispose()
         restoreController.dispose()
         host.dispose()
       }

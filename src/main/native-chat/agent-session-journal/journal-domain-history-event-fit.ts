@@ -19,56 +19,63 @@ export function fittingJournalDomainEventCount(
   forms: Map<string, HistoryItemForm>,
   ownAgent = false
 ): { limit: number; states: ReadonlyMap<string, unknown>; orderedIds: string[] } {
-  const touched = rows.map((row) =>
-    row.kind === 'outcome'
-      ? [...row.itemIds, ...row.submissionIds.map(agentJournalSubmissionKey)]
-      : []
-  )
+  // Set insertion order gives each event a range containing only IDs first seen in that event.
+  const seen = new Set<string>()
+  const eventEnds = rows.map((row) => {
+    if (row.kind === 'outcome') {
+      const touched = row.submissionIds.length
+        ? [...row.itemIds, ...row.submissionIds.map(agentJournalSubmissionKey)]
+        : row.itemIds
+      for (let index = 0; index < touched.length; index += 1) {
+        seen.add(touched[index]!)
+      }
+    }
+    return seen.size
+  })
+  const ids = [...seen]
   const sizes = new Map(
     db
       .prepare(`SELECT item.item_id, item.sequence, item.sequence_index, item.ordinal, ${JOURNAL_DOMAIN_HISTORY_ITEM_BYTES} AS bytes,
         CASE WHEN ${JOURNAL_DOMAIN_KNOWN_WIRE_SIZE_SQL} THEN 0
         ELSE ${JOURNAL_DOMAIN_HISTORY_SUBMISSION_BYTES} END AS submission_bytes FROM json_each(?) wanted
         CROSS JOIN journal_items item
-        WHERE item.session_id=? AND item.epoch=? AND item.item_id=wanted.value AND item.hidden=0${ownAgent ? ' AND item.root=1' : ''}`)
-      .all(JSON.stringify([...new Set(touched.flat())]), head.sessionId, head.epoch)
+        WHERE item.session_id=+? AND item.epoch=+? AND item.item_id=wanted.value AND item.hidden=0${ownAgent ? ' AND item.root=1' : ''}`)
+      .all(JSON.stringify(ids), head.sessionId, head.epoch)
       .map((row) => [String(row.item_id), row])
   )
-  const states = readJournalDomainStopStates(
-    db,
-    head,
-    [...sizes].filter(([, row]) => row.bytes === null).map(([id]) => id)
-  )
-  const counted = new Set<string>()
+  const unknownIds = [...sizes].filter(([, row]) => row.bytes === null).map(([id]) => id)
+  const states = readJournalDomainStopStates(db, head, unknownIds)
   let total = 0
   let count = 0
-  for (const ids of touched) {
-    const fresh = [...new Set(ids)].filter((id) => !counted.has(id))
-    const current = readJournalDomainClientForms(
-      db,
-      head,
-      fresh.filter((id) => sizes.get(id)?.bytes === null),
-      new Map(),
-      states
-    )
-    const bytes = fresh.reduce((sum, id) => {
+  let start = 0
+  for (let event = 0; event < eventEnds.length; event += 1) {
+    const end = eventEnds[event] ?? start
+    const legacy =
+      unknownIds.length > 0 && end > start
+        ? ids.slice(start, end).filter((id) => sizes.get(id)?.bytes === null)
+        : undefined
+    const current = legacy?.length
+      ? readJournalDomainClientForms(db, head, legacy, new Map(), states)
+      : undefined
+    let bytes = 0
+    for (let index = start; index < end; index += 1) {
+      const id = ids[index]!
       const row = sizes.get(id)
-      const size = !row
-        ? 0
-        : row.bytes === null
-          ? current.get(id)!.bytes + Number(row.submission_bytes)
-          : Number(row.bytes)
-      return sum + size
-    }, 0)
+      if (row?.bytes === null) {
+        bytes += current!.get(id)!.bytes + Number(row.submission_bytes)
+      } else if (row) {
+        bytes += Number(row.bytes)
+      }
+    }
     if (count > 0 && total + bytes > budgetBytes) {
       break
     }
-    for (const [id, form] of current) {
-      forms.set(id, form)
+    if (current) {
+      for (const [id, form] of current) {
+        forms.set(id, form)
+      }
     }
-    for (const id of fresh) {
-      counted.add(id)
-    }
+    start = end
     total += bytes
     count += 1
   }

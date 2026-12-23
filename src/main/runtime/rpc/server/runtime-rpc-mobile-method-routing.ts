@@ -5,6 +5,7 @@ import { MOBILE_HOST_UPDATE_RPC_METHODS } from './runtime-rpc-mobile-host-update
 import { MOBILE_MCP_SERVER_RPC_METHODS } from './runtime-rpc-mobile-mcp-server-methods'
 import { MOBILE_ORCA_ACCOUNT_RPC_METHODS } from './runtime-rpc-mobile-orca-account-methods'
 import { MOBILE_PROJECT_RPC_METHODS } from './runtime-rpc-mobile-project-methods'
+import { MOBILE_TERMINAL_RPC_METHODS } from './runtime-rpc-mobile-terminal-methods'
 import { DEFAULT_SCOPE_HOST_METHODS } from './runtime-rpc-mobile-tracker-methods'
 
 // Execution-host routes follow the configured target; paired-desktop routes stay with the relaying Mac;
@@ -175,6 +176,7 @@ export const EXECUTION_HOST_METHODS = [
   'github.listAssignableUsers',
   'github.listLabels',
   'github.listWorkItems',
+  'github.listWorkItemsBatch',
   'github.markPRDraft',
   'github.markPRReadyForReview',
   'github.mergePR',
@@ -252,6 +254,7 @@ export const EXECUTION_HOST_METHODS = [
   // per-agent server lists get method_not_found and hide; each server's switch is in Settings › Bots.
   'pairedServerAsks.list',
   'pairedServerAsks.decide',
+  'pairedServerAsks.servers',
   // The worker's own host keeps it open and owns its countdown; older phones still report typing and viewing.
   'orchestration.workerTerminalUserInput',
   'orchestration.workerChatTouch',
@@ -285,32 +288,7 @@ export const EXECUTION_HOST_METHODS = [
   'session.tabs.unsubscribe',
   'session.tabs.unsubscribeAll',
   ...MOBILE_AGENT_SESSION_RPC_METHODS,
-  'terminal.ackOutput',
-  'terminal.adoptOrphans',
-  'terminal.agentStatus',
-  'terminal.clearBuffer',
-  'terminal.close',
-  'terminal.closeAll',
-  'terminal.closeTab',
-  'terminal.codeBlockRunStarted',
-  'terminal.create',
-  'terminal.createAgentSession',
-  'terminal.ensureAgentSession',
-  'terminal.focus',
-  'terminal.inspectProcess',
-  'terminal.isRunningAgent',
-  'terminal.list',
-  'terminal.multiplex',
-  'terminal.openInputSession',
-  'terminal.read',
-  'terminal.rename',
-  'terminal.runCodeBlock',
-  'terminal.send',
-  'terminal.setDisplayMode',
-  'terminal.subscribe',
-  'terminal.unsubscribe',
-  'terminal.updateViewport',
-  'terminal.wait',
+  ...MOBILE_TERMINAL_RPC_METHODS,
   'worktree.activate',
   'worktree.create',
   'worktree.forceDeleteBranch',
