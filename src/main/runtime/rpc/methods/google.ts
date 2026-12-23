@@ -140,6 +140,10 @@ export const GOOGLE_METHODS = [
       refuseFromBot(botToken, ctx)
       const connect = await google()
       if (setup) {
+        await googleSetupRuns().load(setup.botId)
+        if (!ctx.runtime.bots.list().some((bot) => bot.id === setup.botId)) {
+          throw new InvalidArgumentError('No such bot.')
+        }
         const run = googleSetupRuns().get(setup.botId)
         if (run?.id !== setup.runId || run.state === 'cancelled' || run.state === 'done') {
           throw new InvalidArgumentError('This Google setup changed. Use the latest card in Home.')

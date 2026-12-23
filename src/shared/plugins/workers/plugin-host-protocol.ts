@@ -1,10 +1,8 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
-import {
-  PLUGIN_COMMAND_LIMIT,
-  PLUGIN_EVENT_NAMES,
-  pluginCommandIdSchema
-} from '../manifest/plugin-manifest'
+import { PLUGIN_COMMAND_LIMIT } from '../contributions/plugin-command-contribution'
+import { PLUGIN_EVENT_NAMES } from '../contributions/plugin-event-contribution'
+import { pluginCommandIdSchema } from '../manifest/plugin-manifest-fields'
 import { PLUGIN_CAPABILITY_KINDS } from '../capabilities/plugin-capabilities'
 import { pluginEvent, type PluginEvent } from '../frames/plugin-protocol'
 import { pluginIdSchema } from '../manifest/plugin-manifest-fields'

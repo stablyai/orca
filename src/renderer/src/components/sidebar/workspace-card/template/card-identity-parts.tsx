@@ -41,7 +41,12 @@ import {
 } from '../metadata/worktree-card-meta-items'
 import { WorktreeHostContextBadge } from '../host/WorktreeHostContextBadge'
 import { WorktreeTitleInlineRename } from '../identity/WorktreeTitleInlineRename'
-import { useWorktreeCardRolledUpUnread } from '../surface/worktree-card-title-status'
+import {
+  useWorktreeCardRolledUpUnread,
+  useWorktreeCardTitleStatus
+} from '../surface/worktree-card-title-status'
+import { WorktreeCardLineAgent } from '../surface/WorktreeCardLineAgent'
+import { WorktreeCardLineEnd, worktreeLineMark } from '../surface/WorktreeCardLineEnd'
 import { WorktreeCardTitleStatus } from '../surface/worktree-card-title-status-row'
 import { ReviewIcon } from '@/components/github/review-status-icon'
 import { getReviewStatusLabel, STALE_REVIEW_SHIMMER } from '../review/worktree-review-presentation'
@@ -76,13 +81,19 @@ function CardTitle({
   const isWindowMarker = Boolean(card.windowMarkerOwnerKey || card.windowMarkerLabel)
   // Bold and the unread dot are one signal: any unread the card speaks for, its own or a hidden one.
   const rolledUpUnread = useWorktreeCardRolledUpUnread()
+  const unread = !isWindowMarker && (card.showUnreadEmphasis || rolledUpUnread)
+  const quietLine = worktreeLineMark(useWorktreeCardTitleStatus()) === null && card.compactLine
   return (
     <WorktreeTitleInlineRename
       displayName={card.visibleCardTitle}
+      renameFrom={card.lineTask ? card.worktree.displayName : undefined}
       disabled={card.isDeleting || affiliateListMode}
-      showUnreadEmphasis={!isWindowMarker && (card.showUnreadEmphasis || rolledUpUnread)}
+      showUnreadEmphasis={unread}
       dimReadTitle={!isWindowMarker && props.dimWhenRead === true && !card.isActiveSurface}
-      className="text-[13px] leading-5"
+      className={cn(
+        card.compactLine ? 'text-xs leading-5' : 'text-[13px] leading-5',
+        quietLine && !unread && !card.isActiveSurface && 'text-muted-foreground'
+      )}
       editingClassName="flex-1"
       titleWrapper={props.tooltip === false ? withoutTitleTooltip : undefined}
       onEditingChange={affiliateListMode ? undefined : card.setTitleRenaming}
@@ -93,6 +104,16 @@ function CardTitle({
       }
     />
   )
+}
+
+function CardLineAgent({ card }: { card: Card }): React.JSX.Element | null {
+  const status = useWorktreeCardTitleStatus()
+  return status ? <WorktreeCardLineAgent card={card} status={status} /> : null
+}
+
+function CardLineEnd({ card }: { card: Card }): React.JSX.Element | null {
+  const status = useWorktreeCardTitleStatus()
+  return status ? <WorktreeCardLineEnd card={card} status={status} /> : null
 }
 
 function sshControl(props: Readonly<Record<string, unknown>>, card: Card): React.ReactNode {
@@ -266,7 +287,10 @@ export const CARD_IDENTITY_PARTS = {
         )}
     </>
   )),
-  TitleStatus: part([], () => <WorktreeCardTitleStatus />),
+  LineAgent: part([], (_props, _children, card) => <CardLineAgent card={card} />),
+  TitleStatus: part([], (_props, _children, card) =>
+    card.compactLine ? <CardLineEnd card={card} /> : <WorktreeCardTitleStatus />
+  ),
   TitlePrSlot: part(['hasHoverDetails', 'flushEnd'], (props, _children, card) => (
     <CardTitlePrSlot
       card={card}

@@ -3,11 +3,10 @@
 // Nothing a bot sends can hand itself the clicks back: only an owner answer leaves Guide me here.
 import type { BotHomeOf } from '../../shared/bots/bot-home-of'
 import { randomUUID } from 'node:crypto'
-import { mkdirSync, readFileSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import { z } from 'zod'
 import {
-  GoogleSetupRunSchema,
+  googleSetupAwaitsKey,
   type GoogleSetupCard,
   type GoogleSetupRunMode,
   type GoogleSetupRun,
@@ -15,9 +14,9 @@ import {
   type GoogleSetupStepStatus
 } from '../../shared/google/google-setup-run'
 import type { GoogleServiceChoice } from '../../shared/google/google-scopes'
-import { reserveGoogleSetupCards, confirmGoogleSetupCard } from './google-setup-card-delivery'
+import { reserveGoogleSetupCards, confirmGoogleSetupCards } from './google-setup-card-delivery'
 import type { GoogleSetupCardRef } from '../../shared/google/google-setup-card'
-import { writeFileAtomically } from '../filesystem/atomic-file-publication'
+import { GoogleSetupRunFile } from './google-setup-run-file'
 import { getDataFile } from '../persistence/loading-store/user-data-path'
 import {
   botClicks,
@@ -32,13 +31,8 @@ import {
   type GoogleSetupActor
 } from './google-setup-rules'
 import { revivedGoogleSetupRun } from './google-setup-revive'
-import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 
 export { GoogleSetupError, GoogleSetupOwnerCardError, isPersonOwnedStep, type GoogleSetupActor }
-
-const FileSchema = lazyZodSchema(() =>
-  z.object({ runs: z.record(z.string(), GoogleSetupRunSchema).default({}) })
-)
 
 export type GoogleSetupChange =
   | {
@@ -75,33 +69,50 @@ export type GoogleSetupChange =
   | { action: 'cancel'; runId?: string }
 
 export class GoogleSetupRuns {
-  private runs: Record<string, GoogleSetupRun> | null = null
+  private readonly file = new GoogleSetupRunFile(
+    () => this.path(),
+    () => readFileSync(this.path(), 'utf-8'),
+    (run) => this.listeners.forEach((listener) => listener(run)),
+    () => this.now()
+  )
   private readonly listeners = new Set<(run: GoogleSetupRun) => void>()
   private readonly forgetListeners = new Set<(botId: string) => void>()
 
   constructor(
     private readonly path: () => string = () =>
       join(dirname(getDataFile()), 'orca-google-setup-runs.json'),
-    private readonly now: () => number = Date.now
+    private readonly now: () => number = () => Date.now()
   ) {}
 
-  /** Drops a deleted bot's run. */
-  forget(botId: string): void {
-    const runs = this.all()
-    if (!(botId in runs)) {
-      return
+  readonly isLoaded = this.file.isLoaded.bind(this.file)
+  readonly load = this.file.load.bind(this.file)
+  readonly tryLoad = this.file.tryLoad.bind(this.file)
+  readonly list = this.file.list.bind(this.file)
+  readonly listActive = this.file.listActive.bind(this.file)
+  readonly requireSaved = this.file.requireSaved.bind(this.file)
+  readonly trackDelivery = this.file.trackDelivery.bind(this.file)
+  readonly settled = this.file.settled.bind(this.file)
+
+  async forget(botId: string): Promise<void> {
+    try {
+      await this.file.forget(botId)
+    } finally {
+      this.forgetListeners.forEach((listener) => listener(botId))
     }
-    const { [botId]: _gone, ...rest } = runs
-    this.storeRuns(rest)
-    this.forgetListeners.forEach((listener) => listener(botId))
   }
 
-  get(botId: string): GoogleSetupRun | null {
-    return this.all()[botId] ?? null
+  get(botId: string, view?: 'saved'): GoogleSetupRun | null {
+    const current = this.file.all()[botId]
+    return (view && current ? this.file.all(view)[botId] : current) ?? null
   }
 
-  list(): GoogleSetupRun[] {
-    return Object.values(this.all())
+  async withSavedKeyRun<T>(botId: string, action: (run: GoogleSetupRun | null) => T): Promise<T> {
+    // Another decision can start while a write lands. Recheck without yielding before import.
+    do {
+      await this.load(botId).catch(() => undefined)
+    } while (this.file.hasDecision(botId))
+    const run = this.get(botId, 'saved')
+    return action(run && googleSetupAwaitsKey(run) ? run : null)
   }
 
   stampCards(botId: string, chat: string, refs: GoogleSetupCardRef[]): GoogleSetupCardRef[] {
@@ -110,24 +121,22 @@ export class GoogleSetupRuns {
       return []
     }
     const { next, cards } = reserveGoogleSetupCards(run, chat, refs)
-    this.save(next)
+    if (next !== run) {
+      this.file.save({ ...this.file.all(), [botId]: next })
+    }
     return cards
   }
 
-  rememberCardChat(ref: GoogleSetupCardRef, chat: string): void {
-    const run = this.get(ref.botId)
-    const delivered = run?.id === ref.runId && confirmGoogleSetupCard(run, chat, ref)
-    if (!delivered) {
+  rememberCardChats(refs: readonly GoogleSetupCardRef[], chat: string): void {
+    const botId = refs[0]?.botId
+    const run = botId && this.get(botId)
+    if (!run) {
       return
     }
-    // The journal commit survives a failed receipt write.
-    this.runs = { ...this.all(), [ref.botId]: delivered }
-    try {
-      this.storeRuns(this.runs)
-    } finally {
-      if (ref.copy) {
-        this.notify(delivered)
-      }
+    const next = confirmGoogleSetupCards(run, chat, refs)
+    if (next) {
+      const notify = next.revision !== run.revision ? botId : undefined
+      this.file.save({ ...this.file.all(), [botId]: next }, { notify })
     }
   }
 
@@ -139,10 +148,17 @@ export class GoogleSetupRuns {
     }
   }
 
-  /** Called after every change, with the run as saved. */
-  onChange(listener: (run: GoogleSetupRun) => void): () => void {
+  /** Called after every change, with the run as saved. When `replay` is `'on-load'`, also
+   *  replays saved runs once the store loads (including after a transient read failure). */
+  onChange(listener: (run: GoogleSetupRun) => void, replay?: 'on-load'): () => void {
     this.listeners.add(listener)
-    return () => this.listeners.delete(listener)
+    if (replay && !this.file.isLoaded()) {
+      this.file.initialListeners.add(listener)
+    }
+    return () => {
+      this.file.initialListeners.delete(listener)
+      this.listeners.delete(listener)
+    }
   }
 
   /** Called after a deleted bot's run is dropped. */
@@ -217,30 +233,9 @@ export class GoogleSetupRuns {
     return this.save(next)
   }
 
-  private all(): Record<string, GoogleSetupRun> {
-    if (!this.runs) {
-      try {
-        this.runs = FileSchema.parse(JSON.parse(readFileSync(this.path(), 'utf-8'))).runs
-      } catch {
-        this.runs = {}
-      }
-    }
-    return this.runs
-  }
-
-  private storeRuns(runs: Record<string, GoogleSetupRun>): void {
-    mkdirSync(dirname(this.path()), { recursive: true })
-    writeFileAtomically(this.path(), `${JSON.stringify({ runs })}\n`)
-    this.runs = runs
-  }
-
   private save(run: GoogleSetupRun): GoogleSetupRun {
-    this.storeRuns({ ...this.all(), [run.botId]: run })
-    return this.notify(run)
-  }
-
-  private notify(run: GoogleSetupRun): GoogleSetupRun {
-    this.listeners.forEach((listener) => listener(run))
+    const { botId } = run
+    this.file.save({ ...this.file.all(), [botId]: run }, { decision: botId, notify: botId })
     return run
   }
 }
@@ -338,4 +333,9 @@ let installed: GoogleSetupRuns | null = null
 export function googleSetupRuns(): GoogleSetupRuns {
   installed ??= new GoogleSetupRuns()
   return installed
+}
+
+/** Flushes any queued Google setup runs write during shutdown without initializing the store. */
+export function settleGoogleSetupRuns(): Promise<void> {
+  return installed ? installed.settled() : Promise.resolve()
 }

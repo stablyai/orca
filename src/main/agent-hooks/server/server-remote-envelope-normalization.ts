@@ -48,6 +48,8 @@ export type RemoteAgentStatusEnvelope = {
   providerPromptId?: unknown
   grokPromptBoundary?: unknown
   opensTurn?: unknown
+  continuesOwnerSession?: unknown
+  continuesFromSession?: unknown
   compactTrigger?: unknown
   toolUseId?: string
   claudeSettledRequests?: unknown
@@ -77,6 +79,8 @@ export type RemoteEnvelopeFields = {
   providerPromptId?: string
   grokPromptBoundary?: true
   opensTurn?: true
+  continuesOwnerSession?: true
+  continuesFromSession?: string
   /** The execution host's turn-end facts, validated. */
   hostTurnEnd: HostTurnEndFacts
   compactTrigger?: 'manual' | 'auto'
@@ -145,6 +149,8 @@ export function normalizeRemoteEnvelopeFields(envelope: {
   providerPromptId?: unknown
   grokPromptBoundary?: unknown
   opensTurn?: unknown
+  continuesOwnerSession?: unknown
+  continuesFromSession?: unknown
   turnEndedAt?: unknown
   turnEndDisposition?: unknown
   compactTrigger?: unknown
@@ -162,11 +168,29 @@ export function normalizeRemoteEnvelopeFields(envelope: {
   spooledAgeMs?: unknown
 }): RemoteEnvelopeFields {
   const source = isAgentHookSource(envelope.source) ? envelope.source : undefined
+  const hookEventName =
+    typeof envelope.hookEventName === 'string' && envelope.hookEventName.trim().length > 0
+      ? envelope.hookEventName.trim()
+      : undefined
+  const rawContinuesOwnerSession =
+    source === 'claude' &&
+    hookEventName === 'SessionStart' &&
+    envelope.continuesOwnerSession === true &&
+    envelope.isReplay !== true
+  const rawContinuesFromSession =
+    rawContinuesOwnerSession && typeof envelope.continuesFromSession === 'string'
+      ? envelope.continuesFromSession.trim()
+      : undefined
+  // Fail closed when a peer sends continuesFromSession with an invalid value instead of falling back.
+  const hasInvalidContinuesFromSession =
+    rawContinuesOwnerSession &&
+    envelope.continuesFromSession !== undefined &&
+    (!rawContinuesFromSession || rawContinuesFromSession.length > 256)
+  const continuesOwnerSession =
+    rawContinuesOwnerSession && !hasInvalidContinuesFromSession ? (true as const) : undefined
+  const continuesFromSession = continuesOwnerSession ? rawContinuesFromSession : undefined
   return {
-    hookEventName:
-      typeof envelope.hookEventName === 'string' && envelope.hookEventName.trim().length > 0
-        ? envelope.hookEventName.trim()
-        : undefined,
+    hookEventName,
     source,
     providerPromptId:
       source === 'claude'
@@ -180,6 +204,8 @@ export function normalizeRemoteEnvelopeFields(envelope: {
       source === 'claude' && envelope.opensTurn === true && envelope.isReplay !== true
         ? true
         : undefined,
+    continuesOwnerSession,
+    continuesFromSession,
     hostTurnEnd: {
       ...(isTurnEndedAt(envelope.turnEndedAt) ? { turnEndedAt: envelope.turnEndedAt } : {}),
       ...(isTurnEndDisposition(envelope.turnEndDisposition)
