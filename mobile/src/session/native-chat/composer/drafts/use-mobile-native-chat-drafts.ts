@@ -39,7 +39,10 @@ import {
   readMobileNativeChatDraftEditGeneration,
   setMobileNativeChatDraftText
 } from './mobile-native-chat-draft-store'
-import { readMobileNativeChatBoxQuestion } from './mobile-native-chat-draft-table'
+import {
+  readMobileNativeChatBoxQuestion,
+  shownMobileNativeChatDraft
+} from './mobile-native-chat-draft-table'
 import { loadMobileNativeChatDrafts } from './mobile-native-chat-draft-persistence'
 
 const NO_PENDING_MESSAGES: MobileNativeChatPendingMessage[] = []
@@ -196,8 +199,11 @@ export function useMobileNativeChatDrafts(args: {
       text: string,
       options?: { preserveConversationCommands?: boolean }
     ) => {
-      setMobileNativeChatDraftText(origin.draftDestination, (current) =>
-        appendReturnedDraftText(current, text, options)
+      setMobileNativeChatDraftText(
+        origin.draftDestination,
+        (current) => appendReturnedDraftText(current, text, options),
+        'set',
+        shownMobileNativeChatDraft(origin.draftKey, origin.draftQuestion)
       )
     },
     []

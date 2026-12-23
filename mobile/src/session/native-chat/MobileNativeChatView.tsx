@@ -209,9 +209,10 @@ export function MobileNativeChatView({
     [sendMessage, onClearSendError, sendWithPin]
   )
 
+  const dictating = Boolean(micActive || micStarting || micProcessing)
   const questionAnswer = useMobileBotQuestionAnswering(
     handleSend,
-    { scope: sendSurfaceId, agent, draftKey, inputRef, hasAttachments },
+    { scope: sendSurfaceId, agent, draftKey, inputRef, hasAttachments, dictating },
     !promptOwnsInput && !offlineQueue.composerHidden
   )
 

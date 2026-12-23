@@ -5,7 +5,10 @@ import {
   type MobileNativeChatDictationPreview,
   type MobileNativeChatTextDestination
 } from '../session/native-chat/composer/drafts/mobile-native-chat-draft-inputs'
-import { readMobileNativeChatBoxQuestion } from '../session/native-chat/composer/drafts/mobile-native-chat-draft-table'
+import {
+  mobileNativeChatDraftTakesWords,
+  readMobileNativeChatBoxQuestion
+} from '../session/native-chat/composer/drafts/mobile-native-chat-draft-table'
 import { editMobileNativeChatDraft } from '../session/native-chat/composer/drafts/mobile-native-chat-draft-store'
 
 type MobileDictationTarget =
@@ -63,6 +66,9 @@ export function useMobileDictationDestination({
       }
       const append = (current: string) => insertDictationText(current, text, null).text
       const captured = targetRef.current?.field === 'chat' ? targetRef.current : null
+      if (captured?.scope && !mobileNativeChatDraftTakesWords(captured.scope, captured.question)) {
+        return false
+      }
       if (
         captured?.scope &&
         (captured.scope !== chatComposerScopeKey ||
