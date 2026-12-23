@@ -100,7 +100,7 @@ export function createOpenFileMutations(
       }
       return captured
     },
-    setActiveFile: (fileId, targetWorktreeId) => {
+    setActiveFile: (fileId, targetWorktreeId, opts) => {
       // The id index is shared with tab rendering, so activation never walks every open file.
       const file = openFileIndex(get().openFiles).get(fileId)
       if (!file) {
@@ -133,7 +133,7 @@ export function createOpenFileMutations(
         state.findTabForEntityInGroup?.(worktreeId, groupId, fileId, 'diff') ??
         state.findTabForEntityInGroup?.(worktreeId, groupId, fileId, 'conflict-review')
       if (item) {
-        state.activateTab?.(item.id, { worktreeId })
+        state.activateTab?.(item.id, { ...opts, worktreeId })
       }
     },
 
