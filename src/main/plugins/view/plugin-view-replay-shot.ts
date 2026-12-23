@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import type { WebContents } from 'electron'
 import type { z } from 'zod'
 import { PluginCliError } from '../../../shared/plugins/approval/plugin-cli-approval'
@@ -47,6 +48,7 @@ export async function shootPluginReplay(
     })
   }
   const { contents } = deps
+  const captureId = randomUUID()
   return withPaintingWhileHidden([contents], async () => {
     try {
       const reply = await requestPluginViewFromRenderer(
@@ -57,6 +59,7 @@ export async function shootPluginReplay(
             tree: parsed.tree,
             ...(params.width === undefined ? {} : { width: params.width }),
             ...(params.colorScheme === undefined ? {} : { colorScheme: params.colorScheme }),
+            captureId,
             timeoutMs: DRAW_TIMEOUT_MS
           }
         },
@@ -89,9 +92,11 @@ export async function shootPluginReplay(
         scenario: params.scenario
       }
     } finally {
-      await requestPluginViewFromRenderer(contents, { kind: 'end-capture' }, END_TIMEOUT_MS).catch(
-        () => null
-      )
+      await requestPluginViewFromRenderer(
+        contents,
+        { kind: 'end-capture', captureId },
+        END_TIMEOUT_MS
+      ).catch(() => null)
     }
   })
 }

@@ -92,6 +92,7 @@ export type PluginViewReplay = {
   /** CSS pixels; absent takes the right sidebar's current width. */
   width?: number
   colorScheme?: PluginViewColorScheme
+  captureId: string
   timeoutMs: number
 }
 

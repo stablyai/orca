@@ -81,7 +81,11 @@ export async function replayPluginPanel(
   }
   const wantDark = replay.colorScheme === undefined ? null : replay.colorScheme === 'dark'
   // panelWidth null: the person's right sidebar keeps its own width.
-  usePluginViewCaptureStore.getState().begin({ panelWidth: null, dark: wantDark })
+  usePluginViewCaptureStore.getState().begin({
+    owner: replay.captureId,
+    panelWidth: null,
+    dark: wantDark
+  })
   const width = Math.min(replay.width ?? currentPanelWidth(), window.innerWidth)
   replays += 1
   usePluginShotReplayStore.getState().show({ tree: parsed.tree, width, id: replays })
