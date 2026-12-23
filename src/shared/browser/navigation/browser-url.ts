@@ -8,6 +8,7 @@ import {
 } from './http-default-local-host'
 import {
   classifySchemeLessDomainPortAddress,
+  isTypedNumberPair,
   isValidDnsName,
   normalizeCertificateHostname
 } from './scheme-less-host-port'
@@ -218,6 +219,7 @@ export function looksLikeSearchQuery(input: string): boolean {
     input.includes(' ') ||
     SHORT_DOTTED_NUMBER_PATTERN.test(input) ||
     NUMERIC_FRACTION_PATTERN.test(input) ||
+    isTypedNumberPair(input) ||
     (!LOOKS_LIKE_URL_PATTERN.test(input) &&
       !SINGLE_LABEL_HOST_URL_PATTERN.test(input) &&
       !input.includes('.') &&
