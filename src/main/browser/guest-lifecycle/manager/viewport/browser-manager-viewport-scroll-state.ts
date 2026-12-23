@@ -1,5 +1,5 @@
 import { webContents } from 'electron'
-import { readSettingsEpoch, type ViewportAttempt } from '../../../cdp/debugger/guest-cdp-metrics'
+import * as cdp from '../../../cdp/debugger/guest-cdp-metrics'
 import { BROWSER_AGENT_VIEWPORT_CHANNEL } from '../../../../../shared/browser/automation/browser-agent-activity-contract'
 import type {
   BrowserViewportOverride,
@@ -20,8 +20,8 @@ export type ApplyViewportOptions = {
   keepUserAgent?: boolean
   metrics?: 'only' | 'preserve'
   restoreEpoch?: number
-  attempt?: ViewportAttempt
-  rollback?: ViewportAttempt
+  attempt?: cdp.ViewportAttempt
+  rollback?: cdp.ViewportAttempt
   /** Transient sizes leave the held preset's mobile identity unchanged. */
   identityPreset?: BrowserViewportOverride | null
 }
@@ -45,6 +45,7 @@ export type HeldAgentViewport = {
 }
 
 export abstract class BrowserManagerViewportScrollState {
+  protected readonly viewerSize = new WeakMap<Electron.WebContents, { epoch?: number }>()
   protected readonly rendererWebContentsIdByTabId = new Map<string, number>()
   // Panning follows requested metrics; identity follows applied metrics, both fenced to one guest.
   protected readonly viewportPresetByTabId = new Map<string, ViewportPresetState>()
@@ -174,12 +175,13 @@ export abstract class BrowserManagerViewportScrollState {
       : undefined
   }
 
-  protected recordDetachedViewport(tab: string, guest: number): void {
-    this.recordAppliedViewportOverride(tab, guest, null)
-    const preset = this.presetForRestore(tab, guest)
+  protected recordDetachedViewport(tab: string, guest: Electron.WebContents): void {
+    this.viewerSize.set(guest, { epoch: cdp.readGuestDeviceMetricsEpoch(guest) })
+    this.recordAppliedViewportOverride(tab, guest.id, null)
+    const preset = this.presetForRestore(tab, guest.id)
     if (preset) {
       preset.deferred = true
-      preset.detachedAt = readSettingsEpoch()
+      preset.detachedAt = cdp.readSettingsEpoch()
     }
   }
 

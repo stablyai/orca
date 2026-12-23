@@ -23,8 +23,6 @@ import type { ApplyViewportOptions } from './browser-manager-viewport-scroll-sta
 const SCREENCAST_HOST_VIEWPORT_READY_TIMEOUT_MS = 250
 
 export abstract class BrowserManagerViewport extends BrowserManagerAgentViewport {
-  private readonly viewerSize = new WeakMap<Electron.WebContents, { epoch?: number }>()
-
   /** Sizes a webview's hosting box to an active screencast viewport so wider clients aren't cropped; null restores desktop sizing. */
   async setScreencastViewportInPane(
     browserPageId: string,
@@ -46,7 +44,7 @@ export abstract class BrowserManagerViewport extends BrowserManagerAgentViewport
         }
       }
       if (guest) {
-        // A second release from an unsized observer shares the first release's cutoff.
+        // Releases share the first cutoff until a detach clears the metrics.
         const epoch = ((gen ?? {}).epoch ??= cdp.readGuestDeviceMetricsEpoch(guest))
         let latest = epoch
         const onMetricsApplied = (value: number): void => {
@@ -56,7 +54,6 @@ export abstract class BrowserManagerViewport extends BrowserManagerAgentViewport
           this.enqueueViewportOp(browserPageId, async () => {
             const current = (): boolean => this.viewerSize.get(guest) === gen
             const preset = current() && this.presetForRestore(browserPageId, guestWebContentsId)
-            // A redundant release must not displace a pending restore.
             const owed = preset && (options?.restorePreset || preset.deferred)
             if (!owed || !ready() || (latest !== epoch && preset.detachedAt === undefined)) {
               return true
