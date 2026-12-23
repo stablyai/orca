@@ -1,6 +1,10 @@
 import '../../db/contract-constants'
 import { ORCHESTRATION_DELIVERY_BATCH_LIMIT } from '../../db/messages/mailbox-routing-page'
-import { selectUndeliveredUnreadMessageIds } from '../../db/messages/undelivered-inbox-query'
+import {
+  selectUndeliveredMailOwnership,
+  selectUndeliveredUnreadMessageIds,
+  type MailOwnershipRow
+} from '../../db/messages/undelivered-inbox-query'
 import '../../db/dispatch-row-writer'
 import '../../db/attempt-outcome-projection'
 import type { MessageRow, MessageType } from '../../db/orchestration-records'
@@ -98,7 +102,7 @@ export function selectOrchestrationPointerMessageIds(
 }
 
 export function selectOrchestrationPointerBatch(
-  input: PointerSelection & { pastSequence?: number }
+  input: PointerSelection
 ): OrchestrationPointerBatch {
   if (hasUnfilteredOrchestrationWaiter(input.waiters)) {
     return { messages: [], heldDeliveryId: undefined }
@@ -108,11 +112,27 @@ export function selectOrchestrationPointerBatch(
     messages: input.db.getUndeliveredUnreadMessages(input.mailboxHandle, input.types, {
       ...pointerExclusions(input, held?.messageIds),
       newestFirst: input.newestFirst,
-      pastSequence: input.pastSequence,
       limit: ORCHESTRATION_DELIVERY_BATCH_LIMIT
     }),
     heldDeliveryId: held?.id
   }
+}
+
+/** A pointer batch without bodies, for a session owner to decide what it takes; `pastSequence`
+ *  continues after the previous page. */
+export function selectOrchestrationPointerOwnership(
+  input: PointerSelection & { pastSequence?: number }
+): MailOwnershipRow[] {
+  if (hasUnfilteredOrchestrationWaiter(input.waiters)) {
+    return []
+  }
+  const held = input.db.getOutstandingMailboxDelivery?.(input.mailboxHandle)
+  return selectUndeliveredMailOwnership(input.db, input.mailboxHandle, input.types, {
+    ...pointerExclusions(input, held?.messageIds),
+    newestFirst: input.newestFirst,
+    pastSequence: input.pastSequence,
+    limit: ORCHESTRATION_DELIVERY_BATCH_LIMIT
+  })
 }
 
 export function shouldReleaseOrchestrationPointer(
