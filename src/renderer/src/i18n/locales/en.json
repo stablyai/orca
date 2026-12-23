@@ -2576,8 +2576,8 @@
       "useExample": "Use this example",
       "description": "Run in the shared folder when creating a workspace. Local scripts stay here. Your team shares `orca.yaml`.",
       "invalidSetup": "The file is present, but Orca could not find a valid setup script.",
-      "supportedKeys": "Define only the supported keys: `scripts` and `setup`.",
-      "supportedArchiveKeys": "Define only the supported keys: `scripts`, `setup`, and `archive`.",
+      "supportedKeys": "Supported top-level keys include {{keys}}. Put `setup` under `scripts`.",
+      "supportedArchiveKeys": "Supported top-level keys include {{keys}}. Put `setup` and `archive` under `scripts`.",
       "invalidArchive": "The file is present, but Orca could not find a valid setup or archive script."
     },
     "uninstall": {
@@ -11711,7 +11711,7 @@
           "175daba180": "Example",
           "623e0c9f31": "`orca.yaml` could not be parsed",
           "07ba35bc68": "Check the indentation under `scripts:`. Hook keys should use two spaces, and command lines should use four.",
-          "787ca433ef": "Define only the supported keys: `scripts`, `setup`, `archive`, and `issueCommand`.",
+          "787ca433ef": "Supported top-level keys include {{keys}}. Put `setup` and `archive` under `scripts`.",
           "ecc73d9125": "Compare your file against the working template below and copy that shape if needed.",
           "0cc712b823": "The core configuration file exists in the repo root, but Orca could not parse the supported hook definitions yet.",
           "aba825233f": "The file contains configuration keys that this version of Orca does not recognize. You may need to update Orca, or check the file for typos.",

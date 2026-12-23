@@ -1626,8 +1626,8 @@
       "useExample": "Utiliser cet exemple",
       "description": "S’exécute dans le dossier partagé à la création d’un espace de travail. Les scripts locaux restent ici. Votre équipe partage `orca.yaml`.",
       "invalidSetup": "Le fichier est présent, mais Orca n'a pas trouvé de script de setup valide.",
-      "supportedKeys": "Définissez uniquement les clés prises en charge : `scripts` et `setup`.",
-      "supportedArchiveKeys": "Ne définissez que les clés prises en charge : `scripts`, `setup` et `archive`.",
+      "supportedKeys": "Les clés de premier niveau prises en charge incluent {{keys}}. Placez `setup` sous `scripts`.",
+      "supportedArchiveKeys": "Les clés de premier niveau prises en charge incluent {{keys}}. Placez `setup` et `archive` sous `scripts`.",
       "invalidArchive": "Le fichier est présent, mais Orca n'a trouvé aucun script de configuration ou d'archivage valide."
     },
     "uninstall": {
@@ -11432,7 +11432,7 @@
           "175daba180": "Exemple",
           "623e0c9f31": "`orca.yaml` n'a pas pu être analysé",
           "07ba35bc68": "Vérifiez l'indentation sous `scripts:`. Les clés de hook doivent être indentées de deux espaces, et les lignes de commande de quatre.",
-          "787ca433ef": "Définissez uniquement les clés prises en charge : `scripts`, `setup`, `archive` et `issueCommand`.",
+          "787ca433ef": "Les clés de premier niveau prises en charge incluent {{keys}}. Placez `setup` et `archive` sous `scripts`.",
           "ecc73d9125": "Comparez votre fichier au modèle fonctionnel ci-dessous et recopiez cette structure si besoin.",
           "0cc712b823": "Le fichier de configuration principal existe à la racine du dépôt, mais Orca n'a pas encore pu analyser les définitions de hooks prises en charge.",
           "aba825233f": "Le fichier contient des clés de configuration que cette version d'Orca ne reconnaît pas. Vous devrez peut-être mettre à jour Orca, ou vérifier le fichier pour écarter une faute de frappe.",
