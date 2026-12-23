@@ -104,7 +104,10 @@ it.each([
   expect(existsSync(join(home, 'auth.json'))).toBe(true)
 })
 
-it('refuses a confirmed removal after the row was relabelled to another workspace of the same email', async () => {
+it.each([
+  ['after the row was relabelled to another workspace of the same email', 'acct-a'],
+  ['that names no workspace, so cannot tell the logins of one email apart', null]
+])('refuses a confirmed removal %s', async (_case, expectedWorkspace) => {
   const home = createManagedAuth(
     testState.userDataDir,
     'account-a',
@@ -112,9 +115,9 @@ it('refuses a confirmed removal after the row was relabelled to another workspac
   )
   const { service, ids } = await accountServiceFor(home, 'acct-b')
 
-  await expect(service.removeAccount('account-a', 'a@example.test', 'acct-a')).rejects.toThrow(
-    'Nothing was removed'
-  )
+  await expect(
+    service.removeAccount('account-a', 'a@example.test', expectedWorkspace)
+  ).rejects.toThrow('Nothing was removed')
 
   expect(ids()).toEqual(['account-a'])
   expect(existsSync(join(home, 'auth.json'))).toBe(true)
