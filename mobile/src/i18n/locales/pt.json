@@ -1022,7 +1022,6 @@
       "metaResets": "Redefinição: {{time}}",
       "metaLimitedAccount": "{{account}} · {{time}}",
       "autoContinue": "Continuar automaticamente",
-      "autoContinueAt": "Continuar automaticamente: {{time}}",
       "autoContinueFailed": "Não foi possível alterar a opção de continuar automaticamente. Tente novamente.",
       "providerAccounts": "Conta do {{agent}}",
       "providerAccountsNote": "Altera a conta de todos os chats com {{agent}} neste computador.",
