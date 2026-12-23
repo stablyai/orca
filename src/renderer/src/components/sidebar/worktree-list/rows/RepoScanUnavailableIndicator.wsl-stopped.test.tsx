@@ -8,6 +8,8 @@ import { getDefaultSettings } from '../../../../../../shared/orca-profiles/const
 import type { PublicKnownRuntimeEnvironment } from '../../../../../../shared/remote-runtime/host-catalog/runtime-environments'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import { RepoScanUnavailableIndicator } from './RepoScanUnavailableIndicator'
+// The indicator loads this lazily; a cold load can outlast findByRole's one second.
+import './RepoWslDistroStoppedIndicator'
 
 const start = vi.hoisted(() => vi.fn(async (_environmentId: string) => true))
 vi.mock('@/runtime/hosts/wsl/wsl-host-user-start', () => ({
