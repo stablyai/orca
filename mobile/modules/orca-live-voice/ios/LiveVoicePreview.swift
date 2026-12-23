@@ -52,6 +52,7 @@ final class VoicePreview: UIView, AVCaptureVideoDataOutputSampleBufferDelegate {
   private var position = AVCaptureDevice.Position.back
   private var canSnap = false
   private var taking = false
+  private var closing = false
   private var keepClear: CGFloat = 0
   private var origin: CGPoint?
   // Written on the main queue, consumed once on the sample queue.
@@ -86,7 +87,7 @@ final class VoicePreview: UIView, AVCaptureVideoDataOutputSampleBufferDelegate {
     flip.addAction(UIAction { [weak self] _ in self?.flipCamera() }, for: .touchUpInside)
     close.setImage(UIImage(systemName: "xmark"), for: .normal)
     close.accessibilityLabel = labels.close
-    close.addAction(UIAction { [weak self] _ in self?.finish(nil) }, for: .touchUpInside)
+    close.addAction(UIAction { [weak self] _ in self?.dismiss() }, for: .touchUpInside)
     var configuration = UIButton.Configuration.filled()
     configuration.title = labels.snap
     configuration.buttonSize = .small
@@ -201,11 +202,24 @@ final class VoicePreview: UIView, AVCaptureVideoDataOutputSampleBufferDelegate {
     guard wanted else { return }
     let jpeg = voiceStill(sampleBuffer)
     DispatchQueue.main.async {
-      guard self.taking else { return }
-      self.taking = false
-      if let jpeg, let seq = self.onSnap?() { self.snap = (seq, jpeg) }
-      self.update()
+      self.took(jpeg)
     }
+  }
+
+  private func took(_ jpeg: String?) {
+    guard taking else { return }
+    taking = false
+    if let jpeg, let seq = onSnap?() { snap = (seq, jpeg) }
+    update()
+    if closing { finish(nil) }
+  }
+
+  // A shot still being taken goes out before the preview closes.
+  private func dismiss() {
+    guard taking else { return finish(nil) }
+    closing = true
+    isHidden = true
+    DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in self?.finish(nil) }
   }
 
   @objc private func failed(_ note: Notification) {
