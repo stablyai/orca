@@ -82,10 +82,10 @@ export const PLUGIN_AGENT_HISTORY_API = {
   }),
   'agent.checkSessionDeletions': spec({
     summary:
-      'Checks 1–200 local keys from `agent.listSessions` against native chat deletions. Returns only matching keys in input order. Like Session History, this matches by agent and provider session ID and cannot distinguish copies across accounts or WSL distributions. Use it to clean up bookmarks only. Keep unmatched keys and retry later on `unavailable`. Closing tabs and deleting transcript files do not count.',
+      'Checks 1–200 plugin-supplied local agent and session IDs against native chat deletions, including IDs outside the recent list. Returns only matching keys in input order. Like Session History, this matches by agent and provider session ID and cannot distinguish copies across accounts or WSL distributions. Use it to clean up bookmarks only. Keep unmatched keys and retry later on `unavailable`. Closing tabs and deleting transcript files do not count.',
     since: 11,
     scope: 'any-workspace',
-    capability: 'history:read',
+    capability: 'history:check-deletions',
     mutation: false,
     surfaces: WORKER_ONLY,
     params: lazyZodSchema(() =>

@@ -26,21 +26,29 @@ it('confirms only saved references belonging to a deleted chat on this host and 
     }
   })
   const row = { hostId: 'local', agent: 'codex', sessionId: 'thread-b' }
-  const check = (sessions: (typeof row)[]) =>
+  const check = (sessions: (typeof row)[], grant: 'history:read' | 'history:check-deletions') =>
     executePluginHostCall({
       pluginId: 'test.bookmarks',
       surface: 'worker',
-      grantedCapabilities: ['history:read'],
+      grantedCapabilities: [grant],
       method: 'agent.checkSessionDeletions',
       params: { sessions },
       services
     })
 
-  expect(await check([row, { ...row, agent: 'claude' }, { ...row, sessionId: 'chat-1' }])).toEqual({
+  expect(await check([row], 'history:read')).toMatchObject({ ok: false, code: 'capability_denied' })
+  expect(
+    await check(
+      [row, { ...row, agent: 'claude' }, { ...row, sessionId: 'chat-1' }],
+      'history:check-deletions'
+    )
+  ).toEqual({
     ok: true,
     value: { deleted: [row] }
   })
-  expect(await check([{ ...row, hostId: 'runtime:other' }])).toMatchObject({
+  expect(
+    await check([{ ...row, hostId: 'runtime:other' }], 'history:check-deletions')
+  ).toMatchObject({
     ok: false,
     code: 'invalid_params'
   })

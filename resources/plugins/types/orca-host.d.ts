@@ -280,7 +280,7 @@ declare module 'orca/host' {
       result: { sessions: { sessionId: string; agent: string; title: string; workspaceId: string | null; hostId: string; branch: string | null; createdAt: number | null; updatedAt: number; messageCount: number; totalTokens: number; running: boolean }[]; truncated: boolean }
       surfaces: "worker"
     }
-    /** Checks 1–200 local keys from `agent.listSessions` against native chat deletions. Returns only matching keys in input order. Like Session History, this matches by agent and provider session ID and cannot distinguish copies across accounts or WSL distributions. Use it to clean up bookmarks only. Keep unmatched keys and retry later on `unavailable`. Closing tabs and deleting transcript files do not count. Since host API 1.11. */
+    /** Checks 1–200 plugin-supplied local agent and session IDs against native chat deletions, including IDs outside the recent list. Returns only matching keys in input order. Like Session History, this matches by agent and provider session ID and cannot distinguish copies across accounts or WSL distributions. Use it to clean up bookmarks only. Keep unmatched keys and retry later on `unavailable`. Closing tabs and deleting transcript files do not count. Since host API 1.11. */
     "agent.checkSessionDeletions": {
       params: { sessions: { hostId: "local"; agent: string; sessionId: string }[] }
       result: { deleted: { hostId: "local"; agent: string; sessionId: string }[] }

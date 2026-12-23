@@ -96,6 +96,11 @@ export function pluginCapabilityDescription(
         'auto.components.settings.PluginConsentDialog.capability.historyRead',
         PLUGIN_CAPABILITY_DESCRIPTIONS['history:read']
       )
+    case 'history:check-deletions':
+      return t(
+        'auto.components.settings.PluginConsentDialog.capability.historyCheckDeletions',
+        PLUGIN_CAPABILITY_DESCRIPTIONS['history:check-deletions']
+      )
     default:
       return fallback
   }
