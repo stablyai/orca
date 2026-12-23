@@ -4,6 +4,10 @@ import {
 } from '../../../../../shared/browser/navigation/browser-url'
 import type { OpenWorkspaceBrowserTabRequest } from '@/lib/browser/workspace/workspace-browser-tab-open'
 import { withTimeout } from '../../../../../shared/concurrency/promise-timeout-fallback'
+import {
+  getPreparedQuickOpenFiles,
+  lowerQuickOpenText
+} from '../../../../../shared/quick-open/quick-open-path-search'
 import { joinPath } from '@/lib/path'
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
 import { runtimePathsExist } from '@/runtime/files/metadata/runtime-path-existence-batch'
@@ -56,9 +60,18 @@ export async function unlistedLocalDomainFile(
   fileList: RuntimeFileListState,
   getContext: () => TabEntryFileContext
 ): Promise<ExistingFileMatch | null> {
-  // Never forward URL parameters or fragments to the workspace file host.
+  const incomplete =
+    fileList.loadError || fileList.loading || fileList.truncated || fileList.querySkipped
+  // A history suggestion can outrank a literal file. Never probe URL parameters on the file host.
   if (/[?#]/.test(query)) {
-    throw new TabEntrySelectionRequired()
+    if (incomplete) {
+      throw new TabEntrySelectionRequired()
+    }
+    const path = lowerQuickOpenText(query.trim().replaceAll('\\', '/'))
+    const exact = getPreparedQuickOpenFiles(fileList.files).find((file) => file.lowerPath === path)
+    return exact
+      ? { kind: 'existing-file', matchKind: 'exact-path', relativePath: exact.path }
+      : null
   }
   if (query.trimEnd().endsWith('/')) {
     return null
@@ -93,7 +106,7 @@ export async function unlistedLocalDomainFile(
     return { kind: 'existing-file', matchKind: 'exact-path', relativePath }
   }
   // A literal miss cannot rule out a case- or Unicode-normalized match in an incomplete index.
-  if (fileList.loadError || fileList.loading || fileList.truncated || fileList.querySkipped) {
+  if (incomplete) {
     throw new TabEntrySelectionRequired()
   }
   return null
