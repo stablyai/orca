@@ -17,7 +17,12 @@ it.each([
   ['root@host:/etc# ', ['/etc']],
   ['user@host:~/proj> ls', ['~/proj']],
   ['user@host:~/proj % ls', ['~/proj']],
-  ['pkg@workspace:packages/pkg', ['packages/pkg']]
+  ['user@host:/work/app ❯ ls', ['/work/app']],
+  ['user@host:~/proj', ['~/proj']],
+  ['pkg@workspace:packages/pkg', ['packages/pkg']],
+  ['typescript@patch:typescript@npm%3A5.0#./.yarn/patches/x.patch', ['./.yarn/patches/x.patch']],
+  ['getty@.service:40:ExecStart=/sbin/agetty -o', ['/sbin/agetty']],
+  ['system/foo@bar.service:ExecStart=/usr/bin/x', ['system/foo@bar.service', '/usr/bin/x']]
 ])('reads only local paths in %s', (lineText, pathTexts) => {
   expect(extractTerminalFileLinks(lineText).map((link) => link.pathText)).toEqual(pathTexts)
 })
