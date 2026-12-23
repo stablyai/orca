@@ -10,7 +10,7 @@ import {
 import type { RuntimeRpcResponse } from '../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import type { RuntimeStatus } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { getRuntimeEnvironmentCapabilityIncarnation } from '../connections/runtime-environment-capability-evidence'
-import { getRuntimeEnvironmentStatusOwner } from '../connections/runtime-environment-request-connections'
+import { withRuntimeEnvironmentStatusOwner } from '../connections/runtime-environment-request-connections'
 import {
   isRuntimeEnvironmentManuallyDisconnected,
   runtimeEnvironmentManualDisconnectReason
@@ -45,19 +45,22 @@ export async function getRuntimeEnvironmentStatus(
     }
   }
   const incarnation = getRuntimeEnvironmentCapabilityIncarnation(environment.id)
-  const response = await (
-    await getRuntimeEnvironmentStatusOwner(userDataPath, environment.id)
-  ).refresh({
-    timeoutMs,
-    ...options,
-    // Decide on the resolved pairing. Managed servers and relays control their own recovery.
-    force:
-      options?.freshDirectStatus === true && canRecheckPairedRuntimeOnSend(environment)
-        ? 'send'
-        : options?.force === true || undefined,
-    reconnect:
-      options?.reconnect && isWslHostRuntimeEnvironment(environment) ? 'wsl' : options?.reconnect
-  })
+  const response = await withRuntimeEnvironmentStatusOwner(
+    userDataPath,
+    environment.id,
+    (pairing, owner) =>
+      owner.refresh({
+        timeoutMs,
+        ...options,
+        // The pairing can change while resolving the owner.
+        force:
+          options?.freshDirectStatus === true && canRecheckPairedRuntimeOnSend(pairing)
+            ? 'send'
+            : options?.force === true || undefined,
+        reconnect:
+          options?.reconnect && isWslHostRuntimeEnvironment(pairing) ? 'wsl' : options?.reconnect
+      })
+  )
   // A retired request must not publish old status or borrow its replacement's diagnostics.
   if (getRuntimeEnvironmentCapabilityIncarnation(environment.id) !== incarnation) {
     // Follow one repair started by this probe; the successor owner verifies the new pairing.

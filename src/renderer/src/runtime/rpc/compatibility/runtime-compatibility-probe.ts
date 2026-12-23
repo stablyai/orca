@@ -100,6 +100,10 @@ export async function ensureRuntimeEnvironmentCompatible(
       } else {
         // Startup repo/group/folder bursts should pay one offline-host timeout, not three.
         entry.failedAt = Date.now()
+        // Before catalog hydration, main may have used a managed host's ordinary check.
+        if (options.sendQueuedAt === undefined) {
+          delete entry.freshDirectStatus
+        }
       }
     }
     throw error
