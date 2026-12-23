@@ -11,6 +11,7 @@ import type { ContextualTourId } from '../../../../../shared/feature-education/c
 import type { OrcaHookTrustKind } from '../../../../../shared/workspace-setup/hooks/orca-hook-trust-entries'
 import type { SettingsNavigationTarget } from '../../../components/settings/navigation/settings-navigation-types'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import type { WorktreeNavHistoryEntry } from './workspace-navigation-history'
 import type { WslMovedProject } from '../../../../../shared/wsl-move/wsl-moved-project'
 import type { WorktreeNavHistorySlice } from './workspace-navigation-history'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
@@ -61,6 +62,10 @@ export type UISliceContextual = {
   openSettingsPage: () => void
   closeSettingsPage: () => void
   settingsNavigationTarget: SettingsNavigationTarget | null
+  /** A Settings pane Back/Forward is replaying; the Settings page applies and clears it. */
+  settingsHistorySectionRequest: string | null
+  /** The history entry a Back/Forward replay left to enter Settings; closing Settings returns to it. */
+  historyEntryBeforeSettings: WorktreeNavHistoryEntry | null
   openSettingsTarget: (target: NonNullable<UISliceContextual['settingsNavigationTarget']>) => void
   clearSettingsTarget: () => void
   /** Section Settings reopens on when nothing targets one. Renderer-only; never persisted. */
