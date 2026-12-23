@@ -34,7 +34,7 @@ export function useMobileNativeChatLaunchDraftSeed(args: {
   launchDraftCreatedAt?: number | null
   chatActive: boolean
   transcriptLoading?: boolean
-  setDraftText: (draftKey: string, update: SetStateAction<string>) => void
+  setDraftText: (draftKey: string, update: SetStateAction<string>, kind: 'seed') => void
 }): {
   // Retain unresolved parked TUI text for pre-clear sizing; Ctrl+U clears only one logical line.
   readSeededLaunchDraft: () => string | null
@@ -74,7 +74,7 @@ export function useMobileNativeChatLaunchDraftSeed(args: {
       createdAt,
       baseline: nativeChatLaunchDraftTurnBaseline(messages)
     })
-    setDraftText(draftKey, (current) => (current === '' ? launchDraft : current))
+    setDraftText(draftKey, (current) => (current === '' ? launchDraft : current), 'seed')
   }, [
     chatActive,
     draftKey,
@@ -99,7 +99,7 @@ export function useMobileNativeChatLaunchDraftSeed(args: {
       return
     }
     mobileNativeChatLaunchDraftSeeds.set(draftKey, null)
-    setDraftText(draftKey, (current) => (current === seeded.text ? '' : current))
+    setDraftText(draftKey, (current) => (current === seeded.text ? '' : current), 'seed')
   }, [chatActive, draftKey, launchDraft, messages, setDraftText, transcriptLoading])
 
   const readSeededLaunchDraft = useCallback(

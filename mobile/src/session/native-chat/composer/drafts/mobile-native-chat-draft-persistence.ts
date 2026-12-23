@@ -3,6 +3,10 @@ import {
   PAGE_STORAGE_MAX_VALUE_CHARS,
   workspaceScopedKey
 } from '../../../../mobile-web-shell/page-storage/page-storage-keys'
+import {
+  emitPendingInactiveWork,
+  onPageAppInactive
+} from '../../../../mobile-web-shell/bridge/page-lifecycle/bridge-app-inactive'
 import { readPageDeviceStore } from '../../../../mobile-web-shell/bridge/page-storage/page-device-store'
 import { persistMirroredReadBack } from '../../../../storage/mirrored-storage-keys'
 import {
@@ -38,6 +42,9 @@ type Workspace = {
   // Retirements seen before the load lands; the load must not bring those tabs back.
   retainedTabs: ReadonlySet<string> | null
   closedTabs: Set<string>
+  // Only unsaved composer text changes hold a staged page update.
+  editedTabs: Set<string>
+  omittedText: Set<string>
 }
 
 const workspaces = new Map<string, Workspace>()
@@ -60,7 +67,7 @@ async function readLegacySlot(key: string): Promise<Map<string, MobileNativeChat
   }
 }
 
-function legacyBackend(key: string): DurableDraftRowBackend {
+function legacyBackend(key: string, omittedText: Set<string>): DurableDraftRowBackend {
   return {
     read: async () => {
       try {
@@ -73,7 +80,8 @@ function legacyBackend(key: string): DurableDraftRowBackend {
       const fitted = fitSavedDrafts(
         value,
         encodeLegacySlot,
-        (encoded) => (encoded?.length ?? 0) <= PAGE_STORAGE_MAX_VALUE_CHARS
+        (encoded) => (encoded?.length ?? 0) <= PAGE_STORAGE_MAX_VALUE_CHARS,
+        omittedText
       )
       // Page stores can resolve a dropped write; reading back what stuck makes the next save retry it.
       return (await persistMirroredReadBack(key, fitted)) === fitted
@@ -85,11 +93,11 @@ function legacyBackend(key: string): DurableDraftRowBackend {
 function deviceStoreBackend(workspace: Workspace, legacyKey: string): DurableDraftRowBackend {
   const store = readPageDeviceStore()
   if (!store?.available()) {
-    return legacyBackend(legacyKey)
+    return legacyBackend(legacyKey, workspace.omittedText)
   }
   const row = deviceStoreDraftBackend(store, workspace.row.key)
   return {
-    orderedWrites: true,
+    startEarlyWrite: store.startEarlyWrite,
     read: async () => {
       const [stored, legacy] = await Promise.all([
         row.read(),
@@ -105,7 +113,11 @@ function deviceStoreBackend(workspace: Workspace, legacyKey: string): DurableDra
       }
       return { ok: true, value }
     },
-    write: (value) => row.write(fitSavedDrafts(value, (fitted) => fitted, fitsDeviceStore))
+    write: (value, signal) =>
+      row.write(
+        fitSavedDrafts(value, (fitted) => fitted, fitsDeviceStore, workspace.omittedText),
+        signal
+      )
   }
 }
 
@@ -118,14 +130,25 @@ function workspaceFor(hostId: string, worktreeId: string): Workspace {
       worktreeId,
       retainedTabs: null,
       closedTabs: new Set(),
+      editedTabs: new Set(),
+      omittedText: new Set(),
       row: durableDraftRow(durableDraftRowKey('chat', worktreeId, ''), {
         backend: () => deviceStoreBackend(created, legacyKey),
         snapshot: () => snapshot(created),
+        saved: () => {
+          // A successful write may have left oversized drafts in memory.
+          for (const id of created.editedTabs) {
+            if (!created.omittedText.has(id)) {
+              created.editedTabs.delete(id)
+            }
+          }
+        },
         restore: (value) => restore(created, value)
       })
     }
     workspace = created
     workspaces.set(legacyKey, workspace)
+    onPageAppInactive(created.row.tryEarlySave, () => created.editedTabs.size > 0)
   }
   return workspace
 }
@@ -172,9 +195,18 @@ export async function loadMobileNativeChatDrafts(
 }
 
 /** Typing coalesces; clears save at once so a sent draft cannot come back. */
-export function saveMobileNativeChatDraft(scope: string, timing: 'immediate' | 'deferred'): void {
-  if (source) {
-    tabOf(scope)?.workspace.row.save(timing)
+export function saveMobileNativeChatDraft(
+  scope: string,
+  timing: 'immediate' | 'deferred',
+  editedText = false
+): void {
+  const tab = source ? tabOf(scope) : null
+  if (tab) {
+    if (editedText && !tab.workspace.editedTabs.has(tab.tabId)) {
+      tab.workspace.editedTabs.add(tab.tabId)
+      emitPendingInactiveWork()
+    }
+    tab.workspace.row.save(timing, editedText)
   }
 }
 
@@ -195,8 +227,16 @@ export function retainSavedMobileNativeChatDrafts(
   tabIds: readonly string[]
 ): void {
   const workspace = workspaceFor(hostId, worktreeId)
-  if (workspace.row.state() === 'pending') {
-    workspace.retainedTabs = new Set(tabIds)
+  if (workspace.row.state() === 'pending' || workspace.editedTabs.size) {
+    const retained = new Set(tabIds)
+    if (workspace.row.state() === 'pending') {
+      workspace.retainedTabs = retained
+    }
+    for (const id of workspace.editedTabs) {
+      if (!retained.has(id)) {
+        workspace.editedTabs.delete(id)
+      }
+    }
   }
   workspace.row.save('immediate')
 }
@@ -204,6 +244,7 @@ export function retainSavedMobileNativeChatDrafts(
 export function closeSavedMobileNativeChatDraft(scope: string): void {
   const tab = tabOf(scope)
   if (tab) {
+    tab.workspace.editedTabs.delete(tab.tabId)
     if (tab.workspace.row.state() === 'pending') {
       tab.workspace.closedTabs.add(tab.tabId)
     }

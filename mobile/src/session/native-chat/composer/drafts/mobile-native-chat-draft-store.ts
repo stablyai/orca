@@ -120,7 +120,7 @@ function subscribe(listener: () => void): () => void {
 function writeDraft(
   target: string | MobileNativeChatDraftDestination,
   update: SetStateAction<string>,
-  userEdit: boolean
+  kind: 'edit' | 'set' | 'seed'
 ): void {
   const destination = typeof target === 'string' ? mobileNativeChatDraftDestination(target) : target
   if (!destination.active) {
@@ -130,36 +130,37 @@ function writeDraft(
   const current = drafts.get(draftKey)
   const text = current?.text ?? ''
   const next = typeof update === 'function' ? update(text) : update
-  if (next === text && !userEdit) {
+  if (next === text && kind !== 'edit') {
     return
   }
   // Send clears and restores are not edits, so a rejected draft keeps its picks.
-  if (userEdit) {
+  if (kind === 'edit') {
     pruneMobileNativeChatDraftSkills(draftKey, next)
   }
   const origin = current?.skillOrigin
-  const skillOrigin = userEdit && !isNativeChatPickedSkillDraft(origin, next) ? undefined : origin
+  const skillOrigin =
+    kind === 'edit' && !isNativeChatPickedSkillDraft(origin, next) ? undefined : origin
   drafts.set(draftKey, {
     text: next,
     editGeneration: (current?.editGeneration ?? 0) + 1,
     skillOrigin
   })
-  if (next === text) {
-    return
+  if (next !== text) {
+    saveMobileNativeChatDraft(draftKey, next === '' ? 'immediate' : 'deferred', kind !== 'seed')
+    notifyDrafts()
   }
-  saveMobileNativeChatDraft(draftKey, next === '' ? 'immediate' : 'deferred')
-  notifyDrafts()
 }
 
 export function setMobileNativeChatDraftText(
   draftKey: string | MobileNativeChatDraftDestination,
-  update: SetStateAction<string>
+  update: SetStateAction<string>,
+  kind: 'set' | 'seed' = 'set'
 ): void {
-  writeDraft(draftKey, update, false)
+  writeDraft(draftKey, update, kind)
 }
 
 export function editMobileNativeChatDraft(draftKey: string, update: SetStateAction<string>): void {
-  writeDraft(draftKey, update, true)
+  writeDraft(draftKey, update, 'edit')
 }
 
 export function readMobileNativeChatDraftText(draftKey: string): string {
