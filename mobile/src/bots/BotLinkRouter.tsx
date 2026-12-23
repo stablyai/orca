@@ -139,7 +139,7 @@ function BotLinkSteps({
 }) {
   const { target } = link
   const botId = target.kind === 'access-request' ? undefined : target.botId
-  const gate = useBotLinkHostAnswers(botId, target.kind === 'bot' && !!target.conversation)
+  const gate = useBotLinkHostAnswers(botId)
   if (target.kind === 'session') {
     return (
       <BotSessionLinkResolver
@@ -191,14 +191,15 @@ function BotLinkResolver({
 }) {
   const t = useMobileTranslation()
   const { hosts, answers, computers, clientFor } = gate
-  const [resolution, setResolution] = useState<BotLinkResolution | null>(null)
+  const [redeemed, setRedeemed] = useState<BotLinkResolution | null>(null)
   const [pickerOpen, setPickerOpen] = useState(true)
   const pickedRef = useRef<BotLinkMatch | null>(null)
   const settledRef = useRef(false)
-  // A dropped connection must not turn a picker into an automatic choice.
-  if (target.kind === 'bot' && answers && !resolution) {
-    setResolution(resolveBotLink(target.botId, answers))
-  }
+  const botResolution = useMemo(
+    () => (target.kind === 'bot' && answers ? resolveBotLink(target.botId, answers) : null),
+    [target, answers]
+  )
+  const resolution = target.kind === 'bot' ? botResolution : redeemed
   const thread = target.kind === 'bot' && target.conversation !== undefined
   const hostsById = useMemo(() => new Map(hosts.map((host) => [host.id, host])), [hosts])
   // Answers name computers by key; a relayed server by its own name.
@@ -249,7 +250,7 @@ function BotLinkResolver({
         return
       }
       if (redemption.kind === 'not-here') {
-        setResolution(resolveAccessRequestNotHere(answers))
+        setRedeemed(resolveAccessRequestNotHere(answers))
         return
       }
       if (redemption.kind !== 'redeemed') {
@@ -260,7 +261,7 @@ function BotLinkResolver({
         onDone()
         return
       }
-      setResolution(redemption.resolution)
+      setRedeemed(redemption.resolution)
     })
   })
   const readyToRedeem = target.kind === 'access-request' && answers !== null

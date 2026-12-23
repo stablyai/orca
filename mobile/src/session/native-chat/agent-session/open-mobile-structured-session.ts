@@ -34,6 +34,7 @@ export async function openMobileStructuredSession(args: {
   botLinkTarget?: BotLinkOpenTarget
   timeoutMs?: number
   onBeforeWrite?: () => void
+  onFrameRefused?: () => void
   client: RpcClient
   source: StructuredSessionOpenSource
   current: () => boolean
@@ -68,6 +69,7 @@ export async function openMobileStructuredSession(args: {
           timeoutMs,
           budgetSpansConnect: true,
           failWhenDisconnected: true,
+          onFrameRefused: onSend && args.onFrameRefused,
           beforeSend: () => {
             if (!current() || signal.aborted) {
               throw new Error('Opening cancelled')

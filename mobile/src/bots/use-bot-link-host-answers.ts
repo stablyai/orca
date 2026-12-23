@@ -37,17 +37,18 @@ export type BotLinkHostAnswers = {
 
 /** Every paired host's bots, and each server's it relays, once each paired host has answered or the
  *  wait ran out; null until then. An answer's `hostId` is the computer's `hostBotsKey`. */
-export function useBotLinkHostAnswers(botId?: string, threadFallback = false): BotLinkHostAnswers {
+export function useBotLinkHostAnswers(botId?: string): BotLinkHostAnswers {
   const [hosts, setHosts] = useState<HostProfile[] | null>(null)
   const [answered, setAnswered] = useState<ReadonlyMap<string, BotLinkComputerAnswer[]>>(new Map())
-  const [settled, setSettled] = useState<'opening' | 'live'>()
-  const ready = hosts !== null && !!settled
+  const [waitOver, setWaitOver] = useState(false)
+  const ready = hosts !== null && waitOver
   const discoveries = useRef(new Map<string, Discovery | null>())
   const deadlinePassed = useRef(false)
   const catalogLoaded = useRef(false)
   const catalogFailed = useRef(false)
   const hostIds = useMemo(() => (hosts ?? NO_HOSTS).map((host) => host.id), [hosts])
   const context = useRpcClientContext()
+  const { getExistingClient: clientFor } = context
   const clients = useAllHostClients(hostIds)
 
   useEffect(() => {
@@ -74,7 +75,7 @@ export function useBotLinkHostAnswers(botId?: string, threadFallback = false): B
         catalogFailed.current = true
       }
       cancelDiscoveries()
-      setSettled((state) => state ?? 'opening')
+      setWaitOver(true)
       setHosts((known) => known ?? NO_HOSTS)
     }, BOT_LINK_HOST_WAIT_MS)
     return () => {
@@ -86,9 +87,6 @@ export function useBotLinkHostAnswers(botId?: string, threadFallback = false): B
 
   useEffect(() => {
     if (ready || deadlinePassed.current) {
-      if (settled === 'opening') {
-        setSettled('live')
-      }
       return
     }
     const unreachableHost = (hostId: string) => {
@@ -97,7 +95,7 @@ export function useBotLinkHostAnswers(botId?: string, threadFallback = false): B
       setAnswered((previous) => new Map(previous).set(hostId, [unreachable(hostId)]))
     }
     for (const [hostId, pending] of discoveries.current) {
-      if (!pending || context.getExistingClient(hostId)) {
+      if (!pending || clientFor(hostId)) {
         continue
       }
       // A replacement can be between retries with no registered client or open promise.
@@ -139,7 +137,7 @@ export function useBotLinkHostAnswers(botId?: string, threadFallback = false): B
         void readBotLinkComputerAnswers(entry.client, entry.hostId, { signal }).then((answers) => {
           if (
             signal.aborted ||
-            context.getExistingClient(entry.hostId) !== entry.client ||
+            clientFor(entry.hostId) !== entry.client ||
             hostConnectionEpoch(entry.client) !== epoch
           ) {
             return
@@ -166,15 +164,15 @@ export function useBotLinkHostAnswers(botId?: string, threadFallback = false): B
           answered.has(id) &&
           (item === null ||
             (item?.controller === null &&
-              item.client === context.getExistingClient(id) &&
+              item.client === clientFor(id) &&
               item.client.getState() === 'connected' &&
               item.epoch === hostConnectionEpoch(item.client)))
         )
       })
     ) {
-      setSettled('opening')
+      setWaitOver(true)
     }
-  }, [clients, context, ready, settled, answered, hosts])
+  }, [clients, clientFor, context, ready, answered, hosts])
 
   const computers = useMemo(
     () =>
@@ -187,18 +185,18 @@ export function useBotLinkHostAnswers(botId?: string, threadFallback = false): B
     if (!ready) {
       return null
     }
-    const states = new Map(clients.map(({ hostId, client }) => [hostId, client.getState()]))
+    const stateOf = (id: string) => clientFor(id)?.getState()
     const all = [...computers.values()]
     const live = new Set<string | undefined>()
     for (const entry of all) {
-      if (states.get(entry.pairedHostId) === 'connected' && entry.answer.kind === 'bots') {
+      if (stateOf(entry.pairedHostId) === 'connected' && entry.answer.kind === 'bots') {
         live.add(botLinkRoute(entry))
       }
     }
-    // Keep the opening snapshot through the first decision. A last-moment drop must not pick a different copy.
+    // Freeze this decision across connection ticks. A drop must not turn a picker into an automatic open.
     const listings = all.map((entry): BotLinkComputerAnswer => {
-      const state = states.get(entry.pairedHostId)
-      const waiting = (settled === 'opening' || threadFallback) && state !== 'auth-failed'
+      const state = stateOf(entry.pairedHostId)
+      const waiting = state !== 'auth-failed'
       const route = botLinkRoute(entry)
       if (state === 'connected' || (waiting && (!route || !live.has(route)))) {
         return entry
@@ -206,15 +204,9 @@ export function useBotLinkHostAnswers(botId?: string, threadFallback = false): B
       return { ...entry, answer: { kind: 'unreachable' } }
     })
     return withoutRelayedTwins(listings, botId).map(({ key, answer }) => ({ hostId: key, answer }))
-  }, [ready, settled, computers, botId, clients, threadFallback])
+  }, [ready, computers, botId, clientFor])
 
-  return {
-    hosts: hosts ?? NO_HOSTS,
-    answers,
-    computers,
-    clientFor: context.getExistingClient,
-    failed: catalogFailed.current
-  }
+  return { hosts: hosts ?? NO_HOSTS, answers, computers, clientFor, failed: catalogFailed.current }
 }
 
 function unreachable(pairedHostId: string): BotLinkComputerAnswer {

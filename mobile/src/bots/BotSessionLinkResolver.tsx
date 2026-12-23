@@ -52,9 +52,7 @@ export function BotSessionLinkResolver({
   /** A thread link (no session) that several or no computers answer goes on as the plain bot link. */
   onFallBack: () => void
 }) {
-  const { hosts, clientFor, failed } = gate
-  const ready = gate.answers !== null
-  const readComputers = useEffectEvent(() => gate.computers)
+  const { hosts, answers, computers, clientFor, failed } = gate
   const openSession = useOpenMobileSession()
   const router = useRouter()
   const t = useMobileTranslation()
@@ -90,10 +88,9 @@ export function BotSessionLinkResolver({
     }
   )
   useEffect(() => {
-    if (!ready) {
+    if (answers === null) {
       return
     }
-    const computers = readComputers()
     let live = true
     const attempt = new AbortController()
     activeAttempt.current = attempt
@@ -325,7 +322,7 @@ export function BotSessionLinkResolver({
       stopWatching()
       attempt.abort()
     }
-  }, [ready, failed, hosts, link, router, t, target])
+  }, [answers, computers, failed, hosts, link, router, t, target])
   return (
     <NewWorkspaceLoadingDrawer
       visible

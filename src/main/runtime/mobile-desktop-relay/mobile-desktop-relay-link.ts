@@ -62,6 +62,7 @@ export class RelayLink {
   readonly opened: Promise<OpenedRelayLink>
   readonly antigravityCapabilities: RelayAntigravityCapabilityCache = {}
   readonly pendingGenerations = new PendingRelayedGenerationRegistry()
+  readonly pendingRedemptions = new Set<string>()
   /** A runtime client's binary channels this link carries (relayed-binary-lanes.ts). */
   readonly channels = new Set<number>()
   /** The host socket once open: client channel frames are sent on it as they arrive. */
@@ -84,8 +85,6 @@ export class RelayLink {
       () => {}
     )
   }
-
-  readonly pendingRedemptions = new Set<string>()
 
   endRequests(error: RemoteRuntimeClientError | null): void {
     const pending = this.pendingRedemptions

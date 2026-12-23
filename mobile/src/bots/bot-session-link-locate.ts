@@ -51,43 +51,40 @@ export async function locateBotSessionLink(
   const location = (answer: BotSessionLocation) =>
     answer.kind === 'open' ? answer.session : answer.home
   let remaining = computers
-  let next = withoutRelayedTwins(
-    remaining.filter((entry) => clientFor(entry.pairedHostId)?.getState() === 'connected'),
-    target.botId
-  )
   const matches = new Map<string | BotLinkComputerAnswer, BotSessionLocation>()
   let recoveryUntil: number | undefined
-  while (next.length && !signal?.aborted) {
+  while (remaining.length && !signal?.aborted) {
     const timeoutMs = Math.min(15_000, (recoveryUntil ?? deadline) - performance.now())
-    if (timeoutMs <= 0) {
+    const candidates = remaining.filter((entry) => {
+      const previous = matches.get(botLinkRoute(entry) ?? entry)
+      return (
+        clientFor(entry.pairedHostId)?.getState() === 'connected' &&
+        (!previous || previous.kind === 'failed' || previous.kind === 'home')
+      )
+    })
+    if (!candidates.length || timeoutMs <= 0) {
       break
     }
+    const next = withoutRelayedTwins(candidates, target.botId)
     const answers = await locateOnComputers(next, target, clientFor, signal, timeoutMs)
-    for (const answer of answers) {
-      if (answer && location(answer).current()) {
-        const { computer } = location(answer)
-        matches.set(botLinkRoute(computer) ?? computer, answer)
-      }
-    }
     for (const [key, answer] of matches) {
       if (!location(answer).current()) {
         matches.delete(key)
       }
     }
-    if (next.length === remaining.length) {
-      break
+    for (const answer of answers) {
+      if (answer && location(answer).current()) {
+        const { computer } = location(answer)
+        const key = botLinkRoute(computer) ?? computer
+        if (answer.kind === 'open' || matches.get(key)?.kind !== 'home') {
+          matches.set(key, answer)
+        }
+      }
     }
     // A different route may have dropped while we waited. Only try each route once.
     const tried = new Set(next)
     remaining = remaining.filter((entry) => !tried.has(entry))
     recoveryUntil ??= Math.min(deadline, performance.now() + 15_000)
-    next = withoutRelayedTwins(
-      remaining.filter((entry) => {
-        const previous = matches.get(botLinkRoute(entry) ?? entry)
-        return !previous || previous.kind === 'failed'
-      }),
-      target.botId
-    )
   }
   const [match] = matches.values()
   return matches.size === 1 && match ? match : { kind: matches.size > 1 ? 'ambiguous' : 'missing' }

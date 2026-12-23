@@ -12,7 +12,8 @@ export async function openBotSessionLink(
   signal: AbortSignal
 ) {
   const deadline = performance.now() + 15_000
-  let startedWrite = false
+  let writes = 0
+  let refusals = 0
   const open = (session: LocatedBotSession) =>
     openMobileStructuredSession({
       signal,
@@ -20,15 +21,15 @@ export async function openBotSessionLink(
       botLinkTarget: session.authority,
       client: session.client,
       current: session.current,
-      onBeforeWrite: () => {
-        startedWrite = true
-      },
+      onBeforeWrite: () => writes++,
+      onFrameRefused: () => refusals++,
       source: { kind: 'notification', sessionId: session.sessionId, worktreeId: session.worktreeId }
     })
   const opened = await open(first)
   const id = botLinkRoute(first.computer)
   // Never replay a reveal or activation. The alternate must authorize the same conversation itself.
-  if (!startedWrite && id && !target.hostKey && !signal.aborted && !first.current()) {
+  const retry = writes === refusals && (refusals > 0 || !first.current())
+  if (retry && id && !target.hostKey && !signal.aborted) {
     const alternate = await locateBotSessionLink(
       target,
       computers.filter((entry) => entry !== first.computer && botLinkRoute(entry) === id),

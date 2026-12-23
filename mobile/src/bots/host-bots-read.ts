@@ -159,7 +159,8 @@ export async function readHostBots(
   client: RpcClient,
   key: string,
   options?: SendRequestOptions,
-  wanted?: () => boolean
+  wanted?: () => boolean,
+  bindPeer = false
 ): Promise<HostBotsRead> {
   const source = botListSource(client)
   let owner = pendingHostBotReads.get(key)
@@ -193,6 +194,11 @@ export async function readHostBots(
     if (!capabilities.includes(BOTS_MOBILE_RUNTIME_CAPABILITY)) {
       return { kind: 'no-capability' }
     }
+    const status = decodeHostStatusReply(statusReply)?.status
+    const peer = status?.peerFingerprint
+    if (bindPeer && options?.signal && typeof peer === 'string') {
+      options = { ...options, envelope: { ...options?.envelope, expectedPeerFingerprint: peer } }
+    }
     const reply = botsListRead.interpret(
       await (options && Object.keys(options).some((field) => field !== 'beforeSend')
         ? botsListRead.request(client, undefined, options)
@@ -218,7 +224,6 @@ export async function readHostBots(
     }
     options?.beforeSend?.()
     const feed = botRelayFeed(client)
-    const status = decodeHostStatusReply(statusReply)?.status
     const verifiedInstall =
       status?.hostDescriptor?.installationId ?? relayInstall(feed, exec) ?? null
     const listedEpoch = botListEpoch(client, exec, feed)
@@ -226,7 +231,6 @@ export async function readHostBots(
       read.listedRuntimeId = status?.runtimeId
       read.listedInstallationId = verifiedInstall
       read.listedEpoch = listedEpoch
-      const peer = status?.peerFingerprint
       read.listedPeer = typeof peer === 'string' ? peer : undefined
     }
     publishHostBots(key, read, source, verifiedInstall, listedEpoch)

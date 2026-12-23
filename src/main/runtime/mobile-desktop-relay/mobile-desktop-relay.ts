@@ -94,6 +94,7 @@ export class MobileDesktopRelay {
     if (refusal) {
       return phone.reply(refusal, request.method)
     }
+    const redeem = request.method === 'bots.access.redeem'
     let link: RelayLink
     try {
       link = await this.linkFor(phone, environmentId, request.method, relayedRequestAsk(request))
@@ -102,12 +103,12 @@ export class MobileDesktopRelay {
       }
     } catch (error) {
       const refusal = relayError(error, 'The server connection was reset.')
-      return phone.reply(failure(request.id, refusal.code, refusal.message, true), request.method)
+      return phone.reply(failure(request.id, refusal.code, refusal.message, redeem), request.method)
     }
     if (!this.binaryLanes.claim(link, request)) {
       return
     }
-    if (request.method === 'bots.access.redeem') {
+    if (redeem) {
       link.pendingRedemptions.add(request.id)
     }
     link.replies.noteForwarded(request.id, {
@@ -171,10 +172,9 @@ export class MobileDesktopRelay {
           }
         }
         if (socket.send(outgoing)) {
-          link.pendingRedemptions.delete(request.id)
-        } else {
-          this.endLink(link, unavailable('The server connection could not take the request.'))
+          return void link.pendingRedemptions.delete(request.id)
         }
+        this.endLink(link, unavailable('The server connection could not take the request.'))
       },
       () => {}
     )

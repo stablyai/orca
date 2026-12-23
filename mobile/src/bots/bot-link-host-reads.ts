@@ -1,4 +1,5 @@
 // A bot link's answers from one paired computer: its own bots, and each server it relays.
+import { groupedBy } from '../../../src/shared/collections/grouped-by'
 import { MOBILE_RELAY_PEER_BINDING_RUNTIME_CAPABILITY } from '../../../src/shared/remote-runtime/relay/mobile-desktop-relay-contract'
 import type { BotLinkHostAnswer, BotLinkMatch } from '../../../src/shared/bots/bot-link-resolution'
 import {
@@ -140,12 +141,13 @@ export async function readBotComputerAnswers(
     ]
   }
   const bindsPeer = status?.capabilities?.includes(MOBILE_RELAY_PEER_BINDING_RUNTIME_CAPABILITY)
+  const scoped = (id: ExecutionHostId) => scopeRpcClientToExecutionHost(client, id)
   const answers = await Promise.all(
     servers.map(async (server): Promise<BotComputerAnswer> => {
       const key = hostBotsKey(pairedHostId, server.hostId)
       const answer: BotComputerRead =
         server.relay === 'ready'
-          ? await readHostBots(scopeRpcClientToExecutionHost(client, server.hostId), key, options)
+          ? await readHostBots(scoped(server.hostId), key, options, undefined, bindsPeer)
           : server.relay === 'update-needed'
             ? { kind: 'no-capability' }
             : { kind: 'unreachable' }
@@ -167,18 +169,9 @@ export async function readBotComputerAnswers(
 
 // A copied store can have the same installation ID on two running computers.
 export function botLinkComputerIndex(entries: BotLinkComputerAnswer[]) {
-  const byInstallation = new Map<string, BotLinkComputerAnswer[]>()
-  for (const entry of entries) {
-    const id = entry.installationId
-    if (id) {
-      const group = byInstallation.get(id) ?? []
-      group.push(entry)
-      byInstallation.set(id, group)
-    }
-  }
   const computers = new Map(entries.map((entry) => [entry.key, entry]))
-  for (const group of byInstallation.values()) {
-    if (group.length === 1) {
+  for (const [id, group] of groupedBy(entries, (entry) => entry.installationId)) {
+    if (!id || group.length === 1) {
       continue
     }
     const direct = group.filter((entry) => entry.executionHost === LOCAL_EXECUTION_HOST_ID)
@@ -214,7 +207,15 @@ export function withoutRelayedTwins<T extends BotLinkComputerAnswer>(
         : []
     )
   )
-  const rank = (entry: T): number => {
+  const rank = (entry: T): number =>
+    entry.answer.kind !== 'bots'
+      ? 0
+      : 'takesCreate' in entry.answer &&
+          entry.answer.takesCreate === true &&
+          relaysCreate.has(entry.pairedHostId)
+        ? 2
+        : 1
+  const priority = (entry: T) => {
     const direct = entry.executionHost === LOCAL_EXECUTION_HOST_ID
     if (entry.answer.kind !== 'bots') {
       return direct ? 1 : 0
@@ -222,14 +223,7 @@ export function withoutRelayedTwins<T extends BotLinkComputerAnswer>(
     if (botId && !entry.answer.bots.some((bot) => bot.id === botId)) {
       return direct ? 3 : 2
     }
-    if (direct) {
-      return 6
-    }
-    return 'takesCreate' in entry.answer &&
-      entry.answer.takesCreate === true &&
-      relaysCreate.has(entry.pairedHostId)
-      ? 5
-      : 4
+    return direct ? 6 : 3 + rank(entry)
   }
   const chosen = new Map<string, { entry: T; rank: number }>()
   for (const entry of answers) {
@@ -237,9 +231,9 @@ export function withoutRelayedTwins<T extends BotLinkComputerAnswer>(
     if (!id) {
       continue
     }
-    const priority = rank(entry)
-    if (priority > (chosen.get(id)?.rank ?? -1)) {
-      chosen.set(id, { entry, rank: priority })
+    const score = priority(entry)
+    if (score > (chosen.get(id)?.rank ?? -1)) {
+      chosen.set(id, { entry, rank: score })
     }
   }
   return answers.filter((entry) => {
