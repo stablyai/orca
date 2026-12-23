@@ -54,13 +54,19 @@ export async function loadMarkdownPreviewImage(
     throw new Error(translate('files.markdownPreviewImage.loadFailed', 'Unable to load image'))
   }
   // Ignore #L1 on images, but preserve internal file links that start with #.
-  const local = href.trimStart()
-  const fragment = local.indexOf('#')
-  const link = routeMarkdownHref(fragment > 0 ? local.slice(0, fragment) : local)
+  const local = href.trim()
+  const suffix = local.search(/[?#]/)
+  const sourcePath = suffix > 0 ? local.slice(0, suffix).trimEnd() : local
+  // Escape stray percent signs so the router can still decode %23 and other escapes together.
+  const encoded = sourcePath.startsWith('#')
+    ? sourcePath
+    : sourcePath.replace(/%(?![\da-f]{2})/gi, '%25')
+  const link = routeMarkdownHref(encoded)
   if (link.kind !== 'file') {
     throw new Error('Unsupported image location')
   }
-  const path = link.pathText
+  // Invalid UTF-8 leaves the URL untouched. Avoid decoding a valid %2523 twice.
+  const path = link.pathText === encoded ? sourcePath.replaceAll('%23', '#') : link.pathText
   if (isOutsideWorkspace(path) || isOutsideWorkspace(documentPath)) {
     throw new Error('Image must be inside this workspace')
   }
