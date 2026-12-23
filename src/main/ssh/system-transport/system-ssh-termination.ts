@@ -113,28 +113,35 @@ async function terminateWindowsSystemSsh(proc: ChildProcess, pid: number): Promi
     skip('the process table is unreadable', error)
     return
   }
-  const descendants = windowsProcessDescendants(
-    rows,
+  const members = windowsProcessDescendants(
+    proxyChainRows(rows, pid),
     root,
     false,
     killedAtMs + WINDOWS_CLOCK_LAG_MS
   )
-  if (!descendants) {
+  if (!members) {
     skip('its pid was reused')
     return
   }
-  const proxyPids = new Set(rows.filter((row) => isProxyProcess(row, pid)).map((row) => row.pid))
-  const members = descendants.filter((member) => proxyPids.has(member.pid))
-  if (members.length > 0 && terminateWindowsProcessTreeMembers({ root, members }) === null) {
-    skip('the native terminate export is missing')
-  }
+  terminateWindowsProcessTreeMembers({ root, members })
 }
 
-/** The proxy ssh started, or a further ssh hop; a proxy script's other children may outlive the connection. */
-function isProxyProcess({ ppid, name }: WindowsProcessIdentityRow, sshPid: number): boolean {
-  const image = name.toLowerCase()
-  // ssh's console host also serves the helpers that stay.
-  return image === 'ssh.exe' || (ppid === sshPid && image !== 'conhost.exe')
+/** What each ssh in the chain started itself: OpenSSH ends only its own proxy, so a proxy script's children stay. */
+function proxyChainRows(
+  rows: readonly WindowsProcessIdentityRow[],
+  sshPid: number
+): WindowsProcessIdentityRow[] {
+  const sshPids = new Set([sshPid])
+  for (const { pid, name } of rows) {
+    if (name.toLowerCase() === 'ssh.exe') {
+      sshPids.add(pid)
+    }
+  }
+  // Keep the root's row to detect pid reuse. ssh's console host also serves the script's children.
+  return rows.filter(
+    ({ pid, ppid, name }) =>
+      pid === sshPid || (sshPids.has(ppid) && name.toLowerCase() !== 'conhost.exe')
+  )
 }
 
 async function hangUpOrphanedDescendants(descendants: readonly ProcessTableRow[]): Promise<void> {

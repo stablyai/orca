@@ -9,24 +9,24 @@ import { findSystemSsh } from './system-ssh-binary'
 import { pendingSystemSshProxySweeps, terminateSystemSsh } from './system-ssh-termination'
 
 it.skipIf(process.platform !== 'win32')(
-  'ends the ssh -W hop of a proxy script but not a helper the script started',
+  'ends the proxy of a jump hop but not an ssh tunnel that proxy started',
   async () => {
     const ssh = findSystemSsh()!
     const dir = await mkdtemp(join(tmpdir(), 'orca-ssh-proxy-'))
-    // Never answers the ssh hop, so nothing but the sweep can end it.
+    // Never answers the proxy, so nothing but the sweep can end it.
     const server = createServer()
     const sockets: Socket[] = []
-    const connected = Promise.withResolvers<{ hop: Socket; helper: Socket }>()
+    const connected = Promise.withResolvers<{ proxy: Socket; tunnel: Socket }>()
     const byGreeting = new Map<string, Socket>()
     server.on('connection', (socket) => {
       sockets.push(socket)
       socket.on('error', () => {})
       socket.once('data', (greeting) => {
-        byGreeting.set(greeting.toString().startsWith('SSH-') ? 'hop' : 'helper', socket)
-        const hop = byGreeting.get('hop')
-        const helper = byGreeting.get('helper')
-        if (hop && helper) {
-          connected.resolve({ hop, helper })
+        byGreeting.set(greeting.toString().startsWith('SSH-') ? 'tunnel' : 'proxy', socket)
+        const proxy = byGreeting.get('proxy')
+        const tunnel = byGreeting.get('tunnel')
+        if (proxy && tunnel) {
+          connected.resolve({ proxy, tunnel })
         }
       })
     })
@@ -34,36 +34,38 @@ it.skipIf(process.platform !== 'win32')(
     await once(server, 'listening')
     const address = server.address()
     const port = typeof address === 'object' ? address?.port : undefined
-    const helperScript = join(dir, 'helper.cjs')
-    const proxyScript = join(dir, 'proxy.cmd')
-    await writeFile(
-      helperScript,
-      `const s = require('node:net').connect(${port}, '127.0.0.1', () => s.write('helper'))\ns.pipe(s)\n`
-    )
+    const proxyScript = join(dir, 'proxy.cjs')
+    const config = join(dir, 'config')
+    const tunnelArgs = ['-F', 'none', '-o', 'BatchMode=yes', '-N', '-p', `${port}`, '127.0.0.1']
     await writeFile(
       proxyScript,
       [
-        '@echo off',
-        `start "" /b "${process.execPath}" "${helperScript}" <nul >nul 2>&1`,
-        `"${ssh}" -F none -o BatchMode=yes -W target:22 -p ${port} 127.0.0.1`
-      ].join('\r\n')
+        `require('node:child_process').spawn(${JSON.stringify(ssh)}, ${JSON.stringify(tunnelArgs)}, { detached: true, stdio: 'ignore', windowsHide: true })`,
+        `const s = require('node:net').connect(${port}, '127.0.0.1', () => s.write('proxy'))`
+      ].join('\n')
     )
-    const proc = spawn(ssh, ['-F', 'none', '-o', `ProxyCommand=${proxyScript}`, 'target'], {
-      stdio: 'ignore',
-      windowsHide: true
-    })
+    await writeFile(
+      config,
+      [
+        'Host target',
+        '  ProxyJump hop',
+        'Host hop',
+        `  ProxyCommand "${process.execPath}" "${proxyScript}"`
+      ].join('\n')
+    )
+    const proc = spawn(ssh, ['-F', config, 'target'], { stdio: 'ignore', windowsHide: true })
     try {
-      const { hop, helper } = await connected.promise
-      // Not once(): it rejects on the reset that ending the hop causes.
-      const hopClosed = new Promise((resolve) => hop.once('close', resolve))
+      const { proxy, tunnel } = await connected.promise
+      // Not once(): it rejects on the reset that ending the proxy causes.
+      const proxyClosed = new Promise((resolve) => proxy.once('close', resolve))
 
       terminateSystemSsh(proc)
       await Promise.all(pendingSystemSshProxySweeps())
-      await hopClosed
+      await proxyClosed
 
-      helper.write('still running')
-      const [echo] = await once(helper, 'data')
-      expect(String(echo)).toBe('still running')
+      const reply = once(tunnel, 'data')
+      tunnel.write('SSH-2.0-test\r\n')
+      expect((await reply)[0].length).toBeGreaterThan(0)
     } finally {
       proc.kill()
       for (const socket of sockets) {

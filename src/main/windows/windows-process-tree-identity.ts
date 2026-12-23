@@ -62,11 +62,11 @@ export async function snapshotWindowsProcessTree(
 const isProcessIdentityLive = (pid: number, born: number): boolean =>
   readRootIdentity(pid)?.born === born
 
-/** Ends each member still running as itself through a creation-time-verified handle; null when the addon cannot. */
-export function terminateWindowsProcessTreeMembers(snapshot: WindowsProcessTreeSnapshot) {
+/** Ends each member still running as itself through a creation-time-verified handle. */
+export function terminateWindowsProcessTreeMembers(snapshot: WindowsProcessTreeSnapshot): boolean {
   const terminate = windowsProcessTreeAddon()?.terminateProcessByIdentity
   if (typeof terminate !== 'function') {
-    return null
+    return false
   }
   let terminatedAny = false
   for (const { pid, born } of snapshot.members) {
@@ -186,7 +186,7 @@ export function createWindowsProcessTreeJudge(input: {
       }
       return (
         pending.length > 0 &&
-        terminateWindowsProcessTreeMembers({ root: snapshot.root, members: pending }) === true
+        terminateWindowsProcessTreeMembers({ root: snapshot.root, members: pending })
       )
     }
     // Only end recorded members via TerminateProcess so unrecorded in-job children survive until verified.

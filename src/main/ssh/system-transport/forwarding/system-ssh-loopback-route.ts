@@ -1,5 +1,9 @@
 /** On Windows, hold a proxied ssh -N -L once; route later execs through loopback to avoid repeated proxy handshakes without ControlMaster. */
-import { childProcessHasExited } from '@orca/process-host/process-tree-termination'
+import type { ChildProcess } from 'node:child_process'
+import {
+  childProcessHasExited,
+  signalProcessTree
+} from '@orca/process-host/process-tree-termination'
 import { createSshOperationAbortError } from '../../connection/ssh-exec-options'
 import type { SshTarget } from '../../../../shared/remote-runtime/ssh/ssh-types'
 import type { SshResolvedConfig } from '../../config/ssh-g-config-resolution'
@@ -65,6 +69,7 @@ function configBackedResolution(
 export async function startSystemSshLoopbackRoute(
   target: SshTarget,
   options: SystemSshBuildArgsOptions,
+  platform: NodeJS.Platform = process.platform,
   signal?: AbortSignal
 ): Promise<SystemSshLoopbackRoute> {
   signal?.throwIfAborted()
@@ -89,7 +94,7 @@ export async function startSystemSshLoopbackRoute(
       return
     }
     disposed = true
-    forward.dispose()
+    stopLoopbackForward(forward.process, forward.dispose, platform)
   }
   signal?.addEventListener('abort', dispose, { once: true })
   try {
@@ -122,6 +127,22 @@ export async function startSystemSshLoopbackRoute(
   } finally {
     signal?.removeEventListener('abort', dispose)
   }
+}
+
+function stopLoopbackForward(
+  forwardProcess: ChildProcess,
+  killForward: () => void,
+  platform: NodeJS.Platform
+): void {
+  if (childProcessHasExited(forwardProcess)) {
+    return
+  }
+  if (platform !== 'win32') {
+    killForward()
+    return
+  }
+  // Why: Windows does not end a killed ssh's ProxyCommand child, which would keep the proxy tunnel open.
+  void signalProcessTree(forwardProcess).catch(killForward)
 }
 
 function probeLoopbackRoute(
