@@ -33,11 +33,12 @@ export class MobileSessionTabsStreamHealth<Result, Tab> {
 
   requestReconciliation(source?: 'after-activation'): Promise<void> {
     this.syncGeneration()
-    // A list captured before activation cannot settle a lost reply.
     if (source === 'after-activation') {
+      // Back needs a fresh list, but its own deadline governs retries on a live stream.
       this.barrier += 1
+    } else {
+      this.requirementRevision += 1
     }
-    this.requirementRevision += 1
     return this.startCurrentRequest()
   }
 

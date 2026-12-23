@@ -126,12 +126,19 @@ export function useMobileSessionTabReconciliation(scope: MobileSessionMarkdownAc
     (result: SessionTabsResult) => {
       const pending = pendingSelectionRef.current
       const marker = appliedSnapshotMarkerRef.current
-      return (
-        pending?.kind === 'tab' &&
-        !!pending.fallbackTabId &&
-        (result.publicationEpoch ?? null) === marker.epoch &&
-        result.snapshotVersion >= marker.version
-      )
+      if (
+        pending?.kind !== 'tab' ||
+        !pending.fallbackTabId ||
+        (result.publicationEpoch ?? null) !== marker.epoch
+      ) {
+        return false
+      }
+      if (result.snapshotVersion < marker.version) {
+        // This stream has already passed a list captured after activation. Its next frame can settle Back.
+        pending.verifiedStreamEpoch = marker.epoch
+        return false
+      }
+      return true
     },
     [pendingSelectionRef, appliedSnapshotMarkerRef]
   )

@@ -7,6 +7,7 @@ export type PendingSessionSelection =
       tabId: string
       fallbackTabId?: string
       retryUntil?: number
+      verifiedStreamEpoch?: string | null
       confirmingReturn?: true
     }
   | { kind: 'terminal'; handle: string; tabId: string | null }
@@ -124,7 +125,12 @@ export function resolvePendingSelection(
   if (selection?.kind === 'tab' && selection.fallbackTabId && fromHost) {
     const chat = tabs.find((tab) => tab.id === selection.tabId)
     // A stream can still describe the pre-activation selection while supplying newer tab inventory.
-    if (source === 'stream' && selection.retryUntil === undefined && chat && !chat.isActive) {
+    if (
+      source === 'stream' &&
+      chat &&
+      !chat.isActive &&
+      selection.verifiedStreamEpoch !== (snapshot.publicationEpoch ?? null)
+    ) {
       return { selection, landed: null }
     }
     if (

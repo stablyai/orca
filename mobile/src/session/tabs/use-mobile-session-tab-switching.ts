@@ -56,7 +56,7 @@ export function useMobileSessionTabSwitching(scope: MobileSessionKeyboardStateMo
       if (pendingSelectionRef.current !== recovery) {
         return
       }
-      await fetchSessionTabs()
+      await fetchSessionTabs('after-activation')
       // Give the existing two-second poll a short chance if both lists were inconclusive.
       if (pendingSelectionRef.current === recovery) {
         pendingSelectionRef.current = { ...recovery, retryUntil: Date.now() + 5_000 }
