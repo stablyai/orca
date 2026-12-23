@@ -8,7 +8,9 @@ import {
   requireStructuredCapability,
   requireStructuredCleanupHost
 } from '../creation/structured-agent-session-gate'
-import { runsForBot } from '../../../../../bots/bot-session-tabs'
+import { botOfSession, runsForBot } from '../../../../../bots/bot-session-tabs'
+import { reviewClosedBotChat } from '../../../../../bots/bot-close-review'
+import { isAgentRpcCaller } from '../../../callers/rpc-caller-identity'
 import { getStructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { noteStructuredAgentSessionClose } from '../creation/structured-agent-session-close-before-create'
 import {
@@ -26,6 +28,13 @@ export const STRUCTURED_AGENT_SESSION_CLOSE_METHOD = defineLayoutWriteMethod({
     requireStructuredCapability(ctx)
     // A bot's thread or run keeps working when its tab closes; it waits in the bot's Activity.
     const keepRunning = runsForBot(ctx.runtime.bots, params.sessionId)
+    const ownerCloseBot =
+      !ctx.caller ||
+      isAgentRpcCaller(ctx.caller) ||
+      ctx.plugin ||
+      ctx.callerScope?.kind === 'bot-share'
+        ? null
+        : botOfSession(ctx.runtime.bots, params.sessionId)
     // Record close before requiring host so even failed closes fence racing creates.
     if (!keepRunning) {
       noteStructuredAgentSessionClose(
@@ -47,6 +56,15 @@ export const STRUCTURED_AGENT_SESSION_CLOSE_METHOD = defineLayoutWriteMethod({
       if (!keepRunning) {
         await host.close(params.sessionId, 'user-close')
       }
+      if (ownerCloseBot) {
+        void Promise.resolve()
+          .then(() => reviewClosedBotChat(ctx.runtime, params.sessionId))
+          .catch(() =>
+            console.warn('[bots] close review could not start', {
+              sourceSessionId: params.sessionId
+            })
+          )
+      }
       return { ok: true as const }
     }
     const surface = captureStructuredSessionSurface(host, params.sessionId, ctx.runtime)
@@ -64,6 +82,15 @@ export const STRUCTURED_AGENT_SESSION_CLOSE_METHOD = defineLayoutWriteMethod({
     } finally {
       if (!keepRunning) {
         await host.close(params.sessionId, 'user-close')
+      }
+      if (ownerCloseBot) {
+        void Promise.resolve()
+          .then(() => reviewClosedBotChat(ctx.runtime, params.sessionId))
+          .catch(() =>
+            console.warn('[bots] close review could not start', {
+              sourceSessionId: params.sessionId
+            })
+          )
       }
     }
     return { ok: true as const }

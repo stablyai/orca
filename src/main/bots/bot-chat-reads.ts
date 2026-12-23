@@ -24,7 +24,7 @@ export type BotChatReads = {
   messagesSince: (
     sessionId: string,
     since: number
-  ) => Promise<Pick<AgentJournalSnapshot, 'items' | 'submissions'>>
+  ) => Promise<Pick<AgentJournalSnapshot, 'cursor' | 'items' | 'submissions'>>
   /** The items of the turns these group operations opened, keyed by operation. */
   turnItems: (
     sessionId: string,

@@ -46,6 +46,13 @@ export function buildBotsPageSettingsSections({
           ),
           keywords: botsSearchKeywords()
         },
+        {
+          title: translate('settings.bots.learnClosedChats', 'Learn from closed bot chats'),
+          description: translate(
+            'settings.bots.learnClosedChatsDescription',
+            'On explicit close, review owner-authored messages and add durable preferences or corrections to the bot’s SOUL.md.'
+          )
+        },
         getWorkspaceCleanupSettingsSearchParts().botWorkspaces
       ],
       group: 'setup'

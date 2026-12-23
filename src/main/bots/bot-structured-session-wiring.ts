@@ -9,6 +9,7 @@ import type { KnownPairedBotRoster } from './paired-bot-rosters'
 import type { StructuredAgentSessionRuntimeDeps } from '../runtime/agent-session/installation/structured-agent-session-runtime-contract'
 import { botHomeFolder, localBotHomeFilesystem } from './bot-home'
 import { createBotContextClearedHook } from './bot-home-clear'
+import { botReadOnlySession } from './bot-close-review-state'
 import type { botEffectiveLaunchOptions } from './bot-start-options'
 import type { NewChatPermissionSettings } from '../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import type { BotChatRow } from '../../shared/bots/bot-chat-row'
@@ -74,7 +75,8 @@ export function botStructuredSessionWiring(
     chats: BotChatJournal
     /** Which worker a turn's conversation handed its code work to. */
     work: Pick<BotWorkRecord, 'turnNote' | 'handedOver' | 'turnEnded'>
-    lookAround: Pick<BotLookAroundStore, 'botOfLook' | 'botOfTidyUp' | 'lookTurnIsQuiet'>
+    lookAround: Pick<BotLookAroundStore, 'botOfLook' | 'botOfTidyUp' | 'lookTurnIsQuiet'> &
+      Partial<Pick<BotLookAroundStore, 'botOfCloseReview'>>
     /** A turn ended: one that worked on another bot's request and left it unanswered tells that bot. */
     requestTurnEnded?: (sessionId: string, turnId: string, ended?: TurnEndedVerdict) => void
     /** A turn's reply is final, before work it started finishes: a group member's goes to its room. */
@@ -122,12 +124,7 @@ export function botStructuredSessionWiring(
   const botById = (botId: string) => lookup.byId(botId)
   const botOfRecord = (r: Pick<AgentSessionRecord, 'location'>) =>
     lookup.byHome(r.location.workspaceId)
-  const readOnlySession = (id: string): 'look-around' | 'reply-only' | null =>
-    deps.lookAround.botOfLook(id) !== null
-      ? 'look-around'
-      : deps.lookAround.botOfTidyUp(id) !== null
-        ? 'reply-only'
-        : null
+  const readOnlySession = (id: string) => botReadOnlySession(id, deps.lookAround)
   const ownSkills = createBotOwnSkillsTurnSync({
     botById,
     botOfRecord,

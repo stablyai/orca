@@ -86,6 +86,19 @@ export function BotsSettingsPane({
             }
           />
         ) : null}
+        {enabled ? (
+          <SettingsSwitchRow
+            label={t('settings.bots.learnClosedChats', 'Learn from closed bot chats')}
+            description={t(
+              'settings.bots.learnClosedChatsDescription',
+              'On explicit close, review owner-authored messages and add durable preferences or corrections to the bot’s SOUL.md.'
+            )}
+            checked={settings.learnFromClosedBotChats === true}
+            onChange={() =>
+              updateSettings({ learnFromClosedBotChats: settings.learnFromClosedBotChats !== true })
+            }
+          />
+        ) : null}
         {enabled && sharingOffered ? (
           <SettingsSwitchRow
             label={t('settings.bots.askRemoveAccess', 'Ask before removing access')}
