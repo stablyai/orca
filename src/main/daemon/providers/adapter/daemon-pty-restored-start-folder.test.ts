@@ -52,23 +52,43 @@ afterEach(async () => {
   rmSync(dir, { recursive: true, force: true })
 })
 
+async function restoreShellInside(): Promise<{ outside: string; inside: string }> {
+  const outside = join(dir, 'outside')
+  const inside = join(dir, 'inside')
+  mkdirSync(outside)
+  mkdirSync(inside)
+  // Never closed, as after a crash.
+  const crashed = new HistoryManager(join(dir, 'history'))
+  await crashed.openSession(SESSION, { cwd: outside, cols: 80, rows: 24 })
+  await crashed.appendIncrements(SESSION, 1, [
+    { kind: 'output', data: `\x1b]7;file://localhost${inside}\x07$ ` }
+  ])
+  await adapter.spawn({ sessionId: SESSION, cwd: outside, cols: 80, rows: 24 })
+  expect(startedIn).toEqual([inside])
+  return { outside, inside }
+}
+
+function savedStartFolder(): string | undefined {
+  return new HistoryManager(join(dir, 'history')).readMeta(SESSION)?.cwd
+}
+
 it.skipIf(process.platform === 'win32')(
   'saves the folder a restored shell started in, not the one its predecessor did',
   async () => {
-    const outside = join(dir, 'outside')
-    const inside = join(dir, 'inside')
-    mkdirSync(outside)
-    mkdirSync(inside)
-    // Never closed, as after a crash.
-    const crashed = new HistoryManager(join(dir, 'history'))
-    await crashed.openSession(SESSION, { cwd: outside, cols: 80, rows: 24 })
-    await crashed.appendIncrements(SESSION, 1, [
-      { kind: 'output', data: `\x1b]7;file://localhost${inside}\x07$ ` }
-    ])
+    const { inside } = await restoreShellInside()
+    expect(savedStartFolder()).toBe(inside)
+  }
+)
 
-    await adapter.spawn({ sessionId: SESSION, cwd: outside, cols: 80, rows: 24 })
+it.skipIf(process.platform === 'win32')(
+  'keeps the start folder of a live shell that is reattached with another folder',
+  async () => {
+    const { outside, inside } = await restoreShellInside()
 
+    const reattached = await adapter.spawn({ sessionId: SESSION, cwd: outside, cols: 80, rows: 24 })
+
+    expect(reattached.isReattach).toBe(true)
     expect(startedIn).toEqual([inside])
-    expect(crashed.readMeta(SESSION)?.cwd).toBe(inside)
+    expect(savedStartFolder()).toBe(inside)
   }
 )
