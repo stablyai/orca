@@ -15,6 +15,8 @@ export type PanZoomGeometry = {
   viewport: PanZoomSize
   fitScale: number
   insets?: PanZoomInsets
+  /** Replaces the zoom limit that follows from the fit. */
+  maxZoom?: number
 }
 /** `view` stays inside its edges (null is the fitted view, which follows the screen through rotation); `pull` is how far a finger or a bounce holds the image out of it. */
 export type PanZoomShown = { view: PanZoomView | null; pull: PanZoomPoint }
@@ -54,15 +56,17 @@ export function shownAt(place: PanZoomPlace, g: PanZoomGeometry): PanZoomShown {
 /** What to show once the content has a new size: the same place at the same size on screen, or the new fit for an image at fit. */
 export function resizedFrom(
   { view, pull }: PanZoomShown,
-  fitScaleBefore: number,
+  before: PanZoomGeometry,
   g: PanZoomGeometry
 ): PanZoomShown {
   // A touch at fit leaves a view at zoom 1; that still counts as fitted.
   if (!view || view.zoom === 1) {
     return { view: null, pull }
   }
+  // An earlier shrink can leave the view past the edges, so carry over the place that was on screen.
+  const contained = containedView(view, before)
   // Zoom is relative to the fit, which the new size changes.
-  return { view: { ...view, zoom: (view.zoom * fitScaleBefore) / g.fitScale }, pull }
+  return { view: { ...contained, zoom: (contained.zoom * before.fitScale) / g.fitScale }, pull }
 }
 
 /** One finger's drag: free inside the edges, held back past them. */

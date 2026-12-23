@@ -22,8 +22,8 @@ const REDUCED_MOTION_ZOOM_FADE = { duration: 150, easing: EASE_OUT_CSS } as cons
 export function usePanZoomMotion(
   content: PanZoomSize | null,
   geometry: PanZoomGeometry | null,
-  /** The fit of the size before, for content that keeps the reader's place as it grows. Null sends a new size to fit. */
-  fitScaleFor: ((content: PanZoomSize, viewport: PanZoomSize) => number) | null
+  /** The geometry of the size before, for content that keeps the reader's place as its size changes. Null sends a new size to fit. */
+  geometryFor: ((content: PanZoomSize, viewport: PanZoomSize) => PanZoomGeometry) | null
 ) {
   const reducedMotion = useReduceMotion()
   const [shown, setShown] = useState<PanZoomShown>(FITTED)
@@ -39,8 +39,8 @@ export function usePanZoomMotion(
   if (shownContent?.width !== content?.width || shownContent?.height !== content?.height) {
     setShownContent(content)
     setShown(
-      fitScaleFor && shownContent && geometry
-        ? resizedFrom(shown, fitScaleFor(shownContent, geometry.viewport), geometry)
+      geometryFor && shownContent && geometry
+        ? resizedFrom(shown, geometryFor(shownContent, geometry.viewport), geometry)
         : FITTED
     )
   }
