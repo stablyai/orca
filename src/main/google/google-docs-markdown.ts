@@ -126,9 +126,9 @@ function indentation(line: string, limit = Infinity): { at: number; column: numb
   return { at, column }
 }
 
-export function markdownToDocText(markdown: string): MarkdownText {
+export async function markdownToDocText(markdown: string): Promise<MarkdownText> {
   const lines = markdown.replace(/\r\n?/g, '\n').split('\n')
-  const hardBreaks = markdownHardBreaks(lines)
+  const hardBreaks = await markdownHardBreaks(lines)
   const paragraphs: Paragraph[] = []
   const spans: Span[] = []
   const out: string[] = []
@@ -213,8 +213,12 @@ export function markdownToDocText(markdown: string): MarkdownText {
 }
 
 /** The batchUpdate requests that insert `markdown` at `index`, styled, after an optional new line. */
-export function appendRequests(markdown: string, index: number, newParagraph: boolean): unknown[] {
-  const converted = markdownToDocText(markdown)
+export async function appendRequests(
+  markdown: string,
+  index: number,
+  newParagraph: boolean
+): Promise<unknown[]> {
+  const converted = await markdownToDocText(markdown)
   if (converted.text.length === 0) {
     return []
   }

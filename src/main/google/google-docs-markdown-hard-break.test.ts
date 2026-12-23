@@ -1,14 +1,14 @@
 import { expect, it } from 'vitest'
 import { appendRequests, markdownToDocText } from './google-docs-markdown'
 
-it('keeps explicit line breaks inside a Docs paragraph and styles the inserted text', () => {
+it('keeps explicit line breaks inside a Docs paragraph and styles the inserted text', async () => {
   const markdown = [
     '😀 **Team**  ',
     '_Street_\\',
     '[City](https://example.test)',
     'soft wrap'
   ].join('\n')
-  const requests = appendRequests(markdown, 5, true)
+  const requests = await appendRequests(markdown, 5, true)
 
   expect(requests).toEqual(
     expect.arrayContaining([
@@ -43,24 +43,26 @@ it('keeps explicit line breaks inside a Docs paragraph and styles the inserted t
   )
 
   expect(
-    markdownToDocText(
-      [
-        'literal\\\\',
-        'next',
-        '',
-        'ending\\',
-        '',
-        '# Title',
-        '```text',
-        'raw  ',
-        'path\\',
-        '```'
-      ].join('\n')
+    (
+      await markdownToDocText(
+        [
+          'literal\\\\',
+          'next',
+          '',
+          'ending\\',
+          '',
+          '# Title',
+          '```text',
+          'raw  ',
+          'path\\',
+          '```'
+        ].join('\n')
+      )
     ).text
   ).toBe('literal\\ next\nending\\\nTitle\nraw  \npath\\')
 })
 
-it('preserves literal backslashes where CommonMark does not continue the paragraph', () => {
+it('preserves literal backslashes where CommonMark does not continue the paragraph', async () => {
   for (const [markdown, text] of [
     ['    docker run \\\n    --rm image', 'docker run \\ --rm image'],
     ['keep\\\n>\nnext', 'keep\\  next'],
@@ -70,13 +72,17 @@ it('preserves literal backslashes where CommonMark does not continue the paragra
     ['>     docker run \\\n>     --rm image', '    docker run \\     --rm image'],
     ['~~~sh\npath\\\nnext\n~~~', 'path\\\nnext']
   ] as const) {
-    expect(appendRequests(markdown, 1, false)[0]).toEqual({
+    expect((await appendRequests(markdown, 1, false))[0]).toEqual({
       insertText: { location: { index: 1 }, text }
     })
   }
 
-  expect(markdownToDocText('- item\n\n    one\\\n    two').text).toBe('item\none\vtwo')
-  expect(markdownToDocText('```\na\n\nb\\\n```\none  \ntwo').text).toBe('a\n\nb\\\none\vtwo')
-  expect(markdownToDocText('> keep\\\n> next').text).toBe('keep\vnext')
-  expect(markdownToDocText('first  \r\nsecond\\\r\nthird').text).toBe('first\vsecond\vthird')
+  expect((await markdownToDocText('- item\n\n    one\\\n    two')).text).toBe('item\none\vtwo')
+  expect((await markdownToDocText('```\na\n\nb\\\n```\none  \ntwo')).text).toBe(
+    'a\n\nb\\\none\vtwo'
+  )
+  expect((await markdownToDocText('> keep\\\n> next')).text).toBe('keep\vnext')
+  expect((await markdownToDocText('first  \r\nsecond\\\r\nthird')).text).toBe(
+    'first\vsecond\vthird'
+  )
 })
