@@ -12,7 +12,8 @@ import {
 } from '../../../ui/dropdown-menu'
 import {
   AgentPermissionChoiceItems,
-  AgentPermissionChoiceName
+  AgentPermissionChoiceName,
+  useShownPermissionChoice
 } from '../../../agent/launch-settings/AgentPermissionChoiceItems'
 
 export function AllAgentsPermissionSetting({
@@ -31,6 +32,7 @@ export function AllAgentsPermissionSetting({
 }): React.JSX.Element {
   const t = useTranslate()
   const fullAccessBlocked = useOrcaTeamFeatureBlocked(ORCA_CLOUD_TEAM_POLICY_FLAGS.agentFullAccess)
+  const shownChoice = useShownPermissionChoice()
   const title = t('settings.agents.permissionsTitle', 'Permissions')
   const ownLabel = t('settings.agents.permissionEachOwn', "Each agent's own settings")
   const withoutAutoTitle = t(
@@ -63,7 +65,7 @@ export function AllAgentsPermissionSetting({
             collisionPadding={8}
             className="w-72 max-w-(--radix-dropdown-menu-content-available-width)"
           >
-            <DropdownMenuRadioGroup aria-label={title} value={choice ?? ''}>
+            <DropdownMenuRadioGroup aria-label={title} value={shownChoice(choice) ?? ''}>
               <AgentPermissionChoiceItems
                 choices={['ask', 'auto', 'full-access', 'own']}
                 ownLabel={ownLabel}

@@ -1,6 +1,8 @@
-import { agentArgsSetPermission } from '../permissions/agent-permission-args'
-import { agentPermissionArgs } from '../permissions/tui-agent-permission-choice'
-import { withoutBlockedFullAccess } from '../permissions/agent-full-access-args'
+import {
+  withoutBlockedFullAccess,
+  withoutBlockedFullAccessSpawn
+} from '../permissions/agent-full-access-args'
+import { isAgentFullAccessBlocked } from '../permissions/agent-full-access-policy'
 import { getAgentForkArgv, getAgentResumeArgv } from './agent-resume-argv'
 import type {
   AgentProviderSessionMetadata,
@@ -105,8 +107,9 @@ export function buildAgentResumeStartupPlan(requested: {
   }
   // Why: Codex restores a resumed thread's saved permissions unless the launch passes one, so
   // replaying Orca's launch-time flag would undo a change made inside the session (#10886).
+  // While the team blocks full access that change could be to it, so the recorded choice stays.
   const recorded =
-    args.agent === 'codex' && !args.fork
+    args.agent === 'codex' && !args.fork && !isAgentFullAccessBlocked()
       ? dropRecordedAgentPermissionArgs(args.agent, args, shell)
       : args
   const resolvedAgentCommand = recorded.agentCommand?.trim()
@@ -192,13 +195,15 @@ export function buildAgentResumeStartupPlan(requested: {
   })
   // Orca starts every resume and often types into it, so an update screen must not take that Enter.
   const suppression = startupUpdatePromptSuppression(args.agent)
-  const addedArgs = [...blockedCodexResumeArgs(requested, args), ...suppression.args]
-  const suppressedCommand = addedArgs.length
-    ? `${baseCommand.command} ${addedArgs.map((arg) => quoteStartupArg(arg, shell)).join(' ')}`
+  const suppressedCommand = suppression.args.length
+    ? `${baseCommand.command} ${suppression.args.map((arg) => quoteStartupArg(arg, shell)).join(' ')}`
     : baseCommand.command
   // Last step on the agent line, so the head-parsing steps above see the program, not `&`.
   const agentLaunch = withPowerShellCallOperator(
-    buildAgentResumeLaunchCommand(args.agent, suppressedCommand, argv, shell),
+    withoutBlockedFullAccessSpawn(
+      { command: buildAgentResumeLaunchCommand(args.agent, suppressedCommand, argv, shell) },
+      { agent: args.agent, platform: args.platform, shell }
+    ).command,
     args.shell
   )
   const resumeCommand = `${claudeResumeFolderPrefix(args.claudeResumeFolder, shell, args.typedLineShell)}${agentLaunch}`
@@ -224,25 +229,6 @@ export function buildAgentResumeStartupPlan(requested: {
     ...(Object.keys(applied).length > 0 ? { sessionOptions: { ...applied } } : {}),
     ...(env ? { env: { ...env } } : {})
   }
-}
-
-type RecordedLaunch = { agent: TuiAgent; agentArgs?: string | null; agentCommand?: string | null }
-
-/** Codex restores the thread's saved full access unless the launch says otherwise, so taking the
- *  flag away is not enough: a launch the team's rule changed must ask by name. */
-function blockedCodexResumeArgs(requested: RecordedLaunch, allowed: RecordedLaunch): string[] {
-  if (
-    allowed.agent !== 'codex' ||
-    (requested.agentArgs === allowed.agentArgs && requested.agentCommand === allowed.agentCommand)
-  ) {
-    return []
-  }
-  const keepsApproval = agentArgsSetPermission(
-    'codex',
-    allowed.agentCommand?.trim() || allowed.agentArgs
-  )
-  // Codex refuses a repeated `-a`, so a launch that still names one only gets the sandbox back.
-  return keepsApproval ? ['-s', 'read-only'] : agentPermissionArgs('codex', 'ask').split(' ')
 }
 
 /** WSL panes start at a UNC path while the agent reports its Linux path. */

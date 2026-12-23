@@ -6,7 +6,11 @@ import { buildAgentResumeStartupPlan } from '../startup/tui-agent-resume-startup
 import { buildAgentStartupPlan } from '../startup/tui-agent-startup'
 import { structuredAgentSessionPermissionDescriptor } from '../../agent-session/options/permissions/structured-agent-session-permission-option'
 import { newChatPermissionModeForSettings } from './agent-chat-permission-mode'
-import { withoutBlockedFullAccessSpawn, withoutFullAccessArgs } from './agent-full-access-args'
+import {
+  withoutBlockedFullAccessSpawn,
+  withoutFullAccessArgs,
+  withoutFullAccessCommand
+} from './agent-full-access-args'
 import { setAgentFullAccessPolicy } from './agent-full-access-policy'
 import type { AgentPermissionChoice } from './tui-agent-permission-choice'
 import { YOLO_TUI_AGENT_ARGS, YOLO_TUI_AGENT_ENV } from './tui-agent-permissions'
@@ -103,21 +107,28 @@ describe('a team that blocks full access', () => {
   })
 
   it.each([
-    ['--dangerously-bypass-approvals-and-sandbox', '-a on-request'],
-    ['-a never -s danger-full-access', '-a never']
-  ])('names Ask when resuming Codex from %s, which would restore full access', (args, asks) => {
-    const plan = buildAgentResumeStartupPlan({
-      agent: 'codex',
-      providerSession: { key: 'session_id', id: 'abc' },
-      cmdOverrides: {},
-      platform: 'darwin',
-      agentCommand: `codex ${args}`,
-      agentArgs: args
-    })
-    const command = unquoted(plan?.launchCommand)
-    expect(command.match(/ -[as] \S+/g)).toEqual([` ${asks}`, ' -s read-only'])
-    expect(command).not.toMatch(/dangerously-bypass|danger-full-access/)
-  })
+    ['--dangerously-bypass-approvals-and-sandbox', ['-a on-request', '-s read-only']],
+    ['-a never -s danger-full-access', ['-s read-only', '-a never']],
+    ['-a on-request -s read-only -c approvals_reviewer=user', ['-a on-request', '-s read-only']],
+    ['', ['-a on-request', '-s read-only']],
+    ['--approve-for-me', []]
+  ])(
+    'resumes Codex recorded with "%s" naming a permission, or it would restore full access',
+    (args, named) => {
+      const plan = buildAgentResumeStartupPlan({
+        agent: 'codex',
+        providerSession: { key: 'session_id', id: 'abc' },
+        cmdOverrides: {},
+        platform: 'darwin',
+        agentCommand: `codex ${args}`,
+        agentArgs: args
+      })
+      const command = unquoted(plan?.launchCommand)
+      expect((command.match(/ -[as] \S+/g) ?? []).map((arg) => arg.trim())).toEqual(named)
+      expect(command.includes('--approve-for-me')).toBe(args === '--approve-for-me')
+      expect(command).not.toMatch(/dangerously-bypass|danger-full-access/)
+    }
+  )
 
   it('cleans a command composed before the rule was known', () => {
     const spawn = withoutBlockedFullAccessSpawn(
@@ -167,5 +178,30 @@ describe('withoutFullAccessArgs', () => {
     ['claude', '-- --dangerously-skip-permissions', '-- --dangerously-skip-permissions']
   ])('%s: %s', (agent, text, expected) => {
     expect(withoutFullAccessArgs(agent, text, 'posix')).toBe(expected)
+  })
+})
+
+describe('withoutFullAccessCommand', () => {
+  it.each<[TuiAgent, string, string]>([
+    ['claude', 'mise exec -- claude --dangerously-skip-permissions', 'mise exec -- claude'],
+    [
+      'claude',
+      "claude --append-system-prompt '--dangerously-skip-permissions'",
+      "claude --append-system-prompt '--dangerously-skip-permissions'"
+    ],
+    [
+      'claude',
+      "claude -- '--dangerously-skip-permissions'",
+      "claude -- '--dangerously-skip-permissions'"
+    ],
+    ['codex', 'npx -- @openai/codex --yolo', 'npx -- @openai/codex'],
+    [
+      'codex',
+      'codex resume abc',
+      'codex -a on-request -s read-only -c approvals_reviewer=user resume abc'
+    ],
+    ['codex', "codex 'resume the work'", "codex 'resume the work'"]
+  ])('%s: %s', (agent, command, expected) => {
+    expect(unquoted(withoutFullAccessCommand(agent, command, 'posix'))).toBe(unquoted(expected))
   })
 })

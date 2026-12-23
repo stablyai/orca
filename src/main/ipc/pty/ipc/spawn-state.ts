@@ -1,4 +1,4 @@
-import type { PtySpawnSizeSeed } from '../spawn/spawn-options-assembly'
+import type { PtySpawnSizeSeed } from '../spawn/spawn-size-seed'
 import type { TerminalMcpPaneLaunch } from '../../../mcp-servers/terminal/terminal-mcp-launch'
 import type { StartupCwdFallback } from '../../../../shared/shell/launch/startup-cwd-fallback'
 import type { PtyRegistrationClaim } from '../../../runtime/terminal/records/runtime-terminal-state-records'

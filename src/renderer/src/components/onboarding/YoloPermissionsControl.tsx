@@ -71,7 +71,7 @@ export function YoloPermissionsControl({
           onCheckedChange={(checked) => onYoloPermissionsChange?.(checked)}
         />
       </div>
-      {!yoloPermissions && fullAccessAgents.length > 0 && (
+      {!yoloPermissions && !fullAccessBlocked && fullAccessAgents.length > 0 && (
         <div
           role="status"
           className="scrollbar-sleek max-h-48 space-y-3 overflow-y-auto rounded-lg border border-status-warning-border bg-status-warning-background px-4 py-3 text-xs text-foreground"

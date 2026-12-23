@@ -28,6 +28,14 @@ function ownDescription(chatOwnSupported: boolean, t: Translate = translate): st
   )
 }
 
+/** What a saved choice runs as now: Full access shows as Ask while the team blocks it. */
+export function useShownPermissionChoice(): <T extends AgentPermissionChoice | null | undefined>(
+  choice: T
+) => T | 'ask' {
+  const blocked = useOrcaTeamFeatureBlocked(ORCA_CLOUD_TEAM_POLICY_FLAGS.agentFullAccess)
+  return (choice) => (blocked && choice === 'full-access' ? 'ask' : choice)
+}
+
 /** A choice's name as the chat picker shows it; own gets a terminal icon. */
 export function AgentPermissionChoiceName({
   choice,
@@ -40,8 +48,9 @@ export function AgentPermissionChoiceName({
   ownIcon?: 'terminal' | 'settings'
   truncate?: boolean
 }): React.JSX.Element {
-  if (choice !== 'own') {
-    return <NativeChatPermissionModeName mode={choice} truncate={truncate} />
+  const shown = useShownPermissionChoice()(choice)
+  if (shown !== 'own') {
+    return <NativeChatPermissionModeName mode={shown} truncate={truncate} />
   }
   const Icon = ownIcon === 'settings' ? Settings : Terminal
   return (
