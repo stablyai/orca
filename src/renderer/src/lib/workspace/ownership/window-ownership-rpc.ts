@@ -63,13 +63,18 @@ export async function claimWindowItems(
   })
 }
 
-export async function releaseWindowItem(windowKey: string, item?: WindowClaim): Promise<boolean> {
+export async function releaseWindowItem(
+  windowKey: string,
+  item?: WindowClaim,
+  options?: { readonly select?: boolean }
+): Promise<boolean> {
   if (typeof window === 'undefined' || !window.api?.runtime?.call) {
     return false
   }
   const result = await callRuntimeRpc<{ ok: boolean }>(LOCAL_TARGET, 'window.release', {
     windowKey,
-    ...(item ? { item } : {})
+    ...(item ? { item } : {}),
+    ...options
   })
   return result.ok === true
 }

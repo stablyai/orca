@@ -29,6 +29,16 @@ export function presentArrival(
   }
 }
 
+function frontWorkspaceOf(
+  state: WindowOwnershipState,
+  ports: WindowOwnershipPorts,
+  windowKey: string
+): WindowWorkspaceRef | null {
+  return windowKey === MAIN_WINDOW_KEY
+    ? ports.catalog.getMainActiveWorkspace()
+    : (state.viewsByWindow.get(windowKey)?.activeWorkspace ?? null)
+}
+
 /** The moving workspace that is in front in its window, which picks another once it is gone. */
 export function movedFrontWorkspace(
   state: WindowOwnershipState,
@@ -37,10 +47,7 @@ export function movedFrontWorkspace(
   targetWindowKey: string
 ): WindowWorkspaceRef | null {
   for (const { fromWindowKey, toWindowKey, workspaces } of diff.batches) {
-    const front =
-      fromWindowKey === MAIN_WINDOW_KEY
-        ? ports.catalog.getMainActiveWorkspace()
-        : state.viewsByWindow.get(fromWindowKey)?.activeWorkspace
+    const front = frontWorkspaceOf(state, ports, fromWindowKey)
     if (
       front &&
       toWindowKey === targetWindowKey &&
@@ -82,4 +89,43 @@ export function selectArrival(
       isBot ? { providesInitialSurface: true } : undefined
     )
   }
+}
+
+export type WindowArrival = {
+  readonly windowKey: string
+  readonly claims: readonly WindowClaim[]
+  readonly front: WindowWorkspaceRef | null
+}
+
+/** What each window that gets released work back shows of it. Unless sent to a window by name, work from several windows at once leaves one on what it has. */
+export function releasedArrivals(
+  state: WindowOwnershipState,
+  ports: WindowOwnershipPorts,
+  diff: WorkspaceOwnerDiff,
+  claims: readonly WindowClaim[],
+  targetWindowKey?: string
+): WindowArrival[] {
+  if (targetWindowKey !== undefined) {
+    const front = movedFrontWorkspace(state, ports, diff, targetWindowKey)
+    return [{ windowKey: targetWindowKey, claims, front }]
+  }
+  return [...new Set(diff.batches.map(({ toWindowKey }) => toWindowKey))].flatMap((windowKey) => {
+    const batches = diff.batches.filter(({ toWindowKey }) => toWindowKey === windowKey)
+    const shown = batches.length > 1 ? frontWorkspaceOf(state, ports, windowKey) : null
+    if (
+      shown &&
+      ports.catalog.findWorkspaceRow(shown.hostId, shown.workspaceKey).exists &&
+      (state.applied.get(workspaceIdentityOf(shown.hostId, shown.workspaceKey)) ??
+        MAIN_WINDOW_KEY) === windowKey
+    ) {
+      return []
+    }
+    const arrived = new Set(batches.flatMap(({ workspaces }) => workspaces))
+    const isHere = (claim: WindowClaim): boolean => {
+      const ref = workspaceRefForClaim(claim)
+      return ref !== null && arrived.has(workspaceIdentityOf(ref.hostId, ref.workspaceKey))
+    }
+    const front = movedFrontWorkspace(state, ports, diff, windowKey)
+    return [{ windowKey, claims: claims.filter(isHere), front }]
+  })
 }

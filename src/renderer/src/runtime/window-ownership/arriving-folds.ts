@@ -81,8 +81,9 @@ function heldByHeading(): Map<string, string[]> {
       home: workspaceIdentityOf(hostId, homeWorkspaceKey)
     }))
   ]
+  const folders = readBotFolders()
   for (const { key, home } of homes) {
-    const folder = readBotFolders().find(({ keys }) => keys.includes(key))
+    const folder = folders.find(({ keys }) => keys.includes(key))
     if (folder && (ownerByWorkspace[home] ?? MAIN_WINDOW_KEY) === currentWindowKey()) {
       add(botFolderFoldKey(folder.id), home)
     }
