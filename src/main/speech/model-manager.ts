@@ -120,23 +120,25 @@ export class ModelManager extends SpeechModelDownloadTransport {
       return this.getModelState(modelId)
     }
     const cached = this.modelStates.get(modelId)
-    const migration = waitForMigration && this.migration?.get(modelId)
-    const active = cached?.status === 'downloading' || cached?.status === 'extracting'
+    const migration = this.migration?.get(modelId)
+    // A verified offline copy is ready while a canceled download closes its separate staging files.
+    const active =
+      !migration?.restoredCurrent &&
+      (cached?.status === 'downloading' || cached?.status === 'extracting')
     const modelDir = this.getModelDir(modelId)
     if (!active && hasSpeechModelFiles(manifest.downloadFiles, modelDir)) {
       return { id: modelId, status: 'ready' }
     }
-    if (!active && hasSpeechModelFiles(manifest.legacyDownloadFiles, modelDir)) {
-      return { id: modelId, status: 'not-downloaded', needsUpdate: true }
-    }
-    if (!migration) {
-      return active ? cached : { id: modelId, status: 'not-downloaded' }
+    if (!waitForMigration || !migration) {
+      if (active) {
+        return cached
+      }
+      return hasSpeechModelFiles(manifest.legacyDownloadFiles, modelDir)
+        ? { id: modelId, status: 'not-downloaded', needsUpdate: true }
+        : { id: modelId, status: 'not-downloaded' }
     }
     // A tentative download can fail or be canceled while the offline copy is still viable.
     await migration.wait()
-    if (migration.restoredCurrent) {
-      await this.activeDownloads.get(modelId)?.settled
-    }
     // Deletion stops this import, but schedules another one if it cannot finish.
     const retry = this.deletions.has(modelId) || this.migration?.get(modelId) !== migration
     return this.getModelState(modelId, retry)

@@ -12,6 +12,10 @@ import {
 } from './speech-model-download-response'
 import type { HttpStatusError } from '../network/transient-download-error'
 
+const WRITER_CLOSE_GRACE_MS = 5_000
+
+export class SpeechModelWriterCloseTimeoutError extends Error {}
+
 export abstract class SpeechModelHttpDownload {
   constructor(private readonly openRequest: OpenSpeechDownloadRequest) {}
 
@@ -49,6 +53,7 @@ export abstract class SpeechModelHttpDownload {
 
       let settled = false
       let request: SpeechDownloadRequest | null = null
+      let writer: ReturnType<typeof createWriteStream> | undefined
       let detachRequest = (): void => {}
       let idleTimeout: ReturnType<typeof setTimeout> | null = null
       const onSignalAbort = (): void => {
@@ -93,6 +98,24 @@ export abstract class SpeechModelHttpDownload {
         }
         settled = true
         cleanupRequestListeners()
+        // Windows can refuse to remove or reopen staging until the write handle has closed.
+        if (writer && !writer.closed) {
+          const deadline = setTimeout(
+            () =>
+              reject(
+                new SpeechModelWriterCloseTimeoutError(
+                  'Timed out closing the speech model staging file'
+                )
+              ),
+            WRITER_CLOSE_GRACE_MS
+          )
+          writer.once('close', () => {
+            clearTimeout(deadline)
+            reject(error)
+          })
+          writer.destroy()
+          return
+        }
         reject(error)
       }
       const onRequestError = (error: Error): void => rejectOnce(error)
@@ -145,6 +168,10 @@ export abstract class SpeechModelHttpDownload {
           .catch(rejectOnce)
       }
       const onResponse = (response: DownloadIncomingMessage): void => {
+        if (settled) {
+          response.destroy?.()
+          return
+        }
         const contentLength = response.headers['content-length']
         const headerLength = Number.parseInt(getHeaderValue(contentLength) || '0', 10)
         const parsedLength =
@@ -206,6 +233,7 @@ export abstract class SpeechModelHttpDownload {
         let downloaded = 0
 
         const fileStream = createWriteStream(dest, { flags: resumed ? 'a' : 'w' })
+        writer = fileStream
 
         const cleanupResponseProgressListener = (): void => {
           response.off('data', onResponseData)
