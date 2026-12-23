@@ -1,5 +1,10 @@
 import { useMemo } from 'react'
 import type { FolderWorkspace } from '../../../../../../shared/folder-workspaces/folder-workspace-types'
+import { getFolderWorkspaceHostIdentity } from '../../../../../../shared/folder-workspaces/folder-workspace-worktree'
+import {
+  withoutRelayedWslCopies,
+  type RelayedWslCopies
+} from '../../../../../../shared/remote-runtime/relay/relayed-wsl-listed-copies'
 import type { ProjectGroup } from '../../../../../../shared/project/groups/project-group-types'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import {
@@ -24,6 +29,25 @@ import {
   getVisibleSidebarHostIdSet
 } from '../../../../../../shared/sidebar-list/hosts/host-filtering'
 
+export function visibleSidebarFolders(
+  folders: readonly FolderWorkspace[],
+  groups: readonly ProjectGroup[],
+  visibleHosts: ReadonlySet<ExecutionHostId> | null,
+  defaultHostId: ExecutionHostId,
+  botListed: ReadonlySet<string> | undefined,
+  pairedDevices: ReadonlyMap<string, string> | undefined
+): readonly FolderWorkspace[] {
+  const hostVisible = filterFolderWorkspacesForVisibleHosts(
+    withoutBotListedFolderWorkspaces(folders, botListed),
+    groups,
+    visibleHosts,
+    defaultHostId
+  )
+  return pairedDevices
+    ? filterFolderWorkspacesFromOtherDevices(hostVisible, pairedDevices)
+    : hostVisible
+}
+
 // Apply host/device scope consistently to repos, project groups and folder workspaces.
 export function useSidebarHostVisibleScope(args: {
   filterState: SidebarWorktreeFilters['filterState']
@@ -34,6 +58,7 @@ export function useSidebarHostVisibleScope(args: {
   pairedDeviceIdsByEnvironment: Parameters<typeof filterFolderWorkspacesFromOtherDevices>[1]
   /** Listed under their bot instead (compute-visible-worktrees.ts). */
   botListedWorktreeIdentities?: ReadonlySet<string>
+  relayedWslCopies?: RelayedWslCopies
 }) {
   const { filterState, defaultHostId, repos, projectGroups, folderWorkspaces } = args
   const {
@@ -77,27 +102,27 @@ export function useSidebarHostVisibleScope(args: {
     [defaultHostId, projectGroups, visibleHostIdSet]
   )
   const visibleFolderWorkspacesForRows = useMemo(() => {
-    const hostVisibleWorkspaces = filterFolderWorkspacesForVisibleHosts(
-      withoutBotListedFolderWorkspaces(folderWorkspaces, args.botListedWorktreeIdentities),
-      projectGroups,
-      visibleHostIdSet,
-      defaultHostId
-    )
-    const deviceVisibleWorkspaces = hideWorkspacesFromOtherDevices
-      ? filterFolderWorkspacesFromOtherDevices(
-          hostVisibleWorkspaces,
-          args.pairedDeviceIdsByEnvironment
-        )
-      : hostVisibleWorkspaces
-    return withoutPoppedOutFolderWorkspaces(
-      deviceVisibleWorkspaces,
-      hidePoppedOutWorkspaces,
-      ownershipIndex,
-      thisWindowKey
+    return withoutRelayedWslCopies(
+      withoutPoppedOutFolderWorkspaces(
+        visibleSidebarFolders(
+          folderWorkspaces,
+          projectGroups,
+          visibleHostIdSet,
+          defaultHostId,
+          args.botListedWorktreeIdentities,
+          hideWorkspacesFromOtherDevices ? args.pairedDeviceIdsByEnvironment : undefined
+        ),
+        hidePoppedOutWorkspaces,
+        ownershipIndex,
+        thisWindowKey
+      ),
+      getFolderWorkspaceHostIdentity,
+      args.relayedWslCopies
     )
   }, [
     args.botListedWorktreeIdentities,
     args.pairedDeviceIdsByEnvironment,
+    args.relayedWslCopies,
     defaultHostId,
     folderWorkspaces,
     hidePoppedOutWorkspaces,

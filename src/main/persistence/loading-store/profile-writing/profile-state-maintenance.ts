@@ -144,7 +144,6 @@ async function pauseProfileState(
   domains: StoreDomains,
   { signal, flush = true }: ProfileStateMaintenanceOptions
 ): Promise<ProfileStateMaintenance> {
-  const authority = runtime.profileStateAuthority
   signal?.throwIfAborted()
   await drainProfileFileWork(runtime)
   signal?.throwIfAborted()
@@ -159,6 +158,7 @@ async function pauseProfileState(
   signal?.throwIfAborted()
   // Callers move the profile once this resolves: no cache save may still hold its file.
   await freezeAndDrainGithubCacheWrites(runtime)
+  const authority = runtime.profileStateAuthority
   if (!flush) {
     await authority?.close?.()
     return {

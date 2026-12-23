@@ -1,4 +1,4 @@
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdir, mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
@@ -115,6 +115,7 @@ const methods = () => server.calls.map(({ method }) => method)
 
 it('starts no Codex for signed-in-only URL tools', async () => {
   await rm(cli.folder, { recursive: true, force: true })
+  await mkdir(cli.folder, { recursive: true })
   useBotToolCredentialsRoot(join(cli.folder, 'credentials'))
   installFakeSealingStore()
   const id = newBotToolCredentialId()

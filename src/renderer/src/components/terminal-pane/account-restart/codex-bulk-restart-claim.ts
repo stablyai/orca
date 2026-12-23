@@ -4,7 +4,7 @@ import {
 } from '@/components/status-bar/accounts/codex-restart-status-summary'
 import { resolveAgentAccountRestartResumeStartup } from '@/lib/agent-session/accounts/agent-account-restart-startup'
 import { isLocalCodexSelectionLaneKey } from '@/lib/agent-session/accounts/codex-pane-selection-lane'
-import { classifyPaneLocalIdleState } from '@/lib/provider-accounts/account-switch-prompt'
+import { classifyPaneLocalIdleState } from '@/lib/provider-accounts/account-switch-smart-sessions'
 import type { AppState } from '@/store/types'
 import { makePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
 import type { LocatedCodexPane } from './detached/located-codex-pane'

@@ -43,7 +43,9 @@ export function requestGitHubCheckDetails(
             workflowRunId: check.workflowRunId,
             checkName: check.name,
             url: check.url,
-            prRepo: ctx.prRepo
+            prRepo: ctx.prRepo,
+            // Only a click or Retry asks: the user's act may start a stopped WSL distro.
+            wakeWslDistro: true
           },
           { timeoutMs: 30_000, signal }
         )
@@ -55,7 +57,8 @@ export function requestGitHubCheckDetails(
           workflowRunId: check.workflowRunId,
           checkName: check.name,
           url: check.url,
-          prRepo: ctx.prRepo
+          prRepo: ctx.prRepo,
+          wakeWslDistro: true
         })
   )
   void detailsRequest
