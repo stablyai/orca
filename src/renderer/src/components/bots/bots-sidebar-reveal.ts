@@ -62,8 +62,8 @@ export function useBotsSidebarReveal(
 
   const stop = useCallback(
     (entry: LiveBotsRevealRequest | null, retain = false) => {
-      if (retained && !retain) {
-        retained.current = null
+      if (!retain) {
+        retained?.set(null)
       }
       if (!entry) {
         return
@@ -71,8 +71,8 @@ export function useBotsSidebarReveal(
       live.current = null
       entry.frames.forEach((frame) => window.cancelAnimationFrame(frame))
       window.clearTimeout(entry.timer)
-      if (retain) {
-        entry.intent.beginRename = entry.request.beginRename
+      if (retain && retained?.get() === entry.intent) {
+        retained.set({ ...entry.intent, beginRename: entry.request.beginRename })
       }
     },
     [retained]
@@ -230,9 +230,7 @@ export function useBotsSidebarReveal(
         frames: []
       }
       live.current = entry
-      if (retained) {
-        retained.current = intent
-      }
+      retained?.set(intent)
       entry.timer = window.setTimeout(
         () => {
           attempt(entry, true)
@@ -276,12 +274,12 @@ export function useBotsSidebarReveal(
 
   // A new request or a different front tab also supersedes a reveal awaiting remount.
   useLayoutEffect(() => {
-    if (!request && !retained?.current) {
+    if (!request && !retained?.get()) {
       return undefined
     }
     return useAppStore.subscribe((state, previous) => {
       const entry = live.current
-      const intent = entry?.intent ?? retained?.current
+      const intent = entry?.intent ?? retained?.get()
       if (!intent) {
         return
       }

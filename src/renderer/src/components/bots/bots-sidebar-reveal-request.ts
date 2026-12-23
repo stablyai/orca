@@ -30,6 +30,15 @@ const BOTS_REVEAL_MAX_WAIT_MS = 10_000
 let heldWorkerRename: { cancel: () => void; replay: () => void } | undefined
 let botsRevealListeners = 0
 
+function subscribeBotsReveal(listener: (event: Event) => void): () => void {
+  botsRevealListeners++
+  window.addEventListener(SCROLL_TO_CURRENT_WORKSPACE_REVEAL_REQUEST_EVENT, listener)
+  return () => {
+    botsRevealListeners--
+    window.removeEventListener(SCROLL_TO_CURRENT_WORKSPACE_REVEAL_REQUEST_EVENT, listener)
+  }
+}
+
 export function requestBotWorkerRename(target: SidebarBotsRevealTarget): void {
   heldWorkerRename?.cancel()
   const { pendingRevealWorktree } = useAppStore.getState()
@@ -84,7 +93,19 @@ export type BotsRevealIntent = {
 }
 
 // The main sidebar keeps this slot while a visible Bots section changes layout.
-export const RetainedBotsReveal = createContext<{ current: BotsRevealIntent | null } | null>(null)
+export function createRetainedBotsReveal() {
+  let intent: BotsRevealIntent | null = null
+  return {
+    get: () => intent,
+    set: (next: BotsRevealIntent | null) => {
+      intent = next
+    }
+  }
+}
+
+export const RetainedBotsReveal = createContext<ReturnType<typeof createRetainedBotsReveal> | null>(
+  null
+)
 
 export type LiveBotsRevealRequest = {
   request: BotsRevealRequest
@@ -134,15 +155,17 @@ export function useBotsRevealHandoff(
         expiresAt: performance.now() + BOTS_REVEAL_MAX_WAIT_MS
       })
     }
-    botsRevealListeners++
-    window.addEventListener(SCROLL_TO_CURRENT_WORKSPACE_REVEAL_REQUEST_EVENT, onRequest)
+    const unsubscribe = subscribeBotsReveal(onRequest)
     const held = heldWorkerRename
-    const suspended = retained?.current
+    let suspended = retained?.get()
     const stopWatching = suspended?.beginRename
       ? watchPendingSidebarRename(
           () => null,
           () => {
-            suspended.beginRename = false
+            if (suspended && retained?.get() === suspended) {
+              suspended = { ...suspended, beginRename: false }
+              retained.set(suspended)
+            }
           }
         )
       : undefined
@@ -150,8 +173,8 @@ export function useBotsRevealHandoff(
       stopWatching?.()
       if (held && heldWorkerRename === held) {
         held.replay()
-      } else if (suspended && retained?.current === suspended) {
-        retained.current = null
+      } else if (suspended && retained?.get() === suspended) {
+        retained.set(null)
         const target = readRetainedBotsTarget(suspended)
         if (target) {
           start(target, suspended)
@@ -159,10 +182,9 @@ export function useBotsRevealHandoff(
       }
     })
     return () => {
-      botsRevealListeners--
+      unsubscribe()
       stopWatching?.()
       window.cancelAnimationFrame(frame)
-      window.removeEventListener(SCROLL_TO_CURRENT_WORKSPACE_REVEAL_REQUEST_EVENT, onRequest)
     }
   }, [retained, start])
 

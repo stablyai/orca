@@ -18,8 +18,8 @@ import { useAppStore } from '@/store'
 import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
 import {
   readRetainedBotsTarget,
-  RetainedBotsReveal,
-  type BotsRevealIntent
+  createRetainedBotsReveal,
+  RetainedBotsReveal
 } from '@/components/bots/bots-sidebar-reveal-request'
 import type { SidebarSection } from '../../../../shared/sidebar-section-order'
 import { SidebarBotsSplit } from './SidebarBotsSplit'
@@ -73,8 +73,8 @@ export function SidebarSections({
   const tabbed = tabs.length > 1
   const botsOnly = projectsHidden && !threads
   const retainBots = botsShown && rowsMounted
-  const retainedReveal = useMemo<{ current: BotsRevealIntent | null } | null>(
-    () => (retainBots ? { current: null } : null),
+  const retainedReveal = useMemo(
+    () => (retainBots ? createRetainedBotsReveal() : null),
     [retainBots]
   )
   const bots = botsShown && (sidebarOpen || MainSidebarBotsSection.isLoaded() || tabbed) && (
@@ -208,7 +208,7 @@ function SidebarSectionTabs({
         flushSync(() => setTab('projects'))
       }
     }
-    const intent = retained?.current
+    const intent = retained?.get()
     selectRevealTab(
       readPendingTab() ?? (intent && readRetainedBotsTarget(intent) ? 'bots' : undefined)
     )
