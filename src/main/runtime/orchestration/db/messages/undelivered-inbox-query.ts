@@ -7,6 +7,7 @@ export type UndeliveredInboxOptions = {
   excludeIds?: readonly string[]
   excludeRunOwnedDirect?: boolean
   newestFirst?: boolean
+  pastSequence?: number
   limit?: number
 }
 
@@ -39,6 +40,10 @@ export function undeliveredInboxQuery(
   if (options?.excludeIds?.length) {
     conditions.push(`id NOT IN (${options.excludeIds.map(() => '?').join(',')})`)
     params.push(...options.excludeIds)
+  }
+  if (options?.pastSequence !== undefined) {
+    conditions.push(options.newestFirst ? 'sequence < ?' : 'sequence > ?')
+    params.push(options.pastSequence)
   }
   const limitSql = options?.limit === undefined ? '' : ' LIMIT ?'
   if (options?.limit !== undefined) {
