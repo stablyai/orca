@@ -26735,6 +26735,15 @@
       },
       "plugins": {
         "localOnlyNotice": "Plugins installed on this computer. {{host}} keeps its own plugins."
+      },
+      "orchestration": {
+        "workerNoProgress": "Worker no-progress reminder",
+        "workerNoProgressDescription": "Minutes without progress before Orca alerts the coordinator. Applies when a chat worker starts working.",
+        "workerToolQuiet": "Worker quiet-tool reminder",
+        "workerToolQuietDescription": "Minutes without output from a running tool before Orca alerts the coordinator. Applies when a chat worker starts working.",
+        "workerInactivitySearchTitle": "Worker inactivity reminders",
+        "workerInactivitySearchDescription": "Choose how long a chat worker can go without progress or tool output before the coordinator is notified.",
+        "workerInactivitySearchKeyword": "worker inactivity timeout"
       }
     },
     "agentChildRow": {

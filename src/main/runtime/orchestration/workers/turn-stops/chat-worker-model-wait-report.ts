@@ -1,13 +1,47 @@
 import { chatWorkerDispatches } from './chat-worker-error-escalation'
 import {
   reportWorkerModelWait,
+  WORKER_MODEL_WAIT_MS,
   WORKER_MODEL_WAIT_FOLLOWUP_MS,
+  WORKER_QUIET_TOOL_WAIT_MS,
   type WorkerModelWaitNotice
 } from './worker-model-wait-report'
 import type { WorkerTurnStopReportDeps } from './worker-turn-stop-report'
+import { resolveHostOwnedSetting } from '../../../../../shared/settings/host-owned-settings'
+import type { WorkerInactivitySettings } from '../../../../../shared/orchestration/workers/worker-inactivity-settings'
+
+export type ChatWorkerWaitLimits = { modelWaitMs: number; quietToolWaitMs: number }
 
 export type ChatWorkerModelWaitDeps = WorkerTurnStopReportDeps & {
   isWaitingForQuestion?: (dispatchId: string) => boolean
+  getWaitLimits?: () => ChatWorkerWaitLimits
+}
+
+export function initialWaitLimit(
+  toolRunning: boolean,
+  limits: ChatWorkerWaitLimits | undefined
+): number {
+  return toolRunning
+    ? (limits?.quietToolWaitMs ?? WORKER_QUIET_TOOL_WAIT_MS)
+    : (limits?.modelWaitMs ?? WORKER_MODEL_WAIT_MS)
+}
+
+export function withWaitLimits(
+  deps: WorkerTurnStopReportDeps,
+  getSettings: () => WorkerInactivitySettings | undefined
+): ChatWorkerModelWaitDeps {
+  return {
+    ...deps,
+    getWaitLimits: () => {
+      const settings = getSettings() ?? {}
+      return {
+        modelWaitMs:
+          resolveHostOwnedSetting(settings, 'orchestrationWorkerNoProgressMinutes') * 60_000,
+        quietToolWaitMs:
+          resolveHostOwnedSetting(settings, 'orchestrationWorkerToolQuietMinutes') * 60_000
+      }
+    }
+  }
 }
 
 export type ChatWorkerModelWaitReportState = {
@@ -32,6 +66,20 @@ export type ChatWorkerModelWaitElapsedState = ChatWorkerModelWaitReportState & {
   quietReported: boolean
 }
 
+export function nextChatWorkerWaitCheck(
+  state: ChatWorkerModelWaitElapsedState,
+  toolName: string | undefined,
+  waitedMs: number
+): number {
+  const untilFollowup = WORKER_MODEL_WAIT_FOLLOWUP_MS - waitedMs
+  return !toolName &&
+    state.turnItemId !== undefined &&
+    state.earlyWaitingReported &&
+    untilFollowup > 0
+    ? Math.min(WORKER_MODEL_WAIT_MS, untilFollowup)
+    : WORKER_MODEL_WAIT_MS
+}
+
 export function reportChatWorkerModelWaitElapsed(
   deps: ChatWorkerModelWaitDeps,
   sessionId: string,
@@ -39,25 +87,36 @@ export function reportChatWorkerModelWaitElapsed(
   toolName: string | undefined,
   waitedMs: number
 ): void {
-  const followup =
-    !toolName &&
-    state.turnItemId !== undefined &&
-    state.earlyWaitingReported &&
-    waitedMs >= WORKER_MODEL_WAIT_FOLLOWUP_MS
+  const followupDue =
+    !toolName && state.turnItemId !== undefined && waitedMs >= WORKER_MODEL_WAIT_FOLLOWUP_MS
   clearChatWorkerModelWaitStalls(state)
-  const sent = reportChatWorkerModelWait(deps, sessionId, state, {
-    kind: toolName ? 'tool-quiet' : followup ? 'waiting-followup' : 'waiting',
-    stretchKey: followup
-      ? `${sessionId}:${state.turnItemId}`
-      : `${state.turnKey}:${state.activityAt}`,
-    waitedMs,
-    ...(toolName ? { toolName } : followup ? {} : { lastSeen: state.lastRetry }),
-    onStallRecorded: (clear) => state.clearStalls.add(clear)
-  })
-  if (!toolName && !followup && sent) {
-    state.earlyWaitingReported = true
+  const onStallRecorded = (clear: () => void): void => {
+    state.clearStalls.add(clear)
   }
-  state.quietReported = !!toolName && sent
+
+  // At the maximum inactivity limit, both notices can become due in the same check.
+  if (!followupDue || !state.earlyWaitingReported) {
+    const sent = reportChatWorkerModelWait(deps, sessionId, state, {
+      kind: toolName ? 'tool-quiet' : 'waiting',
+      stretchKey: `${state.turnKey}:${state.activityAt}`,
+      waitedMs,
+      ...(toolName ? { toolName } : { lastSeen: state.lastRetry }),
+      onStallRecorded
+    })
+    state.quietReported = !!toolName && sent
+    if (!toolName && sent) {
+      state.earlyWaitingReported = true
+    }
+  }
+
+  if (followupDue && state.earlyWaitingReported) {
+    reportChatWorkerModelWait(deps, sessionId, state, {
+      kind: 'waiting-followup',
+      stretchKey: `${sessionId}:${state.turnItemId}`,
+      waitedMs,
+      onStallRecorded
+    })
+  }
 }
 
 export function reportChatWorkerModelWait(

@@ -180,6 +180,8 @@ export type RuntimeStore = {
     deleteAgentTranscriptsWithWorkspace?: GlobalSettings['deleteAgentTranscriptsWithWorkspace']
     nestedWorkerMaxDepth?: GlobalSettings['nestedWorkerMaxDepth']
     orchestrationWorkerAutoReleaseEnabled?: GlobalSettings['orchestrationWorkerAutoReleaseEnabled']
+    orchestrationWorkerNoProgressMinutes?: GlobalSettings['orchestrationWorkerNoProgressMinutes']
+    orchestrationWorkerToolQuietMinutes?: GlobalSettings['orchestrationWorkerToolQuietMinutes']
     orchestrationCoordinatorApprovalsEnabled?: GlobalSettings['orchestrationCoordinatorApprovalsEnabled']
     workspaceDir: string
     nestWorkspaces: boolean

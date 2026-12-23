@@ -21,6 +21,11 @@ import {
   getCoordinatorApprovalsTitle
 } from './coordinator-approvals-copy'
 import { useTranslate } from '../../../i18n/use-translate'
+import {
+  DEFAULT_WORKER_NO_PROGRESS_MINUTES,
+  DEFAULT_WORKER_TOOL_QUIET_MINUTES,
+  MAX_WORKER_INACTIVITY_MINUTES
+} from '../../../../../shared/orchestration/workers/worker-inactivity-settings'
 
 type OrchestrationHostWorkerSettingsProps = {
   hostScope: SettingsHostScope
@@ -52,6 +57,14 @@ export function OrchestrationHostWorkerSettings({
     ...host,
     settingKey: 'orchestrationCoordinatorApprovalsEnabled'
   })
+  const noProgress = useHostSetting({
+    ...host,
+    settingKey: 'orchestrationWorkerNoProgressMinutes'
+  })
+  const toolQuiet = useHostSetting({
+    ...host,
+    settingKey: 'orchestrationWorkerToolQuietMinutes'
+  })
   const updateNote = getHostSettingUnsupportedNote(hostLabel, t)
   const loadFailedNote = t(
     'components.settings.hostScope.loadFailed',
@@ -66,6 +79,26 @@ export function OrchestrationHostWorkerSettings({
   const depthState = depth.readOnly ? 'read-only' : depth.setting.state
   const autoReleaseState = autoRelease.readOnly ? 'read-only' : autoRelease.setting.state
   const approvalsState = approvals.readOnly ? 'read-only' : approvals.setting.state
+  const inactivityRows = [
+    {
+      field: noProgress,
+      label: t('components.settings.orchestration.workerNoProgress', 'Worker no-progress reminder'),
+      description: t(
+        'components.settings.orchestration.workerNoProgressDescription',
+        'Minutes without progress before Orca alerts the coordinator. Applies when a chat worker starts working.'
+      ),
+      defaultValue: DEFAULT_WORKER_NO_PROGRESS_MINUTES
+    },
+    {
+      field: toolQuiet,
+      label: t('components.settings.orchestration.workerToolQuiet', 'Worker quiet-tool reminder'),
+      description: t(
+        'components.settings.orchestration.workerToolQuietDescription',
+        'Minutes without output from a running tool before Orca alerts the coordinator. Applies when a chat worker starts working.'
+      ),
+      defaultValue: DEFAULT_WORKER_TOOL_QUIET_MINUTES
+    }
+  ]
   return (
     <>
       <NumberField
@@ -101,6 +134,23 @@ export function OrchestrationHostWorkerSettings({
           }
         }}
       />
+      {inactivityRows.map(({ field, label, description, defaultValue }) => {
+        const state = field.readOnly ? 'read-only' : field.setting.state
+        return (
+          <NumberField
+            key={label}
+            label={label}
+            description={note(state) ?? description}
+            value={'value' in field.setting ? field.setting.value : undefined}
+            defaultValue={defaultValue}
+            min={1}
+            max={MAX_WORKER_INACTIVITY_MINUTES}
+            integer
+            disabled={state !== 'ready' || !hostScope.available}
+            onChange={(minutes) => void field.update(minutes)}
+          />
+        )
+      })}
     </>
   )
 }

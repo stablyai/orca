@@ -6,12 +6,14 @@ import { chatWorkerDispatches } from './chat-worker-error-escalation'
 import { hostJournal, type ChatModelWaitJournal } from './chat-model-wait-journal'
 import {
   clearChatWorkerModelWaitStalls,
+  initialWaitLimit,
+  nextChatWorkerWaitCheck,
   reportChatWorkerModelWait,
   reportChatWorkerModelWaitElapsed,
   type ChatWorkerModelWaitDeps,
-  type ChatWorkerModelWaitReportState
+  type ChatWorkerModelWaitReportState,
+  type ChatWorkerWaitLimits
 } from './chat-worker-model-wait-report'
-import { WORKER_MODEL_WAIT_MS, WORKER_QUIET_TOOL_WAIT_MS } from './worker-model-wait-report'
 
 export type { ChatModelWaitJournal } from './chat-model-wait-journal'
 
@@ -20,6 +22,7 @@ type Watch = ChatWorkerModelWaitReportState & {
   turnKey: string
   turnItemId?: string
   activityAt: number
+  waitLimits?: ChatWorkerWaitLimits
   tools: Map<string, RunningTool>
   paused: Set<string>
   pausedAt?: number
@@ -29,7 +32,7 @@ type Watch = ChatWorkerModelWaitReportState & {
   retried: boolean
   earlyWaitingReported: boolean
   quietReported: boolean
-  cancelTimer?: () => void
+  timer?: { deadline: number; cancel: () => void }
   unsubscribe: () => void
 }
 
@@ -85,6 +88,7 @@ export class ChatWorkerModelWait {
     const watch: Watch = {
       turnKey: `${sessionId}:${startedAt}`,
       activityAt: startedAt,
+      waitLimits: this.deps.getWaitLimits?.(),
       tools: new Map(),
       paused: new Set(),
       attention: false,
@@ -130,7 +134,7 @@ export class ChatWorkerModelWait {
     if (watch) {
       this.watches.delete(sessionId)
       clearChatWorkerModelWaitStalls(watch)
-      watch.cancelTimer?.()
+      watch.timer?.cancel()
       watch.unsubscribe()
     }
   }
@@ -153,7 +157,6 @@ export class ChatWorkerModelWait {
     if (this.watches.get(sessionId) !== watch) {
       return
     }
-    const hadTools = watch.tools.size > 0
     if (!items) {
       watch.seeding = true
       watch.turnItemId = undefined
@@ -196,10 +199,6 @@ export class ChatWorkerModelWait {
           this.recordActivity(watch)
         }
       }
-    }
-    if (hadTools && watch.tools.size === 0) {
-      watch.cancelTimer?.()
-      watch.cancelTimer = undefined
     }
     this.schedule(sessionId, watch)
   }
@@ -277,40 +276,44 @@ export class ChatWorkerModelWait {
       watch.pausedAt = undefined
     }
     if (watch.seeding || watch.pausedAt !== undefined) {
-      watch.cancelTimer?.()
-      watch.cancelTimer = undefined
-    } else if (!watch.cancelTimer && !watch.quietReported && !watch.stopSuppressed) {
-      const waited = this.now() - watch.activityAt
-      this.arm(sessionId, watch, Math.max(0, this.waitLimit(watch) - waited))
+      watch.timer?.cancel()
+      watch.timer = undefined
+    } else if (!watch.quietReported && !watch.stopSuppressed) {
+      const deadline = watch.activityAt + initialWaitLimit(watch.tools.size > 0, watch.waitLimits)
+      const earlier = deadline > this.now() && deadline < (watch.timer?.deadline ?? Infinity)
+      if (!watch.timer || (earlier && !watch.earlyWaitingReported)) {
+        this.arm(sessionId, watch, deadline)
+      }
     }
   }
 
-  private waitLimit(watch: Watch): number {
-    return watch.tools.size > 0 ? WORKER_QUIET_TOOL_WAIT_MS : WORKER_MODEL_WAIT_MS
-  }
-
-  private arm(sessionId: string, watch: Watch, delayMs: number): void {
-    watch.cancelTimer?.()
-    watch.cancelTimer = this.setTimer(() => {
-      watch.cancelTimer = undefined
-      this.elapsed(sessionId, watch)
-    }, delayMs)
+  private arm(sessionId: string, watch: Watch, deadline: number): void {
+    watch.timer?.cancel()
+    watch.timer = {
+      deadline,
+      cancel: this.setTimer(
+        () => this.elapsed(sessionId, watch),
+        Math.max(0, deadline - this.now())
+      )
+    }
   }
 
   private elapsed(sessionId: string, watch: Watch): void {
     if (this.watches.get(sessionId) !== watch) {
       return
     }
-    const waited = this.now() - watch.activityAt
-    const remaining = this.waitLimit(watch) - waited
-    if (remaining > 0) {
-      this.arm(sessionId, watch, remaining)
+    watch.timer = undefined
+    const now = this.now()
+    const waited = now - watch.activityAt
+    const deadline = watch.activityAt + initialWaitLimit(watch.tools.size > 0, watch.waitLimits)
+    if (deadline > now) {
+      this.arm(sessionId, watch, deadline)
       return
     }
     const tool = watch.tools.values().next().value
     reportChatWorkerModelWaitElapsed(this.deps, sessionId, watch, tool?.name, waited)
     if (this.watches.get(sessionId) === watch && !watch.quietReported && !watch.stopSuppressed) {
-      this.arm(sessionId, watch, WORKER_MODEL_WAIT_MS)
+      this.arm(sessionId, watch, now + nextChatWorkerWaitCheck(watch, tool?.name, waited))
     }
   }
 }

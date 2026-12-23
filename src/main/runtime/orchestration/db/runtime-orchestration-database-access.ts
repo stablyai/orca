@@ -27,10 +27,11 @@ import { isHostShuttingDown } from '../../../startup/quit/host-shutdown-state'
 import { createRuntimeRestoredMailRedrive } from '../mailbox/notifications/restored-mail-redrive'
 import { ChatWorkerModelWait } from '../workers/turn-stops/chat-worker-model-wait'
 import { OrcaRuntimeWithAutomationApiOperations } from '../../workspaces/persisted-surfaces/automation-api-operations'
+import { withWaitLimits } from '../workers/turn-stops/chat-worker-model-wait-report'
 
 export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWithAutomationApiOperations {
   protected readonly chatWorkerModelWait = new ChatWorkerModelWait({
-    ...this.workerTurnStopReportDeps,
+    ...withWaitLimits(this.workerTurnStopReportDeps, () => this.store?.getSettings?.()),
     getDb: () => this.getExistingOrchestrationDb(),
     isWaitingForQuestion: (dispatchId) => this.messageWaiters.hasQuestionAnswerWait(dispatchId)
   })
