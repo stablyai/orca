@@ -271,7 +271,7 @@ export function liveAlternate(
 export function liveBotMatch(
   match: BotLinkMatch,
   routes: BotLinkHostAnswers,
-  redeemed = false
+  redeemed?: { runtimeId?: string } | null
 ): BotLinkMatch {
   const computer = routes.computers.get(match.hostId)
   if (!computer || routes.clientFor(computer.pairedHostId)?.getState() === 'connected') {
@@ -281,7 +281,7 @@ export function liveBotMatch(
   if (
     redeemed &&
     (!other?.runtimeId ||
-      other.runtimeId !== computer.runtimeId ||
+      other.runtimeId !== (redeemed.runtimeId ?? computer.runtimeId) ||
       (!other.peer && other.executionHost !== LOCAL_EXECUTION_HOST_ID))
   ) {
     return match

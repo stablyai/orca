@@ -36,7 +36,7 @@ type BotSessionLocation =
   | { kind: 'open'; session: LocatedBotSession }
   | { kind: 'home'; home: LocatedBot }
   | { kind: 'update-needed'; home: LocatedBot; servingHost?: true }
-  | { kind: 'failed'; home: LocatedBot; unverified?: true }
+  | { kind: 'failed'; home: LocatedBot; unverified?: boolean }
 
 const readOptions = { timeoutMs: 5000, failWhenDisconnected: true, budgetSpansConnect: true }
 
@@ -120,6 +120,7 @@ function locateOnComputers(
           : scopeRpcClientToExecutionHost(paired, computer.executionHost)
       const client = computer.peer ? peerBoundRpcClient(route, computer.peer) : route
       const home: LocatedBot = { computer, bot, client, current }
+      let unverified = !computer.peer && computer.executionHost !== LOCAL_EXECUTION_HOST_ID
       try {
         return await readWhileBotLinkConnected(
           paired,
@@ -139,15 +140,22 @@ function locateOnComputers(
               return null
             }
             if (!serving) {
-              return { kind: 'failed', home }
+              return { kind: 'failed', home, unverified }
             }
             if (!serving.includes(BOTS_SESSION_LINKS_RUNTIME_CAPABILITY)) {
               return { kind: 'update-needed', home, servingHost: true }
             }
+            const probe = await readHostStatusReply(client, options)
             const { capabilities, hostDescriptor, runtimeId } =
-              readProbedHostStatus(await readHostStatusReply(client, options))?.status ?? {}
+              readProbedHostStatus(probe)?.status ?? {}
             if (!current()) {
               return null
+            }
+            if (!probe.ok) {
+              const code = probe.error.code
+              const changed =
+                code === 'runtime_source_mismatch' || code === 'runtime_environment_changed'
+              return { kind: 'failed', home, unverified: unverified || changed }
             }
             const install = hostDescriptor?.installationId
             const checkRuntime = computer.separateRuntime || (computer.installationId && !install)
@@ -158,6 +166,7 @@ function locateOnComputers(
             ) {
               return { kind: 'failed', home, unverified: true }
             }
+            unverified = false
             if (!capabilities.includes(BOTS_SESSION_LINKS_RUNTIME_CAPABILITY)) {
               return { kind: 'update-needed', home }
             }
@@ -236,7 +245,7 @@ function locateOnComputers(
           { signal, timeoutMs }
         )
       } catch {
-        return current() ? { kind: 'failed', home } : null
+        return current() ? { kind: 'failed', home, unverified } : null
       }
     })
   )

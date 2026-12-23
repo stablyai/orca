@@ -190,7 +190,8 @@ function BotLinkResolver({
 }) {
   const t = useMobileTranslation()
   const { hosts, answers, computers, clientFor } = gate
-  const [redeemed, setRedeemed] = useState<BotLinkResolution | null>(null)
+  type Redeemed = BotLinkResolution & { runtimeId?: string }
+  const [redeemed, setRedeemed] = useState<Redeemed | null>(null)
   const [pickerOpen, setPickerOpen] = useState(true)
   const pickedRef = useRef<BotLinkMatch | null>(null)
   const settledRef = useRef(false)
@@ -260,7 +261,7 @@ function BotLinkResolver({
         onDone()
         return
       }
-      setRedeemed(redemption.resolution)
+      setRedeemed({ ...redemption.resolution, runtimeId: redemption.runtimeId })
     })
   })
   const readyToRedeem = target.kind === 'access-request' && answers !== null
@@ -289,7 +290,7 @@ function BotLinkResolver({
     settledRef.current = true
     switch (resolution.kind) {
       case 'open': {
-        const match = liveBotMatch(resolution.match, gate, target.kind === 'access-request')
+        const match = liveBotMatch(resolution.match, gate, redeemed)
         if (thread) {
           onOpenThread(match.hostId)
           return
@@ -326,6 +327,7 @@ function BotLinkResolver({
     onDone()
   }, [
     resolution,
+    redeemed,
     gate,
     link,
     target,

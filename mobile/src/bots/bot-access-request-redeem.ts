@@ -8,14 +8,14 @@ import { BOTS_DISABLED_CODE } from '../../../src/shared/bots-switch'
 import { RUNTIME_IDLE_STOPPED_ERROR_CODE } from '../../../src/shared/remote-runtime/orcad-lifecycle/orcad-idle-stop-signal'
 import { RUNTIME_RPC_QUEUE_OVERLOAD_CODE } from '../../../src/shared/remote-runtime/remote-runtime-client-error-classification'
 import type { BotLinkHostAnswers } from './use-bot-link-host-answers'
-import { readHostStatusReply } from '../query/host-status-query'
+import { connectionHostStatus, readHostStatusReply } from '../query/host-status-query'
 import { readProbedHostStatus } from '../transport/connection/host-status-probe-operations'
 import { botPlaceClient } from './use-open-bot-home'
 import { bindDeferredRpcOperation, defineRpcOperation } from '../transport/rpc/rpc-operation'
 import { rpcResultVariant } from '../transport/rpc/rpc-operation-result-reader'
 import { liveAlternate, type BotLinkComputerAnswer } from './bot-link-host-reads'
 import type { RpcResponse } from '../transport/rpc/rpc-wire-types'
-import { RELAY_REQUEST_NOT_FORWARDED } from '../../../src/shared/remote-runtime/relay/mobile-desktop-relay-contract'
+import { isRelayRedeemRefusal } from '../../../src/shared/remote-runtime/relay/mobile-desktop-relay-contract'
 import { waitForRpcClientReconnected } from '../transport/rpc/rpc-client-reconnect-wait'
 import { botListEpoch, botRelayFeed, readHostBots, relayInstall } from './host-bots-read'
 import {
@@ -81,7 +81,9 @@ export async function redeemBotAccessRequest(
   token: string,
   signal: AbortSignal,
   routes: Routes
-): Promise<AccessRequestRedeemOutcome<{ botId: string; resolution: BotLinkResolution }>> {
+): Promise<
+  AccessRequestRedeemOutcome<{ botId: string; resolution: BotLinkResolution; runtimeId?: string }>
+> {
   const preferred = routes.computers.get(key)
   if (!preferred || signal.aborted) {
     return { kind: 'failed' }
@@ -147,7 +149,7 @@ export async function redeemBotAccessRequest(
       runtimeId = status.runtimeId
       return valid()
     }
-    const runtime = () => expected && runtimeId && JSON.stringify([expected, runtimeId])
+    const runtime = (id = runtimeId) => expected && id && JSON.stringify([expected, id])
     return { entry, paired, client, send, read, valid, epoch, revalidate, bound, runtime, listed }
   }
   type Route = NonNullable<ReturnType<typeof bind>>
@@ -181,11 +183,14 @@ export async function redeemBotAccessRequest(
     if (runtime && runtime !== listed && routes.replies.has(runtime)) {
       return routes.replies.get(runtime)
     }
+    let result: RpcResponse
+    let capabilities: readonly string[] | undefined
     let attempted = false
     const beforeSend = () => {
       if (!route.valid() || route.paired.getState() !== 'connected') {
         throw new LogicalClientCutoverError()
       }
+      capabilities = connectionHostStatus(route.paired)?.status.capabilities
       attempted = true
     }
     try {
@@ -193,10 +198,7 @@ export async function redeemBotAccessRequest(
         attempted = false
       }
       const options = { ...route.send, beforeSend, onFrameRefused }
-      const result = await accessRequestRedeem.request(route.client, { token }, options)
-      // The host account answers for every path to this process. A transport refusal belongs to one.
-      routes.replies.set(result.ok && runtime ? runtime : route.entry.key, result)
-      return result
+      result = await accessRequestRedeem.request(route.client, { token }, options)
     } catch (error) {
       // A lost acknowledgement must stop the whole scan, including other computers.
       if (attempted || signal.aborted) {
@@ -204,6 +206,17 @@ export async function redeemBotAccessRequest(
       }
       return null
     }
+    if (
+      !result.ok &&
+      !REFUSED_BEFORE_REDEMPTION.has(result.error.code) &&
+      !isRelayRedeemRefusal(result.error.data, route.entry.executionHost, capabilities)
+    ) {
+      throw new Error(BOT_ACCESS_LINK_COPY.failed)
+    }
+    // The host account answers for every path to this process. A transport refusal belongs to one.
+    const answered = result.ok && route.runtime(result._meta?.runtimeId)
+    routes.replies.set(answered || route.entry.key, result)
+    return result
   }
   const firstEpoch = original.epoch()
   let result = await spend(original)
@@ -222,12 +235,7 @@ export async function redeemBotAccessRequest(
     }
     result = await spend(original)
   }
-  if (
-    !result ||
-    (!result.ok &&
-      (result.error.data === RELAY_REQUEST_NOT_FORWARDED ||
-        REFUSED_BEFORE_REDEMPTION.has(result.error.code)))
-  ) {
+  if (!result?.ok) {
     return { kind: 'failed' }
   }
   const reply = accessRequestRedeem.interpret(result)
@@ -238,7 +246,8 @@ export async function redeemBotAccessRequest(
     return reply.value
   }
   const { botId } = reply.value
-  const runtime = original.runtime()
+  const runtimeId = result._meta?.runtimeId
+  const runtime = original.runtime(runtimeId)
 
   // The token is spent. Only the same installation can supply a missing bot.
   type Answer = BotLinkComputerAnswer['answer']
@@ -249,7 +258,8 @@ export async function redeemBotAccessRequest(
     if (!valid() && !(await revalidate())) {
       return { kind: 'unreachable' }
     }
-    if (!refresh && listed() && hasBot(entry.answer)) {
+    const changed = runtimeId && runtimeId !== entry.runtimeId
+    if (!changed && !refresh && listed() && hasBot(entry.answer)) {
       return entry.answer
     }
     const current = () => valid() && client.getState() === 'connected'
@@ -257,8 +267,12 @@ export async function redeemBotAccessRequest(
       return { kind: 'unreachable' }
     }
     const result = await readHostBots(client, entry.key, route.read, current)
-    const id = result.kind === 'bots' && result.listedInstallationId
-    return id && entry.installationId && id !== entry.installationId
+    if (result.kind !== 'bots') {
+      return result
+    }
+    const { listedRuntimeId, listedInstallationId: id } = result
+    return (id && entry.installationId && id !== entry.installationId) ||
+      (listedRuntimeId && runtimeId && listedRuntimeId !== runtimeId)
       ? { kind: 'unreadable' }
       : result
   }
@@ -295,5 +309,5 @@ export async function redeemBotAccessRequest(
   if (runtime) {
     pending = { digest: bytesToHex(sha256(token)), runtime, botId, expires: Date.now() + 300_000 }
   }
-  return { kind: 'redeemed', botId, resolution }
+  return { kind: 'redeemed', botId, resolution, runtimeId }
 }
