@@ -288,13 +288,8 @@ export abstract class OrcaRuntimeWithResubmitHeldAgentPrompt extends OrcaRuntime
         isAntigravity
       )
     }
-    const state = this.readWholeScreenModel(ptyId)
-    if (
-      !state ||
-      state.unrepaintedReflowGrid !== undefined ||
-      state.outputSequence < this.getPtyOutputSequence(ptyId) ||
-      state.emulator.isSynchronizedOutput
-    ) {
+    const state = this.readCaughtUpScreenModel(ptyId)
+    if (!state) {
       return 'unreadable'
     }
     const context = state.emulator.getCursorLineContext()

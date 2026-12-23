@@ -9,37 +9,17 @@ import type {
 } from './agent-prompt-write-options'
 import { assertAgentPromptRequestActive, waitForAgentPromptPromise } from './agent-prompt-signals'
 import { OrcaRuntimeWithResubmitHeldAgentPrompt } from './terminal-agent-prompt-resubmit'
-import { detectTerminalWaitBlockedReason } from '../wait/terminal-wait-detection'
 import { isHeadlessScreenLagging } from '../wait/blocked-tail-screen-clear'
-import {
-  projectedComposerDraft,
-  projectTerminalVisibleLines,
-  restoreProjectedComposerDraft
-} from '../../../daemon/emulation/terminal-screen-projection'
-import { isHeldAgentPromptDraft } from '../../../../shared/agent-launch/startup/agent-prompt-injection'
+import { projectTerminalVisibleLines } from '../../../daemon/emulation/terminal-screen-projection'
 import {
   isAntigravityEmulatorComposerEmpty,
   isAntigravityProviderComposerEmpty
 } from './agent-composer-draft-reader'
+import { readWorkerBriefSubmitHold, type WorkerBrief } from './worker-brief-submit-hold'
 import type { RuntimeVisibleTerminalState } from '../records/runtime-terminal-state-records'
-import type { RuntimeTerminalWaitBlockedReason } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
 import type { RuntimeTerminalPromptSubmitHold } from '../../../../shared/terminal/runtime/runtime-terminal-send-contract'
 
 const SUBMIT_HOLD_SCREEN_RETRIES = 2
-
-/** A dialog on a screen, read with the composer's draft put back, unless that draft is exactly the
- *  brief: its own text may read like a dialog. Any other draft may be a dialog's selected row. */
-function readSubmitHoldOnScreen(
-  screen: Pick<RuntimeVisibleTerminalState, 'lines' | 'draft' | 'composerDraft'>,
-  briefDrafts: readonly string[]
-): RuntimeTerminalWaitBlockedReason | null {
-  const composerDraft = projectedComposerDraft(screen)
-  const holdsBrief = briefDrafts.some((brief) => isHeldAgentPromptDraft(composerDraft, brief, 0))
-  const lines = holdsBrief
-    ? screen.lines
-    : restoreProjectedComposerDraft(screen.lines, composerDraft)
-  return detectTerminalWaitBlockedReason(lines.join('\n'))
-}
 
 /** Checks a prompt write runs before it types or submits. */
 export abstract class OrcaRuntimeWithAgentPromptWriteGuards extends OrcaRuntimeWithResubmitHeldAgentPrompt {
@@ -193,16 +173,9 @@ export abstract class OrcaRuntimeWithAgentPromptWriteGuards extends OrcaRuntimeW
       await write.beforeWrite()
       return { held: null, checkNow: null, screen: null }
     }
-    const prompt = options.promptForSchedule
-    // The composer may show the typed lead line ahead of the pasted brief.
-    const briefDrafts =
-      prompt === undefined
-        ? []
-        : options.leadLine
-          ? [prompt, `${options.leadLine} ${prompt}`]
-          : [prompt]
+    const brief = { prompt: options.promptForSchedule, leadLine: options.leadLine }
     const { held, screen } = await waitForAgentPromptPromise(
-      this.readAgentPromptSubmitHold(handle, ptyId, write.permissionBaseline, briefDrafts),
+      this.readAgentPromptSubmitHold(handle, ptyId, write.permissionBaseline, brief),
       write.signal
     )
     if (held) {
@@ -214,10 +187,9 @@ export abstract class OrcaRuntimeWithAgentPromptWriteGuards extends OrcaRuntimeW
       screen,
       checkNow: (current) =>
         this.readAgentPromptSubmitHoldNow(
-          handle,
           ptyId,
           write.permissionBaseline,
-          briefDrafts,
+          brief,
           write.pastedAt,
           current
         )
@@ -230,7 +202,7 @@ export abstract class OrcaRuntimeWithAgentPromptWriteGuards extends OrcaRuntimeW
     handle: string,
     ptyId: string,
     permissionBaseline: AgentPromptActivity,
-    briefDrafts: readonly string[]
+    brief: WorkerBrief
   ): Promise<{
     held: RuntimeTerminalPromptSubmitHold | null
     screen: RuntimeVisibleTerminalState | null
@@ -242,9 +214,12 @@ export abstract class OrcaRuntimeWithAgentPromptWriteGuards extends OrcaRuntimeW
     }
     const resolvedScreen = screen ?? null
     return {
-      held:
-        (resolvedScreen ? readSubmitHoldOnScreen(resolvedScreen, briefDrafts) : null) ??
-        this.readAgentPromptPermissionHold(handle, ptyId, permissionBaseline),
+      held: readWorkerBriefSubmitHold(
+        resolvedScreen,
+        brief,
+        this.readPermissionSignal(permissionBaseline, this.getAgentPromptActivity(handle, ptyId)),
+        true
+      ),
       screen: resolvedScreen
     }
   }
@@ -291,34 +266,33 @@ export abstract class OrcaRuntimeWithAgentPromptWriteGuards extends OrcaRuntimeW
   /** The same check with no await before Enter, on the live grid, plus input someone else typed
    *  since the paste, which Enter would submit along with the brief. */
   protected readAgentPromptSubmitHoldNow(
-    handle: string,
     ptyId: string,
     permissionBaseline: AgentPromptActivity,
-    briefDrafts: readonly string[],
+    brief: WorkerBrief,
     pastedAt: number,
-    currentActivity?: AgentPromptActivity
+    currentActivity: AgentPromptActivity
   ): RuntimeTerminalPromptSubmitHold | null {
     const typedAt = this.terminalRunFacts.readLastTypedInputAt(ptyId)
     if (typedAt !== null && typedAt >= pastedAt) {
       return 'terminal-input'
     }
     const state = this.readWholeScreenModel(ptyId)
-    return (
-      (state
-        ? readSubmitHoldOnScreen(projectTerminalVisibleLines(state.emulator), briefDrafts)
-        : null) ??
-      this.readAgentPromptPermissionHold(handle, ptyId, permissionBaseline, currentActivity)
+    return readWorkerBriefSubmitHold(
+      state && projectTerminalVisibleLines(state.emulator),
+      brief,
+      this.readPermissionSignal(permissionBaseline, currentActivity),
+      this.readCaughtUpScreenModel(ptyId) !== null
     )
   }
 
-  private readAgentPromptPermissionHold(
-    handle: string,
-    ptyId: string,
-    permissionBaseline: AgentPromptActivity,
-    currentActivity = this.getAgentPromptActivity(handle, ptyId)
-  ): RuntimeTerminalPromptSubmitHold | null {
-    return this.isAgentPromptPermissionBlocked(permissionBaseline, currentActivity)
-      ? 'agent-approval-prompt'
-      : null
+  /** `settled`: a permission signal since the baseline that the current status no longer shows. */
+  private readPermissionSignal(
+    baseline: AgentPromptActivity,
+    current: AgentPromptActivity
+  ): 'none' | 'settled' | 'live' {
+    if (!this.isAgentPromptPermissionBlocked(baseline, current)) {
+      return 'none'
+    }
+    return current.status === 'permission' ? 'live' : 'settled'
   }
 }

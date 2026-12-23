@@ -311,11 +311,8 @@ export abstract class OrcaRuntimeWithResolveAuthoritativeTerminalWaitPermission 
     baseline: AgentPromptActivity,
     current: AgentPromptActivity
   ): boolean {
-    // The sequence counter never rewinds, so a counter-only rise must still be a live
-    // permission observation (#79369); a settled idle/null status releases the hold.
     return (
-      current.status === 'permission' ||
-      (current.permissionSequence > baseline.permissionSequence && current.status !== 'idle')
+      current.status === 'permission' || current.permissionSequence > baseline.permissionSequence
     )
   }
 

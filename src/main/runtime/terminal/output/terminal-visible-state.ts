@@ -289,4 +289,15 @@ export abstract class OrcaRuntimeWithVisibleSnapshotPreview extends OrcaRuntimeW
     }
     return state
   }
+
+  /** The live grid once every PTY chunk is applied and no repaint is under way; null otherwise. */
+  protected readCaughtUpScreenModel(ptyId: string): RuntimeHeadlessTerminal | null {
+    const state = this.readWholeScreenModel(ptyId)
+    return state &&
+      state.unrepaintedReflowGrid === undefined &&
+      state.outputSequence >= this.getPtyOutputSequence(ptyId) &&
+      !state.emulator.isSynchronizedOutput
+      ? state
+      : null
+  }
 }
