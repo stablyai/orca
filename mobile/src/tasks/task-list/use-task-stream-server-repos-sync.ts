@@ -14,6 +14,7 @@ import {
   staleCachedHostedQueries,
   type TargetedHostedSync
 } from './hosted-stream-cache-diff'
+import { readStreamInFlightSource } from './stream-snapshot-sources'
 import {
   readStreamSnapshotSource,
   type InvalidateTaskStreamsOptions
@@ -95,7 +96,8 @@ export function useTaskStreamServerReposSync(
         queryClient,
         hostId,
         repos,
-        readSnapshotSource: readStreamSnapshotSource
+        readSnapshotSource: readStreamSnapshotSource,
+        readInFlightSource: readStreamInFlightSource
       })
       applyTargetedHostedSync(invalidateTaskStreams, stale)
       if (stale.resetStreamHashes.size > 0) {
@@ -134,6 +136,7 @@ export function useTaskStreamServerReposSync(
       hostId,
       nextIndex: differ.nextIndex,
       readSnapshotSource: readStreamSnapshotSource,
+      readInFlightSource: readStreamInFlightSource,
       diffForRepoKey,
       diffForInbox
     })
@@ -256,6 +259,7 @@ export function useLateServerGitHubListReload(
     const plan = resolveActiveGitHubListReload({
       activeListHash,
       recorded: readStreamSnapshotSource(queryClient, activeListHash),
+      inFlight: readStreamInFlightSource(queryClient, activeListHash),
       repos,
       previousServerRepos: prev.serverRepoList,
       nextServerRepos: serverRepoList,
