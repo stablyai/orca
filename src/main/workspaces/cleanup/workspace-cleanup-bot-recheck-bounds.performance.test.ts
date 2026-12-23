@@ -47,7 +47,16 @@ vi.mock('../../wsl/filesystem/wsl-unc-access-gate', async (importOriginal) => {
     ) =>
       blockedWslPathPredicate?.(path)
         ? { distro: 'Ubuntu', state: 'stopped' as const }
-        : actual.blockedWslDistroForPath(path, wslDistro, options)
+        : actual.blockedWslDistroForPath(path, wslDistro, options),
+    wslGitDistroForPath: (path: string) =>
+      blockedWslPathPredicate?.(path) ? 'Ubuntu' : actual.wslGitDistroForPath(path),
+    blockedWslGitForPath: async (
+      path: string,
+      options?: Parameters<(typeof WslAccessGateModule)['blockedWslGitForPath']>[1]
+    ) =>
+      blockedWslPathPredicate?.(path)
+        ? { distro: 'Ubuntu', state: 'stopped' as const }
+        : actual.blockedWslGitForPath(path, options)
   }
 })
 

@@ -51,7 +51,8 @@ export async function buildLinearCreateRequest(
   return {
     title: getRequiredStringFlag(flags, 'title'),
     ...(body !== undefined ? { body } : {}),
-    teamInput: getOptionalStringFlag(flags, 'team'),
+    // An empty --team must fail: a missing team means the parent's.
+    teamInput: getPresentStringFlag(flags, 'team'),
     projectInput: getNullableSelectorFlag(flags, 'project'),
     state: getOptionalStringFlag(flags, 'state'),
     assignee: getNullableSelectorFlag(flags, 'assignee'),

@@ -108,6 +108,7 @@ export function getSidebarFolderOccurrences(
   }
   if (renderable.length === 0) {
     return {
+      renderable,
       rows: EMPTY_WORKTREES,
       pairByIdentity: EMPTY_FOLDER_PAIR_MAP,
       isFolder: returnFalse,
@@ -136,6 +137,7 @@ export function getSidebarFolderOccurrences(
   const folderRows = sorted.map(rowOf)
   return {
     /** Every folder row, in display order. */
+    renderable,
     rows: folderRows,
     pairByIdentity,
     isFolder,
@@ -210,6 +212,24 @@ export function getSidebarFolderOccurrences(
       return { bound, sectionItemsByGroupId, groupingRootByIdentity }
     }
   }
+}
+
+/** A pinned ancestor moves all its descendants too. Use the planner's placement for lane counts. */
+export function getNaturalFolderOccurrences(
+  folders: ReturnType<typeof getSidebarFolderOccurrences>,
+  pinned: readonly Worktree[],
+  hiddenProjects?: HiddenProjects
+): ReturnType<typeof getSidebarFolderOccurrences> {
+  if (folders.rows.length === 0 || !pinned.some(folders.isFolder)) {
+    return folders
+  }
+  const pinnedRows = new Set(pinned)
+  return getSidebarFolderOccurrences(
+    folders.renderable.filter(
+      ({ folderWorkspace }) => !pinnedRows.has(getFolderWorkspaceWorktree(folderWorkspace))
+    ),
+    hiddenProjects
+  )
 }
 
 /** Project grouping: one natural section per project group's folders and their nested rows. */

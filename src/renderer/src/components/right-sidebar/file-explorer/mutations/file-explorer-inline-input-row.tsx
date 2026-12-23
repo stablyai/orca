@@ -6,6 +6,7 @@ import {
   useImeEnterGestureOwnership
 } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import { useTranslate } from '@/i18n/use-translate'
+import { fileExplorerIndent } from '../tree/file-explorer-indent'
 import type { TreeNode } from '../tree/file-explorer-types'
 
 export type InlineInput = {
@@ -137,7 +138,7 @@ export function InlineInputRow({
   return (
     <div
       className="flex items-center w-full h-[26px] px-2 gap-1"
-      style={{ paddingLeft: `${depth * 16 + 8}px` }}
+      style={{ paddingLeft: fileExplorerIndent(depth) }}
     >
       <span className="size-3 shrink-0" />
       {inlineInput.type === 'folder' ? (

@@ -5,7 +5,7 @@ import type {
   LinearTeam,
   LinearWorkflowState
 } from '../../../../../../shared/linear/workspace-types'
-import { clearLinearMetadataCache } from '@/lib/work-items/linear/useIssueMetadata'
+import { clearLinearMetadataCache } from '@/lib/work-items/linear/linear-metadata-stores'
 import { useTaskPageLinearCreationState } from './use-task-page-linear-creation-state'
 import { useTaskPageLinearIssueCreation } from './use-task-page-linear-issue-creation'
 import { TaskPageLinearIssueAttributes } from './IssueAttributes'

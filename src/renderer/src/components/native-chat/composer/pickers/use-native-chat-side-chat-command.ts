@@ -6,6 +6,7 @@ import type { NativeChatPickerItem } from '../../../../../../shared/native-chat/
 import type { SlashCommandSuggestion } from '../../../../../../shared/native-chat/input/commands/native-chat-slash-commands'
 import {
   isNativeChatSideChatCommand,
+  nativeChatSideChatCommandToken,
   parseNativeChatSideChatDraft,
   withNativeChatSideChatCommands
 } from '../../../../../../shared/native-chat/input/commands/native-chat-side-chat-command'
@@ -72,8 +73,8 @@ export function useNativeChatSideChatCommand(args: {
   const matchesDraft = useCallback(
     (draft: string) =>
       sideChat !== undefined &&
-      !isPickedSkill(draft) &&
-      parseNativeChatSideChatDraft(draft) !== null,
+      nativeChatSideChatCommandToken(draft) !== null &&
+      !isPickedSkill(draft),
     [isPickedSkill, sideChat]
   )
   const opening = useCallback(
