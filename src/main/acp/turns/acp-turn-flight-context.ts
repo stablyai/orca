@@ -23,6 +23,7 @@ export type AcpTurnFlightContext = {
   markEnded: () => void
   clearStop: () => void
   advanceSteers: () => void
+  requeueSteer?: (send: AcpTurnSend) => void
   notifyIdle: (promptsDone?: boolean) => void
 }
 
@@ -31,17 +32,20 @@ export type AcpFlightSteers = {
   readonly active: AcpInFlightTurn | null
   readonly cancelPromoted: AcpPromptCancel | null
   readonly waiting: AcpWaitingSteers
+  readonly steerDeferral?: { readonly active: boolean }
 }
 
 /** A send can go to the agent now, behind the active prompt, to be read with the steers waiting. */
 export function acpFlightTakesSteer(
   ctx: AcpTurnFlightContext,
-  { active, waiting, cancelPromoted }: AcpFlightSteers
+  { active, waiting, cancelPromoted, steerDeferral }: AcpFlightSteers
 ): boolean {
   return (
     ctx.deps.dialect?.promptSteers === true &&
     active?.sent === true &&
     !active.send.adopted &&
+    ctx.deps.hasPendingRequests?.() !== true &&
+    steerDeferral?.active !== true &&
     // No steer joins a group that is being cancelled or has already been answered.
     !waiting.newest?.settled &&
     cancelPromoted === null &&

@@ -22,14 +22,43 @@ export function acpTurnsDialectDeps(
   | 'compactSession'
   | 'onPromptsDone'
   | 'onQueueBoundary'
+  | 'hasPendingRequests'
+  | 'bindPendingRequestsSettled'
 > {
   const { spec } = launch
   const compactSession = spec.compactSession
+  let pendingWake: ReturnType<typeof setImmediate> | null = null
+  const clearPendingWake = (): void => {
+    if (pendingWake !== null) {
+      clearImmediate(pendingWake)
+      pendingWake = null
+    }
+  }
   return {
     dialect: spec.dialect,
     steering: steering && { sessionId, protocol: steering },
     steeringUnconfirmed: spec.dialect.sessionSteering && 'probe' in spec.dialect.sessionSteering,
     compactCommand: spec.dialect.compactCommand,
+    hasPendingRequests: () => child.prompts.hasPendingRequests,
+    bindPendingRequestsSettled: (listener) => {
+      clearPendingWake()
+      if (!listener) {
+        child.prompts.setOnSettled(null)
+        return
+      }
+      child.prompts.setOnSettled(() => {
+        if (pendingWake !== null) {
+          return
+        }
+        // Let the JSON-RPC permission/question reply flush onto the peer transport before retrying steers.
+        pendingWake = setImmediate(() => {
+          pendingWake = null
+          if (!child.ended && !child.prompts.hasPendingRequests) {
+            listener()
+          }
+        })
+      })
+    },
     onPromptsDone: () => {
       if (child.lane) {
         askAcpContextReport(child, child.lane, now)

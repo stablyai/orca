@@ -55,7 +55,7 @@ export function acpSteerCommand(session: AcpStructuredSession, body: AgentJourna
   }
 }
 
-type Steer = { send: AcpTurnSend; mode: AcpSteerMode }
+type Steer = { send: AcpTurnSend; mode: AcpSteerMode | 'wait'; seq: number }
 // Real OMP answers _session/steering with promptRequired 2-22 ms before session/prompt settles.
 // Give an ending turn a 1.5 s grace (~70x margin) to finish as success before cancelling a stuck turn.
 export const ACP_PROMPT_REQUIRED_GRACE_MS = 1_500
@@ -64,6 +64,8 @@ export const ACP_PROMPT_REQUIRED_GRACE_MS = 1_500
 export class AcpPendingSteers {
   readonly unsettled = new Set<string>()
   private readonly queue: Steer[] = []
+  private readonly order = new WeakMap<AcpTurnSend, number>()
+  private nextSeq = 0
   private inFlight: AcpTurnSend | null = null
   private promptRequiredTimer: ReturnType<typeof setTimeout> | null = null
   private stopped = 0
@@ -97,7 +99,9 @@ export class AcpPendingSteers {
         : this.cancelsToSteer(send)
           ? 'cancel'
           : steer
-    this.queue.push({ send, mode })
+    const seq = (this.nextSeq += 1)
+    this.order.set(send, seq)
+    this.queue.push({ send, mode, seq })
     if (mode === 'cancel' && this.turns.busy()) {
       this.turns.cancel()
     } else {
@@ -125,6 +129,16 @@ export class AcpPendingSteers {
     if (this.deps.steering && this.held && this.turns.joinableTurn()) {
       this.advance()
     }
+  }
+
+  /** Puts a transiently refused concurrent steer back into the wait queue in its original order. */
+  requeueDeferred(send: AcpTurnSend): void {
+    if (this.ended || !this.unsettled.has(send.clientMessageId)) {
+      return
+    }
+    const seq = this.order.get(send) ?? 0
+    const index = this.queue.findIndex((queued) => queued.seq > seq)
+    this.queue.splice(index === -1 ? this.queue.length : index, 0, { send, mode: 'wait', seq })
   }
 
   advance(): void {
@@ -295,7 +309,8 @@ export class AcpPendingSteers {
       // refused Steer cancels immediately; promptRequired waits out a short settle grace first.
       const entry: Steer = {
         send,
-        mode: mode === 'steer' && outcome === 'failed' ? 'cancel' : 'wait'
+        mode: mode === 'steer' && outcome === 'failed' ? 'cancel' : 'wait',
+        seq: this.order.get(send) ?? 0
       }
       this.queue.unshift(entry)
       this.advance()
