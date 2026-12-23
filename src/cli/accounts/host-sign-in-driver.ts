@@ -56,9 +56,10 @@ export async function driveHostSignInAs<T extends HostSignInFlow, A>(
   args: DriveHostSignIn<T> & { read: (answer: A) => T }
 ): Promise<T> {
   const { flow, methods, read } = args
+  const interrupt = new AbortController()
   const waitFor = async (from: T, done: (status: T) => boolean): Promise<T> => {
     let status = from
-    while (!done(status)) {
+    while (!done(status) && !interrupt.signal.aborted) {
       status = read(
         (
           await ctx.client.call<A>(
@@ -72,7 +73,6 @@ export async function driveHostSignInAs<T extends HostSignInFlow, A>(
     return status
   }
   let finished = false
-  const interrupt = new AbortController()
   const interrupted = new Promise<never>((_, reject) => {
     interrupt.signal.addEventListener('abort', () => reject(new Interrupted()))
   })
