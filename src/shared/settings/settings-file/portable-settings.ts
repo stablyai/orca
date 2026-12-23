@@ -52,7 +52,7 @@ const PORTABLE_SETTING_CHECKS = {
   terminalFontWeight: range(1, 1000),
   terminalFontWeightBold: range(1, 1000),
   terminalLineHeight: range(0.5, 5),
-  terminalLigatures: oneOf('terminalLigatures')('auto', 'on', 'off'),
+  terminalLigatures: oneOf('terminalLigatures')('auto', 'on', 'off', 'from-font'),
   terminalInlineImages: bool,
   terminalDroppedImagesPreview: bool,
   terminalCursorStyle: oneOf('terminalCursorStyle')('bar', 'block', 'underline'),
