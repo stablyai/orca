@@ -16,7 +16,9 @@ import { triggerError, triggerSelection } from '../../platform/haptics/haptics'
 import { useDictationSetupPoller } from '../use-dictation-setup-poller'
 import {
   cloudModelNeedsKey,
+  dictationModelLabel,
   dictationModelRowAction,
+  dictationSetupErrorMessage,
   downloadDictationModel,
   DictationHostUpdateError,
   fetchDictationSetup,
@@ -47,7 +49,7 @@ function setupErrorMessage(
   t: Translate
 ): string {
   if ('message' in error) {
-    return error.message
+    return dictationSetupErrorMessage(error.message, t)
   }
   switch (error.kind) {
     case 'load':
@@ -224,11 +226,12 @@ export function MobileDictationSetupSheet({ visible, client, onClose, onReady }:
             {setup.models.map((model) => {
               const action = dictationModelRowAction(model, setup.selectedModelId)
               const rowBusy = busy === model.id
+              const label = dictationModelLabel(model, t)
               return (
                 <View key={model.id} style={styles.modelRow}>
                   <View style={styles.modelInfo}>
                     <View style={styles.modelTitleRow}>
-                      <Text style={styles.modelLabel}>{model.label}</Text>
+                      <Text style={styles.modelLabel}>{label}</Text>
                       {model.recommended ? (
                         <Text style={styles.recommended}>
                           {t('components.dictationSetupSheet.recommended', 'Recommended')}
@@ -257,7 +260,7 @@ export function MobileDictationSetupSheet({ visible, client, onClose, onReady }:
                       accessibilityLabel={t(
                         'components.dictationSetupSheet.useModel',
                         'Use {{model}}',
-                        { model: model.label }
+                        { model: label }
                       )}
                       accessibilityState={{ disabled: rowBusy }}
                       onPress={() => void handleUseModel(model)}
@@ -279,7 +282,7 @@ export function MobileDictationSetupSheet({ visible, client, onClose, onReady }:
                       accessibilityLabel={t(
                         'components.dictationSetupSheet.downloadModel',
                         'Download {{model}}',
-                        { model: model.label }
+                        { model: label }
                       )}
                       accessibilityState={{ disabled: rowBusy }}
                       onPress={() => void handleDownload(model)}

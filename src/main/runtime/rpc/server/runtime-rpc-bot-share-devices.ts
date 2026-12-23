@@ -1,10 +1,32 @@
 import type { BotShareDevice, BotShareDeviceStore } from './pairing/bot-share-device-store'
 import { botShareCallerScopeOf, callerScopeOf } from './pairing/device-principal'
 import { settleRemovedPairedClient } from '../../orchestration/federation/client-asks/client-ask-queue'
+import { AccountPhoneSessions } from './pairing/account-phone-sessions'
 import { RuntimeRpcMobileDevices } from './runtime-rpc-mobile-devices'
 
 // A shared agent's teammate devices: their own store, ended with the phones provisioned under them.
 export class RuntimeRpcBotShareDevices extends RuntimeRpcMobileDevices {
+  /** Teammates' phones that accepted with their own sign-in. */
+  protected readonly teammatePhones = new AccountPhoneSessions<BotShareDevice>({
+    phoneOf: (deviceId) => this.botShareDevices?.get(deviceId)?.accountPhone,
+    closeSockets: (ended) => this.mobileSocketWiring?.closeSockets(ended),
+    // Never the owner's phone list: it would email the owner of a phone that opened their computer.
+    access: () => null,
+    check: (phone, token) => this.runtime.phoneAccess?.teammates.check(phone, token),
+    devices: () => this.botShareDevices?.list() ?? [],
+    revoke: (device) => {
+      // One that fails stays cut off, and each register asks again.
+      void (this.botShareDevices && this.endBotShareDevices(this.botShareDevices, [device]))?.catch(
+        (error: unknown) => console.warn('[phone-access] could not remove a phone', error)
+      )
+      return true
+    }
+  })
+
+  endTeammatePhones(sessionIds: readonly string[]): void {
+    this.teammatePhones.end(sessionIds)
+  }
+
   /** Ends a shared bot's teammate devices (one teammate's with `accountId`), each with the phones
    *  provisioned under it: Relay credential queued for revoke, row removed, sockets closed now. */
   async revokeBotShareDevices(botId: string, accountId?: string): Promise<boolean> {

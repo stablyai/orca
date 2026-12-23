@@ -1,7 +1,8 @@
 import { useEffect, useRef, type ReactNode } from 'react'
-import { useAppStore } from '../store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   i18n,
+  getUiLanguageTag,
   setRendererPluginLanguagePacks,
   loadRendererUiLanguage,
   RendererLanguageLoadError
@@ -12,7 +13,7 @@ import { initializeLanguageDetection, useLanguageReadiness } from './language-re
 import { TranslationScopeProvider } from './translation-scope-provider'
 
 export function I18nProvider({ children }: { children: ReactNode }): React.JSX.Element {
-  const uiLanguage = useAppStore((state) => state.settings?.uiLanguage ?? null)
+  const uiLanguage = useAppStoreKey('settings', (settings) => settings?.uiLanguage ?? null)
   const packs = usePluginLanguagePacks()
   const retryCount = useLanguageReadiness((state) => state.retryCount)
   const systemLocale = useLanguageReadiness((state) =>
@@ -40,6 +41,8 @@ export function I18nProvider({ children }: { children: ReactNode }): React.JSX.E
       }
       await i18n.changeLanguage(locale)
       if (!cancelled && request === generation.current) {
+        // Not getIntlLocale(): a pack's declared tag is a valid document language even when Intl lacks it.
+        document.documentElement.lang = getUiLanguageTag()
         useLanguageReadiness.setState({ ready: true, error, loading: false })
       }
     }

@@ -41,6 +41,8 @@ export type DetachedRustPtyHostOptions = {
   }) => unknown
   commitHostOwnership?: () => Promise<void>
   isOwnedByAnotherDaemon?: () => Promise<boolean>
+  /** True once a host another daemon owned is stopped, so the caller launches a fresh one. */
+  retireOrphanedHost?: (hostPid: number, shutdownHost: () => Promise<void>) => Promise<boolean>
 }
 
 export type DetachedRustPtySessionSummary = {
@@ -74,15 +76,15 @@ export function resolveDetachedRustPtyHostEndpoint(runtimeDir: string): RustPtyH
   if (process.platform === 'win32') {
     const suffix = createHash('sha256').update(runtimeDir).digest('hex').slice(0, 12)
     return {
-      socketPath: `\\\\.\\pipe\\orca-pty-host-v1-${suffix}`,
-      tokenPath: join(runtimeDir, 'pty-host-v1.token'),
-      pidPath: join(runtimeDir, 'pty-host-v1.pid')
+      socketPath: `\\\\.\\pipe\\orca-pty-host-v2-${suffix}`,
+      tokenPath: join(runtimeDir, 'pty-host-v2.token'),
+      pidPath: join(runtimeDir, 'pty-host-v2.pid')
     }
   }
   return {
-    socketPath: resolveDaemonUnixSocketPath(runtimeDir, 'pty-host-v1.sock'),
-    tokenPath: join(runtimeDir, 'pty-host-v1.token'),
-    pidPath: join(runtimeDir, 'pty-host-v1.pid')
+    socketPath: resolveDaemonUnixSocketPath(runtimeDir, 'pty-host-v2.sock'),
+    tokenPath: join(runtimeDir, 'pty-host-v2.token'),
+    pidPath: join(runtimeDir, 'pty-host-v2.pid')
   }
 }
 
@@ -214,6 +216,8 @@ export async function ensureDetachedRustPtyHostServer(
     endpoint.tokenPath,
     '--pid-file',
     endpoint.pidPath,
+    // Keep pre- and post-handover Windows PTY descendants bound to orca-terminal-host's own kill-on-close job.
+    ...(process.platform === 'win32' ? ['--kill-on-close-job'] : []),
     ...(options?.idleTimeoutMs ? ['--idle-timeout-ms', String(options.idleTimeoutMs)] : [])
   ]
   if (options?.wrapLaunch) {

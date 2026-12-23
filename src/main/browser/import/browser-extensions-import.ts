@@ -72,13 +72,6 @@ function summarizeInstallError(error: unknown): string {
   return message.length > 140 ? `${sliceAtCodeUnitLimit(message, 137)}…` : message
 }
 
-function formatBatchPromptName(names: readonly string[]): string {
-  if (names.length <= 2) {
-    return names.join(' and ')
-  }
-  return `${names.slice(0, -1).join(', ')}, and ${names.at(-1)}`
-}
-
 const extensionImportCanceledReason = (): string =>
   t('browser.import.extensions.importCanceled', 'Import was canceled')
 
@@ -93,24 +86,23 @@ async function promptForStagedExtensions(
   const hostPermissions = [
     ...new Set(stagedItems.flatMap((item) => item.staged.access.hostPermissions))
   ]
-  const isSingle = stagedItems.length === 1
-  const iconDataUrl = isSingle
-    ? await readBrowserExtensionIconDataUrl(
-        stagedItems[0].staged.directory,
-        stagedItems[0].staged.summary.iconPath
-      )
-    : null
+  const extensions = await Promise.all(
+    stagedItems.map(async ({ staged }) => ({
+      name: staged.summary.name,
+      iconDataUrl: await readBrowserExtensionIconDataUrl(staged.directory, staged.summary.iconPath)
+    }))
+  )
+  const isSingle = extensions.length === 1
   return requestBrowserExtensionInstallOutcome(
     renderer,
     {
       kind: 'install',
-      name: isSingle
-        ? stagedItems[0].staged.summary.name
-        : formatBatchPromptName(stagedItems.map((item) => item.staged.summary.name)),
-      iconDataUrl,
+      name: extensions.map((extension) => extension.name).join(', '),
+      iconDataUrl: isSingle ? extensions[0].iconDataUrl : null,
       permissions,
       hostPermissions,
-      profileLabel
+      profileLabel,
+      ...(isSingle ? {} : { extensions })
     },
     undefined,
     signal

@@ -1,5 +1,8 @@
 import * as z from 'zod'
-import type { ExecutionHostHealth } from '../../execution-host/execution-host-health'
+import type {
+  ExecutionHostHealth,
+  ExecutionHostVmState
+} from '../../execution-host/execution-host-health'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 
 // Why: both are answered by the paired desktop itself; the phone lists servers the desktop shows.
@@ -21,34 +24,38 @@ export type MobileRelayHost = {
   unavailableOnDesktop?: true
   /** The server's store identity as the desktop verified it; cross-store records name it. */
   installationId?: string
-  /** The server process the desktop last verified, new on every start. Only Home's `pickHomeWslHosts` reads it,
-   *  to keep copies of one store apart; it never goes into params or fences. */
+  /** The server process the desktop last verified, new on every start. Only Home reads it (picking relayed
+   *  hosts and hiding copies the phone pairs directly), to keep copies of one store apart; it never goes into
+   *  params or fences. */
   runtimeId?: string
   /** The server publishes worktreeRowsChanged, so phones hear its row changes as relayHostRowsChanged. */
   rowChanges?: true
   /** This desktop runs the server over SSH, so its update is the desktop's managedServer.update. */
   managedOverSsh?: true
+  /** Recipe VM lifecycle when the server is not answering; older phones fall back to `health`. */
+  vmState?: ExecutionHostVmState
   /** This desktop's own WSL host, by its distro: the only kind a paired desktop/web client reaches. */
   wsl?: {
     distro: string
     /** Its Orca predates relayed desktop/web clients: they can't open it until it updates. */
     clientsNeedUpdate?: true
+    /** Orca stopped it idle: a person's own call wakes it, so clients follow it automatically
+     *  (streams, bot reads) only once it is awake again. */
+    idle?: true
   }
 }
 
 export type MobileRelayHostsListResult = { hosts: MobileRelayHost[] }
 
-// Strict: phones send the snapshot fields only to desktops advertising MOBILE_RELAY_HOST_WORKTREE_DELTAS_RUNTIME_CAPABILITY.
+// Strip unknown read hints. Phones still gate snapshot fields for older desktops.
 export const MobileRelayHostWorktreesParamsSchema = lazyZodSchema(() =>
-  z
-    .object({
-      hostId: z.string().min(1).max(1024),
-      afterSnapshotId: z.string().min(1).max(128).nullable().optional(),
-      acceptRowDelta: z.literal(true).optional(),
-      // Sent only to desktops advertising MOBILE_RELAY_HOST_ROWS_TOO_LARGE_RUNTIME_CAPABILITY.
-      retryTooLarge: z.literal(true).optional()
-    })
-    .strict()
+  z.object({
+    hostId: z.string().min(1).max(1024),
+    afterSnapshotId: z.string().min(1).max(128).nullable().optional(),
+    acceptRowDelta: z.literal(true).optional(),
+    // Sent only to desktops advertising MOBILE_RELAY_HOST_ROWS_TOO_LARGE_RUNTIME_CAPABILITY.
+    retryTooLarge: z.literal(true).optional()
+  })
 )
 
 /** One of a server's own `worktree.ps` rows (RuntimeWorktreePsSummary), carrying the server's host id. */

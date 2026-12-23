@@ -1,10 +1,7 @@
-import type {
-  AiVaultListResult,
-  AiVaultSession
-} from '../../../shared/ai-vault/contracts/ai-vault-types'
+import type { AiVaultSession } from '../../../shared/ai-vault/contracts/ai-vault-types'
 import type { AiVaultScanWork } from '../../../shared/ai-vault/scanning/ai-vault-scan-progress'
 import { aiVaultScanWork, trackAiVaultScanProgress } from '../scan-lifecycle/ai-vault-scan-progress'
-import { scanAiVaultSessions } from '../session-scanner'
+import { scanAiVaultSessionsPaged, type AiVaultPagedScan } from '../session-scanner'
 import type { AiVaultServiceScanOptions } from './session-scanner-service-protocol'
 
 // Fast scans finish before the first flush, avoiding redundant IPC churn; long scans stream deltas.
@@ -20,7 +17,7 @@ export async function runScanReportingProgress(args: {
   signal: AbortSignal
   onProgress: (work: AiVaultScanWork) => void
   onPartialSessions: (sessions: AiVaultSession[]) => void
-}): Promise<{ result: AiVaultListResult; work: AiVaultScanWork | null }> {
+}): Promise<AiVaultPagedScan & { work: AiVaultScanWork | null }> {
   const stopProgress = trackAiVaultScanProgress(args.signal, args.onProgress)
   const partial = createPartialSessionStreamer({
     limit: args.options.limit,
@@ -29,12 +26,12 @@ export async function runScanReportingProgress(args: {
     sendBatch: args.onPartialSessions
   })
   try {
-    const result = await scanAiVaultSessions({
+    const scan = await scanAiVaultSessionsPaged({
       ...args.options,
       signal: args.signal,
       onSessionFound: partial.onSessionFound
     })
-    return { result, work: aiVaultScanWork(args.signal) }
+    return { ...scan, work: aiVaultScanWork(args.signal) }
   } finally {
     partial.dispose()
     stopProgress()

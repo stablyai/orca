@@ -1,7 +1,7 @@
 import { RelayHttpError } from '../director/relay-http-client'
 import { RelayHostProofClockSkewError } from '../control-channel/relay-host-proof'
 import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
-import { chromiumNetError } from '../../../network/chromium-net-error'
+import { connectionFailure } from '../../../network/connection-failure'
 import type { RelayControlRecovery } from './relay-coordinated-broker'
 
 // Lowercase reason tokens must form valid relay_<reason> mint-failure codes.
@@ -25,39 +25,7 @@ export type RelayUnavailable = {
   clockOffsetMs?: number
 }
 
-const TLS_TRUST_ERROR_CODES = new Set([
-  'UNABLE_TO_GET_ISSUER_CERT',
-  'UNABLE_TO_GET_ISSUER_CERT_LOCALLY',
-  'UNABLE_TO_VERIFY_LEAF_SIGNATURE',
-  'SELF_SIGNED_CERT_IN_CHAIN',
-  'DEPTH_ZERO_SELF_SIGNED_CERT',
-  'CERT_UNTRUSTED',
-  'CERT_SIGNATURE_FAILURE'
-])
-const TIMEOUT_ERROR_CODES = new Set(['ETIMEDOUT', 'UND_ERR_CONNECT_TIMEOUT'])
 const RELAY_CONTROL_MESSAGE = /^relay_(control_[a-z0-9_]{1,60})$/
-// The desktop's director calls go through Chromium, which reports `net::ERR_*` messages, not codes.
-const CHROMIUM_TIMEOUT_ERRORS = new Set(['net::ERR_CONNECTION_TIMED_OUT', 'net::ERR_TIMED_OUT'])
-
-function errorCode(error: unknown): string | null {
-  return typeof error === 'object' &&
-    error !== null &&
-    'code' in error &&
-    typeof error.code === 'string'
-    ? error.code
-    : null
-}
-
-// undici wraps the socket error as `TypeError('fetch failed', { cause })`.
-function errorChain(error: unknown): unknown[] {
-  const chain: unknown[] = []
-  let current = error
-  while (current !== undefined && current !== null && chain.length < 4) {
-    chain.push(current)
-    current = current instanceof Error ? current.cause : undefined
-  }
-  return chain
-}
 
 export function relayUnavailableReasonFor(error: unknown): RelayUnavailableReason {
   if (error instanceof RelayHostProofClockSkewError) {
@@ -68,26 +36,9 @@ export function relayUnavailableReasonFor(error: unknown): RelayUnavailableReaso
       ? 'rate_limited'
       : `director_${error.operation === 'token-exchange' ? 'token_exchange' : 'assignment'}_${error.statusCode}`
   }
-  for (const link of errorChain(error)) {
-    const code = errorCode(link)
-    if (code && (TLS_TRUST_ERROR_CODES.has(code) || code.startsWith('CERT_'))) {
-      return 'tls_untrusted'
-    }
-    if (code && TIMEOUT_ERROR_CODES.has(code)) {
-      return 'connect_timeout'
-    }
-    const netError = chromiumNetError(link)
-    if (netError?.startsWith('net::ERR_CERT_')) {
-      return 'tls_untrusted'
-    }
-    if (netError && CHROMIUM_TIMEOUT_ERRORS.has(netError)) {
-      return 'connect_timeout'
-    }
-    // The proxy guard cancels default-session requests while Orca's proxy policy failed to apply:
-    // fail closed rather than reach the network some other way, and say so.
-    if (netError === 'net::ERR_BLOCKED_BY_CLIENT') {
-      return 'proxy_policy_unavailable'
-    }
+  const failure = connectionFailure(error)
+  if (failure) {
+    return failure.reason
   }
   const message = error instanceof Error ? RELAY_CONTROL_MESSAGE.exec(error.message) : null
   if (message?.[1] === 'control_closed_4429') {
@@ -142,6 +93,10 @@ export type RelayRecoveryWait = 'expedite' | 'wait' | 'none'
 export class RelayReadinessWaiters {
   private readonly releases = new Set<() => void>()
 
+  hasWaiters(): boolean {
+    return this.releases.size > 0
+  }
+
   /** True when work settles first; false on deadline or release. */
   async until(
     work: Promise<unknown> | ((signal: AbortSignal) => Promise<unknown>),
@@ -184,6 +139,47 @@ export class RelayReadinessWaiters {
       return false
     }
     return await this.until((signal) => recovery.recoveryAttemptSettled(signal), deadline)
+  }
+
+  async waitForReady(
+    waitMs: number,
+    throughRecovery: boolean,
+    state: {
+      isDone: () => boolean
+      latestReconcile: () => Promise<void>
+      controlRecovery: () => RelayControlRecovery | null | undefined
+      retryAt: () => number | null
+      retrySettled: () => Promise<void>
+    }
+  ): Promise<void> {
+    const deadline = Date.now() + waitMs
+    // Pull a backed-off reconnect forward once per wait, never into a loop against the director.
+    let recoveryWait: RelayRecoveryWait = throughRecovery ? 'expedite' : 'none'
+    while (!state.isDone()) {
+      const pending = state.latestReconcile()
+      if (!(await this.until(pending, deadline))) {
+        break
+      }
+      if (pending !== state.latestReconcile()) {
+        continue
+      }
+      const recovery = state.controlRecovery()
+      if (recovery?.isRecovering()) {
+        if (!(await this.untilAttempt(recovery, deadline, recoveryWait))) {
+          break
+        }
+        recoveryWait = 'wait'
+        continue
+      }
+      const retryAt = state.retryAt()
+      if (state.isDone() || retryAt === null || retryAt > deadline) {
+        break
+      }
+      const retried = await this.until(state.retrySettled(), deadline)
+      if (!retried || pending === state.latestReconcile()) {
+        break
+      }
+    }
   }
 
   releaseAll(): void {

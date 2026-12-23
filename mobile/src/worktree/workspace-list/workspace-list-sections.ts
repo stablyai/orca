@@ -147,19 +147,21 @@ export function buildMobileWorkspacePlan(
     groupSearch.matchesRow
   )
   const hiddenRows = phoneHiddenRowChecks(repoHostIdByRepoId, hiddenProjects)
-  const sorted = keepHiddenRowsBelowFolders({
-    rows: sortWorktrees(filtered, sortMode, Date.now(), hostSortsByStamps(worktrees)),
-    folderRows: filtered.filter((w) => w.workspaceKind === 'folder-workspace'),
-    childrenByParentIdentity,
-    identityOf: getWorktreeRowIdentity,
-    isHidden: hiddenRows.isHidden,
-    isFolderProjectAnchor: hiddenRows.isFolderProjectAnchor
-  })
+  const sorted = sortWorktrees(filtered, sortMode, Date.now(), hostSortsByStamps(worktrees))
+  const visibleRows = hiddenProjects.any
+    ? keepHiddenRowsBelowFolders({
+        rows: sorted,
+        folderRows: filtered.filter((w) => w.workspaceKind === 'folder-workspace'),
+        childrenByParentIdentity,
+        identityOf: getWorktreeRowIdentity,
+        ...hiddenRows
+      })
+    : sorted
   const repoMap = buildSectionRepoMap(projectCatalog.repos, worktrees, t)
   const projectIndex = buildProjectGroupingIndex(projectCatalog.grouping ?? undefined)
   let groupTreePlacements = new Map<string, GroupTreePlacement>()
   const occurrencePlan = buildWorktreeOccurrencePlan({
-    rows: sorted,
+    rows: visibleRows,
     childrenByParentIdentity,
     identityOf: getWorktreeRowIdentity,
     isPinned: (worktree) => isWorktreePinned(worktree, pinnedIds),
@@ -194,7 +196,7 @@ export function buildMobileWorkspacePlan(
               !isRepoHidden(repo) &&
               (listedFilterIds.length === 0 || listedFilterIds.includes(repo.id)) &&
               (!query ||
-                repo.displayName.toLowerCase().includes(query) ||
+                groupSearch.matchesRepoName(repo) ||
                 (repo.projectGroupId != null &&
                   groupSearch.matchedGroupIds.has(repo.projectGroupId)))
           ),

@@ -2,7 +2,11 @@ import { holdPaneResumeInPlace } from '@/components/terminal-pane/session-restor
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 import type { ColdRestoreAgentResumeStartup } from './fresh-spawn-types'
 
-function holdSessionResume(session: ConnectPanePtySession, paneKey: string): () => void {
+type ResumeSession = Pick<ConnectPanePtySession, 'cacheKey' | 'disposed' | 'waitTeardowns'> & {
+  deps: Pick<ConnectPanePtySession['deps'], 'releaseResumeInPlace'>
+}
+
+function holdSessionResume(session: ResumeSession, paneKey: string): () => void {
   const releaseHold = holdPaneResumeInPlace(paneKey, () => !session.disposed)
   const release = (): void => {
     releaseHold()
@@ -16,10 +20,10 @@ function holdSessionResume(session: ConnectPanePtySession, paneKey: string): () 
 }
 
 /** Each concrete attempt owns any retained conversation, including retries after a refusal. */
-export function runPaneResumeAttempt<T>(
-  session: ConnectPanePtySession,
-  start: () => Promise<T>
-): Promise<T> {
+export function runPaneResumeAttempt(
+  session: ResumeSession,
+  start: () => Promise<string | null>
+): Promise<string | null> {
   const releaseHold = holdSessionResume(session, session.cacheKey)
   const release = (): void => {
     releaseHold()

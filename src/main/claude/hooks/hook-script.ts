@@ -1,4 +1,8 @@
 import { buildHookProcessCapture } from '../../agent-hooks/installation/scripts/hook-process-capture'
+import {
+  buildPosixClaudeVSCodeHookGuardLines,
+  buildWindowsClaudeVSCodeHookGuardLines
+} from '../../../shared/agent-launch/startup/claude-chat-entrypoint'
 import type { AgentHookSource } from '../../../shared/agent-hook-listener/transport/agent-hook-relay'
 import { buildWindowsAgentHookCurlPostCommand } from '../../agent-hooks/installation/commands/windows-agent-hook-post-command'
 import {
@@ -38,20 +42,22 @@ export function getManagedScript(
   target: 'local' | 'posix' = 'local',
   options: {
     source?: AgentHookSource
-    skipWhenDevinImportsClaude?: boolean
-    skipWhenGrokImportsClaude?: boolean
-    skipWhenCursorImportsClaude?: boolean
+    skipExternalClaudeHooks?: boolean
     // Only Claude Code itself reads PreToolUse decisions; compatible CLIs keep print-then-post.
     decidesPreToolUse?: boolean
+    /** Spool tool events only for the WSL guest relay hand-over path. */
+    spoolToolEvents?: boolean
   } = {}
 ): string {
   const source = options.source ?? 'claude'
+  const skipExternal = options.skipExternalClaudeHooks === true
   if (target === 'local' && process.platform === 'win32') {
     return [
       '@echo off',
       'setlocal DisableDelayedExpansion',
       // Permission hooks fail closed on empty stdout, including skip paths.
       'echo {}',
+      ...(skipExternal ? buildWindowsClaudeVSCodeHookGuardLines() : []),
       // CLAUDE_CODE_SUBPROCESS_ENV_SCRUB drops ORCA_PANE_KEY; restore it before any guard reads it.
       ...buildWindowsScrubSafeEnvRestoreLines(),
       // Refresh endpoint coordinates for PTYs surviving an Orca restart.
@@ -59,10 +65,10 @@ export function getManagedScript(
       // Outside an Orca pane the caller may abandon stdin; exit before owning it (#11549).
       ...buildWindowsHookEnvironmentGuardLines(),
       WINDOWS_CLAUDE_BACKGROUND_JOB_GUARD,
-      ...(options.skipWhenGrokImportsClaude ? buildWindowsGrokReplayGuardLines() : []),
-      ...(options.skipWhenCursorImportsClaude ? buildWindowsCursorReplayGuardLines() : []),
-      ...(options.skipWhenDevinImportsClaude
+      ...(skipExternal
         ? [
+            ...buildWindowsGrokReplayGuardLines(),
+            ...buildWindowsCursorReplayGuardLines(),
             // Devin imports Claude hooks; skip duplicate posts to preserve Devin attribution.
             'if not "%DEVIN_PROJECT_DIR%"=="" exit /b 0'
           ]
@@ -82,11 +88,16 @@ export function getManagedScript(
     // CLAUDE_CODE_SUBPROCESS_ENV_SCRUB drops ORCA_PANE_KEY; restore it before any guard or spool reads it.
     ...buildPosixScrubSafeEnvRestoreLines(),
     ...buildPosixHookPayloadCapture('exit', POSIX_HOOK_STDIN_EXEC),
+    // A VS Code extension session can inherit the launching Orca pane's hook credentials.
+    ...(skipExternal ? buildPosixClaudeVSCodeHookGuardLines() : []),
     ...(decides ? buildPosixClaudeDecisionModeLines() : []),
-    ...(options.skipWhenGrokImportsClaude ? buildPosixGrokReplayGuardLines() : []),
-    ...(options.skipWhenCursorImportsClaude ? buildPosixCursorReplayGuardLines() : []),
-    ...buildPosixHookSpoolLines(source),
-    ...(options.skipWhenDevinImportsClaude
+    ...(skipExternal
+      ? [...buildPosixGrokReplayGuardLines(), ...buildPosixCursorReplayGuardLines()]
+      : []),
+    ...buildPosixHookSpoolLines(source, undefined, {
+      spoolToolEvents: options.spoolToolEvents === true
+    }),
+    ...(skipExternal
       ? [
           // Devin imports Claude hooks; skip duplicate posts to preserve Devin attribution.
           'if [ -n "$DEVIN_PROJECT_DIR" ]; then',

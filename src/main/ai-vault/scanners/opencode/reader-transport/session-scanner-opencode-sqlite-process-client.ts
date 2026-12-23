@@ -2,6 +2,7 @@ import { EventEmitter } from 'node:events'
 import { spawnProcess } from '@orca/process-host'
 import { waitForPromiseWithSignal } from '../../../../../shared/concurrency/abort-signal-reason'
 import type { WorkerRequestTransport } from '../../../../worker-threads/worker-thread-transport'
+import { closeWslProcessAfterEofGrace } from '../../../../wsl/execution/wsl-command-channel'
 import { OpenCodeSqliteWorkerClient } from './session-scanner-opencode-sqlite-worker-client'
 import {
   createOpenCodeSqliteLineDecoder,
@@ -91,11 +92,8 @@ function createProcessTransport(options: OpenCodeSqliteProcessOptions): WorkerRe
     },
     async terminate(): Promise<number> {
       retired = true
-      // EOF reaches the guest reader even when this process is an SSH/WSL launcher.
-      child.stdin.end()
-      child.kill('SIGKILL')
-      child.stdout.destroy()
-      child.stderr.destroy()
+      // A launcher killed before its guest exits on EOF orphans the WSL session.
+      closeWslProcessAfterEofGrace(child)
       return 0
     }
   })

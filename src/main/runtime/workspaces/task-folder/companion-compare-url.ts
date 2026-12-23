@@ -1,0 +1,91 @@
+import { normalizeForgeWebHost } from '../../../../shared/git/remotes/git-remote-host-alias'
+import { getPublicForgeProviderForHost } from '../../../../shared/git/remotes/public-forge-host'
+import {
+  getGlabHostSubfolder,
+  isCachedGlabHost,
+  type LocalGitExecOptions
+} from '../../../gitlab/projects/gitlab-known-host-probe'
+import { parseAzureDevOpsRepoRef } from '../../../azure-devops/repository-ref'
+
+function normalizeRepoPath(rawPath: string): string {
+  return rawPath.replace(/^\/+|\/+$/g, '').replace(/\.git$/i, '')
+}
+
+export function buildComparePrUrl(
+  remoteUrl: string,
+  branch: string,
+  gitOptions: LocalGitExecOptions = {}
+): string | null {
+  const trimmed = remoteUrl.trim().replace(/^git\+/i, '')
+  let protocol: 'http:' | 'https:' = 'https:'
+  let host: string | undefined
+  let repoPath: string | undefined
+
+  if (/^[a-z][a-z0-9+.-]*:\/\//i.test(trimmed)) {
+    try {
+      const parsed = new URL(trimmed)
+      if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
+        protocol = parsed.protocol
+        // Use parsed.host (never userinfo) so embedded HTTPS credentials never leak into browser URLs.
+        host = parsed.host.toLowerCase()
+      } else if (parsed.protocol === 'ssh:' || parsed.protocol === 'git:') {
+        host = normalizeForgeWebHost(parsed.hostname)
+      } else {
+        return null
+      }
+      repoPath = normalizeRepoPath(parsed.pathname)
+    } catch {
+      return null
+    }
+  } else {
+    // Reject `@`, `?`, `#`, `\` inside host/path so malformed SCP remotes cannot inject userinfo or queries.
+    const sshMatch = /^[^@/\s]+@(\[[^\]]+\]|[^:@/?#\\\s]+):([^?#\\\s]+)$/.exec(trimmed)
+    host = sshMatch?.[1] ? normalizeForgeWebHost(sshMatch[1]) : undefined
+    repoPath = sshMatch?.[2] ? normalizeRepoPath(sshMatch[2]) : undefined
+  }
+  if (!host || !repoPath) {
+    return null
+  }
+  const encodedBranch = encodeURIComponent(branch)
+  let candidate: string
+  if (
+    host.includes('gitlab') ||
+    (!getPublicForgeProviderForHost(host) && isCachedGlabHost(host, gitOptions))
+  ) {
+    // SSH clone paths start at the namespace. HTTP paths already include the installation root.
+    const mount = /^https?:/i.test(trimmed)
+      ? undefined
+      : getGlabHostSubfolder(host, undefined, gitOptions)
+    if (
+      mount &&
+      mount
+        .split('/')
+        .some((part) => !/^[a-z0-9._~-]+$/i.test(part) || part === '.' || part === '..')
+    ) {
+      return null
+    }
+    const projectPath = mount ? `${mount}/${repoPath}` : repoPath
+    candidate = `${protocol}//${host}/${projectPath}/-/merge_requests/new?merge_request[source_branch]=${encodedBranch}`
+  } else if (host.includes('bitbucket')) {
+    candidate = `${protocol}//${host}/${repoPath}/pull-requests/new?source=${encodedBranch}`
+  } else {
+    // Why: Azure has no /compare/ page and ssh.dev.azure.com serves no web pages; it follows GitLab and Bitbucket because `_git` can appear in their paths.
+    const azureWebBaseUrl = parseAzureDevOpsRepoRef(trimmed)?.webBaseUrl
+    candidate = azureWebBaseUrl
+      ? `${azureWebBaseUrl}/pullrequestcreate?sourceRef=${encodedBranch}`
+      : `${protocol}//${host}/${repoPath}/compare/${encodedBranch}?expand=1`
+  }
+  try {
+    const validated = new URL(candidate)
+    if (
+      (validated.protocol !== 'https:' && validated.protocol !== 'http:') ||
+      validated.username ||
+      validated.password
+    ) {
+      return null
+    }
+    return validated.toString()
+  } catch {
+    return null
+  }
+}

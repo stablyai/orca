@@ -229,26 +229,22 @@ export function appendNativeChatAttachmentsAfterPending(
 export function settleNativeChatPendingAttachmentReferences(
   scopeKey: string,
   references: { id: string; path: string }[],
-  insertAtCaret?: (paths: string[]) => void
+  insert?: (kept: { id: string; path: string }[]) => boolean
 ): boolean {
   const originalScope = currentDraftScope(scopeKey)
   scopeKey = references.length
     ? nativeChatPendingAttachmentScope(scopeKey, references[0].id)
     : scopeKey
   const owner = pendingOwners.get(scopeKey)
-  const paths = references.flatMap(({ id, path }) =>
-    takeNativeChatPendingAttachment(scopeKey, id) ? [path] : []
-  )
-  if (paths.length === 0) {
+  const kept = references.filter(({ id }) => takeNativeChatPendingAttachment(scopeKey, id))
+  if (kept.length === 0) {
     return false
   }
-  if (insertAtCaret && scopeKey === originalScope) {
-    insertAtCaret(paths)
-  } else {
+  if (scopeKey !== originalScope || !insert?.(kept)) {
     insertNativeChatComposerDraftText(
       scopeKey,
-      paths.map(formatNativeChatFileReference).join(' '),
-      { owner }
+      kept.map(({ path }) => formatNativeChatFileReference(path)).join(' '),
+      { owner, draftOnly: true }
     )
   }
   return true

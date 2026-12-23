@@ -1,7 +1,11 @@
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { formatCurrencyAmount } from '../../../../../shared/agent-usage/display/currency-format'
-import { formatCreditCount } from '../../../../../shared/agent-usage/display/credit-count-format'
+import {
+  formatCreditCount,
+  roundCreditCount
+} from '../../../../../shared/agent-usage/display/credit-count-format'
 import { formatPrepaidBalanceSummary } from '../../../../../shared/agent-usage/display/prepaid-balance-format'
+import { isSpendWithoutLimit } from '../../../../../shared/agent-usage/display/usage-provider-windows'
 import type { Translate } from '@/i18n/use-translate'
 
 /** A provider's extra-usage balance as a short chip label, e.g. "40 credits"; blank when off. */
@@ -13,11 +17,20 @@ export function formatCompactExtraUsage(
     return ''
   }
   if (balance.unit === 'credits') {
-    return balance.unlimited
-      ? t('auto.components.status.bar.StatusBar.4025a6f62f', 'Unlimited')
-      : t('auto.components.status.bar.StatusBar.a95969101f', '{{value0}} credits', {
-          value0: formatCreditCount(balance.balance)
-        })
+    if (balance.unlimited) {
+      return t('auto.components.status.bar.StatusBar.4025a6f62f', 'Unlimited')
+    }
+    const count = roundCreditCount(balance.balance)
+    return t('auto.components.status.bar.StatusBar.a95969101f', '{{value0}} credits', {
+      count,
+      defaultValue_one: '{{value0}} credit',
+      value0: formatCreditCount(count)
+    })
+  }
+  if (isSpendWithoutLimit(balance)) {
+    return t('auto.components.automations.usage.spent', '{{spend}} spent', {
+      spend: formatCurrencyAmount(balance.spent, balance.currencyCode)
+    })
   }
   return balance.balance === null
     ? ''

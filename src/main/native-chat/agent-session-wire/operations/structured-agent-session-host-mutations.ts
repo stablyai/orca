@@ -1,10 +1,7 @@
 // Share mutation admission/planning/publication. Conversation writes need no child lease;
 // provider-only effects start their child before admission, sends start through delivery.
 
-import {
-  forgetNativeChatPrompt,
-  rememberNativeChatPrompt
-} from '../../../telemetry/native-chat-prompt-submissions'
+import { rememberNativeChatPrompt } from '../../../telemetry/native-chat-prompt-submissions'
 import type {
   AgentSessionCancelResult,
   AgentSessionMutationEnvelope,
@@ -20,7 +17,7 @@ import type {
   AgentSessionThreadGoalResult
 } from '../../../../shared/agent-session/thread-goals/agent-session-thread-goal-wire'
 import type { AgentSessionPromptRequest } from './structured-agent-session-turns-prompt'
-import { refuseThreadGoalUnsupported, threadGoalPlan } from './structured-agent-session-thread-goal'
+import { prepareThreadGoalAgent, threadGoalPlan } from './structured-agent-session-thread-goal'
 import {
   mutateStructuredAgentSession,
   runStructuredAgentSessionMutation,
@@ -30,7 +27,8 @@ import {
   openForProviderWrite,
   openForWrite,
   sendPreparation,
-  structuredAgentSessionSendBlock
+  beforeSend,
+  forgetUnadmittedSend
 } from './structured-agent-session-send-preparation'
 import {
   cancelPlan,
@@ -55,6 +53,7 @@ import {
 
 import { openWithReadyStructuredAgentSessionChild } from './structured-agent-session-operation-child'
 
+import type { RestartAccountCheck } from '../providers/structured-agent-session-adapter'
 import type { StructuredAgentSessionCaller } from '../host/structured-agent-session-host-types'
 import '../options/structured-agent-session-options-read'
 import { recordStructuredAgentSessionOptionIntent } from '../options/structured-agent-session-option-intent'
@@ -77,6 +76,7 @@ export function sendStructuredAgentSessionTurn(
     userSend?: true
     /** Host-origin personal text, including launch prompts; other agents carry from instead. */
     personsMessage?: true
+    restartAccount?: RestartAccountCheck
     beforeRun?: () => void | Promise<void>
     /** The journal has the message: called as soon as its admission commits. */
     admitted?: () => void | Promise<void>
@@ -94,11 +94,10 @@ export function sendStructuredAgentSessionTurn(
         ...plan,
         run: async (ctx) => {
           const record = context.deps.store.getRecord(ctx.sessionId)
-          const blocked = structuredAgentSessionSendBlock(record)
+          const blocked = await beforeSend(context, record, params, caller.callerKey)
           if (blocked) {
             return blocked
           }
-          await params.beforeRun?.()
           if (params.userSend && !params.body.command) {
             rememberNativeChatPrompt(
               ctx.journal,
@@ -117,7 +116,7 @@ export function sendStructuredAgentSessionTurn(
             if (sent.ok) {
               await params.admitted?.()
             } else {
-              forgetNativeChatPrompt(ctx.journal, params.envelope.clientOperationId)
+              forgetUnadmittedSend(context, ctx, params.envelope.clientOperationId)
             }
             return sent
           } catch (error) {
@@ -125,7 +124,7 @@ export function sendStructuredAgentSessionTurn(
             const submission = await ctx.journal.reads.submission(id)
             const queued = await ctx.journal.queuedMessages.get(id)
             if (!submission && !queued) {
-              forgetNativeChatPrompt(ctx.journal, id)
+              forgetUnadmittedSend(context, ctx, id)
             }
             throw error
           }
@@ -150,6 +149,8 @@ export function cancelStructuredAgentSessionTurn(
   if (params.scope) {
     const { sessionId } = params.envelope
     noteBackgroundStopRequested(sessionId)
+    const stopAll = () =>
+      context.stopAgent(sessionId, { cause: 'evict', evictedBy: 'stop-all', resting: true })
     return mutateStructuredAgentSession(
       context,
       caller,
@@ -166,10 +167,7 @@ export function cancelStructuredAgentSessionTurn(
         // At rest, Stop all can end unlisted work with its agent.
         ...(params.taskId === undefined
           ? {
-              unlisted: {
-                present: () => context.childWorkIncomplete(sessionId),
-                stop: () => context.stopAgent(sessionId, { cause: 'evict', resting: true })
-              }
+              unlisted: { present: () => context.childWorkIncomplete(sessionId), stop: stopAll }
             }
           : {})
       }),
@@ -261,6 +259,7 @@ export async function setStructuredAgentSessionOption(
         }
         if (picked.ok && params.key === AGENT_CHAT_PERMISSION_MODE_OPTION_ID) {
           applyStructuredAgentSessionPermissionPick(context, ctx)
+          context.deps.onPermissionPicked?.(ctx.sessionId, caller.callerKey)
         } else if (picked.ok) {
           const confirming = confirmIdleStructuredAgentSessionOption(context, ctx, params)
           context.trackProviderOperation?.(confirming)
@@ -309,8 +308,7 @@ export async function changeStructuredAgentSessionThreadGoal(
       ),
     {
       goal: true,
-      beforeAgent: (record) =>
-        refuseThreadGoalUnsupported(context.deps.adapter, context.deps.agents, record?.provider)
+      beforeAgent: (record) => prepareThreadGoalAgent(context, params, record?.provider)
     }
   )
 }
