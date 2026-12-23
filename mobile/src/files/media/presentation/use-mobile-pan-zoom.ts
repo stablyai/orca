@@ -53,7 +53,8 @@ export type MobilePanZoomSwipe = {
 
 export type MobilePanZoom = {
   setCanvas: (canvas: HTMLDivElement | null) => void
-  setImage: (image: HTMLImageElement | null) => void
+  /** The element drawn at `image`: an `<img>`, or a box around live content such as a chat visual. */
+  setImage: (image: HTMLElement | null) => void
   handlers: Pick<
     React.HTMLAttributes<HTMLDivElement>,
     'onPointerDown' | 'onPointerMove' | 'onPointerUp' | 'onPointerCancel'

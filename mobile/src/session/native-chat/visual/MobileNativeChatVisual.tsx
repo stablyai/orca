@@ -1,6 +1,6 @@
 import { memo, useCallback, useContext, useMemo, useState, type ComponentProps } from 'react'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
-import { Maximize2 } from 'lucide-react-native'
+import { Maximize2, ZoomIn } from 'lucide-react-native'
 import type { NativeChatVisualDirective } from '#shared/native-chat/visuals/native-chat-visual-directive'
 import { radii, spacing, typography, pressedStyle } from '../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../theme/themed-styles'
@@ -10,6 +10,7 @@ import { SheetHeader } from '../../../components/nav-bar/SheetHeader'
 import type { MobileNativeChatVisualSource } from './mobile-native-chat-visual-read'
 import { MOBILE_NATIVE_CHAT_VISUAL_INLINE_HEIGHT } from './mobile-native-chat-visual-host-document'
 import { MobileNativeChatVisualFrame } from './MobileNativeChatVisualFrame'
+import { MobileNativeChatVisualZoom } from './MobileNativeChatVisualZoom'
 import { useMobileNativeChatVisual } from './use-mobile-native-chat-visual'
 import {
   MobileNativeChatVisualBesideSheetContext,
@@ -74,9 +75,12 @@ function MobileNativeChatVisualDrawer({
 /** Opens as it mounts, for a sheet's host that draws it only while it is wanted. */
 function OpenedMobileNativeChatVisualDrawer({
   page,
+  zoomWidth,
   done
 }: {
   page: VisualPage
+  /** Opens the zoom view, laid out at this width, in place of the full-screen one. */
+  zoomWidth?: number
   done: () => void
 }) {
   const [visible, setVisible] = useState(true)
@@ -86,9 +90,20 @@ function OpenedMobileNativeChatVisualDrawer({
     onFailed()
     setVisible(false)
   }, [onFailed])
+  const openedPage: VisualPage = { ...page, onFailed: failed }
+  if (zoomWidth !== undefined) {
+    return (
+      <MobileNativeChatVisualZoom
+        {...openedPage}
+        layoutWidth={visible ? zoomWidth : null}
+        onClose={close}
+        onAfterClose={done}
+      />
+    )
+  }
   return (
     <MobileNativeChatVisualDrawer
-      page={{ ...page, onFailed: failed }}
+      page={openedPage}
       visible={visible}
       onClose={close}
       onAfterClose={done}
@@ -109,10 +124,14 @@ export const MobileNativeChatVisual = memo(function MobileNativeChatVisual({
   const { state, retry } = useMobileNativeChatVisual(source, directive.file)
   const [frameFailed, setFrameFailed] = useState(false)
   const [fullscreen, setFullscreen] = useState(false)
+  // The width the chat gives the frame, and the one the zoom view lays it out at while open.
+  const [inlineWidth, setInlineWidth] = useState(0)
+  const [zoomWidth, setZoomWidth] = useState<number | null>(null)
   const title = directive.title ?? t('chat.nativeChatVisual.defaultTitle', 'Visualization')
   const onFrameFailed = useCallback(() => {
     setFrameFailed(true)
     setFullscreen(false)
+    setZoomWidth(null)
   }, [])
   const onRetry = useCallback(() => {
     setFrameFailed(false)
@@ -120,6 +139,7 @@ export const MobileNativeChatVisual = memo(function MobileNativeChatVisual({
   }, [retry])
   const drawBesideSheet = useContext(MobileNativeChatVisualBesideSheetContext)
   const closeFullscreen = useCallback(() => setFullscreen(false), [])
+  const closeZoom = useCallback(() => setZoomWidth(null), [])
 
   if (state.kind === 'loading') {
     return <MobileNativeChatVisualPlaceholder />
@@ -147,7 +167,32 @@ export const MobileNativeChatVisual = memo(function MobileNativeChatVisual({
   }
   return (
     <View style={styles.frame}>
-      <MobileNativeChatVisualFrame {...page} mode="inline" />
+      <View onLayout={(event) => setInlineWidth(event.nativeEvent.layout.width)}>
+        <MobileNativeChatVisualFrame {...page} mode="inline" />
+      </View>
+      {inlineWidth > 0 ? (
+        <Pressable
+          onPress={() =>
+            drawBesideSheet
+              ? drawBesideSheet((done) => (
+                  <OpenedMobileNativeChatVisualDrawer
+                    page={page}
+                    zoomWidth={inlineWidth}
+                    done={done}
+                  />
+                ))
+              : setZoomWidth(inlineWidth)
+          }
+          accessibilityRole="button"
+          accessibilityLabel={t('chat.nativeChatVisual.openZoom', 'View {{title}} larger', {
+            title
+          })}
+          hitSlop={8}
+          style={({ pressed }) => [styles.openButton, styles.zoomButton, pressed && pressedStyle]}
+        >
+          <ZoomIn size={16} color={colors.textPrimary} strokeWidth={2.2} />
+        </Pressable>
+      ) : null}
       <Pressable
         onPress={() =>
           drawBesideSheet
@@ -170,6 +215,7 @@ export const MobileNativeChatVisual = memo(function MobileNativeChatVisual({
         <Maximize2 size={16} color={colors.textPrimary} strokeWidth={2.2} />
       </Pressable>
       <MobileNativeChatVisualDrawer page={page} visible={fullscreen} onClose={closeFullscreen} />
+      <MobileNativeChatVisualZoom {...page} layoutWidth={zoomWidth} onClose={closeZoom} />
     </View>
   )
 })
@@ -204,5 +250,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
     backgroundColor: colors.chatPanel,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.borderSubtle
-  }
+  },
+  // Beside the full-screen button, one button width and a gap to its left.
+  zoomButton: { right: spacing.xs * 2 + 36 }
 }))

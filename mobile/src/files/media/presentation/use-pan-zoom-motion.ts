@@ -23,7 +23,7 @@ export function usePanZoomMotion(content: PanZoomSize | null, geometry: PanZoomG
   const [shown, setShown] = useState<PanZoomShown>(FITTED)
   // What the next touch starts from; the state above only draws it.
   const latest = useRef(shown)
-  const image = useRef<HTMLImageElement | null>(null)
+  const image = useRef<HTMLElement | null>(null)
   const moving = useRef<{ animation: Animation; at: (ms: number) => PanZoomPlace } | null>(null)
   useLayoutEffect(() => {
     latest.current = shown
@@ -129,7 +129,7 @@ export function usePanZoomMotion(content: PanZoomSize | null, geometry: PanZoomG
     }
   }, [geometry, reducedMotion])
 
-  const setImage = (node: HTMLImageElement | null): void => {
+  const setImage = (node: HTMLElement | null): void => {
     image.current = node
   }
   return { shown, latest, setImage, motion }
