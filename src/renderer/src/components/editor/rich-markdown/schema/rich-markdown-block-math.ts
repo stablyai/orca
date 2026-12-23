@@ -1,6 +1,6 @@
 import { BlockMath } from '@tiptap/extension-mathematics'
 import { MARKDOWN_MATH_KATEX_SETTINGS } from '../../../../../../shared/markdown/markdown-math-rules'
-import { registerMarkdownLookbehindTokenizerStart } from '../../markdown/source-scanning/markdown-tokenizer-start'
+import { registerMarkdownOutsideCodeTokenizerStart } from '../../markdown/source-scanning/markdown-tokenizer-start'
 
 const FORMULA = /\$\$([^$]+)\$\$/y
 const BLANK_LINE = /\n[ \t]*\n/
@@ -37,7 +37,7 @@ export const RichMarkdownBlockMath = BlockMath.extend({
     tokenizer && typeof tokenizer !== 'function'
       ? {
           ...tokenizer,
-          start: registerMarkdownLookbehindTokenizerStart('$$', findBlockMathStart, 1),
+          start: registerMarkdownOutsideCodeTokenizerStart('$$', findBlockMathStart, 1),
           tokenize: (source, tokens, lexer) => {
             const indent = INDENT.exec(source)?.[0] ?? ''
             const token = tokenizer.tokenize(source.slice(indent.length), tokens, lexer)

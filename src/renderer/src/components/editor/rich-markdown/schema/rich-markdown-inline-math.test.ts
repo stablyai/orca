@@ -64,3 +64,20 @@ it('still reads display math after prose', () => {
   expect(openAndSave('  $$\na\n\nb\n  $$').saved).toBe('$$\na\n\nb\n$$')
   expect(openAndSave('Energy $$E = mc^2$$').saved).toBe('Energy \n\n$$\nE = mc^2\n$$')
 })
+
+it.each([
+  'Use `$$...$$` for display math.',
+  '`$$x$$` starts the line',
+  'Both `$$a$$` and `$$b$$` are code',
+  'Inside `$$` or as $$ it is the PID'
+])('keeps $$ in inline code inside its paragraph: %j', (source) => {
+  expect(openAndSave(source)).toEqual({ math: [], saved: source })
+})
+
+it('still reads display math after inline code', () => {
+  expect(openAndSave('`code` then $$E = mc^2$$').saved).toBe('`code` then \n\n$$\nE = mc^2\n$$')
+  // Backticks in different paragraphs pair with nothing.
+  expect(openAndSave('it`s\n\nEnergy $$a$$\n\nisn`t').saved).toBe(
+    'it`s\n\nEnergy \n\n$$\na\n$$\n\nisn`t'
+  )
+})

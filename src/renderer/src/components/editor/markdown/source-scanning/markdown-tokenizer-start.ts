@@ -1,7 +1,16 @@
+import type { MarkdownCodeSpanScanner } from '../../../../../../shared/markdown/markdown-code-span-runs'
+import {
+  createMarkdownCodeSpanScanner,
+  skipMarkdownBacktickRun
+} from '../../../../../../shared/markdown/markdown-code-span-scanner'
+
 type MarkdownTokenizerStart = (source: string) => number | void
 
 const startMarkers = new WeakMap<MarkdownTokenizerStart, string>()
-const startCursorFactories = new WeakMap<MarkdownTokenizerStart, () => MarkdownTokenizerStart>()
+const startCursorFactories = new WeakMap<
+  MarkdownTokenizerStart,
+  (input: string) => MarkdownTokenizerStart
+>()
 
 export function registerMarkdownTokenizerStart(marker: string, start: (source: string) => number) {
   startMarkers.set(start, marker)
@@ -30,11 +39,12 @@ export function getMarkdownTokenizerStartMarker(start: (source: string) => numbe
   return startMarkers.get(start)
 }
 
-/** Bind to one blockTokens call, where Marked passes monotonically shorter suffixes. */
+/** Bind to one blockTokens call, where Marked passes monotonically shorter suffixes of `input`. */
 export function createMarkdownTokenizerStartCursor(
-  start: MarkdownTokenizerStart
+  start: MarkdownTokenizerStart,
+  input: string
 ): MarkdownTokenizerStart {
-  return startCursorFactories.get(start)?.() ?? start
+  return startCursorFactories.get(start)?.(input) ?? start
 }
 
 /** Removing a prefix must only remove matches; each match needs at most lookbehindLength preceding units. */
@@ -47,6 +57,40 @@ export function registerMarkdownLookbehindTokenizerStart(
     createMarkdownTokenizerStartSearchCursor(start, lookbehindLength)
   )
   return registerMarkdownTokenizerStart(marker, start)
+}
+
+/** A lookbehind start that also ignores markers in inline code, which only the text before a suffix can show. */
+export function registerMarkdownOutsideCodeTokenizerStart(
+  marker: string,
+  start: (source: string) => number,
+  lookbehindLength: number
+) {
+  startCursorFactories.set(start, (input) => {
+    const prose = maskInlineCode(input)
+    return createMarkdownTokenizerStartSearchCursor(
+      (source) => start(prose.slice(input.length - source.length)),
+      lookbehindLength
+    )
+  })
+  return registerMarkdownTokenizerStart(marker, start)
+}
+
+/** Blank out code spans without moving anything after them. */
+function maskInlineCode(input: string): string {
+  const parts: string[] = []
+  let codeSpans: MarkdownCodeSpanScanner | undefined
+  let textStart = 0
+  let index = input.indexOf('`')
+  while (index !== -1) {
+    codeSpans ??= createMarkdownCodeSpanScanner(input)
+    const end = codeSpans.findSpanEnd(index)
+    if (end !== null) {
+      parts.push(input.slice(textStart, index), '`'.repeat(end - index))
+      textStart = end
+    }
+    index = input.indexOf('`', end ?? skipMarkdownBacktickRun(input, index))
+  }
+  return parts.join('') + input.slice(textStart)
 }
 
 function createMarkdownTokenizerStartSearchCursor(
