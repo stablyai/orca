@@ -147,13 +147,16 @@ export async function refreshBrowserCookies(
   if ('reason' in source) {
     return source
   }
-  if (
-    generation !== undefined &&
-    generation !== readCookieImportPartitionGeneration(jar.partition)
-  ) {
+  const { partition } = jar
+  const forgotten = () =>
+    generation !== undefined && generation !== readCookieImportPartitionGeneration(partition)
+  if (forgotten()) {
     return browserCookieImportFailure('noRefreshSource')
   }
-  const result = await source.importInto(jar.partition)
+  const result = await source.importInto(partition)
+  if (result.ok && forgotten()) {
+    return browserCookieImportFailure('noRefreshSource')
+  }
   if (result.ok && (result.summary.refresh?.refreshedSites.length ?? 1) > 0) {
     browserSessionRegistry.updateProfileSource(target.profileId, {
       ...source.badge,

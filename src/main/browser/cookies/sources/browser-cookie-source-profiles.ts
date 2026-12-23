@@ -3,7 +3,8 @@ import { readFile, readdir, realpath, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import {
   discoverFirefoxProfilesWithFs,
-  type DiscoveredFirefoxProfile
+  type DiscoveredFirefoxProfile,
+  type FirefoxDiscoveryFs
 } from './firefox-profile-discovery'
 import {
   firefoxDisplayLabel,
@@ -280,8 +281,10 @@ export function firefoxProfilesRoot(): string | null {
   return firefoxInstallLocations()[0]?.profilesRoot ?? null
 }
 
-export async function discoverFirefoxProfiles(): Promise<FirefoxProfileFolder[]> {
-  return discoverFirefoxProfilesWithFs({
+export async function discoverFirefoxProfiles(options?: {
+  beforeAgentApproval?: boolean
+}): Promise<FirefoxProfileFolder[]> {
+  const fsApi: FirefoxDiscoveryFs = {
     readDirEntries: (dir) => readdir(dir, { withFileTypes: true }),
     readUtf8: (filePath) => readFile(filePath, 'utf8'),
     statPath: async (targetPath) => {
@@ -299,5 +302,6 @@ export async function discoverFirefoxProfiles(): Promise<FirefoxProfileFolder[]>
       }
     },
     isSafeDirName: isSafeBrowserProfileDirectory
-  })
+  }
+  return discoverFirefoxProfilesWithFs(fsApi, options)
 }

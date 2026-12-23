@@ -65,7 +65,8 @@ async function readProfilesIniFromDir(
 }
 
 export async function discoverFirefoxProfilesWithFs(
-  fsApi: FirefoxDiscoveryFs
+  fsApi: FirefoxDiscoveryFs,
+  options?: { beforeAgentApproval?: boolean }
 ): Promise<DiscoveredFirefoxProfile[]> {
   const locations = firefoxInstallLocations()
   if (locations.length === 0) {
@@ -163,11 +164,9 @@ export async function discoverFirefoxProfilesWithFs(
 
   // Pass 2: collect registered profiles. A case-only match on Windows needs a file identity check.
   const pending = new Map<string, FirefoxIniProfile>()
+  const registeredPaths = isWin32 ? new Set<string>() : undefined
   for (const iniDir of iniDirsToRead) {
     const registered = await readProfilesIniFromDir(iniDir, fsApi)
-    if (registered.length === 0) {
-      continue
-    }
     registered.sort((a, b) => Number(b.isDefault) - Number(a.isDefault))
     for (const profile of registered) {
       const lexicalKey = firefoxProfileFolderKey(profile.folder)
@@ -179,9 +178,14 @@ export async function discoverFirefoxProfilesWithFs(
       const prior = pending.get(profile.folder)
       if (prior) {
         prior.name ??= profile.name
-      } else {
-        pending.set(profile.folder, profile)
+        continue
       }
+      // A case variant can point at a different share. Don't probe it just to name a consent prompt.
+      if (options?.beforeAgentApproval && (scanned || registeredPaths?.has(lexicalKey))) {
+        continue
+      }
+      registeredPaths?.add(lexicalKey)
+      pending.set(profile.folder, profile)
     }
   }
 
@@ -262,19 +266,11 @@ export async function discoverFirefoxProfilesWithFs(
       (entryInode && byInode.get(entryInode))
     if (existing) {
       // Windows can enable case-sensitive directories. A folded spelling alone cannot prove identity.
-      if (
-        isWin32 &&
-        entryInode &&
-        existing.folder !== entry.realFolder &&
-        !byInode.has(entryInode)
-      ) {
+      const samePath = !isWin32 || existing.folder === entry.realFolder
+      if (!samePath && entryInode && !byInode.has(entryInode)) {
         await indexInode(existing)
       }
-      if (
-        !isWin32 ||
-        existing.folder === entry.realFolder ||
-        (entryInode && byInode.get(entryInode) === existing)
-      ) {
+      if (samePath || (entryInode && byInode.get(entryInode) === existing)) {
         applyName(existing, entry.profile.name)
       }
       continue
@@ -284,6 +280,14 @@ export async function discoverFirefoxProfilesWithFs(
       directByTarget.get(entryInode ?? entry.realFolder) ?? pending.get(entry.realFolder)
     if (direct && direct !== entry.profile) {
       direct.name ??= entry.profile.name
+      continue
+    }
+
+    // A junction must not displace the registration that owns the saved directory ID.
+    if (
+      registeredPaths?.has(realKey) &&
+      realKey !== firefoxProfileFolderKey(entry.profile.folder)
+    ) {
       continue
     }
 

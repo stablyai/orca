@@ -23,8 +23,9 @@ async function hasRegularFile(filePath: string): Promise<boolean> {
 
 export async function detectFirefox(options?: {
   requireCookies?: boolean
+  beforeAgentApproval?: boolean
 }): Promise<DetectedBrowser | null> {
-  const folders = await discoverFirefoxProfiles()
+  const folders = await discoverFirefoxProfiles(options)
   if (folders.length === 0) {
     return null
   }
@@ -202,7 +203,7 @@ async function detectChromiumBrowser(
 
 export async function detectInstalledBrowserByFamily(
   family: string,
-  options?: { requireCookies?: boolean }
+  options?: { requireCookies?: boolean; beforeAgentApproval?: boolean }
 ): Promise<DetectedBrowser | null> {
   if (family === 'firefox') {
     return detectFirefox(options)
