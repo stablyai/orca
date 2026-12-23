@@ -25854,6 +25854,7 @@
       "located": "Check the recovered terminal. Paste the context only if it is missing.",
       "draftPending": "Orca pasted the context into the {{agent}} terminal in {{workspace}} but could not confirm submission. Check the draft and press Enter only if it is still waiting.",
       "contextNotSent": "{{agent}} started in {{workspace}}, but the context was not sent. Copy the prompt and paste it into the new terminal in that workspace.",
+      "contextSentOnChangedHost": "The new {{agent}} session started in {{workspace}} after the runtime changed. Orca did not resend the context because it was included in the start request. Check the session and paste it only if it is missing.",
       "startUnconfirmed": "Orca could not confirm whether {{agent}} started in {{workspace}}. Check its terminals before starting again.",
       "preparingContext": "Preparing saved chat context…",
       "handOffToAnotherAgent": "Hand off to agent",

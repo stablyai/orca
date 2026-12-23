@@ -138,6 +138,7 @@ async function revealRecoveredHandoff(
   return (
     current() &&
     navigationAt(worktreeId).tabId === tabId &&
+    (!leafId || navigationAt(worktreeId).leafId === leafId) &&
     activateAndRevealWorkspace(worktreeId, {
       executionHostId: toRuntimeExecutionHostId(owner.environmentId),
       providesInitialSurface: true

@@ -8,6 +8,7 @@ import {
   publicRuntimeEnvironment
 } from '@/runtime/rpc/testing/paired-runtime-environment-test-fixture'
 import { launchAgentSessionContinuation } from './launch-agent-session-continuation'
+import { launchAgentInWebHostTab } from '../new-tab/launch-agent-web-host-tab'
 
 const { capabilities, supports } = vi.hoisted(() => ({ capabilities: vi.fn(), supports: vi.fn() }))
 
@@ -388,4 +389,60 @@ it('cancels a paired launch when the host runtime changes during preparation', a
 
   expect(started).toBe(false)
   expect(creates).toBe(0)
+})
+
+it('keeps a native prompt delivered when the runtime changes after create dispatch', async () => {
+  const worktreeId = 'repo::/repo'
+  const worktree = makeWorktree({
+    id: worktreeId,
+    repoId: 'repo',
+    path: '/repo',
+    branch: '',
+    hostId: 'runtime:host'
+  })
+  useAppStore.setState(
+    runtimeOwnedRepoState('host', 'repo', '/repo', {
+      worktreesByRepo: { repo: [worktree] }
+    })
+  )
+  const state = useAppStore.getState()
+  state.setRuntimeEnvironments([publicRuntimeEnvironment({ id: 'host' })])
+  const initial = connectedRuntimeStatus('runtime-a', 1)
+  if (initial.status) {
+    initial.status.hostPlatform = 'linux'
+  }
+  state.setRuntimeEnvironmentStatus('host', initial)
+  capabilities.mockResolvedValue([true, true])
+  supports.mockResolvedValue(true)
+  const handoffReceipt = {
+    createUnconfirmed: false,
+    contextNotSent: false,
+    draftPending: false,
+    hostChangedDuringLaunch: false
+  }
+  const call = async ({ method }: { method: string }) => {
+    if (method === 'terminal.createAgentSession') {
+      const replacement = connectedRuntimeStatus('runtime-b', 1)
+      if (replacement.status) {
+        replacement.status.hostPlatform = 'linux'
+      }
+      state.setRuntimeEnvironmentStatus('host', replacement)
+      return { ok: true, result: { terminal: { tabId: 'target' }, disposition: 'created' } }
+    }
+    return { ok: true, result: {} }
+  }
+  vi.stubGlobal('window', { api: { runtimeEnvironments: { call } } })
+
+  const result = await launchAgentInWebHostTab({
+    agent: 'claude',
+    worktreeId,
+    environmentId: 'host',
+    prompt: 'Continue the previous session.',
+    promptDelivery: 'draft',
+    launchPlatform: 'linux',
+    handoffReceipt
+  })
+  expect(result.delivered).toBe(true)
+  expect(result.failureNotified).toBe(false)
+  expect(handoffReceipt.hostChangedDuringLaunch).toBe(true)
 })

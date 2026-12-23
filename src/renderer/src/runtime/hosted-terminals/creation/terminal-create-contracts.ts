@@ -66,6 +66,16 @@ export type HandoffReceipt = {
   createUnconfirmed: boolean
   contextNotSent: boolean
   draftPending: boolean
+  hostChangedDuringLaunch?: boolean
+}
+
+export function createHandoffReceipt(): HandoffReceipt {
+  return {
+    createUnconfirmed: false,
+    contextNotSent: false,
+    draftPending: false,
+    hostChangedDuringLaunch: false
+  }
 }
 
 export type CreateWebRuntimeSessionTerminalOnHostArgs = CreateWebRuntimeSessionTerminalArgs & {

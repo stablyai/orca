@@ -24567,6 +24567,7 @@
       "located": "请检查找回的终端，仅在缺少上下文时粘贴。",
       "draftPending": "Orca 已将上下文粘贴到 {{workspace}} 的 {{agent}} 终端，但无法确认是否已提交。请检查草稿，仅在尚未提交时按回车。",
       "contextNotSent": "{{agent}} 已在 {{workspace}} 中启动，但上下文未发送。请复制提示词，粘贴到该工作区的新终端中。",
+      "contextSentOnChangedHost": "运行时发生变化后，新的 {{agent}} 会话已在 {{workspace}} 中启动。上下文已包含在启动请求中，Orca 没有重复发送。请检查会话，仅在缺少上下文时粘贴。",
       "startUnconfirmed": "Orca 无法确认 {{agent}} 是否已在 {{workspace}} 中启动。请先检查该工作区的终端，再决定是否重新启动。",
       "preparingContext": "正在准备已保存的聊天上下文…",
       "handOffToAnotherAgent": "交接给智能体",

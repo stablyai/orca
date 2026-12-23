@@ -1,4 +1,5 @@
 import {
+  notifyContextSentOnChangedHost,
   notifyContextNotSent,
   notifyDraftPending,
   notifyDeliveryFailed,
@@ -8,18 +9,14 @@ import {
 import { toast } from 'sonner'
 import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
 import { ensureDetectedAgentsForWorktree } from '@/lib/agent-session/launch/inventory/agent-detection-target-inventory'
+import { ensureContinuationAgentAvailable } from './continuation-agent-availability'
 import { launchAgentInNewTabWithOutcome } from '@/lib/agent-session/launch/new-tab/launch-agent-in-new-tab'
 import { settleAgentTabLaunch } from '../new-tab/launch-agent-in-new-tab-host-agents'
 
 import { createNonSecureContextUuid } from '../../../../../../shared/identifiers/non-secure-context-uuid'
 import { useAppStore } from '@/store/index'
-import {
-  acquireAgentLaunchChoices,
-  AgentLaunchChoiceCancelled
-} from '../inventory/host-chat-program-acquisition'
-import { agentChoicePending } from '../inventory/host-chat-program'
+import { acquireAgentLaunchChoices } from '../inventory/host-chat-program-acquisition'
 import { worktreeLaunchWorkspace } from '../routing/agent-launch-route-input'
-import { isTuiAgentEnabled } from '../../../../../../shared/agent-launch/catalog/tui-agent-selection'
 import type { LaunchSource } from '../../../../../../shared/telemetry/schemas/telemetry-property-schemas'
 import type { TuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent'
 import {
@@ -33,6 +30,7 @@ import { translate } from '@/i18n/i18n'
 import { resolveWorktreeDisplayName } from '@/lib/workspace/display/worktree-default-display-name'
 import { getResolvedExecutionHostIdForWorktree } from '@/lib/workspace/ownership/resolved-worktree-execution-host'
 import { workspaceNavigationToastAction } from '@/lib/workspace/activation/workspace-navigation-toast-action'
+import { createHandoffReceipt } from '@/runtime/hosted-terminals/creation/terminal-create-contracts'
 import { activateAndRevealWorkspace } from '@/lib/workspace/activation/worktree-activation'
 import {
   LOCAL_EXECUTION_HOST_ID,
@@ -65,55 +63,6 @@ export function detectAgentSessionContinuationAgents(worktreeId: string, signal?
     () => ensureDetectedAgentsForWorktree(useAppStore.getState(), worktreeId),
     signal
   )
-}
-
-async function ensureAgentAvailable(
-  agent: TuiAgent,
-  worktreeId: string,
-  route: AgentLaunchRoute,
-  signal?: AbortSignal
-): Promise<boolean> {
-  const state = useAppStore.getState()
-  const label = getAgentLabel(agent)
-  if (!isTuiAgentEnabled(agent, state.settings?.disabledTuiAgents)) {
-    toast.error(
-      translate(
-        'components.agentSessionContinuation.agentDisabled',
-        '{{agent}} is disabled in Agent settings.',
-        { agent: label }
-      )
-    )
-    return false
-  }
-
-  let choices: { detected: readonly TuiAgent[] | null; offered: readonly TuiAgent[] }
-  try {
-    choices = await detectAgentSessionContinuationAgents(worktreeId, signal)
-  } catch (error) {
-    if (error instanceof AgentLaunchChoiceCancelled) {
-      return false
-    }
-    console.error('Agent detection failed for session continuation', error)
-    choices = { detected: [], offered: [] }
-  }
-  // A terminal runs the agent's CLI; only a chat can open through a host-run chat program.
-  if (
-    route === 'terminal-tui'
-      ? choices.detected?.includes(agent)
-      : choices.offered.includes(agent) ||
-        agentChoicePending(useAppStore.getState(), agent, worktreeLaunchWorkspace(worktreeId), null)
-  ) {
-    return true
-  }
-
-  toast.error(
-    translate(
-      'components.agentSessionContinuation.agentUnavailable',
-      '{{agent}} was not detected on this workspace host.',
-      { agent: label }
-    )
-  )
-  return false
 }
 
 function resolveContinuationPromptDelivery(
@@ -201,7 +150,16 @@ export async function launchAgentSessionContinuation({
     promptDelivery: resolveContinuationPromptDelivery(agent, planned.route)
   })
   // A dialog closed while detection ran must not start the session the user just left.
-  if (!(await ensureAgentAvailable(agent, worktreeId, plan.route, signal)) || signal?.aborted) {
+  if (
+    !(await ensureContinuationAgentAvailable({
+      agent,
+      worktreeId,
+      route: plan.route,
+      signal,
+      detectAgents: detectAgentSessionContinuationAgents
+    })) ||
+    signal?.aborted
+  ) {
     return false
   }
   const state = useAppStore.getState()
@@ -212,9 +170,7 @@ export async function launchAgentSessionContinuation({
     (workspace && resolveWorktreeDisplayName(workspace)) || initialCwd || worktreeId
   // Once a destination is lost, neither a retry nor a later prompt may revive this launch.
   let cancelled = false
-  const handoffReceipt = validateDestination
-    ? { createUnconfirmed: false, contextNotSent: false, draftPending: false }
-    : undefined
+  const handoffReceipt = validateDestination ? createHandoffReceipt() : undefined
   const localPaste = { pasted: false, submitted: false }
   // After local tab creation the dialog closes, but the destination must still be eligible.
   const beforePaste = (): boolean => {
@@ -277,6 +233,9 @@ export async function launchAgentSessionContinuation({
     if (handoffReceipt?.contextNotSent) {
       notifyContextNotSent(label, workspaceName, prompt)
       return 'context-not-sent'
+    }
+    if (handoffReceipt?.hostChangedDuringLaunch) {
+      notifyContextSentOnChangedHost(label, workspaceName, prompt)
     }
     if (settled.kind === 'structured') {
       adoptContinuedHome(settled.sessionId)

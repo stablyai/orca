@@ -106,6 +106,21 @@ export function notifyContextNotSent(agent: string, workspace: string, prompt: s
   )
 }
 
+export function notifyContextSentOnChangedHost(
+  agent: string,
+  workspace: string,
+  prompt: string
+): void {
+  toast.warning(
+    translate(
+      'components.agentSessionContinuation.contextSentOnChangedHost',
+      'The new {{agent}} session started in {{workspace}} after the runtime changed. Orca did not resend the context because it was included in the start request. Check the session and paste it only if it is missing.',
+      { agent, workspace }
+    ),
+    copyPromptToastAction(prompt)
+  )
+}
+
 export function notifyDeliveryFailed(agentLabel: string, prompt: string): void {
   toast.error(
     translate(
