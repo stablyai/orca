@@ -256,7 +256,7 @@ export function spawnDaemonChildProcess(
       daemonEnv.BUN_OPTIONS = '--smol'
       if (daemonBunAotRole(options) === 'jit_daemon') {
         // Makes the JIT heap collect sooner; the daemon entry removes it before any terminal starts.
-        daemonEnv.BUN_JSC_forceRAMSize = String(128 * 1024 * 1024)
+        daemonEnv.BUN_JSC_forceRAMSize = String(256 * 1024 * 1024)
       }
     }
   }
