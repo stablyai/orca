@@ -32,6 +32,9 @@ import { parseCdpKeyEvent } from '../../cdp/input/cdp-keyboard-us-layout'
 import { readRemoteCliAdmittedPage } from '../../routing/input-ownership/remote-cli-page-admission'
 import { AgentBrowserBridgeKeyCommands } from './agent-browser-bridge-key-commands'
 
+// Three queued waits should leave half the CLI snapshot budget for other work.
+const LONG_SELECTOR_WAIT_SLICE_MS = 10_000
+
 export abstract class AgentBrowserBridgeInteractionCommands extends AgentBrowserBridgeKeyCommands {
   async hover(
     element: string,
@@ -153,7 +156,6 @@ export abstract class AgentBrowserBridgeInteractionCommands extends AgentBrowser
     worktreeId?: string,
     browserPageId?: string
   ): Promise<BrowserWaitResult> {
-    // A long selector wait must give snapshots a turn on the same page's serial helper.
     const duration = options?.selector ? options.timeout : undefined
     const deadline =
       duration !== undefined && duration > BROWSER_WAIT_DEFAULT_TIMEOUT_MS
@@ -178,7 +180,7 @@ export abstract class AgentBrowserBridgeInteractionCommands extends AgentBrowser
           const { args, conditionTimeoutMs, processTimeoutMs } = agentBrowserWaitArguments(
             remaining === undefined
               ? (options ?? {})
-              : { ...options, timeout: Math.min(remaining, BROWSER_WAIT_DEFAULT_TIMEOUT_MS) }
+              : { ...options, timeout: Math.min(remaining, LONG_SELECTOR_WAIT_SLICE_MS) }
           )
           try {
             // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: agent-browser's wait --json answers the BrowserWaitResult shape.
@@ -195,7 +197,7 @@ export abstract class AgentBrowserBridgeInteractionCommands extends AgentBrowser
             ) {
               throw error
             }
-            if (remaining <= BROWSER_WAIT_DEFAULT_TIMEOUT_MS) {
+            if (remaining <= LONG_SELECTOR_WAIT_SLICE_MS) {
               throw timeoutError
             }
             return null

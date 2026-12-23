@@ -1,6 +1,6 @@
 import { memo, useCallback, useMemo } from 'react'
 import { useShallow } from '@/store/shallow'
-import { useAppStore } from '@/store'
+import { useAppStoreFields } from '@/store/use-app-store-keys'
 import type { Tab, TabGroup } from '../../../../shared/workspace-layout/tab-groups/tab-types'
 import EmulatorPane from './EmulatorPane'
 import { tabGroupBodyAnchorName } from '../tab-group/retained-pane/tab-group-body-anchor'
@@ -72,7 +72,8 @@ const EmulatorPaneOverlayLayer = memo(function EmulatorPaneOverlayLayer({
   worktreeId: string
   isWorktreeActive: boolean
 }): React.JSX.Element {
-  const { unifiedTabs, groups, focusedGroupId } = useAppStore(
+  const { unifiedTabs, groups, focusedGroupId } = useAppStoreFields(
+    ['unifiedTabsByWorktree', 'groupsByWorktree', 'activeGroupIdByWorktree'],
     useShallow((state) => ({
       unifiedTabs: state.unifiedTabsByWorktree[worktreeId] ?? EMPTY_UNIFIED_TABS,
       groups: state.groupsByWorktree[worktreeId] ?? EMPTY_GROUPS,

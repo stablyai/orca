@@ -315,7 +315,10 @@ async function putBack(
     detail === WSL_MOVE_TERMINALS_STARTED ||
     detail.startsWith(`${WSL_MOVE_EXIT_UNVERIFIABLE}: `)
   ) {
-    return refusal('wsl_move_pause_failed', { detail })
+    return refusal('wsl_move_pause_failed', {
+      detail,
+      pauseReason: detail === WSL_MOVE_TERMINALS_STARTED ? 'terminals_live' : 'exit_unverifiable'
+    })
   }
   return { outcome: 'reset', migrationId, detail }
 }

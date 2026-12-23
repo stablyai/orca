@@ -123,11 +123,15 @@ function installAcpHandlers(
       agentCapabilities: { sessionCapabilities: { resume: {}, close: {} } }
     })
   )
+  const listedModels = {
+    currentModelId: 'gemini-4-neon-high',
+    availableModels: [{ modelId: 'gemini-4-neon-high', name: 'Gemini 4 Neon (High)' }]
+  }
   agent.on('session/new', (req) => {
     sessionCounter += 1
-    agent.reply(req, { sessionId: `sess-${sessionCounter}` })
+    agent.reply(req, { sessionId: `sess-${sessionCounter}`, models: listedModels })
   })
-  agent.on('session/resume', (req) => agent.reply(req, {}))
+  agent.on('session/resume', (req) => agent.reply(req, { models: listedModels }))
   agent.on('session/prompt', (req) => agent.reply(req, { stopReason: 'end_turn' }))
   agent.confirmConfigOptions([])
   agent.on('session/close', (req) => {

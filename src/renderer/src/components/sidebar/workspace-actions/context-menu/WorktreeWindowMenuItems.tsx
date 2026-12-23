@@ -37,6 +37,7 @@ export function formatClaimRefusal(
       )
     case 'item_not_found':
       return t('sidebar.windowMenu.notFound', 'Workspace is no longer available.')
+    case 'host_outdated':
     case 'group_unsupported':
     case 'folder_project_unsupported':
     case 'invalid_target':

@@ -1,8 +1,6 @@
 import type React from 'react'
 import { useId } from 'react'
 import { Check, CircleAlert, Loader2 } from 'lucide-react'
-import { Button } from '@/components/ui/button'
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { uiNumberFormat } from '@/i18n/ui-intl-formatters'
 import { cn } from '@/lib/class-names'
@@ -17,6 +15,7 @@ import {
   getRemoteServerVersionDescription
 } from '../runtime-environments/updates/remote-server-update-entry-copy'
 import { MiddleEllipsisLabel } from '../../new-workspace/run-target/MiddleEllipsisLabel'
+import { RemoteServerManualUpdateLabel } from '../runtime-environments/updates/RemoteServerManualUpdateLabel'
 import { ServerRestartButton } from './ServerRestartButton'
 import {
   UPDATING_PHASES,
@@ -104,10 +103,11 @@ export function RemoteServerAboutRow({
   const errorId = useId()
   const failed = entry.phase === 'failed'
   const help = getRemoteServerEntryHelp(entry, t)
+  const actionHelp = failed || (entry.phase === 'available' && entry.managedOverSsh) ? help : null
   const version = getRemoteServerVersionDescription(entry, t)
   // Manual and restarting help are long sentences; the status on the right already says it.
   const sub =
-    help && entry.phase !== 'manual' && entry.phase !== 'restarting' && !failed
+    help && entry.phase !== 'manual' && entry.phase !== 'restarting' && !actionHelp
       ? `${version} · ${help}`
       : version
   const progress =
@@ -115,9 +115,6 @@ export function RemoteServerAboutRow({
       ? Math.max(0, Math.min(100, Math.round(entry.progress)))
       : null
   const status = statusText(entry, t, intlLocale)
-  const manualHelpTitle = t('settings.about.servers.manualHelp', 'Manual update for {{name}}', {
-    name: entry.name
-  })
 
   let subtitle: React.ReactNode
   if (armed) {
@@ -150,8 +147,7 @@ export function RemoteServerAboutRow({
   }
 
   return (
-    // Narrow cards keep the control on the name line and give the subtitle the full width beneath
-    // it, so a warning or version is never cut short by the button.
+    // On narrow cards the longer confirmation goes below its warning, leaving room for the host name.
     <div
       data-settings-row=""
       className="relative grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3"
@@ -163,7 +159,13 @@ export function RemoteServerAboutRow({
         <StatusGlyph entry={entry} />
       </span>
       {/* Shortened in the middle so hosts sharing a long prefix stay distinguishable. */}
-      <div title={entry.name} className="col-start-2 row-start-1 flex min-w-0 text-sm">
+      <div
+        title={entry.name}
+        className={cn(
+          'col-start-2 row-start-1 flex min-w-0 text-sm',
+          entry.updateAnyway && '@max-xs/about-servers:col-end-4'
+        )}
+      >
         {/* Assistive tech reads the full host; the shortened one is visual only. */}
         <span className="sr-only">{entry.name}</span>
         <span aria-hidden className="flex min-w-0 flex-1">
@@ -172,19 +174,35 @@ export function RemoteServerAboutRow({
       </div>
       <div className="col-start-2 row-start-2 min-w-0 @max-xs/about-servers:col-end-4">
         {subtitle}
-        {failed && help ? (
-          <span id={errorId} className="sr-only">
-            {help}
-          </span>
-        ) : null}
       </div>
-      <div className="col-start-3 row-start-1 row-end-3 flex justify-end @max-xs/about-servers:row-end-2">
+      {actionHelp ? (
+        <span
+          id={errorId}
+          className={
+            failed
+              ? 'sr-only'
+              : 'col-start-2 col-end-4 row-start-3 wrap-anywhere text-settings-detail text-muted-foreground'
+          }
+        >
+          {actionHelp}
+        </span>
+      ) : null}
+      <div
+        className={cn(
+          'col-start-3 row-start-1 row-end-3 flex justify-end',
+          entry.updateAnyway
+            ? '@max-xs/about-servers:col-start-2 @max-xs/about-servers:col-end-4 @max-xs/about-servers:row-start-4 @max-xs/about-servers:row-end-5 @max-xs/about-servers:mt-2'
+            : '@max-xs/about-servers:row-end-2'
+        )}
+      >
         {entry.phase === 'available' || failed ? (
           <ServerRestartButton
             label={
               failed
                 ? t('auto.components.settings.RemoteServerUpdateDialog.retry', 'Retry')
-                : t('settings.about.action.update', 'Update')
+                : entry.updateAnyway
+                  ? t('auto.components.settings.managedServers.row.updateAnyway', 'Update anyway')
+                  : t('settings.about.action.update', 'Update')
             }
             armedLabel={t('settings.about.servers.restartOne', 'Restart?')}
             question={getServerRestartQuestion([entry], t)}
@@ -195,36 +213,19 @@ export function RemoteServerAboutRow({
             restingName={
               failed
                 ? t('settings.about.servers.retryOne', 'Retry {{name}}', { name: entry.name })
-                : t('settings.about.servers.updateOne', 'Update {{name}}', { name: entry.name })
+                : entry.updateAnyway
+                  ? // The visible label plus the server, so every language keeps the label in the name.
+                    `${t('auto.components.settings.managedServers.row.updateAnyway', 'Update anyway')} ${entry.name}`
+                  : t('settings.about.servers.updateOne', 'Update {{name}}', { name: entry.name })
             }
-            describedBy={failed && help ? errorId : undefined}
+            describedBy={actionHelp ? errorId : undefined}
             onArm={onArm}
             onDisarm={onDisarm}
             onConfirm={onConfirm}
           />
-        ) : entry.phase === 'manual' && help ? (
-          // The install procedure is a long, host-specific sentence; it opens from the status.
-          <span className="shrink-0 whitespace-nowrap text-settings-detail">
-            <Popover>
-              <PopoverTrigger asChild>
-                <Button
-                  type="button"
-                  variant="link-muted"
-                  size="inlineInherit"
-                  aria-label={manualHelpTitle}
-                >
-                  {status}
-                </Button>
-              </PopoverTrigger>
-              <PopoverContent
-                side="top"
-                align="end"
-                aria-label={manualHelpTitle}
-                className="w-72 max-w-[calc(100vw-2rem)]"
-              >
-                <p className="p-3 text-settings-detail">{help}</p>
-              </PopoverContent>
-            </Popover>
+        ) : entry.phase === 'manual' ? (
+          <span className="shrink-0 text-settings-detail">
+            <RemoteServerManualUpdateLabel entry={entry} />
           </span>
         ) : status ? (
           <span className="shrink-0 whitespace-nowrap text-settings-detail text-muted-foreground tabular-nums">

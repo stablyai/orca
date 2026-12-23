@@ -23,7 +23,7 @@ import { useWorktreeLineageDropCommit } from './use-lineage-drop-commit'
 import { useWorktreePointerDrag } from './use-pointer-drag'
 import { useWorktreeDragRuntime } from './use-runtime'
 import { useWorktreeDragSession } from './use-session'
-import { useWorktreeStatusMutations } from './use-status-mutations'
+import { reorderWorktrees } from './worktree-status-mutation-commands'
 
 const ROW_HEIGHT = 40
 const WIDTH = 280
@@ -101,7 +101,6 @@ function mountHostSectionedDrag(args: {
       statusDropAnchorsRef: session.statusDropAnchorsRef,
       onWorkspaceBoardDragPreviewCancel: () => {}
     })
-    const mutations = useWorktreeStatusMutations({ workspaceStatuses: STATUSES, sortBy: 'manual' })
     const ctx = useWorktreeDropCommitContext({
       scrollRef,
       workspaceStatuses: STATUSES,
@@ -110,7 +109,8 @@ function mountHostSectionedDrag(args: {
       runtime,
       onMoveWorktreesToStatus: fail,
       onMoveWorktreesToStatusAtIndex: fail,
-      onReorderWorktrees: mutations.reorderWorktrees,
+      onReorderWorktrees: (reorderArgs) =>
+        reorderWorktrees({ workspaceStatuses: STATUSES, sortBy: 'manual' }, reorderArgs),
       onPinWorktrees: fail
     })
     return useWorktreePointerDrag({

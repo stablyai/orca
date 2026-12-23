@@ -78,6 +78,7 @@ it('keeps reader requests <= 2 and writes at 1 per streaming commit when queue i
       mintedAtFence: fence,
       observedAt: BASE_TIME
     },
+    launchAccount: { kind: 'untracked' },
     now: BASE_TIME
   })
 
