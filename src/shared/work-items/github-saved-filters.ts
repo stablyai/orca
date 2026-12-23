@@ -15,6 +15,16 @@ export type GitHubSavedFilterGlobalSettings = {
   githubSavedFilters: GitHubSavedFilter[]
 }
 
+export function assertCurrentGitHubSavedFilters(current: unknown, expected: unknown): void {
+  if (
+    expected !== undefined &&
+    JSON.stringify(normalizeGitHubSavedFilters(current)) !==
+      JSON.stringify(normalizeGitHubSavedFilters(expected))
+  ) {
+    throw new Error('github_saved_filters_changed')
+  }
+}
+
 function normalizeBoundedString(value: unknown, maxLength: number): string | null {
   if (typeof value !== 'string') {
     return null

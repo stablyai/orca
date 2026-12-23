@@ -27,6 +27,7 @@ import {
   resolveAgentCliUpdateMode
 } from '../../../shared/updater/agent-cli-update-mode'
 import { resolveAiVaultSearchSettings } from '../../../shared/ai-vault/search/ai-vault-search-settings'
+import { assertCurrentGitHubSavedFilters } from '../../../shared/work-items/github-saved-filters'
 import { normalizeGiteaApiBaseUrlSetting } from '../../../shared/source-control/gitea-settings'
 import { normalizeDefaultWorktreeHostId } from '../../../shared/execution-host/default-worktree-host'
 import { applySettingsUpdateSideEffects } from './settings-update-side-effects'
@@ -35,7 +36,10 @@ export async function handleSettingsSet(
   store: Store,
   agentAwakeService: AgentAwakeService | undefined,
   event: { sender: Pick<IpcMainInvokeEvent['sender'], 'id'> },
-  args: Partial<GlobalSettings>
+  {
+    expectedGitHubSavedFilters,
+    ...args
+  }: Partial<GlobalSettings> & { expectedGitHubSavedFilters?: unknown }
 ): Promise<{
   sanitizedArgs: Partial<GlobalSettings>
   before: GlobalSettings
@@ -151,6 +155,7 @@ export async function handleSettingsSet(
   }
   // No-op UI saves must not inflate settings_changed adoption telemetry.
   const before = store.getSettings()
+  assertCurrentGitHubSavedFilters(before.githubSavedFilters, expectedGitHubSavedFilters)
   const updateOptions = {
     notifyListeners: true,
     originWebContentsId: event.sender.id
@@ -161,6 +166,9 @@ export async function handleSettingsSet(
     'alwaysForceDeletePreservedBranches' in sanitizedArgs
       ? await store.updateSettingsAndFlush(sanitizedArgs, updateOptions)
       : store.updateSettings(sanitizedArgs, updateOptions)
+  if (sanitizedArgs.githubSavedFilters !== undefined) {
+    await store.flushPendingOrThrowAsync()
+  }
   // Enter side effects synchronously after persisting so proxy request barriers activate before yielding.
   await applySettingsUpdateSideEffects({
     store,

@@ -27,7 +27,6 @@ import { recordManagedHookInstallFailure } from '../../../agent-hooks/installati
 import { isWslHostOrcadProcess } from '../../../wsl/filesystem/wsl-guest-windows-drive-path'
 import { isAgentStatusHooksEnabledForAgent } from '../../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
 import { hermesLaunchNeedsPlugin } from '../../../hermes/hermes-arguments-profile'
-import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import { normalizePRAutoRefreshCadence } from '../../../../shared/source-control/hosted-review/review-refresh-policy'
 import {
   agentLaunchSettingsMutationUpdates,
@@ -41,6 +40,7 @@ import {
   buildRuntimeClientSettingsPatch,
   projectHostNotificationSettings,
   projectRuntimeClientSettingsUpdateReply,
+  type RuntimeClientSettingsStore,
   type RuntimeClientSettings,
   type RuntimeClientSettingsUpdate,
   type RuntimeHostDisplayLabelOverrides
@@ -64,10 +64,7 @@ export class RuntimeClientSettingsController {
   private reconciliationTail: Promise<void> = Promise.resolve()
 
   constructor(
-    private readonly store: Pick<
-      RuntimeStore,
-      'getSettings' | 'updateSettings' | 'runDurableMutation'
-    > | null,
+    private readonly store: RuntimeClientSettingsStore | null,
     private readonly notifyReposChanged: (() => void) | undefined = undefined,
     private readonly sharingServices: RuntimeSharingServicePresence | undefined = undefined,
     private readonly isHeadless: () => boolean = () => false
@@ -194,6 +191,9 @@ export class RuntimeClientSettingsController {
       buildRuntimeClientSettingsPatch(beforeSettings, updates, process.platform),
       { notifyListeners: true }
     )
+    if (updates.githubSavedFilters !== undefined) {
+      await this.store.flushPendingOrThrowAsync?.()
+    }
     const settings = this.store.getSettings()
     trackAutomaticAccountSwitchingSettingUpdate(beforeSettings, settings, updates)
     await getClaudeAgentViewService().reconcile(settings)

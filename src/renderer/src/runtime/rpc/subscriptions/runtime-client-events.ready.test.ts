@@ -2,6 +2,7 @@
 // a `ready`. Callers that read the host once it is admitted rely on the difference.
 import { afterEach, expect, it, vi } from 'vitest'
 import type { RuntimeRpcResponse } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+import { onGitHubSavedFiltersChanged } from '@/lib/github-saved-filters-changed'
 import { subscribeRuntimeClientEvents } from './runtime-client-events'
 
 const streams = vi.hoisted(
@@ -47,4 +48,23 @@ it('tells the caller the stream was admitted on its ready, never on a refusal', 
     _meta: { runtimeId: 'wsl-runtime' }
   })
   expect(onReady).toHaveBeenCalledTimes(1)
+})
+
+it('forwards only saved filter changes with their source host', async () => {
+  const notify = vi.fn()
+  const stop = onGitHubSavedFiltersChanged(notify)
+  try {
+    await subscribeRuntimeClientEvents('host', vi.fn())
+    for (const key of ['machineName', 'githubSavedFilters']) {
+      streams[0]!.onResponse({
+        id: 'runtime.clientEvents.subscribe',
+        ok: true,
+        result: { type: 'settingsChanged', keys: [key] },
+        _meta: { runtimeId: 'host' }
+      })
+    }
+    expect(notify).toHaveBeenCalledExactlyOnceWith('host')
+  } finally {
+    stop()
+  }
 })

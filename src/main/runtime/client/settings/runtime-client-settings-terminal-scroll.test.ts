@@ -15,6 +15,36 @@ function settingsGet(settings: StoredSettings) {
   return new RuntimeClientSettingsController({ getSettings: () => settings }).get()
 }
 
+it('returns saved filters only for filter writes and waits for persistence', async () => {
+  const githubSavedFilters = [{ id: 'a', name: 'Open', query: 'is:open' }]
+  let stored = getDefaultSettings('/home/user')
+  const flush = vi
+    .fn()
+    .mockResolvedValueOnce(undefined)
+    .mockRejectedValueOnce(new Error('disk full'))
+  const controller = new RuntimeClientSettingsController({
+    getSettings: () => stored,
+    updateSettings: (updates: Partial<GlobalSettings>) => {
+      stored = { ...stored, ...updates }
+      return stored
+    },
+    flushPendingOrThrowAsync: flush
+  })
+  expect((await controller.update({ githubSavedFilters })).githubSavedFilters).toEqual(
+    githubSavedFilters
+  )
+  expect(await controller.update({ machineName: 'server' })).not.toHaveProperty(
+    'githubSavedFilters'
+  )
+  await expect(
+    controller.update({ githubSavedFilters: [], expectedGitHubSavedFilters: [] })
+  ).rejects.toThrow('github_saved_filters_changed')
+  expect(controller.get().githubSavedFilters).toEqual(githubSavedFilters)
+  await expect(
+    controller.update({ githubSavedFilters: [], expectedGitHubSavedFilters: githubSavedFilters })
+  ).rejects.toThrow('disk full')
+})
+
 describe('settings.get terminalScrollOnUserInput', () => {
   const defaults = getDefaultSettings('/home/user')
 

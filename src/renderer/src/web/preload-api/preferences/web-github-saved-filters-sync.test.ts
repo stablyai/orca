@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { emitGitHubSavedFiltersChanged } from '@/lib/github-saved-filters-changed'
 import type { StoredWebRuntimeEnvironment } from '../../pairing/web-runtime-environment'
 
 const { callHost, callEnvironment } = vi.hoisted(() => ({
@@ -49,6 +50,32 @@ beforeEach(() => {
 })
 
 describe('paired web GitHub saved filters', () => {
+  it('publishes only the active pairing’s newest change and stops on unsubscribe', async () => {
+    const notify = vi.fn()
+    const stop = settings.onChanged!(notify)
+    try {
+      emitGitHubSavedFiltersChanged('other')
+      expect(callHost).not.toHaveBeenCalled()
+      let finish = (_value: object): void => {}
+      callHost.mockReturnValueOnce(new Promise((resolve) => (finish = resolve)))
+      emitGitHubSavedFiltersChanged('host')
+      callHost.mockResolvedValueOnce(hostReply([newFilter]))
+      emitGitHubSavedFiltersChanged('host')
+      await vi.waitFor(() =>
+        expect(notify).toHaveBeenCalledWith({ githubSavedFilters: [newFilter] })
+      )
+      finish(hostReply([hostFilter]))
+      await Promise.resolve()
+      expect(shownFilters()).toEqual([newFilter])
+      expect(notify).toHaveBeenCalledTimes(1)
+      expect(getStoredSettings().githubSavedFilters).toEqual([])
+    } finally {
+      stop()
+    }
+    emitGitHubSavedFiltersChanged('host')
+    expect(callHost).toHaveBeenCalledTimes(2)
+  })
+
   it('loads the host list and sends a new filter to the host', async () => {
     callHost.mockResolvedValueOnce(hostReply([hostFilter]))
     expect((await settings.get!()).githubSavedFilters).toEqual([hostFilter])
@@ -60,7 +87,7 @@ describe('paired web GitHub saved filters', () => {
     expect(callEnvironment.mock.calls[0]?.slice(0, 3)).toEqual([
       'host',
       'settings.update',
-      { githubSavedFilters }
+      { githubSavedFilters, expectedGitHubSavedFilters: [hostFilter] }
     ])
     expect(saved.githubSavedFilters).toEqual(githubSavedFilters)
     expect(shownFilters()).toEqual(githubSavedFilters)

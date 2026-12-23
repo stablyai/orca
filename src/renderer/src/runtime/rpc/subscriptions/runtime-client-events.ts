@@ -1,3 +1,4 @@
+import { emitGitHubSavedFiltersChanged } from '@/lib/github-saved-filters-changed'
 import type {
   RuntimeClientEvent,
   RuntimeClientEventStreamMessage
@@ -100,6 +101,9 @@ function handleRuntimeClientEventResponse(
   }
   // The host's own PR auto-refresh setting governs this client's timers for that host's workspaces.
   if (message.type === 'settingsChanged') {
+    if (Array.isArray(message.keys) && message.keys.includes('githubSavedFilters')) {
+      emitGitHubSavedFiltersChanged(environmentId)
+    }
     if (Array.isArray(message.keys) && message.keys.includes('prAutoRefresh')) {
       void readHostPRAutoRefreshCadence(environmentId)
     }

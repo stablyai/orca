@@ -1,3 +1,5 @@
+import { translate } from '@/i18n/i18n'
+import { callRuntimeResult } from '../../runtime/client/web-runtime-calls'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import { normalizeGitHubSavedFilters } from '../../../../../shared/work-items/github-saved-filters'
 import type { StoredWebRuntimeEnvironment } from '../../pairing/web-runtime-environment'
@@ -8,11 +10,11 @@ import {
 
 type SavedFilterSettings = Pick<Partial<GlobalSettings>, 'githubSavedFilters'>
 
-let settledWrites = 0
+let filterRevision = 0
 
-/** Take this before a request, so its reply cannot undo a write that settled in the meantime. */
-export function writeCount(): number {
-  return settledWrites
+/** Take this before a request, so its reply cannot undo a refresh or write that settled in the meantime. */
+export function revision(): number {
+  return filterRevision
 }
 
 function pairingKey(environment: StoredWebRuntimeEnvironment | null): string | null {
@@ -39,7 +41,12 @@ export function assertStorable(
   environment: StoredWebRuntimeEnvironment | null
 ): void {
   if (updates.githubSavedFilters && environment && !hostStateFor(environment)) {
-    throw new Error('GitHub filters are not loaded from the paired host yet. Try again.')
+    throw new Error(
+      translate(
+        'github.savedFilters.hostNotLoaded',
+        'GitHub filters are not loaded from the paired host yet. Try again.'
+      )
+    )
   }
 }
 
@@ -56,13 +63,13 @@ export function project(
 export function read(
   host: SavedFilterSettings,
   environment: StoredWebRuntimeEnvironment,
-  writesAtRequest: number
+  revisionAtRequest: number
 ): void {
   const key = pairingKey(environment)
   if (
     key === null ||
     pairingKey(requireActiveEnvironmentOrNull()) !== key ||
-    writesAtRequest !== settledWrites
+    revisionAtRequest !== filterRevision
   ) {
     return
   }
@@ -74,13 +81,38 @@ export function read(
   }
 }
 
+export async function refresh(environmentId: string): Promise<SavedFilterSettings | null> {
+  const environment = requireActiveEnvironmentOrNull()
+  if (!environment || environment.id !== environmentId) {
+    return null
+  }
+  const before = ++filterRevision
+  const result = await callRuntimeResult<{ settings: SavedFilterSettings }>(
+    'settings.get',
+    undefined,
+    15_000
+  )
+  if (
+    before !== revision() ||
+    pairingKey(environment) !== pairingKey(requireActiveEnvironmentOrNull())
+  ) {
+    return null
+  }
+  read(result.settings, environment, before)
+  const filters = hostStateFor(environment)?.filters
+  return filters ? { githubSavedFilters: filters } : null
+}
+
 /** Older hosts reject unknown setting keys, so send the list only to a host that reported it. */
 export function updates(
   patch: SavedFilterSettings,
   environment: StoredWebRuntimeEnvironment
-): SavedFilterSettings {
+): SavedFilterSettings & { expectedGitHubSavedFilters?: GlobalSettings['githubSavedFilters'] } {
   return Array.isArray(patch.githubSavedFilters) && hostStoresFilters(environment)
-    ? { githubSavedFilters: normalizeGitHubSavedFilters(patch.githubSavedFilters) }
+    ? {
+        githubSavedFilters: normalizeGitHubSavedFilters(patch.githubSavedFilters),
+        expectedGitHubSavedFilters: hostStateFor(environment)?.filters ?? []
+      }
     : {}
 }
 
@@ -91,8 +123,7 @@ export function settleReply(
   sent: SavedFilterSettings
 ): void {
   if (sent.githubSavedFilters && Array.isArray(reply.githubSavedFilters)) {
-    settledWrites += 1
-    read(reply, environment, settledWrites)
+    read(reply, environment, ++filterRevision)
   }
   delete reply.githubSavedFilters
 }

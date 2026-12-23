@@ -143,6 +143,10 @@ export const SettingsUpdate = lazyZodSchema(() =>
       defaultTaskSource: TaskProviderParam.optional(),
       visibleTaskProviders: z.array(TaskProviderParam).optional(),
       defaultTaskViewPreset: z.enum(TASK_VIEW_PRESET_IDS).optional(),
+      expectedGitHubSavedFilters: z
+        .array(z.unknown())
+        .transform(normalizeGitHubSavedFilters)
+        .optional(),
       githubSavedFilters: z
         .unknown()
         .transform((value) => normalizeGitHubSavedFilters(value))

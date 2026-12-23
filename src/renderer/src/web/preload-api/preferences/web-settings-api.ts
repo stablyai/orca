@@ -1,3 +1,5 @@
+import { assertCurrentGitHubSavedFilters } from '../../../../../shared/work-items/github-saved-filters'
+import { onGitHubSavedFiltersChanged } from '@/lib/github-saved-filters-changed'
 import type { PreloadApi } from '../../../../../preload/api-types'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import { legacyMatchTerminalSidebarWrite } from '../../../../../shared/plugins/appearance/plugin-theme-settings'
@@ -34,6 +36,7 @@ export function createWebSettingsApi(): Pick<Partial<PreloadApi>, 'agentAwake'> 
   settings: Partial<WebSettingsApi>
 } {
   const settingsListeners = new Set<(updates: Partial<GlobalSettings>) => void>()
+  let stopFilters: (() => void) | undefined
   return {
     settings: {
       get: async () => getRuntimeBackedStoredSettings(),
@@ -50,7 +53,11 @@ export function createWebSettingsApi(): Pick<Partial<PreloadApi>, 'agentAwake'> 
         }
       },
       set: async (updates) => {
-        const sanitizedUpdates = stripRetiredWebChatSettings(updates)
+        const {
+          expectedGitHubSavedFilters,
+          ...patch
+        }: Partial<GlobalSettings> & { expectedGitHubSavedFilters?: unknown } = updates
+        const sanitizedUpdates = stripRetiredWebChatSettings(patch)
         const runtimeEnvironment = requireActiveEnvironmentOrNull()
         delete sanitizedUpdates.activeRuntimeEnvironmentId
         savedFilters.assertStorable(sanitizedUpdates, runtimeEnvironment)
@@ -110,6 +117,10 @@ export function createWebSettingsApi(): Pick<Partial<PreloadApi>, 'agentAwake'> 
           )
         }
         const stored = getStoredSettings()
+        assertCurrentGitHubSavedFilters(
+          savedFilters.project(stored, runtimeEnvironment).githubSavedFilters,
+          expectedGitHubSavedFilters
+        )
         Object.assign(sanitizedUpdates, legacyMatchTerminalSidebarWrite(stored, sanitizedUpdates))
         const localUpdates = { ...sanitizedUpdates }
         delete localUpdates.nativeChatAutoContinueAfterUsageLimit
@@ -145,7 +156,27 @@ export function createWebSettingsApi(): Pick<Partial<PreloadApi>, 'agentAwake'> 
       listFonts: () => Promise.resolve([]),
       onChanged: (listener) => {
         settingsListeners.add(listener)
-        return () => settingsListeners.delete(listener)
+        stopFilters ??= onGitHubSavedFiltersChanged((environmentId) => {
+          void savedFilters
+            .refresh(environmentId)
+            .then((patch) => {
+              if (patch) {
+                for (const notify of settingsListeners) {
+                  notify(patch)
+                }
+              }
+            })
+            .catch(() => {
+              // Keep the last list until the next event or settings read.
+            })
+        })
+        return () => {
+          settingsListeners.delete(listener)
+          if (!settingsListeners.size) {
+            stopFilters?.()
+            stopFilters = undefined
+          }
+        }
       }
     },
     agentAwake: {

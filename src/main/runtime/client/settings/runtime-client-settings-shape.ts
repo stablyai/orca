@@ -1,5 +1,7 @@
 // What a paired client reads and may write of this host's settings.
 
+import { assertCurrentGitHubSavedFilters } from '../../../../shared/work-items/github-saved-filters'
+import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import type {
   HostOwnedSettings,
@@ -20,6 +22,11 @@ import type {
 } from '../../../../shared/notifications/notification-settings-types'
 import type { SourceControlAiActionDefaults } from '../../../../shared/source-control/ai/recipes/source-control-ai-actions'
 import type { NativeChatDefaultSettings } from '../../../../shared/agent-launch/choices/structured-native-chat-launch-route'
+
+export type RuntimeClientSettingsStore = Pick<
+  RuntimeStore,
+  'getSettings' | 'updateSettings' | 'runDurableMutation' | 'flushPendingOrThrowAsync'
+>
 
 export type RuntimeClientSettings = Pick<
   GlobalSettings,
@@ -97,24 +104,33 @@ const HOST_TERMINAL_THEME_SETTING_KEYS: readonly HostTerminalThemeSettingKey[] =
  *  Scroll to Bottom on Input is read-only for paired clients, so update replies never carry it and older web tabs keep their own. */
 export type RuntimeClientSettingsUpdateReply = Omit<
   RuntimeClientSettings,
-  HostTerminalThemeSettingKey | 'terminalScrollOnUserInput'
+  HostTerminalThemeSettingKey | 'terminalScrollOnUserInput' | 'githubSavedFilters'
 > &
-  Partial<Pick<RuntimeClientSettings, HostTerminalThemeSettingKey>>
+  Partial<Pick<RuntimeClientSettings, HostTerminalThemeSettingKey | 'githubSavedFilters'>>
 
 export function projectRuntimeClientSettingsUpdateReply(
   reply: RuntimeClientSettings,
   updates: RuntimeClientSettingsUpdate
 ): RuntimeClientSettingsUpdateReply {
-  const { terminalScrollOnUserInput: _terminalScrollOnUserInput, ...replyWithoutScroll } = reply
+  const {
+    terminalScrollOnUserInput: _terminalScrollOnUserInput,
+    githubSavedFilters,
+    ...replyWithoutScroll
+  } = reply
+  // Older browsers persist every field of an unrelated update reply.
+  const projected =
+    updates.githubSavedFilters === undefined
+      ? replyWithoutScroll
+      : { ...replyWithoutScroll, githubSavedFilters }
   if (HOST_TERMINAL_THEME_SETTING_KEYS.some((key) => updates[key] !== undefined)) {
-    return replyWithoutScroll
+    return projected
   }
   const {
     terminalThemeDark: _terminalThemeDark,
     terminalThemeLight: _terminalThemeLight,
     terminalUseSeparateLightTheme: _terminalUseSeparateLightTheme,
     ...replyWithoutTerminalThemes
-  } = replyWithoutScroll
+  } = projected
   return replyWithoutTerminalThemes
 }
 
@@ -166,6 +182,7 @@ export type RuntimeClientSettingsUpdate = Pick<
   | 'newTabMenuLayout'
   | 'floatingTerminalNewTabMenuLayout'
 > & {
+  expectedGitHubSavedFilters?: GlobalSettings['githubSavedFilters']
   workspaceCleanupPolicy?: WorkspaceCleanupRulesInput
   hostNotifications?: Partial<HostNotificationSettings>
 } & Partial<HostOwnedSettings>
@@ -179,7 +196,10 @@ export function projectHostNotificationSettings(
 
 export function buildRuntimeClientSettingsPatch(
   beforeSettings: Parameters<typeof legacyLaunchTextUpdates>[0] &
-    Pick<Partial<GlobalSettings>, 'workspaceCleanupPolicy' | 'notifications'>,
+    Pick<
+      Partial<GlobalSettings>,
+      'workspaceCleanupPolicy' | 'notifications' | 'githubSavedFilters'
+    >,
   updates: RuntimeClientSettingsUpdate,
   platform: NodeJS.Platform
 ): Partial<GlobalSettings> {
@@ -188,8 +208,10 @@ export function buildRuntimeClientSettingsPatch(
     agentDefaultEnv,
     hostNotifications,
     workspaceCleanupPolicy,
+    expectedGitHubSavedFilters,
     ...otherUpdates
   } = updates
+  assertCurrentGitHubSavedFilters(beforeSettings.githubSavedFilters, expectedGitHubSavedFilters)
   return {
     ...otherUpdates,
     ...(workspaceCleanupPolicy !== undefined

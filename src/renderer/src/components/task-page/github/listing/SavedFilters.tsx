@@ -1,4 +1,5 @@
 // @protected-copy scope=file
+import { translate } from '@/i18n/i18n'
 import { useState } from 'react'
 import type { TaskPageComposerActionsModel } from '../../use-task-page-composer-actions'
 import { TaskPageSavedQueryFilters } from '@/components/task-page/saved-filters/TaskPageSavedQueryFilters'
@@ -31,11 +32,20 @@ async function persistGitHubSavedFilters(
   // Why the store read: settings may have changed from another window since the last render.
   const { settings, updateSettingsOrThrow } = useAppStore.getState()
   try {
-    await updateSettingsOrThrow({
-      githubSavedFilters: mutate(normalizeGitHubSavedFilters(settings?.githubSavedFilters))
-    })
+    const expectedGitHubSavedFilters = normalizeGitHubSavedFilters(settings?.githubSavedFilters)
+    const update = {
+      githubSavedFilters: mutate(expectedGitHubSavedFilters),
+      expectedGitHubSavedFilters
+    }
+    await updateSettingsOrThrow(update)
     return null
   } catch (err) {
+    if (err instanceof Error && err.message.includes('github_saved_filters_changed')) {
+      return translate(
+        'github.savedFilters.changed',
+        'The saved filters changed. Check the list and try again.'
+      )
+    }
     return err instanceof Error && err.message ? err.message : fallbackError
   }
 }

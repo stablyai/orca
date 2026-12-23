@@ -139,7 +139,7 @@ export async function getRuntimeBackedStoredSettings(): Promise<GlobalSettings> 
   if (!requestedEnvironment) {
     return settingsForActiveVisibilityOwner(local)
   }
-  const filterWrites = savedFilters.writeCount()
+  const filterWrites = savedFilters.revision()
   try {
     // A reply after the host changed still merges; publish keeps consent to the pairing that answered.
     const result = await callRuntimeResult<SettingsResult>('settings.get', undefined, 15_000)
