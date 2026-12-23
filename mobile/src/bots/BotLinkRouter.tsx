@@ -16,7 +16,7 @@ import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { getUiIntlLocale } from '../i18n/ui-intl-locale'
 import { NewWorkspaceLoadingDrawer } from '../new-workspace/NewWorkspaceLoadingDrawer'
 import type { HostProfile } from '../host-catalog/host-profile'
-import { redeemBotAccessRequest, resolveRedeemedBot } from './bot-access-request-redeem'
+import { redeemBotAccessRequest } from './bot-access-request-redeem'
 import {
   accessRequestRefusalLine,
   botItemLinkNotOwnerLine,
@@ -33,8 +33,8 @@ import {
   type BotLinkResolution
 } from '../../../src/shared/bots/bot-link-resolution'
 import { withLinkedItem, type BotLinkTarget } from './bot-link-target'
-import { botPlaceClient, useOpenBotHome } from './use-open-bot-home'
-import type { BotLinkComputerAnswer } from './bot-link-host-reads'
+import { useOpenBotHome } from './use-open-bot-home'
+import { liveBotMatch, type BotLinkComputerAnswer } from './bot-link-host-reads'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../src/shared/execution-host/execution-host'
 import {
   abortWhenNotPending,
@@ -188,7 +188,7 @@ function BotLinkResolver({
   onDone: () => void
 }) {
   const t = useMobileTranslation()
-  const { hosts, answers, computers, clientFor } = gate
+  const { hosts, answers, computers } = gate
   const [redeemed, setRedeemed] = useState<BotLinkResolution | null>(null)
   const [pickerOpen, setPickerOpen] = useState(true)
   const pickedRef = useRef<BotLinkMatch | null>(null)
@@ -215,7 +215,7 @@ function BotLinkResolver({
   const toOpen = useCallback(
     (match: BotLinkMatch): BotLinkOpen | null => {
       const computer = computers.get(match.hostId)
-      const listed = answers?.find((entry) => entry.hostId === match.hostId)?.answer
+      const listed = computer?.answer
       const opening = computer && {
         computer,
         bot: match.bot,
@@ -223,7 +223,7 @@ function BotLinkResolver({
       }
       return opening ? withLinkedItem(target, opening) : null
     },
-    [computers, answers, target]
+    [computers, target]
   )
 
   const redeem = useEffectEvent((signal: AbortSignal) => {
@@ -233,39 +233,28 @@ function BotLinkResolver({
     const redeemingHostIds = answers.flatMap(({ hostId, answer }) =>
       answer.kind === 'bots' ? [hostId] : []
     )
-    void redeemOnFirstHost(redeemingHostIds, (key) => {
-      if (signal.aborted) {
-        return Promise.resolve({ kind: 'failed' as const })
-      }
-      const computer = computers.get(key)
-      const client = computer && clientFor(computer.pairedHostId)
-      return client && computer
-        ? redeemBotAccessRequest(
-            botPlaceClient(client, computer),
-            target.token,
-            signal,
-            computer,
-            () => clientFor(computer.pairedHostId) === client
+    void redeemOnFirstHost(redeemingHostIds, (key) =>
+      redeemBotAccessRequest(key, target.token, signal, gate)
+    )
+      .catch(() => ({ kind: 'failed' as const }))
+      .then((redemption) => {
+        if (signal.aborted) {
+          return
+        }
+        if (redemption.kind === 'not-here') {
+          setRedeemed(resolveAccessRequestNotHere(answers))
+          return
+        }
+        if (redemption.kind !== 'redeemed') {
+          Alert.alert(
+            t('bots.link.openRequestFailed', 'Couldn’t open request'),
+            accessRequestRefusalLine(redemption)
           )
-        : Promise.resolve({ kind: 'failed' as const })
-    }).then((redemption) => {
-      if (signal.aborted) {
-        return
-      }
-      if (redemption.kind === 'not-here') {
-        setRedeemed(resolveAccessRequestNotHere(answers))
-        return
-      }
-      if (redemption.kind !== 'redeemed') {
-        Alert.alert(
-          t('bots.link.openRequestFailed', 'Couldn’t open request'),
-          accessRequestRefusalLine(redemption)
-        )
-        onDone()
-        return
-      }
-      setRedeemed(resolveRedeemedBot(redemption, computers, clientFor))
-    })
+          onDone()
+          return
+        }
+        setRedeemed(redemption.resolution)
+      })
   })
   const readyToRedeem = target.kind === 'access-request' && answers !== null
   useEffect(() => {
@@ -293,11 +282,13 @@ function BotLinkResolver({
     settledRef.current = true
     switch (resolution.kind) {
       case 'open': {
+        const match =
+          target.kind === 'bot' ? liveBotMatch(resolution.match, gate) : resolution.match
         if (thread) {
-          onOpenThread(resolution.match.hostId)
+          onOpenThread(match.hostId)
           return
         }
-        const opening = toOpen(resolution.match)
+        const opening = toOpen(match)
         if (opening) {
           onOpen(opening)
         }
@@ -329,6 +320,7 @@ function BotLinkResolver({
     onDone()
   }, [
     resolution,
+    gate,
     link,
     target,
     thread,

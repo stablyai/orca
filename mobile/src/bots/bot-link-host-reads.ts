@@ -1,11 +1,12 @@
 // A bot link's answers from one paired computer: its own bots, and each server it relays.
-import type { BotLinkHostAnswer } from '../../../src/shared/bots/bot-link-resolution'
+import type { BotLinkHostAnswer, BotLinkMatch } from '../../../src/shared/bots/bot-link-resolution'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
 } from '../../../src/shared/execution-host/execution-host'
 import { readHostStatusReply, hostConnectionEpoch } from '../query/host-status-query'
 import { readProbedHostStatus } from '../transport/connection/host-status-probe-operations'
+import type { BotLinkHostAnswers } from './use-bot-link-host-answers'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import {
   relaysToServers,
@@ -158,20 +159,22 @@ export function withoutRelayedTwins<T extends BotLinkComputerAnswer>(
     )
   )
   const rank = (entry: T): number => {
+    const direct = entry.executionHost === LOCAL_EXECUTION_HOST_ID
     if (entry.answer.kind !== 'bots') {
-      return 0
+      return direct ? 1 : 0
     }
     if (botId && !entry.answer.bots.some((bot) => bot.id === botId)) {
-      return 1
+      return direct ? 3 : 2
     }
-    return entry.executionHost === LOCAL_EXECUTION_HOST_ID ||
-      ('takesCreate' in entry.answer &&
-        entry.answer.takesCreate === true &&
-        relaysCreate.has(entry.pairedHostId))
-      ? 3
-      : 2
+    if (direct) {
+      return 6
+    }
+    return 'takesCreate' in entry.answer &&
+      entry.answer.takesCreate === true &&
+      relaysCreate.has(entry.pairedHostId)
+      ? 5
+      : 4
   }
-  const direct = new Map<string, number>()
   const chosen = new Map<string, { entry: T; rank: number }>()
   for (const entry of answers) {
     const id = entry.installationId
@@ -179,20 +182,50 @@ export function withoutRelayedTwins<T extends BotLinkComputerAnswer>(
       continue
     }
     const priority = rank(entry)
-    if (entry.executionHost === LOCAL_EXECUTION_HOST_ID) {
-      direct.set(id, Math.max(direct.get(id) ?? 0, priority))
-    } else if (priority > (chosen.get(id)?.rank ?? -1)) {
+    if (priority > (chosen.get(id)?.rank ?? -1)) {
       chosen.set(id, { entry, rank: priority })
     }
   }
-  return answers.filter((entry) => {
-    const id = entry.installationId
-    if (!id) {
-      return true
+  return answers.filter(
+    (entry) => !entry.installationId || chosen.get(entry.installationId)?.entry === entry
+  )
+}
+
+export function liveAlternate(
+  computer: BotLinkComputerAnswer,
+  { computers, clientFor }: Pick<BotLinkHostAnswers, 'computers' | 'clientFor'>,
+  botId?: string
+) {
+  if (!computer.installationId) {
+    return
+  }
+  let fallback: BotLinkComputerAnswer | undefined
+  for (const entry of computers.values()) {
+    if (
+      entry !== computer &&
+      entry.installationId === computer.installationId &&
+      entry.answer.kind === 'bots' &&
+      clientFor(entry.pairedHostId)?.getState() === 'connected'
+    ) {
+      if (!botId || entry.answer.bots.some((bot) => bot.id === botId)) {
+        return entry
+      }
+      fallback ??= entry
     }
-    const relay = chosen.get(id)
-    return relay && relay.rank > (direct.get(id) ?? -1)
-      ? relay.entry === entry
-      : entry.executionHost === LOCAL_EXECUTION_HOST_ID
-  })
+  }
+  return fallback
+}
+
+export function liveBotMatch(match: BotLinkMatch, routes: BotLinkHostAnswers): BotLinkMatch {
+  const computer = routes.computers.get(match.hostId)
+  if (computer && routes.clientFor(computer.pairedHostId)?.getState() !== 'connected') {
+    const other = liveAlternate(computer, routes, match.bot.id)
+    if (other?.answer.kind === 'bots') {
+      const bot = other.answer.bots.find((candidate) => candidate.id === match.bot.id)
+      if (bot) {
+        return { hostId: other.key, bot }
+      }
+    }
+  }
+  return match
 }

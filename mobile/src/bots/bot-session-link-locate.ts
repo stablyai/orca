@@ -45,7 +45,10 @@ export async function locateBotSessionLink(
   const location = (answer: BotSessionLocation) =>
     answer.kind === 'open' ? answer.session : answer.home
   let remaining = computers
-  let next = withoutRelayedTwins(remaining, target.botId)
+  let next = withoutRelayedTwins(
+    remaining.filter((entry) => clientFor(entry.pairedHostId)?.getState() === 'connected'),
+    target.botId
+  )
   let matches: BotSessionLocation[] = []
   while (next.length && !signal?.aborted) {
     const answers = await locateOnComputers(next, target, clientFor, signal)
@@ -60,7 +63,7 @@ export async function locateBotSessionLink(
     remaining = remaining.filter((entry) => !tried.has(entry))
     const answered = new Set(matches.map((answer) => location(answer).computer.installationId))
     next = withoutRelayedTwins(
-      remaining.filter((entry) => !answered.has(entry.installationId)),
+      remaining.filter((entry) => !entry.installationId || !answered.has(entry.installationId)),
       target.botId
     )
   }

@@ -23,6 +23,7 @@ import { worktreeIdentityKey } from '../../../../../src/shared/worktree/id'
 /** The workspace client already carries executionHost; a single budget includes connect waits. */
 export async function openMobileStructuredSession(args: {
   botLinkTarget?: BotLinkOpenTarget
+  onBeforeWrite?: () => void
   client: RpcClient
   source: StructuredSessionOpenSource
   current: () => boolean
@@ -133,6 +134,7 @@ export async function openMobileStructuredSession(args: {
           code: 'structured_agent_session_unsupported'
         })
       }
+      args.onBeforeWrite?.()
       const reply = await stage((options) =>
         sessionTabActivate.request(
           args.client,
@@ -156,6 +158,7 @@ export async function openMobileStructuredSession(args: {
       if (target.agent && !isStructuredAgentId(target.agent)) {
         return { reason: 'unsupported', beforeEffects: true }
       }
+      args.onBeforeWrite?.()
       const reply = await stage((options) =>
         structuredOpenReveal.request(
           args.client,

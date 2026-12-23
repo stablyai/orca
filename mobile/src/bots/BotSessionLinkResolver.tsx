@@ -29,7 +29,7 @@ import {
   botLinkUpdateHostId,
   botLinkUpdatePress
 } from './bot-link-notice'
-import { openMobileStructuredSession } from '../session/native-chat/agent-session/open-mobile-structured-session'
+import { openBotSessionLink } from './bot-session-link-open'
 import { useOpenMobileSession } from '../session/use-open-mobile-session'
 import { waitForRpcClientReconnected } from '../transport/rpc/rpc-client-reconnect-wait'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
@@ -207,16 +207,15 @@ export function BotSessionLinkResolver({
         } else if (found.kind === 'failed') {
           unavailable(botLinkOpenFailureLine(t, nameOf(found.home.computer)))
         } else if (found.kind === 'open') {
-          const { computer, client, sessionId, worktreeId, itemId, current, authority } =
-            found.session
-          openingOn = computer
-          const opened = await openMobileStructuredSession({
-            signal: attempt.signal,
-            botLinkTarget: authority,
-            client,
-            current: () => live && current(),
-            source: { kind: 'notification', sessionId, worktreeId }
-          })
+          openingOn = found.session.computer
+          const { session, opened } = await openBotSessionLink(
+            found.session,
+            target,
+            asked,
+            readClients,
+            attempt.signal
+          )
+          const { computer, sessionId, itemId, current } = session
           if (!live || attempt.signal.aborted) {
             return
           }
