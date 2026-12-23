@@ -15,28 +15,42 @@ import type { Worktree } from '../../../../../../shared/worktree/types'
 
 export type GitLabIssueOrMRLink = NonNullable<ReturnType<typeof parseGitLabIssueOrMRLink>>
 
+function normalizeGitLabProjectTail(path: string): string {
+  return path
+    .replace(/^\/+/, '')
+    .replace(/\/+$/, '')
+    .replace(/\.git$/i, '')
+    .toLowerCase()
+}
+
+function normalizeGitLabLinkHost(host: string): string {
+  const trimmed = host.trim().toLowerCase()
+  const portMatch = /^(.*):(\d+)$/.exec(trimmed)
+  if (!portMatch) {
+    return foldComparableGitLabHost(trimmed)
+  }
+  const hostname = foldComparableGitLabHost(portMatch[1])
+  const port = portMatch[2]
+  return port === '80' || port === '443' ? hostname : `${hostname}:${port}`
+}
+
 /** Host + project path, matching how `GitRemoteIdentity.canonicalKey` is built. */
 function gitLabProjectKeyParts(slug: ProjectSlug): GitRemoteKeyParts {
   return {
     host: foldComparableGitLabHost(slug.host.replace(/:\d+$/, '')),
-    tail: slug.path
-      .replace(/^\/+/, '')
-      .replace(/\/+$/, '')
-      .replace(/\.git$/i, '')
-      .toLowerCase()
+    tail: normalizeGitLabProjectTail(slug.path)
   }
 }
 
-function gitLabProjectKey(slug: ProjectSlug): string {
-  const { host, tail } = gitLabProjectKeyParts(slug)
-  return `${host}/${tail}`
+function gitLabLinkProjectKey(slug: ProjectSlug): string {
+  return `${normalizeGitLabLinkHost(slug.host)}/${normalizeGitLabProjectTail(slug.path)}`
 }
 
 function gitLabLinksEqual(left: GitLabIssueOrMRLink, right: GitLabIssueOrMRLink): boolean {
   return (
     left.type === right.type &&
     left.number === right.number &&
-    gitLabProjectKey(left.slug) === gitLabProjectKey(right.slug)
+    gitLabLinkProjectKey(left.slug) === gitLabLinkProjectKey(right.slug)
   )
 }
 
