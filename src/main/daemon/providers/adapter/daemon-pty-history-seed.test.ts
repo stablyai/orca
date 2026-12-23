@@ -1,5 +1,5 @@
 import '../../pty-subprocess/testing/mock-descendant-sweep'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -160,12 +160,17 @@ describe.skipIf(process.platform === 'win32')('historySeed in-memory transfer', 
     await adapter.spawn({ ...pane, isNewSession: true })
     await adapter.shutdown('pane', { keepHistory: true, immediate: true })
     expect((await adapter.spawn(pane)).isReattach).toBeUndefined()
-    expect((await adapter.spawn(pane)).isReattach).toBe(true)
 
-    const workspaceHistory = join(
+    const historyFolder = join(
       getAppEnvironment().getPath('userData'),
-      'terminal-history/34f2da5b25eaae22/bash_history'
+      'terminal-history/34f2da5b25eaae22'
     )
+    const workspaceHistory = join(historyFolder, 'bash_history')
     expect(shells).toEqual([workspaceHistory, workspaceHistory])
+
+    // Attaching to the running shell prepares nothing on disk.
+    rmSync(historyFolder, { recursive: true })
+    expect((await adapter.spawn(pane)).isReattach).toBe(true)
+    expect(existsSync(historyFolder)).toBe(false)
   })
 })

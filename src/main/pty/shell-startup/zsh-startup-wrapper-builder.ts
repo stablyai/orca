@@ -151,9 +151,19 @@ ${joinBlocks([
     ''
   ),
   `  if [[ -n "\${_orca_histfile:-}" && "\${HISTFILE:-}" != "$_orca_histfile" ]]; then
-    HISTFILE="$_orca_histfile"
     # Before this hook, zsh loaded the file that the startup files named (macOS /etc/zshrc).
-    [[ ! -r "$HISTFILE" ]] || builtin fc -R
+    if [[ -o share_history ]]; then
+      # share_history imports HISTFILE by its position in the last file; a new list makes it read ours once.
+      local _orca_startup_histfile="\${HISTFILE:-}" _orca_histsize="$HISTSIZE" _orca_savehist="$SAVEHIST"
+      HISTFILE=""
+      builtin fc -p
+      HISTSIZE="$_orca_histsize" SAVEHIST="$_orca_savehist"
+      [[ ! -r "$_orca_startup_histfile" ]] || builtin fc -R "$_orca_startup_histfile"
+      HISTFILE="$_orca_histfile"
+    else
+      HISTFILE="$_orca_histfile"
+      [[ ! -r "$HISTFILE" ]] || builtin fc -R
+    fi
   fi`,
   lineInitRegistration,
   ZSH_WSL_SHELL_EXIT_MARKER_REGISTRATION

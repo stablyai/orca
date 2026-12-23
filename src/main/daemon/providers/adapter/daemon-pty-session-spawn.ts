@@ -43,8 +43,7 @@ export abstract class DaemonPtySessionSpawn extends DaemonPtySpawnResult {
 
   async spawn(opts: PtySpawnOptions): Promise<PtySpawnResult> {
     this.assertSpawnAdmission()
-    const spawnOpts = this.withHistoryIsolation(opts)
-    const sessionId = spawnOpts.sessionId ?? mintPtySessionId(spawnOpts.worktreeId)
+    const sessionId = opts.sessionId ?? mintPtySessionId(opts.worktreeId)
     const operation: PendingDaemonSpawnOperation = {
       exitsBySessionId: new Map(),
       ignoredExitIncarnationIds: new Set<string>(),
@@ -64,12 +63,7 @@ export abstract class DaemonPtySessionSpawn extends DaemonPtySpawnResult {
     try {
       return await this.withHistorySpawnLock(sessionId, () =>
         this.withDaemonRetry(() =>
-          this.doSpawn(
-            { ...spawnOpts, sessionId },
-            operation,
-            historyRecovery,
-            !spawnOpts.sessionId
-          )
+          this.doSpawn({ ...opts, sessionId }, operation, historyRecovery, !opts.sessionId)
         )
       )
     } finally {
@@ -226,8 +220,13 @@ export abstract class DaemonPtySessionSpawn extends DaemonPtySpawnResult {
     const historyProbe = opts.attachOnly
       ? undefined
       : await this.historyReader?.probeRestorableHistoryAsync(sessionId)
-    if (historyProbe && historyProbe.status !== 'none') {
-      if ((await this.getAppliedSize(sessionId)) !== null) {
+    const hasRestorableHistory = historyProbe !== undefined && historyProbe.status !== 'none'
+    const mayReattach =
+      !minted && !attachOnly && opts.isNewSession !== true && opts.historyIsolationEnabled === true
+    const isRunning =
+      (hasRestorableHistory || mayReattach) && (await this.getAppliedSize(sessionId)) !== null
+    if (hasRestorableHistory) {
+      if (isRunning) {
         restoreSkippedForLiveSession = true
         if (this.historyManager && !this.historyManager.hasWriter(sessionId)) {
           await detectColdRestore()
@@ -241,7 +240,9 @@ export abstract class DaemonPtySessionSpawn extends DaemonPtySpawnResult {
     let effectiveCols = restoreInfo?.cols ?? opts.cols
     let effectiveRows = restoreInfo?.rows ?? opts.rows
 
-    const barrier = resolveDaemonPtyStartupBarrier(opts, wslDistro, resolveUnixShellPath)
+    // A running shell keeps the history file it started with; only a new one needs the file checks.
+    const launchOpts = isRunning ? opts : this.withHistoryIsolation(opts)
+    const barrier = resolveDaemonPtyStartupBarrier(launchOpts, wslDistro, resolveUnixShellPath)
     const context: DaemonPtySpawnContext = {
       opts: barrier.opts,
       operation,
