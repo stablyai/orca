@@ -5,6 +5,8 @@ import { createRichMarkdownExtensions } from '../schema/rich-markdown-extensions
 import { normalizeEmptyListItems } from '../schema/rich-markdown-normalize'
 import { createRichMarkdownEditorCodec } from './rich-markdown-source-transport'
 import { commitRichMarkdownSerialization } from './rich-markdown-serialization-commit'
+import { setRichMarkdownCommittedSource } from './rich-markdown-block-source'
+import { getRichMarkdownCommentBlocks } from '../review/rich-markdown-comment-blocks'
 
 function createEditor(source: string): Editor {
   const codec = createRichMarkdownEditorCodec()
@@ -159,5 +161,44 @@ it('parses and round-trips list-nested tilde code fences like backtick fences', 
   } finally {
     backtickEditor.destroy()
     tildeEditor.destroy()
+  }
+})
+
+it.each([
+  ['LF', '\n'],
+  ['CRLF', '\r\n']
+])('numbers note blocks by the lines of the %s file, not of the serialized document', (_, eol) => {
+  const source = [
+    ['', '# Title', 'Right under it.', ''],
+    ['Files:', '| A | B |', '|---|---|', '| 1 | 2 |', ''],
+    ['Setext', '------', '- one', '', '- two', '', '', ''],
+    ['Do this:', '```sh', 'ls', '```', '- note', '- [ ] task', ''],
+    ['<div align="center">', '  <img src="x.png">', '</div>', ''],
+    ['1. first', '', '   > quoted', '', 'Closing words.', '']
+  ]
+    .flat()
+    .join(eol)
+  const lines =
+    '2-2 3-3 5-5 6-8 10-11 12-14 16-16 18-18 19-21 22-22 23-23 25-25 26-26 27-27 29-31 33-33'
+  const editor = createEditor(source)
+  const readLines = (): string =>
+    getRichMarkdownCommentBlocks(editor)
+      .map(({ startLine, endLine }) => `${startLine}-${endLine}`)
+      .join(' ')
+  try {
+    const refs = {
+      originalSourceRef: { current: source },
+      baseCanonicalRef: { current: editor.getMarkdown() },
+      lastCommittedMarkdownRef: { current: source }
+    }
+    setRichMarkdownCommittedSource(editor, source)
+    expect(readLines()).toBe(lines)
+
+    appendToText(editor, 'two', '!')
+    const saved = commitRichMarkdownSerialization(editor, refs, roundTrip).markdown
+    expect(saved).toBe(source.replace('- two', '- two!'))
+    expect(readLines()).toBe(lines)
+  } finally {
+    editor.destroy()
   }
 })
