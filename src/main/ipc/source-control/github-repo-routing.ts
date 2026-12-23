@@ -170,13 +170,27 @@ export async function readGitHubRepoUnlessWslStopped<T>(
   store: Store,
   repo: Repo,
   read: () => Promise<T>,
-  options: { wake?: boolean; retryStartsIt?: boolean } = {}
+  options: GitHubRepoWslReadOptions = {}
+): Promise<T> {
+  return readGitHubRepoPathUnlessWslStopped(
+    repo.path,
+    getLocalProjectGhExecOptions(store, repo).wslDistro,
+    read,
+    options
+  )
+}
+
+export type GitHubRepoWslReadOptions = { wake?: boolean; retryStartsIt?: boolean }
+
+/** readGitHubRepoUnlessWslStopped for a caller already holding the repo's gh distro, e.g. the runtime. */
+export async function readGitHubRepoPathUnlessWslStopped<T>(
+  repoPath: string,
+  wslDistro: string | undefined,
+  read: () => Promise<T>,
+  options: GitHubRepoWslReadOptions = {}
 ): Promise<T> {
   try {
-    return await guardWslUncPathAccess(repo.path, read, {
-      wake: options.wake,
-      wslDistro: getLocalProjectGhExecOptions(store, repo).wslDistro
-    })
+    return await guardWslUncPathAccess(repoPath, read, { wake: options.wake, wslDistro })
   } catch (error) {
     if (options.retryStartsIt === false && error instanceof WslDistroStoppedError) {
       throw new WslDistroStoppedError(error.distro, { retryStartsIt: false })

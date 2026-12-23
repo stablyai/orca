@@ -8,6 +8,10 @@ import {
 } from './terminal-live-layout-reconciliation'
 import { collectLeafIds } from '../../../../../../shared/workspace-layout/terminal-topology/terminal-pane-layout-tree'
 import type { TerminalPaneMountedController } from '../../mounting/use-terminal-pane-lifecycle-stage'
+import { useAppStore } from '@/store/index'
+import { frameDrawnServerEnvironmentId } from '@/runtime/workspace-layout/frames/paired-server-workspace'
+import { takePaneMountFocused } from '@/runtime/workspace-layout/intents/layout-owner-pane-intents'
+import { withoutLayoutPersist } from '../persistence/without-layout-persist'
 
 export function useHostTerminalLayoutReconciliation({
   executeClosePane,
@@ -20,6 +24,9 @@ export function useHostTerminalLayoutReconciliation({
   persistLayoutSnapshot,
   ptyRecoveryStatesByPaneId,
   restoredLayout,
+  suppressLayoutPersistRef,
+  tabId,
+  worktreeId,
   hostLayoutLeafIdsRef
 }: Pick<
   TerminalPaneMountedController,
@@ -33,6 +40,9 @@ export function useHostTerminalLayoutReconciliation({
   | 'persistLayoutSnapshot'
   | 'ptyRecoveryStatesByPaneId'
   | 'restoredLayout'
+  | 'suppressLayoutPersistRef'
+  | 'tabId'
+  | 'worktreeId'
 > & { hostLayoutLeafIdsRef: React.RefObject<ReadonlySet<string>> }): void {
   useEffect(() => {
     const manager = managerRef.current
@@ -68,34 +78,46 @@ export function useHostTerminalLayoutReconciliation({
     if (insertions.length === 0 && removals.length === 0) {
       return
     }
-    let appliedInsertion = false
-    for (const insertion of insertions) {
-      const ptyId = restoredLayout.ptyIdsByLeafId?.[insertion.newLeafId]
-      const sourcePaneId = manager.getNumericIdForLeaf(insertion.sourceLeafId)
-      if (!ptyId || sourcePaneId === null || manager.getNumericIdForLeaf(insertion.newLeafId)) {
-        continue
-      }
-      const splitRatio =
-        insertion.ratio === undefined
-          ? undefined
-          : insertion.placement === 'before'
-            ? 1 - insertion.ratio
-            : insertion.ratio
-      const createdPane = manager.splitPaneAroundLeafIds(
-        insertion.sourceLeafIds,
-        sourcePaneId,
-        insertion.direction,
-        {
-          ...(splitRatio !== undefined && { ratio: splitRatio }),
-          leafId: insertion.newLeafId,
-          ptyId,
-          placement: insertion.placement
+    let requestedPaneId: number | null = null
+    const insertPanes = (): boolean => {
+      let appliedInsertion = false
+      for (const insertion of insertions) {
+        const ptyId = restoredLayout.ptyIdsByLeafId?.[insertion.newLeafId]
+        const sourcePaneId = manager.getNumericIdForLeaf(insertion.sourceLeafId)
+        if (!ptyId || sourcePaneId === null || manager.getNumericIdForLeaf(insertion.newLeafId)) {
+          continue
         }
-      )
-      if (createdPane) {
-        appliedInsertion = true
+        const splitRatio =
+          insertion.ratio === undefined
+            ? undefined
+            : insertion.placement === 'before'
+              ? 1 - insertion.ratio
+              : insertion.ratio
+        const createdPane = manager.splitPaneAroundLeafIds(
+          insertion.sourceLeafIds,
+          sourcePaneId,
+          insertion.direction,
+          {
+            ...(splitRatio !== undefined && { ratio: splitRatio }),
+            leafId: insertion.newLeafId,
+            ptyId,
+            placement: insertion.placement
+          }
+        )
+        if (createdPane) {
+          appliedInsertion = true
+          if (takePaneMountFocused(tabId, insertion.newLeafId)) {
+            requestedPaneId = createdPane.id
+          }
+        }
       }
+      return appliedInsertion
     }
+    const framesDraw = frameDrawnServerEnvironmentId(useAppStore.getState(), worktreeId) !== null
+    // The frame that adds a pane may also resize the others, so its sizes are applied before the save.
+    const appliedInsertion = framesDraw
+      ? withoutLayoutPersist(suppressLayoutPersistRef, insertPanes)
+      : insertPanes()
     // Close host-retired panes only after their PTYs clear; recovery-state changes retry pending exits, preventing blank ghosts without killing live terminals.
     const retiredPaneIds = selectRetiredPaneIds(removals, {
       paneCount: manager.getPanes().length,
@@ -107,13 +129,17 @@ export function useHostTerminalLayoutReconciliation({
       executeClosePane(paneId, 'cleanup')
     }
     if (appliedInsertion) {
+      if (framesDraw) {
+        manager.applyLayoutGeometry(restoredLayout.root, true)
+      }
       persistLayoutSnapshot()
     }
     const activePaneId = restoredLayout.activeLeafId
       ? manager.getNumericIdForLeaf(restoredLayout.activeLeafId)
       : null
     const fallbackActivePaneId = manager.getActivePane()?.id ?? manager.getPanes()[0]?.id ?? null
-    const nextActivePaneId = activePaneId ?? fallbackActivePaneId
+    // The server frame can still carry this client's selection from before its drop.
+    const nextActivePaneId = requestedPaneId ?? activePaneId ?? fallbackActivePaneId
     if (nextActivePaneId !== null) {
       manager.setActivePane(nextActivePaneId, { focus: isActive })
     }
@@ -131,6 +157,9 @@ export function useHostTerminalLayoutReconciliation({
     hostRetiredLeafIdsRef,
     managerRef,
     terminalManager,
-    paneTransportsRef
+    paneTransportsRef,
+    suppressLayoutPersistRef,
+    tabId,
+    worktreeId
   ])
 }

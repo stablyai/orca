@@ -7,20 +7,11 @@ import type { RuntimeClient } from '../runtime/client'
 import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { getDefaultUserDataPath } from '../runtime/profile/metadata'
 import { ensureCliAppEnvironment } from '../runtime/profile/cli-app-environment'
-import {
-  getAgentHookConfigPaths,
-  type AgentHookInstallStatus
-} from '../../shared/agent-hook-listener/configuration/agent-hook-types'
+import type { AgentHooksStatusResult } from '../../shared/agent-hook-listener/configuration/agent-hook-types'
 import { DEFAULT_LOCAL_ORCA_PROFILE_ID } from '../../shared/orca-profiles/orca-profiles'
 import type { GlobalSettings } from '../../shared/settings/global-settings-types'
 import type { ProfileStateOfflineLocation } from '../../main/persistence/profile-state/offline-access/profile-state-offline-settings'
-
-type AgentHookCommandResult = {
-  enabled: boolean
-  settingsPath: string
-  appliedBy: 'runtime' | 'offline'
-  statuses: AgentHookInstallStatus[]
-}
+import { formatAgentHookCommandResult, type AgentHookCommandResult } from './agent-hooks-format'
 
 // Covers managed-home verification, WSL identity, trust grant, and bounded app-server reap.
 const WSL_CODEX_PREPARE_TIMEOUT_MS = 50_000
@@ -154,26 +145,6 @@ function localSuccess<TResult>(result: TResult): RuntimeRpcSuccess<TResult> {
   }
 }
 
-function formatAgentHookCommandResult(result: AgentHookCommandResult): string {
-  // The CLI and app panes may use different homes; identify the one this status describes.
-  const statusSummary = result.statuses
-    .map((status) => {
-      const showDetail = status.detail && (status.state === 'partial' || status.state === 'error')
-      const paths = getAgentHookConfigPaths(status)
-      const path = paths.length > 0 ? ` (${paths.join(', ')})` : ''
-      return `${status.agent}: ${status.state}${path}${showDetail ? ` - ${status.detail}` : ''}`
-    })
-    .join('\n')
-  return [
-    `agentStatusHooksEnabled: ${result.enabled}`,
-    `appliedBy: ${result.appliedBy}`,
-    `settingsPath: ${result.settingsPath}`,
-    statusSummary
-  ]
-    .filter(Boolean)
-    .join('\n')
-}
-
 async function setAgentHooksEnabled(
   client: RuntimeClient,
   enabled: boolean
@@ -215,15 +186,61 @@ export const AGENT_HOOK_HANDLERS: Record<string, CommandHandler> = {
       // Best effort: old or unavailable runtimes must not block Codex launch.
     }
   },
-  'agent hooks status': async ({ client, json, flags }) => {
-    rejectRemoteHookSelection(flags)
+  'agent hooks status': async ({ client, json }) => {
+    if (client.isRemote) {
+      let response: RuntimeRpcSuccess<AgentHooksStatusResult>
+      try {
+        response = await client.call<AgentHooksStatusResult>('agentHooks.status')
+      } catch (error) {
+        if (error instanceof RuntimeClientError && error.code === 'method_not_found') {
+          throw new RuntimeClientError(
+            'incompatible_runtime',
+            'This Orca server does not report agent hook status yet. Update the server and try again.'
+          )
+        }
+        throw error
+      }
+      const remoteResult: AgentHookCommandResult = {
+        target: client.environmentSelector ?? 'remote',
+        enabled: response.result.enabled,
+        appliedBy: 'runtime',
+        statuses: response.result.statuses,
+        ...(response.result.managedHosts?.length
+          ? { managedHosts: response.result.managedHosts }
+          : {})
+      }
+      printResult({ ...response, result: remoteResult }, json, formatAgentHookCommandResult)
+      return
+    }
     ensureCliAppEnvironment()
+    const settingsPath = await getSettingsPath()
+    if ((await client.getOfflineRuntimeAdmission()).reachable) {
+      try {
+        const response = await client.call<AgentHooksStatusResult>('agentHooks.status')
+        const result: AgentHookCommandResult = {
+          enabled: response.result.enabled,
+          settingsPath,
+          appliedBy: 'runtime',
+          statuses: response.result.statuses,
+          ...(response.result.managedHosts?.length
+            ? { managedHosts: response.result.managedHosts }
+            : {})
+        }
+        printResult({ ...response, result }, json, formatAgentHookCommandResult)
+        return
+      } catch (error) {
+        // Older local runtimes predate `agentHooks.status`; fall back to local-only reporting.
+        if (!(error instanceof RuntimeClientError && error.code === 'method_not_found')) {
+          throw error
+        }
+      }
+    }
     const { getManagedAgentHookStatuses } =
       await import('../../main/agent-hooks/installation/managed-agent-hook-controls.js')
     const runtimeEnabled = await readRunningRuntimeHooksEnabled(client)
     const result: AgentHookCommandResult = {
       enabled: runtimeEnabled ?? (await readHookSettingsFromDisk()).agentStatusHooksEnabled,
-      settingsPath: await getSettingsPath(),
+      settingsPath,
       appliedBy: runtimeEnabled === null ? 'offline' : 'runtime',
       statuses: await getManagedAgentHookStatuses()
     }

@@ -21,14 +21,19 @@ const request = {
 
 function mockGitHub(
   compareFailure?: Error,
-  readAt: (ref: string | null) => Promise<string> | undefined = () => undefined
+  readAt: (ref: string | null) => Promise<string> | undefined = () => undefined,
+  contentType = 'application/vnd.github.raw; charset=utf-8'
 ): void {
   let pendingFailure = compareFailure
   vi.mocked(ghExecFileAsync).mockImplementation(async (args) => {
     const path = args.find((arg) => arg.startsWith('repos/')) ?? ''
     if (!path.includes('/compare/')) {
       const ref = new URLSearchParams(path.split('?')[1]).get('ref')
-      return { stdout: (await readAt(ref)) ?? `content at ${ref}`, stderr: '' }
+      const body = (await readAt(ref)) ?? `content at ${ref}`
+      return {
+        stdout: `HTTP/2.0 200 OK\nContent-Type: ${contentType}\r\nEtag: "1"\r\n\r\n${body}`,
+        stderr: ''
+      }
     }
     const failure = pendingFailure
     pendingFailure = undefined
@@ -78,4 +83,36 @@ it('reports a failed read of one side only after the other side has settled', as
 
   original.resolve('original')
   await expect(contents).rejects.toThrow('HTTP 502')
+})
+
+it('shows the commit of a submodule but keeps the text of a file that imitates one', async () => {
+  const path = 'vendor/library'
+  const submoduleEntryJson = (sha: string): string =>
+    JSON.stringify({
+      name: 'library',
+      path,
+      sha,
+      size: 0,
+      html_url: null,
+      type: 'submodule',
+      submodule_git_url: null
+    })
+  const oldCommit = '1'.repeat(40)
+  const newCommit = '2'.repeat(40)
+  mockGitHub(
+    undefined,
+    async (ref) => submoduleEntryJson(ref === mergeBase ? oldCommit : newCommit),
+    'application/json; charset=utf-8'
+  )
+
+  await expect(getPRFileContents({ ...request, path })).resolves.toMatchObject({
+    original: `Subproject commit ${oldCommit}\n`,
+    modified: `Subproject commit ${newCommit}\n`
+  })
+
+  const trackedJson = submoduleEntryJson(newCommit)
+  mockGitHub(undefined, async () => trackedJson)
+  await expect(getPRFileContents({ ...request, path, status: 'added' })).resolves.toMatchObject({
+    modified: trackedJson
+  })
 })

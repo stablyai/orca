@@ -198,11 +198,11 @@ export function dialRemoteRuntimeSubscription<TResult>({
       onAbort()
       return
     }
-    const disableDeflate = options?.perMessageDeflate === false || method === 'browser.screencast'
+    const perMessageDeflate = method === 'browser.screencast' ? false : options?.perMessageDeflate
     const connectOptions = remoteRuntimeConnectOptions(
       {
         maxPayload: REMOTE_RUNTIME_MAX_WEBSOCKET_FRAME_BYTES,
-        ...(disableDeflate ? { perMessageDeflate: false } : {})
+        ...(perMessageDeflate !== undefined ? { perMessageDeflate } : {})
       },
       options?.connectTimeoutMs
     )
