@@ -192,7 +192,7 @@ it('never reconnects a host waiting on the user’s Update, or one Orca stopped 
   expect(idle.connect).not.toHaveBeenCalled()
 })
 
-it('never starts a connect while an Update or another connect runs', async () => {
+it('waits for a connect already running and answers from it, never starting another', async () => {
   const { connect, created, environmentId, ready, relayed, wsl } = await crashedHost()
   const update = Promise.withResolvers<void>()
   connect.mockImplementationOnce(async () => {
@@ -202,16 +202,22 @@ it('never starts a connect while an Update or another connect runs', async () =>
     return {} as WslOrcadConnection
   })
   const updating = created.connect(environmentId, { intent: 'update' })
-  await expect(relayed(true)).rejects.toMatchObject(UNAVAILABLE)
+  const asked = relayed(true)
+  await vi.advanceTimersByTimeAsync(5_000)
   update.resolve()
   await updating
-  await relayed(true)
+  await vi.advanceTimersByTimeAsync(200)
+  await asked
   expect(connect).toHaveBeenCalledOnce()
 
-  // One the service did not start, such as liveness's own, before any status shows it.
+  // One the service did not start, such as liveness's own, which fails.
   wsl.reachability = 'unreachable'
   wsl.connecting = true
-  await expect(relayed(true)).rejects.toMatchObject(UNAVAILABLE)
+  const refused = expect(relayed(true)).rejects.toMatchObject(UNAVAILABLE)
+  await vi.advanceTimersByTimeAsync(3_000)
+  wsl.connecting = false
+  await vi.advanceTimersByTimeAsync(200)
+  await refused
   expect(connect).toHaveBeenCalledOnce()
 })
 
@@ -299,10 +305,51 @@ it.each<[string, (host: Awaited<ReturnType<typeof crashedHost>>) => void]>([
   clearRuntimeEnvironmentManualDisconnect(host.environmentId)
 })
 
-it('never reconnects while liveness decides whether the distro stopped', async () => {
+// QA on Windows: a command right after the server died was refused for the 7 s liveness took to settle.
+it('waits while liveness decides whether the distro stopped, then reconnects a running one', async () => {
+  const { connect, distro, relayed, wsl } = await crashedHost()
+  wsl.settling = true
+  const asked = relayed(true)
+  await vi.advanceTimersByTimeAsync(7_000)
+  expect(connect).not.toHaveBeenCalled()
+  wsl.settling = false
+  await vi.advanceTimersByTimeAsync(200)
+  await asked
+  expect(connect.mock.calls).toEqual([[distro, NO_BOOT]])
+})
+
+it('never boots a distro found stopped once liveness settles', async () => {
   const { connect, relayed, wsl } = await crashedHost()
   wsl.settling = true
-  await expect(relayed(true)).rejects.toMatchObject(UNAVAILABLE)
+  const refused = expect(relayed(true)).rejects.toMatchObject(UNAVAILABLE)
+  await vi.advanceTimersByTimeAsync(7_000)
+  wsl.reachability = 'stopped'
+  wsl.settling = false
+  await vi.advanceTimersByTimeAsync(200)
+  await refused
+  expect(connect).not.toHaveBeenCalled()
+})
+
+it('stops waiting for a recovery at once when the user disconnects, even if they reconnect', async () => {
+  const { connect, created, environmentId, wsl } = await crashedHost()
+  wsl.settling = true
+  const asked = created.reconnectRequested(environmentId)
+  await vi.advanceTimersByTimeAsync(1_000)
+  markRuntimeEnvironmentManuallyDisconnected(environmentId)
+  clearRuntimeEnvironmentManualDisconnect(environmentId)
+  await vi.advanceTimersByTimeAsync(100)
+  await expect(asked).resolves.toBe(false)
+  expect(connect).not.toHaveBeenCalled()
+})
+
+it('gives up on a recovery that outlasts the request', async () => {
+  const { connect, relayed, wsl } = await crashedHost()
+  wsl.settling = true
+  const refused = expect(relayed(true)).rejects.toMatchObject(UNAVAILABLE)
+  await vi.advanceTimersByTimeAsync(20_000)
+  await refused
+  wsl.settling = false
+  await vi.advanceTimersByTimeAsync(5_000)
   expect(connect).not.toHaveBeenCalled()
 })
 
