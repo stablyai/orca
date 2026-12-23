@@ -8,12 +8,16 @@ export type AgentProcessIdentity = {
   startTime: string
 }
 
+const MAX_OWNER_PRIOR_SESSIONS = 16
+
 /** The agent that owns a pane, from its first hook until it ends; the process when a hook proved it. */
 export type AgentProcessPresence = {
   agent: AgentType
   process?: AgentProcessIdentity
   /** Provider session that claimed the pane; later turns of the owner reuse it. */
   session?: string
+  /** Earlier sessions owned by a process-less pane owner before /clear or /resume switches. */
+  priorSessions?: readonly string[]
   ended?: true
   /** Ended by no user (a signal, a power-off), so the pane's saved resume stays. Saved. */
   resumeKept?: true
@@ -71,6 +75,26 @@ export function readHookAgentProcess(
     : undefined
 }
 
+function readOwnerPriorSessions(
+  value: unknown,
+  currentSession: string | undefined
+): string[] | undefined {
+  if (!Array.isArray(value) || !currentSession) {
+    return undefined
+  }
+  const unique: string[] = []
+  const seen = new Set<string>([currentSession])
+  for (const entry of value) {
+    if (typeof entry !== 'string' || entry.length === 0 || entry.length > 256 || seen.has(entry)) {
+      continue
+    }
+    seen.add(entry)
+    unique.push(entry)
+  }
+  const bounded = unique.slice(-MAX_OWNER_PRIOR_SESSIONS)
+  return bounded.length > 0 ? bounded : undefined
+}
+
 export function readAgentProcessPresence(value: unknown): AgentProcessPresence | undefined {
   if (
     !value ||
@@ -92,10 +116,15 @@ export function readAgentProcessPresence(value: unknown): AgentProcessPresence |
       : 'session' in value && typeof value.session === 'string' && value.session.length <= 256
         ? value.session
         : undefined
+  const priorSessions =
+    !process && value.agent !== 'hermes' && value.agent !== 'antigravity'
+      ? readOwnerPriorSessions('priorSessions' in value ? value.priorSessions : undefined, session)
+      : undefined
   return {
     agent: value.agent,
     ...(process ? { process } : {}),
     ...(session ? { session } : {}),
+    ...(priorSessions ? { priorSessions } : {}),
     ...('ended' in value && value.ended === true ? { ended: true as const } : {}),
     ...('ended' in value &&
     value.ended === true &&
@@ -110,6 +139,36 @@ export function readAgentProcessPresence(value: unknown): AgentProcessPresence |
     ...(process && 'fallback' in value && value.fallback === true
       ? { fallback: true as const }
       : {})
+  }
+}
+
+export function hasOwnedAgentSession(
+  presence: AgentProcessPresence | undefined,
+  sessionId: string | undefined
+): boolean {
+  if (!presence || !sessionId) {
+    return false
+  }
+  return presence.session === sessionId || (presence.priorSessions?.includes(sessionId) ?? false)
+}
+
+/** Moves a process-less owner to `nextSession` while keeping its earlier owned sessions bounded. */
+export function withOwnedAgentSession(
+  owner: AgentProcessPresence,
+  nextSession: string
+): AgentProcessPresence {
+  if (owner.session === nextSession) {
+    return owner
+  }
+  const prior = [
+    ...(owner.priorSessions?.filter((id) => id !== nextSession && id !== owner.session) ?? []),
+    ...(owner.session ? [owner.session] : [])
+  ].slice(-MAX_OWNER_PRIOR_SESSIONS)
+  const { priorSessions: _priorSessions, ...rest } = owner
+  return {
+    ...rest,
+    session: nextSession,
+    ...(prior.length > 0 ? { priorSessions: prior } : {})
   }
 }
 

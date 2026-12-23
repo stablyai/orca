@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import type { AgentHookEventPayload } from '../listener-event'
+import { readAgentProcessPresence } from '../../agent-status/process/agent-process-presence'
 import { previewHookPresence } from './agent-hook-presence-transition'
 
 const PANE_KEY = 'tab-1:11111111-1111-4111-8111-111111111111'
@@ -136,9 +137,48 @@ describe('previewHookPresence owner session updates', () => {
       processless({ sessionId: 'S2', continuesOwnerSession: true, continuesFromSession: 'S1' }),
       previous
     ).transitioned!
-    expect(continued.agentPresence).toEqual({ agent: 'claude', session: 'S2' })
+    expect(continued.agentPresence).toEqual({
+      agent: 'claude',
+      session: 'S2',
+      priorSessions: ['S1']
+    })
     expect(continued).not.toHaveProperty('continuesOwnerSession')
     expect(continued).not.toHaveProperty('continuesFromSession')
+
+    // Returning to an earlier owned session rotates it back to current while retaining S2.
+    const returnedToS1 = previewHookPresence(processless({ sessionId: 'S1' }), continued)
+    expect(returnedToS1.transitioned?.agentPresence).toEqual({
+      agent: 'claude',
+      session: 'S1',
+      priorSessions: ['S2']
+    })
+    expect(returnedToS1.owner).toEqual({
+      agent: 'claude',
+      session: 'S1',
+      priorSessions: ['S2']
+    })
+
+    // A follow-up /clear from S1 extends the lineage while keeping both S1 and S2 owned.
+    const clearedFromS1 = previewHookPresence(
+      processless({ sessionId: 'S3', continuesOwnerSession: true, continuesFromSession: 'S1' }),
+      returnedToS1.transitioned
+    ).transitioned!
+    expect(clearedFromS1.agentPresence).toEqual({
+      agent: 'claude',
+      session: 'S3',
+      priorSessions: ['S2', 'S1']
+    })
+
+    // An unrelated session never rotates or enters priorSessions.
+    const foreignReturn = previewHookPresence(
+      processless({ sessionId: 'S-foreign' }),
+      returnedToS1.transitioned
+    )
+    expect(foreignReturn.transitioned?.agentPresence).toEqual({
+      agent: 'claude',
+      session: 'S1',
+      priorSessions: ['S2']
+    })
 
     const relayBase = previewHookPresence(
       processless({ sessionId: 'S1', connectionId: 'wsl:Ubuntu' }),
@@ -148,7 +188,7 @@ describe('previewHookPresence owner session updates', () => {
       processless({
         sessionId: 'S-nested',
         connectionId: 'wsl:Ubuntu',
-        agentPresence: { agent: 'claude', session: 'S-nested' }
+        agentPresence: { agent: 'claude', session: 'S-nested', priorSessions: ['S1'] }
       }),
       relayBase
     ).transitioned!
@@ -176,7 +216,11 @@ describe('previewHookPresence owner session updates', () => {
       }),
       relayBase
     ).transitioned!
-    expect(relayContinued.agentPresence).toEqual({ agent: 'claude', session: 'S2' })
+    expect(relayContinued.agentPresence).toEqual({
+      agent: 'claude',
+      session: 'S2',
+      priorSessions: ['S1']
+    })
     expect(relayContinued).not.toHaveProperty('continuesOwnerSession')
     expect(relayContinued).not.toHaveProperty('continuesFromSession')
 
@@ -254,5 +298,61 @@ describe('previewHookPresence owner session updates', () => {
     const next = previewHookPresence(incoming, previous).transitioned!
 
     expect(next.agentPresence?.session).toBe('session-1')
+  })
+
+  it('validates and bounds priorSessions in readAgentProcessPresence', () => {
+    expect(
+      readAgentProcessPresence({
+        agent: 'claude',
+        session: 'S2',
+        priorSessions: ['S1', 'S2', '', 42, 'S1', 'x'.repeat(257), 'S0']
+      })
+    ).toEqual({
+      agent: 'claude',
+      session: 'S2',
+      priorSessions: ['S1', 'S0']
+    })
+
+    // Process-bearing and scoped-session owners never retain priorSessions.
+    expect(
+      readAgentProcessPresence({
+        agent: 'claude',
+        process: OWNER_PROCESS,
+        session: 'S2',
+        priorSessions: ['S1']
+      })
+    ).toEqual({
+      agent: 'claude',
+      process: OWNER_PROCESS,
+      session: 'S2'
+    })
+    expect(
+      readAgentProcessPresence({
+        agent: 'hermes',
+        session: 'S2',
+        priorSessions: ['S1']
+      })
+    ).toEqual({
+      agent: 'hermes',
+      session: 'S2'
+    })
+    expect(
+      readAgentProcessPresence({
+        agent: 'claude',
+        session: '',
+        priorSessions: ['S1']
+      })
+    ).toEqual({
+      agent: 'claude'
+    })
+
+    const many = Array.from({ length: 20 }, (_, index) => `S-${index + 1}`)
+    expect(
+      readAgentProcessPresence({
+        agent: 'claude',
+        session: 'S-current',
+        priorSessions: many
+      })?.priorSessions
+    ).toEqual(many.slice(-16))
   })
 })
