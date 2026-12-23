@@ -26,7 +26,7 @@ import { BotItemHoverCard } from './BotItemHoverCard'
 import { BotItemNumberColumn } from './BotItemNumberColumn'
 import { BotItemRowFace } from './BotItemRowFace'
 import { BotItemStatusIcon } from './BotItemStatusIcon'
-import { BOT_ITEM_ROW_ACTION_OVERLAY } from './bot-item-row-hover-actions'
+import { BOT_ITEM_ROW_ACTION_OVERLAY, BOT_ITEM_ROW_FOCUS_RING } from './bot-item-row-hover-actions'
 import { BotItemSnoozeMenuItems, type BotItemSnoozing } from './BotItemSnooze'
 import { formatBotItemSnoozeTime } from './bot-item-snooze-time'
 import { botItemWaitingAutomation, botItemWaitingCard } from './bot-item-waiting-card'
@@ -194,6 +194,7 @@ function BotItemRowView({
       data-bot-item={item.number}
       className={cn(
         'group/item relative flex min-w-0 items-start gap-2 rounded-sm px-2 py-1 hover:bg-accent has-[:focus-visible]:bg-accent has-[[aria-expanded=true]]:bg-accent has-[[data-state=open]]:bg-accent',
+        BOT_ITEM_ROW_FOCUS_RING,
         enterTarget &&
           '[[data-bot-items-scroller]:has([data-bot-items-search-input]:focus)_&]:bg-accent',
         selected && 'bg-accent'
@@ -233,7 +234,7 @@ function BotItemRowView({
           data-bot-item-open=""
           tabIndex={tabbable ? undefined : -1}
           aria-describedby={descriptionText ? questionId : undefined}
-          className="min-w-0 flex-1 cursor-pointer rounded-sm text-left focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+          className="min-w-0 flex-1 cursor-pointer text-left focus-visible:outline-none"
           onClick={() => onAction(item, { kind: 'open' })}
         >
           <span className="flex min-w-0 items-start">
