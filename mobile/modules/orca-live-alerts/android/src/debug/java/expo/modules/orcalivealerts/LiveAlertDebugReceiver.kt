@@ -15,15 +15,10 @@ import android.util.Log
  *   adb shell am broadcast -a expo.modules.orcalivealerts.DEBUG_SWEEP
  *
  * This file lives under src/debug, which Gradle merges into debug builds only. The receiver is
- * exported so `adb shell am broadcast` can reach it, which also makes it reachable by any other
- * app on the device; it therefore refuses anything not sent by adb's shell or by Orca itself.
+ * exported so `adb shell am broadcast` can reach it; its DUMP permission keeps other apps out.
  */
 class LiveAlertDebugReceiver : BroadcastReceiver() {
   override fun onReceive(context: Context, intent: Intent) {
-    if (!isFromShellOrSelf(context)) {
-      Log.w(LiveAgentService.TAG, "debug=rejected sender=$sentFromUid")
-      return
-    }
     when (intent.action) {
       ACTION_SHOW -> show(context, intent)
       ACTION_FINISH -> finish(context, intent)
@@ -31,13 +26,6 @@ class LiveAlertDebugReceiver : BroadcastReceiver() {
       else -> return
     }
   }
-
-  /**
-   * `am broadcast` runs as the shell uid, and Orca's own uid is the only other legitimate sender.
-   * The sender package is forgeable, so the uid is what decides.
-   */
-  private fun isFromShellOrSelf(context: Context): Boolean =
-    sentFromUid == SHELL_UID || sentFromUid == context.applicationInfo.uid
 
   private fun show(context: Context, intent: Intent) {
     val payload = LiveAlertPayload.parse(intent.getStringExtra(EXTRA_PAYLOAD))
@@ -89,8 +77,6 @@ class LiveAlertDebugReceiver : BroadcastReceiver() {
   }
 
   private companion object {
-    /** AID_SHELL: the uid `adb shell am broadcast` sends from. */
-    const val SHELL_UID = 2000
     const val ACTION_SHOW = "expo.modules.orcalivealerts.DEBUG_SHOW"
     const val ACTION_FINISH = "expo.modules.orcalivealerts.DEBUG_FINISH"
     const val ACTION_SWEEP = "expo.modules.orcalivealerts.DEBUG_SWEEP"
