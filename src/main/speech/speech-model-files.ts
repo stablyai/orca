@@ -7,12 +7,12 @@ export function hasSpeechModelFiles(
   files: readonly SpeechModelDownloadFile[] | undefined,
   modelDir: string
 ): boolean {
-  if (!files) {
+  if (!files?.length) {
     return false
   }
   return files.every(({ name, sizeBytes }) => {
     try {
-      return statSync(join(modelDir, name)).size === sizeBytes
+      return statSync(join(modelDir, name), { throwIfNoEntry: false })?.size === sizeBytes
     } catch {
       return false
     }

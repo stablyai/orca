@@ -110,8 +110,8 @@ function migrateModel(
   const temporary = join(targetDir, `.${model.id}.migration.partial`)
   const target = join(targetDir, model.id)
   const publication = new PrioritySemaphore(1)
+  let liveVerification: AbortController | undefined
   let requested = false
-  let published = false
   let restoredCurrent = false
 
   async function publish(owner: AbortSignal, write: () => Promise<void>) {
@@ -124,7 +124,29 @@ function migrateModel(
     }
   }
 
-  async function copyMissingFiles(files: SpeechModelDownload['downloadFiles']): Promise<boolean> {
+  async function verifyLiveFile(path: string, digest: string) {
+    for (;;) {
+      const reader = new AbortController()
+      liveVerification = reader
+      const reading = AbortSignal.any([signal, reader.signal])
+      try {
+        await publish(reading, () => verify(path, digest, reading))
+        return
+      } catch (error) {
+        // Resume the interrupted hash only if the replacement failed or was canceled.
+        if (!reader.signal.aborted || signal.aborted) {
+          throw error
+        }
+      } finally {
+        liveVerification = undefined
+      }
+    }
+  }
+
+  async function copyMissingFiles(
+    files: SpeechModelDownload['downloadFiles'],
+    current: boolean
+  ): Promise<boolean> {
     if (!files?.length) {
       return false
     }
@@ -160,9 +182,10 @@ function migrateModel(
     try {
       // On Windows a live file handle can block the final directory swap.
       for (const { path, digest } of present) {
-        await publish(signal, () => verify(path, digest, signal))
+        await verifyLiveFile(path, digest)
       }
-      for (const { path, legacy, digest } of missing) {
+      for (const file of missing) {
+        const { path, legacy, digest } = file
         await copyPath(legacy, temporary, { force: true, signal })
         if (!(await lstat(temporary)).isFile()) {
           return false
@@ -172,7 +195,11 @@ function migrateModel(
           await mkdir(target, { recursive: true })
           signal.throwIfAborted()
           await rename(temporary, path)
-          published = true
+          if (file === missing.at(-1) && !signal.aborted) {
+            // Retire a redundant install before releasing its queued swap.
+            restoredCurrent = current
+            restored(model.id, current)
+          }
         })
       }
     } catch (error) {
@@ -202,14 +229,8 @@ function migrateModel(
         if (signal.aborted || !(await cacheEntry(join(sourceDir, model.id)))?.isDirectory()) {
           return
         }
-        const current = await copyMissingFiles(model.downloadFiles)
-        if (
-          (current || (await copyMissingFiles(model.legacyDownloadFiles))) &&
-          !signal.aborted &&
-          published
-        ) {
-          restoredCurrent = current
-          restored(model.id, current)
+        if (!(await copyMissingFiles(model.downloadFiles, true))) {
+          await copyMissingFiles(model.legacyDownloadFiles, false)
         }
       } catch (error) {
         if (!signal.aborted) {
@@ -224,6 +245,7 @@ function migrateModel(
       }
     },
     install(owner: AbortSignal, swap: () => Promise<void>, settled: Promise<void>) {
+      liveVerification?.abort()
       return publish(owner, async () => {
         try {
           await swap()

@@ -12,6 +12,8 @@ import {
 import { isRetryableDownloadError, type HttpStatusError } from '../network/transient-download-error'
 import { SpeechModelHttpDownload } from './speech-model-http-download'
 import { delayUnlessAborted } from '../../shared/concurrency/abort-aware-delay'
+import type { SpeechModelDownload } from './model-download-catalog'
+import { speechModelStagingPath } from './speech-model-files'
 
 export abstract class SpeechModelDownloadTransport extends SpeechModelHttpDownload {
   protected getPartialDownloadBytes(filePath: string): number {
@@ -119,6 +121,35 @@ export abstract class SpeechModelDownloadTransport extends SpeechModelHttpDownlo
           signal
         )
       }
+    }
+  }
+
+  protected async downloadModelFiles(
+    manifest: SpeechModelDownload,
+    stagingDir: string,
+    modelId: string,
+    signal: AbortSignal
+  ): Promise<void> {
+    if (!manifest.downloadFiles?.length || !manifest.sizeBytes) {
+      throw new Error(`Model download metadata missing: ${modelId}`)
+    }
+
+    let completedBytes = 0
+    for (const file of manifest.downloadFiles) {
+      const filePath = speechModelStagingPath(stagingDir, file.name)
+      await this.downloadFileWithRetry(
+        file.url,
+        filePath,
+        file.sizeBytes,
+        modelId,
+        () => signal.aborted,
+        signal,
+        completedBytes,
+        manifest.sizeBytes
+      )
+      signal.throwIfAborted()
+      await this.verifyFileSha256(filePath, file.sha256, signal)
+      completedBytes += file.sizeBytes
     }
   }
 
