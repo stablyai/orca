@@ -64,6 +64,11 @@ export function useMobileBotQuestionAnswering(
   const support = useMobileBotQuestionSupport()
   const [held, setHeld] = useState<(MobileBotQuestionAnswering & { scope: string }) | null>(null)
   const [error, setError] = useState<string | null>(null)
+  if (held && held.scope !== scope) {
+    // Leaving the chat ends it, so coming back never answers by surprise.
+    setHeld(null)
+    setError(null)
+  }
   const answering = held?.scope === scope ? held : null
   const shown = useRef(answering)
   useLayoutEffect(() => {

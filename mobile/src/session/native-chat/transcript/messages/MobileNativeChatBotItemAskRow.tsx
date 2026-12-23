@@ -74,20 +74,19 @@ export function MobileNativeChatBotItemAskRow({
   const single = only && more.length === 0 && !only.multi ? only : null
   const ready = support && questionId && single ? single.replies : []
   const offers = ready.length > 0 && ready.length <= MOST_ANSWERS
-  // Several questions, or one to pick many from, are answered on the item's page.
+  // Until it is read, and with several questions or one to pick many from, it is answered on the item's page.
   const inBox =
     answering?.boxShown === true &&
     support !== null &&
     questionId !== undefined &&
-    (live.kind !== 'open' || live.decisions === null || offers || ready.length === 0) &&
-    more.length === 0 &&
-    !only?.multi
+    single !== null &&
+    (offers || ready.length === 0)
   const answer = inBox
     ? () => answering.start({ hostKey, uid, questionId, question })
     : open
       ? () => open(uid)
       : null
-  const send = (label: string): void => {
+  const send = (label: string, option: number): void => {
     if (!support || !questionId) {
       return
     }
@@ -98,7 +97,7 @@ export function MobileNativeChatBotItemAskRow({
       client: host?.client ?? null,
       target: { hostKey, uid, questionId },
       text: label,
-      once: label,
+      once: `option-${option}`,
       requestIds: support.requestIds,
       hostName: host?.hostLabel ?? '',
       t
@@ -164,7 +163,11 @@ export function MobileNativeChatBotItemAskRow({
               label,
               pending: sending === label,
               disabled: sending !== null && sending !== label,
-              onPress: () => send(label)
+              onPress: () =>
+                send(
+                  label,
+                  ready.findIndex((reply) => reply.label === label)
+                )
             }))
           : [answer && { label: t('chat.question.answer', 'Answer'), onPress: answer }]
       }
@@ -246,13 +249,15 @@ function AnsweredQuestion({
               />
             ) : null}
             {words ? (
-              <View style={message.userBubble}>
-                <Text
-                  selectable={INLINE_TEXT_SELECTION}
-                  style={[styles.answerWords, chatCardQuestionType(fontScale)]}
-                >
-                  {words}
-                </Text>
+              <View style={styles.bubble}>
+                <View style={message.userBubble}>
+                  <Text
+                    selectable={INLINE_TEXT_SELECTION}
+                    style={[styles.answerWords, chatCardQuestionType(fontScale)]}
+                  >
+                    {words}
+                  </Text>
+                </View>
               </View>
             ) : null}
           </View>
@@ -266,6 +271,8 @@ const stylesSheet = themedStyleSheet((colors) => ({
   picture: { marginTop: spacing.md, marginHorizontal: CHAT_CARD_INSET },
   words: { color: colors.chatForegroundStrong },
   answeredPicture: { marginTop: spacing.sm },
-  answer: { marginTop: spacing.lg, alignItems: 'flex-end', gap: spacing.sm },
+  answer: { marginTop: spacing.lg, gap: spacing.sm },
+  // Only the words hug the right: the pictures measure the width they are given.
+  bubble: { alignItems: 'flex-end' },
   answerWords: { color: colors.textPrimary }
 }))

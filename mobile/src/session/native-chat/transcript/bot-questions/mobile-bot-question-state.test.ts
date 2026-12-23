@@ -45,7 +45,7 @@ it('gives an answer only to the question it named, and leaves the newer one open
     event('e2', 'owner', { text: 'Yes', answers: 'e1' }),
     ask('e3', 'Tell the team?')
   ]
-  const read = { item: item({ waitingAsk: 'e3' }), events }
+  const read = { item: item({ waitingAsk: 'e3' }), events, earlier: null }
   expect(mobileBotQuestionState('e1', read)).toEqual({
     kind: 'answered',
     answers: [{ key: 'e2', text: 'Yes', images: [] }]
@@ -54,14 +54,24 @@ it('gives an answer only to the question it named, and leaves the newer one open
 })
 
 it('closes a question that was replaced or whose item moved on without an answer', () => {
-  const replaced = { item: item({ waitingAsk: 'e3' }), events: [ask('e1', 'A?'), ask('e3', 'B?')] }
+  const replaced = {
+    item: item({ waitingAsk: 'e3' }),
+    events: [ask('e1', 'A?'), ask('e3', 'B?')],
+    earlier: null
+  }
   expect(mobileBotQuestionState('e1', replaced)).toEqual({ kind: 'closed' })
-  const done = { item: item({ status: 'done' }), events: [ask('e1', 'A?')] }
+  const done = { item: item({ status: 'done' }), events: [ask('e1', 'A?')], earlier: null }
   expect(mobileBotQuestionState('e1', done)).toEqual({ kind: 'closed' })
 })
 
 it('stays open while the read is older than the question, so a new one is never hidden', () => {
-  const stale = { item: item({ status: 'working', lastEventId: 'e4' }), events: [] }
+  const stale = { item: item({ status: 'working', lastEventId: 'e4' }), events: [], earlier: null }
   expect(mobileBotQuestionState('e5', stale)).toEqual({ kind: 'open', decisions: null, body: '' })
   expect(mobileBotQuestionState('e5', null)).toEqual({ kind: 'open', decisions: null, body: '' })
+})
+
+it('never calls a question closed while its answer can be on an older page', () => {
+  const read = { item: item({ status: 'done' }), events: [ask('e8', 'B?')], earlier: 'c1' }
+  expect(mobileBotQuestionState('e1', read).kind).toBe('open')
+  expect(mobileBotQuestionState('e1', { ...read, earlier: null }).kind).toBe('closed')
 })

@@ -34,7 +34,12 @@ export type MobileBotQuestionState =
 
 const OPEN_UNREAD: MobileBotQuestionState = { kind: 'open', decisions: null, body: '' }
 
-export type MobileBotQuestionRead = { item: BotItem; events: readonly BotItemEvent[] }
+export type MobileBotQuestionRead = {
+  item: BotItem
+  events: BotItemEvent[]
+  /** More history to read; null once it is all here, or as far back as this looks. */
+  earlier: string | null
+}
 
 export function mobileBotQuestionState(
   /** Absent on an older note, which names no question: its item says whether one still waits. */
@@ -65,6 +70,10 @@ export function mobileBotQuestionState(
       decisions: entry?.shape.decisions ?? own ?? null,
       body: entry?.shape.body ?? ''
     }
+  }
+  if (!entry && read.earlier !== null) {
+    // Its answer can be further back than what is read.
+    return OPEN_UNREAD
   }
   const answers = [...new Set(entry?.answers.filter((event) => event !== null))]
   if (!entry || answers.length === 0) {

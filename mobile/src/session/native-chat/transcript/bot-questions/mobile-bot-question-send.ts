@@ -39,7 +39,7 @@ export async function sendMobileBotQuestionAnswer({
   text: string
   /** Skills picked in the message box, by the file the bot loads. */
   skills?: readonly BotItemCommentSkill[]
-  /** The same press sent again is one answer. */
+  /** A short name for the press, so sent again it is one answer; the host caps a request's id. */
   once?: string
   requestIds: boolean
   hostName: string
@@ -48,7 +48,7 @@ export async function sendMobileBotQuestionAnswer({
   if (!client) {
     return t('bots.items.write.offline', '{{host}} is offline.', { host: hostName })
   }
-  const fresh = await rereadMobileBotQuestion(client, hostKey, uid)
+  const fresh = await rereadMobileBotQuestion(client, hostKey, uid, [questionId])
   if (!fresh || fresh === 'gone') {
     return t('chat.question.notSent', 'Couldn’t send your answer. Try again.')
   }
@@ -64,6 +64,6 @@ export async function sendMobileBotQuestionAnswer({
     return botItemWriteFailure(outcome, hostName, t)
   }
   // The answer is the item's now: its row draws from the item, so read it back before letting go.
-  await rereadMobileBotQuestion(client, hostKey, uid).catch(() => null)
+  await rereadMobileBotQuestion(client, hostKey, uid, [questionId]).catch(() => null)
   return null
 }

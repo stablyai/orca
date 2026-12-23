@@ -2,6 +2,8 @@
 // was answered draws as answered the moment its row comes back. One watch per bot, however many rows.
 import { AppState } from 'react-native'
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
+import { mergeBotItemEvents } from '../../../../../../src/shared/bots/bot-item-merge'
+import type { BotItemShowRead } from '../../../../../../src/shared/bots/bot-item-schema'
 import { startHostBotRefresh } from '../../../../bots/host-bot-refresh'
 import { readBotItem } from '../../../../bots/items/bot-item-operations'
 import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
@@ -34,19 +36,27 @@ function publish(key: string, read: Read): void {
 let asked = 0
 const landed = new Map<string, number>()
 
+/** Older pages read for one question before it is taken as gone from the item's history. */
+const MAX_EARLIER_PAGES = 10
+
+/** Reads the item again, with its history back to `questionIds`, which an answer can push off the
+ *  newest page. What was read before is kept, so a notice reads only what is new. */
 export async function rereadMobileBotQuestion(
   client: RpcClient,
   hostKey: string,
-  uid: string
+  uid: string,
+  questionIds: readonly (string | undefined)[]
 ): Promise<Read | null> {
   const ticket = ++asked
+  const key = readKey(hostKey, uid)
   const page = await readBotItem(client, uid, { newest: true })
   if (page.kind !== 'read' && !page.notFound) {
     return null
   }
-  const key = readKey(hostKey, uid)
   const read =
-    page.kind === 'read' ? { item: page.value.item, events: page.value.events } : ('gone' as const)
+    page.kind === 'read'
+      ? await backToQuestions(client, uid, questionIds, joined(reads.get(key), page.value))
+      : ('gone' as const)
   if (ticket > (landed.get(key) ?? 0)) {
     landed.set(key, ticket)
     publish(key, read)
@@ -54,10 +64,57 @@ export async function rereadMobileBotQuestion(
   return read
 }
 
-type Watch = { uids: Map<string, number>; read: (uid: string) => void; stop: () => void }
+/** The new page after what was read before, when the two meet. */
+function joined(before: Read | undefined, page: BotItemShowRead): MobileBotQuestionRead {
+  const known = before === undefined || before === 'gone' ? [] : before.events
+  const first = page.events[0]?.id
+  return first !== undefined && known.some((event) => event.id === first)
+    ? {
+        item: page.item,
+        events: mergeBotItemEvents(known, page.events),
+        earlier: before === undefined || before === 'gone' ? null : before.earlier
+      }
+    : { item: page.item, events: page.events, earlier: page.earlierCursor ?? null }
+}
+
+async function backToQuestions(
+  client: RpcClient,
+  uid: string,
+  questionIds: readonly (string | undefined)[],
+  read: MobileBotQuestionRead
+): Promise<MobileBotQuestionRead> {
+  const back = { ...read }
+  const missing = (): boolean =>
+    questionIds.some((id) => id !== undefined && !back.events.some((event) => event.id === id))
+  for (let pages = 0; back.earlier !== null && missing(); pages += 1) {
+    if (pages === MAX_EARLIER_PAGES) {
+      return { ...back, earlier: null }
+    }
+    const page = await readBotItem(client, uid, { newest: true, before: back.earlier })
+    if (page.kind !== 'read') {
+      break
+    }
+    back.events = mergeBotItemEvents(page.value.events, back.events)
+    back.earlier = page.value.earlierCursor ?? null
+  }
+  return back
+}
+
+type Watch = {
+  /** Per item, the question of each row that watches it. */
+  uids: Map<string, (string | undefined)[]>
+  read: (uid: string) => void
+  stop: () => void
+}
 const watches = new WeakMap<RpcClient, Map<string, Watch>>()
 
-function watchQuestion(client: RpcClient, hostKey: string, botId: string, uid: string): () => void {
+function watchQuestion(
+  client: RpcClient,
+  hostKey: string,
+  botId: string,
+  uid: string,
+  questionId: string | undefined
+): () => void {
   let bots = watches.get(client)
   if (!bots) {
     bots = new Map()
@@ -66,9 +123,9 @@ function watchQuestion(client: RpcClient, hostKey: string, botId: string, uid: s
   const key = `${hostKey}\0${botId}`
   let watch = bots.get(key)
   if (!watch) {
-    const uids = new Map<string, number>()
+    const uids: Watch['uids'] = new Map()
     const read = (one: string): void =>
-      void rereadMobileBotQuestion(client, hostKey, one).catch(() => null)
+      void rereadMobileBotQuestion(client, hostKey, one, uids.get(one) ?? []).catch(() => null)
     watch = {
       uids,
       read,
@@ -90,15 +147,16 @@ function watchQuestion(client: RpcClient, hostKey: string, botId: string, uid: s
     bots.set(key, watch)
   }
   const { uids } = watch
-  const held = uids.get(uid) ?? 0
-  uids.set(uid, held + 1)
-  if (held === 0) {
+  const held = uids.get(uid) ?? []
+  uids.set(uid, [...held, questionId])
+  if (!held.includes(questionId)) {
     watch.read(uid)
   }
   const mine = watch
   return () => {
-    const left = (uids.get(uid) ?? 1) - 1
-    if (left > 0) {
+    const left = [...(uids.get(uid) ?? [])]
+    left.splice(left.indexOf(questionId), 1)
+    if (left.length > 0) {
       uids.set(uid, left)
       return
     }
@@ -154,8 +212,8 @@ export function useMobileBotQuestion({
     if (!client || !botId || !waits) {
       return
     }
-    return watchQuestion(client, hostKey, botId, uid)
-  }, [client, hostKey, botId, uid, waits])
+    return watchQuestion(client, hostKey, botId, uid, questionId)
+  }, [client, hostKey, botId, uid, questionId, waits])
   // Motion is for what changes in front of you, not for what the first read says.
   const [firstRead, setFirstRead] = useState(read)
   if (firstRead === null && read !== null) {
