@@ -1,8 +1,7 @@
-import { stat } from 'node:fs/promises'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
-import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
 import { AgentSessionPreSpawnError } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
 import type { AgentSessionRecordStore } from '../records/agent-session-record-store'
+import { isChatFolder } from '../records/agent-session-passive-read-folder'
 import { agentSessionPinnedLaunchDirectory } from '../records/agent-session-record-launch-directory'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { isFloatingWorkspaceId } from '../../../../shared/workspace/identity/floating-workspace-worktree'
@@ -27,18 +26,6 @@ export type AgentSessionLaunchDirectoryDeps = {
   resolveWorkspacePath: (workspaceId: string) => Promise<string>
 }
 
-async function isDirectory(path: string): Promise<boolean> {
-  try {
-    return (await stat(path)).isDirectory()
-  } catch (error) {
-    // Only absence means the folder is gone; a permission or I/O failure is reported as itself.
-    if (isDefinitiveAbsence(error)) {
-      return false
-    }
-    throw error
-  }
-}
-
 /** Resume a pinned folder (a floating chat's, or the sub-folder an adopted conversation ran in) and
  * refuse if it disappeared. Unpinned worktree/folder ids resolve by id; legacy unpinned floating
  * records are repaired on launch. */
@@ -48,7 +35,7 @@ export async function resolveAgentSessionLaunchDirectory(
 ): Promise<string> {
   const pinned = agentSessionPinnedLaunchDirectory(record)
   if (pinned !== undefined) {
-    if (!(await isDirectory(pinned))) {
+    if (!(await isChatFolder(pinned))) {
       throw agentSessionLaunchFolderMissing(pinned)
     }
     return pinned

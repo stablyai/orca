@@ -9,21 +9,26 @@ it("lists a resting chat's commands only while its distro runs", async () => {
     .spyOn(distroGate, 'blockedWslDistroForPath')
     .mockResolvedValue({ distro: 'Ubuntu', state: 'stopped' })
   const scan = vi.fn(async () => ({ commands: [], fromAgent: true }))
+  let now = 0
   const stamp = vi.fn(async () => 'same')
   const catalog = new AtRestCommandCatalog({
     label: 'test',
     accepts: () => true,
     resolveWorkspacePath: async () => tmpdir(),
     scan,
-    stamp
+    stamp,
+    now: () => now
   })
   const record = agentSessionRecordFixture({ sessionId: 'chat' })
 
-  await catalog.settled(record, 5_000)
+  // More refusals than a failing folder is allowed retries.
+  for (let read = 0; read < 5; read += 1) {
+    await catalog.settled(record, 5_000)
+    now += 11_000
+  }
   expect(scan).not.toHaveBeenCalled()
 
   blocked.mockResolvedValue(null)
-  catalog.retireContext()
   await catalog.settled(record, 5_000)
   expect(scan).toHaveBeenCalledOnce()
 

@@ -14,7 +14,7 @@ import {
 } from '../../../persistence/__fixtures__/wsl-mover/wsl-moved-chat-record-seeding'
 import { agentSessionRecordFixture } from '../../../native-chat/testing/agent-session-record-test-fixture'
 import { resolveAgentSessionLaunchDirectory } from '../../agent-session/launch/agent-session-launch-directory'
-import * as mappedDriveShare from '../../../wsl/filesystem/wsl-mapped-drive-share'
+import * as driveKinds from '../../../wsl/filesystem/drive-letter-kinds'
 import { wslMovedChatFolder } from '../../../persistence/moving-wsl-projects/desktop-state/wsl-moved-chat-record-lookup'
 import { lastKnownWslMappedDrives } from '../../../wsl/filesystem/wsl-mapped-drive-last-known-read'
 import { repo } from '../../../persistence/__fixtures__/wsl-mover/wsl-mover-profile-rows'
@@ -100,13 +100,13 @@ it.each(['kept', 'gone'])(
         })
       )
     // Windows answers at resume; the last answer still names the old share.
-    const ask = vi.spyOn(mappedDriveShare, 'readWslMappedDriveShareNow')
-    ask.mockResolvedValue({ share })
+    const ask = vi.spyOn(driveKinds, 'classifyDriveLetters')
+    ask.mockResolvedValue([])
     await expect(folder()).resolves.toBe(project.path)
 
     ask.mockImplementation(async () => {
       lastKnownWslMappedDrives.set('Z', { share: null, at: 0 })
-      return { share: null }
+      return []
     })
     await expect(folder()).resolves.toBe(MOVED_REPO_PATH)
   }
