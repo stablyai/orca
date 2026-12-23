@@ -2,7 +2,6 @@
 // waits for its Accept: until then nothing of it is kept here (no entry, no device keys), so nothing
 // pairs. A share this account declined is kept as declined and never offered again.
 import { isDeepStrictEqual } from 'node:util'
-import type { Bot } from '../../../shared/bot-types'
 import { botShareUsable } from '../../../shared/bots/bot-team-shares'
 import type { SharedBotRequestView } from '../../../shared/bots/shared-bot-hosts'
 import type { SharedBotHeldSends } from './shared-bot-held-sends'
@@ -13,19 +12,6 @@ import {
   type SharedBotHostStore
 } from './shared-bot-host-store'
 import { pinnedSharedBotOffer, type MineShare } from './shared-bot-pairing'
-
-/** This computer's own agents, and the pairing key its hello gives Orca Cloud (null before it has one). */
-export type OwnAgentHost = { bots: readonly Pick<Bot, 'id' | 'shares'>[]; hostKey: string | null }
-
-/** Whether this computer itself runs the listed share's agent, as when its owner shared it with their
- *  own account. The key tells apart another computer that has an agent with the same id. */
-export function runsHere(own: OwnAgentHost, share: MineShare): boolean {
-  return own.bots.some((bot) =>
-    share.hostKey && own.hostKey
-      ? bot.id === share.botId && share.hostKey === own.hostKey
-      : bot.shares?.some(({ shareId }) => shareId === share.shareId)
-  )
-}
 
 /** Whether this account hasn't declined the share here (`botShareUsable`, as the owner's host asks). */
 export function usableHere(store: SharedBotHostStore, shareId: string): boolean {

@@ -91,10 +91,13 @@ export function installMainProcessConnectorCloud(serve: boolean): void {
         runtime.deleteFolderWorkspace(id, { discardUnsavedDrafts: true })
     },
     phoneSharesChanged: () => runtime.notifySharedBotsChanged(),
-    ownAgents: () => ({
-      bots: store.getBots(),
-      hostKey: runtime.botShareDevices?.getE2EEPublicKey() ?? null
-    })
+    ownAgents: {
+      host: () => ({
+        bots: store.getBots(),
+        hostKey: runtime.botShareDevices?.getE2EEPublicKey() ?? null
+      }),
+      onKeyReady: (listener) => runtime.onBotShareHostKeyReady(listener)
+    }
   })
   setMainProcessSharedBotHosts(sharedBotHosts)
   onSystemResume(() => {

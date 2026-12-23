@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ConnectorSharesMineSchema } from '../../../shared/connector-share-contract'
 import type { SharedBotHostsState } from '../../../shared/bots/shared-bot-hosts'
 import { agentCardAvatar } from '../../../shared/bots/shared-agent-card'
-import { runsHere, setSharedBotHostSidebarOrder, type OwnAgentHost } from './shared-bot-mine-apply'
+import { setSharedBotHostSidebarOrder } from './shared-bot-mine-apply'
 import { SharedBotHosts } from './shared-bot-hosts'
 import { newSharedBotHostEntry, SharedBotHostStore } from './shared-bot-host-store'
 import type { MineShare } from './shared-bot-pairing'
@@ -37,12 +37,7 @@ const offered: MineShare = {
 /** The account's shared hosts in `dir`, over a cloud that lists `offered` and records each call. */
 function hosts(
   dir = mkdtempSync(join(tmpdir(), 'shared-bot-accept-')),
-  options: {
-    now?: () => number
-    waited?: () => Promise<void>
-    shares?: MineShare[]
-    own?: OwnAgentHost
-  } = {}
+  options: { now?: () => number; waited?: () => Promise<void>; shares?: MineShare[] } = {}
 ) {
   const shares = options.shares ?? [offered]
   dirs.push(dir)
@@ -73,47 +68,12 @@ function hosts(
     account: () => 'ada',
     cloud: () => cloud,
     publish: () => {},
-    runsHere: (share) => options.own !== undefined && runsHere(options.own, share),
     now: options.now ?? (() => 1_000)
   })
   return { service, accepts, declines, dir, reads }
 }
 
 describe('a share offered to this account', () => {
-  it('leaves out an agent this computer runs, dropping a copy kept before without declining it', async () => {
-    const mine = { ...offered, state: 'ready' as const, hostKey: 'key-a' }
-    const shares = [
-      mine,
-      { ...mine, shareId: 'no-key', botId: 'bot-2', hostKey: undefined },
-      // Another computer's: an equal agent id, as after a move, and one without a key.
-      { ...mine, shareId: 'moved', hostKey: 'key-b' },
-      { ...mine, shareId: 'other', botId: 'bot-2', hostKey: undefined }
-    ]
-    const { service: before, dir } = hosts(undefined, { shares })
-    await before.refresh()
-    before.stop()
-    await before.flushed()
-    expect(before.views()).toHaveLength(4)
-
-    const invite = { kind: 'invite' as const, email: 'ada@example.com', addedAt: 0 }
-    const bots = [
-      { id: 'bot-1', shares: [{ ...invite, shareId: 'share-1' }] },
-      { id: 'bot-2', shares: [{ ...invite, shareId: 'no-key' }] }
-    ]
-    const { service, accepts, declines } = hosts(dir, {
-      shares,
-      own: { bots, hostKey: 'key-a' }
-    })
-    await service.refresh()
-    expect(service.views().map((view) => view.shareId)).toEqual(['moved', 'other'])
-    expect(service.state().requests).toEqual([])
-    expect(await service.accept('share-1')).toBe(false)
-    service.stop()
-    expect(accepts).not.toContain('share-1')
-    expect(declines).toEqual([])
-    expect(service.store.answer('share-1')).toEqual({})
-  })
-
   it('waits for Accept: no accept, no keys kept and not listed as an agent', async () => {
     const { service, accepts } = hosts()
     await service.refresh()
