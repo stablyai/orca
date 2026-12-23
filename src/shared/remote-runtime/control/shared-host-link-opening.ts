@@ -1,7 +1,6 @@
 import { errorMessage } from '../../errors/error-message'
 import { unrefTimer } from '../../timers/unref-timer'
 import { pairedRuntimeConnectionToken } from '../pairing/paired-runtime-connection'
-import { RELAY_LINK_LANES_CAPABILITY } from '../protocol/relay-link-lanes'
 import { RelayOuterError } from '../relay/client/relay-e2ee-link'
 import { RelayLinkLanesClient } from '../relay/client/relay-link-lanes-client'
 import { MOBILE_RELAY_CLOSE_CODE } from '../relay/mobile-relay-close-codes'
@@ -14,7 +13,7 @@ import type {
 } from './remote-runtime-authenticated-channel'
 import { createRelayCredentialCalls } from './remote-runtime-relay-credential-calls'
 import { classifyRelayChannelError } from './remote-runtime-relay-dial-memory'
-import { isLaneRefusal, signInOnLane } from './shared-host-lane-sign-in'
+import { isLaneRefusal, lanesTurnedOff, listsLanes, signInOnLane } from './shared-host-lane-sign-in'
 import type { ChannelClosed, LinkCarrier, LinkMember } from './shared-host-link-group'
 
 const PROBE_CALL_PREFIX = 'relay-lanes-probe-'
@@ -264,8 +263,12 @@ export class LinkOpening {
         if (this.ended) {
           return
         }
+        const off = lanesTurnedOff(error)
+        if (off) {
+          member.group.lanesOff(lanes)
+        }
         if (!ready && isLaneRefusal(error)) {
-          member.laneRefused = true
+          member.laneRefused = !off
           this.inner = null
           this.proceed()
           return
@@ -298,23 +301,14 @@ export class LinkOpening {
     const carrier = this.carrying
     this.carrying = null
     if (carrier) {
-      const full = this.member.full()
+      const { member } = this
+      const full = member.full()
       // Any other outcome cleared it.
       const room = full.remainingMs() > 0 ? full : null
       // An invite's refusal isn't the host's: the next share dials.
-      this.member.group.release(carrier, room?.isFull() === false ? null : hostWide, room)
+      member.group.release(carrier, room && member.dialsInvite() ? null : hostWide, room)
     }
   }
-}
-
-function listsLanes(status: unknown): boolean {
-  return (
-    typeof status === 'object' &&
-    status !== null &&
-    'capabilities' in status &&
-    Array.isArray(status.capabilities) &&
-    status.capabilities.includes(RELAY_LINK_LANES_CAPABILITY)
-  )
 }
 
 /** Only a refusal of the whole host has a close code; Relay's word on one credential isn't one. */

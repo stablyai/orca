@@ -84,6 +84,11 @@ export class MobileSocketWiring {
 
   dispose = (): void => clearInterval(this.ephemeralSweep)
 
+  /** Lanes are turned off: their shares sign in on links of their own. */
+  closeLanes(): void {
+    this.lanes.closeAll()
+  }
+
   /** Closes each signed-in socket `ended` names, at once, as a revoke closes its device's. */
   closeSockets(ended: (socket: AuthenticatedMobileSocket) => boolean): void {
     for (const socket of Array.from(this.authenticatedSockets.values())) {

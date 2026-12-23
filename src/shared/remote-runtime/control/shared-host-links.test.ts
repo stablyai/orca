@@ -4,7 +4,6 @@ import type { PairedRuntimeConnection } from '../pairing/paired-runtime-connecti
 import type { RelayClientPlatform } from '../relay/client/relay-client-platform'
 import type { SharedHostLinkEntry } from '../relay/client/shared-host-relay-link'
 import { RelayOuterError } from '../relay/client/relay-e2ee-link'
-import { relayHostFullError } from './relay-host-full-backoff'
 import type {
   AuthenticatedRuntimeChannelEvents,
   AuthenticatedRuntimeChannelOpener
@@ -52,7 +51,7 @@ function computerWithShares(names: readonly string[], on = true, invited: readon
     // As the share's own Relay link keeps its memory.
     const own: AuthenticatedRuntimeChannelOpener = (events) => {
       if (memory.hostFull.remainingMs() > 0) {
-        return { ok: false, error: relayHostFullError() }
+        return { ok: false, error: memory.hostFull.error() }
       }
       dials.push({
         share,
@@ -106,7 +105,7 @@ describe('the shares of one computer', () => {
       expect(shares.map((share) => share.open().ok)).toEqual([false, false, false])
       clock.now += 1
     }
-    expect(waits).toEqual([5, 10, 20, 40, 60, 60])
+    expect(waits).toEqual([5, 10, 20, 40, 80, 160])
     expect(closed.slice(0, 3).toSorted()).toEqual(['a 4429', 'b 4429', 'c 4429'])
     expect(shares.map(({ memory }) => memory.hostFull.isFull())).toEqual([true, true, true])
 
@@ -114,6 +113,27 @@ describe('the shares of one computer', () => {
     shares.forEach((share) => share.open())
     dials.at(-1)!.end(new RelayOuterError(4404, true))
     expect(shares.map(({ memory }) => memory.hostFull.isFull())).toEqual([false, false, false])
+  })
+
+  it('keeps the wait they have together, and its growth, when a list read says it is off', () => {
+    const { clock, dials, shares } = computerWithShares(['a', 'b', 'c'])
+    const refused = () => {
+      shares.forEach((share) => share.open())
+      dials.at(-1)!.end(NO_ROOM)
+    }
+    refused()
+    clock.now += 5 * SECOND
+    refused()
+    expect(shares.map(({ memory }) => memory.hostFull.isFull())).toEqual([true, true, true])
+    shares.forEach(({ memory }) => memory.hostFull.unlabel())
+    expect(shares.map(({ memory }) => memory.hostFull.isFull())).toEqual([false, false, false])
+    expect(shares.map(({ memory }) => memory.hostFull.remainingMs())).toEqual(
+      Array(3).fill(10 * SECOND)
+    )
+    clock.now += 10 * SECOND
+    refused()
+    expect(dials).toHaveLength(3)
+    expect(shares[2]!.memory.hostFull.remainingMs()).toBe(20 * SECOND)
   })
 
   it('a refused invite holds back only its own share: the next one dials', () => {

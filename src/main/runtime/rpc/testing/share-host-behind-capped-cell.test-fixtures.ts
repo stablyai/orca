@@ -5,12 +5,14 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import nacl from 'tweetnacl'
 import { vi } from 'vitest'
+import { SHARE_SCOPED } from '../../../../shared/bots/bot-share-rpc-methods'
 import type { Bot } from '../../../../shared/bot-types'
 import { MOBILE_RELAY_CLOSE_CODE } from '../../../../shared/remote-runtime/relay/mobile-relay-close-codes'
 import type { DeviceCredentialInstalled } from '../../../../shared/remote-runtime/relay/mobile-relay-credential-contract'
 import { hashRelayCredential } from '../../../../shared/remote-runtime/relay/relay-credential-hash'
 import { deriveRelayHostId } from '../../mobile-cloud-relay/director/relay-http-client'
 import { OrcaRuntimeService } from '../../orca-runtime'
+import { defineStreamingMethod } from '../core'
 import { PAIRING_METHODS } from '../methods/pairing/pairing'
 import { STATUS_METHODS } from '../methods/host-management/status'
 import { OrcaRuntimeRpcServer } from '../server/runtime-rpc'
@@ -19,6 +21,19 @@ import { burst, ticks } from './one-link-burst-streams.test-fixtures'
 import { startRelayProtocolCellStandIn } from './relay-protocol-cell-stand-in'
 
 const FAR_FUTURE = 4_102_444_800_000
+
+// Sends more than a connection may have waiting, all at once. Named as a stream a teammate may open.
+const overflow = defineStreamingMethod({
+  name: 'runtime.clientEvents.subscribe',
+  permission: 'workspace',
+  share: SHARE_SCOPED,
+  params: null,
+  handler: async (_params, { sendBinary }) => {
+    for (let index = 0; index < 32; index += 1) {
+      sendBinary?.(new Uint8Array(4 * 1024 * 1024))
+    }
+  }
+})
 
 export type TestShare = {
   shareId: string
@@ -63,7 +78,7 @@ export async function startShareHostBehindCappedCell(
     userDataPath,
     enableWebSocket: true,
     wsPort: 0,
-    methods: [...STATUS_METHODS, ...PAIRING_METHODS, burst, ticks]
+    methods: [...STATUS_METHODS, ...PAIRING_METHODS, burst, ticks, overflow]
   })
   await server.start()
   cleanups.push(async () => {

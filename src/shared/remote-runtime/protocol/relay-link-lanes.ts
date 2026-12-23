@@ -20,6 +20,8 @@ const FLAG_MORE = 1
 // Only a message's end may be shorter: tiny pieces would cost far more memory than they carry.
 const LANE_FRAGMENT_BYTES = 64 * 1024
 export const MAX_LANES_PER_LINK = 64
+/** With 1013: the host takes no more lanes at all, unlike a full link or one lane's overflow. */
+export const LINK_LANES_OFF_REASON = 'Lanes off'
 
 export enum LaneOpcode {
   Open = 1,

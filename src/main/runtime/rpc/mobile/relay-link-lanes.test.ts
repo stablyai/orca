@@ -96,13 +96,36 @@ describe('a client that misuses its lanes', () => {
     expect(host.wiring.connectionCount).toBe(1)
   })
 
-  it('no lane opens while the owner’s switch is off', async () => {
+  it('while the owner’s switch is off, a lane frame is bytes the computer doesn’t know, as before', async () => {
     const host = startShareHostWiring(cleanups, () => false)
     const link = await linkOf(host, await host.share('bot-1', 'ann'))
     const lane = link.signIn(await host.share('bot-2', 'ann'))
     await settle()
-    expect(lane).toMatchObject({ signedIn: false, failed: 'relay_outer_1013' })
+    // Its opening, then its hello.
+    expect(host.unknownBinary.map((bytes) => bytes[2])).toEqual([1, 2])
     expect(host.wiring.connectionCount).toBe(1)
+    // One that raced the switch gives up, for a link of its own.
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(lane).toMatchObject({ signedIn: false, failed: 'relay_outer_1013' })
+  })
+
+  it('turned off, every lane ends, signed in or not, and none opens on that link again', async () => {
+    let on = true
+    const host = startShareHostWiring(cleanups, () => on)
+    const link = await linkOf(host, await host.share('bot-1', 'ann'))
+    const lane = link.signIn(await host.share('bot-2', 'ann'))
+    const unsigned = link.openRaw()
+    await settle()
+    expect(lane.signedIn).toBe(true)
+    on = false
+    host.wiring.closeLanes()
+    const later = link.openRaw()
+    await settle()
+    expect(lane.failed).toBe('relay_outer_1013')
+    expect([unsigned.closed, later.closed]).toEqual([1013, 1013])
+    expect(link.events.closed).toBeNull()
+    expect(host.wiring.connectionCount).toBe(1)
+    expect(host.unknownBinary).toEqual([])
   })
 })
 

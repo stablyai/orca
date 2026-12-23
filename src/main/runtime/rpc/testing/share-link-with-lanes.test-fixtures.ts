@@ -27,6 +27,8 @@ export function startShareHostWiring(cleanups: (() => void)[], takesLanes = () =
   const shares = new BotShareDeviceStore(userDataPath, () => true)
   /** How each share's connection sends binary answers of its own accord, by device. */
   const senders = new Map<string, Sender>()
+  /** Binary on a signed-in socket that no lane took. */
+  const unknownBinary: Uint8Array[] = []
   const wiring = new MobileSocketWiring({
     deviceRegistry: new DeviceRegistry(userDataPath),
     botShareDevices: shares,
@@ -36,7 +38,7 @@ export function startShareHostWiring(cleanups: (() => void)[], takesLanes = () =
       senders.set(device.deviceId, sendBinary)
       reply(plaintext)
     },
-    onBinary: () => {},
+    onBinary: (_socket, bytes) => void unknownBinary.push(bytes),
     onClose: () => {}
   })
   cleanups.push(() => {
@@ -191,5 +193,5 @@ export function startShareHostWiring(cleanups: (() => void)[], takesLanes = () =
       }
     }
   }
-  return { wiring, share, openLink, senders }
+  return { wiring, share, openLink, senders, unknownBinary }
 }

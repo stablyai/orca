@@ -7,6 +7,7 @@ import {
   encodeLaneClose,
   isLaneKind,
   LaneOpcode,
+  LINK_LANES_OFF_REASON,
   MAX_LANES_PER_LINK
 } from '../../../../shared/remote-runtime/protocol/relay-link-lanes'
 import type {
@@ -73,9 +74,20 @@ export class RelayLinkLanes implements MobileSocketTransport {
     return metadata
   }
 
+  /** Lanes are turned off: every one ends now, and its share asks on a link of its own. */
+  closeAll(): void {
+    for (const { lanes } of this.byLink.values()) {
+      Array.from(lanes.values()).forEach((lane) => lane.close(1013, LINK_LANES_OFF_REASON))
+    }
+  }
+
   /** Takes a lane frame off a signed-in link; false for bytes that aren't one, or a link that carries none. */
   route(socket: AuthenticatedMobileSocket, bytes: Uint8Array, link: LaneLink): boolean {
-    const on = isLaneKind(bytes) ? this.lanesOn(socket) : null
+    if (!isLaneKind(bytes)) {
+      return false
+    }
+    // Turned off, only a link that had lanes still hears so; on any other these are unknown bytes.
+    const on = this.deps.takesLanes() ? this.lanesOn(socket) : this.byLink.get(socket.ws)
     if (!on) {
       return false
     }
@@ -114,7 +126,13 @@ export class RelayLinkLanes implements MobileSocketTransport {
     if (on.lanes.has(number)) {
       return
     }
-    if (!this.deps.takesLanes() || on.lanes.size >= MAX_LANES_PER_LINK || !this.takeOpening(on)) {
+    if (!this.deps.takesLanes()) {
+      link.enqueueLaneFrame(encodeLaneClose(number, 1013, LINK_LANES_OFF_REASON), {
+        priority: 'high'
+      })
+      return
+    }
+    if (on.lanes.size >= MAX_LANES_PER_LINK || !this.takeOpening(on)) {
       link.enqueueLaneFrame(encodeLaneClose(number, 1013, 'No more lanes'), { priority: 'high' })
       return
     }

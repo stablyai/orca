@@ -92,6 +92,14 @@ export class LinkGroup {
     })
   }
 
+  /** The host turned lanes off: its link stays its own share's, and the others dial their own. */
+  lanesOff(lanes: RelayLinkLanesClient): void {
+    if (this.carrier?.lanes === lanes) {
+      this.carrier.state = 'plain'
+      this.takesLanes = false
+    }
+  }
+
   /** `carrier` ended, with why when the host or network ended it (null: only its own share did). */
   release(
     carrier: LinkCarrier,
@@ -135,16 +143,20 @@ export class LinkMember {
   /** The wait that a refusal of this share's dial grows: the group's, when it dials for all of them. */
   full(): RelayHostFullBackoff {
     const { carrier, deps, full, takesLanes } = this.group
-    const entry = this.args.entry()
     const dialsForAll =
       deps.on() &&
       // Of an invite, the same refusal can mean only that this one is busy.
-      Boolean(entry?.resume ?? entry?.pendingResume) &&
+      !this.dialsInvite() &&
       takesLanes !== false &&
       !this.laneRefused &&
       !this.dialingApart &&
       carrier?.state !== 'plain'
     return dialsForAll ? full : this.ownFull
+  }
+
+  dialsInvite(): boolean {
+    const entry = this.args.entry()
+    return !entry?.resume && !entry?.pendingResume
   }
 
   ridesCarrier(): boolean {

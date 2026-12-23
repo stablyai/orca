@@ -1,5 +1,8 @@
+import { unrefTimer } from '../../timers/unref-timer'
 import { createPairedE2EEClientHandshake } from '../e2ee/paired-e2ee-client-handshake'
+import { PAIRED_E2EE_HANDSHAKE_DEADLINE_MS } from '../e2ee/paired-e2ee-handshake-deadline'
 import type { PairedRuntimeConnection } from '../pairing/paired-runtime-connection'
+import { LINK_LANES_OFF_REASON, RELAY_LINK_LANES_CAPABILITY } from '../protocol/relay-link-lanes'
 import {
   PairedE2EEAuthenticationError,
   PairedE2EEV2PhysicalChannel
@@ -16,6 +19,17 @@ import type {
 const UNAUTHORIZED_CLOSE_CODE = 4001
 // How it answers a lane it won't open.
 const NO_LANE_LEFT_CLOSE_CODE = 1013
+
+/** Whether a host's `status.get` answer says it takes lanes. */
+export function listsLanes(status: unknown): boolean {
+  return (
+    typeof status === 'object' &&
+    status !== null &&
+    'capabilities' in status &&
+    Array.isArray(status.capabilities) &&
+    status.capabilities.includes(RELAY_LINK_LANES_CAPABILITY)
+  )
+}
 
 /** One share's own handshake, key proof and sealed frames, on a lane of another share's link. */
 export function signInOnLane(
@@ -38,8 +52,10 @@ export function signInOnLane(
     onMessage: (message) => void channel.handleMessage(message),
     onClose: (code, reason) => fail(new RelayOuterError(code, false, reason))
   })
+  let deadline: ReturnType<typeof setTimeout> | undefined
   const shut = (): void => {
     state = 'closed'
+    clearTimeout(deadline)
     channel.dispose()
     socket.close()
   }
@@ -68,6 +84,7 @@ export function signInOnLane(
     inflateFrame: platform.inflateFrame,
     onAuthenticated: () => {
       ready = true
+      clearTimeout(deadline)
       events.onAnswer()
       events.onAuthenticated()
     },
@@ -90,6 +107,12 @@ export function signInOnLane(
     },
     start: () => {
       state = 'open'
+      // A host that stopped taking lanes just before this one says nothing: a link of its own, then.
+      deadline = setTimeout(
+        () => fail(new RelayOuterError(NO_LANE_LEFT_CLOSE_CODE, false, 'no answer')),
+        PAIRED_E2EE_HANDSHAKE_DEADLINE_MS
+      )
+      unrefTimer(deadline)
       events.onTransportOpen()
       events.onAuthenticating()
       try {
@@ -99,6 +122,15 @@ export function signInOnLane(
       }
     }
   }
+}
+
+/** The host takes lanes no more, this one or any: each share asks on a link of its own. */
+export function lanesTurnedOff(error: Error): boolean {
+  return (
+    error instanceof RelayOuterError &&
+    error.code === NO_LANE_LEFT_CLOSE_CODE &&
+    error.closeReason === LINK_LANES_OFF_REASON
+  )
 }
 
 /** The host refused the sign-in, or had no lane left: this share asks on a link of its own. */
