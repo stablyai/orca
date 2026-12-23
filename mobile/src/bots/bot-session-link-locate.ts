@@ -25,6 +25,7 @@ type LocatedBot = {
   bot: HostBot
   client: RpcClient
   current: () => boolean
+  runtimeId?: string
 }
 export type LocatedBotSession = LocatedBot & {
   authority: BotLinkOpenTarget
@@ -60,6 +61,9 @@ export async function locateBotSessionLink(
       return (
         clientFor(entry.pairedHostId)?.getState() === 'connected' &&
         previous?.kind !== 'open' &&
+        (previous?.kind !== 'home' ||
+          !entry.runtimeId ||
+          previous.home.runtimeId !== entry.runtimeId) &&
         (previous?.kind !== 'update-needed' || previous.servingHost)
       )
     })
@@ -168,6 +172,7 @@ function locateOnComputers(
               return { kind: 'failed', home, unverified: true }
             }
             unverified = false
+            home.runtimeId = runtimeId
             if (!capabilities.includes(BOTS_SESSION_LINKS_RUNTIME_CAPABILITY)) {
               return { kind: 'update-needed', home }
             }
