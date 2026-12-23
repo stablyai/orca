@@ -2624,7 +2624,7 @@
           "f2e00db373": "未找到文件：{{value0}}",
           "checkRunDetailsUnavailable": "此检查没有可用的详细信息",
           "checkRunDetailsLoadFailed": "加载检查详细信息失败",
-          "checkRunDetailsRepoUnavailable": "此检查无法获得存储库详细信息",
+          "checkRunDetailsRepoUnavailable": "此检查无法获得仓库详细信息",
           "gitOperationTarget": {
             "unresolvedHost": "工作区主机尚未解析，请刷新工作区后重试"
           }
@@ -2761,7 +2761,7 @@
           "90d129b48b": "文件夹已添加",
           "8bb3ad7935": "项目已添加",
           "a8e4b3af5b": "项目已添加过了",
-          "6d3318e813": "导入存储库失败",
+          "6d3318e813": "导入仓库失败",
           "3be0f7df04": "无法在所选运行时打开文件夹",
           "15cf5319ec": "已在 {{hostName}} 上检查 {{path}}，但该主机未报告可用文件夹",
           "2dcd706774": "该项目也存在于另一个配置文件中",
@@ -3951,7 +3951,7 @@
         "e463ec935f": "检查请求重新运行",
         "ddafe851e1": "检查请求重新运行",
         "0bbdc673c1": "刷新检查失败",
-        "e7007aa1d8": "如果没有存储库路径，则无法刷新检查",
+        "e7007aa1d8": "如果没有仓库路径，则无法刷新检查",
         "675bc0d638": "取消",
         "53fe19aefc": "打开 GitHub 合并框",
         "a2495e4784": "PR",
@@ -3976,7 +3976,7 @@
         "bca8eb39ac": "回复评论",
         "68cb993d61": "已解决",
         "10f4ff5be8": "回复已发布",
-        "745c9089ec": "如果没有存储库路径，则无法回复",
+        "745c9089ec": "如果没有仓库路径，则无法回复",
         "58c73cb0d8": "无法更新描述",
         "5221548274": "描述已更新",
         "06c06e58ba": "显示下面更多行",
@@ -4458,7 +4458,7 @@
         "18f2af42ac": "检查请求重新运行",
         "5963a6a852": "检查请求重新运行",
         "246b2c6456": "刷新检查失败",
-        "c057f2fcb0": "如果没有存储库路径，则无法刷新检查",
+        "c057f2fcb0": "如果没有仓库路径，则无法刷新检查",
         "6591b1fa82": "取消",
         "7df8d5fc60": "打开 GitHub 合并框",
         "973ef2fac9": "无法禁用自动合并",
@@ -4482,7 +4482,7 @@
         "d6c6679de7": "回复评论",
         "76b2a0ac5b": "已解决",
         "11505c7a71": "回复已发布",
-        "6885c619e7": "如果没有存储库路径，则无法回复",
+        "6885c619e7": "如果没有仓库路径，则无法回复",
         "d94810f652": "无法更新描述",
         "9b4190dc98": "描述已更新",
         "319cf2d54b": "显示文件树",
@@ -5196,7 +5196,7 @@
             "c5bc7ec007": "视图筛选条件：{{value0}}",
             "840c268665": "添加仓库",
             "dffa899f36": "取消",
-            "7037c8f5f1": "存储库不在 Orca 中",
+            "7037c8f5f1": "仓库不在 Orca 中",
             "512fc171d6": "选择一个项目来开始",
             "71fb69926c": "刷新",
             "a8fa0d2bf5": "刷新中",
@@ -7798,10 +7798,10 @@
         "AddRepoCreateStep": {
           "0ae45b8238": "my-project",
           "a8149a3a5a": "名称",
-          "11fd2a7db8": "Git 存储库",
+          "11fd2a7db8": "Git 仓库",
           "folder": "文件夹",
           "projectType": "项目类型",
-          "gitRequiredForGitRepo": "创建 Git 存储库需要 Git。选择“文件夹”可在不使用 Git 的情况下创建。",
+          "gitRequiredForGitRepo": "创建 Git 仓库需要 Git。选择“文件夹”可在不使用 Git 的情况下创建。",
           "5e97f0c4b9": "项目已创建",
           "2c12db1511": "项目已添加",
           "875dda0995": "输入服务器父路径",
@@ -7816,9 +7816,9 @@
           "6ed14c0281": "未选择服务器文件夹"
         },
         "AddRepoNestedImportStep": {
-          "496f68cf8c": "扫描存储库，单击停止",
+          "496f68cf8c": "扫描仓库，单击停止",
           "2f8298f3c3": "停止扫描",
-          "8db50afe1a": "从文件夹导入存储库",
+          "8db50afe1a": "从文件夹导入仓库",
           "aa0247680d": "单独导入",
           "24eda6c8b2": "正在扫描... {{value0}}",
           "6149d5203f": "未选择任何仓库，改为打开父文件夹，即可在没有 Git 功能的情况下使用编辑器、终端和搜索",
@@ -7851,13 +7851,13 @@
           "ac66a3ed2d": "浏览服务器文件系统",
           "92d25420a0": "/home/user/project",
           "867692f505": "服务器路径",
-          "423b5d3d31": "添加所选运行时服务器上已存在的 Git 存储库或文件夹",
+          "423b5d3d31": "添加所选运行时服务器上已存在的 Git 仓库或文件夹",
           "3d0c035483": "打开服务器项目",
           "438493f214": "输入主机路径",
           "6b9958492a": "想要一次导入多个仓库？浏览到父文件夹",
           "d40d751517": "新的仓库或文件夹",
           "a81ffa0a99": "在服务器上创建",
-          "a2ea37d549": "远程 Git 存储库",
+          "a2ea37d549": "远程 Git 仓库",
           "47759c9491": "从 URL 克隆",
           "516187414c": "现有项目或文件夹",
           "0adf083af7": "浏览服务器",
@@ -7982,7 +7982,7 @@
         "NonGitFolderDialog": {
           "e52454b7f6": "作为文件夹打开",
           "05b33a17a9": "取消",
-          "8fba4b8cbb": "此文件夹不是 Git 存储库，你将拥有编辑器、终端和搜索，但基于 Git 的功能将不可用",
+          "8fba4b8cbb": "此文件夹不是 Git 仓库，你将拥有编辑器、终端和搜索，但基于 Git 的功能将不可用",
           "c49fb13492": "添加远程文件夹失败",
           "9a766f33ac": "已在 SSH 主机上检查此路径",
           "79fd02cf5f": "已在 {{hostName}} 上检查此路径",
@@ -8635,7 +8635,7 @@
                 "actions": {
                   "d72789705e": "从空文件夹开始",
                   "c709860596": "创建新项目",
-                  "5f9ffac036": "克隆远程 Git 存储库",
+                  "5f9ffac036": "克隆远程 Git 仓库",
                   "7edb8ebe24": "从 URL 克隆",
                   "serverSshTitle": "此服务器 SSH 主机上的项目",
                   "serverSshManagedServerGuidance": "无法通过其他服务器使用。请直接连接到该主机的托管 Orca 服务器，或在此服务器上打开文件夹。",
@@ -8703,7 +8703,7 @@
         "sidebar": {
           "project": {
             "drop": {
-              "669e12dd97": "本地文件夹和 Git 存储库",
+              "669e12dd97": "本地文件夹和 Git 仓库",
               "ffc769ca29": "拖放文件夹以添加项目",
               "740e8d0d46": "使用“添加项目”作为服务器路径",
               "e344666fb8": "服务器运行时处于激活状态",
@@ -8749,8 +8749,8 @@
         },
         "useAddRepoNestedImportFlow": {
           "680cac2c82": "{{value0}} 失败",
-          "cbfbc7a797": "某些存储库无法导入",
-          "1b33c5f090": "没有导入存储库"
+          "cbfbc7a797": "某些仓库无法导入",
+          "1b33c5f090": "没有导入仓库"
         },
         "useSidebarProjectDrop": {
           "f34a286c0d": "无法添加拖放的文件夹",
@@ -9802,7 +9802,7 @@
           "7662715213": "创建后打开托管评审",
           "b27b0809f3": "编辑器打开时运行一次托管评审详情生成",
           "d5f0de6309": "打开“创建 PR”时生成详细信息",
-          "6278c0ce43": "当未设置描述时，首选存储库 PR 模板",
+          "6278c0ce43": "当未设置描述时，首选仓库 PR 模板",
           "d8b6764d79": "可用时使用评审模板",
           "e001734396": "除非在编辑器中更改，否则将托管评审创建为草稿",
           "6ba48f07a4": "默认草稿",
@@ -10639,7 +10639,7 @@
           "f0aa2cfaea": "操作方案"
         },
         "RepositorySourceControlAiCustomCommand": {
-          "0704dd55cd": "存储库命令",
+          "0704dd55cd": "仓库命令",
           "e56668c291": "使用全局",
           "fbb77e122a": "选择“自定义命令”的文本操作所用的仓库级回退设置",
           "ebffc5a28c": "自定义命令",
@@ -10952,7 +10952,7 @@
         "SparsePresetSettingsSection": {
           "6fa754d20f": "删除",
           "fe1f2c6572": "编辑 {{value0}}",
-          "88bfbf1a9c": "没有为此存储库保存部分检出预设",
+          "88bfbf1a9c": "没有为此仓库保存部分检出预设",
           "17f8c4ce10": "管理保存的目录集以创建部分检出工作树",
           "8b64731aaf": "还有 +{{value0}} 个",
           "755c6a1a0d": "确认",
@@ -11376,12 +11376,12 @@
         "WorktreeSymlinksSection": {
           "1c1e35b219": "删除 {{value0}}",
           "b814c618e2": "链接路径",
-          "31ebab5403": "此存储库未配置共享路径",
+          "31ebab5403": "此仓库未配置共享路径",
           "ea06227efa": "已添加",
           "b2429aeb31": "添加",
           "ab40b8a5f1": "没有匹配项，继续输入以添加自定义路径",
           "4cd2a4c077": "输入路径(例如 .env 或 node_modules)...",
-          "7ff265071d": "在 macOS 上，新工作树会尽可能使用 APFS 克隆复制这些路径。否则，将它们链接到主检出目录。",
+          "7ff265071d": "在 macOS 上，新工作树会尽可能使用 APFS 克隆复制这些路径。否则，将它们链接到主工作树。",
           "b07ef5a8b6": "从主工作树放入新建工作树的路径",
           "d72ba8dc68": "{{value0}} 路径",
           "9ea912d811": "1 条路径",
@@ -12697,7 +12697,7 @@
               "b949a7c0a0": "PNPM",
               "0b78c4a165": "启动",
               "2d8aff42be": "执行",
-              "1c5bdcd0f2": "存储库",
+              "1c5bdcd0f2": "仓库",
               "89d2a9ad9f": "仓库",
               "f58b92a48f": "项目",
               "8bf43c2dad": "全局",
@@ -12769,7 +12769,7 @@
             "cfad7ce5f3": "AI",
             "a47f51127e": "源代码控制",
             "6cc5c65e64": "项目特定的 git 生成覆盖",
-            "cc876ca5f2": "存储库",
+            "cc876ca5f2": "仓库",
             "6469de5368": "项目",
             "3067595d82": "删除",
             "c86478c3d8": "从 Orca 中移除该项目",
@@ -12795,10 +12795,10 @@
             "c1075178cf": "徽章",
             "6d8de2f090": "十六进制",
             "8d045419b1": "颜色",
-            "b2546efab5": "存储库图标",
+            "b2546efab5": "仓库图标",
             "6438a94c63": "项目图标",
             "a1f3a2bd47": "侧边栏和选项卡中使用的项目图标和颜色",
-            "cd73b976d7": "存储库名称",
+            "cd73b976d7": "仓库名称",
             "92af66c7ce": "项目名称",
             "883aad2801": "侧边栏和选项卡的项目特定显示详细信息",
             "keepForkUpToDate": "保持 Fork 最新",
@@ -14575,7 +14575,7 @@
               "modeBasic": "电子邮件和 API 令牌",
               "modeToken": "访问令牌",
               "accessToken": "访问令牌",
-              "accessTokenPlaceholder": "存储库、项目或工作区访问令牌",
+              "accessTokenPlaceholder": "仓库、项目或工作区访问令牌",
               "emailPlaceholder": "you@example.com",
               "apiToken": "API令牌",
               "apiTokenPlaceholder": "Atlassian API 令牌",
@@ -16130,7 +16130,7 @@
             "e48caaf0dd": "已启动 AI 智能体处理冲突",
             "901140f47d": "启动智能体前请查看并编辑完整的命令输入",
             "19652ddd76": "用 AI 解决冲突",
-            "c9ad22888e": "选择此存储库的分支比较目标",
+            "c9ad22888e": "选择此仓库的分支比较目标",
             "574d2f4413": "清除笔记",
             "05bb8f4a48": "取消",
             "48db37cca9": "查看全部",
@@ -16139,7 +16139,7 @@
             "2fe2a67580": "更多笔记动作",
             "eae2d051af": "复制所有笔记",
             "cc474e0b8c": "笔记",
-            "e131cd7128": "源代码管理仅适用于 Git 存储库",
+            "e131cd7128": "源代码管理仅适用于 Git 仓库",
             "c07b236287": "选择一个工作区以查看更改",
             "discardStagedFailed": "无法丢弃已暂存的更改",
             "8a5ba6a988": "无法加载提交差异",
@@ -16196,7 +16196,7 @@
             "31f6d46278": "未解决",
             "f3a8b2c1d0e5": "请输入 {{value0}} 标题",
             "e2b7a1c0d9f4": "创建 {{value0}} 失败",
-            "hugeRepoIgnorePrompt": "此存储库的活动更改过多，是否将“{{value0}}”添加到 .gitignore？",
+            "hugeRepoIgnorePrompt": "此仓库的活动更改过多，是否将“{{value0}}”添加到 .gitignore？",
             "hugeRepoIgnoreAction": "添加到 .gitignore",
             "tooManyChanges": "已检测过多更改，仅显示前 {{value0}} 项",
             "submoduleTruncated": "已省略更多子模块更改",
@@ -16359,7 +16359,7 @@
           "SourceControlAgentActionDialog": {
             "8e856842d1": "无法启动选定的智能体",
             "c075d00de1": "无法解析工作区连接",
-            "808cfe0a3b": "仅保存到此存储库",
+            "808cfe0a3b": "此仓库",
             "994cddd1f7": "不保存",
             "38b899cc02": "所有仓库",
             "agentNotEnabledOrDetected": "{{agent}} 未在此工作区主机上启用，或未检测到",
@@ -16387,8 +16387,8 @@
           },
           "SourceControlTextGenerationDialog": {
             "c5b7fa7cb6": "保存为全局默认值",
-            "7f1ec309a4": "保存为所有存储库的默认值",
-            "5959da1e4d": "仅保存到此存储库",
+            "7f1ec309a4": "保存为所有仓库的默认值",
+            "5959da1e4d": "仅保存到此仓库",
             "d054d5e0a0": "设置未加载"
           },
           "SourceControlTextGenerationDialogForm": {
@@ -17430,7 +17430,7 @@
           "selectedOfTotal": "已选 {{selected}} 个，共 {{total}} 个"
         },
         "NestedRepoScanLimitNotice": {
-          "642a43c139": "嵌套存储库扫描限制",
+          "642a43c139": "嵌套仓库扫描限制",
           "574eb5408b": "显示部分扫描结果",
           "03e9beab7b": "扫描提前停止",
           "milliseconds": "{{count}} ms",
@@ -18153,7 +18153,7 @@
             "13294d3405": "完成"
           },
           "FeatureWallSetupWorkflowActions": {
-            "486c2f4d8d": "首先添加 git 项目，然后配置该存储库的安装脚本",
+            "486c2f4d8d": "首先添加 git 项目，然后配置该仓库的安装脚本",
             "00078a6134": "在设置中查看",
             "14327073cc": "保存",
             "88469e926b": "设置脚本",
@@ -20337,7 +20337,7 @@
             "repoHealth": {
               "category": "仓库健康",
               "name": "工作日仓库审计",
-              "prompt": "检查存储库的运行状况，检查依赖项更新、失败的测试、lint/类型检查状态以及有风险的开放更改，总结调查结果并建议下一步行动"
+              "prompt": "检查仓库的运行状况，检查依赖项更新、失败的测试、lint/类型检查状态以及有风险的开放更改，总结调查结果并建议下一步行动"
             },
             "releasePrep": {
               "category": "发布准备",
@@ -21787,7 +21787,7 @@
         "timedOut": "与 GitLab 通信超时"
       },
       "forgeCredentialTarget": {
-        "unknownHost": "拥有此存储库的计算机尚不清楚，请重新连接它并重试",
+        "unknownHost": "拥有此仓库的计算机尚不清楚，请重新连接它并重试",
         "thisComputer": "此计算机"
       },
       "remoteTerminal": {
@@ -31851,9 +31851,9 @@
         "zapier": "在你于 Zapier 中设置的应用里执行操作",
         "granola": "搜索会议笔记和转录",
         "intercom": "搜索对话、联系人和文章",
-        "discord": "频道、讨论串和私信",
+        "discord": "频道、话题和私信",
         "telegram": "群组、话题和私信",
-        "lark": "群组、讨论串和私信"
+        "lark": "群组、话题和私信"
       },
       "mcp": {
         "adding": "正在添加 {{app}}…",
@@ -32348,7 +32348,7 @@
         "answeredCount": "已回答 {{count}}/{{total}}",
         "change": "更改"
       },
-      "readMoreClosedFailed": "无法读取更多已关闭的条目",
+      "readMoreClosedFailed": "无法读取更多已关闭的事项",
       "wait": {
         "confirm": "设为等待中",
         "keep": "取消",
@@ -34374,7 +34374,7 @@
       "commentAttachmentsUnavailable": "这台电脑现在无法接收附件。请稍后再评论",
       "commentFileNotAbsolute": "{{path}}：请用完整路径指定文件",
       "commentFilesTooMany": "除图片外，评论最多可附 {{max}} 个文件",
-      "commentChatDeleted": "此条目的聊天已删除，因此无法在这里附加文件",
+      "commentChatDeleted": "此事项的聊天已删除，因此无法在这里附加文件",
       "commentAttachFailed": "无法附加文件。请稍后再评论",
       "groupImagesTooMany": "群组消息最多可附 {{max}} 张图片",
       "groupImagesTooLarge": "这些图片共 {{totalMb}} MB。一条群组消息最多 {{maxMb}} MB",
@@ -34550,7 +34550,7 @@
         "linked": "已关联 Discord。",
         "waiting": "请在浏览器中完成 Discord 关联…"
       },
-      "howToAsk": "在频道中提及 <code>@Orca</code> 即可开启讨论串，也可以提及 <code>@Orca {{handle}}</code> 直接选中当前这个。在同一讨论串中回复即可继续对话。",
+      "howToAsk": "在频道中提及 <code>@Orca</code> 即可开启话题，也可以提及 <code>@Orca {{handle}}</code> 直接选中当前这个。在同一话题中回复即可继续对话。",
       "connection": {
         "installedBy": "由 {{name}} 安装",
         "yourDefaultHere": "你在此服务器的默认对象：{{name}}",
@@ -34706,7 +34706,7 @@
       "setup": {
         "isIn": "{{name}} 已接入 {{service}}",
         "pendingMentionOnly": "私信和 <code>@{{name}}</code> 提及现在即可使用（在群组中每次跟进需再次 @ 提及）。",
-        "pendingOptionalAdmin": "可选：组织管理员可在此批准讨论串跟进权限。",
+        "pendingOptionalAdmin": "可选：组织管理员可在此批准话题跟进权限。",
         "copyAdminLink": "复制管理员审批链接",
         "checkAgain": "重新检查",
         "useQrInstead": "改用二维码",
@@ -34825,7 +34825,7 @@
         "removeTitle": "要从 {{place}} 移除 {{name}} 吗？",
         "removeNote": "移除后会停止来自 {{service}} 的新任务，并清除 {{host}} 上的凭据。这不会删除 {{service}} 中的应用。",
         "removeConfirm": "移除",
-        "howToAsk": "私信 <code>{{name}}</code>，或在群组中提及 <code>@{{name}}</code> 以开启讨论串。在同一讨论串中回复即可继续对话。",
+        "howToAsk": "私信 <code>{{name}}</code>，或在群组中提及 <code>@{{name}}</code> 以开启话题。在同一话题中回复即可继续对话。",
         "howToAskMentionOnly": "私信 <code>{{name}}</code>，或在群组中提及 <code>@{{name}}</code>（每次跟进需再次 @ 提及）。",
         "adminLinkCopied": "管理员审批链接已复制到剪贴板",
         "adminLinkCopyFailed": "无法复制管理员审批链接",
