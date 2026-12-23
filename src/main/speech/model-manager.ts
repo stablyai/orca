@@ -249,7 +249,7 @@ export class ModelManager extends SpeechModelDownloadTransport {
     // Leave time in the phone's 30s RPC budget for removal and the catalog refresh.
     await this.cancelDownload(modelId, 15_000)
     if (this.activeDownloads.has(modelId)) {
-      throw new Error(`Model cleanup in progress: ${modelId}`)
+      throw new Error('voice_model_in_use')
     }
     await removeSpeechModelDir(this.getModelDir(modelId))
     // Remove the migration source too or next launch resurrects the model.
