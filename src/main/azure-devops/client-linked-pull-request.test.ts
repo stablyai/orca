@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { setMainHttpClient } from '../network/http-client'
 import type * as RepositoryRef from './repository-ref'
 import { _resetAzureDevOpsApiVersionCache } from './azure-devops-api-request'
 
@@ -16,9 +17,9 @@ vi.mock('./repository-ref', async (importOriginal) => ({
 import { getAzureDevOpsPullRequestForBranchOrThrow } from './client'
 
 function serve(statuses: { list: number; linked: number }): void {
-  vi.stubGlobal(
-    'fetch',
-    vi.fn(async (url: URL) => {
+  setMainHttpClient({
+    fetch: vi.fn(async (target: string | URL) => {
+      const url = new URL(target)
       const json = (status: number, body: unknown): Response =>
         new Response(JSON.stringify(body), { status })
       if (url.pathname.endsWith('/repositories/repo')) {
@@ -30,8 +31,9 @@ function serve(statuses: { list: number; linked: number }): void {
       return json(statuses.linked, {
         message: 'TF401180: The requested pull request was not found.'
       })
-    })
-  )
+    }),
+    proxySession: () => null
+  })
 }
 
 describe('getAzureDevOpsPullRequestForBranchOrThrow with a stored linked PR', () => {
@@ -39,7 +41,7 @@ describe('getAzureDevOpsPullRequestForBranchOrThrow with a stored linked PR', ()
     _resetAzureDevOpsApiVersionCache()
   })
   afterEach(() => {
-    vi.unstubAllGlobals()
+    setMainHttpClient(null)
   })
 
   it('reads a 404 for the linked PR as no PR, but not other failures', async () => {

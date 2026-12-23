@@ -81,15 +81,23 @@ jobs:
         env:
           MAC_JOB: ${{ inputs.wait_for_mac_job }}
         with:
+          retries: 3
           script: |
-            const deadline = Date.now() + 150 * 60_000
+            const hourly = process.env.CHANNEL === 'hourly'
+            const deadline = Date.now() + (hourly ? 25 : 150) * 60_000
             while (Date.now() < deadline) {
               const jobs = await github.paginate(github.rest.actions.listJobsForWorkflowRun, {
                 ...context.repo, run_id: context.runId, filter: 'latest', per_page: 100
               })
               const mac = jobs.find(job => job.name === process.env.MAC_JOB)
               if (mac?.status === 'completed') {
-                if (mac.conclusion !== 'success') throw new Error('macOS publication did not succeed')
+                // The hourly job can fail pruning old releases after making this tag live.
+                const published = hourly
+                  ? ['success', 'failure'].includes(mac.conclusion) && mac.steps?.some(
+                      s => s.name === 'Publish the verified release' && s.conclusion === 'success'
+                    )
+                  : mac.conclusion === 'success'
+                if (!published) throw new Error('macOS publication did not succeed')
                 return
               }
               await new Promise(resolve => setTimeout(resolve, 15_000))
@@ -136,6 +144,19 @@ jobs:
             --clobber --repo "stablyai/orca-$CHANNEL"
         env:
           GH_TOKEN: ${{ steps.app_token.outputs.token }}
+
+      - name: Upload optional Bun AOT runtime assets
+        continue-on-error: true
+        shell: bash
+        env:
+          GH_TOKEN: ${{ steps.app_token.outputs.token }}
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          assets=(staged-linux/orca-runtime-*)
+          if (( ${#assets[@]} > 0 )); then
+            gh release upload "$TAG" "${assets[@]}" --clobber --repo "stablyai/orca-$CHANNEL"
+          fi
 
       - name: Verify Linux update manifests published
         shell: bash

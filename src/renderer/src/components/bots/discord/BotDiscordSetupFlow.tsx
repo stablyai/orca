@@ -1,5 +1,5 @@
 // @protected-copy: drawn inside the security-surface setup dialog
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, type MutableRefObject } from 'react'
 import { Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { DiscordIcon } from '@/components/icons/DiscordIcon'
@@ -9,18 +9,18 @@ import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { readHostBots, updateBot } from '@/lib/bot-catalog'
 import { botDiscordCalls } from '@/lib/bot-connector-host-calls'
 import {
-  awaitDiscordChange,
+  clearPendingDiscordInstall,
+  readPendingDiscordInstall,
   refreshBotDiscord,
   rememberDiscordInstallReturnUrl,
-  stopAwaitingDiscord,
-  useBotDiscord,
+  resumeDiscordInstallWatch,
+  startDiscordInstallWatch,
+  useBotDiscordFresh,
   useDiscordAwait,
   type DiscordWait
 } from '@/lib/bot-discord-state'
 import { useBotGitHub } from '@/lib/bot-github-state'
 import { cancelConnectorConnect } from '@/lib/connector-connect-state'
-import { openConnectorPageIn } from '@/lib/connector-page-browser-open'
-import type { ConnectorBrowser } from '@/lib/connector-page-browser-policy'
 import { useResumeAfterConnect } from '@/lib/use-resume-after-connect'
 import { botDiscordServers, type Bot, type BotDiscordServer } from '../../../../../shared/bot-types'
 import {
@@ -42,10 +42,16 @@ import type { useSetupStepAside } from '../connector-setup-surface'
 import { OrcaCloudSignInDialogBody, orcaCloudSignInReason } from '../orca-cloud-sign-in'
 import { useBotHostLabel } from '../use-bot-host-label'
 import { botDiscordErrorMessage } from './bot-discord-copy'
-import { DiscordTwoStepView, type DiscordInstallUiState } from './BotDiscordSetupSteps'
+import {
+  DiscordTwoStepView,
+  INITIAL_DISCORD_INSTALL_UI,
+  type DiscordInstallUiState
+} from './BotDiscordSetupSteps'
+import type { DiscordBrowserHandoff } from './DiscordSetupMount'
 import { DiscordSetupDoneView } from './DiscordTryItPreview'
 import {
   botDiscordSetupStep,
+  discordInstallBaseline,
   discordWorkspaceCapInfo,
   findNewlyConnectedDiscordGuild,
   withDiscordServer
@@ -58,35 +64,37 @@ export function BotDiscordSetupFlow({
   guildId,
   title,
   onClose,
-  aside
+  aside,
+  waitRef,
+  stopWait,
+  doneServer,
+  onDone,
+  onBrowserOpen
 }: {
   bot: Bot
   guildId?: string
   title: string
   onClose: () => void
   aside: ReturnType<typeof useSetupStepAside>
+  waitRef: MutableRefObject<DiscordWait | null>
+  stopWait: () => void
+  doneServer: BotDiscordServer | null
+  onDone: (server: BotDiscordServer) => void
+  onBrowserOpen?: DiscordBrowserHandoff
 }) {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
   const hostName = useBotHostLabel(bot.hostId)
-  const view = useBotDiscord(bot.hostId)
+  const { view, freshReady } = useBotDiscordFresh(bot.hostId, bot.id)
   const gh = useBotGitHub(bot.hostId)
   const discordAwait = useDiscordAwait(bot.hostId)
   const confirmSignOut = useConfirmConnectorSignOut()
-  const [doneServer, setDoneServer] = useState<BotDiscordServer | null>(null)
-  const [ui, setUi] = useState<DiscordInstallUiState>({
-    link: null,
-    minting: false,
-    error: null,
-    waiting: false,
-    joinable: [],
-    joiningGuildId: null
-  })
+  const [attachFailed, setAttachFailed] = useState(false)
+  const [ui, setUi] = useState<DiscordInstallUiState>(INITIAL_DISCORD_INSTALL_UI)
   const patch = useCallback(
     (next: Partial<DiscordInstallUiState>) => setUi((p) => ({ ...p, ...next })),
     []
   )
-  const waitRef = useRef<DiscordWait | null>(null)
   const baselineRef = useRef<ReadonlySet<string> | null>(null)
   const fetchedGuildsRef = useRef(false)
   const attachingRef = useRef(false)
@@ -116,29 +124,20 @@ export function BotDiscordSetupFlow({
   })
 
   useEffect(() => {
-    if (aside.away && signIn.connect.status !== 'waiting' && !ui.waiting) {
+    if (aside.away && signIn.connect.status !== 'waiting' && discordAwait !== 'checking') {
       aside.comeBack()
     }
-  }, [aside, signIn.connect.status, ui.waiting])
-  useEffect(
-    () => () => {
-      if (waitRef.current) {
-        stopAwaitingDiscord(bot.hostId, waitRef.current)
-      }
-    },
-    [bot.hostId]
-  )
+  }, [aside, signIn.connect.status, discordAwait])
 
   const mintInvite = useCallback(async () => {
     patch({ minting: true, error: null })
     const res = await botDiscordCalls(bot.hostId).install()
     if (!res.ok) {
       patch({ minting: false, error: botDiscordErrorMessage(res.error, hostName) })
-      return null
+      return
     }
     rememberDiscordInstallReturnUrl(res.value.authorizeUrl)
     patch({ minting: false, link: res.value })
-    return res.value
   }, [bot.hostId, hostName, patch])
 
   const inInstall = step.kind === 'install'
@@ -152,11 +151,18 @@ export function BotDiscordSetupFlow({
     if (!inInstall) {
       return
     }
-    if (!baselineRef.current && view.status === 'ready') {
-      baselineRef.current = new Set([
-        ...botDiscordServers(bot).map((e) => e.guildId),
-        ...view.discord.guilds.filter((e) => e.installed && e.joined).map((e) => e.guildId)
-      ])
+    if (view.status === 'ready') {
+      const guilds = view.discord.guilds
+      const pending = baselineRef.current ? null : readPendingDiscordInstall(bot.hostId, bot.id)
+      if (!baselineRef.current && (pending || freshReady)) {
+        baselineRef.current = discordInstallBaseline(bot, guilds, pending, readHostBots(bot.hostId))
+      }
+      if (baselineRef.current) {
+        if (!attachFailed && findNewlyConnectedDiscordGuild(guilds, baselineRef.current, guildId)) {
+          return
+        }
+        waitRef.current = resumeDiscordInstallWatch(bot.hostId, pending, waitRef.current)
+      }
     }
     if (!fetchedGuildsRef.current) {
       fetchedGuildsRef.current = true
@@ -173,13 +179,16 @@ export function BotDiscordSetupFlow({
             })
         )
     }
-    if (canInstall && !repairReady && !ui.link && !ui.minting && !ui.error) {
+    if (canInstall && !repairReady && !aside.away && !ui.link && !ui.minting && !ui.error) {
       void mintInvite()
     }
   }, [
     inInstall,
     canInstall,
     repairReady,
+    aside.away,
+    attachFailed,
+    freshReady,
     ui.link,
     ui.minting,
     ui.error,
@@ -187,7 +196,8 @@ export function BotDiscordSetupFlow({
     guildId,
     mintInvite,
     view,
-    patch
+    patch,
+    waitRef
   ])
 
   const attachServer = useCallback(
@@ -198,51 +208,43 @@ export function BotDiscordSetupFlow({
       attachingRef.current = true
       try {
         await updateBot(bot, { discordServers: withDiscordServer(botDiscordServers(bot), server) })
-        if (waitRef.current) {
-          stopAwaitingDiscord(bot.hostId, waitRef.current)
-          waitRef.current = null
-        }
+        clearPendingDiscordInstall(bot.hostId)
+        stopWait()
         patch({ waiting: false })
-        setDoneServer(server)
+        onDone(server)
         aside.comeBack()
       } catch (error) {
         attachingRef.current = false
+        fetchedGuildsRef.current = false
+        patch({ waiting: false })
+        setAttachFailed(true)
         toast.error(botErrorMessage(error))
       }
     },
-    [bot, aside, patch]
+    [bot, aside, patch, stopWait, onDone]
   )
 
   useEffect(() => {
-    if (!inInstall || view.status !== 'ready' || !baselineRef.current) {
+    if (!inInstall || attachFailed || view.status !== 'ready' || !baselineRef.current) {
       return
     }
     const fresh = findNewlyConnectedDiscordGuild(view.discord.guilds, baselineRef.current, guildId)
     if (fresh) {
       void attachServer({ guildId: fresh.guildId, guildName: fresh.name })
     }
-  }, [inInstall, view, guildId, attachServer])
+  }, [inInstall, attachFailed, view, guildId, attachServer])
 
-  const openInviteIn = async (destination: ConnectorBrowser) => {
-    const link = ui.link ?? (await mintInvite())
-    if (!link) {
+  const startInstallWatch = () => {
+    if (!ui.link) {
       return
     }
-    patch({ waiting: true })
-    waitRef.current = awaitDiscordChange(bot.hostId)
-    if (
-      !(await openConnectorPageIn(
-        destination,
-        bot,
-        link.authorizeUrl,
-        new AbortController().signal,
-        {
-          onOpenedInOrca: aside.stepAside
-        }
-      ))
-    ) {
-      patch({ waiting: false })
-    }
+    setAttachFailed(false)
+    waitRef.current = startDiscordInstallWatch(
+      bot.hostId,
+      baselineRef.current
+        ? { botId: bot.id, baselineGuildIds: baselineRef.current, expiresAt: ui.link.expiresAt }
+        : null
+    )
   }
 
   const joinExisting = async (entry: ConnectorDiscordGuildListEntry) => {
@@ -307,10 +309,9 @@ export function BotDiscordSetupFlow({
                     username: step.account.username
                   }
                   if (await confirmSignOut(readHostBots(bot.hostId), signOut)) {
-                    if (waitRef.current) {
-                      stopAwaitingDiscord(bot.hostId, waitRef.current)
-                      waitRef.current = null
-                    }
+                    stopWait()
+                    clearPendingDiscordInstall(bot.hostId)
+                    baselineRef.current = null
                     fetchedGuildsRef.current = false
                     patch({ waiting: false, error: null, joinable: [], joiningGuildId: null })
                     await signIn.anotherAccount(
@@ -380,7 +381,17 @@ export function BotDiscordSetupFlow({
             close: onClose,
             link: (d) => void signIn.start({ bot, destination: d }),
             join: (entry) => void joinExisting(entry),
-            invite: (d) => void openInviteIn(d),
+            beforeInviteOpen: (d, opening, cancel) => {
+              startInstallWatch()
+              return d === 'regular' ? undefined : onBrowserOpen?.(opening, cancel)
+            },
+            inviteOpened: (d) => {
+              patch({ waiting: true })
+              if (d !== 'regular') {
+                aside.stepAside()
+              }
+            },
+            copyInvite: startInstallWatch,
             newLink: () => {
               patch({ waiting: false })
               void mintInvite()

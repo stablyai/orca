@@ -16,9 +16,9 @@ const NewTabRow = lazyZodSchema(() =>
       startupCwd: true,
       quickCommandLabel: true,
       launchAgent: true,
-      viewMode: true
+      viewMode: true,
+      shellOverride: true
     })
-    .extend({ shellOverride: z.string().optional() })
     .partial()
 )
 

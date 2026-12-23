@@ -3,7 +3,6 @@
 # getRepoMainWorktreeId instead. Prune after a fix: pnpm check:worktree-id-composer-ratchet --prune
 1 src/main/git/remotes/worktree-push-target-reconciliation.ts
 1 src/main/ipc/worktrees/creation/worktree-folder-rename-target.ts
-1 src/main/ipc/worktrees/listing/detected-provider-listing.ts
 1 src/main/ipc/worktrees/listing/ssh-worktree-fallback.ts
 1 src/main/ipc/worktrees/metadata/worktree-metadata-merge.ts
 2 src/main/ipc/worktrees/worktree-remote.ts

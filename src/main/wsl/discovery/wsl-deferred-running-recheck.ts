@@ -8,9 +8,9 @@ export const WSL_DEFERRED_RECHECK_MAX_MS = 120_000
 type RecheckDeps = {
   /** Drops waiting work nobody wants any more (e.g. its distro was unregistered). */
   prune?: () => Promise<void>
-  /** Work the poll still serves; work past its lifetime waits for focus or Retry instead. */
+  /** Work the poll still serves; past its lifetime, a once-a-minute focus list or Retry serves it. */
   hasDeferredWork: () => boolean
-  /** False while no window is visible: the poll pauses and window focus rechecks instead. */
+  /** False while no window is visible: the poll pauses; a return's focus lists at most once a minute. */
   canProbe: () => boolean
   /** Lists running distros; a confirmed list drains the work for those running. */
   probe: () => Promise<unknown>

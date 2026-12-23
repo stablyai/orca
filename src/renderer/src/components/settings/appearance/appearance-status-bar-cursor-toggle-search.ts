@@ -36,7 +36,7 @@ export function getCursorStatusBarToggleSearchEntry(): {
     ],
     toggleDescription: translate(
       'settings.appearance.statusBar.cursorToggleDescription',
-      'Show Cursor plan usage when signed in through cursor-agent or Cursor IDE.'
+      'Plan usage from your cursor-agent or Cursor IDE login.'
     )
   }
 }

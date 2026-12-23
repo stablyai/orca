@@ -1,5 +1,5 @@
 import { useMemo } from 'react'
-import { useShallow } from 'zustand/react/shallow'
+import { useShallow } from '@/store/shallow'
 import { useAppStore } from '../../../../store/index'
 import { createNativeChatFileLinkContextSelector } from './native-chat-file-link-context'
 

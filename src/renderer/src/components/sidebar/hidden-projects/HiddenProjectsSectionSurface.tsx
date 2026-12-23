@@ -1,7 +1,6 @@
 import React, { useId, useMemo, useState } from 'react'
-import { useTranslation } from 'react-i18next'
 import { ChevronRight } from 'lucide-react'
-import { useShallow } from 'zustand/react/shallow'
+import { useShallow } from '@/store/shallow'
 import { useAppStore } from '@/store'
 import { useUserManagedRepos } from '@/store/repos/user-managed-repos'
 import { useTranslate } from '@/i18n/use-translate'
@@ -17,7 +16,7 @@ import {
 import { isRepoHidden } from '../../../../../shared/project/catalog/hidden-projects'
 import { getRepoRowIdentity } from '@/store/repos/repo-host-identity'
 import type { Repo } from '../../../../../shared/repository/repo-types'
-import { setProjectHidden } from './set-project-hidden'
+import { showHiddenProjectInSidebar } from './set-project-hidden'
 
 function selectHiddenRepos(repos: readonly Repo[]): Repo[] {
   return repos
@@ -29,8 +28,6 @@ function selectHiddenRepos(repos: readonly Repo[]): Repo[] {
 
 const HiddenProjectsSectionSurface = React.memo(function HiddenProjectsSectionSurface() {
   const t = useTranslate()
-  // Own language subscription: this memo boundary would otherwise keep the boot language.
-  useTranslation()
   const listId = useId()
   const repos = useUserManagedRepos()
   const hiddenRepos = useMemo(() => selectHiddenRepos(repos), [repos])
@@ -54,7 +51,7 @@ const HiddenProjectsSectionSurface = React.memo(function HiddenProjectsSectionSu
 
   const show = async (repo: Repo, key: string): Promise<void> => {
     setPendingKeys((previous) => new Set(previous).add(key))
-    await setProjectHidden([repo], false, repo.displayName)
+    await showHiddenProjectInSidebar(repo)
     setPendingKeys((previous) => {
       const next = new Set(previous)
       next.delete(key)

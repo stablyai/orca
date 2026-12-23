@@ -1,9 +1,9 @@
 import { randomUUID } from 'node:crypto'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import {
   normalizeBrowserNavigationUrl,
   redactKagiSessionToken
 } from '../../../../shared/browser/navigation/browser-url'
+import { checkedBrowserCommandSignal } from '../../desktop-browser-bridge/remote-cli-browser-scope'
 import { createBrowserTabInRenderer } from './browser-tab-renderer-create'
 import type { RuntimeNavigationTarget } from '../../../../shared/remote-runtime/session-graph/runtime-navigation'
 import type { BrowserPageCreationPlacement } from '../../../../shared/browser/client-hosting/browser-client-host-placement'
@@ -23,6 +23,7 @@ import {
   createBrowserPageOnPairedHost
 } from '../client-pages/browser-client-page-opening'
 import {
+  hasSharedBrowserAudience,
   openBrowserUrlOnClient,
   opensOnPairedDesktop
 } from '../client-pages/server-agent-tab-placement'
@@ -53,6 +54,7 @@ type BrowserTabCreateCaller = {
   opensPageLink?: boolean
   /** Only screens showing this terminal tab follow the new tab; the rest just list it. */
   followsFromTabId?: string
+  httpReferrer?: Electron.Referrer
   signal?: AbortSignal
 }
 
@@ -65,11 +67,13 @@ export class RuntimeBrowserTabCreation {
       | 'resolveBrowserNetworkExecutionHost'
       | 'getBrowserHostLeaseRegistry'
       | 'getBrowserHostRequestRegistry'
+      | 'isSharedBrowserWorkspace'
       | 'getPairedDeviceName'
       | 'getRuntimeBrowserPageRegistry'
       | 'getAvailableAuthoritativeWindowId'
       | 'getOffscreenBrowserBackend'
       | 'getAuthoritativeWindowId'
+      | 'ownerWindowKeyForBrowserTarget'
       | 'markHeadlessBrowserSessionTabActive'
       | 'notifyHeadlessBrowserSessionTabsChanged'
       | 'notifyBrowserPageList'
@@ -115,6 +119,7 @@ export class RuntimeBrowserTabCreation {
     const worktree = params.worktree
       ? await this.host.resolveBrowserWorkspace(params.worktree)
       : undefined
+    const signal = checkedBrowserCommandSignal(caller?.signal)
     const worktreeId = worktree?.id
     const sessionPartition = browserSessionRegistry.resolveKnownPartition(params.profileId)
     if (!sessionPartition) {
@@ -136,8 +141,8 @@ export class RuntimeBrowserTabCreation {
         { ...params, placement: params.placement },
         {
           worktree,
-          browserProfileId: params.profileId ?? browserSessionRegistry.getDefaultProfile().id,
-          caller
+          browserProfileId: params.profileId ?? browserSessionRegistry.getDefaultNewTabProfile().id,
+          caller: caller && { ...caller, signal }
         }
       )
     }
@@ -145,38 +150,44 @@ export class RuntimeBrowserTabCreation {
     if (this.host.getAvailableAuthoritativeWindowId() === null) {
       const offscreen = this.host.getOffscreenBrowserBackend()
       const createOffscreen = async (): Promise<{ browserPageId: string }> => {
+        signal?.throwIfAborted()
         if (!offscreen) {
           throw new BrowserError('browser_error', 'This host does not support browser panes.')
         }
         return this.createOffscreenTab(offscreen, params, caller, url, worktreeId, focus)
       }
       // A desktop on "Server (streamed)" declines when asked, so agent tabs keep streaming from here.
-      if (opensOnPairedDesktop(this.host, params, caller, offscreen !== null)) {
+      // Shared workspaces and multi-desktop hosts stay on the server browser so every member sees them.
+      if (
+        opensOnPairedDesktop(this.host, params, caller, Boolean(offscreen)) &&
+        !(offscreen && (await hasSharedBrowserAudience(this.host, () => worktree, signal)))
+      ) {
         return createBrowserPageOnPairedHost(
           this.host,
           params,
-          params.profileId ?? browserSessionRegistry.getDefaultProfile().id,
+          params.profileId ?? browserSessionRegistry.getDefaultNewTabProfile().id,
           offscreen ? createOffscreen : undefined,
-          caller?.signal
+          signal
         )
       }
       return createOffscreen()
     }
+    const { browserTabId, targetGroupId, afterTabId } = params
+    // Normalize explicit 'default' to null so desktop stores sessionProfileId: null (matching link reuse & migration invariants).
+    const rendererProfileId = params.profileId === 'default' ? null : params.profileId
     const { browserPageId } = await createBrowserTabInRenderer(
       this.host,
       redactKagiSessionToken(url),
       worktreeId,
-      params.profileId,
-      params.profileId ? sessionPartition : undefined,
+      rendererProfileId,
+      rendererProfileId ? sessionPartition : undefined,
       focus.focusesHost,
       params.page,
       undefined,
       params.split ? { direction: params.split, fromTabId: params.splitFromTabId } : undefined,
       undefined,
-      // Switch point: a window's page joins, or follows, the tab a paired desktop named.
-      ORCA_LAYOUT_OWNER_IS_MAIN
-        ? { browserTabId: params.browserTabId, afterTabId: params.afterTabId }
-        : undefined
+      // A window's page joins, or follows, the tab or group a paired desktop named.
+      { browserTabId, targetGroupId, afterTabId, hostId: worktree?.hostId, signal }
     )
 
     // Wait for operability, but retain the created id if mounting times out.
@@ -232,16 +243,19 @@ export class RuntimeBrowserTabCreation {
     worktreeId: string | undefined,
     focus: BrowserTabCreateFocusResolution
   ): Promise<{ browserPageId: string }> {
-    const startPage = (browserPageId?: string) =>
+    const resolvedId = params.profileId ?? browserSessionRegistry.getDefaultNewTabProfile().id
+    const persistedId = resolvedId === 'default' ? undefined : resolvedId
+    const startPage = (browserPageId?: string, profileId = params.profileId ?? persistedId) =>
       offscreen.createTab({
         url,
         worktreeId,
-        profileId: params.profileId,
-        ...(browserPageId ? { browserPageId } : {})
+        profileId,
+        ...(browserPageId ? { browserPageId } : {}),
+        ...(caller?.httpReferrer ? { httpReferrer: caller.httpReferrer } : {})
       })
     const serveTabs = this.host.serveBrowserTabs
-    // Switch point: main writes the tab under the page's id before the page starts.
-    if (ORCA_LAYOUT_OWNER_IS_MAIN && worktreeId && serveTabs) {
+    let browserPageId: string
+    if (worktreeId && serveTabs) {
       const pageId = params.page ?? randomUUID()
       const created = await serveTabs.openThenStart(
         {
@@ -249,36 +263,17 @@ export class RuntimeBrowserTabCreation {
           pageId,
           url,
           title: '',
-          ...(params.profileId ? { profileId: params.profileId } : {}),
+          ...(persistedId ? { profileId: persistedId } : {}),
           ...(params.targetGroupId ? { groupId: params.targetGroupId } : {}),
           ...(params.afterTabId ? { afterTabId: params.afterTabId } : {}),
           ...(params.browserTabId ? { browserTabId: params.browserTabId } : {})
         },
-        () => startPage(pageId)
+        () => startPage(pageId, resolvedId)
       )
-      return this.publishOffscreenTab(created.browserPageId, params, caller, worktreeId, focus)
+      browserPageId = created.browserPageId
+    } else {
+      browserPageId = (await startPage(params.page)).browserPageId
     }
-    const created = await startPage(params.page)
-    if (worktreeId) {
-      serveTabs?.opened({
-        worktreeId,
-        pageId: created.browserPageId,
-        url,
-        title: '',
-        ...(params.profileId ? { profileId: params.profileId } : {}),
-        ...(params.targetGroupId ? { groupId: params.targetGroupId } : {})
-      })
-    }
-    return this.publishOffscreenTab(created.browserPageId, params, caller, worktreeId, focus)
-  }
-
-  private async publishOffscreenTab(
-    browserPageId: string,
-    params: BrowserTabCreateRequest,
-    caller: BrowserTabCreateCaller | undefined,
-    worktreeId: string | undefined,
-    focus: BrowserTabCreateFocusResolution
-  ): Promise<{ browserPageId: string }> {
     await publishCreatedBrowserSessionTab(this.host, {
       placementKind: 'offscreen',
       browserPageId,
@@ -317,6 +312,12 @@ export class RuntimeBrowserTabCreation {
               { signal: options?.signal, ...(fromTabId ? { followsFromTabId: fromTabId } : {}) }
             )
         : undefined
-    return openBrowserUrlOnClient(this.host, params, options?.signal, serverPage)
+    return openBrowserUrlOnClient(
+      this.host,
+      params,
+      options?.signal,
+      serverPage,
+      browserSessionRegistry.getDefaultNewTabProfile().id
+    )
   }
 }

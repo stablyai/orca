@@ -1,13 +1,23 @@
+// ignoreBOM: a run can start with U+FEFF, which is part of the path, not a byte order mark.
+const utf8Decoder = new TextDecoder('utf-8', { ignoreBOM: true })
+
+function isOctal(char: string | undefined): boolean {
+  return char !== undefined && char >= '0' && char <= '7'
+}
+
 export function decodeGitCQuotedPath(value: string): string {
   if (value.length < 2 || value[0] !== '"' || value.at(-1) !== '"') {
     return value
   }
 
+  const closingQuote = value.length - 1
   let decoded = ''
-  for (let index = 1; index < value.length - 1; index += 1) {
-    const char = value[index]
-    if (char !== '\\') {
-      decoded += char
+  for (let index = 1; index < closingQuote; index += 1) {
+    if (value[index] !== '\\') {
+      const backslash = value.indexOf('\\', index)
+      const spanEnd = backslash === -1 ? closingQuote : backslash
+      decoded += value.slice(index, spanEnd)
+      index = spanEnd - 1
       continue
     }
 
@@ -40,29 +50,29 @@ export function decodeGitCQuotedPath(value: string): string {
         decoded += escaped
         break
       default:
-        if (/[0-7]/.test(escaped)) {
+        if (isOctal(escaped)) {
           const bytes: number[] = []
           let octalStart = index
-          while (octalStart < value.length - 1) {
-            let octal = value[octalStart]
+          while (octalStart < closingQuote) {
+            let octal = value.charCodeAt(octalStart) - 48
             let octalEnd = octalStart
             while (
-              octalEnd + 1 < value.length - 1 &&
-              octal.length < 3 &&
-              /[0-7]/.test(value[octalEnd + 1])
+              octalEnd + 1 < closingQuote &&
+              octalEnd - octalStart < 2 &&
+              isOctal(value[octalEnd + 1])
             ) {
               octalEnd += 1
-              octal += value[octalEnd]
+              octal = octal * 8 + value.charCodeAt(octalEnd) - 48
             }
-            bytes.push(Number.parseInt(octal, 8))
+            bytes.push(octal)
             index = octalEnd
-            if (value[index + 1] !== '\\' || !/[0-7]/.test(value[index + 2] ?? '')) {
+            if (value[index + 1] !== '\\' || !isOctal(value[index + 2])) {
               break
             }
             octalStart = index + 2
           }
           // Git octal-escapes adjacent UTF-8 bytes; per-byte character decoding corrupts localized lock reasons.
-          decoded += new TextDecoder('utf-8', { ignoreBOM: true }).decode(Uint8Array.from(bytes))
+          decoded += utf8Decoder.decode(Uint8Array.from(bytes))
         } else {
           decoded += escaped
         }

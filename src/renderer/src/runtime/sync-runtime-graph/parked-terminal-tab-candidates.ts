@@ -1,9 +1,12 @@
 import type { AppState } from '@/store/types'
+import { readRecordChanges } from '@/store/record-transitions/keyed-record-change-reads'
 import { ownWorkspaceEntries } from '@/lib/workspace/ownership/own-workspace-entries'
 import type { TerminalTab } from '../../../../shared/workspace-layout/terminal-tab-types'
 
+type UniqueTabEntry = { worktreeId: string; tab: TerminalTab }
+
 type UniqueTerminalTabIndex = {
-  byId: ReadonlyMap<string, { worktreeId: string; tab: TerminalTab }>
+  byId: ReadonlyMap<string, UniqueTabEntry>
   /** Each tab's position in workspace/tab inventory order. */
   order: ReadonlyMap<string, number>
 }
@@ -20,7 +23,7 @@ function uniqueTerminalTabIndex(
   if (cached) {
     return cached
   }
-  const byId = new Map<string, { worktreeId: string; tab: TerminalTab }>()
+  const byId = new Map<string, UniqueTabEntry>()
   const order = new Map<string, number>()
   const duplicates = new Set<string>()
   // A viewed person's tabs are theirs: never this window's parked candidates.
@@ -46,24 +49,19 @@ function uniqueTerminalTabIndex(
 /** Non-ambiguous terminal tabs by id so parked-PTY publication avoids scanning every workspace. */
 export function indexUniqueTerminalTabsById(
   tabsByWorktree: AppState['tabsByWorktree']
-): ReadonlyMap<string, { worktreeId: string; tab: TerminalTab }> {
+): ReadonlyMap<string, UniqueTabEntry> {
   return uniqueTerminalTabIndex(tabsByWorktree).byId
 }
 
 type PtyIdsByLeafId = NonNullable<
   NonNullable<AppState['terminalLayoutsByTabId'][string]>['ptyIdsByLeafId']
 >
-
-type TabPtyIdsEntry = {
-  ptyIdsByLeafId: PtyIdsByLeafId
-  ptyIds: readonly string[]
-}
-
+type TabPtyIdsEntry = { ptyIdsByLeafId: PtyIdsByLeafId; ptyIds: readonly string[] }
 type TerminalTabIdsByPtyIdIndex = {
   // Why: weak so a stale index never pins closed tabs' snapshots (and their scrollback).
   source: WeakRef<AppState['terminalLayoutsByTabId']>
   tabs: Map<string, TabPtyIdsEntry>
-  byPtyId: ReadonlyMap<string, readonly string[]>
+  byPtyId: Map<string, string[]>
 }
 
 let terminalTabIdsByPtyIdIndex: TerminalTabIdsByPtyIdIndex | null = null
@@ -78,17 +76,33 @@ function collectTabPtyIds(ptyIdsByLeafId: PtyIdsByLeafId): string[] {
   return ptyIds
 }
 
-// Why: both lists are deduped, so equal length + containment is set equality; leaf order
-// in a re-persisted snapshot can differ without changing PTY membership.
 function samePtyIds(a: readonly string[], b: readonly string[]): boolean {
   return a.length === b.length && a.every((ptyId) => b.includes(ptyId))
 }
 
-/**
- * True when every saved tab still maps to the same PTY set. Refreshes per-tab refs in place
- * even when it returns false, so callers must rebuild the whole index on false.
- * Reuse keeps the tab order of the record the index was built from.
- */
+function removeTabFromPty(byPtyId: Map<string, string[]>, ptyId: string, tabId: string): void {
+  const list = byPtyId.get(ptyId)
+  if (!list) {
+    return
+  }
+  const idx = list.indexOf(tabId)
+  if (idx !== -1) {
+    list.splice(idx, 1)
+  }
+  if (list.length === 0) {
+    byPtyId.delete(ptyId)
+  }
+}
+
+function addTabToPty(byPtyId: Map<string, string[]>, ptyId: string, tabId: string): void {
+  const existing = byPtyId.get(ptyId)
+  if (!existing) {
+    byPtyId.set(ptyId, [tabId])
+  } else {
+    existing.push(tabId)
+  }
+}
+
 function reuseTerminalTabIdsByPtyIdIndex(
   index: TerminalTabIdsByPtyIdIndex,
   terminalLayoutsByTabId: AppState['terminalLayoutsByTabId']
@@ -120,12 +134,57 @@ export function indexTerminalTabIdsByPtyId(
   terminalLayoutsByTabId: AppState['terminalLayoutsByTabId']
 ): ReadonlyMap<string, readonly string[]> {
   const index = terminalTabIdsByPtyIdIndex
-  if (index?.source.deref() === terminalLayoutsByTabId) {
+  const prevSource = index?.source.deref()
+  if (index && prevSource === terminalLayoutsByTabId) {
     return index.byPtyId
   }
-  // Why: focus/active-leaf and divider-ratio updates replace the layouts record (and each
-  // tab's snapshot) without touching PTY membership; reuse the index instead of rebuilding
-  // the reverse map across every saved layout on each graph sync.
+  if (index && prevSource) {
+    const changes = readRecordChanges(terminalLayoutsByTabId, prevSource)
+    if (changes?.kind === 'addressed') {
+      for (const tabId of changes.keys) {
+        const prior = index.tabs.get(tabId)
+        const nextMap = Object.hasOwn(terminalLayoutsByTabId, tabId)
+          ? terminalLayoutsByTabId[tabId]?.ptyIdsByLeafId
+          : undefined
+        if (!nextMap) {
+          if (prior) {
+            for (const ptyId of prior.ptyIds) {
+              removeTabFromPty(index.byPtyId, ptyId, tabId)
+            }
+            index.tabs.delete(tabId)
+          }
+          continue
+        }
+        if (prior && prior.ptyIdsByLeafId === nextMap) {
+          continue
+        }
+        const nextPtyIds = collectTabPtyIds(nextMap)
+        if (prior && samePtyIds(prior.ptyIds, nextPtyIds)) {
+          prior.ptyIdsByLeafId = nextMap
+          continue
+        }
+        if (prior) {
+          for (const ptyId of prior.ptyIds) {
+            if (!nextPtyIds.includes(ptyId)) {
+              removeTabFromPty(index.byPtyId, ptyId, tabId)
+            }
+          }
+          for (const ptyId of nextPtyIds) {
+            if (!prior.ptyIds.includes(ptyId)) {
+              addTabToPty(index.byPtyId, ptyId, tabId)
+            }
+          }
+        } else {
+          for (const ptyId of nextPtyIds) {
+            addTabToPty(index.byPtyId, ptyId, tabId)
+          }
+        }
+        index.tabs.set(tabId, { ptyIdsByLeafId: nextMap, ptyIds: nextPtyIds })
+      }
+      index.source = new WeakRef(terminalLayoutsByTabId)
+      return index.byPtyId
+    }
+  }
   if (index && reuseTerminalTabIdsByPtyIdIndex(index, terminalLayoutsByTabId)) {
     index.source = new WeakRef(terminalLayoutsByTabId)
     return index.byPtyId
@@ -140,12 +199,7 @@ export function indexTerminalTabIdsByPtyId(
     const ptyIds = collectTabPtyIds(ptyIdsByLeafId)
     tabs.set(tabId, { ptyIdsByLeafId, ptyIds })
     for (const ptyId of ptyIds) {
-      const existing = byPtyId.get(ptyId)
-      if (!existing) {
-        byPtyId.set(ptyId, [tabId])
-      } else {
-        existing.push(tabId)
-      }
+      addTabToPty(byPtyId, ptyId, tabId)
     }
   }
   terminalTabIdsByPtyIdIndex = { source: new WeakRef(terminalLayoutsByTabId), tabs, byPtyId }
@@ -158,11 +212,11 @@ export function collectLiveUnmountedTerminalTabs(
   parkedWatcherPtyIds: ReadonlySet<string>,
   eagerPtyIds: Iterable<string>,
   ambiguousTerminalTabIds: ReadonlySet<string>
-): { worktreeId: string; tab: TerminalTab }[] {
+): UniqueTabEntry[] {
   const tabIdsByPtyId = indexTerminalTabIdsByPtyId(state.terminalLayoutsByTabId)
   const { byId: uniqueTabsById, order } = uniqueTerminalTabIndex(state.tabsByWorktree)
   const seenTabIds = new Set<string>()
-  const matches: { worktreeId: string; tab: TerminalTab }[] = []
+  const matches: UniqueTabEntry[] = []
   const addForPtyId = (ptyId: string): void => {
     for (const tabId of tabIdsByPtyId.get(ptyId) ?? []) {
       if (seenTabIds.has(tabId) || ambiguousTerminalTabIds.has(tabId)) {

@@ -54,6 +54,12 @@ export function isTabCreateMenuQueryTooLarge(
 ): boolean {
   return isClipboardTextByteLengthOverLimit(query, maxBytes)
 }
+
+/** Drop `.exe` so the extension token does not match every shell option. */
+function windowsShellExecutableName(shell: BuiltInWindowsTerminalShell): string {
+  return shell.replace(/\.exe$/i, '')
+}
+
 function scoreMenuOption(query: string, option: TabCreateMenuOption): number {
   const normalizedQuery = normalizeMatchQuery(query)
   if (!normalizedQuery) {
@@ -97,7 +103,8 @@ export function buildTabCreateMenuOptions(
           t('auto.components.tab.bar.tab.create.menu.options.9630dd5494', 'shell'),
           t('auto.components.tab.bar.tab.create.menu.options.a094576900', 'new terminal'),
           entry.label,
-          label
+          label,
+          windowsShellExecutableName(entry.shell)
         ]
       })
     }
