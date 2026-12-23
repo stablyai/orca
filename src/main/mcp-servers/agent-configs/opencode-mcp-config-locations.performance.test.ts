@@ -16,8 +16,8 @@ vi.mock('node:fs/promises', async (importOriginal) => {
 
 // STA-33343 (#73886) added a second filesystem pass to every OpenCode launch and list.
 it.each([
-  { state: 'absent', fs: 17 },
-  { state: 'present', fs: 12 }
+  { state: 'absent', fs: 19 },
+  { state: 'present', fs: 14 }
 ])(
   'shares the OpenCode identity and publication probes for $state defaults',
   async ({ state, fs }) => {

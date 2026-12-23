@@ -85,7 +85,8 @@ export async function readAgentConfigText(
   path: string,
   { recoverHeld = true, directRead = false }: { recoverHeld?: boolean; directRead?: boolean } = {}
 ): Promise<string | null> {
-  const target = directRead ? path : await publishedPath(path)
+  // A leaf can become a link after discovery. Recovery must use the current publication target.
+  const target = directRead && !recoverHeld ? path : await publishedPath(path)
   return oneAtATime(target, async () => {
     for (let attempt = 0; ; attempt++) {
       try {
