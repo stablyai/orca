@@ -99,7 +99,9 @@ export async function getIssueDetailsViaGraphQL(
             createdAt: comment.createdAt ?? '',
             url: comment.url ?? '',
             isBot: comment.author?.__typename === 'Bot',
-            ...(comment.viewerDidAuthor === true ? { viewerDidAuthor: true } : {})
+            ...(comment.viewerDidAuthor === true ? { viewerDidAuthor: true } : {}),
+            // GitHub collapses a comment hidden as spam, off-topic or resolved; the activity list folds it.
+            ...(comment.isMinimized === true ? { isResolved: true } : {})
           }))
       )
     const { comments, add } = collectIssueComments(fresh)
