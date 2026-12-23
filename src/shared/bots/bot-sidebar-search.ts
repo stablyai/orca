@@ -21,6 +21,10 @@ const STARTS_UNSPACED = new RegExp(`^${UNSPACED}`, 'u')
 const WORD = new RegExp(String.raw`(?:(?!${UNSPACED})[\p{L}\p{N}])+`, 'gu')
 const WHITESPACE = /\s+/u
 
+export function startsUnspacedBotSearchWord(text: string): boolean {
+  return STARTS_UNSPACED.test(text)
+}
+
 function foldCluster(cluster: string): string {
   // Per code point, so no letter's case depends on its neighbours; final sigma folds as sigma.
   return cluster.normalize('NFD').replace(COMBINING_MARKS, '').toLowerCase().replace(/ς/g, 'σ')
@@ -94,7 +98,7 @@ export function matchIndexed(text: IndexedText, query: BotSearchQuery): BotSearc
   // Every word of the query starts a word of the text, in any order: "rev eng" finds "Eng - Reviewer".
   const ranges: BotSearchRange[] = []
   for (const token of query.tokens) {
-    const start = STARTS_UNSPACED.test(token)
+    const start = startsUnspacedBotSearchWord(token)
       ? text.folded.indexOf(token)
       : text.wordStarts.find((wordStart) => text.folded.startsWith(token, wordStart))
     if (start === undefined || start < 0) {
