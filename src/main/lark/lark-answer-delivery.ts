@@ -16,6 +16,7 @@ import type { LarkRestClient } from './lark-rest-client'
 type LarkAnswerOptions = {
   replyInThreadDisabled: Set<string>
   uuid?: string
+  handlesTextRefusal: boolean
   updateStatusCard?: (card: LarkCard2) => Promise<boolean>
   statusCardMessageId?: string
 }
@@ -66,18 +67,20 @@ async function sendAnswerText(
 
 /**
  * Delivers a final answer card (or >24KB summary + reply.md); throws on failure so the outbox retries.
- * Words Lark refuses go once more without inline code, then a line says so. Every id comes from
- * `options.uuid`, so a retry or a restart takes the same steps and posts nothing twice.
+ * Words Lark refuses go once more without inline code, then a line says so. A refused id is unused, so
+ * all forms share `options.uuid`: for the hour Lark remembers it, a retry or restart shows only one.
  */
 export async function deliverLarkAnswer(
   client: LarkRestClient,
   target: LarkDeliveryTarget,
   answer: LarkMentionText & { footerText?: string },
-  options: LarkAnswerOptions
+  answerOptions: Omit<LarkAnswerOptions, 'handlesTextRefusal'>
 ): Promise<string | undefined> {
-  const { replyInThreadDisabled } = options
-  const unlessRefused = <T>(sending: Promise<T>): Promise<T | undefined> =>
-    sending.catch((error: unknown) => {
+  const { replyInThreadDisabled, uuid } = answerOptions
+  const sending = { replyInThreadDisabled, uuid, handlesTextRefusal: true }
+  const options = { ...answerOptions, ...sending }
+  const unlessRefused = <T>(attempt: Promise<T>): Promise<T | undefined> =>
+    attempt.catch((error: unknown) => {
       if (!isLarkTextRefusal(error)) {
         throw error
       }
@@ -90,10 +93,7 @@ export async function deliverLarkAnswer(
   let sent = await unlessRefused(sendAnswerText(client, target, answer, options))
   const bare = sent ? null : await withoutInlineCode(answer)
   if (bare) {
-    const uuid = larkActionUuid(options.uuid, 'bare')
-    sent = await unlessRefused(
-      sendAnswerText(client, target, { ...answer, ...bare }, { ...options, uuid })
-    )
+    sent = await unlessRefused(sendAnswerText(client, target, { ...answer, ...bare }, options))
   }
   if (sent) {
     const { messageId, file } = sent
@@ -101,15 +101,12 @@ export async function deliverLarkAnswer(
       return messageId
     }
     const content = { file_key: file.key }
-    const fileOptions = { replyInThreadDisabled, uuid: file.uuid }
+    const fileOptions = { ...sending, uuid: file.uuid }
     if (await unlessRefused(deliverLarkMessage(client, target, 'file', content, fileOptions))) {
       return messageId
     }
   }
   const line = `${botLarkServiceName(client)} refused this answer. Read it in Orca.`
-  await deliverLarkCard(client, target, buildNoteCard(line), {
-    replyInThreadDisabled,
-    uuid: larkActionUuid(options.uuid, 'refused')
-  })
+  await deliverLarkCard(client, target, buildNoteCard(line), sending)
   return sent?.messageId
 }

@@ -11,6 +11,7 @@ import {
   type LarkCard2
 } from './lark-cards'
 import type { LarkTurnActivityState } from './lark-turn-progress'
+import { LARK_EMPTY_RESPONSE } from './lark-http-response'
 import { isLarkTransientError, LarkApiError } from './lark-http-transport'
 import { larkMentionNote } from './lark-mentions'
 import {
@@ -95,9 +96,15 @@ const chatKey = (appId: string, chatId: string): string => `${appId}:${chatId}`
 export const isLarkCardContentRefusal = (error: unknown): boolean =>
   error instanceof LarkApiError && error.code === 230099
 
-/** Lark's gateway refused the words themselves (such as `sleep 70` as inline code): an HTTP 403 without a Lark code. */
+const CONTENT_PATH = /^\/open-apis\/im\/v1\/(?:messages\/[^/]+\/reply|files)$/
+
+/** Lark's gateway refuses some words (such as `sleep 70` as inline code) with an empty 403; a proxy's has a page. */
 export const isLarkTextRefusal = (error: unknown): boolean =>
-  error instanceof LarkApiError && error.httpStatus === 403 && error.code === null
+  error instanceof LarkApiError &&
+  error.httpStatus === 403 &&
+  error.code === null &&
+  error.apiMessage === LARK_EMPTY_RESPONSE &&
+  CONTENT_PATH.test(error.path)
 
 const isReplyInThreadRejection = (error: unknown): boolean =>
   error instanceof LarkApiError &&
@@ -105,7 +112,6 @@ const isReplyInThreadRejection = (error: unknown): boolean =>
   error.httpStatus >= 400 &&
   error.httpStatus < 500 &&
   error.httpStatus !== 401 &&
-  !isLarkTextRefusal(error) &&
   !isLarkCardContentRefusal(error)
 
 /** Prefers reply_in_thread; turns threads off for the chat only once a plain reply to the same root succeeds. */
@@ -113,7 +119,8 @@ export async function replyPreferringThread<T>(
   reply: (inThread: boolean) => Promise<T>,
   replyInThreadDisabled: Set<string> | undefined,
   appId: string,
-  chatId: string
+  chatId: string,
+  handlesTextRefusal = false
 ): Promise<T> {
   const key = chatKey(appId, chatId)
   if (replyInThreadDisabled?.has(key)) {
@@ -122,7 +129,7 @@ export async function replyPreferringThread<T>(
   try {
     return await reply(true)
   } catch (error) {
-    if (!isReplyInThreadRejection(error)) {
+    if (!isReplyInThreadRejection(error) || (handlesTextRefusal && isLarkTextRefusal(error))) {
       throw error
     }
     // The 4xx may come from the root message itself (recalled, deleted), which fails a plain reply too.
@@ -143,7 +150,12 @@ export async function deliverLarkMessage(
   target: LarkDeliveryTarget,
   msgType: 'interactive' | 'file' | 'image' | 'text',
   content: Record<string, unknown>,
-  options: { replyInThreadDisabled?: Set<string>; uuid?: string } = {}
+  options: {
+    replyInThreadDisabled?: Set<string>
+    uuid?: string
+    /** The caller sends refused words another way, so no plain reply is tried with them. */
+    handlesTextRefusal?: boolean
+  } = {}
 ): Promise<{ messageId: string }> {
   const replyToMessageId = target.replyToMessageId
   if (!target.isGroup || !replyToMessageId) {
@@ -166,7 +178,8 @@ export async function deliverLarkMessage(
       }),
     options.replyInThreadDisabled,
     target.appId,
-    target.chatId
+    target.chatId,
+    options.handlesTextRefusal
   )
 }
 
@@ -215,6 +228,7 @@ export async function deliverLarkCard(
   options: {
     replyInThreadDisabled?: Set<string>
     uuid?: string
+    handlesTextRefusal?: boolean
     updateStatusCard?: (card: LarkCard2) => Promise<boolean>
     statusCardMessageId?: string
   } = {}
@@ -224,7 +238,8 @@ export async function deliverLarkCard(
   }
   const sent = await deliverLarkMessage(client, target, 'interactive', card, {
     replyInThreadDisabled: options.replyInThreadDisabled,
-    uuid: options.uuid
+    uuid: options.uuid,
+    handlesTextRefusal: options.handlesTextRefusal
   })
   return sent.messageId || undefined
 }

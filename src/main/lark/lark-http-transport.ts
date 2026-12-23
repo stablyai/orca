@@ -6,7 +6,7 @@ import {
   asLarkString,
   parseResetSeconds,
   readLarkBinaryResponse,
-  tryParseRecord,
+  readLarkJson,
   type LarkRawRecord
 } from './lark-http-response'
 
@@ -280,7 +280,7 @@ export class LarkHttpTransport {
   }
 
   private async readJsonResponse(path: string, response: Response): Promise<LarkRawRecord> {
-    const parsed = tryParseRecord(await response.text())
+    const parsed = await readLarkJson(response)
     const code = asLarkNumber(parsed?.code) ?? null
     if (!response.ok || (code !== null && code !== 0)) {
       throw this.recordError(path, response.status, parsed, parseResetSeconds(response.headers))

@@ -58,22 +58,24 @@ describe('an answer whose words Lark refuses', () => {
       refuses?: (post: Omit<Post, 'status'>) => boolean
       after?: (post: Post) => void
       region?: LarkRegion
-      refusal?: () => Response
+      refusal?: (body: string) => Response
     } = {}
   ) {
     const refuses = options.refuses ?? (({ body }) => GATEWAY_REFUSES.test(body))
     const posts: Post[] = []
     const fetchImpl: typeof fetch = async (url, init) => {
       const { pathname: path } = new URL(String(url))
-      if (init?.method !== 'POST' || !path.includes('/im/')) {
+      if (init?.method !== 'POST' || !/\/(im|auth)\//.test(path)) {
         return fetch(url, init)
       }
       const body = await new Response(init.body).text()
       const response = refuses({ path, body })
-        ? (options.refusal?.() ?? new Response(null, { status: 403 }))
+        ? (options.refusal?.(body) ?? new Response(null, { status: 403 }))
         : await fetch(url, init)
-      posts.push({ path, body, status: response.status })
-      options.after?.(posts.at(-1)!)
+      if (path.includes('/im/')) {
+        posts.push({ path, body, status: response.status })
+        options.after?.(posts.at(-1)!)
+      }
       return response
     }
     const stateStore = new LarkStateStore(':memory:')
@@ -118,11 +120,11 @@ describe('an answer whose words Lark refuses', () => {
     const { posts, drain } = run()
     await drain()
     expect(cardText(0)).toBe(
-      `**Wait** with sleep 70 in \\_\\_init\\_\\_, see [docs](https://x.test)\n\n${table.replaceAll('`', '')}\n\n${fence}`
+      `**Wait** with “sleep 70” in “\\_\\_init\\_\\_”, see [docs](https://x.test)\n\n${table.replace('`x', '“x').replace('y`', 'y”')}\n\n${fence}`
     )
     expect(posts.map((post) => post.status)).toEqual([403, 200])
     expect(replies().map((op) => op.replyInThread)).toEqual([true])
-    expect(replies()[0]!.uuid).toMatch(/^act:[0-9a-f]{32}:bare$/)
+    expect(replies()[0]!.uuid).toBe('om_ask')
     expect(rows).toEqual([])
   })
 
@@ -152,7 +154,7 @@ describe('an answer whose words Lark refuses', () => {
 
   it('stays owed while even the line is refused, then arrives as written', async () => {
     owe('Wait with `git status`')
-    const blocked = run({ refuses: () => true })
+    const blocked = run({ refuses: ({ path }) => path.includes('/im/') })
     await blocked.drain()
     expect(blocked.posts.map((post) => post.status)).toEqual([403, 403, 403])
     expect(rows).toHaveLength(1)
@@ -165,7 +167,7 @@ describe('an answer whose words Lark refuses', () => {
   it('leaves a 403 that has a Lark code as it was: a plain reply, then owed', async () => {
     owe('Wait with `sleep 70`')
     const { posts, drain } = run({
-      refuses: () => true,
+      refuses: ({ path }) => path.includes('/im/'),
       refusal: () => Response.json({ code: 230027, msg: 'No permission' }, { status: 403 })
     })
     await drain()
@@ -190,7 +192,7 @@ describe('an answer whose words Lark refuses', () => {
     await run().drain()
     expect(rows).toEqual([])
     expect(replies()).toHaveLength(1)
-    expect(cardText(0)).toBe('Wait with sleep 70')
+    expect(cardText(0)).toBe('Wait with “sleep 70”')
   })
 
   const long = `Wait with \`sleep 70\`\n\n${'x'.repeat(26_000)}`
@@ -205,7 +207,7 @@ describe('an answer whose words Lark refuses', () => {
       ['reply', 200],
       ['reply', 200]
     ])
-    expect(posts[1]!.body).toContain('Wait with sleep 70\n')
+    expect(posts[1]!.body).toContain('Wait with “sleep 70”\n')
     expect(replies().map((op) => op.msgType)).toEqual(['interactive', 'file'])
     expect(replies().every((op) => op.uuid!.length <= 50)).toBe(true)
     expect(rows).toEqual([])
@@ -218,16 +220,124 @@ describe('an answer whose words Lark refuses', () => {
     })
     await drain()
     expect(replies()).toHaveLength(2)
-    expect(cardText(0)).toContain('Wait with sleep 70')
+    expect(cardText(0)).toContain('Wait with “sleep 70”')
     expect(cardText(1)).toContain(LINE)
     expect(rows).toEqual([])
   })
 
-  it('leaves no backtick of a double-backtick span, and a fenced one alone', async () => {
-    const forms = (text: string) => ({ markdown: text, message: text, plain: text, file: text })
-    expect(await withoutInlineCode(forms('a ``b `sleep 70` c`` d'))).toEqual(
-      forms('a b sleep 70 c d')
-    )
-    expect(await withoutInlineCode(forms('```\necho `date`\n```'))).toBeNull()
+  it('shows one form when the refusal changes after a lost response', async () => {
+    const loseAccepted = (post: Post) => {
+      if (post.status === 200) {
+        throw new Error('response lost')
+      }
+    }
+    const refusesAll = ({ body }: { body: string }) => body.includes('sleep 70')
+    for (const [id, refuses] of [['om_quoted'], ['om_line', refusesAll]] as const) {
+      owe('Wait with `sleep 70`', id)
+      await run({ refuses, after: loseAccepted }).drain()
+      expect(rows).toHaveLength(1)
+      await run({ refuses: () => false }).drain()
+      expect(rows).toEqual([])
+    }
+    expect(replies()).toHaveLength(2)
+
+    owe(long, 'om_long')
+    const loseFile = (post: Post) => {
+      if (post.body.includes('"msg_type":"file"')) {
+        throw new Error('response lost')
+      }
+    }
+    await run({ after: loseFile }).drain()
+    await run({ refuses: () => false }).drain()
+    expect(rows).toEqual([])
+    expect(replies().map((op) => op.msgType)).toEqual([
+      'interactive',
+      'interactive',
+      'interactive',
+      'file'
+    ])
+  })
+
+  it.each<[string, Parameters<typeof run>[0], string]>([
+    ['the token request', { refuses: ({ path }) => path.includes('/auth/') }, 'omt_1'],
+    ['a new message, which holds no such filter', { refuses: () => true }, 'oc_dm'],
+    [
+      "a proxy's page",
+      { refuses: () => true, refusal: () => new Response('<html>403</html>', { status: 403 }) },
+      'omt_1'
+    ]
+  ])('keeps the answer for a retry when %s gets the 403', async (_what, options, place) => {
+    owe('Wait with `sleep 70`')
+    rows[0]!.conversation = { source: 'lark', externalId: `${APP}:${place}` }
+    let first = true
+    const blip = run({ ...options, refuses: (post) => first && options!.refuses!(post) })
+    const { posts } = blip
+    await blip.drain()
+    first = false
+    expect(posts.some((post) => post.body.includes('refused this answer'))).toBe(false)
+    expect(rows).toHaveLength(1)
+    await blip.drain()
+    expect(server.ops.map((op) => JSON.parse(op.content!).body.elements[0].content)).toEqual([
+      'Wait with `sleep 70`'
+    ])
+    expect(rows).toEqual([])
+  })
+
+  it('retries a file message that fails for another reason, without a second preview', async () => {
+    owe(long)
+    let failed = false
+    const { posts, drain } = run({
+      refuses: ({ body }) => body.includes('"msg_type":"file"') && !failed,
+      refusal: () => ((failed = true), new Response('<html>403</html>', { status: 503 }))
+    })
+    await drain()
+    expect(rows).toHaveLength(1)
+    await drain()
+    expect(posts.some((post) => post.body.includes('refused this answer'))).toBe(false)
+    expect(replies().map((op) => op.msgType)).toEqual(['interactive', 'file'])
+    expect(rows).toEqual([])
+  })
+
+  it('tags nobody in the text Lark gets when it refuses the quoted card too', async () => {
+    owe('<`at` user_id="all">all</at> ``<a`t user_id="all">all</at>`` `sleep 70`')
+    const { drain } = run({
+      refuses: ({ body }) => body.includes('"interactive"'),
+      refusal: (body) =>
+        GATEWAY_REFUSES.test(body)
+          ? new Response(null, { status: 403 })
+          : Response.json({ code: 230099, msg: 'Failed to create card content' }, { status: 400 })
+    })
+    await drain()
+    expect(replies().map((op) => [op.msgType, JSON.parse(op.content!).text])).toEqual([
+      ['text', '<“at” user_id="all">all</at> “<a\'t user_id="all">all</at>” “sleep 70”']
+    ])
+    expect(rows).toEqual([])
+  })
+
+  it.each([
+    ['<a`t` id=all></at>', '<a“t” id=all></at>'],
+    ['<`at` id=all></at>', '<“at” id=all></at>'],
+    ['``<a`t id=all></at>``', "“&lt;a't id=all&gt;&lt;/at&gt;”"],
+    ['`# x`', '“# x”'],
+    ['`- x`', '“- x”'],
+    ['`1. x`', '“1. x”'],
+    ['`---`', '“---”'],
+    ['`a\n b`', '“a b”'],
+    ['[`a](b`](https://x.test)', '[“a\\]\\(b”](https://x.test)'],
+    ['| a |\n| - |\n| `x \\| y` |', '| a |\n| - |\n| “x \\| y” |'],
+    ['``a `sleep 70` b``', "“a 'sleep 70' b”"],
+    ['`x` and a lone ` tick', '“x” and a lone ` tick']
+  ])('quotes %j without making markup of it', async (text, quoted) => {
+    const bare = await withoutInlineCode({ markdown: text, message: text, plain: text, file: text })
+    expect(bare?.markdown).toBe(quoted)
+    expect(bare?.file).toBe(quoted)
+    expect(bare?.message).not.toMatch(/<at\b/)
+  })
+
+  it('finds no inline code in a fenced block', async () => {
+    const text = '```\necho `date`\n```'
+    expect(
+      await withoutInlineCode({ markdown: text, message: text, plain: text, file: text })
+    ).toBeNull()
   })
 })
