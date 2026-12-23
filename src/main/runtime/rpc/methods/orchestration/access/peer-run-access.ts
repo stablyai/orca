@@ -168,6 +168,24 @@ export function refusePeerAddressClaim(declared: string | undefined): void {
   }
 }
 
+/** A paired Orca's former worker may since have taken up local work; only its Run/Dispatch mailboxes remain reachable. */
+export function assertPeerRecipientInRun(
+  caller: RpcContext['orchestrationCaller'],
+  subject: string,
+  recipient: { to: string; runId: string | undefined }
+): void {
+  if (
+    caller?.kind === 'peer' &&
+    (recipient.runId !== caller.peerRun.run_id || !/^(run|dispatch):/.test(recipient.to))
+  ) {
+    throw new OrchestrationError(
+      'forbidden',
+      `${subject} now works outside the Run ${caller.peerRun.home_label} coordinates here. No effects were applied.`,
+      NO_EFFECTS
+    )
+  }
+}
+
 /** Pairing is one-way: work running in a paired Orca's Run, its helpers' included, never calls on
  *  to another server, and neither does that Orca through this one. */
 export function refuseServerCallFromPeerRun(

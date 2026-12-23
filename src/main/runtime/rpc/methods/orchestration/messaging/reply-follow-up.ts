@@ -13,6 +13,7 @@ import {
   type ReportFollowUpAction
 } from '../../../../../../shared/orchestration/mailbox/orchestration-report-follow-up'
 import type { OrchestrationSessionCaller } from '../../../../orchestration/addressing/orchestration-caller-identity'
+import type { OrchestrationCompatibilityEvidence } from '../../../../../../shared/orchestration/orchestration-compatibility-evidence'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import { botOfSession } from '../../../../../bots/bot-session-tabs'
 import { orchestrationCallerIdentity } from '../runs/run-scope'
@@ -125,6 +126,8 @@ export function resolveCheckedReplyRecipient(
   replying: {
     from: string | undefined
     caller: OrchestrationSessionCaller | undefined
+    callerEvidence?: OrchestrationCompatibilityEvidence
+    explicitRunId?: string
     terminalRecipient: TerminalAgentRecipient
   }
 ): ReturnType<typeof resolveReplyRecipient> {
@@ -143,11 +146,31 @@ export function resolveCheckedReplyRecipient(
       followUp
     })
   }
+  const verifiedCaller =
+    !replying.from && !replying.caller && replying.callerEvidence
+      ? runtime.verifyOrchestrationCompatibilityCaller(replying.callerEvidence)
+      : null
+  const coordinatorIdentity =
+    replying.from || replying.caller
+      ? identity
+      : verifiedCaller
+        ? orchestrationCallerIdentity(runtime, {
+            handle: verifiedCaller.terminalHandle,
+            session: undefined,
+            paneKey: verifiedCaller.paneKey
+          })
+        : orchestrationCallerIdentity(runtime, {
+            handle: original.to_handle,
+            session: undefined,
+            paneKey: runtime.getTerminalPaneKey(original.to_handle)
+          })
   return resolveReplyRecipient({
     runtime,
     db,
     originalFrom: original.from_handle,
     originalRunId: original.run_id,
+    senderCoordinates: (runId) => db.getCoordinatedRun(coordinatorIdentity, runId) !== undefined,
+    explicitRunId: replying.explicitRunId,
     terminalRecipient: replying.terminalRecipient
   })
 }
