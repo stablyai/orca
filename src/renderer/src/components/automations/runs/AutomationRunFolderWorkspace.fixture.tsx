@@ -59,6 +59,7 @@ function FolderWorkspaceRunFixture(): React.JSX.Element {
         workspaceRemoved
       })}
       workspaceActionLabel={actionLabel}
+      linkTarget={null}
       canRerun={false}
       isRerunPending={false}
       onRerun={noop}

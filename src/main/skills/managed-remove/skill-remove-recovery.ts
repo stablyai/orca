@@ -1,5 +1,6 @@
-import { lstat, readlink, rm } from 'node:fs/promises'
-import { basename, dirname, join, resolve } from 'node:path'
+import { lstat, rm } from 'node:fs/promises'
+import { basename, dirname, join } from 'node:path'
+import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
 import {
   nativeSkillPathSemantics,
   normalizedSkillPath,
@@ -9,6 +10,7 @@ import { readNodeFileWithinLimit } from '../../../shared/file-content/node-bound
 import type { SkillPlacementResult } from '../../../shared/skills/installation/skill-install-contract'
 import type { SkillInstallFilesystem } from '../filesystem/skill-install-filesystem'
 import { nativeSkillInstallFilesystem } from '../filesystem/skill-install-filesystem'
+import { linkNamesPath } from '../provider-placement/skill-removable-placement'
 import {
   skillInstallStateKey,
   writeSkillInstallReceipt,
@@ -126,12 +128,7 @@ async function movedBackupMatches(
     if (filesystem.aliasTargets) {
       return filesystem.aliasTargets(move.expectedAliasTarget, move.backupPath)
     }
-    const target = await readlink(move.backupPath).catch(() => null)
-    return Boolean(
-      target &&
-      normalizedPath(resolve(dirname(move.backupPath), target)) ===
-        normalizedPath(move.expectedAliasTarget)
-    )
+    return linkNamesPath(move.backupPath, move.expectedAliasTarget)
   }
   if (!move.expectedDigest) {
     return false
@@ -171,6 +168,20 @@ export async function skillRemovalPathExists(path: string): Promise<boolean> {
   return Boolean(await lstat(path).catch(() => null))
 }
 
+async function backupAlreadyRemoved(
+  path: string,
+  receipt: SkillInstallReceiptV1,
+  filesystem: SkillInstallFilesystem
+): Promise<boolean> {
+  const missing = await lstat(path).then(() => false, isDefinitiveAbsence)
+  if (!missing || !receipt.wslDistro) {
+    return missing
+  }
+  // A disconnected WSL share can look empty to the host.
+  const inspections = await filesystem.inspectPaths?.([path])
+  return inspections?.get(path)?.kind === 'missing'
+}
+
 export async function recoverSkillRemovalTransaction(
   stateDirectory: string,
   canonicalPath: string,
@@ -182,10 +193,11 @@ export async function recoverSkillRemovalTransaction(
   }
   if (journal.phase === 'receipt-removed') {
     for (const move of journal.moves.slice(0, journal.movedCount)) {
-      if (!(await movedBackupMatches(move, journal.receipt, filesystem))) {
+      if (await movedBackupMatches(move, journal.receipt, filesystem)) {
+        await filesystem.remove(move.backupPath)
+      } else if (!(await backupAlreadyRemoved(move.backupPath, journal.receipt, filesystem))) {
         throw new Error('skill-removal-recovery-conflict')
       }
-      await filesystem.remove(move.backupPath)
     }
     await rm(skillRemovalJournalPath(stateDirectory, canonicalPath), { force: true })
     return
