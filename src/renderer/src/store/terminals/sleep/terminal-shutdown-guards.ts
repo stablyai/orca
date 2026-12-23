@@ -1,4 +1,4 @@
-import { trackTabOwner } from '../ownership/terminal-tab-bucket-index'
+import { trackTabOwner } from '../../record-transitions/keyed-tab-row-diff'
 import {
   getFirstTerminalTab,
   terminalTabHasOwnerOutside
@@ -44,6 +44,15 @@ export type TerminalShutdownGuardController = {
   wasPartialRendererStopSettled: () => boolean
 }
 
+function sameBinding(before: TerminalTab, after: TerminalTab): boolean {
+  return (
+    before.ptyId === after.ptyId &&
+    before.generation === after.generation &&
+    before.createdAt === after.createdAt &&
+    before.worktreeId === after.worktreeId
+  )
+}
+
 export function createTerminalShutdownGuardController({
   worktreeId,
   exitGuardPtyIds,
@@ -68,7 +77,7 @@ export function createTerminalShutdownGuardController({
 }): TerminalShutdownGuardController {
   let handlerSnapshots: PtyDataHandlerShutdownSnapshot[] = []
   let partialRendererStopSettled = false
-  const owners = preserveWorkspace ? tabs.map(trackTabOwner) : undefined
+  const owners = preserveWorkspace ? tabs.map((tab) => trackTabOwner(tab, sameBinding)) : undefined
   const notices =
     preserveWorkspace || exitGuardPtyIds.some(get().isPtyShutdownPending)
       ? new Map(exitGuardPtyIds.map((id) => [id, getTerminalNoticeLifetime(id)]))

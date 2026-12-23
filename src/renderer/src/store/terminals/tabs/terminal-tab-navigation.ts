@@ -1,4 +1,4 @@
-import { carryTabOwner } from '../ownership/terminal-tab-bucket-index'
+import { carryTabOwner } from '../../record-transitions/keyed-tab-row-diff'
 import { resolveActiveTabOwnerWorktreeId } from '../ownership/active-tab-owner-worktree'
 import {
   clearCreatedTabSelectionsForWorktree,

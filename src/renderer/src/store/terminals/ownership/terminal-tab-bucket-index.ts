@@ -1,4 +1,3 @@
-import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
 import { isIndexKey } from '@/store/record-transitions/keyed-record-index-keys'
 
 export type TerminalTabOwnerBuckets<T extends { id: string } = { id: string }> = Readonly<
@@ -51,21 +50,4 @@ export function compareTerminalTabBucketOrder(
     return numericA && numericB ? Number(a) - Number(b) : numericA ? -1 : 1
   }
   return bucketOrder.get(a)! - bucketOrder.get(b)!
-}
-
-// Edits and split retirement preserve the captured tab. A new binding starts a new owner.
-const guardedOwners = new WeakMap<TerminalTab, object>()
-
-export function trackTabOwner(tab: TerminalTab): (current: TerminalTab) => boolean {
-  const owner = guardedOwners.get(tab) ?? {}
-  guardedOwners.set(tab, owner)
-  return (current) => guardedOwners.get(current) === owner
-}
-
-export function carryTabOwner(tab: TerminalTab, next: TerminalTab): TerminalTab {
-  const owner = guardedOwners.get(tab)
-  if (owner) {
-    guardedOwners.set(next, owner)
-  }
-  return next
 }

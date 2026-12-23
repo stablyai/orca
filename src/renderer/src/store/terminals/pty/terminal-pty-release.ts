@@ -1,4 +1,4 @@
-import { carryTabOwner } from '../ownership/terminal-tab-bucket-index'
+import { carryTabOwner } from '../../record-transitions/keyed-tab-row-diff'
 import {
   replaceTabBuckets,
   replaceRecordEntries
@@ -70,6 +70,7 @@ export function createTerminalPtyReleaseActions(
               ptyId: nextTabPtyId
             }
             if (preserveSharedPtyState) {
+              // Another guarded split may settle after this one retires the primary PTY.
               carryTabOwner(tab, nextTabs[index])
             }
             nextTabsByWorktree = replaceTabBuckets(s.tabsByWorktree, [[wId, nextTabs]])

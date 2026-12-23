@@ -1,4 +1,3 @@
-import { carryTabOwner } from '../../ownership/terminal-tab-bucket-index'
 import {
   replaceTabBuckets,
   replaceRecordEntries
@@ -102,9 +101,7 @@ export function createTerminalTabPresentationActions(
         if (!current || sameAiVaultSessionTitle(current.aiVaultTitle, aiVaultTitle)) {
           return s
         }
-        const ownerTabs = tabs.map((tab) =>
-          tab.id === tabId ? carryTabOwner(tab, { ...tab, aiVaultTitle }) : tab
-        )
+        const ownerTabs = tabs.map((tab) => (tab.id === tabId ? { ...tab, aiVaultTitle } : tab))
         const nextTabsByWorktree = replaceTabBuckets(s.tabsByWorktree, [
           [ownerWorktreeId, ownerTabs]
         ])
@@ -179,7 +176,7 @@ export function createTerminalTabPresentationActions(
         const { launchAgent: _launchAgent, ...tabWithoutLaunchAgent } = currentTab
         void _launchAgent
         const nextTabs = [...tabs]
-        nextTabs[tabIndex] = carryTabOwner(currentTab, tabWithoutLaunchAgent)
+        nextTabs[tabIndex] = tabWithoutLaunchAgent
         scheduleRuntimeGraphSync()
         return {
           tabsByWorktree: replaceTabBuckets(s.tabsByWorktree, [[ownerWorktreeId, nextTabs]])

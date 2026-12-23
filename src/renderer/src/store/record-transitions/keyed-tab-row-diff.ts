@@ -1,12 +1,29 @@
 type KeyedSnapshot = Readonly<Record<string, unknown>>
 type Keyed = KeyedSnapshot | ReadonlyMap<string, unknown>
 type Row = { id: string }
+type TabOwner = { continues(before: Row, after: Row): boolean }
 export type TabRowChange<T extends Row> = {
   before: T | undefined
   after: T | undefined
 }
 export type TabRowChanges<T extends Row> = ReadonlyMap<string, ReadonlyMap<string, TabRowChange<T>>>
 const rowsBySnapshot = new WeakMap<Keyed, TabRowChanges<Row> | 'unknown'>()
+// Follow a guarded row through edits only. Snapshots and delete/recreate start a new owner.
+const guardedOwners = new WeakMap<Row, TabOwner>()
+
+export function trackTabOwner<T extends Row>(tab: T, continues: (before: T, after: T) => boolean) {
+  const owner = guardedOwners.get(tab) ?? { continues }
+  guardedOwners.set(tab, owner)
+  return (current: T) => guardedOwners.get(current) === owner
+}
+
+export function carryTabOwner<T extends Row>(tab: T, next: T): T {
+  const owner = guardedOwners.get(tab)
+  if (owner) {
+    guardedOwners.set(next, owner)
+  }
+  return next
+}
 
 function rows(record: KeyedSnapshot, key: string): readonly Row[] | undefined {
   const value = Object.hasOwn(record, key) ? record[key] : undefined
@@ -30,7 +47,8 @@ export function recordTabRowChanges(
     const before = new Map((previousRows ?? []).map((tab, index) => [tab.id, index]))
     const changes = new Map<string, TabRowChange<Row>>()
     let lastPosition = -1
-    for (const tab of nextRows ?? []) {
+    for (let index = 0; nextRows && index < nextRows.length; index++) {
+      const tab = nextRows[index]
       const position = before.get(tab.id)
       const previousTab = position === undefined ? undefined : previousRows?.[position]
       if (position !== undefined) {
@@ -38,6 +56,11 @@ export function recordTabRowChanges(
         lastPosition = position
       }
       if (previousTab !== tab) {
+        const prior = previousRows?.[index]
+        const owner = prior && guardedOwners.get(prior)
+        if (prior?.id === tab.id && owner?.continues(prior, tab) && !guardedOwners.has(tab)) {
+          guardedOwners.set(tab, owner)
+        }
         tabIds.add(tab.id)
         changes.set(tab.id, { before: previousTab, after: tab })
       }
