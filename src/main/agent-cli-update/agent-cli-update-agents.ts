@@ -147,13 +147,11 @@ function isUvToolInstall(
   realPath: string,
   env?: Readonly<Record<string, string>>
 ): boolean {
-  if (realPath.replaceAll('\\', '/').includes(`/uv/tools/${pkg}/`)) {
-    return true
-  }
   const toolDir = env?.UV_TOOL_DIR?.trim()
-  return Boolean(
-    toolDir && isAbsolute(toolDir) && isPathInsideOrEqual(join(toolDir, pkg), realPath)
-  )
+  if (toolDir) {
+    return isAbsolute(toolDir) && isPathInsideOrEqual(join(toolDir, pkg), realPath)
+  }
+  return realPath.replaceAll('\\', '/').includes(`/uv/tools/${pkg}/`)
 }
 
 // `vibe update` asks before installing and needs a terminal, so Orca runs the uv command it would.

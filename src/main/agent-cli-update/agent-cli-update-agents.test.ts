@@ -234,6 +234,7 @@ describe('mistral vibe update plan', () => {
 
   it.each([
     ['darwin', uvInstall, undefined, uvUpgrade],
+    ['darwin', uvInstall, { UV_TOOL_DIR: '/opt/tools' }, manual],
     ['darwin', customUvInstall, { UV_TOOL_DIR: '/opt/tools' }, uvUpgrade],
     ['darwin', '/opt/tools/mistral-vibe-other/bin/vibe', { UV_TOOL_DIR: '/opt/tools' }, manual],
     ['darwin', '/opt/homebrew/Cellar/mistral-vibe/3.2.3/bin/vibe', undefined, manual],
