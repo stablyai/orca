@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { threadDiffLines } from '../../../../shared/github/comments/pr-comment-diff-hunk'
+import {
+  groupPRComments,
+  isResolvedPRCommentGroup
+} from '../../../../shared/source-control/review-comments/pr-comment-groups'
 import { getPRInlineCommentPlacement } from '../../../../shared/github/comments/pr-inline-comment-placement'
 import { mapReviewCommentResponse } from '../map/review-comment-response'
 import { mapPRConversationSources, type PRReviewThread } from './pr-conversation-response'
@@ -119,4 +123,22 @@ it('gives a comment on the whole file, and a reply to it, no line', async () => 
     root.line
   )
   expect(reply.line).toBeUndefined()
+})
+
+it('treats a review hidden on GitHub as resolved', async () => {
+  const review = (databaseId: number, isMinimized: boolean) => ({
+    id: `review-${databaseId}`,
+    databaseId,
+    isMinimized,
+    author: { __typename: 'Bot', login: 'review-bot', avatarUrl: '' },
+    body: 'Found 2 potential issues.',
+    createdAt: '2026-12-01T10:00:00Z',
+    url: `https://github.com/o/r/pull/1#pullrequestreview-${databaseId}`
+  })
+  const { reviewSummaries = [] } = await mapPRConversationSources({
+    reviews: { nodes: [review(1, true), review(2, false)] }
+  })
+
+  expect(reviewSummaries.map((comment) => comment.isResolved)).toEqual([true, undefined])
+  expect(groupPRComments(reviewSummaries).map(isResolvedPRCommentGroup)).toEqual([true, false])
 })

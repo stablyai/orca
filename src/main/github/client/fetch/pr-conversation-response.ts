@@ -23,6 +23,7 @@ const commentSchema = lazyZodSchema(() =>
     submittedAt: z.string().nullish(),
     url: z.string(),
     viewerDidAuthor: z.boolean().nullish().catch(undefined),
+    isMinimized: z.boolean().nullish().catch(undefined),
     reactionGroups: z
       .array(
         z.object({
@@ -113,6 +114,8 @@ async function mapGraphQLComment(
     url: comment.url,
     isBot: comment.author?.__typename === 'Bot',
     ...(comment.viewerDidAuthor === true ? { viewerDidAuthor: true } : {}),
+    // GitHub collapses a hidden comment, such as a bot review replaced by a newer one.
+    ...(comment.isMinimized === true ? { isResolved: true } : {}),
     reactionSubjectId: comment.id,
     reactions: mapGraphQLReactionGroups(comment.reactionGroups)
   }

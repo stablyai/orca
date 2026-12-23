@@ -32,7 +32,7 @@ export type PRComment = {
   path?: string
   /** Inline review thread’s GraphQL ID, used to resolve/unresolve it; absent for conversation comments. */
   threadId?: string
-  /** Whether the review thread has been resolved. Only meaningful when threadId is set. */
+  /** Whether the review thread is resolved or, without a threadId, the comment is hidden on GitHub. */
   isResolved?: boolean
   /** True when later pushes left the thread behind, so `line` may not match the current code. */
   isOutdated?: boolean
