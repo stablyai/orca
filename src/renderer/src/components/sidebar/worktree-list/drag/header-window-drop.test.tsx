@@ -209,7 +209,8 @@ async function dragFirstHeader(of: 'groups' | 'hosts', x: number) {
   return onReorder.mock.calls.length
 }
 
-it('scrolls the list at its edge only while the pointer is inside the window', async () => {
+/** A list scrolled halfway; `scrolledAt` holds the pointer at a point and returns how far the list went. */
+function renderScrolledList() {
   const frames: ((time: number) => void)[] = []
   vi.stubGlobal('requestAnimationFrame', (run: (time: number) => void) => frames.push(run))
   const view = render(<Headers of="groups" onReorder={() => {}} />)
@@ -217,19 +218,40 @@ it('scrolls the list at its edge only while the pointer is inside the window', a
   list.getBoundingClientRect = () => new DOMRect(0, 0, 240, 200)
   Object.defineProperty(list, 'scrollHeight', { value: 900 })
   Object.defineProperty(list, 'clientHeight', { value: 200 })
-  const scrolledAt = async (x: number) => {
-    await send(window, 'pointermove', x, 198)
+  list.scrollTop = 300
+  const scrolledAt = async (x: number, y: number) => {
+    await send(window, 'pointermove', x, y)
     const before = list.scrollTop
     for (const time of [0, 16, 32]) {
       frames.splice(0).forEach((run) => run(time))
     }
     return list.scrollTop - before
   }
-  await send(view.getByTestId('outer'), 'pointerdown', 100, 15)
+  return { grab: (y: number) => send(view.getByTestId('outer'), 'pointerdown', 100, y), scrolledAt }
+}
 
-  expect(await scrolledAt(100)).toBeGreaterThan(0)
-  expect(await scrolledAt(-300)).toBe(0)
+it('scrolls the list at its edge only while the pointer is inside the window', async () => {
+  const { grab, scrolledAt } = renderScrolledList()
+  await grab(15)
+
+  expect(await scrolledAt(100, 198)).toBeGreaterThan(0)
+  expect(await scrolledAt(-300, 198)).toBe(0)
 })
+
+it.each([
+  { edge: 'top', start: 20, further: 2, direction: -1 },
+  { edge: 'bottom', start: 180, further: 198, direction: 1 }
+])(
+  'stays where it is when the pointer comes back to a start near the $edge',
+  async ({ start, further, direction }) => {
+    const { grab, scrolledAt } = renderScrolledList()
+    await grab(start)
+    await scrolledAt(-300, 100)
+
+    expect(await scrolledAt(100, start)).toBe(0)
+    expect(Math.sign(await scrolledAt(100, further))).toBe(direction)
+  }
+)
 
 it.each(['groups', 'hosts'] as const)(
   'reorders %s only when let go inside the window',
