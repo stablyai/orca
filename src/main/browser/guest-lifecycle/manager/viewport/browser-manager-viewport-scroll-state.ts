@@ -1,5 +1,5 @@
 import { webContents } from 'electron'
-import type { ViewportAttempt } from '../../../cdp/debugger/guest-cdp-metrics'
+import { readSettingsEpoch, type ViewportAttempt } from '../../../cdp/debugger/guest-cdp-metrics'
 import { BROWSER_AGENT_VIEWPORT_CHANNEL } from '../../../../../shared/browser/automation/browser-agent-activity-contract'
 import type {
   BrowserViewportOverride,
@@ -16,9 +16,7 @@ export type BrowserViewportOverrideOptions = {
   keepUserAgent?: boolean
 }
 
-export type ApplyViewportOptions = {
-  errors?: string[]
-  keepUserAgent?: boolean
+export type ApplyViewportOptions = Omit<BrowserViewportOverrideOptions, 'source'> & {
   metrics?: 'only' | 'preserve'
   restoreEpoch?: number
   attempt?: ViewportAttempt
@@ -30,7 +28,8 @@ export type ApplyViewportOptions = {
 type ViewportPresetState = {
   guestWebContentsId: number
   requested: BrowserViewportOverride | null
-  deferredReset?: boolean
+  deferred?: boolean
+  detachedAt?: number
   /** Metrics Chromium accepted for this guest, independent of the requested preset. */
   applied: BrowserViewportOverride | null
 }
@@ -155,7 +154,7 @@ export abstract class BrowserManagerViewportScrollState {
         guestWebContentsId: guestId,
         requested,
         applied: prior?.applied ?? null,
-        deferredReset: prior?.deferredReset
+        deferred: prior?.deferred
       })
     }
     this.clearChangedScrollBounds(browserTabId, previous?.requested, requested)
@@ -172,28 +171,31 @@ export abstract class BrowserManagerViewportScrollState {
     }
   }
 
-  protected recordDeferredReset(
-    browserPageId: string,
+  protected recordDeferredMetrics(
+    tab: string,
     guestId: number,
-    override: BrowserViewportOverride | null,
     deferred: boolean | undefined
   ): void {
-    const preset = this.viewportPresetByTabId.get(browserPageId)
+    const preset = this.viewportPresetByTabId.get(tab)
     if (deferred !== undefined && preset?.guestWebContentsId === guestId) {
-      // A deferred reset needs a confirmed clear even if the viewer has released its owner.
-      preset.deferredReset = deferred && (override === null || !!preset.deferredReset)
+      preset.deferred = deferred
     }
   }
 
-  protected presetForRestore(
-    browserPageId: string,
-    guestWebContentsId: number
-  ): ViewportPresetState | undefined {
-    const preset = this.viewportPresetByTabId.get(browserPageId)
-    return preset?.guestWebContentsId === guestWebContentsId &&
-      (preset.requested || preset.deferredReset)
+  protected presetForRestore(tab: string, guestId: number): ViewportPresetState | undefined {
+    const preset = this.viewportPresetByTabId.get(tab)
+    return preset?.guestWebContentsId === guestId && (preset.requested || preset.deferred)
       ? preset
       : undefined
+  }
+
+  protected recordDetachedViewport(tab: string, guest: number): void {
+    this.recordAppliedViewportOverride(tab, guest, null)
+    const preset = this.presetForRestore(tab, guest)
+    if (preset) {
+      preset.deferred = true
+      preset.detachedAt = readSettingsEpoch()
+    }
   }
 
   protected recordAppliedViewportOverride(

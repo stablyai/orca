@@ -1,7 +1,8 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
 import type { WebContents } from 'electron'
 import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
-import { DEBUGGER_COMMAND_TIMEOUT_MS } from '../screencast/browser-screencast-debugger-command'
+import { changeOffscreenPageViewport } from '../../backends/offscreen-page-viewport-capture-gate'
+import * as cdp from '../screencast/browser-screencast-debugger-command'
 
 type Restore = 'viewer' | 'command'
 type MetricsWrites = {
@@ -47,7 +48,7 @@ export function canRestoreGuestMetrics(
   source: Restore = 'viewer'
 ): boolean {
   const writes = writesByGuest.get(guest)
-  if (!writes?.pending || writes.metrics > epoch) {
+  if (!writes?.pending || writes.metrics > epoch || writes.metrics === writes.attempt) {
     return !writes || writes.metrics <= epoch
   }
   writes.resume[source] = AsyncLocalStorage.bind(defer(writes))
@@ -60,7 +61,7 @@ export function restoreViewerMetrics(
   run: (ready: () => boolean) => Promise<boolean>
 ): Promise<boolean> {
   let done = Promise.withResolvers<boolean>()
-  done.promise = withTimeout(done.promise, DEBUGGER_COMMAND_TIMEOUT_MS, false)
+  done.promise = withTimeout(done.promise, cdp.DEBUGGER_COMMAND_TIMEOUT_MS, false)
   const enqueue = async (): Promise<void> => {
     let report: typeof done.resolve | undefined = done.resolve
     const defer = ({ resume }: MetricsWrites): (() => void) => {
@@ -80,45 +81,47 @@ export function restoreViewerMetrics(
   return done.promise
 }
 
-export async function writeGuestMetrics(
+export function writeGuestMetrics(
   guest: WebContents,
   method: string,
-  send: () => Promise<unknown>,
+  send: (() => Promise<unknown>) | Promise<unknown>,
   onApplied?: (epoch: number) => void
 ): Promise<unknown> {
   const writes = beginWrite(guest)
   const { attempt } = writes
   const key = method === 'Emulation.setVisibleSize' ? 'visible' : 'metrics'
   writes.pending++
-  try {
-    const result = await send()
-    writes[key] = Math.max(writes[key], attempt)
-    onApplied?.(attempt)
-    return result
-  } finally {
-    if (--writes.pending === 0) {
-      const { viewer, command } = writes.resume
-      writes.resume = {}
-      viewer?.()
-      command?.()
+  const commit = async (): Promise<unknown> => {
+    try {
+      const result = await (typeof send === 'function' ? send() : send)
+      writes[key] = Math.max(writes[key], attempt)
+      onApplied?.(attempt)
+      return result
+    } finally {
+      if (--writes.pending === 0) {
+        const { viewer, command } = writes.resume
+        writes.resume = {}
+        viewer?.()
+        command?.()
+      }
     }
   }
+  // The viewer submits its pair of commands together inside the capture gate.
+  return typeof send === 'function'
+    ? changeOffscreenPageViewport(guest, () => cdp.runDebuggerCommandWithTimeout(method, commit))
+    : commit()
 }
 
 type Setting = 'touch' | 'identity'
 type SettingWrites = { issued: number; confirmed: number; pending: number; settled?: () => void }
 const debuggerSettings = new WeakMap<WebContents, Partial<Record<Setting, SettingWrites>>>()
 let settingSequence = 0
+export const readSettingsEpoch = (): number => settingSequence
 
 export function beginViewportSetting(guest: WebContents, setting: Setting): number {
-  const writes = debuggerSettings.get(guest)?.[setting]
-  if (writes) {
-    writes.settled = undefined
-  }
+  delete debuggerSettings.get(guest)?.[setting]?.settled
   return settingSequence
 }
-
-export const readSettingsEpoch = (): number => settingSequence
 
 const settingMethods = new Map<string, Setting>([
   ['Emulation.setTouchEmulationEnabled', 'touch'],
@@ -126,8 +129,7 @@ const settingMethods = new Map<string, Setting>([
   ['Network.setUserAgentOverride', 'identity']
 ])
 
-// External debugger settings remain independent of the manager's own preset writes.
-export function trackDebuggerSetting(
+export async function trackDebuggerSetting(
   guest: WebContents,
   method: string,
   sent: Promise<unknown>
@@ -138,29 +140,28 @@ export function trackDebuggerSetting(
   }
   const sequence = ++settingSequence
   const settings = debuggerSettings.get(guest) ?? {}
-  const writes = settings[setting] ?? { issued: 0, confirmed: 0, pending: 0 }
-  // Chromium can apply a setting long before the debugger replies.
+  const writes = (settings[setting] ??= { issued: 0, confirmed: 0, pending: 0 })
   writes.issued = sequence
   writes.pending++
-  settings[setting] = writes
   debuggerSettings.set(guest, settings)
-  return sent
-    .then((result) => {
-      writes.confirmed = Math.max(writes.confirmed, sequence)
-      return result
-    })
-    .finally(() => {
-      if (--writes.pending === 0) {
-        writes.issued = writes.confirmed
-        const settled = writes.settled
-        writes.settled = undefined
-        settled?.()
-      }
-    })
+
+  try {
+    const result = await sent
+    writes.confirmed = Math.max(writes.confirmed, sequence)
+    return result
+  } finally {
+    if (--writes.pending === 0) {
+      writes.issued = writes.confirmed
+      const settled = writes.settled
+      writes.settled = undefined
+      settled?.()
+    }
+  }
 }
 
 export type ViewportAttempt = Partial<Record<Setting, number>> & {
   device?: boolean
+  deferred?: boolean
   onMetricsApplied: (epoch: number) => void
 }
 
@@ -182,7 +183,7 @@ export async function applyViewportSetting(
       const settled = new Promise<boolean>((resolve) => {
         writes.settled = AsyncLocalStorage.bind(() => resolve(writes.confirmed > since || apply()))
       })
-      return withTimeout(settled, DEBUGGER_COMMAND_TIMEOUT_MS, true)
+      return withTimeout(settled, cdp.DEBUGGER_COMMAND_TIMEOUT_MS, true)
     }
   }
   const epoch = beginViewportSetting(guest, setting)

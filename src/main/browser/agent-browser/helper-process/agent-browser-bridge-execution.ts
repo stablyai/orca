@@ -86,11 +86,22 @@ export abstract class AgentBrowserBridgeExecution extends AgentBrowserBridgeTabs
     }
   }
 
-  protected requireLiveSession(sessionName: string): SessionState {
+  // Bind the preset to the helper's current socket without counting the probe as a user command.
+  protected async connectDeviceSession(sessionName: string): Promise<SessionState> {
     const session = this.sessions.get(sessionName)
     if (!session) {
       throw this.createPageUnavailableError(sessionName)
     }
+    const strikes = session.consecutiveTimeouts
+    const timeoutError = new BrowserError('browser_timeout', 'Device connection timed out')
+    try {
+      await this.execAgentBrowser(sessionName, ['get', 'url'], { timeoutMs: 8000, timeoutError })
+    } catch (error) {
+      if (error === timeoutError || this.sessions.get(sessionName) !== session) {
+        throw error
+      }
+    }
+    session.consecutiveTimeouts = strikes
     return session
   }
 
@@ -99,7 +110,10 @@ export abstract class AgentBrowserBridgeExecution extends AgentBrowserBridgeTabs
     commandArgs: string[],
     execOptions?: AgentBrowserExecOptions
   ): Promise<unknown> {
-    const session = this.requireLiveSession(sessionName)
+    const session = this.sessions.get(sessionName)
+    if (!session) {
+      throw this.createPageUnavailableError(sessionName)
+    }
 
     // The target may disappear while the command waits in the queue.
     if (!this.getWebContents(session.webContentsId)) {

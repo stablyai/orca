@@ -1,10 +1,4 @@
-import {
-  writeGuestMetrics,
-  bumpGuestDeviceMetricsEpoch,
-  hasNewerVisibleSize,
-  readGuestDeviceMetricsEpoch,
-  trackDebuggerSetting
-} from './guest-cdp-metrics'
+import * as metrics from './guest-cdp-metrics'
 import {
   guestOwner,
   prepareGuestCdpInput,
@@ -44,7 +38,7 @@ const VIEWPORT_CHANGING_CDP_METHODS: ReadonlySet<string> = new Set([
   'Emulation.clearDeviceMetricsOverride'
 ])
 
-export { bumpGuestDeviceMetricsEpoch, readGuestDeviceMetricsEpoch }
+export const { bumpGuestDeviceMetricsEpoch, readGuestDeviceMetricsEpoch } = metrics
 
 // The viewer still owns the size until Chromium confirms its final clear.
 export function viewerOwnsViewport(guest: WebContents): boolean {
@@ -64,18 +58,12 @@ export function sendGuestViewportOverride(
   onMetricsApplied?: (epoch: number) => void,
   restoreEpoch?: number
 ): Promise<unknown> {
+  const { width, height, deviceScaleFactor, mobile } = override ?? {}
+  const size = metrics.hasNewerVisibleSize(guest, restoreEpoch) ? { dontSetVisibleSize: true } : {}
   return sendGuestCdpCommand(
     guest,
     override ? 'Emulation.setDeviceMetricsOverride' : 'Emulation.clearDeviceMetricsOverride',
-    override
-      ? {
-          width: override.width,
-          height: override.height,
-          deviceScaleFactor: override.deviceScaleFactor,
-          mobile: override.mobile,
-          ...(hasNewerVisibleSize(guest, restoreEpoch) ? { dontSetVisibleSize: true } : {})
-        }
-      : {},
+    override ? { width, height, deviceScaleFactor, mobile, ...size } : {},
     undefined,
     { onMetricsApplied }
   )
@@ -131,7 +119,7 @@ export function sendGuestCdpCommand(
       }
       // Revocation can reject the caller after Chromium has confirmed the debugger write.
       return options?.fromDebugger && rawSessionId === undefined
-        ? trackDebuggerSetting(guest, rawMethod, result)
+        ? metrics.trackDebuggerSetting(guest, rawMethod, result)
         : result
     }
     const inputParams = prepareGuestCdpInput(guest, method, params, sessionId)
@@ -160,17 +148,13 @@ export function sendGuestCdpCommand(
           'A connected viewer controls the page viewport.'
         )
       }
-      return changeOffscreenPageViewport(guest, () =>
-        runDebuggerCommandWithTimeout(method, () => {
-          assertRemoteCliPageAccess(guest.id)
-          return writeGuestMetrics(
-            guest,
-            method,
-            () => submitViewportCommand(guest, method, params, send, sessionId),
-            options?.onMetricsApplied
-          )
-        })
-      )
+      const submit = () => {
+        assertRemoteCliPageAccess(guest.id)
+        return submitViewportCommand(guest, method, params, send, sessionId)
+      }
+      return sessionId === undefined
+        ? metrics.writeGuestMetrics(guest, method, submit, options?.onMetricsApplied)
+        : changeOffscreenPageViewport(guest, submit)
     })
   }
   if (method === 'Page.captureScreenshot') {
@@ -262,7 +246,6 @@ export function sendGuestViewportMetricsCommands(
   if (owner?.disposed) {
     return Promise.reject(new Error('Browser stream ended.'))
   }
-  bumpGuestDeviceMetricsEpoch(guest)
   return readRemoteCliAdmittedPage(guest.id, () =>
     changeOffscreenPageViewport(guest, async () => {
       if (owner?.disposed) {
@@ -282,11 +265,13 @@ export function sendGuestViewportMetricsCommands(
       }
       assertRemoteCliPageAccess(guest.id)
       // Pipeline both Emulation commands on the same CDP session (Chromium executes them in arrival order).
+      const method = 'Emulation.setDeviceMetricsOverride'
+      const send = () => guest.debugger.sendCommand(method, metricsParams)
       const setMetrics = submitViewportCommand(
         guest,
-        'Emulation.setDeviceMetricsOverride',
+        method,
         metricsParams,
-        () => guest.debugger.sendCommand('Emulation.setDeviceMetricsOverride', metricsParams),
+        () => metrics.writeGuestMetrics(guest, method, send()),
         undefined,
         owner
       )

@@ -261,16 +261,9 @@ export abstract class AgentBrowserBridgeMouseCommands extends AgentBrowserBridge
 
   async setDevice(name: string, worktreeId?: string, browserPageId?: string): Promise<unknown> {
     return this.enqueueTargetedCommand(worktreeId, browserPageId, async (sessionName, target) => {
-      const session = this.requireLiveSession(sessionName)
-      // Bind to the helper's live socket, even after a probe or a replacement client.
-      await this.execAgentBrowser(sessionName, ['get', 'url']).catch((error: unknown) => {
-        if (this.sessions.get(sessionName) !== session) {
-          throw error
-        }
-      })
-      const { result, metrics } = await session.proxy.withDevicePreset(() =>
-        this.execAgentBrowser(sessionName, ['set', 'device', name])
-      )
+      const session = await this.connectDeviceSession(sessionName)
+      const run = () => this.execAgentBrowser(sessionName, ['set', 'device', name])
+      const { result, metrics } = await session.proxy.withDevicePreset(run)
       const wc = this.requireTargetWebContents(target)
       const preset = metrics ?? result
       const mobile = isRecord(preset) && preset.mobile === true
@@ -283,7 +276,6 @@ export abstract class AgentBrowserBridgeMouseCommands extends AgentBrowserBridge
       } else if (metrics) {
         throw new BrowserError('browser_error', 'Invalid device dimensions')
       } else {
-        // Older helpers may omit the dimensions needed to hold a device.
         await sendGuestCdpCommand(wc, 'Emulation.setTouchEmulationEnabled', touchParams(mobile))
       }
       return result

@@ -6,10 +6,7 @@ import { BrowserError } from '../../browser-error'
 import { assertRemoteCliBrowserAccess } from '../../../runtime/desktop-browser-bridge/remote-cli-browser-scope'
 import { beginViewportSetting, type ViewportAttempt } from '../../cdp/debugger/guest-cdp-metrics'
 import { runDebuggerCommandWithTimeout } from '../../cdp/screencast/browser-screencast-debugger-command'
-import {
-  sendGuestCdpCommand,
-  sendGuestViewportOverride
-} from '../../cdp/debugger/guest-cdp-command'
+import * as cdp from '../../cdp/debugger/guest-cdp-command'
 import { touchEmulationParams } from '../../cdp/input/guest-touch-emulation'
 import type { BrowserManager } from '../../guest-lifecycle/manager/browser-manager'
 
@@ -45,27 +42,25 @@ export async function applyAgentViewport(
     browserManager.getGuestWebContentsId(target.browserPageId) === target.webContentsId
   if (!registered || !options.hold) {
     const apply = async (attempt?: ViewportAttempt): Promise<void> => {
-      await sendGuestViewportOverride(guest, override, attempt?.onMetricsApplied)
+      if (attempt && cdp.viewerOwnsViewport(guest)) {
+        attempt.deferred = true
+      } else {
+        await cdp.sendGuestViewportOverride(guest, override, attempt?.onMetricsApplied)
+      }
       if (attempt) {
         assertRemoteCliBrowserAccess(guest.id)
         attempt.touch = beginViewportSetting(guest, 'touch')
       }
       const touch = 'Emulation.setTouchEmulationEnabled'
       await runDebuggerCommandWithTimeout(touch, () =>
-        sendGuestCdpCommand(guest, touch, touchEmulationParams(override?.mobile === true))
+        cdp.sendGuestCdpCommand(guest, touch, touchEmulationParams(override?.mobile === true))
       )
     }
     if (!registered || !override) {
       return apply()
     }
-    if (
-      !(await browserManager.applyTransientAgentViewport(
-        target.browserPageId,
-        target.webContentsId,
-        override,
-        apply
-      ))
-    ) {
+    const applied = await browserManager.applyTransientAgentViewport(target, override, apply)
+    if (!applied) {
       throw new BrowserError('browser_error', 'The page was replaced or closed')
     }
     return

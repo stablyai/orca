@@ -1,3 +1,4 @@
+import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
 import type { WebContents } from 'electron'
 import type { BrowserScreencastFrameMetadata } from '../../../../shared/browser/screencast/browser-screencast-protocol'
 import type { BrowserScreencastDeviceMetrics } from './browser-screencast-device-metrics'
@@ -55,10 +56,8 @@ const UNAPPLIED_VIEWPORT: BrowserScreencastViewport = {
 // Bound teardown preset restoration so a wedged guest CDP call can never hang session.done.
 const SCREENCAST_HOST_RELEASE_TIMEOUT_MS = 2_000
 
-function sameHostViewportSize(
-  a: BrowserScreencastGuestViewSize | null | undefined,
-  b: BrowserScreencastGuestViewSize | null
-): boolean {
+type HostSize = BrowserScreencastGuestViewSize | null
+function sameHostViewportSize(a: HostSize | undefined, b: HostSize): boolean {
   return a !== undefined && a?.width === b?.width && a?.height === b?.height
 }
 
@@ -90,11 +89,11 @@ export function createBrowserScreencastEmulatedViewport(deps: {
   let rollbackViewport: BrowserScreencastViewport = { ...initialViewport }
   let guestViewSize: BrowserScreencastGuestViewSize | null = null
   // Undefined means delivery failed, including a failed clear of the previous size.
-  let lastHostViewportSize: BrowserScreencastGuestViewSize | null | undefined = null
+  let lastHostViewportSize: HostSize | undefined = null
   let failedHostViewportSize: { width: number; height: number } | null = null
   let resizingHostViewportCount = 0
   let pendingHostRollback = false
-  // Final debugger detach can drop even a successfully restored transient size.
+  let interrupted = false
   let hostViewportTouched = false
   let released = false
   let requestVersion = 0
@@ -111,35 +110,40 @@ export function createBrowserScreencastEmulatedViewport(deps: {
     return changed
   }
 
-  const syncHostViewport = (
-    nextSize: { width: number; height: number } | null
-  ): Promise<void> | void => {
+  const needsRestore = (): boolean =>
+    interrupted || appliedViewport.viewportWidth !== undefined || deviceMetrics.isOverridden()
+  const syncHostViewport = async (nextSize: HostSize): Promise<void> => {
     if (!embedderSizedGuest || !options.setHostViewport) {
       return
     }
-    const restorePreset = nextSize === null && hostViewportTouched
-    if (!restorePreset && sameHostViewportSize(lastHostViewportSize, nextSize)) {
+    const clearHost = nextSize === null && hostViewportTouched
+    if (!clearHost && sameHostViewportSize(lastHostViewportSize, nextSize)) {
       return
     }
     lastHostViewportSize = nextSize
     guestViewSize = null
-    return options
-      .setHostViewport(nextSize, restorePreset ? { restorePreset: true } : undefined)
-      .catch(() => false)
-      .then((delivered) => {
-        if (delivered === false && lastHostViewportSize === nextSize) {
-          lastHostViewportSize = undefined
-        }
-      })
+    const restorePreset = clearHost && needsRestore()
+    const version = requestVersion
+    interrupted ||= restorePreset
+    let delivered = false
+    try {
+      delivered = (await options.setHostViewport(nextSize, { restorePreset })) !== false
+    } catch {
+      delivered = false
+    }
+    if (!delivered && lastHostViewportSize === nextSize) {
+      lastHostViewportSize = undefined
+    } else if (delivered && restorePreset && version === requestVersion) {
+      interrupted = false
+    }
   }
 
   const restoreRollbackViewport = (): void => {
     requestedViewport = { ...rollbackViewport }
     if (!released) {
-      const size = hostViewportSizeFor(rollbackViewport)
       pendingHostRollback = resizingHostViewportCount > 0
-      if (resizingHostViewportCount === 0) {
-        syncHostViewport(size)
+      if (!pendingHostRollback) {
+        syncHostViewport(hostViewportSizeFor(rollbackViewport))
       }
     }
     // Keep the observed guest-view limit so a timed-out clamp or resize never widens options past the embedder.
@@ -220,23 +224,20 @@ export function createBrowserScreencastEmulatedViewport(deps: {
           deviceScaleFactor: options.deviceScaleFactor,
           mobile: options.mobile
         }
-        // An unacknowledged first resize can own metrics even before a sized viewport is confirmed.
         const clearHost =
           nextHostSize === null &&
           hostViewportTouched &&
-          (lastHostViewportSize !== null ||
-            appliedViewport.viewportWidth !== undefined ||
-            deviceMetrics.isOverridden())
+          (lastHostViewportSize !== null || needsRestore())
         const applied = await deviceMetrics.apply({
           deadlineAt,
           isCancelled: () => opts?.isCancelled?.() === true || version !== requestVersion
         })
+        interrupted ||= deviceMetrics.isOverridden()
         if (applied) {
           if (opts?.isCancelled?.() || version !== requestVersion) {
             return false
           }
           if (clearHost) {
-            // An unsized viewer still sees the desktop pane until the stream ends.
             syncHostViewport(null)
           }
           pendingHostRollback = false
@@ -258,6 +259,7 @@ export function createBrowserScreencastEmulatedViewport(deps: {
       }
       return false
     } catch (error) {
+      interrupted ||= deviceMetrics.isOverridden()
       // Roll back rejected metrics unless a newer request superseded this attempt, so later snapshots cannot apply it silently.
       if (version === requestVersion) {
         restoreRollbackViewport()
@@ -314,17 +316,7 @@ export function createBrowserScreencastEmulatedViewport(deps: {
       pendingHostRollback = false
       failedHostViewportSize = null
       if (lastHostViewportSize !== null || hostViewportTouched) {
-        const pending = syncHostViewport(null)
-        if (!pending) {
-          return undefined
-        }
-        return new Promise<void>((resolve) => {
-          const timer = setTimeout(resolve, SCREENCAST_HOST_RELEASE_TIMEOUT_MS)
-          void pending.finally(() => {
-            clearTimeout(timer)
-            resolve()
-          })
-        })
+        return withTimeout(syncHostViewport(null), SCREENCAST_HOST_RELEASE_TIMEOUT_MS, undefined)
       }
       return undefined
     }
