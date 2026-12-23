@@ -74,7 +74,7 @@ describe('orchestration db perf contracts', () => {
     expect(queries[0]?.sql).toContain('orchestration_cache_revisions')
   })
 
-  it('configures a 32 MiB SQLite page cache and drops the superseded handle index without recreating it', () => {
+  it('configures a 32 MiB SQLite page cache and drops the superseded handle indexes without recreating them', () => {
     expect(createCoreTablesSql()).not.toContain('idx_worker_terminal_resources_handle')
     const dir = mkdtempSync(join(tmpdir(), 'orca-orch-db-reopen-'))
     tempDirs.push(dir)
@@ -82,9 +82,11 @@ describe('orchestration db perf contracts', () => {
 
     const first = new OrchestrationDb(filename)
     expect(Number(first.db.pragma('cache_size', { simple: true }))).toBe(-32768)
-    // Simulate a legacy DB that still has the old index, then reopen to confirm upgrade drops it.
+    // Simulate a legacy DB that still has the old indexes, then reopen to confirm upgrade drops them.
     first.db.exec(
-      'CREATE INDEX idx_worker_terminal_resources_handle ON worker_terminal_resources(terminal_handle);'
+      `CREATE INDEX idx_worker_terminal_resources_handle ON worker_terminal_resources(terminal_handle);
+       CREATE INDEX idx_worker_terminal_resources_handle_updated
+         ON worker_terminal_resources(terminal_handle, updated_at DESC);`
     )
     first.close()
 
@@ -97,8 +99,9 @@ describe('orchestration db perf contracts', () => {
       )
       .all()
       .map((row) => String(row.name))
-    expect(indexes).toContain('idx_worker_terminal_resources_handle_updated')
+    expect(indexes).toContain('idx_worker_terminal_resources_handle_current')
     expect(indexes).not.toContain('idx_worker_terminal_resources_handle')
+    expect(indexes).not.toContain('idx_worker_terminal_resources_handle_updated')
   })
 
   it('reads recent open approval reports via idx_messages_stop_reports_type_seq without TEMP B-TREE', () => {

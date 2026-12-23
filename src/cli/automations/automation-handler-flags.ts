@@ -1,3 +1,4 @@
+export { getSkipScheduleSpreadFlag } from './automation-schedule-spread-flag'
 import type { AutomationSchedulePreset } from '../../shared/automations/automation-definition'
 import {
   normalizeTaskSourceContext,
@@ -16,6 +17,7 @@ import {
   getRequiredStringFlag
 } from '../arguments/flags'
 import { RuntimeClientError } from '../runtime/connection/types'
+import { followUpServerFlag } from '../hosts/remote-server-selection'
 
 const PRESET_TRIGGERS = new Set<AutomationSchedulePreset>(['hourly', 'daily', 'weekdays', 'weekly'])
 const SCHEDULE_MODIFIER_FLAGS = ['day', 'time'] as const
@@ -145,9 +147,10 @@ export function getScheduleFlag(
     return { ...EVENT_ONLY_SCHEDULE }
   }
   if (raw === 'manual') {
+    const serverFlag = followUpServerFlag(flags)
     throw new RuntimeClientError(
       'invalid_argument',
-      'Manual-only automations are not supported yet. Create a scheduled automation with --disabled and run it with `orca automations run <id>` when needed.'
+      `Manual-only automations are not supported yet. Create a scheduled automation with --disabled and run it with \`orca automations run <id>${serverFlag ? ` ${serverFlag}` : ''}\` when needed.`
     )
   }
   validateScheduleModifierApplicability(flags, raw)
@@ -216,34 +219,6 @@ export function getReuseSessionFlag(flags: Map<string, string | boolean>): boole
     return true
   }
   if (fresh) {
-    return false
-  }
-  return undefined
-}
-
-export function getSkipScheduleSpreadFlag(
-  flags: Map<string, string | boolean>
-): boolean | undefined {
-  const skipFlag = flags.get('skip-schedule-spread')
-  const spreadFlag = flags.get('spread-schedule')
-  if (typeof skipFlag === 'string') {
-    throw new RuntimeClientError('invalid_argument', '--skip-schedule-spread does not take a value')
-  }
-  if (typeof spreadFlag === 'string') {
-    throw new RuntimeClientError('invalid_argument', '--spread-schedule does not take a value')
-  }
-  const skip = skipFlag === true
-  const spread = spreadFlag === true
-  if (skip && spread) {
-    throw new RuntimeClientError(
-      'invalid_argument',
-      'Use either --skip-schedule-spread or --spread-schedule, not both.'
-    )
-  }
-  if (skip) {
-    return true
-  }
-  if (spread) {
     return false
   }
   return undefined

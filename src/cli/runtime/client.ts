@@ -71,7 +71,9 @@ export class RuntimeClient {
     remotePairingCode = process.env.ORCA_PAIRING_CODE ?? process.env.ORCA_REMOTE_PAIRING ?? null,
     environmentSelector = process.env.ORCA_ENVIRONMENT ?? null,
     private readonly cliExecutable = resolveOrchestrationCliExecutable(),
-    originalArgs?: readonly string[]
+    originalArgs?: readonly string[],
+    /** Off for listings, scripts' ambient servers and helpers: only a command that names its server asks. */
+    private readonly mayAskWslReconnect = false
   ) {
     this.userDataPath = userDataPath
     this.environmentSelector = environmentSelector
@@ -94,7 +96,8 @@ export class RuntimeClient {
             new CompatGate(
               this.userDataPath,
               this.relayed?.pairedEnvironmentId ?? this.environmentSelector,
-              this.relayed
+              this.relayed,
+              this.mayAskWslReconnect
             )
         )
         .catch((error: unknown) => {
@@ -184,7 +187,7 @@ export class RuntimeClient {
           envelope,
           requestSelection: options?.requestSelection,
           pinnedRuntimeId: pinnedRuntimeIdOf(options),
-          relayedStatusProbe: options?.relayedStatusProbe === true
+          statusProbe: options?.statusProbe === true
         })
       } catch (error) {
         throw recover(error, null)
@@ -219,7 +222,7 @@ export class RuntimeClient {
       const response = await this.call<RuntimeStatus>(
         'status.get',
         undefined,
-        options?.probe ? { relayedStatusProbe: true } : undefined
+        options?.probe ? { statusProbe: true } : undefined
       )
       ;(await this.getRemoteCompat()).noteVerifiedStatus(response.result)
       const graphState = response.result.graphStatus
