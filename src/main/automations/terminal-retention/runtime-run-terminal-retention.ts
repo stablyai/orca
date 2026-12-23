@@ -32,14 +32,17 @@ export function runOwnHandle(runtime: RunOwnHandleRuntime, run: AutomationRun): 
 
 /** Close the run's pane; true only once its PTY stopped or, for a run with its result, a durable
  *  kill will stop it. Otherwise it stays tracked and the next sweep stops it again; an unfinished
- *  run's result stays its observer's until the exit is proven. */
+ *  run's result stays its observer's until the exit is proven ('pending' while its kill is). */
 async function closeRunPane(
   runtime: OrcaRuntimeService,
   handle: string,
   finished = true
-): Promise<boolean> {
+): Promise<boolean | 'pending'> {
   const close = await runtime.closeTerminal(handle)
-  return close.ptyStopVerdict === undefined || (finished && close.pendingKillRecorded === true)
+  if (close.ptyStopVerdict === undefined) {
+    return true
+  }
+  return close.pendingKillRecorded === true && (finished || 'pending')
 }
 
 export function createRuntimeRunTerminalRetention(
@@ -148,9 +151,8 @@ export function createRuntimeRunTerminalRetention(
         return (await sleepRunPty(run, unchanged)) && 'slept'
       }
       // Pane-scoped, so a person's split in the run's tab keeps running; the tab goes with its last pane.
-      return (
-        (await closeRunPane(runtime, handle, isFinalAutomationRunStatus(run.status))) && 'closed'
-      )
+      const closed = await closeRunPane(runtime, handle, isFinalAutomationRunStatus(run.status))
+      return closed === true ? 'closed' : closed
     },
     recordRunSession: (run, session, closed, keepPane) =>
       recordRunSession(service, run, session, closed, keepPane),
@@ -178,7 +180,7 @@ export function createRuntimeRunTerminalRetention(
         return false
       }
       // Preserve user-created splits in the same tab.
-      return closeRunPane(runtime, handle)
+      return (await closeRunPane(runtime, handle)) === true
     },
     runOwnsWorkspace,
     sleepRunWorkspace,
@@ -207,9 +209,16 @@ export function createRuntimeRunTerminalRetention(
           : run.error,
         ...(keepPane ? {} : { terminalSessionId: null, terminalPaneKey: null }),
         terminalPtyId: null,
-        // A closed pane leaves no timer running; a slept one stays resumable.
+        // A closed pane leaves no timer running; a slept one stays resumable. A timer whose kill was
+        // pending at its close keeps its reason.
         ...(!keepPane && run.session && run.session.phase !== 'closed'
-          ? { session: { phase: 'closed' as const, since: Date.now() } }
+          ? {
+              session: {
+                phase: 'closed' as const,
+                since: Date.now(),
+                ...(run.session.closedReason ? { closedReason: run.session.closedReason } : {})
+              }
+            }
           : {})
       })
     }

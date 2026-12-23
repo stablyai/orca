@@ -32,7 +32,7 @@ export type RunSessionCloseDeps = {
     run: AutomationRun,
     reason: AutomationRunSessionClosedReason,
     observed: ObservedRunSession
-  ) => Promise<'closed' | 'slept' | false>
+  ) => Promise<'closed' | 'slept' | 'pending' | false>
   /** Save the timer state, or the closed state with the terminal references cleared; a slept
    *  pane keeps its tab and pane keys. */
   recordRunSession: (
@@ -60,9 +60,18 @@ async function closeRunSession(
   deps: RunSessionCloseDeps,
   run: AutomationRun,
   reason: AutomationRunSessionClosedReason,
-  observed: ObservedRunSession
+  observed: ObservedRunSession,
+  state: AutomationRunSessionState
 ): Promise<boolean> {
   const outcome = await deps.closeRunTab(run, reason, observed)
+  if (outcome === 'pending') {
+    // Its exit settles the run later; the timer's reason waits on the open session for that.
+    const deferred = { ...state, closedReason: reason }
+    if (!sameSession(run.session, deferred)) {
+      await deps.recordRunSession(run, deferred, false)
+    }
+    return false
+  }
   if (!outcome) {
     return false
   }
@@ -90,7 +99,7 @@ export async function applyRunSessionTimers(
   const state = next.phase === 'idle' || next.phase === 'waiting' ? { ...next, limitMs } : next
   const decision = decideRunSessionClose(state, policy, now, deps.viewedNow(run))
   if (decision.close && (decision.reason !== 'idle' || !deps.runPaneHoldsLiveWork(run))) {
-    return closeRunSession(deps, run, decision.reason, observed)
+    return closeRunSession(deps, run, decision.reason, observed, state)
   }
   if (!sameSession(run.session, state)) {
     await deps.recordRunSession(run, state, false)
@@ -127,7 +136,7 @@ export async function closePreviousRunSessions(
       continue
     }
     try {
-      if (await closeRunSession(deps, run, 'next_run', observed)) {
+      if (await closeRunSession(deps, run, 'next_run', observed, session)) {
         closed += 1
       }
     } catch (error) {
