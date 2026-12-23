@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '../../../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
+import { AGENT_DEFAULT_MODEL_CONSENT_OPTION_ID } from '#shared/agent-session/options/selection/agent-default-model-consent'
 import { createOrcaSessionId } from '../../../../../../shared/agent-session/identity/orca-session-address'
 import { RespondToQuestionParams } from '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-question-params'
 import type { RpcContext } from '../../../core'
@@ -59,6 +60,11 @@ describe('structured-agent-session person caller gate', () => {
       key: AGENT_CHAT_PERMISSION_MODE_OPTION_ID,
       value: 'full-access'
     }
+    const defaultModelParams = {
+      envelope: TEST_ENVELOPE,
+      key: AGENT_DEFAULT_MODEL_CONSENT_OPTION_ID,
+      value: 'synlab/plain-b'
+    }
 
     for (const ctx of [
       makeCtx({ caller: { kind: 'local-cli' } }),
@@ -90,6 +96,9 @@ describe('structured-agent-session person caller gate', () => {
       )
       await expect(setOption.handler(permissionModeParams, ctx)).rejects.toThrow(
         'Only a person using Orca desktop or mobile can change agent session permission mode.'
+      )
+      await expect(setOption.handler(defaultModelParams, ctx)).rejects.toThrow(
+        "Only a person using Orca desktop or mobile can change an agent's default model."
       )
     }
   })

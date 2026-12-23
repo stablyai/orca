@@ -41,7 +41,14 @@ export class AcpSessionDispatchGates {
     if (!childState.isAcpReadySession(session)) {
       return undefined
     }
-    const state = session.turns.queueBoundaryState
+    // A turn the agent runs by itself may be followed by the next with no end between them, so a
+    // waiting message goes now to an agent that makes room for it. Never past a running prompt,
+    // which it would cancel.
+    const ownTurn =
+      session.options.dialect.makeRoomForPrompt &&
+      !session.turns.running &&
+      session.lane.openTurnId !== null
+    const state = session.turns.queueBoundaryState ?? (ownTurn ? 'drain' : undefined)
     if (state === 'drain' && this.preparing(session)) {
       return 'hold'
     }

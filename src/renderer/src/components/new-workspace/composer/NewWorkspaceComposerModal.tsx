@@ -31,12 +31,12 @@ import NewWorkspaceComposerCard from '@/components/new-workspace/composer/NewWor
 import { restoreAgentSettingsInvoker } from '@/components/agent/restore-agent-settings-invoker'
 import { useLatchedOpen } from '@/app-shell/root-surfaces/use-latched-open'
 import { useComposerHostedAddProject } from '../project-selection/use-composer-hosted-add-project'
+import { useAgreedQuickWorkspacePickerInputs } from './use-agreed-quick-workspace-picker-inputs'
 import { useComposerState } from '@/hooks/useComposerState'
 import {
   composerAgentSetupAvailable,
   composerFolderTarget,
-  composerLaunchWorkspace,
-  quickWorkspacePickerInputs
+  composerLaunchWorkspace
 } from '@/lib/workspace/creation/quick-workspace-agent-selection'
 import { structuredAgentSessionTargetForHost } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
 import {
@@ -226,9 +226,15 @@ function QuickTabBody({
     [observation.contextKey]
   )
 
+  const agreedPickerInputs = useAgreedQuickWorkspacePickerInputs()
   const createNow = useCallback(async (): Promise<void> => {
     // A preset edit can start while Create waits for emoji shortcodes.
     if (createDisabled || composerRef.current?.hasAttribute('data-sparse-preset-editing')) {
+      return
+    }
+    // Asked before anything is created, so Cancel leaves the composer and its text as they were.
+    const picked = await agreedPickerInputs(pickerDraft, quickAgentPick, launchSelection.choice)
+    if (!picked) {
       return
     }
     await submitQuick(quickAgent, {
@@ -266,14 +272,11 @@ function QuickTabBody({
           }
         })
       },
-      ...quickWorkspacePickerInputs(
-        pickerDraft,
-        quickAgentPick.entry,
-        launchSelection.choice?.executionHostId
-      )
+      ...picked
     })
   }, [
     composerRef,
+    agreedPickerInputs,
     createDisabled,
     quickAgent,
     launchSelection.choice,

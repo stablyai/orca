@@ -9,6 +9,8 @@ import type {
 } from '../../../../shared/agent-launch/picker/agent-launch-picker'
 
 import { useAgentPickerSetup, type AgentPickerSetupIdentity } from './agent-launch-picker-drafts'
+import type { AgentLaunchAnswer } from './AgentLaunchPromptComposer'
+import { closeAgentPickerWhenLaunched } from './launch-menu/close-agent-picker-when-launched'
 
 export { retireAgentPickerDrafts, useAgentPickerDraftScope } from './agent-launch-picker-drafts'
 export type { AgentPickerSetupIdentity } from './agent-launch-picker-drafts'
@@ -40,7 +42,7 @@ export function AgentLaunchSetupButton({
   open?: boolean
   onOpenChange?: (open: boolean) => void
   returnFocus?: () => void
-  onUse: (draft: AgentPickerDraft) => boolean | void | Promise<boolean>
+  onUse: (draft: AgentPickerDraft) => AgentLaunchAnswer
 }) {
   const t = useTranslate()
   const [localOpen, setOpen] = useState(false)
@@ -84,10 +86,12 @@ export function AgentLaunchSetupButton({
               return false
             }
             const accepted = onUse(draft)
-            if (accepted !== false) {
-              changeOpen(false)
-            }
-            return accepted
+            return closeAgentPickerWhenLaunched(
+              () => changeOpen(false),
+              accepted,
+              draft,
+              entry.catalog
+            )
           }}
         />
       ) : null}

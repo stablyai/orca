@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import type { AgentChatPermissionMode } from '../../../shared/agent-launch/permissions/agent-chat-permission-values'
-import { botEffectivePermissionMode, findReusableEmptyBotChat } from './bot-start-options'
+import {
+  botEffectivePermissionMode,
+  botStartOptions,
+  findReusableEmptyBotChat
+} from './bot-start-options'
 
 describe('findReusableEmptyBotChat permissionMode matching', () => {
   it('never reuses a broader-access empty chat, only the expected mode or Ask after the Auto fallback', () => {
@@ -37,5 +41,14 @@ describe('findReusableEmptyBotChat permissionMode matching', () => {
     expect(reuse(['empty-full'], 'auto')).toBeNull()
     expect(reuse(['empty-full'], 'ask')).toBeNull()
     expect(reuse(['empty-ask'], undefined, 'full-access')).toBeNull()
+  })
+})
+
+describe('a Gajae Code bot saved on a model', () => {
+  it('starts its chats without a model Gajae Code would save as its default unasked', () => {
+    const start = (model: string) =>
+      botStartOptions(() => null, { agent: 'gajae-code', launch: { model } }, false)
+    expect(start('mockhub/alpha')).toEqual({})
+    expect(start('gajae-code/fast')).toEqual({ model: 'gajae-code/fast' })
   })
 })

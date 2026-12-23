@@ -28,6 +28,7 @@ import type { ActiveOption } from './tab-create-entry-active-option'
 import { BrowserFavicon } from '@/components/browser-pane/describe-page/browser-favicon'
 import { AgentLaunchSetupButton } from '../../agent/AgentLaunchSetupButton'
 import type { AgentPickerDraft } from '../../../../../shared/agent-launch/picker/agent-launch-picker'
+import type { AgentLaunchAnswer } from '@/components/agent/AgentLaunchPromptComposer'
 
 export const RESULT_LISTBOX_ID = 'tab-create-entry-results'
 
@@ -108,7 +109,7 @@ export function EntryActionRow({
   /** Pointer moved over this row; closes another row's open setup like a native submenu. */
   onHover?: () => void
   onSetupOpenChange?: (open: boolean) => void
-  onUseAgent?: (draft: AgentPickerDraft) => boolean | void | Promise<boolean>
+  onUseAgent?: (draft: AgentPickerDraft) => AgentLaunchAnswer
   option: ActiveOption
   selected: boolean
   setupOpen?: boolean

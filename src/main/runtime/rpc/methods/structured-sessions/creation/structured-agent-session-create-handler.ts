@@ -12,6 +12,11 @@ import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '../../../../../../shared/a
 import type { z } from 'zod'
 import { hasRuntimeRpcErrorCode } from '../../../../../../shared/remote-runtime/rpc/runtime-rpc-error-code'
 import { agentSessionRefusalError } from '../../../../../../shared/agent-session/failures/agent-session-wire-refusals'
+import { withoutAgentDefaultModelConsent } from '#shared/agent-session/options/selection/agent-default-model-consent'
+import {
+  grantAgentDefaultModelConsent,
+  withdrawAgentDefaultModelConsent
+} from '../../../../../native-chat/agent-session-wire/options/agent-default-model-consents'
 import { agentSessionFingerprintConflict } from '../../../../../../shared/agent-session/lifecycle/operations/agent-session-mutation-envelope'
 import { AGENT_SESSION_CREATE_MESSAGE_RUNTIME_CAPABILITY } from '../../../../../../shared/agent-session/lifecycle/operations/agent-session-create-capabilities'
 import type { RpcContext } from '../../../core'
@@ -109,88 +114,102 @@ async function resolveAndCommitStructuredAgentSessionCreate(
   ctx: RpcContext,
   capture?: (surface: StructuredSessionSurface) => void
 ) {
-  // Before attach, return refusals instead of throwing so clients can distinguish no effects from unknown outcomes.
-  const prepared = await resolveUncommittedStructuredCreate(async () => {
-    if ('worktree' in params) {
-      const conflict = agentSessionFingerprintConflict(
-        params.envelope,
-        structuredAgentSessionCreateIntentFingerprint(params)
-      )
-      if (conflict) {
-        return { refusal: conflict }
-      }
-      return prepareStructuredAgentSessionCreateForWorktree({
-        runtime: ctx.runtime,
-        seedSource:
-          params.resumeFrom || params.forkFrom || params.options?.model ? 'configured' : 'chat',
-        ensureHost: async () => {
-          await ensureHostInstalled(ctx)
-          return requireHost(ctx)
-        },
-        envelope: params.envelope,
-        worktree: params.worktree,
-        agent: params.agent,
-        caller: callerFor(ctx),
-        structuredAgentCliSourceEvidence: ctx.structuredAgentCliSourceEvidence,
-        ...(params.resumeFrom ? { resumeFrom: params.resumeFrom } : {}),
-        ...(params.forkFrom ? { forkFrom: params.forkFrom } : {}),
-        ...(params.tabId ? { tabId: params.tabId } : {}),
-        ...(params.optionsMode ? { optionsMode: params.optionsMode } : {}),
-        ...(params.options ? { options: params.options } : {}),
-        ...(params.firstMessage ? { firstMessage: params.firstMessage } : {}),
-        atRest: Boolean(
-          params.forkFrom ||
-          params.firstMessage ||
-          ctx.clientCapabilities?.includes(AGENT_SESSION_CREATE_MESSAGE_RUNTIME_CAPABILITY)
-        )
-      })
-    }
-    const { host, attachParams } = await resolveClientSuppliedAttach(params, ctx)
-    return { host, attachParams, tab: null }
-  }, params.agent)
-  if ('refusal' in prepared) {
-    return { ok: false, refusal: prepared.refusal }
-  }
+  let keepConsent = false
+  let grantedConsent: { sessionId: string; model: string } | undefined
   try {
-    // Nothing is created yet, so a close that came first refuses the create outright.
-    if (structuredAgentSessionClosedBeforeCreate(params.envelope.sessionId)) {
-      return { ok: false, refusal: structuredAgentSessionClosedBeforeCreateRefusal() }
+    // Before attach, return refusals instead of throwing so clients can distinguish no effects from unknown outcomes.
+    const prepared = await resolveUncommittedStructuredCreate(async () => {
+      if ('worktree' in params) {
+        const conflict = agentSessionFingerprintConflict(
+          params.envelope,
+          structuredAgentSessionCreateIntentFingerprint(params)
+        )
+        if (conflict) {
+          return { refusal: conflict }
+        }
+        const { params: create, consent } = withoutAgentDefaultModelConsent(params)
+        if (consent !== undefined && isPersonRpcCaller(ctx) && !ctx.orchestrationCaller) {
+          grantAgentDefaultModelConsent(params.envelope.sessionId, consent)
+          grantedConsent = { sessionId: params.envelope.sessionId, model: consent }
+        }
+        return prepareStructuredAgentSessionCreateForWorktree({
+          runtime: ctx.runtime,
+          seedSource:
+            params.resumeFrom || params.forkFrom || params.options?.model ? 'configured' : 'chat',
+          ensureHost: async () => {
+            await ensureHostInstalled(ctx)
+            return requireHost(ctx)
+          },
+          envelope: params.envelope,
+          worktree: params.worktree,
+          agent: params.agent,
+          caller: callerFor(ctx),
+          structuredAgentCliSourceEvidence: ctx.structuredAgentCliSourceEvidence,
+          ...(params.resumeFrom ? { resumeFrom: params.resumeFrom } : {}),
+          ...(params.forkFrom ? { forkFrom: params.forkFrom } : {}),
+          ...(params.tabId ? { tabId: params.tabId } : {}),
+          ...(params.optionsMode ? { optionsMode: params.optionsMode } : {}),
+          ...(create.options ? { options: create.options } : {}),
+          ...(params.firstMessage ? { firstMessage: params.firstMessage } : {}),
+          atRest: Boolean(
+            params.forkFrom ||
+            params.firstMessage ||
+            ctx.clientCapabilities?.includes(AGENT_SESSION_CREATE_MESSAGE_RUNTIME_CAPABILITY)
+          )
+        })
+      }
+      const { host, attachParams } = await resolveClientSuppliedAttach(params, ctx)
+      return { host, attachParams, tab: null }
+    }, params.agent)
+    if ('refusal' in prepared) {
+      return { ok: false, refusal: prepared.refusal }
     }
-    const workspaceId = prepared.tab?.workspaceId
-    const selects =
-      workspaceId === undefined ||
-      selectsInList(
-        ctx.callerScope,
-        homeTabListOf(callerTabPerson(ctx.callerScope), workspaceId, ctx.runtime.bots.list())
-      )
-    const created = await commitStructuredAgentSessionCreate({
-      runtime: ctx.runtime,
-      caller: callerFor(ctx),
-      prepared: isPersonRpcCaller(ctx)
-        ? expectingCreatorToReadPromptSuggestions(prepared)
-        : prepared,
-      activate: selects,
-      person: callerTabPerson(ctx.callerScope),
-      stampsActsFor: true,
-      author: chatAuthorOf(ctx.callerScope),
-      placedByWindow: ctx.caller?.kind === 'desktop',
-      ...(capture ? { capture } : {}),
-      ...('tabPlacement' in params && params.tabPlacement
-        ? { tabPlacement: params.tabPlacement }
-        : {})
-    })
-    if (created.ok && 'resumeFrom' in params && params.resumeFrom) {
-      ctx.runtime.coordinatorPanes.handOverToChat(
-        params.resumeFrom.providerSessionId,
-        created.value.sessionId
-      )
+    try {
+      // Nothing is created yet, so a close that came first refuses the create outright.
+      if (structuredAgentSessionClosedBeforeCreate(params.envelope.sessionId)) {
+        return { ok: false, refusal: structuredAgentSessionClosedBeforeCreateRefusal() }
+      }
+      const workspaceId = prepared.tab?.workspaceId
+      const selects =
+        workspaceId === undefined ||
+        selectsInList(
+          ctx.callerScope,
+          homeTabListOf(callerTabPerson(ctx.callerScope), workspaceId, ctx.runtime.bots.list())
+        )
+      const created = await commitStructuredAgentSessionCreate({
+        runtime: ctx.runtime,
+        caller: callerFor(ctx),
+        prepared: isPersonRpcCaller(ctx)
+          ? expectingCreatorToReadPromptSuggestions(prepared)
+          : prepared,
+        activate: selects,
+        person: callerTabPerson(ctx.callerScope),
+        stampsActsFor: true,
+        author: chatAuthorOf(ctx.callerScope),
+        placedByWindow: ctx.caller?.kind === 'desktop',
+        ...(capture ? { capture } : {}),
+        ...('tabPlacement' in params && params.tabPlacement
+          ? { tabPlacement: params.tabPlacement }
+          : {})
+      })
+      keepConsent = created.ok
+      if (created.ok && 'resumeFrom' in params && params.resumeFrom) {
+        ctx.runtime.coordinatorPanes.handOverToChat(
+          params.resumeFrom.providerSessionId,
+          created.value.sessionId
+        )
+      }
+      if (!selects && created.ok && workspaceId && ctx.pairedDeviceId) {
+        await pickForCaller(ctx, workspaceId, created.value.sessionId)
+      }
+      return projectReceiptDeviceAttach(created, ctx)
+    } finally {
+      await prepared.attachParams.fork?.prepared.close()
     }
-    if (!selects && created.ok && workspaceId && ctx.pairedDeviceId) {
-      await pickForCaller(ctx, workspaceId, created.value.sessionId)
-    }
-    return projectReceiptDeviceAttach(created, ctx)
   } finally {
-    await prepared.attachParams.fork?.prepared.close()
+    if (!keepConsent && grantedConsent) {
+      withdrawAgentDefaultModelConsent(grantedConsent.sessionId, grantedConsent.model)
+    }
   }
 }
 

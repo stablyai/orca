@@ -15,6 +15,7 @@ import {
 } from './tab-agent-launch-options'
 import TabBarCreateEntry from './TabBarCreateEntry'
 import type { TabBarCreateEntryProps } from './tab-create-entry-props'
+import type { AgentLaunchAnswer } from '@/components/agent/AgentLaunchPromptComposer'
 
 type PickerEntryProps = Omit<TabBarCreateEntryProps, 'agentPickerEntries' | 'agentOptions'> & {
   inventory: AgentPickerInventorySource
@@ -74,7 +75,7 @@ function BotChatPickerEntry({
     () => buildBotNewChatSearchOptions(bot, offered.agents, overrides, t),
     [bot, offered.agents, overrides, t]
   )
-  const launch = (option: TabAgentLaunchOption): boolean | void | Promise<boolean> => {
+  const launch = (option: TabAgentLaunchOption): AgentLaunchAnswer => {
     if (!option.botChat) {
       return onLaunchAgentOption?.(option)
     }

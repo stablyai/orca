@@ -3,9 +3,15 @@ import {
   providerDiagnostic,
   withProviderDiagnostic
 } from '../../../shared/agent-session/failures/agent-session-failure'
-import { AgentSessionOptionRejectedError } from '../../native-chat/agent-session-wire/options/structured-agent-session-option-error'
+import {
+  AgentSessionOptionNeedsConsentError,
+  AgentSessionOptionRejectedError
+} from '../../native-chat/agent-session-wire/options/structured-agent-session-option-error'
 import type { SessionConfigOption } from '../generated/acp-protocol.generated'
 import type { AcpStructuredConnection } from '../process/acp-structured-connection'
+import { acpWireValue } from './acp-model-menu'
+import { acpSelectByCategory } from './acp-select-choices'
+import { takeAgentDefaultModelConsent } from '../../native-chat/agent-session-wire/options/agent-default-model-consents'
 import type { AcpOptionWrite, AcpStructuredOptions } from './acp-structured-options'
 
 export type AcpOptionWriteBound = {
@@ -25,6 +31,19 @@ function rejectInvalidOption(
     throw withProviderDiagnostic(
       new AgentSessionOptionRejectedError(reason),
       providerDiagnostic(reason, 'person')
+    )
+  }
+}
+
+function confirmWrittenModel(
+  current: SessionConfigOption['currentValue'] | undefined,
+  value: string
+): void {
+  if (current !== value) {
+    const detail = `the chat's model could not be confirmed as ${value}. Pick another model and try again`
+    throw withProviderDiagnostic(
+      new AgentSessionOptionRejectedError(detail),
+      providerDiagnostic(detail, 'person')
     )
   }
 }
@@ -58,9 +77,32 @@ function assertValidWrittenConfig(
   }
 }
 
+/** Spends the person's agreement even when no write follows, so it can't cover a later one. */
+function assertAgentDefaultAgreed(
+  { sessionId, options }: { sessionId?: string; options: AcpStructuredOptions },
+  { value }: { value: string },
+  write: AcpOptionWrite,
+  satisfied: boolean
+): void {
+  const { modelValues } = options.dialect
+  const option = acpSelectByCategory(options.configOptions, 'model')
+  if (!modelValues || !option || write.method !== 'config' || write.configId !== option.id) {
+    return
+  }
+  const agreed = sessionId !== undefined && takeAgentDefaultModelConsent(sessionId, value)
+  if (!satisfied && !agreed && modelValues.savesDefault(write.value, option)) {
+    const detail = `${value} needs your confirmation: the agent would also save it as the default for new chats and terminals. Choose it in this chat's model menu, then send again`
+    throw withProviderDiagnostic(
+      new AgentSessionOptionNeedsConsentError(detail),
+      providerDiagnostic(detail, 'person')
+    )
+  }
+}
+
 /** Applies a session option, skipping redundant config writes the agent already reports. */
 export async function applyAcpSessionOption(
   session: {
+    sessionId?: string
     spec: { agent: string }
     connection: Pick<AcpStructuredConnection, 'setConfigOption' | 'setModel'>
     options: AcpStructuredOptions
@@ -76,7 +118,9 @@ export async function applyAcpSessionOption(
       `${session.spec.agent} offers no session option named ${input.key}`
     )
   }
-  if (!session.options.adoptSatisfiedWrite(input.key, input.value, write)) {
+  const satisfied = session.options.adoptSatisfiedWrite(input.key, input.value, write)
+  assertAgentDefaultAgreed(session, input, write, satisfied)
+  if (!satisfied) {
     session.options.notePick(input.key)
     await writeAcpSessionOption(session.connection, session.options, write, {
       ...bound,
@@ -111,23 +155,20 @@ export async function writeAcpSessionOption(
       const apply = (result: { configOptions?: SessionConfigOption[] | null }) => () => {
         assertValidWrittenConfig(options, bound.key, write.configId, result.configOptions)
         options.adoptConfigOptions(result.configOptions)
+        if (options.dialect.modelValues && bound.key === 'model') {
+          confirmWrittenModel(options.currentModel(), write.value)
+        }
         if (options.dialect.requiresModelWrite && bound.key === 'model') {
           const opt = result.configOptions?.find(
             (o) => o.type === 'select' && o.id === write.configId
           )
-          if (opt?.currentValue !== write.value) {
-            const detail = `the chat's model could not be confirmed as ${write.value}. Pick another model and try again`
-            throw withProviderDiagnostic(
-              new AgentSessionOptionRejectedError(detail),
-              providerDiagnostic(detail, 'person')
-            )
-          }
+          confirmWrittenModel(opt?.currentValue, write.value)
         }
       }
       return connection
         .setConfigOption(
           write.configId,
-          write.value,
+          acpWireValue(options, write),
           undefined,
           onWire ? (result) => onWire(apply(result)) : undefined,
           timeoutMs

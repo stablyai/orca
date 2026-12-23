@@ -21,9 +21,9 @@ import type { ProviderTimelineRequestBody } from '../../native-chat/agent-sessio
 import type { AcpIdleWorkChange } from '../timeline/acp-idle-work'
 import type { AcpAgentError } from '../transport/acp-errors'
 import type { AcpProtocolDialect } from '../protocol/acp-session-runtime-options'
+import type { AcpUpdateAndHostedSessionDialect } from './acp-hosted-session-dialect'
 import type { AcpHiddenCommands } from './acp-context-report-dialect'
 import type { AcpSessionSteering } from './acp-steering-dialect'
-import type { AcpUpdateNormalization } from './acp-update-normalization-dialect'
 import type { AcpAgentTaskKill, AcpBackgroundTaskStop } from './acp-background-task-kill-dialect'
 import type {
   StructuredAgentListedSelection,
@@ -232,7 +232,7 @@ export type AcpListedChatModel = {
   thinking: 'true' | 'false'
 }
 
-type AcpDialectBase = AcpHiddenCommands & AcpProtocolDialect & AcpUpdateNormalization
+type AcpDialectBase = AcpHiddenCommands & AcpProtocolDialect & AcpUpdateAndHostedSessionDialect
 
 /** Hooks interpret extensions; lifecycle and row identity stay shared. */
 export type AcpDialect = AcpDialectBase & {

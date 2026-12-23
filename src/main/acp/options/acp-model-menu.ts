@@ -7,10 +7,11 @@ import {
 export {
   acpChatModel,
   acpConcreteModelId,
-  acpGroupedSelection,
   resolveAcpOptionWrite,
   type AcpOptionWrite
 } from './acp-option-write-resolution'
+export { acpGroupedSelection } from './acp-grouped-selection'
+import { fillUnknownModelEfforts } from '#shared/agent-session/options/model-catalog/agent-session-model-efforts'
 import type { AcpDialect } from '../acp-dialects/acp-dialect'
 import type { AgentSessionOptionChoice } from '../../../shared/agent-session/agent-session-wire'
 import type { AgentSessionModelOption } from '../../../shared/agent-session/options/model-catalog/agent-session-model-option'
@@ -182,6 +183,74 @@ export function acpEffortAvailability(
   }
   const offers = variant.efforts.some((choice) => choice.value === value)
   return { offers, refuses: !offers }
+}
+
+/** The session's menu with what a full listing adds: the other models, and their efforts. */
+export function readAcpOptionsMenu(
+  options: {
+    dialect: AcpDialect
+    configOptions: readonly SessionConfigOption[]
+    fullModelList: readonly AgentSessionModelOption[] | null
+  },
+  state: SessionModelState | null,
+  forkSupport: AgentSessionOptionsResult['forkSupport']
+): ReturnType<typeof buildAcpOptionsMenu> {
+  const { dialect, configOptions, fullModelList } = options
+  const menu = buildAcpOptionsMenu(dialect, configOptions, state, forkSupport)
+  if (!fullModelList) {
+    return { ...menu, models: markAgentDefaults(dialect, configOptions, menu.models) }
+  }
+  const models = markAgentDefaults(
+    dialect,
+    configOptions,
+    fillUnknownModelEfforts(menu.models, fullModelList)
+  )
+  if (dialect.modelValues?.partial(configOptions)) {
+    const reported = new Set(models.map(({ id }) => id))
+    models.push(...fullModelList.filter(({ id }) => !reported.has(id)))
+  }
+  return { ...menu, models }
+}
+
+/** The menu's own rows; a listing marks the ones it adds. */
+function markAgentDefaults(
+  dialect: Pick<AcpDialect, 'modelValues'>,
+  configOptions: readonly SessionConfigOption[],
+  models: AgentSessionModelOption[]
+): AgentSessionModelOption[] {
+  const option = acpSelectByCategory(configOptions, 'model')
+  const { modelValues } = dialect
+  return option && modelValues
+    ? models.map((row) =>
+        modelValues.savesDefault(row.id, option) ? { ...row, savesAgentDefault: true } : row
+      )
+    : models
+}
+
+/** False while the session's menu leaves out models a listing has yet to add. */
+export function listsEveryAcpModel(options: Parameters<typeof readAcpOptionsMenu>[0]): boolean {
+  return (
+    options.fullModelList !== null || !options.dialect.modelValues?.partial(options.configOptions)
+  )
+}
+
+export function acpOrcaConfigOptions(
+  dialect: Pick<AcpDialect, 'modelValues'>,
+  options: SessionConfigOption[]
+): SessionConfigOption[] {
+  return dialect.modelValues?.toOrca(options) ?? options
+}
+
+/** A config write as the agent's present menu spells it. */
+export function acpWireValue(
+  {
+    dialect,
+    configOptions
+  }: Pick<Parameters<typeof readAcpOptionsMenu>[0], 'dialect' | 'configOptions'>,
+  { configId, value }: { configId: string; value: string }
+): string {
+  const option = acpSelectByCategory(configOptions, 'model')
+  return option?.id === configId ? (dialect.modelValues?.toWire(value, option) ?? value) : value
 }
 
 export function buildAcpOptionsMenu(

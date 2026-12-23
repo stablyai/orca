@@ -2,7 +2,7 @@ import type { AntigravityChatAuthConfig } from '../../../shared/agent-accounts/a
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import type { AcpHistoryTurnIdentity } from '../history/acp-history-replay'
 import type { AcpDialect } from '../acp-dialects/acp-dialect'
-import type { AcpAccountBinding } from './acp-account-binding'
+import type { AcpAccountBinding, AcpSharedProcessHooks } from './acp-account-binding'
 import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
 import type { AgentChatPermissionMode } from '../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import type { ManagedRuntime } from '../../node-runtime/managed-runtime-release'
@@ -12,7 +12,7 @@ import type { AcpInstructionsDelivery } from './acp-instructions'
 import type * as cliConversations from '../../native-chat/conversation-adoption/structured-agent-cli-conversations'
 
 import type { StructuredAgentSessionGoneRun } from '../../native-chat/agent-session-wire/host/structured-agent-session-conversation-open'
-import type { AcpSignInWatch } from '../process/acp-agent-connection'
+import type { AcpSignInWatch } from '../process/acp-sign-in-watch'
 import type { AcpLaunchGate } from './acp-launch-gate'
 import type { SharedToolProcessConfig } from '../../runtime/agent-session/environment/shared-tool-process-session-env'
 import type { AgentSessionAccountHome } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
@@ -131,7 +131,9 @@ export type AcpLaunchAccount = {
  *  couldn't resolve its program or prepare its login, so only that agent's reattach may go on. */
 export type AcpKeptLaunch = 'running' | 'only'
 
-export type AcpLaunchSpec = AcpToolFreeStore & {
+type AcpLaunchHooks = AcpToolFreeStore & AcpSharedProcessHooks
+
+export type AcpLaunchSpec = AcpLaunchHooks & {
   agent: TuiAgent
   command: string
   /** The terminal agent's Command setting may name a different program than this chat server. */

@@ -103,9 +103,21 @@ export function acpChildConfirmIdle(
   }
   // Unverifiable calls from a failed turn, and work whose end the agent never reports, hold
   // eviction without resetting idle activity.
-  return translator?.ownership.tools.backgrounded.hasUnverified(now) ||
+  if (
+    translator?.ownership.tools.backgrounded.hasUnverified(now) ||
     translator?.idleWork.holdsUnreported(now)
-    ? Promise.resolve('unknown')
+  ) {
+    return Promise.resolve('unknown')
+  }
+  const { hasBackgroundWork } = session.spec.dialect
+  return hasBackgroundWork && translator
+    ? hasBackgroundWork(
+        (method, params) => session.connection.requestExtension(method, params),
+        translator.providerSessionId
+      ).then(
+        (busy) => (busy ? 'busy' : 'idle'),
+        () => 'unknown'
+      )
     : undefined
 }
 

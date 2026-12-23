@@ -1,10 +1,26 @@
-import { readdir } from 'node:fs/promises'
+import { lstat, readdir, rmdir, unlink } from 'node:fs/promises'
 import { join } from 'node:path'
 import { nativeChatScratchFolderName } from '../../native-chat/conversation-files/native-chat-scratch-folder'
 import { providerRelayRunLiveness } from '../../provider-relay/app-provider-relays'
 import { providerRelayRoute } from '../../provider-relay/provider-relay-route'
 import { peekOpenedAgentSessionRecordStore } from '../../runtime/agent-session/records/agent-session-record-store-slot'
 import { agentSessionRunPlacement } from '../../../shared/agent-session/lifecycle/agent-session-run-placement'
+
+/** Removes a tree, unlinking links and junctions rather than descending into them (#1083). */
+export async function removeTreeKeepingLinkTargets(path: string): Promise<void> {
+  const stats = await lstat(path).catch(() => null)
+  if (!stats) {
+    return
+  }
+  if (stats.isSymbolicLink() || !stats.isDirectory()) {
+    await unlink(path).catch(() => undefined)
+    return
+  }
+  for (const name of await readdir(path).catch(() => [])) {
+    await removeTreeKeepingLinkTargets(join(path, name))
+  }
+  await rmdir(path).catch(() => undefined)
+}
 
 /** Removals run this many at a time, so a large leftover folder doesn't hold the launch long. */
 const REMOVE_BATCH = 16

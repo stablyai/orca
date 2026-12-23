@@ -125,7 +125,7 @@ export async function latestReleaseFor(
   if (!managedPackage) {
     // Grok is asked as its update starts, or another Node on PATH could answer for it.
     const launch = await agentCliUpdaterLaunch(agent, cli)
-    const source = definition.latest(installed, cli.realPath, launch)
+    const source = await definition.latest(installed, cli.realPath, launch)
     const latest = await latestAgentCliRelease(source, afterUpdate)
     // An update that has run is judged by the release itself.
     return latest && !afterUpdate && !(await runsRelease(cli, source, installed, latest))

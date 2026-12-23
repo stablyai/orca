@@ -39,6 +39,11 @@ export async function settleStructuredAgentSessionLateDispatch(
     return
   }
   const fence = structuredAgentSessionConversationFence(context.deps.store, input.sessionId)
+  // The chat's own child is being closed or the host is quitting, so words the agent never got
+  // must wait as a card; a live Stop or a refused send keeps its existing outcome.
+  const closingNormally =
+    session.child?.close !== undefined &&
+    (session.child.close.quit === true || session.child.close.cause === 'user-close')
   const settlement: JournalLateDispatchInput =
     'providerIdentity' in input
       ? {
@@ -63,6 +68,7 @@ export async function settleStructuredAgentSessionLateDispatch(
             reason: input.reason,
             rejection: input.rejection,
             ...(input.unrun ? { unrun: true } : {}),
+            ...(input.unrun && closingNormally ? { requeueUnrun: true as const } : {}),
             ...(input.answeredInTurn ? { answeredInTurn: input.answeredInTurn } : {}),
             fence
           }

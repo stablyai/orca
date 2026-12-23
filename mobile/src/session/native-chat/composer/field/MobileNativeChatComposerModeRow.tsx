@@ -1,4 +1,4 @@
-import type { ReactNode, RefObject } from 'react'
+import { useEffect, useState, type ReactNode, type RefObject } from 'react'
 import { View, type TextInputInstance } from 'react-native'
 import Animated from 'react-native-reanimated'
 import { useKeyboardPersistingTaps } from '../../../../platform/keyboard/keyboard-persisting-taps'
@@ -6,6 +6,7 @@ import {
   MobileNativeChatSessionOptionPickers,
   type MobileNativeChatSessionOptionPickersProps
 } from '../../input/session-options/MobileNativeChatSessionOptionPickers'
+import { MobileAgentDefaultModelConfirm } from '../../input/session-options/MobileAgentDefaultModelConfirm'
 import type { useMobileNativeChatPickerPresentation } from '../../input/session-options/use-mobile-native-chat-picker-presentation'
 import { MobileNativeChatComposerPlanChip } from '../commands/MobileNativeChatComposerPlanChip'
 import type { MobileNativeChatContext } from '../commands/MobileNativeChatContextUsage'
@@ -44,6 +45,29 @@ export function MobileNativeChatComposerModeRow({
     sessionOptions?.controller.snapshot.some(
       (entry) => entry.id !== 'interactionMode' && entry.settable
     ) === true || Boolean(sessionOptions?.harnessSwitch?.activeAgent)
+  const agentDefaultPrompt = sessionOptions?.controller.agentDefaultPrompt ?? null
+  const [sheetUp, setSheetUp] = useState(false)
+  if (picker?.page != null && !sheetUp) {
+    setSheetUp(true)
+  }
+  // The question replaces the option sheet; a picker with no page keeps this row mounted under it.
+  // Keep the saved refocus request until the confirmation drawer closes.
+  useEffect(() => {
+    if (!agentDefaultPrompt) {
+      return
+    }
+    setPicker((current) => ({ page: null, refocus: current?.refocus === true }))
+  }, [agentDefaultPrompt, setPicker])
+  const finishPicker = () => {
+    setSheetUp(false)
+    if (agentDefaultPrompt) {
+      return
+    }
+    if (picker?.refocus) {
+      fieldRef.current?.focus()
+    }
+    setPicker(null)
+  }
   return (
     <Animated.View style={[styles.leadingExtras, fade]}>
       <View ref={keepsFocus} style={styles.leadingExtrasRow}>
@@ -66,14 +90,14 @@ export function MobileNativeChatComposerModeRow({
               )
             }
             onDrawerOpen={(page) => setPicker({ page, refocus: focused })}
-            onDrawerAfterClose={() => {
-              if (picker?.refocus) {
-                fieldRef.current?.focus()
-              }
-              setPicker(null)
-            }}
+            onDrawerAfterClose={finishPicker}
           />
         ) : null}
+        <MobileAgentDefaultModelConfirm
+          prompt={agentDefaultPrompt}
+          waiting={sheetUp}
+          onAfterClose={finishPicker}
+        />
         <MobileNativeChatComposerPlanChip options={sessionOptions} inputRef={fieldRef} />
         {goalChip}
       </View>

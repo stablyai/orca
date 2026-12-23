@@ -1909,6 +1909,11 @@
       "wordsOnly": "Nur Text möglich. Zum Senden von Dateien im Chat diese Leiste schließen.",
       "noLongerOpen": "Keine Antwort mehr nötig. Leiste schließen, um zum Chat zurückzukehren.",
       "openInItems": "Unter „Einträge“ öffnen"
+    },
+    "agentDefaultModel": {
+      "title": "{{model}} verwenden?",
+      "body": "Gajae Code speichert dieses Modell als Standard für spätere neue Chats und Terminals. Dein aktuelles Standard-Preset wird dadurch möglicherweise deaktiviert.",
+      "action": "Modell verwenden"
     }
   },
   "common": {

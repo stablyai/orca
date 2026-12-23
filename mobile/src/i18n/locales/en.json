@@ -4052,6 +4052,11 @@
     }
   },
   "chat": {
+    "agentDefaultModel": {
+      "title": "Use {{model}}?",
+      "body": "Gajae Code saves this model as the default for later new chats and terminals. Your current default preset may be turned off.",
+      "action": "Use model"
+    },
     "tidyUp": {
       "tidiedMemory": "Tidied memory",
       "changes_one": "{{count}} change",

@@ -149,6 +149,10 @@ export async function dispatchNativeChatStructuredComposerText(
   const requiresSession =
     attachments.length > 0 || sendIntent.prepareAttachments !== undefined || skills.length > 0
   const accepted = await admission
+  // The person canceled it, so there is nothing to tell them.
+  if (accepted === 'declined') {
+    return { accepted: false, error: null, revealsTranscript: false }
+  }
   return {
     accepted: accepted !== false,
     error:

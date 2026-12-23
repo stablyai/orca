@@ -160,6 +160,13 @@ export function secondaryAgentCatalogEntries(): AgentCatalogEntry[] {
       cmd: 'reasonix',
       searchAliases: ['deepseek'],
       homepageUrl: 'https://github.com/esengine/DeepSeek-Reasonix'
+    },
+    {
+      id: 'gajae-code',
+      label: translate('auto.lib.agent.catalog.gajae_code_label', 'Gajae Code'),
+      cmd: 'gjc',
+      searchAliases: ['gjc', 'gajae'],
+      homepageUrl: 'https://gajae-code.com'
     }
   ]
 }

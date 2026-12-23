@@ -30,6 +30,7 @@ import { listedModelDescribing } from '../model-catalog/structured-agent-session
 import { structuredAgentSessionPermissionDescriptor } from '../permissions/structured-agent-session-permission-option'
 import { structuredAgentSessionInteractionDescriptor } from '../permissions/agent-session-interaction-mode'
 import type { StructuredAgentSessionOptionState } from '../structured-agent-session-options'
+import { agentDefaultModelUnconfirmed } from '../selection/agent-default-model-consent'
 import { modelPlaceholder } from './structured-agent-session-model-placeholder'
 
 /** A session that lists no models picks one itself; display-only, so Send never captures it. */
@@ -268,7 +269,9 @@ export function structuredAgentSessionOptionSnapshot(
       ? { ...option, settable: false }
       : option.id === 'model' && state.fallbackModel
         ? withFallbackModel(option, state.fallbackModel, state.record.agent)
-        : option
+        : option.id === 'model' && agentDefaultModelUnconfirmed(state)
+          ? { ...option, takesRepick: true as const }
+          : option
   )
   const interaction = structuredAgentSessionInteractionDescriptor(state)
   return [...options, ...(permission ? [permission] : []), ...(interaction ? [interaction] : [])]

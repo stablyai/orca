@@ -117,8 +117,42 @@ async function closeAcpChildSession(
   return { cancelled: false, stillRunning: true }
 }
 
-/** A user's Stop also ends subagents that outlive the cancelled turn. */
-export function closeAcpChildSessions(session: AcpStructuredSession): void {
+/** A lost connection takes no cancel, but a chat Stop must still tell the agent's own work to wait. */
+export function stopLostAcpOwnWork(
+  session: AcpStructuredChild | undefined,
+  prompt: object | undefined
+): void {
+  if (!prompt && isAcpReadySession(session) && session.journalClosed !== null) {
+    session.connection.stopOwnWork?.()
+  }
+}
+
+/** Rejects a stale named cancellation before pausing a lost session's own work; an untargeted
+ *  Stop or a matching live turn still reaches it. */
+export async function prepareAcpCancelTarget(
+  session: AcpStructuredChild | undefined,
+  input: { turnId?: string; prompt?: object; resolveLiveTurnId?: () => Promise<string | null> }
+): Promise<boolean> {
+  if (input.turnId === undefined) {
+    stopLostAcpOwnWork(session, input.prompt)
+    return true
+  }
+  const liveTurnId =
+    (await input.resolveLiveTurnId?.()) ??
+    (isAcpReadySession(session) ? session.lane.openTurnId : null)
+  if (liveTurnId !== null && input.turnId !== liveTurnId) {
+    return false
+  }
+  if (input.turnId === liveTurnId) {
+    stopLostAcpOwnWork(session, input.prompt)
+  }
+  return true
+}
+
+/** A user's Stop also ends what runs beyond the cancelled turn: work the agent would start again by
+ *  itself, and its subagents. Call it before the interrupt, even with no turn open. */
+export function stopAcpOwnWork(session: AcpStructuredSession): void {
+  session.connection.stopOwnWork?.()
   if (!session.childStops?.subagents || !session.spec.dialect.childSessionStop) {
     return
   }

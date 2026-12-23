@@ -9,7 +9,8 @@ import {
 import { botLaunchSeedOptions } from '../../../shared/bots/chats/bot-launch'
 import {
   explicitStructuredLaunchSeedOptions,
-  STRUCTURED_LAUNCH_SEED_OPTION_IDS
+  STRUCTURED_LAUNCH_SEED_OPTION_IDS,
+  withoutUnaskedDefaultModel
 } from '../../../shared/native-chat/input/session-options/native-chat-session-option-defaults'
 import { unpickedFastModeIsOff } from '../../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
 import { supportedStructuredSeedOptions } from '../../runtime/agent-session/installation/structured-agent-runtime-metadata'
@@ -28,7 +29,7 @@ export function botStartOptions(
   bot: Pick<Bot, 'agent' | 'launch'>,
   background: boolean
 ): Record<string, string> {
-  const own = botLaunchSeedOptions(bot.launch)
+  const own = withoutUnaskedDefaultModel(bot.agent, botLaunchSeedOptions(bot.launch))
   if (!background || own?.model) {
     return own ?? {}
   }

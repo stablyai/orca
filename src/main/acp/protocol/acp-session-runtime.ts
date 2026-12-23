@@ -34,8 +34,8 @@ export class AcpSessionRuntime {
   private readonly listeners = new Set<(event: AcpSessionEvent) => void>()
   private initialized?: Promise<Acp.InitializeResponse>
   private starting?: Promise<AcpSessionStarted>
-  private started?: AcpSessionStarted
-  private readonly prompts: AcpPromptRequest
+  protected started?: AcpSessionStarted
+  protected readonly prompts: AcpPromptRequest
   private reportedUpdateAnomaly = false
 
   constructor(
@@ -293,7 +293,7 @@ export class AcpSessionRuntime {
 
   protected drainNotifications = (error?: Error): void => this.peer.drainNotifications(error)
 
-  private sessionId(): string {
+  protected sessionId(): string {
     if (!this.started) {
       throw new Error('ACP session has not started')
     }

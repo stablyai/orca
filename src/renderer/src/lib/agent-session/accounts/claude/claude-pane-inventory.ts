@@ -55,7 +55,13 @@ async function isClaudeInForeground(
   }
   const fresh = await confirmRuntimeTerminalForegroundProcess(ptyId)
   // Why: a bare node/python may be an npm Claude, but only the failed fresh read could have said so.
-  if (fresh === null && isAgentForegroundWrapperProcess(inspection.foregroundProcess ?? '')) {
+  if (
+    fresh === null &&
+    isAgentForegroundWrapperProcess(
+      inspection.foregroundProcess ?? '',
+      agentTeams ? 'claude-agent-teams' : 'claude'
+    )
+  ) {
     return 'unchecked'
   }
   if (

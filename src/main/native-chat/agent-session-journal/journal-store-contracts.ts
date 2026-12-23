@@ -120,6 +120,8 @@ export type ResolveDispatchInput = {
         state: 'rejected'
         keptAsQueuedMessageId?: string
         answeredInTurn?: AgentJournalAnsweredTurnIdentity
+        /** Only a normal close or quit: a direct send never sent keeps its words as a card. */
+        requeueUnrun?: true
       } & AgentJournalDispatchRejection)
     | { state: 'unknown'; reason?: string | null }
   )

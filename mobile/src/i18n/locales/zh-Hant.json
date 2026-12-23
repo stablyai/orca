@@ -1844,6 +1844,11 @@
       "wordsOnly": "這裡只能用文字回答。關閉此列後，即可在聊天中傳送檔案。",
       "noLongerOpen": "這個問題已不需要回答。關閉此列即可返回聊天。",
       "openInItems": "在「項目」中開啟"
+    },
+    "agentDefaultModel": {
+      "title": "使用 {{model}}？",
+      "body": "Gajae Code 會將此模型儲存為之後新增聊天和終端機的預設模型。目前的預設組合可能會停用。",
+      "action": "使用模型"
     }
   },
   "common": {

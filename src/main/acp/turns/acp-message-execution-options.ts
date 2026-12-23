@@ -23,6 +23,7 @@ import {
   modelConfirmationRejected,
   withRequiredAcpModel
 } from './acp-model-confirmation'
+export { assertAcpSessionAttached } from './acp-session-attachment'
 export { acpTurnModelGuard, assertAcpConfirmedModel } from './acp-model-confirmation'
 import {
   acpAuthenticationRequired,

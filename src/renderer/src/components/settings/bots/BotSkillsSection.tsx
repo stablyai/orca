@@ -153,16 +153,28 @@ function ProjectRow(props: {
 /** Which agents load a skill, from the agent folders that reach it; no label when both do. */
 function loadedByLabel(
   loadedBy: readonly BotAgentSkillsFolder[] | undefined,
+  agent: Bot['agent'],
   t: ReturnType<typeof useTranslate>
 ): string | undefined {
-  // Unknown (a host that doesn't say), or both: no label.
-  if (!loadedBy || (loadedBy.includes('claude') && loadedBy.includes('agents'))) {
+  // Unknown: a host that doesn't say.
+  if (!loadedBy) {
     return undefined
   }
-  if (loadedBy.length === 0) {
+  // Gajae Code reads only .gjc/skills, so its bot is told just of a skill missing there.
+  if (agent === 'gajae-code') {
+    return loadedBy.includes('gajae-code')
+      ? undefined
+      : t('settings.bots.skills.notGajaeCode', 'Not for Gajae Code')
+  }
+  const claude = loadedBy.includes('claude')
+  const agents = loadedBy.includes('agents')
+  if (claude && agents) {
+    return undefined
+  }
+  if (!claude && !agents) {
     return t('settings.bots.skills.notLoaded', 'No agent loads it')
   }
-  return loadedBy.includes('claude')
+  return claude
     ? t('settings.bots.skills.claudeOnly', 'Claude only')
     : t('settings.bots.skills.notClaude', 'Not for Claude')
 }
@@ -185,12 +197,12 @@ function OwnSkillsRow({
     ...own.skills.map((skill) => ({
       ...skill,
       id: skill.folder,
-      label: loadedByLabel(skill.loadedBy, t)
+      label: loadedByLabel(skill.loadedBy, bot.agent, t)
     })),
     ...own.agentOnly.map((skill) => ({
       ...skill,
       id: skill.folder,
-      label: loadedByLabel(skill.loadedBy, t)
+      label: loadedByLabel(skill.loadedBy, bot.agent, t)
     }))
   ]
   if (skills.length === 0) {

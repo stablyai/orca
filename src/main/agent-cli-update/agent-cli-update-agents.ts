@@ -17,6 +17,7 @@ import {
   type HomebrewDelivery
 } from './agent-cli-homebrew-install'
 import type { AgentCliReleaseSource } from './agent-cli-latest-release'
+import { gajaeCodeUpdateChannel } from '../gajae-code/gajae-code-configured-model'
 
 /** Runs `args` on the found CLI, or names a command the user runs themselves; a bare http(s) URL as `command` names a page to open. */
 export type AgentCliUpdatePlan =
@@ -38,7 +39,7 @@ type AgentCliUpdateDefinition = {
     realPath: string,
     /** The CLI as found: the command its update runs and the environment it runs in. */
     cli?: { program: string; env: Readonly<Record<string, string>> }
-  ) => AgentCliReleaseSource
+  ) => AgentCliReleaseSource | Promise<AgentCliReleaseSource>
   plan: (installed: string, realPath: string) => AgentCliUpdatePlan
 }
 
@@ -310,6 +311,21 @@ const AGENT_CLI_UPDATE_DEFINITIONS: Record<AgentCliUpdateAgent, AgentCliUpdateDe
         return { runnable: false, command: 'https://deepseek-harness.github.io/deepseek-harness/' }
       }
       return { runnable: false, command: 'npm install -g @deepseek-ai/dsh@latest' }
+    }
+  },
+  'gajae-code': {
+    latest: async (_installed, _realPath, cli) => ({
+      kind: 'github',
+      repo: 'Yeachan-Heo/gajae-code',
+      tagPrefix: 'v',
+      nightly: (await gajaeCodeUpdateChannel(cli?.env)) === 'nightly'
+    }),
+    plan: (_version, realPath) => {
+      if (!isNpmInstall(realPath)) {
+        return { runnable: true, args: ['update'] }
+      }
+      const message = 'Update Gajae Code using the package manager and location that installed it.'
+      return { runnable: false, command: message, message }
     }
   }
 }

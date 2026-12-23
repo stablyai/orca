@@ -25,6 +25,11 @@ import {
   structuredAgentSessionShownSnapshot
 } from '../../../../shared/agent-session/options/view/structured-agent-session-option-view'
 import { encodeStructuredAgentSessionOptionValue } from '../../../../shared/agent-session/options/selection/structured-agent-session-option-codec'
+import {
+  AGENT_DEFAULT_MODEL_CONSENT_OPTION_ID,
+  agentDefaultModelPick
+} from '#shared/agent-session/options/selection/agent-default-model-consent'
+import { useConfirmAgentDefaultModel } from '@/components/native-chat/session/options/structured/use-confirm-agent-default-model'
 import type { AgentSessionModelCatalogResult } from '../../../../shared/agent-session/agent-session-wire'
 import {
   pendingCreationChatAgent,
@@ -223,11 +228,23 @@ export function usePendingNativeChatOptions(
     [entry?.chatInputHandedOff, launchSeed, picks, state]
   )
   const creationId = entry?.creationId
+  const confirmAgentDefault = useConfirmAgentDefaultModel()
   const surface = useMemo<SessionOptionsSurface>(
     () => ({
       getSnapshot: () => snapshot,
       demandModelCatalog: () => setDemand((count) => count + 1),
       setOption: async (id, value) => {
+        const agentDefault = state
+          ? agentDefaultModelPick(
+              structuredAgentSessionOptionView(state, launchSeed, picks ?? {}),
+              id,
+              value
+            )
+          : undefined
+        const label = state?.catalog?.models.find((row) => row.id === agentDefault)?.label
+        if (agentDefault !== undefined && !(await confirmAgentDefault?.(label ?? agentDefault))) {
+          return { snapshot }
+        }
         const store = useAppStore.getState()
         const current = creationId ? store.pendingWorktreeCreations[creationId] : undefined
         const encoded = encodeStructuredAgentSessionOptionValue(id, value)
@@ -239,16 +256,22 @@ export function usePendingNativeChatOptions(
           encoded !== null &&
           snapshot.some((option) => option.id === id && option.settable)
         ) {
+          const picked = {
+            ...(agentDefault === undefined
+              ? {}
+              : { [AGENT_DEFAULT_MODEL_CONSENT_OPTION_ID]: agentDefault }),
+            [id]: encoded
+          }
           if (current.chatLaunchPick) {
             store.updatePendingWorktreeCreation(current.creationId, {
               chatLaunchPick: {
                 agent: current.chatLaunchPick.agent,
-                options: { ...current.chatLaunchPick.options, [id]: encoded }
+                options: { ...current.chatLaunchPick.options, ...picked }
               }
             })
           } else {
             store.updatePendingWorktreeCreation(current.creationId, {
-              chatSessionOptions: { [id]: encoded }
+              chatSessionOptions: picked
             })
           }
         }
@@ -257,7 +280,7 @@ export function usePendingNativeChatOptions(
       invokeAction: async () => ({ snapshot }),
       subscribe: () => () => {}
     }),
-    [agent, creationId, snapshot]
+    [agent, confirmAgentDefault, creationId, launchSeed, picks, snapshot, state]
   )
   const harnessSwitch = usePendingNativeChatHarnessSwitch(entry, target, worktreeId)
   return { surface, snapshot, harnessSwitch }

@@ -1,20 +1,39 @@
 import type { AgentChatPermissionChoice } from '../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import { readProcessCommandLine } from '../../daemon/endpoint/identity/daemon-process-inspection'
 import type { AcpLaunchSpec } from '../launch/acp-launch-contract'
-import { acpLaunchGrantArgs, acpLaunchPermission } from '../launch/acp-launch-permission-modes'
+import {
+  acpLaunchGrantArgs,
+  acpLaunchPermission,
+  acpPinsAsk
+} from '../launch/acp-launch-permission-modes'
 
-type Spec = Pick<AcpLaunchSpec, 'permissionModeConfig' | 'args' | 'fullAccessEnv'>
+type Spec = Pick<AcpLaunchSpec, 'permissionModeConfig' | 'args' | 'fullAccessEnv' | 'dialect'>
 
 const FULL_ACCESS_NOTE = 'full-access'
 const FULL_ACCESS_ENV_NOTE = 'full-access-env'
 const ASK_NOTE = 'ask'
+/** Left to the agent's own settings, where Ask would have pinned them (`acpPinsAsk`). */
+const OWN_NOTE = 'agent-settings'
 
 const TOOLS_KEY = ' tools='
 
 /** What the spawning app tells the daemon about its launch, read back at a reattach: its access,
  *  and the key of the MCP servers Orca gave it (`AcpStructuredLaunch.toolsKey`). */
-export const acpLaunchNote = (fullAccess: boolean, toolsKey = '', envGrant = false): string =>
-  `${fullAccess ? (envGrant ? FULL_ACCESS_ENV_NOTE : FULL_ACCESS_NOTE) : ASK_NOTE}${TOOLS_KEY}${toolsKey}`
+export const acpLaunchNote = (
+  fullAccess: boolean,
+  toolsKey = '',
+  envGrant = false,
+  leftToAgent = false
+): string => {
+  const access = fullAccess
+    ? envGrant
+      ? FULL_ACCESS_ENV_NOTE
+      : FULL_ACCESS_NOTE
+    : leftToAgent
+      ? OWN_NOTE
+      : ASK_NOTE
+  return `${access}${TOOLS_KEY}${toolsKey}`
+}
 
 /** The kept agent was launched with other MCP servers than this launch's (or by a build that
  *  didn't say), so only a fresh agent has this launch's tools. */
@@ -72,12 +91,18 @@ export async function keptAcpLaunchPermission(
   spec: Spec,
   relayed: {
     reattached: boolean
+    freshAskPinned?: boolean
     child: { pid: number; attachResult?: { launchNote?: string } | null }
   } | null,
   launch: { fullAccess: boolean },
   acquire: { permissionMode?: AgentChatPermissionChoice },
   readCommandLine = (pid: number) => readProcessCommandLine(pid, process.platform)
 ) {
+  // A kept agent was initialized by the app that started it; a fresh relay carries the snapshot
+  // its note was built from.
+  const askPinned = relayed?.reattached
+    ? relayed.child.attachResult?.launchNote?.split(TOOLS_KEY)[0] === ASK_NOTE
+    : (relayed?.freshAskPinned ?? acpPinsAsk(spec, acquire.permissionMode))
   const kept = relayed?.reattached
     ? await keptLaunchFullAccess(
         spec,
@@ -91,7 +116,9 @@ export async function keptAcpLaunchPermission(
     permission === 'own' || (permission === 'full-access' && spec.fullAccessEnv !== undefined)
       ? 'ask'
       : permission
-  return kept === null || kept === launch.fullAccess
-    ? acpLaunchPermission(spec, launch.fullAccess, permission)
-    : acpLaunchPermission(spec, kept, kept ? 'full-access' : downgraded)
+  const facts =
+    kept === null || kept === launch.fullAccess
+      ? acpLaunchPermission(spec, launch.fullAccess, permission)
+      : acpLaunchPermission(spec, kept, kept ? 'full-access' : downgraded)
+  return { ...facts, askPinned }
 }

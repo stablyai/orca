@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { ANTIGRAVITY_LAUNCH_SPEC } from '../../../antigravity/acp/antigravity-acp-launch-spec'
 import { DSH_LAUNCH_SPEC } from '../../../dsh/dsh-acp-launch-spec'
+import { GAJAE_CODE_LAUNCH_SPEC } from '../../../gajae-code/gajae-code-acp-launch-spec'
 import {
   providerRelayAgentOpensEnded,
   providerRelayAgentReattachable
@@ -11,6 +12,7 @@ import { registerAcpRelayAgent } from '../acp-relay-work-markers'
 
 // As Grok: full access is only a launch argument.
 const spec = {
+  dialect: {},
   permissionModeConfig: undefined,
   args: ({ fullAccess }: { fullAccess: boolean }) =>
     fullAccess ? ['agent', '--always-approve', 'stdio'] : ['agent', 'stdio']
@@ -95,5 +97,32 @@ describe('kept ACP launch permission', () => {
     expect(providerRelayAgentReattachable('acp:dsh')).toBe(true)
     expect(providerRelayAgentReattachable('acp-env-grant:dsh')).toBe(true)
     expect(providerRelayAgentOpensEnded('acp-env-grant:dsh')).toBe(true)
+  })
+
+  it('uses the same fresh Ask pin for the relay note and initialization', async () => {
+    const pinned = acpRelayLaunchIdentity(
+      GAJAE_CODE_LAUNCH_SPEC,
+      { fullAccess: false, toolsKey: 't' },
+      undefined,
+      'own',
+      true
+    )
+    expect(pinned.note).toContain('ask tools=t')
+    const unpinned = acpRelayLaunchIdentity(
+      GAJAE_CODE_LAUNCH_SPEC,
+      { fullAccess: false, toolsKey: 't' },
+      undefined,
+      'own',
+      false
+    )
+    expect(unpinned.note).toContain('agent-settings tools=t')
+    const facts = await keptAcpLaunchPermission(
+      GAJAE_CODE_LAUNCH_SPEC,
+      { reattached: false, freshAskPinned: true, child: { pid: 42 } },
+      { fullAccess: false },
+      { permissionMode: 'own' },
+      async () => undefined
+    )
+    expect(facts.askPinned).toBe(true)
   })
 })

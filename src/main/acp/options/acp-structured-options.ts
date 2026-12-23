@@ -29,6 +29,8 @@ export class AcpStructuredOptions {
   /** As the agent last reported them; replace through `adoptConfigOptions`. */
   configOptions: SessionConfigOption[] = []
   private models: SessionModelState | null = null
+  /** `AcpDialect.listModels`, once the session answered it. */
+  fullModelList: Parameters<typeof menu.readAcpOptionsMenu>[0]['fullModelList'] = null
   hasSteerCommand = false
   steerReceipt?: string
   private commands: AgentSessionSlashCommand[] | undefined
@@ -91,7 +93,7 @@ export class AcpStructuredOptions {
     },
     origin: 'new' | 'loaded' = 'loaded'
   ): void {
-    this.configOptions = response.configOptions ?? []
+    this.configOptions = menu.acpOrcaConfigOptions(this.dialect, response.configOptions ?? [])
     this.models = response.models ?? null
     this.resolvesConfig = origin === 'new'
     this.needsModelPin = this.dialect.pinInitialModel === true
@@ -198,7 +200,7 @@ export class AcpStructuredOptions {
       return
     }
     const applied = this.dialect.requiresModelWrite ? this.appliedInput.get('model') : undefined
-    this.configOptions = configOptions
+    this.configOptions = menu.acpOrcaConfigOptions(this.dialect, configOptions)
     if (
       applied &&
       this.currentValues().model !== (this.dialect.chatModelIds?.get(applied) ?? applied)
@@ -289,8 +291,7 @@ export class AcpStructuredOptions {
   }
 
   /** Native choices never establish an unobserved model's capability or configured default. */
-  read = () =>
-    menu.buildAcpOptionsMenu(this.dialect, this.configOptions, this.models, this.forkSupport)
+  read = () => menu.readAcpOptionsMenu(this, this.models, this.forkSupport)
 
   /** Unpicked new-session default: null if unlisted, undefined if the session cannot establish it. */
   configuredDefault(): AgentModelCatalogConfiguredChoice | null | undefined {

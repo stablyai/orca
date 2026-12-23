@@ -64,7 +64,7 @@ export async function prepareAcpListingAccount(
 }
 
 export type AcpListingAccountLaunch = {
-  spec: Pick<AcpLaunchSpec, 'account' | 'launchAccount'>
+  spec: Pick<AcpLaunchSpec, 'account' | 'launchAccount' | 'startSharedProcess'>
   command?: string
   prefixArgs?: readonly string[]
   configuredProgram?: string
@@ -73,10 +73,14 @@ export type AcpListingAccountLaunch = {
   antigravityChatAuth?: AntigravityChatAuthConfig
 }
 
-export function prepareAcpListingLaunchAccount(
+export async function prepareAcpListingLaunchAccount(
   launch: AcpListingAccountLaunch,
   assertCurrent: () => void
 ): Promise<void> {
+  if (launch.spec.startSharedProcess) {
+    await launch.spec.startSharedProcess(launch)
+    assertCurrent()
+  }
   return prepareAcpListingAccount(
     launch.spec,
     launch.env,

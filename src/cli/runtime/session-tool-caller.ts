@@ -29,6 +29,8 @@ export async function tradeSessionToolToken(
 }
 
 type PublishedSessionEntry = {
+  /** The file itself carries the token the tool's environment lacks. */
+  namesCaller: boolean
   record: Record<string, unknown>
 }
 
@@ -67,7 +69,7 @@ async function readPluginPublishedSessions(
         )
         const published: unknown = file ? safeJson(file) : null
         if (isRecord(published)) {
-          entries.push({ record: published })
+          entries.push({ record: published, namesCaller: 'fileNamesCaller' in place })
         }
       }
     }
@@ -221,12 +223,16 @@ export async function adoptSessionToolCaller(
   }
   if (!token) {
     const entries = await readPluginPublishedSessions(env)
-    if (entries.some((entry) => entry.record[SHARED_TOOL_PROCESS_BOT_FIELD] === '1')) {
+    matched = entries.find((entry) => entry.namesCaller)?.record
+    token = readNonEmptyString(matched?.[ORCA_AGENT_SESSION_TOOL_TOKEN_ENV]) ?? undefined
+    if (!token && entries.some((entry) => entry.record[SHARED_TOOL_PROCESS_BOT_FIELD] === '1')) {
       throw new RuntimeClientError(
         'session_tool_caller_missing',
         "This bot's tool ran without its Orca identity (its chat closed, or Orca's plugin stopped serving it), so it ran nothing. Start a new chat with the bot."
       )
     }
+  }
+  if (!token) {
     return
   }
   if (!matched && !sharedProvider) {

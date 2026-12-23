@@ -54,6 +54,7 @@ export function useMobileNativeChatSessionOptionController(args: {
     conversationCommands?: readonly AgentSessionConversationCommand[]
     compactInstructions?: boolean
     optionPickerRequest?: { id: string; sequence: number } | null
+    agentDefaultPrompt?: MobileNativeChatSessionOptionsController['agentDefaultPrompt']
     snapshot: SessionOptionDescriptor[]
     pendingId: string | null
     appliesOnAttach?: boolean
@@ -129,6 +130,7 @@ export function useMobileNativeChatSessionOptionController(args: {
         ? {
             snapshot: structuredSnapshot,
             optionPickerRequest: structured.optionPickerRequest,
+            agentDefaultPrompt: structured.agentDefaultPrompt,
             optionSurface: structured.optionSurface,
             conversationCommands: structured.conversationCommands,
             compactInstructions: structured.compactInstructions,
@@ -146,6 +148,7 @@ export function useMobileNativeChatSessionOptionController(args: {
       setStructuredOption,
       structuredPendingId,
       structuredSnapshot,
+      structured.agentDefaultPrompt,
       structured.appliesOnAttach,
       structured.heldPick,
       structured.compactInstructions,

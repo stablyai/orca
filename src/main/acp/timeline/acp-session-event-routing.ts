@@ -1,10 +1,12 @@
 import type { AcpSessionEvent } from '../protocol/acp-session-events'
 import type { SessionUpdate } from '../generated/acp-protocol.generated'
 import { absorbsAcpModelCommandOutput } from '../turns/acp-model-command'
+import { listsEveryAcpModel } from '../options/acp-model-menu'
 import { noteAcpDeferredPermissionActivity } from '../options/acp-deferred-permission-mode'
 import type { AcpStructuredSession } from '../session/acp-structured-session-contract'
 import type { AcpStructuredSessionAdapterDeps } from '../session/acp-structured-session-adapter-deps'
 import { asReattachHistory } from '../history/acp-reattach-history'
+import { followAcpSilentTurn } from './acp-silent-turn'
 
 const STREAMING_UPDATES = new Set<SessionUpdate['sessionUpdate']>([
   'agent_message_chunk',
@@ -13,7 +15,7 @@ const STREAMING_UPDATES = new Set<SessionUpdate['sessionUpdate']>([
   'tool_call_update'
 ])
 
-function emitOptionsReported(
+export function reportAcpOptions(
   session: Pick<
     AcpStructuredSession,
     'sessionId' | 'fence' | 'acquisitionGeneration' | 'options' | 'permissionModes'
@@ -23,7 +25,8 @@ function emitOptionsReported(
     ? session.options.hasSteerCommand
       ? 'inject'
       : 'queue'
-    : undefined
+    : undefined,
+  listing?: ReturnType<AcpStructuredSession['options']['modelListing']['start']>
 ): void {
   onEvent?.({
     type: 'options-reported',
@@ -32,7 +35,9 @@ function emitOptionsReported(
     acquisitionGeneration: session.acquisitionGeneration,
     reportedOptions: session.options.observedCurrent(session.permissionModes),
     ...(steering ? { steering } : {}),
-    catalogListing: session.options.modelListing.update()
+    ...(listsEveryAcpModel(session.options)
+      ? { catalogListing: listing ?? session.options.modelListing.update() }
+      : {})
   })
 }
 
@@ -49,25 +54,29 @@ export function reportAcpReadySessionUpdate(
     noteAcpDeferredPermissionActivity(session, 'streaming')
   }
   if (reportsAcpOptions(update) || steeringChanged) {
-    emitOptionsReported(session, onEvent)
+    reportAcpOptions(session, onEvent)
+  }
+  const { silentTurnRunning, agentPhase } = session.options.dialect
+  if (silentTurnRunning && agentPhase?.(update) === 'ended') {
+    void followAcpSilentTurn(session, silentTurnRunning)
   }
 }
 
 /** Tells the chat its agent steers, answered after the open. */
 export function reportAcpSteeringConfirmed(
-  session: Parameters<typeof emitOptionsReported>[0],
+  session: Parameters<typeof reportAcpOptions>[0],
   onEvent: AcpStructuredSessionAdapterDeps['onEvent']
 ): void {
-  emitOptionsReported(session, onEvent, 'inject')
+  reportAcpOptions(session, onEvent, 'inject')
 }
 
 /** Publishes updated per-model effort menus after a live model switch on model-specific ACP agents. */
 export function reportAcpModelOptionSwitch(
-  session: Parameters<typeof emitOptionsReported>[0],
+  session: Parameters<typeof reportAcpOptions>[0],
   onEvent: AcpStructuredSessionAdapterDeps['onEvent']
 ): void {
   if (session.options.dialect.effortChangesModel || session.options.dialect.probesModelEfforts) {
-    emitOptionsReported(session, onEvent)
+    reportAcpOptions(session, onEvent)
   }
 }
 
@@ -145,6 +154,13 @@ function deliverAcpSessionEvent(
       : translator.sessionEvent(event, at)
   )
   if (!reattaching) {
+    const phase =
+      event.kind === 'known'
+        ? session.options.dialect.agentPhase?.(event.notification.update)
+        : undefined
+    if (phase) {
+      session.lane.agentTurn.observePhase(phase)
+    }
     const kind = event.kind === 'known' ? event.notification.update.sessionUpdate : undefined
     if (kind === 'usage_update' && session.options.dialect.usageEndsAgentTurn) {
       session.lane.agentTurn.finish()

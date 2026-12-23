@@ -8,7 +8,7 @@ import { AgentSessionAcquisitionExitUnprovenError } from '../../native-chat/agen
 
 import type * as adapterTypes from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 
-import { admitAcpDispatch, rejectedAcpDispatch } from '../turns/acp-dispatch-rejection'
+import * as dispatchEnd from '../turns/acp-dispatch-rejection'
 import { compactAcpSession } from '../turns/acp-compact-dispatch'
 import type { AcpStructuredSession } from './acp-structured-session-contract'
 
@@ -106,10 +106,9 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
     this.children.endings.retire(sessionId, generation)
 
   async dispatch(input: Parameters<SessionAdapter['dispatch']>[0]): Promise<DispatchOutcome> {
-    const lost = this.children.sessions.get(input.sessionId)
-    if (lost && lost.journalClosed !== null) {
-      // Protocol loss prevents dispatch even before exit is proven.
-      return rejectedAcpDispatch(lost)
+    const lost = dispatchEnd.lostAcpDispatch(this.children.sessions.get(input.sessionId))
+    if (lost) {
+      return lost
     }
     const session = this.live(input.sessionId)
     const mail = orchestrationMailNotice(input.body.from) !== null
@@ -132,11 +131,15 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
       (!session.closeRequested || session.turns.steerCancel.is('recycling'))
     if (!isCurrent()) {
       // Attachment reads may outlive the child; this send never reached it.
-      return rejectedAcpDispatch(session)
+      return dispatchEnd.rejectedAcpDispatch(session)
     }
     signal?.throwIfAborted()
     input.onInputPreparation?.()
     return withAcpModelFallback(session, this.writeBound(session, signal), async (fallback) => {
+      const recycle = input.admitFreshInput
+        ? this.children.staleModels.forSend(input, fallback, this.deps.freshlyListsModel)
+        : undefined
+      await msgOptions.assertAcpSessionAttached(session, recycle, isCurrent, signal)
       const steersMail = mail && session.turns.steersMail
       const command =
         liveTurnId !== undefined && fallback.command ? refuseLiveModelCommand : fallback.command
@@ -147,13 +150,11 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
         () => isCurrent() && !session.closeRequested,
         signal,
         msgOptions.mailModelCommand(command, steersMail, session.turns),
-        input.admitFreshInput
-          ? this.children.staleModels.forSend(input, fallback, this.deps.freshlyListsModel)
-          : undefined,
+        recycle,
         input.body.origin === 'connector'
       )
       if (!prepared.applied) {
-        return rejectedAcpDispatch(session)
+        return dispatchEnd.rejectedAcpDispatch(session)
       }
       if (!session.turns.steerCancel.is('recycling')) {
         await acpControlsSettled(session, signal)
@@ -179,7 +180,7 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
         )
         this.children.staleModels.admitted(sessionId, session.options)
       })
-      return admitAcpDispatch(session, input.admitFreshInput, isCurrent, commit, signal)
+      return dispatchEnd.admitAcpDispatch(session, input.admitFreshInput, isCurrent, commit, signal)
     })
   }
 
@@ -187,16 +188,17 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
     compactAcpSession(this.live(input.sessionId), input, this.setOption, this.children.sessions)
 
   cancelTurn: SessionAdapter['cancelTurn'] = async (input) => {
-    const session = this.live(input.sessionId)
-    // Refuse a stale named turn; a handover with no journal turn can stop the in-flight prompt.
-    const liveTurnId = (await input.resolveLiveTurnId?.()) ?? session.lane.openTurnId
-    if (input.turnId !== undefined && liveTurnId !== null && input.turnId !== liveTurnId) {
+    const existing = this.session(input.sessionId)
+    // Validate a named turn before pausing lost-session work; a handover with no journal turn
+    // can still stop an untargeted prompt.
+    if (!(await childStop.prepareAcpCancelTarget(existing, input))) {
       return { cancelled: false, refusal: { turnNotRunning: true } }
     }
+    const session = this.live(input.sessionId)
     // A chat Stop ends subagents too, even when the root turn ended just before it arrived;
     // a permission card's Cancel stops only its own turn.
     if (!input.prompt) {
-      childStop.closeAcpChildSessions(session)
+      childStop.stopAcpOwnWork(session)
     }
     if (!stop.acpStopHasWork(session)) {
       return { cancelled: false, refusal: { turnNotRunning: true } }
@@ -275,10 +277,7 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
   capturePendingOutput: SessionAdapter['capturePendingOutput'] = (input) =>
     this.children.capturePendingOutput?.(input)
 
-  holdsDispatch = (id: string): boolean => {
-    const s = this.session(id)
-    return s ? childState.isAcpReadySession(s) && s.turns.running : false
-  }
+  holdsDispatch = (id: string): boolean => childState.acpHoldsDispatch(this.session(id))
 
   steeringMode: SessionAdapter['steeringMode'] = (sessionId) => {
     const session = this.children.sessions.get(sessionId)

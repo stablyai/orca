@@ -61,6 +61,8 @@ export type SessionOptionDescriptor = {
   transport: NativeChatLiveOptionTransport
   settable: boolean
   disabledReason?: SessionOptionDisabledReason
+  /** Picking the shown value again still acts: the agent is not running it yet. */
+  takesRepick?: true
   /** Active value when a saved selection intentionally waits for a later input. */
   activeValue?: string
   /** Model-pill display only: a provider fallback runs in place of currentValue, which stays the selection. */

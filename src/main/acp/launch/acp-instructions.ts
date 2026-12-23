@@ -1,7 +1,7 @@
 // ACP has no standard channel for standing instructions; each agent takes them its own way.
 
 import { randomUUID } from 'node:crypto'
-import { lstat, mkdir, readdir, rename, rm, rmdir, unlink, writeFile } from 'node:fs/promises'
+import { mkdir, rename, rm, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { z } from 'zod'
 import { nativeChatScratchFolderName } from '../../native-chat/conversation-files/native-chat-scratch-folder'
@@ -12,7 +12,7 @@ import type { InitializeResponse } from '../generated/acp-protocol.generated'
 import { acpAgentName } from '../session/acp-structured-agent-definitions'
 import { placeCursorOpeningRule } from '../../cursor/cursor-opening-rule'
 import { removeFolderContextFile, writeFolderContextFile } from './acp-folder-context-file'
-import { clearEarlierRunsOnce } from './acp-instructions-earlier-runs'
+import { clearEarlierRunsOnce, removeTreeKeepingLinkTargets } from './acp-instructions-earlier-runs'
 import {
   openCodeSourceConfigDirectory,
   openCodeTakesConfigDirInstructions,
@@ -21,6 +21,8 @@ import {
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import { readEnvironmentVariable } from '../../../shared/shell/launch/environment-overlay'
 import type { AgentSessionHostStatusPresentation } from '../../../shared/agent-session/view/agent-session-host-status-rows'
+
+export { AcpInstructionsLeftoverError } from './acp-instructions-leftover-error'
 
 /** What a launch adds so the agent's own system prompt carries the instructions. */
 export type AcpInstructionsLaunch = {
@@ -324,22 +326,6 @@ export async function writeAcpInstructionsFolder(
   await mkdir(dirname(target), { recursive: true, mode: 0o700 })
   await replaceFile(target, content)
   return dir
-}
-
-/** Removes a tree, unlinking links and junctions rather than descending into them (#1083). */
-async function removeTreeKeepingLinkTargets(path: string): Promise<void> {
-  const stats = await lstat(path).catch(() => null)
-  if (!stats) {
-    return
-  }
-  if (stats.isSymbolicLink() || !stats.isDirectory()) {
-    await unlink(path).catch(() => undefined)
-    return
-  }
-  for (const name of await readdir(path).catch(() => [])) {
-    await removeTreeKeepingLinkTargets(join(path, name))
-  }
-  await rmdir(path).catch(() => undefined)
 }
 
 /** A new folder per launch, so a child still running from an earlier one keeps reading its own.

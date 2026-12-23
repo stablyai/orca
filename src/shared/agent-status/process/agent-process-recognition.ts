@@ -245,6 +245,9 @@ export function recognizeAgentProcessFromCommandLine(
   if (directRecognition) {
     return directRecognition
   }
+  if (firstNormalized === 'bun') {
+    return recognizeBunLaunchedAgent(tokens, keep)
+  }
   const entrypoint = scanInterpreterArgv(tokens, firstNormalized)
   if (!entrypoint) {
     return null
@@ -272,8 +275,35 @@ export function recognizeAgentProcessFromCommandLine(
     ? viaEntrypoint
     : filterHeadlessOneShotAgentCommand(viaEntrypoint, tokens.slice(entrypoint.index))
 }
-export function isAgentForegroundWrapperProcess(processName: string | null | undefined): boolean {
+/** Only Gajae Code's npm and Bun bin names Bun; another agent's launch through it is read as before.
+ *  Bun takes Node's options. */
+function recognizeBunLaunchedAgent(
+  tokens: readonly string[],
+  includeHeadlessOneShot: boolean
+): RecognizedAgentProcess | null {
+  const entrypoint = scanInterpreterArgv(tokens, 'node')
+  if (!entrypoint || 'inlineSourceIndex' in entrypoint) {
+    return null
+  }
+  const found =
+    recognizeAgentProcess(entrypoint.token) ?? recognizeNodeScriptEntrypoint(entrypoint.token)
+  if (found?.agent !== 'gajae-code') {
+    return null
+  }
+  return includeHeadlessOneShot
+    ? found
+    : filterHeadlessOneShotAgentCommand(found, tokens.slice(entrypoint.index))
+}
+
+/** `agent`: the one expected in front, when the caller knows it. */
+export function isAgentForegroundWrapperProcess(
+  processName: string | null | undefined,
+  agent?: TerminalAgent
+): boolean {
   const normalized = normalizeProcessName(processName)
+  if (normalized === 'bun') {
+    return agent === undefined || agent === 'gajae-code'
+  }
   return (
     FOREGROUND_AGENT_WRAPPER_PROCESS_NAMES.has(normalized) || PYTHON_PROCESS_RE.test(normalized)
   )

@@ -225,6 +225,7 @@ function PickersBody(
       descriptor !== permission &&
       descriptor.valueSource !== 'unknown' &&
       descriptor.valueSource !== 'default' &&
+      !descriptor.takesRepick &&
       descriptor.kind.type === 'select' &&
       (descriptor.fallbackModel ?? descriptor.kind.currentValue) === value
     ) {

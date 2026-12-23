@@ -49,7 +49,7 @@ export class AcpTimelineTranslator {
   readonly providerSessionId: string
   readonly injectsPromptIdentity: boolean
   private readonly dialect: AcpDialect
-  private readonly prompts: AcpPromptTurns
+  readonly prompts: AcpPromptTurns
   readonly backgroundTasks: AcpBackgroundTaskTimeline
   /** Drained by the lane in journal order. */
   readonly subagents = new AcpSubagents()
@@ -170,7 +170,7 @@ export class AcpTimelineTranslator {
     if (prompt?.clientMessageId !== clientMessageId) {
       return []
     }
-    const events = this.start(prompt.turn, ending.at)
+    const events = this.start(prompt.turn, ending.at).concat(this.prompts.take(clientMessageId))
     events.push(...this.endTurn(prompt.turn, { ...ending, durationMs: prompt.durationMs }))
     return events
   }

@@ -27,6 +27,7 @@ import { withLostProviderOutcome } from '../../../provider-process/provider-proc
 import { acpRefusedStart } from './acp-startup-outcome'
 import type { AcpStructuredSessionAdapterDeps } from '../acp-structured-session-adapter-deps'
 import type { AcpStructuredChildren } from '../children/acp-structured-child-lifecycle'
+import { endExitedAcpRun } from '../children/acp-hosted-session-exit'
 import type { AcpSharedServerPool } from '../../shared-server/acp-shared-server-pool'
 import { ensureAcpUnpooledLoginTracker } from './acp-unpooled-login-tracker'
 import { launchAccountTarget, sharedLaunchAccountKey } from './acp-restart-account'
@@ -118,7 +119,7 @@ export async function startAcpStructuredSession(
       },
       onExit: (session) => {
         if (session && children.sessions.get(sessionId) === session) {
-          children.finish(session, now())
+          endExitedAcpRun(children, session, now())
         }
       },
       onConnectionLost: (session, error) => children.connectionLost(session, error),

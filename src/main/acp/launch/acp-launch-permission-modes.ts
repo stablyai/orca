@@ -6,6 +6,7 @@ import type {
   AgentChatPermissionChoice,
   AgentChatPermissionMode
 } from '../../../shared/agent-launch/permissions/agent-chat-permission-mode'
+import { isAgentFullAccessBlocked } from '#shared/agent-launch/permissions/agent-full-access-policy'
 import { AgentCliInstallationError } from '../../native-chat/agent-launch/agent-cli-installation-error'
 import type { AcpLaunchSpec } from './acp-launch-contract'
 import type { SessionConfigOption } from '../generated/acp-protocol.generated'
@@ -57,11 +58,39 @@ export function acpLaunchGrantArgs(spec: Pick<AcpLaunchSpec, 'args'>): string[] 
   return spec.args({ fullAccess: true, pluginDirs: [] }).filter((arg) => !plain.has(arg))
 }
 
+/** Whether initialize makes the agent ask Orca, whatever its own settings say. */
+export function acpPinsAsk(
+  spec: Pick<AcpLaunchSpec, 'dialect'>,
+  permission: AgentChatPermissionChoice | undefined
+): boolean {
+  return (
+    spec.dialect.askCapabilities !== undefined &&
+    ((permission ?? 'ask') === 'ask' || isAgentFullAccessBlocked())
+  )
+}
+
+/** What a chat's initialize advertises for the agent. */
+export function acpLaunchCapabilities(
+  { clientCapabilities, askCapabilities }: AcpLaunchSpec['dialect'],
+  askPinned: boolean
+): AcpLaunchSpec['dialect']['clientCapabilities'] {
+  return askPinned ? { ...clientCapabilities, ...askCapabilities } : clientCapabilities
+}
+
 /** Whether a non-selector agent can take `mode` live without restarting its process. */
 export function acpNonSelectorModeTakesLive(
-  session: { spec: Pick<AcpLaunchSpec, 'fullAccessEnv'>; launchArgsGrantFullAccess: boolean },
+  session: {
+    spec: Pick<AcpLaunchSpec, 'fullAccessEnv' | 'dialect'>
+    launchArgsGrantFullAccess: boolean
+    askPinned?: boolean
+  },
   mode: AgentChatPermissionChoice
 ): boolean {
+  // What initialize fixed stands for the process's life: a pinned one cannot follow the agent's own
+  // settings, and an unpinned one may not ask.
+  if (session.spec.dialect.askCapabilities && mode === (session.askPinned ? 'own' : 'ask')) {
+    return false
+  }
   return (
     !session.launchArgsGrantFullAccess &&
     mode !== 'auto' &&
