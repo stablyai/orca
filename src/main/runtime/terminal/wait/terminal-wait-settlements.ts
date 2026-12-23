@@ -18,7 +18,7 @@ import {
 } from './statusless-agent-mail-readiness'
 import {
   mergeDeferredReservedTypesByMailbox,
-  type DeferredReservedTypesByMailbox
+  type DeferredReservedTypesByMailbox as Reserved
 } from '../../orchestration/mailbox/terminal-pointer/mailbox-pointer-state'
 import { settlesForMidTurnInput, terminalDeliveryRefusal } from './terminal-delivery-refusal'
 import { ptyTuiIdleEvidence } from './tui-idle-evidence-source'
@@ -35,7 +35,6 @@ import { tuiAgentDisplayName } from '../../../../shared/agent-launch/catalog/tui
 import { receiptMailboxOwnershipHold } from '../../orchestration/mailbox/delivery-hold/receipt-mailbox-ownership'
 
 const DIALOG_HOLD_RECHECK_MS = 2000
-type Reserved = DeferredReservedTypesByMailbox
 export type DeliveryRefusal = MailboxDeliveryHold | 'no-terminal' | null
 
 export abstract class OrcaRuntimeWithResolveExitWaiters extends OrcaRuntimeWithBindPtyIncarnationHandle {
@@ -311,6 +310,7 @@ export abstract class OrcaRuntimeWithResolveExitWaiters extends OrcaRuntimeWithB
       state: this.readWholeScreenModel(ptyId),
       hydrationPending: this.headlessHydrationState.get(ptyId) === 'pending',
       agent: this.getPaneTerminalAgent(ptyId),
+      isAntigravityTarget: () => this.isAntigravityMailGuardTarget(ptyId),
       providerHasDraft: this.providerScreenHasComposerDraft(ptyId)
     })
   }

@@ -52,6 +52,7 @@ export function evaluatePtyDeliveryHold(args: {
   state: RuntimeHeadlessTerminal | null
   hydrationPending: boolean
   agent: TerminalAgent | null
+  isAntigravityTarget: () => boolean
   providerHasDraft?: boolean
 }): PtyDeliveryHold {
   if (args.awaitingUserInput) {
@@ -64,9 +65,17 @@ export function evaluatePtyDeliveryHold(args: {
   if (isPtyActivelyTyping(facts, ptyId)) {
     return 'draft'
   }
-  const draft =
-    (!!state && hasComposerDraft(args.agent, state.emulator.getCursorLineContext())) ||
-    args.providerHasDraft === true
+  const context = state?.emulator.getCursorLineContext() ?? null
+  // Without a foreground identity, no agent-specific readiness check protects the draft after the cap.
+  if (
+    args.agent === null &&
+    context &&
+    antigravityComposerHoldsDraft(context) &&
+    args.isAntigravityTarget()
+  ) {
+    return 'draft'
+  }
+  const draft = hasComposerDraft(args.agent, context) || args.providerHasDraft === true
   const typedAt = facts.readLastDrivingInputAt(ptyId)
   const heldNoticeAt = facts.readHeldMailNoticeAt(ptyId)
   // A held mailbox notice is a draft Orca typed: no later notice is typed over it.
