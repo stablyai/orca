@@ -115,12 +115,33 @@ export const getChatBehaviorEntriesByKey = createLocalizedCatalog(() => ({
       )
     ]
   },
+  openAtFirstUnread: {
+    targetSectionId: 'chat-open-at-first-unread',
+    title: translate(
+      'components.settings.nativeChat.openAtFirstUnreadTitle',
+      'Open chats at the first unread message'
+    ),
+    description: translate(
+      'components.settings.nativeChat.openAtFirstUnreadCopy',
+      'Start at the top of new chats and the first unread reply when you return. Turn off to follow the latest message.'
+    ),
+    keywords: [
+      ...translateSearchKeyword(
+        'components.settings.nativeChat.scrollToLatestOnSendSearchPosition',
+        'position'
+      ),
+      ...translateSearchKeyword(
+        'components.settings.nativeChat.markNewMessagesSearchUnread',
+        'unread'
+      )
+    ]
+  },
   markNewMessages: {
     targetSectionId: 'chat-mark-new-messages',
     title: translate('components.settings.nativeChat.markNewMessagesTitle', 'Mark new messages'),
     description: translate(
       'components.settings.nativeChat.markNewMessagesCopy',
-      'Mark where new messages start when you return. If you were at the latest message, scroll to the marker.'
+      'Mark where new messages start when you return.'
     ),
     keywords: [
       ...translateSearchKeyword(

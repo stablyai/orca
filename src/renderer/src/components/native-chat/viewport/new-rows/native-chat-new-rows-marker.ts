@@ -42,7 +42,7 @@ export function nativeChatSlotJournalPosition(
 const BEFORE_EVERY_ROW: AgentJournalPosition = { sequence: -1, index: 0 }
 
 /** Where a reader who looks away now has read to, and the reply the agent is still writing. */
-type NativeChatLeftAt = {
+export type NativeChatLeftAt = {
   /** The newest row there was, as a position: that row may have folded away by the return. */
   position: AgentJournalPosition
   /** A growing reply counts as missed from the position immediately before it. */
@@ -73,7 +73,7 @@ function newestRowPosition(
   return newest
 }
 
-function nativeChatLeftAt(
+export function nativeChatLeftAt(
   slots: readonly NativeChatTranscriptSlot[],
   waitingSlots: readonly NativeChatTranscriptSlot[]
 ): NativeChatLeftAt {
@@ -118,7 +118,7 @@ function isMissedRow(
   )
 }
 
-function nativeChatMissedRows(
+export function nativeChatMissedRows(
   slots: readonly NativeChatTranscriptSlot[],
   { position, writing }: NativeChatLeftAt
 ): NativeChatMissedRows | null {
