@@ -1,8 +1,17 @@
 // A bot's chats with the workers each one started nested under it: the Activity panel's and sidebar's one list.
+import {
+  CONNECTOR_SOURCE_NAMES,
+  type ConnectorSource
+} from '../connectors/external-conversation-link'
 import { isBotGroupMemberSession } from './bot-group'
 
 /** What a chat row's icon shows: Home Chat, an outside thread's mark, an automation or a side chat. */
-export type BotChatOrigin = 'home' | 'slack' | 'linear' | 'github' | 'automation' | 'side'
+export type BotChatOrigin = 'home' | ConnectorSource | 'automation' | 'side'
+
+/** Whether the chat's origin is a connector source (its icon and name come from CONNECTOR_SOURCE_*). */
+export function isConnectorChatOrigin(origin: string): origin is ConnectorSource {
+  return Object.hasOwn(CONNECTOR_SOURCE_NAMES, origin)
+}
 
 export type BotChatTreeWorker = {
   key: string
@@ -96,6 +105,17 @@ export type BotChatTreeRead = {
   chats: BotChatTreeChat[]
   /** Every workspace under the bot, by the chat it sits under (Home Chat when none has it). */
   workspaceChats: Record<string, string>
+  /** Host-qualified Dispatch placement (`${hostId}\0${worktreeId}` -> chatId), unpaginated; absent from older hosts. */
+  workspaceChatsByHost?: Record<string, string>
+  /** What each existing workspace's worker was asked to do, by the same host-qualified key; absent from older hosts. */
+  workspaceTasks?: Record<string, BotWorkspaceTask>
+}
+
+export type BotWorkspaceTask = {
+  /** The first task of the newest worker there: a follow-up ("one more round") rarely says what the work is. */
+  title: string
+  /** The newest task, when it is not the first. */
+  latest?: string
 }
 
 export const CHAT_TREE_CAPS = {
@@ -119,13 +139,14 @@ function orderRank(chat: BotChatTreeChat): number {
   if (waitsOnOwner(chat)) {
     return 1
   }
-  if (chat.live === 'replying') {
+  if (chatIsGoing(chat)) {
     return 2
   }
   return 3
 }
 
-/** Home pinned, then chats waiting on the owner, then replying, then newest; closed last. */
+/** Home pinned, then chats waiting on the owner, then ones replying or with a
+ *  worker running, then newest; closed last. */
 export function orderBotChats(chats: readonly BotChatTreeChat[]): BotChatTreeChat[] {
   return [...chats].sort((a, b) => orderRank(a) - orderRank(b) || b.lastActiveAt - a.lastActiveAt)
 }
@@ -188,9 +209,14 @@ export function chatFoldSummary(t: BotChatTranslate, counts: ChatFoldCounts): st
 /** A manual fold; a chat with none starts folded. */
 export type BotChatFold = 'open' | 'folded'
 
+/** Prefix shared by every chat fold key of one bot on one host. */
+export function botChatFoldPrefix(hostId: string, botId: string): string {
+  return `${hostId}\u0000${botId}\u0000`
+}
+
 /** One chat of one bot on one host: bot ids are per host, chat ids per bot. */
 export function botChatFoldKey(hostId: string, botId: string, chatId: string): string {
-  return `${hostId}\u0000${botId}\u0000${chatId}`
+  return `${botChatFoldPrefix(hostId, botId)}${chatId}`
 }
 
 /** Folds kept; the oldest choices go first past this. */
@@ -223,7 +249,13 @@ export function normalizeBotChatFolds(value: unknown): Record<string, BotChatFol
  *  drops, and its workers move under Home Chat, where anything without a chat goes; every worker that
  *  waits on the owner keeps a row. With no Home Chat to take them, nothing moves. Finished workers
  *  past the room's shown page stay out: Home's Show more reads only Home's. */
-export function botOwnChatTree<T extends BotChatTreeRead>(tree: T): T {
+export function botOwnChatTree<
+  T extends {
+    chats: BotChatTreeChat[]
+    workspaceChats: Readonly<Record<string, string>>
+    workspaceChatsByHost?: Readonly<Record<string, string>>
+  }
+>(tree: T): T {
   const rooms = tree.chats.filter((chat) => isBotGroupMemberSession(chat.chatId))
   const home = tree.chats.find((chat) => chat.origin === 'home' && !chat.closed)
   if (rooms.length === 0 || !home) {
@@ -233,11 +265,11 @@ export function botOwnChatTree<T extends BotChatTreeRead>(tree: T): T {
   const moved = rooms.flatMap((chat) => chat.finished)
   const merged: BotChatTreeChat = {
     ...home,
-    running: [...home.running, ...rooms.flatMap((chat) => chat.running)].toSorted(
+    running: [...home.running, ...rooms.flatMap((chat) => chat.running)].sort(
       (a, b) => Number(b.state === 'needs-you') - Number(a.state === 'needs-you')
     ),
     runningTotal: rooms.reduce((sum, chat) => sum + chat.runningTotal, home.runningTotal),
-    finished: [...home.finished, ...moved].toSorted(
+    finished: [...home.finished, ...moved].sort(
       (a, b) => (b.settledAt ?? b.startedAt) - (a.settledAt ?? a.startedAt)
     ),
     finishedTotal: home.finishedTotal + moved.length,
@@ -249,11 +281,20 @@ export function botOwnChatTree<T extends BotChatTreeRead>(tree: T): T {
       roomIds.has(chatId) ? home.chatId : chatId
     ])
   )
+  const workspaceChatsByHost = tree.workspaceChatsByHost
+    ? Object.fromEntries(
+        Object.entries(tree.workspaceChatsByHost).map(([workspace, chatId]) => [
+          workspace,
+          roomIds.has(chatId) ? home.chatId : chatId
+        ])
+      )
+    : undefined
   return {
     ...tree,
     chats: tree.chats.flatMap((chat) =>
       roomIds.has(chat.chatId) ? [] : chat === home ? [merged] : [chat]
     ),
-    workspaceChats
+    workspaceChats,
+    ...(workspaceChatsByHost ? { workspaceChatsByHost } : {})
   }
 }

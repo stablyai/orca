@@ -62,6 +62,10 @@ export function useTerminalPaneLayoutBindings(controller: TerminalPaneLayoutCont
         notifyQueuedRestartPaneBound(tabId, ptyId)
         return
       }
+      // Why: main's close frame already dropped this leaf; rewriting the layout would be a no-op save.
+      if (!Object.hasOwn(existingBindings, leafId) && !repairActiveLeafOnClear) {
+        return
+      }
       const nextBindings = { ...existingBindings }
       delete nextBindings[leafId]
       const nextLayout = {
@@ -144,6 +148,7 @@ export function useTerminalPaneLayoutBindings(controller: TerminalPaneLayoutCont
     restoreExpandedLayout,
     refreshPaneSizes,
     syncExpandedLayout,
+    restructureWhileUnzoomed,
     toggleExpandPane
   } = useExpandCollapseActions({
     expandedPaneIdRef,
@@ -168,6 +173,7 @@ export function useTerminalPaneLayoutBindings(controller: TerminalPaneLayoutCont
     restoreExpandedLayout,
     refreshPaneSizes,
     syncExpandedLayout,
+    restructureWhileUnzoomed,
     toggleExpandPane
   }
 }

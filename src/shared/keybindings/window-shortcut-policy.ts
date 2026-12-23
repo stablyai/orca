@@ -1,6 +1,6 @@
 import { getKeybindingDefinition } from './definitions'
 import { isKeybindingAllowedInTerminal, isKeybindingPotentialTerminalConflict } from './effective'
-import { keybindingMatchesAction, matchKeybindingDigitIndex } from './matching'
+import { digitFromInput, keybindingMatchesAction, matchKeybindingDigitIndex } from './matching'
 import type {
   KeybindingActionId,
   KeybindingMatchOptions,
@@ -32,7 +32,7 @@ export type WindowShortcutAction =
   | { type: 'toggleFloatingTerminal' }
   | { type: 'toggleLeftSidebar' }
   | { type: 'toggleRightSidebar' }
-  | { type: 'openQuickOpen' }
+  | { type: 'toggleQuickOpen' }
   | { type: 'toggleQuickCommandsMenu' }
   | { type: 'openNewWorkspace' }
   | { type: 'openWorkspaceBoard' }
@@ -214,7 +214,7 @@ export function resolveWindowShortcutAction(
   }
 
   if (keybindingMatchesAction('worktree.quickOpen', input, platform, keybindings, options)) {
-    return { type: 'openQuickOpen' }
+    return { type: 'toggleQuickOpen' }
   }
 
   // Route workspace-create through main so contentEditable/browser guests cannot bypass it. Keep Shift for the former Create-from chord.
@@ -273,6 +273,18 @@ export function resolveWindowShortcutAction(
   return null
 }
 
+/** An index jump from a number-row key that types punctuation, so a plugin chord on that punctuation outranks it. */
+export function isPunctuationIndexJump(
+  action: WindowShortcutAction,
+  input: WindowShortcutInput,
+  platform: NodeJS.Platform
+): boolean {
+  return (
+    (action.type === 'jumpToWorktreeIndex' || action.type === 'jumpToTabIndex') &&
+    digitFromInput(input, platform) === null
+  )
+}
+
 export function getWindowShortcutActionId(action: WindowShortcutAction): KeybindingActionId | null {
   switch (action.type) {
     case 'zoom':
@@ -293,7 +305,7 @@ export function getWindowShortcutActionId(action: WindowShortcutAction): Keybind
       return 'sidebar.left.toggle'
     case 'toggleRightSidebar':
       return 'sidebar.right.toggle'
-    case 'openQuickOpen':
+    case 'toggleQuickOpen':
       return 'worktree.quickOpen'
     case 'toggleQuickCommandsMenu':
       return 'tab.openQuickCommandsMenu'

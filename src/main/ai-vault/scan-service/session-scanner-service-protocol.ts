@@ -129,6 +129,8 @@ export type AiVaultServiceResultValue =
         durationMs: number
         work: AiVaultScanWork | null
       }
+      // Child-only: an Unlimited list read back from its index instead of `result.sessions`.
+      pages?: (pageSize: number) => AsyncGenerator<AiVaultSession[]>
     }
   | { operation: 'titles'; value: AiVaultSessionTitlesResult }
   | { operation: 'subagents'; value: AiVaultSubagentListResult }

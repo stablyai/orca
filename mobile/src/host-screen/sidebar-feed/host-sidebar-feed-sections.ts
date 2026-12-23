@@ -53,6 +53,8 @@ function headerTitle(row: GroupHeaderRow): string {
       return row.label ?? 'Pinned'
     case 'all':
       return row.label ?? 'All'
+    case 'other-windows':
+      return row.label ?? 'In other windows'
     case 'pr-status':
       return row.label ?? PR_GROUP_LABELS[row.icon.prGroup]
     case 'project':

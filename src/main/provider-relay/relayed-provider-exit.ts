@@ -6,24 +6,53 @@ import type { RelayedProviderOutput } from './relayed-provider-output'
 const EXIT_AFTER_OUTPUT_WAIT_MS = 10_000
 const EXIT_SETTLE_WAIT_MS = 1_000
 
-function relayReplyRemoved(reply: unknown, key: 'closed' | 'removedOn'): boolean {
-  const value = jsonProperty(reply, key)
-  return key === 'closed' ? value === true : typeof value === 'string' && value.length > 0
+function relayCloseConfirmed(reply: unknown): boolean | null {
+  if (typeof reply === 'boolean') {
+    return reply
+  }
+  const value = jsonProperty(reply, 'closed')
+  return typeof value === 'boolean' ? value : null
+}
+
+function relayAckRemoved(reply: unknown): boolean {
+  const value = jsonProperty(reply, 'removedOn')
+  return typeof value === 'string' && value.length > 0
 }
 
 /** Tracks whether the daemon already removed a relay so exit detaches only retained ones. */
 export class RelayedProviderExitCleanup {
   private removed = false
+  private closeUnproven = false
+  private exitConfirmed = false
+  private readonly ownerInstance: string | null
   private closing: Promise<void> | null = null
 
   constructor(
     private readonly channel: ProviderRelayChannel,
     private readonly relayId: string
-  ) {}
+  ) {
+    this.ownerInstance = channel.daemonInstance
+  }
+
+  get isRemoved(): boolean {
+    return this.removed
+  }
+
+  get isCloseUnproven(): boolean {
+    return this.closeUnproven
+  }
+
+  /** The daemon that owned the agent said it is gone, whether or not its `relayExit` arrives. */
+  get isExitConfirmed(): boolean {
+    return this.exitConfirmed
+  }
 
   ack<T>(pending: Promise<T>): Promise<T> {
     return pending.then((reply) => {
-      this.removed ||= relayReplyRemoved(reply, 'removedOn')
+      if (relayAckRemoved(reply)) {
+        this.removed = true
+        this.closeUnproven = false
+      }
       return reply
     })
   }
@@ -32,9 +61,26 @@ export class RelayedProviderExitCleanup {
     const closing = this.channel
       .close(this.relayId, grace)
       .then((reply) => {
-        this.removed ||= relayReplyRemoved(reply, 'closed')
+        const confirmed = relayCloseConfirmed(reply)
+        if (confirmed === true) {
+          this.exitConfirmed = true
+          this.removed = true
+          this.closeUnproven = false
+        } else if (confirmed === false && !this.removed) {
+          this.closeUnproven = true
+        }
       })
-      .catch(() => {})
+      .catch((error: unknown) => {
+        if (error instanceof Error && error.message === 'Relay not found') {
+          // Another daemon never had this relay, so only its owner proves its end.
+          this.exitConfirmed ||=
+            this.ownerInstance !== null && this.channel.daemonInstance === this.ownerInstance
+          this.removed = true
+          this.closeUnproven = false
+        } else if (!this.removed) {
+          this.closeUnproven = true
+        }
+      })
     const prev = this.closing
     this.closing = prev ? Promise.all([prev, closing]).then(() => {}) : closing
     return closing

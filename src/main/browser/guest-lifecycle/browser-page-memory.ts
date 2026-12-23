@@ -1,4 +1,5 @@
 import { getBrowserPageIdleDiscard } from './browser-page-idle-discard'
+import { isDebuggerHeldOnlyForViewport } from '../cdp/debugger/electron-debugger-lease'
 import {
   hasScheduledAgentBrowserPageHold,
   holdAgentBrowserPage,
@@ -18,6 +19,7 @@ import {
   type Claim
 } from './browser-page-memory-state'
 import { forgetBrowserPageAttach, guestLoads } from './browser-page-attach'
+import { clearBrowserPageInitialReferrersForRenderer } from './browser-page-initial-referrer'
 export {
   canReserveBrowserPageDiscard,
   reserveBrowserPageDiscard
@@ -83,7 +85,7 @@ export function readBrowserMemoryPageDiscardProtection(
     return { ...protection, protection: 'protected', reason: 'held' }
   }
   try {
-    if (guest.debugger.isAttached()) {
+    if (guest.debugger.isAttached() && !isDebuggerHeldOnlyForViewport(guest)) {
       return { ...protection, protection: 'protected', reason: 'debugger' }
     }
     if (guest.isDevToolsOpened()) {
@@ -171,6 +173,7 @@ export function retainBrowserMemoryPageForAgent(
 }
 
 export function closeBrowserMemoryRenderer(rendererId: number): void {
+  clearBrowserPageInitialReferrersForRenderer(rendererId)
   for (const [pageId, claim] of claims) {
     if (!pages.has(pageId) && claim.pendingRendererId === rendererId) {
       unscheduleAgentBrowserPageHold(pageId)
@@ -238,8 +241,6 @@ export function closeBrowserMemoryPage(pageId: string): void {
     }
   }
 }
-
-export const browserMemoryGeneration = (pageId: string) => pages.get(pageId)?.generation
 
 export async function waitForBrowserPageReady(
   pageId: string,

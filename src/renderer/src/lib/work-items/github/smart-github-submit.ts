@@ -42,11 +42,14 @@ export type SmartGitHubSubmitLookup = {
   repoPath: string
   sourceContext?: TaskSourceContext | null
   intent: SmartGitHubSubmitIntent
+  /** A submit or pasted link may start a stopped WSL distro; typing never does (E9). */
+  wakeWslDistro?: boolean
   workItem: (args: {
     repoPath: string
     repoId: string
     sourceContext?: TaskSourceContext | null
     number: number
+    wakeWslDistro?: boolean
   }) => Promise<GitHubWorkItem | null>
   workItemByOwnerRepo: (args: {
     repoPath: string
@@ -57,6 +60,7 @@ export type SmartGitHubSubmitLookup = {
     host?: string
     number: number
     type: 'issue' | 'pr'
+    wakeWslDistro?: boolean
   }) => Promise<GitHubWorkItem | null>
 }
 
@@ -68,6 +72,8 @@ const TRAILING_GITHUB_ITEM_URL_PUNCTUATION_RE = /[),.;\]}]+$/
 type SmartGitHubSubmitLookupCacheEntry = {
   expiresAt: number
   promise: Promise<GitHubWorkItem | null>
+  /** A passive read still in flight, which a stopped distro may refuse. */
+  passivePending?: boolean
 }
 
 const smartGitHubSubmitLookupCache = new Map<string, SmartGitHubSubmitLookupCacheEntry>()
@@ -148,14 +154,17 @@ export function lookupSmartGitHubSubmitItem({
   repoPath,
   sourceContext,
   intent,
+  wakeWslDistro,
   workItem,
   workItemByOwnerRepo
 }: SmartGitHubSubmitLookup): Promise<GitHubWorkItem | null> {
   const key = getSmartGitHubSubmitLookupCacheKey({ repoId, repoPath, sourceContext, intent })
+  const wake = wakeWslDistro ? { wakeWslDistro: true } : {}
   const now = Date.now()
   pruneSmartGitHubSubmitLookupCache(now)
   const cached = smartGitHubSubmitLookupCache.get(key)
-  if (cached && cached.expiresAt > now) {
+  // A waking read reuses any answer but never joins a passive read still in flight.
+  if (cached && cached.expiresAt > now && !(wakeWslDistro && cached.passivePending)) {
     return cached.promise
   }
 
@@ -169,19 +178,29 @@ export function lookupSmartGitHubSubmitItem({
           repo: intent.repo,
           ...(intent.host ? { host: intent.host } : {}),
           number: intent.number,
-          type: intent.type
+          type: intent.type,
+          ...wake
         })
       : workItem({
           repoPath,
           repoId,
           sourceContext,
-          number: intent.number
+          number: intent.number,
+          ...wake
         })
   const stampedPromise = promise.then((item) => (item ? { ...item, repoId } : null))
-  smartGitHubSubmitLookupCache.set(key, {
+  const entry: SmartGitHubSubmitLookupCacheEntry = {
     promise: stampedPromise,
-    expiresAt: now + SMART_GITHUB_SUBMIT_LOOKUP_TTL_MS
-  })
+    expiresAt: now + SMART_GITHUB_SUBMIT_LOOKUP_TTL_MS,
+    passivePending: !wakeWslDistro
+  }
+  smartGitHubSubmitLookupCache.set(key, entry)
+  void stampedPromise.then(
+    () => {
+      entry.passivePending = false
+    },
+    () => {}
+  )
   pruneSmartGitHubSubmitLookupCache(now)
   // Deduplicate transient failures only in flight; do not poison immediate retries for the cache TTL.
   void stampedPromise.catch(() => {
@@ -197,9 +216,7 @@ export function getSmartGitHubSubmitResolution(
 ): SmartGitHubSubmitResolution {
   const identity = resolveGitHubWorkItemIdentity(item)
   const normalizedItem = { ...item, type: identity.type, number: identity.number }
-  const fallbackName = `${identity.type}-${identity.number}`
-  const titleName = getLinkedWorkItemWorkspaceName(normalizedItem)
-  const workspaceName = titleName?.seedName || fallbackName
+  const { seedName: workspaceName, displayName } = getLinkedWorkItemWorkspaceName(normalizedItem)
   const linkedWorkItem: LinkedWorkItemSummary = {
     type: identity.type,
     number: identity.number,
@@ -209,7 +226,7 @@ export function getSmartGitHubSubmitResolution(
 
   return {
     workspaceName,
-    displayName: titleName?.displayName ?? fallbackName,
+    displayName,
     linkedWorkItem,
     linkedIssueNumber: identity.type === 'issue' ? identity.number : null,
     linkedPR: identity.type === 'pr' ? identity.number : null

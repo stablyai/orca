@@ -19,6 +19,7 @@ import type { WorkerIdentity } from '../../workers/identity/worker-identity'
 import type { BotItemOwner } from '../../../../../shared/bots/bot-item-owner'
 import {
   createRunSenderCache,
+  mailNoticeMessage,
   orcaStartOutcome,
   recordedWorker,
   reportFact,
@@ -148,6 +149,15 @@ export function structuredMailBatchSource(input: StructuredMailSourceInput): {
     const agreed = values.every((value) => value?.relation === relation)
     const workerReports =
       !accepted && agreed && values.every((value) => value && reportsToConversation(value))
+    const deliveryIds = workerReports
+      ? values.map((value) => value?.workerDispatch?.creator_answer_delivery_id ?? null)
+      : []
+    const workerAnswerDeliveryId =
+      deliveryIds.length > 0 &&
+      deliveryIds[0] !== null &&
+      deliveryIds.every((id) => id === deliveryIds[0])
+        ? deliveryIds[0]
+        : undefined
     const askAnswerCache = new Map<number, boolean>()
     const askAnswerAt = (index: number): boolean => {
       let cached = askAnswerCache.get(index)
@@ -163,7 +173,8 @@ export function structuredMailBatchSource(input: StructuredMailSourceInput): {
       ...((accepted?.relation ?? relation) && agreed
         ? { relation: accepted?.relation ?? relation }
         : {}),
-      ...(workerReports || askAnswers ? { toConversation: true as const } : {})
+      ...(workerReports || askAnswers ? { toConversation: true as const } : {}),
+      ...(workerAnswerDeliveryId ? { answerDeliveryId: workerAnswerDeliveryId } : {})
     })
     const oldestUtc = oldestCreatedAt ? exposeUtcTimestamp(oldestCreatedAt) : null
     // A resolved coordinator proves oldestUtc >= run.updated_at, so any later timestamp matches.
@@ -232,6 +243,9 @@ export function structuredMailBatchSource(input: StructuredMailSourceInput): {
         const memberRelation = accepted?.relation ?? memberValue?.relation
         const memberWorkerReport =
           !accepted && Boolean(memberValue && reportsToConversation(memberValue))
+        const memberAnswerDeliveryId = memberWorkerReport
+          ? (memberValue?.workerDispatch?.creator_answer_delivery_id ?? undefined)
+          : undefined
         const memberToConversation = memberWorkerReport || askAnswerAt(index)
         return {
           kind: 'agent',
@@ -239,20 +253,15 @@ export function structuredMailBatchSource(input: StructuredMailSourceInput): {
             {
               ...memberBase,
               ...(memberRelation ? { relation: memberRelation } : {}),
-              ...(memberToConversation ? { toConversation: true as const } : {})
+              ...(memberToConversation ? { toConversation: true as const } : {}),
+              ...(memberAnswerDeliveryId ? { answerDeliveryId: memberAnswerDeliveryId } : {})
             }
           ],
           orchestration: {
             message: 'mail-notice',
             mailbox: input.mailboxHandle,
             dispatchId: input.dispatchId,
-            messages: [
-              {
-                messageId: entry.message.id,
-                runId: entry.message.run_id,
-                from: entry.message.from_handle
-              }
-            ],
+            messages: [mailNoticeMessage(entry.message)],
             ...(input.itemOwner ? { itemOwner: input.itemOwner } : {})
           }
         }
@@ -266,11 +275,7 @@ export function structuredMailBatchSource(input: StructuredMailSourceInput): {
       message: 'mail-notice',
       mailbox: input.mailboxHandle,
       dispatchId: input.dispatchId,
-      messages: input.batch.map((message) => ({
-        messageId: message.id,
-        runId: message.run_id,
-        from: message.from_handle
-      })),
+      messages: input.batch.map(mailNoticeMessage),
       ...(input.itemOwner ? { itemOwner: input.itemOwner } : {})
     }
   }

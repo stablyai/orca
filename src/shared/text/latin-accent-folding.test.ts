@@ -7,7 +7,8 @@ describe('foldLatinAccents', () => {
     ['ﬁx ﬂow', 'fix flow'],
     ['ＡＢＣ', 'ABC'],
     ['UI／UX ＼', 'UI／UX ＼'],
-    ['Исправить 日本語', 'Исправить 日本語']
+    ['Исправить 日本語', 'Исправить 日本語'],
+    ['Cafe\u0301 и\u0306', 'Cafe и\u0306']
   ])('%s -> %s', (input, folded) => {
     expect(foldLatinAccents(input)).toBe(folded)
   })

@@ -128,7 +128,7 @@ function makeHomeChat(runningCount: number, waitingCount = 0): BotChatTreeChat {
 
 function renderRow(
   facts: MobileBotChatRowFacts,
-  onOpen: (home: Worktree, paneKey: string) => void
+  onOpen: (home: Worktree, paneKey?: string) => void
 ) {
   let renderer: ReactTestRenderer
   act(() => {
@@ -283,8 +283,16 @@ describe('MobileBotChatRow', () => {
       displayName
     })
     const branches = [
-      { id: 'wt-run-0', lines: [{ row: workerRow('wt-run-0', 'Running worker 1'), view: {} }] },
-      { id: 'wt-wait-0', lines: [{ row: workerRow('wt-wait-0', 'Waiting worker 1'), view: {} }] }
+      {
+        id: 'wt-run-0',
+        botOwner: undefined,
+        lines: [{ row: workerRow('wt-run-0', 'Running worker 1'), view: {} }]
+      },
+      {
+        id: 'wt-wait-0',
+        botOwner: undefined,
+        lines: [{ row: workerRow('wt-wait-0', 'Waiting worker 1'), view: {} }]
+      }
     ]
     const foldedItems = hostBotChatItems({
       tree: {

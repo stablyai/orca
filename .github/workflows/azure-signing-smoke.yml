@@ -1,19 +1,48 @@
 name: Azure Artifact Signing smoke
 
-# Manual-only smoke test proving Azure Artifact Signing (OIDC) works in GitHub Actions without touching SignPath or release artifacts.
+# Manual-only workflow proving Azure Artifact Signing (OIDC) works in GitHub Actions without touching SignPath or release artifacts.
+# - smoke: compiles and signs a throwaway C# exe.
+# - build-and-sign-e2etest: builds a fixed e2etest Windows installer ladder from the exact current head SHA of an
+#   open internal (non-fork) stablyai/orca PR targeting main in secretless jobs with no cache writes, publishes an
+#   immutable hash-bound approval dossier, and signs only those exact bytes after explicit windows-signing approval.
+#   NOTE: open internal PR heads are intentionally allowed so signing-bridge PRs can be E2E-verified before merge;
+#   windows-signing reviewers MUST review the PR diff, PR title, source SHA, and per-file SHA-256 digests in
+#   the Approval Dossier step summary before approving deployment.
 on:
   workflow_dispatch:
+    inputs:
+      mode:
+        description: 'smoke = throwaway C# exe; build-and-sign-e2etest = build & sign fixed e2etest Windows installer matrix'
+        required: false
+        type: choice
+        default: smoke
+        options:
+          - smoke
+          - build-and-sign-e2etest
+      source_sha:
+        description: 'build-and-sign-e2etest only: exact 40-char current head SHA of an open non-fork PR targeting main in stablyai/orca'
+        required: false
+        type: string
+        default: ''
+      arches:
+        description: 'build-and-sign-e2etest only: target Windows architectures (both, x64, arm64)'
+        required: false
+        type: choice
+        default: both
+        options:
+          - both
+          - x64
+          - arm64
 
 permissions:
   contents: read
 
-concurrency:
-  group: azure-signing-smoke
-  cancel-in-progress: false
-
 jobs:
   smoke-sign:
-    if: github.repository == 'stablyai/orca' && github.ref == 'refs/heads/main'
+    if: github.repository == 'stablyai/orca' && github.ref == 'refs/heads/main' && (inputs.mode == '' || inputs.mode == 'smoke')
+    concurrency:
+      group: azure-signing-smoke
+      cancel-in-progress: false
     runs-on: windows-latest
     environment: windows-signing
     timeout-minutes: 15
@@ -425,3 +454,1392 @@ jobs:
           retention-days: 5
           if-no-files-found: error
           overwrite: true
+
+  preflight-e2etest:
+    if: github.repository == 'stablyai/orca' && github.ref == 'refs/heads/main' && inputs.mode == 'build-and-sign-e2etest'
+    runs-on: ubuntu-slim
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      source_sha: ${{ steps.validate.outputs.source_sha }}
+      pr_number: ${{ steps.validate.outputs.pr_number }}
+      pr_url: ${{ steps.validate.outputs.pr_url }}
+      pr_title: ${{ steps.validate.outputs.pr_title }}
+      workflow_sha: ${{ steps.validate.outputs.workflow_sha }}
+      arches_json: ${{ steps.validate.outputs.arches_json }}
+      latest_shipped_version: ${{ steps.validate.outputs.latest_shipped_version }}
+    steps:
+      - name: Validate source SHA, exact open non-fork PR head targeting main, run attempt, and version ladder
+        id: validate
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_SHA: ${{ inputs.source_sha }}
+          ARCHES: ${{ inputs.arches }}
+          RUN_ATTEMPT: ${{ github.run_attempt }}
+          WORKFLOW_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          if [ "$RUN_ATTEMPT" != "1" ]; then
+            echo "::error::Refusing rerun (run_attempt=$RUN_ATTEMPT). Dispatch a fresh workflow run so build, digests, and approval stay bound."
+            exit 1
+          fi
+          case "$ARCHES" in
+            both) ARCHES_JSON='["x64","arm64"]' ;;
+            x64) ARCHES_JSON='["x64"]' ;;
+            arm64) ARCHES_JSON='["arm64"]' ;;
+            *)
+              echo "::error::Unsupported arches '$ARCHES'; expected one of both, x64, arm64."
+              exit 1
+              ;;
+          esac
+          if ! [[ "$SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::source_sha must be a full 40-char lowercase hex commit SHA in stablyai/orca (got '$SOURCE_SHA')."
+            exit 1
+          fi
+
+          # Confirm commit exists in stablyai/orca.
+          gh api "repos/stablyai/orca/commits/${SOURCE_SHA}" --jq '.sha' > /dev/null
+
+          # Stream paginated PR arrays with --slurp over stdin (avoiding E2BIG and concatenated-JSON bugs).
+          # Require source_sha to be EXACTLY the current head SHA of an OPEN non-fork PR targeting main.
+          VERIFIED_PR="$(gh api --paginate --slurp "repos/stablyai/orca/commits/${SOURCE_SHA}/pulls" | node -e '
+            const fs = require("node:fs");
+            const sha = process.env.SOURCE_SHA;
+            const pages = JSON.parse(fs.readFileSync(0, "utf8"));
+            const pulls = Array.isArray(pages) ? pages.flat() : [];
+            const match = pulls.find((pr) =>
+              pr &&
+              pr.state === "open" &&
+              pr.base?.repo?.full_name === "stablyai/orca" &&
+              pr.base?.ref === "main" &&
+              pr.head?.repo?.full_name === "stablyai/orca" &&
+              pr.head?.sha === sha
+            );
+            if (!match) {
+              console.error(`Commit ${sha} is not the exact current head SHA of any open non-fork PR targeting main in stablyai/orca.`);
+              process.exit(1);
+            }
+            const safeTitle = String(match.title || "")
+              .replace(/[\r\n\t`]/g, " ")
+              .replace(/\s+/g, " ")
+              .trim()
+              .slice(0, 120);
+            console.log(JSON.stringify({ number: match.number, url: match.html_url, title: safeTitle }));
+          ')"
+
+          PR_NUMBER="$(echo "$VERIFIED_PR" | jq -r '.number')"
+          PR_URL="$(echo "$VERIFIED_PR" | jq -r '.url')"
+          PR_TITLE="$(echo "$VERIFIED_PR" | jq -r '.title')"
+          if ! [[ "$PR_NUMBER" =~ ^[0-9]+$ ]]; then
+            echo "::error::Invalid verified PR number '$PR_NUMBER'."
+            exit 1
+          fi
+
+          # Preflight: paginate ALL non-draft release tag names via --jq and stream newline-delimited over stdin (no E2BIG).
+          LATEST_SHIPPED="$(gh api --paginate "repos/stablyai/orca/releases?per_page=100" --jq '.[] | select(.draft == false) | .tag_name' | node -e '
+            const fs = require("node:fs");
+            const tags = fs.readFileSync(0, "utf8").split(/\r?\n/).map((t) => t.trim()).filter(Boolean);
+            const SEMVER_RE = /^v?(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-((?:0|[1-9]\d*|[0-9]*[A-Za-z-][0-9A-Za-z-]*)(?:\.(?:0|[1-9]\d*|[0-9]*[A-Za-z-][0-9A-Za-z-]*))*))?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/;
+            const parseSemver = (v) => {
+              const m = SEMVER_RE.exec((v || "").trim());
+              if (!m) return null;
+              return { major: +m[1], minor: +m[2], patch: +m[3], pre: m[4] ? m[4].split(".") : [] };
+            };
+            const isNum = (id) => /^(0|[1-9]\d*)$/.test(id);
+            const cmpNumericStr = (a, b) => (a.length !== b.length ? a.length - b.length : a < b ? -1 : a > b ? 1 : 0);
+            const cmp = (a, b) => {
+              for (const k of ["major", "minor", "patch"]) {
+                if (a[k] !== b[k]) return a[k] - b[k];
+              }
+              if (a.pre.length === 0 && b.pre.length === 0) return 0;
+              if (a.pre.length === 0) return 1;
+              if (b.pre.length === 0) return -1;
+              const len = Math.max(a.pre.length, b.pre.length);
+              for (let i = 0; i < len; i++) {
+                if (i >= a.pre.length) return -1;
+                if (i >= b.pre.length) return 1;
+                const ai = a.pre[i], bi = b.pre[i];
+                if (ai === bi) continue;
+                const an = isNum(ai), bn = isNum(bi);
+                if (an && bn) return cmpNumericStr(ai, bi);
+                if (an) return -1;
+                if (bn) return 1;
+                return ai < bi ? -1 : 1;
+              }
+              return 0;
+            };
+            const planned = ["1.4.900+e2etest", "1.4.901-rc.1+e2etest", "1.4.901+e2etest", "1.4.903+e2etest"];
+            let highest = null;
+            let highestTag = "0.0.0";
+            for (const tag of tags) {
+              const p = parseSemver(tag);
+              if (!p) continue;
+              if (!highest || cmp(p, highest) > 0) {
+                highest = p;
+                highestTag = tag;
+              }
+              for (const tv of planned) {
+                const tp = parseSemver(tv);
+                if (cmp(tp, p) <= 0) {
+                  console.error(`Planned test version ${tv} is not strictly greater than shipped release ${tag}.`);
+                  process.exit(1);
+                }
+              }
+            }
+            console.log(highestTag);
+          ')"
+
+          echo "Verified source_sha=$SOURCE_SHA via open main-targeted PR stablyai/orca#$PR_NUMBER ($PR_TITLE); highest shipped release=$LATEST_SHIPPED"
+          {
+            echo "source_sha=$SOURCE_SHA"
+            echo "pr_number=$PR_NUMBER"
+            echo "pr_url=$PR_URL"
+            echo "pr_title=$PR_TITLE"
+            echo "workflow_sha=$WORKFLOW_SHA"
+            echo "arches_json=$ARCHES_JSON"
+            echo "latest_shipped_version=$LATEST_SHIPPED"
+          } >> "$GITHUB_OUTPUT"
+
+  build-e2etest:
+    needs: preflight-e2etest
+    if: github.repository == 'stablyai/orca' && github.ref == 'refs/heads/main' && inputs.mode == 'build-and-sign-e2etest'
+    strategy:
+      fail-fast: true
+      matrix:
+        arch: ${{ fromJson(needs.preflight-e2etest.outputs.arches_json) }}
+    runs-on: ${{ matrix.arch == 'arm64' && 'windows-11-arm' || 'windows-2022' }}
+    timeout-minutes: 90
+    permissions:
+      contents: read
+    steps:
+      - name: Refuse rerun
+        shell: pwsh
+        env:
+          RUN_ATTEMPT: ${{ github.run_attempt }}
+        run: |
+          if ($env:RUN_ATTEMPT -ne '1') {
+            throw "Refusing rerun (run_attempt=$env:RUN_ATTEMPT). Dispatch a fresh run."
+          }
+
+      - name: Checkout validated source SHA
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ needs.preflight-e2etest.outputs.source_sha }}
+          persist-credentials: false
+
+      - name: Verify checked-out commit matches validated source SHA
+        shell: pwsh
+        env:
+          EXPECTED_SHA: ${{ needs.preflight-e2etest.outputs.source_sha }}
+        run: |
+          $actual = (git rev-parse HEAD).Trim()
+          if ($actual -ne $env:EXPECTED_SHA) {
+            throw "Checked out HEAD '$actual' does not match validated source_sha '$($env:EXPECTED_SHA)'."
+          }
+
+      - name: Ensure Rust toolchain for Windows native helpers
+        shell: bash
+        run: |
+          if ! command -v cargo >/dev/null 2>&1; then
+            rustup toolchain install stable --profile minimal
+            rustup default stable
+          fi
+          cargo --version
+
+      - name: Setup pnpm
+        uses: pnpm/setup@v2
+        with:
+          install: false
+
+      - name: Setup Node.js
+        id: setup-node
+        uses: actions/setup-node@v6
+        with:
+          node-version-file: package.json
+          package-manager-cache: false
+
+      # No actions/cache restore or save: keep PR builds completely isolated from main release caches.
+      - name: Install dependencies (Windows)
+        uses: nick-fields/retry@v4
+        with:
+          timeout_minutes: 15
+          max_attempts: 3
+          retry_wait_seconds: 30
+          command: pnpm install --frozen-lockfile --ignore-scripts
+
+      - name: Build internal packages
+        shell: bash
+        run: |
+          if [ -d node_modules/bun ]; then
+            pnpm rebuild bun
+          fi
+          pnpm run --if-present build:packages
+
+      - name: Prepare Windows Electron native runtime (no shared cache)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          node config/scripts/native-build/node-addons/ensure-native-runtime.mjs --runtime=electron
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Install mobile dependencies
+        uses: ./.github/actions/install-mobile-dependencies
+
+      - name: Build app bundle once
+        run: pnpm run build:release
+        env:
+          NODE_OPTIONS: --max-old-space-size=4096
+
+      - name: Package and audit fixed e2etest ladder under runner.temp
+        shell: pwsh
+        env:
+          TARGET_ARCH: ${{ matrix.arch }}
+          ORCA_REUSE_PREPARED_NATIVE_RUNTIME: '1'
+        run: |
+          $ErrorActionPreference = 'Stop'
+          node config/scripts/native-build/node-addons/ensure-native-runtime.mjs --runtime=electron
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+          $exeName = if ($env:TARGET_ARCH -eq 'arm64') { 'orca-windows-setup-arm64.exe' } else { 'orca-windows-setup.exe' }
+          $legacyManifest = if ($env:TARGET_ARCH -eq 'arm64') { 'latest-arm64.yml' } else { 'latest.yml' }
+          $bridgeManifest = if ($env:TARGET_ARCH -eq 'arm64') { 'stable-arm64.yml' } else { 'stable.yml' }
+
+          $roles = if ($env:TARGET_ARCH -eq 'x64') {
+            @(
+              @{ role = 'bridge-old';   version = '1.4.900+e2etest' },
+              @{ role = 'bridge-rc';    version = '1.4.901-rc.1+e2etest' },
+              @{ role = 'bridge-new';   version = '1.4.901+e2etest' },
+              @{ role = 'azure-latest'; version = '1.4.903+e2etest' }
+            )
+          } else {
+            @(
+              @{ role = 'bridge-old';   version = '1.4.900+e2etest' },
+              @{ role = 'bridge-new';   version = '1.4.901+e2etest' },
+              @{ role = 'azure-latest'; version = '1.4.903+e2etest' }
+            )
+          }
+
+          # Stage strictly under runner.temp so earlier installers are never packed into later app.asar builds.
+          $stageRoot = Join-Path $env:RUNNER_TEMP "e2etest-stage\$($env:TARGET_ARCH)"
+          if (Test-Path -LiteralPath $stageRoot) {
+            Remove-Item -LiteralPath $stageRoot -Recurse -Force
+          }
+          New-Item -ItemType Directory -Force -Path $stageRoot | Out-Null
+
+          # Intentionally do NOT override win.signtoolOptions.publisherName here: source_sha itself
+          # must configure the dual bridge publisherName list (e.g. PR #63803) so the audit proves
+          # the target commit's real config rather than faking it in the wrapper.
+          $wrapperConfig = Join-Path $env:RUNNER_TEMP 'e2etest-builder.config.cjs'
+          @'
+          const base = require(process.env.ORCA_BASE_EB_CONFIG);
+          const ver = process.env.ORCA_LOCAL_BUILD_VERSION;
+          if (!ver || !ver.includes('e2etest')) {
+            throw new Error(`Refusing e2etest wrapper without e2etest version: ${ver}`);
+          }
+          module.exports = {
+            ...base,
+            extraMetadata: {
+              ...(base.extraMetadata || {}),
+              orcaE2eTestBuild: true,
+              description: `Orca Windows Signing E2E Test Build (${ver})`,
+            },
+            win: {
+              ...(base.win || {}),
+              legalTrademarks: 'E2E TEST BUILD - NOT FOR PRODUCTION',
+            },
+            nsis: {
+              ...(base.nsis || {}),
+              uninstallDisplayName: `Orca E2E Test ${ver}`,
+            },
+          };
+          '@ | Set-Content -LiteralPath $wrapperConfig -Encoding utf8
+
+          $auditScript = Join-Path $env:RUNNER_TEMP 'audit-built-e2etest.cjs'
+          @'
+          const crypto = require('node:crypto');
+          const fs = require('node:fs');
+          const { createRequire } = require('node:module');
+          const path = require('node:path');
+          const { execFileSync } = require('node:child_process');
+          const wsRequire = createRequire(path.join(process.cwd(), 'package.json'));
+          const { parse: parseYaml } = wsRequire('yaml');
+
+          const [exePath, manifestPath, expectedArch, expectedVersion, expectedExeName] = process.argv.slice(2);
+          const systemSevenZip = 'C:\\Program Files\\7-Zip\\7z.exe';
+          const sevenZip = fs.existsSync(systemSevenZip)
+            ? systemSevenZip
+            : execFileSync(process.execPath, [path.join(process.cwd(), 'config/scripts/archives/seven-zip/resolve-7za-path.mjs')], { encoding: 'utf8' }).trim();
+          const tmpDir = fs.mkdtempSync(path.join(process.env.RUNNER_TEMP, 'e2e-audit-'));
+
+          function extractFile(innerPath) {
+            execFileSync(sevenZip, ['e', '-t7z', '-sccUTF-8', '-y', `-o${tmpDir}`, exePath, innerPath], {
+              stdio: 'pipe',
+            });
+            const extracted = path.join(tmpDir, path.basename(innerPath));
+            if (!fs.existsSync(extracted)) {
+              throw new Error(`Missing extracted entry ${innerPath} from ${exePath}`);
+            }
+            return extracted;
+          }
+
+          function readAsarHeader(asarPath) {
+            const fd = fs.openSync(asarPath, 'r');
+            try {
+              const prefix = Buffer.alloc(16);
+              fs.readSync(fd, prefix, 0, 16, 0);
+              const headerSize = prefix.readUInt32LE(12);
+              if (headerSize <= 0 || headerSize > 64 * 1024 * 1024) {
+                throw new Error(`Invalid ASAR header size ${headerSize}`);
+              }
+              const headerBuf = Buffer.alloc(headerSize);
+              fs.readSync(fd, headerBuf, 0, headerSize, 16);
+              const header = JSON.parse(headerBuf.toString('utf8'));
+              const dataOffset = 8 + prefix.readUInt32LE(4);
+              return { header, dataOffset };
+            } finally {
+              fs.closeSync(fd);
+            }
+          }
+
+          function readAsarFile(asarPath, header, dataOffset, relPath) {
+            const parts = relPath.split('/');
+            let node = header;
+            for (const p of parts) {
+              node = node?.files?.[p];
+              if (!node) throw new Error(`Entry '${relPath}' missing from app.asar`);
+            }
+            if (node.unpacked) throw new Error(`Expected packed entry '${relPath}' inside app.asar`);
+            const fd = fs.openSync(asarPath, 'r');
+            try {
+              const buf = Buffer.alloc(node.size);
+              fs.readSync(fd, buf, 0, node.size, dataOffset + Number(node.offset));
+              return buf;
+            } finally {
+              fs.closeSync(fd);
+            }
+          }
+
+          function collectAsarPaths(node, prefix = '', out = []) {
+            if (!node || !node.files) return out;
+            for (const [name, child] of Object.entries(node.files)) {
+              const next = prefix ? `${prefix}/${name}` : name;
+              if (child.files) collectAsarPaths(child, next, out);
+              else out.push({ path: next, size: child.size || 0 });
+            }
+            return out;
+          }
+
+          function readPeMachine(pePath) {
+            const fd = fs.openSync(pePath, 'r');
+            try {
+              const dos = Buffer.alloc(64);
+              fs.readSync(fd, dos, 0, 64, 0);
+              if (dos[0] !== 0x4d || dos[1] !== 0x5a) throw new Error(`${pePath} is not a PE (missing MZ)`);
+              const peOffset = dos.readUInt32LE(60);
+              const coff = Buffer.alloc(6);
+              fs.readSync(fd, coff, 0, 6, peOffset);
+              if (coff.toString('ascii', 0, 4) !== 'PE\0\0') throw new Error(`${pePath} missing PE signature`);
+              return coff.readUInt16LE(4);
+            } finally {
+              fs.closeSync(fd);
+            }
+          }
+
+          try {
+            // 1. Inspect app.asar directly (size, zero leaked installers, internal package.json test branding).
+            const asarPath = extractFile('resources/app.asar');
+            const asarSize = fs.statSync(asarPath).size;
+            if (asarSize > 250 * 1024 * 1024) {
+              throw new Error(`app.asar unexpectedly large (${asarSize} bytes) — check build contamination.`);
+            }
+            const { header, dataOffset } = readAsarHeader(asarPath);
+            const allAsarEntries = collectAsarPaths(header);
+            const leakedInstallers = allAsarEntries.filter((e) => /orca-windows-setup.*\.exe$/i.test(e.path));
+            if (leakedInstallers.length > 0) {
+              throw new Error(`Build contamination: app.asar contains installer(s): ${leakedInstallers.map((e) => e.path).join(', ')}`);
+            }
+            const asarPkg = JSON.parse(readAsarFile(asarPath, header, dataOffset, 'package.json').toString('utf8'));
+            if (asarPkg.version !== expectedVersion) {
+              throw new Error(`app.asar package.json version mismatch: got '${asarPkg.version}', expected '${expectedVersion}'`);
+            }
+            if (asarPkg.orcaE2eTestBuild !== true) {
+              throw new Error(`app.asar package.json missing orcaE2eTestBuild=true test branding`);
+            }
+            if (!String(asarPkg.description || '').includes('Orca Windows Signing E2E Test Build')) {
+              throw new Error(`app.asar package.json missing E2E test description: '${asarPkg.description}'`);
+            }
+
+            // 2. Inspect unpacked package.json.
+            const unpackedPkg = JSON.parse(fs.readFileSync(extractFile('resources/app.asar.unpacked/out/package.json'), 'utf8'));
+            if (unpackedPkg.version !== expectedVersion) {
+              throw new Error(`Unpacked package.json version mismatch: got '${unpackedPkg.version}', expected '${expectedVersion}'`);
+            }
+
+            // 3. Inspect app-update.yml with declared workspace yaml parser.
+            const appUpdate = parseYaml(fs.readFileSync(extractFile('resources/app-update.yml'), 'utf8'));
+            const expectedPublishers = ['SignPath Foundation', 'Lovecast Inc. d/b/a Stably AI'];
+            if (appUpdate?.provider !== 'github' || appUpdate?.owner !== 'stablyai' || appUpdate?.repo !== 'orca') {
+              throw new Error(`app-update.yml unexpected publish target: ${JSON.stringify(appUpdate)}`);
+            }
+            if (expectedArch === 'arm64' && appUpdate?.channel !== 'latest-arm64') {
+              throw new Error(`app-update.yml arm64 channel mismatch: got '${appUpdate?.channel}', expected 'latest-arm64'`);
+            }
+            if (JSON.stringify(appUpdate?.publisherName) !== JSON.stringify(expectedPublishers)) {
+              throw new Error(`app-update.yml publisherName mismatch (source_sha must include the bridge dual-publisher config): got ${JSON.stringify(appUpdate?.publisherName)}`);
+            }
+
+            // 4. Inspect Orca.exe PE machine architecture.
+            const orcaExePath = extractFile('Orca.exe');
+            const machine = readPeMachine(orcaExePath);
+            const expectedMachine = expectedArch === 'arm64' ? 0xaa64 : 0x8664;
+            if (machine !== expectedMachine) {
+              throw new Error(`Orca.exe PE machine mismatch: got 0x${machine.toString(16)}, expected 0x${expectedMachine.toString(16)}`);
+            }
+
+            // 5. Validate emitted updater YAML with real YAML semantics.
+            const mf = parseYaml(fs.readFileSync(manifestPath, 'utf8'));
+            if (!mf || typeof mf !== 'object') throw new Error('Manifest is not a YAML object');
+            if ('packages' in mf) throw new Error('Manifest must not contain packages');
+            if (mf.version !== expectedVersion) throw new Error(`Manifest version '${mf.version}' !== '${expectedVersion}'`);
+            if (!Array.isArray(mf.files) || mf.files.length !== 1) {
+              throw new Error(`Manifest must have exactly 1 files entry, got ${mf.files?.length}`);
+            }
+            const f0 = mf.files[0];
+            if (f0.url !== expectedExeName || mf.path !== expectedExeName) {
+              throw new Error(`Manifest url/path mismatch: url='${f0.url}', path='${mf.path}', expected='${expectedExeName}'`);
+            }
+            const exeBuf = fs.readFileSync(exePath);
+            const actualSha512 = crypto.createHash('sha512').update(exeBuf).digest('base64');
+            if (f0.sha512 !== actualSha512 || mf.sha512 !== actualSha512) {
+              throw new Error('Manifest sha512 does not match built installer bytes');
+            }
+            if (f0.size !== exeBuf.length) {
+              throw new Error(`Manifest size ${f0.size} !== installer size ${exeBuf.length}`);
+            }
+            if (!Number.isInteger(mf.vendor?.daemonProtocolVersion) || mf.vendor.daemonProtocolVersion < 1) {
+              throw new Error(`Manifest missing valid vendor.daemonProtocolVersion: ${JSON.stringify(mf.vendor)}`);
+            }
+
+            console.log(`Audit OK: ${expectedArch} ${expectedVersion} | asar=${asarSize}B (${allAsarEntries.length} files) | pe=0x${machine.toString(16)} | protocol=${mf.vendor.daemonProtocolVersion}`);
+          } finally {
+            fs.rmSync(tmpDir, { recursive: true, force: true });
+          }
+          '@ | Set-Content -LiteralPath $auditScript -Encoding utf8
+
+          $env:ORCA_BASE_EB_CONFIG = (Resolve-Path 'config/electron-builder.config.cjs').Path
+          foreach ($entry in $roles) {
+            $role = $entry.role
+            $ver = $entry.version
+            Write-Host "=== Packaging $env:TARGET_ARCH role=$role version=$ver ==="
+            if (Test-Path 'dist') {
+              Remove-Item 'dist' -Recurse -Force
+            }
+            $env:ORCA_LOCAL_BUILD_VERSION = $ver
+            $env:ORCA_WINDOWS_ARM64_BUILD = if ($env:TARGET_ARCH -eq 'arm64') { '1' } else { '' }
+            $ebArgs = @('exec', 'electron-builder', '--config', $wrapperConfig, '--win')
+            if ($env:TARGET_ARCH -eq 'arm64') {
+              $ebArgs += '--arm64'
+            }
+            $ebArgs += @('--publish', 'never')
+
+            & pnpm @ebArgs
+            if ($LASTEXITCODE -ne 0) {
+              throw "electron-builder failed for $env:TARGET_ARCH $role ($ver) (exit $LASTEXITCODE)"
+            }
+
+            $exePath = Join-Path 'dist' $exeName
+            if (-not (Test-Path -LiteralPath $exePath -PathType Leaf)) {
+              throw "Missing built installer $exePath for $role ($ver)"
+            }
+            $emittedManifest = Join-Path 'dist' $legacyManifest
+            if (-not (Test-Path -LiteralPath $emittedManifest -PathType Leaf)) {
+              throw "Expected manifest $emittedManifest to be emitted by electron-builder for $role ($ver)"
+            }
+
+            $preSig = Get-AuthenticodeSignature -LiteralPath $exePath
+            if ($preSig.Status -ne 'NotSigned') {
+              throw "Expected built installer to be NotSigned, got $($preSig.Status)"
+            }
+
+            node $auditScript $exePath $emittedManifest $env:TARGET_ARCH $ver $exeName
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+            # Verify Orca.exe PE LegalTrademarks test branding.
+            $orcaUnpacked = if ($env:TARGET_ARCH -eq 'arm64') { 'dist\win-arm64-unpacked\Orca.exe' } else { 'dist\win-unpacked\Orca.exe' }
+            if (-not (Test-Path -LiteralPath $orcaUnpacked -PathType Leaf)) {
+              throw "Missing unpacked executable $orcaUnpacked"
+            }
+            $vi = (Get-Item -LiteralPath $orcaUnpacked).VersionInfo
+            if ($vi.LegalTrademarks -notlike '*E2E TEST BUILD*') {
+              throw "Expected Orca.exe LegalTrademarks to carry E2E test branding, got '$($vi.LegalTrademarks)'"
+            }
+
+            # Copy strictly the fixed allowlist (no .blockmap, no extra files) under runner.temp.
+            $destDir = Join-Path $stageRoot $role
+            New-Item -ItemType Directory -Force -Path $destDir | Out-Null
+            Copy-Item -LiteralPath $exePath -Destination (Join-Path $destDir $exeName) -Force
+            Copy-Item -LiteralPath $emittedManifest -Destination (Join-Path $destDir $bridgeManifest) -Force
+            Copy-Item -LiteralPath $emittedManifest -Destination (Join-Path $destDir $legacyManifest) -Force
+            Write-Host "Staged $destDir ($((Get-Item -LiteralPath $exePath).Length) bytes)"
+          }
+
+      - name: Upload per-arch unsigned e2etest installers
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: e2etest-unsigned-${{ matrix.arch }}-${{ github.run_id }}
+          path: ${{ runner.temp }}/e2etest-stage/${{ matrix.arch }}
+          compression-level: 0
+          retention-days: 3
+          if-no-files-found: error
+          overwrite: false
+
+  stage-e2etest-for-approval:
+    needs:
+      - preflight-e2etest
+      - build-e2etest
+    if: github.repository == 'stablyai/orca' && github.ref == 'refs/heads/main' && inputs.mode == 'build-and-sign-e2etest'
+    runs-on: ubuntu-slim
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      bundle_artifact_id: ${{ steps.upload-bundle.outputs.artifact-id }}
+      digests_sha256: ${{ steps.hash-bundle.outputs.digests_sha256 }}
+    steps:
+      - name: Refuse rerun
+        env:
+          RUN_ATTEMPT: ${{ github.run_attempt }}
+        run: |
+          if [ "$RUN_ATTEMPT" != "1" ]; then
+            echo "::error::Refusing rerun (run_attempt=$RUN_ATTEMPT). Dispatch a fresh run."
+            exit 1
+          fi
+
+      - name: Download x64 unsigned installers from this run
+        if: inputs.arches == 'both' || inputs.arches == 'x64'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: e2etest-unsigned-x64-${{ github.run_id }}
+          path: ${{ runner.temp }}/e2etest-bundle/x64
+
+      - name: Download arm64 unsigned installers from this run
+        if: inputs.arches == 'both' || inputs.arches == 'arm64'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: e2etest-unsigned-arm64-${{ github.run_id }}
+          path: ${{ runner.temp }}/e2etest-bundle/arm64
+
+      - name: Validate fixed bundle layout and compute SHA-256 digests
+        id: hash-bundle
+        env:
+          BUNDLE_DIR: ${{ runner.temp }}/e2etest-bundle
+          ARCHES: ${{ inputs.arches }}
+          SOURCE_SHA: ${{ needs.preflight-e2etest.outputs.source_sha }}
+          PR_NUMBER: ${{ needs.preflight-e2etest.outputs.pr_number }}
+          WORKFLOW_SHA: ${{ needs.preflight-e2etest.outputs.workflow_sha }}
+          RUN_ID: ${{ github.run_id }}
+          RUN_ATTEMPT: ${{ github.run_attempt }}
+        run: |
+          node -e '
+            const crypto = require("node:crypto");
+            const fs = require("node:fs");
+            const path = require("node:path");
+
+            const root = process.env.BUNDLE_DIR;
+            const arches = process.env.ARCHES === "both" ? ["x64", "arm64"] : [process.env.ARCHES];
+            const expected = new Map();
+            const matrix = {
+              x64: [
+                ["bridge-old", "1.4.900+e2etest"],
+                ["bridge-rc", "1.4.901-rc.1+e2etest"],
+                ["bridge-new", "1.4.901+e2etest"],
+                ["azure-latest", "1.4.903+e2etest"],
+              ],
+              arm64: [
+                ["bridge-old", "1.4.900+e2etest"],
+                ["bridge-new", "1.4.901+e2etest"],
+                ["azure-latest", "1.4.903+e2etest"],
+              ],
+            };
+            for (const arch of arches) {
+              const exe = arch === "arm64" ? "orca-windows-setup-arm64.exe" : "orca-windows-setup.exe";
+              const leg = arch === "arm64" ? "latest-arm64.yml" : "latest.yml";
+              const brg = arch === "arm64" ? "stable-arm64.yml" : "stable.yml";
+              for (const [role, version] of matrix[arch]) {
+                expected.set(`${arch}/${role}/${exe}`, { arch, role, version, kind: "exe" });
+                expected.set(`${arch}/${role}/${leg}`, { arch, role, version, kind: "manifest" });
+                expected.set(`${arch}/${role}/${brg}`, { arch, role, version, kind: "manifest" });
+              }
+            }
+
+            const actual = [];
+            function walk(dir) {
+              for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+                const full = path.join(dir, entry.name);
+                const st = fs.lstatSync(full);
+                if (st.isSymbolicLink()) throw new Error(`Refusing symlink in bundle: ${full}`);
+                if (st.isDirectory()) walk(full);
+                else actual.push(path.relative(root, full).split(path.sep).join("/"));
+              }
+            }
+            walk(root);
+            actual.sort();
+
+            const expectedPaths = [...expected.keys()].sort();
+            if (JSON.stringify(actual) !== JSON.stringify(expectedPaths)) {
+              throw new Error(`Bundle file set mismatch.\nExpected: ${expectedPaths.join(", ")}\nActual:   ${actual.join(", ")}`);
+            }
+
+            const files = actual.map((relPath) => {
+              const full = path.join(root, relPath);
+              const h = crypto.createHash("sha256");
+              const data = fs.readFileSync(full);
+              h.update(data);
+              const meta = expected.get(relPath);
+              return { relPath, ...meta, size: data.length, sha256: h.digest("hex") };
+            });
+
+            const manifest = {
+              workflowSha: process.env.WORKFLOW_SHA,
+              sourceSha: process.env.SOURCE_SHA,
+              prNumber: Number(process.env.PR_NUMBER),
+              runId: process.env.RUN_ID,
+              runAttempt: Number(process.env.RUN_ATTEMPT),
+              arches,
+              files,
+            };
+            const manifestBytes = Buffer.from(JSON.stringify(manifest, null, 2) + "\n", "utf8");
+            fs.writeFileSync(path.join(root, "manifest-digests.json"), manifestBytes);
+            const digestsSha256 = crypto.createHash("sha256").update(manifestBytes).digest("hex");
+            fs.appendFileSync(process.env.GITHUB_OUTPUT, `digests_sha256=${digestsSha256}\n`);
+            console.log(`Bundled ${files.length} files; manifest-digests.json sha256=${digestsSha256}`);
+          '
+
+      - name: Upload immutable unsigned bundle for approval
+        id: upload-bundle
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: e2etest-unsigned-bundle-${{ github.run_id }}
+          path: ${{ runner.temp }}/e2etest-bundle
+          compression-level: 0
+          # Exceed the 30-day GitHub Actions environment approval window so late approvals never hit an expired bundle.
+          retention-days: 35
+          if-no-files-found: error
+          overwrite: false
+
+      - name: Write approval dossier to step summary before windows-signing gate
+        env:
+          MANIFEST_PATH: ${{ runner.temp }}/e2etest-bundle/manifest-digests.json
+          BUNDLE_ARTIFACT_ID: ${{ steps.upload-bundle.outputs.artifact-id }}
+          DIGESTS_SHA256: ${{ steps.hash-bundle.outputs.digests_sha256 }}
+          PR_URL: ${{ needs.preflight-e2etest.outputs.pr_url }}
+          PR_TITLE: ${{ needs.preflight-e2etest.outputs.pr_title }}
+          LATEST_SHIPPED: ${{ needs.preflight-e2etest.outputs.latest_shipped_version }}
+        run: |
+          node -e '
+            const fs = require("node:fs");
+            const doc = JSON.parse(fs.readFileSync(process.env.MANIFEST_PATH, "utf8"));
+            const escapeMd = (s) => String(s || "").replace(/([\\`*_{}[\]()#+\-.!|>~])/g, "\\$1");
+            const lines = [
+              "### Azure Artifact Signing — e2etest Approval Dossier",
+              "",
+              "> **Reviewer checklist before approving `windows-signing`:**",
+              "> 1. Verify the open main-targeted PR number, title, and exact `source_sha` diff in `stablyai/orca`.",
+              "> 2. Confirm all versions carry `+e2etest` and are strictly above `" + process.env.LATEST_SHIPPED + "`.",
+              "> 3. Confirm the immutable bundle artifact ID and `manifest-digests.json` SHA-256 below match the run being approved.",
+              "",
+              `- **Workflow SHA (main)**: \`${doc.workflowSha}\``,
+              `- **Source SHA**: \`${doc.sourceSha}\``,
+              `- **Verified open PR (targeting main)**: [#${doc.prNumber}](${process.env.PR_URL}) — ${escapeMd(process.env.PR_TITLE)}`,
+              `- **Run ID / Attempt**: \`${doc.runId}\` / \`${doc.runAttempt}\``,
+              `- **Immutable Bundle Artifact ID**: \`${process.env.BUNDLE_ARTIFACT_ID}\``,
+              `- **manifest-digests.json SHA-256**: \`${process.env.DIGESTS_SHA256}\``,
+              `- **Highest shipped release at preflight**: \`${process.env.LATEST_SHIPPED}\``,
+              "",
+              "| File | Role | Version | Size (bytes) | SHA-256 |",
+              "| --- | --- | --- | ---: | --- |",
+              ...doc.files.map((f) => `| \`${f.relPath}\` | \`${f.arch}/${f.role}\` | \`${f.version}\` | ${f.size} | \`${f.sha256}\` |`),
+              "",
+            ];
+            fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, lines.join("\n"), "utf8");
+          '
+
+  sign-e2etest:
+    needs:
+      - preflight-e2etest
+      - stage-e2etest-for-approval
+    if: github.repository == 'stablyai/orca' && github.ref == 'refs/heads/main' && inputs.mode == 'build-and-sign-e2etest'
+    concurrency:
+      group: azure-signing-e2etest
+      cancel-in-progress: false
+    runs-on: windows-latest
+    environment: windows-signing
+    timeout-minutes: 30
+    permissions:
+      id-token: write
+      contents: read
+      actions: read
+    steps:
+      - name: Download exact immutable bundle artifact by ID from this run
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUNDLE_ARTIFACT_ID: ${{ needs.stage-e2etest-for-approval.outputs.bundle_artifact_id }}
+          DIGESTS_SHA256: ${{ needs.stage-e2etest-for-approval.outputs.digests_sha256 }}
+          RUN_ID: ${{ github.run_id }}
+          RUN_ATTEMPT: ${{ github.run_attempt }}
+        run: |
+          set -euo pipefail
+          if [ "$RUN_ATTEMPT" != "1" ]; then
+            echo "::error::Refusing rerun in windows-signing (run_attempt=$RUN_ATTEMPT). Re-dispatch a fresh run."
+            exit 1
+          fi
+          if ! [[ "$BUNDLE_ARTIFACT_ID" =~ ^[0-9]+$ ]]; then
+            echo "::error::Invalid bundle_artifact_id '$BUNDLE_ARTIFACT_ID'."
+            exit 1
+          fi
+          if ! [[ "$DIGESTS_SHA256" =~ ^[0-9a-f]{64}$ ]]; then
+            echo "::error::Invalid digests_sha256 '$DIGESTS_SHA256'."
+            exit 1
+          fi
+
+          META="$(gh api "repos/stablyai/orca/actions/artifacts/${BUNDLE_ARTIFACT_ID}")"
+          ART_RUN_ID="$(echo "$META" | jq -r '.workflow_run.id')"
+          ART_EXPIRED="$(echo "$META" | jq -r '.expired')"
+          if [ "$ART_RUN_ID" != "$RUN_ID" ] || [ "$ART_EXPIRED" != "false" ]; then
+            echo "::error::Artifact $BUNDLE_ARTIFACT_ID does not belong to active run $RUN_ID (got run=$ART_RUN_ID, expired=$ART_EXPIRED)."
+            exit 1
+          fi
+
+          WORK_DIR="${RUNNER_TEMP}/sign-work"
+          rm -rf "$WORK_DIR"
+          mkdir -p "$WORK_DIR"
+          gh api "repos/stablyai/orca/actions/artifacts/${BUNDLE_ARTIFACT_ID}/zip" > "${WORK_DIR}/bundle.zip"
+
+      - name: Verify bundle digests, layout, test branding, architecture, and publisher pins
+        id: audit-unsigned
+        shell: pwsh
+        env:
+          DIGESTS_SHA256: ${{ needs.stage-e2etest-for-approval.outputs.digests_sha256 }}
+          ARCHES: ${{ inputs.arches }}
+          SOURCE_SHA: ${{ needs.preflight-e2etest.outputs.source_sha }}
+          PR_NUMBER: ${{ needs.preflight-e2etest.outputs.pr_number }}
+          WORKFLOW_SHA: ${{ needs.preflight-e2etest.outputs.workflow_sha }}
+          RUN_ID: ${{ github.run_id }}
+          RUN_ATTEMPT: ${{ github.run_attempt }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $workDir = Join-Path $env:RUNNER_TEMP 'sign-work'
+          $bundleZip = Join-Path $workDir 'bundle.zip'
+          $bundleDir = Join-Path $workDir 'bundle'
+          New-Item -ItemType Directory -Force -Path $bundleDir | Out-Null
+
+          $sevenZip = 'C:\Program Files\7-Zip\7z.exe'
+          if (-not (Test-Path -LiteralPath $sevenZip -PathType Leaf)) {
+            throw "7-Zip not found at $sevenZip"
+          }
+          & $sevenZip x -y "-o$bundleDir" $bundleZip | Out-Null
+          if ($LASTEXITCODE -ne 0) {
+            throw "Failed to extract bundle zip (exit $LASTEXITCODE)"
+          }
+
+          $auditScript = Join-Path $workDir 'audit-bundle-pre-sign.cjs'
+          @'
+          const crypto = require('node:crypto');
+          const fs = require('node:fs');
+          const path = require('node:path');
+          const { execFileSync } = require('node:child_process');
+
+          const root = process.argv[2];
+          const expectedDigestsSha256 = process.env.DIGESTS_SHA256;
+          const arches = process.env.ARCHES === 'both' ? ['x64', 'arm64'] : [process.env.ARCHES];
+          const sevenZip = 'C:\\Program Files\\7-Zip\\7z.exe';
+
+          const manifestPath = path.join(root, 'manifest-digests.json');
+          if (!fs.existsSync(manifestPath)) throw new Error('Missing manifest-digests.json in bundle');
+          const manifestBytes = fs.readFileSync(manifestPath);
+          const actualDigestsSha256 = crypto.createHash('sha256').update(manifestBytes).digest('hex');
+          if (actualDigestsSha256 !== expectedDigestsSha256) {
+            throw new Error(`manifest-digests.json SHA-256 mismatch: got ${actualDigestsSha256}, expected ${expectedDigestsSha256}`);
+          }
+          const manifest = JSON.parse(manifestBytes.toString('utf8'));
+          if (
+            manifest.workflowSha !== process.env.WORKFLOW_SHA ||
+            manifest.sourceSha !== process.env.SOURCE_SHA ||
+            String(manifest.prNumber) !== process.env.PR_NUMBER ||
+            String(manifest.runId) !== process.env.RUN_ID ||
+            manifest.runAttempt !== 1
+          ) {
+            throw new Error('manifest-digests.json provenance fields do not match current run outputs');
+          }
+
+          const allowedMap = new Map();
+          const matrix = {
+            x64: [
+              ['bridge-old', '1.4.900+e2etest'],
+              ['bridge-rc', '1.4.901-rc.1+e2etest'],
+              ['bridge-new', '1.4.901+e2etest'],
+              ['azure-latest', '1.4.903+e2etest'],
+            ],
+            arm64: [
+              ['bridge-old', '1.4.900+e2etest'],
+              ['bridge-new', '1.4.901+e2etest'],
+              ['azure-latest', '1.4.903+e2etest'],
+            ],
+          };
+          for (const arch of arches) {
+            const exe = arch === 'arm64' ? 'orca-windows-setup-arm64.exe' : 'orca-windows-setup.exe';
+            const leg = arch === 'arm64' ? 'latest-arm64.yml' : 'latest.yml';
+            const brg = arch === 'arm64' ? 'stable-arm64.yml' : 'stable.yml';
+            for (const [role, version] of matrix[arch]) {
+              allowedMap.set(`${arch}/${role}/${exe}`, { arch, role, version, kind: 'exe', exeName: exe });
+              allowedMap.set(`${arch}/${role}/${leg}`, { arch, role, version, kind: 'manifest', exeName: exe });
+              allowedMap.set(`${arch}/${role}/${brg}`, { arch, role, version, kind: 'manifest', exeName: exe });
+            }
+          }
+
+          const diskFiles = [];
+          function walk(dir) {
+            for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+              const full = path.join(dir, entry.name);
+              const st = fs.lstatSync(full);
+              if (st.isSymbolicLink()) throw new Error(`Refusing symlink in extracted bundle: ${full}`);
+              if (st.isDirectory()) walk(full);
+              else {
+                const rel = path.relative(root, full).split(path.sep).join('/');
+                if (rel !== 'manifest-digests.json') diskFiles.push(rel);
+              }
+            }
+          }
+          walk(root);
+          diskFiles.sort();
+
+          const expectedPaths = [...allowedMap.keys()].sort();
+          if (JSON.stringify(diskFiles) !== JSON.stringify(expectedPaths)) {
+            throw new Error(`Extracted bundle file set mismatch.\nExpected: ${expectedPaths.join(', ')}\nActual:   ${diskFiles.join(', ')}`);
+          }
+          if (!Array.isArray(manifest.files) || manifest.files.length !== expectedPaths.length) {
+            throw new Error(`manifest-digests.json file count mismatch`);
+          }
+
+          const digestByPath = new Map(manifest.files.map((f) => [f.relPath, f]));
+          for (const rel of expectedPaths) {
+            const rec = digestByPath.get(rel);
+            const expectedMeta = allowedMap.get(rel);
+            if (!rec || rec.arch !== expectedMeta.arch || rec.role !== expectedMeta.role || rec.version !== expectedMeta.version) {
+              throw new Error(`manifest-digests.json metadata mismatch for ${rel}`);
+            }
+            const full = path.join(root, rel);
+            const data = fs.readFileSync(full);
+            const actualSha256 = crypto.createHash('sha256').update(data).digest('hex');
+            if (data.length !== rec.size || actualSha256 !== rec.sha256) {
+              throw new Error(`Digest mismatch for ${rel}: expected ${rec.sha256} (${rec.size}B), got ${actualSha256} (${data.length}B)`);
+            }
+          }
+
+          function readAsarHeader(asarPath) {
+            const fd = fs.openSync(asarPath, 'r');
+            try {
+              const prefix = Buffer.alloc(16);
+              fs.readSync(fd, prefix, 0, 16, 0);
+              const headerSize = prefix.readUInt32LE(12);
+              const headerBuf = Buffer.alloc(headerSize);
+              fs.readSync(fd, headerBuf, 0, headerSize, 16);
+              return { header: JSON.parse(headerBuf.toString('utf8')), dataOffset: 8 + prefix.readUInt32LE(4) };
+            } finally {
+              fs.closeSync(fd);
+            }
+          }
+          function readAsarFile(asarPath, header, dataOffset, relPath) {
+            let node = header;
+            for (const p of relPath.split('/')) {
+              node = node?.files?.[p];
+              if (!node) throw new Error(`Missing '${relPath}' in app.asar`);
+            }
+            const fd = fs.openSync(asarPath, 'r');
+            try {
+              const buf = Buffer.alloc(node.size);
+              fs.readSync(fd, buf, 0, node.size, dataOffset + Number(node.offset));
+              return buf;
+            } finally {
+              fs.closeSync(fd);
+            }
+          }
+          function collectAsarPaths(node, prefix = '', out = []) {
+            if (!node || !node.files) return out;
+            for (const [name, child] of Object.entries(node.files)) {
+              const next = prefix ? `${prefix}/${name}` : name;
+              if (child.files) collectAsarPaths(child, next, out);
+              else out.push(next);
+            }
+            return out;
+          }
+          function readPeMachine(pePath) {
+            const fd = fs.openSync(pePath, 'r');
+            try {
+              const dos = Buffer.alloc(64);
+              fs.readSync(fd, dos, 0, 64, 0);
+              if (dos[0] !== 0x4d || dos[1] !== 0x5a) throw new Error('Not a PE file');
+              const peOffset = dos.readUInt32LE(60);
+              const coff = Buffer.alloc(6);
+              fs.readSync(fd, coff, 0, 6, peOffset);
+              if (coff.toString('ascii', 0, 4) !== 'PE\0\0') throw new Error('Missing PE header');
+              return coff.readUInt16LE(4);
+            } finally {
+              fs.closeSync(fd);
+            }
+          }
+          function parseSimpleAppUpdateYml(raw) {
+            const lines = raw.replace(/\r\n/g, '\n').split('\n');
+            const scalars = {};
+            const publisherName = [];
+            let inPublishers = false;
+            for (const line of lines) {
+              if (!line.trim() || line.trim().startsWith('#')) continue;
+              const pubItem = /^\s+-\s*(.+?)\s*$/.exec(line);
+              if (inPublishers && pubItem) {
+                publisherName.push(pubItem[1].replace(/^['"]|['"]$/g, ''));
+                continue;
+              }
+              inPublishers = false;
+              const kv = /^([A-Za-z0-9_]+):\s*(.*)$/.exec(line);
+              if (!kv) throw new Error(`Unexpected app-update.yml line: ${line}`);
+              if (kv[1] === 'publisherName') {
+                if (kv[2].trim()) publisherName.push(kv[2].trim().replace(/^['"]|['"]$/g, ''));
+                else inPublishers = true;
+              } else {
+                scalars[kv[1]] = kv[2].trim().replace(/^['"]|['"]$/g, '');
+              }
+            }
+            return { ...scalars, publisherName };
+          }
+          function validateManifestStrict(raw, expectedVer, expectedExe, expectedSha512, expectedSize) {
+            const lines = raw.replace(/\r\n/g, '\n').split('\n');
+            if (/^\s*packages\s*:/m.test(raw)) throw new Error('Manifest must not define packages');
+            const topKeys = new Set();
+            let inFiles = false;
+            let inVendor = false;
+            const files = [];
+            let curFile = null;
+            const top = {};
+            const vendor = {};
+            for (const line of lines) {
+              if (!line.trim() || line.trim().startsWith('#')) continue;
+              if (!/^\s/.test(line)) {
+                inFiles = false;
+                inVendor = false;
+                const m = /^([A-Za-z0-9_]+):\s*(.*)$/.exec(line);
+                if (!m) throw new Error(`Invalid top-level YAML line: ${line}`);
+                if (topKeys.has(m[1])) throw new Error(`Duplicate top-level YAML key: ${m[1]}`);
+                topKeys.add(m[1]);
+                if (m[1] === 'files') { inFiles = true; continue; }
+                if (m[1] === 'vendor') { inVendor = true; continue; }
+                top[m[1]] = m[2].trim().replace(/^['"]|['"]$/g, '');
+              } else if (inFiles) {
+                const startItem = /^\s+-\s+([A-Za-z0-9_]+):\s*(.+)$/.exec(line);
+                if (startItem) {
+                  curFile = { [startItem[1]]: startItem[2].trim().replace(/^['"]|['"]$/g, '') };
+                  files.push(curFile);
+                } else {
+                  const prop = /^\s+([A-Za-z0-9_]+):\s*(.+)$/.exec(line);
+                  if (!prop || !curFile) throw new Error(`Unexpected files entry line: ${line}`);
+                  if (prop[1] in curFile) throw new Error(`Duplicate files[] key: ${prop[1]}`);
+                  curFile[prop[1]] = prop[2].trim().replace(/^['"]|['"]$/g, '');
+                }
+              } else if (inVendor) {
+                const prop = /^\s+([A-Za-z0-9_]+):\s*(.+)$/.exec(line);
+                if (!prop) throw new Error(`Unexpected vendor line: ${line}`);
+                vendor[prop[1]] = prop[2].trim().replace(/^['"]|['"]$/g, '');
+              } else {
+                throw new Error(`Unexpected indented YAML line: ${line}`);
+              }
+            }
+            if (top.version !== expectedVer) throw new Error(`Manifest version '${top.version}' !== '${expectedVer}'`);
+            if (files.length !== 1) throw new Error(`Expected 1 files[] entry, got ${files.length}`);
+            if (files[0].url !== expectedExe || top.path !== expectedExe) throw new Error('Manifest url/path mismatch');
+            if (files[0].sha512 !== expectedSha512 || top.sha512 !== expectedSha512) throw new Error('Manifest sha512 mismatch');
+            if (Number(files[0].size) !== expectedSize) throw new Error(`Manifest size ${files[0].size} !== ${expectedSize}`);
+            const proto = Number(vendor.daemonProtocolVersion);
+            if (!Number.isInteger(proto) || proto < 1) throw new Error(`Invalid vendor.daemonProtocolVersion: ${vendor.daemonProtocolVersion}`);
+          }
+
+          const auditEntries = [];
+          for (const rel of expectedPaths) {
+            const meta = allowedMap.get(rel);
+            if (meta.kind !== 'exe') continue;
+            const fullPath = path.join(root, rel);
+            if (fullPath.includes(',')) throw new Error(`Comma in installer path: ${fullPath}`);
+
+            const tmpDir = fs.mkdtempSync(path.join(process.env.RUNNER_TEMP, 'pre-sign-'));
+            try {
+              for (const inner of ['resources/app.asar', 'resources/app.asar.unpacked/out/package.json', 'resources/app-update.yml', 'Orca.exe']) {
+                execFileSync(sevenZip, ['e', '-t7z', '-sccUTF-8', '-y', `-o${tmpDir}`, fullPath, inner], { stdio: 'pipe' });
+              }
+              const asarPath = path.join(tmpDir, 'app.asar');
+              const asarSize = fs.statSync(asarPath).size;
+              if (asarSize > 250 * 1024 * 1024) throw new Error(`${rel}: app.asar too large (${asarSize}B)`);
+              const { header, dataOffset } = readAsarHeader(asarPath);
+              const leaked = collectAsarPaths(header).filter((p) => /orca-windows-setup.*\.exe$/i.test(p));
+              if (leaked.length > 0) throw new Error(`${rel}: leaked installer in app.asar: ${leaked.join(', ')}`);
+              const asarPkg = JSON.parse(readAsarFile(asarPath, header, dataOffset, 'package.json').toString('utf8'));
+              if (asarPkg.version !== meta.version || asarPkg.orcaE2eTestBuild !== true) {
+                throw new Error(`${rel}: invalid app.asar test branding (version=${asarPkg.version}, orcaE2eTestBuild=${asarPkg.orcaE2eTestBuild})`);
+              }
+              const unpackedPkg = JSON.parse(fs.readFileSync(path.join(tmpDir, 'package.json'), 'utf8'));
+              if (unpackedPkg.version !== meta.version) {
+                throw new Error(`${rel}: unpacked package.json version mismatch (${unpackedPkg.version})`);
+              }
+              const appUpdate = parseSimpleAppUpdateYml(fs.readFileSync(path.join(tmpDir, 'app-update.yml'), 'utf8'));
+              const expectedPublishers = ['SignPath Foundation', 'Lovecast Inc. d/b/a Stably AI'];
+              if (
+                appUpdate.provider !== 'github' ||
+                appUpdate.owner !== 'stablyai' ||
+                appUpdate.repo !== 'orca' ||
+                (meta.arch === 'arm64' && appUpdate.channel !== 'latest-arm64') ||
+                JSON.stringify(appUpdate.publisherName) !== JSON.stringify(expectedPublishers)
+              ) {
+                throw new Error(`${rel}: app-update.yml mismatch: ${JSON.stringify(appUpdate)}`);
+              }
+              const machine = readPeMachine(path.join(tmpDir, 'Orca.exe'));
+              const expectedMachine = meta.arch === 'arm64' ? 0xaa64 : 0x8664;
+              if (machine !== expectedMachine) {
+                throw new Error(`${rel}: Orca.exe PE arch 0x${machine.toString(16)} !== 0x${expectedMachine.toString(16)}`);
+              }
+              const trademarks = execFileSync(
+                'powershell.exe',
+                ['-NoProfile', '-NonInteractive', '-Command', '(Get-Item -LiteralPath $env:CHK_ORCA).VersionInfo.LegalTrademarks'],
+                { encoding: 'utf8', env: { ...process.env, PSModulePath: '', CHK_ORCA: path.join(tmpDir, 'Orca.exe') } }
+              ).trim();
+              if (!trademarks.includes('E2E TEST BUILD')) {
+                throw new Error(`${rel}: extracted Orca.exe missing E2E TEST BUILD LegalTrademarks (got '${trademarks}')`);
+              }
+            } finally {
+              fs.rmSync(tmpDir, { recursive: true, force: true });
+            }
+
+            const exeBuf = fs.readFileSync(fullPath);
+            const preSha512 = crypto.createHash('sha512').update(exeBuf).digest('base64');
+            const preRec = digestByPath.get(rel);
+            const dirRel = path.posix.dirname(rel);
+            const mfNames = meta.arch === 'arm64' ? ['latest-arm64.yml', 'stable-arm64.yml'] : ['latest.yml', 'stable.yml'];
+            const mfFullPaths = mfNames.map((n) => path.join(root, dirRel, n));
+            for (const mfFull of mfFullPaths) {
+              validateManifestStrict(fs.readFileSync(mfFull, 'utf8'), meta.version, meta.exeName, preSha512, exeBuf.length);
+            }
+            auditEntries.push({
+              relativePath: rel,
+              fullPath,
+              arch: meta.arch,
+              role: meta.role,
+              version: meta.version,
+              exeName: meta.exeName,
+              preSignSize: exeBuf.length,
+              preSignSha256: preRec.sha256,
+              manifests: mfFullPaths,
+            });
+            console.log(`Pre-sign audit OK: ${rel} (${meta.version}, ${exeBuf.length}B, sha256=${preRec.sha256})`);
+          }
+
+          fs.writeFileSync(path.join(process.argv[3], 'pre-sign-audit.json'), JSON.stringify(auditEntries, null, 2));
+          '@ | Set-Content -LiteralPath $auditScript -Encoding utf8
+
+          node $auditScript $bundleDir $workDir
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+          $auditPath = Join-Path $workDir 'pre-sign-audit.json'
+          $entries = @(Get-Content -LiteralPath $auditPath -Raw | ConvertFrom-Json)
+          $signPaths = New-Object System.Collections.Generic.List[string]
+          foreach ($item in $entries) {
+            $preSig = Get-AuthenticodeSignature -LiteralPath $item.fullPath
+            if ($preSig.Status -ne 'NotSigned') {
+              throw "Expected unsigned installer before signing, got Status=$($preSig.Status) for $($item.relativePath)"
+            }
+            $signPaths.Add($item.fullPath)
+          }
+
+          "files=$($signPaths -join ',')" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+          "audit_path=$auditPath" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+          "bundle_dir=$bundleDir" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+
+      - name: Azure login (OIDC)
+        uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Sign validated e2etest installers with Azure Artifact Signing
+        uses: Azure/artifact-signing-action@c7ab2a863ab5f9a846ddb8265964877ef296ee82 # v2.0.0
+        with:
+          endpoint: ${{ vars.AZURE_SIGNING_ENDPOINT }}
+          signing-account-name: ${{ vars.AZURE_SIGNING_ACCOUNT }}
+          certificate-profile-name: ${{ vars.AZURE_SIGNING_PROFILE }}
+          files: ${{ steps.audit-unsigned.outputs.files }}
+          file-digest: SHA256
+          timestamp-rfc3161: http://timestamp.acs.microsoft.com
+          timestamp-digest: SHA256
+          cache-dependencies: false
+          exclude-environment-credential: true
+          exclude-azure-cli-credential: false
+
+      - name: Verify signatures, update manifests, and record audit log
+        shell: pwsh
+        env:
+          AUDIT_PATH: ${{ steps.audit-unsigned.outputs.audit_path }}
+          BUNDLE_DIR: ${{ steps.audit-unsigned.outputs.bundle_dir }}
+          BUNDLE_ARTIFACT_ID: ${{ needs.stage-e2etest-for-approval.outputs.bundle_artifact_id }}
+          DIGESTS_SHA256: ${{ needs.stage-e2etest-for-approval.outputs.digests_sha256 }}
+          SOURCE_SHA: ${{ needs.preflight-e2etest.outputs.source_sha }}
+          PR_NUMBER: ${{ needs.preflight-e2etest.outputs.pr_number }}
+          PR_URL: ${{ needs.preflight-e2etest.outputs.pr_url }}
+          WORKFLOW_SHA: ${{ needs.preflight-e2etest.outputs.workflow_sha }}
+          EXPECTED_CN: 'CN=Lovecast Inc. d/b/a Stably AI'
+          EXPECTED_PUBLISHER: 'Lovecast Inc. d/b/a Stably AI'
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $entries = @(Get-Content -LiteralPath $env:AUDIT_PATH -Raw | ConvertFrom-Json)
+
+          $signtool = Get-ChildItem -Path 'C:\Program Files (x86)\Windows Kits\10\bin\*\x64\signtool.exe' -ErrorAction SilentlyContinue |
+            Sort-Object FullName -Descending |
+            Select-Object -First 1
+          if ($null -eq $signtool) {
+            $signtool = Get-ChildItem -Path "$env:LOCALAPPDATA\ArtifactSigning\Microsoft.Windows.SDK.BuildTools\*\bin\*\x64\signtool.exe" -ErrorAction SilentlyContinue |
+              Sort-Object FullName -Descending |
+              Select-Object -First 1
+          }
+          if ($null -eq $signtool) {
+            throw 'Could not locate signtool.exe in Windows Kits or ArtifactSigning BuildTools'
+          }
+
+          # Independent exact-CN check matching electron-updater@6.8.12 / builder-util-runtime@9.7.1 DN parsing.
+          $verifierScript = @'
+          const { execFile } = require("child_process");
+          const path = require("path");
+          const strictUtf8Decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
+          function utf8SequenceLength(leadByte) {
+            if (leadByte < 0x80) return 1;
+            if (leadByte >= 0xc2 && leadByte <= 0xdf) return 2;
+            if (leadByte >= 0xe0 && leadByte <= 0xef) return 3;
+            if (leadByte >= 0xf0 && leadByte <= 0xf4) return 4;
+            return 0;
+          }
+          function tryDecodeUtf8(bytes) {
+            try { return strictUtf8Decoder.decode(bytes); } catch { return null; }
+          }
+          function decodeEscapedBytes(bytes) {
+            let result = "";
+            let i = 0;
+            while (i < bytes.length) {
+              const length = utf8SequenceLength(bytes[i]);
+              const decoded = length === 0 || i + length > bytes.length ? null : tryDecodeUtf8(bytes.subarray(i, i + length));
+              if (decoded == null) { result += String.fromCharCode(bytes[i]); i++; }
+              else { result += decoded; i += length; }
+            }
+            return result;
+          }
+          function parseDn(seq) {
+            let quoted = false, key = null, token = "", nextNonSpace = 0;
+            seq = seq.trim();
+            const result = new Map();
+            for (let i = 0; i <= seq.length; i++) {
+              if (i === seq.length) { if (key !== null) result.set(key, token); break; }
+              const ch = seq[i];
+              if (quoted) { if (ch === '"') { quoted = false; continue; } }
+              else {
+                if (ch === '"') { quoted = true; continue; }
+                if (ch === "\\") {
+                  const hexPairs = /^(?:\\[0-9a-fA-F]{2})+/.exec(seq.slice(i));
+                  if (hexPairs == null) { i++; token += seq[i]; }
+                  else { i += hexPairs[0].length - 1; token += decodeEscapedBytes(Buffer.from(hexPairs[0].replace(/\\/g, ""), "hex")); }
+                  continue;
+                }
+                if (key === null && ch === "=") { key = token; token = ""; continue; }
+                if (ch === "," || ch === ";" || ch === "+") { if (key !== null) result.set(key, token); key = null; token = ""; continue; }
+              }
+              if (ch === " " && !quoted) {
+                if (token.length === 0) continue;
+                if (i > nextNonSpace) { let j = i; while (seq[j] === " ") j++; nextNonSpace = j; }
+                if (nextNonSpace >= seq.length || seq[nextNonSpace] === "," || seq[nextNonSpace] === ";" || (key === null && seq[nextNonSpace] === "=") || (key !== null && seq[nextNonSpace] === "+")) {
+                  i = nextNonSpace - 1; continue;
+                }
+              }
+              token += ch;
+            }
+            return result;
+          }
+          const unescapedTempUpdateFile = process.argv[2];
+          const expectedPublisher = process.argv[3];
+          execFile(
+            "powershell.exe",
+            [
+              "-NoProfile",
+              "-NonInteractive",
+              "-InputFormat",
+              "None",
+              "-Command",
+              "[Console]::OutputEncoding = [System.Text.Encoding]::UTF8; Get-AuthenticodeSignature -LiteralPath $env:VERIFY_EXE_PATH | ConvertTo-Json -Compress"
+            ],
+            {
+              shell: false,
+              env: { ...process.env, PSModulePath: "", VERIFY_EXE_PATH: unescapedTempUpdateFile },
+              timeout: 20 * 1000,
+              windowsHide: true
+            },
+            (error, stdout, stderr) => {
+              if (error != null || stderr) { console.error(error || stderr); process.exit(1); }
+              const data = JSON.parse(stdout);
+              if (data.Status !== 0) { console.error(`Status=${data.Status}`); process.exit(1); }
+              if (path.normalize(data.Path) !== path.normalize(unescapedTempUpdateFile)) { console.error("Path mismatch"); process.exit(1); }
+              const subject = parseDn(data.SignerCertificate.Subject);
+              const cn = subject.get("CN");
+              if (cn !== expectedPublisher) { console.error(`CN mismatch: expected ${expectedPublisher}, got ${cn}`); process.exit(1); }
+              console.log(`independent exact-CN check accepted: true (CN=${cn})`);
+            }
+          );
+          '@
+          $verifierPath = Join-Path $env:RUNNER_TEMP 'sign-work\verify-exact-cn.cjs'
+          Set-Content -LiteralPath $verifierPath -Value $verifierScript -Encoding utf8
+
+          $finalRecords = New-Object System.Collections.Generic.List[object]
+          $summaryRows = New-Object System.Collections.Generic.List[string]
+          $failures = New-Object System.Collections.Generic.List[string]
+
+          foreach ($item in $entries) {
+            $exePath = $item.fullPath
+            $sig = Get-AuthenticodeSignature -LiteralPath $exePath
+            $signer = $sig.SignerCertificate
+            $tsCert = $sig.TimeStamperCertificate
+
+            if ($sig.Status -ne 'Valid') {
+              $failures.Add("$($item.relativePath): Authenticode Status=$($sig.Status) ($($sig.StatusMessage))")
+              continue
+            }
+            if ($null -eq $signer -or -not $signer.Subject.Contains($env:EXPECTED_CN)) {
+              $failures.Add("$($item.relativePath): unexpected Subject '$($signer.Subject)'")
+              continue
+            }
+            if ($null -eq $tsCert) {
+              $failures.Add("$($item.relativePath): missing TimeStamperCertificate")
+              continue
+            }
+
+            $prevEap = $ErrorActionPreference
+            $ErrorActionPreference = 'Continue'
+            $verifyOut = & $signtool.FullName verify /pa /v $exePath 2>&1
+            $verifyExit = $LASTEXITCODE
+            $ErrorActionPreference = $prevEap
+            if ($verifyExit -ne 0) {
+              $failures.Add("$($item.relativePath): signtool verify /pa /v exited $verifyExit")
+              continue
+            }
+            $timestampLine = ($verifyOut | Where-Object { "$_" -match 'The signature is timestamped:' } | Select-Object -First 1)
+            $timestampText = if ($null -ne $timestampLine) { "$timestampLine".Trim() } else { '<missing>' }
+
+            node $verifierPath $exePath $env:EXPECTED_PUBLISHER
+            if ($LASTEXITCODE -ne 0) {
+              $failures.Add("$($item.relativePath): independent exact-CN check rejected signature")
+              continue
+            }
+
+            $fileInfo = Get-Item -LiteralPath $exePath
+            $postSha256 = (Get-FileHash -LiteralPath $exePath -Algorithm SHA256).Hash.ToLowerInvariant()
+            $stream = [System.IO.File]::OpenRead($exePath)
+            try {
+              $sha512 = [System.Security.Cryptography.SHA512]::Create()
+              $sha512Base64 = [Convert]::ToBase64String($sha512.ComputeHash($stream))
+            } finally {
+              if ($null -ne $sha512) { $sha512.Dispose() }
+              $stream.Dispose()
+            }
+
+            foreach ($mfPath in $item.manifests) {
+              $yml = Get-Content -LiteralPath $mfPath -Raw
+              $shaPattern = '(?m)^(\s*)sha512: [^\r\n]+(\r?)$'
+              $sizePattern = '(?m)^(\s*)size: \d+(\r?)$'
+              $shaCount = [regex]::Matches($yml, $shaPattern).Count
+              $sizeCount = [regex]::Matches($yml, $sizePattern).Count
+              if ($shaCount -ne 2) {
+                throw "Expected exactly 2 sha512 entries (files[0].sha512 and top-level sha512) in $mfPath, found $shaCount."
+              }
+              if ($sizeCount -ne 1) {
+                throw "Expected exactly 1 size entry in $mfPath, found $sizeCount."
+              }
+              $yml = [regex]::Replace($yml, $shaPattern, {
+                param($match)
+                "$($match.Groups[1].Value)sha512: $sha512Base64$($match.Groups[2].Value)"
+              })
+              $yml = [regex]::Replace($yml, $sizePattern, {
+                param($match)
+                "$($match.Groups[1].Value)size: $($fileInfo.Length)$($match.Groups[2].Value)"
+              })
+              $yml = [regex]::Replace($yml, '(?m)^(\s*)blockMapSize: \d+\r?\n?', '')
+              $updatedShaCount = [regex]::Matches($yml, "(?m)^\s*sha512: $([regex]::Escape($sha512Base64))\r?$").Count
+              $updatedSizeCount = [regex]::Matches($yml, "(?m)^\s*size: $($fileInfo.Length)\r?$").Count
+              if ($updatedShaCount -ne 2 -or $updatedSizeCount -ne 1) {
+                throw "Postcondition failed updating $mfPath (shaCount=$updatedShaCount, sizeCount=$updatedSizeCount)."
+              }
+              Set-Content -LiteralPath $mfPath -Value $yml -NoNewline
+            }
+
+            Write-Host "Verified signed installer: $($item.relativePath) | version=$($item.version) | pre=$(([string]$item.preSignSha256).Substring(0,12)) | post=$($postSha256.Substring(0,12)) | thumbprint=$($signer.Thumbprint)"
+
+            $finalRecords.Add([PSCustomObject]@{
+              relativePath       = $item.relativePath
+              arch               = $item.arch
+              role               = $item.role
+              version            = $item.version
+              preSignSize        = $item.preSignSize
+              preSignSha256      = $item.preSignSha256
+              postSignSize       = $fileInfo.Length
+              postSignSha256     = $postSha256
+              postSignSha512B64  = $sha512Base64
+              signerSubject      = $signer.Subject
+              signerThumbprint   = $signer.Thumbprint
+              timestamp          = $timestampText
+              timeStamperSubject = $tsCert.Subject
+            })
+            $summaryRows.Add("| ``$($item.relativePath)`` | ``$($item.version)`` | ``$($item.preSignSha256)`` | ``$postSha256`` | ``$($signer.Thumbprint)`` |")
+          }
+
+          $auditDoc = [PSCustomObject]@{
+            signingRunId     = $env:GITHUB_RUN_ID
+            runAttempt       = [int]$env:GITHUB_RUN_ATTEMPT
+            workflowSha      = $env:WORKFLOW_SHA
+            sourceSha        = $env:SOURCE_SHA
+            prNumber         = [int]$env:PR_NUMBER
+            bundleArtifactId = $env:BUNDLE_ARTIFACT_ID
+            digestsSha256    = $env:DIGESTS_SHA256
+            signedAtUtc      = (Get-Date).ToUniversalTime().ToString('o')
+            files            = $finalRecords
+          }
+          $auditDoc | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath (Join-Path $env:BUNDLE_DIR 'signing-audit.json') -Encoding utf8
+
+          @(
+            '### Azure Artifact Signing — e2etest Signed Output'
+            ''
+            "- **Workflow SHA**: ``$($env:WORKFLOW_SHA)``"
+            "- **Source SHA**: ``$($env:SOURCE_SHA)`` ([#${env:PR_NUMBER}]($($env:PR_URL)))"
+            "- **Bundle Artifact ID**: ``$($env:BUNDLE_ARTIFACT_ID)``"
+            "- **Digests SHA-256**: ``$($env:DIGESTS_SHA256)``"
+            ''
+            '| File | Version | Pre-sign SHA-256 | Post-sign SHA-256 | Thumbprint |'
+            '| --- | --- | --- | --- | --- |'
+            $summaryRows
+          ) | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Encoding utf8 -Append
+
+          if ($failures.Count -gt 0) {
+            $failures | ForEach-Object { Write-Host "::error::$_" }
+            throw "Signed e2etest verification failed with $($failures.Count) error(s)."
+          }
+
+      - name: Upload signed e2etest installers
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: azure-signed-e2etest-${{ github.run_id }}
+          path: ${{ steps.audit-unsigned.outputs.bundle_dir }}
+          retention-days: 7
+          if-no-files-found: error
+          overwrite: false

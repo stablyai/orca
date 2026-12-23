@@ -48,6 +48,9 @@ export function HeroPaired({
                 <div className="mp-paired-meta">
                   {t('auto.components.mobile.MobileHero.94829abdb1', 'Paired')}{' '}
                   {new Date(device.pairedAt).toLocaleDateString(intlLocale)}
+                  {device.keyFingerprint ? (
+                    <span className="ml-2 font-mono text-[11px]">{device.keyFingerprint}</span>
+                  ) : null}
                 </div>
               </div>
               <button
@@ -55,10 +58,10 @@ export function HeroPaired({
                 className="mp-paired-revoke"
                 onClick={() => onRevoke(device.deviceId)}
                 disabled={revoking}
-                aria-label={t('auto.components.mobile.MobileHero.34f878d04f', 'Revoke {{value0}}', {
+                aria-label={t('auto.components.mobile.MobileHero.34f878d04f', 'Remove {{value0}}', {
                   value0: device.name
                 })}
-                title={t('auto.components.mobile.MobileHero.f9cbf4bb53', 'Revoke device')}
+                title={t('auto.components.mobile.MobileHero.f9cbf4bb53', 'Remove phone')}
               >
                 <Trash2 className="size-3.5" />
               </button>

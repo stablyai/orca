@@ -96,7 +96,7 @@ describe('a chat this window selected', () => {
     expect(rpc).toHaveBeenCalledWith(LOCAL, 'session.tabs.activate', {
       worktree: `id:${worktreeId}`,
       tabId: 'agent-session:home-chat',
-      navigation: 'clients'
+      navigation: 'caller'
     })
 
     rpc.mockClear()
