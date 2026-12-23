@@ -7,7 +7,7 @@ export function tailDiffHunk(hunk: string | null | undefined): string | undefine
   if (!hunk) {
     return undefined
   }
-  const lines = hunk.split('\n').filter((line) => !line.startsWith('@@'))
+  const lines = hunk.split(/\r?\n/).filter((line) => !line.startsWith('@@'))
   return lines.length > 0 ? lines.slice(-HUNK_TAIL_LINES).join('\n') : undefined
 }
 
@@ -66,7 +66,7 @@ export function threadDiffLines(
   side: 'LEFT' | 'RIGHT' = 'RIGHT'
 ): DiffHunkLine[] {
   const first = Math.max(startLine ?? endLine, endLine - HUNK_TAIL_LINES + 1)
-  const lines = hunkTail.split('\n')
+  const lines = hunkTail.split(/\r?\n/)
   const out: DiffHunkLine[] = []
   let number = endLine
   for (let index = lines.length - 1; index >= 0 && number >= first; index--) {
