@@ -10,6 +10,7 @@ import type {
   WslMoveInitiator
 } from './wsl-move-cutover'
 import type { WslMappedDrive } from './wsl-mapped-drive-paths'
+import type { WslMovePauseReason } from './wsl-move-pause-reason'
 
 /** Which projects of a distro to move; omitted ids mean every project in the distro. */
 export type WslMoveRequest = {
@@ -116,6 +117,8 @@ export type WslMoveRefusal = {
   /** User-facing, for `wsl_move_export_incomplete`, and the workspaces `wsl_move_pause_failed` left awake. */
   reasons?: string[]
   detail?: string
+  /** With `wsl_move_pause_failed`, for telemetry; absent when no fixed code fits. */
+  pauseReason?: WslMovePauseReason
   /** With `wsl_move_nothing_new`: the projects that can't move, and why. */
   refused?: { kind: 'repo' | 'folder-workspace'; id: string; reason: string }[]
 }

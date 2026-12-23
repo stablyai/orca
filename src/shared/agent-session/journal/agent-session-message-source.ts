@@ -55,6 +55,9 @@ export type OrchestrationMailMessage = Readonly<{
   from: string
   /** Exact field ranges in the canonical text; avoids duplicating large messages in bounded frames. */
   content?: OrchestrationMailContent
+  /** Orca-authored item mail whose changes were all made by the owner; clears the outside-source
+   *  bot memory tag only when every message on the notice carries it. Host-written. */
+  ownerSourced?: true
 }>
 
 /** "You have N orchestration messages": the pointer a terminal agent is typed, for a mailbox's
@@ -134,7 +137,8 @@ const mailNoticeSchema = lazyZodSchema(() =>
         messageId: z.string(),
         runId: z.string(),
         from: z.string(),
-        content: salvagedOptional('content', mailContentSchema)
+        content: salvagedOptional('content', mailContentSchema),
+        ownerSourced: salvagedOptional('ownerSourced', z.literal(true))
       })
     ),
     itemOwner: salvagedOptional('itemOwner', botItemOwnerSchema)
@@ -161,7 +165,7 @@ const senderSchema = lazyZodSchema(() =>
     agent: salvagedOptional('agent', z.string().min(1).max(AGENT_TYPE_MAX_LENGTH)),
     relation: salvagedOptional('relation', z.enum(['worker', 'coordinator', 'none'])),
     toConversation: salvagedOptional('toConversation', z.literal(true)),
-    answerDeliveryId: salvagedOptional('answerDeliveryId', z.string().min(1).max(128)),
+    answerDeliveryId: salvagedOptional('answerDeliveryId', z.string().min(1)),
     bot: salvagedOptional('bot', z.literal(true)),
     host: salvagedOptional('host', z.string().transform(agentMessageSenderName).pipe(z.string())),
     botAvatar: salvagedOptional('botAvatar', z.string().min(1).max(200)),

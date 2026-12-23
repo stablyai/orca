@@ -40,11 +40,10 @@ function FieldChange({ by, field, change }: { by: string; field: string; change:
           <Text style={styles.actor}>{by}</Text>{' '}
           {t('bots.items.activity.changed', 'changed {{field}}', { field: fieldName(field, t) })}
         </Text>
-        <ChevronDown
-          size={12}
-          color={colors.textMuted}
-          style={open ? undefined : styles.chevronClosed}
-        />
+        {/* Rotate a View around the icon: a style on the icon turns its path out of its own box. */}
+        <View style={open ? undefined : styles.chevronClosed}>
+          <ChevronDown size={12} color={colors.textMuted} />
+        </View>
       </Pressable>
       {open ? (
         <View style={styles.diff}>

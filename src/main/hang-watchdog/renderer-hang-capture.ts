@@ -1,17 +1,19 @@
 import { app, webContents, type BrowserWindow, type WebFrameMain } from 'electron'
+import { getSystemPowerTimestamps } from '../power/system-power-lifecycle'
 import { resolveObservabilityConsent } from '../observability'
 import { getCanonicalUserDataPath } from '../persistence/loading-store/user-data-path'
+import { emptyHangStacks, topHangStacks, type HangStack } from './hang-stacks'
+import { reduceRendererHangStack } from './renderer-hang-stack'
 import {
-  emptyHangStacks,
-  hangLabel,
-  hangModule,
-  topHangStacks,
-  type HangStack
-} from './hang-stacks'
-import { publishRendererHang, type RendererHangRecord } from './renderer-hang-records'
+  publishRendererHang,
+  recordLateStack,
+  type RendererHangRecord
+} from './renderer-hang-records'
 
 type Episode = {
   record: RendererHangRecord
+  startedAt: number
+  firstSample?: { at: number; cpu: number }
   deadline: number
   attempts: number
   candidates: HangStack[]
@@ -23,30 +25,32 @@ type Pending = {
   requestId: number
   contentsId: number
   episodeId: string
-  rph: number
   pid: number
   creationTime: number
   anchor: WebFrameMain
+  sentAt: number
+  record: RendererHangRecord
 }
 const episodes = new Map<number, Episode>()
 const pending = new Map<string, Pending>()
 let requestSequence = 0
 let listening = false
 
-function snapshotProcesses(): Map<number, number> | null {
+function snapshotProcesses(): Map<number, Electron.ProcessMetric> | null {
   try {
     const metrics = app.getAppMetrics()
-    return new Map(metrics.map((item) => [item.pid, item.creationTime]))
+    return new Map(metrics.map((item) => [item.pid, item]))
   } catch {
     return null
   }
 }
-function reconcile(snapshot: Map<number, number> | null): void {
+
+function reconcile(snapshot: Map<number, Electron.ProcessMetric> | null): void {
   if (!snapshot) {
     return
   }
   for (const [key, owner] of pending) {
-    const current = snapshot.get(owner.pid)
+    const current = snapshot.get(owner.pid)?.creationTime
     if (current === undefined || (current > 0 && current !== owner.creationTime)) {
       pending.delete(key)
     }
@@ -57,7 +61,26 @@ function publish(episode: Episode, status: RendererHangRecord['status']): Promis
   episode.record = { ...episode.record, stacks, status }
   return publishRendererHang(getCanonicalUserDataPath(), episode.record)
 }
-function stopEpisode(contentsId: number, id: string): void {
+function samplePendingCpu(episode: Episode): void {
+  const { identity, firstSample } = episode
+  if (!identity || !firstSample || !resolveObservabilityConsent().localFileEnabled) {
+    return
+  }
+  const metric = snapshotProcesses()?.get(identity.pid)
+  const cpu = metric?.cpu.cumulativeCPUUsage
+  if (
+    metric?.creationTime !== identity.creationTime ||
+    cpu === undefined ||
+    !Number.isFinite(cpu) ||
+    cpu < firstSample.cpu
+  ) {
+    return
+  }
+  episode.record.processCpuMs = Math.round((cpu - firstSample.cpu) * 1000)
+  episode.record.sampleElapsedMs = Math.round(performance.now() - firstSample.at)
+}
+
+function stopEpisode(contentsId: number, id: string, deadline = false): void {
   const episode = episodes.get(contentsId)
   if (!episode || episode.record.id !== id) {
     return
@@ -68,12 +91,16 @@ function stopEpisode(contentsId: number, id: string): void {
   if (episode.deadlineTimer) {
     clearTimeout(episode.deadlineTimer)
   }
+  const waiting = [...pending.values()].some((owner) => owner.episodeId === id)
+  if (deadline && waiting && !episode.record.stacks.length) {
+    samplePendingCpu(episode)
+  }
   episode.record.completedAt = Date.now()
   publish(
     episode,
     episode.record.stacks.length
       ? 'captured'
-      : [...pending.values()].some((owner) => owner.episodeId === id)
+      : waiting
         ? 'request-pending'
         : episode.record.status === 'collecting'
           ? 'stopped'
@@ -82,60 +109,35 @@ function stopEpisode(contentsId: number, id: string): void {
   episodes.delete(contentsId)
 }
 
-export function reduceRendererHangStack(raw: unknown): {
-  frames: HangStack['frames']
-  status: RendererHangRecord['status']
-  truncated: boolean
-} {
-  if (typeof raw !== 'string' || !raw) {
-    return { frames: [], status: 'unavailable', truncated: false }
-  }
-  if (raw === 'Website owner has not opted in for JS call stacks in crash reports.') {
-    return { frames: [], status: 'policy-missing', truncated: false }
-  }
-  const ingress = Buffer.from(raw.slice(0, 16 * 1024))
-    .subarray(0, 16 * 1024)
-    .toString('utf8')
-  const truncated = ingress.length !== raw.length
-  const lines = ingress.split('\n')
-  if (truncated) {
-    lines.pop()
-  }
-  const frames: HangStack['frames'] = []
-  for (const line of lines.slice(0, 128)) {
-    if (line.length > 512) {
-      continue
-    }
-    const match = /^\s*at (?:(.+?) )?\(?(.*?):(\d+):(\d+)\)?\s*$/.exec(line)
-    if (!match) {
-      continue
-    }
-    const lineNumber = Number(match[3])
-    const column = Number(match[4])
-    if (!Number.isSafeInteger(lineNumber) || !Number.isSafeInteger(column)) {
-      continue
-    }
-    frames.push({
-      name: hangLabel(match[1] || '(anonymous)'),
-      module: hangModule(match[2]),
-      line: lineNumber,
-      column
-    })
-    if (frames.length === 8) {
-      break
-    }
-  }
-  return { frames, status: frames.length ? 'captured' : 'unavailable', truncated }
-}
-
 function settle(key: string, requestId: number, raw: unknown, rejected: boolean): void {
   const owner = pending.get(key)
   if (!owner || owner.requestId !== requestId) {
     return
   }
+  const active = process.platform === 'win32' ? episodes.get(owner.contentsId) : undefined
+  if (active?.record.id === owner.episodeId && performance.now() >= active.deadline) {
+    stopEpisode(owner.contentsId, owner.episodeId, true)
+  }
   pending.delete(key)
   const episode = episodes.get(owner.contentsId)
   if (!episode || episode.record.id !== owner.episodeId) {
+    if (
+      process.platform !== 'win32' ||
+      rejected ||
+      !resolveObservabilityConsent().localFileEnabled
+    ) {
+      return
+    }
+    const delay = Math.round(performance.now() - owner.sentAt)
+    const { frames, truncated } = reduceRendererHangStack(raw)
+    const metric = frames.length ? snapshotProcesses()?.get(owner.pid) : undefined
+    if (metric?.creationTime === owner.creationTime) {
+      const stacks = [{ frames, count: 1, hot: false }]
+      recordLateStack(
+        { ...owner.record, status: 'captured', stacks, samples: 1, validSamples: 1, truncated },
+        delay
+      )
+    }
     return
   }
   if (!resolveObservabilityConsent().localFileEnabled || performance.now() >= episode.deadline) {
@@ -202,7 +204,8 @@ function request(contentsId: number, episodeId: string): void {
     stopEpisode(contentsId, episodeId)
     return
   }
-  const creationTime = episode.identity?.creationTime ?? metrics?.get(pid)
+  const metric = metrics?.get(pid)
+  const creationTime = episode.identity?.creationTime ?? metric?.creationTime
   if (!creationTime || !Number.isFinite(creationTime) || creationTime <= 0) {
     publish(episode, 'unavailable')
     stopEpisode(contentsId, episodeId)
@@ -216,7 +219,16 @@ function request(contentsId: number, episodeId: string): void {
     return
   }
   const requestId = ++requestSequence
-  pending.set(key, { requestId, contentsId, episodeId, rph, pid, creationTime, anchor: frame })
+  const sentAt = performance.now()
+  if (process.platform === 'win32' && metric) {
+    episode.record.requestDelayMs = Math.round(sentAt - episode.startedAt)
+    const cpu = metric.cpu.cumulativeCPUUsage
+    if (cpu !== undefined && Number.isFinite(cpu) && cpu >= 0) {
+      episode.firstSample = { at: sentAt, cpu }
+    }
+  }
+  const owner = { requestId, contentsId, episodeId, pid, creationTime, anchor: frame }
+  pending.set(key, { ...owner, sentAt, record: episode.record })
   episode.attempts++
   try {
     void frame.collectJavaScriptCallStack().then(
@@ -248,6 +260,7 @@ export function startRendererHangCapture(window: BrowserWindow): { stop: () => v
       }
     })
   }
+  const startedAt = performance.now()
   const detectedAt = Date.now()
   const id = `${process.pid}:${detectedAt}:${contentsId}`
   const episode: Episode = {
@@ -259,15 +272,24 @@ export function startRendererHangCapture(window: BrowserWindow): { stop: () => v
       detectedAt,
       status: 'collecting'
     },
-    deadline: performance.now() + 5000,
+    startedAt,
+    deadline: startedAt + 5000,
     attempts: 0,
     candidates: []
+  }
+  if (process.platform === 'win32') {
+    episode.record.visible = window.isVisible()
+    episode.record.focused = window.isFocused()
+    const { lastResumeAtMs } = getSystemPowerTimestamps()
+    if (lastResumeAtMs !== null) {
+      episode.record.resumeAgeMs = Math.round(startedAt - lastResumeAtMs)
+    }
   }
   episodes.set(contentsId, episode)
   void publish(episode, 'collecting').then(() => request(contentsId, id))
   // Logical expiry leaves the single physical request/anchor owned until settlement or death.
   if (episodes.get(contentsId) === episode) {
-    episode.deadlineTimer = setTimeout(() => stopEpisode(contentsId, id), 5000)
+    episode.deadlineTimer = setTimeout(() => stopEpisode(contentsId, id, true), 5000)
     episode.deadlineTimer.unref()
   }
   return { stop: () => stopEpisode(contentsId, id) }

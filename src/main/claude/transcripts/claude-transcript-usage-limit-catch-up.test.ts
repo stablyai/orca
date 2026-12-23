@@ -78,5 +78,8 @@ it('reads a limit row caught up after its reset against when it was written', as
         : undefined
     return fact?.kind === 'usageLimitReached' ? [fact.usageLimit] : []
   })
-  expect(limits).toEqual([{ window: 'session', resetsAt: Date.parse('2026-11-25T08:00:00.000Z') }])
+  const resetsAt = Date.parse('2026-11-25T08:00:00.000Z')
+  expect(limits).toEqual([
+    { window: 'session', resetsAt, blockers: [{ provider: 'claude', scope: '5h', resetsAt }] }
+  ])
 })

@@ -183,12 +183,15 @@ const FRONT_UNUSED_DETAIL =
   "Orca couldn't start this chat under its background service, so nothing ran. Send again."
 
 /** The daemon start changed between the launch's tools and its spawn; the next send starts afresh. */
+export type ProviderRelayNoSpawnReason = 'daemon-pre-spawn-refusal' | 'no-control-socket'
+
 export class ProviderRelayFrontMovedError extends Error {
   readonly providerDiagnostic: ReturnType<typeof providerDiagnostic>
 
   constructor(
     readonly chatKey: string,
-    detail = FRONT_MOVED_DETAIL
+    detail = FRONT_MOVED_DETAIL,
+    readonly noSpawnReason?: ProviderRelayNoSpawnReason
   ) {
     super('agent_tool_front_moved')
     this.name = 'ProviderRelayFrontMovedError'
@@ -215,13 +218,14 @@ export function takeProviderRelayFrontRefused(chatKey: string): boolean {
 export function refuseUnrelayedFront<R>(
   relay: { chatKey: string; only?: 'spawn' | 'reattach' },
   front: ProviderRelayFrontPin | null,
-  relayed: R | null
+  relayed: R | null,
+  noSpawnReason?: ProviderRelayNoSpawnReason
 ): R | null {
   if (relayed !== null || front === null || relay.only === 'reattach') {
     return relayed
   }
   frontRefused.set(relay.chatKey, true)
-  throw new ProviderRelayFrontMovedError(relay.chatKey, FRONT_UNUSED_DETAIL)
+  throw new ProviderRelayFrontMovedError(relay.chatKey, FRONT_UNUSED_DETAIL, noSpawnReason)
 }
 
 /** A launch that never relays (a pooled thread) refuses a front any launch of the chat was given. */

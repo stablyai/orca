@@ -27,7 +27,6 @@
 1 src/renderer/src/components/settings/updates/ReleaseChannelSection.tsx
 1 src/renderer/src/components/standalone-terminal/rendering/preview-terminal-links.ts
 1 src/renderer/src/components/star-nag/StarNagCard.tsx
-1 src/renderer/src/components/star-nag/StarNagToastHost.tsx
 1 src/renderer/src/components/stats/ShareUsageButton.tsx
 1 src/renderer/src/components/tab-bar/browser-tabs/BrowserTab.tsx
 1 src/renderer/src/lib/browser/navigation/http-link-routing.ts
