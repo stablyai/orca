@@ -1,4 +1,5 @@
 import type { LanguageFamilyId } from './language-grammar-registry'
+import type { SymbolDefinitionTarget } from './symbol-definition-resolver'
 
 const ECMASCRIPT_SUFFIXES = [
   '.ts',
@@ -37,6 +38,45 @@ const ES_SUFFIX_SUBSTITUTIONS: Record<string, readonly string[]> = {
   '.cjs': ['.cjs', '.cts', '.d.cts'],
   '.js': ['.js', '.ts', '.tsx', '.d.ts'],
   '.jsx': ['.jsx', '.tsx', '.ts', '.d.ts']
+}
+
+const MODULE_FILE_SUFFIXES: Partial<Record<LanguageFamilyId, readonly string[]>> = {
+  python: ['.py', '/__init__.py'],
+  rust: ['.rs', '/mod.rs']
+}
+
+/** True when `relPath` is module `name`'s own file (`name.py`, `name/__init__.py`, `name.rs`, `name/mod.rs`). */
+export function isModuleFilePath(family: LanguageFamilyId, relPath: string, name: string): boolean {
+  return (MODULE_FILE_SUFFIXES[family] ?? []).some((suffix) => {
+    const fileTail = `${name}${suffix}`
+    return relPath === fileTail || relPath.endsWith(`/${fileTail}`)
+  })
+}
+
+/**
+ * True when module file `relPath` exists under its exact on-disk name. Case-insensitive filesystems
+ * report `Expr.rs` as existing when only `expr.rs` is on disk, so the module's own entry (`name.rs`, or
+ * the `name` directory of `name/mod.rs`) must appear in its parent's listing.
+ */
+export async function isModuleFileExactlyOnDisk(
+  family: LanguageFamilyId,
+  worktreePath: string,
+  relPath: string,
+  listDir: ((dirPath: string) => Promise<readonly { name: string }[]>) | undefined
+): Promise<boolean> {
+  if (!listDir) {
+    return false
+  }
+  const packageFile = MODULE_FILE_SUFFIXES[family]?.find(
+    (suffix) => suffix.startsWith('/') && relPath.endsWith(suffix)
+  )
+  const entryRel = packageFile ? relPath.slice(0, -packageFile.length) : relPath
+  const lastSlash = entryRel.lastIndexOf('/')
+  const entryName = entryRel.slice(lastSlash + 1)
+  const dirAbs =
+    lastSlash === -1 ? worktreePath : joinWorktreePath(worktreePath, entryRel.slice(0, lastSlash))
+  const entries = await listDir(dirAbs).catch(() => null)
+  return entries?.some((entry) => entry.name === entryName) ?? false
 }
 
 export function isRelativeSpecifier(specifier: string): boolean {
@@ -193,6 +233,22 @@ export function joinWorktreePath(worktreePath: string, relativePath: string): st
   const trimmedRel = relativePath.replace(/^[\\/]+/, '')
   const normalizedRel = useBackslash ? trimmedRel.replace(/\//g, '\\') : trimmedRel
   return `${trimmedRoot}${sep}${normalizedRel}`
+}
+
+/** Target for the start of a whole module, which has no declaration line to preview. */
+export function toModuleStartTarget(module: {
+  filePath: string
+  relativePath: string
+}): SymbolDefinitionTarget {
+  return {
+    filePath: module.filePath,
+    relativePath: module.relativePath,
+    line: 1,
+    column: 1,
+    endLine: 1,
+    endColumn: 1,
+    isModule: true
+  }
 }
 
 export async function resolveFirstExistingCandidatePaths(

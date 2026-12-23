@@ -1,9 +1,4 @@
 import { runtimeEnvironmentIdOrLocalUnlessTwin } from '@/lib/workspace/ownership/worktree-runtime-owner'
-import {
-  pendingTabRevision,
-  pendingEntityWorkspaceIds
-} from '@/runtime/workspace-layout/intents/layout-owner-pending-tabs'
-import { editorPlacementIndex } from '@/store/slices/editor/tabs/workspace-editor-files'
 import { runtimeEnvironmentIdForWorkspaceOwner } from '@/lib/workspace/ownership/resolve-owner'
 import { hostSessionTabIdsByLocalTabForWorktree } from '../web-session-tabs-sync/identity/tracking-mappings'
 import { LOCAL_STRUCTURED_SESSION_OWNER } from '../native-chat/local-sessions/local-structured-session-owner'
@@ -33,6 +28,7 @@ import {
   resolveMobileTabWideAgentHintLeafId
 } from './mobile-session-surfaces'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
+export { excludeCrossPlacedEditorFiles } from './cross-placed-editor-files'
 
 export function getOpenFileIndexes(openFiles: AppState['openFiles']): OpenFileIndexes {
   if (graphState.cachedOpenFileIndexesSource === openFiles && graphState.cachedOpenFileIndexes) {
@@ -59,59 +55,6 @@ export function getOpenFileIndexes(openFiles: AppState['openFiles']): OpenFileIn
   graphState.cachedOpenFileIndexesSource = openFiles
   graphState.cachedOpenFileIndexes = { byWorktreeAndId, idsByWorktree }
   return graphState.cachedOpenFileIndexes
-}
-
-type PlacementOpenFileIndexes = OpenFileIndexes & { crossPlacedWorkspaces: ReadonlySet<string> }
-const placementFileIndexes = new WeakMap<
-  AppState['unifiedTabsByWorktree'],
-  WeakMap<OpenFileIndexes, { revision: number; projection: PlacementOpenFileIndexes }>
->()
-
-/** Preserve legacy tabless publication, excluding only content placed exclusively elsewhere. */
-export function excludeCrossPlacedEditorFiles(
-  indexes: OpenFileIndexes,
-  tabs: AppState['unifiedTabsByWorktree']
-): PlacementOpenFileIndexes {
-  let byFiles = placementFileIndexes.get(tabs)
-  const cached = byFiles?.get(indexes)
-  const revision = pendingTabRevision()
-  if (cached?.revision === revision) {
-    return cached.projection
-  }
-  byFiles ??= new WeakMap()
-  placementFileIndexes.set(tabs, byFiles)
-  const placements = editorPlacementIndex(tabs).workspacesByEntityId
-  const crossPlacedWorkspaces = new Set<string>()
-  let result: PlacementOpenFileIndexes = { ...indexes, crossPlacedWorkspaces }
-  for (const [owner, files] of indexes.byWorktreeAndId) {
-    const excluded = [...files.keys()].filter((id) => {
-      const workspaces = new Set([...(placements.get(id) ?? []), ...pendingEntityWorkspaceIds(id)])
-      for (const workspaceId of workspaces) {
-        if (workspaceId !== owner && !indexes.byWorktreeAndId.get(workspaceId)?.has(id)) {
-          crossPlacedWorkspaces.add(workspaceId)
-        }
-      }
-      return workspaces.size > 0 && !workspaces.has(owner)
-    })
-    if (!excluded.length) {
-      continue
-    }
-    if (result.byWorktreeAndId === indexes.byWorktreeAndId) {
-      result = {
-        byWorktreeAndId: new Map(indexes.byWorktreeAndId),
-        idsByWorktree: new Map(indexes.idsByWorktree),
-        crossPlacedWorkspaces
-      }
-    }
-    const remaining = new Map(files)
-    for (const id of excluded) {
-      remaining.delete(id)
-    }
-    result.byWorktreeAndId.set(owner, remaining)
-    result.idsByWorktree.set(owner, [...remaining.keys()])
-  }
-  byFiles.set(indexes, { revision, projection: result })
-  return result
 }
 
 // Bare IDs collide across hosts (STA-4343); ambiguous ownership omits identity so main uses generation fences rather than blanks mobile.

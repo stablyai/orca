@@ -1,10 +1,17 @@
+import {
+  batchRequest,
+  queueBatchCards
+} from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-queue-batch.test-fixture'
+import {
+  HOST_TEST_SESSION,
+  hostTestOperationId
+} from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { createQueuedMessageTestRig } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
 import { eventually } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig-provider.test-fixture'
 import type { StructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-host'
-import { HOST_TEST_SESSION } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
 import { StructuredAgentSessionAdapterRouter } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-router'
 import { StructuredAgentRegistry } from '../../native-chat/agent-session-wire/providers/structured-agent-registry'
 import { agentJournalSubmissionKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
@@ -33,17 +40,21 @@ afterEach(async () => {
   }
 })
 
-async function openOmpChat() {
+async function openOmpChat(steering = false) {
   const spec = { ...acpLaunchSpecFor('omp')!, resumePreference: 'resume' as const }
   const agent = new AcpScriptedAgent()
   agent.on('initialize', (request) =>
     agent.reply(request, {
       protocolVersion: 1,
+      ...(steering ? { _meta: { steering: { supported: true } } } : {}),
       agentInfo: { name: 'omp', title: 'omp', version: '19.4.1' },
       agentCapabilities: { sessionCapabilities: { resume: {} } }
     })
   )
-  agent.on('session/new', (request) => agent.reply(request, { sessionId: SESSION }))
+  const models = { currentModelId: 'm', availableModels: [{ modelId: 'm', name: 'M' }] }
+  agent.on('session/new', (request) =>
+    agent.reply(request, { sessionId: SESSION, ...(steering ? { models } : {}) })
+  )
   agent.on('session/resume', (request) => agent.reply(request, { sessionId: SESSION }))
 
   const launch = async () => ({
@@ -141,7 +152,7 @@ async function openOmpChat() {
   }
   const waitForToolCall = (callId: string) =>
     waitForItem({ kind: 'tool-call', callId, state: 'completed' })
-  return { adapter, host: rig.host, finish, waitForToolCall, startTool, completeTool }
+  return { rig, agent, adapter, host: rig.host, finish, waitForToolCall, startTool, completeTool }
 }
 
 describe('OMP idle confirmation and relay open work', () => {
@@ -334,3 +345,48 @@ describe('OMP idle confirmation and relay open work', () => {
     expect(acpChildRelayOpenWork(clean)).toEqual({ task: [], subagent: [] })
   })
 })
+
+it.each(['before', 'after', 'failed', 'model'])(
+  'returns live OMP cards without fallback on %s',
+  async (scenario) => {
+    const { rig, agent, finish } = await openOmpChat(true)
+    const model = scenario === 'model'
+    agent.on('session/set_model', (r) =>
+      agent.fail(r, -32603, 'Unknown model', { details: 'Unknown ACP model: other' })
+    )
+    const messageIds = [hostTestOperationId(), hostTestOperationId()]
+    const options = model ? { options: { model: 'other' } } : {}
+    const { page, revision } = await queueBatchCards(rig, messageIds, options)
+    const turn = page.items.find((i) => i.body.kind === 'turn')?.body
+    if (turn?.kind !== 'turn') {
+      throw new Error('missing turn')
+    }
+    const id = hostTestOperationId()
+    expect(
+      await batchRequest(rig, { liveTurnId: turn.turnId, revision, messageIds }, id)()
+    ).toMatchObject({ ok: true })
+    const extension = () => agent.frames.find((f) => f.method === '_session/steering')
+    if (!model) {
+      await eventually(() => expect(extension()).toBeDefined())
+      if (scenario === 'after') {
+        await finish()
+      }
+      agent.reply(extension()!, { outcome: scenario === 'failed' ? 'failed' : 'promptRequired' })
+      if (scenario === 'before') {
+        await finish()
+      }
+    }
+    await eventually(async () =>
+      expect(await rig.drafts()).toEqual(
+        messageIds.map((messageId) => ({ messageId, state: 'returned' }))
+      )
+    )
+    expect(await rig.submission(id)).toMatchObject({ rejection: { neverReachedAgent: true } })
+    expect(
+      agent.frames.filter((f) => f.method === 'session/cancel' || f.method === 'session/prompt')
+    ).toHaveLength(1)
+    if (model) {
+      expect(agent.frames.some((f) => f.method === 'session/set_model')).toBe(true)
+    }
+  }
+)

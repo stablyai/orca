@@ -1,9 +1,9 @@
 ---
 title: Multi-repo projects & task folders
-description: Group multiple Git repositories and plain folders into coordinated task folders with aligned worktrees, unified Source Control, and PR rollups.
+description: Group Git repositories and plain folders into coordinated task folders with aligned worktrees and per-repository Source Control.
 ---
 
-Group related repositories and non-Git folders into a single **Multi-Repo Project** so every workspace, agent, terminal, and Source Control panel spans all of them together.
+Group related repositories and non-Git folders into a single **Multi-Repo Project** and choose which repositories each new local workspace needs.
 
 ## Creating a multi-repo project
 
@@ -12,29 +12,42 @@ You can create a multi-repo project in two ways:
 1. **Add a parent folder containing nested repositories** — choose **Add project** and select a non-Git parent folder (for example `~/code/acme-platform` containing `api/`, `web/`, `infra/`, and loose files like `AGENTS.md` or `docker-compose.yml`). Orca scans for nested Git repositories (including top-level child repos ignored by a root `.gitignore`) and creates a **Multi-Repo Project** anchored to that parent folder.
 2. **Add members to an existing project** — open **Project Settings → Repositories & folders** and click **Add** to link existing repositories, add repositories or plain folders from disk, or re-scan a folder anchor for newly cloned repositories.
 
+## Folder projects on multiple machines
+
+You can link a folder project to an existing folder on another host by choosing **Set project location** for that host in **New workspace** and selecting its folder. Each host uses its own folder; linking the project does not copy or sync its files. See [Remote servers](/docs/remote-servers) for connecting another machine.
+
 ## Coordinated worktrees (Task Folders)
 
-When you create a new workspace in a Multi-Repo Project, Orca materializes a **Task Folder** containing an isolated Git worktree on the same branch for every Git member:
+When you create a new workspace in a Multi-Repo Project, Orca materializes a **Task Folder** containing an isolated Git worktree on the same branch for each selected repository.
 
-- **Plain-folder-rooted projects** create a fresh task directory (for example `checkout-flow/`) with aligned member worktrees (`checkout-flow/api`, `checkout-flow/web`, `checkout-flow/infra`) and symlink loose root files (`AGENTS.md`, `docker-compose.yml`, etc.) from the parent folder without duplicating or mutating parent files.
-- **Git-rooted projects** create the anchor worktree plus companion worktrees for every additional Git member and symlinks for non-Git folder members.
+- **Plain-folder-rooted projects** create a fresh task directory (for example `checkout-flow/`) with aligned member worktrees (`checkout-flow/api`, `checkout-flow/web`, `checkout-flow/infra`) and link regular files such as `AGENTS.md` from the parent and intermediate directories. Orca also links files inside small ordinary directories such as `docs/` at creation. **Writing through a file link changes the original.** Deleting the link or creating a new file in the task leaves the parent directory unchanged.
+- Automatic discovery skips symlinks, nested checkouts, task folders, Orca metadata and large directories (a scan budget of 4,096 entries including directory visits per subtree). Add a folder explicitly to share a live directory. Changes inside that shared directory, including deletions, affect the original.
+- **Git-rooted projects** create the anchor worktree plus companion worktrees for each additional selected repository and symlinks for non-Git folder members.
 - Agents and terminals open at the shared task root so they can read, search, and edit across every member repository in one session.
-- Deleting the workspace cleanly removes every member worktree and symlink (and prunes Orca-created branches when safe) without touching the parent folder's original files.
+- Before deleting a task, commit or stash changes in **each** checkout, including new files. Deletion removes the task worktrees and links. Shared files and the original repositories stay on disk.
+
+Membership changes apply to new tasks. Older task folders may still contain links to repositories you left out. Check where those links point before editing files. If a checkout was moved, return the original directory to its recorded path and refresh Source Control to preserve staged work.
 
 ## Per-member remotes & base branches
 
 Different repositories in a multi-repo project often track different remotes or default branches (for example `origin/main`, `upstream/develop`, or `origin/master`).
 
 - **Project defaults**: In **Project Settings → Repositories & folders**, set an optional **Remote** (defaults to `origin`) and **Base branch** on each Git member card.
-- **Per-workspace overrides**: In the **New workspace** modal, expand **Member base branches** to override the starting branch for any individual member before creating the workspace.
+- **Per-workspace overrides**: In the **New workspace** modal, expand **Repos** to select repositories and set a starting branch for each, using the branch picker. If the new branch name already exists in a companion, choose another name.
 
-## Unified Source Control & PR rollup
+In the CLI, repeat `--member` to choose repositories for one workspace. For example, `orca worktree create --project example-app --name add-pagination --member api --member web` creates checkouts for `api` and `web`. Shared folders stay available, and Git-rooted projects require their root repository. Omit `--member` to include every repository.
 
-For any local multi-repo Task Folder, the right-sidebar **Source Control** panel shows all member repositories together:
+Choose a member by name, path, or ID. If a selector matches several members, use `--member id:<member-id>`. The execution host must support member selection and manage the project locally.
 
-- Filter across **All repos** or focus an individual member repository.
-- Inspect inline diffs, exclude specific repositories from batch actions, or commit and push repositories individually or in one batch.
-- Use the **PR rollup badge** (`2/3 PRs`) in the Source Control bar to view aggregated CI check status (passing, running, failing) across all member branches, open any PR directly, or click **Create PR** for members without one yet.
+The member remote determines where to look for the base. Git push settings determine where to publish. Check each repository’s push configuration if you use forks.
+
+## Source Control in task folders
+
+In a local multi-repo Task Folder, choose a repository at the top of the right-sidebar **Source Control** panel. Its branch, changed files, and commit box appear in the panel. Orca remembers your choice as you move between tasks.
+
+Stage, commit, push, and create a review for each repository separately. Check the selected repository and branch before publishing. See [Commit & push](/docs/review/commit-push) for the available actions.
+
+When you open the original local parent folder, Source Control shows a read-only overview. Create a workspace to make an isolated set of changes.
 
 ## MCP servers & secrets
 

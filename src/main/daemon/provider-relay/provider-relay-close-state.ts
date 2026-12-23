@@ -132,20 +132,52 @@ export class ProviderRelayCloseState {
   }
 }
 
+export type RelayCloseRemovalOutcome = {
+  closed: boolean
+  result: ProviderProcessCloseResult | null
+}
+
 export async function closeRelayForRemoval(
   relay: ProviderRelay,
   grace: unknown,
   finishedOnly: boolean
-): Promise<boolean> {
+): Promise<RelayCloseRemovalOutcome> {
   if (finishedOnly && !relay.reclaimable) {
-    return false
+    return { closed: false, result: null }
   }
   const wasLive = relay.live
   const result = await relay.close(grace === 'brief' ? 'brief' : undefined)
   if (finishedOnly && !relay.closeState.proveTreeExited(result)) {
-    return false
+    return { closed: false, result }
   }
   const removable = (): boolean =>
     finishedOnly ? relay.reclaimable : !relay.live && relay.closeState.canRemove(wasLive, result)
-  return removable() && (await relay.drainExitForClose()) && removable()
+  const closed = removable() && (await relay.drainExitForClose()) && removable()
+  return { closed, result }
+}
+
+export async function closeAndLogProviderRelay(
+  relay: ProviderRelay,
+  grace: unknown,
+  finishedOnly: boolean,
+  log: (event: string, details?: Record<string, unknown>) => void
+): Promise<boolean> {
+  const startedAt = Date.now()
+  const { pid, agent } = relay.info()
+  const { closed, result } = await closeRelayForRemoval(relay, grace, finishedOnly)
+  if (finishedOnly && result === null) {
+    return false
+  }
+  const elapsedMs = Math.max(0, Date.now() - startedAt)
+  log(closed ? 'relay-closed' : 'relay-close-unproven', {
+    relayId: relay.relayId,
+    pid,
+    agent,
+    finishedOnly,
+    elapsedMs,
+    root: result?.root ?? null,
+    tree: result?.tree ?? null,
+    ...(closed ? {} : { treeCloseUnproven: relay.closeState.treeCloseUnproven })
+  })
+  return closed
 }

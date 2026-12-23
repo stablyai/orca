@@ -121,7 +121,11 @@ it('tracks a Windows owner independently of installer support and fences stale p
   expect(advertised()).toBe(false)
   registerAgentCliConsent(runtime, store)
   expect(advertised()).toBe(true)
+  const read = vi.spyOn(runtime, 'readStoreInstallationId').mockResolvedValue('own-store')
   const initial = await get.handler({}, owner)
+  expect(initial).toMatchObject({ installationId: 'own-store' })
+  expect(await get.handler({}, paired)).not.toHaveProperty('installationId')
+  expect(read).toHaveBeenCalledOnce()
   expect(initial).toMatchObject({ effective: 'remind', canAuto: false })
   await expect(
     set.handler({ mode: 'auto', expectedRevision: initial.revision }, paired)
@@ -326,11 +330,12 @@ it('activates only after scheduler commitment and headless continuation, keeping
 })
 
 it('replays pre-window installer state when desktop IPC attaches', async () => {
-  const { runtime } = setup()
+  const { runtime, store } = setup()
   const service = runtime.agentCliAutoUpdate()
   const create = vi.spyOn(controller, 'createAgentCliAutoUpdate')
   const handlers = new Map<string, () => unknown>()
   vi.doMock('electron', () => ({
+    app: { getVersion: () => '1.0.0', once: vi.fn() },
     BrowserWindow: { getAllWindows: () => [] },
     ipcMain: { handle: (name: string, handler: () => unknown) => handlers.set(name, handler) }
   }))
@@ -341,7 +346,7 @@ it('replays pre-window installer state when desktop IPC attaches', async () => {
     publish({ ...update, status: 'running' })
     const { registerAgentCliAutoUpdate } =
       await import('../../../../ipc/settings/agent-cli-auto-update')
-    registerAgentCliAutoUpdate(runtime)
+    registerAgentCliAutoUpdate(runtime, store)
     const read = handlers.get('agentCliAutoUpdate:getState')
     expect(read?.()).toEqual({ ...update, status: 'running' })
     publish({ ...update, status: 'succeeded' })

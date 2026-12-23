@@ -5,6 +5,7 @@ import { useWorkspaceAgent } from './bot-workspace'
 import { botErrorMessage } from './bot-presentation'
 import { readAgentSessionErrorRefusal } from '../../../../shared/agent-session/failures/agent-session-write-failure'
 import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useAgentHomeDetection } from '@/lib/agent-session/launch/inventory/useAgentHomeDetection'
 import { useAgentDetectionTargetForWorktree } from '@/lib/agent-session/launch/inventory/useAgentDetectionTarget'
 import { isBotHomeTab, isHostedBotChatTab } from '../../../../shared/bots/bot-home-tab'
@@ -15,6 +16,10 @@ import {
 import { revealSharedBotChat } from '@/lib/agent-session/open/shared-bot-chat-open'
 import { useBotHostDown } from '@/lib/bot-host-views'
 import { hostlessChatsAreLocal } from '@/lib/workspace/ownership/recorded-workspace-owner'
+import {
+  isWorkspaceOwnedByThisWindow,
+  useWindowOwnershipSnapshot
+} from '@/lib/workspace/ownership/window-ownership-client'
 import { isPersonWorkspaceKey } from '../../../../shared/workspace/identity/person-workspace-key'
 import { useSharedBotHostOf } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import {
@@ -56,7 +61,10 @@ export function BotHomeChat({ workspaceId }: { workspaceId: string }): null {
   // A paired server's agent asks its host every time, which shows Home there without focus.
   const tracked = local || sharedEnvironmentId !== null
   const sessionId = tracked ? (bot?.chatSessionId ?? null) : null
-  const ready = useAppStore((state) => !tracked || (state.workspaceSessionReady && mirrored))
+  const ready = useAppStoreKey(
+    'workspaceSessionReady',
+    (workspaceSessionReady) => !tracked || (workspaceSessionReady && mirrored)
+  )
   const shown = useAppStore((state) => {
     if (!tracked) {
       return false
@@ -71,8 +79,20 @@ export function BotHomeChat({ workspaceId }: { workspaceId: string }): null {
   })
   // Asked again once an away or connecting host is live.
   const down = useBotHostDown(hostId ?? LOCAL_EXECUTION_HOST_ID) !== null
+  const ownershipSnapshot = useWindowOwnershipSnapshot()
+  // Only the window that owns the bot's home ensures its Home tab (a tab window holds only side chats).
+  const ownsHome =
+    hostId !== null && isWorkspaceOwnedByThisWindow(workspaceId, hostId, ownershipSnapshot)
   useEffect(() => {
-    if (!botId || !hostId || !ready || shown || down || isPersonWorkspaceKey(workspaceId)) {
+    if (
+      !botId ||
+      !hostId ||
+      !ownsHome ||
+      !ready ||
+      shown ||
+      down ||
+      isPersonWorkspaceKey(workspaceId)
+    ) {
       return
     }
     // Left the page meanwhile: its tab must not pull the user back.
@@ -94,6 +114,6 @@ export function BotHomeChat({ workspaceId }: { workspaceId: string }): null {
     return () => {
       left = true
     }
-  }, [botId, hostId, agent, sessionId, ready, shown, down, workspaceId])
+  }, [botId, hostId, ownsHome, agent, sessionId, ready, shown, down, workspaceId])
   return null
 }

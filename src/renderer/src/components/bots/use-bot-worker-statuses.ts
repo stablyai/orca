@@ -5,6 +5,8 @@ import { useWorktreeActivityStatuses } from '@/components/sidebar/workspace-card
 import { selectLiveAgentStatusEntriesForWorktree } from '@/components/sidebar/workspace-card/activity/worktree-agent-row-selectors'
 import { isWorktreeHostDisconnected } from '@/lib/workspace/ownership/worktree-host-disconnected'
 import { useAppStore } from '@/store'
+import { useShallow } from '@/store/shallow'
+import { useAppStoreFields } from '@/store/use-app-store-keys'
 import type { AppState } from '@/store/types'
 import type { RuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
@@ -17,7 +19,12 @@ import {
   selectLineageStoreInstallationId,
   selectSidebarChildrenByParentIdentity
 } from '@/store/slices/worktrees/metadata/cross-store-lineage-parents'
-import { getBotWorkerWorktrees } from '../../../../shared/bots/bot-homes'
+import {
+  createBotWorkerStampsLookup,
+  getBotWorkerWorktrees,
+  type BotOwnerMatchTarget,
+  type BotWorkerStampedInput
+} from '../../../../shared/bots/bot-homes'
 import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
 import { getFolderWorkspaceWorktree } from '../../../../shared/folder-workspaces/folder-workspace-worktree'
 import { botWorkerWorkspaceStatus } from '../../../../shared/bots/bot-sidebar-workspaces'
@@ -40,8 +47,10 @@ let cachedStamped: {
   rows: readonly Worktree[]
 } | null = null
 
-/** All worktree and folder rows carrying a durable `botOwner` stamp, cached per store snapshot. */
-export function selectStampedBotWorktrees(state: AppState): readonly Worktree[] {
+/** All worktree and folder rows carrying a live durable `botOwner` stamp, cached per store snapshot. */
+export function selectStampedBotWorktrees(
+  state: Pick<AppState, 'worktreesByRepo' | 'folderWorkspaces'>
+): readonly Worktree[] {
   const byRepo = selectWorktreesByRepo(state)
   const folders = selectFolderWorkspaces(state)
   if (cachedStamped?.byRepo === byRepo && cachedStamped.folders === folders) {
@@ -66,6 +75,35 @@ export function selectStampedBotWorktrees(state: AppState): readonly Worktree[] 
   return rows
 }
 
+// Read both fields even without a bot so an inactive row releases the previous catalog.
+const stampFields = ['worktreesByRepo', 'folderWorkspaces'] as const
+
+export function useStampedBotWorktrees(enabled: boolean): readonly Worktree[] {
+  return useAppStoreFields(stampFields, (state) =>
+    enabled ? selectStampedBotWorktrees(state) : EMPTY_STAMPED_ROWS
+  )
+}
+
+const stampsByRows = new WeakMap<
+  readonly Worktree[],
+  ReturnType<typeof createBotWorkerStampsLookup>
+>()
+
+export function workerStampsFor(
+  rows: readonly Worktree[],
+  owner: BotOwnerMatchTarget
+): BotWorkerStampedInput {
+  if (rows.length === 0) {
+    return { rows, owner }
+  }
+  let select = stampsByRows.get(rows)
+  if (!select) {
+    select = createBotWorkerStampsLookup(rows)
+    stampsByRows.set(rows, select)
+  }
+  return select(owner)
+}
+
 export function selectBotStoreInstallationId(
   state: AppState,
   statuses: RuntimeStatuses,
@@ -79,28 +117,33 @@ export function selectBotStoreInstallationId(
 
 /** The bot's worker workspaces, as its sidebar lists them: home lineage plus stamped rows. */
 export function useBotWorkerWorkspaces(
-  bot: BotRef,
+  bot: BotRef | null,
   home: FolderWorkspace
 ): ReturnType<typeof getBotWorkerWorktrees> {
   const childrenByParent = useAppStoreWithHostStatuses(selectSidebarChildrenByParentIdentity)
-  const stampedRows = useAppStore(selectStampedBotWorktrees)
   const installationId = useAppStoreWithHostStatuses((s, statuses) =>
-    selectBotStoreInstallationId(s, statuses, bot.hostId)
+    bot ? selectBotStoreInstallationId(s, statuses, bot.hostId) : undefined
+  )
+  const owner = useMemo(
+    () => (bot ? { botId: bot.id, hostId: bot.hostId, installationId } : null),
+    [bot, installationId]
+  )
+  const rows = useAppStoreFields(
+    stampFields,
+    useShallow((s) =>
+      owner ? workerStampsFor(selectStampedBotWorktrees(s), owner).rows : EMPTY_STAMPED_ROWS
+    )
   )
   return useMemo(
-    () =>
-      getBotWorkerWorktrees(home, childrenByParent, {
-        rows: stampedRows,
-        owner: { botId: bot.id, hostId: bot.hostId, installationId }
-      }),
-    [home, childrenByParent, stampedRows, bot.id, bot.hostId, installationId]
+    () => getBotWorkerWorktrees(home, childrenByParent, owner ? { rows, owner } : undefined),
+    [home, childrenByParent, rows, owner]
   )
 }
 
 /** The bot home's worker workspaces whose status its viewer sees: their own work alone
  *  (`useBotStatusWorkers`); the sidebar still lists them all (`useBotWorkerWorkspaces`). */
 export function useBotStatusWorkerWorkspaces(
-  bot: BotRef,
+  bot: BotRef | null,
   home: FolderWorkspace
 ): readonly Worktree[] {
   return useBotStatusWorkers(bot, useBotWorkerWorkspaces(bot, home).childWorktrees)

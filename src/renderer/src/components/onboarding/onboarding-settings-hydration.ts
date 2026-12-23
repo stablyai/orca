@@ -1,5 +1,6 @@
 import { useCallback, useLayoutEffect } from 'react'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   isTelemetryInstallId,
   parseOnboardingAgentSurfaceCohort
@@ -60,7 +61,7 @@ function matchesRendererProfile(profileId: string | null): boolean {
 }
 
 export function useOnboardingSettingsGate(settings: GlobalSettings | null) {
-  const profileId = useAppStore((state) => state.activeOrcaProfileId)
+  const profileId = useAppStoreKey('activeOrcaProfileId')
   const settingsAvailable = settings !== null
   const telemetry = settings?.telemetry
   const hydratedTreatment =
@@ -83,5 +84,5 @@ export function useOnboardingSettingsGate(settings: GlobalSettings | null) {
       (current.settings !== null && matchesRendererProfile(current.activeOrcaProfileId))
     )
   }, [isTreatment])
-  return { isTreatment, waitingForSettings: isTreatment && !settingsAvailable, canNavigate }
+  return { waitingForSettings: isTreatment && !settingsAvailable, canNavigate }
 }

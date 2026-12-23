@@ -163,7 +163,7 @@ describe('a pane whose terminal the host no longer has', () => {
           spawned = true
           return { id: DEAD_PTY_ID }
         })
-      ).rejects.toThrow('terminal_pane_owner_unverified')
+      ).rejects.toThrow('terminal_pane_owner_unverified_unasked_daemon')
       expect(spawned).toBe(false)
       expect(retired).toEqual([])
     })

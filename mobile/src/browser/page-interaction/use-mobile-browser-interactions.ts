@@ -37,6 +37,7 @@ type MobileBrowserInteractionArgs = {
   pageCoveredRef: { current: boolean }
   frameGeometry: BrowserFrameGeometry | null
   frameMetadataRef: { current: BrowserScreencastFrameMetadata | null }
+  isAppActive?: () => boolean
   layoutRef: { current: BrowserTouchLayout | null }
   onToast: (message: string, durationMs?: number) => void
   pageParams: () => BrowserPageParams | null
@@ -73,6 +74,7 @@ export function useMobileBrowserInteractions(args: MobileBrowserInteractionArgs)
     pageCoveredRef,
     frameGeometry,
     frameMetadataRef,
+    isAppActive,
     layoutRef,
     onToast,
     pageParams,
@@ -87,6 +89,7 @@ export function useMobileBrowserInteractions(args: MobileBrowserInteractionArgs)
     useMobileBrowserCommands({
       client,
       frameMetadataRef,
+      isAppActive,
       layoutRef,
       onToast,
       pageParams,
