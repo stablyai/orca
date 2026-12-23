@@ -3,6 +3,7 @@ import {
   isRpcDeliveryUnknown,
   markRpcDeliveryUnknown
 } from '../../../transport/rpc/rpc-delivery-ambiguity'
+import { sliceAtCodeUnitLimit } from '../../../../../src/shared/text/surrogate-safe-text-slice'
 
 // Capture rejected promises, not RpcFailure data replies. Preserve the recorder’s five error fields, never stacks.
 export type BridgeErrorCapture = {
@@ -24,7 +25,7 @@ export const BRIDGE_TRUNCATION_MARK = ' [truncated]'
 
 function boundMessage(message: string): string {
   return message.length > BRIDGE_MAX_ERROR_MESSAGE_CHARS
-    ? `${message.slice(0, BRIDGE_MAX_ERROR_MESSAGE_CHARS)}${BRIDGE_TRUNCATION_MARK}`
+    ? `${sliceAtCodeUnitLimit(message, BRIDGE_MAX_ERROR_MESSAGE_CHARS)}${BRIDGE_TRUNCATION_MARK}`
     : message
 }
 

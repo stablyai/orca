@@ -9,10 +9,7 @@ import type { WorkspaceAttachment } from '../../../shared/worktree/types'
 import { getRepoRoutingConnectionId } from '../../../shared/execution-host/execution-host'
 import type { Store } from '../../persistence/loading-store/store'
 import { getLocalProjectGhExecOptions } from '../../workspaces/execution-host/project-runtime-git-options'
-import { getIssue } from '../issues/issues'
-import { getWorkItemByOwnerRepo } from '../client/fetch/get-work-item'
 import { installGitHubIssueLinkTitleFill } from './github-issue-link-title-fill'
-import { readGitHubRepoUnlessWslStopped } from '../../ipc/source-control/github-repo-routing'
 
 const GITHUB_ISSUE_PATH = /^\/([^/]+)\/([^/]+)\/issues\/(\d+)$/
 
@@ -37,30 +34,22 @@ async function readGitHubIssueLinkTitle(
 ): Promise<string | null> {
   const connectionId = getRepoRoutingConnectionId(repo)
   const options = getLocalProjectGhExecOptions(store, repo)
+  const { getGitHubIssueLinkMetadata } = await import('./github-issue-link-metadata')
   if (link.url) {
     const url = new URL(link.url)
     const route = GITHUB_ISSUE_PATH.exec(url.pathname)
     if (!route || Number(route[3]) !== link.number) {
       return null
     }
-    const item = await getWorkItemByOwnerRepo(
-      repo.path,
-      { owner: route[1], repo: route[2], host: url.hostname },
-      link.number,
-      'issue',
-      connectionId,
-      options,
-      { preview: true }
-    )
-    return item?.type === 'issue' && item.number === link.number && sameIssueUrl(item.url, link.url)
-      ? item.title
-      : null
+    const issue = await getGitHubIssueLinkMetadata(repo.path, link.number, connectionId, options, {
+      owner: route[1],
+      repo: route[2],
+      host: url.hostname
+    })
+    return issue && sameIssueUrl(issue.url, link.url) ? issue.title : null
   }
-  const issue = await getIssue(repo.path, link.number, connectionId, options)
-  // The issues endpoint also answers PR numbers; a PR's title must not label an issue link.
-  return issue && issue.number === link.number && !/\/pull\/\d+$/.test(issue.url)
-    ? issue.title
-    : null
+  const issue = await getGitHubIssueLinkMetadata(repo.path, link.number, connectionId, options)
+  return issue?.title ?? null
 }
 
 export function wireGitHubIssueLinkTitleFill(
@@ -73,15 +62,18 @@ export function wireGitHubIssueLinkTitleFill(
   return installGitHubIssueLinkTitleFill({
     store,
     // Background reads never start a stopped WSL distro; the link just stays untitled.
-    readIssueTitle: (repo, link) =>
-      readGitHubRepoUnlessWslStopped(
+    readIssueTitle: async (repo, link) => {
+      const { readGitHubRepoUnlessWslStopped } =
+        await import('../../ipc/source-control/github-repo-routing')
+      return readGitHubRepoUnlessWslStopped(
         store,
         repo,
         () => readGitHubIssueLinkTitle(store, repo, link),
         {
           wake: false
         }
-      ),
+      )
+    },
     publish: ({ worktreeId, hostId, meta }) => {
       // Resolved rows embed metadata; refresh them so the next listing read agrees.
       runtime.invalidateResolvedWorktreeCache()

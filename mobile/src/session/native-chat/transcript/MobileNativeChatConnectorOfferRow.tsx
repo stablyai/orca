@@ -2,10 +2,14 @@ import { Text, View } from 'react-native'
 import { Check } from 'lucide-react-native'
 import {
   CONNECTOR_OFFER_NAMES,
+  connectorOfferWorkspace,
+  isLinkedConnectorOfferConnected,
   type ConnectorOffer,
   type ConnectorOfferSource
 } from '../../../../../src/shared/bots/bot-connector-offer'
 import { useHostBotById, useHostBotsEntry } from '../../../bots/host-bot-store'
+import { useBotPanelOpener } from '../../../bots/bot-item-open'
+import type { ConnectorPage } from '../../../bots/connectors/connector-pages'
 import type { PhoneBot } from '../../../bots/host-bots-operations'
 import { useMobileBotCardHost } from './bot-cards/mobile-bot-card-host'
 import {
@@ -15,15 +19,15 @@ import {
 } from './bot-cards/MobileBotCardFrame'
 import { useMobileBotOfferAnswer } from './bot-cards/use-mobile-bot-offer-answer'
 import { MobileNativeChatNoticePill } from './notices/MobileNativeChatNoticePill'
-import {
-  MobileGoogleMark,
-  MobileConnectorSourceIcon
-} from '../../../bots/MobileConnectorSourceIcon'
+import { MobileConnectorLogo } from '../../../bots/MobileConnectorSourceIcon'
+import { MobileGhSignedOutLine } from '../../../bots/connectors/MobileGhSignedOutLine'
+import { usePhoneGitHubAccount } from '../../../bots/connectors/use-phone-connector-account'
+import { ghSignedOut } from '../../../../../src/shared/connector-bot-github-contract'
 import type { Translate } from '../../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
-import { colors, typography } from '../../../theme/mobile-theme'
-import { themedStyleSheet } from '../../../theme/themed-styles'
-import { useMobileColorScheme } from '../../../theme/use-mobile-color-scheme'
+import { typography } from '../../../theme/mobile-theme'
+import { themedStyleSheet, useThemedStyles } from '../../../theme/themed-styles'
+import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
 import { scaledType } from './messages/mobile-native-chat-message-styles'
 
 type ConnectorCardOffer = ConnectorOffer & { source: ConnectorOfferSource }
@@ -33,25 +37,24 @@ export function isConnectorCardOffer(offer: ConnectorOffer): offer is ConnectorC
   return !offer.signIn && offer.source !== 'webhook'
 }
 
-/** As the desktop's card: an offer naming a workspace is connected once the bot is in that one. The
- *  phone knows only Linear's workspace names; Slack's and GitHub's are read on the computer. */
+/** As the desktop's card: Slack and Linear cards are always unscoped; GitHub org names are read on the computer. */
 export function connectorOfferConnected(bot: PhoneBot | null, offer: ConnectorCardOffer): boolean {
   // The phone can't see the computer's Google sign-in, so the owner's toggle is all it reads.
   if (offer.source === 'google') {
     return bot?.google === true
   }
-  if (!bot || bot[offer.source] == null) {
+  if (!bot) {
     return false
   }
-  const wanted = offer.workspace?.toLowerCase()
-  if (!wanted) {
-    return true
-  }
-  return (
-    offer.source === 'linear' &&
-    (bot.linearWorkspaces ?? (bot.linear ? [bot.linear] : [])).some(
-      (entry) => entry.workspaceName.toLowerCase() === wanted
-    )
+  return isLinkedConnectorOfferConnected(
+    {
+      slack: bot.slack ?? null,
+      slackApps: bot.slackApps,
+      linear: bot.linear ?? null,
+      linearWorkspaces: bot.linearWorkspaces,
+      github: bot.github ?? null
+    },
+    { source: offer.source, workspace: offer.workspace }
   )
 }
 
@@ -81,8 +84,26 @@ function connectorDescription(t: Translate, source: ConnectorOfferSource): strin
   }
 }
 
-/** A bot's Connect card. Connecting happens on the computer, so the phone says where; Not now answers it
- *  here. Once the bot has the connector, it says so, or that it's paused while its host is signed out. */
+const LIST: ConnectorPage = { kind: 'list' }
+
+/** Where the desktop card's Connect (or add access) goes on the phone: the source's setup page, or for a
+ *  GitHub already linked, Add a connector, whose GitHub row adds another organization. */
+function connectPage(source: ConnectorOfferSource, bot: PhoneBot | null): ConnectorPage {
+  switch (source) {
+    case 'slack':
+      return { kind: 'slack-setup', teamId: undefined, from: LIST }
+    case 'linear':
+      return { kind: 'linear-setup', workspaceId: undefined, from: LIST }
+    case 'github':
+      return bot?.github ? { kind: 'add' } : { kind: 'github-setup', from: LIST }
+    case 'google':
+      return { kind: 'google-connect', from: LIST }
+  }
+}
+
+/** A bot's Connect card. Connect opens the source's setup in the bot's Settings; Not now answers it here.
+ *  Once the bot has the connector, it says so, or that it's paused while its host is signed out. With no
+ *  panel to open (an older host), the card says to connect on the computer. */
 export function MobileNativeChatConnectorOfferRow({
   offer,
   cardId,
@@ -92,7 +113,8 @@ export function MobileNativeChatConnectorOfferRow({
   cardId: string
   fontScale: number
 }): React.JSX.Element {
-  useMobileColorScheme()
+  const styles = useThemedStyles(stylesSheet)
+  const colors = useMobileColors()
   const t = useMobileTranslation()
   const bot = useHostBotById(offer.botId)
   const answer = useMobileBotOfferAnswer(offer.botId, cardId)
@@ -102,6 +124,26 @@ export function MobileNativeChatConnectorOfferRow({
   const host = useMobileBotCardHost()
   const cloudStatus = useHostBotsEntry(host?.hostKey ?? null)?.connectorStatus
   const paused = connected && offer.source !== 'google' && cloudStatus === 'signed-out'
+  // The host's GitHub read, shared with its Connectors pages, says whether its gh is signed in.
+  const github = usePhoneGitHubAccount(
+    host?.client ?? null,
+    host?.hostKey ?? '',
+    connected && offer.source === 'github',
+    0
+  )
+  const ghOut =
+    offer.source === 'github' && github.view.status === 'ready' && ghSignedOut(github.view.value)
+  const panel = useBotPanelOpener(offer.botId)
+  const openSetup = panel ? () => panel.open({ settings: connectPage(offer.source, bot) }) : null
+  const workspace = connectorOfferWorkspace(offer.source, offer.workspace)
+  // As the desktop: a GitHub offer naming an org for a bot already on GitHub adds that org.
+  const addsWorkspace =
+    workspace !== undefined && connectorOfferConnected(bot, { ...offer, workspace: undefined })
+  const connectLabel = addsWorkspace
+    ? offer.source === 'github'
+      ? t('bots.connectors.addOrg', 'Add org')
+      : t('bots.connectors.addWorkspace', 'Add workspace')
+    : t('bots.connectorOffer.connect', 'Connect {{service}}', { service: name })
   const meta = (text: string) => (
     <MobileBotCardMeta fontScale={fontScale} lines={3}>
       {text}
@@ -109,15 +151,9 @@ export function MobileNativeChatConnectorOfferRow({
   )
   return (
     <MobileBotCardFrame
-      avatar={
-        offer.source === 'google' ? (
-          <MobileGoogleMark />
-        ) : (
-          <MobileConnectorSourceIcon source={offer.source} />
-        )
-      }
+      avatar={<MobileConnectorLogo source={offer.source} />}
       heading={t('bots.connectorOffer.heading', 'Connect a service')}
-      title={offer.workspace ? `${name} · ${offer.workspace}` : name}
+      title={workspace ? `${name} · ${workspace}` : name}
       meta={connected ? null : meta(connectorDescription(t, offer.source))}
       fontScale={fontScale}
     >
@@ -135,9 +171,24 @@ export function MobileNativeChatConnectorOfferRow({
               {t('bots.connectorOffer.connected', 'Connected')}
             </Text>
           </View>
-          {/* As the desktop card's add action, which the phone points to. */}
-          {offer.addAccess && offer.source !== 'google'
-            ? meta(
+          {ghOut && host ? (
+            <MobileGhSignedOutLine host={host.hostLabel} card={{ fontScale }} />
+          ) : null}
+          {/* As the desktop card's add action. */}
+          {offer.addAccess && offer.source !== 'google' ? (
+            openSetup ? (
+              <MobileBotCardActions>
+                <MobileNativeChatNoticePill
+                  label={
+                    offer.source === 'github'
+                      ? t('bots.connectors.addGitHubAccess', 'Add repositories or organizations')
+                      : t('bots.connectors.addAnotherWorkspace', 'Add another workspace')
+                  }
+                  onPress={openSetup}
+                />
+              </MobileBotCardActions>
+            ) : (
+              meta(
                 offer.source === 'github'
                   ? t(
                       'bots.connectorOffer.addGitHubAccess',
@@ -148,16 +199,19 @@ export function MobileNativeChatConnectorOfferRow({
                       'Add another workspace in Orca on your computer, from the card in this chat.'
                     )
               )
-            : null}
+            )
+          ) : null}
         </>
       ) : (
         <>
-          {meta(
-            t(
-              'bots.connectorOffer.onComputer',
-              'Connect it in Orca on your computer, from the card in this chat.'
-            )
-          )}
+          {openSetup
+            ? null
+            : meta(
+                t(
+                  'bots.connectorOffer.onComputer',
+                  'Connect it in Orca on your computer, from the card in this chat.'
+                )
+              )}
           {answer.error ? (
             <Text style={[styles.error, scaledType(typography.metaSize, fontScale)]}>
               {answer.error}
@@ -170,6 +224,9 @@ export function MobileNativeChatConnectorOfferRow({
                 disabled={!answer.ready}
                 onPress={answer.dismiss}
               />
+              {openSetup ? (
+                <MobileNativeChatNoticePill label={connectLabel} primary onPress={openSetup} />
+              ) : null}
             </MobileBotCardActions>
           )}
         </>
@@ -178,7 +235,7 @@ export function MobileNativeChatConnectorOfferRow({
   )
 }
 
-const styles = themedStyleSheet(() => ({
+const stylesSheet = themedStyleSheet((colors) => ({
   connected: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   detail: { color: colors.textMuted },
   error: { color: colors.statusRed }

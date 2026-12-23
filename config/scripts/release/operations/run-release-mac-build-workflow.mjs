@@ -2,7 +2,9 @@ import { appendFileSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
 
 const DEFAULT_API_VERSION = '2026-03-10'
-const DEFAULT_TIMEOUT_MINUTES = 90
+// Cover release-mac-build.yml's 95-minute job timeout plus runner queue time; a shorter deadline
+// rejects a build that is still allowed to finish and upload.
+const DEFAULT_TIMEOUT_MINUTES = 110
 const DEFAULT_POLL_SECONDS = 30
 const RUN_DISCOVERY_TIMEOUT_SECONDS = 120
 const DISPATCHED_RUN_READ_ATTEMPTS = 12
@@ -13,6 +15,7 @@ export function readReleaseMacBuildWorkflowOptions(env = process.env) {
     apiBaseUrl: env.GITHUB_API_URL ?? 'https://api.github.com',
     pollSeconds: readPositiveInteger(env.RELEASE_MAC_BUILD_POLL_SECONDS, DEFAULT_POLL_SECONDS),
     ref: requiredEnv(env.RELEASE_MAC_BUILD_REF, 'RELEASE_MAC_BUILD_REF'),
+    prepareAttempt: env.RELEASE_MAC_BUILD_PREPARE_ATTEMPT || undefined,
     javascriptSourceSha: env.RELEASE_MAC_BUILD_JAVASCRIPT_SOURCE_SHA || undefined,
     releaseRunId: requiredEnv(
       env.RELEASE_MAC_BUILD_RELEASE_RUN_ID ?? env.GITHUB_RUN_ID,
@@ -127,6 +130,8 @@ export async function dispatchReleaseMacBuildWorkflow(api, options) {
     inputs: {
       release_run_id: options.releaseRunId,
       tag: options.tag,
+      // A child that predates the producer gate must reject early dispatches.
+      ...(options.prepareAttempt ? { prepare_attempt: options.prepareAttempt } : {}),
       ...(options.javascriptSourceSha ? { javascript_source_sha: options.javascriptSourceSha } : {})
     },
     ref: options.ref

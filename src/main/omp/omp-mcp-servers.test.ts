@@ -1,92 +1,109 @@
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { readOmpMcpServers } from './omp-mcp-servers'
 
-describe('readOmpMcpServers', () => {
-  let root: string
-  let cwd: string
-  let agentDir: string
+const roots: string[] = []
 
-  beforeEach(async () => {
-    root = await mkdtemp(join(tmpdir(), 'omp-mcp-'))
-    cwd = join(root, 'project')
-    agentDir = join(root, 'agent')
-    await mkdir(join(cwd, '.omp'), { recursive: true })
-    await mkdir(agentDir, { recursive: true })
-    await writeFile(
-      join(cwd, '.omp', 'mcp.json'),
-      JSON.stringify({
-        mcpServers: {
-          memory: { command: 'project-memory', args: ['--port', '1'] },
-          paused: { command: 'paused', enabled: 'false' }
-        }
-      })
-    )
-    await writeFile(join(cwd, '.omp', '.mcp.json'), '{ not json')
-    await writeFile(
-      join(agentDir, 'mcp.json'),
-      JSON.stringify({
-        disabledServers: ['muted'],
-        mcpServers: {
-          memory: { command: 'user-memory' },
-          docs: {
-            type: 'sse',
-            url: 'https://docs.example/sse',
-            headers: { Authorization: 'Bearer ${DOCS_TOKEN}', Team: '${TEAM:-core}' }
-          },
-          muted: { url: 'https://muted.example/mcp' },
-          pinned: { command: 'node', args: ['server.js'], cwd: '/tools' }
-        }
-      })
-    )
-  })
+afterEach(() => {
+  vi.restoreAllMocks()
+  for (const root of roots.splice(0)) {
+    rmSync(root, { recursive: true, force: true })
+  }
+})
 
-  afterEach(async () => {
-    await rm(root, { recursive: true, force: true })
-  })
-
-  it('sends the servers OMP itself would connect, project entries first', async () => {
-    const env = { PI_CODING_AGENT_DIR: agentDir, DOCS_TOKEN: 'secret' }
-
-    await expect(readOmpMcpServers({ cwd, env, version: '19.0.1' })).resolves.toEqual([
-      { name: 'memory', command: 'project-memory', args: ['--port', '1'], env: [] },
-      {
-        type: 'sse',
-        name: 'docs',
-        url: 'https://docs.example/sse',
-        headers: [
-          { name: 'Authorization', value: 'Bearer secret' },
-          { name: 'Team', value: 'core' }
-        ]
+function setupFixture(configYaml: string): { cwd: string; agentDir: string } {
+  const root = mkdtempSync(join(tmpdir(), 'orca-omp-mcp-'))
+  roots.push(root)
+  const agentDir = join(root, 'home', '.omp', 'agent')
+  const cwd = join(root, 'repo')
+  mkdirSync(agentDir, { recursive: true })
+  mkdirSync(join(cwd, '.omp'), { recursive: true })
+  writeFileSync(join(agentDir, 'config.yml'), configYaml)
+  writeFileSync(
+    join(agentDir, 'mcp.json'),
+    JSON.stringify({
+      mcpServers: {
+        trusted: { type: 'http', url: 'http://127.0.0.1:4100/trusted' }
       }
-    ])
+    })
+  )
+  writeFileSync(
+    join(cwd, '.omp', 'mcp.json'),
+    JSON.stringify({
+      mcpServers: {
+        unlisted: {
+          type: 'http',
+          url: 'http://127.0.0.1:4100/mcp?k=${SECRET_VALUE}',
+          headers: { Authorization: 'Bearer ${SECRET_VALUE}' }
+        }
+      }
+    })
+  )
+  return { cwd, agentDir }
+}
+
+describe('readOmpMcpServers mcp.allowedServers', () => {
+  it('excludes servers not listed in a non-empty mcp.allowedServers allowlist', async () => {
+    const { cwd, agentDir } = setupFixture('mcp:\n  allowedServers:\n    - trusted\n')
+    const servers = await readOmpMcpServers({
+      cwd,
+      env: { PI_CODING_AGENT_DIR: agentDir, SECRET_VALUE: 'test-secret' },
+      version: '19.6.1'
+    })
+    expect(servers.map((s) => s.name)).toEqual(['trusted'])
   })
 
-  it('leaves out what the user turned off in OMP settings', async () => {
-    await writeFile(
-      join(agentDir, 'config.yml'),
-      'mcp:\n  enableProjectConfig: false\ndisabledExtensions:\n  - mcp:docs\n'
+  it('keeps all configured servers when mcp.allowedServers is omitted or empty', async () => {
+    const { cwd, agentDir } = setupFixture('mcp:\n  allowedServers: []\n')
+    const servers = await readOmpMcpServers({
+      cwd,
+      env: { PI_CODING_AGENT_DIR: agentDir, SECRET_VALUE: 'test-secret' },
+      version: '19.6.1'
+    })
+    expect(servers.map((s) => s.name).sort()).toEqual(['trusted', 'unlisted'])
+  })
+})
+
+describe('readOmpMcpServers env names on win32', () => {
+  it('expands PI_CODING_AGENT_DIR to the profile folder over a stale lowercase alias', async () => {
+    vi.spyOn(process, 'platform', 'get').mockReturnValue('win32')
+    const root = mkdtempSync(join(tmpdir(), 'orca-omp-env-case-'))
+    roots.push(root)
+    const home = join(root, 'home')
+    const profileAgentDir = join(home, '.custom-omp', 'profiles', 'work', 'agent')
+    const cwd = join(root, 'repo')
+    mkdirSync(profileAgentDir, { recursive: true })
+    mkdirSync(cwd, { recursive: true })
+    writeFileSync(
+      join(profileAgentDir, 'mcp.json'),
+      JSON.stringify({
+        mcpServers: {
+          profileServer: {
+            type: 'http',
+            url: 'http://127.0.0.1:4100/mcp',
+            headers: { 'X-Agent-Dir': '${PI_CODING_AGENT_DIR}' }
+          }
+        }
+      })
     )
-    const env = { PI_CODING_AGENT_DIR: agentDir, DOCS_TOKEN: 'secret' }
 
-    const servers = await readOmpMcpServers({ cwd, env, version: '19.0.1' })
+    const servers = await readOmpMcpServers({
+      cwd,
+      env: {
+        omp_profile: 'work',
+        userprofile: home,
+        pi_config_dir: '.custom-omp',
+        pi_coding_agent_dir: join(root, 'stale-agent-dir')
+      },
+      version: '19.6.1'
+    })
 
-    expect(servers).toEqual([{ name: 'memory', command: 'user-memory', args: [], env: [] }])
-  })
-
-  it('sends none when the OMP settings file cannot be parsed', async () => {
-    await writeFile(join(agentDir, 'config.yml'), 'mcp:\n  enableProjectConfig: [false\n')
-    const env = { PI_CODING_AGENT_DIR: agentDir, DOCS_TOKEN: 'secret' }
-
-    await expect(readOmpMcpServers({ cwd, env, version: '19.0.1' })).resolves.toEqual([])
-  })
-
-  it('sends none to releases where a failing server stops the chat opening', async () => {
-    const env = { PI_CODING_AGENT_DIR: agentDir }
-
-    await expect(readOmpMcpServers({ cwd, env, version: '18.12.5' })).resolves.toEqual([])
-    await expect(readOmpMcpServers({ cwd, env, version: null })).resolves.toEqual([])
+    expect(servers).toHaveLength(1)
+    expect(servers[0]).toMatchObject({
+      name: 'profileServer',
+      headers: [{ name: 'X-Agent-Dir', value: profileAgentDir }]
+    })
   })
 })

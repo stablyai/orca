@@ -76,6 +76,10 @@ export type TerminalMultiplexStream = {
   supportsEndpointLossNotice: boolean
   // Set only when the client negotiated `inputAck`; sequenced Input frames are then deduped and acked.
   inputSessionId: string | null
+  // Client tags synthetic query replies with TERMINAL_STREAM_INPUT_FLAG_QUERY_REPLY so user-typed modified F3 stays driving input.
+  supportsQueryReplyInputFlag: boolean
+  // Unsequenced input runs one frame at a time so a chunked paste cannot interleave with later frames.
+  unsequencedInputTail: Promise<unknown>
   outputPaused: boolean
   supportsOutputCadence: boolean
   supportsDesktopViewportClaims: boolean

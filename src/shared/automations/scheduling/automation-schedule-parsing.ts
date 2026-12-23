@@ -1,11 +1,17 @@
 import type { AutomationSchedulePreset } from '../automation-definition'
 import { cronHasPossibleOccurrence } from './automation-cron-occurrence'
+import {
+  formatScheduleRefusal,
+  type AutomationScheduleRefusalHints
+} from './automation-schedule-refusal'
+import { canonicalAutomationSchedule } from './automation-schedule-canonical-form'
 
 import { isClipboardTextByteLengthOverLimit } from '../../clipboard/clipboard-text'
 import {
   DAY_NAMES,
   MONTH_NAMES,
-  isCronDayFieldRestricted,
+  hasNeighboringCronHours,
+  isCronFieldRestricted,
   parseCronField,
   type CronParseOptions
 } from './automation-cron-field-parsing'
@@ -17,7 +23,7 @@ export type ParsedRrule = {
   byDay: string[]
   byHour: number
   byMinute: number
-  /** First part the scheduler drops; stored rules still run without it. */
+  /** First part new input refuses: one the scheduler drops, or a time not in decimal digits. Stored rules still run. */
   ignoredPart: string | null
 }
 
@@ -30,12 +36,14 @@ export type ParsedCron = {
   daysOfWeek: Set<number>
   dayOfMonthRestricted: boolean
   dayOfWeekRestricted: boolean
+  /** Names wall-clock moments, not an interval: no `*` term in minute or hour, or a stepped minute in separate hours. DST must not skip or repeat them. */
+  fixedTime: boolean
 }
 
 export type ParsedSchedule = ParsedRrule | ParsedCron
 export type { CronParseOptions }
 
-const DAY_CODES = ['SU', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA'] as const
+const DAY_CODES: readonly string[] = ['SU', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA']
 const WEEKDAY_CODES = ['MO', 'TU', 'WE', 'TH', 'FR'] as const
 const RRULE_PARTS_BY_FREQ = {
   HOURLY: ['FREQ', 'BYMINUTE'],
@@ -48,17 +56,19 @@ const NO_OP_RRULE_PARTS = new Set([
   'BYSECOND=0',
   ...DAY_CODES.map((day) => `WKST=${day}`)
 ])
+// RRULE times are decimal digits; stored rules keep Number()'s wider reading (`0x10` runs at 16:00).
+const NON_DECIMAL_RRULE_TIME = /^BY(?:HOUR|MINUTE)=(?!\d+$)/
 
 function parseRrule(rrule: string): ParsedRrule {
   const entries = new Map<string, string>()
   let ignoredPart: string | null = null
-  for (const part of rrule.split(';')) {
+  for (const part of canonicalAutomationSchedule(rrule).split(';')) {
     if (!part) {
       continue
     }
     const [key, value, extra] = part.split('=')
     const upperKey = key?.toUpperCase()
-    if (!upperKey || !value || extra !== undefined) {
+    if (!upperKey || !value || extra !== undefined || NON_DECIMAL_RRULE_TIME.test(part)) {
       ignoredPart ??= part
     }
     if (upperKey && value) {
@@ -91,12 +101,13 @@ function parseRrule(rrule: string): ParsedRrule {
   if (!Number.isInteger(byMinute) || byMinute < 0 || byMinute > 59) {
     throw new Error('Invalid recurrence minute.')
   }
-  const byDay = (entries.get('BYDAY') ?? '').split(',').filter(Boolean)
-  if (
-    freq === 'WEEKLY' &&
-    (byDay.length === 0 ||
-      byDay.some((day) => !DAY_CODES.includes(day as (typeof DAY_CODES)[number])))
-  ) {
+  const byDayEntries = entries.get('BYDAY')?.split(',') ?? []
+  const byDay = byDayEntries.filter(Boolean)
+  // Stored rules still run on the remaining days, but new input must not silently drop a day.
+  if (byDayEntries.includes('')) {
+    ignoredPart ??= `BYDAY=${byDayEntries.join(',')}`
+  }
+  if (freq === 'WEEKLY' && (!byDay.length || byDay.some((day) => !DAY_CODES.includes(day)))) {
     throw new Error('Invalid recurrence day.')
   }
   return { kind: 'rrule', freq, byDay, byHour, byMinute, ignoredPart }
@@ -111,23 +122,19 @@ export function parseCronExpression(
     throw new Error('Cron schedule must have five fields.')
   }
   const [minute, hour, dayOfMonth, month, dayOfWeek] = parts
-  const rejectOversizedStep = options.rejectOversizedStep ?? false
+  const strictInput = options.strictInput ?? false
+  const minutes = parseCronField({ value: minute, min: 0, max: 59, field: 'minute', strictInput })
+  const hours = parseCronField({ value: hour, min: 0, max: 23, field: 'hour', strictInput })
   return {
     kind: 'cron',
-    minutes: parseCronField({
-      value: minute,
-      min: 0,
-      max: 59,
-      field: 'minute',
-      rejectOversizedStep
-    }),
-    hours: parseCronField({ value: hour, min: 0, max: 23, field: 'hour', rejectOversizedStep }),
+    minutes,
+    hours,
     daysOfMonth: parseCronField({
       value: dayOfMonth,
       min: 1,
       max: 31,
       field: 'day of month',
-      rejectOversizedStep
+      strictInput
     }),
     months: parseCronField({
       value: month,
@@ -135,7 +142,7 @@ export function parseCronExpression(
       max: 12,
       field: 'month',
       names: MONTH_NAMES,
-      rejectOversizedStep
+      strictInput
     }),
     daysOfWeek: parseCronField({
       value: dayOfWeek,
@@ -145,10 +152,14 @@ export function parseCronExpression(
       names: DAY_NAMES,
       normalize: (value) => (value === 7 ? 0 : value),
       distinctValueCount: 7,
-      rejectOversizedStep
+      strictInput
     }),
-    dayOfMonthRestricted: isCronDayFieldRestricted(dayOfMonth),
-    dayOfWeekRestricted: isCronDayFieldRestricted(dayOfWeek)
+    dayOfMonthRestricted: isCronFieldRestricted(dayOfMonth),
+    dayOfWeekRestricted: isCronFieldRestricted(dayOfWeek),
+    // `*/30 2` names 02:00 and 02:30 like `0,30 2` does; `*/30 0-6` keeps its interval across hours.
+    fixedTime:
+      isCronFieldRestricted(hour) &&
+      (isCronFieldRestricted(minute) || (minutes.size < 60 && !hasNeighboringCronHours(hours)))
   }
 }
 
@@ -218,25 +229,30 @@ function cronScheduleRuns(schedule: string, options: CronParseOptions): boolean 
   }
 }
 
-/** Why new input is refused, naming a part the scheduler would drop; null when accepted. */
+/** Why new input is refused, naming what is accepted; null when accepted. */
 export function getAutomationScheduleInputError(
   schedule: string,
-  label = 'Invalid automation trigger'
+  label = 'Invalid automation trigger.',
+  hints: AutomationScheduleRefusalHints = {}
 ): string | null {
+  let ignoredPart: string | null = null
   try {
-    const parsed = parseSchedule(schedule, { rejectOversizedStep: true })
-    if (parsed.kind === 'cron') {
-      return cronHasPossibleOccurrence(parsed, Date.now()) ? null : label
+    const parsed = parseSchedule(schedule, { strictInput: true })
+    if (
+      parsed.kind === 'cron'
+        ? cronHasPossibleOccurrence(parsed, Date.now())
+        : parsed.ignoredPart === null
+    ) {
+      return null
     }
-    return parsed.ignoredPart === null
-      ? null
-      : `${label}. RRULE part ${JSON.stringify(parsed.ignoredPart)} is not supported. Use FREQ=HOURLY with BYMINUTE, FREQ=DAILY with BYHOUR and BYMINUTE, or FREQ=WEEKLY with BYDAY, BYHOUR and BYMINUTE.`
+    ignoredPart = parsed.kind === 'rrule' ? parsed.ignoredPart : null
   } catch {
-    return label
+    // Unparseable input gets the same refusal, without a named part.
   }
+  return formatScheduleRefusal(schedule, label, ignoredPart, hints)
 }
 
-/** Accepts a schedule as new input, oversized-step (#15895) and ignored-part (#45519) refusals included. */
+/** Accepts a schedule as new input, oversized-step (#15895), non-decimal number (#49684) and ignored-part (#45519) refusals included. */
 export function isValidAutomationSchedule(schedule: string): boolean {
   return getAutomationScheduleInputError(schedule) === null
 }
@@ -260,7 +276,7 @@ export function withoutIgnoredRruleParts(schedule: string): string {
 }
 
 export function isValidAutomationCronSchedule(schedule: string): boolean {
-  return cronScheduleRuns(schedule, { rejectOversizedStep: true })
+  return cronScheduleRuns(schedule, { strictInput: true })
 }
 
 // Read saved/provider-owned schedules under legacy cadence, not new-input step gates, so renames cannot force schedule re-authoring.
@@ -292,7 +308,7 @@ export function parseAutomationRrule(rrule: string): {
     throw new Error('Invalid recurrence day.')
   }
   const dayCode = rule.byDay[0]
-  const dayOfWeek = DAY_CODES.indexOf(dayCode as (typeof DAY_CODES)[number])
+  const dayOfWeek = DAY_CODES.indexOf(dayCode)
   if (dayOfWeek === -1) {
     throw new Error('Invalid recurrence day.')
   }

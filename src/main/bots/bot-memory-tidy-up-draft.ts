@@ -12,10 +12,8 @@ import {
   mergeBotMemoryChanges,
   parseBotMemoryFacts
 } from '../../shared/bot-memory-lines'
-import { dirname, join } from 'node:path'
 import type { BotTidyUpSummary } from '../../shared/bots/bot-tidy-up'
 import { redactSecretLike } from '../../shared/crash-reporting/crash-report-redaction'
-import type { BotHomeFilesystem } from './bot-home'
 import { liveGroupsMatch } from './bot-memory-tidy-up-groups'
 import {
   TIDY_UP_ARCHIVE,
@@ -108,9 +106,6 @@ export function checkTidyUpDraft(
   before: string,
   draft: TidyUpDraft
 ): { plan: TidyUpPlan } | { refused: string } {
-  if (countBotMemoryLines(draft.index) > BOT_MEMORY_INDEX_LINE_CAP) {
-    return { refused: TIDY_UP_FAILURES.tooLong }
-  }
   if (
     [...draft.topics.keys()].some(
       (name) => name === TIDY_UP_ARCHIVE || !TIDY_UP_TOPIC_NAME.test(name)
@@ -149,10 +144,29 @@ export function checkTidyUpDraft(
       copied.filter((line) => line !== undefined)
     )
   }
-  const filedLines = [...topics.values()].flat()
-  if (filedLines.length > TIDY_UP_MAX_FILED) {
+  // Past a night's limit, every topic files its first line, so every pointer to one has its file;
+  // the rest of the room goes to the first lines, and the others stay in MEMORY.md for the next.
+  const unfiled = new Set<string>()
+  const replacing = keysOf(draft.replaced)
+  const filing = (lines: string[]): string[] => lines.filter((line) => !line.startsWith('# '))
+  let room =
+    TIDY_UP_MAX_FILED - [...topics.values()].filter((lines) => filing(lines).length > 0).length
+  if (room < 0) {
     return { refused: TIDY_UP_FAILURES.tooManyFiled }
   }
+  for (const [name, lines] of topics) {
+    const body = filing(lines)
+    const take = Math.min(body.length, room + 1)
+    room -= Math.max(take - 1, 0)
+    for (const key of keysOf(body.slice(take))) {
+      // A line the draft replaces goes as asked, never kept beside its correction.
+      if (!replacing.has(key)) {
+        unfiled.add(key)
+      }
+    }
+    topics.set(name, [...lines.slice(0, lines.length - body.length), ...body.slice(0, take)])
+  }
+  const filedLines = [...topics.values()].flat()
   const diff = botMemoryChange(before, index)
   const undated = keysOf(
     parseBotMemoryFacts(before)
@@ -161,7 +175,10 @@ export function checkTidyUpDraft(
   )
   const change = {
     added: diff.added,
-    removed: diff.removed.filter(({ line }) => !undated.has(keyOf(line) ?? ''))
+    removed: diff.removed.filter(({ line }) => {
+      const key = keyOf(line) ?? ''
+      return !undated.has(key) && !unfiled.has(key)
+    })
   }
   const filed = keysOf(filedLines)
   const archived = change.removed.filter(({ line }) => !filed.has(keyOf(line) ?? ''))
@@ -178,7 +195,14 @@ export function checkTidyUpDraft(
       return key === null ? [] : [[key, line] as const]
     })
   )
-  return { plan: { change, kept, topics, filed, replaced: keysOf(draft.replaced) } }
+  const plan = { change, kept, topics, filed, replaced: keysOf(draft.replaced) }
+  // Past the cap, any shrink helps: the next night carries on from there. Measured on what the
+  // writer would make of it, which keeps undated lines and merges repeated facts.
+  const lines = countBotMemoryLines(applyBotMemoryChange(before, writerChange(plan, before)))
+  if (lines > BOT_MEMORY_INDEX_LINE_CAP && lines >= countBotMemoryLines(before)) {
+    return { refused: TIDY_UP_FAILURES.tooLong }
+  }
+  return { plan }
 }
 
 /**
@@ -194,6 +218,17 @@ export function tidyUpChangeFor(plan: TidyUpPlan, file: string): BotMemoryChange
   if (plan.groups && !liveGroupsMatch(plan.groups, file)) {
     throw new TidyUpRefused(TIDY_UP_FAILURES.changed)
   }
+  const change = writerChange(plan, file)
+  const lines = countBotMemoryLines(applyBotMemoryChange(file, change))
+  // A change that shortens a file already past the cap still helps.
+  if (lines > BOT_MEMORY_INDEX_LINE_CAP && lines > countBotMemoryLines(file)) {
+    throw new TidyUpRefused(TIDY_UP_FAILURES.tooLong)
+  }
+  return change
+}
+
+/** The plan's change on `file`: a fact the file states more than once is merged into the draft's line. */
+function writerChange(plan: TidyUpPlan, file: string): BotMemoryChange {
   const removing = keysOf(plan.change.removed.map(({ line }) => line))
   const seen = new Map<string, number>()
   const anchors = new Map<string, string | null>()
@@ -215,13 +250,7 @@ export function tidyUpChangeFor(plan: TidyUpPlan, file: string): BotMemoryChange
       ? [{ line, after: anchors.get(key) ?? null }]
       : []
   })
-  const change = mergeBotMemoryChanges(plan.change, { added: repeated, removed: repeated })
-  const lines = countBotMemoryLines(applyBotMemoryChange(file, change))
-  // A change that shortens a file already past the cap still helps.
-  if (lines > BOT_MEMORY_INDEX_LINE_CAP && lines > countBotMemoryLines(file)) {
-    throw new TidyUpRefused(TIDY_UP_FAILURES.tooLong)
-  }
-  return change
+  return mergeBotMemoryChanges(plan.change, { added: repeated, removed: repeated })
 }
 
 /** Each memory/ file the change writes, by name, with the lines it gets: a line MEMORY.md loses
@@ -272,39 +301,6 @@ export function tidyUpFileText(name: string, text: string | null, lines: string[
     : `# ${name === TIDY_UP_ARCHIVE ? 'Archive' : name}\n`
   const start = text === null ? heading : `${text.trimEnd()}\n`
   return `${start}${adding.join('\n')}\n`
-}
-
-/** Each memory/ file with its new lines, guarded like MEMORY.md's own writes: an unreadable or
- *  changing file is never written over, and a retry adds nothing twice. Adds to `written` each
- *  file's lines it really added, headings aside. */
-export async function writeTidyUpFiles(
-  fs: Pick<BotHomeFilesystem, 'readText' | 'writeText' | 'replaceText' | 'makeDirectory'>,
-  folder: string,
-  plan: TidyUpPlan,
-  made: BotMemoryChange,
-  today: string,
-  written: Map<string, number>
-): Promise<void> {
-  const files = tidyUpFileLines(plan, made.removed, today)
-  for (const [name, lines] of files) {
-    const path = join(folder, 'memory', `${name}.md`)
-    await fs.makeDirectory(dirname(path))
-    const before = await fs.readText(path)
-    const next = tidyUpFileText(name, before, lines)
-    if (next === null) {
-      continue
-    }
-    const had = new Set((before ?? '').split(/\r?\n/).map((line) => line.trim()))
-    const adding = lines.filter((line) => !line.startsWith('# ') && !had.has(line.trim()))
-    const wrote =
-      before === null
-        ? await fs.writeText(path, next, { exclusive: true })
-        : await fs.replaceText(path, before, next)
-    if (!wrote) {
-      throw new Error(`memory/${name}.md changed or could not be read`)
-    }
-    written.set(name, (written.get(name) ?? 0) + adding.length)
-  }
 }
 
 const POINTER = /memory\/[a-z0-9-]+\.md/

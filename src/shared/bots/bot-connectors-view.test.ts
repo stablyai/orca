@@ -1,92 +1,114 @@
 import { describe, expect, it } from 'vitest'
+import type { GoogleDefaultRead } from '../google/google-bot-accounts'
 import type { GoogleAccountView } from '../google/google-connect-types'
-import { botConnectorServices, formatBotConnectors, type CloudSource } from './bot-connectors-view'
+import { botConnectorServices, formatBotConnectors } from './bot-connectors-view'
 
-const bot = { slack: null, slackApps: [], linear: null, linearWorkspaces: [], github: null }
+const account = (email: string): GoogleAccountView => ({
+  email,
+  status: 'connected',
+  services: [{ service: 'gmail', state: 'ready' }],
+  connectedAt: 0
+})
 
-describe('orca bot connectors', () => {
-  it('lists a connected bot, what to approve, and its workspaces by ref', () => {
-    const connected = {
-      ...bot,
-      slackApps: [{ teamId: 'T1', appId: 'A1' }],
-      github: {},
-      linearWorkspaces: [{ organizationId: 'o1', workspaceName: 'Acme' }]
+function googleRow(
+  googleAccounts?: string[],
+  hostEmails = ['Me@Work.com', 'me@gmail.com'],
+  googleDefault: GoogleDefaultRead = { email: 'me@work.com' }
+) {
+  const services = botConnectorServices(
+    { slack: null, linear: null, github: null, google: true, googleAccounts },
+    {
+      gh: 'signed-in',
+      linear: false,
+      google: hostEmails.map(account),
+      googleApp: true,
+      googleDefault
     }
-    const services = botConnectorServices(
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: botConnectorServices reads only whether each link is there.
-      connected as never,
-      { gh: 'missing', linear: true },
-      [{ source: 'slack', approveUrl: 'https://orca.example/approve' }]
+  )
+  return services.find((service) => service.source === 'google')
+}
+const googleDetail = (googleAccounts?: string[]) => googleRow(googleAccounts)?.detail
+
+describe('orca bot connectors, Google', () => {
+  it('lists only the accounts the bot may use, with its own default', () => {
+    expect(googleDetail(['me@gmail.com'])).toBe('me@gmail.com (default): Gmail ready')
+    // The host's email case doesn't hide which is the default.
+    expect(googleDetail()).toBe('Me@Work.com (default): Gmail ready; me@gmail.com: Gmail ready')
+  })
+
+  it('says none of its accounts is here, not that nobody is signed in', () => {
+    expect(googleRow(['gone@x.com'])?.gap).toContain(
+      'None of the Google accounts on this computer is chosen for you'
     )
-    expect(services.map((service) => [service.source, service.signedIn, service.wakes])).toEqual([
-      ['github', false, true],
-      ['linear', true, true],
-      ['slack', true, true]
-    ])
-    const printed = formatBotConnectors({
+  })
+
+  it('marks no default when the computer’s is unreadable and several are chosen', () => {
+    const detail = googleRow(['me@work.com', 'me@gmail.com'], undefined, {
+      unreadable: 'Keychain denied.'
+    })?.detail
+    expect(detail).toBe('Me@Work.com: Gmail ready; me@gmail.com: Gmail ready')
+  })
+})
+
+describe('orca bot connectors, merged cloud and local chat apps', () => {
+  it('lists connected cloud and local chat apps with commands, verbs, restrictions, and partial listings when cloud is offline', () => {
+    const services = botConnectorServices(
+      {
+        slack: { appId: 'A1', teamId: 'T1' },
+        slackApps: [{ appId: 'A1', teamId: 'T1' }],
+        discordServers: [{ guildId: '123456789012345678', guildName: 'Studio' }],
+        linear: null,
+        github: null,
+        google: false
+      },
+      {
+        gh: 'signed-in',
+        linear: false,
+        cloudFailure: 'Orca Cloud offline.',
+        localChat: [
+          {
+            source: 'lark',
+            tool: 'orca lark',
+            actsAs: 'bot',
+            available: true,
+            verbs: ['find', 'post', 'attach'],
+            restrictions: ['group read needs permission']
+          },
+          {
+            source: 'imessage',
+            tool: 'orca bot post --to owner',
+            actsAs: 'owner',
+            available: true,
+            restrictions: ['paired owner DM only']
+          }
+        ]
+      },
+      undefined
+    )
+    const text = formatBotConnectors({
       bot: 'Scout',
       services,
       workspaces: [
-        {
-          source: 'linear',
-          ref: 'linear:o1:workspace',
-          label: 'Acme',
-          places: [{ ref: 'linear:o1:team:t1', label: 'ENG Engineering' }]
-        }
-      ]
+        { source: 'slack', ref: 'slack:T1:workspace', label: 'Acme Slack' },
+        { source: 'lark', ref: 'lark:cli_1:workspace', label: 'Acme' }
+      ],
+      workspacesNote: 'Orca Cloud offline.'
     })
-    expect(printed).toContain(
-      'GitHub: `gh`, as your owner. Not signed in. Install the GitHub CLI (gh) on this computer, then run `gh auth login`.'
-    )
-    expect(printed).toContain('Slack: `orca slack`, as Scout. Connected.')
-    expect(printed).toContain('  Ask your owner to approve: https://orca.example/approve')
-    expect(printed).toContain(
-      'linear:o1:workspace  linear: Acme\n  linear:o1:team:t1  ENG Engineering'
-    )
-  })
 
-  it('reads Slack as connected only once Orca Cloud says its app is installed', () => {
-    const created = { ...bot, slackApps: [{ teamId: 'T1', appId: 'A1' }] }
-    const slack = (cloud?: CloudSource[]) =>
-      botConnectorServices(created, { gh: 'signed-in', linear: true }, cloud).find(
-        (service) => service.source === 'slack'
-      )
-    // Slack refused the install: the app exists, but the cloud lists no Slack to act through.
-    const refused = slack([])
-    expect(refused).toMatchObject({ signedIn: false, wakes: false })
-    expect(
-      formatBotConnectors({ bot: 'Scout', services: refused ? [refused] : [], workspaces: [] })
-    ).toContain("Slack: `orca slack`, as Scout. Not connected. Your Slack app isn't installed.")
-    expect(slack([{ source: 'slack' }])).toMatchObject({ signedIn: true, wakes: true })
-    // Without the cloud's answer, the app this computer set up stands.
-    expect(slack()).toMatchObject({ signedIn: true, wakes: true })
-  })
-
-  it('adds a Google row with each account’s services, or the one step that is missing', () => {
-    const ada: GoogleAccountView = {
-      email: 'ada@acme.dev',
-      status: 'connected',
-      connectedAt: 1,
-      services: [
-        { service: 'gmail', state: 'ready' },
-        { service: 'calendar', state: 'api-disabled' }
-      ]
-    }
-    const row = (google: boolean | undefined, accounts: GoogleAccountView[]) =>
-      botConnectorServices(
-        { ...bot, google },
-        { gh: 'signed-in', linear: true, google: accounts }
-      ).find((service) => service.source === 'google')
-    const on = row(true, [ada])
-    expect(on).toMatchObject({ signedIn: true, wakes: false })
-    const printed = formatBotConnectors({ bot: 'Scout', services: on ? [on] : [], workspaces: [] })
-    expect(printed).toContain(
-      'Google: `orca gmail|calendar|contacts`, as your owner. Signed in.\n  ada@acme.dev: Gmail ready, Calendar API off'
+    expect(text).toContain('Feishu / Lark: `orca lark`, as Scout. Connected.')
+    expect(text).toContain('Actions: find, post, attach · group read needs permission')
+    expect(text).toContain('iMessage: `orca bot post --to owner`, as your owner. Signed in.')
+    expect(text).toContain(
+      'Discord: `orca bot reply`, as Scout. Couldn’t check connection. Orca Cloud offline.'
     )
-    expect(printed).not.toContain('--offer google')
-    // A host that reports no Google sign-ins shows no row.
-    expect(
-      botConnectorServices(bot, { gh: 'signed-in', linear: true }).map((s) => s.source)
-    ).toEqual(['github', 'linear', 'slack'])
+    expect(text).toContain(
+      'Where Scout is (refs for automations):\nslack:T1:workspace  slack: Acme Slack'
+    )
+    expect(text).toContain(
+      'Other chat places (not for automations):\nlark:cli_1:workspace  lark: Acme'
+    )
+    expect(text).toContain('Orca Cloud offline.')
+    expect(text).not.toContain('--offer lark')
+    expect(text).not.toContain('--offer discord')
   })
 })

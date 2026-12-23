@@ -5,7 +5,7 @@ import {
   resolveAiVaultSearchSettings
 } from '../../../shared/ai-vault/search/ai-vault-search-settings'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
-import { localAiVaultScanRoots } from '../../ai-vault/discovery/ai-vault-scan-roots'
+import { localSessionSearchScanRoots } from '../../ai-vault/discovery/ai-vault-scan-roots'
 import { installInProcessSessionSearchService } from '../../ai-vault-search/session-search-in-process-service'
 import type { SessionSearchScopeCatalogSource } from '../../ai-vault-search/scope/session-search-scope-catalog'
 
@@ -18,7 +18,7 @@ export async function installOrcadSessionSearchService(args: {
   return installInProcessSessionSearchService({
     dataRoot: args.userDataPath,
     roots: { executionHostId: LOCAL_EXECUTION_HOST_ID },
-    resolveRoots: localAiVaultScanRoots,
+    resolveRoots: localSessionSearchScanRoots,
     settings: resolveAiVaultSearchSettings(args.getSettings()),
     getScopeCatalog: args.getScopeCatalog,
     onError: (error) => console.error('[orcad] session search:', error)

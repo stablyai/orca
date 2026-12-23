@@ -1,15 +1,27 @@
 import {
   MAX_CONTEXT_CATEGORIES,
+  MAX_CONTEXT_CATEGORY_ID_CHARS,
   MAX_CONTEXT_CATEGORY_NAME_CHARS,
   MAX_CONTEXT_MODEL_ID_CHARS,
   type AgentSessionContextReport,
   type AgentSessionContextUsageCategory,
   type AgentSessionTokenUsage
 } from '../../../shared/agent-session/conversation-context/agent-session-context-usage'
+import type { AgentJournalItemIdentity } from '../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { ClaudeStreamJsonConnection } from '../claude-stream-json-connection'
 import type { ClaudeJournalTranslator } from '../structured/journal/claude-journal-translator-contract'
+import { baseModelId } from '../../../shared/agent-session/options/model-catalog/model-id-label'
 
 export const CLAUDE_CONTEXT_USAGE_TIMEOUT_MS = 5_000
+
+/** Null targets the newest journal turn when no turn was open at request time. */
+export type ClaudeContextReportTarget = AgentJournalItemIdentity | null
+
+/** `askedAt` returns with the answer to `recordReport`. */
+export type ClaudeContextReportListener = (
+  target: ClaudeContextReportTarget,
+  askedAt: number
+) => void
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null
@@ -19,7 +31,7 @@ function count(value: unknown): number | null {
   return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : null
 }
 
-function positiveCount(value: unknown): number {
+export function positiveCount(value: unknown): number {
   return typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : 0
 }
 
@@ -47,14 +59,6 @@ function modelId(value: unknown): string | null {
   return model.length > 0 && model.length <= MAX_CONTEXT_MODEL_ID_CHARS ? model : null
 }
 
-/** Window suffixes and casing do not change model identity. */
-function contextBaseModelId(model: string): string {
-  return model
-    .replace(/\[[^\]]*\]$/u, '')
-    .trim()
-    .toLowerCase()
-}
-
 export function claudeContextWindowHint(model: string): number | null {
   // Bare names vary by provider and plan mode; only an explicit [1m] gives a reliable hint.
   if (!/\[1m\]$/iu.test(model.trim())) {
@@ -73,7 +77,7 @@ export function claudeMatchingInitModel({
     return initModel
   }
   // Under opusplan, init can name the resting model while Opus answers.
-  if (contextBaseModelId(initModel) !== contextBaseModelId(responseModel)) {
+  if (baseModelId(initModel) !== baseModelId(responseModel)) {
     return null
   }
   return initModel
@@ -93,12 +97,12 @@ export function claudeContextWindowFromResult(
       return []
     }
     const canonicalModel = modelId(usage.canonicalModel)
-    const bases = [key, ...(canonicalModel ? [canonicalModel] : [])].map(contextBaseModelId)
+    const bases = [key, ...(canonicalModel ? [canonicalModel] : [])].map(baseModelId)
     return [{ key, window, bases }]
   })
   const initModel = claudeMatchingInitModel(main)
   const names = [main.responseModel ?? initModel].flatMap((model) =>
-    model ? [contextBaseModelId(model)] : []
+    model ? [baseModelId(model)] : []
   )
   // Fall back to the largest window when no named entry matches.
   let pool = entries
@@ -131,6 +135,14 @@ function categoryName(value: unknown): string | null {
   return name.length > 0 && name.length <= MAX_CONTEXT_CATEGORY_NAME_CHARS ? name : null
 }
 
+function categoryId(value: unknown): string | null {
+  return typeof value === 'string' &&
+    value.length > 0 &&
+    value.length <= MAX_CONTEXT_CATEGORY_ID_CHARS
+    ? value
+    : null
+}
+
 export function claudeContextReportFromControl(
   value: unknown,
   capturedAt: number
@@ -149,8 +161,14 @@ export function claudeContextReportFromControl(
   for (const entry of rows.slice(0, MAX_CONTEXT_CATEGORIES)) {
     const name = categoryName(entry.name)
     const tokens = count(entry.tokens)
+    const id = categoryId(entry.id)
     if (name && tokens !== null) {
-      categories.push({ name, tokens, ...(entry.isDeferred === true ? { deferred: true } : {}) })
+      categories.push({
+        ...(id ? { id } : {}),
+        name,
+        tokens,
+        ...(entry.isDeferred === true ? { deferred: true } : {})
+      })
     }
   }
   const autoCompactAtTokens =

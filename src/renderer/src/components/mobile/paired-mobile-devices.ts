@@ -9,6 +9,10 @@ export type PairedMobileDevice = {
   usesLegacyEncryption?: boolean
   // Paired by an app from before single-use pairing codes.
   olderPairingMethod?: true
+  // Opened this computer by signing in to its Orca account, not with a code.
+  signedIn?: true
+  // Short 4x4 uppercase hex SHA-256 fingerprint of the device's Ed25519 public key.
+  keyFingerprint?: string
 }
 
 type PairedMobileDevicesSnapshot = {
@@ -223,14 +227,4 @@ export function usePairedMobileDevices({
     hasPairedDevice: currentSnapshot.devices.length > 0,
     refresh
   }
-}
-
-export function _resetPairedMobileDevicesCacheForTests(): void {
-  latestRequestId += 1
-  activeRequest = null
-  if (enabledConsumerCount > 0) {
-    removeRecoveryListeners()
-  }
-  enabledConsumerCount = 0
-  publish(EMPTY_SNAPSHOT)
 }

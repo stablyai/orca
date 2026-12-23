@@ -1,3 +1,4 @@
+import type { StoreApi } from 'zustand'
 import type { GitHubSourceCollections } from './sources/source-collections'
 import type { GitHubTaskRecordCache } from './task-records/task-record-cache'
 import type { ClassifiedError } from '../../../../shared/errors/classified-error'
@@ -66,9 +67,15 @@ export type GitHubSlice = {
   prRefreshSequences: Record<string, number>
   prRefreshStates: Record<string, PRRefreshState>
   prVisibleRefreshGeneration: number
-  visibleReviewWorktreeIds: readonly string[]
-  visibleReviewCardWorktreeIds: readonly string[]
+  /** Scrolling changes these lists every few frames. Only the review schedulers need to know. */
+  reviewVisibility: StoreApi<{
+    cards: readonly string[]
+    reported: readonly string[]
+  }>
   setVisibleReviewCardWorktreeIds: (ids: readonly string[]) => void
+  /** Workspaces whose PRs an open item page shows; refreshed as visible sidebar rows are. */
+  visibleItemPageReviewWorktreeIds: readonly string[]
+  setVisibleItemPageReviewWorktreeIds: (ids: readonly string[]) => void
   // Why: keyed by repoId + limit + query so same-path repos on different SSH targets don't share results.
   workItemsCache: Record<string, CacheEntry<readonly GitHubWorkItem[]>>
   fetchPRForBranch: (
@@ -82,6 +89,8 @@ export type GitHubSlice = {
       reason?: GitHubPRRefreshReason
       userRefresh?: boolean
       selected?: boolean
+      /** A refresh timer's read or retry: no use of an idle WSL host (#46567). */
+      background?: boolean
       onReadOutcome?: (outcome: PRSnapshotReply) => void
       signal?: AbortSignal
     }
@@ -89,7 +98,8 @@ export type GitHubSlice = {
   fetchIssue: (
     repoPath: string,
     number: number,
-    options?: RepoScopedFetchOptions & { ownerRepo?: GitHubOwnerRepo }
+    /** `background`: a card's poll, which must not hold an idle WSL host up or wake it. */
+    options?: RepoScopedFetchOptions & { ownerRepo?: GitHubOwnerRepo; background?: boolean }
   ) => Promise<IssueInfo | null>
   fetchPRChecks: (
     repoPath: string,
@@ -115,13 +125,23 @@ export type GitHubSlice = {
       url?: string | null
       prRepo?: GitHubOwnerRepo | null
     },
-    options?: RepoScopedFetchOptions
+    /** `wakeWslDistro`: a check action, a user act that may start a stopped WSL distro. */
+    options?: RepoScopedFetchOptions & { wakeWslDistro?: boolean }
   ) => Promise<PRCheckRunDetails | null>
   fetchPRComments: (
     repoPath: string,
     prNumber: number,
-    options?: RepoScopedFetchOptions & { prRepo?: GitHubOwnerRepo | null; userRefresh?: boolean }
+    /** `wakeWslDistro`: a user act that may start the repo's stopped WSL distro. */
+    options?: RepoScopedFetchOptions & {
+      prRepo?: GitHubOwnerRepo | null
+      userRefresh?: boolean
+      wakeWslDistro?: boolean
+    }
   ) => Promise<PRComment[]>
+  /** Null when the provider is unavailable and there is no cached result. */
+  readPRComments: (
+    ...args: Parameters<GitHubSlice['fetchPRComments']>
+  ) => Promise<PRComment[] | null>
   addPRConversationComment: (
     repoPath: string,
     prNumber: number,
@@ -192,7 +212,7 @@ export type GitHubSlice = {
     query: string,
     repoPath?: string
   ) => { sources: WorkItemsCacheSources | null; error: WorkItemsCacheError | null }
-  /** Sources are query-independent: fall back to sibling repoPath cache entries until primary populates. Return one stable reference; replaced entries preserve equality across unchanged writes. */
+  /** Sources are query-independent: fall back to this repo row's other reads (any query or limit, same binding, own cache scopes) until primary populates. Return one stable reference; replaced entries preserve equality across unchanged writes. */
   getWorkItemsAnySourcesForRepo: (
     repoId: string,
     limit: number,
@@ -250,7 +270,7 @@ export type GitHubSlice = {
     repoPath: string,
     limit?: number,
     query?: string,
-    options?: { sourceContext?: TaskSourceContext | null }
+    options?: Pick<FetchOptions, 'sourceContext' | 'wakeWslDistro'>
   ) => void
   patchWorkItem: (
     itemId: string,

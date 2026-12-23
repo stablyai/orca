@@ -1,4 +1,5 @@
-import { mkdir } from 'node:fs/promises'
+import type { Stats } from 'node:fs'
+import { lstat, mkdir } from 'node:fs/promises'
 import { dirname, join, parse } from 'node:path'
 import { threadId } from 'node:worker_threads'
 import {
@@ -7,17 +8,18 @@ import {
   writeFileDurable,
   type DurableFilePayload
 } from '../../filesystem/durable-file-write'
+import { parseBatchedSourceCacheJson } from './batched-source-cache-json'
 import { encodeUsageCacheJson, parseUsageCacheJson, readUsageCacheJson } from './usage-cache-json'
 import { decodedUsageCacheText, publishGzipUsageCache } from './usage-cache-gzip'
+import { reattributeUsageSourcesForWorktrees } from '../worktree-attribution/usage-attribution-invalidation'
 
 // Only scans need bulky per-source records; worker-owned sidecars keep them off main.
 
-/** Where one provider's per-source scan cache lives, and whether this scan may start from it. */
+/** Where one provider's per-source scan cache lives, and the worktrees this scan attributes against. */
 export type UsageSourceCacheRef = {
   path: string
   schemaVersion: number
   worktreeFingerprint: string | null
-  reuse: boolean
 }
 
 export type UsageCacheSplitRequest = { cacheFile: string; sourceKey: string; providerId?: 'claude' }
@@ -32,26 +34,86 @@ export function usageSourceCachePath(cacheFile: string): string {
   return join(dir, `${name}-sources.json`)
 }
 
-/** The last scan's records; none when unreadable or from another schema, so the scan starts cold. */
+/** The last scan's records still attributed correctly; none when unreadable or from another schema. */
 export async function readUsageSourceCache<T>(ref: UsageSourceCacheRef): Promise<T[]> {
-  if (!ref.reuse) {
-    return []
-  }
+  return (await loadUsageSourceCache<T>(ref)).sources
+}
+
+type UsageSourceDocument<T> = {
+  schemaVersion: number
+  worktreeFingerprint: string | null
+  sources: T[]
+}
+
+type LoadedUsageSourceCache<T> = {
+  sources: T[]
+  unchangedGzip?: Stats
+}
+
+export async function loadUsageSourceCache<T>(
+  ref: UsageSourceCacheRef,
+  mode?: 'batched'
+): Promise<LoadedUsageSourceCache<T>> {
   try {
-    const parsed = await parseUsageCacheJson<{
-      schemaVersion: number
-      worktreeFingerprint: string | null
-      sources: T[]
-    }>(decodedUsageCacheText(ref.path))
-    // The sidecar can commit before its report, so validate attribution independently.
-    return parsed?.schemaVersion === ref.schemaVersion &&
-      parsed.worktreeFingerprint === ref.worktreeFingerprint &&
-      Array.isArray(parsed.sources)
-      ? parsed.sources.filter(isSourceRecord)
-      : []
+    let gzip: Stats | undefined
+    const chunks = decodedUsageCacheText(ref.path, (info) => {
+      gzip = info
+    })
+    const parsed =
+      mode === 'batched'
+        ? await parseBatchedSourceCacheJson<UsageSourceDocument<T>>(chunks, ref)
+        : await parseUsageCacheJson<UsageSourceDocument<T>>(chunks)
+    if (parsed?.schemaVersion !== ref.schemaVersion || !Array.isArray(parsed.sources)) {
+      return { sources: [] }
+    }
+    // A sidecar can commit before its report. Check its own attribution fingerprint.
+    const valid = parsed.sources.filter(isSourceRecord)
+    if (parsed.worktreeFingerprint === ref.worktreeFingerprint) {
+      return {
+        sources: valid,
+        unchangedGzip: valid.length === parsed.sources.length ? gzip : undefined
+      }
+    }
+    const sources = await reattributeUsageSourcesForWorktrees(
+      valid,
+      typeof parsed.worktreeFingerprint === 'string' ? parsed.worktreeFingerprint : null,
+      ref.worktreeFingerprint
+    )
+    return { sources }
   } catch {
-    return []
+    return { sources: [] }
   }
+}
+
+// Only use with scanners that return original records exclusively for unchanged files.
+export async function canKeepUsageSourceCache<T>(
+  path: string,
+  previous: LoadedUsageSourceCache<T>,
+  processed: readonly T[]
+): Promise<boolean> {
+  const original = previous.unchangedGzip
+  if (
+    !original ||
+    processed.length !== previous.sources.length ||
+    !processed.every((file, index) => file === previous.sources[index])
+  ) {
+    return false
+  }
+  const current = await lstat(path).catch(() => null)
+  if (
+    !current?.isFile() ||
+    current.nlink !== 1 ||
+    (process.platform !== 'win32' && (current.mode & 0o7777) !== 0o600) ||
+    current.dev !== original.dev ||
+    current.ino !== original.ino ||
+    current.ctimeMs !== original.ctimeMs ||
+    current.mtimeMs !== original.mtimeMs ||
+    current.size !== original.size
+  ) {
+    return false
+  }
+  await removeStaleDurableWriteTempFiles(path)
+  return true
 }
 
 // One unreadable entry would otherwise fail every later scan, since a failed scan never rewrites the sidecar.
@@ -119,8 +181,7 @@ export async function splitUsageCacheFile(
       path: usageSourceCachePath(request.cacheFile),
       schemaVersion: typeof report.schemaVersion === 'number' ? report.schemaVersion : 0,
       worktreeFingerprint:
-        typeof report.worktreeFingerprint === 'string' ? report.worktreeFingerprint : null,
-      reuse: true
+        typeof report.worktreeFingerprint === 'string' ? report.worktreeFingerprint : null
     },
     sources
   )

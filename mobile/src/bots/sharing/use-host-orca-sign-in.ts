@@ -3,19 +3,24 @@
 // desktop's startBotHostSignIn.
 import { useCallback, useEffect, useRef, useState } from 'react'
 import * as z from 'zod'
+import { useMobileTranslation } from '../../i18n/use-mobile-translation'
+import { isOrcaCloudSignInPage } from '../../../../src/shared/orca-account-server-sign-in'
 import { openExternalLink } from '../../platform/external-links/external-link'
 import { bindDeferredRpcOperation, defineRpcOperation } from '../../transport/rpc/rpc-operation'
 import { rpcResultVariant } from '../../transport/rpc/rpc-operation-result-reader'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 
-const FlowSchema = z.looseObject({
+export const FlowSchema = z.looseObject({
   flowId: z.string(),
   revision: z.number(),
   phase: z.string(),
   prompt: z
     .looseObject({ kind: z.string().optional(), verificationUrl: z.string().optional() })
     .optional(),
-  error: z.string().optional()
+  error: z.string().optional(),
+  // An older or newer host may send neither or a shape this phone doesn't know: keep the flow.
+  errorCode: z.string().optional().catch(undefined),
+  errorParams: z.record(z.string(), z.string()).optional().catch(undefined)
 })
 
 type Flow = z.infer<typeof FlowSchema>
@@ -53,7 +58,7 @@ const RETRY_MS = 2_000
 export type HostOrcaSignIn =
   | { phase: 'idle' }
   | { phase: 'waiting' }
-  | { phase: 'failed'; error: string }
+  | { phase: 'failed'; error: string; errorCode?: string; errorParams?: Record<string, string> }
 
 /** "Sign in to publish": the computer's own Orca sign-in, approved in the phone's browser. */
 export function useHostOrcaSignIn(
@@ -65,9 +70,16 @@ export function useHostOrcaSignIn(
   const flowRef = useRef<string | null>(null)
   const signedIn = useRef(onSignedIn)
   const clientRef = useRef(client)
+  const t = useMobileTranslation()
+  const otherSiteError = t(
+    'bots.share.signInOtherSite',
+    'The computer sent a sign-in link for another site, so it wasn’t opened.'
+  )
+  const otherSite = useRef(otherSiteError)
   useEffect(() => {
     signedIn.current = onSignedIn
     clientRef.current = client
+    otherSite.current = otherSiteError
   })
 
   const follow = useCallback(async (host: RpcClient, from: Flow) => {
@@ -83,7 +95,14 @@ export function useHostOrcaSignIn(
       if (flow.phase === 'failed' || flow.phase === 'cancelled') {
         flowRef.current = null
         setView(
-          flow.phase === 'failed' ? { phase: 'failed', error: flow.error ?? '' } : { phase: 'idle' }
+          flow.phase === 'failed'
+            ? {
+                phase: 'failed',
+                error: flow.error ?? '',
+                errorCode: flow.errorCode,
+                errorParams: flow.errorParams
+              }
+            : { phase: 'idle' }
         )
         return
       }
@@ -93,6 +112,13 @@ export function useHostOrcaSignIn(
         flowRef.current = null
         void signInCancel.request(host, { flowId: flow.flowId }).catch(() => undefined)
         setView({ phase: 'failed', error: '' })
+        return
+      }
+      if (url && !isOrcaCloudSignInPage(url)) {
+        // Only Orca Cloud's own page: anything else the computer sends is never opened here.
+        flowRef.current = null
+        void signInCancel.request(host, { flowId: flow.flowId }).catch(() => undefined)
+        setView({ phase: 'failed', error: otherSite.current })
         return
       }
       if (url && !opened) {

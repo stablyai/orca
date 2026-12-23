@@ -17,19 +17,26 @@ import { botLinearWorkspaces, botSlackApps, type Bot } from '../../../shared/bot
 import {
   BOT_PACKAGE_PURPOSE_MAX,
   botPackageResults,
+  packagedMascotLook,
   type BotPackageConnector,
   type BotPackageV1,
   type BotShareLeftOut
 } from '../../../shared/bots/bot-package'
 import type { Repo } from '../../../shared/repository/repo-types'
-import { botHomeFolder } from '../bot-home'
+import { assertBotHomePresent, botHomeFolder } from '../bot-home'
 import { localSkillProjects } from '../bot-skill-projects'
 import { ownPath, validPartName, type Home } from './bot-share-own-path'
 import { readShareSkills, type BotShareSkill } from './bot-share-skills'
+import {
+  skillsSessionKey,
+  type BotShareSkillListing,
+  type BotShareSkillsRead
+} from './bot-share-skill-reads'
 import { botToolCredentialHeaderNames } from '../bot-tool-credentials'
 import { botToolsPath, readBotToolServers } from '../bot-tools-file'
 import { landingLine } from './bot-package-transport'
 import { stripPngMetadata } from './png-metadata-strip'
+import { InvalidArgumentError } from '../../runtime/rpc/core'
 
 /** Everything the bot could share, before the owner picks. */
 export type BotShareable = {
@@ -49,6 +56,8 @@ export type BotShareable = {
 
 /** `.orca/bot-tools.json`, as the tools file module names it. */
 const BOT_TOOLS_FILE_SEGMENTS = relative('home', botToolsPath('home')).split(sep)
+
+const SHARE_SOUL_MISSING = "SOUL.md is missing or is a link; Orca shares only the bot's own files."
 
 /** An HTTP tool's address without its sign-in part, query or fragment; the path stays. */
 function shareableToolUrl(url: string): string {
@@ -188,7 +197,7 @@ async function readAvatar(
 ): Promise<Pick<BotShareable, 'avatar' | 'avatarImage'>> {
   const avatar = parseBotAvatar(bot.avatar)
   if (avatar?.kind === 'mascot') {
-    return { avatar: { mascot: avatar.id }, avatarImage: null }
+    return { avatar: { mascot: avatar.id, ...packagedMascotLook(bot) }, avatarImage: null }
   }
   if (avatar?.kind === 'upload' && isUploadAvatar(bot.avatar)) {
     const path = await ownPath(home, BOT_AVATAR_FILE)
@@ -235,16 +244,19 @@ export function deriveConnectors(
   return [...kinds].sort()
 }
 
-export async function readBotShareable(input: {
-  bot: Bot
-  /** The bot's home folder; its own by default. */
-  home?: string
-  automations: readonly Automation[]
-  /** The app's projects: the bot's linked ones on this host are skills its chats load too. */
-  repos?: readonly Repo[]
-}): Promise<BotShareable> {
+export async function readBotShareable(
+  input: {
+    bot: Bot
+    /** The bot's home folder; its own by default. */
+    home?: string
+    automations: readonly Automation[]
+    /** The app's projects: the bot's linked ones on this host are skills its chats load too. */
+    repos?: readonly Repo[]
+  } & BotShareSkillsRead
+): Promise<BotShareable> {
   const leftOut: BotShareable['leftOut'] = []
   const homePath = input.home ?? botHomeFolder(input.bot)
+  await assertBotHomePresent(homePath)
   const home: Home = { path: homePath, real: await realpath(homePath) }
   const skillProjects = localSkillProjects(input.bot.skillProjects ?? [], input.repos ?? []).map(
     (repo) => ({
@@ -254,12 +266,43 @@ export async function readBotShareable(input: {
   )
   const soulPath = await ownPath(home, 'SOUL.md')
   if (soulPath === null || soulPath === 'linked') {
-    throw new Error("SOUL.md is missing or is a link; Orca shares only the bot's own files.")
+    throw new InvalidArgumentError(SHARE_SOUL_MISSING)
   }
   const soul = await readFile(soulPath.own, 'utf8')
   const automationParts = readAutomations(input.bot, input.automations, leftOut)
+  const readSkills = async (): Promise<BotShareSkill[]> => {
+    // Each project's real folder, resolved once: the listing is read from these folders and kept
+    // under them, so a path that now resolves elsewhere reads again, and nothing reads it twice.
+    const roots = await Promise.all(
+      skillProjects.map(async (project) => ({
+        ...project,
+        real: await realpath(project.path).catch(() => null)
+      }))
+    )
+    const listSkills = async (signal?: AbortSignal): Promise<BotShareSkillListing> => {
+      const skillsLeftOut: BotShareLeftOut[] = []
+      const read = await readShareSkills(input.bot, home, skillsLeftOut, roots, signal)
+      return { skills: read.skills, leftOut: skillsLeftOut, moved: read.moved }
+    }
+    const listing = await (input.skillReads && input.session
+      ? input.skillReads.read(
+          skillsSessionKey(input.bot.id, input.session),
+          // A root that could not be resolved may resolve elsewhere next time: never kept.
+          roots.some((root) => root.real === null)
+            ? null
+            : JSON.stringify([input.bot.agent, home.path, home.real, roots]),
+          input.reuseSkills === true,
+          listSkills,
+          input.build
+        )
+      : listSkills())
+    for (const entry of listing.leftOut) {
+      leftOut.push(entry)
+    }
+    return [...listing.skills]
+  }
   const [skills, servers, memory, avatar] = await Promise.all([
-    readShareSkills(input.bot, home, leftOut, skillProjects),
+    readSkills(),
     readOwnToolServers(home, leftOut),
     readMemory(home, leftOut),
     readAvatar(input.bot, home, leftOut)

@@ -3,7 +3,7 @@ import { ChevronRight, Minus, Pencil, Plus, RotateCcw, Sparkles, Undo2 } from 'l
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { SettingsInsetGroup } from '@/components/bots/settings-view/BotSettingsRows'
-import { getIntlLocale, translate } from '@/i18n/i18n'
+import { translate } from '@/i18n/i18n'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { botErrorMessage } from '@/components/bots/bot-presentation'
 import { cn } from '@/lib/class-names'
@@ -18,7 +18,7 @@ import {
 
 const DAY_MS = 24 * 60 * 60 * 1000
 
-function dayLabel(at: number, now: Date): string {
+function dayLabel(at: number, now: Date, dayFormat: Intl.DateTimeFormat): string {
   const today = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime()
   if (at >= today) {
     return translate('settings.bots.memoryHistory.today', 'Today')
@@ -26,7 +26,8 @@ function dayLabel(at: number, now: Date): string {
   if (at >= today - DAY_MS) {
     return translate('settings.bots.memoryHistory.yesterday', 'Yesterday')
   }
-  return new Date(at).toLocaleDateString(getIntlLocale(), { month: 'short', day: 'numeric' })
+  const date = new Date(at)
+  return Number.isNaN(date.getTime()) ? date.toString() : dayFormat.format(date)
 }
 
 const ROW_ICONS: Record<BotMemoryHistoryKind, React.JSX.Element> = {
@@ -56,7 +57,11 @@ function Row({
   })
   const subtitle = botMemoryHistoryAuthor(translate, row)
   return (
-    <div data-row-icon="" className="px-3 py-2.5 transition-colors hover:bg-accent/40">
+    <div
+      data-inset-row=""
+      data-row-icon=""
+      className="px-3 py-2.5 transition-colors hover:bg-accent/40"
+    >
       <button
         type="button"
         aria-expanded={open}
@@ -129,9 +134,12 @@ export function BotMemoryHistory({
   onChanged: () => Promise<void>
 }): React.JSX.Element | null {
   const t = useTranslate()
+  const intlLocale = useIntlLocale()
   // Days are named as of the load.
   const [loaded, setLoaded] = useState<{ rows: BotMemoryHistoryView[]; now: Date } | null>(null)
   const [open, setOpen] = useState<string | null>(null)
+  // An Undo writes a row even when the file it reads back is byte for byte the same.
+  const [undone, setUndone] = useState(0)
 
   useEffect(() => {
     let current = true
@@ -141,7 +149,7 @@ export function BotMemoryHistory({
     return () => {
       current = false
     }
-  }, [load, version])
+  }, [load, version, undone])
 
   const undoRow = async (id: string): Promise<void> => {
     try {
@@ -156,6 +164,7 @@ export function BotMemoryHistory({
     } catch (error) {
       toast.error(botErrorMessage(error))
     }
+    setUndone((count) => count + 1)
     await onChanged()
   }
 
@@ -171,9 +180,10 @@ export function BotMemoryHistory({
     )
   }
 
+  const dayFormat = new Intl.DateTimeFormat(intlLocale, { month: 'short', day: 'numeric' })
   const groups: { day: string; rows: BotMemoryHistoryView[] }[] = []
   for (const row of rows) {
-    const day = dayLabel(row.at, now)
+    const day = dayLabel(row.at, now, dayFormat)
     const last = groups.at(-1)
     if (last && last.day === day) {
       last.rows.push(row)

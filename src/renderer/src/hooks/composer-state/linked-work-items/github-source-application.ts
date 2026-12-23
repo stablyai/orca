@@ -21,11 +21,7 @@ type GitHubSourceApplicationInput = Pick<
 import { useCallback } from 'react'
 import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
 import { resolveGitHubWorkItemIdentity } from '../../../../../shared/new-workspace/github-work-item-identity'
-import '@/lib/workspace/creation/new-workspace'
-import {
-  getLinkedWorkItemWorkspaceName,
-  getLinkedWorkItemSuggestedName
-} from '../../../../../shared/workspace/naming/workspace-name'
+import { getLinkedWorkItemWorkspaceName } from '../../../../../shared/workspace/naming/workspace-name'
 import { shouldApplyWorkspaceSourceAutoName } from '../../../../../shared/new-workspace/workspace-source'
 
 export function useGitHubSourceApplication(input: GitHubSourceApplicationInput) {
@@ -71,9 +67,7 @@ export function useGitHubSourceApplication(input: GitHubSourceApplicationInput) 
         url: item.url
       })
       setLinkedTaskSourceContext(selectedRepoGitHubSourceContext)
-      const suggestedName =
-        getLinkedWorkItemWorkspaceName(normalizedItem)?.seedName ??
-        getLinkedWorkItemSuggestedName(normalizedItem)
+      const suggestedName = getLinkedWorkItemWorkspaceName(normalizedItem).seedName
       // Lookup URLs/#numbers are not chosen names; replace them with title-derived names rather than URL slugs.
       if (
         suggestedName &&

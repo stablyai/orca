@@ -4,12 +4,14 @@ import type { MobileNativeChatStructuredComposer } from '../../composer/commands
 
 export const MobileQueuedMessageComposerContext = createContext<{
   agent: string | null
+  phoneAttachments: boolean
   interactionModeSupported?: boolean
   structured: MobileNativeChatStructuredComposer | null
   skillDiscovery?: NativeChatSkillDiscoverySnapshot
   onNeedSkills?: () => void
   filePaths: string[]
   onNeedFiles: ((query: string) => void) | undefined
+  fileReference?: (path: string) => string | undefined
   onError: (text: string) => void
   onMicPress: (() => void) | undefined
   micActive: boolean

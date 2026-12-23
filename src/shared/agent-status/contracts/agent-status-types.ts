@@ -1,3 +1,4 @@
+import { readAgentSessionUsageLimit } from '../../agent-session/failures/agent-session-usage-limit'
 // Normalize explicit hook/OSC status; a guarded interrupt fallback supplies done when the cancellation hook is missing.
 
 import type { ProgramStatusFacet } from '../../program-status/facet'
@@ -18,7 +19,8 @@ import {
   normalizeOptionalField,
   normalizeOptionalMultilineField,
   normalizePromptField,
-  normalizeTurnCompletedAtField
+  normalizeTurnCompletedAtField,
+  normalizeBackgroundCommandsField
 } from './agent-status-field-normalization'
 import { assertJsonTextStructureWithinLimits } from '../../json-stream/json-text-structure-limit'
 
@@ -50,6 +52,15 @@ export type AgentStatusOrchestrationContext = {
   attention?: OrchestrationFleetAttention
 }
 
+/** True while a worker's Dispatch has not been runtime-confirmed settled (omitted status fails closed). */
+export function hasUnsettledOrchestrationDispatch(
+  orchestration: Pick<AgentStatusOrchestrationContext, 'dispatchStatus'> | null | undefined
+): boolean {
+  return orchestration
+    ? !['completed', 'failed', 'circuit_broken'].includes(orchestration.dispatchStatus ?? '')
+    : false
+}
+
 export type AgentStatusEntry = {
   paneSleep?: { ptyId: string; incarnationId?: string }
   /** Renderer-local status-feed confirmation for children; absent on hook rows. */
@@ -57,6 +68,8 @@ export type AgentStatusEntry = {
   state: AgentStatusState
   /** Ongoing work that does not require foreground agent execution. Only valid while working. */
   workingMode?: AgentWorkingMode
+  /** Working only for a conversation command (e.g. /compact), never a user request turn. */
+  commandOnly?: true
   /** Cache the latest prompt across tool events until a new prompt/reset; empty means unknown. */
   prompt: string
   /** Timestamp (ms) of the last status update. */
@@ -132,6 +145,9 @@ export type AgentStatusEntry = {
   orcaSessionId?: string | null
   /** The launch owner's last word: its admitted launch runs (true) or none (false); absent from older hosts. */
   launchAttested?: boolean
+  /** Host-only: the host saw its user end this pane's agent, so the conversation is not resumed.
+   *  Clients drop their saved record of it. Older hosts omit it. */
+  resumeRetired?: true
   /** False when the status belongs to a non-terminal owner that restores itself. */
   terminalResumeEligible?: false
   /** A tmux or shared server, not this pane, runs this conversation: never the pane's resume. */
@@ -152,6 +168,8 @@ export type AgentStatusPayload = {
   state: AgentStatusState
   /** Ongoing work that does not require foreground agent execution. Only valid while working. */
   workingMode?: AgentWorkingMode
+  /** Working only for a conversation command (e.g. /compact), never a user request turn. Set only from a chat's session summary. */
+  commandOnly?: true
   prompt?: string
   agentType?: AgentType
   model?: string
@@ -173,6 +191,8 @@ export type AgentStatusPayload = {
   turnCompletedAt?: number
   /** Live in-process children of the reporting session. See AgentStatusEntry. */
   subagents?: AgentSubagentSnapshot[]
+  /** While the lead's turn is over and only its background shells keep the row `working`: what they run. */
+  backgroundCommands?: string[]
   /** The main agent's own state and last-turn verdict. See AgentMainAgentStatus. Producers publish it
    *  beside the combined `state`; a reader that predates it keeps reading `state`. */
   mainAgent?: AgentMainAgentStatus
@@ -207,6 +227,7 @@ export function pickParsedAgentStatusPayload(
     ...(row.sessionBoundary !== undefined ? { sessionBoundary: row.sessionBoundary } : {}),
     ...(row.turnCompletedAt !== undefined ? { turnCompletedAt: row.turnCompletedAt } : {}),
     ...(row.subagents !== undefined ? { subagents: row.subagents } : {}),
+    ...(row.backgroundCommands !== undefined ? { backgroundCommands: row.backgroundCommands } : {}),
     ...(row.mainAgent !== undefined ? { mainAgent: row.mainAgent } : {}),
     ...(row.claudeTaskWakeupPending !== undefined
       ? { claudeTaskWakeupPending: row.claudeTaskWakeupPending }
@@ -258,12 +279,20 @@ function normalizeAgentTurnFailure(value: unknown): AgentTurnFailure | undefined
   if (typeof value !== 'object' || value === null) {
     return undefined
   }
-  const { error, message } = value as Record<string, unknown>
+  const { error, message, resetsAt, usageLimit } = value as Record<string, unknown>
   if (typeof error !== 'string' || !/^[a-z][a-z0-9_]{0,63}$/.test(error)) {
     return undefined
   }
   const text = normalizeOptionalMultilineField(message, MAX_PROVIDER_DIAGNOSTIC_CHARS)
-  return { error, ...(text ? { message: text } : {}) }
+  const reset =
+    typeof resetsAt === 'number' && Number.isFinite(resetsAt) && resetsAt > 0 ? resetsAt : undefined
+  const limit = readAgentSessionUsageLimit(usageLimit)
+  return {
+    error,
+    ...(limit ? { usageLimit: limit } : {}),
+    ...(text ? { message: text } : {}),
+    ...(reset !== undefined ? { resetsAt: reset } : {})
+  }
 }
 
 /** Drop malformed mainAgent alone; combined state remains valid, matching the older-host fallback. */
@@ -335,6 +364,7 @@ function normalizeAgentStatusObject(parsed: unknown): ParsedAgentStatusPayload |
     sessionBoundary: obj.sessionBoundary === true && state === 'done' ? true : undefined,
     turnCompletedAt: normalizeTurnCompletedAtField(obj.turnCompletedAt, state),
     subagents: normalizeAgentSubagentsField(obj.subagents),
+    backgroundCommands: normalizeBackgroundCommandsField(obj.backgroundCommands, state),
     mainAgent: normalizeMainAgentStatusField(obj.mainAgent),
     ...(obj.agentType === 'claude' &&
     state !== 'done' &&
