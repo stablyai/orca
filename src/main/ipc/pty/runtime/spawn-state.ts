@@ -98,6 +98,8 @@ export type RuntimePtySpawnState = {
   skipCodexHomeEnv: boolean
   stripInheritedOrcaCodexHome: boolean
   validateCodexResumeDispatch?: () => void
+  codexRestartKeptOldAccount?: true
+  releaseWindowsWriterHold?: () => Promise<void>
   spawnOptions: PtySpawnOptions
   applyTeamRules?: (spawnOptions: PtySpawnOptions) => void
   provisionalPtySize: PtySpawnSizeSeed | undefined

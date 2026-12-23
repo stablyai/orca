@@ -57,7 +57,8 @@ const launchResultSchema = lazyZodSchema(() =>
     launchConfig: sleepingAgentLaunchConfigBaseSchema.optional(),
     launchAgent: z.custom<TuiAgent>(isTuiAgent).optional(),
     launchToken: z.string().min(1).optional(),
-    resumeProviderSession: ResumeProviderSessionParam.optional()
+    resumeProviderSession: ResumeProviderSessionParam.optional(),
+    codexRestartKeptOldAccount: z.literal(true).optional()
   })
 )
 

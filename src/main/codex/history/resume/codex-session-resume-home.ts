@@ -24,6 +24,8 @@ export type CodexSessionResumePreparation =
       codexHomePath: string
       reconcileSharedRuntimeAuth?: boolean
       windowsRestartKeptOldAccount?: boolean
+      /** Releases the checked homes' writer coordination lock once the replacement launches. */
+      releaseWindowsWriterHold?: () => Promise<void>
       /** Synchronous pre-dispatch check verifying selection and owner eligibility on fresh dispatch. */
       validateDispatch?: (launchCodexHomePath: string | null) => void
     }

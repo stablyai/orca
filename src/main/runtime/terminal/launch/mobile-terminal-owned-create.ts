@@ -311,7 +311,8 @@ export abstract class OrcaRuntimeWithCreateRuntimeOwnedMobileSessionTerminal ext
       tab: created,
       publicationEpoch: result.publicationEpoch,
       snapshotVersion: result.snapshotVersion,
-      ...(terminal.startupCwdFallback ? { startupCwdFallback: 'workspace-root' as const } : {})
+      ...(terminal.startupCwdFallback ? { startupCwdFallback: 'workspace-root' as const } : {}),
+      ...(terminal.codexRestartKeptOldAccount ? { codexRestartKeptOldAccount: true as const } : {})
     }
   }
 }

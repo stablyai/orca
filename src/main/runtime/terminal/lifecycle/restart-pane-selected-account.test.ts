@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -18,7 +18,10 @@ import {
   reconcileSharedRuntimeResumeHome,
   resolveCodexResumeLaunch
 } from '../../../ipc/pty/host-env/codex-resume'
-import { takeRuntimeCodexAccountRestart } from '../../../ipc/pty/host-env/codex-restart-runtime'
+import {
+  takeRuntimeCodexAccountRestart,
+  takeRuntimeWindowsFallbackSpawn
+} from '../../../ipc/pty/host-env/codex-restart-runtime'
 import { ptySpawnPaneFromIds } from '../../../ipc/pty/host-env/spawn-pane-env'
 import { prepareRuntimePtySpawn } from '../../../ipc/pty/runtime/spawn-preflight'
 import { makeRuntimePtySpawnTestDeps } from '../../../ipc/pty/runtime/spawn-preflight-test-deps-fixture'
@@ -101,6 +104,7 @@ async function runningCodexPane(
     plainShellTab?: boolean
     hookAgent?: 'codex' | 'claude'
     endedHookRow?: boolean
+    wsl?: boolean
   }
 ) {
   const repoPath = join(dataDir, 'repo')
@@ -234,7 +238,13 @@ async function runningCodexPane(
     noCodexResumeLaunch,
     reconcileSharedRuntimeResumeHome
   }
-  const spawned: { codexHome?: string | null; command?: string; afterOldExit?: boolean } = {}
+  const spawned: {
+    codexHome?: string | null
+    command?: string
+    afterOldExit?: boolean
+    windowsFallbackSpawn?: boolean
+    codexRestartKeptOldAccount?: boolean
+  } = {}
   /** false: the spawn launches no Codex, so it takes no armed account restart. */
   const spawnLaunches = { codex: true }
   const killed: string[] = []
@@ -279,7 +289,13 @@ async function runningCodexPane(
       }
     }
   })
-  runtime.registerPty(OLD_PTY, worktreeId, null, { tabId: TAB_ID, leafId: LEAF_ID })
+  runtime.registerPty(
+    OLD_PTY,
+    worktreeId,
+    null,
+    { tabId: TAB_ID, leafId: LEAF_ID },
+    options?.wsl === true
+  )
   /** The killed Codex's exit, which reaches main after its kill returned; -1 certifies no death. */
   const exitOld = async (exitCode = 0): Promise<void> => {
     exited.add(OLD_PTY)
@@ -298,19 +314,25 @@ async function runningCodexPane(
     getForegroundProcess: async () => null,
     spawn: async (spawnArgs) => {
       const ctx = createRuntimePtySpawnState(spawnDeps, spawnArgs)
-      // As the runtime spawn takes a local Codex pane's armed restart.
-      await prepareRuntimePtySpawn(
-        ctx,
-        spawnLaunches.codex
-          ? takeRuntimeCodexAccountRestart(ptySpawnPaneFromIds(spawnArgs)?.paneKey)
-          : undefined
-      )
-      spawned.codexHome = ctx.selectedCodexHomePath
-      spawned.afterOldExit = exited.has(OLD_PTY)
-      spawned.command = ctx.launchCommand
-      bindPane('pty-new')
-      runtime.registerPty('pty-new', worktreeId, null, { tabId: TAB_ID, leafId: LEAF_ID })
-      return { id: 'pty-new' }
+      try {
+        // As the runtime spawn takes a local Codex pane's armed restart.
+        await prepareRuntimePtySpawn(
+          ctx,
+          spawnLaunches.codex
+            ? takeRuntimeCodexAccountRestart(ptySpawnPaneFromIds(spawnArgs)?.paneKey)
+            : undefined
+        )
+        spawned.codexHome = ctx.selectedCodexHomePath
+        spawned.afterOldExit = exited.has(OLD_PTY)
+        spawned.command = ctx.launchCommand
+        spawned.windowsFallbackSpawn = takeRuntimeWindowsFallbackSpawn(ctx)
+        spawned.codexRestartKeptOldAccount = ctx.codexRestartKeptOldAccount === true
+        bindPane('pty-new')
+        runtime.registerPty('pty-new', worktreeId, null, { tabId: TAB_ID, leafId: LEAF_ID })
+        return { id: 'pty-new' }
+      } finally {
+        await ctx.releaseWindowsWriterHold?.()
+      }
     }
   })
   const pane: RestoredPane = { worktreeId, tabId: TAB_ID, leafId: LEAF_ID }
@@ -350,20 +372,31 @@ describe('main restarting a Codex pane after a manual account switch', () => {
   it('moves a Windows main-restarted Codex pane to the selected account when no writer holds the thread', async () => {
     const codexPane = await runningCodexPane(true)
     await mkdir(join(codexPane.homeA, writerLocks.WRITER_LOCKS), { recursive: true })
-    const probe = vi
-      .spyOn(writerLocks, 'startCodexThreadLockProbe')
-      .mockResolvedValue({ answer: 'idle' })
+    vi.spyOn(writerLocks, 'startCodexThreadLockProbe').mockResolvedValue({ answer: 'idle' })
+    const releaseHold = vi.fn(async () => {})
+    const holdLock = vi
+      .spyOn(writerLocks, 'holdThreadLockFolders')
+      .mockResolvedValue({ stillHeld: () => true, release: releaseHold })
     const realPlatform = process.platform
     Object.defineProperty(process, 'platform', { configurable: true, value: 'win32' })
     try {
       await codexPane.restart()
     } finally {
       Object.defineProperty(process, 'platform', { configurable: true, value: realPlatform })
-      probe.mockRestore()
     }
 
     expect(codexPane.spawned.codexHome).toBe(codexPane.homeB)
     expect(codexPane.spawned.command).toContain(THREAD_ID)
+    expect(holdLock).toHaveBeenCalledWith(
+      expect.arrayContaining([
+        await realpath(join(codexPane.homeA, writerLocks.WRITER_LOCKS)),
+        await realpath(join(codexPane.homeB, writerLocks.WRITER_LOCKS))
+      ]),
+      undefined,
+      [THREAD_ID]
+    )
+    expect(releaseHold).toHaveBeenCalledTimes(1)
+    expect(codexPane.spawned.codexRestartKeptOldAccount).toBe(false)
   })
 
   it('keeps a Windows main-restarted Codex pane on its account when another writer holds the thread', async () => {
@@ -378,9 +411,34 @@ describe('main restarting a Codex pane after a manual account switch', () => {
       await codexPane.restart()
     } finally {
       Object.defineProperty(process, 'platform', { configurable: true, value: realPlatform })
-      probe.mockRestore()
     }
 
+    expect(probe.mock.calls[0]).toEqual([
+      [await realpath(join(codexPane.homeA, writerLocks.WRITER_LOCKS))],
+      false,
+      [],
+      undefined,
+      [THREAD_ID],
+      { windowsWriterProbe: 'check' }
+    ])
+    expect(codexPane.spawned.codexHome).toBe(codexPane.homeA)
+    expect(codexPane.spawned.command).toContain(THREAD_ID)
+    expect(codexPane.spawned.codexRestartKeptOldAccount).toBe(true)
+    expect(codexPane.spawned.windowsFallbackSpawn).toBe(false)
+  })
+
+  it('does not wait for a Windows WSL Codex pane to exit before a restart', async () => {
+    const codexPane = await runningCodexPane(true, 'codex', { wsl: true })
+    const waitForExit = vi.spyOn(codexPane.runtime, 'waitForPtyExitRecord').mockResolvedValue(false)
+    const realPlatform = process.platform
+    Object.defineProperty(process, 'platform', { configurable: true, value: 'win32' })
+    try {
+      await codexPane.restart()
+    } finally {
+      Object.defineProperty(process, 'platform', { configurable: true, value: realPlatform })
+    }
+
+    expect(waitForExit).not.toHaveBeenCalled()
     expect(codexPane.spawned.codexHome).toBe(codexPane.homeA)
     expect(codexPane.spawned.command).toContain(THREAD_ID)
   })

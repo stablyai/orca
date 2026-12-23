@@ -104,8 +104,8 @@ function adoptMainReplacement(
     }
     // Rebinding migrates the old notice onto the replacement.
     useAppStore.getState().clearCodexRestartNotice(pane.ptyId)
-    if (agent === 'codex') {
-      void notifyWindowsCodexRestartKeptOldAccount(pane.ptyId, 'codex', replacedPtyId)
+    if (agent === 'codex' && pane.codexRestartKeptOldAccount === true) {
+      notifyWindowsCodexRestartKeptOldAccount(pane.ptyId, 'codex', true)
     }
     return true
   }

@@ -214,7 +214,7 @@ export abstract class RuntimeReplacedPaneStop extends RuntimePtyExitWorkerObserv
       // Preserve refusal across PTY teardown so fallbackLaunchAgent cannot resurrect a user-ended agent.
       return { preKillResume: { refused: true } }
     }
-    const movesCodexAccount = isLocalRestart && identity?.status.agentType === 'codex'
+    const localCodexRestart = isLocalRestart && identity?.status.agentType === 'codex'
     const localSessionRows = (this.getAgentProviderSessionRowsForPaneFn?.(paneKey) ?? []).filter(
       (row) =>
         !row.paneSleep &&
@@ -226,6 +226,20 @@ export abstract class RuntimeReplacedPaneStop extends RuntimePtyExitWorkerObserv
         !latest || candidate.receivedAt > latest.receivedAt ? candidate : latest,
       null
     )
+    const providerSession =
+      latestRow?.providerSession ?? saved?.providerSession ?? identity?.status.providerSession
+    const windowsCodexRestart =
+      localCodexRestart && process.platform === 'win32'
+        ? captureWindowsExitedCodexRestart({
+            replacesPtyId: pty.ptyId,
+            isWsl: pty.isWsl,
+            wslDistro: pty.wslDistro,
+            settings: this.store?.getSettings?.(),
+            providerSession
+          })
+        : undefined
+    // WSL panes keep their account, so only native Windows Codex restarts wait for exit certification.
+    const movesCodexAccount = localCodexRestart && !windowsCodexRestart?.wsl
     const preKillLaunchConfig = latestRow?.providerSession
       ? (launchStatement(pty, latestRow.agentType) ?? undefined)
       : undefined
@@ -244,25 +258,12 @@ export abstract class RuntimeReplacedPaneStop extends RuntimePtyExitWorkerObserv
               : {})
           }
         : undefined
-    const windowsCodexRestart =
-      movesCodexAccount && process.platform === 'win32'
-        ? captureWindowsExitedCodexRestart({
-            replacesPtyId: pty.ptyId,
-            isWsl: pty.isWsl,
-            wslDistro: pty.wslDistro,
-            settings: this.store?.getSettings?.(),
-            providerSession:
-              latestRow?.providerSession ??
-              saved?.providerSession ??
-              identity?.status.providerSession
-          })
-        : undefined
     if (!movesCodexAccount && !preKillResume) {
       return undefined
     }
     return {
       ...(movesCodexAccount ? { replacesCodexPtyId: pty.ptyId } : {}),
-      ...(windowsCodexRestart ? { windowsCodexRestart } : {}),
+      ...(movesCodexAccount && windowsCodexRestart ? { windowsCodexRestart } : {}),
       ...(preKillResume ? { preKillResume } : {})
     }
   }

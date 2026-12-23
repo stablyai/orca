@@ -10,7 +10,6 @@ import { worktreeIdentityKey } from '../../../../shared/worktree/id'
 import type { ResumedAgentSession } from '../../session-lifecycle/projection/agent-session-resume-claims'
 import type { RuntimeTerminalCreate } from '../../../../shared/terminal/runtime/runtime-terminal-create-contract'
 import { isPtyIdMintedForAnotherWorkspace } from './foreign-pane-bindings'
-import type { RuntimeMobileSessionCreateTerminalResult as CreatedTerminal } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { withTimeoutResult } from '../../../../shared/concurrency/promise-timeout-fallback'
 import { SPLIT_PANE_START_TIMEOUT_MS } from '../launch/terminal-split-wait-timeout'
 import { makePaneKey, parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
@@ -18,7 +17,8 @@ import type { PaneResumeHint } from '../../../../shared/agent-session/lifecycle/
 import { NEWER_DAEMON_HOLD_ERROR } from '../../../../shared/terminal/daemon/newer-daemon-hold'
 import type { WindowsExitedCodexRestart } from '../../../ipc/pty/host-env/windows-codex-restart-after-exit'
 
-export type StartedPty = Pick<CreatedTerminal, 'startupCwdFallback'> & { id: string }
+import type { StartedPty } from './started-pty-result'
+export type { StartedPty } from './started-pty-result'
 export type RestoredPane = { worktreeId: string; tabId: string; leafId: string }
 
 export type RestoredPaneStartPlan = {

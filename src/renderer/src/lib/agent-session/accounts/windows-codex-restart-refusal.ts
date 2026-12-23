@@ -5,6 +5,7 @@ import { getRendererAppPlatform } from '@/app-shell/platform/renderer-app-platfo
 import { isForeignMachineCodexPtyId } from './codex-pane-selection-lane'
 import { resolveCodexRestartPromptAccountLabel } from './codex/codex-session-restart'
 import { toast } from 'sonner'
+import { INLINE_ACTION_CLASS_NAMES } from '@/components/ui/sonner'
 import { translate } from '@/i18n/i18n'
 import type { ConnectPanePtySession } from '@/components/terminal-pane/pty-connection/connect-pane-pty-session'
 
@@ -85,35 +86,46 @@ async function restoreStaleCodexRestartNotice(ptyId: string): Promise<boolean> {
   return true
 }
 
-export async function notifyWindowsCodexRestartKeptOldAccount(
+export function notifyWindowsCodexRestartKeptOldAccount(
   ptyId: string,
   agent: unknown = 'codex',
-  replacedPtyId: string | null = 'replaced'
-): Promise<boolean> {
+  keptOldAccount = false
+): boolean {
   if (
-    !replacedPtyId ||
+    keptOldAccount !== true ||
     agent !== 'codex' ||
     getRendererAppPlatform() !== 'win32' ||
     isForeignMachineCodexPtyId(ptyId) ||
     useAppStore.getState().settings?.codexShareHistoryAcrossAccounts === false ||
-    !(await restoreStaleCodexRestartNotice(ptyId))
+    !isPtyOpenInStore(ptyId)
   ) {
     return false
   }
-  toast.error(windowsCodexRestartRefusalText(), { id: RESTART_TOAST_ID })
+  toast.error(windowsCodexRestartRefusalText(), {
+    id: RESTART_TOAST_ID,
+    classNames: INLINE_ACTION_CLASS_NAMES,
+    action: {
+      label: translate('terminal.codexRestart.tryAgain', 'Try again'),
+      onClick: () => {
+        if (isPtyOpenInStore(ptyId)) {
+          useAppStore.getState().queuePaneAccountRestarts([ptyId], 'codex')
+        }
+      }
+    }
+  })
   return true
 }
 
 export function notifyKeptOldAccount(
   ptyId: string,
-  replacedPtyId: string | null,
+  keptOldAccount: boolean,
   startup: { agent?: unknown; launchAgent?: unknown } | null | undefined,
   transportOptions?: { launchAgent?: unknown }
-): Promise<boolean> {
+): boolean {
   return notifyWindowsCodexRestartKeptOldAccount(
     ptyId,
     startup?.agent ?? startup?.launchAgent ?? transportOptions?.launchAgent,
-    replacedPtyId
+    keptOldAccount
   )
 }
 

@@ -1,5 +1,5 @@
 // Main-owned starts retain a failed pane with its reason, even when failure preceded layout persistence.
-import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
+import { makePaneKey, parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import { storedPaneResumeRecordIn } from '../../session-lifecycle/projection/stored-pane-binding'
 import { isHibernationDoneRecord } from '../../../../shared/agent-session/lifecycle/resume/hibernation-done-record'
 import { isRemoteRuntimePtyId } from '../../../../shared/remote-runtime/remote-runtime-pty-id'
@@ -8,6 +8,7 @@ import type { PaneStartArgsOf } from './runtime-pane-admission'
 import type { TerminalCreateOptions } from './terminal-create-options'
 import type { RuntimeTerminalCreate } from '../../../../shared/terminal/runtime/runtime-terminal-create-contract'
 import {
+  PaneCodexRestartKeptOldAccounts,
   PaneLaunchStatuses,
   PaneResumeOutcomes,
   PaneStartStatuses,
@@ -27,7 +28,7 @@ import {
   sleepLayoutCommandRun,
   startsPanes
 } from '../recovery/layout-command-pane-starts'
-import { allocateTerminalPaneIdentity } from '../identity/runtime-terminal-pane-identity'
+import { startKeepingFailedPane, type FailedStartPane } from './failed-start-pane-keep'
 import { OrcaRuntimeWithCreateTerminal } from './terminal-create'
 import { mainOwnsTabLayout } from './main-owned-tab-layout'
 import { isLaunchStarting } from './launch-evidence'
@@ -45,25 +46,6 @@ import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import { isHostShuttingDown } from '../../../startup/quit/host-shutdown-state'
 
-export type FailedStartPane = { tabId: string; leafId: string }
-
-/** Runs `start` under ids drawn up front, so a failure at any step can still name its pane. */
-export async function startKeepingFailedPane<T>(
-  hinted: { tabId?: string; leafId?: string },
-  start: (pane: FailedStartPane) => Promise<T>,
-  keep: (pane: FailedStartPane, error: unknown) => Promise<void>
-): Promise<T> {
-  const { tabId, leafId } = allocateTerminalPaneIdentity(hinted)
-  try {
-    return await start({ tabId, leafId })
-  } catch (error) {
-    await keep({ tabId, leafId }, error).catch((keepError: unknown) => {
-      console.warn('[terminal] could not keep the pane of a failed start:', keepError)
-    })
-    throw error
-  }
-}
-
 export abstract class OrcaRuntimeWithFailedStartPanes extends OrcaRuntimeWithCreateTerminal {
   /** `ref` is the terminal whose title changed or the pane key whose start facts did. */
   protected abstract markPaneLiveTitlesDirty(ref: string): void
@@ -80,9 +62,15 @@ export abstract class OrcaRuntimeWithFailedStartPanes extends OrcaRuntimeWithCre
   /** Whether main's start of a pane resumed its agent, published while it stays bound. */
   protected readonly paneResumeOutcomes = new PaneResumeOutcomes(this.paneFactChanged)
 
+  /** Whether main's Windows Codex restart kept the pane's old account, published while bound. */
+  protected readonly paneCodexRestartKeptOldAccounts = new PaneCodexRestartKeptOldAccounts(
+    this.paneFactChanged
+  )
+
   movePaneLaunchFacts(from: string, to: string, ptyId: string | null): void {
     this.paneLaunchStatuses.move(from, to, ptyId)
     this.paneResumeOutcomes.move(from, to, ptyId)
+    this.paneCodexRestartKeptOldAccounts.move(from, to, ptyId)
   }
 
   /** Starts and live pane moves must agree on whether a terminal is still running. */
@@ -137,7 +125,17 @@ export abstract class OrcaRuntimeWithFailedStartPanes extends OrcaRuntimeWithCre
         runLayoutPaneStarts(
           command,
           effects,
-          (pane) => this.startLayoutCommandPane(command, pane),
+          (pane) =>
+            this.startLayoutCommandPane(command, pane).then((pty) => {
+              if (pty?.codexRestartKeptOldAccount === true) {
+                this.paneCodexRestartKeptOldAccounts.set(
+                  makePaneKey(pane.tabId, pane.leafId),
+                  true,
+                  { ptyId: pty.id }
+                )
+              }
+              return pty
+            }),
           this.paneStartStatuses
         )
     }
@@ -154,7 +152,9 @@ export abstract class OrcaRuntimeWithFailedStartPanes extends OrcaRuntimeWithCre
     return {
       paneStartFact: (paneKey, binding) => this.paneStartStatuses.get(paneKey, binding),
       paneResumeOutcome: (paneKey, binding) => this.paneResumeOutcomes.get(paneKey, binding),
-      paneLaunchStatus: (paneKey, binding) => this.paneLaunchStatuses.get(paneKey, binding)
+      paneLaunchStatus: (paneKey, binding) => this.paneLaunchStatuses.get(paneKey, binding),
+      paneCodexRestartKeptOldAccount: (paneKey, binding) =>
+        this.paneCodexRestartKeptOldAccounts.get(paneKey, binding)
     }
   }
 
@@ -162,6 +162,7 @@ export abstract class OrcaRuntimeWithFailedStartPanes extends OrcaRuntimeWithCre
     paneKey: string,
     start: 'starting' | 'clear' | { failed: unknown }
   ): void {
+    this.paneCodexRestartKeptOldAccounts.clear(paneKey)
     if (start === 'clear') {
       this.paneStartStatuses.clear(paneKey)
       return

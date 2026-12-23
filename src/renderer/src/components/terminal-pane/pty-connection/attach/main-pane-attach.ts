@@ -240,14 +240,16 @@ async function connectMainStartedPane(session: ConnectPanePtySession): Promise<b
     )
     if (accepted && isCurrent()) {
       const replacedPtyId = session.mainRestartReplacedPtyId ?? null
+      const keptOldAccount =
+        typeof result === 'object' &&
+        result !== null &&
+        'codexRestartKeptOldAccount' in result &&
+        result.codexRestartKeptOldAccount === true
       if (replacedPtyId !== null && ptyId) {
         session.mainRestartReplacedPtyId = null
-        void notifyKeptOldAccount(
-          ptyId,
-          replacedPtyId,
-          session.paneStartup,
-          session.transportOptions
-        )
+        if (keptOldAccount) {
+          notifyKeptOldAccount(ptyId, true, session.paneStartup, session.transportOptions)
+        }
       }
       writeStartupCwdFallbackNotice(session, result)
       // The startup this pane captured seeds what its own start would have shown, unless the agent

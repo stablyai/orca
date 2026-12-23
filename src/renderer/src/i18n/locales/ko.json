@@ -28415,6 +28415,7 @@
   "terminal": {
     "codexRestart": {
       "sharedWindowsHistory": "Windows에서 기록을 공유하는 경우 Orca가 Codex를 안전하게 다시 시작할 수 없습니다. ‘다시 시작’을 다시 시도하거나 선택한 계정으로 새 Codex 패널을 여세요.",
+      "tryAgain": "다시 시도",
       "title": "Codex 계정 전환됨",
       "keepOld": "이전 유지",
       "cancel": "취소",

@@ -36,7 +36,15 @@ export abstract class OrcaRuntimeWithStructuredSessionCliWriterHost extends Orca
 
   rememberSavedTerminalLaunchResult(ptyId: string, result: TerminalLaunchResult): void {
     const pty = this.ptysById.get(ptyId)
-    if (pty && result.savedResumeDecision) {
+    if (!pty) {
+      return
+    }
+    if (result.codexRestartKeptOldAccount === true) {
+      pty.codexRestartKeptOldAccount = true
+    } else {
+      delete pty.codexRestartKeptOldAccount
+    }
+    if (result.savedResumeDecision) {
       pty.savedTerminalLaunchResult = {
         incarnationId: pty.incarnationId,
         launchConfig: pty.launchConfig,
@@ -58,6 +66,7 @@ export abstract class OrcaRuntimeWithStructuredSessionCliWriterHost extends Orca
       saved.launchToken === pty.launchToken
         ? saved.result
         : {}),
+      ...(pty.codexRestartKeptOldAccount ? { codexRestartKeptOldAccount: true as const } : {}),
       launchAgent: pty.launchAgent ?? undefined,
       launchToken: pty.launchToken ?? undefined,
       launchConfig: pty.launchConfig ?? undefined

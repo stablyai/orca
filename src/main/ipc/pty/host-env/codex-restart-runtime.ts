@@ -82,7 +82,11 @@ export async function prepareWindowsCodexAccountRestart(args: {
   beforeStop?: () => void
   stop: () => Promise<void>
   hasStopResult: () => boolean
-}): Promise<{ prepared: PreparedCodexResumeHome | null; keptOldAccount?: boolean } | null> {
+}): Promise<{
+  prepared: PreparedCodexResumeHome | null
+  keptOldAccount?: boolean
+  releaseWindowsWriterHold?: () => Promise<void>
+} | null> {
   let stopStarted = false
   const runStop = async () => {
     stopStarted = true
@@ -141,13 +145,22 @@ export async function prepareWindowsCodexAccountRestart(args: {
   }
   try {
     const resolved = prepared ? await prepared.preparation : null
+    const releaseWindowsWriterHold =
+      resolved?.outcome === 'resume' ? resolved.releaseWindowsWriterHold : undefined
     if (!prepared || resolved?.outcome !== 'resume' || !args.hasStopResult()) {
+      if (releaseWindowsWriterHold) {
+        await releaseWindowsWriterHold().catch(() => {})
+      }
       if (stopStarted && args.hasStopResult()) {
         return await fallbackOldSession()
       }
       throw new Error(CODEX_WINDOWS_RESTART_KEPT_RUNNING)
     }
-    return { prepared, ...(resolved.windowsRestartKeptOldAccount && { keptOldAccount: true }) }
+    return {
+      prepared,
+      ...(resolved.windowsRestartKeptOldAccount && { keptOldAccount: true }),
+      ...(releaseWindowsWriterHold ? { releaseWindowsWriterHold } : {})
+    }
   } catch (error) {
     if (stopStarted && args.hasStopResult()) {
       return await fallbackOldSession()

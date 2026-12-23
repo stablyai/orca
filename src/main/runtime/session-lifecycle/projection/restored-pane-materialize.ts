@@ -31,6 +31,7 @@ import { reopenNewerDaemonTerminals } from '../../../daemon/providers/routing/da
 import type { NewerDaemonReopenResult } from '../../../../shared/terminal/daemon/newer-daemon-hold'
 import type { WorkspaceLayoutStream } from '../../terminal/surface/workspace-layout-stream'
 import { makePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
+import { startedPtyResult } from '../../terminal/recovery/started-pty-result'
 
 export abstract class OrcaRuntimeWithRestoredPaneStart extends OrcaRuntimeWithBuildHeadlessMobileSessionBrowserTabs {
   protected abstract resolveAgentLaunchRuntime(
@@ -159,7 +160,7 @@ export abstract class OrcaRuntimeWithRestoredPaneStart extends OrcaRuntimeWithBu
     if (!started.tab.ptyId || !this.ptysById.has(started.tab.ptyId)) {
       throw new Error('terminal_not_started')
     }
-    return { id: started.tab.ptyId, startupCwdFallback: started.startupCwdFallback }
+    return startedPtyResult(started.tab.ptyId, started)
   }
 
   /** Resume slept agents in their own panes and await every start; tabs closed in the meantime start nothing. */

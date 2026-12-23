@@ -73,6 +73,19 @@ function codexRestartOriginalHomePaths(
   return account?.managedHomePath ? [account.managedHomePath] : undefined
 }
 
+type ResumedPreparation = Extract<
+  Awaited<PreparedCodexResumeHome['preparation']>,
+  { outcome: 'resume' }
+>
+
+function resumedPreparationWithoutLockProof(
+  providerSession: AgentProviderSessionMetadata,
+  resolved: ResumedPreparation
+): PreparedCodexResumeHome {
+  const { windowsRestartKeptOldAccount: _notLockProven, ...cleaned } = resolved
+  return { providerSession, preparation: Promise.resolve(cleaned) }
+}
+
 /** Main's layout restart certified the old PTY exit; prepare a locked move or keep its account. */
 export async function prepareWindowsCodexAccountRestartAfterExit(args: {
   restart: WindowsExitedCodexRestart
@@ -81,7 +94,11 @@ export async function prepareWindowsCodexAccountRestartAfterExit(args: {
   launchEnv?: NodeJS.ProcessEnv
   shareHistoryAcrossAccounts: boolean
   prepareCodexResumeHome: (args: PrepareCodexResumeHomeArgs) => PreparedCodexResumeHome | null
-}): Promise<{ prepared: PreparedCodexResumeHome; keptOldAccount?: boolean } | null> {
+}): Promise<{
+  prepared: PreparedCodexResumeHome
+  keptOldAccount?: boolean
+  releaseWindowsWriterHold?: () => Promise<void>
+} | null> {
   if (process.platform !== 'win32' || !args.shareHistoryAcrossAccounts || args.restart.wsl) {
     return null
   }
@@ -113,10 +130,7 @@ export async function prepareWindowsCodexAccountRestartAfterExit(args: {
       throw new Error(CODEX_WINDOWS_RESTART_UNAVAILABLE)
     }
     return {
-      prepared: {
-        providerSession: fallback.providerSession,
-        preparation: Promise.resolve({ ...resolved, windowsRestartKeptOldAccount: true })
-      },
+      prepared: resumedPreparationWithoutLockProof(fallback.providerSession, resolved),
       keptOldAccount: true
     }
   }
@@ -143,9 +157,12 @@ export async function prepareWindowsCodexAccountRestartAfterExit(args: {
     if (!prepared || resolved?.outcome !== 'resume') {
       return await fallbackOldSession()
     }
+    const keptOldAccount = resolved.windowsRestartKeptOldAccount === true
+    const releaseWindowsWriterHold = resolved.releaseWindowsWriterHold
     return {
-      prepared,
-      ...(resolved.windowsRestartKeptOldAccount && { keptOldAccount: true as const })
+      prepared: resumedPreparationWithoutLockProof(prepared.providerSession, resolved),
+      ...(keptOldAccount ? { keptOldAccount: true as const } : {}),
+      ...(releaseWindowsWriterHold ? { releaseWindowsWriterHold } : {})
     }
   } catch {
     return await fallbackOldSession()

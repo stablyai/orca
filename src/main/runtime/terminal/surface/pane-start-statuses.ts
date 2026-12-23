@@ -99,6 +99,9 @@ export class PaneResumeOutcomes extends PaneLiveFacts<PaneResumeOutcome> {}
 /** The working status a window tab's agent launch starts with, set with the terminal it started. */
 export class PaneLaunchStatuses extends PaneLiveFacts<PaneLaunchStatus> {}
 
+/** Whether a main-started Windows Codex restart stayed on the pane's old account, published with its terminal. */
+export class PaneCodexRestartKeptOldAccounts extends PaneLiveFacts<true> {}
+
 /** A pane's resume outcome (layout-owner build), given the pane's current binding (`bindingOf`). */
 export type PaneResumeOutcomeOf = (paneKey: string, binding: string) => PaneResumeOutcome | null
 
@@ -106,6 +109,7 @@ export type PaneResumeOutcomeOf = (paneKey: string, binding: string) => PaneResu
 export type PaneLaidFact = Partial<PaneStartFact> & {
   resumeOutcome?: PaneResumeOutcome
   launchStatus?: PaneLaunchStatus
+  codexRestartKeptOldAccount?: true
 }
 
 /** Where a pane's live start facts come from (layout-owner build). */
@@ -113,6 +117,7 @@ export type PaneFactSources = {
   paneStartFact?: PaneStartFactOf
   paneResumeOutcome?: PaneResumeOutcomeOf
   paneLaunchStatus?: (paneKey: string, binding: string) => PaneLaunchStatus | null
+  paneCodexRestartKeptOldAccount?: (paneKey: string, binding: string) => true | null
 }
 
 /** Each pane's start status and resume outcome, in tab and pane order; null for a pane with neither. */
@@ -121,10 +126,11 @@ export function paneStartFactsOf(
   {
     paneStartFact: statusOf,
     paneResumeOutcome: outcomeOf,
-    paneLaunchStatus: launchStatusOf
+    paneLaunchStatus: launchStatusOf,
+    paneCodexRestartKeptOldAccount: keptOldOf
   }: PaneFactSources
 ): (PaneLaidFact | null)[] {
-  if (!statusOf && !outcomeOf && !launchStatusOf) {
+  if (!statusOf && !outcomeOf && !launchStatusOf && !keptOldOf) {
     return []
   }
   return layout.tabs.flatMap((tab) =>
@@ -134,11 +140,13 @@ export function paneStartFactsOf(
       const start = statusOf?.(paneKey, binding) ?? null
       const resumeOutcome = outcomeOf?.(paneKey, binding) ?? null
       const launchStatus = launchStatusOf?.(paneKey, binding) ?? null
-      return resumeOutcome || launchStatus
+      const codexRestartKeptOldAccount = keptOldOf?.(paneKey, binding) ?? null
+      return resumeOutcome || launchStatus || codexRestartKeptOldAccount
         ? {
             ...start,
             ...(resumeOutcome ? { resumeOutcome } : {}),
-            ...(launchStatus ? { launchStatus } : {})
+            ...(launchStatus ? { launchStatus } : {}),
+            ...(codexRestartKeptOldAccount ? { codexRestartKeptOldAccount: true as const } : {})
           }
         : start
     })
@@ -171,7 +179,10 @@ export function withPaneStartFacts(
                       ...(fact.reason ? { statusReason: fact.reason } : {}),
                       ...(fact.exitCode !== undefined ? { exitCode: fact.exitCode } : {}),
                       ...(fact.resumeOutcome ? { resumeOutcome: fact.resumeOutcome } : {}),
-                      ...(fact.launchStatus ? { launchStatus: fact.launchStatus } : {})
+                      ...(fact.launchStatus ? { launchStatus: fact.launchStatus } : {}),
+                      ...(fact.codexRestartKeptOldAccount
+                        ? { codexRestartKeptOldAccount: true as const }
+                        : {})
                     }
                   : pane
               })

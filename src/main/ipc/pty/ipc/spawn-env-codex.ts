@@ -37,6 +37,13 @@ export async function assemblePtyIpcSpawnCodexEnv(ctx: PtyIpcSpawnState): Promis
     mark: (phase) => ctx.spawnTiming.mark(phase)
   })
   ctx.codexResumeLaunch = hostEnv.codexResumeLaunch
+  if (hostEnv.codexResumeLaunch.codexResumeHome?.windowsRestartKeptOldAccount === true) {
+    ctx.codexRestartKeptOldAccount = true
+  }
+  if (hostEnv.codexResumeLaunch.codexResumeHome?.releaseWindowsWriterHold) {
+    ctx.releaseWindowsWriterHold =
+      hostEnv.codexResumeLaunch.codexResumeHome.releaseWindowsWriterHold
+  }
   if (hostEnv.codexResumeLaunch.droppedResumeArgv && ctx.effectiveLaunchConfig) {
     ctx.effectiveLaunchConfig = {
       ...ctx.effectiveLaunchConfig,

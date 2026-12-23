@@ -126,6 +126,7 @@ function ipcSpawnResponse(ctx: PtyIpcSpawnState) {
     : undefined
   return {
     ...provenSpawnResponse(providerResult, ctx.provedSnapshotSeq),
+    ...(ctx.codexRestartKeptOldAccount ? { codexRestartKeptOldAccount: true as const } : {}),
     ...(effectiveShellOverride ? { effectiveShellOverride } : {}),
     ...(!ctx.result.isReattach && !resumeSpawnRefusal(ctx.resumeAdmission)
       ? {

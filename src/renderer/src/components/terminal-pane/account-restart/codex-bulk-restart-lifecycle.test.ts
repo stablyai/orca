@@ -464,36 +464,24 @@ describe('codex bulk restart lifecycle, consent binding, and retargeting invaria
     expect(useAppStore.getState().codexRestartNoticeByPtyId['pty-1']?.nextAccountId).toBe('acct-b')
   })
 
-  it('restores laneKey on confirmed Windows refusal while leaving successful replacements untouched (D2-5)', async () => {
+  it('shows a retry toast only for an actual Windows Codex kept-old replacement', () => {
     vi.spyOn(rendererPlatform, 'getRendererAppPlatform').mockReturnValue('win32')
-    vi.spyOn(toast, 'error').mockImplementation(() => 'err-toast')
+    const toastError = vi.spyOn(toast, 'error').mockImplementation(() => 'err-toast')
+    useAppStore.setState({ codexRestartNoticeByPtyId: {}, pendingPaneAccountRestarts: {} })
 
-    const listStalePanes = vi.fn<
-      () => Promise<
-        { ptyId: string; launchAccountId: string | null; activeAccountId: string | null }[]
-      >
-    >(async () => [])
-    const listRecordedPaneLanes = vi.fn(async () => ({ 'pty-1': 'host' }))
-    const list = vi.fn(async () => ({ accounts: [] }))
+    expect(notifyWindowsCodexRestartKeptOldAccount('pty-1', 'codex', false)).toBe(false)
+    expect(toastError).not.toHaveBeenCalled()
 
-    vi.stubGlobal('window', {
-      api: {
-        codexAccounts: { listStalePanes, listRecordedPaneLanes, list }
-      }
-    })
-
-    useAppStore.setState({ codexRestartNoticeByPtyId: {} })
-    await expect(
-      notifyWindowsCodexRestartKeptOldAccount('pty-1', 'codex', 'pty-old')
-    ).resolves.toBe(false)
+    expect(notifyWindowsCodexRestartKeptOldAccount('pty-1', 'codex', true)).toBe(true)
     expect(useAppStore.getState().codexRestartNoticeByPtyId['pty-1']).toBeUndefined()
-
-    listStalePanes.mockResolvedValueOnce([
-      { ptyId: 'pty-1', launchAccountId: 'acct-a', activeAccountId: 'acct-b' }
-    ])
-    await expect(
-      notifyWindowsCodexRestartKeptOldAccount('pty-1', 'codex', 'pty-old')
-    ).resolves.toBe(true)
-    expect(useAppStore.getState().codexRestartNoticeByPtyId['pty-1']?.laneKey).toBe('host')
+    expect(toastError).toHaveBeenCalledTimes(1)
+    const options = toastError.mock.calls[0]?.[1] as
+      | { id?: string; action?: { label?: string; onClick?: () => void } }
+      | undefined
+    expect(options?.id).toBe('codex-restart-shared-windows-history')
+    expect(options?.action?.label).toBe('Try again')
+    options?.action?.onClick?.()
+    expect(useAppStore.getState().pendingPaneAccountRestarts['pty-1']).toBe('codex')
+    expect(useAppStore.getState().codexRestartNoticeByPtyId['pty-1']).toBeUndefined()
   })
 })

@@ -144,6 +144,8 @@ export type RuntimePtyWorktreeRecord = RuntimeTerminalTailState & {
     launchToken: string | null
     result: TerminalLaunchResult
   }
+  /** The last spawn kept its old Windows Codex account; cleared when a new launch commits. */
+  codexRestartKeptOldAccount?: true
   /** Terminals on its host as its own spawn left them; absent for reattaches, older and remote hosts. */
   spawnHostTerminalUsage?: HostTerminalUsage
   /** The ORCA_PANE_KEY the execution host reports this PTY's env exported; absent when unreported. */

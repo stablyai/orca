@@ -43,6 +43,7 @@ function samePaneLaidFact(left: PaneLaidFact | null, right: PaneLaidFact | null)
     left.reason === right.reason &&
     left.exitCode === right.exitCode &&
     left.resumeOutcome === right.resumeOutcome &&
+    left.codexRestartKeptOldAccount === right.codexRestartKeptOldAccount &&
     sameLaunch
   )
 }

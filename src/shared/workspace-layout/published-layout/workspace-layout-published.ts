@@ -52,6 +52,8 @@ export type PublishedPane = {
   resumeOutcome?: PaneResumeOutcome
   /** Unsaved: the "working" status the agent main launched in a window tab starts with, while that terminal stays bound. */
   launchStatus?: PaneLaunchStatus
+  /** Unsaved: the Windows Codex restart stayed on the pane's old account; removed when the terminal changes. */
+  codexRestartKeptOldAccount?: true
 }
 
 /** The agent and prompt a launch shows as working until the agent reports its own status. */

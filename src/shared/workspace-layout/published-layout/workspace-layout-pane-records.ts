@@ -15,7 +15,8 @@ export function extractPublishedPaneBinding(pane: PublishedPane): PublishedPaneB
     statusReason,
     exitCode,
     resumeOutcome,
-    launchStatus
+    launchStatus,
+    codexRestartKeptOldAccount
   } = pane
   if (
     ptyId === undefined &&
@@ -25,7 +26,8 @@ export function extractPublishedPaneBinding(pane: PublishedPane): PublishedPaneB
     statusReason === undefined &&
     exitCode === undefined &&
     resumeOutcome === undefined &&
-    launchStatus === undefined
+    launchStatus === undefined &&
+    codexRestartKeptOldAccount === undefined
   ) {
     return null
   }
@@ -38,7 +40,8 @@ export function extractPublishedPaneBinding(pane: PublishedPane): PublishedPaneB
     ...(statusReason !== undefined ? { statusReason } : {}),
     ...(exitCode !== undefined ? { exitCode } : {}),
     ...(resumeOutcome !== undefined ? { resumeOutcome } : {}),
-    ...(launchStatus !== undefined ? { launchStatus } : {})
+    ...(launchStatus !== undefined ? { launchStatus } : {}),
+    ...(codexRestartKeptOldAccount !== undefined ? { codexRestartKeptOldAccount } : {})
   }
 }
 
@@ -61,6 +64,7 @@ export function extractPublishedPaneTree(tab: PublishedTab): PublishedPaneTree |
         exitCode: _exitCode,
         resumeOutcome: _resumeOutcome,
         launchStatus: _launchStatus,
+        codexRestartKeptOldAccount: _codexRestartKeptOldAccount,
         ...pane
       }) => pane
     )

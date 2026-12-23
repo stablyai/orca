@@ -28548,6 +28548,7 @@
   "terminal": {
     "codexRestart": {
       "sharedWindowsHistory": "Orca no puede reiniciar Codex de forma segura con el historial compartido en Windows. Vuelve a elegir «Reiniciar» o abre un nuevo panel de Codex con la cuenta seleccionada.",
+      "tryAgain": "Volver a intentarlo",
       "title": "Cuenta de Codex cambiada",
       "keepOld": "Mantener anterior",
       "cancel": "Cancelar",

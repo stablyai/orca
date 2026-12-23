@@ -244,8 +244,8 @@ async function executeDetachedCodexPaneRestart(
   // Clear both notice IDs because rebinding migrates the old notice onto the replacement PTY.
   store.clearCodexRestartNotice(spawned.id)
   store.clearCodexRestartNotice(ptyId)
-  if (agent === 'codex') {
-    void notifyWindowsCodexRestartKeptOldAccount(spawned.id)
+  if (agent === 'codex' && spawned.codexRestartKeptOldAccount === true) {
+    notifyWindowsCodexRestartKeptOldAccount(spawned.id, 'codex', true)
   }
   releaseReplacedCodexPanePty(ptyId)
 }

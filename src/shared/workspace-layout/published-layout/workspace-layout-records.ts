@@ -79,6 +79,7 @@ export function splitPublishedLayout(layout: PublishedWorkspaceLayout): Publishe
           exitCode: _exitCode,
           resumeOutcome: _resumeOutcome,
           launchStatus: _launchStatus,
+          codexRestartKeptOldAccount: _codexRestartKeptOldAccount,
           ...pane
         } = fullPane
         return pane

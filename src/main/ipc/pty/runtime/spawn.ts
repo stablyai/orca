@@ -27,103 +27,110 @@ export async function spawnPtyFromRuntimeController(
 ) {
   const args = { ...request, sessionId: normalizePtySpawnSessionId(request.sessionId) }
   const ctx = createRuntimePtySpawnState(deps, args)
-  let launchSessionOptions = args.appliedSessionOptions
-  let pluginHookApplied = false
-  let codexAccountRestart: RuntimeCodexRestartEntry | undefined
-  const outcome = await runPtySpawn({
-    state: ctx,
-    prepare: async () => {
-      if (!pluginHookApplied) {
-        pluginHookApplied = true
-        const planned = ctx.args.command
-        ctx.args = await applyAgentLaunchPluginHook(ctx.args, deps.runtime)
-        if (!ctx.args.connectionId && ctx.args.launchAgent === 'codex') {
-          codexAccountRestart = takeRuntimeCodexAccountRestart(
-            ptySpawnPaneFromIds(ctx.args)?.paneKey
-          )
-        }
-        // A plugin's own command may not apply the planned options.
-        if (ctx.args.command !== planned) {
-          launchSessionOptions = undefined
-        }
-      }
-      await prepareRuntimePtySpawn(ctx, codexAccountRestart)
-      await buildRuntimePtySpawnOptions(ctx)
-    },
-    facts: () => ({
-      sessionId: ctx.sessionId,
-      savedResumePaneKey: ctx.spawnIdentityPaneKey,
-      launchConfig: ctx.args.launchConfig,
-      launchSessionOptions,
-      suppressRefusedLaunch: () => {
-        ctx.launchCommand = undefined
-        launchSessionOptions = undefined
-        ctx.env = ctx.spawnOptions.env
-        ctx.antigravityLaunchAccountId = undefined
-        ctx.antigravityLaunchSelectionRevision = undefined
-      },
-      paneKey: ctx.spawnIdentityPaneKey,
-      preAllocatedHandle: args.preAllocatedHandle,
-      replacedPaneOwner: ctx.replacedPaneOwner,
-      beforeProviderSpawn: () => {
-        if (args.assertManualResume) {
-          if (
-            !ctx.args.resumeProviderSession ||
-            ctx.codexResumeArgvDropped ||
-            ctx.agentResumeUnavailable ||
-            !ctx.launchCommand
-          ) {
-            throw new Error('pane_restart_resume_unavailable')
+  try {
+    let launchSessionOptions = args.appliedSessionOptions
+    let pluginHookApplied = false
+    let codexAccountRestart: RuntimeCodexRestartEntry | undefined
+    const outcome = await runPtySpawn({
+      state: ctx,
+      prepare: async () => {
+        if (!pluginHookApplied) {
+          pluginHookApplied = true
+          const planned = ctx.args.command
+          ctx.args = await applyAgentLaunchPluginHook(ctx.args, deps.runtime)
+          if (!ctx.args.connectionId && ctx.args.launchAgent === 'codex') {
+            codexAccountRestart = takeRuntimeCodexAccountRestart(
+              ptySpawnPaneFromIds(ctx.args)?.paneKey
+            )
           }
-          args.assertManualResume()
+          // A plugin's own command may not apply the planned options.
+          if (ctx.args.command !== planned) {
+            launchSessionOptions = undefined
+          }
         }
-        args.onBeforeProviderSpawn?.()
-        markRuntimeSpawnHiddenBeforeSpawn(ctx)
+        await prepareRuntimePtySpawn(ctx, codexAccountRestart)
+        await buildRuntimePtySpawnOptions(ctx)
       },
-      reportPtySpawnCommitted: () => ctx.reportPtySpawnCommitted()
-    }),
-    commit: () => {
-      if (!ctx.result.isReattach) {
-        Object.assign(ctx.result, {
-          ...(ctx.agentResumeUnavailable ? { agentResumeUnavailable: true as const } : {}),
-          ...(ctx.antigravityAccountNotice
-            ? { antigravityAccountNotice: ctx.antigravityAccountNotice }
-            : {}),
-          launchConfig: ctx.args.launchConfig,
-          launchAgent: ctx.args.launchAgent,
-          launchToken: ctx.args.launchToken,
-          resumeProviderSession: ctx.codexResumeArgvDropped
-            ? undefined
-            : ctx.args.resumeProviderSession
-        })
-      }
-      return commitRuntimePtySpawn(ctx)
-    },
-    onCommitted: () => commitRuntimeSpawnHiddenDelivery(ctx),
-    releaseHiddenMark: () => releaseRuntimeSpawnPreSpawnHiddenMark(ctx),
-    // A restart's dead binding stays until the fresh bind swaps it, so the pane is never shown unbound.
-    adoption: () => ({
-      completed: args.adoptedStablePane,
-      keepAbsentBinding: keepsAbsentBindingForSwap(ctx)
+      facts: () => ({
+        sessionId: ctx.sessionId,
+        savedResumePaneKey: ctx.spawnIdentityPaneKey,
+        launchConfig: ctx.args.launchConfig,
+        launchSessionOptions,
+        suppressRefusedLaunch: () => {
+          ctx.launchCommand = undefined
+          launchSessionOptions = undefined
+          ctx.env = ctx.spawnOptions.env
+          ctx.antigravityLaunchAccountId = undefined
+          ctx.antigravityLaunchSelectionRevision = undefined
+        },
+        paneKey: ctx.spawnIdentityPaneKey,
+        preAllocatedHandle: args.preAllocatedHandle,
+        replacedPaneOwner: ctx.replacedPaneOwner,
+        beforeProviderSpawn: () => {
+          if (args.assertManualResume) {
+            if (
+              !ctx.args.resumeProviderSession ||
+              ctx.codexResumeArgvDropped ||
+              ctx.agentResumeUnavailable ||
+              !ctx.launchCommand
+            ) {
+              throw new Error('pane_restart_resume_unavailable')
+            }
+            args.assertManualResume()
+          }
+          args.onBeforeProviderSpawn?.()
+          markRuntimeSpawnHiddenBeforeSpawn(ctx)
+        },
+        reportPtySpawnCommitted: () => ctx.reportPtySpawnCommitted()
+      }),
+      commit: () => {
+        if (!ctx.result.isReattach) {
+          Object.assign(ctx.result, {
+            ...(ctx.agentResumeUnavailable ? { agentResumeUnavailable: true as const } : {}),
+            ...(ctx.antigravityAccountNotice
+              ? { antigravityAccountNotice: ctx.antigravityAccountNotice }
+              : {}),
+            ...(ctx.codexRestartKeptOldAccount
+              ? { codexRestartKeptOldAccount: true as const }
+              : {}),
+            launchConfig: ctx.args.launchConfig,
+            launchAgent: ctx.args.launchAgent,
+            launchToken: ctx.args.launchToken,
+            resumeProviderSession: ctx.codexResumeArgvDropped
+              ? undefined
+              : ctx.args.resumeProviderSession
+          })
+        }
+        return commitRuntimePtySpawn(ctx)
+      },
+      onCommitted: () => commitRuntimeSpawnHiddenDelivery(ctx),
+      releaseHiddenMark: () => releaseRuntimeSpawnPreSpawnHiddenMark(ctx),
+      // A restart's dead binding stays until the fresh bind swaps it, so the pane is never shown unbound.
+      adoption: () => ({
+        completed: args.adoptedStablePane,
+        keepAbsentBinding: keepsAbsentBindingForSwap(ctx)
+      })
     })
-  })
-  const result = requireAcceptedSpawn(outcome)
-  if (takeRuntimeWindowsFallbackSpawn(ctx) && result.id) {
-    rememberWindowsFallbackLockProvenPty(result.id)
-  }
-  let stablePaneOwner = result.stablePaneOwner
-  if (outcome.owner && args.worktreeId) {
-    const handle = stablePaneOwner?.handle ?? outcome.owner.handle ?? args.preAllocatedHandle
-    if (!handle) {
-      throw new Error('terminal_pane_owner_unknown')
+    const result = requireAcceptedSpawn(outcome)
+    if (takeRuntimeWindowsFallbackSpawn(ctx) && result.id) {
+      rememberWindowsFallbackLockProvenPty(result.id)
     }
-    stablePaneOwner = { handle, tabId: outcome.owner.tabId, leafId: outcome.owner.leafId }
-  }
-  return {
-    ...result,
-    wslDistro: result.wslDistro ?? undefined,
-    ...(stablePaneOwner ? { stablePaneOwner } : {}),
-    ...(result.agentSessionEnsure ? { agentSessionEnsure: result.agentSessionEnsure } : {}),
-    ...(result.startupCwdFallback ? { startupCwdFallback: result.startupCwdFallback } : {})
+    let stablePaneOwner = result.stablePaneOwner
+    if (outcome.owner && args.worktreeId) {
+      const handle = stablePaneOwner?.handle ?? outcome.owner.handle ?? args.preAllocatedHandle
+      if (!handle) {
+        throw new Error('terminal_pane_owner_unknown')
+      }
+      stablePaneOwner = { handle, tabId: outcome.owner.tabId, leafId: outcome.owner.leafId }
+    }
+    return {
+      ...result,
+      wslDistro: result.wslDistro ?? undefined,
+      ...(stablePaneOwner ? { stablePaneOwner } : {}),
+      ...(result.agentSessionEnsure ? { agentSessionEnsure: result.agentSessionEnsure } : {}),
+      ...(result.startupCwdFallback ? { startupCwdFallback: result.startupCwdFallback } : {})
+    }
+  } finally {
+    await ctx.releaseWindowsWriterHold?.().catch(() => {})
   }
 }

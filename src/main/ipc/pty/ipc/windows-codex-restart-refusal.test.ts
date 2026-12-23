@@ -9,6 +9,8 @@ import { getDefaultSettings } from '../../../../shared/orca-profiles/constants'
 import { getLocalPtyProvider } from '../provider/registry'
 import { DaemonPtyInventoryObservation } from '../../../daemon/providers/adapter/daemon-pty-inventory-observation'
 import { createCodexSessionResumeLaunchPreparation } from '../../../codex/history/resume/codex-session-resume-launch-preparation'
+import { prepareWindowsCodexAccountRestartAfterExit } from '../host-env/windows-codex-restart-after-exit'
+import { prepareCodexResumeHome } from '../host-env/codex-resume'
 import {
   CODEX_WINDOWS_RESTART_KEPT_RUNNING,
   CODEX_WINDOWS_RESTART_UNAVAILABLE
@@ -77,6 +79,10 @@ it('restarts the old session in its original home when the post-stop lock wait f
     .spyOn(writerLocks, 'startCodexThreadLockProbe')
     .mockResolvedValueOnce({ answer: 'held' })
     .mockResolvedValueOnce(null)
+  const releaseHold = vi.fn(async () => {})
+  const holdLock = vi
+    .spyOn(writerLocks, 'holdThreadLockFolders')
+    .mockResolvedValue({ stillHeld: () => true, release: releaseHold })
   let stops = 0
   try {
     const sharedSessions = join(dataDir, 'shared-sessions')
@@ -138,6 +144,13 @@ it('restarts the old session in its original home when the post-stop lock wait f
     expect(
       retried?.outcome === 'resume' ? retried.windowsRestartKeptOldAccount : undefined
     ).toBeUndefined()
+    expect(retried?.outcome === 'resume' ? retried.releaseWindowsWriterHold : undefined).toBeTypeOf(
+      'function'
+    )
+    if (retried?.outcome === 'resume') {
+      await retried.releaseWindowsWriterHold?.()
+    }
+    expect(releaseHold).toHaveBeenCalledTimes(1)
     expect(stops).toBe(2)
     // Blocked probe on retry still refuses before stopping; non-fallback pane still refuses 'idle'.
     probe.mockResolvedValueOnce(null)
@@ -206,6 +219,55 @@ it('restarts the old session in its original home when the post-stop lock wait f
     })
   } finally {
     probe.mockRestore()
+    holdLock.mockRestore()
+    vi.unstubAllEnvs()
+    await rm(dataDir, { recursive: true, force: true })
+  }
+})
+
+it('does not grant an after-exit old-account resume the lock-proven retry exception', async () => {
+  const dataDir = await mkdtemp(join(tmpdir(), 'orca-codex-after-exit-proof-'))
+  vi.stubEnv('ORCA_USER_DATA_PATH', dataDir)
+  vi.stubEnv('HOME', dataDir)
+  vi.stubEnv('USERPROFILE', dataDir)
+  const realPlatform = process.platform
+  try {
+    const home = join(dataDir, 'codex')
+    const day = join(home, 'sessions', '2026', '12', '04')
+    const id = '00000000-0000-4000-8000-000000000786'
+    const transcriptPath = join(day, `rollout-2026-12-04T00-00-00-${id}.jsonl`)
+    await mkdir(day, { recursive: true })
+    await writeFile(transcriptPath, '{}\n')
+    const { prepareCodexSessionResumeForLaunch } = createCodexSessionResumeLaunchPreparation({
+      getSettings: () => getDefaultSettings(dataDir),
+      getRuntimeHome: () => ({
+        getHostCodexHomePathsForSessionDiscovery: () => [home],
+        getRetainedHostCodexHookHomePaths: () => [home],
+        isHostSystemDefaultRealHomeSelected: () => false,
+        prepareAccountHistoryForPinnedHome: async () => {},
+        resolveSelectedHostAccountCodexHomePathForResume: () => home
+      })
+    })
+    Object.defineProperty(process, 'platform', { configurable: true, value: 'win32' })
+    const result = await prepareWindowsCodexAccountRestartAfterExit({
+      restart: { replacesPtyId: 'pty-old', wsl: false, originalHomePaths: [home] },
+      resumeProviderSession: { key: 'session_id', id, transcriptPath },
+      command: undefined,
+      shareHistoryAcrossAccounts: true,
+      prepareCodexResumeHome: (args) =>
+        prepareCodexResumeHome(prepareCodexSessionResumeForLaunch, args)
+    })
+    expect(result?.keptOldAccount).toBe(true)
+    const resolved = await result?.prepared.preparation
+    expect(resolved).toMatchObject({ outcome: 'resume', codexHomePath: home })
+    expect(
+      resolved?.outcome === 'resume' ? resolved.windowsRestartKeptOldAccount : undefined
+    ).toBeUndefined()
+    expect(
+      resolved?.outcome === 'resume' ? resolved.releaseWindowsWriterHold : undefined
+    ).toBeUndefined()
+  } finally {
+    Object.defineProperty(process, 'platform', { configurable: true, value: realPlatform })
     vi.unstubAllEnvs()
     await rm(dataDir, { recursive: true, force: true })
   }
