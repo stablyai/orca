@@ -133,16 +133,19 @@ export function captureRemovalCheckout(
     worktreeBeforeRemoval?.instanceId ?? worktreeBeforeRemoval?.identity?.instanceId
   // A new checkout can take this host and path during any teardown wait.
   let replaced = false
-  const checkoutReplaced = () => {
-    if (replaced || !instanceId) {
-      return replaced
+  const replacement = () => {
+    if (!instanceId) {
+      return undefined
     }
     const row = currentRow()
     const current = row?.instanceId ?? row?.identity?.instanceId
-    replaced = Boolean(current && current !== instanceId)
+    return current && current !== instanceId ? row : undefined
+  }
+  const checkoutReplaced = () => {
+    replaced ||= Boolean(replacement())
     return replaced
   }
-  return { worktreeBeforeRemoval, checkoutReplaced }
+  return { worktreeBeforeRemoval, checkoutReplaced, replacement }
 }
 
 // The old VM still needs cleanup when a new pairing owns the same workspace ID.

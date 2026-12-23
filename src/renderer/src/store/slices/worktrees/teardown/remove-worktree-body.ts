@@ -85,11 +85,11 @@ export function createCompleteWorktreeRemoval(
     )
 
     const completionHostId = requiredExecutionHostId ?? hostId ?? null
-    const { worktreeBeforeRemoval, checkoutReplaced: instanceChanged } = captureRemovalCheckout(
-      get,
-      worktreeId,
-      completionHostId
-    )
+    const {
+      worktreeBeforeRemoval,
+      checkoutReplaced: instanceChanged,
+      replacement
+    } = captureRemovalCheckout(get, worktreeId, completionHostId)
     let beforeRemoval = captureWorktreeStateBeforeRemoval(get(), worktreeId, hostId)
     // Why: forget-local clears Orca's records via local IPC regardless of host — the remote is gone or unreachable.
     const target = runtimeTargetForOwnerEnvironment(removalRoute?.runtimeEnvironmentId ?? null)
@@ -177,7 +177,24 @@ export function createCompleteWorktreeRemoval(
         removalResult,
         worktreeBeforeRemoval,
         target: original?.branchTarget() ?? target,
-        canDelete: () => !kept && samePairing() && !checkoutReplaced(),
+        canDelete: () => {
+          if (!samePairing() || removalResult?.replacementCheckoutAtPath) {
+            return false
+          }
+          if (!checkoutReplaced()) {
+            return true
+          }
+          // A paired host checks both the retained head and all worktrees before deleting a ref.
+          const branch = replacement()?.branch
+          const saved = removalResult?.preservedBranch
+          return Boolean(
+            original &&
+            removalResult?.preservedBranchRefOnly === true &&
+            saved?.head &&
+            branch?.startsWith('refs/heads/') &&
+            branch !== `refs/heads/${saved.branchName}`
+          )
+        },
         suppressPreservedBranchToast: options?.suppressPreservedBranchToast === true
       })
       archiveHook.warn(removalResult)

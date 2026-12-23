@@ -119,8 +119,11 @@ export function hasCommittedPtyShutdownSettlement(ptyId: string): boolean {
   return committedPendingSettlements.has(ptyId)
 }
 
-// A completed sleep owns its wake hints. Only a partial stop or rollback still needs retirement.
-export function clearCommittedPtyShutdownSettlements(ids: readonly string[], retire = false): void {
+// A completed sleep owns its wake hints. Other stops retire any shared bindings.
+export function clearCommittedPtyShutdownSettlements(
+  ids: readonly string[],
+  retire: boolean
+): void {
   const releases = new Map<ReleaseStoppedPtys, Set<string>>()
   for (const ptyId of ids) {
     const release = committedPendingSettlements.get(ptyId)
