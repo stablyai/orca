@@ -33,6 +33,9 @@ export const browserViewParamsSchema = z.discriminatedUnion('action', [
     action: z.literal('show'),
     id: browserViewIdSchema,
     worktreeId: z.string().min(1),
+    // The shell keeps the tab's page under this, so a tab switch reopens it without telling the served page.
+    tabId: z.string().min(1).max(256).optional(),
+    // The host's address for the tab.
     url: z.string().max(8192),
     viewMode: browserViewModeSchema,
     frame: browserViewFrameSchema,

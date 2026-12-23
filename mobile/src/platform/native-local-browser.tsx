@@ -29,6 +29,12 @@ import {
 } from '../storage/preferences'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import { useHostClient } from '../transport/connection/host-client-hooks'
+import {
+  CONTINUES_ON_HOST,
+  keepPlacedTabUrl,
+  placedTabUrl,
+  type PlacedTab
+} from './placed-tab-page'
 
 type Tab = {
   worktreeId: string
@@ -37,13 +43,14 @@ type Tab = {
   network: MobileLocalBrowserNetwork
 }
 
-type Placed = Tab & {
-  id: string
-  frame: BridgeBrowserViewFrame
-  // Bumped when full screen hands a page back, so the placed view reopens it.
-  generation: number
-  end: (ending: BridgeBrowserViewEnding, left?: Pick<Tab, 'viewMode' | 'url'>) => void
-}
+type Placed = Tab &
+  PlacedTab & {
+    id: string
+    frame: BridgeBrowserViewFrame
+    // Bumped when full screen hands a page back, so the placed view reopens it.
+    generation: number
+    end: (ending: BridgeBrowserViewEnding, left?: Pick<Tab, 'viewMode' | 'url'>) => void
+  }
 
 // The id is new for each opening, so a request that replaces an open full screen gets a view of its own.
 type FullScreen = Tab & { id: number; fromPlaced: boolean }
@@ -78,6 +85,7 @@ export function useNativeLocalBrowser(
   const styles = useThemedStyles(stylesSheet)
   const { client } = useHostClient(hostId)
   const [fullScreen, setFullScreen] = useState<FullScreen | null>(null)
+  // Bumped by every request, so one still reading the setting gives way to a newer one.
   const lastFullScreenId = useRef(0)
   const openFullScreen = useCallback((tab: Omit<FullScreen, 'id'>) => {
     lastFullScreenId.current += 1
@@ -105,13 +113,17 @@ export function useNativeLocalBrowser(
   }, [])
   const endPlaced = useCallback(
     (ending: BridgeBrowserViewEnding) => {
-      placedRef.current?.end(ending, live.current ?? undefined)
+      const current = placedRef.current
+      if (current && live.current) {
+        keepPlacedTabUrl(hostId, current, ending, live.current.url)
+      }
+      current?.end(ending, live.current ?? undefined)
       live.current = null
       place(null)
       // Full screen opened from the placed view belongs to it, so it goes with it.
       setFullScreen((open) => (open?.fromPlaced ? null : open))
     },
-    [place]
+    [hostId, place]
   )
 
   // A new page document starts with nothing drawn over it. A reload within one session reports itself; a new session
@@ -149,8 +161,13 @@ export function useNativeLocalBrowser(
       const parsed = browserLocalParamsSchema.parse(params)
       requireLocal()
       const generation = documentGeneration.current
+      const request = ++lastFullScreenId.current
       const network = parsed.network ?? settingNetwork(await loadBrowserDrawing())
-      if (generation !== documentGeneration.current || !screenFocused.current) {
+      if (
+        generation !== documentGeneration.current ||
+        request !== lastFullScreenId.current ||
+        !screenFocused.current
+      ) {
         return {}
       }
       openFullScreen({
@@ -182,7 +199,12 @@ export function useNativeLocalBrowser(
         if (current?.id === parsed.id && tab && isBlankBrowserUrl(tab.url)) {
           const next = { ...tab, url: parsed.url }
           live.current = next
-          place({ ...current, ...next, generation: current.generation + 1 })
+          place({
+            ...current,
+            ...next,
+            hostUrl: parsed.url,
+            generation: current.generation + 1
+          })
           setFullScreen((open) => (open?.fromPlaced ? { ...open, url: parsed.url } : open))
         }
         if (current?.id !== parsed.id && wanted.current === parsed.id) {
@@ -213,9 +235,11 @@ export function useNativeLocalBrowser(
       }
       endPlaced('replaced')
       return new Promise<BridgeBrowserViewResult>((resolve) => {
+        const hostUrl = startingUrl.current ?? parsed.url
+        const { worktreeId, tabId } = parsed
         const tab = {
-          worktreeId: parsed.worktreeId,
-          url: startingUrl.current ?? parsed.url,
+          worktreeId,
+          url: placedTabUrl(hostId, { worktreeId, tabId, hostUrl }),
           viewMode: parsed.viewMode,
           network: parsed.network ?? settingNetwork(drawing)
         }
@@ -223,6 +247,8 @@ export function useNativeLocalBrowser(
         place({
           ...tab,
           id: parsed.id,
+          tabId,
+          hostUrl,
           frame: startingFrame.current ?? parsed.frame,
           generation: 0,
           end: (ended, left) =>
@@ -237,7 +263,7 @@ export function useNativeLocalBrowser(
         }
       })
     },
-    [endPlaced, openFullScreen, place, requireLocal]
+    [endPlaced, hostId, openFullScreen, place, requireLocal]
   )
 
   const onPageLayout = useCallback((event: LayoutChangeEvent) => {
@@ -402,14 +428,6 @@ export function useNativeLocalBrowser(
   )
   return { serve, serveView, onPageLayout, onDocumentStarted, route, withLayout, overlay }
 }
-
-// The page learns the address only when the tab goes on in the host's browser. A view that was hidden or replaced may
-// be on another site, whose address the page has no use for.
-const CONTINUES_ON_HOST: ReadonlySet<BridgeBrowserViewEnding> = new Set([
-  'streamed',
-  'streamedFullScreen',
-  'failed'
-])
 
 const TUNNEL_HELD_BY_FULL_SCREEN: MobileBrowserLocalTunnel = { status: 'starting' }
 

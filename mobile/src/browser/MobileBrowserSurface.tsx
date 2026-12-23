@@ -198,6 +198,7 @@ export function MobileBrowserSurface({ hostId, ...paneProps }: Props): React.JSX
         <MobileBrowserPlacedLocal
           key={resume.generation}
           placed={placed}
+          tabId={tab.id}
           worktreeId={worktreeId}
           url={resume.url}
           viewMode={viewMode()}

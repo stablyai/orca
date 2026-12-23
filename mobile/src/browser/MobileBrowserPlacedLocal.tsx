@@ -13,6 +13,7 @@ import { useThemedStyles } from '../theme/themed-styles'
 type Props = {
   placed: NonNullable<ShellLocalBrowser['placed']>
   worktreeId: string
+  tabId: string
   url: string
   viewMode: MobileBrowserViewMode
   // Absent: the browser settings pick the network.
@@ -60,6 +61,7 @@ function sameFrame(a: BridgeBrowserViewFrame, b: BridgeBrowserViewFrame): boolea
 export function MobileBrowserPlacedLocal({
   placed,
   worktreeId,
+  tabId,
   url,
   viewMode,
   network,
@@ -90,7 +92,7 @@ export function MobileBrowserPlacedLocal({
     let frame = measure(element)
     const id = `placed-${++nextPlacementId}`
     placementId.current = id
-    void placed.show({ id, worktreeId, ...opening.current, frame }).then(
+    void placed.show({ id, worktreeId, tabId, ...opening.current, frame }).then(
       ({ ended, viewMode: leftIn, url: leftOn }) => {
         if (active) {
           callbacks.current.onEnded(ended ?? 'hidden', leftIn, leftOn)
@@ -122,7 +124,7 @@ export function MobileBrowserPlacedLocal({
       window.removeEventListener('resize', follow)
       void placed.remove(id).catch(() => {})
     }
-  }, [placed, worktreeId])
+  }, [placed, tabId, worktreeId])
 
   // The view follows its own navigation, so only the shell can tell whether this address still applies.
   useEffect(() => {
