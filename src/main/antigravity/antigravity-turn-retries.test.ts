@@ -27,3 +27,17 @@ it('reads only fresh, complete agy retries and keeps private diagnostics out of 
   expect(antigravityRetryFromLog(`${drop}\n`, since + 11000)).toBeUndefined()
   expect(antigravityRetryFromLog(`assistant: ${drop}\n`, since)).toBeUndefined()
 })
+
+it('accepts a retry across New Year without replaying December records in January', () => {
+  const before = new Date(2026, 11, 31, 23, 59, 59).getTime()
+  const after = new Date(2027, 0, 1, 0, 0, 1).getTime()
+  const january =
+    'I0101 00:00:01.000000    122 machine_generate.go:599] Run: attempt 2 failed (stream idle timeout), retrying in 4s\n'
+  const december =
+    'I1231 23:59:58.000000    122 machine_generate.go:599] Run: attempt 1 failed (stream idle timeout), retrying in 2s\n'
+  const notice = antigravityRetryFromLog(january, before)
+  expect(notice?.observedAt).toBe(after)
+  expect(notice?.activity.retry.retryAt).toBe(after + 4000)
+  expect(antigravityRetryFromLog(december, after)).toBeUndefined()
+  expect(antigravityRetryFromLog(january, after)).toBeUndefined()
+})

@@ -37,7 +37,10 @@ export function antigravityRetryFromLog(text: string, since: number) {
     const [, month, day, hour, minute, second, millis, attempt, detail, minutes, seconds, unit] =
       match
     const date = new Date(since)
-    date.setMonth(Number(month) - 1, Number(day))
+    // agy omits the year. Pick the month nearest to the last progress or retry, in either direction.
+    const logMonth = Number(month) - 1
+    const yearOffset = Math.round((date.getMonth() - logMonth) / 12)
+    date.setFullYear(date.getFullYear() + yearOffset, logMonth, Number(day))
     date.setHours(Number(hour), Number(minute), Number(second), Number(millis))
     const observedAt = date.getTime()
     const delayMs = Number(minutes ?? 0) * 60_000 + Number(seconds) * (unit === 'ms' ? 1 : 1000)
@@ -83,10 +86,17 @@ export const observeAntigravityTurnRetries: AcpTurnRetryObserverFactory = ({ lau
       publish(notice.activity)
     }
   }
+  function clearHint(): void {
+    if (visible) {
+      visible = false
+      publish(null)
+    }
+  }
   function dispose(): void {
     disposed = true
     clearTimeout(pending)
     watcher.close()
+    clearHint()
   }
   try {
     watcher = watch(dir, { persistent: false }, (_, name) => {
@@ -106,10 +116,7 @@ export const observeAntigravityTurnRetries: AcpTurnRetryObserverFactory = ({ lau
   return {
     progress() {
       since = Date.now()
-      if (visible) {
-        visible = false
-        publish(null)
-      }
+      clearHint()
     },
     dispose
   }

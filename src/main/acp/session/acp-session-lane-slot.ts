@@ -68,9 +68,10 @@ export class AcpSessionLaneSlot {
     onChildNotification?: () => void
     now: () => number
   }): void {
+    // Let the previous observer clear its hint while it still owns the live turn.
+    this.disposeChildObserver()
     this.lane = input.lane
     this.reattaching = input.attaching
-    this.disposeChildObserver()
     this.laneBackpressured = input.lane.backpressure.isBackpressured
     this.unbindLaneBackpressure = input.lane.backpressure.onChange((backpressured) => {
       if (this.lane !== input.lane) {
