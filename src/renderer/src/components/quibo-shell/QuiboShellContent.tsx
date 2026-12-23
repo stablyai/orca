@@ -124,6 +124,7 @@ export function QuiboShellContent({
       workItems={state.workItems}
       attention={attention.items}
       drawer={drawer}
+      actions={state}
       onRefreshEngine={state.refreshAll}
       onOpenIntegrations={onOpenIntegrations}
     />

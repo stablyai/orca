@@ -54,6 +54,7 @@ const WRITES: Record<string, [string, (me: string) => string]> = {
     () => `INSERT INTO milestone_tickets (ticket_id, milestone_id) VALUES ('t2', 'ms')`
   ],
   'doctor_settings change': ['OA', () => `UPDATE doctor_settings SET max_concurrent = 9`],
+  'auto_start_settings change': ['OA', () => `UPDATE auto_start_settings SET enabled = true`],
   'tickets add': [
     'OAM',
     () => `INSERT INTO tickets (id, number, project_id, title) VALUES ('n', 99, 'p', 'N')`
@@ -191,6 +192,7 @@ const READS: Record<string, string> = {
   connections: '',
   environments: '',
   approvals: 'OAMV',
+  auto_start_settings: 'OAMV',
   budgets: 'OAMV',
   central_events: '',
   claims: 'OAMVR',
@@ -249,6 +251,7 @@ const SEED = `
   INSERT INTO session_usage (uid, session_uid, ticket_id, machine_id, claim_number, step, runner,
     agent, unknown) VALUES ('u', 'u', 't3', 'm-other', 1, 'run', 'orca', 'claude', 'no-session');
   INSERT INTO doctor_runs VALUES ('t1', 'k', 'running', now());
+  INSERT INTO auto_start_settings (enabled) VALUES (false);
   INSERT INTO ticket_facts (ticket_id) VALUES ('t1'), ('t3');
   INSERT INTO ticket_positions VALUES
     ('t1', 'w', 's', 0, false, 1, 0, NULL, 0, 1, 1, 'm-R'),

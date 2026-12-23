@@ -2,6 +2,7 @@ import type React from 'react'
 import { SettingsGroup } from '@/components/settings/section-layout/SettingsGroup'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import type { QuiboOrgSummary } from '../../../../shared/quibo/control-room-types'
+import { QuiboOrgAutoStart } from './QuiboOrgAutoStart'
 import { computerDotClass } from './quibo-computer-connection'
 import { formatComputerName } from './QuiboTopBar'
 import type { QuiboPipelineComputer } from './quibo-pipeline-computers'
@@ -112,6 +113,7 @@ export function QuiboOrgOverviewPage({
           ) : null}
         </dl>
       </SettingsGroup>
+      <QuiboOrgAutoStart key={entry.computer.id} org={org} entry={entry} />
       {online && directory?.status === 'needs-update' ? (
         <p role="status" className="text-xs text-muted-foreground">
           {t(

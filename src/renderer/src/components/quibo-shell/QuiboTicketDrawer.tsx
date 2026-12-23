@@ -226,9 +226,11 @@ function OpenTicket({
             title,
             status: !ticket
               ? ((card?.result?.ok ? card.result.task.status : card?.task.status) ?? '')
-              : row && !row.cancelled
-                ? pipelinePhaseLabel(COLUMNS[row.phase].id, t)
-                : ticket.status,
+              : row?.held
+                ? t('quibo.shell.heldTicket', 'Waiting for Launch')
+                : row && !row.cancelled
+                  ? pipelinePhaseLabel(COLUMNS[row.phase].id, t)
+                  : ticket.status,
             description: ''
           }}
           overview={

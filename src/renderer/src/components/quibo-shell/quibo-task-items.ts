@@ -2,6 +2,7 @@ import type { NotionTask } from '../../../../shared/notion/notion-tasks'
 import type { QuiboEngineTicket } from '../../../../shared/quibo/control-room-types'
 import { notionTaskToNormalized } from '../task-page/notion/notion-task-adapter'
 import type { NormalizedStatusCategory, NormalizedTaskItem } from '../task-page/split-list/types'
+import { waitsForLaunch } from './quibo-held-ticket'
 import {
   attentionTitle,
   type QuiboTaskAttention,
@@ -30,7 +31,10 @@ function engineStatusCategory(status: string): NormalizedStatusCategory {
   return 'todo'
 }
 
-function engineStatusLabel(status: string): string {
+function engineStatusLabel(ticket: QuiboEngineTicket): string {
+  if (waitsForLaunch(ticket)) {
+    return 'Waiting for Launch'
+  }
   const map: Record<string, string> = {
     open: 'Not started',
     waiting: 'Not started',
@@ -41,7 +45,7 @@ function engineStatusLabel(status: string): string {
     done: 'Done',
     cancelled: 'Cancelled'
   }
-  return map[status] ?? status
+  return map[ticket.status] ?? ticket.status
 }
 
 function engineTicketToNormalized(ticket: QuiboEngineTicket): NormalizedTaskItem {
@@ -50,7 +54,7 @@ function engineTicketToNormalized(ticket: QuiboEngineTicket): NormalizedTaskItem
     source: 'native',
     title: `${ticket.cardId} · ${ticket.title}`,
     url: '',
-    status: engineStatusLabel(ticket.status),
+    status: engineStatusLabel(ticket),
     category: engineStatusCategory(ticket.status),
     priority: ticket.workflowName,
     assignees: [],

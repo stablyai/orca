@@ -25,7 +25,12 @@ function toStatus(value: string): TicketStatus {
 }
 
 const line = (ticket: Ticket): void =>
-  print(`#${ticket.number}`, ticket.status, `p${ticket.priority}`, ticket.title)
+  print(
+    `#${ticket.number}`,
+    ticket.awaitingLaunch ? `${ticket.status}, waiting for Launch` : ticket.status,
+    `p${ticket.priority}`,
+    ticket.title
+  )
 
 export const ticketCommands: Command[] = [
   {

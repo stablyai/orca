@@ -42,6 +42,8 @@ export type Ticket = {
   reason: string | null
   createdAt: Timestamp
   updatedAt: Timestamp
+  /** No agent starts on it until someone presses Launch. Older engines leave it out. */
+  awaitingLaunch?: boolean
   /** Only on listed tickets; null when nothing was recorded. */
   facts?: TicketFacts | null
 }

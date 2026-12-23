@@ -13,13 +13,15 @@ type QuiboLaunchTicketButtonProps = {
   actorRole: string | null
   busyActionId: string | null
   onLaunch: (ticketId: string) => void
+  tabIndex?: number
 }
 
 export function QuiboLaunchTicketButton({
   ticket,
   actorRole,
   busyActionId,
-  onLaunch
+  onLaunch,
+  tabIndex
 }: QuiboLaunchTicketButtonProps): React.JSX.Element {
   const t = useTranslate()
   const launching = busyActionId === ticket.id
@@ -46,6 +48,7 @@ export function QuiboLaunchTicketButton({
           size="xs"
           className="h-7 w-28 aria-disabled:cursor-default"
           aria-disabled={disabled || undefined}
+          tabIndex={tabIndex}
           onClick={() => {
             if (!disabled) {
               onLaunch(ticket.id)

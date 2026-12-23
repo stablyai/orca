@@ -18,6 +18,8 @@ type CollectionProps = {
   attention: QuiboTaskAttentionLookup
   selectedId: string | null
   tabStop: string | null
+  /** The Launch button of a task whose ticket waits for it, else null. */
+  launchButton: (id: string, tabbable: boolean) => React.ReactNode
   onOpen: (id: string) => void
 }
 
@@ -67,12 +69,14 @@ export function QuiboTaskColumns({
 }
 
 function buttonProps(item: NormalizedTaskItem, props: CollectionProps) {
+  const tabbable = item.id === props.tabStop
   return {
     item,
     attention: taskAttention(item, props.attention),
     selected: item.id === props.selectedId,
-    tabbable: item.id === props.tabStop,
+    tabbable,
     compact: props.filters.compact,
+    launch: props.launchButton(item.id, tabbable),
     onOpen: props.onOpen
   }
 }

@@ -76,7 +76,12 @@ export function buildSmokeEngineData(now = Date.now()) {
 }
 
 const ACTIONS = {
-  'tickets.create': (state, [{ title, body = '' }]) => {
+  'autoStart.get': (state) => ({ enabled: state.autoStart }),
+  'autoStart.set': (state, [enabled]) => {
+    state.autoStart = enabled
+    return { enabled }
+  },
+  'tickets.create': (state, [{ title, body = '', fromTasks = false }]) => {
     const number = 107 + state.created.length
     const created = {
       id: `t${number}`,
@@ -86,13 +91,14 @@ const ACTIONS = {
       status: 'open',
       reason: null,
       workflowName: 'build',
+      awaitingLaunch: fromTasks && !state.autoStart,
       updatedAt: new Date().toISOString()
     }
     state.created.push(created)
     return created
   },
   'dispatcher.launch': (state, [ticketId]) => {
-    state.tickets.set(ticketId, { status: 'running', reason: null })
+    state.tickets.set(ticketId, { status: 'running', reason: null, awaitingLaunch: false })
   },
   // The real engine reopens an approved ticket that no live run holds.
   'approvals.decide': (state, [approvalId, decision]) => {
@@ -121,7 +127,7 @@ function readSmokeEngineData(state) {
 }
 
 export function startSmokeEngine(port) {
-  const state = { tickets: new Map(), approvals: new Map(), created: [] }
+  const state = { tickets: new Map(), approvals: new Map(), created: [], autoStart: false }
   const server = createServer((req, res) => {
     const send = (status, body) => {
       res.writeHead(status, { 'Content-Type': 'application/json' })
@@ -131,7 +137,8 @@ export function startSmokeEngine(port) {
       return send(401, { error: { message: 'unauthorized' } })
     }
     if (req.method === 'GET' && req.url === '/connect') {
-      return send(200, { protocol: 1, schemaVersion: 1, actor: { kind: 'person', name: 'Smoke' } })
+      const actor = { kind: 'person', role: 'owner', name: 'Smoke' }
+      return send(200, { protocol: 1, schemaVersion: 1, actor })
     }
     if (req.method === 'POST' && req.url === '/rpc') {
       let raw = ''

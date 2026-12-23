@@ -1,10 +1,12 @@
 import { createApiServer } from './api'
 import { createApprovalService } from './approvals'
+import { createAutoStartService } from './auto-start'
 import { createBudgetService } from './budget'
 import { createClaimService } from './claims'
 import type { Clock, EngineConfig, EngineContext } from './contracts'
 import { createDatabase } from './db'
 import {
+  createCentralAutoStartService,
   createCentralClaimService,
   createCentralDefinitionService,
   createCentralMemberService,
@@ -72,6 +74,9 @@ export function createEngine(
   context.definitions = central
     ? createCentralDefinitionService(context, central)
     : createDefinitionService(context)
+  context.autoStart = central
+    ? createCentralAutoStartService(context, central)
+    : createAutoStartService(context)
   const runners = { fake: createFakeRunner, orca: createOrcaRunner, herdr: createHerdrRunner }
   if (typeof config.options.vaultKey === 'string') {
     context.environments = createEnvironmentService(

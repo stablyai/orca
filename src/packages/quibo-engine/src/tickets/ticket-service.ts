@@ -13,32 +13,22 @@ import {
   type TicketService,
   type TicketStatus
 } from '../contracts'
+import { readAutoStart } from '../auto-start'
 import {
   forbid,
   requireCreate,
   requireMultiLine,
   requireRead,
-  requireSingleLine,
   requireText,
   requireWrite
 } from './access'
+import { checkFields } from './check-fields'
 import { toEvent, type EventRow } from './event-store'
 import { repeatedFailures } from './repeated-failures'
 import { FACTS_COLUMN, FACTS_JOIN, NO_FACTS, requireSourceUrl, saveFacts } from './ticket-facts'
 import { ticketOutcomes } from './ticket-outcomes'
 
 const failuresQuerySchema = z.object({ from: z.iso.datetime() })
-
-const STATUSES: readonly TicketStatus[] = [
-  'open',
-  'waiting',
-  'needs-approval',
-  'needs-owner',
-  'running',
-  'stopping',
-  'done',
-  'cancelled'
-]
 
 const COLUMNS: readonly (readonly [keyof TicketChanges, string])[] = [
   ['title', 'title'],
@@ -61,6 +51,7 @@ type TicketRow = {
   version: number
   workflow_name: string | null
   reason: string | null
+  awaiting_launch: boolean
   created_at: Date
   updated_at: Date
 }
@@ -85,6 +76,7 @@ function toTicket(row: TicketRow): Ticket {
     version: row.version,
     workflowName: row.workflow_name,
     reason: row.reason,
+    awaitingLaunch: row.awaiting_launch,
     createdAt: row.created_at.toISOString(),
     updatedAt: row.updated_at.toISOString()
   }
@@ -106,39 +98,6 @@ async function load(db: Queryable, ticketId: Id): Promise<Ticket> {
     throw new EngineError('not-found', 'No such ticket')
   }
   return toTicket(row)
-}
-
-async function checkFields(db: Queryable, fields: TicketChanges): Promise<void> {
-  if (fields.title !== undefined) {
-    requireSingleLine(requireText(fields.title, 'title'), 'title')
-  }
-  if (fields.body !== undefined) {
-    requireMultiLine(fields.body, 'body')
-  }
-  if (fields.status !== undefined && !STATUSES.includes(fields.status)) {
-    throw new EngineError('invalid', 'Unknown status')
-  }
-  if (fields.priority !== undefined && !Number.isInteger(fields.priority)) {
-    throw new EngineError('invalid', 'priority must be a whole number')
-  }
-  if (fields.projectId !== undefined) {
-    const rows = await db.query('SELECT 1 FROM projects WHERE id = $1', [fields.projectId])
-    if (rows.length === 0) {
-      throw new EngineError('invalid', 'No such project')
-    }
-  }
-  if (fields.workflowName != null) {
-    const [workflow] = await db.query<{ disabled: boolean }>(
-      'SELECT disabled FROM workflows WHERE name = $1',
-      [fields.workflowName]
-    )
-    if (!workflow) {
-      throw new EngineError('invalid', 'No such workflow')
-    }
-    if (workflow.disabled) {
-      throw new EngineError('invalid', `Workflow ${fields.workflowName} is disabled`)
-    }
-  }
 }
 
 export function createTicketService(context: EngineContext): TicketService {
@@ -180,10 +139,12 @@ export function createTicketService(context: EngineContext): TicketService {
       return context.db.transaction(async (tx) => {
         await checkFields(tx, ticket)
         const at = now()
+        const awaitingLaunch = ticket.fromTasks === true && !(await readAutoStart(tx))
         const [row] = await tx.query<TicketRow>(
           `INSERT INTO tickets
-             (id, project_id, title, body, priority, workflow_name, created_at, updated_at)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $7) RETURNING *`,
+             (id, project_id, title, body, priority, workflow_name, created_at, updated_at,
+              awaiting_launch)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $7, $8) RETURNING *`,
           [
             randomUUID(),
             ticket.projectId,
@@ -191,7 +152,8 @@ export function createTicketService(context: EngineContext): TicketService {
             ticket.body ?? '',
             ticket.priority ?? 0,
             ticket.workflowName ?? null,
-            at
+            at,
+            awaitingLaunch
           ]
         )
         const created = toTicket(row)
@@ -202,7 +164,12 @@ export function createTicketService(context: EngineContext): TicketService {
           ticketId: created.id,
           author: actor,
           type: 'ticket.created',
-          data: { number: created.number, projectId: created.projectId, title: created.title }
+          data: {
+            number: created.number,
+            projectId: created.projectId,
+            title: created.title,
+            ...(awaitingLaunch ? { awaitingLaunch } : {})
+          }
         })
         return created
       })

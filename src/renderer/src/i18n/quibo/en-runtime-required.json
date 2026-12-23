@@ -479,6 +479,8 @@
         "budgetWait_other": "{{count}} tickets wait for budget",
         "heldWait_one": "The engine holds {{count}} ticket",
         "heldWait_other": "The engine holds {{count}} tickets",
+        "held_one": "{{count}} ticket waits for someone to press Launch. It is not in the queue.",
+        "held_other": "{{count}} tickets wait for someone to press Launch. They are not in the queue.",
         "keepFailing_one": "{{count}} ticket keeps failing",
         "keepFailing_other": "{{count}} tickets keep failing",
         "needsOwner_one": "{{count}} ticket stopped for a person",

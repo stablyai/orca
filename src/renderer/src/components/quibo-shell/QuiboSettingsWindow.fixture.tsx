@@ -5,6 +5,7 @@ import type {
   QuiboOrgSummary,
   QuiboUsageReport
 } from '../../../../shared/quibo/control-room-types'
+import type { QuiboAutoStart } from '../../../../shared/quibo/auto-start'
 import { getDefaultSettings } from '../../../../shared/orca-profiles/constants'
 import { appStoreActions } from '@/store/actions'
 import { QuiboShell } from './QuiboShell'
@@ -99,22 +100,33 @@ type Options = {
   orgs?: QuiboOrgSummary[]
   directory?: QuiboOrgDirectory
   saved?: boolean
+  /** Null leaves the read unanswered. */
+  autoStart?: QuiboAutoStart | null
+  actorRole?: string
   width?: number
 }
 
 function settingsWindow(
   interact: ComponentFixture['interact'],
-  { orgs = [ACME], directory = DIRECTORY, saved = true, width = 1280 }: Options = {}
+  {
+    orgs = [ACME],
+    directory = DIRECTORY,
+    saved = true,
+    autoStart = { status: 'ready', enabled: false },
+    actorRole = 'owner',
+    width = 1280
+  }: Options = {}
 ): ComponentFixture {
   return defineFixture({
     width,
     store: { settings: getDefaultSettings('/home/fixture') },
     setup: stubShell(
       async () => orgs,
-      { ...ACME_SNAPSHOT, org: orgs[0] },
+      { ...ACME_SNAPSHOT, org: orgs[0], actorKind: 'person', actorRole },
       HEALTH,
       {
         'quibo.getOrgDirectory': directory,
+        'quibo.getAutoStart': autoStart ?? new Promise(() => {}),
         'quibo.getUsage': USAGE,
         'accounts.list': ACCOUNTS,
         'notion.status': { connected: false, workspace: null, scope: 'own' }
@@ -177,9 +189,22 @@ export const budgets = settingsWindow(openPage('budgets', '[data-testid="quibo-c
 export const workflows = settingsWindow(openPage('workflows'))
 export const members = settingsWindow(openPage('members'))
 
+const showAutoStart = (autoStart: QuiboAutoStart | null, actorRole = 'owner'): ComponentFixture =>
+  settingsWindow(openPage('overview', '[data-testid="quibo-auto-start"]'), { autoStart, actorRole })
+export const autoStartOff = showAutoStart({ status: 'ready', enabled: false })
+export const autoStartOn = showAutoStart({ status: 'ready', enabled: true })
+export const autoStartViewer = showAutoStart({ status: 'ready', enabled: false }, 'viewer')
+export const autoStartLoading = showAutoStart(null)
+export const autoStartFailed = showAutoStart({
+  status: 'unavailable',
+  error: 'Could not reach this organisation engine right now.'
+})
+export const autoStartOlderEngine = showAutoStart({ status: 'needs-update', part: 'engine' })
+
 /** An older Quibo on the computer, an engine that is away and nothing saved here. */
 export const olderComputer = settingsWindow(openPage('overview'), {
   directory: { status: 'needs-update' },
+  autoStart: { status: 'needs-update', part: 'computer' },
   saved: false
 })
 export const engineOffline = settingsWindow(openPage('budgets', '[role="status"]'), {

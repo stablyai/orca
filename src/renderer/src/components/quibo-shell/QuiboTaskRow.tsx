@@ -6,6 +6,7 @@ import { cn } from '@/lib/class-names'
 import { formatCompactRelativeTime } from '../task-page/split-list/task-split-list-model'
 import { priorityBadgeClass, statusDotClass } from '../task-page/split-list/TaskPreviewPane'
 import type { NormalizedTaskItem } from '../task-page/split-list/types'
+import { QuiboHeldTicketMark } from './QuiboHeldTicketMark'
 import type { QuiboTaskAttention } from './quibo-task-attention'
 
 export const TASK_COLUMNS =
@@ -20,6 +21,8 @@ export type QuiboTaskButtonProps = {
   /** The one row Tab reaches; the arrows reach the others. */
   tabbable: boolean
   compact: boolean
+  /** The Launch button of a ticket that waits for it. */
+  launch: React.ReactNode
   onOpen: (id: string) => void
 }
 
@@ -57,6 +60,7 @@ export const QuiboTaskRow = memo(function QuiboTaskRow({
   selected,
   tabbable,
   compact,
+  launch,
   onOpen
 }: QuiboTaskButtonProps): React.JSX.Element {
   return (
@@ -64,7 +68,7 @@ export const QuiboTaskRow = memo(function QuiboTaskRow({
     <div
       data-activity-inbox-key={item.id}
       className={cn(
-        '[content-visibility:auto]',
+        'relative [content-visibility:auto]',
         compact ? '[contain-intrinsic-size:auto_31px]' : '[contain-intrinsic-size:auto_41px]'
       )}
     >
@@ -84,10 +88,18 @@ export const QuiboTaskRow = memo(function QuiboTaskRow({
           selected ? 'bg-accent/70' : 'hover:bg-muted/40'
         )}
       >
-        <span className="flex min-w-0 items-center gap-2">
+        <span className={cn('flex min-w-0 items-center gap-2', launch && 'pr-26 @lg:pr-30')}>
           <span className={cn('size-1.5 shrink-0 rounded-full', statusDotClass(item.category))} />
-          <span className="truncate font-medium text-foreground">{item.title}</span>
-          {attention ? <AttentionMark attention={attention} /> : null}
+          <span
+            className={cn(
+              'flex min-w-0 gap-2',
+              launch ? 'flex-col items-start gap-1 @2xl:flex-row @2xl:items-center' : 'items-center'
+            )}
+          >
+            <span className="max-w-full truncate font-medium text-foreground">{item.title}</span>
+            {attention ? <AttentionMark attention={attention} /> : null}
+            {launch ? <QuiboHeldTicketMark /> : null}
+          </span>
         </span>
         <span className={cn(WIDE_COLUMN, 'min-w-0')}>
           {item.priority ? (
@@ -103,6 +115,12 @@ export const QuiboTaskRow = memo(function QuiboTaskRow({
           {formatCompactRelativeTime(item.editedAt)}
         </span>
       </button>
+      {/* Over the end of the title column: a button cannot hold another. */}
+      {launch ? (
+        <div className="absolute inset-y-0 right-21 flex items-center @lg:right-82 @max-lg:[&_button]:w-24">
+          {launch}
+        </div>
+      ) : null}
     </div>
   )
 })
@@ -113,12 +131,13 @@ export const QuiboTaskCard = memo(function QuiboTaskCard({
   selected,
   tabbable,
   compact,
+  launch,
   onOpen
 }: QuiboTaskButtonProps): React.JSX.Element {
   return (
     <li
       data-activity-inbox-key={item.id}
-      className="[contain-intrinsic-size:auto_76px] [content-visibility:auto]"
+      className="relative [contain-intrinsic-size:auto_76px] [content-visibility:auto]"
     >
       <button
         type="button"
@@ -131,6 +150,7 @@ export const QuiboTaskCard = memo(function QuiboTaskCard({
           BUTTON,
           'flex flex-col gap-1.5 rounded-md border bg-card px-2.5 text-sm',
           compact ? 'py-1.5' : 'py-2.5',
+          launch && 'pb-11',
           attention ? 'border-destructive/60' : 'border-border',
           selected ? 'bg-accent' : 'hover:bg-accent/50'
         )}
@@ -138,6 +158,7 @@ export const QuiboTaskCard = memo(function QuiboTaskCard({
         <span className="line-clamp-2 font-medium text-foreground">{item.title}</span>
         <span className="flex w-full min-w-0 items-center gap-2 text-2xs text-muted-foreground">
           {attention ? <AttentionMark attention={attention} /> : null}
+          {launch ? <QuiboHeldTicketMark /> : null}
           {item.priority ? <Priority value={item.priority} /> : null}
           <span className="truncate">{item.assignees[0]}</span>
           <span className="ml-auto shrink-0 tabular-nums">
@@ -145,6 +166,7 @@ export const QuiboTaskCard = memo(function QuiboTaskCard({
           </span>
         </span>
       </button>
+      {launch ? <div className="absolute bottom-2 left-2.5">{launch}</div> : null}
     </li>
   )
 })

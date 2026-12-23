@@ -8,7 +8,7 @@ import { readOrgEngineToken } from './org-registry'
 
 const CreatedTicketSchema = lazyZodSchema(() => z.object({ id: z.string() }))
 
-/** Adds an open ticket to the organisation's engine. With Run agents on, the engine may start it by itself. */
+/** Adds an open ticket to the organisation's engine, which itself decides whether it waits for Launch. */
 export async function createQuiboTicket(
   { orgName, projectId, title, body }: QuiboCreateTicketArgs,
   userDataPath?: string
@@ -27,7 +27,8 @@ export async function createQuiboTicket(
       token,
       'tickets.create',
       CreatedTicketSchema,
-      [{ projectId, title, body }],
+      // An engine from before Auto-start ignores `fromTasks`.
+      [{ projectId, title, body, fromTasks: true }],
       10_000
     )
     return { ok: true, ticketId: id }

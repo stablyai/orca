@@ -22,8 +22,10 @@ import {
 } from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
+import type { QuiboAutoStart } from '../../../../shared/quibo/auto-start'
 import type { QuiboOrgSnapshot } from '../../../../shared/quibo/control-room-types'
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import { useQuiboAutoStart } from './use-quibo-auto-start'
 import { createQuiboTicketRpc } from './quibo-create-ticket-client'
 
 /** Why no ticket can be added right now; null when one can. */
@@ -51,6 +53,25 @@ export function newTicketBlocker(snapshot: QuiboOrgSnapshot | null, t: Translate
   return null
 }
 
+/** What happens to a new ticket here. An engine that does not say may start it, as older ones do. */
+function whatHappens(saved: QuiboAutoStart | null, t: Translate): string {
+  if (!saved) {
+    return t('quibo.shell.tasks.newStartChecking', 'Checking whether it waits for Launch…')
+  }
+  if (saved.status !== 'ready') {
+    return t(
+      'quibo.shell.tasks.newStartsMaybe',
+      'An agent may start on it right away if a computer there has Run agents on.'
+    )
+  }
+  return saved.enabled
+    ? t(
+        'quibo.shell.tasks.newStarts',
+        'Auto-start is on, so an agent may start on it right away if a computer there has Run agents on.'
+      )
+    : t('quibo.shell.tasks.newWaits', 'It waits until someone presses Launch.')
+}
+
 export function QuiboNewTicketDialog({
   target,
   snapshot,
@@ -68,6 +89,7 @@ export function QuiboNewTicketDialog({
   const t = useTranslate()
   const id = useId()
   const { projects, org } = snapshot
+  const { saved: autoStart } = useQuiboAutoStart(target, org.name)
   const [title, setTitle] = useState('')
   const [body, setBody] = useState('')
   const [projectId, setProjectId] = useState(projects.length === 1 ? projects[0].id : '')
@@ -126,9 +148,10 @@ export function QuiboNewTicketDialog({
           <DialogDescription>
             {t(
               'quibo.shell.tasks.newDescription',
-              'Adds a ticket to the Quibo Engine of {{organisation}}. It is not added to Notion. An agent may start on it right away if a computer there has Run agents on.',
+              'Adds a ticket to the Quibo Engine of {{organisation}}. It is not added to Notion.',
               { organisation: org.name }
-            )}
+            )}{' '}
+            {whatHappens(autoStart, t)}
           </DialogDescription>
         </DialogHeader>
         <form id={id} className="space-y-4" onSubmit={(event) => void submit(event)} noValidate>

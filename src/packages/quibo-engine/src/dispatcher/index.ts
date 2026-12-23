@@ -220,7 +220,10 @@ export function createDispatcher(context: EngineContext): Dispatcher {
       }
       const { host, machines } = await findHost(context, engineActor, options())
       const tickets = (await context.tickets.list(engineActor(host)))
-        .filter((ticket) => PICKABLE.includes(ticket.status) && !inFlight.has(ticket.id))
+        .filter(
+          (ticket) =>
+            PICKABLE.includes(ticket.status) && !ticket.awaitingLaunch && !inFlight.has(ticket.id)
+        )
         .sort((a, b) => b.priority - a.priority || a.number - b.number)
       await context.db.query(
         `DELETE FROM pending_launches WHERE ticket_id IN

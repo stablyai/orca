@@ -230,6 +230,16 @@ export const needsApproval = pipelineTicket('Search by order number')
 export const rejecting = pipelineTicket('Search by order number', ['Reject'])
 export const needsOwner = pipelineTicket('Retry failed payments')
 export const open = pipelineTicket('Export invoices')
+const HELD: QuiboOrgSnapshot = {
+  ...SEEDED,
+  tickets: SEEDED.tickets.map((ticket) =>
+    ticket.id === OPEN.id ? { ...ticket, awaitingLaunch: true } : ticket
+  )
+}
+export const waitingForLaunch = pipelineTicket('Export invoices', [], { snapshot: HELD })
+export const waitingForLaunchFull = pipelineTicket('Export invoices', ['Open full view'], {
+  snapshot: HELD
+})
 export const doneEvaluated = scrolledTo(
   'evaluation',
   pipelineTicket('Show the delivery date', ['Expand'])

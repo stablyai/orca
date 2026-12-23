@@ -72,16 +72,18 @@ function Approval({
   )
 }
 
-function StartButton({
+export function QuiboStartButton({
   ticket,
-  resumes,
+  resumes = false,
   actorRole,
-  state
+  state,
+  tabIndex
 }: {
   ticket: QuiboSourcedTicket
-  resumes: boolean
+  resumes?: boolean
   actorRole: string | null
-  state: ActionState
+  state: Pick<ActionState, 'busyActionId' | 'launchTicket'>
+  tabIndex?: number
 }): React.JSX.Element {
   const t = useTranslate()
   const busy = state.busyActionId === ticket.key
@@ -93,6 +95,7 @@ function StartButton({
         actorRole={actorRole}
         busyActionId={busy ? ticket.id : state.busyActionId}
         onLaunch={launch}
+        tabIndex={tabIndex}
       />
     )
   }
@@ -102,6 +105,7 @@ function StartButton({
       disabled={busy}
       className={primary}
       onClick={launch}
+      tabIndex={tabIndex}
     >
       {busy
         ? t('quibo.shell.needsYou.launching', 'Launching…')
@@ -150,7 +154,7 @@ export function QuiboTicketActions({
       {(ticket && !finished && (!waits || resumes)) || children ? (
         <div className="flex flex-wrap items-center gap-2 px-4 pb-3">
           {ticket && !finished && (!waits || resumes) ? (
-            <StartButton
+            <QuiboStartButton
               ticket={ticket}
               resumes={resumes}
               actorRole={computer?.snapshot?.actorRole ?? null}

@@ -1,5 +1,6 @@
 import type { EnvironmentService } from '../environments'
 import type { ApprovalService } from './approvals'
+import type { AutoStartService } from './auto-start'
 import type { BudgetService } from './budget'
 import type { DoctorSettingsService } from './doctor'
 import type { ClaimService } from './claims'
@@ -38,6 +39,7 @@ export type EngineContext = {
   /** Present only when a vault key is configured. */
   environments?: EnvironmentService
   approvals: ApprovalService
+  autoStart: AutoStartService
   budget: BudgetService
   doctor: DoctorSettingsService
   goals: GoalService

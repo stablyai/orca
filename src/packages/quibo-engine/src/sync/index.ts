@@ -5,7 +5,11 @@ import { pull, pullRunAgents } from './pull'
 import { push, type SyncConflict } from './push'
 
 export { createCentralClaimService } from './central-claims'
-export { createCentralDefinitionService, createCentralWorkflowService } from './central-definitions'
+export {
+  createCentralAutoStartService,
+  createCentralDefinitionService,
+  createCentralWorkflowService
+} from './central-definitions'
 export { linkLocalDatabase } from './link'
 export type { SyncConflict } from './push'
 

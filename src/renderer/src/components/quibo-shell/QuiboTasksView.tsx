@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { useTranslate } from '@/i18n/use-translate'
+import type { NotionTask } from '../../../../shared/notion/notion-tasks'
 import type { QuiboOrgSnapshot, QuiboOrgSummary } from '../../../../shared/quibo/control-room-types'
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { TaskSplitListToolbar } from '../task-page/split-list/TaskSplitListToolbar'
@@ -16,12 +17,17 @@ import { QuiboNotionSetupDialog } from './QuiboNotionSetup'
 import { QuiboTaskBoard, QuiboTaskColumns, QuiboTaskRows } from './QuiboTaskCollection'
 import { QuiboTaskSourceBar } from './QuiboTaskSourceBar'
 import { QuiboTasksToolbarActions } from './QuiboTasksToolbarActions'
+import { QuiboStartButton } from './QuiboTicketActions'
 import type { useQuiboOrgNotion } from './use-quibo-org-notion'
 import { useQuiboTaskFilters } from './use-quibo-task-filters'
+import { useQuiboHeldTasks } from './use-quibo-held-tasks'
 import { taskRowButton, useQuiboTaskKeyboard } from './use-quibo-task-keyboard'
 import { useQuiboTaskLayout } from './use-quibo-task-layout'
 import { useQuiboTaskList } from './use-quibo-task-list'
+import type { QuiboShellState } from './use-quibo-shell-state'
 import type { QuiboTicketDrawer } from './use-quibo-ticket-drawer'
+
+const NO_CARDS: readonly NotionTask[] = []
 
 type QuiboTasksViewProps = {
   target: RuntimeClientTarget
@@ -31,6 +37,7 @@ type QuiboTasksViewProps = {
   workItems: QuiboWorkItems
   attention: readonly QuiboAttentionItem[]
   drawer: QuiboTicketDrawer
+  actions: Pick<QuiboShellState, 'busyActionId' | 'actionNotice' | 'launchTicket'>
   onRefreshEngine: () => Promise<void>
   onOpenIntegrations: () => void
 }
@@ -43,6 +50,7 @@ export function QuiboTasksView({
   workItems,
   attention: attentionItems,
   drawer,
+  actions,
   onRefreshEngine,
   onOpenIntegrations
 }: QuiboTasksViewProps): React.JSX.Element {
@@ -61,6 +69,32 @@ export function QuiboTasksView({
     () => collectTaskAttention(attentionItems, workItems, orgName),
     [attentionItems, workItems, orgName]
   )
+
+  const held = useQuiboHeldTasks(
+    snapshot?.tickets,
+    fromNotion ? cards.tasks : NO_CARDS,
+    workItems,
+    orgName
+  )
+  // The shell keeps the last answer, and only a launch from this list belongs here.
+  const [launched, setLaunched] = useState(false)
+  const launchButton = (id: string, tabbable: boolean): React.ReactNode => {
+    const ticket = held.get(id)
+    return ticket ? (
+      <QuiboStartButton
+        ticket={ticket}
+        actorRole={snapshot?.actorRole ?? null}
+        state={{
+          busyActionId: actions.busyActionId,
+          launchTicket: (item) => {
+            setLaunched(true)
+            return actions.launchTicket(item)
+          }
+        }}
+        tabIndex={tabbable ? 0 : -1}
+      />
+    ) : null
+  }
 
   const openTask = (id: string): void => {
     const card = fromNotion ? cards.tasks.find((task) => task.id === id) : undefined
@@ -109,6 +143,7 @@ export function QuiboTasksView({
     attention,
     selectedId,
     tabStop: keyboard.tabStop,
+    launchButton,
     onOpen: openRow
   }
 
@@ -171,6 +206,15 @@ export function QuiboTasksView({
             {t('auto.components.TaskPage.notionRetry', 'Retry')}
           </Button>
         </div>
+      ) : null}
+
+      {launched && actions.actionNotice ? (
+        <p
+          role="status"
+          className="flex-none border-b border-border/50 px-4 py-2 text-xs break-words"
+        >
+          {actions.actionNotice}
+        </p>
       ) : null}
 
       {layout === 'list' ? <QuiboTaskColumns sort={filters.sort} sortBy={filters.sortBy} /> : null}

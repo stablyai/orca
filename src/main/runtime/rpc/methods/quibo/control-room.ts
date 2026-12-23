@@ -1,6 +1,7 @@
 import {
   QuiboCreateTicketParams,
   QuiboDecideApprovalParams,
+  QuiboGetAutoStartParams,
   QuiboGetOrgDirectoryParams,
   QuiboGetOrgSnapshotParams,
   QuiboGetRepeatedFailuresParams,
@@ -10,6 +11,7 @@ import {
   QuiboLaunchTicketParams,
   QuiboMakeTicketDiagramsParams,
   QuiboPostTicketDiagramsParams,
+  QuiboSetAutoStartParams,
   QuiboStartEvaluationParams
 } from '../../../../../shared/rpc-contract/quibo/control-room-params'
 import {
@@ -21,6 +23,7 @@ import {
 } from '../../../../quibo-control-room/control-room-service'
 import { listQuiboCloudSessions } from '../../../../quibo-control-room/cloud-sessions/cloud-session-service'
 import { listQuiboGithubRepositories } from '../../../../quibo-control-room/github-repositories'
+import { getQuiboAutoStart, setQuiboAutoStart } from '../../../../quibo-control-room/org-auto-start'
 import { createQuiboTicket } from '../../../../quibo-control-room/org-create-ticket'
 import { getQuiboOrgDirectory } from '../../../../quibo-control-room/org-directory'
 import { startQuiboEvaluation } from '../../../../quibo-control-room/org-evaluation'
@@ -55,6 +58,20 @@ export const QUIBO_CONTROL_ROOM_METHODS = [
     share: 'not-shared',
     params: QuiboGetOrgDirectoryParams,
     handler: async ({ orgName }) => getQuiboOrgDirectory(orgName)
+  }),
+  defineMethod({
+    name: 'quibo.getAutoStart',
+    permission: 'workspace',
+    share: 'not-shared',
+    params: QuiboGetAutoStartParams,
+    handler: async ({ orgName }) => getQuiboAutoStart(orgName)
+  }),
+  defineMethod({
+    name: 'quibo.setAutoStart',
+    permission: 'workspace',
+    share: 'not-shared',
+    params: QuiboSetAutoStartParams,
+    handler: async ({ orgName, enabled }) => setQuiboAutoStart(orgName, enabled)
   }),
   defineMethod({
     name: 'quibo.getUsage',

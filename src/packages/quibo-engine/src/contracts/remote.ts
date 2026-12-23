@@ -1,4 +1,5 @@
 import type { ApprovalService } from './approvals'
+import type { AutoStartService } from './auto-start'
 import type { BudgetService } from './budget'
 import type { ClaimService } from './claims'
 import type { DefinitionService } from './definitions'
@@ -32,6 +33,7 @@ export type EngineOperations = {
   workflows: Remote<Omit<WorkflowService, 'eligibility'>>
   definitions: Remote<Omit<DefinitionService, 'enabled'>>
   approvals: Remote<ApprovalService>
+  autoStart: Remote<AutoStartService>
   budget: Remote<BudgetService>
   doctor: Remote<DoctorSettingsService>
   goals: Remote<GoalService>

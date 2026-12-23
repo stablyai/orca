@@ -8,6 +8,7 @@ import type {
   QuiboRepeatedFailure
 } from '../../../../shared/quibo/control-room-types'
 import { claimWaits } from '../../../../shared/quibo/waiting-agents'
+import { waitsForLaunch } from './quibo-held-ticket'
 import { pipelineComputers, type QuiboPipelineComputer } from './quibo-pipeline-computers'
 import type { QuiboComputerOption, QuiboMachineOverview } from './quibo-shell-types'
 
@@ -157,7 +158,7 @@ const COMPUTER_REASON =
 
 const QUEUED = new Set(['open', 'waiting', 'needs-approval'])
 
-/** Oldest first; ticket numbers only go up. */
+/** Oldest first; ticket numbers only go up. A ticket held for Launch is not in the queue. */
 export function waitingTickets<T extends QuiboEngineTicket>(
   tickets: readonly T[],
   rows: readonly HealthRow[],
@@ -183,7 +184,7 @@ export function waitingTickets<T extends QuiboEngineTicket>(
     return noComputer ? 'no-computer' : full ? 'slot' : null
   }
   return tickets
-    .filter(({ status }) => QUEUED.has(status))
+    .filter((ticket) => QUEUED.has(ticket.status) && !waitsForLaunch(ticket))
     .sort((a, b) => a.number - b.number)
     .map((ticket) => ({ ticket, cause: causeOf(ticket) }))
 }

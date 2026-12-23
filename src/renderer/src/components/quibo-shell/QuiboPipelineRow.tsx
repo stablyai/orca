@@ -11,6 +11,7 @@ import { COLUMNS } from './quibo-pipeline-plugin'
 import type { QuiboPipelineRow } from './quibo-pipeline-rows'
 import { TimeAgo } from './QuiboHealthTables'
 import type { QuiboPipelineListKind } from './QuiboPipelineNotices'
+import { QuiboHeldTicketMark } from './QuiboHeldTicketMark'
 import { formatComputerName } from './QuiboTopBar'
 import { NotKnown } from './QuiboUsageTable'
 
@@ -150,8 +151,9 @@ function phaseStepLabel(phase: string, distance: number, t: Translate): string {
 export function Phases({
   phase,
   cancelled,
+  held,
   waiting
-}: Pick<QuiboPipelineRow, 'phase' | 'cancelled' | 'waiting'>): React.JSX.Element {
+}: Pick<QuiboPipelineRow, 'phase' | 'cancelled' | 'held' | 'waiting'>): React.JSX.Element {
   const t = useTranslate()
   if (cancelled) {
     return (
@@ -159,6 +161,9 @@ export function Phases({
         {t('quibo.shell.factory.cancelled', 'Cancelled')}
       </span>
     )
+  }
+  if (held) {
+    return <QuiboHeldTicketMark />
   }
   return (
     <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
@@ -305,7 +310,7 @@ export function QuiboPipelineRowView({
         ) : null}
       </td>
       <td className="px-2 py-2">
-        <Phases phase={row.phase} cancelled={row.cancelled} waiting={row.waiting} />
+        <Phases phase={row.phase} cancelled={row.cancelled} held={row.held} waiting={row.waiting} />
       </td>
       <td className="px-2 py-2">
         <span className="inline-flex flex-wrap gap-1">

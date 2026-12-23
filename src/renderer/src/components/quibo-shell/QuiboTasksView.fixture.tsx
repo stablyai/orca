@@ -1,4 +1,5 @@
 import { getDefaultSettings } from '../../../../shared/orca-profiles/constants'
+import type { QuiboAutoStart } from '../../../../shared/quibo/auto-start'
 import type { NotionTask } from '../../../../shared/notion/notion-tasks'
 import type {
   QuiboEngineTicket,
@@ -35,6 +36,11 @@ const TICKETS = [
   ticket(104, 'Search by order number', 'open'),
   ticket(105, 'Trim the build cache', 'done')
 ]
+const HELD = [
+  { ...ticket(106, 'Label the spare parts', 'open'), awaitingLaunch: true },
+  { ...ticket(107, 'Calibrate the gripper arm', 'open'), awaitingLaunch: true },
+  ...TICKETS
+]
 const CARDS: NotionTask[] = [
   ['Calibrate the gripper arm', 'In progress', 'in_progress', 'High'],
   ['Order spare servo motors', 'To do', 'todo', 'Medium'],
@@ -58,6 +64,7 @@ function tasks({
   notion = { connected: true },
   notionFails,
   board,
+  autoStart,
   interact,
   width = 1100
 }: {
@@ -66,6 +73,7 @@ function tasks({
   notion?: { connected: boolean } | 'unread'
   notionFails?: boolean
   board?: boolean
+  autoStart?: QuiboAutoStart
   interact?: () => Promise<void>
   width?: number
 } = {}): ComponentFixture {
@@ -97,6 +105,7 @@ function tasks({
             notion === 'unread'
               ? undefined
               : { ...notion, workspace: { botId: 'bot', workspaceName: 'Acme' }, scope: 'own' },
+          'quibo.getAutoStart': autoStart,
           'notion.listTasks': notionFails
             ? { ok: false, error: 'Notion did not accept the saved token.' }
             : {
@@ -147,7 +156,24 @@ export const withDrawer = tasks({
     await waitFor('[data-testid="quibo-ticket-drawer"]')
   }
 })
-export const newTicket = tasks({ interact: openNewTicket })
+export const waitingForLaunch = tasks({ snapshot: { tickets: HELD } })
+export const waitingForLaunchBoard = tasks({ snapshot: { tickets: HELD }, board: true })
+export const waitingForLaunchNarrow = tasks({ snapshot: { tickets: HELD }, width: 640 })
+export const waitingForLaunchViewer = tasks({
+  snapshot: { tickets: HELD, actorRole: 'viewer' }
+})
+export const newTicket = tasks({
+  autoStart: { status: 'ready', enabled: false },
+  interact: openNewTicket
+})
+export const newTicketAutoStart = tasks({
+  autoStart: { status: 'ready', enabled: true },
+  interact: openNewTicket
+})
+export const newTicketOlderEngine = tasks({
+  autoStart: { status: 'needs-update', part: 'engine' },
+  interact: openNewTicket
+})
 export const newTicketMissingFields = tasks({
   interact: async () => {
     await openNewTicket()

@@ -4,6 +4,7 @@ import { keepsOutrun, OUTRUN_REASON } from './dropped-result'
 import { pushRecord, unlessRefused } from './push-records'
 import { flagOutrunRuns, isClaimLost, requeuedUnderRun, runsIn, type Change } from './late-runs'
 import { discard, missingOnCentral } from './discard-refused'
+import { createTicket } from './push-new-ticket'
 import { addMilestone, linkTicket, saveGoal } from './push-goals'
 import { lockable } from './locked-row'
 import type { Row } from './sync-row'
@@ -42,18 +43,6 @@ const CONNECT_EVENTS = new Set(['machine.registered', 'machine.token-issued', 'm
 
 const isMachineUpkeep = ({ table_name: table, new_row: row }: Change): boolean =>
   table === 'machines' || (table === 'events' && CONNECT_EVENTS.has(String(row.type)))
-
-async function createTicket(tx: Queryable, ticket: Row): Promise<void> {
-  const columns = `id, project_id, title, body, status, priority, version,
-    workflow_name, reason, created_at, updated_at`
-  // `number` is left out so the central database assigns it.
-  await tx.query(
-    `INSERT INTO tickets (${columns})
-     SELECT ${columns} FROM jsonb_populate_record(NULL::tickets, $1)
-     ON CONFLICT (id) DO NOTHING`,
-    [JSON.stringify(ticket)]
-  )
-}
 
 /** A status flag set mid-run would be overwritten by the holder, so it waits for the run to end. */
 async function needsPerson(
@@ -95,6 +84,10 @@ async function updateTicket(
   const staleClaim = Number(after.claim_number) < Number(current.row.claim_number)
   const changes = new Map<string, unknown>()
   const claimNumber = Number(current.row.claim_number)
+  // Launched on this machine: that always wins, and nothing holds a ticket again.
+  if (before.awaiting_launch === true && after.awaiting_launch === false) {
+    changes.set('awaiting_launch', false)
+  }
   for (const field of EDITABLE) {
     const kept = current.row[field]
     const wanted = after[field]

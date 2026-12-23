@@ -8,6 +8,7 @@ import {
   type Id,
   type Ticket
 } from '../contracts'
+import { liftLaunchHold } from '../auto-start'
 import type { InFlight } from './follow-run'
 import { mayReopenUnder, reopenReason } from './launch-options'
 
@@ -136,6 +137,10 @@ export function createLaunch(deps: LaunchDeps): Dispatcher['launch'] {
       }
       const notStarted = `Nothing new started: ${obstacle.holder} ${obstacle.advice}`
       return { kind: 'settled', notStarted }
+    }
+    if (ticket.awaitingLaunch) {
+      await liftLaunchHold(context, actor, ticketId)
+      ticket = await context.tickets.get(actor, ticketId)
     }
     if (finished || ticket.status === 'waiting' || ticket.status === 'needs-owner') {
       ticket = await reopen()

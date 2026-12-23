@@ -17,6 +17,7 @@ import {
 } from './quibo-pipeline-plugin'
 import { sessionTicketSlug } from './quibo-session-ticket'
 import { ticketSourceUrl, ticketSpec, type QuiboTicketTarget } from './quibo-ticket-links'
+import { waitsForLaunch } from './quibo-held-ticket'
 import type { QuiboMachineOverview } from './quibo-shell-types'
 import type { QuiboCloudSessionsByComputer } from './use-quibo-cloud-sessions'
 import type { QuiboSourcedTicket } from './quibo-work-items'
@@ -35,6 +36,8 @@ export type QuiboPipelineRow = PipelineEntry & {
   ticketId: string
   computerName: string | null
   cancelled: boolean
+  /** Nobody has pressed Launch yet. */
+  held: boolean
   /** Its agent holds the ticket and waits for a person. */
   waiting: boolean
   /** Where the ticket's known agents ran; empty when none is known. */
@@ -248,6 +251,7 @@ function buildRow(
     ticketId: ticket.id,
     computerName: ticket.source?.computerName ?? null,
     cancelled: ticket.status === 'cancelled',
+    held: waitsForLaunch(ticket),
     waiting: claim !== undefined && claimWaits(ticket.status),
     places,
     prState,

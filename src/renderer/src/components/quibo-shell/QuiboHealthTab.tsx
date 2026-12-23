@@ -16,6 +16,7 @@ import type { HealthProblem } from './quibo-health-computer-problems'
 import { healthProblems } from './quibo-health-problems'
 import { ComputersTable, FailuresTable, QueueTable, TimeAgo } from './QuiboHealthTables'
 import type { QuiboPipelineTabProps } from './QuiboPipelineTab'
+import { waitsForLaunch } from './quibo-held-ticket'
 import { waitingTicketIds } from './quibo-waiting-agents'
 import { useQuiboRepeatedFailures } from './use-quibo-repeated-failures'
 
@@ -115,6 +116,7 @@ export function QuiboHealthTab({
       (reading) => !isOlderComputer(reading) && !reading.snapshot?.unread?.includes('machines')
     )
   const tickets = workItems.tickets.filter(({ source }) => source?.orgName === activeOrg.name)
+  const held = tickets.filter(waitsForLaunch).length
   const waiting = waitingTickets(tickets, rows, machinesKnown)
   const waitingIds = new Set(ready.flatMap(({ snapshot }) => [...waitingTicketIds(snapshot)]))
   const answers = ready.map(({ computer }) => reports[computer.id])
@@ -215,6 +217,19 @@ export function QuiboHealthTab({
           </Note>
         ) : waiting.length === 0 ? (
           <Note>{t('quibo.shell.factoryHealth.queueEmpty', 'No tickets are waiting.')}</Note>
+        ) : null}
+        {held > 0 ? (
+          <Note>
+            {t(
+              'quibo.shell.factoryHealth.held',
+              '{{count}} tickets wait for someone to press Launch. They are not in the queue.',
+              {
+                count: held,
+                defaultValue_one:
+                  '{{count}} ticket waits for someone to press Launch. It is not in the queue.'
+              }
+            )}
+          </Note>
         ) : null}
       </Section>
 

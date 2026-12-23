@@ -51,6 +51,7 @@ const OPERATIONS: { [G in keyof EngineOperations]: Record<keyof EngineOperations
   workflows: { list: [0, 0], get: [1, 1], save: [1, 1], setOverride: [2, 2] },
   definitions: { list: [0, 0], get: [2, 2], save: [1, 1], setDisabled: [3, 3] },
   approvals: { list: [0, 1], request: [2, 2], decide: [2, 3], allowMachineOnce: [2, 2] },
+  autoStart: { get: [0, 0], set: [1, 1] },
   budget: {
     list: [0, 0],
     set: [1, 1],

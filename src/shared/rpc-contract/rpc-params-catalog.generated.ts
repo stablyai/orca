@@ -955,6 +955,7 @@ import {
 import {
   QuiboCreateTicketParams,
   QuiboDecideApprovalParams,
+  QuiboGetAutoStartParams,
   QuiboGetOrgDirectoryParams,
   QuiboGetOrgSnapshotParams,
   QuiboGetRepeatedFailuresParams,
@@ -964,6 +965,7 @@ import {
   QuiboLaunchTicketParams,
   QuiboMakeTicketDiagramsParams,
   QuiboPostTicketDiagramsParams,
+  QuiboSetAutoStartParams,
   QuiboStartEvaluationParams
 } from './quibo/control-room-params'
 import { ReferenceFind, ReferenceList } from './references/reference-params'
@@ -2459,6 +2461,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'projectHostSetup.update': ProjectHostSetupUpdate,
   'quibo.createTicket': QuiboCreateTicketParams,
   'quibo.decideApproval': QuiboDecideApprovalParams,
+  'quibo.getAutoStart': QuiboGetAutoStartParams,
   'quibo.getEvals': QuiboGetUsageParams,
   'quibo.getMachineHealth': null,
   'quibo.getOrgDirectory': QuiboGetOrgDirectoryParams,
@@ -2473,6 +2476,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'quibo.listOrgs': null,
   'quibo.makeTicketDiagrams': QuiboMakeTicketDiagramsParams,
   'quibo.postTicketDiagrams': QuiboPostTicketDiagramsParams,
+  'quibo.setAutoStart': QuiboSetAutoStartParams,
   'quibo.startEvaluation': QuiboStartEvaluationParams,
   'reference.find': ReferenceFind,
   'reference.list': ReferenceList,

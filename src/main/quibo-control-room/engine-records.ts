@@ -26,6 +26,8 @@ export const EngineTicketsSchema = lazyZodSchema(() =>
       status: z.string(),
       reason: z.string().nullish(),
       workflowName: z.string().nullish(),
+      // Older engines do not send it.
+      awaitingLaunch: z.boolean().nullish(),
       createdAt: z.string().nullish(),
       updatedAt: z.string(),
       facts: QuiboTicketFactsSchema.nullish().catch(null)

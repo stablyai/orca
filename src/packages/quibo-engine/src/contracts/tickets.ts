@@ -26,6 +26,8 @@ export type NewTicket = Pick<Ticket, 'projectId' | 'title'> &
   Partial<Pick<Ticket, 'body' | 'priority' | 'workflowName'>> & {
     /** https link to the card or issue it came from. */
     sourceUrl?: string
+    /** Tickets from Tasks wait for Launch while the organisation's Auto-start is off. */
+    fromTasks?: boolean
   }
 
 export type TicketChanges = Partial<

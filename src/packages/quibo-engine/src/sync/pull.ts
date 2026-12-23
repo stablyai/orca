@@ -11,6 +11,7 @@ type Batch = Records & {
   projects: Row[]
   workflows: Row[]
   definitions: Row[]
+  autoStart: Row[]
   goals: Row[]
   milestones: Row[]
   milestoneTickets: Row[]
@@ -43,6 +44,7 @@ async function read(central: Database, position: number): Promise<Batch> {
       projects: await rows(tx, 'projects t'),
       workflows: await rows(tx, 'workflows t'),
       definitions: await rows(tx, 'definitions t'),
+      autoStart: await rows(tx, 'auto_start_settings t'),
       goals: await rows(tx, 'goals t'),
       milestones: await rows(tx, 'milestones t'),
       milestoneTickets: await rows(tx, 'milestone_tickets t'),
@@ -92,6 +94,7 @@ async function write(local: Database, position: number, batch: Batch): Promise<b
     await upsert(tx, 'projects', 'id', batch.projects)
     await upsert(tx, 'workflows', 'name', batch.workflows)
     await upsert(tx, 'definitions', 'kind, name', batch.definitions)
+    await upsert(tx, 'auto_start_settings', 'singleton', batch.autoStart)
     // An unsent edit stays visible; pushing it makes an event that fetches the row again.
     const unsent = await tx.query<{ id: string }>(
       `SELECT new_row->>'id' AS id FROM outbox WHERE table_name IN ('tickets', 'goals')`

@@ -35,7 +35,12 @@ function Stage({
       {ticket ? (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
           {row ? (
-            <Phases phase={row.phase} cancelled={row.cancelled} waiting={row.waiting} />
+            <Phases
+              phase={row.phase}
+              cancelled={row.cancelled}
+              held={row.held}
+              waiting={row.waiting}
+            />
           ) : (
             <span>{ticket.status}</span>
           )}

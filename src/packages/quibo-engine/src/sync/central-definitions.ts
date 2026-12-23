@@ -1,4 +1,11 @@
-import type { Database, DefinitionService, EngineContext, WorkflowService } from '../contracts'
+import { createAutoStartService } from '../auto-start'
+import type {
+  AutoStartService,
+  Database,
+  DefinitionService,
+  EngineContext,
+  WorkflowService
+} from '../contracts'
 import { createDefinitionService } from '../definitions'
 import { createEventStore } from '../tickets'
 import { createWorkflowService } from '../workflows'
@@ -41,4 +48,15 @@ export function createCentralDefinitionService(
     setDisabled: (actor, kind, name, disabled) =>
       thenCopy(remote.setDisabled(actor, kind, name, disabled))
   }
+}
+
+/** Auto-start only changes in the central database; tickets here go by the copy. */
+export function createCentralAutoStartService(
+  context: EngineContext,
+  central: Database
+): AutoStartService {
+  const { centralContext, thenCopy } = onCentral(context, central)
+  const remote = createAutoStartService(centralContext)
+  const local = createAutoStartService(context)
+  return { ...local, set: (actor, enabled) => thenCopy(remote.set(actor, enabled)) }
 }

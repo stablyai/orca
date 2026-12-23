@@ -60,6 +60,19 @@ export const QuiboGetOrgDirectoryParams = lazyZodSchema(() =>
   })
 )
 
+export const QuiboGetAutoStartParams = lazyZodSchema(() =>
+  z.object({
+    orgName: z.string().min(1)
+  })
+)
+
+export const QuiboSetAutoStartParams = lazyZodSchema(() =>
+  z.object({
+    orgName: z.string().min(1),
+    enabled: z.boolean()
+  })
+)
+
 export type QuiboGetOrgSnapshotArgs = z.infer<typeof QuiboGetOrgSnapshotParams>
 export type QuiboDecideApprovalArgs = z.infer<typeof QuiboDecideApprovalParams>
 export type QuiboCreateTicketArgs = z.infer<typeof QuiboCreateTicketParams>

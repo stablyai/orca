@@ -213,6 +213,23 @@ export const slotsFull = healthTab(
   { fleet: [overview(studio, fullSlots, health('studio', { cpuPercent: 88, loadAvg1m: 9.7 }))] },
   'agent slots are in use'
 )
+export const heldForLaunch = healthTab(
+  {
+    fleet: [
+      overview(
+        studio,
+        snapshot({
+          tickets: [
+            ...snapshot().tickets,
+            { ...ticket(120, 'Label the spare parts', 'open'), awaitingLaunch: true }
+          ]
+        }),
+        health('studio')
+      )
+    ]
+  },
+  'waits for someone to press Launch'
+)
 /** Two of three runs wait for a person, so one of the two slots is free. T-102 also failed before. */
 export const agentsWaiting = healthTab(
   {

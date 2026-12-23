@@ -1,4 +1,5 @@
 export * from './approvals'
+export * from './auto-start'
 export * from './budget'
 export * from './usage'
 export * from './claims'

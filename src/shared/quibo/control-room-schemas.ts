@@ -53,6 +53,8 @@ export const QuiboEngineTicketSchema = lazyZodSchema(() =>
     status: z.string(),
     reason: z.string().nullable(),
     workflowName: z.string().nullable(),
+    /** A person has to press Launch first. Older engines and hosts do not send it. */
+    awaitingLaunch: z.boolean().optional(),
     // Older hosts do not send it.
     createdAt: z.string().optional(),
     updatedAt: z.string(),
