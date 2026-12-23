@@ -6,7 +6,7 @@ import { normalizeRepoBadgeColor } from '../../../../shared/repository/appearanc
 import { normalizeGhAccountBinding } from '../../../../shared/github/accounts/account-binding'
 import { normalizeJiraProjectReference } from '../../../../shared/jira/jira-project-reference'
 import { sanitizeAgentWorkspaceTrustDecision } from '../../../../shared/agent-launch/permissions/agent-workspace-trust-decision'
-import { findRepoForHost, isSameRepoRow, repoMatchesHostIdentity } from './repo-host-identity'
+import { findRepoForHost, isSameRepoTarget, repoMatchesHostIdentity } from './repo-host-identity'
 import { getRepoHostIdentityForParts } from '../../../../shared/repository/repo-host-identity'
 import { callRuntimeRpc } from '../../runtime/rpc/calls/runtime-rpc-call'
 import { getRepoExecutionHostId } from '../../../../shared/execution-host/execution-host'
@@ -130,11 +130,11 @@ export function createRepoUpdateActions(
       const updateChainKey = getRepoHostIdentityForParts(projectId, ownerHostId)
       const applyRepoUpdate = async () => {
         if (options?.expectedRepo) {
-          // A paired server accepts only a bare repo ID. Refuse ambiguous or replaced SSH rows.
+          // A paired server accepts only a bare repo ID. Refuse ambiguous or replaced registrations.
           const matches = get().repos.filter((r) =>
             repoMatchesHostIdentity(r, projectId, ownerHostId)
           )
-          if (matches.length !== 1 || !isSameRepoRow(matches[0], options.expectedRepo)) {
+          if (matches.length !== 1 || !isSameRepoTarget(matches[0], options.expectedRepo)) {
             return false
           }
         }

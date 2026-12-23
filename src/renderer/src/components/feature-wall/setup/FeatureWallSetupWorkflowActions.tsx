@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import { isSameRepoRow } from '@/store/repos/repo-host-identity'
+import { isSameRepoTarget } from '@/store/repos/repo-host-identity'
 import { useAllWorktrees } from '@/store/slices/worktrees/listing/use-worktree-catalog'
 import { getRepoExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { getDefaultRepoHookSettings } from '../../../../../shared/workspace-setup/repo-hook-settings-defaults'
@@ -120,9 +120,7 @@ export function SetupScriptAction(): React.JSX.Element {
     seededFromRepo !== repo &&
     (!seededFromRepo ||
       !repo ||
-      !isSameRepoRow(seededFromRepo, repo) ||
-      seededFromRepo.path !== repo.path ||
-      seededFromRepo.addedAt !== repo.addedAt ||
+      !isSameRepoTarget(seededFromRepo, repo) ||
       seededFromRepo.hookSettings?.scripts?.setup !== repo.hookSettings?.scripts?.setup)
   ) {
     setSeededFromRepo(repo)
@@ -143,7 +141,7 @@ export function SetupScriptAction(): React.JSX.Element {
     openSettingsPage()
   }, [closeModal, openSettingsPage, openSettingsTarget, repo, setSettingsSearchQuery])
 
-  const handleSaveSetupScript = useCallback(async () => {
+  const handleSaveSetupScript = async (): Promise<void> => {
     if (!repo || !isGitRepoKind(repo)) {
       return
     }
@@ -181,7 +179,7 @@ export function SetupScriptAction(): React.JSX.Element {
         )
       )
     }
-  }, [announce, clear, repo, setupScript, updateRepo])
+  }
 
   // Why: disabled inputs with the prerequisite in fine print read as broken; lead with the fix.
   if (!canConfigure) {
