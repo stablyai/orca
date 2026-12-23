@@ -10,6 +10,7 @@ import { runtimePathsExist } from '@/runtime/files/metadata/runtime-path-existen
 import { validateNewTabEntryRelativePath } from './tab-create-entry-path-validation'
 import { TabEntrySelectionRequired } from './tab-create-entry-copy'
 import type { ExistingFileMatch } from './tab-create-entry-file-matches'
+import type { RuntimeFileListState } from '../../file-actions/quick-open/quick-open-file-list'
 import type { TabEntryActionClassification } from './tab-create-entry-classifier'
 
 type NetworkTabEntryClassification = Extract<
@@ -43,14 +44,17 @@ export function getNetworkTabRequest(
   return { ...target, url: classification.url, intent: { kind: 'url' } }
 }
 
+export type TabEntryFileContext = {
+  worktreePath: string
+  runtimeContext: RuntimeFileOperationArgs
+  assertCurrent: () => void
+}
+
 // The file list can omit an exact match when capped or filtered. Check only on submission.
 export async function unlistedLocalDomainFile(
   query: string,
-  getContext: () => {
-    worktreePath: string
-    runtimeContext: RuntimeFileOperationArgs
-    assertCurrent: () => void
-  }
+  fileList: RuntimeFileListState,
+  getContext: () => TabEntryFileContext
 ): Promise<ExistingFileMatch | null> {
   let relativePath: string
   try {
@@ -58,7 +62,7 @@ export async function unlistedLocalDomainFile(
   } catch {
     return null
   }
-  let context: ReturnType<typeof getContext>
+  let context: TabEntryFileContext
   try {
     context = getContext()
   } catch {
@@ -78,5 +82,12 @@ export async function unlistedLocalDomainFile(
   if (!result || 'error' in result) {
     throw new TabEntrySelectionRequired()
   }
-  return result.exists ? { kind: 'existing-file', matchKind: 'exact-path', relativePath } : null
+  if (result.exists) {
+    return { kind: 'existing-file', matchKind: 'exact-path', relativePath }
+  }
+  // A literal miss cannot rule out a case- or Unicode-normalized match in an incomplete index.
+  if (fileList.loadError || fileList.loading || fileList.truncated || fileList.querySkipped) {
+    throw new TabEntrySelectionRequired()
+  }
+  return null
 }

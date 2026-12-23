@@ -34,6 +34,7 @@ import {
   getTabEntryParentNotDirectoryMessage
 } from './tab-create-entry-copy'
 import {
+  type TabEntryFileContext,
   getNetworkTabRequest,
   isNetworkTabEntry,
   unlistedLocalDomainFile
@@ -76,11 +77,7 @@ export type TabEntryOperations = {
 }
 
 type OpenTabEntryWithOperationsArgs = TabCreateEntryArgs & {
-  getFileContext: () => {
-    worktreePath: string
-    runtimeContext: RuntimeFileOperationArgs
-    assertCurrent: () => void
-  }
+  getFileContext: () => TabEntryFileContext
   allowAbsolutePaths: boolean
   localPlatform: TabEntryLocalPlatform
   searchEngine: SearchEngine
@@ -135,7 +132,9 @@ async function openExistingFile(args: {
   try {
     stat = await args.operations.statRuntimePath(args.context, filePath)
   } catch {
-    throw new Error(getTabEntryFileNoLongerExistsMessage(args.relativePath))
+    throw args.implicitLocalPath
+      ? new TabEntrySelectionRequired()
+      : new Error(getTabEntryFileNoLongerExistsMessage(args.relativePath))
   }
   if (args.isCurrent && !args.isCurrent()) {
     return
@@ -211,10 +210,11 @@ export async function openTabEntryWithOperations({
     isNetworkTabEntry(classification) &&
     needsLocalDomainFileCheck(query.trim())
   if (implicitLocalPath) {
-    classification = (await unlistedLocalDomainFile(query, getFileContext)) ?? classification
+    const file = await unlistedLocalDomainFile(query, fileList, getFileContext)
     if (isCurrent && !isCurrent()) {
       return
     }
+    classification = file ?? classification
   }
   if (isNetworkTabEntry(classification)) {
     await operations.openWorkspaceBrowserTab(
