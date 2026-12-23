@@ -32088,7 +32088,8 @@
       "kindConnector": "{{source}} 聊天",
       "emptyHint": "新聊天、自动化运行及其工作者会显示在这里。",
       "allChats": "全部会话",
-      "allChatsWithMore": "全部会话 · 另有 {{count}} 个"
+      "allChatsWithMore": "全部会话 · 另有 {{count}} 个",
+      "openFailed": "无法打开此机器人的聊天。"
     },
     "items": {
       "view": {

@@ -223,7 +223,15 @@ export function BotRowMenuItems({
     work.catch((error: unknown) => toast.error(botErrorMessage(error)))
   }
   const allChats = (
-    <ContextMenuItem onSelect={() => (onOpenChats ? onOpenChats() : openBotChatsTab(bot))}>
+    <ContextMenuItem
+      onSelect={() => {
+        if (onOpenChats) {
+          onOpenChats()
+        } else {
+          void openBotChatsTab(bot)
+        }
+      }}
+    >
       <MessagesSquare className="size-3.5" />
       {t('bots.chats.allChats', 'All chats')}
     </ContextMenuItem>

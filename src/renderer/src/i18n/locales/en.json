@@ -34000,7 +34000,8 @@
       "kindConnector": "{{source}} chat",
       "emptyHint": "New chats, automation runs, and their workers will appear here.",
       "allChats": "All chats",
-      "allChatsWithMore": "All chats · {{count}} more"
+      "allChatsWithMore": "All chats · {{count}} more",
+      "openFailed": "Couldn't open this bot's chats."
     },
     "cloudSignIn": {
       "automationScheduledOnly": "Runs on its schedule only: its events are paused while signed out of Orca",

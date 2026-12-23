@@ -16,6 +16,7 @@ import type {
 } from '../../../../shared/window-ownership/bot-open-request'
 import * as routing from '@/components/terminal-pane/links/files/terminal-file-open-routing'
 import { applyBotOpenRequest } from './bot-open-routing-listener'
+import { watchChatOpenIntent } from '@/lib/agent-session/open/chat-open-intent'
 import * as browser from '@/lib/browser/navigation/http-link-routing'
 import {
   setWindowOwnershipSnapshot,
@@ -353,3 +354,90 @@ it('opens the bot workspace and reveals the Chats panel for a routed chats targe
     expect(state.rightSidebarTab).toBe('bot-chats')
   })
 })
+
+it('discards a delayed routed chats request when the user navigates elsewhere during bot refresh', async () => {
+  const refresh = Promise.withResolvers<void>()
+  vi.mocked(readHostBots).mockReturnValueOnce([]).mockReturnValue([fixtureCos])
+  vi.mocked(refreshBotHost).mockReturnValueOnce(refresh.promise)
+  useAppStore.setState({
+    ...ready,
+    folderWorkspaces: [folder],
+    activeWorktreeId: null,
+    rightSidebarOpen: false,
+    rightSidebarTab: 'explorer'
+  })
+
+  const opening = applyBotOpenRequest({
+    botId: fixtureCos.id,
+    hostId: 'local',
+    homeWorkspaceKey: home,
+    target: { kind: 'chats' }
+  })
+  await vi.waitFor(() => expect(refreshBotHost).toHaveBeenCalledWith('local'))
+
+  // User selects another workspace and begins opening a chat while the catalog refresh is still pending.
+  useAppStore.setState({
+    activeWorktreeId: 'folder:other-bot',
+    activeWorkspaceKey: 'folder:other-bot'
+  })
+  const userChatIntent = watchChatOpenIntent('local\0folder:other-bot\0chat-b')
+
+  refresh.resolve()
+  await opening
+
+  const state = useAppStore.getState()
+  expect(state.activeWorktreeId).toBe('folder:other-bot')
+  expect(state.rightSidebarOpen).toBe(false)
+  expect(state.rightSidebarTab).toBe('explorer')
+  expect(userChatIntent.moved()).toBe(false)
+  expect(toast.error).not.toHaveBeenCalled()
+  userChatIntent.stop()
+})
+
+it('discards a delayed routed chats request when the user navigates elsewhere while waiting for readiness', async () => {
+  useAppStore.setState({
+    workspaceSessionReady: false,
+    terminalStartupRestorationReady: false,
+    folderWorkspaces: [folder],
+    activeWorktreeId: null,
+    rightSidebarOpen: false,
+    rightSidebarTab: 'explorer'
+  })
+
+  const opening = applyBotOpenRequest({
+    botId: fixtureCos.id,
+    hostId: 'local',
+    homeWorkspaceKey: home,
+    target: { kind: 'chats' }
+  })
+  useAppStore.setState({
+    activeWorktreeId: 'folder:other-bot',
+    activeWorkspaceKey: 'folder:other-bot'
+  })
+  useAppStore.setState({ ...ready })
+  await opening
+
+  const state = useAppStore.getState()
+  expect(state.activeWorktreeId).toBe('folder:other-bot')
+  expect(state.rightSidebarOpen).toBe(false)
+  expect(state.rightSidebarTab).toBe('explorer')
+  expect(toast.error).not.toHaveBeenCalled()
+})
+
+it.each(['bot', 'folder'] as const)(
+  'reports a missing %s when applying a routed chats request',
+  async (missing) => {
+    if (missing === 'bot') {
+      vi.mocked(readHostBots).mockReturnValue([])
+    } else {
+      useAppStore.setState({ folderWorkspaces: [] })
+    }
+    await applyBotOpenRequest({
+      botId: fixtureCos.id,
+      hostId: 'local',
+      homeWorkspaceKey: home,
+      target: { kind: 'chats' }
+    })
+    expect(toast.error).toHaveBeenCalledWith("Couldn't open this bot's chats.")
+  }
+)

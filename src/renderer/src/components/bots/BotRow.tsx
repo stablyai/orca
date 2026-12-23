@@ -3,9 +3,10 @@ import { Server } from 'lucide-react'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { openBotWorkspace, updateBot } from '@/lib/bot-catalog'
 import { routeBotOpen } from '@/lib/workspace/ownership/route-bot-open'
-import { revealBotChats } from './bot-settings-open'
+import { revealBotChats, showBotChatsOpenFailedToast } from './bot-settings-open'
 import {
   focusWindowByKey,
+  isWorkspaceOwnedByThisWindow,
   routeWorkspaceSelectionToOwner
 } from '@/lib/workspace/ownership/window-ownership-client'
 import { WindowMarkerBadge } from '@/components/window-ownership/WindowMarkerBadge'
@@ -280,7 +281,24 @@ export function openBotHomePanelFromSidebar(bot: Bot, onOpened: () => void): voi
 }
 
 export function openBotChatsPanelFromSidebar(bot: Bot, onOpened: () => void): void {
-  if (routeBotOpen(bot, { kind: 'chats' })) {
+  const home = folderWorkspaceKey(bot.folderWorkspaceId)
+  const click = rowOpenClick + 1
+  if (
+    routeBotOpen(bot, { kind: 'chats' }, (ok) => {
+      if (ok || rowOpenClick !== click) {
+        return
+      }
+      if (isWorkspaceOwnedByThisWindow(home, bot.hostId)) {
+        openBotFromSidebar(bot, () => {
+          onOpened()
+          revealBotChats()
+        })
+        return
+      }
+      showBotChatsOpenFailedToast()
+    })
+  ) {
+    rowOpenClick = click
     return
   }
   openBotFromSidebar(bot, () => {

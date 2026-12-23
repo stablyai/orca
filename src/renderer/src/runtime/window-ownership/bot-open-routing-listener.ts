@@ -20,11 +20,8 @@ import {
   openBotChatTab,
   startAndOpenBotChat
 } from '@/components/bots/bot-session-open'
-import {
-  openBotChatsTab,
-  openBotConnectorsTab,
-  openBotSettings
-} from '@/components/bots/bot-settings-open'
+import { openBotConnectorsTab, openBotSettings } from '@/components/bots/bot-settings-open'
+import { applyRoutedBotChatsOpen } from './bot-chats-open-routing'
 import { findBotByWorkspace } from '@/components/bots/bot-workspace'
 import { openBotItem, openBotItemNumber } from '@/components/bots/items/bot-item-open'
 import {
@@ -57,6 +54,8 @@ import {
 } from '@/lib/workspace/ownership/window-ownership-client'
 import { formatBotClaimRefusal, moveFailedMessage } from './window-ownership-toast-labels'
 import { useAppStore } from '@/store/index'
+
+let latestRoutedOpenSeq = 0
 
 async function resolveTargetBot(request: BotOpenRequest) {
   const find = () => readHostBots(request.hostId).find((entry) => entry.id === request.botId)
@@ -124,6 +123,7 @@ async function openDecision(request: BotOpenRequest, signal?: AbortSignal): Prom
 
 /** Apply an owner-routed bot open locally without bouncing it back to main. */
 export async function applyBotOpenRequest(request: BotOpenRequest): Promise<void> {
+  const requestSeq = ++latestRoutedOpenSeq
   const { target } = request
   if (request.reviewId) {
     return receiveReviewOpen(request.reviewId, (signal) => openDecision(request, signal))
@@ -203,7 +203,14 @@ export async function applyBotOpenRequest(request: BotOpenRequest): Promise<void
     runFromOwnerRouting(() => openRoutedBotItemFile(bot, target, home.folderPath))
     return
   }
-  if (target.kind === 'home' || target.kind === 'chats' || target.kind === 'item') {
+  if (target.kind === 'chats') {
+    return applyRoutedBotChatsOpen(
+      request,
+      resolveTargetBot,
+      () => requestSeq === latestRoutedOpenSeq
+    )
+  }
+  if (target.kind === 'home' || target.kind === 'item') {
     // A window main just opened takes this at boot, before the home's folder is in the store.
     await waitForWorkspaceSessionReady()
   }
@@ -242,9 +249,6 @@ export async function applyBotOpenRequest(request: BotOpenRequest): Promise<void
       if (runFromOwnerRouting(() => openBotHome(bot)) && target.kind === 'item') {
         runFromOwnerRouting(() => openBotItem(bot, target.uid))
       }
-      return
-    case 'chats':
-      runFromOwnerRouting(() => openBotChatsTab(bot))
       return
     case 'itemNumber': {
       const outcome = await openBotItemNumber({ bot, group: false }, target.number, openBotHome, {

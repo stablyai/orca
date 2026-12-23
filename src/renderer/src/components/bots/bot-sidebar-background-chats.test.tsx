@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { cleanup, fireEvent, render } from '@testing-library/react'
+import { cleanup, fireEvent, render, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { ConfirmationDialogProvider } from '@/components/dismiss/confirmation/confirmation-dialog'
@@ -14,7 +14,12 @@ import type { Worktree } from '../../../../shared/worktree/types'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { BotSidebarChats } from './BotSidebarChats'
 import BotChatsPanel from './BotChatsPanel'
+import { revealBotChats } from './bot-settings-open'
 import type { BotChatTree } from './use-bot-chat-tree'
+import { useRightSidebarActivityBot } from '../right-sidebar/activity-bar/use-right-sidebar-activity-items'
+import { personWorkspaceKey } from '../../../../shared/workspace/identity/person-workspace-key'
+import { teammateViewOwner } from '../../../../shared/workspace/identity/teammate-view-owner-name'
+import { toRuntimeExecutionHostId } from '../../../../shared/execution-host/execution-host'
 
 const REMOTE_ENV_ID = 'remote-host-1'
 const REMOTE_HOST_ID = `runtime:${REMOTE_ENV_ID}` as const
@@ -289,5 +294,94 @@ describe('background Feishu DM discovery from the bot sidebar on a remote host',
     })
     expect(useAppStore.getState().unifiedTabsByWorktree[HOME_KEY]).toHaveLength(2)
     expect(rpcCalls.filter((call) => call.method === 'agentSession.reveal')).toHaveLength(1)
+  })
+
+  it('focuses BotChatsPanel when it mounts after a delayed lazy load and cancels if the user leaves Chats first', () => {
+    // Request Chats before the lazy panel has mounted (no rAF ticks needed).
+    revealBotChats()
+    expect(useAppStore.getState().rightSidebarOpen).toBe(true)
+    expect(useAppStore.getState().rightSidebarTab).toBe('bot-chats')
+
+    const mounted = render(
+      <ConfirmationDialogProvider>
+        <TooltipProvider>
+          <BotChatsPanel />
+        </TooltipProvider>
+      </ConfirmationDialogProvider>
+    )
+    const panel = mounted.container.querySelector<HTMLElement>('[data-bot-chats-panel]')
+    expect(panel).not.toBeNull()
+    expect(document.activeElement).toBe(panel)
+
+    mounted.unmount()
+    if (document.activeElement instanceof HTMLElement) {
+      document.activeElement.blur()
+    }
+
+    // Leaving Chats before the panel mounts cancels the pending focus request.
+    revealBotChats()
+    useAppStore.getState().setRightSidebarTab('bot-activity')
+    useAppStore.getState().setRightSidebarTab('bot-chats')
+
+    const remounted = render(
+      <ConfirmationDialogProvider>
+        <TooltipProvider>
+          <BotChatsPanel />
+        </TooltipProvider>
+      </ConfirmationDialogProvider>
+    )
+    const secondPanel = remounted.container.querySelector<HTMLElement>('[data-bot-chats-panel]')
+    expect(secondPanel).not.toBeNull()
+    expect(document.activeElement).not.toBe(secondPanel)
+  })
+
+  it('preserves person workspace keys for teammate host resolution while still scoping ordinary folders by host', () => {
+    const mateAccountId = 'acct-mate'
+    const mateHomeSession = '00000000-0000-4000-8000-000000000099'
+    const localBot: Bot = {
+      ...REMOTE_BOT,
+      id: 'bot-local',
+      name: 'Local Bot',
+      hostId: 'local',
+      shares: [
+        {
+          kind: 'account',
+          shareId: 'share-1',
+          accountId: mateAccountId,
+          name: 'Maya',
+          email: 'maya@example.com',
+          addedAt: 1,
+          homeSessionId: mateHomeSession
+        }
+      ]
+    }
+    publishBots([localBot], undefined, 'local')
+
+    try {
+      const view = personWorkspaceKey({
+        folderWorkspaceId: HOME_ID,
+        botId: localBot.id,
+        accountId: mateAccountId
+      })
+      useAppStore.setState({
+        activeWorktreeId: view,
+        activeWorkspaceKey: view,
+        activeWorkspaceExecutionHostId: toRuntimeExecutionHostId(teammateViewOwner(view))
+      })
+      const teammateHook = renderHook(() => useRightSidebarActivityBot(true))
+      expect(teammateHook.result.current?.id).toBe(localBot.id)
+      expect(teammateHook.result.current?.chatSessionId).toBe(mateHomeSession)
+
+      // Ordinary folders sharing HOME_ID across local and remote hosts still resolve to the active host's bot.
+      useAppStore.setState({
+        activeWorktreeId: HOME_KEY,
+        activeWorkspaceKey: HOME_KEY,
+        activeWorkspaceExecutionHostId: REMOTE_HOST_ID
+      })
+      const remoteHook = renderHook(() => useRightSidebarActivityBot(true))
+      expect(remoteHook.result.current?.id).toBe(REMOTE_BOT.id)
+    } finally {
+      publishBots([], undefined, 'local')
+    }
   })
 })

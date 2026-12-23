@@ -72,7 +72,7 @@ export function useRightSidebarActivityBot(rightSidebarOpen: boolean): Bot | nul
   const shownOwnerId = rightSidebarOpen ? ownerId : null
   const physicalOwnerId = shownOwnerId ? physicalWorkspaceOf(shownOwnerId) : null
   const isFolderWorkspace = parseWorkspaceKey(physicalOwnerId ?? '')?.type === 'folder'
-  return useBotForWorkspace(isFolderWorkspace ? physicalOwnerId : null, hostId)
+  return useBotForWorkspace(isFolderWorkspace ? shownOwnerId : null, hostId)
 }
 
 export function useRightSidebarActivityItems({

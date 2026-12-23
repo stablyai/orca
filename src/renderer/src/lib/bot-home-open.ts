@@ -100,11 +100,11 @@ export async function openBotWorkspace(
       openBotWorkspace(listed, { ...options, current })
     )
   }
-  cancelPendingBotThreadOpen()
-  cancelPendingChatOpen()
   if (options?.current?.() === false) {
     return false
   }
+  cancelPendingBotThreadOpen()
+  cancelPendingChatOpen()
   const worktreeId = folderWorkspaceKey(bot.folderWorkspaceId)
   // Route popped-out bots via workspace selection so the owning window keeps its active chat instead of forcing Home.
   if (!isFromOwnerRouting() && routeWorkspaceSelectionToOwner(worktreeId, bot.hostId)) {

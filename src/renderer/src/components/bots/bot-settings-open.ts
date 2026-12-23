@@ -1,10 +1,16 @@
+import { useLayoutEffect, useRef, type RefObject } from 'react'
 import { toast } from 'sonner'
+import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store'
+import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
 import { openBotHome, openBotWorkspace, readBots } from '@/lib/bot-catalog'
 import { routeBotOpen } from '@/lib/workspace/ownership/route-bot-open'
+import { isWorkspaceOwnedByThisWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { botConnectorRowKey, openBotConnectorPage } from './bot-connector-page'
 import { botErrorMessage } from './bot-presentation'
 import type { Bot } from '../../../../shared/bot-types'
+import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import {
   type BotSettingsHost,
   type BotSettingsPage,
@@ -85,37 +91,151 @@ export function openBotConnectorsTab(bot: Bot, entryKey?: string): boolean {
   return true
 }
 
+type MountedBotChatsPanel = {
+  readonly element: HTMLElement
+  readonly workspaceId: string
+  readonly hostId: ExecutionHostId
+}
+
+let mountedBotChatsPanel: MountedBotChatsPanel | null = null
+let pendingBotChatsFocusCancel: (() => void) | null = null
+
+function cancelPendingBotChatsFocus(): void {
+  pendingBotChatsFocusCancel?.()
+  pendingBotChatsFocusCancel = null
+}
+
+function panelMatchesActiveBot(
+  panel: MountedBotChatsPanel,
+  state: Pick<
+    ReturnType<typeof useAppStore.getState>,
+    'activeWorktreeId' | 'activeWorkspaceExecutionHostId'
+  >
+): boolean {
+  return (
+    panel.element.isConnected &&
+    panel.workspaceId === state.activeWorktreeId &&
+    (state.activeWorkspaceExecutionHostId == null ||
+      panel.hostId === state.activeWorkspaceExecutionHostId)
+  )
+}
+
+/** Registers the mounted Chats panel element and fulfills any pending reveal focus request. */
+export function registerBotChatsPanelElement(
+  element: HTMLElement,
+  workspaceId: string,
+  hostId: ExecutionHostId
+): () => void {
+  const entry: MountedBotChatsPanel = { element, workspaceId, hostId }
+  mountedBotChatsPanel = entry
+  if (pendingBotChatsFocusCancel) {
+    const state = useAppStore.getState()
+    if (
+      state.rightSidebarOpen &&
+      state.rightSidebarTab === 'bot-chats' &&
+      panelMatchesActiveBot(entry, state)
+    ) {
+      cancelPendingBotChatsFocus()
+      element.focus({ preventScroll: true })
+    }
+  }
+  return () => {
+    if (mountedBotChatsPanel === entry) {
+      mountedBotChatsPanel = null
+    }
+  }
+}
+
+/** Returns a ref that registers the mounted Chats panel and fulfills any pending reveal focus. */
+export function useBotChatsPanelRef(
+  workspaceId: string,
+  hostId: ExecutionHostId
+): RefObject<HTMLDivElement | null> {
+  const panelRef = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const element = panelRef.current
+    return element ? registerBotChatsPanelElement(element, workspaceId, hostId) : undefined
+  }, [workspaceId, hostId])
+  return panelRef
+}
+
+export function showBotChatsOpenFailedToast(): void {
+  toast.error(translate('bots.chats.openFailed', "Couldn't open this bot's chats."))
+}
+
+const BOT_CHATS_FOCUS_KEYS = [
+  'rightSidebarOpen',
+  'rightSidebarTab',
+  'activeView',
+  'activeWorktreeId',
+  'activeWorkspaceExecutionHostId'
+] as const
+
 /** Shows the open bot's panel at its Chats tab, and moves focus into it once mounted. */
 export function revealBotChats(): void {
   const { setRightSidebarTab, setRightSidebarOpen } = useAppStore.getState()
   setRightSidebarTab('bot-chats')
   setRightSidebarOpen(true)
-  let frames = 0
-  const focusPanel = (): void => {
-    const panel = document.querySelector<HTMLElement>('[data-bot-chats-panel]')
-    if (panel) {
-      panel.focus({ preventScroll: true })
-    } else if (++frames < 30) {
-      requestAnimationFrame(focusPanel)
-    }
+  cancelPendingBotChatsFocus()
+  const state = useAppStore.getState()
+  if (mountedBotChatsPanel && panelMatchesActiveBot(mountedBotChatsPanel, state)) {
+    mountedBotChatsPanel.element.focus({ preventScroll: true })
+    return
   }
-  requestAnimationFrame(focusPanel)
+  const { activeWorktreeId, activeWorkspaceExecutionHostId, activeView } = state
+  pendingBotChatsFocusCancel = subscribeAppStoreKeys(BOT_CHATS_FOCUS_KEYS, () => {
+    const next = useAppStore.getState()
+    if (
+      !next.rightSidebarOpen ||
+      next.rightSidebarTab !== 'bot-chats' ||
+      next.activeView !== activeView ||
+      next.activeWorktreeId !== activeWorktreeId ||
+      next.activeWorkspaceExecutionHostId !== activeWorkspaceExecutionHostId
+    ) {
+      cancelPendingBotChatsFocus()
+    }
+  })
 }
 
 /** The bot's page with its Chats tab showing, preserving its active chat tab; routes to the owning window if popped out. */
-export function openBotChatsTab(bot: Bot, onOpened?: () => void): boolean {
-  if (routeBotOpen(bot, { kind: 'chats' })) {
-    return true
-  }
-  void openBotWorkspace(bot)
-    .then((opened) => {
-      if (opened) {
+export async function openBotChatsTab(
+  bot: Bot,
+  onOpened?: () => void,
+  options?: { readonly current?: () => boolean; readonly reportFailure?: boolean }
+): Promise<boolean> {
+  const openLocally = async (): Promise<boolean> => {
+    try {
+      const opened = await openBotWorkspace(
+        bot,
+        options?.current ? { current: options.current } : undefined
+      )
+      if (opened && options?.current?.() !== false) {
         onOpened?.()
         revealBotChats()
+        return true
       }
-    })
-    .catch((error: unknown) => {
+      if (!opened && options?.reportFailure && options.current?.() !== false) {
+        showBotChatsOpenFailedToast()
+      }
+      return false
+    } catch (error: unknown) {
       toast.error(botErrorMessage(error))
+      return false
+    }
+  }
+  if (
+    routeBotOpen(bot, { kind: 'chats' }, (ok) => {
+      if (ok || options?.current?.() === false) {
+        return
+      }
+      if (isWorkspaceOwnedByThisWindow(folderWorkspaceKey(bot.folderWorkspaceId), bot.hostId)) {
+        void openLocally()
+        return
+      }
+      showBotChatsOpenFailedToast()
     })
-  return true
+  ) {
+    return true
+  }
+  return openLocally()
 }

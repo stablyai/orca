@@ -13,6 +13,7 @@ import { useBotHostDown, useBotHostOffline } from '@/lib/bot-host-views'
 import { botRefKey, callBotRpc } from '@/lib/bot-hosts'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { Bot } from '../../../../shared/bot-types'
+import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import {
   botChatListView,
   botChatMoreMatchesNote,
@@ -24,6 +25,7 @@ import {
 } from '../../../../shared/bots/use-bot-chat-search'
 import type { BotChatSearchResult } from '../../../../shared/bots/bot-chat-search'
 import { openBotSession } from './bot-session-open'
+import { useBotChatsPanelRef } from './bot-settings-open'
 import { BotChatTreeGroup } from './BotChatTreeGroup'
 import {
   BotUsageLimitStopsContext,
@@ -82,16 +84,23 @@ export default function BotChatsPanel(): React.JSX.Element | null {
   const hostId = useAppStoreKey('activeWorkspaceExecutionHostId') ?? undefined
   const bot = useBotForWorkspace(workspaceId, hostId)
   return bot ? (
-    <BotChatsTab key={botRefKey(bot)} bot={bot} workspaceId={workspaceId ?? undefined} />
+    <BotChatsTab
+      key={botRefKey(bot)}
+      bot={bot}
+      workspaceId={workspaceId ?? undefined}
+      executionHostId={hostId}
+    />
   ) : null
 }
 
 export function BotChatsTab({
   bot,
-  workspaceId
+  workspaceId,
+  executionHostId
 }: {
   bot: Bot
   workspaceId?: string
+  executionHostId?: ExecutionHostId
 }): React.JSX.Element {
   const t = useTranslate()
   const tree = useBotOwnChatTree(bot)
@@ -129,6 +138,10 @@ export function BotChatsTab({
   const [compact, setCompact] = useState(false)
   const searchField = useMeasuredWidth(
     useCallback((width) => setCompact(width !== null && width < 220), [])
+  )
+  const panelRef = useBotChatsPanelRef(
+    workspaceId ?? folderWorkspaceKey(bot.folderWorkspaceId),
+    executionHostId ?? bot.hostId
   )
   const scroller = useRef<HTMLDivElement>(null)
   const previousScroll = useRef(0)
@@ -196,6 +209,7 @@ export function BotChatsTab({
   return (
     <BotUsageLimitStopsContext.Provider value={stopIndex}>
       <div
+        ref={panelRef}
         tabIndex={-1}
         data-bot-chats-panel=""
         className="@container flex min-h-0 min-w-0 flex-1 flex-col pt-2.5 outline-none"

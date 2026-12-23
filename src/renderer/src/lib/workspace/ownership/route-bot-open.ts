@@ -65,8 +65,8 @@ export function routeBotOpen(
       targetKind: target.kind,
       reason: target.kind === 'web' ? 'delivery_failed' : reason
     })
-    // Keep the sender's link error visible.
-    if (!reviewId && target.kind !== 'file' && target.kind !== 'web') {
+    // Keep the sender's error visible when workspace-only fallback would drop the requested action.
+    if (!reviewId && target.kind !== 'file' && target.kind !== 'web' && target.kind !== 'chats') {
       routeWorkspaceSelectionToOwner(homeWorkspaceKey, bot.hostId)
     }
     onResult?.(false)
