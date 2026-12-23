@@ -11,7 +11,8 @@ import { terminalLogicalLinkHasOscLink } from '../../../../../../shared/terminal
 
 export function createWrappedTerminalHttpLinkProvider(
   terminal: Pick<Terminal, 'buffer'>,
-  handlers: TerminalUrlHandlers
+  handlers: Pick<ILink, 'activate' | 'leave'> & Pick<TerminalUrlHandlers, 'hover'>,
+  { joinHardWraps = true }: { joinHardWraps?: boolean } = {}
 ): ILinkProvider {
   return {
     provideLinks(bufferLineNumber, callback) {
@@ -19,14 +20,16 @@ export function createWrappedTerminalHttpLinkProvider(
         terminal.buffer.active,
         bufferLineNumber
       )) {
-        if (!hasHardWrappedRows(logicalLine)) {
+        const hardWrapped = hasHardWrappedRows(logicalLine)
+        // Why: of the soft rows, xterm's web-links addon only misses links that CJK prose cuts.
+        if (hardWrapped ? !joinHardWraps : !/[^ -~]/.test(logicalLine.text)) {
           continue
         }
         const links = extractTerminalHttpLinks(logicalLine.text).flatMap((parsed): ILink[] => {
           const range = rangeForParsedFileLink(logicalLine, parsed.startIndex, parsed.endIndex)
           if (
             !range ||
-            range.start.y === range.end.y ||
+            !(hardWrapped ? range.start.y !== range.end.y : parsed.cutFromProse) ||
             bufferLineNumber < range.start.y ||
             bufferLineNumber > range.end.y ||
             terminalLogicalLinkHasOscLink(
@@ -49,7 +52,7 @@ export function createWrappedTerminalHttpLinkProvider(
           }
           const link = {
             text: parsed.url,
-            range: rowRange,
+            range: hardWrapped ? rowRange : range,
             ...handlers,
             hover: (event: MouseEvent) => handlers.hover(event, parsed.url, range),
             isBufferValid: () =>

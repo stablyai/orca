@@ -3,7 +3,8 @@ import {
   HTTP_URL_EXCLUDED_CHARS,
   IPV6_HTTP_HOST_SOURCE,
   isProseUrlTerminator,
-  PROSE_HTTP_URL_SOURCE
+  PROSE_HTTP_URL_SOURCE,
+  splitAtProseUrlTerminators
 } from '../../text/prose-url-boundary'
 
 const IPV6_HTTP_AUTHORITY = new RegExp(String.raw`^https?:\/\/${IPV6_HTTP_HOST_SOURCE}`, 'iu')
@@ -17,6 +18,8 @@ type ParsedTerminalHttpLink = {
   url: string
   startIndex: number
   endIndex: number
+  /** Glued prose was cut from the text, so xterm's web-links addon cannot provide this link. */
+  cutFromProse: boolean
 }
 
 export function extractTerminalHttpLinks(lineText: string): ParsedTerminalHttpLink[] {
@@ -31,18 +34,12 @@ export function extractTerminalHttpLinks(lineText: string): ParsedTerminalHttpLi
     if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
       continue
     }
-    links.push({
-      url: parsed.toString(),
-      startIndex: candidate.startIndex,
-      endIndex: candidate.endIndex
-    })
+    links.push({ ...candidate, url: parsed.toString() })
   }
   return links
 }
 
-function* iterateTerminalHttpUrlCandidates(
-  lineText: string
-): Generator<{ url: string; startIndex: number; endIndex: number }> {
+function* iterateTerminalHttpUrlCandidates(lineText: string): Generator<ParsedTerminalHttpLink> {
   let searchStart = 0
   while (searchStart < lineText.length) {
     const startIndex = findNextHttpSchemeIndex(lineText, searchStart)
@@ -64,15 +61,22 @@ function* iterateTerminalHttpUrlCandidates(
     ) {
       continue
     }
-    const endIndex = trimHttpUrlTrailingPunctuation(lineText, startIndex, rawEndIndex)
-    if (endIndex <= startIndex || endIndex - startIndex > TERMINAL_HTTP_URL_MAX_LENGTH) {
-      continue
-    }
-
-    yield {
-      url: lineText.slice(startIndex, endIndex),
-      startIndex,
-      endIndex
+    const text = lineText.slice(startIndex, rawEndIndex)
+    // Why test first: only non-ASCII text can hold CJK prose, and splitting is the slower check.
+    const pieces = /[^ -~]/.test(text) ? splitAtProseUrlTerminators(text) : [text]
+    let pieceEnd = startIndex
+    for (const piece of pieces) {
+      const pieceStart = pieceEnd
+      pieceEnd += piece.length
+      const endIndex = trimHttpUrlTrailingPunctuation(lineText, pieceStart, pieceEnd)
+      if (/^https?:/i.test(piece) && endIndex - pieceStart <= TERMINAL_HTTP_URL_MAX_LENGTH) {
+        yield {
+          url: lineText.slice(pieceStart, endIndex),
+          startIndex: pieceStart,
+          endIndex,
+          cutFromProse: pieces.length > 1
+        }
+      }
     }
   }
 }
