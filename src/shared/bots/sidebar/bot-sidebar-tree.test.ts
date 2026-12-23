@@ -259,3 +259,63 @@ describe('sidebar live work', () => {
     expect(botChatIsOthers({ ...reply, run }, scope)).toBe(true)
   })
 })
+
+describe('buildBotSidebarTree with a paired server’s workspace', () => {
+  // A paired server names its own rows `local` in `identity`; the viewer's `hostId` names the server.
+  const pairedRow = {
+    id: 'repo::/home/ubuntu/worktrees/wolffish',
+    hostId: 'runtime:env-paired' as const,
+    identity: { executionHostId: 'local' }
+  }
+
+  it('gives each live worker one row: its line when alone there, else its own', () => {
+    const worker = (key: string, worktreeId: string, hostId?: string): BotChatTreeWorker => ({
+      key,
+      title: key,
+      state: 'running',
+      startedAt: 5,
+      worktreeId,
+      ...(hostId ? { hostId } : {})
+    })
+    const shared = { id: 'shared', hostId: 'runtime:env-paired' as const }
+    const running = [
+      worker('alone', pairedRow.id),
+      worker('first', shared.id),
+      worker('second', shared.id),
+      worker('elsewhere', pairedRow.id, 'runtime:env-other')
+    ]
+    const view = buildBotSidebarTree({
+      chats: [{ ...chat('home', true, []), origin: 'home', running, runningTotal: running.length }],
+      workspaces: [pairedRow, shared],
+      workspaceChats: {},
+      botHostId: 'runtime:env-paired',
+      foldOf: () => 'open',
+      stepsOf: () => 0,
+      activeLineId: null,
+      liveWork: { isOwn: () => true, childrenOf: () => [] }
+    })
+    expect(view.chats[0].lines).toHaveLength(2)
+    expect(view.chats[0].workers.map((w) => w.key)).toEqual(['first', 'second', 'elsewhere'])
+    expect([...view.lineStartedAt]).toEqual([[`runtime:env-paired\0${pairedRow.id}`, 5]])
+  })
+
+  it('never lets a card that is not on screen stand for a worker', () => {
+    const view = (startedByFold: 'open' | undefined, extra: BotChatTreeChat[]) =>
+      buildBotSidebarTree({
+        chats: [chat('starter', true, ['shared']), chat('other', true, []), ...extra],
+        workspaces: [{ id: 'shared' }],
+        workspaceChats: { shared: 'other' },
+        foldOf: (chatId) => (chatId === 'starter' ? 'open' : startedByFold),
+        stepsOf: () => 0,
+        activeLineId: null,
+        liveWork: { isOwn: () => true, childrenOf: () => [] }
+      })
+    const rows = (tree: ReturnType<typeof view>) => tree.chats[0].workers.map((w) => w.key)
+    expect(rows(view('open', []))).toEqual([])
+    expect(rows(view(undefined, []))).toEqual(['shared'])
+    // A second live worker there, from a chat with no row, ends the line's one-worker stand-in.
+    const unlisted = view('open', [chat('unlisted', false, ['shared'])])
+    expect(rows(unlisted)).toEqual(['shared'])
+    expect(unlisted.lineStartedAt.size).toBe(0)
+  })
+})
