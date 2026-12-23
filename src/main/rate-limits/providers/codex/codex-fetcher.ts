@@ -95,7 +95,12 @@ async function fetchViaRpc(
               rpcTimeoutMs: RPC_TIMEOUT_MS,
               disableLazyToolInstall: true
             },
-            (ctx) => readCodexRateLimitsViaRpc({ ...ctx, fetchOptions: options, onContact })
+            (ctx) =>
+              readCodexRateLimitsViaRpc({
+                ...ctx,
+                fetchOptions: options,
+                onContact: (contact) => onContact(contact, ctx.configured)
+              })
           )
         )
       })

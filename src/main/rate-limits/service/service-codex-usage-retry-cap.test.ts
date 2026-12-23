@@ -31,6 +31,7 @@ import { RateLimitService } from './rate-limit-service'
 const { homeWithAuth, cleanup } = createCodexTestHomeTracker('codex-retry-cap-')
 afterAll(cleanup)
 
+const hostDefault = { accountId: null, runtime: 'host', wslDistro: null } as const
 const NOW_SECONDS = 1_800_000_000
 const SIGN_IN_AGAIN =
   'Your access token could not be refreshed because your refresh token was revoked. Please log out and sign in again.'
@@ -120,7 +121,11 @@ it('launches a usage refresh with the configured executable and profile before t
   })
   const service = new RateLimitService()
   configureCodexUsage(service, store, {
-    prepareForRateLimitFetch: async () => ({ kind: 'ready', codexHomePath: home })
+    prepareForRateLimitFetch: async () => ({
+      kind: 'ready',
+      codexHomePath: home,
+      readingAccount: hostDefault
+    })
   })
   spawn.mockImplementation(() => usageRpcChild(37))
   try {
@@ -144,6 +149,30 @@ it('launches a usage refresh with the configured executable and profile before t
   }
 })
 
+it.each([undefined, { ...hostDefault, accountId: 'managed' }])(
+  'uses discovery for a shared or managed login (%j) even with a configured command',
+  async (readingAccount) => {
+    const home = newHome()
+    const service = new RateLimitService()
+    service.setCodexHomePathResolver(async () => ({
+      kind: 'ready',
+      codexHomePath: home,
+      readingAccount
+    }))
+    service.setCodexHostCommandResolver(async () => ({
+      command: 'other-login',
+      prefixArgs: [],
+      env: {}
+    }))
+    spawn.mockImplementation(({ program }) => usageRpcChild(program === 'other-login' ? 91 : 12))
+    try {
+      expect((await service.refreshCodexForUser()).codex?.session?.usedPercent).toBe(12)
+    } finally {
+      service.stop()
+    }
+  }
+)
+
 it('ignores a tentative host command when its save rolls back', async () => {
   const { store, authority } = await delayedStore()
   const service = new RateLimitService()
@@ -153,7 +182,10 @@ it('ignores a tentative host command when its save rolls back', async () => {
     const save = store.updateSettingsAndFlush({ agentCmdOverrides: { codex: 'rejected-command' } })
     await gate.started.promise
     expect(store.getSettings().agentCmdOverrides.codex).toBe('rejected-command')
-    const lookup = service['codexProbeOptions'](null).resolveHostCommand?.()
+    const lookup = service['codexProbeOptions']({
+      homePath: null,
+      readingAccount: hostDefault
+    }).resolveHostCommand?.()
     authority.failNextWrite()
     gate.finish.resolve()
     await expect(save).rejects.toThrow('profile_state_write_failed')
@@ -167,9 +199,23 @@ it('ignores a tentative host command when its save rolls back', async () => {
 it('redeems and reads back a reset on the selected home even if the usage command is invalid', async () => {
   const home = newHome()
   const service = new RateLimitService()
-  service.setCodexHomePathResolver(async () => ({ kind: 'ready', codexHomePath: home }))
+  service.setCodexHomePathResolver(async () => ({
+    kind: 'ready',
+    codexHomePath: home,
+    readingAccount: hostDefault
+  }))
   service.setCodexHostCommandResolver(async () => {
     throw new Error('invalid usage command')
+  })
+  // The configured command previously rejected this login and held subsequent automatic probes.
+  spawn.mockImplementationOnce(() =>
+    failingUsageRpcChild(
+      'failed to fetch codex rate limits: GET https://chatgpt.com/backend-api/wham/usage failed: 401 Unauthorized'
+    )
+  )
+  await fetchCodexRateLimits({
+    codexHomePath: home,
+    resolveHostCommand: async () => ({ command: 'old-wrapper', prefixArgs: [], env: {} })
   })
   let consumed: unknown
   spawn

@@ -18,6 +18,7 @@ import {
   recoverHiddenProbeCwdBounded,
   resolveHiddenProbeCwd
 } from '../../../lib/hidden-probe-cwd'
+import { abortSignalWithTimeout } from '../../../lib/abort-signal-with-timeout'
 import { BACKGROUND_PROBE_NO_INSTALL_ENV } from '../../../lib/background-probe-no-install-env'
 import { getMainHttpClient } from '../../../network/http-client'
 import {
@@ -166,6 +167,7 @@ async function hostCodexInvocation(
   }
   return {
     command,
+    configured: Boolean(override),
     args: override ? [...override.prefixArgs, ...args] : args,
     env: await withCliRuntimeOnPathAsync(command, env, { signal })
   }
@@ -176,6 +178,7 @@ export async function runCodexAppServerProbe<T>(
   run: (ctx: {
     child: CodexRpcRateLimitChild
     codexCommand: string
+    configured: boolean
     initTimeoutMs: number
     rpcTimeoutMs: number
     onSpawnError: (error: Error) => void
@@ -188,13 +191,12 @@ export async function runCodexAppServerProbe<T>(
     ? ['-c', 'cli_auth_credentials_store=file', ...CODEX_SHORT_LIVED_PROBE_APP_SERVER_ARGS]
     : [...CODEX_SHORT_LIVED_PROBE_APP_SERVER_ARGS]
   const wslCodex = codexHomePath ? buildWslCodexCommand(codexHomePath, codexArgs, options) : null
-  let signal = options.signal
-  if (!wslCodex && options.resolveHostCommand) {
-    const timeout = AbortSignal.timeout(options.rpcTimeoutMs)
-    signal = signal ? AbortSignal.any([signal, timeout]) : timeout
-  }
+  const signal =
+    !wslCodex && options.resolveHostCommand
+      ? abortSignalWithTimeout(options.signal, options.rpcTimeoutMs)
+      : options.signal
   const invocation = wslCodex
-    ? { ...wslCodex, env: options.envOverride ?? processEnvWithoutCodexHome() }
+    ? { ...wslCodex, configured: false, env: options.envOverride ?? processEnvWithoutCodexHome() }
     : await waitForPromiseWithSignal(hostCodexInvocation(options, codexArgs, signal), signal)
   const codexCommand = wslCodex ? 'codex' : invocation.command
   const runOnce = async (cwd: string | undefined) => {
@@ -212,6 +214,7 @@ export async function runCodexAppServerProbe<T>(
       const result = await run({
         child,
         codexCommand,
+        configured: invocation.configured,
         initTimeoutMs: wslCodex ? WSL_RPC_INIT_TIMEOUT_MS : RPC_INIT_TIMEOUT_MS,
         rpcTimeoutMs: wslCodex ? WSL_RPC_TIMEOUT_MS : options.rpcTimeoutMs,
         onSpawnError: (error) => (spawnError ??= error),

@@ -1,13 +1,14 @@
 import type {
   AntigravityAccountUsage,
-  InactiveAntigravityRead
+  InactiveAntigravityRead,
+  UsageReadingAccount
 } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { InactiveAntigravityQueueHost } from './service-inactive-antigravity'
 import { publishedInactiveAntigravityReads } from './inactive-antigravity-read-status'
 import { RateLimitServicePublication } from './service-publication'
 import type {
   CodexHostCommandResolver,
-  CodexProbeOptions
+  CodexRateLimitFetchOptions
 } from '../providers/codex/codex-rate-limit-fetch-options'
 
 export abstract class RateLimitServiceFetchControl extends RateLimitServicePublication {
@@ -18,9 +19,18 @@ export abstract class RateLimitServiceFetchControl extends RateLimitServicePubli
     this.resolveCodexHostCommand = resolver
   }
 
-  // Only ordinary usage reads use the configured command. Redemption and its readback stay paired.
-  protected codexProbeOptions(codexHomePath: string | null): CodexProbeOptions {
-    return { codexHomePath, resolveHostCommand: this.resolveCodexHostCommand }
+  protected codexProbeOptions(home: {
+    homePath: string | null
+    readingAccount?: UsageReadingAccount
+  }): CodexRateLimitFetchOptions {
+    const { homePath: codexHomePath, readingAccount } = home
+    // A host-wide wrapper cannot attest which login it used for a managed or shared home.
+    const systemDefault = readingAccount?.runtime === 'host' && readingAccount.accountId === null
+    return {
+      codexHomePath,
+      readingAccount,
+      resolveHostCommand: systemDefault ? this.resolveCodexHostCommand : undefined
+    }
   }
 
   protected isAntigravityLaneBusy(): boolean {

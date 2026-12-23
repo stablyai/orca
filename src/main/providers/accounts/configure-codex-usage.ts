@@ -3,7 +3,8 @@ import type { RateLimitService } from '../../rate-limits/service/rate-limit-serv
 import type { CodexRuntimeHomeService } from '../../codex-accounts/runtime-home-service'
 import { getInitialCodexRateLimitTarget } from '../../rate-limits/providers/codex/codex-rate-limit-target'
 import { resolveTuiAgentLaunchEnv } from '../../../shared/agent-launch/choices/tui-agent-launch-defaults'
-import { hasExplicitTuiLaunchCommand } from '../../../shared/agent-launch/startup/tui-agent-launch-command-override'
+import { structuredAgentCommandPlan } from '../../../shared/agent-launch/startup/tui-agent-launch-command-override'
+import { getSelectedCodexAccountIdForTarget } from '../../codex-accounts/account-management/runtime-selection'
 import { resolveCodexRateLimitHomeUnlessStopped } from '../../rate-limits/providers/codex/codex-rate-limit-wsl-home-gate'
 
 export function configureCodexUsage(
@@ -20,7 +21,11 @@ export function configureCodexUsage(
     await store.waitForAdmittedMutations()
     signal?.throwIfAborted()
     const settings = store.getSettings()
-    if (!hasExplicitTuiLaunchCommand(settings, 'codex')) {
+    // Recheck selection after waiting. Terminal-only shell syntax uses normal discovery.
+    if (
+      getSelectedCodexAccountIdForTarget(settings) !== null ||
+      !structuredAgentCommandPlan(settings.agentCmdOverrides?.codex ?? '', process.platform)
+    ) {
       return null
     }
     const { resolveStructuredAgentCommandAsync } =

@@ -169,6 +169,30 @@ describe('app-server probes', () => {
     expect(heldCodexProbeReplay(offlineKey, undefined)).toBeUndefined()
   })
 
+  it('reserves a single reset readback only for a held configured command', async () => {
+    const key = 'custom-reset-home'
+    const readback = { afterConfirmedReset: true }
+    await runGuardedCodexProbe(key, undefined, async (report) => {
+      report('refused', true)
+      return failure(1)
+    })
+    expect(heldCodexProbeReplay(key, undefined)?.updatedAt).toBe(1)
+    expect(
+      heldCodexProbeReplay(key, { ...readback, resolveHostCommand: async () => null })?.updatedAt
+    ).toBe(1)
+    expect(heldCodexProbeReplay(key, readback)).toBeUndefined()
+    const read = await runGuardedCodexProbe(key, readback, async (report) => {
+      report('unavailable')
+      return failure(2)
+    })
+    expect(read?.updatedAt).toBe(2)
+    expect(heldCodexProbeReplay(key, readback)?.updatedAt).toBe(1)
+
+    const stock = 'stock-reset-home'
+    await probeWith(stock, 'refused', 3)
+    expect(heldCodexProbeReplay(stock, readback)?.updatedAt).toBe(3)
+  })
+
   it('passes a Refresh to a held direct GET when its probe could not reach the provider', async () => {
     const home = '/tmp/probe-refresh-home'
     const key = `${home}\n${++nextBearer}`

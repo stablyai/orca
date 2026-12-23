@@ -17,6 +17,8 @@ export type CodexRateLimitFetchOptions = CodexProbeOptions & {
   readingAccount?: UsageReadingAccount
   /** An unselected System default avoids app-server unless its configuration needs guarded RPC. */
   backendUsageOnly?: boolean
+  /** First readback after the provider confirms redemption with the discovered CLI. */
+  afterConfirmedReset?: boolean
   /** Leaves a Refresh's one held request to the app-server probe, which can renew an expired token. */
   withoutRefreshRetry?: boolean
   signal?: AbortSignal
