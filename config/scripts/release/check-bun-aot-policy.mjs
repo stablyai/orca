@@ -15,7 +15,7 @@ import {
 // Apps up to 1.4.319 read the unversioned files; later ones read v2.
 export const BUN_AOT_POLICY_CHANNELS = ['next', 'stable', 'v2/next', 'v2/stable']
 
-// macOS helpers with a switch of their own, read by apps after 1.4.320.
+// Helpers with a switch of their own, read by apps after 1.4.320.
 export const BUN_AOT_STAGED_HELPER_CHANNELS = ['staged-helpers/next', 'staged-helpers/stable']
 
 function platformsEqual(left, right) {
@@ -57,6 +57,12 @@ export function validateBunAotPolicyChange({ channel, baseRaw, candidateRaw }) {
   // Apps skip unknown names here, so a typo would silently leave a helper where it was.
   if (isStagedHelpers && !isDeepStrictEqual(candidateParsed.policy, JSON.parse(candidateRaw))) {
     throw new Error(`${relPath} has a helper or field that apps would ignore`)
+  }
+  const terminalDaemon = candidateParsed.policy.helpers?.['terminal-daemon']
+  if (isStagedHelpers && terminalDaemon && terminalDaemon.killSwitch !== true) {
+    throw new Error(
+      `${relPath} must keep terminal-daemon killed: the apps that read it have the slow Bun daemon. Give a fixed build a new helper name.`
+    )
   }
   if (!isStagedHelpers && !channel.startsWith('v2/')) {
     if (candidateParsed.policy.platforms?.['darwin-pre-14.6'] !== undefined) {

@@ -94,6 +94,12 @@ Raise `revision` in every file you change. CI rejects a change without it, and a
 - **A running daemon is never touched.** Apps check for a new policy at start and every 4 hours. It applies the next time a daemon starts, usually after an app update, a Mac restart or "Restart terminals". A Mac that stays on one version can keep its Bun daemon for days after a kill.
 - **Failures are separate.** Each of these helpers has its own circuit breaker. It turns that helper off for the current app version after two failed starts within 10 minutes in one app session. The other helpers share one breaker, which no longer counts these two on macOS. A daemon rarely starts twice in a session, so watch the fallback rate, not `auto_disabled`. The sidecar moves to Electron for the rest of the session after its first failure, so its breaker never sees a second one; watch its fallback rate too.
 
+### Terminal daemon on Linux and Windows
+
+`terminal-daemon` in the same files keeps this daemon on Node, because the ahead-of-time compiled Bun daemon is slow with bulk terminal output. It is killed, and unlike the macOS helpers a missing file, key or readable cache also means Node, even for people who opted in. The provider relay and every other helper stay on the shared percentage.
+
+Never turn `terminal-daemon` on (CI rejects it): every app that reads it has the slow daemon. A build with a fast one must read a new name, such as `linux-daemon-v2`. Apps skip names they do not know, so raising that one reaches only builds with the fix.
+
 ### Steps
 
 Suggested: 0 (opted in only) → 5 → 10 → 25, `next` before `stable`. Hold each step for 3 days **and** until 200 Macs have started a Bun daemon, because daemons start rarely. Raise `darwin` first to go past it.
