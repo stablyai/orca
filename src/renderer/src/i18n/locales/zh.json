@@ -332,7 +332,10 @@
       },
       "worktreeCardStyle": {
         "prFocused": "PR 优先",
-        "minimal": "极简"
+        "minimal": "极简",
+        "preview": "预览",
+        "sampleTitle": "修复结账总额",
+        "sampleAgentMessage": "总额现已含税"
       },
       "warpThemes": {
         "couldNotReadFile": "无法读取文件。",
@@ -424,6 +427,7 @@
         "repoProfileLabel": "仓库：{{name}}"
       },
       "extensions": {
+        "teamDisabled": "你的团队已关闭浏览器扩展程序",
         "sourceUnpacked": "已解压",
         "sourceWebStore": "Chrome 应用商店",
         "options": "选项",
@@ -578,6 +582,7 @@
       }
     },
     "agents": {
+      "fullAccessTeamDisabled": "你的团队已关闭“完全访问”。设为该模式的智能体会改为请求批准",
       "permissionsTitle": "权限",
       "permissionsChoiceExplanation": "设置智能体无需询问即可执行的操作。可在下方为单个智能体单独设置。",
       "permissionEachOwn": "各智能体自己的设置",
@@ -1283,6 +1288,7 @@
       }
     },
     "bots": {
+      "permissionDefaultTooltipTeamDisabled": "你的团队已关闭“{{configured}}”，因此 bot 会以“{{mode}}”模式启动",
       "tidyUp": {
         "readChats_other": "读取了 {{count}} 个聊天",
         "took": "用时 {{value}} 分钟",
@@ -2008,6 +2014,7 @@
       "keywordLock": "锁定"
     },
     "shareSkills": {
+      "teamDisabled": "你的团队已关闭技能分享功能",
       "hostReadFailed": "无法从 {{host}} 加载技能发布设置。",
       "hostUnsupported": "{{host}} 需要更新版本的 Orca 才能分享技能。请更新 {{host}} 上的 Orca。"
     },
@@ -12124,7 +12131,7 @@
             },
             "worktreeCardStyle": {
               "title": "卡片样式",
-              "description": "选择侧边栏中工作区卡片的样式"
+              "description": "工作区卡片的样式"
             },
             "appRail": {
               "title": "应用栏",
@@ -22487,7 +22494,13 @@
         "temporaryErrorWithHttpStatusRetryingIn": "临时错误 · {{duration}}后重试 (HTTP {{httpStatus}})",
         "temporaryErrorWithHttpStatusRetryingAttempts": "临时错误 · 正在重试 ({{attempt}}/{{maxAttempts}}) (HTTP {{httpStatus}})",
         "temporaryErrorWithHttpStatusRetrying": "临时错误 · 正在重试 (HTTP {{httpStatus}})",
-        "switchingAccounts": "{{agent}} 已达到用量上限 · 正在切换账户…"
+        "switchingAccounts": "{{agent}} 已达到用量上限 · 正在切换账户…",
+        "retryWithAttemptNumber": "{{label}} (#{{attempt}})",
+        "retryReasonStreamIdleTimeout": "流空闲超时",
+        "retryReasonRequestTimedOut": "请求超时",
+        "retryReasonConnectionRefused": "连接被拒绝",
+        "retryReasonConnectionClosed": "连接已关闭",
+        "retryReasonNetworkError": "网络错误"
       },
       "jumpToLatest": "跳到最新消息",
       "find": {
@@ -24090,9 +24103,12 @@
         "alwaysAllow": "始终允许",
         "thisServer": "此服务器",
         "title": "{{from}} 想给此计算机上的 {{to}} 发消息",
-        "notNow": "暂不",
-        "serverTitle": "允许 {{server}} 上的智能体向这里的 bots 发送消息？",
-        "serverTitlePills": "允许 <server>{{server}}</server> 上的智能体向这里的 bots 发送消息？"
+        "accessTitle": "允许 {{server}} 向你的 bots 发送消息？",
+        "about": "关于此请求",
+        "aboutBody": "{{server}} 上的智能体向你的一个 bot 发送了一条消息，正在等待你处理。",
+        "onceEffect": "送达这条消息",
+        "alwaysAllowEffect": "送达来自 {{server}} 的所有消息",
+        "denyEffect": "丢弃这条消息"
       },
       "clientAsk": {
         "declined": "已拒绝",
@@ -24937,6 +24953,7 @@
           "excellent": "优秀"
         },
         "models": {
+          "teamLocalOnly": "你的团队已关闭云端语音识别模型和 AI 整理功能",
           "retired": "已不再提供，删除即可释放空间",
           "sendsToOpenAi": "会把你的音频发送给 OpenAI",
           "openAiCompatibleLabel": "OpenAI 兼容",
@@ -30254,7 +30271,7 @@
       "distroReplacedFoldersUnreadable": "无法检查 {{distro}} 中有哪些项目文件夹，因此未移动任何内容。请再次选择“移至主机”。",
       "distroReplacedRegistryUnreadable": "无法读取 Windows 的 WSL 发行版列表，因此未移动任何内容。请再次选择“移至主机”。",
       "distroReplacedMoveRunning": "移至 {{distro}} 主机的操作已在进行中。完成后请再次选择“移至主机”。",
-      "deferred": "正在完成到 {{distro}} 主机的移动：部分终端仍在忙碌",
+      "deferred": "正在完成到 {{distro}} 主机的移动：部分终端或聊天仍在忙碌",
       "stuck": "之前一次到 {{distro}} 主机的移动尚未完全结束",
       "declined": "移动已暂停，因为你已将这些项目恢复到此电脑",
       "stateLost": "Orca 丢失了你之前为 {{distro}} 做的选择，因此不会自动移动这些项目",
@@ -32074,6 +32091,8 @@
       "older": "显示 {{count}} 个更早的",
       "moreMatches_one": "还有 {{count}} 个匹配结果。输入更完整的名称以缩小范围",
       "moreMatches_other": "还有 {{count}} 个匹配项。输入更完整的名称以缩小范围",
+      "moreRuns_one": "另外 {{count}} 次运行",
+      "moreRuns_other": "另外 {{count}} 次运行",
       "searchFailed": "无法搜索此 bot 的聊天",
       "searchRetry": "重试",
       "showMoreWorkers_one": "再显示 {{count}} 个工作者",

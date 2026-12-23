@@ -139,6 +139,8 @@ export type ConnectorMessage = {
   choice?: ConnectorChoiceRef
   /** Inline images already saved in this host's attachment store for the turn to see. */
   images?: readonly string[]
+  /** Async question id this delivery answers; refused if closed before admission. */
+  answerAsyncQuestionId?: string
 }
 
 /** A later message as the turn takes it: its words as an older Orca reads them, and its asker. */

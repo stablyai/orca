@@ -2315,7 +2315,10 @@
       },
       "worktreeCardStyle": {
         "prFocused": "Foco em PR",
-        "minimal": "Minimalista"
+        "minimal": "Minimalista",
+        "preview": "Prévia",
+        "sampleTitle": "Corrigir o total da compra",
+        "sampleAgentMessage": "Os totais agora incluem impostos"
       },
       "warpThemes": {
         "couldNotReadFile": "Não foi possível ler o arquivo.",
@@ -2407,6 +2410,7 @@
         "optionRepo": "Por repositório"
       },
       "extensions": {
+        "teamDisabled": "Sua equipe desativou as extensões do navegador.",
         "sourceUnpacked": "Sem compactação",
         "sourceWebStore": "Chrome Web Store",
         "options": "Opções",
@@ -2683,6 +2687,7 @@
       }
     },
     "agents": {
+      "fullAccessTeamDisabled": "Sua equipe desativou o acesso total. Os agentes configurados para esse modo passarão a pedir aprovação.",
       "codexTerminalServerIsolation": {
         "title": "Servidor separado por terminal do Codex",
         "description": "Novos terminais acompanham o status e fecham de forma independente. Desative para usar a visão geral de agentes do Codex."
@@ -3397,6 +3402,7 @@
       }
     },
     "bots": {
+      "permissionDefaultTooltipTeamDisabled": "Sua equipe desativou o modo “{{configured}}”, então o bot inicia no modo “{{mode}}”.",
       "muteNotifications": "Silenciar notificações",
       "muteNotificationsDescription": "Parar de enviar notificações do sistema. Os indicadores de não lido continuam aparecendo.",
       "avatarSlackNoteColor": "O Slack recebe a imagem, não a cor.",
@@ -3506,7 +3512,7 @@
           "urlPlaceholder": "https://example.com/mcp",
           "transport": "HTTP Streamable · localhost significa o computador deste bot.",
           "headers": "Cabeçalhos",
-          "authHint": "Se o servidor precisa de login no navegador, o botão “Entrar” aparece após sua verificação nativa.",
+          "authHint": "Se for preciso entrar pelo navegador, o botão “Entrar” aparecerá depois que o Orca verificar o servidor.",
           "executable": "Executável",
           "commandPlaceholder": "npx",
           "args": "Argumentos",
@@ -3526,7 +3532,7 @@
           "disclosure": "Editar detalhes",
           "nameTaken": "Uma ferramenta chamada {{name}} já existe. Escolha outro nome.",
           "useName": "Usar {{name}}",
-          "commandWarning": "O comando é executado na pasta home deste bot neste computador. Adicionar ou salvar pode iniciá-lo durante a verificação nativa. Adicione apenas software em que você confia.",
+          "commandWarning": "O comando é executado na pasta pessoal deste bot neste computador. Quando você adiciona ou salva a ferramenta, o Orca também pode executar o comando para testá-la. Adicione apenas software em que você confia.",
           "cancel": "Cancelar",
           "saving": "Salvando…",
           "save": "Salvar alterações",
@@ -3545,7 +3551,7 @@
           "unconfirmed": "Não confirmado",
           "checkAgain": "Verificar novamente",
           "executionContextOnHost": "{{agent}} · {{host}}",
-          "commandWarningOnHost": "O comando é executado na pasta home deste bot em {{host}}. Adicionar ou salvar pode iniciá-lo durante a verificação nativa. Adicione apenas software em que você confia.",
+          "commandWarningOnHost": "O comando é executado na pasta pessoal deste bot em {{host}}. Quando você adiciona ou salva a ferramenta, o Orca também pode executar o comando para testá-la. Adicione apenas software em que você confia.",
           "hideValue": "Ocultar valor",
           "showValue": "Mostrar valor"
         },
@@ -4154,6 +4160,7 @@
       }
     },
     "shareSkills": {
+      "teamDisabled": "Sua equipe desativou o compartilhamento de skills.",
       "hostReadFailed": "Não foi possível carregar as configurações de publicação de skills de {{host}}.",
       "hostUnsupported": "{{host}} precisa de uma versão mais recente do Orca para compartilhar skills. Atualize o Orca em {{host}}."
     },
@@ -8536,7 +8543,7 @@
             },
             "worktreeCardStyle": {
               "title": "Estilo dos cartões",
-              "description": "Escolha a aparência dos cartões de espaço de trabalho na barra lateral."
+              "description": "Aparência dos cartões de espaço de trabalho."
             },
             "appRail": {
               "title": "Barra de apps",
@@ -24811,7 +24818,13 @@
         "temporaryErrorWithHttpStatusRetryingIn": "Erro temporário · tentando novamente em {{duration}} (HTTP {{httpStatus}})",
         "temporaryErrorWithHttpStatusRetryingAttempts": "Erro temporário · tentando novamente ({{attempt}}/{{maxAttempts}}) (HTTP {{httpStatus}})",
         "temporaryErrorWithHttpStatusRetrying": "Erro temporário · tentando novamente (HTTP {{httpStatus}})",
-        "switchingAccounts": "{{agent}} atingiu o limite de uso · trocando de conta…"
+        "switchingAccounts": "{{agent}} atingiu o limite de uso · trocando de conta…",
+        "retryWithAttemptNumber": "{{label}} (#{{attempt}})",
+        "retryReasonStreamIdleTimeout": "Tempo limite de inatividade do fluxo esgotado",
+        "retryReasonRequestTimedOut": "Tempo limite da solicitação esgotado",
+        "retryReasonConnectionRefused": "Conexão recusada",
+        "retryReasonConnectionClosed": "Conexão encerrada",
+        "retryReasonNetworkError": "Erro de rede"
       },
       "backgroundTasks": {
         "monitoring": "Monitorando tarefas em segundo plano",
@@ -26274,9 +26287,12 @@
         "alwaysAllow": "Sempre permitir",
         "thisServer": "este servidor",
         "title": "{{from}} quer enviar uma mensagem para {{to}} neste computador",
-        "notNow": "Agora não",
-        "serverTitle": "Permitir que agentes em {{server}} enviem mensagens aos bots daqui?",
-        "serverTitlePills": "Permitir que agentes em <server>{{server}}</server> enviem mensagens aos bots daqui?"
+        "accessTitle": "Permitir que {{server}} envie mensagens aos seus bots?",
+        "about": "Sobre esta solicitação",
+        "aboutBody": "Um agente em {{server}} enviou uma mensagem para um dos seus bots. Ela aguarda sua decisão.",
+        "onceEffect": "Entregar esta mensagem",
+        "alwaysAllowEffect": "Entregar todas de {{server}}",
+        "denyEffect": "Descartar esta mensagem"
       },
       "clientAsk": {
         "declined": "Recusado",
@@ -27347,6 +27363,7 @@
           "excellent": "Excelente"
         },
         "models": {
+          "teamLocalOnly": "Sua equipe desativou os modelos de reconhecimento de voz na nuvem e a revisão por IA.",
           "retired": "Não é mais oferecido. Exclua para liberar espaço.",
           "sendsToOpenAi": "Envia seu áudio para a OpenAI.",
           "openAiCompatibleLabel": "Compatível com OpenAI",
@@ -30836,7 +30853,7 @@
       "distroReplacedFoldersUnreadable": "Não foi possível verificar quais pastas de projeto estão em {{distro}}, então nada foi movido. Escolha Mover para o host novamente.",
       "distroReplacedRegistryUnreadable": "Não foi possível ler a lista de distribuições WSL do Windows, então nada foi movido. Escolha Mover para o host novamente.",
       "distroReplacedMoveRunning": "Uma mudança para o host de {{distro}} já está em andamento. Escolha Mover para o host novamente quando terminar.",
-      "deferred": "Concluindo sua movimentação para o host {{distro}}: alguns terminais ainda estão ocupados.",
+      "deferred": "Concluindo sua movimentação para o host {{distro}}: alguns terminais ou chats ainda estão ocupados.",
       "stuck": "Uma movimentação anterior para o host {{distro}} ainda não terminou de se acomodar.",
       "declined": "A movimentação está pausada porque você trouxe estes projetos de volta para este computador.",
       "stateLost": "O Orca perdeu sua escolha anterior para {{distro}}, então não moverá estes projetos por conta própria.",
@@ -33096,6 +33113,9 @@
       "moreMatches_one": "Mais {{count}} correspondência. Digite mais do nome para refinar a busca.",
       "moreMatches_other": "Mais {{count}} correspondências. Digite mais do nome para refinar a busca.",
       "moreMatches_many": "Mais {{count}} correspondências. Digite mais do nome para refinar a busca.",
+      "moreRuns_one": "Mais {{count}} execução",
+      "moreRuns_many": "Mais {{count}} execuções",
+      "moreRuns_other": "Mais {{count}} execuções",
       "searchFailed": "Não foi possível buscar os chats deste bot.",
       "showMoreWorkers_one": "Mostrar mais {{count}} worker",
       "showMoreWorkers_other": "Mostrar mais {{count}} workers",

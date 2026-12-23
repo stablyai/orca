@@ -1422,7 +1422,10 @@
       },
       "worktreeCardStyle": {
         "prFocused": "PR-fokussiert",
-        "minimal": "Minimal"
+        "minimal": "Minimal",
+        "preview": "Vorschau",
+        "sampleTitle": "Checkout-Summe korrigieren",
+        "sampleAgentMessage": "Summen enthalten jetzt Steuern"
       },
       "warpThemes": {
         "couldNotReadFile": "Datei konnte nicht gelesen werden.",
@@ -1514,6 +1517,7 @@
         "worktreeProfileLabel": "Arbeitsbereich: {{name}}"
       },
       "extensions": {
+        "teamDisabled": "Dein Team hat Browsererweiterungen deaktiviert.",
         "sourceUnpacked": "Entpackt",
         "sourceWebStore": "Chrome Web Store",
         "options": "Optionen",
@@ -1668,6 +1672,7 @@
       }
     },
     "agents": {
+      "fullAccessTeamDisabled": "Dein Team hat den Vollzugriff deaktiviert. Agenten mit dieser Einstellung fordern stattdessen eine Genehmigung an.",
       "permissionsTitle": "Berechtigungen",
       "permissionsChoiceExplanation": "Festlegen, was Agenten ohne Rückfrage tun dürfen. Einzelne Agenten unten abweichend einstellen.",
       "permissionEachOwn": "Eigene Einstellungen je Agent",
@@ -2345,6 +2350,7 @@
       }
     },
     "bots": {
+      "permissionDefaultTooltipTeamDisabled": "Dein Team hat „{{configured}}“ deaktiviert. Der Bot startet deshalb im Modus „{{mode}}“.",
       "fileChangedOnDisk": "{{file}} wurde auf dem Datenträger geändert.",
       "pictureCurrent": "Aktuelles Bild",
       "agent": "Agent",
@@ -2568,7 +2574,7 @@
           "urlPlaceholder": "https://example.com/mcp",
           "transport": "Streamable HTTP · localhost bezeichnet den Computer dieses Bots.",
           "headers": "Header",
-          "authHint": "Wenn der Server eine Anmeldung im Browser verlangt, erscheint nach der Prüfung „Anmelden“.",
+          "authHint": "Wenn eine Anmeldung im Browser erforderlich ist, erscheint „Anmelden“, nachdem Orca den Server geprüft hat.",
           "executable": "Ausführbare Datei",
           "commandPlaceholder": "npx",
           "args": "Argumente",
@@ -2588,7 +2594,7 @@
           "disclosure": "Details bearbeiten",
           "nameTaken": "Ein Werkzeug namens {{name}} existiert bereits. Wähle einen anderen Namen.",
           "useName": "{{name}} verwenden",
-          "commandWarning": "Der Befehl läuft im Home-Ordner dieses Bots auf diesem Computer. Beim Hinzufügen oder Speichern kann er während der nativen Prüfung gestartet werden. Füge nur Software hinzu, der du vertraust.",
+          "commandWarning": "Der Befehl läuft im Home-Ordner dieses Bots auf diesem Computer. Wenn du das Tool hinzufügst oder speicherst, kann Orca den Befehl auch ausführen, um das Tool zu testen. Füge nur Software hinzu, der du vertraust.",
           "cancel": "Abbrechen",
           "saving": "Wird gespeichert…",
           "save": "Änderungen speichern",
@@ -2607,7 +2613,7 @@
           "unconfirmed": "Nicht bestätigt",
           "checkAgain": "Erneut prüfen",
           "executionContextOnHost": "{{agent}} · {{host}}",
-          "commandWarningOnHost": "Der Befehl läuft im Home-Ordner dieses Bots auf {{host}}. Beim Hinzufügen oder Speichern kann er während der nativen Prüfung gestartet werden. Füge nur Software hinzu, der du vertraust.",
+          "commandWarningOnHost": "Der Befehl läuft im Home-Ordner dieses Bots auf {{host}}. Wenn du das Tool hinzufügst oder speicherst, kann Orca den Befehl auch ausführen, um das Tool zu testen. Füge nur Software hinzu, der du vertraust.",
           "hideValue": "Wert ausblenden",
           "showValue": "Wert anzeigen"
         },
@@ -3094,6 +3100,7 @@
       }
     },
     "shareSkills": {
+      "teamDisabled": "Dein Team hat das Teilen von Skills deaktiviert.",
       "hostReadFailed": "Einstellungen zum Veröffentlichen von Skills konnten nicht von {{host}} geladen werden.",
       "hostUnsupported": "{{host}} braucht eine neuere Orca-Version, um Skills zu teilen. Aktualisiere Orca auf {{host}}."
     },
@@ -13300,7 +13307,7 @@
             },
             "worktreeCardStyle": {
               "title": "Kartenstil",
-              "description": "Lege fest, wie Arbeitsbereichskarten in der Seitenleiste aussehen."
+              "description": "So sehen Arbeitsbereichskarten aus."
             },
             "appRail": {
               "title": "App-Leiste",
@@ -23797,7 +23804,13 @@
         "temporaryErrorWithHttpStatusRetryingIn": "Vorübergehender Fehler · neuer Versuch in {{duration}} (HTTP {{httpStatus}})",
         "temporaryErrorWithHttpStatusRetryingAttempts": "Vorübergehender Fehler · neuer Versuch ({{attempt}}/{{maxAttempts}}) (HTTP {{httpStatus}})",
         "temporaryErrorWithHttpStatusRetrying": "Vorübergehender Fehler · neuer Versuch (HTTP {{httpStatus}})",
-        "switchingAccounts": "{{agent}} hat das Nutzungslimit erreicht · Konto wird gewechselt…"
+        "switchingAccounts": "{{agent}} hat das Nutzungslimit erreicht · Konto wird gewechselt…",
+        "retryWithAttemptNumber": "{{label}} (#{{attempt}})",
+        "retryReasonStreamIdleTimeout": "Zeitüberschreitung bei inaktivem Stream",
+        "retryReasonRequestTimedOut": "Zeitüberschreitung der Anfrage",
+        "retryReasonConnectionRefused": "Verbindung abgelehnt",
+        "retryReasonConnectionClosed": "Verbindung geschlossen",
+        "retryReasonNetworkError": "Netzwerkfehler"
       },
       "backgroundTasks": {
         "monitoring": "Hintergrundaufgaben werden überwacht",
@@ -25055,9 +25068,12 @@
         "alwaysAllow": "Immer zulassen",
         "thisServer": "diesen Server",
         "title": "{{from}} möchte {{to}} auf diesem Computer eine Nachricht senden",
-        "notNow": "Nicht jetzt",
-        "serverTitle": "Agenten auf {{server}} erlauben, Bots hier Nachrichten zu senden?",
-        "serverTitlePills": "Agenten auf <server>{{server}}</server> erlauben, Bots hier Nachrichten zu senden?"
+        "accessTitle": "Nachrichten von {{server}} an deine Bots zulassen?",
+        "about": "Über diese Anfrage",
+        "aboutBody": "Ein Agent auf {{server}} hat einem deiner Bots eine Nachricht gesendet. Sie wartet auf deine Entscheidung.",
+        "onceEffect": "Diese Nachricht zustellen",
+        "alwaysAllowEffect": "Alle Nachrichten von {{server}} zustellen",
+        "denyEffect": "Diese Nachricht verwerfen"
       },
       "clientAsk": {
         "declined": "Abgelehnt",
@@ -26023,6 +26039,7 @@
           "excellent": "Hervorragend"
         },
         "models": {
+          "teamLocalOnly": "Dein Team hat cloudbasierte Spracherkennungsmodelle und die KI-Nachbearbeitung deaktiviert.",
           "retired": "Wird nicht mehr angeboten. Lösche es, um Speicherplatz freizugeben.",
           "sendsToOpenAi": "Sendet deine Audiodaten an OpenAI.",
           "openAiCompatibleLabel": "OpenAI-kompatibel",
@@ -29491,7 +29508,7 @@
       "distroReplacedFoldersUnreadable": "Es konnte nicht geprüft werden, welche Projektordner in {{distro}} vorhanden sind, daher wurde nichts verschoben. Wähle erneut „Auf Host verschieben“.",
       "distroReplacedRegistryUnreadable": "Die Windows-Liste der WSL-Distributionen konnte nicht gelesen werden, daher wurde nichts verschoben. Wähle erneut „Auf Host verschieben“.",
       "distroReplacedMoveRunning": "Ein Umzug auf den Host von {{distro}} läuft bereits. Wähle „Auf Host verschieben“ erneut, wenn er abgeschlossen ist.",
-      "deferred": "Das Verschieben auf den {{distro}}-Host wird abgeschlossen: Einige Terminals sind noch beschäftigt.",
+      "deferred": "Das Verschieben auf den {{distro}}-Host wird abgeschlossen: Einige Terminals oder Chats sind noch beschäftigt.",
       "stuck": "Ein früherer Verschiebevorgang auf den {{distro}}-Host ist noch nicht vollständig abgeschlossen.",
       "declined": "Das Verschieben ist pausiert, da diese Projekte auf diesen Computer zurückgeholt wurden.",
       "stateLost": "Orca hat deine frühere Auswahl für {{distro}} verloren und verschiebt diese Projekte daher nicht von selbst.",
@@ -32549,6 +32566,8 @@
       "older": "{{count}} ältere anzeigen",
       "moreMatches_one": "{{count}} weiterer Treffer. Gib einen längeren Teil des Namens ein, um die Suche einzugrenzen.",
       "moreMatches_other": "{{count}} weitere Treffer. Gib einen längeren Teil des Namens ein, um die Suche einzugrenzen.",
+      "moreRuns_one": "{{count}} weiterer Lauf",
+      "moreRuns_other": "{{count}} weitere Läufe",
       "searchFailed": "Die Chats dieses Bots konnten nicht durchsucht werden.",
       "hideOlder": "Ältere ausblenden",
       "personHome": "Home von {{name}}",

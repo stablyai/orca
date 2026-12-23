@@ -1,4 +1,5 @@
 import type { Store } from '../../persistence/loading-store/store'
+import type { NativeChatPromptSuggestionSettingsSlice } from '../../../shared/native-chat/settings/native-chat-appearance-settings'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import type { VoiceSettings } from '../../../shared/speech/speech-types'
 import type { RuntimeAgentLaunchSettings } from './runtime-store-agent-launch-settings'
@@ -280,7 +281,6 @@ export type RuntimeStore = {
       nativeChatBackgroundCompaction?: GlobalSettings['nativeChatBackgroundCompaction']
       nativeChatClaudeArtifactTool?: GlobalSettings['nativeChatClaudeArtifactTool']
       nativeChatInlineVisuals?: GlobalSettings['nativeChatInlineVisuals']
-      nativeChatPromptSuggestions?: GlobalSettings['nativeChatPromptSuggestions']
       experimentalSharedCodexServers?: GlobalSettings['experimentalSharedCodexServers']
       experimentalSharedCodexServersUserSet?: GlobalSettings['experimentalSharedCodexServersUserSet']
       experimentalSlackQuestionCards?: GlobalSettings['experimentalSlackQuestionCards']
@@ -289,8 +289,7 @@ export type RuntimeStore = {
       aiVaultSearch?: GlobalSettings['aiVaultSearch']
       sourceControlAi?: GlobalSettings['sourceControlAi']
       commitMessageAi?: GlobalSettings['commitMessageAi']
-    }
-  // Unknown return lets mocks return void; runtime reads persisted settings on next access, never this return.
+    } & NativeChatPromptSuggestionSettingsSlice
   updateSettings?: (
     updates: Partial<GlobalSettings>,
     options?: { notifyListeners?: boolean; originWebContentsId?: number }
