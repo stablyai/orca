@@ -1,5 +1,6 @@
 import { stat } from 'node:fs/promises'
 import { join } from 'node:path'
+import { canonicalWorktreePath } from '../catalog/worktree-path-comparison'
 import { checkIgnoredPaths } from '../../source-control/ignores/check-ignored-paths'
 import type { GitRuntimeOptions } from '../../command-runner/git-runtime-options'
 import { loadHooksAsync, readHooksFileAsync } from '../../../workspace-hooks/hooks'
@@ -9,6 +10,7 @@ import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fall
 
 const CONFIGURED_SHARED_DIRECTORIES_CACHE_TTL_MS = 30_000
 const MAX_CONFIGURED_SHARED_DIRECTORIES_CACHE_ENTRIES = 512
+const MAX_CHECKOUT_CACHE_ENTRIES = 1024
 // Bound filesystem fan-out while overlapping independent probes.
 const SHARED_DIRECTORY_STAT_CONCURRENCY = 8
 type SharedDirectoryRead = {
@@ -16,20 +18,35 @@ type SharedDirectoryRead = {
   expiresAt: number
   settled?: readonly string[] | null
   removable?: readonly string[]
+  created?: Set<string>
 }
 const configuredByRepoPath = new Map<string, SharedDirectoryRead>()
+// A project can have many linked checkouts. Never let their local YAML evict removal evidence.
+const configuredByCheckout = new Map<string, SharedDirectoryRead>()
+
+export function getCheckoutSharedLinkPaths(
+  path: string,
+  purpose: 'cached' | 'stage'
+): Promise<readonly string[]> {
+  return configuredSharedDirectories(path, purpose, configuredByCheckout)
+}
 
 function configuredSharedDirectories(
   repoPath: string,
-  purpose: 'cached' | 'stage'
+  purpose: 'cached' | 'stage',
+  cache = configuredByRepoPath
 ): Promise<readonly string[]> {
-  const cached = configuredByRepoPath.get(repoPath)
+  const cached = cache.get(repoPath)
   const now = Date.now()
-  configuredByRepoPath.delete(repoPath)
+  cache.delete(repoPath)
   // Stage All uses the same settled exclusions as status, but never joins a stale pending read.
   if (cached && cached.expiresAt > now && (purpose === 'cached' || cached.settled)) {
-    configuredByRepoPath.set(repoPath, cached)
+    cache.set(repoPath, cached)
     return cached.directories
+  }
+  // A retry after a missing configuration cannot make a previously visible link disposable.
+  if (cached?.settled === null && cached.expiresAt > now) {
+    cached.removable ??= []
   }
   const directories: Promise<readonly string[]> = loadHooksAsync(repoPath).then((hooks) => {
     // An overlapping status follows the latest Stage All or creation, even across both.
@@ -44,38 +61,59 @@ function configuredSharedDirectories(
     cached && cached.expiresAt > now
       ? Object.assign(cached, { directories, settled: undefined })
       : { directories, expiresAt }
-  configuredByRepoPath.set(repoPath, entry)
-  if (configuredByRepoPath.size > MAX_CONFIGURED_SHARED_DIRECTORIES_CACHE_ENTRIES) {
-    const oldest = configuredByRepoPath.keys().next()
+  cache.set(repoPath, entry)
+  const limit =
+    cache === configuredByCheckout
+      ? MAX_CHECKOUT_CACHE_ENTRIES
+      : MAX_CONFIGURED_SHARED_DIRECTORIES_CACHE_ENTRIES
+  if (cache.size > limit) {
+    const oldest = cache.keys().next()
     if (!oldest.done) {
-      configuredByRepoPath.delete(oldest.value)
+      cache.delete(oldest.value)
     }
   }
   return entry.directories
 }
 
-/** Removal needs the configured names even when their targets have already gone away. */
+// A new checkout can own a link that was visible in a sibling under the old configuration.
+export function noteSharedLinkCreated(repoPath: string, worktreePath: string, name: string): void {
+  const cached = configuredByRepoPath.get(repoPath)
+  if (cached?.removable && cached.expiresAt > Date.now()) {
+    cached.created ??= new Set()
+    cached.created.add(join(canonicalWorktreePath(worktreePath), name))
+  }
+}
+
 export async function getWorktreeSharedLinkPathsAsync(
   repo: Pick<Repo, 'path' | 'symlinkPaths'>,
-  purpose: 'cached' | 'stage' | 'removal' = 'cached'
+  purpose: 'cached' | 'stage' = 'cached'
 ): Promise<string[]> {
-  let configured: readonly string[]
-  if (purpose === 'removal') {
-    // An edit can revoke an exclusion, but must not make a link that status showed disposable.
-    const cached = configuredByRepoPath.get(repo.path)
-    const visible = cached && cached.expiresAt > Date.now() ? cached.directories : null
-    const hooks = await loadHooksAsync(repo.path)
-    // Give an overlapping status the full read time, but never trust it if it stalls.
-    const previous = visible ? await withTimeout(visible, 250, []) : null
-    const active =
-      previous && cached && cached.expiresAt > Date.now()
-        ? new Set(cached.removable ?? previous)
-        : null
-    const current = hooks?.worktree?.sharedDirectories ?? []
-    configured = active ? current.filter((path) => active.has(path)) : current
-  } else {
-    configured = await configuredSharedDirectories(repo.path, purpose)
-  }
+  const configured = await configuredSharedDirectories(repo.path, purpose)
+  return Array.from(new Set([...(repo.symlinkPaths ?? []), ...configured]))
+}
+
+/** A config edit may revoke an exclusion, but must not make a visible link disposable. */
+export async function getRemovalLinkPaths(
+  repo: Pick<Repo, 'path' | 'symlinkPaths'>,
+  worktreePath: string,
+  force = false,
+  config = loadHooksAsync(repo.path)
+): Promise<string[]> {
+  const cached = force ? undefined : configuredByRepoPath.get(repo.path)
+  const visible = cached && cached.expiresAt > Date.now() ? cached.directories : null
+  const current = (await config)?.worktree?.sharedDirectories ?? []
+  // Allow another 250 ms after the fresh read. A stalled snapshot cannot authorize unlinking.
+  const previous = visible && current.length ? await withTimeout(visible, 250, []) : null
+  const active =
+    previous && cached && cached.expiresAt > Date.now()
+      ? new Set(cached.removable ?? previous)
+      : null
+  const configured = active
+    ? current.filter(
+        (name) =>
+          active.has(name) || cached?.created?.has(join(canonicalWorktreePath(worktreePath), name))
+      )
+    : current
   return Array.from(new Set([...(repo.symlinkPaths ?? []), ...configured]))
 }
 
@@ -86,28 +124,20 @@ export async function resolveWorktreeSharedDirectories(
 ): Promise<string[]> {
   try {
     const previous = configuredByRepoPath.get(repoPath)?.directories
-    const { exists, hooks } = await readHooksFileAsync(repoPath, { includeEmpty: true })
-    if (exists && !hooks) {
+    const { exists, hooks, offline } = await readHooksFileAsync(repoPath, { includeEmpty: true })
+    if (offline || (exists && !hooks)) {
       return []
     }
     const configured = hooks?.worktree?.sharedDirectories ?? []
     // Publish even an empty list, without replacing a newer status or Stage All read.
     const cached = configuredByRepoPath.get(repoPath)
     if (cached && cached.directories === previous && cached.expiresAt > Date.now()) {
-      const old = cached.settled
-      const names = new Set(configured)
-      const removed = old?.filter((name) => !names.has(name)) ?? []
-      // A sibling checkout can still contain the old shared link until the cache expires.
-      const retained = removed.length
-        ? await checkIgnoredPaths(repoPath, removed, options).catch(() => removed)
-        : []
-      if (cached.directories === previous) {
-        if (old !== undefined) {
-          cached.removable = (cached.removable ?? old ?? []).filter((name) => names.has(name))
-        }
-        cached.settled = [...configured, ...retained]
-        cached.directories = Promise.resolve(cached.settled)
+      // Keep the original eligibility across temporary edits. Status always gets the latest list.
+      if (cached.settled !== undefined) {
+        cached.removable ??= cached.settled ?? []
       }
+      cached.settled = configured
+      cached.directories = Promise.resolve(configured)
     }
     if (configured.length === 0) {
       return []

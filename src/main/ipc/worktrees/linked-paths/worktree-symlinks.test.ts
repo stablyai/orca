@@ -13,6 +13,10 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
+  getRemovalLinkPaths,
+  getWorktreeSharedLinkPathsAsync
+} from '../../../git/worktrees/content-paths/worktree-shared-directories'
+import {
   createWorktreeCopiedPaths,
   createWorktreeSharedPaths,
   removeWorktreeLinkedPaths
@@ -144,6 +148,27 @@ describe('removeWorktreeLinkedPaths', () => {
 
     expect(existsSync(join(worktree, '.env'))).toBe(false)
     expect(statSync(join(primary, '.env')).isFile()).toBe(true)
+  })
+
+  it('preserves a visible user link when a sibling starts sharing the same directory', async () => {
+    const repo = { path: primary }
+    const sibling = join(root, 'sibling')
+    mkdirSync(sibling)
+    mkdirSync(join(primary, 'cache'))
+    symlinkSync(join(primary, 'cache'), join(worktree, 'cache'), 'junction')
+    await getWorktreeSharedLinkPathsAsync(repo)
+
+    writeFileSync(join(primary, 'orca.yaml'), 'worktree:\n  sharedDirectories: [cache]\n')
+    const shared = await getWorktreeSharedLinkPathsAsync(repo, 'stage')
+    await createWorktreeSharedPaths(primary, sibling, shared)
+    for (const path of [worktree, sibling]) {
+      await removeWorktreeLinkedPaths(path, await getRemovalLinkPaths(repo, path), {
+        primaryPath: primary
+      })
+    }
+
+    expect(lstatSync(join(worktree, 'cache')).isSymbolicLink()).toBe(true)
+    expect(existsSync(join(sibling, 'cache'))).toBe(false)
   })
 
   it('keeps unrelated links and never unlinks through a redirected parent', async () => {

@@ -8,7 +8,7 @@ import {
   type CheckoutRegistrationAfterTrash
 } from '../../../workspaces/removal/worktree-registration-after-trash'
 import { prepareRegisteredLocalWorktreeRemoval } from './registered-local-worktree-preflight'
-import { getWorktreeSharedLinkPathsAsync } from '../../../git/worktrees/content-paths/worktree-shared-directories'
+import { getRemovalLinkPaths } from '../../../git/worktrees/content-paths/worktree-shared-directories'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import { usesNativeWindowsRemoval } from '../../../git/worktrees/removal/windows-worktree-removal'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
@@ -65,7 +65,7 @@ export async function removeRegisteredLocalWorktree(
   preloadedLinkedPaths?: string[]
 ): Promise<RemoveWorktreeResult> {
   const canonicalWorktreePath = registeredWorktree.path
-  const force = args.force ?? false
+  const { expectedCheckout, force = false } = args
   await assertStoredWorktreeCompanionsClean(
     context.store,
     args.worktreeId,
@@ -74,7 +74,6 @@ export async function removeRegisteredLocalWorktree(
     removalHostId
   )
   // Always refresh the graph when expectedCheckout approval is enforced so branch/HEAD advances cannot slip through.
-  const { expectedCheckout } = args
   const prepared = await prepareRegisteredLocalWorktreeRemoval({
     repo,
     registeredWorktree,
@@ -82,7 +81,8 @@ export async function removeRegisteredLocalWorktree(
     discardSubmoduleWork: args.allowUnverifiedPtyStop === true,
     localOptions: localWorktreeGitOptions,
     hasLocalOptions: hasLocalWorktreeGitOptions,
-    linkedPaths: preloadedLinkedPaths ?? (await getWorktreeSharedLinkPathsAsync(repo, 'removal')),
+    linkedPaths:
+      preloadedLinkedPaths ?? (await getRemovalLinkPaths(repo, canonicalWorktreePath, force)),
     prelistedWorktrees: !expectedCheckout && preloadedLinkedPaths ? prelistedWorktrees : undefined,
     beforeUnlockCheck: expectedCheckout
       ? (refreshed) => assertNestedWorktreeRemovalApproval([refreshed], [expectedCheckout])

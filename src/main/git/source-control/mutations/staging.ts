@@ -16,7 +16,10 @@ import {
   type GitStageWorktreeScope,
   type GitStageWorktreeScopeReceipt
 } from '../../../../shared/git/paths/git-stage-worktree-scope'
-import { findExistingWorktreeSymlinkPaths } from '../../worktrees/content-paths/worktree-symlink-detection'
+import {
+  findExistingWorktreeSymlinkPaths,
+  type SharedLinkOptions
+} from '../../worktrees/content-paths/worktree-symlink-detection'
 import { checkIgnoredPaths } from '../ignores/check-ignored-paths'
 import { withoutPathsInsideSubmodules } from '../submodules/submodule-paths'
 import { redoWriteForDriveCheckoutSuspects } from '../drive-checkout/drive-checkout-suspect-writes'
@@ -143,7 +146,7 @@ export async function bulkStageFiles(
 export async function stageWorktreeChanges(
   worktreePath: string,
   scope: GitStageWorktreeScope,
-  options: GitRuntimeOptions & { sharedLinkPaths?: readonly string[] } = {}
+  options: GitRuntimeOptions & SharedLinkOptions = {}
 ): Promise<GitStageWorktreeScopeReceipt> {
   invalidateGitReadCaches()
   try {
@@ -151,12 +154,14 @@ export async function stageWorktreeChanges(
     // Exclude unignored shared links from add --all; excluding an ignored path makes add exit 1.
     // A link inside a submodule is the submodule's to stage, and Git rejects it as a pathspec here.
     const sharedLinks =
-      scope === 'all' && options.sharedLinkPaths && options.sharedLinkPaths.length > 0
+      scope === 'all' && (options.sharedLinkPaths?.length || options.checkoutLinkPaths?.length)
         ? await withoutPathsInsideSubmodules(
             worktreePath,
-            await findExistingWorktreeSymlinkPaths(worktreePath, options.sharedLinkPaths, {
-              wslDistro: options.wslDistro
-            }),
+            await findExistingWorktreeSymlinkPaths(
+              worktreePath,
+              options.sharedLinkPaths ?? [],
+              options
+            ),
             options
           )
         : []

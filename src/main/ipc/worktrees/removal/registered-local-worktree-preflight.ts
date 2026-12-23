@@ -213,7 +213,7 @@ export async function prepareRegisteredLocalWorktreeRemoval(args: {
     },
     removeLinkedPaths: () =>
       removeVerifiedWorktreeLinkedPaths(
-        repo.path,
+        force ? null : repo.path,
         canonicalWorktreePath,
         force ? linkedPaths : [...observedUntrackedLinks],
         guard,
@@ -293,7 +293,7 @@ export async function assertRegisteredLocalWorktreePreflight(
 
 /** Unlink shared links only while the exact accepted `.git` marker file still proves checkout ownership. */
 export async function removeVerifiedWorktreeLinkedPaths(
-  primaryPath: string,
+  primaryPath: string | null,
   canonicalWorktreePath: string,
   linkedPaths: readonly string[],
   guard: AcceptedCheckoutGuard,

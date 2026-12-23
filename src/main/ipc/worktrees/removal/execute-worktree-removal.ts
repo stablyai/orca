@@ -32,8 +32,9 @@ import {
   cleanupStoredWorktreeCompanions
 } from '../../../runtime/workspaces/task-folder/project-worktree-companion-cleanup'
 import { resolveWorktreeRemovalHomeForHost } from '../../../workspaces/removal/worktree-removal-execution-host-route'
-import { getEffectiveHooksAsync } from '../../../workspace-hooks/hooks'
-import { getWorktreeSharedLinkPathsAsync } from '../../../git/worktrees/content-paths/worktree-shared-directories'
+import { loadHooksAsync } from '../../../workspace-hooks/hooks'
+import { getEffectiveHooksFromConfig } from '../../../workspace-hooks/effective-hook-config'
+import { getRemovalLinkPaths } from '../../../git/worktrees/content-paths/worktree-shared-directories'
 import { hasEffectiveArchiveScriptAsync } from '../../../workspace-hooks/archive-hook-config-lookup'
 import type {
   ArchiveHookOverride,
@@ -79,10 +80,9 @@ export async function executeWorktreeRemoval(
   const localWorktreeGitOptions = getLocalProjectWorktreeGitOptions(store, repo)
   const hasLocalWorktreeGitOptions = Object.keys(localWorktreeGitOptions).length > 0
   // Resolve hooks and shared link paths before listing worktrees so no async I/O runs between listing and preflight.
-  const [hooks, preloadedLinkedPaths] = await Promise.all([
-    getEffectiveHooksAsync(repo),
-    getWorktreeSharedLinkPathsAsync(repo, 'removal')
-  ])
+  const config = loadHooksAsync(repo.path)
+  const preloadedLinkedPaths = await getRemovalLinkPaths(repo, worktreePath, args.force, config)
+  const hooks = getEffectiveHooksFromConfig(repo, await config)
   const registeredWorktrees = await listGitWorktreesStrict(
     repo.path,
     hasLocalWorktreeGitOptions ? localWorktreeGitOptions : undefined

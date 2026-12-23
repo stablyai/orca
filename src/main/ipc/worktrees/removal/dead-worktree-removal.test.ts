@@ -48,16 +48,9 @@ vi.mock('../../../workspace-hooks/hooks', async (importOriginal) => {
   const actual = await importOriginal<typeof WorkspaceHooks>()
   return {
     ...actual,
-    getEffectiveHooksAsync: async () => ({
-      scripts: { setup: '', archive: 'echo should-not-run' }
-    }),
     runHook: runHookSpy
   }
 })
-
-vi.mock('../../../workspace-hooks/archive-hook-config-lookup', () => ({
-  hasEffectiveArchiveScriptAsync: async () => true
-}))
 
 let scratchDir = ''
 
@@ -75,6 +68,7 @@ async function initRepo(path: string): Promise<void> {
   await writeFile(join(path, 'seed.txt'), 'seed\n')
   await git(['add', '-A'], path)
   await git(['commit', '-qm', 'seed'], path)
+  await writeFile(join(path, 'orca.yaml'), 'scripts:\n  archive: echo should-not-run\n')
 }
 
 function createTestContext(

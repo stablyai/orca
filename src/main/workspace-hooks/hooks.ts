@@ -86,9 +86,9 @@ export function loadHooks(repoPath: string): OrcaHooks | null {
 export async function readHooksFileAsync(
   repoPath: string,
   options?: { includeEmpty?: boolean }
-): Promise<{ exists: boolean; hooks: OrcaHooks | null }> {
+): Promise<{ exists: boolean; hooks: OrcaHooks | null; offline?: true }> {
   if (wslBridgeOfflineDistroOfPath(repoPath)) {
-    return { exists: false, hooks: null }
+    return { exists: false, hooks: null, offline: true }
   }
   try {
     return {

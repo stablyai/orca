@@ -20,6 +20,7 @@ import {
   matchesWorktreeLink,
   type WorktreeSymlinkDetectionOptions
 } from '../../../git/worktrees/content-paths/worktree-symlink-detection'
+import { noteSharedLinkCreated } from '../../../git/worktrees/content-paths/worktree-shared-directories'
 import { copyPath } from '../../../../shared/copy-path'
 
 type WorktreeLinkedPathOptions = {
@@ -157,16 +158,6 @@ async function copyIsCopyOnWrite(
       )
 }
 
-async function targetExists(target: string): Promise<boolean> {
-  try {
-    // lstat preserves even broken preexisting symlinks.
-    await lstat(target)
-    return true
-  } catch {
-    return false
-  }
-}
-
 async function materializeWorktreePaths(
   primaryPath: string,
   worktreePath: string,
@@ -203,7 +194,8 @@ async function materializeWorktreePaths(
       continue
     }
 
-    if (await targetExists(target)) {
+    // Preserve broken symlinks as well as existing files.
+    if (await lstat(target).catch(() => null)) {
       continue
     }
 
@@ -253,6 +245,9 @@ async function materializeWorktreePaths(
         () => bytesAreCopied || copyBudget.chargeBytes(measuredBytes),
         worktreePath
       )
+      if (mode === 'share') {
+        noteSharedLinkCreated(primaryPath, worktreePath, rawPath)
+      }
     } catch (error) {
       if (error instanceof WorktreeCopyBudgetFallbackError) {
         // Failed directory clones can leave reserved contents; file clone publication leaves no partial target.
@@ -314,7 +309,7 @@ export async function createWorktreeSymlinks(
 export async function removeWorktreeLinkedPaths(
   worktreePath: string,
   paths: readonly string[],
-  options: WorktreeSymlinkDetectionOptions & { primaryPath: string }
+  options: WorktreeSymlinkDetectionOptions & { primaryPath: string | null }
 ): Promise<void> {
   for (const rawPath of paths) {
     const safePath = getSafeRelativePath(rawPath)

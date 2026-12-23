@@ -11,7 +11,7 @@ import type {
 import type { Repo } from '../../../../shared/repository/repo-types'
 import type { LocalProjectWorktreeGitOptions } from '../../../workspaces/execution-host/project-runtime-git-options'
 import { getEffectiveHooksAsync } from '../../../workspace-hooks/hooks'
-import { getWorktreeSharedLinkPathsAsync } from '../../../git/worktrees/content-paths/worktree-shared-directories'
+import { getRemovalLinkPaths } from '../../../git/worktrees/content-paths/worktree-shared-directories'
 import {
   runRegisteredArchiveHook,
   prepareRegisteredLocalWorktreeRemoval
@@ -152,7 +152,7 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
     args.force,
     getRepoExecutionHostId(repo)
   )
-  const linkedPaths = await getWorktreeSharedLinkPathsAsync(repo, 'removal')
+  const linkedPaths = await getRemovalLinkPaths(repo, canonicalPath, args.force)
   const reuse =
     !args.isArchive &&
     !(hooks?.scripts.archive && args.runHooks) &&

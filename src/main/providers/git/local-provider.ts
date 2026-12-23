@@ -36,6 +36,7 @@ import { getStatus } from '../../git/source-control/status/status-read'
 import { getSubmoduleStatus } from '../../git/source-control/submodules/submodule-status'
 import { getUpstreamStatus } from '../../git/source-control/upstream/upstream'
 import { listWorktrees } from '../../git/worktrees/catalog/worktree-scan-cache'
+import type { SharedLinkOptions } from '../../git/worktrees/content-paths/worktree-symlink-detection'
 import type { IGitProvider } from './provider-contract'
 import type { GitDiffContentOptions } from '../../git/source-control/diffs/git-blob-read'
 
@@ -43,7 +44,7 @@ import type { GitDiffContentOptions } from '../../git/source-control/diffs/git-b
 export type LocalGitProviderOptions = GitRuntimeOptions & {
   diffContent?: GitDiffContentOptions
   /** Shared symlinks Git cannot ignore. Lazy: only status and stage-all read the repo config. */
-  getSharedLinkPaths?: (purpose: 'cached' | 'stage') => Promise<readonly string[]>
+  getSharedLinkPaths?: (purpose: 'cached' | 'stage') => Promise<SharedLinkOptions>
 }
 
 /** Methods needing extra local inputs, such as repo paths or pinned diffs, retain their existing call sites. */
@@ -71,12 +72,12 @@ export function createLocalGitProvider(options: LocalGitProviderOptions = {}): L
   return {
     getStatus: async (worktreePath, statusOptions) => {
       // Shared directory symlinks do not match Git directory-only ignore rules.
-      const sharedLinkPaths = await getSharedLinkPaths?.('cached')
+      const links = await getSharedLinkPaths?.('cached')
       return await getStatus(worktreePath, {
         ...statusOptions,
         ...base,
         admissionTier: statusOptions?.admissionTier ?? 'status',
-        ...(sharedLinkPaths?.length ? { sharedLinkPaths } : {})
+        ...links
       })
     },
     getSubmoduleStatus: (worktreePath, submodulePath, area = 'unstaged') =>
@@ -120,7 +121,7 @@ export function createLocalGitProvider(options: LocalGitProviderOptions = {}): L
       if (scope) {
         await stageWorktreeChanges(worktreePath, scope, {
           ...interactive,
-          sharedLinkPaths: scope === 'all' ? await getSharedLinkPaths?.('stage') : undefined
+          ...(scope === 'all' ? await getSharedLinkPaths?.('stage') : undefined)
         })
         return
       }
