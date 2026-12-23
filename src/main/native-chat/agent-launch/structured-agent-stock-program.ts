@@ -1,4 +1,5 @@
 import { isCustomAcpAgentId } from '../../../shared/agent-launch/custom-acp/custom-acp-agent'
+import { stat } from 'node:fs/promises'
 import { posix, win32 } from 'node:path'
 import {
   expandLeadingHome,
@@ -44,15 +45,16 @@ export async function resolveStockProgramAsync(
     return found
   }
   const platform = options.platform ?? process.platform
+  const path = expandLeadingHome(command, platform, options.homePath)
   // A workspace-relative path resolves at spawn; a missing absolute file stays missing.
-  if (
-    !(platform === 'win32' ? win32 : posix).isAbsolute(
-      expandLeadingHome(command, platform, options.homePath)
-    )
-  ) {
+  if (!(platform === 'win32' ? win32 : posix).isAbsolute(path)) {
     return command
   }
+  const present = await stat(path).then(
+    () => true,
+    () => false
+  )
   throw new AgentSessionPreSpawnError(`${command} isn't a file Orca can run`, {
-    reason: 'cliMissing'
+    reason: present ? 'agentCommandNotRunnable' : 'cliMissing'
   })
 }

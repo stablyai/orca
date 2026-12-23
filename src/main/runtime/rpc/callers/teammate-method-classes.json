@@ -712,6 +712,7 @@
     "agentActivity.orchestration",
     "acpRegistry.install",
     "acpRegistry.list",
+    "acpRegistry.operation",
     "acpRegistry.remove",
     "agentCliUpdate.autoPlan",
     "agentCliUpdate.autoReceipts",

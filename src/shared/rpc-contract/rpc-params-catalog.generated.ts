@@ -1369,6 +1369,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'accounts.zcodePlanSaveApiKey': UsageCredentialApiKeyParams,
   'acpRegistry.install': AcpRegistryAgentParams,
   'acpRegistry.list': null,
+  'acpRegistry.operation': AcpRegistryAgentParams,
   'acpRegistry.remove': AcpRegistryAgentParams,
   'agent.launch': AgentLaunch,
   'agent.launchReplay': AgentLaunchReplay,

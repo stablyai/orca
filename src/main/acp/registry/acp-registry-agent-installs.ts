@@ -104,6 +104,8 @@ function saveInstalled(store: SettingsStore, registryId: string, install: Instal
     command: join(folder, ...member.split('/')),
     args: [...(target.args ?? [])],
     env: { ...target.env, ...existing?.env },
+    // Trusting a download to run is not consent to approve its tool requests unasked.
+    newChatPermission: existing?.newChatPermission ?? 'ask',
     registry: { id: registryId, version: pin.version }
   }
   // Normalizing drops a row past its limits, which would read as uninstalled; keep the old row.
@@ -201,6 +203,32 @@ function catalogAgent(
   }
 }
 
+async function installState(registryId: string): Promise<ManagedRuntimeInstallState | null> {
+  const install = installs.get(registryId)
+  const state = (await install?.installation.status(false)) ?? null
+  const operation = state?.operation
+  if (!install || !state || operation?.phase !== 'succeeded') {
+    return state
+  }
+  // Its settings row lands just after the operation ends; until then it reads as still running.
+  if (install.saved !== operation.id) {
+    return { ...state, operation: { ...operation, phase: 'verifying' as const } }
+  }
+  return install.settingsError
+    ? {
+        ...state,
+        operation: { ...operation, phase: 'failed' as const, error: install.settingsError }
+      }
+    : state
+}
+
+/** The latest install or removal of `registryId` on this host, listed or not; null when it has none. */
+export async function acpRegistryOperation(
+  registryId: string
+): Promise<ManagedRuntimeOperation | null> {
+  return (await installState(registryId))?.operation ?? null
+}
+
 export async function listAcpRegistryCatalog(
   store: SettingsStore,
   signal?: AbortSignal
@@ -213,26 +241,7 @@ export async function listAcpRegistryCatalog(
     noteError(failure)
     return []
   })
-  const states = await Promise.all(
-    listings.map(async (listing) => {
-      const install = installs.get(listing.id)
-      const state = (await install?.installation.status(false)) ?? null
-      const operation = state?.operation
-      if (!state || operation?.phase !== 'succeeded') {
-        return state
-      }
-      // Its settings row lands just after the operation ends; until then it reads as still running.
-      if (install?.saved !== operation.id) {
-        return { ...state, operation: { ...operation, phase: 'verifying' as const } }
-      }
-      return install.settingsError
-        ? {
-            ...state,
-            operation: { ...operation, phase: 'failed' as const, error: install.settingsError }
-          }
-        : state
-    })
-  )
+  const states = await Promise.all(listings.map((listing) => installState(listing.id)))
   const saved = savedAgents(store)
   const agents = listings.map((listing, index) =>
     catalogAgent(listing, saved, states[index] ?? null)

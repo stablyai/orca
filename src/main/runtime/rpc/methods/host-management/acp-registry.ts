@@ -6,6 +6,7 @@ import {
   CustomAcpAgentSignInParams
 } from '../../../../../shared/rpc-contract/host-management/acp-registry-params'
 import {
+  acpRegistryOperation,
   installAcpRegistryAgent,
   listAcpRegistryCatalog,
   removeAcpRegistryAgent
@@ -23,6 +24,13 @@ export const ACP_REGISTRY_METHODS = [
     share: 'not-shared',
     params: null,
     handler: async (_params, { runtime }) => listAcpRegistryCatalog(runtime.requireStore())
+  }),
+  defineMethod({
+    name: 'acpRegistry.operation',
+    permission: 'workspace',
+    share: 'not-shared',
+    params: AcpRegistryAgentParams,
+    handler: async ({ id }) => ({ operation: await acpRegistryOperation(id) })
   }),
   defineMethod({
     name: 'acpRegistry.install',
