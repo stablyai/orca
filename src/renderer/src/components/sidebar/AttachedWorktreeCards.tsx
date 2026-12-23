@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react'
+import { subscribeToWorktreeDetails } from '@/store/slices/ui/bot-worktree-details-observer'
 import WorktreeCard from '@/components/sidebar/workspace-card/surface/WorktreeCard'
 import { stopNestedWorktreeCardBubble } from '@/components/sidebar/worktree-list/rows/header-event-guards'
 import {
@@ -22,23 +23,6 @@ import { useWorktreeActivityStatuses } from './workspace-card/activity/use-workt
 
 const COMPACT_LINES = { compactLine: true }
 const CHILDREN_INLINE_STYLE = getLineageChildrenInlineStyle(LINEAGE_CHILDREN_INLINE_OFFSET)
-
-type BotViewStore = Pick<typeof useAppStore, 'subscribe'> & {
-  subscribeKeys?: (keys: ['botSidebarView'], listener: () => void) => () => void
-}
-
-function subscribeToBotView(listener: () => void): () => void {
-  const store: BotViewStore = useAppStore
-  if (store.subscribeKeys) {
-    return store.subscribeKeys(['botSidebarView'], listener)
-  }
-  // Older renderers only provide Zustand's plain subscription.
-  return store.subscribe((next, previous) => {
-    if (next.botSidebarView.showWorktreeDetails !== previous.botSidebarView.showWorktreeDetails) {
-      listener()
-    }
-  })
-}
 
 const readWorktreeDetails = () => useAppStore.getState().botSidebarView.showWorktreeDetails === true
 const subscribeToNothing = () => () => {}
@@ -140,7 +124,7 @@ export function AttachedWorktreeCards({
   }
 
   const showWorktreeDetails = React.useSyncExternalStore(
-    compactLine ? subscribeToBotView : subscribeToNothing,
+    compactLine ? subscribeToWorktreeDetails : subscribeToNothing,
     compactLine ? readWorktreeDetails : detailsOff,
     detailsOff
   )
