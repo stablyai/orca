@@ -2835,7 +2835,12 @@
       "sessionLimit": "Trop d'appareils dictent sur cet ordinateur. Réessayez quand l'un d'eux aura terminé.",
       "sessionLost": "La dictée a perdu sa connexion à l'ordinateur. Réessayez.",
       "updateFailed": "Impossible de mettre à jour les paramètres de dictée",
-      "connectionTooSlow": "La connexion est trop lente pour la dictée vocale. Réessayez lorsque la connexion s'améliorera."
+      "connectionTooSlow": "La connexion est trop lente pour la dictée vocale. Réessayez lorsque la connexion s'améliorera.",
+      "modelInUse": "Ce modèle vocal est occupé. Patientez un instant puis réessayez.",
+      "modelNotDownloadable": "Ce modèle vocal ne peut pas être téléchargé.",
+      "modelUnknown": "Ce modèle vocal n'est plus disponible.",
+      "modelNotDeletable": "Ce modèle vocal ne peut pas être supprimé.",
+      "dictationUnavailable": "La dictée vocale est indisponible pour le moment."
     },
     "controls": {
       "start": "Dicter",

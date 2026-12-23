@@ -2766,7 +2766,12 @@
       "sessionLimit": "Bu bilgisayarda çok fazla cihaz dikte ediyor. Biri bitince tekrar deneyin.",
       "sessionLost": "Diktenin bilgisayarla bağlantısı kesildi. Yeniden deneyin.",
       "updateFailed": "Dikte ayarları güncellenemedi",
-      "connectionTooSlow": "Bağlantı sesli dikte için fazla yavaş. Bağlantı iyileştiğinde yeniden deneyin."
+      "connectionTooSlow": "Bağlantı sesli dikte için fazla yavaş. Bağlantı iyileştiğinde yeniden deneyin.",
+      "modelInUse": "Bu konuşma modeli şu anda meşgul. Biraz bekleyip tekrar deneyin.",
+      "modelNotDownloadable": "Bu konuşma modeli indirilemiyor.",
+      "modelUnknown": "Bu konuşma modeli artık kullanılamıyor.",
+      "modelNotDeletable": "Bu konuşma modeli silinemiyor.",
+      "dictationUnavailable": "Sesli dikte şu anda kullanılamıyor."
     },
     "controls": {
       "start": "Dikte et",

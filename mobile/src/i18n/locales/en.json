@@ -897,7 +897,12 @@
       "cloudModelNeedsKey": "Needs an OpenAI key",
       "openAiCompatibleLabel": "OpenAI-compatible",
       "inUseNeedsUpdate": "Dictation is already in use on another device. {{update}} to dictate from both.",
-      "connectionTooSlow": "Connection is too slow for voice dictation. Try again when the connection improves."
+      "connectionTooSlow": "Connection is too slow for voice dictation. Try again when the connection improves.",
+      "modelInUse": "This speech model is busy. Wait a moment and try again.",
+      "modelNotDownloadable": "This speech model cannot be downloaded.",
+      "modelUnknown": "This speech model is no longer available.",
+      "modelNotDeletable": "This speech model cannot be deleted.",
+      "dictationUnavailable": "Voice dictation is unavailable right now."
     },
     "controls": {
       "start": "Dictate",

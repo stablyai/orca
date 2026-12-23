@@ -2762,7 +2762,12 @@
       "sessionLimit": "这台电脑上正在听写的设备过多。请等其中一台结束后再试",
       "sessionLost": "听写与电脑的连接已断开。请重试",
       "updateFailed": "更新听写设置失败",
-      "connectionTooSlow": "当前连接过慢，无法使用语音听写。请在网络改善后重试。"
+      "connectionTooSlow": "当前连接过慢，无法使用语音听写。请在网络改善后重试。",
+      "modelInUse": "此语音模型正忙。请稍候再试。",
+      "modelNotDownloadable": "无法下载此语音模型。",
+      "modelUnknown": "此语音模型已不可用。",
+      "modelNotDeletable": "无法删除此语音模型。",
+      "dictationUnavailable": "语音听写当前不可用。"
     },
     "controls": {
       "start": "听写",

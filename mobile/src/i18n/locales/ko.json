@@ -2762,7 +2762,12 @@
       "sessionLimit": "이 컴퓨터에서 받아쓰기 중인 기기가 너무 많습니다. 하나가 끝나면 다시 시도하세요.",
       "sessionLost": "받아쓰기 중 컴퓨터와의 연결이 끊어졌습니다. 다시 시도하세요.",
       "updateFailed": "받아쓰기 설정을 업데이트하지 못했습니다.",
-      "connectionTooSlow": "음성 받아쓰기를 사용하기에는 연결이 너무 느립니다. 연결이 개선되면 다시 시도하세요."
+      "connectionTooSlow": "음성 받아쓰기를 사용하기에는 연결이 너무 느립니다. 연결이 개선되면 다시 시도하세요.",
+      "modelInUse": "이 음성 모델이 현재 처리 중입니다. 잠시 후 다시 시도하세요.",
+      "modelNotDownloadable": "이 음성 모델은 다운로드할 수 없습니다.",
+      "modelUnknown": "이 음성 모델은 더 이상 사용할 수 없습니다.",
+      "modelNotDeletable": "이 음성 모델은 삭제할 수 없습니다.",
+      "dictationUnavailable": "지금은 음성 받아쓰기를 사용할 수 없습니다."
     },
     "controls": {
       "start": "받아쓰기",
