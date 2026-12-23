@@ -50,6 +50,7 @@ const group: BotGroup = {
 }
 const home = makeFolderWorkspace({ id: 'fw-crew', folderPath: '/groups/crew' })
 const entry = { id: 'local/crew', kind: 'group' as const, group, home }
+const NOW = 1_800_000_000_000
 const NO_ASKS: ReadonlySet<string> = new Set()
 
 function FolderCount(): React.JSX.Element {
@@ -58,11 +59,13 @@ function FolderCount(): React.JSX.Element {
 
 afterEach(() => {
   cleanup()
+  vi.useRealTimers()
   setWindowOwnershipSnapshot({ claims: [], ownerByWorkspace: {} })
   resetStructuredAgentSessionStatusFeedsForTests()
 })
 
 it('a group chat open in another window, and the folder that holds it, say it needs you', async () => {
+  vi.setSystemTime(NOW)
   setBotHostListing({ hosts: [{ hostId: 'local', state: 'live' }], updateNeeded: [] })
   setWindowOwnershipSnapshot(
     {
@@ -96,7 +99,7 @@ it('a group chat open in another window, and the folder that holds it, say it ne
     agent: 'claude',
     status: 'attention',
     latestPrompt: 'Ship it?',
-    updatedAt: Date.now()
+    updatedAt: NOW
   }
   act(() => mocks.emit!({ type: 'snapshot', sessions: [asking] }))
   expect(screen.getByText('Needs permission')).toBeTruthy()
