@@ -13,7 +13,10 @@ import {
   removeAppImageLegacyLiveEndpoint
 } from '../appimage/appimage-stable-launcher'
 import { writeFileAtomically } from '../../filesystem/atomic-file-publication'
-import { getBundledLauncherPath } from '../packaged-assets/bundled-cli-launcher-path'
+import {
+  getBundledLauncherPath,
+  LINUX_CLI_COMMAND_NAME
+} from '../packaged-assets/bundled-cli-launcher-path'
 import { buildBareOrcaCliScript } from './linux-bare-orca-dispatcher'
 import { quotePosixShellDoubleQuotedApostrophe } from '../../../shared/shell/launch/shell-argument-quoting'
 
@@ -168,19 +171,37 @@ function ensureShimForLauncher(userDataPath: string, launcherPath: string): stri
   return ensureShimForScript(userDataPath, script)
 }
 
+// Delegating keeps the alias current even after a downgrade to a build that only rewrites `orca`.
+const ALIAS_SCRIPT = '#!/usr/bin/env bash\nexec "${0%/*}/orca" "$@"\n'
+// Per-process memo keeps steady-state spawns at one read and one chmod.
+let verifiedAliasPath: string | null = null
+
 function ensureShimForScript(userDataPath: string, script: string): string | null {
   const shimDir = join(userDataPath, SHIM_DIR_NAME)
-  const shimPath = join(shimDir, 'orca')
+  // Desktop launches advertise `orca-ide`; inside an AppImage that name is also the Electron binary.
+  const aliasPath = join(shimDir, LINUX_CLI_COMMAND_NAME)
+  const shims: [string, string][] = [
+    [join(shimDir, 'orca'), script],
+    [aliasPath, ALIAS_SCRIPT]
+  ]
   try {
-    if (readShim(shimPath) !== script) {
-      mkdirSync(shimDir, { recursive: true })
-      // Bash reads scripts incrementally; an in-place rewrite can run a half-old, half-new shim.
-      writeFileAtomically(shimPath, script, { mode: 0o755 })
+    for (const [shimPath, content] of shims) {
+      if (shimPath === verifiedAliasPath) {
+        continue
+      }
+      if (readShim(shimPath) !== content) {
+        mkdirSync(shimDir, { recursive: true })
+        // Bash reads scripts incrementally; an in-place rewrite can run a half-old, half-new shim.
+        writeFileAtomically(shimPath, content, { mode: 0o755 })
+        // A rewritten `orca` can mean the dir was recreated, so the alias needs a fresh check too.
+        verifiedAliasPath = null
+      }
+      chmodSync(shimPath, 0o755)
     }
-    chmodSync(shimPath, 0o755)
   } catch {
     return null
   }
+  verifiedAliasPath = aliasPath
   return shimDir
 }
 

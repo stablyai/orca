@@ -40,13 +40,13 @@ export abstract class OrcaRuntimeWithClaudeRunningPaneAccountMove extends OrcaRu
   /** Panes queued or mid-restart; their new terminal takes whatever account is selected then. */
   private readonly restartingClaudePanes = new Set<string>()
   /** Panes this host restarted, until their own status row names the conversation again. */
-  private readonly restartedClaudePanes = new Map<
+  protected readonly restartedClaudePanes = new Map<
     string,
     /** `undefined`: switches kept landing while it restarted, so its account is unknown. */
     { session: AgentProviderSessionMetadata; accountId: string | null | undefined }
   >()
   /** Bumped by every switch, so a restart can tell its spawn may have read another selection. */
-  private claudeSelectionEpoch = 0
+  protected claudeSelectionEpoch = 0
   /** The last switch that left panes running under Ask, for its answer to restart them. */
   private askedClaudeMove: AskedClaudeMove | undefined
   /** Counts the switches that moved the host's account: a plan from before the latest opens no Ask. */
@@ -186,7 +186,7 @@ export abstract class OrcaRuntimeWithClaudeRunningPaneAccountMove extends OrcaRu
   }
 
   /** This host's own live terminals with Claude evidence: a status row, a saved record or the launch. */
-  private listClaudePanes(): ClaudePane[] {
+  protected listClaudePanes(): ClaudePane[] {
     const panes: ClaudePane[] = []
     for (const [ptyId, pty] of this.ptysById) {
       if (!pty.connected) {
@@ -201,7 +201,7 @@ export abstract class OrcaRuntimeWithClaudeRunningPaneAccountMove extends OrcaRu
     return panes
   }
 
-  private claudePaneOf(pty: RuntimePtyWorktreeRecord): ClaudePane | null {
+  protected claudePaneOf(pty: RuntimePtyWorktreeRecord): ClaudePane | null {
     const recorded = this.paneOfPty(pty).paneKey
     // SSH relay, other servers' and WSL terminals keep their own logins.
     if (pty.connectionId !== null || isRemoteRuntimePtyId(pty.ptyId) || pty.isWsl || !recorded) {

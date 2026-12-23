@@ -30,7 +30,6 @@ export type JournalSqlTiming = {
   /** Requests queued behind this one's drain, including it. */
   depth: number
   waitMs: number
-  gateMs: number
   runMs: number
   batch: number
   walFrames: number

@@ -28,6 +28,7 @@ import type { RpcContext } from '../../../core'
 import { ORCHESTRATION_METHODS } from '../orchestration'
 import { ORCHESTRATION_REPLY_METHOD } from '../messaging/reply-method'
 import { notifyPeerMailQueued } from '../../../../orchestration/federation/peer-mail/peer-mail-waiters'
+import { readInboxReply } from '../../../../orchestration/db/messages/inbox-reply-read'
 import { structuredMailMessage } from '../../../../orchestration/mailbox/structured-mail/structured-mail-source'
 import { OrcaRuntimeRpcServer } from '../../../server/runtime-rpc'
 import { STATUS_METHODS } from '../../host-management/status'
@@ -46,6 +47,12 @@ const A_PANE = 'tab_a:aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
 const B_PANE = 'tab_b:bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'
 const CHAT_ON_A = 'orca_session_id:11111111-1111-4111-8111-111111111111'
 const CHAT_ON_B = 'orca_session_id:22222222-2222-4222-8222-222222222222'
+const OWNERS_TURN = {
+  kind: 'message',
+  role: 'user',
+  blocks: [{ type: 'text', text: 'ask Docs to review' }],
+  typedBy: { by: 'host' }
+}
 
 type Side = { db: OrchestrationDb; runtime: OrcaRuntimeService; dispatcher: RpcDispatcher }
 
@@ -230,7 +237,11 @@ describe('agent mail between paired Orca servers', () => {
   /** The sender's receipt from the last botAsksAcross. */
   let lastReceipt: unknown = null
 
-  async function botAsksAcross(opener: unknown, to = 'bot:Docs') {
+  async function botAsksAcross(
+    opener: unknown,
+    to = 'bot:Docs',
+    type: 'question' | 'handoff' = 'question'
+  ) {
     receivingBotHome(false, { opener })
     const send = ORCHESTRATION_METHODS.find((method) => method.name === 'orchestration.send')!
     const sessionId = CHAT_ON_A.slice('orca_session_id:'.length)
@@ -245,7 +256,7 @@ describe('agent mail between paired Orca servers', () => {
       }
     }
     lastReceipt = await send.handler(
-      { from: CHAT_ON_A, on: 'devB', to, subject: 'Review it', type: 'question' },
+      { from: CHAT_ON_A, on: 'devB', to, subject: 'Review it', type },
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a test double carrying only the fields the code under test reads.
       context as unknown as RpcContext
     )
@@ -317,6 +328,22 @@ describe('agent mail between paired Orca servers', () => {
     )
   })
 
+  it.each([
+    ['question', 'Finish the job with this answer.'],
+    ['handoff', 'Pass this answer on to your owner as your final message.']
+  ] as const)(
+    'has the sender pass on the answer to a %s sent with --on, which leaves no card in its chat',
+    async (type, next) => {
+      await botAsksAcross(OWNERS_TURN, 'bot:Docs', type)
+      const [request] = mailFor(b, CHAT_ON_B)
+      await chatReply(b, CHAT_ON_B, { id: request!.id, body: 'Looks good.' })
+      a.runtime.ensureOrchestrationFederationRelay()
+      await vi.waitFor(() => expect(mailFor(a, CHAT_ON_A)).toHaveLength(1))
+      const [answer] = mailFor(a, CHAT_ON_A)
+      expect(JSON.parse(answer!.payload!).botAnswer.next).toBe(next)
+    }
+  )
+
   it("receipts a question to another computer's bot as delivered, not read", async () => {
     await botAsksAcross(DANA_OPENER)
     expect(JSON.stringify(lastReceipt)).toContain(BOT_REQUEST_UNREAD_NOTE_PAIRED)
@@ -333,12 +360,7 @@ describe('agent mail between paired Orca servers', () => {
   )
 
   it("keeps the owner's own turn on A the owner's on B", async () => {
-    const record = await botAsksAcross({
-      kind: 'message',
-      role: 'user',
-      blocks: [{ type: 'text', text: 'ask Docs to review' }],
-      typedBy: { by: 'host' }
-    })
+    const record = await botAsksAcross(OWNERS_TURN)
     expect(record.askers).toEqual([{ kind: 'owner' }])
     expect(turnActsForOwner({ askers: record.askers })).toBe(true)
   })
@@ -608,7 +630,7 @@ describe('agent mail between paired Orca servers', () => {
       ok: false,
       error: { code: 'server_mail_unsupported', data: { effectsApplied: false } }
     })
-    expect(b.db.getInbox(10)).toEqual([])
+    expect(readInboxReply(b.db, { limit: 10 }).messages).toEqual([])
   })
 
   it('takes mail between servers only from a paired computer, not a phone', async () => {
@@ -625,7 +647,7 @@ describe('agent mail between paired Orca servers', () => {
       ok: false,
       error: { code: 'mail_requires_server_pairing' }
     })
-    expect(b.db.getInbox(10)).toEqual([])
+    expect(readInboxReply(b.db, { limit: 10 }).messages).toEqual([])
   })
 
   it.each(['dispatch', 'merge_ready'])('carries ordinary %s mail unchanged', async (type) => {
@@ -711,7 +733,7 @@ describe('agent mail between paired Orca servers', () => {
     expect(sent).toMatchObject({
       error: { code: 'server_mail_unsupported', data: { effectsApplied: false } }
     })
-    expect(b.db.getInbox(10)).toEqual([])
+    expect(readInboxReply(b.db, { limit: 10 }).messages).toEqual([])
     expect(
       await mutation(a, 'orchestration.send', {
         from: 'term_a',
@@ -739,7 +761,9 @@ describe('agent mail between paired Orca servers', () => {
 
     expect(first).toMatchObject({ ok: true })
     expect(retried).toMatchObject({ ok: true, result: { message: { id: 'msg_aaaaaaaaaaaa' } } })
-    expect(b.db.getInbox(10).filter((message) => message.subject === 'Once')).toHaveLength(1)
+    expect(
+      readInboxReply(b.db, { limit: 10 }).messages.filter((message) => message.subject === 'Once')
+    ).toHaveLength(1)
   })
 
   it('refuses mail to a worker another Orca coordinates', async () => {
@@ -756,7 +780,7 @@ describe('agent mail between paired Orca servers', () => {
     })
 
     expect(sent).toMatchObject({ ok: false, error: { code: 'capability_unsupported' } })
-    expect(b.db.getInbox(10)).toEqual([])
+    expect(readInboxReply(b.db, { limit: 10 }).messages).toEqual([])
   })
 
   it('keeps conversing with a server after it is re-paired', async () => {

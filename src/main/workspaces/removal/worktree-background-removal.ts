@@ -1,13 +1,11 @@
 import {
   addPendingRemoval,
-  assertAcceptedBranchChoice,
   settlementsByWorktreeId,
-  waitForPendingWorktreeRemoval,
   type RemovalSettlement
 } from './worktree-removal-settlement'
 export { readCheckoutMarkerIdentity as markerIdentity } from './worktree-removal-gitdir-identity'
+export { waitForPendingWorktreeRemoval } from './worktree-removal-deferred-resume'
 export {
-  waitForPendingWorktreeRemoval,
   waitForWorktreeRemovalAcceptance,
   finishAcceptedWorktreeRemoval
 } from './worktree-removal-settlement'
@@ -21,9 +19,13 @@ import { normalizeLocalBranchRef } from '../../git/worktrees/worktree-operation-
 import { acquireWatcherRemovalGate, type WatcherRemovalGate } from './watcher-removal-gate'
 import { runWorktreeChangeInvalidators } from '../../ipc/worktrees/listing/worktree-change-invalidators'
 import { parseWslPath } from '../../wsl/filesystem/unc-path-access'
+import {
+  deferWorktreeRemovalResume,
+  waitForPendingWorktreeRemoval
+} from './worktree-removal-deferred-resume'
 import { readWorktreeRemovalRecords, type WorktreeRemovalRecord } from './worktree-removal-records'
 import { failureLeftByGit } from './worktree-removal-failure'
-import { differentCheckoutAtPathError, isCheckoutRegistered } from './worktree-removal-leftover'
+import { assertRetryableRegisteredCheckout } from './worktree-removal-leftover'
 import {
   closeWorktreeRemovalRecords,
   failedWorktreeRemovals,
@@ -127,7 +129,7 @@ export function startBackgroundWorktreeRemoval(
   return settlement.result
 }
 
-/** Retry only after the folder is moved to trash or gone; preserve the originally accepted choices. */
+/** Retry a failed removal, honoring an explicit branch choice on retry since the earlier attempt did not complete. */
 export function retryFailedWorktreeRemoval(
   worktreeId: string,
   hostId: ExecutionHostId | undefined,
@@ -146,22 +148,23 @@ export function retryFailedWorktreeRemoval(
   if (!failed) {
     return waitForPendingWorktreeRemoval(worktreeId, hostId, deleteBranch)
   }
-  assertAcceptedBranchChoice(failed, deleteBranch)
   const release = worktreeRemovalLifetime.acquirePreparation()
   try {
     const { failure: _failure, ...original } = failed
     const record: WorktreeRemovalRecord = {
       ...original,
-      force: force ?? original.force
+      force: force ?? original.force,
+      deleteBranch: deleteBranch ?? original.deleteBranch
     }
     const settlement = addPendingRemoval(record)
     const job = jobFor(record)
     const leftoverOnly: BackgroundWorktreeRemovalJob = {
       ...job,
       run: async (stopSignal) => {
-        // A newly registered checkout at the original path survives when only trashPath is being deleted.
-        if (!record.trashPath && (await isCheckoutRegistered(record, { signal: stopSignal }))) {
-          throw differentCheckoutAtPathError(record.worktreePath)
+        // A newly registered checkout at the original path survives when only trashPath is being deleted;
+        // an original partial-removal registration remains retryable once blocking files are cleared.
+        if (!record.trashPath) {
+          await assertRetryableRegisteredCheckout(record, { signal: stopSignal })
         }
         return job.run(stopSignal)
       }
@@ -173,16 +176,42 @@ export function retryFailedWorktreeRemoval(
   }
 }
 
+/**
+ * `stoppedDistroOf`: the stopped WSL distro a record's Git would run in. Resuming is no user act
+ * (E9), so such a record stays pending and resumes once that distro runs.
+ */
 export function resumeInterruptedWorktreeRemovals(
-  jobFor: (record: WorktreeRemovalRecord) => BackgroundWorktreeRemovalJob
+  jobFor: (record: WorktreeRemovalRecord) => BackgroundWorktreeRemovalJob,
+  stoppedDistroOf?: (record: WorktreeRemovalRecord) => Promise<string | null>
 ): void {
   if (worktreeRemovalLifetime.closing) {
     return
   }
-  for (const record of pendingWorktreeRemovals.values()) {
-    if (!jobsByWorktreeId.has(record.worktreeId)) {
+  const resume = (record: WorktreeRemovalRecord): Promise<void> | undefined => {
+    if (
+      !worktreeRemovalLifetime.closing &&
+      pendingWorktreeRemovals.get(record.worktreeId) === record &&
+      !jobsByWorktreeId.has(record.worktreeId)
+    ) {
       runBackgroundWorktreeRemoval(record, jobFor(record), Promise.resolve())
     }
+    return jobsByWorktreeId.get(record.worktreeId)
+  }
+  for (const record of pendingWorktreeRemovals.values()) {
+    if (jobsByWorktreeId.has(record.worktreeId)) {
+      continue
+    }
+    if (!stoppedDistroOf) {
+      resume(record)
+      continue
+    }
+    void stoppedDistroOf(record)
+      .catch(() => null)
+      .then((distro) =>
+        distro
+          ? deferWorktreeRemovalResume(distro, record.worktreeId, () => resume(record))
+          : resume(record)
+      )
   }
 }
 

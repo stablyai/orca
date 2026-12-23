@@ -29,7 +29,11 @@ import {
   resolveRuntimeFilePath
 } from '../workspaces/web-runtime-worktree-catalog'
 import { noopUnsubscribe } from '../web-storage'
-import { uploadBrowserFilesToWebAgentSessionAttachments } from '../agents/web-agent-session-attachment-upload'
+import {
+  abortWebAgentSessionAttachmentUpload,
+  onWebAgentSessionAttachmentUploadProgress,
+  uploadBrowserFilesToWebAgentSessionAttachments
+} from '../agents/web-agent-session-attachment-upload'
 
 export function createFileApi(): NonNullable<Partial<PreloadApi>['fs']> {
   const searches = new Map<string, AbortController>()
@@ -37,6 +41,9 @@ export function createFileApi(): NonNullable<Partial<PreloadApi>['fs']> {
   return {
     prepareDroppedPaths: async () => {
       throw new Error('Preparing dropped file paths is not supported in the web client')
+    },
+    storeLocalChatImage: async () => {
+      throw new Error('Local image paths are not supported in the web client')
     },
     // Browser files have no local path to convert; they attach as they are.
     saveConvertedImage: async () => {
@@ -81,9 +88,6 @@ export function createFileApi(): NonNullable<Partial<PreloadApi>['fs']> {
     onLocalLogTailChanged: () => noopUnsubscribe,
     downloadFile: async () => {
       throw new Error('Remote file download is unavailable in paired web clients.')
-    },
-    downloadFolder: async () => {
-      throw new Error('Remote folder download is unavailable in paired web clients.')
     },
     saveDownloadedFile: async () => {
       throw new Error('Remote file download is unavailable in paired web clients.')
@@ -189,11 +193,17 @@ export function createFileApi(): NonNullable<Partial<PreloadApi>['fs']> {
     },
     resolveDroppedPathsForAgent: async () => ({ resolvedPaths: [], skipped: [], failed: [] }),
     uploadPathsToAgentSessionAttachments: uploadBrowserFilesToWebAgentSessionAttachments,
+    abortAgentSessionAttachmentUpload: abortWebAgentSessionAttachmentUpload,
+    onAgentSessionAttachmentUploadProgress: onWebAgentSessionAttachmentUploadProgress,
     // Why: the paired web client watches nothing, so there is no symlinked folder to add a watch for.
     findSymlinkBelowRoot: () => Promise.resolve(null),
+    resolveSymlinkedFiles: ({ filePaths }) => Promise.resolve(filePaths.map(() => null)),
     watchWorktree: () => Promise.resolve(undefined),
     unwatchWorktree: () => Promise.resolve(undefined),
     onFsChanged: () => noopUnsubscribe,
+    watchFile: () => Promise.resolve({ status: 'unsupported' }),
+    unwatchFile: () => Promise.resolve(),
+    onFileChanged: () => noopUnsubscribe,
     onWatchPaused: () => noopUnsubscribe
   }
 }
@@ -234,11 +244,9 @@ export function captureWebFileMutationSession(): {
     params?: unknown,
     timeoutMs?: number
   ): Promise<TResult> => {
-    const response = await callBoundRuntimeEnvelope<TResult>(method, params, timeoutMs)
-    if (!response.ok) {
-      throw new Error(response.error.message)
-    }
-    return response.result as TResult
+    return unwrapRuntimeRpcResult(
+      await callBoundRuntimeEnvelope<TResult>(method, params, timeoutMs)
+    )
   }
   return {
     resolveFilePath: (filePath) =>

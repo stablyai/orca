@@ -14,6 +14,8 @@ import {
 import { setRuntimeDesktopSurface } from '../../construction/runtime-desktop-surface'
 import { createSessionTabsCensusBuffer } from '../../rpc/methods/session-tabs/session-tabs-inventory-census-buffer'
 import { projectStructuredSessionTab } from './structured-session-tab-publication'
+import { structuredConversationTabNamer } from './structured-conversation-tab-namer'
+import { structuredChatDisplayName } from '../../../../shared/agent-session/view/structured-chat-row-name'
 
 vi.mock('electron', () => ({
   BrowserWindow: { fromId: vi.fn(() => null) },
@@ -486,6 +488,57 @@ describe('structured session snapshot worktree alias unification', () => {
       }
     } finally {
       setRuntimeDesktopSurface(null)
+      setStructuredAgentSessionHost(previousHost)
+    }
+  })
+
+  it('lets a host user rename outrank a retained desktop customLabel alias while keeping pre-migration precedence for auto names', () => {
+    expect(structuredChatDisplayName('Old Alias', 'Phone Name', 'Claude', 'user')).toBe(
+      'Phone Name'
+    )
+    expect(structuredChatDisplayName('Old Alias', 'Auto Name', 'Claude', undefined)).toBe(
+      'Old Alias'
+    )
+
+    const previousHost = getStructuredAgentSessionHost()
+    let record: {
+      sessionId: string
+      provider: string
+      location: { workspaceId: string; executionHostId: string }
+      conversationName?: string
+      conversationNameSource?: 'user'
+    } = {
+      sessionId: SESSION_ID,
+      provider: 'claude',
+      location: { workspaceId: NFC_WORKTREE, executionHostId: 'local' },
+      conversationName: 'Auto Name'
+    }
+    const store = {
+      getConversation: (id: string) => (id === SESSION_ID ? record : undefined),
+      getRecord: (id: string) => (id === SESSION_ID ? record : undefined)
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: structuredConversationTabNamer reads only store.getConversation and store.getRecord.
+    setStructuredAgentSessionHost({ deps: { store } } as never)
+    try {
+      const savedTabs = () => [
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: structuredConversationTabNamer reads only contentType, entityId, and customLabel.
+        {
+          id: `agent-session:${SESSION_ID}`,
+          contentType: 'agent-session' as const,
+          entityId: SESSION_ID,
+          customLabel: 'Old Alias'
+        } as never
+      ]
+      // Before user rename, the retained desktop alias still outranks Orca's auto-generated name.
+      expect(structuredConversationTabNamer(NFC_WORKTREE, savedTabs)(SESSION_ID)).toBe('Old Alias')
+      // After a phone/host user rename, the host name wins even while the legacy alias remains on disk.
+      record = {
+        ...record,
+        conversationName: 'Phone Name',
+        conversationNameSource: 'user'
+      }
+      expect(structuredConversationTabNamer(NFC_WORKTREE, savedTabs)(SESSION_ID)).toBe('Phone Name')
+    } finally {
       setStructuredAgentSessionHost(previousHost)
     }
   })

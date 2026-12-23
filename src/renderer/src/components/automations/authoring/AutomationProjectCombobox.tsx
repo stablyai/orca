@@ -6,7 +6,6 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { COMBOBOX_MENU_ROW } from '@/components/new-workspace/type-ahead/type-ahead-combobox-styles'
 import { openManageProjectsSettings } from '@/components/new-workspace/type-ahead/manage-settings-navigation'
 import RepoBadgeLabel from '@/components/repo/RepoBadgeLabel'
-import { useAppStore } from '@/store/index'
 import { isGitRepoKind } from '../../../../../shared/repository/repo-kind'
 import { getRepoExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { isRepoSearchQueryTooLarge, searchRepos } from '@/lib/workspace/catalog/repo-search'
@@ -16,6 +15,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { projectHostCountLabel } from '@/components/host-picker/project-host-count-label'
 import type { Repo } from '../../../../../shared/repository/repo-types'
 import type { Bot } from '../../../../../shared/bot-types'
+import { filterAutomationProjectBots } from './automation-picker-search'
 import {
   getAutomationProjectGroupForRepo,
   getAutomationProjectGroups,
@@ -28,6 +28,7 @@ import { BotAvatar } from '@/components/bots/BotAvatar'
 import { AutomationBotTargetOptions } from './AutomationBotTargetOptions'
 import { botTargetLabel } from './automation-bot-target-label'
 import type { BotRef } from '@/lib/bot-hosts'
+import { appStoreActions } from '@/store/actions'
 
 type BotTargetOption = Pick<Bot, 'id' | 'name' | 'avatar' | 'hostId'>
 
@@ -74,9 +75,10 @@ export default function AutomationProjectCombobox({
     row: boolean
     content: boolean
   }>({ projectKey: null, row: false, content: false })
-  const addRepo = useAppStore((s) => s.addRepo)
-  const fetchWorktrees = useAppStore((s) => s.fetchWorktrees)
+  const addRepo = appStoreActions.addRepo
+  const fetchWorktrees = appStoreActions.fetchWorktrees
   const [isAdding, setIsAdding] = useState(false)
+  const selectionVersionRef = useRef(0)
   const inputRef = useRef<HTMLInputElement | null>(null)
   const focusFrameRef = useRef<number | null>(null)
   const mountedRef = useMountedRef()
@@ -111,10 +113,7 @@ export default function AutomationProjectCombobox({
     }
     return groups.filter((group) => searchRepos(group.sources, trimmed).length > 0)
   }, [groups, query])
-  const filteredBots = useMemo(() => {
-    const needle = query.trim().toLowerCase()
-    return needle ? bots.filter((bot) => bot.name.toLowerCase().includes(needle)) : bots
-  }, [bots, query])
+  const filteredBots = useMemo(() => filterAutomationProjectBots(bots, query), [bots, query])
 
   const cancelFocusFrame = useCallback((): void => {
     if (focusFrameRef.current !== null) {
@@ -194,6 +193,7 @@ export default function AutomationProjectCombobox({
 
   const handleSelect = useCallback(
     (repoId: string) => {
+      selectionVersionRef.current += 1
       onValueChange(repoId)
       setOpen(false)
       setQuery('')
@@ -204,6 +204,7 @@ export default function AutomationProjectCombobox({
   )
 
   const handleSelectBot = (bot: BotRef): void => {
+    selectionVersionRef.current += 1
     onBotChange?.(bot)
     handleOpenChange(false)
   }
@@ -212,6 +213,7 @@ export default function AutomationProjectCombobox({
     if (isAdding) {
       return
     }
+    const version = selectionVersionRef.current
     setIsAdding(true)
     try {
       const repo = await addRepo()
@@ -219,10 +221,10 @@ export default function AutomationProjectCombobox({
         if (isGitRepoKind(repo)) {
           await fetchWorktrees(repo.id)
         }
-        if (!mountedRef.current) {
-          return
+        // A later pick wins even when the user picked the original project again.
+        if (mountedRef.current && selectionVersionRef.current === version) {
+          handleSelect(repo.id)
         }
-        handleSelect(repo.id)
       }
     } finally {
       if (mountedRef.current) {
@@ -239,6 +241,7 @@ export default function AutomationProjectCombobox({
           variant="outline"
           role="combobox"
           aria-expanded={open}
+          aria-label={placeholder}
           className={cn(
             'h-8 min-w-[184px] justify-between px-3 text-xs font-normal',
             triggerClassName

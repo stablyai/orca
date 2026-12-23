@@ -93,7 +93,12 @@ export async function snapshotGitCommon(
         }
         return { worktreesDirSignature, primarySignatures, statusRefSignatures, entryPaths }
       },
-      { priority: BACKGROUND_WORKTREE_FS_PRIORITY.background, scopeKey: commonDirPath, signal }
+      {
+        priority: BACKGROUND_WORKTREE_FS_PRIORITY.background,
+        scopeKey: commonDirPath,
+        signal,
+        boundStallReleases: true
+      }
     )
 
   const entries = new Map<string, GitCommonEntrySnapshot>()

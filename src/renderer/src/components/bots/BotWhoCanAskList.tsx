@@ -1,4 +1,4 @@
-import React from 'react'
+import React, { useState } from 'react'
 import { Info, Loader2, Plus, TriangleAlert, Undo2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
@@ -8,23 +8,21 @@ import { cn } from '@/lib/class-names'
 import { refreshAccessRequests, type HostAccessRequest } from '@/lib/bot-access-requests'
 import type { Bot, BotMember } from '../../../../shared/bot-types'
 import type { BotSlackResult } from '../../../../shared/connector-bot-slack-contract'
+import type { BotPeopleFound } from '../../../../shared/bots/bot-people-found'
 import { BOT_ACCESS_COPY } from '../../../../shared/bots/bot-access-copy'
+import { botSharedApproves } from '../../../../shared/bots/bot-access-grant'
 import { BotConnectorSection, BotPeopleChips } from './bot-connector-people'
-import { BotAccessDetails, BotAccessSummary } from './BotAccessReach'
+import { BotAccessControlLine, BotAccessDetails } from './BotAccessReach'
 import { BotAccessWarningLine } from './BotAccessWarningLine'
-import type { BotAccessConnector } from '../../../../shared/bots/bot-access-reach'
+import type {
+  BotAccessApprovers,
+  BotAccessConnector
+} from '../../../../shared/bots/bot-access-reach'
 import { AttentionDot } from './AttentionDot'
 import { BotWhoCanAskPicker } from './BotWhoCanAskPicker'
 import { OrcaCloudSignInLine } from './orca-cloud-sign-in'
 import { accessRequestPerson } from '../../../../shared/bots/bot-access-request'
 import { requestLine, useBotWhoCanAsk } from './use-bot-who-can-ask'
-
-/** complete is false when the service's people are too many to read whole. */
-export type BotWhoCanAskFound = {
-  /** `app`: another Slack app's bot user, offered beside people. */
-  members: { id: string; name: string; handle?: string; avatarUrl?: string; app?: true }[]
-  complete: boolean
-}
 
 /** One connector's people: who is listed, how to find more, and what the card says around them. */
 export type BotWhoCanAskService = {
@@ -33,11 +31,19 @@ export type BotWhoCanAskService = {
   stamp: Pick<BotMember, 'source' | 'workspaceId'>
   /** How many people this connector takes, within the bot's BOT_MAX_MEMBERS overall. */
   max: number
-  search: (query: string) => Promise<BotSlackResult<BotWhoCanAskFound>>
+  search: (query: string) => Promise<BotSlackResult<BotPeopleFound>>
   errorMessage: (code: string) => string
   searchPlaceholder: string
   /** The picker's heading over found people, e.g. "People in Globex". */
   peopleHeading: string
+  /** Optional heading when the picker also offers Discord roles. */
+  rolesHeading?: string
+  /** Optional heading when the picker also offers Feishu/Lark groups. */
+  groupsHeading?: string
+  /** Optional label for the inset list's Add row (defaults to "Add people"). */
+  addLabel?: string
+  /** Optional live role metadata (color and deleted status) for saved role entries. */
+  roleMeta?: (memberId: string) => { color?: number; deleted?: boolean } | null
   /** What an empty search says, naming the query and where it looked. */
   noMatch: (query: string) => { title: string; detail: string }
   /** Shown instead of people while the search box is empty, for a service that can't list them. */
@@ -146,6 +152,7 @@ export function BotWhoCanAskList({
   const {
     owner,
     listed,
+    scopeNote,
     requests,
     requestsWaitOnSignIn,
     pickerOpen,
@@ -162,11 +169,29 @@ export function BotWhoCanAskList({
     decline
   } = useBotWhoCanAsk(bot, service)
   const others = listed.map((member) => member.name || member.id)
+  // An app can't press the button, and a group or role invites nobody by name.
+  const people = listed.filter((member) => member.kind === undefined).length
+  const approvers: BotAccessApprovers =
+    people === listed.length
+      ? 'asker'
+      : people > 0 || botSharedApproves(bot, service.kind)
+        ? 'people-only'
+        : 'owner'
+  const [confirmOnlyMe, setConfirmOnlyMe] = useState(false)
+  const showConfirmOnlyMe = confirmOnlyMe && listed.length > 1
+  const requestOnlyMe = (): void => {
+    if (listed.length > 1) {
+      setConfirmOnlyMe(true)
+      return
+    }
+    setConfirmOnlyMe(false)
+    keepOnlyMe()
+  }
   const addPeople = (
     <Popover open={pickerOpen} onOpenChange={setPickerOpen}>
       <PopoverTrigger asChild>
         <Button
-          size="xs"
+          size={compact ? 'xs' : 'pill'}
           variant={compact ? 'ghost' : 'outline'}
           className={compact ? '-mr-1.5' : undefined}
           aria-label={compact ? t('bots.whoCanAsk.addPeople', 'Add people') : undefined}
@@ -236,15 +261,71 @@ export function BotWhoCanAskList({
             ? undefined
             : t('bots.access.whoCanAsk', BOT_ACCESS_COPY.whoCanAsk, { name: bot.name })
         }
+        action={
+          !compact && listed.length > 0 && !showConfirmOnlyMe ? (
+            <Button
+              size="xs"
+              variant="ghost"
+              className="-mr-2"
+              disabled={saving}
+              onClick={requestOnlyMe}
+            >
+              {t('bots.whoCanAsk.onlyMe', 'Only me')}
+            </Button>
+          ) : undefined
+        }
       >
-        {compact ? null : <BotAccessSummary bot={bot} others={others} />}
+        {compact ? null : (
+          <BotAccessControlLine
+            bot={bot}
+            others={others}
+            brief
+            outsiders={service.outsiders}
+            className="mb-2 text-xs leading-5 text-muted-foreground"
+          />
+        )}
         <BotPeopleChips
           owner={owner}
           members={listed}
-          onRemove={remove}
+          onRemove={(member) => {
+            setConfirmOnlyMe(false)
+            remove(member)
+          }}
           ownerTag={!compact}
+          roleMeta={service.roleMeta}
           add={compact ? undefined : addPeople}
         />
+        {!compact && scopeNote ? (
+          <p className="mt-2 text-xs leading-5 text-muted-foreground">{scopeNote}</p>
+        ) : null}
+        {showConfirmOnlyMe ? (
+          <div
+            role="alert"
+            className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-md bg-muted px-2.5 py-1.5 text-xs"
+          >
+            <span>
+              {t('bots.whoCanAsk.removeAllPrompt', 'Remove all {{count}}?', {
+                count: listed.length
+              })}
+            </span>
+            <span className="inline-flex items-center gap-1">
+              <Button
+                size="xs"
+                variant="destructive"
+                disabled={saving}
+                onClick={() => {
+                  setConfirmOnlyMe(false)
+                  keepOnlyMe()
+                }}
+              >
+                {t('bots.whoCanAsk.removeAll', 'Remove all')}
+              </Button>
+              <Button size="xs" variant="ghost" onClick={() => setConfirmOnlyMe(false)}>
+                {t('common.cancel', 'Cancel')}
+              </Button>
+            </span>
+          </div>
+        ) : null}
         {keptOnlyMe && listed.length === 0 && !saving ? (
           <div role="status" className="mt-2 flex items-center gap-2 text-xs text-muted-foreground">
             <span className="min-w-0 flex-1">
@@ -278,15 +359,18 @@ export function BotWhoCanAskList({
         )
       ) : (
         <>
-          <BotAccessDetails
-            bot={bot}
-            others={listed.length}
-            connector={service.kind}
-            onKeepOnlyMe={keepOnlyMe}
-          />
-          <p className="mt-2.5 text-xs text-muted-foreground">
-            {service.outsiders ?? service.notYet}
-          </p>
+          {/* Only you can ask: nothing shows, so its access isn't read. */}
+          {listed.length > 0 ? (
+            <BotAccessDetails
+              bot={bot}
+              others={listed.length}
+              connector={service.kind}
+              approvers={approvers}
+            />
+          ) : null}
+          {service.outsiders === null ? (
+            <p className="mt-2.5 text-xs text-muted-foreground">{service.notYet}</p>
+          ) : null}
         </>
       )}
     </>

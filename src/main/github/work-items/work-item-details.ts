@@ -29,7 +29,10 @@ import {
   getPRMetadata,
   mergePRFileViewedStates
 } from '../pull-requests/files/pull-request-file-data'
-import { getPRDetailContext } from '../pull-requests/files/pull-request-detail-context'
+import {
+  getPRDetailContext,
+  withStandingReviewVerdicts
+} from '../pull-requests/files/pull-request-detail-context'
 
 import {
   enrichItemDisplayAvatars,
@@ -180,24 +183,23 @@ export async function getWorkItemDetails(
               timelineItems: collapsed.timelineItems
             }
           }
-          const [{ body, bodyImageUrls, comments, assignees, timelineItems }, participants] =
-            await Promise.all([
-              getIssueBodyAndComments(
-                repoPath,
-                item.number,
-                resolvedRepository,
-                connectionId,
-                localGitOptions,
-                canonical
-              ),
-              getWorkItemParticipants(
-                repoPath,
-                item,
-                resolvedRepository,
-                connectionId,
-                localGitOptions
-              )
-            ])
+          const [{ comments, assignees, ...issueContent }, participants] = await Promise.all([
+            getIssueBodyAndComments(
+              repoPath,
+              item.number,
+              resolvedRepository,
+              connectionId,
+              localGitOptions,
+              canonical
+            ),
+            getWorkItemParticipants(
+              repoPath,
+              item,
+              resolvedRepository,
+              connectionId,
+              localGitOptions
+            )
+          ])
           const mentionParticipants = await getMentionParticipants(
             repoPath,
             item,
@@ -209,12 +211,10 @@ export async function getWorkItemDetails(
           )
           return {
             item: enrichItemDisplayAvatars(item, mentionParticipants),
-            body,
-            bodyImageUrls,
+            ...issueContent,
             comments,
             assignees: item.assignees?.map((user) => user.login) ?? assignees,
-            participants: mentionParticipants,
-            timelineItems
+            participants: mentionParticipants
           }
         })
       }
@@ -223,21 +223,17 @@ export async function getWorkItemDetails(
       const detailContext = withWorkItemDetailsPermit(() =>
         getPRDetailContext(repoPath, item.number, resolvedRepository, connectionId, localGitOptions)
       )
-      const [{ viewedStates, participants }, metadata, files, comments] = await Promise.all([
+      const [context, metadata, files, comments] = await Promise.all([
         detailContext,
-        detailContext.then(
-          ({ metadata }) =>
-            metadata ??
-            withWorkItemDetailsPermit(() =>
-              getPRMetadata(
-                repoPath,
-                item.number,
-                resolvedRepository,
-                connectionId,
-                localGitOptions
-              )
-            )
-        ),
+        detailContext.then(async ({ metadata, needsRenderedBody }) => {
+          if (metadata && !needsRenderedBody) {
+            return metadata
+          }
+          const rendered = await withWorkItemDetailsPermit(() =>
+            getPRMetadata(repoPath, item.number, resolvedRepository, connectionId, localGitOptions)
+          )
+          return rendered.bodyUnavailable && metadata ? metadata : rendered
+        }),
         withWorkItemDetailsPermit(() =>
           getPRFiles(repoPath, item.number, resolvedRepository, connectionId, localGitOptions, {
             noCache: canonical
@@ -254,6 +250,7 @@ export async function getWorkItemDetails(
             )
           : Promise.resolve([])
       ])
+      const { viewedStates, participants, standingVerdicts } = context
 
       const headSha = metadata.headSha ?? item.headSha
       const [mentionParticipants, { checks, summary }] = await Promise.all([
@@ -282,7 +279,7 @@ export async function getWorkItemDetails(
       return {
         item: enrichItemDisplayAvatars(
           {
-            ...item,
+            ...withStandingReviewVerdicts(item, standingVerdicts),
             ...(resolvedRepository ? { prRepo: resolvedRepository } : {}),
             checksSummary:
               summary &&
@@ -295,6 +292,7 @@ export async function getWorkItemDetails(
           mentionParticipants
         ),
         body: metadata.body,
+        bodyUnavailable: metadata.bodyUnavailable,
         bodyImageUrls: metadata.bodyImageUrls,
         comments,
         headSha: metadata.headSha,

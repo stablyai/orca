@@ -18,6 +18,12 @@ import {
   createWorkspaceCleanupEvidenceReadBudget,
   type WorkspaceCleanupEvidenceReadBudget
 } from './workspace-cleanup-git-evidence-budget'
+import {
+  evidenceRowWorktreeId,
+  type WorkspaceCleanupEvidenceEntry as Entry,
+  type WorkspaceCleanupEvidenceKeys as EvidenceKeys,
+  type WorkspaceCleanupEvidenceRow
+} from './workspace-cleanup-evidence-entry'
 import type {
   WorkspaceCleanupGitEvidenceHalves,
   WorkspaceCleanupGitEvidenceParts,
@@ -37,24 +43,6 @@ import {
 const DAY_MS = 24 * 60 * 60 * 1000
 // Stagger the daily re-read across runs instead of one long pass.
 const MAX_AGE_JITTER_MS = 6 * 60 * 60 * 1000
-
-type EvidenceKeys = {
-  /** Checkout, HEAD, activity, index and its own remote-tracking refs: what status and ls-files see. */
-  local: string
-  /** Cached review and coordinator branch name. */
-  review: string
-  /** Base and coordinator tips: what the merge proof compares HEAD against. */
-  drift: string
-  /** Every remote ref; they move on every fetch. */
-  remotes: string
-}
-
-type Entry = WorkspaceCleanupGitEvidenceHalves & {
-  keys: EvidenceKeys
-  landed: boolean
-  /** The unpushed answer came from `rev-list --not --remotes`, so any remote ref can change it. */
-  readRemotes: boolean
-}
 
 /** `'deferred'`: no evidence this pass, the row's Git read waits for a later pass's budget. */
 export type WorkspaceCleanupEvidenceRead = WorkspaceCleanupGitEvidenceHalves | 'deferred' | null
@@ -93,6 +81,21 @@ export class WorkspaceCleanupGitEvidenceReuse {
     return this.backlog > 0
   }
 
+  snapshot(): WorkspaceCleanupEvidenceRow[] {
+    const { entries } = this
+    return Array.from(this.servedAt, ([id, servedAt]) => ({ id, servedAt, entry: entries.get(id) }))
+  }
+
+  /** Expired answers are dropped, so a long closure cannot nominate many rows on them at once. */
+  restore(rows: readonly WorkspaceCleanupEvidenceRow[], now: number): void {
+    for (const { id, servedAt, entry } of rows) {
+      this.servedAt.set(id, Math.min(servedAt, now))
+      if (entry && isFresh(entry, id, now)) {
+        this.entries.set(id, entry)
+      }
+    }
+  }
+
   /** `readBudget` caps the rows this pass reads from Git; the rest keep their last answer or wait. */
   beginPass(options: {
     reuse: boolean
@@ -124,14 +127,8 @@ export class WorkspaceCleanupGitEvidenceReuse {
       commit: (keptWorktreeIds) => {
         this.servedAt = budget.servedAt()
         this.backlog = backlog.count
-        const kept = new Map<string, Entry>()
-        for (const id of keptWorktreeIds) {
-          const entry = next.get(id)
-          if (entry) {
-            kept.set(id, entry)
-          }
-        }
-        this.entries = kept
+        const kept = new Set(keptWorktreeIds)
+        this.entries = new Map([...next].filter(([id]) => kept.has(evidenceRowWorktreeId(id))))
       }
     }
   }
@@ -154,6 +151,11 @@ function repoEvidenceReuse(args: {
     worktree: Worktree,
     coordinatorBranch: string | null | undefined
   ): Promise<EvidenceKeys | null> => {
+    // Always re-verify prunable checkouts fresh on disk rather than reusing cached absence.
+    // Without a listed HEAD, a moved checkout would look unchanged.
+    if (worktree.prunable || !worktree.head) {
+      return null
+    }
     const [indexMtime, remotes] = await Promise.all([
       readWorktreeIndexMtime(worktree.path),
       (remoteRefs ??= readWorkspaceCleanupRemoteRefs(repo.path, signal))
@@ -221,7 +223,8 @@ function repoEvidenceReuse(args: {
     },
     read: async (worktree, coordinatorBranch, parts) => {
       const keys = await readKeysWithinDeadline(worktree, coordinatorBranch)
-      const entry = keys ? prior.get(worktree.id) : undefined
+      const saved = prior.get(worktree.id)
+      const entry = keys ? saved : undefined
       const localUnchanged = Boolean(keys && entry && entry.keys.local === keys.local)
       const localReused = Boolean(localUnchanged && entry && isFresh(entry, worktree.id, now))
       if (localReused && entry && keys && refsReusable(entry, keys)) {
@@ -236,9 +239,9 @@ function repoEvidenceReuse(args: {
       if (!budget.admit(worktree.id, urgent)) {
         if (!localUnchanged || !entry) {
           backlog.count += 1
-          if (entry) {
-            // Old keys keep it reading as changed, so it stays urgent next pass instead of rejoining the queue.
-            next.set(worktree.id, entry)
+          if (saved) {
+            // A changed row stays urgent next pass; one whose keys were unreadable is compared then, not re-read.
+            next.set(worktree.id, saved)
           }
           return 'deferred'
         }

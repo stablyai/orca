@@ -22,6 +22,7 @@ import {
 import type { BridgeFoldDivision } from '../page-geometry/bridge-fold-division'
 import type { BridgeTerminalKeyRail } from '../native-capabilities/bridge-terminal-key'
 import type { HostStatusReply } from '../../../transport/hosts/host-status-reply-schema'
+import { isCompleteShellHostStatus } from '../../../transport/connection/proven-host-status'
 
 // Grant the intersection of implemented capabilities and route declarations, plus protocol fault. Use the same resolved list for init and enforcement; new names need no version bump.
 export const BRIDGE_NATIVE_GRANTS: readonly string[] = [
@@ -50,6 +51,7 @@ export function createBridgeInitFrame(args: {
   host: BridgeInitHost
   storage: Readonly<Record<string, string>>
   refreshTerminalShortcuts?: boolean
+  storageWriteId?: number
   /** The allowlisted keys whose app-side value is over the page's cap, so `storage` has none
    *  (ruling 33.6). The page refuses its own writes to these rather than replacing the device's.
    *  Absent and empty are the same answer: nothing of the app's was left out. */
@@ -111,11 +113,13 @@ export function createBridgeInitFrame(args: {
     host: args.host,
     // Copy storage too; held shell state must not be reachable through emitted frames.
     storage: { ...args.storage },
+    ...(args.storageWriteId === undefined ? {} : { storageWriteId: args.storageWriteId }),
     // Omit empty additive fields to preserve previously recorded wire frames.
     ...(args.storageOversize === undefined || args.storageOversize.length === 0
       ? {}
       : { storageOversize: [...args.storageOversize] }),
     ...(args.ownsHostArea === true ? { ownsHostArea: true } : {}),
-    ...(args.hostStatus ? { hostStatus: { ...args.hostStatus } } : {})
+    ...(args.hostStatus ? { hostStatus: { ...args.hostStatus } } : {}),
+    ...(isCompleteShellHostStatus(args.hostStatus) ? { hostStatusComplete: true } : {})
   }
 }

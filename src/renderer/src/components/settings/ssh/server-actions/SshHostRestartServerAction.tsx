@@ -4,6 +4,7 @@ import type { SshManagedServerStatus } from '../../../../../../shared/remote-run
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { Button } from '../../../ui/button'
 import {
   Dialog,
@@ -60,7 +61,7 @@ export function SshHostRestartServerDialog({
       }
     } catch (cause) {
       if (mountedRef.current) {
-        setError(cause instanceof Error ? cause.message : String(cause))
+        setError(readIpcErrorDetail(cause) ?? String(cause))
       }
     } finally {
       if (mountedRef.current) {
@@ -78,11 +79,11 @@ export function SshHostRestartServerDialog({
           <DialogDescription>
             {t(
               'auto.components.settings.restartServer.description',
-              'Orca restarts its server on this host from your current connection. It restarts only when no terminals are running on the host, because terminals that are still open stay cut off. Close them first.'
+              'Close all terminals on this host first. Restarting the server over this connection would disconnect open sessions.'
             )}
           </DialogDescription>
         </DialogHeader>
-        {error ? <p className="text-sm text-destructive">{error}</p> : null}
+        {error ? <p className="text-sm text-destructive wrap-anywhere">{error}</p> : null}
         <DialogFooter>
           <Button variant="ghost" onClick={() => setOpen(false)} disabled={busy}>
             {t('auto.components.settings.restartServer.cancel', 'Cancel')}

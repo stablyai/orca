@@ -12,8 +12,21 @@ import { openSystemHttpLinkReportingOutcome } from './browser/navigation/http-li
 import { activateBrowserWorkspaceTab } from './browser/workspace/browser-workspace-tab-activation'
 import { resolveSshWorkspaceBrowserRouteEligibility } from './browser/workspace/ssh-workspace-browser-route-eligibility'
 import { showBrowserOpenFailure } from './browser/workspace/workspace-browser-open-failure-toast'
+import { findFolderWorkspaceOwner } from './workspace/ownership/folder-workspace-runtime-owner'
+import {
+  isCurrentTabWindowWorkspace,
+  isWorkspaceOwnedByThisWindow
+} from './workspace/ownership/window-ownership-client'
+import {
+  claimFloatingTerminalForThisWindow,
+  isFloatingTerminalOwnedByThisWindow
+} from './workspace/ownership/window-ownership-index'
 import { resolveWorktreeOperationRoute } from './workspace/ownership/worktree-operation-route'
-import type { ConnectorBrowser } from './connector-page-browser-policy'
+import {
+  connectorBrowserChoices,
+  type ConnectorBrowser,
+  type ConnectorPageReturn
+} from './connector-page-browser-policy'
 
 const loadWorkspaceBrowser = () => import('./browser/workspace/workspace-browser-tab-open')
 
@@ -30,6 +43,7 @@ async function openInBotWorkspace(
   bot: BotRef,
   url: string,
   signal: AbortSignal,
+  keepViewForForeignHome: boolean,
   onBeforeWorkspaceReveal?: () => void
 ): Promise<BrowserOpenResult | null> {
   const reveal = captureBrowserLinkReveal(useAppStore.getState)
@@ -46,11 +60,34 @@ async function openInBotWorkspace(
   const workspaceId = listed ? folderWorkspaceKey(listed.folderWorkspaceId) : null
   const route = workspaceId ? resolveWorktreeOperationRoute(state, workspaceId) : null
   if (!workspaceId || !route) {
-    return host.kind === 'runtime' ? openPairedBotPageOnThisComputer(url, signal) : null
+    return host.kind === 'runtime' ? openInFloatingWorkspace(url, signal) : null
   }
   const environmentId = host.kind === 'runtime' ? host.environmentId : null
   if (route.executionHostId !== host.id || route.runtimeEnvironmentId !== environmentId) {
     return null
+  }
+  if (
+    keepViewForForeignHome &&
+    !isWorkspaceOwnedByThisWindow(workspaceId, host.id) &&
+    !isCurrentTabWindowWorkspace(workspaceId, host.id)
+  ) {
+    if (!isFloatingTerminalOwnedByThisWindow()) {
+      if (!(await claimFloatingTerminalForThisWindow()) || signal.aborted) {
+        return null
+      }
+      // A release can finish without a transfer, and its ownership push can race the reply.
+      const owned =
+        isFloatingTerminalOwnedByThisWindow() ||
+        isWorkspaceOwnedByThisWindow(
+          FLOATING_TERMINAL_WORKTREE_ID,
+          'local',
+          await window.api.ownership?.get()
+        )
+      if (!owned || signal.aborted || !reveal.canReveal()) {
+        return null
+      }
+    }
+    return openInFloatingWorkspace(url, signal)
   }
   // An SSH deployment with routing on has no desktop-egress browser route in its workspace.
   if (
@@ -58,7 +95,7 @@ async function openInBotWorkspace(
     resolveSshWorkspaceBrowserRouteEligibility(host.id, state.settings, state.runtimeEnvironments)
       ?.eligible
   ) {
-    return openPairedBotPageOnThisComputer(url, signal)
+    return openInFloatingWorkspace(url, signal)
   }
   const opened = await openWorkspaceBrowserTabForLink({
     workspaceId,
@@ -88,7 +125,7 @@ async function openInBotWorkspace(
     : null
 }
 
-async function openPairedBotPageOnThisComputer(
+async function openInFloatingWorkspace(
   url: string,
   signal: AbortSignal
 ): Promise<BrowserOpenResult | null> {
@@ -120,7 +157,21 @@ async function openPairedBotPageOnThisComputer(
     : null
 }
 
-function openOnBotHost(bot: BotRef, url: string, signal: AbortSignal): Promise<boolean> {
+async function openOnBotHost(bot: BotRef, url: string, signal: AbortSignal): Promise<boolean> {
+  const host = parseRoutableExecutionHostId(bot.hostId)
+  const listed = readBots().find((candidate) => isSameBot(candidate, bot))
+  const state = useAppStore.getState()
+  if (
+    host?.kind === 'runtime' &&
+    listed &&
+    !findFolderWorkspaceOwner(state, listed.folderWorkspaceId, host.id)
+  ) {
+    // The bot list can arrive before its home's catalog row, which the page opens in.
+    await state.fetchFolderWorkspaces({ runtimeEnvironmentId: host.environmentId })
+    if (signal.aborted) {
+      return false
+    }
+  }
   return new Promise((resolve) => {
     const cancel = (): void => finish(false)
     const finish = (opened: boolean): void => {
@@ -142,13 +193,18 @@ function openOnBotHost(bot: BotRef, url: string, signal: AbortSignal): Promise<b
 
 export async function openConnectorPageIn(
   destination: ConnectorBrowser,
-  bot: BotRef,
+  bot: BotRef | null,
   url: string,
   signal: AbortSignal,
   {
+    keepView,
+    keepViewForForeignHome = false,
     onOpenedInOrca,
     onBeforeWorkspaceReveal
   }: {
+    /** Some setup dialogs belong to the current view and must survive opening the local browser. */
+    keepView?: boolean
+    keepViewForForeignHome?: boolean
     onOpenedInOrca?: (localPage?: BrowserOpenResult) => void
     onBeforeWorkspaceReveal?: () => void
   } = {}
@@ -156,33 +212,74 @@ export async function openConnectorPageIn(
   if (signal.aborted) {
     return false
   }
-  if (destination === 'regular') {
-    return openSystemHttpLinkReportingOutcome(url)
-  }
-  if (destination === 'paired') {
-    const opened = bot.hostId !== 'local' && (await openOnBotHost(bot, url, signal))
-    if (opened && !signal.aborted) {
-      onOpenedInOrca?.()
-      return true
-    }
+  let parsed: URL
+  try {
+    parsed = new URL(url)
+  } catch {
+    showBrowserOpenFailure(null)
     return false
   }
-  let localPage: BrowserOpenResult | null
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+    showBrowserOpenFailure(null)
+    return false
+  }
+  if (destination === 'regular') {
+    return openSystemHttpLinkReportingOutcome(parsed.href)
+  }
+  if (!bot) {
+    return false
+  }
   try {
-    localPage = await openInBotWorkspace(bot, url, signal, onBeforeWorkspaceReveal)
+    if (destination === 'paired') {
+      if (bot.hostId === 'local') {
+        return false
+      }
+      // The host opener brings workspace tabs forward before requesting the remote page.
+      if (useAppStore.getState().activeView !== 'terminal') {
+        onBeforeWorkspaceReveal?.()
+      }
+      const opened = await openOnBotHost(bot, parsed.href, signal)
+      if (opened && !signal.aborted) {
+        onOpenedInOrca?.()
+        return true
+      }
+      return false
+    }
+    const localPage = await (keepView
+      ? openInFloatingWorkspace(parsed.href, signal)
+      : openInBotWorkspace(
+          bot,
+          parsed.href,
+          signal,
+          keepViewForForeignHome,
+          onBeforeWorkspaceReveal
+        ))
+    if (signal.aborted) {
+      return false
+    }
+    if (!localPage) {
+      showBrowserOpenFailure(null)
+      return false
+    }
+    onOpenedInOrca?.(localPage)
+    return true
   } catch (error) {
     if (!signal.aborted) {
       showBrowserOpenFailure(error)
     }
     return false
   }
-  if (signal.aborted) {
-    return false
-  }
-  if (!localPage) {
-    showBrowserOpenFailure(null)
-    return false
-  }
-  onOpenedInOrca?.(localPage)
-  return true
+}
+
+export function openConnectorPageByDefault(
+  returnKind: ConnectorPageReturn,
+  bot: BotRef | null,
+  url: string,
+  { googleBacked, signal }: { googleBacked?: boolean; signal?: AbortSignal } = {}
+): Promise<boolean> {
+  const [destination] = connectorBrowserChoices(returnKind, {
+    hostId: bot?.hostId ?? 'local',
+    googleBacked
+  })
+  return openConnectorPageIn(destination, bot, url, signal ?? new AbortController().signal)
 }

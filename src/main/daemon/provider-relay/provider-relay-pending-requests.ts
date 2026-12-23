@@ -141,8 +141,13 @@ export class ProviderRelayPendingRequests {
         this.extensionUiKeys.size >= lineGate.MAX_EXTENSION_UI_DIALOGS ||
         this.extensionUiChars + record.line.length > lineGate.MAX_EXTENSION_UI_CHARS,
       (oldest) => {
-        this.writing.delete(oldest)
+        const writing = this.writing.delete(oldest)
         this.release(oldest)
+        if (!writing) {
+          this.toAgent?.(
+            `{"type":"extension_ui_response","id":${oldest.slice(2)},"cancelled":true}\n`
+          )
+        }
       }
     )
     this.hold(key, record)

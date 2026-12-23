@@ -15,6 +15,8 @@ export type DownloadSession = {
 
 export type FilesystemHandlerContext = {
   store: Store
+  /** Before a local file save: what records it once it lands (a bot's MEMORY.md); null for others. */
+  beforeEditorSave?: (path: string) => Promise<((saved: string) => void) | null>
   commitMessageAgentEnv?: CommitMessageAgentEnvironmentResolvers
   activeTextSearches: Map<string, ChildProcess>
   downloadSessions: Map<string, DownloadSession>

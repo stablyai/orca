@@ -7,6 +7,7 @@ import { connectorAskerPrompt, connectorPlainMessages } from '../../shared/conne
 import { CHAT_GONE_REFUSAL } from '../../shared/connectors/connector-cloud-contract'
 import { createStructuredAgentSessionOperationId } from '../../shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
 import { sendAgentTurn } from '../runtime/orchestration/turn-delivery/send-agent-turn'
+import type { BotThreadSwitch } from './external-conversation-chat-delivery'
 import { refusalOf } from './external-conversation-chain'
 import { storedConnectorAsker } from '../../shared/connector-message-asker'
 import { rejectedSendRefusal } from './external-conversation-failure'
@@ -17,6 +18,7 @@ import {
   type CarriedMessages
 } from './external-conversation-returned-carry'
 import { callerFor, type ConversationChat } from './external-conversation-chat'
+import { messageWords } from '../../shared/agent-session/lifecycle/stopping/agent-session-stopped-history'
 import { refused, type ConnectorMessage, type Delivery } from './external-conversation-types'
 
 /** Sent as a person's message would be: a busy chat takes it into the running turn. A bot's is
@@ -33,6 +35,7 @@ export async function deliverToChat(
     admitted?: () => (() => void) | void
     deliveryId?: string
     images?: readonly string[]
+    resolveSwitch?: BotThreadSwitch['resolve']
   }
 ): Promise<Delivery> {
   if (!chat) {
@@ -63,6 +66,12 @@ export async function deliverToChat(
               delivery.images?.length ?? 0
             )
           : NOTHING_CARRIED
+      if (
+        delivery.answerAsyncQuestionId &&
+        isAsyncQuestionStale(chat, link.sessionId, delivery.answerAsyncQuestionId)
+      ) {
+        return refused('prompt_not_pending')
+      }
       const outcome = await sendConnectorTurn(chat, link, delivery, carried, admit)
       if (
         outcome.kind === 'refused' &&
@@ -76,7 +85,11 @@ export async function deliverToChat(
         continue
       }
       if (outcome.kind === 'refused') {
-        return refused('agent_not_reachable')
+        return refused(
+          outcome.refusal.details?.reason === 'journalStorageFull'
+            ? 'disk_full'
+            : 'agent_not_reachable'
+        )
       }
       const dispatched = outcome.kind === 'sent' ? outcome.submission?.dispatchState : 'accepted'
       if (dispatched === 'rejected') {
@@ -91,9 +104,12 @@ export async function deliverToChat(
         ? { outcome: 'unknown', reason: 'writer_failed' }
         : { outcome: 'accepted' }
     }
-  } catch {
+  } catch (error) {
     if (admitted) {
       return { outcome: 'unknown', reason: 'writer_failed' }
+    }
+    if (error instanceof Error && error.message === 'prompt_not_pending') {
+      return refused('prompt_not_pending')
     }
     return refused(delivery.signal.aborted ? refusalOf(delivery.signal) : 'agent_not_reachable')
   }
@@ -102,7 +118,17 @@ export async function deliverToChat(
 // Reads of the carried cards before the message goes alone: each retry follows a person's change.
 const CARRY_READS = 3
 
-function sendConnectorTurn(
+/** Rejects when in-memory status shows the question already closed; at-rest reads were checked upfront. */
+function isAsyncQuestionStale(
+  chat: ConversationChat,
+  sessionId: string,
+  questionId: string
+): boolean {
+  const summary = chat.readStatusSummary?.(sessionId)
+  return summary !== undefined && summary?.awaitsQuestion?.itemId !== questionId
+}
+
+async function sendConnectorTurn(
   chat: ConversationChat,
   link: ExternalConversationLink,
   delivery: Parameters<typeof deliverToChat>[2],
@@ -110,13 +136,19 @@ function sendConnectorTurn(
   admit: () => void
 ) {
   const { asker, note, signal } = delivery
-  const text = asker
+  const { text, quoted } = asker
     ? connectorAskerPrompt(link.source, asker, note, delivery)
-    : connectorPlainMessages([delivery, ...(delivery.later ?? [])], note)
+    : { text: connectorPlainMessages([delivery, ...(delivery.later ?? [])], note), quoted: [] }
+  // Its text follows the carried messages' words, as the agent's escaping reads them.
+  const carriedWords = messageWords(carried)
+  const shift = carriedWords ? carriedWords.length + 1 : 0
   // Kept beside the message for the chat's tag, with only the links a tag may open or fetch.
   const stored = asker ? storedConnectorAsker(link.source, asker) : undefined
   const carriedIds = [...carried.deliveryIds, ...(delivery.reply?.carried ?? [])]
+  const directedSlack = [...(carried.directedSlack ?? []), ...(delivery.reply?.directedSlack ?? [])]
   const fence = chat.deps.store.getConversation(link.sessionId)?.currentFence ?? 0
+  const record = delivery.resolveSwitch ? chat.deps.store.getRecord?.(link.sessionId) : null
+  const targetSelection = record ? (delivery.resolveSwitch?.(record) ?? undefined) : undefined
   return sendAgentTurn({
     kind: 'structured-session',
     host: chat,
@@ -138,6 +170,9 @@ function sendConnectorTurn(
         // a bot's message whose asker didn't parse is someone unknown's, never the owner's.
         ...(asker || delivery.memorySource || link.bot ? { origin: 'connector' as const } : {}),
         ...(stored ? { asker: stored } : {}),
+        ...(quoted.length
+          ? { quoted: quoted.map(([start, end]) => [start + shift, end + shift] as const) }
+          : {}),
         // Whose delivery this is, kept with it: a prompt its turn raises is that conversation's.
         ...(link.bot
           ? { connectorConversation: { source: link.source, externalId: link.externalId } }
@@ -154,7 +189,9 @@ function sendConnectorTurn(
                 account: delivery.reply.account,
                 conversation: { source: link.source, externalId: link.externalId },
                 deliveryId: delivery.deliveryId,
-                ...(carriedIds.length ? { carried: carriedIds } : {})
+                ...(delivery.reply.bindingId ? { bindingId: delivery.reply.bindingId } : {}),
+                ...(carriedIds.length ? { carried: carriedIds } : {}),
+                ...(link.bot && directedSlack.length ? { directedSlack } : {})
               }
             }
           : {}),
@@ -163,11 +200,18 @@ function sendConnectorTurn(
       operationId: createStructuredAgentSessionOperationId(randomUUID),
       expectedRuntimeFence: fence,
       delivery: 'now',
+      ...(targetSelection ? { targetSelection } : {}),
       personsMessage: true,
       // Runs synchronously at admission, so a disable cannot interleave before the send.
       beforeRun: () => {
         if (signal.aborted) {
           throw new Error(refusalOf(signal))
+        }
+        if (
+          delivery.answerAsyncQuestionId &&
+          isAsyncQuestionStale(chat, link.sessionId, delivery.answerAsyncQuestionId)
+        ) {
+          throw new Error('prompt_not_pending')
         }
         admit()
       }

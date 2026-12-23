@@ -56,10 +56,13 @@ export function EditorPanelHeaderPath({
   } = useEditorHeaderFileRename(activeFile)
 
   useEffect(() => {
+    if (!pathMenuOpen) {
+      return
+    }
     const closeMenu = (): void => setPathMenuOpen(false)
     window.addEventListener(CLOSE_ALL_CONTEXT_MENUS_EVENT, closeMenu)
     return () => window.removeEventListener(CLOSE_ALL_CONTEXT_MENUS_EVENT, closeMenu)
-  }, [])
+  }, [pathMenuOpen])
 
   return (
     <div className="editor-header-text">

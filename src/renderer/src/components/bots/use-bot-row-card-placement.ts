@@ -111,6 +111,7 @@ export function useBotRowCardPlacement() {
   )
 
   return {
+    close,
     root: { open, onOpenChange },
     trigger: {
       ref: useCallback((node: HTMLElement | null) => {

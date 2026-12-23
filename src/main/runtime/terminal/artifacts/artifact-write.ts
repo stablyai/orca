@@ -32,7 +32,7 @@ export async function writeTerminalArtifactFile(
     absolutePath,
     clientId
   )
-  if (isMobileBinaryPath(grant.absolutePath)) {
+  if (isMobileBinaryPath(basename(grant.absolutePath))) {
     throw new Error('binary_file')
   }
   // Separate grants (and editor saves) would otherwise both pass the content check before either renames.

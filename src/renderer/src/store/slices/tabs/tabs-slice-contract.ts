@@ -8,6 +8,7 @@ import type {
 } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 import type { WorkspaceSessionState } from '../../../../../shared/workspace-session/workspace-session-state-types'
 import type { WorkspaceSessionHydrationOptions } from '@/lib/workspace/persistence/workspace-session-hydration-keys'
+import type { TabLabelUpdate } from './tab-group-state'
 
 export type TabPinOptions = { recordInteraction?: boolean; layoutOwnerHandled?: boolean }
 
@@ -100,7 +101,7 @@ export type TabsSlice = {
   ) => Tab | null
   activateTab: (
     tabId: string,
-    /** recordFocus false skips the focus-time stamp (not a user visit); the group history still updates. */
+    /** Explicit true stamps a workspace visit, false updates selection only. Omit to deduplicate repeated tab focus. */
     opts?: { preservePreview?: boolean; worktreeId?: string; recordFocus?: boolean }
   ) => void
   closeUnifiedTabs: (tabIds: readonly string[]) => void
@@ -115,8 +116,11 @@ export type TabsSlice = {
       preserveAgentSession?: boolean
       /** closeFile/close-all already own content cleanup and reopen capture. */
       editorRetirementHandled?: boolean
-      /** Whether main keeps an editor tab for reopen; absent, as the window's own list would. */
+      /** Whether an editor tab (kept by main) or a chat (kept by this window) can be reopened.
+       *  Absent: an editor as the window's own list would, a chat never. */
       recordClose?: 'user' | 'cleanup'
+      /** User confirmed Don't Save; force-retire any host-held unsaved draft for mirrored editor tabs. */
+      discardUnsavedDraft?: boolean
     }
   ) => { closedTabId: string; wasLastTab: boolean; worktreeId: string } | null
   reorderUnifiedTabs: (
@@ -130,6 +134,7 @@ export type TabsSlice = {
     }
   ) => void
   setTabLabel: (tabId: string, label: string) => void
+  setTabLabels: (updates: readonly TabLabelUpdate[]) => void
   setTabViewMode: (tabId: string, mode: 'terminal' | 'chat') => void
   /** Flip a tab between terminal and native-chat renderings; the live TerminalPane stays mounted. */
   toggleTabViewMode: (tabId: string) => void
@@ -155,7 +160,9 @@ export type TabsSlice = {
       tabId: string
       targetGroupId?: string
       precedingTabIds: readonly string[]
-    }
+    },
+    /** A fresh id instead of the root id, which a tab window may hold while this window has no group. */
+    options?: { freshId?: boolean }
   ) => string
   focusGroup: (worktreeId: string, groupId: string) => void
   closeEmptyGroup: (worktreeId: string, groupId: string) => boolean
@@ -173,6 +180,7 @@ export type TabsSlice = {
   dropUnifiedTab: (
     tabId: string,
     target: {
+      worktreeId?: string
       groupId: string
       index?: number
       splitDirection?: TabSplitDirection
@@ -197,8 +205,6 @@ export type TabsSlice = {
     renderableTabCount: number
     activeRenderableTabId: string | null
   }
-  /** Reconciles many workspaces through one store write instead of one per workspace. */
-  reconcileWorktreeTabModels: (worktreeIds: readonly string[]) => void
   hydrateTabsSession: (
     session: WorkspaceSessionState,
     options?: WorkspaceSessionHydrationOptions
