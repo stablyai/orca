@@ -8,6 +8,7 @@ import type {
   CodexSession,
   CodexStructuredLaunch
 } from '../session-lifecycle/codex-structured-session-state'
+import type { CodexHomeState } from './codex-bot-launch-options'
 
 const CODEX_ASYNC_COMPACTION_MIN_VERSION = '0.163.0'
 const CODEX_CONFIG_READ_BUDGET_MS = 2_000
@@ -136,8 +137,13 @@ export async function prepareCodexThreadLaunch(
   }
 }
 
+type LaunchState = CodexHomeState &
+  Pick<CodexSession, 'ended' | 'backgroundCompactionApplied'> & {
+    connection: Pick<CodexAppServerConnection, 'relay'>
+  }
+
 export async function codexSessionLaunchOutgrown(
-  session: CodexSession | undefined,
+  session: LaunchState | undefined,
   outdated: boolean,
   owes: () => Promise<boolean>,
   backgroundCompaction?: () => boolean

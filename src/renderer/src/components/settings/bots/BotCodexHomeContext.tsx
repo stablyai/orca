@@ -6,8 +6,7 @@ import { Label } from '@/components/ui/label'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { SettingsInsetGroup } from '@/components/bots/settings-view/BotSettingsRows'
-import { getIntlLocale } from '@/i18n/i18n'
-import { useTranslate } from '@/i18n/use-translate'
+import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import type { Bot } from '../../../../../shared/bot-types'
 import {
   CodexHomeContextSchema,
@@ -22,6 +21,7 @@ export function BotCodexHomeContext({
   save: (value: CodexHomeContext | null) => Promise<Bot | null>
 }): React.JSX.Element {
   const t = useTranslate()
+  const intlLocale = useIntlLocale()
   const { hostId, chatSessionId } = bot
   const [reported, setReported] = useState<number>()
   useEffect(() => {
@@ -60,6 +60,8 @@ export function BotCodexHomeContext({
   const dirty =
     windowText !== String(current?.window ?? '') || compactText !== String(current?.compact ?? '')
   const invalid = dirty && !parsed.success
+  const windowId = useId()
+  const compactId = useId()
   const errorId = useId()
   const invalidField = (field: 'window' | 'compact') => {
     const error = invalid && parsed.error.issues.some((issue) => issue.path[0] === field)
@@ -75,9 +77,8 @@ export function BotCodexHomeContext({
       }
     } catch {
       setFailed(true)
-    } finally {
-      setSaving(false)
     }
+    setSaving(false)
   }
   return (
     <SettingsInsetGroup
@@ -106,9 +107,12 @@ export function BotCodexHomeContext({
         )}
         {model && (
           <>
-            <Label className="block space-y-1 leading-5">
-              <span>{t('settings.bots.codexHomeWindow', 'Context window (tokens)')}</span>
+            <div className="space-y-1">
+              <Label variant="control" htmlFor={windowId}>
+                {t('settings.bots.codexHomeWindow', 'Context window (tokens)')}
+              </Label>
               <Input
+                id={windowId}
                 density="compact"
                 inputMode="numeric"
                 value={windowText}
@@ -117,10 +121,13 @@ export function BotCodexHomeContext({
                 placeholder={t('settings.bots.codexHomeDefault', 'Codex default')}
                 onChange={(event) => setWindowText(event.target.value)}
               />
-            </Label>
-            <Label className="block space-y-1 leading-5">
-              <span>{t('settings.bots.codexHomeCompact', 'Auto-compact at (optional)')}</span>
+            </div>
+            <div className="space-y-1">
+              <Label variant="control" htmlFor={compactId}>
+                {t('settings.bots.codexHomeCompact', 'Auto-compact at (optional)')}
+              </Label>
               <Input
+                id={compactId}
                 density="compact"
                 inputMode="numeric"
                 value={compactText}
@@ -129,7 +136,7 @@ export function BotCodexHomeContext({
                 placeholder={t('settings.bots.codexHomeDefault', 'Codex default')}
                 onChange={(event) => setCompactText(event.target.value)}
               />
-            </Label>
+            </div>
             {invalid && (
               <p id={errorId} role="alert" className="text-destructive">
                 {t(
@@ -151,7 +158,7 @@ export function BotCodexHomeContext({
             {t(
               'settings.bots.codexHomeReported',
               'Last reported window on open: {{tokens}} tokens. This may reflect an earlier model or setting.',
-              { tokens: reported.toLocaleString(getIntlLocale()) }
+              { tokens: reported.toLocaleString(intlLocale) }
             )}
           </p>
         )}

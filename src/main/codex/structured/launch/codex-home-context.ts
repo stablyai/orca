@@ -1,14 +1,16 @@
 import { codexHomeStamp } from '../../app-server/codex-home-stamp'
 import { openCodexThreadFitted } from './codex-bot-tools-fit'
 import type { CodexHomeState } from './codex-bot-launch-options'
-import type { CodexSession } from '../session-lifecycle/codex-structured-session-state'
+import type {
+  CodexSession,
+  CodexStructuredLaunch
+} from '../session-lifecycle/codex-structured-session-state'
 import type { StructuredAgentSessionAdapter } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import { isCodexAppServerRequestError } from '../../app-server/codex-app-server-request-error'
 import type { CodexHomeContext } from '../../../../shared/bots/bot-codex-home-context'
 import { readRecord } from '../../app-server/codex-item-field-readers'
 import type { CodexAppServerConnection } from '../../app-server/codex-app-server-connection-types'
 import { listCodexModelPages } from '../catalog/codex-structured-model-catalog'
-import type { CodexStructuredLaunch } from '../session-lifecycle/codex-structured-session-state'
 
 export function contextForModel(context: CodexHomeContext | undefined, model?: string) {
   return context?.model === model ? context : undefined

@@ -1,10 +1,7 @@
 import { expect, it } from 'vitest'
 import { openHomeAwareThread, staleHomeTurn } from './codex-home-context'
 import { codexSessionLaunchOutgrown } from './codex-background-compaction'
-import type {
-  CodexSession,
-  CodexStructuredLaunch
-} from '../session-lifecycle/codex-structured-session-state'
+import type { CodexStructuredLaunch } from '../session-lifecycle/codex-structured-session-state'
 
 const limits = { model: 'fixture', window: 200000 }
 
@@ -14,7 +11,15 @@ async function resume(
   kept = false
 ) {
   const connection = {
-    relay: { reattached: kept, homeContextChanged: false, relayId: 'relay' },
+    relay: {
+      reattached: kept,
+      homeContextChanged: false,
+      relayId: 'relay',
+      ownServer: true,
+      releaseOutput: () => {},
+      endedWork: () => undefined,
+      openWork: () => undefined
+    },
     request: async (method: string) => {
       if (method === 'experimentalFeature/list') {
         if (fail) {
@@ -29,7 +34,7 @@ async function resume(
     }
   }
   const { state } = await openHomeAwareThread(
-    connection as Parameters<typeof openHomeAwareThread>[0],
+    connection,
     {
       command: 'codex',
       args: [],
@@ -45,12 +50,12 @@ async function resume(
     { sessionId: 's' },
     () => {}
   )
-  return { ...state, connection } as CodexSession
+  return { ...state, connection, ended: false }
 }
 
 it('retries a failed probe only once at idle, including across a kept relay', async () => {
   const first = await resume(true)
-  const refresh = (session: CodexSession, busy = false) =>
+  const refresh = (session: typeof first, busy = false) =>
     codexSessionLaunchOutgrown(session, false, async () => busy)
   expect(await refresh(first, true)).toBe(false)
   expect(await refresh(first)).toBe(true)
