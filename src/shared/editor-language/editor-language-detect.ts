@@ -26,6 +26,7 @@ const EXT_TO_LANGUAGE: Record<string, string> = {
   '.excalidraw': 'json',
   // Dedicated jsonl coloring avoids whole-document JSON diagnostics flagging every record after the first.
   '.jsonl': 'jsonl',
+  '.ndjson': 'jsonl',
   '.env': 'dotenv',
   '.ipynb': 'notebook',
   '.md': 'markdown',
