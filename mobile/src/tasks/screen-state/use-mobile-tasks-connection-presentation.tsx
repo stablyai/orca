@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { TaskItem, TaskListEntry } from '../mobile-tasks-project-workspace-types'
 import type { TaskWorkspacesModel } from '../task-workspaces/use-task-workspaces'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
@@ -69,6 +69,34 @@ function nextKeptPendingOtherRowsState(
     keys.add(item.key)
   }
   return { key: listKey, keys }
+}
+
+// Isolated so React Compiler keeps memoizing useMobileTasksConnectionPresentation while
+// tracking committed pending rows without triggering extra screen renders (STA-32888).
+function useKeptPendingOtherKeys(
+  keptOtherRowsKey: string,
+  githubListPending: boolean,
+  trackedPendingItems: readonly TaskItem[]
+): ReadonlySet<string> {
+  const keptPendingOthersRef = useRef<KeptPendingOtherRowsState>({
+    key: '',
+    keys: EMPTY_KEYS
+  })
+  useLayoutEffect(() => {
+    const next = nextKeptPendingOtherRowsState(
+      keptPendingOthersRef.current,
+      keptOtherRowsKey,
+      trackedPendingItems
+    )
+    if (next !== null) {
+      keptPendingOthersRef.current = next
+    }
+  }, [keptOtherRowsKey, trackedPendingItems])
+  return !githubListPending &&
+    keptOtherRowsKey !== '' &&
+    keptPendingOthersRef.current.key === keptOtherRowsKey
+    ? keptPendingOthersRef.current.keys
+    : EMPTY_KEYS
 }
 
 function nextGithubListSyncState(
@@ -203,24 +231,11 @@ export function useMobileTasksConnectionPresentation(model: TaskWorkspacesModel)
   }, [githubListPending, isMixedList, model.taskSort, otherItems])
   // Remember non-GitHub rows shown while GitHub loads under Newest sort so its date watermark does not hide them.
   const trackedPendingItems = model.taskSort === 'updated' ? pendingNewestOtherItems : EMPTY_ITEMS
-  const [keptPendingOthers, setKeptPendingOthers] = useState<KeptPendingOtherRowsState>(() =>
-    keptOtherRowsKey !== '' && trackedPendingItems.length > 0
-      ? { key: keptOtherRowsKey, keys: new Set(trackedPendingItems.map((item) => item.key)) }
-      : { key: keptOtherRowsKey, keys: EMPTY_KEYS }
-  )
-  const nextKeptPendingOthers = nextKeptPendingOtherRowsState(
-    keptPendingOthers,
+  const keptOtherKeys = useKeptPendingOtherKeys(
     keptOtherRowsKey,
+    githubListPending,
     trackedPendingItems
   )
-  if (nextKeptPendingOthers !== null) {
-    setKeptPendingOthers(nextKeptPendingOthers)
-  }
-  const activeKeptPendingOthers = nextKeptPendingOthers ?? keptPendingOthers
-  const keptOtherKeys =
-    keptOtherRowsKey !== '' && activeKeptPendingOthers.key === keptOtherRowsKey
-      ? activeKeptPendingOthers.keys
-      : EMPTY_KEYS
   // While GitHub's read for this filter is pending, project only ready stream rows so stale GitHub rows never leak.
   const steadyBaseEntries = useMemo<TaskListEntry[]>(() => {
     if (!githubListPending || !isMixedList) {

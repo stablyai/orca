@@ -718,7 +718,9 @@
       "waitingFor": "Sera envoyé au retour de {{host}}",
       "waiting": "Sera envoyé au retour de l'ordinateur",
       "behind": "En attente — un message précédent requiert votre attention",
-      "closed": "Non envoyé avant la fermeture d'Orca"
+      "closed": "Non envoyé avant la fermeture d'Orca",
+      "member": "Envoyez ce message dans le chat de groupe.",
+      "unsent": "Non envoyé"
     },
     "receipt": {
       "cancelled": "Annulé",
@@ -2833,7 +2835,12 @@
       "sessionLimit": "Trop d'appareils dictent sur cet ordinateur. Réessayez quand l'un d'eux aura terminé.",
       "sessionLost": "La dictée a perdu sa connexion à l'ordinateur. Réessayez.",
       "updateFailed": "Impossible de mettre à jour les paramètres de dictée",
-      "connectionTooSlow": "La connexion est trop lente pour la dictée vocale. Réessayez lorsque la connexion s'améliorera."
+      "connectionTooSlow": "La connexion est trop lente pour la dictée vocale. Réessayez lorsque la connexion s'améliorera.",
+      "modelInUse": "Ce modèle vocal est occupé. Patientez un instant puis réessayez.",
+      "modelNotDownloadable": "Ce modèle vocal ne peut pas être téléchargé.",
+      "modelUnknown": "Ce modèle vocal n'est plus disponible.",
+      "modelNotDeletable": "Ce modèle vocal ne peut pas être supprimé.",
+      "dictationUnavailable": "La dictée vocale est indisponible pour le moment."
     },
     "controls": {
       "start": "Dicter",
@@ -2898,6 +2905,7 @@
     "fileExplorerPanel": {
       "backToSession": "Retour à la session",
       "closeFiles": "Fermer les fichiers",
+      "contentSearchIncomplete": "Des résultats dans le contenu des fichiers peuvent manquer.",
       "emptyState": "Aucun fichier trouvé",
       "loading": "Chargement des fichiers…",
       "searching": "Recherche…",
@@ -3363,6 +3371,7 @@
       "serverUpdateAnyway": "Mettre à jour {{server}} quand même ?",
       "updateAnyway": "Mettre à jour quand même",
       "notNow": "Pas maintenant",
+      "updateAnywayLegacyChats": "Les chats et terminaux en cours peuvent rester actifs. Cet ancien serveur risque d’interrompre la transmission des messages envoyés pendant la mise à jour. Attendez la fin de la mise à jour avant d’envoyer d’autres messages.",
       "updateAnywayUncounted": "Orca n’a pas pu compter les terminaux de cet hôte. La mise à jour n’a lieu que si aucun daemon de terminal n’y est en cours d’exécution, et tous les terminaux exécutés par le serveur d’Orca lui-même seront fermés.",
       "updateAnywayCounted": "Des terminaux sont en cours d’exécution sur cet hôte. Ils continuent de tourner pendant la mise à jour, et leurs volets se reconnectent au redémarrage du serveur Orca.",
       "serverUpdatedTo": "{{server}} mis à jour vers {{version}}",
@@ -4972,7 +4981,8 @@
     },
     "nativeChatView": {
       "loading": "Chargement de la conversation…",
-      "linkedMessageMissing": "Ce message est introuvable."
+      "linkedMessageMissing": "Ce message est introuvable.",
+      "sendInRoom": "Envoyez vos messages dans le chat de groupe."
     },
     "contentState": {
       "connectingTo": "Connexion à {{host}}…",
@@ -5080,7 +5090,8 @@
       "tryAgain": "Réessayez.",
       "unavailable": "Les chats {{agent}} ne sont pas disponibles sur cet ordinateur.",
       "uncheckable": "Orca n'a pas pu vérifier ce qui s'exécute dans ce terminal. Réessayez.",
-      "unconfirmed": "Orca n'a pas pu confirmer l'ouverture du chat. Vérifiez vos onglets avant de réessayer."
+      "unconfirmed": "Orca n'a pas pu confirmer l'ouverture du chat. Vérifiez vos onglets avant de réessayer.",
+      "workerTaskOpen": "Une tâche de worker est encore ouverte dans ce terminal. Réessayez une fois la tâche terminée."
     },
     "textSizeSheet": {
       "chatTitle": "Texte du chat",
@@ -6099,7 +6110,8 @@
       "openIssues": "Issues ouvertes",
       "closedIssues": "Issues fermées",
       "closedPullRequests": "Pull requests fermées",
-      "mergedPullRequests": "Pull requests fusionnées"
+      "mergedPullRequests": "Pull requests fusionnées",
+      "showMore": "Afficher plus"
     },
     "itemDetailPage": {
       "checkPassed": "Réussie",
@@ -6599,6 +6611,7 @@
       "createLinearIssueFailed": "Échec de la création de l'issue Linear",
       "createProviderIssueFailed": "Échec de la création de l'issue {{provider}}",
       "createTaskFailed": "Échec de la création de la tâche",
+      "gitlabInboxSourceUnavailable": "La source de boîte de réception sélectionnée n’est pas disponible.",
       "loadGitLabTasksFailed": "Échec du chargement des tâches GitLab",
       "loadGitHubTasksFailed": "Échec du chargement des tâches GitHub",
       "loadLinearContextFailed": "Échec du chargement du contexte Linear",
@@ -6798,6 +6811,10 @@
     }
   },
   "worktree": {
+    "serverHostHealth": {
+      "startOnComputer": "Démarrer sur l’ordinateur",
+      "openOnComputer": "Ouvrir sur l’ordinateur"
+    },
     "desktopWslHostNotice": {
       "yourComputer": "votre ordinateur",
       "distroHost": "la distribution WSL {{distro}}",
@@ -7282,6 +7299,12 @@
             "deepseek": {
               "expired": {
                 "apiKey": "La clé API DeepSeek a été rejetée. Remplacez-la dans les Paramètres."
+              }
+            },
+            "mistralVibe": {
+              "refresh": {
+                "label": "Lancez Vibe pour actualiser",
+                "message": "Lancez vibe dans un terminal sur l’ordinateur où Orca s’exécute. Attendez son démarrage, puis consultez à nouveau l’utilisation."
               }
             }
           },
@@ -9698,7 +9721,8 @@
         "unknownBot": "Orca Cloud n’a pas encore vu ce bot. Réessayez dans une minute.",
         "wrongWorkspace": "L’app Slack de ce bot se trouve dans un autre espace de travail. Retirez-la d’abord de Slack.",
         "notInstalled": "Ajoutez d’abord ce bot à Slack.",
-        "unreachable": "Impossible de joindre Orca Cloud. Vérifiez votre connexion et réessayez."
+        "unreachable": "Impossible de joindre Orca Cloud. Vérifiez votre connexion et réessayez.",
+        "orcaLimit": "Orca ne peut pas ajouter d’autres bots à cet espace de travail Slack pour le moment. Vous pouvez quand même connecter uniquement celui-ci."
       },
       "setup": {
         "checking": "Vérification de Slack…",
@@ -9780,6 +9804,14 @@
         "whyNeeded": "Orca n’a aucun jeton Slack valide pour cet espace de travail.",
         "continue": "Continuer",
         "stopped": "Slack n’accepte plus le jeton qu’utilise {{host}}."
+      },
+      "orca": {
+        "only": "Connecter uniquement {{name}}",
+        "already": "{{workspace}} a déjà Orca dans Slack. Cliquez sur Autoriser dans Slack pour ajouter {{name}}.",
+        "waitingDetail": "Terminez dans Slack. Si un administrateur doit approuver Orca, revenez ici une fois que c’est fait.",
+        "continue": "Continuer dans Slack",
+        "adding": "Ajout de {{name}} à Slack…",
+        "ownApproval": "Slack demande une approbation séparée pour {{name}}."
       }
     },
     "cloudSignIn": {

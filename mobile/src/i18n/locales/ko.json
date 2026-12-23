@@ -1053,7 +1053,9 @@
       "waitingFor": "{{host}}에 다시 연결되면 보냅니다",
       "waiting": "데스크톱에 다시 연결되면 보냅니다",
       "behind": "대기 중 — 앞의 메시지를 확인해야 합니다",
-      "closed": "Orca가 닫히기 전에 보내지 못했습니다"
+      "closed": "Orca가 닫히기 전에 보내지 못했습니다",
+      "member": "이 메시지는 그룹 채팅에서 보내세요.",
+      "unsent": "전송되지 않음"
     },
     "receipt": {
       "cancelled": "취소됨",
@@ -2760,7 +2762,12 @@
       "sessionLimit": "이 컴퓨터에서 받아쓰기 중인 기기가 너무 많습니다. 하나가 끝나면 다시 시도하세요.",
       "sessionLost": "받아쓰기 중 컴퓨터와의 연결이 끊어졌습니다. 다시 시도하세요.",
       "updateFailed": "받아쓰기 설정을 업데이트하지 못했습니다.",
-      "connectionTooSlow": "음성 받아쓰기를 사용하기에는 연결이 너무 느립니다. 연결이 개선되면 다시 시도하세요."
+      "connectionTooSlow": "음성 받아쓰기를 사용하기에는 연결이 너무 느립니다. 연결이 개선되면 다시 시도하세요.",
+      "modelInUse": "이 음성 모델이 현재 처리 중입니다. 잠시 후 다시 시도하세요.",
+      "modelNotDownloadable": "이 음성 모델은 다운로드할 수 없습니다.",
+      "modelUnknown": "이 음성 모델은 더 이상 사용할 수 없습니다.",
+      "modelNotDeletable": "이 음성 모델은 삭제할 수 없습니다.",
+      "dictationUnavailable": "지금은 음성 받아쓰기를 사용할 수 없습니다."
     },
     "controls": {
       "start": "받아쓰기",
@@ -2823,6 +2830,7 @@
     "fileExplorerPanel": {
       "backToSession": "세션으로 돌아가기",
       "closeFiles": "파일 닫기",
+      "contentSearchIncomplete": "파일 내용 검색 결과가 일부 누락되었을 수 있습니다.",
       "emptyState": "찾은 파일이 없습니다.",
       "loading": "파일 로드 중…",
       "searching": "검색 중…",
@@ -3279,6 +3287,7 @@
       "serverUpdateAnyway": "그래도 {{server}} 업데이트를 진행할까요?",
       "updateAnyway": "그래도 업데이트",
       "notNow": "나중에",
+      "updateAnywayLegacyChats": "현재 채팅과 터미널은 계속 실행될 수 있습니다. 이 서버는 이전 버전이므로 업데이트 중에 보낸 메시지의 전달이 중단될 수 있습니다. 업데이트가 끝난 후에 다음 메시지를 보내세요.",
       "updateAnywayUncounted": "Orca가 이 호스트의 터미널 수를 확인하지 못했습니다. 이 호스트에서 터미널 데몬이 실행 중이지 않을 때만 업데이트가 진행되며, Orca 서버가 직접 실행하는 터미널은 종료됩니다.",
       "updateAnywayCounted": "이 호스트에서 터미널이 실행 중입니다. 터미널은 업데이트 중에도 계속 실행되고, Orca 서버가 다시 시작되면 해당 창이 다시 연결됩니다.",
       "serverUpdatedTo": "{{server}}: {{version}}(으)로 업데이트됨",
@@ -4846,7 +4855,8 @@
     },
     "nativeChatView": {
       "linkedMessageMissing": "해당 메시지를 찾을 수 없습니다.",
-      "loading": "대화 로드 중…"
+      "loading": "대화 로드 중…",
+      "sendInRoom": "그룹 채팅에서 메시지를 보내세요."
     },
     "contentState": {
       "connectingTo": "{{host}}에 연결 중…",
@@ -4950,7 +4960,8 @@
       "tryAgain": "다시 시도하세요.",
       "unavailable": "이 컴퓨터에서는 {{agent}} 채팅을 사용할 수 없습니다.",
       "uncheckable": "Orca가 이 터미널에서 실행 중인 항목을 확인하지 못했습니다. 다시 시도하세요.",
-      "unconfirmed": "Orca가 채팅이 열렸는지 확인하지 못했습니다. 다시 시도하기 전에 탭을 확인하세요."
+      "unconfirmed": "Orca가 채팅이 열렸는지 확인하지 못했습니다. 다시 시도하기 전에 탭을 확인하세요.",
+      "workerTaskOpen": "이 터미널에 아직 열려 있는 워커 작업이 있습니다. 작업이 끝난 후 다시 시도하세요."
     },
     "textSizeSheet": {
       "chatTitle": "채팅 텍스트",
@@ -5942,7 +5953,8 @@
       "openIssues": "열린 이슈",
       "closedIssues": "닫힌 이슈",
       "closedPullRequests": "닫힌 풀 리퀘스트",
-      "mergedPullRequests": "병합된 풀 리퀘스트"
+      "mergedPullRequests": "병합된 풀 리퀘스트",
+      "showMore": "더 보기"
     },
     "itemDetailPage": {
       "checkPassed": "통과",
@@ -6434,6 +6446,7 @@
       "createLinearIssueFailed": "Linear 이슈를 만들지 못했습니다",
       "createProviderIssueFailed": "{{provider}} 이슈를 만들지 못했습니다",
       "createTaskFailed": "작업을 만들지 못했습니다",
+      "gitlabInboxSourceUnavailable": "선택한 수신함 소스를 사용할 수 없습니다.",
       "loadGitLabTasksFailed": "GitLab 작업을 불러오지 못했습니다",
       "loadGitHubTasksFailed": "GitHub 작업을 불러오지 못했습니다",
       "loadLinearContextFailed": "Linear 컨텍스트를 불러오지 못했습니다",
@@ -6631,6 +6644,10 @@
     }
   },
   "worktree": {
+    "serverHostHealth": {
+      "startOnComputer": "컴퓨터에서 시작",
+      "openOnComputer": "컴퓨터에서 열기"
+    },
     "desktopWslHostNotice": {
       "yourComputer": "내 컴퓨터",
       "distroHost": "WSL 배포판 {{distro}}",
@@ -7111,6 +7128,12 @@
               "expired": {
                 "apiKey": "DeepSeek API 키가 거부되었습니다. 설정에서 교체하세요."
               }
+            },
+            "mistralVibe": {
+              "refresh": {
+                "label": "Vibe를 실행하여 새로고침",
+                "message": "Orca가 실행 중인 컴퓨터의 터미널에서 vibe를 실행하세요. 시작될 때까지 기다린 다음 사용량을 다시 확인하세요."
+              }
             }
           },
           "StatusBar": {
@@ -7503,7 +7526,8 @@
         "unknownBot": "Orca Cloud에 아직 이 봇이 등록되지 않았습니다. 1분 뒤에 다시 시도하세요.",
         "wrongWorkspace": "이 봇의 Slack 앱은 다른 워크스페이스에 있습니다. 먼저 Slack에서 제거하세요.",
         "notInstalled": "먼저 이 봇을 Slack에 추가하세요.",
-        "unreachable": "Orca Cloud에 연결할 수 없습니다. 인터넷 연결을 확인하고 다시 시도하세요."
+        "unreachable": "Orca Cloud에 연결할 수 없습니다. 인터넷 연결을 확인하고 다시 시도하세요.",
+        "orcaLimit": "지금은 Orca가 이 Slack 워크스페이스에 봇을 더 추가할 수 없습니다. 이 봇만 연결할 수는 있습니다."
       },
       "setup": {
         "checking": "Slack 확인 중…",
@@ -7585,6 +7609,14 @@
         "whyNeeded": "Orca에 이 워크스페이스에서 사용할 수 있는 Slack 토큰이 없습니다.",
         "continue": "계속",
         "stopped": "Slack이 {{host}}에서 사용하는 토큰을 더 이상 받지 않습니다."
+      },
+      "orca": {
+        "only": "{{name}}만 연결",
+        "already": "{{workspace}}의 Slack에는 이미 Orca가 있습니다. Slack에서 허용을 눌러 {{name}}을(를) 추가하세요.",
+        "waitingDetail": "Slack에서 마무리하세요. 관리자가 Orca를 승인해야 한다면 승인된 후 여기로 돌아오세요.",
+        "continue": "Slack에서 계속",
+        "adding": "{{name}}을(를) Slack에 추가하는 중…",
+        "ownApproval": "Slack에서 {{name}}을(를) 따로 승인해야 합니다."
       }
     },
     "connectors": {
@@ -10385,6 +10417,13 @@
     "notSent": "크래시 보고서가 전송되지 않았습니다. 연결 상태를 확인한 후 다시 시도하세요.",
     "details": "세부 정보",
     "sendReport": "보고서 보내기",
-    "dontSend": "보내지 않음"
+    "dontSend": "보내지 않음",
+    "test": {
+      "title": "비정상 종료 테스트",
+      "message": "비정상 종료 보고서를 확인하기 위한 테스트입니다. 각 테스트는 의도적으로 앱에 오류를 일으킵니다.",
+      "screen": "이 화면에 오류 발생시키기",
+      "app": "앱 강제 종료",
+      "native": "네이티브 코드에서 비정상 종료 유발"
+    }
   }
 }
