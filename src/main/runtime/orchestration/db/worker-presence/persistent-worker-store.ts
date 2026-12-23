@@ -1,5 +1,5 @@
 import type { OrchestrationDb } from '../orchestration-db'
-import { readCoordinatorMailSnapshot } from '../messages/dispatch-read-mail'
+import { readCoordinatorMailCount } from '../messages/dispatch-read-mail'
 
 export function markPersistentWorker(db: OrchestrationDb, dispatchId: string): void {
   db.db.prepare('INSERT OR IGNORE INTO persistent_workers (dispatch_id) VALUES (?)').run(dispatchId)
@@ -18,7 +18,8 @@ export function declarePersistentWorkerIdle(
   dispatchId: string,
   now = Date.now()
 ): boolean {
-  const mail = readCoordinatorMailSnapshot(db, dispatchId).latestCoordinatorSequence ?? 0
+  // A count, not the highest sequence: an older message can be read after a newer one.
+  const mail = readCoordinatorMailCount(db, dispatchId)
   return (
     Number(
       db.db
@@ -46,7 +47,7 @@ export function clearPersistentWorkerIdle(db: OrchestrationDb, dispatchId: strin
 export function isDeclaredIdleRest(
   db: OrchestrationDb,
   dispatchId: string,
-  rest: { turnStartedAt?: number; latestCoordinatorSequence?: number }
+  rest: { turnStartedAt?: number; mailTaken?: number }
 ): boolean {
   const row = db.db
     .prepare(
@@ -54,10 +55,7 @@ export function isDeclaredIdleRest(
     )
     .get(dispatchId)
   // A rest seen without its mail (background work ending) is judged by what has been taken by now.
-  const mailTaken =
-    rest.latestCoordinatorSequence ??
-    readCoordinatorMailSnapshot(db, dispatchId).latestCoordinatorSequence ??
-    0
+  const mailTaken = rest.mailTaken ?? readCoordinatorMailCount(db, dispatchId)
   return (
     typeof row?.idle_declared_at_ms === 'number' &&
     (rest.turnStartedAt === undefined || row.idle_declared_at_ms >= rest.turnStartedAt) &&

@@ -126,17 +126,17 @@ export function observeWorker(
   if (target.kind === 'local' && !isWorkerStartRest(rest.reason)) {
     confirmUnknownWorkerStart(db, dispatchId)
   }
+  const next = nextWorkerPresence(current, {
+    presence: awaitsAPerson(rest.reason) ? 'prompt' : 'resting',
+    fence: observation.fence,
+    report: quiet ? null : storedReport(rest, observation)
+  })
+  // A quiet rest is never decided, so a new one uses up a pause declaration here.
+  if (quiet && next.changed && rest.reason !== 'background-wait') {
+    clearPersistentWorkerIdle(db, dispatchId)
+  }
   // Seen again, an undecided rest is decided again: what held it back may have cleared.
-  const sent = reconcileWorkerReport(
-    db,
-    target,
-    nextWorkerPresence(current, {
-      presence: awaitsAPerson(rest.reason) ? 'prompt' : 'resting',
-      fence: observation.fence,
-      report: quiet ? null : storedReport(rest, observation)
-    }),
-    deps
-  )
+  const sent = reconcileWorkerReport(db, target, next, deps)
   // One report per approval: an approval already reported under another rest is in mail too.
   return (
     sent ||

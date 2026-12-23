@@ -6,6 +6,7 @@ import {
   structuredWorkerPaused
 } from '../../terminal-authority/structured-sessions/structured-worker-custody'
 import '../../db/dispatch-row-writer'
+import { readCoordinatorMailSnapshot } from '../../db/messages/dispatch-read-mail'
 import {
   declarePersistentWorkerIdle,
   markPersistentWorker
@@ -41,6 +42,8 @@ function runTurn(
     declare?: boolean
     reason?: WorkerRest['reason']
     mailAfter?: boolean
+    /** An older message left unread at the declaration is read after it. */
+    olderMailAfter?: boolean
     replayWorking?: boolean
     quiet?: boolean
     /** Neither the turn's start edge nor its start time was seen. */
@@ -56,22 +59,29 @@ function runTurn(
   if (!options.unseenStart) {
     observeWorker(db, target, { presence: 'working', newTurn: true }, deps)
   }
+  const send = () =>
+    db.insertMessage({
+      from: 'term_coordinator',
+      to: `dispatch:${dispatchId}`,
+      subject: 'follow-up',
+      type: 'status'
+    })
+  const take = (id: string) => db.db.prepare('UPDATE messages SET read = 1 WHERE id = ?').run(id)
+  const older = options.olderMailAfter ? send() : undefined
+  if (older) {
+    take(send().id)
+  }
   if (options.declare) {
     declarePersistentWorkerIdle(db, dispatchId, turnStartedAt + 1)
   }
   if (options.replayWorking) {
     observeWorker(db, target, { presence: 'working' }, deps)
   }
-  let latestCoordinatorSequence: number | undefined
+  if (older) {
+    take(older.id)
+  }
   if (options.mailAfter) {
-    const mail = db.insertMessage({
-      from: 'term_coordinator',
-      to: `dispatch:${dispatchId}`,
-      subject: 'follow-up',
-      type: 'status'
-    })
-    db.db.prepare('UPDATE messages SET read = 1 WHERE id = ?').run(mail.id)
-    latestCoordinatorSequence = mail.sequence
+    take(send().id)
   }
   return observeWorker(
     db,
@@ -86,7 +96,7 @@ function runTurn(
         reason: options.reason ?? 'finished',
         lastOutput: undefined,
         turnStartedAt: options.unseenStart ? undefined : turnStartedAt,
-        latestCoordinatorSequence: options.noMailWatermark ? undefined : latestCoordinatorSequence
+        ...(options.noMailWatermark ? {} : readCoordinatorMailSnapshot(db, dispatchId))
       }
     },
     deps
@@ -101,12 +111,19 @@ it('stays quiet only for the turn a persistent worker declared as a pause', () =
   expect(runTurn({ declare: true, reason: 'errored' })).toBe(true)
   expect(runTurn({ declare: true, mailAfter: true })).toBe(true)
   expect(runTurn({ declare: true, mailAfter: true, noMailWatermark: true })).toBe(true)
+  expect(runTurn({ declare: true, olderMailAfter: true })).toBe(true)
   expect(db.getDispatchContextById(dispatchId)?.id).toBe(dispatchId)
 })
 
 it('does not let a later turn inherit a declaration when its start was never seen', () => {
   markPersistentWorker(db, dispatchId)
   expect(runTurn({ declare: true })).toBe(false)
+  expect(runTurn({ unseenStart: true })).toBe(true)
+})
+
+it('uses the declaration up on a quiet rest', () => {
+  markPersistentWorker(db, dispatchId)
+  expect(runTurn({ declare: true, reason: 'errored', quiet: true })).toBe(false)
   expect(runTurn({ unseenStart: true })).toBe(true)
 })
 
