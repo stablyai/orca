@@ -1,10 +1,12 @@
+import { encodePowerShellCommand } from '../../../shared/shell/launch/powershell-command-encoding'
 import { getPowerShellOmpShellWrapper } from './omp-shell-wrapper'
 import { MANAGED_DATA_ACCOUNT_POWERSHELL_RESTORE } from '../../../shared/shell/launch/agents/managed-data-account-shell'
 import { getPowerShellAgentWrappers } from '../../../shared/shell/launch/agents/powershell-agent-wrappers'
 
 // Inline scripts work under Restricted/AllSigned policies that block dot-sourced files.
 // EncodedCommand preserves quoting for appended cwd/startup commands; AMSI and script logging still decode it.
-const POWERSHELL_OSC133_BOOTSTRAP = `# Orca OSC 133 shell integration for PowerShell.
+function buildBootstrap(ready: boolean): string {
+  const script = `# Orca OSC 133 shell integration for PowerShell.
 # Profiles have already loaded normally by the time -EncodedCommand runs.
 # Restore managed ownership before the shell-integration compatibility guard.
 if ($env:ORCA_OPENCODE_CONFIG_DIR) { $env:OPENCODE_CONFIG_DIR = $env:ORCA_OPENCODE_CONFIG_DIR }
@@ -58,7 +60,7 @@ ${getPowerShellAgentWrappers()}
         # PSConsoleHostReadLine; the consumer only needs completion.
         if ($Global:__OrcaOsc133State.HasSeenPrompt) {
             $result += "$($Global:__OrcaOsc133State.Esc)]133;D;$fakeExitCode$($Global:__OrcaOsc133State.Bel)"
-        }
+        }${ready ? ' else { $result += "$($Global:__OrcaOsc133State.Esc)]777;orca-shell-ready$($Global:__OrcaOsc133State.Bel)" }' : ''}
         $Global:__OrcaOsc133State.HasSeenPrompt = $true
 
         $result += "$($Global:__OrcaOsc133State.Esc)]133;A$($Global:__OrcaOsc133State.Bel)"
@@ -93,14 +95,28 @@ ${getPowerShellAgentWrappers()}
 }
 `
 
-// Strip comments and indentation to leave command-line space for appended startup commands (no multi-line strings).
-const POWERSHELL_OSC133_BOOTSTRAP_PAYLOAD = POWERSHELL_OSC133_BOOTSTRAP.replace(
-  /^[ \t]*#.*\n/gm,
-  ''
-).replace(/^[ \t]+/gm, '')
+  // Strip comments and indentation to leave command-line space for appended startup commands (no multi-line strings).
+  return script.replace(/^[ \t]*#.*\n/gm, '').replace(/^[ \t]+/gm, '')
+}
 
+const bootstrap = buildBootstrap(false)
 export function getPowerShellOsc133Bootstrap(): string {
-  return POWERSHELL_OSC133_BOOTSTRAP_PAYLOAD
+  return bootstrap
+}
+
+/** Unix pwsh reads stdin for a cursor report before its first prompt. Windows delivers commands in argv. */
+export function powerShellLaunchConfig(waitForPrompt: boolean): {
+  args: string[]
+  env: Record<string, string>
+  supportsReadyMarker: boolean
+} {
+  const supportsReadyMarker = process.platform !== 'win32' && waitForPrompt
+  const script = supportsReadyMarker ? buildBootstrap(true) : bootstrap
+  return {
+    args: ['-NoLogo', '-NoExit', '-EncodedCommand', encodePowerShellCommand(script)],
+    env: {},
+    supportsReadyMarker
+  }
 }
 
 // Startup commands run before the first prompt, which suppresses 133;D; mark them like typed commands.

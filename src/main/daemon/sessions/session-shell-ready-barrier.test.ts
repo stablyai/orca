@@ -3,12 +3,16 @@ import { SessionShellReadyBarrier } from './session-shell-ready-barrier'
 import type { SubprocessHandle } from './session-subprocess-handle'
 import { HeadlessEmulator } from '../emulation/headless-emulator'
 
-function createBarrier(shellReadyTimeoutMs = 50) {
+function createBarrier(
+  shellReadyTimeoutMs = 50,
+  shellPath = '/bin/zsh',
+  hasAttachedClients = () => false
+) {
   const writes: string[] = []
   const emulator = new HeadlessEmulator({ cols: 80, rows: 24 })
   const subprocess: SubprocessHandle = {
     pid: 1234,
-    shellPath: '/bin/zsh',
+    shellPath,
     getForegroundProcess: () => null,
     write: (data: string) => {
       writes.push(data)
@@ -27,6 +31,7 @@ function createBarrier(shellReadyTimeoutMs = 50) {
     sessionId: 'sess-1',
     subprocess,
     responderParser: emulator.responderParser,
+    hasAttachedClients,
     shellReadySupported: true,
     shellReadyTimeoutMs,
     installDeviceAttributesFilter: () => {},
@@ -37,6 +42,7 @@ function createBarrier(shellReadyTimeoutMs = 50) {
   return {
     barrier,
     writes,
+    emulator,
     dispose: () => {
       barrier.dispose()
       emulator.dispose()
@@ -92,4 +98,22 @@ describe('SessionShellReadyBarrier typeahead clear invariants', () => {
       vi.useRealTimers()
     }
   })
+})
+
+it('answers only detached pwsh startup cursor queries and returns ownership on release', () => {
+  let attached = false
+  const { barrier, emulator, writes, dispose } = createBarrier(5000, '/bin/pwsh', () => attached)
+  try {
+    emulator.writeSync('\x1b[5n\x1b[?6n\x1b[6')
+    expect(writes).toEqual([])
+    emulator.writeSync('n')
+    attached = true
+    emulator.writeSync('\x1b[6n')
+    attached = false
+    barrier.ingestSubprocessData('\x1b]777;orca-shell-ready\x07')
+    emulator.writeSync('\x1b[6n')
+    expect(writes).toEqual(['\x1b[1;1R'])
+  } finally {
+    dispose()
+  }
 })
