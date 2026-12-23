@@ -144,6 +144,8 @@ export async function createRuntime(
     checkHookAgentPresence?: (paneKey: string) => Promise<'live' | 'unverifiable' | 'exited' | null>
     launchAgent?: TuiAgent | null
     foregroundProcess?: string | (() => Promise<string | null>)
+    /** The owner's fresh process-table name, which Command Code's mail needs. */
+    confirmForegroundProcess?: () => Promise<string | null>
     size?: { cols: number; rows: number }
     /** A restart of that runtime's host: its saved session, no running terminal, no window. */
     restartOf?: MailboxRuntime
@@ -173,6 +175,9 @@ export async function createRuntime(
       typeof foregroundProcess === 'function'
         ? foregroundProcess
         : async () => foregroundProcess ?? null,
+    ...(options.confirmForegroundProcess
+      ? { confirmForegroundProcess: options.confirmForegroundProcess }
+      : {}),
     ...(size ? { getSize: () => size } : {}),
     requestRepaint
   })

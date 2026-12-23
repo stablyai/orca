@@ -87,10 +87,12 @@ export function outputClockOf(
 
 function evidenceRecord(
   source: TuiIdleEvidenceSource,
-  record: TuiIdleEvidenceRecord & { ptyId: string | null }
+  record: TuiIdleEvidenceRecord &
+    Pick<RuntimePtyWorktreeRecord, 'screenIdleAgent'> & { ptyId: string | null }
 ): TuiIdleEvidenceRecord {
   return {
-    lastAgentStatus: record.lastAgentStatus,
+    // An idle read off the screen must not vouch for a later screen.
+    lastAgentStatus: record.screenIdleAgent ? null : record.lastAgentStatus,
     lastOscTitle: record.lastOscTitle,
     lastOutputAt: outputClockOf(source, record)
   }

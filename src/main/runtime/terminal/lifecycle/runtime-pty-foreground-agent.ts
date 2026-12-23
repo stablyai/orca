@@ -14,6 +14,8 @@ type Dependencies = {
   getController(): RuntimePtyController | null
   getPty(ptyId: string): RuntimePtyWorktreeRecord | null
   touchSnapshot(ptyId: string): void
+  /** The agent whose ready screen set the PTY idle is no longer in front. */
+  releaseScreenIdle(ptyId: string): void
   finishDelayedSnapshot(ptyId: string, changed: boolean): void
   /** Main's attach of a surviving session, while in flight; it can restore the launch's agent. */
   pendingAttach(ptyId: string): Promise<unknown> | undefined
@@ -187,6 +189,9 @@ export class RuntimePtyForegroundAgent {
     }
     pty.foregroundAgent = agent
     this.deps.touchSnapshot(ptyId)
+    if (pty.screenIdleAgent && pty.screenIdleAgent !== agent) {
+      this.deps.releaseScreenIdle(ptyId)
+    }
     return true
   }
 

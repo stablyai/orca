@@ -2,12 +2,14 @@ import { mergeDeferredReservedTypes } from '../terminal-pointer/mailbox-pointer-
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import type { OrchestrationMailboxTerminal } from './mailbox-owner'
 
+type ReservedTypes = ReadonlySet<string> | undefined
+
 export type ForegroundShellProbe = {
   incarnationId: string | null
   read: () => Promise<boolean>
+  /** The read held these mailboxes back. */
+  onHeld?: (mailboxes: ReadonlyMap<string, ReservedTypes>) => void
 }
-
-type ReservedTypes = ReadonlySet<string> | undefined
 
 // Each mailbox keeps the types another path owns, so redelivery doesn't type them.
 type ProbeDeferral = {
@@ -101,6 +103,10 @@ export class OrchestrationMailboxDeliveryTarget {
         }
   }
 
+  isProbing(ptyId: string): boolean {
+    return this.probeDeferrals.has(ptyId)
+  }
+
   /** Type only after async proof that the PTY exists and its agent, not a shell, is in front:
    *  the agent's status outlives its exit, so mail would run in the shell it left.
    *  `redeliver(mailbox, reprobe, reservedTypes)` types at once, or probes again when the proof went stale. */
@@ -153,6 +159,9 @@ export class OrchestrationMailboxDeliveryTarget {
       probeShell ? probeShell.read() : false
     ])
       .then(([absent, shellInFront]) => {
+        if (shellInFront) {
+          probeShell?.onHeld?.(deferral.mailboxes)
+        }
         // Any delivery after the read may be the agent's return edge; a shell verdict keeps mail
         // unread only when none joined.
         if (absent || (shellInFront && !deferral.joinedInFlight)) {

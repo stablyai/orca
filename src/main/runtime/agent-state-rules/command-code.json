@@ -1,0 +1,27 @@
+{
+  "id": "command-code",
+  "engineVersion": 1,
+  "profile": { "screenSource": "trusted" },
+  "anchors": [],
+  "rules": [
+    {
+      "id": "composer_ready",
+      "why": "Command Code's title never says whether it is working. Its empty composer (placeholder between two rules) over the `? for shortcuts` footer is its only rest signal; a draft, menu, dialog or the shortcuts list replaces one or the other. Status line and permission mode rows can sit between them, and one update notice below. It keeps the same box painted mid-turn under a ticking spinner, so quiet is required.",
+      "priority": 500,
+      "when": {
+        "region": "screen",
+        "rows": [
+          { "regex": "^─{8,}$" },
+          { "regex": "^[❯>] Ask your question\\.\\.\\.$" },
+          { "regex": "^─{8,}$" },
+          { "optional": { "none": [{ "regex": "^─{8,}$" }] } },
+          { "optional": { "none": [{ "regex": "^─{8,}$" }] } },
+          { "optional": { "none": [{ "regex": "^─{8,}$" }] } },
+          { "regex": "^\\? for shortcuts(?: |$)" }
+        ],
+        "endsWithinBottom": 2
+      },
+      "answer": { "state": "idle", "strength": "strong", "requiresQuiet": true }
+    }
+  ]
+}

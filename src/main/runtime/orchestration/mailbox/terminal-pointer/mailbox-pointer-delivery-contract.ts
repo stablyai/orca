@@ -12,6 +12,7 @@ import type {
 import type { OrchestrationCliCommand } from '../../workers/launch/orchestration-cli-command'
 import type { WriteSettlement } from '../../../../../shared/terminal/pty/lifecycle/pty-write-settlement'
 import type { DeferredPointerComposerState } from '../../../terminal/input/agent-composer-draft-reader'
+import type { LaunchedAgentForeground } from '../../../terminal/wait/launched-agent-foreground'
 import type { DeferredReservedTypesByMailbox } from './mailbox-pointer-state'
 
 export type OrchestrationMailboxPointerMessage = {
@@ -50,6 +51,8 @@ export type OrchestrationPointerPty = {
   getWindowsPointerEnterDelayMs: (ptyId: string, pointer: string) => number | null
   /** Bounded catch-up of the PTY's screen model immediately before deciding whether Enter is safe. */
   preparePtyScreenBeforeEnter?: (ptyId: string, options?: { deferred?: boolean }) => Promise<void>
+  /** A fresh read of what is in front, for a pane whose idle its agent never reported itself. */
+  confirmForegroundBeforeEnter?: (ptyId: string) => Promise<LaunchedAgentForeground>
   /** Fail-closed synchronous check run immediately before Enter (zero awaits before write). */
   isPtyBlockedBeforeEnter?: (ptyId: string) => boolean
   /** Confirms a resumed deferred Enter's staged pointer still owns the caught-up composer. */

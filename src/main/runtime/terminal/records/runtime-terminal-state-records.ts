@@ -181,6 +181,10 @@ export type RuntimePtyWorktreeRecord = RuntimeTerminalTailState & {
     /** When OSC 7501 first reported blocked on sign-in: input would go to the login menu. */
     programSignInRequiredSince?: number
   } | null
+  /** The agent whose ready screen, not a report, set lastAgentStatus idle: a shell it exits to can leave that standing. */
+  screenIdleAgent?: 'command-code' | null
+  /** Fresh foreground reads since the last new mail that did not name `screenIdleAgent`. */
+  screenIdleRefusals?: number
   lastAgentStatusStartedAtEpochMs: number | null
   /** When lastAgentStatus last turned working: a later title turn starts after an earlier Done. */
   lastAgentStatusWorkingStartedAtEpochMs?: number | null

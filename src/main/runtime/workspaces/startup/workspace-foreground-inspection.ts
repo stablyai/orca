@@ -3,19 +3,27 @@ import { OrcaRuntimeWithListManagedWorktrees } from '../managed-workspace-operat
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import { isTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-config'
 import { resolveTerminalTitlePolicyAgentType } from '../../../../shared/agent-status/title/terminal-title-agent-type'
+import type { DeferredReservedTypesByMailbox } from '../../orchestration/mailbox/terminal-pointer/mailbox-pointer-state'
 import type { ForegroundShellProbe } from '../../orchestration/mailbox/routing/mailbox-delivery-target'
 import {
   describeLaunchedAgentHost,
   readAdoptedRootAgentForeground,
   readExactAgentForeground,
   readLaunchedAgentForeground,
+  readNamedAgentForeground,
   type ExactAgentName,
   type LaunchedAgentForeground,
   type LaunchedAgentHost
 } from '../../terminal/wait/launched-agent-foreground'
+import { isScreenIdleRefused } from '../../terminal/wait/statusless-agent-mail-readiness'
 import { reattachedRestTitleAgent } from '../../terminal/wait/reattached-rest-title'
 
 export abstract class OrcaRuntimeWithForegroundInspection extends OrcaRuntimeWithListManagedWorktrees {
+  protected abstract armDeliveryRecheck(
+    ptyId: string,
+    reservedByMailbox?: DeferredReservedTypesByMailbox
+  ): void
+
   launchedAgentTerminalIdentity(ptyId: string): unknown {
     return this.ptysById.get(ptyId)
   }
@@ -46,6 +54,9 @@ export abstract class OrcaRuntimeWithForegroundInspection extends OrcaRuntimeWit
    *  A local daemon without per-terminal foreground observation would list every session per read. */
   protected mailForegroundShellProbe(ptyId: string): ForegroundShellProbe | null {
     const pty = this.ptysById.get(ptyId)
+    if (pty?.screenIdleAgent) {
+      return this.screenIdleForegroundProbe(pty)
+    }
     const agent =
       this.getPaneTerminalAgent(ptyId) ??
       (pty?.lastOscTitle ? resolveTerminalTitlePolicyAgentType(pty.lastOscTitle) : null)
@@ -62,6 +73,62 @@ export abstract class OrcaRuntimeWithForegroundInspection extends OrcaRuntimeWit
       incarnationId: this.ptysById.get(ptyId)?.incarnationId ?? null,
       read: async () => (await this.readLaunchedAgentForeground(ptyId, tuiAgent)) === 'shell'
     }
+  }
+
+  /** Only the agent's own fresh name lets mail into a pane idle by its ready screen alone: a shell
+   *  without command marks shows that screen after the agent exits. */
+  private screenIdleForegroundProbe(pty: RuntimePtyWorktreeRecord): ForegroundShellProbe {
+    const { ptyId } = pty
+    return {
+      incarnationId: pty.incarnationId,
+      read: async () => {
+        const named = (await this.readScreenIdleForeground(pty)) === 'agent'
+        pty.screenIdleRefusals = named ? 0 : (pty.screenIdleRefusals ?? 0) + 1
+        return !named
+      },
+      onHeld: (mailboxes) => {
+        this.withdrawScreenIdle(ptyId)
+        if (!isScreenIdleRefused(pty)) {
+          this.armDeliveryRecheck(ptyId, mailboxes)
+        }
+      }
+    }
+  }
+
+  /** Read again before a typed notice's Enter; `agent` when the pane's idle is a report, not a screen. */
+  protected async confirmForegroundBeforeEnter(ptyId: string): Promise<LaunchedAgentForeground> {
+    const pty = this.ptysById.get(ptyId)
+    if (!pty?.screenIdleAgent) {
+      return 'agent'
+    }
+    const foreground = await this.readScreenIdleForeground(pty)
+    if (foreground === 'shell') {
+      this.withdrawScreenIdle(ptyId)
+    }
+    return foreground
+  }
+
+  protected override async assertForegroundBeforeEnter(ptyId: string): Promise<void> {
+    if ((await this.confirmForegroundBeforeEnter(ptyId)) !== 'agent') {
+      throw new Error('terminal_not_writable')
+    }
+  }
+
+  private async readScreenIdleForeground(
+    pty: RuntimePtyWorktreeRecord
+  ): Promise<LaunchedAgentForeground> {
+    const { ptyId, incarnationId, screenIdleAgent } = pty
+    if (!screenIdleAgent) {
+      return 'unknown'
+    }
+    // An SSH owner fences its evidence but serves no fresh-name read.
+    if (pty.connectionId) {
+      return this.readLaunchedAgentForeground(ptyId, screenIdleAgent)
+    }
+    const foreground = await readNamedAgentForeground(this.ptyController, ptyId, screenIdleAgent)
+    return this.ptysById.get(ptyId) === pty && pty.incarnationId === incarnationId
+      ? foreground
+      : 'unknown'
   }
 
   /** Whether a command mark's agent is itself still in front: any other program is the shell's turn. */
