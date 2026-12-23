@@ -285,6 +285,14 @@ describe('DSH saved session permissions (#76733)', () => {
     }
   )
 
+  it('reopens with the saved sandbox even if the notice folder disappeared', async () => {
+    const opened = await openSavedDshSession(['workspace-write', 'never'], true, {
+      removeLaunchFolder: true
+    })
+    expect(opened.running()).toEqual(['workspace-write', 'ask'])
+    expect(await opened.reopenNotice()).toBeNull()
+  })
+
   it('refuses an Ask session whose elevated settings cannot be revoked', async () => {
     await expect(
       openSavedDshSession(['danger-full-access', 'never'], false, { revocable: false })
@@ -292,11 +300,40 @@ describe('DSH saved session permissions (#76733)', () => {
   })
 })
 
+describe('DSH entries that wait for permissionPresets (#78767)', () => {
+  it.each([
+    // DSH copies a reported 'danger-full-access' into every subagent's log.
+    { full: true, launched: 'danger-full-access', reported: 'custom', other: 'workspace-write' },
+    {
+      full: false,
+      launched: 'workspace-write',
+      reported: 'workspace-write',
+      other: 'danger-full-access'
+    }
+  ])(
+    'cannot put a grant in a session log with full access $full',
+    async ({ full, launched, reported, other }) => {
+      const opened = await openSavedDshSession([null, null], full)
+      expect(opened.presets?.current(opened.session)).toBe(reported)
+      expect(() => opened.presets?.set(opened.session, launched)).not.toThrow()
+      expect(() => opened.presets?.set(opened.session, other)).toThrow()
+      expect(() => opened.presets?.apply(opened.session, other)).toThrow()
+      expect(opened.appended).toEqual([])
+    }
+  )
+})
+
+type ProvidedDshPresets = {
+  current: (session: object) => string
+  set: (session: object, name: string) => void
+  apply: (session: object, name: string) => void
+}
+
 /** Runs the generated DSH plugin against DSH's own rule: last logged value, else the launch default. */
 async function openSavedDshSession(
   [savedSandbox, savedApproval]: (string | null)[],
   fullAccess: boolean,
-  { revocable = true } = {}
+  { revocable = true, removeLaunchFolder = false } = {}
 ) {
   const dir = tempDir('dsh-plugin-')
   const unused = async (): Promise<string> => {
@@ -327,15 +364,26 @@ async function openSavedDshSession(
   const sandbox = () => logged.sandbox ?? (fullAccess ? 'danger-full-access' : 'workspace-write')
   const policy = fullAccess ? 'never' : 'ask'
   const created: ((event: { agent: { session: typeof session } }) => void)[] = []
+  let presets: ProvidedDshPresets | undefined
   const plugin = await import(pathToFileURL(join(dir, 'orca-instructions.mjs')).href)
   plugin.apply({
     sandboxPolicy: { resolve: () => ({ mode: sandbox() }), overrideOf: () => logged.sandbox },
     approval: { config: { policy }, overrideOf: () => logged.approval },
     on: (_event: string, listener: (typeof created)[number]) => created.push(listener),
-    provide: () => undefined
+    get: () => undefined,
+    provide: (name: string, service: ProvidedDshPresets) => {
+      if (name === 'permissionPresets') {
+        presets = service
+      }
+    }
   })
+  if (removeLaunchFolder) {
+    await launch?.release?.()
+  }
   created.forEach((listener) => listener({ agent: { session } }))
   return {
+    session,
+    presets,
     appended,
     running: () => [sandbox(), logged.approval ?? policy],
     reopenNotice: async () => (await launch?.reopenNotice?.()) ?? null

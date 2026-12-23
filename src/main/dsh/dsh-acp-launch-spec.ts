@@ -106,7 +106,11 @@ export function apply(ctx) {
         session.append('approval/policy', { policy: 'ask' })
       }
       if (ctx.sandboxPolicy.overrideOf(session) !== undefined) {
-        writeFileSync(${JSON.stringify(sandboxKeptPath)}, '')
+        try {
+          writeFileSync(${JSON.stringify(sandboxKeptPath)}, '')
+        } catch {
+          // A failed notice must not turn a valid resume into a replacement chat.
+        }
       }
       return
     }
@@ -120,6 +124,26 @@ export function apply(ctx) {
       throw new Error('DSH cannot apply this permission to the saved session. Start a new chat.')
     }
   })
+  // Other entries may wait for the disabled entry's service. This one only reports and never switches.
+  if (!ctx.get('permissionPresets', false)) {
+    const names = ['read-only', 'workspace-write', 'danger-full-access']
+    const sandbox = (session) => ctx.sandboxPolicy.resolve({ session }).mode
+    const refuseSwitch = (session, name) => {
+      if (name !== sandbox(session)) throw new Error('Orca sets the permission of this chat. Change it in Orca.')
+    }
+    ctx.provide('permissionPresets', {
+      names,
+      defaultPreset: full ? 'danger-full-access' : 'workspace-write',
+      resolve: (name) => {
+        if (!names.includes(name)) throw new Error('Unknown DSH permission preset: ' + name)
+        return { sandbox: name, approval: name === 'danger-full-access' ? 'never' : 'ask' }
+      },
+      // DSH saves a reported 'danger-full-access' into each subagent's log; 'custom' is its no-match value.
+      current: (session) => (sandbox(session) === 'danger-full-access' ? 'custom' : sandbox(session)),
+      set: refuseSwitch,
+      apply: refuseSwitch
+    })
+  }
   ctx.provide('orcaPermissions', {})
 }
 `

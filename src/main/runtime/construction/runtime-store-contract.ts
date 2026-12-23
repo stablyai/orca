@@ -149,7 +149,7 @@ export type RuntimeStore = {
   getSettings(): {
     agentCliUpdateMode?: GlobalSettings['agentCliUpdateMode']
     checkAgentCliUpdates?: boolean
-    agentCliAutoUpdatePromptSeen?: boolean
+    agentCliAutoUpdateDefault?: GlobalSettings['agentCliAutoUpdateDefault']
     telemetry?: GlobalSettings['telemetry']
     browserClientHostedRemoteEnabled?: GlobalSettings['browserClientHostedRemoteEnabled']
     runtimePairingHttpsOnly?: GlobalSettings['runtimePairingHttpsOnly']

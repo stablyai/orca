@@ -28,6 +28,21 @@
 
 /* Gate hover hiding behind can-hover so touch controls remain visible. */
 @custom-variant can-hover (@media (hover: hover));
+
+/* A Bots row whose end shows its controls (BotRowText): hovered, keyboard-focused or with its menu open. */
+@custom-variant row-end-active {
+  @media (hover: hover) {
+    .group\/row-end:is(
+        :hover,
+        :focus-visible,
+        :has(:focus-visible),
+        :has([aria-haspopup='menu'][data-state='open'])
+      )
+      & {
+      @slot;
+    }
+  }
+}
 /* Set by use-reduce-visual-effects for the setting or OS reduced transparency. */
 @custom-variant reduce-effects (&:where(:root[data-reduce-effects] *));
 
@@ -282,6 +297,12 @@
 
 /* Why: only the docked board sheets read their right edge; don't restyle their subtrees on every resize. */
 @property --workspace-board-right-edge {
+  syntax: '*';
+  inherits: false;
+}
+
+/* Why: only the card's own shadow reads it; don't restyle every mounted pane on a sidebar toggle. */
+@property --shell-card-left-tint {
   syntax: '*';
   inherits: false;
 }
@@ -1888,7 +1909,7 @@ body[data-modal-overlay-open]
 }
 
 /* Non-workspace pages sit below a 36px .titlebar, so keep the top hairline visible there. */
-[data-shell-card] .titlebar + * > [data-workspace-shell-content] {
+[data-shell-card] .titlebar + * [data-workspace-shell-content] {
   border-top: 1px solid var(--sidebar-border);
   border-radius: var(--shell-card-radius);
 }
@@ -2150,6 +2171,58 @@ body[data-modal-overlay-open]
   [data-shell-card]
   [data-workspace-shell-content][data-shell-card-below-header]:not([data-shell-card-page])::before {
   background-color: transparent;
+}
+
+/* Fill the card's margins and rounded corners, up to [data-shell-card-slot]'s clip: one shadow, so a translucent
+   frame paints once. A tinted left sidebar's color covers the left corners beside it. */
+:root:is([data-window-material], [data-theme-background])
+  [data-shell-card]
+  [data-workspace-shell-content]:not([data-shell-card-settings]) {
+  box-shadow:
+    calc(-2 * var(--shell-card-radius)) 0 0 0 var(--shell-card-left-tint, transparent),
+    0 0 0 calc(var(--shell-card-radius) + var(--shell-card-inset)) var(--shell-frame);
+}
+
+/* Sideways only: the header row above paints its own frame fill. */
+:root:is([data-window-material], [data-theme-background])
+  [data-shell-card]
+  [data-workspace-shell-content][data-shell-card-below-header]::before {
+  box-shadow:
+    calc(-2 * var(--shell-card-radius)) 0 0 0 var(--shell-frame),
+    calc(2 * var(--shell-card-radius)) 0 0 0 var(--shell-frame);
+}
+
+/* Draw the hairline over the panes, as below-header cards do: a translucent border on an unfilled card shows the
+   bare backdrop. */
+:root:is([data-window-material], [data-theme-background])
+  [data-shell-card]
+  [data-workspace-shell-content]:not([data-shell-card-below-header], [data-shell-card-settings]) {
+  border: none;
+  border-radius: var(--shell-card-radius);
+
+  &::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: 15;
+    border: 1px solid var(--sidebar-border);
+    border-top: none;
+    border-radius: inherit;
+    pointer-events: none;
+  }
+
+  .titlebar + * &::after {
+    border-top: 1px solid var(--sidebar-border);
+  }
+
+  &[data-shell-card-right-connected] {
+    border-top-right-radius: 0;
+    border-bottom-right-radius: 0;
+
+    &::after {
+      border-right: none;
+    }
+  }
 }
 
 :root:is([data-window-material], [data-theme-background])
@@ -3438,59 +3511,15 @@ html.native-shell body > .status-bar-change-notice-card {
   border-color: var(--worktree-lineage-guide-color);
 }
 
-/* Tall compact cards top-align the legacy 16px status button below the border, card padding and 2px lane padding.
-   Connectors stop 7px below and 8px left of the lane glyph's ink, the gaps the workspace list leaves at its branch
-   icon; the extents are the glyph's ink distance from its center. */
+/* A worker's line has less padding than a one-line card. */
 [data-worktree-lineage-row][data-worktree-lineage-compact] {
-  --worktree-lineage-title-center: 16px;
-  --worktree-lineage-glyph-left: 4px;
-  --worktree-lineage-glyph-bottom: 4px;
-  --worktree-lineage-stem-clearance: calc(var(--worktree-lineage-glyph-bottom) + 7px);
-  --worktree-lineage-tick-trim: calc(var(--worktree-lineage-glyph-left) + 8px);
-}
-
-[data-worktree-lineage-row][data-worktree-lineage-compact]:has(
-    [data-worktree-card-status-slot] [data-status-glyph-ink='question']
-  ) {
-  --worktree-lineage-glyph-left: 6px;
-  --worktree-lineage-glyph-bottom: 6px;
-}
-
-[data-worktree-lineage-row][data-worktree-lineage-compact]:has(
-    [data-worktree-card-status-slot] [data-status-glyph-ink='activity']
-  ) {
-  --worktree-lineage-glyph-left: 5.5px;
-  --worktree-lineage-glyph-bottom: 5.4px;
-}
-
-[data-worktree-lineage-row][data-worktree-lineage-compact]:has(
-    [data-worktree-card-status-slot] [data-status-glyph-ink='bell']
-  ) {
-  --worktree-lineage-glyph-left: 4.4px;
-  --worktree-lineage-glyph-bottom: 4.9px;
-}
-
-[data-worktree-lineage-row][data-worktree-lineage-compact]:has(
-    [data-worktree-card-status-slot] [data-status-glyph-ink='small']
-  ) {
-  --worktree-lineage-glyph-left: 3px;
-  --worktree-lineage-glyph-bottom: 3px;
-}
-
-/* The unread dot sits on the 16px button's bottom-right corner, below any status glyph. */
-[data-worktree-lineage-row][data-worktree-lineage-compact]:has(
-    [data-worktree-card-status-slot] [data-worktree-unread-alert]
-  ) {
-  --worktree-lineage-glyph-bottom: 8px;
-}
-
-/* Single-line cards center the lane. Only its top padding moves the dot off center. */
-[data-worktree-lineage-row][data-worktree-lineage-compact]:has([data-worktree-card-single-line]) {
-  --worktree-lineage-title-center: calc(50% + 1px);
+  --worktree-lineage-title-center: 12px;
 }
 
 /* Why: title-only cards use py-2 instead of pt-1.25, which drops the title center by 3px. */
-[data-worktree-lineage-row]:has(> * [data-worktree-card-single-line]) {
+[data-worktree-lineage-row]:not([data-worktree-lineage-compact]):has(
+    > * [data-worktree-card-single-line]
+  ) {
   --worktree-lineage-title-center: 19px;
 }
 

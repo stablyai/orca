@@ -1,6 +1,7 @@
 import type { AgentCliAutoUpdateState } from '../../../shared/updater/agent-cli-update-mode'
 import { ipcRenderer } from 'electron'
 import { subscribeToIpc } from '../subscribe-to-ipc'
+import type { SettingsFileStatus } from '../../../shared/settings/settings-file/settings-file-types'
 import type { PerfNoticeId } from '../../../shared/perf-notices/perf-notice-settings'
 import type {
   TerminalConfigImportPreview,
@@ -50,6 +51,14 @@ export const settingsApi = {
   updatePRBotAuthorOverride: (args: { author: string; isBot: boolean }) =>
     ipcRenderer.invoke('settings:update-pr-bot-author-override', args),
 
+  getFileStatus: (args?: { create?: boolean }): Promise<SettingsFileStatus | null> =>
+    ipcRenderer.invoke('settings:file-status', args),
+
+  onFileStatusChanged: (callback: (status: SettingsFileStatus) => void): (() => void) =>
+    subscribeToIpc('settings:file-status-changed', (_event, status: SettingsFileStatus) =>
+      callback(status)
+    ),
+
   listFonts: (): Promise<string[]> => ipcRenderer.invoke('settings:listFonts'),
 
   previewGhosttyImport: (
@@ -74,8 +83,8 @@ export const agentCliAutoUpdateApi = {
   getState: (): Promise<AgentCliAutoUpdateState> =>
     ipcRenderer.invoke('agentCliAutoUpdate:getState'),
   evaluate: (): Promise<void> => ipcRenderer.invoke('agentCliAutoUpdate:evaluate'),
-  claimPrompt: (): Promise<{ claimed: boolean }> =>
-    ipcRenderer.invoke('agentCliAutoUpdate:claimPrompt'),
+  answerCard: (mode: 'auto' | 'remind'): Promise<{ saved: boolean }> =>
+    ipcRenderer.invoke('agentCliAutoUpdate:answerCard', mode),
   onChanged: (callback: (state: AgentCliAutoUpdateState) => void): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent, state: AgentCliAutoUpdateState) =>
       callback(state)

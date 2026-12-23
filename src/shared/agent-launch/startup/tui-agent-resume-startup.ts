@@ -13,8 +13,15 @@ import {
   resolveStartupShell,
   type AgentStartupShell
 } from './tui-agent-startup-shell'
+import {
+  isAntigravityDashLeveledModel,
+  removeAntigravityEffortArgs
+} from '../../agent-session/options/catalog-providers/agent-session-option-catalog-antigravity'
+import {
+  peelRecordedAgentCommand,
+  resolveAntigravityLiveResumeBaseCommand
+} from './antigravity-live-resume-model'
 import { withPowerShellCallOperator } from './powershell-call-operator'
-import { recordedAgentCommandHead } from './recorded-agent-command-head'
 import { TUI_AGENT_CONFIG } from '../catalog/tui-agent-config'
 import type { TuiAgent } from '../catalog/tui-agent'
 import { buildAgentResumeLaunchCommand } from './agent-resume-launch-command'
@@ -102,8 +109,35 @@ export function buildAgentResumeStartupPlan(args: {
     resolvedAgentCommand && overridesSession
       ? peelRecordedAgentCommand(resolvedAgentCommand, recorded.agentArgs, shell)
       : null
+  const hasSessionOptions = Boolean(
+    args.sessionOptions && Object.keys(args.sessionOptions).length > 0
+  )
+  const liveAntigravityCommand =
+    args.agent === 'antigravity' &&
+    !overridesSession &&
+    (Boolean(resolvedAgentCommand) || !hasSessionOptions)
+      ? resolveAntigravityLiveResumeBaseCommand({
+          liveModel: args.providerSession.model,
+          resolvedAgentCommand,
+          recordedAgentArgs: recorded.agentArgs,
+          cmdOverrides: args.cmdOverrides,
+          platform: args.platform,
+          shell,
+          isRemote: args.isRemote,
+          agentHostPlatform: args.agentHostPlatform
+        })
+      : null
+  const overrideAgentArgs =
+    overridesSession &&
+    isAntigravityDashLeveledModel(args.agent, args.sessionOptions?.model) &&
+    args.sessionOptions?.effort === undefined
+      ? removeAntigravityEffortArgs(peeled ? peeled.agentArgs : (recorded.agentArgs ?? ''), shell)
+      : peeled
+        ? peeled.agentArgs
+        : recorded.agentArgs
   const baseCommand =
-    resolvedAgentCommand && !peeled
+    liveAntigravityCommand ??
+    (resolvedAgentCommand && !peeled
       ? ({
           ok: true,
           command: withAgentTerminalInputArgs(
@@ -122,12 +156,12 @@ export function buildAgentResumeStartupPlan(args: {
             : args.cmdOverrides,
           platform: args.platform,
           shell,
-          agentArgs: peeled ? peeled.agentArgs : recorded.agentArgs,
+          agentArgs: overrideAgentArgs,
           sessionOptions: args.sessionOptions,
           sessionOptionsOverrideAgentArgs: peeled ? true : args.sessionOptionsOverrideAgentArgs,
           isRemote: args.isRemote,
           agentHostPlatform: args.agentHostPlatform
-        })
+        }))
   if (!baseCommand.ok) {
     return null
   }
@@ -181,18 +215,6 @@ export function buildAgentResumeStartupPlan(args: {
     ...(Object.keys(applied).length > 0 ? { sessionOptions: { ...applied } } : {}),
     ...(env ? { env: { ...env } } : {})
   }
-}
-
-/** Split a recorded command into its program and saved args so session options can replace earlier model/effort flags; a command not built from its args stays whole, as an override that refuses conflicting flags. */
-function peelRecordedAgentCommand(
-  command: string,
-  agentArgs: string | null | undefined,
-  shell: AgentStartupShell
-): { head: string; agentArgs: string } {
-  const head = recordedAgentCommandHead(command, agentArgs, shell)
-  return head === null
-    ? { head: command, agentArgs: '' }
-    : { head, agentArgs: agentArgs?.trim() ?? '' }
 }
 
 /** WSL panes start at a UNC path while the agent reports its Linux path. */

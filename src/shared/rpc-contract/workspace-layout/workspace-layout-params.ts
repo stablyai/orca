@@ -236,6 +236,7 @@ function buildWorkspaceLayoutApplySchema() {
       pane.RenamePaneCommand,
       pane.EqualizePanesCommand,
       pane.MovePaneCommand,
+      pane.MovePaneToTabCommand,
       SetPaneRatiosCommand,
       pane.SetChatPaneCommand,
       pane.MoveTabCommand,
