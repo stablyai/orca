@@ -102,7 +102,7 @@ export function createCompleteWorktreeRemoval(
       resolveSameIdSurvivingHostId(get(), worktreeId, hostId ?? null) !== null
     const original =
       paired && hasTwin()
-        ? await capturePairedRemoval(target, requiredExecutionHostId, worktreeId)
+        ? await capturePairedRemoval(target, requiredExecutionHostId, worktreeId, get)
         : undefined
     const proof = original?.proof
     if (!policy.forgetLocalOnly) {
