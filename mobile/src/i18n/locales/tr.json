@@ -3073,7 +3073,7 @@
     },
     "stats": {
       "agentTime": "Ajan süresi",
-      "agentsSpawned": "Başlatılan ajanlar",
+      "agentsSpawned": "Ajan çalıştırmaları",
       "days": "{{days}} g",
       "heading": "İstatistiklerin",
       "hours": "{{hours}} sa",

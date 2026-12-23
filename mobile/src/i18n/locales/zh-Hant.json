@@ -3092,7 +3092,7 @@
     },
     "stats": {
       "agentTime": "代理程式時間",
-      "agentsSpawned": "已啟動代理程式",
+      "agentsSpawned": "代理程式執行次數",
       "days": "{{days}} 天",
       "heading": "你的統計",
       "hours": "{{hours}} 小時",

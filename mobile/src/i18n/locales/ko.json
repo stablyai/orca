@@ -3111,7 +3111,7 @@
     },
     "stats": {
       "agentTime": "에이전트 시간",
-      "agentsSpawned": "시작된 에이전트",
+      "agentsSpawned": "에이전트 실행 횟수",
       "days": "{{days}}일",
       "heading": "내 통계",
       "hours": "{{hours}}시간",

@@ -3075,7 +3075,7 @@
     },
     "stats": {
       "agentTime": "Agent 時間",
-      "agentsSpawned": "起動した Agent",
+      "agentsSpawned": "Agent の実行回数",
       "days": "{{days}}日",
       "heading": "あなたの統計",
       "hours": "{{hours}}時間",

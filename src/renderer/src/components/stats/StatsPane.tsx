@@ -184,7 +184,7 @@ function StatsPaneContent({
             <>
               <div className="grid grid-cols-3 gap-3">
                 <StatCard
-                  label={t('auto.components.stats.StatsPane.9dbec9e675', 'Agents spawned')}
+                  label={t('auto.components.stats.StatsPane.9dbec9e675', 'Agent runs')}
                   value={summary.totalAgentsSpawned.toLocaleString(intlLocale)}
                   icon={<Bot className="size-4" />}
                 />
@@ -199,11 +199,13 @@ function StatsPaneContent({
                   icon={<GitPullRequest className="size-4" />}
                 />
               </div>
-              {formatTrackingSince(summary.firstEventAt, t, intlLocale) && (
-                <p className="px-1 text-xs text-muted-foreground">
-                  {formatTrackingSince(summary.firstEventAt, t, intlLocale)}
-                </p>
-              )}
+              <p className="px-1 text-xs text-muted-foreground">
+                {t(
+                  'auto.components.stats.StatsPane.agentRunsDescription',
+                  'Each time an agent starts or resumes work in a session, it counts as a run.'
+                )}{' '}
+                {formatTrackingSince(summary.firstEventAt, t, intlLocale)}
+              </p>
             </>
           )}
         </div>

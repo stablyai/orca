@@ -3221,7 +3221,7 @@
     },
     "stats": {
       "agentTime": "Время агентов",
-      "agentsSpawned": "Запущено агентов",
+      "agentsSpawned": "Запуски агентов",
       "days": "{{days}} дн.",
       "heading": "Ваша статистика",
       "hours": "{{hours}} ч",

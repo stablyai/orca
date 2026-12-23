@@ -3147,7 +3147,7 @@
     },
     "stats": {
       "agentTime": "Tempo de agente",
-      "agentsSpawned": "Agentes iniciados",
+      "agentsSpawned": "Execuções de agentes",
       "days": "{{days}}d",
       "heading": "Suas estatísticas",
       "hours": "{{hours}}h",

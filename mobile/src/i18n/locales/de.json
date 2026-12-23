@@ -3079,7 +3079,7 @@
     },
     "stats": {
       "agentTime": "Agentenzeit",
-      "agentsSpawned": "Gestartete Agenten",
+      "agentsSpawned": "Agenten-Läufe",
       "days": "{{days}} T",
       "heading": "Deine Statistiken",
       "hours": "{{hours}} Std.",

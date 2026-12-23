@@ -995,7 +995,7 @@
     },
     "stats": {
       "heading": "Your stats",
-      "agentsSpawned": "Agents spawned",
+      "agentsSpawned": "Agent runs",
       "agentTime": "Agent time",
       "prsCreated": "PRs created",
       "days": "{{days}}d",

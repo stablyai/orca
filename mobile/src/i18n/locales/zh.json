@@ -3075,7 +3075,7 @@
     },
     "stats": {
       "agentTime": "智能体时间",
-      "agentsSpawned": "已启动智能体",
+      "agentsSpawned": "智能体运行次数",
       "days": "{{days}} 天",
       "heading": "你的统计",
       "hours": "{{hours}} 小时",
