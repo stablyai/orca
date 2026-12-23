@@ -6,6 +6,7 @@ import { sliceCandidatePastRootSegments } from '../../file-access/cross-platform
 import { resolveExplicitFileLinkTarget } from '../../file-links/explicit-file-link-target'
 import { detectBareFilenameLinks } from './terminal-bare-file-link-detection'
 import { readDollarNameRanges } from './terminal-dollar-name-path'
+import { detectGitSpacedHeaderLinks } from './terminal-git-spaced-header-links'
 import {
   LOCAL_PATH_ROOTS,
   readGoEscapeSplitRanges,
@@ -230,6 +231,7 @@ export function extractTerminalFileLinkReadings(
     markdown.remainingText,
     windowsHost
   )
+  repoRootPaths.push(...detectGitSpacedHeaderLinks(lineText))
   const claimingLinks = [...markdown.links, ...uriLinks, ...paths]
   const claimed = mergeTerminalFileLinkRanges(
     claimingLinks.map(({ startIndex, endIndex }): [number, number] => [startIndex, endIndex])

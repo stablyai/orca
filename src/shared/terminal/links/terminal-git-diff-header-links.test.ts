@@ -17,6 +17,34 @@ describe('terminal git diff header paths', () => {
     expect(unprefixed('see a/src/app.ts')).toEqual([])
   })
 
+  it('guesses a whole repo-root name with spaces from git diff headers', () => {
+    const spaced = (lineText: string) =>
+      extractTerminalFileLinkReadings(lineText)
+        .repoRootGuesses.filter((link) => link.pathText.includes(' '))
+        .map(({ pathText, line, startIndex, endIndex }) => [pathText, line, startIndex, endIndex])
+
+    expect(spaced('+++ b/docs/Release Notes.md\t')).toEqual([
+      ['docs/Release Notes.md', null, 6, 27]
+    ])
+    // The terminal buffer pads a row, and git's trailing tab, with spaces.
+    expect(spaced('--- a/Release Draft.md AGENTS.md    ')).toEqual([
+      ['Release Draft.md AGENTS.md', null, 6, 32]
+    ])
+    expect(spaced('rename to Release Notes')).toEqual([['Release Notes', null, 10, 23]])
+    expect(spaced('diff --git a/my dir/a b.txt b/my dir/a b.txt')).toEqual([
+      ['my dir/a b.txt', null, 13, 27],
+      ['my dir/a b.txt', null, 30, 44]
+    ])
+    for (const lineText of [
+      'diff --git a/old top.md b/new top.md',
+      '+++ b/~/my file.md',
+      '--- see docs/Release Notes.md',
+      'see +++ b/docs/Release Notes.md'
+    ]) {
+      expect(spaced(lineText)).toEqual([])
+    }
+  })
+
   it('guesses the repo-root path on git rename and copy header lines', () => {
     expect(unprefixed('rename from src/app.ts')).toEqual([[12, 22]])
     expect(unprefixed('rename to src/app.ts')).toEqual([[10, 20]])
