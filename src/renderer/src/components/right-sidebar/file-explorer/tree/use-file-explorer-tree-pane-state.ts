@@ -140,7 +140,6 @@ export function useFileExplorerTreePaneState({
       ? (gitStatusByWorktree[activeWorktreeId] ?? NO_GIT_STATUS_ENTRIES)
       : NO_GIT_STATUS_ENTRIES
   )
-  const closeFile = appStoreActions.closeFile
 
   const runtimeDownloadContext = useMemo(
     () =>
@@ -161,7 +160,6 @@ export function useFileExplorerTreePaneState({
 
   const deletion = useFileDeletion({
     activeWorktreeId,
-    closeFile,
     refreshDir,
     setSelectedPaths,
     isWindows

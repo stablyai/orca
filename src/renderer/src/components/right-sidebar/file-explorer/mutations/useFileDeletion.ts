@@ -9,6 +9,7 @@ import { runBatchDeletion, selectDeletionRoots } from './file-explorer-batch-del
 import type { TreeNode } from '../tree/file-explorer-types'
 import { captureFileExplorerOperationGuard } from '../navigation/file-explorer-operation-owner'
 import {
+  closeDeletedEditors,
   getFileExplorerDeletionEditors,
   settleDeletionEditors,
   type FileExplorerDeletionEditor
@@ -46,7 +47,6 @@ import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-clie
 type UseFileDeletionParams = {
   activeWorktreeId: string | null
   openFiles?: FileExplorerDeletionEditor[]
-  closeFile: (fileId: string) => void
   refreshDir: (dirPath: string) => Promise<void>
   setSelectedPaths: (paths: Set<string>) => void
   isWindows: boolean
@@ -67,7 +67,6 @@ type UseFileDeletionResult = {
 export function useFileDeletion({
   activeWorktreeId,
   openFiles,
-  closeFile,
   refreshDir,
   setSelectedPaths,
   isWindows
@@ -148,6 +147,12 @@ export function useFileDeletion({
               return false
             }
             const { permanent } = deletion
+            let restoreTabs = closeDeletedEditors(
+              node.path,
+              fileContext,
+              filesToClose,
+              undoSnapshot !== null
+            )
 
             if (undoSnapshot) {
               const currentContext = (): RuntimeFileOperationArgs => {
@@ -170,6 +175,7 @@ export function useFileDeletion({
                       missingOrIdenticalPrecondition(undoSnapshot.content, undoSnapshot.mode)
                     )
                   )
+                  restoreTabs()
                   await refreshDir(parentDir)
                 },
                 redo: async () => {
@@ -182,21 +188,14 @@ export function useFileDeletion({
                   )
                   await settleDeletionEditors(editors)
                   await assertRestoredFileUnchanged(currentContext(), node, undoSnapshot)
-                  await deleteRuntimePath(currentContext(), node.path, node.isDirectory, {
-                    permanent
-                  })
-                  for (const file of editors) {
-                    closeFile(file.id)
-                  }
+                  const context = currentContext()
+                  await deleteRuntimePath(context, node.path, node.isDirectory, { permanent })
+                  restoreTabs = closeDeletedEditors(node.path, context, editors, true)
                   await refreshDir(parentDir)
                 }
               })
             } else {
               dropFileExplorerHistoryThrough(options.historyMark)
-            }
-
-            for (const file of filesToClose) {
-              closeFile(file.id)
             }
 
             if (activeWorktreeId) {
@@ -234,7 +233,7 @@ export function useFileDeletion({
         }
       )
     },
-    [activeWorktreeId, closeFile, confirm, isWindows, refreshDir]
+    [activeWorktreeId, confirm, isWindows, refreshDir]
   )
 
   const requestDelete = useCallback(

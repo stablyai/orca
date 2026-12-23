@@ -21,7 +21,8 @@ import {
   relativePathInsideRoot
 } from '../../../../../shared/file-access/cross-platform-path'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
-import type { OpenFile } from '@/store/slices/editor/types/open-file'
+import type { AppState } from '@/store/types'
+import type { ClosedEditorTabSnapshot, OpenFile } from '@/store/slices/editor/types/open-file'
 
 // Share flavor-aware containment so Windows/UNC/WSL case/separator variants retarget instead of stranding tabs on renamed paths.
 
@@ -187,52 +188,54 @@ export function followsWorkingFileMove(file: Pick<OpenFile, 'mode' | 'diffSource
   )
 }
 
-export function remapOpenEditorTabsForPathChange({
-  fromPath,
-  toPath,
-  worktreePath,
-  worktreeId,
-  owner,
-  moveOperationId
-}: {
+export type EditorPathMove = {
   fromPath: string
   toPath: string
   worktreePath: string
   worktreeId?: string
   /** The host the rename ran on; only tabs whose own owner it is are retargeted. */
   owner: EditorMoveOwner
-  /** Passed by the move coordinator so dirty destinations get a content-verify
-   * gate + provenance installed atomically with the re-home. */
-  moveOperationId?: string
-}): RekeyOpenFilesResult {
-  const state = useAppStore.getState()
-  // Rename affects its own host only; same-path tabs on SSH/runtime/local twins are distinct files.
-  const filesToMove = state.openFiles.filter(
-    (file) =>
-      followsWorkingFileMove(file) &&
-      isPathInsideOrEqual(fromPath, file.filePath) &&
-      isOpenFileOnMoveOwner(state, file, owner)
-  )
-  if (filesToMove.length === 0) {
-    return { ok: true }
-  }
+}
 
-  // Atomically rekey the edit session to preserve OpenFile/id-keyed state and close the close/reopen watcher race.
+export function movedEditorPaths(
+  state: AppState,
+  { fromPath, toPath, worktreePath, worktreeId, owner }: EditorPathMove
+) {
+  const followsMove = (file: ClosedEditorTabSnapshot): boolean =>
+    followsWorkingFileMove(file) &&
+    isPathInsideOrEqual(fromPath, file.filePath) &&
+    isOpenFileOnMoveOwner(state, file, owner)
   const updatedPathOf = (file: { filePath: string }): string =>
     computeMovedPath(fromPath, toPath, file.filePath)
-  const relativeOf = (file: {
-    filePath: string
-    relativePath: string
-    worktreeId: string
-  }): string =>
+  const relativeOf = (
+    file: Pick<OpenFile, 'filePath' | 'relativePath' | 'worktreeId'>,
+    updatedPath = updatedPathOf(file)
+  ): string =>
     getUpdatedRelativePath({
       filePath: file.filePath,
       relativePath: file.relativePath,
       worktreeId: file.worktreeId,
-      updatedPath: updatedPathOf(file),
+      updatedPath,
       initiatingWorktreeId: worktreeId,
       initiatingWorktreePath: worktreePath
     })
+  return { fromPath, followsMove, updatedPathOf, relativeOf }
+}
+
+export function remapOpenEditorTabsForPathChange(
+  move: EditorPathMove & {
+    /** Passed by the move coordinator so dirty destinations get a content-verify
+     * gate + provenance installed atomically with the re-home. */
+    moveOperationId?: string
+  }
+): RekeyOpenFilesResult {
+  const { fromPath, moveOperationId } = move
+  const state = useAppStore.getState()
+  const { followsMove, updatedPathOf, relativeOf } = movedEditorPaths(state, move)
+  const filesToMove = state.openFiles.filter(followsMove)
+  if (filesToMove.length === 0) {
+    return { ok: true }
+  }
 
   // First owner gets the plain-path ID; others use owner-qualified IDs, honoring existing destinations. Same-owner collisions are rejected by rekey.
   const ownerKeyOf = (file: { worktreeId: string; runtimeEnvironmentId?: string | null }): string =>

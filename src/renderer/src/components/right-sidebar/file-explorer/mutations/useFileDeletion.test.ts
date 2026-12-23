@@ -54,7 +54,6 @@ function fileNode(name: string, isSymlink = false): TreeNode {
 }
 
 function renderDeletionOnDisk(disk: Map<string, Buffer>): {
-  closeFile: ReturnType<typeof vi.fn>
   deleteFile: (name: string, isSymlink?: boolean) => Promise<void>
   deleteBatch: (names: string[]) => Promise<void>
   startDelete: (name: string, isSymlink?: boolean) => void
@@ -79,7 +78,6 @@ function renderDeletionOnDisk(disk: Map<string, Buffer>): {
       }
     }
   })
-  const closeFile = vi.fn()
   const setSelectedPaths = vi.fn()
   let heldRefresh: { started: () => void; released: Promise<void> } | null = null
   const holdNextRefresh = (): { started: Promise<void>; release: () => void } => {
@@ -99,8 +97,6 @@ function renderDeletionOnDisk(disk: Map<string, Buffer>): {
   const { result } = renderHook(() =>
     useFileDeletion({
       activeWorktreeId: FLOATING_TERMINAL_WORKTREE_ID,
-      openFiles: [],
-      closeFile,
       refreshDir,
       setSelectedPaths,
       isWindows: false
@@ -126,7 +122,6 @@ function renderDeletionOnDisk(disk: Map<string, Buffer>): {
     })
   }
   return {
-    closeFile,
     deleteFile,
     deleteBatch,
     startDelete,
@@ -159,7 +154,7 @@ it('undoes a delete only when the file text can be written back as the same entr
 
 it('redoes a delete only while the file and its open tab hold the text Undo restored', async () => {
   const disk = new Map([['/repo/notes.md', Buffer.from('first\n')]])
-  const { closeFile, deleteFile } = renderDeletionOnDisk(disk)
+  const { deleteFile } = renderDeletionOnDisk(disk)
   await deleteFile('notes.md')
   await undoFileExplorer()
 
@@ -173,18 +168,24 @@ it('redoes a delete only while the file and its open tab hold the text Undo rest
     mode: 'edit'
   })
   await mainLayout.settle()
-  const tabId = useAppStore.getState().openFiles[0].id
   await expect(redoFileExplorer()).resolves.toBe(true)
   expect(disk.has('/repo/notes.md')).toBe(false)
-  expect(closeFile).toHaveBeenCalledWith(tabId)
+  await mainLayout.settle()
+  expect(store.reopenClosedTab(FLOATING_TERMINAL_WORKTREE_ID)).toBe(false)
 
   await undoFileExplorer()
+  expect(store.reopenClosedTab(FLOATING_TERMINAL_WORKTREE_ID)).toBe(true)
+  await mainLayout.settle()
   disk.set('/repo/notes.md', Buffer.from('first\nsaved after undo\n'))
   await expect(redoFileExplorer()).rejects.toThrow()
   expect(disk.get('/repo/notes.md')?.toString()).toBe('first\nsaved after undo\n')
 
   await deleteFile('notes.md')
+  await mainLayout.settle()
   await undoFileExplorer()
+  expect(store.reopenClosedTab(FLOATING_TERMINAL_WORKTREE_ID)).toBe(true)
+  await mainLayout.settle()
+  const tabId = useAppStore.getState().openFiles[0].id
   store.setEditorDraft(tabId, 'first\ntyped after undo\n')
   store.markFileDirty(tabId, true)
   const saveTab = (event: Event): void => {
@@ -203,7 +204,7 @@ it('redoes a delete only while the file and its open tab hold the text Undo rest
     window.removeEventListener(ORCA_EDITOR_SAVE_FILE_EVENT, saveTab)
   }
   expect(disk.get('/repo/notes.md')?.toString()).toBe('first\ntyped after undo\n')
-  expect(closeFile).toHaveBeenCalledTimes(1)
+  expect(useAppStore.getState().openFiles[0].id).toBe(tabId)
 })
 
 it('keeps a batch text delete undoable while its unrestorable delete protects older history', async () => {

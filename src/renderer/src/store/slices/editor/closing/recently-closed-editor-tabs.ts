@@ -1,3 +1,8 @@
+import {
+  isUnavailableClosedEditor,
+  openAfterMove,
+  takeClosedEditor
+} from './rewrite-recently-closed-editor-tabs'
 import { closedEditorFileSnapshot } from './closed-editor-file-snapshot'
 import { workspaceEditorFiles } from '../tabs/workspace-editor-files'
 import type { EditorGet, EditorSet } from '../types/editor-set-get'
@@ -36,44 +41,41 @@ export function createRecentlyClosedEditorTabs(
   return {
     reopenClosedEditorTab: (worktreeId) => {
       const stack = get().recentlyClosedEditorTabsByWorktree[worktreeId] ?? []
-      const next = stack[0]
+      const next = stack.find((file) => !isUnavailableClosedEditor(file))
       if (!next) {
         return false
       }
-      set((s) => ({
-        recentlyClosedEditorTabsByWorktree: {
-          ...s.recentlyClosedEditorTabsByWorktree,
-          [worktreeId]: (s.recentlyClosedEditorTabsByWorktree[worktreeId] ?? []).slice(1)
-        }
-      }))
-      const { position, reopenId, ...file } = next
-      const groups = get().groupsByWorktree[worktreeId] ?? []
-      // A collapsed split's indices describe a group that no longer exists; reopen where an untargeted open would.
-      const placement =
-        position?.groupId === undefined || groups.some((group) => group.id === position.groupId)
-          ? position
-          : undefined
-      const tabIdsBeforeReopen = new Set(
-        (get().unifiedTabsByWorktree[worktreeId] ?? []).map(({ id }) => id)
-      )
-      // Main opens a new tab at its old place in one command.
-      const restoredFileId = get().openFile(file, {
-        targetGroupId: placement?.groupId,
-        placementWorkspaceId: worktreeId,
-        reopenId,
-        ...(placement?.groupIndex !== undefined ? { groupIndex: placement.groupIndex } : {})
-      })
-      const restore = (id: string) =>
-        afterPendingEntityTabs(worktreeId, id, () => {
-          const drawnTab = (get().unifiedTabsByWorktree[worktreeId] ?? []).find(
-            (tab) => tab.entityId === id && !tabIdsBeforeReopen.has(tab.id)
-          )
-          const pos = reopenedEditorTabPosition(placement, position?.isPinned === true, drawnTab)
-          restoreRecentlyClosedTabPosition(get, worktreeId, id, pos)
+      openAfterMove(worktreeId, next, (entry) => {
+        set((s) => takeClosedEditor(s, worktreeId, entry))
+        const { position, reopenId, ...file } = entry
+        const groups = get().groupsByWorktree[worktreeId] ?? []
+        // A collapsed split's indices describe a group that no longer exists; reopen where an untargeted open would.
+        const placement =
+          position?.groupId === undefined || groups.some((group) => group.id === position.groupId)
+            ? position
+            : undefined
+        const tabIdsBeforeReopen = new Set(
+          (get().unifiedTabsByWorktree[worktreeId] ?? []).map(({ id }) => id)
+        )
+        // Main opens a new tab at its old place in one command.
+        const restoredFileId = get().openFile(file, {
+          targetGroupId: placement?.groupId,
+          placementWorkspaceId: worktreeId,
+          reopenId,
+          ...(placement?.groupIndex !== undefined ? { groupIndex: placement.groupIndex } : {})
         })
-      void (typeof restoredFileId === 'string'
-        ? restore(restoredFileId)
-        : restoredFileId.then((id) => id && restore(id)))
+        const restore = (id: string) =>
+          afterPendingEntityTabs(worktreeId, id, () => {
+            const drawnTab = (get().unifiedTabsByWorktree[worktreeId] ?? []).find(
+              (tab) => tab.entityId === id && !tabIdsBeforeReopen.has(tab.id)
+            )
+            const pos = reopenedEditorTabPosition(placement, position?.isPinned === true, drawnTab)
+            restoreRecentlyClosedTabPosition(get, worktreeId, id, pos)
+          })
+        void (typeof restoredFileId === 'string'
+          ? restore(restoredFileId)
+          : restoredFileId.then((id) => id && restore(id)))
+      })
       return true
     },
 
