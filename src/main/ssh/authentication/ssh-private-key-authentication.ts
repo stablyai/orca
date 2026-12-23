@@ -5,6 +5,7 @@ import { observeAgentSigning } from './ssh-agent-sign-observer'
 const passphraseKeyPaths = new WeakMap<ConnectConfig, string>()
 const deferredKeyboardInteractive = new WeakSet<ConnectConfig>()
 const offeredKeyboardInteractive = new WeakSet<ConnectConfig>()
+const passwordListedByHost = new WeakSet<ConnectConfig>()
 
 // Bounds an `AuthenticationMethods a,b,c` ladder so a host that keeps replying
 // "partial success" cannot keep the client prompting forever.
@@ -72,6 +73,9 @@ export function configurePrivateKeyAuthentication(
       }
     : undefined
   config.authHandler = (authsLeft, partialSuccess, next) => {
+    if (Array.isArray(authsLeft) && authsLeft.includes('password')) {
+      passwordListedByHost.add(config)
+    }
     if (authsLeft == null) {
       agentSigned = false
       queue = buildAuthQueue(config, keys, onAgentSign)
@@ -119,6 +123,11 @@ export function didDeferKeyboardInteractive(config: ConnectConfig): boolean {
 /** True once this config's handler sent keyboard-interactive to the host. */
 export function didOfferKeyboardInteractive(config: ConnectConfig): boolean {
   return offeredKeyboardInteractive.has(config)
+}
+
+/** True once the host dialled with this config listed password among the methods it accepts. */
+export function didHostListPassword(config: ConnectConfig): boolean {
+  return passwordListedByHost.has(config)
 }
 
 export function getPassphrasePrivateKeyPath(config: ConnectConfig): string | undefined {
