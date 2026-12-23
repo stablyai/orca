@@ -35767,6 +35767,10 @@
       "openInOrcaBrowserToSide": "Orca Tarayıcısında Yanda Aç",
       "openMarkdownPreviewToSide": "Markdown Önizlemesini Yanda Aç"
     },
+    "download": {
+      "linkRetained": "İndirilen dosya kaydedildi. Geçici bir bağlantı kalmış olabilir",
+      "linkRetainedDetail": "İndirilen dosyayı silseniz bile dosyaya bu bağlantı üzerinden erişmek mümkün olabilir.\n\n{{filePath}}"
+    },
     "fileMutationOwnership": {
       "sshOwnerChanged": "SSH bağlantısı doğrulanamadı. Ana makineye yeniden bağlanıp tekrar deneyin."
     }

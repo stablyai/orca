@@ -2,6 +2,7 @@ import { BrowserWindow, dialog, ipcMain } from 'electron'
 import type { IpcHandleRegistrar } from '../../lazy-ipc-handle-group'
 import { randomUUID } from 'node:crypto'
 import { open, writeFile } from 'node:fs/promises'
+import { translateMain } from '../../../i18n/main-i18n'
 import { SshHostNotServedError } from '../../../providers/ssh-host-not-served-error'
 import { sanitizeLocalDownloadFilename } from './local-download-filename'
 import { abortWhenRendererGone } from '../../renderer-requests/renderer-lifetime-abort'
@@ -21,6 +22,42 @@ function validateRequiredString(value: unknown, label: string): string {
     throw new Error(`${label} is required`)
   }
   return value
+}
+
+async function showRetainedLinkWarning(
+  sender: Electron.WebContents,
+  filePath: string
+): Promise<void> {
+  const options: Electron.MessageBoxOptions = {
+    type: 'warning',
+    message: translateMain(
+      'files.download.linkRetained',
+      'Download saved. A temporary link may remain'
+    ),
+    detail: translateMain(
+      'files.download.linkRetainedDetail',
+      'This link could keep the file accessible even after you delete the download.\n\n{{filePath}}',
+      { filePath }
+    )
+  }
+  const parent = sender.isDestroyed() ? null : BrowserWindow.fromWebContents(sender)
+  await (parent && !parent.isDestroyed()
+    ? dialog.showMessageBox(parent, options)
+    : dialog.showMessageBox(options))
+}
+
+async function saveDownload(
+  sender: Electron.WebContents,
+  tempPath: string,
+  destinationPath: string,
+  existed: boolean
+): Promise<void> {
+  const warning = await promoteDownloadedFile(tempPath, destinationPath, existed)
+  if (warning) {
+    void showRetainedLinkWarning(sender, warning.retainedLink).catch((error: unknown) => {
+      console.warn('[downloads] Could not display the temporary link warning', error)
+    })
+  }
 }
 
 export function registerFilesystemDownloadHandlers(
@@ -66,7 +103,7 @@ export function registerFilesystemDownloadHandlers(
       let promoted = false
       try {
         await writeFile(tempPath, decodeDownloadedFileContent(content, encoding))
-        await promoteDownloadedFile(tempPath, destinationPath, existed)
+        await saveDownload(event.sender, tempPath, destinationPath, existed)
         promoted = true
         return { canceled: false, destinationPath }
       } finally {
@@ -171,7 +208,7 @@ export function registerFilesystemDownloadHandlers(
   ipc.handle(
     'fs:finishDownloadedFile',
     async (
-      _event,
+      event,
       args: { transferId?: string }
     ): Promise<{ canceled: false; destinationPath: string }> => {
       const transferId = validateRequiredString(args?.transferId, 'transferId')
@@ -181,7 +218,8 @@ export function registerFilesystemDownloadHandlers(
       }
       let promoted = false
       try {
-        await promoteDownloadedFile(
+        await saveDownload(
+          event.sender,
           session.tempPath,
           session.destinationPath,
           session.destinationExisted

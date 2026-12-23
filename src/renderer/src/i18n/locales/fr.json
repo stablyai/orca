@@ -36424,6 +36424,10 @@
       "openInOrcaBrowserToSide": "Ouvrir dans le navigateur Orca sur le côté",
       "openMarkdownPreviewToSide": "Ouvrir l’aperçu Markdown sur le côté"
     },
+    "download": {
+      "linkRetained": "Téléchargement enregistré. Un lien temporaire peut subsister",
+      "linkRetainedDetail": "Ce lien pourrait donner accès au fichier même après la suppression du téléchargement.\n\n{{filePath}}"
+    },
     "fileMutationOwnership": {
       "sshOwnerChanged": "Impossible de vérifier la connexion SSH. Reconnectez l'hôte et réessayez."
     }

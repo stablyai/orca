@@ -1,7 +1,12 @@
 import { randomUUID } from 'node:crypto'
-import { link, open, rename, rm, stat, type FileHandle } from 'node:fs/promises'
-import { dirname, join } from 'node:path'
+import { link, lstat, open, rename, rm, stat, unlink, type FileHandle } from 'node:fs/promises'
+import { basename, dirname, join } from 'node:path'
+import {
+  withTimeout,
+  withTimeoutResult
+} from '../../../../shared/concurrency/promise-timeout-fallback'
 import { errnoCodeOrUnknown } from '../../../../shared/errors/errno-code'
+import { serializedParentDirectoryKey } from '../../../filesystem/destination-serialized-local-rename'
 import { isENOENT } from '../../../filesystem/local-file-io/filesystem-path-containment'
 
 export function decodeDownloadedFileContent(content: string, encoding: 'utf8' | 'base64'): Buffer {
@@ -13,11 +18,16 @@ export function createSiblingTransferPath(destinationPath: string, suffix: strin
   return join(dirname(destinationPath), `.${randomUUID()}.${suffix}`)
 }
 
-export async function cleanupLocalTransferPath(filePath: string | null): Promise<void> {
+export async function cleanupLocalTransferPath(filePath: string | null): Promise<boolean> {
   if (!filePath) {
-    return
+    return true
   }
-  await rm(filePath, { force: true }).catch(() => {})
+  try {
+    await rm(filePath, { force: true })
+    return true
+  } catch {
+    return false
+  }
 }
 
 export async function inspectDownloadDestination(
@@ -39,37 +49,158 @@ export async function inspectDownloadDestination(
 
 export async function assertDestinationStillUnclaimed(destinationPath: string): Promise<void> {
   try {
-    await stat(destinationPath)
+    await lstat(destinationPath)
   } catch (error) {
     if (isENOENT(error)) {
       return
     }
     throw error
   }
-  throw new Error('Destination file appeared before download completed')
+  throw destinationClaimed()
+}
+
+function destinationClaimed(): Error {
+  return new Error('Destination file appeared before download completed')
+}
+
+const DOWNLOAD_MAINTENANCE_TIMEOUT_MS = 5_000
+const REPLACE_DENIED = new Set(['EPERM', 'EACCES', 'EBUSY', 'EEXIST'])
+const pendingManualSaves = new Set<string>()
+
+async function manualSaveKey(tempPath: string, destinationPath: string): Promise<string> {
+  // Use the generated sibling to check case sensitivity without creating another file.
+  const stagedName = basename(tempPath)
+  const uppercase = stagedName.toUpperCase()
+  const alternate = uppercase === stagedName ? stagedName.toLowerCase() : uppercase
+  const [parent, caseSensitive] = await Promise.all([
+    serializedParentDirectoryKey(destinationPath).catch(() => dirname(destinationPath)),
+    alternate !== stagedName &&
+      lstat(join(dirname(tempPath), alternate)).then(() => false, isENOENT)
+  ])
+  const name = basename(destinationPath)
+  const comparable = process.platform === 'darwin' ? name.normalize('NFC') : name
+  return join(parent, caseSensitive ? comparable : comparable.toLowerCase())
 }
 
 export async function promoteDownloadedFile(
   tempPath: string,
   destinationPath: string,
   destinationExisted: boolean
-): Promise<void> {
-  if (!destinationExisted) {
-    await assertDestinationStillUnclaimed(destinationPath)
-    await rename(tempPath, destinationPath)
-    return
+): Promise<{ retainedLink: string } | undefined> {
+  const key = await manualSaveKey(tempPath, destinationPath)
+  if (pendingManualSaves.has(key)) {
+    throw new Error('Another download is saving to this destination')
+  }
+  pendingManualSaves.add(key)
+  let cleanup: ManualSaveCleanup
+  try {
+    cleanup = await finishManualSave(tempPath, destinationPath, destinationExisted)
+  } finally {
+    pendingManualSaves.delete(key)
   }
 
-  const backupPath = createSiblingTransferPath(destinationPath, 'backup')
-  let backupCreated = false
+  // Commit is final. Stalled cleanup must not delay a successful save indefinitely.
+  const [removed] = await Promise.all([
+    removeStagedLink(cleanup.stagedLink),
+    removeStagedLink(cleanup.backup)
+  ])
+  return !removed && cleanup.stagedLink ? { retainedLink: cleanup.stagedLink } : undefined
+}
+
+type ManualSaveCleanup = { stagedLink?: string; backup?: string }
+
+function removeStagedLink(path?: string): Promise<boolean> {
+  return path
+    ? withTimeout(removeStagedLinkWithRetry(path), DOWNLOAD_MAINTENANCE_TIMEOUT_MS, false)
+    : Promise.resolve(true)
+}
+
+async function removeStagedLinkWithRetry(tempPath: string): Promise<boolean> {
+  if (await cleanupLocalTransferPath(tempPath)) {
+    return true
+  }
   try {
-    await rename(destinationPath, backupPath)
-    backupCreated = true
-    await rename(tempPath, destinationPath)
-    await cleanupLocalTransferPath(backupPath)
+    await unlink(tempPath)
+    return true
   } catch (error) {
-    if (backupCreated) {
-      await rename(backupPath, destinationPath).catch(() => {})
+    return isENOENT(error) || cleanupLocalTransferPath(tempPath)
+  }
+}
+
+async function rejectDownloadDirectory(filePath: string): Promise<void> {
+  if ((await lstat(filePath)).isDirectory()) {
+    throw new Error('Cannot download to a directory')
+  }
+}
+
+async function checkWhileBackedUp(check: Promise<void>): Promise<void> {
+  if (!(await withTimeoutResult(check, DOWNLOAD_MAINTENANCE_TIMEOUT_MS)).ok) {
+    throw new Error('Could not verify the download destination before replacement')
+  }
+}
+
+async function claimDownloadPath(
+  source: string,
+  destinationPath: string,
+  replacing: boolean
+): Promise<ManualSaveCleanup> {
+  try {
+    await link(source, destinationPath)
+    return { stagedLink: source }
+  } catch (error) {
+    if (errnoCodeOrUnknown(error) === 'EEXIST') {
+      throw destinationClaimed()
+    }
+  }
+  // A sibling rename keeps the file whole on volumes that refuse hard links.
+  const check = assertDestinationStillUnclaimed(destinationPath)
+  await (replacing ? checkWhileBackedUp(check) : check)
+  await rename(source, destinationPath)
+  return {}
+}
+
+async function finishManualSave(
+  tempPath: string,
+  destinationPath: string,
+  destinationExisted: boolean
+): Promise<ManualSaveCleanup> {
+  if (!destinationExisted) {
+    return claimDownloadPath(tempPath, destinationPath, false)
+  }
+  await rejectDownloadDirectory(destinationPath)
+  try {
+    await rename(tempPath, destinationPath)
+    return {}
+  } catch (error) {
+    // Windows can allow moving an open or read-only file but refuse to replace it directly.
+    if (!REPLACE_DENIED.has(errnoCodeOrUnknown(error))) {
+      throw error
+    }
+  }
+  return replaceViaBackup(tempPath, destinationPath)
+}
+
+async function replaceViaBackup(
+  tempPath: string,
+  destinationPath: string
+): Promise<ManualSaveCleanup> {
+  const backup = createSiblingTransferPath(destinationPath, 'backup')
+  await rename(destinationPath, backup)
+  try {
+    // A folder may have taken the selected file's place. Bound reads while its name is absent.
+    await checkWhileBackedUp(rejectDownloadDirectory(backup))
+    return { ...(await claimDownloadPath(tempPath, destinationPath, true)), backup }
+  } catch (error) {
+    try {
+      const restored = await claimDownloadPath(backup, destinationPath, true)
+      if (!(await removeStagedLink(restored.stagedLink))) {
+        throw new Error('Could not remove the download backup')
+      }
+    } catch (restoreError) {
+      throw new Error(
+        `Could not fully restore ${destinationPath}. Check ${backup} for the previous version.`,
+        { cause: restoreError }
+      )
     }
     throw error
   }

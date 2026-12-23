@@ -35753,6 +35753,10 @@
       "openInOrcaBrowserToSide": "Orca ブラウザで横に開く",
       "openMarkdownPreviewToSide": "Markdown プレビューを横に開く"
     },
+    "download": {
+      "linkRetained": "ダウンロードを保存しました。一時リンクが残っている可能性があります",
+      "linkRetainedDetail": "ダウンロードしたファイルを削除しても、このリンクからファイルにアクセスできる場合があります。\n\n{{filePath}}"
+    },
     "fileMutationOwnership": {
       "sshOwnerChanged": "SSH 接続を確認できませんでした。ホストに再接続してから再試行してください。"
     }

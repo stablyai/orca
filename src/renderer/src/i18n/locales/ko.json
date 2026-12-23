@@ -35761,6 +35761,10 @@
       "openInOrcaBrowserToSide": "Orca 브라우저에서 나란히 열기",
       "openMarkdownPreviewToSide": "Markdown 미리보기 나란히 열기"
     },
+    "download": {
+      "linkRetained": "다운로드를 저장했습니다. 임시 링크가 남아 있을 수 있습니다",
+      "linkRetainedDetail": "다운로드한 파일을 삭제한 후에도 이 링크를 통해 파일에 접근할 수 있습니다.\n\n{{filePath}}"
+    },
     "fileMutationOwnership": {
       "sshOwnerChanged": "SSH 연결을 확인할 수 없습니다. 호스트에 다시 연결한 후 시도하세요."
     }

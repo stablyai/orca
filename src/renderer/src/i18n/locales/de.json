@@ -35764,6 +35764,10 @@
       "openInOrcaBrowserToSide": "Im Orca-Browser seitlich öffnen",
       "openMarkdownPreviewToSide": "Markdown-Vorschau seitlich öffnen"
     },
+    "download": {
+      "linkRetained": "Download gespeichert. Ein temporärer Link ist möglicherweise noch vorhanden",
+      "linkRetainedDetail": "Über diesen Link könnte die Datei auch nach dem Löschen des Downloads noch zugänglich sein.\n\n{{filePath}}"
+    },
     "fileMutationOwnership": {
       "sshOwnerChanged": "Die SSH-Verbindung konnte nicht überprüft werden. Verbinde den Host erneut und versuche es noch einmal."
     }

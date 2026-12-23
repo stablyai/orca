@@ -2028,6 +2028,8 @@
     "fileExplorer.trashFailed.description",
     "fileExplorer.trashFailed.titleRecycleBin",
     "fileExplorer.trashFailed.titleTrash",
+    "files.download.linkRetained",
+    "files.download.linkRetainedDetail",
     "gpuFallback.recoveredLaunch.detail",
     "gpuFallback.recoveredLaunch.keepSafeButton",
     "gpuFallback.recoveredLaunch.message",

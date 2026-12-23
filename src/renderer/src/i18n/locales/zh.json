@@ -35753,6 +35753,10 @@
       "openInOrcaBrowserToSide": "在侧边用 Orca 浏览器打开",
       "openMarkdownPreviewToSide": "在侧边打开 Markdown 预览"
     },
+    "download": {
+      "linkRetained": "下载已保存，可能仍有临时链接",
+      "linkRetainedDetail": "即使删除下载的文件，仍有可能通过此链接访问文件。\n\n{{filePath}}"
+    },
     "fileMutationOwnership": {
       "sshOwnerChanged": "无法验证 SSH 连接。请重新连接主机后重试。"
     }

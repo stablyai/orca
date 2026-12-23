@@ -37009,6 +37009,10 @@
       "openInOrcaBrowserToSide": "Открыть в браузере Orca сбоку",
       "openMarkdownPreviewToSide": "Открыть предпросмотр Markdown сбоку"
     },
+    "download": {
+      "linkRetained": "Файл сохранён. Возможно, осталась временная ссылка",
+      "linkRetainedDetail": "Файл может остаться доступным по этой ссылке даже после удаления загруженного файла.\n\n{{filePath}}"
+    },
     "fileMutationOwnership": {
       "sshOwnerChanged": "Не удалось проверить SSH-подключение. Переподключите хост и попробуйте снова."
     }

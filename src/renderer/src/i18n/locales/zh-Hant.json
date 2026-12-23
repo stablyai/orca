@@ -35898,6 +35898,10 @@
       "openInOrcaBrowserToSide": "在側邊以 Orca 瀏覽器開啟",
       "openMarkdownPreviewToSide": "在側邊開啟 Markdown 預覽"
     },
+    "download": {
+      "linkRetained": "下載已儲存，可能仍有暫存連結",
+      "linkRetainedDetail": "即使刪除下載的檔案，仍可能透過此連結存取檔案。\n\n{{filePath}}"
+    },
     "fileMutationOwnership": {
       "sshOwnerChanged": "無法驗證 SSH 連線。請重新連線至主機後再試一次。"
     }
