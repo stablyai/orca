@@ -25,8 +25,8 @@ export function SlackTryItPreview({
   const now = t('bots.slack.setup.preview.now', 'now')
   return (
     <section aria-labelledby={headingId} className="space-y-2">
-      <h3 id={headingId} className="text-xs font-medium">
-        {t('bots.slack.setup.tryIt', 'Try it in any channel or DM')}
+      <h3 id={headingId} className="text-xs font-medium wrap-anywhere">
+        {t('bots.slack.setup.tryIt', 'Mention @{{name}} in any channel or DM', { name: bot.name })}
       </h3>
       {/* A sample, not a real conversation: screen readers get what to do instead. */}
       <p className="sr-only">

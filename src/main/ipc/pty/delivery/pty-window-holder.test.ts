@@ -698,9 +698,10 @@ describe('PTY per-window holder, delivery, input, and view-state invariants (P3)
     ptyOwnership.set('pty-1', LOCAL_EXECUTION_HOST_ID)
     ptyIncarnationById.set('pty-1', 'inc-1')
 
+    const startup = Promise.withResolvers<void>()
     installPtyKillIpcHandler({
       ptyWindowHolders: session.ptyWindowHolders,
-      getLocalPtyProviderStartupPromise: () => undefined,
+      getLocalPtyProviderStartupPromise: () => startup.promise,
       shutdownProviderAndDetectExit: async (provider, id, opts) => {
         await provider.shutdown(id, opts)
         return true
@@ -709,8 +710,11 @@ describe('PTY per-window holder, delivery, input, and view-state invariants (P3)
       sendPtyExitToRenderer: session.sendPtyExitToRenderer
     })
 
-    // Move pty-1 to windowB: non-holder (main) and companion are refused on kill/killFenced/attachPane.
+    const replacing = ipc.invokeFrom(main.webContents, 'pty:kill', { id: 'pty-1', replaced: true })
     expect(movePtyToWindow('pty-1', windowB.asDelivery())).toBe(true)
+    startup.resolve()
+    await expect(replacing).rejects.toThrow('terminal_pane_owner_changed')
+    expect(ptyIncarnationById.get('pty-1')).toBe('inc-1')
 
     await ipc.invokeFrom(main.webContents, 'pty:kill', { id: 'pty-1' })
     await ipc.invokeFrom(companion.webContents, 'pty:kill', { id: 'pty-1' })

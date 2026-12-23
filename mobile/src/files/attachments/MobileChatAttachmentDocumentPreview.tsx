@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ScrollView, Text, View } from 'react-native'
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
-import { ChevronLeft, Copy, FileText } from 'lucide-react-native'
+import { Check, ChevronLeft, Copy, FileText } from 'lucide-react-native'
 import { NavBar } from '../../components/nav-bar/NavBar'
 import { NavBarButton } from '../../components/nav-bar/NavBarButton'
+import { withFrontMatterAsCode } from '../markdown/mobile-markdown-front-matter'
 import { MobileMarkdown } from '../../components/markdown/MobileMarkdown'
 import { MOBILE_MARKDOWN_DOCUMENT_SCALE } from '../../components/markdown/mobile-markdown-styles'
 import {
@@ -20,8 +21,7 @@ import { useForceReconnect } from '../../transport/connection/host-client-hooks'
 import { connectionRetryAction } from '../../transport/connection/connection-retry-action'
 import { useMobileTranslation, useMobileUiLocale } from '../../i18n/use-mobile-translation'
 import { useThemedStyles } from '../../theme/themed-styles'
-import { MOBILE_BRIDGE_MAX_FRAME_BYTES } from '../../../../src/shared/mobile-bridge/mobile-bridge-frame-bytes'
-import { useClipboardWriter } from '../../platform/clipboard/clipboard'
+import { useMobileCopyFeedback } from '../../platform/clipboard/use-mobile-copy-feedback'
 import { triggerError } from '../../platform/haptics/haptics'
 import { chatTextAttachmentName } from '../../../../src/shared/native-chat/attachments/native-chat-text-attachment-references'
 import { createAttachmentTextPreviewHook } from '../../../../src/shared/attachment-text/use-attachment-text-preview'
@@ -39,7 +39,10 @@ import { filePreviewStylesSheet } from '../preview/mobile-file-preview-styles'
 import { spacing } from '../../theme/mobile-theme'
 import type { MobileFilePreviewRouteParams } from '../preview/mobile-file-preview-route'
 import { AttachmentTextScrollView } from './AttachmentTextScrollView'
-import { formatAttachmentPreviewError } from './MobileChatAttachmentPreview'
+import {
+  exceedsAttachmentClipboardFrame,
+  formatAttachmentPreviewError
+} from './MobileChatAttachmentPreview'
 import { useRetryOnReadyResource } from '../preview/use-mobile-file-preview-load'
 import {
   TEXT_ATTACHMENT_HOST_UPDATE_ERROR,
@@ -108,7 +111,7 @@ export function MobileChatAttachmentDocumentPreview({
   const locale = useMobileUiLocale()
   const executionHost = useWorkspaceExecutionHost()
   const router = useWorkspaceRouteHandoff()
-  const clipboard = useClipboardWriter()
+  const { copyText, copiedText, copiedLabel, copyAnnouncement } = useMobileCopyFeedback()
   const { client, state: clientState } = useWorkspaceClient(params.hostId)
   const path = params.absolutePath ?? ''
   const name = chatTextAttachmentName(
@@ -181,14 +184,12 @@ export function MobileChatAttachmentDocumentPreview({
       ? previewSourceSwitchLabels({ ...state, kind }, false, t)
       : null
   const canCopy = state.status === 'ready' && !state.truncated && state.content.length > 0
-  const copy = useCallback(() => {
+  const copied = state.status === 'ready' && copiedText === state.content
+  const copy = () => {
     if (state.status !== 'ready' || state.truncated || state.content.length === 0) {
       return
     }
-    if (
-      new TextEncoder().encode(JSON.stringify({ value: state.content })).length + 4096 >
-      MOBILE_BRIDGE_MAX_FRAME_BYTES
-    ) {
+    if (exceedsAttachmentClipboardFrame(state.content)) {
       triggerError()
       showToast(
         t(
@@ -198,14 +199,11 @@ export function MobileChatAttachmentDocumentPreview({
       )
       return
     }
-    void clipboard.writeText(state.content).then(
-      () => showToast(t('common.copied', 'Copied')),
-      () => {
-        triggerError()
-        showToast(t('components.sourceCopyButton.couldNotCopy', "Couldn't copy"))
-      }
-    )
-  }, [clipboard, showToast, state, t])
+    void copyText(state.content, () => {
+      triggerError()
+      showToast(t('components.sourceCopyButton.couldNotCopy', "Couldn't copy"))
+    })
+  }
 
   let body: React.ReactNode
   if (state.status === 'loading') {
@@ -281,9 +279,9 @@ export function MobileChatAttachmentDocumentPreview({
           </Text>
         ) : null}
         <MobileMarkdown
-          content={state.content}
+          content={withFrontMatterAsCode(state.content)}
           textScale={MOBILE_MARKDOWN_DOCUMENT_SCALE}
-          onOpenFile={openFile}
+          onOpenFile={params.confined === '1' ? undefined : openFile}
         />
       </ScrollView>
     )
@@ -291,6 +289,7 @@ export function MobileChatAttachmentDocumentPreview({
 
   return (
     <View style={styles.container}>
+      {copyAnnouncement}
       <SafeAreaView edges={['top']} style={styles.header}>
         <NavBar
           leading={
@@ -310,8 +309,8 @@ export function MobileChatAttachmentDocumentPreview({
           trailing={
             canCopy ? (
               <NavBarButton
-                icon={Copy}
-                accessibilityLabel={t('common.copy', 'Copy')}
+                icon={copied ? Check : Copy}
+                accessibilityLabel={copied ? copiedLabel : t('common.copy', 'Copy')}
                 onPress={copy}
               />
             ) : null

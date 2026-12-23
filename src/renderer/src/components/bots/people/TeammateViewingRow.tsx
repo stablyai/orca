@@ -1,8 +1,8 @@
 // Whose workspace the main area shows while it is a teammate's, and the way back. One row across
 // the whole area above every tab strip, at the strip row's height; it is the window's drag region.
 import { useEffect } from 'react'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { CollapsedSidebarHeaderSpacer } from '@/app-shell/chrome/CollapsedSidebarHeaderSpacer'
-import { useAppStore } from '@/store'
 import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -31,8 +31,8 @@ export function TeammateViewingRow({
   const t = useTranslate()
   const home = homeOfPersonWorkspace(view)
   const name = useViewedTeammateName(view)
-  const sidebarOpen = useAppStore((state) => state.sidebarOpen)
-  const rightSidebarOpen = useAppStore((state) => state.rightSidebarOpen)
+  const sidebarOpen = useAppStoreKey('sidebarOpen')
+  const rightSidebarOpen = useAppStoreKey('rightSidebarOpen')
   useEffect(() => {
     if (!home) {
       return undefined
@@ -75,7 +75,10 @@ export function TeammateViewingRow({
         <TooltipContent>{t('bots.people.backTip', 'Back (Esc)')}</TooltipContent>
       </Tooltip>
       {rightSidebarOpen ? null : (
-        <div className="w-[calc(40px+var(--window-controls-width,0px))] shrink-0 [-webkit-app-region:no-drag]" />
+        <div
+          data-window-controls-inset=""
+          className="w-[calc(40px+var(--window-controls-width,0px))] shrink-0 [-webkit-app-region:no-drag]"
+        />
       )}
     </div>
   )
