@@ -377,7 +377,7 @@
     },
     "botWindow": {
       "offlineNotice": "Host ist offline. Aktionen sind erst nach Wiederverbindung verfügbar.",
-      "hostFullNotice": "Dieser Computer hat sein Verbindungslimit erreicht. Orca versucht es weiter.",
+      "hostFullNotice": "Der Computer von {{bot}} hat sein Verbindungslimit erreicht. Orca versucht es weiter.",
       "offlineBot": "Offline-Bot"
     },
     "tabWindow": {

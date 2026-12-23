@@ -28,7 +28,7 @@ vi.mock(
 vi.mock('../../ipc/runtime-environments/connections/runtime-environment-relay-link', () => ({
   clearRelayDialHolds: () => void (edge.full.heldMs = 0),
   clearRelayHostOfflineHolds: () => {},
-  clearSharedHostFull: () => void (edge.full = { full: false, heldMs: 0 }),
+  unlabelSharedHostFull: () => {},
   sharedHostFull: () => edge.full
 }))
 vi.mock('../../ipc/runtime-environments/status/runtime-environment-diagnostics-broadcast', () => ({
@@ -84,26 +84,4 @@ it('settles at once as unpaired when the opener refuses with no credential left'
   publish('closed')
   expect(await dialed).toBe('unpaired')
   expect(vi.getTimerCount()).toBe(0)
-})
-
-it('leaves a full host alone however often it is asked, until the user wants it', async () => {
-  const link = sharedBotHostLink({
-    environmentId: 'env-1',
-    hasCredential: () => true,
-    onLinkChanged: () => {}
-  })
-  edge.full = { full: true, heldMs: 20_000 }
-  // As the share list's read asks every 30 s while the link is down.
-  expect(await link.connect()).toBe('offline')
-  expect(await link.connect()).toBe('offline')
-  expect(edge.dials).toBe(0)
-  // Opening the agent, or sending to it, doesn't wait.
-  link.dialHeldNow()
-  expect(edge.dials).toBe(1)
-  publish('closed')
-  expect(link.hostFull()).toBe(true)
-  // Switched off since: away, and no longer at its limit.
-  link.noteHostOnline(false)
-  expect(link.hostFull()).toBe(false)
-  link.close()
 })

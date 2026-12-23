@@ -377,7 +377,7 @@
     },
     "botWindow": {
       "offlineNotice": "Sunucu çevrimdışı. Yeniden bağlanana kadar işlemler kullanılamaz.",
-      "hostFullNotice": "Bu bilgisayar bağlantı sınırına ulaştı. Orca denemeye devam edecek.",
+      "hostFullNotice": "{{bot}} botunun bilgisayarı bağlantı sınırına ulaştı. Orca denemeye devam edecek.",
       "offlineBot": "Çevrimdışı bot"
     },
     "tabWindow": {

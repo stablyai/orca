@@ -15,9 +15,12 @@ import { botHostDownText } from './BotRowActivityLine'
 import { BOT_SIDEBAR_ROW_CLASS_NAME } from './BotSidebarRow'
 
 export function BotWindowOfflineStrip({
-  down
+  down,
+  botName
 }: {
   down: Exclude<BotHostDown, null>
+  /** Unknown until its computer's bots are listed. */
+  botName: string | undefined
 }): React.JSX.Element {
   const t = useTranslate()
   return (
@@ -32,12 +35,13 @@ export function BotWindowOfflineStrip({
         <Unplug className="size-3.5 shrink-0" aria-hidden />
       )}
       <span className="min-w-0 flex-1 leading-4">
-        {down === 'connecting'
+        {down === 'connecting' || (down === 'full' && !botName)
           ? botHostDownText(t, down)
           : down === 'full'
             ? t(
                 'sidebar.botWindow.hostFullNotice',
-                'This computer has reached its connection limit. Orca will keep trying.'
+                '{{bot}}’s computer has reached its connection limit. Orca will keep trying.',
+                { bot: botName }
               )
             : t(
                 'sidebar.botWindow.offlineNotice',

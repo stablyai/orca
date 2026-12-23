@@ -27039,7 +27039,7 @@
     },
     "botWindow": {
       "offlineNotice": "主机已离线。重新连接前无法执行操作。",
-      "hostFullNotice": "这台电脑已达到连接上限。Orca 会继续尝试连接。",
+      "hostFullNotice": "{{bot}} 的电脑已达到连接上限。Orca 会继续尝试连接。",
       "offlineBot": "离线 bot"
     },
     "tabWindow": {

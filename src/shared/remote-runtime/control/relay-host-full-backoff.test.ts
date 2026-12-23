@@ -15,6 +15,12 @@ function dialMemory(random = 0.5) {
   return { clock, memory }
 }
 
+function refusedAs(...dialed: ('invite' | 'resume')[]) {
+  const { memory } = dialMemory()
+  dialed.forEach((kind) => memory.noteDialFailed(full(), kind))
+  return memory
+}
+
 /** The waits after each of `count` refusals in a row, each dialed as soon as the last wait ends. */
 function waits(random: number, count: number): number[] {
   const { clock, memory } = dialMemory(random)
@@ -44,20 +50,30 @@ describe('a host at its connection limit', () => {
     expect(relayRefusedForRoom(error)).toBe(false)
   })
 
-  it('is told from the refusal of a kept credential; a refused invite is only paced', () => {
+  it('reads as full, and says so, from the second refusal of a kept credential; the first already waits', () => {
     expect(relayRefusedForRoom(full())).toBe(true)
-    const kept = dialMemory().memory
-    kept.noteDialFailed(full(), 'resume')
-    expect([kept.hostFull.isFull(), kept.hostFull.remainingMs()]).toEqual([true, 5 * SECOND])
-    const invited = dialMemory().memory
-    invited.noteDialFailed(full(), 'invite')
-    expect([invited.hostFull.isFull(), invited.hostFull.remainingMs()]).toEqual([false, 5 * SECOND])
+    const { hostFull } = refusedAs('resume')
+    expect([hostFull.isFull(), hostFull.remainingMs()]).toEqual([false, 5 * SECOND])
+    expect(hostFull.error().message).toBe(
+      'Could not connect to that computer. Orca will try again.'
+    )
+    const twice = refusedAs('resume', 'resume').hostFull
+    expect(twice.isFull()).toBe(true)
+    expect(twice.error().message).toBe(
+      'That computer already has as many connections as it can take. Orca will try again.'
+    )
   })
 
-  it('is dialed after twice the last wait, up to a minute, a quarter either way', () => {
-    expect(waits(0.5, 6)).toEqual([5, 10, 20, 40, 60, 60])
-    expect(waits(0, 6)).toEqual([3.75, 7.5, 15, 30, 45, 45])
-    expect(waits(1, 6)).toEqual([6.25, 12.5, 25, 50, 75, 75])
+  it('never reads as full by a refused invite, which can mean another try is under way', () => {
+    const { hostFull } = refusedAs('invite', 'invite', 'invite')
+    expect([hostFull.isFull(), hostFull.remainingMs()]).toEqual([false, 20 * SECOND])
+    expect(refusedAs('invite', 'resume').hostFull.isFull()).toBe(false)
+  })
+
+  it('is dialed after twice the last wait, up to five minutes, a quarter either way', () => {
+    expect(waits(0.5, 8)).toEqual([5, 10, 20, 40, 80, 160, 300, 300])
+    expect(waits(0, 8)).toEqual([3.75, 7.5, 15, 30, 60, 120, 225, 225])
+    expect(waits(1, 8)).toEqual([6.25, 12.5, 25, 50, 100, 200, 375, 375])
   })
 
   it.each([
@@ -68,23 +84,38 @@ describe('a host at its connection limit', () => {
     ],
     ['can’t be reached', new Error('socket failed')]
   ])('no longer reads as full once a dial %s', (_name, error) => {
-    const { memory } = dialMemory()
-    memory.noteDialFailed(full())
+    const memory = refusedAs('resume', 'resume')
     expect(memory.hostFull.isFull()).toBe(true)
     memory.noteDialFailed(error)
     expect(memory.hostFull.isFull()).toBe(false)
     expect(memory.hostFull.remainingMs()).toBe(0)
   })
 
-  it('is dialed at once when the user asks, but not again right after that is refused', () => {
+  it('is dialed when the user asks, 2 s after the last refusal at the earliest, and waits longer next', () => {
     const { clock, memory } = dialMemory()
     memory.noteDialFailed(full())
-    clock.now = 2 * SECOND
+    clock.now = 3 * SECOND
     memory.hostFull.lift()
     expect(memory.hostFull.remainingMs()).toBe(0)
     memory.noteDialFailed(full())
+    clock.now += 500
     memory.hostFull.lift()
-    expect(memory.hostFull.remainingMs()).toBe(10 * SECOND)
-    expect(memory.hostFull.isFull()).toBe(true)
+    memory.hostFull.lift()
+    expect(memory.hostFull.remainingMs()).toBe(1.5 * SECOND)
+    clock.now += 1.5 * SECOND
+    memory.noteDialFailed(full())
+    expect(memory.hostFull.remainingMs()).toBe(20 * SECOND)
+  })
+
+  it('that Orca Cloud calls off no longer reads as full, and is dialed no sooner or more often', () => {
+    const { clock, memory } = dialMemory()
+    memory.noteDialFailed(full())
+    clock.now = 5 * SECOND
+    memory.noteDialFailed(full())
+    memory.hostFull.unlabel()
+    expect([memory.hostFull.isFull(), memory.hostFull.remainingMs()]).toEqual([false, 10 * SECOND])
+    clock.now = 15 * SECOND
+    memory.noteDialFailed(full())
+    expect(memory.hostFull.remainingMs()).toBe(20 * SECOND)
   })
 })

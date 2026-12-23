@@ -169,15 +169,14 @@ describe('a desktop paired over Relay only, when its cell stops answering', () =
       expect((await ask()).ok).toBe(true)
       host.cellState.hostFull = true
       host.cell.cut()
-      await vi.waitFor(() => expect(sharedHostFull('relay-link-test').full).toBe(true))
+      await vi.waitFor(() => expect(sharedHostFull('relay-link-test').heldMs).toBeGreaterThan(0))
       const dials = host.cellState.dialedAt.length
       for (let asked = 0; asked < 5; asked += 1) {
         // As each read of the share list does.
         clearRelayHostOfflineHolds('relay-link-test')
         host.link.reconnectNow()
         await expect(ask()).rejects.toMatchObject({
-          message:
-            'That computer already has as many connections as it can take. Orca will try again.'
+          message: 'Could not connect to that computer. Orca will try again.'
         })
       }
       expect(host.cellState.dialedAt).toHaveLength(dials)

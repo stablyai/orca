@@ -191,8 +191,9 @@ export function sharedHostFull(environmentId: string): { full: boolean; heldMs: 
   return { full: hostFull?.isFull() ?? false, heldMs: hostFull?.remainingMs() ?? 0 }
 }
 
-export function clearSharedHostFull(environmentId: string): void {
-  dialMemories.get(environmentId)?.hostFull.clear()
+/** It no longer reads as full; its wait and the growth of the next stay. */
+export function unlabelSharedHostFull(environmentId: string): void {
+  dialMemories.get(environmentId)?.hostFull.unlabel()
 }
 
 /** A host's control connection closed: it stops being the host's one link, and its dial memory goes. */

@@ -28322,7 +28322,7 @@
     },
     "botWindow": {
       "offlineNotice": "El host está sin conexión. Las acciones no estarán disponibles hasta que se vuelva a conectar.",
-      "hostFullNotice": "Este equipo ha alcanzado su límite de conexiones. Orca seguirá intentándolo.",
+      "hostFullNotice": "El equipo de {{bot}} ha alcanzado su límite de conexiones. Orca seguirá intentándolo.",
       "offlineBot": "Bot sin conexión"
     },
     "tabWindow": {

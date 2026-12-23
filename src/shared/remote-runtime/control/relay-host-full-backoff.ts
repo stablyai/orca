@@ -3,7 +3,7 @@ import { RelayOuterError } from '../relay/client/relay-e2ee-link'
 import { RemoteRuntimeClientError } from '../remote-runtime-client-error'
 
 const HOST_FULL_RETRY_MIN_MS = 5_000
-const HOST_FULL_RETRY_MAX_MS = 60_000
+const HOST_FULL_RETRY_MAX_MS = 300_000
 // One click or message asks a few times over: only the first is worth a dial.
 const JUST_REFUSED_MS = 2_000
 
@@ -23,12 +23,14 @@ export function relayRefusedForRoom(error: Error): boolean {
 
 /**
  * A full host is there, but has no room: redialing it soon only adds load. Each refusal in a row
- * doubles the wait, up to about a minute, jittered by a quarter either way so computers refused
- * together don't return together. Only another answer resets it.
+ * doubles the wait, up to about five minutes, jittered by a quarter either way so computers refused
+ * together don't return together. Only another answer resets it. It reads as full from the second in a
+ * row: Relay says the same, once, when it failed to record a connection.
  */
 export class RelayHostFullBackoff {
   private refusals = 0
   private full = false
+  private keptCredentialRefused = false
   private until = 0
   private refusedAt = Number.NEGATIVE_INFINITY
 
@@ -39,7 +41,8 @@ export class RelayHostFullBackoff {
 
   refused(dialed: 'invite' | 'resume'): void {
     this.refusals += 1
-    this.full = dialed === 'resume'
+    this.full = dialed === 'resume' && this.keptCredentialRefused
+    this.keptCredentialRefused = dialed === 'resume'
     const waitMs = Math.min(
       HOST_FULL_RETRY_MIN_MS * 2 ** (this.refusals - 1),
       HOST_FULL_RETRY_MAX_MS
@@ -51,15 +54,20 @@ export class RelayHostFullBackoff {
   /** Admitted, away, or unreachable: whatever it is now, it isn't known to be full. */
   clear(): void {
     this.refusals = 0
-    this.full = false
+    this.unlabel()
     this.until = 0
   }
 
-  /** The user asked for it, or the network came back: one dial now, and the next wait still grows. */
+  /** Orca Cloud says it is off: no longer known to be full, yet no reason to dial it sooner. */
+  unlabel(): void {
+    this.full = false
+    this.keptCredentialRefused = false
+  }
+
+  /** The user asked for it, or the network came back: one dial, now or once 2 s have passed since the
+   *  refusal. The next wait still grows. */
   lift(): void {
-    if (this.now() - this.refusedAt >= JUST_REFUSED_MS) {
-      this.until = 0
-    }
+    this.until = Math.min(this.until, this.refusedAt + JUST_REFUSED_MS)
   }
 
   remainingMs(): number {
@@ -69,12 +77,14 @@ export class RelayHostFullBackoff {
   isFull(): boolean {
     return this.full
   }
-}
-
-export function relayHostFullError(): RemoteRuntimeClientError {
-  return new RemoteRuntimeClientError(
-    'remote_runtime_unavailable',
-    'That computer already has as many connections as it can take. Orca will try again.',
-    { closeCode: MOBILE_RELAY_CLOSE_CODE.LIMIT_EXCEEDED }
-  )
+  /** What a dial refused, or not made for the wait, answers. */
+  error(): RemoteRuntimeClientError {
+    return new RemoteRuntimeClientError(
+      'remote_runtime_unavailable',
+      this.full
+        ? 'That computer already has as many connections as it can take. Orca will try again.'
+        : 'Could not connect to that computer. Orca will try again.',
+      { closeCode: MOBILE_RELAY_CLOSE_CODE.LIMIT_EXCEEDED }
+    )
+  }
 }

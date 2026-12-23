@@ -17,8 +17,8 @@ import { onRuntimeEnvironmentDiagnostics } from '../../ipc/runtime-environments/
 import {
   clearRelayDialHolds,
   clearRelayHostOfflineHolds,
-  clearSharedHostFull,
-  sharedHostFull
+  sharedHostFull,
+  unlabelSharedHostFull
 } from '../../ipc/runtime-environments/connections/runtime-environment-relay-link'
 
 type Settled = Exclude<SharedHostLink, 'connecting'>
@@ -33,9 +33,9 @@ export type SharedBotHostLink = {
   hostFull: () => boolean
   /** Opens the host's connection unless it is live; resolves once that dial settles. */
   connect: () => Promise<Settled>
-  /** The user wants it now: the wait after Relay's refusal ends, and it is dialed at once. */
+  /** The user wants it now: a wait after Relay's refusal ends, 2 s after that refusal at the earliest. */
   dialHeldNow: () => void
-  /** Orca Cloud's word on the host: off, it is no longer at its limit. */
+  /** Orca Cloud's word on the host: off, it no longer reads as at its limit. */
   noteHostOnline: (online: boolean) => void
   /** The dial in flight, or how the link stands now. */
   settled: () => Promise<Settled>
@@ -122,7 +122,7 @@ export function sharedBotHostLink(deps: {
       return
     }
     const { state } = event.diagnostics
-    const full = state !== 'ready' && sharedHostFull(environmentId).full
+    const full = state !== 'ready' && deps.hasCredential() && sharedHostFull(environmentId).full
     const fullChanged = full !== hostFull
     hostFull = full
     const before = link
@@ -181,7 +181,7 @@ export function sharedBotHostLink(deps: {
       return joined
     }
     // Asked every list read while the link is down: a full host is dialed again on its own wait.
-    if (sharedHostFull(environmentId).heldMs > 0) {
+    if (deps.hasCredential() && sharedHostFull(environmentId).heldMs > 0) {
       return Promise.resolve('offline')
     }
     const settledDial = awaitDial()
@@ -200,19 +200,24 @@ export function sharedBotHostLink(deps: {
   }
   return {
     current: () => link,
-    hostFull: () => hostFull,
+    hostFull: () => hostFull && deps.hasCredential(),
     connect,
     dialHeldNow: () => {
       if (sharedHostFull(environmentId).heldMs > 0) {
         clearRelayDialHolds(environmentId)
-        void connect()
+        if (sharedHostFull(environmentId).heldMs > 0) {
+          // Refused just now: this only sets its next dial for the shorter wait.
+          reconnectRemoteRuntimeSharedControlConnection(environmentId)
+        } else {
+          void connect()
+        }
       }
     },
     noteHostOnline: (online) => {
       if (online) {
         return
       }
-      clearSharedHostFull(environmentId)
+      unlabelSharedHostFull(environmentId)
       if (hostFull) {
         hostFull = false
         deps.onHostFullChanged?.()

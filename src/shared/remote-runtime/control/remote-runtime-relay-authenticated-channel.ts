@@ -23,7 +23,7 @@ import type {
   AuthenticatedRuntimeChannelEvents,
   AuthenticatedRuntimeChannelOpener
 } from './remote-runtime-authenticated-channel'
-import { relayHostFullError, relayRefusedForRoom } from './relay-host-full-backoff'
+import { relayRefusedForRoom } from './relay-host-full-backoff'
 import { createRelayCredentialCalls } from './remote-runtime-relay-credential-calls'
 import { pairedRuntimeConnectionToken } from '../pairing/paired-runtime-connection'
 
@@ -52,13 +52,14 @@ export function relayRuntimeChannelOpener(
   }
 ): AuthenticatedRuntimeChannelOpener {
   return (events) => {
-    if ((config.memory?.hostFull.remainingMs() ?? 0) > 0) {
-      return { ok: false, error: relayHostFullError() }
-    }
     const entry = config.store.entry()
     const dial = entry ? credentialToDial(entry, Date.now()) : null
     if (!entry || !dial) {
       return { ok: false, error: relayCredentialUnavailableError() }
+    }
+    const hostFull = config.memory?.hostFull
+    if (hostFull && hostFull.remainingMs() > 0) {
+      return { ok: false, error: hostFull.error() }
     }
     return {
       ok: true,
@@ -149,10 +150,7 @@ function openRelayRuntimeChannel(
       }
     }
     const { clientError, close } = classifyRelayChannelError(error)
-    end(
-      relayRefusedForRoom(error) && dialedKind === 'resume' ? relayHostFullError() : clientError,
-      close
-    )
+    end(relayRefusedForRoom(error) ? memory.hostFull.error() : clientError, close)
   }
   const openLink = (relay: { cellUrl: string; relayHostId: string }) =>
     new RelayE2eeLink({
