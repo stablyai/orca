@@ -8,6 +8,7 @@ import {
   type BotImportCandidate,
   type BotImportSource
 } from '../../shared/bots/bot-import'
+import { readEnvironmentVariable } from '../../shared/shell/launch/environment-overlay'
 import { resolveDefaultHermesHomeAsync } from '../hermes/hermes-default-home'
 
 export type BotImportSourcesEnv = {
@@ -107,7 +108,7 @@ async function isHermesProfile(folder: string): Promise<boolean> {
 
 async function hermes(input: BotImportSourcesEnv): Promise<BotImportSource | null> {
   // A HERMES_HOME that names a profile points two levels below the Hermes folder.
-  const explicit = input.env.HERMES_HOME?.trim()
+  const explicit = readEnvironmentVariable(input.env, 'HERMES_HOME', input.platform)?.trim()
   const root = explicit
     ? explicit.replace(/[\\/]profiles[\\/][^\\/]+[\\/]?$/, '')
     : await resolveDefaultHermesHomeAsync({

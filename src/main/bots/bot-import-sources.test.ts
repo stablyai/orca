@@ -70,7 +70,7 @@ describe('Hermes Windows default home', () => {
     expect(sources[0]?.bots[0]?.absolutePath).toBe(hermesHome)
   })
 
-  it('treats whitespace-only HERMES_HOME as unset', async () => {
+  it('treats a whitespace-only HERMES_HOME as unset, whatever the case of the names', async () => {
     home = mkdtempSync(join(tmpdir(), 'bot-import-'))
     const localAppData = join(home, 'AppData', 'Local')
     const hermesHome = join(localAppData, 'hermes')
@@ -78,7 +78,7 @@ describe('Hermes Windows default home', () => {
     writeFileSync(join(hermesHome, 'SOUL.md'), '# soul\n')
 
     const sources = await findBotImportSources(
-      { home, platform: 'win32', env: { LOCALAPPDATA: localAppData, HERMES_HOME: '   ' } },
+      { home, platform: 'win32', env: { LocalAppData: localAppData, Hermes_Home: '   ' } },
       []
     )
 
