@@ -57,6 +57,17 @@ export const KEYBINDING_DEFINITION_CORE_4: readonly KeybindingDefinition[] = [
     defaultBindings: platformBindings(['Mod+F'])
   },
   {
+    id: 'chat.togglePlanMode',
+    title: 'Toggle plan mode',
+    group: 'Chat',
+    scope: 'chat',
+    searchKeywords: ['shortcut', 'chat', 'plan', 'build', 'mode', 'toggle'],
+    // Why: Shift+Tab as in the Claude Code and Codex CLIs; the composer keeps it for list outdent and open pickers.
+    defaultBindings: platformBindings(['Shift+Tab']),
+    allowShiftOnlyKeybindings: true,
+    rejectDoubleTapKeybindings: true
+  },
+  {
     id: 'terminal.toggleNativeChat',
     title: 'Switch between Chat UI and terminal',
     group: 'Chat',
