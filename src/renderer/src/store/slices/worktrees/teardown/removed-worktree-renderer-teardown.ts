@@ -8,6 +8,7 @@ import {
   cleanupEphemeralVmRuntimesForDeleted,
   type PairedWorkspaceVmCleanup
 } from '@/runtime/ephemeral-vm/ephemeral-vm-runtime-cleanup'
+import { clearClosedTabFontSizeOverrides } from '@/components/terminal-pane/appearance/terminal-font-size-overrides'
 import { forgetAgentStartupDeliveriesForTabs } from '@/lib/agent-session/launch/startup/agent-startup-delivery-guards'
 import { forgetForegroundTerminalTabs } from '@/components/terminal-pane/parking/retention/foreground-terminal-tabs'
 import { forgetNativeChatCliForkOriginsForWorktree } from '@/lib/agent-session/resume/cli-fork/native-chat-cli-fork-origins'
@@ -104,6 +105,7 @@ export async function tearDownRemovedWorktreeRendererState(args: {
   // Why: this path deletes tabsByWorktree wholesale (not via closeTab), so purge the module-level tab maps here too.
   detachedHeadAutoDerivedDisplayNames.delete(worktreeId)
   forgetForegroundTerminalTabs(tabIds)
+  clearClosedTabFontSizeOverrides(get().terminalLayoutsByTabId, tabIds)
   forgetAgentStartupDeliveriesForTabs(tabIds)
   forgetNativeChatCliForkOriginsForWorktree(worktreeId)
 

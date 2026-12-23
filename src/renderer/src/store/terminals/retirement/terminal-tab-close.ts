@@ -9,6 +9,7 @@ import { pushClosedTerminalTabSnapshot } from '../tabs/recently-closed-terminal-
 import { pushRecentlyClosedTabKind } from '../../slices/tabs/recently-closed-tabs'
 // Use store-free registry to avoid reentering slice creation through terminal-parked-tab-watchers.
 import { retireParkedTerminalTab } from '@/components/terminal-pane/parking/output-watchers/terminal-parked-watcher-registry'
+import { clearClosedTabFontSizeOverrides } from '@/components/terminal-pane/appearance/terminal-font-size-overrides'
 import { buildTerminalTabRetirementPlan } from './terminal-tab-retirement'
 import type { TerminalSlice, TerminalStoreGet, TerminalStoreSet } from '../terminal-state'
 import { startTerminalTabProviderRetirement } from './terminal-tab-close-providers'
@@ -54,6 +55,10 @@ export function createTerminalTabCloseActions(
       let closingWorktreeId: string | null = null
       // Why: a parked tab has no mounted TerminalPane cleanup, so revoke its observer/candidate state before provider exit races.
       retireParkedTerminalTab(tabId)
+      // A pane move closes a tab whose pane lives on, and keeps its process.
+      if (opts?.localPtyTeardownOwnedExternally !== true) {
+        clearClosedTabFontSizeOverrides(get().terminalLayoutsByTabId, new Set([tabId]))
+      }
       if (retiresSession) {
         startTerminalTabProviderRetirement({
           localPtyTeardownOwnedExternally: opts?.localPtyTeardownOwnedExternally === true,
