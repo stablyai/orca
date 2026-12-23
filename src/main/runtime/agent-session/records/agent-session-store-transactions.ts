@@ -289,6 +289,8 @@ export class AgentSessionStoreTransactions {
       const heldBefore =
         this.published.records.size > 0 || this.published.unreadableRecords.size > 0
       const changes = agentSessionStoreCacheChanges(published, draft, writes)
+      // Before adoption, so a commit whose listeners never ran still counts.
+      this.recordsChanged.count(writes)
       if (changes.senderIdentity) {
         this.senderIdentityRevision++
       }

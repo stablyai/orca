@@ -196,13 +196,14 @@ export function botChatTreeRecordShowsNew(
   return false
 }
 
-/** O(the bot's chats): a home record whose row is no longer the one the index read, unheard. */
+/** A home record whose row is no longer the one the index read, unheard.
+ *  O(the bot's chats) only once a commit was missed, or from a reader that can't count commits. */
 export function botChatTreeStampsMissed(
   entry: BotChatTreeEntry,
   reader: AgentSessionRecordReader,
-  home: Pick<BotHomeRecords, 'stampOf' | 'stamps'>
+  home: Pick<BotHomeRecords, 'stampOf' | 'stamps' | 'heardEveryCommit'>
 ): boolean {
-  if (!home.stamps(reader)) {
+  if (!home.stamps(reader) || home.heardEveryCommit(reader)) {
     return false
   }
   for (const [sessionId, stamp] of entry.stamps) {

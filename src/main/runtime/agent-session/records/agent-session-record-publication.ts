@@ -29,6 +29,9 @@ export abstract class AgentSessionRecordPublication {
     }
   }
 
+  /** Moves by one with each commit `onRecordsChanged` gives record ids for. */
+  recordsRevision = (): number => this.transactions.recordsChanged.revision
+
   /** How many conversations `listConversations` lists, without listing them. */
   conversationCount = (): number =>
     this.transactions.state.records.size +

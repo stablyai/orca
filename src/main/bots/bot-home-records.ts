@@ -1,6 +1,6 @@
 // Every chat record's workspace on the host, kept from the record store's own commits, so a bot's chats
 // are found by its home without scanning every record. The one seam between bots and the record store's
-// commit hooks (onRecordsChanged, conversationCount, recordStamp, lineageRevision): a store rewrite
+// commit hooks (onRecordsChanged, recordsRevision, conversationCount, recordStamp, lineageRevision): a store rewrite
 // re-wires this file only.
 import type { AgentSessionConversationView } from '../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 import type { AgentSessionRecordReader } from '../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
@@ -18,6 +18,8 @@ type Followed = {
   identity: unknown
   stop: () => void
   lineage: object | undefined
+  /** The store's record revision up to which every commit was applied here. */
+  revision: number | undefined
 }
 
 export class BotHomeRecords {
@@ -68,7 +70,8 @@ export class BotHomeRecords {
       reader,
       identity: reader.onRecordsChanged,
       stop,
-      lineage: reader.lineageRevision?.()
+      lineage: reader.lineageRevision?.(),
+      revision: reader.recordsRevision?.()
     }
   }
 
@@ -86,6 +89,13 @@ export class BotHomeRecords {
   /** Whether the reader can say row identities at all. */
   stamps(reader: AgentSessionRecordReader): boolean {
     return reader.recordStamp !== undefined
+  }
+
+  /** O(1): every record commit was applied here, so no row can have changed unseen. Once one is
+   *  missed this stays false until the next seed. */
+  heardEveryCommit(reader: AgentSessionRecordReader): boolean {
+    const revision = reader.recordsRevision?.()
+    return revision !== undefined && revision === this.followed?.revision
   }
 
   idsIn(workspaceId: string): ReadonlySet<string> {
@@ -163,5 +173,12 @@ export class BotHomeRecords {
       return { sessionId, before, after }
     })
     this.onChanged(changes, tabsChanged, lineageChanged)
+    // By one, never to the store's own count, which would hide a commit missed before this one.
+    if (ids.length > 0 && followed.revision !== undefined) {
+      followed.revision = Math.min(
+        followed.revision + 1,
+        followed.reader.recordsRevision?.() ?? followed.revision
+      )
+    }
   }
 }

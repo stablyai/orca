@@ -38,6 +38,8 @@ export type AgentSessionRecordReader = {
   onRecordsChanged?: (
     listener: (sessionIds: readonly string[], tabsChanged: boolean) => void
   ) => () => void
+  /** Moves by one with each commit `onRecordsChanged` gives record ids for. */
+  recordsRevision?: () => number
   /** How many records `listRecords` lists, without listing them. */
   conversationCount?: () => number
   /** The record's row as stored; a new row each time a commit writes it. */
@@ -70,6 +72,7 @@ export function conversationRecordReader(store: {
   isSessionTabRetired?: AgentSessionRecordReader['isSessionTabRetired']
   lineageRevision?: AgentSessionRecordReader['lineageRevision']
   onRecordsChanged?: AgentSessionRecordReader['onRecordsChanged']
+  recordsRevision?: AgentSessionRecordReader['recordsRevision']
   conversationCount?: AgentSessionRecordReader['conversationCount']
   recordStamp?: AgentSessionRecordReader['recordStamp']
   providerAliasOwner?: AgentSessionRecordReader['providerAliasOwner']
@@ -96,6 +99,7 @@ export function conversationRecordReader(store: {
     isSessionTabRetired: store.isSessionTabRetired,
     lineageRevision: store.lineageRevision,
     ...(store.onRecordsChanged ? { onRecordsChanged: store.onRecordsChanged } : {}),
+    ...(store.recordsRevision ? { recordsRevision: store.recordsRevision } : {}),
     ...(store.conversationCount ? { conversationCount: store.conversationCount } : {}),
     ...(store.recordStamp ? { recordStamp: store.recordStamp } : {}),
     ...(store.providerAliasOwner ? { providerAliasOwner: store.providerAliasOwner } : {})

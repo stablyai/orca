@@ -150,7 +150,7 @@ export class BotChatTreeIndex {
     return { db: this.deps.db(), backgroundRuns: this.deps.backgroundRuns }
   }
 
-  /** O(the bot's chats): no commit went unheard by the store's own counts, and each home record is the
+  /** No commit went unheard by the store's own counts, and each home record is the
    *  row the index last read. Returns what it missed, if anything. */
   private cheapCheck(entry: BotChatTreeEntry, reader: AgentSessionRecordReader): string | null {
     const missed = this.records.missed(reader)
