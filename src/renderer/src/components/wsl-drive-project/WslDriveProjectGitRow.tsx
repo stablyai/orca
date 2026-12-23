@@ -11,6 +11,7 @@ import type { ProjectUpdateArgs } from '../../../../shared/project/project-types
 import type { WslDriveProjectPreview } from '../../../../shared/wsl-move/wsl-drive-project-types'
 import { SettingsRow } from '../settings/form-controls/SettingsFormControls'
 import { WslDriveProjectBlockers } from './WslDriveProjectBlockers'
+import { WslDriveConvertedWorktreeLinks } from './WslDriveConvertedWorktreeLinks'
 import {
   reportWslWorktreeRepair,
   reportWslWorktreeRepairThrew
@@ -66,15 +67,18 @@ export function WslDriveProjectGitRow({
   }
   if (resolution.runtime.git === 'windows-host') {
     return (
-      <SettingsRow
-        label={t('wslDriveProject.label', 'Git')}
-        description={t(
-          'wslDriveProject.converted',
-          'Orca runs Git on Windows for this project. Terminals and agents still run in {{distro}}.',
-          { distro: resolution.runtime.distro }
-        )}
-        control={null}
-      />
+      <div className="space-y-2">
+        <SettingsRow
+          label={t('wslDriveProject.label', 'Git')}
+          description={t(
+            'wslDriveProject.converted',
+            'Orca runs Git on Windows for this project. Terminals and agents still run in {{distro}}.',
+            { distro: resolution.runtime.distro }
+          )}
+          control={null}
+        />
+        <WslDriveConvertedWorktreeLinks projectId={projectId} />
+      </div>
     )
   }
   // The converted state above always shows, since its preference still applies; the offer does not.
