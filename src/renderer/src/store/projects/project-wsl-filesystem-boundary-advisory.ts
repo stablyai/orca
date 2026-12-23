@@ -13,6 +13,7 @@ import {
 import { wslMappedDrivePathToShare } from '../../../../shared/wsl-move/wsl-mapped-drive-share-path'
 import { resolveProjectExecutionRuntime } from '../../../../shared/execution-host/project-execution-runtime'
 import { translate } from '@/i18n/i18n'
+import { joinSentences } from '../../../../shared/text/sentence-joining'
 
 type BoundaryAdvisorySettings = Pick<GlobalSettings, 'localWindowsRuntimeDefault'>
 
@@ -99,11 +100,14 @@ function warnMappedDriveBoundary(
       id: `wsl-mapped-drive-boundary:${repo.id}`,
       description: move
         ? description
-        : `${description} ${translate(
-            'auto.store.slices.repos.wslMappedDriveBoundaryNoHost',
-            'Add it from \\\\wsl.localhost\\{{distro}} instead to run Git on its own path.',
-            { distro: mapped.distro }
-          )}`,
+        : joinSentences([
+            description,
+            translate(
+              'auto.store.slices.repos.wslMappedDriveBoundaryNoHost',
+              'Add it from \\\\wsl.localhost\\{{distro}} instead to run Git on its own path.',
+              { distro: mapped.distro }
+            )
+          ]),
       ...(move
         ? {
             duration: Number.POSITIVE_INFINITY,

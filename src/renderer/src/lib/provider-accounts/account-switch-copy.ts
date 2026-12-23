@@ -3,6 +3,7 @@
 
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
+import { joinSentences } from '../../../../shared/text/sentence-joining'
 
 export type AccountSwitchAgent = 'claude' | 'antigravity'
 
@@ -151,7 +152,7 @@ export function antigravityAccountSwitchCopy(t: Translate = translate): AccountS
             "{{count}} of them starts a new conversation, because Orca doesn't know which one it was in."
         }
       )
-      return `${running} ${freshNote}`
+      return joinSentences([running, freshNote])
     },
     reviewBody: (count, next) =>
       t(

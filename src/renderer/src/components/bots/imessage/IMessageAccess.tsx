@@ -13,6 +13,7 @@ import {
 import { useTranslate } from '@/i18n/use-translate'
 import type { IMessageAccess } from '../../../../../shared/connector-imessage-contract'
 import { SignedInAs } from '../connector-connect-parts'
+import { sentenceSeparatorAfter } from '../../../../../shared/text/sentence-joining'
 
 export function Access({
   access,
@@ -36,6 +37,10 @@ export function Access({
   const t = useTranslate()
   const [opened, setOpened] = useState(false)
   const settings = t('bots.imessage.settings', 'Open Settings')
+  const restartHint = t(
+    'bots.imessage.restartHint',
+    'If you already allowed Orca, restart it to apply the change.'
+  )
   const granted = access.automation === 'allowed'
   const denied = access.automation === 'denied'
   const needsAutomation = !granted && access.automation !== 'closed'
@@ -94,10 +99,8 @@ export function Access({
       )}
       {opened && !access.readable && (
         <p className="text-xs text-muted-foreground">
-          {t(
-            'bots.imessage.restartHint',
-            'If you already allowed Orca, restart it to apply the change.'
-          )}{' '}
+          {restartHint}
+          {sentenceSeparatorAfter(restartHint)}
           <Button variant="link" size="inlineText" onClick={() => void window.api.app.relaunch()}>
             {t('bots.imessage.restart', 'Restart Orca')}
           </Button>

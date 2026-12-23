@@ -13,6 +13,7 @@ import { listBrowserCookieImportSourceSites } from '@/lib/browser/cookies/browse
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import type { BrowserCookieSourceSite } from '../../../../../shared/browser/cookies/browser-cookie-source-sites'
 import { MAX_COOKIE_IMPORT_SITES } from '../../../../../shared/browser/cookies/cookie-import-sites'
+import { joinSentences } from '../../../../../shared/text/sentence-joining'
 
 type SiteList =
   | { status: 'loading' }
@@ -239,15 +240,17 @@ export function BrowserCookieImportSitePicker({
           </div>
           <div className="space-y-0.5 text-2xs text-muted-foreground">
             <p role="status">
-              {atCap
-                ? `${t('browser.import.sites.cap', 'You can choose up to {{max}} sites.', {
-                    max: MAX_COOKIE_IMPORT_SITES
-                  })} `
-                : null}
-              {t('browser.import.sites.count', '{{count}} sites chosen.', {
-                count: chosen.size,
-                defaultValue_one: '{{count}} site chosen.'
-              })}
+              {joinSentences([
+                atCap
+                  ? t('browser.import.sites.cap', 'You can choose up to {{max}} sites.', {
+                      max: MAX_COOKIE_IMPORT_SITES
+                    })
+                  : '',
+                t('browser.import.sites.count', '{{count}} sites chosen.', {
+                  count: chosen.size,
+                  defaultValue_one: '{{count}} site chosen.'
+                })
+              ])}
             </p>
             <p>
               {t(

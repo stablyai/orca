@@ -1,6 +1,8 @@
+import { getPaletteFilterSelectionCount } from '@/components/cmd-j/palette-filter'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import type { WorktreeJumpPaletteController } from '../use-worktree-jump-palette-controller'
+import { joinSentences } from '../../../../../shared/text/sentence-joining'
 
 export function getWorktreeJumpPaletteResultCount(
   controller: WorktreeJumpPaletteController
@@ -62,4 +64,46 @@ export function getWorktreeJumpPaletteEmptyState(
       'Create a worktree or open a tab in Orca to get started.'
     )
   }
+}
+
+/** The sr-only announcement once results are ready. */
+export function getWorktreeJumpPaletteLiveStatus(
+  controller: WorktreeJumpPaletteController,
+  resultCount: number,
+  awaitingTaskResults: boolean,
+  t: Translate = translate
+): string {
+  const { scoped } = controller.botScope
+  return joinSentences([
+    scoped
+      ? t('bots.palette.scopedStatus', 'Showing only bots. {{count}} results found.', {
+          count: controller.selectableItems.filter((item) => item.type === 'extra').length,
+          defaultValue_one: 'Showing only bots. {{count}} result found.'
+        })
+      : '',
+    !scoped && controller.filterActive
+      ? t('worktreeJumpPalette.filter.ariaActiveCount', 'Filter: {{count}} active.', {
+          count: getPaletteFilterSelectionCount(controller.filter),
+          defaultValue_one: 'Filter: {{count}} active.'
+        })
+      : '',
+    // The task status row announces the search while results may still come.
+    scoped || awaitingTaskResults
+      ? ''
+      : controller.deferredQuery.trim()
+        ? t('auto.components.WorktreeJumpPalette.resultsFound', '{{count}} results found.', {
+            count: resultCount,
+            defaultValue_one: '{{count}} result found.'
+          })
+        : t('auto.components.WorktreeJumpPalette.itemsAvailable', '{{count}} items available.', {
+            count: resultCount,
+            defaultValue_one: '{{count}} item available.'
+          }),
+    controller.showCreateAction
+      ? t(
+          'auto.components.WorktreeJumpPalette.createActionAvailable',
+          'Create worktree action available.'
+        )
+      : ''
+  ])
 }

@@ -1,5 +1,6 @@
 import type { BrowserCookieImportResult } from '../../../shared/browser/workspaces/browser-workspace-types'
 import { translateMain } from '../../i18n/main-i18n'
+import { joinSentences } from '../../../shared/text/sentence-joining'
 
 export function formatCookieWarning(
   result: Extract<BrowserCookieImportResult, { ok: true }>
@@ -69,5 +70,5 @@ export function formatCookieWarning(
       )
     )
   }
-  return warnings.length > 0 ? warnings.join(' ') : undefined
+  return warnings.length > 0 ? joinSentences(warnings) : undefined
 }

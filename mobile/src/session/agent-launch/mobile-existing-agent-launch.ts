@@ -26,6 +26,7 @@ import {
   reservedAgentLaunchFields,
   type MobileAgentLaunchReservation
 } from './mobile-agent-launch-reservation'
+import { joinSentences } from '../../../../src/shared/text/sentence-joining'
 
 // Why: the host waits up to 60s for a terminal agent to become ready before pasting the prompt,
 // so a prompted launch must outlive that wait or the phone reports a launch that is still running.
@@ -152,7 +153,7 @@ function classifyLaunchRefusal(
       const unconfirmed = agentLaunchUnconfirmedMessage()
       return {
         kind: 'unknown',
-        message: refusal ? `${unconfirmed} ${refusal}` : unconfirmed
+        message: refusal ? joinSentences([unconfirmed, refusal]) : unconfirmed
       }
     }
     case 'failed': {

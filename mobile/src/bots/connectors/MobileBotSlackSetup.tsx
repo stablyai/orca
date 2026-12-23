@@ -27,7 +27,7 @@ import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { PhoneBot } from '../host-bots-operations'
 import { MobileBotTextButton } from '../MobileBotTextButton'
 import { MobileConnectorLogo } from '../MobileConnectorSourceIcon'
-import { slackErrorMessage } from './mobile-slack-copy'
+import { slackErrorMessage, slackPrepareNote } from './mobile-slack-copy'
 import { MobileConnectorTryIt } from './MobileConnectorTryIt'
 import {
   SlackConnectOnly,
@@ -200,15 +200,7 @@ export function MobileBotSlackSetup(props: {
       case 'prepare':
         return (
           <>
-            <SettingsNote>
-              {step.ownApproval
-                ? `${t('bots.slack.orca.ownApproval', 'Slack wants {{name}} approved separately.', { name: props.botName })} `
-                : null}
-              {t(
-                'bots.slack.setup.prepare',
-                'Continue to set up this bot’s Slack app, then approve it in Slack.'
-              )}
-            </SettingsNote>
+            <SettingsNote>{slackPrepareNote(t, props.botName, step.ownApproval)}</SettingsNote>
             <SettingsSection>
               <ListRow
                 title={

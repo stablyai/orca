@@ -16,6 +16,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
 import { appStoreActions } from '@/store/actions'
+import { sentenceSeparatorAfter } from '../../../../../shared/text/sentence-joining'
 
 export type EnvBlockedReason = 'do_not_track' | 'orca_disabled' | 'ci'
 export type BlockedReason = { kind: 'env'; reason: EnvBlockedReason }
@@ -92,6 +93,11 @@ export function PrivacyPane({ settings }: PrivacyPaneProps): React.JSX.Element {
     }
   }
 
+  const usageDescription = t(
+    'auto.components.settings.PrivacyPane.8bfdd23a88',
+    'Send anonymous feature usage and error counts to help improve Orca.'
+  )
+
   return (
     <SettingsGroup id={PRIVACY_SETTING_ANCHORS.overview}>
       <div
@@ -107,10 +113,8 @@ export function PrivacyPane({ settings }: PrivacyPaneProps): React.JSX.Element {
             </Label>
           </div>
           <p className="text-xs text-muted-foreground">
-            {t(
-              'auto.components.settings.PrivacyPane.8bfdd23a88',
-              'Send anonymous feature usage and error counts to help improve Orca.'
-            )}{' '}
+            {usageDescription}
+            {sentenceSeparatorAfter(usageDescription)}
             <button
               type="button"
               className="underline underline-offset-2 hover:text-foreground"

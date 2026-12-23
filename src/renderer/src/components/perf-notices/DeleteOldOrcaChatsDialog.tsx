@@ -175,7 +175,7 @@ async function deleteOldChats(previewId: string): Promise<void> {
           size: formatBytes(result.bytes)
         }
       )
-    const description = [reclaimed, left, automatic].filter(Boolean).join(' ')
+    const description = joinSentences([reclaimed || '', left || '', automatic])
     if (result.deleted === 0) {
       toast.info(noneDeleted, { ...changeSetting, description })
     } else {
