@@ -3303,6 +3303,7 @@
       "serverUpdateAnyway": "仍要更新 {{server}} 嗎？",
       "updateAnyway": "仍要更新",
       "notNow": "暫時不要",
+      "updateAnywayLegacyChats": "目前的聊天和終端機可以繼續執行。此伺服器版本較舊，更新期間傳送的訊息可能無法送達。請等更新完成後再傳送新訊息。",
       "updateAnywayUncounted": "Orca 無法計算此主機上的終端機數量。只有在該處沒有執行終端機常駐程式時才會進行更新，且由 Orca 伺服器自行執行的終端機都會結束。",
       "updateAnywayCounted": "此主機上有終端機正在執行。更新期間會持續執行，Orca 伺服器重新啟動後，終端機窗格會重新連線。",
       "serverUpdatedTo": "{{server}} 已更新至 {{version}}",

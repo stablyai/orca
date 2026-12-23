@@ -3284,6 +3284,7 @@
       "serverUpdateAnyway": "仍要更新 {{server}} 吗？",
       "updateAnyway": "仍然更新",
       "notNow": "暂不",
+      "updateAnywayLegacyChats": "当前的聊天和终端可以继续运行。此服务器版本较旧，更新期间发送的消息可能无法送达。请等更新完成后再发送新消息。",
       "updateAnywayUncounted": "Orca 无法统计此主机上的终端数量。只有在该主机上没有终端守护进程运行时才会继续更新，且由 Orca 服务器自身运行的终端都会停止运行。",
       "updateAnywayCounted": "此主机上有终端正在运行。更新期间它们会继续运行，Orca 服务器重启后其窗格会重新连接。",
       "serverUpdatedTo": "{{server}} 已更新到 {{version}}",

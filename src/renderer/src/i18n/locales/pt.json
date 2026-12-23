@@ -12188,6 +12188,7 @@
             "updateAnyway": "Atualizar mesmo assim",
             "notNow": "Agora não",
             "forceUpdate": "Os terminais continuam em execução e se reconectam após o servidor reiniciar.",
+            "forceUpdateLegacyChats": "Os chats e terminais atuais podem continuar em execução. Este servidor antigo pode interromper a entrega de mensagens enviadas durante a atualização. Aguarde o fim da atualização antes de enviar mais mensagens.",
             "forceUpdateUncounted": "O Orca não conseguiu contar os terminais neste host. A atualização só prossegue se nenhum daemon de terminal estiver em execução lá, e todos os terminais que o próprio servidor do Orca executa serão encerrados."
           },
           "description": "O Orca se instala em um host SSH vazio e se mantém atualizado.",
@@ -12270,8 +12271,9 @@
             "hostNewer": "Não concluído: uma versão mais recente do Orca executou por último o servidor deste host. Atualize o Orca e tente novamente.",
             "preflightFailed": "Não concluído: o novo servidor do Orca falhou na verificação de inicialização neste host, então o Orca deixou o host como estava.",
             "defaultServerRowMenu": "Não concluído: este servidor é o host padrão para novos projetos. Antes de pará-lo, altere o host padrão pelo menu ⋯ de um servidor.",
-            "chatsRunning": "Ainda não concluído: há chats em execução neste host. Atualize quando eles terminarem.",
-            "chatsUncounted": "Ainda não concluído: o servidor deste host não consegue informar se há chats em execução, e atualizar os encerraria. Atualize quando o host estiver ocioso."
+            "chatInterrupted": "A atualização pode interromper “{{title}}”. Tente de novo quando o chat estiver inativo. Em servidores antigos, talvez seja preciso esperar o agente parar.",
+            "chatsRunning": "A atualização reinicia o servidor e pode interromper um chat. Tente de novo quando os agentes terminarem. Servidores antigos também podem contar chats inativos.",
+            "chatsUncounted": "O Orca não conseguiu determinar se a reinicialização interromperia algum chat. Tente atualizar de novo quando este host estiver ocioso."
           },
           "reassurance": "Conecte por SSH. Apenas a lista de projetos, abas e terminais do Orca vai para o host. Código e arquivos ficam onde estão."
         },
