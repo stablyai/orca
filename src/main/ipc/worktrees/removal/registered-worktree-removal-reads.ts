@@ -1,12 +1,38 @@
+import { isWindowsAbsolutePathLike } from '../../../../shared/file-access/cross-platform-path'
 import { listWorktreesStrict } from '../../../git/worktrees/catalog/worktree-listing'
 import { usesNativeWindowsRemoval } from '../../../git/worktrees/removal/windows-worktree-removal'
 import { assertWorktreeCleanForRemoval } from '../../../git/worktrees/removal/worktree-removal-preflight'
 import type { LocalProjectWorktreeGitOptions } from '../../../workspaces/execution-host/project-runtime-git-options'
 import {
   captureAcceptedCheckoutGuard,
+  readCheckoutMarkerState,
   type AcceptedCheckoutGuard
 } from '../../../workspaces/removal/worktree-removal-gitdir-identity'
+import { isAlreadyRemovedWorktreePath } from './worktree-removal-filesystem'
 import type { GitWorktreeInfo } from '../../../../shared/worktree/types'
+
+/** A present `.git` marker proves the folder is there and pins which checkout the removal accepted. */
+export async function probeForcedWslCheckout(
+  worktreePath: string,
+  options: LocalProjectWorktreeGitOptions
+): Promise<
+  { alreadyRemoved: boolean; accepted?: Pick<AcceptedCheckoutGuard, 'gitdir'> } | undefined
+> {
+  if (
+    process.platform !== 'win32' ||
+    usesNativeWindowsRemoval(worktreePath, options) ||
+    !(isWindowsAbsolutePathLike(worktreePath) || options.wslDistro)
+  ) {
+    return undefined
+  }
+  const marker = await readCheckoutMarkerState(worktreePath, {
+    ...options,
+    recognizeAnnexLink: true
+  }).catch(() => null)
+  return marker?.kind === 'file'
+    ? { alreadyRemoved: false, accepted: { gitdir: marker.identity } }
+    : { alreadyRemoved: await isAlreadyRemovedWorktreePath(worktreePath, options) }
+}
 
 function valueOf<T>(result: PromiseSettledResult<T>): T {
   if (result.status === 'rejected') {
@@ -36,22 +62,24 @@ export async function readRegisteredWorktreeForRemoval(args: {
 }): Promise<RegisteredWorktreeRemovalReads> {
   const { repoPath, worktreePath, localOptions, hasLocalOptions } = args
   const checksForced = args.force && !usesNativeWindowsRemoval(worktreePath, localOptions)
+  const capture = captureAcceptedCheckoutGuard(
+    worktreePath,
+    { ...localOptions, recognizeAnnexLink: true },
+    args.accepted
+  )
+  const checkForced = () =>
+    assertWorktreeCleanForRemoval(worktreePath, true, {
+      ...(hasLocalOptions ? localOptions : {}),
+      ...(args.discardSubmoduleWork ? { discardSubmoduleWork: true } : {})
+    })
   const [worktrees, guard, forcedCheck] = await Promise.allSettled([
     args.prelistedWorktrees ??
       (hasLocalOptions
         ? listWorktreesStrict(repoPath, localOptions)
         : listWorktreesStrict(repoPath)),
-    captureAcceptedCheckoutGuard(
-      worktreePath,
-      { ...localOptions, recognizeAnnexLink: true },
-      args.accepted
-    ),
-    checksForced
-      ? assertWorktreeCleanForRemoval(worktreePath, true, {
-          ...(hasLocalOptions ? localOptions : {}),
-          ...(args.discardSubmoduleWork ? { discardSubmoduleWork: true } : {})
-        })
-      : undefined
+    capture,
+    // Unpinned, a replacement could be accepted after the check passed on the checkout it replaced.
+    checksForced ? (args.accepted ? checkForced() : capture.then(checkForced)) : undefined
   ])
   return {
     worktrees: valueOf(worktrees),
