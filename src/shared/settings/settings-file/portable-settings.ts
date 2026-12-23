@@ -157,7 +157,8 @@ const PORTABLE_SETTING_CHECKS = {
   nativeChatLinkPreviews: bool,
   nativeChatOpenedPullRequests: bool,
   nativeChatComposerSpellcheck: bool,
-  nativeChatPromptSuggestions: bool
+  nativeChatPromptSuggestions: bool,
+  nativeChatPromptSuggestionsFallback: bool
 } as const satisfies { readonly [K in keyof GlobalSettings]?: ValueCheck }
 
 export type PortableSettingKey = keyof typeof PORTABLE_SETTING_CHECKS

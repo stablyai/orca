@@ -11,6 +11,7 @@ import { Button } from '../../../ui/button'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { SettingsSegmentedControl } from '../../form-controls/SettingsFormControls'
 import { syncRuntimeGitForkDefaultBranch } from '../../../../runtime/source-control/git/runtime-git-sync-client'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { ipcOrRuntimeTargetForHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import { UNRESOLVED_GIT_HOST_ERROR } from '@/store/slices/editor/git/git-operation-target'
 import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
@@ -160,9 +161,11 @@ export function RepositoryForkSyncSection({
         toast.success(message.title, { description: message.description })
       }
     } catch (error) {
+      const description =
+        readIpcErrorDetail(error) ?? (error instanceof Error ? undefined : String(error))
       toast.error(
         t('auto.components.settings.RepositoryForkSyncSection.failed', 'Fork sync failed'),
-        { description: error instanceof Error ? error.message : String(error) }
+        description ? { description } : undefined
       )
     } finally {
       syncInFlightRef.current = false

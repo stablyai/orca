@@ -12,6 +12,7 @@ import { isFolderRepo } from '../../../shared/repository/repo-kind'
 import { awaitWindowsHostGitEnvironmentReady } from '../../git/command-runner/host-routing/windows-host-git-environment'
 import { getRepoName } from '../../git/repositories/repository-name'
 import { invalidateAuthorizedRootsCache } from '../../ipc/worktrees/removal/registered-worktree-roots-cache'
+import { ensureDirectory } from '../../filesystem/ensure-directory'
 import { isENOENT } from '../../filesystem/local-file-io/filesystem-path-containment'
 import type { RuntimeStore } from '../construction/runtime-store-contract'
 import { runtimePathsEqual } from '../workspaces/catalog/runtime-worktree-path-identity'
@@ -189,7 +190,7 @@ export class RuntimeRepositoryRegistrationController {
         ? { error: error.message, windowsDriveRefusal: error.data }
         : { error: error instanceof Error ? error.message : String(error) }
     }
-    const { ensureCloneDestination, getClonePathComparisonKey, getSavedProjectPathKeys } =
+    const { getClonePathComparisonKey, getSavedProjectPathKeys } =
       await import('../../git/repositories/cloning/repo-clone-path')
     const targetPath = join(trimmedParentPath, trimmedName)
     let targetPathKeys = await getSavedProjectPathKeys(targetPath)
@@ -209,7 +210,7 @@ export class RuntimeRepositoryRegistrationController {
 
     let createdDir = false
     try {
-      await ensureCloneDestination(trimmedParentPath)
+      await ensureDirectory(trimmedParentPath)
       const existingStat = await stat(targetPath).catch((error: unknown) => {
         if (isENOENT(error)) {
           return null
