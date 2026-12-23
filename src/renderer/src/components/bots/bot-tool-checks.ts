@@ -78,7 +78,7 @@ const noSubscription = () => () => {}
 export function useBotTools(
   bot: BotRef | null,
   check: BotToolsCheck = 'check'
-): { view: BotToolsView } {
+): { view: BotToolsView; refreshing: boolean } {
   const current = useSyncExternalStore(subscribe, toolsRevision)
   const agent = useBots(bot !== null).find((entry) => bot && isSameBot(entry, bot))?.agent ?? null
   const botId = bot?.id ?? null
@@ -189,10 +189,26 @@ export function useBotTools(
     }
     return finishedView(list, finished)
   }, [list, finished])
+  // A change from this window reads again; meanwhile the same reader keeps its tools, so rows and
+  // editors stay, and a check's problems show as checking until the new check runs.
+  const kept =
+    result?.request.botId === botId &&
+    result.request.hostId === hostId &&
+    result.request.agent === agent &&
+    result.request.check === check
+      ? result
+      : undefined
+  const refreshing = kept !== undefined && kept.request !== request
+  const view = useMemo((): BotToolsView => {
+    const shown = kept?.view ?? LOADING
+    return refreshing && shown.status === 'ready' && check !== 'none'
+      ? { ...shown, problems: unconfirmed(toolsToCheck(ownTools(shown.tools), 'all')) }
+      : shown
+  }, [kept, refreshing, check])
   if (passive) {
-    return { view: passiveView }
+    return { view: passiveView, refreshing: false }
   }
-  return { view: result?.request === request ? result.view : LOADING }
+  return { view, refreshing }
 }
 
 export function readFinishedTools(bot: BotRef): BotToolsView {

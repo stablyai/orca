@@ -95,7 +95,7 @@ export function useBotConnectorInventory(
   // No bot shown (or one without Google) reads nothing, so the host it would read is only a placeholder.
   const google = useGoogleHost(bot ? botTarget(bot) : ownBotHost().target, bot?.google === true)
   const composio = useComposioBot(bot)
-  const { view: tools } = useBotTools(bot, appsCheck)
+  const { view: tools, refreshing } = useBotTools(bot, appsCheck)
   // Changes with the UI language, so the translated titles follow a switch.
   const t = useTranslate()
   // The panel header, tab and toggle all read it, so one list per change of its sources.
@@ -113,7 +113,8 @@ export function useBotConnectorInventory(
     if (!composio.status || (composio.status.key !== 'none' && !composio.connections)) {
       unresolved.push('composio')
     }
-    if (tools.status !== 'ready') {
+    // A list read again may still lack a renamed app's new row.
+    if (tools.status !== 'ready' || refreshing) {
       unresolved.push('app')
     }
     const entries = botConnectorEntries(
@@ -122,7 +123,21 @@ export function useBotConnectorInventory(
       t
     )
     return { entries, unresolved }
-  }, [bot, imessage, slack, linear, discord, telegram, lark, github, google, composio, tools, t])
+  }, [
+    bot,
+    imessage,
+    slack,
+    linear,
+    discord,
+    telegram,
+    lark,
+    github,
+    google,
+    composio,
+    tools,
+    refreshing,
+    t
+  ])
 }
 
 /** The list itself, from the bot and its sources. */

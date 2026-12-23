@@ -9,10 +9,12 @@ import { changed } from './bot-tools-revision'
 const list = (name: string) => ({ own: [{ name, detail: 'https://example.org', remote: true }] })
 const pending = () => Promise.withResolvers<ReturnType<typeof list>>()
 let reply = pending()
+let checked = Promise.withResolvers<{ problems: Record<string, unknown> }>()
 let agent = 'codex'
 vi.mock('@/lib/bot-hosts', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
-  callBotRpc: () => reply.promise
+  callBotRpc: (_bot: unknown, method: string) =>
+    method === 'bots.tools.problems' ? checked.promise : reply.promise
 }))
 vi.mock('@/lib/bot-catalog', () => ({
   useBots: () => [{ hostId: 'local', id: 'a', agent }],
@@ -50,6 +52,28 @@ it('isolates tool replies across hosts, agents and revisions even when a reader 
   expect(reader.result.current).toEqual({ status: 'loading' })
   await act(async () => reply.reject(new Error('failed')))
   expect(reader.result.current).toEqual({ status: 'error', message: 'failed' })
+})
+
+it('keeps an active reader on its tools, checking again, while this window reads them again', async () => {
+  reply = pending()
+  const reader = renderHook((bot: BotRef) => useBotTools(bot, 'check'), {
+    initialProps: { hostId: 'local', id: 'c' }
+  })
+  await act(async () => reply.resolve(list('shown')))
+  await act(async () => checked.resolve({ problems: { shown: { kind: 'failed', detail: 'x' } } }))
+  const { tools } = reader.result.current.view as { tools: unknown }
+  reply = pending()
+  checked = Promise.withResolvers()
+  act(() => changed())
+  expect(reader.result.current).toEqual({
+    view: { status: 'ready', tools, problems: { shown: { kind: 'unconfirmed' } } },
+    refreshing: true
+  })
+  await act(async () => reply.resolve(list('next')))
+  expect(reader.result.current.view).toMatchObject({ status: 'ready', tools: list('next') })
+  expect(reader.result.current.refreshing).toBe(false)
+  reader.rerender({ hostId: 'ssh:other', id: 'c' })
+  expect(reader.result.current.view).toEqual({ status: 'loading' })
 })
 
 it('keeps only the latest list through refresh, inactive changes and remount', async () => {
