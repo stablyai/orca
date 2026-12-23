@@ -5,6 +5,8 @@ import { normalizeAgentSessionConversationName } from '../../shared/agent-sessio
 import { requireStructuredHost } from './bot-chat-session'
 import type { BotGroupRuntime } from './bot-group-runtime'
 
+const pendingNames = new WeakMap<BotGroupRuntime, Map<string, number>>()
+
 /** A room's name as people see it: a thread's title, else the group's name. */
 export function botGroupRoomTitle(group: BotGroup, threadId: string | undefined): string {
   const thread = threadId ? group.threads?.find((entry) => entry.id === threadId) : undefined
@@ -37,6 +39,8 @@ export async function nameBotGroupMemberChats(
       botGroupRoom(group, threadId).members.map((member) => member.sessionId)
     )
   )
+  const pending = pendingNames.get(botGroups) ?? new Map<string, number>()
+  pendingNames.set(botGroups, pending)
   for (const sessionId of sessions) {
     if (isCurrent && !isCurrent()) {
       return
@@ -50,11 +54,22 @@ export async function nameBotGroupMemberChats(
     const found = botGroups.store.memberOf(sessionId)
     const title = found ? botGroupRoomTitle(found.group, found.threadId) : null
     const name = title ? normalizeAgentSessionConversationName(title) : null
-    if (!title || !name || (named && record.conversationName === name)) {
+    // An equal published name may still have a different name write queued behind it.
+    if (!title || !name || (named && record.conversationName === name && !pending.has(sessionId))) {
       continue
     }
-    await host
-      .setUserConversationName(sessionId, title, 'rename')
-      .catch((error: unknown) => console.warn('[bot-groups] naming a member chat failed', error))
+    pending.set(sessionId, (pending.get(sessionId) ?? 0) + 1)
+    try {
+      await host
+        .setUserConversationName(sessionId, title, 'rename')
+        .catch((error: unknown) => console.warn('[bot-groups] naming a member chat failed', error))
+    } finally {
+      const remaining = (pending.get(sessionId) ?? 1) - 1
+      if (remaining === 0) {
+        pending.delete(sessionId)
+      } else {
+        pending.set(sessionId, remaining)
+      }
+    }
   }
 }

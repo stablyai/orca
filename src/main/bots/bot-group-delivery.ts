@@ -114,7 +114,7 @@ export async function sendBotGroupMessage(
       botGroupMessageSummary
     )
     if (input.threadId && !command) {
-      titleThread(groups, input.threadId, stored)
+      void titleThread(groups, input.threadId, stored)
     }
     remoteBodies = remote?.bodies ?? null
     return stored
