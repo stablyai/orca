@@ -79,7 +79,9 @@ export class SymlinkedTabFiles {
   /** For a local watch: adds a copy of each create or update on a link's target under the link's path, so the link's tab reloads. */
   withLinkEvents(payload: FsChangedPayload, runtimeEnvironmentId: string | null): FsChangedPayload {
     if (
-      (this.links.size === 0 && this.plainFiles.size === 0) ||
+      (this.links.size === 0 &&
+        (this.plainFiles.size === 0 ||
+          payload.events.every((event) => event.kind === 'overflow'))) ||
       runtimeEnvironmentId !== null ||
       payload.connectionId !== undefined
     ) {
@@ -147,6 +149,9 @@ export class SymlinkedTabFiles {
       ) {
         this.resolve(tabId, linkPath, rootPath)
       }
+    }
+    if (changedPaths.size === 0) {
+      return
     }
     // Why: `ln -sf` or a move that leaves a link behind turns an open file into a link; its tab must follow the target too.
     for (const [tabId, { linkPath, linkKey, rootPath }] of this.plainFiles) {
