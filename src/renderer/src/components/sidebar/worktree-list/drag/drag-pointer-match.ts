@@ -1,3 +1,5 @@
+import { endWindowDrag } from '@/lib/workspace/ownership/window-drag-log'
+
 const PRIMARY_POINTER_BUTTON_MASK = 1
 
 export type DragPointerSession = {
@@ -76,51 +78,10 @@ export function watchLostDragCapture(
   const onLostCapture = (event: PointerEvent): void => {
     const session = getSession()
     if (session?.handleEl === event.target && matchesDragPointerEnd(session, event)) {
+      endWindowDrag('lost_capture')
       onLost()
     }
   }
   window.addEventListener('lostpointercapture', onLostCapture, true)
   return () => window.removeEventListener('lostpointercapture', onLostCapture, true)
-}
-
-export function attachDragPointerWindowListeners<TSession extends DragPointerSession>(args: {
-  getSession: () => TSession | null
-  onMove: (session: TSession, event: PointerEvent) => void
-  onEnd: (commit: boolean, event: PointerEvent) => void
-  onCancel: () => void
-}): () => void {
-  const onPointerMove = (event: PointerEvent): void => {
-    const session = args.getSession()
-    if (!session || !matchesDragPointerMove(session, event)) {
-      return
-    }
-    args.onMove(session, event)
-  }
-  const onPointerEnd = (event: PointerEvent): void => {
-    const session = args.getSession()
-    if (session && matchesDragPointerEnd(session, event)) {
-      args.onEnd(event.type === 'pointerup', event)
-    }
-  }
-  const onKeyDown = (event: KeyboardEvent): void => {
-    if (event.key === 'Escape') {
-      args.onCancel()
-    }
-  }
-  const onBlur = (): void => args.onCancel()
-
-  const stopTrackingPenContacts = trackIndependentPenContacts(args.getSession)
-  window.addEventListener('pointermove', onPointerMove)
-  window.addEventListener('pointerup', onPointerEnd)
-  window.addEventListener('pointercancel', onPointerEnd)
-  window.addEventListener('keydown', onKeyDown)
-  window.addEventListener('blur', onBlur)
-  return () => {
-    stopTrackingPenContacts()
-    window.removeEventListener('pointermove', onPointerMove)
-    window.removeEventListener('pointerup', onPointerEnd)
-    window.removeEventListener('pointercancel', onPointerEnd)
-    window.removeEventListener('keydown', onKeyDown)
-    window.removeEventListener('blur', onBlur)
-  }
 }
