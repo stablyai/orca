@@ -180,7 +180,7 @@ it('refuses to switch off an agent this host doesn’t know, which would stay on
   expect([approve, text.includes('cluade')]).toEqual([undefined, true])
 })
 
-it('gives a code only this host can work out, so none confirms a guess at a hidden part', async () => {
+it('gives a code only this host can work out, so none confirms a guess away from it', async () => {
   const params = { source: 'https://docs.example/mcp?key=HUSH', name: 'docs' }
   const { approve } = await call('add', params)
   expect((await call('add', params)).approve).toBe(approve)

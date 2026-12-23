@@ -33,7 +33,7 @@ export const MCP_COMMAND_SPECS: CommandSpec[] = [
     positionalArgs: ['source'],
     notes: [
       APPROVAL_NOTE,
-      'The code covers the names, the start command and its arguments or the address, the projects, the agents and the names of keys. It does not cover the values of named keys.',
+      'The code covers the names, the start command and its arguments or the address, the projects, the agents and the names of keys. It does not cover the values of named keys. An environment variable such as NODE_OPTIONS can steer what runs, so look at the names before you approve.',
       'A code works only on the host that gave it. A script makes both calls for each host: the first with --json gives the code in error.data.approvalFingerprint, the second passes it to --approve.',
       'Keys come only from --file, or stdin with --file -: an mcpServers block, or anything else Settings → MCP servers takes. A header, an environment value, a ? in an address or an argument that looks like a key is refused on the command line. No header or environment value is printed; a key in an argument is hidden only if it looks like one.',
       'All projects and agents get the server unless --projects (names or ids from `orca repo list`, or folder:<id>) or --agents-off names some. A name that is taken is refused.',

@@ -45,7 +45,8 @@ export type McpCliCall = {
 const kindOf = (server: BotToolServer): Kind => ('url' in server ? 'http' : 'command')
 const listed = (values: readonly string[]): string => values.join(', ')
 
-/** Keyed, since it covers what is hidden too: a plain digest would confirm a guess at that. */
+/** Keyed, since it covers what is hidden too: a plain digest would confirm a guess at that
+ *  anywhere. Here one call still tests one guess. */
 async function fingerprinter(kind: 'add1' | 'rm1'): Promise<(covered: unknown) => string> {
   const secret = await mcpServerSetKeySecret()
   return (covered) => {
