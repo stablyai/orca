@@ -2,6 +2,8 @@
 // terminalAgentAttention client event wakes that host's parked session mirror, and the woken
 // inventory carries the edge to the notifier (#70636).
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { UNPUBLISHED_WORKTREE_PUBLICATION_EPOCH } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import { tagRuntimeSubscriptionReplayResponse } from '../../../../../shared/remote-runtime/rpc/runtime-subscription-replay'
 import type { RuntimeRpcResponse } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import type { AgentStatusEntry } from '../../../../../shared/agent-status/contracts/agent-status-types'
 import type { RuntimeMobileSessionTerminalClientTab } from '../../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
@@ -264,4 +266,173 @@ describe('agent attention while the window is minimized', () => {
       dispose()
     }
   )
+
+  async function startScopedWake() {
+    const dispose = await minimizedAfter()
+    const alert = (noticeId: string, previousNoticeId?: string) =>
+      emitRuntimeClientWindowEvent(ENV_ID, {
+        type: 'terminalAgentAttention',
+        worktreeId: WT,
+        noticeId,
+        previousNoticeId
+      })
+    alert('first')
+    await vi.advanceTimersByTimeAsync(0)
+    inventory(mirrorStreams()[1]!, 2, surface({ state: 'working' }))
+    await vi.advanceTimersByTimeAsync(10_000)
+    observe.mockClear()
+    alert('second', 'first')
+    await vi.advanceTimersByTimeAsync(0)
+    const scoped = streams.at(-1)!
+    expect(scoped.args.method).toBe('session.tabs.subscribe')
+    return { dispose, scoped }
+  }
+
+  it('keeps a wake pending until the host affirms the workspace contents', async () => {
+    const { dispose, scoped } = await startScopedWake()
+    scoped.onResponse({
+      id: 'unpublished',
+      ok: true,
+      result: {
+        type: 'snapshot',
+        ...makeSnapshot([], {
+          snapshotVersion: 0,
+          publicationEpoch: UNPUBLISHED_WORKTREE_PUBLICATION_EPOCH
+        })
+      },
+      _meta: { runtimeId: RUNTIME_ID }
+    })
+    await vi.advanceTimersByTimeAsync(6_000)
+    const fallback = mirrorStreams()[2]
+    if (fallback) {
+      inventory(
+        fallback,
+        3,
+        surface({
+          state: 'waiting',
+          toolName: 'AskUserQuestion',
+          stateStartedAt: NOW + 11_000,
+          updatedAt: NOW + 11_000
+        })
+      )
+    }
+    await vi.advanceTimersByTimeAsync(4_000)
+    dispose()
+    expect(useAppStore.getState().agentStatusByPaneKey.get(PANE_KEY)?.state).toBe('waiting')
+  })
+
+  it.each(['silent', 'ended'])(
+    'accepts a delayed fallback when the scope is %s and fences frames after parking',
+    async (scope) => {
+      const { dispose, scoped } = await startScopedWake()
+      await vi.advanceTimersByTimeAsync(4_500)
+      if (scope === 'ended') {
+        scoped.onResponse({
+          id: 'scoped',
+          ok: true,
+          result: { type: 'end' },
+          _meta: { runtimeId: RUNTIME_ID }
+        })
+      }
+      await vi.advanceTimersByTimeAsync(6_500)
+      const fallback = mirrorStreams()[2]!
+      inventory(fallback, 3, surface({ state: 'blocked', stateStartedAt: NOW + 11_000 }))
+      await vi.advanceTimersByTimeAsync(4_001)
+      inventory(fallback, 4, surface({ state: 'working' }))
+      await vi.advanceTimersByTimeAsync(0)
+      dispose()
+      expect(useAppStore.getState().agentStatusByPaneKey.get(PANE_KEY)?.state).toBe('blocked')
+    }
+  )
+
+  async function scopedWake() {
+    const { dispose, scoped } = await startScopedWake()
+    const row = surface({
+      state: 'waiting',
+      toolName: 'AskUserQuestion',
+      stateStartedAt: NOW + 11_000,
+      updatedAt: NOW + 11_000
+    })
+    const snapshot = makeSnapshot([row], { snapshotVersion: 3 })
+    const response = {
+      id: 'scoped',
+      ok: true,
+      result: { type: 'snapshot', ...snapshot },
+      _meta: { runtimeId: RUNTIME_ID }
+    } as const
+    scoped.onResponse(response)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(observe).toHaveBeenCalledTimes(1)
+    expect(observe.mock.calls[0]![0]).not.toHaveProperty('seedOnly')
+    return { dispose, scoped, response, row }
+  }
+
+  it('applies a scoped wake once and fences it after promotion to a visible inventory', async () => {
+    const { dispose, scoped, response, row } = await scopedWake()
+    setVisible(true)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(scoped.closed).toBe(true)
+    inventory(mirrorStreams()[2]!, 3, row)
+    scoped.onResponse({
+      ...response,
+      result: {
+        type: 'updated',
+        ...makeSnapshot([surface({ state: 'blocked' })], { snapshotVersion: 4 })
+      }
+    })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(observe).toHaveBeenCalledTimes(1)
+    expect(useAppStore.getState().agentStatusByPaneKey.get(PANE_KEY)?.state).toBe('waiting')
+    dispose()
+  })
+
+  it('recovers a missed workspace during scoped replay without repeating the alert or extending the hold', async () => {
+    const { dispose, scoped, response, row } = await scopedWake()
+    await vi.advanceTimersByTimeAsync(6_000)
+    scoped.onResponse(tagRuntimeSubscriptionReplayResponse(response))
+    await vi.advanceTimersByTimeAsync(0)
+    mirrorStreams()[2]!.onResponse({
+      id: 'failed-replacement',
+      ok: true,
+      result: { type: 'end' },
+      _meta: { runtimeId: RUNTIME_ID }
+    })
+    await vi.advanceTimersByTimeAsync(2_000)
+    const catchUp = mirrorStreams()[3]!
+    const other = 'host-tab-2'
+    const otherPane = `${toWebTerminalSurfaceTabId(other)}:${LEAF_ID}`
+    const worktree = 'repo::/other'
+    const missed: RuntimeMobileSessionTerminalClientTab = {
+      ...row,
+      id: `${other}::${LEAF_ID}`,
+      parentTabId: other,
+      status: 'ready',
+      terminal: 'term_other',
+      agentStatus: {
+        ...row.agentStatus!,
+        paneKey: `${other}:${LEAF_ID}`,
+        worktreeId: worktree,
+        terminalHandle: 'term_other'
+      }
+    }
+    catchUp.onResponse({
+      id: 'catch-up',
+      ok: true,
+      result: {
+        type: 'snapshots',
+        authoritative: true,
+        snapshots: [
+          makeSnapshot([row], { snapshotVersion: 3 }),
+          makeSnapshot([missed], { worktree })
+        ]
+      },
+      _meta: { runtimeId: RUNTIME_ID }
+    })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(useAppStore.getState().agentStatusByPaneKey.get(otherPane)?.state).toBe('waiting')
+    expect(observe).toHaveBeenCalledTimes(1)
+    await vi.advanceTimersByTimeAsync(2_000)
+    expect(catchUp.closed).toBe(true)
+    dispose()
+  })
 })

@@ -58,7 +58,14 @@ export type RuntimeClientEvent =
   | { type: 'terminalSideEffects'; batch: TerminalSideEffectBatch }
   /** A terminal agent in this workspace finished or needs input. A desktop whose hidden window parked
    *  its session mirrors resumes them so the notification is not held until it is shown. Old clients drop it. */
-  | { type: 'terminalAgentAttention'; worktreeId: string }
+  | {
+      type: 'terminalAgentAttention'
+      worktreeId: string
+      /** Host-only delivery hint, stripped before sending. */
+      renewedAttention?: true
+      noticeId?: string
+      previousNoticeId?: string
+    }
   /** Only while this host's own phone reads the sidebar feed; every other reader drops it. */
   | SidebarInputsChangedEvent
   // Paired clients lack ssh:state-changed IPC; publish host SSH transitions so their reconnect overlays update (STA-1468).

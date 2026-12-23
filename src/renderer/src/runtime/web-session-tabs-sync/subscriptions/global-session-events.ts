@@ -1,3 +1,4 @@
+import { hostSnapshotAffirmsWorktreeContents } from '../../../../../shared/remote-runtime/session-graph/host-session-snapshot-authority'
 import { carryBrowserInitializationReceipt } from '../tab-projection/browser-initialization-presentation'
 import type { RuntimeRpcResponse } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import type { RuntimeMobileSessionTabsResult } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
@@ -33,6 +34,7 @@ export type GlobalSessionEventArgs = {
   /** A hidden window's wake opened this stream for an agent's attention: when it was hidden. */
   wakeHiddenSinceMs?: number
   isCurrent: () => boolean
+  onProcessed?: (worktreeId?: string) => void
   event: unknown
   response: RuntimeRpcResponse<unknown>
   awaitingVisibilityResumeInventory: { value: boolean }
@@ -77,6 +79,7 @@ export function handleGlobalSessionEvent(args: GlobalSessionEventArgs): void {
       wakeHiddenSinceMs: args.wakeHiddenSinceMs,
       isCurrent,
       event,
+      onProcessed: args.onProcessed,
       replayed,
       runtimeId,
       awaitingVisibilityResumeInventory,
@@ -114,7 +117,12 @@ export function handleGlobalSessionEvent(args: GlobalSessionEventArgs): void {
         applySnapshot: (snapshot, censusResponse) => {
           const event = { ...snapshot, type: 'snapshot' as const }
           carryBrowserInitializationReceipt(snapshot, event)
-          handleGlobalSessionEvent({ ...args, event, response: censusResponse })
+          handleGlobalSessionEvent({
+            ...args,
+            wakeHiddenSinceMs: undefined,
+            event,
+            response: censusResponse
+          })
         }
       },
       event.worktree,
@@ -163,11 +171,14 @@ export function handleGlobalSessionEvent(args: GlobalSessionEventArgs): void {
             ]
           },
           recovered,
-          event.type !== 'updated' || replayed
+          replayed
             ? false
             : args.wakeHiddenSinceMs !== undefined
-              ? { wakeHiddenSinceMs: args.wakeHiddenSinceMs, live: true }
-              : true
+              ? {
+                  wakeHiddenSinceMs: args.wakeHiddenSinceMs,
+                  ...(event.type === 'updated' ? { live: true } : {})
+                }
+              : event.type === 'updated'
         )
         coordinator.recordSnapshot(environmentId, recovered, receivedFrame, runtimeId)
       } else {
@@ -181,6 +192,9 @@ export function handleGlobalSessionEvent(args: GlobalSessionEventArgs): void {
             trackingGeneration: expectedTrackingGeneration
           }
         )
+      }
+      if (hostSnapshotAffirmsWorktreeContents(recovered)) {
+        args.onProcessed?.(recovered.worktree)
       }
     })
     .catch((error) => {

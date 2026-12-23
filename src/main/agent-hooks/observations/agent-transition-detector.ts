@@ -13,10 +13,17 @@ import {
 import type { TerminalSideEffectBatch } from '../../../shared/terminal/output/terminal-side-effect-facts'
 import {
   getConnectionExecutionHostId,
-  LOCAL_EXECUTION_HOST_ID,
-  type ExecutionHostId
+  LOCAL_EXECUTION_HOST_ID
 } from '../../../shared/execution-host/execution-host'
+import {
+  recordAttention,
+  type AgentPaneWorkspace,
+  type AgentPaneChange,
+  type TrackedPane
+} from './agent-pane-change'
 import type { AgentHookServer } from '../server/agent-hook-server'
+
+export type { AgentPaneWorkspace, AgentPaneChange } from './agent-pane-change'
 
 export type AgentTransitionStore = Pick<
   AgentHookServer,
@@ -25,38 +32,6 @@ export type AgentTransitionStore = Pick<
   subscribeStatusFreshness?: AgentHookServer['subscribeStatusFreshness']
 }
 
-export type AgentPaneWorkspace = { worktreeId: string; sshHostId: ExecutionHostId | null }
-
-export type AgentPaneChange =
-  /** Existing status seeds observation without reporting a new transition. */
-  | {
-      kind: 'seeded'
-      paneKey: string
-      workspace: AgentPaneWorkspace
-      phase: AgentPhase
-      at: number
-      /** An initial idle title may follow no turn at all. */
-      fromTitle?: true
-    }
-  /** Emitted for every non-seeded hook observation, even without a phase change. */
-  | {
-      kind: 'observed'
-      paneKey: string
-      workspace: AgentPaneWorkspace | null
-      phase: AgentPhase
-      at: number
-    }
-  | {
-      kind: 'moved'
-      paneKey: string
-      workspace: AgentPaneWorkspace
-      from: AgentPhase
-      to: AgentPhase
-      at: number
-      transition: AgentTransition | null
-    }
-
-type TrackedPane = { workspace: AgentPaneWorkspace; phase: AgentPhase }
 type TitlePane = { ptyId: string; releaseExit: () => void }
 
 export function agentPaneWorkspace(
@@ -226,12 +201,31 @@ export class AgentTransitionDetector {
     if (row && workspace && restored) {
       this.leaveIfMoved(paneKey, workspace, now)
       this.emit({ kind: 'seeded', paneKey, workspace, phase: observed, at: row.stateStartedAt })
-      this.track(paneKey, workspace, observed)
+      this.track(paneKey, workspace, observed, row)
       return
     }
-    this.emit({ kind: 'observed', paneKey, workspace, phase: observed, at: now })
-    this.advance(paneKey, row ? workspace : null, observed, now, (from, to) =>
-      row ? hookRowTransition(from, to, row) : null
+    const prior = this.panes.get(paneKey)
+    const renewedAttention =
+      prior &&
+      row &&
+      prior.phase === observed &&
+      sameAgentPaneWorkspace(prior.workspace, workspace) &&
+      recordAttention(prior, row)
+    this.emit({
+      kind: 'observed',
+      paneKey,
+      workspace,
+      phase: observed,
+      at: now,
+      ...(renewedAttention ? { renewedAttention: true } : {})
+    })
+    this.advance(
+      paneKey,
+      workspace,
+      observed,
+      now,
+      (from, to) => (row ? hookRowTransition(from, to, row) : null),
+      row
     )
   }
 
@@ -240,7 +234,8 @@ export class AgentTransitionDetector {
     workspace: AgentPaneWorkspace | null,
     observed: AgentPhase,
     now: number,
-    transitionOf: (from: AgentPhase, to: AgentPhase) => AgentTransition | null
+    transitionOf: (from: AgentPhase, to: AgentPhase) => AgentTransition | null,
+    row?: AgentStatusIpcPayload | null
   ): void {
     this.leaveIfMoved(paneKey, workspace, now)
     if (!workspace) {
@@ -251,7 +246,7 @@ export class AgentTransitionDetector {
     if (to === from) {
       return
     }
-    this.track(paneKey, workspace, to)
+    this.track(paneKey, workspace, to, row)
     this.emit({
       kind: 'moved',
       paneKey,
@@ -280,11 +275,20 @@ export class AgentTransitionDetector {
     })
   }
 
-  private track(paneKey: string, workspace: AgentPaneWorkspace, phase: AgentPhase): void {
+  private track(
+    paneKey: string,
+    workspace: AgentPaneWorkspace,
+    phase: AgentPhase,
+    row?: AgentStatusIpcPayload | null
+  ): void {
     if (phase === 'rest') {
       this.panes.delete(paneKey)
     } else {
-      this.panes.set(paneKey, { workspace, phase })
+      const pane = { workspace, phase }
+      if (row) {
+        recordAttention(pane, row)
+      }
+      this.panes.set(paneKey, pane)
     }
   }
 

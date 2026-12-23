@@ -1,7 +1,7 @@
 import type { SubscriptionEntry } from './window-visibility-subscription-entry'
 import type { WindowVisibilitySubscriptionParking } from './window-visibility-subscription-parking'
 
-/** `wakeWhileHidden` resumes only the named parked specs, as background streams, and parks them again after `holdMs`. */
+/** `wakeWhileHidden` resumes only the named parked specs, as background streams, with bounded catch-up for a silent scope. */
 export type WakeableWindowVisibilitySubscriptionParking = WindowVisibilitySubscriptionParking & {
   wakeWhileHidden: WindowVisibilityWakes['wake']
 }
@@ -10,7 +10,13 @@ export type WakeableWindowVisibilitySubscriptionParking = WindowVisibilitySubscr
 export type WindowVisibilityWakes = {
   /** Held specs stay live through a park; their hold's end parks them. */
   isHeld: (index: number) => boolean
-  wake: (specIndexes: readonly number[], holdMs: number) => void
+  wake: (
+    specIndexes: readonly number[],
+    holdMs: number | 'replay' | 'fallback',
+    worktreeId?: string,
+    needsFallback?: () => boolean
+  ) => void
+  widenForRetry: (entry: SubscriptionEntry) => void
   clear: () => void
 }
 
@@ -29,28 +35,84 @@ export function createWindowVisibilityWakes(deps: {
   stop: (index: number) => void
 }): WindowVisibilityWakes {
   const holds = new Map<number, ReturnType<typeof setTimeout>>()
-  const hold = (index: number, holdMs: number): void => {
-    clearTimeout(holds.get(index))
-    const timer = setTimeout(
-      () => {
-        holds.delete(index)
-        if (!deps.isEffectivelyVisible()) {
-          deps.stop(index)
-        }
-      },
-      Math.max(0, holdMs)
-    )
-    holds.set(index, timer)
+  const fallbacks = new Map<
+    number,
+    { timer: ReturnType<typeof setTimeout>; promoted: () => void }
+  >()
+  const clearFallback = (index: number): void => {
+    clearTimeout(fallbacks.get(index)?.timer)
+    fallbacks.delete(index)
   }
-  return {
+  const hold = (
+    index: number,
+    holdMs: number,
+    worktreeId?: string,
+    needsFallback?: () => boolean
+  ): void => {
+    clearTimeout(holds.get(index))
+    const deadline = performance.now() + holdMs
+    let fallbackDeadline = 0
+    const park = (): void => {
+      holds.delete(index)
+      if (!deps.isEffectivelyVisible()) {
+        deps.stop(index)
+      }
+    }
+    holds.set(
+      index,
+      setTimeout(() => {
+        clearFallback(index)
+        // Only the first unanswered promotion can outlive the hold, by at most half an interval.
+        const remaining = fallbackDeadline - performance.now()
+        if (remaining > 0 && deps.entries[index].background && needsFallback?.()) {
+          holds.set(index, setTimeout(park, remaining))
+        } else {
+          park()
+        }
+      }, holdMs)
+    )
+    if (worktreeId && needsFallback) {
+      const timer = setTimeout(() => {
+        if (deps.entries[index].wakeWorktreeId === worktreeId && needsFallback()) {
+          wakes.wake([index], 'fallback')
+        } else {
+          clearFallback(index)
+        }
+      }, holdMs / 2)
+      fallbacks.set(index, {
+        timer,
+        promoted: () => {
+          if (needsFallback()) {
+            fallbackDeadline = Math.min(performance.now() + holdMs, deadline + holdMs / 2)
+          }
+        }
+      })
+    }
+  }
+  const wakes: WindowVisibilityWakes = {
     isHeld: (index) => holds.has(index),
-    wake: (specIndexes, holdMs) => {
+    wake: (specIndexes, holdMs, worktreeId, needsFallback) => {
       if (!deps.canWake()) {
         return
       }
-      const woken = specIndexes.filter((index) => deps.entries[index] !== undefined)
+      const woken = specIndexes.filter((index) =>
+        typeof holdMs === 'number' ? deps.entries[index] !== undefined : holds.has(index)
+      )
+      const promote = woken.some((index) => {
+        const scope = deps.entries[index].wakeWorktreeId
+        return scope && scope !== worktreeId
+      })
       for (const index of woken) {
-        hold(index, holdMs)
+        if (holdMs === 'fallback') {
+          fallbacks.get(index)?.promoted()
+        }
+        clearFallback(index)
+        if (typeof holdMs === 'number') {
+          hold(index, holdMs, promote ? undefined : worktreeId, needsFallback)
+        }
+        if (promote && deps.entries[index].wakeWorktreeId) {
+          deps.stop(index)
+        }
       }
       const restarting = woken.filter((index) => !deps.entries[index].desired)
       if (restarting.length === 0) {
@@ -58,14 +120,30 @@ export function createWindowVisibilityWakes(deps: {
       }
       // Only these specs resume; every other host's stream stays exactly as parked.
       const visibilityGeneration = deps.visibilityGeneration()
-      deps.onVisibilityResume?.({ visibilityGeneration, restartingSpecIndexes: restarting })
+      if (promote || !worktreeId) {
+        deps.onVisibilityResume?.({ visibilityGeneration, restartingSpecIndexes: restarting })
+      }
       for (const index of restarting) {
         const entry = deps.entries[index]
         entry.visibilityGeneration = visibilityGeneration
         entry.background = true
+        entry.wakeReplay = holdMs === 'replay' ? { pending: true } : undefined
+        entry.wakeWorktreeId = promote ? undefined : worktreeId
         entry.wakeHiddenSinceMs = deps.hiddenSinceMs()
         entry.desired = true
         deps.start(index)
+      }
+    },
+    widenForRetry: (entry) => {
+      if (entry.wakeWorktreeId) {
+        const index = deps.entries.indexOf(entry)
+        fallbacks.get(index)?.promoted()
+        clearFallback(index)
+        entry.wakeWorktreeId = undefined
+        deps.onVisibilityResume?.({
+          visibilityGeneration: entry.visibilityGeneration,
+          restartingSpecIndexes: [index]
+        })
       }
     },
     clear: () => {
@@ -73,6 +151,11 @@ export function createWindowVisibilityWakes(deps: {
         clearTimeout(timer)
       }
       holds.clear()
+      for (const { timer } of fallbacks.values()) {
+        clearTimeout(timer)
+      }
+      fallbacks.clear()
     }
   }
+  return wakes
 }

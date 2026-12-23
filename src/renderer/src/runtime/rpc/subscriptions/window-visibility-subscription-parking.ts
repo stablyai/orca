@@ -5,7 +5,7 @@ import {
 } from '@/lib/window-activity/window-park-visibility'
 import {
   clearSubscriptionEntryRetry as clearRetry,
-  clearSubscriptionEntryStart as clearStart,
+  stopSubscriptionEntry,
   createWindowVisibilitySubscriptionEntry,
   unsubscribeSubscriptionEntry as unsubscribeEntry,
   type SubscriptionEntry
@@ -19,12 +19,14 @@ import {
 export const WINDOW_VISIBILITY_SUBSCRIPTION_PARK_DELAY_BACKOFF_LIMIT = 8
 export const WINDOW_VISIBILITY_SUBSCRIPTION_RETRY_INITIAL_MS = 1_000
 const WINDOW_VISIBILITY_SUBSCRIPTION_RETRY_MAX_MS = 30_000
-const WINDOW_VISIBILITY_SUBSCRIPTION_RETRY_JITTER_MS = 250
+const RETRY_JITTER_MS = 250
 
 export type WindowVisibilitySubscriptionContext = {
   visibilityGeneration: number
   /** Opened by a wake, not by the user: the host must count neither it nor its end as use. */
   background?: boolean
+  wakeWorktreeId?: string
+  wakeReplay?: { pending: boolean }
   /** With `background`: when the window was hidden, so the woken inventory announces only news. */
   wakeHiddenSinceMs?: number
   /** Resubscribe host-ended/error streams on backoff. Transport drops are reconnect replay’s responsibility; lost contact alone is no stream end. */
@@ -86,16 +88,17 @@ export function installWindowVisibilitySubscriptionParking(
     if (disposed || !entry.desired || entry.retryTimer !== null) {
       return
     }
-    const exponentialDelay = Math.min(
+    const base = Math.min(
       WINDOW_VISIBILITY_SUBSCRIPTION_RETRY_INITIAL_MS * 2 ** Math.min(entry.retryAttempt, 5),
       WINDOW_VISIBILITY_SUBSCRIPTION_RETRY_MAX_MS
     )
-    const jitter = Math.floor(Math.random() * WINDOW_VISIBILITY_SUBSCRIPTION_RETRY_JITTER_MS)
+    const delay = entry.wakeWorktreeId ? 0 : base + Math.floor(Math.random() * RETRY_JITTER_MS)
     entry.retryAttempt += 1
     entry.retryTimer = setTimeout(() => {
       entry.retryTimer = null
+      wakes.widenForRetry(entry)
       startEntry(entry, spec)
-    }, exponentialDelay + jitter)
+    }, delay)
   }
 
   function endEntry(
@@ -135,6 +138,8 @@ export function installWindowVisibilitySubscriptionParking(
       subscription = spec.subscribe(isCurrent, {
         visibilityGeneration: entry.visibilityGeneration,
         background: entry.background,
+        ...(entry.wakeReplay ? { wakeReplay: entry.wakeReplay } : {}),
+        ...(entry.wakeWorktreeId ? { wakeWorktreeId: entry.wakeWorktreeId } : {}),
         ...(entry.background ? { wakeHiddenSinceMs: entry.wakeHiddenSinceMs } : {}),
         ended: () => endEntry(entry, spec, generation)
       })
@@ -191,7 +196,13 @@ export function installWindowVisibilitySubscriptionParking(
 
   const startAll = (isVisibilityResume: boolean): void => {
     // A shown window's streams are the user's again, including ones a wake opened.
-    entries.forEach((entry) => (entry.background = false))
+    entries.forEach((entry, index) => {
+      if (entry.wakeWorktreeId) {
+        stopEntry(index)
+      }
+      entry.wakeReplay = undefined
+      entry.background = false
+    })
     const restartingSpecIndexes = entries.flatMap((entry, index) => (entry.desired ? [] : [index]))
     if (isVisibilityResume && restartingSpecIndexes.length > 0) {
       options.onVisibilityResume?.({ visibilityGeneration, restartingSpecIndexes })
@@ -236,12 +247,7 @@ export function installWindowVisibilitySubscriptionParking(
   }
   function stopEntry(index: number): void {
     const entry = entries[index]
-    entry.desired = false
-    entry.generation += 1
-    entry.retryAttempt = 0
-    clearStart(entry)
-    clearRetry(entry)
-    unsubscribeEntry(entry, specs[index])
+    stopSubscriptionEntry(entry, specs[index])
   }
   const stopAll = (keepHeld: boolean): void => {
     entries.forEach((_entry, index) => {
@@ -300,6 +306,7 @@ export function installWindowVisibilitySubscriptionParking(
     entries.forEach((entry, index) => {
       if (!disposed && entry.desired && entry.retryTimer !== null) {
         clearRetry(entry)
+        wakes.widenForRetry(entry)
         startEntry(entry, specs[index])
       }
     })

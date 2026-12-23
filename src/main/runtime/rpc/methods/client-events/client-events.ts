@@ -1,3 +1,4 @@
+import { createAttentionNoticeStream } from '../../../client/events/terminal-agent-attention-events'
 import {
   getRegisteredSshState,
   listRegisteredSshTargets
@@ -81,6 +82,10 @@ export const CLIENT_EVENT_METHODS = [
         callerTakesTabList(runtime.bots.list(), list, ctx.callerScope)
       await new Promise<void>((resolve) => {
         const legacyNeedsYou = !tracker && needsLegacyBotCounts(ctx)
+        const attentionNotice = createAttentionNoticeStream({
+          renewed: params.renewedAgentAttention === true,
+          shared: Boolean(tracker)
+        })
         let lastBotNotice = Promise.resolve()
         let subscribed = true
         // Mobile discards terminalSideEffects; filter per-OSC batch frames before they cross the relay.
@@ -116,6 +121,13 @@ export const CLIENT_EVENT_METHODS = [
                 .catch((error: unknown) =>
                   console.warn('[bots] sending legacy bot counts failed', error)
                 )
+              return
+            }
+            if (event.type === 'terminalAgentAttention') {
+              const notice = attentionNotice(event)
+              if (notice) {
+                deliver(notice)
+              }
               return
             }
             deliver(event)
