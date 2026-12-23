@@ -420,4 +420,21 @@ describe('tab windows', () => {
     expect(h.service.claimsSnapshot().claims).toEqual([])
     expect(h.closed).toEqual([tabWindow])
   })
+
+  it('puts a pinned tab after the pinned tabs of the tab window it joins', async () => {
+    const h = harness({ more: () => [{ type: 'createTerminalTab', workspace: WS }] })
+    const d = h.extraTabIds[0]!
+    const windowKey = await h.popOut(h.c)
+    const into = (tabId: string) =>
+      h.service.groups.moveTabs(
+        { hostId: HOST, workspaceKey: WS, tabIds: [tabId], target: { windowKey } },
+        { cause: 'user' }
+      )
+    await into(d)
+    h.write({ type: 'setTabProps', workspace: WS, tabId: h.a, isPinned: true })
+    h.write({ type: 'setTabProps', workspace: WS, tabId: h.c, isPinned: true })
+    await into(h.a)
+    expect(h.layout().groups.find((g) => g.id === h.groupOf(h.c))?.tabOrder).toEqual([h.c, h.a, d])
+    h.assertInvariants()
+  })
 })
