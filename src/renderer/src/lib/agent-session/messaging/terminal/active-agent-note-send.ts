@@ -1,5 +1,5 @@
 import type { RuntimeTerminalWait } from '../../../../../../shared/terminal/runtime/runtime-terminal-contracts'
-import { unsentPromptText } from '../unsent-prompt-text'
+import { unsentPromptText } from '../../../../../../shared/text/unsent-prompt-text'
 import { runtimeTargetForOwnerEnvironment } from '@/runtime/rpc/targets/runtime-client-target'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { useAppStore } from '@/store/index'

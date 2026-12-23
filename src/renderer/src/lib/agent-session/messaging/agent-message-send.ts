@@ -2,7 +2,7 @@ import {
   reserveStructuredAgentSessionSend,
   sendStructuredAgentSessionMessage
 } from '@/components/native-chat/session/structured/delivery/structured-agent-session-message-sender'
-import { unsentPromptText } from './unsent-prompt-text'
+import { unsentPromptText } from '../../../../../shared/text/unsent-prompt-text'
 import { structuredAgentSessionSendsHeld } from '@/components/native-chat/session/structured/delivery/structured-agent-session-pending-sends'
 import type {
   StructuredAgentSessionSendOutcome,

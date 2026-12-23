@@ -1,5 +1,5 @@
 import { refuseAgentTabLaunch, refuseUnavailableAgentTabLaunch } from './launch-agent-tab-refusal'
-import { unsentPromptText } from '@/lib/agent-session/messaging/unsent-prompt-text'
+import { newTabLaunchPromptText } from './new-tab-launch-prompt-text'
 import {
   launchNewTabPromptThroughHost,
   newTabPromptLaunchesThroughHost
@@ -83,9 +83,7 @@ function openAgentInNewTab(
     activate
   } = args
   const store = agentTabLaunchStore(useAppStore.getState(), args)
-  // Why: an unsent draft keeps its trailing space so text typed next starts a new word.
-  const trimmedPrompt =
-    promptDelivery === 'draft' ? unsentPromptText(prompt ?? '') : (prompt?.trim() ?? '')
+  const trimmedPrompt = newTabLaunchPromptText(prompt, promptDelivery)
   const hasPrompt = trimmedPrompt.length > 0
   const isFollowupPath = TUI_AGENT_CONFIG[agent].promptInjectionMode === 'stdin-after-start'
   // Why: a followup-path agent gets its prompt pasted unsubmitted after start, so route it as a draft.
@@ -178,7 +176,8 @@ function openAgentInNewTab(
       }),
       prompt: trimmedPrompt,
       promptDelivery,
-      isFollowupPath
+      isFollowupPath,
+      keepDraftTrailingSpace: promptDelivery === 'draft'
     })
   args.focusIntent?.cancel()
   const runtimeEnvironmentId = runtimeEnvironmentIdOrLocalUnlessTwin(store, worktreeId)

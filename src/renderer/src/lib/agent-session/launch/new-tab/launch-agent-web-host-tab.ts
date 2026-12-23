@@ -110,7 +110,8 @@ export async function launchAgentInWebHostTab(args: {
     startup = planHostedAgentPrompt(agent, prompt, promptDelivery, {
       ...hostedAgentPromptHostFacts(platform, hostStatus?.terminalWindowsShell),
       ...(args.launchShell ? { shell: args.launchShell } : {}),
-      submitFollowup: args.submitFollowup
+      submitFollowup: args.submitFollowup,
+      keepDraftTrailingSpace: promptDelivery === 'draft'
     })
     launch = {
       worktreeId,
@@ -200,6 +201,7 @@ export async function launchAgentInWebHostTab(args: {
               prompt,
               promptDelivery,
               submitFollowup: args.submitFollowup,
+              keepDraftTrailingSpace: promptDelivery === 'draft',
               isFollowupPath: TUI_AGENT_CONFIG[agent].promptInjectionMode === 'stdin-after-start'
             })
           } else {

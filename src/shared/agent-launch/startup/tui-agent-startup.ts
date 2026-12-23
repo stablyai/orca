@@ -1,4 +1,5 @@
 import { withFreshOmpLaunch, isFreshOmpLaunchCommand } from './omp-fresh-launch'
+import { unsentPromptText } from '../../text/unsent-prompt-text'
 import { withOmpDraftCleanup } from './omp-draft-launch'
 import '../../agent-status/process/shell-process-detection'
 import type { SleepingAgentLaunchConfig } from '../../agent-session/lifecycle/agent-session-resume'
@@ -244,12 +245,14 @@ export function buildAgentDraftLaunchPlan(args: {
   sessionOptions?: Record<string, SessionOptionValue>
   sessionOptionsOverrideAgentArgs?: boolean
   isRemote?: boolean
+  /** Keeps trailing spaces/tabs so text typed after the draft starts a new word. */
+  keepTrailingSpace?: boolean
 }): AgentDraftLaunchPlan | null {
   const { agent, draft, cmdOverrides, platform } = args
   const shell = resolveStartupShell(platform, args.shell)
   const config = TUI_AGENT_CONFIG[agent]
-  const trimmed = draft.trim()
-  if (!trimmed) {
+  const trimmed = args.keepTrailingSpace ? unsentPromptText(draft) : draft.trim()
+  if (!trimmed.trim()) {
     return null
   }
   const baseCommand = resolveAgentLaunchCommand({
