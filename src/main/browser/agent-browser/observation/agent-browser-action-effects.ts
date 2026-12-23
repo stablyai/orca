@@ -7,10 +7,9 @@ import type { BrowserPageEvent } from '../../guest-lifecycle/page-activity/brows
 import { readPageChange } from './agent-browser-snapshot-delta'
 import { isLoadingMainFrame } from '../commands/agent-browser-navigation-settle'
 import { getBrowserPasskeyRequest } from '../../webauthn/browser-passkey-requests'
-import { ellipsizeCodeUnits } from '../../../../shared/text/surrogate-safe-text-slice'
 import { applyActionAuthEffects, type BrowserAuthNoticeProfile } from './browser-auth-notice'
 import { waitForDomQuiet } from './agent-browser-dom-quiet'
-import { scrubBrowserPasswordText } from '../../../browser-passwords/browser-password-agent-reply-scrub'
+import { scrubThenEllipsize } from '../../../browser-passwords/browser-password-agent-reply-scrub'
 
 // Settle like ChatGPT's browser: wait for a started navigation, then for a short DOM-quiet window.
 const NAVIGATION_START_GRACE_MS = 50
@@ -336,8 +335,7 @@ function firstItems<T>(items: T[]): T[] | undefined {
   return items.length > 0 ? items.slice(0, LIST_ITEMS) : undefined
 }
 
-// Scrubbed before the cut: a filled password cut in half would no longer match (the reply's own
-// scrub runs later, in the RPC dispatcher).
+// Scrubbed before the cut; the reply's own scrub runs later, in the RPC dispatcher.
 function clip(text: string, max = TEXT_CHARS): string {
-  return ellipsizeCodeUnits(scrubBrowserPasswordText(text), max)
+  return scrubThenEllipsize(text, max)
 }

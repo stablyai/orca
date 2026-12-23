@@ -9,6 +9,7 @@
  * encoding (`%41`, `+` for a space), HTML references (`&amp;`, `&commat;`, `&#65;`, `&#x41;`), plus
  * base64 of the whole value. No electron import: the RPC dispatcher, which orcad bundles too, calls this.
  */
+import { ellipsizeCodeUnits } from '../../shared/text/surrogate-safe-text-slice'
 import { browserPasswordAgentFilledValues } from './browser-password-agent-filled-values'
 import {
   HTML_NAMED_REFERENCES,
@@ -283,4 +284,9 @@ export function scrubBrowserPasswordReply<T>(
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the walk keeps every array and object shape and only swaps a string for a string, or a number for one when it spells a filled password; replies are JSON, where that is still valid.
   return scrubWalk(value, values, new Map()) as T
+}
+
+/** `text` scrubbed, then cut to `max` code units: a password cut in half would no longer match. */
+export function scrubThenEllipsize(text: string, max: number): string {
+  return ellipsizeCodeUnits(scrubBrowserPasswordText(text), max)
 }
