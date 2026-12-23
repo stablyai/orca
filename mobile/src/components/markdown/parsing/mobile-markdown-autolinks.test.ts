@@ -1,4 +1,4 @@
-import type { Nodes } from 'mdast'
+import type { Nodes, Root } from 'mdast'
 import { describe, expect, it } from 'vitest'
 import { linkNativeChatFilePaths } from '../../../../../src/shared/native-chat/file-access/native-chat-file-link-tree'
 import { parseGrowingMobileMarkdownTree } from './mobile-markdown-growing-tree'
@@ -10,11 +10,15 @@ function linkTargets(node: Nodes): string[] {
 }
 
 /** The phone chat's tree, linked as useMobileMarkdownTree links it, with every named file present. */
-function phoneLinks(reply: string): string[] {
+function phoneTree(reply: string): Root {
   const { root } = parseGrowingMobileMarkdownTree(null, reply, false, true, (tree) =>
     linkNativeChatFilePaths(tree, () => true)
   )
-  return linkTargets(root)
+  return root
+}
+
+function phoneLinks(reply: string): string[] {
+  return linkTargets(phoneTree(reply))
 }
 
 // Desktop chat follows GFM autolinks: http(s)://, www. and emails link, a bare host does not.
@@ -31,6 +35,16 @@ describe('phone Markdown autolinks', () => {
       'The docs live on example.com and github.com/stablyai/orca, mirrored at www.example.com.'
 
     expect(phoneLinks(reply)).toEqual(['http://www.example.com'])
+  })
+
+  it('keeps double underscores in the destination inside nested emphasis', () => {
+    const [block] = phoneTree('_~~**www.example.com/docs;v=1/__test-utils__**~~__').children
+    const italic = block?.type === 'paragraph' && block.children[0]
+    const strike = italic && italic.type === 'emphasis' && italic.children[0]
+    const bold = strike && strike.type === 'delete' && strike.children[0]
+    expect(bold && bold.type === 'strong' && linkTargets(bold)).toEqual([
+      'http://www.example.com/docs;v=1/__test-utils__'
+    ])
   })
 
   it('still links web addresses and emails', () => {

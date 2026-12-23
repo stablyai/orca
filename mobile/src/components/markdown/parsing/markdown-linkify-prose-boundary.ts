@@ -25,6 +25,9 @@ function trimWebLink(link: Link): Link | null {
     }
     end--
   }
+  if (end === raw.length) {
+    return link
+  }
   // Keep dunder names whole even when an earlier underscore could close emphasis here.
   if (
     raw.startsWith('__', end) &&
@@ -39,13 +42,12 @@ function trimWebLink(link: Link): Link | null {
   if (end <= link.schema.length + 2) {
     return null
   }
-  return {
-    ...link,
-    lastIndex: link.lastIndex - removed,
-    raw: raw.slice(0, end),
-    text: link.text.slice(0, -removed),
-    url: link.url.slice(0, -removed)
-  }
+  // linkify-it allocates a fresh match for each URL.
+  link.lastIndex -= removed
+  link.raw = raw.slice(0, end)
+  link.text = link.text.slice(0, -removed)
+  link.url = link.url.slice(0, -removed)
+  return link
 }
 
 // markdown-it leaves empty text between nested emphasis markers.
@@ -53,7 +55,7 @@ export function bordersUrl(
   tokens: readonly Token[],
   index: number,
   step: -1 | 1,
-  marker?: string
+  marker?: '_' | '*~'
 ): boolean {
   for (let n = 0; n < MAX_URL_MARKERS; n++, index += step) {
     const token = tokens[index]
@@ -63,13 +65,9 @@ export function bordersUrl(
     if (token.type === 'text' && !token.content) {
       continue
     }
-    marker ??= token.markup[0]
-    if (
-      token.nesting !== step ||
-      !marker ||
-      !'_*~'.includes(marker) ||
-      marker !== token.markup[0]
-    ) {
+    const kind = token.markup[0]
+    marker ??= kind === '_' ? '_' : '*~'
+    if (token.nesting !== step || !kind || !marker.includes(kind)) {
       return false
     }
   }
@@ -83,10 +81,15 @@ export function keepUrlSuffix(
   previous: PhrasingContent | undefined,
   text: string
 ): string {
-  if (text[0] !== '_' || !bordersUrl(tokens, end - 1, -1, '_')) {
+  if (
+    text[0] !== '_' ||
+    !previous ||
+    previous.type === 'text' ||
+    !bordersUrl(tokens, end - 1, -1, '_')
+  ) {
     return text
   }
-  let link = previous
+  let link: PhrasingContent | undefined = previous
   while (link?.type === 'emphasis' || link?.type === 'strong') {
     link = link.children.at(-1)
   }
@@ -103,10 +106,12 @@ export function keepUrlSuffix(
   return text.slice(suffix.length)
 }
 
+const WWW_NAME = /[./#=&-]__[\p{L}\p{N}]+(?:[._-][\p{L}\p{N}]+)*__/gu
+
 // Scheme-less links are recognized after emphasis. Index literal dunder names once per paragraph.
 function wwwNames(linkify: Linkify, source: string): Map<number, string> {
   const names = new Map<number, string>()
-  if (!/www\./i.test(source)) {
+  if (!/www\./i.test(source) || source.search(WWW_NAME) < 0) {
     return names
   }
   // Hide leading emphasis from linkify while preserving its source offsets.
@@ -118,9 +123,9 @@ function wwwNames(linkify: Linkify, source: string): Map<number, string> {
       continue
     }
     let previousEnd = 0
-    for (const name of link.raw.matchAll(/[./#=&-]__[\p{L}\p{N}]+(?:[._-][\p{L}\p{N}]+)*__/gu)) {
+    for (const name of link.raw.matchAll(WWW_NAME)) {
       // The raw match can run past inline markup into unrelated bold text. Let Markdown decide then.
-      if (/[*`;\\]|~~|\[|_[.#=&-]/.test(link.raw.slice(previousEnd, name.index + 1))) {
+      if (/[*`\\]|~~|\[|_[.#=&-]|&[#\w]{1,32};/.test(link.raw.slice(previousEnd, name.index + 1))) {
         break
       }
       names.set(link.index + name.index + 1, name[0].slice(1))
@@ -134,7 +139,12 @@ export function boundLinkifyUrls(markdown: MarkdownIt): void {
   const { linkify } = markdown
   const byParagraph = new WeakMap<StateInline, Map<number, string>>()
   markdown.inline.ruler.before('emphasis', 'www-dunder', (state, silent) => {
-    if (!state.src.startsWith('__', state.pos) || state.level > 0) {
+    if (
+      !state.src.startsWith('__', state.pos) ||
+      state.level > 0 ||
+      state.pos === 0 ||
+      !'./#=&-'.includes(state.src[state.pos - 1]!)
+    ) {
       return false
     }
     let paths = byParagraph.get(state)
@@ -169,7 +179,9 @@ export function boundLinkifyUrls(markdown: MarkdownIt): void {
           }
           const link = trimWebLink(candidate)
           if (link) {
-            links.push({ ...link, index: link.index + offset, lastIndex: link.lastIndex + offset })
+            link.index += offset
+            link.lastIndex += offset
+            links.push(link)
           }
         }
       }

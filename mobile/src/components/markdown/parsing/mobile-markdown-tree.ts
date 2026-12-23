@@ -97,13 +97,16 @@ function phrasing(
       const label = String(token.meta?.label ?? '')
       nodes.push({ type: 'footnoteReference', identifier: label, label })
     } else if (token.nesting === 1) {
-      const startsInUrl = token.markup.startsWith('_') && bordersUrl(tokens, index, 1, '_')
+      const first = index
       const inner = phrasing(tokens, index, token.type.replace(/_open$/, '_close'))
       index = inner.next + 1
       const previous = nodes.at(-1)
       const before = previous?.type === 'text' ? previous.value.slice(-1) : ''
       const next = tokens[index]
       const after = next?.type === 'text' ? next.content : ''
+      const pathFlank =
+        token.markup[0] === '_' && (PATH_FLANK.test(before) || PATH_FLANK.test(after[0] ?? ''))
+      const startsInUrl = pathFlank && bordersUrl(tokens, first, 1, '_')
       if (token.type === 'link_open') {
         nodes.push({
           type: 'link',
@@ -112,11 +115,9 @@ function phrasing(
         })
       } else if (
         // Keep underscore emphasis literal beside path separators so a/__tests__/x.ts remains whole/tappable.
-        token.markup.startsWith('_') &&
+        pathFlank &&
         (!startsInUrl || (/[\\/]/.test(before) && /^_*[a-zA-Z0-9\\/]/.test(after))) &&
-        (PATH_FLANK.test(before) ||
-          (!(after[0] === '_' && bordersUrl(tokens, inner.next - 1, -1)) &&
-            PATH_FLANK.test(after[0] ?? '')))
+        (PATH_FLANK.test(before) || after[0] !== '_' || !bordersUrl(tokens, inner.next - 1, -1))
       ) {
         pushText(nodes, token.markup)
         for (const child of inner.nodes) {
