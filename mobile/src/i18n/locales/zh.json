@@ -709,7 +709,9 @@
       "waitingFor": "{{host}} 恢复连接后发送",
       "waiting": "桌面端恢复连接后发送",
       "behind": "等待中 — 前面的消息需要处理",
-      "closed": "Orca 关闭前未发送"
+      "closed": "Orca 关闭前未发送",
+      "member": "请在群聊中发送这条消息。",
+      "unsent": "未发送"
     },
     "receipt": {
       "cancelled": "取消",
@@ -2823,6 +2825,7 @@
     "fileExplorerPanel": {
       "backToSession": "返回会话",
       "closeFiles": "关闭文件",
+      "contentSearchIncomplete": "文件内容的搜索结果可能不完整。",
       "emptyState": "未找到文件",
       "loading": "正在加载文件…",
       "searching": "正在搜索…",
@@ -4840,7 +4843,8 @@
     },
     "nativeChatView": {
       "linkedMessageMissing": "找不到该消息",
-      "loading": "正在加载对话…"
+      "loading": "正在加载对话…",
+      "sendInRoom": "请在群聊中发送消息。"
     },
     "contentState": {
       "connectingTo": "正在连接到 {{host}}…",
@@ -4944,7 +4948,8 @@
       "tryAgain": "请重试。",
       "unavailable": "此电脑上无法使用 {{agent}} 聊天。",
       "uncheckable": "Orca 无法检查此终端中正在运行的内容。请重试。",
-      "unconfirmed": "Orca 无法确认聊天已打开。重试前请检查你的标签页。"
+      "unconfirmed": "Orca 无法确认聊天已打开。重试前请检查你的标签页。",
+      "workerTaskOpen": "此终端仍有未完成的工作任务。请在任务结束后重试。"
     },
     "textSizeSheet": {
       "chatTitle": "聊天文字",
@@ -6143,7 +6148,8 @@
       "openIssues": "未完成的议题",
       "closedIssues": "已关闭的议题",
       "closedPullRequests": "已关闭的拉取请求",
-      "mergedPullRequests": "已合并的拉取请求"
+      "mergedPullRequests": "已合并的拉取请求",
+      "showMore": "显示更多"
     },
     "itemDetailPage": {
       "checkPassed": "已通过",
@@ -6428,6 +6434,7 @@
       "createLinearIssueFailed": "创建 Linear 议题失败",
       "createProviderIssueFailed": "创建 {{provider}} 议题失败",
       "createTaskFailed": "创建任务失败",
+      "gitlabInboxSourceUnavailable": "所选收件箱来源不可用。",
       "loadGitLabTasksFailed": "加载 GitLab 任务失败",
       "loadGitHubTasksFailed": "加载 GitHub 任务失败",
       "loadLinearContextFailed": "加载 Linear 上下文失败",
@@ -6625,6 +6632,10 @@
     }
   },
   "worktree": {
+    "serverHostHealth": {
+      "startOnComputer": "在计算机上启动",
+      "openOnComputer": "在计算机上打开"
+    },
     "desktopWslHostNotice": {
       "yourComputer": "你的电脑",
       "distroHost": "WSL 发行版 {{distro}}",
@@ -7104,6 +7115,12 @@
             "deepseek": {
               "expired": {
                 "apiKey": "DeepSeek API 密钥被拒绝。请在设置中更换。"
+              }
+            },
+            "mistralVibe": {
+              "refresh": {
+                "label": "运行 Vibe 以刷新",
+                "message": "请在运行 Orca 的计算机上打开终端并运行 vibe，等它启动后再尝试获取用量。"
               }
             }
           },
@@ -8925,7 +8942,8 @@
         "unknownBot": "Orca Cloud 尚未识别此 bot。请过一分钟后重试",
         "wrongWorkspace": "此 bot 的 Slack 应用位于另一个工作区。请先将其从 Slack 中移除",
         "notInstalled": "请先将此 bot 添加到 Slack",
-        "unreachable": "无法连接到 Orca Cloud。请检查网络连接，然后重试"
+        "unreachable": "无法连接到 Orca Cloud。请检查网络连接，然后重试",
+        "orcaLimit": "Orca 目前无法在此 Slack 工作区添加更多机器人。你仍可以仅连接这一个。"
       },
       "setup": {
         "checking": "正在检查 Slack…",
@@ -9007,6 +9025,14 @@
         "code": "错误代码",
         "computer": "电脑",
         "workspace": "工作区"
+      },
+      "orca": {
+        "only": "仅连接 {{name}}",
+        "already": "{{workspace}} 的 Slack 已有 Orca。请在 Slack 中点击“允许”以添加 {{name}}。",
+        "waitingDetail": "请在 Slack 中完成操作。如果需要管理员批准 Orca，请在批准后返回此处。",
+        "continue": "在 Slack 中继续",
+        "adding": "正在将 {{name}} 添加到 Slack…",
+        "ownApproval": "Slack 要求单独批准 {{name}}。"
       }
     },
     "cloudSignIn": {

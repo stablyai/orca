@@ -58,11 +58,11 @@ export type BotSidebarRowProps = {
   beginRename?: boolean
   onBeginRenameConsumed?: () => void
   /** How long ago its newest line happened. */
-  age: string | null
+  age: React.ReactNode
   /** The second line, under the name. */
   line: React.ReactNode
-  /** The second line ends in a button, which the row's controls must leave free. */
-  lineHasButton?: boolean
+  /** At the end of the second line, such as new suggestions. */
+  lineEnd?: React.ReactNode
   /** What stands in the time's place; left out, the row's own working state does. */
   mark?: BotRowMark | null
   /** Set for a row that folds. */
@@ -136,7 +136,7 @@ export function BotSidebarRow({
   onBeginRenameConsumed,
   age,
   line,
-  lineHasButton = false,
+  lineEnd = null,
   mark,
   fold = null,
   hoverDetails,
@@ -254,15 +254,15 @@ export function BotSidebarRow({
               >
                 <BotRowText
                   secondLine={line}
-                  controlsOnNameLine={lineHasButton}
+                  secondLineEnd={lineEnd}
                   {...(renaming
                     ? null
                     : {
                         beforeEnd: pin?.pinned ? (
-                          <>
+                          <span className="flex items-center gap-1.5">
                             {nameMark}
                             <BotRowPinnedMark />
-                          </>
+                          </span>
                         ) : (
                           nameMark
                         ),
@@ -344,7 +344,7 @@ export function BotSidebarRow({
   )
 }
 
-/** Before the time, where a long name truncates short of it and the fold arrow never covers it. */
+/** Before the time, so a long name truncates short of it. */
 function BotRowPinnedMark(): React.JSX.Element {
   const t = useTranslate()
   const label = t('bots.row.pinned', 'Pinned')

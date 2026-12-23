@@ -81,7 +81,7 @@ export const MobileBotGroupReader = memo(function Reader({
       !loadingEarlier &&
       // Page only for a turn the session admitted; queued or refused ones have no older rows to find.
       turn.operationIds.some(
-        (id) => groupTurnItems(id).length === 0 && botGroupOperationAdmitted(session.journal, id)
+        (id) => botGroupOperationAdmitted(session.journal, id) && !groupTurnItems.hasTurnRows(id)
       )
     ) {
       void loadEarlier()

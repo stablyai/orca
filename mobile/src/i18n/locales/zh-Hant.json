@@ -5958,7 +5958,8 @@
       "openIssues": "尚未關閉的議題",
       "closedIssues": "已關閉的議題",
       "closedPullRequests": "已關閉的拉取請求",
-      "mergedPullRequests": "已合併的拉取請求"
+      "mergedPullRequests": "已合併的拉取請求",
+      "showMore": "顯示更多"
     },
     "itemDetailPage": {
       "checkPassed": "通過",
@@ -6450,6 +6451,7 @@
       "createLinearIssueFailed": "建立 Linear 議題失敗",
       "createProviderIssueFailed": "建立 {{provider}} 議題失敗",
       "createTaskFailed": "建立任務失敗",
+      "gitlabInboxSourceUnavailable": "所選的收件匣來源無法使用。",
       "loadGitLabTasksFailed": "載入 GitLab 任務失敗",
       "loadGitHubTasksFailed": "載入 GitHub 任務失敗",
       "loadLinearContextFailed": "載入 Linear 資訊失敗",
@@ -9013,7 +9015,8 @@
         "unknownBot": "Orca Cloud 尚未識別此 bot。請過一分鐘後重試。",
         "wrongWorkspace": "此 bot 的 Slack 應用程式位於另一個工作區。請先將其從 Slack 中移除。",
         "notInstalled": "請先將此 bot 新增到 Slack。",
-        "unreachable": "無法連線到 Orca Cloud。請檢查網路連線，然後重試。"
+        "unreachable": "無法連線到 Orca Cloud。請檢查網路連線，然後重試。",
+        "orcaLimit": "Orca 目前無法在此 Slack 工作區加入更多 bot。你仍可只連接這一個。"
       },
       "setup": {
         "checking": "正在檢查 Slack…",
@@ -9095,6 +9098,14 @@
         "whyNeeded": "Orca 沒有此工作區可用的 Slack 權杖。",
         "continue": "繼續",
         "stopped": "Slack 已不再接受 {{host}} 使用的權杖。"
+      },
+      "orca": {
+        "only": "只連接 {{name}}",
+        "already": "{{workspace}} 的 Slack 已有 Orca。請在 Slack 中按「允許」以加入 {{name}}。",
+        "waitingDetail": "請在 Slack 中完成設定。如果需要管理員核准 Orca，請在核准後返回此處。",
+        "continue": "在 Slack 中繼續",
+        "adding": "正在將 {{name}} 加入 Slack…",
+        "ownApproval": "Slack 要求單獨核准 {{name}}。"
       }
     },
     "cloudSignIn": {

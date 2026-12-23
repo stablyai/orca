@@ -135,6 +135,7 @@ describe('refuses trailing :line links that leave no file name', () => {
     [':30:5', '/repo/README.md', '/repo'],
     ['docs/:30#L5', '/repo/README.md', '/repo'],
     ['docs/:30', '/repo/README.md', '/repo'],
+    ['docs/:0', '/repo/README.md', '/repo'],
     [String.raw`C:\repo\:30#L5`, String.raw`C:\repo\README.md`, null]
   ])('returns null for %s', (href, source, root) => {
     expect(resolveMarkdownLinkTarget(href, source, root)).toBeNull()
@@ -148,6 +149,24 @@ describe('refuses trailing :line links that leave no file name', () => {
       relativePath: 'src/a.ts',
       line: 30,
       column: undefined
+    })
+  })
+})
+
+describe('treats 0 and overflowing positions as absent', () => {
+  it.each([
+    ['src/a.ts:1:0', 1, undefined],
+    ['src/a.ts:99999999999999999999', undefined, undefined],
+    ['src/a.ts#L0', undefined, undefined],
+    ['src/a.ts:10:5#L0', 10, 5]
+  ])('%s', (href, line, column) => {
+    expect(resolveMarkdownLinkTarget(href, '/repo/README.md', '/repo')).toEqual({
+      kind: 'file',
+      uri: 'file:///repo/src/a.ts',
+      absolutePath: '/repo/src/a.ts',
+      relativePath: 'src/a.ts',
+      line,
+      column
     })
   })
 })
