@@ -332,7 +332,10 @@
       },
       "worktreeCardStyle": {
         "prFocused": "Centrado en PR",
-        "minimal": "Minimalista"
+        "minimal": "Minimalista",
+        "preview": "Vista previa",
+        "sampleTitle": "Corregir el total del pago",
+        "sampleAgentMessage": "Los totales ya incluyen impuestos"
       },
       "warpThemes": {
         "couldNotReadFile": "No se pudo leer el archivo.",
@@ -12371,7 +12374,7 @@
             },
             "worktreeCardStyle": {
               "title": "Estilo de tarjeta",
-              "description": "Elige cómo se ven las tarjetas de espacios de trabajo en la barra lateral."
+              "description": "Aspecto de las tarjetas de espacios de trabajo."
             },
             "appRail": {
               "title": "Barra de apps",
@@ -30921,7 +30924,7 @@
       "distroReplacedFoldersUnreadable": "No se pudo comprobar qué carpetas de proyecto hay en {{distro}}, así que no se movió nada. Vuelve a elegir Mover al host.",
       "distroReplacedRegistryUnreadable": "No se pudo leer la lista de distribuciones WSL de Windows, así que no se movió nada. Vuelve a elegir Mover al host.",
       "distroReplacedMoveRunning": "Ya hay un traslado al host de {{distro}} en curso. Vuelve a elegir Mover al host cuando termine.",
-      "deferred": "Terminando tu traslado al host {{distro}}: algunas terminales siguen ocupadas.",
+      "deferred": "Terminando tu traslado al host {{distro}}: algunas terminales o chats siguen ocupados.",
       "stuck": "Un traslado anterior al host {{distro}} todavía no ha terminado de asentarse.",
       "declined": "El traslado está en pausa porque devolviste estos proyectos a este equipo.",
       "stateLost": "Orca perdió tu elección anterior para {{distro}}, así que no moverá estos proyectos por su cuenta.",

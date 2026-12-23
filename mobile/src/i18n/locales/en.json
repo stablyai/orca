@@ -5464,6 +5464,18 @@
       "savedForLater": "{{what}} saved for later",
       "moreOptions": "More options",
       "notNow": "Not now"
+    },
+    "question": {
+      "fromChat": "From {{chat}}",
+      "saved": "Question saved in Items",
+      "answer": "Answer"
+    },
+    "turnEffects": {
+      "automationUpdated": "{{name}} updated",
+      "automationCreated": "{{name}} created",
+      "remembered_one": "{{count}} thing remembered",
+      "remembered_other": "{{count}} things remembered",
+      "title": "What changed"
     }
   },
   "sourceControl": {
@@ -7741,8 +7753,6 @@
     "items": {
       "chat": {
         "opensInItems": "Opens in Items",
-        "moreItems": "+{{count}} more",
-        "commentOn": "On",
         "marked": "Marked {{items}} done",
         "canceled": "Canceled {{items}}",
         "added": "Added {{items}}",
@@ -7761,12 +7771,10 @@
         "youMoved": "You moved {{items}} to {{status}}",
         "youChanged": "You changed {{items}}",
         "changes": "{{from}} → {{to}} · {{count}} changes",
-        "chipLabel": "{{title}}, {{status}}",
         "addedAndMoved": "Added and moved {{items}} to {{status}}",
         "addedAndAsked": "Added and asked you about {{items}}",
         "addedAndDone": "Added and marked {{items}} done",
         "addedAndCanceled": "Added and canceled {{items}}",
-        "openChat": "Open {{chat}}",
         "byChat": {
           "moved": "{{chat}} moved {{items}} to {{status}}",
           "askedYou": "{{chat}} asked you about {{items}}",
@@ -7783,7 +7791,24 @@
         "forBotLead": "For",
         "forBot": "For {{name}}",
         "itemUpdate": "Item update",
-        "itemUpdateForBot": "Item update, for {{name}}"
+        "itemUpdateForBot": "Item update, for {{name}}",
+        "card": {
+          "itemsAdded_one": "{{count}} item added",
+          "itemsAdded_other": "{{count}} items added",
+          "itemsDone_one": "{{count}} item done",
+          "itemsDone_other": "{{count}} items done",
+          "itemsUpdated_one": "{{count}} item updated",
+          "itemsUpdated_other": "{{count}} items updated",
+          "byYou": "by you",
+          "byAnotherAgent": "by another agent",
+          "inChat": "in {{chat}}",
+          "newStatus": "New · {{status}}",
+          "forOwner": "for {{name}}",
+          "stateWith": "{{state}} · {{context}}",
+          "commented": "Commented · {{status}}",
+          "linkedTo": "Linked {{name}} · {{status}}",
+          "linked": "Linked · {{status}}"
+        }
       },
       "status": {
         "planned": "Planned",
