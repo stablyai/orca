@@ -42,7 +42,8 @@ export function useWindowSidebarListModel(args: SidebarListModelArgs): SidebarLi
   const {
     visibleWorktrees: rawVisibleWorktrees,
     pairedDeviceIdsByEnvironment,
-    botListedWorktreeIdentities
+    botListedWorktreeIdentities,
+    relayedWslCopies
   } = useVisibleSidebarWorktrees({
     filterState: effectiveFilterState,
     sortBy,
@@ -52,7 +53,8 @@ export function useWindowSidebarListModel(args: SidebarListModelArgs): SidebarLi
     defaultHostId,
     agentSendTargetWorktreeId: args.agentSendTargetWorktreeId,
     ignoreBotListed: skipBotHiddenFilter,
-    ignoreHiddenProjects: isTabScope
+    ignoreHiddenProjects: isTabScope,
+    ignoreRelayedWslCopies: projectWindowScope !== undefined
   })
   const repoOf = useMemo(() => createHostScopedRepoOf(repos, repoMap), [repos, repoMap])
   const lineageParentIdentities = useAppStoreWithHostStatuses(selectSidebarLineageParentIdentities)
@@ -98,7 +100,8 @@ export function useWindowSidebarListModel(args: SidebarListModelArgs): SidebarLi
     projectGroups: scopedProjectGroups,
     folderWorkspaces: scopedFolderWorkspaces,
     pairedDeviceIdsByEnvironment,
-    botListedWorktreeIdentities: skipBotHiddenFilter ? undefined : botListedWorktreeIdentities
+    botListedWorktreeIdentities: skipBotHiddenFilter ? undefined : botListedWorktreeIdentities,
+    relayedWslCopies
   })
   const isSingleWorkspaceScope =
     projectWindowScope?.kind === 'workspace' || projectWindowScope?.kind === 'tab'

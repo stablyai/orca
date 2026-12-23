@@ -64,6 +64,11 @@ import {
   withoutPoppedOutProjectGroups,
   withoutPoppedOutRepos
 } from '../../../../../../shared/sidebar-list/windows/popped-out-workspace-filter'
+import { getFolderWorkspaceHostIdentity } from '../../../../../../shared/folder-workspaces/folder-workspace-worktree'
+import {
+  withoutRelayedWslCopies,
+  type RelayedWslCopies
+} from '../../../../../../shared/remote-runtime/relay/relayed-wsl-listed-copies'
 import type { WindowOwnershipLookup } from '../../../../../../shared/window-ownership/window-ownership-lookup'
 
 export function computeRenderedSidebarRows(
@@ -75,6 +80,7 @@ export function computeRenderedSidebarRows(
     readonly hasFilters: boolean
     readonly hideWorkspacesFromOtherDevices: boolean
     readonly botListedWorktreeIdentities?: ReadonlySet<string>
+    readonly relayedWslCopies?: RelayedWslCopies
     readonly pairedDeviceIdsByEnvironment?: ReadonlyMap<string, string>
     readonly hidePoppedOutWorkspaces: boolean
     readonly windowOwnership: WindowOwnershipLookup
@@ -171,11 +177,16 @@ export function computeRenderedSidebarRows(
     visibility?.botListedWorktreeIdentities,
     visibility?.hideWorkspacesFromOtherDevices ? visibility.pairedDeviceIdsByEnvironment : undefined
   )
-  const folderWorkspaces = withoutPoppedOutFolderWorkspaces(
+  const foldersHere = withoutPoppedOutFolderWorkspaces(
     hostFolders,
     visibility?.hidePoppedOutWorkspaces,
     visibility?.windowOwnership,
     visibility?.thisWindowKey
+  )
+  const folderWorkspaces = withoutRelayedWslCopies(
+    foldersHere,
+    getFolderWorkspaceHostIdentity,
+    visibility?.relayedWslCopies
   )
   if (
     shouldFiltersHideAllRows({
@@ -208,7 +219,7 @@ export function computeRenderedSidebarRows(
       : withoutPoppedOutProjectGroups(
           filterProjectGroupsForVisibleHosts(projectGroups, visibleHostIdSet, defaultHostId),
           { repos: hostVisibleRepos, folderWorkspaces: hostFolders },
-          { repos: visibleRepos, folderWorkspaces }
+          { repos: visibleRepos, folderWorkspaces: foldersHere }
         ),
     placeholderRepoIds,
     importedWorktreesByRepo,

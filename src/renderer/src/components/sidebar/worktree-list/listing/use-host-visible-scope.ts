@@ -7,6 +7,11 @@ import {
   toPendingCreationRefs
 } from './pending-worktree-creation-keys'
 import type { FolderWorkspace } from '../../../../../../shared/folder-workspaces/folder-workspace-types'
+import { getFolderWorkspaceHostIdentity } from '../../../../../../shared/folder-workspaces/folder-workspace-worktree'
+import {
+  withoutRelayedWslCopies,
+  type RelayedWslCopies
+} from '../../../../../../shared/remote-runtime/relay/relayed-wsl-listed-copies'
 import type { ProjectGroup } from '../../../../../../shared/project/groups/project-group-types'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
@@ -62,6 +67,7 @@ export function useSidebarHostVisibleScope(args: {
   pairedDeviceIdsByEnvironment: Parameters<typeof filterFolderWorkspacesFromOtherDevices>[1]
   /** Listed under their bot instead (compute-visible-worktrees.ts). */
   botListedWorktreeIdentities?: ReadonlySet<string>
+  relayedWslCopies?: RelayedWslCopies
 }) {
   const {
     filterState,
@@ -72,7 +78,8 @@ export function useSidebarHostVisibleScope(args: {
     projectGroups,
     folderWorkspaces,
     pairedDeviceIdsByEnvironment,
-    botListedWorktreeIdentities
+    botListedWorktreeIdentities,
+    relayedWslCopies
   } = args
   const {
     visibleWorkspaceHostIds,
@@ -143,7 +150,7 @@ export function useSidebarHostVisibleScope(args: {
       visibleHostIdSet
     ]
   )
-  const visibleFolderWorkspacesForRows = useMemo(
+  const foldersHere = useMemo(
     () =>
       withoutPoppedOutFolderWorkspaces(
         hostFolders,
@@ -153,19 +160,23 @@ export function useSidebarHostVisibleScope(args: {
       ),
     [hidePoppedOutWorkspaces, hostFolders, ownershipIndex, thisWindowKey]
   )
+  const visibleFolderWorkspacesForRows = useMemo(
+    () => withoutRelayedWslCopies(foldersHere, getFolderWorkspaceHostIdentity, relayedWslCopies),
+    [foldersHere, relayedWslCopies]
+  )
   const visibleProjectGroupsForRows = useMemo(
     () =>
       withoutPoppedOutProjectGroups(
         filterProjectGroupsForVisibleHosts(projectGroups, visibleHostIdSet, defaultHostId),
         { repos: hostRepos, folderWorkspaces: hostFolders },
-        { repos: visibleReposForRows, folderWorkspaces: visibleFolderWorkspacesForRows }
+        { repos: visibleReposForRows, folderWorkspaces: foldersHere }
       ),
     [
       defaultHostId,
+      foldersHere,
       hostFolders,
       hostRepos,
       projectGroups,
-      visibleFolderWorkspacesForRows,
       visibleHostIdSet,
       visibleReposForRows
     ]

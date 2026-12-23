@@ -42,6 +42,7 @@ import {
   currentWindowWorkspaceClaims,
   isSecondarySidebarWindow
 } from '@/lib/workspace/ownership/window-ownership-client'
+import { readRelayedWslCopies } from '@/runtime/hosts/relayed-wsl-hosts/relayed-wsl-copies-in-use'
 import { readBotHiddenWorktreeIdentities } from '@/components/bots/use-bot-listed-worktree-identities'
 import { computeBotWindowUnmountedRows } from '@/components/bots/bot-window-shortcut-targets'
 import { getWindowOwnershipIndex } from '@/lib/workspace/ownership/window-ownership-index'
@@ -176,6 +177,7 @@ function computeUnmountedWorkspaceRows(
         : undefined,
     hidePoppedOutWorkspaces: !projectScope && hidePoppedOut,
     botListedWorktreeIdentities,
+    relayedWslCopies: projectScope ? undefined : readRelayedWslCopies(state, statuses),
     ...(isTab ? { hiddenProjects: NO_HIDDEN_PROJECTS } : {})
   }
   const visibleWorktrees = computeUnmountedVisibleWorktrees(state, options, projectScope)

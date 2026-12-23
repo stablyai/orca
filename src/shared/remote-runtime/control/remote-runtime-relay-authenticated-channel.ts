@@ -21,9 +21,11 @@ import {
 } from './remote-runtime-relay-dial-memory'
 import type {
   AuthenticatedRuntimeChannelEvents,
-  AuthenticatedRuntimeChannelOpener
+  AuthenticatedRuntimeChannelOpener,
+  ChannelClose
 } from './remote-runtime-authenticated-channel'
 import { relayRefusedForRoom } from './relay-host-full-backoff'
+import { RelayChannelSockets } from './relay-channel-sockets'
 import { createRelayCredentialCalls } from './remote-runtime-relay-credential-calls'
 import { pairedRuntimeConnectionToken } from '../pairing/paired-runtime-connection'
 
@@ -100,6 +102,11 @@ function openRelayRuntimeChannel(
     pairedRuntimeConnectionToken(connection),
     (payload) => link?.sendText(payload) ?? false
   )
+  const sockets = new RelayChannelSockets(
+    config.platform,
+    () => state === 'closed',
+    events.onReleased
+  )
   const takeDial = () => {
     const settle = settleDial
     settleDial = null
@@ -111,8 +118,9 @@ function openRelayRuntimeChannel(
     cancelHold()
     link?.close()
     takeDial()?.({ ok: false, error: new RelayDialAbortedError() })
+    sockets.releaseIfClosed()
   }
-  const end = (error: RemoteRuntimeClientError, close?: { code: number; reason: string }): void => {
+  const end = (error: RemoteRuntimeClientError, close?: ChannelClose): void => {
     if (state !== 'closed') {
       shut()
       events.onClosed(error, close ? 'socket_close' : 'protocol_error', close)
@@ -154,7 +162,7 @@ function openRelayRuntimeChannel(
   }
   const openLink = (relay: { cellUrl: string; relayHostId: string }) =>
     new RelayE2eeLink({
-      platform: config.platform,
+      platform: sockets.platform,
       endpoint: { cellUrl: relay.cellUrl, relayHostId: relay.relayHostId },
       ...(dial.kind === 'invite'
         ? { credential: dial.inviteToken, expectedCredentialKind: 'invite' as const }
@@ -198,6 +206,10 @@ function openRelayRuntimeChannel(
         // anything else. Resume: renew alongside.
         const mode = dial.kind === 'resume' ? 'renew' : 'install'
         const kept = keepRelayResumeCredential(calls.port, mode, liveStore, 'runtime')
+        void kept.then(
+          () => state !== 'closed' && events.onCredentialKept?.(),
+          () => {}
+        )
         const becomeReady = (): void => {
           if (state !== 'closed' && !ready) {
             ready = true
@@ -287,6 +299,7 @@ function openRelayRuntimeChannel(
     sendText: (plaintext: string) => ready && (link?.sendText(plaintext) ?? false),
     sendBinary: (plaintext: Uint8Array<ArrayBufferLike>) =>
       ready && (link?.sendBinary(plaintext) ?? false),
+    backlogBytes: () => link?.backlogBytes() ?? 0,
     close: shut
   }
 }

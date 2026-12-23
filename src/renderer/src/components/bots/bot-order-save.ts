@@ -1,13 +1,13 @@
 import { refreshBots, updateBot } from '@/lib/bot-catalog'
 import { readBotHostState, readBots } from '@/lib/bot-catalog-snapshot'
 import { readBotGroups } from '@/lib/bot-group-catalog-snapshot'
-import { refreshBotGroups } from '@/lib/bot-group-list'
-import { callBotRpc } from '@/lib/bot-hosts'
+import { refreshBotGroups, reorderBotGroups } from '@/lib/bot-group-list'
 import { readBotListsRead } from '@/lib/bot-lists-read'
 import {
   isSharedBotHost,
   setSharedBotSidebarOrder
 } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
+import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { settleAllOrThrowFirst } from '../../../../shared/concurrency/map-with-concurrency'
 import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
 import { placeRanks } from '../../../../shared/sidebar-list/place-ranks'
@@ -21,13 +21,22 @@ export const canSaveBotOrder = (entry: BotSidebarSelectionEntry): boolean => {
   return (entry.kind === 'bot' && isSharedBotHost(hostId)) || readBotHostState(hostId) === 'live'
 }
 
-function saveRank(entry: BotSidebarSelectionEntry, sidebarOrder: number): Promise<unknown> {
-  if (entry.kind === 'group') {
-    return callBotRpc(entry.group, 'bots.groups.reorder', { groupId: entry.group.id, sidebarOrder })
+function saveRanks(ranked: readonly [BotSidebarSelectionEntry, number][]): Promise<unknown>[] {
+  const writes: Promise<unknown>[] = []
+  const groupOrders = new Map<ExecutionHostId, Map<string, number>>()
+  for (const [entry, sidebarOrder] of ranked) {
+    if (entry.kind === 'group') {
+      const orders = groupOrders.get(entry.group.hostId) ?? new Map<string, number>()
+      groupOrders.set(entry.group.hostId, orders.set(entry.group.id, sidebarOrder))
+    } else {
+      writes.push(
+        isSharedBotHost(entry.bot.hostId)
+          ? setSharedBotSidebarOrder(entry.bot.hostId, sidebarOrder)
+          : updateBot(entry.bot, { sidebarOrder })
+      )
+    }
   }
-  return isSharedBotHost(entry.bot.hostId)
-    ? setSharedBotSidebarOrder(entry.bot.hostId, sidebarOrder)
-    : updateBot(entry.bot, { sidebarOrder })
+  return [...writes, ...[...groupOrders].map((group) => reorderBotGroups(...group))]
 }
 
 /** The rows as saved now, with only `moved` put beside its new neighbor. */
@@ -77,11 +86,13 @@ export async function saveBotOrder(
       )
     }
     await settleAllOrThrowFirst(
-      changes.flatMap(({ id, rank }) => {
-        const entry = byId.get(id)!
-        // A disconnected server's rows keep their place.
-        return canSaveBotOrder(entry) ? [saveRank(entry, rank)] : []
-      })
+      saveRanks(
+        changes.flatMap(({ id, rank }) => {
+          const entry = byId.get(id)!
+          // A disconnected server's rows keep their place.
+          return canSaveBotOrder(entry) ? [[entry, rank]] : []
+        })
+      )
     )
   }
   await (navigator.locks ? navigator.locks.request('orca.botOrder', save) : save())
