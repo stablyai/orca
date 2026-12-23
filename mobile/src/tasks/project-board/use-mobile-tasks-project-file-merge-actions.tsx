@@ -16,6 +16,11 @@ import {
 } from '../item-detail/mobile-task-item-state-operations'
 import { githubReviewCommentWrite } from '../item-detail/mobile-task-item-comment-operations'
 import { deleteDraftIfUnchanged } from '../item-detail/task-draft-rows'
+import {
+  type ProjectBoardTaskSyncModel,
+  projectRowRemovedTask,
+  useProjectBoardTaskSync
+} from './use-project-board-task-sync'
 
 export type ProjectFileMergeActionsInput = Pick<
   ProjectReviewCheckActionsModel,
@@ -44,7 +49,8 @@ export type ProjectFileMergeActionsInput = Pick<
   | 'setProjectMutating'
   | 'setProjectRowDetailError'
   | 'setProjectRowItem'
->
+> &
+  Partial<ProjectBoardTaskSyncModel>
 
 export function useMobileTasksProjectFileMergeActions<Model extends ProjectFileMergeActionsInput>(
   model: Model
@@ -56,7 +62,6 @@ export function useMobileTasksProjectFileMergeActions<Model extends ProjectFileM
     expandedPrFilePath,
     findProjectRowRepo,
     captureTaskListRefresh,
-    invalidateTaskStreams,
     isProjectRowOpen,
     patchOpenProjectRowDetail,
     prFileCommentDrafts,
@@ -76,6 +81,7 @@ export function useMobileTasksProjectFileMergeActions<Model extends ProjectFileM
     setProjectRowDetailError,
     setProjectRowItem
   } = model
+  const captureProjectBoardTaskSync = useProjectBoardTaskSync(model)
   const loadProjectGitHubFileContents = useCallback(
     async (row: GitHubProjectRow, file: GitHubDetailFile): Promise<void> => {
       const repo = findProjectRowRepo(row)
@@ -259,6 +265,7 @@ export function useMobileTasksProjectFileMergeActions<Model extends ProjectFileM
       ) {
         return
       }
+      const syncTaskLists = captureProjectBoardTaskSync()
       setProjectMutating(true)
       setProjectRowDetailError('')
       try {
@@ -282,7 +289,7 @@ export function useMobileTasksProjectFileMergeActions<Model extends ProjectFileM
           )
         }
         triggerSuccess()
-        invalidateTaskStreams?.({ provider: 'github' })
+        syncTaskLists(projectRowRemovedTask(row, repo, 'pr', activeGitHubProjectHost))
         const markMerged = (candidate: GitHubProjectRow): GitHubProjectRow =>
           candidate.id === row.id
             ? { ...candidate, content: { ...candidate.content, state: 'MERGED' } }
@@ -305,9 +312,9 @@ export function useMobileTasksProjectFileMergeActions<Model extends ProjectFileM
     },
     [
       activeGitHubProjectHost,
+      captureProjectBoardTaskSync,
       client,
       findProjectRowRepo,
-      invalidateTaskStreams,
       projectMutating,
       projectRowDetail
     ]

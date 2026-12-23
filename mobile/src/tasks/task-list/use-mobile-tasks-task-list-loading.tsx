@@ -14,9 +14,11 @@ import { readTaskList, taskListParams } from '../screen-state/task-queries'
 import { taskListKey } from '../screen-state/task-query-storage'
 import { useTaskListCache } from './use-task-list-cache'
 import {
+  activeGitHubListRepoKey,
+  buildTaskListIdentity,
   matchesRemovedTask,
   planPostMutationListRefresh,
-  type TaskListIdentity
+  type TaskListRefreshTarget
 } from './task-stream-state-match'
 import { recomputeOn } from '../../hooks/recompute-on'
 
@@ -306,25 +308,23 @@ export function useMobileTasksTaskListLoading(model: TaskStreamsModel) {
       tasksSupported
     ]
   )
+  const knownRepos = model.repos ?? model.serverRepoList ?? []
+  const activeRepoKey = activeGitHubListRepoKey(knownRepos, savedRepoKey)
   const activeListRef = useRef<
-    | (TaskListIdentity & {
+    | (TaskListRefreshTarget & {
         loadTasks: typeof loadTasks
-        items: TaskItem[]
         params: ReturnType<typeof taskListParams>
       })
     | null
   >(null)
   useLayoutEffect(() => {
     activeListRef.current = {
+      ...buildTaskListIdentity(model, savedRepoKey, activeRepoKey),
       loadTasks,
-      provider,
-      githubKind,
-      githubMode,
-      listsGitHub,
-      appliedQuery,
-      savedRepoKey,
       items: model.items,
-      params: taskListParams(model, savedRepoKey)
+      params: taskListParams(model, savedRepoKey),
+      repos: knownRepos,
+      githubRepoSources: model.githubRepoSources
     }
     return () => {
       activeListRef.current = null
@@ -332,18 +332,16 @@ export function useMobileTasksTaskListLoading(model: TaskStreamsModel) {
   })
   const captureTaskListRefresh = useCallback((): ((
     left?: TaskItem,
-    provider?: TaskProvider
+    provider?: TaskProvider,
+    mutatedItem?: TaskItem
   ) => void) => {
     const generation = client?.getGeneration?.()
-    const captured: TaskListIdentity = {
-      listsGitHub,
-      provider,
-      githubKind,
-      githubMode,
-      appliedQuery,
-      savedRepoKey
-    }
-    return (left, mutatedProvider) => {
+    const captured = buildTaskListIdentity(
+      { listsGitHub, provider, githubKind, githubMode, appliedQuery },
+      savedRepoKey,
+      activeRepoKey
+    )
+    return (left, mutatedProvider, mutatedItem) => {
       const sameConnection =
         clientRef.current === client && client?.getGeneration?.() === generation
       invalidateTaskStreams?.({
@@ -362,7 +360,8 @@ export function useMobileTasksTaskListLoading(model: TaskStreamsModel) {
         shownNow: isListShown(activeList.params),
         isLoading: unsettledLoadRef.current !== 0,
         left,
-        mutatedProvider
+        mutatedProvider,
+        mutatedItem
       })
       if (plan.kind === 'reload') {
         void activeList.loadTasks({ ...plan, joinStreams: true })
@@ -371,6 +370,7 @@ export function useMobileTasksTaskListLoading(model: TaskStreamsModel) {
       }
     }
   }, [
+    activeRepoKey,
     appliedQuery,
     client,
     clientRef,

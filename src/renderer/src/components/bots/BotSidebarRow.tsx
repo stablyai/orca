@@ -55,7 +55,7 @@ export type BotSidebarRowProps = {
   beginRename?: boolean
   onBeginRenameConsumed?: () => void
   /** How long ago its newest line happened. */
-  age: string | null
+  age: React.ReactNode
   /** The second line, under the name. */
   line: React.ReactNode
   /** The second line ends in a button, which the row's controls must leave free. */
