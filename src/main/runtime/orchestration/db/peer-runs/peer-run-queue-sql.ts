@@ -170,6 +170,32 @@ const NOT_CORRECTING = (dispatchId: string) =>
 
 const trigger = (statements: string[]) => `BEGIN ${statements.join(';\n')}; END;`
 
+// A queued item may already have been imported before its ACK was lost. Append current
+// state once instead of rewriting an old sequence or dating an earlier, corrected failure.
+const REFRESH_LEGACY_WORKER_STATES = `
+CREATE TEMP TABLE peer_run_refresh (dispatch_id TEXT PRIMARY KEY);
+CREATE TEMP TRIGGER queue_peer_run_refresh AFTER INSERT ON peer_run_refresh
+${trigger(peerRunDispatchStateStatements('NEW.dispatch_id', false, 'NULL'))}
+WITH pending AS (
+  SELECT p.run_id, json_extract(i.payload, '$.dispatch.id') AS id,
+    json_type(i.payload, '$.dispatch.completedAt') IS NULL AS legacy,
+    row_number() OVER (
+      PARTITION BY p.run_id, json_extract(i.payload, '$.dispatch.id') ORDER BY i.sequence DESC
+    ) AS position
+  FROM peer_runs p CROSS JOIN federation_relay_items i
+  WHERE i.dispatch_id = p.conversation_id AND i.direction = 'to_home'
+    AND i.acked_at IS NULL AND i.kind = 'worker_state' AND json_valid(i.payload)
+    AND i.message_id NOT GLOB '${PEER_RUN_PROGRESS_ID_GLOB}'
+)
+INSERT INTO peer_run_refresh (dispatch_id)
+SELECT pending.id FROM pending JOIN peer_run_dispatch_state s
+  ON s.dispatch_id = pending.id AND s.peer_run_id = pending.run_id
+WHERE position = 1 AND legacy
+  AND coalesce(json_extract(s.dispatch_json, '$.completedAt'),
+               json_extract(s.dispatch_json, '$.dispatchedAt')) IS NOT NULL;
+DROP TABLE temp.peer_run_refresh;
+`
+
 /**
  * Every final message of a peer Run's mailbox and every lifecycle change of its Dispatches, their
  * workers and their Tasks queue home in the transaction that made them. Rebuilt on every open.
@@ -180,26 +206,7 @@ export function createPeerRunQueueTriggers(db: Database.Database): void {
   try {
     db.exec(`
       ${PEER_RUN_DISPATCH_STATE_VIEW_SQL}
-      -- A pre-upgrade snapshot may be the last one sent. Only recover observed times
-      -- for the same state, never a later completion on an earlier pending snapshot.
-      WITH legacy AS MATERIALIZED (
-        SELECT i.rowid AS item, i.payload, p.run_id
-        FROM peer_runs p CROSS JOIN federation_relay_items i
-        WHERE i.dispatch_id = p.conversation_id AND i.direction = 'to_home'
-          AND i.acked_at IS NULL AND i.kind = 'worker_state' AND json_valid(i.payload)
-          AND json_type(i.payload, '$.dispatch.completedAt') IS NULL
-      ), recovered AS (
-        SELECT item, json_insert(payload,
-          '$.dispatch.dispatchedAt', json_extract(s.dispatch_json, '$.dispatchedAt'),
-          '$.dispatch.completedAt', json_extract(s.dispatch_json, '$.completedAt')
-        ) AS body
-        FROM legacy CROSS JOIN peer_run_dispatch_state s
-        WHERE s.peer_run_id = legacy.run_id AND s.dispatch_id = json_extract(payload, '$.dispatch.id')
-          AND json_extract(payload, '$.dispatch.status') = json_extract(s.dispatch_json, '$.status')
-      )
-      UPDATE federation_relay_items SET payload = body, byte_count = length(body)
-      FROM recovered WHERE federation_relay_items.rowid = recovered.item;
-
+      ${REFRESH_LEGACY_WORKER_STATES}
       DROP TRIGGER IF EXISTS trg_peer_run_mail_insert;
       DROP TRIGGER IF EXISTS trg_peer_run_mail_reroute;
       DROP TRIGGER IF EXISTS trg_peer_run_mail_rewrite;
