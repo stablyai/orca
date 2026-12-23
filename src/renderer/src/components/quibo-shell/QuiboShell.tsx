@@ -21,6 +21,7 @@ import { resolveLiveAgentCount } from './quibo-live-agent-count'
 import { QuiboSettingsWindow } from './QuiboSettingsWindow'
 import { QuiboShellContent } from './QuiboShellContent'
 import { QuiboSidebar } from './QuiboSidebar'
+import { QuiboSidebarLists } from './QuiboSidebarLists'
 import { QuiboStatusBar } from './QuiboStatusBar'
 import { QuiboTicketDrawerHost } from './QuiboTicketDrawer'
 import { waitingTicketSlugs } from './quibo-waiting-agents'
@@ -33,12 +34,14 @@ import { useQuiboAttention } from './use-quibo-attention'
 import { useQuiboCloudSessions } from './use-quibo-cloud-sessions'
 import { useQuiboComputerSessions } from './use-quibo-computer-sessions'
 import { useQuiboHomeSessions } from './use-quibo-home-sessions'
+import { useQuiboOpenApp } from './use-quibo-open-app'
 import { useQuiboOrgApps } from './use-quibo-org-apps'
 import { useQuiboOrgNotion } from './use-quibo-org-notion'
 import { useQuiboSettingsWindow } from './use-quibo-settings-window'
 import { useQuiboShellCommands } from './use-quibo-shell-commands'
 import { useQuiboShellState } from './use-quibo-shell-state'
 import { useQuiboSidebarCollapsed } from './use-quibo-sidebar-collapsed'
+import { useQuiboStandingSessions } from './use-quibo-standing-sessions'
 import { useQuiboWorkspaceView } from './use-quibo-workspace-view'
 import { useQuiboTicketDrawer } from './use-quibo-ticket-drawer'
 
@@ -149,6 +152,12 @@ export function QuiboShell({
     cloudSessions,
     cardTitles
   )
+  const standingAgents = useQuiboStandingSessions(
+    state.activeOrg?.name ?? null,
+    sessionTabs,
+    handleSelectSession
+  )
+  const openApp = useQuiboOpenApp(state, drawer.list.close)
   const ownTabs = useMemo(() => sessionTabs.filter(({ owner }) => owner === 'org'), [sessionTabs])
   const waitingSessionsCount = ownTabs.filter((tab) => tab.waiting).length
   const runningSessionsCount = ownTabs.filter((tab) => tab.live && !tab.waiting).length
@@ -252,7 +261,17 @@ export function QuiboShell({
             runningSessionsCount={runningSessionsCount}
             waitingAgentsCount={waitingAgentsCount}
             openTasksCount={state.activeOrg?.openTasksCount ?? 0}
-          />
+          >
+            <QuiboSidebarLists
+              state={state}
+              agents={standingAgents}
+              sessionsReadings={sessionsReadings}
+              sessionVisible={sessionVisible}
+              view={{ showSession, showList }}
+              apps={orgApps}
+              openApp={openApp}
+            />
+          </QuiboSidebar>
         ) : null}
 
         <main
@@ -302,6 +321,7 @@ export function QuiboShell({
                 <QuiboAppsView
                   key={`${state.activeComputer.id}:${state.activeOrg?.name}`}
                   apps={orgApps}
+                  openApp={openApp}
                   subtitle={[state.activeOrg?.name, formatComputerName(state.activeComputer.label)]
                     .filter(Boolean)
                     .join(' · ')}
@@ -328,6 +348,8 @@ export function QuiboShell({
               snapshot={state.snapshot}
               fleet={state.fleet}
               sessionTabs={sessionTabs}
+              standing={standingAgents.standing}
+              onOpenStanding={standingAgents.openStanding}
               sessionsReadings={sessionsReadings}
               onRetrySessions={retrySessions}
               cloudSessions={cloudSessions}

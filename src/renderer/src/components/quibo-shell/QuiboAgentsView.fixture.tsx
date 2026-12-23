@@ -5,7 +5,7 @@ import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folde
 import { defineFixture, type ComponentFixture } from '../../component-fixtures/component-fixture'
 import { stubBots } from '../../component-fixtures/fixture-bots'
 import { QuiboAgentsView } from './QuiboAgentsView'
-import { waitFor } from './quibo-shell.test-fixture'
+import { fixtureTab, waitFor } from './quibo-shell.test-fixture'
 import { QUIBO_SHELL_THEME_VARS, type QuiboMachineOverview } from './quibo-shell-types'
 
 type ViewProps = ComponentProps<typeof QuiboAgentsView>
@@ -193,6 +193,7 @@ const tab = (
   live: true,
   waiting: false,
   ticketSlug: null,
+  ownFolder: false,
   computerId: 'builder',
   computerName: 'Builder',
   owner: 'org',
@@ -277,6 +278,8 @@ function view(
           snapshot={null}
           fleet={fleet}
           sessionTabs={SESSIONS}
+          standing={[]}
+          onOpenStanding={none}
           cloudSessions={cloudSessions}
           placedCloudSessions={placedCloudSessions}
           cardTitles={['Q-210: Rebuild the search index']}
@@ -312,6 +315,37 @@ const expandTickets = async (): Promise<void> => {
 export const lists = view()
 export const ticketsExpanded = view({}, { interact: expandTickets })
 export const narrow = view({}, { width: 560, interact: expandTickets })
+
+/** Its workspace runs a second agent, whose state must not show as the lead's. */
+const LEAD_SESSION = tab('robots', 'robots', { subtitle: 'robots', ownFolder: true })
+const leadView = (overrides: Partial<ViewProps> = {}): ComponentFixture => {
+  const fixture = view({
+    sessionTabs: [...SESSIONS, LEAD_SESSION],
+    standing: [{ key: 'lead:robots', role: 'lead', tabId: 'lead', session: LEAD_SESSION }],
+    runningAgentsCount: 3,
+    ...overrides
+  })
+  return {
+    ...fixture,
+    store: {
+      ...fixture.store,
+      tabsByWorktree: {
+        robots: [
+          fixtureTab({
+            id: 'lead',
+            worktreeId: 'robots',
+            name: 'acme-lead',
+            launchAgent: 'claude'
+          }),
+          fixtureTab({ id: 'other', worktreeId: 'robots', name: null, title: '⠋ codex' })
+        ]
+      },
+      ptyIdsByTabId: { lead: ['pty-lead'], other: ['pty-other'] }
+    }
+  }
+}
+export const lead = leadView()
+export const leadNarrow: ComponentFixture = { ...leadView(), width: 560 }
 export const openSession = view({ sessionOpen: true }, { width: 1280 })
 export const sessionsUnread = view({
   sessionsReadings: [

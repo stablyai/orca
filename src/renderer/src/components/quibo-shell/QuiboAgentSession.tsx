@@ -38,7 +38,7 @@ export function QuiboAgentSession({
   activeOrg,
   sessionTabs,
   ticket: matchedTicket,
-  botName,
+  agentName,
   hasWorkspace,
   onBack,
   onSelectSession,
@@ -50,8 +50,8 @@ export function QuiboAgentSession({
   sessionTabs: readonly QuiboSessionTab[]
   /** The open session's ticket. */
   ticket: QuiboEngineTicket | null
-  /** The bot whose chat is open, if one is. */
-  botName: string | null
+  /** The standing agent whose chat is open, if one is. */
+  agentName: string | null
   hasWorkspace: boolean
   onBack: () => void
   onSelectSession: (id: string) => void
@@ -61,6 +61,8 @@ export function QuiboAgentSession({
 }): React.JSX.Element {
   const t = useTranslate()
   const activeTab = sessionTabs.find((tab) => tab.active) ?? null
+  // A standing agent's own session already stands in the strip under the agent's name.
+  const stripTabs = agentName ? sessionTabs.filter((tab) => !tab.active) : sessionTabs
   const stages = pipelineStages(t)
   const stageIdx = stageIndexFor(matchedTicket?.status)
 
@@ -80,12 +82,12 @@ export function QuiboAgentSession({
               <ArrowLeft />
               {t('quibo.shell.agents.back', 'All agents')}
             </Button>
-            {botName ? (
+            {agentName ? (
               <span className="max-w-60 shrink-0 truncate rounded-md bg-secondary px-2.5 py-1 text-xs font-medium">
-                {botName}
+                {agentName}
               </span>
             ) : null}
-            {sessionTabs.map((tab) => (
+            {stripTabs.map((tab) => (
               <button
                 key={tab.id}
                 type="button"
@@ -211,11 +213,11 @@ export function QuiboAgentSession({
             </>
           ) : (
             <div className="rounded-lg border border-[#1c1c20] bg-[#131316] p-3.5 text-[12px] text-[#6e6e77]">
-              {botName
+              {agentName
                 ? t(
                     'quibo.shell.agents.botHasNoTicket',
                     '{{name}} is one of your own agents. Its chat is not tied to a ticket.',
-                    { name: botName }
+                    { name: agentName }
                   )
                 : activeTab
                   ? t(

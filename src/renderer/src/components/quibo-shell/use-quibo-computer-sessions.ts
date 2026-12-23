@@ -167,7 +167,18 @@ export function useQuiboComputerSessions(
   const tabs = useMemo<QuiboUnplacedSessionTab[]>(
     () =>
       sessions.map(
-        ({ id, hostId, computerId, label, project, live, ticketSlug, path, remote }) => ({
+        ({
+          id,
+          hostId,
+          computerId,
+          label,
+          project,
+          live,
+          ownFolder,
+          ticketSlug,
+          path,
+          remote
+        }) => ({
           id,
           computerId,
           computerName:
@@ -181,6 +192,7 @@ export function useQuiboComputerSessions(
           live,
           waiting: ticketSlug !== null && waitingSlugs.has(ticketSlug),
           ticketSlug,
+          ownFolder,
           work: {
             id,
             computerId,

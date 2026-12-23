@@ -3,13 +3,14 @@ import { POLL_MS } from './quibo-cdp-smoke-ready.mjs'
 
 export const APP_STEPS = [
   { name: 'App detail', kind: 'app-detail', id: 'p1', text: 'Add its repository' },
-  { name: 'Back to Apps', kind: 'app-back', id: 'p1' }
+  { name: 'Back to Apps', kind: 'app-back', id: 'p1' },
+  { name: 'App from the sidebar', kind: 'sidebar-app', app: 'acme-api', text: 'Add its repository' }
 ]
 
 const VIEW = '[data-testid="quibo-apps-view"]'
 
 /** Null for a step outside an app. Pending expressions evaluate to null once there is nothing to wait for. */
-export function appStepExpressions({ kind, id, text }) {
+export function appStepExpressions({ kind, id, app, text }) {
   const row = `document.querySelector('${VIEW} [data-quibo-app="${id}"]')`
   if (kind === 'app-detail') {
     return {
@@ -35,6 +36,19 @@ export function appStepExpressions({ kind, id, text }) {
       targetPending: `${back} ? null : 'back button not found'`,
       click: `(() => { ${back}.click(); return true })()`,
       screenPending: `${row} ? null : 'the list of apps did not come back'`
+    }
+  }
+  if (kind === 'sidebar-app') {
+    const link = `[...document.querySelectorAll('[data-testid="quibo-sidebar-app"]')].find((row) => row.innerText.trim() === ${JSON.stringify(app)})`
+    return {
+      targetPending: `${link} ? null : 'app not in the sidebar'`,
+      click: `(() => { ${link}.click(); return true })()`,
+      screenPending: `(() => {
+        const text = document.querySelector('${VIEW}')?.innerText ?? ''
+        return text.includes(${JSON.stringify(app)}) && text.includes(${JSON.stringify(text)})
+          ? null
+          : 'app detail not rendered from the sidebar'
+      })()`
     }
   }
   return null

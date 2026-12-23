@@ -1,67 +1,37 @@
 import type React from 'react'
-import { useState, useSyncExternalStore } from 'react'
+import { useState } from 'react'
 import { Brain, Plus } from 'lucide-react'
-import { toast } from 'sonner'
 import { BotAvatar } from '@/components/bots/BotAvatar'
 import { useBotRowDetails } from '@/components/bots/BotHoverDetails'
 import { botHostDownText } from '@/components/bots/BotRowActivityLine'
-import { botErrorMessage } from '@/components/bots/bot-presentation'
-import { LazyBotCreationDialog } from '@/components/bots/lazy-bot-dialogs'
 import { useBotComputerLabel } from '@/components/bots/use-bot-host-label'
+import StatusIndicator from '@/components/sidebar/workspace-card/surface/StatusIndicator'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
-import {
-  openBotHomeTab,
-  subscribeToBotCatalog,
-  useBotHomeWorkspaces,
-  useBots,
-  useBotsEnabled
-} from '@/lib/bot-catalog'
-import {
-  readBotHostIds,
-  readBotHostListFailed,
-  readBotHostListed,
-  readBotHostState,
-  readHasBot,
-  readKnownNoBot,
-  readUpdateNeededBotHosts
-} from '@/lib/bot-catalog-snapshot'
 import { getWorktreeStatusLabel } from '@/lib/workspace/activity/worktree-status'
-import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
-import { useAppStore } from '@/store'
 import type { Bot } from '../../../../shared/bot-types'
-import { isBotHome } from '../../../../shared/bots/bot-homes'
-import { normalizeExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
 import { QuiboAgentsNote, QuiboAgentsSection } from './QuiboAgentsSection'
 import { QuiboAgentWaitingBadge } from './QuiboAgentWaitingBadge'
 import { QuiboBotMemorySheet } from './QuiboBotMemorySheet'
+import { QuiboNewAgentDialog } from './QuiboNewAgentDialog'
+import { QuiboStandingSessionLook } from './QuiboStandingSessionLook'
+import type { QuiboStandingSession } from './quibo-standing-sessions'
+import { useQuiboStandingBots } from './use-quibo-standing-bots'
+import { standingRoleName } from './use-quibo-standing-sessions'
 
-const NO_GROUPS: never[] = []
-
-/** Computers whose bots are not known: the read failed, or they are away or too old to answer. */
-const readUnreadHosts = (): string =>
-  [
-    ...readBotHostIds().filter(
-      (id) =>
-        !readBotHostListed(id) && (readBotHostListFailed(id) || readBotHostState(id) !== 'live')
-    ),
-    ...readUpdateNeededBotHosts()
-  ].join('\n')
-const readKnownNone = (): boolean => readBotHostIds().length > 0 && readKnownNoBot()
-
-function BotRowView({
-  bot,
-  computerLabel,
+function StandingRow({
+  avatar,
+  name,
+  detail,
   status,
-  description,
   onOpen,
   onOpenMemory
 }: {
-  bot: Bot
-  computerLabel: string
+  avatar: React.ReactNode
+  name: string
+  detail: string
   status: React.ReactNode
-  description?: string | null
   onOpen: () => void
   onOpenMemory?: () => void
 }): React.JSX.Element {
@@ -76,12 +46,10 @@ function BotRowView({
         onClick={onOpen}
         className="flex min-w-0 flex-1 items-center gap-3 px-3.5 py-2.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
       >
-        <BotAvatar bot={bot} className="size-8 shrink-0 rounded-md text-sm" />
+        {avatar}
         <span className="min-w-0 flex-1">
-          <span className="block truncate text-[13px] font-medium">{bot.name}</span>
-          <span className="block truncate text-xs text-muted-foreground">
-            {[computerLabel, description].filter(Boolean).join(' · ')}
-          </span>
+          <span className="block truncate text-[13px] font-medium">{name}</span>
+          <span className="block truncate text-xs text-muted-foreground">{detail}</span>
         </span>
         <span className="shrink-0 text-xs text-muted-foreground">{status}</span>
       </button>
@@ -90,7 +58,7 @@ function BotRowView({
           variant="outline"
           size="xs"
           onClick={onOpenMemory}
-          aria-label={t('quibo.shell.agents.memoryOf', 'Memory of {{name}}', { name: bot.name })}
+          aria-label={t('quibo.shell.agents.memoryOf', 'Memory of {{name}}', { name })}
         >
           <Brain />
           <span className="max-sm:hidden">{t('quibo.shell.agents.memory', 'Memory')}</span>
@@ -99,6 +67,48 @@ function BotRowView({
     </li>
   )
 }
+
+/** An agent of the organisation that runs in a terminal. */
+function SessionRow({
+  agent,
+  onOpen
+}: {
+  agent: QuiboStandingSession
+  onOpen: () => void
+}): React.JSX.Element {
+  const t = useTranslate()
+  const { session } = agent
+  return (
+    <QuiboStandingSessionLook agent={agent}>
+      {({ icon, status }) => (
+        <StandingRow
+          avatar={
+            <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-secondary">
+              {icon(16)}
+            </span>
+          }
+          name={standingRoleName(t, agent.role)}
+          detail={[session.computerName, session.subtitle].join(' · ')}
+          status={
+            status === 'permission' ? (
+              <QuiboAgentWaitingBadge />
+            ) : (
+              <span className="inline-flex items-center gap-1.5">
+                <StatusIndicator status={status} aria-hidden />
+                {getWorktreeStatusLabel(status)}
+              </span>
+            )
+          }
+          onOpen={onOpen}
+        />
+      )}
+    </QuiboStandingSessionLook>
+  )
+}
+
+const botAvatar = (bot: Bot): React.JSX.Element => (
+  <BotAvatar bot={bot} className="size-8 shrink-0 rounded-md text-sm" />
+)
 
 type RowProps = { bot: Bot; onOpen: () => void; onOpenMemory: () => void }
 
@@ -122,11 +132,11 @@ function LoadedBotRow({ bot, home, ...actions }: RowProps & { home: FolderWorksp
     getWorktreeStatusLabel(status)
   )
   return (
-    <BotRowView
-      bot={bot}
-      computerLabel={useComputerLabel(bot)}
+    <StandingRow
+      avatar={botAvatar(bot)}
+      name={bot.name}
+      detail={[useComputerLabel(bot), description].filter(Boolean).join(' · ')}
       status={label}
-      description={description}
       {...actions}
     />
   )
@@ -135,50 +145,46 @@ function LoadedBotRow({ bot, home, ...actions }: RowProps & { home: FolderWorksp
 /** Its folder is not loaded yet, so nothing is known about what it does; opening it loads it. */
 function UnloadedBotRow({ bot, onOpen }: RowProps): React.JSX.Element {
   return (
-    <BotRowView bot={bot} computerLabel={useComputerLabel(bot)} status={null} onOpen={onOpen} />
+    <StandingRow
+      avatar={botAvatar(bot)}
+      name={bot.name}
+      detail={useComputerLabel(bot)}
+      status={null}
+      onOpen={onOpen}
+    />
   )
 }
 
-/** The person's lasting agents: Orca's bots, on every computer. */
+/** The agents that last: the organisation's own, and Orca's bots on every computer. */
 export function QuiboStandingAgents({
+  standing,
+  onOpenStanding,
   onOpened,
   onOpenBotSettings
 }: {
+  standing: readonly QuiboStandingSession[]
+  onOpenStanding: (agent: QuiboStandingSession) => void
   /** The bot's chat is on the workbench. */
   onOpened: () => void
   onOpenBotSettings: () => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const enabled = useBotsEnabled()
-  const bots = useBots(enabled)
-  const homes = useBotHomeWorkspaces(bots, NO_GROUPS)
-  const knownNone = useSyncExternalStore(subscribeToBotCatalog, readKnownNone)
-  const pending = useSyncExternalStore(subscribeToBotCatalog, readHasBot) === null
-  const unread = useSyncExternalStore(subscribeToBotCatalog, readUnreadHosts)
-  const [dialog, setDialog] = useState<'new' | 'import' | null>(null)
+  const { enabled, bots, knownNone, pending, unreadNames, open } = useQuiboStandingBots(onOpened)
+  const [creating, setCreating] = useState(false)
   const [memoryBot, setMemoryBot] = useState<Bot | null>(null)
-  const open = (bot: Bot): void => {
-    void openBotHomeTab(bot)
-      .then((opened) => opened && onOpened())
-      .catch((error: unknown) => toast.error(botErrorMessage(error)))
-  }
-  const unreadNames = unread
-    .split('\n')
-    .flatMap((id) => normalizeExecutionHostId(id) ?? [])
-    .map((id) => selectExecutionHostDisplayLabel(useAppStore.getState(), id, { t }))
 
   return (
     <QuiboAgentsSection
       testId="quibo-standing-agents"
       title={t('quibo.shell.agents.yourAgents', 'Your agents')}
-      count={bots.length}
+      count={standing.length + bots.length}
       action={
         enabled ? (
           <Button
             variant="outline"
             size="xs"
             data-testid="quibo-new-bot"
-            onClick={() => setDialog('new')}
+            onClick={() => setCreating(true)}
           >
             <Plus />
             {t('quibo.shell.agents.newBot', 'New bot')}
@@ -195,6 +201,21 @@ export function QuiboStandingAgents({
           )}
         </QuiboAgentsNote>
       ) : null}
+      {standing.length > 0 || bots.length > 0 ? (
+        <ul className="divide-y divide-border overflow-hidden rounded-lg border border-border bg-card">
+          {standing.map((agent) => (
+            <SessionRow key={agent.key} agent={agent} onOpen={() => onOpenStanding(agent)} />
+          ))}
+          {bots.map(({ key, bot, home }) => {
+            const row = { bot, onOpen: () => open(bot), onOpenMemory: () => setMemoryBot(bot) }
+            return home ? (
+              <LoadedBotRow key={key} home={home} {...row} />
+            ) : (
+              <UnloadedBotRow key={key} {...row} />
+            )
+          })}
+        </ul>
+      ) : null}
       {!enabled ? (
         <QuiboAgentsNote>
           <div className="flex flex-wrap items-center gap-3">
@@ -206,45 +227,21 @@ export function QuiboStandingAgents({
             </Button>
           </div>
         </QuiboAgentsNote>
-      ) : bots.length > 0 ? (
-        <ul className="divide-y divide-border overflow-hidden rounded-lg border border-border bg-card">
-          {bots.map((bot) => {
-            const home = homes.find((folder) => isBotHome(folder, bot))
-            const row = {
-              bot,
-              onOpen: () => open(bot),
-              onOpenMemory: () => setMemoryBot(bot)
-            }
-            const key = `${bot.hostId}:${bot.id}`
-            return home ? (
-              <LoadedBotRow key={key} home={home} {...row} />
-            ) : (
-              <UnloadedBotRow key={key} {...row} />
-            )
-          })}
-        </ul>
-      ) : knownNone ? (
+      ) : standing.length > 0 || bots.length > 0 ? null : knownNone ? (
         <QuiboAgentsNote>
-          {unread
+          {unreadNames.length > 0
             ? t('quibo.shell.agents.noBotsRead', 'The other computers have no agents of your own.')
             : t(
                 'quibo.shell.agents.noBots',
                 'You have no agents of your own yet. A bot keeps its own chat and memory on the computer you choose.'
               )}
         </QuiboAgentsNote>
-      ) : unread && !pending ? null : (
+      ) : unreadNames.length > 0 && !pending ? null : (
         <QuiboAgentsNote>
           {t('quibo.shell.agents.botsLoading', 'Reading your bots…')}
         </QuiboAgentsNote>
       )}
-      {dialog ? (
-        <LazyBotCreationDialog
-          mode={dialog}
-          onClose={() => setDialog(null)}
-          onCreated={() => setDialog(null)}
-          onImport={() => setDialog('import')}
-        />
-      ) : null}
+      {creating ? <QuiboNewAgentDialog onClose={() => setCreating(false)} /> : null}
       {memoryBot ? (
         <QuiboBotMemorySheet
           bot={memoryBot}

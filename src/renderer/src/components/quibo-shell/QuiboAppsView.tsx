@@ -1,31 +1,32 @@
 import type React from 'react'
-import { useState } from 'react'
 import { ChevronRight, FolderGit2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { DelayedLoadingStatus } from '@/components/ui/DelayedLoadingStatus'
 import { useTranslate } from '@/i18n/use-translate'
 import { QuiboAppDetail, QuiboAppSessionCounts, type QuiboAppActions } from './QuiboAppDetail'
 import type { QuiboApp, QuiboOrgApps } from './quibo-org-apps'
+import type { QuiboOpenApp } from './use-quibo-open-app'
 
 type QuiboAppsViewProps = QuiboAppActions & {
   apps: QuiboOrgApps
   /** The organisation and computer the list is for. */
   subtitle: string
+  openApp: QuiboOpenApp
 }
 
 /** The organisation's repositories; opening one shows its pull requests and secrets. */
 export function QuiboAppsView({
   apps: { apps, loading, unread },
   subtitle,
+  openApp,
   ...actions
 }: QuiboAppsViewProps): React.JSX.Element {
   const t = useTranslate()
-  const [openId, setOpenId] = useState<string | null>(null)
-  const opened = apps.find(({ id }) => id === openId)
+  const opened = apps.find(({ id }) => id === openApp.id)
   if (opened) {
     const back = (): void => {
       actions.drawer.close()
-      setOpenId(null)
+      openApp.close()
       requestAnimationFrame(() =>
         document.querySelector<HTMLElement>(`[data-quibo-app="${CSS.escape(opened.id)}"]`)?.focus()
       )
@@ -64,7 +65,7 @@ export function QuiboAppsView({
             <li key={app.id}>
               <AppRow
                 app={app}
-                onOpen={() => setOpenId(app.id)}
+                onOpen={() => openApp.open(app.id)}
                 onOpenWorkspace={actions.onOpenWorkspace}
               />
             </li>

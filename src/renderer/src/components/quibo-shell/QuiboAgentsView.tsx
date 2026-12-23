@@ -18,7 +18,9 @@ import { QuiboSessionsNotice } from './QuiboSessionsNotice'
 import { pipelineComputers } from './quibo-pipeline-computers'
 import type { QuiboComputerOption, QuiboMachineOverview, QuiboSectionId } from './quibo-shell-types'
 import { groupTicketWorkers, type QuiboComputerCloudSession } from './quibo-ticket-workers'
+import type { QuiboStandingSession } from './quibo-standing-sessions'
 import type { QuiboCloudSessionsByComputer } from './use-quibo-cloud-sessions'
+import { standingRoleName } from './use-quibo-standing-sessions'
 
 export type QuiboSessionTab = {
   id: string
@@ -30,6 +32,8 @@ export type QuiboSessionTab = {
   waiting: boolean
   /** Engine ticket slug (`ticket-<n>-<id>`) of the session's workspace, when it runs one. */
   ticketSlug: string | null
+  /** The project's own folder, not a workspace made from it for one task. */
+  ownFolder: boolean
   owner: QuiboAgentOwner
   /** The computer it is reached through. */
   computerId: string
@@ -43,6 +47,9 @@ type QuiboAgentsViewProps = {
   snapshot: QuiboOrgSnapshot | null
   fleet?: readonly QuiboMachineOverview[]
   sessionTabs: readonly QuiboSessionTab[]
+  /** The sessions among them that are the organisation's standing agents. */
+  standing: readonly QuiboStandingSession[]
+  onOpenStanding: (agent: QuiboStandingSession) => void
   /** The computers whose sessions are not known, or not yet. */
   sessionsReadings?: readonly QuiboSessionsReading[]
   onRetrySessions?: () => void
@@ -82,6 +89,8 @@ export function QuiboAgentsView({
   snapshot,
   fleet = EMPTY_FLEET,
   sessionTabs,
+  standing,
+  onOpenStanding,
   sessionsReadings = NO_READINGS,
   onRetrySessions,
   cloudSessions,
@@ -106,6 +115,10 @@ export function QuiboAgentsView({
   const t = useTranslate()
   const activeWorktreeId = useAppStoreKey('activeWorktreeId')
   const bot = botOfHomeWorkspace(useBots(useBotsEnabled()), activeWorktreeId)
+  const activeTabId = useAppStoreKey('activeTabId')
+  const openStanding = standing.find(
+    ({ session, tabId }) => session.active && tabId === activeTabId
+  )
   // Mounted from the first visit on, so an open dialog survives the switch to a session.
   const [visited, setVisited] = useState(false)
   if (visible && !visited) {
@@ -125,11 +138,11 @@ export function QuiboAgentsView({
         snapshot: reading.snapshot,
         onlyThisOrg: orgsOf(reading.computer.id).length === 1
       })),
-      sessions: sessionTabs,
+      sessions: sessionTabs.filter(({ id }) => !standing.some(({ session }) => session.id === id)),
       cloudSessions: placedCloudSessions,
       cardTitles
     })
-  }, [computers, fleet, sessionTabs, placedCloudSessions, cardTitles])
+  }, [computers, fleet, sessionTabs, standing, placedCloudSessions, cardTitles])
   const cloudCount = groups
     .flatMap(({ workers }) => workers)
     .concat(withoutTicket)
@@ -179,7 +192,12 @@ export function QuiboAgentsView({
             </p>
           </div>
           {visited ? (
-            <QuiboStandingAgents onOpened={onShowSession} onOpenBotSettings={onOpenBotSettings} />
+            <QuiboStandingAgents
+              standing={standing}
+              onOpenStanding={onOpenStanding}
+              onOpened={onShowSession}
+              onOpenBotSettings={onOpenBotSettings}
+            />
           ) : null}
           {sessionsReadings.map((reading) => (
             <QuiboSessionsNotice key={reading.state} reading={reading} onRetry={onRetrySessions} />
@@ -215,7 +233,7 @@ export function QuiboAgentsView({
           activeOrg={activeOrg}
           sessionTabs={shownTabs}
           ticket={ticket}
-          botName={bot?.name ?? null}
+          agentName={bot?.name ?? (openStanding ? standingRoleName(t, openStanding.role) : null)}
           hasWorkspace={activeWorktreeId !== null}
           onBack={onShowList}
           onSelectSession={onSelectSession}

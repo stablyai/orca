@@ -55,6 +55,24 @@ test('Layout B: control room, launch and resume in the ticket drawer, approve in
       await page.getByTestId('quibo-nav-tasks').click()
     })
 
+    await test.step('The sidebar invents no agent, starts one and opens an app', async () => {
+      const agents = page.getByTestId('quibo-sidebar-agents')
+      await expect(agents.getByTestId('quibo-sidebar-agent')).toHaveCount(0)
+      await agents.getByRole('button', { name: 'New agent' }).click()
+      const dialog = page.getByRole('dialog', { name: 'New bot' })
+      await expect(dialog).toBeVisible()
+      await page.keyboard.press('Escape')
+      await expect(dialog).toBeHidden()
+      await page
+        .getByTestId('quibo-sidebar-apps')
+        .getByRole('button', { name: 'acme-api', exact: true })
+        .click()
+      await expect(
+        page.getByTestId('quibo-apps-view').getByRole('heading', { name: 'acme-api' })
+      ).toBeVisible()
+      await page.getByTestId('quibo-nav-tasks').click()
+    })
+
     await test.step('A new ticket reaches the engine, opens in the drawer and shows on the board', async () => {
       await tasks.getByRole('button', { name: 'New ticket' }).click()
       const dialog = page.getByTestId('quibo-new-ticket')

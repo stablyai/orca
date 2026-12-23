@@ -11,6 +11,7 @@ import {
   toRuntimeExecutionHostId,
   type ExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
+import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
 import { getFolderWorkspaceHostId } from '../../../../shared/folder-workspaces/folder-workspace-host-id'
 import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
 import type { ProjectGroup } from '../../../../shared/project/groups/project-group-types'
@@ -30,6 +31,8 @@ export type QuiboComputerSession = {
   /** The repository, project group or folder that holds the workspace. */
   project: string
   live: boolean
+  /** The repository's main checkout, or a folder workspace. */
+  ownFolder: boolean
   ticketSlug: string | null
   /** The repository's own folder, or the folder workspace's. */
   path: string
@@ -100,7 +103,10 @@ export function collectComputerSessions(
   const add = (
     id: string,
     hostId: ExecutionHostId,
-    session: Pick<QuiboComputerSession, 'label' | 'project' | 'ticketSlug' | 'path' | 'remote'>
+    session: Pick<
+      QuiboComputerSession,
+      'label' | 'project' | 'ownFolder' | 'ticketSlug' | 'path' | 'remote'
+    >
   ): void => {
     if (inScope(hostId) && !sessions.has(id)) {
       const computerId = computerIdOfHost(hostId)
@@ -112,6 +118,7 @@ export function collectComputerSessions(
       add(worktree.id, getWorktreeExecutionHostId(worktree, repo), {
         label: worktree.displayName || repo.displayName,
         project: repo.displayName,
+        ownFolder: worktree.isMainWorktree,
         ticketSlug: sessionTicketSlug(worktree),
         path: repo.path,
         remote: repo.gitRemoteIdentity ?? null
@@ -129,6 +136,7 @@ export function collectComputerSessions(
       add(id, getFolderWorkspaceHostId(workspace, sources.projectGroups), {
         label: workspace.name || lastFolder(workspace.folderPath),
         project: group?.name ?? lastFolder(workspace.folderPath),
+        ownFolder: true,
         ticketSlug: sessionTicketSlug({ path: workspace.folderPath, branch: '' }),
         path: workspace.folderPath,
         remote: null
@@ -143,6 +151,9 @@ export function collectComputerSessions(
       add(id, getWorktreeExecutionHostId({}, owners[0]), {
         label: lastFolder(parsed.worktreePath),
         project: owners[0].displayName,
+        ownFolder:
+          normalizeRuntimePathForComparison(parsed.worktreePath) ===
+          normalizeRuntimePathForComparison(owners[0].path),
         ticketSlug: sessionTicketSlug({ path: parsed.worktreePath, branch: '' }),
         path: owners[0].path,
         remote: owners[0].gitRemoteIdentity ?? null

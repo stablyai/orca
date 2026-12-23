@@ -4483,7 +4483,10 @@
         "computerCloud_one": "{{count}} cloud session",
         "computerCloud_other": "{{count}} cloud sessions",
         "ticketNotListed": "Not in the engine’s ticket list",
-        "noBotsRead": "The other computers have no agents of your own."
+        "noBotsRead": "The other computers have no agents of your own.",
+        "roleLead": "Lead",
+        "roleArchitect": "Architect",
+        "roleSecurity": "Security"
       },
       "cloud": {
         "statusBranch": "Branch pushed",
@@ -4608,7 +4611,11 @@
         "workers": "Workers: {{active}} / {{max}}",
         "notion": "Notion",
         "apps_one": "{{count}} app",
-        "apps_other": "{{count}} apps"
+        "apps_other": "{{count}} apps",
+        "agentsUnread": "Some agents could not be read",
+        "agentsLoading": "Reading agents…",
+        "newAgent": "New agent",
+        "appsUnread": "Some apps could not be read"
       },
       "apps": {
         "unread": "Apps may be missing or out of date. Could not read the list from: {{computers}}.",

@@ -7,6 +7,7 @@ import type {
   QuiboOrgSummary
 } from '../../../../shared/quibo/control-room-types'
 import type { Repo } from '../../../../shared/repository/repo-types'
+import type { TerminalTab } from '../../../../shared/workspace-layout/terminal-tab-types'
 import type { Worktree } from '../../../../shared/worktree/types'
 import type { RuntimeRpcResponse } from '../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { createCompatibleRuntimeStatusResponse } from '@/runtime/rpc/testing/runtime-compatibility-test-fixture'
@@ -235,6 +236,20 @@ export const HEALTH: QuiboMachineHealth = {
   engineOnline: true,
   notionConnected: false
 }
+
+export const fixtureTab = ({
+  name,
+  ...tab
+}: Pick<TerminalTab, 'id' | 'worktreeId'> &
+  Partial<TerminalTab> & { name: string | null }): TerminalTab => ({
+  ptyId: `pty-${tab.id}`,
+  title: 'claude',
+  customTitle: name,
+  color: null,
+  sortOrder: 0,
+  createdAt: 1,
+  ...tab
+})
 
 export const agentWorkspace = ({ id, number, title }: (typeof AGENT_TICKETS)[number]): Worktree => {
   const slug = `ticket-${number}-${id.slice(0, 8)}`

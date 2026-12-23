@@ -76,6 +76,7 @@ const session = (id: string, label: string, ticketSlug: string | null): QuiboSes
   ticketSlug,
   computerId: 'a',
   computerName: 'a',
+  ownFolder: false,
   owner: 'org'
 })
 const cloud = (id: string, ticketId: string | null) => ({
