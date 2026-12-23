@@ -33485,11 +33485,8 @@
       "lookNowPaused": "둘러보려면 봇을 켜세요.",
       "lookNowFailed": "둘러보기를 시작하지 못했습니다. 다시 시도하세요.",
       "startFailed": "이 제안은 더 이상 목록에 없습니다.",
-      "newSuggestions_other": "새 제안 {{count}}개 · 클릭하여 보기",
       "newCount": "새 제안 {{count}}개",
-      "newSuggestions": "새 제안 {{count}}개 · 클릭하여 보기",
-      "lookingShort": "둘러보는 중",
-      "newSuggestions_one": "새 제안 {{count}}개 · 클릭하여 보기"
+      "lookingShort": "둘러보는 중"
     },
     "firstScreen": {
       "namesMore": "{{names}} 외 {{count}}개",
