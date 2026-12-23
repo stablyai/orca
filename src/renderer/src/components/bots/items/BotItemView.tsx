@@ -310,8 +310,12 @@ export function BotItemBody(
                         ref={scrollRef}
                         {...scrollerProps}
                         data-bot-item-scroll={deleted ? '' : 'comment-box'}
-                        // Chromium's selection autoscroll counts the padding under the title as out of view.
-                        className="scrollbar-sleek min-h-0 flex-1 overflow-y-auto scroll-pb-[var(--native-chat-dock-fade)] [overflow-anchor:none] has-[[data-bot-item-title]:active]:scroll-pt-0!"
+                        onWheel={(event) =>
+                          !headerRef.current?.querySelector('[data-bot-item-title]:active') &&
+                          scrollerProps.onWheel?.(event)
+                        }
+                        // Chromium's selection autoscroll jumps to the top while the sticky title is dragged over.
+                        className="scrollbar-sleek min-h-0 flex-1 overflow-y-auto scroll-pb-[var(--native-chat-dock-fade)] [overflow-anchor:none] has-[[data-bot-item-title]:active]:overflow-y-hidden has-[[data-bot-item-title]:active]:[scrollbar-gutter:stable]"
                       >
                         <BotItemHeader
                           bot={bot}
