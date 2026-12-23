@@ -33192,7 +33192,6 @@
       "group": {
         "closed": "Cerrados",
         "new": "{{count}} nuevos",
-        "showFewer": "Mostrar menos",
         "showMore": "Mostrar {{count}} más",
         "stale": "Inactivos",
         "snoozed": "Pospuestos"

@@ -32960,7 +32960,6 @@
       "group": {
         "closed": "Fermés",
         "new": "Nouveautés : {{count}}",
-        "showFewer": "Afficher moins",
         "showMore": "Afficher {{count}} de plus",
         "stale": "Inactifs",
         "snoozed": "Reportés"
