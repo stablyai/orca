@@ -17,11 +17,12 @@ const SAME_LINE = 0.8
 /** Share of the line's key words the owner's own words must hold for the owner to have asked. */
 const OWNER_ASKED = 0.5
 
-/** A line's words for matching; its whole text when it has none, never empty for a real line. */
-const plain = (line: string): string => {
-  const text = parseBotMemoryFacts(line)[0]?.text ?? line
-  return lineWords(text).join(' ') || text.replace(/\s+/g, ' ').trim().toLowerCase()
-}
+/** A line's fact text without bullet, leading date or Orca's source mark. */
+const factText = (line: string): string => parseBotMemoryFacts(line)[0]?.text ?? line
+
+/** A fact's words for matching; its whole text when it has none, never empty for a real line. */
+const plainText = (text: string): string =>
+  lineWords(text).join(' ') || text.replace(/\s+/g, ' ').trim().toLowerCase()
 
 /** The lines of `added` a tidy-up moved out of MEMORY.md in the last two weeks, by their words or
  *  near enough, that `ownerWords` doesn't ask for. */
@@ -37,14 +38,16 @@ export function linesToKeepOut(
   if (moved.length === 0) {
     return []
   }
-  const words = new Set(moved.map(plain).filter((word) => word !== ''))
-  const movedWords = moved.map(keyWords)
+  const movedTexts = moved.map(factText)
+  const words = new Set(movedTexts.map(plainText).filter((word) => word !== ''))
+  const movedWords = movedTexts.map(keyWords)
   return added.filter((line) => {
-    const mine = keyWords(line)
+    const text = factText(line)
+    const mine = keyWords(text)
     return (
-      (words.has(plain(line)) ||
+      (words.has(plainText(text)) ||
         movedWords.some((old) => wordSimilarity(old, mine) >= SAME_LINE)) &&
-      lineCoverage(parseBotMemoryFacts(line)[0]?.text ?? line, ownerWords) < OWNER_ASKED
+      lineCoverage(text, ownerWords) < OWNER_ASKED
     )
   })
 }
