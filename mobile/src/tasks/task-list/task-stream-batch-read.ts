@@ -7,19 +7,20 @@ import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { RepoSummary } from '../mobile-tasks-provider-detail-types'
 import type { GitLabView } from '../mobile-tasks-view-state-types'
 import {
-  hasDroppedHostedRepo,
+  classifyRecordedHostedRepoChange,
+  createHostedRepoIndex,
   hostedReposSignature,
-  isWideningFromRecordedSelection,
   listTaskSourceRepos,
   reconcileRepoSelection,
-  taskStreamSourceSignature
+  resolveSourceSignatureWithIndex,
+  resolveTodoSignatureWithIndex
 } from '../repositories/hosted-repo-selection'
 import { buildPartialRepositoryNotice } from '../repositories/mobile-tasks-repository-presentation'
 import { readTaskList, taskStreamQuery, type TaskListSnapshot } from '../screen-state/task-queries'
 import { taskStreamKey } from '../screen-state/task-query-storage'
 import type { GitHubItemsPageResult, TasksWslWake } from './github-work-item-list-fetch'
 import { readStreamSnapshotSource, recordStreamSnapshotSource } from './task-stream-cache-sync'
-import { streamFailure } from './task-stream-failures'
+import { streamFailure, type StreamFailureScope } from './task-stream-failures'
 import type { TaskStream } from './task-streams'
 
 export function githubPageToTaskListSnapshot(
@@ -68,7 +69,6 @@ type StreamReadPlanInput = {
   repoListEnsureLoaded: () => Promise<RepoSummary[]>
   getCurrentRepos?: () => readonly RepoSummary[]
   getSelectedRepoIds: () => ReadonlySet<string>
-  getSelectedGitLabTodoRepoId?: () => string | null
   fetchGitHubItemsPage: (
     requestClient: RpcClient,
     queriedRepos: RepoSummary[],
@@ -97,8 +97,7 @@ export type PlannedStreamRead = {
   key: string
   provider: TaskProvider
   gitlabView?: GitLabView
-  repoKey?: string
-  inboxSource?: string
+  failureScope: StreamFailureScope
   startedEpoch: number
   skip: boolean
   start: () => Promise<string>
@@ -108,7 +107,8 @@ export type PlannedStreamRead = {
 export function planStreamReads(input: StreamReadPlanInput): PlannedStreamRead[] {
   const currentRepos = input.getCurrentRepos?.() ?? []
   const selectedRepoIds = input.getSelectedRepoIds()
-  const selectedGitLabTodoRepoId = input.getSelectedGitLabTodoRepoId?.() ?? null
+  const repoIndex = currentRepos.length > 0 ? createHostedRepoIndex(currentRepos) : null
+  const repoSignature = repoIndex ? resolveSourceSignatureWithIndex(repoIndex, selectedRepoIds) : ''
   const entries = input.streams.map((stream) => {
     const queryKey = taskStreamKey(input.hostId, stream.params)
     const key = hashKey(queryKey)
@@ -117,29 +117,17 @@ export function planStreamReads(input: StreamReadPlanInput): PlannedStreamRead[]
     const readAt = state?.dataUpdatedAt ?? 0
     const recordedSource = readStreamSnapshotSource(input.queryClient, key)
     const hosted = stream.provider === 'github' || stream.provider === 'gitlab'
-    const expectedSignature =
-      hosted && currentRepos.length > 0
-        ? taskStreamSourceSignature(
-            currentRepos,
-            selectedRepoIds,
-            stream.gitlabView === 'todos' ? (stream.gitlabInbox ?? null) : selectedGitLabTodoRepoId,
-            stream.gitlabView === 'todos'
-          )
-        : ''
-    const wideningFromSelection =
-      hosted &&
-      stream.gitlabView !== 'todos' &&
-      recordedSource !== undefined &&
-      (isWideningFromRecordedSelection(recordedSource, currentRepos, selectedRepoIds) ||
-        (selectedRepoIds.size > 0 &&
-          reconcileRepoSelection(currentRepos, [...selectedRepoIds]).size === 0 &&
-          !hasDroppedHostedRepo(recordedSource, expectedSignature)))
     const sourceMatches =
-      !hosted ||
-      currentRepos.length === 0 ||
-      recordedSource === undefined ||
-      wideningFromSelection ||
-      recordedSource === expectedSignature
+      !hosted || !repoIndex || recordedSource === undefined
+        ? true
+        : stream.gitlabView === 'todos'
+          ? recordedSource === resolveTodoSignatureWithIndex(repoIndex, stream.gitlabInbox ?? null)
+          : classifyRecordedHostedRepoChange({
+              recorded: recordedSource,
+              nextIndex: repoIndex,
+              selectedRepoIds,
+              nextSignature: repoSignature
+            }) === 'keep'
     const fresh =
       !state?.isInvalidated &&
       !holdsRestoredHostQueryData(input.queryClient, key) &&
@@ -264,8 +252,12 @@ export function planStreamReads(input: StreamReadPlanInput): PlannedStreamRead[]
       key: entry.key,
       provider: entry.stream.provider,
       gitlabView: entry.stream.gitlabView,
-      ...(repoKey !== undefined ? { repoKey } : {}),
-      ...(inboxSource !== undefined ? { inboxSource } : {}),
+      failureScope: {
+        provider: entry.stream.provider,
+        gitlabView: entry.stream.gitlabView,
+        ...(repoKey !== undefined ? { repoKey } : {}),
+        ...(inboxSource !== undefined ? { inboxSource } : {})
+      },
       startedEpoch,
       skip: entry.skip,
       start: () =>

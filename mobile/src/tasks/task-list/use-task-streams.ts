@@ -147,36 +147,20 @@ export function useTaskStreams(model: ProviderLoadActionsModel) {
   const refreshCanceledStreams = useCallback(() => {
     void readStreamsRef.current?.({ join: true })
   }, [])
-  const { getStreamInvalidationEpoch, invalidateTaskStreams, patchTaskItems } =
-    useTaskStreamCacheSync(
-      queryClient,
-      hostId,
-      clientRef,
-      inFlight,
-      setItems,
-      activeListStateRef,
-      activeStreamsRef,
-      refreshCanceledStreams
-    )
-
-  /** Reads one stream; resolves to what went wrong, or nothing. */
-  const readStream = useCallback(
-    (
-      client: RpcClient,
-      stream: TaskStream,
-      options: { wakeWslDistro?: TasksWslWake }
-    ): Promise<string> =>
-      readSingleTaskStream({
-        client,
-        hostId,
-        queryClient,
-        stream,
-        repoListEnsureLoaded,
-        getInputs: () => inputsRef.current,
-        getInvalidationEpoch: getStreamInvalidationEpoch,
-        wakeWslDistro: options.wakeWslDistro
-      }),
-    [getStreamInvalidationEpoch, hostId, queryClient, repoListEnsureLoaded]
+  const {
+    getStreamInvalidationEpoch,
+    invalidateTaskStreams,
+    patchTaskItems,
+    retainStreamEpochRead
+  } = useTaskStreamCacheSync(
+    queryClient,
+    hostId,
+    clientRef,
+    inFlight,
+    setItems,
+    activeListStateRef,
+    activeStreamsRef,
+    refreshCanceledStreams
   )
 
   const readStreams = useCallback(
@@ -207,10 +191,19 @@ export function useTaskStreams(model: ProviderLoadActionsModel) {
         repoListEnsureLoaded,
         getCurrentRepos: () => inputsRef.current.repos,
         getSelectedRepoIds: () => inputsRef.current.selectedRepoIds,
-        getSelectedGitLabTodoRepoId: () => inputsRef.current.selectedGitLabTodoRepoId,
         fetchGitHubItemsPage: (...args) => inputsRef.current.fetchGitHubItemsPage(...args),
         fetchGitHubItemsBatch: (...args) => inputsRef.current.fetchGitHubItemsBatch(...args),
-        readStream: (stream) => readStream(client, stream, rest),
+        readStream: (stream) =>
+          readSingleTaskStream({
+            client,
+            hostId,
+            queryClient,
+            stream,
+            repoListEnsureLoaded,
+            getInputs: () => inputsRef.current,
+            getInvalidationEpoch: getStreamInvalidationEpoch,
+            wakeWslDistro: rest.wakeWslDistro
+          }),
         getInvalidationEpoch: getStreamInvalidationEpoch,
         wakeWslDistro: rest.wakeWslDistro
       })
@@ -219,24 +212,24 @@ export function useTaskStreams(model: ProviderLoadActionsModel) {
           if (entry.skip) {
             return
           }
-          const read = entry.start()
-          reads.set(entry.key, read)
-          const failure = await read
-          if (reads.get(entry.key) === read) {
-            reads.delete(entry.key)
-            // A read that a newer one or a mutation replaced has nothing to say.
-            if (
-              getStreamInvalidationEpoch(entry.provider, entry.gitlabView, entry.key) ===
-                entry.startedEpoch &&
-              clientRef.current === client
-            ) {
-              noteFailure(entry.key, failure, {
-                provider: entry.provider,
-                gitlabView: entry.gitlabView,
-                ...(entry.repoKey !== undefined ? { repoKey: entry.repoKey } : {}),
-                ...(entry.inboxSource !== undefined ? { inboxSource: entry.inboxSource } : {})
-              })
+          const releaseEpoch = retainStreamEpochRead(entry.key)
+          try {
+            const read = entry.start()
+            reads.set(entry.key, read)
+            const failure = await read
+            if (reads.get(entry.key) === read) {
+              reads.delete(entry.key)
+              // A read that a newer one or a mutation replaced has nothing to say.
+              if (
+                getStreamInvalidationEpoch(entry.provider, entry.gitlabView, entry.key) ===
+                  entry.startedEpoch &&
+                clientRef.current === client
+              ) {
+                noteFailure(entry.key, failure, entry.failureScope)
+              }
             }
+          } finally {
+            releaseEpoch()
           }
         })
       )
@@ -253,8 +246,8 @@ export function useTaskStreams(model: ProviderLoadActionsModel) {
       inFlight,
       noteFailure,
       queryClient,
-      readStream,
       repoListEnsureLoaded,
+      retainStreamEpochRead,
       streams,
       taskStateHydrated,
       tasksSupported
@@ -271,7 +264,7 @@ export function useTaskStreams(model: ProviderLoadActionsModel) {
       readStreamsRef.current ? readStreamsRef.current(options) : Promise.resolve(),
     []
   )
-  const effectiveRepoKey = useTaskStreamServerReposSync(
+  const { effectiveRepoKey, lastServerRepoSyncRef } = useTaskStreamServerReposSync(
     model,
     queryClient,
     readStreams,
@@ -315,6 +308,7 @@ export function useTaskStreams(model: ProviderLoadActionsModel) {
     streamsReading: reading,
     streamNotice: streams.map(failureOf).find(Boolean) ?? '',
     invalidateTaskStreams,
+    lastServerRepoSyncRef,
     refreshTaskStreams,
     patchTaskItems
   }
