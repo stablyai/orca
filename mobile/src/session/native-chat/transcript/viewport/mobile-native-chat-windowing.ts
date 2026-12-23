@@ -16,7 +16,6 @@ import {
   estimatedRowHeight,
   fallbackRowHeight,
   isTrustedMeasuredRow,
-  observeMobileNativeChatResize,
   resolvedRowState,
   resolveRowIdentity,
   setMeasuredRowHeight,
@@ -28,6 +27,7 @@ import {
   type RowHeightsState,
   type ScrollMotion
 } from './mobile-native-chat-row-heights'
+import { observeMobileNativeChatResize } from './mobile-native-chat-resize-observer'
 
 export {
   observeMobileNativeChatResize,

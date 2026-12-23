@@ -8,8 +8,10 @@ export const TS_COMMON_DEFINITIONS = `
   (enum_declaration name: (identifier) @name)
   (internal_module name: (identifier) @name)
   (method_definition name: (property_identifier) @name)
+  (method_definition name: (private_property_identifier) @name)
   (abstract_method_signature name: (property_identifier) @name)
   (public_field_definition name: (property_identifier) @name)
+  (public_field_definition name: (private_property_identifier) @name)
   (variable_declarator name: (identifier) @name)
   (variable_declarator name: (object_pattern (shorthand_property_identifier_pattern) @name))
   (variable_declarator name: (object_pattern (pair_pattern value: (identifier) @name)))
@@ -25,6 +27,9 @@ export const TS_COMMON_DEFINITIONS = `
   (internal_module body: (statement_block (export_statement declaration: (function_signature name: (identifier) @name))))
   (module body: (statement_block (function_signature name: (identifier) @name)))
   (module body: (statement_block (export_statement declaration: (function_signature name: (identifier) @name))))
+  (internal_module name: (nested_identifier property: (property_identifier) @name))
+  (module name: (identifier) @name)
+  (module name: (nested_identifier property: (property_identifier) @name))
   (import_statement) @import
 `
 
@@ -33,7 +38,9 @@ export const JS_DEFINITIONS = `
   (generator_function_declaration name: (identifier) @name)
   (class_declaration name: (identifier) @name)
   (method_definition name: (property_identifier) @name)
+  (method_definition name: (private_property_identifier) @name)
   (field_definition property: (property_identifier) @name)
+  (field_definition property: (private_property_identifier) @name)
   (variable_declarator name: (identifier) @name)
   (variable_declarator name: (object_pattern (shorthand_property_identifier_pattern) @name))
   (variable_declarator name: (object_pattern (pair_pattern value: (identifier) @name)))
@@ -48,6 +55,8 @@ export const JS_DEFINITIONS = `
 export const PYTHON_DEFINITIONS = `
   (function_definition name: (identifier) @name)
   (class_definition name: (identifier) @name)
+  (type_alias_statement left: (type (identifier) @name))
+  (type_alias_statement left: (type (generic_type (identifier) @name)))
   (module (expression_statement (assignment left: (identifier) @name)))
   (class_definition body: (block (expression_statement (assignment left: (identifier) @outline_name))))
   (import_statement) @import (import_from_statement) @import
@@ -69,6 +78,7 @@ export const RUST_DEFINITIONS = `
   (struct_item name: (type_identifier) @name)
   (enum_item name: (type_identifier) @name)
   (trait_item name: (type_identifier) @name)
+  (associated_type name: (type_identifier) @outline_name)
   (type_item name: (type_identifier) @name)
   (union_item name: (type_identifier) @name)
   (mod_item name: (identifier) @name)

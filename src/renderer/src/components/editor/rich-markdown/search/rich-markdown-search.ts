@@ -54,7 +54,7 @@ export function findRichMarkdownSearchMatches(
   const visibleMap = createRichMarkdownVisibleTextMap(doc, 0, doc.content.size, {
     paragraphSoftBreaksAsSpaces: true
   })
-  const ranges = findTextMatchRanges(visibleMap.text, query, options)
+  const ranges = findTextMatchRanges(visibleMap.text, query, { ...options, foldFinalSigma: true })
   let segmentIndex = 0
   for (const range of ranges) {
     while (

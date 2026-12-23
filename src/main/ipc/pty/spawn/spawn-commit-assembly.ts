@@ -140,6 +140,9 @@ export async function commitPtySpawn(input: PtySpawnCommitInput): Promise<PtySpa
       providerReattachLaunchIdentity
     )
   }
+  if (state.args.tabId && state.metadataLeafId) {
+    runtime?.continueSavedPaneLineCursors?.(result.id, state.args.tabId, state.metadataLeafId)
+  }
   reportRuntimeResumeOutcome({
     args: state.args,
     result,

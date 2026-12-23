@@ -1,6 +1,7 @@
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { structuredAgentLabel } from '../structured-agent-session-launch-label'
+import { copyAgentLaunchPrompt } from './copy-agent-launch-prompt'
 import type { TuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent'
 
 export function notifyAgentLaunchPromptNotSent(agent: TuiAgent, content?: string): void {
@@ -17,7 +18,7 @@ export function notifyAgentLaunchPromptNotSent(agent: TuiAgent, content?: string
     action: {
       label: translate('components.agentSessionContinuation.copyPrompt', 'Copy prompt'),
       onClick: () => {
-        void window.api.ui.writeClipboardText(content)
+        void copyAgentLaunchPrompt(content)
       }
     }
   })

@@ -10,17 +10,20 @@ import {
   getOptionalPositiveIntegerFlag,
   getOptionalRepoKind,
   getOptionalStringFlag,
+  getOptionalStringFlagAllowingEmpty,
   getRequiredStringFlag
 } from '../arguments/flags'
 import { resolveRepoPathArgument } from './repo-path-arguments'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { attachCliErrorData } from '../workspaces/worktree-setup-decision-recovery'
 import { resolveHostFlagTarget } from '../hosts/execution-host-flag'
+import { followUpServerFlag } from '../hosts/remote-server-selection'
 
 /** `inherit` clears the pick; anything else must name a profile on the repo's Orca host. */
 async function resolveBrowserProfileFlag(
   client: HandlerContext['client'],
-  value: string
+  value: string,
+  serverFlag?: string
 ): Promise<string | null> {
   if (value === 'inherit') {
     return null
@@ -29,7 +32,7 @@ async function resolveBrowserProfileFlag(
   if (!profiles.some((profile) => profile.id === value)) {
     throw new RuntimeClientError(
       'invalid_argument',
-      `Browser profile ${value} was not found. Run \`orca browser tab profile list\` to see profile ids.`
+      `Browser profile ${value} was not found. Run \`orca browser tab profile list${serverFlag ? ` ${serverFlag}` : ''}\` to see profile ids.`
     )
   }
   return value
@@ -88,10 +91,11 @@ export const REPO_HANDLERS: Record<string, CommandHandler> = {
     const repo = getRequiredStringFlag(flags, 'repo')
     const visibility = getOptionalStringFlag(flags, 'external-worktree-visibility')
     const browserProfile = getOptionalStringFlag(flags, 'browser-profile')
-    if (visibility === undefined && browserProfile === undefined) {
+    const upstream = getOptionalStringFlagAllowingEmpty(flags, 'upstream')
+    if (visibility === undefined && browserProfile === undefined && upstream === undefined) {
       throw new RuntimeClientError(
         'invalid_argument',
-        'Pass --external-worktree-visibility or --browser-profile.'
+        'Pass --upstream, --external-worktree-visibility, or --browser-profile.'
       )
     }
     if (
@@ -105,13 +109,17 @@ export const REPO_HANDLERS: Record<string, CommandHandler> = {
         '--external-worktree-visibility must be show, hide, or inherit.'
       )
     }
+    if (upstream !== undefined && upstream.trim() !== 'none') {
+      throw new RuntimeClientError('invalid_argument', '--upstream must be none.')
+    }
     const browserProfileId =
       browserProfile === undefined
         ? undefined
-        : await resolveBrowserProfileFlag(client, browserProfile)
+        : await resolveBrowserProfileFlag(client, browserProfile, followUpServerFlag(flags))
     const result = await client.call<{ repo: Record<string, unknown> }>('repo.update', {
       repo,
       updates: {
+        ...(upstream === undefined ? {} : { upstream: null }),
         ...(visibility === undefined
           ? {}
           : { externalWorktreeVisibility: visibility === 'inherit' ? null : visibility }),
