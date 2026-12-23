@@ -16,6 +16,10 @@ src/preload/api-types.ts
 src/preload/index.ts
 src/shared/rpc-contract/rpc-params-catalog.generated.ts
 
+# Quibo's own files from Q-156 (`terminal attach`); they do not exist in upstream Orca
+src/cli/specs/terminal-attach.ts
+src/cli/terminals/terminal-attach.ts
+
 # Package manifests
 package.json
 pnpm-lock.yaml
