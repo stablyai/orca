@@ -27,3 +27,19 @@ export function interruptPriorityOf(
 ): { interruptPriority?: true } {
   return interrupting.get(journal)?.has(clientMessageId) ? { interruptPriority: true } : {}
 }
+
+/** A waiting interrupt can't wait for earlier sends to be read: the step it stops holds that up. */
+export async function interruptCardWaiting(journal: AgentSessionJournal): Promise<boolean> {
+  const ids = interrupting.get(journal)
+  return (
+    !!ids?.size &&
+    (await journal.queuedMessages.list()).some(
+      (card) => card.state === 'waiting' && card.holdReason === null && ids.has(card.messageId)
+    )
+  )
+}
+
+/** Stop ends the step every earlier interrupt aimed at; a card it holds resumes as a steer. */
+export function dropInterruptPriority(journal: AgentSessionJournal): void {
+  interrupting.delete(journal)
+}
