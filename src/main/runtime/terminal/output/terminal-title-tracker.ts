@@ -1,12 +1,22 @@
+import type { AgentStatusSubscriptions } from '../../agent-status-events/agent-status-subscriptions'
+import { forwardCliTitleStatus } from '../../agent-status-events/cli-agent-status-projection'
 import { OrcaRuntimeWithEmitDaemonPtyTransientFact } from './terminal-transient-facts'
 import { getDecorativeTitleGateKey } from '../../../../shared/agent-status/title/agent-decorative-title-signature'
 import { shouldEmitTitleFactForFrame } from './decorative-title-fact-emission'
-import type { RuntimePtyTitleTrackerEntry } from '../records/runtime-terminal-state-records'
+import {
+  classifyAgentTitle,
+  ptyTitleProvesAgentPresence
+} from '../../workspaces/process-listing/runtime-worktree-status-projection'
+import type {
+  RuntimePtyTitleTrackerEntry,
+  RuntimePtyWorktreeRecord
+} from '../records/runtime-terminal-state-records'
 import {
   type TerminalTitleFactMeta,
   createTerminalTitleTracker
 } from '../../../../shared/terminal/output/terminal-output-side-effects'
 import type { AgentStatus } from '../../../../shared/agent-status/title/agent-title-core'
+import { jcodePaneTitleStatus } from '../../../../shared/agent-status/title/providers/jcode-terminal-title'
 import type { TerminalGitHubPRLink } from '../../../../shared/terminal/links/terminal-github-pr-link-detector'
 
 export abstract class OrcaRuntimeWithGetUnpersistedTrackedTitleForPty extends OrcaRuntimeWithEmitDaemonPtyTransientFact {
@@ -22,6 +32,20 @@ export abstract class OrcaRuntimeWithGetUnpersistedTrackedTitleForPty extends Or
   protected abstract createTerminalSideEffectCommandCodeDetector(
     ptyId: string
   ): NonNullable<RuntimePtyTitleTrackerEntry['commandCodeDetector']>
+
+  protected abstract readonly agentStatusEvents: AgentStatusSubscriptions
+
+  protected onLiveTitleAgentStatusChanged(
+    pty: RuntimePtyWorktreeRecord,
+    status: AgentStatus,
+    observedAt: number
+  ): void {
+    forwardCliTitleStatus(this.agentStatusEvents, pty, status, observedAt, () => {
+      const handle =
+        this.handleByPtyId.get(pty.ptyId) ?? this.handleByPtyIncarnation.get(pty.ptyId)?.handle
+      return handle && this.handles.get(handle)?.ptyId === pty.ptyId ? handle : undefined
+    })
+  }
 
   protected getUnpersistedTrackedTitleForPty(ptyId: string | null): string | null {
     if (!ptyId || this.getTrackedRawTitleForPty(ptyId) !== null) {
@@ -103,8 +127,24 @@ export abstract class OrcaRuntimeWithGetUnpersistedTrackedTitleForPty extends Or
               ...(meta?.staleWorkingTitleClear ? { staleWorkingTitleClear: true } : {})
             })
           }
+          const trackedPty = this.ptysById.get(ptyId)
+          const previousStatus = trackedPty?.lastAgentStatus
           const changed = this.applyTrackedPtyTitle(ptyId, rawTitle, normalizedTitle, meta)
           const identityOnlyTitle = this.isLiveCursorNativeTitle(rawTitle, meta)
+          const currentStatus = trackedPty?.lastAgentStatus
+          if (
+            trackedPty &&
+            currentStatus &&
+            currentStatus !== previousStatus &&
+            live?.applyingChunk &&
+            !live.programActivity &&
+            !meta?.staleWorkingTitleClear &&
+            !identityOnlyTitle &&
+            (ptyTitleProvesAgentPresence(trackedPty, rawTitle, classifyAgentTitle(rawTitle)) ||
+              jcodePaneTitleStatus(rawTitle, this.getPaneTerminalAgent(ptyId)) === currentStatus)
+          ) {
+            this.onLiveTitleAgentStatusChanged(trackedPty, currentStatus, nowMs)
+          }
           const tracksReplicatedStatus =
             live?.applyingChunk === true && this.mobileSessionTabListeners.size > 0
           const titleStatus = tracksReplicatedStatus
