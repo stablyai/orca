@@ -36,6 +36,22 @@ const VELOCITY_WINDOW_MS = 80
 
 export type MobilePanZoomInsets = PanZoomInsets & { topCornerWidth?: number }
 
+function fitScaleOf(
+  content: PanZoomSize,
+  viewport: PanZoomSize,
+  upscale: boolean,
+  insets?: MobilePanZoomInsets
+): number {
+  const fitScale = getPanZoomFitScale(content, viewport, undefined, upscale)
+  if (!insets?.topCornerWidth) {
+    return fitScale
+  }
+  // A narrow image can extend between the controls. Wider images must fit below them.
+  const gap = viewport.width - insets.left - insets.right - 2 * insets.topCornerWidth
+  const below = getPanZoomFitScale(content, viewport, 0, upscale, insets)
+  return Math.min(fitScale, Math.max(below, gap / content.width))
+}
+
 type Tap = { at: number; point: PanZoomPoint }
 type Move = { at: number; point: PanZoomPoint }
 // `sideways` is null until the drag leaves tap slop and picks an axis.
@@ -80,7 +96,9 @@ export function useMobilePanZoom(
   insets?: MobilePanZoomInsets,
   swipe?: MobilePanZoomSwipe | null,
   /** False while the image slides away: Back is no longer its own. */
-  active = true
+  active = true,
+  /** The content is one document that can still grow, so a new size keeps the reader's place. */
+  keepViewOnResize = false
 ): MobilePanZoom {
   const [canvas, setCanvas] = useState<HTMLDivElement | null>(null)
   const [viewport, setViewport] = useState<PanZoomSize | null>(null)
@@ -112,16 +130,13 @@ export function useMobilePanZoom(
     if (!content || !viewport) {
       return null
     }
-    let fitScale = getPanZoomFitScale(content, viewport, undefined, upscale)
-    if (insets?.topCornerWidth) {
-      // A narrow image can extend between the controls. Wider images must fit below them.
-      const gap = viewport.width - insets.left - insets.right - 2 * insets.topCornerWidth
-      const below = getPanZoomFitScale(content, viewport, 0, upscale, insets)
-      fitScale = Math.min(fitScale, Math.max(below, gap / content.width))
-    }
-    return { content, viewport, fitScale, insets }
+    return { content, viewport, fitScale: fitScaleOf(content, viewport, upscale, insets), insets }
   }, [content, viewport, upscale, insets])
-  const { shown, latest, setImage, motion } = usePanZoomMotion(content, geometry)
+  const { shown, latest, setImage, motion } = usePanZoomMotion(
+    content,
+    geometry,
+    keepViewOnResize ? (size, within) => fitScaleOf(size, within, upscale, insets) : null
+  )
 
   // While zoomed, Back returns to fit; on iOS this also stops the full-screen back swipe from eating a pan.
   useBackClaim(

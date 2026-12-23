@@ -51,6 +51,20 @@ export function shownAt(place: PanZoomPlace, g: PanZoomGeometry): PanZoomShown {
   return { view, pull: { x: place.x - inside.x, y: place.y - inside.y } }
 }
 
+/** What to show once the content has a new size: the same place at the same size on screen, or the new fit for an image at fit. */
+export function resizedFrom(
+  { view, pull }: PanZoomShown,
+  fitScaleBefore: number,
+  g: PanZoomGeometry
+): PanZoomShown {
+  // A touch at fit leaves a view at zoom 1; that still counts as fitted.
+  if (!view || view.zoom === 1) {
+    return { view: null, pull }
+  }
+  // Zoom is relative to the fit, which the new size changes.
+  return { view: { ...view, zoom: (view.zoom * fitScaleBefore) / g.fitScale }, pull }
+}
+
 /** One finger's drag: free inside the edges, held back past them. */
 export function draggedBy(
   { view, pull }: PanZoomShown,

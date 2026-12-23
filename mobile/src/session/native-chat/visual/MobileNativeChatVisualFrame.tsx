@@ -36,6 +36,8 @@ type MobileNativeChatVisualFrameProps = {
 }
 
 const FADE = { duration: MOTION_ROLES.contentSwap.crossfadeMs, curve: EASE_OUT } as const
+// A view that scales the whole visual cannot scroll inside it, so it takes far taller ones than a chat does.
+const FULL_LAYOUT_MAX_HEIGHT = 20_000
 
 export const MobileNativeChatVisualFrame = memo(function MobileNativeChatVisualFrame({
   html,
@@ -93,8 +95,8 @@ function ScriptedVisualFrame({
     if (!wantsHeight) {
       return
     }
-    // The limits desktop puts on a visual's reports: clamped, rate-limited, runaway growth frozen.
-    const governor = createNativeChatVisualHeightGovernor()
+    // Desktop's guard on a visual's reports: clamped, rate-limited, runaway growth frozen.
+    const governor = createNativeChatVisualHeightGovernor(FULL_LAYOUT_MAX_HEIGHT)
     let latest: number | null = null
     let deferred: ReturnType<typeof setTimeout> | null = null
     const apply = (): void => {

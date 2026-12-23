@@ -53,7 +53,14 @@ function ZoomedVisual({ html, hasLocalImages, title, layoutWidth, onFailed }: Zo
     [layoutWidth, layoutHeight]
   )
   // Vectors stay sharp past the chat's size, so the fit may enlarge the visual.
-  const { setCanvas, setImage, handlers, image } = useMobilePanZoom(content, true)
+  const { setCanvas, setImage, handlers, image } = useMobilePanZoom(
+    content,
+    true,
+    undefined,
+    null,
+    true,
+    true
+  )
   const fitScale = image ? image.width / layoutWidth : 1
 
   return (

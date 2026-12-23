@@ -14,7 +14,7 @@ export type NativeChatVisualHeightDecision =
   | { kind: 'ignore' }
 
 /** Clamp/rate-limit heights and freeze repeated frame-induced growth; continue allowing shrinkage. */
-export function createNativeChatVisualHeightGovernor(): {
+export function createNativeChatVisualHeightGovernor(maxHeight?: number): {
   decide: (reported: number, now: number) => NativeChatVisualHeightDecision
 } {
   let applied: number | null = null
@@ -27,7 +27,7 @@ export function createNativeChatVisualHeightGovernor(): {
 
   return {
     decide(reported, now) {
-      const height = clampNativeChatVisualHeight(reported)
+      const height = clampNativeChatVisualHeight(reported, maxHeight)
       if (height === applied) {
         return { kind: 'ignore' }
       }

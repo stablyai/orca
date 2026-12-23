@@ -10,6 +10,7 @@ import {
   type PanZoomPlace,
   type PanZoomShown,
   placeOf,
+  resizedFrom,
   restingRange,
   shownAt,
   transformOf
@@ -18,7 +19,12 @@ import {
 const REDUCED_MOTION_ZOOM_FADE = { duration: 150, easing: EASE_OUT_CSS } as const
 
 /** Where the image is, and how it gets from there to rest on its own; a finger can `hold` it at any point. */
-export function usePanZoomMotion(content: PanZoomSize | null, geometry: PanZoomGeometry | null) {
+export function usePanZoomMotion(
+  content: PanZoomSize | null,
+  geometry: PanZoomGeometry | null,
+  /** The fit of the size before, for content that keeps the reader's place as it grows. Null sends a new size to fit. */
+  fitScaleFor: ((content: PanZoomSize, viewport: PanZoomSize) => number) | null
+) {
   const reducedMotion = useReduceMotion()
   const [shown, setShown] = useState<PanZoomShown>(FITTED)
   // What the next touch starts from; the state above only draws it.
@@ -32,7 +38,11 @@ export function usePanZoomMotion(content: PanZoomSize | null, geometry: PanZoomG
   const [shownContent, setShownContent] = useState(content)
   if (shownContent?.width !== content?.width || shownContent?.height !== content?.height) {
     setShownContent(content)
-    setShown(FITTED)
+    setShown(
+      fitScaleFor && shownContent && geometry
+        ? resizedFrom(shown, fitScaleFor(shownContent, geometry.viewport), geometry)
+        : FITTED
+    )
   }
 
   // A motion measured for another screen or image would play in the wrong place.
