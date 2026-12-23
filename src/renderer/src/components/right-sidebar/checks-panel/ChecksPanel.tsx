@@ -1,3 +1,7 @@
+import { hostedReviewRefreshIdentity } from '@/store/slices/hosted-review/hosted-review-refresh-guard'
+import { refreshHostedReviewCard } from '@/store/slices/hosted-review/hosted-review-card-refresh'
+import { BitbucketChecks } from './presentation/bitbucket-checks'
+import { forgeOwnerHostIdForWorkspace } from '@/runtime/source-control/forge/forge-credential-target'
 import React from 'react'
 import {
   useChecksPanelControllerState,
@@ -96,6 +100,35 @@ export function ChecksPanelBody({ model }: { model: ChecksPanelModel }): React.J
       ? t('checksPanel.commentsUnavailable', 'Could not load comments.')
       : null)
   const coldComments = canShowLoading && !model.commentsLoaded && !commentsError
+  const bitbucketReview = model.activeReview?.provider === 'bitbucket' ? model.activeReview : null
+  if (showActive && bitbucketReview) {
+    return (
+      <BitbucketChecks
+        key={`${model.hostedReviewCacheKey}::${hostedReviewRefreshIdentity(bitbucketReview)}`}
+        providerReadGeneration={model.hostedReviewProviderReadGeneration}
+        worktreeId={model.activeWorktreeId}
+        review={bitbucketReview}
+        onRefresh={async () => {
+          if (!model.repo || !model.branch) {
+            return
+          }
+          await refreshHostedReviewCard(model.fetchHostedReviewForBranch, {
+            repoPath: model.repo.path,
+            branch: model.branch,
+            userRefresh: true,
+            repoId: model.repo.id,
+            repoOwnerExecutionHostId: forgeOwnerHostIdForWorkspace(
+              model.repo,
+              model.activeWorktree
+            ),
+            linkedBitbucketPR: bitbucketReview.number,
+            expectedReview: bitbucketReview,
+            currentHeadOid: model.activeWorktree?.head ?? null
+          })
+        }}
+      />
+    )
+  }
   return (
     <>
       <ChecksPanelLoadingAnnouncement
