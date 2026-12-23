@@ -62,6 +62,7 @@ export function MobileSessionTabRenameModal({
             : t('session.sheets.terminalName', 'Terminal name')
         }
         {...sheet.sheetProps}
+        allowEmpty={!chat}
         onSubmit={(title) => void sheet.submit(title)}
         onCancel={() => setRenameTarget(null)}
       />
