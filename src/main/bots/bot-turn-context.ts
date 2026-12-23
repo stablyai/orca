@@ -25,6 +25,7 @@ import {
 import {
   type BotTurnGiven as Given,
   botTurnHomeUpdate,
+  readBotTurnHomeFiles,
   clearedBotTurnFiles,
   createBotTurnEndWait,
   launchedBotTurnGiven,
@@ -35,7 +36,7 @@ import { NO_BOT_CHAT_JOURNAL } from './bot-turn-rows'
 import { endBotTurnMemory } from './bot-turn-end-memory'
 import type { BotAgent } from '../../shared/bot-types'
 import type { ChatAppSource } from '../../shared/connectors/chat-app-registry'
-import { readBotHomeFiles, type BotRulesOwner } from './bot-preamble'
+import type { BotRulesOwner } from './bot-preamble'
 import { botTurnFirstRunRules, carriesBotFirstRunRules } from './bot-turn-first-run'
 import type { BotHomeFilesystem } from './bot-home'
 import { type BotMemoryRecord, createBotMemoryRecord } from './bot-memory-record'
@@ -192,14 +193,14 @@ export function createBotTurnContext(
       const receiptVersion = record.version(stored.botId)
       const [entry, files, topics, unanswered] = await Promise.all([
         relinked(sessionId, stored),
-        readBotHomeFiles(fs, stored.folder),
+        readBotTurnHomeFiles(fs, stored.folder),
         readTopics(stored.folder),
         turnNote(sessionId, stored.botId, message, undefined, recorded).catch(() => null)
       ])
       const home = botTurnHomeUpdate(entry, files, topics, receiptVersion, false)
       update(sessionId, home.atStart)
       const rules = carriesBotFirstRunRules(message)
-        ? await botTurnFirstRunRules(fs, firstRun, sessionId, entry, files.soul)
+        ? await botTurnFirstRunRules(fs, firstRun, sessionId, entry, files.soul ?? null)
         : null
       const skillsNow = skillsUpdate(entry)
       const text = [rules, ...home.updates, skillsNow?.text, unanswered?.text].filter(Boolean)
@@ -237,7 +238,7 @@ export function createBotTurnContext(
       const receiptVersion = record.version(stored.botId)
       const [entry, files, work, topics, recent, unanswered] = await Promise.all([
         relinked(sessionId, stored),
-        readBotHomeFiles(fs, stored.folder),
+        readBotTurnHomeFiles(fs, stored.folder),
         workNote(sessionId, message).catch(() => null),
         readTopics(stored.folder),
         recentChats(stored.botId, sessionId).catch(() => null),
@@ -247,7 +248,7 @@ export function createBotTurnContext(
       update(sessionId, home.atStart)
       const skillsNow = skillsUpdate(entry)
       const rules = carriesBotFirstRunRules(message)
-        ? await botTurnFirstRunRules(fs, firstRun, sessionId, entry, files.soul)
+        ? await botTurnFirstRunRules(fs, firstRun, sessionId, entry, files.soul ?? null)
         : null
       const lists = recent && botTurnListsUpdate(entry.lists, recent, clientMessageId)
       const listKeys = lists ? { recentChats: botListKey(lists.next) } : undefined

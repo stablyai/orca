@@ -294,14 +294,14 @@ export async function invokeElectronSidecarScreencast(input: {
   }
 }
 
-export function syncSidecarTabMetadata(
+export async function syncSidecarTabMetadata(
   host: RuntimeBrowserCommandHost,
   tabs: ElectronSidecarTabRegistry,
   targetPage: ElectronSidecarPage | undefined,
   rewritten: unknown,
   canStream: boolean,
   worktreeId?: string
-): unknown {
+): Promise<unknown> {
   if (!isRecord(rewritten)) {
     return rewritten
   }

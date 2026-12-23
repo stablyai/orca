@@ -1,4 +1,5 @@
 import React from 'react'
+import { BOT_ROW_END_CLASS_NAME } from '@/components/bots/BotRowText'
 import { LoaderCircle } from 'lucide-react'
 
 import { cn } from '@/lib/class-names'
@@ -124,7 +125,9 @@ export function WorktreeCardSurface({ card }: { card: WorktreeCardController }):
           : newCardStyleV2
             ? 'py-1.5'
             : 'pt-1.25 pb-1.5',
-        newCardStyleV2 && !frame.statusLane && 'pr-2',
+        card.compactLine
+          ? BOT_ROW_END_CLASS_NAME.card
+          : newCardStyleV2 && !frame.statusLane && 'pr-2',
         flushSurface && 'w-[calc(100%-0.25rem)]',
         // Navigation updates the live attribute before React; it must own the complete active style.
         isLineageDropTarget
@@ -146,7 +149,6 @@ export function WorktreeCardSurface({ card }: { card: WorktreeCardController }):
       data-worktree-card-marker={isWindowMarker ? 'true' : undefined}
       data-worktree-owner-window={windowMarkerOwnerKey ?? undefined}
       data-worktree-card-v2={newCardStyleV2 ? '' : undefined}
-      data-worktree-card-v2-active-paint={card.v2ActivePaint ? '' : undefined}
       data-worktree-card-single-line={titleOnlyCard || undefined}
       data-worktree-card-active={
         !isWindowMarker && isActiveSurface && !isLineageDropTarget
@@ -183,7 +185,9 @@ export function WorktreeCardSurface({ card }: { card: WorktreeCardController }):
         onTransitionRun={trackGridTransition}
         onTransitionCancel={trackGridTransition}
         onTransitionEnd={trackGridTransition}
-        data-worktree-sleeping-dim={newCardStyle && isSleeping && !isDeleting ? '' : undefined}
+        data-worktree-sleeping-dim={
+          newCardStyle && !card.compactLine && isSleeping && !isDeleting ? '' : undefined
+        }
       >
         {parentCardContent}
       </div>

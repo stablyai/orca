@@ -184,7 +184,7 @@ export async function createRuntimeFolderWorktree(args: {
     : undefined
   const preparedSetup = isPreparedFolderSetup(setupResult) ? setupResult : undefined
   const warnings = (message?: string) => {
-    const warning = [message, materializedTaskFolder?.staleBaseWarning].filter(Boolean).join(' ')
+    const warning = [message, materializedTaskFolder?.warning].filter(Boolean).join(' ')
     return warning ? { warning } : {}
   }
   if (preparedSetup?.setup && deps.setup) {

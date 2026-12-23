@@ -227,7 +227,8 @@
         "gitBlameToggleDescription": "현재 줄을 마지막으로 수정한 사람과 시간을 표시합니다. 클릭하면 커밋을 엽니다.",
         "antigravityToggleDescription": "활성 워크스페이스의 구독 사용량입니다.",
         "deepseekToggleDescription": "선불 API 잔액입니다.",
-        "copilotToggleDescription": "Copilot CLI 계정의 남은 AI 크레딧입니다."
+        "copilotToggleDescription": "Copilot CLI 계정의 남은 AI 크레딧입니다.",
+        "mistralVibeToggleDescription": "Vibe CLI에서 가져온 월간 예산입니다."
       },
       "menuBarIcon": {
         "description": "macOS 메뉴 바에서 Orca를 열고 활동을 확인합니다.",
@@ -931,8 +932,8 @@
       "useExample": "이 예시 사용",
       "description": "워크스페이스 생성 시 공유 폴더에서 실행합니다. 로컬 스크립트는 여기에 저장됩니다. `orca.yaml`은 팀과 공유됩니다.",
       "invalidSetup": "파일은 있지만 Orca가 유효한 설정 스크립트를 찾을 수 없습니다.",
-      "supportedKeys": "지원되는 키만 정의하세요: `scripts` 및 `setup`.",
-      "supportedArchiveKeys": "지원하는 키만 정의하세요: `scripts`, `setup`, `archive`.",
+      "supportedKeys": "지원되는 최상위 키는 {{keys}}입니다. `setup` 항목을 `scripts` 아래에 작성하세요.",
+      "supportedArchiveKeys": "지원되는 최상위 키는 {{keys}}입니다. `setup` 및 `archive` 항목을 `scripts` 아래에 작성하세요.",
       "invalidArchive": "파일은 있지만 Orca가 유효한 setup 또는 archive 스크립트를 찾지 못했습니다."
     },
     "uninstall": {
@@ -6480,7 +6481,8 @@
             "claudeUseMultiKindTooltip_one": "재설정 {{count}}회 중 1회 사용",
             "claudeUseMultiKindTooltip_other": "재설정 {{count}}회 중 1회 사용",
             "claudeLimitResetsAvailable_one": "재설정 {{count}}회 사용 가능",
-            "claudeLimitResetsAvailable_other": "재설정 {{count}}회 사용 가능"
+            "claudeLimitResetsAvailable_other": "재설정 {{count}}회 사용 가능",
+            "mistralVibeUsageMenu": "Mistral Vibe 사용량"
           },
           "StatusBarUsageEmptyCta": {
             "828c764a79": "계정 연결",
@@ -6696,7 +6698,13 @@
                 "apiKey": "DeepSeek API 키가 거부되었습니다. 설정에서 교체하세요."
               }
             },
-            "remoteOwnerManagedByDesktop": "{{server}}의 계정은 해당 호스트 데스크톱에서 관리됩니다."
+            "remoteOwnerManagedByDesktop": "{{server}}의 계정은 해당 호스트 데스크톱에서 관리됩니다.",
+            "mistralVibe": {
+              "refresh": {
+                "label": "Vibe를 실행하여 새로고침",
+                "message": "Orca가 실행 중인 컴퓨터의 터미널에서 vibe를 실행하세요. 시작될 때까지 기다린 다음 사용량을 다시 확인하세요."
+              }
+            }
           },
           "SshTargetStatusRow": {
             "sshHost": "SSH 호스트"
@@ -9487,9 +9495,7 @@
           "codexConfigSyncBlankSource": "{{value0}}이(가) 비어 있어 Codex가 마지막으로 동기화된 설정을 계속 사용합니다. 동기화 폴더의 다운로드가 끝나는 동안에는 정상입니다.",
           "codexConfigSyncManagedHomeUnavailable": "현재 Orca가 이 계정의 Codex 파일을 읽을 수 없어 설정이 동기화되지 않을 수 있습니다. 바이러스 백신이나 백업 도구가 파일을 잠시 잠근 경우가 많으며, 일반적으로 자동으로 해결됩니다.",
           "codexConfigSyncUnreadableSource": "{{value0}} 파일을 읽을 수 없어 Codex가 마지막으로 동기화된 설정을 계속 사용하고 있습니다. 해당 파일의 권한을 확인하세요.",
-          "d5267cce63": "). auth 쿠키로 워크스페이스 탐색은 계속 가능하지만, 사용량 조회에는 auth만으로 충분하지 않습니다. OpenCode Go 인증은 웹 기반이며 Windows와 WSL 터미널에서 공유됩니다.",
           "62ab430f94": "브라우저의 DevTools → 네트워크 → __Host-console_session을 포함한 모든 opencode.ai 요청에서 전체 쿠키 헤더를 붙여넣습니다(예:",
-          "37b4b4a3f7": "auth=…; __Host-console_session=…",
           "0335bd31d5": "속도 제한 가져오기를 위해 __Host-console_session을 포함한 전체 opencode.ai 쿠키 헤더를 붙여넣습니다.",
           "codexLoginLinkPending": "Codex에 로그인할 브라우저나 프로필에서 이 링크를 여세요.",
           "codexLoginLinkCopy": "링크 복사",
@@ -10487,7 +10493,7 @@
           "175daba180": "예시",
           "623e0c9f31": "`orca.yaml`을 구문 분석할 수 없습니다",
           "07ba35bc68": "`scripts:` 아래의 들여쓰기를 확인하세요. 훅 키는 두 칸, 명령 줄은 네 칸을 사용해야 합니다.",
-          "787ca433ef": "지원되는 키만 정의하세요: `scripts`, `setup`, `archive`, `issueCommand`.",
+          "787ca433ef": "지원되는 최상위 키는 {{keys}}입니다. `setup` 및 `archive` 항목을 `scripts` 아래에 작성하세요.",
           "ecc73d9125": "아래의 작동하는 템플릿과 비교하고 필요한 경우 그 형식을 복사하세요.",
           "0cc712b823": "핵심 구성 파일이 저장소 루트에 있지만 Orca가 아직 지원되는 훅 정의를 구문 분석할 수 없습니다.",
           "aba825233f": "파일에는 이 버전의 Orca가 인식하지 못하는 구성 키가 포함되어 있습니다. Orca를 업데이트하거나 파일에 오타가 있는지 확인해야 할 수도 있습니다.",
@@ -11803,7 +11809,9 @@
             "deepseekTitle": "DeepSeek 잔액",
             "deepseekDescription": "상태 표시줄에 DeepSeek API 선불 잔액을 표시합니다.",
             "deepseek": "deepseek",
-            "balance": "잔액"
+            "balance": "잔액",
+            "mistralVibeUsage": "Mistral Vibe 사용량",
+            "mistralVibeUsageDescription": "상태 표시줄에 Mistral Vibe 월간 예산을 표시합니다."
           }
         },
         "auto": {
@@ -13483,7 +13491,7 @@
                   "40f678df73": "Azure DevOps 자격 증명이 구성되어 있지만 인증할 수 없습니다. 토큰, API 기본 URL, 저장소 권한을 확인하고, 환경 변수가 변경되었다면 Orca를 다시 시작하세요.",
                   "7bd345e3f6": "환경 변수를 설정하세요.",
                   "186a6689df": "ORCA_AZURE_DEVOPS_API_BASE_URL",
-                  "b8a10b07c1": ". Orca가 Git 원격에서 API 기본 URL을 추론할 수 없는 경우에만",
+                  "b8a10b07c1": ". Azure DevOps Server를 직접 호스팅하거나 Orca가 Git 원격 저장소에서 API 기본 URL을 알아낼 수 없는 경우",
                   "fbfd237f5e": "ORCA_AZURE_DEVOPS_ACCESS_TOKEN",
                   "087feb92f1": ",",
                   "48842720d2": "ORCA_AZURE_DEVOPS_TOKEN",
@@ -14765,6 +14773,7 @@
             "updateAnyway": "그래도 업데이트",
             "notNow": "나중에",
             "forceUpdate": "터미널은 계속 실행되며 서버가 다시 시작되면 다시 연결됩니다.",
+            "forceUpdateLegacyChats": "현재 채팅과 터미널은 계속 실행될 수 있습니다. 이 서버는 이전 버전이므로 업데이트 중에 보낸 메시지의 전달이 중단될 수 있습니다. 업데이트가 끝난 후에 다음 메시지를 보내세요.",
             "forceUpdateUncounted": "Orca가 이 호스트의 터미널 수를 확인하지 못했습니다. 업데이트는 그곳에서 터미널 데몬이 실행 중이지 않을 때만 진행되며, Orca 서버가 직접 실행하는 터미널은 모두 종료됩니다."
           },
           "description": "Orca는 빈 SSH 호스트에 자신을 설치하고 스스로 최신 상태를 유지합니다.",
@@ -14847,8 +14856,9 @@
             "hostNewer": "완료되지 않음: 이 호스트의 서버를 마지막으로 실행한 것은 더 최신 버전의 Orca입니다. Orca를 업데이트한 뒤 다시 시도하세요.",
             "preflightFailed": "완료되지 않음: 새 Orca 서버가 이 호스트에서 시작 검사를 통과하지 못해 Orca가 호스트를 그대로 두었습니다.",
             "defaultServerRowMenu": "완료되지 않음: 이 서버는 새 프로젝트의 기본 호스트입니다. 중지하기 전에 서버의 ⋯ 메뉴에서 기본 호스트를 변경하세요.",
-            "chatsRunning": "아직 완료되지 않았습니다: 이 호스트에서 채팅이 실행 중입니다. 완료된 후 업데이트하세요.",
-            "chatsUncounted": "아직 완료되지 않았습니다: 이 호스트의 서버가 채팅 실행 여부를 확인할 수 없으며 업데이트하면 채팅이 종료됩니다. 호스트가 유휴 상태일 때 업데이트하세요."
+            "chatInterrupted": "업데이트하면 “{{title}}” 채팅이 중단될 수 있습니다. 채팅이 유휴 상태가 되면 다시 시도하세요. 이전 버전의 서버에서는 에이전트가 중지될 때까지 기다려야 할 수 있습니다.",
+            "chatsRunning": "업데이트하면 서버가 다시 시작되어 채팅이 중단될 수 있습니다. 에이전트가 작업을 마치면 다시 시도하세요. 이전 버전의 서버는 유휴 채팅도 집계할 수 있습니다.",
+            "chatsUncounted": "Orca에서 서버를 다시 시작하면 채팅이 중단될지 확인할 수 없습니다. 이 호스트가 유휴 상태일 때 업데이트를 다시 시도하세요."
           },
           "reassurance": "SSH로 연결합니다. Orca의 프로젝트, 탭, 터미널 목록만 호스트로 이동합니다. 코드와 파일은 그대로 유지됩니다."
         },
@@ -22260,6 +22270,7 @@
       "composer": {
         "planMode": "계획",
         "send": "보내기",
+        "sendShortcutHint": "{{shortcut}}(으)로 보내기",
         "alternateSteerHint": "{{shortcut}}(으)로 지금 보내기",
         "alternateInterruptHint": "{{shortcut}}(으)로 중단하고 보내기",
         "previewQueue": "대기열에 추가",
@@ -22613,7 +22624,8 @@
         "terminalChanged": "{{agent}}을(를) 실행하던 터미널이 닫히기 전에 바뀌어 Orca가 열어 두었습니다. 다시 시도하세요.",
         "terminalExitUnproven": "Orca가 {{agent}}의 터미널을 닫았지만 종료되었는지 확인할 수 없어 채팅을 열지 않았습니다. 호스트 연결을 확인한 뒤 세션 기록에서 대화를 여세요.",
         "resumeFailed": "{{agent}}이(가) 채팅에서 계속할 수 없습니다. 이 터미널과 호스트 연결을 확인한 뒤 다시 시도하세요.",
-        "exitUnconfirmed": "{{agent}}이(가) 다른 터미널에서 이 대화를 실행 중입니다. 그곳에서 종료하거나 해당 터미널을 닫은 후 다시 시도하세요."
+        "exitUnconfirmed": "{{agent}}이(가) 다른 터미널에서 이 대화를 실행 중입니다. 그곳에서 종료하거나 해당 터미널을 닫은 후 다시 시도하세요.",
+        "workerTaskOpen": "이 터미널에 아직 열려 있는 워커 작업이 있습니다. 작업이 끝난 후 다시 시도하세요."
       },
       "state": {
         "loading": {
@@ -24257,6 +24269,7 @@
         "annotate": "주석",
         "annotateUnavailable": "이 이미지에는 메모를 그릴 수 없습니다.",
         "atTime": "{{time}} 시점",
+        "copyToRecover": "메모를 복사해 안전한 곳에 붙여넣은 다음 ‘버리기’를 선택해 닫으세요.",
         "captureFailed": "이 프레임을 캡처하지 못했습니다. 다시 표시해 재시도하세요.",
         "clear": "지우기",
         "close": "닫기",
@@ -24422,6 +24435,9 @@
         "hoursMinutesSeconds": "{{hours}}시간 {{minutes}}분 {{seconds}}초",
         "minutesSeconds": "{{minutes}}분 {{seconds}}초",
         "seconds": "{{seconds}}초"
+      },
+      "groupMember": {
+        "sendInRoom": "그룹 채팅에서 메시지를 보내세요."
       }
     },
     "tab": {
@@ -24791,6 +24807,11 @@
         "markNewMessagesTitle": "새 메시지 표시",
         "markNewMessagesCopy": "돌아오면 새 메시지가 시작되는 위치를 표시합니다. 최신 메시지를 보고 있었다면 표시 위치로 스크롤합니다.",
         "markNewMessagesSearchUnread": "읽지 않음",
+        "followUpBehaviorShortcutCopy": "턴이 끝날 때까지 메시지와 이미지를 대기시킵니다. {{shortcut}}은(는) 메시지 하나에 대해 이 동작을 반대로 적용합니다. 입력란이 비어 있으면 첫 대기 메시지를 즉시 보냅니다.",
+        "sendShortcutTitle": "메시지 전송 키",
+        "sendShortcutCopy": "{{shortcut}}을(를) 선택하면 Enter로 줄을 바꿀 수 있습니다.",
+        "sendShortcutSearchNewLine": "줄바꿈",
+        "sendShortcutSearchShortcut": "키보드 단축키",
         "followUpBehaviorCopy": "턴이 끝날 때까지 메시지와 이미지를 대기시킵니다. Cmd/Ctrl+Enter는 메시지 하나에 대해 이 동작을 반대로 적용합니다. 입력란이 비어 있으면 첫 대기 메시지를 즉시 보냅니다.",
         "inlineVisualsTitle": "인라인 시각 자료",
         "inlineVisualsCopy": "새 채팅에 에이전트가 차트, 다이어그램 및 목업을 포함하도록 허용합니다.",
@@ -26769,7 +26790,7 @@
       "noWorkspace": "열려 있는 항목이 없습니다",
       "fullPageView": "이 페이지는 사이드바에 행이 없습니다",
       "archived": "보관된 워크스페이스는 사이드바에 표시되지 않습니다",
-      "botsOff": "Bots가 꺼져 있어 이 bot은 표시되지 않습니다",
+      "botsOff": "사이드바에 Bots가 표시되지 않아 이 bot도 목록에 없습니다",
       "botHidden": "이 bot은 일시 중지되어 Bot 옵션에 의해 숨겨져 있습니다",
       "renameBotPage": "bot이나 그룹의 페이지는 워크트리가 아닙니다. 이름을 바꾸려면 해당 행 메뉴의 이름 바꾸기를 사용하세요.",
       "renameUnlisted": "이 워크스페이스는 지금 사이드바에 표시되지 않아 그곳에서 이름을 바꿀 수 없습니다."
@@ -27013,6 +27034,7 @@
     },
     "botWindow": {
       "offlineNotice": "호스트가 오프라인 상태입니다. 다시 연결될 때까지 작업을 수행할 수 없습니다.",
+      "hostFullNotice": "{{bot}}의 컴퓨터가 연결 한도에 도달했습니다. Orca가 계속 연결을 시도합니다.",
       "offlineBot": "오프라인 봇"
     },
     "tabWindow": {
@@ -27316,6 +27338,9 @@
     },
     "pull": {
       "pending": "풀 중…"
+    },
+    "summaryOnly": {
+      "viewOnProvider": "자세한 검사 결과와 댓글은 {{provider}}에서 확인할 수 있습니다."
     }
   },
   "sourceControl": {
@@ -27534,6 +27559,7 @@
       "savedBranchRecipeGlobal": "브랜치 이름 레시피를 전역 기본값으로 저장했습니다."
     },
     "remoteError": {
+      "trackingIncomplete": "푸시했습니다. 다시 푸시하기 전에 이 브랜치의 업스트림 설정을 확인하세요.",
       "submodule": {
         "namedRemoteChanged": "'{{name}}' 하위 모듈에 원격 변경 사항이 있습니다. 하위 모듈 내에서 풀한 후 다시 시도하세요.",
         "remoteChanged": "하위 모듈에 원격 변경 사항이 있습니다. 하위 모듈 내에서 풀한 후 다시 시도하세요.",
@@ -28279,7 +28305,7 @@
       "more": "더 많은 공급자",
       "multiple": "{{value0}}개 활성",
       "noWsl": "이 호스트에서는 WSL을 사용할 수 없습니다.",
-      "order": "드래그해 우선순위를 설정하세요. 일시 중지된 계정으로도 수동 전환할 수 있습니다.",
+      "order": "Claude, Codex 또는 Antigravity에 저장된 계정이 두 개 이상이면 드래그해 우선순위를 설정할 수 있습니다. 일시 중지된 계정으로도 수동 전환할 수 있습니다.",
       "pending": "먼저 현재 로그인을 완료하거나 취소하세요.",
       "reapply": "계정 다시 적용",
       "refresh": "Claude 및 Codex 사용량 새로고침",
@@ -28297,6 +28323,26 @@
       "openBrowser": "브라우저 열기",
       "approveAccess": "액세스를 허용하면 Orca에 계정이 추가됩니다.",
       "googleCode": "Google에서 받은 코드 입력"
+    },
+    "mistralVibe": {
+      "description": "vibe CLI와 같은 로그인 정보로 Vibe Code의 월간 예산을 표시합니다.",
+      "docs": "Vibe CLI 문서",
+      "loading": "불러오는 중…",
+      "signedIn": "로그인됨",
+      "disabled": "사용량 추적이 꺼져 있습니다. 사용량을 보려면 Mistral Vibe와 해당 상태 표시줄 항목을 켜세요.",
+      "notSignedIn": "Mistral Vibe에 로그인하지 않았습니다",
+      "signInHint": "호스트에서 vibe를 실행하고 로그인하거나 MISTRAL_API_KEY를 설정한 다음 사용량을 새로 고치세요.",
+      "refresh": "사용량 새로고침",
+      "monthlyTitle": "월간 예산 사용률",
+      "resets": "{{when}} 초기화",
+      "searchTitle": "Mistral Vibe 사용량",
+      "searchDescription": "vibe CLI 로그인 정보 또는 MISTRAL_API_KEY로 확인한 Vibe Code 월간 예산입니다.",
+      "source": {
+        "env": "MISTRAL_API_KEY에 설정된 API 키",
+        "dotenv": "Vibe의 .env 파일에 있는 API 키",
+        "keyring": "Vibe가 시스템 키링에 저장한 API 키",
+        "oidc": "브라우저를 통한 Vibe 로그인"
+      }
     }
   },
   "osDocumentOpen": {
@@ -31044,15 +31090,12 @@
     "workspaces": {
       "showMore": "{{count}}개 더 보기",
       "showFewer": "간략히 표시",
-      "moreAgents_other": "에이전트 {{count}}개 더",
       "hideBotWorkspaces": "봇 워크스페이스 숨기기",
       "hideBotWorkspacesAria": "봇이 만들거나 넘겨받은 워크스페이스를 프로젝트가 아닌 봇 아래에만 표시",
       "madeBy": "{{name}}이(가) 만듦",
       "botHeader": "봇",
       "moveToProject": "프로젝트로 이동",
-      "moreAgents": "에이전트 {{count}}개 더",
-      "heading": "워크스페이스 · {{total}}",
-      "moreAgents_one": "에이전트 {{count}}개 더 보기"
+      "heading": "워크스페이스 · {{total}}"
     },
     "connectorSetup": {
       "pill": {
@@ -31911,6 +31954,7 @@
       "sortName": "이름",
       "sortManualDescription": "봇을 드래그하여 정렬하세요. 새 봇은 맨 위에 추가됩니다.",
       "sortSmartDescription": "확인이 필요한 봇을 먼저, 그다음 최근 활동 순으로 표시합니다.",
+      "manualSortSwitchDescription": "‘수동’을 선택하면 봇이 끌어다 놓은 위치에 그대로 유지됩니다.",
       "hidePaused": "일시 중지된 봇 숨기기",
       "hideSleepingWorkers": "절전 중인 워커 숨기기",
       "hideSleepingWorkersAria": "실행 중인 작업이 없는 봇의 워커 워크스페이스 숨기기",
@@ -32348,6 +32392,7 @@
       "delete": "봇 삭제",
       "runsOn": "{{host}}에서 실행 중",
       "disconnected": "연결 끊김",
+      "hostFull": "연결 한도 도달",
       "idle": "유휴 상태",
       "paused": "일시 중지됨",
       "reading": "메시지를 읽는 중",
@@ -32652,6 +32697,13 @@
         "label": "항목 검색",
         "placeholder": "항목 검색…",
         "noMatches": "“{{query}}”과(와) 일치하는 항목이 없습니다."
+      },
+      "commentWait": {
+        "working": "이 댓글 처리 중…",
+        "busy": "다른 작업 마무리 중…",
+        "compacting": "채팅 압축 중…",
+        "starting": "시작 중…",
+        "attention": "채팅에서 답변 대기 중"
       }
     },
     "search": {
@@ -32941,7 +32993,8 @@
         "unreachable": "Orca Cloud에 연결할 수 없습니다. 인터넷 연결을 확인하고 다시 시도하세요.",
         "handOffExpired": "인계가 만료되었거나 이미 사용되었습니다. 다시 시도하세요.",
         "tripExpired": "Slack 로그인이 완료되지 않았습니다. 더 최근 로그인으로 대체되었을 수 있습니다. 다시 시작하세요.",
-        "wrongAccount": "이 로그인은 다른 Orca 계정에서 시작되었습니다. 현재 계정에서 Slack으로 다시 로그인하세요."
+        "wrongAccount": "이 로그인은 다른 Orca 계정에서 시작되었습니다. 현재 계정에서 Slack으로 다시 로그인하세요.",
+        "orcaLimit": "지금은 Orca가 이 Slack 워크스페이스에 봇을 더 추가할 수 없습니다. 이 봇만 연결할 수는 있습니다."
       },
       "howToAsk": "채널에서 <code>@{{name}}</code>을(를) 멘션하거나 다이렉트 메시지를 보내세요.",
       "handOff": {
@@ -33018,7 +33071,15 @@
       "connect": {
         "linked": "Slack이 연결되었습니다."
       },
-      "setupTitle": "Slack 설정"
+      "setupTitle": "Slack 설정",
+      "orca": {
+        "only": "{{name}}만 연결",
+        "already": "{{workspace}}의 Slack에는 이미 Orca가 있습니다. Slack에서 허용을 눌러 {{name}}을(를) 추가하세요.",
+        "waitingDetail": "Slack에서 마무리하세요. 관리자가 Orca를 승인해야 한다면 승인된 후 여기로 돌아오세요.",
+        "continue": "Slack에서 계속",
+        "adding": "{{name}}을(를) Slack에 추가하는 중…",
+        "ownApproval": "Slack에서 {{name}}을(를) 따로 승인해야 합니다."
+      }
     },
     "whoCanAsk": {
       "searching": "검색 중…",
@@ -33435,11 +33496,8 @@
       "lookNowPaused": "둘러보려면 봇을 켜세요.",
       "lookNowFailed": "둘러보기를 시작하지 못했습니다. 다시 시도하세요.",
       "startFailed": "이 제안은 더 이상 목록에 없습니다.",
-      "newSuggestions_other": "새 제안 {{count}}개 · 클릭하여 보기",
       "newCount": "새 제안 {{count}}개",
-      "newSuggestions": "새 제안 {{count}}개 · 클릭하여 보기",
-      "lookingShort": "둘러보는 중",
-      "newSuggestions_one": "새 제안 {{count}}개 · 클릭하여 보기"
+      "lookingShort": "둘러보는 중"
     },
     "firstScreen": {
       "namesMore": "{{names}} 외 {{count}}개",
