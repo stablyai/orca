@@ -43,6 +43,7 @@ import {
   orcadAgentBrowserNativeName
 } from '../../../../src/shared/remote-runtime/orcad-distribution/orcad-agent-browser-name.ts'
 import { computeOrcadFullVersion } from './orcad-artifact-version.mjs'
+import { detectBunAotSupport, detectHostLinuxLibc } from './orcad-bun-host-support.mjs'
 import { assertSafeOrcadBunOutDir } from './orcad-bun-out-dir-guard.mjs'
 import { stageOrcadMacosSqlite, verifyOrcadSqlite } from './orcad-bundled-sqlite.mjs'
 import { stageOrcadMobileWebBundle } from './orcad-mobile-web-bundle.mjs'
@@ -98,16 +99,6 @@ const targetPlatform = bunTarget
       : 'linux'
   : process.platform
 const targetArch = bunTarget ? (bunTarget.includes('arm64') ? 'arm64' : 'x64') : process.arch
-function detectHostLinuxLibc() {
-  if (process.platform !== 'linux') {
-    return null
-  }
-  const report = process.report?.getReport?.()
-  const header = report && typeof report === 'object' ? report.header : null
-  return header && typeof header.glibcVersionRuntime === 'string' && header.glibcVersionRuntime
-    ? 'glibc'
-    : 'musl'
-}
 
 const hostLibc = detectHostLinuxLibc()
 const targetLibc =
@@ -126,10 +117,7 @@ const isHostTarget =
   targetPlatform === process.platform &&
   targetArch === process.arch &&
   (targetPlatform !== 'linux' || targetLibc === hostLibc)
-function detectBunAotSupport(executable) {
-  const probe = spawnSync(executable, ['build', '--help'], { encoding: 'utf8', timeout: 10_000 })
-  return probe.status === 0 && `${probe.stdout ?? ''}${probe.stderr ?? ''}`.includes('--aot')
-}
+
 const bunSupportsAot =
   !explicitDisableAot && isHostTarget ? detectBunAotSupport(bunExecutable) : false
 if (explicitEnableAot && !isHostTarget) {
