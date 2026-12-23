@@ -33,6 +33,18 @@ it.each([
 })
 
 it.each([
+  ['openzoo claude', 'openzoo'],
+  ['openzoo claude --dangerously-skip-permissions', 'openzoo'],
+  ['openzoo', null],
+  ['openzoo proxy', null],
+  ['node /usr/local/lib/node_modules/openzoo/bin/openzoo.js claude', 'openzoo'],
+  ['node /usr/local/lib/node_modules/openzoo/bin/openzoo.js', null],
+  ['openzoo claude -p "summarize"', null]
+])('recognizes openzoo only through its claude subcommand in %s', (commandLine, agent) => {
+  expect(recognizeAgentProcessFromCommandLine(commandLine)?.agent ?? null).toBe(agent)
+})
+
+it.each([
   ['& "C:\\Program Files\\Anthropic\\claude.exe" --model fast', 'claude'],
   ["& 'C:\\Program Files\\codex\\codex.exe' --model x", 'codex']
 ])('recognizes the program behind PowerShell & in %s', (commandLine, agent) => {

@@ -16,6 +16,7 @@ import { resolveAgentStatusIdentity } from '../../../../../shared/agent-status/i
 import { sameAgentStatusTerminalOwner } from '../../../../../shared/agent-status/identity/agent-status-terminal-owner'
 import { makePaneKey, parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
 import type { useAppStore } from '../../../store/index'
+import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 
 export function isAgentStatusForRecentlyClosedTab(
   store: Pick<AppState, 'recentlyClosedAgentStatusTabIds' | 'recentlyRetiredAgentStatusPaneKeys'>,
@@ -141,15 +142,22 @@ export function shouldApplyResolvedAgentTerminalTitleToTab(
   return true
 }
 
+/** Re-attribute Claude-typed hooks to the wrapper that launched the pane (`openzoo` / OpenClaude). */
 export function resolveHookPayloadAgentType(
   payload: ParsedAgentStatusPayload,
-  terminalTitle: string | undefined
+  terminalTitle: string | undefined,
+  launchAgent?: TuiAgent | null
 ): ParsedAgentStatusPayload {
-  if (
-    payload.agentType !== 'claude' ||
-    !terminalTitle ||
-    !titleHasAgentName(terminalTitle, 'openclaude')
-  ) {
+  if (payload.agentType !== 'claude') {
+    return payload
+  }
+  // Why: openzoo runs the real Claude Code CLI, whose managed ~/.claude hooks post as
+  // `claude` and whose titles are Claude's own — the tab's launch intent is the only
+  // signal that keeps the pane attributed to openzoo instead of Claude-only status paths.
+  if (launchAgent === 'openzoo') {
+    return { ...payload, agentType: 'openzoo' }
+  }
+  if (!terminalTitle || !titleHasAgentName(terminalTitle, 'openclaude')) {
     return payload
   }
   // OpenClaude uses Claude-compatible hooks; title evidence keeps it out of Claude-only handling.

@@ -128,6 +128,24 @@ describe('argv prompt separator (#48072)', () => {
     expect(launch?.slice(-launchTail.length)).toBe(launchTail)
   })
 
+  it('launches openzoo through its claude subcommand and expects the Claude process', () => {
+    const plan = buildAgentStartupPlan({
+      agent: 'openzoo',
+      prompt: 'fix it',
+      cmdOverrides: {},
+      platform: 'linux'
+    })
+    // Why: `openzoo claude` forwards argv to the real Claude Code CLI, so the prompt rides
+    // Claude's positional-argv contract and the hosted foreground process is `claude`.
+    expect(plan?.launchCommand).toBe("openzoo claude 'fix it'")
+    expect(plan?.expectedProcess).toBe('claude')
+    expect(plan?.launchConfig).toEqual({
+      agentCommand: 'openzoo claude',
+      agentArgs: '',
+      agentEnv: {}
+    })
+  })
+
   it('adds no separator when a Claude override wrapper is not claude itself', () => {
     // Happy appends `--settings <hooks.json>` after the forwarded args.
     expect(promptLaunch('--disallowedTools Agent', 'posix', 'claude', 'happy')).toBe(

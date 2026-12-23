@@ -12,6 +12,7 @@ const MOBILE_TUI_AGENT_LABELS: Record<TuiAgent, string> = TUI_AGENT_DISPLAY_NAME
 export const MOBILE_TUI_AGENT_FAVICON_DOMAINS: Partial<Record<TuiAgent, string>> = {
   ...TUI_AGENT_FAVICON_DOMAINS,
   openclaude: 'openclaude.gitlawb.com',
+  openzoo: 'openzoo.fun',
   copilot: 'github.com',
   opencode: 'opencode.ai',
   dsh: 'deepseek.com',

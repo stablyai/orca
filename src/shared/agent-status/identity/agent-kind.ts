@@ -10,6 +10,7 @@ const TUI_AGENT_KIND_BY_AGENT = {
   'claude-agent-teams': 'claude-agent-teams',
   codebuddy: 'codebuddy',
   openclaude: 'openclaude',
+  openzoo: 'openzoo',
   codex: 'codex',
   autohand: 'autohand',
   opencode: 'opencode',

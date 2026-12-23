@@ -33,6 +33,7 @@ export const TUI_AGENT_FAVICON_DOMAINS: Partial<Record<TuiAgent, string>> = {
   hermes: 'nousresearch.com',
   devin: 'devin.ai',
   openclaw: 'openclaw.ai',
+  openzoo: 'openzoo.fun',
   codebuddy: 'codebuddy.ai',
   reasonix: 'reasonix.homes',
   jcode: 'jcode.sh'

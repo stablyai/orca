@@ -5,14 +5,7 @@ import {
 } from '../../cli/orca-cli-command-name'
 import type { TuiAgentConfig, TuiAgentConfigSource } from './tui-agent-config-types'
 import { MINIMAX_CODE_SUBCOMMANDS } from '../../agent-status/process/minimax-code-non-interactive-command'
-
-function resolveTuiAgentConfig(source: TuiAgentConfigSource): TuiAgentConfig {
-  return {
-    ...source,
-    launchCmd: source.launchCmd ?? source.detectCmd,
-    expectedProcess: source.expectedProcess ?? source.detectCmd
-  }
-}
+import { resolveTuiAgentConfig } from './tui-agent-config-resolver'
 
 const TUI_AGENT_CONFIG_SOURCE: Record<TuiAgent, TuiAgentConfigSource> = {
   claude: {
@@ -60,6 +53,19 @@ const TUI_AGENT_CONFIG_SOURCE: Record<TuiAgent, TuiAgentConfigSource> = {
   codebuddy: { detectCmd: 'codebuddy', detectCmdAliases: ['cbc'], promptInjectionMode: 'argv', argvPromptSeparator: '--' },
   // prettier-ignore
   openclaude: { detectCmd: 'openclaude', promptInjectionMode: 'argv', argvPromptSeparator: '--', draftPromptFlag: '--prefill' },
+  openzoo: {
+    detectCmd: 'openzoo',
+    // Why: openzoo only wraps Claude Code, so without the `claude` CLI there is nothing to host.
+    detectRequiredCommands: ['claude'],
+    // Why: `openzoo claude` runs the real Claude Code CLI with ANTHROPIC_BASE_URL pointed at
+    // openzoo's local x402 proxy (starting the proxy if needed) and forwards every argument
+    // untouched, so the hosted process is `claude` — same shape as claude-agent-teams. The
+    // bare `openzoo` binary only runs the proxy, so it must never be the launch line.
+    launchCmd: 'openzoo claude',
+    expectedProcess: 'claude',
+    promptInjectionMode: 'argv',
+    draftPromptFlag: '--prefill'
+  },
   codex: {
     detectCmd: 'codex',
     promptInjectionMode: 'argv',

@@ -2959,7 +2959,8 @@
           "opencode2_label": "OpenCode 2",
           "qoder_cn_label": "Qoder CLI China",
           "minimax_code_label": "MiniMax Code",
-          "reasonix_label": "Reasonix"
+          "reasonix_label": "Reasonix",
+          "3dc60c7687": "OpenZoo"
         },
         "skill": {
           "cli": {

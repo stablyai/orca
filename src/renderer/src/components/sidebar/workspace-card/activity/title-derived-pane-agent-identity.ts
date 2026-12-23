@@ -7,6 +7,7 @@ import type { PaneForegroundAgentEntry } from '@/store/slices/agent-status/pane-
 export const TITLE_AGENT_LABEL_TO_TYPE: Record<string, AgentType> = {
   'Claude Code': 'claude',
   OpenClaude: 'openclaude',
+  OpenZoo: 'openzoo',
   Codex: 'codex',
   'Gemini CLI': 'gemini',
   'GitHub Copilot': 'copilot',
