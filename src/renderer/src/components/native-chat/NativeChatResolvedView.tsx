@@ -206,12 +206,13 @@ export function NativeChatResolvedView({
   })
   const { card: shownPromptCard, collapsedCard } = promptCardPresentation
   const mountedPromptCard = shownPromptCard ?? collapsedCard
-  // The memory belongs to the shown occurrence. Hidden by an exit or a phone, it is kept for the card's return; ended or
-  // replaced while this window can answer, it is cleared, so the same question asked again starts clear.
+  // The memory belongs to the shown occurrence. Hidden by an exit, a phone or a transcript read, it is kept for the
+  // card's return; ended or replaced while this window can answer, it is cleared, so the same question asked again starts clear.
   const [promptCardMemory] = useState(() => new Map<string, unknown>())
   const promptCardOwner = mountedPromptCard === null ? null : promptCardPresentation.occurrenceKey
   const promptCardOwnerRef = useRef<string | null>(null)
-  const promptCardOwnerSettled = canSend && !agentPresence.exited
+  // A transcript card only appears once its read settles, so an absent card is unknown until then.
+  const promptCardOwnerSettled = canSend && !agentPresence.exited && session.readPhase === 'ready'
   // Layout effect: clear before the new card's form saves its first state.
   useLayoutEffect(() => {
     if (promptCardOwnerSettled && promptCardOwnerRef.current !== promptCardOwner) {
