@@ -2898,6 +2898,7 @@
     "fileExplorerPanel": {
       "backToSession": "Volver a la sesión",
       "closeFiles": "Cerrar archivos",
+      "contentSearchIncomplete": "Pueden faltar coincidencias dentro de los archivos.",
       "emptyState": "No se encontraron archivos",
       "loading": "Cargando archivos…",
       "searching": "Buscando…",

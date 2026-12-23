@@ -2823,6 +2823,7 @@
     "fileExplorerPanel": {
       "backToSession": "セッションに戻る",
       "closeFiles": "ファイル一覧を閉じる",
+      "contentSearchIncomplete": "ファイル内の検索結果が一部表示されていない可能性があります。",
       "emptyState": "ファイルが見つかりません。",
       "loading": "ファイルを読み込み中…",
       "searching": "検索中…",

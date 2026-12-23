@@ -2823,6 +2823,7 @@
     "fileExplorerPanel": {
       "backToSession": "返回会话",
       "closeFiles": "关闭文件",
+      "contentSearchIncomplete": "文件内容的搜索结果可能不完整。",
       "emptyState": "未找到文件",
       "loading": "正在加载文件…",
       "searching": "正在搜索…",

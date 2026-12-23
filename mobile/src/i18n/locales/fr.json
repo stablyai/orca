@@ -2898,6 +2898,7 @@
     "fileExplorerPanel": {
       "backToSession": "Retour à la session",
       "closeFiles": "Fermer les fichiers",
+      "contentSearchIncomplete": "Des résultats dans le contenu des fichiers peuvent manquer.",
       "emptyState": "Aucun fichier trouvé",
       "loading": "Chargement des fichiers…",
       "searching": "Recherche…",
