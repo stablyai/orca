@@ -1,5 +1,11 @@
 import { botFolderFoldKey } from '../../../../shared/bots/bot-folder-mirror'
-import { isFolderKey, rootOrder, withFolderSlots, type FolderLayout } from './bot-sidebar-folders'
+import {
+  isFolderKey,
+  rootOrder,
+  withFolderSlots,
+  type BotFolder,
+  type FolderLayout
+} from './bot-sidebar-folders'
 
 /** The shared layout as a window with only some of the entries shows it. Never saved. */
 export function folderLayoutHere(
@@ -11,8 +17,26 @@ export function folderLayoutHere(
   const folders = layout.folders
     .filter((folder) => folder.keys.some((key) => here.has(key)))
     .map((folder) => ({ ...folder, folded: collapsedGroups.has(botFolderFoldKey(folder.id)) }))
+  return withFoldersShown(layout, folders)
+}
+
+/** The layout without the folders whose every listed member is in another window. Never saved. */
+export function withoutFoldersElsewhere(
+  layout: FolderLayout,
+  entries: readonly { id: string }[],
+  elsewhere: ReadonlySet<string>
+): FolderLayout {
+  const listed = new Set(entries.map(({ id }) => id))
+  const folders = layout.folders.filter(({ keys }) => {
+    const members = keys.filter((key) => listed.has(key))
+    return !members.length || members.some((key) => !elsewhere.has(key))
+  })
+  return withFoldersShown(layout, folders)
+}
+
+function withFoldersShown({ loose }: FolderLayout, folders: BotFolder[]): FolderLayout {
   const shown = new Set(folders.map(({ id }) => `folder:${id}`))
-  return { folders, loose: layout.loose.filter((key) => !isFolderKey(key) || shown.has(key)) }
+  return { folders, loose: loose.filter((key) => !isFolderKey(key) || shown.has(key)) }
 }
 
 /** `snapshotVisibleOrder` for a window that shows only some rows and folders: those are put in
