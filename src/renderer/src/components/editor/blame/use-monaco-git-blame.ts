@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef } from 'react'
 import type { editor } from 'monaco-editor'
 import { monaco } from '@/lib/editor/monaco/monaco-setup'
 import { useAppStore } from '@/store/index'
+import type { AppState } from '@/store/types'
 import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { getRuntimeGitBlame } from '@/runtime/source-control/git/runtime-git-blame-client'
 import {
@@ -20,12 +21,13 @@ import {
   publishFocusedLineBlame,
   type LineBlame
 } from './git-blame-line-store'
-import { blameHoverMarkdown, formatLineBlameSummary } from './git-blame-presentation'
+import { inlineBlameDecoration } from './inline-blame-decoration'
 import { openFileIndex } from '@/store/slices/editor/tabs/workspace-editor-files'
 import {
   resolveGitBlameSubject,
   resolveGitBlameTarget,
   type GitBlameSection,
+  type GitBlameSubject,
   type GitBlameTarget
 } from './git-blame-target'
 
@@ -36,10 +38,6 @@ type LoadedBlame = {
   section: GitBlameSection | undefined
   hasUncommittedText: boolean
 }
-
-// The gap is part of the injected text, not a CSS margin, so the caret at the start of it stays
-// flush with the code. Non-breaking spaces never render as `renderWhitespace` dots.
-const INLINE_BLAME_GAP = '\u00a0'.repeat(5)
 
 /**
  * Blame for the cursor line: an inline annotation when enabled, and the focused-line store the
@@ -95,6 +93,7 @@ export function useMonacoGitBlame(params: {
     let loading = true
     let disposed = false
     let headKey: string | null = null
+    let blamedPath: string | undefined
     // Blame owed while inactive; the pane loads it once it becomes active.
     let loadOwed = false
 
@@ -167,43 +166,30 @@ export function useMonacoGitBlame(params: {
         decorations.clear()
       } else {
         const column = ed.getModel()?.getLineMaxColumn(position.lineNumber) ?? 1
-        decorations.set([
-          {
-            range: {
-              startLineNumber: position.lineNumber,
-              startColumn: column,
-              endLineNumber: position.lineNumber,
-              endColumn: column
-            },
-            options: {
-              showIfCollapsed: true,
-              after: {
-                content: INLINE_BLAME_GAP + formatLineBlameSummary(line),
-                inlineClassName: 'orca-git-blame-inline',
-                // End and clicks past the line end would otherwise put the caret after the blame.
-                cursorStops: monaco.editor.InjectedTextCursorStops.Left
-              },
-              ...(line.kind === 'commit' ? { hoverMessage: blameHoverMarkdown(line.commit) } : {})
-            }
-          }
-        ])
+        decorations.set([inlineBlameDecoration(line, position.lineNumber, column)])
       }
       publish(line)
+    }
+
+    const subjectIn = (state: AppState): GitBlameSubject | null => {
+      const file = openFileIndex(state.openFiles).get(fileId)
+      const statusEntries = isDiff && file ? state.gitStatusByWorktree[file.worktreeId] : undefined
+      return file ? resolveGitBlameSubject(file, blameSection, statusEntries) : null
     }
 
     // Main revalidates the committed baseline and ignore inputs before reusing cached attribution.
     const loads = { generation: 0 }
     // `focus`: HEAD probably unchanged, so a failed reply keeps blame. `status`: the HEAD entry
-    // appeared or vanished, so HEAD may have moved. `headMoved`: it did; hide the old baseline now.
+    // appeared or vanished, so HEAD may have moved. `headMoved`: it did, or the path to blame changed;
+    // hide the old baseline now.
     const load = (reason: 'focus' | 'status' | 'headMoved'): void => {
       // Invalidate any pending reply first, including when no target resolves below.
       loads.generation += 1
       const generation = loads.generation
       const state = useAppStore.getState()
-      const file = openFileIndex(state.openFiles).get(fileId)
-      const statusEntries = isDiff && file ? state.gitStatusByWorktree[file.worktreeId] : undefined
-      const subject = file ? resolveGitBlameSubject(file, blameSection, statusEntries) : null
+      const subject = subjectIn(state)
       const target = subject ? resolveGitBlameTarget(state, subject.file) : null
+      blamedPath = subject?.file.filePath
       headKey = target?.git.worktreeId ?? null
       if (!subject || !target) {
         loading = false
@@ -314,6 +300,15 @@ export function useMonacoGitBlame(params: {
         }
         // Back to an already-loaded split: show its blame without waiting for a cursor move.
         update()
+      }
+      // Staging or unstaging a rename changes the path to blame without moving HEAD.
+      const mayHaveMovedPath =
+        isDiff &&
+        (state.gitStatusByWorktree !== previous.gitStatusByWorktree ||
+          state.openFiles !== previous.openFiles)
+      if (mayHaveMovedPath && subjectIn(state)?.file.filePath !== blamedPath) {
+        load('headMoved')
+        return
       }
       const before = headKey ? previous.gitStatusHeadByWorktree[headKey] : undefined
       const after = headKey ? state.gitStatusHeadByWorktree[headKey] : undefined
