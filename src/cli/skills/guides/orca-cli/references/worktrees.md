@@ -11,7 +11,7 @@ ORCA worktree ps --environment <server> --json
 - Copy a row's `address`: `address.worktree` for `--worktree` and `address.environment` for `--environment`. Never build one yourself, and never take a server name from `hostId`. If `address` is null, change nothing there and tell the user the reason in `addressUnavailable`.
 - When an error says several workspaces match, nothing was changed. Pass the listed selector whose project and path fit the job. If it lists none, compare the rows of `worktree ps`. If you still cannot tell, ask the user; never try one to see.
 - `active` is the innermost workspace around your folder, so inside a worktree in a folder workspace it is the worktree. For the folder, pass its `folder:<folderId>`.
-- `worktree rm` also stops every agent and terminal in that workspace, even without `--force`. If `worktree ps` shows an agent `working` there, tell the user before you remove it.
+- `worktree rm` also stops every agent and terminal in that workspace, even without `--force`.
 
 ## Folder workspaces
 
