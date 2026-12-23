@@ -54,8 +54,8 @@ describe('mobile saved automation row edges', () => {
       (index) => shape(rows[index]!),
       () => false
     )
-    expect(gaps.above.get(1)).toBe(MOBILE_NATIVE_CHAT_GAP.inTurn)
-    expect(gaps.above.get(2)).toBe(MOBILE_NATIVE_CHAT_GAP.inTurn)
+    expect(gaps.above.get(1)).toBe(MOBILE_NATIVE_CHAT_GAP.card)
+    expect(gaps.above.get(2)).toBe(MOBILE_NATIVE_CHAT_GAP.card)
   })
 
   it('keeps a saved automation without a webhook, and a wait a hook can end, one-line rows', () => {
