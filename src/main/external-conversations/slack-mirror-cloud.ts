@@ -159,6 +159,9 @@ export async function postSlackMirrorMessage(
   return slackMirrorCall(call, '', post, SlackMirrorPostResponse)
 }
 
+// Orca Cloud takes 1 MiB a request, and base64 makes a file a third larger.
+const HTML_MAX_BYTES = 768 * 1024
+
 async function stageFiles(
   call: SlackMirrorCall,
   clientMessageId: string,
@@ -179,7 +182,7 @@ async function stageFiles(
       conversation,
       file: {
         name: sliceAtCodeUnitLimit(basename(path), 255),
-        data: slackHtmlUploadBytes(basename(path), bytes).toString('base64')
+        data: slackHtmlUploadBytes(basename(path), bytes, HTML_MAX_BYTES).toString('base64')
       }
     }
     const staged = await slackMirrorCall(call, 'files', body)
