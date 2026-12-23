@@ -13,6 +13,7 @@ import {
   RelayHostRowsAnnouncer,
   type RelayHostRowsSources
 } from './mobile-relay-host-rows-announcer'
+import { newerServerRows } from './on-demand-server-worktree-rows'
 import { withinFetchBound } from './mobile-relay-server-project-catalogs'
 import type { ServerReadsInParts } from './server-reads-in-parts'
 import { SERVER_FETCH_TIMEOUT_MS } from './server-worktree-fetch'
@@ -80,6 +81,11 @@ export function relayedChatRows(rows: ServerRows | null, available: boolean) {
   return unconfirmed.get(rows) ?? rows
 }
 
+function hidIcons(rows: ServerRows | null) {
+  const display = rows && unconfirmed.get(rows)
+  return display && display !== rows
+}
+
 function publishedBy(
   serverRows: ServerWorktreeRows,
   host: DescribedRelayHost,
@@ -100,6 +106,7 @@ function publishedBy(
       relayedChatRows(rows, false) !== rows
   }
   const previous = serverRows.rows(id, fence, mode)
+  const snapshot = serverRows.separateModeSlots ? newerServerRows(serverRows, id, fence) : null
   const invalidate = atStart(mode, previous)
   const other = serverRows.separateModeSlots
     ? atStart(mode === 'coarse' ? 'exact' : 'coarse')
@@ -114,12 +121,11 @@ function publishedBy(
       }
       const current = serverRows.rows(id, fence, mode)
       if (current) {
-        // The other slot can withdraw these icons while this read waits.
-        const hidden = previous && unconfirmed.get(previous)
+        // The other slot can lose its icons while this read waits.
+        const restoring = hidIcons(previous) || hidIcons(snapshot)
         unconfirmed.delete(current)
         if (
-          hidden &&
-          hidden !== previous &&
+          restoring &&
           current.some(
             (row) => Array.isArray(row.emptyChatAgentTypes) && row.emptyChatAgentTypes.length > 0
           )
