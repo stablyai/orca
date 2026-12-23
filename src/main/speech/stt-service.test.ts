@@ -1,8 +1,9 @@
 import { mkdirSync, mkdtempSync, truncateSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as TraditionalChinese from '../../shared/speech/dictation/dictation-traditional-chinese'
+import { CLOUD_VOICE_BLOCKED_BY_TEAM_ERROR } from '../../shared/speech/dictation/host-dictation-error-messages'
 import { getCatalogModel } from './model-catalog'
 import { MAX_STT_SESSIONS } from './stt-session-state'
 import { ModelManager } from './model-manager'
@@ -29,6 +30,12 @@ const tables: {
   }
   return gate
 })
+
+const team: { blocksCloudVoice: boolean } = vi.hoisted(() => ({ blocksCloudVoice: false }))
+
+vi.mock('../orca-profiles/cloud-auth/active-team-capabilities', () => ({
+  isTeamFeatureBlocked: () => team.blocksCloudVoice
+}))
 
 vi.mock('./stt-worker-paths', async (importOriginal) => ({
   ...(await importOriginal<object>()),
@@ -80,6 +87,28 @@ function createService(): SttService {
 // Each stop runs while the tables are still held back, after the start call registered its session.
 describe('SttService while the Traditional Chinese tables load', () => {
   beforeEach(() => tables.reset())
+  afterEach(() => {
+    team.blocksCloudVoice = false
+    vi.restoreAllMocks()
+  })
+
+  it('refuses a cloud start the team blocks before preparing anything, while the tables load', async () => {
+    const service = createService()
+    team.blocksCloudVoice = true
+    const getModelState = vi.spyOn(ModelManager.prototype, 'getModelState')
+    const events: SttEvent[] = []
+    const sink = (event: SttEvent): number => events.push(event)
+    await expect(
+      service.startDictation(CLOUD_MODEL, sink, [], 'desktop', TRADITIONAL)
+    ).rejects.toThrow(CLOUD_VOICE_BLOCKED_BY_TEAM_ERROR)
+    expect(getModelState).not.toHaveBeenCalled()
+    expect(events).toEqual([])
+    // Nothing of the refused start is left: the same owner starts afresh once the team allows it.
+    team.blocksCloudVoice = false
+    tables.release()
+    await service.startDictation(CLOUD_MODEL, sink, [], 'desktop', TRADITIONAL)
+    expect(events).toEqual([{ type: 'ready' }])
+  })
 
   it('a stop during the load keeps the start from becoming active', async () => {
     const service = createService()
