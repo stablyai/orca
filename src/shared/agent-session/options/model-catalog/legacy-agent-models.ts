@@ -73,16 +73,25 @@ function supersededCodexModels(models: readonly ListedModel[]): (model: ListedMo
 // Hidden only when the row names the versioned model it runs and is that family's short name
 // (opus → claude-opus-5-5). Other covered names (opusplan) and rows a saved list or older host
 // lists without that proof (opus beside claude-opus-5-5) only fold.
-function coveredClaudeAliases(models: readonly ListedModel[]): (model: ListedModel) => ModelClass {
+function classifyClaudeModels(models: readonly ListedModel[]): (model: ListedModel) => ModelClass {
   const selfResolved = new Set<string>()
-  const versionedFamilies = new Set<string>()
+  const newestInFamily = new Map<string, number[]>()
+  const versions = new Map<string, { family: string; version: number[] }>()
   for (const row of models) {
     if (row.resolvedModel === row.id) {
       selfResolved.add(row.id)
     }
     const family = claudeVersionedFamily(row.id)
     if (family) {
-      versionedFamilies.add(family)
+      const release = /^claude-[a-z]+-(\d+)(?:-(\d{1,2}))?(?:-\d{8})?(?:\[1m\])?$/.exec(row.id)
+      const version = release ? [Number(release[1]), Number(release[2] ?? 0)] : []
+      const newest = newestInFamily.get(family)
+      if (!newest || compareVersions(version, newest) > 0) {
+        newestInFamily.set(family, version)
+      }
+      if (release) {
+        versions.set(row.id, { family, version })
+      }
     }
   }
   return (model) => {
@@ -99,7 +108,13 @@ function coveredClaudeAliases(models: readonly ListedModel[]): (model: ListedMod
       }
       return family && claudeVersionedFamily(resolved) === family ? 'hidden' : 'legacy'
     }
-    return family && versionedFamilies.has(family) ? 'legacy' : null
+    const own = versions.get(model.id)
+    if (own) {
+      return compareVersions(newestInFamily.get(own.family) ?? [], own.version) > 0
+        ? 'legacy'
+        : null
+    }
+    return family && newestInFamily.has(family) ? 'legacy' : null
   }
 }
 
@@ -133,7 +148,7 @@ export function classifyAgentModels(
   }
   const listed = models.filter((model) => !model.runningOnly)
   const classOf =
-    catalogAgent === 'claude' ? coveredClaudeAliases(listed) : supersededCodexModels(listed)
+    catalogAgent === 'claude' ? classifyClaudeModels(listed) : supersededCodexModels(listed)
   const classes = { legacy: new Set<string>(), hidden: new Set<string>() }
   for (const model of listed) {
     const modelClass = model.isDefault ? null : classOf(model)
