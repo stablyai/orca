@@ -39,6 +39,7 @@ type RuntimeRootWatch = {
   closePromise: Promise<void> | null
   terminalReleaseError: WatcherProcessFailure | null
   watchLimitFailures: number
+  rewatchNow: (() => void) | null
 }
 
 // Share each root across clients; distribute roots over the crash-isolated child pool.
@@ -211,7 +212,8 @@ function createRuntimeRootWatch(rootPath: string): RuntimeRootWatch {
     closed: false,
     closePromise: null,
     terminalReleaseError: null,
-    watchLimitFailures: 0
+    watchLimitFailures: 0,
+    rewatchNow: null
   }
   runtimeRootWatches.set(rootPath, root)
   root.startWaiters = new PromiseSettlementWaiters(startInitialRuntimeRootWatch(root))
@@ -280,6 +282,8 @@ export async function watchFileExplorerInWatcherProcess(
   const root = existingRoot ?? createRuntimeRootWatch(rootPath)
   const subscriber: RuntimeFileWatchSubscriber = { onEvents: callback, onTerminalError }
   root.subscribers.add(subscriber)
+  // A joiner (e.g. a reconnecting client) must not inherit up to an hour of cooldown.
+  root.rewatchNow?.()
   try {
     await waitForRuntimeRootStart(root, subscriber, signal)
   } catch (error) {

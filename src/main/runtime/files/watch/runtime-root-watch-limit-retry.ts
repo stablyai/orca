@@ -6,6 +6,8 @@ type WatchLimitRetryRoot = {
   closed: boolean
   abortController: AbortController
   watchLimitFailures: number
+  /** Ends a pending cooldown early; null unless one is running. */
+  rewatchNow: (() => void) | null
 }
 
 /** Schedules `rewatch` if the host ran out of inotify watches. Returns at once, so workspace removal and unwatch never wait out the cooldown. */
@@ -24,12 +26,18 @@ export function retryAfterWatchLimit<T extends WatchLimitRetryRoot>(
     cooldownMs
   })
   const { signal } = root.abortController
-  const cancel = (): void => clearTimeout(timer)
-  const timer = setTimeout(() => {
+  const cancel = (): void => {
+    clearTimeout(timer)
+    root.rewatchNow = null
+  }
+  const rewatchNow = (): void => {
     signal.removeEventListener('abort', cancel)
+    cancel()
     rewatch(root)
-  }, cooldownMs)
+  }
+  const timer = setTimeout(rewatchNow, cooldownMs)
   timer.unref?.()
+  root.rewatchNow = rewatchNow
   signal.addEventListener('abort', cancel, { once: true })
   return true
 }

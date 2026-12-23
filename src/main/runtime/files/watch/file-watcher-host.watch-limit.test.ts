@@ -96,6 +96,34 @@ describe('runtime file watch on a host that hits the inotify watch limit', () =>
     await close()
   })
 
+  it('retries at once when a second client joins during the wait, without resetting the backoff', async () => {
+    subscribeMock.mockRejectedValueOnce(watchLimit).mockRejectedValueOnce(watchLimit)
+    const closeFirst = await watch()
+    const closeSecond = await watch()
+    expect(subscribeMock).toHaveBeenCalledTimes(2)
+    await vi.advanceTimersByTimeAsync(10 * MINUTE - 1)
+    expect(subscribeMock).toHaveBeenCalledTimes(2)
+    expect(batches).toEqual([])
+
+    const joined: FsChangeEvent[][] = []
+    const join = () =>
+      watchFileExplorerInWatcherProcess('/repo', (events) => joined.push(events), onTerminalError)
+    const [closeThird, closeFourth] = await Promise.all([join(), join()])
+    expect(subscribeMock).toHaveBeenCalledTimes(3)
+    expect(vi.getTimerCount()).toBe(0)
+    expect(batches).toEqual([overflow, overflow])
+
+    batches.length = 0
+    joined.length = 0
+    installed[0].emit(null, [{ type: 'update', path: '/repo/a.ts' }])
+    const update = [{ kind: 'update', absolutePath: '/repo/a.ts' }]
+    expect(batches).toEqual([update, update])
+    expect(joined).toEqual([update, update])
+    expect(onTerminalError).not.toHaveBeenCalled()
+    await Promise.all([closeFirst(), closeSecond(), closeThird(), closeFourth()])
+    expect(unsubscribe).toHaveBeenCalledTimes(1)
+  })
+
   it.each([
     ['the last subscriber leaves', async (close: () => Promise<void>) => close()],
     ['the workspace is removed', async () => closeFileExplorerWatcherInWatcherProcess('/repo')]
