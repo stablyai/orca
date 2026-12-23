@@ -53,6 +53,7 @@ import { suspendBotOwnSkillsSync } from './bot-own-skills-suspend'
 import { newBotRecord } from './bot-new-record'
 import type { FolderWorkspace } from '../../shared/folder-workspaces/folder-workspace-types'
 import type { BotHomeOf } from '../../shared/bots/bot-home-of'
+import { BotChatPlacements } from './bot-chat-placements'
 
 /** Where a new bot came from, kept on its record. */
 export type BotOrigin = Partial<Pick<Bot, 'sharedFrom' | 'templateId'>>
@@ -95,15 +96,15 @@ export class BotController {
 
   /** Fires when a teammate Home's title changes (bot-share-name-changes.ts). */
   readonly shareNames = new BotShareNameChanges()
+  readonly chatPlacements: BotChatPlacements
 
   constructor(private readonly deps: BotControllerDependencies) {
+    this.chatPlacements = new BotChatPlacements(deps, (work) => this.serialize(work))
     this.memory = hostBotMemoryRecord(deps.filesystem)
     this.slackIcons = botSlackIconsOf(this, deps, (work) => this.serialize(work))
     this.avatarUploads = new BotAvatarUploadGate(
       {
-        filesystem: deps.filesystem,
-        botsRoot: deps.botsRoot,
-        notifyBotsWritten: deps.notifyBotsWritten,
+        ...deps,
         requireStore: () => requireBotStore(deps.getStore()),
         requireBot: requireStoredBot
       },
@@ -112,9 +113,7 @@ export class BotController {
   }
 
   /** Off, bots take no conversations or runs, and nothing creates or opens one; their homes stay. */
-  enabled(): boolean {
-    return areHostBotsEnabled(this.deps.getStore()?.getSettings())
-  }
+  readonly enabled = () => areHostBotsEnabled(this.deps.getStore()?.getSettings())
 
   assertEnabled(): void {
     assertHostBotsEnabled(this.deps.getStore()?.getSettings())

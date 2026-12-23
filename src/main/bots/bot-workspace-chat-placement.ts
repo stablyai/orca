@@ -4,7 +4,7 @@ import { isBotGroupMemberSession } from '../../shared/bots/bot-group'
 import { botWorkspaceHostKey } from '../../shared/bots/bot-workspace-chats'
 import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host/execution-host'
 
-type Placements = NonNullable<Bot['workspaceChatPlacements']>
+export type WorkspaceChatPlacements = NonNullable<Bot['workspaceChatPlacements']>
 
 export function editWorkspaceChatPlacement(bot: Bot, instanceId: string, chatId: string | null) {
   const entries = bot.workspaceChatPlacements ?? []
@@ -26,7 +26,7 @@ export function availablePlacementChats(chats: readonly BotChatTreeChat[]): Set<
 // Only edit the owner's fresh projection. The host tree and its workers are shared with other readers.
 export function applyWorkspaceChatPlacements(
   view: BotChatTreeRead,
-  placements: Placements,
+  placements: WorkspaceChatPlacements,
   worktrees: ReadonlySet<string>,
   instanceOf: (id: string) => string | undefined
 ): void {

@@ -101,6 +101,7 @@ it('keeps readable chats when worker status is missing and distinguishes recover
     })
     treeRead.mockResolvedValueOnce({
       tree,
+      handedWorkspaces: new Set(),
       placed,
       workerChats: [],
       rootOf: (id) => id,

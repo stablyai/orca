@@ -121,15 +121,18 @@ export const BOT_CHAT_TREE_METHODS = [
         params.chatId === undefined &&
         viewer.person === 'owner' &&
         !viewer.teammateReads &&
-        bot?.workspaceChatPlacements?.length
+        bot
       ) {
-        const store = runtime.requireStore()
-        applyWorkspaceChatPlacements(
-          view,
-          bot.workspaceChatPlacements,
-          parts.handedWorkspaces,
-          (id) => store.getWorktreeMeta(id)?.instanceId
-        )
+        const placements = await runtime.bots.chatPlacements.read(bot.id)
+        if (placements.length > 0) {
+          const store = runtime.requireStore()
+          applyWorkspaceChatPlacements(
+            view,
+            placements,
+            parts.handedWorkspaces,
+            (id) => store.getWorktreeMeta(id)?.instanceId
+          )
+        }
       }
       return botChatOriginsForClient(
         withBotChatPeople(runtime, bot, view, viewer.person, hostWorkOf(parts)),

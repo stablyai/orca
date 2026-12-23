@@ -110,12 +110,10 @@ export async function openEmptyBotChat(
   return findReusableEmptyBotChat(chats, tabbed, store, bot, reusable, host)
 }
 
-export async function readBotChatTree(
+export const readBotChatTree = async (
   host: BotChatTreeHost,
   params: BotChatTreeParams
-): Promise<BotChatHostTree> {
-  return (await readBotChatTreeParts(host, params)).tree
-}
+): Promise<BotChatHostTree> => (await readBotChatTreeParts(host, params)).tree
 
 /** The tree with what it was built from: every Dispatch placed under its chat, each worker chat
  *  omitted from `tree.chats` because it lists only as a worker row, and each session's chat. */
@@ -287,16 +285,16 @@ export function runtimeBotChatTreeHost(
 ): BotChatTreeHost & BotNewChatOptions {
   return {
     ...runtimeBotActivityHost(runtime),
-    sessionRecords: async () => {
-      await runtime.ensureStructuredAgentSessionHost().catch(() => undefined)
-      return readAgentSessionRecordStore()
-    },
+    sessionRecords: () =>
+      runtime
+        .ensureStructuredAgentSessionHost()
+        .catch(() => undefined)
+        .then(readAgentSessionRecordStore),
     db: () => runtime.getOrchestrationDb(),
-    dispatchWorkers: async (dispatchIds) => {
-      const { readDispatchWorkers } =
+    dispatchWorkers: async (dispatchIds) =>
+      (
         await import('../runtime/rpc/methods/orchestration/worker/session-workers-method')
-      return readDispatchWorkers(runtime, dispatchIds, { lostTerminalsEnded: true })
-    },
+      ).readDispatchWorkers(runtime, dispatchIds, { lostTerminalsEnded: true }),
     backgroundRuns: runtime.lookAround,
     unreadForTree: () => botChatUnreadForTree(runtime),
     ...(runtime.botChatTreeIndex ? { index: runtime.botChatTreeIndex } : {}),

@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest'
 import { BotSchema } from '../../shared/bot-types'
-import { applyBotUpdates } from '../../shared/rpc-contract/bots-params'
 import { BotChatTreeReadSchema } from '../../shared/bots/bot-chat-tree-schema'
 import {
   applyWorkspaceChatPlacements,
@@ -317,7 +316,13 @@ it('keeps owner read marks and tabs out of a teammate search on the same cached 
     placed: [],
     workers: new Map()
   })
-  const parts = { tree, placed: [], workerChats: [], rootOf: (id: string) => id }
+  const parts = {
+    tree,
+    handedWorkspaces: new Set<string>(),
+    placed: [],
+    workerChats: [],
+    rootOf: (id: string) => id
+  }
   const host = {
     bots: () => [makeTestBot({ id: 'bot-1' })],
     treeParts: async () => parts,
@@ -333,10 +338,10 @@ it('keeps owner read marks and tabs out of a teammate search on the same cached 
 })
 
 describe('owner workspace placement', () => {
-  function fixture(closed = false) {
+  function fixture(closed = false, deleted = false) {
     const chats = [
       chat('home', { origin: 'home', whoseHome: 'owner' }),
-      chat('project', { tab: false, closed }),
+      ...(deleted ? [] : [chat('project', { tab: false, closed })]),
       chat('other')
     ]
     const placed = placeBotChatDispatches(chats, [
@@ -347,7 +352,11 @@ describe('owner workspace placement', () => {
     const host = buildBotChatTree({ chats, placed, workers: new Map() })
     const original = makeTestBot()
     const edit = editWorkspaceChatPlacement(original, 'instance', 'project')
-    const saved = BotSchema.parse(JSON.parse(JSON.stringify(applyBotUpdates(original, edit!))))
+    const saved = BotSchema.parse(
+      JSON.parse(
+        JSON.stringify({ ...original, workspaceChatPlacements: edit!.workspaceChatPlacements })
+      )
+    )
     function read(bot = saved, instance = 'instance', ids = ['wt']) {
       const view = botChatTreeForViewer(host, owner, { page: false })
       applyWorkspaceChatPlacements(
@@ -387,9 +396,12 @@ describe('owner workspace placement', () => {
     const { read, saved } = fixture()
     expect(read().workspaceChats.wt).toBe('project')
     const reset = editWorkspaceChatPlacement(saved, 'instance', null)
-    expect(read(applyBotUpdates(saved, reset!)).workspaceChats.wt).toBe('home')
+    expect(
+      read({ ...saved, workspaceChatPlacements: reset!.workspaceChatPlacements }).workspaceChats.wt
+    ).toBe('home')
     expect(read(saved, 'replacement').workspaceChats.wt).toBe('home')
     expect(read(saved, 'instance', []).workspaceChats.wt).toBe('home')
     expect(fixture(true).read().workspaceChats.wt).toBe('home')
+    expect(fixture(false, true).read().workspaceChats.wt).toBe('home')
   })
 })

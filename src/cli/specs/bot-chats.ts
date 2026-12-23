@@ -21,6 +21,7 @@ export const BOT_CHAT_COMMAND_SPECS: CommandSpec[] = [
     allowedFlags: [...GLOBAL_FLAGS, 'bot', 'chat', 'focus'],
     positionalArgs: ['chat'],
     notes: [
+      'A bot lives on the computer that runs the command, in ~/.orca/bots/<name>.',
       "Gives a chat its tab in the bot's home again, with its history. That works for a running chat that is not shown (an Orca restart can drop its tab) and for most closed chats, such as a task chat Orca closed once its task finished. --focus also makes it the active tab in the host's Orca window.",
       'The id may carry its chat: prefix. `orca bot chats --all` lists closed chats with their ids.'
     ],

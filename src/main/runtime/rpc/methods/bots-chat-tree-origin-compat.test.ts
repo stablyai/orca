@@ -118,13 +118,14 @@ const searchMethod = BOT_CHAT_TREE_METHODS.find((method) => method.name === 'bot
 function makeContext(
   client: Pick<RpcContext, 'clientKind' | 'clientCapabilities'>
 ): Parameters<typeof chatTreeMethod.handler>[1] {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: these handlers read only bots.assertEnabled/list and client capability fields.
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: these handlers read only bots and client capability fields.
   return {
     ...client,
     runtime: {
       bots: {
         assertEnabled: () => {},
-        list: () => [BOT]
+        list: () => [BOT],
+        chatPlacements: { read: async () => [] }
       }
     }
   } as unknown as Parameters<typeof chatTreeMethod.handler>[1]
