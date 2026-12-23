@@ -298,6 +298,9 @@ export function EmulatorDeviceFrame({
         return
       }
       event.preventDefault()
+      if (activePointerIdRef.current !== null) {
+        return
+      }
       queueWheelGesture(delta)
     },
     [canInteract, inputRotation, queueWheelGesture, visualStreamGeometry]
