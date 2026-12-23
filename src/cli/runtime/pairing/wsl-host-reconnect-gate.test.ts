@@ -144,8 +144,8 @@ it('asks the desktop to reconnect a WSL host that refused the dial, then runs th
     ['repo.list', { kind: 'token', deviceToken: 'after' }]
   ])
   // Both waits come out of the command's own timeout.
-  expect(world.asked[0]!.timeoutMs).toBeLessThanOrEqual(10_000)
-  expect(world.dials[1]!.timeoutMs).toBeLessThanOrEqual(10_000)
+  expect(world.asked[0]!.timeoutMs).toBeLessThan(10_000)
+  expect(world.dials[1]!.timeoutMs).toBeLessThan(10_000)
 })
 
 it('never sends a command again once the host answered the handshake', async () => {
