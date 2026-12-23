@@ -63,7 +63,10 @@ export function UsagePopoverHeader({
               {
                 value: 'all',
                 label: t('usage.hostView.all', 'All hosts'),
-                description: t('usage.hostView.allTooltip', 'This computer and every paired host')
+                description: t(
+                  'usage.hostView.allTooltip',
+                  'This computer, selected local WSL distributions, and paired hosts whose access has not been revoked'
+                )
               },
               {
                 value: 'focused',

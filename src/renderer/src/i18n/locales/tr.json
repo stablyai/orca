@@ -35165,7 +35165,7 @@
     "hostView": {
       "aria": "Gösterilen ana makineler",
       "all": "Tüm ana makineler",
-      "allTooltip": "Bu bilgisayar ve eşleştirilmiş tüm ana makineler",
+      "allTooltip": "Bu bilgisayar, seçilen yerel WSL dağıtımları ve erişim izni iptal edilmemiş eşleştirilmiş ana makineler",
       "focused": "Odaklanan ana makine",
       "focusedTooltip": "Odaklanan çalışma alanının çalıştığı ana makine veya yukarıda seçilen makine"
     },

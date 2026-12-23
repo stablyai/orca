@@ -35419,7 +35419,7 @@
     "hostView": {
       "aria": "Hosts shown",
       "all": "All hosts",
-      "allTooltip": "This computer and every paired host",
+      "allTooltip": "This computer, selected local WSL distributions, and paired hosts whose access has not been revoked",
       "focused": "Focused host",
       "focusedTooltip": "The host the focused workspace runs on, or the machine picked above"
     }

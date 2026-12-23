@@ -35888,7 +35888,7 @@
     "hostView": {
       "aria": "Hôtes affichés",
       "all": "Tous les hôtes",
-      "allTooltip": "Cet ordinateur et tous les hôtes associés",
+      "allTooltip": "Cet ordinateur, les distributions WSL locales sélectionnées et les hôtes associés dont l’accès n’a pas été révoqué",
       "focused": "Hôte actif",
       "focusedTooltip": "L’hôte de l’espace de travail actif ou la machine choisie ci-dessus"
     },

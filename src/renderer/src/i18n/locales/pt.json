@@ -35898,7 +35898,7 @@
     "hostView": {
       "aria": "Hosts exibidos",
       "all": "Todos os hosts",
-      "allTooltip": "Este computador e todos os hosts pareados",
+      "allTooltip": "Este computador, as distribuições locais do WSL selecionadas e os hosts pareados cujo acesso não foi revogado",
       "focused": "Host em foco",
       "focusedTooltip": "O host do espaço de trabalho em foco ou a máquina escolhida acima"
     },

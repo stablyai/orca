@@ -35888,7 +35888,7 @@
     "hostView": {
       "aria": "Hosts mostrados",
       "all": "Todos los hosts",
-      "allTooltip": "Este equipo y todos los hosts vinculados",
+      "allTooltip": "Este equipo, las distribuciones locales de WSL seleccionadas y los hosts vinculados cuyo acceso no se haya revocado",
       "focused": "Host enfocado",
       "focusedTooltip": "El host del espacio de trabajo enfocado o la máquina elegida arriba"
     },
