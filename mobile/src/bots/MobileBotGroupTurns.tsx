@@ -94,6 +94,7 @@ const MobileBotGroupTurnBody = memo(function MobileBotGroupTurnBody({
   turn,
   journalItems,
   openerKeepsTurn,
+  workingElsewhere,
   line,
   detached,
   queued,
@@ -215,8 +216,8 @@ const MobileBotGroupTurnBody = memo(function MobileBotGroupTurnBody({
   if (quiet) {
     return null
   }
-  // The post that opened this turn shows its end and reply.
-  if (openerKeepsTurn && !working) {
+  // Another post shows this turn's work, end and reply.
+  if (openerKeepsTurn && (!working || workingElsewhere)) {
     return line ? <MobileBotGroupPeerRequestLine message={line} fontScale={fontScale} /> : null
   }
   return (

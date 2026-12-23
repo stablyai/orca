@@ -97,6 +97,66 @@ it('keeps the reply under the operation that opened the turn when another wake s
   expect(botGroupTurnOperation(snapshot, turnItemId)).toBe('open')
 })
 
+it('shows a running turn as working under one post when mail steers into it', () => {
+  const { opener, turn, steer, snapshot } = steeredTurn()
+  const running: AgentJournalRenderItem = {
+    ...turn,
+    body: { kind: 'turn', turnId: '1', state: 'running', userItemId: opener.itemId }
+  }
+  const [firstSteer, open] = snapshot.submissions
+  const items = [opener, running, steer]
+  const submissions = [open, firstSteer, { ...firstSteer, clientMessageId: 'steer-2' }]
+  const waiting = { ...open, dispatchState: 'pending' as const, answeredInTurn: undefined }
+  const journal = {
+    items,
+    submissions: [...submissions, { ...waiting, clientMessageId: 'queued' }]
+  }
+  const index = createBotGroupJournalIndexer()
+  const drawn = (operationIds: string[], persons: string[], read = journal) => {
+    const live = index(read, operationIds, undefined, (id) => persons.includes(id))
+    return operationIds.map((operationId) => {
+      const display = readBotGroupDisplayTurn(
+        {
+          operationId,
+          botId: 'bot-0',
+          botName: 'Scout',
+          avatar: null,
+          agent: 'codex',
+          sessionId: 'session-1'
+        },
+        live
+      )
+      const works =
+        display.turn.reply === undefined &&
+        !display.workingElsewhere &&
+        display.journalItems.includes(running)
+      return works ? 'working' : display.openerKeepsTurn ? 'line' : 'idle'
+    })
+  }
+  expect(drawn(['open', 'steer'], ['open'])).toEqual(['working', 'line'])
+  expect(drawn(['open', 'steer', 'steer-2'], [])).toEqual(['working', 'line', 'line'])
+  // The room pages its opener out, then back in.
+  expect(drawn(['steer', 'steer-2'], [])).toEqual(['line', 'working'])
+  expect(drawn(['open', 'steer', 'steer-2'], ['open'])).toEqual(['working', 'line', 'line'])
+  // A person's steer takes the turn over from its opener.
+  expect(drawn(['open', 'steer', 'steer-2'], ['open', 'steer'])).toEqual([
+    'idle',
+    'working',
+    'line'
+  ])
+  expect(drawn(['open', 'steer', 'queued'], ['open'])).toEqual(['working', 'line', 'idle'])
+  // Orca carries an earlier post on in the turn the mail joins.
+  const earlier = botGroupTurnChain(['room'])
+  const continued = {
+    items: [...earlier.items, ...items],
+    submissions: [
+      ...earlier.submissions,
+      ...submissions.map((send) => (send === open ? { ...send, origin: 'host' as const } : send))
+    ]
+  }
+  expect(drawn(['room', 'steer'], ['room'], continued)).toEqual(['working', 'line'])
+})
+
 it("gives a person's steered post the turn's reply from its own row on", () => {
   const { turnItemId, opener, turn, steer, tool, reply, snapshot } = steeredTurn()
   const people = (operationId: string) => operationId === 'open' || operationId === 'steer'

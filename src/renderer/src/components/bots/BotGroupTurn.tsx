@@ -102,6 +102,7 @@ const BotGroupTurnContent = memo(function BotGroupTurnContent({
   detached,
   journalItems,
   openerKeepsTurn,
+  workingElsewhere,
   submissions,
   queued,
   roster,
@@ -114,14 +115,13 @@ const BotGroupTurnContent = memo(function BotGroupTurnContent({
   roomRows,
   tabId,
   isVisible
-}: BotGroupTurnProps & {
-  journalItems: ReturnType<typeof readBotGroupDisplayTurn>['journalItems']
-  openerKeepsTurn: boolean
-  submissions: BotGroupSession['submissions']
-  queued?: boolean
-  roster?: BotGroupSession['subagentRoster']
-  actionablePromptIds: NativeChatTranscriptRowContext['actionablePromptIds']
-}): React.JSX.Element | null {
+}: BotGroupTurnProps &
+  ReturnType<typeof readBotGroupDisplayTurn> & {
+    submissions: BotGroupSession['submissions']
+    queued?: boolean
+    roster?: BotGroupSession['subagentRoster']
+    actionablePromptIds: NativeChatTranscriptRowContext['actionablePromptIds']
+  }): React.JSX.Element | null {
   const t = useTranslate()
   useUiLanguageRevision()
   const bot = useMemo(
@@ -330,8 +330,8 @@ const BotGroupTurnContent = memo(function BotGroupTurnContent({
   if (quiet) {
     return null
   }
-  // The post that opened this turn shows its end and reply.
-  if (openerKeepsTurn && !working) {
+  // Another post shows this turn's work, end and reply.
+  if (openerKeepsTurn && (!working || workingElsewhere)) {
     return line ? <BotGroupPeerRequestLine message={line} /> : null
   }
   return (

@@ -221,13 +221,36 @@ export function createBotGroupJournalIndexer() {
         ? (id, role) => (role === 'opener' && !allowed.has(id)) || takesOver(id, role)
         : undefined
     )
+    const workingPosts = new Map<AgentJournalRenderItem, string | undefined>()
+    // A running turn works under the post it answers, or its last steer when that post isn't loaded.
+    const workingPostOf = (turn: AgentJournalRenderItem) => {
+      if (!workingPosts.has(turn)) {
+        const lastPost = (steered: boolean) =>
+          operationIds.findLast((id) => {
+            const { items, continuedBy, openerKeepsTurn = false } = readTurn(id)
+            return !continuedBy && openerKeepsTurn === steered && items.includes(turn)
+          })
+        workingPosts.set(turn, lastPost(false) ?? lastPost(true))
+      }
+      return workingPosts.get(turn)
+    }
+    const readRoomTurn = (operationId: string, workers: readonly string[]): BotGroupTurnStretch => {
+      const read = readTurn(operationId, workers)
+      const turn = read.openerKeepsTurn && read.items[0]
+      if (!turn || turn.body.kind !== 'turn' || turn.body.state !== 'running') {
+        return read
+      }
+      const post = workingPostOf(turn)
+      return post === undefined || post === operationId ? read : { ...read, workingElsewhere: true }
+    }
     const stretch = (operationId: string, workers: readonly string[] = []) => {
-      const next = readTurn(operationId, workers)
+      const next = readRoomTurn(operationId, workers)
       const previous = retained.get(operationId)
       if (
         previous?.items.length === next.items.length &&
         previous.continuedBy === next.continuedBy &&
         previous.openerKeepsTurn === next.openerKeepsTurn &&
+        previous.workingElsewhere === next.workingElsewhere &&
         previous.carryingOn === next.carryingOn &&
         next.items.every((item, index) => item === previous.items[index])
       ) {
