@@ -31,7 +31,13 @@ const mergeRequest = (number: number): GitLabWorkItem => ({
 })
 
 const dialog = (item: GitLabWorkItem | null) => (
-  <GitLabItemDialog item={item} repoPath="/repo" repoId="repo" onClose={() => {}} />
+  <GitLabItemDialog
+    item={item}
+    repoPath="/repo"
+    repoId="repo"
+    onClose={() => {}}
+    onItemChanged={() => {}}
+  />
 )
 
 const openTab = (name: RegExp) =>

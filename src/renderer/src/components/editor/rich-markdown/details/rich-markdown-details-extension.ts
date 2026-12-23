@@ -13,7 +13,7 @@ import {
   matchDetailsHtmlBlock,
   parseDetailsAttributes,
   parseToggleHeadingVariant,
-  renderDetailsAttributes,
+  renderDetailsOpeningTag,
   type DetailsHtmlToken,
   type ToggleHeadingVariant
 } from './details-markdown-html'
@@ -219,6 +219,12 @@ const OrcaDetails = Details.extend({
           const parsed = parseToggleHeadingVariant(variant)
           return parsed ? { 'data-orca-toggle': parsed } : {}
         }
+      },
+      // The source tag had no Orca class; the HTML attribute carries that through copy and paste.
+      plain: {
+        default: false,
+        parseHTML: (element) => element.hasAttribute('data-orca-plain'),
+        renderHTML: ({ plain }) => (plain ? { 'data-orca-plain': '' } : {})
       }
     }
   },
@@ -295,9 +301,8 @@ const OrcaDetails = Details.extend({
       escapeDetailsHtml(decodeHtmlEntities(helpers.renderChildren(summary?.content ?? [], '')))
     )
     const body = encodeEdgeSpaces(helpers.renderChildren(content?.content ?? [], '\n\n')).trim()
-    const attrs = renderDetailsAttributes(node.attrs)
 
-    return `<details ${attrs}>\n<summary>${summaryText}</summary>\n\n${body}\n\n</details>`
+    return `${renderDetailsOpeningTag(node.attrs)}\n<summary>${summaryText}</summary>\n\n${body}\n\n</details>`
   }
 })
 
