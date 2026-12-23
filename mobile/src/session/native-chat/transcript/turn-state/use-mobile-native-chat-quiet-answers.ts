@@ -1,10 +1,15 @@
 import { useMemo } from 'react'
-import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
+import {
+  isBackgroundTaskBlock,
+  type NativeChatMessage
+} from '../../../../../../src/shared/native-chat/native-chat-types'
+import { nativeChatWorkRunMember } from '../../../../../../src/shared/native-chat/transcript/folding/native-chat-work-run'
 import { nativeChatAutomationTurnKeys } from '../../../../../../src/shared/native-chat/transcript/turns/native-chat-automation-turns'
 import { nativeChatActingTurnKeys } from '../../../../../../src/shared/native-chat/transcript/turns/native-chat-acting-turns'
 import { nativeChatUndrawnQuietAnswers } from '../../../../../../src/shared/native-chat/transcript/turns/native-chat-quiet-turns'
 import { isAgentSessionReplyBoundary } from '../../../../../../src/shared/agent-session/journal/agent-session-reply-boundary'
 import { useMobileNativeChatBotAnswers } from '../../mobile-native-chat-bot-identity'
+import { mobileNativeChatRowsToldBySteps } from './mobile-native-chat-told-by-steps'
 
 const NO_ROWS: ReadonlySet<number> = new Set()
 
@@ -39,13 +44,36 @@ export function useMobileNativeChatQuietAnswers({
             working: inLiveWorkingTurn
           })
         : NO_ROWS
-    const boundaries = rows.flatMap((row, index) =>
-      isAgentSessionReplyBoundary(row) ? [index] : []
-    )
-    if (boundaries.length === 0) {
-      return quiet
+    const hidden: number[] = []
+    const commands: number[] = []
+    rows.forEach((row, index) => {
+      if (isAgentSessionReplyBoundary(row)) {
+        hidden.push(index)
+      } else if (
+        enabled &&
+        turnKeys[index] !== undefined &&
+        inLiveWorkingTurn(index) &&
+        row.blocks.some((block) => isBackgroundTaskBlock(block) && block.kind === 'command')
+      ) {
+        commands.push(index)
+      }
+    })
+    if (commands.length > 0) {
+      const told = mobileNativeChatRowsToldBySteps(
+        rows,
+        turnKeys,
+        quiet,
+        (_, index) =>
+          inLiveWorkingTurn(index) &&
+          rows[index]!.role === 'assistant' &&
+          nativeChatWorkRunMember(rows[index]!, false, false) !== null,
+        commands
+      )
+      for (const index of told) {
+        hidden.push(index)
+      }
     }
-    return new Set([...quiet, ...boundaries])
+    return hidden.length === 0 ? quiet : new Set([...quiet, ...hidden])
   }, [actingTurns, automationTurns, botAnswers, enabled, inLiveWorkingTurn, rows, turnKeys])
   // One object across renders, so rows that read it keep their memoized props.
   return useMemo(

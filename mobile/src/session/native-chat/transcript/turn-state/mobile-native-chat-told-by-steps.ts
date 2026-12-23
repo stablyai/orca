@@ -2,6 +2,7 @@
 import {
   isBackgroundTaskBlock,
   isToolCallBlock,
+  type NativeChatBackgroundTaskBlock,
   type NativeChatBlock,
   type NativeChatMessage
 } from '../../../../../../src/shared/native-chat/native-chat-types'
@@ -24,39 +25,58 @@ function backgroundTaskKeepsRow(block: NativeChatBlock): boolean {
  *  step's row carries its task's state. A failed or unavailable task keeps its row. */
 export function mobileNativeChatTasksToldBySteps(
   message: NativeChatMessage,
-  stepDrawn: (callId: string) => boolean
+  stepDrawn: (callId: string, task: NativeChatBackgroundTaskBlock) => boolean
 ): boolean {
   const tasks = message.blocks.filter(isBackgroundTaskBlock)
   return (
     tasks.length > 0 &&
     tasks.every(
       (task) =>
-        task.parentToolUseId && stepDrawn(task.parentToolUseId) && !backgroundTaskKeepsRow(task)
+        task.parentToolUseId &&
+        stepDrawn(task.parentToolUseId, task) &&
+        !backgroundTaskKeepsRow(task)
     ) &&
     withoutBackgroundTaskRows(message.blocks).every(isBackgroundTaskBlock)
   )
 }
 
-/** The task rows whose starting steps all show as their own lines, which a settled turn's steps do
- *  once it is opened: those steps carry each task's state, so the rows draw nothing. */
+/** Live runs and open settled turns show task status and output on the originating step. */
 export function mobileNativeChatRowsToldBySteps(
   rows: readonly NativeChatMessage[],
   turnKeys: readonly (string | undefined)[],
   folded: ReadonlySet<number>,
-  listsSteps: (turnKey: string) => boolean
+  listsSteps: (turnKey: string, index: number) => boolean,
+  liveCommands?: readonly number[]
 ): number[] {
-  const stepRows = new Map<string, number>()
+  const stepRows = new Set<string>()
+  const launched = liveCommands && new Map<string, NativeChatBackgroundTaskBlock>()
   rows.forEach((message, index) => {
     const turnKey = turnKeys[index]
-    if (turnKey === undefined || !listsSteps(turnKey) || folded.has(index)) {
+    const drawn = turnKey !== undefined && !folded.has(index) && listsSteps(turnKey, index)
+    if (!drawn && !launched) {
       return
     }
     for (const block of message.blocks) {
-      if (isToolCallBlock(block) && block.callId) {
-        stepRows.set(block.callId, index)
+      if (drawn && isToolCallBlock(block) && block.callId) {
+        stepRows.add(block.callId)
+      } else if (launched && isBackgroundTaskBlock(block) && block.parentToolUseId) {
+        launched.set(block.parentToolUseId, block)
       }
     }
   })
+  if (liveCommands && launched) {
+    // The step can tell only its newest task. Keep failures and ongoing work visible.
+    return liveCommands.filter((index) =>
+      mobileNativeChatTasksToldBySteps(
+        rows[index]!,
+        (id, task) =>
+          task.kind === 'command' &&
+          (task.state === 'done' || task.state === 'idle') &&
+          launched.get(id) === task &&
+          stepRows.has(id)
+      )
+    )
+  }
   return rows.flatMap((message, index) =>
     !folded.has(index) && mobileNativeChatTasksToldBySteps(message, (id) => stepRows.has(id))
       ? [index]
