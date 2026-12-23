@@ -36,6 +36,9 @@ type StoppedAgent = {
   /** The conversation the pane's live row named when it stopped, if any. */
   sessionId: string | null
   commandSince: boolean
+  /** Whether it was its agent's only stopped job when the last command started: only then can that agent's name
+   *  in front be this job back, even once a sibling's hold ends. */
+  soleAtCommand: boolean
   stoppedAt: StopMoment
 }
 type PaneAgent = Omit<StoppedAgent, 'stoppedAt'>
@@ -94,8 +97,9 @@ export abstract class OrcaRuntimeWithAgentSuspension extends OrcaRuntimeWithWind
       stopped.commandSince = true
       // `fg` starts a command too: once the agent itself is in front its next finish is a real exit. Another
       // program (vim) leaves it stopped, and its finish is never read as the agent's. Fixed here, so a sibling's
-      // end during the reads cannot make this command clear a second hold.
-      if (!isOnlyJobOfAgent(jobs, stopped)) {
+      // end during this command's reads cannot make it clear a second hold.
+      stopped.soleAtCommand = isOnlyJobOfAgent(jobs, stopped)
+      if (!stopped.soleAtCommand) {
         continue
       }
       void this.clearIfAgentInFront(ptyId, stopped).then((cleared) => {
@@ -145,7 +149,7 @@ export abstract class OrcaRuntimeWithAgentSuspension extends OrcaRuntimeWithWind
       // A missed `fg` read is retried here, so a resumed agent's hold cannot outlast it.
       await Promise.all(
         this.stoppedJobs(ptyId)
-          .filter((job) => !job.process && job.commandSince)
+          .filter((job) => !job.process && job.soleAtCommand)
           .map((job) => this.clearIfAgentInFront(ptyId, job))
       )
       if (await this.judgeStoppedProcess(ptyId)) {
@@ -198,7 +202,7 @@ export abstract class OrcaRuntimeWithAgentSuspension extends OrcaRuntimeWithWind
     if (!jobs.includes(stopped)) {
       return true
     }
-    if (foreground !== 'agent' || !isOnlyJobOfAgent(jobs, stopped)) {
+    if (foreground !== 'agent' || !stopped.soleAtCommand || !isOnlyJobOfAgent(jobs, stopped)) {
       return false
     }
     this.endStoppedJob(ptyId, stopped, 'resumed')
@@ -274,7 +278,13 @@ export abstract class OrcaRuntimeWithAgentSuspension extends OrcaRuntimeWithWind
       return null
     }
     const process = paneKey ? (this.readHookAgentProcess?.(paneKey) ?? null) : null
-    return { agent, process, sessionId: row?.providerSession?.id ?? null, commandSince: false }
+    return {
+      agent,
+      process,
+      sessionId: row?.providerSession?.id ?? null,
+      commandSince: false,
+      soleAtCommand: false
+    }
   }
 
   /** The conversation the pane's agent row names, live or kept for its resume. */

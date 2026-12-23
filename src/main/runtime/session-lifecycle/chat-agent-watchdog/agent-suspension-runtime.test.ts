@@ -561,5 +561,8 @@ it.skipIf(process.platform === 'win32')(
     host.onPtyData(PTY, '\x1b]133;C\x07', 5)
     await new Promise((resolve) => setTimeout(resolve, 0))
     expect((await host.getTerminalAgentStatus(handle)).suspended).toBe(true)
+    // Its own hold has ended; the watchdog's retry must not take its name in front as the unnamed job back.
+    await host.watchdogRead()
+    expect((await host.getTerminalAgentStatus(handle)).suspended).toBe(true)
   }
 )
