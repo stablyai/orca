@@ -74,6 +74,11 @@ export const terminalToolbarStylesSheet = themedStyleSheet((colors) => ({
     alignItems: 'center',
     flexShrink: 0
   },
+  // Enter pinned beside the mic: outside the items, so a full row never scrolls it away.
+  pinnedEnter: {
+    marginRight: spacing.xxs,
+    flexShrink: 0
+  },
   // Every item is a round composer control; a word grows it into a capsule.
   item: {
     height: COMPOSER_CONTROL_SIZE,

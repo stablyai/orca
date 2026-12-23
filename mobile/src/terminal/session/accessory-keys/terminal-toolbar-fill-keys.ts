@@ -70,3 +70,6 @@ export function toolbarFillKeyIds(room: number, shown: ReadonlySet<string>): str
   }
   return ids
 }
+
+/** The pinned Enter's width, reserved outside the items' room so it never scrolls away. */
+export const pinnedEnterWidth = () => labelItemWidth(TOOLBAR_KEY_LABELS.get('enter') ?? '')
