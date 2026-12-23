@@ -204,9 +204,7 @@ export function createTerminalShutdownGuardController({
         retireTerminalNoticeLifetime(current)
       }
     }
-    if (!replaced) {
-      releaseStoppedPtys(get, worktreeId, tabs, ids)
-    }
+    releaseStoppedPtys(get, worktreeId, tabs, ids, replaced)
   }
 
   return {
@@ -232,21 +230,28 @@ function releaseStoppedPtys(
   get: TerminalStoreGet,
   worktreeId: string,
   original: readonly TerminalTab[],
-  stopped: ReadonlySet<string>
+  stopped: ReadonlySet<string>,
+  replaced: boolean
 ): void {
-  for (const { id } of original) {
+  for (const tab of original) {
+    const { id } = tab
     const state = get()
     if (terminalTabHasOwnerOutside(state.tabsByWorktree, id, worktreeId)) {
       continue
     }
     const ids = new Set(state.ptyIdsByTabId[id])
-    const anchor = getFirstTerminalTab(state.tabsByWorktree, id)?.ptyId
+    const current = getFirstTerminalTab(state.tabsByWorktree, id)
+    // A re-pair can reuse even a tab ID. Only detach the exact captured tab.
+    if (replaced && current !== tab) {
+      continue
+    }
+    const anchor = current?.ptyId
     if (anchor) {
       ids.add(anchor)
     }
     for (const ptyId of ids) {
       if (stopped.has(ptyId)) {
-        state.clearTabPtyId(id, ptyId, { skipActivityBump: true })
+        state.clearTabPtyId(id, ptyId, { skipActivityBump: true, preserveSharedPtyState: replaced })
       }
     }
     const layout = get().terminalLayoutsByTabId[id]

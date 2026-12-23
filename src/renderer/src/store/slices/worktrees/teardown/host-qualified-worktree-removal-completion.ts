@@ -11,8 +11,13 @@ import type { WorktreeSliceGet, WorktreeSliceSet } from '../listing/worktree-sli
 import type { RemoveWorktreeResult } from '../../../../../../shared/worktree/create-types'
 import type { RendererRemoveWorktreeResult } from './renderer-remove-worktree-result'
 import type { Worktree } from '../../../../../../shared/worktree/types'
+import { isEphemeralVmRuntimeEnvironment } from '../../../../../../shared/remote-runtime/host-catalog/runtime-environments'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import {
+  isRuntimeOwnedSshTargetId,
+  type ExecutionHostId
+} from '../../../../../../shared/execution-host/execution-host'
+import { getManagedOrcadSshTargetId } from '../../../../../../shared/execution-host/managed-orcad-execution-host'
 import type { WorktreeOperationRoute } from '@/lib/workspace/ownership/worktree-operation-route'
 import { getRepoIdFromWorktreeId } from '../../../../../../shared/worktree/id'
 import { appliedWorktreeCatalogVersionPatch } from '../listing/worktree-catalog-version-state'
@@ -41,6 +46,7 @@ export function remoteHostCollisionError(): Error {
 }
 
 export async function capturePairedRemoval(
+  get: WorktreeSliceGet,
   target: Extract<RuntimeClientTarget, { kind: 'environment' }>,
   hostId: ExecutionHostId | null,
   worktreeId: string,
@@ -79,7 +85,16 @@ export async function capturePairedRemoval(
   const samePairing = () =>
     getRuntimeEnvironmentRevision(id) === revision() &&
     (revision() !== pairingRevision || getRuntimeEnvironmentRegistration(id) === registration)
-  const owners = await captureWorkspaceVmOwners(worktreeId)
+  const state = get()
+  const host = state.runtimeEnvironments.find((row) => row.id === id)
+  // A user-managed server without a VM-backed workspace does not depend on the VM store.
+  const owners =
+    host &&
+    !isEphemeralVmRuntimeEnvironment(host) &&
+    !isRuntimeOwnedSshTargetId(getManagedOrcadSshTargetId(host)) &&
+    !state.ephemeralVmRuntimesByWorkspaceId[worktreeId]
+      ? []
+      : await captureWorkspaceVmOwners(worktreeId)
   return {
     revision,
     proof: runtimeId ? { runtimeId, revision, samePairing } : undefined,
