@@ -1,3 +1,4 @@
+import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import type { ProjectGroup } from '../../../../../../shared/project/groups/project-group-types'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import {
@@ -5,6 +6,7 @@ import {
   PROJECTS_SECTION_GROUP_KEY
 } from '../../../../../../shared/sidebar-list/sections/group-keys'
 import type { ProjectGroupingModel } from '../../../../../../shared/sidebar-list/sections/project-section-grouping'
+import type { RenderRow } from '../listing/render-row'
 
 function getProjectIdFromHeaderRowKey(rowKey: string): string | null {
   if (!rowKey.startsWith('project:')) {
@@ -104,4 +106,27 @@ export function unfoldProjectsSectionForReveal(args: {
   }
   args.toggleGroup(PROJECTS_SECTION_GROUP_KEY)
   return true
+}
+
+/** A folded host section hides its header copies, so the reveal opens the target's section before it
+ * touches another host's folds. True when it toggled. */
+export function unfoldTargetHostSection(
+  args: {
+    renderRows: readonly RenderRow[]
+    collapsedGroups: ReadonlySet<string>
+    toggleGroup: (key: string) => void
+  },
+  targetHostIds: ReadonlySet<ExecutionHostId>
+): boolean {
+  for (const row of args.renderRows) {
+    if (
+      row.type === 'host-header' &&
+      targetHostIds.has(row.hostId) &&
+      args.collapsedGroups.has(row.key)
+    ) {
+      args.toggleGroup(row.key)
+      return true
+    }
+  }
+  return false
 }

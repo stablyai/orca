@@ -274,6 +274,24 @@ describe('a fold applies only to its own host copy', () => {
     expect(itemsByHost(render([local.key], ['ssh:box']))['above host sections']).toContain('r1')
   })
 
+  it('keeps an empty group folded on its own host while the list stays flat', () => {
+    const groupKeys = (hosts: ExecutionHostId[]) =>
+      drawnRows(
+        hostSectionRows(
+          [repo('a', { projectGroupId: 'L' })],
+          [worktree('a1', 'a')],
+          [group('L'), group('E', SSH)],
+          new Set(),
+          hosts
+        )
+      ).flatMap((row) => (row.kind === 'group' ? [row.key] : []))
+    expect(groupKeys(['local', 'ssh:box'])).toEqual([
+      'project-group:E:host:ssh:box',
+      'project-group:L'
+    ])
+    expect(groupKeys(['ssh:box'])).toContain('project-group:E:host:ssh:box')
+  })
+
   it('keeps a child group drawn on the host whose parent copy is open', () => {
     const rows = drawnRows(
       hostSectionRows(

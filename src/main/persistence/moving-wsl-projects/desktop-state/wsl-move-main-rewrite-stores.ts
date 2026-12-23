@@ -27,6 +27,7 @@ import { holdWslMoveWindowWrites } from '../quiescence/wsl-move-window-write-hol
 export type WslMoveMainRewriteProfile = Pick<
   Store,
   | 'getUI'
+  | 'getProjects'
   | 'updateUI'
   | 'getWorkspaceSession'
   | 'patchWorkspaceSession'
@@ -52,7 +53,7 @@ export function registerWslMoveMainRewriteStores(profile: WslMoveMainRewriteProf
         context.cutover.manifest.payload.dormantState?.automations?.length ?? 0
       )
       const updates = {
-        ...rewriteWslMoveUiRouting(ui, wslMoveRewriteScope(context)),
+        ...rewriteWslMoveUiRouting(ui, wslMoveRewriteScope(context), profile.getProjects()),
         ...(automationHostFilter ? { automationHostFilter } : {})
       }
       if (Object.keys(updates).length > 0) {

@@ -271,7 +271,7 @@ export function layoutHostSectionRows(args: HostSectionArgs): {
 
   // Show host headers only for mixed hosts; registered empty hosts remain in the scope picker.
   if (contentHostIds.size <= 1) {
-    return localizeSectionRows(args.rows, contentHostIds.values().next().value)
+    return localizeSectionRows(args.rows, contentHostIds.values().next().value, rowsByHostId)
   }
 
   const result: HostSectionRow[] = [...globalRows]

@@ -33,10 +33,38 @@ export function localizeRowsToHost(
     : [...rows]
 }
 
-/** Flat rows localized to the one host they belong to, which they name as `localizedHostId`. */
+/**
+ * Flat rows localized to the one host with content, which they name as `localizedHostId`. An empty
+ * group placed on another host names that host, so its fold is the one its own section shows.
+ */
 export function localizeSectionRows(
   rows: readonly Row[],
-  hostId: ExecutionHostId | undefined
+  hostId: ExecutionHostId | undefined,
+  rowsByHostId: ReadonlyMap<ExecutionHostId, readonly Row[]> = new Map()
 ): { rows: Row[]; localizedHostId?: ExecutionHostId } {
-  return { rows: localizeRowsToHost(rows, hostId), ...(hostId ? { localizedHostId: hostId } : {}) }
+  const localized = localizeRowsToHost(rows, hostId)
+  if (!hostId) {
+    return { rows: localized }
+  }
+  const headerKeysOf = (hostRows: readonly Row[] = []): string[] =>
+    hostRows.flatMap((row) => (row.type === 'header' ? [row.key] : []))
+  const contentKeys = new Set(headerKeysOf(rowsByHostId.get(hostId)))
+  const placedHosts = new Map<string, ExecutionHostId>()
+  for (const [otherHostId, hostRows] of rowsByHostId) {
+    for (const key of headerKeysOf(hostRows)) {
+      if (!contentKeys.has(key) && !placedHosts.has(key)) {
+        placedHosts.set(key, otherHostId)
+      }
+    }
+  }
+  if (placedHosts.size === 0) {
+    return { rows: localized, localizedHostId: hostId }
+  }
+  return {
+    rows: localized.map((row) => {
+      const placedHostId = row.type === 'header' ? placedHosts.get(row.key) : undefined
+      return row.type === 'header' && placedHostId ? { ...row, hostId: placedHostId } : row
+    }),
+    localizedHostId: hostId
+  }
 }

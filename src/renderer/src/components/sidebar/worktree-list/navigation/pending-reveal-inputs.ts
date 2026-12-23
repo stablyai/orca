@@ -4,7 +4,11 @@ import {
   getCollapseKeyHostId,
   getHostSectionCollapseKey
 } from '../../../../../../shared/sidebar-list/hosts/host-section-collapse'
-import { getRepoIdsFromHeaderRowKey, getSidebarRowRevealAncestorKeys } from './reveal-ancestors'
+import {
+  getRepoIdsFromHeaderRowKey,
+  getSidebarRowRevealAncestorKeys,
+  unfoldTargetHostSection
+} from './reveal-ancestors'
 import type { WorktreeOccurrencePlan } from '../../../../../../shared/sidebar-list/lineage/worktree-occurrence-plan'
 import type { RefObject } from 'react'
 import type { Virtualizer } from '@tanstack/react-virtual'
@@ -21,6 +25,7 @@ import type { WorkspaceStatusDefinition, Worktree } from '../../../../../../shar
 import type { WorktreeLineage } from '../../../../../../shared/worktree/lineage-types'
 import {
   getRepoExecutionHostIdOrDefault,
+  LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
 } from '../../../../../../shared/execution-host/execution-host'
 import type { RenderRow } from '../listing/render-row'
@@ -236,7 +241,18 @@ export function resolvePendingWorktreeRevealTarget(
 }
 
 export function preparePendingSidebarRowReveal(
-  args: PendingSidebarRevealArgs,
+  args: Pick<
+    PendingSidebarRevealArgs,
+    | 'collapsedGroups'
+    | 'defaultHostId'
+    | 'groupBy'
+    | 'projectGrouping'
+    | 'projectGroups'
+    | 'renderRows'
+    | 'repoMap'
+    | 'scrollRef'
+    | 'toggleGroup'
+  >,
   request: PendingSidebarRowReveal
 ): boolean {
   const isProjectHeaderTarget = isProjectSectionGroupKey(request.rowKey)
@@ -274,13 +290,14 @@ export function preparePendingSidebarRowReveal(
       getRepoExecutionHostIdOrDefault(args.repoMap.get(repoId), args.defaultHostId)
     )
   )
-  const foldedHostId =
-    foldedCopyHostIds.find((hostId) => targetHostIds.has(hostId)) ?? foldedCopyHostIds[0] ?? null
+  const foldedTargetHostId = foldedCopyHostIds.find((hostId) => targetHostIds.has(hostId))
+  if (!foldedTargetHostId && unfoldTargetHostSection(args, targetHostIds)) {
+    return false
+  }
+  const foldedHostId = foldedTargetHostId ?? foldedCopyHostIds[0] ?? LOCAL_EXECUTION_HOST_ID
   let toggledAncestor = false
   for (const ancestorKey of ancestorKeys) {
-    const groupKey = foldedHostId
-      ? getHostSectionCollapseKey(ancestorKey, foldedHostId)
-      : ancestorKey
+    const groupKey = getHostSectionCollapseKey(ancestorKey, foldedHostId)
     if (args.collapsedGroups.has(groupKey)) {
       args.toggleGroup(groupKey)
       toggledAncestor = true
