@@ -685,6 +685,7 @@
 1 src/main/managed-server/lifecycle/orcad-runtime-status.ts
 1 src/main/managed-server/migration/cutover/orcad-unreachable-setup-release.ts
 2 src/main/managed-server/orcad-serve-update-runtime.ts # plain-Node CLI supervisor entrypoint only: re-exports withOrcadActivationLock and the profile maintenance admission a supervisor holds while it restores a snapshot
+3 src/main/mcp-servers/mcp-cli-approval.ts # the host MCP list reuses the bot tools file and its synchronous credential store, read per user action as mcp-host-list.ts does: what goes with a removed server, once per call and once inside its write
 3 src/main/mcp-servers/mcp-host-list-launch.ts # mcpServersForLaunch moved from mcp-host-list.ts: reads the host list per chat launch and per orca mcp connect; +2 the saved-values digests, read at launch and after Orca writes the list
 1 src/main/mcp-servers/mcp-host-list-sign-in.ts # the host MCP list reuses the bot tools file and its synchronous credential store, read per user action as bots-tools.ts does; +1 commitBotToolOAuth: Sign in replaces a saved entry that doesn't open on this computer, once per press
 8 src/main/mcp-servers/mcp-host-list.ts # the host MCP list reuses the bot tools file and its synchronous credential store, read per user action as bots-tools.ts does
@@ -1135,6 +1136,7 @@
 15 src/main/runtime/rpc/methods/computer/computer.ts
 1 src/main/runtime/rpc/methods/google-files.ts
 1 src/main/runtime/rpc/methods/host-management/managed-runtime-install.ts
+1 src/main/runtime/rpc/methods/mcp-servers-command-line.ts # the host MCP list reuses the bot tools file and its synchronous credential store, read per user action as mcp-host-list.ts does
 1 src/main/runtime/rpc/methods/mcp-servers-sign-in.ts # the host MCP list reuses the bot tools file and its synchronous credential store, read per user action as bots-tools.ts does
 2 src/main/runtime/rpc/methods/mcp-servers.ts # the host MCP list reuses the bot tools file and its synchronous credential store, read per user action as bots-tools.ts does
 1 src/main/runtime/rpc/methods/orcad/orcad-migration.ts

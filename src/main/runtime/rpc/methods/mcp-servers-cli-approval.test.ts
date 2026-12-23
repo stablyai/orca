@@ -38,8 +38,8 @@ const block = (server: object, name = 'docs') => ({
 })
 
 let fetched: string[]
-/** Runs while the host waits for an address's answer. */
-let whileFetching: () => Promise<void>
+/** Runs while the host waits for an address's answer, with the signal that ends the wait. */
+let whileFetching: (signal: AbortSignal) => Promise<void>
 let runtime: OrcaRuntimeService
 let dispatcher: RpcDispatcher
 
@@ -85,9 +85,9 @@ beforeEach(() => {
   setBotToolOAuthDeps({
     lookup: async () => ['93.184.216.34'],
     // A server that needs no sign-in: it answers `initialize` and publishes no OAuth metadata.
-    fetch: async (url) => {
+    fetch: async (url, init) => {
       fetched.push(new URL(String(url)).host)
-      await whileFetching()
+      await whileFetching(init!.signal!)
       return new URL(String(url)).pathname.startsWith('/mcp')
         ? Response.json({ jsonrpc: '2.0', id: 1, result })
         : new Response(null, { status: 404 })
@@ -203,10 +203,10 @@ it('adds nothing when the caller hangs up while an address is checked', async ()
     const { approve } = await call('add', params)
     const request = { id: '1', authToken, method: 'mcpServers.add', params: { ...params, approve } }
     const record = vi.spyOn(PluginAuditLog.prototype, 'record')
-    whileFetching = async () => {
+    whileFetching = async (signal) => {
       session.socket.destroy()
-      await session.done
-      await new Promise((resolve) => setTimeout(resolve, 50))
+      // A host that doesn't hear the hang-up goes on, and adds.
+      await vi.waitUntil(() => signal.aborted).catch(() => undefined)
     }
     const session = openFramedSession(endpoint, request)
     await vi.waitFor(() => expect(record).toHaveBeenCalledTimes(2))
