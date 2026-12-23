@@ -3,7 +3,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { TEST_DSN_ENV } from '../contracts'
-import { createTemporaryDatabase } from '../db/__fixtures__/temporary-database'
+import { createTemporaryDatabase, startNewTickets } from '../db/__fixtures__/temporary-database'
 import { createEngine } from '../engine'
 import { readEnvFile, writeEnvFile } from './env-file'
 import { followRunAgentsOff, prepareHostMachine } from './host-machine'
@@ -94,6 +94,7 @@ describe('engine service', () => {
 
         await engine.machines.setRunAgents(actor, machine.id, true)
         await engine.db.query(`INSERT INTO projects (id, name) VALUES ('p', 'P')`)
+        await startNewTickets(engine.db)
         const ticket = await engine.tickets.create(actor, { projectId: 'p', title: 'T' })
         const claim = await engine.claims.claim({ ...actor, kind: 'engine' }, ticket.id, machine.id)
         const old = stored()

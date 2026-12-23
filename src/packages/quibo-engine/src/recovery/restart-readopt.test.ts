@@ -9,7 +9,7 @@ import { createClaimService } from '../claims'
 import type { Actor, EngineConfig, EngineContext, TicketStatus } from '../contracts'
 import { createDatabase } from '../db'
 import { createDefinitionService } from '../definitions'
-import { createTemporaryDatabase } from '../db/__fixtures__/temporary-database'
+import { createTemporaryDatabase, startNewTickets } from '../db/__fixtures__/temporary-database'
 import { createDispatcher } from '../dispatcher'
 import { createMachineService } from '../machines'
 import { execProcess, type Exec } from '../runner/orca/orca-cli'
@@ -147,6 +147,7 @@ async function sandbox(intervalMs?: number) {
   const before = engine()
   const after = engine()
   await database.db.migrate()
+  await startNewTickets(database.db)
   await before.db.query("INSERT INTO members (id, name, role) VALUES ('owner', 'Owner', 'owner')")
   await before.db.query(
     `INSERT INTO machines (id, owner_id, name, kind, run_agents, last_seen_at)

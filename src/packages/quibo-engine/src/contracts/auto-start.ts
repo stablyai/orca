@@ -1,6 +1,6 @@
 import type { Actor } from './records'
 
-/** Whether agents start on new tickets from Tasks by themselves; off until someone turns it on. */
+/** Whether agents start on new tickets by themselves, wherever they were created; off until someone turns it on. */
 export type AutoStart = { enabled: boolean }
 
 export type AutoStartService = {

@@ -6,7 +6,8 @@ import { createMachineService } from '../machines'
 import { setTicketStatusWhileClaimed } from '../dispatcher/ticket-status'
 import {
   createTemporaryDatabase,
-  type TemporaryDatabase
+  type TemporaryDatabase,
+  startNewTickets
 } from '../db/__fixtures__/temporary-database'
 import { createEventStore, createMemberService, createTicketService } from '../tickets'
 import { createCentralClaimService, linkLocalDatabase, syncDatabases } from '.'
@@ -60,6 +61,7 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('claims on the central database', ()
        VALUES ('a', 'owner', 'A', 'computer', true), ('b', 'owner', 'B', 'computer', true)`
     )
     await central.db.query(`INSERT INTO projects (id, name) VALUES ('p', 'P')`)
+    await startNewTickets(central.db)
     ticketId = (await central.tickets.create(owner, { projectId: 'p', title: 'T' })).id
     a = await machine('a', '2001-01-01T00:00:00Z')
     b = await machine('b', '2099-01-01T00:00:00Z')

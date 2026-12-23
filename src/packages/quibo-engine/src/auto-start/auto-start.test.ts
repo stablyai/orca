@@ -61,8 +61,8 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('tickets that wait for Launch', () =
     await engine.start()
     cleanUps.push(() => engine.stop())
   }
-  const fromTasks = (engine: Engine, title: string) =>
-    engine.tickets.create(owner, { projectId: 'p', title, fromTasks: true })
+  const create = (engine: Engine, title: string) =>
+    engine.tickets.create(owner, { projectId: 'p', title })
   const reachesDone = (ticket: Ticket) =>
     expect
       .poll(
@@ -81,20 +81,15 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('tickets that wait for Launch', () =
     ['on a synced copy', true]
   ])('claims a held ticket only once it is launched, %s', async (_where, linked) => {
     const first = await machine('one', linked)
-    const held = await fromTasks(first.engine, 'held')
-    const plain = await first.engine.tickets.create(owner, {
-      projectId: 'p',
-      title: 'from the CLI'
-    })
-    expect([held.awaitingLaunch, plain.awaitingLaunch]).toEqual([true, false])
+    const held = await create(first.engine, 'held')
+    expect(held.awaitingLaunch).toBe(true)
     await start(first.engine)
     const other = await machine('two', true)
     await start(other.engine)
 
-    // Both engines went through the whole queue: the ticket next to it is finished.
-    await reachesDone(plain)
+    // The queue was worked through: a later ticket is finished.
     await first.engine.autoStart.set(owner, true)
-    const later = await fromTasks(first.engine, 'made with Auto-start on')
+    const later = await create(first.engine, 'made with Auto-start on')
     await reachesDone(later)
     expect(await claimNumber(held)).toBe(0)
     await expect(first.engine.claims.claim(owner, held.id, 'one')).rejects.toThrow('Launch')
@@ -123,7 +118,7 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('tickets that wait for Launch', () =
   it('keeps a launch made offline when central still says held', async () => {
     const { engine, dsn } = await machine('one', true)
     cleanUps.push(() => engine.db.close())
-    const ticket = await fromTasks(engine, 'held')
+    const ticket = await create(engine, 'held')
     await syncDatabases(engine.db, central.db)
     expect(await central.db.query('SELECT awaiting_launch FROM tickets')).toEqual([
       { awaiting_launch: true }

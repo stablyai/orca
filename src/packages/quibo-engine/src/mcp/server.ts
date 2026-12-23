@@ -1,6 +1,7 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { z } from 'zod'
 import { EngineError, type EngineClient, type Ticket } from '../contracts'
+import { launchNewTicket } from '../client/launch-new-ticket'
 import { scrubText } from './redaction'
 
 export type McpAuditEntry = {
@@ -51,6 +52,7 @@ const summary = (ticket: Ticket) => ({
   version: ticket.version,
   workflowName: ticket.workflowName,
   reason: ticket.reason,
+  awaitingLaunch: ticket.awaitingLaunch ?? false,
   updatedAt: ticket.updatedAt
 })
 const detail = (ticket: Ticket) => ({
@@ -60,6 +62,7 @@ const detail = (ticket: Ticket) => ({
 })
 
 const INSTRUCTIONS = [
+  'ticket_create does not start the ticket, unless Auto-start is on: start it with ticket_launch, or pass launch: true.',
   'Agent tokens cannot change members or budgets, so there are no tools for it.',
   'Ask an owner or admin to run, with their own token (a computer with Run agents off):',
   '`quibo-engine member add <name> <role>`, `quibo-engine member invite <member>`, `quibo-engine member role <member> <role>`,',
@@ -190,7 +193,7 @@ export function createMcpServer(client: McpEngine, options: McpServerOptions = {
   tool(
     'ticket_create',
     'action',
-    'Create a ticket.',
+    'Create a ticket. It does not start: while awaitingLaunch is true it waits until ticket_launch is called with its id. Only an organisation with Auto-start on starts new tickets by itself.',
     {
       projectId: id,
       title: z.string().min(1).max(200),
@@ -201,18 +204,39 @@ export function createMcpServer(client: McpEngine, options: McpServerOptions = {
         .string()
         .max(2000)
         .optional()
-        .describe('https link to the card or issue the ticket comes from')
+        .describe('https link to the card or issue the ticket comes from'),
+      launch: z
+        .boolean()
+        .optional()
+        .describe(
+          'Also launch it, as ticket_launch does. If launchRefused comes back, the ticket exists: do not create it again.'
+        )
     },
-    async (ticket) => {
-      const created = await client.tickets.create(ticket)
-      return { data: summary(created), project: created.projectId }
+    async ({ launch, ...fields }) => {
+      const created = await client.tickets.create(fields)
+      if (!launch) {
+        return { data: summary(created), project: created.projectId }
+      }
+      const { ticket, notStarted, refused } = await launchNewTicket(
+        created,
+        () => client.dispatcher.launch(created.id),
+        () => client.tickets.get(created.id)
+      )
+      return {
+        data: {
+          ...summary(ticket),
+          ...(notStarted && { notStarted }),
+          ...(refused && { launchRefused: refused.code })
+        },
+        project: created.projectId
+      }
     }
   )
 
   tool(
     'ticket_launch',
     'action',
-    'Ask for a ticket to run now. Approval steps still wait for a person.',
+    'Ask for a ticket to run now, also one that waits for Launch after ticket_create. Approval steps still wait for a person.',
     { ticketId: id },
     async ({ ticketId }) => {
       const notStarted = await client.dispatcher.launch(ticketId)

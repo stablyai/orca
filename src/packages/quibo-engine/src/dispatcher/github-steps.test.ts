@@ -14,7 +14,8 @@ import {
 import { createDatabase } from '../db'
 import {
   createTemporaryDatabase,
-  type TemporaryDatabase
+  type TemporaryDatabase,
+  startNewTickets
 } from '../db/__fixtures__/temporary-database'
 import { createMachineService } from '../machines'
 import { createEventStore, createMemberService, createTicketService } from '../tickets'
@@ -69,6 +70,7 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('steps that follow GitHub', () => {
     looks = 0
     temp = await createTemporaryDatabase()
     await temp.db.migrate()
+    await startNewTickets(temp.db)
     await temp.db.query(`INSERT INTO members (id, name, role) VALUES ('owner', 'Owner', 'owner')`)
     await temp.db.query(
       `INSERT INTO machines (id, owner_id, name, kind, run_agents, last_seen_at)

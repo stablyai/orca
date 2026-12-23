@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto'
 import { Client } from 'pg'
-import { TEST_DSN_ENV, type Database } from '../../contracts'
+import { TEST_DSN_ENV, type Database, type Queryable } from '../../contracts'
 import { createDatabase } from '..'
 
 export const TEST_RUN_ENV = 'QUIBO_ENGINE_TEST_RUN_ID'
@@ -54,3 +54,7 @@ export async function createTemporaryDatabase(): Promise<TemporaryDatabase> {
     }
   }
 }
+
+/** Turns Auto-start on, for a test that is not about waiting for Launch. */
+export const startNewTickets = (db: Queryable): Promise<unknown> =>
+  db.query('INSERT INTO auto_start_settings (enabled) VALUES (true)')

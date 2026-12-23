@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 
-/** Whether agents start on new tickets from Tasks by themselves, as the engine has it saved. */
+/** Whether agents start on new tickets by themselves, as the engine has it saved. */
 export const QuiboAutoStartSchema = lazyZodSchema(() =>
   z.discriminatedUnion('status', [
     z.object({ status: z.literal('ready'), enabled: z.boolean() }),

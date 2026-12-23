@@ -4,7 +4,8 @@ import { createClaimService } from '../claims'
 import { createDatabase } from '../db'
 import {
   createTemporaryDatabase,
-  type TemporaryDatabase
+  type TemporaryDatabase,
+  startNewTickets
 } from '../db/__fixtures__/temporary-database'
 import { createEventStore, createMemberService, createTicketService } from '../tickets'
 import { createMachineService } from '../machines'
@@ -29,6 +30,7 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('a launch while the central database
     central = await createTemporaryDatabase()
     local = await createTemporaryDatabase()
     await central.db.migrate()
+    await startNewTickets(central.db)
     await local.db.migrate()
     await central.db.query(`INSERT INTO members (id, name, role) VALUES ('owner', 'O', 'owner')`)
     await central.db.query(`INSERT INTO projects (id, name) VALUES ('p', 'P')`)

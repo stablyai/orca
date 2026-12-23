@@ -139,7 +139,7 @@ export function createTicketService(context: EngineContext): TicketService {
       return context.db.transaction(async (tx) => {
         await checkFields(tx, ticket)
         const at = now()
-        const awaitingLaunch = ticket.fromTasks === true && !(await readAutoStart(tx))
+        const awaitingLaunch = !(await readAutoStart(tx))
         const [row] = await tx.query<TicketRow>(
           `INSERT INTO tickets
              (id, project_id, title, body, priority, workflow_name, created_at, updated_at,

@@ -3,7 +3,8 @@ import WebSocket from 'ws'
 import { TEST_DSN_ENV, type Actor, type TicketEvent } from '../contracts'
 import {
   createTemporaryDatabase,
-  type TemporaryDatabase
+  type TemporaryDatabase,
+  startNewTickets
 } from '../db/__fixtures__/temporary-database'
 import { createEngine, type Engine } from '../engine'
 import { PROTOCOL_HEADER, PROTOCOL_VERSION, type StreamMessage } from './protocol'
@@ -76,6 +77,7 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('engine API', () => {
       build: BUILD
     })
     await engine.db.migrate()
+    await startNewTickets(engine.db)
     const boss = await engine.members.add(engineActor, 'Owner', 'owner')
     const runner = await engine.members.add(engineActor, 'Cloud', 'cloud-runner')
     const person: Actor = { kind: 'person', memberId: boss.id, machineId: null, role: 'owner' }

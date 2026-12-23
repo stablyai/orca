@@ -12,7 +12,8 @@ import {
 import { createDatabase } from '../db'
 import {
   createTemporaryDatabase,
-  type TemporaryDatabase
+  type TemporaryDatabase,
+  startNewTickets
 } from '../db/__fixtures__/temporary-database'
 import { createMachineService } from '../machines'
 import { createReconciler } from '../reconciler'
@@ -50,6 +51,7 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('feature, bugfix and chore flows', (
     pull = null
     temp = await createTemporaryDatabase()
     await temp.db.migrate()
+    await startNewTickets(temp.db)
     await temp.db.query(
       `INSERT INTO members (id, name, role)
        VALUES ('owner', 'Owner', 'owner'), ('member', 'Member', 'member')`

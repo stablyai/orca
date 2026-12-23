@@ -5,7 +5,11 @@ import { createDispatcher } from '../dispatcher'
 import { createRecovery } from '../recovery'
 import { createEventStore, createMemberService, createTicketService } from '../tickets'
 import { createDatabase } from '.'
-import { createTemporaryDatabase, type TemporaryDatabase } from './__fixtures__/temporary-database'
+import {
+  createTemporaryDatabase,
+  type TemporaryDatabase,
+  startNewTickets
+} from './__fixtures__/temporary-database'
 
 const owner: Actor = { kind: 'person', memberId: 'owner', machineId: null, role: 'owner' }
 const actor = (memberId: string, role: Role, machineId: string): Actor => ({
@@ -36,6 +40,7 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('what a role may not reach through t
     context.members = createMemberService(context)
     context.tickets = createTicketService(context)
     await temp.db.migrate()
+    await startNewTickets(temp.db)
     await temp.db.query(
       `INSERT INTO members (id, name, role) VALUES ('owner', 'O', 'owner'),
        ('member', 'M', 'member'), ('runner', 'R', 'cloud-runner')`

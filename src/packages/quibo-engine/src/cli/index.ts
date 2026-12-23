@@ -28,6 +28,7 @@ const HELP = [
     )
     return `  ${[usage, ...flags].join(' ')}`
   }),
+  'create only creates: the ticket waits for Launch, unless Auto-start is on in the organisation. Start it with launch <ticket>, or create it with --launch to do both.',
   'launch --reopen --reason <text> reopens a done, cancelled or needs-owner ticket first. launch waits up to 30s for an earlier run to let go of the ticket.',
   'First setup: `quibo-engine-service run` creates the owner and token (docs/quibo/ENGINE-SETUP.md).',
   'Connection: QUIBO_ENGINE_URL with QUIBO_ENGINE_TOKEN or QUIBO_ENGINE_TOKEN_FILE.',
@@ -38,7 +39,7 @@ const HELP = [
 const SAME_AS: Record<string, string> = {
   run: 'launch <ticket>',
   task: 'create <title>',
-  ticket: 'create <title>, or list',
+  ticket: 'create <title>, launch <ticket>, or list',
   org: 'init, or members',
   project: 'project list, or project add <name>'
 }

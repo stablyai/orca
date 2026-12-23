@@ -27,7 +27,7 @@ export async function createQuiboTicket(
       token,
       'tickets.create',
       CreatedTicketSchema,
-      // An engine from before Auto-start ignores `fromTasks`.
+      // The first engines with Auto-start hold only tickets that say `fromTasks`; others ignore it.
       [{ projectId, title, body, fromTasks: true }],
       10_000
     )

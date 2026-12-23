@@ -314,7 +314,8 @@ instead. Check the dot.
 
 ### Launch a ticket
 
-The control room cannot create or launch a new ticket yet. Use the
+Creating a ticket never starts it. A new ticket shows **Waiting for Launch** in **Tasks**, wherever it
+was created: in Tasks, with the command line or by an agent. Press **Launch** on it, or use the
 [engine command line](INSTALL.md#14-set-up-the-command-line):
 
 ```sh
@@ -322,8 +323,11 @@ quibo-engine create "Fix the login page" --project "Sandbox" --body "What to do"
 quibo-engine launch 12
 ```
 
-Use the number that `create` prints. When **Run agents** is on for a computer, its engine also starts
-open tickets by itself, highest priority first, when it has room.
+Use the number that `create` prints, or do both with `quibo-engine create "..." --launch`.
+
+To let agents start by themselves on every new ticket, turn on **Auto-start** in the organisation's
+settings (owner or admin). Tickets already waiting for Launch keep waiting. A computer with
+**Run agents** on then starts them, highest priority first, when it has room.
 
 The ticket then shows under **Agents running** on Home. To restart a ticket that stopped for its
 owner, press **Resume** in **Needs you**.
@@ -345,6 +349,7 @@ cannot approve. Use a computer where it is off. See
    long step can be quiet.
 3. Open **Agents** and click the ticket. A running ticket should list an agent. If it does not, the
    engine does not say who has it.
-4. If a ticket stays **Not started**, check that its engine is online and that a computer has
+4. **Waiting for Launch** means nobody launched it yet. If a ticket stays **Not started**, check that
+   its engine is online and that a computer has
    **Run agents** on (`quibo-engine machines`). The engine may also be full.
 5. Read its history: `quibo-engine show 12`. To watch it live: `quibo-engine follow 12`.

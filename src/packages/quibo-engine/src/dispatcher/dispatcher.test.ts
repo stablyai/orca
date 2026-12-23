@@ -15,7 +15,8 @@ import { createApprovalService } from '../approvals'
 import { createDatabase } from '../db'
 import {
   createTemporaryDatabase,
-  type TemporaryDatabase
+  type TemporaryDatabase,
+  startNewTickets
 } from '../db/__fixtures__/temporary-database'
 import { createClaimService } from '../claims'
 import { createMachineService } from '../machines'
@@ -45,6 +46,7 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('dispatcher', () => {
     }
     temp = await createTemporaryDatabase()
     await temp.db.migrate()
+    await startNewTickets(temp.db)
     await temp.db.query(`INSERT INTO members (id, name, role) VALUES ('owner', 'Owner', 'owner')`)
     await temp.db.query(
       `INSERT INTO machines (id, owner_id, name, kind, run_agents, last_seen_at)

@@ -3,7 +3,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { TEST_DSN_ENV } from '../contracts'
-import { createTemporaryDatabase } from '../db/__fixtures__/temporary-database'
+import { createTemporaryDatabase, startNewTickets } from '../db/__fixtures__/temporary-database'
 import { createEngine } from '../engine'
 import { ENV_KEYS, readEnvFile, writeEnvFile } from './env-file'
 import { runService } from './run-service'
@@ -43,6 +43,7 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('service restart', () => {
       const actor = (await engine.authenticator.authenticate(token))!
       await engine.machines.setRunAgents(actor, machineId, true)
       await engine.db.query(`INSERT INTO projects (id, name) VALUES ('p', 'P')`)
+      await startNewTickets(engine.db)
       const ticket = await engine.tickets.create(actor, { projectId: 'p', title: 'Survives' })
       await engine.claims.claim({ ...actor, kind: 'engine' }, ticket.id, machineId)
       const claimsBefore = await engine.db.query(

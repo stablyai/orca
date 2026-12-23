@@ -2,7 +2,8 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { TEST_DSN_ENV, type Actor } from '../contracts'
 import {
   createTemporaryDatabase,
-  type TemporaryDatabase
+  type TemporaryDatabase,
+  startNewTickets
 } from '../db/__fixtures__/temporary-database'
 import { createEngine, type Engine } from '../engine'
 
@@ -36,6 +37,7 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('repeated failures', () => {
       }
     })
     await engine.db.migrate()
+    await startNewTickets(engine.db)
     const member = await engine.members.add(boot, 'Owner', 'owner')
     owner = { kind: 'person', memberId: member.id, machineId: null, role: 'owner' }
     const machine = await engine.machines.register(owner, { name: 'box', kind: 'computer' })

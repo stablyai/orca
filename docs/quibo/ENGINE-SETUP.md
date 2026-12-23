@@ -122,7 +122,7 @@ quibo-engine list
 quibo-engine machines
 ```
 
-`quibo-engine launch 1` runs a ticket now and prints its status. To run a done, cancelled or needs-owner ticket again, reopen and launch it in one step:
+`create` only creates: the ticket waits for Launch, whether it comes from the app, this CLI or the MCP tool `ticket_create`. `quibo-engine launch 1` runs a ticket now and prints its status. `create --launch` (`launch: true` in `ticket_create`) does both; if the launch is refused, the ticket still exists and waits, and the answer says so. An organisation with **Auto-start** on starts every new ticket by itself. To run a done, cancelled or needs-owner ticket again, reopen and launch it in one step:
 
 ```sh
 quibo-engine launch 1 --reopen --reason "The fix missed Windows"

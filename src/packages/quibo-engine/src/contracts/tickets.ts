@@ -26,8 +26,6 @@ export type NewTicket = Pick<Ticket, 'projectId' | 'title'> &
   Partial<Pick<Ticket, 'body' | 'priority' | 'workflowName'>> & {
     /** https link to the card or issue it came from. */
     sourceUrl?: string
-    /** Tickets from Tasks wait for Launch while the organisation's Auto-start is off. */
-    fromTasks?: boolean
   }
 
 export type TicketChanges = Partial<
@@ -72,6 +70,7 @@ export type RepeatedFailure = {
 export type TicketService = {
   list: (actor: Actor, filter?: TicketFilter) => Promise<Ticket[]>
   get: (actor: Actor, ticketId: Id) => Promise<Ticket>
+  /** Never starts it: it waits for Launch unless the organisation's Auto-start is on. */
   create: (actor: Actor, ticket: NewTicket) => Promise<Ticket>
   update: (
     actor: Actor,

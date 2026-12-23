@@ -56,7 +56,7 @@ export function QuiboOrgAutoStart({
           label={label}
           description={t(
             'quibo.shell.autoStart.short',
-            'Agents start by themselves on new tickets created in Tasks.'
+            'Agents start by themselves on all new tickets.'
           )}
           control={<DelayedLoadingStatus label={t('quibo.shell.autoStart.loading', 'Reading…')} />}
         />
@@ -104,11 +104,11 @@ export function QuiboOrgAutoStart({
           saved.enabled
             ? t(
                 'quibo.shell.autoStart.on',
-                'On: agents start by themselves on new tickets created in Tasks, on computers with Run agents on. Tickets already waiting for Launch keep waiting.'
+                'On: agents start by themselves on all new tickets, wherever they were created, on computers with Run agents on. Tickets already waiting for Launch keep waiting.'
               )
             : t(
                 'quibo.shell.autoStart.off',
-                'Off: a ticket created in Tasks waits until someone presses Launch. Turning this on affects new tickets only; those already waiting keep waiting for Launch.'
+                'Off: every new ticket, wherever it was created, waits until it is launched. Turning this on affects new tickets only; those already waiting keep waiting for Launch.'
               )
         }
         checked={saved.enabled}

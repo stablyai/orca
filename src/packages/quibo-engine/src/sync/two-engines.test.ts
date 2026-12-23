@@ -3,7 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { TEST_DSN_ENV, type Actor, type RunOutcome, type Ticket } from '../contracts'
 import {
   createTemporaryDatabase,
-  type TemporaryDatabase
+  type TemporaryDatabase,
+  startNewTickets
 } from '../db/__fixtures__/temporary-database'
 import { createEngine, type Engine } from '../engine'
 import { prepareCentralCopy } from '../service/central-copy'
@@ -130,6 +131,7 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('two engines and one central databas
   beforeEach(async () => {
     central = await createTemporaryDatabase()
     await central.db.migrate()
+    await startNewTickets(central.db)
     await central.db.query(`INSERT INTO members (id, name, role) VALUES ('owner', 'O', 'owner')`)
     await central.db.query(`INSERT INTO projects (id, name) VALUES ('p', 'P')`)
     a = await createMachine('a', central)

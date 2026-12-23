@@ -3,7 +3,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { expect, it } from 'vitest'
 import { TEST_DSN_ENV } from '../contracts'
-import { createTemporaryDatabase } from '../db/__fixtures__/temporary-database'
+import { createTemporaryDatabase, startNewTickets } from '../db/__fixtures__/temporary-database'
 import { createEngine } from '../engine'
 import { ENV_KEYS, readEnvFile, writeEnvFile } from './env-file'
 import { runService } from './run-service'
@@ -50,6 +50,7 @@ it.skipIf(!process.env[TEST_DSN_ENV])(
       ))!
       await client.machines.setRunAgents(actor, machineId, true)
       await client.db.query(`INSERT INTO projects (id, name) VALUES ('p', 'P')`)
+      await startNewTickets(client.db)
       const crashes = await client.tickets.create(actor, { projectId: 'p', title: 'Crashes' })
       const asks = await client.tickets.create(actor, { projectId: 'p', title: 'Asks' })
       const steps = async (ticketId: string) =>

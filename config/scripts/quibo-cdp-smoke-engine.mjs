@@ -81,7 +81,7 @@ const ACTIONS = {
     state.autoStart = enabled
     return { enabled }
   },
-  'tickets.create': (state, [{ title, body = '', fromTasks = false }]) => {
+  'tickets.create': (state, [{ title, body = '' }]) => {
     const number = 107 + state.created.length
     const created = {
       id: `t${number}`,
@@ -91,7 +91,7 @@ const ACTIONS = {
       status: 'open',
       reason: null,
       workflowName: 'build',
-      awaitingLaunch: fromTasks && !state.autoStart,
+      awaitingLaunch: !state.autoStart,
       updatedAt: new Date().toISOString()
     }
     state.created.push(created)

@@ -1,4 +1,5 @@
 import { EngineError, type Ticket, type TicketStatus } from '../contracts'
+import { launchNewTicket } from '../client/launch-new-ticket'
 import { text, type Command } from './command'
 import { connectFromEnvironment } from './engine-connection'
 import { describeEvent, followTicket } from './follow'
@@ -31,6 +32,12 @@ const line = (ticket: Ticket): void =>
     `p${ticket.priority}`,
     ticket.title
   )
+
+const howToLaunch = (ticket: Ticket): void => {
+  if (ticket.awaitingLaunch) {
+    print(`It waits for Launch. To start it: quibo-engine launch ${ticket.number}`)
+  }
+}
 
 export const ticketCommands: Command[] = [
   {
@@ -77,22 +84,43 @@ export const ticketCommands: Command[] = [
       project: { type: 'string' },
       priority: { type: 'string' },
       workflow: { type: 'string' },
-      source: { type: 'string' }
+      source: { type: 'string' },
+      launch: { type: 'boolean' }
     },
     async run([title], flags) {
       const engine = connectFromEnvironment()
       const priority = text(flags, 'priority')
       const project = await findProject(engine, text(flags, 'project'))
-      line(
-        await engine.call('tickets', 'create', {
-          title,
-          projectId: project.id,
-          body: text(flags, 'body'),
-          priority: priority === undefined ? undefined : Number(priority),
-          workflowName: text(flags, 'workflow'),
-          sourceUrl: text(flags, 'source')
-        })
+      const created = await engine.call('tickets', 'create', {
+        title,
+        projectId: project.id,
+        body: text(flags, 'body'),
+        priority: priority === undefined ? undefined : Number(priority),
+        workflowName: text(flags, 'workflow'),
+        sourceUrl: text(flags, 'source')
+      })
+      if (!flags.launch) {
+        line(created)
+        howToLaunch(created)
+        return
+      }
+      const { ticket, notStarted, refused } = await launchNewTicket(
+        created,
+        () => engine.call('dispatcher', 'launch', created.id),
+        () => engine.call('tickets', 'get', created.id)
       )
+      line(ticket)
+      if (refused) {
+        print(`Created, but the launch did not go through. ${refused.code}: ${refused.message}`)
+        howToLaunch(ticket)
+        return 1
+      }
+      if (notStarted) {
+        print(notStarted)
+      }
+      if (ticket.reason) {
+        print('reason', ticket.reason)
+      }
     }
   },
   {
