@@ -1,7 +1,6 @@
-// COMPAT(layout-owner): translates session.tabs moves into layout commands; remove once no supported client (phone or older desktop) speaks session.tabs.
+// COMPAT(session-tabs-clients): translates session.tabs moves into layout commands; remove once no supported client (phone or older desktop) speaks session.tabs.
 // Move main-owned tabs through layout commands so every view follows main without a window relay.
 import type { OrcaRuntimeWithPruneMobileSessionTabGroupLayout } from '../../session-lifecycle/projection/prune-mobile-session-tab-group-layout'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import type {
   RuntimeMobileSessionTabMove,
   RuntimeMobileSessionTabMoveResult,
@@ -60,10 +59,7 @@ export abstract class OrcaRuntimeWithMainLayoutTabMoves extends OrcaRuntimeWithM
     shown: RuntimeMobileSessionTabsSnapshot,
     move: RuntimeMobileSessionTabMove
   ): Promise<RuntimeMobileSessionTabMoveResult | null> {
-    if (
-      !ORCA_LAYOUT_OWNER_IS_MAIN ||
-      !startedMainTerminalSurfaces(this)?.ownsWorkspace(worktreeId)
-    ) {
+    if (!startedMainTerminalSurfaces(this)?.ownsWorkspace(worktreeId)) {
       return null
     }
     const workspace = this.mainLayoutWorkspace(worktreeId)

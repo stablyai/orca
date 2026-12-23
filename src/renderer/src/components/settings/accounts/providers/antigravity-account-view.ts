@@ -2,8 +2,10 @@ import type { Translate } from '@/i18n/use-translate'
 import { getOptionalEmailAccountPrimaryLabel } from '../../../../../../shared/agent-accounts/managed-account-display-names'
 import type {
   AntigravityAccountUsage,
+  InactiveAntigravityRead,
   ProviderRateLimits
 } from '../../../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import { antigravityUnreadStatusResolver } from '../../../status-bar/accounts/AntigravityUnreadUsage'
 import type {
   AntigravityAccountState,
   AntigravityAccountSummary
@@ -15,21 +17,17 @@ export function agyAccountSearchText(account: AntigravityAccountSummary, fallbac
     .join(' ')
 }
 
-export function usesUnifiedLogin(state: AntigravityAccountState | null): boolean {
-  return Boolean(
-    state?.agyUnifiedLogin && !state.currentAccount && state.chatUsesAgy && !state.chatAgySignedOut
-  )
-}
-
 export function agyAccountView(
   state: AntigravityAccountState | null,
   limits?: ProviderRateLimits | null,
-  accountUsage?: readonly AntigravityAccountUsage[]
+  accountUsage?: readonly AntigravityAccountUsage[],
+  inactiveReads?: InactiveAntigravityRead[]
 ): {
   currentExpiredAt: number | undefined
   launchesUse: string | null
   launchAccount: AntigravityAccountSummary | undefined
   readings: Map<string, ProviderRateLimits>
+  unreadStatus: ReturnType<typeof antigravityUnreadStatusResolver>
 } {
   // agy normally renews expired tokens on the next run.
   const current = state?.currentAccount
@@ -65,7 +63,10 @@ export function agyAccountView(
       readings.set(liveId, limits)
     }
   }
-  return { currentExpiredAt, launchesUse, launchAccount, readings }
+  const unreadStatus = antigravityUnreadStatusResolver(
+    limits?.usageMetadata?.unverifiableOwner ? undefined : inactiveReads
+  )
+  return { currentExpiredAt, launchesUse, launchAccount, readings, unreadStatus }
 }
 
 export function agyCurrentLabel(
@@ -81,9 +82,6 @@ export function agyCurrentLabel(
   }
   if (state.agyAdcAuth) {
     return t('accounts.antigravity.adcTitle', 'gcloud credentials')
-  }
-  if (usesUnifiedLogin(state)) {
-    return t('accounts.antigravity.signedInUnread', 'agy is signed in')
   }
   if (!view.launchesUse && view.currentExpiredAt !== undefined) {
     return t('accounts.antigravity.expired', 'Expired')

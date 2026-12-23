@@ -85,6 +85,12 @@ export const EphemeralVmRuntimeRecordSchema = lazyZodSchema(() =>
 
 export type EphemeralVmRuntimeRecord = z.infer<typeof EphemeralVmRuntimeRecordSchema>
 
+export type EphemeralVmCleanupOwner = {
+  workspaceId: string
+  /** Null when the VM's saved server has been replaced and must be left alone. */
+  pairingRevision: number | null
+}
+
 export type EphemeralVmProvisionedRuntimeRecord = EphemeralVmRuntimeRecord & {
   recipeResult: NonNullable<EphemeralVmRuntimeRecord['recipeResult']>
 }

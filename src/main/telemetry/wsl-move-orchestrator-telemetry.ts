@@ -12,7 +12,7 @@ import type {
 } from '../../shared/wsl-move/wsl-move-orchestrator-types'
 import { track } from './client'
 import type { WslMoveOrchestratorEvent } from '../persistence/moving-wsl-projects/orchestration/wsl-move-orchestrator-ports'
-import { wslMoveResetReason } from './wsl-move-telemetry'
+import { wslMovePauseReasonProps, wslMoveResetReason } from './wsl-move-telemetry'
 
 type Props = EventProps<'wsl_move_orchestrator'>
 
@@ -64,7 +64,8 @@ function parkReason(reason: WslMoveOrchestratorParkReason): Props['park_reason']
 const EVENT_TRANSITION: Record<WslMoveOrchestratorEvent['kind'], Props['transition']> = {
   'away-wait': 'away_wait',
   'notice-shown': 'notice_shown',
-  'notice-seen': 'notice_seen'
+  'notice-seen': 'notice_seen',
+  'host-unverified': 'host_unverified'
 }
 
 function attemptBucket(attempts: number): Props['attempt_bucket'] {
@@ -98,6 +99,7 @@ export function wslMoveOrchestratorEventProps(
       : {}),
     refusal,
     reset_reason: resetDetail === null ? 'none' : wslMoveResetReason(resetDetail),
+    ...(cause?.outcome === 'refused' ? wslMovePauseReasonProps(cause) : {}),
     park_reason: record.state.kind === 'parked' ? parkReason(record.state.reason) : 'none',
     attempt_bucket: attemptBucket(record.attempts)
   }

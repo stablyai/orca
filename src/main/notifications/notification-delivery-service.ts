@@ -11,6 +11,7 @@ import {
   notificationNeedsSlackReplyCheck
 } from '../ipc/notifications/notification-options'
 import { translateMain } from '../i18n/main-i18n'
+import { agentPushTurnId } from '../runtime/push/mobile-push-delivery-policy'
 import { reserveNotificationCooldown } from '../../shared/notifications/notification-burst-cooldown'
 import { toHostSessionPaneKey } from '../../shared/workspace-layout/terminal-surface-id'
 import { isQuietBotResult } from '../../shared/bot-quiet-result'
@@ -28,7 +29,7 @@ type NativeNotificationReservation = {
 
 export type NotificationDeliveryDependencies = {
   readNotificationSettings: () => NotificationSettings
-  findActiveWindow: () => BrowserWindow | null
+  findActiveWindow: (request?: NotificationDispatchRequest) => BrowserWindow | null
   isWindowVisible: (window: BrowserWindow | null) => boolean
   setTrayAttention: (attention: boolean) => void
   isNotificationSupported: () => boolean
@@ -131,7 +132,7 @@ export function createNotificationDeliveryService(
       }
       // Desktop gates must not suppress tray attention.
       if (request.source === 'agent-task-complete' || request.source === 'terminal-bell') {
-        if (!deps.isWindowVisible(deps.findActiveWindow())) {
+        if (!deps.isWindowVisible(deps.findActiveWindow(request))) {
           deps.setTrayAttention(true)
         }
       }
@@ -222,6 +223,7 @@ export function createNotificationDeliveryService(
             ...(request.notificationId ? { notificationId: request.notificationId } : {}),
             // Push needs real agent state to distinguish input/completion and silence running agents.
             ...(request.agentState ? { agentState: request.agentState } : {}),
+            ...(request.agentAttentionAt ? { agentTurnId: agentPushTurnId(request) } : {}),
             ...(request.attentionKey ? { attentionKey: request.attentionKey } : {}),
             ...(mobileStructuredOrigin ? { structuredOrigin: mobileStructuredOrigin } : {})
           })
@@ -236,11 +238,14 @@ export function createNotificationDeliveryService(
         }
       }
 
-      const browserWindow = deps.findActiveWindow()
+      const browserWindow = deps.findActiveWindow(request)
       if (
         settings.suppressWhenFocused &&
         request.isActiveWorktree &&
         browserWindow &&
+        // Why: Windows can report a minimized window as focused; only a shown window hides news,
+        // by the same visibility rule as tray attention.
+        deps.isWindowVisible(browserWindow) &&
         browserWindow.isFocused()
       ) {
         return { delivered: false, reason: 'suppressed-focus' }

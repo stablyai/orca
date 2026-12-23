@@ -1,7 +1,12 @@
+import {
+  cutRefForMovedCheck,
+  followMove
+} from './structured-agent-session-usage-limit-account-cache'
+import type { UsageLimitSweepDeps } from './structured-agent-session-host-background'
 import type { UsageLimitContinueDeps } from './structured-agent-session-usage-limit-continue-deps'
 import { AgentSessionPreDispatchError } from '../operations/structured-agent-session-operation-settlement'
 import {
-  switchFreeIdentity as attemptIdentity,
+  attemptIdentity,
   type HostUsageLimitCut
 } from './structured-agent-session-usage-limit-chain'
 import { RestartContinuationSupersededError } from './structured-agent-session-restart-continuation'
@@ -15,8 +20,15 @@ import {
 
 /** Sends per 10 s pass; 64 limited chats freed by one reset start over about 5 minutes. */
 const USAGE_LIMIT_CONTINUE_SENDS_PER_PASS = 2
-/** Pause cold auto-continue launches once this many provider children are starting or running a turn on this host. */
-export const USAGE_LIMIT_CONTINUE_MAX_LIVE_AGENTS = 12
+/** Restarts counted at once before the next stopped chat waits. Work Orca did not restart never
+ *  counts: a host busier than this would hold a stopped chat for good. */
+const USAGE_LIMIT_CONTINUE_MAX_RESTARTS = 12
+/** One idle reading can fall between a turn's writes; a restart is done once it stays idle this long. */
+const USAGE_LIMIT_RESTART_IDLE_MS = 5000
+/** A restart waiting on a person or a background task never reads idle; it stops counting here. */
+const USAGE_LIMIT_RESTART_HOLD_MS = 10 * 60_000
+
+export type UsageLimitRestart = { at: number; idleSince?: number }
 
 export type UsageLimitContinueSendCut = HostUsageLimitCut & {
   resetsAt: number
@@ -53,6 +65,8 @@ export async function sendUsageLimitContinue(args: {
   eligible: (id: string, cut: HostUsageLimitCut) => cut is UsageLimitContinueSendCut
   id: string
   cut: UsageLimitContinueSendCut
+  selected?: () => boolean
+  switched?: boolean
   onAccepted?: () => void
   onTerminalFailure?: (reason: 'superseded' | 'failed') => Promise<void> | void
 }): Promise<void> {
@@ -70,7 +84,11 @@ export async function sendUsageLimitContinue(args: {
     return
   }
   // The reading is live: one that arrived during earlier sends holds this one.
-  if (!holds.ready(id, cut, deps.now())) {
+  const ready = (current: UsageLimitContinueSendCut) =>
+    args.selected
+      ? args.selected() && holds.movedAndDue(id, current, deps.now())
+      : holds.ready(id, current, deps.now())
+  if (!ready(cut)) {
     deps.publish(id)
     return
   }
@@ -84,7 +102,7 @@ export async function sendUsageLimitContinue(args: {
   try {
     const mutation = await usageLimitContinueMutation({
       sessionId: id,
-      cut,
+      cut: args.switched ? { ...cut, resetFromSwitch: true } : cut,
       at,
       expectedRuntimeFence: runtimeFence
     })
@@ -100,7 +118,7 @@ export async function sendUsageLimitContinue(args: {
           !eligible(id, current) ||
           (await holds.moveBlocked(id, current)) ||
           !holds.bindingHolds(id, deps.host, binding) ||
-          !holds.ready(id, current, deps.now())
+          !ready(current)
         ) {
           throw new RestartContinuationSupersededError()
         }
@@ -144,34 +162,94 @@ export async function sendUsageLimitContinue(args: {
   deps.publish(id)
 }
 
-/** Sends the oldest due continues, a few per pass; a chat with no live agent waits while the host is at its cap. */
-export async function sendDueUsageLimitContinues(args: {
-  due: { id: string; cut: UsageLimitContinueSendCut; at: number }[]
-  deps: Pick<UsageLimitContinueDeps, 'liveAgentCount' | 'hasLiveAgent'>
-  send: (id: string, cut: UsageLimitContinueSendCut) => Promise<void>
+export type UsageLimitDueEntry =
+  | {
+      kind: 'continue'
+      id: string
+      cut: UsageLimitContinueSendCut
+      at: number
+      send?: () => Promise<void>
+    }
+  | {
+      kind: 'mail'
+      id: string
+      cut: { resetsAt: number }
+      at: number
+      wake: () => Promise<boolean>
+    }
+
+export function sendSwitchedUsageLimitContinue(args: {
+  deps: UsageLimitSweepDeps
+  holds: UsageLimitAccountHolds
+  cold: UsageLimitColdCuts
+  attempts: Map<string, UsageLimitTrackedAttempt>
+  eligible: (id: string, cut: HostUsageLimitCut) => cut is UsageLimitContinueSendCut
+  id: string
+  cut: UsageLimitContinueSendCut & { resetFromSwitch?: true }
 }): Promise<void> {
-  const { due, deps, send } = args
+  const { deps, holds, id, cut } = args
+  const switchCut = cutRefForMovedCheck(cut)
+  return sendUsageLimitContinue({
+    ...args,
+    switched:
+      deps.host.store.getRecord(id)?.provider === 'antigravity' &&
+      holds.isSwitchedMove(id, cut) &&
+      (followMove(deps, id, cut, true) || deps.accountSwitch?.isMoved(id, switchCut) === true),
+    onAccepted: () => deps.accountSwitch?.confirmContinued(id, switchCut),
+    onTerminalFailure: (r) => deps.accountSwitch?.failSwitched(id, switchCut, r)
+  })
+}
+
+/** Sends the oldest due continues and mail wakes, a few per pass. A chat with no live agent takes
+ *  one of the restart slots and keeps it until it has finished or held it too long. */
+export async function sendDueUsageLimitContinues<
+  T extends { id: string; at: number; cut: { resetsAt: number } }
+>(args: {
+  due: T[]
+  deps: Pick<UsageLimitContinueDeps, 'agentBusy' | 'hasLiveAgent' | 'now'>
+  restarts: Map<string, UsageLimitRestart>
+  send: (id: string, cut: T['cut'], entry: T) => Promise<boolean | void>
+}): Promise<void> {
+  const { due, deps, restarts, send } = args
   due.sort((a, b) => a.at - b.at || a.cut.resetsAt - b.cut.resetsAt)
+  const now = deps.now()
+  for (const [id, restart] of restarts) {
+    const idleSince = deps.agentBusy?.(id) ? undefined : (restart.idleSince ?? now)
+    if (
+      now - restart.at >= USAGE_LIMIT_RESTART_HOLD_MS ||
+      (idleSince !== undefined && now - idleSince >= USAGE_LIMIT_RESTART_IDLE_MS)
+    ) {
+      restarts.delete(id)
+    } else {
+      restart.idleSince = idleSince
+    }
+  }
   let sent = 0
-  let coldSlots = USAGE_LIMIT_CONTINUE_MAX_LIVE_AGENTS
   for (const next of due) {
     if (sent >= USAGE_LIMIT_CONTINUE_SENDS_PER_PASS) {
       break
     }
-    if (deps.liveAgentCount && !deps.hasLiveAgent?.(next.id)) {
-      // Acceptance can precede delivery. Never spend the same free slot twice in one pass.
-      if (coldSlots > 0) {
-        coldSlots = Math.min(
-          coldSlots,
-          USAGE_LIMIT_CONTINUE_MAX_LIVE_AGENTS - deps.liveAgentCount()
-        )
-      }
-      if (coldSlots <= 0) {
+    let reservedRestart = false
+    if (deps.agentBusy && !deps.hasLiveAgent?.(next.id) && !restarts.has(next.id)) {
+      if (restarts.size >= USAGE_LIMIT_CONTINUE_MAX_RESTARTS) {
         continue
       }
-      coldSlots -= 1
+      // Taken before the send: acceptance can precede delivery.
+      restarts.set(next.id, { at: now })
+      reservedRestart = true
     }
-    await send(next.id, next.cut)
-    sent += 1
+    try {
+      const acted = (await send(next.id, next.cut, next)) !== false
+      if (acted) {
+        sent += 1
+      } else if (reservedRestart) {
+        restarts.delete(next.id)
+      }
+    } catch (error) {
+      if (reservedRestart) {
+        restarts.delete(next.id)
+      }
+      throw error
+    }
   }
 }

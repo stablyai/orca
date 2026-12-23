@@ -24,7 +24,7 @@
 <h3 align="center"><a href="https://orca.dev/download"><ins>Завантажити Orca</ins></a> &nbsp;·&nbsp; <a href="https://orca.dev/bots"><ins>Дізнатися про ботів →</ins></a></h3>
 
 <p align="center">
-  <img src="../assets/readme-hero.jpg" alt="Настільний застосунок Orca: агент-координатор запускає агентів-виконавців у паралельних робочих просторах; у куті — мобільний застосунок Orca" width="960" />
+  <img src="../assets/readme-hero.jpg" alt="Настільний застосунок Orca з ботами, чатом агента, дифом і списком змінених файлів; на передньому плані мобільний застосунок Orca з тим самим виправленням у чаті з ботом" width="960" />
 </p>
 
 ## Можливості
@@ -267,6 +267,7 @@
   <a href="https://www.kimi.com/code/docs/en/kimi-code-cli/getting-started.html"><kbd><img src="https://www.google.com/s2/favicons?domain=moonshot.cn&sz=64" alt="Логотип Kimi" width="16" valign="middle" /> Kimi</kbd></a> &nbsp;
   <a href="https://kiro.dev/docs/cli/"><kbd><img src="https://www.google.com/s2/favicons?domain=kiro.dev&sz=64" alt="Логотип Kiro" width="16" valign="middle" /> Kiro</kbd></a> &nbsp;
   <a href="https://github.com/mistralai/mistral-vibe"><kbd><img src="https://www.google.com/s2/favicons?domain=mistral.ai&sz=64" alt="Логотип Mistral Vibe" width="16" valign="middle" /> Mistral Vibe</kbd></a> &nbsp;
+  <a href="https://docs.qoder.com/cli/overview"><kbd><img src="../../src/shared/agent-icons/qoder.png" alt="Логотип Qoder" width="16" valign="middle" /> Qoder</kbd></a> &nbsp;
   <a href="https://github.com/QwenLM/qwen-code"><kbd><img src="https://www.google.com/s2/favicons?domain=qwenlm.github.io&sz=64" alt="Логотип Qwen Code" width="16" valign="middle" /> Qwen Code</kbd></a> &nbsp;
   <a href="https://support.atlassian.com/rovo/docs/install-and-run-rovo-dev-cli-on-your-device/"><kbd><img src="https://www.google.com/s2/favicons?domain=atlassian.com&sz=64" alt="Логотип Rovo Dev" width="16" valign="middle" /> Rovo Dev</kbd></a> &nbsp;
   <kbd>+ будь-який CLI-агент</kbd>
@@ -309,10 +310,7 @@ yay -S stably-orca-bin
 
 - **Discord:** Приєднуйтеся до спільноти в **[Discord](https://discord.gg/fzjDKHxv8Q)**.
 - **Twitter / X:** Підпишіться на **[@orca_build](https://x.com/orca_build)**, щоб отримувати новини й оголошення.
-- **WeChat:** Відскануйте QR-код, щоб приєднатися до групи 28 спільноти Orca у WeChat.
-
-  <img src="../assets/wechat-qr.png" alt="QR-код WeChat для групи 28 спільноти Orca" width="160" />
-
+- **WeChat:** [Приєднуйтеся до групи спільноти Orca у WeChat](https://orca.dev/wechat). Якщо група заповнена, перевірте ще раз через 24 години.
 - **Відгуки й ідеї:** Ми швидко випускаємо оновлення. Чогось бракує? [Запропонуйте нову можливість](https://github.com/stablyai/orca/issues).
 - **Конфіденційність:** У [документації про конфіденційність і телеметрію](https://orca.dev/docs/telemetry) описано, які анонімні дані про використання збирає Orca та як вимкнути їх збирання.
 - **Підтримка проєкту:** [Поставте зірку репозиторію](https://github.com/stablyai/orca), щоб стежити за щоденними оновленнями.

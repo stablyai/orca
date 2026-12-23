@@ -9,16 +9,20 @@ import {
 import {
   applyDismissalEvent,
   collectDismissalEntryDiff,
+  collectDeliveryDiff,
   dismissalEntryKey,
   dismissalRows,
-  DISMISSAL_LIMIT,
+  hasDistinctDeliveryKeys,
   isLiveDismissalEntry,
   readDismissalEntries,
   readDismissalEntry,
+  retainDismissalEntries,
+  toDeliveredNotificationRecord,
   type DeliveredNotificationRecord,
   type DismissalEvent,
   type DismissalRecordEntry
 } from './mobile-notification-dismissal-entries'
+import { MobileNotificationQuestionIndex } from './mobile-notification-question-index'
 
 export type { DeliveredNotificationRecord } from './mobile-notification-dismissal-entries'
 
@@ -27,11 +31,7 @@ const DATABASE_FILE = 'mobile-notification-dismissals.db'
 const LEGACY_FILE = 'mobile-notification-dismissals.json'
 const RETRY_BACKOFF = { minMs: 100, maxMs: 60_000 }
 
-function warnPersistFailed(error: unknown): void {
-  console.warn('[notifications] Could not persist dismissal recovery state', error)
-}
-
-type PendingEvent = { event: DismissalEvent & { notificationId: string }; at: number }
+type PendingEvent = DismissalEvent & { notificationId: string; at: number }
 
 /**
  * One SQLite row per delivery, so each alert or dismissal saves only the rows it changed.
@@ -40,8 +40,10 @@ type PendingEvent = { event: DismissalEvent & { notificationId: string }; at: nu
  */
 export class MobileNotificationDismissalStore {
   private entries: DismissalRecordEntry[] = []
+  private readonly questionIndex = new MobileNotificationQuestionIndex()
+  private hasDistinctKeys: boolean | undefined
   private historyKnown = false
-  private readonly pending: PendingEvent[] = []
+  private pending: PendingEvent[] = []
   private dirty = false
   private dirtyKeys: Set<string> | 'full' | null = null
   private reinsertedKeys = new Set<string>()
@@ -51,7 +53,10 @@ export class MobileNotificationDismissalStore {
   // Notification ids need no secure writer; its synchronous Windows icacls froze windows per alert (STA-9692).
   private readonly cache: KeyedJsonRowCache
 
-  constructor(userDataPath: string) {
+  constructor(
+    userDataPath: string,
+    private readonly onRecovered?: () => void
+  ) {
     this.cache = new KeyedJsonRowCache(join(userDataPath, DATABASE_FILE), {
       schemaVersion: 1,
       legacyPath: join(userDataPath, LEGACY_FILE)
@@ -59,9 +64,13 @@ export class MobileNotificationDismissalStore {
     const unread = this.hydrate()
     if (unread) {
       // Show what an older build's file says while the stored history stays unread.
-      this.entries = unread.legacy ?? []
+      this.setEntries(unread.legacy ?? [])
       this.scheduleRetry()
     }
+  }
+
+  get isSaved(): boolean {
+    return this.historyKnown && !this.dirty
   }
 
   record(event: DismissalEvent): void {
@@ -73,16 +82,28 @@ export class MobileNotificationDismissalStore {
     const previous = this.entries
     const next = applyDismissalEvent(previous, { ...event, notificationId }, now)
     this.entries = next
+    this.questionIndex.onRecord(event, notificationId, previous, next)
+    if (event.type === 'notification' && next.at(-1)?.notificationId !== notificationId) {
+      return
+    }
     if (!this.historyKnown) {
-      this.pending.push({ event: { ...event, notificationId }, at: now })
-      this.pending.splice(0, Math.max(0, this.pending.length - DISMISSAL_LIMIT))
+      this.pending.push({ ...event, notificationId, at: now })
+      this.pending = retainDismissalEntries(this.pending)
       if (this.closed) {
         // No retry timer runs after close: one bounded attempt, keeping the event on failure.
         this.attempt()
       }
       return
     }
-    const diff = collectDismissalEntryDiff(previous, next)
+    this.hasDistinctKeys ??=
+      event.type === 'notification' ? hasDistinctDeliveryKeys(previous) : undefined
+    this.hasDistinctKeys &&=
+      !notificationId.includes('\u0000') && !event.notificationEpoch.includes('\u0000')
+    const delivery =
+      event.type === 'notification' && this.hasDistinctKeys && !this.dirty ? next.at(-1) : undefined
+    const diff = delivery
+      ? collectDeliveryDiff(previous, next, delivery)
+      : collectDismissalEntryDiff(previous, next)
     if (this.dirtyKeys !== 'full') {
       this.dirtyKeys ??= new Set()
       for (const key of diff.dirtyKeys) {
@@ -93,8 +114,10 @@ export class MobileNotificationDismissalStore {
       }
     }
     this.dirty = true
-    if (!this.persist() && !this.closed) {
+    if (!this.persist(delivery ? [delivery] : this.entries) && !this.closed) {
       this.scheduleRetry()
+    } else if (this.retryTimer) {
+      this.attempt()
     }
   }
 
@@ -115,12 +138,17 @@ export class MobileNotificationDismissalStore {
   }
 
   /** Unread history cannot rule a delivery out. */
-  hasLiveDelivery(notificationId: string): boolean {
+  hasLiveDelivery(notificationId: string, original?: DeliveredNotificationIdentity): boolean {
     const now = Date.now()
     return (
-      !this.historyKnown ||
+      (!this.historyKnown && original === undefined) ||
       this.entries.some(
-        (entry) => entry.notificationId === notificationId && isLiveDismissalEntry(entry, now)
+        (entry) =>
+          entry.notificationId === notificationId &&
+          (!original ||
+            (entry.notificationEpoch === original.notificationEpoch &&
+              entry.notificationSeq === original.notificationSeq)) &&
+          isLiveDismissalEntry(entry, now)
       )
     )
   }
@@ -129,27 +157,17 @@ export class MobileNotificationDismissalStore {
     const now = Date.now()
     return this.entries
       .filter((entry) => isLiveDismissalEntry(entry, now))
-      .map(
-        ({
-          notificationId,
-          notificationEpoch,
-          notificationSeq,
-          structuredOrigin,
-          workspaceExecutionHostId,
-          worktreeId,
-          paneKey,
-          executionHost
-        }) => ({
-          notificationId,
-          notificationEpoch,
-          notificationSeq,
-          ...(structuredOrigin ? { structuredOrigin } : {}),
-          ...(worktreeId ? { worktreeId } : {}),
-          ...(paneKey ? { paneKey } : {}),
-          ...(workspaceExecutionHostId !== undefined ? { workspaceExecutionHostId } : {}),
-          ...(executionHost ? { executionHost } : {})
-        })
-      )
+      .map(toDeliveredNotificationRecord)
+  }
+
+  liveQuestionDeliveriesForSession(sessionId: string): readonly DeliveredNotificationRecord[] {
+    return this.questionIndex.liveForSession(this.entries, sessionId)
+  }
+
+  liveQuestionDeliveriesBySession(
+    sessionIds?: ReadonlySet<string>
+  ): Map<string, DeliveredNotificationRecord[]> {
+    return this.questionIndex.liveBySession(this.entries, sessionIds)
   }
 
   reconcile(delivered: readonly DeliveredNotificationIdentity[]): DeliveredNotificationIdentity[] {
@@ -212,21 +230,26 @@ export class MobileNotificationDismissalStore {
       }
       entries = loaded.value
     } else {
-      entries = loaded.rebuilt ? [] : streamed.slice(-DISMISSAL_LIMIT)
+      entries = loaded.rebuilt ? [] : retainDismissalEntries(streamed)
     }
-    for (const { event, at } of this.pending) {
-      entries = applyDismissalEvent(entries, event, at)
+    for (const event of this.pending) {
+      entries = applyDismissalEvent(entries, event, event.at)
     }
     this.dirty = this.pending.length > 0
     this.dirtyKeys = this.dirty ? 'full' : null
     this.reinsertedKeys.clear()
     this.pending.length = 0
-    this.entries = entries
+    this.setEntries(entries)
     this.historyKnown = true
     return undefined
   }
 
-  private persist(): boolean {
+  private setEntries(entries: DismissalRecordEntry[]): void {
+    this.entries = entries
+    this.questionIndex.reset(entries)
+  }
+
+  private persist(changedEntries: readonly DismissalRecordEntry[] = this.entries): boolean {
     if (!this.dirty || !this.historyKnown) {
       return true
     }
@@ -237,7 +260,7 @@ export class MobileNotificationDismissalStore {
           for (const key of this.dirtyKeys) {
             changes.set(key, null)
           }
-          for (const entry of this.entries) {
+          for (const entry of changedEntries) {
             const key = dismissalEntryKey(entry)
             if (this.dirtyKeys.has(key)) {
               // Preserve `this.entries` tail order when assigning `seq` for reinserted keys.
@@ -258,16 +281,23 @@ export class MobileNotificationDismissalStore {
       this.retryDelayMs = 0
       return true
     } catch (error) {
-      warnPersistFailed(error)
+      console.warn('[notifications] Could not persist dismissal recovery state', error)
       return false
     }
   }
 
   private attempt(): boolean {
+    const recovering = !this.isSaved || this.retryTimer !== undefined
     if (!this.historyKnown && this.hydrate()) {
       return false
     }
-    return this.persist()
+    const saved = this.persist()
+    if (saved && recovering) {
+      clearTimeout(this.retryTimer)
+      this.retryTimer = undefined
+      this.onRecovered?.()
+    }
+    return saved
   }
 
   private scheduleRetry(): void {

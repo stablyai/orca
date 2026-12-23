@@ -31,14 +31,18 @@ function terminalRunMidTurn(): AutomationRun {
   }
 }
 
-it('keeps a cancelled run cancelled when its launch, watcher or agent answers late', () => {
-  const operations: AutomationRunOperations = {
+function operationsHolding(run: AutomationRun): AutomationRunOperations {
+  return {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a run update reads and writes only these two fields of the state.
-    state: { automations: [], automationRuns: [terminalRunMidTurn()] } as unknown as PersistedState,
+    state: { automations: [], automationRuns: [run] } as unknown as PersistedState,
     flush: () => {},
     recordManualRun: () => {},
     getWorkspaceDisplayName: () => null
   }
+}
+
+it('keeps a cancelled run cancelled when its launch, watcher or agent answers late', () => {
+  const operations = operationsHolding(terminalRunMidTurn())
 
   updateAutomationRun(operations, {
     runId: 'run-1',
@@ -50,7 +54,8 @@ it('keeps a cancelled run cancelled when its launch, watcher or agent answers la
   updateAutomationRun(operations, {
     runId: 'run-1',
     status: 'dispatch_failed',
-    ...automationRunFailure('agentNoCompletion')
+    ...automationRunFailure('agentNoCompletion'),
+    providerDetail: 'Selected model is at capacity.'
   })
   updateAutomationRun(operations, { runId: 'run-1', status: 'completed' })
   // Terminal retention forgets a closed run terminal with the run's own status.
@@ -65,5 +70,55 @@ it('keeps a cancelled run cancelled when its launch, watcher or agent answers la
   expect(run.status).toBe('dispatch_failed')
   expect(run.error).toBe(AUTOMATION_RUN_CANCELLED_ERROR)
   expect(run.errorCode).toBe('runCancelled')
+  expect(run).not.toHaveProperty('providerDetail')
   expect(run.terminalPaneKey).toBeNull()
+})
+
+it("keeps a failed run's provider detail through rewrites of its error, and drops it with a new error", () => {
+  const operations = operationsHolding(terminalRunMidTurn())
+  const failure = automationRunFailure('agentDidNotComplete', { agent: 'Codex' })
+  const detail = () => operations.state.automationRuns[0]?.providerDetail
+  updateAutomationRun(operations, {
+    runId: 'run-1',
+    status: 'dispatch_failed',
+    ...failure,
+    providerDetail: 'Selected model is at capacity.'
+  })
+  // Usage collection rewrites the run with its stored error and nothing else about it.
+  updateAutomationRun(operations, {
+    runId: 'run-1',
+    status: 'dispatch_failed',
+    error: failure.error
+  })
+  expect(detail()).toBe('Selected model is at capacity.')
+  updateAutomationRun(operations, {
+    runId: 'run-1',
+    status: 'dispatch_failed',
+    ...automationRunFailure('agentNoCompletion')
+  })
+  expect(detail()).toBeUndefined()
+})
+
+it('keeps a completed run completed when terminal retention forgets it from a dispatched snapshot', () => {
+  const operations = operationsHolding({ ...terminalRunMidTurn(), terminalPtyId: 'pty-1' })
+  const forgotten = { terminalSessionId: null, terminalPaneKey: null, terminalPtyId: null }
+  const run = () => operations.state.automationRuns[0]
+
+  updateAutomationRun(operations, { runId: 'run-1', status: 'completed', error: null })
+  updateAutomationRun(operations, {
+    runId: 'run-1',
+    status: 'dispatch_failed',
+    error: 'The agent exited without reporting completion.',
+    ...forgotten
+  })
+  expect(run()).toMatchObject({ status: 'completed', error: null, terminalPtyId: 'pty-1' })
+
+  // The next sweep reads the completed run and forgets the terminal under that status.
+  updateAutomationRun(operations, {
+    runId: 'run-1',
+    status: 'completed',
+    error: null,
+    ...forgotten
+  })
+  expect(run()).toMatchObject({ status: 'completed', error: null, ...forgotten })
 })
