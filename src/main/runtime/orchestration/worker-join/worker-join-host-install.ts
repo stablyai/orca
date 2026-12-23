@@ -6,6 +6,7 @@ type JoinRpc = Pick<
   | 'getE2EEKeypair'
   | 'getWebSocketEndpoint'
   | 'getServePairingAddress'
+  | 'ensureNetworkExposure'
   | 'createPairingOffer'
   | 'getDeviceRegistry'
   | 'revokeMobileDevice'
@@ -18,6 +19,7 @@ export function installWorkerJoinHostFromRpc(rpc: JoinRpc, userDataPath: string)
     userDataPath,
     keypair: () => rpc.getE2EEKeypair(),
     boundEndpoint: () => rpc.getWebSocketEndpoint(),
+    ensureNetworkExposure: () => rpc.ensureNetworkExposure(),
     pairingAddress: () => rpc.getServePairingAddress(),
     createCoordinatorPairingCode: () => {
       // Loopback reach: the coordinator arrives through the tunnel, which ends on 127.0.0.1.

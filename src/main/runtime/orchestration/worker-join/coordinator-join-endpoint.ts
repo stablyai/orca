@@ -30,6 +30,8 @@ export async function resolveCoordinatorJoinEndpoint(
   _runtime?: unknown
 ): Promise<CoordinatorJoinEndpoint> {
   const host = workerJoinHost()
+  // A join link is the owner's choice to be reached from the network, as sharing this computer is.
+  await host?.ensureNetworkExposure()
   const keypair = host?.keypair()
   const bound = host?.boundEndpoint()
   if (!host || !keypair || !bound) {

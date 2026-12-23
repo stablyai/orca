@@ -15,6 +15,8 @@ import {
 import { createJoinAdmitter } from './coordinator-join-admission'
 import { whenWorkerJoinHost, workerJoinHost, type WorkerJoinHost } from './worker-join-host'
 import { readJoinFileLink, readWorkerJoinedState } from './worker-join-state'
+import { listJoinedWorkers } from './joined-worker-store'
+import { listJoinLinks } from './join-link-store'
 import { WorkerTunnelClient, type WorkerTunnelTarget } from './worker-tunnel-client'
 import { setWorkerRole } from './worker-role'
 import { startOnDemandPools, stopOnDemandPools } from './pool-manager/on-demand-pool-controller'
@@ -52,9 +54,42 @@ export function wireWorkerJoin(runtime: OrcaRuntimeService): void {
   whenWorkerJoinHost((host) => {
     if (isWorkerFleetOn(runtime)) {
       startWorkerSideLogged(host)
+      reopenForJoinedWorkers(runtime, host)
     }
   })
   followWorkerFleetSwitch(runtime)
+}
+
+/** After a restart the listener is where joined workers and unused join links dial, without a new link. */
+function reopenForJoinedWorkers(runtime: OrcaRuntimeService, host: WorkerJoinHost): void {
+  if (isAwaitingWorkers(runtime)) {
+    void host
+      .ensureNetworkExposure()
+      .catch((error: unknown) =>
+        console.warn(
+          '[worker-join] could not listen where joined workers dial:',
+          error instanceof Error ? error.message : error
+        )
+      )
+  }
+}
+
+function isAwaitingWorkers(runtime: OrcaRuntimeService): boolean {
+  try {
+    const db = runtime.getOrchestrationDb()
+    const now = Date.now()
+    return (
+      listJoinedWorkers(db).some((worker) => worker.state === 'joined') ||
+      listJoinLinks(db).some(
+        (link) =>
+          link.revokedAt === null &&
+          (link.expiresAt === null || Date.parse(link.expiresAt) > now) &&
+          (link.maxUses === null || link.uses < link.maxUses)
+      )
+    )
+  } catch {
+    return false
+  }
 }
 
 function startWorkerSideLogged(host: WorkerJoinHost): void {
@@ -84,6 +119,7 @@ function followWorkerFleetSwitch(runtime: OrcaRuntimeService): void {
       const host = workerJoinHost()
       if (host) {
         startWorkerSideLogged(host)
+        reopenForJoinedWorkers(runtime, host)
       }
       return
     }

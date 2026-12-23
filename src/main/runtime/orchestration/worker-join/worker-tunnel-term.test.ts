@@ -64,6 +64,7 @@ describe('joined worker coordinator term', () => {
           userDataPath,
           keypair: () => null,
           boundEndpoint: () => null,
+          ensureNetworkExposure: async () => {},
           pairingAddress: () => null,
           createCoordinatorPairingCode: () => null,
           keepOnlyDevice: () => {}

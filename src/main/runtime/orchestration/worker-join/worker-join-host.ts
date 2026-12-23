@@ -6,6 +6,8 @@ export type WorkerJoinHost = {
   keypair(): E2EEKeypair | null
   /** The listener's own endpoint, e.g. `ws://0.0.0.0:6768`; null until it listens. */
   boundEndpoint(): string | null
+  /** Coordinator side: listens on the network, not only on loopback (a pinned --bind stays). */
+  ensureNetworkExposure(): Promise<void>
   /** `--pairing-address` of `orca serve`; null when not given. */
   pairingAddress(): string | null
   /** Worker side: a runtime-scope pairing link for its coordinator; null when pairing is unavailable. */
