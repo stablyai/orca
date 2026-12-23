@@ -5,6 +5,7 @@ import type { ConnectorContextItem } from '../../shared/connectors/connector-clo
 import { quotedAuthorAccess } from '../local-connectors/sender-role'
 import { displayNameOf, getRealReply, type TelegramBotRef } from './telegram-addressing'
 import type { TelegramMessage } from './telegram-api-types'
+import { telegramTextWithLinks } from './telegram-linked-text'
 import { listTelegramAttachments } from './telegram-media'
 import type { TelegramTrackedThread } from './telegram-state-codec'
 
@@ -28,7 +29,7 @@ export function quotedTelegramContext(
     ({ kind, name, mimeType: type }) => ({ kind, name, type })
   )
   const text = [
-    msg.quote?.text || parent?.text || parent?.caption,
+    msg.quote?.text || (parent && telegramTextWithLinks(parent)),
     formatConnectorFileLines(files, null, 'telegram')
   ]
     .filter(Boolean)
