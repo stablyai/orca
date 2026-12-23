@@ -22,7 +22,7 @@ export const SPEECH_READ_ALOUD_SERVER_COMMAND_SPECS: CommandSpec[] = [
       'The host asks <base-url>/audio/speech to say a short test phrase as mp3 before saving; a local server such as Kokoro needs no key.',
       'An error or non-mp3 audio is refused. A server that does not answer is saved, with a warning.',
       'Phones paired to this host read replies aloud with it.',
-      'The server is saved once per OS user (~/.orca), so other Orca apps on this computer use it too.',
+      'The server is saved once per OS user (~/.orca), sealed by the app that saves it; another Orca app on this computer may see it but be unable to use it.',
       'With --key-stdin the key is read from stdin so it never lands in shell history.',
       'Leaving out --key-stdin keeps a saved key while the base URL reaches the same server.'
     ],

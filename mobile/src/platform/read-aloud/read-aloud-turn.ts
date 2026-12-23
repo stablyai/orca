@@ -3,7 +3,7 @@ import { AppState, type NativeEventSubscription } from 'react-native'
 import type { ReadAloudEngine } from './read-aloud-contract'
 
 // One reply speaks at a time across the chat; rows come and go as the list scrolls, so the turn lives here.
-type Turn = { id: string; engine: ReadAloudEngine }
+type Turn = { id: string; engine: ReadAloudEngine; replaced?: true }
 
 let current: Turn | null = null
 let leaving: NativeEventSubscription | null = null
@@ -48,8 +48,11 @@ export async function playReadAloud(
   id: string,
   text: string
 ): Promise<'ended' | 'stopped' | 'replaced'> {
+  if (current) {
+    current.replaced = true
+  }
   stopReadAloud()
-  const turn = { id, engine }
+  const turn: Turn = { id, engine }
   setTurn(turn)
   try {
     await engine.speak(text)
@@ -60,7 +63,8 @@ export async function playReadAloud(
     setTurn(null)
     return 'ended'
   }
-  return current ? 'replaced' : 'stopped'
+  // Marked on the turn: what replaced it may already have finished.
+  return turn.replaced || current ? 'replaced' : 'stopped'
 }
 
 export function toggleReadAloud(engine: ReadAloudEngine, id: string, text: string): void {

@@ -16,8 +16,8 @@ import { readAloudServerStatusRead, readAloudSynthesize } from './read-aloud-ope
 let pagePlayer: PageAudioPlayer | null = null
 const player = (): PageAudioPlayer => (pagePlayer ??= createPageAudioPlayer())
 
-// A failed status read is retried when a button next mounts, but no sooner than this.
-const FAILED_STATUS_RETRY_MS = 30_000
+// No voice server, or a failed read: asked again when a button next mounts, but no sooner than this.
+const STATUS_RETRY_MS = 30_000
 
 // Whether a host has a voice server, read on first use and again on every reconnect.
 type Availability = {
@@ -25,7 +25,7 @@ type Availability = {
   reading: boolean
   /** Asked again mid-read: that read may be on a connection already replaced. */
   stale: boolean
-  failedAt: number | null
+  unreadySince: number | null
   listeners: Set<() => void>
 }
 const availabilityByClient = new WeakMap<RpcClient, Availability>()
@@ -50,8 +50,10 @@ async function readAvailability(client: RpcClient, entry: Availability): Promise
     entry.stale = false
     return readAvailability(client, entry)
   }
-  entry.failedAt = verdict.kind === 'failed' ? Date.now() : null
-  setReady(entry, engineAvailability(verdict))
+  const ready = engineAvailability(verdict)
+  // A server can be saved on the computer at any time, without the phone reconnecting.
+  entry.unreadySince = ready ? null : Date.now()
+  setReady(entry, ready)
 }
 
 function setReady(entry: Availability, ready: boolean): void {
@@ -68,7 +70,7 @@ function subscribeAvailability(client: RpcClient, listener: () => void): () => v
       ready: false,
       reading: false,
       stale: false,
-      failedAt: null,
+      unreadySince: null,
       listeners: new Set()
     }
     entry = created
@@ -80,7 +82,7 @@ function subscribeAvailability(client: RpcClient, listener: () => void): () => v
       }
     })
     void readAvailability(client, created)
-  } else if (entry.failedAt !== null && Date.now() - entry.failedAt >= FAILED_STATUS_RETRY_MS) {
+  } else if (entry.unreadySince !== null && Date.now() - entry.unreadySince >= STATUS_RETRY_MS) {
     void readAvailability(client, entry)
   }
   const current = entry

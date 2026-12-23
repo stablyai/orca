@@ -1,9 +1,9 @@
 import type { NativeChatMessage } from '../../../../../src/shared/native-chat/native-chat-types'
 import {
   lastUserMessageId,
-  voiceCallReply,
-  type MobileVoiceCallTurn
-} from './mobile-voice-call-reply'
+  type VoiceCallTurnSent
+} from '../../../../../src/shared/speech/voice-call/voice-call-turn-replies'
+import { voiceCallReply } from './mobile-voice-call-reply'
 
 export type MobileVoiceCallPhase = 'off' | 'listening' | 'thinking' | 'speaking'
 export type MobileVoiceCallState = { phase: MobileVoiceCallPhase; muted: boolean }
@@ -58,7 +58,7 @@ export function createMobileVoiceCallSession(deps: MobileVoiceCallDeps): MobileV
   let state: MobileVoiceCallState = { phase: 'off', muted: false }
   let messages: readonly NativeChatMessage[] = []
   let working = false
-  let turn: MobileVoiceCallTurn | null = null
+  let turn: VoiceCallTurnSent | null = null
   // Every new listen, speak or end takes the next number; late callbacks check it is still theirs.
   let generation = 0
   let micOpen = false

@@ -70,7 +70,12 @@ export async function synthesizeReadAloudClip(
     })
     // The phone plays every clip as audio/mpeg. The body decides: servers mislabel mp3, and label other audio as mp3.
     if (!startsLikeMp3(bytes)) {
-      const labelled = response.headers.get('content-type') || 'no type'
+      // The header is the server's to write and this message reaches setup errors, so only a plain media type.
+      const type = response.headers.get('content-type')?.split(';')[0].trim() ?? ''
+      const safe =
+        /^[\w.+-]{1,64}\/[\w.+-]{1,64}$/.test(type) &&
+        !(provider.apiKey && type.includes(provider.apiKey))
+      const labelled = safe ? type : 'no usable type'
       throw new ReadAloudSynthesisError(
         'not_audio',
         `Expected mp3 audio, got ${bytes.length === 0 ? 'an empty reply' : `a reply labelled ${labelled}`}`

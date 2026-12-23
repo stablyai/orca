@@ -17,6 +17,8 @@ export function VoiceReadAloudSettings(): React.JSX.Element {
   const [status, setStatus] = useState<ReadAloudServerStatus | null>(null)
   const [dialogOpen, setDialogOpen] = useState(false)
   const [pending, setPending] = useState(false)
+  // Opening the form before the saved server arrives would show it blank.
+  const [loading, setLoading] = useState(true)
 
   const refresh = useCallback(async () => {
     try {
@@ -24,6 +26,7 @@ export function VoiceReadAloudSettings(): React.JSX.Element {
     } catch {
       setStatus(null)
     }
+    setLoading(false)
   }, [])
 
   useEffect(() => {
@@ -109,7 +112,7 @@ export function VoiceReadAloudSettings(): React.JSX.Element {
             <Button
               variant="outline"
               size="sm"
-              disabled={pending}
+              disabled={pending || loading}
               onClick={() => setDialogOpen(true)}
             >
               {configured

@@ -3,6 +3,7 @@ import { Play, Square } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { VoiceSettings } from '../../../../../shared/speech/speech-types'
 import { useTranslate } from '@/i18n/use-translate'
+import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 import { Button } from '../../ui/button'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../ui/select'
 import { SettingsRow } from '../form-controls/SettingsFormControls'
@@ -89,7 +90,8 @@ export function VoiceCallSettings({
                 'components.settings.voice.call.noVoices',
                 'This computer offers no system voices, so voice calls are off.'
               )
-            : hasNaturalSpeechVoice(voices, language)
+            : // The download path below is macOS's.
+              getShortcutPlatform() !== 'darwin' || hasNaturalSpeechVoice(voices, language)
               ? t(
                   'components.settings.voice.call.voiceShort',
                   'A system voice. Automatic picks one for your dictation language.'
@@ -149,8 +151,8 @@ export function VoiceCallSettings({
         description={t('components.settings.voice.call.rateShort', 'How fast replies are read.')}
         labelId={rateLabelId}
         control={
+          // Phones get this speed from the voice server too, so it needs no system voice here.
           <Select
-            disabled={voices.length === 0}
             value={String(rate)}
             onValueChange={(value) => onUpdateVoiceSettings({ callReplyRate: Number(value) })}
           >

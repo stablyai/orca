@@ -12,6 +12,11 @@ import { subscribeAppStoreKeys, useAppStoreKey } from '@/store/use-app-store-key
 import type { NativeChatMessage } from '../../../../../shared/native-chat/native-chat-types'
 import { nativeChatMessageCopyText } from '../../../../../shared/native-chat/transcript/messages/native-chat-message-copy-text'
 import { voiceCallSpokenText } from '../../../../../shared/speech/voice-call/voice-call-spoken-text'
+import {
+  lastUserMessageId,
+  voiceCallTurnReplies,
+  type VoiceCallTurnSent
+} from '../../../../../shared/speech/voice-call/voice-call-turn-replies'
 import { dispatchDictationControl } from '../../dictation/dictation-control-events'
 import { canStartDictation, isDictationUnderway } from '../../dictation/dictation-session-machine'
 import { subscribeDictationMeter } from '../../dictation/dictation-meter-store'
@@ -41,25 +46,21 @@ const UNSPOKEN_REPLY_WAIT_MS = 3000
 // Last started wins: one composer's call ends any other's.
 let endOpenCall: (() => void) | null = null
 
-/**
- * The assistant's words since the chat's last user message, ready to speak, keyed by the last reply
- * row's id. The text is empty when the reply has nothing to say aloud; null means no reply yet.
- */
-function replySinceLastUserMessage(
-  messages: readonly NativeChatMessage[]
+/** The reply to this turn, ready to speak, keyed by its last row. Empty text has nothing to say aloud. */
+function spokenReply(
+  messages: readonly NativeChatMessage[],
+  turn: VoiceCallTurnSent
 ): { key: string; text: string } | null {
-  const lastUser = messages.findLastIndex((message) => message.role === 'user')
-  const replies = messages.slice(lastUser + 1).filter((message) => message.role === 'assistant')
-  const text = replies
-    .map((message) => voiceCallSpokenText(nativeChatMessageCopyText(message)))
-    .filter(Boolean)
-    .join(' ')
-  const last = replies.at(-1)
-  return last ? { key: last.id, text } : null
-}
-
-function lastUserMessageId(messages: readonly NativeChatMessage[]): string | null {
-  return messages.findLast((message) => message.role === 'user')?.id ?? null
+  const answer = voiceCallTurnReplies(messages, turn)
+  return (
+    answer && {
+      key: answer.replies.at(-1)!.id,
+      text: answer.replies
+        .map((message) => voiceCallSpokenText(nativeChatMessageCopyText(message)))
+        .filter(Boolean)
+        .join(' ')
+    }
+  )
 }
 
 export type BotVoiceCall = {
@@ -96,8 +97,8 @@ export function useBotVoiceCall({
   // Still turning the user's words into text: the send waits for it.
   const transcribing = useAppStoreKey('dictationState', (dictation) => dictation === 'stopping')
   const playbackRef = useRef<SpeechPlayback | null>(null)
-  // The last user message before this turn's send; a newer one means the send landed.
-  const sentAfterRef = useRef<string | null>(null)
+  // What this turn sent; its reply is the one to read.
+  const sentRef = useRef<VoiceCallTurnSent>({ text: '', after: null })
   const turnStartedRef = useRef(false)
 
   const turnRef = useRef<VoiceCallTurn | null>(null)
@@ -133,10 +134,15 @@ export function useBotVoiceCall({
   }, [listenAgain])
 
   const sendTurn = useEffectEvent((turn: VoiceCallTurn) => {
-    sentAfterRef.current = lastUserMessageId(messages)
+    const after = lastUserMessageId(messages)
+    sentRef.current = { text: '', after }
     turnStartedRef.current = false
     setPhase('waiting')
-    turn.finish(send, (heard) => {
+    const sendWords = (words: string): Promise<boolean> => {
+      sentRef.current = { text: words, after }
+      return send(words)
+    }
+    turn.finish(sendWords, (heard) => {
       // Words that didn't go stay in the draft, and the call waits muted beside them.
       if (heard) {
         setMuted(true)
@@ -257,9 +263,7 @@ export function useBotVoiceCall({
       turnStartedRef.current = true
       return undefined
     }
-    // Until the sent message lands, the transcript's last reply is the previous turn's.
-    const landed = lastUserMessageId(messages) !== sentAfterRef.current
-    const reply = landed ? replySinceLastUserMessage(messages) : null
+    const reply = sentRef.current.text ? spokenReply(messages, sentRef.current) : null
     if (!reply && transcribing) {
       // The message hasn't been sent yet; a slow transcription must not end the wait for it.
       return undefined

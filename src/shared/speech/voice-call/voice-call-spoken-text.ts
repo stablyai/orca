@@ -52,6 +52,19 @@ export function voiceCallSpokenText(markdown: string): string {
   return sentences.join(' ')
 }
 
+// Japanese and Chinese run without spaces; cut between code points so no character is halved.
+function splitLongWord(word: string, maxLength: number): string[] {
+  if (word.length <= maxLength) {
+    return [word]
+  }
+  const points = Array.from(word)
+  const pieces: string[] = []
+  for (let start = 0; start < points.length; start += maxLength) {
+    pieces.push(points.slice(start, start + maxLength).join(''))
+  }
+  return pieces
+}
+
 /**
  * Splits spoken text at sentence ends into pieces no longer than `maxLength`, since engines cut long
  * utterances short. `pack` joins short sentences into one piece; without it each sentence is its own,
@@ -69,7 +82,7 @@ export function voiceCallSpeechChunks(text: string, maxLength = 220, pack = true
       current = ''
     }
     if (sentence.length > maxLength) {
-      for (const word of sentence.split(/\s+/)) {
+      for (const word of sentence.split(/\s+/).flatMap((long) => splitLongWord(long, maxLength))) {
         if (current && current.trimEnd().length + word.length + 1 > maxLength) {
           chunks.push(current.trim())
           current = ''

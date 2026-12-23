@@ -47,6 +47,9 @@ const UNCONFIGURED: ReadAloudServerStatus = {
   protection: null
 }
 
+// A removal supersedes a save still waiting on its test.
+let removals = 0
+
 // Short, so the check costs one quick request.
 const TEST_PHRASE = 'Ready.'
 
@@ -85,13 +88,18 @@ export async function saveVerifiedReadAloudServer(input: {
   if ((await savedCredentialUnreadable(store.envelopeFile())) === 'sealed-elsewhere') {
     refuseCredentialSealedElsewhere('voice server')
   }
+  const removedBefore = removals
   const provider = await resolveReadAloudServer(input)
   const reachable = await testReadAloudServer(provider)
+  if (removals !== removedBefore) {
+    throw new Error('The voice server was removed while it was being tested, so it was not saved.')
+  }
   await store.save(JSON.stringify(provider))
   return { ...statusOf(provider, await store.protection()), reachable }
 }
 
 export async function clearReadAloudServer(): Promise<ReadAloudServerStatus> {
+  removals += 1
   await store.clear()
   return UNCONFIGURED
 }

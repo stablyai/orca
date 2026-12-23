@@ -1735,8 +1735,8 @@
       "thinkingMuted": "Düşünüyor… Sessizde",
       "speaking": "Konuşuyor…",
       "muted": "Sessizde",
-      "mute": "Sesi kapat",
-      "unmute": "Sesi aç",
+      "mute": "Mikrofonu kapat",
+      "unmute": "Mikrofonu aç",
       "stopSpeaking": "Konuşmayı durdur"
     }
   },

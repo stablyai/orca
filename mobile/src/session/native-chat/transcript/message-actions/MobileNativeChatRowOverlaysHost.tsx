@@ -34,6 +34,7 @@ import { sayMobileNativeChatRewind } from '../../history/mobile-native-chat-rewi
 import { useMobileNativeChatRewindDialog } from './use-mobile-native-chat-rewind-dialog'
 import { MobileNativeChatRewindDialog } from './MobileNativeChatRewindDialog'
 import { MobileReadAloudClientContext } from '../../../../platform/read-aloud/read-aloud-client-context'
+import { useStopReadAloudWithChat } from '../../../../platform/read-aloud/read-aloud-turn'
 
 export function MobileNativeChatRowOverlaysHost({
   conversation,
@@ -55,6 +56,7 @@ export function MobileNativeChatRowOverlaysHost({
   children?: React.ReactNode
 }): React.JSX.Element {
   const t = useMobileTranslation()
+  useStopReadAloudWithChat(conversation.surfaceId)
   const hostUpdateLine = useHostUpdateToast().message
   const unavailableLine =
     rewindUnavailable?.kind === 'host-update'
