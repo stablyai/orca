@@ -18,9 +18,9 @@ const toastMocks = vi.hoisted(() => ({
 
 vi.mock('sonner', () => ({ toast: toastMocks }))
 
-function makeEntry(id: string): FolderDrag['savedEntries'][number] {
+function makeEntry(id: string): FolderDrag['visibleEntries'][number] {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: dropInBotFolders reads only `id` from entries.
-  return { id } as FolderDrag['savedEntries'][number]
+  return { id } as FolderDrag['visibleEntries'][number]
 }
 
 const originalApi = Object.getOwnPropertyDescriptor(window, 'api')
@@ -87,7 +87,7 @@ it('restores both sortBy and the pre-drop folder order on Undo after dragging a 
     list,
     {
       layout: initial,
-      savedEntries: visibleEntries,
+      order: visibleEntries.map(({ id }) => id),
       visibleEntries,
       selectedEntries: [],
       clearSelection: () => {}
@@ -160,7 +160,7 @@ it('preserves active sort when dropping a loose bot onto an expanded folder memb
   const visibleEntries = ['local/a', 'local/c'].map(makeEntry)
   const drag = {
     layout: initial,
-    savedEntries: visibleEntries,
+    order: visibleEntries.map(({ id }) => id),
     visibleEntries,
     selectedEntries: [],
     clearSelection: () => {}
@@ -234,7 +234,7 @@ it('keeps Undo active when folder restore fails and skips switching sort if sort
   const visibleEntries = ['local/a', 'local/b', 'local/c'].map(makeEntry)
   const drag = {
     layout: initial,
-    savedEntries: visibleEntries,
+    order: visibleEntries.map(({ id }) => id),
     visibleEntries,
     selectedEntries: [],
     clearSelection: () => {}

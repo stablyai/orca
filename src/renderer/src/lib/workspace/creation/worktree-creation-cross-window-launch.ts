@@ -221,6 +221,9 @@ export async function dispatchWorktreeCreationInOwnerWindow(args: {
       repoId: effectiveRequest.repoId,
       agent: effectiveRequest.agent,
       ...(agentLaunchRoute ? { agentLaunchRoute } : {}),
+      ...(effectiveRequest.requestedSurface
+        ? { requestedSurface: effectiveRequest.requestedSurface }
+        : {}),
       structuredLaunch,
       ...(result.setup ? { setup: result.setup } : {}),
       ...(effectiveRequest.issueCommand ? { issueCommand: effectiveRequest.issueCommand } : {}),

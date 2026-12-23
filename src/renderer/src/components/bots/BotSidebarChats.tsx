@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import { useShallow } from '@/store/shallow'
+import { AttachedWorktreeCards } from '@/components/sidebar/AttachedWorktreeCards'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { openBotHomeTab } from '@/lib/bot-catalog'
 import { cn } from '@/lib/class-names'
@@ -30,7 +31,6 @@ import {
   toRevealHeld,
   useBotsRevealRequest
 } from './bots-sidebar-reveal-context'
-import { BOT_CHAT_ROW_PADDING_LEFT, BotSidebarWorkerLines } from './BotSidebarWorkerLines'
 import { BotSidebarOlderToggle } from './BotSidebarOlderChats'
 import {
   useBotHomeFrontTab,
@@ -257,13 +257,18 @@ export function BotSidebarChats({
     // `contents`, so the rows stay the parent's flex children; it only watches the pointer and focus.
     <div ref={holdRef} className="contents" {...holdHandlers}>
       {rows}
-      <BotSidebarWorkerLines
-        roots={view.stray}
-        lineageChildrenByParentIdentity={lineageChildrenByParentIdentity}
-        lineOwnerHostId={bot.hostId}
-        {...workerLines}
-        onOpen={onOpen}
-      />
+      {view.stray.length > 0 ? (
+        <div className="-ml-1 flex flex-col gap-1">
+          <AttachedWorktreeCards
+            roots={view.stray}
+            lineageChildrenByParentIdentity={lineageChildrenByParentIdentity}
+            compactLine
+            lineOwnerHostId={bot.hostId}
+            {...workerLines}
+            onOpen={onOpen}
+          />
+        </div>
+      ) : null}
     </div>
   )
 }
@@ -346,11 +351,10 @@ function BotSidebarChat({
           tabIndex={0}
           aria-expanded={foldable ? open : undefined}
           className={cn(
-            'group/bot-chat flex h-6 min-w-0 cursor-pointer items-center gap-1.5 rounded-md text-xs text-muted-foreground outline-none hover:bg-sidebar-accent focus-visible:ring-[3px] focus-visible:ring-ring/50',
+            'group/bot-chat flex h-6 min-w-0 cursor-pointer items-center gap-1.5 rounded-md pl-1 text-xs text-muted-foreground outline-none hover:bg-sidebar-accent focus-visible:ring-[3px] focus-visible:ring-ring/50',
             BOT_ROW_END_CLASS_NAME.line,
             active && 'bg-sidebar-accent'
           )}
-          style={{ paddingLeft: BOT_CHAT_ROW_PADDING_LEFT }}
           onClick={pressRow}
           onKeyDown={(event) => {
             if (event.key === 'Enter' || event.key === ' ') {
@@ -387,13 +391,15 @@ function BotSidebarChat({
         </div>
       </BotChatContextMenu>
       {open ? (
-        <BotSidebarWorkerLines
-          roots={lines}
-          lineageChildrenByParentIdentity={lineageChildrenByParentIdentity}
-          lineOwnerHostId={bot.hostId}
-          {...workerLines}
-          onOpen={onOpen}
-        >
+        <div className="-ml-1 flex flex-col gap-1">
+          <AttachedWorktreeCards
+            roots={lines}
+            lineageChildrenByParentIdentity={lineageChildrenByParentIdentity}
+            compactLine
+            lineOwnerHostId={bot.hostId}
+            {...workerLines}
+            onOpen={onOpen}
+          />
           <BotChatPaging
             more={
               paging
@@ -406,9 +412,9 @@ function BotSidebarChat({
                 : []
             }
             onFewer={steps > 0 ? () => onStep(0) : null}
-            className="pr-2 pb-1 pl-4.75"
+            className="pr-2 pb-1 pl-8.75"
           />
-        </BotSidebarWorkerLines>
+        </div>
       ) : null}
     </div>
   )

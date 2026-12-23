@@ -1,5 +1,29 @@
 import { expect, it } from 'vitest'
-import { parseTaskQuery, stripRepoQualifiers, withQualifier } from './task-query'
+import {
+  parseTaskQuery,
+  serializeTaskQuery,
+  stripRepoQualifiers,
+  withQualifier
+} from './task-query'
+
+it('round-trips a Boolean group while stripping a top-level repo filter', () => {
+  // Why: extracting an operand from the group changes the meaning of the GitHub search.
+  const query = parseTaskQuery(
+    stripRepoQualifiers('repo:o/p is:pr is:open (label:bug OR  label:"help wanted")')
+  )
+  expect(query).toMatchObject({
+    state: 'open',
+    labels: [],
+    freeText: '(label:bug OR  label:"help wanted")'
+  })
+  expect(serializeTaskQuery(query)).toBe('is:pr is:open (label:bug OR  label:"help wanted")')
+})
+
+it('double-quotes single-quoted phrases inside a Boolean group', () => {
+  expect(stripRepoQualifiers("repo:o/p ('bar baz' OR (label:'help wanted' don't))")).toBe(
+    `("bar baz" OR (label:"help wanted" don't))`
+  )
+})
 
 it('round-trips labels containing a mid-word apostrophe', () => {
   const query = withQualifier('is:pr', 'labels', ["won't-fix", 'bug'])

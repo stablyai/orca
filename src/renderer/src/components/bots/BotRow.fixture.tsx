@@ -13,7 +13,6 @@ import { folderWorkspaceKey } from '../../../../shared/workspace/identity/worksp
 import { ConfirmationDialogProvider } from '../dismiss/confirmation/confirmation-dialog'
 import { BotRow } from './BotRow'
 import { BOT_WORKSPACE_LINE_INDENT } from './BotSidebarEntry'
-import { BOT_WORKER_LINE_OFFSET } from './BotSidebarWorkerLines'
 import { chatPaneKey } from '../../../../shared/agent-session/view/structured-agent-session-projection'
 
 const now = Date.now()
@@ -214,7 +213,7 @@ function home(owner: Bot, fields: Parameters<typeof makeFolderWorkspace>[0] = {}
 const fold = (folded: boolean, working = 1) => ({
   folded,
   total: 2,
-  counts: { permission: 0, working, failed: 0 },
+  counts: { permission: 0, working },
   onToggle: () => {}
 })
 
@@ -272,37 +271,30 @@ const CASES: [string, number, React.ReactNode][] = [
     280,
     <>
       {row(builder, { fold: fold(false) })}
-      <div
-        className="flex flex-col"
-        style={{ marginLeft: BOT_WORKSPACE_LINE_INDENT + BOT_WORKER_LINE_OFFSET }}
-      >
+      <div className="flex flex-col" style={{ marginLeft: BOT_WORKSPACE_LINE_INDENT }}>
         <WorktreeCard
           worktree={worker('flaky', 'Fix flaky sidebar test')}
           repo={repo}
           isActive={false}
           compactLine
-          flushSurface
         />
         <WorktreeCard
           worktree={worker('docs', 'Update install docs')}
           repo={repo}
           isActive={false}
           compactLine
-          flushSurface
         />
         <WorktreeCard
           worktree={worker('pair', 'Compare renderer fixes')}
           repo={repo}
           isActive={false}
           compactLine
-          flushSurface
         />
         <WorktreeCard
           worktree={worker('sweep', 'Parallel perf sweep, all panes')}
           repo={repo}
           isActive={false}
           compactLine
-          flushSurface
         />
       </div>
     </>

@@ -11,7 +11,6 @@ import {
   type BotChatTreeRead,
   type BotChatTreeWorker
 } from '../../../../shared/bots/bot-chat-tree'
-import { botWorkspaceHostKey } from '../../../../shared/bots/bot-workspace-chats'
 import {
   folderWorkspaceKey,
   worktreeWorkspaceKey
@@ -100,17 +99,9 @@ export function fixtureFor(
   folds: Record<string, 'open' | 'folded'> = {},
   botFolded = false,
   /** One worker, selected, with this many child workspaces of its own. */
-  selected?: { worker: string; children: number },
-  /** What workers were asked to do, by workspace name; it names their rows. */
-  tasks: Record<string, string> = {}
+  selected?: { worker: string; children: number }
 ) {
-  const workspaceTasks = Object.fromEntries(
-    Object.entries(tasks).map(([name, title]) => [
-      botWorkspaceHostKey('local', `repo-1::/${name}`),
-      { title }
-    ])
-  )
-  const tree = { ...treeOf(chats), workspaceTasks }
+  const tree = treeOf(chats)
   const line = (id: string) => {
     const name = id.slice('repo-1::/'.length)
     return makeWorktree({

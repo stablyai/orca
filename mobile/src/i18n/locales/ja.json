@@ -709,7 +709,9 @@
       "waitingFor": "{{host}} に再接続すると送信されます",
       "waiting": "デスクトップに再接続すると送信されます",
       "behind": "待機中 — 前のメッセージに対応が必要です",
-      "closed": "Orca が閉じる前に送信されませんでした"
+      "closed": "Orca が閉じる前に送信されませんでした",
+      "member": "このメッセージはグループチャットで送信してください。",
+      "unsent": "未送信"
     },
     "receipt": {
       "cancelled": "キャンセル",
@@ -953,7 +955,8 @@
       "temporaryErrorWithHttpStatusRetryingInAttempts": "一時的なエラー · {{duration}}後に再試行 ({{attempt}}/{{maxAttempts}}) (HTTP {{httpStatus}})",
       "temporaryErrorWithHttpStatusRetryingIn": "一時的なエラー · {{duration}}後に再試行 (HTTP {{httpStatus}})",
       "temporaryErrorWithHttpStatusRetryingAttempts": "一時的なエラー · 再試行中 ({{attempt}}/{{maxAttempts}}) (HTTP {{httpStatus}})",
-      "temporaryErrorWithHttpStatusRetrying": "一時的なエラー · 再試行中 (HTTP {{httpStatus}})"
+      "temporaryErrorWithHttpStatusRetrying": "一時的なエラー · 再試行中 (HTTP {{httpStatus}})",
+      "retryWithAttemptNumber": "{{label}} (#{{attempt}})"
     },
     "usageLimit": {
       "reached": "{{agent}} が使用量の上限に達しました。",
@@ -975,7 +978,6 @@
       "metaResets": "{{time}} にリセット",
       "metaLimitedAccount": "{{account}} · {{time}}",
       "autoContinue": "自動再開",
-      "autoContinueAt": "{{time}} に自動再開",
       "autoContinueFailed": "自動再開の設定を変更できませんでした。もう一度お試しください。",
       "providerAccounts": "{{agent}} アカウント",
       "providerAccountsNote": "このコンピュータ上のすべての {{agent}} チャットで使用するアカウントが変わります。",
@@ -2356,7 +2358,6 @@
         "via": "{{bot}} 経由の {{name}}"
       },
       "slackMirror": {
-        "retry": "再試行",
         "switch": "このチャットを Slack に投稿",
         "delete": "Slack から削除",
         "channel": "{{channel}} のスレッドにも投稿します",
@@ -2760,7 +2761,12 @@
       "sessionLimit": "このコンピュータでディクテーション中のデバイスが多すぎます。いずれかが終わってから、もう一度お試しください。",
       "sessionLost": "ディクテーション中にコンピュータとの接続が切れました。再試行してください。",
       "updateFailed": "ディクテーション設定の更新に失敗しました。",
-      "connectionTooSlow": "音声ディクテーションには接続速度が遅すぎます。接続が改善してから再試行してください。"
+      "connectionTooSlow": "音声ディクテーションには接続速度が遅すぎます。接続が改善してから再試行してください。",
+      "modelInUse": "この音声モデルは現在処理中です。しばらく待ってからもう一度お試しください。",
+      "modelNotDownloadable": "この音声モデルはダウンロードできません。",
+      "modelUnknown": "この音声モデルは利用できなくなりました。",
+      "modelNotDeletable": "この音声モデルは削除できません。",
+      "dictationUnavailable": "現在、音声ディクテーションを利用できません。"
     },
     "controls": {
       "start": "音声入力",
@@ -2823,6 +2829,7 @@
     "fileExplorerPanel": {
       "backToSession": "セッションに戻る",
       "closeFiles": "ファイル一覧を閉じる",
+      "contentSearchIncomplete": "ファイル内の検索結果が一部表示されていない可能性があります。",
       "emptyState": "ファイルが見つかりません。",
       "loading": "ファイルを読み込み中…",
       "searching": "検索中…",
@@ -3278,6 +3285,7 @@
       "serverUpdateAnyway": "それでも {{server}} を更新しますか？",
       "updateAnyway": "それでも更新",
       "notNow": "後で",
+      "updateAnywayLegacyChats": "現在のチャットとターミナルは実行を継続できます。このサーバーは古いバージョンのため、更新中に送信したメッセージの配信が中断される可能性があります。次のメッセージは更新が完了してから送信してください。",
       "updateAnywayUncounted": "Orca はこのホスト上のターミナルを数えられませんでした。更新は、そこでターミナルデーモンが動作していない場合にのみ実行され、Orca のサーバー自体が実行しているターミナルは終了します。",
       "updateAnywayCounted": "このホストでターミナルが実行中です。更新中も実行は続き、Orca のサーバーが再起動するとペインが再接続されます。",
       "serverUpdatedTo": "{{server}} を {{version}} に更新しました",
@@ -4840,7 +4848,8 @@
     },
     "nativeChatView": {
       "loading": "会話を読み込んでいます…",
-      "linkedMessageMissing": "そのメッセージが見つかりませんでした。"
+      "linkedMessageMissing": "そのメッセージが見つかりませんでした。",
+      "sendInRoom": "メッセージはグループチャットで送信してください。"
     },
     "contentState": {
       "connectingTo": "{{host}} に接続中…",
@@ -4944,7 +4953,8 @@
       "tryAgain": "再試行してください。",
       "unavailable": "このコンピューターでは {{agent}} のチャットを利用できません。",
       "uncheckable": "このターミナルで何が実行中か Orca が確認できませんでした。再試行してください。",
-      "unconfirmed": "チャットが開いたことを Orca が確認できませんでした。再試行する前にタブを確認してください。"
+      "unconfirmed": "チャットが開いたことを Orca が確認できませんでした。再試行する前にタブを確認してください。",
+      "workerTaskOpen": "このターミナルには実行中のワーカータスクが残っています。タスクが終了してからもう一度お試しください。"
     },
     "textSizeSheet": {
       "chatTitle": "チャットの文字",
@@ -6143,7 +6153,8 @@
       "openIssues": "オープンな Issue",
       "closedIssues": "クローズ済みの Issue",
       "closedPullRequests": "クローズ済みのプルリクエスト",
-      "mergedPullRequests": "マージ済みのプルリクエスト"
+      "mergedPullRequests": "マージ済みのプルリクエスト",
+      "showMore": "さらに表示"
     },
     "itemDetailPage": {
       "checkPassed": "通過",
@@ -6626,6 +6637,10 @@
     }
   },
   "worktree": {
+    "serverHostHealth": {
+      "startOnComputer": "コンピューターで開始",
+      "openOnComputer": "コンピューターで開く"
+    },
     "desktopWslHostNotice": {
       "yourComputer": "お使いのコンピューター",
       "distroHost": "WSL ディストリビューション {{distro}}",
@@ -7105,6 +7120,12 @@
             "deepseek": {
               "expired": {
                 "apiKey": "DeepSeek API キーが拒否されました。設定で置き換えてください。"
+              }
+            },
+            "mistralVibe": {
+              "refresh": {
+                "label": "Vibe を実行して更新",
+                "message": "Orca が動作しているコンピューターのターミナルで vibe を実行してください。起動してから、使用状況を再度取得してください。"
               }
             }
           },
@@ -8058,8 +8079,6 @@
     "items": {
       "chat": {
         "opensInItems": "「アイテム」で開きます",
-        "moreItems": "+{{count}} 件",
-        "commentOn": "コメント先",
         "marked": "{{items}} を完了にしました",
         "canceled": "{{items}} をキャンセルしました",
         "added": "{{items}} を追加しました",
@@ -8078,12 +8097,10 @@
         "youMoved": "あなたが {{items}} を「{{status}}」に移動しました",
         "youChanged": "あなたが {{items}} を変更しました",
         "changes": "{{from}} → {{to}} · {{count}} 件の変更",
-        "chipLabel": "{{title}}、{{status}}",
         "addedAndMoved": "{{items}} を追加して「{{status}}」に移動しました",
         "addedAndAsked": "{{items}} を追加し、その項目についてあなたに質問しました",
         "addedAndDone": "{{items}} を追加して完了にしました",
         "addedAndCanceled": "{{items}} を追加してキャンセルしました",
-        "openChat": "{{chat}} を開く",
         "byChat": {
           "moved": "{{chat}} が {{items}} を「{{status}}」に移動しました",
           "askedYou": "{{chat}} が {{items}} についてあなたに質問しました",
@@ -8615,8 +8632,6 @@
       "startAgent": "{{agent}} を起動",
       "stepReply": "最初のメッセージ",
       "retryFailed": "再試行できませんでした。少し待ってからお試しください。",
-      "subtitle": "新規ボット · {{agent}} で動作",
-      "setup": "設定",
       "failed": "設定を完了できませんでした",
       "tryAgain": "再試行",
       "reading": "環境を把握しています…",
@@ -8954,6 +8969,8 @@
       "replyingState": "返信中",
       "showMoreWorkers_other": "さらに {{count}} 件のワーカーを表示",
       "moreMatches_other": "ほかに {{count}} 件が一致しています。名前をもう少し長く入力すると絞り込めます。",
+      "moreRuns_one": "他 {{count}} 件の実行",
+      "moreRuns_other": "他 {{count}} 件の実行",
       "readFailedTitle": "チャットを読み込めませんでした",
       "runningCount": "実行中 {{count}} 件",
       "needsYouCount": "{{count}} 件が対応待ち",

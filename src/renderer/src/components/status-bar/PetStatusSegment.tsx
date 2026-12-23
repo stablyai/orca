@@ -3,6 +3,7 @@ import { Check, PackageOpen, Trash2, Upload } from 'lucide-react'
 import { toast } from 'sonner'
 import {
   DropdownMenu,
+  DropdownMenuCheckboxItem,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuLabel,
@@ -17,10 +18,13 @@ import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { BUNDLED_PET, BUNDLED_PETS, findBundledPet, isBundledPetId } from '../pet/pet-models'
 import { PET_SIZE_MAX, PET_SIZE_MIN } from '../../../../shared/pets/pet-types'
 import { useTranslate } from '@/i18n/use-translate'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import { isPetImportFailure } from '../../../../shared/pets/pet-import-failure-copy'
 import { customPetLabel, petImportFailureText } from '../pet/pet-import-failure-text'
 import { appStoreActions } from '@/store/actions'
+import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
+import { usePetWindowSupported } from '../pet/window/use-pet-window-supported'
 
 // Keep visibility separate from experimental enablement so users can dismiss the pet without revisiting Settings.
 function PetStatusSegmentInner(): React.JSX.Element {
@@ -35,6 +39,8 @@ function PetStatusSegmentInner(): React.JSX.Element {
   const removeCustomPet = appStoreActions.removeCustomPet
   const petSize = useAppStoreKey('petSize')
   const setPetSize = appStoreActions.setPetSize
+  const petOutsideWindow = useAppStoreKey('petOutsideWindow')
+  const canShowOutside = usePetWindowSupported()
   const openSettingsPage = appStoreActions.openSettingsPage
   const openSettingsTarget = appStoreActions.openSettingsTarget
 
@@ -82,9 +88,8 @@ function PetStatusSegmentInner(): React.JSX.Element {
     } catch (error) {
       console.error('[pet-overlay] upload: error', error)
       toast.error(
-        error instanceof Error
-          ? error.message
-          : t('auto.components.status.bar.PetStatusSegment.f395c9a685', 'Failed to import file')
+        readIpcErrorDetail(error) ??
+          t('auto.components.status.bar.PetStatusSegment.f395c9a685', 'Failed to import file')
       )
     }
   }
@@ -116,12 +121,8 @@ function PetStatusSegmentInner(): React.JSX.Element {
     } catch (error) {
       console.error('[pet-overlay] pet bundle: error', error)
       toast.error(
-        error instanceof Error
-          ? error.message
-          : t(
-              'auto.components.status.bar.PetStatusSegment.cef0ab4636',
-              'Failed to import pet bundle'
-            )
+        readIpcErrorDetail(error) ??
+          t('auto.components.status.bar.PetStatusSegment.cef0ab4636', 'Failed to import pet bundle')
       )
     }
   }
@@ -155,6 +156,32 @@ function PetStatusSegmentInner(): React.JSX.Element {
             ? t('auto.components.status.bar.PetStatusSegment.1fbc51cc77', 'Hide pet')
             : t('auto.components.status.bar.PetStatusSegment.6d0a8cd179', 'Show pet')}
         </DropdownMenuItem>
+        {isPairedWebClientWindow() ? null : (
+          <DropdownMenuCheckboxItem
+            checked={petOutsideWindow && canShowOutside !== false}
+            disabled={canShowOutside !== true}
+            onSelect={(event) => event.preventDefault()}
+            onCheckedChange={(checked) => {
+              appStoreActions.setPetOutsideWindow(checked)
+              if (checked && !petVisible) {
+                setPetVisible(true)
+              }
+            }}
+          >
+            {t(
+              'auto.components.status.bar.PetStatusSegment.showOutsideWindow',
+              'Show outside Orca window'
+            )}
+            {canShowOutside === false ? (
+              <span className="ml-auto pl-4 text-xs text-muted-foreground">
+                {t(
+                  'auto.components.status.bar.PetStatusSegment.outsideUnavailable',
+                  'Not on Wayland'
+                )}
+              </span>
+            ) : null}
+          </DropdownMenuCheckboxItem>
+        )}
         {/* Resize in place for oversized imports; stop pointer propagation so Radix keeps the menu open during dragging. */}
         <div
           className="px-2 py-1.5"
