@@ -1524,7 +1524,10 @@
       },
       "worktreeCardStyle": {
         "minimal": "Минимальный",
-        "prFocused": "С упором на PR"
+        "prFocused": "С упором на PR",
+        "preview": "Предпросмотр",
+        "sampleTitle": "Исправить итог заказа",
+        "sampleAgentMessage": "Итоги теперь включают налог"
       },
       "warpThemes": {
         "couldNotReadFile": "Не удалось прочитать файл.",
@@ -13815,7 +13818,7 @@
             },
             "worktreeCardStyle": {
               "title": "Стиль карточек",
-              "description": "Выберите, как карточки рабочих пространств выглядят на боковой панели."
+              "description": "Как выглядят карточки рабочих пространств."
             },
             "appRail": {
               "title": "Панель приложения",
@@ -24652,7 +24655,13 @@
         "temporaryErrorWithHttpStatusRetrying": "Временная ошибка · повтор (HTTP {{httpStatus}})",
         "waitingFor": "Ожидание агента {{agent}}…",
         "sendingTo": "Отправка агенту {{agent}}…",
-        "switchingAccounts": "Достигнут лимит использования {{agent}} · переключение учётной записи…"
+        "switchingAccounts": "Достигнут лимит использования {{agent}} · переключение учётной записи…",
+        "retryWithAttemptNumber": "{{label}} (#{{attempt}})",
+        "retryReasonStreamIdleTimeout": "Превышено время ожидания потока",
+        "retryReasonRequestTimedOut": "Превышено время ожидания запроса",
+        "retryReasonConnectionRefused": "В подключении отказано",
+        "retryReasonConnectionClosed": "Соединение закрыто",
+        "retryReasonNetworkError": "Ошибка сети"
       },
       "backgroundTasks": {
         "monitoring": "Наблюдает за фоновыми задачами",
@@ -25959,9 +25968,12 @@
         "alwaysAllow": "Всегда разрешать",
         "thisServer": "этот сервер",
         "title": "Запрос на отправку сообщения на этом компьютере: {{from}} → {{to}}",
-        "notNow": "Не сейчас",
-        "serverTitle": "Разрешить агентам на {{server}} писать ботам здесь?",
-        "serverTitlePills": "Разрешить агентам на <server>{{server}}</server> писать ботам здесь?"
+        "accessTitle": "Разрешить агентам на {{server}} писать вашим ботам?",
+        "about": "Об этом запросе",
+        "aboutBody": "Агент на {{server}} отправил сообщение одному из ваших ботов. Оно ждёт вашего решения.",
+        "onceEffect": "Доставить это сообщение",
+        "alwaysAllowEffect": "Доставлять все сообщения от агентов на {{server}}",
+        "denyEffect": "Отбросить это сообщение"
       },
       "clientAsk": {
         "declined": "Отклонено",
@@ -31429,7 +31441,7 @@
       "distroReplacedFoldersUnreadable": "Не удалось проверить, какие папки проектов есть в {{distro}}, поэтому ничего не перенесено. Снова выберите «Перенести на сервер».",
       "distroReplacedRegistryUnreadable": "Не удалось прочитать список дистрибутивов WSL в Windows, поэтому ничего не перенесено. Снова выберите «Перенести на сервер».",
       "distroReplacedMoveRunning": "Перенос на сервер {{distro}} уже выполняется. Снова выберите «Перенести на сервер», когда он завершится.",
-      "deferred": "Завершение переноса на хост {{distro}}: некоторые терминалы ещё заняты.",
+      "deferred": "Завершение переноса на хост {{distro}}: некоторые терминалы или чаты ещё заняты.",
       "stuck": "Предыдущий перенос на хост {{distro}} ещё не завершился до конца.",
       "declined": "Перенос приостановлен, потому что вы вернули эти проекты на этот компьютер.",
       "stateLost": "Orca потеряла ваш прежний выбор для {{distro}}, поэтому не будет переносить эти проекты самостоятельно.",
@@ -33360,6 +33372,10 @@
       "moreMatches_other": "Ещё {{count}} совпадения. Уточните имя в поиске, чтобы сузить результаты.",
       "moreMatches_few": "Ещё {{count}} совпадения. Уточните имя в поиске, чтобы сузить результаты.",
       "moreMatches_many": "Ещё {{count}} совпадений. Уточните имя в поиске, чтобы сузить результаты.",
+      "moreRuns_one": "Ещё {{count}} запуск",
+      "moreRuns_few": "Ещё {{count}} запуска",
+      "moreRuns_many": "Ещё {{count}} запусков",
+      "moreRuns_other": "Ещё {{count}} запуска",
       "searchFailed": "Не удалось выполнить поиск по чатам этого бота.",
       "showMoreWorkers_one": "Показать ещё {{count}} исполнителя",
       "showMoreWorkers_other": "Показать ещё {{count}} исполнителя",

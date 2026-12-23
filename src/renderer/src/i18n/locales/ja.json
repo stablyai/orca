@@ -332,7 +332,10 @@
       },
       "worktreeCardStyle": {
         "prFocused": "PR 重視",
-        "minimal": "ミニマル"
+        "minimal": "ミニマル",
+        "preview": "プレビュー",
+        "sampleTitle": "購入合計を修正",
+        "sampleAgentMessage": "合計に税が含まれるようになりました"
       },
       "warpThemes": {
         "couldNotReadFile": "ファイルを読み取れませんでした。",
@@ -12171,7 +12174,7 @@
             },
             "worktreeCardStyle": {
               "title": "カードのスタイル",
-              "description": "サイドバーでのワークスペースカードの見た目を選択します。"
+              "description": "ワークスペースカードの見た目。"
             },
             "appRail": {
               "title": "アプリレール",
@@ -22593,7 +22596,13 @@
         "temporaryErrorWithHttpStatusRetryingIn": "一時的なエラー · {{duration}}後に再試行 (HTTP {{httpStatus}})",
         "temporaryErrorWithHttpStatusRetryingAttempts": "一時的なエラー · 再試行中 ({{attempt}}/{{maxAttempts}}) (HTTP {{httpStatus}})",
         "temporaryErrorWithHttpStatusRetrying": "一時的なエラー · 再試行中 (HTTP {{httpStatus}})",
-        "switchingAccounts": "{{agent}} が使用量の上限に達しました · アカウントを切り替え中…"
+        "switchingAccounts": "{{agent}} が使用量の上限に達しました · アカウントを切り替え中…",
+        "retryWithAttemptNumber": "{{label}} (#{{attempt}})",
+        "retryReasonStreamIdleTimeout": "ストリームのアイドルタイムアウト",
+        "retryReasonRequestTimedOut": "リクエストがタイムアウトしました",
+        "retryReasonConnectionRefused": "接続が拒否されました",
+        "retryReasonConnectionClosed": "接続が閉じられました",
+        "retryReasonNetworkError": "ネットワークエラー"
       },
       "jumpToLatest": "最新にジャンプ",
       "newRowsAnnouncement": "離れている間に新しいメッセージが届きました",
@@ -24126,9 +24135,12 @@
         "alwaysAllow": "常に許可",
         "thisServer": "このサーバー",
         "title": "{{from}} がこのコンピュータ上の {{to}} にメッセージを送ろうとしています",
-        "notNow": "今はしない",
-        "serverTitle": "{{server}} の Agent がここのボットにメッセージを送ることを許可しますか？",
-        "serverTitlePills": "<server>{{server}}</server> の Agent がここのボットにメッセージを送ることを許可しますか？"
+        "accessTitle": "{{server}} からあなたのボットへのメッセージを許可しますか？",
+        "about": "このリクエストについて",
+        "aboutBody": "{{server}} の Agent があなたのボットの 1 つにメッセージを送りました。あなたの確認を待っています。",
+        "onceEffect": "このメッセージを配信",
+        "alwaysAllowEffect": "{{server}} からのメッセージをすべて配信",
+        "denyEffect": "このメッセージを破棄"
       },
       "clientAsk": {
         "declined": "拒否しました",
@@ -30330,7 +30342,7 @@
       "distroReplacedFoldersUnreadable": "{{distro}} にどのプロジェクトフォルダーがあるか確認できなかったため、何も移動していません。もう一度「ホストへ移動」を選んでください。",
       "distroReplacedRegistryUnreadable": "Windows の WSL ディストリビューション一覧を読み取れなかったため、何も移動していません。もう一度「ホストへ移動」を選んでください。",
       "distroReplacedMoveRunning": "{{distro}} ホストへの移動がすでに実行中です。完了したら、もう一度「ホストへ移動」を選んでください。",
-      "deferred": "{{distro}} ホストへの移動を完了しようとしています。一部のターミナルがまだ使用中です。",
+      "deferred": "{{distro}} ホストへの移動を完了しようとしています。一部のターミナルまたはチャットがまだ使用中です。",
       "stuck": "{{distro}} ホストへの以前の移動がまだ完了していません。",
       "declined": "これらのプロジェクトをこのコンピューターに戻したため、移動は一時停止しています。",
       "stateLost": "{{distro}} に対する以前の選択内容が失われたため、Orca がこれらのプロジェクトを自動的に移動することはありません。",
@@ -32851,6 +32863,8 @@
       "needsYouCount": "対応待ち {{count}} 件",
       "older": "以前の {{count}} 件を表示",
       "moreMatches_other": "ほかに {{count}} 件が一致しています。名前をもう少し長く入力すると絞り込めます。",
+      "moreRuns_one": "他 {{count}} 件の実行",
+      "moreRuns_other": "他 {{count}} 件の実行",
       "searchFailed": "このボットのチャットを検索できませんでした。",
       "hideOlder": "以前のチャットを隠す",
       "personHome": "{{name}} のホーム",

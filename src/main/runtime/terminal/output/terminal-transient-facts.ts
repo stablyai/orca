@@ -28,6 +28,7 @@ import type { TerminalTitleFactMeta } from '../../../../shared/terminal/output/t
 
 export abstract class OrcaRuntimeWithEmitDaemonPtyTransientFact extends OrcaRuntimeWithScheduleWaitBlockedCheck {
   protected abstract retirePtyAgentLaunchAuthority(ptyId: string, confirmedExit?: boolean): void
+  protected abstract clearAgentTitleAtShell(ptyId: string): Promise<void>
   abstract readCommandMarkForeground(
     ptyId: string,
     agent: TuiAgent
@@ -97,6 +98,10 @@ export abstract class OrcaRuntimeWithEmitDaemonPtyTransientFact extends OrcaRunt
           userEnded: commandStartedAt ?? 0
         })
       }
+    }
+    // Why the agent: a title the shell or user set can name one too, and it must stay.
+    if (this.getPaneTerminalAgent(ptyId) !== null) {
+      void this.clearAgentTitleAtShell(ptyId)
     }
     // A backgrounded pane's mark proves its agent's exit as a foreground pane's does.
     void this.recheckHookAgentPresenceForPty(ptyId)
