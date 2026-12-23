@@ -173,7 +173,8 @@ export function bindWritePtyOutputToXterm(session: ConnectPanePtySession): void 
         (latencySensitive ||
           synchronizedForegroundScan.unmatchedEnd ||
           synchronizedForegroundScan.endedFrameTogglesCursor),
-      holdForeground
+      holdForeground,
+      supersedesPendingCursorRestore: synchronizedOutputStarted
     })
   }
 

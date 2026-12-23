@@ -41,6 +41,8 @@ export type WriteTerminalOutputOptions = {
   stripTransientCursorShows?: boolean
   coalesceForeground?: boolean
   holdForeground?: boolean
+  /** A new DEC 2026 synchronized frame started in this delivery; a prior finished frame's late cursor restore is superseded. */
+  supersedesPendingCursorRestore?: boolean
 }
 
 type QueueChunk = {

@@ -118,6 +118,53 @@ describe('native Windows synchronized-output frames', () => {
     expect(writes.join('')).toBe(chunks.join(''))
   })
 
+  it('paints a cursor-toggle frame once the next synchronized frame starts', () => {
+    const { write, writes } = createNativeWindowsPane()
+    const frame = (n: number) => `${BSU}\x1b[?25l\x1b[1;1Hspinner ${n}\x1b[?25h${ESU}`
+    write(frame(1))
+    vi.advanceTimersByTime(80)
+    expect(writes).toEqual([])
+
+    write(frame(2))
+    vi.advanceTimersByTime(0)
+    expect(writes.join('')).toContain('spinner 1')
+    expect(writes.join('')).not.toContain('spinner 2')
+
+    vi.advanceTimersByTime(80)
+    write(frame(3))
+    vi.advanceTimersByTime(0)
+    expect(writes.join('')).toContain('spinner 2')
+  })
+
+  it('keeps a 40-frame cursor-toggle spinner animating instead of holding frames', () => {
+    const { write, writes } = createNativeWindowsPane()
+    const frame = (n: number) => `${BSU}\x1b[?25l\x1b[1;1Hspinner ${n}\x1b[?25h${ESU}`
+    for (let n = 1; n <= 40; n += 1) {
+      write(frame(n))
+      vi.advanceTimersByTime(0)
+      if (n > 1) {
+        expect(writes.join('')).toContain(`spinner ${n - 1}`)
+      }
+      expect(writes.join('')).not.toContain(`spinner ${n}`)
+      vi.advanceTimersByTime(80)
+    }
+
+    vi.advanceTimersByTime(1000)
+    expect(writes.join('')).toContain('spinner 40')
+  })
+
+  it('still waits for a post-frame cursor restore until that restore arrives', () => {
+    const { write, writes } = createNativeWindowsPane()
+    // Codex-style frame: transient show inside the frame, real restore later (#4669).
+    write(`${BSU}\x1b[?25l\x1b[10;8H\x1b[?25h${ESU}`)
+    vi.advanceTimersByTime(500)
+    expect(writes).toEqual([])
+
+    write('\x1b[?25l\x1b[13;4H\x1b[?25h')
+    vi.advanceTimersByTime(0)
+    expect(writes.join('')).toContain('\x1b[13;4H\x1b[?25h')
+  })
+
   it('waits for restoration when an unmatched end precedes a complete frame', () => {
     const { write, writes } = createNativeWindowsPane()
     const chunk = `${ESU}${BSU}new frame${ESU}`

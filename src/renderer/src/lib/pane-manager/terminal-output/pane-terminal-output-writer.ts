@@ -61,6 +61,15 @@ export function writeTerminalOutputImpl(
     return
   }
 
+  // Why: a new synchronized frame redraws the screen with its own cursor placement, so a late restore for the previous finished frame is no longer owed; holding it freezes cursor-toggle animations (#78515).
+  if (options.foreground && options.supersedesPendingCursorRestore === true) {
+    const pending = queuedByTerminal.get(terminal)
+    if (pending?.foregroundCoalesce === true && pending.foregroundHold !== true) {
+      clearForegroundRelease(pending)
+      flushTerminalOutputImpl(terminal)
+    }
+  }
+
   if (options.foreground) {
     const entry = queuedByTerminal.get(terminal)
     if (entry?.highPriority || options.coalesceForeground || options.holdForeground) {
