@@ -45,7 +45,7 @@ import {
 } from './structured-agent-session-launch-env'
 
 import {
-  adapterSupportsCreateIfDeclared,
+  hostCanCreateChat,
   hostCanStartRecord
 } from '../providers/structured-agent-session-provider-support'
 
@@ -82,8 +82,7 @@ export async function foundConversation(
   if (
     prior
       ? !hostCanStartRecord(deps, prior)
-      : !deps.agents.definition(params.agent) ||
-        !adapterSupportsCreateIfDeclared(deps.adapter, params.location, params.agent)
+      : !hostCanCreateChat(deps, params.location, params.agent)
   ) {
     return {
       ok: false,

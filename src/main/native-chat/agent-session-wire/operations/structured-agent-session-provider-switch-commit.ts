@@ -14,7 +14,7 @@ import type {
   StructuredAgentSessionHostDeps,
   StructuredAgentSessionHostSession
 } from '../host/structured-agent-session-host-types'
-import { adapterSupportsCreateIfDeclared } from '../providers/structured-agent-session-provider-support'
+import { hostCanCreateChat } from '../providers/structured-agent-session-provider-support'
 import { readHostStructuredAgentSessionWork } from '../observations/structured-agent-session-read-work'
 import { structuredAgentSessionChildHasOpenWork } from '../termination/structured-agent-session-idle-sweep'
 import type { StructuredAgentSessionMutationContext } from './structured-agent-session-mutation-context'
@@ -60,14 +60,11 @@ export type ProviderSwitchHostContext = Pick<
 }
 
 export function hostSupportsTargetAgent(
-  deps: Pick<StructuredAgentSessionHostDeps, 'agents' | 'adapter'>,
+  deps: Pick<StructuredAgentSessionHostDeps, 'agents' | 'adapter' | 'isBotHome'>,
   record: AgentSessionRecord,
   agent: StructuredAgentId
 ): boolean {
-  return (
-    deps.agents.definition(agent) !== null &&
-    adapterSupportsCreateIfDeclared(deps.adapter, record.location, agent)
-  )
+  return hostCanCreateChat(deps, record.location, agent)
 }
 
 export type ProviderSwitchOwedWorkBlock = 'workerTaskOpen' | 'backgroundTasksRunning'

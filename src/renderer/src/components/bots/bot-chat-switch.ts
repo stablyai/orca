@@ -2,6 +2,7 @@
 // chats switch on their own and mark their divider "This chat only".
 import { createContext, useMemo } from 'react'
 import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
+import { isBotAgent } from '../../../../shared/bot-types'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import {
   useNativeChatHarnessSwitch,
@@ -45,12 +46,16 @@ export function useBotChatHarnessSwitch(
     [place, botName, defaultAgent]
   )
   const harnessSwitch = useMemo(() => {
-    if (!control || control.unavailable || place !== 'home' || !botName) {
+    if (!control || !bot) {
       return control
+    }
+    const scoped = { ...control, allowsAgent: isBotAgent }
+    if (control.unavailable || place !== 'home' || !botName) {
+      return scoped
     }
     const { switchTo, activeAgent, selectedAgent } = control
     return {
-      ...control,
+      ...scoped,
       switchTo: async (
         agent: string,
         options?: Readonly<Record<string, string>>,
@@ -65,6 +70,6 @@ export function useBotChatHarnessSwitch(
           : false
       }
     }
-  }, [control, place, botName, confirmHomeSwitch])
+  }, [control, bot, place, botName, confirmHomeSwitch])
   return { harnessSwitch, switchScope }
 }

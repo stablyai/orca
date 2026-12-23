@@ -1,3 +1,4 @@
+import { isBotAgent } from '../../../../shared/bot-types'
 import type {
   AgentSessionExecutionLocation,
   AgentSessionRecord
@@ -18,16 +19,34 @@ export function adapterSupportsCreate(
   return adapter.supportsLocation?.(location) ?? false
 }
 
-/** Honor declared create gates; retain legacy adapters with authoritative spawn paths. */
-export function adapterSupportsCreateIfDeclared(
-  adapter: StructuredAgentSessionAdapter,
+type HostSupport = {
+  adapter: StructuredAgentSessionAdapter
+  agents: Pick<StructuredAgentRegistry, 'definition'>
+  isBotHome?: (workspaceId: string) => boolean
+}
+
+function supportsLaunch(
+  deps: HostSupport,
   location: AgentSessionExecutionLocation,
   agent: string
 ): boolean {
+  if (!isBotAgent(agent) && deps.isBotHome?.(location.workspaceId)) {
+    return false
+  }
+  const { adapter } = deps
+  // Legacy adapters may only declare support at spawn time.
   if (!adapter.supportsCreate && !adapter.supportsLocation) {
     return true
   }
   return adapterSupportsCreate(adapter, location, agent)
+}
+
+export function hostCanCreateChat(
+  deps: HostSupport,
+  location: AgentSessionExecutionLocation,
+  agent: string
+): boolean {
+  return deps.agents.definition(agent) !== null && supportsLaunch(deps, location, agent)
 }
 
 /** Admit registered agents with compatible pinned accounts/handle transports; unsupported chats stay readable. */
@@ -47,15 +66,9 @@ export function agentDrivesSession(
 }
 
 /** Share launch support checks with restart/retry offers; stored history needs no adapter. */
-export function hostCanStartRecord(
-  deps: {
-    adapter: StructuredAgentSessionAdapter
-    agents: Pick<StructuredAgentRegistry, 'definition'>
-  },
-  record: AgentSessionRecord
-): boolean {
+export function hostCanStartRecord(deps: HostSupport, record: AgentSessionRecord): boolean {
   return (
-    adapterSupportsCreateIfDeclared(deps.adapter, record.location, record.provider) &&
+    supportsLaunch(deps, record.location, record.provider) &&
     agentDrivesSession(deps.agents, record)
   )
 }

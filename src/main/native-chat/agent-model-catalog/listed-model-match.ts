@@ -43,7 +43,7 @@ export function matchListedModel(
         }
       : null
   }
-  if (agent === 'dsh' || agent === 'qoder-cn') {
+  if (agent === 'dsh' || agent === 'qoder' || agent === 'qoder-cn') {
     const dialect = agent === 'dsh' ? DSH_ACP_DIALECT : QODER_CN_ACP_DIALECT
     const row = find(dialect.unlistedChatModel?.(modelId, models)?.model)
     return row ? { row } : null

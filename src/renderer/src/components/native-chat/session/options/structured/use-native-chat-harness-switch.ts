@@ -54,6 +54,8 @@ export type NativeChatHarnessSwitchControl = {
   worktreeId?: string
   /** Execution target owning this chat; used for remote detection when no worktreeId exists. */
   target?: RuntimeClientTarget
+  /** Optional restriction on which agents this chat can switch to. */
+  allowsAgent?: (agent: string) => boolean
   /** Supplied entries for fixtures/tests; production loads lazily on popover open. */
   entries?: AgentPickerEntry[]
   /** Picks the composer's agent; every later send targets it until the next pick. */

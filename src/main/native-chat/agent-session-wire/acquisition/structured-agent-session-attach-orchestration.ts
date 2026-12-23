@@ -157,6 +157,7 @@ async function runAttachUnderAbort(
       store: context.deps.store,
       adapter: context.deps.adapter,
       agents: context.deps.agents,
+      isBotHome: context.deps.isBotHome,
       logger: context.deps.logger,
       stateDirectory: context.deps.journalDatabase.stateDirectory,
       eventSink: attemptSink.sink,

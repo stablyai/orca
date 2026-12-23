@@ -6,24 +6,18 @@ import {
   resumesOwnedSession
 } from '../ai-vault/structured-sessions/history-row-ownership-lookup'
 import type { StructuredProviderSessionOwnership } from '../native-chat/agent-session-wire/host/structured-provider-session-ownership'
-import { REGISTERED_STRUCTURED_AGENTS } from '../agent-launch/agent-launch-support-place'
-import { structuredAgentRuntimeMetadata } from '../runtime/agent-session/installation/structured-agent-runtime-metadata'
 import {
   agentSessionInstallCommand,
   agentSessionSetupFor,
   agentSessionSignInCommand
 } from '../../shared/agent-session/lifecycle/launch/agent-session-setup-commands'
 import {
-  agentChatPermissionModes,
-  isNativeChatAgent
-} from '../../shared/agent-launch/permissions/agent-chat-permission-support'
-import {
-  parseQoderCnModelListing,
+  parseQoderModelListing,
   QODER_CN_LAUNCH_SPEC,
-  qoderCnInstallDirectories
-} from './qoder-cn-acp-launch-spec'
+  qoderInstallDirectories
+} from './qoder-acp-launch-spec'
 
-describe('parseQoderCnModelListing', () => {
+describe('parseQoderModelListing', () => {
   it('parses plain and parenthesized model lines, strips ANSI/headers, deduplicates, and drops invalid rows', () => {
     const stdout = [
       '\u001b[1mMODEL\u001b[0m',
@@ -39,7 +33,7 @@ describe('parseQoderCnModelListing', () => {
       ''
     ].join('\r\n')
 
-    expect(parseQoderCnModelListing(stdout)).toEqual([
+    expect(parseQoderModelListing(stdout)).toEqual([
       {
         id: 'auto',
         label: 'Auto',
@@ -65,35 +59,54 @@ describe('parseQoderCnModelListing', () => {
   })
 
   it('marks bare Auto as default and returns an empty list for empty or warning-only output', () => {
-    expect(parseQoderCnModelListing('MODEL\nAuto\nQwen4-Max\n')).toEqual([
+    expect(parseQoderModelListing('MODEL\nAuto\nQwen4-Max\n')).toEqual([
       { id: 'Auto', label: 'Auto', isDefault: true, efforts: [], effortsKnown: false },
       { id: 'Qwen4-Max', label: 'Qwen4-Max', isDefault: false, efforts: [], effortsKnown: false }
     ])
-    expect(parseQoderCnModelListing('')).toEqual([])
-    expect(parseQoderCnModelListing('MODEL\nWarning: no models available.\n')).toEqual([])
+    expect(parseQoderModelListing('')).toEqual([])
+    expect(parseQoderModelListing('MODEL\nWarning: no models available.\n')).toEqual([])
   })
 })
 
-describe('QODER_CN_LAUNCH_SPEC', () => {
-  it('registers qoder-cn as a structured ACP chat agent without affecting qoder', () => {
-    expect(acpLaunchSpecFor('qoder-cn')).toBe(QODER_CN_LAUNCH_SPEC)
-    expect(REGISTERED_STRUCTURED_AGENTS).toContain('qoder-cn')
-    expect(structuredAgentRuntimeMetadata('qoder-cn')?.definition.agent).toBe('qoder-cn')
-    expect(isNativeChatAgent('qoder-cn')).toBe(true)
-    expect(agentChatPermissionModes('qoder-cn')?.modes).toEqual(['ask', 'full-access'])
-
-    expect(acpLaunchSpecFor('qoder')).toBeNull()
-    expect(REGISTERED_STRUCTURED_AGENTS).not.toContain('qoder')
-    expect(isNativeChatAgent('qoder')).toBe(false)
+describe('Qoder ACP launch specs', () => {
+  it('keeps international and China ACP accounts and history separate', async () => {
+    const international = acpLaunchSpecFor('qoder')!
+    const launchEnv = { QODER_CONFIG_DIR: '/global', QODERCN_CONFIG_DIR: '/cn' }
+    const context = { launchEnv, stateDirectory: '/state' }
+    const home = await international.account.resolve(context)
+    const cnHome = await QODER_CN_LAUNCH_SPEC.account.resolve(context)
+    expect(home).toEqual({ variable: 'QODER_CONFIG_DIR', path: '/global' })
+    expect(cnHome).toEqual({ variable: 'QODERCN_CONFIG_DIR', path: '/cn' })
+    expect(() => international.account.environment(cnHome, {})).toThrow('QODER_CONFIG_DIR')
+    expect(() => QODER_CN_LAUNCH_SPEC.account.environment(home, {})).toThrow('QODERCN_CONFIG_DIR')
+    expect(
+      international.modelConfigFiles?.({
+        env: { QODERCN_CONFIG_DIR: '/cn' },
+        homePath: '/home/u',
+        directory: '/work'
+      })
+    ).toEqual([join('/home/u', '.qoder', 'settings.json')])
+    expect(
+      international.modelConfigFiles?.({
+        env: { QODER_CLI_HOME: '/alt', QODERCN_CLI_HOME: '/cn' },
+        homePath: '/home/u',
+        directory: '/work'
+      })
+    ).toEqual([join('/alt', '.qoder', 'settings.json')])
+    expect(international.sessionHistory.rowAgents).toEqual(['qoder'])
+    expect(QODER_CN_LAUNCH_SPEC.sessionHistory.rowAgents).toEqual([])
+    expect(parseResumeInvocations('qodercli --resume sess-1')).toMatchObject([
+      { provider: 'qoder', target: 'sess-1' }
+    ])
   })
 
   it('uses cross-platform install directories, QODERCN_CONFIG_DIR config files, and sign-in/install commands', () => {
-    expect(qoderCnInstallDirectories('/home/u', 'linux')).toEqual([
+    expect(qoderInstallDirectories('qoder-cn', '/home/u', 'linux')).toEqual([
       '/home/u/.local/bin',
       '/home/u/.qoder-cn/bin',
       '/home/u/.qoder-cn/entry'
     ])
-    expect(qoderCnInstallDirectories('C:\\Users\\u', 'win32')).toEqual([
+    expect(qoderInstallDirectories('qoder-cn', 'C:\\Users\\u', 'win32')).toEqual([
       'C:\\Users\\u\\.qoder-cn\\bin\\qoderclicn',
       'C:\\Users\\u\\.qoder-cn\\bin',
       'C:\\Users\\u\\.qoder-cn\\entry'
@@ -157,6 +170,8 @@ describe('QODER_CN_LAUNCH_SPEC', () => {
     expect(targeted).toHaveLength(1)
     expect(targeted[0]).toMatchObject({ provider: 'qoder-cn', target: 'sess-1' })
     expect(resumesOwnedSession(targeted[0]!, owned)).toBe(true)
+
+    expect(resumesOwnedSession(parseResumeInvocations('qodercli -r sess-1')[0]!, owned)).toBe(false)
 
     const other = parseResumeInvocations('qoderclicn -r sess-2')
     expect(other).toHaveLength(1)
