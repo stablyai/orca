@@ -141,10 +141,12 @@ export function useDashboardSnapshot(): DashboardSnapshot {
         return
       }
       const transition = startViewTransition(() => {
+        // Commit the new layout before the browser captures the next frame.
         flushSync(() => setSnapshot(next))
       })
-      // Starting a new transition rejects the previous one's ready promise.
-      const generation = ++transitionGeneration
+      // Starting a new transition can reject the previous one's ready promise.
+      const generation = transitionGeneration + 1
+      transitionGeneration = generation
       void transition.ready.catch((error: unknown) => {
         if (
           error instanceof DOMException &&
