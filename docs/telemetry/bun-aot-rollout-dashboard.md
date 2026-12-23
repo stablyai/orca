@@ -92,7 +92,7 @@ Raise `revision` in every file you change. CI rejects a change without it, and a
 - **The shared `darwin` percentage is a ceiling.** Both use the same install buckets, so at `darwin` 25 a daemon value of 50 still reaches 25%. `darwin-pre-14.6` caps older Macs the same way.
 - **Missing means 0.** With no file, no key or an unreadable cached file, only people who opted in get Bun. A failed or invalid download keeps the last good policy, so it cannot undo a kill.
 - **A running daemon is never touched.** Apps check for a new policy at start and every 4 hours. It applies the next time a daemon starts, usually after an app update, a Mac restart or "Restart terminals". A Mac that stays on one version can keep its Bun daemon for days after a kill.
-- **Failures are separate.** Each of these helpers has its own circuit breaker. It turns that helper off for the current app version after two failed starts within 10 minutes in one app session. The other helpers share one breaker, which no longer counts these two on macOS. A daemon rarely starts twice in a session, so watch the fallback rate, not `auto_disabled`.
+- **Failures are separate.** Each of these helpers has its own circuit breaker. It turns that helper off for the current app version after two failed starts within 10 minutes in one app session. The other helpers share one breaker, which no longer counts these two on macOS. A daemon rarely starts twice in a session, so watch the fallback rate, not `auto_disabled`. The sidecar reports no failures today, so its breaker never trips; it has its own fallback to Electron.
 
 ### Steps
 
