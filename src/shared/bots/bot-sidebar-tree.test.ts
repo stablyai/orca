@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { botChatIsOthers, botOthersWorkScope } from './bot-others-work'
 import type { BotChatTreeChat, BotChatTreeWorker } from './bot-chat-tree'
 import { buildBotChatTree } from './bot-chat-tree-model'
 import { buildBotSidebarTree } from './bot-sidebar-tree'
@@ -447,6 +448,57 @@ describe('buildBotSidebarTree with a paired server’s workspace', () => {
     identity: { executionHostId: 'local' }
   }
 
+  it('gives each live worker one row: its line when alone there, else its own', () => {
+    const worker = (key: string, worktreeId: string, hostId?: string): BotChatTreeWorker => ({
+      key,
+      title: key,
+      state: 'running',
+      startedAt: 5,
+      worktreeId,
+      ...(hostId ? { hostId } : {})
+    })
+    const shared = { id: 'shared', hostId: 'runtime:env-paired' as const }
+    const running = [
+      worker('alone', pairedRow.id),
+      worker('first', shared.id),
+      worker('second', shared.id),
+      worker('elsewhere', pairedRow.id, 'runtime:env-other')
+    ]
+    const view = buildBotSidebarTree({
+      chats: [{ ...chat('home', true, []), origin: 'home', running, runningTotal: running.length }],
+      workspaces: [pairedRow, shared],
+      workspaceChats: {},
+      botHostId: 'runtime:env-paired',
+      foldOf: () => 'open',
+      stepsOf: () => 0,
+      activeLineId: null,
+      liveWork: { isOwn: () => true, childrenOf: () => [] }
+    })
+    expect(view.chats[0].lines).toHaveLength(2)
+    expect(view.chats[0].workers.map((w) => w.key)).toEqual(['first', 'second', 'elsewhere'])
+    expect([...view.lineStartedAt]).toEqual([[`runtime:env-paired\0${pairedRow.id}`, 5]])
+  })
+
+  it('never lets a card that is not on screen stand for a worker', () => {
+    const view = (startedByFold: 'open' | undefined, extra: BotChatTreeChat[]) =>
+      buildBotSidebarTree({
+        chats: [chat('starter', true, ['shared']), chat('other', true, []), ...extra],
+        workspaces: [{ id: 'shared' }],
+        workspaceChats: { shared: 'other' },
+        foldOf: (chatId) => (chatId === 'starter' ? 'open' : startedByFold),
+        stepsOf: () => 0,
+        activeLineId: null,
+        liveWork: { isOwn: () => true, childrenOf: () => [] }
+      })
+    const rows = (tree: ReturnType<typeof view>) => tree.chats[0].workers.map((w) => w.key)
+    expect(rows(view('open', []))).toEqual([])
+    expect(rows(view(undefined, []))).toEqual(['shared'])
+    // A second live worker there, from a chat with no row, ends the line's one-worker stand-in.
+    const unlisted = view('open', [chat('unlisted', false, ['shared'])])
+    expect(rows(unlisted)).toEqual(['shared'])
+    expect(unlisted.lineStartedAt.size).toBe(0)
+  })
+
   it('lists a worker workspace that a paired server runs under the chat that started it', () => {
     const read = buildBotChatTree({
       chats: [
@@ -482,5 +534,162 @@ describe('buildBotSidebarTree with a paired server’s workspace', () => {
       ['home', []],
       ['chat-start', [pairedRow.id]]
     ])
+  })
+})
+
+describe('sidebar live work', () => {
+  const liveWork = {
+    isOwn: (entry: BotChatTreeChat) => entry.chatId !== 'other',
+    childrenOf: () => []
+  }
+  const input = {
+    workspaces: [],
+    workspaceChats: {},
+    activeLineId: null,
+    foldOf: () => 'open' as const,
+    stepsOf: () => 0
+  }
+  const run = { automationId: 'daily', runId: '1' }
+  const reply = { ...chat('reply', false, []), live: 'replying' as const }
+  const lineLess = (key: string): BotChatTreeWorker => ({
+    key,
+    title: key,
+    state: 'running',
+    startedAt: 1
+  })
+  const listed = (running: BotChatTreeWorker[]): BotChatTreeChat => ({
+    ...chat('listed', true, []),
+    running,
+    runningTotal: running.length
+  })
+
+  it('adds only the viewer’s live tabless sessions and runs on opt-in', () => {
+    const chats: BotChatTreeChat[] = [
+      listed([lineLess('worker')]),
+      reply,
+      { ...reply, chatId: 'ask', live: 'needs-you' },
+      { ...reply, chatId: 'run:1', origin: 'automation', run },
+      { ...reply, chatId: 'other' },
+      { ...reply, chatId: 'closed', closed: true },
+      chat('idle', false, ['a', 'b'])
+    ]
+    expect(
+      buildBotSidebarTree({ ...input, chats, liveWork }).chats.map((v) => v.chat.chatId)
+    ).toEqual(['listed', 'reply', 'ask', 'run:1'])
+    expect(buildBotSidebarTree({ ...input, chats }).chats).toEqual([
+      {
+        chat: chats[0],
+        workers: [],
+        foldable: false,
+        open: false,
+        trailing: { kind: 'time', at: 1 },
+        lines: [],
+        paging: null,
+        steps: 0
+      }
+    ])
+  })
+
+  it('moves live lines back to Home between turns', () => {
+    const home: BotChatTreeChat = { ...chat('home', true, []), origin: 'home' }
+    const lines = (source: BotChatTreeChat) =>
+      buildBotSidebarTree({
+        ...input,
+        liveWork,
+        chats: [home, source],
+        workspaces: [{ id: 'a' }],
+        workspaceChats: { a: 'reply' },
+        lineLive: new Map([['a', 1]])
+      }).chats.map((v) => v.lines)
+    expect(lines(reply)).toEqual([[], [{ id: 'a' }]])
+    expect(lines({ ...reply, live: 'idle' })).toEqual([[{ id: 'a' }]])
+  })
+
+  it('expands exactly the workers in the folded counts when no line is shown', () => {
+    const working = lineLess('active')
+    const waiting = { ...running('hidden'), state: 'needs-you' as const }
+    const chats = [
+      listed([
+        working,
+        waiting,
+        { ...running('idle'), idle: true },
+        { ...running('background'), waitsOnBackground: true },
+        { ...running('asking'), state: 'asking-bot' },
+        { ...running('missing'), state: 'unreachable' }
+      ])
+    ]
+    expect(buildBotSidebarTree({ ...input, chats, liveWork }).chats[0]).toMatchObject({
+      foldable: true,
+      open: true,
+      workers: [working, waiting]
+    })
+    expect(
+      buildBotSidebarTree({ ...input, chats, liveWork, foldOf: () => 'folded' }).chats[0].trailing
+    ).toEqual({ kind: 'summary', counts: { waiting: 1, running: 1 } })
+  })
+
+  it('covers other chats’ nested lines, unread placements and the active stray on the matching host', () => {
+    const hostId = 'runtime:bot'
+    const remote = { ...running('nested'), key: 'remote', hostId: 'runtime:remote' }
+    const chats = [
+      listed([
+        running('nested'),
+        remote,
+        { ...lineLess('unread'), placedWorktreeId: 'root' },
+        running('stray')
+      ]),
+      chat('parent', true, []),
+      chat('hidden', false, [])
+    ]
+    const tree = buildBotSidebarTree({
+      ...input,
+      chats,
+      botHostId: hostId,
+      workspaces: [
+        { id: 'root', hostId },
+        { id: 'stray', hostId }
+      ],
+      workspaceChats: { root: 'parent', stray: 'hidden' },
+      activeLineId: 'stray',
+      liveWork: {
+        ...liveWork,
+        childrenOf: (line) => (line.id === 'root' ? [{ id: 'nested', hostId }] : [])
+      }
+    })
+    expect(tree.stray.map((line) => line.id)).toEqual(['stray'])
+    expect(tree.chats[0].workers).toEqual([remote])
+  })
+
+  it('keeps every active worker on Home including unsettled work from a closed chat', () => {
+    const workers = Array.from({ length: 7 }, (_, i) => lineLess(String(i)))
+    workers[0].note = 'from-closed-chat'
+    const home: BotChatTreeChat = { ...listed(workers), origin: 'home' }
+    const [view] = buildBotSidebarTree({
+      ...input,
+      chats: [home],
+      liveWork,
+      foldOf: () => undefined
+    }).chats
+    expect(view).toMatchObject({
+      foldable: true,
+      workers,
+      trailing: { kind: 'summary', counts: { waiting: 0, running: 7 } }
+    })
+  })
+
+  it('recognizes other Homes even before the host names other chats, successors and automations', () => {
+    const fallback = botOthersWorkScope(undefined)
+    expect(botChatIsOthers(reply, fallback)).toBe(false)
+    expect(botChatIsOthers({ ...reply, run }, fallback)).toBe(false)
+    expect(botChatIsOthers({ ...reply, homeOf: 'Other' }, fallback)).toBe(true)
+    const scope = botOthersWorkScope({
+      chatIds: ['next'],
+      automationIds: ['daily'],
+      dispatchIds: [],
+      paneKeys: [],
+      workspaces: []
+    })
+    expect(botChatIsOthers({ ...reply, liveSessionId: 'next' }, scope)).toBe(true)
+    expect(botChatIsOthers({ ...reply, run }, scope)).toBe(true)
   })
 })

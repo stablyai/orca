@@ -151,3 +151,18 @@ export type DispatchLinksByIdMethods = { listDispatchLinksByIds: typeof listDisp
 export function attachDispatchLinksById(ctor: { prototype: object }): void {
   Object.assign(ctor.prototype, { listDispatchLinksByIds })
 }
+
+/** The newest Dispatch any of these sessions was assigned, whoever created it. */
+export function latestDispatchOfSessions(
+  db: OrchestrationDb,
+  sessionIds: readonly string[]
+): string | null {
+  const row = db.db
+    .prepare(
+      `SELECT id FROM dispatch_contexts
+       WHERE assignee_orca_session_id IN (${sessionIds.map(() => '?').join(', ')})
+       ORDER BY rowid DESC LIMIT 1`
+    )
+    .get(...sessionIds) as { id: string } | undefined
+  return row?.id ?? null
+}

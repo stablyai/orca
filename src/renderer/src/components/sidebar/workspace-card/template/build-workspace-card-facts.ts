@@ -141,6 +141,7 @@ export function buildWorkspaceCardFacts(card: WorktreeCardController): Workspace
         !card.isRuntimeDisconnected
           ? card.runtimeHostLabel
           : null,
+      lineStartedAt: card.compactLine ? (card.lineStartedAt ?? null) : null,
       windowMarkerLabel: card.windowMarkerLabel ?? card.windowMarkerOwnerKey ?? null
     },
     options: {

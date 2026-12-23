@@ -1,3 +1,4 @@
+import { botChatIsOthers, botOthersWorkScope } from '../../shared/bots/bot-others-work'
 import { describe, expect, it } from 'vitest'
 import type { BotChatTreeRead } from '../../shared/bots/bot-chat-tree'
 import {
@@ -173,6 +174,34 @@ describe('two teammates both named Alice', () => {
 })
 
 describe('a teammate’s chats on their own sidebar', () => {
+  it('keeps live status but leaves the owner’s tabless reply out of the teammate’s own work', () => {
+    const chats = [chat('owner-side', { tab: true, live: 'replying' })]
+    const host = buildBotChatTree({
+      chats,
+      placed: placeBotChatDispatches(chats, [], homeOfChat),
+      workers: new Map()
+    })
+    const alice = botChatTreeForViewer(host, viewerAlice, { page: false })
+    const reply = alice.chats.find((entry) => entry.chatId === 'owner-side')!
+    expect(reply.tab).toBeUndefined()
+    expect(reply.live).toBe('replying')
+    const scope = botOthersWorkScope({
+      chatIds: ['owner-side'],
+      paneKeys: [],
+      dispatchIds: [],
+      workspaces: [],
+      automationIds: []
+    })
+    const local = withViewerChatTabs([reply], new Set())
+    expect(botSidebarListedChats(local, (entry) => !botChatIsOthers(entry, scope))).toEqual([])
+    expect(
+      botSidebarListedChats(
+        local,
+        (entry) => !botChatIsOthers(entry, botOthersWorkScope(undefined))
+      )
+    ).toEqual(local)
+  })
+
   it('list by the tabs on their computer, never the host’s, which has none for them', () => {
     // As the host builds it: the chats Alice started have no tab there; the owner's has one.
     const chats = [

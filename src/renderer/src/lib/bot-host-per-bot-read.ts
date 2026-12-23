@@ -18,6 +18,8 @@ export type BotHostPerBotRead<T> = {
   lastValue: (bot: BotRef) => T | undefined
   /** The bot's value; undefined when none, or from a host without the method. */
   useValue: (bot: BotRef | null) => T | undefined
+  /** Whether this bot's host has answered at all, so an absent value means none. */
+  useAnswered: (bot: BotRef | null) => boolean
   /** Every host's values, by host then bot id. Passing enabled=false avoids starting reads. */
   useAll: <R>(enabled: boolean, select: (values: ReadonlyMap<ExecutionHostId, ByBot<T>>) => R) => R
   /** Outside React and never reading: the bot's value only while it is current, else undefined. */
@@ -231,6 +233,10 @@ export function createBotHostPerBotRead<T, Answer>(args: {
         void readFor(hostId, scoped ? new Set([botId]) : 'all')
       }, [hostId, botId])
       return hostId && botId ? all.get(hostId)?.[botId] : undefined
+    },
+    useAnswered: (bot) => {
+      const answered = () => bot !== null && byHost.has(bot.hostId)
+      return useSyncExternalStore(bot ? subscribe : subscribeNoop, answered, answered)
     },
     useAll: (enabled, select) => {
       const getSnapshot = () => select(enabled ? byHost : emptySnapshot)

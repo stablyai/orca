@@ -15,6 +15,8 @@ import {
   type ChatOpenIntent
 } from '@/lib/agent-session/open/chat-open-intent'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
+import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
+import { hasRuntimeRpcErrorCode } from '../../../../shared/remote-runtime/rpc/runtime-rpc-error-code'
 import {
   LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId
@@ -31,6 +33,8 @@ import { openAgentSessionHistoryModal } from '../right-sidebar/ai-vault/panel/ag
 import { openBotAutomation } from './bot-automation-open'
 import { openWorkspaceHomeChatRow, resolveWorkspaceAction } from './workspace-agent-target'
 import { isBotGroupMemberSession } from '../../../../shared/bots/bot-group'
+import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
+import { terminalLayoutContainsLeaf } from '../../../../shared/workspace-session/workspace-session-pane-ownership'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 
 /** A bot's home as the catalog stamps it: on the host that listed the bot, not only this computer. */
@@ -257,17 +261,62 @@ export function openBotSession(
   )
 }
 
+export function openBotChatRun(bot: Bot, run: NonNullable<BotChatTreeChat['run']>): void {
+  cancelPendingBotThreadOpen()
+  cancelPendingChatOpen()
+  const { worktreeId, paneKey = '' } = run
+  const host = parseExecutionHostId(bot.hostId)
+  // Paired terminals use mirrored tab IDs here, so only local runs can check the recorded ID.
+  if (host?.kind === 'runtime' && worktreeId && paneKey) {
+    void openPairedBotRun(bot, run, host.id, { worktreeId, paneKey })
+    return
+  }
+  const pane = parsePaneKey(paneKey)
+  const state = useAppStore.getState()
+  // A run can retain its pane key after the tab or split closes.
+  if (
+    worktreeId &&
+    pane &&
+    state.tabsByWorktree[worktreeId]?.some((tab) => tab.id === pane.tabId) &&
+    terminalLayoutContainsLeaf(state.terminalLayoutsByTabId[pane.tabId]?.root, pane.leafId)
+  ) {
+    revealWorkerPane(worktreeId, paneKey)
+  } else {
+    openBotAutomation(bot.hostId, run.automationId, run.runId)
+  }
+}
+
+/** A paired pane is mirrored here only once opened, so its host says whether it still exists. */
+async function openPairedBotRun(
+  bot: Bot,
+  run: NonNullable<BotChatTreeChat['run']>,
+  hostId: `runtime:${string}`,
+  pane: { worktreeId: string; paneKey: string }
+): Promise<void> {
+  const intent = watchChatOpenIntent()
+  let gone = false
+  try {
+    await callRuntimeRpc(botTarget(bot), 'terminal.resolvePane', pane, { timeoutMs: 5000 })
+  } catch (error) {
+    gone = hasRuntimeRpcErrorCode(error, 'terminal_not_found')
+  }
+  const moved = intent.moved()
+  intent.stop()
+  if (moved) {
+    return
+  }
+  if (gone) {
+    openBotAutomation(bot.hostId, run.automationId, run.runId)
+  } else {
+    revealWorkerPane(pane.worktreeId, pane.paneKey, hostId)
+  }
+}
+
 /** Opens a chat row from the Chats panel inside `workspaceId` (defaulting to the agent's Home). */
 export function openWorkspaceChatRow(bot: Bot, chat: BotChatTreeChat, workspaceId?: string): void {
   const { run } = chat
   if (run) {
-    // A terminal run has no chat: its terminal is what opens, else its run record.
-    const host = parseExecutionHostId(bot.hostId)
-    if (run.worktreeId && run.paneKey) {
-      revealWorkerPane(run.worktreeId, run.paneKey, host?.kind === 'runtime' ? host.id : undefined)
-    } else {
-      openBotAutomation(bot.hostId, run.automationId, run.runId)
-    }
+    openBotChatRun(bot, run)
     return
   }
   const resolved = resolveWorkspaceAction(bot, workspaceId)
