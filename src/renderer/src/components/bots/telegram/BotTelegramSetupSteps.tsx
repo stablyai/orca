@@ -1,4 +1,5 @@
 // @protected-copy: drawn inside the security-surface setup dialog
+import { useSubmitAttempt, useFieldError } from '@/components/ui/field-error'
 import React, { useId, useState } from 'react'
 import { ExternalLink, Loader2 } from 'lucide-react'
 import { CopyTextButton } from '@/components/clipboard/CopyTextButton'
@@ -229,6 +230,9 @@ export function TelegramTokenStep(p: {
   const inputId = useId()
   const [token, setToken] = useState('')
   const trimmed = token.trim()
+  const [attempted, setAttempted] = useSubmitAttempt()
+  const tokenError = useFieldError(attempted && !trimmed)
+
   const [before, after] = t(
     'bots.telegram.setup.tokenLead',
     'Create a bot in {{link}} and paste its token.',
@@ -245,6 +249,7 @@ export function TelegramTokenStep(p: {
         className="space-y-4"
         onSubmit={(event) => {
           event.preventDefault()
+          setAttempted(true)
           if (trimmed && !p.busy && !telegramTokenNeedsEdit(p.error)) {
             p.onSubmit(trimmed)
           }
@@ -272,8 +277,10 @@ export function TelegramTokenStep(p: {
             autoComplete="off"
             spellCheck={false}
             disabled={p.busy}
-            value={token}
             aria-invalid={p.error !== null}
+            {...tokenError.props}
+            value={token}
+
             onChange={(event) => {
               setToken(event.target.value)
               if (p.error) {
@@ -281,6 +288,7 @@ export function TelegramTokenStep(p: {
               }
             }}
           />
+          {tokenError.hint}
           {p.error ? (
             <p role="status" className="text-xs text-destructive">
               {p.error === BOT_TELEGRAM_TOKEN_REJECTED
@@ -310,7 +318,7 @@ export function TelegramTokenStep(p: {
           <Button type="button" variant="ghost" disabled={p.busy} onClick={p.onBack}>
             {t('bots.telegram.setup.back', 'Back')}
           </Button>
-          <Button type="submit" disabled={p.busy || !trimmed || telegramTokenNeedsEdit(p.error)}>
+          <Button type="submit" disabled={p.busy}>
             {p.busy ? <Loader2 className="size-3.5 animate-spin" /> : null}
             {p.busy
               ? t('bots.telegram.setup.checking', 'Checking…')

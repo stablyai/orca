@@ -1,4 +1,3 @@
-import { setImmediate } from 'node:timers/promises'
 import { throwIfSignalAborted } from '../../../shared/concurrency/abort-signal-reason'
 import { collectNativeChatVisualFiles } from '../../../shared/native-chat/visuals/native-chat-visual-directive'
 import type { JournalSqlReaderPool, JournalSqlForkReader } from './journal-sql-reader-pool'
@@ -46,7 +45,6 @@ export class JournalSqlForkCopy {
         if (step.sourceReleased) {
           return copy
         }
-        await setImmediate()
       }
     } catch (error) {
       await copy.close().catch(() => undefined)
@@ -104,10 +102,7 @@ export class JournalSqlForkCopy {
             }
             consumed += ack.accepted
             auxiliary = ack.auxiliary
-            await setImmediate()
           } while (consumed < step.items.length || auxiliary)
-        } else {
-          await setImmediate()
         }
       }
     } catch (error) {

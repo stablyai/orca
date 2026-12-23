@@ -2,17 +2,17 @@ import { urlClosesDelim, matchOpener } from './markdown-emphasis-boundaries'
 import { compactDelims, emitDelims, MAX_DEPTH } from './markdown-emphasis-emit'
 import type { SearchCursor } from './markdown-inline-scanners'
 
-const DELIM_STRIDE = 15
+const DELIM_STRIDE = 14
 const PAIR_STRIDE = 5
 const D_CHAR = 0
 const D_COUNT = 5
 const D_FLAGS = 6
-const D_PREV = 9
-const D_NEXT = 10
-const D_OPEN1 = 11
-const D_OPEN2 = 12
-const D_CLOSE1 = 13
-const D_CLOSE2 = 14
+const D_PREV = 8
+const D_NEXT = 9
+const D_OPEN1 = 10
+const D_OPEN2 = 11
+const D_CLOSE1 = 12
+const D_CLOSE2 = 13
 const FLAG_CAN_OPEN = 1
 const FLAG_CAN_CLOSE = 2
 const FLAG_OPEN_STRONG = 4
@@ -30,16 +30,8 @@ export type InlineDelimiterStream = {
   open(): boolean
   buf(): boolean
   part(chunk: string): string
-  url(ch: '*' | '_' | '~', s: number, e: number, l: number, u: number): boolean
-  delim(
-    ch: '*' | '_' | '~',
-    s: number,
-    e: number,
-    o: boolean,
-    c: boolean,
-    l: number,
-    u: number
-  ): string
+  url(ch: '*' | '_' | '~', s: number, e: number, u: number): boolean
+  delim(ch: '*' | '_' | '~', s: number, e: number, o: boolean, c: boolean, u: number): string
   flush(assumeFutureUnderClose?: boolean): string
 }
 
@@ -201,7 +193,7 @@ export function getDelimStream(text: string, allowLineBreaks: boolean): InlineDe
       parts.push(chunk)
       return parts.length >= nextCompactParts ? flushOrCompact() : ''
     },
-    url(char, start, end, lineId, underscoreId) {
+    url(char, start, end, underscoreId) {
       const ch = CHAR_CODE[char]
       if (liveCharOpen[ch] === 0) {
         return false
@@ -215,7 +207,6 @@ export function getDelimStream(text: string, allowLineBreaks: boolean): InlineDe
         ch,
         start,
         end,
-        lineId,
         underscoreId
       )
       if (res >= 0) {
@@ -223,7 +214,7 @@ export function getDelimStream(text: string, allowLineBreaks: boolean): InlineDe
       }
       return res === -2
     },
-    delim(char, textStart, textEnd, canOpen, canClose, lineId, underscoreId) {
+    delim(char, textStart, textEnd, canOpen, canClose, underscoreId) {
       const ch = CHAR_CODE[char]
       const len = textEnd - textStart
       const idx = d.length / DELIM_STRIDE
@@ -241,7 +232,6 @@ export function getDelimStream(text: string, allowLineBreaks: boolean): InlineDe
         len,
         len,
         flags,
-        lineId,
         underscoreId,
         prev,
         -1,

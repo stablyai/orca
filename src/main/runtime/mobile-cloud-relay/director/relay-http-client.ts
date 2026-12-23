@@ -295,6 +295,7 @@ function postRelayAssignment(input: RelayAssignmentRequest, targetUrl: string): 
       'content-type': 'application/json',
       ...RELAY_ASSIGN_CAPABILITY_HEADERS
     },
+    redirect: 'error',
     signal: AbortSignal.timeout(input.requestDeadlineMs ?? RELAY_HTTP_REQUEST_DEADLINE_MS),
     body: JSON.stringify({
       v: 1,

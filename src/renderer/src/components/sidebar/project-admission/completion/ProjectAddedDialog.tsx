@@ -1,21 +1,17 @@
 import { useEffect, useRef } from 'react'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { activateAndRevealWorktree } from '@/lib/workspace/activation/worktree-activation'
 import { isFolderRepo } from '../../../../../../shared/repository/repo-kind'
 import { finishProjectAddWithDefaultCheckout } from './project-added-default-checkout'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
 import { appStoreActions } from '@/store/actions'
 
-type ProjectAddedModalData = {
-  repoId?: string
-  projectId?: string
-}
-
 export default function ProjectAddedDialog(): null {
-  const activeModal = useAppStore((s) => s.activeModal)
-  const modalData = useAppStore((s) => s.modalData as ProjectAddedModalData)
+  const activeModal = useAppStoreKey('activeModal')
+  const modalData = useAppStoreKey('modalData')
   const closeModal = appStoreActions.closeModal
-  const repos = useAppStore((s) => s.repos)
+  const repos = useAppStoreKey('repos')
   const fetchReposForAllHosts = appStoreActions.fetchReposForAllHosts
   const fetchWorktrees = appStoreActions.fetchWorktrees
   const handoffRunRef = useRef(0)

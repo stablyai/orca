@@ -14,17 +14,25 @@ vi.mock('@/lib/files/open/file-link-open-failure-toast', () => ({
 
 import { installTerminalPaneLinkHandling, type PaneLinkContext } from './terminal-pane-pane-links'
 import type { TerminalLinkActionContext } from './terminal-link-action-request'
+import { useAppStore } from '@/store/index'
+import { makePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
+
+const TAB_ID = '5d0c1d1e-6c0b-4b0e-9d59-0d8a3c1c7a11'
+const LEAF_ID = '0b7f3a52-1f43-4c86-8a3e-5a0f3f1b2c22'
 
 function installPane(
   worktreeId = 'wt-1',
   runtimeEnvironmentId: string | null = 'env-1',
-  linkActionContext: TerminalLinkActionContext | null = null
+  linkActionContext: TerminalLinkActionContext | null = null,
+  screen: 'normal' | 'alternate' = 'normal'
 ): PaneLinkContext['pane'] {
   const disposable = { dispose: () => {} }
   const pane = {
     id: 7,
+    leafId: LEAF_ID,
     terminal: {
       options: {},
+      buffer: { active: { type: screen, getLine: () => undefined } },
       registerLinkProvider: () => disposable,
       onSelectionChange: () => disposable,
       clearSelection: vi.fn()
@@ -41,6 +49,7 @@ function installPane(
     refs: refs as PaneLinkContext['refs'],
     linkDeps: {
       worktreeId,
+      sourceTabId: TAB_ID,
       worktreePath: '/srv/project',
       startupCwd: '/srv/project',
       managerRef: { current: null },
@@ -174,6 +183,57 @@ describe('installTerminalPaneLinkHandling OSC 8 file links', () => {
     activate(pane, 'file://Dev-Mac.local/tmp/a.txt')
 
     expect(openDetectedFilePath).not.toHaveBeenCalled()
+  })
+
+  describe('while an agent is on screen', () => {
+    const showAgent = (agentType: 'codex' | 'claude'): void => {
+      useAppStore.getState().setAgentStatus(makePaneKey(TAB_ID, LEAF_ID), {
+        state: 'done',
+        prompt: '',
+        agentType
+      })
+    }
+    afterEach(() => useAppStore.setState(useAppStore.getInitialState(), true))
+
+    it.each([
+      ['a remote host', 'wt-1', 'env-1'],
+      ['this machine under its earlier name', FLOATING_TERMINAL_WORKTREE_ID, null]
+    ])('opens a Codex file link that names %s', async (_label, worktreeId, environmentId) => {
+      showAgent('codex')
+      const pane = installPane(worktreeId, environmentId, null, 'alternate')
+      await hover(pane, 'file://earlier-name.lan/srv/project/a.md')
+      activate(pane, 'file://earlier-name.lan/srv/project/a.md')
+
+      expect(openDetectedFilePath).toHaveBeenCalledExactlyOnceWith(
+        '/srv/project/a.md',
+        null,
+        null,
+        expect.objectContaining({ hostFileOnly: true })
+      )
+    })
+
+    it.each([
+      ['another agent', 'claude', 'alternate', 'file://other.lan/srv/a.md'],
+      ['the shell after Codex exits', 'codex', 'normal', 'file://other.lan/srv/a.md'],
+      ['a network share path', 'codex', 'alternate', 'file://other.lan//evil/share/a.md']
+    ] as const)('keeps blocking a host named by %s', async (_label, agent, screen, uri) => {
+      showAgent(agent)
+      const pane = installPane('wt-1', 'env-1', null, screen)
+      await hover(pane, uri)
+      activate(pane, uri)
+
+      expect(openDetectedFilePath).not.toHaveBeenCalled()
+    })
+
+    it('keeps reading a named host as an SMB share in a native Windows pane', async () => {
+      vi.stubGlobal('navigator', { userAgent: 'Windows' })
+      showAgent('codex')
+      const pane = installPane(FLOATING_TERMINAL_WORKTREE_ID, null, null, 'alternate')
+      await hover(pane, 'file://other.lan/share/a.md')
+      activate(pane, 'file://other.lan/share/a.md')
+
+      expect(openDetectedFilePath).not.toHaveBeenCalled()
+    })
   })
 
   it('opens with the pane terminal handle and reports a failed open', () => {

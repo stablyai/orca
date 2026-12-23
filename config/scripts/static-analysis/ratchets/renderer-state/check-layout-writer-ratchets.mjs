@@ -350,6 +350,24 @@ function isSeamFieldNameConstant(literal) {
   )
 }
 
+// Only exempt the key argument of a typed read. A string in its selector can still feed a write.
+function isSubscriptionField(literal) {
+  const fields = ts.isArrayLiteralExpression(literal.parent)
+  const argument = fields ? literal.parent : literal
+  const call = argument.parent
+  if (!ts.isCallExpression(call) || !ts.isIdentifier(call.expression)) {
+    return false
+  }
+  const hook = call.expression.text
+  const index = hook.endsWith('When') ? 1 : 0
+  return (
+    call.arguments[index] === argument &&
+    (fields
+      ? /^(?:useAppStoreFields(?:When)?|subscribeAppStoreKeys)$/.test(hook)
+      : /^useAppStore(?:Key(?:When)?|Entry)$/.test(hook))
+  )
+}
+
 /** Layout writes in one file under one ratchet's rules. */
 export function countLayoutWrites(sourceText, ratchet, fileName = 'file.tsx') {
   const names = [...ratchet.writerNames, ...ratchet.assignedFields]
@@ -424,7 +442,8 @@ export function countLayoutWrites(sourceText, ratchet, fileName = 'file.tsx') {
         node.parent.expression.name.text === 'hasOwn'
       ) &&
       !ts.isLiteralTypeNode(node.parent) &&
-      !isSeamFieldNameConstant(node)
+      !isSeamFieldNameConstant(node) &&
+      !isSubscriptionField(node)
     ) {
       count += 1
     }
