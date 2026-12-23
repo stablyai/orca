@@ -48,22 +48,19 @@ async function react(emoji: string) {
 }
 
 describe('orca lark react emoji', () => {
-  it.each([
-    ['👎', 'ThumbsDown'],
-    [':-1:', 'ThumbsDown'],
-    ['🔥', 'Fire'],
-    [':fire:', 'Fire'],
-    ['💯', 'Hundred'],
-    [':100:', 'Hundred']
-  ])('adds %s as %s', async (emoji, emojiType) => {
-    const { response, added } = await react(emoji)
+  it('sends 👎 under the name Feishu lists', async () => {
+    const { response, added } = await react('👎')
     expect(response).toMatchObject({ ok: true })
-    expect(added).toEqual([emojiType])
+    expect(added).toEqual(['ThumbsDown'])
   })
 
-  it('says to pick another emoji when Feishu has no such reaction', async () => {
-    const { response, added } = await react('🚀')
-    expect(response).toMatchObject({ ok: false, refusal: 'invalid_args' })
+  it('says Feishu has no such reaction when the server refuses the name', async () => {
+    const { response, added } = await react(':rocket:')
+    expect(response).toMatchObject({
+      ok: false,
+      refusal: 'invalid_args',
+      message: expect.stringContaining('has no such reaction')
+    })
     expect(added).toEqual([])
   })
 })

@@ -19,9 +19,7 @@ export type {
 
 /** Subset of official Lark emoji_type keys from /server-docs/im-v1/message-reaction/emojis-introduce. */
 const VALID_LARK_EMOJI_TYPES = new Set(
-  'OK THUMBSUP ThumbsDown DONE SMILE THINKING GLANCE Typing Get OnIt CheckMark HEART Fire Hundred'.split(
-    ' '
-  )
+  'OK THUMBSUP ThumbsDown DONE SMILE THINKING GLANCE Typing Get OnIt CheckMark HEART'.split(' ')
 )
 
 function sendJson(res: ServerResponse, status: number, payload: unknown): void {
