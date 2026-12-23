@@ -40,7 +40,6 @@ import { WslSidebarAskSlot } from '../wsl-move/WslSidebarAskSlot'
 import { SidebarBotsSplit, SidebarProjectsListSlot } from './SidebarBotsSplit'
 import { SidebarContentViewport } from './SidebarContentViewport'
 import { SidebarSectionDragArea } from './SidebarSectionDragOverlay'
-import { PROJECTS_SECTION_GROUP_KEY } from '../../../../shared/sidebar-list/sections/group-keys'
 import { sidebarSectionVisibility } from './sidebar-section-visibility'
 import { selectBotsEnabled } from '@/lib/bots-enabled'
 import { selectActivityInboxEnabled } from '@/lib/activity-center-enabled'
@@ -55,7 +54,7 @@ import { setWorkspaceListRegionPresent } from '@/components/app-rail/workspace-l
 import { SidebarModalHost } from './SidebarModalHost'
 import { isWorkspaceBoardAvailable } from '../../../../shared/settings/workspace-board-availability'
 import { appStoreActions } from '@/store/actions'
-import { sidebarSectionOrder } from '../../../../shared/sidebar-section-order'
+import { selectSidebarFolds, sidebarSectionOrder } from '../../../../shared/sidebar-section-order'
 
 type SidebarProps = {
   worktreeScrollOffsetRef: React.MutableRefObject<number>
@@ -157,11 +156,11 @@ function Sidebar({
   const threadsEnabled = !setScoped && sectionsVisible.threads
   const threadsShown = mainList && sectionsVisible.threads
   const projectsHidden = mainList && !sectionsVisible.projects
-  const projectsCollapsed = useAppStoreKey(
-    'collapsedGroups',
-    (groups) => projectsHidden || (botsShown && groups.has(PROJECTS_SECTION_GROUP_KEY))
-  )
+  const folds = useAppStoreKey('collapsedGroups', selectSidebarFolds)
+  const projectsCollapsed = projectsHidden || (botsShown && Boolean(folds & 1))
   const botsOnly = projectsHidden && !threadsShown
+  const threadsFill = !projectsHidden && threadsShown && !(folds & 2)
+  const threadsAboveBots = sectionOrder.indexOf('threads') < sectionOrder.indexOf('bots')
   const sidebarRef = React.useCallback(
     (node: HTMLDivElement | null) => {
       containerRef.current = node
@@ -175,10 +174,10 @@ function Sidebar({
     botsShown && (sidebarOpen || MainSidebarBotsSection.isLoaded()) ? (
       <SidebarBotsSplit
         key="bots"
-        projectsCollapsed={projectsCollapsed}
+        projectsCollapsed={projectsCollapsed && !threadsFill}
         projectsHidden={projectsHidden}
         standalone={botsOnly}
-        projectsFirst={sidebarProjectsFirst}
+        projectsFirst={threadsFill ? threadsAboveBots : sidebarProjectsFirst}
       >
         <SidebarLoadingBoundary section="bots">
           <MainSidebarBotsSection.WithFallback
@@ -281,7 +280,7 @@ function Sidebar({
         visible={threadsShown && sidebarOpen}
         onOpen={closeWorkspaceBoard}
         standalone={projectsHidden && !botsShown}
-        projectsCollapsed={projectsCollapsed}
+        projectsCollapsed={projectsHidden ? !botsShown || Boolean(folds & 4) : projectsCollapsed}
         projectsFirst={
           sectionOrder.indexOf(projectsCollapsed ? 'bots' : 'projects') <
           sectionOrder.indexOf('threads')

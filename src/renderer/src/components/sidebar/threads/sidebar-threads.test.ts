@@ -31,7 +31,8 @@ import { createServerLayoutFrameTranslator } from '@/runtime/workspace-layout/se
 import { createServerLayoutApplyRoute } from '@/runtime/workspace-layout/server/server-layout-stream-policy'
 import { chatPaneKey } from '../../../../../shared/agent-session/view/chat-pane-address'
 import { prepareThreadClose } from './close-thread'
-import { sidebarThreads } from './sidebar-threads'
+import { sidebarThreads, terminalThreadTitle, threadRowTitle } from './sidebar-threads'
+import type { SidebarThread } from './thread-record'
 import { useThreadHistory } from './thread-history'
 
 const initialAppState = useAppStore.getState()
@@ -168,7 +169,7 @@ it.each(['startup', 'clear'])('keeps an agent with no turns (%s) on its launch r
       start(left, 'session-a', source)
       focus('session-a', 'fix login')
     })
-  ).toEqual({ open: [['launch-tab', 'New thread', undefined]], closed: [] })
+  ).toEqual({ open: [['launch-tab', 'Claude Code', undefined]], closed: [] })
 })
 
 it('lists a deleted thread again once its session is resumed in the same pane', async () => {
@@ -353,4 +354,28 @@ it('drops an unconfirmed stop when a server that draws the workspace lists anoth
   } finally {
     stopRoutes()
   }
+})
+
+it('hides a legacy placeholder title on a saved row', () => {
+  const thread: Pick<SidebarThread, 'paneTitle' | 'untitledChat' | 'repo' | 'worktree'> = {
+    paneTitle: 'New thread',
+    repo: null,
+    worktree: makeWorktree(worktreeId, 'repo-1', 'workspace', { branch: 'main' })
+  }
+  expect(threadRowTitle(thread, { untitled: 'New thread' })).toBe('workspace')
+  expect(
+    threadRowTitle(
+      { ...thread, paneTitle: 'NEW THREAD', untitledChat: false },
+      { untitled: 'New thread' }
+    )
+  ).toBe('NEW THREAD')
+})
+
+it('matches AI-vault titles to the same provider session', () => {
+  const tab = makeTerminalTab('tab', worktreeId, 'terminal', {
+    defaultTitle: 'terminal',
+    aiVaultTitle: { agent: 'claude', sessionId: 'other', title: 'Named', kind: 'named' }
+  })
+  expect(terminalThreadTitle(tab, 'claude', 'session', true)).toBe('')
+  expect(terminalThreadTitle(tab, 'claude', 'other', true)).toBe('Named')
 })

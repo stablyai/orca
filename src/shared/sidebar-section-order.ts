@@ -1,4 +1,15 @@
+import { BOTS_GROUP_KEY, PROJECTS_SECTION_GROUP_KEY } from './sidebar-list/sections/group-keys'
+
 export type SidebarSection = 'bots' | 'projects' | 'threads'
+
+/** Primitive fold state so store selectors keep referential stability. */
+export function selectSidebarFolds(groups: ReadonlySet<string>): number {
+  return (
+    (groups.has(PROJECTS_SECTION_GROUP_KEY) ? 1 : 0) |
+    (groups.has('threads-section') ? 2 : 0) |
+    (groups.has(BOTS_GROUP_KEY) ? 4 : 0)
+  )
+}
 
 type SavedOrder = { sidebarProjectsFirst: boolean; sidebarThreadsPosition: number }
 

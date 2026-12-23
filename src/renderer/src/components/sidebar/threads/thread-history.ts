@@ -11,6 +11,7 @@ import {
   type SavedThread,
   type SidebarThread
 } from './thread-record'
+import { hasNamedTitle } from './thread-title'
 export type { SavedThread, SidebarThread } from './thread-record'
 import { findChatTab, useSettledChatStops } from './use-settled-chat-stops'
 import { useActiveThreadRecords } from './use-active-thread-records'
@@ -136,14 +137,14 @@ export function useThreadHistory(
       }
       records.set(row.pane, record)
       const list = record.done ? doneThreads : threads
+      const named = hasNamedTitle(record, thread.paneTitle)
       list.push(
         record.at === thread.latestTimestamp && record.title === thread.paneTitle
           ? thread
           : {
               ...thread,
               latestTimestamp: record.at,
-              paneTitle: record.title,
-              ...(record.title !== thread.paneTitle && { untitledChat: false })
+              ...(named && { paneTitle: record.title, untitledChat: false })
             }
       )
     }

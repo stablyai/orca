@@ -33,7 +33,8 @@ import {
   resolveThreadTerminal,
   verifyThreadTerminal
 } from './thread-terminal-target'
-import type { PendingClose, SavedThread, SidebarThread } from './thread-record'
+import type { SavedThread, SidebarThread } from './thread-record'
+import type { PendingClose } from './pending-close'
 
 function waitForClose(open: () => boolean) {
   if (!open()) {

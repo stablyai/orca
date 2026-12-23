@@ -1,5 +1,7 @@
 import type { AgentPaneThread } from '../../activity/threads/activity-thread-types'
 import type { SidebarThread } from './thread-record'
+import { isUntitled } from './thread-title'
+import { aiVaultTitleOfSession } from '../../../../../shared/ai-vault/contracts/ai-vault-session-title'
 import { getTerminalTabOwners } from '@/store/terminals/ownership/terminal-tab-owner-index'
 import { parseAgentStatusPaneIdentity } from '../../../../../shared/agent-status/identity/agent-status-worktree-attribution'
 import type { Worktree } from '../../../../../shared/worktree/types'
@@ -10,7 +12,6 @@ import { paneTitleForEntry } from '../../activity/threads/activity-thread-presen
 import type { ActivityThreadSnapshot } from '../../activity/threads/activity-thread-projection'
 import { terminalTabFromAgentSessionTab } from '../../activity/events/activity-event-builder-context'
 import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
-import { aiVaultTitleOfSession } from '../../../../../shared/ai-vault/contracts/ai-vault-session-title'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { chatPaneKeySessionId } from '../../../../../shared/agent-session/view/chat-pane-address'
 import {
@@ -60,7 +61,15 @@ export function sidebarThreads(
       ? findIndexedRepoOwnerForHost(storeData.repos, worktree.repoId, owner)
       : (storeData.repoMap.get(worktree.repoId) ?? null)
     keys.add(paneKey)
-    const title = tab.customTitle || (storeData.generatedTitlesEnabled && tab.generatedTitle)
+    const chat = !!chatPaneKeySessionId(paneKey)
+    const title = chat
+      ? tab.customTitle || (storeData.generatedTitlesEnabled && tab.generatedTitle)
+      : terminalThreadTitle(
+          tab,
+          agentType,
+          paneEntry?.providerSession?.id,
+          storeData.generatedTitlesEnabled
+        )
     // A resumed session brings its own name; the tab's other names may describe an earlier one.
     const resumedName =
       paneEntry?.hasEarlierTurns &&
@@ -75,9 +84,9 @@ export function sidebarThreads(
       paneEntry,
       paneTitle: paneEntry
         ? resumedName || paneTitleForEntry(paneEntry, tab, storeData.generatedTitlesEnabled)
-        : title || newTitle,
+        : title || (chat ? newTitle : ''),
       ...(paneEntry?.hasEarlierTurns && !resumedName && { standInTitle: true }),
-      untitledChat: !paneEntry && !title && !!chatPaneKeySessionId(paneKey),
+      untitledChat: !paneEntry && !title && chat,
       currentAgentState: null,
       currentAgentEntry: null,
       latestTimestamp: paneEntry?.stateStartedAt ?? tab.createdAt,
@@ -170,6 +179,43 @@ export function sidebarThreads(
         !thread.events.some((event) => event.entry.orchestration)
     )
     .sort((a, b) => b.latestTimestamp - a.latestTimestamp)
+}
+
+export function terminalThreadTitle(
+  tab: TerminalTab,
+  agentType: string,
+  sessionId: string | undefined,
+  generatedTitlesEnabled: boolean
+): string {
+  const sessionTitle = aiVaultTitleOfSession(tab.aiVaultTitle, agentType, sessionId)
+  if (sessionTitle?.kind === 'named') {
+    const named = sessionTitle.title.trim()
+    if (named) {
+      return named
+    }
+  }
+  if (generatedTitlesEnabled && tab.generatedTitle) {
+    return tab.generatedTitle
+  }
+  const title = tab.title.trim()
+  return title && title !== tab.defaultTitle?.trim() ? title : ''
+}
+
+export function threadRowTitle(
+  thread: Pick<SidebarThread, 'paneTitle' | 'untitledChat' | 'repo' | 'worktree'>,
+  names: { home?: string; untitled: string }
+): string {
+  const title = thread.paneTitle.trim()
+  if (title && (thread.untitledChat || !isUntitled(title, thread.untitledChat))) {
+    return title
+  }
+  return (
+    names.home?.trim() ||
+    thread.worktree.displayName?.trim() ||
+    thread.worktree.branch?.trim() ||
+    thread.repo?.displayName?.trim() ||
+    names.untitled
+  )
 }
 
 export function placeUntitledChat(

@@ -13,11 +13,8 @@ import { isAgentStatusHeldOpenByChildWork } from '../../../../../shared/agent-st
 import type { Worktree } from '../../../../../shared/worktree/types'
 import type { AgentPaneThread } from '../../activity/threads/activity-thread-types'
 import type { ActivityThreadSnapshot } from '../../activity/threads/activity-thread-projection'
-
-export type PendingClose = { revision?: number } & (
-  | { kind: 'chat'; tabId?: string }
-  | { kind: 'terminal'; handle: string; ptyId: string; incarnationId?: string | null; pane: string }
-)
+import { mergeThreadTitle } from './thread-title'
+import type { PendingClose } from './pending-close'
 
 export type SavedThread = {
   pendingClose?: PendingClose
@@ -35,6 +32,7 @@ export type SavedThread = {
   workspace: string
   agent: string
   title: string
+  untitled?: boolean
   at: number
   chat: string | null
   cwd?: string
@@ -76,7 +74,7 @@ export async function saveChanges(profile: string, rows: SavedThread[], removed:
 }
 
 export function describe(
-  thread: AgentPaneThread,
+  thread: AgentPaneThread & { untitledChat?: boolean },
   reported: string | undefined
 ): SavedThread | null {
   const { paneKey: pane, agentType: agent, worktree, tab } = thread
@@ -102,7 +100,8 @@ export function describe(
     provider,
     cwd: entry?.providerSession?.cwd,
     pane,
-    title: thread.paneTitle,
+    title: thread.untitledChat ? '' : thread.paneTitle,
+    untitled: thread.untitledChat,
     turn:
       entry?.turnStartedAt ??
       // A conversation command or background child work keeps the row working without a request turn.
@@ -140,6 +139,7 @@ export function closedThread(
     worktree,
     repo,
     paneTitle: saved.title,
+    untitledChat: saved.untitled,
     agentType: saved.agent,
     latestTimestamp: saved.at,
     tab: {
@@ -251,13 +251,13 @@ export function mergeThread(
   const completionAt = newTurn ? undefined : prior?.completionAt
   const done = newTurn ? false : (prior?.done ?? prior?.archived ?? false)
   const at = Math.max(old?.at ?? 0, prior?.at ?? 0, row.at)
-  const keepsTitle = standInTitle || (!!prior && prior.at > row.at && !newTurn && !named)
-  const title = (keepsTitle && prior?.title) || row.title
+  const title = mergeThreadTitle(prior, row, { newTurn, named, standInTitle })
   const reopenedAt = newTurn ? now : prior?.reopenedAt
   if (
     old &&
     old.at === at &&
     old.title === title &&
+    old.untitled === row.untitled &&
     old.pane === row.pane &&
     old.provider === provider &&
     old.cwd === cwd &&

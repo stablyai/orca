@@ -51,7 +51,7 @@ export function measureSidebarBotsMaxHeight(section: HTMLElement): number {
   const list = visibleProjectsList(section)
   const sibling = siblingSection(section)
   const siblingSpare = sibling ? renderedHeight(sibling) - sectionMinimum(sibling) : 0
-  if (!list && section.hasAttribute('data-sidebar-threads-split')) {
+  if (!list) {
     const siblings = Array.from(section.parentElement?.children ?? [])
     const bottom = Math.max(...siblings.map((child) => child.getBoundingClientRect().bottom))
     // Spare height sits in the auto margin above Threads, or below the last section.
@@ -138,7 +138,9 @@ function applyUserResize(section: HTMLElement, size: number, { sibling }: Resize
 function fitUserResize(section: HTMLElement, size: number, start: ResizeStart): number {
   const viewport = section.parentElement
   if (!viewport || !visibleProjectsList(section)) {
-    return size
+    return section.hasAttribute('data-sidebar-threads-split') || !viewport
+      ? size
+      : Math.min(size, Math.max(measureSidebarBotsMaxHeight(section), sectionMinimum(section)))
   }
   // It may have opened, closed or been replaced since the start.
   const sibling = openSibling(section)
@@ -390,7 +392,7 @@ export function SidebarSectionSplit({
       className={cn(
         'relative flex min-h-12 flex-col border-worktree-sidebar-section-divider pb-2',
         threads && !collapsed && 'min-h-28',
-        threads && projectsFirst && 'mt-auto',
+        threads && projectsFirst && !collapsed && !fillsSidebar && 'mt-auto',
         !hideDivider && (projectsFirst ? 'scroll-mt-1 border-t' : 'scroll-mb-1 border-b'),
         'has-[>:where([role=status]:not(:empty))]:min-h-22',
         'has-[[data-bot-sidebar-search=single-row]]:min-h-34 has-[[data-bot-sidebar-search=multiple-rows]]:min-h-47',

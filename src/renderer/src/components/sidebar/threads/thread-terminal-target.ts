@@ -15,7 +15,8 @@ import type {
   RuntimeTerminalResolvePane
 } from '../../../../../shared/terminal/runtime/runtime-terminal-contracts'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import type { PendingClose, SavedThread, SidebarThread } from './thread-record'
+import type { SavedThread, SidebarThread } from './thread-record'
+import type { PendingClose } from './pending-close'
 
 type TerminalStop = Extract<PendingClose, { kind: 'terminal' }>
 

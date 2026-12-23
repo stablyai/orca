@@ -27,6 +27,32 @@ const session: SavedThread = {
   done: false
 }
 
+it('keeps an explicit title that matches the untitled placeholder', () => {
+  const worktree = makeWorktree({ id: 'w', repoId: 'r', path: '/w' })
+  const pane = chatPaneKey('chat')
+  const row = { ...session, chat: 'chat', pane }
+  const base = {
+    ...closedThread(row, worktree, { repos: [] }),
+    paneKey: pane,
+    paneTitle: 'NEW THREAD',
+    untitledChat: false
+  }
+  const saved = describeThread(base, undefined)
+  expect(saved).toMatchObject({ title: 'NEW THREAD', untitled: false })
+  expect(closedThread(saved!, worktree, { repos: [] })).toMatchObject({
+    paneTitle: 'NEW THREAD',
+    untitledChat: false
+  })
+})
+
+it('replaces a saved placeholder title with a real one and keeps a real title over a placeholder', () => {
+  const placeholder = { ...session, title: 'New thread', untitled: true }
+  const renamed = { ...session, title: 'Question', untitled: false, at: 300 }
+  expect(mergeThread(renamed, placeholder, undefined, 350, false).title).toBe('Question')
+  const nextPlaceholder = { ...session, title: 'New thread', untitled: true, at: 400 }
+  expect(mergeThread(nextPlaceholder, renamed, undefined, 450, false).title).toBe('Question')
+})
+
 it('keeps a same-turn Done choice when the provider ID arrives before the pane closes', () => {
   const pending = {
     ...session,
