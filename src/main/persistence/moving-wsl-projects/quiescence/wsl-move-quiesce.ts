@@ -20,7 +20,12 @@ export type WslMoveQuiesceScope = {
   panes: readonly WslMoveRestoreHintPane[]
 }
 
-export type WslMoveSleepResult = { failedWorktreeIds: string[]; pauseReason?: WslMovePauseReason }
+export type WslMoveSleepResult = {
+  failedWorktreeIds: string[]
+  pauseReason?: WslMovePauseReason
+  /** Chats paused though nothing proved their agent gone, for telemetry's count. */
+  unprovenChatIds?: string[]
+}
 
 export type WslMoveQuiesceDeps = {
   gateInputs: () => Promise<WslMoveGateInputs>
