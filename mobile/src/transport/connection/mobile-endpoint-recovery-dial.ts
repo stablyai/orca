@@ -49,7 +49,7 @@ export function createSupervisorSessionEstablisher(args: {
     adoptBundle: args.adoptBundle,
     recordMigration: (fromLiveDirect) => {
       args.controller.failureCount.handoffs.noteConnected()
-      args.controller.failureCount.resetSpareFailures()
+      args.controller.failureCount.noteSession()
       args.clearRotationPending()
       args.hysteresis.recordRelayTakeover(args.dependencies.now(), fromLiveDirect)
       relayDiagnosticLog.logRelayConnected(args.logRelay)

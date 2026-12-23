@@ -2,6 +2,7 @@ import { RelayHostReachabilityLatch } from './relay-host-reachability-latch'
 import { RelayPairingRejectionLatch } from './relay-pairing-rejection-latch'
 import { RelayDirectorRefusalStreak } from './relay-director-refusal-streak'
 import type { RelayRetryDelays } from './mobile-relay-retry-delays'
+import type { RelayRedial } from './relay-recovery-failure-count'
 import type { RelayHostReachability } from './relay-host-reachability'
 import type { StableLogicalRpcClient } from '../connection/stable-logical-rpc-client'
 
@@ -33,7 +34,12 @@ export class RelayRecoveryEvidence {
   // Paces a failed dial's retry by the same evidence that shows "Relay refused access".
   // The first slow wait also publishes the refused verdict, which a pending credential's alternating cell
   // answers keep the latch from reaching on its own.
-  failureDelayMs(hostOffline: boolean, failures: number, redial: boolean, floorMs: number): number {
+  failureDelayMs(
+    hostOffline: boolean,
+    failures: number,
+    redial: RelayRedial | null,
+    floorMs: number
+  ): number {
     const slow = this.directorRefusals.slowDelayMs(this.delays, failures, floorMs)
     if (slow === null) {
       return this.delays.failureDelayMs(hostOffline, failures, redial, floorMs)

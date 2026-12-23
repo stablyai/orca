@@ -18,6 +18,7 @@ export class MobileEndpointNudgeRouter {
       isStopped: () => boolean
       isForeground: () => boolean
       setForeground: (foreground: boolean, fromBackground?: boolean) => void
+      hedgeNetworkChange: () => void
       scheduleDirectProbe: () => void
       readLocalNetwork: () => Promise<string | null>
       onNetworkChange: () => void
@@ -49,7 +50,9 @@ export class MobileEndpointNudgeRouter {
       args.setForeground(true, reason === 'app-resume')
     }
     args.controller.handleActiveNudge(args.logical, reason)
-    if (reason !== 'network-change') {
+    if (reason === 'network-change') {
+      args.hedgeNetworkChange()
+    } else {
       args.scheduleDirectProbe()
     }
     // The phone usually joins home Wi-Fi in a pocket, so a resume can be the first sight of the new network.

@@ -66,6 +66,32 @@ describe('RelayReconnectController offline backoff', () => {
     expect(waits).toEqual([10_000, 20_000, 40_000, 60_000, 60_000, 60_000, 60_000])
   })
 
+  it('gives a computer that was just there one 3-4 s redial, and one never reached none', () => {
+    const connect = (reconnect: Reconnect) => {
+      reconnect.setActiveSession({ getFailure: () => null, notifyForeground: vi.fn() })
+      reconnect.failureCount.noteSession()
+    }
+    const neverReached = controller()
+    neverReached.reconnect.handleDemand(downLogical)
+    expect(waitBeforeRetry(neverReached.reconnect, neverReached.onRetry)).toBe(10_000)
+
+    const { reconnect, onRetry } = controller()
+    connect(reconnect)
+    vi.advanceTimersByTime(30_000)
+    const waits = [new RelayOuterError(4408), hostOffline(), hostOffline()].map((failure) =>
+      waitBeforeRetry(reconnect, onRetry, failure)
+    )
+    expect(waits).toEqual([500, 4_000, 40_000])
+    // Opening the host again and again restarts the backoff but earns no further redial.
+    reconnect.handleDemand(downLogical)
+    expect(waitBeforeRetry(reconnect, onRetry)).toBe(10_000)
+    // Sessions too short to end the streak do not each earn one.
+    connect(reconnect)
+    expect(waitBeforeRetry(reconnect, onRetry)).toBe(4_000)
+    connect(reconnect)
+    expect(waitBeforeRetry(reconnect, onRetry)).toBe(40_000)
+  })
+
   describe('1001 close', () => {
     const dropped = () => new RelayOuterError(1006)
     const closed1001 = () => new RelayOuterError(1001)
@@ -161,7 +187,7 @@ describe('RelayReconnectController offline backoff', () => {
     it('restarts its streak after a relay connection and leaves the live streak alone', () => {
       const { reconnect, onRetry } = liveController()
       spareWaits(reconnect, () => new RelayOuterError(1006), 3)
-      reconnect.failureCount.resetSpareFailures()
+      reconnect.failureCount.noteSession()
       expect(spareWaits(reconnect, () => new RelayOuterError(1006), 1)).toEqual([4_999])
       // The live session's own first failure still takes the first transport step and its 1001 allowance.
       expect(waitBeforeRetry(reconnect, onRetry, new RelayOuterError(1001))).toBe(2_000)
