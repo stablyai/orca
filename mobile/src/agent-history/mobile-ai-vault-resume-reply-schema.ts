@@ -5,6 +5,10 @@ import { salvagedOptional } from '../../../src/shared/validation/zod-salvage'
 export const aiVaultResumePreparationSchema = z
   .looseObject({
     useRealCodexHome: salvagedOptional('useRealCodexHome', z.boolean()),
-    substituteCodexHome: salvagedOptional('substituteCodexHome', z.string())
+    substituteCodexHome: salvagedOptional('substituteCodexHome', z.string()),
+    movedProjectFolders: salvagedOptional(
+      'movedProjectFolders',
+      z.array(z.object({ path: z.string(), priorWorktreeIds: z.array(z.string()) }))
+    )
   })
   .nullish()

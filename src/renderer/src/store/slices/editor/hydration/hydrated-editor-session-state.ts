@@ -10,6 +10,7 @@ import type { OpenFile } from '../types/open-file'
 import { reconcileEditorBufferMembership } from '../buffers/editor-buffer-record'
 import { buildEditorBufferViewIndex } from '../buffers/editor-buffer-views'
 import { buildOwnedEditorFileId } from '../file-ids/editor-file-ids'
+import { tabNamesFile } from '../file-ids/placed-file-ids'
 import { resolveHydratedEditorFileSelection } from '../file-ids/hydrated-editor-file-selection'
 import { resolveHydratedEditorFrontmatter } from '../file-ids/hydrated-editor-frontmatter'
 import {
@@ -75,7 +76,9 @@ export function buildHydratedEditorSessionState(
   activeWorktreeId: string | null,
   /** Owners whose editors moved to another host: not stranded here. */
   movedOwnerKeys: ReadonlySet<string> = new Set(),
-  scoped?: ScopedEditorHydration
+  scoped?: ScopedEditorHydration,
+  /** The window's tabs: a session of some workspaces lacks the others' tabs. */
+  shownTabs: AppState['unifiedTabsByWorktree'] = {}
 ): {
   state: HydratedEditorSessionState
   editorFileIdMigrationsByWorktree: Record<string, Map<string, string>>
@@ -102,15 +105,6 @@ export function buildHydratedEditorSessionState(
   const usedOpenFileIds = new Set<string>(keptFileIds)
   const legacyFileIndex = new LegacyHydratedEditorFileIndex()
   const editorFileIdMigrationsByWorktree: Record<string, Map<string, string>> = {}
-  const tabEntityIdsByWorktree = new Map<string, ReadonlySet<string>>()
-  const savedTabEntityIds = (worktreeId: string): ReadonlySet<string> => {
-    let ids = tabEntityIdsByWorktree.get(worktreeId)
-    if (!ids) {
-      ids = new Set((session.unifiedTabs?.[worktreeId] ?? []).map((tab) => tab.entityId))
-      tabEntityIdsByWorktree.set(worktreeId, ids)
-    }
-    return ids
-  }
   for (const [worktreeId, files] of Object.entries(openFilesByWorktree)) {
     if (replaceKeys && !replaceKeys.has(worktreeId)) {
       continue
@@ -134,8 +128,9 @@ export function buildHydratedEditorSessionState(
       const id =
         shouldHydrateWithOwnedEditorFileId(worktreeId, pf.runtimeEnvironmentId) ||
         usedOpenFileIds.has(pf.filePath) ||
-        // Why: a tab Orca moved to the workspace owning its file names it by its owned id (F42).
-        savedTabEntityIds(worktreeId).has(ownedId)
+        // Why: a tab Orca moved or renamed names its file by its owned id, in any workspace (F42).
+        tabNamesFile(session.unifiedTabs ?? {}, worktreeId, ownedId) ||
+        tabNamesFile(shownTabs, worktreeId, ownedId)
           ? ownedId
           : pf.filePath
       // Schema permits duplicate owner/path tuples; restore only one or owned IDs collide.

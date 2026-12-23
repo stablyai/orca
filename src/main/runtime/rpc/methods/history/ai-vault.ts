@@ -1,3 +1,4 @@
+import { withMovedProjectFolders } from '../../../../ai-vault/resume/moved-project-folders'
 import { prepareStructuredChatCliFork } from '../../../../ai-vault/structured-sessions/structured-chat-cli-fork'
 import { writeAiVaultSessionHandoffSnapshot } from '../../../../ai-vault/session-handoff-snapshot'
 import { prepareAiVaultSessionHandoffPrompts } from '../../../../ai-vault/session-handoff-prompt'
@@ -190,10 +191,11 @@ export const AI_VAULT_METHODS = [
       }
       const copied = await copyStructuredChatConversation(args)
       if (copied) {
-        return copied
+        return withMovedProjectFolders(copied, runtime.requireStore())
       }
       await prepareAntigravitySlotTerminalResume(args)
-      return runtime.prepareAiVaultSessionResume(args)
+      const prepared = await runtime.prepareAiVaultSessionResume(args)
+      return withMovedProjectFolders(prepared, runtime.requireStore())
     }
   }),
   defineMethod({

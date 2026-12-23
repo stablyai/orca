@@ -150,7 +150,7 @@ describe('migrated folder workspace startup reconciliation', () => {
       legacySessionTabIds: [],
       teammateHomeBots: () => []
     })
-    expect(reopened.hasLoadedLocalFolderWorkspace(OLD_ID)).toBe(true)
+    expect(reopened.holdsLocalWorkspaceChats(OLD_ID)).toBe(true)
 
     await runtime.reconcileMigratedFolderWorkspaceSessions()
     expect(flushed).toBe(true)
@@ -158,7 +158,7 @@ describe('migrated folder workspace startup reconciliation', () => {
       sessionIds: ['session-agy'],
       hasUnreadable: false
     })
-    expect(reopened.hasLoadedLocalFolderWorkspaces()).toBe(false)
+    expect(reopened.holdsLocalWorkspaceChats(OLD_ID)).toBe(false)
 
     // Subsequent clean startups short-circuit before touching the profile store.
     flushed = false

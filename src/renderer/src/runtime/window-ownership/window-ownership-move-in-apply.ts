@@ -27,14 +27,15 @@ function hydrateScopedWorkspaces(
     additionalValidWorkspaceKeys: validKeys,
     preserveActiveSelection: true
   })
+  // Tabs first, as at startup: files take the ids their tabs name.
+  state.hydrateTabsSession(session, {
+    replaceWorkspaceKeys: workspaceKeys,
+    additionalValidWorkspaceKeys: validKeys
+  })
   state.hydrateEditorSession(session, {
     replaceWorkspaceKeys: workspaceKeys,
     additionalValidWorkspaceKeys: validKeys,
     preserveActiveSelection: true
-  })
-  state.hydrateTabsSession(session, {
-    replaceWorkspaceKeys: workspaceKeys,
-    additionalValidWorkspaceKeys: validKeys
   })
   state.hydrateBrowserSession(session, {
     replaceWorkspaceKeys: workspaceKeys,

@@ -8,6 +8,7 @@ import { configureRemoteAiVaultSessionDelete } from '../../ai-vault/deletion/ai-
 import { registerLazyIpcHandleGroup } from '../lazy-ipc-handle-group'
 import { getRuntimeEnvironmentRegistryRoot } from '../runtime-environments/catalog/runtime-environment-registry-root'
 import type { AiVaultSessionResumePreparation } from '../../../shared/ai-vault/resume/ai-vault-resume-preparation'
+import type { AiVaultResumeHandlerOptions } from './ai-vault-resume'
 
 export const AI_VAULT_IPC_CHANNELS = [
   'aiVault:listSessions',
@@ -30,6 +31,7 @@ export type LazyAiVaultHandlerOptions = {
   getAdditionalCodexHomePaths?: () => readonly string[]
   getFolderWorkspacePathsById?: () => Readonly<Record<string, string>>
   prepareSessionResume?: AiVaultSessionResumePreparation
+  followMovedProjects?: AiVaultResumeHandlerOptions['followMovedProjects']
 }
 
 export function registerLazyAiVaultHandlers(options: LazyAiVaultHandlerOptions): void {
@@ -105,6 +107,7 @@ export function registerLazyAiVaultHandlers(options: LazyAiVaultHandlerOptions):
         getAdditionalCodexHomePaths: options.getAdditionalCodexHomePaths,
         getFolderWorkspacePathsById: options.getFolderWorkspacePathsById,
         prepareSessionResume: options.prepareSessionResume,
+        followMovedProjects: options.followMovedProjects,
         getActiveRuntimeAiVaultHostInfos: async () =>
           await getSavedRuntimeAiVaultHostInfos(getRuntimeEnvironmentRegistryRoot()),
         scanRuntimeAiVaultSessions: async (environmentId, args, scanOptions) =>

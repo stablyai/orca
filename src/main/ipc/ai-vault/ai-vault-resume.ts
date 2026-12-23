@@ -25,6 +25,9 @@ export type AiVaultResumeHandlerOptions = {
   ensureStructuredSessionOwnership?: () => Promise<void>
   invalidateMultiHostListCache?: () => void
   prepareSessionResume?: AiVaultSessionResumePreparation
+  followMovedProjects?: (
+    result: AiVaultPrepareSessionResumeResult
+  ) => Promise<AiVaultPrepareSessionResumeResult>
   prepareRuntimeSessionResume?: (
     environmentId: string,
     args: AiVaultPrepareSessionResumeRequest
@@ -93,8 +96,9 @@ export async function prepareAiVaultSessionResume(
   }
   const copied = await copyStructuredChatConversation(args)
   if (copied) {
-    return copied
+    return options.followMovedProjects?.(copied) ?? copied
   }
   await prepareAntigravitySlotTerminalResume(args, options.getUserDataPath?.())
-  return options.prepareSessionResume?.(args) ?? { useRealCodexHome: false }
+  const prepared = (await options.prepareSessionResume?.(args)) ?? { useRealCodexHome: false }
+  return options.followMovedProjects?.(prepared) ?? prepared
 }

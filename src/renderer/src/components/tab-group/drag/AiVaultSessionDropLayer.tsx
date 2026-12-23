@@ -17,7 +17,10 @@ import {
 import { buildAiVaultDropRepinStartup } from '@/lib/agent-session/resume/history/ai-vault-resume-command'
 import { getAiVaultAgentProviderSession } from '../../../../../shared/ai-vault/resume/ai-vault-resume-startup'
 import { launchAiVaultSessionInNewTab } from '@/lib/agent-session/resume/history/launch-ai-vault-session'
-import { prepareAiVaultTerminalResumeRequest } from '@/lib/agent-session/resume/history/ai-vault-session-resume-preparation'
+import {
+  aiVaultDropCwd,
+  prepareAiVaultTerminalResumeRequest
+} from '@/lib/agent-session/resume/history/ai-vault-session-resume-preparation'
 import { describeAiVaultResumeFailure } from '@/lib/agent-session/resume/history/ai-vault-resume-refusal'
 import { useAppStore } from '@/store/index'
 import { resolveDropZone } from './tab-drop-zone'
@@ -274,7 +277,7 @@ export default function AiVaultSessionDropLayer({
             agent: payload.agent,
             worktreeId,
             command: startup.command,
-            ...(payload.sessionCwd ? { cwd: payload.sessionCwd } : {}),
+            cwd: aiVaultDropCwd(payload, result),
             ...(startup.env ? { env: startup.env } : {}),
             ...(startup.envToDelete ? { envToDelete: startup.envToDelete } : {}),
             ...(startup.launchConfig ? { launchConfig: startup.launchConfig } : {}),

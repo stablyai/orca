@@ -11,6 +11,8 @@ import {
   workspaceConversationKeys
 } from './agent-session-conversation-key-index'
 import type { AgentSessionStoreState } from './agent-session-store-state'
+import { rebasePathInsideRoot } from '../../../../shared/file-access/cross-platform-path'
+import { splitWorktreeIdForFilesystem } from '../../../../shared/worktree/id'
 
 export type AgentSessionWorkspaceRekey = {
   fromWorkspaceId: string
@@ -59,7 +61,7 @@ export function collectWorkspaceRekeySessionIds(
   return [...sessionIds]
 }
 
-export function hasLocalFolderWorkspaceRecords(
+export function hasLocalWorkspaceRecords(
   state: AgentSessionStoreState,
   keyIndexes: AgentSessionConversationKeyIndexes,
   workspaceId: string
@@ -69,13 +71,23 @@ export function hasLocalFolderWorkspaceRecords(
     const record = state.records.get(id)
     if (
       record?.location.workspaceId === workspaceId &&
-      record.location.workspaceId.startsWith('folder:') &&
       record.location.executionHostId === LOCAL_EXECUTION_HOST_ID
     ) {
       return true
     }
   }
   return false
+}
+
+function movedLaunchDirectory(
+  { launchDirectory }: AgentSessionRecord,
+  { fromWorkspaceId, toWorkspaceId }: AgentSessionWorkspaceRekey
+): string | null {
+  const from = splitWorktreeIdForFilesystem(fromWorkspaceId)?.worktreePath
+  const to = splitWorktreeIdForFilesystem(toWorkspaceId)?.worktreePath
+  return launchDirectory && from && to && from !== to
+    ? rebasePathInsideRoot(launchDirectory, from, to)
+    : null
 }
 
 export function rekeyAgentSessionRecordWorkspaces(
@@ -107,8 +119,10 @@ export function rekeyAgentSessionRecordWorkspaces(
     if (!target) {
       continue
     }
+    const launchDirectory = movedLaunchDirectory(record, target)
     records.set(sessionId, {
       ...record,
+      ...(launchDirectory ? { launchDirectory } : {}),
       location: {
         ...record.location,
         workspaceId: target.toWorkspaceId,

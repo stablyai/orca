@@ -82,8 +82,10 @@ export function buildLayoutFrameEditorDraftPatch(params: {
   readonly keptFiles: readonly OpenFile[]
   readonly addedFiles: readonly OpenFile[]
   readonly droppedFileIds: readonly string[]
+  /** The workspaces this build shows. */
+  readonly keys: readonly string[]
 }): FrameEditorDraftResult {
-  const { state, built, keptFiles, addedFiles, droppedFileIds } = params
+  const { state, built, keptFiles, addedFiles, droppedFileIds, keys } = params
   let openFiles: OpenFile[] = [...keptFiles, ...addedFiles]
   let editorDrafts = state.editorDrafts
   let editorBuffers = state.editorBuffers
@@ -164,7 +166,13 @@ export function buildLayoutFrameEditorDraftPatch(params: {
     const builtFileById = new Map(built.openFiles.map((file) => [file.id, file]))
     for (const file of keptFiles) {
       const builtFile = builtFileById.get(file.id)
-      if (!builtFile || file.mode !== 'edit' || file.readOnly === true) {
+      // A file's draft comes with its owner: another workspace's tab of it says nothing about one.
+      if (
+        !builtFile ||
+        !keys.includes(builtFile.worktreeId) ||
+        file.mode !== 'edit' ||
+        file.readOnly === true
+      ) {
         continue
       }
       const nextBaseline = frameDraftBaselineOf(builtFile, built.editorDrafts)

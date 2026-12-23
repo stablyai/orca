@@ -87,6 +87,11 @@ function registerHandlers(store: Store): void {
       enqueueRepositoryMetadata: () => undefined,
       resolveRepositoryMetadata: async () => false
     },
+    {
+      assertAgentSessionStoreWritable: async () => undefined,
+      isProjectStartingPanes: () => false,
+      followRelocatedFolderProject: async () => undefined
+    },
     ipcMain
   )
 }

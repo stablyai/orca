@@ -41,6 +41,8 @@ export type LayoutFrameSliceInput = {
   layouts: WorkspaceLayoutCache
   facts: LayoutContentFacts
   view: DesktopLayoutView
+  /** The window's tabs, those of workspaces this build skips included. */
+  shownTabs?: AppState['unifiedTabsByWorktree']
 }
 
 export type LayoutFrameSlices = Pick<
@@ -127,7 +129,7 @@ export function buildLayoutFrameSlices(input: LayoutFrameSliceInput): LayoutFram
 }
 
 function buildLayoutFrameSlicesTitledBy(
-  { layouts, facts, view }: LayoutFrameSliceInput,
+  { layouts, facts, view, shownTabs }: LayoutFrameSliceInput,
   focusOf: FocusOf
 ): LayoutFrameSlices {
   const liveTitles = liveTitlesByTabId(layouts, focusOf)
@@ -188,7 +190,14 @@ function buildLayoutFrameSlicesTitledBy(
     undefined,
     true
   )
-  const editor = buildHydratedEditorSessionState(session, workspaceKeys, null)
+  const editor = buildHydratedEditorSessionState(
+    session,
+    workspaceKeys,
+    null,
+    undefined,
+    undefined,
+    shownTabs
+  )
   const openFiles = withFramedViewFiles(editor.state.openFiles, framed)
   const browser = projectHydratedBrowserSession(
     {

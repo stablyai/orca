@@ -245,6 +245,11 @@ export function registerBackendCoreIpcHandlers(opts: RegisterBackendCoreIpcOptio
         getAdditionalCodexHomePaths: services.getAdditionalCodexHomePaths,
         getFolderWorkspacePathsById,
         prepareSessionResume: (args) => runtime.prepareAiVaultSessionResume(args),
+        followMovedProjects: async (result) => {
+          const { withMovedProjectFolders } =
+            await import('../ai-vault/resume/moved-project-folders')
+          return withMovedProjectFolders(result, store)
+        },
         getActiveRuntimeAiVaultHostInfos: () =>
           scanner.getSavedRuntimeAiVaultHostInfos(userDataPath),
         scanRuntimeAiVaultSessions: (envId, args, scanOptions) =>

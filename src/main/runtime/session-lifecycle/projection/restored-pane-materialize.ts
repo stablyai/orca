@@ -108,6 +108,7 @@ export abstract class OrcaRuntimeWithRestoredPaneStart extends OrcaRuntimeWithBu
       boundPtyId: (target) => this.storedPaneBinding(target),
       isLive: (ptyId) =>
         !this.isPtyStopRequested(ptyId) && this.ptysById.get(ptyId)?.connected === true,
+      priorWorktreeIds: (target) => this.panePriorWorktreeIds(target),
       hasResumeRecord: (target) =>
         storedPaneResumeRecordIn(this.getWorkspaceSessionForWorktree(target.worktreeId), target),
       isHeld: (target, bound) => this.isRestoredPaneHeld(`${target.tabId}:${target.leafId}`, bound),

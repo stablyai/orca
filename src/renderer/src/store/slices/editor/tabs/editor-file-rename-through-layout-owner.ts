@@ -80,7 +80,9 @@ export function renameEditorFilesThroughLayoutOwner(
     state: AppState,
     rekeys: readonly OpenFilePathRekey[],
     moveOperationId: string | undefined
-  ) => { ok: true; patch: Partial<AppState> } | Extract<RekeyOpenFilesResult, { ok: false }>
+  ) => { ok: true; patch: Partial<AppState> } | Extract<RekeyOpenFilesResult, { ok: false }>,
+  /** Main already renamed these files in every workspace that shows them. */
+  renamedByMain = false
 ): RekeyOpenFilesResult {
   const state = get()
   const planned = rekeyOpenFilesPatch(state, rekeys, moveOperationId)
@@ -100,6 +102,10 @@ export function renameEditorFilesThroughLayoutOwner(
     handOffRenamedEditorModels(s, own)
     editorNavigationHistory.rekeyOpenFiles(before, own)
     return next.patch
+  }
+  if (renamedByMain) {
+    set(rekeyHere(rekeys)(state))
+    return { ok: true }
   }
   const byWorktree = new Map<string, OpenFilePathRekey[]>()
   for (const rekey of rekeys) {

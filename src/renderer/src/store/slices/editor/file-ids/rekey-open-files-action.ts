@@ -1,5 +1,3 @@
-import type { EditorGet, EditorSet } from '../types/editor-set-get'
-import type { EditorSlice } from '../types/editor-slice'
 import type { AppState } from '../../../types'
 import type { OpenFilePathRekey, RekeyOpenFilesResult } from '../types/open-file-path-rekey'
 import { rekeyFileIdRecord } from './open-file-path-rekey'
@@ -8,7 +6,6 @@ import {
   addEditorFileIdMigration,
   migrateHydratedEditorTabsAndGroups
 } from './hydrated-editor-file-ids'
-import { renameEditorFilesThroughLayoutOwner } from '../tabs/editor-file-rename-through-layout-owner'
 import { editorFileWorkspaces } from '../tabs/workspace-editor-files'
 
 // The store change is pure, so a layout-owner build applies it in the frame that shows main's rename.
@@ -142,28 +139,6 @@ export function rekeyOpenFilesPatch(
             }
           }
         : {})
-    }
-  }
-}
-
-export function createRekeyOpenFilesAction(
-  set: EditorSet,
-  get: EditorGet
-): Pick<EditorSlice, 'rekeyOpenFilesForPathChange'> {
-  return {
-    rekeyOpenFilesForPathChange: ({ rekeys, moveOperationId }) => {
-      if (rekeys.length === 0) {
-        return { ok: true }
-      }
-      // Main renames the tabs, and its frame rekeys the content.
-
-      return renameEditorFilesThroughLayoutOwner(
-        set,
-        get,
-        rekeys,
-        moveOperationId,
-        rekeyOpenFilesPatch
-      )
     }
   }
 }

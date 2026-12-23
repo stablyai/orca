@@ -3,6 +3,7 @@ import { useAppStore } from '@/store/index'
 import type { MutableRefObject, RefObject } from 'react'
 import type { editor } from 'monaco-editor'
 import {
+  EditorViewStateCache,
   editorSelectionCache,
   editorViewStateCache,
   scrollTopCache,
@@ -15,6 +16,32 @@ type MonacoViewStateTrackingParams = {
   viewStateKey: string
   scrollThrottleTimerRef: MutableRefObject<ReturnType<typeof setTimeout> | null>
   setEditorCursorLine: (fileId: string, line: number) => void
+}
+
+export function monacoViewStateKey(
+  file: { id: string; filePath: string },
+  viewStateScopeId: string
+): string {
+  return viewStateScopeId === file.id ? file.id : `${file.filePath}::${viewStateScopeId}`
+}
+
+/** New view key → the key its editor saved under, until the moved tab's editor mounts. */
+const movedViewStateKeys = new EditorViewStateCache<string>()
+
+/** Why by key: a shown editor saves its caret only when it unmounts, after the move. */
+export function carryMovedMonacoViewStates(moves: readonly { from: string; to: string }[]): void {
+  // A tab moved again before its editor mounted keeps the key it was saved under.
+  const carried = moves.map(({ from, to }) => ({
+    from,
+    to,
+    saved: movedViewStateKeys.get(from) ?? from
+  }))
+  for (const { from } of carried) {
+    movedViewStateKeys.delete(from)
+  }
+  for (const { to, saved } of carried) {
+    setWithLRU(movedViewStateKeys, to, saved)
+  }
 }
 
 function editorViewStateKey(
@@ -60,9 +87,13 @@ export function restoreMonacoViewState(
   canFocus?: () => boolean
 ): void {
   const cacheKey = editorViewStateKey(editorInstance, viewStateKey)
-  const savedViewState = cacheKey === null ? undefined : editorViewStateCache.get(cacheKey)
-  const savedSelections = editorSelectionCache.get(viewStateKey)
-  const savedScrollTop = scrollTopCache.get(viewStateKey)
+  const movedFrom = movedViewStateKeys.get(viewStateKey)
+  movedViewStateKeys.delete(viewStateKey)
+  // A full view state is saved per model, and a moved file has a new one.
+  const savedViewState =
+    cacheKey === null || movedFrom !== undefined ? undefined : editorViewStateCache.get(cacheKey)
+  const savedSelections = editorSelectionCache.get(movedFrom ?? viewStateKey)
+  const savedScrollTop = scrollTopCache.get(movedFrom ?? viewStateKey)
   const applySaved = (): void => {
     if (savedViewState) {
       editorInstance.restoreViewState(savedViewState)

@@ -1,6 +1,12 @@
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
+import {
+  isRepoOnCatalogHost,
+  LOCAL_EXECUTION_HOST_ID
+} from '../../../../shared/execution-host/execution-host'
 import { getFolderWorkspaceHostId } from '../../../../shared/folder-workspaces/folder-workspace-host-id'
+import { isFolderRepo } from '../../../../shared/repository/repo-kind'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
+import { getRepoIdFromWorktreeId } from '../../../../shared/worktree/id'
+import { isAgentSessionRefusalError } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import type { AgentSessionExecutionLocation } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { peekOpenedAgentSessionRecordStore } from '../../agent-session/records/agent-session-record-store-slot'
@@ -8,11 +14,15 @@ import type { AgentSessionRecordStore } from '../../agent-session/records/agent-
 import type { AgentSessionWorkspaceRekey } from '../../agent-session/records/agent-session-workspace-rekey'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 
-/** Finds retired local `folder:<id>` keys recorded in `worktreeMeta.priorWorktreeIds`. */
+/** Finds retired ids of local folder workspaces and moved folder projects in `worktreeMeta.priorWorktreeIds`. */
 export function collectMigratedFolderWorktreePairs(
   store: Pick<
     RuntimeStore,
-    'getAllWorktreeMeta' | 'getAllWorktreeMetaForHost' | 'getFolderWorkspaces' | 'getProjectGroups'
+    | 'getRepos'
+    | 'getAllWorktreeMeta'
+    | 'getAllWorktreeMetaForHost'
+    | 'getFolderWorkspaces'
+    | 'getProjectGroups'
   >
 ): [string, string][] {
   const groups = store.getProjectGroups?.() ?? []
@@ -23,6 +33,12 @@ export function collectMigratedFolderWorktreePairs(
       )
       .map((workspace) => folderWorkspaceKey(workspace.id))
   )
+  const folderRepoIds = new Set(
+    store
+      .getRepos()
+      .filter((repo) => isFolderRepo(repo) && isRepoOnCatalogHost(repo))
+      .map((repo) => repo.id)
+  )
   const metaById =
     store.getAllWorktreeMetaForHost?.(LOCAL_EXECUTION_HOST_ID) ?? store.getAllWorktreeMeta()
   const pairs: [string, string][] = []
@@ -30,8 +46,14 @@ export function collectMigratedFolderWorktreePairs(
     if (meta.hostId && meta.hostId !== LOCAL_EXECUTION_HOST_ID) {
       continue
     }
+    const repoId = getRepoIdFromWorktreeId(worktreeId)
     for (const priorId of meta.priorWorktreeIds ?? []) {
-      if (priorId.startsWith('folder:') && !activeLocalFolderKeys.has(priorId)) {
+      const retired = priorId.startsWith('folder:')
+        ? !activeLocalFolderKeys.has(priorId)
+        : folderRepoIds.has(repoId) &&
+          getRepoIdFromWorktreeId(priorId) === repoId &&
+          !Object.hasOwn(metaById, priorId)
+      if (retired) {
         pairs.push([priorId, worktreeId])
       }
     }
@@ -39,22 +61,48 @@ export function collectMigratedFolderWorktreePairs(
   return pairs
 }
 
+export function priorWorkspaceIdsOfProject(
+  store: Parameters<typeof collectMigratedFolderWorktreePairs>[0],
+  repoId: string
+): string[] {
+  return collectMigratedFolderWorktreePairs(store)
+    .filter(([, worktreeId]) => getRepoIdFromWorktreeId(worktreeId) === repoId)
+    .map(([priorId]) => priorId)
+}
+
 export function peekActiveAgentSessionRecordStore(): AgentSessionRecordStore | null {
   return getStructuredAgentSessionHost()?.deps.store ?? peekOpenedAgentSessionRecordStore()
 }
 
+export function isNewerOrcaChatRefusal(error: unknown): boolean {
+  return (
+    isAgentSessionRefusalError(error) &&
+    error.refusal.code === 'agent_session_journal_unreadable' &&
+    error.refusal.details?.reason === 'journalWrittenByNewerOrca'
+  )
+}
+
 export async function assertPersistedAgentSessionStoreWritable(
   hasPersistedStore: () => boolean,
-  openStore: () => Promise<AgentSessionRecordStore>
+  openStore: () => Promise<AgentSessionRecordStore>,
+  excludesMovingChats?: (error: unknown) => Promise<boolean>
 ): Promise<void> {
   const opened = peekActiveAgentSessionRecordStore()
   if (!opened && !hasPersistedStore()) {
     return
   }
-  const store = opened ?? (await openStore())
+  let store = opened
+  try {
+    store ??= await openStore()
+  } catch (error) {
+    if (await excludesMovingChats?.(error)) {
+      return
+    }
+    throw error
+  }
   if (store.readOnly) {
     throw new Error(
-      'Cannot upgrade project group while native chat history is open read-only from a newer Orca build.'
+      'Cannot move saved chats to another workspace while native chat history is open read-only from a newer Orca build.'
     )
   }
 }
@@ -62,6 +110,7 @@ export async function assertPersistedAgentSessionStoreWritable(
 export async function reconcileMigratedFolderSessionsAtStartup(
   store: Pick<
     RuntimeStore,
+    | 'getRepos'
     | 'getAllWorktreeMeta'
     | 'getAllWorktreeMetaForHost'
     | 'getFolderWorkspaces'
@@ -71,11 +120,11 @@ export async function reconcileMigratedFolderSessionsAtStartup(
   rekey: (pairs: readonly (readonly [string, string])[]) => Promise<unknown>
 ): Promise<void> {
   const recordStore = peekActiveAgentSessionRecordStore()
-  if (!recordStore || recordStore.readOnly || !recordStore.hasLoadedLocalFolderWorkspaces()) {
+  if (!recordStore || recordStore.readOnly) {
     return
   }
   const orphaned = collectMigratedFolderWorktreePairs(store).filter(([fromId]) =>
-    recordStore.hasLoadedLocalFolderWorkspace(fromId)
+    recordStore.holdsLocalWorkspaceChats(fromId)
   )
   if (orphaned.length === 0) {
     return
@@ -86,7 +135,7 @@ export async function reconcileMigratedFolderSessionsAtStartup(
     await store.flushPendingOrThrowAsync?.({ drainToStableGeneration: false, trackedOnly: true })
     const pairs = collectMigratedFolderWorktreePairs(store).filter(
       ([fromId, toId]) =>
-        durablePairs.has(`${fromId}\0${toId}`) && recordStore.hasLoadedLocalFolderWorkspace(fromId)
+        durablePairs.has(`${fromId}\0${toId}`) && recordStore.holdsLocalWorkspaceChats(fromId)
     )
     if (pairs.length > 0) {
       await rekey(pairs)

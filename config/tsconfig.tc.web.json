@@ -106,6 +106,7 @@
     "../src/main/wsl/discovery/wsl-registered-distro-fallback.ts",
     "../src/main/wsl/discovery/wsl-distro-registry-id.ts",
     "../src/main/persistence/applying-settings/ui-state-read.ts",
+    "../src/main/persistence/tracking-repos/worktree-identity-frontmatter-migration.ts",
     "../src/main/persistence/tracking-repos/worktree-identity-migration.ts",
     "../src/main/persistence/tracking-repos/worktree-identity-row-repoint.ts",
     "../src/main/persistence/tracking-repos/worktree-identity-session-merge.ts",

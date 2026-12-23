@@ -1,9 +1,15 @@
 import { realpath } from 'node:fs/promises'
-import type { Repo } from '../../../shared/repository/repo-types'
 import type {
   ProjectHostSetupUpdateArgs,
   ProjectHostSetupUpdateResult
 } from '../../../shared/project/project-types'
+import { findProjectHostSetup } from '../../../shared/project/host-setup/project-host-setup-target'
+import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
+import {
+  relocateFolderProject,
+  type FolderProjectRelocationRuntime
+} from './relocate-folder-project'
+import type { Repo } from '../../../shared/repository/repo-types'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID,
@@ -17,7 +23,6 @@ import {
   inspectGitRepoAccessAsync
 } from '../../git/repositories/discovery/repo-detection'
 import { findExtraFolderWorkspaceIds } from './folder-workspace-meta-presence'
-import { findProjectHostSetup } from '../../../shared/project/host-setup/project-host-setup-target'
 import {
   findWslHostWindowsDrivePath,
   refuseWslHostWindowsDrivePath
@@ -119,18 +124,14 @@ export async function commitProvenRepoKindChange<T>(
   return commit(proven)
 }
 
-type ProjectHostSetupStore = Pick<Store, 'getRepos' | 'updateRepo'> & {
-  getProjectHostSetups?: Store['getProjectHostSetups']
-}
-
-/** Stamp the proven root immediately after setup succeeds, with no intervening await. */
-export async function updateProjectHostSetupWithProvenKind(
-  store: ProjectHostSetupStore,
-  updateSetup: Store['updateProjectHostSetup'],
+export async function updateProjectHostSetup(
+  store: RuntimeStore,
+  updateSetup: NonNullable<RuntimeStore['updateProjectHostSetup']>,
   args: ProjectHostSetupUpdateArgs,
+  runtime: FolderProjectRelocationRuntime,
   allowRuntimeHost = false
 ): Promise<ProjectHostSetupUpdateResult | null> {
-  if (args.updates.kind !== 'git') {
+  if (args.updates.kind !== 'git' && args.updates.path === undefined) {
     return updateSetup(args)
   }
   const setup = findProjectHostSetup(store.getProjectHostSetups?.() ?? [], args)
@@ -141,7 +142,13 @@ export async function updateProjectHostSetupWithProvenKind(
           (entry) => entry.id === setup.repoId && getRepoExecutionHostId(entry) === setup.hostId
         )
     : undefined
-  if (!repo || !isFolderRepo(repo)) {
+  if (!repo) {
+    return updateSetup(args)
+  }
+  if (args.updates.path !== undefined && args.updates.path !== repo.path) {
+    return relocateFolderProject(store, repo, args, runtime)
+  }
+  if (args.updates.kind !== 'git' || !isFolderRepo(repo)) {
     return updateSetup(args)
   }
   return commitProvenRepoKindChange(

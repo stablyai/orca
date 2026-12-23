@@ -45,14 +45,13 @@ export async function prepareMobileAiVaultSessionResume(
         )
     )
   }
-  // Why: old resumes kept the recorded home for sessions that need no readying.
-  if (!aiVaultSessionNeedsResumePreparation(session)) {
-    return session
-  }
   const result = aiVaultResumePreparationRun.interpret(response)
+  // Why: old resumes kept the recorded home for sessions that need no readying.
+  const needsHome = aiVaultSessionNeedsResumePreparation(session)
   return aiVaultSessionAfterResumePreparation(session, {
-    useRealCodexHome: result?.useRealCodexHome === true,
-    substituteCodexHome: result?.substituteCodexHome
+    useRealCodexHome: needsHome && result?.useRealCodexHome === true,
+    substituteCodexHome: needsHome ? result?.substituteCodexHome : undefined,
+    movedProjectFolders: result?.movedProjectFolders
   })
 }
 

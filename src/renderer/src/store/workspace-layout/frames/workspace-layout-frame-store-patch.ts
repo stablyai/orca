@@ -213,7 +213,8 @@ export function buildLayoutFrameStorePatch(
     built,
     keptFiles,
     addedFiles,
-    droppedFileIds
+    droppedFileIds,
+    keys
   })
   if (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') {
     verifyOpenFilesLazyScan(state, built, keys, files, pendingEntities)

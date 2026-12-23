@@ -1,4 +1,4 @@
-import { isWindowsAbsolutePathLike } from '../file-access/cross-platform-path'
+import { isWindowsAbsolutePathLike, rebasePathInsideRoot } from '../file-access/cross-platform-path'
 
 const WINDOWS_DRIVE_PATH_PREFIX = /^\/[A-Za-z]:\//
 
@@ -106,4 +106,22 @@ export function fileUriToFilesystemPath(url: URL): string | null {
   }
 
   return decodedPath
+}
+
+export function rebaseFileUriInsideRoot(
+  uri: string,
+  oldRoot: string | undefined,
+  newRoot: string | undefined
+): string | null {
+  const url = URL.parse(uri)
+  const path = url && fileUriToFilesystemPath(url)
+  const moved = path && oldRoot && newRoot ? rebasePathInsideRoot(path, oldRoot, newRoot) : null
+  if (!url || !moved) {
+    return null
+  }
+  const next = new URL(filesystemPathToFileUri(moved))
+  const pathname =
+    url.pathname.endsWith('/') && !next.pathname.endsWith('/') ? `${next.pathname}/` : next.pathname
+  const suffix = url.href.slice(`${url.protocol}//${url.host}${url.pathname}`.length)
+  return `${next.protocol}//${next.host}${pathname}${suffix}`
 }

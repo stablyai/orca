@@ -145,6 +145,10 @@ export function resolveAgentAccountRestartResumeStartup(
     args.startupCwd !== undefined
       ? (args.startupCwd ?? undefined)
       : state.tabsByWorktree[args.worktreeId]?.find((tab) => tab.id === args.tabId)?.startupCwd
+  const worktree = state.getKnownWorktreeById(
+    args.worktreeId,
+    getExecutionHostIdForWorktree(state, args.worktreeId)
+  )
   const startupPlan = buildAgentResumeStartupPlan({
     agent,
     providerSession,
@@ -154,12 +158,9 @@ export function resolveAgentAccountRestartResumeStartup(
     agentHostPlatform: resumeTarget.agentHostPlatform,
     shell: resumeTarget.shell,
     // Both restart executors spawn in the tab's start folder.
-    launchCwd:
-      resolvedTabStartupCwd ??
-      state.getKnownWorktreeById(
-        args.worktreeId,
-        getExecutionHostIdForWorktree(state, args.worktreeId)
-      )?.path
+    launchCwd: resolvedTabStartupCwd ?? worktree?.path,
+    workspaceRoot: worktree?.path,
+    priorWorktreeIds: worktree?.priorWorktreeIds
   })
   if (!startupPlan) {
     return null

@@ -49,6 +49,7 @@ export type JournalSqlDatabaseRead =
   | { kind: 'legacy-absorbed' }
   | { kind: 'forgotten-chats'; after: string | null }
   | { kind: 'deleted-chats' }
+  | { kind: 'excludes-project-chats'; repoId: string; priorWorkspaceIds: readonly string[] }
   | {
       kind: 'connector-replies'
       sessionId?: string
@@ -102,6 +103,7 @@ export type JournalSqlDatabaseReadResult =
   | { kind: 'attachment-sessions'; sessionIds: string[] }
   | { kind: 'forgotten-chats'; sessionIds: string[] }
   | { kind: 'deleted-chats'; chats: DeletedChat[] }
+  | { kind: 'excludes-project-chats'; excludes: boolean }
   | { kind: 'connector-replies'; rows: JournalConnectorReplyRow[] }
   | { kind: 'connector-reply-unsent'; unsent: boolean }
   | JournalStoredOutputPreparedRow

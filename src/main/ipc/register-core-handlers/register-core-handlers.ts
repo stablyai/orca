@@ -257,7 +257,12 @@ export async function registerCoreHandlers(
       ensureStructuredSessionOwnership,
       getAdditionalCodexHomePaths: lifecycleOptions.getAdditionalAiVaultCodexHomePaths,
       getFolderWorkspacePathsById: () => folderWorkspacePathsFromList(store.getFolderWorkspaces()),
-      prepareSessionResume: lifecycleOptions.prepareAiVaultSessionResume
+      prepareSessionResume: lifecycleOptions.prepareAiVaultSessionResume,
+      followMovedProjects: async (result) => {
+        const { withMovedProjectFolders } =
+          await import('../../ai-vault/resume/moved-project-folders')
+        return withMovedProjectFolders(result, store)
+      }
     })
     registerLazyNativeChatHandlers()
     registerLazyNativeChatFrameCaptureHandler()

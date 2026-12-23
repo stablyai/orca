@@ -24,7 +24,10 @@ import {
 import type { StoreRuntimeState } from '../store-runtime-state'
 import { type WriteSchedulingOperations, scheduleSave } from '../profile-writing/write-scheduling'
 import type { SessionHostPartitionOperations } from '../workspace-sessions/session-host-partitions'
-import { migrateWorktreeIdentity as migrateWorktreeIdentityOperation } from '../../tracking-repos/worktree-identity-migration'
+import {
+  type PlacedTabsMove,
+  migrateWorktreeIdentity as migrateWorktreeIdentityOperation
+} from '../../tracking-repos/worktree-identity-migration'
 import {
   getAllWorktreeMetaForHost as getAllWorktreeMetaForHostOperation,
   getWorktreeMetaForHost as getWorktreeMetaForHostOperation,
@@ -269,17 +272,26 @@ export class MetadataLineageOperations {
     saveDomains(this, saved.WORKSPACE_LINEAGE_DOMAINS)
   }
 
-  migrateWorktreeIdentity(target: HostWorktreeTarget, newWorktreeId: string, merge = false): void {
+  migrateWorktreeIdentity(
+    target: HostWorktreeTarget,
+    newId: string,
+    merge = false,
+    moveFolderPaths = false,
+    movePlacedTabs?: PlacedTabsMove
+  ): void {
     const state = this[metadataLineageOperationsContext].runtime.state
     const legacyChanged =
       ownsRawIdBucket(state, target) &&
-      migrateWorktreeIdentityOperation(state, target.id, newWorktreeId, merge)
-    const canonicalChanged = migrateWorktreeMetadataLocator(
-      state,
-      target.id,
-      newWorktreeId,
-      target.hostId
-    )
+      migrateWorktreeIdentityOperation(
+        state,
+        target.id,
+        newId,
+        merge,
+        undefined,
+        moveFolderPaths,
+        movePlacedTabs
+      )
+    const canonicalChanged = migrateWorktreeMetadataLocator(state, target.id, newId, target.hostId)
     if (legacyChanged || canonicalChanged) {
       // Legacy identity moves also touch sessions, lineage, mobile selections and UI state.
       saveDomains(

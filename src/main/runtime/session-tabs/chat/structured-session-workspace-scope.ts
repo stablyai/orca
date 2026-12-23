@@ -1,3 +1,4 @@
+import { getProfileUserDataPath } from '../../../orca-profiles/profile-storage-paths'
 import { structuredAgentCreateSupportAt } from '../../agent-session/launch/structured-agent-create-support-at'
 import type { RuntimeAutomationTarget } from '../../integrations/automations/runtime-automation-target'
 import { prepareStructuredWorkspaceAuthority } from './structured-workspace-authority'
@@ -27,8 +28,10 @@ import { rowlessWslMovedProjectForWorkspace } from '../../../persistence/moving-
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import {
   assertPersistedAgentSessionStoreWritable,
+  isNewerOrcaChatRefusal,
   commitWorkspaceSessionRekeys,
   peekActiveAgentSessionRecordStore,
+  priorWorkspaceIdsOfProject,
   reconcileMigratedFolderSessionsAtStartup
 } from './migrated-folder-workspace-rekey'
 import type { NotificationAttentionAcknowledgement } from '../../../../shared/notifications/notification-settings-types'
@@ -87,11 +90,25 @@ export abstract class StructuredSessionWorkspaceScope extends OrcaRuntimeWithStr
     return (await this.openAgentSessionRecordStore()).listWorkspaceSessions(location)
   }
 
-  assertAgentSessionStoreWritable(): Promise<void> {
+  /** With `movingRepoId`, a newer Orca's chats refuse only a project they could belong to. */
+  assertAgentSessionStoreWritable(movingRepoId?: string): Promise<void> {
     return assertPersistedAgentSessionStoreWritable(
       () => this.hasPersistedStructuredAgentSessionStore(),
-      () => this.openAgentSessionRecordStore()
+      () => this.openAgentSessionRecordStore(),
+      movingRepoId === undefined
+        ? undefined
+        : (error) => this.newerOrcaChatsExcludeProject(error, movingRepoId)
     )
+  }
+
+  protected async newerOrcaChatsExcludeProject(error: unknown, repoId: string): Promise<boolean> {
+    if (!this.store || !isNewerOrcaChatRefusal(error)) {
+      return false
+    }
+    const { savedChatsExcludeProject } =
+      await import('../../agent-session/records/agent-session-project-chat-proof')
+    const priorIds = priorWorkspaceIdsOfProject(this.store, repoId)
+    return savedChatsExcludeProject(getProfileUserDataPath(), repoId, priorIds)
   }
 
   migrateClientSessionTabSelections(worktreeIds: readonly (readonly [string, string])[]): void {
