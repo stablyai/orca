@@ -1,5 +1,6 @@
 // @protected-copy scope=file
 // What a permission choice does: a language pack must never misstate it.
+import { allowedAgentPermission } from '../../../../../shared/agent-launch/permissions/agent-full-access-policy'
 import type { AgentPermissionChoice } from '../../../../../shared/agent-launch/permissions/tui-agent-permission-choice'
 import { translate } from '../../../i18n/i18n'
 import type { Translate } from '../../../i18n/use-translate'
@@ -12,7 +13,7 @@ export function agentPermissionChoiceLabel(
   t: Translate = translate
 ): string {
   if (choice !== 'own') {
-    return nativeChatPermissionModeLabel(choice, t)
+    return nativeChatPermissionModeLabel(allowedAgentPermission(choice), t)
   }
   return agentLabel
     ? t('settings.agents.permissionOwnAgent', "Use {{agent}}'s own settings", {

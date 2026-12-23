@@ -36,13 +36,20 @@ export async function setStructuredAgentSessionTabVisibility(
     ? host.deps.store.setSessionTabVisibility(sessionId, visible, tabId, options)
     : host.deps.store.setSessionTabVisibility(sessionId, visible, tabId))
   if (!visible) {
-    void host.restartResume.dismiss([sessionId]).catch(() => {
-      host.deps.logger.warn('forgetting recovery records on chat close failed', {
-        scope: 'tab-close-recovery-dismiss',
-        sessionId
-      })
-    })
+    dismissRecovery(host, [sessionId])
   }
+}
+
+function dismissRecovery(
+  host: Parameters<typeof setStructuredAgentSessionTabVisibility>[0],
+  sessionIds: readonly string[]
+): void {
+  void host.restartResume.dismiss(sessionIds).catch(() => {
+    host.deps.logger.warn('forgetting recovery records on chat close failed', {
+      scope: 'tab-close-recovery-dismiss',
+      sessionId: sessionIds[0]
+    })
+  })
 }
 
 export type StructuredAgentSessionTab = {
@@ -107,7 +114,35 @@ export function createStructuredAgentSessionTabSurface(
   >,
   recover: (ids: readonly string[]) => Promise<void>
 ) {
+  function publishVisibility(sessionId: string, visible: boolean, background = false): void {
+    delivery.publishStatus(sessionId)
+    // Tab visibility and handle closure jointly determine status-row lifetime.
+    if (!visible && !sessions.get(sessionId)?.child) {
+      const removed =
+        !background &&
+        !sessions.has(sessionId) &&
+        removeClosedChatStatus(host.deps.store, delivery, sessionId)
+      if (!removed) {
+        delivery.forgetStatus(sessionId)
+      }
+    }
+  }
+
   return {
+    finishHiddenSessionTabs: (ids: readonly string[]) => {
+      dismissRecovery(host, ids)
+      for (const id of ids) {
+        try {
+          publishVisibility(id, false)
+        } catch (error) {
+          host.deps.logger.warn('publishing a closed chat failed', {
+            scope: 'tab-close-hide',
+            sessionId: id,
+            error
+          })
+        }
+      }
+    },
     rekeyWorkspaceLocations: (sessionIds: readonly string[]): void => {
       const atRest: { conversation: AgentSessionConversationView; markerAt?: number }[] = []
       for (const sessionId of sessionIds) {
@@ -202,17 +237,7 @@ export function createStructuredAgentSessionTabSurface(
           notifyTabHidden(host, sessionId, actualId ?? undefined)
         }
       }
-      delivery.publishStatus(sessionId)
-      // Tab visibility and handle closure jointly determine status-row lifetime.
-      if (!visible && !sessions.get(sessionId)?.child) {
-        const removed =
-          !options?.background &&
-          !sessions.has(sessionId) &&
-          removeClosedChatStatus(host.deps.store, delivery, sessionId)
-        if (!removed) {
-          delivery.forgetStatus(sessionId)
-        }
-      }
+      publishVisibility(sessionId, visible, options?.background)
     },
     /** Closing a chat with neither a tab nor a background run removes its row; before
      *  `closeSession`, so that close skips `revokeLive` while still cancelling queued publishes. */

@@ -299,8 +299,8 @@ bootstrapShellPage({
         createRoot(container).render(
           // Catch outside ExpoRoot so route-resolution/import failures cannot bypass the page boundary.
           <PageFaultBoundary
-            onFault={(error) => {
-              client.notifyPageFault(error)
+            onFault={(error, componentStack) => {
+              client.notifyPageFault(error, componentStack)
             }}
           >
             <ExpoRoot

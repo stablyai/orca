@@ -7,7 +7,6 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogClose, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { ShortcutKeyCombo } from '@/components/ui/ShortcutKeyCombo'
 import { useConfirmationDialog } from '@/components/dismiss/confirmation/confirmation-dialog-context'
-import { restoreFocusOnClose } from '@/lib/overlay-interaction/overlay-focus-ownership'
 import { useTranslate } from '@/i18n/use-translate'
 import {
   AI_VAULT_AGENTS,
@@ -66,15 +65,14 @@ export default function AiVaultSessionHistoryDialog(): React.JSX.Element | null 
           event.preventDefault()
           panelRef.current?.focusSearch()
         }}
-        onCloseAutoFocus={(event) =>
-          restoreFocusOnClose(event, () => {
-            // The chat keeps focus unless the user was taken to another tab.
-            const stayed = selectVisibleTabs(useAppStore.getState(), chatWorkspaceId) === openedOver
-            if (stayed && returnFocusTo?.isConnected) {
-              returnFocusTo.focus({ preventScroll: true })
-            }
-          })
-        }
+        onCloseAutoFocus={(event) => {
+          event.preventDefault()
+          // The chat keeps focus unless the user was taken to another tab.
+          const stayed = selectVisibleTabs(useAppStore.getState(), chatWorkspaceId) === openedOver
+          if (stayed && returnFocusTo?.isConnected) {
+            returnFocusTo.focus({ preventScroll: true })
+          }
+        }}
         onEscapeKeyDown={(event) => {
           // Overlay dismissal runs before the search box sees Escape, so clear the search here.
           if (panelRef.current?.clearSearch()) {

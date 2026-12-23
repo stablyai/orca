@@ -295,11 +295,19 @@ function HarnessSwitcherBody({
     const picked = choices
       ? switchOptionsFromChoices({ ...choices, options: { ...defaults, ...choices.options } })
       : undefined
-    // Applied once the pick is saved, so a refused one changes nothing.
     const writes = liveHarnessPick(picked, live, entry, modelPicked)
-    lastSwitch.current = harnessSwitch.switchTo(agent).then((saved) => {
+    const apply = () => writes.forEach(([row, next]) => onSetOption(row, next))
+    const switched = harnessSwitch.switchTo(agent)
+    // Nothing staged: apply now so the picker never shows a gap; the host clear still runs.
+    if (harnessSwitch.targetSelection && !harnessSwitch.pickedTargetSelection) {
+      apply()
+      lastSwitch.current = switched
+      return
+    }
+    // Applied once the pick is saved, so a refused one changes nothing.
+    lastSwitch.current = switched.then((saved) => {
       if (saved) {
-        writes.forEach(([row, next]) => onSetOption(row, next))
+        apply()
       }
       return saved
     })
