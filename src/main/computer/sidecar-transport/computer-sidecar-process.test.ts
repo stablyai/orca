@@ -12,7 +12,8 @@ vi.mock('@orca/process-host/fork-process', () => ({ forkProcess }))
 vi.mock('node:fs/promises', () => ({ access: vi.fn(async () => undefined) }))
 vi.mock('../../../shared/runtime/desktop-bun-aot-runtime', () => ({
   desktopAppResourcesPathEnv: () => ({}),
-  resolveDesktopBunAotRuntimePath: () => runtime.path
+  resolveDesktopBunAotRuntimePath: () => runtime.path,
+  resolveStagedHelperBunAotRuntimePath: () => runtime.path
 }))
 vi.mock('../../../shared/app-lifecycle/app-environment', () => ({
   hasAppEnvironment: () => true,
