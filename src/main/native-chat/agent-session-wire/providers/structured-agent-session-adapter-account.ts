@@ -5,6 +5,7 @@ import type { StructuredAgentSessionGoneRun } from '../host/structured-agent-ses
 import type { StructuredAgentSessionExternalHistoryAdvanceInput } from '../host/structured-agent-session-idle-child-history-refresh'
 import type { StructuredAgentSessionAdapterPermission } from './structured-agent-session-adapter-permission'
 import type { StructuredAgentSessionAdapterStop } from './structured-agent-session-adapter-stop'
+import type { StructuredAgentSessionAdapterModPanes } from './structured-agent-session-mod-panes'
 
 export type StructuredAgentSessionAdapterAccount = {
   /** The account key a start of this session would record now; a running child whose
@@ -24,7 +25,9 @@ export type StructuredAgentSessionAdapterAccount = {
   forgetAtRestHistory?(sessionId: string): void
 }
 
-/** How a provider stops, changes the permission mode of, and names the account of its children. */
+/** How a provider stops, changes the permission mode of, and names the account of its children,
+ *  and the side panes they open. */
 export type StructuredAgentSessionAdapterControls = StructuredAgentSessionAdapterStop &
   StructuredAgentSessionAdapterPermission &
-  StructuredAgentSessionAdapterAccount
+  StructuredAgentSessionAdapterAccount &
+  StructuredAgentSessionAdapterModPanes

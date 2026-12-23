@@ -176,6 +176,7 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
     composerReady: composerShown && install.unavailableHint === undefined,
     surfaceReady: !composerShown || install.unavailableHint !== undefined,
     conversationShown: viewState.kind === 'ready',
+    modPaneTarget: activeAgent === 'claude' ? props.target : null,
     ...paneCommands
   })
   const hostFind = useStructuredNativeChatHostFind(

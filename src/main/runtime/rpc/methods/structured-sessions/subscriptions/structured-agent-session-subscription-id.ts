@@ -32,3 +32,14 @@ export function structuredAgentSessionTurnCompletionSubscriptionId(ctx: RpcConte
 export function structuredAgentSessionAvailabilitySubscriptionId(ctx: RpcContext): string {
   return withFrameId(ctx, `${SUBSCRIPTION_PREFIX}.availability:${ctx.connectionId ?? 'local'}`)
 }
+
+/** One chat's mod pane roster; outside the session base, so a transcript unsubscribe leaves it. */
+export function structuredAgentSessionModPaneSubscriptionId(
+  ctx: RpcContext,
+  sessionId: string
+): string {
+  return withFrameId(
+    ctx,
+    `${SUBSCRIPTION_PREFIX}.mod-panes:${ctx.connectionId ?? 'local'}:${sessionId}`
+  )
+}
