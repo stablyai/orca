@@ -43,6 +43,7 @@ export const WindowClaimParams = lazyZodSchema(() => {
   const Target = z.union([z.literal('new-window'), z.object({ windowKey: z.string().min(1) })])
   const Common = {
     target: Target,
+    dropPoint: z.object({ x: z.number(), y: z.number() }).optional(),
     cause: z.enum(['user', 'agent']).optional(),
     select: z.boolean().optional()
   }

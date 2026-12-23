@@ -18,8 +18,6 @@ export type WslLoginPath =
   | 'none'
   /** Use the cached login PATH when there is one; run anyway when there is not. */
   | 'preferred'
-  /** Atomically re-probe the login PATH without evicting the cached one for concurrent callers. */
-  | 'refresh'
 
 /** A script requires runner-selected shell handling; binary programs pass directly as argv. */
 export type WslCommand =
@@ -89,10 +87,33 @@ function assertNotShellString(program: string): void {
 
 /** Always request UTF-8 for wsl.exe's own error messages; default UTF-16 would corrupt stderr even when guest output is ASCII (#9010). */
 function buildHostEnv(env: WslSpec['env']): NodeJS.ProcessEnv {
-  const merged: NodeJS.ProcessEnv = { ...process.env, ...env, WSL_UTF8: '1' }
-  // Exclude path-shaped variables from WSLENV translation or Windows values replace the guest's own paths.
+  const merged: NodeJS.ProcessEnv = { ...process.env }
+  if (process.platform === 'win32') {
+    const overridden = new Set([...Object.keys(env ?? {}), 'WSL_UTF8'].map((k) => k.toUpperCase()))
+    for (const key of Object.keys(merged)) {
+      const upper = key.toUpperCase()
+      if (overridden.has(upper)) {
+        delete merged[key]
+      } else if (key !== 'WSLENV' && upper === 'WSLENV') {
+        merged.WSLENV ??= merged[key]
+        delete merged[key]
+      }
+    }
+    const seenUpper = new Set<string>(['WSL_UTF8'])
+    for (const [key, value] of Object.entries(env ?? {})) {
+      const upper = key.toUpperCase()
+      if (!seenUpper.has(upper)) {
+        merged[key] = value
+        seenUpper.add(upper)
+      }
+    }
+    merged.WSL_UTF8 = '1'
+  } else {
+    Object.assign(merged, env, { WSL_UTF8: '1' })
+  }
+  // Exclude path-shaped and interop control variables from WSLENV translation.
   const crossable = Object.keys(env ?? {}).filter(
-    (key) => !['PATH', 'HOME', 'TMP', 'TEMP'].includes(key)
+    (key) => !['PATH', 'HOME', 'TMP', 'TEMP', 'WSLENV', 'WSL_UTF8'].includes(key.toUpperCase())
   )
   if (crossable.length > 0) {
     addWslEnvKeys(merged, crossable)
@@ -169,7 +190,7 @@ export async function runWslProcess(spec: WslSpec): Promise<WslResult> {
   if (spec.cwd) {
     assertGuestPath(spec.cwd)
   }
-  const wantsEnvironment = spec.loginPath === 'preferred' || spec.loginPath === 'refresh'
+  const wantsEnvironment = spec.loginPath === 'preferred'
   if (spec.signal?.aborted) {
     return {
       environmentResolved: !wantsEnvironment,
@@ -186,14 +207,7 @@ export async function runWslProcess(spec: WslSpec): Promise<WslResult> {
   const remainingForProbe = deadline - Date.now()
   const probeBudgetMs = Math.max(1, Math.min(4_000, Math.floor(remainingForProbe / 2)))
   const environment = wantsEnvironment
-    ? await raceWithAbort(
-        getWslGuestEnvironment(
-          spec.distro,
-          probeBudgetMs,
-          spec.loginPath === 'refresh' ? 'refresh' : 'cached'
-        ),
-        spec.signal
-      )
+    ? await raceWithAbort(getWslGuestEnvironment(spec.distro, probeBudgetMs), spec.signal)
     : null
   if (spec.signal?.aborted) {
     return {

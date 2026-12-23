@@ -17,12 +17,6 @@ export function agyAccountSearchText(account: AntigravityAccountSummary, fallbac
     .join(' ')
 }
 
-export function usesUnifiedLogin(state: AntigravityAccountState | null): boolean {
-  return Boolean(
-    state?.agyUnifiedLogin && !state.currentAccount && state.chatUsesAgy && !state.chatAgySignedOut
-  )
-}
-
 export function agyAccountView(
   state: AntigravityAccountState | null,
   limits?: ProviderRateLimits | null,
@@ -88,9 +82,6 @@ export function agyCurrentLabel(
   }
   if (state.agyAdcAuth) {
     return t('accounts.antigravity.adcTitle', 'gcloud credentials')
-  }
-  if (usesUnifiedLogin(state)) {
-    return t('accounts.antigravity.signedInUnread', 'agy is signed in')
   }
   if (!view.launchesUse && view.currentExpiredAt !== undefined) {
     return t('accounts.antigravity.expired', 'Expired')
