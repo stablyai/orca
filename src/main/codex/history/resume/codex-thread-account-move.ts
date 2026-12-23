@@ -38,12 +38,17 @@ async function installReplacingIfPresent(
   await ((await lstatIfPresent(targetPath)) ? replaceStaleTarget(targetPath, install) : install())
 }
 
-async function installRolloutIntoHome(transcriptPath: string, targetHome: string): Promise<void> {
+async function installRolloutIntoHome(
+  transcriptPath: string,
+  targetHome: string,
+  checkNamed?: () => Promise<void>
+): Promise<void> {
   await prepareCodexAccountRestartResume({
     // <home>/sessions/<yyyy>/<mm>/<dd>/rollout-*.jsonl
     sourceHome: resolve(transcriptPath, '../../../../..'),
     transcriptPath,
     targetHome,
+    checkNamed,
     systemCodexHomePath: getSystemCodexHomePath()
   })
 }
@@ -52,6 +57,7 @@ type CodexThreadAccountMoveArgs = {
   threadId: string
   /** Where the chat last ran; searched before every other known Codex home. */
   fromHome: string
+  checkNamed?: () => Promise<void>
   toHome: string
 }
 
@@ -113,7 +119,10 @@ async function moveCodexRolloutIntoAccountHome(
     if (sourceStats.size === 0n || sourceStats.mtimeNs <= targetStats.mtimeNs) {
       return
     }
-    const install = () => installRolloutIntoHome(transcriptPath, args.toHome)
+    const install = () => installRolloutIntoHome(transcriptPath, args.toHome, args.checkNamed)
+    if (args.checkNamed) {
+      await args.checkNamed()
+    }
     // The plain moves aside first: Codex reads it before a `.zst`, so one left behind would win.
     await replaceStaleTarget(inTarget, () =>
       installReplacingIfPresent(rolloutTwinPath(inTarget), install)
@@ -162,7 +171,10 @@ async function moveCodexRolloutIntoAccountHome(
   ) {
     return
   }
-  const install = () => installRolloutIntoHome(transcriptPath, args.toHome)
+  const install = () => installRolloutIntoHome(transcriptPath, args.toHome, args.checkNamed)
+  if (inTarget && args.checkNamed) {
+    await args.checkNamed()
+  }
   if (inTarget && replaceTargetCompressed) {
     // An older plain twin moves aside first, or Codex would read it before the newer `.zst`.
     await installReplacingIfPresent(rolloutTwinPath(inTarget), () =>

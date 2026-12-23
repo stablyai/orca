@@ -149,6 +149,8 @@ export function cancelStructuredAgentSessionTurn(
   if (params.scope) {
     const { sessionId } = params.envelope
     noteBackgroundStopRequested(sessionId)
+    const stopAll = () =>
+      context.stopAgent(sessionId, { cause: 'evict', evictedBy: 'stop-all', resting: true })
     return mutateStructuredAgentSession(
       context,
       caller,
@@ -165,10 +167,7 @@ export function cancelStructuredAgentSessionTurn(
         // At rest, Stop all can end unlisted work with its agent.
         ...(params.taskId === undefined
           ? {
-              unlisted: {
-                present: () => context.childWorkIncomplete(sessionId),
-                stop: () => context.stopAgent(sessionId, { cause: 'evict', resting: true })
-              }
+              unlisted: { present: () => context.childWorkIncomplete(sessionId), stop: stopAll }
             }
           : {})
       }),

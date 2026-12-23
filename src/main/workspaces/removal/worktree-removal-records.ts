@@ -5,6 +5,7 @@ import {
   withSidecarSnapshotQueue,
   writeSidecarSnapshot
 } from '../../filesystem/sidecar-snapshot-file'
+import { areWorktreePathsEqual } from '../../git/worktrees/catalog/worktree-path-comparison'
 import { isWorktreeTrashPath } from './worktree-trash-rename'
 
 const RECORDS_FILE_NAME = 'orca-worktree-removals.json'
@@ -73,12 +74,14 @@ function parseRecord(value: unknown): WorktreeRemovalRecord | null {
   ) {
     return null
   }
+  const { worktreePath, trashPath } = value
   return {
     worktreeId: value.worktreeId,
     repoId: value.repoId,
     repoPath: value.repoPath,
-    worktreePath: value.worktreePath,
-    ...(typeof value.trashPath === 'string' ? { trashPath: value.trashPath } : {}),
+    worktreePath,
+    // Older builds recorded a checkout as its own trash. Recheck its identity on resume.
+    ...(trashPath && !areWorktreePathsEqual(worktreePath, trashPath) ? { trashPath } : {}),
     branch: value.branch,
     head: value.head,
     deleteBranch: value.deleteBranch,

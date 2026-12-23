@@ -1,16 +1,14 @@
 import type { Repo } from '../../../../shared/repository/repo-types'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { RemoveWorktreeResult } from '../../../../shared/worktree/create-types'
-import { assertRemovalHostMatchesRepoRow } from '../repo-host-ownership'
+import {
+  assertLocalWorktreeRemovalServed,
+  assertWorktreeRemovalOnline
+} from './local-worktree-removal-admission'
 import { isFolderRepo } from '../../../../shared/repository/repo-kind'
-import { assertWorktreeUnlockedForRemoval } from '../../../../shared/worktree/removal/removal'
 import { isWindowsAbsolutePathLike } from '../../../../shared/file-access/cross-platform-path'
 import { getLocalProjectWorktreeGitOptions } from '../../../workspaces/execution-host/project-runtime-git-options'
 import { listWorktreesStrict as listGitWorktreesStrict } from '../../../git/worktrees/catalog/worktree-listing'
-import {
-  SshHostNotServedError,
-  SSH_WORKTREE_REMOVAL_NOT_SERVED_MESSAGE
-} from '../../../providers/ssh-host-not-served-error'
 import { resolveWorktreeRemovalMetadata } from '../../../workspaces/removal/worktree-removal-repo-owner'
 import {
   authorizeUnregisteredWindowsRemoval,
@@ -34,18 +32,16 @@ import {
   cleanupStoredWorktreeCompanions
 } from '../../../runtime/workspaces/task-folder/project-worktree-companion-cleanup'
 import { resolveWorktreeRemovalHomeForHost } from '../../../workspaces/removal/worktree-removal-execution-host-route'
-import { getEffectiveHooksAsync, runHook } from '../../../workspace-hooks/hooks'
+import { getEffectiveHooksAsync } from '../../../workspace-hooks/hooks'
 import { getWorktreeSharedLinkPathsAsync } from '../../../git/worktrees/content-paths/worktree-shared-directories'
 import { hasEffectiveArchiveScriptAsync } from '../../../workspace-hooks/archive-hook-config-lookup'
 import type {
   ArchiveHookOverride,
   ArchiveHookSkipped
 } from '../../../../shared/worktree/removal/archive-hook-removal-gate'
-import { gateWorktreeRemovalOnArchiveHook } from '../../../workspaces/removal/worktree-archive-hook-gate'
 import { withWorktreeRemoveStageSpan } from '../../../observability/instrumentation'
 import { cleanupUnusedWorktreePushTargetRemote, notifyWorktreesChanged } from '../worktree-remote'
 import { invalidateAuthorizedRootsCache } from './registered-worktree-roots-cache'
-import { formatWorktreeRemovalError } from '../paths/worktree-logic'
 import type { RemoveWorktreeArgs } from '../ipc-context-schemas'
 import type { WorktreeIpcContext } from '../worktree-ipc-context'
 import { isAlreadyRemovedWorktreePath } from './worktree-removal-filesystem'
@@ -56,6 +52,11 @@ import {
 } from './worktree-removal-ownership'
 import { removeFolderWorkspace } from './remove-folder-workspace'
 import { removeUnregisteredWorktree } from './remove-unregistered-worktree'
+import {
+  assertPreflightUnlocked,
+  verifyStaleRemoval,
+  runRegisteredArchiveHook
+} from './registered-local-worktree-preflight'
 import { removeRegisteredLocalWorktree } from './remove-registered-local-worktree'
 import { retryFailedLocalWorktreeRemoval } from './retry-failed-local-worktree-removal'
 import { retryFailedRemovalUnlessRegistered } from '../../../workspaces/removal/worktree-removal-leftover'
@@ -68,14 +69,13 @@ export async function executeWorktreeRemoval(
   worktreePath: string,
   removalHostId: ExecutionHostId
 ): Promise<RemoveWorktreeResult> {
-  const { mainWindow, store, runtime } = context
   if (isFolderRepo(repo)) {
+    // Removing a plain folder workspace touches no files, so it works offline too.
     return removeFolderWorkspace(context, args, repo, repoId, removalHostId)
   }
-  assertRemovalHostMatchesRepoRow(repo, repoId, removalHostId)
-  if (repo.connectionId) {
-    throw new SshHostNotServedError(repo.connectionId, SSH_WORKTREE_REMOVAL_NOT_SERVED_MESSAGE)
-  }
+  assertWorktreeRemovalOnline(repo, worktreePath)
+  const { mainWindow, store, runtime } = context
+  assertLocalWorktreeRemovalServed(repo, repoId, removalHostId)
   const localWorktreeGitOptions = getLocalProjectWorktreeGitOptions(store, repo)
   const hasLocalWorktreeGitOptions = Object.keys(localWorktreeGitOptions).length > 0
   // Resolve hooks and shared link paths before listing worktrees so no async I/O runs between listing and preflight.
@@ -145,11 +145,7 @@ export async function executeWorktreeRemoval(
 
   const deleteBranch = removedMeta?.preserveBranchOnDelete !== true
 
-  try {
-    assertWorktreeUnlockedForRemoval(registeredWorktree)
-  } catch (error) {
-    throw new Error(formatWorktreeRemovalError(error, canonicalWorktreePath, args.force ?? false))
-  }
+  assertPreflightUnlocked(registeredWorktree, args.force ?? false)
 
   const missingPrunableRegistration =
     args.requireMissingCheckout === true &&
@@ -186,6 +182,12 @@ export async function executeWorktreeRemoval(
       })
     try {
       if (!args.requireMissingCheckout) {
+        await verifyStaleRemoval(
+          repo,
+          canonicalWorktreePath,
+          localWorktreeGitOptions,
+          args.force ?? false
+        )
         await stopSessions()
       }
       removalResult = await removeStaleLocalWorktreeRegistration({
@@ -262,17 +264,13 @@ export async function executeWorktreeRemoval(
       archiveHookSkipped = { reason: 'checkout-missing' }
     } else {
       await withWorktreeRemoveStageSpan('archive_hook', 'local', async () => {
-        const result = await runHook(
-          'archive',
-          canonicalWorktreePath,
+        archiveHookOverride = await runRegisteredArchiveHook({
+          registeredWorktree,
           repo,
-          undefined,
-          localWorktreeGitOptions,
-          { identity: { worktreeId: args.worktreeId }, hooks, projectStore: store }
-        )
-        archiveHookOverride = gateWorktreeRemovalOnArchiveHook({
-          worktreePath: canonicalWorktreePath,
-          result,
+          localOptions: localWorktreeGitOptions,
+          worktreeId: args.worktreeId,
+          hooks,
+          projectStore: store,
           allowFailure: args.allowFailedArchiveHook === true
         })
         archiveHookRan = !archiveHookOverride

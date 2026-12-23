@@ -21,7 +21,10 @@ import {
   translateWorktreePath
 } from '../../git/worktrees/catalog/worktree-path-comparison'
 import { listVisibleWorktreeGraphSharedStrict } from '../../git/worktrees/catalog/worktree-scan-cache'
-import { annotateSparseCheckoutStatus } from '../../git/worktrees/catalog/worktree-listing'
+import {
+  annotateSparseCheckoutStatus,
+  listWorktreesStrict
+} from '../../git/worktrees/catalog/worktree-listing'
 
 export const UNAVAILABLE_ROOT_BACKOFF_BASE_MS = 60_000
 export const MAX_UNAVAILABLE_ROOT_BACKOFF_MS = 15 * 60_000
@@ -47,9 +50,13 @@ export function isUnavailableWorktreeCatalogRoot(error: unknown): boolean {
 
 export async function listRegisteredWorktreeCatalog(
   repoPath: string,
-  options: GitWorktreeExecOptions = {}
+  options: GitWorktreeExecOptions = {},
+  fresh = false
 ): Promise<GitWorktreeInfo[]> {
-  const rows = await listVisibleWorktreeGraphSharedStrict(repoPath, options)
+  const rows = await (fresh ? listWorktreesStrict : listVisibleWorktreeGraphSharedStrict)(
+    repoPath,
+    options
+  )
   if (
     rows.length > 0 &&
     !rows.some((row) => rowProvesRegisteredRoot(row, repoPath)) &&

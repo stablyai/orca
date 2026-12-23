@@ -1,25 +1,83 @@
-import type { Writable } from 'node:stream'
+import { Duplex, Readable, Writable, type PassThrough } from 'node:stream'
 import {
+  PROVIDER_BRIEF_SIGTERM_GRACE_MS,
   PROVIDER_GROUP_REAP_TIMEOUT_MS,
   type ProviderSpawnSpec
 } from './provider-process-supervisor'
+import { CLAUDE_REFRESH_WAIT_MS } from '../claude-accounts/runtime-auth/claude-refresh-lock'
+import {
+  isProviderProbeOrPause,
+  isProviderReapSignal,
+  isProviderTermSignal
+} from './direct-provider-group-reap'
+import { ignoreProviderTransportError, type ProviderOwnerProcess } from './provider-child'
+import { pipeDirectProviderInput } from './direct-provider-input'
+import { pipeDirectProviderOutput } from './direct-provider-output-drain'
+import {
+  readProviderControlCompletion,
+  type ProviderControlCompletion
+} from './provider-control-completion'
 
-export type ProviderControlCommand = 'stdin-end' | 'term' | 'reap' | 'leader-exit'
+export type ProviderControlCommand = 'stdin-end' | 'term' | 'term-brief' | 'reap' | 'leader-exit'
+
+export function wireDirectProviderTransport(
+  raw: ProviderOwnerProcess,
+  s: Record<'stdin' | 'stdout' | 'stderr', PassThrough>,
+  cb: Record<'stdinFinish' | 'stdinEnd' | 'watcherEnd' | 'cancel', () => void> & {
+    stdinEndRequest?: () => void
+    controlEnd: (c?: ProviderControlCompletion) => void
+    error: (e: unknown) => void
+  }
+) {
+  const [c, g, st, , dst] = raw.stdio?.slice(3) ?? []
+  const dest = dst instanceof Writable ? dst : undefined
+  const control = c instanceof Duplex ? c : undefined
+  const gate = g instanceof Writable ? g : undefined
+  const status = dest && st instanceof Readable ? st : null
+  const { stdinFinish: f, stdinEnd: e, stdinEndRequest: er } = cb
+  const input = pipeDirectProviderInput(dest, s.stdin, f, e, er)
+  const releaseOut = pipeDirectProviderOutput(raw, s.stdout, s.stderr)
+  const onEnd = (comp?: ProviderControlCompletion) => void (cb.controlEnd(comp), cb.watcherEnd())
+  void (control ? readProviderControlCompletion(control, onEnd) : cb.watcherEnd())
+  gate?.on('error', cb.cancel)
+  raw.once('error', cb.error)
+  const releaseRaw = (): void => {
+    raw.off('error', cb.error).on('error', ignoreProviderTransportError)
+    gate?.off('error', cb.cancel).on('error', ignoreProviderTransportError)
+    void [input.release(), releaseOut(), s.stdin.destroy(), control?.destroy(), gate?.destroy()]
+  }
+  return { control, gate, status, input, releaseRaw }
+}
 
 /** The native watcher owns deadlines; this runtime backs up a stalled watcher and stands in for a lost one. */
 export class DirectProviderStop {
   private phase: 'idle' | 'stdin' | 'term' | 'reap' = 'idle'
+  private briefSent = false
   private watchdog?: NodeJS.Timeout
   private stdinDeadline = 0
+  private termDeadline = 0
+  private stopStartedAt = 0
 
   constructor(
     private readonly spec: ProviderSpawnSpec,
     private readonly control: () => Writable | undefined,
-    private readonly forceReap: () => boolean
+    private readonly forceReap: (expired?: boolean) => boolean
   ) {}
 
+  private get refreshAllowanceMs(): number {
+    return this.spec.claudeRefreshLock ? CLAUDE_REFRESH_WAIT_MS : 0
+  }
+  remainingRefreshMs(): number {
+    const a = this.refreshAllowanceMs
+    return a ? Math.max(0, (this.stopStartedAt ||= performance.now()) + a - performance.now()) : 0
+  }
+  reapDelayMs(conn: boolean, exp: boolean, refreshMs: number): number {
+    const g = conn && !exp ? PROVIDER_GROUP_REAP_TIMEOUT_MS : 0
+    return this.spec.claudeRefreshLock ? refreshMs + g : 0
+  }
   get maxStopMs(): number {
-    return this.spec.stdinEndGraceMs + this.spec.sigtermGraceMs + PROVIDER_GROUP_REAP_TIMEOUT_MS
+    const { stdinEndGraceMs: i, sigtermGraceMs: t } = this.spec
+    return i + t + PROVIDER_GROUP_REAP_TIMEOUT_MS + this.refreshAllowanceMs
   }
 
   get reaping(): boolean {
@@ -29,20 +87,50 @@ export class DirectProviderStop {
     return this.spec.lifetime === 'session' && this.phase === 'idle'
   }
 
+  routeKill(
+    sig: NodeJS.Signals | number,
+    rel: boolean,
+    cancel: () => boolean,
+    term: () => boolean,
+    root: (s: NodeJS.Signals | number) => boolean
+  ): boolean {
+    if (!rel && !isProviderProbeOrPause(sig)) {
+      return cancel()
+    }
+    const r = () => (this.spec.claudeRefreshLock && sig !== 0 ? false : root(sig))
+    return isProviderReapSignal(sig) ? this.forceReap() : isProviderTermSignal(sig) ? term() : r()
+  }
+
   stdinEnded(): void {
     this.phase = 'stdin'
+    this.stopStartedAt ||= performance.now()
     this.stdinDeadline = performance.now() + this.spec.stdinEndGraceMs
     this.send('stdin-end')
     this.backupAfter(this.spec.stdinEndGraceMs + this.spec.sigtermGraceMs)
   }
 
-  term(): boolean {
-    if (this.phase === 'term' || this.phase === 'reap') {
+  term(brief = false): boolean {
+    if (this.phase === 'reap') {
+      return false
+    }
+    const grace = brief
+      ? Math.min(PROVIDER_BRIEF_SIGTERM_GRACE_MS, this.spec.sigtermGraceMs)
+      : this.spec.sigtermGraceMs
+    if (this.phase === 'term') {
+      if (brief && !this.briefSent) {
+        this.briefSent = true
+        this.termDeadline = Math.min(this.termDeadline, performance.now() + grace)
+        this.send('term-brief')
+        this.backupAfter(grace)
+      }
       return false
     }
     this.phase = 'term'
-    this.send('term')
-    this.backupAfter(this.spec.sigtermGraceMs)
+    this.briefSent = brief
+    this.stopStartedAt ||= performance.now()
+    this.termDeadline = performance.now() + grace
+    this.send(brief ? 'term-brief' : 'term')
+    this.backupAfter(grace)
     return true
   }
 
@@ -70,9 +158,15 @@ export class DirectProviderStop {
     }
     if (this.phase === 'stdin' && !watcherConnected) {
       clearTimeout(this.watchdog)
-      this.watchdog = setTimeout(term, Math.max(0, this.stdinDeadline - performance.now()))
+      const wait = Math.max(0, this.stdinDeadline + this.refreshAllowanceMs - performance.now())
+      this.watchdog = setTimeout(term, wait)
     } else if (this.phase === 'term' && !watcherConnected) {
       term()
+      if (this.refreshAllowanceMs) {
+        clearTimeout(this.watchdog)
+        const wait = Math.max(0, this.termDeadline + this.refreshAllowanceMs - performance.now())
+        this.watchdog = setTimeout(() => this.forceReap(true), wait)
+      }
     }
   }
 
@@ -95,6 +189,9 @@ export class DirectProviderStop {
 
   private backupAfter(graceMs: number): void {
     clearTimeout(this.watchdog)
-    this.watchdog = setTimeout(this.forceReap, graceMs + PROVIDER_GROUP_REAP_TIMEOUT_MS)
+    const c = this.control()
+    const reapMs = c?.writable && !c.destroyed ? PROVIDER_GROUP_REAP_TIMEOUT_MS : 0
+    const wait = graceMs + this.remainingRefreshMs() + reapMs
+    this.watchdog = setTimeout(() => this.forceReap(true), wait)
   }
 }
