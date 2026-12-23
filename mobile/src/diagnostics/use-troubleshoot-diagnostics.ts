@@ -11,30 +11,19 @@ import { formatEndpoint, testHostReachability, unreachableHostDetail } from './h
 import type { CheckResult, DiagnosticStatus } from './troubleshoot-view'
 
 const INTERNET_CHECK_URL = 'https://orca.dev/robots.txt'
-const INTERNET_CHECK_ORIGIN = 'https://orca.dev'
-const INTERNET_CHECK_PATH = '/robots.txt'
 
-// Reject redirects and captive-portal/firewall 200 pages; React Native's XHR follows redirects without setting resp.redirected.
-async function isValidInternetCheckResponse(resp: Response): Promise<boolean> {
-  if (resp.status !== 200 || resp.redirected) {
+// Accept a 200 whose final URL stays on https://orca.dev or a subdomain (RN's XHR follows redirects without setting resp.redirected).
+function isValidInternetCheckResponse(resp: Response): boolean {
+  if (resp.status !== 200) {
     return false
   }
-  if (resp.url) {
-    try {
-      const resolved = new URL(resp.url)
-      if (resolved.origin !== INTERNET_CHECK_ORIGIN || resolved.pathname !== INTERNET_CHECK_PATH) {
-        return false
-      }
-    } catch {
-      return false
-    }
-  }
-  const contentType = resp.headers?.get('content-type')?.split(';', 1)[0]?.trim().toLowerCase()
-  if (contentType !== 'text/plain') {
+  try {
+    const resolved = new URL(resp.url)
+    const host = resolved.hostname.toLowerCase()
+    return resolved.protocol === 'https:' && (host === 'orca.dev' || host.endsWith('.orca.dev'))
+  } catch {
     return false
   }
-  const body = await resp.text()
-  return /^user-agent:/im.test(body)
 }
 
 export function useTroubleshootDiagnostics() {
@@ -131,19 +120,14 @@ export function useTroubleshootDiagnostics() {
     activeInternetCheckRef.current = internetCheck
     try {
       const resp = await fetch(INTERNET_CHECK_URL, {
-        redirect: 'manual',
         cache: 'no-store',
         signal: internetCheck.signal
       })
       if (!isCurrentRun()) {
         return
       }
-      const connected = await isValidInternetCheckResponse(resp)
-      if (!isCurrentRun()) {
-        return
-      }
       results.push(
-        connected
+        isValidInternetCheckResponse(resp)
           ? {
               label: t('diagnostics.useTroubleshootDiagnostics.internet', 'Internet'),
               status: 'pass',

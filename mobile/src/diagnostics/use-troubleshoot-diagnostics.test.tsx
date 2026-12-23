@@ -17,18 +17,11 @@ vi.mock('../i18n/use-mobile-translation', () => ({
 
 import { useTroubleshootDiagnostics } from './use-troubleshoot-diagnostics'
 
-function makeResponse(
-  body: string,
-  init: { status: number; url?: string; redirected?: boolean; contentType?: string }
-): Response {
-  const headers = new Headers(init.contentType ? { 'content-type': init.contentType } : undefined)
-  const resp = new Response(body, { status: init.status, headers })
-  if (init.url !== undefined) {
-    Object.defineProperty(resp, 'url', { value: init.url })
-  }
-  if (init.redirected !== undefined) {
-    Object.defineProperty(resp, 'redirected', { value: init.redirected })
-  }
+type FetchStub = (input: string | URL | Request, init?: RequestInit) => Promise<Response>
+
+function make200(url: string): Response {
+  const resp = new Response('', { status: 200 })
+  Object.defineProperty(resp, 'url', { value: url })
   return resp
 }
 
@@ -40,8 +33,6 @@ function Harness() {
   return null
 }
 
-type FetchStub = (input: string | URL | Request, init?: RequestInit) => Promise<Response>
-
 async function runInternetCheck(fetchImpl: FetchStub) {
   vi.stubGlobal('fetch', fetchImpl)
   await act(async () => {
@@ -50,7 +41,10 @@ async function runInternetCheck(fetchImpl: FetchStub) {
   await act(async () => {
     await diagnostics.runDiagnostics()
   })
-  return diagnostics.checks.find((check) => check.label === 'Internet')
+  const check = diagnostics.checks.find((entry) => entry.label === 'Internet')
+  act(() => renderer?.unmount())
+  renderer = undefined
+  return check
 }
 
 afterEach(() => {
@@ -61,67 +55,30 @@ afterEach(() => {
 })
 
 describe('useTroubleshootDiagnostics internet check', () => {
-  it('probes orca.dev instead of dns.google and passes on a genuine 200 robots.txt response', async () => {
-    const fetchMock = vi.fn<FetchStub>(async () =>
-      makeResponse('User-Agent: *\nAllow: /\n', {
-        status: 200,
-        url: 'https://orca.dev/robots.txt',
-        redirected: false,
-        contentType: 'text/plain'
-      })
+  it('probes orca.dev, accepts 200 on orca.dev or a subdomain over HTTPS, and rejects other hosts', async () => {
+    const fetchMock = vi.fn<FetchStub>(async () => make200('https://orca.dev/robots.txt'))
+    const apex = await runInternetCheck(fetchMock)
+    expect(fetchMock.mock.calls[0]?.[0]).toBe('https://orca.dev/robots.txt')
+    expect(apex?.status).toBe('pass')
+
+    const subdomain = await runInternetCheck(
+      vi.fn<FetchStub>(async () => make200('https://www.orca.dev/robots.txt'))
     )
+    expect(subdomain?.status).toBe('pass')
 
-    const result = await runInternetCheck(fetchMock)
-
-    expect(fetchMock).toHaveBeenCalledTimes(1)
-    const [url, init] = fetchMock.mock.calls[0]
-    expect(url).toBe('https://orca.dev/robots.txt')
-    expect(init?.redirect).toBe('manual')
-    expect(result?.status).toBe('pass')
-  })
-
-  it('rejects a captive portal redirect that lands on a 200 page on another origin', async () => {
-    const fetchMock = vi.fn<FetchStub>(async () =>
-      makeResponse('<html><body>Sign in to Wi-Fi</body></html>', {
-        status: 200,
-        // React Native XMLHttpRequest follows redirects without setting resp.redirected.
-        url: 'https://portal.hotel.example/login',
-        redirected: false,
-        contentType: 'text/html; charset=utf-8'
-      })
+    const captivePortal = await runInternetCheck(
+      vi.fn<FetchStub>(async () => make200('https://portal.hotel.example/login'))
     )
+    expect(captivePortal?.status).toBe('warn')
 
-    const result = await runInternetCheck(fetchMock)
-
-    expect(result?.status).toBe('warn')
-  })
-
-  it('rejects an in-place 200 HTML or plain-text blocked page on the probe URL', async () => {
-    const htmlBlock = await runInternetCheck(
-      vi.fn<FetchStub>(async () =>
-        makeResponse('<html><title>Access Blocked</title></html>', {
-          status: 200,
-          url: 'https://orca.dev/robots.txt',
-          redirected: false,
-          contentType: 'text/html; charset=utf-8'
-        })
-      )
+    const spoofedSuffix = await runInternetCheck(
+      vi.fn<FetchStub>(async () => make200('https://evil-orca.dev/robots.txt'))
     )
-    expect(htmlBlock?.status).toBe('warn')
+    expect(spoofedSuffix?.status).toBe('warn')
 
-    act(() => renderer?.unmount())
-    renderer = undefined
-
-    const textBlock = await runInternetCheck(
-      vi.fn<FetchStub>(async () =>
-        makeResponse('Blocked by corporate firewall', {
-          status: 200,
-          url: 'https://orca.dev/robots.txt',
-          redirected: false,
-          contentType: 'text/plain'
-        })
-      )
+    const insecureHttp = await runInternetCheck(
+      vi.fn<FetchStub>(async () => make200('http://orca.dev/robots.txt'))
     )
-    expect(textBlock?.status).toBe('warn')
+    expect(insecureHttp?.status).toBe('warn')
   })
 })
