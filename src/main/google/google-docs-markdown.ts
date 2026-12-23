@@ -127,9 +127,8 @@ function indentation(line: string, limit = Infinity): { at: number; column: numb
 }
 
 export function markdownToDocText(markdown: string): MarkdownText {
-  const source = markdown.replace(/\r\n?/g, '\n')
-  const lines = source.split('\n')
-  const hardBreaks = markdownHardBreaks(source)
+  const lines = markdown.replace(/\r\n?/g, '\n').split('\n')
+  const hardBreaks = markdownHardBreaks(lines)
   const paragraphs: Paragraph[] = []
   const spans: Span[] = []
   const out: string[] = []
@@ -199,13 +198,16 @@ export function markdownToDocText(markdown: string): MarkdownText {
       const joined = inline(`${hardBreak ? '\v' : ' '}${trimmed.replace(/^>\s?/, '')}`, length)
       out[out.length - 1] += joined.text
       length += joined.text.length
-      paragraphs.at(-1)!.end = length
+      const paragraph = paragraphs.at(-1)
+      if (paragraph) {
+        paragraph.end = length
+      }
       spans.push(...joined.spans)
     } else {
       push(trimmed.replace(/^>\s?/, ''))
       open = !trimmed.startsWith('|')
     }
-    hardBreak = hardBreaks.get(index + 1)
+    hardBreak = hardBreaks.get(index)
   }
   return { text: out.join('\n'), paragraphs, spans }
 }
@@ -237,14 +239,16 @@ export function appendRequests(markdown: string, index: number, newParagraph: bo
       updateTextStyle: { range: all, textStyle: {}, fields: 'bold,italic,link,weightedFontFamily' }
     }
   ]
-  for (const paragraph of converted.paragraphs.filter((entry) => entry.heading)) {
-    requests.push({
-      updateParagraphStyle: {
-        range: range(paragraph),
-        paragraphStyle: { namedStyleType: `HEADING_${paragraph.heading}` },
-        fields: 'namedStyleType'
-      }
-    })
+  for (const paragraph of converted.paragraphs) {
+    if (paragraph.heading) {
+      requests.push({
+        updateParagraphStyle: {
+          range: range(paragraph),
+          paragraphStyle: { namedStyleType: `HEADING_${paragraph.heading}` },
+          fields: 'namedStyleType'
+        }
+      })
+    }
   }
   for (const span of converted.spans.filter((entry) => entry.end > entry.start)) {
     const style = span.bold

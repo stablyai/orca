@@ -68,13 +68,15 @@ it('preserves literal backslashes where CommonMark does not continue the paragra
     ['keep\\\n-\nnext', 'keep\\ - next'],
     ['heading\\\n===\nnext', 'heading\\ === next'],
     ['>     docker run \\\n>     --rm image', '    docker run \\     --rm image'],
-    ['~~~sh\npath\\\nnext\n~~~', '~~~sh path\\ next ~~~']
+    ['~~~sh\npath\\\nnext\n~~~', 'path\\\nnext']
   ] as const) {
     expect(appendRequests(markdown, 1, false)[0]).toEqual({
       insertText: { location: { index: 1 }, text }
     })
   }
 
+  expect(markdownToDocText('- item\n\n    one\\\n    two').text).toBe('item\none\vtwo')
+  expect(markdownToDocText('```\na\n\nb\\\n```\none  \ntwo').text).toBe('a\n\nb\\\none\vtwo')
   expect(markdownToDocText('> keep\\\n> next').text).toBe('keep\vnext')
   expect(markdownToDocText('first  \r\nsecond\\\r\nthird').text).toBe('first\vsecond\vthird')
 })
