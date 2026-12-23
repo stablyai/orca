@@ -14,6 +14,7 @@ import { conversationWorking } from './external-conversation-turn-state'
 import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
 import { PROMPT_ATTENTION_HOLD_MS } from '../native-chat/agent-session-wire/observations/structured-agent-session-prompt-hold'
 import { chatPaneKey, type ChatNews } from './external-conversation-chat'
+import { isAsyncQuestionPrompt } from './external-conversation-chat-prompts'
 
 type ShownPrompt = Extract<ConversationEvent, { kind: 'prompt' }>
 export type PendingPromptsRead = (
@@ -21,7 +22,13 @@ export type PendingPromptsRead = (
 ) => readonly Pick<AgentJournalRenderItem, 'itemId' | 'observedAt'>[]
 type AnsweredPromptsDeps = Pick<
   ConversationEventsDeps,
-  'store' | 'readHookRow' | 'pendingPrompts' | 'resolvedPrompt' | 'now'
+  | 'store'
+  | 'readHookRow'
+  | 'pendingPrompt'
+  | 'pendingPrompts'
+  | 'openAsyncQuestionId'
+  | 'resolvedPrompt'
+  | 'now'
 > & {
   news: (news: ChatNews) => void
   emit: (event: ConversationEvent) => void
@@ -73,6 +80,7 @@ export class AnsweredPrompts {
   // The prompt each pane's conversation was last told of live (a snapshot's tells none).
   private readonly told = new Map<string, string>()
   private readonly settling = new Set<string>()
+  private readonly answeredHere = new Map<string, string>()
   private generation = 0
 
   constructor(private readonly deps: AnsweredPromptsDeps) {}
@@ -115,9 +123,10 @@ export class AnsweredPrompts {
           this.shown.set(paneKey, { kind: 'prompt', conversation, worktreeId, paneKey, prompt })
         }
       }
-    } else if (event.kind === 'prompt' && !event.answered) {
+    } else if (event.kind === 'prompt' && !event.answered && !event.closed) {
       this.shown.set(event.paneKey, event)
       this.told.set(event.paneKey, event.prompt.promptId)
+      this.answeredHere.delete(event.paneKey)
     }
   }
 
@@ -130,11 +139,29 @@ export class AnsweredPrompts {
     }
     this.shown.delete(paneKey)
     this.told.set(paneKey, promptId)
+    this.answeredHere.delete(paneKey)
     return () => {
       if (!this.shown.has(paneKey)) {
         this.shown.set(paneKey, shown)
       }
     }
+  }
+
+  /** Records a typed connector reply while an async question is open; returns an undo callback. */
+  noteConversationReply(paneKey: string): () => void {
+    const shown = this.shown.get(paneKey)
+    const id = shown && isAsyncQuestionPrompt(shown.prompt) ? shown.prompt.promptId : null
+    if (!id) {
+      return () => {}
+    }
+    this.answeredHere.set(paneKey, id)
+    return () => void (this.answeredHere.get(paneKey) === id && this.answeredHere.delete(paneKey))
+  }
+
+  isShownOrTold(paneKey: string, promptId: string): boolean {
+    return (
+      this.shown.get(paneKey)?.prompt.promptId === promptId || this.told.get(paneKey) === promptId
+    )
   }
 
   settle(paneKey: string): void {
@@ -145,6 +172,27 @@ export class AnsweredPrompts {
     const first = this.pending(paneKey)[0]?.itemId
     if (!shown) {
       this.next(paneKey)
+      return
+    }
+    if (isAsyncQuestionPrompt(shown.prompt)) {
+      const linked = findLinkForPane(this.deps.store, paneKey)
+      if (
+        linked &&
+        this.deps.openAsyncQuestionId(linked.link.sessionId) === shown.prompt.promptId
+      ) {
+        return
+      }
+      this.shown.delete(paneKey)
+      if (this.told.get(paneKey) === shown.prompt.promptId) {
+        this.told.delete(paneKey)
+      }
+      const answeredHere = this.answeredHere.get(paneKey) === shown.prompt.promptId
+      this.answeredHere.delete(paneKey)
+      const next = linked ? this.deps.pendingPrompt(linked.link) : null
+      if (!(next && isAsyncQuestionPrompt(next) && next.promptId !== shown.prompt.promptId)) {
+        this.deps.emit({ ...shown, closed: true, ...(answeredHere ? { answeredHere: true } : {}) })
+        this.next(paneKey)
+      }
       return
     }
     // Working again, or on to another prompt (they leave the list only answered): answered in Orca.
@@ -231,5 +279,6 @@ export class AnsweredPrompts {
     this.shown.clear()
     this.told.clear()
     this.settling.clear()
+    this.answeredHere.clear()
   }
 }
