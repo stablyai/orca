@@ -3,7 +3,6 @@ import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-
 import { createEmptyRateLimitState } from '../../../../../shared/agent-usage/rate-limits/rate-limit-state-factory'
 import { unpairedUsageDistros } from './host-usage-runtime-match'
 import { hostUsageRows } from './host-usage-rows'
-import { HOST_CLOCK_SKEW_MS } from './host-usage-snapshot'
 
 const reading = (
   provider: ProviderRateLimits['provider'],
@@ -516,11 +515,16 @@ it('allows ordinary host clock skew but withholds far-future quota readings', ()
   const now = 1_800_000_000_000
   const limits = {
     ...reading('claude'),
-    updatedAt: now + HOST_CLOCK_SKEW_MS,
-    session: { usedPercent: 55, windowMinutes: 300, resetsAt: now + 60_000, resetDescription: null }
+    updatedAt: now + 5_000,
+    session: {
+      usedPercent: 55,
+      windowMinutes: 300,
+      resetsAt: now + 45 * 60_000,
+      resetDescription: null
+    }
   }
   expect(hostUsageRows([limits], {}, now)[0].limits.session).toEqual(limits.session)
-  const [row] = hostUsageRows([{ ...limits, updatedAt: now + HOST_CLOCK_SKEW_MS + 1 }], {}, now)
+  const [row] = hostUsageRows([{ ...limits, updatedAt: now + 5 * 60_000 }], {}, now)
   expect(row.snapshotState).toBe('stale')
   expect(row.limits.session).toBeNull()
 })

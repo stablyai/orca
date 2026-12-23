@@ -1,11 +1,15 @@
 import type { ProviderAccountsSnapshot } from '@/runtime/provider-accounts/observations/runtime-provider-accounts-client'
 import { HOST_SYSTEM_DEFAULT_USAGE_IDS } from '../../../../../shared/agent-accounts/host-system-default-usage'
+import { hostUsageReferenceTime } from './host-usage-snapshot'
 
-// Match the host's inactive read debounce. Only compare timestamps from that host.
+// Match the host's inactive read debounce.
 const RECENT_CLAUDE_READ_MS = 60_000
 
 /** Older broad refreshes already fetched saved Claude. Only request the missing work. */
-export function needsSavedClaudeRefresh(snapshot: ProviderAccountsSnapshot): boolean {
+export function needsSavedClaudeRefresh(
+  snapshot: ProviderAccountsSnapshot,
+  now = Date.now()
+): boolean {
   const { claude: roster, rateLimits } = snapshot
   if (!rateLimits || !roster?.accounts.length || snapshot.failedProviders?.includes('claude')) {
     return false
@@ -26,7 +30,10 @@ export function needsSavedClaudeRefresh(snapshot: ProviderAccountsSnapshot): boo
   const cached = new Map(
     (rateLimits.inactiveClaudeAccounts ?? []).map((entry) => [entry.accountId, entry])
   )
-  const observedAt = Math.max(active?.updatedAt ?? 0, rateLimits.codex?.updatedAt ?? 0)
+  const observedAt = hostUsageReferenceTime(
+    Math.max(active?.updatedAt ?? 0, rateLimits.codex?.updatedAt ?? 0),
+    now
+  )
   const needsRead = (id: string): boolean => {
     const entry = cached.get(id)
     const reading = entry?.rateLimits

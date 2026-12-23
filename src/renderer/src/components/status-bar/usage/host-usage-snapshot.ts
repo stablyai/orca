@@ -6,7 +6,12 @@ type UsageProvider = ProviderRateLimits['provider']
 
 // Matches the existing rate-limit refresh freshness threshold.
 const SAVED_USAGE_STALE_MS = 30 * 60_000
-export const HOST_CLOCK_SKEW_MS = 30_000
+const HOST_CLOCK_SKEW_MS = 30_000
+
+/** A cached active reading can predate the refresh by hours. Only use a nearby host clock. */
+export function hostUsageReferenceTime(updatedAt: number, now: number): number {
+  return Math.abs(updatedAt - now) <= HOST_CLOCK_SKEW_MS ? updatedAt : now
+}
 
 export function hostUsageClockTimes(
   readings: readonly ProviderRateLimits[]
