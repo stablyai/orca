@@ -34,6 +34,15 @@ internal object LiveAlertNotificationFactory {
   private val ACCENT_COLOR = 0xFF6366F1.toInt()
   private val PENDING_FLAGS = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
 
+  /**
+   * Android 16 shipped two promotion contracts. The original release's
+   * Notification.hasPromotableCharacteristics requires EXTRA_COLORIZED on a non-call notification,
+   * while the published guidance says a promoted card must NOT be colorized. An SDK_INT check
+   * cannot tell them apart, so the platform is asked directly once per process and the answer is
+   * reused: whatever the build in front of us accepts is what we post.
+   */
+  @Volatile private var colorizeForPromotion: Boolean? = null
+
   /** Silent and badge-free. IMPORTANCE_DEFAULT because Live Updates refuse IMPORTANCE_MIN. */
   fun ensureChannel(context: Context, name: String = CHANNEL_NAME, description: String = CHANNEL_DESCRIPTION) {
     if (Build.VERSION.SDK_INT < 26) {
@@ -50,7 +59,7 @@ internal object LiveAlertNotificationFactory {
 
   fun build(context: Context, payload: LiveAlertPayload): Notification {
     val builder = newBuilder(context)
-    // setColor is an accent only; setColorized(true) would disqualify the Live Update.
+    // setColor is an accent only; setColorized is decided per build in applyOngoing.
     builder
       .setSmallIcon(smallIcon(context))
       .setContentTitle(payload.title)
@@ -116,6 +125,37 @@ internal object LiveAlertNotificationFactory {
     }
   }
 
+  /**
+   * Whether this build's promotion check demands a colorized notification. Probed once with a
+   * throwaway notification built the same way as the real one, then cached for the process.
+   */
+  private fun promotionNeedsColorization(context: Context): Boolean {
+    colorizeForPromotion?.let { return it }
+    val answer = probeColorization(context)
+    colorizeForPromotion = answer
+    return answer
+  }
+
+  private fun probeColorization(context: Context): Boolean {
+    // A notification that is promotable in every other respect: ongoing, titled, no custom views.
+    fun probe(colorized: Boolean): Boolean {
+      val builder =
+        newBuilder(context)
+          .setSmallIcon(smallIcon(context))
+          .setContentTitle("probe")
+          .setOngoing(true)
+          .setStyle(Notification.BigTextStyle().bigText("probe"))
+          .setColorized(colorized)
+      return builder.build().hasPromotableCharacteristics()
+    }
+    return try {
+      !probe(false) && probe(true)
+    } catch (e: RuntimeException) {
+      // An unknown framework: post uncolorized, as the published guidance says.
+      false
+    }
+  }
+
   // ColorOS 17 greys a segment that does not clear 3:1 against the shade, so measure and fall back.
   private fun segmentColor(context: Context): Int {
     val night = context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
@@ -139,6 +179,10 @@ internal object LiveAlertNotificationFactory {
       val chip = payload.chipText
       if (chip != null) {
         builder.setShortCriticalText(chip)
+      }
+      // Only the builds whose promotion check demands it; setColorized(true) disqualifies the rest.
+      if (promotionNeedsColorization(context)) {
+        builder.setColorized(true)
       }
     }
   }

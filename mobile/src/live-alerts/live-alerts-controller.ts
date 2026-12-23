@@ -39,6 +39,11 @@ export type LiveAlertsControllerDeps = {
   native: LiveAlertsNativePort
   /** Keeps relays and JS running in the background while the notification is up. */
   setKeepAlive: (active: boolean) => void
+  /**
+   * Whether native can post at all. Re-read on a real app resume, so granting notification access
+   * in system settings lifts the suppression without waiting for every agent to go idle.
+   */
+  canPostNotifications: () => boolean
   /** Push notifications already announce a finished agent; the final live card would double it. */
   isPushEnabled: () => boolean
 }
@@ -55,7 +60,7 @@ export class LiveAlertsController {
   private disposed = false
   /** The payload last handed to native `show`; null after a finish or cancel. */
   private sentJson: string | null = null
-  /** Notifications are off: stay quiet until no agent is active, then try again. */
+  /** Notifications are off: stay quiet until access returns or no agent is active. */
   private unavailable = false
   /**
    * The notification is posted without its foreground service (Android 12+ refuses the start from
@@ -89,6 +94,20 @@ export class LiveAlertsController {
     this.lastTickAt = now
     this.poller.poll(this.deps.listClients(), this.deps.isConnected, this.pollInterval())
     this.evaluate()
+  }
+
+  /**
+   * The app came back to the foreground. Android notification access is granted in system settings,
+   * so a grant made there is only observable on return; without this the suppression would hold
+   * until every agent went idle. A resume that still finds access denied changes nothing.
+   */
+  resumed(): void {
+    if (!this.unavailable || !this.deps.canPostNotifications()) {
+      return
+    }
+    this.unavailable = false
+    this.sentJson = null
+    this.tick(true)
   }
 
   /** The user swiped the notification away or pressed Hide; the service already stopped. */
@@ -254,7 +273,7 @@ export class LiveAlertsController {
 
 export type LiveAlertsControllerWiring = {
   scheduleRepeating: (run: () => void, intervalMs: number) => () => void
-  subscribeAppActive: (onActive: () => void) => () => void
+  subscribeAppActive: (onActive: () => void, onResume: () => void) => () => void
   subscribeNativeTick: (onTick: () => void) => () => void
   subscribeDismissed: (onDismissed: () => void) => () => void
   subscribePreferences: (onChange: (preferences: LiveAlertsPreferences) => void) => () => void
@@ -269,7 +288,10 @@ export function startLiveAlertsController(
   let preferencesChanged = false
   const stops = [
     wiring.scheduleRepeating(() => controller.tick(), LIVE_POLL_MS),
-    wiring.subscribeAppActive(() => controller.tick(true)),
+    wiring.subscribeAppActive(
+      () => controller.tick(true),
+      () => controller.resumed()
+    ),
     // Fires while the screen is off too, when React Native's own timers stand still.
     wiring.subscribeNativeTick(() => controller.tick()),
     wiring.subscribeDismissed(() => controller.dismissed()),

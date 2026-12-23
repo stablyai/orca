@@ -154,14 +154,22 @@ function buildFinishedPayload(
   const stopped = session.filter((agent) => agent.phase === 'failed' || agent.phase === 'stopped')
   const last = lastFinishedAgent(session)
   const total = input.sessionKeys.size
-  const text = last ? finishedLine(last) : translate('liveAlerts.text.finished', 'Finished')
+  // A session whose agents went stale without a result is not a completion; say so.
+  const lostTrack = last === null && session.some((agent) => agent.phase === 'unknown')
+  const text = last
+    ? finishedLine(last)
+    : lostTrack
+      ? translate('liveAlerts.text.unknownOutcome', 'Status unknown')
+      : translate('liveAlerts.text.finished', 'Finished')
   return {
     phase,
-    title: finishedTitle(done, stopped.length),
+    title: lostTrack
+      ? translate('liveAlerts.title.unknownOutcome', 'Status unknown')
+      : finishedTitle(done, stopped.length),
     text: truncateStatusText(text, STATUS_TEXT_MAX),
     subText: last ? subTextFor(last, spansHosts(session), 0) : null,
     chipText:
-      phase === 'lingering'
+      phase === 'lingering' && !lostTrack
         ? done === 0 && stopped.length > 0
           ? chip('liveAlerts.chip.stopped', CHIP_STOPPED)
           : chip('liveAlerts.chip.done', CHIP_DONE)

@@ -68,6 +68,12 @@ class OrcaLiveAlertsModule : Module() {
       finish(null)
     }.runOnQueue(Queues.MAIN)
 
+    // A heartbeat independent of payload changes: the controller re-posts only when the text
+    // changes, so the service cannot treat a post as a sign of life.
+    Function("heartbeat") {
+      LiveAlertBridge.service?.heartbeat()
+    }
+
     Function("consumeLaunchTarget") {
       takeTarget(appContext.currentActivity?.intent)
     }

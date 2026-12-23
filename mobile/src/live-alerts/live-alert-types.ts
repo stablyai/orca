@@ -3,8 +3,11 @@ import type {
   LiveAlertsCapabilities
 } from '../../modules/orca-live-alerts/src'
 
-/** What the live notification says about one agent. */
-export type LivePhase = 'working' | 'waiting' | 'done' | 'failed' | 'stopped'
+/**
+ * What the live notification says about one agent. `unknown` is a tracked agent whose status went
+ * stale with its terminal still open: it is neither running nor proven finished.
+ */
+export type LivePhase = 'working' | 'waiting' | 'done' | 'failed' | 'stopped' | 'unknown'
 
 /** Why a waiting agent waits: a permission prompt (a tool is named) or a question. */
 export type LiveNeed = 'approval' | 'input'
@@ -64,6 +67,8 @@ export type LiveAlertsNativeAdapter = {
   show(payload: LiveAlertPayload): Promise<LiveAlertShowResult>
   finish(payload: LiveAlertPayload | null): Promise<void>
   cancel(): Promise<void>
+  /** Proves the controller is still driving the session; the service ends a silent one. */
+  heartbeat(): void
   subscribeTick(listener: () => void): () => void
   subscribeDismissed(listener: () => void): () => void
   /** Delivers the target the app was launched with first, then later taps. */

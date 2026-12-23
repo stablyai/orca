@@ -25,6 +25,8 @@ function createAdapter(): LiveAlertsNativeAdapter | null {
     show: (payload) => native.show(JSON.stringify(payload), channelName(), channelDescription()),
     finish: (payload) => native.finish(payload ? JSON.stringify(payload) : null),
     cancel: () => native.cancel(),
+    // The service ends a session whose controller stopped driving it; the tick is proof of life.
+    heartbeat: () => native.heartbeat(),
     subscribeTick: (listener) => {
       const subscription = native.addListener('onTick', listener)
       return () => subscription.remove()

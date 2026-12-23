@@ -42,6 +42,8 @@ type OrcaLiveAlertsNativeModule = {
   /** Ends the live notification, leaving `payloadJson` as a dismissable one when given. */
   finish(payloadJson: string | null): Promise<void>
   cancel(): Promise<void>
+  /** Proves JavaScript is still driving the session; a foreground service cannot be timed out. */
+  heartbeat(): void
   /** The notification target the activity was launched with, removed once read. */
   consumeLaunchTarget(): string | null
   openPromotionSettings(): void

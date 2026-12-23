@@ -24,6 +24,18 @@ class LiveAlertLifetimeTest {
   }
 
   @Test
+  fun `the service ends a session whose controller stopped reporting`() {
+    // A foreground-service notification is exempt from the platform's REASON_TIMEOUT cancellation,
+    // so the service keeps its own deadline.
+    val beat = 1_000_000L
+    assertFalse(LiveAlertLifetime.serviceExpired(beat, beat + 3_000L))
+    assertFalse(LiveAlertLifetime.serviceExpired(beat, beat + LiveAlertLifetime.SERVICE_STALE_MS - 1))
+    assertTrue(LiveAlertLifetime.serviceExpired(beat, beat + LiveAlertLifetime.SERVICE_STALE_MS))
+    // A later heartbeat restarts the window.
+    assertFalse(LiveAlertLifetime.serviceExpired(beat + 60_000L, beat + 90_000L))
+  }
+
+  @Test
   fun `the start sweep cancels a stale ongoing card and leaves a final one`() {
     assertTrue(LiveAlertLifetime.sweepsOnStartup(owned = false, notificationOngoing = true))
     // A final card owns its own timeout.

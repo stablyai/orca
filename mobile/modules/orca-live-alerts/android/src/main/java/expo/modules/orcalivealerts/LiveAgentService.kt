@@ -23,9 +23,20 @@ class LiveAgentService : Service() {
   /** The session reached a terminal rendering; onDestroy must leave it alone. */
   private var finished = false
   private var loggedPhase: String? = null
+  /**
+   * When the controller last drove this session. A foreground-service notification is exempt from
+   * the platform's REASON_TIMEOUT cancellation, so the builder timeout cannot remove this card: the
+   * service checks this deadline itself and ends the session when JavaScript goes quiet.
+   */
+  @Volatile private var lastHeartbeatAt = 0L
   private val tick =
     object : Runnable {
       override fun run() {
+        if (LiveAlertLifetime.serviceExpired(lastHeartbeatAt, System.currentTimeMillis())) {
+          Log.w(TAG, "fgs=stale heartbeat")
+          finish(null)
+          return
+        }
         LiveAlertBridge.emit(EVENT_TICK)
         handler.postDelayed(this, TICK_MS)
       }
@@ -61,8 +72,14 @@ class LiveAgentService : Service() {
     return START_NOT_STICKY
   }
 
+  /** The controller is still driving this session; keeps [tick] from ending it as stale. */
+  internal fun heartbeat() {
+    lastHeartbeatAt = System.currentTimeMillis()
+  }
+
   /** Posts or updates the notification; the first call moves the service to the foreground. */
   internal fun show(payload: LiveAlertPayload) {
+    heartbeat()
     val notification = LiveAlertNotificationFactory.build(this, payload)
     if (foreground) {
       notificationManager()?.notify(LiveAlertNotificationFactory.NOTIFICATION_ID, notification)
@@ -146,6 +163,7 @@ class LiveAgentService : Service() {
       return false
     }
     foreground = true
+    lastHeartbeatAt = System.currentTimeMillis()
     Log.i(TAG, "fgs=started type=connectedDevice sdk=${Build.VERSION.SDK_INT}")
     handler.removeCallbacks(tick)
     handler.postDelayed(tick, TICK_MS)

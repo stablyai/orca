@@ -132,8 +132,8 @@ describe('agent selection', () => {
 })
 
 describe('livePhaseForDot', () => {
-  it('leaves out an agent with no recent update', () => {
-    expect(livePhaseForDot('unverifiable')).toBeNull()
+  it('marks an agent whose status stopped reporting as unknown, never done', () => {
+    expect(livePhaseForDot('unverifiable')).toBe('unknown')
     expect(livePhaseForDot('working')).toBe('working')
   })
 })

@@ -16,9 +16,8 @@ export type LiveHostRows = {
 const QUESTION_TOOLS = new Set(['askuserquestion', 'ask_user_question', 'question'])
 
 /**
- * The notification phase of a desktop dot state. Monitoring (background tasks only), idle and
- * unverifiable (no recent update) agents are left out: each would pin the notification while
- * nothing needs the user.
+ * The notification phase of a desktop dot state. Monitoring (background tasks only) and idle
+ * agents are left out: each would pin the notification while nothing needs the user.
  */
 export function livePhaseForDot(dot: AgentDotState): LivePhase | null {
   switch (dot) {
@@ -35,9 +34,12 @@ export function livePhaseForDot(dot: AgentDotState): LivePhase | null {
       return 'failed'
     case 'interrupted':
       return 'stopped'
+    case 'unverifiable':
+      // A live terminal whose status stopped reporting proves only missing evidence: keep the row
+      // so the session can tell "finished" from "lost track" instead of announcing Done.
+      return 'unknown'
     case 'monitoring':
     case 'idle':
-    case 'unverifiable':
       return null
   }
 }
@@ -122,11 +124,18 @@ export function primaryLiveAgent(agents: readonly LiveAgent[]): LiveAgent | null
   return waiting ?? working
 }
 
-/** The agent whose turn ended last, for the "Done" notification. */
+/**
+ * The agent whose turn ended last, for the "Done" notification. An `unknown` agent never had a
+ * proven end, so it cannot speak for the session's outcome.
+ */
 export function lastFinishedAgent(agents: readonly LiveAgent[]): LiveAgent | null {
   let last: LiveAgent | null = null
   for (const agent of agents) {
-    if (!isActiveLiveAgent(agent) && (!last || agent.stateStartedAt > last.stateStartedAt)) {
+    if (
+      !isActiveLiveAgent(agent) &&
+      agent.phase !== 'unknown' &&
+      (!last || agent.stateStartedAt > last.stateStartedAt)
+    ) {
       last = agent
     }
   }

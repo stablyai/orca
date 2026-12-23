@@ -65,6 +65,7 @@ function harness(showResult: LiveAlertShowResult = 'foreground-service', pushEna
   let now = START
   let connected = true
   let push = pushEnabled
+  let canPost = true
   const replies: Reply[] = []
   const calls: NativeCall[] = []
   const keepAlive: boolean[] = []
@@ -93,7 +94,8 @@ function harness(showResult: LiveAlertShowResult = 'foreground-service', pushEna
     setKeepAlive: (active) => {
       keepAlive.push(active)
     },
-    isPushEnabled: () => push
+    isPushEnabled: () => push,
+    canPostNotifications: () => canPost
   })
   controller.setPreferences({ enabled: true })
   return {
@@ -110,6 +112,9 @@ function harness(showResult: LiveAlertShowResult = 'foreground-service', pushEna
     },
     setPushEnabled: (next: boolean) => {
       push = next
+    },
+    setCanPost: (next: boolean) => {
+      canPost = next
     },
     /** One tick whose read answers with `worktrees`. */
     poll: async (worktrees: readonly Worktree[]) => {
@@ -226,6 +231,34 @@ describe('LiveAlertsController', () => {
     await h.poll(rows(row()))
     // Nothing changed, but the service start is still owed a retry.
     expect(h.shown()).toHaveLength(2)
+  })
+
+  it('posts again after access returns, without waiting for the agents to go idle', async () => {
+    // The first post is refused, so the session is suppressed while the agent stays waiting.
+    const h = harness('unavailable', false)
+    h.setCanPost(false)
+    const waiting = rows(row({ state: 'waiting', toolName: 'bash', toolInput: 'npm test' }))
+    await h.poll(waiting)
+    expect(h.shown()).toHaveLength(1)
+    h.advance(10_000)
+    await h.poll(waiting)
+    expect(h.shown()).toHaveLength(1)
+    // Access granted in system settings: the resume lifts the suppression at once.
+    h.setCanPost(true)
+    h.controller.resumed()
+    await flush()
+    expect(h.shown()).toHaveLength(2)
+    expect(last(h.shown())).toMatchObject({ title: 'Needs your approval' })
+  })
+
+  it('stays suppressed on resume while access is still denied', async () => {
+    const h = harness('unavailable', false)
+    h.setCanPost(false)
+    const waiting = rows(row({ state: 'waiting', toolName: 'bash', toolInput: 'npm test' }))
+    await h.poll(waiting)
+    h.controller.resumed()
+    await flush()
+    expect(h.shown()).toHaveLength(1)
   })
 
   it('reports a lost desktop, then ends after 90 s without fresh rows', async () => {

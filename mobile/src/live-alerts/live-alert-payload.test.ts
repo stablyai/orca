@@ -184,6 +184,23 @@ describe('finished payloads', () => {
     expect(stopped.chipText).toBe(CHIP_STOPPED)
   })
 
+  it('never announces Done for an agent whose status went stale', () => {
+    // A live terminal whose status stopped reporting proves only missing evidence.
+    const unknown = agent('a', { phase: 'unknown' })
+    const payload = buildFinalPayload(input([unknown]), { pushEnabled: false })
+    expect(payload).toMatchObject({ phase: 'final', title: 'Status unknown' })
+    expect(payload?.text).toBe('Status unknown')
+    expect(buildLingerPayload(input([unknown])).chipText).toBeNull()
+  })
+
+  it('still reports Done when a verified finish sits beside a stale agent', () => {
+    const done = agent('a', { phase: 'done', lastAssistantMessage: 'Created hello.txt.' })
+    const unknown = agent('b', { phase: 'unknown' })
+    const payload = buildFinalPayload(input([done, unknown]), { pushEnabled: false })
+    expect(payload).toMatchObject({ phase: 'final', title: 'Done' })
+    expect(payload?.text).toBe('Created hello.txt.')
+  })
+
   it('reports a lost desktop', () => {
     expect(buildDisconnectedPayload(5, 'working')).toMatchObject({
       phase: 'working',

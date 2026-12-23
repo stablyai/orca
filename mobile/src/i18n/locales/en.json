@@ -10579,7 +10579,8 @@
       "severalNeedYou": "{{count}} agents need you",
       "severalWorking": "{{count}} agents working",
       "severalDone": "{{count}} agents done",
-      "severalStopped": "{{count}} agents stopped"
+      "severalStopped": "{{count}} agents stopped",
+      "unknownOutcome": "Status unknown"
     },
     "text": {
       "finished": "Finished",
@@ -10603,7 +10604,8 @@
       "waitingForAnswer": "Waiting for your answer",
       "failed": "Failed",
       "stopped": "Stopped",
-      "finishedAgent": "Finished"
+      "finishedAgent": "Finished",
+      "unknownOutcome": "Status unknown"
     },
     "chip": {
       "working": "Working",
