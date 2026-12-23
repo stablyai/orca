@@ -147,6 +147,12 @@ export function useOsFileDropOwner<Destination = undefined>(
                 await deliver(live ? result : { ...result, paths: [] }, context)
               }
               if (!live) {
+                // Never silent in the log: a drop no destination takes is otherwise invisible.
+                if (result.paths.length > 0) {
+                  console.warn('[drop] dropped files discarded: their destination closed', {
+                    count: result.paths.length
+                  })
+                }
                 // A drop no destination takes must not leave its browser files held.
                 releaseBrowserAttachmentFiles(result.paths)
               }
@@ -202,7 +208,10 @@ export function useOsFileDropOwner<Destination = undefined>(
           : []
         const preparation = prepareOsFileDropPaths(paths, preparationConsumer).then((prepared) => ({
           paths: prepared.paths,
-          failures: [...resolutionFailures, ...prepared.failures]
+          failures: [...resolutionFailures, ...prepared.failures],
+          ...(prepared.storedChatImagePaths?.length
+            ? { storedChatImagePaths: prepared.storedChatImagePaths }
+            : {})
         }))
         queueDelivery(preparation)
       }

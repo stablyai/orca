@@ -8,6 +8,7 @@ import { diffCommentOwnerKey, findOwnedFolder, type DiffCommentOwner } from './d
 import type { getExecutionHostIdForFolderWorkspace } from '@/lib/workspace/ownership/folder-workspace-runtime-owner'
 import { writeDiffCommentsToHost } from './diff-comment-host-write'
 import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
+import { replaceRecordEntries } from '@/store/record-transitions/keyed-record-transitions'
 import { latestReconciled, recordReconciledSwap } from './diff-comment-reconciled-arrays'
 import {
   clearDiffCommentFailureOwner,
@@ -172,7 +173,7 @@ export function enqueueDiffCommentPersist(
         : mutation.previous) ?? []
     ).map(normalizeDiffComment)
     let sent: DiffComment[] = []
-    let writeAttempted = false
+    let sentBase: DiffComment[] | undefined
     try {
       const scope = parseWorkspaceKey(worktreeId)
       if (scope?.type === 'folder' && mutation.owner.kind === 'folder') {
@@ -200,11 +201,9 @@ export function enqueueDiffCommentPersist(
         requested,
         normalize: normalizeDiffComment
       })
-      writeAttempted = true
-      await writeDiffCommentsToHost(mutation.owner, {
-        diffComments: requested,
-        diffCommentsBase: base instanceof Promise ? await base : base
-      })
+      const diffCommentsBase = base instanceof Promise ? await base : base
+      sentBase = diffCommentsBase
+      await writeDiffCommentsToHost(mutation.owner, { diffComments: requested, diffCommentsBase })
     } catch (err) {
       // Why: converge to what actually landed; rollback's identity guard no-ops when a later mutation owns the array.
       // Why: `has()`, not `get() ?? …` — an absent entry and a legitimately-`undefined` floor are different things.
@@ -216,8 +215,7 @@ export function enqueueDiffCommentPersist(
         state: get(),
         floorKey,
         owner: mutation.owner,
-        writeAttempted,
-        floor,
+        sentBase,
         sent
       })
       throw err
@@ -280,7 +278,7 @@ export function mutateDiffComments(
     const nextList: Worktree[] = repoList.map((w) =>
       rows.includes(w) ? { ...w, diffComments: computed } : w
     )
-    return { worktreesByRepo: { ...s.worktreesByRepo, [repoId]: nextList } }
+    return { worktreesByRepo: replaceRecordEntries(s.worktreesByRepo, [[repoId, nextList]]) }
   })
   if (next === null) {
     return null
@@ -331,6 +329,6 @@ function rollback(
     const nextList: Worktree[] = repoList.map((w) =>
       targets.includes(w) ? { ...w, diffComments: previous } : w
     )
-    return { worktreesByRepo: { ...s.worktreesByRepo, [repoId]: nextList } }
+    return { worktreesByRepo: replaceRecordEntries(s.worktreesByRepo, [[repoId, nextList]]) }
   })
 }

@@ -5,6 +5,7 @@ import { nativeChatScrollsToLatestOnSend } from '../../../../../../shared/native
 import { nativeChatSlotCopyText } from './native-chat-message-copy-text'
 import type { NativeChatTranscriptSlot } from '../../conversation/slots/native-chat-transcript-slots'
 import type { NativeChatInteractiveSend } from '../../session/terminal/send/use-native-chat-interactive-send'
+import type { NativeChatReplyBot } from '../../composer/reply/native-chat-reply-context'
 
 /** Answers and approval choices reveal at the press; Stop and dismissing a prompt do not. */
 export function useNativeChatInteractiveSendReveal(
@@ -58,8 +59,12 @@ export type NativeChatMessageListHandle = {
   readerAtEnd: () => boolean
   /** Bring a find match into view, clear of the find bar; the reader stops following the latest. */
   revealFindMatch: (match: Range, bar: DOMRectReadOnly | null) => void
+  /** Scroll a loaded message's row into the drawn window, for Find to pick its match there. */
+  revealFindRow: (messageId: string, onFailed?: () => void) => void
   /** What the row drawing this message copies from its Copy button; null when none draws it. */
   messageCopyText: (messageId: string) => string | null
+  /** The group member who wrote this message, whom a Reply to it addresses. */
+  messageReplyBot?: (messageId: string) => NativeChatReplyBot | null
 }
 
 /** This pane's own transcript; an unmounted pane's reveal reaches nothing, a hidden one's waits until shown. */
@@ -108,21 +113,28 @@ export function useNativeChatMessageListHandle(
   ref: React.Ref<NativeChatMessageListHandle> | undefined,
   {
     readerAtEnd,
-    beginNavigation,
+    navigation,
     scrollToBottom,
     onSent,
     revealFindMatch,
     slots
   }: Pick<NativeChatMessageListHandle, 'readerAtEnd' | 'revealFindMatch'> & {
-    beginNavigation: () => void
+    /** `returnToLive` is set while an older window shows: a send goes back to the live tail. */
+    navigation: {
+      beginNavigation: () => void
+      revealItem: NativeChatMessageListHandle['revealFindRow']
+      returnToLive?: () => void
+    }
     scrollToBottom: (reason: 'send') => void
     /** The reader answered, whether or not the view moves. */
     onSent: () => void
     slots: readonly NativeChatTranscriptSlot[]
   }
 ): void {
+  const { beginNavigation, revealItem, returnToLive } = navigation
   const revealLatest = useCallback(
     (readerWasAtEnd = readerAtEnd()) => {
+      returnToLive?.()
       onSent()
       if (!nativeChatScrollsToLatestOnSend(useAppStore.getState().settings) && !readerWasAtEnd) {
         return
@@ -130,7 +142,7 @@ export function useNativeChatMessageListHandle(
       beginNavigation()
       scrollToBottom('send')
     },
-    [beginNavigation, onSent, readerAtEnd, scrollToBottom]
+    [beginNavigation, onSent, readerAtEnd, returnToLive, scrollToBottom]
   )
   useImperativeHandle(
     ref,
@@ -138,8 +150,9 @@ export function useNativeChatMessageListHandle(
       revealLatest,
       readerAtEnd,
       revealFindMatch,
+      revealFindRow: revealItem,
       messageCopyText: (messageId) => nativeChatSlotCopyText(slots, messageId)
     }),
-    [readerAtEnd, revealLatest, revealFindMatch, slots]
+    [readerAtEnd, revealLatest, revealFindMatch, revealItem, slots]
   )
 }

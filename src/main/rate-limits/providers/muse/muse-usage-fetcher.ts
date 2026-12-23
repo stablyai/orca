@@ -8,7 +8,9 @@ import type {
 } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { resolveCommandOnLocalPath } from '../../../ipc/command-path/command-path-resolver'
 import { hostShellEnvironment } from '../../../runtime/agent-session/environment/structured-agent-shell-environment'
-import { resolveHiddenProbeCwd } from '../../../lib/hidden-probe-cwd'
+import { inheritWindowsDiscoveryPath } from '../../../pty/environment/windows-app-path'
+import { BACKGROUND_PROBE_NO_INSTALL_ENV } from '../../../lib/background-probe-no-install-env'
+import { resolveHiddenProbeCwd, withHiddenProbeCwdRecovery } from '../../../lib/hidden-probe-cwd'
 import { parseMuseUsageStdout } from './muse-usage-response'
 import { readMuseVersionFile, resolveMuseInstall } from './muse-install-layout'
 
@@ -21,6 +23,7 @@ const MUSE_HELP_TIMEOUT_MS = 2_000
 const MUSE_MAX_OUTPUT_BYTES = 64 * 1024
 // The launcher must not self-update or start a device sign-in from a background poll.
 const MUSE_PROBE_ENV = {
+  ...BACKGROUND_PROBE_NO_INSTALL_ENV,
   MUSE_NO_AUTO_UPDATE: '1',
   MUSE_LOGIN: '0',
   MUSE_LAUNCHER_INSTALL: '0'
@@ -91,7 +94,9 @@ export async function fetchMuseRateLimits(
 
   try {
     // Muse lives on the login-shell PATH, not Electron's.
-    const env = { ...(await resolveEnvironment()), ...MUSE_PROBE_ENV }
+    const baseEnv = await resolveEnvironment()
+    const env = { ...baseEnv, ...MUSE_PROBE_ENV }
+    inheritWindowsDiscoveryPath(baseEnv, env, options.platform ?? process.platform)
     const program = await resolve(TUI_AGENT_CONFIG.muse.detectCmd, {
       platform: options.platform ?? process.platform,
       env
@@ -108,13 +113,24 @@ export async function fetchMuseRateLimits(
       )
     }
     const install = await resolveMuseInstall(program)
-    const spec = {
-      program: install.program,
-      env,
-      cwd: (options.resolveCwd ?? resolveHiddenProbeCwd)(),
-      maxOutputBytes: MUSE_MAX_OUTPUT_BYTES,
-      signal: options.signal
-    }
+    let cwd = (options.resolveCwd ?? resolveHiddenProbeCwd)()
+    const runMuseCommand = (args: readonly string[], timeoutMs: number) =>
+      withHiddenProbeCwdRecovery(
+        cwd,
+        (probeCwd) => {
+          cwd = probeCwd ?? cwd
+          return run({
+            program: install.program,
+            env,
+            cwd,
+            maxOutputBytes: MUSE_MAX_OUTPUT_BYTES,
+            signal: options.signal,
+            args,
+            timeoutMs
+          })
+        },
+        { signal: options.signal }
+      )
 
     const needsUpdate = (): ProviderRateLimits =>
       failure(
@@ -132,7 +148,7 @@ export async function fetchMuseRateLimits(
       let listsUsage =
         helpKey !== null && museHelpCache?.key === helpKey ? museHelpCache.listsUsage : null
       if (listsUsage === null) {
-        const help = await run({ ...spec, args: MUSE_HELP_ARGS, timeoutMs: MUSE_HELP_TIMEOUT_MS })
+        const help = await runMuseCommand(MUSE_HELP_ARGS, MUSE_HELP_TIMEOUT_MS)
         if (options.signal?.aborted) {
           return cancelled()
         }
@@ -152,7 +168,7 @@ export async function fetchMuseRateLimits(
       }
     }
 
-    const result = await run({ ...spec, args: MUSE_USAGE_ARGS, timeoutMs: MUSE_USAGE_TIMEOUT_MS })
+    const result = await runMuseCommand(MUSE_USAGE_ARGS, MUSE_USAGE_TIMEOUT_MS)
     if (options.signal?.aborted) {
       return cancelled()
     }

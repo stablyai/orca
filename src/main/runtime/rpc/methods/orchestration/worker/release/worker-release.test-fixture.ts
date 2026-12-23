@@ -179,6 +179,22 @@ export function createWorkerReleaseFixture() {
     vi.mocked(runtime.getOrchestrationDispatchAuthority).mockImplementation(liveAuthority)
   }
 
+  /** The boot stamp the worker's PTY started in, as its terminal row records it. */
+  const workerBoot = (dispatchId: string) => ({
+    read: () =>
+      db.db
+        .prepare(
+          'SELECT process_boot_id FROM worker_terminal_resources WHERE owner_dispatch_id = ?'
+        )
+        .get(dispatchId)?.process_boot_id,
+    set: (stamp: string | null) =>
+      db.db
+        .prepare(
+          'UPDATE worker_terminal_resources SET process_boot_id = ? WHERE owner_dispatch_id = ?'
+        )
+        .run(stamp, dispatchId)
+  })
+
   function saveSession(resourceId: string, sessionId: string): string {
     const transcriptPath = path.join(os.tmpdir(), `${sessionId}.jsonl`)
     recordWorkerResumeSession(db, resourceId, {
@@ -202,6 +218,7 @@ export function createWorkerReleaseFixture() {
     loseWorkerTerminal,
     goneAfterSettle,
     terminalBack,
+    workerBoot,
     saveSession
   }
 }

@@ -1,5 +1,5 @@
 // The pieces a connector row's header is made of, shared by the row in a list and its own page.
-import React, { useEffect, useRef } from 'react'
+import React, { useCallback, useEffect, useLayoutEffect, useRef } from 'react'
 import {
   CircleStop,
   Ellipsis,
@@ -30,6 +30,8 @@ export type BotConnectorFix = {
   disabled?: boolean
   /** Also opens the row, when the fix continues in its panel. */
   opensRow?: boolean
+  /** Shown only on the Connectors list row, while its inline form is open on the page. */
+  listOnly?: boolean
 }
 
 /** `warning`: works, but something the owner fixes outside Orca keeps part of it from working. */
@@ -40,7 +42,7 @@ export type BotConnectorStatus = { label: string; tone: BotConnectorStatusTone; 
 
 export const STATUS_DOT_CLASSES: Record<BotConnectorStatusTone, string> = {
   connected: 'size-1.5 shrink-0 rounded-full bg-status-success',
-  attention: 'size-1.5 shrink-0 rounded-full bg-foreground',
+  attention: 'size-1.5 shrink-0 rounded-full bg-status-warning',
   neutral: 'size-1.5 shrink-0 rounded-full bg-muted-foreground',
   warning: 'size-1.5 shrink-0 rounded-full bg-status-warning'
 }
@@ -63,6 +65,16 @@ export function ConnectorStatus(props: {
 
 /** A row's ⋯ menu: adding access first, then the connector's own page, Remove (or Disconnect) last. */
 export type BotConnectorActions = {
+  /** Extra connector-specific actions placed at the top of the menu. */
+  extra?:
+    | readonly {
+        key: string
+        label: string
+        icon: React.ReactNode
+        onClick: () => void
+        disabled?: boolean
+      }[]
+    | null
   /** Which of the owner's accounts the bot uses, e.g. Google's; opens the row's menu popover. */
   accounts?: { label: string; onClick: () => void } | null
   /** More access on the connected account: GitHub repositories or organizations, or another workspace. */
@@ -115,8 +127,9 @@ export function BotConnectorMenu({
     }
     wasOpen.current = popoverOpen
   }, [popoverOpen])
-  const { accounts, add, addAccount, link, update, stop, remove } = actions
-  if (!accounts && !add && !addAccount && !link && !update && !stop && !remove) {
+  const { accounts, add, addAccount, extra, link, update, stop, remove } = actions
+  const hasExtra = Boolean(extra && extra.length > 0)
+  if (!accounts && !add && !addAccount && !hasExtra && !link && !update && !stop && !remove) {
     return null
   }
   const trigger = (
@@ -150,6 +163,19 @@ export function BotConnectorMenu({
           }
         }}
       >
+        {hasExtra ? (
+          <>
+            {extra!.map((item) => (
+              <DropdownMenuItem key={item.key} disabled={item.disabled} onSelect={item.onClick}>
+                {item.icon}
+                {item.label}
+              </DropdownMenuItem>
+            ))}
+            {accounts || add || addAccount || link || update || stop ? (
+              <DropdownMenuSeparator />
+            ) : null}
+          </>
+        ) : null}
         {accounts ? (
           <DropdownMenuItem
             onSelect={() => {
@@ -191,7 +217,7 @@ export function BotConnectorMenu({
             {stop.label}
           </DropdownMenuItem>
         ) : null}
-        {(accounts || add || addAccount || link || update || stop) && remove ? (
+        {(accounts || add || addAccount || hasExtra || link || update || stop) && remove ? (
           <DropdownMenuSeparator />
         ) : null}
         {remove ? (
@@ -240,6 +266,8 @@ export type BotConnectorRowFrameProps = {
   widePanel?: boolean
   /** In a narrow connectors panel, the body spans the row as `widePanel` does. */
   narrowSpans?: boolean
+  /** On its page, the description shows in full under the header; in the list, one line. */
+  wrapDescription?: boolean
   children: React.ReactNode
 }
 
@@ -261,16 +289,39 @@ export function RowName({ name }: { name: string | BotConnectorTitle }): React.R
 /** The fix when the row needs the owner, else its status, if any. */
 export function RowFixOrStatus({
   props,
-  onOpen
+  onOpen,
+  fallbackFocusRef
 }: {
   props: BotConnectorRowFrameProps
   onOpen: () => void
+  fallbackFocusRef?: React.RefObject<HTMLElement | null>
 }): React.JSX.Element | null {
   const { fix, actions } = props
-  if (fix) {
+  const restoreFocus = useRef(false)
+  const hasFix = Boolean(fix && !fix.listOnly)
+  // Ref cleanup runs before React removes the button from the DOM, so activeElement is still accurate even if Chrome fires blur during removal.
+  const fixButtonRef = useCallback((node: HTMLButtonElement | null) => {
+    if (!node) {
+      return
+    }
+    return () => {
+      restoreFocus.current = document.activeElement === node
+    }
+  }, [])
+  useLayoutEffect(() => {
+    if (!hasFix && restoreFocus.current) {
+      restoreFocus.current = false
+      const active = document.activeElement
+      if (!active || active === document.body) {
+        fallbackFocusRef?.current?.focus({ preventScroll: true })
+      }
+    }
+  }, [hasFix, fallbackFocusRef])
+  if (fix && !fix.listOnly) {
     return (
       <span className="relative shrink-0">
         <Button
+          ref={fixButtonRef}
           variant={actions ? 'outline' : 'link'}
           size="xs"
           disabled={fix.disabled}

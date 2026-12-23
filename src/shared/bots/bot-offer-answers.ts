@@ -117,14 +117,20 @@ export async function answerBotOfferAgain(
   ops: {
     update: (offerAnswer: BotOfferAnswerUpdate) => Promise<unknown>
     send: () => Promise<boolean>
+    /** As for a first answer: after a lost reply the new answer stays, so it isn't told twice. */
+    deliveryUnknown?: (error: unknown) => boolean
   }
 ): Promise<Exclude<BotOfferAnswerOutcome, 'already_answered'>> {
   await ops.update(answer)
   let sent = false
+  let maybeSent = false
   try {
     sent = await ops.send()
+  } catch (error) {
+    maybeSent = ops.deliveryUnknown?.(error) === true
+    throw error
   } finally {
-    if (!sent) {
+    if (!sent && !maybeSent) {
       await ops.update(
         previous
           ? { cardId: answer.cardId, sent: previous }

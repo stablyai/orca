@@ -25,7 +25,7 @@ export type BotToolAuthNeed =
   /** The app answered an MCP request without a sign-in and names no authorization server. */
   | { kind: 'none' }
   | ({ kind: 'oauth' } & BotToolAuthServer)
-  /** It needs a sign-in Orca can't make yet: no dynamic registration. */
+  /** It needs a sign-in Orca can't make yet: no client ID metadata document, no registration. */
   | { kind: 'unsupported' }
   /** No answer to decide on: unreachable, a server error, or not an MCP server. Try again later. */
   | { kind: 'unavailable' }
@@ -34,12 +34,18 @@ export type BotToolDiscoveryOptions = {
   signal?: AbortSignal
   lookup?: AddressLookup
   fetch?: OAuthFetch
+  /** An already-saved tool's server: a 400/403 refusal without OAuth metadata is key-only (`unsupported`), not `unavailable`. */
+  clientRefusalIsUnsupported?: boolean
 }
 
 const PROBE_DEADLINE_MS = 15_000
-const PROTOCOL_VERSION = '2025-06-18'
 /** Busy or failing: says nothing about whether the app wants a sign-in. */
 const transient = (status: number): boolean => status >= 500 || status === 408 || status === 429
+
+async function latestProtocolVersion(): Promise<string> {
+  const { LATEST_PROTOCOL_VERSION } = await import('@modelcontextprotocol/sdk/types.js')
+  return LATEST_PROTOCOL_VERSION
+}
 
 class Unavailable extends Error {}
 
@@ -51,23 +57,25 @@ async function probe(url: string, options: BotToolDiscoveryOptions) {
   const signal = AbortSignal.any(
     [AbortSignal.timeout(PROBE_DEADLINE_MS), options.signal].filter((s): s is AbortSignal => !!s)
   )
+  const protocolVersion = await latestProtocolVersion()
   let response: Response
   try {
     response = await send(url, {
       method: 'POST',
       redirect: 'manual',
+      credentials: 'omit',
       signal,
       headers: {
         'content-type': 'application/json',
         accept: 'application/json, text/event-stream',
-        'mcp-protocol-version': PROTOCOL_VERSION
+        'mcp-protocol-version': protocolVersion
       },
       body: JSON.stringify({
         jsonrpc: '2.0',
         id: 1,
         method: 'initialize',
         params: {
-          protocolVersion: PROTOCOL_VERSION,
+          protocolVersion,
           capabilities: {},
           clientInfo: { name: 'Orca', version: '1' }
         }
@@ -171,21 +179,41 @@ export async function issuerMetadata(
   issuer: string,
   fetchFn: OAuthFetch
 ): Promise<AuthorizationServerMetadata | undefined> {
-  const { discoverAuthorizationServerMetadata } =
-    await import('@modelcontextprotocol/sdk/client/auth.js')
+  const [{ discoverAuthorizationServerMetadata }, protocolVersion] = await Promise.all([
+    import('@modelcontextprotocol/sdk/client/auth.js'),
+    latestProtocolVersion()
+  ])
   const metadata = await discoverAuthorizationServerMetadata(issuer, {
     fetchFn,
-    protocolVersion: PROTOCOL_VERSION
+    protocolVersion
   })
   return metadata?.issuer === issuer ? metadata : undefined
 }
+
+/**
+ * Whether the server takes a client ID metadata document (MCP 2025-11-25) from a public client:
+ * Orca's names no secret, so the token endpoint must accept `none` (RFC 8414's default is a secret).
+ */
+export const takesClientMetadataDocument = (metadata: AuthorizationServerMetadata): boolean =>
+  metadata.client_id_metadata_document_supported === true &&
+  metadata.token_endpoint_auth_methods_supported?.includes('none') === true
+
+/**
+ * Whether Orca signs in with its client ID metadata document: only where the server can't register
+ * Orca. MCP (2025-11-25) prefers the document, but a server that registers Orca today keeps doing so
+ * until the document is known to be served.
+ */
+export const usesClientMetadataDocument = (metadata: AuthorizationServerMetadata): boolean =>
+  !metadata.registration_endpoint && takesClientMetadataDocument(metadata)
 
 /** Sorts an app's address into what it needs. Never registers, and never sends a credential. */
 export async function discoverBotToolAuth(
   url: string,
   options: BotToolDiscoveryOptions = {}
 ): Promise<BotToolAuthNeed> {
-  if (!isSecureOAuthEndpoint(new URL(url))) {
+  const parsed = new URL(url)
+  const secure = isSecureOAuthEndpoint(parsed)
+  if (!secure && (parsed.protocol !== 'http:' || options.clientRefusalIsUnsupported === true)) {
     return { kind: 'unsupported' }
   }
   try {
@@ -194,16 +222,34 @@ export async function discoverBotToolAuth(
       return { kind: 'unavailable' }
     }
     const open = answer.status >= 200 && answer.status < 300 && answer.mcp
-    if (!open && answer.status !== 401) {
+    if (!secure) {
+      return open
+        ? { kind: 'none' }
+        : answer.status === 401 || answer.status === 403
+          ? { kind: 'unsupported' }
+          : { kind: 'unavailable' }
+    }
+    const clientRefusal =
+      options.clientRefusalIsUnsupported === true &&
+      (answer.status === 400 || answer.status === 403)
+    if (!open && answer.status !== 401 && !clientRefusal) {
       // A 404, a refusal or a web page is not an MCP server answering without a sign-in.
       return { kind: 'unavailable' }
     }
     // Some apps list tools to anyone and ask for a sign-in only when one runs: metadata decides.
-    const server = await findAuthServer(url, answer.challenge, options, answer.status === 401)
+    const server = await findAuthServer(
+      url,
+      answer.challenge,
+      options,
+      answer.status === 401 || clientRefusal
+    )
     if (server === 'none') {
       return open ? { kind: 'none' } : { kind: 'unsupported' }
     }
-    if (server === 'unsupported' || !server.metadata.registration_endpoint) {
+    if (
+      server === 'unsupported' ||
+      (!server.metadata.registration_endpoint && !takesClientMetadataDocument(server.metadata))
+    ) {
       return { kind: 'unsupported' }
     }
     return { kind: 'oauth', ...server }
@@ -239,16 +285,18 @@ export async function findAuthServer(
   }
   const [
     { discoverOAuthProtectedResourceMetadata },
-    { checkResourceAllowed, resourceUrlFromServerUrl }
+    { checkResourceAllowed, resourceUrlFromServerUrl },
+    protocolVersion
   ] = await Promise.all([
     import('@modelcontextprotocol/sdk/client/auth.js'),
-    import('@modelcontextprotocol/sdk/shared/auth-utils.js')
+    import('@modelcontextprotocol/sdk/shared/auth-utils.js'),
+    latestProtocolVersion()
   ])
   try {
     resourceMetadata = await discoverOAuthProtectedResourceMetadata(
       url,
       {
-        protocolVersion: PROTOCOL_VERSION,
+        protocolVersion,
         ...(challenge.resourceMetadataUrl
           ? { resourceMetadataUrl: challenge.resourceMetadataUrl }
           : {})

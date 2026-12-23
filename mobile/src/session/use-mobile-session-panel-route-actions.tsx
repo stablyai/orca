@@ -1,6 +1,10 @@
 import { useCallback } from 'react'
 import type { LayoutChangeEvent } from 'react-native'
 import { Bot } from 'lucide-react-native'
+import { ITEM_ONLY_PARAM } from '../navigation/host-stack-navigation'
+import { BRIDGE_OPEN_INTENT_ROUTE_PARAM } from '../mobile-web-shell/bridge/page-lifecycle/bridge-route-update'
+import { noteUserOpen } from '../query/user-open-intent'
+import { gitStatusOpenKey } from '../source-control/changes/mobile-git-status-query'
 import {
   type ActivePanel,
   resolvePanelAction,
@@ -83,6 +87,7 @@ export function useMobileSessionPanelRouteActions(scope: MobileSessionPresentati
               }
               void sendDiffNotesToNewAgent(delivery, async () => {
                 await handleCreateTerminal(option.agent, {
+                  chatOnly: option.chatOnly,
                   initialPrompt: delivery.prompt,
                   onPromptSent: () => void clearDeliveredDiffComments(delivery.comments)
                 })
@@ -95,9 +100,19 @@ export function useMobileSessionPanelRouteActions(scope: MobileSessionPresentati
     setSessionContentRowWidth((prev) => (prev === width ? prev : width))
   }, [])
 
-  const handlePanelTap = (tapped: Exclude<ActivePanel, null>) => {
-    const action = resolvePanelAction({ canDock: canDockPanel, tapped, current: activePanel })
+  // `params` say where a pushed panel opens; a docked one is told by its own state.
+  const handlePanelTap = (tapped: Exclude<ActivePanel, null>, params?: Record<string, string>) => {
+    const action = resolvePanelAction({
+      canDock: canDockPanel && params?.[ITEM_ONLY_PARAM] !== '1',
+      tapped,
+      current: activePanel
+    })
     if (action.kind === 'dock') {
+      const hub = (panel: ActivePanel) => panel === 'sourceControl' || panel === 'pr'
+      // Switching between Source Control and PR keeps the same hub, and its read, mounted.
+      if (hub(action.next) && !hub(activePanel)) {
+        noteUserOpen(gitStatusOpenKey(worktreeId))
+      }
       setActivePanel(action.next)
       return
     }
@@ -109,7 +124,9 @@ export function useMobileSessionPanelRouteActions(scope: MobileSessionPresentati
         worktreeId,
         name: worktreeName || '',
         ...descriptor.params,
-        ...workspaceRouteParams(executionHost)
+        ...params,
+        ...workspaceRouteParams(executionHost),
+        [BRIDGE_OPEN_INTENT_ROUTE_PARAM]: '1'
       }
     })
   }
@@ -142,7 +159,7 @@ export function useMobileSessionPanelRouteActions(scope: MobileSessionPresentati
     }
     showToast(
       quickCommandsSupported === false
-        ? hostUpdate.message
+        ? hostUpdate
         : t(
             'session.tabStrip.checkingCapabilities',
             'Checking desktop capabilities — try again in a moment'

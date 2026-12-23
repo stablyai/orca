@@ -203,10 +203,31 @@
     "count": 1
   },
   {
-    "filePath": "mobile/src/diagnostics/connection-diagnostics-submission.ts",
+    "filePath": "mobile/src/diagnostics/mobile-feedback-post.ts",
+    "kind": "object-property:error",
+    "text": "request failed",
+    "dynamic": false,
+    "count": 1
+  },
+  {
+    "filePath": "mobile/src/diagnostics/mobile-feedback-post.ts",
     "kind": "object-property:error",
     "text": "status",
     "dynamic": true,
+    "count": 1
+  },
+  {
+    "filePath": "mobile/src/diagnostics/js-stall-watch.ts",
+    "kind": "object-property:message",
+    "text": "App stopped responding to taps",
+    "dynamic": false,
+    "count": 1
+  },
+  {
+    "filePath": "mobile/src/diagnostics/js-stall-watch.ts",
+    "kind": "object-property:message",
+    "text": "Last session ended without leaving the foreground",
+    "dynamic": false,
     "count": 1
   },
   {
@@ -782,6 +803,20 @@
     "filePath": "mobile/src/bots/soul-memory/use-bot-home-files.ts",
     "kind": "error-message",
     "text": "files.readDir refused",
+    "dynamic": false,
+    "count": 1
+  },
+  {
+    "filePath": "mobile/src/project-admission/AddProjectFormViews.tsx",
+    "kind": "jsx-attribute:placeholder",
+    "text": "https://github.com/owner/repo",
+    "dynamic": false,
+    "count": 1
+  },
+  {
+    "filePath": "mobile/src/ui/theme/typography.ts",
+    "kind": "object-property:title",
+    "text": "title3",
     "dynamic": false,
     "count": 1
   }

@@ -4,6 +4,7 @@ import {
   samePublishingHosts
 } from '@/runtime/native-chat/agent-senders/agent-sender-index'
 import { sameStructuredAgentSessionOwnerInputs } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
+import { readTabMapChanges } from '../../../record-transitions/keyed-record-change-reads'
 import type { AppState } from '../../../types'
 import {
   selectFolderWorkspaces,
@@ -11,6 +12,33 @@ import {
 } from '../../../workspaces/catalog/workspace-record-fields'
 import type { AgentStatusChange } from '../contracts/agent-status-contract'
 import type { AgentStatusProjectionState } from './agent-status-projection-state'
+import type { AgentStatusProjectionInputs } from './agent-status-projection-inputs'
+
+function hasUnifiedAgentSessionTabChange(
+  previous: AppState['unifiedTabsByWorktree'],
+  current: AppState['unifiedTabsByWorktree']
+): boolean {
+  if (previous === current) {
+    return false
+  }
+  const diff = readTabMapChanges(current, previous)
+  if (diff?.kind !== 'addressed') {
+    return true
+  }
+  for (const worktreeId of diff.workspaceIds) {
+    for (const tab of previous[worktreeId] ?? []) {
+      if (tab.contentType === 'agent-session' && diff.tabIds.has(tab.id)) {
+        return true
+      }
+    }
+    for (const tab of current[worktreeId] ?? []) {
+      if (tab.contentType === 'agent-session' && diff.tabIds.has(tab.id)) {
+        return true
+      }
+    }
+  }
+  return false
+}
 
 /** True when a store write touched no agent-status, tab, orchestration, sender, or dashboard-owner input. */
 export function isAgentStatusProjectionNoop(
@@ -32,7 +60,7 @@ export function isAgentStatusProjectionNoop(
   }
   if (
     state.tabsByWorktree !== previous.tabsByWorktree ||
-    state.unifiedTabsByWorktree !== previous.unifiedTabsByWorktree ||
+    hasUnifiedAgentSessionTabChange(previous.unifiedTabsByWorktree, state.unifiedTabsByWorktree) ||
     state.runtimePaneTitlesByTabId !== previous.runtimePaneTitlesByTabId ||
     state.ptyIdsByTabId !== previous.ptyIdsByTabId ||
     state.terminalLayoutsByTabId !== previous.terminalLayoutsByTabId ||
@@ -65,7 +93,7 @@ const EMPTY_MOVED_SENDERS: readonly string[] = []
 
 export function detectProjectionSenderChanges(
   data: AgentStatusProjectionState,
-  previous: AppState | null,
+  previous: AgentStatusProjectionInputs | null,
   state: AppState,
   changes: readonly AgentStatusChange[]
 ): { senderLocationsChanged: boolean; movedSenders: readonly string[] } {
@@ -75,7 +103,7 @@ export function detectProjectionSenderChanges(
     !previous ||
     (sendersChanged && !samePublishingHosts(previous, state)) ||
     previous.tabsByWorktree !== state.tabsByWorktree ||
-    previous.unifiedTabsByWorktree !== state.unifiedTabsByWorktree ||
+    hasUnifiedAgentSessionTabChange(previous.unifiedTabsByWorktree, state.unifiedTabsByWorktree) ||
     !sameStructuredAgentSessionOwnerInputs(state, previous) ||
     changes.some(
       (change) =>

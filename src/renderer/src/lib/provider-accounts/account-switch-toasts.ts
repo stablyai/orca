@@ -1,5 +1,6 @@
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
+import { joinSentences } from '../../../../shared/text/sentence-joining'
 import { INLINE_ACTION_CLASS_NAMES } from '@/components/ui/sonner'
 import type { ClaudeHostRunningSessionsMove } from '../../../../shared/agent-accounts/managed-account-types'
 import type { AccountSwitchCopy } from './account-switch-copy'
@@ -98,7 +99,7 @@ export function announceAccountRestart(
     return
   }
   toast.success(title, {
-    description: notes.join(' '),
+    description: joinSentences(notes),
     // A server's sessions have no rows here to review.
     ...(review && others > 0 ? reviewAction(review) : {})
   })
@@ -122,4 +123,102 @@ export function warnStrandedAccountSessions(
   review?: () => void
 ): void {
   toast.warning(copy.stranded(count, previous), review ? reviewAction(review) : undefined)
+}
+
+/** Non-blocking toast for sessions left running because they are busy or can't resume. */
+export function announceHeldAccountSessions(args: {
+  copy: AccountSwitchCopy
+  nextAccountLabel: string
+  restartedCount: number
+  heldCount: number
+  busyCount: number
+  freshCount: number
+  otherNotMoved?: number
+  review?: () => void
+  toastId: string
+  onRestartNow: () => void
+}): void {
+  const {
+    copy,
+    nextAccountLabel,
+    restartedCount,
+    heldCount,
+    busyCount,
+    freshCount,
+    otherNotMoved = 0,
+    review,
+    toastId
+  } = args
+  const title =
+    restartedCount > 0
+      ? copy.restarting(restartedCount, nextAccountLabel)
+      : translate('accounts.claude.switchSessions.title', 'Switched to {{account}}', {
+          account: nextAccountLabel
+        })
+  const heldNote =
+    busyCount > 0 && freshCount > 0
+      ? translate(
+          'accounts.claude.switchSessions.heldBusyAndFresh',
+          '{{count}} sessions stayed running ({{busy}} working, {{fresh}} would start a new chat).',
+          { count: heldCount, busy: busyCount, fresh: freshCount }
+        )
+      : busyCount > 0
+        ? busyCount === 1
+          ? translate(
+              'accounts.claude.switchSessions.heldBusyOne',
+              '1 session is working and stayed running.'
+            )
+          : translate(
+              'accounts.claude.switchSessions.heldBusyOther',
+              '{{count}} sessions are working and stayed running.',
+              { count: busyCount }
+            )
+        : freshCount === 1
+          ? translate(
+              'accounts.claude.switchSessions.heldFreshOne',
+              '1 session has no saved chat to resume and stayed running.'
+            )
+          : translate(
+              'accounts.claude.switchSessions.heldFreshOther',
+              '{{count}} sessions have no saved chat to resume and stayed running.',
+              { count: freshCount }
+            )
+  const otherNote =
+    otherNotMoved === 0
+      ? undefined
+      : otherNotMoved === 1
+        ? translate('accounts.claude.switchSessions.notMovedOne', "1 other session wasn't moved.")
+        : translate(
+            'accounts.claude.switchSessions.notMovedOther',
+            "{{count}} other sessions weren't moved.",
+            { count: otherNotMoved }
+          )
+  const description = joinSentences(
+    [heldNote, otherNote].filter((note): note is string => Boolean(note))
+  )
+  const actionLabel =
+    heldCount === 1
+      ? translate('accounts.claude.switchSessions.restartNowOne', 'Restart now')
+      : translate('accounts.claude.switchSessions.restartNowOther', 'Restart {{count}}', {
+          count: heldCount
+        })
+  toast.success(title, {
+    id: toastId,
+    // Keep the action reachable until acted on, dismissed, or replaced by a later switch.
+    duration: Number.POSITIVE_INFINITY,
+    description,
+    classNames: INLINE_ACTION_CLASS_NAMES,
+    action: {
+      label: actionLabel,
+      onClick: args.onRestartNow
+    },
+    ...(review && otherNotMoved > 0
+      ? {
+          cancel: {
+            label: translate('accounts.claude.switchSessions.review', 'Review'),
+            onClick: review
+          }
+        }
+      : {})
+  })
 }

@@ -27,6 +27,7 @@ function message(overrides: Partial<MessageRow> = {}): MessageRow {
     created_at: '2026-11-21T00:00:00.000Z',
     delivered_at: null,
     sender_pane_key: null,
+    whole_offer_operation_id: null,
     ...overrides
   }
 }
@@ -61,8 +62,8 @@ const linkedPeer = (row: MessageRow): MessageFormattingOptions => ({
 })
 
 describe('the mail header', () => {
-  it("names this Orca's own sender by its handle, as before", () => {
-    expect(header(message())).toBe('──── From: TERM_ABC (term_abc) (handoff) ────')
+  it("names this Orca's own terminal sender by its handle, once", () => {
+    expect(header(message())).toBe('──── From: term_abc (handoff) ────')
   })
 
   it("names a paired computer's bot, or an agent there, never its raw address", () => {
@@ -103,7 +104,7 @@ describe('the mail header', () => {
         peerMail: { getPeerMailMessage: () => undefined, getBotRequest: () => undefined }
       })
     ).toBe('──── From: BUILD ON CALL (Build on Call) (status) ────')
-    expect(header(row, linkedPeer(row))).toBe('──── From: an agent on Call (status) ────')
+    expect(header(row, linkedPeer(row))).toBe('──── From: Build on Call (status) ────')
   })
 
   it("names a paired bot request as its own record does, over the sender's own snapshot", () => {

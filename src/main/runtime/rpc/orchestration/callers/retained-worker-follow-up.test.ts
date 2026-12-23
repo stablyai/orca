@@ -31,7 +31,8 @@ const hostRef = vi.hoisted((): { current: object | null } => ({ current: null })
 vi.mock(
   '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry',
   () => ({
-    getStructuredAgentSessionHost: () => hostRef.current
+    getStructuredAgentSessionHost: () => hostRef.current,
+    onStructuredAgentSessionHostChanged: () => () => {}
   })
 )
 
@@ -708,7 +709,8 @@ describe('follow-up custody for retained worker chats', () => {
       const directory = mkdtempSync(join(tmpdir(), 'orca-legacy-worker-'))
       try {
         const path = join(directory, 'orchestration.db')
-        await h.db.db.backup(path)
+        // Copy before the runtime's background backfill can write to this connection.
+        h.db.db.prepare('VACUUM INTO ?').run(path)
         const db = new OrchestrationDb(path)
         try {
           expect(db.getWorkerDispatch(dispatch.id)).toMatchObject({

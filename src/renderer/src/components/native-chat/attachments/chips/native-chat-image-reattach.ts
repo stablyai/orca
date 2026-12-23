@@ -1,6 +1,7 @@
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import type { NativeChatComposerImageAttachment } from './native-chat-image-attachment'
+import { isAgentConvertibleImagePath } from '../../../../../../shared/native-chat/input/composer/agent-inline-image-types'
 
 /** Missing images hold Send; offer removal because pasted images cannot always be reattached. */
 export function nativeChatAttachImagesAgainReason(
@@ -33,10 +34,21 @@ export function nativeChatImagesHoldSend(
 
 export function nativeChatImageSendBlock(
   attachments: readonly NativeChatComposerImageAttachment[],
-  t?: Translate
+  t: Translate = translate
 ): { holdsSend: boolean; reason: string | null } {
+  const converting = attachments.find(
+    ({ pending, pendingName }) => pending && pendingName && isAgentConvertibleImagePath(pendingName)
+  )?.pendingName
   return {
     holdsSend: nativeChatImagesHoldSend(attachments),
-    reason: nativeChatAttachImagesAgainReason(attachments, t)
+    reason:
+      nativeChatAttachImagesAgainReason(attachments, t) ??
+      (converting
+        ? t(
+            'components.native-chat.composer.conversionHoldsSend',
+            'Send waits while {{name}} converts to JPEG.',
+            { name: converting }
+          )
+        : null)
   }
 }

@@ -20,12 +20,7 @@ export type JournalResolvedItem = {
 import type { JournalTimelineView } from './journal-timeline-view'
 import { requiresTerminalSettlement } from '../item-lifecycle/journal-terminal-settlement'
 import { relightsProviderTimelineBackgroundTask } from '../../agent-session-timeline/provider-timeline-background-tasks'
-import {
-  resolveProviderTimelineRequestOpen,
-  resolveProviderTimelineTurnOpen,
-  resolveProviderTimelineTurnOpener,
-  type ProviderTimelineRequest
-} from '../../agent-session-timeline/provider-timeline-writer-resolution'
+import * as timeline from '../../agent-session-timeline/provider-timeline-writer-resolution'
 import {
   resolveAgentJournalTurnRowWrite,
   type AgentJournalTurnRowTarget,
@@ -59,10 +54,20 @@ type TimelineItemResolution =
       keepsSavedCall?: true
     }
   | { kind: 'literal'; identity: AgentJournalItemIdentity; body: AgentJournalItemBody }
+  /** Written only over its own row still there: a late addition that a rewind since may have cut. */
+  | { kind: 'literal-if-present'; identity: AgentJournalItemIdentity; body: AgentJournalItemBody }
+  /** Written only where row `absentItemId` doesn't show: a repeat of what that row reports. */
+  | {
+      kind: 'literal-if-absent'
+      identity: AgentJournalItemIdentity
+      body: AgentJournalItemBody
+      absentItemId: string
+    }
+  | timeline.UrlApprovalSubjectResolution
   | { kind: 'acp-loss-warning'; identity: AgentJournalItemIdentity; body: AgentJournalItemBody }
   | {
       kind: 'request-open'
-      request: ProviderTimelineRequest
+      request: timeline.ProviderTimelineRequest
       body: AgentJournalItemBody
       turnItemId: string | null
       outlivesTurn?: true
@@ -92,11 +97,13 @@ type TimelineItemResolution =
       failureItemId: string
       write: AgentJournalTurnRowWrite
     }
-  /** A person's Stop at the write position picks one of a provider result's two readings. */
+  /** A person's Stop at the write position picks one of a provider result's two readings.
+   *  `failure`: the row reports the turn's failure, which a Stop decides only within its window. */
   | {
       kind: 'stop-decided'
       turnId: string
       endedAt: number
+      failure?: true
       ran: JournalTimelineItemResolution | null
       stopped: JournalTimelineItemResolution | null
     }
@@ -110,6 +117,7 @@ export type JournalTimelineItemResult = (
   | { kind: 'resolved'; item: JournalResolvedItem }
   | { kind: 'dropped'; reason: 'turn-settled'; turnItemId: string }
   | { kind: 'dropped'; reason: 'item-settled' }
+  | { kind: 'dropped'; reason: 'request-pending' }
   | { kind: 'dropped' }
 ) & { stopped?: true }
 
@@ -149,6 +157,14 @@ function resolveTimelineItem(
   switch (resolution.kind) {
     case 'literal':
       return resolved({ identity: resolution.identity, body: resolution.body })
+    case 'literal-if-present':
+      return resolved(view.item(agentJournalItemKey(resolution.identity)) ? resolution : null)
+    case 'literal-if-absent':
+      return view.item(resolution.absentItemId)
+        ? nothing
+        : resolved({ identity: resolution.identity, body: resolution.body })
+    case 'approval-subject':
+      return resolved(timeline.resolveUrlApprovalSubject(view, resolution))
     case 'acp-loss-warning': {
       const identity = parseAgentJournalItemKey(agentJournalItemKey(resolution.identity))
       const key =
@@ -165,18 +181,15 @@ function resolveTimelineItem(
           )
     }
     case 'request-open':
-      return resolveProviderTimelineRequestOpen(view, {
+      return timeline.resolveProviderTimelineRequestOpen(view, {
         ...resolution,
         turnItemId: placement.kind === 'turn' ? placement.turnItemId : null
       })
     case 'turn-open':
-      return resolveProviderTimelineTurnOpen(view, {
-        identity: resolution.identity,
-        body: resolution.body
-      })
+      return timeline.resolveProviderTimelineTurnOpen(view, resolution)
     case 'turn-opener':
       return resolved(
-        resolveProviderTimelineTurnOpener(view, resolution.identity, resolution.message)
+        timeline.resolveProviderTimelineTurnOpener(view, resolution.identity, resolution.message)
       )
     case 'turn-row':
       return resolved(
@@ -229,7 +242,9 @@ function resolveTimelineItem(
         )
       )
     case 'stop-decided': {
-      const stopped = view.stopDecidesTurn(resolution.turnId, resolution.endedAt)
+      const stopped = resolution.failure
+        ? view.stopDecidesFailure(resolution.turnId, resolution.endedAt)
+        : view.stopDecidesTurn(resolution.turnId, resolution.endedAt)
       const chosen = stopped ? resolution.stopped : resolution.ran
       const result = chosen
         ? resolveJournalTimelineItem(view, chosen, placement, reservedBytes)
@@ -254,12 +269,14 @@ function withSavedCall<T extends { body: AgentJournalItemBody; keepsSavedCall?: 
   // Its name is a fallback, but a given input stands.
   const input = body.input ?? saved.input
   const images = body.outputImagePaths ?? saved.outputImagePaths
+  const mcpApp = body.mcpApp ?? saved.mcpApp
   const merged = {
     ...body,
     name: saved.name,
     input,
     ...(output ? { output } : {}),
-    ...(images ? { outputImagePaths: images } : {})
+    ...(images ? { outputImagePaths: images } : {}),
+    ...(mcpApp ? { mcpApp } : {})
   }
   return { ...resolution, body: merged }
 }

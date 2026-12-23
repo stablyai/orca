@@ -71,21 +71,80 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-22.04, windows-latest]
+        # Use windows-2022 to hit the ci-cache-warmup seeded Windows native caches.
+        os: [ubuntu-22.04, windows-2022]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 180
+    env:
+      ORCA_BACKGROUND_LAUNCH: '1'
+      ORCA_INSTALL_PATHS: |
+        /*
+        !/*/
+        /.github/actions/
+        /config/
+        /mobile/pnpm-lock.yaml
+        /native/
+        /resources/build/icon.ico
+        /src/packages/
+        /src/shared/archives/
+        /src/shared/filesystem/
+        /src/shared/node-runtime/
+        /src/shared/remote-runtime/orcad-distribution/
     steps:
-      - uses: actions/checkout@v6
+      - name: Parallelize Windows checkout
+        if: runner.os == 'Windows'
+        shell: bash
+        run: git config --global checkout.workers 0
+      - name: Checkout
+        uses: actions/checkout@v6
         with:
+          sparse-checkout-cone-mode: false
+          sparse-checkout: ${{ github.event_name == 'pull_request' && !github.event.repository.private && env.ORCA_INSTALL_PATHS || '' }}
           persist-credentials: false
-      - if: runner.os == 'Linux'
+
+      - name: Complete checkout during dependency setup
+        id: full-source
+        if: github.event_name == 'pull_request' && !github.event.repository.private
+        background: true
+        shell: bash
+        run: bash .github/actions/install-node-dependencies/complete-checkout.sh
+
+      - name: Install Linux computer-use deps
+        id: linux-apt
+        if: runner.os == 'Linux'
+        background: true
         run: sudo apt-get update && sudo apt-get install -y python3 python3-gi gir1.2-atspi-2.0 at-spi2-core
       - uses: ./.github/actions/install-node-dependencies
         with:
           native-runtime: node
-      - run: pnpm verify:computer-native
-      - run: pnpm build:cli
-      - run: pnpm run build:electron-vite:parallel
+      - wait: [full-source, linux-apt]
+      - name: Verify native computer helpers
+        id: computer-native
+        background: true
+        run: node config/scripts/runtime-verification/desktop-transport/verify-computer-native.mjs
+      - name: Build renderer
+        id: renderer
+        background: true
+        env:
+          ORCA_ELECTRON_VITE_TARGET: renderer
+        run: &build_target node config/scripts/desktop-build/execution/run-electron-vite-build.mjs --config config/electron-vite-target.config.cts --ignoreConfigWarning
+      # CLI emission writes main entries. Finish it before building the main process.
+      - name: Build CLI
+        shell: bash
+        run: |
+          node config/scripts/cli-build/build-cli.mjs
+          pnpm run prepare:cli-output
+      - name: Build preload
+        id: preload
+        background: true
+        env:
+          ORCA_ELECTRON_VITE_TARGET: preload
+        run: *build_target
+      - name: Build main process and daemon
+        env:
+          ORCA_ELECTRON_VITE_TARGET: main
+        run: *build_target
+      - wait: computer-native
       # Boot built daemon-entry under plain Node on Ubuntu/Windows, catching leaked electron requires like v1.4.129-rc.1.
       - name: Daemon boot smoke
         run: node config/scripts/runtime-verification/daemon-lifecycle/daemon-boot-smoke.mjs
@@ -96,6 +155,8 @@ jobs:
       - name: Windows daemon workspace-close repro
         if: runner.os == 'Windows'
         run: node config/scripts/diagnostics/runtime-lifecycle/windows-daemon-workspace-close-repro.mjs
+      - wait: [renderer, preload]
+
   linux:
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-22.04
@@ -107,10 +168,14 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - run: sudo apt-get update && sudo apt-get install -y build-essential python3 python3-gi gir1.2-atspi-2.0 gedit at-spi2-core xvfb xclip xdotool
+      - name: Install Linux computer-use deps
+        id: linux-e2e-apt
+        background: true
+        run: sudo apt-get update && sudo apt-get install -y build-essential python3 python3-gi gir1.2-atspi-2.0 gedit at-spi2-core xvfb xclip xdotool
       - uses: ./.github/actions/install-node-dependencies
         with:
           native-runtime: electron
+      - wait: linux-e2e-apt
       - run: pnpm verify:computer-native
       - run: pnpm build:cli
       - run: pnpm run build:electron-vite:parallel
@@ -118,11 +183,15 @@ jobs:
 
   windows:
     if: github.event_name != 'pull_request'
-    runs-on: windows-latest
+    # The 2022 desktop shows only 3% of the test cover over Notepad. Keep native smoke on 2022.
+    runs-on: windows-2025
     timeout-minutes: 180
     env:
       ORCA_COMPUTER_E2E: '1'
     steps:
+      - name: Parallelize Windows checkout
+        shell: bash
+        run: git config --global checkout.workers 0
       - uses: actions/checkout@v6
         with:
           persist-credentials: false

@@ -1,4 +1,5 @@
 import { LEGACY_CONTRACT_VERSION } from '../contract-constants'
+import { resetRunMailboxAudienceCache } from '../messages/run-mailbox-audience-cache'
 import type { OrchestrationDb } from '../orchestration-db'
 
 export function promoteLegacyCoordinatorMailForTakeover(
@@ -9,7 +10,7 @@ export function promoteLegacyCoordinatorMailForTakeover(
   if (!retainedCoordinatorHandle) {
     return
   }
-  this.db
+  const result = this.db
     .prepare(
       `UPDATE messages
        SET to_handle = ?, delivery_contract = 'current_delivery',
@@ -46,6 +47,9 @@ export function promoteLegacyCoordinatorMailForTakeover(
          )`
     )
     .run(`run:${runId}`, runId, retainedCoordinatorHandle, retainedCoordinatorHandle)
+  if (result.changes > 0) {
+    resetRunMailboxAudienceCache(this, `run:${runId}`)
+  }
 }
 
 /** Whether `handle` addresses a legacy Dispatch of `runId`, by its assignee or as `dispatch:<id>`.

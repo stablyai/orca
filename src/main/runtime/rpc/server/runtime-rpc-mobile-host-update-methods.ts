@@ -12,3 +12,10 @@ export const MOBILE_HOST_UPDATE_RPC_METHODS = [
   'updater.install',
   'updater.restartImpact'
 ] as const
+
+/** The desktop's own SSH-managed servers, which only it can update; spread into the paired-desktop
+ *  routes so a call naming the server is still answered by the desktop. Gated on managedServer.mobile.v1. */
+export const MOBILE_MANAGED_SERVER_RPC_METHODS = [
+  'managedServer.status',
+  'managedServer.update'
+] as const

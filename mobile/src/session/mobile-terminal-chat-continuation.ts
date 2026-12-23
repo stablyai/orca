@@ -1,5 +1,6 @@
 import { translate } from '../i18n/mobile-i18n'
 import { triggerError } from '../platform/haptics/haptics'
+import { hasUnsettledOrchestrationDispatch } from '../../../src/shared/agent-status/contracts/agent-status-types'
 import { TUI_AGENT_DISPLAY_NAMES } from '../../../src/shared/agent-launch/catalog/tui-agent-display-names'
 import { CLI_CONVERSATION_ADOPTING_AGENTS } from '../../../src/shared/agent-session/view/structured-agent-cli-conversation-adoption'
 import { cliChatResumeCloseFromProbe } from '../../../src/shared/agent-session/view/cli-chat-resume-close-verdict'
@@ -50,7 +51,9 @@ const EXIT_WAIT_MS = 10_000
  *  desktop's, then one chat create that takes the conversation over. Resolves once settled. */
 export async function continueMobileTerminalInChat(
   scope: ContinuationScope,
-  source: MobileTerminalChatContinuation
+  source: MobileTerminalChatContinuation,
+  /** The computer's shared update line, so a refusal only an update fixes names it. */
+  hostUpdate?: string
 ): Promise<void> {
   const agentName = TUI_AGENT_DISPLAY_NAMES[source.agent]
   const report = (message: string): void => {
@@ -120,7 +123,8 @@ export async function continueMobileTerminalInChat(
         recheck.close !== 'close' ||
         live?.type !== 'terminal' ||
         live.terminal !== source.terminal ||
-        live.agentStatus?.providerSession?.id !== source.providerSessionId
+        live.agentStatus?.providerSession?.id !== source.providerSessionId ||
+        hasUnsettledOrchestrationDispatch(live.agentStatus?.orchestration)
       ) {
         report(copy.terminalChanged())
         return
@@ -188,7 +192,10 @@ export async function continueMobileTerminalInChat(
     } else {
       // Agent History holds the conversation only when the terminal had saved one.
       report(
-        copy.failed(refusalWords(result.refusal, result.message || undefined), closed && !fresh)
+        copy.failed(
+          refusalWords(result.refusal, result.message || undefined, hostUpdate),
+          closed && !fresh
+        )
       )
     }
   } catch {
@@ -238,9 +245,16 @@ async function admittedChatAgent(
 
 function refusalWords(
   refusal: AgentSessionRefusalReference | undefined,
-  fallback = copy.tryAgain()
+  fallback = copy.tryAgain(),
+  hostUpdate?: string
 ): string {
-  return refusal ? mobileAgentSessionRefusalText(refusal, translate) : fallback
+  if (
+    refusal?.code === 'agent_session_operation_invalid' &&
+    refusal.details?.reason === 'workerTaskOpen'
+  ) {
+    return copy.workerTaskOpen()
+  }
+  return refusal ? mobileAgentSessionRefusalText(refusal, translate, hostUpdate) : fallback
 }
 
 const copy = {
@@ -290,5 +304,10 @@ const copy = {
     translate(
       'session.terminalChatContinuation.unconfirmed',
       "Orca couldn't confirm the chat opened. Check your tabs before trying again."
+    ),
+  workerTaskOpen: () =>
+    translate(
+      'session.terminalChatContinuation.workerTaskOpen',
+      'This terminal still has an open worker task. Try again after that task ends.'
     )
 }

@@ -47,3 +47,20 @@ export function readAgentUpdate(value: unknown): value is string {
     typeof value === 'string' && value.length <= AGENT_UPDATE_MAX_LENGTH && isValidAppVersion(value)
   )
 }
+
+export type AgentSessionAgentSwitchFailureCause = 'unavailable' | 'noAccount' | 'approvals'
+
+export type AgentSessionAgentSwitchFailure = {
+  toAgent: string
+  cause: AgentSessionAgentSwitchFailureCause
+}
+
+export function readAgentSwitchFailure(value: unknown): AgentSessionAgentSwitchFailure | undefined {
+  if (!isRecord(value) || typeof value.toAgent !== 'string' || !value.toAgent.trim()) {
+    return undefined
+  }
+  if (value.cause !== 'unavailable' && value.cause !== 'noAccount' && value.cause !== 'approvals') {
+    return undefined
+  }
+  return { toAgent: value.toAgent.trim(), cause: value.cause }
+}

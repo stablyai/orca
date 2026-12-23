@@ -105,3 +105,16 @@ it('offers a switch for an Orca-home chat only while its saved method uses agyâ€
   expect(await method({ method: 'agent-platform' })).toBe(false)
   expect(await method({ method: 'not-a-method' })).toBe(false)
 })
+
+it('does not offer a Google account switch for a host-home chat using an API key or Agent Platform', async () => {
+  const hostHome = chat()
+  const method = async (savedChatAuth: unknown) =>
+    antigravityChatCanSwitchAccount(hostHome, sources(twoAccounts, savedChatAuth).sources)
+
+  expect(await method({ method: 'oauth-personal' })).toBe(true)
+  expect(
+    await method({ method: 'oauth-business', gcpProject: 'p', gcpLocation: 'us-central1' })
+  ).toBe(true)
+  expect(await method({ method: 'gemini-api-key' })).toBe(false)
+  expect(await method({ method: 'agent-platform' })).toBe(false)
+})

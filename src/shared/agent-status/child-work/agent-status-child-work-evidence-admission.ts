@@ -11,7 +11,10 @@ import type {
   AgentChildWorkOutcomeBasis,
   AgentChildWorkRecord
 } from './agent-status-child-work'
-import type { AgentChildWorkLiveObservation } from './agent-status-child-work-evidence'
+import type {
+  AgentChildWorkLiveObservation,
+  AgentChildWorkResultModelEvidence
+} from './agent-status-child-work-evidence'
 import {
   agentChildWorkHandleAliases,
   currentAgentChildWorkAliases,
@@ -37,6 +40,17 @@ export type AgentChildWorkReconcileOutcome = {
 export type AgentChildWorkEvidenceContext = AgentChildWorkEvidenceScope & {
   admission: AgentChildWorkAdmission
   outcome: AgentChildWorkReconcileOutcome
+}
+
+/** A trusted host's view of one live edge's admission, in the same synchronous stack. */
+export type AgentChildWorkLiveAdmissionObserver = {
+  /** Runs right after the handle resolves and before every exit, refusals included. */
+  resolved: (
+    child: AgentChildWorkLiveObservation,
+    resolution: { ambiguous: boolean; existing: boolean; highestGeneration: number | null }
+  ) => void
+  /** The edge's admission committed; `created` only for the record this edge brought into being. */
+  admitted: (child: AgentChildWorkLiveObservation, childWorkId: string, created: boolean) => void
 }
 
 function counted(
@@ -119,10 +133,23 @@ export function applyAgentChildWorkLive(
   ctx: AgentChildWorkEvidenceContext,
   child: AgentChildWorkLiveObservation,
   observedAt: number,
-  restart: boolean
+  restart: boolean,
+  observer?: AgentChildWorkLiveAdmissionObserver
 ): void {
   const { handle } = child
   const resolution = resolveAgentChildWorkHandle(ctx, [handle.idKind], handle.id)
+  if (resolution) {
+    observer?.resolved(child, {
+      ambiguous: resolution.ambiguous,
+      existing: resolution.child !== null,
+      highestGeneration: resolution.highestGeneration
+    })
+  }
+  const admitted = (result: AgentChildWorkAdmissionResult, created: boolean): void => {
+    if (result.accepted) {
+      observer?.admitted(child, result.childWorkId, created && result.created)
+    }
+  }
   if (!resolution || resolution.ambiguous) {
     ctx.outcome.rejected.push({ handleId: handle.id, reason: resolution ? 'ambiguous' : 'invalid' })
     return
@@ -145,6 +172,7 @@ export function applyAgentChildWorkLive(
       lifetime: retired === null ? 'current' : 'proven-new'
     })
     counted(ctx, handle.id, result, 'admitted')
+    admitted(result, true)
     return
   }
   const run = agentChildWorkRunVerdict(ctx, existing, handle.runId)
@@ -166,6 +194,7 @@ export function applyAgentChildWorkLive(
       aliases
     })
     counted(ctx, handle.id, result, 'admitted')
+    admitted(result, false)
     return
   }
   if (existing.membership === 'settled') {
@@ -182,6 +211,30 @@ export function applyAgentChildWorkLive(
         })
       : ctx.admission.announce({ ...fields, fence: existing.invocation, lifetime: 'current' })
   counted(ctx, handle.id, result, 'admitted')
+  admitted(result, false)
+}
+
+export function applyResultModel(
+  ctx: AgentChildWorkEvidenceContext,
+  edge: AgentChildWorkResultModelEvidence
+): void {
+  const record = resolveAgentChildWorkHandle(ctx, ['task_id'], edge.taskId)?.child
+  if (record?.kind !== 'agent' || record.model !== undefined) {
+    return
+  }
+  const current = currentAgentChildWorkAliases(ctx, record)
+  if (current.runId !== edge.toolUseId || current.stableId !== edge.taskId) {
+    return
+  }
+  // A result describes the original spawn, not new activity or another ending.
+  const result = ctx.admission.announce({
+    ...record,
+    model: edge.model,
+    aliases: current.aliases,
+    fence: record.invocation,
+    lifetime: 'current'
+  })
+  counted(ctx, edge.taskId, result, 'admitted')
 }
 
 export function settleAgentChildWork(
@@ -190,6 +243,7 @@ export function settleAgentChildWork(
   outcome: AgentChildWorkOutcome,
   observedAt: number,
   reported: {
+    effort?: string
     lastMessage?: string
     totalTokens?: number
     basis?: AgentChildWorkOutcomeBasis
@@ -201,6 +255,7 @@ export function settleAgentChildWork(
     ctx.outcome.rejected.push({ handleId, reason: 'unbound-child' })
     return
   }
+  const alreadyFailed = existing.membership === 'settled' && existing.outcome === 'failed'
   // Admission keeps what the record already knows; the ending adds only what it reported.
   const result = ctx.admission.announce({
     kind: existing.kind,
@@ -208,6 +263,7 @@ export function settleAgentChildWork(
     membership: 'settled',
     outcome,
     ...(reported.basis !== undefined ? { outcomeBasis: reported.basis } : {}),
+    ...(reported.effort !== undefined ? { effort: reported.effort } : {}),
     ...(reported.totalTokens !== undefined ? { totalTokens: reported.totalTokens } : {}),
     ...(reported.lastMessage !== undefined ? { lastMessage: reported.lastMessage } : {}),
     observedAt: Math.max(observedAt, existing.observedAt),
@@ -220,7 +276,7 @@ export function settleAgentChildWork(
     lifetime: 'current'
   })
   counted(ctx, handleId, result, 'settled')
-  if (result.accepted && outcome === 'failed') {
+  if (result.accepted && outcome === 'failed' && !alreadyFailed) {
     const child = ctx.store.getChild(result.childWorkId)
     // A foreground command's failure is its transcript tool row's to show, never a kept failure.
     if (

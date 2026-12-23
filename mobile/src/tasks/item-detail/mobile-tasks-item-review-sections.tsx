@@ -1,4 +1,5 @@
 import type { ConnectionPresentationModel } from '../screen-state/use-mobile-tasks-connection-presentation'
+import { TasksErrorText } from './mobile-tasks-error-text'
 import {
   SHOW_MOBILE_DETAIL_METADATA_EDITORS,
   SHOW_MOBILE_DETAIL_REVIEW_PANELS
@@ -28,10 +29,21 @@ export function renderMobileTasksItemBodyEditor(model: ConnectionPresentationMod
     updateGitHubIssueMetadata,
     updateGitHubPullRequestMetadata,
     updateGitLabIssueMetadata,
+    styles,
     t
   } = model
   if (!actionItem || !detailPayload) {
     return null
+  }
+  if (detailPayload.provider === 'github' && detailPayload.bodyUnavailable) {
+    return (
+      <Text style={styles.detailMuted}>
+        {t(
+          'pullRequest.commentsSection.descriptionLoadFailed',
+          'Could not load description. Tap refresh to try again.'
+        )}
+      </Text>
+    )
   }
   return SHOW_MOBILE_DETAIL_METADATA_EDITORS &&
     ((actionItem.provider === 'github' &&
@@ -72,12 +84,14 @@ export function renderMobileTasksItemBodyEditor(model: ConnectionPresentationMod
       />
       <MobileMarkdown
         content={itemBodyDraft}
+        autoLoadRemoteImages
         fallback={t('tasks.itemReviewSections.noDescription', 'No description.')}
       />
     </>
   ) : (
     <MobileMarkdown
       content={detailPayloadBody(detailPayload)}
+      autoLoadRemoteImages
       fallback={t('tasks.itemReviewSections.noDescription', 'No description.')}
     />
   )
@@ -109,17 +123,17 @@ export function renderMobileTasksItemReviewPanel(model: ConnectionPresentationMo
       <SectionHeader
         title={t('tasks.itemReviewSections.reviewersTitle', 'Reviewers')}
         trailing={
-          detailPayload.provider === 'github' ? getGitHubReviewSummary(detailPayload) : undefined
+          detailPayload.provider === 'github' ? getGitHubReviewSummary(detailPayload, t) : undefined
         }
       />
       <View style={styles.itemSectionBody}>
         {detailPayload.provider === 'github' ? (
-          getGitHubReviewerRows(detailPayload).length === 0 ? (
+          getGitHubReviewerRows(detailPayload, t).length === 0 ? (
             <Text style={styles.detailMuted}>
               {t('tasks.itemReviewSections.noReviewersRequested', 'No reviewers requested.')}
             </Text>
           ) : (
-            getGitHubReviewerRows(detailPayload).map((reviewer) => (
+            getGitHubReviewerRows(detailPayload, t).map((reviewer) => (
               <View key={reviewer.login} style={styles.reviewerRow}>
                 <View style={styles.reviewerAvatar}>
                   <Text style={styles.reviewerAvatarText}>
@@ -149,7 +163,11 @@ export function renderMobileTasksItemReviewPanel(model: ConnectionPresentationMo
             </Text>
           </View>
         ) : itemAssignableUsersError ? (
-          <Text style={styles.detailError}>{itemAssignableUsersError}</Text>
+          <TasksErrorText
+            model={model}
+            style={styles.detailError}
+            message={itemAssignableUsersError}
+          />
         ) : itemReviewerCandidates.length === 0 ? (
           <Text style={styles.detailMuted}>
             {t('tasks.itemReviewSections.noReviewerSuggestions', 'No reviewer suggestions found.')}

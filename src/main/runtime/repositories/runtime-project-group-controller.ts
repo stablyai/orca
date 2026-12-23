@@ -1,3 +1,5 @@
+import { THREAD_HOME_REQUEST } from '../../../shared/folder-workspaces/thread-home'
+import { ensureThreadHome, isThreadHomeAllocation } from './thread-home'
 import type {
   RuntimeProjectGroupDependencies,
   FolderWorkspaceUpdates
@@ -28,6 +30,7 @@ import {
 } from '../../project-groups/folder-workspace-path-status'
 import { FolderWorkspaceCreateRefusedError } from '../../project-groups/folder-workspace-create-refusal'
 import {
+  runtimeVisibleFolderWorkspace,
   runtimeVisibleFolderWorkspaces,
   runtimeVisibleProjectGroups
 } from '../workspaces/catalog/runtime-visible-catalog'
@@ -63,6 +66,10 @@ export class RuntimeProjectGroupController {
 
   listVisibleFolderWorkspaces(): FolderWorkspace[] {
     return runtimeVisibleFolderWorkspaces(this.deps.getStore())
+  }
+
+  getVisibleFolderWorkspace(folderWorkspaceId: string): FolderWorkspace | null {
+    return runtimeVisibleFolderWorkspace(this.deps.getStore(), folderWorkspaceId)
   }
 
   async checkGroupHooks(groupId: string, options: { background?: boolean } = {}) {
@@ -169,6 +176,20 @@ export class RuntimeProjectGroupController {
     const store = this.deps.getStore()
     if (!store?.createFolderWorkspace) {
       throw new FolderWorkspaceCreateRefusedError('runtime_unavailable')
+    }
+    if (input.projectGroupId === THREAD_HOME_REQUEST) {
+      if (!isThreadHomeAllocation(input)) {
+        throw new FolderWorkspaceCreateRefusedError('invalid_thread_home_request')
+      }
+      return ensureThreadHome(store, (projectGroupId) =>
+        this.createFolderWorkspace({
+          projectGroupId,
+          name: 'Home',
+          agentLaunchMode: 'structured',
+          setupDecision: 'skip',
+          creatorProvenance: input.creatorProvenance
+        })
+      )
     }
     const createFolder = store.createFolderWorkspace.bind(store)
     const projectGroups = store.getProjectGroups?.() ?? []

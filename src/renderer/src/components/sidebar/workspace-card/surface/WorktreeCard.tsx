@@ -27,17 +27,20 @@ const WorktreeCard = React.memo(function WorktreeCard({
   nativeDragEnabled = true,
   hideRepoBadge,
   hostContextLabel,
+  pinnedFolderGroupName,
   showProjectName,
+  showProjectNameBadge,
   compactLine = false,
   lineOwnerHostId,
   lineNote,
+  lineTask,
   inPinnedSection = false,
   activationRowKey,
   renameRowKey,
   contentIndent = 0,
   flushSurface = false,
   lineageChildCount = 0,
-  lineageChildWorktreeIds,
+  lineageChildRefs,
   lineageCollapsed = false,
   lineageDescendantIdentities,
   lineageChildren,
@@ -45,7 +48,9 @@ const WorktreeCard = React.memo(function WorktreeCard({
   onLineageToggle,
   isLineageDropTarget = false,
   affiliateListMode = false,
-  statusPrDisplay = null
+  statusPrDisplay = null,
+  windowMarkerLabel = null,
+  windowMarkerOwnerKey = null
 }: WorktreeCardProps): React.JSX.Element {
   const card = useWorktreeCardController({
     worktree,
@@ -68,17 +73,20 @@ const WorktreeCard = React.memo(function WorktreeCard({
     nativeDragEnabled,
     hideRepoBadge,
     hostContextLabel,
+    pinnedFolderGroupName,
     showProjectName,
+    showProjectNameBadge,
     compactLine,
     lineOwnerHostId,
     lineNote,
+    lineTask,
     inPinnedSection,
     activationRowKey,
     renameRowKey,
     contentIndent,
     flushSurface,
     lineageChildCount,
-    lineageChildWorktreeIds,
+    lineageChildRefs,
     lineageCollapsed,
     lineageDescendantIdentities,
     lineageChildren,
@@ -86,7 +94,9 @@ const WorktreeCard = React.memo(function WorktreeCard({
     onLineageToggle,
     isLineageDropTarget,
     affiliateListMode,
-    statusPrDisplay
+    statusPrDisplay,
+    windowMarkerLabel,
+    windowMarkerOwnerKey
   })
 
   return <WorktreeCardSurface card={card} />

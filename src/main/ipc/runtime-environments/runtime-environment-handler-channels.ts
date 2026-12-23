@@ -5,22 +5,27 @@ export const RUNTIME_ENVIRONMENT_HANDLER_CHANNELS = [
   'runtimeEnvironments:verifyAndAddFromPairingCode',
   'runtimeEnvironments:repairFromPairingCode',
   'runtimeEnvironments:resolve',
+  'runtimeEnvironments:bindTeammateView',
   'runtimeEnvironments:remove',
   'runtimeEnvironments:disconnect',
   'runtimeEnvironments:connect',
   'runtimeEnvironments:prepareBrowserClientHostPlacement',
+  'runtimeEnvironments:browserClientHostViewer',
   'runtimeEnvironments:listPortForwards',
   'runtimeEnvironments:addPortForward',
   'runtimeEnvironments:updatePortForward',
   'runtimeEnvironments:removePortForward',
   'runtimeEnvironments:ensurePortForward',
+  'runtimeEnvironments:wslHostSharesLoopback',
   'runtimeEnvironments:endPortForwardSession',
   'runtimeEnvironments:takeRestoredPortForwardMoves',
   'runtimeEnvironments:getStatus',
   'runtimeEnvironments:getStatusSnapshots',
+  'runtimeEnvironments:listRelayedWslHosts',
   'runtimeEnvironments:call',
   'runtimeEnvironments:subscribe',
   'runtimeEnvironments:unsubscribe',
+  'runtimeEnvironments:sendSubscriptionBinary',
   'runtimeEnvironments:linkSshAccess',
   'runtimeEnvironments:unlinkSshAccess',
   'runtimeEnvironments:deployOrcad',
@@ -38,5 +43,8 @@ export const RUNTIME_ENVIRONMENT_HANDLER_CHANNELS = [
   'runtimeEnvironments:previewOrcadDeltaMove',
   'runtimeEnvironments:moveOrcadDelta',
   'runtimeEnvironments:keepOrcadServerVersion',
-  'runtimeEnvironments:allowOrcadMoveLeavingBehind'
+  'runtimeEnvironments:allowOrcadMoveLeavingBehind',
+  'runtimeEnvironments:retryConnectionsNow'
 ] as const
+
+export type RuntimeEnvironmentHandlerChannel = (typeof RUNTIME_ENVIRONMENT_HANDLER_CHANNELS)[number]
