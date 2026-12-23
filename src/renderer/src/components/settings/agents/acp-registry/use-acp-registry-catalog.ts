@@ -4,6 +4,8 @@ import type {
   AcpRegistryCatalog,
   AcpRegistryCatalogAgent
 } from '../../../../../../shared/agent-launch/custom-acp/acp-registry-agent-catalog'
+import type { ManagedRuntimeOperation } from '../../../../../../shared/agent-launch/installation/managed-runtime-install'
+import { useTranslate } from '@/i18n/use-translate'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { installWindowVisibilityInterval } from '@/lib/window-activity/window-visibility-interval'
 import { reloadHostStructuredAgents } from '@/runtime/native-chat/agent-catalogs/host-structured-agents-sync'
@@ -36,6 +38,52 @@ async function readCatalog(target: RuntimeClientTarget): Promise<CatalogRead> {
   } catch (failure) {
     return { error: failure instanceof Error ? failure.message : String(failure) }
   }
+}
+
+/** Removes a registry agent and follows the host's removal to its end; resolves the failed one, else null. */
+async function removeAcpRegistryAgentToEnd(
+  target: RuntimeClientTarget,
+  id: string
+): Promise<ManagedRuntimeOperation | null> {
+  const { operation } = await callRuntimeRpc<{ operation?: ManagedRuntimeOperation }>(
+    target,
+    'acpRegistry.remove',
+    { id }
+  )
+  // An older host returns no operation, so its outcome can't be followed.
+  let latest = operation
+  while (latest && !ENDED.has(latest.phase)) {
+    await new Promise((resolve) => setTimeout(resolve, PROGRESS_MS))
+    const read = await readCatalog(target)
+    if ('error' in read) {
+      throw new Error(read.error)
+    }
+    const next = read.catalog.agents.find((agent) => agent.id === id)?.operation
+    // A newer operation replaced this one, so this removal ended.
+    latest = next?.id === latest.id ? next : undefined
+  }
+  return latest?.phase === 'failed' ? latest : null
+}
+
+/** Remove for a custom agent row that came from the registry; `error` is the last removal's failure. */
+export function useAcpRegistryAgentRemoval() {
+  const t = useTranslate()
+  const [error, setError] = useState<string | null>(null)
+  const remove = (registryId: string): void => {
+    setError(null)
+    void removeAcpRegistryAgentToEnd({ kind: 'local' }, registryId)
+      .then(
+        (failed) =>
+          failed &&
+          setError(failed.error ?? t('settings.agents.acpRegistry.failed', 'It didn’t finish.')),
+        (failure: unknown) => {
+          console.error('Failed to remove ACP registry agent:', failure)
+          setError(failure instanceof Error ? failure.message : String(failure))
+        }
+      )
+      .then(() => reloadHostStructuredAgents())
+  }
+  return { error, remove }
 }
 
 type CatalogView = { key: string; catalog: AcpRegistryCatalog | null; error: string | null }

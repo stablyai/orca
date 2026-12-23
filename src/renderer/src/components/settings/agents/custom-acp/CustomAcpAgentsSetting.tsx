@@ -17,7 +17,7 @@ import type { GlobalSettings } from '../../../../../../shared/settings/global-se
 import { createNonSecureContextUuid } from '../../../../../../shared/identifiers/non-secure-context-uuid'
 import { useTranslate } from '@/i18n/use-translate'
 import { appStoreActions } from '@/store/actions'
-import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
+import { useAcpRegistryAgentRemoval } from '../acp-registry/use-acp-registry-catalog'
 import { reloadHostStructuredAgents } from '@/runtime/native-chat/agent-catalogs/host-structured-agents-sync'
 import { Button } from '../../../ui/button'
 import { Input } from '../../../ui/input'
@@ -52,6 +52,7 @@ export function CustomAcpAgentsSetting({ settings }: Props): React.JSX.Element {
   const [saveState, setSaveState] = useState<'idle' | 'saving' | 'failed'>('idle')
   // Each write starts from the rendered list, which updates only once the previous write lands.
   const [writing, setWriting] = useState(false)
+  const registryRemoval = useAcpRegistryAgentRemoval()
   const defaultId = savedCustomAcpDefaultAgent(settings)?.id ?? null
   // Settings keep only the first CUSTOM_ACP_AGENT_LIMITS.agents rows, so none is added past them.
   const atLimit = saved.length >= CUSTOM_ACP_AGENT_LIMITS.agents
@@ -160,18 +161,17 @@ export function CustomAcpAgentsSetting({ settings }: Props): React.JSX.Element {
             onRemove={() =>
               // A registry install also removes Orca's copy of its build, which then drops the row.
               agent.registry
-                ? void callRuntimeRpc({ kind: 'local' }, 'acpRegistry.remove', {
-                    id: agent.registry.id
-                  })
-                    .catch((error: unknown) =>
-                      console.error('Failed to remove ACP registry agent:', error)
-                    )
-                    .then(() => reloadHostStructuredAgents())
+                ? registryRemoval.remove(agent.registry.id)
                 : void save(saved.filter(({ id }) => id !== agent.id))
             }
           />
         )
       )}
+      {registryRemoval.error ? (
+        <div data-settings-row="" className="py-2 text-xs break-words text-destructive">
+          {registryRemoval.error}
+        </div>
+      ) : null}
       {draft && !draft.id ? editor(draft) : null}
       {atLimit && !draft ? (
         <div data-settings-row="" className="py-3 text-xs text-muted-foreground">
