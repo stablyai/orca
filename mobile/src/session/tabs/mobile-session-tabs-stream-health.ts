@@ -248,11 +248,11 @@ export class MobileSessionTabsStreamHealth<Result, Tab> {
       }
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the snapshot's shape is the owner's type parameter, which no module-level reader can name.
       const result = sessionTabsListRead.interpret(response) as Result
-      if (owner.barrier !== this.barrier) {
-        return false
-      }
-      if (owner.applicationRevision !== this.readApplicationRevision()) {
-        // Sender metadata orders by its own revision, so apply it even when a stream tick superseded tab state.
+      if (
+        owner.barrier !== this.barrier ||
+        owner.applicationRevision !== this.readApplicationRevision()
+      ) {
+        // Sender metadata orders by its own revision even when the tab list is superseded.
         this.options.observeListResult?.(result, owner.listFence)
         return false
       }

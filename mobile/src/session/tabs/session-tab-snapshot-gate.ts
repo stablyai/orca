@@ -4,6 +4,8 @@ import {
   hostSnapshotAffirmsWorktreeContents
 } from '../../../../src/shared/remote-runtime/session-graph/host-session-snapshot-authority'
 import { SESSION_TABS_PLACEHOLDER_SETTLES_RUNTIME_CAPABILITY } from '../../../../src/shared/remote-runtime/protocol/session-tabs-runtime-capabilities'
+import type { SessionTabsResult } from './mobile-session-tabs'
+import type { PendingSessionSelection } from './pending-session-selection'
 import { useRouteCapability } from '../../worktree/execution-hosts/use-route-capability'
 
 export type AppliedSnapshotMarker = { epoch: string | null; version: number }
@@ -32,21 +34,27 @@ export function acceptSessionSnapshot(
 
 // Capabilities can arrive after connect; read them at apply time so the stable gate never rebuilds the tab stream.
 export function useSessionSnapshotGate(): (
-  incoming: { publicationEpoch?: string; snapshotVersion: number },
+  incoming: SessionTabsResult & { type?: string },
   marker: AppliedSnapshotMarker,
-  recovering: boolean
+  recovering: Extract<PendingSessionSelection, { kind: 'tab' }> | null
 ) => boolean {
   const settles = useRouteCapability(SESSION_TABS_PLACEHOLDER_SETTLES_RUNTIME_CAPABILITY)
   const settlesRef = useRef(settles)
   useEffect(() => {
     settlesRef.current = settles
   }, [settles])
-  return useCallback(
-    // An unpublished frame cannot tell us if a timed-out tab activation succeeded.
-    (incoming, marker, recovering) =>
-      acceptSessionSnapshot(incoming, marker, recovering || settlesRef.current),
-    []
-  )
+  return useCallback((incoming, marker, recovering) => {
+    if (!acceptSessionSnapshot(incoming, marker, !!recovering || settlesRef.current)) {
+      return false
+    }
+    // Keep the version floor, but a queued update cannot refuse a return before its list arrives.
+    return !(
+      recovering?.verifying &&
+      incoming.type === 'updated' &&
+      incoming.navigationIntent !== 'follow' &&
+      incoming.tabs.some((tab) => tab.id === recovering.tabId && !tab.isActive)
+    )
+  }, [])
 }
 
 export function confirmsMirroredTabSelection(publicationEpoch?: string): boolean {

@@ -63,14 +63,22 @@ export function useMobileSessionFileActions(scope: MobileSessionTerminalInputMod
           scope.pendingSelectionRef.current = {
             kind: 'tab',
             tabId: chat.id,
-            fallbackTabId: chatFile.fileId
+            fallbackTabId: chatFile.fileId,
+            verifying: true
           }
           scope.selectedSessionTabIdRef.current = chatFile.fileId
           // Retry once, even when the next snapshot has to wait for reconnect.
           if (chatFile.retrySequence === undefined) {
             setChatFile({ ...chatFile, retrySequence: scope.tabSwitchSeqRef.current })
           }
-          void fetchSessionTabs('after-activation')
+          const recovery = scope.pendingSelectionRef.current
+          void fetchSessionTabs('after-activation').then(() => {
+            // Retry the read once if the chat store was unavailable or a stream update overtook it.
+            if (scope.pendingSelectionRef.current === recovery) {
+              scope.pendingSelectionRef.current = { ...recovery, verifying: false }
+              void fetchSessionTabs()
+            }
+          })
         }
       })
     } else {
