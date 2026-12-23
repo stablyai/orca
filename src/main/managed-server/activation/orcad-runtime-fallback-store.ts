@@ -71,12 +71,12 @@ function writeState(target: FallbackTarget, state: OrcadRuntimeFallbackState): P
   )
 }
 
-/** Call only once the Node slot passed its load check here. False when this host must stay off that Bun. */
+/** Under the activation fence, once the Node slot passed its load check here. False when this host must stay off that Bun. */
 export async function recordOrcadRuntimePair(
   target: FallbackTarget,
-  pair: OrcadRuntimePair,
-  record: Pick<OrcadActivationRecord, 'active' | 'previous'>
+  pair: OrcadRuntimePair
 ): Promise<boolean> {
+  const record = await readOrcadActivationRecordStrict(target)
   const state = await readOrcadRuntimeFallbackState(target)
   // Read again here: another desktop may have seen this Bun fail while the slots were uploading.
   if (!state || !mayRunOrcadOnBun(state, pair.bunRuntime)) {

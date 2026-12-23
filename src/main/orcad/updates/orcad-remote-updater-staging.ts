@@ -3,6 +3,7 @@ import { compareAppVersions } from '../../../shared/app-lifecycle/identity/app-v
 import { errorMessage } from '../../../shared/errors/error-message'
 import type { OrcadTerminalCensus } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-terminal-census'
 import { orcadCandidateAwaitsCommit } from '../../../shared/remote-runtime/serve-supervisor/orcad-supervised-update-handoff'
+import { withOrcadActivationLock } from '../../managed-server/activation/orcad-activation-lock'
 import { readOrcadActivationRecordStrict } from '../../managed-server/activation/orcad-activation-record-store'
 import type { OrcadDaemonProtocolFacts } from '../../managed-server/activation/orcad-daemon-protocol-crossing'
 import type { OrcadHostTransport } from '../../managed-server/install/orcad-host-transport'
@@ -129,6 +130,8 @@ export async function stageAndPreflightOrcadRelease(options: {
         recordStartupQualification: true,
         signal
       })
+    const underFence = <T>(run: () => Promise<T>): Promise<T | null> =>
+      withOrcadActivationLock<T | null>(target, run, () => null)
     /** Node goes in and proves it loads first, so a Bun build never runs without a way back. */
     const stageBun = async (
       bun: Exclude<typeof extracted, { runtime: 'node' }>
@@ -153,7 +156,11 @@ export async function stageAndPreflightOrcadRelease(options: {
       }
       await install(bun)
       const pair = { bun: bun.fullVersion, node: fallback.fullVersion, bunRuntime: bunVersion }
-      if (!(await recordOrcadRuntimePair(target, pair, record))) {
+      const paired = await underFence(() => recordOrcadRuntimePair(target, pair))
+      if (paired === null) {
+        throw new Error('Another update or recovery is running on this server. Try again.')
+      }
+      if (!paired) {
         return node
       }
       try {
@@ -163,11 +170,8 @@ export async function stageAndPreflightOrcadRelease(options: {
         // No answer proves nothing about this Bun, so only this update goes to Node.
         if (!(error instanceof OrcadPreflightUnansweredError)) {
           const reason = `It failed its load check: ${errorMessage(error)}`
-          await noteOrcadBunFailure(
-            target,
-            bun.fullVersion,
-            { kind: 'conclusive', reason },
-            () => {}
+          await underFence(() =>
+            noteOrcadBunFailure(target, bun.fullVersion, { kind: 'conclusive', reason }, () => {})
           )
         }
         return node

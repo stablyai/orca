@@ -285,7 +285,7 @@ export async function executeSupervisedOrcadCutover(options: {
           ? settle(
               judged.reason,
               true,
-              runtime.isStandalone && candidateFailureIsBuns(judged.exit)
+              runtime.isStandalone && !judged.excused && candidateFailureIsBuns(judged.exit)
                 ? { kind: 'rolled-back', rejected: { intent, reason: judged.reason } }
                 : rolledBack
             )

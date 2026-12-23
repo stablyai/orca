@@ -68,7 +68,7 @@ async function answers(userDataPath: string, pid: number): Promise<boolean> {
 }
 
 /** Paused by a debugger or `kill -STOP`; that is someone's choice, not a hang. */
-async function isPaused(pid: number): Promise<boolean> {
+export async function isPaused(pid: number): Promise<boolean> {
   const stat = await readFile(`/proc/${pid}/stat`, 'utf8').catch(() => '')
   return /^[Tt]/u.test(stat.slice(stat.lastIndexOf(')') + 2))
 }

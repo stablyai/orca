@@ -16,6 +16,7 @@ import {
   trackServeChild,
   untrackServeChild
 } from '../supervision/serve-supervised-stop'
+import { isPaused } from './serve-orcad-bun-watch'
 
 /** Signal delivery and exit reporting take time; escalate only after the server's own deadline has passed. */
 const STOP_DELIVERY_MARGIN_MS = 5_000
@@ -60,7 +61,8 @@ export type ForegroundCandidateResult =
       bound: OrcadCandidateBound
       handoff: CandidateSupervisionHandoff
     }
-  | { outcome: 'rejected'; reason: string; exit?: ChildExit }
+  /** `excused`: it was paused, or the supervisor's own step failed, so the build is not to blame. */
+  | { outcome: 'rejected'; reason: string; exit?: ChildExit; excused?: boolean }
   | { outcome: 'interrupted' }
   /** The child is stopped but the commit step is still running; the journal decides once `committed` settles. */
   | { outcome: 'commit-pending'; committed: Promise<void> }
@@ -157,6 +159,8 @@ export async function launchForegroundCandidate(options: {
       return await fail({ outcome: 'interrupted' })
     }
     if (waited.kind !== 'bound') {
+      const excused =
+        waited.kind === 'timeout' && child.pid !== undefined && (await isPaused(child.pid))
       const why =
         waited.kind === 'timeout'
           ? `did not report within ${options.timeoutMs}ms`
@@ -164,6 +168,7 @@ export async function launchForegroundCandidate(options: {
       return await fail({
         outcome: 'rejected',
         reason: `The candidate server ${why}.`,
+        excused,
         ...(waited.kind === 'exit' ? { exit: waited.exit } : {})
       })
     }
@@ -175,7 +180,11 @@ export async function launchForegroundCandidate(options: {
       return await fail(
         stopping
           ? { outcome: 'interrupted' }
-          : { outcome: 'rejected', reason: 'The candidate server exited before the commit.' }
+          : {
+              outcome: 'rejected',
+              reason: 'The candidate server exited before the commit.',
+              ...(exited ? { exit: exited } : {})
+            }
       )
     }
     // The commit step cannot be abandoned, but a stop, the child's exit and the deadline still end the wait.
@@ -202,6 +211,7 @@ export async function launchForegroundCandidate(options: {
   } catch (error) {
     return await fail({
       outcome: 'rejected',
+      excused: true,
       reason: `The cutover could not be completed: ${error instanceof Error ? error.message : String(error)}`
     })
   } finally {

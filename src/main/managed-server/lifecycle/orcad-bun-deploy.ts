@@ -59,8 +59,7 @@ export async function deployOrcadForHost(input: DeployInput): Promise<RuntimeDep
     signal: input.signal
   })
   const [bun, nodeVersion] = await Promise.all([bunDir, input.localOrcadDir].map(slotVersion))
-  const record = await readOrcadActivationRecord(input)
-  const { active } = record
+  const { active } = await readOrcadActivationRecord(input)
   if (active !== bun || !orcadRuntimePairOf(state, bun)) {
     const refusal = await installNodePartner(input, nodeVersion)
     if (refusal) {
@@ -70,8 +69,7 @@ export async function deployOrcadForHost(input: DeployInput): Promise<RuntimeDep
     // Fenced, so it cannot overwrite a failure another desktop is recording.
     const paired = await withReclaimableOrcadFence(
       input,
-      () =>
-        recordOrcadRuntimePair(input, { bun, node: nodeVersion, bunRuntime: bunVersion }, record),
+      () => recordOrcadRuntimePair(input, { bun, node: nodeVersion, bunRuntime: bunVersion }),
       () => false
     )
     if (!paired) {

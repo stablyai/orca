@@ -107,6 +107,10 @@ export function withReclaimableOrcadFence<T>(
     if (interruptedWakes.has(host) && (await interruptedRunSettled(options))) {
       await releaseOwnInterruptedWakeFence(options, host)
     }
+    // Still ours but unresolved: a new token here would lose the only claim to that fence.
+    if (interruptedWakes.has(host)) {
+      return held()
+    }
     return underReclaimableFence(options, host, run, held)
   })
 }
