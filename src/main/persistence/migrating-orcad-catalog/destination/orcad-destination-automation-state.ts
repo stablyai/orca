@@ -1,9 +1,6 @@
 import { decodeSavedLocalAutomationRun } from '../../restoring-sessions/saved-local-terminal-ids'
 import { automationCanonicalDefinition } from '../../../../shared/automations/launch/automation-launch-setup'
-import {
-  MAX_AUTOMATION_RUNS_PER_AUTOMATION,
-  MAX_SKIPPED_PRECHECK_RUNS_PER_AUTOMATION
-} from '../../../../shared/automations/history/automation-run-retention'
+import { MAX_AUTOMATION_RUNS_PER_AUTOMATION } from '../../../../shared/automations/history/automation-run-retention'
 import {
   isFinalAutomationRunStatus,
   type AutomationRun
@@ -97,8 +94,7 @@ function assertRunRetentionCapacity(
   existingRuns: readonly AutomationRun[]
 ): void {
   const incomingAutomationIds = new Set(incomingAutomations.map((entry) => entry.id))
-  // Why: retention keeps skipped_precheck rows under their own cap, so count the two groups separately.
-  const idsByAutomation = new Map<string, { real: Set<string>; skipped: Set<string> }>()
+  const idsByAutomation = new Map<string, Set<string>>()
   for (const run of [
     ...existingRuns.filter((entry) => incomingAutomationIds.has(entry.automationId)),
     ...incomingRuns
@@ -106,18 +102,12 @@ function assertRunRetentionCapacity(
     if (!isFinalAutomationRunStatus(run.status)) {
       throw new Error(`orcad_migration_dormant_automation_run_active:${run.automationId}`)
     }
-    const groups = idsByAutomation.get(run.automationId) ?? {
-      real: new Set<string>(),
-      skipped: new Set<string>()
-    }
-    groups[run.status === 'skipped_precheck' ? 'skipped' : 'real'].add(run.id)
-    idsByAutomation.set(run.automationId, groups)
+    const ids = idsByAutomation.get(run.automationId) ?? new Set<string>()
+    ids.add(run.id)
+    idsByAutomation.set(run.automationId, ids)
   }
-  for (const [automationId, groups] of idsByAutomation) {
-    if (
-      groups.real.size > MAX_AUTOMATION_RUNS_PER_AUTOMATION ||
-      groups.skipped.size > MAX_SKIPPED_PRECHECK_RUNS_PER_AUTOMATION
-    ) {
+  for (const [automationId, ids] of idsByAutomation) {
+    if (ids.size > MAX_AUTOMATION_RUNS_PER_AUTOMATION) {
       throw new Error(`orcad_migration_dormant_automation_run_capacity:${automationId}`)
     }
   }
