@@ -55,6 +55,7 @@ export function NativeChatAgentControls({
         <NativeChatReadAloudButton
           sourceId={`chat:${messageId ?? markdown}`}
           markdown={withoutNativeChatVisualDirectiveLines(markdown)}
+          className={ROW_ACTION_TONE}
         />
       ) : null}
       {messageId && markdown.length > 0 ? (

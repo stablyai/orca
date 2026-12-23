@@ -48,8 +48,9 @@ export function NativeChatReadAloudButton({
       title={label}
       className={cn(
         'flex size-6 shrink-0 items-center justify-center rounded-md text-chat-foreground-faint transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-        reading && 'text-foreground',
-        className
+        className,
+        // After className, so a caller's tone never hides the reading state.
+        reading && 'text-foreground'
       )}
     >
       {reading ? <Square className="size-3" /> : <Volume2 className="size-3.5" />}
