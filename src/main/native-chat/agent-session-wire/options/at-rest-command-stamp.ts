@@ -1,4 +1,5 @@
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
+import { blockedWslDistroForPath } from '../../../wsl/filesystem/wsl-path-blocked-distro'
 
 /** Cheap fingerprint of what a scan reads; undefined when it can't be read in time. */
 export type AtRestCommandStamp = (
@@ -41,7 +42,11 @@ export function rescanIfStampChanged(
   if (!last || entry.scanning || entry.failures > 0) {
     return undefined
   }
-  entry.restamping ??= stamp(last.record, last.cwd, new AbortController().signal)
+  // The distro may have stopped since the scan.
+  entry.restamping ??= blockedWslDistroForPath(last.cwd)
+    .then((blocked) =>
+      blocked ? undefined : stamp(last.record, last.cwd, new AbortController().signal)
+    )
     .catch(() => undefined)
     .then((value) => {
       if (

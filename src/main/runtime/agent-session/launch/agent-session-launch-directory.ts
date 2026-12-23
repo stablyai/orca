@@ -8,6 +8,7 @@ import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execu
 import { isFloatingWorkspaceId } from '../../../../shared/workspace/identity/floating-workspace-worktree'
 import { isLocalBotHomeDirectory } from '../../../workspaces/cleanup/chat-history/deleted-bot-home-paths'
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import { refreshWslMovedChatDrive } from '../../../persistence/moving-wsl-projects/desktop-state/wsl-moved-chat-drive-refresh'
 import { WORKSPACE_SELECTOR_NOT_FOUND } from '../../workspaces/catalog/workspace-selector-candidates'
 
 /** Resuming a missing floating launch directory elsewhere would change the conversation. */
@@ -53,6 +54,7 @@ export async function resolveAgentSessionLaunchDirectory(
     return pinned
   }
   const { workspaceId, executionHostId } = record.location
+  await refreshWslMovedChatDrive(workspaceId)
   const resolved = await deps.resolveWorkspacePath(workspaceId).catch((error) => {
     // A failed scan can miss a live checkout too, so the saved catalog must also say it is gone.
     throw error instanceof Error &&

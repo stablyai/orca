@@ -12,6 +12,9 @@ import {
   MOVED_REPO_WORKTREE_ID,
   seedRecordedWslMove
 } from '../../../persistence/__fixtures__/wsl-mover/wsl-moved-chat-record-seeding'
+import { agentSessionRecordFixture } from '../../../native-chat/testing/agent-session-record-test-fixture'
+import { resolveAgentSessionLaunchDirectory } from '../../agent-session/launch/agent-session-launch-directory'
+import * as mappedDriveShare from '../../../wsl/filesystem/wsl-mapped-drive-share'
 import { rowlessWslMovedWorkspacePath } from '../../../persistence/moving-wsl-projects/desktop-state/wsl-moved-chat-record-lookup'
 import { lastKnownWslMappedDrives } from '../../../wsl/filesystem/wsl-mapped-drive-last-known-read'
 import { repo } from '../../../persistence/__fixtures__/wsl-mover/wsl-mover-profile-rows'
@@ -86,8 +89,22 @@ it('continues a moved chat on the share its drive named, once the letter leads e
   cleanups.push(() => void lastKnownWslMappedDrives.delete('Z'))
   expect(rowlessWslMovedWorkspacePath(null, 'repo-1::Z:\\repo-1')).toBe('Z:\\repo-1')
 
-  lastKnownWslMappedDrives.set('Z', { share: null, at: 0 })
-  expect(rowlessWslMovedWorkspacePath(null, 'repo-1::Z:\\repo-1')).toBe(MOVED_REPO_PATH)
+  // Windows answers at resume; the last answer still names the old share.
+  vi.spyOn(mappedDriveShare, 'readWslMappedDriveShareNow').mockImplementation(async () => {
+    lastKnownWslMappedDrives.set('Z', { share: null, at: 0 })
+    return { share: null }
+  })
+  const folder = await resolveAgentSessionLaunchDirectory(
+    {
+      store: { pinLaunchDirectory: vi.fn() },
+      resolveWorkspacePath: async (id) => rowlessWslMovedWorkspacePath(null, id) ?? ''
+    },
+    agentSessionRecordFixture({
+      sessionId: 'chat',
+      location: { workspaceId: 'repo-1::Z:\\repo-1' }
+    })
+  )
+  expect(folder).toBe(MOVED_REPO_PATH)
 })
 
 it("never resolves the host's own workspaces, or any other path, to the moved local chat", async () => {

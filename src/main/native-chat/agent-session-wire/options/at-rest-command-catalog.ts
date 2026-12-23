@@ -2,6 +2,7 @@ import { AtRestCommandDemand } from './at-rest-command-demand'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { AgentSessionSlashCommand } from '../../../../shared/agent-session/agent-session-wire'
 import { agentSessionPinnedLaunchDirectory } from '../../../runtime/agent-session/records/agent-session-record-launch-directory'
+import { chatPassiveReadFolder } from '../../../runtime/agent-session/records/agent-session-passive-read-folder'
 import type {
   AtRestCommandChange,
   StructuredAgentSessionAtRestCommands
@@ -239,9 +240,7 @@ export class AtRestCommandCatalog implements StructuredAgentSessionAtRestCommand
       const wait = <T>(work: Promise<T>): Promise<T> =>
         waitForPromiseWithSignal(work, attempt.signal)
       await wait(Promise.resolve(atRestCommandContextReady()))
-      const cwd =
-        agentSessionPinnedLaunchDirectory(record) ??
-        (await wait(this.source.resolveWorkspacePath(record.location.workspaceId)))
+      const cwd = await wait(chatPassiveReadFolder(record, this.source.resolveWorkspacePath))
       const directory = await wait(stat(cwd)).catch((error: unknown) => {
         if (error && typeof error === 'object' && 'code' in error && isDefinitiveAbsence(error)) {
           return undefined
