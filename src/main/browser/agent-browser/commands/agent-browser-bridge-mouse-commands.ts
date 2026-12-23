@@ -275,7 +275,7 @@ export abstract class AgentBrowserBridgeMouseCommands extends AgentBrowserBridge
       if (device.success) {
         // Held across loads like `viewport`, but the page keeps the device's own user agent.
         const override = { ...device.data, mobile }
-        const options = { hold: true, keepUserAgent: true }
+        const options = { hold: true, device: metrics ? 'deferred' : 'live' } as const
         await applyAgentViewport(this.browserManager, wc, target, override, options)
       } else if (metrics) {
         throw new BrowserError('browser_error', 'Invalid device dimensions')

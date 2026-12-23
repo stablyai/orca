@@ -6,7 +6,7 @@ import {
   runOutsideRemoteCliBrowserScope,
   assertRemoteCliBrowserAccess
 } from '../../../../runtime/desktop-browser-bridge/remote-cli-browser-scope'
-import { sendGuestCdpCommand, viewerOwnsViewport } from '../../../cdp/debugger/guest-cdp-command'
+import { sendGuestCdpCommand } from '../../../cdp/debugger/guest-cdp-command'
 import * as cdp from '../../../cdp/debugger/guest-cdp-metrics'
 import { BrowserManagerDevTools } from '../devtools/browser-manager-devtools'
 import type {
@@ -37,7 +37,7 @@ export abstract class BrowserManagerAgentViewport extends BrowserManagerDevTools
     const guestId = this.webContentsIdByTabId.get(browserTabId)
     const remote = remoteCliBrowserScopeWorkspaceId() !== undefined
     if (!remote) {
-      this.recordViewportRequest(browserTabId, guestId, override, remote)
+      this.recordViewport(browserTabId, override, remote, guestId)
     }
     return this.enqueueAgentViewport(browserTabId, guestId, (attempt) => {
       if (remote) {
@@ -45,7 +45,7 @@ export abstract class BrowserManagerAgentViewport extends BrowserManagerDevTools
           options?.errors?.push('The page was replaced or closed')
           return Promise.resolve(false)
         }
-        this.recordViewportRequest(browserTabId, guestId, override, remote)
+        this.recordViewport(browserTabId, override, remote, guestId)
       }
       return this.runViewportRequest(browserTabId, requested, guestId, options, attempt)
     })
@@ -165,7 +165,7 @@ export abstract class BrowserManagerAgentViewport extends BrowserManagerDevTools
     const previousHeld = this.agentViewportByTabId.get(browserTabId)
     const held = source === 'load' ? this.currentHeldAgentViewport(browserTabId) : null
     const keepUserAgent =
-      source === 'agent' ? options.keepUserAgent === true : held?.keepUserAgent === true
+      source === 'agent' ? options.device !== undefined : held?.keepUserAgent === true
     let userAgentCleared = true
     if (guest && !guest.isDestroyed()) {
       if (previousHeld?.keepUserAgent && !keepUserAgent && source !== 'load') {
@@ -176,7 +176,7 @@ export abstract class BrowserManagerAgentViewport extends BrowserManagerDevTools
           (await this.writeCdpUserAgentOverride(guest, { userAgent: '' })) ||
           !this.canOverrideUserAgentOverCdp(guest)
       } else if (keepUserAgent && source === 'agent') {
-        attempt.device = viewerOwnsViewport(guest) ? 'deferred' : 'live'
+        attempt.device = options.device
         attempt.touch = attempt.identity = cdp.readSettingsEpoch()
         this.cdpUserAgentOverrideStateByGuestId.delete(guest.id)
       }
@@ -209,7 +209,7 @@ export abstract class BrowserManagerAgentViewport extends BrowserManagerDevTools
           ? current.requested
           : (kept ?? this.paneViewportByTabId.get(browserTabId) ?? null)
       const next = applied ? effective : fallback
-      this.clearChangedScrollBounds(browserTabId, current.requested, next)
+      this.clearStaleScrollBounds(browserTabId, current.requested, next)
       this.viewportPresetByTabId.set(browserTabId, { ...current, requested: next })
     }
     // A reloaded renderer's mirror catches up here; an older caller's size ends at this load.
@@ -248,7 +248,7 @@ export abstract class BrowserManagerAgentViewport extends BrowserManagerDevTools
         return false
       }
       const previous = this.viewportPresetByTabId.get(browserTabId)
-      this.clearChangedScrollBounds(browserTabId, previous?.requested, override)
+      this.clearStaleScrollBounds(browserTabId, previous?.requested, override)
       this.viewportPresetByTabId.set(browserTabId, {
         guestWebContentsId,
         requested: override,

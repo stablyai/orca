@@ -12,11 +12,12 @@ export type BrowserViewportOverrideSource = 'user' | 'load' | 'agent' | 'reset'
 export type BrowserViewportOverrideOptions = {
   source?: BrowserViewportOverrideSource
   errors?: string[]
-  /** With source 'agent': keep the page's user agent, as `set device` sets its own. */
-  keepUserAgent?: boolean
+  device?: 'live' | 'deferred'
 }
 
-export type ApplyViewportOptions = Omit<BrowserViewportOverrideOptions, 'source'> & {
+export type ApplyViewportOptions = {
+  errors?: string[]
+  keepUserAgent?: boolean
   metrics?: 'only' | 'preserve'
   restoreEpoch?: number
   attempt?: ViewportAttempt
@@ -25,6 +26,7 @@ export type ApplyViewportOptions = Omit<BrowserViewportOverrideOptions, 'source'
   identityPreset?: BrowserViewportOverride | null
 }
 
+type Size = BrowserViewportOverride | null
 type ViewportPresetState = {
   guestWebContentsId: number
   requested: BrowserViewportOverride | null
@@ -138,44 +140,31 @@ export abstract class BrowserManagerViewportScrollState {
     )
   }
 
-  protected recordViewportRequest(
-    browserTabId: string,
-    guestId: number | undefined,
-    override: BrowserViewportOverride | null,
-    remote: boolean
-  ): void {
-    const previous = this.viewportPresetByTabId.get(browserTabId)
-    // Keep a legacy size until a replacement succeeds. Remote requests also need final authorization.
-    const retainCurrent = remote || this.transientAgentViewportTabIds.has(browserTabId)
-    const prior = previous?.guestWebContentsId === guestId ? previous : undefined
-    const requested = retainCurrent ? (prior?.requested ?? null) : override
-    if (guestId !== undefined) {
-      this.viewportPresetByTabId.set(browserTabId, {
-        guestWebContentsId: guestId,
+  protected recordViewport(tab: string, size: Size, remote: boolean, guest?: number): void {
+    const previous = this.viewportPresetByTabId.get(tab)
+    // Keep a legacy size until a replacement succeeds. Remote requests need final authorization.
+    const retainCurrent = remote || this.transientAgentViewportTabIds.has(tab)
+    const prior = previous?.guestWebContentsId === guest ? previous : undefined
+    const requested = retainCurrent ? (prior?.requested ?? null) : size
+    if (guest !== undefined) {
+      this.viewportPresetByTabId.set(tab, {
+        guestWebContentsId: guest,
         requested,
         applied: prior?.applied ?? null,
         deferred: prior?.deferred
       })
     }
-    this.clearChangedScrollBounds(browserTabId, previous?.requested, requested)
+    this.clearStaleScrollBounds(tab, previous?.requested, requested)
   }
 
-  protected clearChangedScrollBounds(
-    browserTabId: string,
-    previous: BrowserViewportOverride | null | undefined,
-    override: BrowserViewportOverride | null
-  ): void {
+  protected clearStaleScrollBounds(tab: string, before: Size | undefined, after: Size): void {
     // Discard stale wheel bounds until the renderer re-reports them; a same-size request never would.
-    if (previous?.width !== override?.width || previous?.height !== override?.height) {
-      this.viewportScrollStateByTabId.delete(browserTabId)
+    if (before?.width !== after?.width || before?.height !== after?.height) {
+      this.viewportScrollStateByTabId.delete(tab)
     }
   }
 
-  protected recordDeferredMetrics(
-    tab: string,
-    guestId: number,
-    deferred: boolean | undefined
-  ): void {
+  protected recordDeferredMetrics(tab: string, guestId: number, deferred?: boolean): void {
     const preset = this.viewportPresetByTabId.get(tab)
     if (deferred !== undefined && preset?.guestWebContentsId === guestId) {
       preset.deferred = deferred
