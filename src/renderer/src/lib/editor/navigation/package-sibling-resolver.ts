@@ -1,4 +1,8 @@
-import { createTimedLruCache, mapWithBoundedConcurrency } from './definition-candidate-ranking'
+import {
+  createTimedLruCache,
+  foldNameSeparators,
+  mapWithBoundedConcurrency
+} from './definition-candidate-ranking'
 import { joinWorktreePath, normalizePosixUnderRoot } from './import-candidate-paths'
 import { listGoPackageSiblingFiles } from './language-import-resolvers'
 import type { TreeSitterGrammarId } from './language-grammar-registry'
@@ -13,16 +17,56 @@ export function clearJavaSiblingDirCache(): void {
   javaDirCache.clear()
 }
 
+const PACKAGE_HEADER_WINDOW = 4096
+// Caps the leading-comment skip so a huge or unterminated comment never scans the whole file.
+const MAX_LEADING_COMMENT_CHARS = 64 * 1024
+
+const LEADING_WHITESPACE = /\s+/y
+
+function packageDeclarationWindow(sourceText: string): string {
+  const header = sourceText.slice(0, MAX_LEADING_COMMENT_CHARS)
+  let index = 0
+  while (index < header.length) {
+    LEADING_WHITESPACE.lastIndex = index
+    if (LEADING_WHITESPACE.test(header)) {
+      index = LEADING_WHITESPACE.lastIndex
+      continue
+    }
+    if (header.startsWith('//', index)) {
+      const newline = header.indexOf('\n', index + 2)
+      if (newline === -1) {
+        return ''
+      }
+      index = newline + 1
+      continue
+    }
+    if (header.startsWith('/*', index)) {
+      const close = header.indexOf('*/', index + 2)
+      if (close === -1) {
+        return ''
+      }
+      index = close + 2
+      continue
+    }
+    break
+  }
+  return sourceText
+    .slice(index, index + PACKAGE_HEADER_WINDOW)
+    .replace(/\/\/[^\n]*|\/\*[\s\S]*?\*\//g, '')
+}
+
 export function extractGoPackageName(sourceText: string): string | null {
-  const withoutComments = sourceText.slice(0, 4096).replace(/\/\/[^\n]*|\/\*[\s\S]*?\*\//g, '')
-  const match = /^\s*package\s+([A-Za-z_][A-Za-z0-9_]*)\b/m.exec(withoutComments)
+  const match = /^\s*package\s+([A-Za-z_][A-Za-z0-9_]*)\b/m.exec(
+    packageDeclarationWindow(sourceText)
+  )
   return match ? match[1] : null
 }
 
 /** Extracts the `package com.acme.app;` declaration from a Java source file (comment-safe). */
 export function extractJavaPackageName(sourceText: string): string | null {
-  const head = sourceText.slice(0, 4096).replace(/\/\/[^\n]*|\/\*[\s\S]*?\*\//g, '')
-  const match = /^\s*package\s+([A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*)\s*;/m.exec(head)
+  const match = /^\s*package\s+([A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*)\s*;/m.exec(
+    packageDeclarationWindow(sourceText)
+  )
   return match ? match[1] : null
 }
 
@@ -172,7 +216,7 @@ export async function resolvePackageSiblingDefinitions(params: {
   }
   const extractPkg = family === 'go' ? extractGoPackageName : extractJavaPackageName
   const callerPackage = extractPkg(sourceText)
-  // On hover, only try a likely filename. Explicit navigation can scan the package.
+  // On hover, only try the likeliest filenames. Explicit navigation can scan the package.
   const findInSiblings = async (
     candidates: readonly PackageSiblingFile[]
   ): Promise<SymbolDefinitionTarget[]> => {
@@ -180,20 +224,27 @@ export async function resolvePackageSiblingDefinitions(params: {
       ? candidates
           .filter(({ relativePath: path }) => {
             const stem = path.slice(path.lastIndexOf('/') + 1, path.lastIndexOf('.'))
-            return family === 'java'
-              ? stem === symbolName
-              : stem.length > 0 && symbolName.toLowerCase().includes(stem.toLowerCase())
+            if (family === 'java') {
+              return stem === symbolName
+            }
+            return (
+              stem.length > 0 &&
+              (symbolName.toLowerCase().includes(stem.toLowerCase()) ||
+                foldNameSeparators(stem) === foldNameSeparators(symbolName))
+            )
           })
-          .slice(0, 1)
+          .slice(0, family === 'go' ? 2 : 1)
       : candidates
     if (signal?.aborted || siblings.length === 0) {
       return []
     }
-    for (let offset = 0; offset < siblings.length; offset += SIBLING_READ_CONCURRENCY) {
+    // Hover reads its second candidate only when the first does not declare the symbol.
+    const batchSize = params.passive ? 1 : SIBLING_READ_CONCURRENCY
+    for (let offset = 0; offset < siblings.length; offset += batchSize) {
       if (signal?.aborted) {
         return []
       }
-      const batch = siblings.slice(offset, offset + SIBLING_READ_CONCURRENCY)
+      const batch = siblings.slice(offset, offset + batchSize)
       const perSibling = await mapWithBoundedConcurrency(
         batch,
         SIBLING_READ_CONCURRENCY,
