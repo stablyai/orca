@@ -47,7 +47,7 @@ import {
   ORCAD_E2E_IDLE_TIMEOUT_ENV,
   readOrcadE2EIdleTimeoutMs
 } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-idle-exit'
-import { EXPORT_HOST_MALLOC_TUNABLES_SH } from '../../memory/host-malloc-tunables'
+import { EXPORT_HOST_MALLOC_TUNABLES_SH } from '../../../shared/runtime/host-malloc-tunables'
 import { ORCAD_MANAGED_ACTIVATION_ROOT_ENV } from '../../../shared/remote-runtime/serve-supervisor/orcad-managed-launch-env'
 
 export type OrcadLaunchSpec = {

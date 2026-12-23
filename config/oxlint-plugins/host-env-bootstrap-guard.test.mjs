@@ -86,7 +86,7 @@ check(
       code: `import(${JSON.stringify(pathToFileURL(`${dir}/host-process-token.js`).href)})`
     },
     {
-      filename: 'src/main/memory/host-malloc-tunables.ts',
+      filename: 'src/shared/runtime/host-malloc-tunables.ts',
       code: "import { withLiveHostProcessToken } from '../ipc/pty/host-env/host-process-token'"
     }
   ]

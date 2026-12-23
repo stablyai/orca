@@ -3,7 +3,7 @@ import { dirname, join } from 'node:path'
 import { constants } from 'node:os'
 import { spawnProcess } from '@orca/process-host'
 import { isBunCompiledExecutable, resolveOrcadInstallRoot } from '../host-runtime/orcad-app-paths'
-import { hostMallocTunablesSpawnEnv } from '../../memory/host-malloc-tunables'
+import { hostMallocTunablesSpawnEnv } from '../../../shared/runtime/host-malloc-tunables'
 import { ORCAD_EXIT_CONFIGURATION } from '../serve-startup/orcad-configuration-exit'
 import {
   ORCAD_NODE_RUNTIME_MARKER_FILENAME,

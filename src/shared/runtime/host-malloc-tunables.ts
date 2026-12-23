@@ -4,7 +4,6 @@
  * launch sets it and each host process removes it at once: shells, agents and git must keep the
  * user's malloc.
  */
-import type { OrcadLaunchEnvEntry } from '../managed-server/install/orcad-host-transport'
 
 export const HOST_MALLOC_TUNABLES = 'glibc.malloc.mmap_threshold=16384'
 export const GLIBC_TUNABLES_ENV = 'GLIBC_TUNABLES'
@@ -14,7 +13,11 @@ export const HOST_MALLOC_TUNABLES_ENV = 'ORCA_HOST_MALLOC_TUNABLES'
 let claimed: string | null = null
 
 /** A GLIBC_TUNABLES the user already set (e.g. via WSLENV) wins; the claim then leaves it alone. */
-export function hostMallocTunablesLaunchEnv(): OrcadLaunchEnvEntry[] {
+export function hostMallocTunablesLaunchEnv(): [
+  name: string,
+  value: string,
+  mode?: 'keep-existing'
+][] {
   return [
     [GLIBC_TUNABLES_ENV, HOST_MALLOC_TUNABLES, 'keep-existing'],
     [HOST_MALLOC_TUNABLES_ENV, HOST_MALLOC_TUNABLES]

@@ -215,7 +215,7 @@ F 68 1 e0 - 1:1
 F 68 1 b0 - 1:1
 M 83 src/main/daemon/daemon-entry.ts
 F 83 1 b0 - 1:1
-M 84 src/main/memory/host-malloc-tunables.ts
+M 84 src/shared/runtime/host-malloc-tunables.ts
 F 84 0 b0 - 1:1
 M 85 src/main/ipc/pty/host-env/host-process-token.ts
 F 85 0 b0 - 1:1

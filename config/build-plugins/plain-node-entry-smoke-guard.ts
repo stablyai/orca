@@ -11,7 +11,7 @@ import {
   GLIBC_TUNABLES_ENV,
   HOST_MALLOC_TUNABLES,
   HOST_MALLOC_TUNABLES_ENV
-} from '../../src/main/memory/host-malloc-tunables'
+} from '../../src/shared/runtime/host-malloc-tunables'
 
 // Owned by the argv parser in src/main/daemon/launch/daemon-command-arguments.ts — keep in sync.
 const DAEMON_USAGE_PREFIX = 'Usage: daemon-entry'

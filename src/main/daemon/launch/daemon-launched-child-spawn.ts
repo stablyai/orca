@@ -21,7 +21,7 @@ import {
   resolveOrcaInternalChildName
 } from '../../../shared/runtime/orcad-internal-child'
 import { removeChromiumDisabledSessionBus } from '../../pty/shell-startup/chromium-session-bus-env'
-import { hostMallocTunablesDaemonEnv } from '../../memory/host-malloc-tunables'
+import { hostMallocTunablesDaemonEnv } from '../../../shared/runtime/host-malloc-tunables'
 import {
   appImageDaemonIdentityPath,
   buildAppImageDaemonCommand,

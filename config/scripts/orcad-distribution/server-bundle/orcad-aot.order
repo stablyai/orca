@@ -275,7 +275,7 @@ F 86 1 b0 - 1:1
 F 43 194 b0 - 4775:3
 M 105 src/main/orcad/main.ts
 F 105 1 b0 - 1:1
-M 106 src/main/memory/host-malloc-tunables.ts
+M 106 src/shared/runtime/host-malloc-tunables.ts
 F 106 0 b0 - 1:1
 M 107 src/main/ipc/pty/host-env/host-process-token.ts
 F 107 0 b0 - 1:1

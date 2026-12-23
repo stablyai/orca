@@ -2,7 +2,7 @@ import {
   GLIBC_TUNABLES_ENV,
   HOST_MALLOC_TUNABLES_ENV,
   rememberDaemonMallocTunables
-} from '../../../memory/host-malloc-tunables'
+} from '../../../../shared/runtime/host-malloc-tunables'
 import {
   assertLiveHostProcessBootstrap,
   type HostProcessBootstrap,
