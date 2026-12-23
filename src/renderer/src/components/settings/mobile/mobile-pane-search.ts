@@ -101,11 +101,11 @@ export const getMobilePaneSearchEntries = createLocalizedCatalog(() => [
   {
     title: translate(
       'auto.components.settings.mobile.pane.search.1e711aca11',
-      'When you leave the mobile app'
+      'Terminal size after leaving mobile'
     ),
     description: translate(
       'auto.components.settings.mobile.pane.search.707fc78052',
-      'Choose what happens to terminals you were viewing on mobile after you close the app or switch away.'
+      'Keep phone dimensions or restore desktop size when you leave the app.'
     ),
     keywords: [
       ...translateSearchKeyword('auto.components.settings.mobile.pane.search.6db86f445f', 'mobile'),
