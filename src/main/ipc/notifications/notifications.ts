@@ -1,4 +1,4 @@
-import { app, BaseWindow, Notification, ipcMain, powerMonitor } from 'electron'
+import { BaseWindow, Notification, ipcMain, powerMonitor } from 'electron'
 import { readDesktopAwayState } from '../../notifications/desktop-away-state'
 import { closeDesktopNotification } from '../../notifications/desktop-notification'
 import type { Store } from '../../persistence/loading-store/store'
@@ -38,14 +38,7 @@ const NOTIFICATION_PERMISSION_IPC_CHANNELS = [
 let stopRuntimeAttentionEvents: (() => void) | undefined
 let stopSettledPromptEvents: (() => void) | undefined
 
-function clearTrayAttentionOnFocus(): void {
-  setTrayAttention(false)
-}
-
 export function registerNotificationHandlers(store: Store, runtime?: OrcaRuntimeService): void {
-  app.off('browser-window-focus', clearTrayAttentionOnFocus)
-  app.on('browser-window-focus', clearTrayAttentionOnFocus)
-
   ipcMain.removeHandler('notifications:getDesktopAwayState')
   ipcMain.handle('notifications:getDesktopAwayState', () => readDesktopAwayState(powerMonitor))
 
@@ -217,7 +210,6 @@ export function registerNotificationHandlers(store: Store, runtime?: OrcaRuntime
             readNotificationSettings: () => store.getSettings().notifications,
             findActiveWindow: (request) => findNotificationTargetWindow(request, runtime),
             isWindowVisible: isMainWindowVisible,
-            // A window on another virtual desktop still reports visible, so focus decides.
             isAppFocused: () => BaseWindow.getFocusedWindow() !== null,
             setTrayAttention,
             isNotificationSupported: () => Notification.isSupported(),

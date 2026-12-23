@@ -9,6 +9,7 @@ import {
   MacNotificationPermissionCard,
   useMacNotificationPermissionState
 } from '@/components/notifications/mac-notification-permission-card'
+import { getUnreadBadgeLabel } from './local-notifications-search'
 import { NotificationSettingToggle } from './NotificationSettingToggle'
 import { NotificationHostToggles } from './NotificationHostToggles'
 import { NotificationSoundSection } from './NotificationSoundSection'
@@ -224,7 +225,7 @@ export function NotificationsPane({
         {supportsUnreadIconBadge() ? (
           <NotificationSettingToggle
             icon={<CircleDot className="size-4" />}
-            label={t('settings.notifications.dockUnreadBadge.label', 'Unread count on Dock icon')}
+            label={getUnreadBadgeLabel(t)}
             description={t(
               'settings.notifications.dockUnreadBadge.description',
               'Count workspaces with unread activity. Off by default.'

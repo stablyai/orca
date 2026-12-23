@@ -4,7 +4,7 @@ import {
   revealWindowsAwaitingAppActive,
   showWhenAppActive
 } from '../../../../window/activation/foreground-activation-policy'
-import { setTrayAttention } from '../../../../tray/system-tray'
+import { clearTrayAttentionOnFocus } from '../../../../tray/system-tray'
 import {
   discardBrowserPopupContents,
   prepareNativeBrowserPopup
@@ -180,10 +180,10 @@ export function openPopupWithOriginBar(
   // Re-pin on explicit fullscreen events; resize alone does not cover every platform.
   window.on('enter-full-screen', layoutViews)
   window.on('leave-full-screen', layoutViews)
-  // Off macOS, a return to Orca through this popup alone raises no app event, so clear the tray dot here too.
+  // Off macOS, a return to Orca through this popup alone raises no app event.
   window.on('focus', () => {
     revealWindowsAwaitingAppActive()
-    setTrayAttention(false)
+    clearTrayAttentionOnFocus()
   })
   layoutViews()
 

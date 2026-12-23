@@ -21,7 +21,7 @@ import {
   notifyMainWindowHidden,
   trackMainWindowShown
 } from '../../window/visibility/main-window-visibility'
-import { setTrayAttention } from '../../tray/system-tray'
+import { clearTrayAttentionOnFocus, setTrayAttention } from '../../tray/system-tray'
 import { createSystemTrayDeferred } from './main-window-actions'
 import { showRendererRecoveryPrompt } from './main-window-renderer-recovery-prompt'
 import { installMainWindowAgentStatusListeners } from './main-window-agent-status'
@@ -290,6 +290,8 @@ export async function openMainWindow(options: MainWindowOpenOptions = {}): Promi
   window.on('minimize', notifyMainWindowHidden)
   window.on('show', () => setTrayAttention(false))
   window.on('restore', () => setTrayAttention(false))
+  app.off('browser-window-focus', clearTrayAttentionOnFocus)
+  app.on('browser-window-focus', clearTrayAttentionOnFocus)
   installMainWindowAgentStatusListeners({
     onRecordAgentState: (agentType, status) =>
       recordCoalescedCrashBreadcrumb({

@@ -155,7 +155,9 @@ export function createNotificationDeliveryService(
       }
       // Desktop gates must not suppress tray attention.
       if (request.source === 'agent-task-complete' || request.source === 'terminal-bell') {
-        if (!deps.isWindowVisible(deps.findActiveWindow(request)) || !deps.isAppFocused()) {
+        // Linux reports a window on another virtual desktop as visible, so focus decides there.
+        const awayFromApp = deps.platform === 'linux' && !deps.isAppFocused()
+        if (awayFromApp || !deps.isWindowVisible(deps.findActiveWindow(request))) {
           deps.setTrayAttention(true)
         }
       }
