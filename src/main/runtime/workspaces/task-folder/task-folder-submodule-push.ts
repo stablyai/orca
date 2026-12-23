@@ -1,33 +1,37 @@
+import { parseWslUncPath } from '../../../../shared/file-access/wsl-paths'
+import { readGitlinkPaths } from '../../../git/worktrees/removal/worktree-submodule-repositories'
 import { runTaskFolderGit } from './task-folder-git'
 
-async function readRecursionSetting(
-  cwd: string,
-  key: string,
-  asBoolean = false
-): Promise<string | undefined> {
-  try {
-    return await runTaskFolderGit(cwd, ['config', ...(asBoolean ? ['--bool'] : []), '--get', key])
-  } catch (error) {
+async function readRecursionSetting(cwd: string): Promise<string | undefined> {
+  // Git applies these keys to the same setting in config order, including across scopes.
+  const settings = await runTaskFolderGit(cwd, [
+    'config',
+    '--null',
+    '--get-regexp',
+    '^(push\\.recursesubmodules|submodule\\.recurse)$'
+  ]).catch((error: unknown) => {
     if (error && typeof error === 'object' && 'code' in error && error.code === 1) {
-      return undefined
+      return ''
     }
     throw error
+  })
+  const last = settings.split('\0').at(-2)
+  if (last === 'submodule.recurse' || last?.startsWith('submodule.recurse\n')) {
+    const enabled = await runTaskFolderGit(cwd, ['config', '--bool', '--get', 'submodule.recurse'])
+    return enabled === 'true' ? 'on-demand' : 'no'
   }
+  return last?.slice('push.recursesubmodules\n'.length)
 }
 
 export async function submodulePushMode(cwd: string): Promise<'only' | 'on-demand' | null> {
-  const configured = await readRecursionSetting(cwd, 'push.recurseSubmodules')
+  const configured = await readRecursionSetting(cwd)
   if (configured === 'only') {
     return 'only'
   }
-  const onDemand =
-    configured === undefined
-      ? (await readRecursionSetting(cwd, 'submodule.recurse', true)) === 'true'
-      : configured === 'on-demand'
-  if (!onDemand) {
+  if (configured !== 'on-demand') {
     return null
   }
-  // Git can push an initialized child even if submodule.<name>.active is false.
-  const status = await runTaskFolderGit(cwd, ['submodule', 'status', '--cached'])
-  return status ? 'on-demand' : null
+  // Git can push inactive children and skips unpopulated gitlinks without a .gitmodules entry.
+  const links = await readGitlinkPaths({ cwd, wslDistro: parseWslUncPath(cwd)?.distro })
+  return links.length ? 'on-demand' : null
 }
