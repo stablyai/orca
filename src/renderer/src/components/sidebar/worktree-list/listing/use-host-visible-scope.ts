@@ -2,7 +2,7 @@ import { useMemo } from 'react'
 import { useShallow } from '@/store/shallow'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { selectVisibleSidebarFolderWorkspaces } from '../../../../../../shared/sidebar-list/hosts/visible-folder-workspaces'
-import type { Worktree } from '../../../../../../shared/worktree/types'
+import type { WorkspaceStatusDefinition, Worktree } from '../../../../../../shared/worktree/types'
 import {
   selectPendingWorktreeCreationKeys,
   toPendingCreationRefs
@@ -14,7 +14,6 @@ import {
   type RelayedWslCopies
 } from '../../../../../../shared/remote-runtime/relay/relayed-wsl-listed-copies'
 import type { ProjectGroup } from '../../../../../../shared/project/groups/project-group-types'
-import type { WorkspaceStatusDefinition } from '../../../../../../shared/worktree/types'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import type { SidebarWorktreeFilters } from './use-filters'
