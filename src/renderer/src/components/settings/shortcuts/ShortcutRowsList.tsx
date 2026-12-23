@@ -74,6 +74,7 @@ export function ShortcutRowsList({
               effective={row.effective}
               modified={row.modified}
               clearOnly={row.clearOnly}
+              managedByDesktop={row.managedByDesktop}
               error={errors[row.item.id]}
               warnings={row.warnings}
               terminalStatus={row.terminalStatus}

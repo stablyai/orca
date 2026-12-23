@@ -28,6 +28,8 @@ type ShortcutCommandBlockProps = {
   effective: readonly string[]
   modified: boolean
   clearOnly: boolean
+  /** The desktop owns the key; the row only says where to change it. */
+  managedByDesktop?: boolean
   error?: string
   warnings: readonly string[]
   terminalStatus?: ShortcutTerminalStatus
@@ -53,6 +55,7 @@ export function ShortcutCommandBlock({
   effective,
   modified,
   clearOnly,
+  managedByDesktop = false,
   error,
   warnings,
   terminalStatus,
@@ -72,17 +75,18 @@ export function ShortcutCommandBlock({
   const dashboardOffStatusId = useId()
   const dashboardOffLabel = t('settings.shortcuts.dashboardOff', 'Dashboard is off')
   const hasBinding = effective.length > 0
-  const isMulti = !clearOnly && effective.length >= 2
+  const editable = !clearOnly && !managedByDesktop
+  const isMulti = editable && effective.length >= 2
   // An explicit empty override means the user turned the action off entirely.
-  const isDisabled = modified && !hasBinding
+  const isDisabled = modified && !hasBinding && !managedByDesktop
   const isRecording = !clearOnly && recordingBindingIndex !== null
   const showAppendSlot = isRecording && recordingBindingIndex >= effective.length
   const isDigitIndex = isDigitIndexActionId(item.id)
   const canEnable = isDisabled && previousBindings.length > 0
-  const canAppend = !clearOnly && hasBinding && !showAppendSlot
-  const canDisable = !clearOnly && hasBinding
+  const canAppend = editable && hasBinding && !showAppendSlot
+  const canDisable = editable && hasBinding
   const hasWideActions = canAppend || modified || canDisable || isMulti
-  const showNarrowMenu = !clearOnly && (hasBinding || !showAppendSlot) && hasWideActions
+  const showNarrowMenu = editable && (hasBinding || !showAppendSlot) && hasWideActions
   const rowSurfaceRef = useRef<HTMLDivElement | null>(null)
   const addShortcutButtonRef = useRef<HTMLButtonElement | null>(null)
   const pendingMenuFallbackFocusRef = useRef(false)
@@ -200,7 +204,7 @@ export function ShortcutCommandBlock({
                 tooltipSideOffset={4}
               />
             </span>
-            {modified && !clearOnly ? (
+            {modified && editable ? (
               <Badge variant="compactOutline">
                 {t('auto.components.settings.ShortcutCommandBlock.287e07ddde', 'Modified')}
               </Badge>
@@ -244,7 +248,7 @@ export function ShortcutCommandBlock({
               dashboardOffStatusId={dashboardOffStatusId}
               dashboardOffLabel={dashboardOffLabel}
               canAppend={canAppend}
-              modified={modified}
+              modified={modified && !managedByDesktop}
               canDisable={canDisable}
               isMulti={isMulti}
               onAppend={handleAppend}
@@ -271,7 +275,7 @@ export function ShortcutCommandBlock({
             ) : null}
 
             {/* Keep Enable/Add visible for unbound actions so rows cannot appear empty; Enable restores remembered chords. */}
-            {!clearOnly && !hasBinding && !showAppendSlot ? (
+            {editable && !hasBinding && !showAppendSlot ? (
               canEnable ? (
                 <Button
                   type="button"
@@ -311,7 +315,11 @@ export function ShortcutCommandBlock({
               )
             ) : null}
 
-            {clearOnly ? (
+            {managedByDesktop ? (
+              <span className="px-2 text-2xs leading-4 text-muted-foreground">
+                {t('settings.shortcuts.managedByDesktop', 'Set in the desktop’s shortcut settings')}
+              </span>
+            ) : clearOnly ? (
               <span className="flex min-w-0 flex-col items-end gap-1 px-2">
                 {effective.map((binding) => (
                   <ShortcutKeyCombo

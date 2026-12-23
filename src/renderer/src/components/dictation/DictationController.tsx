@@ -29,6 +29,7 @@ import {
   showSpeechErrorToast
 } from './dictation-toasts'
 import { useHoldDictationGesture } from './use-hold-dictation-gesture'
+import { useGlobalDictationShortcut } from './use-global-dictation-shortcut'
 import { publishDictationMeter } from './dictation-meter-store'
 import { useDictationSilenceStop } from './use-dictation-silence-stop'
 import { stopAfterSilenceSeconds } from '../../../../shared/speech/dictation/dictation-silence-stop'
@@ -382,12 +383,21 @@ export function DictationController() {
     stopDictation
   })
 
+  const { isHolding: isAnyHolding } = useGlobalDictationShortcut({
+    sessionRef,
+    hasPendingStart,
+    startDictation,
+    stopDictation,
+    toggleDictation,
+    isWindowHolding: isHolding
+  })
+
   useDictationSilenceStop(
     dictationState === 'listening',
     voice?.dictationMode,
     stopAfterSilenceSeconds(voice),
     getLastSpeechAt,
-    isHolding,
+    isAnyHolding,
     () => void stopDictation()
   )
 

@@ -58,6 +58,7 @@ export function ShortcutsPane(): React.JSX.Element {
         policy['mobile-emulator'].state === 'enabled'
       ] as const
     }, shallow)
+  const voiceSettings = useAppStoreKey('settings', (settings) => settings?.voice)
   const agentDashboardEnabled = useAppStoreKey(
     'settings',
     (settings) => settings?.experimentalAgentDashboardPopout === true
@@ -92,6 +93,7 @@ export function ShortcutsPane(): React.JSX.Element {
           managedBrowserCreationEnabled,
           mobileEmulatorCreationEnabled,
           agentDashboardEnabled,
+          desktopShortcutSettings: { voice: voiceSettings },
           settingsSearchQuery: searchQuery,
           shortcutQuery,
           shortcutFilter
@@ -111,7 +113,8 @@ export function ShortcutsPane(): React.JSX.Element {
       shortcutFilter,
       shortcutQuery,
       t,
-      terminalShortcutPolicy
+      terminalShortcutPolicy,
+      voiceSettings
     ]
   )
 

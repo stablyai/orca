@@ -6,7 +6,11 @@ import { Button } from '@/components/ui/button'
 import { Progress } from '@/components/ui/progress'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useShortcutKeyDetails } from '@/lib/keyboard/useShortcutLabel'
+import { useGlobalShortcutStatus } from '@/lib/keyboard/global-shortcuts'
+import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
+import { isShortcutManagedByDesktop } from '../../../../shared/global-shortcuts/desktop-managed-shortcuts'
 import { i18n } from '@/i18n/i18n'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
 import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
 import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
@@ -48,7 +52,24 @@ export function DictationSetupPill({
   onClose: () => void
 }) {
   const t = useTranslate()
-  const shortcut = useShortcutKeyDetails('voice.dictation')
+  const orcaShortcut = useShortcutKeyDetails('voice.dictation')
+  const voice = useAppStoreKey('settings', (settings) => settings?.voice)
+  const desktopManaged = isShortcutManagedByDesktop(
+    'voice.dictation',
+    { voice },
+    getShortcutPlatform()
+  )
+  const desktopStatus = useGlobalShortcutStatus('voice.dictation', desktopManaged)
+  // While the desktop owns the key, name the key it reports, as one cap in its own spelling.
+  const shortcut = desktopManaged
+    ? {
+        keys:
+          desktopStatus?.state === 'registered' && desktopStatus.trigger
+            ? [desktopStatus.trigger]
+            : [],
+        doubleTap: false
+      }
+    : orcaShortcut
   const download = useSpeechModelUpdateDownload(target, onClose)
   const { phase, percent } = download
   const retired = Boolean(target.retired)

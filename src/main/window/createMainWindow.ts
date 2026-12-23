@@ -33,6 +33,7 @@ import { installMainWindowActivityRelay } from './main-window/main-window-activi
 import { stopHiddenWindowFramePumpOnShow } from './visibility/hidden-window-frame-pump'
 import { MAIN_WINDOW_KEY } from '../../shared/window-ownership/window-claims'
 import { shouldPumpHiddenWindowFrames } from '../../shared/app-lifecycle/windows/hidden-window-frame-pump'
+import { isShortcutManagedByDesktop } from '../../shared/global-shortcuts/desktop-managed-shortcuts'
 import {
   forceRepaint,
   installMacosVisibilityRepaint,
@@ -112,9 +113,13 @@ export function createMainWindow(
   const linuxTilingWindowMode = settings?.linuxTilingWindowMode === true
   const cancelDictationForwarding = whenBrowserHubLoaded(({ browserManager }) =>
     browserManager.setDictationShortcutForwardingPredicate(() => {
-      const voice = nativeSettings?.getSettings().voice
+      const current = nativeSettings?.getSettings()
+      if (isShortcutManagedByDesktop('voice.dictation', current, process.platform)) {
+        return 'consume'
+      }
+      const voice = current?.voice
       // Chromium drops a page's key releases after a press cancelled here, so Hold can't see its release; the page keeps the key then.
-      return voice?.enabled === true && voice.dictationMode !== 'hold'
+      return voice?.enabled === true && voice.dictationMode !== 'hold' ? 'forward' : 'pass'
     })
   )
   const windowMaterial = resolveWindowMaterial(

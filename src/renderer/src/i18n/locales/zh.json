@@ -847,7 +847,8 @@
         "tabs": "标签页",
         "terminalPanes": "终端窗格",
         "bots": "Bots"
-      }
+      },
+      "managedByDesktop": "在桌面的快捷键设置中指定"
     },
     "network": {
       "proxyUrlErrors": {
@@ -13305,7 +13306,10 @@
               "gpuKeyword": "显卡",
               "cleanupDescription": "在插入前，让智能体修正标点、数字和口头更正。",
               "cleanupKeyword": "纠正词",
-              "cleanupScratchKeyword": "撤回刚才的话"
+              "cleanupScratchKeyword": "撤回刚才的话",
+              "outsideOrcaTitle": "在 Orca 之外也使用听写快捷键",
+              "outsideOrcaDescription": "在其他应用位于前台时开始听写。",
+              "outsideOrcaKeyword": "全局快捷键"
             }
           }
         },
@@ -25037,6 +25041,11 @@
           "hold": "按住 {{shortcut}} 时说话",
           "toggle": "按 {{shortcut}} 开始，再按一次停止"
         },
+        "outsideOrca": {
+          "label": "在 Orca 之外也使用听写快捷键",
+          "description": "当其他应用在前台时按 {{shortcut}}。文本会进入 Orca 中当前聚焦的文本框；若没有聚焦的文本框，则复制到剪贴板。",
+          "desktopKey": "桌面快捷键"
+        },
         "words": {
           "title": "词语"
         },
@@ -25546,6 +25555,16 @@
       },
       "plugins": {
         "localOnlyNotice": "安装在此电脑上的插件。{{host}} 有自己的插件。"
+      },
+      "desktopShortcut": {
+        "registering": "正在等待桌面确认快捷键…",
+        "listening": "桌面正在监听 {{keys}}。",
+        "noKey": "桌面没有为此快捷键分配按键。请在桌面的快捷键设置中指定。",
+        "noPortal": "不可用：桌面未提供全局快捷键（xdg-desktop-portal GlobalShortcuts）。",
+        "declined": "桌面未接受该快捷键。关闭后重新打开此选项即可再次请求。",
+        "failed": "无法将快捷键注册到桌面。关闭后重新打开此选项即可重试。",
+        "configureFailed": "无法打开桌面的快捷键设置。",
+        "openSettings": "打开桌面快捷键设置"
       }
     },
     "agentChildRow": {
@@ -36179,5 +36198,8 @@
     "noticeSettingsLink": "设置 › 智能体",
     "turnOff": "关闭",
     "gotIt": "知道了"
+  },
+  "globalShortcuts": {
+    "dictation": "Orca：听写"
   }
 }

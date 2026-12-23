@@ -1905,7 +1905,8 @@
         "conflicts": "Çakışmalar"
       },
       "conflict": "{{binding}} kısayolu {{titles}} ile çakışıyor.",
-      "dashboardOff": "Pano kapalı"
+      "dashboardOff": "Pano kapalı",
+      "managedByDesktop": "Masaüstünün kısayol ayarlarında belirlenir"
     },
     "ssh": {
       "status": {
@@ -14467,7 +14468,10 @@
               "gpuKeyword": "ekran kartı",
               "cleanupDescription": "Eklemeden önce ajanınızın noktalama işaretlerini, sayıları ve sözlü düzeltmeleri düzenlemesine izin verin.",
               "cleanupKeyword": "düzeltme sözcüğü",
-              "cleanupScratchKeyword": "son söyleneni geri al"
+              "cleanupScratchKeyword": "son söyleneni geri al",
+              "outsideOrcaTitle": "Dikte kısayolunu Orca dışında da kullan",
+              "outsideOrcaDescription": "Başka bir uygulama öndeyken dikteyi başlatın.",
+              "outsideOrcaKeyword": "genel kısayol"
             }
           }
         },
@@ -26126,6 +26130,11 @@
           "hold": "{{shortcut}} basılıyken konuşun.",
           "toggle": "Başlatmak için {{shortcut}} tuşuna, durdurmak için yine basın."
         },
+        "outsideOrca": {
+          "label": "Dikte kısayolunu Orca dışında da kullan",
+          "description": "Başka bir uygulama öndeyken {{shortcut}} tuşuna basın. Metin, Orca'da odaktaki metin alanına gider; odakta alan yoksa panoya kopyalanır.",
+          "desktopKey": "masaüstü kısayolu"
+        },
         "words": {
           "title": "Kelimeler"
         },
@@ -26635,6 +26644,16 @@
       },
       "plugins": {
         "localOnlyNotice": "Bu bilgisayarda yüklü eklentiler. {{host}} kendi eklentilerini kullanır."
+      },
+      "desktopShortcut": {
+        "registering": "Masaüstünün kısayolu onaylaması bekleniyor…",
+        "listening": "Masaüstü {{keys}} kısayolunu dinliyor.",
+        "noKey": "Masaüstünde bu kısayol için tuş yok. Masaüstünün kısayol ayarlarından bir tuş atayın.",
+        "noPortal": "Kullanılamıyor: masaüstü genel kısayollar (xdg-desktop-portal GlobalShortcuts) sunmuyor.",
+        "declined": "Masaüstü kısayolu kabul etmedi. Yeniden sormak için bu seçeneği kapatıp açın.",
+        "failed": "Kısayol masaüstüne kaydedilemedi. Yeniden denemek için bu seçeneği kapatıp açın.",
+        "configureFailed": "Masaüstünün kısayol ayarları açılamadı.",
+        "openSettings": "Masaüstü kısayol ayarlarını aç"
       }
     },
     "agentChildRow": {
@@ -36172,5 +36191,8 @@
     "noticeSettingsLink": "Ayarlar › Ajanlar",
     "turnOff": "Kapat",
     "gotIt": "Anladım"
+  },
+  "globalShortcuts": {
+    "dictation": "Orca: Dikte"
   }
 }

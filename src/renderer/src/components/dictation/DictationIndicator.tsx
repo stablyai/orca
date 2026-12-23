@@ -3,6 +3,9 @@ import { ShortcutKeyCombo } from '@/components/ui/ShortcutKeyCombo'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useShortcutKeyDetails } from '@/lib/keyboard/useShortcutLabel'
+import { useGlobalShortcutStatus } from '@/lib/keyboard/global-shortcuts'
+import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
+import { isShortcutManagedByDesktop } from '../../../../shared/global-shortcuts/desktop-managed-shortcuts'
 import { useTranslate } from '@/i18n/use-translate'
 import { installWindowVisibilityInterval } from '@/lib/window-activity/window-visibility-interval'
 import { cn } from '@/lib/class-names'
@@ -221,7 +224,24 @@ export function DictationPillFinishButton({
   /** Hold mode finishes on release, so the toggle shortcut does not apply. */
   showShortcut?: boolean
 }) {
-  const shortcut = useShortcutKeyDetails('voice.dictation')
+  const orcaShortcut = useShortcutKeyDetails('voice.dictation')
+  const voice = useAppStoreKey('settings', (settings) => settings?.voice)
+  const desktopManaged = isShortcutManagedByDesktop(
+    'voice.dictation',
+    { voice },
+    getShortcutPlatform()
+  )
+  const desktopStatus = useGlobalShortcutStatus('voice.dictation', desktopManaged)
+  // While the desktop owns the key, name the key it reports, as one cap in its own spelling.
+  const shortcut = desktopManaged
+    ? {
+        keys:
+          desktopStatus?.state === 'registered' && desktopStatus.trigger
+            ? [desktopStatus.trigger]
+            : [],
+        doubleTap: false
+      }
+    : orcaShortcut
   return (
     <Tooltip>
       <TooltipTrigger asChild>

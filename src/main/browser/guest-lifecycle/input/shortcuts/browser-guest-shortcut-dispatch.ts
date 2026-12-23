@@ -20,7 +20,9 @@ import {
   textInputOwnsComposition
 } from '../../../../../shared/keybindings/text-input-shortcut-policy'
 
-export type ShouldForwardDictationShortcut = () => boolean
+/** forward: Orca dictates; consume: the desktop owns the key, so the page must not get it either; pass: the page keeps it. */
+export type DictationShortcutHandling = 'forward' | 'consume' | 'pass'
+export type ShouldForwardDictationShortcut = () => DictationShortcutHandling
 export type IsMobileEmulatorEnabled = () => boolean
 export type GuestShortcutInput = WindowShortcutInput & {
   isAutoRepeat?: boolean
@@ -90,10 +92,15 @@ export function forwardGuestShortcutInput(
     !shortcutProducesText(input, process.platform) &&
     !keybindingMatchesAction('browser.grabElement', input, process.platform, keybindings)
   // An IME composition keeps the key, as in the main window.
-  const forwardsDictation =
-    action?.type === 'dictationKeyDown' &&
-    !textInputOwnsComposition(input) &&
-    shouldForwardDictationShortcut?.() === true
+  const dictationHandling =
+    action?.type === 'dictationKeyDown' && !textInputOwnsComposition(input)
+      ? (shouldForwardDictationShortcut?.() ?? 'pass')
+      : 'pass'
+  const forwardsDictation = dictationHandling === 'forward'
+  if (dictationHandling === 'consume') {
+    event.preventDefault()
+    return true
+  }
   // Why: Ctrl+Alt can be AltGr on Windows/Linux; leave those chords with the page.
   const mayBeAltGraph =
     process.platform !== 'darwin' && hasModifier(input, 'control') && hasModifier(input, 'alt')

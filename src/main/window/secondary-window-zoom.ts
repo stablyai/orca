@@ -82,7 +82,8 @@ export function installSecondaryFullWindowInputRouting(
       isAutoRepeat,
       floatingTerminalInputFocused: focusMirror.isFloatingTerminalInputFocused(),
       floatingPanelFocused: focusMirror.isFloatingPanelFocused(),
-      voice: nativeSettings?.getSettings().voice
+      voice: nativeSettings?.getSettings().voice,
+      platform: process.platform
     })
     if (dispatch === 'pass') {
       return false
