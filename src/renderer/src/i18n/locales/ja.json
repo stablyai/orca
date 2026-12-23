@@ -251,7 +251,7 @@
         "textSize": "テキストサイズ",
         "textSizeDescription": "メッセージ、アクティビティ、入力欄に適用します。チャット内で {{increase}} または {{decrease}} でも調整できます。",
         "codeTextSize": "コードのテキストサイズ",
-        "codeTextSizeDescription": "コードブロック、インラインコード、コマンド、ツールの出力。",
+        "codeTextSizeDescription": "コードブロック、コマンド、ツールの出力。",
         "lineHeight": "行の高さ",
         "lineHeightDescription": "メッセージの段落やリストの行間。",
         "lineHeightKeywordLineHeight": "行の高さ",
@@ -332,7 +332,10 @@
       },
       "worktreeCardStyle": {
         "prFocused": "PR 重視",
-        "minimal": "ミニマル"
+        "minimal": "ミニマル",
+        "preview": "プレビュー",
+        "sampleTitle": "購入合計を修正",
+        "sampleAgentMessage": "合計に税が含まれるようになりました"
       },
       "warpThemes": {
         "couldNotReadFile": "ファイルを読み取れませんでした。",
@@ -424,6 +427,7 @@
         "title": "新規タブのプロファイル"
       },
       "extensions": {
+        "teamDisabled": "チームがブラウザ拡張機能を無効にしています。",
         "sourceUnpacked": "パッケージ化されていない",
         "sourceWebStore": "Chrome ウェブストア",
         "options": "オプション",
@@ -578,6 +582,7 @@
       }
     },
     "agents": {
+      "fullAccessTeamDisabled": "チームがフルアクセスを無効にしています。フルアクセスに設定された Agent は、代わりに承認を求めます。",
       "codexTerminalServerIsolation": {
         "title": "Codex ターミナルごとにサーバーを分離",
         "description": "新規ターミナルは個別に状態を追跡し、終了できます。Codex の Agent 概要を使う場合はオフにします。"
@@ -793,6 +798,19 @@
       }
     },
     "general": {
+      "settingsFile": {
+        "edit": "ファイルを編集",
+        "unreadable": "Orca がこのファイルを読み取れないため、これまでの設定を引き続き使用します。",
+        "unwritable": "Orca がこのファイルに変更を保存できません。",
+        "pending": "ここでの変更はこのコンピュータに保存されます。",
+        "invalid": "値が無効なため適用されなかった設定：{{keys}}",
+        "ignored": "このファイルからは指定できない設定：{{keys}}",
+        "openFailed": "settings.json を開けませんでした",
+        "title": "設定ファイル",
+        "description": "設定をまとめたファイルです。同期したり、ドットファイルと一緒に保管したりできます。アカウント、フォルダー、コマンドは含まれません。",
+        "repeated": "{{line}} 行目で {{key}} が重複しています。",
+        "mistake": "{{line}} 行目付近の JSON を確認してください。"
+      },
       "openInMenu": {
         "keyword": {
           "windsurf": "windsurf",
@@ -826,6 +844,9 @@
       },
       "search": {
         "keywords": {
+          "dotfiles": "ドットファイル",
+          "sync": "同期",
+          "backup": "バックアップ",
           "claude": "Claude",
           "auto_save": "自動保存",
           "source": "ソース",
@@ -1272,6 +1293,7 @@
       }
     },
     "bots": {
+      "permissionDefaultTooltipTeamDisabled": "チームが「{{configured}}」を無効にしているため、ボットは「{{mode}}」モードで起動します。",
       "fileChangedOnDisk": "{{file}} がディスク上で変更されました。",
       "pictureCurrent": "現在の画像",
       "agent": "Agent",
@@ -1494,7 +1516,7 @@
           "urlPlaceholder": "https://example.com/mcp",
           "transport": "Streamable HTTP · localhost はこのボットのコンピュータを指します。",
           "headers": "ヘッダー",
-          "authHint": "サーバーがブラウザでのサインインを必要とする場合、ネイティブチェックの後に「サインイン」が表示されます。",
+          "authHint": "ブラウザでのサインインが必要な場合は、Orca がサーバーを確認した後に「サインイン」が表示されます。",
           "executable": "実行ファイル",
           "commandPlaceholder": "npx",
           "args": "引数",
@@ -1514,7 +1536,7 @@
           "disclosure": "詳細を編集",
           "nameTaken": "{{name}} という名前のツールはすでにあります。別の名前を選んでください。",
           "useName": "{{name}} を使用",
-          "commandWarning": "このコマンドは、このコンピュータ上のこのボットのホームフォルダーで実行されます。追加または保存すると、ネイティブチェック中に起動することがあります。信頼できるソフトウェアのみ追加してください。",
+          "commandWarning": "このコマンドは、このコンピュータ上のこのボットのホームフォルダーで実行されます。ツールを追加または保存するときにも、動作確認のために Orca が実行することがあります。信頼できるソフトウェアのみ追加してください。",
           "cancel": "キャンセル",
           "saving": "保存中…",
           "save": "変更を保存",
@@ -1533,7 +1555,7 @@
           "unconfirmed": "未確認",
           "checkAgain": "再確認",
           "executionContextOnHost": "{{agent}} · {{host}}",
-          "commandWarningOnHost": "このコマンドは、{{host}} 上のこのボットのホームフォルダーで実行されます。追加または保存すると、ネイティブチェック中に起動することがあります。信頼できるソフトウェアのみ追加してください。",
+          "commandWarningOnHost": "このコマンドは、{{host}} 上のこのボットのホームフォルダーで実行されます。ツールを追加または保存するときにも、動作確認のために Orca が実行することがあります。信頼できるソフトウェアのみ追加してください。",
           "hideValue": "値を非表示",
           "showValue": "値を表示"
         },
@@ -2004,6 +2026,7 @@
       }
     },
     "shareSkills": {
+      "teamDisabled": "チームがスキルの共有を無効にしています。",
       "hostReadFailed": "{{host}} からスキル公開設定を読み込めませんでした。",
       "hostUnsupported": "{{host}} でスキルを共有するには、新しい Orca が必要です。{{host}} の Orca を更新してください。"
     },
@@ -2425,7 +2448,7 @@
     "mainWindow": "メインウィンドウ",
     "moveWorkspaceToNewWindow": "ワークスペースを新規ウィンドウへ移動",
     "moveTabToNewWindow": "タブを新規ウィンドウへ移動",
-    "moveBackToMainWindow": "メインウィンドウに戻す",
+    "moveBackToMainWindow": "メインウィンドウに移動",
     "windowTitleFormat": "{{title}} — Orca"
   },
   "tray": {
@@ -12171,7 +12194,7 @@
             },
             "worktreeCardStyle": {
               "title": "カードのスタイル",
-              "description": "サイドバーでのワークスペースカードの見た目を選択します。"
+              "description": "ワークスペースカードの見た目。"
             },
             "appRail": {
               "title": "アプリレール",
@@ -16065,6 +16088,10 @@
             "a1f2c8d901": "表示"
           },
           "SourceControl": {
+            "memberPushSkipped": "ローカルにコミットしました。別の操作が進行中です。完了してからプッシュしてください。",
+            "memberReviewChanged": "リポジトリに変更がありました。表示を更新し、変更内容を確認してからもう一度お試しください。",
+            "incompleteTaskIndex": "ソース管理ですべての変更を表示できません。変更を減らし、表示を更新してからコミットしてください。",
+            "createPrIntentReviewStaged": "ステージ済みの変更を確認してから、もう一度「PR を作成」を実行してください。",
             "1406954883": "すべてのメモをクリアします…",
             "conflictsSection": "競合",
             "cc05b2d088": "ファイルエクスプローラーで開く",
@@ -22593,7 +22620,13 @@
         "temporaryErrorWithHttpStatusRetryingIn": "一時的なエラー · {{duration}}後に再試行 (HTTP {{httpStatus}})",
         "temporaryErrorWithHttpStatusRetryingAttempts": "一時的なエラー · 再試行中 ({{attempt}}/{{maxAttempts}}) (HTTP {{httpStatus}})",
         "temporaryErrorWithHttpStatusRetrying": "一時的なエラー · 再試行中 (HTTP {{httpStatus}})",
-        "switchingAccounts": "{{agent}} が使用量の上限に達しました · アカウントを切り替え中…"
+        "switchingAccounts": "{{agent}} が使用量の上限に達しました · アカウントを切り替え中…",
+        "retryWithAttemptNumber": "{{label}} (#{{attempt}})",
+        "retryReasonStreamIdleTimeout": "ストリームのアイドルタイムアウト",
+        "retryReasonRequestTimedOut": "リクエストがタイムアウトしました",
+        "retryReasonConnectionRefused": "接続が拒否されました",
+        "retryReasonConnectionClosed": "接続が閉じられました",
+        "retryReasonNetworkError": "ネットワークエラー"
       },
       "jumpToLatest": "最新にジャンプ",
       "newRowsAnnouncement": "離れている間に新しいメッセージが届きました",
@@ -24126,9 +24159,12 @@
         "alwaysAllow": "常に許可",
         "thisServer": "このサーバー",
         "title": "{{from}} がこのコンピュータ上の {{to}} にメッセージを送ろうとしています",
-        "notNow": "今はしない",
-        "serverTitle": "{{server}} の Agent がここのボットにメッセージを送ることを許可しますか？",
-        "serverTitlePills": "<server>{{server}}</server> の Agent がここのボットにメッセージを送ることを許可しますか？"
+        "accessTitle": "{{server}} からあなたのボットへのメッセージを許可しますか？",
+        "about": "このリクエストについて",
+        "aboutBody": "{{server}} の Agent があなたのボットの 1 つにメッセージを送りました。あなたの確認を待っています。",
+        "onceEffect": "このメッセージを配信",
+        "alwaysAllowEffect": "{{server}} からのメッセージをすべて配信",
+        "denyEffect": "このメッセージを破棄"
       },
       "clientAsk": {
         "declined": "拒否しました",
@@ -24802,7 +24838,7 @@
         "markNewMessagesSearchUnread": "未読",
         "followUpBehaviorShortcutCopy": "ターンの終了までメッセージと画像を待機させます。{{shortcut}} で 1 件だけ逆の動作にします。入力欄が空の場合は、最初の待機メッセージをすぐに送信します。",
         "sendShortcutTitle": "メッセージの送信キー",
-        "sendShortcutCopy": "{{shortcut}} を選ぶと、Enter で改行できます。",
+        "sendShortcutCopy": "{{shortcut}} か {{shiftShortcut}} を選ぶと、Enter で改行できます。",
         "sendShortcutSearchNewLine": "改行",
         "sendShortcutSearchShortcut": "キーボードショートカット",
         "followUpBehaviorCopy": "ターンの終了までメッセージと画像を待機させます。Cmd/Ctrl+Enter で 1 件だけ逆の動作にします。入力欄が空の場合は、最初の待機メッセージをすぐに送信します。",
@@ -24945,6 +24981,7 @@
           "excellent": "非常に優秀"
         },
         "models": {
+          "teamLocalOnly": "チームがクラウドの音声認識モデルと AI クリーンアップを無効にしています。",
           "retired": "提供終了。削除すると空き容量が増えます。",
           "sendsToOpenAi": "音声を OpenAI に送信します。",
           "openAiCompatibleLabel": "OpenAI 互換",
@@ -27005,10 +27042,11 @@
       "moveToWindow": "ウィンドウへ移動",
       "showWindow": "ウィンドウを表示",
       "mainWindow": "メインウィンドウ",
-      "moveBackToMainWindow": "メインウィンドウに戻す",
-      "moveCountBackToMainWindow": "{{count}} 件をメインウィンドウに戻す",
+      "moveBackToMainWindow": "メインウィンドウに移動",
+      "moveAllBackToMainWindow": "{{count}} 件すべてをメインウィンドウに移動",
+      "moveCountBackToMainWindow": "{{count}} 件をメインウィンドウに移動",
       "showHostWindow": "{{host}}（ウィンドウを表示）",
-      "moveHostBackToMain": "{{host}}（メインに戻す）",
+      "moveHostBackToMain": "{{host}}（メインに移動）",
       "floatingTerminal": "フローティングターミナル",
       "busy": "ワークスペースはすでにウィンドウ間で移動中です。",
       "archived": "アーカイブ済みのワークスペースは新規ウィンドウで開けません。",
@@ -27040,6 +27078,16 @@
     },
     "threadsSplit": {
       "resize": "スレッド欄の高さを調整"
+    },
+    "hoverCard": {
+      "pullRequest": "PR {{reference}}",
+      "mergeRequest": "MR {{reference}}",
+      "issue": "Issue {{reference}}",
+      "startedByAutomation": "自動化により開始",
+      "startedBy": "開始元: {{name}}",
+      "madeWithCli": "Orca CLI で作成",
+      "stopPort": "停止",
+      "stopNamedPort": "{{name}} を停止"
     }
   },
   "editor": {
@@ -27552,6 +27600,8 @@
       "savedBranchRecipeGlobal": "ブランチ名レシピをグローバルの既定値として保存しました。"
     },
     "remoteError": {
+      "forcePushDestinationUnverified": "アップストリームブランチを設定するか、プッシュ先を明示的に選択してください。その後、表示を更新してリモートブランチを確認してください。",
+      "forcePushDestinationChanged": "プッシュ先が変わりました。表示を更新してリモートブランチを確認してください。",
       "trackingIncomplete": "プッシュは成功しました。次にプッシュする前に、このブランチの追跡先の設定を確認してください。",
       "submodule": {
         "namedRemoteChanged": "サブモジュール「{{name}}」にリモートの変更があります。サブモジュール内でプルしてから、もう一度お試しください。",
@@ -28728,9 +28778,6 @@
     "itemLabel": "{{number}} — {{title}}"
   },
   "projectViews": {
-    "empty": {
-      "repoSelection": "GitHub から取得した項目のうち、Orca で選択したリポジトリに一致するものはありません。"
-    },
     "layout": {
       "board": "ボード",
       "roadmap": "ロードマップ",
@@ -29728,6 +29775,7 @@
     "leaveDefault": "WSL は再選択できません。代わりに各プロジェクトを WSL ホストに追加できます。デフォルトを使用しているプロジェクトも WSL から切り替わります。"
   },
   "wslDriveUnc": {
+    "chatsBusy": "このプロジェクトの一部のチャットが作業中です。完了を待つか停止してから、もう一度お試しください。",
     "label": "場所",
     "description": "Orca はこのプロジェクトを WSL 経由で開いています。代わりに {{drivePath}} で開いてください。Git が Windows 上で実行されるため、ここではずっと高速になります。ターミナルと Agent は {{distro}} のままです。",
     "convert": "{{drivePath}} で開く",
@@ -30253,6 +30301,10 @@
       "done": "完了"
     },
     "blocker": {
+      "chatWorking": "チャットが作業中または返答待ちです",
+      "chatWorkingNamed": "作業中または返答待ちのチャット: {{names}}",
+      "chatUnverifiable": "Orca は現在チャットを確認できません",
+      "chatUnverifiableNamed": "Orca は現在これらのチャットを確認できません: {{names}}",
       "agentWorkingOne": "Agent が作業中か、回答を待っています",
       "agentWorkingMany": "{{n}} 個の Agent が作業中か、回答を待っています",
       "processRunningOne": "ターミナルでプログラムが実行中です",
@@ -30269,6 +30321,7 @@
       "scrollbackTooLargeMany": "{{n}} 個のターミナルの出力履歴が多すぎて移動できません"
     },
     "blockerHint": {
+      "chatWorking": "完了を待つか、チャットで停止してから、もう一度確認してください。",
       "agentWorking": "完了するのを待つか、ターミナルで停止してから、再確認してください。",
       "processRunning": "プログラム（開発サーバーやエディターなど）を停止してから、再確認してください。",
       "agentNotResumable": "ターミナルで Agent を終了してから、再確認してください。",
@@ -30292,6 +30345,8 @@
       "title": "再読み込みして移動を完了"
     },
     "orchestrator": {
+      "chatNotOpened": "Orca はそのチャットを開けませんでした。もう一度確認して更新してください。",
+      "showChat": "チャットを表示",
       "showTerminal": "ターミナルを表示",
       "moveAgain": "再度移動",
       "move": "移動",
@@ -30314,7 +30369,7 @@
       "distroReplacedFoldersUnreadable": "{{distro}} にどのプロジェクトフォルダーがあるか確認できなかったため、何も移動していません。もう一度「ホストへ移動」を選んでください。",
       "distroReplacedRegistryUnreadable": "Windows の WSL ディストリビューション一覧を読み取れなかったため、何も移動していません。もう一度「ホストへ移動」を選んでください。",
       "distroReplacedMoveRunning": "{{distro}} ホストへの移動がすでに実行中です。完了したら、もう一度「ホストへ移動」を選んでください。",
-      "deferred": "{{distro}} ホストへの移動を完了しようとしています。一部のターミナルがまだ使用中です。",
+      "deferred": "{{distro}} ホストへの移動を完了しようとしています。一部のターミナルまたはチャットがまだ使用中です。",
       "stuck": "{{distro}} ホストへの以前の移動がまだ完了していません。",
       "declined": "これらのプロジェクトをこのコンピューターに戻したため、移動は一時停止しています。",
       "stateLost": "{{distro}} に対する以前の選択内容が失われたため、Orca がこれらのプロジェクトを自動的に移動することはありません。",
@@ -31146,7 +31201,6 @@
       "hideBotWorkspaces": "ボットのワークスペースを非表示",
       "hideBotWorkspacesAria": "ボットが作成または引き継いだワークスペースを、プロジェクト内ではなくボットの下にのみ表示します",
       "madeBy": "作成: {{name}}",
-      "botHeader": "ボット",
       "moveToProject": "プロジェクトに移動",
       "heading": "ワークスペース · {{total}}"
     },
@@ -32836,6 +32890,8 @@
       "needsYouCount": "対応待ち {{count}} 件",
       "older": "以前の {{count}} 件を表示",
       "moreMatches_other": "ほかに {{count}} 件が一致しています。名前をもう少し長く入力すると絞り込めます。",
+      "moreRuns_one": "他 {{count}} 件の実行",
+      "moreRuns_other": "他 {{count}} 件の実行",
       "searchFailed": "このボットのチャットを検索できませんでした。",
       "hideOlder": "以前のチャットを隠す",
       "personHome": "{{name}} のホーム",
@@ -35009,7 +35065,6 @@
       "notFound": "ボットは利用できなくなりました。",
       "failed": "ボットを新規ウィンドウで開けませんでした。",
       "moveBackFailed": "ボットをメインウィンドウに戻せませんでした。",
-      "moveBackToMainWindow": "メインウィンドウに戻す",
       "openCountInNewWindow_one": "{{count}} 件のボットを新規ウィンドウで開く",
       "openCountInNewWindow_other": "{{count}} 件のボットを新規ウィンドウで開く"
     },
@@ -35898,7 +35953,6 @@
   "window": {
     "workspaceHeader": {
       "moveBack": "戻す",
-      "moveBackToMain": "メインウィンドウに戻す",
       "moveBackToProject": "プロジェクトウィンドウに戻す",
       "moveBackToBot": "ボットウィンドウに戻す"
     },
@@ -35915,6 +35969,14 @@
       "reparentedTitle": "{{name}} は親とともに {{window}} へ移動しました",
       "moveFailedNoActiveWorkspace": "新規ウィンドウへ移動する前にワークスペースを選択してください",
       "moveFailedArchived": "アーカイブ済みのワークスペースは新規ウィンドウで開けません"
+    },
+    "dropHighlight": {
+      "dropHere": "ここにドロップ",
+      "dropNamed": "{{name}} をここにドロップ",
+      "dropBots": "{{count}} 個のボットをここにドロップ",
+      "dropWorkspaces": "{{count}} 個のワークスペースをここにドロップ",
+      "dropItems": "{{count}} 個の項目をここにドロップ",
+      "cannotDropHere": "ここにはドロップできません"
     }
   },
   "ownership": {

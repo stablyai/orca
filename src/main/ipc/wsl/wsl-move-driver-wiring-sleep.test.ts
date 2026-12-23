@@ -36,6 +36,9 @@ vi.mock('../../window/renderer-relays/project-move-pause', () => ({
       receipts: [{ executionHostId: 'local', stoppedSessionIds: [] }]
     }))
 }))
+vi.mock('../../native-chat/agent-session-wire/host/structured-agent-session-registry', () => ({
+  getStructuredAgentSessionHost: () => ({ sleepWorkspace: { moveBlockingChats: async () => [] } })
+}))
 vi.mock('../../wsl/host-lifecycle/wsl-host-gate', () => ({
   wslHostsGateOpen: () => true,
   wslHostsOptedIn: () => true
@@ -81,6 +84,7 @@ function wiring(savedPath: string, listedAfterSleep: boolean) {
   } as unknown as Store
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a pause reads only these.
   const runtime = {
+    ensureStructuredAgentSessionHost: async () => {},
     listWslMoveLiveTerminals: () => [],
     getExistingOrchestrationDb: () => null,
     // The listing without the wait answers the opposite, so using it shows.
