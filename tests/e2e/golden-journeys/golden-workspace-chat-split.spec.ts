@@ -271,6 +271,18 @@ test('adds bot chats from the bot row menu and preserves their drafts @golden', 
   await expect(chats).toHaveCount(2)
   await expect(editor(0)).toHaveText('Jesus draft')
   await expect(editor(1)).toHaveText('Edith draft')
+
+  await botRow('Pepper').click()
+  await expect(visibleBadges).toHaveCount(0)
+  await botRow('Edith').click({ button: 'right' })
+  await expect(
+    page.getByRole('menuitem', { name: 'Replace hidden split view', exact: true })
+  ).toBeVisible()
+  await page.keyboard.press('Escape')
+  await botRow('Jesus').click()
+  await expect(visibleBadges).toHaveCount(2)
+  await expect(editor(0)).toHaveText('Jesus draft')
+  await expect(editor(1)).toHaveText('Edith draft')
   await page.screenshot({ path: testInfo.outputPath('two-bot-chat-split.png') })
 
   await botRow('Pepper').click({ button: 'right' })
