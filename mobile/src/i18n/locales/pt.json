@@ -1000,7 +1000,8 @@
       "temporaryErrorWithHttpStatusRetryingInAttempts": "Erro temporário · tentando novamente em {{duration}} ({{attempt}}/{{maxAttempts}}) (HTTP {{httpStatus}})",
       "temporaryErrorWithHttpStatusRetryingIn": "Erro temporário · tentando novamente em {{duration}} (HTTP {{httpStatus}})",
       "temporaryErrorWithHttpStatusRetryingAttempts": "Erro temporário · tentando novamente ({{attempt}}/{{maxAttempts}}) (HTTP {{httpStatus}})",
-      "temporaryErrorWithHttpStatusRetrying": "Erro temporário · tentando novamente (HTTP {{httpStatus}})"
+      "temporaryErrorWithHttpStatusRetrying": "Erro temporário · tentando novamente (HTTP {{httpStatus}})",
+      "retryWithAttemptNumber": "{{label}} (#{{attempt}})"
     },
     "usageLimit": {
       "reached": "{{agent}} atingiu seu limite de uso.",

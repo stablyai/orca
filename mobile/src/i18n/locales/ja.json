@@ -955,7 +955,8 @@
       "temporaryErrorWithHttpStatusRetryingInAttempts": "一時的なエラー · {{duration}}後に再試行 ({{attempt}}/{{maxAttempts}}) (HTTP {{httpStatus}})",
       "temporaryErrorWithHttpStatusRetryingIn": "一時的なエラー · {{duration}}後に再試行 (HTTP {{httpStatus}})",
       "temporaryErrorWithHttpStatusRetryingAttempts": "一時的なエラー · 再試行中 ({{attempt}}/{{maxAttempts}}) (HTTP {{httpStatus}})",
-      "temporaryErrorWithHttpStatusRetrying": "一時的なエラー · 再試行中 (HTTP {{httpStatus}})"
+      "temporaryErrorWithHttpStatusRetrying": "一時的なエラー · 再試行中 (HTTP {{httpStatus}})",
+      "retryWithAttemptNumber": "{{label}} (#{{attempt}})"
     },
     "usageLimit": {
       "reached": "{{agent}} が使用量の上限に達しました。",

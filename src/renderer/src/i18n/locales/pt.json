@@ -24811,7 +24811,13 @@
         "temporaryErrorWithHttpStatusRetryingIn": "Erro temporário · tentando novamente em {{duration}} (HTTP {{httpStatus}})",
         "temporaryErrorWithHttpStatusRetryingAttempts": "Erro temporário · tentando novamente ({{attempt}}/{{maxAttempts}}) (HTTP {{httpStatus}})",
         "temporaryErrorWithHttpStatusRetrying": "Erro temporário · tentando novamente (HTTP {{httpStatus}})",
-        "switchingAccounts": "{{agent}} atingiu o limite de uso · trocando de conta…"
+        "switchingAccounts": "{{agent}} atingiu o limite de uso · trocando de conta…",
+        "retryWithAttemptNumber": "{{label}} (#{{attempt}})",
+        "retryReasonStreamIdleTimeout": "Tempo limite de inatividade do fluxo esgotado",
+        "retryReasonRequestTimedOut": "Tempo limite da solicitação esgotado",
+        "retryReasonConnectionRefused": "Conexão recusada",
+        "retryReasonConnectionClosed": "Conexão encerrada",
+        "retryReasonNetworkError": "Erro de rede"
       },
       "backgroundTasks": {
         "monitoring": "Monitorando tarefas em segundo plano",

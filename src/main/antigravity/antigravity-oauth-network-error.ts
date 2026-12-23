@@ -226,21 +226,21 @@ async function pickNewestLogFile(
   return newest?.path ?? null
 }
 
-/** Checks the launched `agy acp` server log for a Google OAuth token refresh network error. */
-export async function readAntigravityOAuthNetworkError(input: {
+/** Reads the bounded tail of the launched `agy acp` server log, preferring the launch PID match. */
+export async function readAntigravityAcpLogTail(input: {
   args: readonly string[]
   cwd: string
   env: Readonly<Record<string, string | undefined>>
   pid?: number
   launchedAtMs?: number
   platform?: NodeJS.Platform
-}): Promise<{ detail: string } | null> {
+}): Promise<string | null> {
   const target = resolveAntigravityAcpLogTarget(input)
   const minMtimeMs =
     input.launchedAtMs === undefined ? undefined : input.launchedAtMs - LAUNCH_MTIME_GRACE_MS
   if (target.kind === 'file') {
     const tail = await readRegularLogTail(target.path, minMtimeMs)
-    return tail ? parseAntigravityOAuthNetworkErrorFromLog(tail.text) : null
+    return tail?.text ?? null
   }
   const entries = await fs.readdir(target.path).catch(() => null)
   if (!entries) {
@@ -269,7 +269,20 @@ export async function readAntigravityOAuthNetworkError(input: {
     return null
   }
   const tail = await readRegularLogTail(chosen)
-  return tail ? parseAntigravityOAuthNetworkErrorFromLog(tail.text) : null
+  return tail?.text ?? null
+}
+
+/** Checks the launched `agy acp` server log for a Google OAuth token refresh network error. */
+export async function readAntigravityOAuthNetworkError(input: {
+  args: readonly string[]
+  cwd: string
+  env: Readonly<Record<string, string | undefined>>
+  pid?: number
+  launchedAtMs?: number
+  platform?: NodeJS.Platform
+}): Promise<{ detail: string } | null> {
+  const text = await readAntigravityAcpLogTail(input)
+  return text ? parseAntigravityOAuthNetworkErrorFromLog(text) : null
 }
 
 /** Reclassifies an agy `-32000` error when its ACP log proves a Google OAuth refresh network error. */

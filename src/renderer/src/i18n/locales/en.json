@@ -23892,7 +23892,13 @@
         "temporaryErrorWithHttpStatusRetryingIn": "Temporary error · retrying in {{duration}} (HTTP {{httpStatus}})",
         "temporaryErrorWithHttpStatusRetryingAttempts": "Temporary error · retrying ({{attempt}}/{{maxAttempts}}) (HTTP {{httpStatus}})",
         "temporaryErrorWithHttpStatusRetrying": "Temporary error · retrying (HTTP {{httpStatus}})",
-        "switchingAccounts": "{{agent}} hit its usage limit · switching accounts…"
+        "switchingAccounts": "{{agent}} hit its usage limit · switching accounts…",
+        "retryWithAttemptNumber": "{{label}} (#{{attempt}})",
+        "retryReasonStreamIdleTimeout": "Stream idle timeout",
+        "retryReasonRequestTimedOut": "Request timed out",
+        "retryReasonConnectionRefused": "Connection refused",
+        "retryReasonConnectionClosed": "Connection closed",
+        "retryReasonNetworkError": "Network error"
       },
       "backgroundTasks": {
         "monitoring": "Monitoring background tasks",

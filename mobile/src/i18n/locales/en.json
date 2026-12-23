@@ -4315,7 +4315,8 @@
       "temporaryErrorWithHttpStatusRetryingIn": "Temporary error · retrying in {{duration}} (HTTP {{httpStatus}})",
       "temporaryErrorWithHttpStatusRetryingAttempts": "Temporary error · retrying ({{attempt}}/{{maxAttempts}}) (HTTP {{httpStatus}})",
       "temporaryErrorWithHttpStatusRetrying": "Temporary error · retrying (HTTP {{httpStatus}})",
-      "waitingForYou": "Waiting for you"
+      "waitingForYou": "Waiting for you",
+      "retryWithAttemptNumber": "{{label}} (#{{attempt}})"
     },
     "message": {
       "copyMessage": "Copy message",

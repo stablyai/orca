@@ -22593,7 +22593,13 @@
         "temporaryErrorWithHttpStatusRetryingIn": "일시적 오류 · {{duration}} 후 재시도 (HTTP {{httpStatus}})",
         "temporaryErrorWithHttpStatusRetryingAttempts": "일시적 오류 · 재시도 중 ({{attempt}}/{{maxAttempts}}) (HTTP {{httpStatus}})",
         "temporaryErrorWithHttpStatusRetrying": "일시적 오류 · 재시도 중 (HTTP {{httpStatus}})",
-        "switchingAccounts": "{{agent}}이(가) 사용량 한도에 도달했습니다 · 계정 전환 중…"
+        "switchingAccounts": "{{agent}}이(가) 사용량 한도에 도달했습니다 · 계정 전환 중…",
+        "retryWithAttemptNumber": "{{label}} (#{{attempt}})",
+        "retryReasonStreamIdleTimeout": "스트림 유휴 시간 초과",
+        "retryReasonRequestTimedOut": "요청 시간 초과",
+        "retryReasonConnectionRefused": "연결이 거부됨",
+        "retryReasonConnectionClosed": "연결이 닫힘",
+        "retryReasonNetworkError": "네트워크 오류"
       },
       "jumpToLatest": "최신으로 이동",
       "newRowsAnnouncement": "자리를 비운 동안 새 메시지가 도착했습니다",

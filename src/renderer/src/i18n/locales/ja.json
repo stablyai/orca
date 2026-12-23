@@ -22593,7 +22593,13 @@
         "temporaryErrorWithHttpStatusRetryingIn": "一時的なエラー · {{duration}}後に再試行 (HTTP {{httpStatus}})",
         "temporaryErrorWithHttpStatusRetryingAttempts": "一時的なエラー · 再試行中 ({{attempt}}/{{maxAttempts}}) (HTTP {{httpStatus}})",
         "temporaryErrorWithHttpStatusRetrying": "一時的なエラー · 再試行中 (HTTP {{httpStatus}})",
-        "switchingAccounts": "{{agent}} が使用量の上限に達しました · アカウントを切り替え中…"
+        "switchingAccounts": "{{agent}} が使用量の上限に達しました · アカウントを切り替え中…",
+        "retryWithAttemptNumber": "{{label}} (#{{attempt}})",
+        "retryReasonStreamIdleTimeout": "ストリームのアイドルタイムアウト",
+        "retryReasonRequestTimedOut": "リクエストがタイムアウトしました",
+        "retryReasonConnectionRefused": "接続が拒否されました",
+        "retryReasonConnectionClosed": "接続が閉じられました",
+        "retryReasonNetworkError": "ネットワークエラー"
       },
       "jumpToLatest": "最新にジャンプ",
       "newRowsAnnouncement": "離れている間に新しいメッセージが届きました",

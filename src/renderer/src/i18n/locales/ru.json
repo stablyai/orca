@@ -24652,7 +24652,13 @@
         "temporaryErrorWithHttpStatusRetrying": "Временная ошибка · повтор (HTTP {{httpStatus}})",
         "waitingFor": "Ожидание агента {{agent}}…",
         "sendingTo": "Отправка агенту {{agent}}…",
-        "switchingAccounts": "Достигнут лимит использования {{agent}} · переключение учётной записи…"
+        "switchingAccounts": "Достигнут лимит использования {{agent}} · переключение учётной записи…",
+        "retryWithAttemptNumber": "{{label}} (#{{attempt}})",
+        "retryReasonStreamIdleTimeout": "Превышено время ожидания потока",
+        "retryReasonRequestTimedOut": "Превышено время ожидания запроса",
+        "retryReasonConnectionRefused": "В подключении отказано",
+        "retryReasonConnectionClosed": "Соединение закрыто",
+        "retryReasonNetworkError": "Ошибка сети"
       },
       "backgroundTasks": {
         "monitoring": "Наблюдает за фоновыми задачами",
