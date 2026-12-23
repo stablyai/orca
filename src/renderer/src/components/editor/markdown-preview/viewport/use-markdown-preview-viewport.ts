@@ -13,6 +13,7 @@ import { cancelMarkdownPreviewEditorRevealFrames } from '../links/markdown-previ
 import { clearMarkdownPreviewReviewTimers } from '../review/markdown-preview-review-timer-cleanup'
 import { isMarkdownPreviewFindShortcut } from '../search/markdown-preview-search'
 import { useMarkdownPreviewDomSearch } from '../search/use-markdown-preview-dom-search'
+import { useMarkdownPreviewMatchNavigation } from '../search/use-markdown-preview-match-navigation'
 import type { MarkdownPreviewFoundation } from '../surface/use-markdown-preview-foundation'
 import { useMarkdownPreviewScrollViewport } from './use-markdown-preview-scroll-viewport'
 import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
@@ -46,12 +47,10 @@ export function useMarkdownPreviewViewport({
     rootRef,
     bodyRef,
     inputRef,
-    matchesRef,
     lastAppliedInitialAnchorRef,
     isSearchOpen,
     setIsSearchOpen,
     setQuery,
-    matchCount,
     setActiveMatchIndex,
     keybindings,
     activeAnnotationBlockKeyRef,
@@ -72,22 +71,10 @@ export function useMarkdownPreviewViewport({
     restorePixels: !largePreview
   })
 
-  const moveToMatch = useCallback(
-    (direction: 1 | -1): boolean => {
-      const count = largePreview ? matchCount : matchesRef.current.length
-      if (count === 0) {
-        return false
-      }
-      if (largePreview) {
-        largeNavigationRef?.current?.search()
-      }
-      setActiveMatchIndex((cur) => {
-        const base = cur >= 0 ? cur : direction === 1 ? -1 : 0
-        return (base + direction + count) % count
-      })
-      return true
-    },
-    [largeNavigationRef, largePreview, matchCount, matchesRef, setActiveMatchIndex]
+  const moveToMatch = useMarkdownPreviewMatchNavigation(
+    foundation,
+    largePreview,
+    largeNavigationRef
   )
 
   const openSearch = useCallback(() => {
