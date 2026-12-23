@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import { lstat, mkdir, rename, rm } from 'node:fs/promises'
 import { join, relative, resolve } from 'node:path'
+import { withTimeoutResult } from '../../shared/concurrency/promise-timeout-fallback'
 import { PrioritySemaphore } from '../../shared/concurrency/priority-semaphore'
 import { copyPath } from '../../shared/copy-path'
 import { isLocalSpeechModel, SPEECH_MODEL_CATALOG } from './model-catalog'
@@ -101,7 +102,8 @@ function migrateModel(
   sourceDir: string,
   targetDir: string,
   verify: VerifySpeechFile,
-  restored: RestoreSpeechModel
+  restored: RestoreSpeechModel,
+  request: () => void
 ) {
   const controller = new AbortController()
   const { signal } = controller
@@ -111,7 +113,6 @@ function migrateModel(
   const target = join(targetDir, model.id)
   const publication = new PrioritySemaphore(1)
   let liveVerification: AbortController | undefined
-  let requested = false
   let restoredCurrent = false
 
   async function publish(owner: AbortSignal, write: () => Promise<void>) {
@@ -212,7 +213,7 @@ function migrateModel(
 
   return {
     wait() {
-      requested = true
+      request()
       return ready.promise
     },
     get restoredCurrent() {
@@ -220,9 +221,6 @@ function migrateModel(
     },
     beginDownload() {
       restoredCurrent = false
-    },
-    get requested() {
-      return requested
     },
     async run() {
       try {
@@ -260,12 +258,17 @@ function migrateModel(
         }
       })
     },
-    async stop() {
+    async stop(running?: Promise<void>) {
       controller.abort()
       ready.resolve()
       // A dispatched destination write must finish before deletion can safely remove it.
       const release = await publication.acquire(0)
       release()
+      // A stopped import still owns its scratch file until the copy and verifier have closed.
+      if (running && !(await withTimeoutResult(running, 5_000)).ok) {
+        throw new Error('Timed out closing the speech model migration file')
+      }
+      await rm(temporary, { force: true })
     }
   }
 }
@@ -282,29 +285,46 @@ export function migrateSpeechModelCacheIfNeeded(
 
   // Only import supported model files, never obsolete archives, partials or rollback directories.
   const models = [SILERO_VAD_MODEL, ...SPEECH_MODEL_CATALOG.filter(isLocalSpeechModel)]
-  // A blocked legacy volume should occupy at most one filesystem worker.
-  const worker = new PrioritySemaphore(1)
   const entries = new Map<string, ReturnType<typeof migrateModel>>()
-  const queued = new Set<string>()
-  async function run(id: string) {
-    const release = await worker.acquire(() => (entries.get(id)?.requested ? 0 : 1))
-    queued.delete(id)
-    try {
-      await entries.get(id)?.run()
-    } finally {
-      release()
+  const queued = new Map<string, 'background' | 'requested'>()
+  const running = new Map<string, Promise<void>>()
+  // Keep background I/O serial, with one extra slot for the model dictation needs.
+  function schedule(request?: string) {
+    if (request && queued.has(request)) {
+      queued.set(request, 'requested')
     }
+    if (running.size >= 2) {
+      return
+    }
+    const pending = [...queued.keys()].filter((id) => !running.has(id))
+    const id =
+      pending.find((id) => queued.get(id) === 'requested') ??
+      (running.size ? undefined : pending[0])
+    if (!id) {
+      return
+    }
+    queued.delete(id)
+    const task = entries
+      .get(id)!
+      .run()
+      .finally(() => {
+        running.delete(id)
+        schedule()
+      })
+    running.set(id, task)
   }
   const enqueue = (model: SpeechModelDownload) => {
-    entries.set(model.id, migrateModel(model, sourceDir, targetDir, verify, restored))
-    // Keep one queued slot per model even across repeated deletion failures.
-    if (!queued.has(model.id)) {
-      queued.add(model.id)
-      void run(model.id)
-    }
+    const request = () => schedule(model.id)
+    entries.set(model.id, migrateModel(model, sourceDir, targetDir, verify, restored, request))
+    queued.set(model.id, 'background')
+    schedule()
   }
   for (const model of models) {
     enqueue(model)
   }
-  return { get: (id: string) => entries.get(id), enqueue }
+  function stop(id: string) {
+    queued.delete(id)
+    return entries.get(id)?.stop(running.get(id))
+  }
+  return { get: (id: string) => entries.get(id), enqueue, stop }
 }

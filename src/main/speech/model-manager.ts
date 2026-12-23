@@ -58,7 +58,7 @@ export class ModelManager extends SpeechModelDownloadTransport {
           download.abort()
           this.prepareVad(id)
         }
-        if (!download && !this.deletions.has(id)) {
+        if ((current || !download) && !this.deletions.has(id)) {
           this.updateState(id, current ? 'ready' : 'not-downloaded')
           onMigration?.(id)
         }
@@ -225,7 +225,7 @@ export class ModelManager extends SpeechModelDownloadTransport {
         })
       }
       if (!this.deletions.has(modelId) && migration?.restoredCurrent) {
-        return this.updateState(modelId, 'ready')
+        return
       }
       if (signal.aborted) {
         this.updateState(modelId, 'not-downloaded')
@@ -272,8 +272,8 @@ export class ModelManager extends SpeechModelDownloadTransport {
       throw new Error(`Model does not support deletion: ${modelId}`)
     }
     await this.cancelDownload(modelId)
-    await this.migration?.get(modelId)?.stop()
     try {
+      await this.migration?.stop(modelId)
       await removeSpeechModelDir(this.getModelDir(modelId))
       // Remove the migration source too or next launch resurrects the model.
       if (this.migrationSourceDir) {
