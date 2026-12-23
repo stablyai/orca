@@ -29728,6 +29728,7 @@
     "leaveDefault": "WSL は再選択できません。代わりに各プロジェクトを WSL ホストに追加できます。デフォルトを使用しているプロジェクトも WSL から切り替わります。"
   },
   "wslDriveUnc": {
+    "chatsBusy": "このプロジェクトの一部のチャットが作業中です。完了を待つか停止してから、もう一度お試しください。",
     "label": "場所",
     "description": "Orca はこのプロジェクトを WSL 経由で開いています。代わりに {{drivePath}} で開いてください。Git が Windows 上で実行されるため、ここではずっと高速になります。ターミナルと Agent は {{distro}} のままです。",
     "convert": "{{drivePath}} で開く",
@@ -30253,6 +30254,10 @@
       "done": "完了"
     },
     "blocker": {
+      "chatWorking": "チャットが作業中または返答待ちです",
+      "chatWorkingNamed": "作業中または返答待ちのチャット: {{names}}",
+      "chatUnverifiable": "Orca は現在チャットを確認できません",
+      "chatUnverifiableNamed": "Orca は現在これらのチャットを確認できません: {{names}}",
       "agentWorkingOne": "Agent が作業中か、回答を待っています",
       "agentWorkingMany": "{{n}} 個の Agent が作業中か、回答を待っています",
       "processRunningOne": "ターミナルでプログラムが実行中です",
@@ -30269,6 +30274,7 @@
       "scrollbackTooLargeMany": "{{n}} 個のターミナルの出力履歴が多すぎて移動できません"
     },
     "blockerHint": {
+      "chatWorking": "完了を待つか、チャットで停止してから、もう一度確認してください。",
       "agentWorking": "完了するのを待つか、ターミナルで停止してから、再確認してください。",
       "processRunning": "プログラム（開発サーバーやエディターなど）を停止してから、再確認してください。",
       "agentNotResumable": "ターミナルで Agent を終了してから、再確認してください。",
@@ -30292,6 +30298,8 @@
       "title": "再読み込みして移動を完了"
     },
     "orchestrator": {
+      "chatNotOpened": "Orca はそのチャットを開けませんでした。もう一度確認して更新してください。",
+      "showChat": "チャットを表示",
       "showTerminal": "ターミナルを表示",
       "moveAgain": "再度移動",
       "move": "移動",

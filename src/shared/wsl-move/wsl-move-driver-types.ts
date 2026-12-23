@@ -41,11 +41,18 @@ export type WslMoveBlockerKind =
 
 export type WslMoveBlockerAction = 'wait' | 'end' | 'skip-project' | 'clear-scrollback'
 
+/** Stands in for the chats when Orca could not read any of them, so it names none to open. */
+export const WSL_MOVE_UNREAD_CHATS_ID = 'native-chats'
+
+export type WslMoveBlockingChat = { sessionId: string; workspaceId: string; title: string | null }
+
 /** One reason the move cannot start now, with the ids it names (pane keys, run or dispatch ids). */
 export type WslMoveBlocker = {
   kind: WslMoveBlockerKind
   ids: string[]
   actions: WslMoveBlockerAction[]
+  /** Set when the ids are native chats. A field, not a kind: an older Orca reads the saved list. */
+  chats?: WslMoveBlockingChat[]
 }
 
 export type WslMoveRefusalCode =
