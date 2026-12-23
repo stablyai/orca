@@ -225,7 +225,11 @@ export class RuntimeRemoteFetchController {
       }
       const normal = this.fetchInflight.get(key)
       if (normal) {
-        return normal
+        const result = await normal
+        // A workspace can reuse an origin report without refreshing the preview's exact cache.
+        if (!result.ok || !result.cached || this.getFreshFetch(key) !== null) {
+          return result
+        }
       }
       return this.enqueueRemoteFetch(remoteKey, () => {
         const remainingMs = expiresAt - Date.now()

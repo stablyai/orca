@@ -248,8 +248,12 @@ export async function resolveGlobalAndSystemGitConfigRoots(
   }
 }
 
-/** Stat a config file with racy-write protection: recent writes hash small files and return the exact bytes read. */
-export async function readConfigFileSignatureEntry(configPath: string): Promise<{
+export type ConfigHashMode = 'recent' | 'always'
+
+export async function readConfigFileSignatureEntry(
+  configPath: string,
+  hashMode: ConfigHashMode = 'recent'
+): Promise<{
   signature: string
   stats: ConfigFileStats | null
   contentText?: string
@@ -272,9 +276,9 @@ export async function readConfigFileSignatureEntry(configPath: string): Promise<
   const newestMs = Math.max(fileStat.mtimeMs, fileStat.ctimeMs)
   let contentHash: string | undefined
   let contentText: string | undefined
-  if (nowMs - newestMs < DIFF_STAMP_RACY_WRITE_MARGIN_MS) {
+  if (hashMode === 'always' || nowMs - newestMs < DIFF_STAMP_RACY_WRITE_MARGIN_MS) {
     if (fileStat.size > MAX_RACY_CONFIG_HASH_BYTES) {
-      throw new Error('Recent large config file cannot be proven unchanged')
+      throw new Error('Large config file cannot be proven unchanged')
     }
     try {
       const raw = await readFile(configPath)

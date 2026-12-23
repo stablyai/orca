@@ -32,11 +32,15 @@ async function originIdentity(options: GitExecOptions): Promise<string | undefin
 }
 
 function configSignature(options: GitExecOptions): Promise<string | undefined> {
-  return readEffectiveLocalGitConfigSignature({
-    repoPath: options.cwd,
-    connectionId: null,
-    wslDistro: options.wslDistro
-  })
+  // Compare the same fields even when a recent config ages past Git's racy-write window during fetch.
+  return readEffectiveLocalGitConfigSignature(
+    {
+      repoPath: options.cwd,
+      connectionId: null,
+      wslDistro: options.wslDistro
+    },
+    'always'
+  )
 }
 
 async function reportableOrigin(options: GitExecOptions) {
@@ -111,9 +115,15 @@ export async function matchesOriginBaseReport(
   ) {
     return false
   }
-  if (report.origin !== (await originIdentity({ cwd, ...options }).catch(() => undefined))) {
+  const gitOptions = { cwd, ...options }
+  const before = await configSignature(gitOptions)
+  if (!before || report.origin !== (await originIdentity(gitOptions).catch(() => undefined))) {
     return false
   }
   const probe = await probeLocalExactCommitRef(cwd, base.ref, options)
-  return probe.status === 'present' && probe.oid === report.oid
+  return (
+    probe.status === 'present' &&
+    probe.oid === report.oid &&
+    before === (await configSignature(gitOptions))
+  )
 }
