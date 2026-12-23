@@ -38,6 +38,17 @@ vi.mock('./plugin-view-renderer-relay', () => ({
   }
 }))
 
+// A copy, a scratch folder Windows still holds, and a drive under /offline that never answers.
+vi.mock('node:fs/promises', () => ({
+  mkdtemp: async (prefix: string) => `${prefix}1`,
+  copyFile: async () => {},
+  realpath: (path: string) =>
+    path.startsWith('/offline/') ? new Promise(() => {}) : Promise.resolve(path),
+  rm: async () => {
+    throw new Error('EBUSY: resource busy or locked, rmdir')
+  }
+}))
+
 afterEach(() => {
   sent.length = 0
   vi.useRealTimers()
@@ -56,7 +67,10 @@ const plugin = {
   rootDir: '/plugins/p',
   manifest: {
     name: 'P',
-    contributes: { panels: [{ id: 'main', title: 'Main', ui: 'components' }] }
+    contributes: {
+      panels: [{ id: 'main', title: 'Main', ui: 'components' }],
+      customEditors: [{ id: 'board', title: 'Board', filenames: [], extensions: ['.board'] }]
+    }
   }
 }
 
@@ -73,7 +87,7 @@ function panelShots(
     getZoomFactor: () => 1,
     capturePage
   }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a components panel shot reads only the window's renderer, whether it is shown, the plugin list, its guests and its logs.
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a components panel or editor shot reads only the window's renderer, whether it is shown, the plugin list, its guests and its logs.
   return createPluginViewDesktop({
     rendererContents: () => contents,
     windowShown,
@@ -141,6 +155,28 @@ it('sends nothing for a shot its caller gave up on while it waited, and runs the
     'open-panel current theme',
     'end-capture'
   ])
+})
+
+it('starts the next shot while an editor shot waits on a drive that never answers', async () => {
+  const view = panelShots(
+    async () => drawn,
+    () => false
+  )
+  void view.shotEditor({ pluginKey: 'p', filePath: '/offline/plan.board' })
+  await expect(view.shot({ pluginKey: 'p' })).resolves.toMatchObject({
+    png: Buffer.from('png').toString('base64')
+  })
+  expect(sent).toEqual(['open-panel current theme', 'end-capture'])
+})
+
+it('fails an editor shot with its own error when its scratch folder cannot be removed', async () => {
+  const view = panelShots(
+    async () => drawn,
+    () => false
+  )
+  await expect(
+    view.shotEditor({ pluginKey: 'p', filePath: '/work/plan.board', acts: [{ key: 'r' }] })
+  ).rejects.toThrow('Orca did not report where the editor is drawn.')
 })
 
 it('lets open wait as long as the plugin list takes, past the shot step limit', async () => {

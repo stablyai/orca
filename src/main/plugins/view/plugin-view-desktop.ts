@@ -210,10 +210,7 @@ export function createPluginViewDesktop(deps: PluginViewDesktopDeps): PluginView
       return { pluginKey, kind: 'panel', panelId: panel.panelId, title: panel.title }
     },
 
-    shotEditor: (params, signal) => {
-      const contents = requireContents()
-      return queuePluginShot(contents, signal, () => shootPluginEditor(shotDeps, contents, params))
-    },
+    shotEditor: (params, signal) => shootPluginEditor(shotDeps, requireContents(), params, signal),
     shotChrome: (params, signal) => {
       const contents = requireContents()
       return queuePluginShot(contents, signal, () => shootPluginChrome(shotDeps, contents, params))

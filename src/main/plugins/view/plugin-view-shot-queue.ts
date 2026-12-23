@@ -30,7 +30,7 @@ export function queuePluginShot<T>(
 }
 
 const PLUGIN_SHOT_STEP_TIMEOUT_REASON = 'shot_step_timeout'
-// Why 10s: each step is one capture, script, file call or plugin list, which takes well under
+// Why 10s: each step is one capture, script or plugin list, which takes well under
 // a second; the renderer waits a shot may need (draw, settle, acts, end-capture) keep their own
 // limits.
 const PLUGIN_SHOT_STEP_TIMEOUT_MS = 10_000
