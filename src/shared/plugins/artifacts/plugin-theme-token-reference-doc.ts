@@ -83,6 +83,12 @@ const TOKEN_ROLES: Record<PluginAppThemeToken, string> = {
     "Label on a fill of `--text-link` (the accent). Derived from the accent when omitted: near-black or white, whichever reads better. If no label reads on the accent, that fill uses Orca's accent instead; links keep the theme's",
   '--editor-selection':
     'Selected text in the code editor; keep it translucent so find matches show through. An unfocused editor shows it at half its opacity',
+  '--editor-line-highlight':
+    'Highlight behind the current line in the code editor; may be translucent, it paints over `--editor-surface`',
+  '--editor-indent-guide': 'Indent guide lines in the code editor',
+  '--editor-indent-guide-active': 'The active indent guide at the cursor in the code editor',
+  '--editor-word-highlight':
+    'Highlight behind occurrences of the word at the cursor in the code editor; may be translucent, it paints over `--editor-surface`',
   '--diff-added': 'Added-line hue: Monaco overview ruler and chat diff text',
   '--diff-added-background': 'Added lines in diffs',
   '--diff-added-emphasis': 'Added characters within a changed line',
@@ -117,7 +123,10 @@ const OMITTED_DESCRIPTIONS: Partial<Record<PluginAppThemeToken, string>> = {
   '--chat-code-block': '`--foreground` mixed lightly into the chat background',
   '--chat-selection':
     "`--text-link` (else Orca's link blue) mixed into the chat background, up to 30% light and 40% dark, as deep as keeps selected text 4.5:1 (never under 15%)",
-  '--chat-selection-foreground': 'same as `--foreground`'
+  '--chat-selection-foreground': 'same as `--foreground`',
+  '--editor-indent-guide': "Monaco's built-in color",
+  '--editor-indent-guide-active': "Monaco's built-in color",
+  '--editor-word-highlight': "Monaco's built-in color"
 }
 
 /** What an omitted token becomes, read back from the real derivation with every other token

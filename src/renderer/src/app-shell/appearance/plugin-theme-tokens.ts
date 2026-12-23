@@ -19,7 +19,8 @@ import { isPaintableThemeColorValue } from '../../../../shared/theme/theme-color
 export type { ColorProbe }
 export { browserColorProbe } from '../../../../shared/color/browser-color-probe'
 
-/** The `over` layers painted bottom-up; opaque only when the bottom layer is. */
+/** The `over` layers painted bottom-up; opaque only when the bottom layer is. A layer that is not
+ *  painted (unresolved) lets the layers beneath it show through. */
 function paintedLayers(
   layers: ContrastRule['over'],
   effective: (token: string) => Rgba | null
@@ -27,7 +28,10 @@ function paintedLayers(
   const stack = typeof layers === 'string' ? [layers] : (layers ?? [])
   return stack.reduceRight<Rgba | null>((below, layer) => {
     const color = effective(layer)
-    return color && below?.[3] === 1 ? over(color, below) : color
+    if (!color) {
+      return below
+    }
+    return below?.[3] === 1 ? over(color, below) : color
   }, null)
 }
 

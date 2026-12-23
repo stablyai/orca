@@ -32,6 +32,12 @@ const MONACO_OPT_IN_COLORS: readonly (readonly [string, string, string])[] = [
   ['textLink.activeForeground', '--text-link', '--text-link']
 ]
 
+// Monaco colors all six indent levels, so one theme token fills every level.
+const INDENT_GUIDE_TOKENS: readonly (readonly [string, string])[] = [
+  ['editorIndentGuide.background', '--editor-indent-guide'],
+  ['editorIndentGuide.activeBackground', '--editor-indent-guide-active']
+]
+
 function hex([r, g, b, a]: Rgba): string {
   const byte = (value: number): string =>
     Math.round(Math.min(255, Math.max(0, value)))
@@ -84,7 +90,8 @@ export function derivePluginMonacoTheme(input: {
   const muted = color('--muted-foreground') ?? foreground
   const accent = color('--accent')
   const ring = color('--ring') ?? foreground
-  const themed = input.painted['--editor-selection'] ? color('--editor-selection') : null
+  const painted = (token: string): Rgba | null => (input.painted[token] ? color(token) : null)
+  const themed = painted('--editor-selection')
   // Why the ring by default: a theme's accent is a faint hover tint, too weak to read as a selection.
   const selection: Rgba = themed ?? [ring[0], ring[1], ring[2], 0.3]
   const faded: Rgba = [selection[0], selection[1], selection[2], selection[3] / 2]
@@ -107,8 +114,10 @@ export function derivePluginMonacoTheme(input: {
     'editor.selectionBackground': hex(selection),
     'editor.inactiveSelectionBackground': hex(inactive)
   }
-  if (accent) {
-    colors['editor.lineHighlightBackground'] = hex(accent)
+  // Why accent when unset: it was the line highlight before this token.
+  const lineHighlight = painted('--editor-line-highlight') ?? accent
+  if (lineHighlight) {
+    colors['editor.lineHighlightBackground'] = hex(lineHighlight)
   }
   if (popover) {
     colors['editorWidget.background'] = hex(popover)
@@ -122,6 +131,18 @@ export function derivePluginMonacoTheme(input: {
     if (value) {
       colors[key] = hex(value)
     }
+  }
+  for (const [prefix, token] of INDENT_GUIDE_TOKENS) {
+    const value = painted(token)
+    if (value) {
+      for (let level = 1; level <= 6; level += 1) {
+        colors[`${prefix}${level}`] = hex(value)
+      }
+    }
+  }
+  const wordHighlight = painted('--editor-word-highlight')
+  if (wordHighlight) {
+    colors['editor.wordHighlightBackground'] = hex(wordHighlight)
   }
   const data: Monaco.editor.IStandaloneThemeData = {
     base: input.base === 'dark' ? 'vs-dark' : 'vs',
