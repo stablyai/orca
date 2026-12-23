@@ -65,6 +65,11 @@ describe('session archive', () => {
     git(source, 'rm', '-q', 'gone.txt')
     writeFileSync(join(source, 'new.txt'), 'untracked\n')
     writeFileSync(join(source, '.env'), 'TOKEN=secret\n')
+    // Staged, executable in the index only: a filesystem without the bit cannot tell it again.
+    writeFileSync(join(source, 'run.sh'), 'echo hi\n')
+    git(source, 'add', 'run.sh')
+    git(source, 'update-index', '--chmod=+x', 'run.sh')
+    writeFileSync(join(source, 'run.sh'), 'echo hi\necho again\n')
     const statusBefore = git(source, 'status', '--porcelain')
 
     const dispatchDir = join(root, 'archive', 'task_1', 'ctx_1')
@@ -95,6 +100,14 @@ describe('session archive', () => {
     await applySnapshot(target, latest!.manifest.repo)
 
     expect(git(target, 'rev-parse', 'HEAD')).toBe(repo.head)
+    // Staged stays staged, unstaged unstaged, with the index's modes; the secret stays behind.
+    expect(git(target, 'status', '--porcelain')).toBe(
+      statusBefore
+        .split('\n')
+        .filter((line) => !line.endsWith('.env'))
+        .join('\n')
+    )
+    expect(git(target, 'ls-files', '-s', 'run.sh')).toMatch(/^100755 /)
     expect(readFileSync(join(target, 'kept.txt'), 'utf8')).toBe('base\nedited\n')
     expect(readFileSync(join(target, 'new.txt'), 'utf8')).toBe('untracked\n')
     expect(existsSync(join(target, 'gone.txt'))).toBe(false)
