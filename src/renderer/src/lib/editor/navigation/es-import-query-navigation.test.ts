@@ -15,7 +15,10 @@ const FILES: Record<string, string> = {
   '/repo/src/worker.ts': 'export default function worker() {\n  return 1\n}\n',
   '/repo/src/logo.svg': '<svg/>\n',
   '/repo/src/main.ts': "import worker from './worker?worker'\nworker()\n",
-  '/repo/src/alias.ts': "import logo from '@/logo.svg?url'\nconsole.log(logo)\n"
+  '/repo/src/alias.ts': "import logo from '@/logo.svg?url'\nconsole.log(logo)\n",
+  '/repo/src/foo.cjs': 'module.exports = 1\n',
+  '/repo/src/foo#bar.cjs': 'module.exports = 2\n',
+  '/repo/src/common.cjs': "const bar = require('./foo#bar.cjs')\n"
 }
 
 const host: DefinitionSearchHost = {
@@ -68,5 +71,12 @@ describe('ECMAScript imports with Vite query suffixes', () => {
   it('strips the query suffix before matching tsconfig path aliases', async () => {
     const specifierColumn = FILES['/repo/src/alias.ts'].split('\n')[0].indexOf('?url') + 2
     expect(await resolveAt('src/alias.ts', 1, specifierColumn, 'logo')).toEqual(['src/logo.svg:1'])
+  })
+
+  it('keeps ? and # literal in require() paths', async () => {
+    const specifierColumn = FILES['/repo/src/common.cjs'].indexOf('#bar') + 2
+    expect(await resolveAt('src/common.cjs', 1, specifierColumn, 'bar')).toEqual([
+      'src/foo#bar.cjs:1'
+    ])
   })
 })

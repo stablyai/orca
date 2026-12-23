@@ -1,4 +1,5 @@
 import type { LanguageFamilyId } from './language-grammar-registry'
+import type { PackageSubpathMode } from './package-subpath-targets'
 import type { SymbolDefinitionTarget } from './symbol-definition-resolver'
 
 const ECMASCRIPT_SUFFIXES = [
@@ -77,6 +78,17 @@ export async function isModuleFileExactlyOnDisk(
     lastSlash === -1 ? worktreePath : joinWorktreePath(worktreePath, entryRel.slice(0, lastSlash))
   const entries = await listDir(dirAbs).catch(() => null)
   return entries?.some((entry) => entry.name === entryName) ?? false
+}
+
+/** Drops an ES import's query or fragment (`?url`, `#x`); in `require()` those are literal filename characters. */
+export function importSpecifierPath(
+  specifier: string,
+  family: LanguageFamilyId,
+  packageMode: PackageSubpathMode
+): string {
+  return family === 'ecmascript' && packageMode === 'import'
+    ? specifier.replace(/(?<=.)[?#].*/, '')
+    : specifier
 }
 
 export function isRelativeSpecifier(specifier: string): boolean {

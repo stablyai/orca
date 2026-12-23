@@ -1,6 +1,7 @@
 import type { LanguageFamilyId } from './language-grammar-registry'
 import {
   buildRelativeImportCandidates,
+  importSpecifierPath,
   isRelativeSpecifier,
   resolveFirstExistingCandidatePaths
 } from './import-candidate-paths'
@@ -264,9 +265,6 @@ function matchEsImportClause(
   return beforeBrace === symbolName ? { importedName: symbolName, isDefault: true } : null
 }
 
-/** Vite/Node query and fragment suffixes (e.g. `?url`, `?worker`, `?raw`) are not file path segments. */
-const stripSpecifierQuery = (value: string): string => value.replace(/(.+?)[?#].*$/, '$1')
-
 /** Resolves a relative or tsconfig-aliased import specifier to an existing file in the worktree. */
 export async function resolveImportTargetPath(
   worktreePath: string,
@@ -281,13 +279,11 @@ export async function resolveImportTargetPath(
   passive = false
 ): Promise<{ filePath: string; relativePath: string } | null> {
   let relCandidates: string[] = []
-  const targetSpecifier = family === 'ecmascript' ? stripSpecifierQuery(specifier) : specifier
-  if (
-    family === 'python' ? targetSpecifier.startsWith('.') : isRelativeSpecifier(targetSpecifier)
-  ) {
-    relCandidates = buildRelativeImportCandidates(currentRelativePath, targetSpecifier, family)
+  const targetPath = importSpecifierPath(specifier, family, packageMode)
+  if (family === 'python' ? targetPath.startsWith('.') : isRelativeSpecifier(targetPath)) {
+    relCandidates = buildRelativeImportCandidates(currentRelativePath, targetPath, family)
   } else if (family === 'ecmascript') {
-    if (targetSpecifier.startsWith('#')) {
+    if (targetPath.startsWith('#')) {
       const pkgConfig = await loadNearestPackageSubpathImports(
         worktreePath,
         currentRelativePath,
@@ -300,7 +296,7 @@ export async function resolveImportTargetPath(
         return null
       }
       if (pkgConfig) {
-        const pkgMatch = resolvePackageSubpathCandidates(targetSpecifier, pkgConfig)
+        const pkgMatch = resolvePackageSubpathCandidates(targetPath, pkgConfig)
         if (pkgMatch.matched) {
           relCandidates = pkgMatch.candidates
           if (relCandidates.length === 0) {
@@ -311,7 +307,7 @@ export async function resolveImportTargetPath(
     }
     if (relCandidates.length === 0) {
       const config = await loadWorktreeTsconfigPaths(worktreePath, readFile, cacheScopeKey)
-      relCandidates = buildTsconfigAliasCandidates(targetSpecifier, config)
+      relCandidates = buildTsconfigAliasCandidates(targetPath, config)
     }
   }
   if (signal?.aborted || relCandidates.length === 0) {
