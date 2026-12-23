@@ -61,7 +61,9 @@ export abstract class AgentBrowserBridgeInteractionCommands extends AgentBrowser
       worktreeId,
       browserPageId,
       async (sessionName) => {
-        return (await this.execAgentBrowser(sessionName, ['drag', from, to])) as BrowserDragResult
+        await this.execAgentBrowser(sessionName, ['drag', from, to])
+        // Why: agent-browser replies `{ dragged: true, source, target }`; callers read `dragged.from`/`dragged.to`.
+        return { dragged: { from, to } }
       },
       { elements: [from, to] }
     )
