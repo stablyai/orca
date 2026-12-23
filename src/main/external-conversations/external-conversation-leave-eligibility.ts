@@ -11,6 +11,7 @@ import {
   parseLarkConversationExternalId,
   parseLarkOwnerOpenIdContainer
 } from '../lark/lark-message-text'
+import type { LarkStateStore } from '../lark/lark-state-store'
 import {
   isPrivateTelegramChatId,
   parseTelegramConversationExternalId
@@ -40,11 +41,18 @@ export function parseDiscordGuildThread({ source, externalId }: ThreadKey) {
     : null
 }
 
-/** True for a Feishu/Lark group thread (`appId:omt_...` or `appId:om_...`); false for DMs (`oc_...`, `open_id:...`). */
-export function isLarkGroupThread({ source, externalId }: ThreadKey): boolean {
+/** True for a Feishu/Lark group thread (`appId:omt_...` or `appId:om_...`); false for DMs (`oc_...`, `open_id:...`).
+ *  A topic in a DM is an `omt_...` too: only the saved topics tell it apart. */
+export function isLarkGroupThread(
+  { source, externalId }: ThreadKey,
+  topics?: Pick<LarkStateStore, 'findThread'>
+): boolean {
   const p = source === 'lark' ? parseLarkConversationExternalId(externalId) : null
   return Boolean(
-    p && !p.containerId.startsWith('oc_') && parseLarkOwnerOpenIdContainer(p.containerId) === null
+    p &&
+    !p.containerId.startsWith('oc_') &&
+    parseLarkOwnerOpenIdContainer(p.containerId) === null &&
+    !topics?.findThread(p.appId, { threadId: p.containerId })?.direct
   )
 }
 

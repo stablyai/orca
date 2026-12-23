@@ -61,37 +61,34 @@ export async function openOrReuseLarkContainer(params: {
     routed.isGroup && existingThreadId
       ? stateStore.findThread(routed.app.appId, { threadId: existingThreadId })
       : null
-  let containerId = routed.event.chatId
+  const { messageId, threadId, rootId, chatId } = routed.event
+  let containerId = chatId
   let statusMessageId: string | undefined
-  let replyToMessageId = routed.isGroup ? routed.event.messageId : undefined
+  let replyToMessageId: string | undefined
+  let rootMessageId: string | undefined
   if (routed.isGroup && routed.existingThreadId) {
     containerId = routed.existingThreadId
-    replyToMessageId = routed.existingRootMessageId ?? routed.event.messageId
+    rootMessageId = replyToMessageId = routed.existingRootMessageId ?? messageId
   } else if (routed.isGroup) {
     const opened = await openLarkGroupThread(client, routed, replyInThreadDisabled)
     ;({ threadId: containerId, statusMessageId } = opened)
     // A thread Lark minted here is rooted at this message, not at the quoted rootId.
-    const mintedThread = !routed.event.threadId && containerId !== routed.event.messageId
+    const mintedThread = !threadId && containerId !== messageId
+    rootMessageId = mintedThread ? messageId : (rootId ?? messageId)
+    replyToMessageId = messageId
+  } else if (threadId) {
+    containerId = threadId
+    rootMessageId = replyToMessageId = rootId ?? messageId
+  }
+  if (rootMessageId) {
     stateStore.upsertThread({
       appId: routed.app.appId,
       threadId: containerId,
-      rootMessageId: mintedThread
-        ? routed.event.messageId
-        : (routed.event.rootId ?? routed.event.messageId),
-      chatId: routed.event.chatId,
+      rootMessageId,
+      latestMessageId: messageId,
+      chatId,
       botId: routed.bot.id,
-      now
-    })
-  } else if (routed.event.threadId) {
-    containerId = routed.event.threadId
-    replyToMessageId = routed.event.rootId ?? routed.event.messageId
-    stateStore.upsertThread({
-      appId: routed.app.appId,
-      threadId: containerId,
-      rootMessageId: replyToMessageId,
-      chatId: routed.event.chatId,
-      botId: routed.bot.id,
-      direct: true,
+      ...(routed.isGroup ? {} : { direct: true }),
       now
     })
   }

@@ -102,6 +102,7 @@ export function openLarkMessageTurn(
       botName: routed.bot.name,
       chatId: routed.event.chatId,
       replyToMessageId,
+      latestMessageId: messageId,
       isGroup: routed.isGroup,
       inboundMessageId: messageId,
       ...(statusMessageId ? { lastPatchedKey: INITIAL_STATUS_KEY } : {})

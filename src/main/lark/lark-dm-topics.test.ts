@@ -17,6 +17,7 @@ import {
 } from './__tests__/lark-topic-test-harness'
 import { larkChatActions } from './lark-actions'
 import { larkReplyAccount } from './lark-message-text'
+import { LarkRestClient } from './lark-rest-client'
 
 const DM = 'oc_dm_ada'
 const MAIN = `${APP_SCOUT}:${DM}`
@@ -136,7 +137,7 @@ describe('Lark direct message topics', () => {
           prose
         }
       })
-    return { ...h, push, ask, card, emit, owe }
+    return { ...h, mention: h.push, push, ask, card, emit, owe }
   }
 
   const question = (raisedBy?: 'orca') => ({
@@ -218,6 +219,48 @@ describe('Lark direct message topics', () => {
     expect((await w.ask('om_6', 'thanks', 'bug')).kind).toBe('send')
   })
 
+  it('keeps two quick messages of a new topic in order and quotes its first message once', async () => {
+    const w = await world()
+    const getMessage = LarkRestClient.prototype.getMessage
+    let release = () => {}
+    const held = new Promise<void>((resolve) => (release = resolve))
+    const spy = vi
+      .spyOn(LarkRestClient.prototype, 'getMessage')
+      .mockImplementationOnce(async function (this: LarkRestClient, ...args) {
+        await held
+        return getMessage.apply(this, args)
+      })
+    const first = w.push('om_1', 'Do not send yet', 'bug')
+    await vi.waitFor(() => expect(spy).toHaveBeenCalled())
+    const second = w.push('om_2', 'Send the summary', 'bug')
+    await new Promise((resolve) => setTimeout(resolve, 60))
+    release()
+    await Promise.all([first, second])
+    await vi.waitFor(() => expect(w.fake.turns).toHaveLength(2))
+    expect(w.fake.turns.map((t) => [t.kind, t.deliveryId, t.asker?.context?.length])).toEqual([
+      ['start', 'om_1', 1],
+      ['send', 'om_2', 0]
+    ])
+  })
+
+  it('answers the newest message of a topic whose first message was recalled, in a direct message or a group', async () => {
+    const recalledMessageIds: string[] = []
+    const w = await world({ scout: { recalledMessageIds } })
+    recalledMessageIds.push('om_root_bug', 'om_root_group')
+    await w.ask('om_1', 'why?', 'bug')
+    await w.card('reply', 'om_1')
+    w.owe(BUG, 'om_1', 'Direct answer.')
+    const input = { threadId: 'omt_group', rootId: 'om_root_group', text: '@_user_1 hi' }
+    for (const id of ['om_g1', 'om_g2']) {
+      await w.mention(APP_SCOUT, { ...input, id })
+      await vi.waitFor(() => expect(w.fake.turns.at(-1)?.deliveryId).toBe(id))
+    }
+    w.owe(`${APP_SCOUT}:omt_group`, 'om_g2', 'Group answer.')
+    w.service.repliesFilled()
+    await w.card('reply', 'om_1', 'Direct answer.')
+    await w.card('reply', 'om_g2', 'Group answer.')
+  })
+
   it('stops only the topic whose Stop was pressed, and passes /new to that topic alone', async () => {
     const w = await world()
     const cancel = vi.spyOn(w.fake.seam, 'cancel')
@@ -268,13 +311,13 @@ describe('Lark direct message topics', () => {
 
   it("sends the assistant's own messages for the direct message to its main chat, not the topic", async () => {
     const w = await world()
-    await w.ask('om_1', 'why?', 'bug')
+    const { externalId } = await w.ask('om_1', 'why?', 'bug')
     const context: LocalActionContext = {
       bot: w.bots[0]!,
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the action reads only larkHost.
       runtime: { larkHost: w.service } as unknown as LocalActionContext['runtime'],
       wakingTarget: {
-        key: { source: 'lark', externalId: BUG },
+        key: { source: 'lark', externalId },
         place: 'Ada',
         turnId: null,
         worktreeId: 'ws'

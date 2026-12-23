@@ -16,6 +16,8 @@ export type LarkThreadRecord = {
   lastHandledCreateTime?: string
   /** A topic in a direct message, not in a group. */
   direct?: boolean
+  /** The newest message asked there, still answerable when the topic's first one was recalled. */
+  latestMessageId?: string
 }
 
 export type LarkSeenPerson = {
@@ -49,7 +51,8 @@ const LarkThreadRecordSchema = lazyZodSchema(() =>
     createdAt: z.number(),
     updatedAt: z.number(),
     lastHandledCreateTime: z.string().optional(),
-    direct: z.boolean().optional()
+    direct: z.boolean().optional(),
+    latestMessageId: z.string().optional()
   })
 )
 
