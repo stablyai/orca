@@ -73,7 +73,6 @@ export function installMainWindowFocusLifecycle(args: {
   // A live blank load emits no failure and no renderer death; only the watchdog detects this stall.
   const recoveryReloadWatchdog = createLazyRendererRecoveryReloadWatchdog({
     isRecoveryPending: () => rendererRecoveryTimer !== null,
-    cancelPendingRecovery: clearRendererRecoveryTimer,
     isWindowClosing,
     mainWindow,
     opts,

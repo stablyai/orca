@@ -10,7 +10,11 @@ vi.mock('electron', async () => {
     app: { isPackaged: true },
     ipcMain: new EventEmitter(),
     BrowserWindow: class extends EventEmitter {
-      webContents = Object.assign(new EventEmitter(), { id: 1, getURL: () => 'file:///index.html' })
+      webContents = Object.assign(new EventEmitter(), {
+        id: 1,
+        isLoadingMainFrame: () => false,
+        getURL: () => 'file:///index.html'
+      })
       isDestroyed() {
         return false
       }
@@ -18,6 +22,11 @@ vi.mock('electron', async () => {
   }
 })
 vi.mock('../../dock/unread-dock-badge-coordinator', () => ({ dropUnreadDockBadgeWindow() {} }))
+
+function navigate(webContents: Electron.WebContents) {
+  const navigation = { isMainFrame: true, isSameDocument: false }
+  webContents.emit('did-start-navigation', navigation, 'file:///index.html', false, true)
+}
 
 async function recover(reason: 'launch-failed' | 'crashed') {
   vi.useFakeTimers()
@@ -166,7 +175,9 @@ it('retains recovery when a quit veto follows the scheduled launch retry', async
   await vi.advanceTimersByTimeAsync(1000)
   state.quitting = false
   quitAttemptCoordinator.abortAttempt()
-  await vi.advanceTimersByTimeAsync(180000)
+  await vi.advanceTimersByTimeAsync(45000 - 1320 - 1)
+  expect(prompts).toEqual([])
+  await vi.advanceTimersByTimeAsync(1)
   expect(prompts).toEqual(['reload-stalled'])
   expect(loads).toHaveLength(2)
   expect(outcomes).toEqual(['failed', 'timeout'])
@@ -175,14 +186,10 @@ it('retains recovery when a quit veto follows the scheduled launch retry', async
 it.each([60, 600, 1500])(
   'does not interrupt an independent navigation finishing at %i ms',
   async (finish) => {
-    const { loads, prompts, webContents, gone } = await recover('launch-failed')
+    const { loads, prompts, webContents } = await recover('launch-failed')
     loads[0]!.onError!(new Error('ERR_FAILED'))
     await vi.advanceTimersByTimeAsync(30)
-    if (finish === 1500) {
-      gone()
-    }
-    const navigation = { isMainFrame: true, isSameDocument: false }
-    webContents.emit('did-start-navigation', navigation, 'file:///index.html', false, true)
+    navigate(webContents)
     await vi.advanceTimersByTimeAsync(finish - 30)
     webContents.emit('did-navigate')
     webContents.emit('dom-ready')
@@ -194,13 +201,67 @@ it.each([60, 600, 1500])(
   }
 )
 
-it('ignores a stale finish after handing the failed load to backoff', async () => {
-  const { loads, gone, webContents } = await recover('launch-failed')
+it.each([false, true])(
+  'keeps the stale finish deadline and retries explicit failures (failed: %s)',
+  async (failed) => {
+    const { loads, gone, webContents, prompts } = await recover('launch-failed')
+    loads[0]!.onError!(new Error('ERR_FAILED'))
+    await vi.advanceTimersByTimeAsync(20)
+    gone()
+    await vi.advanceTimersByTimeAsync(300)
+    webContents.emit('did-finish-load')
+    await vi.advanceTimersByTimeAsync(700)
+    expect(loads).toHaveLength(2)
+    if (failed) {
+      loads[1]!.onError!(new Error('ERR_FAILED'))
+      await vi.advanceTimersByTimeAsync(250)
+      expect(loads).toHaveLength(3)
+      loads[2]!.onLoaded!()
+      expect(prompts).toEqual([])
+      return
+    }
+    await vi.advanceTimersByTimeAsync(45000 - 1020 - 1)
+    expect(prompts).toEqual([])
+    await vi.advanceTimersByTimeAsync(1)
+    expect(prompts).toEqual(['reload-stalled'])
+  }
+)
+
+it.each([null, -3, -2, -6])(
+  'keeps the scheduled retry when a replacement stalls or fails (%s)',
+  async (code) => {
+    const { loads, prompts, webContents, gone } = await recover('launch-failed')
+    loads[0]!.onError!(new Error('ERR_FAILED'))
+    await vi.advanceTimersByTimeAsync(20)
+    gone()
+    await vi.advanceTimersByTimeAsync(10)
+    navigate(webContents)
+    if (code !== null) {
+      await vi.advanceTimersByTimeAsync(30)
+      const name = code === -3 ? 'ERR_ABORTED' : code === -2 ? 'ERR_FAILED' : 'ERR_FILE_NOT_FOUND'
+      webContents.emit('did-fail-provisional-load', {}, code, name, 'file:///index.html', true)
+      webContents.emit('did-fail-load', {}, code, name, 'file:///index.html', true)
+    }
+    await vi.advanceTimersByTimeAsync(code === null ? 989 : 959)
+    expect(loads).toHaveLength(1)
+    await vi.advanceTimersByTimeAsync(1)
+    expect(loads).toHaveLength(2)
+    loads[1]!.onLoaded!()
+    expect(prompts).toEqual([])
+    expect(vi.getTimerCount()).toBe(0)
+  }
+)
+
+it('keeps one grace deadline across repeated failed replacements', async () => {
+  const { loads, prompts, outcomes, webContents } = await recover('launch-failed')
   loads[0]!.onError!(new Error('ERR_FAILED'))
-  await vi.advanceTimersByTimeAsync(20)
-  gone()
-  await vi.advanceTimersByTimeAsync(300)
-  webContents.emit('did-finish-load')
-  await vi.advanceTimersByTimeAsync(700)
-  expect(loads).toHaveLength(2)
+  for (const elapsed of [200, 49]) {
+    navigate(webContents)
+    webContents.emit('did-fail-load', {}, -2, 'ERR_FAILED', 'file:///index.html', true)
+    await vi.advanceTimersByTimeAsync(elapsed)
+  }
+  expect(prompts).toEqual([])
+  await vi.advanceTimersByTimeAsync(1)
+  expect(prompts).toEqual(['reload-stalled'])
+  expect(outcomes).toEqual(['failed'])
 })
