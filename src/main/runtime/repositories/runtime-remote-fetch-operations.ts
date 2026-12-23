@@ -30,9 +30,10 @@ export abstract class RuntimeRemoteFetchOperations extends RuntimeProvisionedWor
   async fetchRemoteWithCache(
     repoPath: string,
     remote: string,
-    gitOptions: LocalGitExecOptions = {}
+    gitOptions: LocalGitExecOptions = {},
+    originBase?: string
   ): Promise<void> {
-    await this.remoteFetches.fetchRemoteWithCache(repoPath, remote, gitOptions)
+    await this.remoteFetches.fetchRemoteWithCache(repoPath, remote, gitOptions, originBase)
   }
 
   async resolveRemoteTrackingBase(

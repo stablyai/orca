@@ -6,6 +6,7 @@ import { removeTempDirs } from '../../../../shared/testing/remove-temp-dirs.test
 import * as gitRunner from '../../../git/command-runner/git-exec-file'
 import { addWorktree } from '../../../git/worktrees/creation/worktree-add'
 import { createWorktreeCreateTimingRecorder } from '../../../workspaces/creation/worktree-create-timing'
+import { RuntimeRemoteFetchController } from '../../repositories/runtime-remote-fetch-controller'
 import { resolveRuntimeLocalWorktreeCreateBase } from './runtime-local-worktree-create-base'
 
 // Perf contract (#65450 regression): a local base is probed once before naming and that verified ref/OID is reused by `worktree add`.
@@ -115,3 +116,63 @@ it('re-probes when the verified base was for a different requested base', async 
   expect(probes()).toBe(3)
   expect(await git(worktreePath, 'rev-parse', 'HEAD')).toBe(topicOid)
 })
+
+it.for(['standard', 'restricted', 'negative', 'deleted'])(
+  'reuses only a confirmed origin refresh for a nested bare base (%s)',
+  async (mapping, context) => {
+    const { root, repoPath, topicOid } = await createRepo()
+    const version = /^git version (\d+)\.(\d+)/.exec(await git(repoPath, '--version'))
+    if (mapping === 'standard' && version?.[1] === '2' && Number(version[2]) < 41) {
+      context.skip()
+    }
+    const remote = join(root, 'origin.git')
+    const branch = 'feature/topic'
+    const ref = `refs/remotes/origin/${branch}`
+    await git(root, 'clone', '--quiet', '--bare', repoPath, remote)
+    await git(repoPath, 'branch', '-D', branch)
+    await git(repoPath, 'remote', 'add', 'origin', remote)
+    await git(repoPath, 'fetch', 'origin')
+    const tip = await git(repoPath, 'rev-parse', 'HEAD')
+    if (mapping === 'deleted') {
+      await git(remote, 'branch', '-D', branch)
+    } else if (mapping !== 'standard') {
+      await git(remote, 'update-ref', `refs/heads/${branch}`, tip)
+      const args =
+        mapping === 'negative'
+          ? ['--add', 'remote.origin.fetch', '^refs/heads/feature/*']
+          : ['remote.origin.fetch', '+refs/heads/main:refs/remotes/origin/main']
+      await git(repoPath, 'config', ...args)
+    }
+    const controller = new RuntimeRemoteFetchController()
+    const original = gitRunner.gitExecFileAsync
+    let fetchCount = 0
+    vi.spyOn(gitRunner, 'gitExecFileAsync').mockImplementation(async (args, options) => {
+      if (args.includes('fetch')) {
+        fetchCount++
+      }
+      return original(args, options)
+    })
+    const base = await resolveRuntimeLocalWorktreeCreateBase({
+      repoPath,
+      baseBranch: branch,
+      localWorktreeGitOptions: {},
+      allowLocalBaseFallback: false,
+      resolveRemoteTrackingBase: (...args) => controller.resolveRemoteTrackingBase(...args),
+      hasRemoteTrackingRef: (...args) => controller.hasRemoteTrackingRef(...args),
+      fetchRemote: (...args) => controller.fetchRemoteWithCache(...args),
+      refreshRemoteTrackingBase: (...args) =>
+        controller.getOrStartRemoteTrackingBaseRefresh(...args),
+      timing: createWorktreeCreateTimingRecorder()
+    })
+    expect(base.remoteTrackingBase?.ref).toBe(ref)
+    const result = await controller.getOrStartRemoteTrackingBaseRefresh(
+      repoPath,
+      base.remoteTrackingBase!
+    )
+    expect(result.ok).toBe(mapping !== 'deleted')
+    expect(fetchCount).toBe(mapping === 'standard' ? 1 : 2)
+    expect(await git(repoPath, 'rev-parse', ref)).toBe(
+      mapping === 'standard' || mapping === 'deleted' ? topicOid : tip
+    )
+  }
+)

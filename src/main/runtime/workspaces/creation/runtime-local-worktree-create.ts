@@ -27,6 +27,7 @@ import {
 import { resolveWorktreeCreateBase } from '../../../workspaces/creation/worktree-create-base'
 import type { RuntimeManagedWorktreeCreateArgs } from './runtime-managed-worktree-create-types'
 import type {
+  RuntimeRemoteFetchController,
   RemoteFetchResult,
   RemoteTrackingBase
 } from '../../repositories/runtime-remote-fetch-controller'
@@ -77,7 +78,7 @@ type RuntimeLocalWorktreeCreateArgs<T> = {
     base: RemoteTrackingBase,
     options?: LocalGitExecOptions
   ) => Promise<RemoteFetchResult>
-  fetchRemote: (path: string, remote: string, options?: LocalGitExecOptions) => Promise<void>
+  fetchRemote: RuntimeRemoteFetchController['fetchRemoteWithCache']
   onWorktreeMetadataPersisted: (worktree: Worktree) => T
   rearm: PreparationRearmHolder
   timing: WorktreeCreateTimingRecorder

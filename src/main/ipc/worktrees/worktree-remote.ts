@@ -1246,7 +1246,7 @@ async function performLocalWorktreeCreate(
             ...localWorktreeGitOptionArgs
           )
         const originFetch = runtime
-          .fetchRemoteWithCache(repo.path, 'origin', ...localWorktreeGitOptionArgs)
+          .fetchRemoteWithCache(repo.path, 'origin', localWorktreeGitOptions, baseBranch)
           .then(() => undefined)
           .catch(() => undefined)
         legacyFetchPromise = originFetch

@@ -9,6 +9,7 @@ import type { VerifiedWorktreeBase } from '../../../git/worktrees/worktree-opera
 import type { WorktreeCreateTimingRecorder } from '../../../workspaces/creation/worktree-create-timing'
 import { resolveRemoteOnlyBase } from '../../repositories/remote-tracking-base-resolution'
 import type {
+  RuntimeRemoteFetchController,
   RemoteFetchResult,
   RemoteTrackingBase
 } from '../../repositories/runtime-remote-fetch-controller'
@@ -44,7 +45,7 @@ export async function resolveRuntimeLocalWorktreeCreateBase(args: {
     base: RemoteTrackingBase,
     options?: LocalGitExecOptions
   ) => Promise<boolean>
-  fetchRemote: (path: string, remote: string, options?: LocalGitExecOptions) => Promise<void>
+  fetchRemote: RuntimeRemoteFetchController['fetchRemoteWithCache']
   refreshRemoteTrackingBase: (
     repoPath: string,
     base: RemoteTrackingBase,
@@ -73,7 +74,7 @@ export async function resolveRuntimeLocalWorktreeCreateBase(args: {
           (base) => args.refreshRemoteTrackingBase(repoPath, base, options),
           async () => {
             fetchedOrigin = true
-            await args.fetchRemote(repoPath, 'origin', options).catch(() => undefined)
+            await args.fetchRemote(repoPath, 'origin', options, baseBranch).catch(() => undefined)
           }
         )
     if (remoteOnly) {
