@@ -9,6 +9,8 @@ import {
   toRuntimeExecutionHostId,
   type ExecutionHostId
 } from '../../execution-host/execution-host'
+import { composeWorktreeHostIdentity } from '../../worktree/host-qualified-identity'
+import { folderWorkspaceKey } from '../../workspace/identity/workspace-scope'
 import type {
   ExecutionHostRegistryEntry,
   RuntimeStatusByEnvironmentId
@@ -126,5 +128,169 @@ export function foldRelayedWslDirectCopies(
     }
     hosts.set(shown.id, { ...shown, aliasHostIds: [...(shown.aliasHostIds ?? []), relayedId] })
     hosts.set(relayedId, { ...relayed, mergedIntoHostId: shown.id })
+  }
+}
+
+function directTwinIdentity(
+  rowId: string,
+  hostId: ExecutionHostId | null | undefined,
+  directCopies: ReadonlyMap<string, string>,
+  present: ReadonlySet<string>
+): boolean {
+  const parsed = hostId ? parseExecutionHostId(hostId) : null
+  const directEnvId =
+    parsed?.kind === 'runtime' ? directCopies.get(parsed.environmentId) : undefined
+  return Boolean(
+    directEnvId &&
+    present.has(composeWorktreeHostIdentity(toRuntimeExecutionHostId(directEnvId), rowId))
+  )
+}
+
+/** Collect ancestor identities required to keep hidden-project children anchored under folded parents. */
+export function retainedRelayedWslParentIdentities<
+  T extends { id: string; hostId?: ExecutionHostId }
+>(
+  rows: readonly T[],
+  directCopies: ReadonlyMap<string, string> | undefined,
+  isHidden: (row: T) => boolean,
+  lineageParentIdentities: ReadonlyMap<string, string> | undefined,
+  parentIdOf: (row: T) => string | undefined
+): ReadonlySet<string> | undefined {
+  if (!directCopies || directCopies.size === 0 || !rows.some(isHidden)) {
+    return undefined
+  }
+  const present = new Set<string>()
+  const rowsByIdentity = new Map<string, T>()
+  for (const row of rows) {
+    if (row.hostId) {
+      const identity = composeWorktreeHostIdentity(row.hostId, row.id)
+      present.add(identity)
+      rowsByIdentity.set(identity, row)
+    }
+  }
+  const parentOf = (identity: string): string | undefined => {
+    const resolved = lineageParentIdentities?.get(identity)
+    if (resolved) {
+      return resolved
+    }
+    const row = rowsByIdentity.get(identity)
+    const fallbackParent = row ? parentIdOf(row) : undefined
+    return fallbackParent && row?.hostId
+      ? composeWorktreeHostIdentity(row.hostId, fallbackParent)
+      : undefined
+  }
+  const retained = new Set<string>()
+  for (const row of rows) {
+    if (!isHidden(row) || directTwinIdentity(row.id, row.hostId, directCopies, present)) {
+      continue
+    }
+    let parent = parentOf(composeWorktreeHostIdentity(row.hostId, row.id))
+    while (parent && !retained.has(parent)) {
+      retained.add(parent)
+      parent = parentOf(parent)
+    }
+  }
+  return retained.size > 0 ? retained : undefined
+}
+
+function withoutRelayedWslDirectDuplicates<T extends { id: string }>(
+  rows: readonly T[],
+  hostIdOf: (row: T) => ExecutionHostId | null | undefined,
+  directCopies: ReadonlyMap<string, string> | undefined,
+  retainedIdentities?: ReadonlySet<string>,
+  retentionIdOf: (row: T) => string = (row) => row.id
+): T[] | readonly T[] {
+  if (!directCopies || directCopies.size === 0) {
+    return rows
+  }
+  const present = new Set<string>()
+  for (const row of rows) {
+    const hostId = hostIdOf(row)
+    if (hostId) {
+      present.add(composeWorktreeHostIdentity(hostId, row.id))
+    }
+  }
+  let dropped = false
+  const kept = rows.filter((row) => {
+    const hostId = hostIdOf(row)
+    if (
+      hostId &&
+      !retainedIdentities?.has(composeWorktreeHostIdentity(hostId, retentionIdOf(row))) &&
+      directTwinIdentity(row.id, hostId, directCopies, present)
+    ) {
+      dropped = true
+      return false
+    }
+    return true
+  })
+  return dropped ? kept : rows
+}
+
+/** Drop a relayed WSL worktree row only while its direct twin is present in the same list. */
+export function withoutRelayedWslDirectDuplicateWorktrees<
+  T extends { id: string; hostId?: ExecutionHostId }
+>(
+  rows: T[],
+  directCopies: ReadonlyMap<string, string> | undefined,
+  retainedIdentities?: ReadonlySet<string>
+): T[] {
+  const filtered = withoutRelayedWslDirectDuplicates(
+    rows,
+    (row) => row.hostId,
+    directCopies,
+    retainedIdentities
+  )
+  return filtered === rows ? rows : [...filtered]
+}
+
+/** Drop a relayed WSL folder workspace row only while its direct twin is present in the same list. */
+export function withoutRelayedWslDirectDuplicateFolderWorkspaces<
+  T extends { id: string; executionHostId?: ExecutionHostId | null }
+>(
+  rows: readonly T[],
+  directCopies: ReadonlyMap<string, string> | undefined,
+  retainedIdentities?: ReadonlySet<string>
+): readonly T[] {
+  return withoutRelayedWslDirectDuplicates(
+    rows,
+    (row) => row.executionHostId,
+    directCopies,
+    retainedIdentities,
+    (row) => folderWorkspaceKey(row.id)
+  )
+}
+
+/** Fold duplicate relayed worktree and folder rows while keeping ancestors needed by hidden children. */
+export function foldRelayedWslDirectDuplicateRows<
+  W extends { id: string; hostId?: ExecutionHostId },
+  F extends { id: string; executionHostId?: ExecutionHostId | null }
+>(args: {
+  worktrees: W[]
+  folderWorkspaces: readonly F[]
+  directCopies: ReadonlyMap<string, string> | undefined
+  isHidden?: (row: W) => boolean
+  lineageParentIdentities?: ReadonlyMap<string, string>
+  parentIdOf?: (row: W) => string | undefined
+}): { worktrees: W[]; folderWorkspaces: readonly F[] } {
+  const retained = args.isHidden
+    ? retainedRelayedWslParentIdentities(
+        args.worktrees,
+        args.directCopies,
+        args.isHidden,
+        args.lineageParentIdentities,
+        args.parentIdOf ?? (() => undefined)
+      )
+    : undefined
+  return {
+    worktrees: withoutRelayedWslDirectDuplicateWorktrees(
+      args.worktrees,
+      args.directCopies,
+      retained
+    ),
+    folderWorkspaces: withoutRelayedWslDirectDuplicateFolderWorkspaces(
+      args.folderWorkspaces,
+      args.directCopies,
+      retained
+    )
   }
 }

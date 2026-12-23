@@ -25,6 +25,8 @@ import {
 import { getIndexedRepoMap } from '@/store/repos/repository-catalog-index'
 import { getIndexedWorktreeMap } from '@/store/slices/worktrees/listing/worktree-catalog-index'
 import { getProjectHostSetupProjectionFromState } from '@/store/projects/project-host-setup-selector'
+import { readRelayedWslHosts } from '../../../../../../shared/remote-runtime/relay/relayed-wsl-hosts'
+import { relayedWslDirectCopies } from '../../../../../../shared/remote-runtime/relay/relayed-wsl-direct-copies'
 import { planSidebarRows } from '../../../../../../shared/sidebar-list/sidebar-row-plan'
 import { createSidebarPRGroupReader } from '../grouping/pr-group-key'
 import { getPinnedWorktreeDisplayPolicy } from '../../../../../../shared/sidebar-list/row-types'
@@ -207,7 +209,12 @@ export function computeRenderedSidebarRows(
     defaultHostId,
     pinnedDisplayPolicy,
     filterRepoIds: effectiveFilterRepoIds,
-    hiddenProjects
+    hiddenProjects,
+    relayedWslDirectCopies: relayedWslDirectCopies(
+      readRelayedWslHosts(),
+      state.runtimeEnvironments,
+      statuses
+    )
   })
 
   // Build the host registry only when sections may affect order; zero/one-host cases still safely no-op.

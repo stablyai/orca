@@ -7,6 +7,7 @@ import type { SidebarLineageParentIdentities } from './lineage/worktree-lineage-
 import type { WorkspaceStatusDefinition, Worktree } from '../worktree/types'
 import type { ExecutionHostId } from '../execution-host/execution-host'
 import {
+  hiddenProjectRowFacts,
   NO_HIDDEN_PROJECTS,
   withoutHiddenFilterRepoIds,
   type HiddenProjects
@@ -57,6 +58,7 @@ import type {
   WorktreeGroupBy
 } from './row-types'
 import { appendImportedWorktreeLines } from './sections/imported-worktree-lines'
+import { foldRelayedWslDirectDuplicateRows } from '../remote-runtime/relay/relayed-wsl-direct-copies'
 import { withRepoSectionDisplayLabels } from './sections/project-section-order'
 import { buildSidebarOccurrenceSections } from './sections/sidebar-row-plan-sections'
 import type { WorkspaceSortBy } from '../workspace-view/workspace-row-sort'
@@ -94,42 +96,29 @@ export type SidebarRowPlanInputs = {
   filterRepoIds: readonly string[]
   /** A hidden project's rows reach the plan only under a folder workspace; they never make its section. */
   hiddenProjects?: HiddenProjects
+  /** Folded relayed WSL environment id → live direct environment id for display deduplication. */
+  relayedWslDirectCopies?: ReadonlyMap<string, string>
 }
 
 const EMPTY_LINEAGE_CHILDREN = new Map<string, Worktree[]>()
 
 /** Plans the sidebar's sections once; `render` emits rows for a collapse state. */
 export function planSidebarRows(inputs: SidebarRowPlanInputs) {
-  const {
-    groupBy,
-    sortBy,
-    worktrees,
-    repoMap,
-    repos,
-    repoOfWorktree,
-    prGroupOf,
-    repoOrder,
-    workspaceStatuses,
-    projectOrderBy,
-    lineageById,
+  const { groupBy, sortBy, repoMap, repos, repoOfWorktree, prGroupOf, repoOrder } = inputs
+  const { workspaceStatuses, projectOrderBy, lineageById, lineageParentIdentities } = inputs
+  const { worktreeMap, nestLineage, projectGroups, placeholderRepoIds } = inputs
+  const { importedWorktreesByRepo, newExternalWorktreesInboxByRepo, pendingCreations } = inputs
+  const { projectGrouping, hostLabelById, defaultHostId, pinnedDisplayPolicy } = inputs
+  const hidden = inputs.hiddenProjects ?? NO_HIDDEN_PROJECTS
+  const { worktrees, folderWorkspaces } = foldRelayedWslDirectDuplicateRows({
+    worktrees: inputs.worktrees,
+    folderWorkspaces: inputs.folderWorkspaces,
+    directCopies: inputs.relayedWslDirectCopies,
+    ...(hidden.any ? { isHidden: hiddenProjectRowFacts(hidden).isInHiddenProject } : {}),
     lineageParentIdentities,
-    worktreeMap,
-    nestLineage,
-    projectGroups,
-    placeholderRepoIds,
-    importedWorktreesByRepo,
-    newExternalWorktreesInboxByRepo,
-    pendingCreations,
-    projectGrouping,
-    folderWorkspaces,
-    hostLabelById,
-    defaultHostId,
-    pinnedDisplayPolicy
-  } = inputs
-  const filterRepoIds = withoutHiddenFilterRepoIds(
-    inputs.filterRepoIds,
-    inputs.hiddenProjects ?? NO_HIDDEN_PROJECTS
-  )
+    parentIdOf: (row) => lineageById[row.id]?.parentWorktreeId
+  })
+  const filterRepoIds = withoutHiddenFilterRepoIds(inputs.filterRepoIds, hidden)
   const hideEmptyGroups = groupBy === 'repo' && projectGroups.length > 0 && filterRepoIds.length > 0
   const projectIndex = buildProjectGroupingIndex(projectGrouping)
   const repoOf = repoOfWorktree ?? ((worktree: Worktree) => repoMap.get(worktree.repoId))
