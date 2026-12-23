@@ -1,5 +1,18 @@
 // Keep start-failed/process-exited outcomes in memory beside start tokens; relaunch makes unbound panes restorable again.
 
+export type LayoutPaneLiveness = {
+  /** Missing callback means live; dead/start-status bindings instead identify what a pane restores from. */
+  isBindingLive?: (paneKey: string, ptyId: string) => boolean
+  /** Whether the live bound terminal is an empty shell a hibernated agent left: startPane replaces it. */
+  retiresBinding?: (paneKey: string, ptyId: string) => boolean
+  /** Keep a restoring pane attachable without starting a process in a checkout being removed. */
+  holdsPaneStart?: (workspace: string, tabId: string) => boolean
+  /** Main may have started a terminal before its layout binding is written. */
+  hasLiveStart?: (paneKey: string) => boolean
+  /** The pane's start ran its course on this terminal (it ended on its own): only restartPane or a resume record runs it again. */
+  isStartConsumed?: (paneKey: string, ptyId: string | undefined) => boolean
+}
+
 export type PaneOutcome = 'failed' | 'exited'
 
 export type PaneOutcomes = Readonly<Record<string, PaneOutcome>>
@@ -15,6 +28,8 @@ export type LayoutEffects = {
   stopPtyIds: string[]
   stoppedPtys?: LayoutStoppedPty[]
   startPaneKeys: string[]
+  /** A held restore leaves a sleeping agent available for an explicit wake. */
+  heldPaneStart?: true
 }
 
 export function applyPaneOutcomeChanges(

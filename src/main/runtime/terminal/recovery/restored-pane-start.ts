@@ -18,7 +18,7 @@ import type { PaneResumeHint } from '../../../../shared/agent-session/lifecycle/
 import { NEWER_DAEMON_HOLD_ERROR } from '../../../../shared/terminal/daemon/newer-daemon-hold'
 
 export type StartedPty = Pick<CreatedTerminal, 'startupCwdFallback'> & { id: string }
-export type RestoredPane = { worktreeId: string; tabId: string; leafId: string }
+export type RestoredPane = { worktreeId: string; tabId: string; leafId: string; passive?: true }
 
 export type RestoredPaneStartPlan = {
   /** The terminal it restores from, kept so the service restores its screen or holds it. */
@@ -157,7 +157,7 @@ export class PaneStarter {
       return Promise.resolve(null)
     }
     this.started.delete(key)
-    if (trigger.automatic && this.ports.isRemoving?.(pane)) {
+    if ((trigger.automatic || pane.passive) && this.ports.isRemoving?.(pane)) {
       return Promise.resolve(null)
     }
     // Why: only Reopen releases a hold; an automatic retry would flip the pane to starting and back.

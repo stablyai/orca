@@ -11,7 +11,7 @@ import {
 } from '../../../../../shared/workspace-layout/terminal-surfaces/closed-terminal-tab-tombstones'
 
 // Why record identity: a replaced or cleared record drops its request, so a stale ask never wakes a later sleep.
-const requestedRecords = new WeakSet<SleepingAgentSessionRecord>()
+const requestedRecords = new WeakMap<SleepingAgentSessionRecord, true | 'sweep'>()
 export function getSleepingRecordTabId(record: SleepingAgentSessionRecord): string | null {
   return (
     record.tabId ??
@@ -47,7 +47,7 @@ export function requestSleepingAgentWakeOnMount(
     const record = useAppStore.getState().sleepingAgentSessionsByPaneKey[paneKey]
     const tabId = record ? getSleepingRecordTabId(record) : null
     if (record?.worktreeId === worktreeId && tabId !== null && wanted.has(tabId)) {
-      requestedRecords.add(record)
+      requestedRecords.set(record, true)
     }
     return
   }
@@ -60,9 +60,9 @@ export function requestSleepingAgentWakeOnMount(
       record.worktreeId === worktreeId &&
       tabId !== null &&
       wanted.has(tabId) &&
-      (!paneKey || record.paneKey === paneKey)
+      !requestedRecords.has(record)
     ) {
-      requestedRecords.add(record)
+      requestedRecords.set(record, 'sweep')
     }
   }
 }
@@ -98,6 +98,14 @@ export function mailWakeLaunchToken(
   return record ? mailWakeLaunchTokens.get(record) : undefined
 }
 
-export function takeSleepingAgentWakeRequest(record: SleepingAgentSessionRecord): boolean {
-  return requestedRecords.delete(record)
+export function takeSleepingAgentWakeRequest(
+  record: SleepingAgentSessionRecord,
+  targetedOnly = false
+): boolean | 'sweep' {
+  const kind = requestedRecords.get(record)
+  if (!kind || (targetedOnly && kind === 'sweep')) {
+    return false
+  }
+  requestedRecords.delete(record)
+  return kind
 }

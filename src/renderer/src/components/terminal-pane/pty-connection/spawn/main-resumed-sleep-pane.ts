@@ -3,7 +3,7 @@
 import { useAppStore } from '@/store/index'
 import { hasWorktreeTeardownStarted } from '@/store/slices/worktrees/teardown/worktree-delete-state-types'
 import { readTerminalSpawnDeferral } from '../../../../../../shared/terminal/pty/admission/spawn-admission-contract'
-import { releaseDeferredCwdFence } from './deferred-spawn-release'
+import { isAutomaticPaneRestore, releaseDeferredCwdFence } from './deferred-spawn-release'
 import { findTerminalTabForPane } from '../terminal-tab-id'
 import { isHostMirroredSleepingRecord } from '@/lib/agent-session/resume/host-mirrored-pane-liveness'
 import { parsePaneKey } from '../../../../../../shared/workspace-layout/stable-pane-id'
@@ -13,6 +13,7 @@ import {
 } from '../../../../../../shared/workspace/lifecycle/workspace-sleep'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import type { ColdRestoreAgentResumeStartup, FreshSpawnOptions } from '../startup/fresh-spawn-types'
+import { showPaneTerminalEnded } from './main-pane-start-wait'
 import { mainStartsLocalPane } from './main-starts-pane'
 import { reattachMainStartedPane } from '../attach/main-pane-attach'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
@@ -73,9 +74,13 @@ export async function attachToMainResumedSleepPane(
     return null
   }
   const visibleAtSpawn = session.deps.isVisibleRef.current === true
-  let resumed = false
+  const passive = isAutomaticPaneRestore(session)
+  let resumed: boolean | 'removing' = false
   try {
-    resumed = await window.api.worktrees.resumeSleptPane(pane, automatic)
+    resumed = await window.api.worktrees.resumeSleptPane(
+      passive ? { ...pane, passive } : pane,
+      automatic
+    )
   } catch (error: unknown) {
     if (!isCurrent() || generation !== session.transportStreamGeneration) {
       return null
@@ -92,7 +97,10 @@ export async function attachToMainResumedSleepPane(
   if (!isCurrent() || generation !== session.transportStreamGeneration) {
     return null
   }
-  if (automatic && !resumed) {
+  if (resumed === 'removing' || (automatic && !resumed)) {
+    if (!automatic) {
+      showPaneTerminalEnded(session)
+    }
     releaseDeferredCwdFence(session)
     session.settlePaneAttachAttempt?.('failed')
     return null

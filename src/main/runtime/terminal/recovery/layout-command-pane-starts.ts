@@ -156,7 +156,7 @@ export function runLayoutPaneStarts(
   start: LayoutPaneStart,
   paneStartStatuses?: PaneStartStatuses
 ): void {
-  if (!startsPanes(command)) {
+  if (effects.heldPaneStart || !startsPanes(command)) {
     return
   }
   if (command.type === 'startPane' && effects.startPaneKeys.length === 0 && command.paneKey) {

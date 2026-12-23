@@ -1,6 +1,17 @@
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  parseExecutionHostId
+} from '../../../../../../shared/execution-host/execution-host'
+import { runtimeEnvironmentIdUnlessTwin } from '@/lib/workspace/ownership/resolve-owner'
+import { serverLayoutApplyRoute } from '@/runtime/workspace-layout/server/server-layout-apply-routes'
+import { isWebTerminalSurfaceTabId } from '../../../../../../shared/workspace-layout/terminal-surface-id'
 import { awaitsWorktreeDeleteRetry } from '@/lib/workspace/activation/initial-surface/automatic-default-surface'
 import { isLaunchSessionPane } from '@/lib/workspace/persistence/launch-session-panes'
 import { useAppStore } from '@/store/index'
+import {
+  requestSleepingAgentWakeOnMount,
+  takeSleepingAgentWakeRequest
+} from '@/lib/agent-session/resume/sleeping-agent-wake-requests'
 import { hasWorktreeTeardownStarted } from '@/store/slices/worktrees/teardown/worktree-delete-state-types'
 import { showPaneTerminalEnded } from './main-pane-start-wait'
 import type { PendingStartupCommand } from '../startup/fresh-spawn-types'
@@ -17,27 +28,108 @@ export function releaseDeferredCwdFence(session: ConnectPanePtySession): void {
   }
 }
 
+// Visibility can consume the same hibernation record as a phone wake. Only the request bypasses deletion.
+export async function runRequestedPaneWake(
+  session: ConnectPanePtySession,
+  wake: () => Promise<string | null>
+): Promise<string | null> {
+  const request = { record: session.getSleepingRecordForPane(useAppStore.getState())?.record }
+  session.requestedPaneWake = request
+  try {
+    return await wake()
+  } finally {
+    if (session.requestedPaneWake === request) {
+      session.requestedPaneWake = null
+    }
+  }
+}
+
+// Before connect, main may hand a requested sleeping start back to the window.
+export function takeRequestedPaneWake(
+  session: ConnectPanePtySession,
+  connect?: () => void
+): (() => void) | undefined {
+  const entry = session.getSleepingRecordForPane?.(useAppStore.getState())
+  if (!entry || !takeSleepingAgentWakeRequest(entry.record, true)) {
+    return
+  }
+  return () => {
+    if (session.disposed) {
+      return
+    }
+    const current =
+      session.getSleepingRecordForPane(useAppStore.getState())?.record === entry.record
+    if (connect) {
+      if (current) {
+        requestSleepingAgentWakeOnMount(
+          session.deps.worktreeId,
+          [session.deps.tabId],
+          entry.paneKey
+        )
+      }
+      connect()
+    } else if (current) {
+      void runRequestedPaneWake(session, session.wakeHibernatedAgentPane)
+    } else {
+      void session.startFreshSpawn()
+    }
+  }
+}
+
 /** A new tab, split or deliberate restart still opens a shell in the leftover. */
-export function holdsDeletedWorkspaceRestore(session: ConnectPanePtySession): boolean {
+export function isAutomaticPaneRestore(session: ConnectPanePtySession): boolean {
   return (
     !session.deps.restartsPane &&
+    !session.deps.freshSplit &&
     !session.userRestart &&
-    isLaunchSessionPane(session.cacheKey) &&
+    !session.requestedPaneWake &&
+    (isLaunchSessionPane(session.cacheKey) || isWebTerminalSurfaceTabId(session.deps.tabId))
+  )
+}
+
+export function holdsDeletedWorkspaceRestore(session: ConnectPanePtySession): boolean {
+  return (
+    isAutomaticPaneRestore(session) &&
     awaitsWorktreeDeleteRetry(session.deps.worktreeId, session.executionHostId)
   )
+}
+
+// A server holds only checkouts on its own disk, not those on an SSH target.
+export function hostGuardsAutomaticRestores(session: ConnectPanePtySession): boolean {
+  if (parseExecutionHostId(session.executionHostId)?.kind === 'ssh') {
+    return false
+  }
+  const environmentId =
+    session.runtimeEnvironmentId ??
+    runtimeEnvironmentIdUnlessTwin(useAppStore.getState(), session.deps.worktreeId)
+  return environmentId
+    ? !!serverLayoutApplyRoute(environmentId, session.deps.worktreeId)?.guardsAutomaticRestores
+    : session.executionHostId === LOCAL_EXECUTION_HOST_ID
+}
+
+export function cancelObsoletePaneStart(
+  session: ConnectPanePtySession,
+  startup: PendingStartupCommand | null | undefined
+): boolean {
+  const deleting = useAppStore.getState().deleteStateByWorktreeId?.[session.deps.worktreeId]
+  if (!startup?.resumeSource?.cancelled && !hasWorktreeTeardownStarted(deleting)) {
+    return false
+  }
+  releaseDeferredCwdFence(session)
+  return true
 }
 
 export function cancelFreshSpawnIfNeeded(
   session: ConnectPanePtySession,
   startup: PendingStartupCommand | null | undefined
 ): boolean {
-  const deleting = useAppStore.getState().deleteStateByWorktreeId?.[session.deps.worktreeId]
-  if (!startup?.resumeSource?.cancelled && !hasWorktreeTeardownStarted(deleting)) {
-    if (!holdsDeletedWorkspaceRestore(session)) {
-      return false
-    }
-    showPaneTerminalEnded(session)
+  if (cancelObsoletePaneStart(session, startup)) {
+    return true
   }
+  if (!holdsDeletedWorkspaceRestore(session)) {
+    return false
+  }
+  showPaneTerminalEnded(session)
   releaseDeferredCwdFence(session)
   return true
 }

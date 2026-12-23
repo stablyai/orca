@@ -5,6 +5,7 @@ import {
   releasePaneResumeHold
 } from '@/components/terminal-pane/session-restore/spawn-deferral/pane-spawn-deferral-registry'
 import { startDeferredSessionReattach } from '../reattach/deferred-session-reattach-connect'
+import { runRequestedPaneWake } from './deferred-spawn-release'
 import { pendingSpawnByPaneKey } from './pending-pane-spawn'
 import type { ColdRestoreAgentResumeStartup } from '../startup/fresh-spawn-types'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
@@ -14,19 +15,18 @@ export function deferHiddenAgentResume(
   session: ConnectPanePtySession,
   startup: ColdRestoreAgentResumeStartup | null,
   wake?: () => Promise<string | null>
-): boolean {
+): boolean | 'requested' {
   const recordEntry = startup?.sleepingRecordEntry
-  if (
-    !recordEntry ||
-    session.disposed ||
-    session.deps.isVisibleRef.current ||
-    session.hiddenAgentResumeReleased
-  ) {
+  if (!recordEntry || session.disposed || session.hiddenAgentResumeReleased) {
     return false
   }
-  if (takeSleepingAgentWakeRequest(recordEntry.record)) {
+  const requested = takeSleepingAgentWakeRequest(recordEntry.record)
+  if (requested) {
     // Why: later fallbacks in this same connect must not hold what the background wake released.
     session.hiddenAgentResumeReleased = true
+    return requested === 'sweep' ? false : 'requested'
+  }
+  if (session.deps.isVisibleRef.current) {
     return false
   }
   const start: () => Promise<string | null> = wake ?? session.wakeHibernatedAgentPane
@@ -123,13 +123,18 @@ export function startDeferredSessionReattachUnlessHiddenAgentResume(
         isLive === false &&
         deferHiddenAgentResume(session, session.buildColdRestoreAgentResumeStartup(), () => {
           // Why: hidden, the gone session's reattach starts nothing, so a background wake resumes the agent itself.
-          if (!session.deps.isVisibleRef.current && session.wakeHibernatedAgentPane) {
+          if (
+            (!session.deps.isVisibleRef.current || session.requestedPaneWake) &&
+            session.wakeHibernatedAgentPane
+          ) {
             return session.wakeHibernatedAgentPane()
           }
           reattach()
           return Promise.resolve(sessionId)
         })
-      if (!deferred) {
+      if (deferred === 'requested' && session.wakeHibernatedAgentPane) {
+        void runRequestedPaneWake(session, session.wakeHibernatedAgentPane)
+      } else if (deferred !== true) {
         reattach()
       }
     })
