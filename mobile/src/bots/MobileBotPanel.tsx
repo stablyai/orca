@@ -30,6 +30,7 @@ import { useMobileSessionKeyboardLift } from '../terminal/session/input-controls
 import { layout, spacing } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
+import type { MobileGroupRoomTarget } from '../session/native-chat/agent-session/mobile-group-member-room'
 import { MobileBotChatsTab, homeChatAction } from './MobileBotChatsTab'
 import { MobileBotSettingsTab } from './MobileBotSettingsTab'
 import { useNavBarScrollDivider } from '../components/nav-bar/NavBar'
@@ -87,6 +88,8 @@ export function MobileBotPanel(props: {
   onViewRuns: ((automationId: string) => void) | null
   onStartSuggestion: ((ask: string) => void) | null
   treeActions: BotChatTreeActions
+  /** Opens the room a group member's chat is answered in, over the page. */
+  onOpenRoom: (room: MobileGroupRoomTarget) => void
   /** Opens an item's chat, or another chat of its agent by id; the panel closes first. */
   onOpenItemChat: (item: BotItem, chatId?: string) => void
   /** Opens a file an item links or comments on; Links chips and shared-bot teammates stay confined. */
@@ -211,6 +214,7 @@ export function MobileBotPanel(props: {
           ? tree.chats.flatMap((chat) => [...chat.running, ...chat.finished])
           : [],
       open: props.treeActions.openWorker,
+      room: props.onOpenRoom,
       current: () => shownRef.current,
       showToast
     })
@@ -345,6 +349,7 @@ export function MobileBotPanel(props: {
         <MobileBotSettingsTab
           key={settings.opens}
           initialPage={settings.at}
+          pageOnly={direct === true && 'settings' in props.open}
           onBack={{
             label: t('bots.panel.backTo', 'Back to {{name}}', { name: bot.name }),
             onPress: pager.close

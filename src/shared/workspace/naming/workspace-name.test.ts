@@ -11,6 +11,12 @@ function nameFor(number: number, title: string): string | undefined {
 }
 
 describe('getWorkspaceIntentName work item titles', () => {
+  it('keeps the subject when a URL comes early in the title', () => {
+    expect(nameFor(42, 'Fix redirect to https://example.com/login')).toBe('issue-42-fix-redirect')
+    expect(nameFor(42, 'Broken link HTTPS://example.org/help')).toBe('issue-42-broken-link')
+    expect(nameFor(42, 'Docs https://example.com: fix typo')).toBe('issue-42-docs-fix-typo')
+  })
+
   it('keeps title numbers that equal the issue number', () => {
     expect(nameFor(18, 'Node 18.2 support in CI')).toBe('issue-18-node-18.2-support')
   })

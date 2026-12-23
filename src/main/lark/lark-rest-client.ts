@@ -164,9 +164,15 @@ export class LarkRestClient {
 
   async getMessage(
     messageId: string,
-    options?: { maxRateLimitRetries?: number; timeoutMs?: number }
+    options?: {
+      maxRateLimitRetries?: number
+      timeoutMs?: number
+      cardMsgContentType?: 'user_card_content'
+    }
   ): Promise<LarkListedMessage[]> {
-    const path = `/open-apis/im/v1/messages/${enc(messageId)}?user_id_type=open_id`
+    const card = options?.cardMsgContentType
+    // Without user_id_type: asking for open_id returns a tagged bot's app id in its place.
+    const path = `/open-apis/im/v1/messages/${enc(messageId)}${card ? `?card_msg_content_type=${card}` : ''}`
     const res = await this.transport.authedJson('GET', path, undefined, options)
     return mapPageItems(asLarkRecord(res.data), decodeListedLarkMessage).items
   }
@@ -178,6 +184,7 @@ export class LarkRestClient {
     pageSize?: number
     pageToken?: string
     maxRateLimitRetries?: number
+    timeoutMs?: number
     cardMsgContentType?: 'user_card_content'
   }): Promise<PageResult<LarkListedMessage>> {
     const q = pageQuery(

@@ -105,14 +105,19 @@ export const FILE_MUTATION_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     params: FileWriteBase64Chunk,
-    handler: async (params, { runtime }) =>
-      runtime.writeFileExplorerFileBase64Chunk(
+    handler: async (params, { runtime }) => {
+      const [generation, targetId, hostId] = sshMutationArguments(params)
+      return runtime.writeFileExplorerFileBase64Chunk(
         params.worktree,
         params.relativePath,
         params.contentBase64,
         params.append === true,
-        ...sshMutationArguments(params)
+        generation,
+        targetId,
+        hostId,
+        params.createMode
       )
+    }
   }),
   defineMethod({
     name: 'files.createFile',

@@ -3,7 +3,12 @@ import {
   type ExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import { sendStructuredAgentSessionMessage } from '@/components/native-chat/session/structured/delivery/structured-agent-session-message-sender'
+import {
+  reserveStructuredAgentSessionSend,
+  sendStructuredAgentSessionMessage
+} from '@/components/native-chat/session/structured/delivery/structured-agent-session-message-sender'
+import { structuredAgentSessionSendsHeld } from '@/components/native-chat/session/structured/delivery/structured-agent-session-pending-sends'
+import type { StructuredAgentSessionSent } from '@/components/native-chat/session/structured/delivery/structured-agent-session-send-runtime'
 import { openBotChat } from '@/lib/bot-catalog'
 import { botHostTarget } from '@/lib/bot-hosts'
 import { relaunchFailedStructuredAgentSessionWithMessage } from '../launch/structured-agent-session-launch-message'
@@ -20,7 +25,8 @@ import {
 } from './structured-note-image-upload'
 import {
   createStructuredSendPreparation,
-  settledStructuredSendResult
+  settledStructuredSendResult,
+  type StructuredSendPreparation
 } from './structured-note-send-preparation'
 import { sendNotesToActiveAgentSession } from './terminal/active-agent-note-send'
 import type { ActiveAgentNotesSendResult } from './terminal/active-agent-note-send-result'
@@ -140,54 +146,121 @@ export async function sendMessageToAgent(
       )
     }
   }
+  if (structuredAgentSessionSendsHeld(target.sessionId)) {
+    return { status: 'not-ready', code: 'session-send-refused' }
+  }
+  const deliveryOrPromise = resolved
+    ? resolveStructuredMessageDelivery(targetWorktreeId, target.sessionId, resolved.tab, runtime)
+    : ({ kind: 'ready', runtime, delivery: target.delivery } as const)
 
-  let sendRuntime = runtime
-  let delivery = target.delivery
-  if (resolved) {
-    const deliveryOrPromise = resolveStructuredMessageDelivery(
-      targetWorktreeId,
-      target.sessionId,
-      resolved.tab,
-      runtime
+  if (!(deliveryOrPromise instanceof Promise)) {
+    if (deliveryOrPromise.kind === 'not-writable') {
+      return { status: 'not-writable', code: 'session-send-refused' }
+    }
+    if (deliveryOrPromise.kind === 'not-ready') {
+      return { status: 'not-ready', code: 'session-send-refused' }
+    }
+    const sendRuntime = deliveryOrPromise.runtime
+    const delivery = target.delivery ?? deliveryOrPromise.delivery
+    const prep = createStructuredSendPreparation(
+      {
+        worktreeId,
+        prompt,
+        imagePaths,
+        sourceHostId,
+        sessionId: target.sessionId,
+        runtime: sendRuntime
+      },
+      deps
     )
-    const decision =
-      deliveryOrPromise instanceof Promise ? await deliveryOrPromise : deliveryOrPromise
-    if (decision.kind === 'not-writable') {
+    if (!prep.ok) {
+      return prep.result
+    }
+    const sent = sendStructuredAgentSessionMessage({
+      sessionId: target.sessionId,
+      target: sendRuntime,
+      text: prep.initialText,
+      ...(prep.attachments.length > 0 ? { attachments: prep.attachments } : {}),
+      ...(prep.prepareAttachments ? { prepareAttachments: prep.prepareAttachments } : {}),
+      ...(delivery ? { delivery } : {}),
+      callerKeepsText: true
+    })
+    // The chat's own send is still out: the notes wait, as its composer would.
+    if (!sent) {
+      return { status: 'not-ready', code: 'session-send-refused' }
+    }
+    const outcome = await sent.outcome
+    return settledStructuredSendResult(
+      outcome === 'recorded' ? 'recorded' : outcome === 'unconfirmed' ? 'unconfirmed' : 'other',
+      prep
+    )
+  }
+
+  // Claim a FIFO send slot before awaiting bot-list or capability lookups so later composer sends cannot overtake notes.
+  const reservation = reserveStructuredAgentSessionSend({
+    sessionId: target.sessionId,
+    text: prompt,
+    callerKeepsText: true
+  })
+  if (!reservation) {
+    void deliveryOrPromise.catch(() => {})
+    return { status: 'not-ready', code: 'session-send-refused' }
+  }
+  let sent: StructuredAgentSessionSent | null = null
+  let prep: Extract<StructuredSendPreparation, { ok: true }> | null = null
+  try {
+    const decision = await Promise.race([
+      deliveryOrPromise.catch(() => ({ kind: 'not-writable' as const })),
+      reservation.outcome.then(() => null)
+    ])
+    if (!decision || decision.kind === 'not-writable') {
       return { status: 'not-writable', code: 'session-send-refused' }
     }
     if (decision.kind === 'not-ready') {
       return { status: 'not-ready', code: 'session-send-refused' }
     }
-    sendRuntime = decision.runtime
-    delivery = target.delivery ?? decision.delivery
+    const preparedSend = createStructuredSendPreparation(
+      {
+        worktreeId,
+        prompt,
+        imagePaths,
+        sourceHostId,
+        sessionId: target.sessionId,
+        runtime: decision.runtime
+      },
+      deps
+    )
+    if (!preparedSend.ok) {
+      return preparedSend.result
+    }
+    prep = preparedSend
+    if (prep.prepareForRelaunch) {
+      reservation.legacy()
+      const uploadAbort = new AbortController()
+      void reservation.outcome.then(() => uploadAbort.abort())
+      try {
+        const prepared = await prep.prepareForRelaunch(target.sessionId, decision.runtime, {
+          signal: uploadAbort.signal
+        })
+        if (!reservation.active()) {
+          return { status: 'not-writable', code: 'session-send-refused' }
+        }
+        reservation.prepare({ text: prepared.text, attachments: prepared.attachments })
+      } catch {
+        return prep.earlyRefusal() ?? { status: 'not-writable', code: 'session-send-refused' }
+      }
+    } else if (prep.initialText !== prompt || prep.attachments.length > 0) {
+      reservation.prepare({ text: prep.initialText, attachments: prep.attachments })
+    }
+    const delivery = target.delivery ?? decision.delivery
+    sent = reservation.send(decision.runtime, delivery ? { delivery } : undefined)
+  } finally {
+    if (!sent) {
+      reservation.release()
+    }
   }
-
-  const prep = createStructuredSendPreparation(
-    {
-      worktreeId,
-      prompt,
-      imagePaths,
-      sourceHostId,
-      sessionId: target.sessionId,
-      runtime: sendRuntime
-    },
-    deps
-  )
-  if (!prep.ok) {
-    return prep.result
-  }
-  const sent = sendStructuredAgentSessionMessage({
-    sessionId: target.sessionId,
-    target: sendRuntime,
-    text: prep.initialText,
-    ...(prep.attachments.length > 0 ? { attachments: prep.attachments } : {}),
-    ...(prep.prepareAttachments ? { prepareAttachments: prep.prepareAttachments } : {}),
-    ...(delivery ? { delivery } : {}),
-    callerKeepsText: true
-  })
-  // The chat's own send is still out: the notes wait, as its composer would.
-  if (!sent) {
-    return { status: 'not-ready', code: 'session-send-refused' }
+  if (!sent || !prep) {
+    return { status: 'not-writable', code: 'session-send-refused' }
   }
   const outcome = await sent.outcome
   return settledStructuredSendResult(
