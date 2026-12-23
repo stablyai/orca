@@ -26,6 +26,7 @@ export type MainChunkGraphSets = {
   terminalEmulationIds: Set<string>
   workerCoreIds: Set<string>
   lightweightWorkerIds: Set<string>
+  pageMetadataParserIds: Set<string>
   watchdogWorkerIds: Set<string>
   sttWorkerIds: Set<string>
   sessionScannerIds: Set<string>
@@ -98,6 +99,10 @@ export function classifyMainBuildModule(
       sets.zodIsolatedWorkerIds.has(id))
   ) {
     return `${UNPACKED_CHUNK_PREFIX}worker-watchdog`
+  }
+  // The journal reader also imports parse5. Keep it off unrelated workers' startup paths.
+  if (sets.pageMetadataParserIds.has(id)) {
+    return `${UNPACKED_CHUNK_PREFIX}worker-page-parser`
   }
   if (
     sets.lightweightWorkerIds.has(id) &&

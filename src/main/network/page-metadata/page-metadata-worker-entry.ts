@@ -5,7 +5,7 @@ import {
   readLinkPreviewMetadata
 } from '../../link-preview/link-preview-page-metadata'
 import { installWorkerSendLedger } from '../../worker-threads/worker-send-ledger'
-import { extractHtmlTitle, findIconHref } from './html-head-tags'
+import { readHeadTags } from './html-head-tags'
 import type { PageMetadataRequest, PageMetadataResponse } from './page-metadata-client'
 
 installWorkerSendLedger('orca-page-metadata')
@@ -26,11 +26,11 @@ port.on('message', ({ id, body, link }: PageMetadataRequest) => {
         xhtml
       )
     } else {
-      const html = bytes.toString('utf8')
-      const title = extractHtmlTitle(html)
+      const { title, iconHref, closed } = readHeadTags(bytes.toString('utf8'))
       result.metadata = {
+        headClosed: closed,
         title: title === null ? null : sliceAtCodeUnitLimit(title, 120),
-        iconHref: findIconHref(html) ?? '/favicon.ico',
+        iconHref: iconHref ?? '/favicon.ico',
         description: null,
         siteName: null,
         imageUrl: null

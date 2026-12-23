@@ -252,13 +252,15 @@ async function loadLinkPreview(url: string, skipCache: () => void): Promise<Link
   if (!page) {
     return UNAVAILABLE
   }
-  const metadata = await readPageMetadata(
-    page.body,
-    { url: page.url.href, contentType: page.contentType },
-    signal
-  )
-  // A failed parse or one that outlives the image deadline can recover on the next request.
-  if (!metadata || signal.aborted) {
+  const metadata =
+    page.metadata !== undefined
+      ? page.metadata
+      : await readPageMetadata(
+          page.body,
+          { url: page.url.href, contentType: page.contentType },
+          signal
+        )
+  if (!metadata) {
     skipCache()
   }
   if (!metadata || (!metadata.title && !metadata.description)) {
@@ -270,6 +272,9 @@ async function loadLinkPreview(url: string, skipCache: () => void): Promise<Link
       : null,
     fetchFaviconDataUrl(metadata.iconHref, page.url, signal)
   ])
+  if (signal.aborted) {
+    skipCache()
+  }
   return {
     kind: 'page',
     preview: {

@@ -9,6 +9,8 @@ import {
   isProxySessionApplicationReady,
   proxySessionPolicyGeneration
 } from '../network/proxy-settings'
+import { readPageMetadata } from '../network/page-metadata/page-metadata-client'
+import type { LinkPreviewPageMetadata } from './link-preview-page-metadata'
 import { createHeadCutoff } from './link-preview-head-cutoff'
 import { guardedLookup, linkPreviewTarget } from './link-preview-address-guard'
 import { linkPreviewRoute, type LinkPreviewRoute } from './link-preview-route'
@@ -24,6 +26,7 @@ export type LinkPreviewResource = {
   mimeType: string
   contentType: string
   body: Buffer
+  metadata?: LinkPreviewPageMetadata | null
 }
 
 export type LinkPreviewResourceRequest = {
@@ -49,7 +52,7 @@ type ResponseHead = {
 }
 
 type BodyReader = {
-  add(chunk: Buffer): Hop | null | undefined
+  add(chunk: Buffer): Promise<Hop | null | undefined>
   end(): Hop
 }
 
@@ -113,15 +116,14 @@ function bodyReader(
 ): BodyReader {
   const chunks: Buffer[] = []
   let size = 0
-  const reachedHeadEnd =
-    request.kind === 'page' ? createHeadCutoff(mimeType === 'application/xhtml+xml') : undefined
+  const checkHead = request.kind === 'page' ? createHeadCutoff(request.maxBytes) : undefined
   const end = (): Hop => ({
     kind: 'resource',
     resource: { url, mimeType, contentType, body: Buffer.concat(chunks) }
   })
   return {
     end,
-    add(chunk) {
+    async add(chunk) {
       size += chunk.length
       if (size > request.maxBytes) {
         if (request.kind === 'image') {
@@ -131,8 +133,16 @@ function bodyReader(
         return end()
       }
       chunks.push(chunk)
-      if (reachedHeadEnd?.(chunk)) {
-        return end()
+      if (checkHead?.(chunk, size)) {
+        const body = Buffer.concat(chunks)
+        const metadata = await readPageMetadata(
+          body,
+          { url: url.href, contentType },
+          request.signal
+        )
+        if (!metadata || metadata.headClosed) {
+          return { kind: 'resource', resource: { url, mimeType, contentType, body, metadata } }
+        }
       }
       return undefined
     }
@@ -176,22 +186,16 @@ function requestDirect(url: URL, request: LinkPreviewResourceRequest): Promise<H
           settle(outcome)
           return
         }
-        const finish = (hop: Hop | null): void => {
-          response.destroy()
-          settle(hop)
+        const read = async (): Promise<Hop | null> => {
+          for await (const chunk of response) {
+            const hop = await outcome.add(chunk)
+            if (hop !== undefined) {
+              return hop
+            }
+          }
+          return outcome.end()
         }
-        response.on('data', (chunk: Buffer) => {
-          if (settled) {
-            return
-          }
-          const hop = outcome.add(chunk)
-          if (hop !== undefined) {
-            finish(hop)
-          }
-        })
-        response.on('end', () => finish(outcome.end()))
-        response.on('error', () => settle(null))
-        response.on('close', () => settle(null))
+        void read().then(settle, () => settle(null))
       }
     )
     outgoing.on('error', () => settle(null))
@@ -297,7 +301,7 @@ async function requestProxied(
       if (done) {
         return outcome.end()
       }
-      const hop = outcome.add(Buffer.from(value.buffer, value.byteOffset, value.byteLength))
+      const hop = await outcome.add(Buffer.from(value.buffer, value.byteOffset, value.byteLength))
       if (hop !== undefined) {
         await reader.cancel().catch(() => undefined)
         return hop

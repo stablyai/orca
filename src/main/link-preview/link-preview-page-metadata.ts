@@ -1,14 +1,10 @@
-import {
-  extractHtmlTitle,
-  findIconHref,
-  htmlTagAttributes,
-  normalizeHtmlText
-} from '../network/page-metadata/html-head-tags'
+import { readHeadTags } from '../network/page-metadata/html-head-tags'
 
 const MAX_TITLE_CHARS = 200
 const MAX_DESCRIPTION_CHARS = 400
 
 export type LinkPreviewPageMetadata = {
+  headClosed: boolean
   title: string | null
   description: string | null
   siteName: string | null
@@ -47,7 +43,11 @@ function charsetOf(contentType: string): string | null {
 
 function sniffMetaCharset(body: Buffer, xhtml: boolean): string | null {
   // Latin-1 keeps every byte, and tag syntax is ASCII in any charset a page can declare this way.
-  for (const attributes of htmlTagAttributes(body.toString('latin1'), 'meta', xhtml)) {
+  const raw = body.toString('latin1')
+  if (!/charset/i.test(raw)) {
+    return null
+  }
+  for (const attributes of readHeadTags(raw, xhtml).meta) {
     const charset =
       attributes.get('charset') ??
       (attributes.get('http-equiv')?.toLowerCase() === 'content-type'
@@ -65,8 +65,9 @@ export function readLinkPreviewMetadata(
   pageUrl: URL,
   xhtml = false
 ): LinkPreviewPageMetadata {
+  const tags = readHeadTags(html, xhtml)
   const meta = new Map<string, string>()
-  for (const attributes of htmlTagAttributes(html, 'meta', xhtml)) {
+  for (const attributes of tags.meta) {
     const content = attributes.get('content')
     if (content === undefined) {
       continue
@@ -80,23 +81,24 @@ export function readLinkPreviewMetadata(
   }
   const pick = (...names: string[]): string | null => {
     for (const name of names) {
-      const text = normalizeHtmlText(meta.get(name) ?? '')
+      const text = meta.get(name)?.replace(/\s+/g, ' ').trim()
       if (text) {
         return text
       }
     }
     return null
   }
-  const title = pick('og:title', 'twitter:title') ?? extractHtmlTitle(html, xhtml)
+  const title = pick('og:title', 'twitter:title') ?? tags.title
   const description = pick('og:description', 'twitter:description', 'description')
   const siteName = pick('og:site_name')
   const image = pick('og:image', 'og:image:secure_url', 'twitter:image')
   return {
+    headClosed: tags.closed,
     title: title && clamp(title, MAX_TITLE_CHARS),
     description: description && clamp(description, MAX_DESCRIPTION_CHARS),
     siteName: siteName && clamp(siteName, MAX_TITLE_CHARS),
     imageUrl: image && absoluteUrl(image, pageUrl),
-    iconHref: findIconHref(html, xhtml) ?? '/favicon.ico'
+    iconHref: tags.iconHref ?? '/favicon.ico'
   }
 }
 
