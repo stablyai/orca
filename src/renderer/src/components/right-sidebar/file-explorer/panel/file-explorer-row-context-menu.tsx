@@ -25,6 +25,7 @@ import {
   ContextMenuShortcut
 } from '@/components/ui/context-menu'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useShortcutLabel } from '@/lib/keyboard/useShortcutLabel'
 import { detectLanguage } from '../../../../../../shared/editor-language/editor-language-detect'
 import { openFileInBrowserTab } from '@/lib/browser/documents/file-preview'
@@ -49,6 +50,7 @@ import {
 } from './file-explorer-row-action-visibility'
 import { copyFileToOsClipboard, downloadRemoteFile } from './file-explorer-row-file-transfer'
 import { fileExplorerNodeTabRelativePath } from '../tree/file-explorer-directory-listing'
+import { appStoreActions } from '@/store/actions'
 
 const isMac = navigator.userAgent.includes('Mac')
 
@@ -101,8 +103,8 @@ export function FileExplorerRowContextMenu({
   onFindInFolder
 }: FileExplorerRowContextMenuProps): React.JSX.Element {
   const t = useTranslate()
-  const openMarkdownPreview = useAppStore((s) => s.openMarkdownPreview)
-  const activeWorktreeId = useAppStore((s) => s.activeWorktreeId)
+  const openMarkdownPreview = appStoreActions.openMarkdownPreview
+  const activeWorktreeId = useAppStoreKey('activeWorktreeId')
   const copyPathShortcutLabel = useShortcutLabel('fileExplorer.copyPath')
   const copyRelativePathShortcutLabel = useShortcutLabel('fileExplorer.copyRelativePath')
   const findInFolderShortcutLabel = useShortcutLabel('sidebar.search.toggle')

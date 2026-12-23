@@ -6,51 +6,38 @@ import type {
   CodexAppServerConnection,
   CodexAppServerConnectionHandlers
 } from '../codex-app-server-connection-types'
-import { codexSharedServerSpec } from './codex-shared-server-key'
-import { CodexSharedServerLease } from './codex-shared-server-lease'
+import type {
+  CodexSharedServerFreshStartCheck,
+  CodexSharedServerOpenOptions
+} from './codex-shared-server-key'
+export type { CodexSharedServerFreshStartCheck, CodexSharedServerOpenOptions }
 import { CodexSharedServer } from './codex-shared-server'
 import type { CodexSharedServerProcessSweep } from './codex-shared-server-chat-workload'
 import { CodexSharedServerMemoryCeiling } from './codex-shared-server-memory-ceiling'
-import {
-  CodexSharedServerUncontainedError,
-  CodexSharedServerWindowsJob
-} from './codex-shared-server-windows-job'
+import { CodexSharedServerWindowsJob } from './codex-shared-server-windows-job'
 import {
   onProviderRelayQuit,
   providerRelayQuitting,
   providerRelayRouteInstalled
 } from '../../../provider-relay/app-provider-relays'
-import {
-  forgetListedProviderRelayChat,
-  noteProviderRelayReattachedFromLastRun
-} from '../../../provider-relay/provider-relay-launch-inventory'
 import { codexSharedRelayChatKey, onCodexSharedRelayChats } from './codex-shared-server-relay'
-import { codexPooledRunOf, type CodexPooledRun } from './codex-shared-server-kept-runs'
+import {
+  codexAccountMatches,
+  codexPooledRunOf,
+  sameCodexRun,
+  type CodexAccountTarget,
+  type CodexPooledRun
+} from './codex-shared-server-kept-runs'
 import { CodexKeptServers } from './codex-shared-server-kept-servers'
-import { stopUnopenedKeptCodexChat } from './codex-shared-server-writer-stop'
+import { cleanKept, preparePlacedRun, type KeptChat } from './codex-shared-server-kept-cleanup'
 import { reportCodexSharedServerProblem } from '../codex-server-launch-telemetry'
+import { codexSharedServerProblemFacts } from './codex-shared-server-problem-facts'
+import { openCodexSharedServer } from './codex-shared-server-open'
+import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
+import { getSystemCodexHomePath } from '../../configuration/homes/codex-home-paths'
 
 /** A server with no chats waits this long for the next one before it stops. */
 const IDLE_SERVER_STOP_MS = 60_000
-
-export type CodexSharedServerOpenOptions = {
-  sessionId: string
-  /** Its run may outlive this app; false for a chat whose tools end with it (a bot's). */
-  keepable?: boolean
-  /** skills/extraRoots/set replaces the whole process's list, so the roots are part of the key. */
-  skillRoots: readonly string[]
-  /** What the launch's `codex --version` reported; part of the drain generation. */
-  codexVersion?: string | null
-  /** This open's own read-only check before a new server starts; its gate runs in the same turn. */
-  freshStart?: CodexSharedServerFreshStartCheck
-}
-
-/** Observes the chat's and the new server's launch; the returned gate gives the refusal to throw
- *  instead of starting, or null to start as usual. Never cached: each open checks for itself. */
-export type CodexSharedServerFreshStartCheck = (
-  chatLaunch: CodexAppServerLaunch,
-  serverLaunch: CodexAppServerLaunch
-) => Promise<(() => Error | null) | null>
 
 /** One server per launch key serves every chat on it; a new one starts only once it drains. */
 export class CodexSharedServerPool {
@@ -77,145 +64,146 @@ export class CodexSharedServerPool {
     private readonly connect?: typeof spawnCodexAppServerConnection,
     private readonly sweep?: CodexSharedServerProcessSweep,
     /** Windows: each server's job; null when one can't be made. Undefined elsewhere. */
-    private readonly createWindowsJob: () => CodexSharedServerWindowsJob | null | undefined = () =>
-      process.platform === 'win32' ? CodexSharedServerWindowsJob.create() : undefined
+    private readonly createWindowsJob?: () => CodexSharedServerWindowsJob | null | undefined
   ) {
     onProviderRelayQuit(() => {
+      this.kept.clearProofs()
       for (const server of this.allServers()) {
         server.keep.settleQuit()
       }
     })
   }
 
-  /** The daemon runs servers where it can (never on Windows, nor for an injected test spawn). */
+  /** The daemon runs servers where it can (never for an injected test spawn). */
   private get relaying(): boolean {
-    return !this.connect && process.platform !== 'win32' && providerRelayRouteInstalled()
+    return !this.connect && providerRelayRouteInstalled()
   }
 
-  async open(
+  open(
     launch: CodexAppServerLaunch,
     handlers: CodexAppServerConnectionHandlers,
     options: CodexSharedServerOpenOptions
   ): Promise<CodexAppServerConnection> {
-    const keepable = options.keepable !== false
-    const launchSpec = await codexSharedServerSpec(launch, options.skillRoots, options.codexVersion)
-    // A chat whose run ends with this app (a bot's) never shares a server that outlives it.
-    const spec =
-      keepable || !this.relaying ? launchSpec : { ...launchSpec, key: `${launchSpec.key}:app` }
-    this.ceiling.sampleIfStale()
-    for (const stale of this.unproven) {
-      this.stop(stale)
-    }
-    // A kept run is reattached where it runs, and stays kept, even when this launch's tools would
-    // end with the app (its thread is open there); only a new server is chosen by keepability.
-    let run = this.relaying ? codexPooledRunOf(options.sessionId) : null
-    let kept = run ? await this.kept.serverFor(options.sessionId, run, launchSpec) : null
-    if (!kept && !this.liveServer(spec.key) && options.freshStart) {
-      const refusal = await options.freshStart(launch, spec.launch)
-      const placed = this.relaying ? codexPooledRunOf(options.sessionId) : null
-      if (placed?.relayId !== run?.relayId || placed?.workload !== run?.workload) {
-        // A run placed meanwhile takes its own gate; the observation predates it.
-        run = placed
-        kept = placed ? await this.kept.serverFor(options.sessionId, placed, launchSpec) : null
-      } else if (!this.liveServer(spec.key)) {
-        const refused = refusal?.()
-        if (refused) {
-          throw refused
-        }
-      }
-    }
-    const server = kept ?? this.liveServer(spec.key) ?? this.startServer(spec)
-    this.cancelIdleStop(server)
-    if (kept) {
-      // Its own commands keep their tag, and its threads come back with what they held.
-      forgetListedProviderRelayChat(options.sessionId)
-      noteProviderRelayReattachedFromLastRun(options.sessionId)
-    }
-    // Reserved before the server is ready, so concurrent opens join the same server.
-    const lease = new CodexSharedServerLease(
-      server,
+    return openCodexSharedServer(
+      {
+        relaying: () => this.relaying,
+        kept: this.kept,
+        sample: () => {
+          this.ceiling.sampleIfStale()
+          for (const server of this.unproven) {
+            this.stop(server)
+          }
+        },
+        liveServer: (spec) => this.liveServer(spec),
+        startServer: (spec) => this.startServer(spec),
+        cancelIdleStop: (server) => this.cancelIdleStop(server),
+        freeUnleased: (server) => this.freeUnleased(server),
+        ready: (server) => this.contained.get(server) ?? server.ready
+      },
+      launch,
       handlers,
-      options.sessionId,
-      spec.chatEnv,
-      kept && run ? run.workload : null,
-      keepable || kept !== null
+      options
     )
-    server.leases.add(lease)
-    server.keep.endedChats.delete(options.sessionId)
-    try {
-      await (this.contained.get(server) ?? server.ready)
-      if (server.closed) {
-        throw new Error('codex shared app-server exited before the chat joined it')
-      }
-      this.kept.placeRun(options.sessionId, server, lease)
-      await lease.announce()
-      // The server can exit while onSpawned runs; that ends the reserved lease.
-      if (lease.closed) {
-        throw new Error('codex shared app-server exited before the chat joined it')
-      }
-    } catch (error) {
-      if (lease.restored) {
-        // A kept run's chat that couldn't join leaves its run as it was, for its next open.
-        lease.endQuietly()
-        server.leases.delete(lease)
-      } else {
-        await server.release(lease).catch(() => {})
-      }
-      throw error
-    }
-    return lease
   }
 
   /** Stops an unopened kept chat's threads on its shared server (or confirms the server is gone). */
-  async stopKeptChat(input: {
-    sessionId: string
-    run: CodexPooledRun
-    rootThreadIds: readonly string[]
-  }): Promise<boolean> {
-    const resolved = await this.kept.serverForDelete(input.sessionId, input.run)
-    if (resolved.kind !== 'server') {
-      return resolved.kind === 'ended'
+  stopKeptChat(input: KeptChat): Promise<boolean> {
+    return cleanKept(this.cleanupHost, input)
+  }
+
+  canPassivelyRestore(sessionId: string, run: CodexPooledRun): boolean {
+    return sameCodexRun(run, codexPooledRunOf(sessionId)) && !this.kept.partial(sessionId, run)
+  }
+
+  preparePlacedRun(
+    sessionId: string,
+    target: CodexAccountTarget,
+    start: NonNullable<CodexSharedServerOpenOptions['start']>,
+    root: string | null
+  ): Promise<boolean> {
+    return preparePlacedRun(this.cleanupHost, sessionId, target, start, root)
+  }
+
+  /** Marks pooled servers for `codexHome` (or `accountId`) as auth-retired so no chat joins them
+   *  and idle non-relayed ones stop immediately. */
+  retireAuthForHome(codexHome: string, accountId?: string): void {
+    const normalizedHome = normalizeRuntimePathForComparison(codexHome)
+    for (const server of [...this.servers.values()].flat()) {
+      if (!this.serverMatchesAuth(server, normalizedHome, accountId)) {
+        continue
+      }
+      server.draining = true
+      server.authRetired = true
+      if (!server.exited && server.leases.size === 0) {
+        this.onServerFreed(server)
+      }
     }
-    this.cancelIdleStop(resolved.server)
-    return stopUnopenedKeptCodexChat(resolved.server, {
-      sessionId: input.sessionId,
-      workload: input.run.workload,
-      rootThreadIds: input.rootThreadIds
-    })
+  }
+
+  private serverMatchesAuth(
+    server: CodexSharedServer,
+    normalizedHome: string,
+    accountId?: string
+  ): boolean {
+    if (server.relayed?.attach) {
+      return false
+    }
+    if (accountId && server.spec.launchAccount?.accountId === accountId) {
+      return true
+    }
+    const home =
+      server.spec.launchAccount?.codexHome ??
+      server.spec.launch.env?.CODEX_HOME ??
+      (!server.spec.launch.envToDelete?.includes('CODEX_HOME') ? getSystemCodexHomePath() : null)
+    return home !== null && normalizeRuntimePathForComparison(home) === normalizedHome
+  }
+
+  private readonly cleanupHost = {
+    kept: this.kept,
+    freeUnleased: (server: CodexSharedServer) => this.freeUnleased(server),
+    cancelIdleStop: (server: CodexSharedServer) => this.cancelIdleStop(server)
+  }
+
+  private freeUnleased(server: CodexSharedServer | null): void {
+    if (server && !server.exited && server.leases.size === 0) {
+      this.onServerFreed(server)
+    }
   }
 
   private allServers(): CodexSharedServer[] {
     return [...[...this.servers.values()].flat(), ...this.stopping]
   }
 
-  private liveServer(key: string): CodexSharedServer | undefined {
-    return this.servers.get(key)?.find((server) => !server.draining)
+  private liveServer(spec: CodexSharedServer['spec']): CodexSharedServer | undefined {
+    return this.servers
+      .get(spec.key)
+      ?.find(
+        (server) =>
+          !server.draining && !server.relayed?.attach && codexAccountMatches(spec, server.spec)
+      )
   }
 
   private startServer(spec: CodexSharedServer['spec']): CodexSharedServer {
-    const windowsJob = this.createWindowsJob()
-    if (windowsJob === null) {
-      throw new CodexSharedServerUncontainedError()
-    }
-    const connect = this.connect ?? spawnCodexAppServerConnection
+    const willRelay = this.relaying && !spec.key.endsWith(':app')
+    const createJob =
+      this.createWindowsJob ??
+      (process.platform === 'win32' ? () => CodexSharedServerWindowsJob.create() : undefined)
+    const prepared = CodexSharedServerWindowsJob.prepareStart(
+      willRelay,
+      this.connect ?? spawnCodexAppServerConnection,
+      createJob
+    )
     const server = new CodexSharedServer(
       spec,
       (ended) => this.onServerFreed(ended),
-      windowsJob ? windowsJob.connect(connect) : connect,
+      prepared.connect,
       this.sweep,
-      this.relaying && !windowsJob && !spec.key.endsWith(':app')
-        ? { chatKey: codexSharedRelayChatKey(spec.key) }
-        : undefined
+      willRelay ? { chatKey: codexSharedRelayChatKey(spec.key) } : undefined,
+      prepared.wrapRelayed
     )
     this.track(server)
-    if (windowsJob) {
-      // A server its job can't hold couldn't end what chats leave running.
-      const held = server.ready.then(() => windowsJob.requireHolds(server.pid, () => server.exited))
-      held.catch(() => {
-        // Its waiting chats leave silently: their open rejects and a fallback reuses their handlers.
-        server.leases.clear()
-        this.stop(server)
-      })
+    const held = prepared.watchContainment(server, () => this.stop(server))
+    if (held) {
       this.contained.set(server, held)
     }
     return server
@@ -307,7 +295,7 @@ export class CodexSharedServerPool {
       }
       // No timer: its exit clears it, and the next chat to open retries the stop.
       console.warn(`[codex-shared-server] pid ${server.pid ?? '?'} has not proven its exit`)
-      reportCodexSharedServerProblem('stop_unproven')
+      reportCodexSharedServerProblem('stop_unproven', codexSharedServerProblemFacts(server, 'stop'))
       this.unproven.add(server)
     })
   }
@@ -339,3 +327,12 @@ export function sharedCodexServerPool(): CodexSharedServerPool {
 onCodexSharedRelayChats({
   holds: (chatKey, relayId) => pool?.kept.holds(chatKey, relayId) ?? true
 })
+export function pruneSharedCodexProofs(sessionIds: readonly string[]): void {
+  for (const id of sessionIds) {
+    pool?.kept.prune(id)
+  }
+}
+
+export function retireSharedCodexServersForAuth(codexHome: string, accountId?: string): void {
+  pool?.retireAuthForHome(codexHome, accountId)
+}

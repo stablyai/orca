@@ -47,7 +47,7 @@ export class AcpSharedServerLease implements AcpStructuredConnection {
       (id) => this.host.reserveClosingSession(id, this),
       (id) => this.host.releaseClosingSession(id, this)
     )
-    this.prompts = new AcpPromptRequest(!!options.retryBusyPrompts, !!options.concurrentPrompts)
+    this.prompts = new AcpPromptRequest(options.promptBusy, !!options.concurrentPrompts)
   }
 
   get closed() {
@@ -58,6 +58,9 @@ export class AcpSharedServerLease implements AcpStructuredConnection {
   }
   get sharedServerLoginInvalidated() {
     return this.host.loginInvalidated
+  }
+  get sharedServerAuthRetired() {
+    return this.host.authRetired
   }
   get spawned() {
     return this.host.spawned
@@ -115,7 +118,7 @@ export class AcpSharedServerLease implements AcpStructuredConnection {
         ? Promise.resolve(this.started)
         : Promise.reject(new AcpConnectionClosedError())
     }
-    this.starting ??= leaseOpen
+    return (this.starting ??= leaseOpen
       .openSharedServerLeaseSession({
         host: this.host,
         options,
@@ -137,8 +140,7 @@ export class AcpSharedServerLease implements AcpStructuredConnection {
       .catch((error) => {
         this.starting = undefined
         throw error
-      })
-    return this.starting
+      }))
   }
 
   prompt: Conn['prompt'] = (p, m, r, rej) =>
@@ -156,8 +158,8 @@ export class AcpSharedServerLease implements AcpStructuredConnection {
       options
     )
   }
-  setModel: Conn['setModel'] = (id, m, t = null) =>
-    leaseRpc.sendLeaseSetModel(this.invoke, this.sessionId(), id, m, t)
+  setModel: Conn['setModel'] = (id, m, t = null, r) =>
+    leaseRpc.sendLeaseSetModel(this.invoke, this.sessionId(), id, m, r, t)
   setConfigOption: Conn['setConfigOption'] = (id, v, m, r, t = null) =>
     leaseRpc.sendLeaseSetConfigOption(this.invoke, this.sessionId(), id, v, m, r, t)
   requestExtension: Conn['requestExtension'] = (m, p, t = 30_000) => (
@@ -200,11 +202,10 @@ export class AcpSharedServerLease implements AcpStructuredConnection {
         this.host.releaseLease(this)
       }
     })
-    this.closingPromise = run.then(
+    return (this.closingPromise = run.then(
       (ok) => (ok ? true : (onFailed(), false)),
       (err: unknown) => (onFailed(), Promise.reject(err))
-    )
-    return this.closingPromise
+    ))
   }
 
   handleServerLost = (error: Error): void => {
@@ -241,15 +242,14 @@ export class AcpSharedServerLease implements AcpStructuredConnection {
   private finishExit(error: Error, expected: boolean, exit: NonNullable<Conn['exitStatus']>): void {
     this.sessionClosedProven = true
     this.drainedWithSiblingsOnClose = false
-    const { closeRequested, lostBeforeExit, options, diagnose } = this
     this.exitState.finish(
       error,
       expected,
       exit,
-      closeRequested,
-      lostBeforeExit,
-      options.onExit,
-      diagnose
+      this.closeRequested,
+      this.lostBeforeExit,
+      this.options.onExit,
+      this.diagnose
     )
   }
 
@@ -285,7 +285,7 @@ export class AcpSharedServerLease implements AcpStructuredConnection {
       events: this.events,
       isClosed: () => this.leaseClosed,
       onOverflow: this.handleServerLost,
-      onAuthAnswered: this.options.onAuthAnswered,
+      connectionOptions: this.options,
       beginCreate: this.beginCreate,
       onCreatedSessionId: (id) => this.sessions.add(id),
       closeOrphanSession: (id) => void this.sessions.closeOne(this.host, id, this.closeTimeoutMs),

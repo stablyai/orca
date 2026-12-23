@@ -12,7 +12,8 @@ import {
   isAbandonedWorkerChildError,
   spawnProcessOnWorkerThread,
   spawnWorkerReadyNow,
-  type WorkerThreadChildProcess
+  type WorkerThreadChildProcess,
+  type WorkerThreadChildProcessHost
 } from '../../../worker-thread-child-process/worker-thread-child-process'
 import {
   killAbandonedWorkerChildTree,
@@ -49,27 +50,27 @@ export function launchProcessSpecOnWindowsWorker(
   )
 }
 
+export function isSupportedPosixWorkerSpec(spec: ProcessSpec): boolean {
+  return (
+    process.platform !== 'win32' &&
+    (spec.terminationBarrier === undefined || typeof spec.terminationBarrier === 'boolean') &&
+    !spec.onChildTerminated &&
+    isPlainPiped(spec)
+  )
+}
+
 /** Main's default runProcess launcher on POSIX: posix_spawn blocks its calling thread, for minutes under memory or disk pressure.
  * Supports plain piped specs and boolean `terminationBarrier: true` (using the worker's owned POSIX process group).
  * Specs with `'wait-for-posix-group'`, custom barriers, or `onChildTerminated` keep their proven launch on main.
  * Uses spawnWorkerReadyNow() so a cold or broken worker falls back to main rather than rejecting early callers. */
 export function launchPlainProcessSpecOnPosixWorker(
   spec: ProcessSpec,
-  outputCapture: 'head' | 'tail' = 'head'
+  outputCapture: 'head' | 'tail' = 'head',
+  host?: WorkerThreadChildProcessHost
 ): LaunchedProcess | null {
-  const unsupportedBarrier =
-    spec.terminationBarrier !== undefined &&
-    spec.terminationBarrier !== false &&
-    spec.terminationBarrier !== true
-  if (
-    process.platform === 'win32' ||
-    unsupportedBarrier ||
-    spec.onChildTerminated ||
-    !spawnWorkerReadyNow()
-  ) {
-    return null
-  }
-  return launchProcessSpecOnWorker(spec, undefined, () => {}, true, outputCapture)
+  return isSupportedPosixWorkerSpec(spec) && spawnWorkerReadyNow(host)
+    ? launchProcessSpecOnWorker(spec, undefined, () => {}, true, outputCapture, host)
+    : null
 }
 
 function createWorkerOwnedGroup(child: WorkerThreadChildProcess): NonNullable<
@@ -146,7 +147,8 @@ function launchProcessSpecOnWorker(
   onWorkerLost: (() => void) | undefined,
   onTerminated: () => void,
   lifetimeEndsOnLoss: boolean,
-  outputCapture: 'head' | 'tail'
+  outputCapture: 'head' | 'tail',
+  host?: WorkerThreadChildProcessHost
 ): LaunchedProcess | null {
   if (!isPlainPiped(spec)) {
     return null
@@ -154,14 +156,16 @@ function launchProcessSpecOnWorker(
   const ownedPosixGroup = process.platform !== 'win32' && spec.terminationBarrier === true
   const args = [...(spec.args ?? [])]
   const startedAt = performance.now()
-  const child = spawnProcessOnWorkerThread({
-    program: spec.program,
-    args,
-    cwd: spec.cwd,
-    // The worker's env is a copy from its start; send main's current one.
-    env: spec.env ?? process.env,
-    ...(ownedPosixGroup ? { terminationBarrier: true as const } : {})
-  })
+  const child = spawnProcessOnWorkerThread(
+    {
+      program: spec.program,
+      args,
+      cwd: spec.cwd,
+      ...(spec.env !== undefined ? { env: spec.env } : {}),
+      ...(ownedPosixGroup ? { terminationBarrier: true as const } : {})
+    },
+    host
+  )
   recordSubprocessSpawn(spec.program, args, performance.now() - startedAt)
   // Only discard past the cap for head-captured streams with no full-stream observer.
   if (outputCapture === 'head') {

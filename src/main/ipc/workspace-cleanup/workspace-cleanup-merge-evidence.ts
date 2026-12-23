@@ -31,7 +31,13 @@ export type WorkspaceCleanupRepoRefs = {
 
 function cleanupGit(cwd: string, signal: AbortSignal | undefined): CleanupGit {
   const env = offlineGitEnv()
-  return (argv) => gitExecFileAsync(argv, { cwd, env, ...(signal ? { signal } : {}) })
+  return (argv) =>
+    gitExecFileAsync(argv, {
+      cwd,
+      env,
+      admissionTier: 'background',
+      ...(signal ? { signal } : {})
+    })
 }
 
 /** Runs under the scan's signal, not a row's deadline, so one slow row cannot leave a cancelled answer for the rest. */
@@ -135,17 +141,23 @@ async function readMergeEvidence(
     return undefined
   }
   const branchName = worktree.branch.replace(/^refs\/heads\//, '')
-  // The proof reads the branch ref, so it only speaks for HEAD while HEAD is still that branch.
+  // Verify the branch under the proof's replacement policy, then pin both proofs to that tip.
   // Prove against the target alone: the default target list includes the worktree's HEAD, the branch itself.
   let branchAtHead: Promise<boolean> | undefined
+  const isBranchAtHead = (): Promise<boolean> =>
+    (branchAtHead ??=
+      branchName.length > 0
+        ? resolveCommitOid(
+            (argv) => git(['--no-replace-objects', ...argv]),
+            `refs/heads/${branchName}`
+          ).then((oid) => oid === headOid)
+        : Promise.resolve(false))
   const headLandedIn = async (targetOid: string): Promise<boolean> =>
-    branchName.length > 0 &&
-    (await (branchAtHead ??= resolveCommitOid(git, `refs/heads/${branchName}`).then(
-      (oid) => oid === headOid
-    ))) &&
+    (await isBranchAtHead()) &&
     localBranchHasNoUnmergedChanges({
       cwd: gitCwd,
       branchName,
+      branchOid: headOid,
       targetRefs: [targetOid],
       refreshRemoteTargets: false,
       options: { signal }
@@ -153,14 +165,21 @@ async function readMergeEvidence(
   const headInDefaultBranch = aheadOfDefault === 0 || (await headLandedIn(baseOid))
   const review = readWorkspaceReviewPR(worktree, repo, prCache)
   const head = headOid.toLowerCase()
+  const reviewContainsHead =
+    review?.state === 'merged' &&
+    [review.headSha, review.confirmedContainedHeadOid].some(
+      (oid) => oid?.trim().toLowerCase() === head
+    )
   const mergedReview =
     review?.state === 'merged'
       ? {
           number: review.number,
           provider: 'github' as const,
-          containsHead: [review.headSha, review.confirmedContainedHeadOid].some(
-            (oid) => oid?.trim().toLowerCase() === head
-          )
+          containsHead: reviewContainsHead,
+          // aheadOfDefault === 0 already lands via Git ancestry; skip extra branch ref reads on already-merged rows.
+          ...(reviewContainsHead && aheadOfDefault > 0 && (await isBranchAtHead())
+            ? { headOid }
+            : {})
         }
       : undefined
   const closedReview =
@@ -261,6 +280,7 @@ export async function readWorkspaceCleanupUnpushedCommitCount(
         return gitExecFileAsync(['rev-list', '--count', commitRef, '--not', '--remotes'], {
           cwd,
           env: offlineGitEnv(),
+          admissionTier: 'background',
           signal: timeoutSignal
         })
       },

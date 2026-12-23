@@ -23,14 +23,23 @@ const OP_MARK_REACH: Record<BotItemsOp, BotItemMarkReach> = {
   itemsLinking: 'none',
   activeCleanupHolds: 'none',
   reportFact: 'none',
+  itemSlackOrigin: 'none',
   madeActsFor: 'none',
+  slackIntentsDirty: 'none',
+  slackIntentsDirtyPage: 'none',
+  slackIntentsOpen: 'none',
+  slackIntentsForItem: 'none',
+  ackSlackIntent: 'none',
+  retireSlackIntents: 'none',
+  reconcileSlackIntents: 'none',
   linkedDispatchRefs: 'none',
   workingDispatchItemUids: 'none',
   list: 'none',
-  hasItemsInChats: 'none',
+  chatsHoldingItems: 'none',
   openInChats: 'none',
   needsYou: 'none',
   markFacts: 'none',
+  ownerStatusTargets: 'none',
   viewRows: 'none',
   showRows: 'none',
   closes: 'none',
@@ -63,7 +72,8 @@ const OP_MARK_REACH: Record<BotItemsOp, BotItemMarkReach> = {
   ownerSnooze: 'ownerSnooze',
   // Writes to whichever items link an automation or wait past 3 days: not known until the worker reads them.
   waitEnded: 'all',
-  waitingCheckBacks: 'all'
+  waitingCheckBacks: 'all',
+  forgetBot: 'all'
 }
 
 /** Fixed, so the guard holds no entry per item or bot: two items sharing a slot only cost a prune a retry. */

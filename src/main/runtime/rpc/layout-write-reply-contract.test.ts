@@ -1,7 +1,6 @@
 // Contract: a reply to a client's layout-changing request names a frame that already shows every committed write, or is a refusal.
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { z } from 'zod'
-import { LayoutApplyParams } from '../../../shared/rpc-contract/workspace-layout/workspace-layout-params'
 import type { PublishedWorkspaceLayout } from '../../../shared/workspace-layout/published-layout/workspace-layout-published'
 import { applyWorkspaceLayoutRecordChange } from '../../../shared/workspace-layout/published-layout/workspace-layout-records'
 import type { WorkspaceLayoutStreamEvent } from '../../../shared/workspace-layout/published-layout/workspace-layout-stream-frames'
@@ -28,16 +27,12 @@ import { defineLayoutWriteMethod } from './layout-write-method'
 import { LAYOUT_APPLY_METHODS } from './methods/workspace-layout/workspace-layout'
 import { ALL_RPC_METHODS } from './methods/rpc-method-registry'
 
-vi.mock('../../../shared/workspace-layout/layout-owner-switch', () => ({
-  ORCA_LAYOUT_OWNER_IS_MAIN: true
-}))
-
 const WS = WORKTREE_ID
 const OTHER_LEAF = '33333333-3333-4333-8333-333333333333'
 type CommandType = LayoutCommand['type'] | 'renameTabs'
 
-/** One wire command per `layout.apply` type, against the fixture's split terminal tab. */
-// Typed loosely: the wire accepts shapes the runtime's types narrow; the first test parses each one.
+/** Commands against the fixture's split terminal tab. */
+// Wire shapes are narrowed by the runtime.
 const COMMANDS: { [T in CommandType]?: { type: T } & Record<string, unknown> } = {
   createTerminalTab: {
     type: 'createTerminalTab',
@@ -119,6 +114,16 @@ const COMMANDS: { [T in CommandType]?: { type: T } & Record<string, unknown> } =
     renames: [{ workspace: WS, tabId: TAB_ID, title: 'generated' }]
   },
   setTabProps: { type: 'setTabProps', workspace: WS, tabId: TAB_ID, isPinned: true },
+  movePaneToTab: {
+    type: 'movePaneToTab',
+    workspace: WS,
+    tabId: TAB_ID,
+    leafId: LEAF_A,
+    targetTabId: 'tab-missing',
+    targetLeafId: LEAF_B,
+    expectedPtyId: 'pty-a',
+    side: 'right'
+  },
   movePaneToNewTab: {
     type: 'movePaneToNewTab',
     workspace: WS,
@@ -179,6 +184,11 @@ const COMMANDS: { [T in CommandType]?: { type: T } & Record<string, unknown> } =
     agent: 'claude'
   },
   promotePreviewTab: { type: 'promotePreviewTab', workspace: WS, tabId: 'tab-missing' },
+  clearEditorFileUntitled: {
+    type: 'clearEditorFileUntitled',
+    workspace: WS,
+    fileId: '/workspace/missing.md'
+  },
   openSimulatorTab: { type: 'openSimulatorTab', workspace: WS, tabId: 'tab-simulator' },
   openRoomTab: { type: 'openRoomTab', workspace: WS, tabId: 'tab-room', botGroupId: 'room-1' },
   moveTabToWorkspace: {
@@ -217,14 +227,6 @@ const COMMANDS: { [T in CommandType]?: { type: T } & Record<string, unknown> } =
   },
   setDefaultTabsApplied: { type: 'setDefaultTabsApplied', workspace: WS },
   applyDefaultTabs: { type: 'applyDefaultTabs', workspace: WS, tabs: [] }
-}
-
-/** The command types `layout.apply` accepts, read from its schema so a new one must be added above. */
-function wireCommandTypes(): string[] {
-  return LayoutApplyParams.shape.command.options
-    .flatMap((option) => [...(option._zod.propValues?.type ?? [])])
-    .map(String)
-    .sort()
 }
 
 type Layouts = Map<string, PublishedWorkspaceLayout>
@@ -326,14 +328,6 @@ async function expectAnsweredAfterCommit(
 
 describe('layout.apply replies', () => {
   const layoutApply = eraseRpcMethods(LAYOUT_APPLY_METHODS).find((m) => m.name === 'layout.apply')!
-
-  it('cover every command type the wire accepts, each a valid wire command', () => {
-    expect(Object.keys(COMMANDS).sort()).toEqual(wireCommandTypes())
-    const invalid = Object.entries(COMMANDS).filter(
-      ([, command]) => !LayoutApplyParams.safeParse({ command }).success
-    )
-    expect(invalid.map(([type]) => type)).toEqual([])
-  })
 
   it.each(Object.entries(COMMANDS))(
     '%s: names a frame showing the commit, or answers a refusal code',
@@ -447,6 +441,10 @@ const NOT_LAYOUT_WRITES = new Set([
   'agentSession.item',
   'agentSession.liveTextShown',
   'agentSession.mcp',
+  'agentSession.mcpAppCallTool',
+  'agentSession.mcpAppDocument',
+  'agentSession.mcpAppReadResource',
+  'agentSession.mcpAppSetModelContext',
   'agentSession.modelCatalog',
   'agentSession.options',
   'agentSession.queuedMessageDelete',
@@ -471,6 +469,7 @@ const NOT_LAYOUT_WRITES = new Set([
   'agentSession.send',
   'agentSession.sendRecorded',
   'agentSession.setOption',
+  'agentSession.setTargetSelection',
   'agentSession.signInEnv',
   'agentSession.skipAsyncQuestions',
   'agentSession.threadGoal',

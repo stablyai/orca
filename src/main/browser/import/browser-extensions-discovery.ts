@@ -1,6 +1,9 @@
 import { readFile, realpath, stat } from 'node:fs/promises'
 import { isAbsolute, join, relative, resolve } from 'node:path'
 import { isChromeExtensionId } from '../../../shared/browser/extensions/browser-extension-url'
+import { parseJsonWithoutByteOrderMark } from '../../../shared/text/byte-order-mark'
+import { sliceAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
+import { translateMain } from '../../i18n/main-i18n'
 
 // Chromium ExtensionManifest::Location enum values.
 const CHROME_LOCATION_UNPACKED = 4
@@ -16,7 +19,7 @@ const CHROME_WEB_STORE_UPDATE_HOST = 'clients2.google.com'
 function clampExtensionName(name: string): string {
   const trimmed = name.trim()
   return trimmed.length > MAX_EXTENSION_NAME_CHARS
-    ? `${trimmed.slice(0, MAX_EXTENSION_NAME_CHARS - 1)}…`
+    ? `${sliceAtCodeUnitLimit(trimmed, MAX_EXTENSION_NAME_CHARS - 1)}…`
     : trimmed
 }
 
@@ -37,7 +40,7 @@ async function readJsonObject(
     if (!info.isFile() || info.size > maxBytes) {
       return null
     }
-    const parsed: unknown = JSON.parse(await readFile(filePath, 'utf8'))
+    const parsed: unknown = parseJsonWithoutByteOrderMark(await readFile(filePath, 'utf8'))
     return isRecord(parsed) ? parsed : null
   } catch {
     return null
@@ -196,7 +199,10 @@ export async function classifyChromiumProfileExtensions(
           kind: 'skipped',
           id,
           name: id,
-          reason: 'Only Chrome Web Store extensions can be imported'
+          reason: translateMain(
+            'browser.import.extensions.onlyChromeWebStore',
+            'Only Chrome Web Store extensions can be imported'
+          )
         })
       }
       continue
@@ -224,7 +230,10 @@ export async function classifyChromiumProfileExtensions(
         kind: 'skipped',
         id,
         name,
-        reason: 'Only Chrome Web Store extensions can be imported'
+        reason: translateMain(
+          'browser.import.extensions.onlyChromeWebStore',
+          'Only Chrome Web Store extensions can be imported'
+        )
       })
       continue
     }
@@ -234,7 +243,10 @@ export async function classifyChromiumProfileExtensions(
         kind: 'skipped',
         id,
         name,
-        reason: 'Manifest V2 extensions are no longer supported'
+        reason: translateMain(
+          'browser.import.extensions.manifestV2Unsupported',
+          'Manifest V2 extensions are no longer supported'
+        )
       })
       continue
     }

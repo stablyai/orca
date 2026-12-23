@@ -5,6 +5,7 @@ import { BOT_DISCORD_OFF } from '../../../../../shared/connector-bot-discord-con
 import { botsAnsweringThere } from '../connector-sign-out-confirm'
 import {
   botDiscordSetupStep,
+  discordNeedsHandle,
   discordWorkspaceCapInfo,
   findNewlyConnectedDiscordGuild,
   withDiscordServer
@@ -191,5 +192,22 @@ describe('Discord connector entries and two-step setup', () => {
         guildName: 'New'
       })
     ).toEqual([{ guildId: GUILD_1, guildName: 'New' }])
+
+    const self = sampleEntry({
+      id: 'entry-self',
+      discordServers: [{ guildId: GUILD_1, guildName: 'Acme Dev' }]
+    })
+    const otherSameGuild = sampleEntry({
+      id: 'entry-other',
+      discordServers: [{ guildId: GUILD_1, guildName: 'Acme Dev' }]
+    })
+    const otherDifferentGuild = sampleEntry({
+      id: 'entry-elsewhere',
+      discordServers: [{ guildId: GUILD_2, guildName: 'Fieldwork' }]
+    })
+    expect(discordNeedsHandle(self, [self, otherDifferentGuild], GUILD_1)).toBe(false)
+    expect(discordNeedsHandle(self, [self, otherSameGuild], GUILD_1)).toBe(true)
+    expect(discordNeedsHandle(self, [self], GUILD_1, 'entry-self')).toBe(false)
+    expect(discordNeedsHandle(self, [self], GUILD_1, 'entry-other-computer')).toBe(true)
   })
 })

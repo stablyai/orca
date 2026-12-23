@@ -21,7 +21,6 @@ export function wslMovedDistroVerdict(
   if (!byName && !byGuid) {
     return 'gone'
   }
-  // A new GUID under the old name is also an export and re-import with the same files; only the
-  // host's catalog can tell a wiped distro apart, so until that check exists it proves nothing.
-  return byName && guid && !byGuid ? 'unknown' : 'present'
+  // A reinstall or a re-import: the orchestrator offers it only to a distro it saw gone.
+  return byName && guid && !byGuid ? 'replaced' : 'present'
 }

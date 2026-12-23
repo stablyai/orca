@@ -15,6 +15,7 @@ import {
   requireStructuredAgentAudience
 } from '../creation/structured-agent-session-gate'
 import {
+  CommandsParams,
   HandoffStatusParams,
   ModelCatalogParams,
   OptionsParams
@@ -24,13 +25,55 @@ import '../../../../../../shared/rpc-contract/structured-agent-session/structure
 import '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-queued-edit-params'
 import { ContinuationContextParams } from '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-identifiers'
 import { agentSessionPinnedLaunchDirectory } from '../../../../agent-session/records/agent-session-record-launch-directory'
+import { optionCatalogAgent } from '../../../../../../shared/agent-session/options/option-catalog-agent'
 import {
   clientRequestsCommands,
-  clientReadsOptionsWithoutModel
+  clientReadsOptionsWithoutModel,
+  clientReadsStructuredSessionAgent
 } from '../structured-agent-session-policy'
-import type { AgentSessionModelCatalogResult } from '../../../../../../shared/agent-session/agent-session-wire'
+import type {
+  AgentSessionCommandsResult,
+  AgentSessionModelCatalogResult,
+  AgentSessionSlashCommand
+} from '../../../../../../shared/agent-session/agent-session-wire'
+import {
+  boundPickerText,
+  PICKER_ARGUMENT_HINT_MAX_CHARS
+} from '../../../../../../shared/native-chat/input/composer/bound-picker-text'
 import { structuredAgentSessionOptionModels } from '../../../../../native-chat/agent-session-wire/options/structured-agent-session-option-models'
+import { readPickedAgentCommands } from './structured-agent-session-picked-commands'
 import { finishedListingIds } from '../../../../../../shared/agent-session/options/model-catalog/structured-agent-session-listing-verified-ids'
+
+function projectCommandForMobile(command: AgentSessionSlashCommand): AgentSessionSlashCommand {
+  const {
+    description: rawDescription,
+    argumentHint: rawHint,
+    unavailableReason: rawUnavailable,
+    path,
+    ...rest
+  } = command
+  const description = boundPickerText(rawDescription)
+  const argumentHint = boundPickerText(rawHint, PICKER_ARGUMENT_HINT_MAX_CHARS)
+  const unavailableReason = boundPickerText(rawUnavailable)
+  const keepPath =
+    command.kind === 'skill' ||
+    (command.name.startsWith('skill:') && command.name.length > 'skill:'.length)
+  return {
+    ...rest,
+    ...(description ? { description } : {}),
+    ...(argumentHint ? { argumentHint } : {}),
+    ...(keepPath && path ? { path } : {}),
+    ...(unavailableReason ? { unavailableReason } : {})
+  }
+}
+
+function projectCommandsReplyForMobile(
+  reply: AgentSessionCommandsResult
+): AgentSessionCommandsResult {
+  return reply.commands
+    ? { ...reply, commands: reply.commands.map(projectCommandForMobile) }
+    : reply
+}
 
 export const STRUCTURED_AGENT_SESSION_OPTIONS_READ_METHODS = [
   defineMethod({
@@ -53,12 +96,19 @@ export const STRUCTURED_AGENT_SESSION_OPTIONS_READ_METHODS = [
     name: 'agentSession.commands',
     permission: 'workspace',
     share: 'not-shared',
-    params: OptionsParams,
-    handler: async (params, ctx) =>
-      (await requireInstalledStructuredHost(ctx, params.sessionId)).readCommands(
-        params.sessionId,
-        clientRequestsCommands(ctx)
-      )
+    params: CommandsParams,
+    handler: async ({ sessionId, pickedAgent }, ctx) => {
+      // A pick this client can't run gets no list; a refusal would only be retried.
+      if (pickedAgent && !clientReadsStructuredSessionAgent(ctx, pickedAgent.agent)) {
+        return {}
+      }
+      const host = await requireInstalledStructuredHost(ctx, sessionId)
+      const reply =
+        pickedAgent === undefined
+          ? await host.readCommands(sessionId, clientRequestsCommands(ctx))
+          : await readPickedAgentCommands(host, ctx.runtime, sessionId, pickedAgent)
+      return ctx.clientKind === 'mobile' ? projectCommandsReplyForMobile(reply) : reply
+    }
   }),
   defineMethod({
     name: 'agentSession.options',
@@ -113,7 +163,8 @@ export const STRUCTURED_AGENT_SESSION_OPTIONS_READ_METHODS = [
         const launchDirectory = record ? agentSessionPinnedLaunchDirectory(record) : undefined
         const waits = !params.savedOnly && params.waitForListing === true
         const deadline = Date.now() + AGENT_MODEL_CATALOG_PICKER_WAIT_MS
-        // Only a floating folder touches the filesystem; a read that doesn't wait never waits on it.
+        // Only a floating folder touches the filesystem here, and a read that doesn't wait never
+        // waits on it; its demand waits at most AGENT_MODEL_CATALOG_INPUT_CHECK_WAIT_MS on inputs.
         const resolving =
           launchDirectory || worktree === undefined
             ? undefined
@@ -121,6 +172,7 @@ export const STRUCTURED_AGENT_SESSION_OPTIONS_READ_METHODS = [
         const later = !waits && isFloatingWorkspaceSelector(worktree)
         const request = {
           ...params,
+          agent: optionCatalogAgent(params.agent),
           ...scope,
           progress:
             ctx.clientKind === undefined ||
@@ -153,10 +205,12 @@ export const STRUCTURED_AGENT_SESSION_OPTIONS_READ_METHODS = [
           )
         }
         // A floating read lists the folder it resolves to (above), never the unresolved one.
-        if (!waits && !host && !params.savedOnly && !follows) {
-          void catalog.demand(request)
-        }
-        const result = host ? await host.readModelCatalog(request) : await catalog.read(request)
+        const demands = !waits && !params.savedOnly && !follows
+        const result = host
+          ? await host.readModelCatalog(request)
+          : demands
+            ? await catalog.demandAndRead(request)
+            : await catalog.read(request)
         return follows ? { ...result, listingInProgress: true } : result
       }
       const listing = await read()

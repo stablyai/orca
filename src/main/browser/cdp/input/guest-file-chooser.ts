@@ -3,7 +3,7 @@ import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fall
 import { BrowserError } from '../../browser-error'
 import { acquireElectronDebugger } from '../debugger/electron-debugger-lease'
 import { sendGuestCdpCommand } from '../debugger/guest-cdp-command'
-import { withTimeout as rejectAfterTimeout } from '../commands/cdp-screenshot'
+import { withTimeout as rejectAfterTimeout } from '../commands/cdp-command-timeout'
 import { runOutsideRemoteCliBrowserScope } from '../../../runtime/desktop-browser-bridge/remote-cli-browser-scope'
 import { getActiveRpcCaller } from '../../../runtime/rpc/callers/active-call'
 import {

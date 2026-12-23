@@ -2,6 +2,7 @@ import type { DescendantTreeVerdict } from '../../../pty/process-retirement/pty-
 import type {
   CodexAppServerConnection,
   CodexAppServerConnectionHandlers,
+  CodexLaunchAccountBinding,
   CodexThreadSpawnSources
 } from '../codex-app-server-connection-types'
 import type { CodexSharedServerFrame } from './codex-shared-server-frames'
@@ -16,6 +17,9 @@ export type CodexLeaseRelease = { writerStopped: boolean; workloadGone: boolean 
 /** What a lease needs from the server it rides on. */
 export type CodexSharedLeaseHost = {
   readonly pid: number | undefined
+  readonly initializeResult?: unknown
+  draining?: boolean
+  authRetired?: boolean
   readonly closed: boolean
   readonly connection: CodexAppServerConnection
   claim: (
@@ -52,12 +56,15 @@ export type CodexSharedLeaseHost = {
   /** After the server exited: whether its commands were proven gone, once reaped. */
   workloadVerdict: () => DescendantTreeVerdict
   afterReap: () => Promise<void>
+  readonly spec?: { readonly launchAccount?: CodexLaunchAccountBinding }
   /** Present when the daemon runs the server, so it can outlive this app. */
   readonly relay?: CodexSharedLeaseRelay
 }
 
 /** What a lease on a relayed server needs from it beyond its frames. */
 export type CodexSharedLeaseRelay = {
+  /** Daemon relay id of the shared app-server process, preserved across Orca restarts. */
+  readonly relayId?: string
   /** Quit: this chat's part goes on under the daemon; nothing of it is stopped. */
   detachForQuit: (lease: CodexSharedServerLease) => Promise<void>
   /** The chat left stopping nothing: its threads go unclaimed, and the requests it was handed but
@@ -68,17 +75,34 @@ export type CodexSharedLeaseRelay = {
   spawnSources: CodexThreadSpawnSources
 }
 
+type CachedCodexSharedLeaseRelay = {
+  hostRelay: CodexSharedLeaseRelay
+  relayId: string | undefined
+  view: NonNullable<CodexAppServerConnection['relay']>
+}
+
+const dispatchingReplayLeases = new WeakSet<CodexSharedServerLease>()
+const relayViews = new WeakMap<CodexSharedServerLease, CachedCodexSharedLeaseRelay>()
+
 /** What a chat sees of the daemon running its shared server; absent when its run ends with this
  *  app. A kept run is rebuilt from Codex (thread/resume), never from replayed output. */
 export function codexSharedLeaseRelayView(
   lease: CodexSharedServerLease
 ): CodexAppServerConnection['relay'] {
-  if (!lease.host.relay || !lease.keepable) {
+  const hostRelay = lease.host.relay
+  if (!hostRelay || !lease.keepable) {
     return undefined
   }
-  return {
+  const relayId = hostRelay.relayId
+  const cached = relayViews.get(lease)
+  if (cached && cached.hostRelay === hostRelay && cached.relayId === relayId) {
+    return cached.view
+  }
+  const view: NonNullable<CodexAppServerConnection['relay']> = {
+    ...(relayId ? { relayId } : {}),
     reattached: false,
     rebuilt: lease.restored,
+    replaying: () => dispatchingReplayLeases.has(lease),
     ownServer: false,
     releaseOutput: () => {},
     endedWork: () => undefined,
@@ -93,8 +117,10 @@ export function codexSharedLeaseRelayView(
       return !lease.heldByOther(threadId) && lease.threads.has(threadId)
     },
     heldByOther: (threadId) => lease.heldByOther(threadId),
-    spawnSources: lease.host.relay.spawnSources
+    spawnSources: hostRelay.spawnSources
   }
+  relayViews.set(lease, { hostRelay, relayId, view })
+  return view
 }
 
 /** Quit and reopen read a pooled chat through the provider relay's per-chat view. */
@@ -120,10 +146,18 @@ export function registerCodexSharedLeaseChat(
 
 /** Hands one frame to the chat; a handler that throws ends that chat alone, never the reader. */
 export function dispatchCodexLeaseFrame(
+  lease: CodexSharedServerLease,
   handlers: CodexAppServerConnectionHandlers,
   frame: CodexSharedServerFrame,
   fail: (error: Error) => void
 ): void {
+  const replayed = frame.kind === 'notification' && frame.replayed === true
+  const prev = dispatchingReplayLeases.has(lease)
+  if (replayed) {
+    dispatchingReplayLeases.add(lease)
+  } else if (prev) {
+    dispatchingReplayLeases.delete(lease)
+  }
   try {
     if (frame.kind === 'request') {
       handlers.onServerRequest?.(frame.request)
@@ -134,6 +168,12 @@ export function dispatchCodexLeaseFrame(
     }
   } catch (error) {
     fail(error instanceof Error ? error : new Error(String(error)))
+  } finally {
+    if (prev) {
+      dispatchingReplayLeases.add(lease)
+    } else {
+      dispatchingReplayLeases.delete(lease)
+    }
   }
 }
 

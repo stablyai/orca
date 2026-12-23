@@ -1,3 +1,4 @@
+import { receiptFeed } from '../../settings/receipt-feed'
 import {
   assertUniqueSubscriptionId,
   runtimeEnvironmentSubscriptionId,
@@ -56,11 +57,10 @@ export async function subscribeRuntimeEnvironmentForDocument(
     const { environment, pairingRevision } = await resolveSubscriptionEnvironment(
       getUserDataPath(),
       relayed
-        ? // The window's expectations name the WSL host, not the machine its stream rides.
+        ? // The pairing belongs to the machine. The runtime id belongs to the WSL host.
           {
             ...args,
             selector: relayed.pairedEnvironmentId,
-            expectedEnvironmentPairingRevision: undefined,
             expectedEnvironmentRuntimeId: undefined
           }
         : args
@@ -161,6 +161,17 @@ export async function subscribeRuntimeEnvironmentForDocument(
                       )
                     }
                   : payload
+              const result =
+                payload.type === 'response' && payload.response.ok && payload.response.result
+              if (
+                sharedClientEvents &&
+                result &&
+                typeof result === 'object' &&
+                'type' in result &&
+                result.type === 'agentCliUpdateFinished'
+              ) {
+                receiptFeed.finished?.(environment.id)
+              }
               document.send('runtimeEnvironments:subscriptionEvent', {
                 subscriptionId,
                 ...windowPayload

@@ -38,6 +38,17 @@ export function createBrowserHistoryActions(
   | 'clearBrowserHistory'
   | 'setBrowserHistoryPageId'
 > {
+  // Rows removed this session; a title or icon report for an open page must not re-create them.
+  // Capped like history itself so repeated removals cannot grow it for the whole session.
+  const removedUrls = new Set<string>()
+  const markRemoved = (normalizedUrl: string): void => {
+    removedUrls.delete(normalizedUrl)
+    removedUrls.add(normalizedUrl)
+    if (removedUrls.size > MAX_BROWSER_HISTORY_ENTRIES) {
+      const [oldest] = removedUrls
+      removedUrls.delete(oldest)
+    }
+  }
   return {
     recordWorkspaceDocVisit: (docLocation, title, options) => {
       const bump = options?.bump ?? true
@@ -93,8 +104,14 @@ export function createBrowserHistoryActions(
         return
       }
       const normalized = normalizeBrowserHistoryUrl(safeUrl)
+      if (bump) {
+        removedUrls.delete(normalized)
+      }
       set((s) => {
         const existing = s.browserUrlHistory.find((entry) => entry.normalizedUrl === normalized)
+        if (!existing && removedUrls.has(normalized)) {
+          return s
+        }
         // Repeated title or icon reports for an unchanged row must not wake history subscribers.
         if (
           existing &&
@@ -220,6 +237,7 @@ export function createBrowserHistoryActions(
       const removed =
         get().browserUrlHistory.find((entry) => entry.normalizedUrl === normalizedUrl) ?? null
       if (removed) {
+        markRemoved(removed.normalizedUrl)
         set((s) => ({
           browserUrlHistory: s.browserUrlHistory.filter((entry) => entry !== removed)
         }))
@@ -228,6 +246,9 @@ export function createBrowserHistoryActions(
     },
 
     restoreBrowserHistory: (removed) => {
+      for (const entry of removed.browserUrlHistory) {
+        removedUrls.delete(entry.normalizedUrl)
+      }
       set((s) => {
         // A revisit between remove and Undo already re-created the row; keep the live one.
         const liveUrls = new Set(s.browserUrlHistory.map((live) => live.normalizedUrl))
@@ -262,6 +283,9 @@ export function createBrowserHistoryActions(
       const removed: RemovedBrowserHistory = {
         browserUrlHistory: browserUrlHistory.filter((entry) => entry.lastVisitedAt >= since),
         workspaceDocHistory: workspaceDocHistory.filter((entry) => entry.lastVisitedAt >= since)
+      }
+      for (const entry of removed.browserUrlHistory) {
+        markRemoved(entry.normalizedUrl)
       }
       set({
         browserUrlHistory: browserUrlHistory.filter((entry) => entry.lastVisitedAt < since),

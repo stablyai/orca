@@ -10,11 +10,15 @@ export const SettingsControlsOffContext = createContext(false)
 // Hairlines between rows start at the text, under an icon only when both rows have one.
 // Direct children mark themselves with `data-inset-row` (set by SettingsInsetRow) instead of
 // using universal `> * + *`, which triggers Blink full-BODY subtree restyles on body insertions.
-const INSET_GROUP = cn(
-  'overflow-hidden rounded-[10px] bg-foreground/[0.035]',
+// Exported so rows capped in a scroller (SettingsGroupScrollRows) redraw them on their own parent.
+export const SETTINGS_INSET_ROW_RULES = cn(
   '[&>[data-inset-row]+[data-inset-row]]:relative [&>[data-inset-row]+[data-inset-row]]:before:pointer-events-none [&>[data-inset-row]+[data-inset-row]]:before:absolute [&>[data-inset-row]+[data-inset-row]]:before:top-0',
   "[&>[data-inset-row]+[data-inset-row]]:before:right-0 [&>[data-inset-row]+[data-inset-row]]:before:left-3 [&>[data-inset-row]+[data-inset-row]]:before:border-t [&>[data-inset-row]+[data-inset-row]]:before:border-border [&>[data-inset-row]+[data-inset-row]]:before:content-['']",
   '[&>[data-inset-row][data-row-icon]+[data-inset-row][data-row-icon]]:before:left-[38px]'
+)
+const INSET_GROUP = cn(
+  'overflow-hidden rounded-[10px] bg-foreground/[0.035]',
+  SETTINGS_INSET_ROW_RULES
 )
 
 export function SettingsInsetGroup({
@@ -50,6 +54,19 @@ export function SettingsInsetGroup({
   )
 }
 
+// Where the end control drops under the text, by its kind: a select is wider than a button, so
+// beside it the text would be squeezed into a narrow column well above 300px.
+const WRAP_END = {
+  button: {
+    row: '@max-[300px]/settings-view:flex-wrap',
+    end: '@max-[300px]/settings-view:basis-full @max-[300px]/settings-view:pl-6.5'
+  },
+  select: {
+    row: '@max-[440px]/settings-view:flex-wrap @max-[440px]/settings-view:pb-3',
+    end: '@max-[440px]/settings-view:min-w-0 @max-[440px]/settings-view:basis-full @max-[440px]/settings-view:pl-6.5 @max-[440px]/settings-view:[&_[data-slot=select-trigger]]:max-w-full'
+  }
+}
+
 type SettingsInsetRowProps = {
   icon?: React.ReactNode
   title: React.ReactNode
@@ -57,20 +74,22 @@ type SettingsInsetRowProps = {
   /** The second line wraps instead of truncating, for descriptions. */
   wrapDetail?: boolean
   /** A short muted value at the row's end, such as "Local Mac"; shown only when it fits whole. */
-  value?: string | null
+  value?: React.ReactNode
   /** A control at the row's end (a switch, a button). Without one, `onOpen` draws a chevron. */
   end?: React.ReactNode
   onOpen?: () => void
   /** The subpage it opens, so Back returns focus here. */
   page?: BotSettingsPage
-  /** Wraps the end control under the text when the host is narrow. */
-  wrapEnd?: boolean
+  /** Wraps the end control under the text when the host is narrow, by the control's kind. */
+  wrapEnd?: keyof typeof WRAP_END
   muted?: boolean
   className?: string
 }
 
 const ROW =
   'flex min-h-11 w-full min-w-0 items-center gap-2.5 py-2 pr-2.5 pl-3 in-data-bot-settings-root:min-h-9 in-data-bot-settings-root:py-1 text-left text-[13px] outline-none'
+// A two-line row keeps the full padding in the compact root, so its text sits as far in as a one-line row's.
+const ROW_WITH_DETAIL = 'in-data-bot-settings-root:py-2'
 
 function RowText({
   icon,
@@ -151,6 +170,7 @@ export function SettingsInsetRow({
         onClick={onOpen}
         className={cn(
           ROW,
+          text.detail ? ROW_WITH_DETAIL : null,
           'transition-colors hover:bg-accent/60 focus-visible:bg-accent/60',
           className
         )}
@@ -166,7 +186,8 @@ export function SettingsInsetRow({
       data-row-icon={text.icon ? '' : undefined}
       className={cn(
         ROW,
-        wrapEnd ? '@max-[300px]/settings-view:flex-wrap' : null,
+        text.detail ? ROW_WITH_DETAIL : null,
+        wrapEnd ? WRAP_END[wrapEnd].row : null,
         onOpen ? 'transition-colors has-[>button:hover]:bg-accent/60' : null,
         className
       )}
@@ -177,7 +198,10 @@ export function SettingsInsetRow({
           type="button"
           data-settings-page={page}
           onClick={onOpen}
-          className="-my-2 -ml-3 flex min-w-0 flex-1 items-center gap-2.5 self-stretch py-2 pl-3 in-data-bot-settings-root:-my-1 in-data-bot-settings-root:py-1 text-left outline-none focus-visible:bg-accent/60"
+          className={cn(
+            '-my-2 -ml-3 flex min-w-0 flex-1 items-center gap-2.5 self-stretch py-2 pl-3 in-data-bot-settings-root:-my-1 in-data-bot-settings-root:py-1 text-left outline-none focus-visible:bg-accent/60',
+            text.detail ? 'in-data-bot-settings-root:-my-2 in-data-bot-settings-root:py-2' : null
+          )}
         >
           <RowText {...text} />
         </button>
@@ -189,9 +213,7 @@ export function SettingsInsetRow({
           disabled={controlsOff}
           className={cn(
             'flex shrink-0 items-center gap-1.5',
-            wrapEnd
-              ? '@max-[300px]/settings-view:basis-full @max-[300px]/settings-view:pl-6.5'
-              : null
+            wrapEnd ? WRAP_END[wrapEnd].end : null
           )}
         >
           {end}
