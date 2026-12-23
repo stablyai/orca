@@ -6766,6 +6766,7 @@
       "createLinearIssueFailed": "Не удалось создать задачу Linear",
       "createProviderIssueFailed": "Не удалось создать задачу {{provider}}",
       "createTaskFailed": "Не удалось создать задачу",
+      "gitlabInboxSourceUnavailable": "Выбранный источник входящих недоступен.",
       "loadGitLabTasksFailed": "Не удалось загрузить задачи GitLab",
       "loadGitHubTasksFailed": "Не удалось загрузить задачи GitHub",
       "loadLinearContextFailed": "Не удалось загрузить контекст Linear",

@@ -1,20 +1,34 @@
 import { hashKey, type QueryClient } from '@tanstack/react-query'
 import type { TaskProvider } from '../../../../src/shared/work-items/task-providers'
+import { translate } from '../../i18n/mobile-i18n'
+import { hostQueryPersistenceOf } from '../../query/host-query-persistence'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { RepoSummary } from '../mobile-tasks-provider-detail-types'
 import type { GitLabView } from '../mobile-tasks-view-state-types'
 import type { MobileJiraConnection } from '../providers/jira/jira-mobile-connection'
 import { hostedReposSignature, resolveTaskStreamRepos } from '../repositories/hosted-repo-selection'
 import { readTaskList, taskStreamQuery, type TaskListSnapshot } from '../screen-state/task-queries'
-import { taskStreamKey } from '../screen-state/task-query-storage'
+import { taskStreamKey, taskStreamStorage } from '../screen-state/task-query-storage'
 import type { GitHubItemsPageResult, TasksWslWake } from './github-work-item-list-fetch'
 import { readTaskListRows } from './task-list-read'
 import { taskListSnapshotFailure } from './task-stream-batch-read'
-import { recordStreamSnapshotSource } from './task-stream-cache-sync'
+import { clearStreamSnapshotSource, recordStreamSnapshotSource } from './task-stream-cache-sync'
 import { streamFailure } from './task-stream-failures'
 import type { TaskStream } from './task-streams'
 
 const NO_TEAMS = new Set<string>()
+
+class UnavailableGitLabInboxError extends Error {
+  constructor() {
+    super(
+      translate(
+        'tasks.listErrors.gitlabInboxSourceUnavailable',
+        'Selected inbox source is unavailable.'
+      )
+    )
+    this.name = 'UnavailableGitLabInboxError'
+  }
+}
 
 export type SingleStreamReadInputs = {
   fetchGitHubItemsPage: (
@@ -59,15 +73,17 @@ export async function readSingleTaskStream(args: {
       if (stale()) {
         throw new Error('Aborted')
       }
+      const isGitLabTodos = provider === 'gitlab' && stream.gitlabView === 'todos'
+      const gitlabTodoRepoId = isGitLabTodos
+        ? (stream.gitlabInbox ?? null)
+        : now.selectedGitLabTodoRepoId
       const repos = hosted
-        ? resolveTaskStreamRepos(
-            all,
-            now.selectedRepoIds,
-            now.selectedGitLabTodoRepoId,
-            stream.gitlabView === 'todos'
-          )
+        ? resolveTaskStreamRepos(all, now.selectedRepoIds, gitlabTodoRepoId, isGitLabTodos)
         : []
       resolvedSignature = hosted ? hostedReposSignature(repos) : ''
+      if (isGitLabTodos && gitlabTodoRepoId !== null && repos.length === 0) {
+        throw new UnavailableGitLabInboxError()
+      }
       const snapshot =
         hosted && repos.length === 0
           ? { items: [] }
@@ -116,6 +132,19 @@ export async function readSingleTaskStream(args: {
     }
     return taskListSnapshotFailure(snapshot)
   } catch (err) {
+    if (err instanceof UnavailableGitLabInboxError) {
+      if (args.getInvalidationEpoch(provider, stream.gitlabView) === startedEpoch) {
+        const queryKey = taskStreamKey(hostId, stream.params)
+        if (queryClient.getQueryState(queryKey)?.fetchStatus !== 'fetching') {
+          clearStreamSnapshotSource(queryClient, hashKey(queryKey))
+          if (taskStreamStorage.persist) {
+            hostQueryPersistenceOf(queryClient, hostId)?.evict(queryKey, taskStreamStorage.persist)
+          }
+          await queryClient.resetQueries({ queryKey, exact: true })
+        }
+      }
+      return err.message
+    }
     return streamFailure(provider, err)
   }
 }
