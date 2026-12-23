@@ -30389,6 +30389,8 @@
       "resultsToThread": "事件所在的话题",
       "resultsToThreadNeedsEvents": "事件所在的话题（需事件触发且每次新建对话）",
       "resultsToThreadUnsupported": "事件所在的话题（Orca Cloud 尚不支持）",
+      "resultsToNewChat": "{{name}} 中的新聊天",
+      "newChatHostUpdateRequired": "此主机上的 Orca 版本过旧，无法列出每次运行的新聊天。请更新该主机上的 Orca，或将结果发送到其他位置。",
       "resultsToNone": "不发送",
       "channelPlaceholder": "#频道名或 Slack 链接",
       "channelLabel": "频道",

@@ -30470,6 +30470,8 @@
       "resultsToThread": "イベントのスレッド",
       "resultsToThreadNeedsEvents": "イベントのスレッド（イベント起動かつ毎回新規の会話のみ）",
       "resultsToThreadUnsupported": "イベントのスレッド（Orca Cloud はまだ対応していません）",
+      "resultsToNewChat": "{{name}} の新しいチャット",
+      "newChatHostUpdateRequired": "このホストの Orca は古いため、実行ごとの新しいチャットを一覧に表示できません。そのホストの Orca を更新するか、結果の送信先を変更してください。",
       "resultsToNone": "送信しない",
       "channelPlaceholder": "#チャンネルまたは Slack のリンク",
       "channelLabel": "チャンネル",

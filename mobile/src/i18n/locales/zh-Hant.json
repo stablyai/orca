@@ -6976,6 +6976,7 @@
       "resultsToThread": "事件所在的討論串",
       "resultsToChannel": "頻道",
       "resultsToLinear": "Linear 議題",
+      "resultsToNewChat": "{{name}} 中的新聊天",
       "resultsToNone": "不傳送",
       "channelPlaceholder": "#頻道名或 Slack 連結",
       "channelLabel": "頻道",

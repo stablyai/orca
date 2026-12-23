@@ -6950,6 +6950,7 @@
       "resultsToThread": "イベントのスレッド",
       "resultsToChannel": "チャンネル",
       "resultsToLinear": "Linear Issue",
+      "resultsToNewChat": "{{name}} の新しいチャット",
       "resultsToNone": "送信しない",
       "channelPlaceholder": "#チャンネルまたは Slack のリンク",
       "channelLabel": "チャンネル",

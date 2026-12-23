@@ -7308,6 +7308,7 @@
       "resultsToThread": "В обсуждение события",
       "resultsToChannel": "В канал",
       "resultsToLinear": "В задачу Linear",
+      "resultsToNewChat": "Новый чат в {{name}}",
       "resultsToNone": "Никуда",
       "channelPlaceholder": "#канал или ссылка Slack",
       "channelLabel": "Канал",

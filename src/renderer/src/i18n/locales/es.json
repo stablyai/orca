@@ -31063,6 +31063,8 @@
       "resultsToThread": "El hilo del evento",
       "resultsToThreadNeedsEvents": "El hilo del evento (solo eventos, conversación nueva)",
       "resultsToThreadUnsupported": "El hilo del evento (Orca Cloud aún no admite esto)",
+      "resultsToNewChat": "Un chat nuevo en {{name}}",
+      "newChatHostUpdateRequired": "El Orca de este host es demasiado antiguo para mostrar el chat nuevo de cada ejecución. Actualiza Orca en ese host o envía los resultados a otro sitio.",
       "resultsToNone": "Ningún sitio",
       "channelPlaceholder": "#canal o un enlace de Slack",
       "channelLabel": "Canal",

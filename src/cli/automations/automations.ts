@@ -208,7 +208,10 @@ export const AUTOMATION_HANDLERS: Record<string, CommandHandler> = {
       ...(once ? { once } : {}),
       ...schedule
     } satisfies AutomationUpdateParams
-    await assertAutomationFieldsSupported(client, updates)
+    await assertAutomationFieldsSupported(client, {
+      ...updates,
+      showRunChat: botEdits.showRunChat
+    })
     const { owner: expectedOwner, automation: current } = await resolveAutomationMutationState(
       client,
       id

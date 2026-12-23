@@ -6956,6 +6956,7 @@
       "resultsToThread": "이벤트의 스레드",
       "resultsToChannel": "채널",
       "resultsToLinear": "Linear 이슈",
+      "resultsToNewChat": "{{name}}의 새 채팅",
       "resultsToNone": "보내지 않음",
       "channelPlaceholder": "#채널 또는 Slack 링크",
       "channelLabel": "채널",

@@ -2,9 +2,13 @@
 
 import type { AutomationBotTarget } from '../../shared/automations/automation-definition'
 import { botResultsPlace } from '../../shared/automation-bot-target'
+import { showsRunChat } from '../../shared/automations/bot-automation-target-edit'
 import { readInjectedAgentSessionId } from '../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
 
-type ResultsTarget = Pick<AutomationBotTarget, 'runsIn' | 'chat' | 'resultsTo' | 'home'>
+type ResultsTarget = Pick<
+  AutomationBotTarget,
+  'runsIn' | 'chat' | 'resultsTo' | 'showRunChat' | 'home'
+>
 type ResultsPlace = Extract<AutomationBotTarget['resultsTo'], object>
 
 /** A channel by its #name where Orca saved one, else by its id. */
@@ -64,6 +68,9 @@ export function formatAutomationResultsTo(
   }
   if (resultsTo === 'thread') {
     return "results to: each event's thread, pull request or issue (a reply); its run's conversation when the event has none"
+  }
+  if (showsRunChat(target)) {
+    return 'results to: a new chat each run, listed under the bot'
   }
   if (resultsTo === 'none') {
     const closed = inChat ? closedChatText(inChat, thisChat, false, home) : ''

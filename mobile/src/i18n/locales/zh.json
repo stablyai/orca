@@ -6950,6 +6950,7 @@
       "resultsToThread": "事件所在的话题",
       "resultsToChannel": "频道",
       "resultsToLinear": "Linear 议题",
+      "resultsToNewChat": "{{name}} 中的新聊天",
       "resultsToNone": "不发送",
       "channelPlaceholder": "#频道名或 Slack 链接",
       "channelLabel": "频道",

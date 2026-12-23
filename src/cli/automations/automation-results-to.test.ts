@@ -7,7 +7,7 @@ import { assertAutomationEventTriggers } from '../../shared/automation-event-tri
 import { AUTOMATION_COMMAND_SPECS } from '../specs/automations'
 import { formatAutomationResultsTo } from './automation-results-to'
 
-type Target = Pick<AutomationBotTarget, 'runsIn' | 'chat' | 'resultsTo' | 'home'>
+type Target = Pick<AutomationBotTarget, 'runsIn' | 'chat' | 'resultsTo' | 'showRunChat' | 'home'>
 
 describe('automation results-to guidance', () => {
   const threadChat = {
@@ -32,6 +32,11 @@ describe('automation results-to guidance', () => {
       { runsIn: 'new', resultsTo: 'none' },
       undefined,
       "results to: none (it stays in the run's conversation)"
+    ],
+    [
+      { runsIn: 'new', resultsTo: 'none', showRunChat: true },
+      undefined,
+      'results to: a new chat each run, listed under the bot'
     ],
     [
       {

@@ -26,6 +26,7 @@ import { automationHome } from './bot-conversation-acts-for'
 import { closeSupersededLooks } from './bot-superseded-look-close'
 import { isBotSessionThreadLinked } from './bot-chat-replacement'
 import { botHomeRootOf } from './bot-home-chat-name'
+import { showBotSessionTab } from './bot-session-tab-show'
 
 const MAX_TRACKED_AUTOMATIONS = 512
 const MAX_TRACKED_FAILED_RUNS_PER_AUTOMATION = 32
@@ -210,6 +211,10 @@ export function runtimeBotAutomationSessions(
   })
   return {
     ...sessions,
+    showTab: (bot, sessionId) =>
+      showBotSessionTab(runtime, bot, sessionId).catch((error: unknown) =>
+        console.warn("[bots] could not show a run's chat", error)
+      ),
     release: async (sessionId, reconcile) => {
       const host = getStructuredAgentSessionHost()
       if (host && reconcile) {

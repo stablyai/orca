@@ -1,6 +1,11 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { RuntimeClient } from '../runtime/client'
-import { applyBotAgentSetupEdit, getBotTargetFlags } from './automation-bot-create'
+import {
+  applyBotAgentSetupEdit,
+  editedBotTarget,
+  getBotTargetEditFlags,
+  getBotTargetFlags
+} from './automation-bot-create'
 
 describe('applyBotAgentSetupEdit', () => {
   it('refuses a Pi model without its provider, which Pi chats cannot select', () => {
@@ -49,7 +54,7 @@ describe('getBotTargetFlags', () => {
         { dtstart: 0 }
       )
     ).rejects.toThrow(
-      '--results-to must be chat, thread, owner, none, channel:<channel> or linear:<issue>'
+      '--results-to must be chat, new-chat, thread, owner, none, channel:<channel> or linear:<issue>'
     )
 
     expect(call).not.toHaveBeenCalled()
@@ -88,7 +93,7 @@ describe('getBotTargetFlags', () => {
         { dtstart: 0 }
       )
     ).rejects.toThrow(
-      '--results-to must be chat, thread, owner, none, channel:<channel> or linear:<issue>'
+      '--results-to must be chat, new-chat, thread, owner, none, channel:<channel> or linear:<issue>'
     )
   })
 
@@ -111,5 +116,22 @@ describe('getBotTargetFlags', () => {
     )
 
     expect(resolved?.target).toEqual({ botId: 'bot-1', runsIn: 'new', resultsTo: 'chat' })
+  })
+})
+
+describe('editedBotTarget', () => {
+  const edit = (flags: [string, string][], runsIn: 'new' | 'chat' = 'new') =>
+    editedBotTarget(
+      { bot: { botId: 'bot-1', runsIn, resultsTo: 'none', showRunChat: runsIn === 'new' } },
+      getBotTargetEditFlags(new Map(flags))
+    )
+
+  it('sets --results-to new-chat, clears it for another place, and needs --runs-in new', () => {
+    expect(edit([['results-to', 'new-chat']])).toMatchObject({
+      resultsTo: 'none',
+      showRunChat: true
+    })
+    expect(edit([['results-to', 'none']])?.showRunChat).toBeUndefined()
+    expect(() => edit([['results-to', 'new-chat']], 'chat')).toThrow('needs --runs-in new')
   })
 })

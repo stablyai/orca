@@ -13,6 +13,10 @@ import type {
 import { BOT_AGENTS, BOT_HELD_BACK_AGENTS, isBotAgent, type Bot } from '../../shared/bot-types'
 import { botAutomationSetup, chatRunAgentSetupRefusal } from '../../shared/bots/bot-agent-setup'
 import { botEventTriggerRefusal } from '../../shared/bot-event-sources'
+import {
+  botResultsOf,
+  type BotResultsTarget
+} from '../../shared/automations/bot-automation-target-edit'
 import type { HandlerContext } from '../dispatch/dispatch'
 import {
   getOptionalPositiveIntegerFlag,
@@ -29,6 +33,7 @@ import { getEnabledFlag } from './automation-handler-flags'
 import { getPrecheckFlag } from './automation-precheck-flag'
 import { getTimezoneFlags } from './automation-timezone-flag'
 import { legacyPlaceOf } from '../../shared/connector-place-names'
+import { assertAutomationFieldsSupported } from './automation-host-support'
 import { callerChat } from './automation-caller-chat'
 import { automationItemFlag, linkAutomationToItem } from './automation-item-link'
 import { BOT_CHAT_ID_PREFIX } from '../../shared/bots/bot-chat-row'
@@ -126,6 +131,23 @@ function parseRunsIn(raw: string | undefined, fallback: AutomationBotRunsIn): Ru
   throw new RuntimeClientError('invalid_argument', '--runs-in must be new, chat or chat:<id>')
 }
 
+const NEW_CHAT_RESULTS = 'new-chat'
+
+/** new-chat lists each run's own chat under the bot; every other place clears that. */
+function parseResults(raw: string | undefined): BotResultsTarget | undefined {
+  if (raw === NEW_CHAT_RESULTS) {
+    return botResultsOf(NEW_CHAT_RESULTS)
+  }
+  const resultsTo = parseResultsTo(raw)
+  return resultsTo && { resultsTo, showRunChat: undefined }
+}
+
+function assertRunChatIsNew(results: BotResultsTarget | undefined, runsIn: AutomationBotRunsIn) {
+  if (results?.showRunChat && runsIn !== 'new') {
+    throw new RuntimeClientError('invalid_argument', '--results-to new-chat needs --runs-in new')
+  }
+}
+
 function parseResultsTo(raw: string | undefined): AutomationBotResultsTo | undefined {
   if (
     raw === undefined ||
@@ -147,7 +169,7 @@ function parseResultsTo(raw: string | undefined): AutomationBotResultsTo | undef
   }
   throw new RuntimeClientError(
     'invalid_argument',
-    '--results-to must be chat, thread, owner, none, channel:<channel> or linear:<issue>'
+    '--results-to must be chat, new-chat, thread, owner, none, channel:<channel> or linear:<issue>'
   )
 }
 
@@ -213,31 +235,35 @@ export async function getBotTargetFlags(
     once ? 'chat' : 'new'
   )
   const { runsIn } = runsInChoice
-  const asked = parseResultsTo(getOptionalStringFlagAllowingEmpty(flags, 'results-to'))
+  const asked = parseResults(getOptionalStringFlagAllowingEmpty(flags, 'results-to'))
+  assertRunChatIsNew(asked, runsIn)
   // Listing first also refuses a host without bots, which would drop the bot and target cwd.
   const bot = await findBot(client, selector)
-  if (asked === 'thread' && !bot.threadReplies) {
+  if (asked?.resultsTo === 'thread' && !bot.threadReplies) {
     throw new RuntimeClientError('invalid_argument', THREAD_REPLIES_UNSUPPORTED)
   }
-  const resultsTo =
-    asked ?? (once ? 'chat' : defaultResultsTo(runsIn, on, schedule, bot.threadReplies))
+  const results = asked ?? {
+    resultsTo: once ? 'chat' : defaultResultsTo(runsIn, on, schedule, bot.threadReplies)
+  }
   return {
     bot,
-    target: withAgentSetup({ botId: bot.id, ...runsInChoice, resultsTo }, agentEdit, bot)
+    target: withAgentSetup({ botId: bot.id, ...runsInChoice, ...results }, agentEdit, bot)
   }
 }
 
+type BotTargetEdits = Partial<
+  Pick<AutomationBotTarget, 'runsIn' | 'chat' | 'resultsTo' | 'showRunChat'>
+>
+
 /** What an edit's --runs-in and --results-to change; parsed before any host call, so a bad one fails first. */
-export function getBotTargetEditFlags(
-  flags: Map<string, string | boolean>
-): Partial<Pick<AutomationBotTarget, 'runsIn' | 'chat' | 'resultsTo'>> {
+export function getBotTargetEditFlags(flags: Map<string, string | boolean>): BotTargetEdits {
   return {
     // A new --runs-in replaces the saved chat, so one without chat:<id> clears it.
     ...(flags.has('runs-in')
       ? { chat: undefined, ...parseRunsIn(getRequiredStringFlag(flags, 'runs-in'), 'new') }
       : {}),
     ...(flags.has('results-to')
-      ? { resultsTo: parseResultsTo(getRequiredStringFlag(flags, 'results-to')) ?? 'chat' }
+      ? (parseResults(getRequiredStringFlag(flags, 'results-to')) ?? { resultsTo: 'chat' })
       : {})
   }
 }
@@ -253,7 +279,7 @@ export function editNeedsBot(
 /** The saved bot target with an edit's changes; undefined when the edit changes none of them. */
 export function editedBotTarget(
   automation: Pick<Automation, 'bot'>,
-  edits: Partial<Pick<AutomationBotTarget, 'runsIn' | 'chat' | 'resultsTo'>>,
+  edits: BotTargetEdits,
   agentEdit?: BotAgentSetupEdit,
   bot?: Pick<Bot, 'agent' | 'launch'>
 ): AutomationBotTarget | undefined {
@@ -266,7 +292,9 @@ export function editedBotTarget(
       "--runs-in, --results-to, --agent, --model and --effort apply only to a bot's automation"
     )
   }
-  return withAgentSetup({ ...automation.bot, ...edits }, agentEdit, bot)
+  const next = { ...automation.bot, ...edits }
+  assertRunChatIsNew(edits.showRunChat ? next : undefined, next.runsIn)
+  return withAgentSetup(next, agentEdit, bot)
 }
 
 /** A bot automation names only the bot; the host fills in its folder and agent. */
@@ -283,6 +311,7 @@ export async function createBotAutomation(
   if (refusal) {
     throw new RuntimeClientError('invalid_argument', refusal)
   }
+  await assertAutomationFieldsSupported(client, { showRunChat: target.showRunChat })
   const item = await automationItemFlag(client, flags, bot.id)
   const runsInDefault = !flags.has('runs-in') || (once && target.runsIn === 'chat' && !target.chat)
   const saved = await client.call<{ automation: Automation }>('automation.create', {

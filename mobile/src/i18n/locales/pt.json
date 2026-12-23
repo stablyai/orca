@@ -7128,6 +7128,7 @@
       "resultsToThread": "A thread do evento",
       "resultsToChannel": "Um canal",
       "resultsToLinear": "Uma issue do Linear",
+      "resultsToNewChat": "Um novo chat em {{name}}",
       "resultsToNone": "Nenhum lugar",
       "channelPlaceholder": "#canal ou link do Slack",
       "channelLabel": "Canal",

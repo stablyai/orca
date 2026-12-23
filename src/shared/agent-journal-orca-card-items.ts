@@ -26,7 +26,8 @@ export type AgentJournalAutomationSavedItem = {
   kind: 'automation-saved'
   change: 'created' | 'updated'
   automation: BotAutomationFacts
-  /** A bot automation's destination; absent for a project automation, whose results stay in its runs. */
+  /** A bot automation's destination; absent where results stay in each run: a project automation, or
+   *  runs listed under their bot. */
   resultsTo?: AutomationBotResultsTo
   /** A bot automation's own agent for its runs; absent on the bot's. */
   agentSetup?: BotAgentSetup

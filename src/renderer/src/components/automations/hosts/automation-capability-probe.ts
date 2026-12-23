@@ -8,8 +8,11 @@ import {
   AUTOMATION_OWNER_FENCING_RUNTIME_CAPABILITY,
   AUTOMATION_OWNER_FENCING_UPDATE_REQUIRED_MESSAGE,
   AUTOMATION_CREATE_IDEMPOTENCY_RUNTIME_CAPABILITY,
-  AUTOMATION_EXTRA_AGENT_ARGS_RUNTIME_CAPABILITY
+  AUTOMATION_EXTRA_AGENT_ARGS_RUNTIME_CAPABILITY,
+  AUTOMATION_SHOW_RUN_CHAT_RUNTIME_CAPABILITY,
+  AUTOMATION_SHOW_RUN_CHAT_UPDATE_REQUIRED_MESSAGE
 } from '../../../../../shared/automations/automation-runtime-capabilities'
+import { showsRunChat } from '../../../../../shared/automations/bot-automation-target-edit'
 import { getRuntimeEnvironmentStatus } from '@/runtime/rpc/compatibility/runtime-compatibility-probe'
 import type { AutomationAuthorityRef } from '../../../../../shared/automations/ownership/automation-owner-ref'
 import type { RuntimeCapability } from '../../../../../shared/remote-runtime/protocol/protocol-version'
@@ -206,6 +209,16 @@ export async function prepareAutomationLaunchSetup<
   input: T,
   freshStatus?: CapabilityStatus
 ): Promise<Omit<T, 'launchSetupPatch'> & Pick<AutomationCreateInput, 'launchSetupPatch'>> {
+  if (input.bot && showsRunChat(input.bot)) {
+    await assertAuthorityCapability(
+      authority,
+      AUTOMATION_SHOW_RUN_CHAT_RUNTIME_CAPABILITY,
+      translate(
+        'automations.botTarget.newChatHostUpdateRequired',
+        AUTOMATION_SHOW_RUN_CHAT_UPDATE_REQUIRED_MESSAGE
+      )
+    )
+  }
   const { launchSetupPatch, ...legacy } = input
   if (launchSetupPatch === undefined) {
     await assertExtraAgentArgsSupported(authority, input.extraAgentArgs, freshStatus)

@@ -6956,6 +6956,7 @@
       "resultsToThread": "Olayın konuşma dizisi",
       "resultsToChannel": "Bir kanal",
       "resultsToLinear": "Bir Linear kaydı",
+      "resultsToNewChat": "{{name}} içinde yeni bir sohbet",
       "resultsToNone": "Hiçbir yere",
       "channelPlaceholder": "#kanal veya Slack bağlantısı",
       "channelLabel": "Kanal",

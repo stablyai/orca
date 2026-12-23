@@ -1,6 +1,8 @@
 import {
   AUTOMATION_EXTRA_AGENT_ARGS_RUNTIME_CAPABILITY,
-  AUTOMATION_SETUP_CHOICE_RUNTIME_CAPABILITY
+  AUTOMATION_SETUP_CHOICE_RUNTIME_CAPABILITY,
+  AUTOMATION_SHOW_RUN_CHAT_RUNTIME_CAPABILITY,
+  AUTOMATION_SHOW_RUN_CHAT_UPDATE_REQUIRED_MESSAGE
 } from '../../shared/automations/automation-runtime-capabilities'
 import {
   EXTRA_AGENT_ARGS_HOST_UPDATE_REQUIRED,
@@ -17,13 +19,13 @@ export async function readAutomationHostCapabilities(client: RuntimeClient) {
   return (await client.call<RuntimeStatus>('status.get')).result.capabilities ?? []
 }
 
-// Older runtimes silently strip these fields and would run without the requested arguments or setup choice.
+// Older runtimes silently strip these fields and would run without what was asked.
 export async function assertAutomationFieldsSupported(
   client: RuntimeClient,
-  fields: { extraAgentArgs?: string; setupDecision?: 'run' | 'skip' }
+  fields: { extraAgentArgs?: string; setupDecision?: 'run' | 'skip'; showRunChat?: boolean }
 ) {
   const needsExtraAgentArgs = hasExtraAgentArgs(fields.extraAgentArgs)
-  if (!needsExtraAgentArgs && fields.setupDecision === undefined) {
+  if (!needsExtraAgentArgs && fields.setupDecision === undefined && !fields.showRunChat) {
     return
   }
   const capabilities = await readAutomationHostCapabilities(client)
@@ -38,6 +40,12 @@ export async function assertAutomationFieldsSupported(
     !capabilities.includes(AUTOMATION_SETUP_CHOICE_RUNTIME_CAPABILITY)
   ) {
     throw new RuntimeClientError('incompatible_runtime', SETUP_CHOICE_HOST_UPDATE_REQUIRED)
+  }
+  if (fields.showRunChat && !capabilities.includes(AUTOMATION_SHOW_RUN_CHAT_RUNTIME_CAPABILITY)) {
+    throw new RuntimeClientError(
+      'incompatible_runtime',
+      AUTOMATION_SHOW_RUN_CHAT_UPDATE_REQUIRED_MESSAGE
+    )
   }
   return capabilities
 }

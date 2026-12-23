@@ -30470,6 +30470,8 @@
       "resultsToThread": "이벤트의 스레드",
       "resultsToThreadNeedsEvents": "이벤트의 스레드(이벤트 발생 시에만, 매번 새 대화)",
       "resultsToThreadUnsupported": "이벤트의 스레드(Orca Cloud는 아직 지원하지 않음)",
+      "resultsToNewChat": "{{name}}의 새 채팅",
+      "newChatHostUpdateRequired": "이 호스트의 Orca가 오래되어 실행마다 만든 새 채팅을 목록에 표시할 수 없습니다. 해당 호스트의 Orca를 업데이트하거나 결과를 다른 곳으로 보내세요.",
       "resultsToNone": "보내지 않음",
       "channelPlaceholder": "#채널 또는 Slack 링크",
       "channelLabel": "채널",

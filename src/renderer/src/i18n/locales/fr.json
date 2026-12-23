@@ -31063,6 +31063,8 @@
       "resultsToThread": "Le fil de l’événement",
       "resultsToThreadNeedsEvents": "Le fil de l’événement (déclenchement uniquement par événement et nouveau chat requis)",
       "resultsToThreadUnsupported": "Le fil de l’événement (Orca Cloud ne le prend pas encore en charge)",
+      "resultsToNewChat": "Un nouveau chat dans {{name}}",
+      "newChatHostUpdateRequired": "La version d'Orca de cet hôte est trop ancienne pour afficher le nouveau chat de chaque exécution. Mettez à jour Orca sur cet hôte ou envoyez les résultats ailleurs.",
       "resultsToNone": "Nulle part",
       "channelPlaceholder": "#canal ou un lien Slack",
       "channelLabel": "Canal",

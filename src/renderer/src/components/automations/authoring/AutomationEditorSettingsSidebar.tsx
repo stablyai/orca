@@ -113,7 +113,8 @@ export function AutomationEditorSettingsSidebar({
         botId: bot.id,
         runsIn: current.bot?.runsIn ?? 'new',
         resultsTo: current.bot?.resultsTo ?? 'chat',
-        ...(current.bot?.letBotReact ? { letBotReact: true } : {})
+        ...(current.bot?.letBotReact ? { letBotReact: true } : {}),
+        ...(current.bot?.showRunChat ? { showRunChat: true } : {})
       },
       // The bot brings its own agent, folder and session.
       agentId: bot.agent,

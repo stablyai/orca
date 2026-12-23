@@ -31591,6 +31591,8 @@
       "resultsToThread": "Обсуждение события",
       "resultsToThreadNeedsEvents": "Обсуждение события (только для событий, новый разговор)",
       "resultsToThreadUnsupported": "Обсуждение события (Orca Cloud пока не поддерживает это)",
+      "resultsToNewChat": "Новый чат в {{name}}",
+      "newChatHostUpdateRequired": "Версия Orca на этом хосте слишком старая, чтобы показывать новый чат каждого запуска. Обновите Orca на этом хосте или отправляйте результаты в другое место.",
       "resultsToNone": "Никуда",
       "channelPlaceholder": "#канал или ссылка на Slack",
       "channelLabel": "Канал",

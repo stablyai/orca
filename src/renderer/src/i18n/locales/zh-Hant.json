@@ -30530,6 +30530,8 @@
       "resultsToThread": "事件所在的討論串",
       "resultsToThreadNeedsEvents": "事件所在的討論串（僅限事件觸發，且須使用新對話）",
       "resultsToThreadUnsupported": "事件所在的討論串（Orca Cloud 尚不支援）",
+      "resultsToNewChat": "{{name}} 中的新聊天",
+      "newChatHostUpdateRequired": "此主機上的 Orca 版本過舊，無法列出每次執行的新聊天。請更新該主機上的 Orca，或將結果傳送到其他位置。",
       "resultsToNone": "不傳送",
       "channelPlaceholder": "#頻道名或 Slack 連結",
       "channelLabel": "頻道",

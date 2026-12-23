@@ -30343,6 +30343,8 @@
       "resultsToThread": "Olayın konuşma dizisi",
       "resultsToThreadNeedsEvents": "Olayın gerçekleştiği yazışma (yalnızca olayla tetiklenen yeni sohbetlerde)",
       "resultsToThreadUnsupported": "Olayın gerçekleştiği yazışma (Orca Cloud henüz desteklemiyor)",
+      "resultsToNewChat": "{{name}} içinde yeni bir sohbet",
+      "newChatHostUpdateRequired": "Bu ana makinedeki Orca, her çalıştırmanın yeni sohbetini listelemek için çok eski. O ana makinede Orca'yı güncelleyin veya sonuçları başka bir yere gönderin.",
       "resultsToNone": "Hiçbir yere",
       "channelPlaceholder": "#kanal veya Slack bağlantısı",
       "channelLabel": "Kanal",
