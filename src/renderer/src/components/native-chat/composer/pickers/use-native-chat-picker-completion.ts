@@ -104,7 +104,16 @@ export function useNativeChatPickerCompletion(args: {
       const result = applyPickerSuggestion(text, at, item)
       const from = result.caret - result.insertedToken.length - 1
       if (item.kind === 'skill' && textareaRef.current?.insertSkill) {
-        textareaRef.current.insertSkill(from, result.replacedEnd, result.insertedToken, item.path)
+        // A disk scan can locate a skill for preview, but only the agent can select it by path.
+        const previewPath =
+          !item.path && item.sources.length === 1 ? item.sources[0].skillFilePath : undefined
+        textareaRef.current.insertSkill(
+          from,
+          result.replacedEnd,
+          result.insertedToken,
+          item.path,
+          previewPath
+        )
       }
       commitCompletion({
         textareaRef,
