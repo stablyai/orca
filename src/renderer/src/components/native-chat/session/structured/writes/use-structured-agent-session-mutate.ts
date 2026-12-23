@@ -106,13 +106,16 @@ export function useStructuredAgentSessionMutate(args: {
     'inflight-stops',
     new Map<string, Promise<ExecutionResult<unknown>>>()
   )
-  const presentation = useRef<object | null>(null)
+  const presentation = useRef<Set<AbortController> | null>(null)
   const hostKey = structuredAgentSessionHostKey(target)
   useNativeChatPaneLifetimeEffect(
     useCallback(() => {
-      presentation.current = enabled ? {} : null
+      const dialogs = enabled ? new Set<AbortController>() : null
+      presentation.current = dialogs
       return () => {
         presentation.current = null
+        // The app-wide dialog queue outlives the conversation occupying this pane.
+        dialogs?.forEach((dialog) => dialog.abort())
       }
     }, [enabled, hostKey, sessionId])
   )
@@ -202,7 +205,8 @@ export function useStructuredAgentSessionMutate(args: {
 
   const admit = useCallback((): StructuredAgentSessionAction | null => {
     const pressedFence = stateRef.current.fence
-    if (!enabled || presentation.current === null || pressedFence === null) {
+    const dialogs = presentation.current
+    if (!enabled || dialogs === null || pressedFence === null) {
       return null
     }
     const isCurrent = capturePresentation()
@@ -230,7 +234,13 @@ export function useStructuredAgentSessionMutate(args: {
       let outcome = await execute<T>(...writeArgs)
       const offer = outcome.queuedSpeed
       if (offer && confirm && isCurrent()) {
-        if (!(await confirm(queuedSpeedConfirmation(offer.current))) || !isCurrent()) {
+        const dialog = new AbortController()
+        dialogs.add(dialog)
+        const confirmed = await confirm({
+          ...queuedSpeedConfirmation(offer.current),
+          signal: dialog.signal
+        }).finally(() => dialogs.delete(dialog))
+        if (!confirmed || !isCurrent()) {
           return null
         }
         // The confirmation is a new operation on the original pane and runtime fence.

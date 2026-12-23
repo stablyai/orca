@@ -11,9 +11,10 @@ import type {
   AgentSessionSendResult
 } from '../../../../shared/agent-session/agent-session-wire'
 import type { QueuedMessageRow } from '../../agent-session-journal/queued-messages/queued-message-table'
-import type {
-  AgentSessionQueuedMessageDeleteResult,
-  AgentSessionQueuedMessagesResumeResult
+import {
+  QUEUE_BATCH_BLOCK_COPY,
+  type AgentSessionQueuedMessageDeleteResult,
+  type AgentSessionQueuedMessagesResumeResult
 } from '../../../../shared/agent-session/requests/agent-session-queued-message-wire'
 import {
   QueuedMessageNotConsumableError,
@@ -47,10 +48,7 @@ import type {
   TurnOutcome
 } from '../operations/structured-agent-session-turns'
 
-function invalid(message: string): {
-  ok: false
-  refusal: { code: 'agent_session_operation_invalid'; message: string }
-} {
+function invalid(message: string): TurnOutcome<never> {
   return { ok: false, refusal: { code: 'agent_session_operation_invalid', message } }
 }
 
@@ -120,7 +118,8 @@ export async function sendQueuedStructuredAgentMessage(
       if (hold === 'prompt') {
         return invalid('Answer the pending request before sending this message.')
       }
-      const row = await Promise.resolve(ctx.journal.queuedMessages.get(messageId))
+      const { sessionId, journal } = ctx
+      const row = await Promise.resolve(journal.queuedMessages.get(messageId))
       if (!row) {
         return invalid('No queued message by that id.')
       }
@@ -128,8 +127,11 @@ export async function sendQueuedStructuredAgentMessage(
         return invalid('This queued message was withdrawn.')
       }
       if (row.state === 'dispatched') {
-        const submission =
-          row.consumedAs === null ? undefined : await ctx.journal.reads.submission(row.consumedAs)
+        // A committed retry replays its own receipt before reaching this branch.
+        if (currentSpeedKey !== undefined) {
+          return invalid(QUEUE_BATCH_BLOCK_COPY.changed)
+        }
+        const submission = row.consumedAs ? await journal.reads.submission(row.consumedAs) : null
         return submission
           ? { ok: true, value: { clientMessageId: submission.clientMessageId, submission } }
           : invalid('This queued message was already sent.')
@@ -138,7 +140,6 @@ export async function sendQueuedStructuredAgentMessage(
       if (row.body.command && work.working()) {
         return invalid("A command can't be sent while the agent is working.")
       }
-      const { sessionId, journal } = ctx
       const prepared = await prepareQueuedSpeedSend(
         { context, caller, sessionId, record, row, work, journal },
         currentSpeedKey

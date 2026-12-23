@@ -96,10 +96,29 @@ it.each([
   }
 )
 
-it('keeps the selected speed when the person leaves the card queued', async () => {
-  const { current, queue, offer, finish } = await speedTurn()
+it('accepts only one racing confirmation and replays only its own receipt', async () => {
+  const { current, queue, offer, confirm } = await speedTurn()
   const id = await queue({ serviceTier: 'default' })
-  await offer(id)
+  const { key } = await offer(id)
+  const operations = [hostTestOperationId(), hostTestOperationId()]
+  const results = await Promise.all(operations.map((op) => confirm(id, key, op)))
+  const winner = results.findIndex((result) => result.ok)
+  expect(results.filter((result) => result.ok)).toHaveLength(1)
+  expect(results[1 - winner]).toMatchObject({
+    ok: false,
+    refusal: { message: QUEUE_BATCH_BLOCK_COPY.changed }
+  })
+  const accepted = { ok: true, value: { clientMessageId: operations[winner] } }
+  expect(await confirm(id, key, operations[winner])).toMatchObject({ ...accepted, replayed: true })
+  expect(await current.sendNow(id)).toMatchObject(accepted)
+  const linked = await current.journal().reads.input({ kind: 'linked-to', messageId: id })
+  expect(linked.submissions).toHaveLength(1)
+})
+
+it('rejects a late confirmation after the queue delivers at the selected speed', async () => {
+  const { current, queue, offer, finish, confirm } = await speedTurn()
+  const id = await queue({ serviceTier: 'default' })
+  const { key } = await offer(id)
   await current.host.wakeQueuedMessages.andDeliver(SESSION)
   expect(await current.handoff(id)).toBeUndefined()
   await finish('success')
@@ -109,6 +128,12 @@ it('keeps the selected speed when the person leaves the card queued', async () =
       handedOverAt: expect.any(Number)
     })
   )
+  expect(await confirm(id, key)).toMatchObject({
+    ok: false,
+    refusal: { message: QUEUE_BATCH_BLOCK_COPY.changed }
+  })
+  const linked = await current.journal().reads.input({ kind: 'linked-to', messageId: id })
+  expect(linked.submissions).toHaveLength(1)
 })
 
 it('rejects a confirmation for a different card or changed turn settings', async () => {
