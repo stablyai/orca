@@ -47,11 +47,10 @@ export function useMobileBotUpdateList(
       enabled
         ? mobileBotUpdateStamps(
             listMessages,
-            (index, row) => resolveRow(index, row).rowGap === MOBILE_NATIVE_CHAT_GAP.newTurn,
-            (id) => groups?.has(id) === true
+            (index, row) => resolveRow(index, row).rowGap === MOBILE_NATIVE_CHAT_GAP.newTurn
           )
         : null,
-    [enabled, listMessages, resolveRow, groups]
+    [enabled, listMessages, resolveRow]
   )
   const target = itemNavigation?.target.itemId
   const targetGroup = target ? groups?.get(target) : undefined
@@ -106,9 +105,18 @@ export function useMobileBotUpdateList(
           <MobileBotUpdateGroupRow
             group={group}
             fontScale={fontScale}
-            renderMember={(row) =>
-              renderItem({ item: row, index: projection?.indexOf.get(row.id) ?? 0 })
-            }
+            renderMember={(row, stamped) => (
+              // In a sheet each update says its own time, not the group's.
+              <MobileNativeChatStampContext
+                value={
+                  stamped && row.timestamp !== null
+                    ? { from: row.timestamp, to: row.timestamp }
+                    : null
+                }
+              >
+                {renderItem({ item: row, index: projection?.indexOf.get(row.id) ?? 0 })}
+              </MobileNativeChatStampContext>
+            )}
           />
         </View>
       )

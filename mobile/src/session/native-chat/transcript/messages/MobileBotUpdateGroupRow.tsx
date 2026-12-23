@@ -65,7 +65,7 @@ export function MobileBotUpdateGroupRow({
 }: {
   group: MobileBotUpdateGroup
   /** A member as the chat draws it, for a sheet of updates that aren't an automation's runs. */
-  renderMember: (row: NativeChatMessage) => ReactNode
+  renderMember: (row: NativeChatMessage, stamped: boolean) => ReactNode
   fontScale: number
 }) {
   const t = useMobileTranslation()
@@ -120,13 +120,14 @@ export function MobileBotUpdateGroupRow({
         <MobileBotRunsSheet
           group={group}
           name={summary.name}
+          renderMember={(row) => renderMember(row, false)}
           onClose={() => setOpen(false)}
           fontScale={fontScale}
         />
       ) : open ? (
         <MobileBotUpdateSheet group={group} title={line.title} onClose={() => setOpen(false)}>
           {group.updates.map((member) => (
-            <View key={member.id}>{renderMember(member)}</View>
+            <View key={member.id}>{renderMember(member, true)}</View>
           ))}
         </MobileBotUpdateSheet>
       ) : null}
@@ -162,7 +163,7 @@ function MobileBotUpdateSheet({
       }
     >
       {/* Rows bring the transcript's own 16 pt edge; the sheet's is already there. */}
-      <View style={{ marginHorizontal: -spacing.lg, gap: spacing.xs }}>{children}</View>
+      <View style={{ marginHorizontal: -spacing.lg, gap: spacing.md }}>{children}</View>
     </MobileNativeChatEventSheet>
   )
 }

@@ -6,7 +6,12 @@ import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styl
 import { chatMetaType } from './mobile-native-chat-message-styles'
 import { useMobileMessageTime } from './use-mobile-message-time'
 
-export type MobileNativeChatStamp = { from: number; to: number }
+export type MobileNativeChatStamp = {
+  from: number
+  to: number
+  /** No turn's break sits above it, so it brings its own space. */
+  spaced?: true
+}
 
 /** The stamp over the row that opens a run of updates; null on every other row. */
 export const MobileNativeChatStampContext = createContext<MobileNativeChatStamp | null>(null)
@@ -21,7 +26,7 @@ export function MobileNativeChatTimeStamp({
 }
 
 function Stamp({
-  stamp: { from, to },
+  stamp: { from, to, spaced },
   fontScale
 }: {
   stamp: MobileNativeChatStamp
@@ -34,7 +39,7 @@ function Stamp({
       accessibilityLabel={[time.full(from), to > from ? time.full(to) : null]
         .filter(Boolean)
         .join(', ')}
-      style={[styles.stamp, chatMetaType(fontScale)]}
+      style={[styles.stamp, spaced && styles.spaced, chatMetaType(fontScale)]}
     >
       {time.range(from, to)}
     </Text>
@@ -42,6 +47,7 @@ function Stamp({
 }
 
 const stylesSheet = themedStyleSheet((colors) => ({
+  spaced: { paddingTop: spacing.lg },
   stamp: {
     paddingBottom: spacing.xs,
     textAlign: 'center',

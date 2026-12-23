@@ -1,11 +1,12 @@
 // One automation's runs from a gap in the chat, newest first and grouped by day, in a sheet that
 // scrolls. A run opens its result on a page inside the sheet; runs that didn't finish can be shown alone.
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { ChevronRight, CircleAlert, CircleCheck } from 'lucide-react-native'
 import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
 import type { AutomationResultNote } from '../../../../../../src/shared/bots/bot-automation-result-note'
 import { nativeChatBotUpdateLine } from '../../../../../../src/shared/native-chat/transcript/bot-chat/native-chat-bot-update-line'
+import { nativeChatNoticeBlock } from '../../../../../../src/shared/native-chat/transcript/notices/native-chat-notice'
 import { BottomDrawer } from '../../../../components/bottom-drawer/BottomDrawer'
 import { SheetHeader } from '../../../../components/nav-bar/SheetHeader'
 import { MobileSegmentedControl } from '../../../../components/controls/MobileSegmentedControl'
@@ -25,19 +26,18 @@ import { useMobileNativeChatMessageTimeLabel } from './MobileNativeChatMessageTi
 type Run = { row: NativeChatMessage; result: AutomationResultNote | null; at: number }
 type Filter = 'all' | 'unfinished'
 
-const DAY_MS = 86_400_000
-
 function startOfDay(at: number): number {
   const date = new Date(at)
   return new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime()
 }
 
 function dayLabel(day: number, locale: string, t: Translate): string {
-  const today = startOfDay(Date.now())
-  if (day === today) {
+  const now = new Date()
+  if (day === startOfDay(now.getTime())) {
     return t('components.native-chat.botRuns.today', 'Today')
   }
-  if (day === today - DAY_MS) {
+  // By the calendar: a day the clocks change isn't 24 hours.
+  if (day === new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1).getTime()) {
     return t('components.native-chat.botRuns.yesterday', 'Yesterday')
   }
   return new Intl.DateTimeFormat(locale, {
@@ -71,7 +71,7 @@ function RunRow({
   run: Run
   first: boolean
   clock: Intl.DateTimeFormat
-  onOpen: (result: AutomationResultNote) => void
+  onOpen: (run: Run) => void
   fontScale: number
 }) {
   const styles = useThemedStyles(stylesSheet)
@@ -82,14 +82,12 @@ function RunRow({
     ? mobileNativeChatFirstLine(run.result.result)
     : nativeChatBotUpdateLine(run.row, t).line
   const Icon = unfinished ? CircleAlert : CircleCheck
-  const result = run.result
   // One shape for every run: when it ran, then what it did, so the list scans down its times.
   return (
     <Pressable
-      accessibilityRole={result ? 'button' : undefined}
-      disabled={!result}
-      onPress={result ? () => onOpen(result) : undefined}
-      style={({ pressed }) => [styles.run, pressed && result && pressedStyle]}
+      accessibilityRole="button"
+      onPress={() => onOpen(run)}
+      style={({ pressed }) => [styles.run, pressed && pressedStyle]}
     >
       {first ? null : <View style={styles.separator} />}
       <Icon
@@ -111,9 +109,7 @@ function RunRow({
           {said || (unfinished ? null : t('components.native-chat.botRuns.finished', 'Finished'))}
         </Text>
       </View>
-      {result ? (
-        <ChevronRight size={14 * fontScale} strokeWidth={2} color={colors.textMuted} />
-      ) : null}
+      <ChevronRight size={14 * fontScale} strokeWidth={2} color={colors.textMuted} />
     </Pressable>
   )
 }
@@ -125,11 +121,14 @@ function scaled(role: { fontSize: number; lineHeight: number }, fontScale: numbe
 export function MobileBotRunsSheet({
   group,
   name,
+  renderMember,
   onClose,
   fontScale
 }: {
   group: MobileBotUpdateGroup
   name: string
+  /** A run as the chat draws it, for one that left no result. */
+  renderMember: (row: NativeChatMessage) => ReactNode
   onClose: () => void
   fontScale: number
 }) {
@@ -139,7 +138,7 @@ export function MobileBotRunsSheet({
   const locale = intlLocaleFor(useMobileUiLocale())
   const [visible, setVisible] = useState(true)
   const [filter, setFilter] = useState<Filter>('all')
-  const [opened, setOpened] = useState<AutomationResultNote | null>(null)
+  const [opened, setOpened] = useState<Run | null>(null)
   // The list keeps the height it opened at, so the filter never jumps the sheet.
   const [listHeight, setListHeight] = useState(0)
   const since = useMobileNativeChatMessageTimeLabel(group.updates[0]?.timestamp, true)
@@ -172,7 +171,17 @@ export function MobileBotRunsSheet({
               contentContainerStyle={styles.page}
               showsVerticalScrollIndicator={false}
             >
-              <MobileAutomationResultDetails note={opened} fontScale={fontScale} />
+              {opened.result ? (
+                <MobileAutomationResultDetails
+                  note={opened.result}
+                  cleared={
+                    nativeChatNoticeBlock(opened.row.blocks)?.automationResultCleared === true
+                  }
+                  fontScale={fontScale}
+                />
+              ) : (
+                <View style={styles.member}>{renderMember(opened.row)}</View>
+              )}
             </ScrollView>
           </>
         ) : (
@@ -257,6 +266,8 @@ const stylesSheet = themedStyleSheet((colors) => ({
   scroll: { maxHeight: 560 },
   filter: { marginTop: spacing.sm },
   list: { paddingBottom: spacing.lg },
+  // The row brings the transcript's own 16 pt edge.
+  member: { marginHorizontal: -spacing.lg },
   page: { paddingBottom: spacing.lg, gap: spacing.sm },
   day: {
     flexDirection: 'row',

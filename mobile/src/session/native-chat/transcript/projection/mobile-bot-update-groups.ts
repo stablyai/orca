@@ -35,10 +35,15 @@ export function mobileBotUpdateSource(row: NativeChatMessage): string {
   return sender ? `agent:${sender.party.address}` : `row:${row.id}`
 }
 
-/** A run that didn't finish folds with its automation's other runs; the row counts it. */
+/** A run that didn't finish; it folds with its automation's other runs, and the row counts it. */
 export function isUnfinishedRun(row: NativeChatMessage): boolean {
   const notice = row.role === 'system' ? nativeChatNoticeBlock(row.blocks) : undefined
   return notice?.automationResult?.outcome === 'couldNotFinish'
+}
+
+/** What a bot chat folds: background updates, whichever way they ended. */
+export function isMobileBotUpdate(row: NativeChatMessage): boolean {
+  return nativeChatBotChatRowKind(row) === 'update' || isUnfinishedRun(row)
 }
 
 export function mobileBotUpdateGroups(
@@ -70,7 +75,12 @@ export function mobileBotUpdateGroups(
     const bySource = new Map<string, NativeChatMessage[]>()
     for (const row of updates) {
       const source = mobileBotUpdateSource(row)
-      bySource.set(source, [...(bySource.get(source) ?? []), row])
+      const members = bySource.get(source)
+      if (members) {
+        members.push(row)
+      } else {
+        bySource.set(source, [row])
+      }
     }
     if (bySource.size > SOURCE_ROWS && updates.length >= 2) {
       group(updates, null)
@@ -108,7 +118,7 @@ export function mobileBotUpdateGroups(
     const hidden =
       isBotItemMail(row) ||
       (row.role === 'system' && row.blocks.length === 0 && !isNativeChatOrcaCard(row))
-    if (!hidden && nativeChatBotChatRowKind(row) !== 'update' && !isUnfinishedRun(row)) {
+    if (!hidden && !isMobileBotUpdate(row)) {
       flush()
       return
     }
