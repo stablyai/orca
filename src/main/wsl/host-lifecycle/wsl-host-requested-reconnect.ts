@@ -44,13 +44,13 @@ export class WslHostRequestedReconnects {
   constructor(private readonly port: RequestedReconnectPort) {}
 
   /** Whether the host answers now. One attempt at a time per host; concurrent callers join it. */
-  async reconnect(environmentId: string): Promise<boolean> {
+  async reconnect(environmentId: string, evenIdleStopped = false): Promise<boolean> {
     let pending = this.inFlight.get(environmentId)
     if (!pending) {
       const run = { result: Promise.resolve(false) }
       const isCurrent = (): boolean => this.inFlight.get(environmentId) === run
       this.inFlight.set(environmentId, run)
-      run.result = this.attempt(environmentId, isCurrent)
+      run.result = this.attempt(environmentId, isCurrent, evenIdleStopped)
         .catch((error: unknown) => {
           console.warn(`[wsl-hosts] Could not reconnect ${environmentId} for a request:`, error)
           return false
@@ -100,15 +100,21 @@ export class WslHostRequestedReconnects {
     this.readySince.delete(environmentId)
   }
 
-  private async attempt(environmentId: string, isCurrent: () => boolean): Promise<boolean> {
+  private async attempt(
+    environmentId: string,
+    isCurrent: () => boolean,
+    evenIdleStopped: boolean
+  ): Promise<boolean> {
     const connector = this.port.connector()
     const record = await this.port.record(environmentId)
-    if (!connector || !record || !this.mayReconnect(connector, record)) {
+    if (!connector || !record || !this.mayReconnect(connector, record, evenIdleStopped)) {
       return false
     }
     const { distro } = record
     const reachability = await connector.reachability(distro, environmentId)
-    if (reachability !== 'unreachable') {
+    // A server that stopped idle may still answer while it exits; the connect waits that out.
+    const exiting = reachability === 'available' && isWslHostIdleStopped(environmentId)
+    if (reachability !== 'unreachable' && !exiting) {
       return reachability === 'available'
     }
     // The server is gone whatever the status shows, so time shown ready proves no stable run.
@@ -118,7 +124,7 @@ export class WslHostRequestedReconnects {
     }
     // Read again: a Remove, Disconnect, switch-off or the user's own Connect may have landed meanwhile.
     const current = await this.port.record(environmentId)
-    if (!current || !isCurrent() || !this.mayReconnect(connector, current)) {
+    if (!current || !isCurrent() || !this.mayReconnect(connector, current, evenIdleStopped)) {
       return false
     }
     if (!this.takeAttempt(environmentId)) {
@@ -143,7 +149,11 @@ export class WslHostRequestedReconnects {
     return reconnected
   }
 
-  private mayReconnect(connector: WslHostConnector, record: WslHostDeploymentRecord): boolean {
+  private mayReconnect(
+    connector: WslHostConnector,
+    record: WslHostDeploymentRecord,
+    evenIdleStopped: boolean
+  ): boolean {
     const { environmentId } = record
     const status = this.port.status(environmentId)
     const refusedAt = this.refusedAt.get(environmentId)
@@ -153,7 +163,7 @@ export class WslHostRequestedReconnects {
       record.connectOnLaunch !== false &&
       !isRuntimeEnvironmentManuallyDisconnected(environmentId) &&
       !this.port.parked.has(environmentId) &&
-      !isWslHostIdleStopped(environmentId) &&
+      (evenIdleStopped || !isWslHostIdleStopped(environmentId)) &&
       !status?.deferredUpdate &&
       !(status && UNTOUCHED_STATES.has(status.state)) &&
       !this.serviceConnects.has(environmentId) &&

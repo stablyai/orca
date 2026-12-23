@@ -71,7 +71,9 @@ export class RuntimeClient {
     remotePairingCode = process.env.ORCA_PAIRING_CODE ?? process.env.ORCA_REMOTE_PAIRING ?? null,
     environmentSelector = process.env.ORCA_ENVIRONMENT ?? null,
     private readonly cliExecutable = resolveOrchestrationCliExecutable(),
-    originalArgs?: readonly string[]
+    originalArgs?: readonly string[],
+    /** Off for listings, scripts' ambient servers and helpers: only a command that names its server asks. */
+    private readonly mayAskWslReconnect = false
   ) {
     this.userDataPath = userDataPath
     this.environmentSelector = environmentSelector
@@ -94,7 +96,8 @@ export class RuntimeClient {
             new CompatGate(
               this.userDataPath,
               this.relayed?.pairedEnvironmentId ?? this.environmentSelector,
-              this.relayed
+              this.relayed,
+              this.mayAskWslReconnect
             )
         )
         .catch((error: unknown) => {

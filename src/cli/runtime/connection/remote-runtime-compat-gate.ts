@@ -47,7 +47,8 @@ export class RemoteRuntimeCompatGate {
     private readonly userDataPath: string,
     /** For a relayed WSL host, the paired machine it is reached through. */
     private readonly environmentSelector: string | null,
-    private readonly relayed: RelayedWslRoute | null = null
+    private readonly relayed: RelayedWslRoute | null = null,
+    private readonly mayAskWslReconnect = false
   ) {}
 
   async send<TResult>(args: {
@@ -98,7 +99,7 @@ export class RemoteRuntimeCompatGate {
     connection: PairedRuntimeConnection
   ): Promise<RuntimeRpcResponse<TResult>> {
     const { userDataPath, environmentSelector } = this
-    if (!environmentSelector || args.statusProbe) {
+    if (!environmentSelector || !this.mayAskWslReconnect || args.statusProbe) {
       return await this.sendDirect<TResult>(args, connection)
     }
     return await sendReconnectingWslHost(

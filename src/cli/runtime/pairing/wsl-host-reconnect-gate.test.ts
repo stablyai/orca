@@ -18,11 +18,16 @@ import { RemoteRuntimeClientError } from '../../../shared/remote-runtime/remote-
 import type * as RequestSocket from '../../../shared/remote-runtime/requests/remote-runtime-request-socket'
 import { removeTempDirs } from '../../../shared/testing/remove-temp-dirs.test-support'
 import { RuntimeClient } from '../client'
+import type * as ProfileMetadata from '../profile/metadata'
+import { runCliMain } from '../../cli-main'
+
+const RECONNECT = 'runtimeEnvironment.reconnectWslHost'
 
 type World = {
   up: boolean
   fail: Error | null
   reply: unknown
+  protocol: number
   dials: { method: string; credential: unknown; timeoutMs: number }[]
   desktop: null | {
     capabilities: string[]
@@ -34,6 +39,7 @@ const world = vi.hoisted((): World => ({
   up: false,
   fail: null,
   reply: null,
+  protocol: 0,
   dials: [],
   desktop: null,
   asked: []
@@ -54,7 +60,10 @@ vi.mock('../../../shared/remote-runtime/requests/remote-runtime-request-socket',
         return await actual.sendRemoteRuntimeRequestOnSocket(...args)
       }
       const _meta = { runtimeId: 'wsl-runtime' }
-      const status = { runtimeProtocolVersion: RUNTIME_PROTOCOL_VERSION }
+      const status = {
+        runtimeProtocolVersion: world.protocol,
+        minCompatibleRuntimeClientVersion: world.protocol
+      }
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the check reads only the protocol version.
       validateStatus?.({ id: 's', ok: true, result: status as never, _meta })
       return world.reply ?? { id: 'r', ok: true, result: { ran: method }, _meta }
@@ -65,7 +74,8 @@ vi.mock('../../../shared/remote-runtime/requests/remote-runtime-request-socket',
 vi.mock('../../../shared/remote-runtime/host-store/runtime-environment-usage-record', () => ({
   recordRuntimeEnvironmentUsage: () => {}
 }))
-vi.mock('../profile/metadata', () => ({
+vi.mock('../profile/metadata', async (load) => ({
+  ...(await load<typeof ProfileMetadata>()),
   readMetadata: () => {
     if (!world.desktop) {
       throw new Error('Orca is not running')
@@ -78,6 +88,14 @@ vi.mock('../connection/transport', () => ({
     if (method === 'status.get') {
       return { ok: true, result: { capabilities: world.desktop!.capabilities } }
     }
+    if (method === 'worktree.ps') {
+      const hostScope = { hostIds: ['local'], omittedHostIds: ['runtime:wsl:ubuntu'] }
+      const result = { worktrees: [], totalCount: 0, truncated: false, hostScope }
+      return { ok: true, result, _meta: { runtimeId: 'desktop' } }
+    }
+    if (method !== RECONNECT) {
+      return { ok: false, error: { code: 'method_not_found', message: method } }
+    }
     world.asked.push({ method, params, timeoutMs })
     return world.desktop!.reconnect()
   }
@@ -87,7 +105,6 @@ const CONNECT_FAILED = {
   code: 'remote_runtime_unavailable',
   message: 'Could not connect to the remote Orca runtime.'
 }
-const RECONNECT = 'runtimeEnvironment.reconnectWslHost'
 let userDataPath: string
 let port: number
 
@@ -100,7 +117,7 @@ const pairing = (deviceToken: string, key = 1) =>
     pairedDeviceId: 'cli'
   })
 const cli = (selector = 'Ubuntu (WSL)', timeoutMs = 10_000) =>
-  new RuntimeClient(userDataPath, timeoutMs, null, selector)
+  new RuntimeClient(userDataPath, timeoutMs, null, selector, undefined, undefined, true)
 
 async function closedPort(): Promise<number> {
   const server = createServer()
@@ -121,7 +138,14 @@ beforeEach(async () => {
     pairingCode: pairing('before'),
     record: { kind: 'wsl', distro: 'Ubuntu', ...ports }
   })
-  Object.assign(world, { up: false, fail: null, reply: null, dials: [], asked: [] })
+  Object.assign(world, {
+    up: false,
+    fail: null,
+    reply: null,
+    protocol: RUNTIME_PROTOCOL_VERSION,
+    dials: [],
+    asked: []
+  })
   world.desktop = {
     capabilities: ['host.wsl-reconnect.v1'],
     reconnect: () => {
@@ -132,7 +156,12 @@ beforeEach(async () => {
     }
   }
 })
-afterEach(async () => await removeTempDirs([userDataPath]))
+afterEach(async () => {
+  vi.unstubAllEnvs()
+  vi.restoreAllMocks()
+  process.exitCode = undefined
+  await removeTempDirs([userDataPath])
+})
 
 it('asks the desktop to reconnect a WSL host that refused the dial, then runs the command once', async () => {
   await expect(cli().call('repo.list')).resolves.toMatchObject({ result: { ran: 'repo.list' } })
@@ -191,4 +220,29 @@ it('never asks for `orca status`, or for a server that is not a WSL host', async
   await addEnvironmentFromPairingCode(userDataPath, { name: 'box', pairingCode: pairing('box', 2) })
   await expect(cli('box').call('repo.list')).rejects.toMatchObject(CONNECT_FAILED)
   expect(world.asked).toEqual([])
+})
+
+it('asks only for a command that names its server, never for a listing across servers', async () => {
+  vi.stubEnv('ORCA_USER_DATA_PATH', userDataPath)
+  vi.spyOn(console, 'log').mockImplementation(() => {})
+  vi.spyOn(console, 'error').mockImplementation(() => {})
+  const run = async (...argv: string[]) => await runCliMain([...argv, '--json'], userDataPath)
+  await run('worktree', 'ps', '--since', '1h')
+  expect(world.dials.map(({ method }) => method)).toEqual(['worktree.ps'])
+  vi.stubEnv('ORCA_ENVIRONMENT', 'Ubuntu (WSL)')
+  await run('repo', 'list')
+  expect(world.dials.map(({ method }) => method)).toEqual(['worktree.ps', 'repo.list'])
+  expect(world.asked).toEqual([])
+  await run('repo', 'list', '--environment', 'Ubuntu (WSL)')
+  expect(world.asked).toMatchObject([{ method: RECONNECT }])
+})
+
+it('checks the version of a server the reconnect replaced', async () => {
+  world.up = true
+  const client = cli()
+  await client.call('repo.list')
+  world.up = false
+  world.protocol = RUNTIME_PROTOCOL_VERSION + 1
+  await expect(client.call('repo.list')).rejects.toMatchObject({ code: 'incompatible_runtime' })
+  expect(world.asked).toHaveLength(1)
 })

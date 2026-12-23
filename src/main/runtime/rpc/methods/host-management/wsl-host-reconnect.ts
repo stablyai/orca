@@ -5,7 +5,7 @@ import { getWslHostPhoneGate } from '../../../../wsl/host-lifecycle/wsl-host-ser
 import { defineMethod } from '../../core'
 
 export const WSL_HOST_RECONNECT_METHODS = [
-  // Held to what a paired computer's own request may do: the same gate, no-boot connect and cap.
+  // Scripts and agents run the CLI, so unlike a paired computer's request it never boots a distro.
   defineMethod({
     name: WSL_HOST_RECONNECT_METHOD,
     permission: 'workspace',
@@ -16,7 +16,7 @@ export const WSL_HOST_RECONNECT_METHODS = [
       if (!gate || isRuntimeEnvironmentManuallyDisconnected(environmentId)) {
         return { reconnected: false }
       }
-      await gate.requireRunningWithoutStart(environmentId, 'call', 'computer', true)
+      await gate.requireRunningWithoutStart(environmentId, 'no-boot', 'computer', true)
       return { reconnected: true }
     }
   })

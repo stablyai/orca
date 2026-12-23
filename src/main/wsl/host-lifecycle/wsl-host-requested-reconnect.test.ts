@@ -6,7 +6,7 @@ import type { WslHostDeploymentRecord } from '../../../shared/remote-runtime/hos
 import type { WslOrcadConnection } from '../orcad/wsl-orcad-connection-types'
 import type { WslHostConnector, WslHostReachability } from './wsl-host-connector-contract'
 import type * as ConnectionRecord from './wsl-host-connection-record'
-import { noteWslHostIdleStop } from './wsl-host-idle-stop'
+import { noteWslHostIdleStop, withWslHostIdleStop } from './wsl-host-idle-stop'
 import { phoneWakeFor, WslHostPhoneGate } from './wsl-host-phone-reach'
 import { WslHostService } from './wsl-host-service'
 import { OrcadLaunchBlockedError } from '../../managed-server/activation/orcad-launch-blocked'
@@ -73,7 +73,8 @@ async function crashedHost(extra: Partial<WslHostDeploymentRecord> = {}) {
   })
   const ready = async () => {
     wsl.reachability = 'available'
-    await created.handleConnectionChange(distro, null, { state: 'ready', census: null })
+    const status = withWslHostIdleStop(distro, null, { state: 'ready', census: null })
+    await created.handleConnectionChange(distro, null, status)
   }
   const crash = async () => {
     wsl.reachability = 'unreachable'
@@ -103,7 +104,11 @@ async function crashedHost(extra: Partial<WslHostDeploymentRecord> = {}) {
     connector,
     isEnabled: () => wsl.enabled,
     hasServerFiles: () => true,
-    reconnectRequested: (id) => created.reconnectRequested(id)
+    wakeIdleStopped: async (id) => {
+      await created.ensureForRuntimeCall(id, () => true, true)
+      return true
+    },
+    reconnectRequested: (id, evenIdleStopped) => created.reconnectRequested(id, evenIdleStopped)
   })
   const relayed = (personAsked: boolean, method = 'repo.list', background = false) =>
     gate.requireRunningWithoutStart(
@@ -363,6 +368,36 @@ it('drops an attempt that hangs once the user connects, and never connects for i
   read.resolve()
   await expect(hung).resolves.toBe(false)
   expect(connect).toHaveBeenCalledTimes(2)
+})
+
+it('reconnects a host Orca stopped idle for this computer’s CLI only while its distro runs', async () => {
+  const { connect, distro, environmentId, gate, relayed, wsl } = await crashedHost()
+  setWslHostPhoneGate(gate)
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the handler reads no context.
+  const ask = async () => WSL_HOST_RECONNECT_METHODS[0]!.handler({ environmentId }, {} as never)
+  try {
+    noteWslHostIdleStop(environmentId)
+    for (const reachability of ['stopped', 'unavailable'] as const) {
+      wsl.reachability = reachability
+      await expect(ask()).rejects.toMatchObject(UNAVAILABLE)
+    }
+    expect(connect).not.toHaveBeenCalled()
+    // The old server may still answer while it exits.
+    for (const reachability of ['unreachable', 'available'] as const) {
+      noteWslHostIdleStop(environmentId)
+      wsl.reachability = reachability
+      await expect(ask()).resolves.toEqual({ reconnected: true })
+      expect(connect.mock.calls).toEqual([[distro, NO_BOOT]])
+      connect.mockClear()
+    }
+    // A paired computer's own command still wakes the host, booting it if needed.
+    noteWslHostIdleStop(environmentId)
+    wsl.reachability = 'stopped'
+    await relayed(true)
+    expect(connect.mock.calls).toEqual([[distro]])
+  } finally {
+    setWslHostPhoneGate(null)
+  }
 })
 
 it('reconnects for this computer’s CLI within the same limits, unless the user disconnected it', async () => {
