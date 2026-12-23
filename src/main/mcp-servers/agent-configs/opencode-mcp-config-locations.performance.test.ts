@@ -1,9 +1,18 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import type fsPromises from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import { countIo, expectIoAtScale } from '../../../shared/testing/operation-count.test-support'
 import { readAgentMcpServerNames } from './agent-mcp-config-read'
+
+// Bun snapshots named imports, so forward them to the live methods instrumented by countIo.
+vi.mock('node:fs/promises', async (importOriginal) => {
+  const actual = await importOriginal<{ default: typeof fsPromises }>()
+  return new Proxy(actual, {
+    get: (exports, key) => (key === 'default' ? exports.default : Reflect.get(exports.default, key))
+  })
+})
 
 // STA-33343 (#73886) added a second filesystem pass to every OpenCode launch and list.
 it.each([
