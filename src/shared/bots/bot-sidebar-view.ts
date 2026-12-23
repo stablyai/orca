@@ -103,6 +103,26 @@ export function botSidebarEntryRecency(entry: ArrangedEntry, activityAt: number)
   return typeof createdAt === 'number' && createdAt > activityAt ? createdAt : activityAt
 }
 
+/** One place a bot's activity can come from: its home or a worker workspace. `botActivityAt` is the
+ *  newest known bot event there (a chat turn, a room post, a worker's agent), 0 when none is known;
+ *  `workspaceActivityAt` is that workspace's own stamp, which a workspace-only change can move. */
+export type BotSidebarActivitySource = {
+  botActivityAt: number
+  workspaceActivityAt: number
+}
+
+/** A row's activity for Recent and Agent Activity: a known bot event dates its place, so a later
+ *  workspace-only change there cannot move the row ahead of a bot with newer bot activity. A place
+ *  with no known bot event falls back to its workspace stamp, as rows did before bot events were read. */
+export function botSidebarActivityAt(sources: readonly BotSidebarActivitySource[]): number {
+  return Math.max(
+    0,
+    ...sources.map((source) =>
+      source.botActivityAt > 0 ? source.botActivityAt : source.workspaceActivityAt
+    )
+  )
+}
+
 /** The Bots section's rows as the options list them; entries come in saved (Manual) order, which breaks ties. */
 export function arrangeBotSidebarEntries<E extends ArrangedEntry>(
   entries: readonly E[],

@@ -18,12 +18,17 @@ import {
 } from '@/lib/workspace/ownership/window-ownership-client'
 import { useUnownedBotHomeFeedActivityFlags } from './bot-feed-home-status'
 import {
+  botActivityInputs,
+  createBotActivitySelector,
+  NO_BOT_ACTIVITY
+} from './bot-sidebar-activity'
+import {
   selectBotStoreInstallationId,
   useStampedBotWorktrees,
   workerStampsFor,
   useBotWorkerWorkspaceStatuses
 } from './use-bot-worker-statuses'
-import { useBotsStatusWorkers } from '@/lib/bot-own-work'
+import { useBotsOwnChats, useBotsStatusWorkers } from '@/lib/bot-own-work'
 import type { BotRef } from '@/lib/bot-hosts'
 import { useOrderHeldWhileEngaged } from '@/components/sidebar/worktree-list/listing/use-order-hold'
 import { getBotWorkerWorktrees } from '../../../../shared/bots/bot-homes'
@@ -41,8 +46,10 @@ import {
   type BotPreviewSignal
 } from '../../../../shared/bots/bot-collapsed-preview'
 import { botGroupStatus } from '../../../../shared/bots/bot-group-status'
+import type { BotRowLineChat } from '../../../../shared/bots/bot-row-line'
 import {
   arrangeBotSidebarEntries,
+  botSidebarActivityAt,
   withoutPoppedOutBots,
   withoutSharedBots
 } from '../../../../shared/bots/bot-sidebar-view'
@@ -64,6 +71,8 @@ export type BotHomeWorkersEntry = {
   workers: readonly Worktree[]
   /** Those workers' statuses, which its attention reads. */
   workerStatuses: WorktreeStatus[]
+  /** The bot's own side chats, whose turns date it for Recent; undefined for a group. */
+  ownChats?: readonly BotRowLineChat[]
 }
 
 /** Each home's own status and its workers' (their root workspaces), in `homes` order; a bot's
@@ -101,6 +110,7 @@ export function useBotHomeWorkers(
     [homes, workersByHome]
   )
   const statusWorkersByHome = useBotsStatusWorkers(statusInputs)
+  const ownChatsByHome = useBotsOwnChats(statusInputs)
   const homeIds = useMemo(() => homes.map(({ home }) => folderWorkspaceKey(home.id)), [homes])
   const workerIds = useMemo(
     () => statusWorkersByHome.flatMap((workers) => workers.map((worker) => worker.id)),
@@ -121,10 +131,11 @@ export function useBotHomeWorkers(
           workers: statusWorkersByHome[index]!,
           workerStatuses: statusWorkersByHome[index]!.map(
             (worker) => workerStatuses.get(worker.id) ?? 'inactive'
-          )
+          ),
+          ownChats: ownChatsByHome[index]
         }
       }),
-    [homes, statusWorkersByHome, own, feedFlags, workerStatuses]
+    [homes, statusWorkersByHome, ownChatsByHome, own, feedFlags, workerStatuses]
   )
 }
 
@@ -199,6 +210,16 @@ export function useBotSidebarArrangement(
         : NO_ROOM_STATUSES
     )
   )
+  // Recent and Agent Activity date a row by its bot events where they are known (its chats' and
+  // workers' status rows, a group's latest post), not by workspace stamps a non-bot change moved.
+  const activityInputs = useMemo(
+    () => (readsActivity ? botActivityInputs(entries, homeWorkers) : []),
+    [entries, homeWorkers, readsActivity]
+  )
+  const [selectBotActivity] = useState(createBotActivitySelector)
+  const botActivity = useAppStore(
+    useShallow((s) => (readsActivity ? selectBotActivity(s, activityInputs) : NO_BOT_ACTIVITY))
+  )
   const activityStamps = { worktreeActivityStamps, folderActivityStamps }
   const ranked = arrangeBotSidebarEntries(
     withoutPoppedOutBots(
@@ -231,20 +252,23 @@ export function useBotSidebarArrangement(
                   paused: false
                 })
               ),
-        activityAt: Math.max(
-          selectWorkspaceLastActivityAt(
-            folderActivityStamps,
-            entry.home,
-            getFolderWorkspaceHostIdentity(entry.home)
-          ),
-          entry.kind === 'group' ? (entry.group.latest?.at ?? 0) : 0,
-          ...workers.map((worker) =>
-            selectWorkspaceLastActivityAt(
+        activityAt: botSidebarActivityAt([
+          {
+            botActivityAt: botActivity.get(entry.id)?.homeAt ?? 0,
+            workspaceActivityAt: selectWorkspaceLastActivityAt(
+              folderActivityStamps,
+              entry.home,
+              getFolderWorkspaceHostIdentity(entry.home)
+            )
+          },
+          ...workers.map((worker, workerIndex) => ({
+            botActivityAt: botActivity.get(entry.id)?.workerAts[workerIndex] ?? 0,
+            workspaceActivityAt: selectWorkspaceLastActivityAt(
               selectActivityStampsFor(activityStamps, worker.id),
               worker
             )
-          )
-        )
+          }))
+        ])
       }
     }
   ).map(({ id }) => id)
