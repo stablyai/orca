@@ -165,7 +165,7 @@ describe('LarkHostService in-place status card updates against FakeLarkServer', 
       vi.waitFor(() => {
         const card = svc.stateStore
           .listPendingStatusCards(APP_SCOUT)
-          .find((entry) => entry.deliveryIds.includes(deliveryId))
+          .find((entry) => entry.deliveryIds.includes(deliveryId) && !entry.unsent)
         expect(card).toBeDefined()
         return card!
       })
