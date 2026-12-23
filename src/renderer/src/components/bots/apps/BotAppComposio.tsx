@@ -237,6 +237,7 @@ export function ComposioSearchGroup({
   query,
   view,
   actions,
+  listed,
   divided,
   empty
 }: {
@@ -244,14 +245,19 @@ export function ComposioSearchGroup({
   query: string
   view: ComposioBotView
   actions: ComposioActions
+  /** Slugs of the direct apps the search shows, offered there and not again here. */
+  listed: ReadonlySet<string>
   /** Under the direct apps' results. */
   divided: boolean
   /** Shown when nothing matches here and nothing came before. */
   empty: React.ReactNode
 }): React.JSX.Element | null {
   const t = useTranslate()
-  const curated = curatedPicks(COMPOSIO_CURATED_APPS, t).filter((app) =>
-    matchesAppQuery(query, app.name, app.line)
+  const signedIn = composioSignedIn(view)
+  // Unless signed in already: that sign-in is the bot's, with its Manage.
+  const offered = (app: ComposioPick): boolean => !listed.has(app.slug) || signedIn.has(app.slug)
+  const curated = curatedPicks(COMPOSIO_CURATED_APPS, t).filter(
+    (app) => offered(app) && matchesAppQuery(query, app.name, app.line)
   )
   if (view.status?.key === 'ok') {
     return (
@@ -261,6 +267,7 @@ export function ComposioSearchGroup({
         view={view}
         actions={actions}
         curated={curated}
+        offered={offered}
         divided={divided}
         empty={empty}
       />
@@ -279,6 +286,7 @@ function ComposioSearchWithCatalog({
   view,
   actions,
   curated,
+  offered,
   divided,
   empty
 }: {
@@ -287,6 +295,7 @@ function ComposioSearchWithCatalog({
   view: ComposioBotView
   actions: ComposioActions
   curated: ComposioPick[]
+  offered: (app: ComposioPick) => boolean
   divided: boolean
   empty: React.ReactNode
 }): React.JSX.Element | null {
@@ -294,7 +303,7 @@ function ComposioSearchWithCatalog({
   const { listing } = useComposioApps(bot, query.trim(), 0)
   const found = listing.status === 'ready' ? listing.page.apps.map(fromCatalog(t)) : []
   const seen = new Set(curated.map((app) => app.slug))
-  const apps = [...curated, ...found.filter((app) => !seen.has(app.slug))]
+  const apps = [...curated, ...found.filter((app) => offered(app) && !seen.has(app.slug))]
   if (apps.length > 0) {
     return <ComposioGroup apps={apps} view={view} actions={actions} />
   }

@@ -54,6 +54,14 @@ const CATEGORY: Record<AddConnectorOption['id'], BotAppCategory | null> = {
   webhooks: null
 }
 
+/** The same apps' slugs in Composio's catalog, as the desktop's DIRECT_APPS has them. */
+const COMPOSIO: Partial<Record<AddConnectorOption['id'], string>> = {
+  github: 'github',
+  slack: 'slack',
+  linear: 'linear',
+  google: 'gmail'
+}
+
 /** An app's own logo, its corners rounded so a full-square logo reads as a small app tile. */
 export function AppLogoMark({ slug }: { slug: string }) {
   const styles = useThemedStyles(stylesSheet)
@@ -163,7 +171,12 @@ export function MobileBotAddConnector(props: {
   const { composio } = props
   const added = (slug: string) => composio.active.includes(slug)
   // An app listed above is offered there, not again under Composio, as the desktop does.
-  const direct = new Set(mcpApps.flatMap((app) => app.composio ?? []))
+  const direct = new Set([
+    ...shown.flatMap((option) => COMPOSIO[option.id] ?? []),
+    ...mcpShown.flatMap((app) => app.composio ?? [])
+  ])
+  // Unless signed in already: that sign-in is the bot's, listed as Added.
+  const offered = (app: { slug: string }) => !direct.has(app.slug) || added(app.slug)
   // Browsing or searching with a key reads Composio's whole catalog, as the desktop's does.
   const fromCatalog = composio.catalog !== null && (browsing || needle !== '') && filter === null
   const catalog = useComposioCatalog(
@@ -173,11 +186,10 @@ export function MobileBotAddConnector(props: {
   )
   const curated = new Map(composio.curated.map((app) => [app.slug, app]))
   const apps: readonly { slug: string; name: string }[] = fromCatalog
-    ? catalog.apps
+    ? catalog.apps.filter(offered)
     : composio.curated.filter(
         (app) =>
-          // Unless signed in already: that sign-in is the bot's, listed as Added.
-          (!direct.has(app.slug) || added(app.slug)) &&
+          offered(app) &&
           (filter === null || (filter === 'mine' && added(app.slug))) &&
           (needle === '' ||
             `${app.name} ${composioCuratedAppLine(app, t)}`.toLocaleLowerCase().includes(needle))
@@ -302,7 +314,7 @@ export function MobileBotAddConnector(props: {
               })}
             </SettingsSection>
           ) : null}
-          {apps.length > 0 || fromCatalog ? (
+          {apps.length > 0 || catalog.loading || catalog.failed || catalog.more ? (
             <SettingsSection
               title={t('bots.composio.group', 'More apps with Composio')}
               first={shown.length === 0 && mcpShown.length === 0}

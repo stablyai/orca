@@ -102,6 +102,7 @@ export function BotAppsList({
           query={query}
           view={composio}
           actions={composioActions}
+          listed={new Set(hits.flatMap((row) => row.app.composio ?? []))}
           divided={found > 0}
           empty={noMatch(where)}
         />
