@@ -39,6 +39,7 @@ export async function tryRemoveRuntimeStaleWorktreeRegistration(args: {
   removalHostId: ExecutionHostId
   deleteBranch: boolean
   force: boolean
+  allowUnverifiedPtyStop?: boolean
   isArchive: boolean
   requireMissingCheckout?: boolean
   acquireWatcherRemoval: (path: string) => Promise<{ finish: (removed: boolean) => Promise<void> }>
@@ -76,7 +77,8 @@ export async function tryRemoveRuntimeStaleWorktreeRegistration(args: {
     args.removalTarget.id,
     args.registeredWorktree.path,
     args.force,
-    args.removalHostId
+    args.removalHostId,
+    args.allowUnverifiedPtyStop
   )
   const archiveSkipped = async () =>
     (await hasEffectiveArchiveScriptAsync(args.repo))
@@ -91,8 +93,7 @@ export async function tryRemoveRuntimeStaleWorktreeRegistration(args: {
         args.repo,
         args.registeredWorktree.path,
         args.localWorktreeGitOptions,
-        args.force,
-        true
+        { force: args.force, canSkip: true, discardSubmoduleWork: args.allowUnverifiedPtyStop }
       )
       await args.stopPtys(undefined, undefined, archiveSkipped)
     }
@@ -104,6 +105,7 @@ export async function tryRemoveRuntimeStaleWorktreeRegistration(args: {
       registeredWorktree: args.registeredWorktree,
       deleteBranch: args.deleteBranch,
       force: args.force,
+      discardSubmoduleWork: args.allowUnverifiedPtyStop === true,
       requireMissingCheckout: args.requireMissingCheckout === true
     })
     if (removalResult.replacementCheckoutAtPath) {
@@ -132,7 +134,12 @@ export async function tryRemoveRuntimeStaleWorktreeRegistration(args: {
     args.store,
     args.removalTarget.id,
     args.registeredWorktree.path,
-    { force: args.force, deleteBranch: args.deleteBranch, hostId: args.removalHostId }
+    {
+      discardSubmoduleWork: args.allowUnverifiedPtyStop,
+      force: args.force,
+      deleteBranch: args.deleteBranch,
+      hostId: args.removalHostId
+    }
   )
   await args.purgeRemovedWorktree()
   args.notifyWorktreesChanged()

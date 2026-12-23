@@ -45,6 +45,7 @@ import {
   useWorktreeCardRolledUpUnread,
   useWorktreeCardTitleStatus
 } from '../surface/worktree-card-title-status'
+import { WorktreeCardLineAgent } from '../surface/WorktreeCardLineAgent'
 import { WorktreeCardLineEnd, worktreeLineMark } from '../surface/WorktreeCardLineEnd'
 import { WorktreeCardTitleStatus } from '../surface/worktree-card-title-status-row'
 import { ReviewIcon } from '@/components/github/review-status-icon'
@@ -62,7 +63,6 @@ import { cn } from '@/lib/class-names'
 import { observeOffscreenAnimation } from '@/lib/window-activity/offscreen-animation-pause'
 import { handleShimmerAnimationStart } from '@/components/ui/shared-animation-clock'
 import { cardElement } from './card-template-compiler'
-import { CardLineElapsed } from './card-line-elapsed'
 
 type Card = WorktreeCardController
 const part = cardElement<Card>
@@ -104,6 +104,11 @@ function CardTitle({
       }
     />
   )
+}
+
+function CardLineAgent({ card }: { card: Card }): React.JSX.Element | null {
+  const status = useWorktreeCardTitleStatus()
+  return status ? <WorktreeCardLineAgent card={card} status={status} /> : null
 }
 
 function CardLineEnd({ card }: { card: Card }): React.JSX.Element | null {
@@ -282,6 +287,7 @@ export const CARD_IDENTITY_PARTS = {
         )}
     </>
   )),
+  LineAgent: part([], (_props, _children, card) => <CardLineAgent card={card} />),
   TitleStatus: part([], (_props, _children, card) =>
     card.compactLine ? <CardLineEnd card={card} /> : <WorktreeCardTitleStatus />
   ),
@@ -376,9 +382,6 @@ export const CARD_IDENTITY_PARTS = {
       dropAtNarrow={props.dropAtNarrow === true}
     />
   )),
-  LineElapsed: part(['startedAt'], (props) =>
-    typeof props.startedAt === 'number' ? <CardLineElapsed startedAt={props.startedAt} /> : null
-  ),
   Branch: part(['tooltip'], (props, _children, card) => sidebarLabel(card.branch, props.tooltip)),
   IdentityLabel: part(['tooltip'], (props, _children, card) =>
     card.identityDisplay ? (
