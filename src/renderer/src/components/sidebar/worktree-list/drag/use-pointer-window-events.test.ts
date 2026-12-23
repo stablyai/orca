@@ -90,7 +90,7 @@ describe('useWorktreePointerDragWindowEvents drop highlight lifetime', () => {
     window.cancelAnimationFrame = originalCancelRaf
   })
 
-  it('keeps highlight alive across listener rebinds, ends drag on buttons=0 move, and clears on unmount', () => {
+  it('keeps highlight alive across listener rebinds, ends the drag when its release is lost, and clears on unmount', () => {
     const sent: (WindowDropHighlightRequest | null)[] = []
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: tracker only reads window.api.ownership.updateDropHighlight
     window.api = {
@@ -130,8 +130,11 @@ describe('useWorktreePointerDragWindowEvents drop highlight lifetime', () => {
     expect(sent).toHaveLength(1)
     expect(result.current.worktreePointerDragRef.current).not.toBeNull()
 
-    // A move with buttons === 0 (missed pointerup) ends the drag and clears the highlight.
+    // Without a release after it, a move with no button ends the drag and clears the highlight.
+    vi.useFakeTimers()
     moveOutside(0, -120)
+    vi.runAllTimers()
+    vi.useRealTimers()
     expect(result.current.worktreePointerDragRef.current).toBeNull()
     expect(sent.at(-1)).toBeNull()
 
@@ -314,7 +317,12 @@ describe('useWorktreePointerDragWindowEvents drop highlight lifetime', () => {
       const unmount = startDrag(dropTarget)
       moveOutside(1)
       expect(hidden()).toBe(true)
-      await act(async () => void finish())
+      vi.useFakeTimers()
+      await act(async () => {
+        finish()
+        await vi.runAllTimersAsync()
+      })
+      vi.useRealTimers()
       expect(hidden()).toBe(false)
       unmount()
     })

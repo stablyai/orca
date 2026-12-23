@@ -5,7 +5,8 @@ import type {
   WorktreeStatusDropAtIndexArgs
 } from './drop-commit-context'
 import { commitWorktreePointerDrop } from './pointer-commit'
-import { hasPointerBeenReleased } from './header-drag-pointer-release'
+import { waitForDragRelease } from './drag-release-wait'
+import { endWindowDrag } from '@/lib/workspace/ownership/window-drag-log'
 import { workspaceDropHighlightSource } from './sidebar-window-drop'
 import type { WorktreePointerDrag } from './row-state'
 import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
@@ -36,19 +37,33 @@ export function useWorktreePointerDragWindowEvents(args: {
   const {
     worktreePointerDragRef,
     dropHighlight,
+    cancelWorktreePointerAutoscroll,
     clearWorktreeDrag,
     followWindowEdge,
     settleWindowDrop
   } = args.runtime
 
+  // Its own effect, so a new `ctx` in between can't drop the wait.
+  useEffect(() => {
+    const release = waitForDragRelease({
+      getSession: () => worktreePointerDragRef.current,
+      onWait: () => {
+        cancelWorktreePointerAutoscroll()
+        const drag = worktreePointerDragRef.current
+        if (drag && drag.frameId !== null) {
+          window.cancelAnimationFrame(drag.frameId)
+          drag.frameId = null
+        }
+      },
+      onLost: clearWorktreeDrag
+    })
+    return release.stop
+  }, [cancelWorktreePointerAutoscroll, clearWorktreeDrag, worktreePointerDragRef])
+
   useEffect(() => {
     const handlePointerMove = (event: PointerEvent): void => {
       const drag = worktreePointerDragRef.current
       if (!drag || !matchesDragPointerMove(drag, event)) {
-        return
-      }
-      if (hasPointerBeenReleased(event)) {
-        clearWorktreeDrag()
         return
       }
       drag.currentX = event.clientX
@@ -100,6 +115,7 @@ export function useWorktreePointerDragWindowEvents(args: {
       if (!drag || !matchesDragPointerEnd(drag, event)) {
         return
       }
+      endWindowDrag('pointercancel')
       clearWorktreeDrag()
     }
 
@@ -109,10 +125,12 @@ export function useWorktreePointerDragWindowEvents(args: {
       }
       event.preventDefault()
       event.stopPropagation()
+      endWindowDrag('escape')
       clearWorktreeDrag()
     }
 
     const handleBlur = (): void => {
+      endWindowDrag('blur')
       if (worktreePointerDragRef.current) {
         clearWorktreeDrag()
       } else {

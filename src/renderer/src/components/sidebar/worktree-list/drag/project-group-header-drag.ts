@@ -21,8 +21,8 @@ import {
 } from './project-group-header-drag-start'
 import { getWorktreeSidebarDragAutoscroll } from './worktree-sidebar-drag-autoscroll'
 import { keepListRect } from './worktree-sidebar-pointer-drag-dom'
-import { hasPointerBeenReleased } from './header-drag-pointer-release'
-import { attachDragPointerWindowListeners, watchLostDragCapture } from './drag-pointer-match'
+import { attachDragPointerWindowListeners } from './drag-pointer-listeners'
+import { watchLostDragCapture } from './drag-pointer-match'
 import { swallowNextClickOnDragHandle } from './header-drag-click-swallow'
 import { shiftHeaderDrop } from './project-group-header-drag-preview'
 import { headerScrollPoint, useHeaderDropHighlight } from './header-drop-highlight'
@@ -231,10 +231,6 @@ export function useProjectGroupHeaderDrag({
     const detachListeners = attachDragPointerWindowListeners({
       getSession: () => dragSessionRef.current,
       onMove: (session, event) => {
-        if (hasPointerBeenReleased(event)) {
-          endDrag(false)
-          return
-        }
         session.latestPoint = event
         if (!session.promoted) {
           const dx = event.clientX - session.startX
@@ -266,7 +262,8 @@ export function useProjectGroupHeaderDrag({
         const moved = commit && session?.promoted && windowDropRef.current?.(event, session.groupId)
         endDrag(commit && !moved, typeof moved === 'object' ? moved : undefined)
       },
-      onCancel: () => endDrag(false)
+      onCancel: () => endDrag(false),
+      onWait: cancelAutoscroll
     })
     const stopWatchingCapture = watchLostDragCapture(
       () => dragSessionRef.current,
