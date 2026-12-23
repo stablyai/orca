@@ -10568,6 +10568,7 @@
           "a5c16712c1": "Plusieurs remotes détectés. Tapez un nom de remote (par ex.",
           "9a14ec7400": "Choisissez une branche de base ci-dessous",
           "086ce7f369": "Suit la branche principale ({{value0}})",
+          "followingReviewBase": "Suit la PR ou MR de cette branche",
           "2f3cda96f5": "Épinglé pour ce dépôt",
           "ee110e1830": "Aucun ref de base par défaut"
         },

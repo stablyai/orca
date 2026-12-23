@@ -10789,6 +10789,7 @@
           "a5c16712c1": "Birden fazla remote algılandı. Bir remote adı yazın (örn.",
           "9a14ec7400": "Aşağıdan bir temel branch seçin",
           "086ce7f369": "Birincil branch izleniyor ({{value0}})",
+          "followingReviewBase": "Bu branch'in PR veya MR'ı izleniyor",
           "2f3cda96f5": "Bu repo için sabitlendi",
           "ee110e1830": "Varsayılan taban ref yok"
         },

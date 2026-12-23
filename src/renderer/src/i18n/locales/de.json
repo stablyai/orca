@@ -10783,6 +10783,7 @@
           "a5c16712c1": "Mehrere Remotes erkannt. Einen Remote-Namen (z. B.",
           "9a14ec7400": "Unten einen Basis-Branch auswählen",
           "086ce7f369": "Folgt dem primären Branch ({{value0}})",
+          "followingReviewBase": "Folgt dem PR oder MR dieses Branches",
           "2f3cda96f5": "Für dieses Repo angeheftet",
           "ee110e1830": "Keine Standard-Basisreferenz"
         },

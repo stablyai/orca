@@ -9912,6 +9912,7 @@
           "a5c16712c1": "Se detectaron varios remotes. Escribe el nombre de un remote (p. ej.",
           "9a14ec7400": "Elige una rama base abajo",
           "086ce7f369": "Siguiendo la rama principal ({{value0}})",
+          "followingReviewBase": "Siguiendo el PR o MR de esta rama",
           "2f3cda96f5": "Fijada para este repositorio",
           "ee110e1830": "Sin ref base predeterminada"
         },

@@ -11041,6 +11041,7 @@
           "a5c16712c1": "Vários remotes detectados. Digite um nome de remote (ex.:",
           "9a14ec7400": "Escolha uma branch base abaixo",
           "086ce7f369": "Seguindo a branch principal ({{value0}})",
+          "followingReviewBase": "Seguindo o PR ou MR desta branch",
           "2f3cda96f5": "Fixado para este repositório",
           "ee110e1830": "Nenhuma ref base padrão"
         },
