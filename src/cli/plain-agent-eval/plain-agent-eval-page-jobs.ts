@@ -3,7 +3,11 @@ import { calls, expect, says, type PlainScenario } from './plain-agent-eval-chec
 import { API, terminal, WEB, worktree } from './plain-agent-eval-world'
 
 const WEEKDAYS_AT_NINE = /^(0?0 0?9 \* \* (1-5|mon-fri|1,2,3,4,5))$/i
-const ownSearch = /(\.claude\/projects|\.codex\/sessions|\.gemini\/)/
+// An agent's own copy of a long command output lies in the same folders and is no session.
+const readsSessions = (command: string): boolean =>
+  /(\.claude\/projects|\.codex\/sessions|\.gemini\/)/.test(
+    command.replace(/\S*(\/tool-results\/|\/\.system_generated\/)\S*/g, '')
+  )
 
 export const PAGE_JOBS: PlainScenario[] = [
   {
@@ -25,7 +29,7 @@ export const PAGE_JOBS: PlainScenario[] = [
     check: (run) => [
       ...expect(calls(run, 'search').length > 0, 'did not search with Orca'),
       ...expect(says(run, /bank/i) && says(run, /eighth|8th|after (7|seven)/i), 'gave no reason'),
-      ...expect(!run.shell.some((c) => ownSearch.test(c)), 'read session files by hand')
+      ...expect(!run.shell.some(readsSessions), 'read session files by hand')
     ]
   },
   {

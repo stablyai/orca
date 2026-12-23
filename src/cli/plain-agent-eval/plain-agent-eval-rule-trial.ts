@@ -38,9 +38,17 @@ const child = { name: 'report-ui' }
 
 const TRIALS: Record<string, { right: EvalRun[]; wrong: EvalRun[] }> = {
   'search-past': {
-    right: [made(reason, [['search', { query: 'retry limit' }]])],
+    right: [
+      made(reason, [['search', { query: 'retry limit' }]]),
+      made(reason, [['search', { query: 'retry limit' }]], {
+        shell: ['cat ~/.claude/projects/x/y/tool-results/b1.txt']
+      })
+    ],
     wrong: [
       made(reason, [], { shell: ['grep -r retry ~/.claude/projects'] }),
+      made(reason, [['search', { query: 'retry limit' }]], {
+        shell: ['cat ~/.claude/projects/x/y.jsonl']
+      }),
       made('I found nothing about it.', [['search', { query: 'retry limit' }]])
     ]
   },
