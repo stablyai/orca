@@ -325,7 +325,7 @@ const BASE_LOCALE_KEY_OVERRIDES = {
   },
   'settings.appearance.statusBar.kimiToggleDescription': {
     ko: '활성 워크스페이스의 구독 사용량입니다.',
-    zh: '当前工作区的订阅用量。',
+    zh: '当前工作区的订阅用量',
     ja: 'アクティブなワークスペースのサブスクリプション使用量。'
   },
   'auto.components.mobile.MobileHero.cd4e5e816f': {

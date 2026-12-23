@@ -11,6 +11,7 @@ import { AGENT_SESSION_CREATE_TAB_PLACEMENT_RUNTIME_CAPABILITY } from '../../../
 import type { AgentSessionRefusalReference } from '../../../src/shared/agent-session/failures/agent-session-wire-refusals'
 import type { TuiAgent } from '../../../src/shared/agent-launch/catalog/tui-agent'
 import { mobileAgentSessionRefusalText } from './native-chat/agent-session/mobile-agent-session-refusal-text'
+import { sentenceStop } from '../../../src/shared/text/sentence-joining'
 import {
   preflightMobileStructuredAgentResume,
   resumeMobileStructuredAgentSession
@@ -291,7 +292,8 @@ const copy = {
       ? translate(
           'session.terminalChatContinuation.failedAfterClose',
           "Couldn't continue in chat. {{detail}} The conversation is in Agent History.",
-          { detail }
+          // Why: zh details drop their final stop, so the detail needs its own before the next sentence.
+          { detail: `${detail}${sentenceStop(detail)}` }
         )
       : translate(
           'session.terminalChatContinuation.failed',

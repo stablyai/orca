@@ -15,7 +15,7 @@ export const MACOS_TCC_KEY_OVERRIDES = {
     es: 'macOS atribuye a Orca el acceso de agentes y terminales. Concede acceso y reinicia Orca para reducir los avisos al leer datos de otras apps.',
     ja: 'Agent やターミナルによるアクセスは、macOS では Orca の操作として扱われます。権限を許可して Orca を再起動すると、他のアプリのデータを読む際の確認を減らせます。',
     ko: 'macOS는 에이전트와 터미널의 접근을 Orca의 접근으로 처리합니다. 다른 앱의 데이터를 읽을 때 확인 요청을 줄이려면 접근 권한을 부여하고 Orca를 다시 시작하세요.',
-    zh: 'macOS 将智能体和终端的访问归于 Orca。授予访问权限并重启 Orca，可减少读取其他应用数据时的提示。'
+    zh: 'macOS 将智能体和终端的访问归于 Orca。授予访问权限并重启 Orca，可减少读取其他应用数据时的提示'
   },
   'auto.components.settings.DeveloperPermissionsPane.c566bca278': {
     ko: '전체 디스크 접근 권한',
