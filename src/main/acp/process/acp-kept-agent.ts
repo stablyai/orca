@@ -1,4 +1,5 @@
 import { acpBeforeResumeReplacementReason } from '../launch/acp-conversation-backend-contract'
+import { assertAcpFullAccessAllowed } from '../launch/acp-launch-invocation'
 import type { AcpLaunchSpec } from '../launch/acp-launch-contract'
 import { takeAcpKeptVersionSkip } from '../launch/acp-launch-version'
 import { acpKeptToolsDiffer, acpLaunchNote } from './acp-kept-launch-permission'
@@ -152,6 +153,7 @@ export async function launchRelayedAcpAgent(
   }
   try {
     input.assertRestart?.()
+    assertAcpFullAccessAllowed(launch)
   } catch (error) {
     return refuse(error)
   }

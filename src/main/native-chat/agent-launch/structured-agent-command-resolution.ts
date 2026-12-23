@@ -15,6 +15,7 @@ import {
 } from '../../../shared/shell/command-resolution/node-cli-command-async-resolution'
 import { isCodexAppFallback } from '../../../shared/shell/command-resolution/codex-app-launcher'
 import {
+  allowedAgentCommandPlan,
   hasExplicitTuiLaunchCommand,
   structuredAgentCommandPlan
 } from '../../../shared/agent-launch/startup/tui-agent-launch-command-override'
@@ -76,10 +77,7 @@ function resolveOverride(
   settings: CommandSettings | null | undefined,
   options: CommandOptions
 ) {
-  const plan = structuredAgentCommandPlan(
-    settings?.agentCmdOverrides?.[agent] ?? '',
-    options.platform ?? process.platform
-  )
+  const plan = allowedAgentCommandPlan(agent, settings, options.platform)
   const overlay = settings?.agentDefaultEnv?.[agent]
   const command = plan
     ? resolveExecutableCommand(plan.program, {
@@ -108,10 +106,7 @@ async function resolveOverrideAsync(
   settings: CommandSettings | null | undefined,
   options: CommandOptions
 ) {
-  const plan = structuredAgentCommandPlan(
-    settings?.agentCmdOverrides?.[agent] ?? '',
-    options.platform ?? process.platform
-  )
+  const plan = allowedAgentCommandPlan(agent, settings, options.platform)
   if (!plan) {
     return null
   }

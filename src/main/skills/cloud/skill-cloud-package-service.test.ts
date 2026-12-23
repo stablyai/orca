@@ -3,6 +3,11 @@ import { setMainHttpClient } from '../../network/http-client'
 import { SkillCloudService } from './skill-cloud-package-service'
 
 const sharing = { enabled: true }
+const team = vi.hoisted(() => ({ blocked: false }))
+
+vi.mock('../../orca-profiles/cloud-auth/active-team-capabilities', () => ({
+  isTeamFeatureBlocked: () => team.blocked
+}))
 
 vi.mock('../../orca-profiles/profile-index-store', () => ({
   ensureActiveOrcaProfile: () => ({ profile: { id: 'p', cloud: { userId: 'u' } } })
@@ -27,6 +32,24 @@ describe('SkillCloudService public writes', () => {
   afterEach(() => {
     setMainHttpClient(null)
     sharing.enabled = true
+    team.blocked = false
+  })
+
+  it('stops a write a team blocks while the network is still getting ready', async () => {
+    const sent = vi.fn()
+    setMainHttpClient({
+      fetch: async (_url, init) => {
+        team.blocked = true
+        init?.beforeSend?.()
+        sent()
+        return Response.json({ share: {} })
+      },
+      proxySession: () => null
+    })
+    await expect(new SkillCloudService('/unused').createShare('pkg', {})).rejects.toThrow(
+      'Skill sharing is turned off by your team.'
+    )
+    expect(sent).not.toHaveBeenCalled()
   })
 
   it('rechecks sharing after the sign-in refresh, before any request', async () => {

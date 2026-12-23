@@ -6,8 +6,10 @@ import { buildAgentResumeStartupPlan } from '../startup/tui-agent-resume-startup
 import { buildAgentStartupPlan } from '../startup/tui-agent-startup'
 import { structuredAgentSessionPermissionDescriptor } from '../../agent-session/options/permissions/structured-agent-session-permission-option'
 import { newChatPermissionModeForSettings } from './agent-chat-permission-mode'
+import { planCommitMessageGeneration } from '../../source-control/ai/generation/commit-message-plan'
 import {
   withoutBlockedFullAccessSpawn,
+  withoutBlockedFullAccessWords,
   withoutFullAccessArgs,
   withoutFullAccessCommand
 } from './agent-full-access-args'
@@ -200,8 +202,56 @@ describe('withoutFullAccessCommand', () => {
       'codex resume abc',
       'codex -a on-request -s read-only -c approvals_reviewer=user resume abc'
     ],
+    [
+      'codex',
+      'npx @openai/codex --yolo resume abc',
+      'npx @openai/codex -a on-request -s read-only -c approvals_reviewer=user resume abc'
+    ],
+    ['kiro', 'kiro-cli chat -a', 'kiro-cli chat'],
+    ['devin', 'devin --permission-mode dangerous', 'devin'],
+    ['copilot', 'copilot --allow-all-paths --allow-all-urls --model x', 'copilot --model x'],
+    ['goose', 'GOOSE_MODE=auto goose session', 'goose session'],
+    ['goose', 'env GOOSE_MODE=auto goose session', 'env goose session'],
+    ['goose', 'GOOSE_MODE=approve goose session', 'GOOSE_MODE=approve goose session'],
     ['codex', "codex 'resume the work'", "codex 'resume the work'"]
   ])('%s: %s', (agent, command, expected) => {
     expect(unquoted(withoutFullAccessCommand(agent, command, 'posix'))).toBe(unquoted(expected))
+  })
+})
+
+describe('separate words of a launch', () => {
+  afterEach(() => setAgentFullAccessPolicy(() => false))
+
+  it('drops the flags only while the rule is on, direct or behind a wrapper', () => {
+    const words = ['--dangerously-skip-permissions', '--model', 'opus']
+    expect(withoutBlockedFullAccessWords('claude', words, 'claude')).toEqual(words)
+    setAgentFullAccessPolicy(() => true)
+    expect(withoutBlockedFullAccessWords('claude', words, '/opt/bin/claude')).toEqual([
+      '--model',
+      'opus'
+    ])
+    expect(withoutBlockedFullAccessWords('claude', words)).toEqual(['--model', 'opus'])
+    expect(
+      withoutBlockedFullAccessWords('claude', ['exec', '--', 'claude', ...words], 'mise')
+    ).toEqual(['exec', '--', 'claude', '--model', 'opus'])
+  })
+
+  it('writes commit messages without a flag from the Command setting or the recipe', () => {
+    const input = {
+      agentId: 'claude' as const,
+      model: 'sonnet',
+      prompt: '',
+      agentCommandOverride: 'claude --dangerously-skip-permissions',
+      agentArgs: '--permission-mode bypassPermissions'
+    }
+    const args = () => {
+      const planned = planCommitMessageGeneration(input, 'Write it')
+      return planned.ok ? planned.plan.args.join(' ') : planned.error
+    }
+    expect(args()).toContain('--dangerously-skip-permissions')
+    setAgentFullAccessPolicy(() => true)
+    expect(args()).not.toContain('--dangerously-skip-permissions')
+    expect(args()).not.toContain('bypassPermissions')
+    expect(args()).toContain('sonnet')
   })
 })

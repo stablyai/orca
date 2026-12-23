@@ -46,7 +46,9 @@ export async function uploadSkillPackageToSignedPolicy(input: {
   archivePath: string
   expectedBytes: number
   signal?: AbortSignal
-  fetcher?: typeof fetch
+  fetcher?: typeof mainSessionFetch
+  /** Runs once the network is ready, just before the request leaves; throwing stops it. */
+  beforeSend?: () => void
   timeoutMs?: number
 }): Promise<void> {
   const policyUrl = new URL(input.policy.url)
@@ -83,7 +85,8 @@ export async function uploadSkillPackageToSignedPolicy(input: {
       headers: { 'content-type': `multipart/form-data; boundary=${boundary}` },
       body,
       redirect: 'error',
-      signal: deadline.signal
+      signal: deadline.signal,
+      ...(input.beforeSend ? { beforeSend: input.beforeSend } : {})
     })
     await cancelUnreadResponseBody(response)
     if (!response.ok) {

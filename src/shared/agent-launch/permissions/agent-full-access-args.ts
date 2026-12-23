@@ -37,7 +37,9 @@ const EXTRA_FORMS: Partial<Record<TuiAgent, readonly FullAccessForm[]>> = {
   'qwen-code': [['--yolo'], ['-y']],
   antigravity: [['-dangerously-skip-permissions']],
   cursor: [['--force'], ['-f']],
-  copilot: [['--allow-all'], ['--allow-all-tools']],
+  copilot: [['--allow-all'], ['--allow-all-tools'], ['--allow-all-paths'], ['--allow-all-urls']],
+  devin: [['--permission-mode', 'dangerous']],
+  kiro: [['-a']],
   crush: [['-y']]
 }
 
@@ -105,7 +107,9 @@ export function withoutFullAccessArgs(
   shell: AgentStartupShell
 ): string {
   const parsed = tokenizeStartupCommand(text, shell)
-  return parsed.ok ? cutFullAccess(agent, text, parsed, 0, true) : text
+  return parsed.ok
+    ? cutText(text, parsed.spans, fullAccessRanges(agent, parsed.tokens, 0, true))
+    : text
 }
 
 /** The same for a whole command. A wrapper's own `--` (`mise exec -- claude`) ends nothing, and
@@ -120,23 +124,25 @@ export function withoutFullAccessCommand(
     return command
   }
   const executable = agentExecutableIndex(agent, parsed.tokens, shell)
-  const allowed = cutFullAccess(agent, command, parsed, executable + 1, executable !== -1)
+  const words = fullAccessRanges(agent, parsed.tokens, executable + 1, executable !== -1)
+  const variables = fullAccessAssignments(agent, parsed.tokens, executable)
+  const allowed = cutText(command, parsed.spans, [...variables, ...words])
   return agent === 'codex' ? withCodexResumePermission(allowed, shell) : allowed
 }
 
-function cutFullAccess(
+/** Which tokens a cut removes: from the first, up to but not including the second. */
+type TokenRange = readonly [start: number, end: number]
+
+function fullAccessRanges(
   agent: TuiAgent,
-  text: string,
-  parsed: { tokens: string[]; spans: { start: number; end: number }[] },
+  all: readonly string[],
   first: number,
   endsAtTerminator: boolean
-): string {
+): TokenRange[] {
   const forms = fullAccessForms(agent)
-  const tokens = parsed.tokens.slice(first)
-  const spans = parsed.spans.slice(first)
+  const tokens = all.slice(first)
   const { roles } = analyzeAgentChoiceWords(agent, tokens)
-  let kept = ''
-  let from = 0
+  const ranges: TokenRange[] = []
   for (let index = 0; index < tokens.length; index += 1) {
     if (endsAtTerminator && tokens[index] === '--') {
       break
@@ -145,12 +151,58 @@ function cutFullAccess(
       ? 0
       : fullAccessLength(agent, forms, tokens, index)
     if (length) {
-      kept += text.slice(from, spans[index]!.start).trimEnd()
-      from = spans[index + length - 1]!.end
+      ranges.push([first + index, first + index + length])
       index += length - 1
     }
   }
+  return ranges
+}
+
+/** `GOOSE_MODE=auto goose`: the variable that grants full access, set on the command itself. */
+function fullAccessAssignments(
+  agent: TuiAgent,
+  tokens: readonly string[],
+  executable: number
+): TokenRange[] {
+  const grants = Object.entries(YOLO_TUI_AGENT_ENV[agent] ?? {}).map(
+    ([name, value]) => `${name}=${value}`
+  )
+  const before = executable === -1 ? tokens : tokens.slice(0, executable)
+  return before.flatMap((token, index) => (grants.includes(token) ? [[index, index + 1]] : []))
+}
+
+function cutText(
+  text: string,
+  spans: readonly { start: number; end: number }[],
+  ranges: readonly TokenRange[]
+): string {
+  let kept = ''
+  let from = 0
+  for (const [start, end] of ranges) {
+    kept += text.slice(from, spans[start]!.start).trimEnd()
+    from = spans[end - 1]!.end
+  }
   return from === 0 ? text : (kept + text.slice(from)).trim()
+}
+
+/** For a launch Orca runs from separate words: the agent's arguments, or, given `program`, the ones
+ *  after the program its Command setting names. */
+export function withoutBlockedFullAccessWords(
+  agent: TuiAgent,
+  words: string[],
+  program?: string
+): string[] {
+  if (!isAgentFullAccessBlocked()) {
+    return words
+  }
+  const names = getTuiAgentDetectCommands(TUI_AGENT_CONFIG[agent])
+  const direct = program === undefined || isAgentExecutableToken(program, names)
+  const executable = direct ? -1 : words.findIndex((word) => isAgentExecutableToken(word, names))
+  const ranges = [
+    ...(direct ? [] : fullAccessAssignments(agent, words, executable)),
+    ...fullAccessRanges(agent, words, executable + 1, direct || executable !== -1)
+  ]
+  return words.filter((_, index) => !ranges.some(([start, end]) => index >= start && index < end))
 }
 
 const CODEX_NAMES_SANDBOX =
@@ -166,20 +218,18 @@ function withCodexResumePermission(command: string, shell: AgentStartupShell): s
   }
   const executable = agentExecutableIndex('codex', parsed.tokens, shell)
   const args = parsed.tokens.slice(executable + 1)
-  if (
-    executable === -1 ||
-    !(args.includes('resume') || args.includes('fork')) ||
-    args.some((arg) => CODEX_NAMES_SANDBOX.test(arg))
-  ) {
+  const subcommand = args.findIndex((arg) => arg === 'resume' || arg === 'fork')
+  if (subcommand === -1 || args.some((arg) => CODEX_NAMES_SANDBOX.test(arg))) {
     return command
   }
   // Codex refuses a repeated `-a`, so a launch that names only that gets just the sandbox.
   const added = args.some((arg) => CODEX_NAMES_APPROVAL.test(arg))
     ? ['-s', 'read-only']
     : agentPermissionArgs('codex', 'ask').split(' ')
-  const at = parsed.spans[executable]!.end
   const quoted = added.map((arg) => quoteStartupArg(arg, shell)).join(' ')
-  return `${command.slice(0, at)} ${quoted}${command.slice(at)}`
+  // Behind a wrapper Orca can't see through (`npx @openai/codex`), only the subcommand is a safe mark.
+  const at = executable === -1 ? parsed.spans[subcommand]!.start : parsed.spans[executable]!.end + 1
+  return `${command.slice(0, at)}${quoted} ${command.slice(at)}`
 }
 
 export function withoutFullAccessEnv<T extends Readonly<Record<string, string>>>(
