@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Bell, BellOff, Folder, SquareArrowOutUpRight } from 'lucide-react'
+import { Bell, BellOff, Folder, SquareArrowOutUpRight, X } from 'lucide-react'
 import {
   DropdownMenuContent,
   DropdownMenuItem,
@@ -21,11 +21,9 @@ export function AgentRowAwareMenuContent({
   worktreeId,
   openedFromKeyboard,
   onClose,
-  onCloseAutoFocus,
   children,
   ...props
-}: Omit<React.ComponentProps<typeof DropdownMenuContent>, 'onCloseAutoFocus'> & {
-  onCloseAutoFocus: (event: Event) => 'parent-picker' | void
+}: React.ComponentProps<typeof DropdownMenuContent> & {
   agentRow: AgentRowMenuTarget | null
   worktreeId: string
   openedFromKeyboard: boolean
@@ -36,23 +34,14 @@ export function AgentRowAwareMenuContent({
     <DropdownMenuContent
       {...props}
       onOpenAutoFocus={(event) => {
-        // Radix can miss the key press that mounted this lazy popup.
+        // Radix misses the key press that mounted this lazy popup; Enter must still act on the first item.
         if (openedFromKeyboard && event.currentTarget instanceof HTMLElement) {
-          const firstItem = event.currentTarget.querySelector<HTMLElement>(
-            '[role="menuitem"]:not([data-disabled])'
-          )
-          if (firstItem) {
-            event.preventDefault()
-            firstItem.focus()
-          }
+          event.preventDefault()
+          event.currentTarget.querySelector<HTMLElement>('[role="menuitem"]')?.focus()
         }
       }}
       onCloseAutoFocus={(event) => {
-        const canceled = event.defaultPrevented
-        const handoff = onCloseAutoFocus(event)
-        if (canceled || handoff === 'parent-picker') {
-          return
-        }
+        props.onCloseAutoFocus?.(event)
         const active = document.activeElement
         const row = agentRow?.element
         if (openedFromKeyboard && row?.isConnected && (!active || active.contains(row))) {
@@ -152,6 +141,12 @@ function AgentRowMenuItems({
             }
           }}
         />
+      ) : null}
+      {target.dismiss ? (
+        <DropdownMenuItem onSelect={target.dismiss}>
+          <X className="size-3.5" />
+          {t('auto.components.dashboard.DashboardAgentRow.b06e13fcf7', 'Dismiss agent')}
+        </DropdownMenuItem>
       ) : null}
     </>
   )

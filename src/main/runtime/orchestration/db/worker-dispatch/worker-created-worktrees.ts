@@ -45,6 +45,8 @@ export type WorkerTerminalHoldRow = Pick<
   | 'ownership_state'
   | 'release_state'
   | 'retained_reason'
+  | 'process_incarnation'
+  | 'release_completed_at'
 >
 
 export const WORKER_DISPATCH_WORKTREE_EXPR = `COALESCE(worktree_id, CASE WHEN json_valid(start_options)
@@ -53,7 +55,7 @@ export const WORKER_DISPATCH_WORKTREE_EXPR = `COALESCE(worktree_id, CASE WHEN js
 /** worker_terminal_resources columns (aliased `t`) that decide whether a terminal holds cleanup. */
 export const WORKER_TERMINAL_HOLD_COLUMNS_SQL = `t.id, t.origin_dispatch_id, t.owner_dispatch_id,
   t.prior_owner_dispatch_ids, t.created_at, t.host_scope, t.worktree_id, t.ownership_state,
-  t.release_state, t.retained_reason`
+  t.release_state, t.retained_reason, t.process_incarnation, t.release_completed_at`
 
 export const WORKER_DISPATCH_WORKTREE_INDEX_SQL = `
   CREATE INDEX IF NOT EXISTS idx_worker_dispatches_worktree

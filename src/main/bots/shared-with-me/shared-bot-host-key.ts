@@ -94,18 +94,16 @@ export function keptSharedHostRegistry(
       if (!on()) {
         return null
       }
-      const entry = store.list().find((kept) => kept.environmentId === environmentId)
+      const entry = listed().find((kept) => kept.environmentId === environmentId)
       return entry ? sharedHostOfEntry(store, entry) : sharedHostViewOf(store, environmentId)
     },
     // Those whose host has made its offer, as `host` answers them; none while off.
     environmentIds: () =>
       on() ? listed().flatMap((entry) => (entry.offer ? [entry.environmentId] : [])) : [],
-    // Off, the kept ones still count as kept, so their saved state survives, and every other
+    // Off or hidden, the kept ones still count as kept, so their saved state survives, and every other
     // removed host is cleaned up as for anyone with no shares at all.
     keptEnvironmentIds: () =>
-      store.readEveryShare()
-        ? (on() ? listed() : store.list()).map((entry) => entry.environmentId)
-        : null,
+      store.readEveryShare() ? store.list().map((entry) => entry.environmentId) : null,
     ready
   }
 }

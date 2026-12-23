@@ -20,6 +20,7 @@ import { redactRuntimeEnvironment } from '../../shared/remote-runtime/host-catal
 import type { RuntimeStatus } from '../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import {
   addEnvironmentFromPairingCode,
+  addOrUpdateEnvironmentFromPairingCode,
   removeEnvironment,
   resolveEnvironment,
   type EnvironmentAddResult,
@@ -61,7 +62,18 @@ export const ENVIRONMENT_HANDLERS: Record<string, CommandHandler> = {
     const pairingCode = getRequiredStringFlag(flags, 'pairing-code', usage)
     const probe = await probeCliPairingCode(pairingCode)
     const userDataPath = getDefaultUserDataPath()
-    const saved = await addEnvironmentFromPairingCode(userDataPath, { name, pairingCode })
+    // Only a host that just accepted this code may replace a saved pairing (#52599).
+    const { environment: saved, updatedExisting } = probe
+      ? await addOrUpdateEnvironmentFromPairingCode(userDataPath, {
+          name,
+          pairingCode,
+          runtimeId: probe.runtimeId,
+          hostPlatform: probe.hostPlatform
+        })
+      : {
+          environment: await addEnvironmentFromPairingCode(userDataPath, { name, pairingCode }),
+          updatedExisting: false
+        }
     // Exchange only once saved: a refused save (taken name) must leave the single-use link unused.
     const environment = redactRuntimeEnvironment(
       probe
@@ -74,10 +86,12 @@ export const ENVIRONMENT_HANDLERS: Record<string, CommandHandler> = {
         : saved
     )
     printResult(
-      localSuccess({ environment }),
+      localSuccess({ environment, ...(updatedExisting ? { updatedExisting: true as const } : {}) }),
       json,
       (result: EnvironmentAddResult) =>
-        `Saved environment ${result.environment.name} (${result.environment.id}).`
+        result.updatedExisting
+          ? `This server is already paired as "${result.environment.name}"; updated its connection.`
+          : `Saved environment ${result.environment.name} (${result.environment.id}).`
     )
   },
   'host list': async ({ client, flags, json }) => {
@@ -98,16 +112,17 @@ export const ENVIRONMENT_HANDLERS: Record<string, CommandHandler> = {
     // Read the local pairing store without dialing every server, so listing works offline.
     const localStatus = await readLocalHostDescriptor(client)
     const paired = await listEnvironments(getDefaultUserDataPath())
+    const relayed =
+      flags.get('include-wsl') === true
+        ? await listRelayedWslHostsForCli(paired)
+        : { hosts: [], unknown: [], platforms: new Map<string, NodeJS.Platform>() }
     const environments = paired.map((environment) => ({
       kind: 'environment' as const,
       name: environment.name,
       id: environment.id,
+      platform: relayed.platforms.get(environment.id) ?? environment.hostPlatform,
       selector: `--environment ${quoteCliCommandArgument(environment.name)}`
     }))
-    const relayed =
-      flags.get('include-wsl') === true
-        ? await listRelayedWslHostsForCli(paired)
-        : { hosts: [], unknown: [] }
     const hosts = [
       {
         kind: 'local' as const,
@@ -194,7 +209,7 @@ async function listRelayedWslHostsForCli(
   paired: readonly { id: string; name: string; source?: string; orcadDeployment?: unknown }[]
 ) {
   if (paired.length === 0) {
-    return { hosts: [], unknown: [] }
+    return { hosts: [], unknown: [], platforms: new Map<string, NodeJS.Platform>() }
   }
   const [
     { listRelayedWslHostEntries, couldRelayWslHosts },

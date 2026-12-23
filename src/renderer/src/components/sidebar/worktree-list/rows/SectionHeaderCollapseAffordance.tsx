@@ -22,7 +22,7 @@ export function SectionHeaderCollapseAffordance({
         // section keeps it visible so users can still tell content is folded away.
         highlightOnRowHover &&
           !collapsed &&
-          'can-hover:opacity-0 can-hover:group-hover:opacity-100 can-hover:group-focus-within:opacity-100'
+          'can-hover:opacity-0 can-hover:group-hover:opacity-100 can-hover:group-focus-visible:opacity-100'
       )}
       data-repo-header-collapse-affordance=""
       aria-hidden

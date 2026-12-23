@@ -1,5 +1,5 @@
 import { Fragment, useCallback, useEffect, useLayoutEffect, useRef } from 'react'
-import { defaultRangeExtractor, elementScroll, type Range } from '@tanstack/react-virtual'
+import { elementScroll } from '@tanstack/react-virtual'
 import { useWindowedVirtualizer } from '@/lib/list-interaction/use-windowed-command-virtualizer'
 import type { ProgrammaticScrollMarks } from '@/lib/list-interaction/virtualized-scrolling/programmatic-scroll-marks'
 import type { BotGroup, BotGroupMessage } from '../../../../shared/bots/bot-group'
@@ -14,8 +14,10 @@ import type { useBotGroupFileContexts } from './BotGroupTranscriptOwner'
 import type { BotGroupSession } from './BotGroupSessionReader'
 import type { BotGroupTranscriptRows } from './bot-group-transcript-rows'
 import { BotGroupPeerRequestLine } from './BotGroupPeerRequestLine'
+import { useBotGroupMessageRange } from './use-bot-group-message-range'
 import { BotGroupTurn } from './BotGroupTurn'
 import { BotGroupRemoteAsk } from './BotGroupRemoteAsk'
+import { BotGroupUnaskedLine } from './BotGroupUnaskedLine'
 
 const BOT_GROUP_WINDOW_OVERSCAN = 6
 
@@ -46,7 +48,8 @@ export function BotGroupMessageList({
   sessions,
   onStop,
   onReply,
-  scrollMessageToTop
+  scrollMessageToTop,
+  unaskedOwnerIds
 }: {
   messages: readonly TimelineMessage[]
   hostId: BotGroup['hostId']
@@ -68,6 +71,8 @@ export function BotGroupMessageList({
   onStop: (botId?: string) => void
   onReply: (botId: string) => void
   scrollMessageToTop: (row: HTMLElement, edge?: 'start' | 'end', inset?: number) => void
+  /** Owner posts whose stored turns and remote asks are both empty. */
+  unaskedOwnerIds: ReadonlySet<string>
 }): React.JSX.Element {
   const virtualizerScrollOffset = useRef<(() => number | null | undefined) | null>(null)
   const { scrollMargin, sizerRef } = useNativeChatScrollMargin({
@@ -87,14 +92,7 @@ export function BotGroupMessageList({
     },
     [messages]
   )
-  // Unfold all loaded rows only while DOM Find-in-chat has an active query.
-  const rangeExtractor = useCallback(
-    (range: Range) =>
-      findActive
-        ? Array.from({ length: range.count }, (_, index) => index)
-        : defaultRangeExtractor(range),
-    [findActive]
-  )
+  const rangeExtractor = useBotGroupMessageRange(messages, scrollRef, isVisible, findActive)
   const restoredAnchorKeyRef = useRef<string | null>(null)
   const { virtualizer, virtualItems, totalSize } = useWindowedVirtualizer(
     {
@@ -287,6 +285,7 @@ export function BotGroupMessageList({
                 {message.remoteAsks?.map((ask) => (
                   <BotGroupRemoteAsk key={ask.requestId} ask={ask} />
                 ))}
+                {unaskedOwnerIds.has(message.id) ? <BotGroupUnaskedLine /> : null}
               </div>
             </div>
           </Fragment>

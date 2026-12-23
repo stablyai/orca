@@ -41,22 +41,20 @@ export function antigravityAutomaticSelectionGate(
 ) {
   const now = (): AntigravityAutomaticSelectionBlock => {
     const { backend, briefAccessFailed, pending } = state()
-    if (!backend.automaticSelection || briefAccessFailed) {
-      return 'keychain'
-    }
-    return pending > 0 ? 'busy' : null
+    return !backend.automaticSelection || briefAccessFailed
+      ? 'keychain'
+      : pending > 0
+        ? 'busy'
+        : null
   }
   return {
     now,
     /** Also asks the backend; a check that didn't answer in time counts as busy. */
-    check: async (): Promise<AntigravityAutomaticSelectionBlock> => {
-      const before = now()
-      if (before) {
-        return before
-      }
-      const ready = await state().backend.automaticSelection!()
-      return ready === 'timeout' ? 'busy' : ready ? now() : 'keychain'
-    },
+    check: async (): Promise<AntigravityAutomaticSelectionBlock> =>
+      now() ??
+      ((ready) => (ready === 'timeout' ? 'busy' : ready ? now() : 'keychain'))(
+        await state().backend.automaticSelection!()
+      ),
     rejection: (block: 'busy' | 'keychain') =>
       Promise.reject(
         block === 'busy'
@@ -77,13 +75,11 @@ export function runBriefKeychainSelection<T>(
 }
 
 export function isDefinitePrePublishFailure(error: unknown): boolean {
-  if (error instanceof Error && 'published' in error && error.published === true) {
-    return false
-  }
   return (
-    error instanceof AntigravitySelectionSuperseded ||
-    error instanceof AntigravityKeychainAccessError ||
-    (error instanceof Error && error.message === ANTIGRAVITY_CREDENTIAL_CONFLICT)
+    !(error instanceof Error && 'published' in error && error.published === true) &&
+    (error instanceof AntigravitySelectionSuperseded ||
+      error instanceof AntigravityKeychainAccessError ||
+      (error instanceof Error && error.message === ANTIGRAVITY_CREDENTIAL_CONFLICT))
   )
 }
 export type AntigravitySelectionGuard = {
@@ -124,14 +120,14 @@ export async function writeAndVerifyAntigravitySelection(
   backend: AntigravityCredentialBackend,
   selected: StoredAntigravityAccount,
   current: AntigravityNativeCredential | null,
-  matches: (account: StoredAntigravityAccount, login: AntigravityNativeCredential) => boolean,
+  isSelected: (login: AntigravityNativeCredential) => boolean,
   logins: Pick<AntigravityLoginReader, 'read' | 'note' | 'forget'>,
   wrote?: () => void,
   beforeWrite?: () => void,
   onReadback?: () => () => void
 ): Promise<AntigravityNativeCredential> {
   let didWrite = false
-  if (!current || !matches(selected, current)) {
+  if (!current || !isSelected(current)) {
     // Written in place, the keychain item keeps its `cdat`: unname its login before it changes.
     await logins.forget()
     await writeAntigravitySelectionCredential(backend, selected, current, wrote, beforeWrite)
@@ -141,7 +137,7 @@ export async function writeAndVerifyAntigravitySelection(
     const confirm = onReadback?.()
     const { current: readback, fingerprint, createdAt } = await logins.read()
     logins.note(fingerprint, readback, createdAt)
-    if (!readback || !matches(selected, readback)) {
+    if (!readback || !isSelected(readback)) {
       throw new Error(
         'Antigravity account switching could not be verified; refresh before retrying.'
       )
@@ -156,9 +152,11 @@ export async function writeAndVerifyAntigravitySelection(
 function matchesGuardedAntigravityHolder(
   account: StoredAntigravityAccount,
   current: AntigravityNativeCredential,
-  deps: Pick<AntigravityUsageReadDeps, 'parseCredential' | 'matches'>
+  accounts: readonly StoredAntigravityAccount[],
+  deps: Pick<AntigravityUsageReadDeps, 'parseCredential' | 'resolveLogin'>
 ): boolean {
-  if (!deps.matches(account, current)) {
+  const resolved = deps.resolveLogin(accounts, current)
+  if (resolved.status !== 'match' || resolved.account.id !== account.id) {
     return false
   }
   let saved: AntigravityNativeCredential
@@ -169,14 +167,11 @@ function matchesGuardedAntigravityHolder(
   }
   const currentGrant = antigravityOAuthGrant(current)
   const savedGrant = antigravityOAuthGrant(saved)
-  if (currentGrant !== undefined || savedGrant !== undefined) {
-    return currentGrant !== undefined && currentGrant === savedGrant
-  }
-  return (
-    current.authMethod === 'gcp' &&
-    saved.authMethod === 'gcp' &&
-    saved.contents === current.contents
-  )
+  return currentGrant !== undefined || savedGrant !== undefined
+    ? currentGrant !== undefined && currentGrant === savedGrant
+    : current.authMethod === 'gcp' &&
+        saved.authMethod === 'gcp' &&
+        saved.contents === current.contents
 }
 
 export function requireVerifiedLogin<T extends AntigravityAccountLogin>(result: T): T {
@@ -187,31 +182,35 @@ export function requireVerifiedLogin<T extends AntigravityAccountLogin>(result: 
 }
 export async function commitAntigravityAccountSelection(
   id: string,
-  { vault, current }: AntigravityAccountLogin,
+  login: AntigravityAccountLogin,
   switched: AntigravityAccountSwitchedCallback | undefined,
   guard: AntigravitySelectionGuard | undefined,
   deps: AntigravityUsageReadDeps & {
     stillIdle: () => boolean
+    keepUnsavedLogin: (login: AntigravityAccountLogin) => Promise<AntigravityAccountVault>
     switchNative: (
       selected: StoredAntigravityAccount,
       current: AntigravityNativeCredential | null,
       wrote?: () => void,
       beforeWrite?: () => void,
-      onReadback?: () => () => void
+      onReadback?: () => () => void,
+      accounts?: readonly StoredAntigravityAccount[]
     ) => Promise<AntigravityNativeCredential>
     updateSnapshot: (vault: AntigravityAccountVault, readback: AntigravityNativeCredential) => void
     withVaultWrite: <T>(operation: () => Promise<T>) => Promise<T>
     launchRestore?: AntigravityLaunchRestore
   }
 ): Promise<AntigravityAccountLogin> {
-  const selected = vault.accounts.find((account) => account.id === id)
+  const { current } = login
+  const selected = login.vault.accounts.find((account) => account.id === id)
   if (!selected) {
     throw new Error('Antigravity account was not found.')
   }
-  const previousSelected = vault.selectedAccountId ?? null
-  const previousNative = current
-    ? (vault.accounts.find((account) => deps.matches(account, current))?.id ?? null)
-    : null
+  const previousSelected = login.vault.selectedAccountId ?? null
+  // Resolved before the save below: terminals left on an unsaved login restart only when it reports null.
+  const prev = current ? deps.resolveLogin(login.vault.accounts, current) : null
+  const previousNative = prev?.status === 'match' ? prev.account.id : null
+  const vault = !guard && prev?.status === 'none' ? await deps.keepUnsavedLogin(login) : login.vault
   let reported = false
   const wrote = () => {
     reported = true
@@ -225,19 +224,18 @@ export async function commitAntigravityAccountSelection(
   let publishing = false
   if (guard) {
     const pending = vault.pendingAutomaticSelection || !current
-    if (!deps.accountSwitchingEnabled() || pending || deps.matches(selected, current)) {
+    if (!deps.accountSwitchingEnabled() || pending || previousNative === selected.id) {
       throw new AntigravitySelectionSuperseded()
     }
     if (!deps.stillIdle()) {
       throw new AntigravitySelectionSuperseded(true)
     }
     deps.parseCredential(selected.credentials)
-    const { source } = guard
-    const sourceAccount = vault.accounts.find((account) => account.id === source)
+    const sourceAccount = vault.accounts.find((a) => a.id === guard.source)
     const sourceMatchesInitial =
-      previousNative === source &&
+      previousNative === guard.source &&
       Boolean(sourceAccount) &&
-      matchesGuardedAntigravityHolder(sourceAccount!, current, deps)
+      matchesGuardedAntigravityHolder(sourceAccount!, current, vault.accounts, deps)
     if (sourceMatchesInitial && !deps.stillIdle()) {
       throw new AntigravitySelectionSuperseded(true)
     }
@@ -265,13 +263,14 @@ export async function commitAntigravityAccountSelection(
     return sw.rethrow(reported && previousSelected === id, error)
   }
   const readback = await deps
-    .switchNative(selected, current, wrote, beforeWrite, sw.onReadback)
+    .switchNative(selected, current, wrote, beforeWrite, sw.onReadback, vault.accounts)
     .catch((error: unknown) => rollback(error).finally(sw.end))
   let latestPrevious: string | null = null
   const latest = await deps
     .withVaultWrite(async () => {
       const next = await deps.store.read()
-      if (!next.accounts.some((account) => account.id === id && deps.matches(account, readback))) {
+      const verified = deps.resolveLogin(next.accounts, readback)
+      if (verified.status !== 'match' || verified.account.id !== id) {
         throw new Error('Antigravity snapshots changed during selection; refresh before retrying.')
       }
       latestPrevious = next.selectedAccountId ?? null
@@ -299,17 +298,17 @@ export async function commitAntigravityAccountSelection(
 export function reconcilePendingAntigravitySelection(
   vault: AntigravityAccountVault,
   current: AntigravityNativeCredential | null,
-  deps: Pick<AntigravityUsageReadDeps, 'parseCredential' | 'matches'>
+  deps: Pick<AntigravityUsageReadDeps, 'parseCredential' | 'resolveLogin'>
 ): boolean {
   const pending = vault.pendingAutomaticSelection
-  if (!pending || !current) {
-    return false
-  }
-  const holders = vault.accounts.filter(
-    (account) =>
-      (account.id === pending || account.id === vault.selectedAccountId) &&
-      matchesGuardedAntigravityHolder(account, current, deps)
-  )
+  const holders =
+    pending && current
+      ? vault.accounts.filter(
+          (a) =>
+            (a.id === pending || a.id === vault.selectedAccountId) &&
+            matchesGuardedAntigravityHolder(a, current, vault.accounts, deps)
+        )
+      : []
   if (holders.length !== 1) {
     return false
   }
