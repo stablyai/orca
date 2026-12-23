@@ -27711,6 +27711,7 @@
       "showWindow": "Afficher la fenêtre",
       "mainWindow": "Fenêtre principale",
       "moveBackToMainWindow": "Déplacer vers la fenêtre principale",
+      "moveAllBackToMainWindow": "Déplacer les {{count}} vers la fenêtre principale",
       "moveCountBackToMainWindow": "Déplacer {{count}} vers la fenêtre principale",
       "showHostWindow": "{{host}} (Afficher la fenêtre)",
       "moveHostBackToMain": "{{host}} (Déplacer vers la fenêtre principale)",

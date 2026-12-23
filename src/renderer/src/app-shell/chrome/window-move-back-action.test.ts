@@ -8,6 +8,7 @@ import {
   workspaceIdentityOf,
   type WindowClaim
 } from '../../../../shared/window-ownership/window-claims'
+import { useAppStore } from '@/store'
 import { useMoveBackDestinationLabel } from './window-move-back-action'
 
 const bot: WindowClaim = { kind: 'bot', hostId: HOST, homeWorkspaceKey: 'folder:b', botId: 'b' }
@@ -20,8 +21,26 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
+it('counts the tabs of a tab window, not its strips', () => {
+  const strip: WindowClaim = { kind: 'group', hostId: HOST, workspaceKey: 'repo::/w', groupId: 'g' }
+  vi.stubGlobal('api', { ownership: { windowKey: 'win-tabs', windowKind: 'tab' } })
+  setWindowOwnershipSnapshot({
+    claims: [{ windowKey: 'win-tabs', claims: [strip] }],
+    ownerByWorkspace: {}
+  })
+  useAppStore.setState({
+    groupsByWorktree: {
+      'repo::/w': [{ id: 'g', worktreeId: 'repo::/w', activeTabId: 'a', tabOrder: ['a', 'b', 'c'] }]
+    }
+  })
+  expect(renderHook(() => useMoveBackDestinationLabel()).result.current).toBe(
+    'Move all 3 to Main Window'
+  )
+})
+
 it.each([
-  [[bot, plain], 'Move to Main Window'],
+  [[bot], 'Move to Main Window'],
+  [[bot, plain], 'Move all 2 to Main Window'],
   [[bot, nested], 'Move Back'],
   [[nested], 'Move back to project window']
 ])('names where the window’s contents really go (%#)', (claims, label) => {

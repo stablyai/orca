@@ -7,6 +7,8 @@ import {
   releaseWindowItem,
   useWindowOwnershipSnapshot
 } from '@/lib/workspace/ownership/window-ownership-client'
+import { claimsForWindowKey } from '@/lib/workspace/ownership/window-ownership-snapshot-queries'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   landsOnlyInMain,
   windowReleaseDestinations
@@ -45,8 +47,26 @@ export function useMoveBackAction(windowKeys?: readonly string[]): {
 export function useMoveBackDestinationLabel(): string {
   const t = useTranslate()
   const snapshot = useWindowOwnershipSnapshot()
+  const claims = claimsForWindowKey(currentWindowKey(), snapshot)
+  // A tab window holds strips; what moves is their tabs.
+  const count = useAppStoreKey('groupsByWorktree', (groups) =>
+    claims.reduce(
+      (total, claim) =>
+        total +
+        (claim.kind === 'group'
+          ? (groups[claim.workspaceKey]?.find(({ id }) => id === claim.groupId)?.tabOrder.length ??
+            1)
+          : 1),
+      0
+    )
+  )
   const destinations = windowReleaseDestinations(currentWindowKey(), snapshot)
   if (landsOnlyInMain(destinations)) {
+    if (count > 1) {
+      return t('sidebar.windowMenu.moveAllBackToMainWindow', 'Move all {{count}} to Main Window', {
+        count
+      })
+    }
     return t('sidebar.windowMenu.moveBackToMainWindow', 'Move to Main Window')
   }
   const [parentKey] = destinations

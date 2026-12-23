@@ -26992,6 +26992,7 @@
       "showWindow": "ウィンドウを表示",
       "mainWindow": "メインウィンドウ",
       "moveBackToMainWindow": "メインウィンドウに移動",
+      "moveAllBackToMainWindow": "{{count}} 件すべてをメインウィンドウに移動",
       "moveCountBackToMainWindow": "{{count}} 件をメインウィンドウに移動",
       "showHostWindow": "{{host}}（ウィンドウを表示）",
       "moveHostBackToMain": "{{host}}（メインに移動）",

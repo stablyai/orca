@@ -356,6 +356,7 @@
       "showWindow": "Pencereyi Göster",
       "mainWindow": "Ana Pencere",
       "moveBackToMainWindow": "Ana Pencereye Taşı",
+      "moveAllBackToMainWindow": "{{count}} Öğenin Tümünü Ana Pencereye Taşı",
       "moveCountBackToMainWindow": "{{count}} Öğeyi Ana Pencereye Taşı",
       "showHostWindow": "{{host}} (Pencereyi Göster)",
       "moveHostBackToMain": "{{host}} (Ana Pencereye Taşı)",

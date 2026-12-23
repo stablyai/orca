@@ -26992,6 +26992,7 @@
       "showWindow": "창 표시",
       "mainWindow": "기본 창",
       "moveBackToMainWindow": "기본 창으로 이동",
+      "moveAllBackToMainWindow": "{{count}}개 모두 기본 창으로 이동",
       "moveCountBackToMainWindow": "{{count}}개를 기본 창으로 이동",
       "showHostWindow": "{{host}} (창 표시)",
       "moveHostBackToMain": "{{host}} (기본 창으로 이동)",

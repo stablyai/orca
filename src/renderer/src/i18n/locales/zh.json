@@ -27005,6 +27005,7 @@
       "showWindow": "显示窗口",
       "mainWindow": "主窗口",
       "moveBackToMainWindow": "移至主窗口",
+      "moveAllBackToMainWindow": "将全部 {{count}} 项移至主窗口",
       "moveCountBackToMainWindow": "将 {{count}} 项移至主窗口",
       "showHostWindow": "{{host}}（显示窗口）",
       "moveHostBackToMain": "{{host}}（移至主窗口）",

@@ -28268,6 +28268,7 @@
       "showWindow": "Mostrar ventana",
       "mainWindow": "Ventana principal",
       "moveBackToMainWindow": "Mover a la ventana principal",
+      "moveAllBackToMainWindow": "Mover los {{count}} a la ventana principal",
       "moveCountBackToMainWindow": "Mover {{count}} a la ventana principal",
       "showHostWindow": "{{host}} (Mostrar ventana)",
       "moveHostBackToMain": "{{host}} (Mover a principal)",
