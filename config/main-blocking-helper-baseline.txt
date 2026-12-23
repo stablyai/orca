@@ -177,8 +177,8 @@
 4 src/main/claude-accounts/profiles/setup/claude-profile-setup.ts # Only the setup worker resumes deferred settings before installing hooks.
 1 src/main/claude-accounts/profiles/setup/claude-profile-sharing.ts
 1 src/main/claude-accounts/profiles/wsl/claude-profile-wsl-entry.ts
+1 src/main/claude-accounts/profiles/wsl/claude-profile-wsl-guest.ts
 1 src/main/claude-accounts/profiles/wsl/claude-profile-wsl-provision.ts
-1 src/main/claude-accounts/profiles/wsl/claude-profile-wsl-router.ts
 4 src/main/claude-accounts/selection/claude-account-selection.ts
 1 src/main/claude-accounts/service.ts
 1 src/main/claude-accounts/sign-in/claude-account-folder.ts
