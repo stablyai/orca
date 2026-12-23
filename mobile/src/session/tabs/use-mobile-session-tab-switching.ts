@@ -11,8 +11,8 @@ import type { MobileSessionKeyboardStateModel } from '../../terminal/session/inp
 
 export type SwitchSessionTabOptions = {
   activate?: boolean
-  /** Restore the previous selection even across a disconnect or tab closure. */
-  restoreOnFailure?: boolean
+  /** Verify a failed chat return against this file, even after a disconnect. */
+  fallbackTabId?: string
   onActivationFailed?: () => void
 }
 
@@ -33,6 +33,8 @@ export function useMobileSessionTabSwitching(scope: MobileSessionKeyboardStateMo
     terminalDiagnosticsRef,
     activeHandleRef,
     activeSessionTabIdRef,
+    selectedSessionTabIdRef,
+    fetchSessionTabs,
     pendingBrowserFocusPageIdRef,
     tabSwitchSeqRef,
     visibleTerminalHandlesRef,
@@ -45,6 +47,23 @@ export function useMobileSessionTabSwitching(scope: MobileSessionKeyboardStateMo
     readFileTab,
     showToast
   } = scope
+  const verifyChatReturn = useCallback(
+    async (tabId: string, fallbackTabId: string) => {
+      const recovery = { kind: 'tab' as const, tabId, fallbackTabId }
+      pendingSelectionRef.current = recovery
+      selectedSessionTabIdRef.current = fallbackTabId
+      await fetchSessionTabs('after-activation')
+      if (pendingSelectionRef.current !== recovery) {
+        return
+      }
+      await fetchSessionTabs()
+      // Give the existing two-second poll a short chance if both lists were inconclusive.
+      if (pendingSelectionRef.current === recovery) {
+        pendingSelectionRef.current = { ...recovery, retryUntil: Date.now() + 5_000 }
+      }
+    },
+    [fetchSessionTabs]
+  )
   const activateTab = useCallback(
     (tabId: string, options?: SwitchSessionTabOptions) => {
       if (!client || options?.activate === false) {
@@ -54,12 +73,16 @@ export function useMobileSessionTabSwitching(scope: MobileSessionKeyboardStateMo
       const previousActiveTabId = activeSessionTabIdRef.current
       const pending = pendingSelectionRef.current
       const notifyFailure = () => {
-        if (!options?.onActivationFailed || tabSwitchSeqRef.current !== switchSeq) {
+        if (!options || tabSwitchSeqRef.current !== switchSeq) {
           return
         }
         const current = pendingSelectionRef.current
         const activeId = activeSessionTabIdRef.current
-        if (options.restoreOnFailure) {
+        if (options.fallbackTabId) {
+          // A host snapshot can confirm the chat before the activation reply times out.
+          if (!current && activeId === tabId) {
+            return
+          }
           // A snapshot can remove the id and handle independently.
           if (
             !current ||
@@ -68,14 +91,15 @@ export function useMobileSessionTabSwitching(scope: MobileSessionKeyboardStateMo
               pending?.kind === 'terminal' &&
               current.handle === pending.handle)
           ) {
-            options.onActivationFailed()
+            void verifyChatReturn(tabId, options.fallbackTabId)
+            options.onActivationFailed?.()
           }
         } else if (
           client.getState() === 'connected' &&
           (current === pending ||
             (!current && (activeId === tabId || activeId === previousActiveTabId)))
         ) {
-          options.onActivationFailed()
+          options.onActivationFailed?.()
         }
       }
       void activateMobileSessionTab(client, {
@@ -88,13 +112,22 @@ export function useMobileSessionTabSwitching(scope: MobileSessionKeyboardStateMo
         .then((response) => {
           if (!response.ok) {
             notifyFailure()
-          } else if (activatedAtWorkspaceRoot(response.result)) {
-            showToast(STARTUP_CWD_FALLBACK_SENTENCE, 1800)
+          } else {
+            if (
+              pending?.kind === 'tab' &&
+              pending.confirmingReturn &&
+              pendingSelectionRef.current === pending
+            ) {
+              pendingSelectionRef.current = { kind: 'tab', tabId }
+            }
+            if (activatedAtWorkspaceRoot(response.result)) {
+              showToast(STARTUP_CWD_FALLBACK_SENTENCE, 1800)
+            }
           }
         })
         .catch(notifyFailure)
     },
-    [client, showToast, worktreeId]
+    [client, showToast, verifyChatReturn, worktreeId]
   )
   // Silent: only the sidebar row the user taps buzzes, never a landing tab, link or split focus.
   // Why: unsubscribe restores old dims (clears phone-fit banner); resubscribe phone-fits the new one.
@@ -153,12 +186,14 @@ export function useMobileSessionTabSwitching(scope: MobileSessionKeyboardStateMo
             (terminalUnsubsRef.current.has(tab.terminal) ||
               subscribingHandlesRef.current.has(tab.terminal))
           ) {
-            tabSwitchSeqRef.current += 1
             const pending = pendingSelectionRef.current
-            if (pending?.kind === 'tab' && pending.tabId === tab.id && pending.fallbackTabId) {
-              // A notification can pick the chat Back is still verifying.
-              pendingSelectionRef.current = { kind: 'tab', tabId: tab.id }
-              activateTab(tab.id, options)
+            const samePick = pending?.kind === 'tab' && pending.tabId === tab.id
+            if (samePick && pending.fallbackTabId && client && options?.activate !== false) {
+              // Supersede the old verification while keeping Back's one retry on a refusal.
+              pendingSelectionRef.current = { kind: 'tab', tabId: tab.id, confirmingReturn: true }
+              activateTab(tab.id, { ...options, fallbackTabId: pending.fallbackTabId })
+            } else if (!samePick || !pending.confirmingReturn) {
+              tabSwitchSeqRef.current += 1
             }
             subscribeToTerminal(tab.terminal, { intent: 'user' })
             return
@@ -224,6 +259,7 @@ export function useMobileSessionTabSwitching(scope: MobileSessionKeyboardStateMo
     [
       activateTab,
       activeSessionTabId,
+      client,
       fileDocs,
       markdownDocs,
       readFileTab,

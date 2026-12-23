@@ -2,7 +2,13 @@ import type { MobileSessionTab, SessionTabsResult } from './mobile-session-tabs'
 
 // Use one pending choice so tab, handle and launch selections cannot each leave stale state; later picks replace launch-owned locks.
 export type PendingSessionSelection =
-  | { kind: 'tab'; tabId: string; fallbackTabId?: string; retryUntil?: number }
+  | {
+      kind: 'tab'
+      tabId: string
+      fallbackTabId?: string
+      retryUntil?: number
+      confirmingReturn?: true
+    }
   | { kind: 'terminal'; handle: string; tabId: string | null }
   | LaunchedSessionSelection
 

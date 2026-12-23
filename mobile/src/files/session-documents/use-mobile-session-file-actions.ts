@@ -54,33 +54,12 @@ export function useMobileSessionFileActions(scope: MobileSessionTerminalInputMod
     if (chat && onFile) {
       setChatFile(null)
       scope.switchSessionTab(chat, {
-        restoreOnFailure: true,
+        fallbackTabId: chatFile.fileId,
         onActivationFailed: () => {
-          // A host snapshot can confirm the chat before the activation reply times out.
-          if (!scope.pendingSelectionRef.current && activeSessionTabIdRef.current === chat.id) {
-            return
-          }
-          scope.pendingSelectionRef.current = {
-            kind: 'tab',
-            tabId: chat.id,
-            fallbackTabId: chatFile.fileId
-          }
-          scope.selectedSessionTabIdRef.current = chatFile.fileId
           // Retry once, even when the next snapshot has to wait for reconnect.
           if (chatFile.retrySequence === undefined) {
             setChatFile({ ...chatFile, retrySequence: scope.tabSwitchSeqRef.current })
           }
-          const recovery = scope.pendingSelectionRef.current
-          void fetchSessionTabs('after-activation').then(async () => {
-            if (scope.pendingSelectionRef.current !== recovery) {
-              return
-            }
-            await fetchSessionTabs()
-            // Give the existing two-second poll a short chance if both lists were inconclusive.
-            if (scope.pendingSelectionRef.current === recovery) {
-              scope.pendingSelectionRef.current = { ...recovery, retryUntil: Date.now() + 5_000 }
-            }
-          })
         }
       })
     } else {
