@@ -43,6 +43,7 @@ import {
   withCommittedStoreTrustedOrcaHooks
 } from '../runtime/client/mutate-trusted-orca-hooks'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
+import { onSettingsFileApplied, readSettingsFileStatus } from '../settings-file/settings-file-ipc'
 import { trackAutomaticAccountSwitchingSettingUpdate } from '../telemetry/automatic-account-switch-limit-telemetry'
 import { ensureChatUiLaunchTipCohort } from '../telemetry/chat-ui-launch-tip-cohort'
 import { track } from '../telemetry/client'
@@ -179,6 +180,12 @@ export function registerBackendDesktopStateIpcHandlers(
     })
     return readSettledSettings()
   })
+  registrar.handle('settings:file-status', (_event, args?: { create?: unknown }) =>
+    readSettingsFileStatus(store, args)
+  )
+  const unsubscribeSettingsFile = onSettingsFileApplied(store, ({ updates, before, result }) =>
+    applyBackendSettingsSideEffects({ store, sanitizedArgs: updates, before, result })
+  )
   registrar.handle(
     'settings:set-perf-notice-off',
     (_event, args: { id: PerfNoticeId; off: boolean }) => {
@@ -294,6 +301,7 @@ export function registerBackendDesktopStateIpcHandlers(
 
   return () => {
     unsubscribeSettings?.()
+    unsubscribeSettingsFile?.()
     unsubscribeUI?.()
     unsubscribeTrustedHooks()
     for (const channel of BACKEND_DESKTOP_STATE_IPC_INVOKE_CHANNELS) {

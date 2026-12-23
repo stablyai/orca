@@ -44,6 +44,7 @@ type ProfilePreferencesRuntime = Pick<
   | 'writesFrozen'
   | 'protectedSecrets'
   | 'runDurableMutation'
+  | 'settingsAppliedListeners'
   | 'settingsChangeListeners'
   | 'state'
   | 'uiChangeListeners'
@@ -90,6 +91,15 @@ export class ProfilePreferences {
     return () => listeners.delete(listener)
   }
 
+  /** Runs inside every settings write, including those that notify nobody, before its save. */
+  onSettingsApplied(
+    listener: (previous: GlobalSettings, next: GlobalSettings) => void
+  ): () => void {
+    const listeners = this[profilePreferencesContext].runtime.settingsAppliedListeners
+    listeners.add(listener)
+    return () => listeners.delete(listener)
+  }
+
   onUIChanged(listener: (ui: PersistedState['ui']) => void): () => void {
     const listeners = this[profilePreferencesContext].runtime.uiChangeListeners
     listeners.add(listener)
@@ -102,7 +112,8 @@ export class ProfilePreferences {
   ): GlobalSettings {
     const { runtime, scheduling, switchWrites } = this[profilePreferencesContext]
     const ui = runtime.state.ui
-    return updateSettingsOperation(
+    const previous = runtime.state.settings
+    updateSettingsOperation(
       {
         state: runtime.state,
         bumpLocalWorktreeScanGeneration,
@@ -117,6 +128,16 @@ export class ProfilePreferences {
       updates,
       options
     )
+    if (runtime.state.settings !== previous) {
+      for (const listener of runtime.settingsAppliedListeners) {
+        try {
+          listener(previous, runtime.state.settings)
+        } catch (error) {
+          console.error('[persistence] A settings listener failed:', error)
+        }
+      }
+    }
+    return runtime.state.settings
   }
 
   updateSettingsAndFlush(
