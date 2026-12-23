@@ -44,7 +44,7 @@ export async function compareJournalLegacyChatsWhenIdle(
       if (!(await boundary())) {
         return
       }
-      const result = await compareOnce(readers, compare.sessionId, stopped, report)
+      const result = await compareOnce(readers, compare.sessionId, stopped, report, signal)
       // No original, stopping, or this file's storage failing: no other chat would fare better.
       if (result === null) {
         return
@@ -70,12 +70,16 @@ async function compareOnce(
   readers: Pick<JournalSqlReaderPool, 'compareLegacyChat'>,
   sessionId: string,
   stopped: () => boolean,
-  report: (error: unknown, sessionId: string) => void
+  report: (error: unknown, sessionId: string) => void,
+  signal?: AbortSignal
 ): Promise<Awaited<ReturnType<JournalSqlReaderPool['compareLegacyChat']>> | 'pending'> {
   for (let attempt = 0; ; attempt++) {
     try {
-      return await readers.compareLegacyChat(sessionId)
+      return await readers.compareLegacyChat(sessionId, signal)
     } catch (error) {
+      if (isAbortSignalReason(signal, error)) {
+        return null
+      }
       report(error, sessionId)
       if (stopped() || isSqliteStorageFailure(error)) {
         return null

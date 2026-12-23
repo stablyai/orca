@@ -158,9 +158,12 @@ export class JournalSqlReaderPool {
   }
 
   /** Null when the original journal is gone. Opens the original, so it waits out a retirement. */
-  async compareLegacyChat(sessionId: string): Promise<JournalLegacyChatComparison | null> {
+  async compareLegacyChat(
+    sessionId: string,
+    signal?: AbortSignal
+  ): Promise<JournalLegacyChatComparison | null> {
     await this.releaseSourceLease()
-    const response = await this.slot().request({ kind: 'legacy-compare', sessionId })
+    const response = await this.slot().request({ kind: 'legacy-compare', sessionId }, { signal })
     if (response.type !== 'legacy-compare') {
       throw new Error('journal reader returned no legacy compare')
     }
