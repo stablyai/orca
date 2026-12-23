@@ -265,10 +265,13 @@ export function insertNativeChatQuote(
   quote: string,
   caret: number
 ): { text: string; caret: number } {
-  const before = draft.slice(0, caret).trimEnd()
+  // Splitting a quoted line would unquote its tail, and a `/btw` below it would stop opening a side chat.
+  const inQuotedLine = /(?:^|[\r\n\u2028\u2029]) {0,3}>.*$/.test(draft.slice(0, caret))
+  const at = inQuotedLine ? caret + draft.slice(caret).search(/[\r\n\u2028\u2029]|$/) : caret
+  const before = draft.slice(0, at).trimEnd()
   const lead = before === '' ? '' : `${before}\n\n`
   // The quote already ends with a blank line; line breaks right after the caret would double it.
-  const after = draft.slice(caret).replace(/^\s*\n/, '')
+  const after = draft.slice(at).replace(/^\s*\n/, '')
   return { text: `${lead}${quote}${after}`, caret: lead.length + quote.length }
 }
 

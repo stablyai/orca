@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { parseNativeChatSideChatDraft } from '../commands/native-chat-side-chat-command'
 import {
   copyNativeChatSelection,
   insertNativeChatQuote,
@@ -591,6 +592,12 @@ describe('insertNativeChatQuote', () => {
   it('does not stack blank lines around the quote', () => {
     const next = insertNativeChatQuote('one  \n\n\n  two', quote, 'one  \n'.length)
     expect(next.text).toBe('one\n\n> part two\n\n  two')
+  })
+
+  it('keeps a side chat a side chat when the caret is inside a quoted line above it', () => {
+    const next = insertNativeChatQuote('> alpha beta\n\n/btw why?', quote, '> alpha'.length)
+    expect(next.text).toBe('> alpha beta\n\n> part two\n\n/btw why?')
+    expect(parseNativeChatSideChatDraft(next.text)).not.toBeNull()
   })
 
   it('appends after the draft when the caret is at its end', () => {
