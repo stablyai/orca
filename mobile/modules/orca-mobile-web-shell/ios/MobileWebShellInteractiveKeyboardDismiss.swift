@@ -9,6 +9,13 @@ private final class InteractiveKeyboardDismissScrollView: UIScrollView {
     if g === panGestureRecognizer, let shouldBeginPan { return shouldBeginPan(panGestureRecognizer) }
     return super.gestureRecognizerShouldBegin(g)
   }
+  /// Where the finger came down: UIKit can ask whether to begin while translation and velocity are both still zero.
+  private(set) var touchDown = CGPoint.zero
+  @objc(gestureRecognizer:shouldReceiveTouch:)
+  func gestureRecognizer(_ g: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+    if g === panGestureRecognizer, g.numberOfTouches == 0 { touchDown = touch.location(in: g.view) }
+    return true
+  }
   @objc(gestureRecognizer:shouldRecognizeSimultaneouslyWithGestureRecognizer:)
   func gestureRecognizer(_ g: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool {
     g === panGestureRecognizer && (shouldRecognizeSimultaneously?(g, other) ?? false)
@@ -110,9 +117,9 @@ final class MobileWebShellInteractiveKeyboardDismiss: NSObject {
     webView.setNeedsLayout()
     if #available(iOS 17.0, *) { guide?.usesBottomSafeArea = false }
   }
+  /// Unanimated, so it also stops a coast: touching a coasting scroll view begins its pan before the finger has moved, and that drag is refused.
   private func recenterHelperOffset() {
-    let anchorY = max(helperScrollView.bounds.height, 0)
-    if abs(helperScrollView.contentOffset.y - anchorY) > 1 { helperScrollView.contentOffset = CGPoint(x: 0, y: anchorY) }
+    helperScrollView.setContentOffset(CGPoint(x: 0, y: max(helperScrollView.bounds.height, 0)), animated: false)
   }
   private func shouldRecognizeSimultaneously(with other: UIGestureRecognizer) -> Bool {
     guard let webView, other is UIPanGestureRecognizer, other !== backEdgePan, let view = other.view else { return false }
@@ -120,12 +127,11 @@ final class MobileWebShellInteractiveKeyboardDismiss: NSObject {
   }
   private func shouldBeginHelperPan(_ pan: UIPanGestureRecognizer) -> Bool {
     guard let hostView, let z = dismissZone, currentKeyboardOverlap() > 0, pan.numberOfTouches == 1 else { return false }
-    let loc = pan.location(in: hostView), tr = pan.translation(in: hostView), vel = pan.velocity(in: hostView)
-    let start = CGPoint(x: loc.x - tr.x, y: loc.y - tr.y)
-    // UIKit often asks after a single move, when velocity is still zero; refusing then refuses the whole drag.
-    let heading = vel == .zero ? tr : vel
-    return start.x > Self.backEdgeExclusionPx && heading.y > abs(heading.x) && start.y >= 0 && start.y < z.startBottom
-      && start.x >= z.startLeft && start.x <= z.startRight
+    // The zone is in page px, which match the view's only while the page isn't pinched larger.
+    guard let webView, webView.scrollView.zoomScale <= 1.01 else { return false }
+    let start = helperScrollView.touchDown, now = pan.location(in: hostView)
+    return now.y - start.y > abs(now.x - start.x) && start.y < z.startBottom
+      && start.x > Self.backEdgeExclusionPx && start.x >= z.startLeft && start.x <= z.startRight
   }
   private func currentKeyboardOverlap() -> CGFloat {
     guard let webView, webView.window != nil, let guide else { return 0 }
@@ -141,7 +147,11 @@ final class MobileWebShellInteractiveKeyboardDismiss: NSObject {
   }
   @objc private func handleHelperPan(_ pan: UIPanGestureRecognizer) {
     if pan.state == .began || (pan.state == .changed && displayLink == nil) { watchForKeyboardMove() }
-    else if pan.state == .ended || pan.state == .cancelled || pan.state == .failed { endInteractiveDrag() }
+    else if pan.state == .ended || pan.state == .cancelled || pan.state == .failed {
+      endInteractiveDrag()
+      // UIKit starts the coast after this callback.
+      DispatchQueue.main.async { [weak self] in if let s = self, s.displayLink == nil { s.recenterHelperOffset() } }
+    }
   }
   /// Most downward pans only scroll the transcript; layout freezes once the keyboard follows the finger, not before.
   private func watchForKeyboardMove() {
@@ -163,7 +173,7 @@ final class MobileWebShellInteractiveKeyboardDismiss: NSObject {
   private func endInteractiveDrag() {
     stopDisplayLink()
     if isSettlingAfterPan { isInteractivePanActive = false; return }
-    guard isInteractivePanActive || hasPushedLiveInset else { recenterHelperOffset(); return }
+    guard isInteractivePanActive || hasPushedLiveInset else { return }
     isInteractivePanActive = false; isSettlingAfterPan = true; scheduleSettleCleanup(after: 0.08)
   }
   private func stopDisplayLink() { displayLink?.invalidate(); displayLink = nil }
