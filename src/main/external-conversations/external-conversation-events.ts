@@ -5,19 +5,15 @@ import type { AgentJournalCursor } from '../../shared/agent-session/journal/agen
 import type { AgentPaneChange } from '../agent-hooks/observations/agent-transition-detector'
 import type { PendingPrompt } from '../../shared/agent-status/contracts/agent-pending-prompt'
 import type { AgentStatusIpcPayload } from '../../shared/agent-status/contracts/agent-status-ipc-payload'
-import type { AgentTurnOutcome } from '../../shared/agent-status/lifecycle/agent-turn-outcome'
 import type { ExternalConversationLink } from '../../shared/connectors/external-conversation-link'
 import type {
   ConnectorActsFor,
-  ConnectorEvent,
-  ConnectorFailure,
-  ConnectorPrompt,
   ConnectorTurnOrigin
 } from '../../shared/connectors/connector-cloud-contract'
 import type { ConnectorWorkLink } from '../../shared/connector-work-link-contract'
 import type { AgentJournalRenderItem } from '../../shared/agent-session/journal/agent-session-journal-types'
-import { liveLinkAgent, type ChatNews } from './external-conversation-chat'
-import { ChatTurns, conversationWorking } from './external-conversation-chat-turns'
+import { chatPaneKey, liveLinkAgent, type ChatNews } from './external-conversation-chat'
+import { ChatTurns } from './external-conversation-chat-turns'
 import {
   allLinks,
   findLinkForPane,
@@ -25,80 +21,24 @@ import {
   type LinkedConversation
 } from './external-conversation-links'
 import { writeLinkFact } from './external-conversation-link-writes'
-import { AnsweredPrompts } from './external-conversation-answered-prompts'
-import { ShownPrompts, type SnapshotEntryTrace } from './external-conversation-snapshot-prompts'
+import { AnsweredPrompts, type PendingPromptsRead } from './external-conversation-answered-prompts'
+import { ShownPrompts } from './external-conversation-snapshot-prompts'
 import type { StructuredAgentSessionPromptStanding } from '../native-chat/agent-session-wire/observations/structured-agent-session-prompt-standing'
-import type { ConversationWorkersDeps, WorkersSnapshot } from './external-conversation-workers'
-import { ConversationTurnActivity, type ActivityEvent } from './external-conversation-turn-activity'
-import {
-  conversationPane,
-  replyTargetOf,
-  type ConversationPane,
-  type ReplyTarget
-} from './external-conversation-types'
-
-export type ConversationEvent =
-  // actsFor: whom the linked chat acts for, once Orca recorded it.
-  | (ConversationPane & {
-      kind: 'linked'
-      agent: ExternalConversationLink['agent']
-      actsFor?: ConnectorActsFor
-    })
-  // The linked chat was deleted, so its thread is free.
-  | (ConversationPane & { kind: 'unlinked' })
-  // answered: the agent worked past this prompt, so someone answered it in Orca.
-  | (ConversationPane & {
-      kind: 'prompt'
-      prompt: ConnectorPrompt
-      answered?: true
-      answeredWith?: string
-    })
-  // deliveryId: the delivery the turn answers, when exactly one started it.
-  | (ConversationPane & { kind: 'turn-started'; at: number; deliveryId?: string })
-  | (ConversationPane & {
-      kind: 'turn-ended'
-      /** The ended turn's turn-started `at`; null when its start predates this watch. The cloud ends
-       *  its open turn when that is no newer, so a restart's end can name this start as a fence. */
-      turnId: number | null
-      /** Host verdict; null means none was recorded. */
-      stopReason: AgentTurnOutcome | null
-      lastAssistantMessage?: string
-      at: number
-      /** Whether a connector delivery or someone in Orca asked for the turn. */
-      origin?: ConnectorTurnOrigin
-      /** Why a failed turn failed. */
-      failure?: ConnectorFailure
-      /** Pull requests the conversation's bot work opened. */
-      links?: ConnectorWorkLink[]
-      /** An Orca-typed turn whose owner's words posted to the Slack thread: its reply posts too. */
-      mirror?: true
-      /** The thread's turn state only: its answer goes through the reply outbox. */
-      stateOnly?: true
-      /** Paused at a usage limit with a known reset: an automatic continue picks it up then. */
-      resumes?: true
-    } & Pick<Extract<ConnectorEvent, { kind: 'turn-ended' }>, 'turnFor' | 'answerDeliveryId'>)
-  // Whether orchestration workers or Claude background tasks the chat started still run, told on each change.
-  | (ConversationPane &
-      NonNullable<WorkersSnapshot['workers']> & { kind: 'workers'; running: boolean })
-  // What a heard turn is doing now (the tool it is inside), a few seconds apart at most.
-  | ActivityEvent
-
-export type ConversationSnapshot = {
-  kind: 'snapshot'
-  conversations: (ConversationPane & {
-    agent: ExternalConversationLink['agent']
-    working: boolean
-    prompt: ConnectorPrompt | null
-    /** The pane's latest turn, as its turn events name it; null before any. */
-    turnId: number | null
-    /** When the conversation last showed activity: its link, or its agent's latest status report. */
-    activeAt: number
-    /** Why the entry reads as it does, for the snapshot's trace only; never sent. */
-    trace?: SnapshotEntryTrace
-  } & WorkersSnapshot)[]
-}
-
-export type ConversationWatchListener = (event: ConversationSnapshot | ConversationEvent) => void
+import type { ConversationWorkersDeps } from './external-conversation-workers'
+import { ConversationTurnActivity } from './external-conversation-turn-activity'
+import { connectorReplyStampsOf } from '../../shared/agent-session/journal/journal-connector-reply-turn'
+import { stampedRequests } from './external-conversation-turn-opener'
+import { conversationPane, replyTargetOf, type ReplyTarget } from './external-conversation-types'
+import type {
+  ConversationEvent,
+  ConversationSnapshot,
+  ConversationWatchListener
+} from './external-conversation-event-types'
+export type {
+  ConversationEvent,
+  ConversationSnapshot,
+  ConversationWatchListener
+} from './external-conversation-event-types'
 
 export type ConversationEventsDeps = {
   store: ExternalConversationLinkStore
@@ -107,6 +47,8 @@ export type ConversationEventsDeps = {
   readHookRow: (paneKey: string) => AgentStatusIpcPayload | null
   onAgentPaneChange: (listener: (change: AgentPaneChange) => void) => () => void
   pendingPrompt: (link: ExternalConversationLink) => PendingPrompt | null
+  /** The chat's pending prompts, `pendingPrompt`'s first. */
+  pendingPrompts: PendingPromptsRead
   /** A shown prompt's standing in the chat's journal; `unknown` when the chat can't tell now. */
   promptStanding: (
     link: ExternalConversationLink,
@@ -115,7 +57,10 @@ export type ConversationEventsDeps = {
   ) => StructuredAgentSessionPromptStanding
   promptCursor?: (link: ExternalConversationLink, id: string) => AgentJournalCursor | undefined
   /** Native chats' prompts and turn ends; returns the release. */
-  onChatNews: (listener: (news: ChatNews) => void) => () => void
+  onChatNews: (
+    listener: (news: ChatNews) => void,
+    onPlan: (sessionId: string, revision: string) => void
+  ) => () => void
   onWatchDisposed?: () => void
   /** Read once per ended chat turn. */
   chatTurnOrigin: (sessionId: string, turnAt: number | null) => ConnectorTurnOrigin
@@ -137,8 +82,14 @@ export type ConversationEventsDeps = {
   /** Whom a chat's conversation acts for, as Orca recorded it. */
   actsForOf?: (sessionId: string) => ConnectorActsFor | undefined
   replyFill?: () => ConversationReplyFill | null
+  enqueueLocalTurnReply?: (
+    event: Extract<ConversationEvent, { kind: 'turn-ended' }>,
+    mode?: 'watched' | 'unwatched'
+  ) => boolean | Promise<boolean>
   /** The message that opened the chat's running turn; null when none runs. */
   turnOpener: (sessionId: string) => AgentJournalRenderItem | null
+  turnCommand?: ConstructorParameters<typeof ConversationTurnActivity>[0]['turnCommand']
+  planWrite?: ConstructorParameters<typeof ConversationTurnActivity>[0]['planWrite']
   turnPlan?: ConstructorParameters<typeof ConversationTurnActivity>[0]['turnPlan']
   turnStartedAt?: (sessionId: string) => number | null
   resolvedPrompt?: (
@@ -147,18 +98,15 @@ export type ConversationEventsDeps = {
   ) => AgentJournalRenderItem | null | Promise<AgentJournalRenderItem | null>
   setTimer: (run: () => void, delayMs: number) => { cancel: () => void }
   now: () => number
+  /** A Slack chat's turn end finished settling. */
+  turnEndSettled?: (externalId: string) => void
 }
 
 /** Linked chats' events: turn starts from their status rows, prompts and ends from their host's feed. */
 export class ConversationEvents {
   private readonly listeners = new Set<ConversationWatchListener>()
   private readonly chats: ChatTurns
-  private readonly answered = new AnsweredPrompts({
-    working: (paneKey) =>
-      this.linkedFor(paneKey) !== null && conversationWorking(this.deps.readHookRow(paneKey)),
-    emit: (event) => this.emit(event),
-    resolvedPrompt: (sessionId, itemId) => this.deps.resolvedPrompt?.(sessionId, itemId) ?? null
-  })
+  private readonly answered: AnsweredPrompts
   // What each told turn is doing, from its status row's tool.
   private readonly activity: ConversationTurnActivity
   // Outlives a watch, so a reconnect never withdraws a prompt the chat still holds.
@@ -166,6 +114,11 @@ export class ConversationEvents {
   private release: (() => void) | null = null
 
   constructor(private readonly deps: ConversationEventsDeps) {
+    this.answered = new AnsweredPrompts({
+      ...deps,
+      news: (news) => this.chats.news(news),
+      emit: (event) => this.emit(event)
+    })
     this.activity = new ConversationTurnActivity({
       ...deps,
       emit: (event) => this.emit(event),
@@ -198,7 +151,10 @@ export class ConversationEvents {
         ;[this.chats, this.activity].forEach((watcher) => watcher.observe(change.paneKey))
         this.answered.settle(change.paneKey)
       })
-      const releaseChats = this.deps.onChatNews((news) => this.chats.news(news))
+      const releaseChats = this.deps.onChatNews(
+        (news) => this.answered.tell(news),
+        (sessionId, revision) => this.activity.observe(chatPaneKey(sessionId), revision)
+      )
       this.release = () => {
         unsubscribe()
         releaseChats()
@@ -292,6 +248,7 @@ export class ConversationEvents {
           working: hears && this.chats.dates.leadWorking(link.paneKey, row),
           prompt,
           turnId: hears ? this.chats.adopt(link.paneKey) : null,
+          ...(hears ? this.answersOf(link) : {}),
           activeAt: Math.max(link.createdAt, row?.receivedAt ?? 0),
           ...this.chats.workers.snapshotOf(link.paneKey),
           trace: {
@@ -308,6 +265,11 @@ export class ConversationEvents {
         return entry
       })
     }
+  }
+
+  /** Whether a turn is running or settling its end on `paneKey`. */
+  turnBusy(paneKey: string): boolean {
+    return this.chats.turnBusy(paneKey)
   }
 
   /** Where this chat's agent replies: its conversation and the turn it is in, as turn events name it. */
@@ -340,7 +302,18 @@ export class ConversationEvents {
     setPromptPublication(target, this.shown.offer(link, promptId, cursor))
   }
 
-  private emit(event: ConversationEvent): void {
+  /** The requests the chat's running turn answers. */
+  private answersOf(link: ExternalConversationLink): Pick<ConversationEvent, 'answers'> {
+    const opener = link.source === 'lark' ? this.deps.turnOpener(link.sessionId) : null
+    return opener
+      ? { answers: stampedRequests(connectorReplyStampsOf(opener, [opener]), link) }
+      : {}
+  }
+
+  private emit(told: ConversationEvent): void {
+    const running = ['turn-started', 'activity', 'prompt'].includes(told.kind)
+    const link = running ? this.linkedFor(told.paneKey)?.link : undefined
+    const event = link ? { ...told, ...this.answersOf(link) } : told
     this.answered.saw(event)
     if (event.kind === 'prompt') {
       if (event.answered) {
