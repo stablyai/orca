@@ -6,7 +6,6 @@ import { ORCAD_NODE_RUNTIME_MARKER_FILENAME } from '../../../shared/remote-runti
 import type { OrcadTerminalCensus } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-terminal-census'
 import {
   ORCAD_REMOTE_DIRNAME,
-  ORCAD_TARBALL_CORE_ARTIFACTS,
   orcadCandidateAwaitsCommit,
   orcadPendingActivationPath,
   parseOrcadPendingActivationIntent
@@ -31,6 +30,11 @@ import { computeRemoteInstallDir } from '../../managed-server/install/remote-ver
 import { isUnconfirmedSshCommandTermination } from '../../ssh/remote-exec/remote-exec-command'
 import type { RemoteHostPlatform } from '../../ssh/remote-host/ssh-remote-platform'
 import { downloadAndExtractOrcadRelease } from './orcad-release-archive'
+import {
+  installedOrcadCoreArtifacts,
+  installedOrcadRuntime,
+  orcadReleaseRuntimeIdentity
+} from './orcad-release-runtime'
 import type { LinuxServerArch, OrcadReleaseTarget } from './orcad-release-source'
 import { probeOrcadRemoteStoreWritable } from './orcad-remote-updater-eligibility'
 import { assertOrcadTerminalRestartSafe } from './orcad-terminal-restart-safety'
@@ -232,9 +236,9 @@ export async function stageAndPreflightOrcadRelease(options: {
         `Downloaded archive version (${extracted.appVersion}) does not match requested release (${options.release.version}).`
       )
     }
-    if (extracted.runtime !== 'node') {
+    if (extracted.runtime !== installedOrcadRuntime()) {
       throw new Error(
-        `Update ${options.release.version} cannot be applied automatically because that release uses an unsupported server runtime. Update this server manually.`
+        `Update ${options.release.version} cannot be applied automatically because that release uses a different server runtime. Update this server manually.`
       )
     }
     options.onPercent(92)
@@ -255,7 +259,7 @@ export async function stageAndPreflightOrcadRelease(options: {
         bundledNodeExecutablePath: extracted.bundledNodeExecutablePath,
         expectedNodeSha256: extracted.nodeSha256,
         expectedNodeVersion: extracted.nodeVersion,
-        requiredArtifacts: ORCAD_TARBALL_CORE_ARTIFACTS,
+        requiredArtifacts: installedOrcadCoreArtifacts(),
         skipExecutableChmod: true,
         signal
       },
@@ -269,7 +273,7 @@ export async function stageAndPreflightOrcadRelease(options: {
       remoteInstallDir: remoteDir,
       probeDaemonsUnder: options.userDataPath,
       fullVersion: extracted.fullVersion,
-      expectedRuntimeIdentity: { runtime: 'node', runtimeVersion: extracted.nodeVersion },
+      expectedRuntimeIdentity: orcadReleaseRuntimeIdentity(extracted),
       recordStartupQualification: true,
       signal
     })

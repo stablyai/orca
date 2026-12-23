@@ -153,6 +153,12 @@ export function MobileBotGroupRoom({
       setError(botFailureMessage(error) ?? String(error))
     }
   }
+  const stopBot = (botId: string) => void stop(botId)
+  const replyToBot = (botId: string) => {
+    if (group) {
+      setDraft((current) => botGroupReplyDraft(botId, current, group, bots))
+    }
+  }
   const workingCount =
     group?.members.filter((member) => sessions.get(member.sessionId)?.isWorking).length ?? 0
   const repliesLabel = t('bots.groups.repliesValue', 'Replies: {{value0}}', { value0: audience })
@@ -241,10 +247,8 @@ export function MobileBotGroupRoom({
                 botFolderById={botFolderById}
                 sessions={sessions}
                 fontScale={fontScale}
-                onStop={(botId) => void stop(botId)}
-                onReply={(botId) =>
-                  group && setDraft((current) => botGroupReplyDraft(botId, current, group, bots))
-                }
+                onStop={stopBot}
+                onReply={replyToBot}
               />
             ))
           }
