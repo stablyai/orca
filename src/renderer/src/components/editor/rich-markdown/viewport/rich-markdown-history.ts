@@ -6,7 +6,7 @@ import {
   firstOpenFileById
 } from '@/store/slices/editor/tabs/workspace-editor-files'
 import { editorViewTab } from '@/store/slices/editor/tabs/editor-view-placement'
-import type { EditorOpenResult } from '@/store/slices/editor/types/editor-open-link-intent'
+import type { MarkdownLinkHistory } from '@/store/slices/editor/types/editor-files-slice'
 import {
   editorViewCacheKey,
   scrollTopCache,
@@ -18,25 +18,26 @@ type Trail = Record<HistorySwipeDirection, Position[]>
 const trails = new Map<string, Trail>()
 const mounted = new Map<string, RichMarkdownHistory>()
 
-export function captureRichMarkdownLink(fileId: string, viewId?: string) {
+export function captureRichMarkdownLink(
+  fileId: string,
+  viewId?: string
+): MarkdownLinkHistory | undefined {
   const source = editorViewTab(useAppStore.getState(), fileId, viewId)
   const history = source && mounted.get(source.id)
   if (!source || !history) {
     return undefined
   }
   const position = history.position()
-  return (view: EditorOpenResult, anchor?: string | null): void => {
+  return (view) => {
     if (view.groupId !== source.groupId) {
       return
     }
     if (view.viewStateId === source.id) {
-      if (anchor) {
-        history.recordJump(position)
-      }
-      return
+      return 'same-view'
     }
     history.recordJump(position)
     transfer(source.id, view.viewStateId, history.trail)
+    return 'transferred'
   }
 }
 

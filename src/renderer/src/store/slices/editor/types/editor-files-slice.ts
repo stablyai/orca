@@ -54,6 +54,10 @@ export type OpenFileOptions = {
   groupIndex?: number
 }
 
+export type MarkdownLinkHistory = (
+  view: EditorOpenResult
+) => 'same-view' | 'transferred' | undefined
+
 export type EditorFilesSlice = {
   openFiles: OpenFile[]
   /** Buffer state per record (file identity, or tab id for views that never share); views mirror it. */
@@ -118,7 +122,7 @@ export type EditorFilesSlice = {
   activateMarkdownLink: (
     rawHref: string | undefined,
     ctx: {
-      onMarkdownOpened?: (view: EditorOpenResult, anchor?: string | null) => void
+      onMarkdownOpened?: MarkdownLinkHistory
       sourceFilePath: string
       worktreeId: string
       worktreeRoot: string | null

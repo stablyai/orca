@@ -26,10 +26,8 @@ function mount(id: string, top: number) {
 
 it('retains a heading across remount and hands the same trail back through a renamed tab', () => {
   const first = mount('a', 42)
-  captureRichMarkdownLink('a.md', 'a')?.(
-    { fileId: 'a.md', viewStateId: 'a', groupId: 'g' },
-    'section'
-  )
+  const sameView = { fileId: 'a.md', viewStateId: 'a', groupId: 'g' }
+  first.recordJump()
   first.dispose()
   const second = mount('a', 125)
   expect(second.canNavigate('back')).toBe(true)
@@ -37,7 +35,7 @@ it('retains a heading across remount and hands the same trail back through a ren
   second.dispose()
   state.unifiedTabsByWorktree = { w: [tab('a'), tab('b')] }
   state.openFiles.push({ id: 'b.md', filePath: '/b.md' })
-  shown?.({ fileId: 'b.md', viewStateId: 'b', groupId: 'g' }, 'details')
+  shown?.({ fileId: 'b.md', viewStateId: 'b', groupId: 'g' })
   const linked = mount('b', 300)
   state.openFiles = [
     { id: 'a.md', filePath: '/renamed.md' },
@@ -49,6 +47,9 @@ it('retains a heading across remount and hands the same trail back through a ren
   const restored = mount('a', 125)
   expect(restored.navigate('back')).toBe(true)
   expect(restored.position().top).toBe(42)
+  // A same-view link without a matching heading must leave Forward intact.
+  captureRichMarkdownLink('a.md', 'a')?.(sameView)
+  expect(restored.canNavigate('back')).toBe(false)
   expect(restored.navigate('forward')).toBe(true)
   expect(restored.position().top).toBe(125)
   expect(restored.canNavigate('forward')).toBe(true)

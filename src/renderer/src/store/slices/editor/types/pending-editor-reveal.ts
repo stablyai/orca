@@ -12,7 +12,7 @@ export type PendingEditorReveal = {
 }
 
 /** A heading a `file.md#heading` link asked the opened markdown view to reveal. */
-export type PendingMarkdownAnchor = { fileId: string; anchor: string }
+export type PendingMarkdownAnchor = { fileId: string; anchor: string; recordOnReveal?: boolean }
 
 export type PendingEditorFocusRequest = {
   fileId: string
