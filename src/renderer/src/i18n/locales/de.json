@@ -377,6 +377,7 @@
     },
     "botWindow": {
       "offlineNotice": "Host ist offline. Aktionen sind erst nach Wiederverbindung verfügbar.",
+      "hostFullNotice": "Der Computer von {{bot}} hat sein Verbindungslimit erreicht. Orca versucht es weiter.",
       "offlineBot": "Offline-Bot"
     },
     "tabWindow": {
@@ -32202,6 +32203,7 @@
       "delete": "Bot löschen",
       "runsOn": "Läuft auf {{host}}",
       "disconnected": "Getrennt",
+      "hostFull": "Verbindungslimit erreicht",
       "idle": "Inaktiv",
       "paused": "Pausiert",
       "reading": "Liest deine Nachricht",
@@ -33316,10 +33318,7 @@
       "lookNowPaused": "Schalte den Bot ein, damit er sich umsieht.",
       "lookNowFailed": "Das Umsehen konnte nicht gestartet werden. Versuche es erneut.",
       "startFailed": "Dieser Vorschlag ist nicht mehr aufgeführt.",
-      "newSuggestions_one": "{{count}} neuer Vorschlag · zum Ansehen klicken",
-      "newSuggestions_other": "{{count}} neue Vorschläge · zum Ansehen klicken",
       "newCount": "{{count}} neu",
-      "newSuggestions": "{{count}} neue Vorschläge · zum Ansehen klicken",
       "lookingShort": "Sieht sich um"
     },
     "firstScreen": {
