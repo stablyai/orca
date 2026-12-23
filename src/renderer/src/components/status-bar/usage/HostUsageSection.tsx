@@ -306,10 +306,7 @@ export function HostUsageSection({
           return <React.Fragment key={row.key}>{details}</React.Fragment>
         }
         // An unpinned switcher can infer a different distro from the saved logins.
-        const canSwitch =
-          !localDistro ||
-          (account?.usageTarget.runtime === 'wsl' &&
-            account.usageTarget.wslDistro?.trim().toLowerCase() === localDistro.toLowerCase())
+        const canSwitch = account?.usageTarget.runtime !== 'wsl' || !!row.pinnedWslDistro
         return (
           <UsageProviderRefreshContext.Provider key={row.key} value={refreshContext}>
             {(canSwitch && renderRow(row.limits, rowNode, usage, buildRow)) || details}

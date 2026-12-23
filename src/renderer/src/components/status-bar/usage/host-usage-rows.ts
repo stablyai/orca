@@ -9,6 +9,7 @@ import type {
 import { HOST_SYSTEM_DEFAULT_USAGE_IDS } from '../../../../../shared/agent-accounts/host-system-default-usage'
 import { matchesRuntime } from './host-usage-runtime-match'
 import { scopeAccountRows } from './host-usage-account-scope'
+import { getCodexStatusActiveId as getSwitcherCodexActiveId } from '../accounts/status-bar-codex-accounts'
 
 type AccountProvider = 'claude' | 'codex'
 type Roster = ProviderAccountsSnapshot[AccountProvider]
@@ -30,6 +31,8 @@ export type HostUsageRow = {
   accountId: string | null
   accountLabel: string | null
   inactive: boolean
+  /** A stamped distro alone does not pin the switcher's account selection. */
+  pinnedWslDistro?: string
   selectionUnknown?: boolean
   lastUpdatedAt?: number | null
   resetReading?: ProviderRateLimits | null
@@ -70,9 +73,11 @@ export function hostUsageRows(
   const liveElsewhere = new Set<AccountProvider>()
   const scoped = {
     ...(accounts.claude
-      ? { claude: scopeAccountRows({ ...accounts.claude, provider: 'claude' }) }
+      ? { claude: scopeAccountRows({ ...accounts.claude, provider: 'claude' }, providers) }
       : {}),
-    ...(accounts.codex ? { codex: scopeAccountRows({ ...accounts.codex, provider: 'codex' }) } : {})
+    ...(accounts.codex
+      ? { codex: scopeAccountRows({ ...accounts.codex, provider: 'codex' }, providers) }
+      : {})
   }
   for (const limits of providers) {
     const provider =
@@ -131,6 +136,15 @@ export function hostUsageRows(
         provider !== null
       ),
       accountId,
+      pinnedWslDistro:
+        own?.usageTarget?.runtime === 'wsl' &&
+        own.usageTarget.wslDistro?.trim() &&
+        reading &&
+        !mismatched &&
+        (provider !== 'codex' ||
+          getSwitcherCodexActiveId(own.roster, own.usageTarget) === accountId)
+          ? own.usageTarget.wslDistro
+          : undefined,
       accountLabel:
         own?.rosterKnown !== false && own && reading && !mismatched
           ? accountLabel(

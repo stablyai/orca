@@ -1,4 +1,7 @@
-import type { RateLimitRuntimeTarget } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import type {
+  ProviderRateLimits,
+  RateLimitRuntimeTarget
+} from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { HOST_SYSTEM_DEFAULT_USAGE_IDS } from '../../../../../shared/agent-accounts/host-system-default-usage'
 import {
   getClaudeStatusAccountsForTarget,
@@ -11,23 +14,26 @@ import {
   normalizeCodexStatusRuntimeTarget
 } from './all-hosts-codex-accounts'
 import { toCodexStatusRuntimeTarget } from '../accounts/status-bar-runtime-targets'
-import { matchesRuntime } from './host-usage-runtime-match'
+import { matchesRuntime, stampedUsageDistro } from './host-usage-runtime-match'
 import type { ProviderAccountRows } from './host-usage-rows'
 
 /** One provider's roster, cached readings and selection, narrowed to the runtime its section reads. */
 export function scopeAccountRows(
   own:
     | ({ provider: 'claude' } & ProviderAccountRows<'claude'>)
-    | ({ provider: 'codex' } & ProviderAccountRows<'codex'>)
+    | ({ provider: 'codex' } & ProviderAccountRows<'codex'>),
+  providers: readonly ProviderRateLimits[]
 ): ProviderAccountRows & {
   activeId: string | null | undefined
   scopedIds: Set<string>
   target: RateLimitRuntimeTarget
 } {
-  // The desktop resolves the default distro before looking up its named account selection.
-  const rawTarget = toCodexStatusRuntimeTarget(
-    own.verifiedDistro ? { runtime: 'wsl', wslDistro: own.verifiedDistro } : own.usageTarget
-  )
+  const rawTarget = toCodexStatusRuntimeTarget(own.usageTarget)
+  if (rawTarget.runtime === 'wsl' && !rawTarget.wslDistro) {
+    // A paired Windows desktop can also resolve its default distro without pinning the target.
+    rawTarget.wslDistro =
+      own.verifiedDistro ?? stampedUsageDistro(providers.find((p) => p.provider === own.provider))
+  }
   const wslSelection = own.roster.activeAccountIdsByRuntime?.wsl
   const hasDefaultSelection =
     rawTarget.runtime === 'wsl' &&

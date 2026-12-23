@@ -196,6 +196,7 @@ it.each(['claude', 'codex'] as const)(
     const ubuntu = get('wsl', 'Ubuntu', 'ubuntu')
     expect(ubuntu.map((row) => row.accountId)).toEqual(['ubuntu'])
     expect(ubuntu[0].inactive).toBe(false)
+    expect(ubuntu[0].pinnedWslDistro).toBe('Ubuntu')
     const debian = get('wsl', 'Debian', null)
     expect(debian.map((row) => row.accountId)).toEqual([null, 'debian'])
     expect(debian[0].inactive).toBe(false)
@@ -763,46 +764,55 @@ it('does not infer a different distro from the sole saved login when a default r
   }
   const rows = hostUsageRows([limits], {
     claude: {
-      roster: { accounts: [debian], activeAccountId: null },
+      roster: {
+        accounts: [debian],
+        activeAccountId: null,
+        activeAccountIdsByRuntime: { host: null, wsl: { __default__: null, Debian: 'debian' } }
+      },
       usageTarget: { runtime: 'wsl', wslDistro: null },
-      verifiedDistro: 'Ubuntu',
       inactiveAccounts: []
     }
   })
   expect(rows.map((row) => row.accountId)).toEqual([null])
+  expect(rows[0].inactive).toBe(false)
+  expect(rows[0].pinnedWslDistro).toBeUndefined()
 })
 
-it('uses the resolved WSL roster and selection even when the default lane is empty', () => {
-  const limits = {
-    ...reading('codex'),
-    usageMetadata: {
-      readingAccount: { runtime: 'wsl' as const, wslDistro: 'Ubuntu', accountId: 'a' }
-    }
-  }
-  const rows = hostUsageRows(
-    [limits],
-    {
-      codex: {
-        roster: {
-          accounts: roster.accounts.map((entry) => ({
-            ...entry,
-            managedHomeRuntime: 'wsl' as const,
-            wslDistro: 'Ubuntu'
-          })),
-          activeAccountId: null,
-          activeAccountIdsByRuntime: { host: null, wsl: { __default__: null, Ubuntu: 'a' } }
-        },
-        usageTarget: { runtime: 'wsl', wslDistro: null },
-        verifiedDistro: 'Ubuntu',
-        inactiveAccounts: []
+it.each(['Ubuntu', undefined])(
+  'uses the resolved WSL roster and selection with section distro %s',
+  (verifiedDistro) => {
+    const limits = {
+      ...reading('codex'),
+      usageMetadata: {
+        readingAccount: { runtime: 'wsl' as const, wslDistro: 'Ubuntu', accountId: 'a' }
       }
-    },
-    0
-  )
-  expect(rows.map((row) => [row.accountId, row.inactive, row.limits.session?.usedPercent])).toEqual(
-    [
+    }
+    const rows = hostUsageRows(
+      [limits],
+      {
+        codex: {
+          roster: {
+            accounts: roster.accounts.map((entry) => ({
+              ...entry,
+              managedHomeRuntime: 'wsl' as const,
+              wslDistro: 'Ubuntu'
+            })),
+            activeAccountId: null,
+            activeAccountIdsByRuntime: { host: null, wsl: { __default__: null, Ubuntu: 'a' } }
+          },
+          usageTarget: { runtime: 'wsl', wslDistro: null },
+          verifiedDistro,
+          inactiveAccounts: []
+        }
+      },
+      0
+    )
+    expect(rows[0].pinnedWslDistro).toBeUndefined()
+    expect(
+      rows.map((row) => [row.accountId, row.inactive, row.limits.session?.usedPercent])
+    ).toEqual([
       ['a', false, 10],
       ['b', true, undefined]
-    ]
-  )
-})
+    ])
+  }
+)

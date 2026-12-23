@@ -1,4 +1,5 @@
 import type {
+  ProviderRateLimits,
   RateLimitRuntimeTarget,
   RateLimitState,
   UsageReadingAccount
@@ -31,15 +32,19 @@ export function matchesRuntime(
         getCodexStatusWslKey(target.wslDistro).toLowerCase()
 }
 
+export function stampedUsageDistro(limits: ProviderRateLimits | null | undefined): string | null {
+  const metadata = limits?.usageMetadata
+  const stamp = metadata?.readingAccount ?? metadata?.attemptedAccount
+  return stamp?.runtime === 'wsl' ? stamp.wslDistro?.trim() || null : null
+}
+
 /** A default WSL target has no name until the desktop attributes a read to a distro. */
 export function localUsageDistro(local: RateLimitState, provider: AccountProvider): string | null {
   const target = provider === 'claude' ? local.claudeTarget : local.codexTarget
   if (target.runtime !== 'wsl') {
     return null
   }
-  const metadata = local[provider]?.usageMetadata
-  const stamp = metadata?.readingAccount ?? metadata?.attemptedAccount
-  return target.wslDistro?.trim() || (stamp?.runtime === 'wsl' && stamp.wslDistro?.trim()) || null
+  return target.wslDistro?.trim() || stampedUsageDistro(local[provider])
 }
 
 export function unpairedUsageDistros(
