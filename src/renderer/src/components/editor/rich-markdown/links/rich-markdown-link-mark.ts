@@ -48,6 +48,8 @@ function findBetweenProseTerminators(find: PasteRuleFinder): PasteRuleFinder {
 }
 
 export const RichMarkdownLink = Link.extend({
+  // Tiptap makes an autolinking link inclusive, so text typed after it would join the link.
+  inclusive: false,
   renderMarkdown: (node, helpers, context) =>
     Link.config.renderMarkdown?.(
       {

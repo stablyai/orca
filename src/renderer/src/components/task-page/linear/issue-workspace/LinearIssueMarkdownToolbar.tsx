@@ -15,6 +15,8 @@ import {
   Strikethrough
 } from 'lucide-react'
 
+import { getRichMarkdownSelectedLinkAttributes } from '@/components/editor/rich-markdown/links/rich-markdown-selected-link-actions'
+import { applyRichMarkdownLinkSave } from '@/components/editor/rich-markdown/links/useLinkBubble'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/class-names'
 import { translate } from '@/i18n/i18n'
@@ -64,7 +66,7 @@ function applyLinearIssueLink(editor: Editor | null): void {
   if (!editor) {
     return
   }
-  if (editor.isActive('link')) {
+  if (getRichMarkdownSelectedLinkAttributes(editor)) {
     editor.chain().focus().unsetLink().run()
     return
   }
@@ -85,7 +87,7 @@ function applyLinearIssueLink(editor: Editor | null): void {
     return
   }
 
-  editor.chain().focus().extendMarkRange('link').setLink({ href: trimmed }).run()
+  applyRichMarkdownLinkSave(editor, trimmed)
 }
 
 type ActiveFormat =
@@ -113,7 +115,7 @@ function readActiveFormats(editor: Editor | null): Record<ActiveFormat, boolean>
     orderedList: editor?.isActive('orderedList') ?? false,
     taskList: editor?.isActive('taskList') ?? false,
     blockquote: editor?.isActive('blockquote') ?? false,
-    link: editor?.isActive('link') ?? false
+    link: editor !== null && getRichMarkdownSelectedLinkAttributes(editor) !== undefined
   }
 }
 
