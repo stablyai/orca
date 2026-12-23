@@ -11,6 +11,7 @@ import { rewatchLocal } from '../external-conversations/external-conversation-wa
 import type { OutboundFileItem } from '../local-connectors/outbound-files'
 import { clearTrailingPatchTimer, dispatchLarkActivityPatch } from './lark-activity-patch'
 import { notifyLarkDispatchFailed } from './lark-bridge-delivery'
+import type { LarkGroupReplyModeResolver } from './lark-group-reply-mode'
 import { isLarkQuotaExceededError } from './lark-http-transport'
 import { isLarkSendPermissionError, type LarkSendOutcome } from './lark-send-permission'
 import { prepareLarkDispatchInput } from './lark-quoted-message'
@@ -52,6 +53,7 @@ export type LarkBridgeDeps = {
   resolveActorName?: (appId: string, openId: string) => string
   getRouter: () => LarkRouter
   getInstallationId?: (appId: string) => string | undefined
+  resolveGroupReplyMode?: LarkGroupReplyModeResolver
   replyJournal?: () => ConnectorReplyJournal | null
   onSendOutcome?: (appId: string, outcome: LarkSendOutcome) => void
   now?: () => number
@@ -183,27 +185,24 @@ export class LarkBridge {
     const ack = client.addReaction(messageId, ACK_REACTION_EMOJI).then((r) => r.reactionId || null)
     this.ackReactions.track(appId, messageId, ack)
 
-    const { containerId, statusMessageId, replyToMessageId, existingThread } =
+    const { containerId, statusMessageId, replyToMessageId, replyMode, existingThread } =
       await openOrReuseLarkContainer({
         client,
         routed,
         stateStore: this.deps.stateStore,
         replyInThreadDisabled: this.replyInThreadDisabled,
+        resolveGroupReplyMode: this.deps.resolveGroupReplyMode,
         now: this.now()
       })
     const externalId = larkConversationExternalId(appId, containerId)
     this.ackReactions.setConversation(appId, messageId, externalId)
     const existing = statusMessageId ? undefined : this.turnUi.activeSlot(externalId)
     const openTurn = () =>
-      openLarkMessageTurn(
-        this.turnUi,
-        this.deps.stateStore,
-        client,
-        routed,
-        externalId,
+      openLarkMessageTurn(this.turnUi, this.deps.stateStore, client, routed, externalId, {
         statusMessageId,
-        replyToMessageId
-      )
+        replyToMessageId,
+        replyMode
+      })
     const turn = existing ? undefined : await openTurn()
     const { delivery, markAccepted } = await deliverLarkTopicTurn({
       ...this.deps,
@@ -241,8 +240,8 @@ export class LarkBridge {
     await this.ackReactions.clear(appId, [messageId])
   }
 
-  answerPrompt(prompt: LarkPendingPrompt, optionId: string, actorOpenId: string): Promise<boolean> {
-    return answerLarkPrompt({
+  answerPrompt = (prompt: LarkPendingPrompt, optionId: string, actorOpenId: string) =>
+    answerLarkPrompt({
       ...this.deps,
       seam: this.deps.seam(),
       client: this.deps.getClient(prompt.appId),
@@ -251,11 +250,9 @@ export class LarkBridge {
       optionId,
       actorOpenId
     })
-  }
 
-  cancelConversation(appId: string, extId: string, msgId?: string, turnId?: number) {
-    return cancelLarkConversation(this.deps, this.turnUi, appId, extId, this.now(), msgId, turnId)
-  }
+  cancelConversation = (appId: string, extId: string, msgId?: string, turnId?: number) =>
+    cancelLarkConversation(this.deps, this.turnUi, appId, extId, this.now(), msgId, turnId)
 
   private async handleSeamEvent(event: ConversationSnapshot | ConversationEvent): Promise<void> {
     if (event.kind === 'snapshot' || event.conversation.source !== 'lark') {

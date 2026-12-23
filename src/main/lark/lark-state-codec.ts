@@ -3,6 +3,10 @@ import { randomUUID } from 'node:crypto'
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import * as z from 'zod'
+import {
+  LarkGroupReplyModeSchema,
+  type LarkGroupReplyMode
+} from '../../shared/connector-bot-lark-contract'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 
 export type LarkThreadRecord = {
@@ -11,6 +15,7 @@ export type LarkThreadRecord = {
   rootMessageId: string
   chatId: string
   botId: string
+  replyMode?: LarkGroupReplyMode
   createdAt: number
   updatedAt: number
   lastHandledCreateTime?: string
@@ -42,6 +47,7 @@ const LarkThreadRecordSchema = lazyZodSchema(() =>
     rootMessageId: z.string(),
     chatId: z.string(),
     botId: z.string(),
+    replyMode: LarkGroupReplyModeSchema.optional().catch(undefined),
     createdAt: z.number(),
     updatedAt: z.number(),
     lastHandledCreateTime: z.string().optional()

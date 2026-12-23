@@ -11,7 +11,7 @@ import { describeClipboardWriteFailure } from '@/lib/clipboard/clipboard-write-f
 import { refreshBotHost } from '@/lib/bot-catalog'
 import { botLarkCalls } from '@/lib/bot-lark-calls'
 import { refreshBotLark, useBotLark } from '@/lib/bot-lark-state'
-import type { Bot, BotLarkApp } from '../../../../../shared/bot-types'
+import { botLarkGroupReplyMode, type Bot, type BotLarkApp } from '../../../../../shared/bot-types'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 import { AttentionDot } from '../AttentionDot'
 import { copyConnectorDiagnostics } from '../bot-connector-diagnostics-copy'
@@ -24,6 +24,7 @@ import { BotWhoCanAskInsetList } from '../BotWhoCanAskInsetList'
 import { useBotComputerLabel } from '../use-bot-host-label'
 import { CopyFieldRow } from './BotLarkSetupSteps'
 import { larkCardFace } from './bot-lark-card-face'
+import { LarkGroupReplyModeRow } from './LarkGroupReplyModeRow'
 import { LarkHearAppsNote } from './LarkHearAppsNote'
 import { useLarkWhoCanAsk } from './use-lark-who-can-ask'
 import {
@@ -170,17 +171,24 @@ export function BotLarkCard(p: {
 
   const appName = larkAppDisplayName(app.botName, bot.name, face.live?.botName)
   const isPendingAdmin = face.kind === 'pending-admin'
+  const groupReplyMode = botLarkGroupReplyMode(bot)
   const howToAsk = isPendingAdmin
     ? t(
         'bots.lark.connection.howToAskMentionOnly',
         'Send a direct message to <code>{{name}}</code>, or mention <code>@{{name}}</code> in a group (mention again for each follow-up).',
         { name: appName, ...HOW_TO_ASK_ESCAPED }
       )
-    : t(
-        'bots.lark.connection.howToAsk',
-        'Send a direct message to <code>{{name}}</code>, or mention <code>@{{name}}</code> in a group to start a thread. Reply inside the thread to continue.',
-        { name: appName, ...HOW_TO_ASK_ESCAPED }
-      )
+    : groupReplyMode === 'main_chat'
+      ? t(
+          'bots.lark.connection.howToAskMainChat',
+          'Send a direct message to <code>{{name}}</code>, or mention <code>@{{name}}</code> in a group to reply in the main chat. Reply to its message to continue.',
+          { name: appName, ...HOW_TO_ASK_ESCAPED }
+        )
+      : t(
+          'bots.lark.connection.howToAsk',
+          'Send a direct message to <code>{{name}}</code>, or mention <code>@{{name}}</code> in a group to start a thread. Reply inside the thread to continue.',
+          { name: appName, ...HOW_TO_ASK_ESCAPED }
+        )
 
   const adminCopyLabel = t('bots.lark.setup.copyAdminLink', 'Copy admin approval link')
   const checkAgainLabel = t('bots.lark.setup.checkAgain', 'Check again')
@@ -368,6 +376,7 @@ export function BotLarkCard(p: {
               </p>
             </div>
           </BotConnectorSection>
+          <LarkGroupReplyModeRow bot={bot} />
           <BotWhoCanAskInsetList bot={bot} service={people} />
           <LarkHearAppsNote
             bot={bot}

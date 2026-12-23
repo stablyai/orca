@@ -144,7 +144,7 @@ export class LarkRestClient {
     const body = {
       msg_type: input.msgType,
       content: toContent(input.content),
-      ...(input.replyInThread ? { reply_in_thread: true } : {}),
+      ...(input.replyInThread !== undefined ? { reply_in_thread: input.replyInThread } : {}),
       uuid: input.uuid ?? randomUUID()
     }
     return parseMessageResult(

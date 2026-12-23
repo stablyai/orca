@@ -35,6 +35,13 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
       throw new InvalidArgumentError(refusal)
     }
   }
+  if (u.larkGroupReplyMode !== undefined) {
+    const refusal = 'Only the owner can change how this bot replies in Feishu / Lark groups.'
+    ownerOnly(context, refusal)
+    if (isTeammate) {
+      throw new InvalidArgumentError(refusal)
+    }
+  }
   if (u.telegramBots !== undefined && !telegramConnectorOn()) {
     throw new Error(BOT_TELEGRAM_OFF)
   }

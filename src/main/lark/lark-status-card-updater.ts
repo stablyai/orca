@@ -222,7 +222,9 @@ export async function cancelLarkConversation(
   if (!seam || !parsed || parsed.appId !== appId) {
     return false
   }
-  const thread = deps.stateStore.findThread(appId, { rootMessageId: parsed.containerId })
+  const thread =
+    deps.stateStore.findThread(appId, { threadId: parsed.containerId }) ??
+    deps.stateStore.findThread(appId, { rootMessageId: parsed.containerId })
   const canonical = thread ? larkConversationExternalId(appId, thread.threadId) : externalId
   const live = openMessageId
     ? turnUi.stops.get(`s:${turnUi.keyOf(appId, openMessageId)}`)

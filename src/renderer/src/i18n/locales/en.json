@@ -35046,7 +35046,13 @@
         "appNotEnabledDetail": "An org admin in {{org}} must enable {{name}} before direct messages or <code>@{{name}}</code> mentions work.",
         "cantSendReplies": "Can’t send replies",
         "cantSendRepliesDetail": "{{name}} can’t reply in {{service}} until “Send messages as an app” is turned on and published.",
-        "openPermissions": "Open {{service}} permissions"
+        "openPermissions": "Open {{service}} permissions",
+        "howToAskMainChat": "Send a direct message to <code>{{name}}</code>, or mention <code>@{{name}}</code> in a group to reply in the main chat. Reply to its message to continue.",
+        "groupReplyModeLabel": "New @mentions",
+        "groupReplyModeMainChat": "Reply in main chat",
+        "groupReplyModeThread": "Reply in thread",
+        "groupRepliesTitle": "Group replies",
+        "groupReplyModeHelp": "Applies to new @mentions in group main chats. Replies inside existing threads stay in their thread."
       }
     },
     "toolOauth": {

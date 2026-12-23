@@ -17,6 +17,7 @@ import {
 import { findLarkPersonName } from './lark-identity-lookup'
 import { LarkPairingCodeBook } from './lark-pairing-codes'
 import type { LarkPendingPrompt, LarkRouterDeps } from './lark-router-types'
+import type { LarkThreadRecord } from './lark-state-store'
 import { runSerializedByKey } from './lark-topic-turn'
 import type {
   LarkCardActionEvent,
@@ -137,15 +138,17 @@ export class LarkRouter {
         ? this.deps.stateStore.findThread(app.appId, { threadId: event.threadId })
         : null
     // Only plain-reply fallbacks (non-omt_ IDs) match by root_id; real omt_* threads require thread_id.
+    // A main_chat record only matches main-chat follow-ups so replies inside an existing thread stay in-thread.
     if (isGroup && !thread && event.rootId) {
+      const matchesByRoot = (entry: LarkThreadRecord): boolean =>
+        !entry.threadId.startsWith('omt_') && !(event.threadId && entry.replyMode === 'main_chat')
       const byRoot = this.deps.stateStore.findThread(app.appId, { rootMessageId: event.rootId })
       if (byRoot) {
-        thread = !byRoot.threadId.startsWith('omt_')
+        thread = matchesByRoot(byRoot)
           ? byRoot
           : (this.deps.stateStore
               .listThreadsForApp(app.appId)
-              .find((t) => t.rootMessageId === event.rootId && !t.threadId.startsWith('omt_')) ??
-            null)
+              .find((t) => t.rootMessageId === event.rootId && matchesByRoot(t)) ?? null)
       }
     }
     const attachments =

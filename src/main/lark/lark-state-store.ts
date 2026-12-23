@@ -147,20 +147,20 @@ export class LarkStateStore {
     return listForApp(this.seenPeople.values(), appId, (entry) => entry.lastSeenAt)
   }
 
-  upsertThread(input: {
-    appId: string
-    threadId: string
-    rootMessageId: string
-    chatId: string
-    botId: string
-    now?: number
-  }): void {
-    const { now = Date.now(), ...fields } = input
+  upsertThread(
+    input: Pick<
+      LarkThreadRecord,
+      'appId' | 'threadId' | 'rootMessageId' | 'chatId' | 'botId' | 'replyMode'
+    > & { now?: number }
+  ): void {
+    const { now = Date.now(), replyMode, ...fields } = input
     const key = pairKey(fields.appId, fields.threadId)
     const existing = this.threads.get(key)
+    const nextReplyMode = replyMode ?? existing?.replyMode
     this.threads.set(key, {
       ...existing,
       ...fields,
+      ...(nextReplyMode ? { replyMode: nextReplyMode } : {}),
       createdAt: existing?.createdAt ?? now,
       updatedAt: now
     })
@@ -229,11 +229,10 @@ export class LarkStateStore {
     this.schedulePersist()
   }
 
-  hasPendingStatusCard(appId: string, messageId: string): boolean {
-    return this.pendingStatusCards.has(pairKey(appId, messageId))
-  }
+  hasPendingStatusCard = (appId: string, messageId: string): boolean =>
+    this.pendingStatusCards.has(pairKey(appId, messageId))
 
-  getPendingStatusCard(appId: string, messageId: string): LarkPendingStatusCard | undefined {
+  getPendingStatusCard = (appId: string, messageId: string): LarkPendingStatusCard | undefined => {
     const entry = this.pendingStatusCards.get(pairKey(appId, messageId))
     return entry ? clonePendingStatusCard(entry) : undefined
   }

@@ -11,6 +11,10 @@ import {
   type BotTelegramLink
 } from './bots/bot-record-schemas'
 import { normalizeTelegramUsername } from './connector-bot-telegram-contract'
+import {
+  DEFAULT_LARK_GROUP_REPLY_MODE,
+  type LarkGroupReplyMode
+} from './connector-bot-lark-contract'
 
 export {
   BOT_HELD_BACK_AGENTS,
@@ -102,6 +106,13 @@ export function botTelegramBots(bot: Pick<Bot, 'telegramBots'>): BotTelegramLink
 /** Connected local Feishu/Lark apps, in saved order. */
 export function botLarkApps(bot: Pick<Bot, 'larkApps'>): BotLarkLink[] {
   return bot.larkApps ?? []
+}
+
+/** Default reply mode for new top-level @mentions in Feishu/Lark group chats. */
+export function botLarkGroupReplyMode(
+  bot: Pick<Bot, 'larkGroupReplyMode'> | null | undefined
+): LarkGroupReplyMode {
+  return bot?.larkGroupReplyMode ?? DEFAULT_LARK_GROUP_REPLY_MODE
 }
 
 /** "@name" for a linked Telegram bot. */

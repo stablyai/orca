@@ -1,6 +1,7 @@
 // Topic-turn context, log-once failure tracking, per-topic serialization, and container helpers.
 import { isThreadPost } from '../../shared/connector-asker-prompt'
 import type { ConnectorContextItem } from '../../shared/connectors/connector-cloud-contract'
+import type { LarkGroupReplyMode } from '../../shared/connector-bot-lark-contract'
 import { deliveryNote } from '../connector-cloud/connector-delivery-notes'
 import type { ExternalConversationHost } from '../external-conversations/external-conversation-host'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
@@ -8,6 +9,11 @@ import type { Delivery } from '../external-conversations/external-conversation-t
 import { deliverLocalMessage } from '../external-conversations/local-connector-admission'
 import { localConnectorContextItem } from '../local-connectors/admission'
 import { buildConnectorAsker, openLarkGroupThread } from './lark-bridge-delivery'
+import {
+  normalizeLarkGroupReplyMode,
+  resolveLarkGroupReplyMode,
+  type LarkGroupReplyModeResolver
+} from './lark-group-reply-mode'
 import { larkNamesAt, NAMES_WAIT_MS } from './lark-mentions'
 import { larkReplyAccount } from './lark-message-text'
 import type { LarkRestClient } from './lark-rest-client'
@@ -53,9 +59,17 @@ export async function openOrReuseLarkContainer(params: {
   routed: LarkRoutedMessage
   stateStore: LarkStateStore
   replyInThreadDisabled: Set<string>
+  resolveGroupReplyMode?: LarkGroupReplyModeResolver
   now: number
 }) {
-  const { client, routed, stateStore, replyInThreadDisabled, now } = params
+  const {
+    client,
+    routed,
+    stateStore,
+    replyInThreadDisabled,
+    resolveGroupReplyMode = resolveLarkGroupReplyMode,
+    now
+  } = params
   const existingThreadId = routed.existingThreadId ?? routed.event.threadId
   const existingThread =
     routed.isGroup && existingThreadId
@@ -64,26 +78,43 @@ export async function openOrReuseLarkContainer(params: {
   let containerId = routed.event.chatId
   let statusMessageId: string | undefined
   let replyToMessageId: string | undefined = routed.event.messageId
+  let replyMode: LarkGroupReplyMode | undefined
   if (routed.isGroup && routed.existingThreadId) {
     containerId = routed.existingThreadId
-    replyToMessageId = routed.existingRootMessageId ?? routed.event.messageId
+    replyMode = normalizeLarkGroupReplyMode(existingThread?.replyMode)
+    replyToMessageId =
+      replyMode === 'main_chat'
+        ? (existingThread?.threadId ?? routed.existingThreadId)
+        : (routed.existingRootMessageId ?? routed.event.messageId)
   } else if (routed.isGroup) {
-    const opened = await openLarkGroupThread(client, routed, replyInThreadDisabled)
+    // Only a new main-chat @mention reads the reply-mode setting; existing threads stay in-thread.
+    replyMode = routed.event.threadId
+      ? 'thread'
+      : resolveGroupReplyMode({
+          bot: routed.bot,
+          appId: routed.app.appId,
+          chatId: routed.event.chatId
+        })
+    const opened = await openLarkGroupThread(client, routed, replyInThreadDisabled, replyMode)
     ;({ threadId: containerId, statusMessageId } = opened)
-    // A thread Lark minted here is rooted at this message, not at the quoted rootId.
+    // A main-chat reply or newly minted thread anchors on this message, not a quoted rootId.
     const mintedThread = !routed.event.threadId && containerId !== routed.event.messageId
+    const rootMessageId =
+      replyMode === 'main_chat' || mintedThread
+        ? routed.event.messageId
+        : (routed.event.rootId ?? routed.event.messageId)
+    replyToMessageId = replyMode === 'main_chat' ? containerId : rootMessageId
     stateStore.upsertThread({
       appId: routed.app.appId,
       threadId: containerId,
-      rootMessageId: mintedThread
-        ? routed.event.messageId
-        : (routed.event.rootId ?? routed.event.messageId),
+      rootMessageId,
       chatId: routed.event.chatId,
       botId: routed.bot.id,
+      replyMode,
       now
     })
   }
-  return { containerId, statusMessageId, replyToMessageId, existingThread }
+  return { containerId, statusMessageId, replyToMessageId, replyMode, existingThread }
 }
 
 const bareMentionNote = (context?: readonly ConnectorContextItem[]): string =>

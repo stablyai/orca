@@ -18,6 +18,7 @@ import { BotLarkCard } from './BotLarkCard'
 vi.mock('@/lib/bot-catalog', () => ({
   readBots: () => [],
   refreshBotHost: vi.fn().mockResolvedValue(undefined),
+  updateBot: vi.fn(async (bot: Bot, updates: Partial<Bot>) => ({ ...bot, ...updates })),
   useBots: () => []
 }))
 

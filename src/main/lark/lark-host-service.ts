@@ -77,6 +77,7 @@ export class LarkHostService {
         }),
       getRouter: () => this.router,
       getInstallationId: (appId) => this.appsCache.get(appId)?.installationId,
+      resolveGroupReplyMode: deps.resolveGroupReplyMode,
       replyJournal: this.replies.journal,
       onSendOutcome: (appId, outcome) =>
         recordLarkSendOutcome(
@@ -148,11 +149,7 @@ export class LarkHostService {
   }
 
   /** Wakes the outbox drainer after the shared journal fills Lark reply rows. */
-  repliesFilled(): void {
-    if (this.isEnabled()) {
-      void this.bridge.drainReplies()
-    }
-  }
+  repliesFilled = (): void => void (this.isEnabled() && this.bridge.drainReplies())
 
   ownerPlace = (botId: string) =>
     this.closed || !this.isEnabled()

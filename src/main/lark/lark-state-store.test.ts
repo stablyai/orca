@@ -153,6 +153,15 @@ describe('LarkStateStore', () => {
         botId: 'bot-scout',
         now: 1_700_000_000_000
       })
+      first.upsertThread({
+        appId: 'cli_a1b2c3d4e5f60001',
+        threadId: 'om_main_1',
+        rootMessageId: 'om_main_1',
+        chatId: 'oc_1',
+        botId: 'bot-scout',
+        replyMode: 'main_chat',
+        now: 1_700_000_000_050
+      })
       first.recordSeenPerson('cli_a1b2c3d4e5f60001', 'ou_maya', 'Maya Lin', 1_700_000_000_100)
       expect(first.markMessageSeen('cli_a1b2c3d4e5f60001', 'om_dup', 1_700_000_000_200)).toBe(true)
       await first.flush()
@@ -163,6 +172,14 @@ describe('LarkStateStore', () => {
       expect(reopened.findThread('cli_a1b2c3d4e5f60001', { threadId: 'omt_1' })).toMatchObject({
         botId: 'bot-scout',
         rootMessageId: 'om_root_1'
+      })
+      expect(
+        reopened.findThread('cli_a1b2c3d4e5f60001', { threadId: 'omt_1' })?.replyMode
+      ).toBeUndefined()
+      expect(reopened.findThread('cli_a1b2c3d4e5f60001', { threadId: 'om_main_1' })).toMatchObject({
+        botId: 'bot-scout',
+        rootMessageId: 'om_main_1',
+        replyMode: 'main_chat'
       })
       expect(reopened.listSeenPeople('cli_a1b2c3d4e5f60001')).toEqual([
         {

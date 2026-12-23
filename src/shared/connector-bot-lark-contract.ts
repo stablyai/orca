@@ -11,6 +11,12 @@ export type LarkGroupMsgStatus = (typeof LARK_GROUP_MSG_STATUSES)[number]
 
 export const LarkGroupMsgStatusSchema = lazyZodSchema(() => z.enum(LARK_GROUP_MSG_STATUSES))
 
+export const LARK_GROUP_REPLY_MODES = ['thread', 'main_chat'] as const
+export type LarkGroupReplyMode = (typeof LARK_GROUP_REPLY_MODES)[number]
+export const DEFAULT_LARK_GROUP_REPLY_MODE: LarkGroupReplyMode = 'thread'
+
+export const LarkGroupReplyModeSchema = lazyZodSchema(() => z.enum(LARK_GROUP_REPLY_MODES))
+
 export const BOT_LARK_OFF = 'lark_off'
 
 export const LARK_CONNECT_ERRORS = {
