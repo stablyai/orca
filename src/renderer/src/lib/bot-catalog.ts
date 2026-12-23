@@ -304,6 +304,9 @@ export const deleteBot = async (
   bot: BotRef,
   params: Omit<BotDeleteParams, 'botId'> = {}
 ): Promise<void> => {
-  await callBotRpc(bot, 'bots.delete', { ...params, botId: bot.id })
-  await refreshBotHost(bot.hostId)
+  try {
+    await callBotRpc(bot, 'bots.delete', { ...params, botId: bot.id })
+  } finally {
+    await refreshBotHost(bot.hostId)
+  }
 }

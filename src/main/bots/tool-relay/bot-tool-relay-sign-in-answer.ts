@@ -134,10 +134,10 @@ function answerEachRequest(
 export function answerUnavailable(
   req: IncomingMessage,
   res: ServerResponse,
-  body: Buffer | undefined
+  body: Buffer | undefined,
+  text: string = UNAVAILABLE
 ): void {
-  const errors =
-    req.method === 'POST' ? errorsFor(parsed(body), UNAVAILABLE_CODE, UNAVAILABLE) : null
+  const errors = req.method === 'POST' ? errorsFor(parsed(body), UNAVAILABLE_CODE, text) : null
   res.writeHead(502, { 'content-type': 'application/json' })
-  res.end(JSON.stringify(errors ?? { error: UNAVAILABLE }))
+  res.end(JSON.stringify(errors ?? { error: text }))
 }

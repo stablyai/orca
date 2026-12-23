@@ -160,7 +160,8 @@ export function useBotToolSignInAction(
         agent: bot.agent
       })
     : undefined
-  const { line } = botToolSignInWords(face, t, tool.name, hostName)
+  const reason = tool.signIn?.state === 'lost' ? tool.signIn.reason : undefined
+  const line = reason ?? botToolSignInWords(face, t, tool.name, hostName).line
   // On a single-browser paste row (web/phone), the page opens again beside its paste field; keep
   // the picker when the user can switch to another browser (e.g. paired Orca browser).
   const hideForPaste = face === 'waiting' && hostedUrl !== null && (choices?.length ?? 0) <= 1

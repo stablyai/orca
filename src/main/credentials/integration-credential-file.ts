@@ -1,6 +1,7 @@
 import { chmod, readFile, stat } from 'node:fs/promises'
 import {
   CredentialProtectionRefusedError,
+  isTrustedOsBackedSealing,
   resolveCredentialSaveSealing
 } from '../../shared/secure-storage/credential-protection-requirement'
 import { getSecretStore } from '../../shared/secure-storage/secret-store'
@@ -64,6 +65,20 @@ export async function writeEncryptedCredential(
   await writeCredentialFileAtomic(path, Buffer.from(value, 'utf-8'))
 }
 
+/** Everything in `next` is already in `previous`, unchanged. */
+function onlyRemoves(next: unknown, previous: unknown): boolean {
+  if (typeof next !== 'object' || next === null) {
+    return next === previous
+  }
+  if (typeof previous !== 'object' || previous === null) {
+    return false
+  }
+  const saved = new Map(Object.entries(previous))
+  return Object.entries(next).every(
+    ([key, entry]) => saved.has(key) && onlyRemoves(entry, saved.get(key))
+  )
+}
+
 export async function rewriteCredentialAfterRemoval(
   service: IntegrationCredentialService,
   path: string,
@@ -71,8 +86,11 @@ export async function rewriteCredentialAfterRemoval(
 ): Promise<void> {
   const raw = await readFile(path)
   const oldValue = await readStoredCredentialToken(service, raw)
-  const isPlaintext = raw.toString('utf8') === oldValue
-  if (isPlaintext) {
+  if (oldValue === null || !onlyRemoves(JSON.parse(value), JSON.parse(oldValue))) {
+    throw new Error('A removal rewrite may only remove saved entries.')
+  }
+  // With a trusted keychain the remaining entries are sealed, whatever the file was before.
+  if (raw.toString('utf8') === oldValue && !isTrustedOsBackedSealing('electron-sync')) {
     await writeCredentialFileAtomic(path, Buffer.from(value, 'utf8'))
     return
   }

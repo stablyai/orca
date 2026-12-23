@@ -92,7 +92,7 @@ describe('a login refreshed on this host', () => {
       trusted = false
       return json(200, { access_token: 'new-access', refresh_token: 'new-refresh', expires_in: 60 })
     })
-    await expect(refresher.refresh('a', deps)).rejects.toThrow('reconnect to continue')
+    await expect(refresher.refresh('a', deps)).rejects.toThrow('then reconnect')
     expect(forms).toHaveLength(1)
     expect(saved).toHaveLength(0)
   })

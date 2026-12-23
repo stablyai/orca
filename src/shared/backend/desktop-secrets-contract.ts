@@ -21,7 +21,8 @@ export const DesktopSecretsStatusSchema = lazyZodSchema(() =>
       electronSyncAvailable: z.boolean(),
       protectionGap: z.string().nullable(),
       sealing: SecretSealingSchema,
-      mockKeychain: z.boolean()
+      mockKeychain: z.boolean(),
+      unknownBackend: z.literal(true).optional()
     })
     .strip()
 )

@@ -7,7 +7,10 @@ import {
   DesktopSecretsUnsealResultSchema,
   type DesktopSecretsStatus
 } from '../../shared/backend/desktop-secrets-contract'
-import { setRequireOsBackedCredentialProtectionResolver } from '../../shared/secure-storage/credential-protection-requirement'
+import {
+  enforcedProtectionGap,
+  setRequireOsBackedCredentialProtectionResolver
+} from '../../shared/secure-storage/credential-protection-requirement'
 import {
   setSecretStore,
   type SecretSealing,
@@ -46,11 +49,13 @@ export class DesktopBackendSecretStore implements SecretStore {
   }
 
   describeProtectionGap(): string | null {
-    return this.status.protectionGap
+    return enforcedProtectionGap(this.status.protectionGap, this.status.unknownBackend)
   }
 
   describeSealing(): SecretSealing {
-    return this.status.sealing
+    return this.status.unknownBackend && this.describeProtectionGap() === null
+      ? { kind: 'os-keychain' }
+      : this.status.sealing
   }
 
   mockKeychain(): boolean {

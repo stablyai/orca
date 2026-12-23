@@ -28,6 +28,8 @@ import {
 import { settleBotToolRevocations, signOutBotTool } from './bot-tool-oauth-revoke'
 import { discoverBotToolAuth } from './bot-tool-oauth-discovery'
 import { OAuthFetchRefused, secureOAuthFetch } from './secure-oauth-fetch'
+import { writeToolsFile } from '../tool-relay/bot-tool-relay.test-fixtures'
+import { botToolCredentialSource } from './bot-tool-credential-source'
 import { FakeApp, form, registration } from './bot-tool-oauth-fake-app.test-support'
 
 const dirs: string[] = []
@@ -77,6 +79,16 @@ async function signIn(): Promise<void> {
 }
 
 const stored = () => readBotToolOAuth(key.folder, key.credentialId)
+
+async function askWithRejected(rejected: string) {
+  writeToolsFile(key.folder, { [key.credentialId]: app.url })
+  return botToolCredentialSource()({
+    host: 'local',
+    ...key,
+    rejected,
+    signal: new AbortController().signal
+  })
+}
 
 describe('Orca signing in to a bot’s app', () => {
   it('registers as Orca and signs in with PKCE, the exact resource and offline access', async () => {
@@ -289,6 +301,17 @@ describe('Orca signing in to a bot’s app', () => {
     )
     expect(app.hitsTo('/token')).toHaveLength(hits)
     expect(stored()).toEqual(before)
+    await expect(askWithRejected('access-1')).resolves.toEqual({
+      kind: 'unavailable',
+      reason: expect.stringContaining('OS-backed protection is required')
+    })
+    expect(botToolSignInState(key)).toMatchObject({
+      state: 'lost',
+      reason: expect.stringContaining('OS-backed protection is required')
+    })
+    // The login is kept: it reads signed in again once protection is back.
+    setRequireOsBackedCredentialProtectionResolver(() => false)
+    expect(botToolSignInState(key)).toEqual({ state: 'signed-in', limited: false })
   })
 
   it('requires reconnect when protection drops after a refresh was sent', async () => {
@@ -316,10 +339,20 @@ describe('Orca signing in to a bot’s app', () => {
         }
       ]
     }
-    await expect(refreshBotToolAccessToken(key, 'access-1')).rejects.toThrow(
-      'reconnect to continue'
-    )
+    await expect(askWithRejected('access-1')).resolves.toEqual({
+      kind: 'unavailable',
+      reason: expect.stringContaining('then reconnect')
+    })
     expect(stored()).toEqual(before)
+    trusted = true
+    // The saved refresh token is spent: the row says so and it is never sent again.
+    const hits = app.hitsTo('/token').length
+    expect(botToolSignInState(key)).toMatchObject({
+      state: 'lost',
+      reason: expect.stringContaining('then reconnect')
+    })
+    await expect(askWithRejected('access-1')).resolves.toMatchObject({ kind: 'unavailable' })
+    expect(app.hitsTo('/token')).toHaveLength(hits)
   })
 
   it('shares one refresh between calls refused together and stores the rotated token first', async () => {

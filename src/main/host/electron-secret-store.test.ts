@@ -1,3 +1,7 @@
+import {
+  _resetRequireOsBackedCredentialProtectionForTests,
+  setRequireOsBackedCredentialProtectionResolver
+} from '../../shared/secure-storage/credential-protection-requirement'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const backendState = vi.hoisted(
@@ -36,10 +40,18 @@ describe('assessSecretProtection Linux backend determination', () => {
   })
 
   afterEach(() => {
+    _resetRequireOsBackedCredentialProtectionForTests()
     Object.defineProperty(process, 'platform', { value: originalPlatform })
   })
 
+  it('treats an unnamed backend as before while protection is optional', () => {
+    backendState.backend = 'unknown'
+    expect(new ElectronSecretStore().describeProtectionGap()).toBeNull()
+    expect(new ElectronSecretStore().describeSealing()).toEqual({ kind: 'os-keychain' })
+  })
+
   it('never labels an unknown Linux backend as OS protected', () => {
+    setRequireOsBackedCredentialProtectionResolver(() => true)
     const assessment = assessSecretProtection()
     expect(assessment.level).toBe('unavailable')
     expect(assessment.gap).toContain('could not determine')
@@ -47,6 +59,7 @@ describe('assessSecretProtection Linux backend determination', () => {
   })
 
   it('never labels a failing Linux backend probe as OS protected', () => {
+    setRequireOsBackedCredentialProtectionResolver(() => true)
     backendState.throwOnProbe = true
     const assessment = assessSecretProtection()
     expect(assessment.level).toBe('unavailable')
@@ -60,6 +73,7 @@ describe('assessSecretProtection Linux backend determination', () => {
   })
 
   it('never labels the literal unknown Linux backend as OS protected', () => {
+    setRequireOsBackedCredentialProtectionResolver(() => true)
     backendState.backend = 'unknown'
     expect(assessSecretProtection().level).toBe('unavailable')
     expect(new ElectronSecretStore().describeSealing().kind).toBe('none')

@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -23,6 +23,7 @@ import { createOrcadSecretStore } from '../orcad/credentials/orcad-secret-store'
 import {
   CredentialDecryptionError,
   readStoredCredentialToken,
+  rewriteCredentialAfterRemoval,
   writeEncryptedCredential
 } from './integration-credential-file'
 import { createIntegrationTokenFileCache } from './integration-token-file-cache'
@@ -226,5 +227,29 @@ describe('integration-credential-file async secret sealing', () => {
     expect(afterFailure.equals(before)).toBe(true)
     expect(warnSpy).not.toHaveBeenCalled()
     warnSpy.mockRestore()
+  })
+
+  it('rewrites a removal only when it removes, and seals what is left on a trusted keychain', async () => {
+    const path = join(dir, 'bots.enc')
+    const saved = JSON.stringify({ version: 1, bots: { a: { token: 'one' }, b: { token: 'two' } } })
+    writeFileSync(path, saved)
+    setSecretStore({
+      isEncryptionAvailable: () => true,
+      describeSealing: () => ({ kind: 'os-keychain' }),
+      describeProtectionGap: () => null,
+      encryptString: (text) => Buffer.from(`sealed(${text})`),
+      decryptString: () => {
+        throw new Error('plaintext file')
+      }
+    })
+    const changed = JSON.stringify({ version: 1, bots: { a: { token: 'other' } } })
+    await expect(rewriteCredentialAfterRemoval('Telegram', path, changed)).rejects.toThrow(
+      'only remove'
+    )
+    expect(readFileSync(path, 'utf8')).toBe(saved)
+
+    const left = JSON.stringify({ version: 1, bots: { b: { token: 'two' } } })
+    await rewriteCredentialAfterRemoval('Telegram', path, left)
+    expect(readFileSync(path, 'utf8')).toBe(`sealed(${left})`)
   })
 })

@@ -1,3 +1,4 @@
+import { enforcedProtectionGap } from '../../shared/secure-storage/credential-protection-requirement'
 import { app, safeStorage } from 'electron'
 import { guardedSafeStorage, safeStorageWithheldReason } from './safe-storage-availability'
 import type {
@@ -43,7 +44,8 @@ export class ElectronSecretStore implements SecretStore {
   }
 
   describeProtectionGap(): string | null {
-    return assessSecretProtection().gap
+    const { gap, unknownBackend } = assessSecretProtection()
+    return enforcedProtectionGap(gap, unknownBackend)
   }
 
   mockKeychain(): boolean {
@@ -69,6 +71,8 @@ export type SecretProtectionAssessment = {
   level: SecretProtectionLevel
   /** Null when protected; otherwise a user-facing remediation message. */
   gap: string | null
+  /** The Linux backend couldn't be told: a gap only where protection is required. */
+  unknownBackend?: true
 }
 
 export function assessSecretProtection(): SecretProtectionAssessment {
@@ -109,6 +113,7 @@ export function assessSecretProtection(): SecretProtectionAssessment {
   if (process.platform === 'linux' && (linuxBackend === null || linuxBackend === 'unknown')) {
     return {
       level: 'unavailable',
+      unknownBackend: true,
       gap: 'Orca could not determine which keyring backend this system uses, so secrets are not confirmed OS-keyring protected. Install and unlock gnome-keyring or kwallet, then restart Orca.'
     }
   }

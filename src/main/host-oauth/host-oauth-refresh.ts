@@ -1,4 +1,6 @@
 import {
+  CredentialProtectionRefusedError,
+  REFRESHED_SIGN_IN_UNSAVED_MESSAGE,
   assertCredentialSaveAllowed,
   isCredentialProtectionRefusal,
   isOsBackedCredentialProtectionRequired
@@ -161,9 +163,7 @@ export function createHostOAuthRefresher<TLogin>(
         })
       } catch (error) {
         if (config.rotates && error instanceof Error && isCredentialProtectionRefusal(error)) {
-          throw new Error(
-            `${error.message} The refreshed sign-in could not be saved; reconnect to continue.`
-          )
+          throw new CredentialProtectionRefusedError(REFRESHED_SIGN_IN_UNSAVED_MESSAGE)
         }
         throw error
       }

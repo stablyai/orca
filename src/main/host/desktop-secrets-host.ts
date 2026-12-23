@@ -82,7 +82,8 @@ export function createDesktopSecretsHost(
         electronSyncAvailable,
         protectionGap: gap,
         sealing: gap === null ? { kind: 'os-keychain' } : { kind: 'none', reason: gap },
-        mockKeychain
+        mockKeychain,
+        ...(assessment.unknownBackend ? { unknownBackend: true as const } : {})
       }
     },
 

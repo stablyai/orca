@@ -138,7 +138,11 @@ describe('desktop secrets host channel and async Store hydration', () => {
       isAsyncEncryptionAvailable: async () => true,
       encryptStringAsync: async (text) => Buffer.from(text),
       decryptStringAsync: async (data) => ({ result: data.toString(), shouldReEncrypt: false }),
-      assessSecretProtection: () => ({ level: 'unavailable', gap: 'unknown backend' }),
+      assessSecretProtection: () => ({
+        level: 'unavailable',
+        gap: 'unknown backend',
+        unknownBackend: true
+      }),
       isMockKeychain: () => false
     })
     closers.push(pair.close)
@@ -148,7 +152,10 @@ describe('desktop secrets host channel and async Store hydration', () => {
     setSecretStore(store)
     setRequireOsBackedCredentialProtectionResolver(() => false)
     expect(resolveCredentialSaveSealing('electron-sync').seal).toBe(true)
+    expect(store.describeProtectionGap()).toBeNull()
+    expect(store.describeSealing()).toEqual({ kind: 'os-keychain' })
     setRequireOsBackedCredentialProtectionResolver(() => true)
+    expect(store.describeProtectionGap()).toBe('unknown backend')
     expect(resolveCredentialSaveSealing('electron-sync').refusal).toContain(
       'OS-backed protection is required'
     )

@@ -61,9 +61,11 @@ const unsavedAccessTokens = new Map<
   { refreshToken: string; accessToken: string; expiresAt: number }
 >()
 
+const REFRESH_AHEAD_MS = 5 * 60_000
+
 const refresher = createHostOAuthRefresher<GoogleAccountRecord>({
   tokenUrl: GOOGLE_TOKEN_URL,
-  refreshAheadMs: 5 * 60_000,
+  refreshAheadMs: REFRESH_AHEAD_MS,
   rotates: false,
   endedErrors: Object.keys(GRANT_ENDED),
   read: readGoogleAccount,
@@ -117,7 +119,7 @@ export async function refreshGoogleAccount(
   if (
     saved?.status === 'connected' &&
     cached?.refreshToken === saved.refreshToken &&
-    cached.expiresAt > deps.now() &&
+    cached.expiresAt - deps.now() > REFRESH_AHEAD_MS &&
     !force
   ) {
     return { ...saved, accessToken: cached.accessToken, expiresAt: cached.expiresAt }

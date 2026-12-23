@@ -30,8 +30,19 @@ export function _resetRequireOsBackedCredentialProtectionForTests(): void {
   slot()[SLOT] = null
 }
 
+/** With the requirement off, a backend nobody could name counts as protected, as it did before. */
+export function enforcedProtectionGap(
+  gap: string | null,
+  unknownBackend: boolean | undefined
+): string | null {
+  return unknownBackend && !isOsBackedCredentialProtectionRequired() ? null : gap
+}
+
 export const CREDENTIAL_PROTECTION_REFUSAL_PREFIX =
   'Cannot save credential: OS-backed protection is required'
+
+/** A rotated sign-in that couldn't be saved: the old one is spent, so only reconnecting helps. */
+export const REFRESHED_SIGN_IN_UNSAVED_MESSAGE = `${CREDENTIAL_PROTECTION_REFUSAL_PREFIX} to save the refreshed sign-in, but it became unavailable. Restore your system keychain, then reconnect.`
 
 /** A save refused because OS-backed protection is required but unavailable; message carries the prefix above. */
 export class CredentialProtectionRefusedError extends Error {

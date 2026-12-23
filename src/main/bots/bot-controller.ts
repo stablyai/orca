@@ -80,7 +80,8 @@ export type BotControllerDependencies = {
   accountUserId?: () => string | null
   /** Drops what this host keeps for a bot outside its record (its Look around), once it is deleted;
    *  the delete answers after it, so teammates' devices are ended by then. */
-  forgetBot?: (botId: string) => Promise<void>
+  /** Resolves with what couldn't be removed, in words for the person deleting. */
+  forgetBot?: (botId: string) => Promise<string | void>
 }
 
 export class BotController {
@@ -325,7 +326,7 @@ export class BotController {
     })
   }
 
-  delete(params: BotDeleteParams, includePending = false): Promise<{ deleted: boolean }> {
+  delete(params: BotDeleteParams, includePending = false) {
     const { botId, deleteFolder } = params
     return this.serialize(async () => {
       const store = requireBotStore(this.deps.getStore())
@@ -355,9 +356,9 @@ export class BotController {
       this.avatarUploads.forget(bot.id)
       await persistBotStore(store)
       notifyLocalBotOwnershipGone(bot.folderWorkspaceId)
-      await this.deps.forgetBot?.(bot.id)
+      const leftover = await this.deps.forgetBot?.(bot.id)
       this.deps.notifyBotsWritten(true)
-      return { deleted: true }
+      return { deleted: true, ...(leftover ? { leftover } : {}) }
     }, botId)
   }
 

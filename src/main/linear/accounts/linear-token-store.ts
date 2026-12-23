@@ -26,7 +26,7 @@ import {
 import type { LinearWorkspace } from '../../../shared/linear/workspace-types'
 import { readCredentialFileProtection } from '../../credentials/credential-file-protection'
 import { clearWorkspaceLogin, readWorkspaceLogin } from './linear-login-store'
-import { refreshLinearLogin } from './linear-login-refresh'
+import { refreshLinearLogin, refreshLinearLoginIfDue } from './linear-login-refresh'
 import type { SecretAtRestProtection } from '../../../shared/secure-storage/secret-at-rest-protection'
 
 export async function saveWorkspaceToken(workspaceId: string, apiKey: string): Promise<void> {
@@ -67,10 +67,15 @@ export async function loadCredential(workspaceId: string): Promise<LinearCredent
   if (!login) {
     return null
   }
-  await refreshLinearLogin(workspaceId)
-  login = await readWorkspaceLogin(workspaceId)
-  if (!login) {
-    return null
+  // A still-valid token is used as is; only an expired one waits, and hears why it can't be renewed.
+  if (login.expiresAt <= Date.now()) {
+    await refreshLinearLogin(workspaceId)
+    login = await readWorkspaceLogin(workspaceId)
+    if (!login) {
+      return null
+    }
+  } else {
+    refreshLinearLoginIfDue(workspaceId, login)
   }
   let current = login.accessToken
   const reauthorize = async (): Promise<string | null> => {
