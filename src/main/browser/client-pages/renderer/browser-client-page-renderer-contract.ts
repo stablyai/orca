@@ -17,8 +17,10 @@ export type BrowserClientPageRenderer = {
     next: Readonly<BrowserClientPageRendererIdentity>,
     signal: AbortSignal
   ): Promise<void>
+  /** With `destroyedGuestId`, only frees the page that held that destroyed guest. */
   retirePage(
-    page: Readonly<BrowserClientPageRendererIdentity>
+    page: Readonly<BrowserClientPageRendererIdentity>,
+    destroyedGuestId?: number
   ): void | BrowserClientPageRetiredGuest | Promise<void | BrowserClientPageRetiredGuest>
 }
 

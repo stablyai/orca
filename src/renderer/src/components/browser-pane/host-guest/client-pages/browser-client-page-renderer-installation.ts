@@ -36,7 +36,10 @@ type RendererPageRegistry = {
     previous: BrowserClientPageRendererRequest['page'],
     next: BrowserClientPageRendererRequest['page']
   ): void
-  retirePage(page: BrowserClientPageRendererRequest['page']): BrowserClientPageRetiredGuest | void
+  retirePage(
+    page: BrowserClientPageRendererRequest['page'],
+    destroyedGuestId?: number
+  ): BrowserClientPageRetiredGuest | void
 }
 
 let activeRendererPageRegistry: RendererPageRegistry | null = null
@@ -223,7 +226,7 @@ async function handleRequest(
       registry.rekeyPage(request.page, request.nextPage)
       return { type: 'rekeyed' }
     }
-    const guest = registry.retirePage(request.page)
+    const guest = registry.retirePage(request.page, request.destroyedGuestId)
     return guest ? { type: 'retired', guest } : { type: 'retired' }
   } catch (error) {
     return { type: 'failed', errorCode: rendererErrorCode(error) }

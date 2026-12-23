@@ -24,6 +24,7 @@ export function createBrowserClientPageCleanup(
   const claim = target.lifecycleClaim
   const observeViaRendererRetire = target.guestMayExist && !claim
   let observedDestruction: Promise<void> | null = null
+  const observedGuestIds = new Map<Readonly<BrowserClientPageRendererIdentity>, number>()
   const beginRetirement = cleanupStep(() => {
     if (claim && !routeWebContents.beginGuestRetirement(claim)) {
       throw new Error('Browser client page guest retirement was not admitted')
@@ -65,6 +66,7 @@ export function createBrowserClientPageCleanup(
       if (!whenDestroyed) {
         throw new Error('Browser client page guest destruction was not observable')
       }
+      observedGuestIds.set(identity, retired.webContentsId)
       observedDestruction = observedDestruction
         ? Promise.all([observedDestruction, whenDestroyed]).then(() => undefined)
         : whenDestroyed
@@ -93,6 +95,12 @@ export function createBrowserClientPageCleanup(
       !target.guestMayExist ||
       (guestObservable && (await collectCleanupFailure(joinDestruction, failures)))
     if (guestDestroyed) {
+      for (const identity of target.rendererPages) {
+        const guestId = claim?.registration.webContentsId ?? observedGuestIds.get(identity)
+        if (target.renderer && guestId !== undefined) {
+          void reportDestroyedGuest(target.renderer, identity, guestId)
+        }
+      }
       await collectCleanupFailure(releaseSession, failures)
       await collectCleanupFailure(releaseRoute, failures)
     }
@@ -192,6 +200,19 @@ function cleanupStep(run: () => void | Promise<void>, retryable = true): Cleanup
     }
   }
   return Object.assign(step, { succeeded: () => succeeded })
+}
+
+/** A webview tag removed before its guest died never hears `destroyed`, so its window needs telling. */
+async function reportDestroyedGuest(
+  renderer: BrowserClientPageRenderer,
+  identity: Readonly<BrowserClientPageRendererIdentity>,
+  guestId: number
+): Promise<void> {
+  try {
+    await renderer.retirePage(identity, guestId)
+  } catch {
+    // Best effort: a window that is gone took its pages with it.
+  }
 }
 
 function browserClientPageRendererIsCurrent(renderer: BrowserClientPageRenderer): boolean {

@@ -29,6 +29,7 @@ import {
   forgetBrowserClientPageGuestActivity,
   trackBrowserClientPageGuestActivity
 } from './browser-client-page-paint-retention'
+import { BrowserClientPagePartitionCounts } from './browser-client-page-partition-counts'
 import { rekeyBrowserClientRetainedPage } from './browser-client-page-retained-rekey'
 import type { BrowserClientRetainedRendererPage as RetainedPage } from './browser-client-page-retained-state'
 import {
@@ -46,7 +47,7 @@ import {
 export class BrowserClientPageRetainedRegistry {
   private readonly limits: BrowserClientPageRetainedLimits
   private readonly pages = new Map<string, RetainedPage>()
-  private readonly partitionCounts = new Map<string, number>()
+  private readonly partitionCounts = new BrowserClientPagePartitionCounts()
   private root: HTMLDivElement | null = null
   private disposed = false
 
@@ -98,7 +99,7 @@ export class BrowserClientPageRetainedRegistry {
     if (this.pages.size >= this.limits.maxPages) {
       return Promise.reject(new Error('browser_client_page_renderer_capacity'))
     }
-    if ((this.partitionCounts.get(identity.partition) ?? 0) >= this.limits.maxPagesPerPartition) {
+    if (this.partitionCounts.get(identity.partition) >= this.limits.maxPagesPerPartition) {
       return Promise.reject(new Error('browser_client_page_renderer_partition_capacity'))
     }
     return this.createPage(identity, key, initialMetadataRevision).mount
@@ -120,13 +121,24 @@ export class BrowserClientPageRetainedRegistry {
     return findNewestAttachedBrowserClientRetainedPage(this.pages, browserPageId)?.webview ?? null
   }
 
-  retirePage(candidate: RendererPageIdentity): BrowserClientPageRetiredGuest {
+  retirePage(
+    candidate: RendererPageIdentity,
+    destroyedGuestId?: number
+  ): BrowserClientPageRetiredGuest {
     const parsed = BrowserClientPageRendererIdentity.safeParse(candidate)
     if (!parsed.success) {
       throw new Error('browser_client_page_renderer_identity_invalid')
     }
+    const page = this.pages.get(browserClientPageRetainedKey(parsed.data))
+    if (destroyedGuestId !== undefined) {
+      // Why no status check: main saw this exact guest die, and a remounted page has a new id.
+      if (page?.webContentsId === destroyedGuestId) {
+        this.handleDestroyed(page)
+      }
+      return { status: 'absent' }
+    }
     return retireBrowserClientRetainedRendererPage(
-      this.pages.get(browserClientPageRetainedKey(parsed.data)),
+      page,
       (page) => this.disconnectPage(page),
       (page) => this.releasePage(page)
     )
@@ -214,10 +226,7 @@ export class BrowserClientPageRetainedRegistry {
     webview.addEventListener('render-process-gone', onRendererGone)
     webview.addEventListener('load-commit', page.onLoadCommit)
     this.pages.set(key, page)
-    this.partitionCounts.set(
-      identity.partition,
-      (this.partitionCounts.get(identity.partition) ?? 0) + 1
-    )
+    this.partitionCounts.take(identity.partition)
     host.appendChild(webview)
     this.root ??= createBrowserClientPageRetainedRoot(this.options.document)
     this.root.appendChild(host)
@@ -303,12 +312,7 @@ export class BrowserClientPageRetainedRegistry {
     forgetBrowserClientPageGuestActivity(page, this.pages.values())
     releaseBrowserClientRetainedRendererPage(page)
     this.pages.delete(page.key)
-    const nextCount = (this.partitionCounts.get(page.identity.partition) ?? 1) - 1
-    if (nextCount > 0) {
-      this.partitionCounts.set(page.identity.partition, nextCount)
-    } else {
-      this.partitionCounts.delete(page.identity.partition)
-    }
+    this.partitionCounts.free(page.identity.partition)
   }
 
   private disconnectPage(page: RetainedPage): void {

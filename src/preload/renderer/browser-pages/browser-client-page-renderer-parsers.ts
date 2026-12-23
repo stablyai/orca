@@ -87,7 +87,11 @@ export function parseRendererRequest(value: unknown): RendererRequest | null {
     return { type, requestId, page, metadataRevision: rawRevision }
   }
   if (type === 'retirePage') {
-    return { type, requestId, page }
+    const destroyedGuestId = own(value, 'destroyedGuestId')
+    if (destroyedGuestId === undefined) {
+      return { type, requestId, page }
+    }
+    return isPositiveInt(destroyedGuestId) ? { type, requestId, page, destroyedGuestId } : null
   }
   if (type === 'rekeyPage') {
     const nextPage = parseIdentity(own(value, 'nextPage'))

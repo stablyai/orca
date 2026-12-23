@@ -14,6 +14,7 @@ import { wakeBrowserClientPage as wake } from './browser-client-page-memory-regi
 describe('BrowserClientPageMemorySaver cross-window relocation', () => {
   it('relocates live/reloaded pages across windows, preserves URL/revision/affinity, and avoids close deadlock', async () => {
     const events: string[] = []
+    const destroyedReports: string[] = []
     let lastRev: number | undefined
     let guestId = 100
     let liveUrl: string | undefined
@@ -44,12 +45,17 @@ describe('BrowserClientPageMemorySaver cross-window relocation', () => {
         send: (_ch: string, payload: unknown) => {
           const req = BrowserClientPageRendererRequest.parse(payload)
           const { requestId, page } = req
-          events.push(`${req.type === 'mountPage' ? 'm' : 'r'}:${id}:g${page.pageHostGeneration}`)
+          const destroyedReport = req.type === 'retirePage' && req.destroyedGuestId !== undefined
+          if (destroyedReport) {
+            destroyedReports.push(`${id}:g${page.pageHostGeneration}:guest${req.destroyedGuestId}`)
+          } else {
+            events.push(`${req.type === 'mountPage' ? 'm' : 'r'}:${id}:g${page.pageHostGeneration}`)
+          }
           const reply =
             req.type === 'mountPage'
               ? ((lastRev = req.metadataRevision),
                 { requestId, page, type: 'mounted', webContentsId: ++guestId })
-              : (onRetire?.(), { requestId, page, type: 'retired' })
+              : (destroyedReport || onRetire?.(), { requestId, page, type: 'retired' })
           queueMicrotask(() =>
             listeners.forEach((f) => f({ sender: ep, senderFrame: frame }, reply))
           )
@@ -105,6 +111,8 @@ describe('BrowserClientPageMemorySaver cross-window relocation', () => {
       liveUrl = ORCA_BROWSER_BLANK_URL
       expect(await wake('page-a', 22, 7)).toBe(true)
       expect(events.join(',')).toBe('p:11,m:11:g7,r:11:g7,p:22,m:22:g7')
+      // The window that held the destroyed guest is told, not the one the page moved to.
+      expect(destroyedReports).toEqual(['11:g7:guest101'])
       expect(nav).not.toHaveBeenCalled()
       meta(7, 5)
       await run(2, {
