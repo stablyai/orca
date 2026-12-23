@@ -169,11 +169,7 @@ export class PRWatchService {
       return
     }
     for (const { action, candidate } of verified) {
-      const prKey = pullRequestKey(action)
-      if ((this.chatWatches.get(prKey)?.lastActionAt ?? 0) > action.observedAt) {
-        continue
-      }
-      this.renewWatch(prKey, action, candidate, this.now())
+      this.renewWatch(pullRequestKey(action), action, candidate, this.now())
     }
   }
 
@@ -202,16 +198,22 @@ export class PRWatchService {
     })
   }
 
-  /** Runs inside `updateWatches`. */
+  /** Runs inside `updateWatches`. An action time in the future means the clock was set back, so it
+   *  cannot date this action; the action's own time replaces it. */
   private renewWatch(
     prKey: string,
     action: PRChatAction,
     candidate: reads.GitHubPRRefreshCandidate,
     dueAt: number
   ): void {
+    const current = this.chatWatches.get(prKey)?.lastActionAt
+    const dated = current !== undefined && current <= this.now() ? current : undefined
+    if (dated !== undefined && dated > action.observedAt) {
+      return
+    }
     this.chatWatches.set(prKey, {
       candidate,
-      lastActionAt: Math.max(this.chatWatches.get(prKey)?.lastActionAt ?? 0, action.observedAt)
+      lastActionAt: dated === undefined ? action.observedAt : Math.max(dated, action.observedAt)
     })
     refresh.schedulePRWatchRead({ prKey }, candidate, dueAt)
   }
