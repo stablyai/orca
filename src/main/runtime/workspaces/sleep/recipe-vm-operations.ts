@@ -1,3 +1,5 @@
+import { notifyRecipeVmWakeStateChanged } from './recipe-vm-waker-registry'
+
 /** Where a workspace's recipe VM stands for a client about to reach its server. */
 export type RecipeVmState = 'up' | 'waking' | 'asleep'
 
@@ -41,6 +43,9 @@ export function trackPendingVmOperation<T>(
   run: Promise<T>
 ): Promise<T> {
   pendingByWorkspace.set(worktreeId, [...(pendingByWorkspace.get(worktreeId) ?? []), operation])
+  if (operation.kind === 'wake') {
+    notifyRecipeVmWakeStateChanged()
+  }
   return run.finally(() => {
     const left = (pendingByWorkspace.get(worktreeId) ?? []).filter(
       (pending) => pending !== operation
@@ -49,6 +54,9 @@ export function trackPendingVmOperation<T>(
       pendingByWorkspace.set(worktreeId, left)
     } else {
       pendingByWorkspace.delete(worktreeId)
+    }
+    if (operation.kind === 'wake') {
+      notifyRecipeVmWakeStateChanged()
     }
   })
 }

@@ -54,7 +54,9 @@ export function EditorDiffFileSurface({
     )
   }
 
-  const isEditable = activeFile.diffSource === 'unstaged'
+  const isEditable =
+    activeFile.diffSource === 'unstaged' &&
+    !(diffContent.kind === 'text' && diffContent.modifiedIsSymlink)
   if (diffContent.kind === 'binary') {
     if (diffContent.tooLarge) {
       return <DiffTooLargeNotice forConnection={diffContent.tooLargeForConnection} />
@@ -104,6 +106,7 @@ export function EditorDiffFileSurface({
         file={activeFile}
         currentContent={modifiedDiffContent}
         reloadContent={reloadContent}
+        readOnly={!isEditable}
       />
     ) : null
 
@@ -150,7 +153,8 @@ export function EditorDiffFileSurface({
   const diffViewer = (
     <DiffViewer
       // Refresh through modifiedModelKey; keying the widget by content would remount and flash on save.
-      key={`${viewStateScopeId}:${diffReloadNonce}`}
+      // DiffViewer wires edit tracking and save only at mount, so a file/symlink swap must remount it.
+      key={`${viewStateScopeId}:${diffReloadNonce}:${isEditable}`}
       modelKey={diffViewStateKey}
       modelOwnerKey={activeFile.id}
       viewStateId={viewStateScopeId}
