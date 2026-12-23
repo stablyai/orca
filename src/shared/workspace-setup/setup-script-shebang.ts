@@ -48,7 +48,7 @@ export function parseSetupScriptShebang(script: string): SetupScriptShebang | nu
     envAssignments: tokens
       .slice(0, interpreterIndex)
       .filter((token) => ENV_ASSIGNMENT_PATTERN.test(token))
-      .map((token) => token.replace(/=([^'"]*)$/, '="$1"')),
+      .map((token) => token.replace(/^(\w+=)([^'"]*)$/, '$1"$2"')),
     shellOptions: parseShellOptions(tokens.slice(interpreterIndex + 1))
   }
 }
