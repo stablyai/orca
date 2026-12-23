@@ -96,6 +96,28 @@ function isSameSchemeAsDocument(href: string): boolean {
   }
 }
 
+function opensNewWindow(element: EventTarget): boolean {
+  return (
+    readAttribute(element, 'target')?.trim().toLowerCase() === '_blank' &&
+    readAttribute(element, 'download') === null
+  )
+}
+
+// The guest policy denies every new window, so a sibling meant for a new tab opens here instead.
+function openInPlaceUnlessCanceled(click: Event, href: string): void {
+  // Added per click so it runs after every page handler, including those on window.
+  window.addEventListener(
+    'click',
+    (event) => {
+      if (event === click && !event.defaultPrevented) {
+        event.preventDefault()
+        window.location.assign(href)
+      }
+    },
+    { once: true }
+  )
+}
+
 export function handleDocPreviewLinkClick(
   event: Event,
   report: DocPreviewExternalLinkReporter
@@ -114,10 +136,8 @@ export function handleDocPreviewLinkClick(
   }
   // Let the guest navigate sibling preview documents to preserve its history.
   if (isSameSchemeAsDocument(anchor.href)) {
-    // The guest policy denies every new window, so a sibling meant for a new tab opens here instead.
-    if (readAttribute(anchor.element, 'target')?.trim().toLowerCase() === '_blank') {
-      event.preventDefault()
-      window.location.assign(anchor.href)
+    if (opensNewWindow(anchor.element)) {
+      openInPlaceUnlessCanceled(event, anchor.href)
     }
     return
   }

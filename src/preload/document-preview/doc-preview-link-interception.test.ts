@@ -17,16 +17,20 @@ afterEach(() => {
 })
 
 /** A reader's click on a link with these attributes; returns what the preview did with it. */
-function clickLink(attributes: string) {
+function clickLink(attributes: string, onPageClick?: (event: Event) => void) {
   document.body.innerHTML = `<a ${attributes}>Pain points</a>`
   const anchor = document.querySelector('a')!
   const assign = vi.spyOn(window.location, 'assign').mockImplementation(() => {})
   const report = vi.fn()
   const event = new MouseEvent('click', { bubbles: true, cancelable: true })
   Object.defineProperty(event, 'isTrusted', { value: true })
-  anchor.addEventListener('click', (click) => handleDocPreviewLinkClick(click, report), {
+  document.addEventListener('click', (click) => handleDocPreviewLinkClick(click, report), {
+    capture: true,
     once: true
   })
+  if (onPageClick) {
+    anchor.addEventListener('click', onPageClick)
+  }
   anchor.dispatchEvent(event)
   return { href: anchor.href, assign, report, prevented: event.defaultPrevented }
 }
@@ -45,6 +49,21 @@ it('leaves a sibling link without a target to the guest', () => {
   const { assign, report, prevented } = clickLink('href="detail.html#pain"')
 
   expect(report).not.toHaveBeenCalled()
+  expect(prevented).toBe(false)
+  expect(assign).not.toHaveBeenCalled()
+})
+
+it('leaves a target="_blank" sibling link the page cancels to the page', () => {
+  const { assign } = clickLink('href="photo.jpg" target="_blank"', (event) =>
+    event.preventDefault()
+  )
+
+  expect(assign).not.toHaveBeenCalled()
+})
+
+it('leaves a target="_blank" sibling download to the guest', () => {
+  const { assign, prevented } = clickLink('href="data.csv" target="_blank" download')
+
   expect(prevented).toBe(false)
   expect(assign).not.toHaveBeenCalled()
 })
