@@ -1022,7 +1022,6 @@
       "metaResets": "Réinitialisation : {{time}}",
       "metaLimitedAccount": "{{account}} · {{time}}",
       "autoContinue": "Continuer automatiquement",
-      "autoContinueAt": "Reprise automatique : {{time}}",
       "autoContinueFailed": "Impossible de modifier la reprise automatique. Réessayez.",
       "providerAccounts": "Compte {{agent}}",
       "providerAccountsNote": "Change le compte utilisé pour tous les chats avec {{agent}} sur cet ordinateur.",
@@ -2427,7 +2426,6 @@
         "via": "{{name}} via {{bot}}"
       },
       "slackMirror": {
-        "retry": "Réessayer",
         "switch": "Publier ce chat dans Slack",
         "delete": "Supprimer de Slack",
         "channel": "Publie aussi dans le fil de {{channel}}",
@@ -2837,7 +2835,12 @@
       "sessionLimit": "Trop d'appareils dictent sur cet ordinateur. Réessayez quand l'un d'eux aura terminé.",
       "sessionLost": "La dictée a perdu sa connexion à l'ordinateur. Réessayez.",
       "updateFailed": "Impossible de mettre à jour les paramètres de dictée",
-      "connectionTooSlow": "La connexion est trop lente pour la dictée vocale. Réessayez lorsque la connexion s'améliorera."
+      "connectionTooSlow": "La connexion est trop lente pour la dictée vocale. Réessayez lorsque la connexion s'améliorera.",
+      "modelInUse": "Ce modèle vocal est occupé. Patientez un instant puis réessayez.",
+      "modelNotDownloadable": "Ce modèle vocal ne peut pas être téléchargé.",
+      "modelUnknown": "Ce modèle vocal n'est plus disponible.",
+      "modelNotDeletable": "Ce modèle vocal ne peut pas être supprimé.",
+      "dictationUnavailable": "La dictée vocale est indisponible pour le moment."
     },
     "controls": {
       "start": "Dicter",
@@ -3368,6 +3371,7 @@
       "serverUpdateAnyway": "Mettre à jour {{server}} quand même ?",
       "updateAnyway": "Mettre à jour quand même",
       "notNow": "Pas maintenant",
+      "updateAnywayLegacyChats": "Les chats et terminaux en cours peuvent rester actifs. Cet ancien serveur risque d’interrompre la transmission des messages envoyés pendant la mise à jour. Attendez la fin de la mise à jour avant d’envoyer d’autres messages.",
       "updateAnywayUncounted": "Orca n’a pas pu compter les terminaux de cet hôte. La mise à jour n’a lieu que si aucun daemon de terminal n’y est en cours d’exécution, et tous les terminaux exécutés par le serveur d’Orca lui-même seront fermés.",
       "updateAnywayCounted": "Des terminaux sont en cours d’exécution sur cet hôte. Ils continuent de tourner pendant la mise à jour, et leurs volets se reconnectent au redémarrage du serveur Orca.",
       "serverUpdatedTo": "{{server}} mis à jour vers {{version}}",
@@ -8273,8 +8277,6 @@
     "items": {
       "chat": {
         "opensInItems": "S’ouvre dans Éléments",
-        "moreItems": "+{{count}} de plus",
-        "commentOn": "Sur",
         "marked": "A appliqué le statut « Terminé » à {{items}}",
         "canceled": "A annulé {{items}}",
         "added": "A ajouté {{items}}",
@@ -8293,12 +8295,10 @@
         "youMoved": "Vous avez fait passer {{items}} au statut « {{status}} »",
         "youChanged": "Vous avez modifié {{items}}",
         "changes": "{{from}} → {{to}} · {{count}} modifications",
-        "chipLabel": "{{title}}, {{status}}",
         "addedAndMoved": "A ajouté et fait passer {{items}} au statut « {{status}} »",
         "addedAndAsked": "A ajouté {{items}} et vous a posé une question à ce sujet",
         "addedAndDone": "A ajouté {{items}}, puis a appliqué le statut « Terminé »",
         "addedAndCanceled": "A ajouté et annulé {{items}}",
-        "openChat": "Ouvrir {{chat}}",
         "byChat": {
           "moved": "{{chat}} a fait passer {{items}} au statut « {{status}} »",
           "askedYou": "{{chat}} vous a posé une question sur {{items}}",
@@ -8835,8 +8835,6 @@
       "stepCreate": "Créer le bot",
       "stepReply": "Premier message",
       "retryFailed": "Impossible de réessayer. Réessayez dans un instant.",
-      "subtitle": "Votre nouveau bot · utilise votre {{agent}}",
-      "setup": "Configuration",
       "failed": "Impossible de terminer la configuration",
       "tryAgain": "Réessayer",
       "reading": "Découverte de votre configuration…",

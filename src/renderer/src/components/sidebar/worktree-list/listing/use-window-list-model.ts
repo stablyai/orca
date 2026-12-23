@@ -2,21 +2,24 @@ import { useMemo } from 'react'
 import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { selectSidebarLineageParentIdentities } from '@/store/slices/worktrees/metadata/cross-store-lineage-parents'
 import { createHostScopedRepoOf } from '../../../../../../shared/sidebar-list/feed/sidebar-feed-index'
+import { unionSets } from '../../../../../../shared/collections/set-union'
 import {
   filterCollapsedGroupsForProjectWindow,
   filterReposForProjectWindow,
   filterRowsForProjectWindow,
   scopeFolderWorkspacesForProjectWindow,
-  scopeWorktreesForProjectWindow
+  scopeWorktreesForProjectWindow,
+  shouldSkipBotHiddenFilter
 } from '../../../../../../shared/sidebar-list/project-window-scope'
 import type { SidebarListModel, SidebarListModelArgs } from './sidebar-list-model'
 import { useSidebarExternalWorktreeCards } from './use-external-worktree-cards'
 import { useSidebarHostVisibleScope } from './use-host-visible-scope'
 import { useSidebarSectionRows } from './use-section-rows'
 import { useSidebarWorktreeSortOrder } from './use-sort-order'
-import { useOrderHeldWhileEngaged } from './use-order-hold'
+import { useOrderHeldWhileEngaged, useProjectRecencyHeldWhileEngaged } from './use-order-hold'
 import { getWindowSidebarFilters } from '../controls/sidebar-filter-actions'
 import { useVisibleSidebarWorktrees } from './use-visible-worktrees'
+import { indexWorktreesByIdentity, overlayWindowSectionRows } from './window-record-overlay'
 
 export function useWindowSidebarListModel(args: SidebarListModelArgs): SidebarListModel {
   const {
@@ -29,6 +32,7 @@ export function useWindowSidebarListModel(args: SidebarListModelArgs): SidebarLi
     projectWindowScope
   } = args
   const isTabScope = projectWindowScope?.kind === 'tab'
+  const skipBotHiddenFilter = shouldSkipBotHiddenFilter(projectWindowScope)
   const effectiveFilterState = useMemo(
     () => getWindowSidebarFilters(filterState, projectWindowScope),
     [filterState, projectWindowScope]
@@ -52,7 +56,7 @@ export function useWindowSidebarListModel(args: SidebarListModelArgs): SidebarLi
     worktreeLineageById: args.worktreeLineageById,
     defaultHostId,
     agentSendTargetWorktreeId: args.agentSendTargetWorktreeId,
-    ignoreBotListed: isTabScope,
+    ignoreBotListed: skipBotHiddenFilter,
     ignoreHiddenProjects: isTabScope,
     ignoreRelayedWslCopies: projectWindowScope !== undefined
   })
@@ -77,6 +81,10 @@ export function useWindowSidebarListModel(args: SidebarListModelArgs): SidebarLi
       lineageParentIdentities
     ]
   )
+  const { worktrees: worktreesForRows } = useProjectRecencyHeldWhileEngaged(
+    useMemo(() => ({ worktrees: visibleWorktrees }), [visibleWorktrees]),
+    args.projectOrderBy
+  )
   const scopedRepos = useMemo(
     () => (projectWindowScope ? filterReposForProjectWindow(repos, projectWindowScope) : repos),
     [projectWindowScope, repos]
@@ -86,27 +94,27 @@ export function useWindowSidebarListModel(args: SidebarListModelArgs): SidebarLi
       scopeFolderWorkspacesForProjectWindow({
         scope: projectWindowScope,
         folderWorkspaces,
-        projectGroups: args.projectGroups
+        projectGroups: args.projectGroups,
+        scopedRepos
       }),
-    [folderWorkspaces, args.projectGroups, projectWindowScope]
+    [folderWorkspaces, args.projectGroups, projectWindowScope, scopedRepos]
   )
   const visibleScope = useSidebarHostVisibleScope({
     filterState: effectiveFilterState,
     defaultHostId,
     repos: scopedRepos,
+    repoMap,
+    worktrees: args.allWorktrees,
     projectGroups: scopedProjectGroups,
     folderWorkspaces: scopedFolderWorkspaces,
     pairedDeviceIdsByEnvironment,
-    botListedWorktreeIdentities: isTabScope ? undefined : botListedWorktreeIdentities,
+    botListedWorktreeIdentities: skipBotHiddenFilter ? undefined : botListedWorktreeIdentities,
     relayedWslCopies,
     forcedVisibleIdentities
   })
   const { filterHiddenFolderIdentities } = visibleScope
   const filterHiddenIdentities = useMemo(
-    () =>
-      filterHiddenFolderIdentities.size === 0
-        ? filterHiddenWorktreeIdentities
-        : new Set([...filterHiddenWorktreeIdentities, ...filterHiddenFolderIdentities]),
+    () => unionSets(filterHiddenWorktreeIdentities, filterHiddenFolderIdentities),
     [filterHiddenWorktreeIdentities, filterHiddenFolderIdentities]
   )
   const isSingleWorkspaceScope =
@@ -120,7 +128,7 @@ export function useWindowSidebarListModel(args: SidebarListModelArgs): SidebarLi
   const effectiveCollapsedGroups = useMemo(
     () =>
       projectWindowScope
-        ? filterCollapsedGroupsForProjectWindow(args.collapsedGroups)
+        ? filterCollapsedGroupsForProjectWindow(args.collapsedGroups, projectWindowScope)
         : args.collapsedGroups,
     [args.collapsedGroups, projectWindowScope]
   )
@@ -130,7 +138,7 @@ export function useWindowSidebarListModel(args: SidebarListModelArgs): SidebarLi
     projectOrderBy: args.projectOrderBy,
     pinnedDisplayPolicy: args.pinnedDisplayPolicy,
     defaultHostId,
-    worktrees: visibleWorktrees,
+    worktrees: worktreesForRows,
     repos,
     repoMap,
     worktreeMap: args.worktreeMap,
@@ -151,16 +159,27 @@ export function useWindowSidebarListModel(args: SidebarListModelArgs): SidebarLi
     workspaceHostScope: effectiveFilterState.workspaceHostScope,
     ignoreHiddenProjects: isTabScope
   })
+  // Held stamps only rank projects; cards show the live records.
+  const liveSectionRows = useMemo(
+    () =>
+      worktreesForRows === visibleWorktrees
+        ? rawRowModel.sectionRows
+        : overlayWindowSectionRows(
+            rawRowModel.sectionRows,
+            indexWorktreesByIdentity(visibleWorktrees)
+          ),
+    [rawRowModel.sectionRows, visibleWorktrees, worktreesForRows]
+  )
   const rowModel = useMemo(
     () =>
       projectWindowScope
         ? {
             ...rawRowModel,
             rows: filterRowsForProjectWindow(rawRowModel.rows, projectWindowScope),
-            sectionRows: filterRowsForProjectWindow(rawRowModel.sectionRows, projectWindowScope)
+            sectionRows: filterRowsForProjectWindow(liveSectionRows, projectWindowScope)
           }
-        : rawRowModel,
-    [projectWindowScope, rawRowModel]
+        : { ...rawRowModel, sectionRows: liveSectionRows },
+    [liveSectionRows, projectWindowScope, rawRowModel]
   )
   return { visibleWorktrees, filterHiddenIdentities, visibleScope, externalWorktreeCards, rowModel }
 }
