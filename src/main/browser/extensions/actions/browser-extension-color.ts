@@ -20,6 +20,11 @@ function hslToRgb(hue: number, saturation: number, lightness: number): [number, 
   return [channel(0), channel(8), channel(4)]
 }
 
+/** `rgb(., ., .)` matches the patterns but holds no numbers. */
+function finiteColor(color: BrowserExtensionColor): BrowserExtensionColor | null {
+  return color.every(Number.isFinite) ? color : null
+}
+
 /** Accepts a ColorArray or a named / hex / rgb() / hsl() string, as chrome.action does. */
 export function parseBrowserExtensionColor(input: unknown): BrowserExtensionColor | null {
   if (Array.isArray(input)) {
@@ -53,17 +58,20 @@ export function parseBrowserExtensionColor(input: unknown): BrowserExtensionColo
   const rgb = RGB_COLOR.exec(text)
   if (rgb) {
     const alpha = rgb[4] === undefined ? 1 : Number(rgb[4])
-    return [
+    return finiteColor([
       clampByte(Number(rgb[1])),
       clampByte(Number(rgb[2])),
       clampByte(Number(rgb[3])),
       clampByte(alpha * 255)
-    ]
+    ])
   }
   const hsl = HSL_COLOR.exec(text)
   if (hsl) {
     const alpha = hsl[4] === undefined ? 1 : Number(hsl[4])
-    return [...hslToRgb(Number(hsl[1]), Number(hsl[2]), Number(hsl[3])), clampByte(alpha * 255)]
+    return finiteColor([
+      ...hslToRgb(Number(hsl[1]), Number(hsl[2]), Number(hsl[3])),
+      clampByte(alpha * 255)
+    ])
   }
   return null
 }

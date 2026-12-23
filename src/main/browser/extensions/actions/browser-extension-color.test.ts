@@ -11,3 +11,10 @@ it.each([
 ])('reads the badge color %s like Chrome', (input, expected) => {
   expect(parseBrowserExtensionColor(input)).toEqual(expected)
 })
+
+it.each(['rgb(., ., .)', 'rgba(1, 2, 3, 1.2.3)', 'hsl(., 80%, 45%)', 'hsla(120, 50%, 50%, .)'])(
+  'rejects %s, which has a part that is no number',
+  (input) => {
+    expect(parseBrowserExtensionColor(input)).toBeNull()
+  }
+)
