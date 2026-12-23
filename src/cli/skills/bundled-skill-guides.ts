@@ -5382,7 +5382,7 @@ const ORCHESTRATION_RECOVERY_AND_CLEANUP_REFERENCE_MARKDOWN = [
   "",
   "An attempt that ran on a paired server may be retried on that server, or here",
   "once it is settled, and nowhere else. Choose between the two with \"Which",
-  "machine\" in `references/placement-and-remote.md`, which also covers a machine",
+  "machine\" in the `placement-and-remote` reference, which also covers a machine",
   "the user named earlier. A retry or a fresh start here carries",
   "`--environment local`; one on a server carries `--on <server>` instead.",
   "",
