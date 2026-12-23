@@ -74,6 +74,7 @@ it('takes keys only from a file or stdin, and repeats none it finds on the comma
     expect(error?.message, source).toContain('--file')
     expect(error?.message).not.toContain('SECRET')
   }
+  await expect(run('add', { source: 'docs-mcp --api-key SECRET' })).rejects.toThrow('argument 2')
   expect(new Set(calls.map(([method]) => method))).toEqual(new Set(['status.get']))
 })
 

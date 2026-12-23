@@ -2,7 +2,7 @@
 // says what would change and gives a fingerprint; the same call with it goes ahead. It stops
 // mistakes and leaves a log line. It is no lock: a program running as this user can repeat the call.
 import { createHmac } from 'node:crypto'
-import type { BotToolServer } from '../../shared/bot-tools'
+import { BotToolUrl, type BotToolServer } from '../../shared/bot-tools'
 import {
   ALL_MCP_SERVER_WORKSPACES,
   MCP_SERVER_AGENTS,
@@ -11,7 +11,6 @@ import {
   type McpServerWorkspaces
 } from '../../shared/mcp-servers/mcp-servers'
 import {
-  MCP_HIDDEN_PART,
   mcpServerKeyNames,
   shownMcpServerTarget,
   visibleText
@@ -129,9 +128,13 @@ function projectsLine(
   return `all, also ones added later${off.length > 0 ? `, except ${names(off)}` : ''}`
 }
 
-/** Adds `given` for a command line, once `call` carries the fingerprint of exactly this request. */
+/** Its address as it is read when it is contacted: every agent gets the one that was shown. */
+const asRead = (server: BotToolServer): BotToolServer =>
+  'url' in server ? { ...server, url: BotToolUrl.parse(new URL(server.url).href) } : server
+
+/** Adds `asked` for a command line, once `call` carries the fingerprint of exactly this request. */
 export async function addMcpServersFromCli(
-  given: readonly BotToolServer[],
+  asked: readonly BotToolServer[],
   call: McpCliCall & {
     agentsOff: readonly string[]
     workspaces: McpServerWorkspaces | undefined
@@ -141,12 +144,14 @@ export async function addMcpServersFromCli(
   folder = mcpHostListFolder()
 ): Promise<McpServer[]> {
   const agentsOff = knownAgents(call.agentsOff)
+  const given = asked.map(asRead)
   await assertMcpServerNamesFree(given, folder)
   const { later, on, off } = call.workspaces ?? ALL_MCP_SERVER_WORKSPACES
-  const servers = given.map((server) => ({
+  const targets = given.map(shownMcpServerTarget)
+  const servers = given.map((server, i) => ({
     name: server.name,
     transport: kindOf(server),
-    target: shownMcpServerTarget(server),
+    target: targets[i]!.text,
     keyNames: mcpServerKeyNames(server)
   }))
   // Everything that decides what runs or is reached.
@@ -166,13 +171,11 @@ export async function addMcpServersFromCli(
     ),
     `Projects: ${projectsLine({ later, on, off }, call.projectName)}`,
     `Agents: all${agentsOff.length > 0 ? ` except ${listed(agentsOff)}` : ''}`,
-    ...(servers.some(({ target }) => target.includes(MCP_HIDDEN_PART))
-      ? [
-          `${MCP_HIDDEN_PART} hides what may hold a key, and in an argument that can be more than the key. Read it in the file.`
-        ]
+    ...(targets.some(({ hidden }) => hidden.length > 0)
+      ? ['What is hidden may hold a key. Read it in the file.']
       : []),
     'Later sessions of these agents in these projects start or contact it; running chats get it on their next turn.',
-    `The code covers all of this and what ${MCP_HIDDEN_PART} hides, but not the values of named keys. It stops mistakes and is no lock.`
+    'The code covers all of this, hidden parts too, but not the values of named keys. It stops mistakes and is no lock.'
   ])
   let added: McpServer[] = []
   await audited(call, 'mcpServers.add', given, folder, async () => {
@@ -196,8 +199,8 @@ function savedWith(server: BotToolServer, folder: string): { keyNames: string[];
   const headers = id ? saved?.credential(id)?.headers : undefined
   const keyNames = headers ? Object.keys(headers).sort() : mcpServerKeyNames(server)
   const signIn = botToolSignInStatusOf(id ? (saved?.oauth(id) ?? null) : null)
-  const inside = shownMcpServerTarget(server).includes(MCP_HIDDEN_PART)
-    ? `the key in its ${'url' in server ? 'address' : 'command'}`
+  const inside = shownMcpServerTarget(server).hidden.length
+    ? `what may be a key in its ${'url' in server ? 'address' : 'command'}`
     : 'no keys'
   const line = listed([
     keyNames.length > 0 ? `its keys (${listed(keyNames)})` : inside,

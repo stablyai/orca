@@ -4,7 +4,6 @@ import type { FolderWorkspace } from '../../shared/folder-workspaces/folder-work
 import type { McpServer, McpServerWorkspaces } from '../../shared/mcp-servers/mcp-servers'
 import { MCP_SERVERS_CLI_APPROVAL_RUNTIME_CAPABILITY } from '../../shared/mcp-servers/mcp-servers-capability'
 import {
-  MCP_HIDDEN_PART,
   mcpServerKeyNames,
   shownMcpServerTarget
 } from '../../shared/mcp-servers/mcp-server-shown-target'
@@ -39,15 +38,14 @@ async function hostThatAsksFirst({ client }: HandlerContext): Promise<NodeJS.Pla
 /** Text typed as an argument stands in shell history and process lists, so it may hold no key.
  *  Read as the host reads it: Windows keeps the backslashes in a start command. */
 function assertNoKeyTyped(source: string, host: NodeJS.Platform): void {
-  let unread = false
-  const servers = parseMcpServersPaste(source, host, undefined, () => (unread = true))
-  const holdsKey = servers.some(
-    (server) =>
-      mcpServerKeyNames(server).length > 0 || shownMcpServerTarget(server).includes(MCP_HIDDEN_PART)
-  )
-  if (unread || holdsKey) {
+  const unsafe: string[] = []
+  const servers = parseMcpServersPaste(source, host, undefined, () => unsafe.push('an entry'))
+  for (const server of servers) {
+    unsafe.push(...mcpServerKeyNames(server), ...shownMcpServerTarget(server).hidden)
+  }
+  if (unsafe.length > 0) {
     throw invalid(
-      'Give headers, environment values, an address with a ? and anything that looks like a key with --file <path>, or --file - for stdin, so they stay out of shell history and process lists.'
+      `This may hold a key: ${unsafe.join(', ')}. Give the server with --file <path>, or --file - for stdin, so the key stays out of shell history and process lists.`
     )
   }
 }
