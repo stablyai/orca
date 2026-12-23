@@ -2,6 +2,8 @@
   <a href="https://orca.dev"><img src="resources/build/icon.png" alt="Orca" width="64" valign="middle" /></a> Orca
 </h1>
 
+> **Windows 团队版试用**　克隆 `feat/team-collab-v1` 后双击 [cloud/Start-Orca-Team.cmd](cloud/Start-Orca-Team.cmd)。它会启动独立数据库、团队服务和桌面开发版，预置一个双 Agent 测试群。[查看环境要求和真实 Bot 接入步骤](cloud/apps/team/README.md)。
+
 <p align="center">
   <a href="https://github.com/stablyai/orca"><img src="https://img.shields.io/github/stars/stablyai/orca?style=flat&amp;label=%E2%98%85&amp;color=08C" alt="GitHub stars" /></a>
   <a href="https://github.com/stablyai/orca/releases"><img src="docs/assets/readme-downloads.svg" alt="Total downloads across all releases" /></a>

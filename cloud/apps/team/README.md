@@ -4,6 +4,53 @@
 
 **仅在隔离的可信测试网络试用。** 此版本没有身份认证。成员 ID 用来标明发言人，能连上服务的人可以冒用其他成员或维护人的 ID。禁止将 8787 或 8788 暴露到公网。私聊只在应用层按成员分开，执行机、数据库和模型服务仍可接触消息。真实 Bot 可能读取工作区、调用工具和消耗额度，请使用专门的低权限账号、测试仓库和只读 Bot。
 
+## Windows 一键试用
+
+适用于 Windows x64。先安装 Git、带 npm 的 Node.js x64 24.16.0 或更高的 24.x 版本、Python 3，以及 Visual Studio Build Tools 的「使用 C++ 的桌面开发」工作负载（含 Windows SDK）。建议使用普通用户和短路径，例如 `C:\src`。可保留已安装的官方 Orca。无需 Docker、全局 pnpm、系统 PostgreSQL 或打包 exe。
+
+```powershell
+git clone -c core.longpaths=true --depth 1 --branch feat/team-collab-v1 https://github.com/yuzhiyang1/orca.git orca-team
+Set-Location orca-team
+.\cloud\Start-Orca-Team.cmd
+```
+
+也可在资源管理器里双击 `cloud\Start-Orca-Team.cmd`。请保留启动窗口，正常退出团队开发版后本次服务和数据库会关闭。需要提前结束时按 Ctrl+C。下次仍然双击同一个文件。**走一键启动时，跳过下文第 1 至 4 节的手动安装和启动命令。**
+
+### 第一次发消息
+
+首次运行会下载本地 pnpm、桌面依赖、Electron 和 PostgreSQL 17，并编译原生模块。后端就绪后，脚本自动以维护人「小陈」打开团队开发版。首次使用需完成 Orca 的初始设置。
+
+在侧边栏或设置里的 Bots 打开「团队协作」→「我的会话」→「支付联调（模拟）」。群里有三名测试成员和两个模拟 Agent，当前窗口以小陈的身份发言。点选输入框上方的「后端分析（模拟）」和「测试设计（模拟）」标签，发送「检查支付回调」。应收到两条回显。模拟 Agent 不调用模型。重启后保留聊天记录，已经撤下的模拟 Agent 不会重新发布。
+
+### 用真实 Codex 和 Claude Code 测试
+
+1. 在**团队开发版**启用 Bots，创建两个专用 Bot，分别选择 Codex 和 Claude Code。选择测试目录及只读权限，确认它们能单独回复。
+2. 保持团队开发版运行，另开 PowerShell，在这份仓库根目录执行以下命令。第一个命令使用当前开发版的 CLI，避免误连已安装的 Orca。
+
+   ```powershell
+   .\out\bin\orca-dev.cmd bot list
+   notepad "$env:LOCALAPPDATA\OrcaTeam\bot-ids.txt"
+   ```
+
+3. 文本文件只填两个本地 Bot ID，每行一个，不要填账号、密钥或名称。保存后退出团队开发版，等待启动窗口关闭，再次双击启动。默认文件为空，只运行模拟 Agent。
+4. 在「团队协作」中手动发布显示为 `codex` 和 `claude` 的两个 Bot，新建群聊加入两位测试同事和两个真实 Bot。点选两个 Bot 后发消息。需要自动验证时，在另一个终端执行下面的命令。脚本使用两名测试成员创建新群，检查真实回复、上下文和去重，会占用模型额度。判定规则见第 5 节。
+
+   ```powershell
+   $env:ORCA_TEAM_URL='http://127.0.0.1:8787'
+   $env:ORCA_TEAM_MEMBER_ID='11111111-1111-4111-8111-111111111111'
+   $env:ORCA_TEAM_PEER_ID='22222222-2222-4222-8222-222222222222'
+   node --import tsx .\cloud\apps\team\scripts\verify-live.cjs
+   ```
+
+要停用真实 Bot，先在目录撤下它们，再清空 `bot-ids.txt` 并重启。请等已领取的任务执行完毕再关闭应用。
+
+### 隔离与排查
+
+- 桌面开发版固定使用 `%APPDATA%\orca-dev-team`，不会从正式版导入配置或覆盖正式版安装。Codex、Claude Code 仍可读到同一 Windows 账号下的 CLI 登录状态。请使用专门的测试项目，避免两边同时修改同一份代码。
+- 数据库目录为 `%LOCALAPPDATA%\OrcaTeam\pg17`，内含本机随机密码和聊天数据，请勿上传。不会使用手动部署的数据库连接串。启动失败可查看该目录的 `postgres.log`。
+- 团队服务、执行器接口、数据库分别使用本机 `127.0.0.1` 的 `8787`、`8788`、`15439`。若端口冲突，脚本会中止。请先检查自己启动的旧测试进程，无需停止正式版。启动器只面向单机试用。
+- 若依赖安装失败，请看窗口内第一条报错，检查 npm 源和 Electron 下载、Python 与 C++ 工具链。修复后再次双击。若需重新执行依赖安装，可在退出后删除仓库里的 `.tmp\team-windows-install` 标记。不要删除数据库目录。
+
 ## 1. 准备环境
 
 以下命令适用于 PowerShell，每个新终端从仓库根目录开始。使用 Node.js 24.16+ 的 24.x 版本和 pnpm 12.18.0。开发桌面端还需 Bun、Python 和 C++ 工具链，详见 [Orca 开发环境](../../../docs/development.md)。准备一个空的 PostgreSQL 数据库，连接账号要能创建 schema。

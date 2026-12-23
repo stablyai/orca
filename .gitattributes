@@ -1,3 +1,4 @@
+/cloud/Start-Orca-Team.cmd text eol=crlf
 # CRLF shebangs break Vite's SSR transform.
 /config/scripts/**/*.mjs text eol=lf
 # Git Bash reads this script on Windows packaging and WSL runners.

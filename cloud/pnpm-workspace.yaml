@@ -7,6 +7,8 @@ engineStrict: false
 
 # pnpm 10 skipped this unlisted build script; keep the binary-only install it produced.
 allowBuilds:
+  # The Windows archive has no symlinks to hydrate.
+  '@embedded-postgres/windows-x64': false
   bun: true
   esbuild: false
   # relay-edge (Wrangler): the platform binary comes from an optional dependency.
