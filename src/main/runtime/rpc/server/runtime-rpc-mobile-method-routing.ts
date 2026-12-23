@@ -1,6 +1,7 @@
 import { MOBILE_AGENT_SESSION_RPC_METHODS } from './runtime-rpc-mobile-agent-session-methods'
 import { PAIRED_DESKTOP_METHODS } from './runtime-rpc-mobile-paired-desktop-methods'
 import { MOBILE_BOT_RPC_METHODS } from './runtime-rpc-mobile-bot-methods'
+import { MOBILE_FILE_RPC_METHODS } from './runtime-rpc-mobile-file-methods'
 import { MOBILE_GITEA_RPC_METHODS } from './runtime-rpc-mobile-gitea-methods'
 import { MOBILE_HOST_UPDATE_RPC_METHODS } from './runtime-rpc-mobile-host-update-methods'
 import { MOBILE_MCP_SERVER_RPC_METHODS } from './runtime-rpc-mobile-mcp-server-methods'
@@ -12,34 +13,7 @@ import { DEFAULT_SCOPE_HOST_METHODS } from './runtime-rpc-mobile-tracker-methods
 // default-scope-host routes follow the target, else the Mac's default host. This table also defines mobile allowlisting.
 export type MobileRpcMethodRoute = 'execution-host' | 'paired-desktop' | 'default-scope-host'
 
-const taskFileMethods = [
-  'files.createFile',
-  'files.list',
-  'files.open',
-  'files.pathsExist',
-  'files.read',
-  'files.readChunk',
-  'files.readDir',
-  'files.readDocPreview',
-  'files.readPreview',
-  'files.resolveTerminalPath',
-  'files.search',
-  'files.searchPaths',
-  // Upload into a workspace folder (files.upload.staged.v1): bytes stage outside the worktree, the commit never replaces a file.
-  'files.uploadBegin',
-  'files.saveChunk',
-  'files.uploadCommit',
-  'files.saveAbort',
-  'files.stat',
-  'files.writeIfUnchanged',
-  // The Files browser's New Folder, Rename, Duplicate and Delete on the workspace's host; no-clobber, and
-  // owner-fenced like files.createFile. Gated on files.mobile-explorer-mutations.v1. Delete is permanent.
-  'files.copy',
-  'files.createDir',
-  'files.delete',
-  'files.rename'
-] as const
-export const MOBILE_TASK_FILE_METHODS: ReadonlySet<string> = new Set(taskFileMethods)
+export const MOBILE_TASK_FILE_METHODS: ReadonlySet<string> = new Set(MOBILE_FILE_RPC_METHODS)
 
 export const EXECUTION_HOST_METHODS = [
   ...MOBILE_ORCA_ACCOUNT_RPC_METHODS,
@@ -118,7 +92,7 @@ export const EXECUTION_HOST_METHODS = [
   'clipboard.commitImageUpload',
   'clipboard.saveImageAsTempFile',
   'clipboard.startImageUpload',
-  ...taskFileMethods,
+  ...MOBILE_FILE_RPC_METHODS,
   'files.browseServerDir',
   'files.openDiff',
   'files.readChatImage',
