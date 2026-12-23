@@ -28322,6 +28322,10 @@
     "addTypedPathCode": "Add <path/>"
   },
   "accounts": {
+    "heldForUnsentText": {
+      "title": "{{agent}} wasn't moved to the new account",
+      "description": "Its prompt in {{workspace}} has unsent text."
+    },
     "directory": {
       "selected": "Current accounts",
       "keep": "Running sessions stay on the previous account.",
@@ -28590,6 +28594,9 @@
         "sharedOther": "{{count}} Claude sessions stay on {{previous}} because another pane has the same conversation open. Restarting could reopen the other pane's conversation.",
         "strandedOne": "1 Claude session may still be on {{previous}}. Restart it manually to switch.",
         "strandedOther": "{{count}} Claude sessions may still be on {{previous}}. Restart them manually to switch.",
+        "switchedElsewhere": "Switched from {{previous}} to {{next}} on the command line or another device.",
+        "heldUnsentOne": "1 session has unsent text and stayed on {{previous}}.",
+        "heldUnsentOther": "{{count}} sessions have unsent text and stayed on {{previous}}.",
         "hostAskOne": "1 Claude session is still on {{previous}}.",
         "hostAskOther": "{{count}} Claude sessions are still on {{previous}}.",
         "hostAskDescription": "Restarting stops any work in progress.",

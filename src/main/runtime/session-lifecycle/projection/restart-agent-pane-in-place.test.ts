@@ -448,11 +448,12 @@ it.each(['claude', 'antigravity', 'fresh'] as const)(
     })
     const move =
       agent === 'claude'
-        ? runtime['restartClaudePaneOnSelectedAccount'](
-            runtime['ptysById'].get(RUNNING)!,
-            `${TAB}:${LEAF}`,
-            providerSession
-          )
+        ? runtime['restartClaudePaneOnSelectedAccount']({
+            pty: runtime['ptysById'].get(RUNNING)!,
+            paneKey: `${TAB}:${LEAF}`,
+            session: providerSession,
+            keepsUnsentText: true
+          })
         : agent === 'antigravity'
           ? runtime['restartAgyTerminal'](RUNNING, providerSession)
           : runtime.restartAgentPaneInPlace(RUNNING, { agent: 'claude', providerSession: null })

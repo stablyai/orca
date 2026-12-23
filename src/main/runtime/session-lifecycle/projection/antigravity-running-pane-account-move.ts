@@ -1,6 +1,6 @@
 import type { AutomaticSwitchTerminalAdapter } from '../../../providers/accounts/automatic-switch-adapter'
 import { detectAntigravityTerminalUsageLimit } from '../../terminal/recovery/terminal-usage-limit-detect'
-import { OrcaRuntimeWithClaudeRunningPaneAccountMove } from './claude-running-pane-account-move'
+import { OrcaRuntimeWithClaudeAccountSwitchWindowNotice } from './claude-account-switch-window-notice'
 import { HEADLESS_RUNTIME_WINDOW_ID } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { isRemoteRuntimePtyId } from '../../../../shared/remote-runtime/remote-runtime-pty-id'
 import {
@@ -60,7 +60,7 @@ export type AntigravityUnheldTerminalsMove = {
 /** agy keeps one login per host, so a switch leaves every agy already running in a terminal on the
  *  previous account until it restarts. A window restarts the ones it shows; the host restarts the
  *  rest, and all of them when it has no window. */
-export abstract class OrcaRuntimeWithAntigravityRunningPaneAccountMove extends OrcaRuntimeWithClaudeRunningPaneAccountMove {
+export abstract class OrcaRuntimeWithAntigravityRunningPaneAccountMove extends OrcaRuntimeWithClaudeAccountSwitchWindowNotice {
   /** The account each live agy terminal runs on, noted at every switch its invocation outlived. */
   protected readonly agyTerminalNotes = new Map<string, AgyTerminalNote>()
   protected agyPanePlans: Promise<unknown> = Promise.resolve()

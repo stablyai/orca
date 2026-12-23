@@ -156,6 +156,8 @@ export type ClaudeAccountSelectionChange = {
   target: CodexAccountSelectionTarget
   before: { state: ClaudeRateLimitAccountsState; accountId: string | null }
   after: { state: ClaudeRateLimitAccountsState; accountId: string | null }
+  /** Terminals whose prompt held unsent text at the switch, which the window leaves running. */
+  unsentPtyIds?: readonly string[]
   /** The switching client's own choice for running sessions; absent, the host's setting decides. */
   runningSessions?: ClaudeAccountSwitchRunningSessions
   /** Nothing was selected: this answers the Ask a switch to this account left open. */

@@ -15,6 +15,10 @@ import {
   type AntigravityDeliveryScreenHold
 } from '../wait/antigravity-mail-screen-guard'
 import { providerVisibleScreenHasComposerDraft } from '../input/agent-composer-draft-reader'
+import {
+  agentComposerHoldsUnsentText,
+  providerScreenHoldsUnsentText
+} from '../input/agent-composer-unsent-text'
 
 export type TrustedTerminalScreen = {
   lines: readonly string[]
@@ -212,6 +216,36 @@ export abstract class OrcaRuntimeWithRestoredAgentDialogScreen extends OrcaRunti
       this.readCurrentProviderVisibleState(ptyId),
       isAntigravity,
       isAntigravity || this.terminalRunFacts.readLastDrivingInputAt(ptyId) !== null
+    )
+  }
+
+  /** Whether a restart would discard text the person typed; false when no current screen can be read. */
+  composerHoldsUnsentText(ptyId: string): boolean {
+    const isAntigravity = this.isAntigravityMailGuardTarget(ptyId)
+    if (this.providerSnapshotPreferredPtys.has(ptyId)) {
+      return providerScreenHoldsUnsentText(
+        this.readCurrentProviderVisibleState(ptyId),
+        isAntigravity
+      )
+    }
+    const state = this.readWholeScreenModel(ptyId)
+    return (
+      !!state &&
+      state.unrepaintedReflowGrid === undefined &&
+      state.outputSequence >= this.getPtyOutputSequence(ptyId) &&
+      !state.emulator.isSynchronizedOutput &&
+      agentComposerHoldsUnsentText(
+        state.emulator.getCursorLineContext(),
+        isAntigravity ? 'antigravity' : this.getPaneTerminalAgent(ptyId)
+      )
+    )
+  }
+
+  /** `composerHoldsUnsentText` once the screen has caught up with its output. */
+  readUnsentText(ptyId: string): Promise<boolean> {
+    return this.catchUpTrustedScreen(ptyId).then(
+      () => this.composerHoldsUnsentText(ptyId),
+      () => false
     )
   }
 

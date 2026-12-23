@@ -1,5 +1,4 @@
 import { OrcaRuntimeWithRestartAgentPaneInPlace } from './restart-agent-pane-in-place'
-import { HEADLESS_RUNTIME_WINDOW_ID } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { isRemoteRuntimePtyId } from '../../../../shared/remote-runtime/remote-runtime-pty-id'
 import {
   normalizeAgentProviderSession,
@@ -19,10 +18,7 @@ import {
   resolveHostClaudePaneFolder,
   type AskedClaudeMove
 } from './claude-host-account-switch'
-import type {
-  ClaudeAccountSelectionChange,
-  ClaudeHostRunningSessionsMove
-} from '../../../../shared/agent-accounts/managed-account-types'
+import type { ClaudeHostRunningSessionsMove } from '../../../../shared/agent-accounts/managed-account-types'
 import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
 
 type ClaudePane = {
@@ -30,11 +26,17 @@ type ClaudePane = {
   paneKey: string
   session: AgentProviderSessionMetadata | null
 }
-type ClaudePaneRestart = ClaudePane & { session: AgentProviderSessionMetadata }
+type ClaudePaneRestart = ClaudePane & {
+  session: AgentProviderSessionMetadata
+  /** Only a person's answer to Ask may discard what is typed in the prompt. */
+  keepsUnsentText: boolean
+}
 
 /** The host moves its own running Claude terminals when its account switches: all of them on a host
  *  with no window (serve, orcad), and on a desktop the ones its window doesn't hold. */
 export abstract class OrcaRuntimeWithClaudeRunningPaneAccountMove extends OrcaRuntimeWithRestartAgentPaneInPlace {
+  abstract composerHoldsUnsentText(ptyId: string): boolean
+  abstract readUnsentText(ptyId: string): Promise<boolean>
   private claudePanePlans: Promise<unknown> = Promise.resolve()
   private claudePaneRestarts: Promise<unknown> = Promise.resolve()
   /** Panes queued or mid-restart; their new terminal takes whatever account is selected then. */
@@ -51,17 +53,6 @@ export abstract class OrcaRuntimeWithClaudeRunningPaneAccountMove extends OrcaRu
   private askedClaudeMove: AskedClaudeMove | undefined
   /** Counts the switches that moved the host's account: a plan from before the latest opens no Ask. */
   private claudeHostSwitches = 0
-
-  /** A window moves its own panes and hands over the rest; a host without one moves them all. */
-  protected onClaudeAccountSelected(
-    change: ClaudeAccountSelectionChange
-  ): Promise<ClaudeHostRunningSessionsMove | undefined> {
-    if (this.authoritativeWindowId !== HEADLESS_RUNTIME_WINDOW_ID) {
-      this.notifier?.accountSelectedElsewhere?.('claude', change)
-      return Promise.resolve(undefined)
-    }
-    return this.moveRunningClaudePanes(change)
-  }
 
   /** Moves this host's running Claude terminals off the account a switch left, except the ones a
    *  window holds (it moves those itself); says what it did. */
@@ -123,6 +114,7 @@ export abstract class OrcaRuntimeWithClaudeRunningPaneAccountMove extends OrcaRu
     if (!movesHost || policy === 'keep') {
       return undefined
     }
+    const keepsUnsentText = !onlyPtyIds
     const saved = settings?.claudeManagedAccounts ?? []
     const host = change.after.state
     const panes = this.listClaudePanes()
@@ -161,7 +153,8 @@ export abstract class OrcaRuntimeWithClaudeRunningPaneAccountMove extends OrcaRu
         (handle !== undefined && this.claudeAgentTeams.holdsHandle(handle)) ||
         (holders.get(pane.session.id) ?? 0) > 1 ||
         // A restart would refuse it: counted here, so the switch's toast says it stayed behind.
-        this.restartRefusalBeforeStop(pane.pty) !== null
+        this.restartRefusalBeforeStop(pane.pty) !== null ||
+        (policy === 'restart' && keepsUnsentText && (await this.readUnsentText(pane.pty.ptyId)))
       ) {
         notMoved += 1
         continue
@@ -173,7 +166,7 @@ export abstract class OrcaRuntimeWithClaudeRunningPaneAccountMove extends OrcaRu
         canRestartPtyIds.add(pane.pty.ptyId)
         continue
       }
-      restart.push({ ...pane, session: pane.session })
+      restart.push({ ...pane, session: pane.session, keepsUnsentText })
       this.restartingClaudePanes.add(pane.paneKey)
     }
     let askId: string | undefined
@@ -232,10 +225,11 @@ export abstract class OrcaRuntimeWithClaudeRunningPaneAccountMove extends OrcaRu
   }
 
   private async restartClaudePanes(panes: readonly ClaudePaneRestart[]): Promise<void> {
-    for (const { pty, paneKey, session } of panes) {
+    for (const pane of panes) {
+      const { pty, paneKey } = pane
       let requeued = false
       try {
-        requeued = await this.restartClaudePaneOnSelectedAccount(pty, paneKey, session)
+        requeued = await this.restartClaudePaneOnSelectedAccount(pane)
       } catch (error) {
         console.warn('[runtime] could not move a running Claude terminal', {
           ptyId: pty.ptyId,
@@ -291,19 +285,20 @@ export abstract class OrcaRuntimeWithClaudeRunningPaneAccountMove extends OrcaRu
 
   /** A switch landing during the restart leaves unknown which account its spawn read: restart again
    *  then, and past the limit hand the pane, still reserved, to a fresh pass. True when handed on. */
-  private async restartClaudePaneOnSelectedAccount(
-    pty: RuntimePtyWorktreeRecord,
-    paneKey: string,
-    session: AgentProviderSessionMetadata
-  ): Promise<boolean> {
-    let ptyId = pty.ptyId
+  private async restartClaudePaneOnSelectedAccount(pane: ClaudePaneRestart): Promise<boolean> {
+    const { session, keepsUnsentText } = pane
+    let ptyId = pane.pty.ptyId
     for (let attempt = 0; attempt < 3; attempt += 1) {
       const epoch = this.claudeSelectionEpoch
       const restarting = ptyId
       const result = await this.restartAgentPaneInPlace(
         restarting,
         { agent: 'claude', providerSession: session },
-        () => this.claudePaneStillMoves(restarting, session, attempt > 0)
+        // Read again here: earlier restarts take seconds, long enough to type a prompt.
+        async () =>
+          (await this.claudePaneStillMoves(restarting, session, attempt > 0)) &&
+          !(keepsUnsentText && (await this.readUnsentText(restarting))),
+        () => !(keepsUnsentText && this.composerHoldsUnsentText(restarting))
       )
       if (!result.ok) {
         // After a stop (create_failed) the pane shows a failed start; a view or Start resumes it.
@@ -331,7 +326,7 @@ export abstract class OrcaRuntimeWithClaudeRunningPaneAccountMove extends OrcaRu
       return false
     }
     this.claudePaneRestarts = this.claudePaneRestarts.then(() =>
-      this.restartClaudePanes([{ pty: replaced, paneKey, session }])
+      this.restartClaudePanes([{ ...pane, pty: replaced }])
     )
     return true
   }
