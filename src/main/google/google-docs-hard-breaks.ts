@@ -1,18 +1,31 @@
-import remarkParse from 'remark-parse'
-import { unified } from 'unified'
-import { visitParents } from 'unist-util-visit-parents'
+import type { Nodes } from 'mdast'
 import { yieldToEventLoop } from '../../shared/concurrency/event-loop-yield'
 import { codeSpanEnds } from './google-docs-markdown-scan'
 
 type HardBreak = 'spaces' | 'backslash'
 
-// Only breaks are read, and pairing emphasis and link marks is quadratic.
-const markdownParser = unified()
-  .data('micromarkExtensions', [
-    { disable: { null: ['attention', 'labelStartLink', 'labelStartImage', 'labelEnd'] } }
-  ])
-  .use(remarkParse)
-  .freeze()
+type MarkdownParser = { parse(source: string): Nodes }
+let parserLoader: Promise<MarkdownParser> | null = null
+
+// Loaded on first use: PR refresh loads this chunk at boot.
+function loadMarkdownParser(): Promise<MarkdownParser> {
+  parserLoader ??= Promise.all([import('unified'), import('remark-parse')])
+    .then(([{ unified }, { default: remarkParse }]) =>
+      unified()
+        // Only breaks are read, and pairing emphasis and link marks is quadratic.
+        .data('micromarkExtensions', [
+          { disable: { null: ['attention', 'labelStartLink', 'labelStartImage', 'labelEnd'] } }
+        ])
+        .use(remarkParse)
+        .freeze()
+    )
+    .catch((error: unknown) => {
+      parserLoader = null
+      throw error
+    })
+  return parserLoader
+}
+
 const MARKER_AT_END = /\\$|\S {2,}$/
 const FENCE = /^(?:\s*`{3,}[^`]*| {0,3}~{3,}.*)$/
 const INDENTED = /^(?: {4}| {0,3}\t)/
@@ -34,13 +47,17 @@ export async function markdownHardBreaks(lines: string[]): Promise<Map<number, H
   const endBlock = async (end: number, nextStart = end + 1) => {
     if (marked) {
       const source = lines.slice(start, end).join('\n')
-      visitParents(markdownParser.parse(source), 'break', (node) => {
+      const parser = await loadMarkdownParser()
+      const collect = (node: Nodes): void => {
         const position = node.position?.start
-        if (position?.offset !== undefined) {
+        if (node.type === 'break' && position?.offset !== undefined) {
           const kind = source[position.offset] === '\\' ? 'backslash' : 'spaces'
           breaks.set(start + position.line - 1, kind)
+        } else if ('children' in node) {
+          node.children.forEach(collect)
         }
-      })
+      }
+      collect(parser.parse(source))
       if (performance.now() - sliceStart >= YIELD_AFTER_MS) {
         await yieldToEventLoop()
         sliceStart = performance.now()
