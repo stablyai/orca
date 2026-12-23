@@ -93,6 +93,7 @@ async function turnText(
   const notes = createBotTurnNotes({
     audience: createBotTurnAudience({
       getOrchestrationDb: () => db,
+      getExistingOrchestrationDb: () => db,
       listAutomationRuns: () => [],
       showAutomation: () => {
         throw new Error('none')
@@ -116,9 +117,7 @@ async function turnText(
         NOW,
         sessionAgent
       ),
-    activeWork: (botId, scope, sessionAgent) =>
-      readBotActiveWork(runtime(), botId, scope, sessionAgent),
-    endedTurns: async () => 0,
+    activeWork: (botId, scope, turn) => readBotActiveWork(runtime(), botId, scope, turn),
     bot: () => ({ shares: [KIM_SHARE] }),
     // Each fixture chat is its own session.
     routeIdleItems: () => (chatId) => chatId
@@ -172,6 +171,44 @@ it("tells a teammate's turn who asks, and lists each person only their own items
   expect(owner).toContain('Owner debugging chat')
   expect(owner).not.toContain('Teammate report draft')
   expect(owner).not.toContain('not your owner')
+})
+
+// An invited person with no linked Orca account is a guest: not a teammate, and not the owner.
+it.each([
+  { who: 'a Feishu/Lark guest', source: 'lark', role: 'member', hearsOwnerChats: false },
+  { who: 'a Slack guest', source: 'slack', role: 'member', hearsOwnerChats: false },
+  { who: 'a Discord guest', source: 'discord', role: 'member', hearsOwnerChats: false },
+  { who: 'a Telegram guest', source: 'telegram', role: 'member', hearsOwnerChats: false },
+  { who: 'a GitHub guest', source: 'github', role: 'member', hearsOwnerChats: false },
+  { who: 'the owner on Slack', source: 'slack', role: 'owner', hearsOwnerChats: true },
+  {
+    who: 'a linked Slack teammate',
+    source: 'slack',
+    role: 'member',
+    viaAccount: 'acct-2',
+    hearsOwnerChats: false
+  }
+] as const)("$who hears the owner's other chats: $hearsOwnerChats", async (row) => {
+  const chat = '33333333-3333-4333-8333-333333333333'
+  const viaAccount = 'viaAccount' in row ? row.viaAccount : undefined
+  db.recordBotConversationActsFor(chat, {
+    actsFor: [
+      {
+        kind: 'person',
+        source: row.source,
+        userId: 'user-maya',
+        name: 'Maya',
+        workspaceId: 'workspace-1',
+        role: row.role,
+        placeKind: 'channel',
+        ...(viaAccount ? { viaAccount } : {})
+      }
+    ]
+  })
+  const text = await turnText(chat)
+  expect(text.includes('Owner debugging chat')).toBe(row.hearsOwnerChats)
+  expect(text.includes('Owner reply')).toBe(row.hearsOwnerChats)
+  expect(text.includes('a teammate your owner shared you with')).toBe(viaAccount !== undefined)
 })
 
 // Teammates open and reply in anyone's chat: the agent hears who typed each message, as the host

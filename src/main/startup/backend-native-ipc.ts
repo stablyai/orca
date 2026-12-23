@@ -1,0 +1,270 @@
+import { app, BrowserWindow, ipcMain } from 'electron'
+import { normalizeComputerAwakeMode } from '../../shared/app-lifecycle/computer-awake-mode'
+import { getUnavailableKeybindingActionIds } from '../../shared/keybindings/keybinding-feature-gates'
+import {
+  createDefaultLocalOrcaProfile,
+  type OrcaProfileListResult
+} from '../../shared/orca-profiles/orca-profiles'
+import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '../../shared/orca-profiles/orca-cloud-team-policy'
+import { areFloatingWorkspaceShortcutsActive } from '../../shared/settings/floating-workspace-cohort'
+import { whenBrowserHubLoaded } from '../browser/hub/browser-hub-loader'
+import type { NativeSettingsProjection } from '../core-desktop/native-settings-projection'
+import { CrashReportStore } from '../crash-reporting/reports/crash-report-store'
+import {
+  BROWSER_HUB_IPC_CHANNELS,
+  registerLazyBrowserHubHandlers
+} from '../ipc/browser/lazy-browser-hub-ipc'
+import {
+  CRASH_REPORTING_IPC_CHANNELS,
+  registerLazyCrashReportingHandlers
+} from '../ipc/crash-reporting/lazy-crash-reporting-handlers'
+import { registerLazyIpcHandleGroup } from '../ipc/lazy-ipc-handle-group'
+import {
+  KEYBINDINGS_IPC_CHANNELS,
+  registerLazyKeybindingHandlers
+} from '../ipc/lazy-keybindings-handlers'
+import { registerNativeAppHandlers } from '../ipc/native-app-handlers'
+import {
+  CLI_IPC_CHANNELS,
+  registerLazyCliHandlers
+} from '../ipc/register-core-handlers/lazy-setup-ipc-handlers'
+import { registerNativeUIHandlers } from '../ipc/ui'
+import {
+  NON_WINDOWS_ALL_CHANNELS,
+  registerNonWindowsWslIpcStubs
+} from '../ipc/wsl/non-windows-wsl-ipc-stubs'
+import { installFloatingWorkspaceKeybindingSync } from '../keybindings/floating-workspace-keybinding-sync'
+import { KeybindingService } from '../keybindings/keybinding-service'
+import { onTeamFeatureBlockChanged } from '../orca-profiles/cloud-auth/active-team-capabilities'
+import { AgentAwakeService } from '../power/agent-awake-service'
+import { isKeepAwakeBlockedByTeam } from '../power/keep-awake-team-policy'
+import {
+  registerUpdaterHandlers,
+  UPDATER_IPC_CHANNELS
+} from '../updater/lifecycle/updater-ipc-handlers'
+import { applyAutomaticUpdatesSetting } from '../updater/updater-service-slot'
+import { mainProcessState as state } from './main-process-state'
+
+export type RegisterBackendNativeIpcOptions = {
+  nativeSettings: NativeSettingsProjection
+  canonicalUserDataPath: string
+  profileUserDataPath?: string
+  homePath?: string
+  onQuit?: () => void
+  onBeforeRelaunch?: () => void | Promise<void>
+}
+
+const NATIVE_MEMORY_IPC_CHANNELS = [
+  'memory:resourceWindowVisible',
+  'memory:countHiddenBrowserPages'
+] as const
+const DIRECT_NATIVE_CHANNELS = [
+  'agentAwake:getStatus',
+  'agentAwake:needsScreenOn',
+  'orcaProfiles:list',
+  'settings:listFonts',
+  ...NATIVE_MEMORY_IPC_CHANNELS
+] as const
+
+function removeHandlers(channels: readonly string[]): void {
+  for (const channel of channels) {
+    ipcMain.removeHandler?.(channel)
+  }
+}
+
+async function readOrcaProfileListResult(
+  profileUserDataPath?: string
+): Promise<OrcaProfileListResult> {
+  const [
+    { readFile },
+    { normalizeProfileIndex },
+    { getOrcaProfileIndexPath },
+    { isMultiProfileUiEnabled }
+  ] = await Promise.all([
+    import('node:fs/promises'),
+    import('../orca-profiles/profile-index-schema'),
+    import('../orca-profiles/profile-storage-paths'),
+    import('../orca-profiles/profile-ui-scope')
+  ])
+  const indexPath = getOrcaProfileIndexPath(profileUserDataPath)
+  const readIndex = (file: string) =>
+    readFile(file, 'utf8')
+      .then((raw) => normalizeProfileIndex(JSON.parse(raw)))
+      .catch(() => null)
+  const index =
+    (await readIndex(indexPath)) ??
+    (await readIndex(`${indexPath}.bak`)) ??
+    state.activeOrcaProfile?.index
+  const fallback = index ? null : createDefaultLocalOrcaProfile(Date.now())
+  return {
+    activeProfileId: index?.activeProfileId ?? fallback!.id,
+    profiles: index?.profiles ?? [fallback!],
+    multiProfileUi: isMultiProfileUiEnabled()
+  }
+}
+
+/**
+ * Registers Store-free OS/Electron-native IPC handlers on Electron main for backend-owned mode.
+ * All heavy subsystems stay lazy so cold startup in main-process-ready-backend does not regress.
+ */
+export function registerBackendNativeIpc(options: RegisterBackendNativeIpcOptions): () => void {
+  const { nativeSettings, canonicalUserDataPath } = options
+  let disposed = false
+
+  registerLazyBrowserHubHandlers((hub, registrar) =>
+    hub.registerBrowserHandlers(nativeSettings, registrar)
+  )
+  const unsubscribeBrowserKeybindings = whenBrowserHubLoaded(({ browserManager }) => {
+    browserManager.setSettingsResolver(() => ({
+      keybindings: state.core.keybindings?.getOverrides(),
+      floatingWorkspaceShortcutsActive:
+        state.core.keybindings?.committedFloatingWorkspaceShortcutsActive()
+    }))
+  })
+
+  removeHandlers([...DIRECT_NATIVE_CHANNELS, ...KEYBINDINGS_IPC_CHANNELS, ...CLI_IPC_CHANNELS])
+
+  const initialSettings = nativeSettings.getSettings()
+  const createKeybindings = (settings = initialSettings) =>
+    new KeybindingService({
+      homePath: options.homePath ?? app.getPath('home'),
+      getLegacyOverrides: () => nativeSettings.getSettings().keybindings,
+      legacyTabSwitchDefaults: settings.tabSwitchKeybindingSeed === 'legacy',
+      legacySearchDefaults:
+        (process.platform === 'darwin'
+          ? settings.searchKeybindingSeed
+          : settings.nonMacSearchKeybindingSeed) === 'legacy',
+      getFloatingWorkspaceShortcutsActive: () =>
+        areFloatingWorkspaceShortcutsActive(nativeSettings.getSettings()),
+      getUnavailableActionIds: () => getUnavailableKeybindingActionIds(nativeSettings.getSettings())
+    })
+  let keybindings = createKeybindings()
+  let hydratedKeybindings = false
+  state.core.keybindings = keybindings
+  registerLazyKeybindingHandlers(keybindings)
+  const syncFloating = () =>
+    installFloatingWorkspaceKeybindingSync({ store: nativeSettings, keybindings })
+
+  const computerAwakeModeOf = (settings = initialSettings) =>
+    normalizeComputerAwakeMode(settings.computerAwakeMode, settings.keepComputerAwakeWhileAgentsRun)
+  const agentAwakeService = new AgentAwakeService()
+  state.agentAwakeService = agentAwakeService
+  agentAwakeService.setBlockedByTeam(isKeepAwakeBlockedByTeam())
+  agentAwakeService.setKeepScreenOn(initialSettings.keepScreenOn === true)
+  agentAwakeService.setMode(computerAwakeModeOf())
+  agentAwakeService.setStatuses([])
+  const unsubscribeKeepAwakePolicy = onTeamFeatureBlockChanged(
+    ORCA_CLOUD_TEAM_POLICY_FLAGS.keepAwake,
+    (blocked) => agentAwakeService.setBlockedByTeam(blocked)
+  )
+  ipcMain.handle('agentAwake:getStatus', () => agentAwakeService.getStatus())
+  ipcMain.handle('agentAwake:needsScreenOn', () => agentAwakeService.needsScreenOn())
+  const unsubscribeAgentAwakeChanged = agentAwakeService.subscribe((status) => {
+    for (const window of BrowserWindow.getAllWindows()) {
+      if (!window.isDestroyed()) {
+        window.webContents.send('agentAwake:changed', status)
+      }
+    }
+  })
+
+  const crashReports = (state.crashReports ??= CrashReportStore.fromUserData(canonicalUserDataPath))
+  registerLazyCrashReportingHandlers(crashReports)
+  registerUpdaterHandlers()
+  const unsubscribeNativeSettings = nativeSettings.onSettingsChanged((updates, settings) => {
+    if (!hydratedKeybindings) {
+      hydratedKeybindings = true
+      const prevFloating = keybindings.committedFloatingWorkspaceShortcutsActive()
+      const prevOverrides = JSON.stringify(keybindings.getOverrides())
+      keybindings = createKeybindings(settings)
+      state.core.keybindings = keybindings
+      removeHandlers(KEYBINDINGS_IPC_CHANNELS)
+      registerLazyKeybindingHandlers(keybindings)
+      unsubscribeFloatingKeybindingSync()
+      unsubscribeFloatingKeybindingSync = syncFloating()
+      const next = keybindings.getSnapshot()
+      if (
+        prevFloating !== next.floatingWorkspaceShortcutsActive ||
+        JSON.stringify(keybindings.getOverrides()) !== prevOverrides
+      ) {
+        void import('../keybindings/keybindings-broadcast')
+          .then(({ broadcastKeybindingsChanged }) => {
+            if (!disposed && state.core.keybindings === keybindings) {
+              broadcastKeybindingsChanged(next)
+            }
+          })
+          .catch(() => {})
+      }
+    }
+    if ('automaticUpdateMode' in updates || 'automaticUpdates' in updates) {
+      applyAutomaticUpdatesSetting()
+    }
+    const modeChanged =
+      'computerAwakeMode' in updates || 'keepComputerAwakeWhileAgentsRun' in updates
+    if ('keepScreenOn' in updates || modeChanged) {
+      agentAwakeService.applySettings({
+        ...('keepScreenOn' in updates ? { keepScreenOn: settings.keepScreenOn === true } : {}),
+        ...(modeChanged ? { mode: computerAwakeModeOf(settings) } : {})
+      })
+    }
+  })
+  let unsubscribeFloatingKeybindingSync = syncFloating()
+
+  registerLazyCliHandlers()
+  const registeredWslStubs = process.platform !== 'win32'
+  if (registeredWslStubs) {
+    registerNonWindowsWslIpcStubs()
+  }
+  ipcMain.handle('orcaProfiles:list', () => readOrcaProfileListResult(options.profileUserDataPath))
+  const disposeNativeUI = registerNativeUIHandlers()
+  ipcMain.handle('settings:listFonts', async () =>
+    (await import('../window/desktop-integration/system-fonts')).listSystemFontFamilies()
+  )
+  registerLazyIpcHandleGroup(NATIVE_MEMORY_IPC_CHANNELS, async (ipc) => {
+    const [{ isResourceWindowVisible }, { countHiddenBrowserPages }] = await Promise.all([
+      import('../window/visibility/resource-view-admission'),
+      import('../perf-notices/perf-notice-signals')
+    ])
+    ipc.handle('memory:resourceWindowVisible', (event) =>
+      isResourceWindowVisible(BrowserWindow.fromWebContents(event.sender))
+    )
+    ipc.handle('memory:countHiddenBrowserPages', (_event, hiddenForMs: unknown) =>
+      countHiddenBrowserPages(typeof hiddenForMs === 'number' ? hiddenForMs : 0)
+    )
+  })
+  const disposeNativeApp = registerNativeAppHandlers(nativeSettings, {
+    onQuit: options.onQuit,
+    onBeforeRelaunch: options.onBeforeRelaunch
+  })
+
+  return () => {
+    if (disposed) {
+      return
+    }
+    disposed = true
+    unsubscribeNativeSettings()
+    unsubscribeFloatingKeybindingSync()
+    unsubscribeKeepAwakePolicy()
+    unsubscribeAgentAwakeChanged()
+    unsubscribeBrowserKeybindings()
+    agentAwakeService.dispose()
+    if (state.agentAwakeService === agentAwakeService) {
+      state.agentAwakeService = null
+    }
+    if (state.core.keybindings === keybindings) {
+      state.core.keybindings = null
+    }
+    disposeNativeApp()
+    disposeNativeUI()
+    removeHandlers([
+      ...DIRECT_NATIVE_CHANNELS,
+      ...BROWSER_HUB_IPC_CHANNELS,
+      'browser:session:clientRouteImportSources',
+      ...KEYBINDINGS_IPC_CHANNELS,
+      ...CRASH_REPORTING_IPC_CHANNELS,
+      ...UPDATER_IPC_CHANNELS,
+      ...CLI_IPC_CHANNELS,
+      ...(registeredWslStubs ? NON_WINDOWS_ALL_CHANNELS : [])
+    ])
+    ipcMain.removeAllListeners?.('crashReports:recordBreadcrumb')
+  }
+}

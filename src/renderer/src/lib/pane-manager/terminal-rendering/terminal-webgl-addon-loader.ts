@@ -24,6 +24,14 @@ export function primeTerminalWebglAddon(): Promise<void> {
   return loader.prime()
 }
 
+export function isTerminalWebglAddonLoadExhausted(): boolean {
+  return loader.isExhausted()
+}
+
+export function subscribeTerminalWebglAddonSettled(listener: () => void): () => void {
+  return loader.subscribeSettled(listener)
+}
+
 /** Recovery boundary (GPU setting changed): let a failed load try again. */
 export function rearmTerminalWebglAddonLoad(): void {
   loader.rearm()

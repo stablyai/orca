@@ -1,4 +1,6 @@
-import { areSameFilePaths } from './definition-candidate-ranking'
+import type { OpenFile } from '@/store/slices/editor/types/open-file'
+import type { OpenFilePathRekey } from '@/store/slices/editor/types/open-file-path-rekey'
+import { areSameFilePaths } from './same-file-paths'
 
 export type EditorNavigationLocation = {
   worktreeId: string
@@ -155,6 +157,25 @@ export class EditorNavigationHistory {
     }
     state.current = { ...target }
     return { ...target }
+  }
+
+  rekeyOpenFiles(byId: ReadonlyMap<string, OpenFile>, rekeys: readonly OpenFilePathRekey[]): void {
+    for (const rekey of rekeys) {
+      const file = byId.get(rekey.oldFileId)
+      if (file?.mode !== 'edit') {
+        continue
+      }
+      const history = this.byWorktree.get(file.worktreeId)
+      if (!history) {
+        continue
+      }
+      for (const entry of [history.current, ...history.back, ...history.forward]) {
+        if (entry && entry.mode !== 'diff' && areSameFilePaths(entry.filePath, rekey.oldFilePath)) {
+          entry.filePath = rekey.newFilePath
+          entry.relativePath = rekey.newRelativePath
+        }
+      }
+    }
   }
 
   canGoBack(worktreeId: string): boolean {

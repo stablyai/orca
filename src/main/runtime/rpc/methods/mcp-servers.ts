@@ -45,6 +45,7 @@ import { withMcpAgentProblems } from '../../../mcp-servers/mcp-agent-problems'
 import { mcpServerConnection } from '../../../mcp-servers/mcp-server-connection'
 import { sharedMcpProcesses } from '../../../mcp-servers/shared-process/shared-mcp-processes'
 import { defineMethod, type RpcContext, notShared } from '../core'
+import { MCP_STALE_SESSIONS_METHOD } from './mcp-stale-sessions'
 import { toolsHomeFor } from './bots-tools'
 import { problemsClient } from './problems-client'
 import { mcpServersOfPaste } from '../../../mcp-servers/mcp-server-paste'
@@ -299,14 +300,7 @@ export const MCP_SERVER_METHODS = [
         })
       )
   }),
-  defineMethod({
-    name: 'mcpServers.sessions.stale',
-    // Terminals that outlived the host's restart count only once it has taken them back.
-    requires: ['unshownPlacement'],
-    ...notShared('workspace'),
-    params: McpServerSessions,
-    handler: (_params, context) => onHost(context, () => context.runtime.countMcpStaleTerminals())
-  }),
+  MCP_STALE_SESSIONS_METHOD,
   defineMethod({
     name: 'mcpServers.sessions.restart',
     requires: ['unshownPlacement'],

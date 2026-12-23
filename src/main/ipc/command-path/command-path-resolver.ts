@@ -10,6 +10,7 @@ import { isRunnableWindowsAppExecutionAlias } from '../../../shared/shell/comman
 import { forEachWithConcurrency } from '../../../shared/concurrency/map-with-concurrency'
 import { directoryNameKey } from './command-path-directory'
 import { readDetectionDirectoryViaWorker } from './command-path-directory-worker-client'
+import { readWindowsDiscoveryPath } from '../../pty/environment/windows-app-path'
 
 export type ResolveCommandOptions = {
   /** Defaults to `process.platform`. Lets tests exercise the win32 lookup on posix. */
@@ -31,6 +32,9 @@ function readEnvCaseInsensitive(env: NodeJS.ProcessEnv, key: string): string | u
   const lowerKey = key.toLowerCase()
   return Object.entries(env).find(([envKey]) => envKey.toLowerCase() === lowerKey)?.[1]
 }
+
+const readDiscoveryPathEnv = (env: NodeJS.ProcessEnv, platform: NodeJS.Platform): string =>
+  readWindowsDiscoveryPath(env, platform) ?? readEnvCaseInsensitive(env, 'PATH') ?? ''
 
 function getWindowsPathSearchExtensions(env: NodeJS.ProcessEnv, command: string): string[] {
   const pathext = readEnvCaseInsensitive(env, 'PATHEXT') ?? '.EXE;.CMD;.BAT;.COM'
@@ -64,7 +68,7 @@ function selectionScope(options: ResolveCommandOptions): string {
   const platform = options.platform ?? process.platform
   const env = options.env ?? process.env
   const isWin = platform === 'win32'
-  const pathValue = readEnvCaseInsensitive(env, 'PATH') ?? ''
+  const pathValue = readDiscoveryPathEnv(env, platform)
   const pathApi = isWin ? path.win32 : path.posix
   const needsCwd = pathValue
     .split(isWin ? ';' : ':')
@@ -225,9 +229,10 @@ export async function findCommandsOnLocalPath(
     return found
   }
 
+  const platform = options.platform ?? process.platform
   const env = options.env ?? process.env
   const isAbsolute = isWin ? path.win32.isAbsolute : path.posix.isAbsolute
-  const pathDirs = (readEnvCaseInsensitive(env, 'PATH') ?? '')
+  const pathDirs = readDiscoveryPathEnv(env, platform)
     .split(isWin ? ';' : ':')
     // The install-dir fallback also searches trimmed PATH entries.
     .flatMap((dir) => [dir, dir.trim()])
@@ -318,7 +323,7 @@ async function findLocalCommandPaths(
   // Use the requested platform's absolute-path rules, not the test host's.
   const isAbsolute = isWin ? path.win32.isAbsolute : path.posix.isAbsolute
   const hasPathSeparator = command.includes('/') || (isWin && command.includes('\\'))
-  const rawPathDirs = (readEnvCaseInsensitive(env, 'PATH') ?? '').split(isWin ? ';' : ':')
+  const rawPathDirs = readDiscoveryPathEnv(env, platform).split(isWin ? ';' : ':')
   const pathDirs = isWin ? rawPathDirs.map(stripWindowsPathQuotes) : rawPathDirs
   // Separators bypass PATH; bare commands search PATH only so repo-planted binaries in cwd never shadow PATH on Windows.
   const searchDirs = hasPathSeparator ? [''] : pathDirs

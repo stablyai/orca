@@ -1,7 +1,9 @@
 import { expect, it } from 'vitest'
 import type { AgentSessionQueuedMessage } from '../requests/agent-session-queued-message-wire'
 import {
+  headSendableQueuedMessageCard,
   projectQueuedMessageCards,
+  queuedMessageCardOffersSend,
   queuedAgentSwitch,
   queuedMessageCardSteers
 } from './structured-agent-session-queued-cards'
@@ -128,4 +130,136 @@ it('offers Interrupt & send on busy cross-agent cards while keeping idle Send an
   const sameAgentAfterSwitch = { hold: 'turn' as const, switchesTo: 'claude' }
   expect(queuedMessageCardSendNowAction(sameAgentAfterSwitch, true, false)).toBe('steer')
   expect(queuedMessageCardSendNowAction(sameAgentAfterSwitch, true, true)).toBe('interrupt')
+})
+
+it('keeps personal steers and follow-ups in the paused queue while a wake is working', () => {
+  const cards = projectQueuedMessageCards(
+    [
+      message('stopped draft', 0, undefined, { queuePaused: true }),
+      message('new steer', 1, undefined, { steers: true, queuePaused: false }),
+      message('new follow-up', 2, undefined, { queuePaused: false })
+    ],
+    [],
+    { agentWorking: true, queuePaused: true, steersInTranscript: true }
+  )
+
+  expect(cards.map(({ messageId, hold }) => [messageId, hold])).toEqual([
+    ['stopped draft', 'queue-paused'],
+    ['new steer', 'queue-paused'],
+    ['new follow-up', 'queue-paused']
+  ])
+})
+
+it('marks Hermes messages ineligible for /steer as interrupting and gates busy head sends', () => {
+  const text = { type: 'text' as const, text: 'Follow up' }
+  const image = { type: 'image-ref' as const, path: 'photo.png' }
+  const drafts = [
+    [text],
+    [image],
+    [text, image],
+    [text, text],
+    [{ ...text, text: '\u0085 /help' }],
+    [{ ...text, text: '  ' }]
+  ].map((blocks, index) => {
+    const draft = message(String(index), index)
+    return { ...draft, body: { ...draft.body, blocks } }
+  })
+  const actions = (chatAgent: string, working: boolean) =>
+    projectQueuedMessageCards(drafts, [], { chatAgent, agentWorking: working }).map((card) =>
+      queuedMessageCardSendNowAction(card, working, false)
+    )
+  expect(actions('hermes', true)).toEqual([
+    'steer',
+    'interrupt',
+    'interrupt',
+    'interrupt',
+    'interrupt',
+    'interrupt'
+  ])
+  expect(actions('hermes', false)).toEqual(['send', 'send', 'send', 'send', 'send', 'send'])
+  expect(actions('codex', true)).toEqual(['steer', 'steer', 'steer', 'steer', 'steer', 'steer'])
+
+  // Paused Hermes image head can be sent via shortcut while idle, never while working, and never skipped.
+  const pausedCards = projectQueuedMessageCards(
+    [
+      { ...drafts[1]!, position: 0 },
+      { ...drafts[0]!, position: 1 }
+    ],
+    [],
+    {
+      chatAgent: 'hermes',
+      queuePaused: true
+    }
+  )
+  const imageHead = pausedCards[0]!
+  expect(queuedMessageCardSteers(imageHead)).toBe(false)
+  expect(headSendableQueuedMessageCard(pausedCards, false)).toBe(imageHead)
+  expect(headSendableQueuedMessageCard(pausedCards, true, false)).toBeNull()
+  expect(headSendableQueuedMessageCard(pausedCards, true, true)).toBe(imageHead)
+  expect(headSendableQueuedMessageCard(pausedCards.slice(1), true, false)).toBe(pausedCards[1])
+  for (const blocked of [
+    { command: true },
+    { targetsOtherAgent: true },
+    { hold: 'paused' },
+    { hold: 'returned' }
+  ] as const) {
+    expect(
+      headSendableQueuedMessageCard([{ ...imageHead, ...blocked }, pausedCards[1]!], false)
+    ).toBeNull()
+  }
+})
+
+it('keeps a waiting automation run out of the tray and shows it, as its automation that sends only while the agent is idle, only when held', () => {
+  const run = (extra: Partial<AgentSessionQueuedMessage> = {}): AgentSessionQueuedMessage =>
+    message('run', 1, undefined, {
+      body: {
+        kind: 'message',
+        role: 'user',
+        origin: 'automation-run',
+        automationRun: {
+          runId: 'r1',
+          automation: {
+            id: 'a1',
+            name: 'Watch PR',
+            enabled: true,
+            nextRunAt: 0,
+            updatedAt: 0,
+            dtstart: 0,
+            rrule: '',
+            workspaceId: null
+          },
+          trigger: 'scheduled',
+          instructionsLength: 3
+        },
+        blocks: [{ type: 'text', text: 'run' }]
+      },
+      ...extra
+    })
+  const working = { chatAgent: 'claude', agentWorking: true }
+  const waiting = projectQueuedMessageCards(
+    [message('m1', 0), run(), message('m2', 2)],
+    [],
+    working
+  )
+  expect(waiting.map((card) => card.messageId)).toEqual(['m1', 'm2'])
+  const paused = { ...working, queuePaused: true }
+  // A wake the queue pause doesn't block runs on its own; an older host's card omits the flag.
+  expect(
+    projectQueuedMessageCards([run({ unattended: true, queuePaused: false })], [], paused)
+  ).toEqual([])
+  for (const held of [
+    run({ paused: true }),
+    run({ state: 'returned' }),
+    run({ unattended: true, queuePaused: true }),
+    run({ unattended: true })
+  ] satisfies AgentSessionQueuedMessage[]) {
+    const queuePaused = held.state === 'waiting' && !held.paused
+    const [card] = projectQueuedMessageCards([held], [], { ...working, queuePaused })
+    expect([card?.automationRun, card?.displayText]).toEqual([true, 'Watch PR'])
+    expect(card?.hold).toBe(queuePaused ? 'queue-paused' : held.paused ? 'paused' : 'returned')
+    // Its Send starts its own turn, so it shows only while the agent is idle, never into a running turn.
+    expect(queuedMessageCardOffersSend(card!, false)).toBe(true)
+    expect(queuedMessageCardOffersSend(card!, true)).toBe(false)
+    expect(headSendableQueuedMessageCard([card!], true, true)).toBeNull()
+  }
 })

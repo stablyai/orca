@@ -12,6 +12,7 @@ import { journalSqlFailure } from './journal-sql-failure'
 import { isQueuedAgentJournalSubmission } from '../../../shared/agent-session/requests/agent-session-queued-submission'
 import { agentJournalSubmissionKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
 import { latestStructuredAgentSessionTurn } from '../../../shared/agent-session/view/structured-agent-session-live-turn'
+import { readAgentJournalTurn } from '../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
 import type { StructuredAgentSessionWorkPolicy } from '../agent-session-wire/observations/structured-agent-session-work-policy'
 import type { JournalSqlStatusContext } from './journal-sql-status-context'
 import type { AgentJournalRenderItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
@@ -25,12 +26,15 @@ import type {
 } from './journal-work-read'
 import { journalInputAttemptEndedFromFacts } from './input-order/journal-input-attempt-ended'
 import { readJournalSqlInput } from './journal-sql-input-reads'
+import { readJournalDomainTurnMessages } from './journal-domain-turn-attribution'
+import { botItemMailEvents } from '../../../shared/bots/bot-item-note-runs'
 
 /** The same finished work state serves observers and action readers. */
 export function readJournalSqlWorkState(
   context: JournalSqlStatusContext,
   work: StructuredAgentSessionWorkPolicy,
-  authority: JournalCurrentWorkAuthority
+  authority: JournalCurrentWorkAuthority,
+  openAsyncQuestionItemId: string | null = null
 ): JournalObserverResult['work'] {
   const boundary = context.select({ kind: 'boundary' })[Symbol.iterator]().next().value?.item
   const actionablePrompts = [...context.select({ kind: 'pending-prompts' })].flatMap(({ item }) => {
@@ -64,6 +68,11 @@ export function readJournalSqlWorkState(
       ])
     )
   }
+  const activeTurn = work.activeTurn()
+  const activeTurnOpener = activeTurn ? newestTurnOpener(context) : null
+  const asyncQuestionOpener = openAsyncQuestionItemId
+    ? asyncQuestionTurnOpener(context, openAsyncQuestionItemId)
+    : undefined
   return {
     promptStandings,
     commandAdmission: {
@@ -77,8 +86,14 @@ export function readJournalSqlWorkState(
     owesAnySend: work.owesAnySend(),
     owedEnteredSubmissions: owedPhaseSubmissions(context, work, 'entered-submissions'),
     owedSendingSubmissions: owedPhaseSubmissions(context, work, 'sending-submissions'),
-    activeTurn: work.activeTurn(),
-    activeTurnOpener: work.activeTurn() ? newestTurnOpener(context) : null,
+    activeTurn,
+    activeTurnItemEvents: activeTurn
+      ? readJournalDomainTurnMessages(context.scope, activeTurn.turnId).flatMap(({ body }) =>
+          botItemMailEvents(body)
+        )
+      : [],
+    activeTurnOpener,
+    ...(asyncQuestionOpener !== undefined ? { asyncQuestionOpener } : {}),
     latestTurn: work.publishedLatestTurn(
       latestStructuredAgentSessionTurn(boundary ? [boundary] : [])
     ),
@@ -236,6 +251,35 @@ function journalOpeningSend(
 function newestTurnOpener(context: JournalSqlStatusContext): AgentJournalRenderItem | null {
   for (const { item } of context.select({ kind: 'users', floor: 0 })) {
     if (isRootAgentJournalItem(item) && item.turnScope?.kind !== 'turn') {
+      return context.displayed(item.itemId) ?? item
+    }
+  }
+  return null
+}
+
+/** Opener of the turn that asked `questionItemId`, so a later agent-mail turn cannot steal attribution. */
+function asyncQuestionTurnOpener(
+  context: JournalSqlStatusContext,
+  questionItemId: string
+): AgentJournalRenderItem | null {
+  const question = context.displayed(questionItemId)
+  if (!question) {
+    return null
+  }
+  if (question.turnScope?.kind === 'turn') {
+    const turnRow = context.displayed(question.turnScope.turnItemId)
+    const userItemId = turnRow ? readAgentJournalTurn(turnRow.body)?.userItemId : undefined
+    const opener = userItemId ? context.displayed(userItemId) : null
+    if (opener) {
+      return opener
+    }
+  }
+  for (const { item } of context.select({ kind: 'users', floor: 0 })) {
+    if (
+      item.sequence < question.sequence &&
+      isRootAgentJournalItem(item) &&
+      item.turnScope?.kind !== 'turn'
+    ) {
       return context.displayed(item.itemId) ?? item
     }
   }

@@ -164,7 +164,8 @@ export function activateAndRevealWorktreeWithOutcome(
     if (opts?.sidebarRevealBehavior || opts?.executionHostId) {
       state.revealWorktreeInSidebar(worktreeId, {
         ...(opts.sidebarRevealBehavior ? { behavior: opts.sidebarRevealBehavior } : {}),
-        ...(opts.executionHostId ? { executionHostId: opts.executionHostId } : {})
+        ...(opts.executionHostId ? { executionHostId: opts.executionHostId } : {}),
+        ...(opts.keepFolds ? { keepFolds: true } : {})
       })
     } else {
       state.revealWorktreeInSidebar(worktreeId)
@@ -182,7 +183,7 @@ export function activateAndRevealWorktreeWithOutcome(
       startup: opts?.startup,
       agent: opts?.agent
     })
-  recordShownTabFocus(useAppStore.getState(), worktreeId)
+  recordShownTabFocus(useAppStore.getState(), worktreeId, isPlainAlreadyActiveTerminal)
 
   return { opened: { primaryTabId, ...(startupAccepted ? { startupAccepted } : {}) } }
 }
