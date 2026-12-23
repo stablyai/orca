@@ -898,6 +898,7 @@
     },
     "botWindow": {
       "offlineNotice": "O host está offline. As ações ficam indisponíveis até reconectar.",
+      "hostFullNotice": "O computador de {{bot}} atingiu o limite de conexões. O Orca continuará tentando.",
       "offlineBot": "Bot offline"
     },
     "tabWindow": {
@@ -32734,6 +32735,7 @@
     "row": {
       "runsOn": "Em execução em {{host}}",
       "disconnected": "Desconectado",
+      "hostFull": "Limite de conexões atingido",
       "idle": "Inativo",
       "paused": "Pausado",
       "reading": "Lendo sua mensagem",
@@ -34162,11 +34164,7 @@
       "lookNowRunning": "Já está dando uma olhada.",
       "lookNowPaused": "Ative o bot para ele dar uma olhada.",
       "lookNowFailed": "Não foi possível iniciar a olhada. Tente novamente.",
-      "startFailed": "Esta sugestão não está mais listada.",
-      "newSuggestions_one": "{{count}} nova sugestão · clique para ver",
-      "newSuggestions_other": "{{count}} novas sugestões · clique para ver",
-      "newSuggestions_many": "{{count}} novas sugestões · clique para ver",
-      "newSuggestions": "{{count}} novas sugestões · clique para ver"
+      "startFailed": "Esta sugestão não está mais listada."
     },
     "webhooks": {
       "delete": {

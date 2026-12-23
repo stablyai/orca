@@ -27790,6 +27790,7 @@
     },
     "botWindow": {
       "offlineNotice": "L’hôte est hors ligne. Les actions sont indisponibles jusqu’à sa reconnexion.",
+      "hostFullNotice": "L’ordinateur de {{bot}} a atteint sa limite de connexions. Orca va continuer d’essayer.",
       "offlineBot": "Bot hors ligne"
     },
     "tabWindow": {
@@ -32809,6 +32810,7 @@
       "delete": "Supprimer le bot",
       "runsOn": "S’exécute sur {{host}}",
       "disconnected": "Déconnecté",
+      "hostFull": "Limite de connexions atteinte",
       "idle": "Inactif",
       "paused": "En pause",
       "reading": "Lit votre message",
@@ -33703,11 +33705,7 @@
       "lookNowPaused": "Activez le bot pour faire un tour d’horizon.",
       "lookNowFailed": "Impossible de lancer un tour d’horizon. Réessayez.",
       "startFailed": "Cette suggestion n’est plus dans la liste.",
-      "newSuggestions_one": "{{count}} nouvelle suggestion · cliquez pour la voir",
-      "newSuggestions_other": "{{count}} nouvelles suggestions · cliquez pour les voir",
-      "newSuggestions_many": "{{count}} nouvelles suggestions · cliquez pour les voir",
       "newCount": "Nouveautés : {{count}}",
-      "newSuggestions": "{{count}} nouvelles suggestions · cliquez pour les voir",
       "lookingShort": "Tour d’horizon en cours"
     },
     "firstScreen": {
