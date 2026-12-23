@@ -2,9 +2,45 @@ import type { CommandSpec } from '../discovery/command-spec'
 import { CLI_GLOBAL_FLAGS as GLOBAL_FLAGS } from '../../shared/cli/cli-argument-boundary'
 
 const HOST_NOTE =
-  'Runs on the Orca that owns the repos: this computer by default, or a paired server with --environment or --pairing-code. Rules are set in Orca settings; these commands never change them.'
+  'Runs on the Orca that owns the repos: this computer by default, or a paired server with --environment or --pairing-code.'
+const RULES_UNCHANGED_NOTE =
+  'Rules are changed in Orca settings or `orca workspace cleanup rules set`; this command never changes them.'
+
+const USER_ASKED_NOTE = 'Agents: run this only when the user explicitly asks for it.'
 
 export const WORKSPACE_CLEANUP_COMMAND_SPECS: CommandSpec[] = [
+  {
+    path: ['workspace', 'cleanup', 'rules'],
+    destructive: false,
+    summary: 'Read the host-wide automatic cleanup rules',
+    usage: 'orca workspace cleanup rules [--json]',
+    allowedFlags: [...GLOBAL_FLAGS],
+    notes: [HOST_NOTE, 'Read-only. Project-specific cleanup overrides still apply.'],
+    examples: [
+      'orca workspace cleanup rules',
+      'orca workspace cleanup rules --environment server --json'
+    ]
+  },
+  {
+    path: ['workspace', 'cleanup', 'rules', 'set'],
+    destructive: true,
+    summary: 'Turn one host-wide automatic cleanup rule on or off',
+    usage: 'orca workspace cleanup rules set --rule <rule> --on|--off [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'rule', 'on', 'off'],
+    booleanFlags: ['on', 'off'],
+    notes: [
+      USER_ASKED_NOTE,
+      HOST_NOTE,
+      'Rules: bot-workspaces, merged, unchanged, inactive, automation-runs, orchestration-workers. Pass exactly one bare --on or --off.',
+      'Changes only the selected enabled flag; keeps age thresholds, actions, keep-when protections and project overrides. The host requires settings-write permission.',
+      'Saving may schedule automatic cleanup under the enabled rules. Saving does not immediately remove a selection, and turning a rule off does not undo removals or cancel an already-running deletion.',
+      'Refuses to save if the target host or its cleanup rules changed after reading them, or if a cleanup pass blocks saving. If a request is not saved or times out, read the rules again before retrying.'
+    ],
+    examples: [
+      'orca workspace cleanup rules set --rule bot-workspaces --off',
+      'orca workspace cleanup rules set --rule merged --on --environment server --json'
+    ]
+  },
   {
     path: ['workspace', 'cleanup', 'preview'],
     summary: 'Show what the cleanup rules would remove now, and why the rest stay',
@@ -12,6 +48,7 @@ export const WORKSPACE_CLEANUP_COMMAND_SPECS: CommandSpec[] = [
     allowedFlags: [...GLOBAL_FLAGS],
     notes: [
       HOST_NOTE,
+      RULES_UNCHANGED_NOTE,
       'Removes nothing. Text output hides workspaces no rule watches (main workspaces, folder projects, projects with cleanup off); --json prints every row the host returned.'
     ],
     examples: ['orca workspace cleanup preview', 'orca workspace cleanup preview --json']
@@ -23,7 +60,9 @@ export const WORKSPACE_CLEANUP_COMMAND_SPECS: CommandSpec[] = [
     usage: 'orca workspace cleanup run [--json]',
     allowedFlags: [...GLOBAL_FLAGS],
     notes: [
+      USER_ASKED_NOTE,
       HOST_NOTE,
+      RULES_UNCHANGED_NOTE,
       'Each workspace is checked again right before it is removed, and nothing is forced. If a run is already going, this waits for it and prints its result.',
       'With no rule on, nothing is removed.'
     ],
@@ -34,7 +73,7 @@ export const WORKSPACE_CLEANUP_COMMAND_SPECS: CommandSpec[] = [
     summary: 'Show the last cleanup runs and when the next one is due',
     usage: 'orca workspace cleanup report [--json]',
     allowedFlags: [...GLOBAL_FLAGS],
-    notes: [HOST_NOTE],
+    notes: [HOST_NOTE, RULES_UNCHANGED_NOTE],
     examples: ['orca workspace cleanup report', 'orca workspace cleanup report --json']
   }
 ]

@@ -162,8 +162,10 @@ vi.mock('react-native-svg', () => ({
 }))
 
 const FULL_LONG_OUTPUT = 'a'.repeat(5_000)
+const REVISED_LONG_OUTPUT = 'b'.repeat(5_000)
 
 let hostItemReadCount = 0
+let currentHostOutput = FULL_LONG_OUTPUT
 vi.mock('../projection/mobile-native-chat-item-read', async (importOriginal) => {
   const actual = await importOriginal<typeof ItemReadModule>()
   return {
@@ -180,9 +182,9 @@ vi.mock('../projection/mobile-native-chat-item-read', async (importOriginal) => 
             toolName: 'Bash',
             state: 'completed',
             output: {
-              head: FULL_LONG_OUTPUT,
+              head: currentHostOutput,
               truncated: false,
-              byteLength: FULL_LONG_OUTPUT.length
+              byteLength: currentHostOutput.length
             }
           }
         }
@@ -203,6 +205,7 @@ afterEach(() => {
   renderer = null
   activeStoreListeners = 0
   hostItemReadCount = 0
+  currentHostOutput = FULL_LONG_OUTPUT
 })
 
 function buildStepBlocks(count: number): NativeChatBlock[] {
@@ -262,11 +265,11 @@ it('mounts zero hidden tool sheets and subagent sheets while steps are closed (S
 
   expect(renderer!.root.findAllByType(MobileNativeChatToolLineSheet)).toHaveLength(0)
   expect(renderer!.root.findAllByType(MobileNativeChatSubagentSheet)).toHaveLength(0)
-  // 20 closed tool lines * 3 (styles + colors + locale) + ToolRun (3) + SubagentGroup (3) +
-  // SubagentRow (2) + EventRow (3) = 71; before fix, 20 hidden tool sheets + 1 hidden subagent sheet
-  // added ~65 extra store subscriptions on top.
+  // 20 closed tool lines * 4 (styles + colors + locale + launched task) + ToolRun/Subagent rows
+  // (~98 total, +20 over the original 80 cap for per-callId task subscriptions); before fix, 20
+  // hidden tool sheets + 1 hidden subagent sheet added ~65 extra store subscriptions on top (~163).
   const closedListeners = activeStoreListeners
-  expect(closedListeners).toBeLessThanOrEqual(80)
+  expect(closedListeners).toBeLessThanOrEqual(100)
 
   // Opening one step mounts only its sheet; closing tears it and its listeners back down to baseline.
   const firstStep = renderer!.root.findAll(
@@ -392,4 +395,43 @@ it('reads the host item once across live run updates while an output sheet is op
   }
 
   expect(hostItemReadCount).toBe(1)
+
+  // Updating this same item's own output revision re-reads once and updates Copy + display (STA-29826).
+  currentHostOutput = REVISED_LONG_OUTPUT
+  const revisedFirstCall: NativeChatMessage = {
+    ...firstCall,
+    blocks: [
+      firstCall.blocks[0]!,
+      {
+        type: 'tool-result',
+        callId: 'call-0',
+        output: 'head… (8192 bytes)',
+        fullOutputItemId: 'item-full-0',
+        isError: false
+      }
+    ]
+  }
+  runMessages[0] = revisedFirstCall
+  await act(async () => {
+    renderer!.update(
+      createElement(MobileNativeChatRowContent, {
+        message: revisedFirstCall,
+        workRun: [...runMessages],
+        rowKey: 'run-live',
+        scope: 'live-read-perf',
+        turnExpanded: true,
+        source: {
+          client,
+          sessionId: 'sess-1',
+          load,
+          details: runMessages.map((m) => ({ id: m.id, raw: undefined, state: null }))
+        }
+      })
+    )
+  })
+
+  expect(hostItemReadCount).toBe(2)
+  const updatedSheet = renderer!.root.findByType(MobileNativeChatToolLineSheet)
+  expect(updatedSheet.props.output).toBe(REVISED_LONG_OUTPUT)
+  expect(textValues(updatedSheet)).toContain(REVISED_LONG_OUTPUT)
 })

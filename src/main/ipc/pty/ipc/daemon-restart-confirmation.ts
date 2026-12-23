@@ -6,7 +6,6 @@ import {
   DaemonRestartConflictError,
   type RestartOptions
 } from '../../../daemon/providers/lifecycle/daemon-restart-state'
-import { restartDaemon } from '../../../daemon/providers/lifecycle/daemon-provider-restart'
 
 export function createDaemonRestartHandler() {
   // The renderer confirms one opaque snapshot. A relay can change while the primary stays put.
@@ -24,6 +23,8 @@ export function createDaemonRestartHandler() {
       return { success: false, reason: 'stale' }
     }
     try {
+      const { restartDaemon } =
+        await import('../../../daemon/providers/lifecycle/daemon-provider-restart')
       const result = await restartDaemon(confirmation)
       if (result.status === 'confirmation-required') {
         pending = {

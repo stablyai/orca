@@ -1,6 +1,7 @@
 import { spawn, spawnSync } from 'node:child_process'
 import {
   chmodSync,
+  existsSync,
   mkdtempSync,
   mkdirSync,
   readFileSync,
@@ -12,6 +13,7 @@ import { createServer, type IncomingHttpHeaders, type Server } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { runProcess } from '@orca/process-host'
 
 import { mergeAgentHookRequestHeaders } from '../../../../shared/agent-hook-listener/hook-envelope'
 import {
@@ -92,6 +94,57 @@ describe('agent hook token auth and argv isolation', () => {
     afterEach(async () => {
       await new Promise<void>((resolve) => server.close(() => resolve()))
       rmSync(workDir, { recursive: true, force: true })
+    })
+
+    describe('Claude VS Code entrypoint guard', () => {
+      it('skips VS Code hook delivery and spooling while CLI hooks still report', async () => {
+        const endpoint = join(workDir, 'endpoint.env')
+        const script = join(workDir, 'claude.sh')
+        writeFileSync(
+          script,
+          getClaudeScript('posix', {
+            decidesPreToolUse: true,
+            skipExternalClaudeHooks: true
+          })
+        )
+        expect(
+          writeEndpointFile(workDir, endpoint, {
+            port,
+            token: SECRET_TOKEN,
+            env: 'fixture',
+            version: '1'
+          })
+        ).toBe(true)
+
+        const launch = async (entrypoint: string) => {
+          const result = await runProcess({
+            program: '/bin/sh',
+            args: [script],
+            env: {
+              PATH: '/usr/bin:/bin',
+              HOME: workDir,
+              ORCA_PANE_KEY: PANE_KEY,
+              ORCA_AGENT_HOOK_ENDPOINT: endpoint,
+              CLAUDE_CODE_ENTRYPOINT: entrypoint
+            },
+            input: '{"hook_event_name":"Stop"}',
+            timeoutMs: 5000
+          })
+          expect(result).toMatchObject({ code: 0, stdout: '{}\n', timedOut: false })
+        }
+
+        await launch('claude-vscode')
+        expect(received).toHaveLength(0)
+        await launch('cli')
+        expect(received.map(({ url }) => url)).toEqual(['/hook/claude'])
+
+        writeFileSync(endpoint, '')
+        await launch('claude-vscode')
+        const spool = join(workDir, 'spool')
+        expect(existsSync(spool)).toBe(false)
+        await launch('cli')
+        expect(existsSync(spool)).toBe(true)
+      })
     })
 
     it('keeps hook and launch tokens off curl argv across all POSIX scripts and fallbacks', async () => {

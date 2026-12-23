@@ -15,7 +15,7 @@ import {
 } from '../../../../../shared/execution-host/execution-host'
 import { normalizeStatusBarUsageMode } from '../../../../../shared/status-bar/status-bar-usage-mode'
 import { UsageRosterPanel } from './UsageRosterPanel'
-import { isUsageOptionsMenuTarget } from './UsageOptionsMenu'
+import { isUsageOptionsMenuTarget } from './status-bar-menu-handoff'
 import {
   selectUsageMachineLabel,
   useUsageMachine,

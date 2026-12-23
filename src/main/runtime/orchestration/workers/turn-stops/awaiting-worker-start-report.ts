@@ -179,7 +179,9 @@ function closeCutStructuredWorkerSession(
   }
   void runtime
     .ensureStructuredAgentSessionHost()
-    .then(() => closeStructuredAgentSessionChild(sessionId, { runtime }))
+    .then(() =>
+      closeStructuredAgentSessionChild(sessionId, { evictedBy: 'worker-restart-cut', runtime })
+    )
     .then((outcome) => {
       if (!outcome.stopped) {
         console.warn('[orchestration] a restart-cut worker chat stayed open', sessionId, outcome)

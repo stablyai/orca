@@ -11,7 +11,11 @@ import { setWorktreeCatalogRemoteClientNotifier } from '../ipc/worktrees/listing
 import { setWslStoppedWorktreeRescanNotifier } from '../ipc/worktrees/listing/wsl-stopped-worktree-listing'
 import { runWorktreeChangeInvalidators } from '../ipc/worktrees/listing/worktree-change-invalidators'
 import { installFirstWorkAttemptNotifier } from '../agent-hooks/first-work/first-work-rename-attempts'
-import { WORKTREE_HANDLER_CHANNELS } from '../../shared/backend/backend-worktree-ipc-channels'
+import {
+  WORKSPACE_SPACE_ANALYSIS_IPC_CHANNELS,
+  WORKTREE_HANDLER_CHANNELS
+} from '../../shared/backend/backend-worktree-ipc-channels'
+import { registerWorkspaceCleanupHandlers } from '../ipc/workspace-cleanup/workspace-cleanup'
 import { installBackendWorktreeWatchers } from './backend-worktree-watchers'
 import type { AgentHookIpcRegistrar } from '../ipc/agent-hooks/agent-hooks'
 import { resolveBackendSenderWindow, registerLazyBackendIpcGroup } from './backend-core-ipc-host'
@@ -21,7 +25,8 @@ import {
 } from '../../shared/backend/backend-runtime-contract'
 import {
   setFullWindowBroadcaster,
-  setFullWindowLiveChecker
+  setFullWindowLiveChecker,
+  setFullWindowVisibilityChecker
 } from '../host/full-window-broadcast-port'
 import type { IpcHandleRegistrar, registerLazyIpcHandleGroup } from '../ipc/lazy-ipc-handle-group'
 import { registerRepoCatalogHandlers } from '../ipc/repos/repo-catalog-handlers'
@@ -64,7 +69,6 @@ export async function installBackendWindowsGitEnvironment(
 export function registerBackendCatalogIpcHandlers(options: {
   registrar: AgentHookIpcRegistrar
   userDataPath: string
-  rewatchMountedPaths: (paths: ReadonlySet<string>) => void
   store: Store
   runtime: OrcaRuntimeService
   hostSend: (
@@ -75,6 +79,8 @@ export function registerBackendCatalogIpcHandlers(options: {
 }): () => Promise<void> {
   const { registrar, store, runtime, hostSend } = options
   let shutdown: Promise<void> | undefined
+  let disposed = false
+  let disposeWorkspaceSpace: (() => void) | undefined
   const reconcile = async () => {
     for (const repo of visibleRepos(store, () => options.userDataPath)) {
       if (shutdown) {
@@ -85,16 +91,11 @@ export function registerBackendCatalogIpcHandlers(options: {
       }
     }
   }
-  const watchers = installBackendWorktreeWatchers(
-    store,
-    runtime,
-    reconcile,
-    registrar,
-    options.rewatchMountedPaths
-  )
+  const watchers = installBackendWorktreeWatchers(store, reconcile, registrar)
   const hasLiveDesktopRenderer = watchers.hasLiveWindow
   installProjectRuntimeGitRouter(store)
   setFullWindowLiveChecker(hasLiveDesktopRenderer)
+  setFullWindowVisibilityChecker(watchers.anyWindowVisible)
   setFullWindowBroadcaster((_fallback, channel, ...args) => {
     if (!isCatalogBroadcast(channel)) {
       return 0
@@ -110,7 +111,8 @@ export function registerBackendCatalogIpcHandlers(options: {
       }
       void hostSend(null, 'worktrees:changed', [renamed ? { repoId, renamed } : { repoId }])
     },
-    workspaceMetadataSet: (set) => void hostSend(null, 'worktrees:metadataSet', [set])
+    workspaceMetadataSet: (set) => void hostSend(null, 'worktrees:metadataSet', [set]),
+    workspaceCleanupRunFinished: (run) => void hostSend(null, 'workspaceCleanup:runFinished', [run])
   })
   setWorktreeCatalogRemoteClientNotifier(runtime)
   const stopSparse = registerSparseCheckoutCacheInvalidation(null, store)
@@ -138,11 +140,34 @@ export function registerBackendCatalogIpcHandlers(options: {
   registerCatalogHandlers(null, store, runtime, registrar, (channels, load) =>
     registerLazyBackendIpcGroup(registrar, channels, load)
   )
+  const disposeWorkspaceCleanup = registerWorkspaceCleanupHandlers(
+    store,
+    () => runtime.getExistingOrchestrationDb(),
+    runtime,
+    registrar
+  )
+  registerLazyBackendIpcGroup(registrar, WORKSPACE_SPACE_ANALYSIS_IPC_CHANNELS, async (ipc) => {
+    const { registerWorkspaceSpaceHandlers } =
+      await import('../ipc/workspace-space/workspace-space')
+    const dispose = registerWorkspaceSpaceHandlers(store, ipc)
+    if (disposed) {
+      dispose()
+      throw new Error('Backend catalog IPC handlers disposed while loading workspace Space')
+    }
+    disposeWorkspaceSpace = dispose
+  })
   return () => {
     if (shutdown) {
       return shutdown
     }
-    for (const channel of WORKTREE_HANDLER_CHANNELS) {
+    disposed = true
+    disposeWorkspaceCleanup()
+    disposeWorkspaceSpace?.()
+    disposeWorkspaceSpace = undefined
+    for (const channel of [
+      ...WORKTREE_HANDLER_CHANNELS,
+      ...WORKSPACE_SPACE_ANALYSIS_IPC_CHANNELS
+    ]) {
       registrar.removeHandler?.(channel)
     }
     stopSparse()
@@ -152,6 +177,7 @@ export function registerBackendCatalogIpcHandlers(options: {
     runtime.setCatalogDesktopSink(null)
     setFullWindowBroadcaster(null)
     setFullWindowLiveChecker(null)
+    setFullWindowVisibilityChecker(null)
     shutdown = watchers.dispose()
     return shutdown
   }
