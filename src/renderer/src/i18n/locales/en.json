@@ -29556,6 +29556,10 @@
       "done": "Done"
     },
     "blocker": {
+      "chatWorking": "A chat is working or waiting for an answer",
+      "chatWorkingNamed": "Chats working or waiting for an answer: {{names}}",
+      "chatUnverifiable": "Orca cannot check a chat right now",
+      "chatUnverifiableNamed": "Orca cannot check these chats right now: {{names}}",
       "agentWorkingOne": "An agent is working or waiting for an answer",
       "agentWorkingMany": "{{n}} agents are working or waiting for an answer",
       "processRunningOne": "A terminal is running a program",
@@ -29572,6 +29576,7 @@
       "scrollbackTooLargeMany": "{{n}} terminals have too much output history to move"
     },
     "blockerHint": {
+      "chatWorking": "Let it finish, or stop it in the chat, then check again.",
       "agentWorking": "Let it finish, or stop it in its terminal, then check again.",
       "processRunning": "Stop the program (for example a dev server or editor), then check again.",
       "agentNotResumable": "Exit the agent in its terminal, then check again.",
@@ -29595,6 +29600,8 @@
       "title": "Reload to finish the move"
     },
     "orchestrator": {
+      "chatNotOpened": "Orca could not open that chat. Check again to refresh.",
+      "showChat": "Show chat",
       "showTerminal": "Show terminal",
       "moveAgain": "Move again",
       "move": "Move",
@@ -30260,6 +30267,7 @@
     "leaveDefault": "WSL can't be selected again; you can add projects on their WSL host instead. Projects that use the default also leave WSL."
   },
   "wslDriveUnc": {
+    "chatsBusy": "Some chats in this project are working. Let them finish or stop them, then try again.",
     "label": "Location",
     "description": "Orca opens this project through WSL. Open it at {{drivePath}} instead: Git runs on Windows, which is much faster here, and terminals and agents stay in {{distro}}.",
     "convert": "Open at {{drivePath}}",
