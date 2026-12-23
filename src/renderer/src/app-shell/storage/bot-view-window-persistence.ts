@@ -86,11 +86,11 @@ function startBotViewWindowPersistence(): () => void {
     if (disposed || activatedInitial || activatingInitial || !hasLoadedBotViewInitialPayload()) {
       return
     }
-    if (initialIntent.moved()) {
+    const state = useAppStore.getState()
+    if (initialIntent.moved() || state.activeWorktreeId !== null) {
       finishInitialActivation()
       return
     }
-    const state = useAppStore.getState()
     if (!state.workspaceSessionReady) {
       return
     }

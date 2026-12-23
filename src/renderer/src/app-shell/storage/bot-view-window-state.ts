@@ -61,6 +61,7 @@ function toStoreGroup(worktreeId: string, group: BotViewPersistedGroup): TabGrou
 }
 
 export function applyBotViewWindowPayloadToStore(payload: BotViewWindowPayload | null): void {
+  const liveState = useAppStore.getState()
   const unifiedTabs: Record<string, Tab[]> = {}
   const tabGroups: Record<string, TabGroup[]> = {}
   const activeGroupIdByWorktree: Record<string, string> = {}
@@ -82,13 +83,34 @@ export function applyBotViewWindowPayloadToStore(payload: BotViewWindowPayload |
     }
   }
 
+  // Preserve any tabs the user already opened while the initial payload read was pending.
+  for (const [workspaceKey, liveTabs] of ownWorkspaceEntries(liveState.unifiedTabsByWorktree)) {
+    if (liveTabs.length === 0) {
+      continue
+    }
+    const liveGroups = liveState.groupsByWorktree[workspaceKey] ?? []
+    if (liveGroups.length === 0) {
+      continue
+    }
+    unifiedTabs[workspaceKey] = liveTabs
+    tabGroups[workspaceKey] = liveGroups
+    activeGroupIdByWorktree[workspaceKey] =
+      liveState.activeGroupIdByWorktree[workspaceKey] ?? liveGroups[0].id
+    tabGroupLayouts[workspaceKey] = liveState.layoutByWorktree[workspaceKey] ?? {
+      type: 'leaf',
+      groupId: liveGroups[0].id
+    }
+    activeTabTypeByWorktree[workspaceKey] =
+      liveState.activeTabTypeByWorktree[workspaceKey] ?? 'agent-session'
+  }
+
   const activeTabId: WorkspaceSessionState['activeTabId'] = null
   const tabsByWorktree: WorkspaceSessionState['tabsByWorktree'] = {}
   const activeTabIdByWorktree: WorkspaceSessionState['activeTabIdByWorktree'] = {}
   const terminalLayoutsByTabId: WorkspaceSessionState['terminalLayoutsByTabId'] = {}
   const session: WorkspaceSessionState = {
     activeRepoId: null,
-    activeWorktreeId: null,
+    activeWorktreeId: liveState.activeWorktreeId,
     activeTabId,
     activeTabIdByWorktree,
     tabsByWorktree,
@@ -105,6 +127,7 @@ export function applyBotViewWindowPayloadToStore(payload: BotViewWindowPayload |
   useAppStore.setState({
     activeView: 'terminal',
     workspaceSessionReady: true,
+    startupSessionHydrated: true,
     hydrationSucceeded: true
   })
 }
@@ -113,15 +136,27 @@ export async function hydrateBotViewWindowStartupState(): Promise<void> {
   const getState =
     typeof window !== 'undefined' ? window.api?.ownership?.getBotViewState : undefined
   let payload: BotViewWindowPayload | null = null
+  let readSucceeded = true
   if (getState) {
     try {
       payload = await getState()
     } catch (error) {
+      readSucceeded = false
       console.warn('[bot-view] Failed to read initial bot view state:', error)
     }
   }
   loadedInitialPayload = payload
-  initialPayloadLoaded = true
+  // Keep saving disabled when startup read fails so a transient IPC error never overwrites stored state.
+  initialPayloadLoaded = readSucceeded
+  if (!readSucceeded) {
+    useAppStore.setState({
+      activeView: 'terminal',
+      workspaceSessionReady: true,
+      startupSessionHydrated: true,
+      hydrationSucceeded: false
+    })
+    return
+  }
   applyBotViewWindowPayloadToStore(payload)
 }
 
