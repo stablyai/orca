@@ -1,6 +1,12 @@
 import { memo, startTransition, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { useStructuredAgentSession } from '../native-chat/session/structured/use-structured-agent-session'
+import { useNativeChatAsyncQuestions } from '../native-chat/prompts/use-native-chat-async-questions'
+import { useStructuredAgentSessionAsyncQuestionSkip } from '../native-chat/prompts/use-structured-agent-session-async-question-skip'
+import { structuredAsyncQuestionSource } from '../native-chat/prompts/NativeChatStructuredAsyncQuestion'
+import { chatPaneKey } from '../../../../shared/agent-session/view/structured-agent-session-projection'
+import type { QueuedMessageCard } from '../../../../shared/agent-session/view/structured-agent-session-queued-cards'
+import type { AskPrompt } from '../../../../shared/native-chat/input/questions/native-chat-ask-types'
 import {
   structuredAgentSessionHostExecutionArgs,
   useStructuredAgentSessionHostExecution
@@ -14,9 +20,20 @@ import { rowsBesideStreamedText } from '../../../../shared/agent-session/view/st
 import { structuredAgentTurnAnchors } from '../../../../shared/native-chat/transcript/turns/native-chat-turn-membership'
 import { useBotGroupSessionHistoryPaging } from './use-bot-group-session-history-paging'
 
+/** The question a member asked without stopping, as its own chat would show it. */
+export type BotGroupMemberAsyncQuestion = {
+  prompt: AskPrompt
+  dismiss: () => void
+  ownerKey: string
+  answerPending: boolean
+}
+
 export type BotGroupSession = ReturnType<typeof useStructuredAgentSession> & {
   agent: string
   groupTurnItems: BotGroupLiveReader
+  asyncQuestion: BotGroupMemberAsyncQuestion | null
+  /** What still queues a posted answer: the member's queue cards and the steers its host holds. */
+  answerCards: readonly Pick<QueuedMessageCard, 'messageId' | 'hold'>[]
 }
 
 export function useBotGroupSessions(): {
@@ -78,6 +95,7 @@ export function useBotGroupSessions(): {
 export const BotGroupSessionReader = memo(function BotGroupSessionReader({
   target,
   turn,
+  chosen = false,
   visible,
   report
 }: {
@@ -88,6 +106,7 @@ export const BotGroupSessionReader = memo(function BotGroupSessionReader({
     /** The room's person posts, whose steer into a turn a person's post opened takes its reply. */
     personOperationIds?: ReadonlySet<string>
   }
+  chosen?: boolean
   visible: boolean
   report: (sessionId: string, session: BotGroupSession | null) => void
 }): null {
@@ -99,6 +118,7 @@ export const BotGroupSessionReader = memo(function BotGroupSessionReader({
     target,
     isVisible: visible,
     readRailOutline: false,
+    readComposerOptions: chosen,
     queueFollowUps: true,
     ...structuredAgentSessionHostExecutionArgs(hostExecution)
   })
@@ -147,9 +167,21 @@ export const BotGroupSessionReader = memo(function BotGroupSessionReader({
     retainHistory: controller.retainHistory,
     trimHistory: controller.trimHistory
   })
+  const { asyncQuestion, answerCards } = useMemberAsyncQuestion(
+    target,
+    turn.sessionId,
+    activeAgent,
+    controller
+  )
   const session = useMemo(
-    () => ({ ...controller, agent: activeAgent, groupTurnItems: journal }),
-    [controller, activeAgent, journal]
+    () => ({
+      ...controller,
+      agent: activeAgent,
+      groupTurnItems: journal,
+      asyncQuestion,
+      answerCards
+    }),
+    [controller, activeAgent, journal, asyncQuestion, answerCards]
   )
   useEffect(() => {
     report(turn.sessionId, session)
@@ -157,3 +189,43 @@ export const BotGroupSessionReader = memo(function BotGroupSessionReader({
   useEffect(() => () => report(turn.sessionId, null), [turn.sessionId, report])
   return null
 })
+
+/** Reads a member's async question with the inputs its own chat pane uses. */
+function useMemberAsyncQuestion(
+  target: RuntimeClientTarget,
+  sessionId: string,
+  agent: string,
+  controller: Pick<
+    ReturnType<typeof useStructuredAgentSession>,
+    'epoch' | 'messages' | 'prompts' | 'queuedMessages' | 'status'
+  >
+): Pick<BotGroupSession, 'asyncQuestion' | 'answerCards'> {
+  const skip = useStructuredAgentSessionAsyncQuestionSkip(target, sessionId)
+  const { epoch } = controller
+  const paneKey = chatPaneKey(sessionId)
+  const { sourceKey, sourceScope } = useMemo(
+    () => structuredAsyncQuestionSource(target, agent, sessionId, epoch),
+    [target, agent, sessionId, epoch]
+  )
+  const queuedCards = controller.queuedMessages.cards
+  const queuedTexts = useMemo(() => queuedCards.map((card) => card.text), [queuedCards])
+  const { prompt, dismiss, ownerKey, answerPending, heldSteers } = useNativeChatAsyncQuestions({
+    paneKey,
+    sourceKey,
+    sourceScope,
+    viewKey: paneKey,
+    messages: controller.messages,
+    settled: controller.status === 'ready' && controller.prompts.length === 0,
+    queuedTexts,
+    skip
+  })
+  const asyncQuestion = useMemo(
+    () => (prompt ? { prompt, dismiss, ownerKey, answerPending } : null),
+    [prompt, dismiss, ownerKey, answerPending]
+  )
+  const answerCards = useMemo(
+    () => (heldSteers.length > 0 ? [...queuedCards, ...heldSteers] : queuedCards),
+    [queuedCards, heldSteers]
+  )
+  return { asyncQuestion, answerCards }
+}

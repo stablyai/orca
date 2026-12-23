@@ -115,7 +115,10 @@ async function maybeAddBaseTarget(
   if (commonDir?.kind === 'unavailable') {
     await addTarget(targets, 'git-root-recovery', repo.path, config)
   } else if (commonDir && !isWslBackedPath(commonDir.path)) {
-    await addTarget(targets, 'git-common', commonDir.path, config)
+    await addTarget(targets, 'git-common', commonDir.path, {
+      ...config,
+      primaryCheckoutPath: commonDir.primaryCheckoutPath
+    })
   }
 }
 

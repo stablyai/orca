@@ -13,9 +13,9 @@ export const RepoSelector = lazyZodSchema(() =>
   })
 )
 
-export const Todos = lazyZodSchema(() =>
+export const RepoReadWithWslWake = lazyZodSchema(() =>
   RepoSelector.extend({
-    /** Set only by a user act (phones: Refresh or Retry); may start a stopped WSL distro. Older hosts drop it. */
+    /** Set only by a user act (phones: todos Refresh or Retry, a picker tap); may start a stopped WSL distro. Older hosts drop it. */
     wakeWslDistro: OptionalBoolean
   })
 )
