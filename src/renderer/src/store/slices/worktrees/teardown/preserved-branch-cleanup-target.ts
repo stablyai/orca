@@ -58,8 +58,23 @@ export function captureBranchOwner(target: RuntimeClientTarget, runtimeId?: stri
 
 export const preservedBranchRuntimeTargetByScope = new Map<
   string,
-  { cleanup: PreservedBranchCleanup; target: PreservedBranchTarget; cleanupId?: string }
+  {
+    cleanup: PreservedBranchCleanup
+    target: PreservedBranchTarget
+    cleanupId?: string
+    replacing?: () => boolean
+  }
 >()
+
+export function suspendPreservedBranchCleanup(scope: string, replacing: () => boolean): void {
+  const previous = preservedBranchRuntimeTargetByScope.get(scope)
+  // Current hosts can still validate the original removal ID after a refused request.
+  if (previous?.cleanupId) {
+    previous.replacing = replacing
+  } else {
+    preservedBranchRuntimeTargetByScope.delete(scope)
+  }
+}
 
 export function rememberPreservedBranchCleanup(
   worktreeId: string,

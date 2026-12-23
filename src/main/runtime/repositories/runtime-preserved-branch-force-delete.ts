@@ -26,6 +26,8 @@ export type PreservedBranchCleanupTarget = {
   branchName: string
   head: string
   cleanupId?: string
+  retiring?: boolean
+  deleting?: Promise<void>
   pushTarget?: GitPushTarget
 }
 
@@ -94,21 +96,34 @@ export async function forceDeletePreservedBranch(
       import('../../ipc/worktrees/worktree-remote')
     ]
   )
-  const isPending = () => targets.get(preservedBranchCleanupScopeKey(target)) === target
-  await forceDeleteLocalBranch(
+  const isPending = () =>
+    !target.retiring && targets.get(preservedBranchCleanupScopeKey(target)) === target
+  if (!isPending() || target.deleting) {
+    throw new Error(notPendingMessage(branchName))
+  }
+  target.deleting = forceDeleteLocalBranch(
     repo.path,
     target.branchName,
     target.head,
-    Object.keys(options).length > 0
-      ? (argv, cwd) => gitExecFileAsync(argv, { cwd, ...options })
-      : undefined,
-    options,
-    () => {
-      if (!isPending()) {
-        throw new Error(notPendingMessage(branchName))
-      }
-    }
+    (argv, cwd) =>
+      gitExecFileAsync(argv, {
+        cwd,
+        ...options,
+        terminationBarrier: true,
+        ...(argv[0] === 'update-ref' && argv.includes('-d') ? { canStart: isPending } : {})
+      }),
+    options
   )
+  try {
+    await target.deleting
+  } catch (error) {
+    if (!isPending()) {
+      throw new Error(notPendingMessage(branchName), { cause: error })
+    }
+    throw error
+  } finally {
+    delete target.deleting
+  }
   await cleanupUnusedWorktreePushTargetRemote(
     repo.path,
     removalTarget.id,

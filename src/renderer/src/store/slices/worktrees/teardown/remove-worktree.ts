@@ -20,6 +20,7 @@ export function createRemoveWorktree(
   get: WorktreeSliceGet,
   completeRemoval: CompleteWorktreeRemoval
 ): WorktreeSlice['removeWorktree'] {
+  const admitted = new Map<string, object>()
   const branchOwners = new Map<string, object>()
   return async (removalTarget, force, options) => {
     const worktreeId = removalTarget.id
@@ -57,8 +58,15 @@ export function createRemoveWorktree(
       hostId,
       runtimeEnvironmentId: removalRoute?.runtimeEnvironmentId ?? undefined
     })
+    admitted.set(scope, deleteMark)
     const ownsBranchCleanup = () => branchOwners.get(scope) === deleteMark
-    branchOwners.set(scope, deleteMark)
+    const claimBranchCleanup = () => {
+      if (admitted.get(scope) !== deleteMark) {
+        return false
+      }
+      branchOwners.set(scope, deleteMark)
+      return true
+    }
     set((s) => ({
       deleteStateByWorktreeId: { ...s.deleteStateByWorktreeId, [deleteStateKey]: deleteMark }
     }))
@@ -74,8 +82,7 @@ export function createRemoveWorktree(
         removalGenerationGuard,
         sameIdSurvivingHostId,
         deleteMark,
-        branchScope: scope,
-        ownsBranchCleanup,
+        branchCleanup: { scope, owns: ownsBranchCleanup, claim: claimBranchCleanup },
         deleteStateKey
       })
     } catch (err) {
@@ -119,6 +126,9 @@ export function createRemoveWorktree(
       }))
       return { ok: false as const, error, ...failureReason }
     } finally {
+      if (admitted.get(scope) === deleteMark) {
+        admitted.delete(scope)
+      }
       if (ownsBranchCleanup()) {
         branchOwners.delete(scope)
       }

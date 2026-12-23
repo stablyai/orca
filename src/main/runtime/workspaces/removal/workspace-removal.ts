@@ -207,8 +207,18 @@ export abstract class OrcaRuntimeWithRemoveManagedWorktree extends RuntimeWorksp
             }
           })
         }
-        // A recreated checkout supersedes the old confirmation before Git can unlist it.
-        this.preservedBranchCleanup.delete(removalTarget.id, cleanupHostId)
+        const retirePreservedBranch = this.preservedBranchCleanup.retirement(
+          removalTarget.id,
+          cleanupHostId
+        )
+        const remember = (result: RemoveWorktreeResult | undefined, head?: string) =>
+          this.preservedBranchCleanup.remember(
+            removalTarget.id,
+            cleanupHostId,
+            result,
+            head,
+            removedPushTarget
+          )
         const deleteBranch = options.deleteBranch ?? removedMeta?.preserveBranchOnDelete !== true
         const staleResult = await mods.tryRemoveRuntimeStaleWorktreeRegistration({
           store,
@@ -228,14 +238,8 @@ export abstract class OrcaRuntimeWithRemoveManagedWorktree extends RuntimeWorksp
           stopPtys: options.requireMissingCheckout
             ? this.removalPtyStop(removalTarget.id, { ...options, beforePtyStop: undefined })
             : stopPtys,
-          rememberPreservedBranch: (result) =>
-            this.preservedBranchCleanup.remember(
-              removalTarget.id,
-              cleanupHostId,
-              result,
-              registeredWorktree.head,
-              removedPushTarget
-            ),
+          retirePreservedBranch,
+          rememberPreservedBranch: (result) => remember(result, registeredWorktree.head),
           purgeRemovedWorktree,
           notifyWorktreesChanged: () => this.notifyWorktreesChanged(repo!.id)
         })
@@ -271,18 +275,13 @@ export abstract class OrcaRuntimeWithRemoveManagedWorktree extends RuntimeWorksp
             removalTarget.id,
             removalHostId!
           ),
+          retirePreservedBranch,
           closeWatchers: (path) => this.closeFileWatchersForRemoval(path),
           preserveBranchHead: (result, fallbackHead) =>
             this.preservedBranchCleanup.preserveHead(result, fallbackHead),
           finishRemoval: async (result, rememberBranch, fallbackHead) => {
             if (rememberBranch) {
-              this.preservedBranchCleanup.remember(
-                removalTarget.id,
-                cleanupHostId,
-                result,
-                fallbackHead,
-                removedPushTarget
-              )
+              remember(result, fallbackHead)
             } else {
               this.preservedBranchCleanup.delete(removalTarget.id, cleanupHostId)
             }

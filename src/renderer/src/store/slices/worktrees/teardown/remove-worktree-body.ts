@@ -24,7 +24,7 @@ import { pruneHostedReviewLinkMutationGenerations } from '../metadata/hosted-rev
 import { rememberAuthoritativelyRemovedWorktrees } from '../listing/authoritative-worktree-removal-memory'
 import {
   captureBranchOwner,
-  preservedBranchRuntimeTargetByScope,
+  suspendPreservedBranchCleanup,
   rememberPreservedBranchCleanup
 } from './preserved-branch-cleanup-target'
 import {
@@ -58,8 +58,7 @@ export type AdmittedWorktreeRemoval = Pick<
   policy: ReturnType<typeof resolveWorktreeRemovalPreference>
   deleteStateKey: string
   deleteMark: WorktreeDeleteState
-  ownsBranchCleanup: () => boolean
-  branchScope: string
+  branchCleanup: { scope: string; owns: () => boolean; claim: () => boolean }
 }
 
 export type CompleteWorktreeRemoval = (
@@ -80,8 +79,7 @@ export function createCompleteWorktreeRemoval(
     removalGenerationGuard,
     sameIdSurvivingHostId,
     deleteMark,
-    ownsBranchCleanup,
-    branchScope,
+    branchCleanup,
     deleteStateKey
   }) => {
     const repoId = getRepoIdFromWorktreeId(worktreeId)
@@ -131,10 +129,10 @@ export function createCompleteWorktreeRemoval(
         recordRuntime: branch?.recordRuntime,
         assertCurrent: () => {
           removalGenerationGuard?.assertCurrent(proof?.runtimeId)
-          if (!ownsBranchCleanup() || !samePairing() || (paired && !proof && hasTwin())) {
+          if (!samePairing() || (paired && !proof && hasTwin()) || !branchCleanup.claim()) {
             throw remoteHostCollisionError()
           }
-          preservedBranchRuntimeTargetByScope.delete(branchScope)
+          suspendPreservedBranchCleanup(branchCleanup.scope, branchCleanup.owns)
         }
       })
     } catch (error) {
@@ -233,7 +231,7 @@ export function createCompleteWorktreeRemoval(
           suppressPreservedBranchToast: options?.suppressPreservedBranchToast === true,
           paired: pairedVmCleanup,
           samePairing,
-          ownsBranchCleanup
+          ownsBranchCleanup: branchCleanup.owns
         })
         archiveHook.warn(removalResult)
         return canPruneScan ? { ...scopedResult, canPruneScan } : scopedResult
@@ -273,7 +271,7 @@ export function createCompleteWorktreeRemoval(
       catalogVersion: removalResult?.catalogVersion,
       confirmedDiscards: options?.confirmedDiscards
     })
-    if (!samePairing() || !ownsBranchCleanup()) {
+    if (!samePairing() || !branchCleanup.owns()) {
       if (get().deleteStateByWorktreeId[deleteStateKey] === deleteMark) {
         get().clearWorktreeDeleteState(worktreeId, hostId)
       }

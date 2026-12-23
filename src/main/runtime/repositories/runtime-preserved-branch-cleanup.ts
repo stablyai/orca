@@ -48,6 +48,22 @@ export class RuntimePreservedBranchCleanup {
     this.targets.delete(preservedBranchCleanupScopeKey({ worktreeId, hostId }))
   }
 
+  retirement(worktreeId: string, hostId?: ExecutionHostId) {
+    const key = preservedBranchCleanupScopeKey({ worktreeId, hostId })
+    const target = this.targets.get(key)
+    if (!target) {
+      return undefined
+    }
+    return async () => {
+      // Keep the replacement checkout registered until any admitted ref write and rollback settle.
+      target.retiring = true
+      await target.deleting?.catch(() => {})
+      if (this.targets.get(key) === target) {
+        this.targets.delete(key)
+      }
+    }
+  }
+
   preserveHead(
     result: RemoveWorktreeResult | undefined,
     fallbackHead: string | undefined

@@ -213,8 +213,7 @@ export async function forceDeleteLocalBranch(
     args,
     cwd
   ) => gitExecFileAsync(args, gitExecOptions(cwd, options)),
-  options: GitWorktreeExecOptions = {},
-  assertPending?: () => void
+  options: GitWorktreeExecOptions = {}
 ): Promise<void> {
   if (!branchName || branchName.includes('\0')) {
     throw new Error(INVALID_BRANCH_NAME_MESSAGE)
@@ -226,18 +225,14 @@ export async function forceDeleteLocalBranch(
     throw new BranchCheckedOutError(branchName)
   }
   // Compare-and-delete prevents stale actions from deleting a branch that moved.
-  // Wait out packed-refs rewrites instead of killing the pack; --no-deref never deletes a symref target.
-  await withRepoRefMaintenancePaused('branch-delete', async () => {
-    assertPending?.()
-    try {
-      await runGit(
-        ['update-ref', '--no-deref', '-d', `refs/heads/${branchName}`, expectedHead],
-        repoPath
-      )
-    } catch {
-      throw new Error(branchMovedMessage(branchName))
-    }
-  })
+  try {
+    // Wait out packed-refs rewrites instead of killing the pack; --no-deref never deletes a symref target.
+    await withRepoRefMaintenancePaused('branch-delete', () =>
+      runGit(['update-ref', '--no-deref', '-d', `refs/heads/${branchName}`, expectedHead], repoPath)
+    )
+  } catch {
+    throw new Error(branchMovedMessage(branchName))
+  }
   try {
     if (await isLocalBranchCheckedOut(repoPath, branchName, runGit, options)) {
       throw new BranchCheckedOutError(branchName)
