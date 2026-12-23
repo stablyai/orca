@@ -30,3 +30,26 @@ export function isPluginPanelTabKey(tab: string): tab is `plugin:${string}` {
     isPluginManifestId(panelId)
   )
 }
+
+/** Task source identifier for a plugin task source: `plugin:<publisher>.<id>/<sourceId>`. */
+export function pluginTaskSourceKey(qualifiedKey: string, sourceId: string): `plugin:${string}` {
+  return `plugin:${qualifiedKey}/${sourceId}`
+}
+
+export function isPluginTaskSourceKey(value: string): value is `plugin:${string}` {
+  return isPluginPanelTabKey(value)
+}
+
+export function parsePluginTaskSourceKey(
+  value: string
+): { pluginKey: string; sourceId: string } | null {
+  if (!isPluginTaskSourceKey(value)) {
+    return null
+  }
+  const rest = value.slice('plugin:'.length)
+  const slash = rest.indexOf('/')
+  return {
+    pluginKey: rest.slice(0, slash),
+    sourceId: rest.slice(slash + 1)
+  }
+}

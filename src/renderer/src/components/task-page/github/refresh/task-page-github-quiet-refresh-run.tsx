@@ -107,7 +107,11 @@ export function runTaskPageGitHubQuietRefresh(model: TaskPageGitHubQuietRefreshP
   const authorityPageItemKeys = pageItemKeys(quietPage)
   const visiblePageItemKeys = visiblePage === undefined ? undefined : pageItemKeys(visiblePage)
   const revalidatedItemKeys = new Set([...authorityPageItemKeys, ...(visiblePageItemKeys ?? [])])
-  const repoArgs = selectedRepos.map((r) => ({
+  const targetRepos =
+    Array.isArray(model.sourceConsumedRepos) && model.sourceConsumedRepos.length > 0
+      ? model.sourceConsumedRepos
+      : selectedRepos
+  const repoArgs = targetRepos.map((r) => ({
     repoId: r.id,
     path: r.path,
     executionHostId: r.executionHostId,

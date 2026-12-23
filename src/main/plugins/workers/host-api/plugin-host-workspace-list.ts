@@ -47,8 +47,20 @@ const repoListAnswer = lazyZodSchema(() => z.object({ repos: z.array(repoRow) })
 const projectListAnswer = lazyZodSchema(() =>
   z.object({
     repos: z.array(
-      // A malformed `hiddenAt` reads as shown, as Orca's sidebar reads it, not as a failed list.
-      repoRow.extend({ path: z.string(), hiddenAt: z.number().optional().catch(undefined) })
+      // A malformed `hiddenAt` or `gitRemoteIdentity` falls back cleanly instead of failing the list.
+      repoRow.extend({
+        path: z.string(),
+        hiddenAt: z.number().optional().catch(undefined),
+        gitRemoteIdentity: z
+          .object({
+            canonicalKey: z.string(),
+            remoteName: z.string(),
+            remoteUrl: z.string()
+          })
+          .nullable()
+          .optional()
+          .catch(undefined)
+      })
     )
   })
 )
@@ -241,19 +253,49 @@ export async function listPluginWorkspaces(
   }
 }
 
+function extractRemoteHost(canonicalKey: string | undefined): string | null {
+  if (!canonicalKey) {
+    return null
+  }
+  const slash = canonicalKey.indexOf('/')
+  const rawHost = (slash > 0 ? canonicalKey.slice(0, slash) : canonicalKey)
+    .trim()
+    .toLowerCase()
+    .replace(/:\d+$/, '')
+  return rawHost.length > 0 && rawHost.length <= 255 ? rawHost : null
+}
+
 /** `project.list`: the repositories and folders `repo.list` shows, which hides retired rows. */
 export async function listPluginProjects(
   call: PluginRuntimeRpc
 ): Promise<PluginHostResult<'project.list'>> {
   const { repos } = projectListAnswer.parse(await call('repo.list', {}))
-  const candidates = repos.slice(0, PLUGIN_PROJECT_LIST_LIMIT).map((repo) => ({
-    id: repo.id,
-    name: (repo.displayName ?? '').slice(0, LABEL_MAX),
-    kind: repo.kind === 'folder' ? ('folder' as const) : ('git' as const),
-    hostId: projectHostId(repo),
-    path: repo.path,
-    hidden: isRepoHidden(repo)
-  }))
+  const candidates = repos.slice(0, PLUGIN_PROJECT_LIST_LIMIT).map((repo) => {
+    const remote = repo.gitRemoteIdentity
+    const remoteUrl =
+      remote?.remoteUrl && remote.remoteUrl.length <= PLUGIN_HOST_ID_MAX_LENGTH
+        ? remote.remoteUrl
+        : null
+    const remoteCanonicalKey =
+      remote?.canonicalKey && remote.canonicalKey.length <= PLUGIN_HOST_ID_MAX_LENGTH
+        ? remote.canonicalKey
+        : null
+    return {
+      id: repo.id,
+      name: (repo.displayName ?? '').slice(0, LABEL_MAX),
+      kind: repo.kind === 'folder' ? ('folder' as const) : ('git' as const),
+      hostId: projectHostId(repo),
+      path: repo.path,
+      hidden: isRepoHidden(repo),
+      ...(remote
+        ? {
+            remoteUrl,
+            remoteCanonicalKey,
+            remoteHost: extractRemoteHost(remote.canonicalKey)
+          }
+        : {})
+    }
+  })
   const projects = candidates.filter((project) => project.id.length > 0 && fitsBounds(project))
   return {
     projects,

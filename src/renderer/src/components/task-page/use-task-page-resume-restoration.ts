@@ -1,6 +1,6 @@
 import type { TaskPageJiraListStateModel } from './jira/use-task-page-jira-list-state'
 import { useEffect } from 'react'
-import { resolveVisibleTaskProvider } from '../../../../shared/work-items/task-providers'
+import { resolveVisibleTaskSource } from '../../../../shared/work-items/task-providers'
 import { resolveGitHubLandingPreset } from '../../../../shared/work-items/task-github-search'
 import { getTaskPresetQuery } from '../../../../shared/work-items/task-preset-query'
 import { loadLinearIssueView } from './linear/filters/linear-issue-view-storage'
@@ -18,7 +18,8 @@ export function useTaskPageResumeRestoration(model: TaskPageJiraListStateModel) 
     linearConnected,
     resolvedInitialSelection,
     setRepoSelection,
-    visibleTaskProviders,
+    visibleTaskSources,
+    preferredTaskSource,
     taskSource,
     setTaskSource,
     linearTaskSourceContext,
@@ -54,12 +55,7 @@ export function useTaskPageResumeRestoration(model: TaskPageJiraListStateModel) 
     if (taskResumeAppliedRef.current || !persistedUIReady || !settings) {
       return
     }
-    setTaskSource(
-      resolveVisibleTaskProvider(
-        pageData.taskSource ?? settings.defaultTaskSource,
-        visibleTaskProviders
-      )
-    )
+    setTaskSource(resolveVisibleTaskSource(preferredTaskSource, visibleTaskSources))
     setRepoSelection(resolvedInitialSelection)
     const nextGithubMode = taskResumeState?.githubMode ?? 'items'
     setGithubMode(nextGithubMode)
@@ -100,9 +96,10 @@ export function useTaskPageResumeRestoration(model: TaskPageJiraListStateModel) 
     persistedUIReady,
     settings,
     pageData.taskSource,
+    preferredTaskSource,
     resolvedInitialSelection,
     taskResumeState,
-    visibleTaskProviders,
+    visibleTaskSources,
     setTaskSearchInput,
     setActiveTaskPreset,
     taskResumeAppliedRef,

@@ -6069,7 +6069,12 @@
         "gitlabSearchMrs": "Search GitLab merge requests",
         "blockedBadge": "Blocked",
         "blockedByOpenIssues_one": "Blocked by {{count}} open issue",
-        "blockedByOpenIssues_other": "Blocked by {{count}} open issues"
+        "blockedByOpenIssues_other": "Blocked by {{count}} open issues",
+        "pluginTaskSourceFallbackHint": "A plugin task source can handle these repositories:",
+        "pluginSourceUnavailable": "This plugin task source is no longer available.",
+        "pluginSourceLoading": "Loading task source...",
+        "pluginSourceUnresponsive": "This plugin task source stopped responding and was suspended.",
+        "pluginSourceLoadFailed": "The plugin task source could not be loaded."
       },
       "Terminal": {
         "73768427cf": "Close",
@@ -16439,7 +16444,8 @@
           "accessFailed": "Couldn’t read its access",
           "retry": "Retry",
           "noAccessReach": "Nothing outside its own files",
-          "customEditor": "Editor"
+          "customEditor": "Editor",
+          "taskSource": "Task source"
         },
         "PluginManagerRows": {
           "requiredByTeam": "Required by your team",

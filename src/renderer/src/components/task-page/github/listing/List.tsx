@@ -51,8 +51,23 @@ export function TaskPageGitHubList({
     showPRManagementColumns,
     githubTaskGridClass,
     totalPages,
-    handleLoadNextPage
+    handleLoadNextPage,
+    fallbackPluginTaskSources,
+    sourceRepoSelection,
+    openTaskPage,
+    updateSettings,
+    taskSourceManuallyChangedRef
   } = model
+  const allSelectedOwnedByOtherSources =
+    sourceRepoSelection.consumedRepos.length === 0 &&
+    sourceRepoSelection.excludedByOtherOwners.length > 0
+  const hasGitHubFailureOrUnresolved =
+    allSelectedOwnedByOtherSources ||
+    Boolean(tasksError) ||
+    githubUnavailable ||
+    failedCount > 0 ||
+    unresolvedSourceRepos.length > 0 ||
+    perRepoSourceState.some((s) => Boolean(s.error))
   return (
     // Join the table shell to filter chrome without a doubled seam.
     <div className="@container flex min-h-0 min-w-0 max-h-full flex-col overflow-hidden bg-background">
@@ -224,6 +239,41 @@ export function TaskPageGitHubList({
             </Button>
           </div>
         ))}
+
+        {hasGitHubFailureOrUnresolved && fallbackPluginTaskSources.length > 0 ? (
+          <div
+            role="status"
+            className="flex flex-wrap items-center justify-between gap-2 border-b border-border/50 bg-muted/35 px-4 py-2.5 text-sm text-foreground"
+          >
+            <span className="text-muted-foreground">
+              {t(
+                'auto.components.TaskPage.pluginTaskSourceFallbackHint',
+                'A plugin task source can handle these repositories:'
+              )}
+            </span>
+            <div className="flex flex-wrap items-center gap-1.5">
+              {fallbackPluginTaskSources.map((source) => (
+                <Button
+                  key={source.sourceKey}
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    taskSourceManuallyChangedRef.current = true
+                    openTaskPage(
+                      { taskSource: source.sourceKey },
+                      { recordTasksInteraction: false }
+                    )
+                    void updateSettings({ defaultTaskSource: source.sourceKey }).catch(
+                      () => undefined
+                    )
+                  }}
+                >
+                  {source.title}
+                </Button>
+              ))}
+            </div>
+          </div>
+        ) : null}
 
         {showGitHubTaskSkeletons ? (
           // Fill a typical viewport with shimmer rows to avoid a height jump when results arrive.

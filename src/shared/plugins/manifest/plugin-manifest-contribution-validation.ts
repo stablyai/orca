@@ -15,6 +15,7 @@ type ContributionValidationManifest = {
   main?: string
   contributes: {
     panels: IdentifiedContribution[]
+    taskSources: (IdentifiedContribution & { repoHosts?: string[] })[]
     commands: (IdentifiedContribution & {
       action?: string
       replaces?: string
@@ -66,6 +67,7 @@ export function validatePluginManifestContributions(
 ): void {
   for (const path of [
     'panels',
+    'taskSources',
     'commands',
     'themes',
     'terminalThemes',
@@ -81,6 +83,19 @@ export function validatePluginManifestContributions(
       `${path} id`,
       ctx
     )
+  }
+  for (const [index, source] of manifest.contributes.taskSources.entries()) {
+    if (!source.repoHosts) {
+      continue
+    }
+    const normalized = source.repoHosts.map((host) => host.toLowerCase())
+    if (new Set(normalized).size !== normalized.length) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['contributes', 'taskSources', index, 'repoHosts'],
+        message: 'duplicate repo host'
+      })
+    }
   }
   rejectDuplicateValues(
     manifest.contributes.syntaxes.map((syntax) => syntax.scopeName),

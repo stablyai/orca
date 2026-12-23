@@ -11,9 +11,13 @@ import { buildSelectedReposKey } from '@/components/task-page/task-page-work-ite
 import {
   normalizeVisibleTaskProviders,
   restoreAvailableDefaultTaskProvider,
-  resolveVisibleTaskProvider,
-  type TaskProvider
+  resolveVisibleTaskSource,
+  type TaskProvider,
+  type TaskSourceId
 } from '../../../../shared/work-items/task-providers'
+import { createTaskSourceHandlerRegistry } from '../../../../shared/work-items/task-source-handlers'
+import { usePluginTaskSources } from '@/store/plugins/catalog/plugin-contribution-catalog'
+import { resolvePluginPanelIcon } from '@/components/right-sidebar/plugin-panels/plugin-panel-activity-items'
 import {
   getSourceOptions,
   getGitHubModeButtons,
@@ -142,6 +146,7 @@ export function useTaskPageRepoSelection(model: TaskPageStoreBindingsModel) {
       preflightStatus?.glab?.installed
     ]
   )
+  const pluginTaskSources = usePluginTaskSources()
   const sourceOptions = getSourceOptions()
   const githubModeButtons = getGitHubModeButtons()
   const linearModeOptions = getLinearModeOptions()
@@ -152,10 +157,56 @@ export function useTaskPageRepoSelection(model: TaskPageStoreBindingsModel) {
   const linearGroupOptions = getLinearGroupOptions()
   const linearOrderOptions = getLinearOrderOptions()
   const linearDisplayPropertyOptions = getLinearDisplayProperties()
-  const visibleSourceOptions = useMemo(
-    () => sourceOptions.filter((source) => visibleTaskProviders.includes(source.id)),
-    [sourceOptions, visibleTaskProviders]
+  const visibleTaskSources = useMemo<TaskSourceId[]>(
+    () => [...visibleTaskProviders, ...pluginTaskSources.map((source) => source.sourceKey)],
+    [pluginTaskSources, visibleTaskProviders]
   )
+  const visibleSourceOptions = useMemo<
+    {
+      id: TaskSourceId
+      label: string
+      Icon: React.ComponentType<{ className?: string }>
+      disabled?: boolean
+      isPlugin?: true
+    }[]
+  >(
+    () => [
+      ...sourceOptions.filter((source) => visibleTaskProviders.includes(source.id)),
+      ...pluginTaskSources.map((source) => ({
+        id: source.sourceKey,
+        label: source.title,
+        Icon: resolvePluginPanelIcon(source.icon, source.iconPath),
+        isPlugin: true as const
+      }))
+    ],
+    [pluginTaskSources, sourceOptions, visibleTaskProviders]
+  )
+  const taskSourceHandlerRegistry = useMemo(
+    () => createTaskSourceHandlerRegistry({ visibleTaskProviders, pluginTaskSources }),
+    [pluginTaskSources, visibleTaskProviders]
+  )
+  const resolvedHandlersForSelectedRepos = useMemo(
+    () => taskSourceHandlerRegistry.resolveForRepos(selectedRepos),
+    [selectedRepos, taskSourceHandlerRegistry]
+  )
+  const matchedPluginTaskSources = useMemo(() => {
+    const byKey = new Map<TaskSourceId, (typeof pluginTaskSources)[number]>(
+      pluginTaskSources.map((source) => [source.sourceKey, source])
+    )
+    return resolvedHandlersForSelectedRepos.matched.flatMap((handler) => {
+      const source = byKey.get(handler.id)
+      return source ? [source] : []
+    })
+  }, [pluginTaskSources, resolvedHandlersForSelectedRepos.matched])
+  const fallbackPluginTaskSources = useMemo(() => {
+    const byKey = new Map<TaskSourceId, (typeof pluginTaskSources)[number]>(
+      pluginTaskSources.map((source) => [source.sourceKey, source])
+    )
+    return resolvedHandlersForSelectedRepos.fallbacks.flatMap((handler) => {
+      const source = byKey.get(handler.id)
+      return source ? [source] : []
+    })
+  }, [pluginTaskSources, resolvedHandlersForSelectedRepos.fallbacks])
   const hideTaskSource = useCallback(
     (provider: TaskProvider, label: string) => {
       const visibleWithoutProvider = preferredVisibleTaskProviders.filter(
@@ -164,9 +215,13 @@ export function useTaskPageRepoSelection(model: TaskPageStoreBindingsModel) {
       // Empty provider lists mean all, so hiding one source must leave another selected.
       const nextVisibleTaskProviders: TaskProvider[] =
         visibleWithoutProvider.length > 0 ? visibleWithoutProvider : ['github']
-      const nextDefaultTaskSource = resolveVisibleTaskProvider(
+      const nextVisibleTaskSources: TaskSourceId[] = [
+        ...nextVisibleTaskProviders,
+        ...pluginTaskSources.map((source) => source.sourceKey)
+      ]
+      const nextDefaultTaskSource = resolveVisibleTaskSource(
         defaultTaskSource,
-        nextVisibleTaskProviders
+        nextVisibleTaskSources
       )
       void updateSettings({
         visibleTaskProviders: nextVisibleTaskProviders,
@@ -179,74 +234,49 @@ export function useTaskPageRepoSelection(model: TaskPageStoreBindingsModel) {
         )
       })
     },
-    [defaultTaskSource, preferredVisibleTaskProviders, updateSettings]
+    [defaultTaskSource, pluginTaskSources, preferredVisibleTaskProviders, updateSettings]
   )
 
-  // Seed preset/query synchronously to avoid a throwaway initial empty-query request.
-  const nextModel = model as typeof model & {
-    eligibleRepos: typeof eligibleRepos
-    resolvedInitialSelection: typeof resolvedInitialSelection
-    repoSelection: typeof repoSelection
-    setRepoSelection: typeof setRepoSelection
-    taskPickerGroups: typeof taskPickerGroups
-    taskPickerRepos: typeof taskPickerRepos
-    prevTaskPickerCountRef: typeof prevTaskPickerCountRef
-    selectedRepos: typeof selectedRepos
-    selectedReposKey: typeof selectedReposKey
-    primaryRepo: typeof primaryRepo
-    linearWorkspaces: typeof linearWorkspaces
-    selectedLinearWorkspaceId: typeof selectedLinearWorkspaceId
-    selectedLinearWorkspace: typeof selectedLinearWorkspace
-    jiraSites: typeof jiraSites
-    selectedJiraSiteId: typeof selectedJiraSiteId
-    selectedJiraSite: typeof selectedJiraSite
-    preferredVisibleTaskProviders: typeof preferredVisibleTaskProviders
-    defaultTaskSource: typeof defaultTaskSource
-    visibleTaskProviders: typeof visibleTaskProviders
-    sourceOptions: typeof sourceOptions
-    githubModeButtons: typeof githubModeButtons
-    linearModeOptions: typeof linearModeOptions
-    jiraPresets: typeof jiraPresets
-    gitLabIssueFilters: typeof gitLabIssueFilters
-    gitLabMRFilters: typeof gitLabMRFilters
-    linearViewOptions: typeof linearViewOptions
-    linearGroupOptions: typeof linearGroupOptions
-    linearOrderOptions: typeof linearOrderOptions
-    linearDisplayPropertyOptions: typeof linearDisplayPropertyOptions
-    visibleSourceOptions: typeof visibleSourceOptions
-    hideTaskSource: typeof hideTaskSource
+  // Return a shallow copy instead of mutating `model` so React Compiler treats the hook output as pure.
+  return {
+    ...model,
+    eligibleRepos,
+    resolvedInitialSelection,
+    repoSelection,
+    setRepoSelection,
+    taskPickerGroups,
+    taskPickerRepos,
+    prevTaskPickerCountRef,
+    selectedRepos,
+    selectedReposKey,
+    primaryRepo,
+    linearWorkspaces,
+    selectedLinearWorkspaceId,
+    selectedLinearWorkspace,
+    jiraSites,
+    selectedJiraSiteId,
+    selectedJiraSite,
+    preferredVisibleTaskProviders,
+    defaultTaskSource,
+    visibleTaskProviders,
+    pluginTaskSources,
+    visibleTaskSources,
+    taskSourceHandlerRegistry,
+    resolvedHandlersForSelectedRepos,
+    matchedPluginTaskSources,
+    fallbackPluginTaskSources,
+    sourceOptions,
+    githubModeButtons,
+    linearModeOptions,
+    jiraPresets,
+    gitLabIssueFilters,
+    gitLabMRFilters,
+    linearViewOptions,
+    linearGroupOptions,
+    linearOrderOptions,
+    linearDisplayPropertyOptions,
+    visibleSourceOptions,
+    hideTaskSource
   }
-  nextModel.eligibleRepos = eligibleRepos
-  nextModel.resolvedInitialSelection = resolvedInitialSelection
-  nextModel.repoSelection = repoSelection
-  nextModel.setRepoSelection = setRepoSelection
-  nextModel.taskPickerGroups = taskPickerGroups
-  nextModel.taskPickerRepos = taskPickerRepos
-  nextModel.prevTaskPickerCountRef = prevTaskPickerCountRef
-  nextModel.selectedRepos = selectedRepos
-  nextModel.selectedReposKey = selectedReposKey
-  nextModel.primaryRepo = primaryRepo
-  nextModel.linearWorkspaces = linearWorkspaces
-  nextModel.selectedLinearWorkspaceId = selectedLinearWorkspaceId
-  nextModel.selectedLinearWorkspace = selectedLinearWorkspace
-  nextModel.jiraSites = jiraSites
-  nextModel.selectedJiraSiteId = selectedJiraSiteId
-  nextModel.selectedJiraSite = selectedJiraSite
-  nextModel.preferredVisibleTaskProviders = preferredVisibleTaskProviders
-  nextModel.defaultTaskSource = defaultTaskSource
-  nextModel.visibleTaskProviders = visibleTaskProviders
-  nextModel.sourceOptions = sourceOptions
-  nextModel.githubModeButtons = githubModeButtons
-  nextModel.linearModeOptions = linearModeOptions
-  nextModel.jiraPresets = jiraPresets
-  nextModel.gitLabIssueFilters = gitLabIssueFilters
-  nextModel.gitLabMRFilters = gitLabMRFilters
-  nextModel.linearViewOptions = linearViewOptions
-  nextModel.linearGroupOptions = linearGroupOptions
-  nextModel.linearOrderOptions = linearOrderOptions
-  nextModel.linearDisplayPropertyOptions = linearDisplayPropertyOptions
-  nextModel.visibleSourceOptions = visibleSourceOptions
-  nextModel.hideTaskSource = hideTaskSource
-  return nextModel
 }
 export type TaskPageRepoSelectionModel = ReturnType<typeof useTaskPageRepoSelection>

@@ -2,7 +2,10 @@ import { resolvePluginPanelPathIcon } from '../../../shared/plugins/contribution
 import type { PluginPanelContribution } from '../../../shared/plugins/contributions/plugin-panel-contribution'
 import { PLUGIN_CAPABILITY_DESCRIPTIONS } from '../../../shared/plugins/capabilities/plugin-capabilities'
 import { needsReconsent } from '../../../shared/plugins/approval/plugin-consent-state'
-import { pluginPanelTabKey } from '../../../shared/plugins/frames/plugin-tab-key'
+import {
+  pluginPanelTabKey,
+  pluginTaskSourceKey
+} from '../../../shared/plugins/frames/plugin-tab-key'
 import type { PluginLockfile } from '../../../shared/plugins/installation/plugin-install-lockfile'
 import { isInvalidDiscoveredPlugin, type DiscoveredPlugin } from './plugin-discovery'
 import { pluginFontSlot } from '../../../shared/plugins/contributions/plugin-font-contribution'
@@ -46,39 +49,37 @@ function lockEntrySource(
   if (!lockEntry) {
     return {}
   }
-  return {
-    source: {
-      kind: lockEntry.source.kind,
-      reference:
-        lockEntry.source.kind === 'local-path'
-          ? lockEntry.source.path
-          : lockEntry.source.kind === 'git'
-            ? lockEntry.source.url
-            : lockEntry.source.kind === 'marketplace'
-              ? pluginSourceLabel(lockEntry.source.plugin)
-              : `bundled:${lockEntry.source.bundleId}`,
-      ...(lockEntry.source.kind === 'git'
-        ? { url: lockEntry.source.url }
-        : lockEntry.source.kind === 'marketplace'
-          ? {
-              url: lockEntry.source.plugin.url,
-              ...(lockEntry.source.plugin.path ? { path: lockEntry.source.plugin.path } : {}),
-              ...(lockEntry.authorRepository
-                ? { authorRepository: lockEntry.authorRepository }
-                : {})
-            }
-          : {}),
-      resolvedCommit: lockEntry.resolvedCommit,
-      contentHash: lockEntry.contentHash,
-      ...(lockEntry.source.kind === 'marketplace'
+  const { source } = lockEntry
+  const reference =
+    source.kind === 'local-path'
+      ? source.path
+      : source.kind === 'git'
+        ? source.url
+        : source.kind === 'marketplace'
+          ? pluginSourceLabel(source.plugin)
+          : `bundled:${source.bundleId}`
+  const originFields =
+    source.kind === 'git'
+      ? { url: source.url }
+      : source.kind === 'marketplace'
         ? {
+            url: source.plugin.url,
+            ...(source.plugin.path ? { path: source.plugin.path } : {}),
+            ...(lockEntry.authorRepository ? { authorRepository: lockEntry.authorRepository } : {}),
             marketplace: {
-              reference: lockEntry.source.marketplace.url,
-              ref: lockEntry.source.marketplace.ref,
-              resolvedCommit: lockEntry.source.marketplace.resolvedCommit
+              reference: source.marketplace.url,
+              ref: source.marketplace.ref,
+              resolvedCommit: source.marketplace.resolvedCommit
             }
           }
-        : {})
+        : {}
+  return {
+    source: {
+      kind: source.kind,
+      reference,
+      ...originFields,
+      resolvedCommit: lockEntry.resolvedCommit,
+      contentHash: lockEntry.contentHash
     }
   }
 }
@@ -142,6 +143,7 @@ export async function buildPluginList(
           bundled: false,
           capabilities: [],
           panels: [],
+          taskSources: [],
           customEditors: [],
           newFiles: [],
           commands: [],
@@ -159,18 +161,18 @@ export async function buildPluginList(
         activation === 'disabled' && !killListEntry
           ? installedPluginReleasePolicyError(plugin)
           : null
-      let status: PluginHostStatus
-      if (activation === 'disabled') {
-        status = 'disabled'
-      } else if (activation === 'pending') {
-        status = 'pending'
-      } else if (worker.state === 'errored' || activationError) {
-        status = 'errored'
-      } else if (worker.state === 'restarting') {
-        status = 'restarting'
-      } else {
-        status = worker.state === 'running' ? 'running' : 'idle'
-      }
+      let status: PluginHostStatus =
+        activation === 'disabled'
+          ? 'disabled'
+          : activation === 'pending'
+            ? 'pending'
+            : worker.state === 'errored' || activationError
+              ? 'errored'
+              : worker.state === 'restarting'
+                ? 'restarting'
+                : worker.state === 'running'
+                  ? 'running'
+                  : 'idle'
       const candidateLockEntry = lock.plugins[plugin.pluginKey]
       // Show provenance only for current immutable bytes; dev overrides cannot inherit installed attribution.
       const lockEntry =
@@ -221,54 +223,57 @@ export async function buildPluginList(
         ...devChangeCountOf(plugin),
         official,
         bundled,
-        capabilities: plugin.manifest.capabilities.map((capability) => ({
-          kind: capability.kind,
-          description: PLUGIN_CAPABILITY_DESCRIPTIONS[capability.kind]
+        capabilities: plugin.manifest.capabilities.map(({ kind }) => ({
+          kind,
+          description: PLUGIN_CAPABILITY_DESCRIPTIONS[kind]
         })),
-        panels: plugin.manifest.contributes.panels.map((panel) => ({
-          id: panel.id,
-          title: panel.title,
-          ...projectPluginPanelIcon(panel.icon),
-          tabKey: pluginPanelTabKey(plugin.pluginKey, panel.id),
-          ...projectPluginPanelRetention(panel)
+        panels: plugin.manifest.contributes.panels.map((p) => ({
+          id: p.id,
+          title: p.title,
+          ...projectPluginPanelIcon(p.icon),
+          tabKey: pluginPanelTabKey(plugin.pluginKey, p.id),
+          ...projectPluginPanelRetention(p)
         })),
-        customEditors: plugin.manifest.contributes.customEditors.map((editor, index) => ({
-          id: editor.id,
-          title: editor.title,
-          extensions: editor.extensions,
-          filenames: editor.filenames,
-          priority: editor.priority ?? 'default',
-          contentKind: customEditorContentKind(editor),
-          frame: customEditorFrame(editor),
-          ...contributionIcon(`editor-${index}`, editor.icon)
+        taskSources: plugin.manifest.contributes.taskSources.map((s) => ({
+          id: s.id,
+          title: s.title,
+          ...projectPluginPanelIcon(s.icon),
+          sourceKey: pluginTaskSourceKey(plugin.pluginKey, s.id),
+          ...(s.repoHosts?.length ? { repoHosts: s.repoHosts } : {}),
+          ...(s.fallback ? { fallback: true as const } : {}),
+          ...projectPluginPanelRetention(s)
         })),
-        newFiles: plugin.manifest.contributes.newFiles.map((newFile, index) => ({
-          id: newFile.id,
-          title: newFile.title,
-          extension: newFile.extension,
-          ...contributionIcon(`new-file-${index}`, newFile.icon)
+        customEditors: plugin.manifest.contributes.customEditors.map((e, i) => ({
+          id: e.id,
+          title: e.title,
+          extensions: e.extensions,
+          filenames: e.filenames,
+          priority: e.priority ?? 'default',
+          contentKind: customEditorContentKind(e),
+          frame: customEditorFrame(e),
+          ...contributionIcon(`editor-${i}`, e.icon)
+        })),
+        newFiles: plugin.manifest.contributes.newFiles.map(({ id, title, extension, icon }, i) => ({
+          id,
+          title,
+          extension,
+          ...contributionIcon(`new-file-${i}`, icon)
         })),
         fonts: plugin.manifest.contributes.fonts.map((font, familyIndex) => ({
           family: font.family,
           faces: font.faces.map((face, faceIndex) => ({
-            // Why the change count for dev folders: their URL is otherwise fixed, so an edited
-            // font would keep its loaded face.
-            url: `${pluginInstalledImageUrl(
-              plugin.pluginKey,
-              plugin.contentHash ?? 'dev',
-              pluginFontSlot(familyIndex, faceIndex)
-            )}${plugin.isDev ? `?v=${plugin.devChangeCount ?? 0}` : ''}`,
+            url: `${pluginInstalledImageUrl(plugin.pluginKey, plugin.contentHash ?? 'dev', pluginFontSlot(familyIndex, faceIndex))}${plugin.isDev ? `?v=${plugin.devChangeCount ?? 0}` : ''}`,
             weight: face.weight ?? '400',
             style: face.style ?? 'normal'
           }))
         })),
-        commands: service.contentPacks.commands.preview(plugin.pluginKey).map((command) => ({
-          id: command.id,
-          title: command.title,
-          context: command.context,
-          handler: command.handler,
-          keybindings: command.keybindings,
-          ...(command.replaces ? { replaces: command.replaces } : {})
+        commands: service.contentPacks.commands.preview(plugin.pluginKey).map((c) => ({
+          id: c.id,
+          title: c.title,
+          context: c.context,
+          handler: c.handler,
+          keybindings: c.keybindings,
+          ...(c.replaces ? { replaces: c.replaces } : {})
         })),
         statusBarItems: plugin.manifest.contributes.statusBarItems,
         hooks: plugin.manifest.contributes.hooks.map((hook) => hook.event),
@@ -281,17 +286,17 @@ export async function buildPluginList(
           commands: listPluginVmRecipeCommands(recipe)
         })),
         restarts: worker.restarts,
-        ...(killListEntry
+        ...(killListEntry || releasePolicyError
           ? {
-              blockedByKillList: {
-                reason: killListEntry.reason,
-                ...(killListEntry.team ? { team: true as const } : {}),
-                ...(killListEntry.advisoryUrl ? { advisoryUrl: killListEntry.advisoryUrl } : {})
-              }
+              blockedByKillList: killListEntry
+                ? {
+                    reason: killListEntry.reason,
+                    ...(killListEntry.team ? { team: true as const } : {}),
+                    ...(killListEntry.advisoryUrl ? { advisoryUrl: killListEntry.advisoryUrl } : {})
+                  }
+                : { reason: releasePolicyError!, team: true as const }
             }
-          : releasePolicyError
-            ? { blockedByKillList: { reason: releasePolicyError, team: true as const } }
-            : {}),
+          : {}),
         ...lockEntrySource(lockEntry)
       }
     }
@@ -300,7 +305,7 @@ export async function buildPluginList(
     (a, b) =>
       (lock.plugins[a.pluginKey]?.installedAt ?? Infinity) -
         (lock.plugins[b.pluginKey]?.installedAt ?? Infinity) ||
-      (a.pluginKey < b.pluginKey ? -1 : a.pluginKey > b.pluginKey ? 1 : 0)
+      a.pluginKey.localeCompare(b.pluginKey, 'en')
   )
   return markCommandReplacementOwners(orderedEntries, lock, (pluginKey, line) =>
     service.captureLog(pluginKey)('warn', line)

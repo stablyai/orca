@@ -4,6 +4,7 @@ import { AlertCircle } from 'lucide-react'
 import { RailPageHeader } from '@/components/rail-page/RailPageHeader'
 import { RailPageToolbar } from '@/components/rail-page/RailPageToolbar'
 import { RailPageNotice } from '@/components/rail-page/RailPage'
+import { isPluginTaskSourceId } from '../../../../shared/work-items/task-providers'
 import { useTranslate } from '@/i18n/use-translate'
 
 type Props = { model: TaskPageComposerActionsModel }
@@ -25,8 +26,9 @@ export function TaskPageListBands({
   const t = useTranslate()
   const { closeTaskPage, taskSourceAvailabilityNotice, taskSourceContextSummary } = model
   const { taskSource, taskSourceRepoContexts, accountBackedTaskSourceHostId } = model
-  const showContext =
-    taskSource === 'github' || taskSource === 'gitlab'
+  const showContext = isPluginTaskSourceId(taskSource)
+    ? false
+    : taskSource === 'github' || taskSource === 'gitlab'
       ? taskSourceRepoContexts.some(({ hostId }) => hostId !== 'local')
       : accountBackedTaskSourceHostId !== 'local'
   return (

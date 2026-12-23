@@ -1,6 +1,6 @@
 import type { TaskPageSourceAvailabilityModel } from './use-task-page-source-availability'
 import { useRef, useState, useEffect, useMemo } from 'react'
-import { resolveVisibleTaskProvider } from '../../../../shared/work-items/task-providers'
+import { resolveVisibleTaskSource } from '../../../../shared/work-items/task-providers'
 import type {
   GitLabTaskFilter,
   GitLabIssueFilter
@@ -18,7 +18,7 @@ export function useTaskPageProviderState(model: TaskPageSourceAvailabilityModel)
     settings,
     pageData,
     selectedRepos,
-    visibleTaskProviders,
+    visibleTaskSources,
     preferredTaskSource,
     taskSource,
     setTaskSource
@@ -42,23 +42,23 @@ export function useTaskPageProviderState(model: TaskPageSourceAvailabilityModel)
       } else if (taskSourceManuallyChangedRef.current) {
         return
       }
-      setTaskSource(resolveVisibleTaskProvider(pageData.taskSource, visibleTaskProviders))
+      setTaskSource(resolveVisibleTaskSource(pageData.taskSource, visibleTaskSources))
     }
-  }, [pageData.taskSource, visibleTaskProviders, setTaskSource])
+  }, [pageData.taskSource, visibleTaskSources, setTaskSource])
   useEffect(() => {
     if (taskSourceManuallyChangedRef.current) {
       return
     }
-    // Why: GitLab/Linear availability hydrates after mount; restore the saved default once its provider check proves it can be shown.
-    if (visibleTaskProviders.includes(preferredTaskSource) && taskSource !== preferredTaskSource) {
+    // Why: GitLab/Linear/plugin availability hydrates after mount; restore the saved default once available.
+    if (visibleTaskSources.includes(preferredTaskSource) && taskSource !== preferredTaskSource) {
       setTaskSource(preferredTaskSource)
     }
-  }, [preferredTaskSource, taskSource, visibleTaskProviders, setTaskSource])
+  }, [preferredTaskSource, taskSource, visibleTaskSources, setTaskSource])
   useEffect(() => {
-    if (!visibleTaskProviders.includes(taskSource)) {
-      setTaskSource(resolveVisibleTaskProvider(settings?.defaultTaskSource, visibleTaskProviders))
+    if (!visibleTaskSources.includes(taskSource)) {
+      setTaskSource(resolveVisibleTaskSource(settings?.defaultTaskSource, visibleTaskSources))
     }
-  }, [settings?.defaultTaskSource, taskSource, visibleTaskProviders, setTaskSource])
+  }, [settings?.defaultTaskSource, taskSource, visibleTaskSources, setTaskSource])
 
   const projectModeVisible = taskSource === 'github'
   const [githubMode, setGithubMode] = useState<'items' | 'project'>('items')

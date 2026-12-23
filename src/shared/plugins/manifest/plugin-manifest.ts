@@ -237,6 +237,10 @@ export {
   type PluginPanelContribution
 } from '../contributions/plugin-panel-contribution'
 export {
+  PLUGIN_TASK_SOURCE_LIMIT,
+  type PluginTaskSourceContribution
+} from '../contributions/plugin-task-source-contribution'
+export {
   PLUGIN_COMMAND_LIMIT,
   type PluginCommandContribution
 } from '../contributions/plugin-command-contribution'
@@ -273,7 +277,10 @@ function parseWith(schema: typeof pluginManifestSchema, raw: unknown): PluginMan
     const warnings = [
       ...new Set([
         ...drawable.warnings,
-        ...pluginPanelWhenHiddenWarnings(parsed.data.contributes.panels)
+        ...pluginPanelWhenHiddenWarnings([
+          ...parsed.data.contributes.panels,
+          ...parsed.data.contributes.taskSources
+        ])
       ])
     ]
     return { ok: true, manifest: parsed.data, ...(warnings.length > 0 ? { warnings } : {}) }

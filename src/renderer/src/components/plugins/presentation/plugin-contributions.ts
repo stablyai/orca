@@ -15,7 +15,9 @@ import { fileList } from './plugin-contribution-file-list'
 import {
   fontContributionRows,
   mcpServerContributionRows,
+  panelContributionRows,
   statusBarContributionRows,
+  taskSourceContributionRows,
   vmRecipeContributionRows,
   statusBarItemTitles,
   withMode
@@ -54,6 +56,7 @@ export type PluginContributionSource = {
   /** Coverage is known only once a pack is installed. */
   languagePacks: readonly { locale: string; coverage?: number }[]
   panels: readonly string[]
+  taskSources?: readonly string[]
   customEditors: readonly {
     title: string
     extensions: readonly string[]
@@ -76,6 +79,7 @@ export const EMPTY_CONTRIBUTION_SOURCE: PluginContributionSource = {
   syntaxes: [],
   languagePacks: [],
   panels: [],
+  taskSources: [],
   customEditors: [],
   vmRecipes: [],
   newFiles: [],
@@ -108,6 +112,7 @@ export function manifestContributionSource(manifest: PluginManifest): PluginCont
     syntaxes: contributes.syntaxes.map(titled),
     languagePacks: contributes.languagePacks,
     panels: contributes.panels.map((panel) => panel.title),
+    taskSources: contributes.taskSources.map((source) => source.title),
     // An omitted priority opens files by default.
     customEditors: contributes.customEditors.map((editor) => ({
       ...editor,
@@ -201,40 +206,39 @@ export function describePluginContributions(
   intlLocale?: string
 ): PluginContribution[] {
   const rows: PluginContribution[] = []
+  const pushSimple = (kind: PluginContributionKind, key: string, title: string, detail: string) =>
+    rows.push({ key, kind, title, detail, tone: 'default' })
   for (const theme of source.themes) {
-    rows.push({
-      key: `themes:${theme.id}`,
-      kind: 'themes',
-      title: theme.label,
-      detail: withMode(
+    pushSimple(
+      'themes',
+      `themes:${theme.id}`,
+      theme.label,
+      withMode(
         t('auto.components.settings.PluginDetailSections.typeAppTheme', 'App theme'),
         theme.base,
         t
-      ),
-      tone: 'default'
-    })
+      )
+    )
   }
   for (const theme of source.terminalThemes) {
-    rows.push({
-      key: `terminalThemes:${theme.id}`,
-      kind: 'terminalThemes',
-      title: theme.label,
-      detail: withMode(
+    pushSimple(
+      'terminalThemes',
+      `terminalThemes:${theme.id}`,
+      theme.label,
+      withMode(
         t('auto.components.settings.PluginDetailSections.typeTerminalTheme', 'Terminal theme'),
         theme.mode,
         t
-      ),
-      tone: 'default'
-    })
+      )
+    )
   }
   for (const theme of source.iconThemes) {
-    rows.push({
-      key: `iconThemes:${theme.id}`,
-      kind: 'iconThemes',
-      title: theme.label,
-      detail: t('auto.components.settings.PluginDetailSections.typeIconTheme', 'File icon theme'),
-      tone: 'default'
-    })
+    pushSimple(
+      'iconThemes',
+      `iconThemes:${theme.id}`,
+      theme.label,
+      t('auto.components.settings.PluginDetailSections.typeIconTheme', 'File icon theme')
+    )
   }
   rows.push(...fontContributionRows(source.fonts, t))
   for (const syntax of source.syntaxes) {
@@ -266,15 +270,8 @@ export function describePluginContributions(
       ...languageDetail(language.coverage, t)
     })
   }
-  for (const [index, title] of source.panels.entries()) {
-    rows.push({
-      key: `panels:${index}`,
-      kind: 'panels',
-      title,
-      detail: t('auto.components.settings.PluginDetailSections.panel', 'Sidebar panel'),
-      tone: 'default'
-    })
-  }
+  rows.push(...panelContributionRows(source.panels, t))
+  rows.push(...taskSourceContributionRows(source.taskSources, t))
   for (const [index, editor] of source.customEditors.entries()) {
     const label = t('auto.components.settings.PluginDetailSections.customEditor', 'Editor')
     const files = fileList(editor.extensions, editor.filenames)

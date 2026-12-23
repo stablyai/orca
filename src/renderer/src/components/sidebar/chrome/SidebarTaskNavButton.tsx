@@ -26,6 +26,8 @@ import {
 } from '../../../../../shared/work-items/task-providers'
 import { localPreflightContextKey } from '../../../runtime/hosts/preflight/local-preflight-context-key'
 import { appStoreActions } from '@/store/actions'
+import { usePluginTaskSources } from '@/store/plugins/catalog/plugin-contribution-catalog'
+import { resolvePluginPanelIcon } from '@/components/right-sidebar/plugin-panels/plugin-panel-activity-items'
 
 function HideTaskSidebarMenu({ onHide }: { onHide: () => void }): React.JSX.Element {
   const t = useTranslate()
@@ -83,6 +85,7 @@ export function SidebarTaskNavButton(): React.JSX.Element | null {
     'settings',
     (settings) => settings?.visibleTaskProviders
   )
+  const pluginTaskSources = usePluginTaskSources()
   const defaultTaskSource = useAppStoreKey(
     'settings',
     (settings) => settings?.defaultTaskSource ?? 'github'
@@ -228,6 +231,18 @@ export function SidebarTaskNavButton(): React.JSX.Element | null {
                 <JiraIcon className="size-3.5" />
               </TaskProviderShortcut>
             ) : null}
+            {pluginTaskSources.map((source) => {
+              const Icon = resolvePluginPanelIcon(source.icon, source.iconPath)
+              return (
+                <TaskProviderShortcut
+                  key={source.sourceKey}
+                  label={source.title}
+                  onOpen={() => openTaskPage({ taskSource: source.sourceKey })}
+                >
+                  <Icon className="size-3.5" />
+                </TaskProviderShortcut>
+              )
+            })}
           </span>
         </div>
       </ContextMenuTrigger>

@@ -19,39 +19,44 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value)
 }
 
+const ATTACHMENT_PROVIDERS = new Set<string>([
+  'github',
+  'gitlab',
+  'linear',
+  'jira',
+  'bitbucket',
+  'azure-devops',
+  'gitea',
+  'plugin'
+])
+
+const isAttachmentProvider = (value: unknown): value is WorkspaceAttachment['provider'] =>
+  typeof value === 'string' && ATTACHMENT_PROVIDERS.has(value)
+
 export function normalizeWorkspaceAttachment(value: unknown): WorkspaceAttachment | null {
   if (!isRecord(value)) {
     return null
   }
   const raw = value
   const provider = raw.provider
-  if (
-    provider !== 'github' &&
-    provider !== 'gitlab' &&
-    provider !== 'linear' &&
-    provider !== 'jira' &&
-    provider !== 'bitbucket' &&
-    provider !== 'azure-devops' &&
-    provider !== 'gitea'
-  ) {
-    return null
-  }
   const type = raw.type
-  if (type !== 'issue' && type !== 'pr' && type !== 'mr') {
-    return null
-  }
-  if ((provider === 'linear' || provider === 'jira') && type !== 'issue') {
-    return null
-  }
-  if (type === 'mr' && provider !== 'gitlab') {
-    return null
-  }
-  if (typeof raw.number !== 'number' || !Number.isSafeInteger(raw.number) || raw.number < 0) {
+  if (
+    !isAttachmentProvider(provider) ||
+    (type !== 'issue' && type !== 'pr' && type !== 'mr') ||
+    ((provider === 'linear' || provider === 'jira') && type !== 'issue') ||
+    (type === 'mr' && provider !== 'gitlab' && provider !== 'plugin') ||
+    typeof raw.number !== 'number' ||
+    !Number.isSafeInteger(raw.number) ||
+    raw.number < 0
+  ) {
     return null
   }
   const identifier =
     nonEmpty(raw.identifier) ?? nonEmpty(raw.linearIdentifier) ?? nonEmpty(raw.jiraIdentifier)
-  if (raw.number === 0 && (!identifier || (provider !== 'linear' && provider !== 'jira'))) {
+  if (
+    raw.number === 0 &&
+    (!identifier || (provider !== 'linear' && provider !== 'jira' && provider !== 'plugin'))
+  ) {
     return null
   }
   if (raw.url !== undefined) {
@@ -64,25 +69,28 @@ export function normalizeWorkspaceAttachment(value: unknown): WorkspaceAttachmen
       return null
     }
   }
+  const pick = <K extends keyof WorkspaceAttachment>(key: K) => {
+    const val = nonEmpty(raw[key])
+    return val ? { [key]: val } : {}
+  }
   const item: WorkspaceAttachment = {
     provider,
     type,
     number: raw.number,
     ...(identifier ? { identifier } : {}),
-    ...(nonEmpty(raw.title) ? { title: nonEmpty(raw.title) } : {}),
-    ...(nonEmpty(raw.url) ? { url: nonEmpty(raw.url) } : {}),
+    ...pick('title'),
+    ...pick('url'),
     ...(raw.origins !== undefined
       ? { origins: normalizeWorkspaceAttachmentOrigins(raw.origins) }
       : {}),
-    ...(nonEmpty(raw.repoId) ? { repoId: nonEmpty(raw.repoId) } : {}),
-    ...(nonEmpty(raw.linearIdentifier) ? { linearIdentifier: nonEmpty(raw.linearIdentifier) } : {}),
-    ...(nonEmpty(raw.jiraIdentifier) ? { jiraIdentifier: nonEmpty(raw.jiraIdentifier) } : {}),
-    ...(nonEmpty(raw.linearWorkspaceId)
-      ? { linearWorkspaceId: nonEmpty(raw.linearWorkspaceId) }
+    ...pick('repoId'),
+    ...(provider === 'plugin'
+      ? { ...pick('pluginKey'), ...pick('sourceId'), ...pick('providerLabel') }
       : {}),
-    ...(nonEmpty(raw.linearOrganizationUrlKey)
-      ? { linearOrganizationUrlKey: nonEmpty(raw.linearOrganizationUrlKey) }
-      : {})
+    ...pick('linearIdentifier'),
+    ...pick('jiraIdentifier'),
+    ...pick('linearWorkspaceId'),
+    ...pick('linearOrganizationUrlKey')
   }
   const context = normalizeStoredTaskSourceContext(raw.taskSourceContext)
   const linkedItem = normalizeWorkspaceLinkedItem({
@@ -102,6 +110,15 @@ export function normalizeWorkspaceAttachment(value: unknown): WorkspaceAttachmen
 }
 
 function attachmentIdentity(item: WorkspaceAttachment): string {
+  if (item.provider === 'plugin') {
+    return JSON.stringify([
+      item.provider,
+      item.pluginKey ?? '',
+      item.sourceId ?? '',
+      item.type,
+      item.identifier ?? item.number
+    ])
+  }
   return JSON.stringify([
     item.provider,
     item.type,

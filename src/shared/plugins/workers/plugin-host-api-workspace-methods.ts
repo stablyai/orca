@@ -117,7 +117,13 @@ const projectListResult = lazyZodSchema(() =>
           path: z.string().max(ID_MAX),
           /** Hidden from Orca's sidebar on this host (`project.setHidden`); its workspaces still
            *  run. Absent before host API 1.9. */
-          hidden: z.boolean().optional()
+          hidden: z.boolean().optional(),
+          /** Primary Git remote URL (for example `https://git.woa.com/org/repo.git`), or null. */
+          remoteUrl: z.string().max(ID_MAX).nullable().optional(),
+          /** Normalized Git remote identity (`host/owner/repo`), or null when unavailable. */
+          remoteCanonicalKey: z.string().max(ID_MAX).nullable().optional(),
+          /** Lowercased Git remote hostname (for example `git.woa.com`), or null when unavailable. */
+          remoteHost: z.string().max(255).nullable().optional()
         })
       )
       .max(PLUGIN_PROJECT_LIST_LIMIT),

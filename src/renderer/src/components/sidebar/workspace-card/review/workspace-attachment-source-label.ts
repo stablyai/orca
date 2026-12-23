@@ -85,5 +85,8 @@ export function getWorkspaceAttachmentSourceLabel(item: WorkspaceAttachment): st
       )
     }
   }
+  if (item.provider === 'plugin') {
+    return joinSourceParts(item.providerLabel, urlLabel(getWorkspaceAttachmentUrlScope(item)))
+  }
   return urlLabel(getWorkspaceAttachmentUrlScope(item))
 }

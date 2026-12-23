@@ -15,6 +15,7 @@ import type { ValidDiscoveredPlugin } from '../../discovery/plugin-discovery'
 import { pluginFrameContentRevision } from '../../development/plugin-dev-revision'
 import type { KeybindingOverrides } from '../../../../shared/keybindings/types'
 import { createPluginFrameRequestHandler } from '../plugin-frame-protocol'
+import { findPluginFrameContribution } from '../plugin-panel-frame-loader'
 import { pluginFrameAttachKey } from './plugin-frame-request-policy'
 import { applyPluginFrameSessionPolicies } from './plugin-frame-session-policies'
 import {
@@ -148,23 +149,18 @@ function ensureSession(frameKey: string): Promise<Session> {
 const readDeclarativeRuntime = (): Promise<Uint8Array> =>
   readFile(join(app.getAppPath(), 'resources', 'plugins', 'declarative', 'orca-runtime.mjs'))
 
-/** The URL a contribution's guest loads: its HTML entry, or Orca's host page for a module. */
 function contributionUrl(
   plugin: ValidDiscoveredPlugin,
   frameKey: string,
-  surface: PluginFrameSurface,
+  surface: PluginFrameSurface | 'taskSource',
   contributionId: string
 ): string | null {
-  if (surface === 'editor') {
-    const editor = plugin.manifest.contributes.customEditors.find((e) => e.id === contributionId)
-    return editor ? pluginFrameUrl(frameKey, editor.entry) : null
-  }
-  const panel = plugin.manifest.contributes.panels.find((e) => e.id === contributionId)
-  return !panel
+  const entry = findPluginFrameContribution(plugin, surface, contributionId)
+  return !entry
     ? null
-    : panel.ui === 'components'
-      ? pluginDeclarativeHostUrl(frameKey, panel.entry)
-      : pluginFrameUrl(frameKey, panel.entry)
+    : surface !== 'editor' && entry.ui === 'components'
+      ? pluginDeclarativeHostUrl(frameKey, entry.entry)
+      : pluginFrameUrl(frameKey, entry.entry)
 }
 
 // Part of the guest URL, so an update or a dev edit remounts the guest, and nothing else does.
@@ -174,7 +170,7 @@ const withRevision = (url: string, plugin: ValidDiscoveredPlugin): string =>
 /** Where a desktop frame loads; null when isolation is unavailable (the caller fails closed). */
 export async function preparePluginFrameGuest(
   pluginKey: string,
-  surface: PluginFrameSurface,
+  surface: PluginFrameSurface | 'taskSource',
   contributionId: string
 ): Promise<PluginFrameGuest | null> {
   const frameKey = pluginFrameKey(pluginKey)
@@ -234,7 +230,6 @@ function attachGuest(guest: WebContents, host: WebContents): boolean {
     if (!guest.isDestroyed()) {
       guest.close({ waitForBeforeUnload: false })
     }
-    // Consume the event so browser security setup does not run on a closing plugin guest.
     return true
   }
   installPluginFrameGuestPolicies(

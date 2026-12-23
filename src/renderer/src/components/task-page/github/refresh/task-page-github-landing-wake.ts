@@ -1,10 +1,24 @@
 import { useAppStore } from '@/store/index'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
-import type { TaskProvider } from '../../../../../../shared/work-items/task-providers'
+import type { TaskSourceId } from '../../../../../../shared/work-items/task-providers'
 
 /** Spends an entry into GitHub, or into a source the page hides and so shows GitHub instead. */
-export function spendGitHubLandingEntry(visibleTaskProviders: readonly TaskProvider[]) {
-  return useAppStore.getState().consumeTaskOpenAct('github', visibleTaskProviders)
+export function spendGitHubLandingEntry(
+  visibleTaskSources: readonly TaskSourceId[] | undefined,
+  fallbackProviders: readonly TaskSourceId[] = []
+) {
+  const sources = Array.isArray(visibleTaskSources) ? visibleTaskSources : fallbackProviders
+  return useAppStore.getState().consumeTaskOpenAct('github', sources)
+}
+
+/** Prefers repos claimed by the GitHub source handler when mixed selections include other forges. */
+export function resolveGitHubTargetRepos(
+  selectedRepos: readonly Repo[],
+  sourceConsumedRepos?: readonly Repo[]
+): readonly Repo[] {
+  return Array.isArray(sourceConsumedRepos) && sourceConsumedRepos.length > 0
+    ? sourceConsumedRepos
+    : selectedRepos
 }
 
 /**
@@ -19,7 +33,7 @@ export function taskPageGitHubLandingWake(
   },
   query: string,
   userRefresh: boolean,
-  openedSource: TaskProvider | null
+  openedSource: TaskSourceId | null
 ): { intent: string; wake: { wakeWslDistro?: true } } {
   const { selectedRepos } = model
   const intent = JSON.stringify([query, useAppStore.getState().taskRepoPickNonce])

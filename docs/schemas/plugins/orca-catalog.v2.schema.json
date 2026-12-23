@@ -560,6 +560,7 @@
           "type": "string",
           "enum": [
             "panels",
+            "taskSources",
             "commands",
             "events",
             "hooks",

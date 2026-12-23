@@ -4,10 +4,12 @@ import PullRequestPage from '@/components/pull-request-page/page/surface'
 import GitHubItemDialog from '@/components/github-item-dialog/open-dialog/github-item-dialog'
 import { useTranslate } from '@/i18n/use-translate'
 import ProjectViewWrapper from '@/components/github-project/ProjectViewWrapper'
+import { isPluginTaskSourceId } from '../../../../shared/work-items/task-providers'
 import { TaskPageGitHubList } from './github/listing/List'
 import { TaskPageGitLabTodoList } from './gitlab/TodoList'
 import { TaskPageGitLabItemList } from './gitlab/ItemList'
 import { TaskPageJiraContent } from './jira/Content'
+import { PluginTaskSourceView } from './plugin/PluginTaskSourceView'
 export function TaskPageContent({
   model
 }: {
@@ -77,6 +79,8 @@ export function TaskPageContent({
     <TaskPageGitLabTodoList model={model} />
   ) : taskSource === 'gitlab' ? (
     <TaskPageGitLabItemList model={model} />
+  ) : isPluginTaskSourceId(taskSource) ? (
+    <PluginTaskSourceView model={model} />
   ) : (
     <TaskPageJiraContent model={model} />
   )

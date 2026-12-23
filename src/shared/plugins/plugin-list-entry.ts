@@ -22,6 +22,23 @@ export type PluginHostPanel = {
   retainWhenHidden?: true
 }
 
+export type PluginHostTaskSource = {
+  id: string
+  title: string
+  /** Lucide icon name declared in the plugin manifest. */
+  icon?: string
+  /** Inline SVG path icon, defaults applied. */
+  iconPath?: ResolvedPluginPanelPathIcon
+  /** Stable selection key (`plugin:<publisher>.<id>/<sourceId>`). */
+  sourceKey: `plugin:${string}`
+  /** Git hosting domains this task source serves (lowercased bare hostnames). */
+  repoHosts?: string[]
+  /** Offered as fallback when a built-in Git host source has no eligible repos or errors. */
+  fallback?: true
+  /** The html task source's manifest set `whenHidden: "keep"`. */
+  retainWhenHidden?: true
+}
+
 /** pending awaits consent; idle defers worker startup; errored exhausted retries or failed startup. */
 export type PluginHostStatus =
   | 'running'
@@ -97,6 +114,8 @@ export type PluginHostListEntry = {
   bundled: boolean
   capabilities: { kind: string; description: string }[]
   panels: PluginHostPanel[]
+  /** Absent on hosts that predate plugin task sources. */
+  taskSources?: PluginHostTaskSource[]
   /** Absent on hosts that predate custom editors. */
   customEditors?: PluginHostCustomEditor[]
   /** Absent on hosts that predate new-file templates. */

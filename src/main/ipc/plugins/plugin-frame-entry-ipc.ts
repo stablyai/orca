@@ -30,9 +30,17 @@ const readCustomEditorEntryArgsSchema = lazyZodSchema(() =>
   })
 )
 
+const readTaskSourceEntryArgsSchema = lazyZodSchema(() =>
+  z.object({
+    pluginKey: z.string().min(1),
+    sourceId: z.string().min(1),
+    theme: pluginFrameThemeSchema.optional()
+  })
+)
+
 export { rendererPanelOwner }
 
-type FrameRequest = { pluginKey: string; surface: 'panel' | 'editor'; id: string }
+type FrameRequest = { pluginKey: string; surface: 'panel' | 'editor' | 'taskSource'; id: string }
 
 /** Desktop frame entries: an isolated guest, or (kill switch off) the srcdoc iframe document. */
 export function registerPluginFrameEntryHandlers(
@@ -58,7 +66,9 @@ export function registerPluginFrameEntryHandlers(
     const entry =
       frame.surface === 'panel'
         ? await pluginService.panels.open(ownerKey, pluginKey, id, isCurrent, options)
-        : await pluginService.panels.openCustomEditor(ownerKey, pluginKey, id, isCurrent, options)
+        : frame.surface === 'taskSource'
+          ? await pluginService.panels.openTaskSource(ownerKey, pluginKey, id, isCurrent, options)
+          : await pluginService.panels.openCustomEditor(ownerKey, pluginKey, id, isCurrent, options)
     if (!entry || !isolated) {
       return entry
     }
@@ -78,6 +88,16 @@ export function registerPluginFrameEntryHandlers(
       pluginKey: parsed.pluginKey,
       surface: 'panel',
       id: parsed.panelId
+    })
+  })
+
+  ipc.handle('plugins:readTaskSourceEntry', (event, args: unknown) => {
+    const parsed = readTaskSourceEntryArgsSchema.parse(args)
+    notePluginFrameTheme(parsed.theme)
+    return openFrameEntry(event.sender, {
+      pluginKey: parsed.pluginKey,
+      surface: 'taskSource',
+      id: parsed.sourceId
     })
   })
 

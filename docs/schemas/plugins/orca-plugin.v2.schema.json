@@ -196,6 +196,15 @@
             "$ref": "#/$defs/PanelContribution"
           }
         },
+        "taskSources": {
+          "description": "Custom task sources shown in the Tasks page. At most 16.",
+          "x-orca-since": "1.4.292",
+          "maxItems": 16,
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/TaskSourceContribution"
+          }
+        },
         "commands": {
           "default": [],
           "description": "Command palette entries. At most 256.",
@@ -364,13 +373,6 @@
         },
         "skills": {
           "description": "Reserved for agent skills; must be empty until their format is defined.",
-          "x-orca-since": "1.4.245",
-          "maxItems": 0,
-          "type": "array",
-          "items": {}
-        },
-        "taskSources": {
-          "description": "Reserved for task sources; must be empty until their format is defined.",
           "x-orca-since": "1.4.245",
           "maxItems": 0,
           "type": "array",
@@ -657,6 +659,192 @@
       ],
       "additionalProperties": false,
       "description": "A sidebar panel. Requires the `sandboxed-ui` execution profile or higher."
+    },
+    "TaskSourceContribution": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
+          "description": "Task source id, unique among this plugin's task sources. The reserved names `constructor` and `prototype` are refused.",
+          "x-orca-since": "1.4.292",
+          "examples": [
+            "gongfeng"
+          ]
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "description": "Label shown on the Tasks source bar button and its tooltip.",
+          "x-orca-since": "1.4.292",
+          "examples": [
+            "Gongfeng"
+          ]
+        },
+        "icon": {
+          "description": "Icon shown in the Tasks source bar. Defaults to `puzzle`. Accepts a built-in panel icon name or an inline SVG path icon.",
+          "x-orca-since": "1.4.292",
+          "examples": [
+            "branch"
+          ],
+          "anyOf": [
+            {
+              "type": "string",
+              "enum": [
+                "activity",
+                "bar-chart-3",
+                "bell",
+                "blocks",
+                "book",
+                "bot",
+                "bug",
+                "calendar",
+                "cloud",
+                "code",
+                "database",
+                "file-text",
+                "flag",
+                "folder",
+                "gauge",
+                "globe",
+                "hammer",
+                "layers",
+                "lightbulb",
+                "package",
+                "plug",
+                "puzzle",
+                "rocket",
+                "star",
+                "terminal",
+                "wrench",
+                "zap",
+                "add",
+                "remove",
+                "delete",
+                "edit",
+                "refresh",
+                "search",
+                "settings",
+                "check",
+                "close",
+                "info",
+                "warning",
+                "error",
+                "open-external",
+                "copy",
+                "download",
+                "upload",
+                "play",
+                "pause",
+                "stop",
+                "more",
+                "expand",
+                "collapse",
+                "next",
+                "filter",
+                "branch",
+                "file",
+                "agent",
+                "link"
+              ]
+            },
+            {
+              "type": "object",
+              "properties": {
+                "path": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 4096,
+                  "pattern": "^[Mm][MmLlHhVvCcSsQqTtAaZz0-9 \\t\\r\\n\\f,.+\\-eE]*$",
+                  "description": "SVG path data (the `d` attribute of one `<path>`)."
+                },
+                "viewBox": {
+                  "description": "Coordinate box of `path`. Defaults to `0 0 24 24`.",
+                  "type": "string",
+                  "pattern": "^0 0 (?:[1-9]\\d{0,2}|10[01]\\d|102[0-4]) (?:[1-9]\\d{0,2}|10[01]\\d|102[0-4])$"
+                },
+                "mode": {
+                  "description": "`stroke` (default) draws the outline 2 units wide with round caps and joins, like Lucide, which suits a viewBox of about 24; validation warns above 48. `fill` fills the shape.",
+                  "type": "string",
+                  "enum": [
+                    "stroke",
+                    "fill"
+                  ]
+                }
+              },
+              "required": [
+                "path"
+              ],
+              "additionalProperties": false,
+              "x-orca-since": "1.4.274"
+            }
+          ]
+        },
+        "entry": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1024,
+          "pattern": "^[^<>:\"|?*\\x00-\\x1f\\\\/]*[^<>:\"|?*\\x00-\\x1f\\\\/. ](?:[\\\\/][^<>:\"|?*\\x00-\\x1f\\\\/]*[^<>:\"|?*\\x00-\\x1f\\\\/. ])*$",
+          "description": "What the task source runs inside the Tasks page: an HTML page for `ui: \"html\"`, or a `.js`/`.mjs` module for `ui: \"components\"`. Either may instead be a `.ts`/`.tsx`/`.mts`/`.jsx` file, which Orca transpiles on load (needs `engines.orca` `>=1.4.246`). Relative to the plugin root; `..` segments and Windows device names such as `CON` are refused.",
+          "x-orca-since": "1.4.292",
+          "examples": [
+            "dist/task-source.tsx"
+          ]
+        },
+        "ui": {
+          "description": "How the task source draws its UI. `html` (default) renders `entry` in an isolated frame; `components` runs `entry` as a hidden module and Orca renders its component tree natively.",
+          "x-orca-since": "1.4.292",
+          "examples": [
+            "components"
+          ],
+          "type": "string",
+          "enum": [
+            "html",
+            "components"
+          ]
+        },
+        "whenHidden": {
+          "description": "Whether an `html` task source keeps its frame alive while another task source is selected. `close` (default) unloads it; `keep` retains it.",
+          "x-orca-since": "1.4.292",
+          "examples": [
+            "keep"
+          ],
+          "type": "string",
+          "enum": [
+            "close",
+            "keep"
+          ]
+        },
+        "repoHosts": {
+          "description": "Git hosting domains this task source serves (for example, `[\"git.woa.com\"]`). Orca uses this to suggest or fall back to this task source when selected repos use a matching remote host.",
+          "x-orca-since": "1.4.292",
+          "maxItems": 32,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255,
+            "pattern": "^[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?(?::[1-9]\\d{0,4})?$"
+          }
+        },
+        "fallback": {
+          "description": "When true, Orca offers this task source as a fallback when a built-in Git host source has no eligible repos or fails to load.",
+          "x-orca-since": "1.4.292",
+          "examples": [
+            true
+          ],
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "entry"
+      ],
+      "additionalProperties": false,
+      "description": "A custom task source shown in the Tasks page. Requires the `sandboxed-ui` execution profile or higher."
     },
     "CommandContribution": {
       "type": "object",

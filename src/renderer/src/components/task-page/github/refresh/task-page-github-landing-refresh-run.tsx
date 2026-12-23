@@ -26,7 +26,11 @@ import {
 } from '@/components/task-page/task-page-cache-selectors'
 import { translate } from '@/i18n/i18n'
 import { taskPageGitHubLandingRequestKey } from '../listing/use-task-page-github-list-pending'
-import { spendGitHubLandingEntry, taskPageGitHubLandingWake } from './task-page-github-landing-wake'
+import {
+  resolveGitHubTargetRepos,
+  spendGitHubLandingEntry,
+  taskPageGitHubLandingWake
+} from './task-page-github-landing-wake'
 export function runTaskPageGitHubLandingRefresh(model: TaskPageGitHubLandingRefreshModel) {
   const {
     fetchWorkItemsAcrossRepos,
@@ -76,11 +80,8 @@ export function runTaskPageGitHubLandingRefresh(model: TaskPageGitHubLandingRefr
     return
   }
   // Every pass spends an entry into GitHub, so a later flap back is no user act (E9).
-  const openedSource = spendGitHubLandingEntry(model.visibleTaskProviders)
-  // Clear retry keys on early returns because no promise handler will run to release Retry.
-  // An empty selection is unreachable (the multi-combobox forbids it) but still settles here.
+  const openedSource = spendGitHubLandingEntry(model.visibleTaskSources, model.visibleTaskProviders)
   if (taskSource !== 'github' || githubMode !== 'items' || selectedRepos.length === 0) {
-    // Coming back to the list is opening it again.
     model.settledLandingIntentRef.current = null
     setRetryingSourceKeys(new Set())
     setTasksRefreshing(false)
@@ -88,6 +89,7 @@ export function runTaskPageGitHubLandingRefresh(model: TaskPageGitHubLandingRefr
     setGithubListRevalidating(false)
     return
   }
+  const targetRepos = resolveGitHubTargetRepos(selectedRepos, model.sourceConsumedRepos)
 
   // Why: strip repo:owner/name qualifiers before fan-out — cross-repo they'd pin every fetch to one repo. See stripRepoQualifiers.
   const q = stripRepoQualifiers(appliedTaskSearch.trim())
@@ -124,7 +126,7 @@ export function runTaskPageGitHubLandingRefresh(model: TaskPageGitHubLandingRefr
   const preMerged: GitHubWorkItem[] = []
   let anyUncached = false
   let anyRepoCached = false
-  for (const r of selectedRepos) {
+  for (const r of targetRepos) {
     const cached = getCachedWorkItems(
       r.id,
       githubPerRepoPageLimit,
@@ -198,7 +200,7 @@ export function runTaskPageGitHubLandingRefresh(model: TaskPageGitHubLandingRefr
   const forcedFetchAuthorityGeneration = forcedFetch
     ? getOrCreateQuietRevalidateState(githubWorkItemMutationQueryKey).dirtyGeneration
     : null
-  const repoArgs = getTaskPageGitHubRepoArgs(selectedRepos, unreachableTaskSourceHostIds)
+  const repoArgs = getTaskPageGitHubRepoArgs(targetRepos, unreachableTaskSourceHostIds)
   recheckUnreachableTaskSourceHosts(userRefresh ? { force: true } : undefined)
   const landingRefreshKey = `${repoArgs.map((r) => `${r.repoId}:${r.path}`).join('|')}::${q}`
   const shouldProbeOnLanding =
@@ -260,7 +262,7 @@ export function runTaskPageGitHubLandingRefresh(model: TaskPageGitHubLandingRefr
           targetPage,
           restoredItems,
           undefined,
-          selectedRepos.map((repo) => useAppStore.getState().githubSourceCollections.context(repo))
+          targetRepos.map((repo) => useAppStore.getState().githubSourceCollections.context(repo))
         )
         const next = [...pagesRef.current]
         while (next.length <= targetPage) {
@@ -296,15 +298,19 @@ export function runTaskPageGitHubLandingRefresh(model: TaskPageGitHubLandingRefr
       }
       return next
     })
+  const finishLoading = (): void => {
+    if (targetPage === 0 || cachedTargetPage) {
+      setTasksLoading(false)
+    }
+    setTasksRefreshing(false)
+    setTasksFiltering(false)
+    setGithubListRevalidating(false)
+  }
   setGithubListRevalidating(true)
   void fetchWorkItemsAcrossRepos(repoArgs, githubPerRepoPageLimit, githubPageSize, q, {
     ...deriveTaskPageGitHubWorkItemsFetchOptions(forcedFetch, shouldProbeOnLanding),
     ...wake,
-    ...(forcedFetch
-      ? {
-          requireComplete: true
-        }
-      : {})
+    ...(forcedFetch ? { requireComplete: true } : {})
   })
     .then((result) => {
       releaseDispatchedRetryKeys()
@@ -380,12 +386,7 @@ export function runTaskPageGitHubLandingRefresh(model: TaskPageGitHubLandingRefr
       }
       setFailedCount(failed)
       setGithubUnavailable(unavailable)
-      if (targetPage === 0 || cachedTargetPage) {
-        setTasksLoading(false)
-      }
-      setTasksRefreshing(false)
-      setTasksFiltering(false)
-      setGithubListRevalidating(false)
+      finishLoading()
     })
     .catch((err) => {
       // Why: fetchWorkItemsAcrossRepos swallows per-repo failures, so a reject here is IPC/programmer error — surface it.
@@ -404,12 +405,7 @@ export function runTaskPageGitHubLandingRefresh(model: TaskPageGitHubLandingRefr
       )
       setFailedCount(0) // the per-repo banner would be misleading next to tasksError
       setGithubUnavailable(false)
-      if (targetPage === 0 || cachedTargetPage) {
-        setTasksLoading(false)
-      }
-      setTasksRefreshing(false)
-      setTasksFiltering(false)
-      setGithubListRevalidating(false)
+      finishLoading()
     })
 
   // Why: fire-and-forget count query alongside the items fetch; the search API is cached 120s server-side so it adds little cost.

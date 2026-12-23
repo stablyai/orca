@@ -75,13 +75,14 @@ export function validateSourceModuleEntryFloor(
     main?: string
     contributes: {
       panels: readonly { entry: string }[]
+      taskSources: readonly { entry: string }[]
       customEditors: readonly { entry: string }[]
     }
   },
   ctx: RefinementCtx
 ): void {
-  const { panels, customEditors } = manifest.contributes
-  const usesSource = [...panels, ...customEditors].some((item) =>
+  const { panels, taskSources, customEditors } = manifest.contributes
+  const usesSource = [...panels, ...taskSources, ...customEditors].some((item) =>
     isPluginSourceModulePath(item.entry)
   )
   if (usesSource && engineBelow(manifest.engines.orca, PLUGIN_SOURCE_MODULES_SINCE)) {

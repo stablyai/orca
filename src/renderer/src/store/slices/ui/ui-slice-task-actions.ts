@@ -17,7 +17,7 @@ import {
 import { stripRepoQualifiers } from '../../../../../shared/work-items/task-query'
 import { getTaskPageRepoSourceContext } from '@/lib/work-items/task-repo-source-context'
 import { getGitHubLandingQuery } from '../../../../../shared/work-items/task-github-search'
-import { resolveVisibleTaskProvider } from '../../../../../shared/work-items/task-providers'
+import { resolveVisibleTaskSource } from '../../../../../shared/work-items/task-providers'
 
 const LINEAR_TASK_PREFETCH_LIMIT = 36
 
@@ -61,7 +61,7 @@ export function createUiTaskActions(set: UISliceSet, get: UISliceGet): Partial<U
       const { taskOpenAct, consumedTaskOpenActNonce } = get()
       // A stale preflight may record a source the page then hides.
       const entered = shownProviders
-        ? resolveVisibleTaskProvider(taskOpenAct.source, shownProviders)
+        ? resolveVisibleTaskSource(taskOpenAct.source, shownProviders)
         : taskOpenAct.source
       if (
         taskOpenAct.nonce <= consumedTaskOpenActNonce ||

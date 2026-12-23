@@ -55,6 +55,9 @@ export function isAttachmentInputKind(value: string): value is AttachmentInputKi
 }
 
 export function workspaceAttachmentProviderLabel(item: WorkspaceAttachment): string {
+  if (item.provider === 'plugin') {
+    return item.providerLabel ?? 'Plugin'
+  }
   const labels = {
     github: 'GitHub',
     gitlab: 'GitLab',
@@ -215,7 +218,7 @@ export function canUseWorkspaceReviewForChecks(
   repo: Repo | undefined,
   knownProvider?: HostedReviewProvider
 ): boolean {
-  if (item.type === 'issue') {
+  if (item.type === 'issue' || item.provider === 'plugin') {
     return false
   }
   const host = repo?.gitRemoteIdentity?.canonicalKey.split('/')[0].toLowerCase()

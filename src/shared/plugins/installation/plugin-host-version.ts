@@ -11,6 +11,7 @@ import {
   PLUGIN_PANEL_PATH_ICON_SINCE,
   PLUGIN_PANEL_WHEN_HIDDEN_SINCE,
   PLUGIN_SCHEMA_SINCE_V1,
+  PLUGIN_TASK_SOURCES_SINCE,
   PLUGIN_THEME_VIDEO_BACKGROUND_SINCE
 } from '../manifest/plugin-schema-field-docs'
 import {
@@ -52,7 +53,8 @@ export const PLUGIN_SCHEMA_NEWEST_SINCE = [
   PLUGIN_HOST_API_1_8_SINCE,
   PLUGIN_HOST_API_1_9_SINCE,
   PLUGIN_HOST_API_1_10_SINCE,
-  PLUGIN_MCP_SERVERS_SINCE
+  PLUGIN_MCP_SERVERS_SINCE,
+  PLUGIN_TASK_SOURCES_SINCE
 ].reduce((newest, version) => (satisfiesOrcaEngineRange(version, `>=${newest}`) ? version : newest))
 
 /**

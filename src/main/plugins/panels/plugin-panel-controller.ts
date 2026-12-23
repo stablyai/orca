@@ -11,22 +11,21 @@ import {
   createPluginPanelCallAdmission,
   type PluginPanelCallAdmission
 } from '../../../shared/plugins/frames/plugin-panel-call-admission'
-import {
-  buildPluginPanelShellHtml,
-  type PluginFrameSurface
-} from '../../../shared/plugins/frames/plugin-panel-shell'
 import type { ValidDiscoveredPlugin } from '../discovery/plugin-discovery'
 import type { PluginHostCaller } from '../runtime/plugin-service-host-call'
 import { getPluginHostMethodSpec } from '../../../shared/plugins/workers/plugin-host-api'
 import type { PluginContentVerifier } from '../artifacts/plugin-content-integrity'
-import { PLUGIN_PANEL_ENTRY_MAX_BYTES } from '../../../shared/plugins/frames/plugin-frame-entry-limits'
-import { readContainedPluginArtifactText } from '../artifacts/plugin-contained-artifact'
 import {
   PluginPanelSessions,
   type PluginPanelSessionBinding,
   type ResolvedPluginPanelSession
 } from './panel-lifetime/plugin-panel-sessions'
 import type { PluginPanelCaller } from '../../../shared/plugins/workers/plugin-panel-bridge-protocol'
+import {
+  findPluginFrameContribution,
+  readPluginFrameShell,
+  type PluginFrameContributionKind
+} from './plugin-panel-frame-loader'
 
 type PluginPanelControllerOptions = {
   resolveApprovedPlugin: (pluginKey: string) => ValidDiscoveredPlugin | null
@@ -45,7 +44,12 @@ type PluginPanelControllerOptions = {
 }
 
 type FrameOpenOptions = { shell?: boolean }
-
+type FrameTarget = {
+  pluginKey: string
+  surface: PluginPanelSessionBinding['surface']
+  kind: PluginFrameContributionKind
+  id: string
+}
 type LoadedPluginPanel = {
   entry: { html: string; ui?: 'components' }
   binding: PluginPanelSessionBinding
@@ -73,19 +77,39 @@ export class PluginPanelController {
   }
 
   async readEntry(pluginKey: string, panelId: string): Promise<{ html: string } | null> {
-    return (await this.load(pluginKey, 'panel', panelId))?.entry ?? null
+    return (
+      (await this.load({ pluginKey, surface: 'panel', kind: 'panel', id: panelId }))?.entry ?? null
+    )
   }
 
-  /** `shell: false` (desktop guests): the guest loads its own document, so no srcdoc HTML is
-   *  read, verified or sent; the protocol verifies the tree when the guest navigates. */
   open(
     ownerKey: string,
     pluginKey: string,
     panelId: string,
     isCurrent?: () => boolean,
-    options: FrameOpenOptions = {}
+    options?: FrameOpenOptions
   ): Promise<PluginFrameEntry | null> {
-    return this.openFrame(ownerKey, pluginKey, 'panel', panelId, isCurrent, options)
+    return this.openFrame(
+      ownerKey,
+      { pluginKey, surface: 'panel', kind: 'panel', id: panelId },
+      isCurrent,
+      options
+    )
+  }
+
+  openTaskSource(
+    ownerKey: string,
+    pluginKey: string,
+    sourceId: string,
+    isCurrent?: () => boolean,
+    options?: FrameOpenOptions
+  ): Promise<PluginFrameEntry | null> {
+    return this.openFrame(
+      ownerKey,
+      { pluginKey, surface: 'panel', kind: 'taskSource', id: sourceId },
+      isCurrent,
+      options
+    )
   }
 
   openCustomEditor(
@@ -93,9 +117,14 @@ export class PluginPanelController {
     pluginKey: string,
     editorId: string,
     isCurrent?: () => boolean,
-    options: FrameOpenOptions = {}
+    options?: FrameOpenOptions
   ): Promise<PluginFrameEntry | null> {
-    return this.openFrame(ownerKey, pluginKey, 'editor', editorId, isCurrent, options)
+    return this.openFrame(
+      ownerKey,
+      { pluginKey, surface: 'editor', kind: 'editor', id: editorId },
+      isCurrent,
+      options
+    )
   }
 
   /** The plugin behind this owner's live components-panel session, for its persisted state. */
@@ -117,7 +146,13 @@ export class PluginPanelController {
       return null
     }
     const plugin = this.options.resolveApprovedPlugin(binding.pluginKey)
-    const panel = plugin ? findFrameContribution(plugin, 'panel', binding.contributionId) : null
+    const panel = plugin
+      ? findPluginFrameContribution(
+          plugin,
+          binding.contributionKind ?? 'panel',
+          binding.contributionId
+        )
+      : null
     return plugin && plugin.rootDir === binding.rootDir && panel?.ui === 'components'
       ? { pluginKey: binding.pluginKey, rootDir: plugin.rootDir }
       : null
@@ -186,7 +221,11 @@ export class PluginPanelController {
       plugin !== null &&
       plugin.rootDir === binding.rootDir &&
       JSON.stringify(plugin.manifest) === binding.manifestRevision &&
-      findFrameContribution(plugin, binding.surface, binding.contributionId) !== null
+      findPluginFrameContribution(
+        plugin,
+        binding.contributionKind ?? binding.surface,
+        binding.contributionId
+      ) !== null
     )
   }
 
@@ -239,98 +278,48 @@ export class PluginPanelController {
 
   private async openFrame(
     ownerKey: string,
-    pluginKey: string,
-    surface: PluginPanelSessionBinding['surface'],
-    contributionId: string,
-    isCurrent: (() => boolean) | undefined,
-    options: FrameOpenOptions
+    target: FrameTarget,
+    isCurrent?: () => boolean,
+    options: FrameOpenOptions = {}
   ): Promise<PluginFrameEntry | null> {
     if (isCurrent?.() === false) {
       return null
     }
-    const loaded = await this.load(pluginKey, surface, contributionId, options.shell !== false)
+    const loaded = await this.load(target, options.shell !== false)
     if (!loaded || isCurrent?.() === false) {
       return null
     }
     return { ...loaded.entry, sessionToken: this.sessions.issue(ownerKey, loaded.binding) }
   }
 
-  private async load(
-    pluginKey: string,
-    surface: PluginPanelSessionBinding['surface'],
-    contributionId: string,
-    withShell = true
-  ): Promise<LoadedPluginPanel | null> {
-    const plugin = this.options.resolveApprovedPlugin(pluginKey)
-    const contribution = plugin ? findFrameContribution(plugin, surface, contributionId) : null
+  private async load(target: FrameTarget, withShell = true): Promise<LoadedPluginPanel | null> {
+    const plugin = this.options.resolveApprovedPlugin(target.pluginKey)
+    const contribution = plugin ? findPluginFrameContribution(plugin, target.kind, target.id) : null
     if (!plugin || !contribution) {
       return null
     }
     const declarative = contribution.ui === 'components'
-    // Why no entry text: a declarative entry is a module the desktop guest imports, and an
-    // isolated-only editor never runs in the srcdoc fallback; both show they need the desktop app.
     const shellEntry = declarative || contribution.frame === 'isolated' ? null : contribution.entry
-    const html = withShell ? await this.readShell(plugin, shellEntry, surface) : ''
+    const html = withShell
+      ? await readPluginFrameShell(this.options, plugin, shellEntry, target.surface)
+      : ''
     if (html === null) {
       return null
     }
     return {
       entry: declarative ? { html, ui: 'components' } : { html },
       binding: {
-        pluginKey,
-        surface,
-        contributionId,
+        pluginKey: target.pluginKey,
+        surface: target.surface,
+        ...(target.kind !== target.surface ? { contributionKind: target.kind } : {}),
+        contributionId: target.id,
         rootDir: plugin.rootDir,
         manifestRevision: JSON.stringify(plugin.manifest)
       }
-    }
-  }
-
-  private async readShell(
-    plugin: ValidDiscoveredPlugin,
-    entryPath: string | null,
-    surface: PluginFrameSurface
-  ): Promise<string | null> {
-    const { pluginKey } = plugin
-    const log = this.options.log(pluginKey)
-    try {
-      await this.options.contentVerifier.verify(plugin)
-      const html = buildPluginPanelShellHtml(
-        entryPath === null
-          ? ''
-          : await readContainedPluginArtifactText(
-              plugin.rootDir,
-              entryPath,
-              PLUGIN_PANEL_ENTRY_MAX_BYTES
-            ),
-        surface
-      )
-      const current = this.options.resolveApprovedPlugin(pluginKey)
-      if (current !== plugin || current.rootDir !== plugin.rootDir) {
-        return null
-      }
-      return html
-    } catch (error) {
-      log(
-        `${surface} entry ${entryPath} rejected: ${error instanceof Error ? error.message : String(error)}`
-      )
-      return null
     }
   }
 }
 
 function panelCaller(binding: ResolvedPluginPanelSession): PluginPanelCaller {
   return { id: binding.publicId, surface: binding.surface, contributionId: binding.contributionId }
-}
-
-function findFrameContribution(
-  plugin: ValidDiscoveredPlugin,
-  surface: PluginPanelSessionBinding['surface'],
-  id: string
-): { entry: string; ui?: string; frame?: string } | null {
-  const list =
-    surface === 'panel'
-      ? plugin.manifest.contributes.panels
-      : plugin.manifest.contributes.customEditors
-  return list.find((entry) => entry.id === id) ?? null
 }

@@ -97,10 +97,11 @@ function documentSurface(plugin: ValidDiscoveredPlugin, relativePath: string): P
 
 /** A declared HTML entry is a document whatever its extension (`dist/panel` included). */
 function isDeclaredFrameEntry(plugin: ValidDiscoveredPlugin, relativePath: string): boolean {
-  const { panels, customEditors } = plugin.manifest.contributes
+  const { panels, taskSources, customEditors } = plugin.manifest.contributes
   return (
     customEditors.some((editor) => samePath(editor.entry, relativePath)) ||
-    panels.some((panel) => panel.ui !== 'components' && samePath(panel.entry, relativePath))
+    panels.some((panel) => panel.ui !== 'components' && samePath(panel.entry, relativePath)) ||
+    taskSources.some((source) => source.ui !== 'components' && samePath(source.entry, relativePath))
   )
 }
 
@@ -297,9 +298,13 @@ async function readOrcaFile(
   }
   // Why from the manifest: the page imports a declared declarative entry, never a caller's path.
   const entry = new URL(url).searchParams.get('entry')
-  const declared = plugin.manifest.contributes.panels.some(
-    (panel) => panel.ui === 'components' && panel.entry === entry
-  )
+  const declared =
+    plugin.manifest.contributes.panels.some(
+      (panel) => panel.ui === 'components' && panel.entry === entry
+    ) ||
+    plugin.manifest.contributes.taskSources.some(
+      (source) => source.ui === 'components' && source.entry === entry
+    )
   if (!entry || !declared) {
     return null
   }

@@ -61,17 +61,21 @@ function thinStrokeWarning(title: unknown, icon: unknown): string | null {
   return `${pluginPanelWarningLabel(title)}: icon strokes are 2 units wide, sized for a viewBox of about 24, so they look thin in "${resolved.viewBox}". Scale the path to a 24-unit viewBox or use mode "fill".`
 }
 
-function rawPanels(raw: unknown): unknown[] {
+function rawContributionList(raw: unknown, key: 'panels' | 'taskSources'): unknown[] {
   return isPluginJsonObject(raw) &&
     isPluginJsonObject(raw.contributes) &&
-    Array.isArray(raw.contributes.panels)
-    ? raw.contributes.panels
+    Array.isArray(raw.contributes[key])
+    ? raw.contributes[key]
     : []
+}
+
+function rawPanels(raw: unknown): unknown[] {
+  return rawContributionList(raw, 'panels')
 }
 
 /** Format 1 drops every icon that isn't a built-in name; say so, since the panel shows `puzzle`. */
 function legacyPanelIconWarnings(raw: unknown): string[] {
-  return rawPanels(raw).flatMap((panel) => {
+  return [...rawPanels(raw), ...rawContributionList(raw, 'taskSources')].flatMap((panel) => {
     if (!isPluginJsonObject(panel) || panel.icon === undefined) {
       return []
     }
@@ -94,32 +98,41 @@ export function withDrawablePluginPanelIcons(raw: unknown): { raw: unknown; warn
   if (!isPluginJsonObject(raw) || raw.manifestVersion !== 2) {
     return { raw, warnings: isPluginJsonObject(raw) ? legacyPanelIconWarnings(raw) : [] }
   }
-  const panels = rawPanels(raw)
-  if (!isPluginJsonObject(raw.contributes) || panels.length === 0) {
+  if (!isPluginJsonObject(raw.contributes)) {
     return { raw, warnings: [] }
   }
   const warnings: string[] = []
   let dropped = false
-  const drawable = panels.map((panel: unknown) => {
-    if (!isPluginJsonObject(panel)) {
-      return panel
+  const nextContributes: Record<string, unknown> = { ...raw.contributes }
+  for (const key of ['panels', 'taskSources'] as const) {
+    const list = rawContributionList(raw, key)
+    if (list.length === 0) {
+      continue
     }
-    const issue = panelIconIssue(panel.icon)
-    if (!issue) {
-      const thin = thinStrokeWarning(panel.title, panel.icon)
-      if (thin) {
-        warnings.push(thin)
+    let listDropped = false
+    const drawable = list.map((item: unknown) => {
+      if (!isPluginJsonObject(item)) {
+        return item
       }
-      return panel
+      const issue = panelIconIssue(item.icon)
+      if (!issue) {
+        const thin = thinStrokeWarning(item.title, item.icon)
+        if (thin) {
+          warnings.push(thin)
+        }
+        return item
+      }
+      warnings.push(pluginPanelIconWarning(item.title, issue))
+      listDropped = true
+      const { icon: _dropped, ...rest } = item
+      return rest
+    })
+    if (listDropped) {
+      dropped = true
+      nextContributes[key] = drawable
     }
-    warnings.push(pluginPanelIconWarning(panel.title, issue))
-    dropped = true
-    const { icon: _dropped, ...rest } = panel
-    return rest
-  })
-  return dropped
-    ? { raw: { ...raw, contributes: { ...raw.contributes, panels: drawable } }, warnings }
-    : { raw, warnings }
+  }
+  return dropped ? { raw: { ...raw, contributes: nextContributes }, warnings } : { raw, warnings }
 }
 
 /** Why from the raw manifest: a dropped icon never reaches the engine-floor walk, yet Orca
@@ -135,10 +148,13 @@ export function pluginPanelIconEngineFloorError(raw: unknown): string | null {
   if (satisfiesOrcaEngineRange(declared.slice(2), `>=${PLUGIN_PANEL_PATH_ICON_SINCE}`)) {
     return null
   }
-  const index = rawPanels(raw).findIndex(
-    (panel) => isPluginJsonObject(panel) && (isObjectIcon(panel.icon) || isFileIcon(panel.icon))
-  )
-  return index === -1
-    ? null
-    : `engines.orca: must be at least >=${PLUGIN_PANEL_PATH_ICON_SINCE}, because contributes.panels[${index}].icon needs Orca ${PLUGIN_PANEL_PATH_ICON_SINCE}`
+  for (const key of ['panels', 'taskSources'] as const) {
+    const index = rawContributionList(raw, key).findIndex(
+      (panel) => isPluginJsonObject(panel) && (isObjectIcon(panel.icon) || isFileIcon(panel.icon))
+    )
+    if (index !== -1) {
+      return `engines.orca: must be at least >=${PLUGIN_PANEL_PATH_ICON_SINCE}, because contributes.${key}[${index}].icon needs Orca ${PLUGIN_PANEL_PATH_ICON_SINCE}`
+    }
+  }
+  return null
 }

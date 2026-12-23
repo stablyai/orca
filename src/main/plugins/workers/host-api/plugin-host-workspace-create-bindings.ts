@@ -85,6 +85,24 @@ export const PLUGIN_WORKSPACE_CREATE_HANDLERS = {
       (
         await import('../../../../shared/worktree/naming/worktree-name-suggestion')
       ).suggestCreatureNameForPaths(existing.map((w) => w.path))
+    const linkedItems = params.linkedItem
+      ? [
+          {
+            provider: 'plugin' as const,
+            type: params.linkedItem.type,
+            number: params.linkedItem.number ?? 0,
+            repoId: project.id,
+            pluginKey: ctx.pluginId,
+            ...(params.linkedItem.identifier ? { identifier: params.linkedItem.identifier } : {}),
+            ...(params.linkedItem.title ? { title: params.linkedItem.title } : {}),
+            ...(params.linkedItem.url ? { url: params.linkedItem.url } : {}),
+            ...(params.linkedItem.sourceId ? { sourceId: params.linkedItem.sourceId } : {}),
+            ...(params.linkedItem.providerLabel
+              ? { providerLabel: params.linkedItem.providerLabel }
+              : {})
+          }
+        ]
+      : undefined
     // Never `run`, an approved setup hash or a startup command: those approve or run repository
     // code the person has not. Absent, setup follows the project's settings and approvals.
     const create = {
@@ -95,6 +113,7 @@ export const PLUGIN_WORKSPACE_CREATE_HANDLERS = {
         ? { displayName: name, displayNameKind: 'user' }
         : { nameWasGenerated: true, displayNameKind: 'generated' }),
       ...(params.baseBranch ? { baseBranch: params.baseBranch } : {}),
+      ...(linkedItems ? { linkedItems } : {}),
       setupDecision: params.setup === 'skip' ? 'skip' : 'inherit',
       activate: open,
       // A plugin moves this window only: paired clients are not steered.

@@ -4,13 +4,20 @@ import { ensureRequiredPluginFailuresWatched } from '../updates/required-plugin-
 import { ensurePluginAutoUpdatesWatched } from '../updates/plugin-auto-updates'
 import type {
   PluginHostListEntry,
-  PluginHostPanel
+  PluginHostPanel,
+  PluginHostTaskSource
 } from '../../../../../shared/plugins/plugin-list-entry'
 import { disambiguatedPluginNames } from '../../../components/plugins/presentation/plugin-name-disambiguation'
 import type { Translate } from '../../../i18n/use-translate'
 
 /** A panel contribution from an enabled plugin, flattened for sidebar use. */
 export type ActivePluginPanel = PluginHostPanel & {
+  pluginKey: string
+  pluginName: string
+}
+
+/** A task source contribution from an enabled plugin, flattened for the Tasks page. */
+export type ActivePluginTaskSource = PluginHostTaskSource & {
   pluginKey: string
   pluginName: string
 }
@@ -269,9 +276,26 @@ export function collectEditablePluginCommands(
     )
 }
 
+/** Task source contributions of enabled plugins, flattened for the Tasks page. */
+export function collectActivePluginTaskSources(
+  plugins: readonly PluginHostListEntry[]
+): ActivePluginTaskSource[] {
+  const names = installedPluginDisplayNames(plugins)
+  return plugins
+    .filter(isLivePlugin)
+    .flatMap((plugin) =>
+      (plugin.taskSources ?? []).map((source) => fromPlugin(plugin, source, names))
+    )
+}
+
 /** Panel contributions of enabled plugins, loading the list on first use. */
 export function usePluginPanels(): ActivePluginPanel[] {
   return usePluginListDerived(collectActivePluginPanels)
+}
+
+/** Task source contributions of enabled plugins, loading the list on first use. */
+export function usePluginTaskSources(): ActivePluginTaskSource[] {
+  return usePluginListDerived(collectActivePluginTaskSources)
 }
 
 /** Commands of enabled plugins, sharing the authoritative plugin-list refresh. */

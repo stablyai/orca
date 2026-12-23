@@ -1,6 +1,9 @@
 import type { TaskPageSourceAvailabilityPreludeModel } from './use-task-page-source-availability'
 import { useMemo } from 'react'
-import type { TaskProvider } from '../../../../shared/work-items/task-providers'
+import {
+  isPluginTaskSourceId,
+  type TaskProvider
+} from '../../../../shared/work-items/task-providers'
 import type {
   TaskSourceAvailabilityNotice,
   TaskSourceHostAvailability
@@ -110,6 +113,9 @@ export function useTaskPageSourceSummary(model: TaskPageSourceAvailabilityPrelud
     sourceOptions
   ])
   const taskSourceAvailabilityNotice = useMemo(() => {
+    if (isPluginTaskSourceId(taskSource)) {
+      return null
+    }
     const providerLabel =
       sourceOptions.find((source) => source.id === taskSource)?.label ?? taskSource
     return getTaskSourceAvailabilityNotice({
