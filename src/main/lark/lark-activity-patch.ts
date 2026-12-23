@@ -20,13 +20,16 @@ export function clearTrailingPatchTimer(turn: LarkTurnActivityState): void {
   }
 }
 
-function liveActivityRenderState(turn: LarkTurnActivityState): { statusText: string; key: string } {
+export function liveActivityRenderState(turn: LarkTurnActivityState): {
+  statusText: string
+  key: string
+} {
   const statusText = turn.currentActivity || LARK_WORKING_STATUS_TEXT
   const planMarkdown = turn.planSteps?.length ? formatPlanStepsMarkdown(turn.planSteps) : ''
   return { statusText, key: `${statusText}\0${planMarkdown}` }
 }
 
-function buildLiveActivityCard(
+export function buildLiveActivityCard(
   turn: LarkTurnActivityState,
   externalId: string,
   statusText: string,
@@ -56,6 +59,10 @@ export async function dispatchLarkActivityPatch<
 >(params: {
   turns: Map<string, ActiveTurnSlot<TMeta, string>[]>
   externalId: string
+  /** The event's turn; without it, the conversation's newest. */
+  slot?: ActiveTurnSlot<TMeta, string>
+  /** Puts a delayed update in line with the conversation's other events. */
+  inOrder?: (work: () => Promise<void>) => Promise<void>
   event: {
     text?: string
     command?: true
@@ -74,7 +81,7 @@ export async function dispatchLarkActivityPatch<
   ) => Promise<LarkLivePatchOutcome>
 }): Promise<void> {
   const { turns, externalId, event, now, patchThrottleMs, getClient, patchCard } = params
-  const slot = turns.get(externalId)?.at(-1)
+  const slot = params.slot ?? turns.get(externalId)?.at(-1)
   if (!slot) {
     return
   }
@@ -95,8 +102,7 @@ export async function dispatchLarkActivityPatch<
       minDelayMs,
       patchThrottleMs - Math.max(0, now() - slot.lastUpdatedAt)
     )
-    const timer = setTimeout(() => {
-      turn.trailingPatchTimer = undefined
+    const flush = async (): Promise<void> => {
       const liveClient = getClient(slot.accountId)
       if (
         !liveClient ||
@@ -112,6 +118,10 @@ export async function dispatchLarkActivityPatch<
         return
       }
       void sendPatch(liveClient, latest)
+    }
+    const timer = setTimeout(() => {
+      turn.trailingPatchTimer = undefined
+      void (params.inOrder ? params.inOrder(flush) : flush())
     }, delayMs)
     timer.unref?.()
     turn.trailingPatchTimer = timer

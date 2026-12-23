@@ -7,15 +7,17 @@ import type { ExternalConversationSeam } from '../external-conversations/externa
 import { ConnectorAckReactions } from '../external-conversations/connector-ack-reactions'
 import { ConnectorPromptCards } from '../external-conversations/connector-prompt-cards'
 import { LocalTurnUi } from '../local-connectors/turn-ui'
+import { recallAnsweredTurnCards } from './lark-answered-cards'
 import { LarkBridge } from './lark-bridge'
+import { LarkConversationTurns } from './lark-conversation-turns'
 import type { LarkReplyDrainer } from './lark-reply-drainer'
-import { settleLarkTurnEnd } from './lark-status-card-updater'
-import { recallAnsweredTurnCards, type LarkTurnContext } from './lark-status-cards'
+import type { LarkTurnContext } from './lark-status-cards'
 import { LarkApiError } from './lark-http-transport'
 import { larkConversationExternalId, larkReplyAccount } from './lark-message-text'
 import type { LarkRestClient } from './lark-rest-client'
 import type { LarkRoutedMessage, LarkRouter } from './lark-router'
 import { LarkStateStore } from './lark-state-store'
+import { settleLarkTurnEnd } from './lark-turn-end'
 
 const APP = 'cli_a1b2c3d4e5f60001'
 
@@ -769,12 +771,18 @@ describe('LarkBridge status card recall', () => {
     } as unknown as LarkReplyDrainer
 
     let settled = false
-    void settleLarkTurnEnd(
+    const stateStore = new LarkStateStore(':memory:')
+    const getBotNameForApp = () => 'Scout'
+    void settleLarkTurnEnd({
       turnUi,
+      turns: new LarkConversationTurns({ turnUi, stateStore, getBotNameForApp }),
       ackReactions,
       drainer,
-      APP,
-      {
+      stateStore,
+      getClient: () => null,
+      getBotNameForApp,
+      appId: APP,
+      event: {
         kind: 'turn-ended',
         conversation: { source: 'lark', externalId },
         worktreeId: 'ws-1',
@@ -785,9 +793,8 @@ describe('LarkBridge status card recall', () => {
         lastAssistantMessage: 'Fallback answer',
         at: 1_700_000_001_000
       },
-      false,
-      1_700_000_001_000
-    ).then(() => {
+      nowMs: 1_700_000_001_000
+    }).then(() => {
       settled = true
     })
 

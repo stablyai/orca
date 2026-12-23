@@ -51,6 +51,7 @@ export class LocalTurnUi<M, R = string> {
     deliveryId: string
     meta: M
     existingStatusRef?: R
+    turnId?: number
   }): Promise<ActiveTurnSlot<M, R>> {
     const now = this.now()
     const slot: ActiveTurnSlot<M, R> = {
@@ -61,6 +62,7 @@ export class LocalTurnUi<M, R = string> {
       deliveryIds: [input.deliveryId],
       startedAt: now,
       statusRef: input.existingStatusRef,
+      turnId: input.turnId,
       lastUpdatedAt: now,
       active: true
     }
@@ -89,6 +91,15 @@ export class LocalTurnUi<M, R = string> {
       this.bindStatusStop(slot, slot.statusRef)
     }
     return slot
+  }
+
+  /** Tries again to post the status of an open slot that has none. */
+  async post(slot: ActiveTurnSlot<M, R>): Promise<void> {
+    slot.statusRef ??= await this.opts.postStatus?.(slot)
+    if (slot.statusRef !== undefined && slot.active) {
+      this.bindStatusStop(slot, slot.statusRef)
+      await this.persist(slot)
+    }
   }
 
   activeSlot(extId: string): ActiveTurnSlot<M, R> | undefined {
