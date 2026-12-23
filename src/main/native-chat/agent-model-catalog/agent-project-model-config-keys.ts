@@ -132,6 +132,19 @@ function jsonSettingsMayPickModel(text: string, keys: readonly string[]): boolea
   return errors.length > 0 || settings === null || setsAny(settings, keys)
 }
 
+// Droid accepts both top-level defaults and a nested sessionDefaultSettings object.
+const DROID_MODEL_SETTINGS = [
+  'model',
+  'reasoningEffort',
+  'sessionDefaultSettings',
+  'customModels',
+  'modelPolicy'
+] as const
+
+export function droidSettingsMayPickModel(text: string): boolean {
+  return jsonSettingsMayPickModel(text, DROID_MODEL_SETTINGS)
+}
+
 // Cursor's model and its per-model effort parameters.
 const CURSOR_MODEL_SETTINGS = ['model', 'selectedModel', 'modelParameters'] as const
 

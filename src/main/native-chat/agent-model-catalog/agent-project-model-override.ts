@@ -6,6 +6,7 @@ import { independentAgentModelCatalog } from '../../../shared/agent-session/opti
 import {
   copilotSettingsMayPickModel,
   cursorCliConfigMayPickModel,
+  droidSettingsMayPickModel,
   ompSettingsMayPickModel,
   openCodeAgentFileMayPickModel,
   openCodeConfigMayPickModel,
@@ -107,6 +108,12 @@ const PROJECT_MODEL_LAYERS: Readonly<Record<string, ProjectModelLayers>> = {
   },
   // Cursor merges .cursor/cli.json from the project root down to the folder it runs in.
   cursor: { files: files(['.cursor/cli.json'], cursorCliConfigMayPickModel) },
+  droid: {
+    files: files(
+      ['.factory/settings.json', '.factory/settings.local.json'],
+      droidSettingsMayPickModel
+    )
+  },
   // Copilot layers repo settings over the user's own.
   copilot: {
     files: files(
