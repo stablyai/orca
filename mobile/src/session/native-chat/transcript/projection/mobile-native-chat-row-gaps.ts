@@ -19,6 +19,8 @@ import { isNativeChatProviderTurnStart } from '../../../../../../src/shared/nati
 import { isAgentSessionReplyBoundary } from '../../../../../../src/shared/agent-session/journal/agent-session-reply-boundary'
 import { isTaskListControlFrameMessage } from '../../../../../../src/shared/native-chat/input/task-lists/native-chat-task-list-frames'
 import { nativeChatNoticeBlock } from '../../../../../../src/shared/native-chat/transcript/notices/native-chat-notice'
+import type { BotItemNoteView } from '../../../../../../src/shared/bots/bot-item-note'
+import { nativeChatBotNoteAskedItems } from '../../../../../../src/shared/native-chat/transcript/bot-chat/native-chat-bot-chat-rows'
 import { rowDrawsNothing } from '../../../../../../src/shared/bots/bot-item-note-runs'
 import type { MobileNativeChatTurnLineSide } from '../turn-state/mobile-native-chat-turn-line-sides'
 import { spacing } from '../../../../theme/mobile-theme'
@@ -161,6 +163,13 @@ function drawsBotLine(notice: Chat.NativeChatTextBlock): boolean {
   )
 }
 
+/** Whether a note still asks the owner something, as of each item's last event. */
+function nativeChatBotNoteWaits(note: BotItemNoteView): boolean {
+  return nativeChatBotNoteAskedItems(note).some(
+    ({ uid }) => note.entries.findLast((entry) => entry.uid === uid)?.status === 'needs_you'
+  )
+}
+
 /** What the row's own content draws first and last, without its turn bar or diff; null: nothing. */
 export function mobileNativeChatContentEdges(
   row: Omit<MobileNativeChatRowShape, 'hidden' | 'bar' | 'diff'>
@@ -189,7 +198,9 @@ export function mobileNativeChatContentEdges(
     return { top: 'line', bottom: 'line' }
   }
   if (message.botItemNote) {
-    return { top: 'card', bottom: 'card' }
+    // Its questions are cards, above a line each for the rest.
+    const asks = nativeChatBotNoteWaits(message.botItemNote)
+    return { top: asks ? 'card' : 'line', bottom: asks ? 'card' : 'line' }
   }
   const card = nativeChatBotMessageCardOf(message)
   if (card) {
