@@ -4042,6 +4042,8 @@
       }
     },
     "windowMenu": {
+      "andMore_one": "and {{count}} more",
+      "andMore_other": "and {{count}} more",
       "openCountInNewWindow_one": "Open {{count}} Workspace in New Window",
       "openCountInNewWindow_other": "Open {{count}} Workspaces in New Window"
     },
