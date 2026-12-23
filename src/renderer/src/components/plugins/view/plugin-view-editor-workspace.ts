@@ -1,4 +1,5 @@
 import { isWorktreeRetiredByRemoval } from '../../../../../shared/worktree/removal/removal-visibility'
+import { normalizeAbsolutePath } from '../../../../../shared/file-links/file-link-path-normalization'
 import { toWorktreeRelativePath } from '../../../../../shared/terminal/links/terminal-links'
 import { worktreeHostFoldsUnicodeSpellings } from '@/runtime/hosts/platform/worktree-host-folds-unicode-spellings'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
@@ -65,8 +66,9 @@ export function findWorkspaceShowingFile(
       if (!relativePath) {
         continue
       }
-      // Why: NFC and NFD spellings of one folder differ in length, so rank by the folded spelling.
-      const depth = (fold.foldUnicode ? worktree.path.normalize('NFC') : worktree.path).length
+      // WSL share aliases and Unicode spellings differ in length, so rank by the same key we matched.
+      const depth =
+        normalizeAbsolutePath(worktree.path, fold)?.comparisonKey.length ?? worktree.path.length
       const active = worktree.id === activeWorktreeId
       // Prefer the deepest folder, then the workspace already on screen.
       if (!best || depth > best.depth || (depth === best.depth && active && !best.active)) {
