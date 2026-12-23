@@ -151,3 +151,40 @@ it('refuses an agent that could only take the message by cancelling its prompt',
   expect(await inputs()).toBe(1)
   expect(await current.drafts()).toEqual([])
 })
+
+it('joins the running turn after the chat settings changed mid-turn', async () => {
+  const { rig: current, call } = await start()
+  await liveTurn(current, 'live-turn')
+  vi.spyOn(current.host.deps.adapter, 'captureMessageSteeringInputs').mockReturnValue({
+    kind: 'codex',
+    compiler: {
+      active: { model: 'running' },
+      activeInput: { model: 'running' },
+      defaults: { model: 'picked-mid-turn' }
+    }
+  })
+
+  await call('agent.steer', REQUEST_A, 'still this turn')
+
+  await eventually(() => expect(current.dispatch).toHaveBeenCalledTimes(2))
+  expect(current.dispatch.mock.calls[1]![0]).toMatchObject({ liveTurnId: 'live-turn' })
+})
+
+it('never keeps a steer for later when the host restarts before handing it over', async () => {
+  const { rig: current, call } = await start()
+  await liveTurn(current, 'live-turn')
+  const session = current.host.collaboratorsForTests().sessions.get(CHAT)!
+  // Holds the handover, so the restart finds the steer admitted and unhanded.
+  vi.spyOn(session.journal.reads, 'messageOptions').mockReturnValue(new Promise(() => {}))
+  await call('agent.steer', REQUEST_A, 'this turn only')
+
+  await current.host.flushAllStreamedEvents()
+  current.crashRestartHostProcess()
+
+  await eventually(async () => {
+    await current.host.history({ sessionId: CHAT, direction: 'tail' })
+    const { submissions } = await readTestHostJournal(current.host, CHAT)
+    expect(submissions.at(-1)).toMatchObject({ dispatchState: 'rejected' })
+  })
+  expect(await current.drafts()).toEqual([])
+})

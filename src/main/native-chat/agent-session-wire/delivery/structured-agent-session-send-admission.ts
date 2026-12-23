@@ -112,7 +112,9 @@ export async function admitStructuredAgentSessionSend(
   queueOnly = false
 ): Promise<TurnOutcome<AgentSessionSendResult> | null> {
   const record = context.deps.store.getRecord?.(ctx.sessionId)
-  let { targetSelection, inheritedFromStaged } = resolveAdmittedTargetSelection(params, record)
+  // A staged switch waits for the next turn: a live-turn send joins the running one.
+  const staged = params.liveTurnId === undefined ? record : undefined
+  let { targetSelection, inheritedFromStaged } = resolveAdmittedTargetSelection(params, staged)
   if (
     targetSelection &&
     !(context.deps.isProviderSwitchReleased?.() ?? isAgentSessionProviderSwitchReleased())
@@ -122,10 +124,6 @@ export async function admitStructuredAgentSessionSend(
       sessionId: ctx.sessionId,
       agent: targetSelection.agent
     })
-    targetSelection = undefined
-  }
-  // A staged switch or changed setting waits for the next turn: the running one is being joined.
-  if (params.liveTurnId !== undefined) {
     targetSelection = undefined
   }
   // Refused now, with a reason the composer words, rather than as a card that can never send.
@@ -232,7 +230,8 @@ export async function admitStructuredAgentSessionSend(
             : {}),
           ...(source ? { source } : {}),
           options: captured.options,
-          ...(targetSelection ? { targetSelection } : {})
+          ...(targetSelection ? { targetSelection } : {}),
+          ...(params.liveTurnId !== undefined ? { liveTurnOnly: true as const } : {})
         },
         fromPerson,
         fromAgent: !fromPerson && params.body.from !== undefined,
@@ -290,6 +289,9 @@ export async function admitStructuredAgentSessionSend(
     }
     return { ok: true as const, value: result.value }
   } catch (error) {
+    if (!ctx.operationReceipt?.isCommitted()) {
+      unbindLiveBatchTurn(ctx.journal, messageId)
+    }
     if (refused) {
       throw refused.error
     }

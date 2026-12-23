@@ -1,3 +1,4 @@
+import type { AgentJournalItemBody } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import type { JournalPromptDispatch } from './journal-writer-changes'
 import type Database from '../../sqlite/sync-database'
 import type {
@@ -42,6 +43,7 @@ export type JournalDomainSubmissionAdmission = {
   origin: 'client' | 'host' | null
   sourceKind: string | null
   options: AgentSessionExecutionOptions | null
+  liveTurnOnly?: true
 }
 
 export type JournalDomainSubmissionHandover = {
@@ -210,4 +212,18 @@ export function readJournalDomainSubmissionBody(
     ? JSON.parse(String(row.payload_json))
     : null
   return item?.body.kind === 'message' ? item.body : null
+}
+
+/** Whether this send's settings can hold it back: a command runs alone, a live-turn send has none. */
+export function journalSendAsksOwnSettings(
+  db: Database.Database,
+  target: JournalDomainSubmissionTarget,
+  clientMessageId: string,
+  body: AgentJournalItemBody | undefined
+): boolean {
+  return (
+    body?.kind === 'message' &&
+    !body.command &&
+    !readJournalDomainSubmissionAttempt(db, target, clientMessageId)?.admission.liveTurnOnly
+  )
 }

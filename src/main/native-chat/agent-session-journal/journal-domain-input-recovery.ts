@@ -203,21 +203,23 @@ function holdUnsent(
         attempt.admission.body ??
         readJournalDomainSubmissionBody(db, target, submission.clientMessageId)
       const adm = attempt.admission
-      let body = returned
-        ? submission.queuedMessageId === undefined &&
-          rawBody?.kind === 'message' &&
-          !rawBody.command
-          ? rawBody
-          : null
-        : unsentSendKeptAsCard(
-            {
-              ...submission,
-              queuedMessageId: adm.familyId ?? undefined,
-              origin: adm.origin ?? undefined,
-              source: adm.sourceKind === null ? undefined : { kind: adm.sourceKind }
-            },
-            rawBody
-          )
+      let body = adm.liveTurnOnly
+        ? null
+        : returned
+          ? submission.queuedMessageId === undefined &&
+            rawBody?.kind === 'message' &&
+            !rawBody.command
+            ? rawBody
+            : null
+          : unsentSendKeptAsCard(
+              {
+                ...submission,
+                queuedMessageId: adm.familyId ?? undefined,
+                origin: adm.origin ?? undefined,
+                source: adm.sourceKind === null ? undefined : { kind: adm.sourceKind }
+              },
+              rawBody
+            )
       const step = journalDomainInputCommit(result.cursor, undefined)
       const existingCard =
         body !== null && journalDomainQueueRow(db, target, submission.clientMessageId)
