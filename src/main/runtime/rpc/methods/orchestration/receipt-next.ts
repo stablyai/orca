@@ -8,6 +8,9 @@ import type { WorkerTerminalListRow } from '../../../orchestration/db/worker-ter
 
 // Only an empty check sees the whole mailbox, so only it says to stop.
 const AWAIT_WAKE = "Orca wakes you when workers report; end your turn when you're done."
+/** A ready start whose brief still sits behind a chat queue pause is not waking anyone yet. */
+const AWAKE_HELD_NEXT =
+  "The chat's last turn failed, so this task waits as a card until someone continues or resumes the chat; Orca wakes you when workers report."
 const FINISH_MAILBOX = 'Finish the rest of your mail.'
 const MORE_MAIL = 'More mail is waiting: run check again.'
 const AWAIT_WORKER_REPORTS =
@@ -49,7 +52,10 @@ function reportWaitRows(db: OrchestrationDb, runId: string): Promise<WorkerTermi
 const ReadyWorkerStart = lazyZodSchema(() =>
   z.looseObject({
     state: z.literal('ready'),
-    workerOutcome: z.never().optional()
+    workerOutcome: z.never().optional(),
+    /** A chat-assignee brief queued behind a chat queue pause, as `worker-follow-up` reports it. */
+    heldBy: z.literal('failed_turn').optional(),
+    dispatchId: z.string()
   })
 )
 
@@ -78,9 +84,12 @@ export function withWorkerStartNext(
   if (!ready.success) {
     return receipt
   }
-  const next = silentHost
-    ? `${AWAIT_WAKE} ${silentHost.name} cannot report a worker that stops without worker_done, so if no report arrives, run \`${silentHost.cli} orchestration worker-show --dispatch ${silentHost.dispatchId}\`.`
-    : AWAIT_WAKE
+  const next =
+    ready.data.heldBy === 'failed_turn'
+      ? `${AWAKE_HELD_NEXT} \`worker-show --dispatch ${ready.data.dispatchId}\` checks the worker's status; continuing or resuming the chat runs the task.`
+      : silentHost
+        ? `${AWAIT_WAKE} ${silentHost.name} cannot report a worker that stops without worker_done, so if no report arrives, run \`${silentHost.cli} orchestration worker-show --dispatch ${silentHost.dispatchId}\`.`
+        : AWAIT_WAKE
   return { ...ready.data, next }
 }
 

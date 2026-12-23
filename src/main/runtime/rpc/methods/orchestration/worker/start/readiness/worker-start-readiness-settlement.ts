@@ -34,6 +34,8 @@ import {
 import { agentChatPermissionModeCopy } from '../../../../../../../../shared/agent-session/options/permissions/structured-agent-session-permission-option'
 import { tuiAgentDisplayName } from '../../../../../../../../shared/agent-launch/catalog/tui-agent-display-names'
 import { firstStartFellBackToAsk } from '../../../../../../../native-chat/agent-session-wire/startup/structured-agent-session-refused-auto-fallback'
+import { getStructuredAgentSessionHost } from '../../../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import { briefHeldByFailedTurn } from '../../../../../../../native-chat/agent-session-journal/queued-messages/brief-held-after-failure'
 
 type StructuredSession = Awaited<ReturnType<typeof createStructuredWorkerSessionForWorktree>> | null
 
@@ -221,6 +223,12 @@ export async function deliverAndSettleWorkerStartReadiness(args: {
     ? currentWorker
     : db.markWorkerDispatchReady(args.dispatchId, effects)
   const reportedOutcome = reportedWorkerOutcome(worker)
+  // A chat-assignee brief queued behind a chat queue pause is not running: say so instead of ready
+  // alone, or the coordinator waits on a turn nothing will start (#79162).
+  const heldByFailedTurn =
+    turnStart.queued === true && !reportedOutcome
+      ? await chatBriefHeldByFailedTurn(db, args.dispatchId)
+      : false
   return {
     runId: run.id,
     taskId: task.id,
@@ -229,6 +237,7 @@ export async function deliverAndSettleWorkerStartReadiness(args: {
     stage: worker.stage,
     ...(reportedOutcome ? { workerOutcome: reportedOutcome } : {}),
     turnStart: queuedOnOwnWorker ? 'queued' : turnStart.verdict,
+    ...(heldByFailedTurn ? { heldBy: 'failed_turn' as const } : {}),
     setup: args.setupReceipt,
     launch: args.launchReceipt,
     mode: args.mode,
@@ -237,6 +246,27 @@ export async function deliverAndSettleWorkerStartReadiness(args: {
     ...(deliveredPrompt ? { prompt: deliveredPrompt } : {}),
     residualResources: [],
     ...(warning ? { warning } : {})
+  }
+}
+
+/** The chat assignee's queued brief sits behind a failed-turn queue pause; anything unreadable reads as not held. */
+async function chatBriefHeldByFailedTurn(
+  db: OrchestrationDb,
+  dispatchId: string
+): Promise<boolean> {
+  try {
+    // The dispatch row names the chat the brief went to; a reopened worker's terminal handle
+    // is a structworker_* address the handle parser cannot read into a chat session.
+    const sessionId = db.getDispatchContextById(dispatchId)?.assignee_orca_session_id ?? null
+    const host = getStructuredAgentSessionHost()
+    if (!sessionId || !host) {
+      return false
+    }
+    const journal = (await host.conversation(sessionId)).journal.queuedMessages
+    return briefHeldByFailedTurn(await journal.pauses(), await journal.list())
+  } catch (error) {
+    console.warn('[orchestration] could not read whether a chat queue holds the brief', error)
+    return false
   }
 }
 
