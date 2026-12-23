@@ -31,8 +31,8 @@ export type MobileBotQuestionState =
       body: string
     }
   | { kind: 'answered'; answers: readonly MobileBotQuestionAnswer[] }
-  /** No longer waiting, without an answer this phone knows of. */
-  | { kind: 'closed' }
+  /** No longer waiting, without an answer this phone knows of; `gone` when the host no longer has the item. */
+  | { kind: 'closed'; gone?: true }
 
 const OPEN_UNREAD: MobileBotQuestionState = { kind: 'open', decisions: null, body: '' }
 
@@ -52,7 +52,7 @@ export function mobileBotQuestionState(
     return OPEN_UNREAD
   }
   if (read === 'gone') {
-    return { kind: 'closed' }
+    return { kind: 'closed', gone: true }
   }
   const { item, events } = read
   if (questionId === undefined) {
