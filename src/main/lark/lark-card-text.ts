@@ -1,9 +1,19 @@
 // Recursive text extraction for Feishu/Lark interactive cards (Card 1.0/2.0 and downgraded 2D read-back).
-import { asLarkRecord, asLarkString } from './lark-http-transport'
+import { asLarkRecord, asLarkString, type LarkRawRecord } from './lark-http-transport'
 
 const MAX_CARD_WALK_DEPTH = 12
 const CARD_FONT = /<font\b[^>]*>|<\/font>/gi
 const CARD_CHILD_ARRAY_KEYS = ['fields', 'elements', 'columns', 'actions'] as const
+
+/** `text` with the address its link hides: `label (href)`, or `text` alone when that already shows it. */
+export function larkTextWithAddress(record: LarkRawRecord | null, text: string): string {
+  const href = record?.tag === 'a' ? asLarkString(record.href) : undefined
+  const label = text.trimEnd()
+  if (!href || label === href) {
+    return text
+  }
+  return label ? `${label} (${href})${text.slice(label.length)}` : href
+}
 
 function extractCardNodeText(node: unknown): string {
   const rec = asLarkRecord(node)
@@ -14,8 +24,8 @@ function extractCardNodeText(node: unknown): string {
     asLarkString(rec.content) ??
     asLarkString(rec.text) ??
     asLarkString(asLarkRecord(rec.text)?.content)
-  if (text) {
-    return text.replace(CARD_FONT, '')
+  if (text || rec.tag === 'a') {
+    return larkTextWithAddress(rec, (text ?? '').replace(CARD_FONT, ''))
   }
   if (rec.tag === 'at') {
     const name = asLarkString(rec.user_name) ?? asLarkString(rec.user_id)

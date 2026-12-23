@@ -258,6 +258,24 @@ describe('formatLarkListedMessage interactive card mentions and Card 2.0 payload
     expect(extractLarkCardText(downgraded)).toBe('[card]')
   })
 
+  it('keeps the address a link hides in a card Lark returns in its normal form, once', () => {
+    const bodyContent = JSON.stringify({
+      title: 'Release',
+      elements: [
+        [
+          { tag: 'text', text: 'Read ' },
+          { tag: 'a', text: 'the guide ', href: 'https://docs.acme.example/guide' },
+          { tag: 'text', text: 'or ' },
+          { tag: 'a', text: 'https://acme.example/faq', href: 'https://acme.example/faq' },
+          { tag: 'a', text: ', then ask' }
+        ]
+      ]
+    })
+    expect(formatLarkListedMessage({ msgType: 'interactive', bodyContent })).toBe(
+      'Release\nRead the guide (https://docs.acme.example/guide) or https://acme.example/faq, then ask'
+    )
+  })
+
   it('recurses through Card 1.0 div, column_set, note, and action button elements', () => {
     const card1 = JSON.stringify({
       header: {
