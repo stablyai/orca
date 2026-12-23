@@ -28,6 +28,7 @@ beforeEach(() => {
 afterEach(() => {
   structuredWorkerIdentities.forget(CHAT_HANDLE)
   db.close()
+  vi.useRealTimers()
 })
 
 function startWorker(handle = HANDLE, paneKey = PANE, processIncarnation = 'pty:1') {
@@ -58,13 +59,13 @@ function startWorker(handle = HANDLE, paneKey = PANE, processIncarnation = 'pty:
   return { taskId: task.id, id: dispatch.id }
 }
 
-function end(cause: TerminalExitCause) {
+function end(cause: TerminalExitCause, handle = HANDLE, paneKey = PANE) {
   observeTerminalWorkerExit(
     db,
     'runtime',
     {
-      handle: HANDLE,
-      paneKey: PANE,
+      handle,
+      paneKey,
       processIncarnation: 'pty:1',
       error: describeTerminalExitCause(cause),
       options: { workerProcessExited: true, terminationReason: cause.kind },
@@ -141,4 +142,54 @@ it('keeps a chat worker a person closed out of the dock', () => {
   expect(db.getDispatchContextById(worker.id)?.termination_reason).toBe('operator_close')
   expect(coordinatorMail()).toEqual([expect.stringContaining('Worker lost without reporting')])
   expect(dock(true)).toEqual([])
+})
+
+it('keeps a worker stopped with worker-stop out of the dock when its terminal then closes', () => {
+  const worker = startWorker()
+  db.beginWorkerStop(worker.id, 'runtime')
+  end({ kind: 'operator_close' })
+
+  expect(db.getWorkerDispatch(worker.id)?.state).toBe('stopped')
+  expect(dock(true)).toEqual([])
+  expect(dock(false)).toEqual([])
+})
+
+it('keeps a worker that reported success out of the dock when a person then closes it', () => {
+  const worker = startWorker()
+  db.settleWorkerReport({
+    taskId: worker.taskId,
+    dispatchId: worker.id,
+    outcome: 'succeeded',
+    result: 'Tests pass'
+  })
+  end({ kind: 'operator_close' })
+
+  expect(db.getWorkerDispatch(worker.id)?.state).toBe('succeeded')
+  expect(dock(true)).toEqual([])
+  expect(dock(false)).toEqual([])
+})
+
+it('never lets workers a person closed push a real failure out of the current dock', () => {
+  vi.useFakeTimers({ now: Date.now(), toFake: ['Date'] })
+  const lost = startWorker()
+  end({ kind: 'signaled', signal: 9 })
+  for (let index = 2; index <= 6; index++) {
+    vi.setSystemTime(Date.now() + 60_000)
+    const handle = `term_worker_${index}`
+    const paneKey = `tab-${index}:1111111${index}-1111-4111-8111-111111111111`
+    startWorker(handle, paneKey)
+    end({ kind: 'operator_close' }, handle, paneKey)
+  }
+
+  expect(dock(true)).toEqual([[lost.id, 'failed', expect.any(String)]])
+  expect(dock(false)).toEqual([[lost.id, 'failed', expect.any(String)]])
+})
+
+it('keeps a failure whose dispatch names no termination reason', () => {
+  const worker = startWorker()
+  db.failDispatch(worker.id, 'it ended', { workerProcessExited: true })
+
+  expect(db.getDispatchContextById(worker.id)?.termination_reason).toBeNull()
+  expect(dock(true)).toEqual([[worker.id, 'failed', expect.any(String)]])
+  expect(dock(false)).toEqual([[worker.id, 'failed', expect.any(String)]])
 })
