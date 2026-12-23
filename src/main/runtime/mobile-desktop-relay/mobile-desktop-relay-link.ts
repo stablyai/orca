@@ -1,4 +1,5 @@
 import type { RelayedClientAudience } from '../../../shared/remote-runtime/relay/relayed-client-audience'
+import { RELAY_REQUEST_NOT_FORWARDED } from '../../../shared/remote-runtime/relay/mobile-desktop-relay-contract'
 import type { RemoteRuntimePassthroughSocket } from '../../../shared/remote-runtime/remote-runtime-passthrough-socket'
 import type { RuntimeCapability } from '../../../shared/remote-runtime/protocol/protocol-version'
 import { RemoteRuntimeClientError } from '../../../shared/remote-runtime/remote-runtime-client-error'
@@ -61,6 +62,7 @@ export class RelayLink {
   readonly opened: Promise<OpenedRelayLink>
   readonly antigravityCapabilities: RelayAntigravityCapabilityCache = {}
   readonly pendingGenerations = new PendingRelayedGenerationRegistry()
+  readonly pendingRedemptions = new Set<string>()
   /** A runtime client's binary channels this link carries (relayed-binary-lanes.ts). */
   readonly channels = new Set<number>()
   /** The host socket once open: client channel frames are sent on it as they arrive. */
@@ -82,6 +84,22 @@ export class RelayLink {
       },
       () => {}
     )
+  }
+
+  endRequests(error: RemoteRuntimeClientError | null): void {
+    const pending = this.pendingRedemptions
+    for (const id of this.replies.takeOpenRequestIds()) {
+      if (!error) {
+        continue
+      }
+      const reply = () => this.phone.reply(failure(id, error.code, error.message, pending.has(id)))
+      // Queue overflow can close the link inside send. Wait for its admission verdict.
+      if (pending.has(id)) {
+        queueMicrotask(reply)
+      } else {
+        reply()
+      }
+    }
   }
 
   /** Whether this link's preparation has returned, fixing the pairing it opens on: a re-pair after
@@ -232,8 +250,9 @@ export function relayError(error: unknown, fallback: string): RemoteRuntimeClien
 }
 
 /** A phone's refusal reply for a relayed request. */
-export function failure(id: string, code: string, message: string): string {
-  return JSON.stringify({ id, ok: false, error: { code, message }, _meta: { runtimeId: null } })
+export function failure(id: string, code: string, message: string, notForwarded = false): string {
+  const error = { code, message, data: notForwarded ? RELAY_REQUEST_NOT_FORWARDED : undefined }
+  return JSON.stringify({ id, ok: false, error, _meta: { runtimeId: null } })
 }
 
 /** One deadline for everything a link does after its server is prepared (grant sync, then the

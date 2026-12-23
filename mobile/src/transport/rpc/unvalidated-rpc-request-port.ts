@@ -9,6 +9,8 @@ export type SendRequestOptions = {
   signal?: AbortSignal
   /** Local assertion, after the connect wait and immediately before frame admission. */
   beforeSend?: () => void
+  /** The local transport refused the frame after beforeSend. */
+  onFrameRefused?: () => void
   timeoutMs?: number
   /** Reply timeout once connected; timeoutMs still bounds the connect wait. */
   responseTimeoutMs?: number

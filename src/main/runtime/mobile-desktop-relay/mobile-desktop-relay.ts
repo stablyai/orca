@@ -94,6 +94,7 @@ export class MobileDesktopRelay {
     if (refusal) {
       return phone.reply(refusal, request.method)
     }
+    const redeem = request.method === 'bots.access.redeem'
     let link: RelayLink
     try {
       link = await this.linkFor(phone, environmentId, request.method, relayedRequestAsk(request))
@@ -102,12 +103,13 @@ export class MobileDesktopRelay {
       }
     } catch (error) {
       const refusal = relayError(error, 'The server connection was reset.')
-      phone.reply(failure(request.id, refusal.code, refusal.message), request.method)
-      return
+      return phone.reply(failure(request.id, refusal.code, refusal.message, redeem), request.method)
     }
     if (!this.binaryLanes.claim(link, request)) {
       return
     }
+    const pending = redeem ? link.pendingRedemptions : undefined
+    pending?.add(request.id)
     link.replies.noteForwarded(request.id, {
       method: request.method,
       browserScreencast:
@@ -157,6 +159,9 @@ export class MobileDesktopRelay {
             timeoutMs: RELAY_CONNECT_TIMEOUT_MS
           })
           if (preflightFrame === null || !this.isCurrent(link) || pendingGeneration?.canceled) {
+            if (pending && this.isCurrent(link)) {
+              pending.delete(request.id)
+            }
             return this.binaryLanes.release(link, request.id)
           }
           outgoing = preflightFrame
@@ -167,6 +172,8 @@ export class MobileDesktopRelay {
         }
         if (!socket.send(outgoing)) {
           this.endLink(link, unavailable('The server connection could not take the request.'))
+        } else {
+          pending?.delete(request.id)
         }
       },
       () => {}
@@ -310,11 +317,6 @@ export class MobileDesktopRelay {
       ({ socket }) => socket.close(),
       () => {}
     )
-    const openRequestIds = link.replies.takeOpenRequestIds()
-    if (error) {
-      for (const id of openRequestIds) {
-        link.phone.reply(failure(id, error.code, error.message))
-      }
-    }
+    link.endRequests(error)
   }
 }
