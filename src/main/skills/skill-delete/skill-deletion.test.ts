@@ -14,7 +14,7 @@ import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SkillDeleteRequest } from '../../../shared/skills/deletion/skill-delete-contract'
-import { deleteSkills } from './skill-deletion'
+import { deleteSkills, previewSkillDeletion } from './skill-deletion'
 
 import {
   nativeSkillInstallFilesystem,
@@ -201,6 +201,62 @@ describe('deleteSkills', () => {
       expect(await readFile(notes, 'utf8')).toBe('kept')
     }
   )
+
+  it('names every skill a pack folder takes along and leaves no link dangling', async () => {
+    const { home, stateDirectory, canonicalDirectory, file } = await fixture()
+    const skillsRoot = join(home, '.claude', 'skills')
+    const pack = join(skillsRoot, 'pack')
+    const packFile = join(pack, 'SKILL.md')
+    const reviewFile = join(pack, 'review', 'SKILL.md')
+    const layOut = async (): Promise<void> => {
+      await mkdir(join(pack, 'review'), { recursive: true })
+      await writeFile(packFile, '---\nname: pack\ndescription: Pack\n---\n')
+      await writeFile(reviewFile, '---\nname: review\ndescription: Review\n---\n')
+      await symlink(join(pack, 'review'), join(skillsRoot, 'review'), 'junction')
+      await symlink(canonicalDirectory, join(pack, 'demo'), 'junction')
+    }
+    const preview = (deleteRequest: SkillDeleteRequest) =>
+      previewSkillDeletion({
+        request: deleteRequest,
+        target: { kind: 'native-host', cwd: undefined },
+        repos: [],
+        filesystem: nativeSkillInstallFilesystem,
+        stateDirectory,
+        homeDir: home
+      })
+
+    await layOut()
+    const packOnly = await request(packFile)
+    expect(
+      (await preview(packOnly)).skills.map((skill) => skill.placements.map(({ path }) => path))
+    ).toEqual([[pack], [join(skillsRoot, 'review'), join(pack, 'review')]])
+    const stuckPack: SkillInstallFilesystem = {
+      ...nativeSkillInstallFilesystem,
+      rename: async (source, target) => {
+        if (source === pack) {
+          throw new Error('EBUSY')
+        }
+        return nativeSkillInstallFilesystem.rename(source, target)
+      }
+    }
+    const stuck = await run(home, stateDirectory, packOnly, stuckPack)
+    expect(stuck.skills.map((skill) => skill.status)).toEqual(['failed', 'failed'])
+    expect((await readdir(skillsRoot)).toSorted()).toEqual(['pack', 'review'])
+    const removed = await run(home, stateDirectory, packOnly)
+    expect(removed.skills.map((skill) => skill.status)).toEqual(['deleted', 'deleted'])
+    expect(await readdir(skillsRoot)).toEqual([])
+    expect(await exists(file)).toBe(true)
+
+    await layOut()
+    const all = await Promise.all([packFile, reviewFile, file].map(request))
+    const result = await run(home, stateDirectory, {
+      operationId: 'op',
+      skills: all.map(({ skills }, index) => ({ ...skills[0], id: `skill-${index}` }))
+    })
+    expect(result.skills.map((skill) => skill.status)).toEqual(['deleted', 'deleted', 'deleted'])
+    expect(await readdir(skillsRoot)).toEqual([])
+    expect(await exists(canonicalDirectory)).toBe(false)
+  })
 
   it('restores every staged placement when a later rename fails', async () => {
     const { home, stateDirectory, canonicalDirectory, file } = await fixture()

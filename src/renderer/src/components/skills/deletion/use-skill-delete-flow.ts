@@ -116,7 +116,10 @@ export function useSkillDeleteFlow(
                 })
               : null,
             skillDeletePlacementSummary(plan),
-            // Permanent, so a single-skill delete names the paths themselves.
+            // Permanent, so name what goes along unselected, or the paths of a single skill.
+            plan.skills.length > skills.length
+              ? actionable.map((skill) => skill.name).join(', ')
+              : null,
             actionable.length === 1
               ? actionable.flatMap((skill) => skill.placements.map((p) => p.path)).join('\n')
               : null,

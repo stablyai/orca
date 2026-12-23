@@ -24,7 +24,9 @@ import {
   type ClassifiedPlacement,
   type SkillDeleteGuardContext
 } from './skill-delete-placement-guards'
+import { enclosingSkillsIn } from './skill-delete-nested-skills'
 import { buildSkillDeleteRootSet } from './skill-delete-roots'
+import { stablePathId } from '../discovery/skill-discovery-classification'
 import type { ResolvedSkillDiscoveryTarget } from '../discovery/skill-discovery-target'
 import type { SkillInstallFilesystem } from '../filesystem/skill-install-filesystem'
 import type { SkillProviderRootOverrides } from '../providers/skill-provider-destinations'
@@ -49,7 +51,7 @@ function dedupePlacements(
 }
 
 function blockedEntry(
-  skill: SkillDeleteTargetSkill,
+  skill: Pick<SkillDeleteTargetSkill, 'id' | 'name'>,
   canonicalPath: string,
   blocked: SkillDeleteBlockReason
 ): SkillDeletePlanEntry {
@@ -129,18 +131,10 @@ export async function buildSkillDeletePlan(
   }
 
   const placementRoots = new Map<string, ClassifiedPlacement[]>()
-  const skills = requested.map((skill): SkillDeletePlanEntry => {
-    const inspection = inspections.get(skill.skillFilePath)
-    if (!inspection) {
-      return blockedEntry(skill, skill.skillFilePath, 'unowned')
-    }
-    const canonicalPath = inspection.realpath
-    if (!canonicalPath || inspection.kind === 'missing') {
-      return blockedEntry(skill, skill.skillFilePath, 'missing')
-    }
-    if (!isSkillDeleteFresh(skill.updatedAt, inspection.mtimeMs)) {
-      return blockedEntry(skill, canonicalPath, 'stale')
-    }
+  const planRemoval = (
+    skill: Pick<SkillDeleteTargetSkill, 'id' | 'name'>,
+    canonicalPath: string
+  ): SkillDeletePlanEntry => {
     const blocked = blockedCanonicalReason(api.dirname(canonicalPath), canonicalContext)
     if (blocked) {
       return blockedEntry(skill, canonicalPath, blocked)
@@ -166,10 +160,46 @@ export async function buildSkillDeletePlan(
       canonicalPath,
       placements: placements.map(({ path, kind, rootLabel }) => ({ path, kind, rootLabel }))
     }
+  }
+  const selected = requested.map((skill): SkillDeletePlanEntry => {
+    const inspection = inspections.get(skill.skillFilePath)
+    if (!inspection) {
+      return blockedEntry(skill, skill.skillFilePath, 'unowned')
+    }
+    const canonicalPath = inspection.realpath
+    if (!canonicalPath || inspection.kind === 'missing') {
+      return blockedEntry(skill, skill.skillFilePath, 'missing')
+    }
+    return isSkillDeleteFresh(skill.updatedAt, inspection.mtimeMs)
+      ? planRemoval(skill, canonicalPath)
+      : blockedEntry(skill, canonicalPath, 'stale')
   })
+  // A folder holding a skill kept as stale stays too, or that skill is deleted after all.
+  const enclosingSkills = enclosingSkillsIn(selected, semantics)
+  const holdingStale = new Set(
+    selected
+      .filter((entry) => entry.blocked === 'stale')
+      .flatMap((entry) => enclosingSkills(api.dirname(entry.canonicalPath)))
+  )
+  const skills = selected.map((entry) =>
+    holdingStale.has(entry) ? blockedEntry(entry, entry.canonicalPath, 'stale') : entry
+  )
+  // Skills nobody selected go with the folder they are stored in, so the plan names them too.
+  const known = new Set(selected.map((entry) => entry.canonicalPath))
+  const nested = [...new Set(candidates.map((candidate) => candidate.skillFileRealpath))]
+    .filter(
+      (file): file is string =>
+        file !== null &&
+        !known.has(file) &&
+        enclosingSkills(api.dirname(file)).some((entry) => !holdingStale.has(entry))
+    )
+    .map((file) =>
+      planRemoval({ id: stablePathId(file), name: api.basename(api.dirname(file)) }, file)
+    )
+    .filter((entry) => !entry.blocked)
 
   return {
-    plan: { operationId: input.request.operationId, skills },
+    plan: { operationId: input.request.operationId, skills: [...skills, ...nested] },
     semantics,
     toFilesystemPath,
     rootPaths,

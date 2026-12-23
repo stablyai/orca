@@ -9,6 +9,7 @@ import type {
   SkillDeleteResultEntry
 } from '../../../shared/skills/deletion/skill-delete-contract'
 import { nativeSkillPathSemantics } from '../../../shared/skills/paths/skill-path-containment'
+import { groupNestedSkills } from './skill-delete-nested-skills'
 import { buildSkillDeletePlan, type ResolvedSkillDeletePlan } from './skill-delete-plan'
 import {
   readSkillDeleteJournalOrSetAsideUnparsable,
@@ -62,17 +63,33 @@ export async function previewSkillDeletion(
 export async function deleteSkills(input: SkillDeleteServiceInput): Promise<SkillDeleteResult> {
   const resolved = await buildSkillDeletePlan(input)
   const skills: SkillDeleteResultEntry[] = []
-  for (const entry of resolved.plan.skills) {
+  for (const { entry, nested } of groupNestedSkills(resolved.plan.skills, resolved.semantics)) {
+    // Nested content moves with its folder; links to it from elsewhere join the same transaction.
+    const links = nested.flatMap((skill) =>
+      skill.placements.filter((placement) => placement.kind !== 'canonical')
+    )
+    const result: SkillDeleteResultEntry = entry.blocked
+      ? {
+          id: entry.id,
+          name: entry.name,
+          status: 'skipped',
+          blocked: entry.blocked,
+          removedPaths: []
+        }
+      : await deleteOneSkill(
+          { ...entry, placements: [...entry.placements, ...links] },
+          resolved,
+          input
+        )
+    const removed = result.status === 'deleted'
     skills.push(
-      entry.blocked
-        ? {
-            id: entry.id,
-            name: entry.name,
-            status: 'skipped',
-            blocked: entry.blocked,
-            removedPaths: []
-          }
-        : await deleteOneSkill(entry, resolved, input)
+      result,
+      ...nested.map(({ id, name, placements }) => ({
+        ...result,
+        id,
+        name,
+        removedPaths: removed ? placements.map((placement) => placement.path) : []
+      }))
     )
   }
   // Clear coalesced, per-root and retained pre-delete answers or the removed skill row reappears.

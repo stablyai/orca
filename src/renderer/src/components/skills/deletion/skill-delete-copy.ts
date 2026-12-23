@@ -1,6 +1,7 @@
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import { compareBaseSensitivityLocaleText } from '../../../../../shared/i18n/locale-text-collators'
+import { isPathInsideOrEqual } from '../../../../../shared/file-access/cross-platform-path'
 import type {
   SkillDeleteBlockReason,
   SkillDeletePlan,
@@ -103,11 +104,15 @@ function parentDirectory(path: string): string {
 
 /** Link-only removal preserves external content; name that source so deletion cannot imply the bytes are gone. */
 export function skillDeleteRetainedSourceLines(plan: SkillDeletePlan): string[] {
+  const removedFolders = plan.skills
+    .filter((skill) => skill.placements.some((placement) => placement.kind === 'canonical'))
+    .map((skill) => parentDirectory(skill.canonicalPath))
   return plan.skills
     .filter(
       (skill) =>
         skill.placements.length > 0 &&
-        !skill.placements.some((placement) => placement.kind === 'canonical')
+        !skill.placements.some((placement) => placement.kind === 'canonical') &&
+        !removedFolders.some((folder) => isPathInsideOrEqual(folder, skill.canonicalPath))
     )
     .map((skill) =>
       translate(
