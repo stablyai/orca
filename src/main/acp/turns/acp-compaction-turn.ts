@@ -36,6 +36,8 @@ export type AcpCompaction = {
   completedId?: string
   cancelledId?: string
   quotedNotice?: true
+  // Even an unkeyed recovery needs confirmation if a later start changes the active ID.
+  recoveredIds?: Set<string>
   /** The agent restated context usage during the compaction. */
   usageReported?: true
 }
@@ -59,9 +61,11 @@ export function readAcpCompactionUpdate(
     if (report.status === 'in_progress') {
       compaction.startedId = report.compactionId
     }
+    // A completion can be the first report. Later patches cannot settle a different command.
+    const activeId = compaction.startedId ?? compaction.completedId
     if (
       report.status === 'completed' &&
-      (compaction.startedId === undefined || compaction.startedId === report.compactionId)
+      (activeId === undefined || activeId === report.compactionId)
     ) {
       compaction.completedId = report.compactionId
     }
@@ -196,7 +200,7 @@ export function acpCompactionEnd(
     endedNormally &&
     !completed &&
     ((input.dialect.compactCommandIsOptional && compaction.reply !== '') ||
-      (compaction.quotedNotice && !tokens))
+      ((compaction.quotedNotice || compaction.recoveredIds) && !tokens))
   const verdict = structuredCompactionOutcome({
     compacted: endedNormally && !unconfirmed,
     interruptRequested: stopReason === 'cancelled' || cancelled,

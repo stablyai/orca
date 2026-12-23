@@ -3,37 +3,49 @@ import { ANTIGRAVITY_ACP_DIALECT } from '../acp-dialects/antigravity-dialect'
 import { AcpTimelineTranslator } from '../timeline/acp-timeline-translator'
 import { AcpAgentError } from '../transport/acp-errors'
 
-it('keeps a provisional refusal unless this compaction confirms recovery or cancellation', () => {
-  function finish(status?: 'cancelled' | 'completed', error?: AcpAgentError) {
+it('settles only the provisional refusals covered by a compaction recovery or cancellation', () => {
+  const current = { sessionUpdate: 'compaction_update', compactionId: 'current' }
+  const start = { ...current, status: 'in_progress' }
+  const completed = { ...current, status: 'completed' }
+  const cancelled = { ...current, status: 'cancelled' }
+  const stale = { ...cancelled, compactionId: 'earlier' }
+  const warning = {
+    sessionUpdate: 'agent_message_chunk',
+    messageId: 'step-5',
+    content: {
+      type: 'text',
+      text: '\n⚠ RESOURCE_EXHAUSTED (code 429): You exceeded your current quota. Please retry in 30s.\n'
+    }
+  }
+  function finish(updates: unknown[], error?: AcpAgentError) {
     const lane = new AcpTimelineTranslator({ sessionId: 's', dialect: ANTIGRAVITY_ACP_DIALECT })
     lane.openPrompt('c', 1, 'compact:1')
-    const report = (update: unknown) =>
+    for (const update of updates) {
       lane.notification('session/update', { sessionId: 's', update }, 2)
-    report({ sessionUpdate: 'compaction_update', compactionId: 'current', status: 'in_progress' })
-    report({
-      sessionUpdate: 'agent_message_chunk',
-      content: {
-        type: 'text',
-        text: '\n⚠ RESOURCE_EXHAUSTED (code 429): You exceeded your current quota. Please retry in 30s.\n'
-      }
-    })
-    if (status) {
-      report({ sessionUpdate: 'compaction_update', compactionId: 'current', status })
     }
-    report({ sessionUpdate: 'compaction_update', compactionId: 'earlier', status: 'cancelled' })
     return error
       ? lane.promptFailed('c', error, 3)
       : lane.promptResult('c', { stopReason: 'end_turn' }, 3)
   }
 
-  expect(finish()).toMatchObject([
+  const refusal = [
     { body: { failure: { kind: 'usageLimitReached', usageLimit: { resetsAt: 30_002 } } } },
     { type: 'turn.end', outcome: 'failure' }
-  ])
-  expect(finish('completed').at(-1)).toMatchObject({ type: 'turn.end', outcome: 'success' })
-  const cancelled = [{ type: 'turn.end', outcome: 'cancellation' }]
-  expect(finish('cancelled')).toMatchObject(cancelled)
-  expect(finish('cancelled', new AcpAgentError(-32603, 'admitted_turn_failed'))).toMatchObject(
-    cancelled
+  ]
+  const success = { type: 'turn.end', outcome: 'success' }
+  expect(finish([start, warning, stale])).toMatchObject(refusal)
+  expect(finish([warning, completed]).at(-1)).toMatchObject(success)
+  expect(finish([warning, completed, { ...start, compactionId: 'new' }])[0]).toMatchObject({
+    body: { failure: { kind: 'compactionUnconfirmed' } }
+  })
+  expect(finish([start, warning, completed, warning]).at(-1)).toMatchObject(success)
+  const next = { ...warning, messageId: 'step-6' }
+  expect(finish([start, warning, completed, next, warning, completed])).toMatchObject(refusal)
+
+  const stopped = [start, warning, cancelled, stale]
+  const cancellation = [{ type: 'turn.end', outcome: 'cancellation' }]
+  expect(finish(stopped)).toMatchObject(cancellation)
+  expect(finish(stopped, new AcpAgentError(-32603, 'admitted_turn_failed'))).toMatchObject(
+    cancellation
   )
 })

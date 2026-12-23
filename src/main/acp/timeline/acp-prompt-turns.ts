@@ -129,16 +129,21 @@ export class AcpPromptTurns {
       return false
     }
     const { extension, update } = input
-    // A retry notice is not a reply and cannot turn an earlier refusal into a quotation.
-    if (update?.sessionUpdate === 'agent_message_chunk' && this.dialect.providerRetry?.(update)) {
+    const mapped = extension?.disposition === 'map' ? extension : undefined
+    const { notices, completedId, recoveredIds } = prompt.compaction
+    // Retries and recovered warnings cannot turn a newer refusal into a quotation.
+    if (
+      update?.sessionUpdate === 'agent_message_chunk' &&
+      (this.dialect.providerRetry?.(update) ||
+        (mapped?.provisionalFailure && update.messageId && recoveredIds?.has(update.messageId)))
+    ) {
       return true
     }
-    const { notices, completedId } = prompt.compaction
     const { handled } = notices.resolve(
       { ...input, turn: prompt.turn },
       (entry) => {
-        notices.observeEmitted(prompt.turn, entry.standard.update, true)
-        this.appendCompactionNoticeText(prompt, entry)
+        const appended = this.appendCompactionNoticeText(prompt, entry)
+        notices.observeEmitted(prompt.turn, entry.standard.update, appended)
         return []
       },
       () => {
@@ -149,7 +154,6 @@ export class AcpPromptTurns {
     if (handled) {
       return true
     }
-    const mapped = extension?.disposition === 'map' ? extension : undefined
     if (
       (update?.sessionUpdate === 'compaction_update' && update.status === 'failed') ||
       (mapped?.end && acpStopReasonFailed(mapped.end.stopReason))
@@ -157,12 +161,8 @@ export class AcpPromptTurns {
       this.settleCompactionNotices(prompt, true)
     }
     const consumed = absorbAcpCompactionFrame(prompt, mapped, update, this.dialect)
-    // Only the first matching completion confirms recovery. Later patches can repeat the status.
-    if (
-      prompt.compaction.completedId !== completedId &&
-      prompt.compaction.completedId === prompt.compaction.startedId
-    ) {
-      notices.take(prompt.turn)
+    if (prompt.compaction.completedId !== completedId) {
+      prompt.compaction.recoveredIds = notices.recover(prompt.turn, recoveredIds)
     }
     const leadingWhitespace =
       update?.sessionUpdate === 'agent_message_chunk' &&
@@ -174,16 +174,20 @@ export class AcpPromptTurns {
     return consumed
   }
 
-  private appendCompactionNoticeText(prompt: AcpPromptTurn, entry: PendingAcpFailureNotice): void {
+  private appendCompactionNoticeText(
+    prompt: AcpPromptTurn,
+    entry: PendingAcpFailureNotice
+  ): boolean {
     const { compaction } = prompt
     if (!compaction) {
-      return
+      return false
     }
     compaction.quotedNotice = true
     // Skip a leading OMP diagnostic, but keep a continuation of the command reply.
-    if (!entry.extension.commitOnlyOnFailure || compaction.reply) {
-      absorbAcpCompactionFrame(prompt, undefined, entry.standard.update, this.dialect)
+    if (entry.extension.commitOnlyOnFailure && !compaction.reply) {
+      return false
     }
+    return absorbAcpCompactionFrame(prompt, undefined, entry.standard.update, this.dialect)
   }
 
   private settleCompactionNotices(prompt: AcpPromptTurn, failed: boolean): void {

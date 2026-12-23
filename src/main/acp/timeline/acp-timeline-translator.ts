@@ -100,6 +100,7 @@ export class AcpTimelineTranslator {
   dispose(): void {
     this.failures.provisional.dispose()
     this.prompts.current?.compaction?.notices.dispose()
+    this.prompts.current?.compaction?.recoveredIds?.clear()
     this.ownership.dispose()
     this.children.dispose()
     this.backgroundTasks.clear()

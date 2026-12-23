@@ -95,6 +95,18 @@ export class AcpProvisionalFailureNotices {
     return true
   }
 
+  recover(turn: string, earlier?: Set<string>): Set<string> | undefined {
+    const messages = this.pending.get(turn)?.messageIds
+    this.pending.delete(turn)
+    if (!earlier || !messages) {
+      return earlier ?? messages
+    }
+    for (const id of messages) {
+      earlier.add(id)
+    }
+    return earlier
+  }
+
   take(turn: string): PendingAcpFailureNotice[] {
     const entries = this.pending.get(turn)?.entries
     if (!entries) {
