@@ -41,7 +41,7 @@ async function updateOverRpc(changes: Record<string, unknown>): Promise<Repo> {
   })
   // What the renderer puts on the wire, as the host's JSON transport and RPC schema read it.
   const wire = JSON.parse(JSON.stringify({ updates: repoUpdateForRuntimeRpc(changes) }))
-  // The repo.update handler hands the parsed updates over with the same cast.
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the repo.update handler passes the parsed updates with the same cast.
   const updates = RepoUpdate.parse(wire).updates as Parameters<typeof controller.update>[1]
   return controller.update(repo.id, updates)
 }
