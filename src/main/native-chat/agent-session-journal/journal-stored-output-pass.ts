@@ -64,10 +64,10 @@ export class JournalStoredOutputPass {
         break
       }
       const prepStart = performance.now()
-      const prepared = await host.readers.database({
-        kind: 'stored-output-prepare-oversized',
-        rowid: oversizedRowId
-      })
+      const prepared = await host.readers.database(
+        { kind: 'stored-output-prepare-oversized', rowid: oversizedRowId },
+        { signal: host.stopped.signal }
+      )
       await host.rest(prepStart)
       if (prepared.kind !== 'stored-output-prepared') {
         throw new Error('journal reader returned no prepared stored output')

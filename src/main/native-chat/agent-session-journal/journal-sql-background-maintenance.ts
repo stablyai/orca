@@ -195,7 +195,10 @@ export class JournalSqlBackgroundMaintenance {
     try {
       for (let after: string | null = null; !this.stopped.signal.aborted;) {
         await setImmediate()
-        const page = await this.readers.database({ kind: 'forgotten-chats', after })
+        const page = await this.readers.database(
+          { kind: 'forgotten-chats', after },
+          { signal: this.stopped.signal }
+        )
         if (page.kind !== 'forgotten-chats') {
           throw new Error('journal reader returned no forgotten chats')
         }
@@ -226,11 +229,10 @@ export class JournalSqlBackgroundMaintenance {
         return
       }
       const started = performance.now()
-      const page = await this.readers.database({
-        kind: 'retired-heads',
-        after: this.retiredAfter,
-        through: this.retiredThrough
-      })
+      const page = await this.readers.database(
+        { kind: 'retired-heads', after: this.retiredAfter, through: this.retiredThrough },
+        { signal: this.stopped.signal }
+      )
       await this.rest(started)
       if (page.kind !== 'retired-heads') {
         throw new Error('journal reader returned no retired heads')
