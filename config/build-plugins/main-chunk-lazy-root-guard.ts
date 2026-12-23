@@ -3,7 +3,8 @@ import {
   AGENT_SESSION_STARTUP_RPC_ROOT_SUFFIXES,
   ORCHESTRATION_DB_ROOT_SUFFIXES,
   PACKED_BACKEND_AGENT_SESSION_CHUNK,
-  PACKED_BACKEND_ORCHESTRATION_DB_CHUNK
+  PACKED_BACKEND_ORCHESTRATION_DB_CHUNK,
+  RENDERER_RECOVERY_WATCHDOG_SUFFIX
 } from './main-chunk-classification-rules'
 import {
   normalizeModulePath,
@@ -14,8 +15,19 @@ import { collectChunkClosure } from './main-chunk-isolation-guard'
 
 type OutputChunk = Rollup.OutputChunk
 
-// A single RPC can otherwise load megabytes of unrelated lazy chunks.
 const ISOLATED_LAZY_CHUNKS = [
+  {
+    name: `${PACKED_LAZY_CHUNK_PREFIX}renderer-recovery`,
+    roots: [RENDERER_RECOVERY_WATCHDOG_SUFFIX],
+    rootsName: 'RENDERER_RECOVERY_WATCHDOG_SUFFIX',
+    allowed: new Set([
+      `${PACKED_LAZY_CHUNK_PREFIX}backend-ready`,
+      'packed-backend-startup',
+      'electron'
+    ]),
+    rootsOnly: true,
+    why: 'A missing helper in an unrelated chunk must not block renderer recovery.'
+  },
   {
     name: PACKED_BACKEND_AGENT_SESSION_CHUNK,
     roots: AGENT_SESSION_STARTUP_RPC_ROOT_SUFFIXES,
@@ -64,6 +76,17 @@ export function assertIsolatedLazyChunks(
         `[main-chunk-budget-guard] "${chunk.fileName}" is missing root(s) ` +
           `${missingRoots.join(', ')}; update ${isolated.rootsName} if they moved.`
       )
+    }
+    if ('rootsOnly' in isolated) {
+      const unexpected = chunk.imports.filter(
+        (id) => !isolated.allowed.has(byFileName.get(id)?.name ?? id)
+      )
+      if (normalizedIds.length !== isolated.roots.length || unexpected.length) {
+        throw new Error(
+          `[main-chunk-budget-guard] "${chunk.fileName}" must contain only its roots and allowed imports. ` +
+            `Modules: ${normalizedIds.join(', ')}. Unexpected imports: ${unexpected.join(', ')}. ${isolated.why}`
+        )
+      }
     }
     const leaked = collectChunkClosure(chunk, byFileName, false).filter(
       (dep) =>
