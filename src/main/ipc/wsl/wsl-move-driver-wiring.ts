@@ -191,17 +191,18 @@ export function createWslMoveDriverDeps(
         }
         // Main's pause barrier: keeps browser tabs and waits for the window's session to persist.
         const outcomes = await pauseWorkspacesForProjectMove(window, runtime, workspaceIds)
-        const failedWorktreeIds = await wslMoveSleepFailures(outcomes, {
+        const slept = await wslMoveSleepFailures(outcomes, {
           store,
+          refreshTerminals: () => runtime.refreshWslMoveLiveTerminals(),
           hasLiveTerminal: (worktreeId) => runtime.listWslMoveLiveTerminals([worktreeId]).length > 0
         })
-        if (failedWorktreeIds.length > 0) {
+        if (slept.failedWorktreeIds.length > 0) {
           console.warn(
             '[wsl-move] Sleep left workspaces awake:',
-            outcomes.filter((outcome) => failedWorktreeIds.includes(outcome.worktreeId))
+            outcomes.filter((outcome) => slept.failedWorktreeIds.includes(outcome.worktreeId))
           )
         }
-        return { failedWorktreeIds }
+        return slept
       },
       livePtyIds: (workspaceIds) =>
         runtime.listWslMoveLiveTerminals(workspaceIds).map((terminal) => terminal.ptyId),
