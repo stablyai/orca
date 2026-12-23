@@ -10,25 +10,27 @@ import {
   observeFolderForGoogleKeyFiles,
   type GoogleSetupKeyFileResult
 } from './google-key-download-watch'
+import {
+  ENGINE_UNWATCHABLE_REASON,
+  isOnClientStep,
+  keyFileIdentity,
+  pickEngineKeyTarget,
+  runStillAwaitsKey,
+  sameEngineKeyTarget
+} from './google-setup-engine-key-target'
 import type { GoogleSetupKeyDownloadDeps } from './google-setup-key-download'
-
-const ENGINE_UNWATCHABLE_REASON =
-  "Orca can't watch this server's Downloads folder for the downloaded key. Use Import a key file instead."
-
-const isOnClientStep = (run: GoogleSetupRun): boolean =>
-  run.steps.client?.status === 'active' || run.steps.client?.status === 'needs-user'
-
-const fileIdentity = async (filePath: string): Promise<string | null> => {
-  const info = await stat(filePath).catch(() => null)
-  return info?.isFile() ? googleKeyFileStamp(info) : null
-}
 
 export function watchGoogleSetupEngineDownloads(
   deps: Omit<GoogleSetupKeyDownloadDeps, 'saved'>,
-  host: { downloadsDir: () => string; workspaceOfPage: (browserPageId: string) => string | null },
+  host: {
+    downloadsDir: () => string
+    workspaceOfPage: (browserPageId: string) => string | null
+    onTabsChanged?: (listener: () => void) => () => void
+  },
   runsEvents: {
     onChange: (listener: (run: GoogleSetupRun) => void) => () => void
     onForget: (listener: (botId: string) => void) => () => void
+    isLoaded?: () => boolean
     syncOnInstall?: boolean
   }
 ): () => void {
@@ -64,9 +66,8 @@ export function watchGoogleSetupEngineDownloads(
   const isTargetLive = (t: GoogleSetupRun): boolean => {
     const live = currentLiveRuns()
     return (
-      live.some(
-        (r) => r.id === t.id && r.browserPageId === t.browserPageId && r.projectId === t.projectId
-      ) && live.filter((r) => r.projectId === t.projectId).length === 1
+      live.some((r) => sameEngineKeyTarget(r, t)) &&
+      live.filter((r) => r.projectId === t.projectId).length === 1
     )
   }
   const reportRefusal = (run: GoogleSetupRun, reason: string): Promise<void> =>
@@ -101,35 +102,11 @@ export function watchGoogleSetupEngineDownloads(
       handledFiles.delete(handledFiles.values().next().value!)
     }
   }
-  const pickTarget = async (
+  const pickTarget = (
     liveRuns: readonly GoogleSetupRun[],
     projectId: string | undefined
-  ): Promise<GoogleSetupRun | null> => {
-    if (!projectId) {
-      await reportSoleClient(liveRuns, "the downloaded key doesn't name a Google Cloud project.")
-      return null
-    }
-    const exact = liveRuns.filter((run) => run.projectId === projectId)
-    if (exact.length === 1) {
-      return exact[0]
-    }
-    if (exact.length > 1) {
-      const msg = `more than one setup is waiting on project ${projectId}.`
-      await Promise.all(exact.filter(isOnClientStep).map((r) => reportRefusal(r, msg)))
-      return null
-    }
-    const clientRuns = liveRuns.filter(isOnClientStep)
-    if (clientRuns.length === 1) {
-      const [only] = clientRuns
-      await reportRefusal(
-        only,
-        only.projectId
-          ? `the key is for project ${projectId}, not ${only.projectId}.`
-          : "this setup hasn't recorded a Google Cloud project ID yet."
-      )
-    }
-    return null
-  }
+  ): Promise<GoogleSetupRun | null> =>
+    pickEngineKeyTarget(liveRuns, projectId, reportRefusal, reportSoleClient)
   const processFile = async (
     stop: AbortController,
     dir: string,
@@ -153,7 +130,7 @@ export function watchGoogleSetupEngineDownloads(
       await reportSoleClient(liveRuns, result.message)
       return false
     }
-    const beforeId = await fileIdentity(result.filePath)
+    const beforeId = await keyFileIdentity(result.filePath)
     // Reject stale deliveries if the path changed after readFile; re-read fresh runs after await.
     if (!beforeId || beforeId !== result.fileStamp) {
       return false
@@ -184,21 +161,20 @@ export function watchGoogleSetupEngineDownloads(
     try {
       if (await deps.importKey(result.text, live, target)) {
         rememberHandled(beforeId)
-        if ((await fileIdentity(result.filePath)) === beforeId) {
+        if ((await keyFileIdentity(result.filePath)) === beforeId) {
           await rm(result.filePath, { force: true }).catch((e: unknown) =>
             console.error('[google-setup] could not delete the imported key download', e)
           )
         }
-        if (live()) {
+        if (!disposed && runStillAwaitsKey(deps.runs(), target)) {
           await deps
             .keyArrived(target)
             .catch((e: unknown) =>
               console.warn('[google-setup] could not report the key download', e)
             )
         }
-        const cur = armed.get(target.botId)
-        if (cur?.id === target.id && cur.projectId === target.projectId) {
-          armed.delete(target.botId)
+        if (sameEngineKeyTarget(armed.get(target.botId), target)) {
+          dropBot(target.botId)
         }
       }
     } catch (error) {
@@ -291,8 +267,24 @@ export function watchGoogleSetupEngineDownloads(
       !prev || prev.id !== run.id || prev.projectId !== run.projectId ? run : undefined
     )
   }
+  const syncTabs = (): void => {
+    if (disposed || runsEvents.isLoaded?.() === false) {
+      return
+    }
+    const seen = new Set<string>()
+    for (const run of deps.runs()) {
+      seen.add(run.botId)
+      syncRun(run)
+    }
+    for (const botId of armed.keys()) {
+      if (!seen.has(botId)) {
+        dropBot(botId)
+      }
+    }
+  }
   const unsubChange = runsEvents.onChange(syncRun)
   const unsubForget = runsEvents.onForget(dropBot)
+  const unsubTabsChanged = host.onTabsChanged?.(syncTabs)
   if (runsEvents.syncOnInstall !== false) {
     deps.runs().forEach(syncRun)
   }
@@ -300,6 +292,7 @@ export function watchGoogleSetupEngineDownloads(
     disposed = true
     unsubChange()
     unsubForget()
+    unsubTabsChanged?.()
     armed.clear()
     unwatchableReported.clear()
     stopWatch()
