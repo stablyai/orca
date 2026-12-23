@@ -2,12 +2,16 @@ import { readHostDeviceKey } from '../host-credentials/host-device-key-store'
 import { readHostDeviceToken } from '../host-credentials/host-device-token-store'
 import { getHostCredentialWriteRevision } from '../host-credentials/host-credential-write-revision'
 import { scheduleOrphanedMobileRelayCleanup } from '../transport/relay/mobile-relay-orphan-cleanup'
+import { multiGetAsyncStorage } from '../storage/async-storage-batch'
+import { seedHostInstallations } from '../host-descriptors/direct-pairing-installations'
 import { joinHostCatalogCredentials } from './host-catalog-credential-join'
 import type { HostListSnapshot } from './host-list-load-sharing'
-import { loadStoredHostProfiles } from './host-metadata-store'
+import { parseStoredHostProfiles, STORED_HOST_PROFILES_STORAGE_KEY } from './host-metadata-store'
 import {
-  loadMobileRelayHostOverlays,
-  partitionMobileRelayHostRoutingState
+  MOBILE_RELAY_HOST_OVERLAY_STORAGE_KEY,
+  parseMobileRelayHostOverlays,
+  partitionMobileRelayHostRoutingState,
+  waitForMobileRelayOverlayMutations
 } from './mobile-relay-host-overlay-store'
 
 const orphanedRelayCleanupsInFlight = new Set<string>()
@@ -50,11 +54,15 @@ export async function loadHostListSnapshotData(args: {
   deleteUnpairedHostCredentials: (hostId: string, writeRevision: number) => Promise<void>
   removeOrphanOverlayIfUnpaired: (hostId: string) => Promise<void>
 }): Promise<HostListSnapshot> {
-  // Overlap independent AsyncStorage reads for host metadata and relay routing overlays.
-  const [storedHosts, overlays] = await Promise.all([
-    loadStoredHostProfiles(),
-    loadMobileRelayHostOverlays()
+  // Batch AsyncStorage reads for host metadata and relay routing overlays into a single multiGet query.
+  await waitForMobileRelayOverlayMutations()
+  const readRevision = args.getRevision()
+  const [rawHosts = null, rawOverlays = null] = await multiGetAsyncStorage([
+    STORED_HOST_PROFILES_STORAGE_KEY,
+    MOBILE_RELAY_HOST_OVERLAY_STORAGE_KEY
   ])
+  const storedHosts = parseStoredHostProfiles(rawHosts)
+  const overlays = parseMobileRelayHostOverlays(rawOverlays) ?? []
   if (!storedHosts) {
     return { catalog: [], profiles: [] }
   }
@@ -91,6 +99,9 @@ export async function loadHostListSnapshotData(args: {
   })
   if (profileKeyWarmups.length > 0) {
     await Promise.all(profileKeyWarmups)
+  }
+  if (readRevision === args.getRevision()) {
+    seedHostInstallations(joined.profiles)
   }
   return joined
 }

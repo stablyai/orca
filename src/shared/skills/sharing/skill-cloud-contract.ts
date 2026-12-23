@@ -70,11 +70,7 @@ export type SkillCloudPublishRequest = SkillCloudOptions & {
   idempotencyKey?: string
   releaseNotes: string
   pinnedVersionId?: string
-  onProgress?: (progress: {
-    phase: 'uploading' | 'finalizing'
-    bytesSent: number
-    totalBytes: number
-  }) => void
+  onProgress?: (progress: { phase: 'uploading' | 'finalizing' }) => void
   signal?: AbortSignal
 }
 

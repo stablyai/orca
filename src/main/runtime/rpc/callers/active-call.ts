@@ -2,11 +2,19 @@ import { AsyncLocalStorage } from 'node:async_hooks'
 import { isOrcaSessionId } from '../../../../shared/agent-session/identity/orca-session-address'
 import type { RpcCallerIdentity } from './rpc-caller-identity'
 
+export type ActiveRpcDesktopBridgeRequester = {
+  peerKey?: string
+  agentSessionId?: string
+  terminalHandle?: string
+}
+
 type ActiveRpcCall = {
+  mobileFiles: boolean
   caller: RpcCallerIdentity | undefined
   agentSessionId: string | undefined
   /** The desktop installation a paired device's socket declared, when it declared one. */
   clientInstanceId?: string
+  desktopBridgeRequester?: ActiveRpcDesktopBridgeRequester
 }
 
 // Lets code far below a handler tell an agent's CLI call from a person's relayed input.
@@ -16,7 +24,9 @@ export function runWithActiveRpcCaller<T>(
   caller: RpcCallerIdentity | undefined,
   run: () => T,
   claimedAgentSessionId?: string,
-  clientInstanceId?: string
+  clientInstanceId?: string,
+  mobileFiles = false,
+  desktopBridgeRequester?: ActiveRpcDesktopBridgeRequester
 ): T {
   // Only this host's CLI can name a chat here; as in the handoff card, other callers act for a person.
   const agentSessionId =
@@ -24,7 +34,13 @@ export function runWithActiveRpcCaller<T>(
       ? claimedAgentSessionId
       : undefined
   return activeCall.run(
-    { caller, agentSessionId, ...(clientInstanceId ? { clientInstanceId } : {}) },
+    {
+      caller,
+      agentSessionId,
+      mobileFiles,
+      ...(clientInstanceId ? { clientInstanceId } : {}),
+      ...(desktopBridgeRequester ? { desktopBridgeRequester } : {})
+    },
     run
   )
 }
@@ -34,6 +50,10 @@ export function getActiveRpcCaller(): RpcCallerIdentity | undefined {
   return activeCall.getStore()?.caller
 }
 
+export function isMobileFileCall(): boolean {
+  return activeCall.getStore()?.mobileFiles === true
+}
+
 export function getActiveRpcClientInstanceId(): string | undefined {
   return activeCall.getStore()?.clientInstanceId
 }
@@ -41,6 +61,11 @@ export function getActiveRpcClientInstanceId(): string | undefined {
 /** The chat whose agent sent this call, as its CLI claims it: display attribution, never authority. */
 export function getActiveRpcAgentSessionId(): string | undefined {
   return activeCall.getStore()?.agentSessionId
+}
+
+/** Paired desktop or local CLI session/terminal driving the current RPC handler, for SSH bridge routing. */
+export function getActiveRpcDesktopBridgeRequester(): ActiveRpcDesktopBridgeRequester | undefined {
+  return activeCall.getStore()?.desktopBridgeRequester
 }
 
 /** Re-enters this call later, for work a queue runs from inside another caller's call. */

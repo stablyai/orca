@@ -8,7 +8,7 @@ export const getBrowserProfileScopeSearchEntry = createLocalizedCatalog(
     title: translate('settings.browser.profileScope.title', 'Profile for new tabs'),
     description: translate(
       'settings.browser.profileScope.description',
-      'Share one Default profile everywhere, or give each repo or workspace its own cookies and storage, so local dev servers stop sharing logins.'
+      'Share the Default profile or isolate logins and storage by repository or workspace.'
     ),
     keywords: [
       ...translateSearchKeyword('auto.components.settings.browser.search.2d2d995c58', 'browser'),

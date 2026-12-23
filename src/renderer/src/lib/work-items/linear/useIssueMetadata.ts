@@ -13,17 +13,12 @@ import type {
 } from '../../../../../shared/linear/workspace-types'
 import { unionLinearMetadataById } from '../../../components/task-page/linear/filters/linear-issue-attribute-filter-team-ids'
 import {
-  clearMetadataRequestStore,
-  createMetadataRequestStore,
   getFreshMetadata,
   loadMetadata,
   type MetadataRequestStore
 } from '../metadata/metadata-request-cache'
 import { useMetadataListRequest, type MetadataListState } from '../metadata/useMetadataListRequest'
-
-const linearStateStore = createMetadataRequestStore<LinearWorkflowState[]>()
-const linearLabelStore = createMetadataRequestStore<LinearLabel[]>()
-const linearMemberStore = createMetadataRequestStore<LinearMember[]>()
+import { linearLabelStore, linearMemberStore, linearStateStore } from './linear-metadata-stores'
 
 // Why: an omitted source has always meant this computer.
 const THIS_COMPUTER: RuntimeLinearSettings = { kind: 'local' }
@@ -38,12 +33,6 @@ function linearMetadataCacheKey(
   return target.kind === 'environment'
     ? `runtime:${target.environmentId}:${workspaceKey}:${teamId}`
     : `${workspaceKey}:${teamId}`
-}
-
-export function clearLinearMetadataCache(): void {
-  clearMetadataRequestStore(linearStateStore)
-  clearMetadataRequestStore(linearLabelStore)
-  clearMetadataRequestStore(linearMemberStore)
 }
 
 export function useTeamStates(

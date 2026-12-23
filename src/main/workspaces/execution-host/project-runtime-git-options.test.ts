@@ -1,7 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Repo } from '../../../shared/repository/repo-types'
 import type { Project } from '../../../shared/project/project-types'
-import { getLocalProjectWorktreeGitOptions } from './project-runtime-git-options'
+import {
+  getLocalProjectWorktreeGitOptions,
+  getWorktreeCreationMirrorDistro,
+  getWorktreeMirrorDistro
+} from './project-runtime-git-options'
+import {
+  noteWslBridgeOffline,
+  resetWslBridgeOfflineForTests
+} from '../../wsl/host-lifecycle/wsl-bridge-offline'
 import { blockedWslDistroForPath } from '../../wsl/filesystem/wsl-path-blocked-distro'
 import type * as DistroGate from '../../wsl/discovery/wsl-background-distro-gate'
 
@@ -71,6 +79,18 @@ describe('getLocalProjectWorktreeGitOptions with a WSL default runtime', () => {
     expect(getLocalProjectWorktreeGitOptions(storeWith(repo), repo)).toEqual({
       wslDistro: 'Ubuntu'
     })
+  })
+
+  it('places new worktrees on Windows while the bridge is offline, keeping existing roots in WSL', () => {
+    const repo = repoAt('C:\\code\\proj')
+    noteWslBridgeOffline(true)
+    try {
+      expect(getWorktreeCreationMirrorDistro(storeWith(repo), repo)).toBeUndefined()
+      expect(getWorktreeMirrorDistro(storeWith(repo), repo)).toBe('Ubuntu')
+    } finally {
+      resetWslBridgeOfflineForTests()
+    }
+    expect(getWorktreeCreationMirrorDistro(storeWith(repo), repo)).toBe('Ubuntu')
   })
 
   it('runs a Windows-drive checkout in the default distro', () => {

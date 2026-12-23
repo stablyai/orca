@@ -108,7 +108,8 @@ export class ProviderRelaySpool extends ProviderRelaySpoolState {
       return
     }
     this.acked = seq
-    this.memory.releaseThrough(seq)
+    // A paused replay can still hold an index into the released prefix until compaction.
+    this.memory.releaseThrough(seq, this.mode === 'attached' && !this.flowControlled)
     if (this.drained) {
       this.options.onDrained?.()
     }
