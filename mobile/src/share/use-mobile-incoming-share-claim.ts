@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useLayoutEffect, useRef } from 'react'
 import { formatNativeChatFileReference } from '../../../src/shared/native-chat/input/composer/agent-image-paste'
 import { translate } from '../i18n/mobile-i18n'
 import { useMediaPicker } from '../platform/media-picking/media-picker'
@@ -66,7 +66,9 @@ function applyIncomingShare(share: SharedMobileContent, target: IncomingShareCla
 export function useMobileIncomingShareClaim(target: IncomingShareClaimTarget): void {
   const { takeShare } = useMediaPicker()
   const targetRef = useRef(target)
-  targetRef.current = target
+  useLayoutEffect(() => {
+    targetRef.current = target
+  }, [target])
   const ready = target.composerVisible && target.canAttach
   useEffect(() => {
     if (!ready) {
