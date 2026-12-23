@@ -877,8 +877,9 @@
       "moveToWindow": "Mover para Janela",
       "showWindow": "Mostrar Janela",
       "mainWindow": "Janela Principal",
-      "moveBackToMainWindow": "Mover de Volta para a Janela Principal",
-      "moveCountBackToMainWindow": "Mover {{count}} de Volta para a Janela Principal",
+      "moveBackToMainWindow": "Mover para a Janela Principal",
+      "moveAllBackToMainWindow": "Mover todos os {{count}} para a Janela Principal",
+      "moveCountBackToMainWindow": "Mover {{count}} para a Janela Principal",
       "showHostWindow": "{{host}} (Mostrar Janela)",
       "moveHostBackToMain": "{{host}} (Mover para Principal)",
       "floatingTerminal": "Terminal Flutuante",
@@ -912,6 +913,16 @@
     },
     "threadsSplit": {
       "resize": "Ajustar a altura da seção de threads"
+    },
+    "hoverCard": {
+      "pullRequest": "Pull request {{reference}}",
+      "mergeRequest": "Merge request {{reference}}",
+      "issue": "Issue {{reference}}",
+      "startedByAutomation": "Iniciado por uma automação",
+      "startedBy": "Iniciado por {{name}}",
+      "madeWithCli": "Criado com a CLI do Orca",
+      "stopPort": "Parar",
+      "stopNamedPort": "Parar {{name}}"
     }
   },
   "tray": {
@@ -1260,7 +1271,7 @@
     "mainWindow": "Janela Principal",
     "moveWorkspaceToNewWindow": "Mover Espaço de Trabalho para Nova Janela",
     "moveTabToNewWindow": "Mover Aba para Nova Janela",
-    "moveBackToMainWindow": "Mover de Volta para a Janela Principal",
+    "moveBackToMainWindow": "Mover para a Janela Principal",
     "windowTitleFormat": "{{title}} — Orca"
   },
   "sessionHistory": {
@@ -2223,7 +2234,7 @@
         "textSize": "Tamanho do texto",
         "textSizeDescription": "Aplica-se a mensagens, atividade e entrada. Ajuste no chat com {{increase}} ou {{decrease}}.",
         "codeTextSize": "Tamanho do texto de código",
-        "codeTextSizeDescription": "Blocos de código, código em linha, comandos e saída de ferramentas.",
+        "codeTextSizeDescription": "Blocos de código, comandos e saída de ferramentas.",
         "lineHeight": "Altura de linha",
         "lineHeightDescription": "Espaçamento entre linhas para parágrafos e listas de mensagens.",
         "lineHeightKeywordLineHeight": "altura de linha",
@@ -11186,8 +11197,6 @@
           "projectOnThisHost": "Projeto neste host",
           "repositorySourceControlAi": "Este projeto herda os padrões de IA do Controle de Versão deste dispositivo até você personalizá-los.",
           "agentLaunchDefaults": "O host selecionado salva os padrões de agentes, comandos, argumentos e variáveis de inicialização.",
-          "hostOverride": "Substituição do host",
-          "workspaceDirectory": "O padrão do cliente é herdado até que um host precise de seu próprio diretório de worktree.",
           "providerHost": "Host do provedor",
           "providerAccounts": "O host que gerencia cada integração armazena suas credenciais e verifica suas contas.",
           "hostCollectionProjectScopes": "Escopo do comando",
@@ -11780,11 +11789,6 @@
           "removing": "Removendo"
         },
         "WorkspaceDirectorySetting": {
-          "1a2b3c4d5e": "Padrão do cliente",
-          "2b3c4d5e6f": "Aplicar a",
-          "3c4d5e6f7a": "Substitui o padrão do cliente",
-          "4d5e6f7a8b": "Herda o padrão do cliente",
-          "5e6f7a8b9c": "Redefinir",
           "6f7a8b9cad": "Use um caminho relativo como .orca/worktrees por projeto ou um caminho absoluto para uma pasta compartilhada."
         },
         "agent-awake-copy": {
@@ -29341,9 +29345,6 @@
     "itemLabel": "{{number}} — {{title}}"
   },
   "projectViews": {
-    "empty": {
-      "repoSelection": "Nenhum dos itens retornados pelo GitHub corresponde aos repositórios selecionados no Orca."
-    },
     "layout": {
       "board": "Quadro",
       "roadmap": "Roteiro",
@@ -30767,6 +30768,10 @@
       "done": "Concluído"
     },
     "blocker": {
+      "chatWorking": "Um chat está trabalhando ou aguardando uma resposta",
+      "chatWorkingNamed": "Chats trabalhando ou aguardando uma resposta: {{names}}",
+      "chatUnverifiable": "O Orca não consegue verificar um chat agora",
+      "chatUnverifiableNamed": "O Orca não consegue verificar estes chats agora: {{names}}",
       "agentWorkingOne": "Um agente está trabalhando ou aguardando uma resposta",
       "agentWorkingMany": "{{n}} agentes estão trabalhando ou aguardando uma resposta",
       "processRunningOne": "Um terminal está executando um programa",
@@ -30783,6 +30788,7 @@
       "scrollbackTooLargeMany": "{{n}} terminais têm histórico de saída demais para serem movidos"
     },
     "blockerHint": {
+      "chatWorking": "Deixe-o terminar ou pare-o no chat e verifique novamente.",
       "agentWorking": "Deixe-o terminar, ou pare-o no terminal dele, e verifique novamente.",
       "processRunning": "Pare o programa (por exemplo, um servidor de desenvolvimento ou editor) e verifique novamente.",
       "agentNotResumable": "Saia do agente no terminal dele e verifique novamente.",
@@ -30806,6 +30812,8 @@
       "title": "Recarregue para concluir a movimentação"
     },
     "orchestrator": {
+      "chatNotOpened": "O Orca não conseguiu abrir esse chat. Verifique novamente para atualizar.",
+      "showChat": "Mostrar chat",
       "showTerminal": "Mostrar terminal",
       "moveAgain": "Mover novamente",
       "move": "Mover",
@@ -34871,7 +34879,6 @@
       "hideBotWorkspaces": "Ocultar espaços de trabalho do bot",
       "hideBotWorkspacesAria": "Listar os espaços de trabalho de um bot, criados ou assumidos por ele, apenas sob o bot, e não no projeto deles",
       "madeBy": "Criado por {{name}}",
-      "botHeader": "Bot",
       "moveToProject": "Mover para o projeto",
       "heading": "Espaços de trabalho · {{total}}"
     },
@@ -35506,7 +35513,6 @@
       "notFound": "O bot não está mais disponível.",
       "failed": "Não foi possível abrir o bot em uma nova janela.",
       "moveBackFailed": "Não foi possível mover o bot de volta para a janela principal.",
-      "moveBackToMainWindow": "Mover de volta para a janela principal",
       "openCountInNewWindow_one": "Abrir {{count}} Bot em Nova Janela",
       "openCountInNewWindow_many": "Abrir {{count}} Bots em Nova Janela",
       "openCountInNewWindow_other": "Abrir {{count}} Bots em Nova Janela"
@@ -35777,6 +35783,7 @@
     "warning": "Somente para agentes e terminais. Controle de código-fonte, worktrees e branches ficam na entrada do Windows. Edições feitas pelo Windows aparecem ao atualizar. A busca e a abertura rápida podem ficar lentas ou expirar em pastas grandes. O Git que os agentes executam lá por conta própria pode relatar falsas alterações de fim de linha e ficar lento."
   },
   "wslDriveUnc": {
+    "chatsBusy": "Alguns chats deste projeto estão trabalhando. Deixe-os terminar ou pare-os e tente novamente.",
     "label": "Localização",
     "description": "Orca abre este projeto através da WSL. Em vez disso, abra-o em {{drivePath}}: o Git é executado no Windows, que é muito mais rápido aqui, e os terminais e agentes permanecem na {{distro}}.",
     "convert": "Abrir em {{drivePath}}",
@@ -36587,7 +36594,6 @@
   "window": {
     "workspaceHeader": {
       "moveBack": "Mover de volta",
-      "moveBackToMain": "Mover de volta para a janela principal",
       "moveBackToProject": "Mover de volta para a janela do projeto",
       "moveBackToBot": "Mover de volta para a janela do bot"
     },
@@ -36604,6 +36610,14 @@
       "reparentedTitle": "{{name}} foi movido para {{window}} com seu item pai",
       "moveFailedNoActiveWorkspace": "Selecione um espaço de trabalho antes de movê-lo para uma nova janela",
       "moveFailedArchived": "Espaços de trabalho arquivados não podem ser abertos em uma nova janela"
+    },
+    "dropHighlight": {
+      "dropHere": "Soltar aqui",
+      "dropNamed": "Soltar {{name}} aqui",
+      "dropBots": "Soltar {{count}} bots aqui",
+      "dropWorkspaces": "Soltar {{count}} espaços de trabalho aqui",
+      "dropItems": "Soltar {{count}} itens aqui",
+      "cannotDropHere": "Não é possível soltar aqui"
     }
   },
   "ownership": {

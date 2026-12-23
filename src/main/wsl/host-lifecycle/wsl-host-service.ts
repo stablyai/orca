@@ -229,8 +229,8 @@ export class WslHostService {
   }
 
   /** A person's request for a host whose server is down: one capped no-boot attempt, never a start. */
-  reconnectRequested(environmentId: string): Promise<boolean> {
-    return this.requestedReconnects.reconnect(environmentId)
+  reconnectRequested(environmentId: string, evenIdleStopped = false): Promise<boolean> {
+    return this.requestedReconnects.reconnect(environmentId, evenIdleStopped)
   }
 
   /**

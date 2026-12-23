@@ -977,7 +977,6 @@
       "metaResets": "{{time}} にリセット",
       "metaLimitedAccount": "{{account}} · {{time}}",
       "autoContinue": "自動再開",
-      "autoContinueAt": "{{time}} に自動再開",
       "autoContinueFailed": "自動再開の設定を変更できませんでした。もう一度お試しください。",
       "providerAccounts": "{{agent}} アカウント",
       "providerAccountsNote": "このコンピュータ上のすべての {{agent}} チャットで使用するアカウントが変わります。",
@@ -2358,7 +2357,6 @@
         "via": "{{bot}} 経由の {{name}}"
       },
       "slackMirror": {
-        "retry": "再試行",
         "switch": "このチャットを Slack に投稿",
         "delete": "Slack から削除",
         "channel": "{{channel}} のスレッドにも投稿します",
@@ -8637,8 +8635,6 @@
       "startAgent": "{{agent}} を起動",
       "stepReply": "最初のメッセージ",
       "retryFailed": "再試行できませんでした。少し待ってからお試しください。",
-      "subtitle": "新規ボット · {{agent}} で動作",
-      "setup": "設定",
       "failed": "設定を完了できませんでした",
       "tryAgain": "再試行",
       "reading": "環境を把握しています…",

@@ -17,7 +17,8 @@ import {
 import {
   openerAnswerDeliveryId,
   opensConversationReport,
-  reportClaimMatches
+  reportClaimMatches,
+  stampedRequests
 } from './external-conversation-turn-opener'
 
 /** Background-origin follow-up routing, reply words, and live-link claim check for an ended turn. */
@@ -117,6 +118,9 @@ export async function settleReadTurnEnd(input: {
     deps
   } = input
   const turn = await end.news.readTurn()
+  if (linked.link.source === 'lark') {
+    end.ended.answers = stampedRequests(turn.stamps ?? [], linked.link)
+  }
   const originEnd = resolveOriginTurnEnd({ turn, linked, origin, paneKey, ended: end.ended })
   const reportLink = originEnd.reported ? () => deps.linkedFor(paneKey)?.link : undefined
   const replied = await endRepliedTurn(
