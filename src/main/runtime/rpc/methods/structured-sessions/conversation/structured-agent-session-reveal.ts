@@ -173,13 +173,19 @@ export const STRUCTURED_AGENT_SESSION_REVEAL_METHODS = [
           throw new Error('Could not publish the chat to its caller.')
         }
         check()
+        // A listed chat never moves the window on its own (#5435); an explicit focus request
+        // names it and moves the host window on any caller, pairing included. `focused` reports
+        // whether a window was actually there to switch (a headless host reports false).
+        const focused =
+          params.focus === true &&
+          ctx.runtime.focusLaunchedChatInHostWindow(revealed.workspaceId, revealed.sessionId)
         // A thread is no longer new once its owner opens it anywhere.
         for (const id of new Set([params.sessionId, revealed.sessionId])) {
           ctx.runtime.markBotThreadSeen(id, ctx.callerScope)
         }
         // Return named fields only; private journal-open reasons stay on the host.
         const { sessionId, workspaceId, agent, readable } = revealed
-        return { ok: true as const, sessionId, workspaceId, agent, readable }
+        return { ok: true as const, sessionId, workspaceId, agent, readable, focused }
       } catch (error) {
         if (!effects && !(error instanceof StructuredWorkspaceUnavailable)) {
           throw error

@@ -48,7 +48,9 @@ export const CommandsParams = lazyZodSchema(() =>
 export const RevealParams = lazyZodSchema(() =>
   OptionsParams.extend({
     botLinkTarget: BotLinkOpenTargetSchema.optional(),
-    navigation: z.literal('caller').optional()
+    navigation: z.literal('caller').optional(),
+    /** `orca agent focus`: also bring the chat's tab to the front of this host's window. */
+    focus: z.boolean().optional()
   }).strict()
 )
 
