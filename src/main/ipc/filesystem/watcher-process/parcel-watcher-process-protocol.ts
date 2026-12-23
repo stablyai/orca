@@ -6,9 +6,12 @@ export type WatcherProcessEvent = {
 
 export type WatcherProcessSubscribeOptions = {
   ignore?: string[]
+  /** Absolute paths Parcel excludes literally, never as globs. */
+  ignorePaths?: string[]
   ignoreGlobs?: string[]
   backend?: string
-  mode?: 'recursive' | 'shallow'
+  /** `file`: `dir` is the real path of one regular file, watched without its folder. */
+  mode?: 'recursive' | 'shallow' | 'file'
   include?: string[]
 }
 

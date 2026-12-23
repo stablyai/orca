@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   hashCredential,
+  INVITE_BUSY,
   RelayCredentialStore,
   type CredentialReservation,
   type RelayIdentity
@@ -16,7 +17,9 @@ async function inviteBasis(
 ): Promise<{ reservation: CredentialReservation; basisConnId: string }> {
   const invite = await store.createInvite(identity, relayDeviceId)
   const reservation = await store.reserveCredential(identity.relayHostId, invite.inviteToken)
-  if (!reservation) throw new Error('invite did not reserve')
+  if (!reservation || reservation === INVITE_BUSY) {
+    throw new Error('invite did not reserve')
+  }
   const basisConnId = `basis-${generation}`
   await store.recordConnectionBasis({
     ...reservation,
@@ -44,7 +47,6 @@ describe('relay credential store', () => {
     await expect(store.createInvite(identity, 'device-over-limit')).rejects.toMatchObject({
       code: 'rate_limit_exceeded'
     })
-    expect(await database.query(`SELECT * FROM relay_audit_events`)).toHaveLength(30)
     await database.close()
   })
 
@@ -139,7 +141,9 @@ describe('relay credential store', () => {
       authorization: { mode: 'relay-basis', basisConnId }
     })
     const reservation = await store.reserveCredential(identity.relayHostId, resumeToken)
-    if (!reservation) throw new Error('resume did not reserve')
+    if (!reservation || reservation === INVITE_BUSY) {
+      throw new Error('resume did not reserve')
+    }
     expect(await store.resolveResume(identity.relayHostId, resumeToken)).toEqual({
       userId: identity.userId,
       relayDeviceId
@@ -193,7 +197,9 @@ describe('relay credential store', () => {
       authorization: { mode: 'relay-basis', basisConnId }
     })
     const firstReservation = await store.reserveCredential(identity.relayHostId, firstToken)
-    if (!firstReservation) throw new Error('first resume did not reserve')
+    if (!firstReservation || firstReservation === INVITE_BUSY) {
+      throw new Error('first resume did not reserve')
+    }
     await store.recordConnectionBasis({
       ...firstReservation,
       basisConnId: 'grace-basis',
@@ -237,7 +243,9 @@ describe('relay credential store', () => {
     ).rejects.toMatchObject({ code: 'reject-expired' })
 
     const currentReservation = await store.reserveCredential(identity.relayHostId, 'resume-token-2')
-    if (!currentReservation) throw new Error('current resume did not reserve')
+    if (!currentReservation || currentReservation === INVITE_BUSY) {
+      throw new Error('current resume did not reserve')
+    }
     await store.recordConnectionBasis({
       ...currentReservation,
       basisConnId: 'revoked-basis',

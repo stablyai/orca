@@ -1,14 +1,15 @@
-import { requestBrowserFocus } from '@/components/browser-pane/host-guest/browser-focus'
+import { requestBrowserFocus } from '@/components/browser-pane/host-guest/input/browser-focus'
 import { findVisibleBrowserLinkTarget } from './visible-browser-link-target'
-import { isFloatingWorkspaceId } from '../../../../../shared/floating-workspace-worktree'
+import { isFloatingWorkspaceId } from '../../../../../shared/workspace/identity/floating-workspace-worktree'
 import { resolveLinkOpenSidePlacement } from '../../links/placement/adjacent-link-open-group'
 import type { AppState } from '@/store/types'
 import type { CreateBrowserTabOptions } from '@/store/slices/browser/browser-slice-contract'
 import type { TabSplitTarget } from '@/store/slices/tabs/tabs-slice-contract'
-import type { Tab, TabGroup } from '../../../../../shared/tab-types'
+import type { Tab, TabGroup } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 import type { OpenWorkspaceBrowserTabRequest } from '../workspace/workspace-browser-tab-open'
-import type { BrowserWorkspace } from '../../../../../shared/browser-workspace-types'
-import type { GlobalSettings } from '../../../../../shared/global-settings-types'
+import type { BrowserWorkspace } from '../../../../../shared/browser/workspaces/browser-workspace-types'
+import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
+import { opensLinksAsTab } from '../../../../../shared/browser/navigation/browser-link-opening-settings'
 
 export type HttpLinkBrowserPlacement = { targetGroupId: string } | { split: TabSplitTarget }
 
@@ -20,7 +21,9 @@ export type HttpLinkBrowserTabState = Partial<
     string,
     readonly (Pick<Tab, 'id'> & Partial<Pick<Tab, 'contentType' | 'groupId' | 'lastFocusedAt'>>)[]
   >
-  settings?: Partial<Pick<GlobalSettings, 'openLinksInAppInBackground'>> | null
+  settings?: Partial<
+    Pick<GlobalSettings, 'openLinksInAppInBackground' | 'openLinksInAppPlacement'>
+  > | null
   createBrowserTab: (
     worktreeId: string,
     url: string,
@@ -38,14 +41,16 @@ export function resolveHttpLinkBrowserPlacement(
   state: Omit<HttpLinkBrowserTabState, 'createBrowserTab'>,
   worktreeId: string
 ): HttpLinkBrowserPlacement | null {
-  const visibleBrowser = findVisibleBrowserLinkTarget(state, worktreeId)
+  const inSourceGroup = opensLinksAsTab(state.settings)
+  const visibleBrowser = inSourceGroup ? undefined : findVisibleBrowserLinkTarget(state, worktreeId)
   if (visibleBrowser) {
     return visibleBrowser
   }
   const placement = resolveLinkOpenSidePlacement({
     layout: state.layoutByWorktree?.[worktreeId],
     groups: state.groupsByWorktree?.[worktreeId] ?? [],
-    sourceGroupId: state.activeGroupIdByWorktree?.[worktreeId]
+    sourceGroupId: state.activeGroupIdByWorktree?.[worktreeId],
+    inSourceGroup
   })
   return placement && ('groupId' in placement ? { targetGroupId: placement.groupId } : placement)
 }

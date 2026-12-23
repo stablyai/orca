@@ -1,57 +1,87 @@
-import { agentJournalSubmissionKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
+import { effectiveHandoverExecutionOptions } from '../delivery/structured-agent-session-handover-dispatch'
+import {
+  CODEX_MESSAGE_CONTROL_KEYS,
+  codexMessageInputOptions,
+  structuredMessageSteeringOptionsDiffer
+} from '../../../../shared/agent-session/options/codex-message-compiler'
 import type { AgentJournalSubmission } from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import type { AgentSessionJournal } from '../../agent-session-journal/journal-store'
+import type { AgentSessionJournalReads } from '../../agent-session-journal/journal-reads'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { StructuredAgentSessionAdapter } from '../providers/structured-agent-session-adapter'
 import type { StructuredAgentSessionProviderChild } from '../host/structured-agent-session-host-types'
-import type { AgentSessionExecutionOptions } from '../../../../shared/agent-session/options/agent-session-execution-options'
-
-const OPTION_ORDER = ['model', 'effort', 'serviceTier', 'personality', 'interactionMode'] as const
+import type { AgentSessionExecutionOptions } from '../../../../shared/agent-session/options/protocol/agent-session-execution-options'
 
 /** A different Codex control needs a new turn: steer has no choice parameters. */
-export function waitsForCodexTurnOptions(
-  record: Pick<AgentSessionRecord, 'provider' | 'sessionId'> | null,
-  journal: Pick<AgentSessionJournal, 'newestTurn' | 'itemBody'>,
+export async function waitsForCodexTurnOptions(
+  record: Pick<AgentSessionRecord, 'provider' | 'sessionId' | 'providerSwitchedAtFence'> | null,
+  journal: { reads: Pick<AgentSessionJournalReads, 'messageOptions'> },
   next: AgentJournalSubmission,
   child: StructuredAgentSessionProviderChild,
-  adapter?: Pick<StructuredAgentSessionAdapter, 'readAppliedInputOptions'>
-): boolean {
+  adapter?: Pick<StructuredAgentSessionAdapter, 'captureMessageSteeringInputs'>
+): Promise<boolean> {
   if (record?.provider !== 'codex') {
     return false
   }
-  const body = journal.itemBody(agentJournalSubmissionKey(next.clientMessageId))
-  if (body?.kind !== 'message' || body.command) {
+  const options = await journal.reads.messageOptions(next.clientMessageId)
+  if (!options.ordinaryMessage || !options.runningTurn) {
     return false
   }
-  const turn = journal.newestTurn()
-  if (turn?.state !== 'running') {
-    return false
-  }
-  return codexTurnOptionsDiffer(record, next.options, child, adapter)
+  return codexTurnOptionsDiffer(
+    record,
+    effectiveHandoverExecutionOptions(record, next),
+    child,
+    adapter
+  )
 }
 
 export function codexTurnOptionsDiffer(
   record: Pick<AgentSessionRecord, 'provider' | 'sessionId'>,
   options: AgentSessionExecutionOptions | undefined,
   child: StructuredAgentSessionProviderChild,
-  adapter?: Pick<StructuredAgentSessionAdapter, 'readAppliedInputOptions'>
+  adapter?: Pick<StructuredAgentSessionAdapter, 'captureMessageSteeringInputs'>
 ): boolean {
   if (record.provider !== 'codex') {
     return false
   }
-  const applied = adapter?.readAppliedInputOptions?.({
+  const input = adapter?.captureMessageSteeringInputs?.({
     sessionId: record.sessionId,
     fence: child.fence,
-    acquisitionGeneration: child.generation,
-    next: options
-  })
-  if (!applied) {
+    acquisitionGeneration: child.generation
+  }) ?? { kind: 'codex-unavailable' }
+  return structuredMessageSteeringOptionsDiffer(input, options)
+}
+
+/** Codex's steer carries no settings, so one choosing others than the running turn's waits for a
+ *  new turn. Work is read only when the settings differ. */
+export async function codexSteerNeedsNewTurn(
+  record: Pick<AgentSessionRecord, 'provider' | 'sessionId'> | null | undefined,
+  options: AgentSessionExecutionOptions | undefined,
+  child: StructuredAgentSessionProviderChild | null | undefined,
+  readWork: () => Promise<{ activeTurnId(): string | null } | null>,
+  adapter: Pick<StructuredAgentSessionAdapter, 'captureMessageSteeringInputs'>
+): Promise<boolean> {
+  if (
+    record?.provider !== 'codex' ||
+    !child ||
+    !codexTurnOptionsDiffer(record, options, child, adapter)
+  ) {
     return false
   }
-  return OPTION_ORDER.some(
-    (key) =>
-      applied.active[key] !== undefined &&
-      applied.next[key] !== undefined &&
-      applied.next[key] !== applied.active[key]
-  )
+  return ((await readWork())?.activeTurnId() ?? null) !== null
+}
+
+/** Whether a card's Codex choices differ from any send still opening a turn, which it would join
+ *  as a steer. Identical choices resolve alike, so only those may hand over before it opens. */
+export function codexChoicesDifferFromOpeningSends(
+  record: Pick<AgentSessionRecord, 'providerSwitchedAtFence'> | null,
+  options: AgentSessionExecutionOptions | undefined,
+  opening: readonly AgentJournalSubmission[]
+): boolean {
+  const choices = codexMessageInputOptions(options ?? {})
+  return opening.some((submission) => {
+    const opener = codexMessageInputOptions(
+      effectiveHandoverExecutionOptions(record, submission) ?? {}
+    )
+    return CODEX_MESSAGE_CONTROL_KEYS.some((key) => choices[key] !== opener[key])
+  })
 }

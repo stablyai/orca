@@ -4,7 +4,7 @@ import { lstat, mkdir, readFile, readdir, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import process from 'node:process'
 import { resolvePullRequestDiffBase } from '../../git/pr-diff-base/git-pull-request-diff-base.mjs'
-import skillRenames from '../../../../src/shared/bundled-skill-renames.json' with { type: 'json' }
+import skillRenames from '../../../../src/shared/skills/bundled/bundled-skill-renames.json' with { type: 'json' }
 
 // Schema 3 removed revision/tree identity with snapshot registry; freshness compares installed bytes only.
 const CURRENT_MANIFEST_SCHEMA_VERSION = 3
@@ -214,7 +214,23 @@ function historicalSkillDigests() {
   if (namesByBlob.size === 0) {
     return []
   }
-  const batch = git(['cat-file', '--batch'], { input: `${[...namesByBlob.keys()].join('\n')}\n` })
+  const input = `${[...namesByBlob.keys()].join('\n')}\n`
+  // In a blobless release checkout cat-file otherwise fetches one historical blob per round trip.
+  if (process.env.ORCA_PREFETCH_SKILL_HISTORY === '1') {
+    git(
+      [
+        'fetch',
+        '--quiet',
+        '--no-tags',
+        '--no-write-fetch-head',
+        '--no-recurse-submodules',
+        '--stdin',
+        'origin'
+      ],
+      { input }
+    )
+  }
+  const batch = git(['cat-file', '--batch'], { input })
   const digests = []
   for (let offset = 0; offset < batch.length;) {
     const headerEnd = batch.indexOf(0x0a, offset)

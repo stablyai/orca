@@ -1,42 +1,42 @@
-import { execFile } from 'node:child_process'
-import { promisify } from 'node:util'
-import os from 'node:os'
-import { getAppEnvironment, type AppEnvironment } from '../../shared/app-environment'
+import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
 import type {
-  AppMemory,
   MemorySnapshot,
   SessionMemory,
   UsageValues,
   WorktreeMemory
-} from '../../shared/process-stats-types'
-import { ORPHAN_WORKTREE_ID } from '../../shared/constants'
-import { listRegisteredPtys } from './pty-registry'
-import { enumerateWindowsProcessResources } from './windows-process-resource-collector'
+} from '../../shared/diagnostics/process-stats-types'
+import { ORPHAN_WORKTREE_ID } from '../../shared/terminal/pty/orphan-worktree-id'
+import { countPtysWithoutPid, partitionRegisteredPtys, type PtyRegistration } from './pty-registry'
+import { TeammateUsage } from './teammate-resource-usage'
 import { collectHostMemory } from './host-memory'
-import { getProcessMemoryMetric } from './process-memory-metric'
-import { readDarwinProcessFootprints } from './darwin-process-footprint'
-import { getLocalDaemonPid } from './local-daemon-pid'
+import { readElectronAppMetrics } from './electron-app-metrics'
+import { enumerateHostProcesses } from './host-process-index'
+import { claimProcessTree, claimPtyProcessTrees } from './pty-process-trees'
 import {
-  buildProcessIndex,
-  collectSubtree,
-  parsePsOutput,
-  type ProcIndex,
-  type ProcRow
-} from './process-index'
+  agentRegistrationMark,
+  hasAgentProcessRegistrations,
+  listAgentProcessRoots,
+  readAgentProcessChat
+} from './agent-process-registry'
+import type { ProcRow } from './process-index'
+import { recordPairedReplyParts } from './memory-snapshot-paired-reply'
+import {
+  hasChatSeries,
+  readWorkspaceHistory,
+  recordWorkspaceMemorySeries
+} from './workspace-memory-series'
 import {
   createEmptyWorktreeMemoryBucket,
   pushAppMemoryHistory,
-  pushMemoryHistorySample,
   readAppMemoryHistory,
   readMemoryHistory,
+  createProjectGroupNameLookup,
   resolveWorktreeMemoryNames,
-  sweepStaleMemoryHistory,
   type MemorySnapshotStore,
   type WorktreeMemoryBucket
 } from './memory-snapshot-buckets'
 import {
   clampMemoryMetric,
-  emptyMemorySnapshot,
   optionalCommitField,
   snapshotCommitFields
 } from './memory-snapshot-values'
@@ -51,123 +51,73 @@ export async function collectMemorySnapshot(store: MemorySnapshotStore): Promise
   if (inflight) {
     return inflight
   }
-  inflight = runSnapshot(store)
-    .catch((err) => {
-      console.warn('[memory] snapshot failed; returning empty', err)
-      return emptyMemorySnapshot()
-    })
-    .finally(() => {
-      inflight = null
-    })
+  // A failed sweep rejects: an all-zero snapshot would read as measured idle usage.
+  inflight = runSnapshot(store).finally(() => {
+    inflight = null
+  })
   return inflight
 }
 
-const execFileAsync = promisify(execFile)
-const PS_EXEC_TIMEOUT_MS = 5_000
-const PS_MAX_BUFFER = 10 * 1024 * 1024
+type RowTotals = { cpu: number; memory: number; privateMemory: number }
 
-async function enumerateProcesses(): Promise<ProcIndex> {
-  const platform = os.platform()
-  const [rows, footprints] = await Promise.all([
-    platform === 'win32' ? enumerateWindows() : enumerateUnix(),
-    platform === 'darwin' ? readDarwinProcessFootprints() : Promise.resolve(null)
-  ])
-  return buildProcessIndex(rows, footprints, getProcessMemoryMetric(platform))
+function sumRows(rows: readonly ProcRow[]): RowTotals {
+  const totals = { cpu: 0, memory: 0, privateMemory: 0 }
+  for (const row of rows) {
+    totals.cpu += row.cpu
+    totals.memory += row.memory
+    totals.privateMemory += clampMemoryMetric(row.privateMemory)
+  }
+  return totals
 }
 
-async function enumerateUnix(): Promise<ProcRow[]> {
-  // Force dot decimals: parseFloat silently truncates locale-formatted comma values.
-  try {
-    const { stdout } = await execFileAsync('ps', ['-eo', 'pid=,ppid=,pcpu=,rss='], {
-      maxBuffer: PS_MAX_BUFFER,
-      timeout: PS_EXEC_TIMEOUT_MS,
-      env: { ...process.env, LC_ALL: 'C', LANG: 'C' }
-    })
-    return parsePsOutput(stdout)
-  } catch (err) {
-    console.warn('[memory] ps enumeration failed', err)
-    return []
-  }
-}
-
-async function enumerateWindows(): Promise<ProcRow[]> {
-  return enumerateWindowsProcessResources()
-}
-
-type AppBucketsRaw = Omit<AppMemory, 'history'>
-
-function electronMetricMemoryBytes(
-  proc: ReturnType<AppEnvironment['getAppMetrics']>[number],
-  processIndex: ProcIndex
-): number {
-  const hostMemory = processIndex.byPid.get(proc.pid)?.memory
-  if (typeof hostMemory === 'number' && Number.isFinite(hostMemory) && hostMemory > 0) {
-    return hostMemory
-  }
-  // Prefer host RSS over shared macOS Electron mappings; retain Electron fallback for vanished processes.
-  return clampMemoryMetric(proc.memory?.workingSetSize) * 1024
-}
-
-function bucketElectronMetrics(processIndex: ProcIndex): AppBucketsRaw {
-  const main = { cpu: 0, memory: 0, privateMemory: 0 }
-  const renderer = { cpu: 0, memory: 0, privateMemory: 0 }
-  const other = { cpu: 0, memory: 0, privateMemory: 0 }
-
-  const electronPids = new Set<number>()
-  for (const proc of getAppEnvironment().getAppMetrics()) {
-    electronPids.add(proc.pid)
-    const cpu = clampMemoryMetric(proc.cpu?.percentCPUUsage)
-    const memoryBytes = electronMetricMemoryBytes(proc, processIndex)
-    // Electron does not report helper-process commit; reuse the host sweep.
-    const privateBytes = clampMemoryMetric(processIndex.byPid.get(proc.pid)?.privateMemory)
-
-    const type = (typeof proc.type === 'string' ? proc.type : '').toLowerCase()
-    let target = other
-    if (type === 'browser') {
-      target = main
-    } else if (type === 'renderer' || type === 'tab') {
-      target = renderer
-    }
-
-    target.cpu += cpu
-    target.memory += memoryBytes
-    target.privateMemory += privateBytes
-  }
-
-  // The terminal daemon is detached from Electron, so getAppMetrics omits it; its PTY children stay with their worktrees.
-  const daemonPid = getLocalDaemonPid()
-  const daemon = daemonPid === null ? undefined : processIndex.byPid.get(daemonPid)
-  if (daemon && !electronPids.has(daemon.pid)) {
-    other.cpu += daemon.cpu
-    other.memory += daemon.memory
-    other.privateMemory += clampMemoryMetric(daemon.privateMemory)
-  }
-
-  const usage = (bucket: typeof main): UsageValues => ({
-    cpu: bucket.cpu,
-    memory: bucket.memory,
-    ...optionalCommitField(processIndex.hasPrivateMemory, bucket.privateMemory)
-  })
-
+function usageOf(totals: RowTotals, hasPrivateMemory: boolean): UsageValues {
   return {
-    main: usage(main),
-    renderer: usage(renderer),
-    other: usage(other),
-    ...usage({
-      cpu: main.cpu + renderer.cpu + other.cpu,
-      memory: main.memory + renderer.memory + other.memory,
-      privateMemory: main.privateMemory + renderer.privateMemory + other.privateMemory
-    })
+    cpu: clampMemoryMetric(totals.cpu),
+    memory: clampMemoryMetric(totals.memory),
+    ...optionalCommitField(hasPrivateMemory, totals.privateMemory)
   }
+}
+
+function addUsage(target: RowTotals, usage: UsageValues): void {
+  target.cpu += usage.cpu
+  target.memory += usage.memory
+  target.privateMemory += clampMemoryMetric(usage.privateMemory)
 }
 
 async function runSnapshot(store: MemorySnapshotStore): Promise<MemorySnapshot> {
-  const [processIndex, host] = await Promise.all([enumerateProcesses(), collectHostMemory()])
-  const appBuckets = bucketElectronMetrics(processIndex)
-  const ptys = listRegisteredPtys()
-
-  // Attribute overlapping PTY trees once, in registration order.
+  const projectGroupName = createProjectGroupNameLookup(store)
+  const agentMark = agentRegistrationMark()
+  const [processIndex, host] = await Promise.all([
+    enumerateHostProcesses({ withStartTimes: hasAgentProcessRegistrations() }),
+    collectHostMemory()
+  ])
+  // Orca itself is always running, so an empty process table means the ps/CIM sweep failed.
+  if (processIndex.byPid.size === 0) {
+    throw new Error('memory_snapshot_unavailable: host process list unavailable')
+  }
+  const { hasPrivateMemory } = processIndex
+  const {
+    app: appBuckets,
+    browser: browserProcesses,
+    hasBrowserProcesses
+  } = readElectronAppMetrics(getAppEnvironment(), processIndex)
   const claimed = new Set<number>()
+  const registered = partitionRegisteredPtys()
+  // Registered PTYs whose process already exited are dropped from rows and intentionally not counted as unmeasured.
+  const measured = ({ pty, rows }: { pty: PtyRegistration; rows: ProcRow[] }): boolean =>
+    rows.length > 0 || (pty.pid !== null && claimed.has(pty.pid))
+  const ptyTrees = claimPtyProcessTrees(processIndex, registered.owner, claimed).filter(measured)
+  const agentTrees = listAgentProcessRoots(agentMark).map((root) => ({
+    ...root,
+    // An agent's tree outlives its starting process, so a reused parent PID is ruled out by start order.
+    rows: claimProcessTree(processIndex, root.pid, claimed, true)
+  }))
+  // Claimed last, so a process the owner's terminals or agents also reach stays theirs.
+  const teammates = new TeammateUsage(hasPrivateMemory)
+  const teammateTrees = claimPtyProcessTrees(processIndex, registered.teammates, claimed)
+  for (const { pty, rows } of teammateTrees.filter(measured)) {
+    teammates.addTerminal(pty, sumRows(rows))
+  }
 
   const orphan = createEmptyWorktreeMemoryBucket(
     ORPHAN_WORKTREE_ID,
@@ -176,60 +126,99 @@ async function runSnapshot(store: MemorySnapshotStore): Promise<MemorySnapshot> 
     'Other'
   )
   const worktreeBuckets = new Map<string, WorktreeMemoryBucket>()
+  const terminals: RowTotals = { cpu: 0, memory: 0, privateMemory: 0 }
+  const bucketFor = (worktreeId: string): WorktreeMemoryBucket => {
+    const existing = worktreeBuckets.get(worktreeId)
+    if (existing) {
+      return existing
+    }
+    const names = resolveWorktreeMemoryNames(worktreeId, store, projectGroupName)
+    const bucket = createEmptyWorktreeMemoryBucket(
+      worktreeId,
+      names.worktreeName,
+      names.repoId,
+      names.repoName
+    )
+    worktreeBuckets.set(worktreeId, bucket)
+    return bucket
+  }
 
-  for (const pty of ptys) {
+  // Per workspace, sessions whose pane key came from startup restore.
+  const restoredSessionIds = new Map<string, Set<string>>()
+  for (const { pty, rows } of ptyTrees) {
+    // This machine's panel names a restored terminal by its pane before the pane mounts; paired replies don't carry it.
+    const paneKey = pty.paneKey
+    const restoredPaneKey = paneKey ? null : (pty.restoredPaneKey ?? null)
     let sessionCpu = 0
     let sessionMemory = 0
     let sessionPrivateMemory = 0
-
-    if (pty.pid != null) {
-      for (const pid of collectSubtree(processIndex, pty.pid, claimed)) {
-        if (claimed.has(pid)) {
-          continue
-        }
-        const row = processIndex.byPid.get(pid)
-        if (!row) {
-          continue
-        }
-        claimed.add(pid)
-        sessionCpu += row.cpu
-        sessionMemory += row.memory
-        sessionPrivateMemory += clampMemoryMetric(row.privateMemory)
-      }
+    for (const row of rows) {
+      sessionCpu += row.cpu
+      sessionMemory += row.memory
+      sessionPrivateMemory += clampMemoryMetric(row.privateMemory)
     }
-
     const session: SessionMemory = {
       sessionId: pty.sessionId ?? pty.ptyId,
-      paneKey: pty.paneKey,
+      paneKey: paneKey ?? restoredPaneKey,
       pid: pty.pid ?? 0,
       cpu: clampMemoryMetric(sessionCpu),
       memory: clampMemoryMetric(sessionMemory),
-      ...optionalCommitField(processIndex.hasPrivateMemory, sessionPrivateMemory)
+      ...optionalCommitField(hasPrivateMemory, sessionPrivateMemory)
     }
-
-    let bucket: WorktreeMemoryBucket
-    if (pty.worktreeId) {
-      const existing = worktreeBuckets.get(pty.worktreeId)
-      if (existing) {
-        bucket = existing
-      } else {
-        const names = resolveWorktreeMemoryNames(pty.worktreeId, store)
-        bucket = createEmptyWorktreeMemoryBucket(
-          pty.worktreeId,
-          names.worktreeName,
-          names.repoId,
-          names.repoName
-        )
-        worktreeBuckets.set(pty.worktreeId, bucket)
-      }
-    } else {
-      bucket = orphan
+    const bucket = pty.worktreeId ? bucketFor(pty.worktreeId) : orphan
+    if (restoredPaneKey) {
+      const restored = restoredSessionIds.get(bucket.worktreeId) ?? new Set<string>()
+      restored.add(session.sessionId)
+      restoredSessionIds.set(bucket.worktreeId, restored)
     }
-
     bucket.cpu += session.cpu
     bucket.memory += session.memory
     bucket.privateMemory += clampMemoryMetric(session.privateMemory)
     bucket.sessions.push(session)
+  }
+  // Before chats are added, the buckets hold terminals alone.
+  for (const bucket of worktreeBuckets.values()) {
+    terminals.cpu += bucket.cpu
+    terminals.memory += bucket.memory
+    terminals.privateMemory += bucket.privateMemory
+  }
+  terminals.cpu += orphan.cpu
+  terminals.memory += orphan.memory
+  terminals.privateMemory += orphan.privateMemory
+
+  const agents: RowTotals = { cpu: 0, memory: 0, privateMemory: 0 }
+  // Terminal-only usage of workspaces that also have chats, as paired clients have always seen it.
+  const terminalUsage = new Map<string, RowTotals>()
+  let hasChatOnlyRows = false
+  let hasChats = false
+  for (const { agentSessionId, rows } of agentTrees) {
+    const rowTotals = sumRows(rows)
+    const chat = agentSessionId === null ? null : readAgentProcessChat(agentSessionId)
+    // A teammate's chat in a shared Home is theirs, never the owner's Home row or Agents figure.
+    if (agentSessionId !== null && chat && teammates.takeChat(agentSessionId, chat, rowTotals)) {
+      continue
+    }
+    const usage = usageOf(rowTotals, hasPrivateMemory)
+    addUsage(agents, usage)
+    if (agentSessionId !== null && chat) {
+      const bucket = bucketFor(chat.worktreeId)
+      if (bucket.sessions.length === 0) {
+        hasChatOnlyRows = true
+      } else if (!terminalUsage.has(bucket.worktreeId)) {
+        const { cpu, memory, privateMemory } = bucket
+        terminalUsage.set(bucket.worktreeId, { cpu, memory, privateMemory })
+      }
+      hasChats = true
+      addUsage(bucket, usage)
+      const { cpu, memory } = usage
+      ;(bucket.chats ??= []).push({
+        agentSessionId,
+        agent: chat.agent,
+        name: chat.name,
+        cpu,
+        memory
+      })
+    }
   }
 
   const bucketList: WorktreeMemoryBucket[] = [...worktreeBuckets.values()]
@@ -240,37 +229,71 @@ async function runSnapshot(store: MemorySnapshotStore): Promise<MemorySnapshot> 
   // Write before reading history to include this sample and refresh active-worktree retention.
   const now = Date.now()
   pushAppMemoryHistory(appBuckets.memory, now)
-  for (const bucket of bucketList) {
-    pushMemoryHistorySample(bucket.worktreeId, bucket.memory, now)
-  }
-  sweepStaleMemoryHistory(now)
+  const teammateRows = teammates.finish(registered.teammates, () => store.getBots?.() ?? [], now)
+  // Teammates' usage counts in every total, as the owner's terminals do.
+  addUsage(terminals, teammates.totals)
+  const terminalSeries = recordWorkspaceMemorySeries(bucketList, terminalUsage, now, hasChats)
 
+  // Without chats or a chat series still drawn, every row draws its terminal history, as it always did.
+  const historyOf = hasChats || hasChatSeries() ? readWorkspaceHistory : readMemoryHistory
   const worktrees: WorktreeMemory[] = bucketList.map(({ privateMemory, ...b }) => ({
     ...b,
-    ...optionalCommitField(processIndex.hasPrivateMemory, privateMemory),
-    history: readMemoryHistory(b.worktreeId)
+    ...optionalCommitField(hasPrivateMemory, privateMemory),
+    history: historyOf(b.worktreeId)
   }))
+  // Rows holding restored pane keys, so a paired reply replaces only them.
+  const restoredRows = restoredSessionIds.size
+    ? bucketList.flatMap((bucket, index) =>
+        restoredSessionIds.has(bucket.worktreeId) ? [index] : []
+      )
+    : []
+  // With no agent process, restored pane key or chat series, this is the snapshot paired clients have always received.
+  const asPaired =
+    agentTrees.length === 0 && restoredSessionIds.size === 0 && terminalSeries.length === 0
+  const agentProcesses = usageOf(agents, hasPrivateMemory)
 
-  let sessionCpuTotal = 0
-  let sessionMemoryTotal = 0
-  let sessionPrivateTotal = 0
-  for (const wt of worktrees) {
-    sessionCpuTotal += wt.cpu
-    sessionMemoryTotal += wt.memory
-    sessionPrivateTotal += clampMemoryMetric(wt.privateMemory)
-  }
-
-  return {
+  const snapshot: MemorySnapshot = {
     app: { ...appBuckets, history: readAppMemoryHistory() },
     worktrees,
+    unattributedTerminalCount: countPtysWithoutPid(),
+    ...(asPaired ? {} : { agentProcesses }),
+    ...(teammateRows ? { teammates: teammateRows } : {}),
+    ...(hasBrowserProcesses ? { browserProcesses } : {}),
     host,
     processMemoryMetric: processIndex.memoryMetric,
     ...snapshotCommitFields(
-      processIndex.hasPrivateMemory,
-      clampMemoryMetric(appBuckets.privateMemory) + sessionPrivateTotal
+      hasPrivateMemory,
+      clampMemoryMetric(appBuckets.privateMemory) +
+        clampMemoryMetric(browserProcesses.privateMemory) +
+        agents.privateMemory +
+        terminals.privateMemory
     ),
-    totalCpu: appBuckets.cpu + sessionCpuTotal,
-    totalMemory: appBuckets.memory + sessionMemoryTotal,
+    totalCpu: appBuckets.cpu + browserProcesses.cpu + agentProcesses.cpu + terminals.cpu,
+    totalMemory:
+      appBuckets.memory + browserProcesses.memory + agentProcesses.memory + terminals.memory,
     collectedAt: now
   }
+  if (asPaired) {
+    return snapshot
+  }
+  recordPairedReplyParts(snapshot, {
+    rowsDiffer: hasChatOnlyRows || terminalSeries.length > 0 || restoredSessionIds.size > 0,
+    hasChatOnlyRows,
+    terminalSeries,
+    hasPrivateMemory,
+    readTerminalHistory: readMemoryHistory,
+    restoredSessionIds,
+    restoredRows,
+    totals: {
+      ...snapshotCommitFields(
+        hasPrivateMemory,
+        clampMemoryMetric(appBuckets.privateMemory) +
+          clampMemoryMetric(browserProcesses.privateMemory) +
+          terminals.privateMemory
+      ),
+      totalCpu: appBuckets.cpu + browserProcesses.cpu + terminals.cpu,
+      totalMemory: appBuckets.memory + browserProcesses.memory + terminals.memory
+    }
+  })
+  return snapshot
 }

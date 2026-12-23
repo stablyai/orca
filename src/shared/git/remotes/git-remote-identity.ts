@@ -1,4 +1,4 @@
-import { isUnresolvedSshHostAlias } from './git-remote-host-alias'
+import { isUnresolvedSshHostAlias, normalizeBitbucketRemoteHost } from './git-remote-host-alias'
 
 export type GitRemoteIdentity = {
   canonicalKey: string
@@ -55,14 +55,30 @@ function normalizeRemotePath(path: string): string {
 }
 
 function normalizeRemoteHost(host: string): string {
-  return host.trim().toLowerCase()
+  // Why: ssh.bitbucket.org serves bitbucket.org repos, so an SSH clone and an HTTPS clone are one project.
+  return normalizeBitbucketRemoteHost(host)
 }
 
-function isLocalFilesystemRemote(remoteUrl: string): boolean {
+export function isLocalFilesystemRemote(remoteUrl: string): boolean {
   return /^[A-Za-z]:[\\/]/.test(remoteUrl)
 }
 
-export function normalizeGitRemoteUrl(remoteUrl: string): string | null {
+function httpScheme(url: string): string | null {
+  return /^(https?):\/\//i.exec(url.trim())?.[1]?.toLowerCase() ?? null
+}
+
+/** Only URLs with the same HTTP scheme can disagree on the port: one server uses different ports for SSH, HTTP and HTTPS. */
+export function isSameCloneRemote(left: string, right: string): boolean {
+  const scheme = httpScheme(left)
+  const keepPort = scheme !== null && scheme === httpScheme(right)
+  const key = normalizeGitRemoteUrl(left, { keepPort })
+  return key !== null && key === normalizeGitRemoteUrl(right, { keepPort })
+}
+
+export function normalizeGitRemoteUrl(
+  remoteUrl: string,
+  { keepPort = false }: { keepPort?: boolean } = {}
+): string | null {
   const trimmed = remoteUrl.trim()
   if (!trimmed) {
     return null
@@ -80,7 +96,7 @@ export function normalizeGitRemoteUrl(remoteUrl: string): string | null {
 
   try {
     const parsed = new URL(trimmed)
-    const host = normalizeRemoteHost(parsed.hostname)
+    const host = normalizeRemoteHost(keepPort ? parsed.host : parsed.hostname)
     const path = normalizeRemotePath(parsed.pathname)
     return host && path ? `${host}/${path}` : null
   } catch {
@@ -116,8 +132,8 @@ function primaryRemoteSortKey(entry: GitRemoteEntry): number {
   return 2
 }
 
-export function deriveGitRemoteIdentity(stdout: string): GitRemoteIdentity | null {
-  const entries = parseGitRemoteVerboseOutput(stdout)
+function networkRemotesInPrimaryOrder(stdout: string) {
+  return parseGitRemoteVerboseOutput(stdout)
     .map((entry) => ({
       ...entry,
       canonicalKey: normalizeGitRemoteUrl(entry.url)
@@ -127,7 +143,10 @@ export function deriveGitRemoteIdentity(stdout: string): GitRemoteIdentity | nul
       const priority = primaryRemoteSortKey(left) - primaryRemoteSortKey(right)
       return priority === 0 ? left.name.localeCompare(right.name, 'en') : priority
     })
-  const selected = entries[0]
+}
+
+export function deriveGitRemoteIdentity(stdout: string): GitRemoteIdentity | null {
+  const selected = networkRemotesInPrimaryOrder(stdout)[0]
   return selected
     ? {
         canonicalKey: selected.canonicalKey,
@@ -135,4 +154,10 @@ export function deriveGitRemoteIdentity(stdout: string): GitRemoteIdentity | nul
         remoteUrl: selected.url
       }
     : null
+}
+
+/** The remote that plays origin's role when origin is missing or a local path, picked as project identity picks it. */
+export function deriveOriginStandInRemoteName(stdout: string): string | null {
+  const selected = networkRemotesInPrimaryOrder(stdout).find((entry) => entry.name !== 'upstream')
+  return selected && selected.name !== 'origin' ? selected.name : null
 }

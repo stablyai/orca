@@ -1,11 +1,13 @@
-import { parse as parseToml } from 'smol-toml'
 import type { AgentType } from '../../agent-status/contracts/agent-status-types'
 import type { AgentChoiceCliForm } from './agent-launch-choices'
-import type { CatalogOptionApply } from '../../agent-session/options/agent-session-option-catalog-types'
+import type { CatalogOptionApply } from '../../agent-session/options/catalog-providers/agent-session-option-catalog-types'
 import { mergeAgentChoiceSettings, withoutInlineAgentChoiceSettings } from './agent-choice-settings'
-import { removeAgentArgOption } from '../../agent-session/options/agent-session-option-agent-args'
+import { removeAgentArgOption } from '../../agent-session/options/launch/agent-session-option-agent-args'
 
 type ChoiceCliArgumentForm = Exclude<AgentChoiceCliForm, { kind: 'recipe' }>
+
+// Bare TOML 1.0 keywords starting with [A-Za-z_] parse as non-string scalars and must be quoted.
+const BARE_TOML_SCALAR_KEYWORDS = new Set(['true', 'false', 'inf', 'nan'])
 
 export function agentChoiceConfigValue(value: string, key: string): string | undefined {
   const separator = value.indexOf('=')
@@ -14,20 +16,8 @@ export function agentChoiceConfigValue(value: string, key: string): string | und
     : undefined
 }
 
-/** CLI config values are TOML scalars, with invalid TOML falling back to a literal string. */
-export function agentChoiceConfigString(value: string): string | undefined {
-  try {
-    const scalar = parseToml(`value=${value}`)
-    return Object.keys(scalar).length === 1 && typeof scalar.value === 'string'
-      ? scalar.value
-      : undefined
-  } catch {
-    return value.trim().replace(/^["']+|["']+$/g, '')
-  }
-}
-
 export function agentChoiceConfigCanonicalString(value: string): string | undefined {
-  return /^[A-Za-z_][A-Za-z0-9_./:-]*$/.test(value) && agentChoiceConfigString(value) === value
+  return /^[A-Za-z_][A-Za-z0-9_./:-]*$/.test(value) && !BARE_TOML_SCALAR_KEYWORDS.has(value)
     ? value
     : undefined
 }

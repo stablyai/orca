@@ -4,15 +4,15 @@ import {
   withGitHubRepoExecution,
   ghRepoExecOptions,
   githubRepoContext,
+  type GitHubRemoteIdentityProbeOptions,
   type LocalGitExecOptions
 } from './github-repository-identity'
 
-import type { IssueSourcePreference } from '../../../shared/repo-types'
+import type { IssueSourcePreference } from '../../../shared/repository/repo-types'
 import {
   githubRepoIdentityKey,
   isDefaultGitHubHost
 } from '../../../shared/github/repositories/repository-identity-key'
-import { shouldProbeGitRemote } from '../../git/remotes/remote-name-listing'
 
 import { isGitHubHostAuthenticated } from './github-enterprise-repository'
 import { githubHostExecOptions } from './github-repository-host'
@@ -38,26 +38,26 @@ export type GitHubRepoExecution = {
 export async function getIssueGitHubApiRepository(
   repoPath: string,
   connectionId?: string | null,
-  localGitOptions: LocalGitExecOptions = {}
+  localGitOptions: LocalGitExecOptions = {},
+  ...probe: [] | [GitHubRemoteIdentityProbeOptions]
 ): Promise<GitHubApiRepository | null> {
   return withGitHubRepoExecution(repoPath, connectionId, localGitOptions, async () => {
-    const originPromise = getGitHubApiRepositoryForRemote(
+    const originPromise = getOriginGitHubApiRepository(
       repoPath,
-      'origin',
       connectionId,
-      localGitOptions
+      localGitOptions,
+      ...probe
     ).then(
       (value) => ({ status: 'fulfilled' as const, value }),
       (reason: unknown) => ({ status: 'rejected' as const, reason })
     )
-    const upstream = (await shouldProbeGitRemote(
+    const upstream = await getGitHubApiRepositoryForRemote(
       repoPath,
       'upstream',
       connectionId,
-      localGitOptions
-    ))
-      ? await getGitHubApiRepositoryForRemote(repoPath, 'upstream', connectionId, localGitOptions)
-      : null
+      localGitOptions,
+      ...probe
+    )
     if (upstream) {
       return upstream
     }
@@ -81,30 +81,16 @@ export async function resolveGitHubApiRepositoryCandidates(
   localGitOptions: LocalGitExecOptions = {}
 ): Promise<GitHubApiRepositoryCandidates> {
   return withGitHubRepoExecution(repoPath, connectionId, localGitOptions, async () => {
-    const originPromise = getGitHubApiRepositoryForRemote(
-      repoPath,
-      'origin',
-      connectionId,
-      localGitOptions,
-      {
-        requireVerifiedSshProbe: true
-      }
-    ).then(
+    const originPromise = getOriginGitHubApiRepository(repoPath, connectionId, localGitOptions, {
+      requireVerifiedSshProbe: true
+    }).then(
       (value) => ({ status: 'fulfilled' as const, value }),
       (reason: unknown) => ({ status: 'rejected' as const, reason })
     )
-    const probeUpstream = await shouldProbeGitRemote(
-      repoPath,
-      'upstream',
-      connectionId,
-      localGitOptions
-    )
     const [upstream, originResult] = await Promise.all([
-      probeUpstream
-        ? getGitHubApiRepositoryForRemote(repoPath, 'upstream', connectionId, localGitOptions, {
-            requireVerifiedSshProbe: true
-          })
-        : null,
+      getGitHubApiRepositoryForRemote(repoPath, 'upstream', connectionId, localGitOptions, {
+        requireVerifiedSshProbe: true
+      }),
       originPromise
     ])
     if (originResult.status === 'rejected') {
@@ -138,7 +124,8 @@ export async function resolveIssueGitHubApiRepositorySource(
   repoPath: string,
   preference: IssueSourcePreference | undefined,
   connectionId?: string | null,
-  localGitOptions: LocalGitExecOptions = {}
+  localGitOptions: LocalGitExecOptions = {},
+  ...probe: [] | [GitHubRemoteIdentityProbeOptions]
 ): Promise<ResolvedGitHubApiRepositorySource> {
   return withGitHubRepoExecution(repoPath, connectionId, localGitOptions, async () => {
     if (preference === 'upstream') {
@@ -146,32 +133,33 @@ export async function resolveIssueGitHubApiRepositorySource(
         repoPath,
         'upstream',
         connectionId,
-        localGitOptions
+        localGitOptions,
+        ...probe
       )
       if (upstream) {
         return { source: upstream, fellBack: false }
       }
-      const origin = await getGitHubApiRepositoryForRemote(
+      const origin = await getOriginGitHubApiRepository(
         repoPath,
-        'origin',
         connectionId,
-        localGitOptions
+        localGitOptions,
+        ...probe
       )
       return { source: origin, fellBack: origin !== null }
     }
     if (preference === 'origin') {
       return {
-        source: await getGitHubApiRepositoryForRemote(
+        source: await getOriginGitHubApiRepository(
           repoPath,
-          'origin',
           connectionId,
-          localGitOptions
+          localGitOptions,
+          ...probe
         ),
         fellBack: false
       }
     }
     return {
-      source: await getIssueGitHubApiRepository(repoPath, connectionId, localGitOptions),
+      source: await getIssueGitHubApiRepository(repoPath, connectionId, localGitOptions, ...probe),
       fellBack: false
     }
   })

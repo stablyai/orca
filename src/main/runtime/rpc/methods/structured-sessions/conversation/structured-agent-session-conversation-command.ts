@@ -1,5 +1,5 @@
 import type { z } from 'zod'
-import type { ConversationCommandParams } from '../../../../../../shared/rpc-contract/structured-agent-session-params'
+import type { ConversationCommandParams } from '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-params'
 import { recordMobileChatSend } from '../../../../../telemetry/mobile-client-telemetry'
 import type { RpcContext } from '../../../core'
 import {
@@ -15,6 +15,10 @@ export async function runConversationCommandForClient(
   ctx: RpcContext
 ) {
   requireStructuredCapability(ctx)
+  // Queued outside the room, its card could never run; the room's own post can.
+  if (params.command === 'compact' && params.envelope.sessionId.startsWith('bot-group-')) {
+    throw new Error('Send through the group conversation to preserve its audience and provenance.')
+  }
   await ensureStructuredHostInstalled(ctx)
   const host = requireStructuredSessionHost(ctx, params.envelope.sessionId)
   await host.revealSession(params.envelope.sessionId)

@@ -22,9 +22,9 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
-import { ShortcutKeyCombo } from '@/components/ShortcutKeyCombo'
+import { ShortcutKeyCombo } from '@/components/ui/ShortcutKeyCombo'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import type { ShortcutKeyComboDetails } from '@/hooks/useShortcutLabel'
+import type { ShortcutKeyComboDetails } from '@/lib/keyboard/useShortcutLabel'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
@@ -143,6 +143,8 @@ export function IpynbRunPrompt({
 
 export function IpynbCellToolbar({
   kind,
+  canEdit,
+  canDelete,
   canMoveUp,
   canMoveDown,
   onKindChange,
@@ -151,6 +153,8 @@ export function IpynbCellToolbar({
   onDelete
 }: {
   kind: IpynbCellKind
+  canEdit: boolean
+  canDelete: boolean
   canMoveUp: boolean
   canMoveDown: boolean
   onKindChange: (kind: IpynbCellKind) => void
@@ -177,6 +181,7 @@ export function IpynbCellToolbar({
       </IpynbToolbarButton>
       <IpynbToolbarButton
         label={t('auto.components.editor.IpynbViewer.781abd6926', 'Delete cell')}
+        disabled={!canDelete}
         onClick={onDelete}
       >
         <Trash2 />
@@ -223,6 +228,9 @@ export function IpynbCellToolbar({
           <DropdownMenuRadioGroup
             value={kind}
             onValueChange={(value) => {
+              if (!canEdit) {
+                return
+              }
               const nextKind = CELL_KINDS.find((candidate) => candidate === value)
               if (nextKind) {
                 onKindChange(nextKind)
@@ -230,7 +238,7 @@ export function IpynbCellToolbar({
             }}
           >
             {CELL_KINDS.map((candidate) => (
-              <DropdownMenuRadioItem key={candidate} value={candidate}>
+              <DropdownMenuRadioItem key={candidate} value={candidate} disabled={!canEdit}>
                 {cellKindLabel(candidate, t)}
               </DropdownMenuRadioItem>
             ))}

@@ -1,5 +1,6 @@
-import type { EnvironmentDoctorCheck } from '../../shared/environment-doctor-types'
-import { parseOrcaYaml } from '../../shared/orca-yaml'
+import { resolve } from 'node:path'
+import type { EnvironmentDoctorCheck } from '../../shared/workspace-setup/environment-doctor/environment-doctor-types'
+import { parseOrcaYaml } from '../../shared/workspace-setup/orca-yaml'
 import {
   check,
   PROBE_TIMEOUT_MS,
@@ -82,11 +83,7 @@ async function setupRunnerExists(root: string, deps: EnvironmentDoctorDeps): Pro
   const result = await runSafely(
     deps,
     'git',
-    [
-      'rev-parse',
-      '--path-format=absolute',
-      ...SETUP_RUNNER_NAMES.flatMap((name) => ['--git-path', name])
-    ],
+    ['rev-parse', ...SETUP_RUNNER_NAMES.flatMap((name) => ['--git-path', name])],
     { cwd: root, timeoutMs: PROBE_TIMEOUT_MS }
   )
   if (result.code !== 0) {
@@ -96,6 +93,7 @@ async function setupRunnerExists(root: string, deps: EnvironmentDoctorDeps): Pro
     .split(/\r?\n/)
     .map((line) => line.trim())
     .filter(Boolean)
+    .map((line) => resolve(root, line))
   for (const path of paths) {
     if (await deps.exists(path)) {
       return true

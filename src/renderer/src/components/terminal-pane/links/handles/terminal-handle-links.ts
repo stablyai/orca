@@ -5,6 +5,8 @@ import { useAppStore } from '@/store/index'
 import { activateTabAndFocusPane } from '@/lib/workspace/tabs/activate-tab-and-focus-pane'
 import { focusTerminalTabSurface } from '@/components/terminal-pane/input/focus/focus-terminal-tab-surface'
 import { revealWorkspaceSurface } from '@/lib/workspace/activation/workspace-surface-reveal'
+import { runtimeTargetForOwnerEnvironment } from '@/runtime/rpc/targets/runtime-client-target'
+import type { RuntimeTerminalFocus } from '../../../../../../shared/terminal/runtime/runtime-terminal-contracts'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { parseRemoteRuntimePtyId } from '../../../../../../shared/remote-runtime/remote-runtime-pty-id'
 import {
@@ -17,8 +19,8 @@ import {
   ORCHESTRATION_TASK_PREFIX
 } from './terminal-orchestration-task-links'
 import {
-  isTerminalLinkActionActivation,
-  isTerminalLinkDirectActivation
+  isTerminalLinkDirectActivation,
+  isTerminalOwnedLinkGesture
 } from '../gestures/terminal-link-activation'
 import {
   requestTerminalLinkAction,
@@ -197,13 +199,11 @@ export function createTerminalHandleLinkProvider(
             range,
             text: parsed.text,
             activate: (event) => {
-              const directActivation = isTerminalLinkDirectActivation(event)
-              const actionActivation = isTerminalLinkActionActivation(event)
-              if (!directActivation && !actionActivation) {
+              if (!isTerminalOwnedLinkGesture(event)) {
                 return
               }
               let handled = false
-              if (directActivation) {
+              if (isTerminalLinkDirectActivation(event)) {
                 event?.preventDefault()
                 void activateParsedLink(parsed, deps.getRuntimeEnvironmentId())
                 handled = true
@@ -231,9 +231,7 @@ export function createTerminalHandleLinkProvider(
               }
             },
             hover: () => {
-              const showActions = deps.getLinkActionContext
-                ? deps.getLinkActionContext() !== null
-                : true
+              const showActions = deps.getLinkActionContext?.() !== null
               deps.linkTooltip.textContent = `${parsed.text} (${getTerminalHandleFocusHint(showActions)})`
               deps.linkTooltip.style.display = ''
             },
@@ -290,20 +288,36 @@ function ptyIdMatchesTerminalHandle(
 }
 
 function getTerminalHandleFocusHint(showActions: boolean): string {
-  const prefix = showActions ? 'Click for actions or ' : ''
-  return navigator.userAgent.includes('Mac')
-    ? `${prefix}⌘+click to switch terminal`
-    : `${prefix}Ctrl+click to switch terminal`
+  if (navigator.userAgent.includes('Mac')) {
+    return showActions
+      ? translate(
+          'auto.components.terminal.pane.linkOpenHints.handleMacActions',
+          'Click for actions or ⌘+click to switch terminal'
+        )
+      : translate(
+          'auto.components.terminal.pane.linkOpenHints.handleMac',
+          '⌘+click to switch terminal'
+        )
+  }
+  return showActions
+    ? translate(
+        'auto.components.terminal.pane.linkOpenHints.handleOtherActions',
+        'Click for actions or Ctrl+click to switch terminal'
+      )
+    : translate(
+        'auto.components.terminal.pane.linkOpenHints.handleOther',
+        'Ctrl+click to switch terminal'
+      )
 }
 
 export async function focusRuntimeTerminalHandle(
   handle: string,
-  runtimeEnvironmentId: string | null
-): Promise<void> {
-  const environmentId = runtimeEnvironmentId?.trim()
-  const target = environmentId
-    ? ({ kind: 'environment', environmentId } as const)
-    : ({ kind: 'local' } as const)
-  // Main owns term_* mapping; resolve through terminal.focus on click instead of mirroring hover state.
-  await callRuntimeRpc(target, 'terminal.focus', { terminal: handle, navigation: 'host' })
+  runtimeEnvironmentId: string | null,
+  signal?: AbortSignal
+): Promise<boolean> {
+  const target = runtimeTargetForOwnerEnvironment(runtimeEnvironmentId)
+  const params = { terminal: handle, navigation: 'host' }
+  type Result = { focus: RuntimeTerminalFocus }
+  const { focus } = await callRuntimeRpc<Result>(target, 'terminal.focus', params, { signal })
+  return focus.navigated === true
 }

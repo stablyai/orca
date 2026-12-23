@@ -8,14 +8,17 @@ import {
   AGENT_JOURNAL_THREAD_SCOPE,
   type AgentJournalSubmission
 } from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import type { AgentSessionConversationCommand } from '../../../../shared/agent-session/agent-session-conversation-command'
-import { agentJournalTurnBody } from '../../../../shared/agent-session/lifecycle/agent-session-turn-record'
+import type { AgentSessionConversationCommand } from '../../../../shared/agent-session/conversation-context/agent-session-conversation-command'
+import { agentJournalTurnBody } from '../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
 import { structuredAgentSessionCommandTurn } from '../../../../shared/agent-session/view/structured-agent-session-command-turn-identity'
 import type { StructuredAgentSessionCommandHandoverContext } from '../operations/structured-agent-session-command-turn'
 
 /** Write refusal turn/row atomically before rejecting the still-queued submission; crash leaves recoverable waiting. */
 export async function refuseQueuedCommand(
-  ctx: StructuredAgentSessionCommandHandoverContext,
+  ctx: Pick<
+    StructuredAgentSessionCommandHandoverContext,
+    'journal' | 'fence' | 'now' | 'failureTextContext'
+  >,
   submission: AgentJournalSubmission,
   fact: SubmissionRejectionFact,
   refused: { state: 'rejected' } & AgentJournalDispatchRejection,

@@ -1,5 +1,8 @@
 import type { Worktree } from '../../../../../shared/worktree/types'
-import type { ExecutionHostId } from '../../../../../shared/execution-host'
+import {
+  canonicalExecutionHostId,
+  type ExecutionHostId
+} from '../../../../../shared/execution-host/execution-host'
 import {
   resolveWorktreeExecutionHost,
   type ExecutionHostOwnerRow
@@ -10,8 +13,34 @@ import {
 } from './worktree-runtime-owner-index'
 import { worktreeOwnerHostIds } from './workspace-catalog-owner-index'
 import { getIndexedRepoExecutionHostLookup } from './repo-owner-index'
+import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
 
 type WorktreeOwnerRow = Pick<Worktree, 'id' | 'repoId' | 'hostId' | 'runtimeOwnerEnvironmentId'>
+
+/** A paired runtime and its physical SSH host can serve the same qualified workspace. */
+export function isExecutionHostForWorktree(
+  state: {
+    worktreesByRepo?: Record<string, readonly WorktreeOwnerRow[]>
+    repos?: readonly ExecutionHostOwnerRow[]
+  },
+  worktreeId: string,
+  worktreeHostId: ExecutionHostId,
+  executionHostId: ExecutionHostId | 'foreign' | null
+): boolean {
+  if (executionHostId === worktreeHostId) {
+    return true
+  }
+  if (!executionHostId || executionHostId === 'foreign') {
+    return false
+  }
+  const owner = resolveQualifiedWorktreeExecutionOwner(
+    selectWorktreesByRepo(state),
+    state.repos,
+    worktreeId,
+    worktreeHostId
+  )
+  return owner?.ownHostIds.includes(executionHostId) ?? false
+}
 
 /** Qualify legacy repo proof without changing the raw index's absent-host compatibility rule. */
 export function resolveQualifiedWorktreeExecutionOwner<W extends WorktreeOwnerRow>(
@@ -53,5 +82,19 @@ export function resolveQualifiedWorktreeExecutionOwner<W extends WorktreeOwnerRo
     hostId && hostId !== owner.hostId
       ? resolveWorktreeExecutionHost(lookup, { repoId: worktree.repoId, hostId })
       : owner
-  return selectedOwner.kind === 'resolved' ? { ...selectedOwner, worktree } : null
+  if (selectedOwner.kind !== 'resolved') {
+    return null
+  }
+  // Two paired servers can reach one SSH host; its panes then prove neither copy.
+  const ownHostIds = worktree.runtimeOwnerEnvironmentId?.trim()
+    ? worktreeOwnerHostIds(worktree).filter((id) =>
+        findIndexedWorktreeOwnerForHost(worktreesByRepo, worktreeId, id)
+      )
+    : [owner.hostId]
+  return {
+    ...selectedOwner,
+    worktree,
+    /** Every host whose panes surely belong to this copy, spelled as panes spell them. */
+    ownHostIds: ownHostIds.map((id) => canonicalExecutionHostId(id) ?? id)
+  }
 }

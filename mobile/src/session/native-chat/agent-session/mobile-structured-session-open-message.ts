@@ -1,13 +1,19 @@
 import { formatAgentTypeLabel } from '../../../../../src/shared/agent-status/presentation/agent-type-label'
-import type { StructuredSessionOpenFailure } from '../../../../../src/shared/open-structured-agent-session'
+import type { StructuredSessionOpenFailure } from '../../../../../src/shared/agent-session/view/open-structured-agent-session'
 import { translate } from '../../../i18n/mobile-i18n'
 
+/** `hostUpdate`: the shared update line for this screen's computer, said for a chat only a newer
+ *  Orca there reopens; callers that can't name the computer keep the old sentence. */
 export function mobileStructuredSessionOpenMessage(
   reason: StructuredSessionOpenFailure['reason'],
   displayLabel?: string,
   surface?: StructuredSessionOpenFailure['surface'],
-  workspaceKind?: StructuredSessionOpenFailure['workspaceKind']
+  workspaceKind?: StructuredSessionOpenFailure['workspaceKind'],
+  hostUpdate?: string
 ): string {
+  if (reason === 'unsupported' && hostUpdate) {
+    return hostUpdate
+  }
   if (reason === 'gone' && surface === 'terminal') {
     return translate(
       'session.structuredOpen.paneUnavailable',
@@ -15,6 +21,12 @@ export function mobileStructuredSessionOpenMessage(
     )
   }
   if (reason === 'workspace-missing') {
+    if (workspaceKind === 'project') {
+      return translate(
+        'session.structuredOpen.projectRemoved',
+        'The project was removed from Orca.'
+      )
+    }
     return workspaceKind === 'folder'
       ? translate(
           'session.structuredOpen.folderWorkspaceRemoved',

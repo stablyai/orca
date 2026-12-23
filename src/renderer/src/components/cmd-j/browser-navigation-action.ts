@@ -4,7 +4,7 @@ import type { Translate } from '@/i18n/use-translate'
 import {
   classifyExplicitUrl,
   classifyHostUrl
-} from '@/components/tab-bar/tab-create-entry-url-classification'
+} from '@/components/tab-bar/create-entry/tab-create-entry-url-classification'
 import { isCmdJPaletteQueryTooLarge } from './palette-results'
 import { getBrowserWorkspaceActionAvailability } from './quick-action-context'
 import { runBrowserWorkspaceAction, type CmdJQuickAction } from './quick-actions'
@@ -25,6 +25,10 @@ export function buildCmdJBrowserNavigationAction(
   if (!target || target.kind === 'blocked') {
     return null
   }
+  const destination =
+    target.kind === 'file-url'
+      ? { filePath: target.filePath, ...(target.hash ? { hash: target.hash } : {}) }
+      : target.url
   return {
     id: BROWSER_NAVIGATION_ACTION_ID,
     kind: 'action',
@@ -35,6 +39,6 @@ export function buildCmdJBrowserNavigationAction(
     sourceQuery: input,
     isAvailable: getBrowserWorkspaceActionAvailability,
     run: (context) =>
-      runBrowserWorkspaceAction(context, (groupId) => context.openBrowserUrl(groupId, target.url))
+      runBrowserWorkspaceAction(context, (groupId) => context.openBrowserUrl(groupId, destination))
   }
 }

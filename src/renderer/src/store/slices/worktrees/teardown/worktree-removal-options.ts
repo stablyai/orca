@@ -1,7 +1,7 @@
-import type { ExecutionHostId } from '../../../../../../shared/execution-host'
+import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import type { ConfirmedUnsavedDiscards } from './removed-workspace-unsaved-files'
 
-import type { NestedWorktreeRemovalApproval } from '../../../../../../shared/worktree/nested-removal'
+import type { NestedWorktreeRemovalApproval } from '../../../../../../shared/worktree/removal/nested-removal'
 
 export type RemoveWorktreeOptions = {
   /** Renderer-only admission check after hook trust, immediately before destructive dispatch. */
@@ -22,4 +22,6 @@ export type RemoveWorktreeOptions = {
   ignoreWorkspaceCleanupScanSurvivors?: boolean
   /** The text a dialog listed when the user confirmed discarding it; other edits are offered back. */
   confirmedDiscards?: ConfirmedUnsavedDiscards
+  /** Only unregister a freshly verified absent prunable checkout; keep if a directory reappeared. */
+  requireMissingCheckout?: boolean
 }

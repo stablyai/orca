@@ -1,12 +1,12 @@
 import type { FolderWorkspace } from '../../shared/folder-workspaces/folder-workspace-types'
-import type { RuntimeWorktreeListResult } from '../../shared/runtime-worktree-contracts'
+import type { RuntimeWorktreeListResult } from '../../shared/worktree/catalog/runtime-worktree-contracts'
 import {
   isWslUncPathForCallerLinuxPath,
   isWslUncPathForLinuxMountedPath
-} from '../../shared/cross-platform-path'
-import { parseWslUncPath } from '../../shared/wsl-paths'
+} from '../../shared/file-access/wsl-path-aliases'
 import type { RuntimeClient } from '../runtime/client'
-import { RuntimeClientError, RuntimeRpcFailureError } from '../runtime/types'
+import { getWslCallerDistro } from '../hosts/wsl-caller-distro'
+import { RuntimeClientError, RuntimeRpcFailureError } from '../runtime/connection/types'
 
 async function listFolderPaths(client: RuntimeClient): Promise<string[]> {
   try {
@@ -30,8 +30,9 @@ export async function resolveCallerDistroPathSelector(
   cwd: string,
   client: RuntimeClient
 ): Promise<string> {
-  // A UNC cwd proves Windows/WSL routing; WSL_DISTRO_NAME is also set for Linux-native runtimes.
-  const callerDistro = parseWslUncPath(cwd)?.distro
+  // A /mnt path needs no distro proof; a Linux selector needs the caller's, which the bridge keeps
+  // even when the cwd is a drive path rather than a UNC one.
+  const callerDistro = getWslCallerDistro(cwd)
   const linuxPath = selector.startsWith('path:') ? selector.slice(5) : ''
   const isLinuxMountedPath = /^\/mnt\/[A-Za-z](?:\/|$)/.test(linuxPath)
   if (

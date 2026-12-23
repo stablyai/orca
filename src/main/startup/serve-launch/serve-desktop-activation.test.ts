@@ -1,41 +1,41 @@
-import { describe, expect, it, vi } from 'vitest'
-import { createServeDesktopActivationGate } from './serve-desktop-activation'
+import { expect, it, vi } from 'vitest'
+import {
+  createServeDesktopActivationGate,
+  SERVE_OWN_VIRTUAL_DISPLAY_BLOCKED_REASON,
+  settleServeDesktopActivation
+} from './serve-desktop-activation'
 
-describe('createServeDesktopActivationGate', () => {
-  it('coalesces activation requests while serve is initializing and drains once when ready', () => {
-    const activateWindow = vi.fn()
-    const gate = createServeDesktopActivationGate({
-      initialState: 'initializing',
-      activateWindow
-    })
-
-    gate.requestActivation()
-    gate.requestActivation()
-
-    expect(activateWindow).not.toHaveBeenCalled()
-    expect(gate.getState()).toBe('initializing')
-
-    gate.markReady()
-
-    expect(activateWindow).toHaveBeenCalledOnce()
-    expect(gate.getState()).toBe('ready')
+function settleWithQueuedActivation(onOwnVirtualDisplay: boolean) {
+  const activateWindow = vi.fn()
+  const blockedReasons: string[] = []
+  const gate = createServeDesktopActivationGate({
+    initialState: 'initializing',
+    activateWindow,
+    onBlocked: (reason) => blockedReasons.push(reason)
   })
+  // A second app launch on the same profile asks the running serve for its window.
+  gate.requestActivation()
+  settleServeDesktopActivation(gate, { hasPersistentPtyProvider: true, onOwnVirtualDisplay })
+  gate.requestActivation()
+  return {
+    state: gate.getState(),
+    windowOpens: activateWindow.mock.calls.length,
+    blockedReasons
+  }
+}
 
-  it('drops pending activation and fails closed when promotion is blocked', () => {
-    const activateWindow = vi.fn()
-    const onBlocked = vi.fn()
-    const gate = createServeDesktopActivationGate({
-      initialState: 'initializing',
-      activateWindow,
-      onBlocked
-    })
-
-    gate.requestActivation()
-    gate.markBlocked('persistent PTY provider unavailable')
-    gate.requestActivation()
-
-    expect(activateWindow).not.toHaveBeenCalled()
-    expect(onBlocked).toHaveBeenCalledTimes(2)
-    expect(gate.getState()).toBe('blocked')
+it('never opens a window on the Xvfb serve started for itself', () => {
+  expect(settleWithQueuedActivation(true)).toEqual({
+    state: 'blocked',
+    windowOpens: 0,
+    blockedReasons: [
+      SERVE_OWN_VIRTUAL_DISPLAY_BLOCKED_REASON,
+      SERVE_OWN_VIRTUAL_DISPLAY_BLOCKED_REASON
+    ]
+  })
+  expect(settleWithQueuedActivation(false)).toEqual({
+    state: 'ready',
+    windowOpens: 2,
+    blockedReasons: []
   })
 })

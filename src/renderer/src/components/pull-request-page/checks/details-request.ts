@@ -11,7 +11,7 @@ import {
   settleGitHubChecksTabDetails,
   type CheckDetailsLoadState,
   type GitHubChecksTabState
-} from '@/components/github-checks-tab-state'
+} from '@/components/github/github-checks-tab-state'
 import {
   getGitHubRuntimeRepoId,
   type GitHubRuntimeHost
@@ -63,7 +63,9 @@ export function requestPullRequestCheckDetails(args: {
             workflowRunId: args.check.workflowRunId,
             checkName: args.check.name,
             url: args.check.url,
-            prRepo: args.prRepo
+            prRepo: args.prRepo,
+            // Only a click or Retry asks: the user's act may start a stopped WSL distro.
+            wakeWslDistro: true
           },
           { timeoutMs: 30_000, signal }
         )
@@ -75,7 +77,8 @@ export function requestPullRequestCheckDetails(args: {
           workflowRunId: args.check.workflowRunId,
           checkName: args.check.name,
           url: args.check.url,
-          prRepo: args.prRepo
+          prRepo: args.prRepo,
+          wakeWslDistro: true
         })
   )
   void detailsRequest

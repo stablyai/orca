@@ -2,6 +2,7 @@ import type Database from '../../../../sqlite/sync-database'
 import type { OrchestrationDb } from '../orchestration-db'
 import { currentRunCoordinatorSessionAddressSql } from './run-coordinator-orca-session'
 import { orcaSessionAddressSql, orcaSessionIdOfAddressSql } from '../orca-session-address-sql'
+import { resetRunMailboxAudienceCache } from '../messages/run-mailbox-audience-cache'
 
 /** Mail to an active Dispatch assignee's address in the same Run is that worker's, not coordinator mail. */
 export function activeDispatchOwnsAddressSql(runIdSql: string, addressSql: string): string {
@@ -56,19 +57,18 @@ export function runOwnsDirectMessageSql(messageSql: string): string {
       OR ${activeDispatchOwnsAddressSql(runIdSql, addressSql)}))`
 }
 
+/** True when the alias is new; the calling mutation announces it with its own changes. */
 export function rememberRunCoordinatorHandle(
   this: OrchestrationDb,
   runId: string,
   terminalHandle: string
-): void {
+): boolean {
   const changed = this.db
     .prepare(
       `INSERT OR IGNORE INTO run_coordinator_handles (run_id, terminal_handle) VALUES (?, ?)`
     )
     .run(runId, terminalHandle)
-  if (changed.changes) {
-    this.crewChanges.notify(new Set(['topology']))
-  }
+  return Number(changed.changes) > 0
 }
 
 const CURRENT_COORDINATOR_SESSION_ADDRESS_SQL = currentRunCoordinatorSessionAddressSql('runs')
@@ -151,8 +151,8 @@ export function routeAllUnreadDirectMessagesToRunMailbox(
   this: OrchestrationDb,
   runId: string,
   directHandle: string
-): void {
-  this.db
+): number {
+  const moved = this.db
     .prepare(
       `UPDATE messages SET to_handle = ?
        WHERE run_id = ? AND to_handle = ? AND read = 0
@@ -165,6 +165,10 @@ export function routeAllUnreadDirectMessagesToRunMailbox(
          )`
     )
     .run(`run:${runId}`, runId, directHandle)
+  if (Number(moved.changes) > 0) {
+    resetRunMailboxAudienceCache(this, `run:${runId}`)
+  }
+  return Number(moved.changes)
 }
 
 export type RunCoordinatorMailRoutingMethods = {

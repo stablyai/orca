@@ -1,75 +1,46 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import {
-  __resetLocalWorktreeMetadataPruneGateForTests,
-  forgetLocalWorktreeMetadataPruneGate,
+  getLocalWorktreeMetadataPruneInputsGeneration,
   invalidateLocalWorktreeMetadataPruneInputs,
+  invalidateLocalWorktreeMetadataPruneInputsForOwners,
   isLocalWorktreeMetadataPruneDue,
-  markLocalWorktreeMetadataPruneStarted,
-  recordLocalWorktreeListingForPruneGate,
-  requireLocalWorktreeMetadataPrune
+  markLocalWorktreeMetadataPruneStarted
 } from './local-worktree-metadata-prune-gate'
 
 describe('local worktree metadata prune gate', () => {
-  beforeEach(() => {
-    __resetLocalWorktreeMetadataPruneGateForTests()
+  it('re-arms only the released repo, even when a claim captured earlier lands afterwards', () => {
+    markLocalWorktreeMetadataPruneStarted('repo-a')
+    markLocalWorktreeMetadataPruneStarted('repo-b')
+    const capturedForA = getLocalWorktreeMetadataPruneInputsGeneration('repo-a')
+
+    invalidateLocalWorktreeMetadataPruneInputsForOwners(
+      ['repo-a::/work/a-feature', 'folder:not-a-worktree', null],
+      'automation-run-finished'
+    )
+    markLocalWorktreeMetadataPruneStarted('repo-a', capturedForA)
+
+    expect(isLocalWorktreeMetadataPruneDue('repo-a')).toBe(true)
+    expect(isLocalWorktreeMetadataPruneDue('repo-b')).toBe(false)
+
+    markLocalWorktreeMetadataPruneStarted('repo-a')
+    invalidateLocalWorktreeMetadataPruneInputs('session-host-removed')
+    expect(isLocalWorktreeMetadataPruneDue('repo-a')).toBe(true)
+    expect(isLocalWorktreeMetadataPruneDue('repo-b')).toBe(true)
   })
 
-  it('stays undue indefinitely once a pass ran and nothing changed', () => {
-    markLocalWorktreeMetadataPruneStarted('repo-1')
+  it('scopes missing-worktree-sessions-pruned, session-owner-removed, and worktree-metadata-removed to affected repos only', () => {
+    for (const reason of [
+      'missing-worktree-sessions-pruned',
+      'session-owner-removed',
+      'worktree-metadata-removed'
+    ] as const) {
+      markLocalWorktreeMetadataPruneStarted('repo-a')
+      markLocalWorktreeMetadataPruneStarted('repo-b')
 
-    expect(isLocalWorktreeMetadataPruneDue('repo-1')).toBe(false)
-    recordLocalWorktreeListingForPruneGate('repo-1', ['/a', '/b'])
-    recordLocalWorktreeListingForPruneGate('repo-1', ['/b', '/a'])
-    expect(isLocalWorktreeMetadataPruneDue('repo-1')).toBe(false)
-  })
+      invalidateLocalWorktreeMetadataPruneInputsForOwners(['repo-a::/work/a-feature'], reason)
 
-  it('re-arms one repo on its own worktree lifecycle event', () => {
-    markLocalWorktreeMetadataPruneStarted('repo-1')
-    markLocalWorktreeMetadataPruneStarted('repo-2')
-
-    requireLocalWorktreeMetadataPrune('repo-1')
-
-    expect(isLocalWorktreeMetadataPruneDue('repo-1')).toBe(true)
-    expect(isLocalWorktreeMetadataPruneDue('repo-2')).toBe(false)
-  })
-
-  it('re-arms every repo when ownership state may have released a row', () => {
-    markLocalWorktreeMetadataPruneStarted('repo-1')
-    markLocalWorktreeMetadataPruneStarted('repo-2')
-
-    invalidateLocalWorktreeMetadataPruneInputs()
-
-    expect(isLocalWorktreeMetadataPruneDue('repo-1')).toBe(true)
-    expect(isLocalWorktreeMetadataPruneDue('repo-2')).toBe(true)
-  })
-
-  it('runs each repo once per invalidation, not once per scan', () => {
-    invalidateLocalWorktreeMetadataPruneInputs()
-    expect(isLocalWorktreeMetadataPruneDue('repo-1')).toBe(true)
-    markLocalWorktreeMetadataPruneStarted('repo-1')
-
-    expect(isLocalWorktreeMetadataPruneDue('repo-1')).toBe(false)
-    expect(isLocalWorktreeMetadataPruneDue('repo-1')).toBe(false)
-  })
-
-  it('re-arms when a later listing differs from the one the last pass ran against', () => {
-    recordLocalWorktreeListingForPruneGate('repo-1', ['/a', '/b'])
-    markLocalWorktreeMetadataPruneStarted('repo-1')
-
-    recordLocalWorktreeListingForPruneGate('repo-1', ['/a'])
-
-    expect(isLocalWorktreeMetadataPruneDue('repo-1')).toBe(true)
-  })
-
-  it('drops gate state for a deregistered repo', () => {
-    recordLocalWorktreeListingForPruneGate('repo-1', ['/a'])
-    markLocalWorktreeMetadataPruneStarted('repo-1')
-
-    forgetLocalWorktreeMetadataPruneGate('repo-1')
-
-    expect(isLocalWorktreeMetadataPruneDue('repo-1')).toBe(true)
-    recordLocalWorktreeListingForPruneGate('repo-1', ['/a'])
-    markLocalWorktreeMetadataPruneStarted('repo-1')
-    expect(isLocalWorktreeMetadataPruneDue('repo-1')).toBe(false)
+      expect(isLocalWorktreeMetadataPruneDue('repo-a'), reason).toBe(true)
+      expect(isLocalWorktreeMetadataPruneDue('repo-b'), reason).toBe(false)
+    }
   })
 })

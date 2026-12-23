@@ -1,25 +1,26 @@
+import { cancelSettingsListReveal } from '../section-layout/settings-list-scroll'
+import { resolveProjectSubPage } from '../repository/project/ProjectSettingsHub'
 import { resolveGeneralSubPage } from '../general/general-sub-pages'
+import { mcpServerSubPageFromNavigation } from '../mcp-servers/mcp-server-sub-page'
+import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 import { useEffect } from 'react'
-import { toast } from 'sonner'
+import { useSettingsKeyboardNavigation } from '../navigation/use-settings-keyboard-navigation'
+import { ORCA_AUTOMATIC_UPDATE_PREPARE_EVENT } from '../../../../../shared/updater/updater-renderer-events'
 import { useAppStore } from '../../../store/index'
-import { keybindingMatchesAction } from '../../../../../shared/keybindings/matching'
 import { resolveAppearanceAccordionDeepLink } from '../appearance/appearance-usage-percentage-search'
-import { registerWindowCloseGuard } from '../../window-close-request-coordinator'
+import { registerWindowCloseGuard } from '../../../app-shell/shutdown/window-close-request-coordinator'
 import { isIntentionalAppRestartInProgress } from '@/app-shell/updates/updater-beforeunload'
-import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
-import { hasVisibleOverlay } from '@/lib/overlay-interaction/visible-overlay'
-import { translate } from '@/i18n/i18n'
 import {
   getSettingsTargetHostSelection,
   resolveSettingsTargetRepoId
 } from '../navigation/settings-project-list'
 import type { SettingsStoreModel } from './use-settings-store-model'
 import type { SettingsInteractionController } from './use-settings-interaction-controller'
+import { getSettingsSectionId } from '../navigation/settings-navigation-foundations'
 import {
-  getSettingsSectionId,
-  SHORTCUTS_ESCAPE_CONFIRM_TOAST_ID,
-  SHORTCUTS_ESCAPE_CONFIRM_WINDOW_MS
-} from '../navigation/settings-navigation-foundations'
+  cancelPendingSettingsTargetFocus,
+  holdSettingsTargetFocusRequest
+} from '../navigation/settings-target-focus'
 
 export function useSettingsPageEffects(
   model: SettingsStoreModel,
@@ -28,10 +29,12 @@ export function useSettingsPageEffects(
   const {
     activeSectionId,
     setGeneralSubPage,
+    setMcpServerSubPage,
+    setProjectSubPage,
+    settingsHostScope,
     clearSettingsTarget,
     fetchKeybindings,
     fetchSettings,
-    keybindings,
     refreshModelStates,
     repoIdToHostSelection,
     repoIdToRepresentative,
@@ -54,9 +57,9 @@ export function useSettingsPageEffects(
     hasUnsavedSourceControlAiPromptChangesRef,
     pendingNavSectionRef,
     pendingScrollTargetRef,
-    promptDiscardSourceControlAiPromptChanges,
-    searchInputRef,
-    shortcutsEscapeConfirmUntilRef
+    pendingFocusTargetRef,
+    pendingFocusWatchRef,
+    promptDiscardSourceControlAiPromptChanges
   } = interactions
 
   useEffect(() => {
@@ -64,6 +67,14 @@ export function useSettingsPageEffects(
       setGeneralSubPage(null)
     }
   }, [activeSectionId, setGeneralSubPage])
+
+  // A server's page is one host's; another host or section goes back to the list.
+  const settingsHostKey = runtimeTargetEnvironmentId(settingsHostScope.target)
+  useEffect(() => {
+    setMcpServerSubPage((page) =>
+      page && activeSectionId === 'mcp-servers' && page.host === settingsHostKey ? page : null
+    )
+  }, [activeSectionId, settingsHostKey, setMcpServerSubPage])
 
   useEffect(() => {
     fetchSettings()
@@ -88,52 +99,17 @@ export function useSettingsPageEffects(
     }
   }, [refreshModelStates, setVoiceModelStatesLoading, showDesktopOnlySettings])
 
-  useEffect(() => {
-    const handleKeyDown = (event: KeyboardEvent): void => {
-      if (event.key !== 'Escape' || event.defaultPrevented) {
-        return
-      }
-      // Nested overlays own Escape before page navigation.
-      if (hasVisibleOverlay()) {
-        return
-      }
-      // IME composition owns Escape; ordinary controls may close Settings.
-      if (event.isComposing) {
-        return
-      }
-      if (activeSectionId === 'shortcuts') {
-        event.preventDefault()
-        const now = Date.now()
-        if (now <= shortcutsEscapeConfirmUntilRef.current) {
-          shortcutsEscapeConfirmUntilRef.current = 0
-          toast.dismiss(SHORTCUTS_ESCAPE_CONFIRM_TOAST_ID)
-          void closeSettingsPageWithPromptGuard()
-          return
-        }
-        shortcutsEscapeConfirmUntilRef.current = now + SHORTCUTS_ESCAPE_CONFIRM_WINDOW_MS
-        toast.info(
-          translate(
-            'auto.components.settings.Settings.acc7bbdefd',
-            'Press ESC again to exit settings'
-          ),
-          {
-            id: SHORTCUTS_ESCAPE_CONFIRM_TOAST_ID,
-            duration: SHORTCUTS_ESCAPE_CONFIRM_WINDOW_MS,
-            className: 'whitespace-nowrap'
-          }
-        )
-        return
-      }
-      void closeSettingsPageWithPromptGuard()
-    }
-
-    document.addEventListener('keydown', handleKeyDown)
-    return () => document.removeEventListener('keydown', handleKeyDown)
-  }, [activeSectionId, closeSettingsPageWithPromptGuard, shortcutsEscapeConfirmUntilRef])
+  useSettingsKeyboardNavigation(model, interactions)
 
   // Use the discard dialog for close/quit; a bare unload veto offers no way to resolve dirty state.
   useEffect(() => {
-    return registerWindowCloseGuard(() => {
+    const protectDraft = (event: Event): void => {
+      if (hasUnsavedSourceControlAiPromptChangesRef.current) {
+        event.preventDefault()
+      }
+    }
+    window.addEventListener(ORCA_AUTOMATIC_UPDATE_PREPARE_EVENT, protectDraft)
+    const unregisterCloseGuard = registerWindowCloseGuard(() => {
       if (isIntentionalAppRestartInProgress()) {
         return true
       }
@@ -142,28 +118,11 @@ export function useSettingsPageEffects(
       }
       return promptDiscardSourceControlAiPromptChanges()
     })
-  }, [hasUnsavedSourceControlAiPromptChangesRef, promptDiscardSourceControlAiPromptChanges])
-
-  useEffect(() => {
-    const handleFindShortcut = (event: KeyboardEvent): void => {
-      if (event.defaultPrevented) {
-        return
-      }
-      if (!keybindingMatchesAction('settings.search', event, getShortcutPlatform(), keybindings)) {
-        return
-      }
-      const input = searchInputRef.current
-      if (!input) {
-        return
-      }
-      event.preventDefault()
-      input.focus()
-      input.select()
+    return () => {
+      unregisterCloseGuard()
+      window.removeEventListener(ORCA_AUTOMATIC_UPDATE_PREPARE_EVENT, protectDraft)
     }
-
-    document.addEventListener('keydown', handleFindShortcut)
-    return () => document.removeEventListener('keydown', handleFindShortcut)
-  }, [keybindings, searchInputRef])
+  }, [hasUnsavedSourceControlAiPromptChangesRef, promptDiscardSourceControlAiPromptChanges])
 
   useEffect(() => {
     if (!settings || !settingsNavigationTarget) {
@@ -173,7 +132,8 @@ export function useSettingsPageEffects(
     const paneSectionId = getSettingsSectionId(
       settingsNavigationTarget.pane,
       settingsNavigationTarget.repoId,
-      repoIdToRepresentative
+      repoIdToRepresentative,
+      settingsNavigationTarget.sectionId
     )
     if (settingsNavigationTarget.intent === 'toggle' && activeSectionId === paneSectionId) {
       clearSettingsTarget()
@@ -201,12 +161,30 @@ export function useSettingsPageEffects(
         )
       }
     }
-    if (settingsNavigationTarget.pane === 'general') {
+    if (settingsNavigationTarget.pane === 'repo') {
+      setProjectSubPage(resolveProjectSubPage(settingsNavigationTarget.sectionId))
+    } else if (settingsNavigationTarget.pane === 'general') {
       setGeneralSubPage(resolveGeneralSubPage(settingsNavigationTarget.sectionId))
+    } else if (settingsNavigationTarget.pane === 'mcp-servers') {
+      setMcpServerSubPage(
+        mcpServerSubPageFromNavigation(settingsNavigationTarget, settingsHostScope.target)
+      )
     }
+    cancelSettingsListReveal()
     consumeSettingsNavigation(settingsNavigationTarget)
+    // A newer navigation supersedes any focus an earlier deep link is still waiting to give.
+    cancelPendingSettingsTargetFocus({ pendingFocusTargetRef, pendingFocusWatchRef })
     pendingNavSectionRef.current = paneSectionId
-    pendingScrollTargetRef.current = settingsNavigationTarget.sectionId ?? paneSectionId
+    pendingScrollTargetRef.current =
+      settingsNavigationTarget.pane === 'bots' || settingsNavigationTarget.pane === 'mcp-servers'
+        ? paneSectionId
+        : (settingsNavigationTarget.sectionId ?? paneSectionId)
+    if (settingsNavigationTarget.focusFirstControl && settingsNavigationTarget.sectionId) {
+      holdSettingsTargetFocusRequest(
+        { pendingFocusTargetRef, pendingFocusWatchRef },
+        settingsNavigationTarget.sectionId
+      )
+    }
     setHighlightedSettingsTarget(
       settingsNavigationTarget.pane === 'developer-permissions' &&
         settingsNavigationTarget.sectionId
@@ -242,6 +220,8 @@ export function useSettingsPageEffects(
     closeSettingsPageWithPromptGuard,
     pendingNavSectionRef,
     pendingScrollTargetRef,
+    pendingFocusTargetRef,
+    pendingFocusWatchRef,
     repoIdToHostSelection,
     repoIdToRepresentative,
     setHighlightedSettingsTarget,
@@ -251,6 +231,9 @@ export function useSettingsPageEffects(
     setRemoteServerAddIntentSignal,
     consumeSettingsNavigation,
     setGeneralSubPage,
+    setMcpServerSubPage,
+    setProjectSubPage,
+    settingsHostScope.target,
     setSettingsProjectHostSelection,
     setSshHostAddIntentSignal,
     settings,

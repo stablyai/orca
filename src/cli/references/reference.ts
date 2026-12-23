@@ -1,7 +1,7 @@
 import type {
   RuntimeReferenceFindResult,
   RuntimeReferenceListResult
-} from '../../shared/runtime-reference-contracts'
+} from '../../shared/workspace-attachments/runtime-reference-contracts'
 import type { WorkspaceAttachment } from '../../shared/worktree/types'
 import {
   getWorkspaceReferenceIdentifier,
@@ -12,7 +12,7 @@ import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
 import {
   getOptionalPositiveIntegerFlag,
   getOptionalStringFlag,
-  getRepeatedStringFlag,
+  getPresentNonBlankRepeatedStringFlag,
   getRequiredStringFlag
 } from '../arguments/flags'
 import { printResult } from '../output/command-result-output'
@@ -22,8 +22,8 @@ import {
   parseReferenceUrls,
   resolveReferenceInputs
 } from './reference-input'
-import { RuntimeClientError } from '../runtime/types'
-import type { RuntimeRpcSuccess } from '../../shared/runtime-rpc-envelope'
+import { RuntimeClientError } from '../runtime/connection/types'
+import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 
 // Older hosts may advertise linked-item deltas without supporting reference.*.
 async function callReference<TResult>(
@@ -94,12 +94,12 @@ function formatFind(result: RuntimeReferenceFindResult): string {
 async function mutateReferences(context: HandlerContext, operation: 'add' | 'remove') {
   const { flags, client, json } = context
   const target = workspaceTarget(context)
-  const values = getRepeatedStringFlag(flags, 'url')
+  const values = getPresentNonBlankRepeatedStringFlag(flags, 'url')
   const input =
     operation === 'add'
       ? await resolveReferenceInputs(context, parseReferenceInputs(values))
       : parseReferenceUrls(values)
-  const keys = operation === 'remove' ? getRepeatedStringFlag(flags, 'key') : []
+  const keys = operation === 'remove' ? getPresentNonBlankRepeatedStringFlag(flags, 'key') : []
   if (input.length === 0 && keys.length === 0) {
     throw new RuntimeClientError(
       'invalid_argument',

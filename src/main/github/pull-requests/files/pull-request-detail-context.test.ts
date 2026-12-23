@@ -1,138 +1,66 @@
-import type * as GithubRepositoryIdentityModule from '../../repositories/github-repository-identity'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { LocalGitExecOptions } from '../../repositories/github-repository-identity'
+import { expect, it, vi } from 'vitest'
+import { ghExecFileAsync } from '../../../git/command-runner/hosted-cli/gh-exec-file'
+import { getPRDetailContext, withStandingReviewVerdicts } from './pull-request-detail-context'
 
-const { exec, guard, spend } = vi.hoisted(() => ({ exec: vi.fn(), guard: vi.fn(), spend: vi.fn() }))
-vi.mock('../../../git/command-runner/hosted-cli/gh-exec-file', () => ({
-  ghExecFileAsync: exec
-}))
+vi.mock('../../../git/command-runner/hosted-cli/gh-exec-file', () => ({ ghExecFileAsync: vi.fn() }))
 
-vi.mock('../../repositories/github-repository-identity', async (importOriginal) => ({
-  ...(await importOriginal<typeof GithubRepositoryIdentityModule>()),
-  githubRepoContext: (
-    repoPath: string,
-    connectionId: string | null,
-    options: LocalGitExecOptions
-  ) => ({ repoPath, connectionId, ...options }),
-  ghRepoExecOptions: ({ repoPath, ...options }: { repoPath: string }) => ({
-    cwd: repoPath,
-    ...options
-  })
-}))
-vi.mock('../../api/rate-limit', () => ({
-  repositoryRateLimitGuard: guard,
-  noteRepositoryRateLimitSpend: spend
-}))
-
-import { getPRDetailContext } from './pull-request-detail-context'
-
-const repository = { owner: 'acme', repo: 'widgets', host: 'github.com' }
-const participant = { login: 'reviewer', name: null, avatarUrl: 'https://avatars/reviewer' }
-const files = {
-  pageInfo: { hasNextPage: false, endCursor: null },
-  nodes: [{ path: 'src/changed.ts', viewerViewedState: 'VIEWED' }]
+const repository = { owner: 'acme', repo: 'project', host: 'github.com' }
+const comment = (login: string) => ({ login, state: 'COMMENTED', avatarUrl: null })
+const item = {
+  latestReviews: [comment('approver'), comment('blocker'), comment('dismissed'), comment('other')]
 }
 
-function response(
-  pullRequest: Record<string, unknown> | null = { participants: { nodes: [participant] } },
-  viewedPullRequest: Record<string, unknown> | null = { id: 'PR_42', files },
-  errors?: Record<string, unknown>[]
-) {
-  return {
-    stdout: JSON.stringify({ data: { repository: { pullRequest, viewedPullRequest } }, errors })
+function readContext(latestOpinionatedReviews: unknown, errors?: unknown[]) {
+  const pullRequest = {
+    body: 'Body',
+    headRefOid: 'head',
+    baseRefOid: 'base',
+    participants: { nodes: [{ login: 'approver', avatarUrl: '' }] },
+    latestOpinionatedReviews
   }
-}
-
-function mockReads(reads: ({ stdout: string } | Error | { code: number; stdout: string })[]) {
-  exec.mockImplementation(async (args: string[]) => {
-    if (args.includes('graphql')) {
-      const next = reads.shift()
-      if (!next) {
-        throw new Error('Unexpected GraphQL read')
-      }
-      if (next instanceof Error || 'code' in next) {
-        throw next
-      }
-      return next
+  const viewedPullRequest = {
+    id: 'PR_7',
+    files: {
+      pageInfo: { hasNextPage: false },
+      nodes: [{ path: 'src/a.ts', viewerViewedState: 'VIEWED' }]
     }
-    throw new Error('Unexpected non-GraphQL read')
+  }
+  const data = { repository: { pullRequest, viewedPullRequest } }
+  vi.mocked(ghExecFileAsync).mockResolvedValueOnce({
+    stdout: JSON.stringify({ data, errors }),
+    stderr: ''
   })
+  return getPRDetailContext('/repo', 7, repository)
 }
 
-function graphqlCalls(): string[][] {
-  return exec.mock.calls.flatMap(([args]) => (args.includes('graphql') ? [args] : []))
-}
+it('restores the standing verdict of a reviewer who commented afterwards', async () => {
+  const { standingVerdicts } = await readContext({
+    nodes: [
+      { state: 'APPROVED', author: { login: 'approver' } },
+      { state: 'CHANGES_REQUESTED', author: { login: 'blocker' } },
+      { state: 'DISMISSED', author: { login: 'dismissed' } },
+      { state: 'APPROVED', author: null },
+      null
+    ]
+  })
 
-beforeEach(() => {
-  vi.resetAllMocks()
-  guard.mockReturnValue({ blocked: false })
+  expect(withStandingReviewVerdicts(item, standingVerdicts).latestReviews).toEqual([
+    { login: 'approver', state: 'APPROVED', avatarUrl: null },
+    { login: 'blocker', state: 'CHANGES_REQUESTED', avatarUrl: null },
+    comment('dismissed'),
+    comment('other')
+  ])
 })
 
-describe('PR detail context requests', () => {
-  it('paginates only files after the first page and retains nullable viewer states', async () => {
-    mockReads([
-      response(undefined, {
-        id: 'PR_42',
-        files: { ...files, pageInfo: { hasNextPage: true, endCursor: 'cursor-1' } }
-      }),
-      response(null, {
-        id: 'PR_42',
-        files: { ...files, nodes: [null, { path: 'src/unknown.ts', viewerViewedState: null }] }
-      })
-    ])
-    const result = await getPRDetailContext('/repo', 42, repository)
-    expect(result.viewedStates?.viewedStates).toEqual(new Map([['src/changed.ts', 'VIEWED']]))
-    expect(result.participants).toEqual([participant])
-    expect(graphqlCalls()).toHaveLength(2)
-    expect(graphqlCalls()[1]).toContain('after=cursor-1')
-    expect(graphqlCalls()[1].join(' ')).not.toContain('participants')
-  })
+it('loses only the verdicts when GitHub cannot return them', async () => {
+  const context = await readContext(null, [
+    { path: ['repository', 'pullRequest', 'latestOpinionatedReviews'] }
+  ])
 
-  it.each([
-    { path: ['repository', 'pullRequest', 'participants'] },
-    { path: ['repository', 'pullRequest'] }
-  ])('retains viewed files when an error nulls the participant PR at $path', async ({ path }) => {
-    mockReads([{ code: 1, ...response(null, { id: 'PR_42', files }, [{ path }]) }, response()])
-    const result = await getPRDetailContext('/repo', 42, repository)
-    expect(result.participants).toEqual([participant])
-    expect(result.viewedStates?.pullRequestId).toBe('PR_42')
-    expect(result.viewedStates?.viewedStates.get('src/changed.ts')).toBe('VIEWED')
-    expect(graphqlCalls()).toHaveLength(2)
-    expect(graphqlCalls()[1].join(' ')).not.toContain('viewerViewedState')
-  })
-
-  it('retains participants when the viewed PR alias is nulled', async () => {
-    mockReads([
-      {
-        code: 1,
-        ...response(undefined, null, [{ path: ['repository', 'viewedPullRequest', 'id'] }])
-      }
-    ])
-    const result = await getPRDetailContext('/repo', 42, repository)
-    expect(result.participants).toEqual([participant])
-    expect(result.viewedStates).toBeNull()
-    expect(graphqlCalls()).toHaveLength(1)
-  })
-
-  it('does not publish partially paginated viewed files after a later page fails', async () => {
-    mockReads([
-      response(undefined, {
-        id: 'PR_42',
-        files: { ...files, pageInfo: { hasNextPage: true, endCursor: 'next' } }
-      }),
-      new Error('file page unavailable')
-    ])
-    const result = await getPRDetailContext('/repo', 42, repository)
-    expect(result.participants).toEqual([participant])
-    expect(result.viewedStates).toBeNull()
-    expect(graphqlCalls()).toHaveLength(2)
-  })
-
-  it('recovers participants after a failed query without retrying unavailable viewed state', async () => {
-    mockReads([new Error('Query failed'), response()])
-    const result = await getPRDetailContext('/repo', 42, repository)
-    expect(result.participants).toEqual([participant])
-    expect(result.viewedStates).toBeNull()
-    expect(graphqlCalls()).toHaveLength(2)
+  expect(withStandingReviewVerdicts(item, context.standingVerdicts)).toEqual(item)
+  expect(context).toMatchObject({
+    participants: [{ login: 'approver' }],
+    metadata: { body: 'Body', headSha: 'head', baseSha: 'base' },
+    viewedStates: { pullRequestId: 'PR_7', viewedStates: new Map([['src/a.ts', 'VIEWED']]) }
   })
 })

@@ -1,5 +1,5 @@
 import { toast } from 'sonner'
-import type { CliInstallStatus } from '../../../../../shared/cli-install-types'
+import type { CliInstallStatus } from '../../../../../shared/cli/cli-install-types'
 import { translate } from '@/i18n/i18n'
 import { formatCliUserFacingDetail } from '@/lib/cli/cli-user-facing-detail'
 
@@ -7,10 +7,6 @@ type EnsureOrcaCliAvailableOptions = {
   onStatusChange?: (status: CliInstallStatus) => void
   registrationPromptDelayMs?: number
 }
-
-export const CLI_PREREQUISITE_REGISTRATION_TOAST = 'Orca needs to register its CLI on PATH.'
-export const CLI_PREREQUISITE_REGISTRATION_TOAST_DESCRIPTION =
-  'Approve the system prompt so skill setup can use the Orca CLI command.'
 
 export function isOrcaCliAvailableOnPath(status: CliInstallStatus | null | undefined): boolean {
   return status?.state === 'installed' && status.pathConfigured === true
@@ -58,9 +54,18 @@ export async function ensureOrcaCliAvailableForAgentSkillTerminal({
 }
 
 async function showOrcaCliRegistrationPromptToast(delayMs = 700): Promise<void> {
-  toast.message(CLI_PREREQUISITE_REGISTRATION_TOAST, {
-    description: CLI_PREREQUISITE_REGISTRATION_TOAST_DESCRIPTION
-  })
+  toast.message(
+    translate(
+      'auto.lib.agentSkillCliPrerequisite.registrationToastTitle',
+      'Orca needs to register its CLI on PATH.'
+    ),
+    {
+      description: translate(
+        'auto.lib.agentSkillCliPrerequisite.registrationToastDescription',
+        'Approve the system prompt so skill setup can use the Orca CLI command.'
+      )
+    }
+  )
   await delay(delayMs)
 }
 

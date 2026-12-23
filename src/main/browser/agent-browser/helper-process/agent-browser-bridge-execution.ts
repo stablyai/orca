@@ -1,11 +1,18 @@
 import { execFile } from 'node:child_process'
 import type { WebContents } from 'electron'
 import { BrowserError } from '../../browser-error'
+import { assertTeamAllowsBrowserUse } from '../../browser-team-policy'
+import { getActiveRpcCaller } from '../../../runtime/rpc/callers/active-call'
+import { isAgentRpcCaller } from '../../../runtime/rpc/callers/rpc-caller-identity'
 import {
   isCdpProxyRejectedError,
   isTabClosedTransportError,
   pageUnavailableMessageForSession
 } from './agent-browser-command-errors'
+import {
+  agentBrowserOfflineChange,
+  unconfirmedOfflineWrite
+} from '../protocol/agent-browser-offline'
 import { translateResult } from '../protocol/agent-browser-bridge-result'
 import {
   AGENT_BROWSER_BATCH_ARGS,
@@ -16,7 +23,10 @@ import { AgentBrowserBridgeTabs } from '../session-routing/agent-browser-bridge-
 import { assertRemoteCliBrowserAccess } from '../../../runtime/desktop-browser-bridge/remote-cli-browser-scope'
 import { assertExpectedPageUrlForStep } from '../../cdp/input/browser-expected-page-url'
 import { ORCA_TAB_SESSION_PREFIX } from '../session-lifecycle/agent-browser-session-name'
-import { canSkipAgentBrowserSessionReset } from '../session-lifecycle/agent-browser-session-reset'
+import {
+  canSkipAgentBrowserSessionReset,
+  waitForAgentBrowserSessionExit
+} from '../session-lifecycle/agent-browser-session-reset'
 import {
   AGENT_BROWSER_CLEANUP_TIMEOUT_MS,
   type AgentBrowserCleanupOptions
@@ -71,6 +81,9 @@ export abstract class AgentBrowserBridgeExecution extends AgentBrowserBridgeTabs
     if (this.shutdownStarted) {
       throw new BrowserError('browser_owner_unavailable', 'Browser runtime is shutting down')
     }
+    if (isAgentRpcCaller(getActiveRpcCaller())) {
+      assertTeamAllowsBrowserUse()
+    }
   }
 
   protected async execAgentBrowser(
@@ -104,15 +117,25 @@ export abstract class AgentBrowserBridgeExecution extends AgentBrowserBridgeTabs
     if (pointAtTarget) {
       session.proxy.pointAtNextNode(true)
     }
-    let stdout: string
+    let translated: ReturnType<typeof translateResult>
     try {
-      stdout = await this.runAgentBrowserCommand(sessionName, session, commandArgs, execOptions)
+      const stdout = await this.runAgentBrowserCommand(
+        sessionName,
+        session,
+        commandArgs,
+        execOptions
+      )
+      translated = translateResult(stdout, execOptions)
+    } catch (error) {
+      if (await unconfirmedOfflineWrite(commandArgs, error)) {
+        session.offline = 'unknown'
+      }
+      throw error
     } finally {
       if (pointAtTarget) {
         session.proxy.pointAtNextNode(false)
       }
     }
-    const translated = translateResult(stdout, execOptions)
 
     if (!translated.ok) {
       throw this.createCommandError(
@@ -123,6 +146,8 @@ export abstract class AgentBrowserBridgeExecution extends AgentBrowserBridgeTabs
       )
     }
 
+    session.offline =
+      (await agentBrowserOfflineChange(commandArgs, translated.result)) ?? session.offline
     if (agentBrowserResultMintsRefs(translated.result)) {
       const browserPageId = this.resolveTabIdSafe(session.webContentsId)
       if (browserPageId) {
@@ -184,7 +209,7 @@ export abstract class AgentBrowserBridgeExecution extends AgentBrowserBridgeTabs
     return new BrowserError('browser_tab_not_found', pageUnavailableMessageForSession(sessionName))
   }
 
-  protected closeStaleAgentBrowserSession(sessionName: string): Promise<void> {
+  protected async closeStaleAgentBrowserSession(sessionName: string): Promise<void> {
     if (
       canSkipAgentBrowserSessionReset({
         ownsSocketDirectory: this.ownsAgentBrowserSocketDirectory,
@@ -192,9 +217,9 @@ export abstract class AgentBrowserBridgeExecution extends AgentBrowserBridgeTabs
         sessionName
       })
     ) {
-      return Promise.resolve()
+      return
     }
-    return new Promise((resolve, reject) => {
+    await new Promise<void>((resolve, reject) => {
       let child: ReturnType<typeof execFile> | null = null
       let settled = false
 
@@ -250,6 +275,11 @@ export abstract class AgentBrowserBridgeExecution extends AgentBrowserBridgeTabs
           )
         )
       }
+    })
+    await waitForAgentBrowserSessionExit({
+      ownsSocketDirectory: this.ownsAgentBrowserSocketDirectory,
+      socketDirectory: this.agentBrowserEnv.AGENT_BROWSER_SOCKET_DIR,
+      sessionName
     })
   }
 

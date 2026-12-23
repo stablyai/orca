@@ -1,20 +1,19 @@
 import React from 'react'
 import type { VirtualItem } from '@tanstack/react-virtual'
 import type { AppState } from '@/store/types'
-import type { Repo } from '../../../../../../shared/repo-types'
-import type {
-  WorkspaceLineage,
-  WorktreeLineage
-} from '../../../../../../shared/worktree/lineage-types'
+import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { Worktree } from '../../../../../../shared/worktree/types'
 import { getWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
-import { isActiveSidebarWorkspace } from '../../../../../../shared/sidebar-list/active-workspace'
+import { isActiveSidebarWorkspace } from '../../../../../../shared/sidebar-list/selection/active-workspace'
 
 import {
   type FolderWorkspacePathStatus,
   isConfirmedStaleFolderPathStatus
 } from '../../../../../../shared/folder-workspaces/folder-workspace-path-status'
-import { folderWorkspaceToWorktree } from '../../../../../../shared/folder-workspaces/folder-workspace-worktree'
+import {
+  folderWorkspaceToWorktree,
+  getFolderWorkspaceHostIdentity
+} from '../../../../../../shared/folder-workspaces/folder-workspace-worktree'
 import WorktreeCard from '../../workspace-card/surface/WorktreeCard'
 import type { WorktreeGroupBy } from '../../../../../../shared/sidebar-list/row-types'
 import { getVirtualRowTransform } from '../viewport/virtual-rows'
@@ -27,22 +26,30 @@ import type { LineageToggleHandler } from '../../workspace-card/identity/worktre
 import { getFolderWorkspaceCardPrDisplay } from '../../workspace-card/review/folder-workspace-card-pr-display'
 import { FolderPathStatusIndicator } from './FolderPathStatusIndicator'
 import type { WorktreeItemRowContext } from './item-row'
-import type { FolderWorkspaceItemRow } from '../listing/renderable-rows'
+import {
+  isPinnedWorktreeRow,
+  workspaceRowKey,
+  type FolderWorkspaceItemRow
+} from '../listing/renderable-rows'
+import type { LineageRowFrame } from '../listing/lineage-row-projection'
 import { forwardOptionPressToCardSurface, getWorktreeOptionId } from './option-dom'
+import { formatWindowLabel } from '@/lib/workspace/ownership/window-label'
+import { getSidebarWorkspaceMarkerWindowKey } from '@/lib/workspace/ownership/window-ownership-index'
+import type { WindowOwnershipLookup } from '../../../../../../shared/window-ownership/window-ownership-lookup'
 
 export type FolderWorkspaceRowContext = {
   groupBy: WorktreeGroupBy
   newCardStyle: boolean
   settings: AppState['settings']
+  ownershipIndex: WindowOwnershipLookup
   activeWorktreeId: string | null
   activeWorkspaceExecutionHostId: AppState['activeWorkspaceExecutionHostId']
   currentWorktreeId: string | null
   selectedWorktreeIds: ReadonlySet<string>
   repoMap: Map<string, Repo>
   worktreeMap: Map<string, Worktree>
-  worktreeLineageById: Record<string, WorktreeLineage>
-  workspaceLineageByChildKey: Record<string, WorkspaceLineage>
-  crossStoreChildrenByFolderId: ReadonlyMap<string, readonly Worktree[]>
+  /** selectSidebarChildrenByParentIdentity */
+  childrenByParentIdentity: ReadonlyMap<string, readonly Worktree[]>
   prCache: AppState['prCache'] | null
   hostedReviewCache: AppState['hostedReviewCache'] | null
   getCachedFolderWorkspacePathStatus: (request: {
@@ -61,7 +68,10 @@ export type FolderWorkspaceRowContext = {
     worktree: Worktree,
     rowKey: string
   ) => void
-} & Pick<WorktreeItemRowContext, 'worktreeDragState' | 'nativeLineageDropTargetIdentity'>
+} & Pick<
+  WorktreeItemRowContext,
+  'getActiveSurfaceVariant' | 'worktreeDragState' | 'nativeLineageDropTargetIdentity'
+>
 
 /** The folder's own nested workspaces: its disclosure, and their cards when shown inline. */
 export type FolderRowLineage = {
@@ -85,16 +95,30 @@ export function renderFolderWorkspaceOption(args: {
   ctx: FolderWorkspaceRowContext
   row: FolderWorkspaceItemRow
   vItem?: VirtualItem
+  frame?: LineageRowFrame
   measureVirtualRowElement?: (element: HTMLDivElement | null) => void
   lineage?: FolderRowLineage
 }): React.JSX.Element {
-  const { ctx, row, vItem, lineage } = args
+  const { ctx, row, vItem, lineage, frame } = args
   const folderWorktree = folderWorkspaceToWorktree(row.folderWorkspace)
   const folderWorktreeIdentity = getWorktreeHostIdentity(folderWorktree)
-  const isActiveWorktree = isActiveSidebarWorkspace(folderWorktree, {
-    worktreeId: ctx.activeWorktreeId,
-    hostId: ctx.activeWorkspaceExecutionHostId ?? null
-  })
+  const rowKey = workspaceRowKey(row)
+  const pinned = isPinnedWorktreeRow(row)
+  const windowMarkerOwnerKey = getSidebarWorkspaceMarkerWindowKey(
+    folderWorktree.id,
+    folderWorktree.hostId,
+    ctx.ownershipIndex
+  )
+  const isWindowMarker = windowMarkerOwnerKey !== null
+  const windowMarkerLabel = windowMarkerOwnerKey
+    ? formatWindowLabel(windowMarkerOwnerKey, ctx.ownershipIndex.snapshot)
+    : null
+  const isActiveWorktree =
+    !isWindowMarker &&
+    isActiveSidebarWorkspace(folderWorktree, {
+      worktreeId: ctx.activeWorktreeId,
+      hostId: ctx.activeWorkspaceExecutionHostId ?? null
+    })
   const pathStatus = ctx.getCachedFolderWorkspacePathStatus({
     scope: 'folder-workspace',
     folderWorkspaceId: row.folderWorkspace.id
@@ -103,34 +127,34 @@ export function renderFolderWorkspaceOption(args: {
     pathStatus?.exists === false &&
     (isConfirmedStaleFolderPathStatus(pathStatus) || pathStatus.reason === 'ambiguous-connection')
   const folderPrDisplay = getFolderWorkspaceCardPrDisplay({
-    folderWorkspaceId: row.folderWorkspace.id,
-    workspaceLineageByChildKey: ctx.workspaceLineageByChildKey,
-    crossStoreChildren: ctx.crossStoreChildrenByFolderId.get(row.folderWorkspace.id) ?? [],
-    worktreeLineageById: ctx.worktreeLineageById,
-    worktreeMap: ctx.worktreeMap,
+    folderIdentity: getFolderWorkspaceHostIdentity(row.folderWorkspace),
+    childrenByParentIdentity: ctx.childrenByParentIdentity,
     repoMap: ctx.repoMap,
     hostedReviewCache: ctx.hostedReviewCache,
     prCache: ctx.prCache,
     settings: ctx.settings
   })
-  const { surfaceInset, cardContentIndent } = getFolderWorkspaceRowGeometry({
+  const geometry = getFolderWorkspaceRowGeometry({
     experimentalNewWorktreeCardStyle: ctx.newCardStyle,
     isFolderBackedWorkspaceChild:
-      ctx.groupBy === 'repo' && row.projectGroup.createdFrom === 'folder-scan',
+      !pinned && ctx.groupBy === 'repo' && row.projectGroup.createdFrom === 'folder-scan',
     isGrouped: ctx.groupBy !== 'none',
     groupDepth: row.groupDepth,
     lineageDepth: row.depth
   })
+  const surfaceInset = frame?.left ?? geometry.surfaceInset
+  const cardContentIndent = frame?.contentIndent ?? geometry.cardContentIndent
   return (
     <div
       key={vItem?.key ?? row.key}
-      id={getWorktreeOptionId(folderWorktreeIdentity)}
+      id={getWorktreeOptionId(rowKey)}
       role="option"
       aria-selected={ctx.selectedWorktreeIds.has(folderWorktreeIdentity)}
       aria-current={isActiveWorktree ? 'page' : undefined}
       data-worktree-id={folderWorktree.id}
       data-worktree-host-identity={folderWorktreeIdentity}
-      data-worktree-row-key={folderWorktreeIdentity}
+      data-worktree-row-key={rowKey}
+      data-worktree-window-marker={isWindowMarker ? 'true' : undefined}
       data-worktree-lineage-drop-row=""
       {...(vItem
         ? {
@@ -145,31 +169,35 @@ export function renderFolderWorkspaceOption(args: {
         : { className: 'relative' })}
       onClick={forwardOptionPressToCardSurface}
       onClickCapture={ctx.onRowClickCapture}
-      onPointerDown={(event) => ctx.onRowPointerDown(event, folderWorktree, folderWorktreeIdentity)}
+      onPointerDown={(event) => ctx.onRowPointerDown(event, folderWorktree, rowKey)}
     >
-      <div
-        className="relative"
-        style={surfaceInset > 0 ? { paddingLeft: surfaceInset } : undefined}
-      >
+      <div className="relative" style={{ paddingLeft: surfaceInset, paddingRight: frame?.right }}>
         <WorktreeCard
           worktree={folderWorktree}
           repo={undefined}
           isActive={isActiveWorktree}
           isMultiSelected={ctx.selectedWorktreeIds.has(folderWorktreeIdentity)}
           // A child-active folder looks active without the active card's side effects.
-          isActiveSurface={lineage?.childIsActive === true || isActiveWorktree}
-          isCurrentWorktree={ctx.currentWorktreeId === folderWorktree.id}
+          isActiveSurface={!isWindowMarker && (lineage?.childIsActive === true || isActiveWorktree)}
+          isCurrentWorktree={!isWindowMarker && ctx.currentWorktreeId === folderWorktree.id}
+          windowMarkerLabel={windowMarkerLabel}
+          windowMarkerOwnerKey={windowMarkerOwnerKey}
           contentIndent={cardContentIndent}
           flushSurface
           nativeDragEnabled={false}
           onImmediateActivate={activationDisabled ? undefined : ctx.onImmediateActivate}
-          activationRowKey={folderWorktreeIdentity}
+          activationRowKey={rowKey}
+          renameRowKey={rowKey}
+          inPinnedSection={pinned}
+          pinnedFolderGroupName={pinned ? row.projectGroup.name : undefined}
+          activeSurfaceVariant={isActiveWorktree ? ctx.getActiveSurfaceVariant(row) : 'primary'}
           onSelectionGesture={(event) => ctx.onSelectionGesture(event, folderWorktree)}
           onContextMenuSelect={ctx.onContextMenuSelect}
           statusPrDisplay={folderPrDisplay}
           hostContextLabel={row.hostContextLabel}
           lineageChildCount={row.lineageChildCount}
-          lineageChildWorktreeIds={row.lineageChildWorktreeIds}
+          lineageChildRefs={row.lineageChildRefs}
+          lineageDescendantIdentities={row.lineageDescendantIdentities}
           lineageCollapsed={row.lineageCollapsed}
           lineageChildren={lineage?.children}
           lineageChildrenStyle={
@@ -184,7 +212,10 @@ export function renderFolderWorkspaceOption(args: {
               ctx.nativeLineageDropTargetIdentity === folderWorktreeIdentity)
           )}
         />
-        <div className="pointer-events-auto absolute right-3 top-1.5">
+        <div
+          className="pointer-events-auto absolute right-3 top-1.5"
+          style={frame ? { right: frame.right + 12 } : undefined}
+        >
           <FolderPathStatusIndicator status={pathStatus} />
         </div>
       </div>

@@ -1,15 +1,29 @@
 import { describe, expect, it } from 'vitest'
-import { splitGeneratedCommitMessage } from './commit-message-generation'
+import { buildCommitMessagePrompt } from './commit-message-generation'
 
-describe('splitGeneratedCommitMessage', () => {
-  it('keeps a subject longer than 72 characters intact instead of chopping mid-word', () => {
-    const subject =
-      'feat(find, contribute): offer type-specific add actions on empty local results (#62)'
+describe('buildCommitMessagePrompt', () => {
+  it('keeps an emoji straddling the section cap whole', () => {
+    const prompt = buildCommitMessagePrompt(
+      { branch: 'main', stagedSummary: 'M file.ts', stagedPatch: 'diff' },
+      `${'x'.repeat(3_999)}😀 tail`
+    )
 
-    expect(splitGeneratedCommitMessage(`${subject}\n\n- Why`)).toEqual({
-      subject,
-      body: '- Why',
-      message: `${subject}\n\n- Why`
-    })
+    expect(prompt.isWellFormed()).toBe(true)
+    expect(prompt).toContain(`${'x'.repeat(3_999)}\n\n[truncated: 7 characters omitted]`)
+  })
+
+  it('keeps an emoji straddling the staged diff cap whole', () => {
+    const prompt = buildCommitMessagePrompt(
+      {
+        branch: 'main',
+        stagedSummary: 'M file.ts',
+        stagedPatch: `${'x'.repeat(59)}😀${'y'.repeat(100)}`
+      },
+      '',
+      100
+    )
+
+    expect(prompt.isWellFormed()).toBe(true)
+    expect(prompt).toContain(`${'x'.repeat(59)}\n...(diff truncated, 102 bytes omitted)\n`)
   })
 })

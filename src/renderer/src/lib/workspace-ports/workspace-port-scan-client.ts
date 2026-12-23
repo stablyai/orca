@@ -1,7 +1,7 @@
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { runtimeEnvironmentSupportsCapability } from '@/runtime/rpc/compatibility/runtime-capability-proof'
 import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
-import type { RuntimeClientTarget } from '../../../../shared/runtime-client-target'
+import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { callHostRoute } from '@/runtime/rpc/calls/host-route-call'
 import type { HostRoute } from '@/runtime/rpc/targets/runtime-client-target'
 import { toRuntimeWorktreeSelector } from '@/runtime/rpc/targets/runtime-worktree-selector'
@@ -12,9 +12,9 @@ import type {
   WorkspacePortPageProbeRequest,
   WorkspacePortPageProbeResult,
   WorkspacePortScanResult
-} from '../../../../shared/workspace-ports'
-import { normalizeExecutionHostId } from '../../../../shared/execution-host'
-import { WORKSPACE_PORTS_HOST_SCOPED_RUNTIME_CAPABILITY } from '../../../../shared/workspace-ports-runtime-capabilities'
+} from '../../../../shared/workspace/ports/workspace-ports'
+import { normalizeExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import { WORKSPACE_PORTS_HOST_SCOPED_RUNTIME_CAPABILITY } from '../../../../shared/remote-runtime/protocol/workspace-ports-runtime-capabilities'
 import { translate } from '@/i18n/i18n'
 
 export const WORKSPACE_PORTS_SERVER_SSH_UPDATE_REASON =
@@ -77,6 +77,7 @@ function isWorkspacePort(value: unknown): value is WorkspacePort {
     typeof value.port !== 'number' ||
     !Number.isFinite(value.port) ||
     !isOptionalFiniteNumber(value.pid) ||
+    !isOptionalString(value.socketId) ||
     !isOptionalString(value.processName) ||
     !WORKSPACE_PORT_PROTOCOLS.has(value.protocol as WorkspacePort['protocol'])
   ) {
@@ -96,6 +97,7 @@ function requireWorkspacePortScanResult(value: unknown): WorkspacePortScanResult
     !WORKSPACE_PORT_PLATFORMS.has(value.platform as NodeJS.Platform | 'unknown') ||
     typeof value.scannedAt !== 'number' ||
     !Number.isFinite(value.scannedAt) ||
+    (value.skipped !== undefined && typeof value.skipped !== 'boolean') ||
     ('unavailableReason' in value &&
       value.unavailableReason !== undefined &&
       typeof value.unavailableReason !== 'string')
@@ -105,20 +107,30 @@ function requireWorkspacePortScanResult(value: unknown): WorkspacePortScanResult
   return value as unknown as WorkspacePortScanResult
 }
 
+export type WorkspacePortScanMode = 'manual' | 'visible' | 'poll'
+
 export async function runWorkspacePortScanForTarget(
   target: RuntimeClientTarget,
-  repoId?: string
+  repoId?: string,
+  mode: WorkspacePortScanMode = 'manual',
+  fresh = false
 ): Promise<WorkspacePortScanResult> {
-  const params = repoId ? { repoId } : {}
+  const params = {
+    ...(repoId ? { repoId } : {}),
+    ...(mode === 'poll' ? { background: true } : {})
+  }
   if (target.kind === 'local') {
-    return requireWorkspacePortScanResult(await window.api.workspacePorts.scan(params))
+    return requireWorkspacePortScanResult(
+      await window.api.workspacePorts.scan(fresh ? { ...params, fresh } : params)
+    )
   }
   try {
     const result = await callRuntimeRpc<WorkspacePortScanResult>(
       target,
       'workspacePorts.scan',
       params,
-      { timeoutMs: WORKSPACE_PORT_RPC_TIMEOUT_MS }
+      // A visible panel needs listeners, but a periodic refresh must never wake an idle host.
+      { timeoutMs: WORKSPACE_PORT_RPC_TIMEOUT_MS, background: mode !== 'manual' }
     )
     return requireWorkspacePortScanResult(result)
   } catch (error) {

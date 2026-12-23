@@ -1,27 +1,29 @@
 import { resolveTerminalPaneOwnerContext } from '../host-state/terminal-pane-owner-context'
-import { useAppStore } from '@/store'
+import type { AppState } from '@/store/types'
 import { resolveTerminalWorktreeRoute } from '@/lib/workspace/ownership/terminal-worktree-route'
-import { parseWorkspaceKey } from '../../../../../shared/workspace-scope'
-import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/constants'
-import { isEphemeralSetupTerminalWorktreeId } from '../../../../../shared/ephemeral-setup-terminal-worktree-id'
-import { isLocalExecutionHost } from '../../../../../shared/execution-host'
+import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
+import { isEphemeralSetupTerminalWorktreeId } from '../../../../../shared/workspace-setup/ephemeral-setup-terminal-worktree-id'
+import { isLocalExecutionHost } from '../../../../../shared/execution-host/execution-host'
 import { settleTerminalPaneRecovery } from '../render-health/recovery/terminal-pane-recovery'
 import type { ConnectPanePtySession } from './connect-pane-pty-session'
 
-export function initializePaneConnectionContext(session: ConnectPanePtySession): void {
+export function initializePaneConnectionContext(
+  session: ConnectPanePtySession,
+  initialState: AppState
+): void {
   // Inject opaque ORCA_PANE_KEY matching tabId:leafId so global hooks can attribute callbacks without cwd lookup.
-  session.state = useAppStore.getState()
   session.parsedWorkspaceKey = parseWorkspaceKey(session.deps.worktreeId)
   session.restoredPtyIdForTransport =
     session.deps.restoredLeafId && session.deps.restoredPtyIdByLeafId
       ? (session.deps.restoredPtyIdByLeafId[session.deps.restoredLeafId] ?? null)
       : null
   session.terminalWorktreeRoute = resolveTerminalWorktreeRoute(
-    session.state,
+    initialState,
     session.deps.worktreeId
   )
   session.ownerContext = resolveTerminalPaneOwnerContext(
-    session.state,
+    initialState,
     session.deps.worktreeId,
     session.deps.tabId,
     session.terminalWorktreeRoute,

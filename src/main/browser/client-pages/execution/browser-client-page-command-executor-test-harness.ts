@@ -33,7 +33,7 @@ export function createCommand(
           }
         : { type: 'navigate', url: 'example.internal/path' },
     ...overrides
-  } as BrowserClientHostCommandEvent
+  }
 }
 
 export function createLifecycleClaim(
@@ -57,6 +57,7 @@ export function createHarness(options: { maxPages?: number } = {}) {
     executionHostIdentity: 'execution-host-record-a',
     legacyExecutionHostIdentity: 'legacy-execution-host-record-a',
     proxyEndpoint: { host: '127.0.0.1' as const, port: 43123 },
+    viewer: 'own-computer' as const,
     release: vi.fn(async () => {
       order.push('release-route')
     })
@@ -85,7 +86,7 @@ export function createHarness(options: { maxPages?: number } = {}) {
     legacyAuthorityConnectionIdentity: 'legacy-authority-record-a',
     storageScope: 'a'.repeat(64),
     maxPages: options.maxPages,
-    retainNetworkRoute: vi.fn(async () => {
+    retainNetworkRoute: vi.fn(async (_key: string, _signal: AbortSignal) => {
       order.push('retain-route')
       return route
     }),

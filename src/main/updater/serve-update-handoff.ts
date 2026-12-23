@@ -1,16 +1,18 @@
 import { mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs'
 import { basename, dirname } from 'node:path'
-import { BROWSER_SIDECAR_OWNER_ENV } from '../../shared/browser-sidecar-lifetime'
+import { BROWSER_SIDECAR_OWNER_ENV } from '../../shared/browser/runtime/browser-sidecar-lifetime'
 import { app } from 'electron'
 import { quitProcess } from '../startup/quit/process-quit-request'
+import { markBrowserEngineSidecarLaunch } from '../runtime/rpc/callers/browser-engine-sidecar-launch'
 import {
+  SERVE_APPIMAGE_RELAUNCH_ENV,
   SERVE_UPDATE_HANDOFF_PATH_ENV,
   getServeUpdateHandoffPath,
   parseServeUpdateHandoffState,
   type ServeSupervisorMessage,
   type ServeUpdateHandoffState
-} from '../../shared/serve-update-handoff'
-import { isSameUserDataPath } from '../../shared/serve-user-data-path'
+} from '../../shared/remote-runtime/serve-supervisor/serve-update-handoff'
+import { isSameUserDataPath } from '../../shared/remote-runtime/serve-supervisor/serve-user-data-path'
 import { getCanonicalUserDataPath } from '../persistence/loading-store/user-data-path'
 
 function getConfiguredHandoffPath(): string | null {
@@ -25,8 +27,29 @@ function getConfiguredHandoffPath(): string | null {
     : null
 }
 
+// Read once and cleared so agents and nested `orca serve` launches do not inherit the claim.
+const appImageRelaunchTarget = process.env[SERVE_APPIMAGE_RELAUNCH_ENV]
+delete process.env[SERVE_APPIMAGE_RELAUNCH_ENV]
+// electron-updater replaces APPIMAGE; only the file the supervisor watches leads to a restart.
+const isAppImageRelaunchSupervised =
+  process.platform === 'linux' &&
+  Boolean(appImageRelaunchTarget) &&
+  appImageRelaunchTarget === process.env.APPIMAGE
+
 export function hasServeUpdateSupervisor(): boolean {
-  return process.platform === 'darwin' && getConfiguredHandoffPath() !== null
+  return (
+    isAppImageRelaunchSupervised ||
+    (process.platform === 'darwin' && getConfiguredHandoffPath() !== null)
+  )
+}
+
+// electron-updater runs a just-installed AppImage once with this flag; that run must not launch Orca.
+export function exitIfAppImagePostInstall(): boolean {
+  if (process.platform === 'linux' && process.env.APPIMAGE_EXIT_AFTER_INSTALL === 'true') {
+    app.exit(0)
+    return true
+  }
+  return false
 }
 
 export function requestServeUpdateHandoff(targetVersion: string): boolean {
@@ -85,6 +108,9 @@ export function installServeSupervisorDisconnectQuit(
 ): () => void {
   const isBrowserSidecar = process.env[BROWSER_SIDECAR_OWNER_ENV] === '1'
   delete process.env[BROWSER_SIDECAR_OWNER_ENV]
+  if (isBrowserSidecar && isServeMode) {
+    markBrowserEngineSidecarLaunch()
+  }
   if (!isServeMode || (!isBrowserSidecar && !hasServeUpdateSupervisor())) {
     return () => undefined
   }
@@ -96,7 +122,10 @@ export function installServeSupervisorDisconnectQuit(
   return () => parent.off('disconnect', quit)
 }
 
-export function getServeUpdateHandoffFailure(): string | null {
+export function getServeUpdateHandoffFailure(): {
+  reason: string
+  targetVersion: string
+} | null {
   const handoffPath = getConfiguredHandoffPath()
   if (!handoffPath) {
     return null
@@ -110,7 +139,7 @@ export function getServeUpdateHandoffFailure(): string | null {
       unlinkSync(handoffPath)
       return null
     }
-    return state.reason
+    return { reason: state.reason, targetVersion: state.targetVersion }
   } catch {
     return null
   }

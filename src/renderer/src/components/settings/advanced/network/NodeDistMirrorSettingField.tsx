@@ -1,6 +1,6 @@
 import type React from 'react'
 import { useState } from 'react'
-import { normalizeNodeDistMirrorUrl } from '../../../../../../shared/node-dist-mirror'
+import { normalizeNodeDistMirrorUrl } from '../../../../../../shared/node-runtime/node-dist-mirror'
 import { Input } from '../../../ui/input'
 import { Label } from '../../../ui/label'
 import { useTranslate } from '@/i18n/use-translate'
@@ -75,7 +75,7 @@ export function NodeDistMirrorSettingField({
         <p className="text-xs text-muted-foreground">
           {t(
             'auto.components.settings.AdvancedNetworkSettingsSection.nodeDistMirrorDescription',
-            'Optional. A copy of nodejs.org/dist that Orca uses first when it installs Node on SSH and WSL servers. Each file is still checked against the release Orca expects.'
+            'Optional Node mirror for SSH and WSL installs. Orca checks files against the expected release.'
           )}
         </p>
       )}

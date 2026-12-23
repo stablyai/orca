@@ -2,7 +2,7 @@ import type { AgentJournalItemIdentity } from '../../../../shared/agent-session/
 import type { AgentJournalTurnItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentJournalTurnOutcome } from '../../../../shared/agent-status/lifecycle/agent-turn-outcome'
 import { agentJournalItemKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
-import { agentJournalTurnBody } from '../../../../shared/agent-session/lifecycle/agent-session-turn-record'
+import { agentJournalTurnBody } from '../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
 import type { StructuredAgentSessionAppendOptions } from '../../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-event-sink'
 import { claudeResultOutcome } from './claude-result-outcome'
 import type { ClaudeCommandTurn } from './claude-command-turn'
@@ -15,6 +15,8 @@ export type ClaudeCurrentTurn = {
   requestedAt?: number
   /** Anchor to the user echo, an unechoed started submission, or the provider-resumed lifecycle row. */
   userItemId: string
+  /** Root turn whose background task notification opened this turn, when idle. */
+  originTurnItemId?: string
   command?: ClaudeCommandTurn
 }
 
@@ -76,8 +78,9 @@ export function claudeTurnLifecycleItem(
   options: StructuredAgentSessionAppendOptions
   publishCoalescingKey: string
 } {
-  const { sessionId, turnId, startedAt, requestedAt, userItemId } = turn
+  const { sessionId, turnId, startedAt, requestedAt, userItemId, originTurnItemId } = turn
   const requested = requestedAt === undefined ? {} : { requestedAt }
+  const origin = originTurnItemId ? { originTurnItemId } : {}
   return {
     identity: claudeCurrentTurnIdentity(turn),
     body: agentJournalTurnBody(
@@ -90,9 +93,10 @@ export function claudeTurnLifecycleItem(
             ...requested,
             completedAt: end.completedAt,
             userItemId,
+            ...origin,
             ...(end.durationMs === undefined ? {} : { durationMs: end.durationMs })
           }
-        : { turnId, state: 'running', startedAt, ...requested, userItemId }
+        : { turnId, state: 'running', startedAt, ...requested, userItemId, ...origin }
     ),
     // Use the turn start timestamp so append latency does not inflate timing.
     options: end ? {} : { observedAt: startedAt },

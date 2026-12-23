@@ -1,7 +1,7 @@
 import {
   getUtf8ByteLengthForCodePoint,
   readUtf8CodePointAt
-} from '../../../../../../shared/utf8-byte-limits'
+} from '../../../../../../shared/text/utf8-byte-limits'
 
 export const COMMENT_BODY_NONBLANK_SCAN_MAX_BYTES = 64 * 1024
 
@@ -12,7 +12,7 @@ export type CommentBodySubmitState =
 
 type CommentBodyPresence = 'empty' | 'present' | 'too-large-leading-whitespace'
 
-function getCommentBodyPresence(
+export function getCommentBodyPresence(
   body: string,
   maxScanBytes = COMMENT_BODY_NONBLANK_SCAN_MAX_BYTES
 ): CommentBodyPresence {

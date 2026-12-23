@@ -1,4 +1,4 @@
-import { textLeftAfterSubmission } from '../../../../../shared/submitted-draft-text'
+import { textLeftAfterSubmission } from '../../../../../shared/native-chat/input/drafts/submitted-draft-text'
 import type { JSONContent } from '@tiptap/react'
 import {
   promptTextContent,
@@ -8,6 +8,20 @@ import type {
   NativeChatComposerDraft,
   NativeChatComposerDraftImage
 } from './native-chat-composer-draft-storage'
+
+export function samePastedTextFiles(
+  left: Readonly<Record<string, string>> | undefined,
+  right: Readonly<Record<string, string>> | undefined
+): boolean {
+  if (left === right) {
+    return true
+  }
+  const keys = Object.keys(left ?? {})
+  return (
+    keys.length === Object.keys(right ?? {}).length &&
+    keys.every((key) => right && Object.hasOwn(right, key) && left?.[key] === right[key])
+  )
+}
 
 /** Compare document values so adopting an equal editor copy cannot create a new unsaved change. */
 export function sameNativeChatComposerDraftDocument(

@@ -1,7 +1,11 @@
 import i18next, { type i18n, type TOptions } from 'i18next'
-import { resolvePluralFamilyKey } from '../../../src/shared/i18n-plural-family'
-import { pseudoLocalizeString } from '../../../src/shared/pseudo-localization'
-import { DEFAULT_UI_LOCALE, type SupportedUiLocale } from '../../../src/shared/ui-locale'
+import {
+  resolvePluralFamilyKey,
+  withEnglishPluralDefault
+} from '../../../src/shared/i18n/i18n-plural-family'
+import { installKoreanParticles } from '../../../src/shared/i18n/korean-particles'
+import { pseudoLocalizeString } from '../../../src/shared/i18n/pseudo-localization'
+import { DEFAULT_UI_LOCALE, type SupportedUiLocale } from '../../../src/shared/i18n/ui-locale'
 import enRuntimeRequired from './en-runtime-required.json'
 import { importLocaleCatalog, onLocaleCatalogArrival } from './locale-catalog-imports'
 
@@ -21,6 +25,7 @@ void mobileI18n.init({
   returnEmptyString: false,
   interpolation: { escapeValue: false }
 })
+installKoreanParticles(mobileI18n)
 
 let activeLocale: SupportedUiLocale = DEFAULT_UI_LOCALE
 let pseudoLocalization = false
@@ -41,8 +46,7 @@ function publish(): void {
 
 function translateUncached(key: string, fallback: string, options?: TOptions): string {
   const value = mobileI18n.t(resolvePluralFamilyKey(key, options), {
-    defaultValue: fallback,
-    ...options,
+    ...withEnglishPluralDefault(fallback, options),
     // Catalog text never nests keys; interpolated values must not either.
     nest: false
   })

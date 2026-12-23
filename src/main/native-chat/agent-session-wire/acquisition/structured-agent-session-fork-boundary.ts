@@ -1,7 +1,7 @@
-import { agentSessionProviderHandleRoot } from '../../../../shared/agent-session/lifecycle/agent-session-provider-handle-encoding'
-import { agentSessionCurrentContextRows } from '../../../../shared/agent-session/agent-session-context-clear'
-import { savedRewindKeys } from '../../../../shared/agent-session/lifecycle/agent-session-rewind'
-import { readAgentJournalTurn } from '../../../../shared/agent-session/lifecycle/agent-session-turn-record'
+import { agentSessionProviderHandleRoot } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
+import { agentSessionCurrentContextRows } from '../../../../shared/agent-session/conversation-context/agent-session-context-clear'
+import { savedRewindKeys } from '../../../../shared/agent-session/lifecycle/rewind/agent-session-rewind'
+import { readAgentJournalTurn } from '../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
 import { isRootAgentJournalItem } from '../../../../shared/agent-session/journal/agent-session-journal-producer'
 import type { AgentJournalSnapshot } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
@@ -16,7 +16,7 @@ export function structuredAgentSessionForkBoundary(
   snapshot: AgentJournalSnapshot,
   record: AgentSessionRecord,
   throughItemId: string,
-  capability: 'checkpoint' | 'tip' = 'checkpoint'
+  capability: 'checkpoint' | 'tip' | 'portable' = 'checkpoint'
 ): { checkpoint: Checkpoint; latest: boolean; nextItemId: string | null; retained: string } | null {
   const { items } = agentSessionCurrentContextRows(snapshot.items, snapshot.submissions)
   const index = items.findIndex((item) => item.itemId === throughItemId)
@@ -49,7 +49,8 @@ export function structuredAgentSessionForkBoundary(
   const nextIdentity = next && keys.nativeIdentity(nextTurn?.userItemId ?? next.itemId)
   const identity = keys.nativeIdentity(selected.itemId)
   const opener = turn?.userItemId ? keys.nativeIdentity(turn.userItemId) : undefined
-  const head = record.providerHandleChain.at(-1)
+  // A portable fork never reads the agent's conversation, so its session may move on.
+  const head = capability === 'portable' ? undefined : record.providerHandleChain.at(-1)
   const settled = Boolean(
     next ||
     (turn && (turn.state === 'completed' || turn.state === 'interrupted')) ||

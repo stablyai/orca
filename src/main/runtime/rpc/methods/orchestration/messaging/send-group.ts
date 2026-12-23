@@ -9,9 +9,9 @@ import { resolveGroupAddress } from '../../../../orchestration/addressing/groups
 import { isEquivalentPaneKey } from '../../../../orchestration/db/pane-key-match'
 import {
   resolveBareOrchestrationRecipient,
-  type BareRecipientResolution,
-  type SendRecipientWarning
+  type BareRecipientResolution
 } from './recipient-routing'
+import type { SendReceipt, SendRecipientWarning } from './send-recipient-warning'
 import {
   listAddressableStructuredWorkers,
   type OrchestrationAddressableAgent
@@ -19,13 +19,21 @@ import {
 import { legacyWorkerDeliveryContract } from '../routing'
 import { exposeMessages } from './mailbox-message-receipt'
 import { recordReceiptBeforeNudge } from './mutation-replay-nudge'
+import {
+  isLegacyAttachmentRefusal,
+  legacyAttachmentError
+} from './legacy-attachment-recipient-refusal'
+import { armStrandedGroupMessages } from './send-delivery-hold'
+import {
+  assertGroupRecipientsReachable,
+  filterReadableGroupRecipients
+} from './send-delivery-admission'
 
 import type { SendParams } from './send-params'
 import type { OrchestrationPartyIdentity as OrchestrationCallerIdentity } from '../../../../../../shared/orchestration/mailbox/orchestration-party-identity'
 import type { z } from 'zod'
 
 type SendParamsInput = z.infer<typeof SendParams>
-type SendReceipt = <T extends object>(receipt: T) => T & { warnings?: SendRecipientWarning[] }
 
 type GroupAgentSnapshot = OrchestrationAddressableAgent & { tabId?: string; leafId?: string }
 
@@ -251,16 +259,20 @@ export async function sendGroupMessage(args: {
   const senderMailboxKey = senderRecipient.ok
     ? `${senderRecipient.runId ?? ''}\u0000${senderRecipient.to}`
     : undefined
-  const seenMailboxes = new Set<string>()
-  const uniqueRecipients = deliverableRecipients.filter((resolution) => {
-    const mailboxKey = `${resolution.runId ?? ''}\u0000${resolution.to}`
-    if (mailboxKey === senderMailboxKey || seenMailboxes.has(mailboxKey)) {
-      return false
-    }
-    seenMailboxes.add(mailboxKey)
-    return true
-  })
+  const uniqueRecipients = filterReadableGroupRecipients(
+    { runtime, db, senderMailboxKey, warnings: groupWarnings, messageType: params.type },
+    deliverableRecipients
+  )
   if (uniqueRecipients.length === 0) {
+    // A member another Orca's Task holds names where its mail goes; say that instead of no recipient.
+    const legacy = resolvedRecipients.flatMap((resolution) =>
+      !resolution.ok && isLegacyAttachmentRefusal(resolution) ? [resolution] : []
+    )
+    if (legacy.length > 0) {
+      const message = legacy.map((resolution) => resolution.message).join(' ')
+      throw legacyAttachmentError({ code: legacy[0].code, message }, 'Nothing was sent.')
+    }
+    assertGroupRecipientsReachable(groupWarnings)
     throw new OrchestrationError(
       'terminal_not_found',
       `No recipient of ${groupAddress} resolved to a live terminal or durable Run/Dispatch mailbox.`
@@ -268,6 +280,7 @@ export async function sendGroupMessage(args: {
   }
 
   const threadId = params.threadId ?? `thread_${Date.now()}`
+  const senderDispatchId = db.getActiveDispatchForIdentity(from, senderPaneKey)?.id
   const messages = db.insertMessages(
     uniqueRecipients.map((resolution) => ({
       from,
@@ -279,12 +292,15 @@ export async function sendGroupMessage(args: {
       threadId,
       payload: params.payload,
       senderPaneKey,
+      senderDispatchId,
       runId: resolution.runId,
       deliveryContract: legacyWorkerDeliveryContract(
         runtime,
         resolution.runId ?? legacyCoordinatorRunId,
         resolution.to
-      )
+      ),
+      // A group send reaches many mailboxes at once; it hands work to no one chat.
+      delegation: false
     }))
   )
   groupWarnings.push(
@@ -301,5 +317,6 @@ export async function sendGroupMessage(args: {
     for (const message of messages) {
       runtime.notifyMessageArrived(message.to_handle, message.type)
     }
+    armStrandedGroupMessages(runtime, db, messages)
   })
 }

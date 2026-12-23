@@ -52,6 +52,8 @@ const SIMPLE_KEY_TOKENS = new Map<string, string>(
     DOWN: 'ArrowDown',
     PAGEUP: 'PageUp',
     PAGEDOWN: 'PageDown',
+    HOME: 'Home',
+    END: 'End',
     BACKSPACE: 'Backspace',
     DELETE: 'Delete',
     DEL: 'Delete',
@@ -104,24 +106,28 @@ export function normalizeKeyToken(token: string): string | null {
   return SIMPLE_KEY_TOKENS.get(upper) ?? null
 }
 
+// Why: keybindings.json and the Shortcuts search box must accept the same modifier names.
+export const MODIFIER_TOKEN_NAMES: ReadonlyMap<string, ModifierToken> = new Map([
+  ['mod', 'Mod'],
+  ['cmdorctrl', 'Mod'],
+  ['commandorcontrol', 'Mod'],
+  ['cmd', 'Cmd'],
+  ['command', 'Cmd'],
+  ['meta', 'Cmd'],
+  ['⌘', 'Cmd'],
+  ['ctrl', 'Ctrl'],
+  ['control', 'Ctrl'],
+  ['⌃', 'Ctrl'],
+  ['alt', 'Alt'],
+  ['option', 'Alt'],
+  ['opt', 'Alt'],
+  ['⌥', 'Alt'],
+  ['shift', 'Shift'],
+  ['⇧', 'Shift']
+])
+
 export function parseModifierToken(rawPart: string): ModifierToken | null {
-  const part = rawPart.toLowerCase()
-  if (part === 'mod' || part === 'cmdorctrl' || part === 'commandorcontrol') {
-    return 'Mod'
-  }
-  if (part === 'cmd' || part === 'command' || part === 'meta' || rawPart === '⌘') {
-    return 'Cmd'
-  }
-  if (part === 'ctrl' || part === 'control' || rawPart === '⌃') {
-    return 'Ctrl'
-  }
-  if (part === 'alt' || part === 'option' || part === 'opt' || rawPart === '⌥') {
-    return 'Alt'
-  }
-  if (part === 'shift' || rawPart === '⇧') {
-    return 'Shift'
-  }
-  return null
+  return MODIFIER_TOKEN_NAMES.get(rawPart.toLowerCase()) ?? null
 }
 
 export function applyModifierToken(parsed: ParsedKeybinding, modifier: ModifierToken): void {
@@ -196,14 +202,22 @@ export function parseKeybinding(binding: string): ParsedKeybinding | null {
   return parsed
 }
 
+// `+` is both the separator and the Plus key: a trailing `+` right after a separator (`Mod++`) is the key.
+export function endsWithPlusKey(binding: string): boolean {
+  const trimmed = binding.trimEnd()
+  if (!trimmed.endsWith('+')) {
+    return false
+  }
+  const beforeKey = trimmed.slice(0, -1).trimEnd()
+  return beforeKey === '' || beforeKey.endsWith('+')
+}
+
 function parseKeybindingUncached(binding: string): ParsedKeybinding | null {
+  // Empty segments are ignored so hand-edited typos like `Mod++K` still load.
   const rawParts = binding
     .split('+')
     .map((part) => part.trim())
     .filter(Boolean)
-  if (rawParts.length === 0) {
-    return null
-  }
 
   if (rawParts.some((part) => part.toLowerCase() === 'doubletap')) {
     return parseDoubleTapKeybinding(rawParts)
@@ -224,6 +238,9 @@ function parseKeybindingUncached(binding: string): ParsedKeybinding | null {
       return null
     }
     parsed.key = key
+  }
+  if (!parsed.key && endsWithPlusKey(binding)) {
+    parsed.key = 'Plus'
   }
 
   return parsed.key ? parsed : null

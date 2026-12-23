@@ -1,6 +1,5 @@
-import { getAppEnvironment } from '../../../shared/app-environment'
+import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import type { ManagedServerUpdateDeps } from './managed-server-update-check'
-import { autoUpdateManagedOrcadEnvironment } from '../../managed-server/lifecycle/orcad-managed-auto-update'
 import { requireManagedOrcadTargetStore } from '../../managed-server/lifecycle/orcad-managed-runtime-context'
 import {
   orcadUpdateFailedThisLaunch,
@@ -11,8 +10,16 @@ export function managedServerUpdateDeps(userDataPath: string): ManagedServerUpda
   const registry = requireManagedOrcadTargetStore()
   const appVersion = getAppEnvironment().getVersion()
   return {
-    autoUpdate: (environmentId, options) =>
-      autoUpdateManagedOrcadEnvironment(userDataPath, { environmentId, appVersion, ...options }),
+    // Only managed orcad hosts update; keep the deploy/install stack out of eager main.
+    autoUpdate: async (environmentId, options) => {
+      const { autoUpdateManagedOrcadEnvironment } =
+        await import('../../managed-server/lifecycle/orcad-managed-auto-update')
+      return await autoUpdateManagedOrcadEnvironment(userDataPath, {
+        environmentId,
+        appVersion,
+        ...options
+      })
+    },
     // Re-read the store: caller snapshots may predate an overlapping check's failure.
     recordedUpdateFailure: (target) => {
       const failure = (registry.getTarget(target.id) ?? target).managedServerUpdateFailure

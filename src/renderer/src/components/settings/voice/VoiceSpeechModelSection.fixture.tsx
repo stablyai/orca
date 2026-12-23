@@ -1,14 +1,14 @@
 import { defineFixture } from '../../../component-fixtures/component-fixture'
-import { getDefaultVoiceSettings } from '../../../../../shared/constants'
+import { getDefaultVoiceSettings } from '../../../../../shared/orca-profiles/constants'
 import {
   NEMOTRON_DICTATION_LANGUAGES,
   PARAKEET_V3_LANGUAGES
-} from '../../../../../shared/dictation-language'
+} from '../../../../../shared/speech/models/dictation-language'
 import type {
   SpeechModelErrorRate,
   SpeechModelManifest,
   SpeechModelState
-} from '../../../../../shared/speech-types'
+} from '../../../../../shared/speech/speech-types'
 import { VoiceSpeechModelSection } from './VoiceSpeechModelSection'
 
 const rates = (entries: Record<string, number>): SpeechModelErrorRate[] =>
@@ -92,17 +92,19 @@ function render(
   sttModel: string,
   modelStates: SpeechModelState[],
   ratingLanguage: string,
-  setUpModelId?: string
+  setUpModelId?: string,
+  cloudBlocked = false
 ): React.JSX.Element {
   const voiceSettings = { ...getDefaultVoiceSettings(), enabled: true, sttModel }
   return (
     <VoiceSpeechModelSection
       voiceSettings={voiceSettings}
-      catalog={catalog}
+      catalog={catalog.filter((model) => !cloudBlocked || model.provider === 'local')}
       modelStates={modelStates}
       ratingLanguage={ratingLanguage}
       setUpModelId={setUpModelId}
       setUpPending={false}
+      cloudBlocked={cloudBlocked}
       onSetUp={() => {}}
       onUpdateVoiceSettings={() => {}}
       onOpenCloudSetup={() => {}}
@@ -123,6 +125,18 @@ export const english = defineFixture({
         { id: 'sense-voice-zh-en-ja-ko-yue', status: 'downloading', progress: 0.42 }
       ],
       'en'
+    )
+})
+
+export const teamLocalOnly = defineFixture({
+  width: 760,
+  render: () =>
+    render(
+      'parakeet-tdt-0.6b-v3-int8',
+      [{ id: 'parakeet-tdt-0.6b-v3-int8', status: 'ready' }],
+      'en',
+      undefined,
+      true
     )
 })
 

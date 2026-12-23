@@ -6,20 +6,18 @@ import {
   PluginShotEditorParams,
   PluginShotParams,
   PluginShotReplayParams
-} from '../../../../../shared/rpc-contract/plugins-params'
+} from '../../../../../shared/rpc-contract/plugins/plugins-params'
 
-// Desktop only: a headless `orca serve` has no window to show or capture a plugin in.
-let pluginViewForRpc: PluginViewDesktop | null = null
+import { resolvePluginViewForRpc, setPluginViewForRpc } from './plugin-rpc-slots'
 
-export function setPluginViewForRpc(view: PluginViewDesktop | null): void {
-  pluginViewForRpc = view
-}
+export { setPluginViewForRpc }
 
-function requirePluginView(): PluginViewDesktop {
-  if (!pluginViewForRpc) {
+async function requirePluginView(): Promise<PluginViewDesktop> {
+  const view = await resolvePluginViewForRpc()
+  if (!view) {
     throw new Error('Showing plugin panels is only available in the Orca desktop app')
   }
-  return pluginViewForRpc
+  return view
 }
 
 export const PLUGIN_VIEW_METHODS = [
@@ -27,32 +25,37 @@ export const PLUGIN_VIEW_METHODS = [
     // Renderer state only: the window is never shown, raised or focused.
     name: 'plugins.open',
     permission: 'host-admin',
+    share: 'not-shared',
     params: PluginOpenParams,
-    handler: async (params) => requirePluginView().open(params)
+    handler: async (params) => (await requirePluginView()).open(params)
   }),
   defineMethod({
     name: 'plugins.shot',
     permission: 'host-admin',
+    share: 'not-shared',
     params: PluginShotParams,
-    handler: async (params) => requirePluginView().shot(params)
+    handler: async (params) => (await requirePluginView()).shot(params)
   }),
   defineMethod({
     name: 'plugins.shotEditor',
     permission: 'host-admin',
+    share: 'not-shared',
     params: PluginShotEditorParams,
-    handler: async (params) => requirePluginView().shotEditor(params)
+    handler: async (params) => (await requirePluginView()).shotEditor(params)
   }),
   defineMethod({
     name: 'plugins.shotChrome',
     permission: 'host-admin',
+    share: 'not-shared',
     params: PluginShotChromeParams,
-    handler: async (params) => requirePluginView().shotChrome(params)
+    handler: async (params) => (await requirePluginView()).shotChrome(params)
   }),
   defineMethod({
     // Never opens the plugin's panel or reaches its guest or worker; see plugin-view-replay-shot.
     name: 'plugins.shotReplay',
     permission: 'host-admin',
+    share: 'not-shared',
     params: PluginShotReplayParams,
-    handler: async (params) => requirePluginView().shotReplay(params)
+    handler: async (params) => (await requirePluginView()).shotReplay(params)
   })
 ]

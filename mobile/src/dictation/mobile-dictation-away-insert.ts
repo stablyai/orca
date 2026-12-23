@@ -1,15 +1,15 @@
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
-import { editMobileNativeChatDraft } from '../session/native-chat/composer/mobile-native-chat-draft-store'
-import { terminalInputSend } from '../terminal/mobile-terminal-operations'
+import { editMobileNativeChatDraft } from '../session/native-chat/composer/drafts/mobile-native-chat-draft-store'
+import { terminalInputSend } from '../terminal/host-operations/mobile-terminal-operations'
 import {
   buildTerminalSendParams,
   TERMINAL_INPUT_SEND_OPTIONS
-} from '../terminal/terminal-send-request'
+} from '../terminal/input-delivery/terminal-send-request'
 import { insertDictationText } from './mobile-dictation-text-insertion'
 
 // Where a dictation's words go when its screen is gone or behind another: the chat's draft, or the terminal's input.
 export type MobileDictationAwayTarget =
-  | { readonly field: 'chat'; readonly scope: string }
+  | { readonly field: 'chat'; readonly scope: string; readonly question?: string | null }
   | { readonly field: 'live'; readonly handle: string }
   | null
 
@@ -25,7 +25,8 @@ export async function insertMobileDictationAway(
   if (target?.field === 'chat') {
     editMobileNativeChatDraft(
       target.scope,
-      (current) => insertDictationText(current, text, null).text
+      (current) => insertDictationText(current, text, null).text,
+      target.question ?? null
     )
     return true
   }

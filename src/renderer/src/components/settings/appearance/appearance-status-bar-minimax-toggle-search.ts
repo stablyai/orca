@@ -1,4 +1,4 @@
-import type { StatusBarItem } from '../../../../../shared/ui-chrome-types'
+import type { StatusBarItem } from '../../../../../shared/ui-chrome/ui-chrome-types'
 import { translate } from '@/i18n/i18n'
 import { translateSearchKeyword } from '../search/settings-search-keywords'
 
@@ -35,7 +35,7 @@ export function getMiniMaxStatusBarToggleSearchEntry(): {
     ],
     toggleDescription: translate(
       'settings.appearance.statusBar.minimaxToggleDescription',
-      'Show MiniMax subscription usage for the active workspace.'
+      'Subscription usage for the active workspace.'
     )
   }
 }

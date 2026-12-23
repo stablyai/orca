@@ -1,0 +1,140 @@
+import { useAppStore } from '@/store'
+import { useRunningTerminalCloseConfirmStore } from '@/store/slices/tabs/closing/running-terminal-close-confirm'
+import type { TerminalTabCloseReason } from '@/store/terminals/retirement/terminal-tab-retirement'
+import type { TerminalTabCloseIntent } from './terminal-tab-close-intent'
+import { resolveBusyPtyCloseSubject } from './terminal-close-copy-kind'
+import { probePtyRunningWork } from './pty-running-work-probe'
+import { collectTabPtyIds, RUNNING_CLOSE_PROBE_TIMEOUT_MS } from './terminal-close-ptys'
+
+export type RunningTerminalCloseGuardOptions = {
+  force?: boolean
+  rejectPinned?: boolean
+  reason?: TerminalTabCloseIntent
+  hostCloseReason?: TerminalTabCloseReason
+  lifecyclePtyId?: string
+  skipRunningProcessConfirm?: boolean
+}
+
+type PendingClose = { onCloses: (() => void)[]; onCancels: (() => void)[] }
+
+// Closes still being checked, by tab. A repeated close joins the pending one, so one decision
+// answers every caller and a prompt the user already answered cannot come back.
+const pendingCloses = new Map<string, PendingClose>()
+
+/** Only interactive closes ask; lifecycle, bulk, CLI/RPC and confirmed re-entry skip this guard. */
+export function shouldConfirmRunningTerminalClose(
+  options?: RunningTerminalCloseGuardOptions
+): boolean {
+  if (options?.force === true || options?.rejectPinned === true) {
+    return false
+  }
+  if (options?.skipRunningProcessConfirm === true || options?.lifecyclePtyId !== undefined) {
+    return false
+  }
+  const isUserReason = (reason: TerminalTabCloseIntent | undefined): boolean =>
+    reason === undefined || reason === 'user'
+  return isUserReason(options?.reason) && isUserReason(options?.hostCloseReason)
+}
+
+export function guardRunningTerminalClose(params: {
+  terminalTabId: string
+  /** The workspace owning the tab; names it in the prompt. */
+  worktreeId?: string
+  /** Work the user already agreed to stop is not running work to ask about. */
+  consentedPtyId?: string
+  onClose: () => void
+  onCancel?: () => void
+}): void {
+  const { terminalTabId, worktreeId, consentedPtyId } = params
+  const state = useAppStore.getState()
+  const settings = state.settings
+  const ptyIds = collectTabPtyIds(state, terminalTabId).filter((id) => id !== consentedPtyId)
+  // Opt-out and no-PTY closes stay synchronous.
+  if (ptyIds.length === 0 || settings?.skipCloseTerminalWithRunningProcessConfirm === true) {
+    params.onClose()
+    return
+  }
+  const joined = pendingCloses.get(terminalTabId)
+  if (joined) {
+    joined.onCloses.push(params.onClose)
+    if (params.onCancel) {
+      joined.onCancels.push(params.onCancel)
+    }
+    return
+  }
+  const pending: PendingClose = {
+    onCloses: [params.onClose],
+    onCancels: params.onCancel ? [params.onCancel] : []
+  }
+  pendingCloses.set(terminalTabId, pending)
+  const onClose = (): void => {
+    for (const close of pending.onCloses) {
+      close()
+    }
+  }
+  const onCancel = (): void => {
+    for (const cancel of pending.onCancels) {
+      cancel()
+    }
+  }
+
+  // Probe, timeout, and errors race; only the first decision may own the close.
+  let decided = false
+  const closeNow = (): void => {
+    if (decided) {
+      return
+    }
+    decided = true
+    pendingCloses.delete(terminalTabId)
+    onClose()
+  }
+  const confirmClose = (busyPtyIds: readonly string[]): void => {
+    if (decided) {
+      return
+    }
+    if (useAppStore.getState().settings?.skipCloseTerminalWithRunningProcessConfirm === true) {
+      closeNow()
+      return
+    }
+    useRunningTerminalCloseConfirmStore.getState().requestRunningTerminalCloseConfirm({
+      terminalTabId,
+      ...resolveBusyPtyCloseSubject(terminalTabId, busyPtyIds),
+      ...(worktreeId ? { worktreeId } : {}),
+      onConfirm: onClose,
+      onCancel
+    })
+    // Claim ownership only once the prompt opens so thrown lookups can still fall through.
+    decided = true
+    pendingCloses.delete(terminalTabId)
+  }
+
+  void probePtyRunningWork(ptyIds, { timeoutMs: RUNNING_CLOSE_PROBE_TIMEOUT_MS })
+    .then((probes) => {
+      if (decided) {
+        return
+      }
+      // Unanswered probes are unknown; prompt for every candidate rather than kill uninspected remote work.
+      if (probes.some((probe) => probe.timedOut)) {
+        confirmClose(ptyIds)
+        return
+      }
+      // "Could not tell" must not kill a bound pty's work (#33265); layout-only ids are often stale leaves that never answer.
+      const boundPtyIds = new Set(useAppStore.getState().ptyIdsByTabId?.[terminalTabId] ?? [])
+      const busyPtyIds = probes
+        .filter(
+          (probe) =>
+            probe.verdict === 'live' ||
+            (probe.verdict === 'unverifiable' && boundPtyIds.has(probe.ptyId))
+        )
+        .map((probe) => probe.ptyId)
+      if (busyPtyIds.length === 0) {
+        closeNow()
+        return
+      }
+      confirmClose(busyPtyIds)
+    })
+    // Probe never rejects, but decision callbacks can throw; retain the pane path’s feedback/fallback instead of silently blocking close.
+    .catch(() => {
+      closeNow()
+    })
+}

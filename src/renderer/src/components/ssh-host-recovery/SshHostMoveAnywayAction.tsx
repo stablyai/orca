@@ -1,7 +1,11 @@
 import { useState } from 'react'
-import type { SshManagedServerStatus, SshTarget } from '../../../../shared/ssh-types'
+import type {
+  SshManagedServerStatus,
+  SshTarget
+} from '../../../../shared/remote-runtime/ssh/ssh-types'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { useTranslate } from '@/i18n/use-translate'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { sshHostServerReassurance } from '@/ssh/ssh-host-server-setup-copy'
 import { trackSshConnect } from '@/ssh/ssh-connect-in-flight'
 import { Button } from '../ui/button'
@@ -64,7 +68,7 @@ export function SshHostMoveAnywayDialog({
       onChanged()
     } catch (cause) {
       if (mountedRef.current) {
-        setError(cause instanceof Error ? cause.message : String(cause))
+        setError(readIpcErrorDetail(cause) ?? String(cause))
       }
     } finally {
       if (mountedRef.current) {
@@ -97,7 +101,7 @@ export function SshHostMoveAnywayDialog({
             {status.detail}
           </pre>
         ) : null}
-        {error ? <p className="text-sm text-destructive">{error}</p> : null}
+        {error ? <p className="text-sm text-destructive wrap-anywhere">{error}</p> : null}
         <DialogFooter>
           <Button variant="ghost" onClick={() => setOpen(false)} disabled={busy}>
             {t('auto.components.settings.moveAnyway.cancel', 'Cancel')}

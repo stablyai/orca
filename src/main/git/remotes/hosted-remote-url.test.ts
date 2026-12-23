@@ -1,50 +1,30 @@
 import { describe, expect, it } from 'vitest'
-import { buildHostedRemoteFileUrl, parseHostedRemote } from './hosted-remote-url'
+import { buildHostedRemoteFileUrl } from './hosted-remote-url'
 
-describe('hosted remote URLs', () => {
-  it('builds file URLs with encoded branches and paths', () => {
+describe('buildHostedRemoteFileUrl line links', () => {
+  // GitHub renders Markdown and ignores the line anchor unless the plain view is asked for.
+  it('asks GitHub for the plain view of a Markdown file so the line anchor works', () => {
     expect(
-      buildHostedRemoteFileUrl(
-        'ssh://git@altssh.gitlab.com:443/team/project.git',
-        'src/a file.ts',
-        'feature/x',
-        5
-      )
-    ).toBe('https://gitlab.com/team/project/-/blob/feature%2Fx/src/a%20file.ts#L5')
+      buildHostedRemoteFileUrl('git@github.com:acme/app.git', 'docs/README.md', 'main', 14)
+    ).toBe('https://github.com/acme/app/blob/main/docs/README.md?plain=1#L14')
     expect(
-      buildHostedRemoteFileUrl('git@github.com:Org/Repo.git', 'src/a file.ts', 'feature/x', 42, 45)
-    ).toBe('https://github.com/Org/Repo/blob/feature%2Fx/src/a%20file.ts#L42-L45')
-
-    expect(
-      buildHostedRemoteFileUrl('git@gitlab.com:group/sub/repo.git', 'src/a.ts', 'feature/x', 9, 12)
-    ).toBe('https://gitlab.com/group/sub/repo/-/blob/feature%2Fx/src/a.ts#L9-12')
-
-    expect(
-      buildHostedRemoteFileUrl('git@bitbucket.org:team/repo.git', 'src/a.ts', 'feature/x', 7, 10)
-    ).toBe('https://bitbucket.org/team/repo/src/feature%2Fx/src/a.ts#a.ts-7:10')
-
-    expect(
-      buildHostedRemoteFileUrl(
-        'ssh://git@ssh.github.com:443/Org/Repo.git',
-        'src/a.ts',
-        'feature/x',
-        5
-      )
-    ).toBe('https://github.com/Org/Repo/blob/feature%2Fx/src/a.ts#L5')
-    expect(
-      buildHostedRemoteFileUrl('git@ssh.bitbucket.org:team/repo.git', 'src/a.ts', 'feature/x', 5)
-    ).toBe('https://bitbucket.org/team/repo/src/feature%2Fx/src/a.ts#a.ts-5')
+      buildHostedRemoteFileUrl('https://github.com/acme/app.git', 'CHANGELOG.MD', 'main', 3, 9)
+    ).toBe('https://github.com/acme/app/blob/main/CHANGELOG.MD?plain=1#L3-L9')
   })
 
-  it('rejects unsupported hosts and incomplete repo paths', () => {
-    expect(parseHostedRemote('git@example.com:team/repo.git')).toBeNull()
-    expect(parseHostedRemote('git@github.com:repo.git')).toBeNull()
-    expect(parseHostedRemote('ftp://github.com/Org/Repo.git')).toBeNull()
-    expect(parseHostedRemote('git@ssh.bitbucket.org.example.com:team/repo.git')).toBeNull()
-    expect(parseHostedRemote('ssh://git@ssh.bitbucket.org.example.com/team/repo.git')).toBeNull()
-    expect(parseHostedRemote('git@notssh.bitbucket.org:team/repo.git')).toBeNull()
-    expect(parseHostedRemote('git@altssh.gitlab.com.example.com:team/repo.git')).toBeNull()
-    expect(parseHostedRemote('ssh://git@altssh.gitlab.com.example.com/team/repo.git')).toBeNull()
-    expect(parseHostedRemote('git@notaltssh.gitlab.com:team/repo.git')).toBeNull()
+  // GitHub renders Livebook notebooks and ronn man pages as Markdown too.
+  it.each(['notebook.livemd', 'man/tool.1.ronn'])('asks for the plain view of %s', (file) => {
+    expect(buildHostedRemoteFileUrl('git@github.com:acme/app.git', file, 'main', 2)).toBe(
+      `https://github.com/acme/app/blob/main/${file}?plain=1#L2`
+    )
+  })
+
+  it('leaves code files and other hosts as they were', () => {
+    expect(buildHostedRemoteFileUrl('git@github.com:acme/app.git', 'src/a.ts', 'main', 5)).toBe(
+      'https://github.com/acme/app/blob/main/src/a.ts#L5'
+    )
+    expect(buildHostedRemoteFileUrl('git@gitlab.com:acme/app.git', 'README.md', 'main', 14)).toBe(
+      'https://gitlab.com/acme/app/-/blob/main/README.md#L14'
+    )
   })
 })

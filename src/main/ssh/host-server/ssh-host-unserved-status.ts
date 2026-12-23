@@ -1,10 +1,10 @@
-import type { NodeDistMirrorAttempt } from '../../../shared/node-dist-mirror'
-import type { SshManagedServerStatus } from '../../../shared/ssh-types'
+import type { NodeDistMirrorAttempt } from '../../../shared/node-runtime/node-dist-mirror'
+import type { SshManagedServerStatus } from '../../../shared/remote-runtime/ssh/ssh-types'
 import type { HostServerOnConnectResult } from './ssh-host-server-on-connect'
 import {
   sshHostServerSetupRemedy,
   type SshHostServerSetupRemedy
-} from '../../../shared/ssh-host-server-setup-remedy'
+} from '../../../shared/remote-runtime/ssh/ssh-host-server-setup-remedy'
 
 type UnservedDecision = Extract<HostServerOnConnectResult, { route: 'unserved' }>
 
@@ -32,6 +32,8 @@ const HELD_MOVE_MESSAGE =
 
 // Host-fixable reasons carry their own remedy; others fall back to the unsupported-version line.
 const UNAVAILABLE_MESSAGES: Record<string, string> = {
+  runtime_missing_library:
+    'This host is missing a system library that Orca’s server needs, usually libstdc++. Install it on the host (Alpine: apk add libstdc++; Debian or Ubuntu: apt install libstdc++6), then connect again.',
   runtime_noexec:
     'This host doesn’t allow running programs from ~/.orca-remote, so Orca can’t start its server there. This usually means the home folder is mounted with noexec. Ask the host’s administrator to allow running programs there, then connect again.',
   windows_build_unsupported:

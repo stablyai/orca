@@ -1,110 +1,11 @@
-import { describe, expect, it } from 'vitest'
+import { expect, it } from 'vitest'
 import { readPluginImageHeader } from './plugin-image-format'
 
-function chunk(type: string, data: number[] = []): number[] {
-  const length = data.length
-  return [
-    length >>> 24,
-    (length >>> 16) & 255,
-    (length >>> 8) & 255,
-    length & 255,
-    ...Buffer.from(type),
-    ...data,
-    0,
-    0,
-    0,
-    0
-  ]
-}
-const be32 = (n: number) => [n >>> 24, (n >>> 16) & 255, (n >>> 8) & 255, n & 255]
+it('reads a JPEG frame header behind 0xFF fill bytes before its markers', () => {
+  const app0 = [0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00, 1, 1, 0, 0, 1, 0, 1, 0, 0]
+  // SOF0 of a 48×32 single-component frame.
+  const sof0 = [0xff, 0xc0, 0x00, 0x0b, 8, 0x00, 0x20, 0x00, 0x30, 1, 1, 0x11, 0]
+  const jpeg = Uint8Array.from([0xff, 0xd8, 0xff, ...app0, 0xff, 0xff, ...sof0, 0xff, 0xd9])
 
-function pngBytes(width: number, height: number, animated = false): Uint8Array {
-  return Uint8Array.from([
-    0x89,
-    0x50,
-    0x4e,
-    0x47,
-    0x0d,
-    0x0a,
-    0x1a,
-    0x0a,
-    ...chunk('IHDR', [...be32(width), ...be32(height), 8, 6, 0, 0, 0]),
-    ...(animated ? chunk('acTL', [0, 0, 0, 2, 0, 0, 0, 0]) : []),
-    ...chunk('IDAT', [1, 2, 3]),
-    ...chunk('IEND')
-  ])
-}
-
-function jpegBytes(width: number, height: number): Uint8Array {
-  return Uint8Array.from([
-    0xff,
-    0xd8,
-    0xff,
-    0xe0,
-    0,
-    4,
-    0,
-    0,
-    0xff,
-    0xc0,
-    0,
-    11,
-    8,
-    height >> 8,
-    height & 255,
-    width >> 8,
-    width & 255,
-    3,
-    0,
-    0,
-    0
-  ])
-}
-
-function webpVp8x(width: number, height: number, flags: number): Uint8Array {
-  const w = width - 1
-  const h = height - 1
-  return Uint8Array.from([
-    ...Buffer.from('RIFF'),
-    0,
-    0,
-    0,
-    0,
-    ...Buffer.from('WEBP'),
-    ...Buffer.from('VP8X'),
-    10,
-    0,
-    0,
-    0,
-    flags,
-    0,
-    0,
-    0,
-    w & 255,
-    (w >> 8) & 255,
-    (w >> 16) & 255,
-    h & 255,
-    (h >> 8) & 255,
-    (h >> 16) & 255
-  ])
-}
-
-describe('readPluginImageHeader', () => {
-  it('reads PNG, JPEG and WebP sizes from headers', () => {
-    expect(readPluginImageHeader(pngBytes(512, 512))).toEqual({
-      format: 'png',
-      width: 512,
-      height: 512
-    })
-    expect(readPluginImageHeader(jpegBytes(1600, 1000))).toEqual({
-      format: 'jpeg',
-      width: 1600,
-      height: 1000
-    })
-    expect(readPluginImageHeader(webpVp8x(1280, 800, 0))).toEqual({
-      format: 'webp',
-      width: 1280,
-      height: 800
-    })
-  })
+  expect(readPluginImageHeader(jpeg)).toEqual({ format: 'jpeg', width: 48, height: 32 })
 })

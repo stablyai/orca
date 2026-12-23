@@ -12,7 +12,7 @@ import { resolvePaneKeyboardProtocolAgent } from '../input/keyboard/terminal-key
 import { TerminalKittyKeyboardModeTracker } from '../../../../../shared/terminal/protocol/input-modes/terminal-kitty-keyboard-mode-tracker'
 import type { PtyConnectionDeps } from './pty-connection-deps'
 import { registerTerminalPaneRecoveryInstance } from '../render-health/recovery/terminal-pane-recovery'
-import { captureTabRecoveryGeneration } from '@/store/terminals/terminal-tab-recovery-ledger'
+import { captureTabRecoveryGeneration } from '@/store/terminals/pty/terminal-tab-recovery-ledger'
 import { TerminalIdleCursorReset } from '../emulation/terminal-idle-cursor-reset'
 import { TerminalStreamPosition } from '../pty-transport/delivery/terminal-stream-position'
 import { writeTerminalOutput } from '@/lib/pane-manager/terminal-output/pane-terminal-output-scheduler'
@@ -137,6 +137,7 @@ export function connectPanePty(
   // Classify latency at frame open so ConPTY-split closing markers retain the fast drain after the keystroke window.
   session.synchronizedForegroundFrameInteractive = false
   session.synchronizedForegroundInteractivePresentPending = false
+  session.synchronizedForegroundFrameTogglesCursor = false
   session.suppressStructuralReplayPtyResize = false
   // Lifecycle can precede deferred output setup; initialize hidden-delivery callbacks as no-ops.
   session.syncHiddenRendererPtyDelivery = () => {}
@@ -219,7 +220,8 @@ export function connectPanePty(
   installTerminalBellCompletionArbitration(session)
   installAgentTaskCompleteNotify(session)
   installPaneAgentTitleLifecycle(session)
-  initializePaneConnectionContext(session)
+  const initialState = useAppStore.getState()
+  initializePaneConnectionContext(session, initialState)
   session.windowsPtyModel = createPaneWindowsPtyModel(() => ({
     terminal: session.pane.terminal,
     owner: session.ownerContext,
@@ -270,19 +272,18 @@ export function connectPanePty(
   // transient cursor-show (?25h) and leaves the cursor invisible. The execution
   // host is the authoritative signal: only a 'local' host is a local native PTY.
   session.executionHostId = session.ownerContext.executionHostId
-  installNativeWindowsPanePolicy(session)
-  bindPaneProjectRuntime(session)
+  installNativeWindowsPanePolicy(session, initialState)
+  bindPaneProjectRuntime(session, initialState)
   installRendererOwnedPaneStatus(session)
 
   // Choose one side-effect consumer at transport creation; main facts replace title/bell/agent byte parsers.
   session.mainSideEffectAuthority = isMainTerminalSideEffectAuthorityForPty({
-    settings: session.state.settings,
+    settings: initialState.settings,
     runtimeEnvironmentId: session.runtimeEnvironmentId
   })
   // Choose hidden gating once under main authority so 2031 subscription facts and byte scans never both own the record.
   session.hiddenDeliveryGateActive =
-    session.mainSideEffectAuthority &&
-    isRendererHiddenPtyDeliveryGateEnabled(session.state.settings)
+    session.mainSideEffectAuthority && isRendererHiddenPtyDeliveryGateEnabled(initialState.settings)
   // Share the structural gate predicate with subscription recording; a fact can outrun the hidden mark set by data delivery.
   session.isHiddenDeliveryGateManagedPty = (ptyId: string | null): ptyId is string =>
     session.hiddenDeliveryGateActive && Boolean(ptyId) && !isRemoteRuntimePtyId(ptyId)

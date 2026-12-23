@@ -1,25 +1,19 @@
 import type React from 'react'
 
-import type { GlobalSettings } from '../../../../../shared/global-settings-types'
-import type { StatusBarItem } from '../../../../../shared/ui-chrome-types'
-import type { FeatureInteractionId } from '../../../../../shared/feature-interaction-catalog'
+import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
+import { TilingModeRestartBanner } from './TilingModeRestartBanner'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { SettingsGroupDisclosure } from '../section-layout/SettingsGroupDisclosure'
 import { SettingsGroupNestedRows, SettingsGroupSubsection } from '../section-layout/SettingsGroup'
-import { useAppStore } from '../../../store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   SettingsRow,
   SettingsSegmentedControl,
   SettingsSwitchRow
 } from '../form-controls/SettingsFormControls'
-import { useAvailableStatusBarToggles } from '../../status-bar/use-available-status-bar-toggles'
+import { useAvailableStatusBarToggles } from '../../status-bar/composition/use-available-status-bar-toggles'
 import { getLayoutEntries, getFollowSymlinkedDirectoriesEntry } from './appearance-search'
-import {
-  getSidebarEntries,
-  getLeftSidebarAppearanceEntry,
-  getShowPinnedWorktreesInGroupsEntry,
-  getWorkspaceCardLayoutEntry
-} from './appearance-sidebar-search'
+import { getSidebarEntries, getShowPinnedWorktreesInGroupsEntry } from './appearance-sidebar-search'
 import { getStatusBarToggles } from './appearance-status-bar-search'
 import {
   getUsagePercentageDisplayEntry,
@@ -29,71 +23,62 @@ import {
 import { LeftSidebarAppearanceSetting } from './LeftSidebarAppearanceSetting'
 import { getStatusBarUsageFormatEntry } from './appearance-status-bar-usage-format-search'
 import { StatusBarUsageFormatSetting } from './StatusBarUsageFormatSetting'
+import { AppearanceStatusBarToggles } from './AppearanceStatusBarToggles'
+import { WorktreeCardStyleSetting } from './WorktreeCardStyleSetting'
 
 import { useTranslate } from '@/i18n/use-translate'
-import { matchesSettingsSearch, normalizeSettingsSearchQuery } from '../search/settings-search'
+import {
+  matchesSettingsSearch,
+  normalizeSettingsSearchQuery,
+  type SettingsSearchEntry
+} from '../search/settings-search'
+import { SidebarSectionsSetting } from './SidebarSectionsSetting'
+import { AppRailExperimentalSetting } from '../../app-rail/AppRailExperimentalSetting'
+import { appStoreActions } from '@/store/actions'
 
 type AppearanceWindowSidebarSectionProps = {
   settings: GlobalSettings
   updateSettings: (updates: Partial<GlobalSettings>) => void
+  tilingWindowModeEntry?: SettingsSearchEntry
+  /** Absent unless Tinted was on during this Settings visit. */
+  leftSidebarAppearanceEntry?: SettingsSearchEntry
+  worktreeCardStyleEntry?: SettingsSearchEntry
+  /** Absent when the drawn cards ignore the layout. */
+  workspaceCardLayoutEntry?: SettingsSearchEntry
   forceVisiblePrimary?: boolean
-}
-
-function recordStatusBarToggleInteraction(
-  id: StatusBarItem,
-  recordFeatureInteraction: (feature: FeatureInteractionId) => void
-): void {
-  if (id === 'resource-usage') {
-    recordFeatureInteraction('resource-manager')
-  } else if (id === 'ports') {
-    recordFeatureInteraction('ports')
-  } else if (id === 'ssh') {
-    recordFeatureInteraction('ssh')
-  } else if (
-    id === 'claude' ||
-    id === 'codex' ||
-    id === 'gemini' ||
-    id === 'opencode-go' ||
-    id === 'kimi' ||
-    id === 'antigravity' ||
-    id === 'minimax' ||
-    id === 'grok' ||
-    id === 'cursor' ||
-    id === 'muse'
-  ) {
-    recordFeatureInteraction('usage-tracking')
-  }
 }
 
 /** Window & Sidebar appearance section: sidebar/chrome appearance, status bar controls, and layout advanced settings. */
 export function AppearanceWindowSidebarSection({
   settings,
   updateSettings,
+  tilingWindowModeEntry,
+  leftSidebarAppearanceEntry,
+  worktreeCardStyleEntry,
+  workspaceCardLayoutEntry,
   forceVisiblePrimary = false
 }: AppearanceWindowSidebarSectionProps): React.JSX.Element {
   const t = useTranslate()
-  const searchQuery = useAppStore((state) => state.settingsSearchQuery)
+  const searchQuery = useAppStoreKey('settingsSearchQuery')
   const isSearching = normalizeSettingsSearchQuery(searchQuery).length > 0
-  const statusBarItems = useAppStore((state) => state.statusBarItems)
-  const toggleStatusBarItem = useAppStore((state) => state.toggleStatusBarItem)
-  const usagePercentageDisplay = useAppStore((state) => state.usagePercentageDisplay)
-  const setUsagePercentageDisplay = useAppStore((state) => state.setUsagePercentageDisplay)
-  const recordFeatureInteraction = useAppStore((state) => state.recordFeatureInteraction)
-  const setWorktreeCardMode = useAppStore((state) => state.setWorktreeCardMode)
+  const statusBarItems = useAppStoreKey('statusBarItems')
+  const toggleStatusBarItem = appStoreActions.toggleStatusBarItem
+  const usagePercentageDisplay = useAppStoreKey('usagePercentageDisplay')
+  const setUsagePercentageDisplay = appStoreActions.setUsagePercentageDisplay
+  const recordFeatureInteraction = appStoreActions.recordFeatureInteraction
+  const setWorktreeCardMode = appStoreActions.setWorktreeCardMode
   const visibleStatusBarToggles = useAvailableStatusBarToggles(getStatusBarToggles())
   const usagePercentageDisplayEntry = getUsagePercentageDisplayEntry()
   const statusBarUsageFormatEntry = getStatusBarUsageFormatEntry()
-  const statusBarUsageFormat = useAppStore((state) => state.statusBarUsageFormat)
-  const setStatusBarUsageFormat = useAppStore((state) => state.setStatusBarUsageFormat)
-  const leftSidebarAppearanceEntry = getLeftSidebarAppearanceEntry()
+  const statusBarUsageFormat = useAppStoreKey('statusBarUsageFormat')
+  const setStatusBarUsageFormat = appStoreActions.setStatusBarUsageFormat
   const sidebarEntries = getSidebarEntries()
-  const workspaceCardLayoutEntry = getWorkspaceCardLayoutEntry()
   const layoutEntries = getLayoutEntries()
   const followSymlinkEntry = getFollowSymlinkedDirectoriesEntry(t)
   const statusBarTitle = t('auto.components.settings.AppearancePane.3a5d06686d', 'Status bar')
   const statusBarDescription = t(
     'auto.components.settings.AppearancePane.statusBarDescription',
-    'Choose which indicators appear in the status bar.'
+    'Choose which indicators to show.'
   )
   const statusBarKeywords = ['status bar', 'indicators']
   const statusBarSectionMatches = matchesSettingsSearch(searchQuery, {
@@ -112,7 +97,7 @@ export function AppearanceWindowSidebarSection({
       })
     )
   const sidebarAdvancedMatches = matchesSettingsSearch(searchQuery, [
-    workspaceCardLayoutEntry,
+    ...(workspaceCardLayoutEntry ? [workspaceCardLayoutEntry] : []),
     ...sidebarEntries
   ])
   const fileExplorerAdvancedMatches = matchesSettingsSearch(searchQuery, layoutEntries)
@@ -120,18 +105,60 @@ export function AppearanceWindowSidebarSection({
   const showSidebarAdvanced = !isSearching || sidebarAdvancedMatches
   const showFileExplorerAdvanced = !isSearching || fileExplorerAdvancedMatches
   const showAdvanced = showSidebarAdvanced || showFileExplorerAdvanced
+  const hasNativeTitleBarOverlay = window.api?.ui?.hasNativeTitleBarOverlay
+  const tilingModeRestartPending =
+    typeof hasNativeTitleBarOverlay === 'boolean' &&
+    (settings.linuxTilingWindowMode === true) !== !hasNativeTitleBarOverlay
 
   return (
     <>
-      <SearchableSetting
-        title={leftSidebarAppearanceEntry.title}
-        description={leftSidebarAppearanceEntry.description}
-        keywords={leftSidebarAppearanceEntry.keywords}
-        className="space-y-2"
+      {tilingWindowModeEntry && (
+        <SearchableSetting
+          {...tilingWindowModeEntry}
+          className="space-y-2"
+          forceVisible={forceVisiblePrimary}
+        >
+          <SettingsSwitchRow
+            label={tilingWindowModeEntry.title}
+            description={tilingWindowModeEntry.description}
+            checked={settings.linuxTilingWindowMode === true}
+            onChange={() =>
+              updateSettings({ linuxTilingWindowMode: settings.linuxTilingWindowMode !== true })
+            }
+          />
+          {tilingModeRestartPending ? <TilingModeRestartBanner /> : null}
+        </SearchableSetting>
+      )}
+      {leftSidebarAppearanceEntry ? (
+        <SearchableSetting
+          {...leftSidebarAppearanceEntry}
+          className="space-y-2"
+          forceVisible={forceVisiblePrimary}
+        >
+          <LeftSidebarAppearanceSetting settings={settings} updateSettings={updateSettings} />
+        </SearchableSetting>
+      ) : null}
+
+      <SidebarSectionsSetting
+        settings={settings}
+        updateSettings={updateSettings}
         forceVisible={forceVisiblePrimary}
-      >
-        <LeftSidebarAppearanceSetting settings={settings} updateSettings={updateSettings} />
-      </SearchableSetting>
+      />
+
+      <AppRailExperimentalSetting
+        settings={settings}
+        updateSettings={updateSettings}
+        forceVisible={forceVisiblePrimary}
+      />
+
+      {worktreeCardStyleEntry ? (
+        <WorktreeCardStyleSetting
+          entry={worktreeCardStyleEntry}
+          settings={settings}
+          updateSettings={updateSettings}
+          forceVisible={forceVisiblePrimary}
+        />
+      ) : null}
 
       <SearchableSetting
         title={statusBarTitle}
@@ -188,28 +215,12 @@ export function AppearanceWindowSidebarSection({
               />
             </SearchableSetting>
 
-            {visibleStatusBarToggles.map((toggle) => {
-              const enabled = statusBarItems.includes(toggle.id)
-              return (
-                <SearchableSetting
-                  key={toggle.id}
-                  title={toggle.title}
-                  description={toggle.description}
-                  keywords={toggle.keywords}
-                >
-                  <SettingsSwitchRow
-                    label={toggle.title}
-                    description={toggle.toggleDescription}
-                    checked={enabled}
-                    onChange={() => {
-                      recordStatusBarToggleInteraction(toggle.id, recordFeatureInteraction)
-                      toggleStatusBarItem(toggle.id)
-                    }}
-                    ariaLabel={toggle.title}
-                  />
-                </SearchableSetting>
-              )
-            })}
+            <AppearanceStatusBarToggles
+              toggles={visibleStatusBarToggles}
+              statusBarItems={statusBarItems}
+              toggleStatusBarItem={toggleStatusBarItem}
+              recordFeatureInteraction={recordFeatureInteraction}
+            />
           </SettingsGroupNestedRows>
         ) : null}
       </SearchableSetting>
@@ -220,51 +231,53 @@ export function AppearanceWindowSidebarSection({
             <SettingsGroupSubsection
               title={t('auto.components.settings.AppearancePane.dc29f3cc0d', 'Sidebar')}
             >
-              <SearchableSetting
-                title={workspaceCardLayoutEntry.title}
-                description={workspaceCardLayoutEntry.description}
-                keywords={workspaceCardLayoutEntry.keywords}
-              >
-                <SettingsRow
-                  label={workspaceCardLayoutEntry.title}
+              {workspaceCardLayoutEntry ? (
+                <SearchableSetting
+                  title={workspaceCardLayoutEntry.title}
                   description={workspaceCardLayoutEntry.description}
-                  control={
-                    <SettingsSegmentedControl
-                      value={settings.compactWorktreeCards ? 'compact' : 'detailed'}
-                      onChange={(value) =>
-                        setWorktreeCardMode(value === 'compact' ? 'Compact' : 'Default')
-                      }
-                      ariaLabel={workspaceCardLayoutEntry.title}
-                      options={[
-                        {
-                          value: 'detailed',
-                          label: t(
-                            'auto.components.sidebar.SidebarWorkspaceOptionsMenu.cc17bd443b',
-                            'Detailed'
-                          )
-                        },
-                        {
-                          value: 'compact',
-                          label: t(
-                            'auto.components.sidebar.SidebarWorkspaceOptionsMenu.25105b28cb',
-                            'Compact'
-                          )
+                  keywords={workspaceCardLayoutEntry.keywords}
+                >
+                  <SettingsRow
+                    label={workspaceCardLayoutEntry.title}
+                    description={workspaceCardLayoutEntry.description}
+                    control={
+                      <SettingsSegmentedControl
+                        value={settings.compactWorktreeCards ? 'compact' : 'detailed'}
+                        onChange={(value) =>
+                          setWorktreeCardMode(value === 'compact' ? 'Compact' : 'Default')
                         }
-                      ]}
-                    />
-                  }
-                />
-              </SearchableSetting>
+                        ariaLabel={workspaceCardLayoutEntry.title}
+                        options={[
+                          {
+                            value: 'detailed',
+                            label: t(
+                              'auto.components.sidebar.SidebarWorkspaceOptionsMenu.cc17bd443b',
+                              'Detailed'
+                            )
+                          },
+                          {
+                            value: 'compact',
+                            label: t(
+                              'auto.components.sidebar.SidebarWorkspaceOptionsMenu.25105b28cb',
+                              'Compact'
+                            )
+                          }
+                        ]}
+                      />
+                    }
+                  />
+                </SearchableSetting>
+              ) : null}
 
               <SearchableSetting
-                title={t('auto.components.settings.AppearancePane.e0f9902e18', 'Show tasks button')}
+                title={t('auto.components.settings.AppearancePane.e0f9902e18', 'Show Tasks button')}
                 description={sidebarEntries[0]?.description}
-                keywords={sidebarEntries[0]?.keywords ?? ['tasks', 'sidebar', 'button']}
+                keywords={sidebarEntries[0]?.keywords}
               >
                 <SettingsSwitchRow
                   label={t(
                     'auto.components.settings.AppearancePane.e0f9902e18',
-                    'Show tasks button'
+                    'Show Tasks button'
                   )}
                   checked={settings.showTasksButton !== false}
                   onChange={() =>
@@ -276,15 +289,15 @@ export function AppearanceWindowSidebarSection({
               <SearchableSetting
                 title={t(
                   'auto.components.settings.AppearancePane.7be0027489',
-                  'Show automations button'
+                  'Show Automations button'
                 )}
                 description={sidebarEntries[1]?.description}
-                keywords={sidebarEntries[1]?.keywords ?? ['automations', 'automation', 'schedule']}
+                keywords={sidebarEntries[1]?.keywords}
               >
                 <SettingsSwitchRow
                   label={t(
                     'auto.components.settings.AppearancePane.7be0027489',
-                    'Show automations button'
+                    'Show Automations button'
                   )}
                   checked={settings.showAutomationsButton !== false}
                   onChange={() =>
@@ -301,7 +314,7 @@ export function AppearanceWindowSidebarSection({
                   'Show Orca Mobile button'
                 )}
                 description={sidebarEntries[2]?.description}
-                keywords={sidebarEntries[2]?.keywords ?? ['mobile', 'phone', 'sidebar']}
+                keywords={sidebarEntries[2]?.keywords}
               >
                 <SettingsSwitchRow
                   label={t(
@@ -311,11 +324,11 @@ export function AppearanceWindowSidebarSection({
                   // Explain the remaining Toolbox route so hiding the shortcut cannot imply feature removal.
                   description={t(
                     'auto.components.settings.AppearancePane.61d842eca0',
-                    'Show the Orca Mobile shortcut in the sidebar. It remains available from Toolbox.'
+                    'Orca Mobile stays in Toolbox when hidden from the sidebar.'
                   )}
-                  checked={settings.showMobileButton !== false}
+                  checked={settings.showMobileButton === true}
                   onChange={() =>
-                    updateSettings({ showMobileButton: !(settings.showMobileButton !== false) })
+                    updateSettings({ showMobileButton: settings.showMobileButton !== true })
                   }
                 />
               </SearchableSetting>
@@ -328,12 +341,12 @@ export function AppearanceWindowSidebarSection({
                 <SettingsSwitchRow
                   label={t(
                     'auto.components.settings.AppearancePane.showPinnedWorktreesInGroups.title',
-                    'Also show pinned worktrees in their original lists'
+                    'Keep pinned worktrees in their lists'
                   )}
                   // This opt-in duplicates pinned worktrees into natural groups while preserving Pinned.
                   description={t(
                     'auto.components.settings.AppearancePane.showPinnedWorktreesInGroups.description',
-                    'Pinned worktrees stay in Pinned and also appear in All, Project, Status, and PR.'
+                    'Show pinned worktrees in All, Project, Status and PR as well as Pinned.'
                   )}
                   checked={settings.showPinnedWorktreesInGroups === true}
                   onChange={() =>
@@ -356,7 +369,7 @@ export function AppearanceWindowSidebarSection({
                   t('auto.components.settings.AppearancePane.7e958ee950', 'Show Git-ignored files')
                 }
                 description={layoutEntries[0]?.description}
-                keywords={layoutEntries[0]?.keywords ?? ['git', 'gitignore', 'ignored']}
+                keywords={layoutEntries[0]?.keywords}
               >
                 <SettingsSwitchRow
                   label={t(

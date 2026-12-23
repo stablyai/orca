@@ -4,21 +4,18 @@ import {
   resolveAgentMessageSender,
   type AgentSenderResolution
 } from '@/runtime/native-chat/agent-senders/agent-sender-associations'
-import type { AgentMessageSender } from '../../../../../../shared/agent-session/agent-session-message-source'
-import type { RuntimeClientTarget } from '../../../../../../shared/runtime-client-target'
-import { sameAgentIdentity } from '../../../../../../shared/agent-status/title/agent-title-owner'
+import type { AgentMessageSender } from '../../../../../../shared/agent-session/journal/agent-session-message-source'
+import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import { isKnownDifferentAgentKind } from '../../../../../../shared/orchestration/mailbox/agent-sender-resolution'
 import {
   agentMessageSavedKind,
   agentMessageSenderCanOpen
-} from '../../../../../../shared/agent-session/agent-message-presentation'
+} from '../../../../../../shared/agent-session/view/messages/agent-message-presentation'
 import {
   readAgentMessageSenderRow,
   type SenderLocation
 } from './native-chat-agent-message-sender-source'
-import {
-  agentMessageSenderOwner,
-  unnamedSenderLabel
-} from './native-chat-agent-message-sender-label'
+import { agentMessageSenderOwner } from './native-chat-agent-message-sender-label'
 import { locateLegacyAgentMessageSender } from './native-chat-agent-message-sender-compatibility'
 
 /** Product switch: a terminal sender whose terminal exited or was respawned. 'host-lookup' keeps
@@ -41,12 +38,6 @@ const NONE: AgentMessageSenderTarget = Object.freeze({ kind: 'none' })
 const LEGACY: AgentMessageSenderTarget = Object.freeze({ kind: 'legacy' })
 const REPLACED: AgentMessageSenderTarget = Object.freeze({ kind: 'replaced' })
 
-/** Two known kinds that can't be one agent are evidence against the sender; equal, compatible
- *  or unknown kinds prove nothing, so they don't veto. */
-function knownDifferent(saved: string | undefined, row: string | undefined): boolean {
-  return Boolean(saved && row && row !== 'unknown' && !sameAgentIdentity(saved, row))
-}
-
 /** The kind veto, read from the same sidebar row that draws the candidate's dot; chats are found
  *  by their own session and never vetoed as terminals. */
 function replacedAt(state: AppState, sender: AgentMessageSender, location: SenderLocation) {
@@ -55,7 +46,7 @@ function replacedAt(state: AppState, sender: AgentMessageSender, location: Sende
   return Boolean(
     saved &&
     !sender.party.orcaSessionId &&
-    knownDifferent(saved, readAgentMessageSenderRow(state, location)?.agentType)
+    isKnownDifferentAgentKind(saved, readAgentMessageSenderRow(state, location)?.agentType)
   )
 }
 
@@ -139,13 +130,10 @@ export function agentMessageSenderOpens(
  *  what the user can do. */
 export function agentMessageSenderUnavailableText(
   target: AgentMessageSenderTarget,
-  name: string
+  name: string | undefined
 ): string {
-  // The unnamed label reads mid-sentence; these sentences start with the sender.
   const subject =
-    name === unnamedSenderLabel()
-      ? translate('components.native-chat.agentMessage.unnamedSenderSubject', 'An agent')
-      : name
+    name ?? translate('components.native-chat.agentMessage.unnamedSenderSubject', 'An agent')
   return target.kind === 'replaced'
     ? translate(
         'components.native-chat.agentMessage.senderReplaced',

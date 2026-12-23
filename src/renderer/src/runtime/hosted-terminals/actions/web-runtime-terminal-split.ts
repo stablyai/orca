@@ -1,7 +1,7 @@
 import { toast } from 'sonner'
-import type { TerminalPaneSplitSource } from '../../../../../shared/feature-education-telemetry'
-import type { RuntimeRpcResponse } from '../../../../../shared/runtime-rpc-envelope'
-import type { RuntimeTerminalSplit } from '../../../../../shared/runtime-terminal-contracts'
+import type { TerminalPaneSplitSource } from '../../../../../shared/feature-education/feature-education-telemetry'
+import type { RuntimeRpcResponse } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+import type { RuntimeTerminalSplit } from '../../../../../shared/terminal/runtime/runtime-terminal-contracts'
 import { unwrapRuntimeRpcResult } from '../../rpc/calls/runtime-rpc-result'
 import { parseRemoteRuntimePtyId } from '../../../../../shared/remote-runtime/remote-runtime-pty-id'
 import {
@@ -65,9 +65,16 @@ export function splitWebRuntimeTerminal(
   })
     .then(async (response) => {
       const result = unwrapRuntimeRpcResult(
-        response as RuntimeRpcResponse<{ split: RuntimeTerminalSplit }>
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: terminal.split returns RuntimeTerminalSplit plus optional frameSeq from defineLayoutWriteMethod.
+        response as RuntimeRpcResponse<{ split: RuntimeTerminalSplit; frameSeq?: number }>
       )
-      await focusSplitWebRuntimeTerminalPane(intentOwner, focusTarget, focusRequest, result?.split)
+      await focusSplitWebRuntimeTerminalPane(
+        intentOwner,
+        focusTarget,
+        focusRequest,
+        result?.split,
+        result?.frameSeq
+      )
     })
     .catch((error) => {
       releasePendingMirrorSuppression()

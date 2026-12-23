@@ -6,6 +6,7 @@ export class AgentSessionJournalError extends Error {
       | 'journal_read_only'
       | 'journal_stale_fence'
       | 'journal_closed'
+      | 'journal_position_lost'
       | 'journal_submission_exists'
       | 'journal_row_rejected',
     message: string,
@@ -37,7 +38,7 @@ export function assertJournalFence(fence: number, highestFence: number): void {
 
 /** Reusing a submission ID would reset settled state and deliver twice. */
 export function assertSubmissionIdUnused(
-  submissions: ReadonlyMap<string, unknown>,
+  submissions: Pick<ReadonlyMap<string, unknown>, 'has'>,
   clientMessageId: string
 ): void {
   if (submissions.has(clientMessageId)) {

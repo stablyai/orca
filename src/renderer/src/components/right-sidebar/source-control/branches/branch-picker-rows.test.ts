@@ -1,128 +1,97 @@
-import { expect, it } from 'vitest'
-import { branchPickerRows, indexBranchWorkspaces, indexLocalBranchRows } from './branch-picker-rows'
+import { describe, expect, it } from 'vitest'
+import { LOCAL_BRANCH_WINDOW, branchPickerRows, indexLocalBranchRows } from './branch-picker-rows'
+import type { RuntimeGitLocalBranches } from '../../../../../../shared/worktree/catalog/runtime-worktree-contracts'
 
-it('uses Git occupancy, then maps navigation by host, repo and path', () => {
-  const workspaces = [
-    { id: 'current', repoId: 'repo', path: '/repo' },
-    { id: 'other', repoId: 'repo', path: '/other' },
-    { id: 'stale', repoId: 'repo', path: '/stale' },
-    { id: 'twin', repoId: 'different-repo', path: '/other' }
-  ]
-  const index = indexBranchWorkspaces(true, workspaces, 'repo', 'local')
-  const rows = indexLocalBranchRows(
-    {
+describe('branch-picker-rows', () => {
+  it('filters out branches checked out in other worktrees while keeping the current branch', () => {
+    const local: RuntimeGitLocalBranches = {
       current: 'main',
-      branches: ['main', 'held', 'external', 'released'],
-      worktreePaths: { main: '/repo', held: '/other', external: '/external' }
-    },
-    '/repo',
-    index
-  )
-  expect(rows.map((row) => [row.label, row.occupiedPath, row.workspace?.id])).toEqual([
-    ['main', undefined, undefined],
-    ['held', '/other', 'other'],
-    ['external', '/external', undefined],
-    ['released', undefined, undefined]
-  ])
-})
-it('offers valid creation with failed, pending, old-host or capped discovery; only exact known matches suppress it', () => {
-  const localRows = indexLocalBranchRows(
-    { current: 'main', branches: ['main', 'feat-existing'] },
-    '/repo',
-    null
-  )
-  const names = new Set(['main', 'feat-existing'])
-  for (const page of [
-    null,
-    { refs: [], truncated: false },
-    {
-      refs: ['origin/feat-other'],
-      refDetails: [{ refName: 'origin/feat-other', localBranchName: 'feat-other' }],
-      truncated: true
-    }
-  ]) {
-    expect(
-      branchPickerRows(localRows, names, page, 'feat').map((row) => row.target)
-    ).toContainEqual({ kind: 'new', name: 'feat' })
-  }
-  const exact = {
-    refs: ['origin/feat'],
-    refDetails: [{ refName: 'origin/feat', localBranchName: 'feat' }],
-    truncated: true
-  }
-  expect(branchPickerRows(localRows, names, exact, 'feat').map((row) => row.target)).toEqual([
-    { kind: 'local', name: 'main' },
-    { kind: 'local', name: 'feat-existing' },
-    { kind: 'remote', name: 'origin/feat' }
-  ])
-  expect(
-    branchPickerRows(localRows, names, null, 'feat-existing').some(
-      (row) => row.target.kind === 'new'
-    )
-  ).toBe(false)
-  expect(branchPickerRows(localRows, names, null, 'bad..name').map((row) => row.label)).toEqual([
-    'main'
-  ])
-})
-it('drops tracking duplicates without confusing qualified remote refs and slash-named locals', () => {
-  const page = {
-    refs: [],
-    truncated: false,
-    refDetails: [
-      { refName: 'origin/main', localBranchName: 'main' },
-      { refName: 'refs/remotes/origin/topic', localBranchName: 'topic' },
-      { refName: 'team/upstream/feature', localBranchName: 'feature' }
-    ]
-  }
-  expect(
-    branchPickerRows([], new Set(['main', 'origin/topic']), page, '').map((row) => row.target)
-  ).toEqual([
-    { kind: 'remote', name: 'origin/topic' },
-    { kind: 'remote', name: 'team/upstream/feature' }
-  ])
-})
-
-it('keeps an older exact local match reachable ahead of newer prefix and substring matches', () => {
-  const newer = Array.from({ length: 60 }, (_, n) => `feature-${n}`)
-  const branches = ['main', 'feature', 'other-feature', ...newer]
-  const local = indexLocalBranchRows(
-    {
-      current: 'main',
-      branches,
+      branches: ['main', 'feat/busy', 'feat/free', 'feat/other-busy'],
+      worktreePaths: {
+        main: '/repo',
+        'feat/busy': '/repo-wt-1',
+        'feat/other-busy': '/repo-wt-2'
+      },
       committedAt: {
-        feature: 1,
-        'other-feature': 1000,
-        ...Object.fromEntries(newer.map((name, n) => [name, n + 10]))
+        main: 100,
+        'feat/busy': 300,
+        'feat/free': 200,
+        'feat/other-busy': 250
       }
-    },
-    '/repo',
-    null
-  )
-  const rows = branchPickerRows(local, new Set(branches), null, 'feature')
-  expect(rows).toHaveLength(50)
-  expect(rows.slice(0, 4).map((row) => row.label)).toEqual([
-    'main',
-    'feature',
-    'feature-59',
-    'feature-58'
-  ])
-  expect(rows.some((row) => row.label === 'other-feature')).toBe(false)
-})
+    }
 
-it('shows an exact remote at the end of a full local and remote window instead of hiding both actions', () => {
-  const branches = Array.from({ length: 50 }, (_, n) => `feat-${n}`)
-  const local = indexLocalBranchRows({ current: null, branches }, '/repo', null)
-  const refDetails = Array.from({ length: 50 }, (_, n) => ({
-    refName: `origin/${n === 49 ? 'feat' : `remote-feat-${n}`}`,
-    localBranchName: n === 49 ? 'feat' : `remote-feat-${n}`
-  }))
-  const rows = branchPickerRows(
-    local,
-    new Set(branches),
-    { refs: [], refDetails, truncated: false },
-    'feat'
-  )
-  expect(rows).toHaveLength(100)
-  expect(rows.at(-1)?.target).toEqual({ kind: 'remote', name: 'origin/feat' })
-  expect(rows.some((row) => row.target.kind === 'new')).toBe(false)
+    const rows = indexLocalBranchRows(local, '/repo')
+    expect(rows.map((row) => [row.label, Boolean(row.current)])).toEqual([
+      ['main', true],
+      ['feat/free', false]
+    ])
+  })
+
+  it('returns an empty list when detached and every local branch is checked out elsewhere', () => {
+    const local: RuntimeGitLocalBranches = {
+      current: null,
+      branches: ['main', 'feat/busy-a', 'feat/busy-b'],
+      worktreePaths: {
+        main: '/repo-main',
+        'feat/busy-a': '/repo-a',
+        'feat/busy-b': '/repo-b'
+      }
+    }
+
+    const localRows = indexLocalBranchRows(local, '/repo-detached')
+    expect(localRows).toEqual([])
+    expect(branchPickerRows(localRows, new Set(local.branches), null, '')).toEqual([])
+  })
+
+  it('does not offer creating a branch or showing its remote twin when the query matches a busy local branch', () => {
+    const local: RuntimeGitLocalBranches = {
+      current: 'main',
+      branches: ['main', 'feat/busy'],
+      worktreePaths: {
+        main: '/repo',
+        'feat/busy': '/repo-busy'
+      }
+    }
+
+    const localRows = indexLocalBranchRows(local, '/repo')
+    const rows = branchPickerRows(
+      localRows,
+      new Set(local.branches),
+      {
+        refs: ['refs/remotes/origin/feat/busy', 'refs/remotes/origin/feat/remote-only'],
+        refDetails: [
+          { refName: 'refs/remotes/origin/feat/busy', localBranchName: 'feat/busy' },
+          { refName: 'refs/remotes/origin/feat/remote-only', localBranchName: 'feat/remote-only' }
+        ],
+        truncated: false
+      },
+      'feat/busy'
+    )
+
+    expect(rows.map((row) => [row.target.kind, row.label])).toEqual([
+      ['local', 'main'],
+      ['remote', 'origin/feat/remote-only']
+    ])
+  })
+
+  it('fills the local branch window from available branches when 30+ branches are busy', () => {
+    const busy = Array.from({ length: 35 }, (_, i) => `busy-${i}`)
+    const free = Array.from({ length: 20 }, (_, i) => `free-${i}`)
+    const worktreePaths: Record<string, string> = { main: '/repo' }
+    for (const name of busy) {
+      worktreePaths[name] = `/worktrees/${name}`
+    }
+    const local: RuntimeGitLocalBranches = {
+      current: 'main',
+      branches: ['main', ...busy, ...free],
+      worktreePaths
+    }
+
+    const localRows = indexLocalBranchRows(local, '/repo')
+    const rows = branchPickerRows(localRows, new Set(local.branches), null, '')
+    expect(rows).toHaveLength(1 + free.length)
+    expect(rows.length).toBeLessThanOrEqual(LOCAL_BRANCH_WINDOW)
+    expect(rows.some((row) => row.label.startsWith('busy-'))).toBe(false)
+    expect(rows[0]?.label).toBe('main')
+  })
 })

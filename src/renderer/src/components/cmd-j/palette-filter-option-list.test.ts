@@ -5,32 +5,37 @@ import {
 } from './palette-filter-option-list'
 import type { PaletteFilterOption } from './palette-filter-options'
 
-const option = (id: string, label: string, count: number, detail = ''): PaletteFilterOption => ({
+const option = (id: string, label: string, detail = ''): PaletteFilterOption => ({
   id,
   label,
   detail,
-  count,
+  count: 1,
   searchText: buildPaletteFilterOptionSearchText(label, detail)
 })
 
 describe('rankPaletteFilterOptions', () => {
-  const options = [
-    option('a', 'Alpha', 1),
-    option('b', 'Beta', 5),
-    option('c', 'Gamma', 3),
-    option('d', 'Delta Host', 2, 'ssh')
-  ]
-
-  it('keeps selected rows visible even when they miss the query text', () => {
-    // Selected rows must remain undoable after a search that would otherwise hide them.
+  it('matches a decomposed stored repository name against composed typing', () => {
+    const options = [
+      option('nfd', '블로그'.normalize('NFD'), '/Users/me/블로그'.normalize('NFD')),
+      option('other', 'notes')
+    ]
     const ranked = rankPaletteFilterOptions({
       options,
-      selectedIds: new Set(['a']),
-      query: 'beta',
+      selectedIds: new Set(),
+      query: '블로그',
       rankMode: 'popularity'
     })
+    expect(ranked.ordered.map((entry) => entry.id)).toEqual(['nfd'])
+  })
 
-    expect(ranked.ordered.map((row) => row.id)).toEqual(['a', 'b'])
-    expect(ranked.selectedCollapsed).toBe(false)
+  it('matches a decomposed query against composed stored names', () => {
+    const options = [option('cafe', 'Café', '/Users/me/Café'), option('other', 'notes')]
+    const ranked = rankPaletteFilterOptions({
+      options,
+      selectedIds: new Set(),
+      query: 'café'.normalize('NFD'),
+      rankMode: 'popularity'
+    })
+    expect(ranked.ordered.map((entry) => entry.id)).toEqual(['cafe'])
   })
 })

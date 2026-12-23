@@ -12,7 +12,7 @@ import {
 import type {
   RuntimeWorktreeCreateResult,
   RuntimeWorktreeRecord
-} from '../../shared/runtime-worktree-contracts'
+} from '../../shared/worktree/catalog/runtime-worktree-contracts'
 import {
   callAgentLaunch,
   formatAgentLaunch,
@@ -23,10 +23,14 @@ import {
 } from '../agents/agent-launch-request'
 import { formatWorktreeShow } from './workspace-format'
 import { printResult } from '../output/command-result-output'
-import { RuntimeClientError } from '../runtime/types'
+import { RuntimeClientError } from '../runtime/connection/types'
 import type { RuntimeClient } from '../runtime/client'
 import { printLineageSummary } from './worktree-lineage-summary'
 import { printHookWarning } from './worktree-removal-warnings'
+import {
+  assertMemberSelectionSupported,
+  withMemberSelectionCheck
+} from './worktree-create-capabilities'
 import { withSetupDecisionRecovery } from './worktree-setup-decision-recovery'
 import { withCliAgentLaunchRecovery } from '../agents/agent-launch-recovery'
 
@@ -49,6 +53,13 @@ export async function createWorktreeWithAgent(args: {
 }): Promise<void> {
   const { client, flags, create, launch, json, rawArgs } = args
   const capabilities = await getAgentLaunchCapabilities(client)
+  // Report unsupported selection before launch recovery would mark the outcome unknown.
+  if (create.selectedGitMemberIds !== undefined) {
+    assertMemberSelectionSupported(
+      capabilities,
+      launch.operationId ? { operationId: launch.operationId } : undefined
+    )
+  }
   if (
     !capabilities?.includes(AGENT_LAUNCH_LOCAL_PRESENTATION_RUNTIME_CAPABILITY) ||
     (launch.prompt && !capabilities.includes(AGENT_LAUNCH_PROMPT_CARRY_RUNTIME_CAPABILITY))
@@ -76,7 +87,11 @@ export async function createWorktreeWithAgent(args: {
     }
     const response = await withSetupDecisionRecovery(
       withCliAgentLaunchRecovery(
-        client.call<RuntimeWorktreeCreateResult>('worktree.create', params),
+        client.call<RuntimeWorktreeCreateResult>(
+          'worktree.create',
+          params,
+          withMemberSelectionCheck(create, params)
+        ),
         {
           rawArgs,
           params

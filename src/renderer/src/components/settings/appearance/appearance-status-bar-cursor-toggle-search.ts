@@ -1,4 +1,4 @@
-import type { StatusBarItem } from '../../../../../shared/ui-chrome-types'
+import type { StatusBarItem } from '../../../../../shared/ui-chrome/ui-chrome-types'
 import { translate } from '@/i18n/i18n'
 import { translateSearchKeyword } from '../search/settings-search-keywords'
 
@@ -36,7 +36,7 @@ export function getCursorStatusBarToggleSearchEntry(): {
     ],
     toggleDescription: translate(
       'settings.appearance.statusBar.cursorToggleDescription',
-      'Show Cursor plan usage when signed in through cursor-agent or Cursor IDE.'
+      'Plan usage from your cursor-agent or Cursor IDE login.'
     )
   }
 }

@@ -1,19 +1,19 @@
 import { forwardRef } from 'react'
-import type { ClaudeUsageSummary } from '../../../../shared/claude-usage-types'
-import type { CodexUsageSummary } from '../../../../shared/codex-usage-types'
+import type { ClaudeUsageSummary } from '../../../../shared/agent-usage/analytics/claude-usage-types'
+import type { CodexUsageSummary } from '../../../../shared/agent-usage/analytics/codex-usage-types'
 import {
   BackgroundGlows,
   CardFooter,
   formatCost,
   formatDateRange,
-  formatTokens,
   getDailySegments,
-  getDailyTotal,
+  getTotalTokens,
   getLegendItems,
   OrcaLogo,
   RANGE_LABELS
 } from './share-card-utils'
 import type { ClaudeShareData, CodexShareData } from './share-card-utils'
+import { formatTokens } from './usage-formatters'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 
 export type ShareUsageCardProps = (ClaudeShareData | CodexShareData) & {
@@ -28,10 +28,7 @@ export const ShareUsageCard = forwardRef<HTMLDivElement, ShareUsageCardProps>(
     const { provider, summary, daily, range } = props
     const slicedDaily = daily.slice(-10)
 
-    const totalTokens =
-      provider === 'claude'
-        ? summary.inputTokens + summary.outputTokens
-        : (summary as CodexUsageSummary).totalTokens
+    const totalTokens = getTotalTokens(summary)
 
     const topModel =
       provider === 'claude'
@@ -273,7 +270,7 @@ function DailyChart(props: {
                 key={entry.day}
                 style={{ textAlign: 'center', padding: '0 3px', fontSize: 8, color: '#444' }}
               >
-                {formatTokens(getDailyTotal(entry), intlLocale)}
+                {formatTokens(getTotalTokens(entry), intlLocale)}
               </td>
             ))}
           </tr>

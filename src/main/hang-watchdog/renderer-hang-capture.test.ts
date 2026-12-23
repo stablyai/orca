@@ -1,158 +1,154 @@
+import type * as Records from './renderer-hang-records'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { BrowserWindow } from 'electron'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import type { BrowserWindow } from 'electron'
+import { startRendererHangCapture } from './renderer-hang-capture'
+import { reportPreviousRendererHangs } from './renderer-hang-records'
 
-const state = vi.hoisted(() => ({
-  contents: new Map(),
-  metrics: [{ pid: 50, creationTime: 100 }],
-  records: new Array<unknown>(),
-  publication: Promise.resolve()
+type Fixture = {
+  path: string
+  write: Promise<void>
+  cpu?: number
+  consent: boolean
+  creationTime: number
+  crumbs: Record<string, unknown>[]
+  contents: object
+}
+const state = vi.hoisted((): Fixture => ({
+  path: '',
+  write: Promise.resolve(),
+  cpu: 1,
+  consent: true,
+  creationTime: 10,
+  crumbs: [],
+  contents: {}
 }))
-vi.mock('electron', async () => {
-  const { EventEmitter } = await import('node:events')
+vi.mock('electron', () => ({
+  BrowserWindow: class {
+    id = 3
+    webContents = state.contents
+    isDestroyed = () => false
+    isVisible = () => true
+    isFocused = () => false
+  },
+  app: {
+    on: () => {},
+    getAppMetrics: () => [
+      { pid: 42, creationTime: state.creationTime, cpu: { cumulativeCPUUsage: state.cpu } }
+    ]
+  },
+  webContents: { fromId: () => state.contents }
+}))
+vi.mock('../observability', () => ({
+  resolveObservabilityConsent: () => ({ localFileEnabled: state.consent })
+}))
+vi.mock('../observability/tracer', () => ({ hasActiveTraceSink: () => true }))
+vi.mock('../persistence/loading-store/user-data-path', () => ({
+  getCanonicalUserDataPath: () => state.path
+}))
+vi.mock('../crash-reporting/breadcrumbs/durable-crash-breadcrumb', () => ({
+  recordDurableCrashBreadcrumb: (_: string, data: Record<string, unknown>) =>
+    state.crumbs.push(data)
+}))
+vi.mock('./renderer-hang-records', async (load) => {
+  const records = await load<typeof Records>()
   return {
-    app: Object.assign(new EventEmitter(), { getAppMetrics: () => state.metrics }),
-    webContents: { fromId: (id: number) => state.contents.get(id) }
+    ...records,
+    publishRendererHang: (...args: Parameters<typeof records.publishRendererHang>) =>
+      (state.write = records.publishRendererHang(...args))
   }
 })
-vi.mock('../observability', () => ({
-  resolveObservabilityConsent: () => ({ localFileEnabled: true })
-}))
-vi.mock('../persistence/loading-store/user-data-path', () => ({
-  getCanonicalUserDataPath: () => '/qa'
-}))
-vi.mock('./renderer-hang-records', () => ({
-  publishRendererHang: (_path: string, record: unknown) => {
-    state.records.push(structuredClone(record))
-    return state.publication
-  }
-}))
-import { startRendererHangCapture } from './renderer-hang-capture'
 
-const handles: { stop: () => void }[] = []
-const responses: (() => void)[] = []
 beforeEach(() => {
-  state.contents.clear()
-  state.records = []
-  state.publication = Promise.resolve()
-  state.metrics = [{ pid: 50, creationTime: 100 }]
-  vi.useFakeTimers()
-  vi.setSystemTime(1000)
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date', 'performance'] })
+  vi.stubGlobal('process', Object.create(process, { platform: { value: 'win32' } }))
+  state.path = mkdtempSync(join(tmpdir(), 'hang-'))
+  state.consent = true
+  state.cpu = 1
+  state.creationTime = 10
+  state.crumbs = []
 })
 afterEach(async () => {
-  for (const handle of handles.splice(0)) {
-    handle.stop()
-  }
-  for (const respond of responses.splice(0)) {
-    respond()
-  }
-  await Promise.resolve()
-  vi.clearAllTimers()
+  await state.write
+  vi.unstubAllGlobals()
   vi.useRealTimers()
+  rmSync(state.path, { recursive: true, force: true })
 })
-function window(id: number, pid = 50) {
-  let reply: (stack: string) => void = () => {}
-  let requested = false
-  const frame = {
-    processId: 7,
-    osProcessId: pid,
-    collectJavaScriptCallStack: () => {
-      requested = true
-      return new Promise<string>((resolve) => {
-        reply = resolve
-        responses.push(() => resolve(''))
+
+it.each([
+  [10, 2.25, 1250, true],
+  [10, 2.25, 1250, false],
+  [11, 2.25, undefined, true],
+  [10, undefined, undefined, true]
+])(
+  'only attributes pending CPU and late stacks to the same process (%s, %s, expected %s, consent %s)',
+  async (creation, cpu, expected, consent) => {
+    const reply = Promise.withResolvers<string>()
+    state.contents = {
+      id: 7,
+      isDestroyed: () => false,
+      isDevToolsOpened: () => false,
+      mainFrame: { processId: 2, osProcessId: 42, collectJavaScriptCallStack: () => reply.promise }
+    }
+    const window = new BrowserWindow({ show: false })
+    startRendererHangCapture(window)
+    await state.write
+    state.cpu = cpu
+    state.creationTime = creation
+    await vi.advanceTimersByTimeAsync(5000)
+    await state.write
+    expect(state.crumbs[0]).toMatchObject({
+      rendererJs_status: 'request-pending',
+      rendererJs_visible: true,
+      rendererJs_focused: false,
+      rendererJs_requestDelayMs: 0
+    })
+    expect(state.crumbs[0].rendererJs_processCpuMs).toBe(expected)
+    if (expected !== undefined) {
+      expect(state.crumbs[0].rendererJs_sampleElapsedMs).toBe(5000)
+    }
+    if (creation === 10) {
+      startRendererHangCapture(window)
+      await state.write
+      await state.write
+    }
+    state.consent = consent
+    reply.resolve('    at resume (app.js:2:4)')
+    await reply.promise
+    const late = state.crumbs.filter((c) => c.rendererJs_lateReplyMs !== undefined)
+    expect(late).toHaveLength(creation === 10 && consent ? 1 : 0)
+    if (creation === 10 && consent) {
+      expect(late[0]).toMatchObject({
+        rendererJs_lateReplyMs: 5000,
+        rendererJs0_frame0: 'resume [app.js:2:4]'
       })
+      expect(
+        JSON.parse(readFileSync(join(state.path, 'renderer-hang.json'), 'utf8')).records[0].status
+      ).toBe('process-capture-pending')
     }
   }
-  const contents = { id, mainFrame: frame, isDestroyed: () => false, isDevToolsOpened: () => false }
-  state.contents.set(id, contents)
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: this Electron test double supplies the members used by the collector; unused native members are never accessed.
-  const target = { id, webContents: contents, isDestroyed: () => false } as unknown as BrowserWindow
-  return {
-    requested: () => requested,
-    start: async () => {
-      const handle = startRendererHangCapture(target)
-      if (handle) {
-        handles.push(handle)
-      }
-      await Promise.resolve()
-      return handle
-    },
-    reply: async () => {
-      reply('at busy (file:///private/qa/app.js:7:3)')
-      await Promise.resolve()
-      await Promise.resolve()
-    }
-  }
-}
+)
 
-it('keeps a shared-process request owned across window death and drops its stale result', async () => {
-  const old = window(1)
-  ;(await old.start())?.stop()
-  state.contents.delete(1)
-  const replacement = window(2)
-  await replacement.start()
-  expect(state.records.at(-1)).toMatchObject({
-    windowId: 2,
-    status: 'process-capture-pending',
-    stacks: []
-  })
-  await old.reply()
-  expect(
-    state.records.some(
-      (record) =>
-        record !== null &&
-        typeof record === 'object' &&
-        'status' in record &&
-        record.status === 'captured'
-    )
-  ).toBe(false)
-  vi.setSystemTime(2000)
-  await replacement.start()
-  await replacement.reply()
-  expect(state.records.at(-1)).toMatchObject({
-    windowId: 2,
-    status: 'captured',
-    stacks: [{ frames: [{ name: 'busy', module: 'app.js', line: 7, column: 3 }], count: 1 }]
-  })
-})
-
-it('reconciles a dead generation before admission and an old reply cannot clear its successor', async () => {
-  const old = window(3)
-  ;(await old.start())?.stop()
-  state.contents.delete(3)
-  state.metrics = [{ pid: 50, creationTime: 200 }]
-  const successor = window(4)
-  await successor.start()
-  await old.reply()
-  const shared = window(5)
-  await shared.start()
-  expect(state.records.at(-1)).toMatchObject({ windowId: 5, status: 'process-capture-pending' })
-  await successor.reply()
-  expect(state.records.at(-1)).toMatchObject({ windowId: 4, status: 'captured' })
-})
-
-it('awaits baseline publication before requesting a stack and cannot start after cancellation during the write', async () => {
-  let finishPublication: () => void = () => {}
-  state.publication = new Promise<void>((resolve) => {
-    finishPublication = resolve
-  })
-  const cancelled = window(8)
-  const handle = await cancelled.start()
-  expect(cancelled.requested()).toBe(false)
-  handle?.stop()
-  finishPublication()
-  await Promise.resolve()
-  expect(cancelled.requested()).toBe(false)
-
-  state.publication = new Promise<void>((resolve) => {
-    finishPublication = resolve
-  })
-  const live = window(9)
-  await live.start()
-  expect(live.requested()).toBe(false)
-  finishPublication()
-  await Promise.resolve()
-  expect(live.requested()).toBe(true)
-  await live.reply()
-  expect(state.records.at(-1)).toMatchObject({ windowId: 9, status: 'captured' })
+it('replays a version-one record without process sampling fields', () => {
+  writeFileSync(
+    join(state.path, 'renderer-hang.json.previous'),
+    JSON.stringify({
+      version: 1,
+      records: [
+        {
+          id: '2:3:4',
+          parentPid: 2,
+          windowId: 4,
+          detectedAt: 3,
+          status: 'request-pending',
+          stacks: []
+        }
+      ]
+    })
+  )
+  reportPreviousRendererHangs(state.path)
+  expect(state.crumbs[0]).toMatchObject({ rendererJs_status: 'request-pending' })
+  expect(state.crumbs[0]).not.toHaveProperty('rendererJs_processCpuMs')
 })

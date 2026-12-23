@@ -2,12 +2,12 @@ import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-ag
 import {
   AI_TEXT_ACTION_IDS,
   SOURCE_CONTROL_TEXT_ACTION_IDS,
-  type AiActionId
+  type AiActionId,
+  type AiTextActionId,
+  type SourceControlActionId
 } from '../../../../../shared/source-control/ai/recipes/source-control-ai-actions'
 import {
-  CUSTOM_AGENT_ID,
   type CustomAgentId,
-  getCommitMessageAgentCapability,
   isCustomAgentId,
   listCommitMessageAgentCapabilities
 } from '../../../../../shared/source-control/ai/generation/commit-message-agent-spec'
@@ -18,9 +18,38 @@ import type { Translate } from '@/i18n/use-translate'
 
 export const AI_TEXT_ACTION_ID_SET = new Set<string>(AI_TEXT_ACTION_IDS)
 export const SOURCE_CONTROL_TEXT_ACTION_ID_SET = new Set<string>(SOURCE_CONTROL_TEXT_ACTION_IDS)
-const TEXT_GENERATION_AGENT_ID_SET = new Set(
-  listCommitMessageAgentCapabilities().map((capability) => capability.id)
-)
+
+export function getSourceControlActionLabel(
+  actionId: SourceControlActionId,
+  t: Translate = translate
+): string {
+  switch (actionId) {
+    case 'commitMessage':
+      return t('settings.sourceControl.actionLabel.commitMessage', 'Commit message')
+    case 'pullRequest':
+      return t('settings.sourceControl.actionLabel.pullRequest', 'Pull request details')
+    case 'branchName':
+      return t('settings.sourceControl.actionLabel.branchName', 'Branch name')
+    case 'fixCommitFailure':
+      return t('settings.sourceControl.actionLabel.fixCommitFailure', 'Commit failure fixes')
+    case 'fixPushFailure':
+      return t('settings.sourceControl.actionLabel.fixPushFailure', 'Push failure fixes')
+    case 'fixChecks':
+      return t('settings.sourceControl.actionLabel.fixChecks', 'Broken checks fixes')
+    case 'resolveConflicts':
+      return t('settings.sourceControl.actionLabel.resolveConflicts', 'Conflict resolution')
+    case 'resolveComments':
+      return t('settings.sourceControl.actionLabel.resolveComments', 'Review comment resolution')
+  }
+}
+
+function isAiTextActionId(actionId: AiActionId): actionId is AiTextActionId {
+  return AI_TEXT_ACTION_ID_SET.has(actionId)
+}
+
+function textGenerationAgentIds(actionId: AiTextActionId): Set<string> {
+  return new Set(listCommitMessageAgentCapabilities(actionId).map((capability) => capability.id))
+}
 
 export const getActionDescriptions = createLocalizedCatalog((): Record<AiActionId, string> => ({
   conversationName: translate(
@@ -65,66 +94,24 @@ export const getActionDescriptions = createLocalizedCatalog((): Record<AiActionI
   )
 }))
 
-// Their CLIs can't take the read-only tool policy, so they run only naming tasks (source-control-read-only-policy.ts).
-const NAMING_ONLY_TEXT_AGENT_IDS = new Set<string>(['amp', 'muse'])
-
-const FALLBACK_AGENT_ARGS_PLACEHOLDER = '--model sonnet'
-
-const AGENT_ARGS_PLACEHOLDER_OVERRIDES: Partial<Record<TuiAgent, string>> = {
-  antigravity: '--effort low',
-  // Short, reviewable Source Control prompts default to the mini model.
-  codex: '--model gpt-5.4-mini',
-  copilot: '--model gpt-5.4-mini',
-  omp: '--model <provider/model>'
-}
-
-const MODEL_FLAG_BY_AGENT: Partial<Record<TuiAgent, string>> = {
-  amp: '--mode'
-}
-
-export function getSourceControlAgentArgsPlaceholder(
-  agentId: TuiAgent | CustomAgentId | null | undefined
-): string {
-  if (!agentId) {
-    return FALLBACK_AGENT_ARGS_PLACEHOLDER
-  }
-
-  if (agentId === CUSTOM_AGENT_ID) {
-    return '--flag value'
-  }
-
-  const override = AGENT_ARGS_PLACEHOLDER_OVERRIDES[agentId]
-  if (override) {
-    return override
-  }
-
-  const capability = getCommitMessageAgentCapability(agentId)
-  if (!capability) {
-    return '--model <model>'
-  }
-
-  return `${MODEL_FLAG_BY_AGENT[agentId] ?? '--model'} ${capability.defaultModelId}`
-}
+// The model picker owns the model, so the example names no model that could differ from what runs.
+export const SOURCE_CONTROL_AGENT_ARGS_PLACEHOLDER = '--flag value'
 
 // Only text generators can run these actions; retain unsupported saved selections for visibility.
 export function getAgentCatalogForAction(
   actionId: AiActionId,
   selectedAgent: TuiAgent | CustomAgentId | null | undefined
 ): AgentCatalogEntry[] {
-  if (!AI_TEXT_ACTION_ID_SET.has(actionId)) {
+  if (!isAiTextActionId(actionId)) {
     return getAgentCatalog()
   }
-  return getAgentCatalog().filter(
-    (agent) =>
-      (TEXT_GENERATION_AGENT_ID_SET.has(agent.id) &&
-        !(actionId === 'dictationCleanup' && NAMING_ONLY_TEXT_AGENT_IDS.has(agent.id))) ||
-      agent.id === selectedAgent
-  )
+  const agentIds = textGenerationAgentIds(actionId)
+  return getAgentCatalog().filter((agent) => agentIds.has(agent.id) || agent.id === selectedAgent)
 }
 
-function formatSupportedAgentLabels(t: Translate = translate): string {
+function formatSupportedAgentLabels(actionId: AiTextActionId, t: Translate = translate): string {
   return [
-    ...listCommitMessageAgentCapabilities().map((capability) => capability.label),
+    ...listCommitMessageAgentCapabilities(actionId).map((capability) => capability.label),
     t(
       'auto.components.settings.source.control.action.recipe.options.customCommand',
       'Custom command'
@@ -136,13 +123,13 @@ export function getSourceControlActionAgentSupportText(
   actionId: AiActionId,
   t: Translate = translate
 ): string | null {
-  if (!AI_TEXT_ACTION_ID_SET.has(actionId)) {
+  if (!isAiTextActionId(actionId)) {
     return null
   }
   return t(
     'auto.components.settings.source.control.action.recipe.options.supportedAgents',
     'Supported agents for this recipe: {{value0}}.',
-    { value0: formatSupportedAgentLabels(t) }
+    { value0: formatSupportedAgentLabels(actionId, t) }
   )
 }
 
@@ -151,12 +138,12 @@ export function getSourceControlActionAgentWarningText(
   selectedAgent: TuiAgent | CustomAgentId | null | undefined,
   t: Translate = translate
 ): string | null {
-  if (!AI_TEXT_ACTION_ID_SET.has(actionId)) {
+  if (!isAiTextActionId(actionId)) {
     return null
   }
 
   if (selectedAgent && !isCustomAgentId(selectedAgent)) {
-    if (TEXT_GENERATION_AGENT_ID_SET.has(selectedAgent)) {
+    if (textGenerationAgentIds(actionId).has(selectedAgent)) {
       return null
     }
     const agentLabel = getAgentCatalog().find((agent) => agent.id === selectedAgent)?.label

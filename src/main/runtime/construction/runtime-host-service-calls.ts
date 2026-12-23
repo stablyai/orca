@@ -1,3 +1,4 @@
+import type { RuntimeProjectGroupDependencies } from '../repositories/runtime-project-group-contract'
 import type {
   WorkspaceSelectorCandidate,
   WorkspaceSelectorOptions
@@ -101,6 +102,9 @@ export type WorkspaceSessionWorktreeHasRuntimeOwnedPtyCandidateArgs = Parameters
 export type WorkspaceSessionWorktreeHasRuntimeOwnedPtyCandidateResult = ReturnType<
   ReconcileHeadlessMobileSessionBrowserTabs['workspaceSessionWorktreeHasRuntimeOwnedPtyCandidate']
 >
+export type CollectRecentExpiredSshLeaseTabIdsByWorktreeResult = ReturnType<
+  ReconcileHeadlessMobileSessionBrowserTabs['collectRecentExpiredSshLeaseTabIdsByWorktree']
+>
 export type ResolveTerminalWorkspaceLaunchScopeArgs = Parameters<
   ResolveBrowserNetworkExecutionHostForWorktree['resolveTerminalWorkspaceLaunchScope']
 >
@@ -111,3 +115,8 @@ export type ResolveTerminalWorkspaceLaunchScopeResult = ReturnType<
 export type SelectorArgs = [selector: string, options?: WorkspaceSelectorOptions]
 export type SelectorResult = Promise<ResolvedWorktree>
 export type CandidateResult = Promise<WorkspaceSelectorCandidate>
+
+export type FinishGroupFolderCreation = NonNullable<
+  RuntimeProjectGroupDependencies['finishFolderCreation']
+>
+export type AcquireFileWatcherRemoval = RuntimeProjectGroupDependencies['acquireFileWatcherRemoval']

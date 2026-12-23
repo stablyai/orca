@@ -27,6 +27,8 @@ export type AgentChildWorkLiveObservation = {
   name?: string
   description?: string
   agentType?: string
+  model?: string
+  effort?: string
   totalTokens?: number
   /** `null`: the operation that was open has ended. Absent: this edge says nothing about it. */
   operation?: AgentChildWorkOperation | null
@@ -52,6 +54,17 @@ export type AgentChildWorkOperationEvidence = {
   childId: string
   /** `null`: the call it had open has ended. */
   operation: AgentChildWorkOperation | null
+  /** The model the child's own message ran on. */
+  model?: string
+}
+
+/** A spawn result can supply a missing model even after the child has settled. */
+export type AgentChildWorkResultModelEvidence = {
+  type: 'result-model'
+  observedAt: number
+  taskId: string
+  toolUseId: string
+  model: string
 }
 
 /** The child's own terminal frame. `unknown` is an ending whose status the provider did not say. */
@@ -60,6 +73,7 @@ export type AgentChildWorkEndedEvidence = {
   observedAt: number
   handle: AgentChildWorkEvidenceHandle
   outcome: AgentChildWorkOutcome
+  effort?: string
   lastMessage?: string
   totalTokens?: number
 }
@@ -91,6 +105,7 @@ export type AgentChildWorkRemovedEvidence = {
 export type AgentChildWorkEvidence =
   | AgentChildWorkLiveEvidence
   | AgentChildWorkOperationEvidence
+  | AgentChildWorkResultModelEvidence
   | AgentChildWorkEndedEvidence
   | AgentChildWorkRemovedEvidence
   | AgentChildWorkStopAcknowledgedEvidence

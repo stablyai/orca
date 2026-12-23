@@ -1,4 +1,4 @@
-import { SessionReadTerminalScrollbackParams } from '../../../../../shared/rpc-contract/session-terminal-scrollback-params'
+import { SessionReadTerminalScrollbackParams } from '../../../../../shared/rpc-contract/session-tabs/session-terminal-scrollback-params'
 import { defineMethod } from '../../core'
 import { servesWslMovedPaneHistory } from '../../../../orcad/migration/orcad-migration-wsl-destination'
 
@@ -8,6 +8,7 @@ export const SESSION_TERMINAL_SCROLLBACK_METHODS = [
   defineMethod({
     name: 'session.readTerminalScrollback',
     permission: 'workspace',
+    share: 'not-shared',
     params: SessionReadTerminalScrollbackParams,
     handler: async (params, { runtime }) =>
       runtime.readTerminalScrollbackForClient({ worktree: params.worktree, ref: params.ref })

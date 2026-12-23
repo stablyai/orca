@@ -1,26 +1,9 @@
 import { FitAddon, type ITerminalDimensions } from '@xterm/addon-fit'
 import type { Terminal } from '@xterm/xterm'
+import { readTerminalStableCellSize } from './read-terminal-stable-cell-size'
 import { terminalGridSizeForBox } from './terminal-grid-size-for-box'
 
-type CellSizeSource = Pick<Terminal, 'dimensions' | 'element'>
-
-/** Use cell size independent of current columns: xterm’s rounded canvas-width/cols ratio shifts with the source grid, proposing 51 from 75 cols but 52 from 52 in the same box. */
-export function readTerminalStableCellSize(
-  terminal: CellSizeSource
-): { width: number; height: number } | null {
-  const dimensions = terminal.dimensions
-  if (!dimensions) {
-    return null
-  }
-  const dpr = terminal.element?.ownerDocument.defaultView?.devicePixelRatio || 1
-  const width = dimensions.device.cell.width / dpr
-  const height = dimensions.device.cell.height / dpr
-  if (width > 0 && height > 0) {
-    return { width, height }
-  }
-  const css = dimensions.css.cell
-  return css.width > 0 && css.height > 0 ? { width: css.width, height: css.height } : null
-}
+export { readTerminalStableCellSize }
 
 /** FitAddon whose proposal (and so fit()) is a function of the box, not of the grid it fits from. */
 export class StableCellFitAddon extends FitAddon {

@@ -1,4 +1,5 @@
-import { normalizeRuntimePathSeparators } from '../../../../shared/cross-platform-path'
+import { sep, win32 } from 'node:path'
+import { normalizeRuntimePathSeparators } from '../../../../shared/file-access/cross-platform-path'
 
 /** Encode case-preserving raw paths and NFC variants; comparison keys lose Windows case and macOS can supply NFD. */
 export function encodeClaudeProjectPaths(pathValue: string): string[] {
@@ -25,6 +26,46 @@ export function claudeProjectBucketScopePrefixes(pathValue: string): string[] {
       ? [encoded, encoded.slice(0, CLAUDE_BUCKET_NAME_MAX_LENGTH)]
       : [encoded]
   )
+}
+
+/** Whether a bucket is an encoded path's own, under its full name or Claude Code's `<first 200>-<hash>` cut. */
+export function isClaudeProjectOwnBucketName(projectDirName: string, encodedPath: string): boolean {
+  return (
+    projectDirName === encodedPath ||
+    (encodedPath.length > CLAUDE_BUCKET_NAME_MAX_LENGTH &&
+      projectDirName.startsWith(`${encodedPath.slice(0, CLAUDE_BUCKET_NAME_MAX_LENGTH)}-`))
+  )
+}
+
+// Identify results parsed with project-aware /cd handling, including unmatched fallback buckets.
+export const CLAUDE_PROJECT_CWD_REVISION = 2
+
+// A remote file can have either separator regardless of the scanner's platform.
+export function claudeTranscriptBucketName(filePath: string): string {
+  return win32.basename(win32.dirname(filePath))
+}
+
+export function claudeProjectBuckets(cwd: string): Set<string> {
+  const encodedPaths = encodeClaudeProjectPaths(cwd)
+  const buckets = new Set(encodedPaths)
+  if (encodedPaths.every((path) => path.length <= CLAUDE_BUCKET_NAME_MAX_LENGTH)) {
+    return buckets
+  }
+  const native = cwd.replaceAll('/', sep).replace(sep === '/' ? /\/+$/ : /\\+$/, '')
+  for (const path of new Set([cwd, cwd.normalize('NFC'), native, native.normalize('NFC')])) {
+    const encoded = encodeClaudeProjectPath(path)
+    if (encoded.length > CLAUDE_BUCKET_NAME_MAX_LENGTH) {
+      // Claude truncates the encoded name but hashes the original UTF-16 path.
+      let hash = 0
+      for (let i = 0; i < path.length; i++) {
+        hash = (31 * hash + path.charCodeAt(i)) | 0
+      }
+      buckets.add(
+        `${encoded.slice(0, CLAUDE_BUCKET_NAME_MAX_LENGTH)}-${Math.abs(hash).toString(36)}`
+      )
+    }
+  }
+  return buckets
 }
 
 /** Whether a bucket is a scope's own or one below it; see claudeProjectBucketNameBelowScope. */

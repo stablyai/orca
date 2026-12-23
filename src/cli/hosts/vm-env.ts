@@ -3,7 +3,7 @@ import type { CommandHandler } from '../dispatch/dispatch'
 import {
   formatEnvironmentDoctorChecks,
   type EnvironmentDoctorResult
-} from '../../shared/environment-doctor-types'
+} from '../../shared/workspace-setup/environment-doctor/environment-doctor-types'
 import { runEnvironmentDoctor } from '../../main/environment-doctor/environment-doctor'
 import { createHostEnvironmentDoctorDeps } from '../../main/environment-doctor/environment-doctor-host'
 
@@ -28,6 +28,8 @@ function formatEnvironmentDoctorResult(result: EnvironmentDoctorResult): string 
     counts[check.status] += 1
   }
   const lines = [`path: ${result.worktreePath}`, ...formatEnvironmentDoctorChecks(result.checks)]
-  lines.push(`${counts.pass} passed, ${counts.warn} warnings, ${counts.fail} failed`)
+  lines.push(
+    `${counts.pass} passed, ${counts.warn} ${counts.warn === 1 ? 'warning' : 'warnings'}, ${counts.fail} failed`
+  )
   return lines.join('\n')
 }

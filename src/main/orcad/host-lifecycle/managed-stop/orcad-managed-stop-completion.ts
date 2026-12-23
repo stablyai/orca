@@ -7,18 +7,22 @@ import {
   type OrcadManagedStopInstance,
   type OrcadManagedStopRequest,
   type OrcadManagedStopVerdict
-} from '../../../../shared/orcad-stop-request'
+} from '../../../../shared/remote-runtime/orcad-lifecycle/orcad-stop-request'
 import {
   compareOrcadProcessIdentity,
   recordedOrcadProcessIncarnation,
   type OrcadProcessIdentityReaders,
   type OrcadRecordedIdentity
 } from '../../instance-lock/orcad-process-start-time'
+import { getPsProcessIdentityAsync } from '../../../daemon/endpoint/identity/daemon-process-identity-query'
 import {
   hasErrorCode,
   inspectProcessSignal
 } from '../../../daemon/endpoint/identity/daemon-process-inspection'
-import { persistOrcadCompletedStopReceipt } from './orcad-completed-stop-receipt'
+import {
+  persistOrcadCompletedStopReceipt,
+  pollOrcadStopDecision
+} from './orcad-completed-stop-receipt'
 import { readOrcadManagedStopDecision } from './orcad-managed-stop-decision'
 import { withdrawOrcadManagedStopRequest } from './orcad-managed-stop-cancellation'
 import {
@@ -47,17 +51,29 @@ function defaultProbe(pid: number): ReturnType<OrcadProcessProbe> {
   return signal === 'occupied' ? 'alive' : signal === 'missing' ? 'missing' : 'unverifiable'
 }
 
-function observeInstance(
+async function observeInstance(
   instance: OrcadManagedStopInstance,
   recorded: OrcadRecordedIdentity,
   options: OrcadManagedStopCompletionOptions
-): OrcadManagedStopVerdict {
+): Promise<OrcadManagedStopVerdict> {
   const probe = (options.probeProcess ?? defaultProbe)(instance.pid)
   if (probe !== 'alive') {
     return probe === 'missing' ? 'exited' : 'unverifiable'
   }
+  // macOS reads start time by forking setuid ps: run it async so polls never block this loop.
+  // Linux procfs, Windows kernel reads and recorded incarnations stay with the sync readers.
+  const startedAtMs =
+    process.platform !== 'darwin' ||
+    options.startedAtMs ||
+    recordedOrcadProcessIncarnation(recorded)
+      ? undefined
+      : ((await getPsProcessIdentityAsync(instance.pid))?.startedAtMs ?? null)
   // Wall-clock drift alone cannot prove PID reuse.
-  const identity = compareOrcadProcessIdentity(instance.pid, recorded, options)
+  const identity = compareOrcadProcessIdentity(
+    instance.pid,
+    recorded,
+    startedAtMs === undefined ? options : { ...options, startedAtMs: () => startedAtMs }
+  )
   return identity === 'differs' ? 'exited' : identity === 'unproven' ? 'unverifiable' : 'live'
 }
 
@@ -92,7 +108,7 @@ export async function completeOrcadManagedStop(
     return 'exited'
   }
   const recorded = recordedIdentity(request.instance)
-  let verdict = observeInstance(request.instance, recorded, options)
+  let verdict = await observeInstance(request.instance, recorded, options)
   if (verdict !== 'live') {
     return verdict === 'exited' ? completed() : verdict
   }
@@ -111,15 +127,21 @@ export async function completeOrcadManagedStop(
     throw new Error('orcad_managed_stop_request_permissions_unconfirmed')
   }
   // A cancel between the first check and write had no request file to remove.
-  if (readOrcadManagedStopDecision(request) === 'canceled') {
+  let decision = readOrcadManagedStopDecision(request)
+  if (decision === 'canceled') {
     withdrawOrcadManagedStopRequest(request)
     return 'live'
   }
   for (let attempt = 0; attempt < attempts; attempt++) {
     await (options.sleep ?? (() => delay(ORCAD_STOP_COMPLETION_POLL_MS)))()
-    verdict = observeInstance(request.instance, recorded, options)
+    verdict = await observeInstance(request.instance, recorded, options)
     if (verdict !== 'live') {
       return verdict === 'exited' ? completed() : verdict
+    }
+    // A refused stop leaves the server alive. Let the desktop reopen sends immediately.
+    decision ??= await pollOrcadStopDecision(request)
+    if (decision === 'canceled') {
+      return 'live'
     }
   }
   return 'live'

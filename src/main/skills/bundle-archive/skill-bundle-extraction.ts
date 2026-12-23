@@ -8,17 +8,18 @@ import {
   parseSkillBundleManifest,
   type AgentPluginManifestV1,
   type SkillBundleManifestV1
-} from '../../../shared/skill-bundle-manifest'
+} from '../../../shared/skills/packages/skill-bundle-manifest'
 import {
   SKILL_PACKAGE_MAX_MANIFEST_BYTES,
   type SkillPackageFile
-} from '../../../shared/skill-package-manifest'
-import { SKILL_INSTALL_CANCELLED_FAILURE } from '../../../shared/skill-install-failure'
-import { summarizeSkillMarkdown } from '../../../shared/skill-metadata'
+} from '../../../shared/skills/packages/skill-package-manifest'
+import { SKILL_INSTALL_CANCELLED_FAILURE } from '../../../shared/skills/installation/skill-install-failure'
+import { summarizeSkillMarkdown } from '../../../shared/skills/discovery/skill-metadata'
 import { observeSkillPackage } from '../package-archive/skill-package-identity'
 import {
   openSkillTarGzip,
   parseSkillTarHeader,
+  readSkillTarFileHeader,
   type TarByteReader
 } from '../package-archive/skill-package-tar'
 import { USTAR_BLOCK_BYTES as SKILL_TAR_BLOCK_BYTES } from '../../archive/ustar-entry-header'
@@ -47,7 +48,7 @@ function throwIfCancelled(signal?: AbortSignal): void {
   }
 }
 
-async function readJsonEntry(
+export async function readJsonEntry(
   reader: TarByteReader,
   expectedPath: string,
   signal?: AbortSignal
@@ -72,7 +73,7 @@ async function readJsonEntry(
   }
 }
 
-async function extractFile(
+export async function extractFile(
   reader: TarByteReader,
   destination: string,
   expected: SkillPackageFile,
@@ -107,7 +108,10 @@ async function extractFile(
   await consumePadding(reader, expected.size)
 }
 
-async function requireArchiveEnd(reader: TarByteReader, signal?: AbortSignal): Promise<void> {
+export async function requireArchiveEnd(
+  reader: TarByteReader,
+  signal?: AbortSignal
+): Promise<void> {
   for (let index = 0; index < 2; index += 1) {
     throwIfCancelled(signal)
     if (!(await reader.readExact(SKILL_TAR_BLOCK_BYTES)).every((byte) => byte === 0)) {
@@ -203,7 +207,7 @@ export async function extractSkillBundleArchive(input: {
       for (const file of skill.files) {
         throwIfCancelled(input.signal)
         const archivePath = `skills/${skill.name}/${file.path}`
-        const header = parseSkillTarHeader(await archive.reader.readExact(SKILL_TAR_BLOCK_BYTES))
+        const header = await readSkillTarFileHeader(archive.reader, archivePath)
         if (
           !header ||
           header.path !== archivePath ||

@@ -2,14 +2,15 @@ import { useCallback } from 'react'
 import { refreshHostedReviewCard } from '@/store/slices/hosted-review/hosted-review-card-refresh'
 import { resolveCreatedHostedReviewLink } from '../../source-control/review/source-control-created-review-link'
 import type { HostedReviewProvider } from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
-import type { ChecksPanelControllerState } from '../use-checks-panel-controller-state'
-import type { ChecksPanelContextState } from '../use-checks-panel-context-state'
+import type { ChecksPanelControllerState } from '../panel/use-checks-panel-controller-state'
+import type { ChecksPanelContextState } from '../review-state/use-checks-panel-context-state'
 import type { ChecksPanelPollingState } from '../refresh/use-checks-panel-polling'
 import type { ChecksPanelCheckAndReviewActionsState } from './use-checks-panel-check-and-review-actions'
 import { createdReviewIsForeground } from '../../hosted-review/creation/created-review-foreground'
 
 export type ChecksPanelCreatedReviewInput = Pick<
   ChecksPanelControllerState,
+  | 'activeWorktree'
   | 'activeWorktreeId'
   | 'branch'
   | 'fetchHostedReviewForBranch'
@@ -32,6 +33,7 @@ export type ChecksPanelCreatedReviewInput = Pick<
 
 export function useChecksPanelCreatedReview(model: ChecksPanelCreatedReviewInput) {
   const {
+    activeWorktree,
     activeWorktreeId,
     branch,
     fallbackGitHubPRNumber,
@@ -48,6 +50,8 @@ export function useChecksPanelCreatedReview(model: ChecksPanelCreatedReviewInput
     setRightSidebarTab,
     updateWorktreeMeta
   } = model
+  // Read outside the callback so its deps name exactly what it uses.
+  const currentHeadOid = activeWorktree?.head ?? null
   return useCallback(
     async (
       result: {
@@ -84,6 +88,7 @@ export function useChecksPanelCreatedReview(model: ChecksPanelCreatedReviewInput
             repoPath: repo.path,
             repoId: repo.id,
             branch,
+            currentHeadOid,
             ...linkedReviewNumbers
           })
           if (!panelShowsReview) {
@@ -94,6 +99,7 @@ export function useChecksPanelCreatedReview(model: ChecksPanelCreatedReviewInput
           await fetchGitLabDetails({
             mrNumberOverride: result.number,
             headShaOverride: refreshedGitLabReview?.headSha,
+            projectRefOverride: refreshedGitLabReview?.gitlabProject,
             commitAsCurrent: true
           })
           return
@@ -103,6 +109,7 @@ export function useChecksPanelCreatedReview(model: ChecksPanelCreatedReviewInput
             repoPath: repo.path,
             repoId: repo.id,
             branch,
+            currentHeadOid,
             ...linkedReviewNumbers
           })
           return
@@ -113,6 +120,7 @@ export function useChecksPanelCreatedReview(model: ChecksPanelCreatedReviewInput
       }
     },
     [
+      currentHeadOid,
       activeWorktreeId,
       branch,
       fallbackGitHubPRNumber,

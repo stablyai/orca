@@ -1,4 +1,9 @@
-import { findOptionOccurrence } from '../../../command-option-occurrence'
+import {
+  generationArgumentText,
+  generationOptionTokens,
+  type GenerationArgument
+} from './generation-argument'
+import { findOptionOccurrence } from '../../../cli/command-option-occurrence'
 import {
   tokenizeCustomCommandTemplate,
   type CommandTemplateBackslash
@@ -32,14 +37,14 @@ export const KIMI_VALUE_OPTIONS = [
 ]
 
 export function findRecipeOption(
-  tokens: readonly string[],
+  tokens: readonly GenerationArgument[],
   aliases: readonly string[],
   valueOptions: readonly string[],
   startIndex = 0,
   stopAtTerminator = true
 ) {
   return findOptionOccurrence(
-    tokens,
+    generationOptionTokens(tokens),
     aliases,
     stopAtTerminator,
     valueOptions,
@@ -48,16 +53,20 @@ export function findRecipeOption(
   )
 }
 
-export function compactRecipeOptions(
-  tokens: string[],
+export function compactRecipeOptions<T extends GenerationArgument>(
+  tokens: T[],
   aliases: readonly string[],
   valueOptions: readonly string[] = [],
-  keepFirst = false
-): string[] {
-  const result: string[] = []
+  keepFirst = false,
+  takesValue: boolean | 'required' = valueOptions.length ? 'required' : true
+): T[] {
+  const result: T[] = []
   let cursor = 0
   let kept = false
-  let found = findRecipeOption(tokens, aliases, valueOptions, cursor)
+  const optionTokens = generationOptionTokens(tokens)
+  const findNext = (startIndex: number) =>
+    findOptionOccurrence(optionTokens, aliases, true, valueOptions, startIndex, takesValue)
+  let found = findNext(cursor)
   while (found) {
     const end = found.index + found.consumed
     const keepUntil = keepFirst && !kept ? end : found.index
@@ -66,10 +75,43 @@ export function compactRecipeOptions(
     }
     cursor = end
     kept = true
-    found = findRecipeOption(tokens, aliases, valueOptions, cursor)
+    found = findNext(cursor)
   }
   for (; cursor < tokens.length; cursor++) {
     result.push(tokens[cursor])
   }
   return result
+}
+
+export function insertAdditionalAgentArgs(args: {
+  baseArgs: GenerationArgument[]
+  agentArgs: GenerationArgument[]
+  promptDelivery: 'argv' | 'stdin' | 'file'
+  prompt?: GenerationArgument
+  /** Built-in argv, whose `--` before the prompt ends options; a custom `--` may pass args through a wrapper. */
+  builtIn?: boolean
+}): GenerationArgument[] {
+  if (!args.agentArgs.length) {
+    return args.baseArgs
+  }
+  const promptPlaceholderIndex = args.baseArgs.lastIndexOf('{prompt}')
+  if (promptPlaceholderIndex !== -1) {
+    const merged = [...args.baseArgs]
+    merged.splice(promptPlaceholderIndex, 0, ...args.agentArgs)
+    return merged
+  }
+  if (
+    args.promptDelivery === 'argv' &&
+    args.prompt !== undefined &&
+    generationArgumentText(args.prompt).length > 0 &&
+    args.baseArgs.at(-1) === args.prompt
+  ) {
+    const insertAt = args.builtIn && args.baseArgs.at(-2) === '--' ? -2 : -1
+    return [
+      ...args.baseArgs.slice(0, insertAt),
+      ...args.agentArgs,
+      ...args.baseArgs.slice(insertAt)
+    ]
+  }
+  return [...args.baseArgs, ...args.agentArgs]
 }

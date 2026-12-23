@@ -1,7 +1,7 @@
 import {
   isLegacyAgentSessionAccountHome,
   type OpenCodeAgentSessionAccountHome
-} from '../../../shared/agent-session/lifecycle/agent-session-account-home'
+} from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import {
   getManagedDataAccountService,
   type ManagedDataAccountService
@@ -77,6 +77,7 @@ export function openCodeAcpAccountBinding(
 ): AcpAccountBinding {
   return {
     pin: { accountLocatorKind: 'opencode' },
+    recordsLaunchHome: true,
     resolve: async () =>
       resolveStructuredOpenCodeAccountHome({ managedAccounts: managedAccounts() }),
     environment: (home, env) => {

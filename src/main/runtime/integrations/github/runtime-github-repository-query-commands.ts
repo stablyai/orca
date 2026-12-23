@@ -1,13 +1,17 @@
 import type { GhAccountBinding } from '../../../../shared/github/accounts/account-binding'
 import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '../../../../shared/github/repositories/repository-identity'
-import type { ListWorkItemsResult } from '../../../../shared/github/work-items/work-item-types'
-import type { Repo } from '../../../../shared/repo-types'
+import type {
+  ListWorkItemsBatchResult,
+  ListWorkItemsResult
+} from '../../../../shared/github/work-items/work-item-types'
+import type { IssueSourcePreference, Repo } from '../../../../shared/repository/repo-types'
 import type { LocalProjectGhExecOptions } from '../../../workspaces/execution-host/project-runtime-git-options'
 import { countWorkItems } from '../../../github/client/list/count-work-items'
 import { getWorkItem, getWorkItemByOwnerRepo } from '../../../github/client/fetch/get-work-item'
 import { listAssignableUsers, listLabels } from '../../../github/issues/issue-field-options'
+import { resolveIssueGitHubApiRepositorySource } from '../../../github/repositories/github-api-repository'
 import { listIssues } from '../../../github/issues/issues'
-import { listWorkItems } from '../../../github/client/list/list-work-items'
+import { listWorkItemQueries, listWorkItems } from '../../../github/client/list/list-work-items'
 import type { MainWorkItem } from '../../../github/client/map/work-item-field-coercion'
 import {
   listGhAccountBindingInventory,
@@ -16,12 +20,15 @@ import {
 import { getRateLimit } from '../../../github/api/rate-limit'
 import { resolveGhAccountRequiredHost } from '../../../github/accounts/account-binding-required-host'
 import { getWorkItemDetails } from '../../../github/work-items/work-item-details'
-import { getRepoRoutingConnectionId } from '../../../../shared/execution-host'
+import { getRepoRoutingConnectionId } from '../../../../shared/execution-host/execution-host'
+import type { RuntimeRepoSelector } from '../../workspaces/catalog/runtime-repo-selector'
+import { assertWslUncPathRunning } from '../../../wsl/filesystem/wsl-unc-access-gate'
+import { readGitHubRepoPathUnlessWslStopped } from '../../../ipc/source-control/github-repo-routing'
 
 type LocalGitArgs = [] | [LocalProjectGhExecOptions]
 
 type RuntimeGitHubRepositoryQueryCommandsDeps = {
-  resolveRepo: (selector: string) => Promise<Repo>
+  resolveRepo: (selector: RuntimeRepoSelector) => Promise<Repo>
   getLocalGitArgs: (repo: Repo) => LocalGitArgs
 }
 
@@ -33,18 +40,56 @@ export class RuntimeGitHubRepositoryQueryCommands {
     limit?: number,
     query?: string,
     page?: number,
-    noCache?: boolean
+    noCache?: boolean,
+    /** A client's Tasks Refresh, search or single-repo open; anything else is passive (E9). */
+    options: { wakeWslDistro?: boolean } = {}
   ): Promise<ListWorkItemsResult<MainWorkItem>> {
     const repo = await this.deps.resolveRepo(repoSelector)
-    return listWorkItems(
+    const localGitArgs = this.deps.getLocalGitArgs(repo)
+    return readGitHubRepoPathUnlessWslStopped(
       repo.path,
-      limit,
-      query,
-      page,
-      repo.issueSourcePreference,
-      getRepoRoutingConnectionId(repo),
-      noCache,
-      ...this.deps.getLocalGitArgs(repo)
+      localGitArgs[0]?.wslDistro,
+      () =>
+        listWorkItems(
+          repo.path,
+          limit,
+          query,
+          page,
+          repo.issueSourcePreference,
+          getRepoRoutingConnectionId(repo),
+          noCache,
+          ...localGitArgs
+        ),
+      { wake: options.wakeWslDistro === true }
+    )
+  }
+
+  async listRepoWorkItemsBatch(
+    repoSelector: string,
+    queries: string[],
+    limit?: number,
+    page?: number,
+    noCache?: boolean,
+    /** A client's Tasks Refresh, search or single-repo open; anything else is passive (E9). */
+    options: { wakeWslDistro?: boolean } = {}
+  ): Promise<ListWorkItemsBatchResult<MainWorkItem>> {
+    const repo = await this.deps.resolveRepo(repoSelector)
+    const localGitArgs = this.deps.getLocalGitArgs(repo)
+    return readGitHubRepoPathUnlessWslStopped(
+      repo.path,
+      localGitArgs[0]?.wslDistro,
+      () =>
+        listWorkItemQueries(
+          repo.path,
+          queries,
+          limit,
+          page,
+          repo.issueSourcePreference,
+          getRepoRoutingConnectionId(repo),
+          noCache,
+          ...localGitArgs
+        ),
+      { wake: options.wakeWslDistro === true }
     )
   }
 
@@ -53,12 +98,20 @@ export class RuntimeGitHubRepositoryQueryCommands {
     limit?: number
   ): Promise<Awaited<ReturnType<typeof listIssues>>['items']> {
     const repo = await this.deps.resolveRepo(repoSelector)
-    const result = await listIssues(
+    const localGitArgs = this.deps.getLocalGitArgs(repo)
+    // No client marks this a user act, so it never starts a stopped WSL distro (E9).
+    const result = await readGitHubRepoPathUnlessWslStopped(
       repo.path,
-      limit,
-      repo.issueSourcePreference,
-      getRepoRoutingConnectionId(repo),
-      ...this.deps.getLocalGitArgs(repo)
+      localGitArgs[0]?.wslDistro,
+      () =>
+        listIssues(
+          repo.path,
+          limit,
+          repo.issueSourcePreference,
+          getRepoRoutingConnectionId(repo),
+          ...localGitArgs
+        ),
+      { retryStartsIt: false }
     )
     return result.items
   }
@@ -122,47 +175,62 @@ export class RuntimeGitHubRepositoryQueryCommands {
       : getWorkItemDetails(...args, expectedGhAccount)
   }
 
-  async countRepoWorkItems(repoSelector: string, query?: string): Promise<number> {
+  /** The GitHub repo the project's issues live in, by its issue source setting; null when unknown. */
+  async getRepoIssueSource(
+    repoSelector: RuntimeRepoSelector,
+    preference?: IssueSourcePreference
+  ): Promise<GitHubOwnerRepo | null> {
     const repo = await this.deps.resolveRepo(repoSelector)
-    return countWorkItems(
+    const options = { ...this.deps.getLocalGitArgs(repo)[0], admissionTier: 'background' as const }
+    await assertWslUncPathRunning(repo.path, options.wslDistro)
+    const { source } = await resolveIssueGitHubApiRepositorySource(
       repo.path,
-      query,
-      repo.issueSourcePreference,
+      preference ?? repo.issueSourcePreference,
       getRepoRoutingConnectionId(repo),
-      ...this.deps.getLocalGitArgs(repo)
+      options,
+      { requireVerifiedProbe: true }
+    )
+    return source
+  }
+
+  async countRepoWorkItems(
+    repoSelector: string,
+    query?: string,
+    options: { wakeWslDistro?: boolean } = {}
+  ): Promise<number> {
+    const repo = await this.deps.resolveRepo(repoSelector)
+    const localGitArgs = this.deps.getLocalGitArgs(repo)
+    return readGitHubRepoPathUnlessWslStopped(
+      repo.path,
+      localGitArgs[0]?.wslDistro,
+      () =>
+        countWorkItems(
+          repo.path,
+          query,
+          repo.issueSourcePreference,
+          getRepoRoutingConnectionId(repo),
+          ...localGitArgs
+        ),
+      { wake: options.wakeWslDistro === true }
     )
   }
 
   async listRepoLabels(
     repoSelector: string,
     ownerRepo?: GitHubOwnerRepo,
-    expectedGhAccount?: GhAccountBinding | null
+    expectedGhAccount?: GhAccountBinding | null,
+    includeColors?: boolean
   ): Promise<Awaited<ReturnType<typeof listLabels>>> {
     const repo = await this.deps.resolveRepo(repoSelector)
-    if (expectedGhAccount !== undefined) {
-      return listLabels(
-        repo.path,
-        repo.issueSourcePreference,
-        getRepoRoutingConnectionId(repo),
-        this.deps.getLocalGitArgs(repo)[0] ?? {},
-        ownerRepo,
-        expectedGhAccount
-      )
-    }
-    return ownerRepo
-      ? listLabels(
-          repo.path,
-          repo.issueSourcePreference,
-          getRepoRoutingConnectionId(repo),
-          this.deps.getLocalGitArgs(repo)[0] ?? {},
-          ownerRepo
-        )
-      : listLabels(
-          repo.path,
-          repo.issueSourcePreference,
-          getRepoRoutingConnectionId(repo),
-          ...this.deps.getLocalGitArgs(repo)
-        )
+    return listLabels(
+      repo.path,
+      repo.issueSourcePreference,
+      getRepoRoutingConnectionId(repo),
+      this.deps.getLocalGitArgs(repo)[0] ?? {},
+      ownerRepo,
+      expectedGhAccount,
+      includeColors === true
+    )
   }
 
   async listRepoAssignableUsers(

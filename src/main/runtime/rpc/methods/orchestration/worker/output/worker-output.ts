@@ -3,7 +3,7 @@ import type {
   OrchestrationWorkerReadResult,
   OrchestrationWorkerReadSource
 } from '../../../../../../../shared/orchestration/workers/orchestration-worker-output'
-import type { RuntimeTerminalState } from '../../../../../../../shared/runtime-terminal-contracts'
+import type { RuntimeTerminalState } from '../../../../../../../shared/terminal/runtime/runtime-terminal-contracts'
 import type { OrcaRuntimeService } from '../../../../../orca-runtime'
 import { OrchestrationError } from '../../../../../orchestration/orchestration-error'
 import {
@@ -12,12 +12,9 @@ import {
   encodeWorkerOutputCursor
 } from '../../../../../orchestration/workers/transcripts/worker-output-cursor'
 import { redactWorkerTerminalView } from '../../../../../orchestration/terminal-authority/views/worker-terminal-redaction'
-import {
-  readWorkerTranscript,
-  type WorkerTranscriptReadSuccess
-} from '../../../../../orchestration/workers/transcripts/worker-transcript-read'
+import type { WorkerTranscriptReadSuccess } from '../../../../../orchestration/workers/transcripts/worker-transcript-read'
 import type { AgentType } from '../../../../../../../shared/agent-status/contracts/agent-status-types'
-import { isWslHookRelayConnectionId } from '../../../../../../../shared/wsl-hook-relay-contract'
+import { isWslHookRelayConnectionId } from '../../../../../../../shared/agent-hook-listener/transport/wsl-hook-relay-contract'
 
 export async function readExactWorkerOutput(args: {
   runtime: OrcaRuntimeService
@@ -58,6 +55,9 @@ export async function readExactWorkerOutput(args: {
   if (cursor?.source === 'transcript' && !cursor.boundaryCheckpoint) {
     throw sourceChanged()
   }
+  // The reader carries every provider's transcript decoders; load it on the first read.
+  const { readWorkerTranscript } =
+    await import('../../../../../orchestration/workers/transcripts/worker-transcript-read')
   const transcript = await readWorkerTranscript({
     agent: session.agent,
     sessionId: session.providerSession.id,

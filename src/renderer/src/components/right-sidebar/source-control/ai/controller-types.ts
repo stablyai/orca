@@ -5,8 +5,8 @@ import type {
   GitStatusEntry
 } from '../../../../../../shared/git/status/git-status-types'
 import type { SourceControlRenderSettings } from '../listing/use-worktree-context'
-import type { Repo } from '../../../../../../shared/repo-types'
-import type { RuntimeClientTarget } from '../../../../../../shared/runtime-client-target'
+import type { Repo } from '../../../../../../shared/repository/repo-types'
+import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 
 export type SourceControlAiStoreSnapshot = Pick<AppState, 'settings' | 'repos'> &
   Omit<WorktreeAgentInventoryState, 'repos'>
@@ -27,7 +27,6 @@ export type SourceControlAiControllerParams = {
   commitMessage: string
   commitError: string | null
   pushRecoveryPrompt: string | null
-  updateSettings: AppState['updateSettings']
   updateSettingsOrThrow: AppState['updateSettingsOrThrow']
   updateRepo: AppState['updateRepo']
   openSettingsTarget: AppState['openSettingsTarget']

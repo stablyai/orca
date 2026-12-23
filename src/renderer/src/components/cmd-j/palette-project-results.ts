@@ -1,21 +1,25 @@
 import { isCmdJPaletteQueryTooLarge } from './palette-results'
+import type { ProjectGroupingSettings } from '../../../../shared/project/grouping/project-grouping-settings'
 import {
   cmdJPaletteTokenScore,
+  isCmdJPaletteQueryLongEnough,
   isCmdJPaletteQueryOverTokenLimit,
+  isCmdJPaletteSingleCharacterQuery,
+  keepCmdJPaletteTitleStartCandidates,
   uniqueCmdJPaletteQueryTokens,
   normalizeCmdJPaletteQuery,
   uniqueNormalizedCmdJPaletteKeywords
 } from './palette-query-tokens'
 import type { PaletteResultQualityClass } from '../../../../shared/palette-match/match-quality'
-import type { ProjectGroup } from '../../../../shared/project-group-types'
-import type { Project, ProjectHostSetup } from '../../../../shared/project-types'
-import type { Repo } from '../../../../shared/repo-types'
+import type { ProjectGroup } from '../../../../shared/project/groups/project-group-types'
+import type { Project, ProjectHostSetup } from '../../../../shared/project/project-types'
+import type { Repo } from '../../../../shared/repository/repo-types'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
-import { getProjectGroupHeaderKey } from '../../../../shared/sidebar-list/group-keys'
-import { getDistinctProjectGroups } from '../../../../shared/project-groups'
-import { getProjectHeaderRevealTarget } from '../../../../shared/project-section-grouping'
-import type { ProjectGroupingModel } from '../../../../shared/project-section-grouping'
+import { getProjectGroupHeaderKey } from '../../../../shared/sidebar-list/sections/group-keys'
+import { getDistinctProjectGroups } from '../../../../shared/project/groups/project-groups'
+import { getProjectHeaderRevealTarget } from '../../../../shared/sidebar-list/sections/project-section-grouping'
+import type { ProjectGroupingModel } from '../../../../shared/sidebar-list/sections/project-section-grouping'
 
 export type CmdJProjectGroupResult = {
   id: string
@@ -68,17 +72,19 @@ function buildCmdJProjectSearchCandidates(
     repos,
     projects,
     projectHostSetups,
+    groupingSettings,
     renderableRepoIds
   }: {
     projectGroups: readonly ProjectGroup[]
     repos: readonly Repo[]
     projects: readonly Project[]
     projectHostSetups: readonly ProjectHostSetup[]
+    groupingSettings?: ProjectGroupingSettings
     renderableRepoIds?: ReadonlySet<string>
   },
   t: Translate = translate
 ): CmdJProjectSearchResult[] {
-  const projectGrouping: ProjectGroupingModel = { projects, projectHostSetups }
+  const projectGrouping: ProjectGroupingModel = { projects, projectHostSetups, groupingSettings }
   const repoMap = new Map(repos.map((repo) => [repo.id, repo]))
   const candidates: CmdJProjectSearchResult[] = []
 
@@ -129,12 +135,14 @@ export function hasCmdJProjectSearchCandidates(
     repos,
     projects,
     projectHostSetups,
+    groupingSettings,
     renderableRepoIds
   }: {
     projectGroups: readonly ProjectGroup[]
     repos: readonly Repo[]
     projects: readonly Project[]
     projectHostSetups: readonly ProjectHostSetup[]
+    groupingSettings?: ProjectGroupingSettings
     renderableRepoIds?: ReadonlySet<string>
   },
   t?: Translate
@@ -146,6 +154,7 @@ export function hasCmdJProjectSearchCandidates(
         repos,
         projects,
         projectHostSetups,
+        groupingSettings,
         renderableRepoIds
       },
       t
@@ -196,6 +205,7 @@ export function searchCmdJProjectResults(
     repos,
     projects,
     projectHostSetups,
+    groupingSettings,
     renderableRepoIds
   }: {
     query: string
@@ -203,6 +213,7 @@ export function searchCmdJProjectResults(
     repos: readonly Repo[]
     projects: readonly Project[]
     projectHostSetups: readonly ProjectHostSetup[]
+    groupingSettings?: ProjectGroupingSettings
     renderableRepoIds?: ReadonlySet<string>
   },
   t?: Translate
@@ -212,23 +223,32 @@ export function searchCmdJProjectResults(
     return []
   }
   const normalizedQuery = normalizeCmdJPaletteQuery(query)
-  // Require at least two query characters before adding broad project/group navigation targets.
-  if (normalizedQuery.length < 2 || isCmdJPaletteQueryOverTokenLimit(normalizedQuery)) {
+  // Require two characters (one for Han/Kana/Hangul) before adding broad project/group navigation targets.
+  if (
+    !isCmdJPaletteQueryLongEnough(normalizedQuery) ||
+    isCmdJPaletteQueryOverTokenLimit(normalizedQuery)
+  ) {
     return []
   }
   const queryTokens = uniqueCmdJPaletteQueryTokens(normalizedQuery)
-  return buildCmdJProjectSearchCandidates(
+  const isSingleCharacter = isCmdJPaletteSingleCharacterQuery(normalizedQuery)
+  const candidates = buildCmdJProjectSearchCandidates(
     {
       projectGroups,
       repos,
       projects,
       projectHostSetups,
+      groupingSettings,
       renderableRepoIds
     },
     t
   )
+  return keepCmdJPaletteTitleStartCandidates(normalizedQuery, candidates)
     .map((candidate) => projectRankingForCandidate(normalizedQuery, queryTokens, candidate))
     .filter((entry): entry is RankedProjectResult => entry !== null)
     .sort(compareProjectRanked)
-    .map((entry) => ({ ...entry.result, qualityClass: projectRuleQualityClass(entry.rule) }))
+    .map((entry) => ({
+      ...entry.result,
+      qualityClass: isSingleCharacter ? 'partial-evidence' : projectRuleQualityClass(entry.rule)
+    }))
 }

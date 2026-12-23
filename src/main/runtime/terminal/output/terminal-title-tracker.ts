@@ -7,13 +7,14 @@ import {
   createTerminalTitleTracker
 } from '../../../../shared/terminal/output/terminal-output-side-effects'
 import type { AgentStatus } from '../../../../shared/agent-status/title/agent-title-core'
+import { resolveTerminalTitlePolicyAgentType } from '../../../../shared/agent-status/title/terminal-title-agent-type'
+import { isTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-config'
+import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
+import { titleAfterConfirmedShell } from '../../../../shared/workspace-layout/terminal-surfaces/terminal-pane-title-reset'
+import type { LaunchedAgentForeground } from '../wait/launched-agent-foreground'
 import type { TerminalGitHubPRLink } from '../../../../shared/terminal/links/terminal-github-pr-link-detector'
 
 export abstract class OrcaRuntimeWithGetUnpersistedTrackedTitleForPty extends OrcaRuntimeWithEmitDaemonPtyTransientFact {
-  protected abstract recheckHookAgentPresenceForPty(
-    ptyId: string,
-    exitedSince?: number
-  ): Promise<'live' | 'unverifiable' | 'exited' | null>
   protected abstract applyTrackedPtyTitle(
     ptyId: string,
     rawTitle: string,
@@ -26,6 +27,52 @@ export abstract class OrcaRuntimeWithGetUnpersistedTrackedTitleForPty extends Or
   protected abstract createTerminalSideEffectCommandCodeDetector(
     ptyId: string
   ): NonNullable<RuntimePtyTitleTrackerEntry['commandCodeDetector']>
+
+  protected abstract onTitleAgentStatusChanged(): void
+  protected abstract nextTitleObservationSequence(): number
+  abstract readLaunchedAgentForeground(
+    ptyId: string,
+    agent: TuiAgent | null
+  ): Promise<LaunchedAgentForeground>
+
+  /** An exited agent can leave its title behind; with the shell proven in front, the pane shows its
+   *  tab's default title until the next title arrives. */
+  protected async clearAgentTitleAtShell(ptyId: string): Promise<void> {
+    const title = this.getTrackedDisplayTitleForPty(ptyId)
+    const agent = title ? resolveTerminalTitlePolicyAgentType(title) : null
+    if (agent === null) {
+      return
+    }
+    const observed = this.ptyTitleTrackersByPtyId.get(ptyId)?.lastTitle
+    const foreground = await this.readLaunchedAgentForeground(
+      ptyId,
+      isTuiAgent(agent) ? agent : null
+    )
+    const pty = this.ptysById.get(ptyId)
+    if (
+      foreground !== 'shell' ||
+      !pty ||
+      this.ptyTitleTrackersByPtyId.get(ptyId)?.lastTitle !== observed
+    ) {
+      return
+    }
+    const { tabId } = this.paneOfPty(pty)
+    const tab = this.getWorkspaceSessionForWorktree(pty.worktreeId)?.tabsByWorktree[
+      pty.worktreeId
+    ]?.find((candidate) => candidate.id === tabId)
+    const shellTitle = titleAfterConfirmedShell(title, tab?.defaultTitle)
+    if (shellTitle === null) {
+      return
+    }
+    pty.titleDisplayClear = {
+      title: shellTitle,
+      observedAt: this.nextTitleObservationSequence(),
+      observedAtEpochMs: Date.now()
+    }
+    this.onTitleAgentStatusChanged()
+    this.mobileSessionTabsAgentStatusHeartbeat.observeSemanticTitle(ptyId)
+    this.touchMobileSessionSnapshotsForPty(ptyId)
+  }
 
   protected getUnpersistedTrackedTitleForPty(ptyId: string | null): string | null {
     if (!ptyId || this.getTrackedRawTitleForPty(ptyId) !== null) {
@@ -162,13 +209,11 @@ export abstract class OrcaRuntimeWithGetUnpersistedTrackedTitleForPty extends Or
           this.applyPtyProgramActivity(ptyId, activity)
         },
         onCommandStarted: () => {
+          this.noteCommandStarted(ptyId)
           this.openCodeRunLifetime.onCommandStarted(ptyId)
         },
         onCommandFinished: (exitCode: number | null) => {
-          void this.recheckHookAgentPresenceForPty(ptyId)
-          this.retirePtyAgentLaunchAuthority(ptyId)
-          this.recordTerminalSideEffectFact(ptyId, { kind: 'command-finished', exitCode })
-          this.openCodeRunLifetime.onCommandFinished(ptyId, exitCode)
+          this.noteCommandFinished(ptyId, exitCode)
         },
         onBell: () => {
           this.recordTerminalSideEffectFact(ptyId, { kind: 'bell' })
@@ -195,10 +240,7 @@ export abstract class OrcaRuntimeWithGetUnpersistedTrackedTitleForPty extends Or
       chunkTouchedSessionTabs: false,
       pendingFacts: [],
       afterFacts: [],
-      // Headless serve has no side-effect consumer, so skip Command Code scraping; otherwise arm from launch command or banner.
-      commandCodeDetector: this.terminalSideEffectConsumerAvailable
-        ? this.createTerminalSideEffectCommandCodeDetector(ptyId)
-        : null,
+      commandCodeDetector: this.createTerminalSideEffectCommandCodeDetector(ptyId),
       programActivity: null,
       // The persisted title is already normalized, so it stands for both forms.
       lastTitle: initialTitle !== null ? { raw: initialTitle, normalized: initialTitle } : null

@@ -3,6 +3,7 @@
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import type Database from '../../../sqlite/sync-database'
+import { SqliteIdleShrinkTimer } from '../../../sqlite/row-cache/sqlite-idle-shrink-timer'
 import {
   openJournalDatabase,
   runJournalTransaction,
@@ -10,6 +11,7 @@ import {
 } from './journal-database'
 import { journalOpenRefusalError } from '../replay/journal-open-failure'
 import { JournalCheckpointOwner } from './journal-checkpoint-owner'
+import { readJournalSessionEpoch } from '../durable-rows/journal-row-table'
 import { AgentSessionJournalError } from '../writing/journal-write-guards'
 
 const JOURNAL_DATABASE_FILE = 'agent-session-journal.db'
@@ -18,11 +20,32 @@ export function journalDatabasePath(stateDirectory: string): string {
   return join(stateDirectory, JOURNAL_DATABASE_FILE)
 }
 
+export function journalDomainDatabasePath(stateDirectory: string): string {
+  return join(stateDirectory, 'agent-session-domain.db')
+}
+
+/** The Orca version that copied this profile; its original journal stays until a later version runs. */
+export const JOURNAL_LEGACY_CONVERTED_BY = 'journal.legacy-converted-by.v1'
+
+/** This host's own release: the desktop's, or the bundle orcad stamps for itself at start. */
+export function journalRunningOrcaVersion(): string | null {
+  return process.env.ORCA_APP_VERSION?.trim() || null
+}
+
+/** What journal collaborators need from a connection owner; the SQL writer supplies its own. */
+export type JournalTransactionalDatabase = Pick<
+  JournalHostDatabase,
+  'db' | 'readOnly' | 'stateDirectory' | 'transaction'
+>
+
 export class JournalHostDatabase {
   private connection: Database.Database | null
   readonly readOnly: boolean
   private stranded = false
   private readonly checkpoint: JournalCheckpointOwner | undefined
+  private readonly idleShrink = new SqliteIdleShrinkTimer()
+  private readonly getShrinkableDb = (): Database.Database | null =>
+    this.closing ? null : this.connection
   private closing: Promise<void> | undefined
   /** Identifies the open transaction; drafts staged in a rolled-back one must not be built on. */
   transactionNumber = 0
@@ -36,6 +59,7 @@ export class JournalHostDatabase {
     if (!this.readOnly) {
       this.checkpoint = new JournalCheckpointOwner(opened.db, journalDatabasePath(stateDirectory))
     }
+    this.idleShrink.schedule(this.getShrinkableDb)
   }
 
   static open(stateDirectory: string): JournalHostDatabase {
@@ -58,38 +82,21 @@ export class JournalHostDatabase {
     if (this.stranded) {
       this.rollBackStrandedTransaction(connection)
     }
+    this.idleShrink.schedule(this.getShrinkableDb)
     return connection
   }
 
-  /** Streamed text may lose only its trailing suffix on OS crash; the next FULL commit makes it durable. */
-  transaction<T>(
-    run: (db: Database.Database) => T,
-    streamed = false,
-    committed?: (result: T) => void
-  ): T {
+  async sessionEpoch(sessionId: string): Promise<string | null> {
+    return readJournalSessionEpoch(this.db, sessionId)
+  }
+
+  transaction<T>(run: (db: Database.Database) => T, committed?: (result: T) => void): T {
     const db = this.db
     this.transactionNumber += 1
-    if (!streamed) {
-      const result = runJournalTransaction(db, run, () => {
-        this.stranded = true
-      })
-      committed?.(result)
-      this.checkpoint?.afterCommit()
-      return result
-    }
-    // Synchronous level changes require no transaction; stranded recovery restores FULL first.
-    db.pragma('synchronous = NORMAL')
-    let result: T
-    try {
-      result = runJournalTransaction(db, run, () => {
-        this.stranded = true
-      })
-      committed?.(result)
-    } finally {
-      if (!db.isTransaction) {
-        db.pragma('synchronous = FULL')
-      }
-    }
+    const result = runJournalTransaction(db, run, () => {
+      this.stranded = true
+    })
+    committed?.(result)
     this.checkpoint?.afterCommit()
     return result
   }
@@ -106,6 +113,7 @@ export class JournalHostDatabase {
 
   /** Close after stores drain; preserve failed-close handles for teardown retry. */
   close(): Promise<void> {
+    this.idleShrink.clear()
     this.closing ??= this.finishClose().catch((error: unknown) => {
       this.closing = undefined
       throw error
@@ -114,6 +122,7 @@ export class JournalHostDatabase {
   }
 
   private async finishClose(): Promise<void> {
+    this.idleShrink.clear()
     await this.checkpoint?.close()
     this.connection?.close()
     this.connection = null
@@ -128,7 +137,6 @@ export class JournalHostDatabase {
         throw journalOpenRefusalError(error)
       }
     }
-    connection.pragma('synchronous = FULL')
     this.stranded = false
   }
 }

@@ -6,7 +6,7 @@ import {
   type PluginViewReply,
   type PluginViewRequest
 } from '../../../../../shared/plugins/view/plugin-view-protocol'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 import { detectLanguage } from '../../../../../shared/editor-language/editor-language-detect'
 import { activateAndRevealWorkspace } from '@/lib/workspace/activation/worktree-activation'
 import { canShowRightSidebarForView } from '@/components/right-sidebar/visibility/right-sidebar-visibility'
@@ -39,6 +39,7 @@ import { pickWorkspaceToShow } from './plugin-view-workspace-pick'
 import {
   openFolderWorkspace,
   openWorkspaceFile,
+  pluginEditorOpened,
   runBuiltInAction
 } from './plugin-view-host-actions'
 
@@ -198,7 +199,7 @@ async function openEditor(
     return fail(requestId, PLUGIN_VIEW_NO_WORKSPACE_CODE, NO_EDITOR_WORKSPACE_MESSAGE)
   }
   const openBefore = new Set(useAppStore.getState().openFiles.map((file) => file.id))
-  const fileId = useAppStore.getState().openFile(
+  const fileId = await useAppStore.getState().openFile(
     {
       filePath: workspace.filePath,
       relativePath: workspace.relativePath,
@@ -208,6 +209,9 @@ async function openEditor(
     },
     { preview: false }
   )
+  if (!fileId || (!capture && !(await pluginEditorOpened(workspace.worktreeId, fileId)))) {
+    return fail(requestId, 'editor_unavailable', 'The editor did not open.')
+  }
   useCustomEditorViewStore.getState().setChoice(fileId, editor.key)
   if (!capture) {
     return { requestId, ok: true }
@@ -235,7 +239,7 @@ export async function handlePluginViewRequest(
       case 'capture-chrome':
         return await captureChrome(request)
       case 'open-file':
-        return openWorkspaceFile(request)
+        return await openWorkspaceFile(request)
       case 'run-action':
         return runBuiltInAction(request)
       case 'open-folder-workspace':

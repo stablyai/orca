@@ -1,13 +1,13 @@
-import type { ExecutionHostId } from '../../../../../shared/execution-host'
+import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import type { FolderWorkspace } from '../../../../../shared/folder-workspaces/folder-workspace-types'
-import type { GlobalSettings } from '../../../../../shared/global-settings-types'
-import type { ProjectGroup } from '../../../../../shared/project-group-types'
-import type { Repo } from '../../../../../shared/repo-types'
+import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
+import type { ProjectGroup } from '../../../../../shared/project/groups/project-group-types'
+import type { Repo } from '../../../../../shared/repository/repo-types'
 import type { Worktree } from '../../../../../shared/worktree/types'
 
 export type WorktreeRuntimeOwnerState = {
   repos?: readonly (Pick<Repo, 'id' | 'connectionId' | 'executionHostId'> &
-    Partial<Pick<Repo, 'path' | 'projectGroupId'>>)[]
+    Partial<Pick<Repo, 'path' | 'projectGroupId' | 'kind' | 'folderUpgradeGitRootPath'>>)[]
   settings?: Pick<GlobalSettings, 'activeRuntimeEnvironmentId'> | null
   worktreesByRepo?: Record<
     string,
@@ -33,3 +33,18 @@ export type WorktreeRuntimeOwnerState = {
   runtimeEnvironmentCatalogHydrated?: boolean
   removedRuntimeEnvironmentIds?: ReadonlySet<string>
 }
+
+export const workspaceOwnerKeys = [
+  'repos',
+  'settings',
+  'worktreesByRepo',
+  'detectedWorktreesByRepo',
+  'folderWorkspaces',
+  'projectGroups',
+  'restoredRuntimeHostIdByWorkspaceSessionKey',
+  'activeWorktreeId',
+  'activeWorkspaceExecutionHostId',
+  'runtimeEnvironments',
+  'runtimeEnvironmentCatalogHydrated',
+  'removedRuntimeEnvironmentIds'
+] as const satisfies readonly (keyof WorktreeRuntimeOwnerState)[]

@@ -5,7 +5,7 @@ import type {
   PluginShotChromeParams,
   PluginShotEditorParams,
   PluginShotReplayParams
-} from '../../../shared/rpc-contract/plugins-params'
+} from '../../../shared/rpc-contract/plugins/plugins-params'
 import {
   PLUGIN_VIEW_NO_WORKSPACE_CODE,
   PLUGIN_VIEW_NOT_SHOWN_CODE,
@@ -101,6 +101,7 @@ export type PluginViewDesktop = {
 export type PluginViewDesktopDeps = {
   /** The main window's renderer, or null when Orca has no window open. */
   rendererContents(): WebContents | null
+  editorContents(filePath: string, alias?: string): Promise<WebContents>
   /** The main window is on screen: visible and not minimized. */
   windowShown(): boolean
   source: PluginViewSource
@@ -150,14 +151,15 @@ export function createPluginViewDesktop(deps: PluginViewDesktopDeps): PluginView
     open: async ({ pluginKey, panelId, filePath }) => {
       if (filePath !== undefined) {
         const editor = await resolvePluginViewEditor(deps.source, pluginKey, filePath)
+        const target = await pluginEditorFileTarget(filePath)
         const reply = await requestPluginViewFromRenderer(
-          requireContents(),
+          await deps.editorContents(filePath, target.filePathAliases?.[0]),
           {
             kind: 'open-editor',
             pluginKey,
             editorId: editor.editorId,
             filePath,
-            ...(await pluginEditorFileTarget(filePath))
+            ...target
           },
           OPEN_TIMEOUT_MS
         )

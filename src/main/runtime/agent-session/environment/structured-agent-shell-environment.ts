@@ -1,5 +1,10 @@
 import { agentModelCatalogStore } from '../../../native-chat/agent-model-catalog/agent-model-catalog-store'
 import {
+  createWindowsAppPathSnapshot,
+  inheritWindowsDiscoveryPath,
+  readWindowsDiscoveryPath
+} from '../../../pty/environment/windows-app-path'
+import {
   loginShellEnvironmentRevision,
   resolveLoginShellEnvironment
 } from '../../../startup/shell-environment/login-shell-environment'
@@ -13,13 +18,13 @@ import {
   mergeWindowsPathSegments,
   resolvePathEnvKey
 } from '../../../pty/environment/windows-path-segment-merge'
-import type { GlobalSettings } from '../../../../shared/global-settings-types'
-import { overlayEnvironmentVariables } from '../../../../shared/environment-overlay'
+import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
+import { overlayEnvironmentVariables } from '../../../../shared/shell/launch/environment-overlay'
 import { stripInheritedAgentSessionEnv } from '../../../../shared/agent-launch/startup/parent-agent-session-env'
 import {
   nativeChatShellEnvironmentPolicy,
   type NativeChatShellEnvironmentPolicy
-} from '../../../../shared/native-chat/native-chat-shell-environment'
+} from '../../../../shared/native-chat/settings/native-chat-shell-environment'
 
 // Even with shell inheritance off, preserve CLI lookup, locale and agent socket.
 const BASELINE_SHELL_VARIABLES = ['PATH', 'LANG', 'LC_ALL', 'LC_CTYPE', 'SSH_AUTH_SOCK']
@@ -69,8 +74,21 @@ export function structuredAgentBaseEnvironment(input: {
         pickShellVariables(input.shellEnv, input.policy.names, platform),
         platform
       )
+  // Windows keeps PATH's saved spelling (e.g. `path`), but launch lookups read only PATH or Path.
+  const pathKey = resolvePathEnvKey(base, platform, {})
+  if (pathKey !== 'PATH' && pathKey !== 'Path') {
+    base.PATH = base[pathKey]
+    delete base[pathKey]
+  }
   // The user's per-agent overlay, applied later, owns any deliberate session values.
   stripInheritedAgentSessionEnv(base, { platform })
+  inheritWindowsDiscoveryPath(input.shellEnv, base, platform)
+  if (
+    !input.policy.inheritAll &&
+    readWindowsDiscoveryPath(base, platform) === base[resolvePathEnvKey(base, platform, {})]
+  ) {
+    inheritWindowsDiscoveryPath(input.processEnv ?? process.env, base, platform)
+  }
   return base
 }
 
@@ -88,7 +106,7 @@ export async function hostShellEnvironment(cachedOnly = false): Promise<NodeJS.P
   if (!windows) {
     return env
   }
-  const withSavedPath = { ...env }
+  const withSavedPath = createWindowsAppPathSnapshot(env)
   if (cachedOnly) {
     mergeWindowsPathSegments(
       withSavedPath,
@@ -140,7 +158,7 @@ export async function captureHostShellEnvironment<T>(
     capture,
     project: capture()
   }))
-  const before = { ...(await cachedShell) }
+  const before = createWindowsAppPathSnapshot(await cachedShell)
   if (process.platform === 'win32') {
     mergeWindowsPathSegments(before, cachedPath, process.platform, process.env)
   }
@@ -153,7 +171,9 @@ export async function captureHostShellEnvironment<T>(
       resolveLoginShellEnvironment({ startedAfter: freshAfter }),
       readPersistedWindowsPathSegmentsAsync({ forceRefresh: true, startedAfter: freshAfter })
     ]).catch(() => {})
-    const after = { ...(await resolveLoginShellEnvironment({ cachedOnly: true })) }
+    const after = createWindowsAppPathSnapshot(
+      await resolveLoginShellEnvironment({ cachedOnly: true })
+    )
     if (process.platform === 'win32') {
       mergeWindowsPathSegments(
         after,
@@ -204,7 +224,7 @@ export function createStructuredAgentEnvironmentResolvers(
   /** The shared base every agent's child env starts from, before its own overlay. */
   resolveBaseEnvironment: (cachedOnly?: boolean) => Promise<Record<string, string>>
   /** The base with the user's overlay for `agent` laid over it. */
-  resolveAgentEnvironment: (agent: string) => Promise<Record<string, string>>
+  resolveAgentEnvironment: (agent: string, cachedOnly?: boolean) => Promise<Record<string, string>>
   refreshAfterMissingProgram: (askedAt: number) => Promise<void>
   bindCatalogSources: (agents: readonly string[]) => () => void
 } {
@@ -245,7 +265,16 @@ export function createStructuredAgentEnvironmentResolvers(
                 overlays.get(agent),
                 process.platform
               )
-              return [agent, structuredAgentEnvironmentIdentity(effective)]
+              return [
+                agent,
+                structuredAgentEnvironmentIdentity(
+                  Object.fromEntries(
+                    Object.entries(effective).filter(([key]) =>
+                      process.platform === 'win32' ? key.toUpperCase() !== 'PATH' : key !== 'PATH'
+                    )
+                  )
+                )
+              ]
             })
           )
         }
@@ -256,12 +285,17 @@ export function createStructuredAgentEnvironmentResolvers(
       }
     },
     resolveBaseEnvironment: resolveBase,
-    resolveAgentEnvironment: async (agent) =>
-      overlayEnvironmentVariables(
-        await resolveBase(),
-        sources.resolveAgentLaunchEnv?.(agent),
-        process.platform
-      )
+    resolveAgentEnvironment: async (agent, cachedOnly) => {
+      const base = await resolveBase(cachedOnly)
+      const overlay = sources.resolveAgentLaunchEnv?.(agent)
+      const overlaid = overlayEnvironmentVariables(base, overlay, process.platform)
+      const overridesPath =
+        overlay !== undefined && Object.keys(overlay).some((key) => key.toLowerCase() === 'path')
+      if (!overridesPath) {
+        inheritWindowsDiscoveryPath(base, overlaid)
+      }
+      return overlaid
+    }
   }
 }
 

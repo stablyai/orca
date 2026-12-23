@@ -1,6 +1,7 @@
-import type { ClassifiedError } from '../../../shared/classified-error'
+import type { ClassifiedError } from '../../../shared/errors/classified-error'
+import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '../../../shared/github/repositories/repository-identity'
 import type { IssueInfo } from '../../../shared/github/pull-requests/pull-request-types'
-import type { IssueSourcePreference } from '../../../shared/repo-types'
+import type { IssueSourcePreference } from '../../../shared/repository/repo-types'
 import { mapIssueInfo } from '../api/github-read-response'
 import type { LocalGitExecOptions } from '../repositories/github-repository-identity'
 import {
@@ -12,6 +13,8 @@ import {
 import { ghExecFileAsync } from '../../git/command-runner/hosted-cli/gh-exec-file'
 import { acquire, release } from '../execution/github-operation-slots'
 import { classifyListIssuesError } from '../api/gh-error-classification'
+import { revalidateGitHubRestJson } from '../api/github-rest-revalidation'
+import { noteRepositoryRateLimitSpend, repositoryRateLimitGuard } from '../api/rate-limit'
 
 // Keep successful-empty and failed listings distinguishable; fallback toasts belong to the Tasks envelope.
 export type IssueListResult = {
@@ -19,33 +22,36 @@ export type IssueListResult = {
   error?: ClassifiedError
 }
 
-/** Linked issue numbers keep heuristic source resolution; changing list preference must not retarget existing links. */
+/** Linked URLs pin the repository; number-only links keep heuristic resolution so list preference cannot retarget them. */
 export async function getIssue(
   repoPath: string,
   issueNumber: number,
   connectionId?: string | null,
-  localGitOptions: LocalGitExecOptions = {}
+  localGitOptions: LocalGitExecOptions = {},
+  repositoryOverride?: GitHubOwnerRepo
 ): Promise<IssueInfo | null> {
   const { ownerRepo, ghOptions } = await resolveGitHubRepoExecution(
     repoPath,
-    () => getIssueGitHubApiRepository(repoPath, connectionId, localGitOptions),
+    repositoryOverride ??
+      (() => getIssueGitHubApiRepository(repoPath, connectionId, localGitOptions)),
     connectionId,
     localGitOptions
   )
-  // Without local cwd, unresolved connection-backed requests could target gh's default repository.
-  if (connectionId && !ownerRepo) {
+  // Without local cwd, unresolved connection-backed or pinned requests could target gh's default repository.
+  if ((connectionId || repositoryOverride) && !ownerRepo) {
+    return null
+  }
+  const bucket = ownerRepo ? 'core' : 'graphql'
+  if (repositoryRateLimitGuard(ownerRepo, bucket, ghOptions).blocked) {
     return null
   }
   await acquire()
   try {
     if (ownerRepo) {
-      const { stdout } = await ghExecFileAsync(
-        [
-          'api',
-          '--cache',
-          '300s',
-          `repos/${ownerRepo.owner}/${ownerRepo.repo}/issues/${issueNumber}`
-        ],
+      // ETag revalidation avoids spending primary quota when the issue has not changed.
+      const stdout = await revalidateGitHubRestJson(
+        ownerRepo,
+        `repos/${ownerRepo.owner}/${ownerRepo.repo}/issues/${issueNumber}`,
         ghOptions
       )
       const data = JSON.parse(stdout)
@@ -56,6 +62,7 @@ export async function getIssue(
       ['issue', 'view', String(issueNumber), '--json', 'number,title,state,url,labels,body'],
       ghOptions
     )
+    noteRepositoryRateLimitSpend(null, 'graphql', 1, ghOptions)
     const data = JSON.parse(stdout)
     return mapIssueInfo(data)
   } catch {
@@ -97,6 +104,16 @@ export async function listIssues(
       }
     }
   }
+  const bucket = ownerRepo ? 'core' : 'graphql'
+  if (repositoryRateLimitGuard(ownerRepo, bucket, ghOptions).blocked) {
+    return {
+      items: [],
+      error: {
+        type: 'rate_limited',
+        message: 'GitHub API rate limit reached'
+      }
+    }
+  }
   await acquire()
   try {
     if (ownerRepo) {
@@ -109,6 +126,7 @@ export async function listIssues(
         ],
         ghOptions
       )
+      noteRepositoryRateLimitSpend(ownerRepo, 'core', 1, ghOptions)
       const data = JSON.parse(stdout) as Record<string, unknown>[]
       // GitHub REST issues includes PRs; exclude them from this issue-only result.
       return {
@@ -122,6 +140,7 @@ export async function listIssues(
       ['issue', 'list', '--json', 'number,title,state,url,labels', '--limit', String(limit)],
       ghOptions
     )
+    noteRepositoryRateLimitSpend(null, 'graphql', 1, ghOptions)
     const data = JSON.parse(stdout) as unknown[]
     return {
       items: data.map((d) => mapIssueInfo(d as Parameters<typeof mapIssueInfo>[0]))

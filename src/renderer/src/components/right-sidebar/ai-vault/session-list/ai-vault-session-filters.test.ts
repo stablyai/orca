@@ -1,234 +1,103 @@
-import { describe, expect, it } from 'vitest'
-import type { AiVaultSession } from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
-import './ai-vault-session-filters'
-import { filterAiVaultSessions } from '../../../../../../shared/ai-vault/session-display/ai-vault-session-filters'
-import {
-  deriveAiVaultScopeSessionPaths,
-  deriveAiVaultWorkspaceScopePaths
-} from '../../../../../../shared/ai-vault/scanning/ai-vault-scope-paths'
+// @vitest-environment happy-dom
 
-const baseSession: AiVaultSession = {
-  id: 'claude:1',
-  executionHostId: 'local',
-  agent: 'claude',
-  sessionId: 'session-1',
-  title: 'Implement vault filters',
-  cwd: '/Users/ada/repo/app',
-  branch: 'feature/vault',
-  model: 'claude-sonnet-4-5',
-  filePath: '/Users/ada/.claude/projects/session-1.jsonl',
-  codexHome: null,
-  createdAt: '2026-05-01T10:00:00.000Z',
-  updatedAt: '2026-05-01T10:10:00.000Z',
-  modifiedAt: '2026-05-01T10:10:00.000Z',
-  messageCount: 4,
-  totalTokens: 1200,
-  previewMessages: [],
-  queuedMessageCount: 0,
-  subagentTranscriptCount: 0,
-  resumeCommand: "cd '/Users/ada/repo/app' && claude --resume 'session-1'",
-  subagent: null
+import { renderHook } from '@testing-library/react'
+import { describe, expect, it } from 'vitest'
+import type {
+  AiVaultAgent,
+  AiVaultSession
+} from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
+import { useAiVaultPanelSessions, type AiVaultPanelListMode } from './ai-vault-session-filters'
+
+function session(id: string, agent: AiVaultAgent, messageCount: number): AiVaultSession {
+  return {
+    id,
+    executionHostId: 'local',
+    agent,
+    sessionId: id,
+    title: '',
+    cwd: '/repo',
+    branch: null,
+    model: null,
+    filePath: `/sessions/${id}`,
+    codexHome: null,
+    createdAt: null,
+    updatedAt: null,
+    modifiedAt: '2026-12-01T00:00:00.000Z',
+    messageCount,
+    totalTokens: 0,
+    previewMessages: [],
+    queuedMessageCount: 0,
+    subagentTranscriptCount: 0,
+    resumeCommand: '',
+    subagent: null
+  }
 }
 
-describe('filterAiVaultSessions', () => {
-  it('filters by workspace, agent, plain terms, repo: and path: operators', () => {
-    const sessions: AiVaultSession[] = [
-      baseSession,
-      {
-        ...baseSession,
-        id: 'codex:2',
-        agent: 'codex',
-        sessionId: 'session-2',
-        title: 'Repair terminal tabs',
-        cwd: '/Users/ada/other/packages/ui',
-        branch: 'fix/terminal',
-        filePath: '/Users/ada/.codex/sessions/session-2.jsonl'
-      }
-    ]
+// An older index can report no turns for a conversation whose preview shows one.
+const previewOnly: AiVaultSession = {
+  ...session('preview-only', 'claude', 0),
+  previewMessages: [{ role: 'user', text: 'hi', timestamp: null }]
+}
 
-    expect(
-      filterAiVaultSessions(sessions, {
-        query: 'vault repo:repo path:app',
-        agents: ['claude'],
-        scope: 'workspace',
-        sort: 'updated',
-        activeWorktreePaths: ['/Users/ada/repo'],
-        hideEmptySessions: true
-      }).map((session) => session.id)
-    ).toEqual(['claude:1'])
-  })
+// A 'Not saved' row whose queued prompt can still be recovered.
+const recoverable: AiVaultSession = {
+  ...session('recoverable', 'claude', 0),
+  queuedMessageCount: 1
+}
 
-  it('does not match hidden preview text when conversation turns are visible', () => {
-    expect(
-      filterAiVaultSessions(
-        [
-          {
-            ...baseSession,
-            previewMessages: [
-              {
-                role: 'user',
-                text: 'Please repair the screenshot comparison.',
-                timestamp: null
-              },
-              {
-                role: 'tool',
-                text: 'internal-build-cache-token',
-                timestamp: null
-              }
-            ]
-          }
-        ],
-        {
-          query: 'internal-build-cache-token',
-          agents: ['claude'],
-          scope: 'all',
-          sort: 'updated',
-          activeWorktreePaths: [],
-          hideEmptySessions: true
-        }
-      )
-    ).toEqual([])
-  })
+// The blank session OpenCode 2 saves on /clear (#54545), and an empty row of another agent.
+const sessions = [
+  session('conversation', 'opencode2', 4),
+  session('cleared', 'opencode2', 0),
+  session('claude-empty', 'claude', 0),
+  previewOnly,
+  recoverable
+]
 
-  it('filters project scope by the resolved active project key', () => {
-    const projectSession = { ...baseSession, id: 'claude:project', cwd: '/repo/project' }
-    const otherSession = { ...baseSession, id: 'claude:other', cwd: '/repo/other' }
-    const sessionProjectById = new Map([
-      [projectSession.id, { kind: 'repo' as const, key: 'project:orca', label: 'Orca' }],
-      [otherSession.id, { kind: 'repo' as const, key: 'project:other', label: 'Other' }]
+const textEvidence = { snippet: 'hi', role: 'user' as const, timestamp: null }
+
+function listedIds(
+  rows: readonly AiVaultSession[],
+  mode: AiVaultPanelListMode,
+  alwaysHideEmptySessions: boolean,
+  searchHits?: ReadonlyMap<string, { evidence: typeof textEvidence | null }>
+): string[] {
+  const { result } = renderHook(() =>
+    useAiVaultPanelSessions(rows, mode, 'agent', {
+      query: '',
+      agents: ['opencode2', 'claude'],
+      scope: 'all',
+      sort: 'updated',
+      activeWorktreePaths: [],
+      hideEmptySessions: false,
+      alwaysHideEmptySessions,
+      searchHits
+    })
+  )
+  return result.current.filteredSessions.map((row) => row.id)
+}
+
+describe('useAiVaultPanelSessions alwaysHideEmptySessions', () => {
+  it('drops only truly empty rows and empty hits without a text match, leaving the sidebar unchanged', () => {
+    expect(listedIds(sessions, 'browse', true)).toEqual([
+      'conversation',
+      'preview-only',
+      'recoverable'
     ])
 
-    expect(
-      filterAiVaultSessions([projectSession, otherSession], {
-        query: '',
-        agents: ['claude'],
-        scope: 'project',
-        sort: 'updated',
-        activeWorktreePaths: [],
-        activeProjectKey: 'project:orca',
-        sessionProjectById,
-        hideEmptySessions: true
-      }).map((session) => session.id)
-    ).toEqual(['claude:project'])
-  })
-
-  it('matches repo: queries against resolved project labels before folder fallback', () => {
-    const sessionProjectById = new Map([
-      [baseSession.id, { kind: 'repo' as const, key: 'project:orca', label: 'Canonical Orca' }]
+    const hitRows = sessions.filter((row) => row !== recoverable)
+    const hits = new Map<string, { evidence: typeof textEvidence | null }>(
+      hitRows.map((row) => [row.id, { evidence: null }])
+    )
+    hits.set('claude-empty', { evidence: textEvidence })
+    expect(listedIds(hitRows, 'search-hits', true, hits)).toEqual([
+      'conversation',
+      'claude-empty',
+      'preview-only'
     ])
-    const projectLabelByKey = new Map([['project:orca', 'Canonical Orca']])
 
-    expect(
-      filterAiVaultSessions([baseSession], {
-        query: 'repo:canonical',
-        agents: ['claude'],
-        scope: 'all',
-        sort: 'updated',
-        activeWorktreePaths: [],
-        sessionProjectById,
-        projectLabelByKey,
-        hideEmptySessions: true
-      }).map((session) => session.id)
-    ).toEqual(['claude:1'])
-  })
-})
-
-describe('deriveAiVaultWorkspaceScopePaths', () => {
-  it('ignores prior paths claimed by another live worktree in the same repo', () => {
-    expect(
-      deriveAiVaultWorkspaceScopePaths(
-        {
-          id: 'repo1::/Users/ada/workspaces/orca/fix-agent-history',
-          repoId: 'repo1',
-          path: '/Users/ada/workspaces/orca/fix-agent-history',
-          priorWorktreeIds: [
-            'repo1::/Users/ada/workspaces/orca/bream',
-            'repo1::/Users/ada/workspaces/orca/unclaimed-old-path'
-          ]
-        },
-        [
-          {
-            id: 'repo1::/Users/ada/workspaces/orca/fix-agent-history',
-            repoId: 'repo1',
-            path: '/Users/ada/workspaces/orca/fix-agent-history'
-          },
-          {
-            id: 'repo1::/Users/ada/workspaces/orca/bream',
-            repoId: 'repo1',
-            path: '/Users/ada/workspaces/orca/bream'
-          }
-        ]
-      )
-    ).toEqual([
-      '/Users/ada/workspaces/orca/fix-agent-history',
-      '/Users/ada/workspaces/orca/unclaimed-old-path'
-    ])
-  })
-})
-
-describe('deriveAiVaultScopeSessionPaths', () => {
-  it('keeps live worktree paths when another setup shares the repo id', () => {
-    expect(
-      deriveAiVaultScopeSessionPaths(
-        {
-          id: 'repo1::/Users/ada/workspaces/orca/app',
-          repoId: 'repo1',
-          path: '/Users/ada/workspaces/orca/app',
-          priorWorktreeIds: []
-        },
-        [
-          {
-            id: 'repo2::/Users/ada/workspaces/orca/docs-worktree',
-            repoId: 'repo2',
-            path: '/Users/ada/workspaces/orca/docs-worktree'
-          }
-        ],
-        {
-          activeProjectKey: 'project:orca',
-          projectHostSetupProjection: {
-            projects: [
-              {
-                id: 'orca',
-                displayName: 'Orca',
-                badgeColor: '#2563eb',
-                sourceRepoIds: ['repo1', 'repo2'],
-                createdAt: 1,
-                updatedAt: 1
-              }
-            ],
-            setups: [
-              {
-                id: 'setup-1',
-                projectId: 'orca',
-                hostId: 'local',
-                repoId: 'repo2',
-                displayName: 'Docs',
-                path: '/Users/ada/workspaces/orca/docs',
-                setupState: 'ready',
-                setupMethod: 'imported-existing-folder',
-                createdAt: 1,
-                updatedAt: 1
-              },
-              {
-                id: 'setup-2',
-                projectId: 'other',
-                hostId: 'local',
-                repoId: 'repo2',
-                displayName: 'Other',
-                path: '/Users/ada/workspaces/other',
-                setupState: 'ready',
-                setupMethod: 'imported-existing-folder',
-                createdAt: 1,
-                updatedAt: 1
-              }
-            ]
-          }
-        }
-      )
-    ).toEqual([
-      '/Users/ada/workspaces/orca/app',
-      '/Users/ada/workspaces/orca/docs-worktree',
-      '/Users/ada/workspaces/orca/docs'
-    ])
+    const allIds = sessions.map((row) => row.id)
+    expect(listedIds(sessions, 'browse', false)).toEqual(allIds)
+    expect(listedIds(sessions, 'search-hits', false, hits)).toEqual(allIds)
   })
 })

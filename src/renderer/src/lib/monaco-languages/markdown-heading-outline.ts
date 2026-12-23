@@ -14,10 +14,14 @@ export type MarkdownHeadingSection = {
 const MAX_HEADING_LINE_LENGTH = 1000
 const ATX_HEADING = /^ {0,3}(#{1,6})(?:[ \t]+(.*?))?(?:[ \t]+#+)?[ \t]*$/
 const SETEXT_UNDERLINE = /^ {0,3}(=+|-+)[ \t]*$/
-const FENCE_OPEN = /^ {0,3}(`{3,}|~{3,})/
+// Backtick fence info strings cannot contain backticks (CommonMark §4.5), so ```x``` is inline.
+const FENCE_OPEN = /^ {0,3}(`{3,}(?![^`]*`)|~{3,})/
 const FRONT_MATTER_FENCE = /^(---|\+\+\+)[ \t]*$/
+const HTML_COMMENT_OPEN = /^ {0,3}<!--/
 // Lines that cannot be a setext heading's text: they open their own block.
 const NON_PARAGRAPH_START = /^ {0,3}(?:[-+*>|]|\d{1,9}[.)]|#{1,6}(?:[ \t]|$)|<)|^(?: {4}|\t)/
+// "1.2.3" and "**Bold**" only look like list markers; they are text only when unindented at a block start.
+const MARKER_LIKE_TEXT = /^(?:\d{1,9}[.)]|\*{1,3})[^ \t*]/
 
 function isFenceClose(line: string, fence: string): boolean {
   const trimmed = line.trimStart()
@@ -44,17 +48,37 @@ function frontMatterEnd(lines: readonly string[]): number {
 
 type FlatHeading = Omit<MarkdownHeadingSection, 'endLine' | 'children'>
 
+function startsBlock(
+  lines: readonly string[],
+  index: number,
+  firstLine: number,
+  headings: readonly FlatHeading[]
+): boolean {
+  return (
+    index === firstLine ||
+    lines[index - 1].trim() === '' ||
+    headings.at(-1)?.headingEndLine === index
+  )
+}
+
 // Why: a line scan keeps sticky scroll cheap on every edit; a full remark parse would block typing in large files.
 function scanHeadings(lines: readonly string[]): FlatHeading[] {
   const headings: FlatHeading[] = []
   let fence: string | null = null
+  let inHtmlComment = false
   let previousIsParagraph = false
-  for (let index = frontMatterEnd(lines); index < lines.length; index += 1) {
+  const firstLine = frontMatterEnd(lines)
+  for (let index = firstLine; index < lines.length; index += 1) {
     const line = lines[index]
     if (fence) {
       if (isFenceClose(line, fence)) {
         fence = null
       }
+      previousIsParagraph = false
+      continue
+    }
+    if (inHtmlComment || HTML_COMMENT_OPEN.test(line)) {
+      inHtmlComment = !line.includes('-->')
       previousIsParagraph = false
       continue
     }
@@ -90,7 +114,10 @@ function scanHeadings(lines: readonly string[]): FlatHeading[] {
       previousIsParagraph = false
       continue
     }
-    previousIsParagraph = line.trim() !== '' && !NON_PARAGRAPH_START.test(line)
+    previousIsParagraph =
+      line.trim() !== '' &&
+      (!NON_PARAGRAPH_START.test(line) ||
+        (MARKER_LIKE_TEXT.test(line) && startsBlock(lines, index, firstLine, headings)))
   }
   return headings
 }

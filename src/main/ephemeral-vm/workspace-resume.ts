@@ -1,40 +1,37 @@
 import { app } from 'electron'
 import type { Store } from '../persistence/loading-store/store'
-import { updateEphemeralVmRuntimeStatus } from '../../shared/ephemeral-vm-runtime-store'
-import { findWorkspaceEphemeralVmRuntime } from '../../shared/ephemeral-vm-workspace-runtime'
-import type { EphemeralVmRuntimeRecord } from '../../shared/ephemeral-vm-runtimes'
+import { updateEphemeralVmRuntimeStatus } from '../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtime-store'
+import { findWorkspaceEphemeralVmRuntime } from '../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-workspace-runtime'
+import type { EphemeralVmRuntimeRecord } from '../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtimes'
 import {
   getEphemeralVmRecipeResultConnection,
   getEphemeralVmRecipeResultPairingCode
-} from '../../shared/ephemeral-vm-recipes'
+} from '../../shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-recipes'
 import { resolveEnvironment } from '../../shared/remote-runtime/host-store/runtime-environment-store'
 import {
   EphemeralVmFailureError,
   ephemeralVmFailureFromError,
   pickEphemeralVmFailureCode
-} from '../../shared/ephemeral-vm-failure-copy'
+} from '../../shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-failure-copy'
 import { resumeEphemeralVmRuntime } from './runtime-service'
 import { connectRuntimeOwnedSshTarget, refreshRuntimeOwnedSshTarget } from './runtime-ssh'
 import { noteRecipeVmWakePairing } from './recipe-vm-wake-pairings'
 import { applyResumedRuntimePairing } from './runtime-resume-pairing'
 import { getRuntimeOwnedSshTargetId } from '../ssh/targets/ssh-target-runtime-ownership'
-import {
-  isSshUserDisconnected,
-  sshUserDisconnectCount
-} from '../ssh/connection/ssh-user-disconnect'
+import { sshUserDisconnectCount } from '../ssh/connection/ssh-user-disconnect'
 import type { VmWakeRequest } from '../runtime/workspaces/sleep/workspace-sleep-platform'
-import { getRuntimeRecipeContext } from '../ipc/ephemeral-vm-recipe-context'
+import { getRuntimeRecipeContext } from '../ipc/ephemeral-vm/ephemeral-vm-recipe-context'
 import { invalidateRuntimeEnvironmentTransport } from '../ipc/runtime-environments/runtime-environments'
 import {
   getRemoteRuntimeSharedControlDiagnostics,
   getRuntimeEnvironmentStatusOwner,
   reconnectRemoteRuntimeSharedControlConnection
-} from '../ipc/runtime-environments/runtime-environment-request-connections'
+} from '../ipc/runtime-environments/connections/runtime-environment-request-connections'
 import {
   clearRuntimeEnvironmentContactLoss,
   isRuntimeEnvironmentContactLost
-} from '../ipc/runtime-environments/runtime-environment-contact-loss'
-import { isRuntimeEnvironmentManuallyDisconnected } from '../ipc/runtime-environments/runtime-environment-manual-disconnect'
+} from '../ipc/runtime-environments/status/runtime-environment-contact-loss'
+import { isRuntimeEnvironmentManuallyDisconnected } from '../ipc/runtime-environments/connectivity/runtime-environment-manual-disconnect'
 import { getRegisteredSshState } from '../ssh/targets/ssh-target-registry'
 import { isRecipeVmLostContact } from './recipe-vm-lost-contact'
 
@@ -45,7 +42,8 @@ export async function resumeEphemeralVmWorkspace(
   request: VmWakeRequest
 ): Promise<EphemeralVmRuntimeRecord | null> {
   const userDataPath = app.getPath('userData')
-  const runtime = findWorkspaceEphemeralVmRuntime(userDataPath, workspaceId)
+  const readRuntime = () => findWorkspaceEphemeralVmRuntime(userDataPath, workspaceId)
+  const runtime = readRuntime()
   if (!runtime) {
     return null
   }
@@ -79,7 +77,16 @@ export async function resumeEphemeralVmWorkspace(
       lifecycleLastError: ephemeralVmFailureFromError(error)
     })
   }
-  const recipeContext = getRuntimeRecipeContext(store, userDataPath, runtime.id)
+  const recipeContext = await getRuntimeRecipeContext(store, userDataPath, runtime.id)
+  const latest = readRuntime()
+  if (
+    !latest ||
+    latest.id !== runtime.id ||
+    latest.status === 'cleaned' ||
+    latest.cleanupStatus === 'succeeded'
+  ) {
+    return latest?.id === runtime.id ? latest : null
+  }
   if (lostContact && runtime.connectionMode === 'orca-server' && !recipeContext.recipe.resume) {
     // Nothing can restart this VM, and only the user can tell whether it is gone. Retry the
     // server now, and say what is left; the record and the workspace stay as they are.
@@ -136,7 +143,10 @@ export async function resumeEphemeralVmWorkspace(
   if (connection.type === 'ssh') {
     // A Disconnect of the VM's SSH host, standing when this wake was accepted or made since, must
     // hold: the wake's own connect would otherwise lift it.
-    if (request.sshHeld || vmSshUserDisconnects(runtime.id) !== request.sshUserDisconnects) {
+    if (
+      request.sshHeld ||
+      sshUserDisconnectCount(getRuntimeOwnedSshTargetId(runtime.id)) !== request.sshUserDisconnects
+    ) {
       // The VM is up; the user's later Disconnect keeps its host disconnected until they connect,
       // which then dials the address the resume reported.
       const target = refreshRuntimeOwnedSshTarget({ runtimeId: result.runtime.id, connection })
@@ -151,7 +161,7 @@ export async function resumeEphemeralVmWorkspace(
         connection
       })
       // The reconnect can move the server's tunnel and re-pair it; the waiting open expects that.
-      const reached = resolveEnvironment(userDataPath, ssh.environmentId)
+      const reached = await resolveEnvironment(userDataPath, ssh.environmentId)
       noteRecipeVmWakePairing(reached.id, reached.pairingRevision ?? reached.createdAt)
       const woken = updateEphemeralVmRuntimeStatus(userDataPath, result.runtime.id, {
         connectionMode: 'ssh',
@@ -185,10 +195,10 @@ function isPairedServerContactLost(environmentId: string): boolean {
 /** Nothing retried this server's control socket or health probe while its VM slept; reopen them.
  *  On the next turn, once this wake is no longer pending, so the reopen is not refused as waking. */
 function reestablishWokenServer(userDataPath: string, environmentId: string): void {
-  setTimeout(() => {
+  setTimeout(async () => {
     try {
       reconnectRemoteRuntimeSharedControlConnection(environmentId)
-      void getRuntimeEnvironmentStatusOwner(userDataPath, environmentId)
+      void (await getRuntimeEnvironmentStatusOwner(userDataPath, environmentId))
         .refresh({ reconnect: true })
         .catch(() => {})
     } catch (error) {
@@ -197,18 +207,4 @@ function reestablishWokenServer(userDataPath: string, environmentId: string): vo
   }, 0)
 }
 
-/** The wake request for a workspace's VM, taken when the wake is accepted. */
-export function acceptEphemeralVmWorkspaceWake(workspaceId: string): VmWakeRequest {
-  const runtime = findWorkspaceEphemeralVmRuntime(app.getPath('userData'), workspaceId)
-  if (!runtime) {
-    return { sshHeld: false, sshUserDisconnects: 0 }
-  }
-  return {
-    sshHeld: isSshUserDisconnected(getRuntimeOwnedSshTargetId(runtime.id)),
-    sshUserDisconnects: vmSshUserDisconnects(runtime.id)
-  }
-}
-
-function vmSshUserDisconnects(runtimeId: string): number {
-  return sshUserDisconnectCount(getRuntimeOwnedSshTargetId(runtimeId))
-}
+export { acceptEphemeralVmWorkspaceWake } from './workspace-resume-wake'

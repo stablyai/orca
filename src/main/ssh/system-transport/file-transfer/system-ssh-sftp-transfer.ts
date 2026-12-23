@@ -1,6 +1,6 @@
 import { accessSync, constants, existsSync, statSync } from 'node:fs'
 import { posix, win32 } from 'node:path'
-import type { SshTarget } from '../../../../shared/ssh-types'
+import type { SshTarget } from '../../../../shared/remote-runtime/ssh/ssh-types'
 import { buildSshArgs, type SystemSshBuildArgsOptions } from '../system-ssh-args'
 import { findSystemSsh } from '../system-ssh-binary'
 import {
@@ -58,11 +58,11 @@ function systemSftpCandidates(sshPath: string | null, platform: NodeJS.Platform)
   return candidates
 }
 
-function findSystemSftp(): string | null {
+function findSystemSftp(preferredSshPath?: string): string | null {
   if (process.env.ORCA_SYSTEM_SFTP_PATH) {
     return process.env.ORCA_SYSTEM_SFTP_PATH
   }
-  const sshPath = findSystemSsh()
+  const sshPath = preferredSshPath ?? findSystemSsh()
   for (const candidate of systemSftpCandidates(sshPath, process.platform)) {
     try {
       if (!statSync(candidate).isFile()) {
@@ -110,7 +110,7 @@ export async function runSftpBatch(
   options?: SftpBatchOptions
 ): Promise<void> {
   throwIfAborted(options?.signal)
-  const sftpPath = findSystemSftp()
+  const sftpPath = findSystemSftp(options?.sshPath)
   if (!sftpPath) {
     throw new SftpSubsystemUnavailableError('no sftp client binary found alongside ssh')
   }
@@ -123,7 +123,8 @@ export async function runSftpBatch(
       input: `${commands.join('\n')}\n`,
       // Large healthy uploads may be slow; ServerAlive detects dead peers without a wall-clock cap.
       timeoutMs: null,
-      signal: options?.signal
+      signal: options?.signal,
+      ...(options?.env ? { env: { ...process.env, ...options.env } } : {})
     })
   } catch (error) {
     // A client that cannot start moved no payload; permit fallback.

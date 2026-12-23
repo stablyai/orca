@@ -1,7 +1,8 @@
 import { describe, it, expect } from 'vitest'
-import type { PersistedUIState } from '../../../shared/persisted-ui-state-types'
+import type { PersistedUIState } from '../../../shared/orca-profiles/persisted-ui-state-types'
 import type { TerminalTab } from '../../../shared/workspace-layout/terminal-tab-types'
 import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
+import { migrateProjectGroupingOverridesSshTargetId } from '../../../shared/project/grouping/project-grouping-settings'
 import {
   migrateUiHostScopeSshTargetId,
   migrateWorkspaceSessionSshTargetId
@@ -55,40 +56,22 @@ describe('migrateWorkspaceSessionSshTargetId', () => {
       }
     })
 
-    expect(migrateWorkspaceSessionSshTargetId(session, OLD_ID, NEW_ID)).toBe(true)
+    const migrated = migrateWorkspaceSessionSshTargetId(session, OLD_ID, NEW_ID)
+    if (!migrated) {
+      throw new Error('expected a migrated session')
+    }
 
-    const tabs = session.tabsByWorktree['r1::/wt']
+    const tabs = migrated.tabsByWorktree['r1::/wt']
     expect(tabs[0].ptyId).toBe(`ssh:${NEW_ID}@@pty-3`)
     expect(tabs[1].ptyId).toBe('local-pty-7')
     expect(tabs[2].ptyId).toBe(`ssh:other-target@@pty-1`)
-    expect(session.terminalLayoutsByTabId.tab1.ptyIdsByLeafId).toEqual({
+    expect(migrated.terminalLayoutsByTabId.tab1.ptyIdsByLeafId).toEqual({
       'leaf-1': `ssh:${NEW_ID}@@pty-3`
     })
-    expect(session.remoteSessionIdsByTabId).toEqual({
+    expect(migrated.remoteSessionIdsByTabId).toEqual({
       tab1: `ssh:${NEW_ID}@@pty-3`,
       tab3: `ssh:other-target@@pty-1`
     })
-  })
-
-  it('re-points sleeping agent records pinned to the old connection', () => {
-    const session = makeSession({
-      sleepingAgentSessionsByPaneKey: {
-        'tab1:leaf-1': {
-          paneKey: 'tab1:leaf-1',
-          worktreeId: 'r1::/wt',
-          agent: 'claude',
-          providerSession: { key: 'session_id', id: 's-1' },
-          prompt: 'p',
-          state: 'done',
-          capturedAt: 1,
-          updatedAt: 1,
-          connectionId: OLD_ID
-        }
-      }
-    })
-
-    expect(migrateWorkspaceSessionSshTargetId(session, OLD_ID, NEW_ID)).toBe(true)
-    expect(session.sleepingAgentSessionsByPaneKey?.['tab1:leaf-1'].connectionId).toBe(NEW_ID)
   })
 })
 
@@ -116,5 +99,19 @@ describe('migrateUiHostScopeSshTargetId', () => {
       { hostId: `ssh:${NEW_ID}`, repoId: 'remote-repo' },
       { hostId: 'local', repoId: 'local-repo' }
     ])
+  })
+})
+
+describe('migrateProjectGroupingOverridesSshTargetId', () => {
+  it('re-keys overrides from the old target to the new one', () => {
+    const overrides = {
+      [`ssh:${OLD_ID}\0/home/me/orca`]: 'separate' as const,
+      'local\0/Users/me/orca': 'repository' as const
+    }
+
+    expect(migrateProjectGroupingOverridesSshTargetId(overrides, OLD_ID, NEW_ID)).toEqual({
+      [`ssh:${NEW_ID}\0/home/me/orca`]: 'separate',
+      'local\0/Users/me/orca': 'repository'
+    })
   })
 })

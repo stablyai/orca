@@ -7,12 +7,12 @@ import {
   getWorkspaceAttachments,
   normalizeWorkspaceAttachmentUpdate
 } from '../../../../../../shared/workspace-attachments/workspace-attachments'
-import { normalizeGitHubPRSuppressionUpdate } from '../../../../../../shared/worktree/github-pr-suppression'
+import { normalizeGitHubPRSuppressionUpdate } from '../../../../../../shared/worktree/hosted-review/github-pr-suppression'
 import { translate } from '@/i18n/i18n'
 import { isPositiveHostedReviewNumber } from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
-import { displayNameUpdatePinsLabel } from '../../../../../../shared/worktree/display-name-provenance'
-import { parseWorkspaceKey } from '../../../../../../shared/workspace-scope'
-import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '../../../../../../shared/sidebar-inputs-switch'
+import { displayNameUpdatePinsLabel } from '../../../../../../shared/worktree/metadata/display-name-provenance'
+import { parseWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
+import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '../../../../../../shared/sidebar-list/feed/sidebar-inputs-switch'
 import { getRepoIdFromWorktreeId } from '../../../../../../shared/worktree/id'
 import {
   findKnownWorktreeById,
@@ -35,7 +35,7 @@ import { runtimeTargetForWorktreeOwner } from '../listing/worktree-owner-target'
 import { runtimeTargetForWorkspaceOwner } from '@/lib/workspace/ownership/resolve-owner'
 import { hasUniqueIndexedRepositoryHost } from '@/lib/workspace/ownership/repository-owner-index'
 import { resolveReviewRepository } from '@/lib/source-control/review/review-owner'
-import { getRepoExecutionHostId } from '../../../../../../shared/execution-host'
+import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import type { WorktreeSliceGet, WorktreeSliceSet } from '../listing/worktree-slice-types'
 import type { WorktreeSlice } from '../worktree-slice-contract'
 
@@ -107,6 +107,7 @@ export function createUpdateWorktreeMeta(
             ...(executionHostId ? { hostId: executionHostId } : {})
           })
         : null
+    const initiatingBranch = existingWorktree?.branch.replace(/^refs\/heads\//, '')
     const resolvedPushTarget =
       pushTargetOwner && existingWorktree && linkedPrForPushTarget !== null
         ? await resolveGitHubReviewPushTarget(
@@ -124,7 +125,11 @@ export function createUpdateWorktreeMeta(
       worktreeForUpdate?.linkedPR
     )
     const currentResolvedPushTarget =
-      normalizedUpdates.linkedPR === linkedPrForPushTarget ? resolvedPushTarget : undefined
+      normalizedUpdates.linkedPR === linkedPrForPushTarget &&
+      worktreeForUpdate !== undefined &&
+      worktreeForUpdate.branch.replace(/^refs\/heads\//, '') === initiatingBranch
+        ? resolvedPushTarget
+        : undefined
     const existingHostedReviewPushTargetLookup = worktreeForUpdate
       ? getHostedReviewPushTargetLookup(worktreeForUpdate)
       : null
@@ -152,11 +157,23 @@ export function createUpdateWorktreeMeta(
       'displayName' in normalizedUpdates
         ? { displayNameIsPinned: displayNameUpdatePinsLabel(normalizedUpdates.displayName) }
         : {}
-    const targetEnriched = currentResolvedPushTarget
-      ? { ...normalizedUpdates, ...displayNameProvenance, pushTarget: currentResolvedPushTarget }
+    const stampedPushTarget =
+      currentResolvedPushTarget && reviewBranch
+        ? { ...currentResolvedPushTarget, localBranchName: reviewBranch }
+        : currentResolvedPushTarget
+    const targetEnriched = stampedPushTarget
+      ? { ...normalizedUpdates, ...displayNameProvenance, pushTarget: stampedPushTarget }
       : shouldClearStaleHostedReviewPushTarget
         ? { ...normalizedUpdates, ...displayNameProvenance, pushTarget: undefined }
-        : { ...normalizedUpdates, ...displayNameProvenance }
+        : normalizedUpdates.pushTarget &&
+            !normalizedUpdates.pushTarget.localBranchName &&
+            reviewBranch
+          ? {
+              ...normalizedUpdates,
+              ...displayNameProvenance,
+              pushTarget: { ...normalizedUpdates.pushTarget, localBranchName: reviewBranch }
+            }
+          : { ...normalizedUpdates, ...displayNameProvenance }
     const renameCleared =
       'displayName' in targetEnriched
         ? {
@@ -229,6 +246,7 @@ export function createUpdateWorktreeMeta(
           repoId: reviewRepo.id,
           repoOwnerExecutionHostId: getRepoExecutionHostId(reviewRepo),
           ...getWorkspaceReviewRefreshHints(targetEnriched, worktreeForUpdate),
+          currentHeadOid: worktreeForUpdate?.head ?? null,
           force: true
         })
       }

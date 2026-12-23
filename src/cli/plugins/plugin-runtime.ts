@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs'
 import { isAbsolute, resolve } from 'node:path'
 import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
 import { printPluginResult, requirePluginPathArg } from './plugin-cli-output'
-import { RuntimeClientError, RuntimeRpcFailureError } from '../runtime/types'
+import { RuntimeClientError, RuntimeRpcFailureError } from '../runtime/connection/types'
 import {
   approvalFingerprintOf,
   approvalRerunCommand,
@@ -63,9 +63,13 @@ export function translatePluginRpcError(
     return error
   }
   const command = approvalRerunCommand(ctx.rawArgs ?? [], fingerprint)
-  const nextSteps = nextStepsOf(data).map((step) =>
-    step.startsWith('To approve, run the same command again') ? `To approve, run: ${command}` : step
-  )
+  // The approve command goes last: the tail of the output is what the user reads next.
+  const nextSteps = [
+    ...nextStepsOf(data).filter(
+      (step) => !step.startsWith('To approve, run the same command again')
+    ),
+    `To approve, run: ${command}`
+  ]
   return new RuntimeClientError(code, message, { ...data, command, nextSteps })
 }
 

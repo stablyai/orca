@@ -1,11 +1,12 @@
 import { GENERAL_SETTING_ANCHORS } from '../general/general-setting-anchors'
+import { getGeneralEditorSettingKeywords } from './general-editor-search'
 import { useState } from 'react'
 import type React from 'react'
 import {
   DEFAULT_EDITOR_AUTO_SAVE_DELAY_MS,
   MAX_EDITOR_AUTO_SAVE_DELAY_MS,
   MIN_EDITOR_AUTO_SAVE_DELAY_MS
-} from '../../../../../shared/constants'
+} from '../../../../../shared/editor/saving/editor-auto-save-delay'
 import { clampNumber } from '@/lib/terminal/appearance/terminal-theme'
 import { Input } from '../../ui/input'
 import { Label } from '../../ui/label'
@@ -15,11 +16,15 @@ import { SettingsSegmentedControl, SettingsSwitchRow } from '../form-controls/Se
 import { useTranslate } from '@/i18n/use-translate'
 import { RichMarkdownSpellcheckSetting } from './RichMarkdownSpellcheckSetting'
 import { MarkdownDefaultViewSetting } from './MarkdownDefaultViewSetting'
+import { DiffFileEncodingSettings } from './DiffFileEncodingSettings'
 import { DiffShowWhitespaceSetting } from './DiffShowWhitespaceSetting'
 import { EditorWordWrapSetting } from './EditorWordWrapSetting'
+import { EditorKeybindingsSetting } from './EditorKeybindingsSetting'
+import { EditorJsonSchemasSetting } from './EditorJsonSchemasSetting'
 import { EditorFontFamilySetting } from './EditorFontFamilySetting'
 import { EditorFormatOnSaveSetting } from './EditorFormatOnSaveSetting'
 import { EditorInsertFinalNewlineSetting } from './EditorInsertFinalNewlineSetting'
+import { EditorEndOfLineSetting } from './EditorEndOfLineSetting'
 import { EditorTypographySettings } from './EditorTypographySettings'
 import {
   createAutoSaveDelayDraftState,
@@ -27,7 +32,7 @@ import {
   updateAutoSaveDelayDraftState
 } from './auto-save-delay-draft'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
-import type { GlobalSettings } from '../../../../../shared/global-settings-types'
+import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 
 type GeneralEditorSettingsSectionProps = {
   settings: GlobalSettings
@@ -96,6 +101,7 @@ export function GeneralEditorSettingsSection({
       <SettingsGroup title={t('settings.general.editorGroups.saving', 'Saving')}>
         <EditorFormatOnSaveSetting settings={settings} updateSettings={updateSettings} />
         <EditorInsertFinalNewlineSetting settings={settings} updateSettings={updateSettings} />
+        <EditorEndOfLineSetting settings={settings} updateSettings={updateSettings} />
         <SearchableSetting
           id={GENERAL_SETTING_ANCHORS.autoSaveDelay}
           title={t(
@@ -106,10 +112,10 @@ export function GeneralEditorSettingsSection({
             'auto.components.settings.GeneralEditorSettingsSection.1bec6d8318',
             'How long Orca waits after your last edit before saving automatically.'
           )}
-          keywords={['autosave', 'delay', 'milliseconds']}
-          className="flex items-center justify-between gap-4 py-3"
+          keywords={getGeneralEditorSettingKeywords(GENERAL_SETTING_ANCHORS.autoSaveDelay)}
+          className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3"
         >
-          <div className="min-w-0 flex-1 space-y-0.5">
+          <div className="min-w-0 grow basis-44 space-y-0.5">
             <Label>
               {t(
                 'auto.components.settings.GeneralEditorSettingsSection.89ba15b474',
@@ -159,7 +165,9 @@ export function GeneralEditorSettingsSection({
           onRequestFontSuggestions={onRequestFontSuggestions}
         />
         <EditorTypographySettings settings={settings} updateSettings={updateSettings} />
+        <EditorKeybindingsSetting settings={settings} updateSettings={updateSettings} />
         <EditorWordWrapSetting settings={settings} updateSettings={updateSettings} />
+        <EditorJsonSchemasSetting settings={settings} updateSettings={updateSettings} />
         <SearchableSetting
           id={GENERAL_SETTING_ANCHORS.minimap}
           title={t('auto.components.settings.GeneralEditorSettingsSection.6690b1ffb9', 'Minimap')}
@@ -167,7 +175,7 @@ export function GeneralEditorSettingsSection({
             'auto.components.settings.GeneralEditorSettingsSection.51161d1647',
             'Show the minimap overview when editing a file.'
           )}
-          keywords={['minimap', 'overview', 'code', 'scroll']}
+          keywords={getGeneralEditorSettingKeywords(GENERAL_SETTING_ANCHORS.minimap)}
         >
           <SettingsSwitchRow
             label={t('auto.components.settings.GeneralEditorSettingsSection.6690b1ffb9', 'Minimap')}
@@ -179,6 +187,25 @@ export function GeneralEditorSettingsSection({
             onChange={() =>
               updateSettings({ editorMinimapEnabled: !settings.editorMinimapEnabled })
             }
+          />
+        </SearchableSetting>
+        <SearchableSetting
+          id={GENERAL_SETTING_ANCHORS.inlineBlame}
+          title={t('settings.general.inlineBlameTitle', 'Inline Git blame')}
+          description={t(
+            'settings.general.inlineBlameDescription',
+            'Show who last changed the cursor line, and when, at the end of the line.'
+          )}
+          keywords={getGeneralEditorSettingKeywords(GENERAL_SETTING_ANCHORS.inlineBlame)}
+        >
+          <SettingsSwitchRow
+            label={t('settings.general.inlineBlameTitle', 'Inline Git blame')}
+            description={t(
+              'settings.general.inlineBlameDescription',
+              'Show who last changed the cursor line, and when, at the end of the line.'
+            )}
+            checked={settings.editorInlineBlame}
+            onChange={() => updateSettings({ editorInlineBlame: !settings.editorInlineBlame })}
           />
         </SearchableSetting>
       </SettingsGroup>
@@ -193,10 +220,10 @@ export function GeneralEditorSettingsSection({
             'auto.components.settings.GeneralEditorSettingsSection.b492397d34',
             'Preferred presentation format for showing git diffs by default.'
           )}
-          keywords={['diff', 'view', 'inline', 'side-by-side', 'split']}
-          className="flex items-center justify-between gap-4 py-3"
+          keywords={getGeneralEditorSettingKeywords(GENERAL_SETTING_ANCHORS.diffView)}
+          className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3"
         >
-          <div className="min-w-0 flex-1 space-y-0.5">
+          <div className="min-w-0 grow basis-44 space-y-0.5">
             <Label>
               {t(
                 'auto.components.settings.GeneralEditorSettingsSection.b11d620d45',
@@ -235,26 +262,27 @@ export function GeneralEditorSettingsSection({
             ]}
           />
         </SearchableSetting>
+        <DiffFileEncodingSettings settings={settings} updateSettings={updateSettings} />
         <DiffShowWhitespaceSetting settings={settings} updateSettings={updateSettings} />
         <CollapseUnchangedRegionsSetting settings={settings} updateSettings={updateSettings} />
         <SearchableSetting
           id={GENERAL_SETTING_ANCHORS.diffWrap}
           title={t(
             'auto.components.settings.GeneralEditorSettingsSection.6f33c2a32f',
-            'Diff word wrap'
+            'Wrap lines in diffs'
           )}
           description={t(
             'auto.components.settings.GeneralEditorSettingsSection.4aa4d9fb73',
             'Wrap long lines in diff editors instead of requiring horizontal scrolling.'
           )}
-          keywords={['diff', 'word wrap', 'wrap', 'markdown', 'long lines']}
-          className="flex items-center justify-between gap-4 py-3"
+          keywords={getGeneralEditorSettingKeywords(GENERAL_SETTING_ANCHORS.diffWrap)}
+          className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3"
         >
-          <div className="min-w-0 flex-1 space-y-0.5">
+          <div className="min-w-0 grow basis-44 space-y-0.5">
             <Label>
               {t(
                 'auto.components.settings.GeneralEditorSettingsSection.6f33c2a32f',
-                'Diff word wrap'
+                'Wrap lines in diffs'
               )}
             </Label>
             <p className="text-xs text-muted-foreground">
@@ -267,7 +295,7 @@ export function GeneralEditorSettingsSection({
           <SettingsSegmentedControl
             ariaLabel={t(
               'auto.components.settings.GeneralEditorSettingsSection.6f33c2a32f',
-              'Diff word wrap'
+              'Wrap lines in diffs'
             )}
             value={settings.diffWordWrap ? 'on' : 'off'}
             onChange={(option) => updateSettings({ diffWordWrap: option === 'on' })}
@@ -293,10 +321,10 @@ export function GeneralEditorSettingsSection({
             'auto.components.settings.GeneralEditorSettingsSection.1b87897af9',
             'Show or hide the file tree when opening combined diff views.'
           )}
-          keywords={['diff', 'tree', 'file tree', 'combined diff', 'sidebar']}
-          className="flex items-center justify-between gap-4 py-3"
+          keywords={getGeneralEditorSettingKeywords(GENERAL_SETTING_ANCHORS.diffTree)}
+          className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3"
         >
-          <div className="min-w-0 flex-1 space-y-0.5">
+          <div className="min-w-0 grow basis-44 space-y-0.5">
             <Label>
               {t(
                 'auto.components.settings.GeneralEditorSettingsSection.3f63d16992',
@@ -351,7 +379,7 @@ export function GeneralEditorSettingsSection({
             'auto.components.settings.GeneralEditorSettingsSection.5f02e6fb21',
             'Show local markdown review note controls in markdown files.'
           )}
-          keywords={['markdown', 'review', 'notes', 'annotations', 'agents']}
+          keywords={getGeneralEditorSettingKeywords(GENERAL_SETTING_ANCHORS.reviewNotes)}
         >
           <SettingsSwitchRow
             label={t(
@@ -360,7 +388,7 @@ export function GeneralEditorSettingsSection({
             )}
             description={t(
               'auto.components.settings.GeneralEditorSettingsSection.f80603d293',
-              'Show markdown note controls in every markdown view and include markdown notes in agent handoff actions.'
+              'Show note controls in Markdown views and include notes in agent handoffs.'
             )}
             checked={settings.markdownReviewToolsEnabled}
             onChange={() =>

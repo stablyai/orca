@@ -4,8 +4,9 @@ import { dirname, join } from 'node:path'
 import process from 'node:process'
 import { runProcessSync } from '@orca/process-host'
 import type { ProcessResult } from '@orca/process-host/process-spec'
-import { usesNodePtySpawnHelper } from '../../../shared/node-pty-spawn-helper'
-import type { RuntimeTerminalUnavailableReason } from '../../../shared/runtime-capability-degradation'
+import { nodeModeEnv } from '../../../shared/runtime/install-sibling-require'
+import { usesNodePtySpawnHelper } from './node-pty-spawn-helper'
+import type { RuntimeTerminalUnavailableReason } from '../../../shared/remote-runtime/protocol/runtime-capability-degradation'
 import {
   buildToolchainProbeCommand,
   parseBuildToolchainProbe,
@@ -211,6 +212,8 @@ export function checkNodePtyPrecondition(
     result = runProcessSync({
       program: process.execPath,
       args: ['-e', buildNodePtyLoadProbeScript(nodePtyDir)],
+      cwd: dirname(process.execPath),
+      env: nodeModeEnv(process.env),
       timeoutMs: PROBE_TIMEOUT_MS
     })
   } catch (error) {

@@ -1,6 +1,9 @@
-import type { LegacyPaneKeyAliasEntry } from '../../../shared/persisted-state-types'
+import type { LegacyPaneKeyAliasEntry } from '../../../shared/orca-profiles/persisted-state-types'
 import type { MigrationUnsupportedPtyEntry } from '../../../shared/agent-status/contracts/agent-status-ipc-payload'
-import { canRegisterPaneKeyAlias, isOpaqueRemintedPaneKey } from '../../../shared/pane-key-alias'
+import {
+  canRegisterPaneKeyAlias,
+  isOpaqueRemintedPaneKey
+} from '../../../shared/workspace-layout/pane-key-alias'
 import {
   isTerminalLeafId,
   parseLegacyNumericPaneKey,
@@ -127,7 +130,8 @@ export function mergeLegacyPaneKeyAliasEntries(
       byLegacyPaneKey.set(entry.legacyPaneKey, entry)
     }
   }
-  return [...byLegacyPaneKey.values()]
+  // Older profiles can record different owners for the same terminal. Replay the newest move last.
+  return [...byLegacyPaneKey.values()].sort((a, b) => a.updatedAt - b.updatedAt)
 }
 
 export function legacyPaneKeyAliasEntriesEqual(

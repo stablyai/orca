@@ -1,16 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { MoveTab } from '../../rpc-contract/session-tabs-schemas-params'
-import { TerminalCreateParams } from '../../rpc-contract/terminal-unary-params'
-import { translateSessionTabMove, translateTerminalCreate } from './old-client-method-translation'
-import './old-client-pane-layout-translation'
-import './old-client-session-row-ids'
+import { MoveTab } from '../../rpc-contract/session-tabs/session-tabs-schemas-params'
+import { translateSessionTabMove, type MethodTranslation } from './old-client-method-translation'
+import { terminalRowId } from './old-client-session-row-ids'
 import { projectSessionTabs } from './old-client-session-tabs-projection'
-import '../workspace-layout-commands'
 import { build, testContext, WS } from '../commands/workspace-layout-command.test-fixture'
-
+import type { LayoutCommand } from '../workspace-layout-command-types'
 import type { WorkspaceLayoutModel } from '../workspace-layout-model'
 
-const NEW_LEAF = '99999999-9999-4999-8999-999999999999'
 const NO_VIEW = { groups: {}, panes: {}, editorDrafts: {} }
 const NO_FACTS = { tabLabels: {}, terminalRows: {}, browserTabs: {} }
 
@@ -39,41 +35,46 @@ function setup() {
   }
 }
 
-/** Parse terminal.create as an older desktop pane transport sends it. */
-function createParams(fields: { tabId?: string; leafId?: string; title?: string }) {
-  return TerminalCreateParams.parse({
-    worktree: `id:${WS}`,
-    focus: false,
-    presentation: 'background',
-    ...fields
-  })
+function commandsOf(translation: MethodTranslation): LayoutCommand[] {
+  if (!translation.ok) {
+    throw new Error(`refused: ${translation.code}`)
+  }
+  return translation.commands
 }
 
-describe('translateTerminalCreate', () => {
-  it('refuses a pane id another tab holds, and a tab id that is not a terminal', () => {
-    const { model, tabA, leafB, browser } = setup()
-    expect(
-      translateTerminalCreate(model, WS, createParams({ tabId: tabA, leafId: leafB }))
-    ).toEqual({
-      ok: false,
-      code: 'invalid_params'
-    })
-    expect(
-      translateTerminalCreate(model, WS, createParams({ tabId: 'tab-new', leafId: leafB }))
-    ).toEqual({ ok: false, code: 'invalid_params' })
-    expect(
-      translateTerminalCreate(model, WS, createParams({ tabId: browser, leafId: NEW_LEAF }))
-    ).toEqual({ ok: false, code: 'invalid_params' })
-  })
-})
-
 describe('session.tabs.move translation', () => {
-  /** Translate against the snapshot the client saw, matching the handler. */
+  function groupOrder(model: WorkspaceLayoutModel, groupId: string) {
+    return model.workspaces[WS]!.groups.find((group) => group.id === groupId)!.tabOrder
+  }
+
+  /** Translates against the snapshot the client was shown, as the handler does today. */
   function move(model: WorkspaceLayoutModel, params: Record<string, unknown>) {
     const workspace = model.workspaces[WS]!
     const shown = projectSessionTabs(WS, workspace, NO_VIEW, NO_FACTS, false)
     return translateSessionTabMove(WS, workspace, shown, MoveTab.parse({ worktree: WS, ...params }))
   }
+
+  it('turns a full reorder into the moves that produce it', () => {
+    const { ctx, model, tabA, leafA, tabB, browser } = setup()
+    const group = model.workspaces[WS]!.groups[0]!
+    const commands = commandsOf(
+      move(model, {
+        tabId: browser,
+        targetGroupId: group.id,
+        kind: 'reorder',
+        tabOrder: [browser, terminalRowId(tabA, leafA), tabB]
+      })
+    )
+    expect(groupOrder(build(ctx, commands, model).model, group.id)).toEqual([browser, tabA, tabB])
+    // Each step names the tab before its slot in the wanted order, so main places it there.
+    expect(commands.map((command) => command.type === 'moveTab' && command.afterTabId)).toEqual(
+      commands.map((command) =>
+        command.type === 'moveTab' && command.index > 0
+          ? [browser, tabA, tabB][command.index - 1]
+          : null
+      )
+    )
+  })
 
   it.each([
     ['a partial order', (ids: string[]) => ids.slice(1)],
@@ -124,5 +125,50 @@ describe('session.tabs.move translation', () => {
     expect(
       move(model, { tabId: 'gone', targetGroupId: sourceGroup, kind: 'move-to-group' })
     ).toEqual({ ok: false, code: 'tab_not_found' })
+  })
+
+  it('maps move-to-group (shown index to full index) and split', () => {
+    const { model, tabA, browser } = setup()
+    const workspace = model.workspaces[WS]!
+    const groupId = workspace.groups[0]!.id
+    const base = { tabId: browser, targetGroupId: groupId }
+    expect(move(model, { ...base, kind: 'move-to-group' })).toEqual({
+      ok: true,
+      commands: [
+        {
+          type: 'moveTab',
+          workspace: WS,
+          toGroupId: groupId,
+          tabId: browser,
+          index: 3,
+          afterTabId: workspace.groups[0]!.tabOrder[2]
+        }
+      ]
+    })
+    expect(move(model, { ...base, kind: 'move-to-group', index: 1 })).toEqual({
+      ok: true,
+      commands: [
+        {
+          type: 'moveTab',
+          workspace: WS,
+          toGroupId: groupId,
+          tabId: browser,
+          index: 1,
+          afterTabId: workspace.groups[0]!.tabOrder[0]
+        }
+      ]
+    })
+    expect(move(model, { ...base, tabId: tabA, kind: 'split', splitDirection: 'down' })).toEqual({
+      ok: true,
+      commands: [
+        {
+          type: 'splitGroup',
+          workspace: WS,
+          tabId: tabA,
+          besideGroupId: groupId,
+          direction: 'down'
+        }
+      ]
+    })
   })
 })

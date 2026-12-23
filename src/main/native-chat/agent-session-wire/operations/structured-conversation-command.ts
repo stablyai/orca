@@ -2,7 +2,7 @@ import { neverThrowingStructuredAgentSessionLogger } from '../host/structured-ag
 import type {
   AgentSessionConversationCommand,
   AgentSessionConversationCommandResult
-} from '../../../../shared/agent-session/agent-session-conversation-command'
+} from '../../../../shared/agent-session/conversation-context/agent-session-conversation-command'
 import type {
   AgentSessionMutationEnvelope,
   AgentSessionMutationResult
@@ -14,6 +14,7 @@ import { runAfterRewindStart } from './structured-agent-session-ready-operation'
 
 import type { ReadyOperationSelection } from './structured-agent-session-operation-child'
 import type { StructuredAgentSessionCaller } from '../host/structured-agent-session-host-types'
+import { readHostStructuredAgentSessionWork } from '../observations/structured-agent-session-read-work'
 import { hostStructuredAgentSessionCurrentWork } from '../observations/structured-agent-session-host-current-work'
 import { conversationCommandBlocked } from './structured-conversation-command-admission'
 import type { AgentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
@@ -22,6 +23,7 @@ import {
   type AgentSessionFailureWordsContext
 } from '../../../../shared/agent-session/failures/agent-session-failure-words'
 import {
+  contextIdForClear,
   providerContextBoundaryForClear,
   type AgentSessionConversationClear
 } from '../../../runtime/agent-session/records/agent-session-conversation-command-record'
@@ -45,6 +47,8 @@ export type ConversationCommandParams = {
   /** Only /compact queues: the drain delivers provider messages; /clear needs host-side execution. */
   delivery?: 'queue-if-active'
   userSend?: true
+  /** /compact only: Orca compacts an idle chat on its own. */
+  idle?: true
 }
 export function runStructuredConversationCommand(
   context: StructuredAgentSessionMutationContext,
@@ -88,6 +92,12 @@ async function clearUnderSerialize(
     journal: () => context.sessions.get(sessionId)?.journal,
     currentWork: () =>
       hostStructuredAgentSessionCurrentWork({ store, sessions: context.sessions }, sessionId),
+    readWork: (operation) =>
+      readHostStructuredAgentSessionWork(
+        { store, sessions: context.sessions },
+        sessionId,
+        operation
+      ),
     publish: (journal) => context.publish(sessionId, journal),
     now: context.now,
     plan: {
@@ -118,7 +128,7 @@ async function clearUnderSerialize(
       rerunWhenReplayMissing: () => true,
       run: async (ctx) => {
         const record = store.requireWritableRecord(sessionId)
-        const blocked = conversationCommandBlocked(
+        const blocked = await conversationCommandBlocked(
           ctx,
           record,
           { views: context.readChildWork(sessionId), open: context.childWorkOpen(sessionId) },
@@ -130,7 +140,7 @@ async function clearUnderSerialize(
         await context.stopAgent(sessionId, { cause: 'context-clear' })
         const stopped = store.requireWritableRecord(sessionId)
         const fence = stopped.lease.runtimeFence
-        const rechecked = conversationCommandBlocked(
+        const rechecked = await conversationCommandBlocked(
           { ...ctx, fence },
           stopped,
           { views: context.readChildWork(sessionId), open: context.childWorkOpen(sessionId) },
@@ -151,15 +161,16 @@ async function clearUnderSerialize(
         if (!ctx.operationReceipt) {
           throw new Error('agent_session_clear_receipt_missing')
         }
-        await ctx.journal.context.clear(
-          providerContextBoundaryForClear(clear),
-          ctx.operationReceipt
+        await ctx.journal.write(
+          { kind: 'context-clear', boundary: providerContextBoundaryForClear(clear) },
+          () => ({ receipt: ctx.operationReceipt })
         )
         return { ok: true, value: completed }
       }
     }
   })
   if (result.ok && command === 'clear') {
+    context.clearPromptSuggestion?.(sessionId)
     try {
       context.publishConversationName?.(sessionId)
     } catch (error) {
@@ -168,10 +179,33 @@ async function clearUnderSerialize(
         { scope: 'conversation-name', sessionId, error }
       )
     }
+    reportContextCleared(context, sessionId, contextIdForClear(caller.callerKey, clientOperationId))
   }
   return result.ok &&
     'runtimeFence' in result.value &&
     typeof result.value.runtimeFence === 'number'
     ? { ...result, fence: result.value.runtimeFence }
     : result
+}
+
+/** Reads the time the clear committed, so a replay repairs a report the first run lost to a quit. */
+function reportContextCleared(
+  { deps }: StructuredAgentSessionMutationContext,
+  sessionId: string,
+  contextId: string
+): void {
+  const record = deps.store.getRecord(sessionId)
+  const boundary = record?.providerContextBoundary
+  // A later clear or agent switch owns the boundary now.
+  if (!record || boundary?.operationId !== contextId) {
+    return
+  }
+  void deps
+    .onContextCleared?.(record, boundary.clearedAt)
+    .catch((error: unknown) =>
+      neverThrowingStructuredAgentSessionLogger(deps.logger).warn(
+        'Reporting a cleared chat failed',
+        { scope: 'context-cleared', sessionId, error }
+      )
+    )
 }

@@ -158,7 +158,10 @@ export function HostAgentLaunchSettings({
   }
   if (read.kind !== 'ready') {
     return (
-      <div className="space-y-2 text-sm text-muted-foreground">
+      <div
+        data-agent-settings-state={read.kind}
+        className="space-y-2 text-sm text-muted-foreground"
+      >
         <p>
           {read.kind === 'unsupported'
             ? t(
@@ -180,7 +183,7 @@ export function HostAgentLaunchSettings({
   }
   return (
     <div className="space-y-3">
-      <fieldset className="min-w-0 space-y-8">
+      <fieldset className="min-w-0 space-y-10">
         <AgentLaunchSettingsCatalog
           settings={read.settings}
           mutate={mutate}

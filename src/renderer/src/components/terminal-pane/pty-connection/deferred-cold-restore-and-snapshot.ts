@@ -1,4 +1,3 @@
-import { paneResumeRecord } from './startup/pane-resume-record'
 import { useAppStore } from '@/store/index'
 import type { PtyReplayDataMeta } from '../pty-transport/pty-transport-types'
 import { INITIAL_MODE_2031_REPLY_SCAN_STATE } from '../../../../../shared/terminal/protocol/queries/terminal-color-scheme-protocol'
@@ -6,8 +5,7 @@ import { waitForTerminalOutputParsed } from '@/lib/pane-manager/terminal-output/
 import { executeTerminalStartupCommandPaste } from '../input/paste/terminal-startup-command-paste'
 import { resolveTerminalPasteRuntime } from '../input/paste/terminal-paste-runtime'
 import { CLIENT_PLATFORM } from '@/lib/workspace/creation/new-workspace'
-import { recordPaneWakeThroughLayoutOwner } from '@/store/terminals/terminal-sleep-layout-owner'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/layout-owner-switch'
+import { recordPaneWakeThroughLayoutOwner } from '@/store/terminals/sleep/terminal-sleep-layout-owner'
 
 import { shouldKeepHiddenStartupRendererQueriesLive } from './output/hidden-startup-renderer-query'
 import { createForegroundImmediateBudget } from './output/foreground-output-budgets'
@@ -23,7 +21,6 @@ import { bindStartFreshSpawn } from './spawn/fresh-spawn-start'
 import { bindFreshSpawnFollowReset } from './output/fresh-spawn-follow-reset'
 import { bindReplacedProcessInputModes } from './output/replaced-process-input-modes'
 import { deferHiddenAgentResume } from './spawn/hidden-agent-resume-deferral'
-import { holdInPlaceResumeUntilSettled } from './startup/in-place-resume-hold'
 import { attachToMainResumedSleepPane, mainResumedSleepPane } from './spawn/main-resumed-sleep-pane'
 import { startPaneThroughMainThenAttach } from './spawn/main-pane-start-request'
 
@@ -62,42 +59,10 @@ export function bindDeferredColdRestoreAndSnapshot(session: ConnectPanePtySessio
       return
     }
     const state = useAppStore.getState()
-    if (ORCA_LAYOUT_OWNER_IS_MAIN) {
-      if (!startup.useLiveEntry && startup.sleepingRecordEntry) {
-        recordPaneWakeThroughLayoutOwner(state, session.deps.worktreeId, session.cacheKey)
-        session.clearSleepingRecordProviderDuplicates(state, startup.sleepingRecordEntry)
-      }
-      return
-    }
-    const captured = startup.sleepingRecordEntry
-    if (captured && state.sleepingAgentSessionsByPaneKey[captured.paneKey] !== captured.record) {
-      return
-    }
-    if (!captured && startup.useLiveEntry) {
-      const expected = startup.resumeSource?.expectedStatus
-      const current = state.agentStatusByPaneKey[session.cacheKey]
-      if (
-        !expected ||
-        current?.updatedAt !== expected.receivedAt ||
-        current.stateStartedAt !== expected.stateStartedAt
-      ) {
-        return
-      }
-    }
-    // Spawn proves a PTY exists, not that the agent has replaced its resume identity.
-    const record = paneResumeRecord(session, startup)
-    if (record) {
-      state.rememberSleepingAgentSession(
-        record,
-        captured && captured.paneKey === session.cacheKey ? captured.record : undefined
-      )
-    }
+
     if (!startup.useLiveEntry && startup.sleepingRecordEntry) {
-      session.clearSleepingRecordProviderDuplicates(
-        useAppStore.getState(),
-        startup.sleepingRecordEntry,
-        session.cacheKey
-      )
+      recordPaneWakeThroughLayoutOwner(state, session.deps.worktreeId, session.cacheKey)
+      session.clearSleepingRecordProviderDuplicates(state, startup.sleepingRecordEntry)
     }
   }
   session.mergeStartupEnvWithPaneIdentity = (
@@ -127,12 +92,7 @@ export function bindDeferredColdRestoreAndSnapshot(session: ConnectPanePtySessio
     }
     return startPaneThroughMainThenAttach(session, () => {
       session.applyColdRestoreAgentResumeStartup(startup)
-      const spawned = session.startFreshSpawn(startup, options)
-      // Switch point: main's layout shows this pane unbound while the start runs.
-      if (ORCA_LAYOUT_OWNER_IS_MAIN) {
-        holdInPlaceResumeUntilSettled(() => !session.disposed, startup, spawned)
-      }
-      return spawned
+      return session.startFreshSpawn(startup, options)
     })
   }
   session.startFreshColdRestoreAgentResume = (

@@ -1,32 +1,48 @@
 import { describe, expect, it } from 'vitest'
-import { joinAbsolutePath } from './file-link-path-normalization'
+import {
+  joinAbsolutePath,
+  normalizeAbsolutePath,
+  resolveTildePath
+} from './file-link-path-normalization'
 
-describe('joinAbsolutePath', () => {
-  it.each([
-    ['/repo', '../sibling/readme.md', '/sibling/readme.md'],
-    ['/repo/worktree', '../../sibling/readme.md', '/sibling/readme.md'],
-    ['/repo/worktree', 'src/../../readme.md', '/repo/readme.md'],
-    ['/repo/./worktree/..', '../sibling/readme.md', '/sibling/readme.md'],
-    ['/repo', '../../../readme.md', '/readme.md'],
-    ['/repo', '..', '/'],
-    ['/', '../../readme.md', '/readme.md'],
-    ['/', '', '/'],
-    ['/', '/readme.md', '/readme.md'],
-    [String.raw`c:\repo\worktree`, String.raw`..\sibling\readme.md`, 'C:/repo/sibling/readme.md'],
-    ['C:/repo/worktree', '../../../readme.md', 'C:/readme.md'],
-    ['C:/repo', '..', 'C:/'],
-    ['C:/', '../readme.md', 'C:/readme.md'],
-    ['C:/', '', 'C:/'],
-    [
-      String.raw`\\server\share\repo`,
-      String.raw`..\sibling\readme.md`,
-      '//server/share/sibling/readme.md'
-    ],
-    ['//server/share/repo', '../../../readme.md', '//server/share/readme.md'],
-    ['//server/share/repo', '..', '//server/share'],
-    ['//server/share', '../../readme.md', '//server/share/readme.md'],
-    ['//server/share', '', '//server/share']
-  ])('joins %j and %j without escaping its filesystem root', (base, relative, expected) => {
-    expect(joinAbsolutePath(base, relative)).toBe(expected)
+describe('backslashes in file link paths', () => {
+  it('keeps a POSIX backslash as a filename character', () => {
+    expect(normalizeAbsolutePath('/home/a/report\\draft.txt')).toEqual({
+      normalized: '/home/a/report\\draft.txt',
+      comparisonKey: '/home/a/report\\draft.txt',
+      rootKind: 'posix'
+    })
+    expect(normalizeAbsolutePath('/home/a/report\\..\\draft.txt')?.normalized).toBe(
+      '/home/a/report\\..\\draft.txt'
+    )
+    expect(joinAbsolutePath('/home/a', 'report\\draft.txt')).toBe('/home/a/report\\draft.txt')
+    expect(joinAbsolutePath('/home/a', '\\draft.txt')).toBe('/home/a/\\draft.txt')
+  })
+
+  it('infers a POSIX home whose user segment contains a backslash', () => {
+    expect(resolveTildePath('~/report\\draft.txt', '/home/a/project')).toBe(
+      '/home/a/report\\draft.txt'
+    )
+    expect(resolveTildePath('~/draft.txt', '/home/a\\b/project')).toBe('/home/a\\b/draft.txt')
+  })
+
+  it('still splits Windows drive paths on backslashes', () => {
+    expect(normalizeAbsolutePath('C:\\Users\\a\\report\\..\\draft.txt')?.normalized).toBe(
+      'C:/Users/a/draft.txt'
+    )
+    expect(joinAbsolutePath('C:\\Users\\a', 'report\\draft.txt')).toBe(
+      'C:/Users/a/report/draft.txt'
+    )
+    expect(joinAbsolutePath('C:\\Users\\a', '\\draft.txt')).toBe('C:/Users/a/draft.txt')
+    expect(resolveTildePath('~\\draft.txt', 'C:\\Users\\a\\project')).toBe('C:/Users/a/draft.txt')
+  })
+
+  it('still splits UNC paths on backslashes', () => {
+    expect(normalizeAbsolutePath('\\\\server\\share\\report\\draft.txt')?.normalized).toBe(
+      '//server/share/report/draft.txt'
+    )
+    expect(joinAbsolutePath('\\\\server\\share\\a', 'report\\..\\draft.txt')).toBe(
+      '//server/share/a/draft.txt'
+    )
   })
 })

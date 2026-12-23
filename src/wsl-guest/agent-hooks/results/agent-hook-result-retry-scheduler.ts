@@ -1,5 +1,9 @@
-import { ClaudeHelperKillPoller } from '../../../shared/agent-hook-listener/providers/claude-helper-kill-poller'
-import { pollCodexTranscriptStatus } from '../../../shared/agent-hook-listener/providers/codex-transcript-poll'
+import { ClaudeHelperKillPoller } from '../../../shared/agent-hook-listener/providers/claude/transcripts/claude-helper-kill-poller'
+import {
+  pollCodexTranscriptStatus,
+  readCodexTranscriptPoll,
+  type CodexTranscriptPollReads
+} from '../../../shared/agent-hook-listener/providers/codex/codex-transcript-poll'
 // Retry late transcript results against the same cached event; one owner cancels both timer families before cache teardown.
 import {
   hasPendingAgentResultText,
@@ -19,7 +23,8 @@ import {
   transcriptPollUpdate
 } from '../../../shared/agent-hook-listener/transcript-poll-policy'
 import { AgentTranscriptPollScheduler } from '../../../shared/agent-hook-listener/transcripts/agent-transcript-poll-scheduler'
-import { ClaudeOwedNotificationExpiryTimers } from '../../../shared/agent-hook-listener/providers/claude-owed-notification-expiry-timers'
+import { RelayStatusExpiryTimers } from './agent-hook-expiry-timers'
+import { AgentHookStopTranscriptReads } from './agent-hook-stop-transcript-reads'
 
 const ASSISTANT_MESSAGE_RETRY_ATTEMPTS = 5
 const ASSISTANT_MESSAGE_RETRY_MS = 50
@@ -52,10 +57,15 @@ export class AgentHookResultRetryScheduler {
   private transcriptPollScheduler: AgentTranscriptPollScheduler<TranscriptPoll>
   private host: AgentHookResultRetryHost
   private readonly claudeHelperKills: ClaudeHelperKillPoller
-  private claudeOwedNotificationExpiry: ClaudeOwedNotificationExpiryTimers
+  readonly expiryTimers: RelayStatusExpiryTimers
+  readonly stopTranscriptReads: AgentHookStopTranscriptReads
 
   constructor(host: AgentHookResultRetryHost) {
     this.host = host
+    this.stopTranscriptReads = new AgentHookStopTranscriptReads(
+      host,
+      this.assistantMessageRetryTimers
+    )
     this.claudeHelperKills = new ClaudeHelperKillPoller(host.state, {
       current: (paneKey) => host.state.lastStatusByPaneKey.get(paneKey),
       publish: (event) => {
@@ -63,7 +73,7 @@ export class AgentHookResultRetryScheduler {
       },
       listening: host.isListening
     })
-    this.claudeOwedNotificationExpiry = new ClaudeOwedNotificationExpiryTimers(host.state)
+    this.expiryTimers = new RelayStatusExpiryTimers(host)
     this.transcriptPollScheduler = new AgentTranscriptPollScheduler(
       CODEX_SUBAGENT_POLL_MS,
       (paneKey, poll) => this.runTranscriptPoll(paneKey, poll)
@@ -75,31 +85,20 @@ export class AgentHookResultRetryScheduler {
       clearTimeout(timer)
     }
     this.assistantMessageRetryTimers.clear()
+    this.stopTranscriptReads.clearAll()
     this.transcriptPollScheduler.clearAll()
     this.claudeHelperKills.clearAll()
-    this.claudeOwedNotificationExpiry.clearAll()
+    this.expiryTimers.clearAll()
   }
 
-  /** No hook fires when Claude never sends an owed task notification; restate the row ourselves. */
-  armClaudeOwedNotificationExpiry(
-    source: AgentHookSource,
-    paneKey: string,
-    env?: string,
-    version?: string
-  ): void {
-    this.claudeOwedNotificationExpiry.arm(paneKey, (row) => {
-      if (this.host.isListening()) {
-        this.host.applyEvent(row, source, env, version)
-      }
-    })
+  clearPane(paneKey: string): void {
+    this.clearAssistantMessageRetry(paneKey)
+    this.clearTranscriptPoll(paneKey)
+    this.expiryTimers.clear(paneKey)
   }
 
   clearAssistantMessageRetry(paneKey: string): void {
-    const timer = this.assistantMessageRetryTimers.get(paneKey)
-    if (!timer) {
-      return
-    }
-    clearTimeout(timer)
+    clearTimeout(this.assistantMessageRetryTimers.get(paneKey))
     this.assistantMessageRetryTimers.delete(paneKey)
   }
 
@@ -166,22 +165,53 @@ export class AgentHookResultRetryScheduler {
     }
   }
 
-  private runTranscriptPoll(paneKey: string, poll: TranscriptPoll): void {
-    const { source, body, original, env, version } = poll
-    // Keep the identity check at callback time: a newer event supersedes this
-    // payload even when its pane still has transcript children.
-    if (
-      paneKey !== original.paneKey ||
-      !this.host.isListening() ||
-      this.host.state.lastStatusByPaneKey.get(original.paneKey) !== original
-    ) {
+  private runTranscriptPoll(paneKey: string, poll: TranscriptPoll): void | Promise<void> {
+    if (!this.ownsTranscriptPoll(paneKey, poll)) {
       return
     }
+    if (poll.source !== 'codex') {
+      this.applyTranscriptPoll(paneKey, poll, undefined)
+      return
+    }
+    // Why: rollout reads stay off the event loop; the next tick waits for this one.
+    return readCodexTranscriptPoll(this.host.state, paneKey).then((reads) => {
+      // A hook that replaced the row mid-read owns the pane's poll now; its reads still apply.
+      const current = this.transcriptPollScheduler.peek(paneKey)
+      const owner = this.ownsTranscriptPoll(paneKey, poll)
+        ? poll
+        : current?.source === 'codex' && this.ownsTranscriptPoll(paneKey, current)
+          ? current
+          : undefined
+      try {
+        if (owner) {
+          this.applyTranscriptPoll(paneKey, owner, reads)
+        }
+      } finally {
+        reads.batch.release()
+      }
+    })
+  }
+
+  // Keep the identity check at callback time: a newer event supersedes this
+  // payload even when its pane still has transcript children.
+  private ownsTranscriptPoll(paneKey: string, { original }: TranscriptPoll): boolean {
+    return (
+      paneKey === original.paneKey &&
+      this.host.isListening() &&
+      this.host.state.lastStatusByPaneKey.get(original.paneKey) === original
+    )
+  }
+
+  private applyTranscriptPoll(
+    paneKey: string,
+    poll: TranscriptPoll,
+    codexReads: CodexTranscriptPollReads | undefined
+  ): void {
+    const { source, body, original, env, version } = poll
     const logOffset = source === 'muse' ? museLogOffset(this.host.state, paneKey) : undefined
-    const event =
-      source === 'codex'
-        ? pollCodexTranscriptStatus(this.host.state, original, body, this.host.env)
-        : normalizeHookPayload(this.host.state, source, body, this.host.env)
+    const event = codexReads
+      ? pollCodexTranscriptStatus(this.host.state, original, body, this.host.env, codexReads)
+      : normalizeHookPayload(this.host.state, source, body, this.host.env)
     if (!event) {
       return
     }
@@ -206,7 +236,7 @@ export class AgentHookResultRetryScheduler {
   ): void {
     if (
       original.payload.lastAssistantMessage ||
-      !hasPendingAgentResultText(source, body) ||
+      !hasPendingAgentResultText(source, body, original.payload.state) ||
       attempt > ASSISTANT_MESSAGE_RETRY_ATTEMPTS
     ) {
       return

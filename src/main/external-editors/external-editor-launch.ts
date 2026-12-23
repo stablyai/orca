@@ -1,11 +1,18 @@
 import { quotePosixShellUnlessPlain } from '../../shared/shell/launch/shell-argument-quoting'
 import { spawn, type ChildProcess } from 'node:child_process'
 import { spawnProcess } from '@orca/process-host'
+import { quoteWindowsCmdArgument } from '@orca/process-host/windows-command-line'
 import { existsSync } from 'node:fs'
 import { posix, win32 } from 'node:path'
-import { parseWslUncPath } from '../../shared/wsl-paths'
-import { isVsCodeLauncherExecutable } from '../../shared/remote-ssh-editor-launcher'
-import { resolveCliCommand } from '../../shared/node-cli-command-resolution'
+import { parseWslUncPath } from '../../shared/file-access/wsl-paths'
+import {
+  isCursorLauncherExecutable,
+  isVsCodeLauncherExecutable
+} from '../../shared/editor/launch/remote-ssh-editor-launcher'
+import {
+  expandLeadingHome,
+  resolveCliCommand
+} from '../../shared/shell/command-resolution/node-cli-command-resolution'
 import { envWithoutAppImageRuntime } from '../pty/shell-startup/appimage-terminal-env'
 import {
   getLauncherBaseName,
@@ -16,8 +23,12 @@ import {
   isJetBrainsConsoleShim,
   resolveColocatedJetBrainsGuiExecutable
 } from './jetbrains-windows-gui-launchers'
-import { findInstalledVsCodeCli } from './vscode-cli-install-paths'
-import { getCmdExePath, getSpawnArgsForWindows } from '../../shared/windows-batch-spawn'
+import { findBundledEditorCli } from './editor-bundled-cli-paths'
+import { waitForEditorStart } from './external-editor-start'
+import {
+  getCmdExePath,
+  getSpawnArgsForWindows
+} from '../../shared/shell/launch/windows-batch-spawn'
 
 export const EXTERNAL_EDITOR_CLI_COMMAND = 'code'
 const WINDOWS_CONSOLE_EDITORS = new Set(['nvim', 'vim'])
@@ -36,6 +47,7 @@ export type ExternalEditorShellLaunchSpec = {
   hideWindowsConsole: boolean
   spawnCmd: string
   spawnArgs: string[]
+  windowsVerbatimArguments?: boolean
 }
 
 export type ExternalEditorLaunchSpec =
@@ -43,7 +55,7 @@ export type ExternalEditorLaunchSpec =
   | ExternalEditorShellLaunchSpec
 
 function escapeWindowsPathForShell(pathValue: string): string {
-  return /^[a-zA-Z0-9_./@:\\-]+$/.test(pathValue) ? pathValue : `"${pathValue}"`
+  return /^[a-zA-Z0-9_./@:\\-]+$/.test(pathValue) ? pathValue : quoteWindowsCmdArgument(pathValue)
 }
 
 function escapePathForShell(pathValue: string, platform: NodeJS.Platform): string {
@@ -90,7 +102,7 @@ function buildExecutableArgs(
   pathValue: string,
   platform: NodeJS.Platform
 ): string[] {
-  const isCursor = getLauncherBaseName(editorCommand) === 'cursor'
+  const isCursor = isCursorLauncherExecutable(editorCommand)
   const targetArgs = buildWslRemoteTargetArgs(editorCommand, pathValue, platform, isCursor)
   // Cursor may reuse the last workbench; a new window preserves this workspace target.
   return isCursor ? ['--new-window', ...targetArgs] : targetArgs
@@ -130,9 +142,13 @@ function resolveEditorCliCommand(
   platform: NodeJS.Platform,
   fileExists: (path: string) => boolean
 ): string {
+  const expanded = expandLeadingHome(command, platform)
+  if (expanded !== command) {
+    return expanded
+  }
   const resolved = resolveCliCommand(command, { platform })
   return resolved === command
-    ? (findInstalledVsCodeCli(command, platform, fileExists) ?? command)
+    ? (findBundledEditorCli(command, platform, fileExists) ?? command)
     : resolved
 }
 
@@ -177,7 +193,9 @@ function buildShellLaunchSpec(
       kind: 'shell',
       hideWindowsConsole: !shouldShowWindowsConsole(command, platform, { shellCommand: true }),
       spawnCmd: getCmdExePath(),
-      spawnArgs: ['/d', '/s', '/c', shellCommand]
+      // cmd does not understand Node's backslash quote escaping; /v:off disables delayed !VAR! expansion and /s strips only these outer quotes.
+      spawnArgs: ['/d', '/v:off', '/s', '/c', `"${shellCommand}"`],
+      windowsVerbatimArguments: true
     }
   }
   return {
@@ -241,10 +259,19 @@ function startExternalEditorProcess(launchSpec: ExternalEditorLaunchSpec): Child
     env: process.platform === 'linux' ? envWithoutAppImageRuntime(process.env) : undefined
   } as const
   if (launchSpec.kind === 'shell') {
-    const { spawnCmd, spawnArgs, hideWindowsConsole } = launchSpec
+    const { spawnCmd, spawnArgs, hideWindowsConsole, windowsVerbatimArguments } = launchSpec
     return hideWindowsConsole
-      ? spawnProcess({ program: spawnCmd, args: spawnArgs, ...detachedOptions })
-      : spawn(spawnCmd, spawnArgs, { ...detachedOptions, windowsHide: false })
+      ? spawnProcess({
+          program: spawnCmd,
+          args: spawnArgs,
+          windowsVerbatimArguments,
+          ...detachedOptions
+        })
+      : spawn(spawnCmd, spawnArgs, {
+          ...detachedOptions,
+          windowsHide: false,
+          windowsVerbatimArguments
+        })
   }
   if (launchSpec.hideWindowsConsole && !launchSpec.detachedGui) {
     // process-host preserves quoting for batch launchers and arguments containing spaces.
@@ -269,29 +296,6 @@ function startExternalEditorProcess(launchSpec: ExternalEditorLaunchSpec): Child
 }
 
 export async function launchExternalEditor(launchSpec: ExternalEditorLaunchSpec): Promise<void> {
-  await new Promise<void>((resolvePromise, rejectPromise) => {
-    const child = startExternalEditorProcess(launchSpec)
-    let settled = false
-    function cleanup(): void {
-      child.off('error', onError)
-      child.off('spawn', onSpawn)
-    }
-    function settle(callback: () => void): void {
-      if (settled) {
-        return
-      }
-      settled = true
-      cleanup()
-      callback()
-    }
-    function onError(error: Error): void {
-      settle(() => rejectPromise(error))
-    }
-    function onSpawn(): void {
-      child.unref()
-      settle(resolvePromise)
-    }
-    child.once('error', onError)
-    child.once('spawn', onSpawn)
-  })
+  const child = startExternalEditorProcess(launchSpec)
+  await waitForEditorStart(child, launchSpec.kind === 'shell' && process.platform !== 'win32')
 }

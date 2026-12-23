@@ -1,6 +1,4 @@
-import { z } from 'zod'
-import { mapWithConcurrency } from '../../../../../shared/map-with-concurrency'
-import { HelperStopOutcome } from '../../../../../shared/orchestration/workers/orchestration-worker-stop-receipt'
+import { mapWithConcurrency } from '../../../../../shared/concurrency/map-with-concurrency'
 import { PeerRunCancelResult } from '../../../../../shared/orchestration/remote-owned-wire'
 import { OrchestrationError } from '../../orchestration-error'
 import type { OrchestrationDb } from '../../db/orchestration-db'
@@ -9,7 +7,6 @@ import {
   listOwedRemoteStops,
   remoteResendRetryAt,
   remoteStopKey,
-  settleRemoteDispatchStop,
   type RemoteDispatchRow
 } from '../../db/remote-owned/remote-dispatch-records'
 import {
@@ -22,6 +19,9 @@ import {
 } from '../../db/remote-owned/remote-run-links'
 import { callRemoteOwnedServer, type RemoteOwnedRuntime } from './remote-owned-calls'
 import { REMOTE_SERVER_UNREACHABLE_CODES } from './remote-server-unreachable'
+import { isRemoteStopProof, recordStopProofSettlement } from './remote-stop-proof-settlement'
+
+export { isRemoteStopProof }
 
 const STOP_TIMEOUT_MS = 60_000
 const CANCEL_TIMEOUT_MS = 120_000
@@ -45,16 +45,16 @@ export function serverAnswered(error: unknown): boolean {
 }
 
 /** The server answers for that link's work only under the pairing it was made with; a re-pair ends it. */
-function closeOnPairingChange(
+async function closeOnPairingChange(
   runtime: RemoteOwnedRuntime,
   link: RemoteRunLinkRow,
   error: unknown
-): boolean {
+): Promise<boolean> {
   if (
     error instanceof OrchestrationError &&
     (error.code === 'server_pairing_changed' || error.code === 'runtime_environment_changed')
   ) {
-    const now = runtime.resolveOrchestrationWorkerServer(link.environment_id)
+    const now = await runtime.resolveOrchestrationWorkerServer(link.environment_id)
     if (!remoteRunLinkPinMatches(link, remoteServerPin(now))) {
       closeRemoteRunLink(
         runtime.getOrchestrationDb(),
@@ -66,26 +66,6 @@ function closeOnPairingChange(
     }
   }
   return false
-}
-
-const StopReceipt = z.object({
-  state: z.string(),
-  alreadySettled: z.boolean(),
-  helperStopError: z.string().optional(),
-  helpers: z.array(HelperStopOutcome).optional()
-})
-
-/** Proof a stop is done: the worker stopped or had already settled, and so did every helper, unless the user kept it open. */
-export function isRemoteStopProof(receipt: unknown): boolean {
-  const parsed = StopReceipt.safeParse(receipt)
-  return (
-    parsed.success &&
-    (parsed.data.state === 'stopped' || parsed.data.alreadySettled) &&
-    parsed.data.helperStopError === undefined &&
-    (parsed.data.helpers ?? []).every((helper) =>
-      ['stopped', 'already_finished', 'kept_open'].includes(helper.outcome)
-    )
-  )
 }
 
 /**
@@ -110,18 +90,13 @@ export async function sendOwedRemoteStop(
       requestId: remoteStopKey(record),
       whileLink: ['open']
     })
-    if (isRemoteStopProof(receipt)) {
-      settleRemoteDispatchStop(runtime.getOrchestrationDb(), record.dispatch_id, record.stop_count)
-    } else {
-      deferRemoteDispatchStop(runtime.getOrchestrationDb(), record, {
-        answered: true,
-        error: 'The server has not proven the stop yet.',
-        retryAt: remoteResendRetryAt(record.stop_retries, now())
-      })
+    const latestDb = runtime.getOrchestrationDb()
+    if (recordStopProofSettlement(latestDb, record, receipt, now())) {
+      latestDb.crewChanges.notify()
     }
     return receipt
   } catch (error) {
-    if (!closeOnPairingChange(runtime, link, error)) {
+    if (!(await closeOnPairingChange(runtime, link, error))) {
       deferRemoteDispatchStop(runtime.getOrchestrationDb(), record, {
         answered: serverAnswered(error),
         error: error instanceof Error ? error.message : String(error),
@@ -184,7 +159,7 @@ export async function sendOwedRemoteRunCancel(
         answer.remaining === 0 ? null : `${answer.remaining} workers there are not proven stopped.`
     })
   } catch (error) {
-    if (closeOnPairingChange(runtime, link, error)) {
+    if (await closeOnPairingChange(runtime, link, error)) {
       return
     }
     settle({
