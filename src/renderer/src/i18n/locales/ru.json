@@ -406,10 +406,11 @@
       "moveToWindow": "Переместить в окно",
       "showWindow": "Показать окно",
       "mainWindow": "Главное окно",
-      "moveBackToMainWindow": "Вернуть в главное окно",
-      "moveCountBackToMainWindow": "Вернуть {{count}} в главное окно",
+      "moveBackToMainWindow": "Переместить в главное окно",
+      "moveAllBackToMainWindow": "Переместить все {{count}} в главное окно",
+      "moveCountBackToMainWindow": "Переместить {{count}} в главное окно",
       "showHostWindow": "{{host}} (показать окно)",
-      "moveHostBackToMain": "{{host}} (вернуть в главное)",
+      "moveHostBackToMain": "{{host}} (в главное окно)",
       "floatingTerminal": "Плавающий терминал",
       "busy": "Рабочее пространство уже перемещается между окнами.",
       "archived": "Архивные рабочие пространства нельзя открыть в новом окне.",
@@ -3722,7 +3723,7 @@
     "mainWindow": "Главное окно",
     "moveWorkspaceToNewWindow": "Переместить рабочее пространство в новое окно",
     "moveTabToNewWindow": "Переместить вкладку в новое окно",
-    "moveBackToMainWindow": "Вернуть в главное окно",
+    "moveBackToMainWindow": "Переместить в главное окно",
     "windowTitleFormat": "{{title}} — Orca"
   },
   "tray": {
@@ -35681,7 +35682,6 @@
       "notFound": "Бот больше недоступен.",
       "failed": "Не удалось открыть бота в новом окне.",
       "moveBackFailed": "Не удалось вернуть бота в главное окно.",
-      "moveBackToMainWindow": "Вернуть в главное окно",
       "openCountInNewWindow_one": "Открыть {{count}} бота в новом окне",
       "openCountInNewWindow_few": "Открыть {{count}} бота в новом окне",
       "openCountInNewWindow_many": "Открыть {{count}} ботов в новом окне",
@@ -37096,7 +37096,6 @@
   "window": {
     "workspaceHeader": {
       "moveBack": "Вернуть",
-      "moveBackToMain": "Вернуть в главное окно",
       "moveBackToProject": "Вернуть в окно проекта",
       "moveBackToBot": "Вернуть в окно бота"
     },
@@ -37113,6 +37112,14 @@
       "reparentedTitle": "{{name}} перемещено в {{window}} вместе с родителем",
       "moveFailedNoActiveWorkspace": "Выберите рабочее пространство перед перемещением в новое окно",
       "moveFailedArchived": "Архивные рабочие пространства нельзя открыть в новом окне"
+    },
+    "dropHighlight": {
+      "dropHere": "Перетащите сюда",
+      "dropNamed": "Перетащите {{name}} сюда",
+      "dropBots": "Перетащите сюда ботов: {{count}}",
+      "dropWorkspaces": "Перетащите сюда рабочие пространства: {{count}}",
+      "dropItems": "Перетащите сюда элементы: {{count}}",
+      "cannotDropHere": "Нельзя перетащить сюда"
     }
   },
   "ownership": {
