@@ -57,8 +57,8 @@ export function isRecord(value: unknown): value is Record<string, unknown> {
 
 /** Applies terminal-style `\r` rewrites (progress bars), keeping a trailing `\r` for the next chunk. */
 export function collapseCarriageReturns(text: string): string {
-  // Why: the lookbehind starts matches only at a run's first \r, so long \r runs stay linear.
-  return text.replace(/(?<!\r)\r+\n/g, '\n').replace(/^[^\n]*\r(?=[^\n])/gm, '')
+  // Why: the lookbehinds keep both passes linear; `^` with `m` would also restart after every U+2028/U+2029.
+  return text.replace(/(?<!\r)\r+\n/g, '\n').replace(/(?<![^\n])[^\n]*\r(?=[^\r\n])/g, '')
 }
 
 export function isVisibleIpynbCell(

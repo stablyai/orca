@@ -16,7 +16,8 @@ describe('parseIpynb saved stream output', () => {
             source: '',
             outputs: [
               progress(' 10%\r 50%\r100%\ndone\n'),
-              progress([' 10%\r', ' 50%\r', '100%\n', 'done\n'])
+              progress([' 10%\r', ' 50%\r', '100%\n', 'done\n']),
+              progress(' 50%\r100%\r\r')
             ]
           }
         ]
@@ -24,7 +25,8 @@ describe('parseIpynb saved stream output', () => {
     )
     expect(notebook.cells[0].outputs).toEqual([
       { kind: 'stream', name: 'stdout', text: '100%\ndone\n' },
-      { kind: 'stream', name: 'stdout', text: '100%\ndone\n' }
+      { kind: 'stream', name: 'stdout', text: '100%\ndone\n' },
+      { kind: 'stream', name: 'stdout', text: '100%\r\r' }
     ])
   })
 })
