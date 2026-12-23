@@ -53,6 +53,8 @@ export type Stage2Harness = {
   /** Distros the running-distro read confirms; empty means every distro is stopped. */
   running: string[]
   hostReady: boolean
+  /** The user disconnected the host themselves. */
+  keptDisconnected: boolean
   /** Launch with this policy cached (null: none), as the startup gate reads it. */
   launch: (fields: PolicyFields | null, revision?: number) => Promise<void>
   /** One run of the real policy downloader. */
@@ -104,6 +106,7 @@ export function stage2Harness(): Stage2Harness {
           isHostReady: () => harness.hostReady,
           removalPending: () => false,
           hasHost: () => true,
+          keptDisconnected: () => harness.keptDisconnected,
           connect: harness.connect,
           add: harness.add
         },
@@ -125,6 +128,7 @@ export function stage2Harness(): Stage2Harness {
     })),
     running: ['Ubuntu'],
     hostReady: false,
+    keptDisconnected: false,
     launch: async (fields, revision = 1) => {
       if (fields) {
         writeFileSync(

@@ -24,6 +24,7 @@ import {
   wslMoveStepRecordChanged
 } from './orchestration/wsl-move-orchestrator-record-compare'
 import { turnOnDroppedWslMoveRetake } from './orchestration/wsl-move-orchestrator-retake'
+import { WslMoveOrchestratorQueuedWakes } from './orchestration/wsl-move-orchestrator-queued-wakes'
 import { WslMoveOrchestratorTimers } from './orchestration/wsl-move-orchestrator-timers'
 import { trackWslMoveCommit, trackWslMoveSeen } from './orchestration/wsl-move-orchestrator-notice'
 import {
@@ -49,10 +50,7 @@ export class WslMoveOrchestrator {
   private readonly timers: WslMoveOrchestratorTimers
   private readonly projectOpened = new WslMoveProjectOpenedThrottle()
   /** A wake that arrived while the distro was busy, run once the current step ends. */
-  private readonly queued = new Map<
-    string,
-    { distro: string; trigger: WslMoveOrchestratorTrigger }
-  >()
+  private readonly queued = new WslMoveOrchestratorQueuedWakes()
   private readonly inFlight = new Set<Promise<void>>()
   private disposed = false
 
@@ -117,9 +115,7 @@ export class WslMoveOrchestrator {
       return
     }
     if (this.busy.has(key)) {
-      if (trigger === 'project-opened' || trigger === 'connect') {
-        this.queued.set(key, { distro, trigger })
-      }
+      this.queued.add(key, distro, trigger)
       return
     }
     if (trigger === 'project-opened' && !this.projectOpened.take(key, this.ports.now())) {
@@ -172,9 +168,8 @@ export class WslMoveOrchestrator {
 
   /** Runs the wake that arrived while the distro was busy, once it no longer is. */
   private async replayQueued(key: string): Promise<void> {
-    const queued = this.queued.get(key)
-    if (queued && !this.disposed && !this.busy.has(key)) {
-      this.queued.delete(key)
+    const queued = this.disposed || this.busy.has(key) ? undefined : this.queued.take(key)
+    if (queued) {
       await this.run(key, queued.distro, queued.trigger)
     }
   }
@@ -287,6 +282,11 @@ export class WslMoveOrchestrator {
     })
   }
 
+  /** Automatic moves are on again: a wait whose timer ran out meanwhile gets a new one. */
+  resumeWaits(): void {
+    this.timers.resume(this.records, this.disposed)
+  }
+
   dispose(): void {
     this.disposed = true
     this.sidecar.cancelRetryNow()
@@ -312,7 +312,7 @@ export class WslMoveOrchestrator {
     // A step that waited for the user to step away checks again on its own timer (see away.ts).
     return runWslMoveOrchestratorStep(
       {
-        ports: this.ports,
+        ports: this.queued.withoutOwnConnects(this.ports),
         record: this.recordFor(key, distro),
         newHost: trigger === 'user' && this.newHostMoves.delete(key),
         awayRecheck: trigger === 'timer' && this.timers.takeAwayRecheck(key),

@@ -57,8 +57,11 @@ vi.mock('../../persistence/moving-wsl-projects/wsl-move-orchestrator', () => ({
 
 describe("the orchestrator's start port", () => {
   it('passes stillWanted to the driver as its check right before the pause', async () => {
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: construction reads only getSettings.
-    const store = { getSettings: () => ({ experimentalWslHosts: true }) } as never
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: construction reads only these two members.
+    const store = {
+      getSettings: () => ({ experimentalWslHosts: true }),
+      onSettingsChanged: () => () => {}
+    } as never
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the move reads only these before the mocked driver.
     const deps = {
       progress: () => {},
