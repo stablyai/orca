@@ -5,7 +5,7 @@
 | ID                  | State                              | What is left                                                                                             |
 | ------------------- | ---------------------------------- | -------------------------------------------------------------------------------------------------------- |
 | Q-400               | Done                               | Nothing                                                                                                  |
-| Q-401               | Open                               | Remove the unused app copy in `~/Applications`                                                           |
+| Q-401               | Done                               | Nothing                                                                                                  |
 | Q-402, Q-403, Q-404 | Done                               | Nothing                                                                                                  |
 | Q-405               | Done                               | Nothing                                                                                                  |
 | Q-406               | Code done, not used for agent runs | The adapter link is off unless `QUIBO_ORCAD_LINK_ENABLED=1`; the canary ticket has not been run          |

@@ -63,6 +63,13 @@ export const ticketCommands: Command[] = [
       const ticket = await findTicket(engine, ref)
       line(ticket)
       print('id', ticket.id)
+      if (ticket.workflowName) {
+        print('workflow', ticket.workflowName)
+      }
+      const step = ticket.place?.steps[ticket.place.index]
+      if (ticket.place && step) {
+        print('step', `${step.name} (${ticket.place.index + 1} of ${ticket.place.steps.length})`)
+      }
       if (ticket.reason) {
         print('reason', ticket.reason)
       }
