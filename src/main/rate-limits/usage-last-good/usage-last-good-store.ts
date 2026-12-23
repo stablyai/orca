@@ -3,7 +3,8 @@ import * as z from 'zod'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import { writePluginFileAtomically } from '../../plugins/installation/plugin-atomic-file-write'
 import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
-import { hasUsageWindows, withoutResetWindows } from '../service/service-result-policy'
+import { hasWindowsOrPrepaidBalance } from '../../../shared/agent-usage/display/usage-provider-windows'
+import { withoutResetWindows } from '../service/service-result-policy'
 import { LONG_STALE_THRESHOLD_MS, type InternalRateLimitState } from '../service/service-types'
 
 type ProviderKey = keyof InternalRateLimitState
@@ -76,7 +77,7 @@ export function restorableLastGood(
     return null
   }
   const current = withoutResetWindows(limits, now)
-  return hasUsageWindows(current) ? current : null
+  return hasWindowsOrPrepaidBalance(current) ? current : null
 }
 
 export function parseUsageLastGood(raw: unknown, now: number): UsageLastGoodSnapshot {
@@ -126,7 +127,9 @@ export class UsageLastGoodStore {
     for (const key of USAGE_PROVIDER_KEYS) {
       const limits = state[key]
       const keep =
-        limits && (limits.status === 'ok' || limits.status === 'error') && hasUsageWindows(limits)
+        limits &&
+        (limits.status === 'ok' || limits.status === 'error') &&
+        hasWindowsOrPrepaidBalance(limits)
           ? limits
           : undefined
       if (keep === this.snapshot[key]) {
