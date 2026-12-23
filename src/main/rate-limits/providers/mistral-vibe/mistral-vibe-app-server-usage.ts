@@ -1,10 +1,13 @@
 import { terminateCodexProbeChild } from '../../../codex-cli/codex-probe-termination'
+import { abortSignalWithTimeout } from '../../../lib/abort-signal-with-timeout'
 import { BACKGROUND_PROBE_NO_INSTALL_ENV } from '../../../lib/background-probe-no-install-env'
-import { resolveHiddenProbeCwd } from '../../../lib/hidden-probe-cwd'
+import { resolveHiddenProbeCwdAsync } from '../../../lib/hidden-probe-cwd'
 import { spawnProcessOnWorkerThread } from '../../../worker-thread-child-process/worker-thread-child-process'
-import { resolveCliCommandAsync } from '../../../../shared/shell/command-resolution/node-cli-command-async-resolution'
-import { withCliRuntimeOnPath } from '../../../../shared/shell/command-resolution/node-cli-command-resolution'
-import { isJsonRecord } from './mistral-vibe-credentials'
+import {
+  resolveCliCommandAsync,
+  withCliRuntimeOnPathAsync
+} from '../../../../shared/shell/command-resolution/node-cli-command-async-resolution'
+import { isPlainRecord } from '../../../../shared/validation/plain-record'
 
 // shortcut: Vibe's app-server protocol is versioned but undocumented for third parties; re-check on protocolVersion bumps.
 const PROTOCOL_VERSION = 1
@@ -30,20 +33,35 @@ export async function readMistralVibeAccountViaAppServer(options: {
   vibeHome: string
   signal?: AbortSignal
 }): Promise<MistralVibeAppServerRead> {
-  const command = await resolveCliCommandAsync('vibe-app-server')
-  if (options.signal?.aborted) {
+  // One deadline from discovery to the last reply, so a slow PATH lookup can't double the wait.
+  const startedAt = Date.now()
+  const deadline = abortSignalWithTimeout(options.signal, TIMEOUT_MS)
+  let child: ReturnType<typeof spawnProcessOnWorkerThread>
+  try {
+    const command = await resolveCliCommandAsync('vibe-app-server', { signal: deadline })
+    if (deadline.aborted) {
+      return { status: 'failed' }
+    }
+    const [cwd, runtimeEnv] = await Promise.all([
+      resolveHiddenProbeCwdAsync(),
+      withCliRuntimeOnPathAsync(command, process.env, { signal: deadline })
+    ])
+    if (deadline.aborted) {
+      return { status: 'failed' }
+    }
+    child = spawnProcessOnWorkerThread({
+      program: command,
+      args: ['--disable-external-monitoring'],
+      cwd,
+      env: {
+        ...runtimeEnv,
+        ...BACKGROUND_PROBE_NO_INSTALL_ENV,
+        VIBE_HOME: options.vibeHome
+      }
+    })
+  } catch {
     return { status: 'failed' }
   }
-  const child = spawnProcessOnWorkerThread({
-    program: command,
-    args: ['--disable-external-monitoring'],
-    cwd: resolveHiddenProbeCwd(),
-    env: {
-      ...withCliRuntimeOnPath(command, process.env),
-      ...BACKGROUND_PROBE_NO_INSTALL_ENV,
-      VIBE_HOME: options.vibeHome
-    }
-  })
   const pending = new Map<
     number,
     { resolve: (value: unknown) => void; reject: (e: Error) => void }
@@ -74,12 +92,12 @@ export async function readMistralVibeAccountViaAppServer(options: {
         continue
       }
       // Notifications and server-to-client requests carry no pending id; nothing here answers them.
-      if (!isJsonRecord(message) || typeof message.id !== 'number' || 'method' in message) {
+      if (!isPlainRecord(message) || typeof message.id !== 'number' || 'method' in message) {
         continue
       }
       const waiter = pending.get(message.id)
       pending.delete(message.id)
-      if (isJsonRecord(message.error)) {
+      if (isPlainRecord(message.error)) {
         const code = message.error.code
         waiter?.reject(
           new RpcError(typeof code === 'number' || typeof code === 'string' ? code : 'error')
@@ -99,32 +117,40 @@ export async function readMistralVibeAccountViaAppServer(options: {
   }
   const call = (method: string, params: Record<string, unknown>): Promise<unknown> =>
     new Promise((resolve, reject) => {
+      if (deadline.aborted) {
+        reject(new RpcError('aborted'))
+        return
+      }
       const id = ++nextId
       pending.set(id, { resolve, reject })
       send({ id, method, params })
     })
-  const timer = setTimeout(() => failAll(new RpcError('timeout')), TIMEOUT_MS)
+  // A ref'd timer keeps the process alive for the reply; AbortSignal.timeout alone does not.
+  const timer = setTimeout(
+    () => failAll(new RpcError('timeout')),
+    Math.max(0, startedAt + TIMEOUT_MS - Date.now())
+  )
   const onAbort = (): void => failAll(new RpcError('aborted'))
-  options.signal?.addEventListener('abort', onAbort, { once: true })
+  deadline.addEventListener('abort', onAbort, { once: true })
   try {
     const init = await call('initialize', {
       clientInfo: { name: 'orca', version: '1.0.0', entrypoint: 'programmatic' }
     })
-    if (!isJsonRecord(init) || init.protocolVersion !== PROTOCOL_VERSION) {
+    if (!isPlainRecord(init) || init.protocolVersion !== PROTOCOL_VERSION) {
       return { status: 'unsupported' }
     }
     send({ method: 'initialized', params: {} })
     // Ephemeral: no model turn, never saved or listed, no new-session telemetry.
     const started = await call('session/start', { kind: 'ephemeral' })
     const session =
-      isJsonRecord(started) && isJsonRecord(started.state) ? started.state.session : null
-    const sessionId = isJsonRecord(session) ? session.id : null
+      isPlainRecord(started) && isPlainRecord(started.state) ? started.state.session : null
+    const sessionId = isPlainRecord(session) ? session.id : null
     if (typeof sessionId !== 'string') {
       return { status: 'failed' }
     }
     const read = await call('account/read', { sessionId })
     await call('session/stop', { sessionId }).catch(() => undefined)
-    return isJsonRecord(read) ? { status: 'ok', account: read.account } : { status: 'failed' }
+    return isPlainRecord(read) ? { status: 'ok', account: read.account } : { status: 'failed' }
   } catch (error) {
     const code = error instanceof RpcError ? error.code : null
     return code === 'ENOENT' || code === METHOD_NOT_FOUND || code === INVALID_PARAMS
@@ -132,7 +158,7 @@ export async function readMistralVibeAccountViaAppServer(options: {
       : { status: 'failed' }
   } finally {
     clearTimeout(timer)
-    options.signal?.removeEventListener('abort', onAbort)
+    deadline.removeEventListener('abort', onAbort)
     failAll(new RpcError('closed'))
     void terminateCodexProbeChild(child)
   }

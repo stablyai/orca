@@ -130,10 +130,6 @@ function provenance(credential: MistralVibeCredential): string {
       : credential.kind === 'oidc'
         ? `${credential.session.organizationId}|${credential.session.workspaceId}`
         : `unidentified:${credential.kind}`
-  return accountProvenance(material)
-}
-
-function accountProvenance(material: string): string {
   return createHash('sha256').update(material).digest('hex').slice(0, 16)
 }
 
@@ -191,15 +187,8 @@ export async function fetchMistralVibeRateLimits(options?: {
       )
     }
     const mapped = mapMistralVibeAccountView(viaVibe.account)
-    const account = isPlainRecord(viaVibe.account) ? viaVibe.account : {}
-    const identified =
-      typeof account.organizationId === 'string' && typeof account.workspaceId === 'string'
-        ? accountProvenance(`${account.organizationId}|${account.workspaceId}`)
-        : authProvenance
-    return {
-      ...mapped,
-      usageMetadata: { ...mapped.usageMetadata, credentialSource, authProvenance: identified }
-    }
+    // Why: the same marker as this branch's failures, so a transient failure never reads as an account switch.
+    return { ...mapped, usageMetadata: { ...mapped.usageMetadata, ...metadata() } }
   }
   if (
     credential.kind === 'oidc-without-tenant' ||
