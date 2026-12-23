@@ -38,6 +38,8 @@ export type WorkspaceTabPaletteSearchResult = {
   paletteIdentity: string
   tabId: string
   entityId: string
+  /** Target split pane leaf when matched by a pane-scoped session ID. */
+  matchedLeafId?: string | null
   worktreeId: string
   groupId: string
   contentType: WorkspaceTabContentType

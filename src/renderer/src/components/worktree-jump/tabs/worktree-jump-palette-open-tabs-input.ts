@@ -8,7 +8,7 @@ import type { WorktreeJumpPaletteExtraResults } from '../results/use-worktree-ju
 export type WorktreeJumpPaletteOpenTabsInput = WorktreeJumpPaletteStoreState &
   WorktreeJumpPaletteWorktrees &
   Pick<WorktreeJumpPaletteFilter, 'repoMap' | 'repoByHostIdentity'> &
-  Pick<WorktreeJumpPaletteLocalState, 'deferredQuery' | 'openSession'> &
+  Pick<WorktreeJumpPaletteLocalState, 'deferredQuery' | 'openSession' | 'parsedTabReference'> &
   Pick<WorktreeJumpPaletteExtraResults, 'hidesPaletteWorkspace'> & {
     paletteSearchContext: PaletteSearchContext
   }

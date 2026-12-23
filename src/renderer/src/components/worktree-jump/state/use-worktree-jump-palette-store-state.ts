@@ -43,6 +43,7 @@ const NO_UNIFIED_TABS: AppState['unifiedTabsByWorktree'] = {}
 const NO_BROWSER_PAGES: AppState['browserPagesByWorkspace'] = {}
 const NO_SETTINGS_SECTIONS: SettingsNavSection[] = []
 const NO_OPEN_FILES: AppState['openFiles'] = []
+const NO_AGENT_CONVERSATIONS: AppState['agentConversationsByPaneKey'] = {}
 
 export function useWorktreeJumpPaletteStoreState({
   visible,
@@ -180,6 +181,11 @@ export function useWorktreeJumpPaletteStoreState({
   const openFiles = useAppStoreKey('openFiles', (openFiles) =>
     resultsReady ? openFiles : NO_OPEN_FILES
   )
+  const agentConversationsByPaneKey = useAppStoreKey(
+    'agentConversationsByPaneKey',
+    (agentConversationsByPaneKey) =>
+      resultsReady ? agentConversationsByPaneKey : NO_AGENT_CONVERSATIONS
+  )
   const activeGroupIdByWorktree = useAppStoreKey('activeGroupIdByWorktree')
   const groupsByWorktree = useAppStoreKey('groupsByWorktree')
   const sleepingAgentSessionsByPaneKey = useAppStoreKey('sleepingAgentSessionsByPaneKey')
@@ -250,6 +256,7 @@ export function useWorktreeJumpPaletteStoreState({
     unifiedTabsByWorktree,
     structuredChatSleptAtByPaneKey,
     agentStatusByPaneKey,
+    agentConversationsByPaneKey,
     runtimePaneTitlesByTabId,
     unreadTerminalTabs,
     unreadAgentCompletionPanes,

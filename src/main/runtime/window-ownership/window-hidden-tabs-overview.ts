@@ -41,6 +41,7 @@ function resolveTabTitle(
   url?: string
   faviconUrl?: string | null
   pageId?: string
+  pageIds?: readonly string[]
 } {
   const custom = tab.customTitle?.trim()
   const factLabel = partition.facts.tabLabels[workspaceKey]?.[tab.id]?.trim()
@@ -66,7 +67,8 @@ function resolveTabTitle(
       title,
       ...(url ? { url, secondaryText: url } : {}),
       faviconUrl: live?.faviconUrl ?? null,
-      pageId: browserTab?.pageIds?.[0] ?? tab.entityId
+      pageId: live?.activePageId ?? browserTab?.pageIds?.[0] ?? tab.entityId,
+      ...(browserTab?.pageIds?.length ? { pageIds: browserTab.pageIds } : {})
     }
   }
   if (tab.kind === 'agent-session') {
