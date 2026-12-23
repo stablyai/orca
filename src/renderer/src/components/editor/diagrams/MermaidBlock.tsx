@@ -127,7 +127,13 @@ export default function MermaidBlock({
   ) : (
     <DrawnDiagram svg={result?.svg} />
   )
-  return className ? <div className={className}>{diagram}</div> : diagram
+  return className ? (
+    <div className={className} data-mermaid-source={content}>
+      {diagram}
+    </div>
+  ) : (
+    diagram
+  )
 }
 
 // Mirrors pele's root SVG attributes so each surface's `.mermaid-block svg` rules size it like the real diagram.

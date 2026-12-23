@@ -3,12 +3,15 @@ import type { NativeChatComposerHandle } from '../../composer/native-chat-compos
 import type { NativeChatFileLinkContext } from '../../links/actions/native-chat-file-link-context'
 import { nativeChatLinkActions } from '../../links/actions/native-chat-link-target-actions'
 import { readNativeChatQuotableSelection } from '../../../../../../shared/native-chat/input/quotes/native-chat-quote-selection'
+import { readNativeChatTranscriptSelectionMarkdown } from '../../selection-quotes/native-chat-transcript-selection'
 import type { NativeChatMessageListHandle } from '../../messages/actions/use-native-chat-reveal-latest'
 import type { NativeChatReplySource } from '../../composer/reply/native-chat-reply-context'
 
 export type NativeChatContextMenuTarget = {
   /** The selection the "Add to chat" offer would quote. */
   quoteText: string | null
+  /** The selection as Markdown source, when it holds chat Markdown. */
+  selectionMarkdown: string | null
   link: FileLinkActions | null
   codeText: string | null
   messageText: string | null
@@ -21,6 +24,7 @@ export type NativeChatContextMenuTarget = {
 
 export const noNativeChatContextMenuTarget: NativeChatContextMenuTarget = {
   quoteText: null,
+  selectionMarkdown: null,
   link: null,
   codeText: null,
   messageText: null,
@@ -64,6 +68,7 @@ export function readNativeChatContextMenuTarget(
   const messageText = (messageId && messageList?.messageCopyText?.(messageId)) || null
   return {
     quoteText: quotable?.text ?? null,
+    selectionMarkdown: root ? readNativeChatTranscriptSelectionMarkdown(root) : null,
     link:
       href && link
         ? nativeChatLinkActions(

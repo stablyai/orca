@@ -24079,6 +24079,7 @@
       "dismissDeliveryNotice": "Ignorer",
       "editDeliveryNotice": "Modifier",
       "addSelectionToChat": "Ajouter au chat",
+      "copySelectionAsMarkdown": "Copier en Markdown",
       "messageNotSent": "Message non envoyé",
       "userMessage": {
         "showFull": "Afficher le message complet",

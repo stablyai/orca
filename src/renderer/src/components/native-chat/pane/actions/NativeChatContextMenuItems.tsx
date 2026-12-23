@@ -56,12 +56,36 @@ export function NativeChatContextMenuTargetItems({
   rewind: NativeChatRewindSurface | undefined
 }): React.JSX.Element {
   const t = useTranslate()
-  const { quoteText, link, codeText, messageText, rewindItemId, slackPostedItemId, replyTo } =
-    target
+  const {
+    quoteText,
+    selectionMarkdown,
+    link,
+    codeText,
+    messageText,
+    rewindItemId,
+    slackPostedItemId,
+    replyTo
+  } = target
   const slackMirror = useNativeChatSlackMirrorContext()
   const linkRows = link ? [link.primary, link.alternate, ...(link.secondaryActions ?? [])] : []
   return (
     <>
+      {selectionMarkdown ? (
+        <DropdownMenuItem
+          onSelect={() =>
+            void copyClipboardText({
+              text: selectionMarkdown,
+              failureMessage: t(
+                'components.native-chat.composerWorkspace.copyFailed',
+                'Failed to copy'
+              )
+            })
+          }
+        >
+          <Copy />
+          {t('components.native-chat.copySelectionAsMarkdown', 'Copy as Markdown')}
+        </DropdownMenuItem>
+      ) : null}
       {quoteText ? (
         <DropdownMenuItem onSelect={() => onQuote(quoteText)}>
           <Quote />

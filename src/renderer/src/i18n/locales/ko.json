@@ -23121,6 +23121,7 @@
       "dismissDeliveryNotice": "닫기",
       "editDeliveryNotice": "편집",
       "addSelectionToChat": "채팅에 추가",
+      "copySelectionAsMarkdown": "Markdown으로 복사",
       "messageNotSent": "메시지가 전송되지 않음",
       "userMessage": {
         "showFull": "전체 메시지 표시",

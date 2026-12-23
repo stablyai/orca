@@ -24260,6 +24260,7 @@
       "dismissDeliveryNotice": "Ausblenden",
       "editDeliveryNotice": "Bearbeiten",
       "addSelectionToChat": "Zum Chat hinzufügen",
+      "copySelectionAsMarkdown": "Als Markdown kopieren",
       "messageNotSent": "Nachricht nicht gesendet",
       "userMessage": {
         "showFull": "Vollständige Nachricht anzeigen",

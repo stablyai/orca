@@ -144,7 +144,7 @@ function serializeRangeWithFormulas(
 }
 
 // Chromium's copy starts and ends these on their own line, and adds a blank line after a paragraph.
-const LINE_BLOCK_TAGS = new Set([
+export const LINE_BLOCK_TAGS = new Set([
   'P',
   'H1',
   'H2',
@@ -172,7 +172,7 @@ const LINE_BLOCK_TAGS = new Set([
   'TR'
 ])
 
-const HIDDEN_SELECTOR =
+export const HIDDEN_SELECTOR =
   '.select-none, .sr-only, [aria-hidden="true"], [hidden], [data-native-chat-secret], button, input, textarea, script, style, svg'
 
 /** Separators are held as pending state so adjacent block edges share one break, like native copy. */

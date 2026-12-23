@@ -23121,6 +23121,7 @@
       "dismissDeliveryNotice": "閉じる",
       "editDeliveryNotice": "編集",
       "addSelectionToChat": "チャットに追加",
+      "copySelectionAsMarkdown": "Markdown としてコピー",
       "messageNotSent": "メッセージは送信されませんでした",
       "userMessage": {
         "showFull": "メッセージ全体を表示",

@@ -24307,6 +24307,7 @@
       "dismissDeliveryNotice": "關閉",
       "editDeliveryNotice": "編輯",
       "addSelectionToChat": "新增到聊天",
+      "copySelectionAsMarkdown": "複製為 Markdown",
       "messageNotSent": "訊息未傳送",
       "userMessage": {
         "showFull": "顯示完整訊息",

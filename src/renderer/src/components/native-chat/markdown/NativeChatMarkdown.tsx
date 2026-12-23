@@ -279,7 +279,10 @@ function createNativeChatImageExtension(
       ...base.components,
       img: ({ src, alt }) =>
         renderImages ? (
-          <NativeChatDeferredMarkdownImage src={src} alt={alt} />
+          // Copy as Markdown reads the source here: a deferred or gated image has no <img>.
+          <span className="contents" data-markdown-image-src={src} data-markdown-image-alt={alt}>
+            <NativeChatDeferredMarkdownImage src={src} alt={alt} />
+          </span>
         ) : (
           <NativeChatMarkdownImageFallback src={src} alt={alt} Anchor={Anchor} />
         ),
