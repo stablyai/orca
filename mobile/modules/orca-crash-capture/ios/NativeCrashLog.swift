@@ -58,15 +58,19 @@ enum NativeCrashLog {
     }
   }
 
-  /// The crashed thread of a MetricKit call stack tree, one "binary 0xoffset uuid" line per frame.
+  /// MetricKit may omit thread attribution. Preserve the first stack as a labeled fallback.
   /// Offsets are into the binary's text segment, which is what `atos` needs beside the dSYM.
-  static func crashedThreadFrames(callStackTree: Data) -> String {
+  static func crashedThreadFrames(callStackTree: Data) -> (
+    frames: String, selection: String, truncated: Bool
+  ) {
+    let unavailable = ("", "unavailable", false)
     guard let json = try? JSONSerialization.jsonObject(with: callStackTree) as? [String: Any]
-    else { return "" }
+    else { return unavailable }
     // A payload nests the tree under its name; the tree's own JSON does not.
     let tree = json["callStackTree"] as? [String: Any] ?? json
-    guard let stacks = tree["callStacks"] as? [[String: Any]] else { return "" }
-    let crashed = stacks.first { $0["threadAttributed"] as? Bool == true } ?? stacks.first
+    guard let stacks = tree["callStacks"] as? [[String: Any]] else { return unavailable }
+    let attributed = stacks.first { $0["threadAttributed"] as? Bool == true }
+    let crashed = attributed ?? stacks.first
     var frames: [String] = []
     // Each frame holds its caller in subFrames; a crashed thread is one chain.
     var next = (crashed?["callStackRootFrames"] as? [[String: Any]])?.first
@@ -77,6 +81,7 @@ enum NativeCrashLog {
       frames.append("at \(binary) 0x\(String(offset, radix: 16)) \(uuid)")
       next = (frame["subFrames"] as? [[String: Any]])?.first
     }
-    return frames.joined(separator: "\n")
+    guard !frames.isEmpty else { return unavailable }
+    return (frames.joined(separator: "\n"), attributed == nil ? "fallback" : "attributed", next != nil)
   }
 }
