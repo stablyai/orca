@@ -105,7 +105,7 @@ Use the sidebar controls to collapse or expand all projects. When you add a proj
 
 The sidebar header filter menu groups host and project scope under a shared **Show** section (submenu rows for **Hosts** and projects), then the hide toggles:
 
-- **Sleeping** workspaces — each project's **entry-point / main** workspace stays visible under this filter so the project row does not disappear when that checkout is idle
+- **Sleeping** workspaces — the primary Git checkout stays visible by default so the project row does not disappear when that checkout is idle
 - **Except default branch** (only while **Hide sleeping** is on) — keeps default-branch workspaces visible during the sleeping sweep; the sub-option is hidden when sleeping workspaces are already shown
 - **Default branch** workspaces (the main checkout row)
 - **Automation-created** workspaces
@@ -130,6 +130,18 @@ Double-click a worktree title in the sidebar to rename it inline. Double-clickin
 Right-click a single workspace and choose **Copy Worktree Name** to copy the canonical name Orca uses for worktree selectors. It follows the custom name, branch, then folder fallback, so it also works for folder workspaces and workspaces whose custom name was cleared.
 
 When you rename a workspace yourself, Orca keeps that display name when the worktree's branch changes. Clear the custom name to resume automatic branch-derived naming; names Orca generated continue to follow the branch.
+
+### Use a linked worktree as your usual workspace
+
+The **Primary** badge identifies the original Git checkout, even when that checkout has a different branch open. If your day-to-day work has moved to a linked worktree, you can keep the original checkout registered for its Git metadata and shared paths.
+
+1. Open the linked worktree's context menu and choose **Pin** to keep it easy to find.
+1. On the original checkout, choose **Sleep** to close its active panels. If the checkout has descendants, choose **This Workspace** to leave their sessions alone. Wait for Sleep to finish before hiding the checkout. If its host cannot confirm that it has stopped the sessions, Orca reports the failure.
+1. In Workspace options, enable **Hide default branch** to hide original Git checkout rows. This affects the view across projects. Alternatively, enable **Hide sleeping** and turn off **Except default branch** if you want sleeping main checkouts to disappear while active ones remain visible.
+
+For example, with `demo` (primary, sleeping), `demo-feature` (linked, pinned) and `demo-review` (linked, active), you can keep working in the two linked worktrees. All three Git checkouts and their branches remain in place. **Remove Project from Orca** removes the project's registration and its workspace rows, so use Sleep when you only want to end its current workspace activity. To close one conversation while leaving other panels open, close that conversation's tab.
+
+Clear the visibility filter or type a query in the Worktree Jump Palette to open the original checkout again. Sleeping closes active panels and stops their agent processes; use the existing session history to resume a supported agent conversation. Pinning gives the linked workspace a convenient place in the sidebar. The Primary badge and checkout deletion rules continue to follow Git.
 
 ## Resource Manager cleanup
 
