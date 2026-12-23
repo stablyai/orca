@@ -15,6 +15,9 @@ import { sharedCodexServersEnabled } from '../../../codex/app-server/shared-serv
 export function structuredAgentSettingGates(
   getSettings: () => ReturnType<RuntimeStore['getSettings']>,
   options?: {
+    onSettingsChanged?: NonNullable<
+      StructuredAgentSessionRuntimeDeps['sidecarPromptSuggestions']
+    >['onSettingsChanged']
     getAgentEnvResolvers?: NonNullable<
       StructuredAgentSessionRuntimeDeps['sidecarPromptSuggestions']
     >['getAgentEnvResolvers']
@@ -49,6 +52,7 @@ export function structuredAgentSettingGates(
     sidecarPromptSuggestions: {
       isEnabled: () => nativeChatUsesSidecarPromptSuggestions(getSettings()),
       getSettings: () => getSettings(),
+      ...(options?.onSettingsChanged ? { onSettingsChanged: options.onSettingsChanged } : {}),
       ...(options?.getAgentEnvResolvers
         ? { getAgentEnvResolvers: options.getAgentEnvResolvers }
         : {})

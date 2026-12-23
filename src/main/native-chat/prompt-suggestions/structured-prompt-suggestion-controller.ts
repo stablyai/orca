@@ -9,6 +9,7 @@ import { readAndCompilePromptSuggestionContext } from './prompt-suggestion-conte
 import { runSidecarPromptSuggestion } from './prompt-suggestion-sidecar-runner'
 import {
   readCommittedRootTurnEdge,
+  rememberSampledTurn,
   SidecarConcurrencyLimiter,
   type CommittedTurn,
   type StructuredPromptSuggestionControllerDeps,
@@ -27,7 +28,7 @@ type SessionPredictionState = {
   sourceTurnId: string | null
   activeTurn: CommittedTurn | null
   unreadTurn: CommittedTurn | null
-  lastSampledTurnId: string | null
+  sampledTurnIds: Set<string>
   hasPublished: boolean
   abort: AbortController | null
   journal: AgentSessionJournal | null
@@ -41,10 +42,20 @@ export class StructuredPromptSuggestionController implements StructuredSidecarPr
   private readonly readers = new Set<string>()
   private readonly states = new Map<string, SessionPredictionState>()
   private readonly limiter: SidecarConcurrencyLimiter
+  private readonly stopSettingsWatch: (() => void) | undefined
   private disposed = false
 
   constructor(private readonly deps: StructuredPromptSuggestionControllerDeps) {
     this.limiter = new SidecarConcurrencyLimiter(deps.maxConcurrent ?? MAX_CONCURRENT_PREDICTIONS)
+    this.stopSettingsWatch =
+      deps.onSettingsChanged?.(() => {
+        if (this.disposed || this.deps.isEnabled()) {
+          return
+        }
+        for (const [sessionId, state] of this.states) {
+          this.cancelSession(sessionId, state.hasPublished)
+        }
+      }) ?? undefined
   }
 
   observeCommit = (
@@ -74,7 +85,7 @@ export class StructuredPromptSuggestionController implements StructuredSidecarPr
     }
     const state = this.stateFor(sessionId)
     state.journal = journal
-    if (state.lastSampledTurnId === edge.turnId) {
+    if (state.sampledTurnIds.has(edge.turnId)) {
       return
     }
     if (!this.readers.has(sessionId)) {
@@ -99,9 +110,7 @@ export class StructuredPromptSuggestionController implements StructuredSidecarPr
         state.activeTurn = null
         if (deferred && !state.hasPublished) {
           state.unreadTurn = deferred
-          if (state.lastSampledTurnId === deferred.turnId) {
-            state.lastSampledTurnId = null
-          }
+          state.sampledTurnIds.delete(deferred.turnId)
         }
       }
       return
@@ -120,7 +129,7 @@ export class StructuredPromptSuggestionController implements StructuredSidecarPr
       return
     }
     const turn = state.unreadTurn
-    if (state.lastSampledTurnId === turn.turnId) {
+    if (state.sampledTurnIds.has(turn.turnId)) {
       state.unreadTurn = null
       return
     }
@@ -129,8 +138,7 @@ export class StructuredPromptSuggestionController implements StructuredSidecarPr
   }
 
   forget = (sessionId: string): void => {
-    this.readers.delete(sessionId)
-    this.cancelSession(sessionId, false)
+    this.cancelSession(sessionId, Boolean(this.states.get(sessionId)?.hasPublished))
     this.states.delete(sessionId)
   }
 
@@ -139,6 +147,7 @@ export class StructuredPromptSuggestionController implements StructuredSidecarPr
       return
     }
     this.disposed = true
+    this.stopSettingsWatch?.()
     for (const sessionId of this.states.keys()) {
       this.cancelSession(sessionId, false)
     }
@@ -154,7 +163,7 @@ export class StructuredPromptSuggestionController implements StructuredSidecarPr
         sourceTurnId: null,
         activeTurn: null,
         unreadTurn: null,
-        lastSampledTurnId: null,
+        sampledTurnIds: new Set(),
         hasPublished: false,
         abort: null,
         journal: null
@@ -193,7 +202,7 @@ export class StructuredPromptSuggestionController implements StructuredSidecarPr
     state.sourceTurnId = turn.turnId
     state.activeTurn = turn
     state.unreadTurn = null
-    state.lastSampledTurnId = turn.turnId
+    rememberSampledTurn(state.sampledTurnIds, turn.turnId)
     void this.runSample(sessionId, journal, state, turn, abort)
   }
 
@@ -223,12 +232,14 @@ export class StructuredPromptSuggestionController implements StructuredSidecarPr
       if (!record || !providerUsesSidecarPromptSuggestions(record.provider)) {
         return
       }
-      const status = await journal.reads.statusState()
+      const status = await waitForPromiseWithSignal(journal.reads.statusState(), abort.signal)
       const runningTurn = await journal.reads.runningTurn({ root: true, signal: abort.signal })
       if (runningTurn !== null || !stillCurrent()) {
         return
       }
-      const rawUserItem = turn.userItemId ? await journal.reads.itemBody(turn.userItemId) : null
+      const rawUserItem = turn.userItemId
+        ? await waitForPromiseWithSignal(journal.reads.itemBody(turn.userItemId), abort.signal)
+        : null
       const userMessage = rawUserItem?.kind === 'message' ? rawUserItem : null
       if (
         !isEligibleSidecarSuggestionTurn({

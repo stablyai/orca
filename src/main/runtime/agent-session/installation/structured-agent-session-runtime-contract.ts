@@ -74,6 +74,7 @@ export type StructuredAgentSessionRuntimeDeps = StructuredAgentSessionTransportO
   sidecarPromptSuggestions?: {
     isEnabled: () => boolean
     getSettings: () => SidecarPromptSuggestionRunInput['settings']
+    onSettingsChanged?: (listener: () => void) => (() => void) | void
     getAgentEnvResolvers?: () => SidecarPromptSuggestionRunInput['agentEnvResolvers']
   }
   /** This host's opt-in to Codex chats sharing capped app-servers, read when a chat starts one. */

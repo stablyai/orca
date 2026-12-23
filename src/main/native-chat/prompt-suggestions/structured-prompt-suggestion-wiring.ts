@@ -29,6 +29,7 @@ export type StructuredPromptSuggestionControllerSettings =
 export type StructuredPromptSuggestionControllerDeps = {
   isEnabled: () => boolean
   getSettings: () => StructuredPromptSuggestionControllerSettings
+  onSettingsChanged?: (listener: () => void) => (() => void) | void
   getRecord: (sessionId: string) => AgentSessionRecord | null | undefined
   resolveWorkspacePath: (workspaceId: string) => Promise<string>
   stateDirectory?: string
@@ -154,4 +155,17 @@ export function notifyPromptSuggestionInterest(
 ): void {
   deps.adapter.promptSuggestionInterestChanged?.(sessionId, wanted)
   deps.sidecarPromptSuggestions?.interestChanged(sessionId, wanted)
+}
+
+const MAX_REMEMBERED_SAMPLED_TURNS = 64
+
+export function rememberSampledTurn(sampledTurnIds: Set<string>, turnId: string): void {
+  sampledTurnIds.add(turnId)
+  if (sampledTurnIds.size <= MAX_REMEMBERED_SAMPLED_TURNS) {
+    return
+  }
+  const oldest = sampledTurnIds.values().next().value
+  if (oldest !== undefined) {
+    sampledTurnIds.delete(oldest)
+  }
 }

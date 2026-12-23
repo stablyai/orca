@@ -11,6 +11,7 @@ export function createHostSidecarPromptSuggestions(
     sidecarPromptSuggestions?: {
       isEnabled: () => boolean
       getSettings: () => StructuredPromptSuggestionControllerSettings
+      onSettingsChanged?: StructuredPromptSuggestionControllerDeps['onSettingsChanged']
       getAgentEnvResolvers?: StructuredPromptSuggestionControllerDeps['getAgentEnvResolvers']
     }
     resolveWorkspacePath: StructuredPromptSuggestionControllerDeps['resolveWorkspacePath']

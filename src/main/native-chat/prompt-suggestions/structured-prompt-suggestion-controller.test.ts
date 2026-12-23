@@ -118,6 +118,8 @@ describe('StructuredPromptSuggestionController', () => {
 
     controller.observeCommit('s-acp', makeJournal(), turnCommit('t0', 'running'))
     controller.observeCommit('s-acp', makeJournal(), turnCommit('t0', 'completed'))
+    controller.interestChanged('s-acp-open', true)
+    controller.observeCommit('s-acp-open', makeJournal(), turnCommit('t0-open', 'completed'))
     await flushMicrotasks()
     expect(runPredictor).not.toHaveBeenCalled()
     expect(publish).not.toHaveBeenCalled()
@@ -220,5 +222,51 @@ describe('StructuredPromptSuggestionController', () => {
         text: 'run the tests'
       })
     )
+  })
+
+  it('clears retained suggestions on forget or opt-in withdrawal while preserving reader interest across handle eviction', async () => {
+    const runPredictor = vi.mocked(runSidecarPromptSuggestion).mockResolvedValue('next step')
+    const publish = vi.fn()
+    let enabled = true
+    const settingsListeners = new Set<() => void>()
+    const controller = new StructuredPromptSuggestionController({
+      isEnabled: () => enabled,
+      getSettings: () => ({}),
+      onSettingsChanged: (listener) => {
+        settingsListeners.add(listener)
+        return () => {
+          settingsListeners.delete(listener)
+        }
+      },
+      getRecord: (id) => makeRecord(id, 'antigravity'),
+      resolveWorkspacePath: async () => '/tmp/ws',
+      hasChildWorkOpen: () => false,
+      publishPromptSuggestion: publish
+    })
+
+    const journal = makeJournal()
+    controller.interestChanged('s1', true)
+    controller.observeCommit('s1', journal, turnCommit('t1', 'completed'))
+    await vi.waitFor(() =>
+      expect(publish).toHaveBeenLastCalledWith('s1', { id: 'sidecar:t1', text: 'next step' })
+    )
+
+    // Forgetting the evicted handle clears the published suggestion but keeps reader interest.
+    controller.forget('s1')
+    expect(publish).toHaveBeenLastCalledWith('s1', null)
+
+    // After reopen, a new completed turn still samples without a fresh interestChanged(true).
+    controller.observeCommit('s1', journal, turnCommit('t2', 'completed'))
+    await vi.waitFor(() =>
+      expect(publish).toHaveBeenLastCalledWith('s1', { id: 'sidecar:t2', text: 'next step' })
+    )
+
+    // Disabling the opt-in clears the retained published suggestion immediately.
+    enabled = false
+    for (const listener of settingsListeners) {
+      listener()
+    }
+    expect(publish).toHaveBeenLastCalledWith('s1', null)
+    expect(runPredictor).toHaveBeenCalledTimes(2)
   })
 })
