@@ -120,6 +120,23 @@ export function structuredAgentSessionShownSnapshot(
   const snapshot = structuredAgentSessionOptionSnapshot(view)
   const modelOption = snapshot.find((descriptor) => descriptor.id === 'model')
   const model = modelOption?.kind.currentValue
+  // A remembered model can still run the workspace's configured tier. Display it without pinning it.
+  if (
+    view.record.agent === 'codex' &&
+    notStarted(view) &&
+    typeof model === 'string' &&
+    view.catalogNamesConfiguredModel &&
+    !view.record.values.serviceTier
+  ) {
+    const speed = snapshot.find((entry) => entry.id === 'serviceTier')
+    const tier = structuredAgentSessionDescribedModel(view, model)?.options.find(
+      (option) => option.id === 'serviceTier'
+    )?.kind
+    if (speed?.kind.type === 'select' && tier?.type === 'select' && tier.defaultIsCliDefault) {
+      speed.kind.currentValue = tier.defaultValue
+      speed.valueSource = 'default'
+    }
+  }
   const descriptor = snapshot.find((entry) => entry.id === 'effort')
   if (
     view.record.values.effort !== undefined ||
@@ -191,7 +208,7 @@ function modelOptionView(
   if (unconfirmedSeed) {
     let initial = seed
     if (state.record.agent === 'codex' && seed.model && held.model && held.model !== seed.model) {
-      const { effort: _effort, ...rest } = seed
+      const { effort: _effort, serviceTier: _tier, ...rest } = seed
       initial = rest
     }
     view = commitStructuredAgentSessionOptionValues(view, initial, 'seeded')

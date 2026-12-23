@@ -10,7 +10,6 @@ import {
   independentAgentModelCatalog,
   usesModelSpecificAcpEfforts
 } from '../../../../../../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
-import type { StructuredAgentId } from '../../../../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import type { StructuredAgentSessionTargetSelection } from '../../../../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import type {
   SessionOptionDescriptor,
@@ -18,21 +17,19 @@ import type {
 } from '../../../../../../../shared/native-chat/input/native-chat-session-options'
 import {
   nativeChatSessionChoiceLabel,
-  nativeChatSessionChoiceShortLabel,
   type NativeChatSessionOptionSay
 } from '../../../../../../../shared/native-chat/input/session-options/native-chat-session-option-labels'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
-import { codexPickerOffersEffort } from './native-chat-harness-switcher-effort'
+import {
+  codexPickerOffersEffort,
+  type NativeChatComposerPickedSwitch
+} from './native-chat-harness-switcher-effort'
 
-/** Composer-side summary of a picked target agent before the next send commits the switch. */
-export type NativeChatComposerPickedSwitch = {
-  agent: StructuredAgentId
-  model?: string
-  effort?: string
-  fastMode?: string
-  serviceTier?: string
-}
+export {
+  harnessSwitchOptionsLabel,
+  type NativeChatComposerPickedSwitch
+} from './native-chat-harness-switcher-effort'
 
 export function switchOptionsFromChoices(
   choices: AgentDedicatedChoices
@@ -84,7 +81,15 @@ export function harnessSwitcherValue(
   if (!isTuiAgent(agent)) {
     return undefined
   }
-  return { agent, surface: 'chat', choices: { ...(model ? { model } : {}), options } }
+  // The current chat owns speed, even when its host hasn't reported a tier yet.
+  return {
+    agent,
+    surface: 'chat',
+    choices: { ...(model ? { model } : {}), options },
+    ...(!picked && agent === 'codex' && options.serviceTier === undefined
+      ? { delegated: ['serviceTier'] }
+      : {})
+  }
 }
 
 /** Apply the running agent's picks model first so its levels apply to it. */
@@ -244,24 +249,6 @@ export function buildHarnessSwitcherChatEntries(
       structured: options ? { ...structured, options } : structured
     }
   })
-}
-
-/** The pill's options label; space-joined without dots, skipping a CLI-default pending effort. */
-export function harnessSwitchOptionsLabel(
-  pendingSwitch: NativeChatComposerPickedSwitch | null,
-  liveOptionsLabel: string,
-  say: NativeChatSessionOptionSay
-): string {
-  if (!pendingSwitch) {
-    return liveOptionsLabel.replaceAll(' · ', ' ')
-  }
-  return pendingSwitch.effort && pendingSwitch.effort !== 'default'
-    ? nativeChatSessionChoiceShortLabel(
-        { value: pendingSwitch.effort, label: pendingSwitch.effort },
-        say,
-        'effort'
-      )
-    : ''
 }
 
 // Keep visible value text inside the accessible name for voice control (WCAG 2.5.3).

@@ -64,12 +64,15 @@ export function resolveNativeChatSessionOptionDefaults(
 /** The saved selection a structured create seeds into its string-valued reservation. */
 export function resolveStructuredLaunchSeedOptions(
   persisted: PersistedNativeChatSessionOptions | null | undefined,
-  agent: AgentType
+  agent: AgentType,
+  modelOverride?: string
 ): Record<string, string> | undefined {
-  return narrowStructuredLaunchSeedOptions(resolveNativeChatSessionOptionDefaults(persisted, agent))
+  return narrowStructuredLaunchSeedOptions(
+    resolveNativeChatSessionOptionDefaults(persisted, agent, modelOverride)
+  )
 }
 
-/** Only interactive Codex chats fall back to a remembered pair when Settings leaves the model open. */
+/** Interactive Codex chats remember the model and its choices below explicit launch settings. */
 export function structuredLaunchSeedOptions(
   settings:
     | (Pick<
@@ -82,13 +85,16 @@ export function structuredLaunchSeedOptions(
   agent: AgentType,
   source: 'chat' | 'configured' = 'configured'
 ): Record<string, string> | undefined {
+  const configured = settings?.agentLaunchChoices?.codex
   const remembered =
-    source === 'chat' && agent === 'codex' && !settings?.agentLaunchChoices?.codex?.model
+    source === 'chat' && agent === 'codex'
       ? resolveStructuredLaunchSeedOptions(
           { codex: settings?.nativeChatSessionOptions?.codex?.interactive },
-          agent
+          agent,
+          configured?.model
         )
       : undefined
+  const tier = configured?.options?.fastMode === undefined ? remembered?.serviceTier : undefined
   const choices = isTuiAgent(agent)
     ? resolveAgentChoiceLayers({
         agent,
@@ -96,7 +102,10 @@ export function structuredLaunchSeedOptions(
         remembered: remembered?.model
           ? {
               model: remembered.model,
-              options: remembered.effort ? { effort: remembered.effort } : {}
+              options: {
+                ...(!configured?.model && remembered.effort ? { effort: remembered.effort } : {}),
+                ...(tier ? { serviceTier: tier } : {})
+              }
             }
           : undefined,
         defaults: settings?.agentLaunchChoices?.[agent]
@@ -180,7 +189,7 @@ export function applyNativeChatSessionOptionSettingsMutation(
       })
     }
     const picks = mutation.picks.filter(
-      ({ optionId }) => optionId === 'model' || optionId === 'effort'
+      ({ optionId }) => optionId === 'model' || optionId === 'effort' || optionId === 'serviceTier'
     )
     if (!picks.length) {
       return null
@@ -217,11 +226,15 @@ export function updateNativeChatSessionOptionDefaults(args: {
           [args.modelId]: { ...currentModelValues, [args.optionId]: args.value }
         })
   }
+  // A speed change on another model must not replace the remembered chat model.
+  const keepModel =
+    args.adoptModelAsLaunchDefault === false ||
+    (args.agent === 'codex' && args.optionId === 'serviceTier' && currentAgent?.model)
   return {
     ...args.persisted,
     [args.agent]: {
       ...currentAgent,
-      ...(args.adoptModelAsLaunchDefault === false
+      ...(keepModel
         ? {}
         : { model: args.optionId === 'model' ? String(args.value) : args.modelId }),
       valuesByModel

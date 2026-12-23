@@ -81,6 +81,42 @@ it('keeps the last Codex pair across an independent utility launch and explicit 
   })
 })
 
+it('round-trips Codex Fast and Standard for the same interactive model only', () => {
+  const model = 'gpt-6.2-sol'
+  const pick = (value: string) => ({ modelId: model, optionId: 'serviceTier', value })
+  const fast = applyNativeChatSessionOptionSettingsMutation(undefined, {
+    type: 'apply-picks',
+    agent: 'codex',
+    picks: [pick('priority')]
+  })
+  const settings = { nativeChatSessionOptions: fast ?? undefined }
+  expect(structuredLaunchSeedOptions(settings, 'codex', 'chat')).toEqual({
+    model,
+    serviceTier: 'priority',
+    permissionMode: 'ask'
+  })
+  expect(structuredLaunchSeedOptions(settings, 'codex')).toEqual({ permissionMode: 'ask' })
+  const standard = applyNativeChatSessionOptionSettingsMutation(fast, {
+    type: 'apply-picks',
+    agent: 'codex',
+    picks: [pick('default')]
+  })
+  const reloaded = { nativeChatSessionOptions: standard ?? undefined }
+  expect(agentPickerChoiceSeeds('codex', reloaded, 'chat').structured.options).toEqual({
+    serviceTier: 'default'
+  })
+  expect(
+    structuredLaunchSeedOptions(
+      {
+        ...reloaded,
+        agentLaunchChoices: { codex: { model: 'other' } }
+      },
+      'codex',
+      'chat'
+    )
+  ).toEqual({ model: 'other', permissionMode: 'ask' })
+})
+
 describe('other agents ignore remembered chat picks', () => {
   const rememberedChatPick = {
     claude: {
