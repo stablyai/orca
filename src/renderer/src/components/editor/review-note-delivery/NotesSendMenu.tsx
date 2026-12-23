@@ -202,7 +202,9 @@ export function NotesSendMenu<TNote extends DiffCommentDeliverySnapshot>({
         id: targetModeId,
         worktreeId,
         source,
-        prompt: scopePrompt(scope, includeMarkdownReviewExcerpts(useAppStore.getState().settings)),
+        // Keep the chosen scope, but respect settings broadcasts while the picker is open.
+        prompt: () =>
+          scopePrompt(scope, includeMarkdownReviewExcerpts(useAppStore.getState().settings)),
         label: targetModeLabel ?? scope.label,
         launchSource: 'notes_send',
         canSendPrompt: canSendNotes(scope.notes),

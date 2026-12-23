@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import type { DiffCommentOwner } from '@/store/slices/diff-comments/diff-comment-owner'
+import type { AgentSendPopoverTargetMode } from '@/store/slices/ui/ui-slice-contract-core'
 
 type TargetMode = { id: string; prompt: string }
 
@@ -7,7 +8,7 @@ type TargetMode = { id: string; prompt: string }
 export type NotesSendTestState = {
   agentSendPopoverTargetMode: TargetMode | null
   diffNotesSendMenuOpenRequest: null
-  openAgentSendPopoverTargetMode: (mode: TargetMode) => void
+  openAgentSendPopoverTargetMode: (mode: Pick<AgentSendPopoverTargetMode, 'id' | 'prompt'>) => void
   closeAgentSendPopoverTargetMode: (id?: string) => void
   consumeDiffNotesSendMenuOpenRequest: () => void
   clearDeliveredDiffComments: () => Promise<boolean>
@@ -18,7 +19,12 @@ export const notesSendTestStore = create<NotesSendTestState>()((set) => ({
   agentSendPopoverTargetMode: null,
   diffNotesSendMenuOpenRequest: null,
   openAgentSendPopoverTargetMode: (mode) =>
-    set({ agentSendPopoverTargetMode: { id: mode.id, prompt: mode.prompt } }),
+    set({
+      agentSendPopoverTargetMode: {
+        id: mode.id,
+        prompt: typeof mode.prompt === 'function' ? mode.prompt() : mode.prompt
+      }
+    }),
   closeAgentSendPopoverTargetMode: (id) =>
     set((state) =>
       !id || state.agentSendPopoverTargetMode?.id === id
