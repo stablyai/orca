@@ -28336,6 +28336,16 @@
     },
     "threadsSplit": {
       "resize": "Ajustar la altura de la sección de hilos"
+    },
+    "hoverCard": {
+      "pullRequest": "Pull request {{reference}}",
+      "mergeRequest": "Merge request {{reference}}",
+      "issue": "Issue {{reference}}",
+      "startedByAutomation": "Iniciado por una automatización",
+      "startedBy": "Iniciado por {{name}}",
+      "madeWithCli": "Creado con la CLI de Orca",
+      "stopPort": "Detener",
+      "stopNamedPort": "Detener {{name}}"
     }
   },
   "rendererRecovery": {
@@ -31697,7 +31707,6 @@
       "hideBotWorkspaces": "Ocultar espacios de trabajo de bots",
       "hideBotWorkspacesAria": "Mostrar los espacios de trabajo de un bot, creados o asumidos por él, solo bajo el bot y no en su proyecto",
       "madeBy": "Creado por {{name}}",
-      "botHeader": "Bot",
       "moveToProject": "Mover al proyecto",
       "heading": "Espacios de trabajo · {{total}}"
     },

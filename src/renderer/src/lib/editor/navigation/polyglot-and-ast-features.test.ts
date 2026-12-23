@@ -709,4 +709,32 @@ describe('Co-worker review regression invariants', () => {
       expect(cppKinds.get(field)).toBe('property')
     }
   })
+
+  it('lists C++ operator overloads in the document outline', async () => {
+    const cppSrc = [
+      'class V {',
+      ' public:',
+      '  bool operator==(const V&) const;',
+      '  V& operator=(const V&);',
+      '  void* operator new(unsigned long);',
+      '  int operator[](int) const;',
+      '  int operator()(int) const;',
+      '};',
+      'bool V::operator==(const V&) const { return true; }',
+      'std::ostream& operator<<(std::ostream& os, const V& v) { return os; }',
+      ''
+    ].join('\n')
+    const symbols = await findAllDefinitionsInText('cpp', cppSrc)
+    expect(symbols.map((s) => s.name)).toEqual([
+      'V',
+      'operator==',
+      'operator=',
+      'operator new',
+      'operator[]',
+      'operator()',
+      'operator==',
+      'operator<<'
+    ])
+    expect(symbols.at(-1)?.kind).toBe('function')
+  })
 })
