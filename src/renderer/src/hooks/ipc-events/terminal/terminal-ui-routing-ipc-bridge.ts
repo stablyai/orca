@@ -7,6 +7,7 @@ import {
 } from '@/components/terminal-pane/layout/split/terminal-pane-split-request-routing'
 import { hasRegisteredRuntimeTerminalTab } from '@/runtime/hosted-terminals/mounted-surfaces/mounted-terminal-tab-registry'
 import { activateTabAndFocusPane } from '@/lib/workspace/tabs/activate-tab-and-focus-pane'
+import { afterLayoutFrame } from '@/runtime/workspace-layout/frames/layout-frame-position'
 import { useAppStore } from '../../../store/index'
 import type { AppState } from '../../../store/types'
 import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
@@ -69,6 +70,15 @@ function selectChatInPlace(worktreeId: string, hostTabId: string, tab: Tab | und
   // The host's pick, not a user visit: recent-tab order stays the user's.
   store.activateTab(tab.id, { worktreeId, recordFocus: false })
   store.setActiveTabType('agent-session', worktreeId)
+}
+
+/** The tab becomes its pane's visible one, unless the user is working in that pane. */
+function showTabInPane(worktreeId: string, tabId: string): void {
+  const store = useAppStore.getState()
+  const tab = store.unifiedTabsByWorktree[worktreeId]?.find((entry) => entry.id === tabId)
+  if (tab && tab.groupId !== store.activeGroupIdByWorktree[worktreeId]) {
+    store.activateTab(tabId, { worktreeId, recordFocus: false, keepActiveGroup: true })
+  }
 }
 
 type TerminalOwnershipEvidence = {
@@ -219,7 +229,12 @@ export function registerTerminalUiRoutingIpcBridge(unsubs: (() => void)[]): void
   )
 
   unsubs.push(
-    window.api.ui.onFocusEditorTab(({ tabId, worktreeId, paneKey, userInitiated, inPlace }) => {
+    window.api.ui.onFocusEditorTab((data) => {
+      const { tabId, worktreeId, paneKey, userInitiated, inPlace } = data
+      if (data.inPane) {
+        afterLayoutFrame(data.frameSeq, () => showTabInPane(worktreeId, tabId))
+        return
+      }
       const localTabId = resolveWindowTabIdForHostTab(worktreeId, tabId)
       const store = useAppStore.getState()
       const tab = paneKey

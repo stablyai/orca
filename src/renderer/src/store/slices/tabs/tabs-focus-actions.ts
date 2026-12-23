@@ -47,7 +47,7 @@ export function tabActivationPatch(
   state: ActivationState,
   tab: Tab,
   worktreeId: string,
-  opts: { preservePreview?: boolean; recordFocus?: boolean } | undefined,
+  opts: { preservePreview?: boolean; recordFocus?: boolean; keepActiveGroup?: boolean } | undefined,
   endsPreview: boolean,
   skipIfActive = false,
   stampFocus?: (worktreeId: string, tabId: string) => number
@@ -106,7 +106,7 @@ export function tabActivationPatch(
       ? replaceRecordEntries(state.groupsByWorktree, [[worktreeId, nextGroups]])
       : state.groupsByWorktree,
     activeGroupIdByWorktree:
-      state.activeGroupIdByWorktree[worktreeId] === tab.groupId
+      opts?.keepActiveGroup || state.activeGroupIdByWorktree[worktreeId] === tab.groupId
         ? state.activeGroupIdByWorktree
         : replaceRecordEntries(state.activeGroupIdByWorktree, [[worktreeId, tab.groupId]])
   }
@@ -180,7 +180,10 @@ export function createTabsFocusActions(
           return state
         }
         const { tab, worktreeId } = found
-        outcome.activated = { worktreeId, tabId: tab.id }
+        // Not the user's pick, so a pick of theirs that main has yet to draw still stands.
+        if (!opts?.keepActiveGroup) {
+          outcome.activated = { worktreeId, tabId: tab.id }
+        }
         const promotesPreview = Boolean(tab.isPreview && !opts?.preservePreview)
         if (promotesPreview) {
           promoted.push(tab)

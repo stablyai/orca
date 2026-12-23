@@ -40,8 +40,8 @@ export type StructuredSessionTabPublicationInput = {
   tabId?: string
   /** This machine's window made the create; its own open places the tab. */
   placedByWindow?: boolean
-  /** Where the creating paired client opens the chat. */
-  placement?: { groupId?: string; afterTabId?: string }
+  /** Where the creating paired client, or a launch's `--split`, opens the chat. */
+  placement?: ChatTabPlacement
 }
 
 /** Caller opens require a committed lifetime; legacy opens retain their best-effort Retry surface. */

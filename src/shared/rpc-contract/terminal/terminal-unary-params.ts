@@ -4,6 +4,7 @@ import { OptionalString, requiredString } from '../rpc-param-primitives'
 import { isTuiAgent } from '../../agent-launch/catalog/tui-agent-config'
 import { SpawnIntentParam, TerminalColorQueryReplyColorsParam } from './agent-session-params'
 import { windowTabStartInputParams } from './window-tab-start-params'
+import { BROWSER_TAB_SPLIT_DIRECTIONS } from '../../browser/workspaces/browser-tab-split-direction'
 import { forkParentSessionIdSchema } from '../../workspace-session/workspace-session-sleeping-agents'
 import {
   canonicalizeWindowsShellOverride,
@@ -85,6 +86,8 @@ export const TerminalCreateParams = lazyZodSchema(() =>
     leafId: OptionalString,
     // The new tab joins this pane's tab group; unknown here, or dropped by an older host, places as before.
     callerPaneKey: OptionalString,
+    // In a split pane beside it instead. Older hosts drop this, so callers check the capability first.
+    split: z.enum(BROWSER_TAB_SPLIT_DIRECTIONS).optional(),
     spawnIntent: SpawnIntentParam.optional(),
     shell: WindowsShellOverrideParam.optional(),
     // Local layout-owner window already wrote tabId/leafId to main; main starts its first pane.

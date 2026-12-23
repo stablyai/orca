@@ -8,6 +8,7 @@ import { REPO_COMMAND_SPECS } from './repo'
 import { TERMINAL_SEND_COMMAND_SPEC } from './terminal-send'
 import { TERMINAL_CLOSE_COMMAND_SPEC } from './terminal-close'
 import { TERMINAL_SET_PANE_TITLE_COMMAND_SPEC } from './terminal-set-pane-title'
+import { TAB_SPLIT_NOTE } from './tab-split-note'
 
 export const CORE_COMMAND_SPECS: CommandSpec[] = [
   {
@@ -182,10 +183,20 @@ export const CORE_COMMAND_SPECS: CommandSpec[] = [
     path: ['terminal', 'create'],
     summary: 'Create a terminal session in the current worktree',
     usage:
-      'orca terminal create [--worktree <selector>] [--title <name>] [--command <text>] [--shell <shell>] [--focus] [--keep-open] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'worktree', 'command', 'shell', 'title', 'focus', 'keep-open'],
+      'orca terminal create [--worktree <selector>] [--title <name>] [--command <text>] [--shell <shell>] [--split <right|left|down|up>] [--focus] [--keep-open] [--json]',
+    allowedFlags: [
+      ...GLOBAL_FLAGS,
+      'worktree',
+      'command',
+      'shell',
+      'title',
+      'split',
+      'focus',
+      'keep-open'
+    ],
     notes: [
       'Creates a visible terminal tab without switching focus when possible; falls back to a background handle if the UI cannot adopt it. Pass --focus to switch to it.',
+      TAB_SPLIT_NOTE,
       'With --json, pass result.terminal.handle to --terminal on the same host.',
       'This creates a terminal and runs --command in it. To start an agent, use `orca agent launch` (or `orca worktree create --agent` for a new checkout), which follows your Chat | CLI choice.',
       'Run from an orchestration worker, the terminal closes when that worker closes; pass --keep-open to keep it.',
@@ -197,6 +208,7 @@ export const CORE_COMMAND_SPECS: CommandSpec[] = [
       'orca terminal create --worktree active --command "pnpm dev" --json',
       'orca terminal create --worktree path:/projects/myapp --title "RUNNER" --command "npm test"',
       'orca terminal create --worktree path:/projects/myapp --command "pnpm dev" --focus',
+      'orca terminal create --command "pnpm dev" --split down --json',
       'orca terminal create --worktree path:C:/src/app --shell cmd.exe --json'
     ]
   },

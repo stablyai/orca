@@ -48,12 +48,14 @@ import {
 } from './agent-launch-target-authorization'
 import { resolveUnlaunchedIntent } from './agent-launch-intent-resolution'
 import {
+  isRecordedOperation,
   publishEarlyTab,
   withPlacement,
   type AgentLaunchView
 } from './agent-launch-tab-publication'
 import { legacyAgentLaunchCreateDedupeOptions } from '../../../workspaces/creation/worktree-create-idempotency'
 import { activeAgentLaunchesFor } from './agent-launch-active'
+import { requestedTabSplit } from '../../../session-tabs/layout/tab-split-open'
 
 async function runAgentLaunch(
   { intent, decidedMode }: Awaited<ReturnType<typeof resolveUnlaunchedIntent>>,
@@ -104,17 +106,21 @@ function runLegacyAgentLaunch(
   context: HostLaunchContext
 ): Promise<AgentLaunchResult> {
   // No early tab, as before: only a replay-safe launch shows its tab before its agent exists.
-  const execute = async () =>
-    runAgentLaunch(
+  const execute = async () => {
+    // Checked here, so a retry that still finds its first result is not refused.
+    const split = requestedTabSplit(context.runtime, params)
+    return runAgentLaunch(
       await resolveUnlaunchedIntent(params, context.runtime, null, {
         callerRendersStructured: callerRendersLaunchedChat(context, params.agent)
       }),
       context,
       {
         early: null,
-        presentation: params.presentation
+        presentation: params.presentation,
+        split
       }
     )
+  }
   if (params.target.kind === 'create-worktree' && params.target.create.clientMutationId) {
     const createTarget = params.target
     return context.runtime.dedupeWorktreeCreate(
@@ -133,8 +139,16 @@ async function executeReplaySafeAgentLaunch(
   context: HostLaunchContext,
   fingerprint: string
 ): Promise<AgentLaunchResult> {
+  if (params.split) {
+    // Only the opened store tells a replay from a new launch.
+    await context.runtime.openAgentSessionRecordStore()
+  }
+  // A launch that already ran answers for itself, whatever draws tabs now.
+  const split = isRecordedOperation(params, context)
+    ? undefined
+    : requestedTabSplit(context.runtime, params)
   // The tab is the host's first act: admission has a cold cost the user should not watch.
-  const early = await publishEarlyTab(params, context)
+  const early = await publishEarlyTab(params, context, split)
   let admission: Awaited<ReturnType<typeof admitAgentLaunchOperation>>
   try {
     admission = await admitAgentLaunchOperation(context, params, fingerprint, Date.now())
@@ -159,7 +173,8 @@ async function executeReplaySafeAgentLaunch(
   return withEarlyTab(early, () =>
     executeAdmittedAgentLaunch(params, context, admission, {
       early,
-      presentation: params.presentation
+      presentation: params.presentation,
+      split
     })
   )
 }

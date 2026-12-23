@@ -3,6 +3,7 @@ import { BOT_FOLDER_READ, confinedFolderRead } from './files-bot-folder-read'
 import { folderConfinedTeammateOf } from '../../../../bots/team-share/teammate-workspace-view'
 import { notShared, defineMethod, type RpcContext } from '../../core'
 import { defineLayoutWriteMethod } from '../../layout-write-method'
+import { requestedTabSplit } from '../../../session-tabs/layout/tab-split-open'
 import { FILE_WATCH_METHOD } from './files-watch-method'
 import { FILE_MUTATION_METHODS } from './files-mutation-methods'
 import { dirListingPageCache } from './files-read-dir-page'
@@ -88,7 +89,8 @@ export const FILE_METHODS = [
         params.relativePath,
         params.navigation ?? 'caller',
         params.line === undefined ? undefined : { line: params.line, column: params.column },
-        params.allowTaskFolderMembers
+        params.allowTaskFolderMembers,
+        requestedTabSplit(runtime, params)
       )
   }),
   defineLayoutWriteMethod({

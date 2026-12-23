@@ -57,7 +57,7 @@ export function agentLaunchSurfaceFactory(
   view: AgentLaunchView = { early: null, presentation: undefined }
 ): AgentLaunchSurfaceFactory {
   const movesHostWindow = agentLaunchMovesHostWindow(context)
-  const { early: earlyTab, presentation } = view
+  const { early: earlyTab, presentation, split } = view
   const assertActive = context.agentLaunchPolicy?.assertActive
   return {
     createStructuredSession: async ({
@@ -126,6 +126,7 @@ export function agentLaunchSurfaceFactory(
         ...(seeded?.model ? { optionsMode: 'replace-model-selection' as const } : {}),
         ...(seeded ? { options: seeded } : {}),
         ...(tabId ? { tabId } : {}),
+        ...(split ? { tabPlacement: { split } } : {}),
         ...(atRest ? { atRest: true as const } : {}),
         ...(firstMessage ? { firstMessage } : {}),
         ...(firstMessage && isPersonRpcCaller(context)
@@ -212,6 +213,7 @@ export function agentLaunchSurfaceFactory(
         ...(paneKey ? { ...paneIdentity(paneKey), requireFreshPane: true } : {}),
         ...(attributedLaunchSource ? { launchSource: attributedLaunchSource } : {}),
         ...(viewMode ? { viewMode } : {}),
+        ...(split ? { split } : {}),
         ...(accountEnv ? { accountEnv: { ...accountEnv } } : {}),
         ...(presentation && (!movesHostWindow || !hasEarlyTab || presentation === 'background')
           ? { presentation: movesHostWindow ? presentation : ('background' as const) }

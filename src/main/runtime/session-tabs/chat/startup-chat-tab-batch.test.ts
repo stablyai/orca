@@ -126,6 +126,7 @@ it('opens a chat in the empty split group its client launched it from', async ()
     tryHostIdForWorktree: () => LOCAL_EXECUTION_HOST_ID,
     ownerPlacementVisibilityFor: () => undefined,
     apply: (command, run) => store.applyLayoutCommand(command, [LOCAL_EXECUTION_HOST_ID], run),
+    openInSplit: () => Promise.reject(new Error('no split asked for')),
     answerLayoutWrite: async (request) => ({ ...(await request()), frameSeq: 1 })
   })
   const open = (id: string, placement?: { groupId: string }) =>

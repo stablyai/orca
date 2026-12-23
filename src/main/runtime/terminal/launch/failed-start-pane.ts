@@ -201,7 +201,8 @@ export abstract class OrcaRuntimeWithFailedStartPanes extends OrcaRuntimeWithCre
       ...(opts.startFailureShown ? { failureShown: opts.startFailureShown } : {}),
       resumeOutcomes: this.paneResumeOutcomes,
       resumesSleepingRecord: opts.resumesSleepingRecord === true
-    }
+    },
+    openInSplit: (tab, split) => this.openTabInSplit(tab, split)
   })
 
   // Not async: with the switch off this adds no await to every create.

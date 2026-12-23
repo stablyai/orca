@@ -7,6 +7,7 @@ import {
   readCliAgentLaunch
 } from './agent-launch-request'
 import { getRequiredStringFlag } from '../arguments/flags'
+import { getTabSplitFlag, tabSplitParams } from '../arguments/tab-split-flag'
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
 import {
@@ -19,6 +20,7 @@ export const AGENT_LAUNCH_HANDLERS: Record<string, CommandHandler> = {
     const launch = readCliAgentLaunch(flags, parseCliAgent(getRequiredStringFlag(flags, 'agent')), {
       createsWorktree: false
     })
+    const split = getTabSplitFlag(flags)
     if (client.isRemote && !flags.has('worktree')) {
       throw new RuntimeClientError(
         'invalid_argument',
@@ -48,7 +50,8 @@ export const AGENT_LAUNCH_HANDLERS: Record<string, CommandHandler> = {
       launch,
       {
         target: { kind: 'existing', worktree },
-        presentation: flags.get('focus') === true ? 'focused' : 'background'
+        presentation: flags.get('focus') === true ? 'focused' : 'background',
+        ...(await tabSplitParams(client, split, capabilities))
       },
       capabilities,
       rawArgs

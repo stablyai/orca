@@ -1,0 +1,2 @@
+export const TAB_SPLIT_NOTE =
+  '--split opens the tab in a pane on that side of the calling terminal, or of the active pane when the caller is a chat or not in this workspace. Focus stays where it is unless you pass --focus. When a pane on that side already holds only the same sort of tab (terminals and chats, or files and pages), the tab joins it instead of adding another pane. A host with no Orca window refuses --split.'

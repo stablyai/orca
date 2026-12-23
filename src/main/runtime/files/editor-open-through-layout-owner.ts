@@ -3,6 +3,7 @@
 import { randomUUID } from 'node:crypto'
 import { detectLanguage } from '../../../shared/editor-language/editor-language-detect'
 import type { LayoutApplyReply } from '../../../shared/workspace-layout/workspace-layout-command-types'
+import type { TabSplit } from '../../../shared/workspace-layout/tab-groups/tab-split-placement'
 import type {
   RuntimeEditorFileOpen,
   RuntimeEditorTabReveal
@@ -15,8 +16,10 @@ import { windowOwns } from '../session-tabs/person/person-workspace-target'
 
 export type EditorFileOpen = RuntimeEditorFileOpen
 
+type OpenEditorTab = Extract<WindowLayoutCommand, { type: 'openEditorTab' }>
+
 export type EditorOpenHost = {
-  applyLayoutCommand: (command: WindowLayoutCommand) => Promise<LayoutApplyReply>
+  applyLayoutCommand: (command: OpenEditorTab) => Promise<LayoutApplyReply>
   groupFor: (worktreeId: string) => string | undefined
   revealEditorTab?: (reveal: RuntimeEditorTabReveal) => void
   openInWindow: (open: EditorFileOpen) => void
@@ -26,9 +29,18 @@ export type EditorOpenHost = {
 export function createRuntimeEditorFileOpener(
   host: Pick<EditorOpenHost, 'applyLayoutCommand' | 'groupFor' | 'publishHeadlessTabs'> & {
     getNotifier(): RuntimeNotifier | null | undefined
+    openTabInSplit(tab: OpenEditorTab, split: TabSplit): Promise<LayoutApplyReply>
   }
 ): RuntimeFileCommandHost['openFile'] {
-  return async (worktreeId, filePath, relativePath, runtimeEnvironmentId, navigation, position) => {
+  return async (
+    worktreeId,
+    filePath,
+    relativePath,
+    runtimeEnvironmentId,
+    navigation,
+    position,
+    split
+  ) => {
     if (isChatScratchWorktreeId(worktreeId)) {
       throw new Error('chat_scratch_not_openable')
     }
@@ -40,12 +52,30 @@ export function createRuntimeEditorFileOpener(
       {
         ...host,
         revealEditorTab: (shown) => notifier?.revealEditorTab?.(shown),
-        openInWindow: (inWindow) => openEditorFileInWindow(notifier, inWindow)
+        openInWindow: (inWindow) => openEditorFileInWindow(notifier, inWindow),
+        ...(split ? splitOpenHost((tab) => host.openTabInSplit(tab, split)) : {})
       },
       open
     )
     if (!notifier?.openFile) {
       host.publishHeadlessTabs?.(worktreeId)
+    }
+  }
+}
+
+function splitOpenHost(
+  applyLayoutCommand: EditorOpenHost['applyLayoutCommand']
+): Pick<EditorOpenHost, 'applyLayoutCommand' | 'groupFor' | 'openInWindow'> {
+  return {
+    applyLayoutCommand,
+    groupFor: () => undefined,
+    openInWindow: () => {
+      throw Object.assign(
+        new Error(
+          'Another Orca host holds the tabs of this workspace, so this one cannot open a file in a split pane there. Nothing was opened.'
+        ),
+        { code: 'invalid_argument' }
+      )
     }
   }
 }
@@ -56,7 +86,7 @@ export async function openEditorFileThroughLayoutOwner(
 ): Promise<void> {
   const basename = open.relativePath.split(/[\\/]/).pop() || open.relativePath
   const runtimeEnvironmentId = open.runtimeEnvironmentId?.trim()
-  const command: WindowLayoutCommand = {
+  const command: OpenEditorTab = {
     type: 'openEditorTab',
     workspace: open.worktreeId,
     tabId: randomUUID(),

@@ -3,6 +3,7 @@ import { savedSessionId } from '../../agent-session/lifecycle/saved-structured-a
 import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import type { LayoutApplyReply } from '../../../../shared/workspace-layout/workspace-layout-command-types'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+import type { TabSplit } from '../../../../shared/workspace-layout/tab-groups/tab-split-placement'
 import { placeHeldEmptyGroups } from '../../../../shared/workspace-layout/tab-groups/held-empty-groups'
 import type { PartitionHeldLayout } from '../../../persistence/loading-store/workspace-sessions/held-layouts'
 import type { SavedPartitionCacheOwner } from '../../terminal/surface/saved-partition-layout-cache'
@@ -23,6 +24,12 @@ export type QueuedChatTabChange = {
   eligible?: () => boolean
 }
 
+export type ChatTabApplyRun = {
+  admit: (partitions?: readonly WorkspaceSessionState[]) => boolean
+  /** Where an opened chat goes, instead of the command's group. */
+  split?: TabSplit
+}
+
 /** Serialize changes against the current layout so close follows open; log refusals and continue. */
 export function createChatTabLayoutQueue(deps: {
   sessionOf: (worktreeId: string) => WorkspaceSessionState | null
@@ -32,10 +39,7 @@ export function createChatTabLayoutQueue(deps: {
   cacheOwner?: () => SavedPartitionCacheOwner | null
   heldLayoutsOf?: (hostId: WorkspaceSessionPartitionId) => PartitionHeldLayout | undefined
   ownerPlacementVisibilityFor?: OwnerPlacementVisibilityFor
-  apply: (
-    command: ChatTabLayoutCommand,
-    run?: { admit: (partitions?: readonly WorkspaceSessionState[]) => boolean }
-  ) => Promise<LayoutApplyReply>
+  apply: (command: ChatTabLayoutCommand, run?: ChatTabApplyRun) => Promise<LayoutApplyReply>
   /** Optional batched commit for multi-change restoration; returning false falls back to `apply`. */
   applyBatch?: (changes: readonly QueuedChatTabChange[]) => Promise<boolean>
 }) {
@@ -143,6 +147,7 @@ export function createChatTabLayoutQueue(deps: {
             let placementChanged = false
             const reply = command
               ? await deps.apply(command, {
+                  split: 'open' in queued.change ? queued.change.open.placement?.split : undefined,
                   admit: (partitions) => {
                     if (queued.eligible && !queued.eligible()) {
                       return false

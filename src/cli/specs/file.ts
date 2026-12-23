@@ -1,5 +1,6 @@
 import type { CommandSpec } from '../discovery/command-spec'
 import { CLI_GLOBAL_FLAGS as GLOBAL_FLAGS } from '../../shared/cli/cli-argument-boundary'
+import { TAB_SPLIT_NOTE } from './tab-split-note'
 
 export const FILE_OPEN_SYMLINK_HINT =
   "Check where symlinks or Windows junctions lead. To open a trusted file outside the host's allowed directories, select it yourself in the desktop app on that host."
@@ -10,12 +11,13 @@ export const FILE_COMMAND_SPECS: CommandSpec[] = [
     summary:
       'Open a file as a tab in its worktree without changing your view; --focus brings you to it',
     usage:
-      'orca file open <path> [--line <n> [--column <n>]] [--worktree <selector>] [--focus] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'path', 'line', 'column', 'worktree', 'focus'],
+      'orca file open <path> [--line <n> [--column <n>]] [--worktree <selector>] [--split <right|left|down|up>] [--focus] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'path', 'line', 'column', 'worktree', 'split', 'focus'],
     positionalArgs: ['path'],
     notes: [
       '--line and --column use 1-based positions; --column requires --line. Without --focus, the position is applied when you select the file. Markdown opens in source view for positioning. Older hosts open the file without positioning.',
       'The file opens as a tab in that worktree without changing what you are looking at, even in the worktree on screen. --focus brings you to it; agents should pass --focus only when the user asked to see the file.',
+      TAB_SPLIT_NOTE,
       'The path may be relative to the selected worktree or an absolute path inside that worktree. A leading ./ or ../ resolves from the current directory locally. When --worktree is omitted, local CLI calls infer the current Orca worktree from cwd.',
       FILE_OPEN_SYMLINK_HINT,
       'A server with no app window (`orca serve`, orcad) cannot open tabs, so this fails with renderer_unavailable and opens nothing.'
@@ -23,6 +25,7 @@ export const FILE_COMMAND_SPECS: CommandSpec[] = [
     examples: [
       'orca file open src/App.tsx',
       'orca file open src/App.tsx --line 42 --column 7 --focus',
+      'orca file open docs/plan.md --split right',
       'orca file open --path docs/readme.md --worktree active --focus'
     ]
   },

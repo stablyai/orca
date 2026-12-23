@@ -5,6 +5,7 @@ import type { RuntimeFileOpenResult } from '../../shared/file-access/runtime-edi
 import type { RuntimeNavigationTarget } from '../../shared/remote-runtime/session-graph/runtime-navigation'
 import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
 import { getOptionalStringFlag, getRequiredStringFlag } from '../arguments/flags'
+import { getTabSplitFlag, tabSplitParams } from '../arguments/tab-split-flag'
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { readFileChanges } from './file-change-entries'
@@ -153,13 +154,15 @@ export const FILE_HANDLERS: Record<string, CommandHandler> = {
   'file open': async (ctx) => {
     const path = getRequiredStringFlag(ctx.flags, 'path')
     const position = getFileOpenPosition(ctx.flags)
+    const split = getTabSplitFlag(ctx.flags)
     const worktree = await getFileWorktreeSelector(ctx)
     const relativePath = await resolveFilePath(ctx, worktree, path)
     const result = await callFileOpen(ctx, 'files.open', {
       worktree,
       relativePath,
       navigation: getFileOpenNavigation(ctx.flags),
-      ...position
+      ...position,
+      ...(await tabSplitParams(ctx.client, split))
     })
     requireOpened(result.result, relativePath)
     printResult(result, ctx.json, formatFileOpen)

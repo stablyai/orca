@@ -36,6 +36,14 @@ export async function createDesktopTerminal(
       timeoutMessage: 'Terminal creation timed out',
       payload
     })
+  // Main writes a split itself; the window only names the active workspace.
+  if (opts.split) {
+    const active = await request({ resolveWorktreeOnly: true })
+    if (!active.worktreeId) {
+      throw new Error(active.error ?? 'runtime_unavailable')
+    }
+    return runtime.createTerminal(`id:${physicalWorkspaceOf(active.worktreeId)}`, opts)
+  }
   // Only the window knows the active workspace. Pin it so the checked command cannot switch hosts.
   let worktreeId: string | undefined
   if (opts.checkResume && opts.command && parseResumeInvocations(opts.command).length) {
