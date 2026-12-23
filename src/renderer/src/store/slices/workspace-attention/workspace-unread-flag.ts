@@ -1,4 +1,3 @@
-import { getResolvedExecutionHostIdForWorktree } from '@/lib/workspace/ownership/resolved-worktree-execution-host'
 import {
   composeWorktreeHostIdentity,
   getExecutionHostIdFromWorktreeHostIdentity,
@@ -20,7 +19,12 @@ import type { WorkspaceAttentionGet, WorkspaceAttentionSet } from './workspace-a
 import { workspaceHasLiveMarkerForHost } from './workspace-marker-host'
 import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '../../../../../shared/sidebar-list/feed/sidebar-inputs-switch'
 import { ownerHostOwnsSidebarInputs } from '../worktrees/listing/owner-host-sidebar-inputs'
-import { folderRowOnHost, folderRowToMark, isWorkspaceFlagSet } from './workspace-unread-flag-reads'
+import {
+  folderRowOnHost,
+  folderRowToMark,
+  isWorkspaceFlagSet,
+  markedRowHostId
+} from './workspace-unread-flag-reads'
 
 // The persisted workspace flag `isUnread`. Only the workspace-attention module writes it.
 
@@ -31,17 +35,10 @@ export function markWorkspaceUnreadFlag(
   /** The news's host, so a same-ID row on another host stays read; unset resolves it. */
   executionHostId?: ExecutionHostId
 ): void {
-  noteMarkerRaise(set, get, worktreeId, executionHostId)
-  // Capture the row’s host before async owner check: same-ID folder focus may move meanwhile. Current owners raise flags; legacy owners need renderer fallback.
+  // Capture the row’s host before async owner check: same-ID focus may move meanwhile. Current owners raise flags; legacy owners need renderer fallback.
   const state = get()
-  const workspaceScope = parseWorkspaceKey(worktreeId)
-  const folderRow =
-    workspaceScope?.type === 'folder'
-      ? folderRowToMark(state, worktreeId, workspaceScope.folderWorkspaceId)
-      : undefined
-  const rowHostId = folderRow
-    ? getFolderWorkspaceHostId(folderRow, state.projectGroups)
-    : executionHostId
+  const rowHostId = markedRowHostId(state, worktreeId, executionHostId)
+  noteMarkerRaise(set, get, worktreeId, rowHostId)
   if (!ORCA_SIDEBAR_INPUTS_IS_MAIN) {
     raiseWorkspaceUnreadFlag(set, get, worktreeId, rowHostId)
     return
@@ -85,19 +82,18 @@ function noteMarkerRaise(
   set: WorkspaceAttentionSet,
   get: WorkspaceAttentionGet,
   worktreeId: string,
-  executionHostId: ExecutionHostId | undefined
+  hostId: ExecutionHostId | undefined
 ): void {
+  if (!hostId) {
+    return
+  }
   const state = get()
   const workspaceScope = parseWorkspaceKey(worktreeId)
-  const folderRow =
+  const row =
     workspaceScope?.type === 'folder'
-      ? folderRowToMark(state, worktreeId, workspaceScope.folderWorkspaceId)
-      : undefined
-  const row = folderRow ?? findKnownWorktreeById(state, worktreeId, executionHostId)
-  const hostId = folderRow
-    ? getFolderWorkspaceHostId(folderRow, state.projectGroups)
-    : (executionHostId ?? getResolvedExecutionHostIdForWorktree(state, worktreeId))
-  if (!row || row.isUnread || !hostId) {
+      ? folderRowOnHost(state, workspaceScope.folderWorkspaceId, hostId)
+      : findKnownWorktreeById(state, worktreeId, hostId)
+  if (!row || row.isUnread) {
     return
   }
   const identity = composeWorktreeHostIdentity(hostId, worktreeId)
