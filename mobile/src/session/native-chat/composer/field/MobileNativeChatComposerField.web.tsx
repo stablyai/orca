@@ -71,7 +71,7 @@ export function MobileNativeChatComposerField(props: MobileNativeChatComposerFie
   const [editor, setEditor] = useState<Editor | null>(null)
   const composingText = useRef('')
   const resettingComposition = useRef(false)
-  const compositionOpen = useRef(false)
+  const awaitingLateCommit = useRef(false)
   const stateBeforeLateCommit = useRef<EditorState | null>(null)
   const draftScope = useRef(draftScopeKey)
   const initial = useRef({ value, imageCount })
@@ -95,6 +95,7 @@ export function MobileNativeChatComposerField(props: MobileNativeChatComposerFie
     } finally {
       view.dom.removeAttribute('data-native-chat-composition-reset')
       resettingComposition.current = false
+      awaitingLateCommit.current = true
     }
   }
 
@@ -117,6 +118,10 @@ export function MobileNativeChatComposerField(props: MobileNativeChatComposerFie
     }
     reportSelection(view)
     if (tr.docChanged) {
+      // A paste can itself have reset the keyboard. Ordinary typing starts a new edit.
+      if (awaitingLateCommit.current && tr.getMeta('uiEvent') !== 'paste') {
+        awaitingLateCommit.current = false
+      }
       props.onChangeText?.(promptDoc.promptText(view.state.doc))
     }
   })
@@ -191,9 +196,9 @@ export function MobileNativeChatComposerField(props: MobileNativeChatComposerFie
     if (!element) {
       return
     }
-    const setComp = (text: string, open: boolean) => {
+    const setComp = (text: string) => {
       composingText.current = text
-      compositionOpen.current = open
+      awaitingLateCommit.current = false
       return false
     }
     const instance = new Editor({
@@ -215,15 +220,15 @@ export function MobileNativeChatComposerField(props: MobileNativeChatComposerFie
         handleDOMEvents: {
           paste: (view, event) => paste(view, event),
           beforeinput: (view, event) => beforeInput(view, event),
-          compositionstart: () => setComp('', true),
+          compositionstart: () => setComp(''),
           compositionupdate: (view, event) => {
             // After a reset, iOS commits the old candidate over the new draft without a compositionstart.
-            if (!compositionOpen.current) {
+            if (awaitingLateCommit.current) {
               stateBeforeLateCommit.current = view.state
             }
-            return setComp(event.data, true)
+            return setComp(event.data)
           },
-          compositionend: () => setComp('', false),
+          compositionend: () => setComp(''),
           focus: (view) => handleFocus(view, true),
           blur: (view) => handleFocus(view, false)
         }
