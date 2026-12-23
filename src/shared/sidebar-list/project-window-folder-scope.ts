@@ -1,6 +1,7 @@
 import { getWorktreeExecutionHostId, type ExecutionHostId } from '../execution-host/execution-host'
 import { getFolderWorkspaceHostId } from '../folder-workspaces/folder-workspace-host-id'
 import type { FolderWorkspace } from '../folder-workspaces/folder-workspace-types'
+import type { Repo } from '../repository/repo-types'
 import type { ProjectGroup } from '../project/groups/project-group-types'
 import { workspaceIdentityOf } from '../window-ownership/window-claims'
 import { filterFolderWorkspacesFromOtherDevices } from '../workspace-view/workspace-creator-visibility'
@@ -19,6 +20,8 @@ export function scopeFolderWorkspacesForProjectWindow(args: {
   readonly scope: ProjectWindowScope | undefined
   readonly folderWorkspaces: readonly FolderWorkspace[]
   readonly projectGroups: readonly ProjectGroup[]
+  /** The projects this window lists. */
+  readonly scopedRepos: readonly Repo[]
 }): {
   readonly scopedFolderWorkspaces: FolderWorkspace[]
   readonly scopedProjectGroups: ProjectGroup[]
@@ -51,14 +54,28 @@ export function scopeFolderWorkspacesForProjectWindow(args: {
     const hostId = getFolderWorkspaceHostId(folder, projectGroups)
     return targetIdentities.has(workspaceIdentityOf(hostId, folderWorkspaceKey(folder.id)))
   })
-  if (scopedFolderWorkspaces.length === 0) {
-    return { scopedFolderWorkspaces: [], scopedProjectGroups: [] }
+  const parentOf = new Map(projectGroups.map((group) => [group.id, group.parentGroupId]))
+  const neededGroupIds = new Set<string>()
+  const members = scope.kind === 'workspace' ? args.scopedRepos : []
+  for (const { projectGroupId } of [...scopedFolderWorkspaces, ...members]) {
+    let id = projectGroupId
+    while (id && !neededGroupIds.has(id)) {
+      neededGroupIds.add(id)
+      id = scope.kind === 'workspace' ? parentOf.get(id) : null
+    }
   }
-  const neededGroupIds = new Set(scopedFolderWorkspaces.map((folder) => folder.projectGroupId))
   return {
     scopedFolderWorkspaces,
     scopedProjectGroups: projectGroups.filter((group) => neededGroupIds.has(group.id))
   }
+}
+
+/** True when a window scope uses its own bot-worker dedup instead of the global hidden-bot filter. */
+export function shouldSkipBotHiddenFilter(scope: ProjectWindowScope | undefined): boolean {
+  return (
+    scope?.kind === 'tab' ||
+    (scope?.kind === 'workspace' && Boolean(scope.botHomeIdentities?.length))
+  )
 }
 
 /** Resolve visible folder workspaces and project groups for feed planning, respecting window scope and host/device filters. */
@@ -66,6 +83,7 @@ export function resolveFeedFolderScope(args: {
   readonly projectWindowScope: ProjectWindowScope | undefined
   readonly folderWorkspaces: readonly FolderWorkspace[]
   readonly projectGroups: readonly ProjectGroup[]
+  readonly scopedRepos: readonly Repo[]
   readonly botListedWorktreeIdentities: ReadonlySet<string> | undefined
   readonly visibleHostIdSet: ReadonlySet<ExecutionHostId> | null
   readonly defaultHostId: ExecutionHostId
@@ -76,12 +94,14 @@ export function resolveFeedFolderScope(args: {
   readonly visibleProjectGroups: readonly ProjectGroup[]
 } {
   const isTabScope = args.projectWindowScope?.kind === 'tab'
+  const skipBotHiddenFilter = shouldSkipBotHiddenFilter(args.projectWindowScope)
   const scoped = scopeFolderWorkspacesForProjectWindow({
     scope: args.projectWindowScope,
     folderWorkspaces: args.folderWorkspaces,
-    projectGroups: args.projectGroups
+    projectGroups: args.projectGroups,
+    scopedRepos: args.scopedRepos
   })
-  const filteredFolders = isTabScope
+  const filteredFolders = skipBotHiddenFilter
     ? scoped.scopedFolderWorkspaces
     : withoutBotListedFolderWorkspaces(
         scoped.scopedFolderWorkspaces,
@@ -110,13 +130,34 @@ export function resolveFeedFolderScope(args: {
   }
 }
 
+type WorktreeLineageById = Readonly<Record<string, { readonly parentWorktreeId?: string | null }>>
+
+function lineageParentOf(
+  identity: string,
+  worktreeLineageById?: WorktreeLineageById,
+  lineageParentIdentities?: ReadonlyMap<string, string>
+): string | null {
+  const crossStoreParent = lineageParentIdentities?.get(identity)
+  if (crossStoreParent) {
+    return crossStoreParent
+  }
+  const separator = identity.indexOf('|')
+  if (separator <= 0) {
+    return null
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: identity was built by workspaceIdentityOf(hostId, id).
+  const hostId = identity.slice(0, separator) as ExecutionHostId
+  const parentId = worktreeLineageById?.[identity.slice(separator + 1)]?.parentWorktreeId
+  return parentId ? workspaceIdentityOf(hostId, parentId) : null
+}
+
 /** Collect host-qualified identities in a tab window's workspace lineage subtree (including cross-host and folder-nested children). */
 export function collectTabSubtreeIdentities(
   scope: Extract<ProjectWindowScope, { kind: 'workspace' | 'tab' }>,
   allWorktrees: readonly Worktree[],
   repoOf: RepoOfWorktree,
   defaultHostId: ExecutionHostId,
-  worktreeLineageById?: Readonly<Record<string, { readonly parentWorktreeId?: string | null }>>,
+  worktreeLineageById?: WorktreeLineageById,
   lineageParentIdentities?: ReadonlyMap<string, string>
 ): Set<string> {
   const rootIdentity = workspaceIdentityOf(scope.hostId, scope.workspaceKey)
@@ -132,21 +173,41 @@ export function collectTabSubtreeIdentities(
         break
       }
       seen.add(cursor)
-      const crossStoreParent: string | undefined = lineageParentIdentities?.get(cursor)
-      if (crossStoreParent) {
-        cursor = crossStoreParent
-        continue
-      }
-      const separator = cursor.indexOf('|')
-      if (separator <= 0) {
-        break
-      }
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: cursor was built by workspaceIdentityOf(hostId, id).
-      const cursorHostId = cursor.slice(0, separator) as ExecutionHostId
-      const cursorId = cursor.slice(separator + 1)
-      const parentId: string | null = worktreeLineageById?.[cursorId]?.parentWorktreeId ?? null
-      cursor = parentId ? workspaceIdentityOf(cursorHostId, parentId) : null
+      cursor = lineageParentOf(cursor, worktreeLineageById, lineageParentIdentities)
     }
   }
   return included
+}
+
+/** Build an identity predicate excluding a mixed window's bot-owned workers while keeping directly moved workspaces. */
+export function createWindowBotClaimExcluder(
+  scope: ProjectWindowScope,
+  worktreeLineageById?: WorktreeLineageById,
+  lineageParentIdentities?: ReadonlyMap<string, string>
+): ((identity: string) => boolean) | null {
+  if (scope.kind !== 'workspace' || !scope.botHomeIdentities?.length) {
+    return null
+  }
+  const botHomeIdentities = new Set(scope.botHomeIdentities)
+  const targets = scope.workspaceTargets ?? [
+    { hostId: scope.hostId, workspaceKey: scope.workspaceKey }
+  ]
+  const directWorkspaceIdentities = new Set<string>(
+    targets.map((target) => workspaceIdentityOf(target.hostId, target.workspaceKey))
+  )
+  return (identity) => {
+    let cursor: string | null = identity
+    const seen = new Set<string>()
+    while (cursor && !seen.has(cursor)) {
+      if (directWorkspaceIdentities.has(cursor)) {
+        return false
+      }
+      if (botHomeIdentities.has(cursor)) {
+        return true
+      }
+      seen.add(cursor)
+      cursor = lineageParentOf(cursor, worktreeLineageById, lineageParentIdentities)
+    }
+    return false
+  }
 }
