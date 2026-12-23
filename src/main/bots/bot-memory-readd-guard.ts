@@ -3,7 +3,8 @@
 // unless its owner's own words in that turn ask for it.
 import { join } from 'node:path'
 import type { AgentJournalRenderItem } from '../../shared/agent-session/journal/agent-session-journal-types'
-import { botMemoryDate, parseBotMemoryFacts } from '../../shared/bot-memory-lines'
+import { botMemoryLineFact } from '../../shared/bot-memory-line-fact'
+import { botMemoryDate } from '../../shared/bot-memory-lines'
 import type { BotMemoryHistoryRow } from '../../shared/bots/bot-memory-history'
 import type { BotHomeFilesystem } from './bot-home'
 import type { BotMemoryRecord } from './bot-memory-record'
@@ -17,15 +18,13 @@ const SAME_LINE = 0.8
 /** Share of the line's key words the owner's own words must hold for the owner to have asked. */
 const OWNER_ASKED = 0.5
 
-/** A line's fact text without bullet, leading date or Orca's source mark. */
-const factText = (line: string): string => parseBotMemoryFacts(line)[0]?.text ?? line
-
 /** A fact's words for matching; its whole text when it has none, never empty for a real line. */
 const plainText = (text: string): string =>
   lineWords(text).join(' ') || text.replace(/\s+/g, ' ').trim().toLowerCase()
 
 /** The lines of `added` a tidy-up moved out of MEMORY.md in the last two weeks, by their words or
- *  near enough, that `ownerWords` doesn't ask for. */
+ *  near enough, that `ownerWords` doesn't ask for. Near enough needs the same date: a reworded
+ *  line under another date can be a real update. */
 export function linesToKeepOut(
   added: readonly string[],
   history: readonly BotMemoryHistoryRow[],
@@ -38,15 +37,17 @@ export function linesToKeepOut(
   if (moved.length === 0) {
     return []
   }
-  const movedTexts = moved.map(factText)
-  const words = new Set(movedTexts.map(plainText).filter((word) => word !== ''))
-  const movedWords = movedTexts.map(keyWords)
+  const movedFacts = moved.map(botMemoryLineFact)
+  const words = new Set(movedFacts.map(({ text }) => plainText(text)).filter((word) => word !== ''))
+  const movedWords = movedFacts.map(({ date, text }) => ({ date, words: keyWords(text) }))
   return added.filter((line) => {
-    const text = factText(line)
+    const { date, text } = botMemoryLineFact(line)
     const mine = keyWords(text)
     return (
       (words.has(plainText(text)) ||
-        movedWords.some((old) => wordSimilarity(old, mine) >= SAME_LINE)) &&
+        movedWords.some(
+          (old) => old.date === date && wordSimilarity(old.words, mine) >= SAME_LINE
+        )) &&
       lineCoverage(text, ownerWords) < OWNER_ASKED
     )
   })
