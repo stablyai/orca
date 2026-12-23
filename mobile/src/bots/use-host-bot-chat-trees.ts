@@ -117,8 +117,15 @@ export function useHostBotChatTrees(args: {
       if (AppState.currentState !== 'active') {
         return
       }
-      if (event.type === 'agentListChanged' || (event.type === 'ready' && 'replayed' in event)) {
+      if (event.type === 'ready' && 'replayed' in event) {
         readPaired(() => true)
+      } else if (event.type === 'agentListChanged') {
+        const botIds = readAgentListChangedBotIds(event)
+        if (!botIds) {
+          readPaired(() => true)
+        } else if (botIds.size > 0) {
+          readPaired((botId) => botIds.has(botId))
+        }
       } else if (event.type === 'botsChanged') {
         const scope = readBotChangeScope(event)
         readPaired((botId) => botChangeConcerns(scope, { botId, kinds: BOT_WORK_KINDS }))
@@ -131,4 +138,17 @@ export function useHostBotChatTrees(args: {
   }, [reads, client, paused])
 
   return trees
+}
+
+function readAgentListChangedBotIds(event: unknown): ReadonlySet<string> | undefined {
+  if (
+    !event ||
+    typeof event !== 'object' ||
+    !('botIds' in event) ||
+    !Array.isArray(event.botIds) ||
+    !event.botIds.every((id): id is string => typeof id === 'string')
+  ) {
+    return undefined
+  }
+  return new Set(event.botIds)
 }
