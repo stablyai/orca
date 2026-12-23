@@ -271,6 +271,7 @@ export abstract class OrcaRuntimeWithFailedStartPanes extends OrcaRuntimeWithCre
           const created = await run()
           // Shown with the terminal it started, so every view that attaches seeds it, a reload too.
           if (launchStatus && created.ptyId && !created.isReattach) {
+            this.dropClosedPaneFacts([this.paneLaunchStatuses, this.paneResumeOutcomes])
             this.paneLaunchStatuses.set(paneKey, launchStatus, { ptyId: created.ptyId })
           }
           return created

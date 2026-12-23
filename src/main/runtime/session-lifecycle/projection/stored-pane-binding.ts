@@ -31,6 +31,27 @@ function bindingForRow(
   return layout ? layout.ptyIdsByLeafId?.[leafId] : (row.ptyId ?? undefined)
 }
 
+/** Every stored leaf id, plus the ids of tabs saved with no layout, whose one pane names no leaf. */
+export function storedLeafAndBareTabIds(
+  sessions: Iterable<WorkspaceSessionState | null | undefined>
+): Set<string> {
+  const ids = new Set<string>()
+  for (const session of sessions) {
+    const layouts = session?.terminalLayoutsByTabId ?? {}
+    for (const layout of Object.values(layouts)) {
+      for (const leafId of collectPersistedTerminalLeafIds(layout)) {
+        ids.add(leafId)
+      }
+    }
+    for (const row of Object.values(session?.tabsByWorktree ?? {}).flat()) {
+      if (!layouts[row.id]) {
+        ids.add(row.id)
+      }
+    }
+  }
+  return ids
+}
+
 /** Resolves the tab's holding partition first (matching layout apply), falling back to the workspace session. */
 export function storedPaneBindingForTab(
   pane: RestoredPane,

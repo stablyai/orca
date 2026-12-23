@@ -51,6 +51,15 @@ export class PaneLiveFacts<T> {
     this.changed(from)
   }
 
+  /** Forgets facts of closed panes. No pane publishes them, so nothing changed. */
+  dropClosed(isClosed: (paneKey: string, ptyId: string) => boolean): void {
+    for (const [paneKey, { awaits }] of this.byPaneKey) {
+      if (awaits && isClosed(paneKey, awaits.ptyId)) {
+        this.byPaneKey.delete(paneKey)
+      }
+    }
+  }
+
   get size(): number {
     return this.byPaneKey.size
   }

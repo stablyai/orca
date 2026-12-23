@@ -20,8 +20,34 @@ import {
   type FirstSize,
   type FirstSizePane
 } from '../../../ipc/pty/delivery/pty-first-size'
+import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
+import { storedLeafAndBareTabIds } from '../../session-lifecycle/projection/stored-pane-binding'
+import type { PaneLiveFacts } from '../surface/pane-live-facts'
 
 export abstract class RuntimeAgentLaunchPreparation extends RuntimeTerminalNames {
+  /** Closed: its terminal is not connected and no saved layout holds the pane. */
+  protected dropClosedPaneFacts(facts: readonly PaneLiveFacts<unknown>[]): void {
+    const partitionIds = this.store?.getAllWorkspaceSessionPartitionIds?.()
+    if (!partitionIds) {
+      return
+    }
+    let open: ReadonlySet<string> | null = null
+    const isClosed = (paneKey: string, ptyId: string): boolean => {
+      const pane = parsePaneKey(paneKey)
+      if (!pane || this.ptysById.get(ptyId)?.connected) {
+        return false
+      }
+      open ??= storedLeafAndBareTabIds(
+        partitionIds.map((id) => this.store?.getWorkspaceSession?.(id))
+      )
+      // By leaf in any tab: a move commits its layout before its facts are rekeyed.
+      return !open.has(pane.leafId) && !open.has(pane.tabId)
+    }
+    for (const paneFacts of facts) {
+      paneFacts.dropClosed(isClosed)
+    }
+  }
+
   async resolveAgentTerminalCreateOptions(
     workspace: TerminalWorkspaceLaunchScope,
     opts: TerminalCreateOptions,
