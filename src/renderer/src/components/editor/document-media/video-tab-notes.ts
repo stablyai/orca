@@ -2,10 +2,11 @@ import type { NativeChatMediaNote } from '@/components/native-chat/media/notes/n
 import type { EditorTabViewStateOwner } from '../model-lifetime/retention/editor-view-state-cache'
 
 type Notes = readonly NativeChatMediaNote[]
+const EMPTY: Notes = []
 const byFile = new Map<string, Map<string, Notes>>()
 
 export function readVideoTabNotes({ fileId, tabId }: EditorTabViewStateOwner): Notes {
-  return byFile.get(fileId)?.get(tabId) ?? []
+  return byFile.get(fileId)?.get(tabId) ?? EMPTY
 }
 
 export function forgetVideoNotes(fileId: string, tabId?: string): void {
@@ -53,5 +54,17 @@ export function rekeyVideoTabNotes(
   }
   for (const [fileId, tabs] of moved) {
     byFile.set(fileId, tabs)
+  }
+}
+
+// Delivery can finish after the file was renamed, closed, or given a new draft.
+export function clearDeliveredVideoNotes(snapshot: Notes): void {
+  for (const [fileId, tabs] of byFile) {
+    for (const [tabId, notes] of tabs) {
+      if (notes === snapshot) {
+        forgetVideoNotes(fileId, tabId)
+        return
+      }
+    }
   }
 }

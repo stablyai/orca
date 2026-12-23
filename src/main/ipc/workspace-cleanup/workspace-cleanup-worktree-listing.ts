@@ -1,8 +1,10 @@
-import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
 import {
-  listRepoWorktreeGraph,
-  createFolderWorktree
-} from '../../workspaces/catalog/repo-worktrees'
+  listWorktreeGraph,
+  listWorktreesStrict
+} from '../../git/worktrees/catalog/worktree-listing'
+import { preserveFolderUpgradeWorktreePathAsync } from '../../workspaces/catalog/folder-upgrade-worktree-path'
+import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
+import { createFolderWorktree } from '../../workspaces/catalog/repo-worktrees'
 import type { Repo } from '../../../shared/repository/repo-types'
 import { isFolderRepo } from '../../../shared/repository/repo-kind'
 import { composeWorktreeId } from '../../../shared/worktree/id'
@@ -13,7 +15,10 @@ import { isWorktreeMetaOwnedByRepo } from '../../workspaces/catalog/worktree-met
 import { synthesizeDisconnectedSshCleanupCandidates } from './workspace-cleanup-disconnected-ssh'
 import { listWorkspaceCleanupFolderWorkspaces } from './workspace-cleanup-folder-workspaces'
 import { shouldScanBroadWorkspaceCleanupWorktree } from './workspace-cleanup-scan-eligibility'
-import type { WorkspaceCleanupScanRepoProgress } from './workspace-cleanup-progress-emitter'
+import type {
+  WorkspaceCleanupCatalogCheck,
+  WorkspaceCleanupScanRepoProgress
+} from './workspace-cleanup-progress-emitter'
 import type {
   WorkspaceCleanupScanError,
   WorkspaceCleanupScanResult
@@ -40,15 +45,21 @@ import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
 } from '../../../shared/execution-host/execution-host'
-import { wslDistroForPath } from '../../wsl/filesystem/wsl-unc-access-gate'
+import { assertWslUncPathRunning, wslDistroForPath } from '../../wsl/filesystem/wsl-unc-access-gate'
+import { isWslDistroNotRunningRefusal } from '../../../shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
 import { resolveWorktreeScanRuntime } from '../../runtime/workspaces/catalog/runtime-worktree-scan-cache'
 import { readDesktopWorktreeCatalog } from '../worktrees/listing/detected-worktree-scan-cache'
+import { peekWorktreeCatalog } from '../../workspaces/catalog/repo-worktree-catalog-owner'
+import type { WorktreeCatalogObservation } from '../../workspaces/catalog/repo-worktree-catalog-observation'
+
+const verifiedForPass = new WeakMap<WorktreeCatalogObservation, string>()
 
 export async function listCleanupGitWorktrees(
   store: RuntimeStore,
   repo: Repo,
   repoIsFolder: boolean,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  catalogCheck: WorkspaceCleanupCatalogCheck = 'verify'
 ): Promise<{
   route: WorkspaceCleanupGitRoute
   gitWorktrees: GitWorktreeInfo[]
@@ -62,13 +73,25 @@ export async function listCleanupGitWorktrees(
     return { route, gitWorktrees: [] }
   }
   const localGitOptions = getLocalProjectWorktreeGitOptions(store, repo)
+  // Scans run unasked (hourly, and on opening review): a stopped distro is refused, not listed empty (E9).
+  await assertWslUncPathRunning(repo.path, localGitOptions.wslDistro)
   return {
     route,
     localGitOptions,
     gitWorktrees: await withWorkspaceCleanupTimeout(
-      async (signal) =>
-        (await readSharedLocalCatalog(store, repo, localGitOptions)) ??
-        (await listRepoWorktreeGraph(repo, { ...localGitOptions, signal })),
+      async (signal) => {
+        const options = { ...localGitOptions, signal }
+        if (catalogCheck !== 'fresh') {
+          const rows = await readSharedLocalCatalog(store, repo, localGitOptions, catalogCheck)
+          if (rows) {
+            return rows
+          }
+        }
+        // Never join a raw listing started before this lock check.
+        const list = catalogCheck === 'fresh' ? listWorktreesStrict : listWorktreeGraph
+        const rows = await list(repo.path, options)
+        return preserveFolderUpgradeWorktreePathAsync(repo, rows)
+      },
       WORKSPACE_CLEANUP_GIT_READ_TIMEOUT_MS,
       'Timed out listing worktrees.',
       signal
@@ -80,7 +103,8 @@ export async function listCleanupGitWorktrees(
 async function readSharedLocalCatalog(
   store: RuntimeStore,
   repo: Repo,
-  gitOptions: { wslDistro?: string }
+  gitOptions: { wslDistro?: string },
+  catalogCheck: WorkspaceCleanupCatalogCheck
 ): Promise<GitWorktreeInfo[] | null> {
   // A WSL listing must not boot a stopped distro (E9); keep the existing listing there.
   if (
@@ -89,17 +113,28 @@ async function readSharedLocalCatalog(
   ) {
     return null
   }
+  const runtimeKey = resolveWorktreeScanRuntime(store, repo).runtimeKey
+  const passId = typeof catalogCheck === 'object' ? catalogCheck.passId : undefined
+  const known = passId && peekWorktreeCatalog(repo, runtimeKey)
+  const samePass =
+    known &&
+    known.current &&
+    !known.latestScanFailed &&
+    verifiedForPass.get(known.observation) === passId
   const { observation, superseded } = await readDesktopWorktreeCatalog(
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: as in the runtime catalog reader, the hygiene plan reads only settings, worktree meta and roots.
     store as unknown as Store,
     repo,
-    resolveWorktreeScanRuntime(store, repo).runtimeKey,
+    runtimeKey,
     gitOptions,
-    false
+    false,
+    catalogCheck !== 'reuse' && !samePass
   )
-  // Superseded or failed owner reads fall back to this listing's own Git read.
   if (!observation || superseded || observation.outcome.kind === 'failed') {
     return null
+  }
+  if (passId && !samePass) {
+    verifiedForPass.set(observation, passId)
   }
   return observation.outcome.kind === 'rows' ? observation.outcome.worktrees : []
 }
@@ -115,7 +150,7 @@ export function handleRepoWorktreeListError(args: {
   if (error instanceof ExecutionHostNotDispatchableError) {
     // Routine for a runtime host, whose cleanup belongs to that environment's own server.
     console.warn('Workspace cleanup skipped a host this process does not execute', error.hostId)
-  } else {
+  } else if (!isWslDistroNotRunningRefusal(error)) {
     console.error('Workspace cleanup repo scan failed', error)
   }
   if (isRemoteWorkspaceCleanupHost(repo) && !targeted) {
@@ -144,6 +179,7 @@ export async function discoverWorkspaceCleanupRepo(
     scannedAt: number
     targetWorktreeIds?: ReadonlySet<string>
     includeAllWorkspaces: boolean
+    catalogCheck: WorkspaceCleanupCatalogCheck
     signal?: AbortSignal
   } & WorkspaceCleanupScanRepoProgress
 ): Promise<DiscoveredLocalCleanupRepo | { result: WorkspaceCleanupScanResult }> {
@@ -151,7 +187,13 @@ export async function discoverWorkspaceCleanupRepo(
   const repoIsFolder = isFolderRepo(repo)
   let discovered: Awaited<ReturnType<typeof listCleanupGitWorktrees>>
   try {
-    discovered = await listCleanupGitWorktrees(store, repo, repoIsFolder, args.signal)
+    discovered = await listCleanupGitWorktrees(
+      store,
+      repo,
+      repoIsFolder,
+      args.signal,
+      args.catalogCheck
+    )
   } catch (error) {
     if (error instanceof WorkspaceCleanupScanCancelledError) {
       throw error

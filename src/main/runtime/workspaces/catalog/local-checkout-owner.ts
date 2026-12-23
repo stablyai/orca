@@ -1,0 +1,179 @@
+import { realpath, stat } from 'node:fs/promises'
+import path from 'node:path'
+import { forEachWithConcurrency } from '../../../../shared/concurrency/map-with-concurrency'
+import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
+import {
+  getRepoExecutionHostId,
+  LOCAL_EXECUTION_HOST_ID
+} from '../../../../shared/execution-host/execution-host'
+import { parseWslUncPath } from '../../../../shared/file-access/wsl-paths'
+import {
+  isMissingGitAdminEntry,
+  readGitAdminFile,
+  resolveGitCommonDirectory
+} from '../../../../shared/git/metadata/git-common-directory'
+import { resolveGitMetadataPath } from '../../../../shared/git/metadata/git-metadata-path'
+import { parseGitdirMarkerPayload } from '../../../../shared/git/metadata/gitdir-marker-payload'
+import { listLinkedWorktreePaths } from '../../../../shared/git/worktrees/git-worktree-admin'
+import { isFolderRepo } from '../../../../shared/repository/repo-kind'
+import type { Repo } from '../../../../shared/repository/repo-types'
+import { areWorktreePathsEqual } from '../../../git/worktrees/catalog/worktree-path-comparison'
+import { BACKGROUND_WORKTREE_FS_CONCURRENCY } from '../../../lib/worktree-background-fs-semaphore'
+import {
+  guardWslUncPathAccess,
+  wslStopTripwireForPath
+} from '../../../wsl/filesystem/wsl-unc-access-gate'
+import { runtimePathsEqual } from './runtime-worktree-path-identity'
+import { parseExactWorktreeIdSelector } from './runtime-worktree-selection'
+
+// A miss answers an interactive lookup, so a hung drive may delay it only briefly.
+const CHECKOUT_OWNER_READ_BUDGET_MS = 500
+
+export type ExplicitCheckout = { repoId: string | null; path: string }
+
+/** The checkout a `path:` or `id:` selector names; null for any other selector. */
+export function explicitCheckoutOf(selector: string): ExplicitCheckout | null {
+  if (selector.startsWith('path:')) {
+    const checkoutPath = selector.slice('path:'.length)
+    return checkoutPath ? { repoId: null, path: checkoutPath } : null
+  }
+  const named = selector.startsWith('id:') ? parseExactWorktreeIdSelector(selector) : null
+  return named && { repoId: named.repoId, path: named.path }
+}
+
+/** The registered local repo that may own the checkout; null when unreadable or out of time.
+ * An `id:` names its repo, so its path is never read: a sandboxed plugin panel can supply it. */
+export async function findLocalCheckoutOwner(
+  checkout: ExplicitCheckout,
+  repos: readonly Repo[]
+): Promise<Repo | null> {
+  const candidates = repos.filter(
+    (repo) => !isFolderRepo(repo) && getRepoExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID
+  )
+  if (checkout.repoId !== null) {
+    return candidates.find((repo) => repo.id === checkout.repoId) ?? null
+  }
+  if (candidates.length === 0) {
+    return null
+  }
+  const expired = AbortSignal.timeout(CHECKOUT_OWNER_READ_BUDGET_MS)
+  return withTimeout(
+    readCheckoutOwner(checkout.path, candidates, expired),
+    CHECKOUT_OWNER_READ_BUDGET_MS,
+    null
+  )
+}
+
+/** Whether the repo's own Git directory lists the checkout. Its path is compared, never read. */
+export async function repoLinksCheckout(repo: Repo, checkoutPath: string): Promise<boolean> {
+  const linked = await readLinkedWorktreePaths(repo.path)
+  return linked?.some((worktreePath) => runtimePathsEqual(worktreePath, checkoutPath)) ?? false
+}
+
+async function readCheckoutOwner(
+  checkoutPath: string,
+  repos: readonly Repo[],
+  expired: AbortSignal
+): Promise<Repo | null> {
+  const repoShares = new Set(repos.map((repo) => uncShareOf(repo.path)))
+  const commonDirectory = await readCommonDirectory(checkoutPath, repoShares)
+  if (!commonDirectory) {
+    return null
+  }
+  // The usual owner is known by name alone, so no other repo's drive is touched.
+  const named = repos.find((repo) =>
+    areWorktreePathsEqual(path.join(repo.path, '.git'), commonDirectory)
+  )
+  if (named) {
+    return named
+  }
+  return new Promise((resolve) => {
+    let found = false
+    // Answer on the first match: a repo on a hung drive holds only its own worker.
+    void forEachWithConcurrency(repos, BACKGROUND_WORKTREE_FS_CONCURRENCY, async (repo) => {
+      if (found || expired.aborted) {
+        return
+      }
+      const candidate = await readCommonDirectory(repo.path, repoShares)
+      if (candidate && areWorktreePathsEqual(candidate, commonDirectory)) {
+        found = true
+        resolve(repo)
+      }
+    }).then(() => resolve(null))
+  })
+}
+
+/** One outstanding read per directory: a hung read cannot be cancelled, so repeated lookups must not
+ * stack more. An older read may predate the checkout, so it is waited out, never joined. */
+function oneReadPerDirectory<T, Args extends unknown[]>(
+  read: (directory: string, ...args: Args) => Promise<T | null>
+): (directory: string, ...args: Args) => Promise<T | null> {
+  const pending = new Map<string, Promise<T | null>>()
+  return async (directory, ...args) => {
+    const older = pending.get(directory)
+    if (older) {
+      await older
+      if (pending.get(directory) === older) {
+        return null
+      }
+    }
+    const shared = pending.get(directory)
+    if (shared) {
+      return shared
+    }
+    const settled = read(directory, ...args)
+      // An unreadable directory has no known owner; the caller keeps its own selector error.
+      .catch(() => null)
+      .finally(() => pending.delete(directory))
+    const bounded = withTimeout(settled, CHECKOUT_OWNER_READ_BUDGET_MS, null)
+    pending.set(directory, bounded)
+    return bounded
+  }
+}
+
+const readLinkedWorktreePaths = oneReadPerDirectory((repoPath) =>
+  guardWslUncPathAccess(repoPath, () =>
+    listLinkedWorktreePaths(repoPath, { beforeTouch: wslStopTripwireForPath(repoPath) })
+  )
+)
+
+const readCommonDirectory = oneReadPerDirectory(
+  async (directory, repoShares: ReadonlySet<string | null>) => {
+    // Checks every touched path, since a local .git file can point at another host or a stopped distro.
+    const touch = async <T>(file: string, access: () => Promise<T>): Promise<T> => {
+      const share = uncShareOf(file)
+      if (share !== null && !repoShares.has(share)) {
+        throw new Error('Refusing to contact a host no registered repo uses.')
+      }
+      return guardWslUncPathAccess(file, access)
+    }
+    const commonDirectory = await resolveGitCommonDirectory(
+      directory,
+      {},
+      {
+        statPath: (file) => touch(file, () => stat(file)),
+        readPath: (file) => touch(file, () => readGitAdminFile(file)),
+        join: path.join,
+        resolvePath: (base, pointer) => resolveGitMetadataPath(base, pointer),
+        parseMarker: parseGitdirMarkerPayload,
+        isMissing: isMissingGitAdminEntry
+      }
+    )
+    return commonDirectory && touch(commonDirectory, () => realpath(commonDirectory))
+  }
+)
+
+/** The host and share a UNC path contacts when read; null for a path on this machine. */
+function uncShareOf(file: string): string | null {
+  if (!/^[\\/]{2}/.test(file)) {
+    return null
+  }
+  // `..` can climb out of a `\\?\UNC\` share, so compare the path Windows would open.
+  const opened = path.win32.normalize(file)
+  const wsl = parseWslUncPath(opened)
+  if (wsl) {
+    return `wsl$\\${wsl.distro}`.toLowerCase()
+  }
+  const [host, share] = opened.replace(/^\\\\(?:[?.]\\UNC\\)?/i, '').split('\\')
+  return `${host}\\${share}`.toLowerCase()
+}

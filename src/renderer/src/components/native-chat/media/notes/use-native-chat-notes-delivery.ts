@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef } from 'react'
 import { toast } from 'sonner'
 import { nativeChatNotesCloseBlockedText } from './native-chat-notes-reasons'
 import { NATIVE_CHAT_NOTES_ERROR_ID } from './NativeChatMediaNotesPanel'
@@ -9,7 +9,7 @@ import { useNativeChatNotesClosePromptTurnedDown } from './use-native-chat-notes
 import {
   copyNativeChatNotesIfUnchanged,
   nativeChatNotesCopiedText,
-  nativeChatNotesWithUnadded
+  useNativeChatNotesSnapshot
 } from './native-chat-notes-copy'
 import type { NativeChatMediaViewerProps } from './native-chat-media-viewer-props'
 import type { NativeChatMediaNote } from './native-chat-media-notes'
@@ -74,7 +74,7 @@ export function useNativeChatNotesDelivery({
   onRestored: () => void
 }) {
   const t = useTranslate()
-  const notes = useMemo(() => nativeChatNotesWithUnadded(editor), [editor])
+  const notes = useNativeChatNotesSnapshot(editor)
   // A refresh or rename can remount the tab without going through Close.
   useLayoutEffect(() => videoTab?.onDraft(notes), [videoTab, notes])
   // One hand-off at a time: Esc or × while Close is still preparing must not start a second one.
@@ -259,9 +259,7 @@ export function useNativeChatNotesDelivery({
       editor.setConfirm({ reason: 'close' })
       return
     }
-    if (videoTab) {
-      videoTab.onSave(notes)
-    } else if (notes.length > 0) {
+    if (!videoTab && notes.length > 0) {
       const destination = resolveDestination()
       const status = nativeChatNotesDestinationStatus(destination)
       if (!status.ok) {
@@ -287,7 +285,7 @@ export function useNativeChatNotesDelivery({
       void resumeClose(true)
     }
   }
-  return { close, resumeClose, saveAndReturn }
+  return { close, resumeClose, saveAndReturn, sendNotes: notes }
 }
 
 type GoneViewer = {
