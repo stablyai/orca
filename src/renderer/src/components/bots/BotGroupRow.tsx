@@ -25,7 +25,7 @@ import { botErrorMessage, botErrorText } from './bot-presentation'
 import { botGroupFaces } from '../../../../shared/bots/bot-group-face-layout'
 import { BotGroupFaces } from './BotGroupFaces'
 import { WindowMarkerBadge } from '@/components/window-ownership/WindowMarkerBadge'
-import { focusWindowByKey } from '@/lib/workspace/ownership/window-ownership-client'
+import { routeWorkspaceSelectionToOwner } from '@/lib/workspace/ownership/window-ownership-client'
 import {
   getSidebarWorkspaceMarkerWindowKey,
   useWindowOwnershipIndex
@@ -101,8 +101,7 @@ export function BotGroupRow({
       beginRename={beginRename}
       onBeginRenameConsumed={onBeginRenameConsumed}
       onOpen={() => {
-        if (windowMarkerKey) {
-          void focusWindowByKey(windowMarkerKey).catch(() => {})
+        if (routeWorkspaceSelectionToOwner(workspaceId, group.hostId)) {
           return
         }
         void openBotGroup(group)
