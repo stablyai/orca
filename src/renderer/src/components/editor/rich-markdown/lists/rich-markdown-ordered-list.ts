@@ -27,6 +27,7 @@ function isOrderedListItem(line: string): boolean {
 }
 
 const baseTokenizer = OrderedList.config.markdownTokenizer as MarkdownTokenizer
+const baseParseMarkdown = OrderedList.config.parseMarkdown
 
 /** The base tokenizer splits all remaining source into lines for every list, which is quadratic in
  *  large files. It always stops at an unindented, non-item line that interrupts a paragraph or comes
@@ -62,6 +63,22 @@ export const RichMarkdownOrderedList = OrderedList.extend({
     // Why: Markdown reads only numeric markers, so a lettered HTML paste shows and saves as "1."
     const { type: _letteredType, ...attributes } = this.parent?.() ?? {}
     return attributes
+  },
+  parseMarkdown: (token, helpers) => {
+    const parsed = baseParseMarkdown?.(token, helpers) ?? []
+    if (Array.isArray(parsed) || !('type' in parsed)) {
+      return parsed
+    }
+    // Why: the base collects ordered items with parseListItems, which leaves an empty item without
+    // a paragraph. listItem requires a leading paragraph, so that item drops out on reopen.
+    return {
+      ...parsed,
+      content: (parsed.content ?? []).map((item) =>
+        item.type === 'listItem' && item.content?.[0]?.type !== 'paragraph'
+          ? { ...item, content: [{ type: 'paragraph', content: [] }, ...(item.content ?? [])] }
+          : item
+      )
+    }
   },
   markdownTokenizer: {
     ...baseTokenizer,
