@@ -1,3 +1,4 @@
+import { isAgentFullAccessBlocked } from './agent-full-access-policy'
 import type {
   AgentChatPermissionChoice,
   AgentChatPermissionMode
@@ -100,6 +101,18 @@ const AGENT_CHAT_PERMISSION_MODES_BY_AGENT: Record<
   'qoder-cn': ACP_CHAT_PERMISSION_MODES
 }
 
+// Built once so a caller comparing supports by identity sees one per agent, as with the full table.
+const WITHOUT_FULL_ACCESS: ReadonlyMap<
+  AgentChatPermissionModeSupport,
+  AgentChatPermissionModeSupport
+> = new Map(
+  Object.values(AGENT_CHAT_PERMISSION_MODES_BY_AGENT).flatMap((support) =>
+    support
+      ? [[support, { modes: support.modes.filter((mode) => mode !== 'full-access') }] as const]
+      : []
+  )
+)
+
 export function isNativeChatAgent(agent: string): agent is NativeChatAgent {
   return NATIVE_CHAT_AGENTS.some((entry) => entry === agent)
 }
@@ -109,13 +122,23 @@ export function chatAsksNoApprovals(agent: string): boolean {
   return isNativeChatAgent(agent) && AGENT_CHAT_PERMISSION_MODES_BY_AGENT[agent] === null
 }
 
-/** The one table of which agents' chats offer which modes; null keeps following Agent Permissions.
- *  A custom ACP agent's chats offer the generic ACP modes: Orca answers its requests. */
-export function agentChatPermissionModes(agent: string): AgentChatPermissionModeSupport | null {
+/** The modes a chat of `agent` can be saved in, whatever a team allows now. Use it only to record a
+ *  choice, so the choice outlives a team's rule; launch and display read `agentChatPermissionModes`. */
+export function savableChatPermissionModes(agent: string): AgentChatPermissionModeSupport | null {
+  // A custom ACP agent's chats offer the generic ACP modes: Orca answers its requests.
   if (isCustomAcpAgentId(agent)) {
     return ACP_CHAT_PERMISSION_MODES
   }
   return isNativeChatAgent(agent) ? AGENT_CHAT_PERMISSION_MODES_BY_AGENT[agent] : null
+}
+
+/** The one table of which agents' chats offer which modes; null keeps following Agent Permissions.
+ *  A team that blocks full access takes it out of every agent's modes, so a saved one asks. */
+export function agentChatPermissionModes(agent: string): AgentChatPermissionModeSupport | null {
+  const support = savableChatPermissionModes(agent)
+  return support && isAgentFullAccessBlocked()
+    ? (WITHOUT_FULL_ACCESS.get(support) ?? support)
+    : support
 }
 
 /** The saved choice if this agent offers it; anything else asks, never grants more access. */

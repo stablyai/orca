@@ -124,7 +124,11 @@ export async function activateBackendRuntime(
   // Initialize sealing before Store load unseals protected settings.
   await timed('secret-store', () => host.prepareSecrets(runtimeUserDataPath))
   const { store: profileStore, authority: profileStateAuthority } = await timed('profile', () =>
-    createOrcadProfileStateStartup(runtimeUserDataPath, host.onPersistenceSaveDelayChanged)
+    createOrcadProfileStateStartup(
+      runtimeUserDataPath,
+      host.onPersistenceSaveDelayChanged,
+      host.initializeHomeWorkspace
+    )
   )
   profileShutdown.store = profileStore
   await host.prepareFirstRunEducation?.(profileStore)
@@ -203,6 +207,7 @@ export async function activateBackendRuntime(
     },
     pairedEnvironments: pairedEnvironments.runtimeOptions,
     desktopHost: host.desktopTerminal,
+    skillTransactionRecovery: host.startSkillTransactionRecovery?.(),
     ptyHost: {
       canRecoverPersistentLocalPtys: () => getDaemonProvider() !== null,
       areFreshLocalPtysPersistent: () => daemonOwnsFreshPersistentPtys(),

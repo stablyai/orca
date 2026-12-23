@@ -1,3 +1,4 @@
+import { allowedAgentPermission } from './agent-full-access-policy'
 import { getAgentSessionOptionLaunchCatalog } from '../../agent-session/options/agent-session-option-catalog'
 import type { AgentChoiceCliForm } from '../choices/agent-launch-choices'
 import type { AgentPermissionChoice } from './tui-agent-permission-choice'
@@ -7,6 +8,7 @@ import { tokenizeStartupCommand, type AgentStartupShell } from '../startup/tui-a
 import type { TuiAgent } from '../catalog/tui-agent'
 import { GROK_LAUNCH_SWITCHES, GROK_LAUNCH_VALUE_OPTIONS } from './grok-launch-option-names'
 import {
+  COPILOT_LAUNCH_SWITCHES,
   COPILOT_LAUNCH_VALUE_OPTIONS,
   COPILOT_PERMISSION_CARRIERS,
   COPILOT_VARIADIC
@@ -101,7 +103,8 @@ const EXTRA_VALUES: Partial<Record<TuiAgent, readonly string[]>> = {
 const EXTRA_SWITCHES: Partial<Record<TuiAgent, readonly string[]>> = {
   claude: CLAUDE_SWITCHES,
   'claude-agent-teams': CLAUDE_SWITCHES,
-  grok: GROK_LAUNCH_SWITCHES
+  grok: GROK_LAUNCH_SWITCHES,
+  copilot: COPILOT_LAUNCH_SWITCHES
 }
 const MODEL_VALUES = ['--model', '--effort']
 export const CLAUDE_VARIADIC = [
@@ -299,5 +302,5 @@ export function agentPermissionArgsForLaunch(
     ? ''
     : agentArgsSetPermission(agent, text)
       ? null
-      : agentPermissionArgs(agent, choice)
+      : agentPermissionArgs(agent, allowedAgentPermission(choice))
 }

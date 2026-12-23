@@ -37,7 +37,12 @@ export type AgentChatPermissionModeIconName =
 
 export { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from './agent-chat-permission-mode-option-id'
 
-import { agentChatPermissionModes, savedChatPermissionMode } from './agent-chat-permission-support'
+import {
+  agentChatPermissionModes,
+  savableChatPermissionModes,
+  savedChatPermissionMode,
+  type AgentChatPermissionModeSupport
+} from './agent-chat-permission-support'
 import { customAcpNewChatPermission, isCustomAcpAgentId } from '../custom-acp/custom-acp-agent'
 
 export function newChatPermissionMode(
@@ -72,16 +77,21 @@ export function resolveNewChatPermissionForSettings(
   agent: string,
   settings: NewChatPermissionSettings | null | undefined
 ): ResolvedNewChatPermission | null {
-  // A custom agent has no terminal settings to follow; its own setting names the default.
-  if (isCustomAcpAgentId(agent)) {
-    return { choice: customAcpNewChatPermission(settings, agent), fellBackFrom: null }
-  }
-  const support = agentChatPermissionModes(agent)
+  return resolveConfiguredPermission(agent, settings, agentChatPermissionModes(agent))
+}
+
+function resolveConfiguredPermission(
+  agent: string,
+  settings: NewChatPermissionSettings | null | undefined,
+  support: AgentChatPermissionModeSupport | null
+): ResolvedNewChatPermission | null {
   if (!support) {
     return null
   }
-  const configured =
-    isTuiAgent(agent) && hasTypedAgentPermission(settings)
+  // A custom agent has no terminal settings to follow; its own setting names the default.
+  const configured = isCustomAcpAgentId(agent)
+    ? customAcpNewChatPermission(settings, agent)
+    : isTuiAgent(agent) && hasTypedAgentPermission(settings)
       ? resolveAgentPermission(agent, settings).choice
       : settings?.nativeChatPermissionMode
   const choice = savedChatPermissionMode(support, configured)
@@ -96,6 +106,20 @@ export function newChatPermissionModeForSettings(
   settings: NewChatPermissionSettings | null | undefined
 ): AgentChatPermissionChoice | null {
   return resolveNewChatPermissionForSettings(agent, settings)?.choice ?? null
+}
+
+/** The mode to record for a chat: `picked`, else the Settings default. It keeps a Full access that a
+ *  team blocks for now, which then runs as Ask. */
+export function configuredChatPermissionMode(
+  agent: string,
+  picked: unknown,
+  settings: NewChatPermissionSettings | null | undefined
+): AgentChatPermissionChoice | null {
+  const support = savableChatPermissionModes(agent)
+  if (picked) {
+    return support ? savedChatPermissionMode(support, picked) : null
+  }
+  return resolveConfiguredPermission(agent, settings, support)?.choice ?? null
 }
 
 /** Pre-mode chats inherit argument bypass as Full access; agents without bypass use the new-chat setting. */
