@@ -39,7 +39,8 @@ export class ModelManager extends SpeechModelDownloadTransport {
   constructor(
     customModelsDir: string | undefined,
     openRequest: OpenSpeechDownloadRequest,
-    private readonly hasCloudCredentials = hasCloudSpeechCredentials
+    private readonly hasCloudCredentials = hasCloudSpeechCredentials,
+    onMigration?: (id: string) => void
   ) {
     super(openRequest)
     const requestedModelsDir =
@@ -47,16 +48,14 @@ export class ModelManager extends SpeechModelDownloadTransport {
     const { modelsDir, migrationSourceDir } = this.prepareModelsDir(requestedModelsDir)
     this.modelsDir = modelsDir
     this.migrationSourceDir = migrationSourceDir
-    // Gate reads on asynchronous migration so large copies do not block the UI.
     this.migration = migrateSpeechModelCacheIfNeeded(
       migrationSourceDir,
       modelsDir,
       this.verifyFileSha256.bind(this),
       (id, current) => {
-        // A valid offline copy can land after a failed or canceled transfer released readers.
-        const status = this.modelStates.get(id)?.status
-        if (status === 'error' || status === 'not-downloaded') {
+        if (!this.activeDownloads.has(id) && !this.deletions.has(id)) {
           this.updateState(id, current ? 'ready' : 'not-downloaded')
+          onMigration?.(id)
         }
       }
     )
@@ -94,19 +93,18 @@ export class ModelManager extends SpeechModelDownloadTransport {
   async getModelStates(os = process.platform, cpu = process.arch): Promise<SpeechModelState[]> {
     const states: SpeechModelState[] = []
     for (const manifest of getSupportedSpeechModels(SPEECH_MODEL_CATALOG, os, cpu)) {
-      const state = await this.getModelState(manifest.id)
+      const state = await this.getModelState(manifest.id, false)
       states.push(state)
     }
     return states
   }
 
-  async getModelState(modelId: string): Promise<SpeechModelState> {
+  async getModelState(modelId: string, waitForMigration = true): Promise<SpeechModelState> {
     const manifest = speechModelDownload(modelId)
     if (!manifest) {
       return { id: modelId, status: 'error', error: 'Unknown model' }
     }
 
-    await this.migration?.get(modelId)?.ready
     const cached = this.modelStates.get(modelId)
     if (cached && (cached.status === 'downloading' || cached.status === 'extracting')) {
       return cached
@@ -125,6 +123,12 @@ export class ModelManager extends SpeechModelDownloadTransport {
     }
     if (existsSync(modelDir) && hasSpeechModelFiles(manifest.legacyDownloadFiles, modelDir)) {
       return { id: modelId, status: 'not-downloaded', needsUpdate: true }
+    }
+    // Dictation can wait for its own absent model. A catalog read needs a snapshot now.
+    const migration = this.migration?.get(modelId)
+    if (waitForMigration && migration) {
+      await migration.ready
+      return this.getModelState(modelId, false)
     }
 
     return { id: modelId, status: 'not-downloaded' }
@@ -158,7 +162,8 @@ export class ModelManager extends SpeechModelDownloadTransport {
     }
 
     const modelDir = this.getModelDir(modelId)
-    this.migration?.get(modelId)?.beginDownload()
+    const migration = this.migration?.get(modelId)
+    migration?.beginDownload()
     if (hasSpeechModelFiles(manifest.downloadFiles, modelDir)) {
       return this.updateState(modelId, 'ready')
     }
@@ -193,12 +198,8 @@ export class ModelManager extends SpeechModelDownloadTransport {
       await this.downloadModelFiles(manifest, stagingDir, modelId, signal)
       signal.throwIfAborted()
 
-      // Keep an offline fallback if the transfer fails. Only the final swap conflicts with migration.
-      if (this.migration) {
-        await this.migration.get(modelId)?.stop()
-        signal.throwIfAborted()
-      }
-      await swapInSpeechModelDir(stagingDir, modelDir)
+      const swap = () => swapInSpeechModelDir(stagingDir, modelDir)
+      await (migration ? migration.install(signal, swap) : swap())
       ownsStaging = false
       this.updateState(modelId, 'ready')
       if (getCatalogModel(modelId)?.files?.some((file) => file.endsWith('.gguf'))) {
@@ -212,7 +213,7 @@ export class ModelManager extends SpeechModelDownloadTransport {
           console.warn('[speech] Failed to remove partial model download:', modelId, error)
         })
       }
-      if (!this.deletions.has(modelId) && this.migration?.get(modelId)?.restoredCurrent) {
+      if (!this.deletions.has(modelId) && migration?.restoredCurrent) {
         return this.updateState(modelId, 'ready')
       }
       if (signal.aborted) {

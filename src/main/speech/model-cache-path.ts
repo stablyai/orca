@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
-import { mkdir, rename, rm, stat } from 'node:fs/promises'
+import { lstat, mkdir, rename, rm } from 'node:fs/promises'
 import { join, relative, resolve } from 'node:path'
+import { PrioritySemaphore } from '../../shared/concurrency/priority-semaphore'
 import { copyPath } from '../../shared/copy-path'
 import { isLocalSpeechModel, SPEECH_MODEL_CATALOG } from './model-catalog'
 import { SILERO_VAD_MODEL, type SpeechModelDownload } from './model-download-catalog'
@@ -84,9 +85,9 @@ export function getSpeechModelCacheDirCandidates(
 type RestoreSpeechModel = (id: string, current: boolean) => void
 type VerifySpeechFile = (path: string, digest: string, signal: AbortSignal) => Promise<void>
 
-async function fileSize(path: string): Promise<number | undefined> {
+async function cacheEntry(path: string) {
   try {
-    return (await stat(path)).size
+    return await lstat(path)
   } catch (error) {
     if (error instanceof Error && 'code' in error && error.code === 'ENOENT') {
       return undefined
@@ -107,42 +108,78 @@ function migrateModel(
   const ready = Promise.withResolvers<void>()
   // Keep even a stalled copy outside both the live model and a fresh install's staging area.
   const temporary = join(targetDir, `.${model.id}.migration.partial`)
-  let publishing: Promise<unknown> | undefined
+  const target = join(targetDir, model.id)
+  const publication = new PrioritySemaphore(1)
+  let published = false
   let restoredCurrent = false
 
+  async function publish(owner: AbortSignal, write: () => Promise<void>) {
+    const release = await publication.acquire(0, owner)
+    try {
+      owner.throwIfAborted()
+      await write()
+    } finally {
+      release()
+    }
+  }
+
   async function copyMissingFiles(files: SpeechModelDownload['downloadFiles']): Promise<boolean> {
+    if (!files?.length) {
+      return false
+    }
     const source = join(sourceDir, model.id)
-    const target = join(targetDir, model.id)
-    let complete = !!files?.length
-    for (const file of files ?? []) {
+    const directory = await cacheEntry(target)
+    if (directory && !directory.isDirectory()) {
+      return false
+    }
+    const present: { path: string; digest: string }[] = []
+    const missing: { path: string; legacy: string; digest: string }[] = []
+    for (const file of files) {
       signal.throwIfAborted()
       const path = speechModelStagingPath(target, file.name)
+      const installed = await cacheEntry(path)
+      if (installed) {
+        if (!installed.isFile() || installed.nlink !== 1 || installed.size !== file.sizeBytes) {
+          return false
+        }
+        present.push({ path, digest: file.sha256 })
+        continue
+      }
       const legacy = speechModelStagingPath(source, file.name)
-      const size = await fileSize(path)
-      if (size !== undefined) {
-        complete &&= size === file.sizeBytes
-        continue
-      }
-      if ((await fileSize(legacy)) !== file.sizeBytes) {
-        complete = false
-        continue
-      }
-      await copyPath(legacy, temporary, { force: true, signal })
-      try {
-        await verify(temporary, file.sha256, signal)
-      } catch (error) {
-        signal.throwIfAborted()
-        console.warn('[speech] Failed to verify migrated speech model:', error)
+      const from = await cacheEntry(legacy)
+      if (!from?.isFile() || from.size !== file.sizeBytes) {
         return false
       }
-      signal.throwIfAborted()
-      publishing = mkdir(target, { recursive: true })
-      await publishing
-      signal.throwIfAborted()
-      publishing = rename(temporary, path)
-      await publishing
+      missing.push({ path, legacy, digest: file.sha256 })
     }
-    return complete
+    if (!missing.length) {
+      return true
+    }
+    // Check the entire partial install before adding the file that makes it look ready.
+    try {
+      // On Windows a live file handle can block the final directory swap.
+      for (const { path, digest } of present) {
+        await publish(signal, () => verify(path, digest, signal))
+      }
+      for (const { path, legacy, digest } of missing) {
+        await copyPath(legacy, temporary, { force: true, signal })
+        if (!(await lstat(temporary)).isFile()) {
+          return false
+        }
+        await verify(temporary, digest, signal)
+        await publish(signal, async () => {
+          await mkdir(target, { recursive: true })
+          signal.throwIfAborted()
+          await rename(temporary, path)
+          published = true
+        })
+      }
+    } catch (error) {
+      signal.throwIfAborted()
+      console.warn('[speech] Failed to migrate speech model file:', error)
+      return false
+    }
+    return true
   }
 
   return {
@@ -156,14 +193,14 @@ function migrateModel(
     },
     async run() {
       try {
-        if (signal.aborted || (await fileSize(join(sourceDir, model.id))) === undefined) {
+        if (signal.aborted || !(await cacheEntry(join(sourceDir, model.id)))?.isDirectory()) {
           return
         }
         const current = await copyMissingFiles(model.downloadFiles)
         if (
           (current || (await copyMissingFiles(model.legacyDownloadFiles))) &&
           !signal.aborted &&
-          publishing
+          published
         ) {
           restoredCurrent = current
           restored(model.id, current)
@@ -180,11 +217,25 @@ function migrateModel(
         })
       }
     },
-    stop() {
+    install(owner: AbortSignal, swap: () => Promise<void>) {
+      return publish(owner, async () => {
+        try {
+          await swap()
+          controller.abort()
+        } catch (error) {
+          // Rollback can also fail, leaving the verified model only in .previous.
+          restoredCurrent &&=
+            (await cacheEntry(target).catch(() => undefined))?.isDirectory() === true
+          throw error
+        }
+      })
+    },
+    async stop() {
       controller.abort()
       ready.resolve()
-      // Only an already dispatched destination rename or mkdir can still affect the install.
-      return publishing?.catch(() => undefined)
+      // A dispatched destination write must finish before deletion can safely remove it.
+      const release = await publication.acquire(0)
+      release()
     }
   }
 }
