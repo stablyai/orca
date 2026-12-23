@@ -284,6 +284,12 @@ export function useNativeLocalBrowser(
   const updateLive = (change: Partial<Tab>): void => {
     live.current = live.current && { ...live.current, ...change }
   }
+  // While its full screen is open, the hidden placed view's own navigation is not what the user sees.
+  const updateLiveFromPlaced = (change: Partial<Tab>): void => {
+    if (fullScreen?.fromPlaced !== true) {
+      updateLive(change)
+    }
+  }
   const overlay = (
     <>
       {placed && (
@@ -309,7 +315,7 @@ export function useNativeLocalBrowser(
             initialNetwork={placed.network}
             initialViewMode={placed.viewMode}
             tunnel={sharesTunnel ? tunnel : fullScreen ? NO_TUNNEL : undefined}
-            onViewModeChange={(viewMode) => updateLive({ viewMode })}
+            onViewModeChange={(viewMode) => updateLiveFromPlaced({ viewMode })}
             onNetworkChange={(network) => {
               updateLive({ network })
               const current = placedRef.current
@@ -317,7 +323,7 @@ export function useNativeLocalBrowser(
                 place({ ...current, network })
               }
             }}
-            onUrlChange={(url) => updateLive({ url })}
+            onUrlChange={(url) => updateLiveFromPlaced({ url })}
             fullScreen={{
               active: false,
               onToggle: () => setFullScreen(openedFullScreen(live.current ?? placed, true))
