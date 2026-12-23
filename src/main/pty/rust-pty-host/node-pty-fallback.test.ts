@@ -1,7 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { connectCandidateRustPtyHost } from './node-pty-fallback'
 
-const { connectDetached } = vi.hoisted(() => ({ connectDetached: vi.fn() }))
+const { connectDetached, ensureServer } = vi.hoisted(() => ({
+  connectDetached: vi.fn(),
+  ensureServer: vi.fn()
+}))
 
 vi.mock('./rust-pty-host-client', () => ({
   RustPtyHostClient: class {
@@ -11,7 +14,7 @@ vi.mock('./rust-pty-host-client', () => ({
 }))
 
 vi.mock('./rust-pty-host-endpoint', () => ({
-  ensureDetachedRustPtyHostServer: vi.fn(async () => {}),
+  ensureDetachedRustPtyHostServer: ensureServer,
   resolveDetachedRustPtyHostEndpoint: (dir: string) => ({ dir })
 }))
 
@@ -33,7 +36,10 @@ const connect = (
   })
 
 describe('connectCandidateRustPtyHost orphaned host retirement', () => {
-  beforeEach(() => connectDetached.mockReset())
+  beforeEach(() => {
+    connectDetached.mockReset()
+    ensureServer.mockReset().mockResolvedValue(null)
+  })
 
   it('reconnects to a fresh host after retiring the crashed owner host', async () => {
     const orphan = detachedClient(100)
@@ -47,6 +53,14 @@ describe('connectCandidateRustPtyHost orphaned host retirement', () => {
 
     expect(client).toBe(fresh)
     expect(orphan.shutdown).toHaveBeenCalledTimes(1)
+  })
+
+  it('never retires the host it just launched, which has no owner record yet', async () => {
+    const fresh = detachedClient(200)
+    ensureServer.mockResolvedValue(200)
+    connectDetached.mockResolvedValueOnce(fresh)
+
+    expect(await connect(async () => expect.unreachable())).toBe(fresh)
   })
 
   it('falls back to a private host when the orphaned host survives retirement', async () => {

@@ -170,7 +170,8 @@ async function main(): Promise<void> {
         await daemon.shutdown()
         daemon = null
       }
-      await shutdownSharedRustPtyHostClient()
+      // macOS logout sends SIGTERM; a host outliving it would start every shell in the dead login session.
+      await shutdownSharedRustPtyHostClient({ forceKill: process.platform === 'darwin' })
     } catch (err) {
       daemonLog.log('shutdown-error', { message: (err as Error)?.message })
     } finally {
