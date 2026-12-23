@@ -13,8 +13,11 @@ const deferredExitCallbacksByPtyId = new Map<
   Set<(settlement: PtyShutdownSettlement) => void>
 >()
 const committedExitExpiresAtByPtyId = new Map<string, number>()
-type ReleaseStoppedPtys = (ids: Set<string>) => void
-const committedPendingSettlements = new Map<string, ReleaseStoppedPtys | undefined>()
+type ReleaseStoppedPtys = {
+  captured: (id: string) => boolean
+  release: (ids: Set<string>) => void
+}
+const committedPendingSettlements = new Map<string, Set<ReleaseStoppedPtys> | undefined>()
 const hostSleepDispositionByPtyId = new Map<
   string,
   {
@@ -111,7 +114,8 @@ export function noteCommittedPtyShutdownSettlements(
   release?: ReleaseStoppedPtys
 ): void {
   for (const ptyId of ptyIds) {
-    committedPendingSettlements.set(ptyId, release ?? committedPendingSettlements.get(ptyId))
+    const prior = committedPendingSettlements.get(ptyId)
+    committedPendingSettlements.set(ptyId, release ? (prior ?? new Set()).add(release) : prior)
   }
 }
 
@@ -126,16 +130,17 @@ export function clearCommittedPtyShutdownSettlements(
 ): void {
   const releases = new Map<ReleaseStoppedPtys, Set<string>>()
   for (const ptyId of ids) {
-    const release = committedPendingSettlements.get(ptyId)
+    const callbacks = retire ? committedPendingSettlements.get(ptyId) : undefined
     committedPendingSettlements.delete(ptyId)
-    if (retire && release) {
-      const batch = releases.get(release) ?? new Set<string>()
-      releases.set(release, batch.add(ptyId))
+    // An older snapshot cannot clear the exit guard for a confirmed stop of a newer process.
+    const owners = callbacks && [...callbacks].filter((entry) => entry.captured(ptyId))
+    for (const release of owners?.length ? owners : (callbacks ?? [])) {
+      releases.set(release, (releases.get(release) ?? new Set<string>()).add(ptyId))
     }
   }
-  for (const [release, batch] of releases) {
+  for (const [snapshot, batch] of releases) {
     try {
-      release(batch)
+      snapshot.release(batch)
     } catch (error) {
       console.error('[terminal] could not release a stopped PTY', error)
     }
@@ -159,11 +164,7 @@ export function consumeCommittedPtyShutdownExit(
       return true
     }
   }
-  if (!committedExitExpiresAtByPtyId.has(ptyId)) {
-    return false
-  }
-  committedExitExpiresAtByPtyId.delete(ptyId)
-  return true
+  return committedExitExpiresAtByPtyId.delete(ptyId)
 }
 
 export function isHostPtySleepPending(

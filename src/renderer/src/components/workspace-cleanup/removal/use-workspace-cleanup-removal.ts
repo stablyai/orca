@@ -230,7 +230,10 @@ export function useWorkspaceCleanupRemoval({
         setRowFailures((current) => mergeWorkspaceCleanupRowFailures(current, settlement))
         onDeselect(settlement.removedIdentities)
       }
-      return settlement.removedIdentities.length === result.removedIdentities.length
+      return (
+        !result.keptReplacementFolders?.length &&
+        settlement.removedIdentities.length === result.removedIdentities.length
+      )
     }
     const handleRemovalError = (): void => {
       runReporter.onError()

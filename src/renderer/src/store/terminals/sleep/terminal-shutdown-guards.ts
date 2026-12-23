@@ -179,10 +179,18 @@ export function createTerminalShutdownGuardController({
     }
     restorePtyDataHandlersAfterFailedShutdown(failedSnapshots)
     // A concurrent sleep can roll back after this confirmed stop. Release on the last guard.
-    noteCommittedPtyShutdownSettlements(stoppedPtyIds, preserve ? releaseShared : undefined)
+    noteCommittedPtyShutdownSettlements(
+      stoppedPtyIds,
+      preserve ? { captured, release: releaseShared } : undefined
+    )
     settleGuards(stopped, preserve !== undefined)
     // A host sleep can also report stops this window never guarded.
     settleExits([...new Set([...exitGuardPtyIds, ...stoppedPtyIds])])
+  }
+
+  const captured = (id: string): boolean => {
+    const current = getTerminalNoticeLifetime(id)
+    return !current || current === notices?.get(id)
   }
 
   const releaseShared = (ids: Set<string>) => {
