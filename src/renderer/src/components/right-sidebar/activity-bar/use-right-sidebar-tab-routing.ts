@@ -36,6 +36,23 @@ export function useRightSidebarTabSelection(
 ) {
   const rightSidebarTab = useAppStoreKey('rightSidebarTab')
   const rightSidebarRouteRequestId = useAppStoreKey('rightSidebarRouteRequestId')
+  const activityBarOrder = useAppStoreKey('activityBarOrder')
+  const activityBarBotOrder = useAppStoreKey('activityBarBotOrder')
+  const activityBarHidden = useAppStoreKey('activityBarHidden')
+  const orderedVisibleItems = useMemo(
+    () =>
+      arrangeActivityItems(
+        visibleItems,
+        activityOrderForPage({ order: activityBarOrder, botOrder: activityBarBotOrder }, isBotPage)
+      ),
+    [visibleItems, activityBarOrder, activityBarBotOrder, isBotPage]
+  )
+  // Hidden panels remain valid explicit and remembered routes, but not ordered fallbacks.
+  const fallbackItems = useMemo(
+    () =>
+      orderedVisibleItems.filter((item) => !activityBarHidden.includes(item.id) || !item.pluginKey),
+    [orderedVisibleItems, activityBarHidden]
+  )
   // Preserve stored routes when hidden; folder effective-tab memory keeps parent overviews, while authoritative installed-panel keys discard uninstalled plugin routes.
   const normalizedActiveTab = normalizeRightSidebarRoute(rightSidebarTab, {
     installedPluginTabKeys:
@@ -47,7 +64,8 @@ export function useRightSidebarTabSelection(
       : null
   const effectiveTab = resolveRightSidebarEffectiveTab({
     normalizedActiveTab,
-    visibleItems,
+    visibleItems: orderedVisibleItems,
+    fallbackItems,
     activeFolderWorkspaceKey,
     rememberedFolderTab: requestedFolderTab ?? rememberedFolderTab,
     leadWithFirstTab: isBotPage
@@ -59,47 +77,12 @@ export function useRightSidebarTabSelection(
 export function useRightSidebarTabRouting(
   items: RightSidebarActivityItems
 ): RightSidebarTabRouting {
-  const {
-    visibleItems,
-    activeFolderWorkspaceKey,
-    pluginSystemEnabled,
-    pluginFetchStatus,
-    isBotPage
-  } = items
-  const activityBarOrder = useAppStoreKey('activityBarOrder')
-  const activityBarBotOrder = useAppStoreKey('activityBarBotOrder')
-  const activityBarHidden = useAppStoreKey('activityBarHidden')
-  const storedRightSidebarTab = useAppStoreKey('rightSidebarTab')
-  const orderedVisibleItems = useMemo(
-    () =>
-      arrangeActivityItems(
-        visibleItems,
-        activityOrderForPage({ order: activityBarOrder, botOrder: activityBarBotOrder }, isBotPage)
-      ).filter(
-        // A hidden panel leaves the ordered fallback, but an explicit open of it still selects it.
-        (item) =>
-          !activityBarHidden.includes(item.id) ||
-          !item.pluginKey ||
-          item.id === storedRightSidebarTab
-      ),
-    [
-      visibleItems,
-      activityBarOrder,
-      activityBarBotOrder,
-      activityBarHidden,
-      storedRightSidebarTab,
-      isBotPage
-    ]
-  )
-  const orderedItems = useMemo(
-    () => ({ ...items, visibleItems: orderedVisibleItems }),
-    [items, orderedVisibleItems]
-  )
+  const { visibleItems, activeFolderWorkspaceKey, pluginSystemEnabled, pluginFetchStatus } = items
   const rememberedFolderTabByWorkspaceKeyRef = useRef<Record<string, ActiveRightSidebarTab>>({})
   const lastRightSidebarRouteRequestIdRef = useRef(seenRouteRequestId)
   const { effectiveTab, normalizedActiveTab, rightSidebarTab, rightSidebarRouteRequestId } =
     useRightSidebarTabSelection(
-      orderedItems,
+      items,
       lastRightSidebarRouteRequestIdRef.current,
       activeFolderWorkspaceKey
         ? rememberedFolderTabByWorkspaceKeyRef.current[activeFolderWorkspaceKey]
@@ -133,14 +116,11 @@ export function useRightSidebarTabRouting(
   }, [rightSidebarRouteRequestId])
 
   useEffect(() => {
-    if (
-      !activeFolderWorkspaceKey ||
-      !orderedVisibleItems.some((item) => item.id === effectiveTab)
-    ) {
+    if (!activeFolderWorkspaceKey || !visibleItems.some((item) => item.id === effectiveTab)) {
       return
     }
     rememberedFolderTabByWorkspaceKeyRef.current[activeFolderWorkspaceKey] = effectiveTab
-  }, [activeFolderWorkspaceKey, effectiveTab, orderedVisibleItems])
+  }, [activeFolderWorkspaceKey, effectiveTab, visibleItems])
   const selectActivityTab = (tab: ActiveRightSidebarTab, fromKeyboard: boolean): void => {
     // The user picked another panel: a remembered shared-agent click no longer holds this one.
     if (tab !== effectiveTab) {

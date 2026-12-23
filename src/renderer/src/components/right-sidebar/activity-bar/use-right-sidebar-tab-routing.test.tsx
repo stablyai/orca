@@ -2,9 +2,13 @@
 import { act, cleanup, renderHook } from '@testing-library/react'
 import { afterEach, expect, it } from 'vitest'
 import { useAppStore } from '@/store'
+import { appStoreActions } from '@/store/actions'
 import { makeVisiblePendingWorktreeCreation } from '@/lib/workspace/creation/pending-worktree-creation.test-fixture'
 import type { ActivityBarItem } from './activity-bar-buttons'
-import { useRightSidebarTabRouting } from './use-right-sidebar-tab-routing'
+import {
+  useRightSidebarTabRouting,
+  useRightSidebarTabSelection
+} from './use-right-sidebar-tab-routing'
 
 const initial = useAppStore.getState()
 afterEach(() => {
@@ -83,8 +87,20 @@ it('opens a bot page on the first tab in the saved bot order', () => {
       activityBarBotOrder: ['explorer', 'bot-activity']
     })
   )
-  mountRouting([item('bot-activity'), item('explorer')], true)
-  expect(published()).toBe('explorer')
+  const visibleItems = [item('bot-activity'), item('explorer')]
+  const { result: loading } = renderHook(() =>
+    useRightSidebarTabSelection({
+      visibleItems,
+      activeFolderWorkspaceKey: null,
+      pluginSystemEnabled: false,
+      pluginFetchStatus: 'ready',
+      installedPluginTabKeys: new Set(),
+      isBotPage: true
+    })
+  )
+  expect(loading.current.effectiveTab).toBe('explorer')
+  mountRouting(visibleItems, true)
+  expect(published()).toBe(loading.current.effectiveTab)
 })
 
 it('keeps an explicitly opened hidden panel selected', () => {
@@ -110,5 +126,40 @@ it('leaves a hidden panel out of the ordered fallback', () => {
     })
   )
   mountRouting([item('explorer'), panel])
+  expect(published()).toBe('explorer')
+})
+
+it('restores a hidden panel remembered in another folder without choosing it as a fallback', () => {
+  const panel = { ...item('plugin:acme.test/panel'), pluginKey: 'acme.test' }
+  const tabs = [item('explorer'), panel]
+  act(() =>
+    useAppStore.setState({
+      rightSidebarTab: 'explorer',
+      activityBarHidden: [panel.id],
+      activityBarOrder: [panel.id, 'explorer']
+    })
+  )
+  const { rerender } = renderHook(
+    ({ folder, visibleItems }: { folder: string; visibleItems: ActivityBarItem[] }) =>
+      useRightSidebarTabRouting({
+        visibleItems,
+        activeFolderWorkspaceKey: folder,
+        pluginSystemEnabled: true,
+        pluginFetchStatus: 'ready',
+        installedPluginTabKeys: new Set([panel.id]),
+        isBotPage: false
+      }),
+    { initialProps: { folder: 'A', visibleItems: tabs } }
+  )
+
+  act(() => appStoreActions.setRightSidebarTab(panel.id))
+  expect(published()).toBe(panel.id)
+  rerender({ folder: 'B', visibleItems: tabs })
+  act(() => appStoreActions.setRightSidebarTab('explorer'))
+  expect(published()).toBe('explorer')
+
+  rerender({ folder: 'A', visibleItems: tabs })
+  expect(published()).toBe(panel.id)
+  rerender({ folder: 'A', visibleItems: [tabs[0]] })
   expect(published()).toBe('explorer')
 })
