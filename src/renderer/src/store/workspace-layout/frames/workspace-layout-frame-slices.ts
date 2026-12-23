@@ -31,8 +31,7 @@ import {
   focusRetitles,
   liveTitlesByTabId,
   withLiveTitles,
-  type FocusOf,
-  type FrameTitleState
+  type FocusOf
 } from './frame-slice-live-titles'
 import type { AppState } from '../../types'
 import type { WorkspaceLayoutCache } from '../workspace-layout-cache'
@@ -40,7 +39,6 @@ import type { WorkspaceLayoutCache } from '../workspace-layout-cache'
 export type LayoutFrameSliceInput = {
   /** Workspace key → its layout as the last frame published it. */
   layouts: WorkspaceLayoutCache
-  titleState?: FrameTitleState
   facts: LayoutContentFacts
   view: DesktopLayoutView
 }
@@ -123,16 +121,16 @@ export function buildLayoutFrameSlices(input: LayoutFrameSliceInput): LayoutFram
   const layouts = slices.terminalLayoutsByTabId
   const drawnFocus: FocusOf = (tabId) =>
     Object.hasOwn(layouts, tabId) ? layouts[tabId]!.activeLeafId : viewFocus(tabId)
-  return focusRetitles(input.layouts, viewFocus, drawnFocus, input.titleState)
+  return focusRetitles(input.layouts, viewFocus, drawnFocus)
     ? buildLayoutFrameSlicesTitledBy(input, drawnFocus)
     : slices
 }
 
 function buildLayoutFrameSlicesTitledBy(
-  { layouts, facts, view, titleState }: LayoutFrameSliceInput,
+  { layouts, facts, view }: LayoutFrameSliceInput,
   focusOf: FocusOf
 ): LayoutFrameSlices {
-  const liveTitles = liveTitlesByTabId(layouts, focusOf, titleState)
+  const liveTitles = liveTitlesByTabId(layouts, focusOf)
   const saved = saveWorkspaceLayout(
     {
       layout: workspaceLayoutModelFromPublished(LOCAL_EXECUTION_HOST_ID, layouts),
