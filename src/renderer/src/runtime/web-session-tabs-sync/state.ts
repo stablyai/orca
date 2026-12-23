@@ -225,7 +225,7 @@ export type MirroredBrowserTab = {
   certificateFailure: BrowserCertificateFailure | null
   audible: boolean
   audioMuted: boolean
-  agentDriving: boolean
+  sourceTab: ReadyBrowserSurface
   remotePageId: string
   browserProfileId?: string
   placement?: RuntimeBrowserPlacement

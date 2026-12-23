@@ -31,7 +31,7 @@ export function markdownPlainText(markdown: string): string {
   let paragraph: string[] = []
   const flushParagraph = (): void => {
     if (paragraph.length > 0) {
-      parts.push(stripInlineMarkdown(paragraph.join(' '), refDefs))
+      parts.push(stripInlineMarkdown(paragraph.join('\n'), refDefs))
       paragraph = []
     }
   }

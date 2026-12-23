@@ -207,7 +207,7 @@ export async function preserveStagedWorktreeDetachedHead(
   const preserved = await preserveDetachedHeadAfterWorktreeRemoval(
     repoPath,
     worktreePath,
-    head,
+    { head },
     options
   )
   if (preserved.unsavedDetachedHead) {

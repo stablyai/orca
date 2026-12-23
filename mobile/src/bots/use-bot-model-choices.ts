@@ -35,7 +35,7 @@ export type BotModelChoices = {
 const CATALOG_WAIT_MS = 35_000
 const CATALOG_WAITS = 3
 
-type HostChoices = {
+export type HostModelChoices = {
   catalog: AgentSessionModelCatalogResult
   /** The computer's chat defaults for this agent in the folder, as a new chat would seed them. */
   seed: Record<string, string> | undefined
@@ -44,17 +44,16 @@ type HostChoices = {
 async function readHostCatalog(
   client: RpcClient,
   agent: string,
-  folderWorkspaceId: string,
+  worktree: string | undefined,
   selectedModel?: string
 ): Promise<AgentSessionModelCatalogResult> {
-  const worktree = `id:${folderWorkspaceKey(folderWorkspaceId)}`
   const read = (waitForListing: boolean) =>
     callAgentSession<AgentSessionModelCatalogResult>(
       client,
       'agentSession.modelCatalog',
       {
         agent,
-        worktree,
+        ...(worktree ? { worktree } : {}),
         ...(selectedModel ? { selectedModel } : {}),
         ...(waitForListing ? { waitForListing } : {})
       },
@@ -71,40 +70,43 @@ async function readHostCatalog(
 async function readHostChoices(
   client: RpcClient,
   agent: string,
-  folderWorkspaceId: string,
+  worktree: string | undefined,
   selectedModel?: string
-): Promise<HostChoices> {
-  const worktree = `id:${folderWorkspaceKey(folderWorkspaceId)}`
+): Promise<HostModelChoices> {
   const [catalog, support] = await Promise.all([
-    readHostCatalog(client, agent, folderWorkspaceId, selectedModel),
-    callAgentSession<{ seedOptions?: Record<string, string> }>(
-      client,
-      'agentSession.createSupport',
-      { worktree, agent }
-    ).catch(() => undefined)
+    readHostCatalog(client, agent, worktree, selectedModel),
+    worktree
+      ? callAgentSession<{ seedOptions?: Record<string, string> }>(
+          client,
+          'agentSession.createSupport',
+          { worktree, agent }
+        ).catch(() => undefined)
+      : Promise.resolve(undefined)
   ])
   return { catalog, seed: parseStructuredLaunchSeedOptions(support?.seedOptions) }
 }
 
-/** Null until the computer answers, and when it can't; read again when it comes back online. */
-export function useBotModelChoices(
+export function useHostTargetModelChoices(
   client: RpcClient | null,
   online: boolean,
-  bot: { agent: string; folderWorkspaceId: string; launch?: BotLaunch }
-): BotModelChoices | null {
-  const { agent, folderWorkspaceId } = bot
-  const canDiscoverEfforts = useOptionalRouteCapability(
-    AGENT_SESSION_MODEL_EFFORT_DISCOVERY_CAPABILITY
-  )
-  const supportsEffortDiscovery = canDiscoverEfforts && usesModelSpecificAcpEfforts(agent)
-  const [answer, setAnswer] = useState<{ key: string; host: HostChoices | null } | null>(null)
-  const key = `${agent}\n${folderWorkspaceId}`
-  const host = answer?.key === key ? answer.host : null
+  target: {
+    agent: string | null
+    worktree: string | undefined
+    scopeKey: string
+    pickedModel?: string
+    supportsEffortDiscovery?: boolean
+  }
+): HostModelChoices | null {
+  const { agent, worktree, scopeKey: key, pickedModel } = target
+  const supportsEffortDiscovery =
+    target.supportsEffortDiscovery === true && agent !== null && usesModelSpecificAcpEfforts(agent)
+  const [answer, setAnswer] = useState<{ key: string; host: HostModelChoices | null } | null>(null)
+  const host = agent && answer?.key === key ? answer.host : null
   const activeModel =
-    bot.launch?.model ??
+    pickedModel ??
     host?.seed?.model ??
     (host && host.catalog.origin !== 'unknown'
-      ? host.catalog.models.find((model) => model.isDefault)?.id
+      ? host.catalog.models.find((m) => m.isDefault)?.id
       : undefined)
   const initialSelectedModel = supportsEffortDiscovery ? activeModel : undefined
   const selectedModelRef = useRef<string | undefined>(undefined)
@@ -116,14 +118,14 @@ export function useBotModelChoices(
     attempted: new Set()
   })
   useEffect(() => {
-    if (!client || !online) {
+    if (!client || !online || !agent) {
       return
     }
     let live = true
     const baseState = { loading: true, attempted: new Set<string>() }
     baseStateRef.current = baseState
     const initialModel = selectedModelRef.current
-    void readHostChoices(client, agent, folderWorkspaceId, initialModel).then(
+    void readHostChoices(client, agent, worktree, initialModel).then(
       (nextHost) => {
         if (!live) {
           return
@@ -145,7 +147,7 @@ export function useBotModelChoices(
     return () => {
       live = false
     }
-  }, [client, online, agent, folderWorkspaceId, key])
+  }, [client, online, agent, worktree, key])
   const demandedModel =
     supportsEffortDiscovery &&
     activeModel &&
@@ -155,7 +157,7 @@ export function useBotModelChoices(
       ? activeModel
       : undefined
   useEffect(() => {
-    if (!client || !online || !demandedModel || !host) {
+    if (!client || !online || !agent || !demandedModel || !host) {
       return
     }
     const baseState = baseStateRef.current
@@ -163,7 +165,7 @@ export function useBotModelChoices(
       return
     }
     let live = true
-    void readHostCatalog(client, agent, folderWorkspaceId, demandedModel).then(
+    void readHostCatalog(client, agent, worktree, demandedModel).then(
       (catalog) => {
         if (!live) {
           return
@@ -185,7 +187,27 @@ export function useBotModelChoices(
     return () => {
       live = false
     }
-  }, [client, online, agent, folderWorkspaceId, key, demandedModel, host])
+  }, [client, online, agent, worktree, key, demandedModel, host])
+  return host
+}
+
+/** Null until the computer answers, and when it can't; read again when it comes back online. */
+export function useBotModelChoices(
+  client: RpcClient | null,
+  online: boolean,
+  bot: { agent: string; folderWorkspaceId: string; launch?: BotLaunch }
+): BotModelChoices | null {
+  const { agent, folderWorkspaceId } = bot
+  const canDiscoverEfforts = useOptionalRouteCapability(
+    AGENT_SESSION_MODEL_EFFORT_DISCOVERY_CAPABILITY
+  )
+  const host = useHostTargetModelChoices(client, online, {
+    agent,
+    worktree: `id:${folderWorkspaceKey(folderWorkspaceId)}`,
+    scopeKey: `${agent}\n${folderWorkspaceId}`,
+    pickedModel: bot.launch?.model,
+    supportsEffortDiscovery: canDiscoverEfforts
+  })
   if (!host || !isTuiAgent(agent)) {
     return null
   }
