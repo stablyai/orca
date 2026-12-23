@@ -9,7 +9,10 @@ import {
 import { RuntimeClientError } from '../../runtime/connection/types'
 import type { RuntimeClient } from '../../runtime/client'
 import type { RuntimeStatus } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import { ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY } from '../../../shared/orchestration/orchestration-runtime-capabilities'
+import {
+  ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY,
+  ORCHESTRATION_WORKER_NAME_RUNTIME_CAPABILITY
+} from '../../../shared/orchestration/orchestration-runtime-capabilities'
 import { callOrchestrationMutation } from '../recovery/mutation-request'
 import { getOptionalPositiveIntegerValueFlag } from '../numeric-flags'
 import { isDevCliInvocation } from '../recovery/runtime-compatibility'
@@ -43,16 +46,24 @@ export const ORCHESTRATION_WORKER_LAUNCH_HANDLER: Record<string, CommandHandler>
     const terminalFlag = getPresentStringFlag(flags, 'terminal')
     const model = getOptionalStringFlag(flags, 'model')
     const effort = getOptionalStringFlag(flags, 'effort')
-    if (model || effort) {
+    const workerName = getPresentNonBlankStringFlag(flags, 'worker-name')?.trim()
+    if (model || effort || workerName) {
       const status = await client.call<RuntimeStatus>('status.get')
+      const supports = (capability: string): boolean =>
+        Boolean(status.result.capabilities?.includes(capability))
       if (
-        !status.result.capabilities?.includes(
-          ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY
-        )
+        (model || effort) &&
+        !supports(ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY)
       ) {
         throw new RuntimeClientError(
           'incompatible_runtime',
           'The connected Orca runtime does not support worker model or effort overrides. Update or restart Orca and try again.'
+        )
+      }
+      if (workerName && !supports(ORCHESTRATION_WORKER_NAME_RUNTIME_CAPABILITY)) {
+        throw new RuntimeClientError(
+          'incompatible_runtime',
+          'The connected Orca runtime does not support --worker-name. Update or restart Orca and try again.'
         )
       }
     }
@@ -85,6 +96,7 @@ export const ORCHESTRATION_WORKER_LAUNCH_HANDLER: Record<string, CommandHandler>
       on,
       worktree: getPresentStringFlag(flags, 'worktree'),
       name: getOptionalStringFlag(flags, 'name'),
+      ...(workerName ? { workerName } : {}),
       repo: getPresentStringFlag(flags, 'repo'),
       baseBranch: getPresentNonBlankStringFlag(flags, 'base-branch'),
       displayName: getOptionalStringFlag(flags, 'display-name'),

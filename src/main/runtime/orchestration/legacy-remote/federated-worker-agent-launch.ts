@@ -14,6 +14,7 @@ import {
 import { joinWorkerStartWarnings } from '../../rpc/methods/orchestration/worker/start/launch/worker-launch-preferences'
 import { WORKER_START_VOCABULARY } from '../../rpc/methods/orchestration/structured-workers/orchestration-worker-start-mode'
 import type { WorkerSetupReceipt } from '../../rpc/methods/orchestration/worker/start/placement/worker-placement-topology'
+import { namePlacedWorker } from '../../rpc/methods/orchestration/worker/start/placement/name-placed-worker'
 import { resolveWorkerWorktreeName } from '../../rpc/methods/orchestration/worker/start/placement/worker-worktree-creation'
 import {
   appendFederationSetupEffect,
@@ -206,7 +207,7 @@ export async function launchFederatedWorkerAgent(args: {
           launchSource: 'orchestration',
           suppressStartupUpdatePrompt: true,
           ...(args.launchPreferences ? { launchPreferences: args.launchPreferences } : {}),
-          title: `worker-${params.taskId}`,
+          title: params.workerName ?? `worker-${params.taskId}`,
           presentation: 'background'
         })
         effects.push({ kind: 'terminal', role: 'agent', action: 'created', id: terminal.handle })
@@ -219,7 +220,16 @@ export async function launchFederatedWorkerAgent(args: {
   if (!worktree) {
     throw new Error('Federated worker topology did not resolve.')
   }
-  const warning = joinWorkerStartWarnings(createWarning, launched.warning)
+  // An existing worktree's terminal was created under the name already.
+  const nameWarning = args.worktree
+    ? undefined
+    : await namePlacedWorker({
+        runtime,
+        name: params.workerName,
+        terminalHandle: launched.outcome.handle,
+        structuredSession: null
+      })
+  const warning = joinWorkerStartWarnings(createWarning, launched.warning, nameWarning)
   return {
     worktree,
     terminalHandle: launched.outcome.handle,

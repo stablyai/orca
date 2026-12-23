@@ -23,6 +23,7 @@ type WorkerSurfaceFactoryArgs = {
   taskId: string
   parentPermission?: CoordinatorChatPermission
   launch: { preferences?: AgentLaunchPreferences }
+  params: { workerName?: string }
   effects: WorkerEffect[]
 }
 
@@ -75,6 +76,7 @@ export function workerSurfaceFactory(
         ...(startupPrompt ? { startupPrompt } : {}),
         ...(onStartupPromptCarry ? { onStartupPromptCarry } : {}),
         taskId: args.taskId,
+        ...(args.params.workerName ? { workerName: args.params.workerName } : {}),
         effects: args.effects,
         person: workerTabPerson(args.runtime.bots.list(), dispatch, worktreeId)
       })

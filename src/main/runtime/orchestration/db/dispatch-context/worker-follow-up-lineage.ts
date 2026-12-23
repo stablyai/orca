@@ -33,6 +33,8 @@ export type WorkerResumeSession = {
   captureHostId: ExecutionHostId
   /** The recipe the worker launched with; its pane's own record is gone once it closes (#37693). */
   launchConfig?: SleepingAgentLaunchConfig
+  /** The terminal's tab name when last seen, so a named worker reopens under it. */
+  title?: string
 }
 
 export function getFollowUpDispatch(
@@ -139,6 +141,7 @@ export function readWorkerResumeSession(
     const launchConfig = sleepingAgentLaunchConfigSchema.parse(
       'launchConfig' in parsed ? parsed.launchConfig : undefined
     )
+    const title = 'title' in parsed ? parsed.title : undefined
     return isTuiAgent(agent) &&
       providerSession &&
       (connectionId === null || typeof connectionId === 'string')
@@ -146,7 +149,8 @@ export function readWorkerResumeSession(
           agent,
           providerSession,
           captureHostId: getConnectionExecutionHostId(connectionId),
-          ...(launchConfig ? { launchConfig } : {})
+          ...(launchConfig ? { launchConfig } : {}),
+          ...(typeof title === 'string' && title ? { title } : {})
         }
       : null
   } catch {
@@ -158,7 +162,8 @@ export function readWorkerResumeSession(
 export function recordWorkerResumeSession(
   db: OrchestrationDb,
   resourceId: string,
-  session: ExactWorkerProviderSession | null
+  session: ExactWorkerProviderSession | null,
+  userTitle?: string | null
 ): void {
   if (!session || !isTuiAgent(session.agent)) {
     return
@@ -169,11 +174,15 @@ export function recordWorkerResumeSession(
     : (session.connectionId ?? null)
   const launchConfig =
     session.launchConfig ?? recordedLaunchConfigOf(db, resourceId, session, connectionId)
+  // A capture after the tab closed reads no name; keep the one already stored.
+  const title =
+    userTitle ?? readWorkerResumeSession(db.getWorkerTerminalResource(resourceId))?.title
   const value = JSON.stringify({
     agent: session.agent,
     providerSession: session.providerSession,
     connectionId,
-    ...(launchConfig ? { launchConfig } : {})
+    ...(launchConfig ? { launchConfig } : {}),
+    ...(title ? { title } : {})
   })
   // A repeat of the stored conversation writes nothing.
   db.db

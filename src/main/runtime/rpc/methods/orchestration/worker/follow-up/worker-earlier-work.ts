@@ -29,13 +29,22 @@ export function parseStartOptions(raw: string): {
   agent?: string
   model?: string
   effort?: string
+  workerName?: string
 } {
   const parsed = parseRecordedWorkerLaunchOptions(raw)
   return {
     agent: isTuiAgent(parsed.agent) ? parsed.agent : undefined,
     model: parsed.model,
-    effort: parsed.effort
+    effort: parsed.effort,
+    workerName: readRecordedWorkerName(raw)
   }
+}
+
+function readRecordedWorkerName(raw: string): string | undefined {
+  const parsed = parseJson(raw)
+  const name =
+    parsed && typeof parsed === 'object' && 'workerName' in parsed ? parsed.workerName : undefined
+  return typeof name === 'string' && name ? name : undefined
 }
 
 /** The earlier task and report, for a fresh agent that cannot reopen the conversation. */

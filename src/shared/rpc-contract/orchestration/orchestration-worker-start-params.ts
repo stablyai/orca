@@ -28,6 +28,8 @@ export const WorkerStartParams = lazyZodSchema(() =>
       from: requiredString('Missing --from'),
       worktree: OptionalString,
       name: OptionalString,
+      /** The worker's visible tab or chat name, applied as a user rename. */
+      workerName: OptionalWorkerLaunchPreference,
       repo: OptionalString,
       baseBranch: OptionalString,
       displayName: OptionalString,
@@ -69,6 +71,14 @@ export const WorkerStartParams = lazyZodSchema(() =>
           code: z.ZodIssueCode.custom,
           path: ['spec'],
           message: '--task and --spec are mutually exclusive'
+        })
+      }
+      if (params.workerName && params.terminal) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['workerName'],
+          message:
+            '--worker-name names a new worker; rename a reused one with terminal rename or chat rename'
         })
       }
       // spec creates a new Task, so retryOf cannot refer to a prior Dispatch for it.

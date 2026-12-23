@@ -4997,6 +4997,8 @@ const ORCHESTRATION_MARKDOWN = [
   "  `references/placement-and-remote.md` (\"Which machine\"). Otherwise your",
   "  current workspace's project runs where you are, with no host check.",
   "- Add `--model` only if the user named one. If it is not one of your agent's models, run `ORCA agent models` to find the installed agent that has it, and use that agent.",
+  "- Add `--worker-name <name>` when the worker's tab or chat should keep a set name,",
+  "  whatever its Task title or workspace is called.",
   "- If `worker-start` fails with a `failedStage`, do not rerun it; load",
   "  `references/recovery-and-cleanup.md`. Without a `failedStage` (such as",
   "  `runtime_unavailable`), do only what the CLI prints, including a rerun it",

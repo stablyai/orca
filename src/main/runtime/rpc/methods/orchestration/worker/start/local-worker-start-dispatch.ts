@@ -90,6 +90,7 @@ export function createLocalWorkerStartDispatch(
     mode,
     resolvedWorktreeId: resolvedWorktreeId ?? null,
     name: params.name ?? null,
+    ...(params.workerName ? { workerName: params.workerName } : {}),
     repo: repoSelector ?? params.repo ?? null,
     baseBranch: params.baseBranch ?? null,
     terminal: params.terminal ?? null,
