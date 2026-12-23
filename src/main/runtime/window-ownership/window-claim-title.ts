@@ -7,6 +7,10 @@ import {
   type ExecutionHostId
 } from '../../../shared/execution-host/execution-host'
 import {
+  formatQualifiedWindowClaimLabel,
+  formatWorkspaceWindowClaimLabel
+} from '../../../shared/window-ownership/window-claim-title-format'
+import {
   workspaceIdentityOf,
   type WindowClaim,
   type WorkspaceIdentity
@@ -90,10 +94,8 @@ export function describeWindowClaimTitles(params: {
     )
   }
 
-  const withHostLabel = (title: string, hostId: ExecutionHostId): string => {
-    const hostLabel = resolveHostLabel(hostId)
-    return hostLabel ? `${title} (${hostLabel})` : title
-  }
+  const withHostLabel = (title: string, hostId: ExecutionHostId): string =>
+    formatQualifiedWindowClaimLabel(title, resolveHostLabel(hostId))
 
   const resolveRepoName = (hostId: ExecutionHostId, repoId: string): string | null =>
     repoNameByHostAndId.get(`${hostId}|${repoId}`) ?? repoNameById.get(repoId) ?? null
@@ -202,9 +204,11 @@ export function describeWindowClaimTitles(params: {
         repoId = splitWorktreeIdForFilesystem(claim.workspaceKey)?.repoId
       }
       const repoName = repoId ? resolveRepoName(claim.hostId, repoId) : null
-      const baseTitle =
-        repoName && repoName !== workspaceLabel ? `${repoName} · ${workspaceLabel}` : workspaceLabel
-      return withHostLabel(baseTitle, claim.hostId)
+      return formatWorkspaceWindowClaimLabel({
+        workspaceLabel,
+        repoName,
+        hostLabel: resolveHostLabel(claim.hostId)
+      })
     }
 
     return null

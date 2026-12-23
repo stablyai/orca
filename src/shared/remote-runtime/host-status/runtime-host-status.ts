@@ -115,7 +115,25 @@ export function isRuntimeHostPairingRefused(
   )
 }
 
+/** The dial failed or nothing answered: no evidence the server is there. */
+export const UNREACHED_RUNTIME_HOST_CODES: ReadonlySet<string> = new Set([
+  'remote_runtime_unavailable',
+  'runtime_timeout',
+  'runtime_unavailable'
+])
+
 export type RuntimeHostStatusResponse = RuntimeRpcResponse<RuntimeStatus>
+
+export function runtimeHostStatusTimeout(
+  transport: RuntimeHostStatusSnapshot['transport']
+): RuntimeRpcFailure {
+  return runtimeHostStatusFailure(
+    'runtime_unavailable',
+    transport === 'ready'
+      ? 'Status request timed out.'
+      : 'Timed out waiting for the remote Orca runtime.'
+  )
+}
 
 export function runtimeHostStatusFailure(code: string, message: string): RuntimeRpcFailure {
   return { id: 'status.get', ok: false, error: { code, message } }
