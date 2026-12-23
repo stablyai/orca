@@ -1,6 +1,6 @@
 import { memo, useCallback, useMemo, useState } from 'react'
 import { ActivityIndicator, Modal, Pressable, StyleSheet, Text, View } from 'react-native'
-import { Maximize2, X } from 'lucide-react-native'
+import { Maximize2, X, ZoomIn } from 'lucide-react-native'
 import type { NativeChatVisualDirective } from '../../../../../src/shared/native-chat/visuals/native-chat-visual-directive'
 import { useWindowSafeAreaInsets } from '../../../layout/side-safe-area'
 import { radii, spacing, typography, pressedStyle } from '../../../theme/mobile-theme'
@@ -9,6 +9,7 @@ import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
 import type { MobileNativeChatVisualSource } from './mobile-native-chat-visual-read'
 import { MOBILE_NATIVE_CHAT_VISUAL_INITIAL_HEIGHT } from './mobile-native-chat-visual-host-document'
 import { MobileNativeChatVisualFrame } from './MobileNativeChatVisualFrame'
+import { MobileNativeChatVisualZoom } from './MobileNativeChatVisualZoom'
 import { useMobileNativeChatVisual } from './use-mobile-native-chat-visual'
 import type { MobileNativeChatVisualRender } from './mobile-native-chat-visual-context'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
@@ -48,16 +49,21 @@ export const MobileNativeChatVisual = memo(function MobileNativeChatVisual({
   const { state, retry } = useMobileNativeChatVisual(source, directive.file)
   const [frameFailed, setFrameFailed] = useState(false)
   const [fullscreen, setFullscreen] = useState(false)
+  // The width the chat gives the frame, and the one the zoom view lays it out at while open.
+  const [inlineWidth, setInlineWidth] = useState(0)
+  const [zoomWidth, setZoomWidth] = useState<number | null>(null)
   const title = directive.title ?? t('chat.nativeChatVisual.defaultTitle', 'Visualization')
   const onFrameFailed = useCallback(() => {
     setFrameFailed(true)
     setFullscreen(false)
+    setZoomWidth(null)
   }, [])
   const onRetry = useCallback(() => {
     setFrameFailed(false)
     retry()
   }, [retry])
   const closeFullscreen = useCallback(() => setFullscreen(false), [])
+  const closeZoom = useCallback(() => setZoomWidth(null), [])
 
   if (state.kind === 'loading') {
     return <MobileNativeChatVisualPlaceholder />
@@ -79,13 +85,28 @@ export const MobileNativeChatVisual = memo(function MobileNativeChatVisual({
   }
   return (
     <View style={styles.frame}>
-      <MobileNativeChatVisualFrame
-        html={state.html}
-        hasLocalImages={state.hasLocalImages}
-        title={title}
-        mode="inline"
-        onFailed={onFrameFailed}
-      />
+      <View onLayout={(event) => setInlineWidth(event.nativeEvent.layout.width)}>
+        <MobileNativeChatVisualFrame
+          html={state.html}
+          hasLocalImages={state.hasLocalImages}
+          title={title}
+          mode="inline"
+          onFailed={onFrameFailed}
+        />
+      </View>
+      {inlineWidth > 0 ? (
+        <Pressable
+          onPress={() => setZoomWidth(inlineWidth)}
+          accessibilityRole="button"
+          accessibilityLabel={t('chat.nativeChatVisual.openZoom', 'View {{title}} larger', {
+            title
+          })}
+          hitSlop={8}
+          style={({ pressed }) => [styles.openButton, styles.zoomButton, pressed && pressedStyle]}
+        >
+          <ZoomIn size={14} color={colors.textSecondary} strokeWidth={2.2} />
+        </Pressable>
+      ) : null}
       <Pressable
         onPress={() => setFullscreen(true)}
         accessibilityRole="button"
@@ -107,6 +128,16 @@ export const MobileNativeChatVisual = memo(function MobileNativeChatVisual({
           hasLocalImages={state.hasLocalImages}
           title={title}
           onClose={closeFullscreen}
+          onFailed={onFrameFailed}
+        />
+      ) : null}
+      {zoomWidth !== null ? (
+        <MobileNativeChatVisualZoom
+          html={state.html}
+          hasLocalImages={state.hasLocalImages}
+          title={title}
+          layoutWidth={zoomWidth}
+          onClose={closeZoom}
           onFailed={onFrameFailed}
         />
       ) : null}
@@ -203,6 +234,8 @@ const stylesSheet = themedStyleSheet((colors) => ({
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.borderSubtle
   },
+  // Beside the full-screen button, one button width and a gap to its left.
+  zoomButton: { right: spacing.xs * 2 + 28 },
   sheet: { flex: 1, backgroundColor: colors.bgBase },
   sheetBody: { flex: 1, paddingHorizontal: spacing.lg, paddingTop: spacing.md },
   sheetHeader: {

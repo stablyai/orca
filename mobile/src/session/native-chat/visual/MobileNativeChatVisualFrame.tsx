@@ -1,11 +1,13 @@
-import { memo, useEffect, useMemo, useRef } from 'react'
+import { memo, useEffect, useEffectEvent, useMemo, useRef } from 'react'
 import { recomputeOn } from '../../../hooks/recompute-on'
 import { StyleSheet, View } from 'react-native'
 import {
   buildNativeChatVisualDocument,
   nativeChatVisualThemeMessage,
-  newNativeChatVisualChannel
+  newNativeChatVisualChannel,
+  readNativeChatVisualFrameMessage
 } from '../../../../../src/shared/native-chat/visuals/native-chat-visual-shell'
+import { createNativeChatVisualHeightGovernor } from '../../../../../src/shared/native-chat/visuals/native-chat-visual-height-governor'
 import type { MobileNativeChatVisualHostMode } from './mobile-native-chat-visual-host-document'
 import { mobileNativeChatVisualTheme } from './mobile-native-chat-visual-theme'
 import {
@@ -21,6 +23,9 @@ export type MobileNativeChatVisualFrameProps = {
   title: string
   mode: MobileNativeChatVisualHostMode
   onFailed: () => void
+  /** The visual's own document height as it reports it, for a view that lays the visual out in
+   *  full. Only a scripted frame can tell, through a shell that passes the reports up. */
+  onContentHeight?: (height: number) => void
 }
 
 // Frames keep a fixed inline height and scroll inside; they are not fitted to the visual.
@@ -30,7 +35,8 @@ export const MobileNativeChatVisualFrame = memo(function MobileNativeChatVisualF
   html,
   hasLocalImages,
   title,
-  mode
+  mode,
+  onContentHeight
 }: MobileNativeChatVisualFrameProps) {
   const scripted = useMobileNativeChatVisualFrameGrant()
   const allowExternalOrigins = hasLocalImages === false
@@ -41,6 +47,7 @@ export const MobileNativeChatVisualFrame = memo(function MobileNativeChatVisualF
           html={html}
           allowExternalOrigins={allowExternalOrigins}
           title={title}
+          onContentHeight={onContentHeight}
         />
       ) : (
         <SealedVisualFrame html={html} allowExternalOrigins={allowExternalOrigins} title={title} />
@@ -53,11 +60,13 @@ export const MobileNativeChatVisualFrame = memo(function MobileNativeChatVisualF
 function ScriptedVisualFrame({
   html,
   allowExternalOrigins,
-  title
+  title,
+  onContentHeight
 }: {
   html: string
   allowExternalOrigins: boolean
   title: string
+  onContentHeight?: (height: number) => void
 }) {
   const colorScheme = useMobileColorScheme()
   const frameRef = useRef<HTMLIFrameElement | null>(null)
@@ -67,6 +76,51 @@ function ScriptedVisualFrame({
     () => recomputeOn([html, allowExternalOrigins], () => newNativeChatVisualChannel()),
     [html, allowExternalOrigins]
   )
+  const reportHeight = useEffectEvent((height: number) => onContentHeight?.(height))
+  const wantsHeight = onContentHeight !== undefined
+
+  useEffect(() => {
+    if (!wantsHeight) {
+      return
+    }
+    // The limits desktop puts on a visual's reports: clamped, rate-limited, runaway growth frozen.
+    const governor = createNativeChatVisualHeightGovernor()
+    let latest: number | null = null
+    let deferred: ReturnType<typeof setTimeout> | null = null
+    const apply = (): void => {
+      deferred = null
+      if (latest === null) {
+        return
+      }
+      const decision = governor.decide(latest, performance.now())
+      if (decision.kind === 'apply') {
+        reportHeight(decision.height)
+      } else if (decision.kind === 'defer') {
+        deferred = setTimeout(apply, decision.retryInMs)
+      }
+    }
+    const onMessage = (event: MessageEvent): void => {
+      const frameWindow = frameRef.current?.contentWindow
+      if (!frameWindow || event.source !== frameWindow) {
+        return
+      }
+      const message = readNativeChatVisualFrameMessage(event.data, channel)
+      if (message?.kind !== 'size') {
+        return
+      }
+      latest = message.height
+      if (!deferred) {
+        apply()
+      }
+    }
+    window.addEventListener('message', onMessage)
+    return () => {
+      window.removeEventListener('message', onMessage)
+      if (deferred) {
+        clearTimeout(deferred)
+      }
+    }
+  }, [channel, wantsHeight])
 
   useEffect(() => {
     if (loadedRef.current) {
