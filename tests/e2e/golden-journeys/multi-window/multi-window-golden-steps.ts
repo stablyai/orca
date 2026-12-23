@@ -262,6 +262,10 @@ export async function closeMainAndLastPopoutThenVerifyRestore(args: {
         }
       }
     })
+    // closeFile drops a file only once the main process has closed its tab.
+    await args.mainPage.waitForFunction(
+      () => !window.__store!.getState().openFiles.some((file) => file.isDirty)
+    )
     await closeWindowByKey(activeApp, 'main')
     await assertNothingShownTwice(activeApp, 1, 'after closing main window with pop-out still open')
 
