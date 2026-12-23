@@ -64,26 +64,58 @@ export function takeRestoredPaneFocus(
   return requested
 }
 
-const ownSplits = new Map<string, { sourceLeafId: string }>()
+type OwnSplit = {
+  tabId: string
+  sourceLeafId: string
+  newLeafId?: string
+  /** Leaves whose being active means the user has not moved away since this split. */
+  expectedActiveLeafIds: string[]
+}
 
-/** The user's own split on a paired server, keyed by its source leaf: the reply naming the new leaf may land after the frame adding it. */
-export function expectOwnSplitPane(tabId: string, sourceLeafId: string): () => void {
-  const intent = { sourceLeafId }
-  remember(ownSplits, tabId, intent)
-  return () => {
-    if (ownSplits.get(tabId) === intent) {
-      ownSplits.delete(tabId)
+/** Oldest first: each split of a tab waits for its own frame. */
+const ownSplits = new Set<OwnSplit>()
+
+/**
+ * The user's own split on a paired server; its frame may land before the reply naming the new leaf.
+ * Settle with that leaf to match only its frame, or with none to drop a failed split.
+ */
+export function expectOwnSplitPane(
+  tabId: string,
+  sourceLeafId: string
+): (newLeafId?: string) => void {
+  const split: OwnSplit = { tabId, sourceLeafId, expectedActiveLeafIds: [sourceLeafId] }
+  ownSplits.add(split)
+  if (ownSplits.size > MAX_INTENTS) {
+    ownSplits.delete(ownSplits.values().next().value!)
+  }
+  return (newLeafId) => {
+    split.newLeafId = newLeafId
+    if (!newLeafId) {
+      ownSplits.delete(split)
     }
   }
 }
 
-export function takeOwnSplitPane(tabId: string, sourceLeafIds: readonly string[]): boolean {
-  const intent = ownSplits.get(tabId)
-  if (intent === undefined || !sourceLeafIds.includes(intent.sourceLeafId)) {
-    return false
+/** The active leaves this pane may take over from, or null when no split of the user's added it. */
+export function takeOwnSplitPane(
+  tabId: string,
+  added: { newLeafId: string; sourceLeafIds: readonly string[] }
+): readonly string[] | null {
+  const pending = [...ownSplits].filter((split) => split.tabId === tabId)
+  const taken =
+    pending.find((split) => split.newLeafId === added.newLeafId) ??
+    pending.find((split) => !split.newLeafId && added.sourceLeafIds.includes(split.sourceLeafId))
+  if (!taken) {
+    return null
   }
-  ownSplits.delete(tabId)
-  return true
+  ownSplits.delete(taken)
+  // The next split of the same pane finds this one's new pane active, not their shared source.
+  for (const later of pending.slice(pending.indexOf(taken) + 1)) {
+    if (later.sourceLeafId === taken.sourceLeafId) {
+      later.expectedActiveLeafIds.push(added.newLeafId)
+    }
+  }
+  return taken.expectedActiveLeafIds
 }
 
 /** Of these panes, how many no close of this window's is about to take. */

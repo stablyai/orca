@@ -97,6 +97,28 @@ const ownSplitFrameAfterUserMoved: TerminalLayoutSnapshot = {
   }
 }
 
+/** The frame of a second split of the user's pane, once the first new pane is active. */
+const secondSplitFrame: TerminalLayoutSnapshot = {
+  root: {
+    type: 'split',
+    direction: 'vertical',
+    first: {
+      type: 'split',
+      direction: 'vertical',
+      first: { type: 'leaf', leafId: LEAF_A },
+      second: { type: 'leaf', leafId: LEAF_C }
+    },
+    second: { type: 'leaf', leafId: LEAF_B }
+  },
+  activeLeafId: LEAF_B,
+  expandedLeafId: null,
+  ptyIdsByLeafId: {
+    [LEAF_A]: 'remote:server-1@@pty-a',
+    [LEAF_B]: 'remote:server-1@@pty-b',
+    [LEAF_C]: 'remote:server-1@@pty-c'
+  }
+}
+
 describe('panes a paired server adds to the tab the user is typing in', () => {
   let manager: InstanceType<typeof PaneManager>
   let hostLayoutLeafIdsRef: { current: ReadonlySet<string> }
@@ -184,5 +206,31 @@ describe('panes a paired server adds to the tab the user is typing in', () => {
     expect(manager.getPanes().map((pane) => pane.leafId)).toEqual([LEAF_A, LEAF_D, LEAF_B])
     expect(manager.getActivePane()?.leafId).toBe(LEAF_D)
     expect(typingIn()).toBe(LEAF_D)
+  })
+
+  it('ends on the newest pane after two quick splits of the same pane', () => {
+    expectOwnSplitPane(TAB, LEAF_A)
+    expectOwnSplitPane(TAB, LEAF_A)
+    const draw = mountTab()
+
+    draw(splitFrame)
+    draw(secondSplitFrame)
+
+    expect(manager.getActivePane()?.leafId).toBe(LEAF_C)
+    expect(typingIn()).toBe(LEAF_C)
+  })
+
+  it('ends on the newest pane when both replies land before the first frame', () => {
+    const settleFirst = expectOwnSplitPane(TAB, LEAF_A)
+    const settleSecond = expectOwnSplitPane(TAB, LEAF_A)
+    settleFirst(LEAF_B)
+    settleSecond(LEAF_C)
+    const draw = mountTab()
+
+    draw(splitFrame)
+    draw(secondSplitFrame)
+
+    expect(manager.getActivePane()?.leafId).toBe(LEAF_C)
+    expect(typingIn()).toBe(LEAF_C)
   })
 })

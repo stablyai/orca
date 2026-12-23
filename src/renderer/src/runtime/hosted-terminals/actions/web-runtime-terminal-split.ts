@@ -52,7 +52,7 @@ export function splitWebRuntimeTerminal(
   const focusRequest = source
     ? beginWebRuntimeSplitFocusRequest(intentOwner, source.worktreeId)
     : null
-  const releaseOwnSplit = source ? expectOwnSplitPane(source.tabId, source.leafId) : null
+  const settleOwnSplit = source ? expectOwnSplitPane(source.tabId, source.leafId) : null
   void captureRuntimeEnvironmentCall(
     environmentId,
     intentOwner.pairingRevision
@@ -70,6 +70,7 @@ export function splitWebRuntimeTerminal(
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: terminal.split returns RuntimeTerminalSplit plus optional frameSeq from defineLayoutWriteMethod.
         response as RuntimeRpcResponse<{ split: RuntimeTerminalSplit; frameSeq?: number }>
       )
+      settleOwnSplit?.(result?.split?.leafId)
       await focusSplitWebRuntimeTerminalPane(
         intentOwner,
         focusTarget,
@@ -79,16 +80,14 @@ export function splitWebRuntimeTerminal(
       )
     })
     .catch((error) => {
+      settleOwnSplit?.()
       releasePendingMirrorSuppression()
       const message = error instanceof Error ? error.message : String(error)
       // Report failed splits visibly or the requested pane silently never appears.
       toast.error(message)
       console.warn('[web-runtime-session] failed to split terminal:', message)
     })
-    .finally(() => {
-      finishWebRuntimeSplitFocusRequest(focusRequest)
-      releaseOwnSplit?.()
-    })
+    .finally(() => finishWebRuntimeSplitFocusRequest(focusRequest))
   return true
 }
 

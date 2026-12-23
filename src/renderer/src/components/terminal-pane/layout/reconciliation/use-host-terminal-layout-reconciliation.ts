@@ -83,7 +83,7 @@ export function useHostTerminalLayoutReconciliation({
     }
     let requestedPaneId: number | null = null
     let ownSplitPaneId: number | null = null
-    let ownSplitSourceLeafIds: readonly string[] = []
+    let ownSplitExpectedLeafIds: readonly string[] = []
     const insertPanes = (): boolean => {
       let appliedInsertion = false
       for (const insertion of insertions) {
@@ -113,9 +113,12 @@ export function useHostTerminalLayoutReconciliation({
           appliedInsertion = true
           if (takePaneMountFocused(tabId, insertion.newLeafId)) {
             requestedPaneId = createdPane.id
-          } else if (takeOwnSplitPane(tabId, insertion.sourceLeafIds)) {
+            continue
+          }
+          const expectedActiveLeafIds = takeOwnSplitPane(tabId, insertion)
+          if (expectedActiveLeafIds) {
             ownSplitPaneId = createdPane.id
-            ownSplitSourceLeafIds = insertion.sourceLeafIds
+            ownSplitExpectedLeafIds = expectedActiveLeafIds
           }
         }
       }
@@ -146,7 +149,7 @@ export function useHostTerminalLayoutReconciliation({
     // split; the frame's active leaf is the pre-split one. A frame whose active leaf is another pane means
     // the user moved there before the frame arrived: keep it, as in a frame without an own split.
     const ownSplitActivePaneId =
-      ownSplitPaneId !== null && ownSplitSourceLeafIds.includes(restoredLayout.activeLeafId ?? '')
+      ownSplitPaneId !== null && ownSplitExpectedLeafIds.includes(restoredLayout.activeLeafId ?? '')
         ? ownSplitPaneId
         : null
     const activePaneId = restoredLayout.activeLeafId
