@@ -784,6 +784,28 @@ it('keeps an expired codex entry unchanged while its re-list reports incomplete 
   expect(store.get('workspace')?.models.map((model) => model.id)).toEqual(['model-a', 'model-new'])
 })
 
+it('keeps a repeated discovery ahead of an older live menu after restart', async () => {
+  const dir = await createTempStateDir()
+  let now = 1000
+  const store = new AgentModelCatalogStore({ now: () => now })
+  const persistence = openTestPersistence(dir)
+  await store.attachPersistence(persistence)
+  store.observeInputs('workspace', 'same-config')
+  const listing = { origin: 'probe', models: models(['kept']) } as const
+  const live = { origin: 'live-session', models: models(['kept', 'removed']) } as const
+  store.recordSuccess('workspace', 'omp', listing, 'discovery')
+  now++
+  store.recordSuccess('workspace', 'omp', live, 'live')
+  await store.flushPersistence()
+  now++
+  store.recordSuccess('workspace', 'omp', listing, 'discovery')
+  expect(store.get('workspace')?.models.map((model) => model.id)).toEqual(['kept'])
+  await persistence.close()
+
+  const [reopened] = await openTestPersistence(dir).load()
+  expect(reopened.models.map((model) => model.id)).toEqual(['kept'])
+})
+
 it('close saves a catalog still waiting for its delayed write', async () => {
   const dir = await createTempStateDir()
   const store = new AgentModelCatalogStore()

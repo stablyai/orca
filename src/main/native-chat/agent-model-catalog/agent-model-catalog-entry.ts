@@ -312,7 +312,7 @@ export function serializedAgentModelCatalogListing(
   )
 }
 
-/** Exclude clocks so unchanged catalog facts do not trigger disk writes. */
+/** The newest listing owns membership. Keep its identity without saving every clock tick. */
 export function agentModelCatalogListingKey(entry: AgentModelCatalogEntry): string {
   const facts = (listing: AgentModelCatalogListing | null): unknown =>
     listing && [
@@ -321,9 +321,8 @@ export function agentModelCatalogListingKey(entry: AgentModelCatalogEntry): stri
       listing.fastModeSupport ?? null,
       listing.complete ?? null
     ]
-  return JSON.stringify([
-    facts(entry.discovered),
-    facts(entry.live),
-    configuredDefaultFacts(entry.configured)
-  ])
+  const { discovered, live, configured, fetchedAt } = entry
+  const liveIsNewer = live?.at === fetchedAt
+  const defaults = configuredDefaultFacts(configured)
+  return JSON.stringify([facts(discovered), facts(live), liveIsNewer, defaults])
 }
