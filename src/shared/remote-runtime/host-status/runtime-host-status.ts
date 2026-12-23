@@ -23,8 +23,27 @@ export type RuntimeHostStatusSnapshot = {
   transport: 'unknown' | 'connecting' | 'ready' | 'disconnected'
   remoteControl?: RemoteRuntimeSharedConnectionDiagnostics | null
   retired?: true
+  /** WSL hosts only: checks have gone unanswered long enough to say so. */
+  unanswered?: true
   /** A host shared with this account, reached over its share: it is in no paired-server catalog. */
   sharedHost?: true
+}
+
+/** A host's snapshot before its first check. */
+export function uncheckedRuntimeHostStatusSnapshot(
+  host: Pick<RuntimeHostStatusSnapshot, 'environmentId' | 'pairingRevision' | 'sharedHost'>,
+  sequence: number
+): RuntimeHostStatusSnapshot {
+  return {
+    environmentId: host.environmentId,
+    pairingRevision: host.pairingRevision,
+    sequence,
+    checkedAt: 0,
+    status: null,
+    verification: 'checking',
+    transport: 'unknown',
+    ...(host.sharedHost ? { sharedHost: true } : {})
+  }
 }
 
 /** Share projected status and its snapshot evidence; optional fields let structural copies silently miss new semantics. */

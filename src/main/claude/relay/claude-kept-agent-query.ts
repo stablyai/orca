@@ -78,8 +78,12 @@ class ClaudeKeptAgentControlMethods implements ClaudeControlQuery {
     }
   }
 
-  async setPermissionMode(mode: Parameters<Query['setPermissionMode']>[0]): Promise<void> {
-    await this.sendControl({ subtype: 'set_permission_mode', mode })
+  async setPermissionMode(
+    mode: Parameters<Query['setPermissionMode']>[0]
+  ): ReturnType<Query['setPermissionMode']> {
+    const answer = await this.sendControl({ subtype: 'set_permission_mode', mode })
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the CLI's own answer, returned as the SDK returns it.
+    return answer.response as Awaited<ReturnType<Query['setPermissionMode']>>
   }
 
   async setModel(model?: string): Promise<void> {

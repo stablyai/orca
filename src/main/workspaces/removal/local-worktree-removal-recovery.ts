@@ -32,7 +32,7 @@ import {
 } from './worktree-removal-safety'
 import { removeHostTree } from '../../filesystem/host-tree-removal'
 import { parseWslPath } from '../../wsl/filesystem/unc-path-access'
-import { renameDirectoryToWorktreeTrash } from './worktree-trash'
+import { renameDirectoryToWorktreeTrash } from './worktree-trash-rename'
 import { assertRemainingMarkerBelongsToRepoWorktree } from './local-worktree-leftover-marker-proof'
 import { throwIfSignalAborted } from '../../../shared/concurrency/abort-signal-reason'
 
@@ -67,6 +67,7 @@ type StaleLocalWorktreeRegistrationArgs = Omit<
   | 'forbidAnyMarker'
 > & {
   force?: boolean
+  discardSubmoduleWork?: boolean
   requireMissingCheckout?: boolean
 }
 
@@ -159,7 +160,7 @@ export async function removeStaleLocalWorktreeRegistration(
   try {
     await removeMissingWorktreeRegistration(args.repoPath, args.canonicalWorktreePath, {
       ...args.localWorktreeGitOptions,
-      ...(args.force === true ? { force: true } : {}),
+      ...(args.force && args.discardSubmoduleWork ? { force: true } : {}),
       // Park the staged admin entry's actual detached HEAD before disposal so a failure rolls back the rename.
       beforeDisposeStaged: async (stagedDir) => {
         sawStagedHead = true

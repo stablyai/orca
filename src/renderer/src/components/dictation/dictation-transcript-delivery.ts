@@ -15,7 +15,7 @@ export type DictationTranscriptDelivery = ((
   /** What AI cleanup is holding back, or null when nothing is held. */
   held: () => string | null
   /** Stops holding: `text` (the cleaned words), else the held words as heard, lands once where they were going. */
-  releaseHeld: (text?: string) => void
+  releaseHeld: (text?: string, fallback?: DictationInsertionTarget | null) => void
   /** Holds the finals that follow, as a retry of a failed session does while cleanup is on. */
   hold: () => void
 }
@@ -42,7 +42,8 @@ export function createDictationTranscriptDelivery(hold = false): DictationTransc
     })
   }
   const deliver = (text: string, target: DictationInsertionTarget | null): void => {
-    if (!holding) {
+    // A shortcut can start before the editor gets focus. Keep those words together until finish.
+    if (!holding && target && !held) {
       insert(text, target)
       return
     }
@@ -57,13 +58,14 @@ export function createDictationTranscriptDelivery(hold = false): DictationTransc
       holding = true
       held = ''
     },
-    releaseHeld: (text = held): void => {
-      if (!holding) {
+    releaseHeld: (text = held, fallback: DictationInsertionTarget | null = null): void => {
+      if (!holding && !held) {
         return
       }
+      held = ''
       holding = false
       if (text) {
-        insert(text, heldTarget)
+        insert(text, heldTarget ?? fallback)
       }
     }
   })

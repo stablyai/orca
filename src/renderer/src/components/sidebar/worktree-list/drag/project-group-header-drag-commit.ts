@@ -1,16 +1,20 @@
 import {
   getProjectGroupTabOrderUpdatesForSidebarDrop,
-  type ProjectGroupHeaderDragItem
+  type ProjectGroupHeaderDragItem,
+  type ProjectGroupTabOrderUpdate
 } from './project-group-header-drop'
 import type { ProjectGroupHeaderDragSession } from './project-group-header-drag-contract'
 import type { RootProjectHeaderDrag } from './root-project-header-drop'
 
 export function commitProjectGroupHeaderDragDrop(
   args: RootProjectHeaderDrag & {
-    session: ProjectGroupHeaderDragSession
+    session: Pick<
+      ProjectGroupHeaderDragSession,
+      'groupId' | 'sidebarProjectGroupHeaderIds' | 'rootProjectHeaderKeys'
+    >
     sidebarDropIndex: number
     projectGroupById: ReadonlyMap<string, ProjectGroupHeaderDragItem>
-    onCommitProjectGroupTabOrder: (groupId: string, tabOrder: number) => void
+    onCommitProjectGroupTabOrder: (updates: readonly ProjectGroupTabOrderUpdate[]) => void
   }
 ): void {
   if (args.session.rootProjectHeaderKeys) {
@@ -27,7 +31,7 @@ export function commitProjectGroupHeaderDragDrop(
     sidebarDropIndex: args.sidebarDropIndex,
     projectGroupById: args.projectGroupById
   })
-  for (const update of updates) {
-    args.onCommitProjectGroupTabOrder(update.groupId, update.tabOrder)
+  if (updates.length > 0) {
+    args.onCommitProjectGroupTabOrder(updates)
   }
 }

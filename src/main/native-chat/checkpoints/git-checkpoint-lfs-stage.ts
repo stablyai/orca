@@ -23,6 +23,7 @@ type DirtyStatusEntry = {
 async function streamDirtyStatusEntries(input: {
   target: CheckpointGitTarget
   longPaths: readonly string[]
+  privateLfs: string
   lfsFilters: readonly string[]
   env: NodeJS.ProcessEnv
   includeUntracked: boolean
@@ -54,6 +55,8 @@ async function streamDirtyStatusEntries(input: {
       'core.autocrlf=false',
       '-c',
       'core.safecrlf=false',
+      '-c',
+      `lfs.storage=${input.privateLfs}`,
       ...disableLfsFilterConfigArgs(input.lfsFilters),
       'status',
       '--porcelain=v1',
@@ -165,6 +168,7 @@ export async function stageCheckpointFilesLfsSafe(input: {
     const dirty = await streamDirtyStatusEntries({
       target: input.target,
       longPaths: input.longPaths,
+      privateLfs: input.privateLfs,
       lfsFilters: input.lfsFilters,
       env: input.env,
       includeUntracked: !input.updateOnly
