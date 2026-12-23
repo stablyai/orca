@@ -17,4 +17,6 @@ export type UiActivateWorktreePayload = {
   startup?: WorktreeStartupLaunch
   defaultTabs?: WorktreeDefaultTabsLaunch
   providesInitialSurface?: boolean
+  /** It just moved here: scroll to it, but open no folded heading. */
+  keepFolds?: boolean
 }

@@ -1,7 +1,5 @@
+import { botFolderFoldKey } from '../../../../shared/bots/bot-folder-mirror'
 import { isFolderKey, rootOrder, withFolderSlots, type FolderLayout } from './bot-sidebar-folders'
-
-/** A folder's fold in windows other than main, kept with that window's other folds. */
-export const botFolderFoldKey = (id: string): string => `bot-folder:${id}`
 
 /** The shared layout as a window with only some of the entries shows it. Never saved. */
 export function folderLayoutHere(

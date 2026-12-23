@@ -10,6 +10,7 @@ import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspa
 import { activateAndRevealWorkspace } from '@/lib/workspace/activation/worktree-activation'
 import { showBrowserOpenFailure } from '@/lib/browser/workspace/workspace-browser-open-failure-toast'
 import { startWindowOwnershipClientSync } from '@/lib/workspace/ownership/window-ownership-client'
+import { applyOwnershipSnapshot } from '@/runtime/window-ownership/arriving-folds'
 import { installWindowOwnershipSelectionSync } from '@/runtime/window-ownership/window-ownership-selection-sync'
 import { registerWindowOwnershipMovedToast } from '@/runtime/window-ownership/window-ownership-moved-toast'
 import { installMainWindowViewRoutingListener } from '@/runtime/window-ownership/open-app-view-in-main-window'
@@ -210,7 +211,7 @@ export function installAppLifetimeIpcEvents(): () => void {
   registerWorkspaceShortcutIpcBridge(unsubs)
   registerOsMarkdownFileOpenBridge(unsubs)
   registerBotDeepLinkIpcBridge(unsubs)
-  startWindowOwnershipClientSync(unsubs)
+  startWindowOwnershipClientSync(unsubs, applyOwnershipSnapshot)
   installWindowOwnershipSelectionSync(unsubs)
   registerWindowOwnershipMovedToast(unsubs)
   installMainWindowViewRoutingListener(unsubs)
@@ -228,7 +229,8 @@ export function installAppLifetimeIpcEvents(): () => void {
           .then((opened) => opened || showBrowserOpenFailure(null))
         return
       }
-      const { repoId, worktreeId, executionHostId, tabId, providesInitialSurface } = request
+      const { repoId, worktreeId, executionHostId, tabId, providesInitialSurface, keepFolds } =
+        request
       if (tabId && useAppStore.getState().activeWorktreeId === worktreeId) {
         useAppStore.getState().setActiveView('terminal')
         if (tabReveal.selectRevealedTabInWorktree(worktreeId, tabId, request.leafId)) {
@@ -241,6 +243,7 @@ export function installAppLifetimeIpcEvents(): () => void {
         const activated = activateAndRevealWorkspace(worktreeId, {
           ...(executionHostId ? { executionHostId } : {}),
           ...(providesInitialSurface ? { providesInitialSurface } : {}),
+          ...(keepFolds ? { keepFolds } : {}),
           fromOwnerRouting: true
         })
         reveal(Boolean(activated))
@@ -253,6 +256,7 @@ export function installAppLifetimeIpcEvents(): () => void {
             isCurrent: folder.isCurrent,
             allowRuntimeEnvironment: Boolean(executionHostId?.startsWith('runtime:')),
             ...(executionHostId ? { executionHostId } : {}),
+            ...(keepFolds ? { keepFolds } : {}),
             fromOwnerRouting: true
           }
         )

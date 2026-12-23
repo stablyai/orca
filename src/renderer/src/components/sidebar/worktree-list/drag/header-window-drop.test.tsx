@@ -211,6 +211,29 @@ async function dragFirstHeader(of: 'groups' | 'hosts', x: number) {
   return onReorder.mock.calls.length
 }
 
+it('shows the dragged header under the pointer from the start until the drag ends', async () => {
+  const copies = () =>
+    [...document.querySelectorAll<HTMLElement>('[data-worktree-sidebar-drag-preview]')].map(
+      ({ style }) => (style.display === 'none' ? 'hidden' : style.transform)
+    )
+  const view = render(<Headers of="groups" onReorder={() => {}} />)
+  await send(view.getByTestId('outer'), 'pointerdown', 100, 15)
+  await send(window, 'pointermove', 102, 16)
+  expect(copies()).toEqual([])
+
+  for (const [x, y] of [
+    [100, 40],
+    [2, 58],
+    [-300, 58],
+    [100, 40]
+  ]) {
+    await send(window, 'pointermove', x, y)
+    expect(copies()).toEqual([`translate3d(${x - 100}px, ${y - 15}px, 0) scale(1.015)`])
+  }
+  await send(window, 'pointercancel', 100, 40)
+  expect(copies()).toEqual([])
+})
+
 /** A list scrolled halfway; `scrolledAt` holds the pointer at a point and returns how far the list went. */
 function renderScrolledList() {
   const frames: ((time: number) => void)[] = []

@@ -31,7 +31,7 @@ export function movedFrontWorkspace(
   return null
 }
 
-function workspaceRefForClaim(claim: WindowClaim | undefined): WindowWorkspaceRef | null {
+export function workspaceRefForClaim(claim: WindowClaim | undefined): WindowWorkspaceRef | null {
   if (claim?.kind === 'workspace') {
     return { hostId: claim.hostId, workspaceKey: claim.workspaceKey }
   }

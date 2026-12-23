@@ -19,7 +19,7 @@ type HeaderDrag = {
 }
 
 /** The window drop tracker for header drags. A header without its own lifted row reorders in place,
- *  so a floating copy is made for it and shows only outside this window. */
+ *  so the same floating copy a workspace row gets is made for it. */
 export function useHeaderDropHighlight() {
   const tracker = useWindowDropHighlightTracker()
   const copyRef = useRef<SidebarDragPreview | null>(null)
@@ -46,10 +46,8 @@ export function useHeaderDropHighlight() {
           })
         copyRef.current = copy
         const { clientX: pointerX, clientY: pointerY } = event
-        const outside = isOutsideDropWindow(pointerX, pointerY)
-        copy.preview.style.setProperty('display', outside ? '' : 'none')
         updateSidebarDragPreviewPosition({ ...copy, pointerX, pointerY })
-        tracker.update(event, source, outside ? copy : undefined)
+        tracker.update(event, source, copy)
       },
       clear: (drop?: WindowDrop) => {
         tracker.clear(drop)

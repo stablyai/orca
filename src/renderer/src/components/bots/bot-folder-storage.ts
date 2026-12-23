@@ -1,13 +1,12 @@
 import { committedTransaction, indexedDbConnection } from '@/app-shell/storage/indexeddb-connection'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
-import { botFolderMirrorOf } from '../../../../shared/bots/bot-folder-mirror'
+import { botFolderFoldKey, botFolderMirrorOf } from '../../../../shared/bots/bot-folder-mirror'
 import { useEffect, useSyncExternalStore } from 'react'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { appStoreActions } from '@/store/actions'
 import { useAppStore } from '@/store'
 import { isSecondaryAppWindow } from '@/lib/workspace/ownership/window-ownership-client'
-import { botFolderFoldKey } from './bot-folder-partial-view'
 import { readFolderLayout, type BotFolder, type FolderLayout } from './bot-sidebar-folders'
 import {
   BOT_FOLDER_KEY as key,
@@ -135,6 +134,8 @@ export async function saveFolders(
     return false
   }
 }
+
+export const readBotFolders = (): readonly BotFolder[] => read().layout.folders
 
 /** Main's fold is part of the shared layout; every other window folds for itself. */
 export function toggleBotFolder({ id, folded }: BotFolder): void {

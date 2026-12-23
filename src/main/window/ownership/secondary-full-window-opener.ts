@@ -8,8 +8,8 @@ import {
 } from '../../../shared/ui-chrome/window-chrome-ui-state'
 import {
   MAIN_WINDOW_KEY,
-  type BotWindowClaim,
-  type WindowClaim
+  type WindowClaim,
+  type WindowFolds
 } from '../../../shared/window-ownership/window-claims'
 import type {
   WindowBoundsRect,
@@ -31,7 +31,7 @@ import {
   resolveInitialSecondaryWindowBounds,
   resolveInitialSecondaryWindowChromeUI
 } from './secondary-window-initial-bounds'
-import { seedMovedBotsFoldState } from './bot-fold-carryover-sync'
+import { foldsForNewWindow } from './window-folds'
 import { installSecondaryWindowQuitCloseLifecycle } from './secondary-window-quit-close'
 import { watchBrowserWindowReadiness } from '../../browser/guest-lifecycle/browser-main-window-readiness'
 import { mainProcessState } from '../../startup/main-process-state'
@@ -57,23 +57,14 @@ export function seedAndResolveNewSecondaryWindowBounds(params: {
   readonly requestedBounds?: WindowBoundsRect | null
   readonly nativeSettings: NativeSettingsProjection | null
   readonly claims?: readonly WindowClaim[]
-  readonly resolveBotSourceWindowKey?: (claim: BotWindowClaim) => string
+  /** What was folded where a claimed item came from. */
+  readonly foldsAt?: (claim: WindowClaim) => WindowFolds
 }): WindowBoundsRect | null {
-  const { kind, windowKey, requestedBounds, nativeSettings, claims, resolveBotSourceWindowKey } =
-    params
-  const snapshotUI = nativeSettings
-    ? snapshotWindowChromeUIState(nativeSettings.getUI())
-    : { collapsedGroups: [], botChatFolds: {} }
-  const baseUI =
-    claims && claims.length > 0
-      ? seedMovedBotsFoldState({
-          baseUI: snapshotUI,
-          claims,
-          resolveBotSourceWindowKey,
-          nativeSettings,
-          windowUIStore: appWindowList.ui
-        })
-      : snapshotUI
+  const { kind, windowKey, requestedBounds, nativeSettings, claims = [], foldsAt } = params
+  const baseUI = {
+    ...(nativeSettings ? snapshotWindowChromeUIState(nativeSettings.getUI()) : {}),
+    ...(foldsAt ? foldsForNewWindow(claims, foldsAt) : { collapsedGroups: [], botChatFolds: {} })
+  }
   const sourceWindow = focusedFullWindow() ?? appWindowByKey(MAIN_WINDOW_KEY)
   // Filter state starts from main's values; only frame chrome inherits from a secondary source window.
   const sourceUI =
