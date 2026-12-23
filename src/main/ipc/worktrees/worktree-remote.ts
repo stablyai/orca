@@ -1244,11 +1244,17 @@ async function performLocalWorktreeCreate(
             base,
             ...localWorktreeGitOptionArgs
           )
+        const originFetch = runtime
+          .fetchRemoteWithCache(repo.path, 'origin', ...localWorktreeGitOptionArgs)
+          .then(() => undefined)
+          .catch(() => undefined)
+        legacyFetchPromise = originFetch
         remoteTrackingBase = await resolveRemoteOnlyBase(
           repo.path,
           baseBranch,
           localGitExecOptions,
-          refreshBase
+          refreshBase,
+          () => originFetch
         )
         if (remoteTrackingBase) {
           baseBranch = remoteTrackingBase.base
@@ -1257,12 +1263,6 @@ async function performLocalWorktreeCreate(
             hadLocalBaseRef: true,
             promise: refreshBase(remoteTrackingBase)
           }
-        } else {
-          // Local bases retain best-effort origin refresh; verified review SHAs already have their objects.
-          legacyFetchPromise = runtime
-            .fetchRemoteWithCache(repo.path, 'origin', ...localWorktreeGitOptionArgs)
-            .then(() => undefined)
-            .catch(() => undefined)
         }
       }
     }
