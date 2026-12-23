@@ -17,6 +17,13 @@ describe('getWorkspaceIntentName work item titles', () => {
     expect(nameFor(42, 'Docs https://example.com: fix typo')).toBe('issue-42-docs-fix-typo')
   })
 
+  it('keeps a ratio or clock time instead of reading it as a label', () => {
+    // Why: a ratio or clock time is not a "Bug:" label; dropping it named 16:9 and 21:9 issues issue-42-9.
+    expect(nameFor(42, 'Export 16:9')).toBe('issue-42-export-16-9')
+    expect(nameFor(42, 'Reminder at 09:30')).toBe('issue-42-reminder-at-09')
+    expect(nameFor(42, 'Bug: Export 16:9')).toBe('issue-42-export-16-9')
+  })
+
   it('keeps title numbers that equal the issue number', () => {
     expect(nameFor(18, 'Node 18.2 support in CI')).toBe('issue-18-node-18.2-support')
   })
