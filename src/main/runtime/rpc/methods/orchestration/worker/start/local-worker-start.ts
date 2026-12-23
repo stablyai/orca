@@ -1,3 +1,4 @@
+import { assertWorkerPermission } from './worker-chat-permission'
 import { createLocalWorkerStartDispatch } from './local-worker-start-dispatch'
 import { resolveLocalWorkerStartLaunch } from './launch/worker-opencode-model-preflight'
 import { resolveDispatchCallerWorktreeId } from '../../orchestration-caller-workspace'
@@ -70,6 +71,12 @@ export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<u
         : { worktree: existingWorktree }
   })
   const { agent } = resolvedLaunch
+  const unverifiedPeer = callerSession?.kind === 'peer' && params.allowUnharnessed !== true
+  assertWorkerPermission(
+    agent,
+    args.parentPermission,
+    params.excludeUnharnessed || (unverifiedPeer && agent === 'unharnessed')
+  )
   const creationTarget = createsWorktree
     ? await creationTargetFor(coordinatorWorktreeId)
     : undefined

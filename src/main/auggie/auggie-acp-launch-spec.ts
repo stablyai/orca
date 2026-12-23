@@ -3,7 +3,7 @@ import type { AcpLaunchSpec } from '../acp/launch/acp-launch-contract'
 import { AUGGIE_ACP_DIALECT } from '../acp/acp-dialects/auggie-dialect'
 import { directoryAccountBinding } from '../acp/launch/acp-account-binding'
 import { deliverAppendSystemPromptInstructions } from '../acp/launch/acp-instructions'
-import { loadAuggieSkillRoots } from '../acp/launch/acp-skill-roots'
+import { loadSkillRootsViaFlag } from '../acp/launch/acp-skill-roots'
 import { agentSessionSetupFor } from '../../shared/agent-session/lifecycle/launch/agent-session-setup-commands'
 import {
   resumeInvocationFromOptions,
@@ -46,7 +46,7 @@ export const AUGGIE_LAUNCH_SPEC: AcpLaunchSpec = {
     inPrivateFolder: true,
     argsInSessionFolder: (folder, args) => [...args, '--session-dir', folder]
   },
-  skillRoots: loadAuggieSkillRoots,
+  skillRoots: loadSkillRootsViaFlag,
   // Its ACP server ignores `session/new` mcpServers (1.2.2).
   botToolsOff: "Auggie doesn't load the tools Orca passes to its chats",
   instructions: deliverAppendSystemPromptInstructions,

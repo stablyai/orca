@@ -172,6 +172,7 @@ export async function acquireAcpStructuredSession(input: {
     `${spec.agent} ACP agent`,
     connection.shared ? async () => 0 : keptAcpStartTime(relayed, deps.readProcessStartTime)
   )
+  const relayId = relayed?.child.relayId ?? connection.relayId
   // Begin the attach window before replaying queued frames.
   // A kept agent replays no history: what it sends is live, even before its chat finished opening.
   const makeLane = (providerSessionId: string, reopening = false): AcpStructuredLane => {
@@ -182,9 +183,7 @@ export async function acquireAcpStructuredSession(input: {
       agent: spec.agent,
       agentName,
       generation,
-      ...((relayed?.child.relayId ?? connection.relayId)
-        ? { requestGeneration: `relay:${relayed?.child.relayId ?? connection.relayId}` }
-        : {}),
+      ...(relayId ? { requestGeneration: `relay:${relayId}` } : {}),
       onAgentTurnEnded: relayed?.turns.agentTurnEnded ?? connection.onAgentTurnEnded,
       onSessionLost: (error) => {
         if (session && !childState.acpKeepsSessionAfterLoss(session, error)) {
@@ -265,6 +264,7 @@ export async function acquireAcpStructuredSession(input: {
           deps,
           generation,
           launch: observedLaunch,
+          keptSessionId: relayed?.keptSessionId,
           connection,
           options,
           prompts,

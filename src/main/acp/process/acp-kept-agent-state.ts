@@ -285,7 +285,8 @@ function keptReopenSession(
 /** The kept session, when everything needed to carry on without asking the agent again was kept. */
 export function restorableAcpSession(
   kept: AcpKeptAgent,
-  sessionId: string | undefined
+  sessionId: string | undefined,
+  savedSessionId?: AcpLaunchSpec['savedSessionId']
 ): AcpSessionStarted | null {
   // One that ended while Orca was closed still opens, so its last output reaches the chat first.
   const { initialize, sessionStart, modelId } = kept
@@ -295,10 +296,22 @@ export function restorableAcpSession(
   // The start reports the model it opened with; a later pick is the one the agent runs.
   const result = isRecord(sessionStart.result) ? sessionStart.result : null
   const models = result && isRecord(result.models) ? result.models : null
-  return keptAcpSessionStart(
+  // Match a kept session/new by its durable handle, then keep speaking to its live id.
+  const matchSaved =
+    sessionStart.method === 'session/new' && sessionId !== undefined && savedSessionId
+  const started = keptAcpSessionStart(
     result && models && modelId !== null
       ? { ...sessionStart, result: { ...result, models: { ...models, currentModelId: modelId } } }
       : sessionStart,
-    sessionId
+    matchSaved ? undefined : sessionId
   )
+  if (!matchSaved || started?.kind !== 'new') {
+    return started
+  }
+  try {
+    return matchSaved(started.response) === sessionId ? { ...started, kind: 'resume' } : null
+  } catch {
+    // Malformed kept metadata cannot establish ownership of this session.
+    return null
+  }
 }

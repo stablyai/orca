@@ -68,6 +68,8 @@ export const ORCHESTRATION_PEER_MAIL_FILES_RUNTIME_CAPABILITY =
 /** Runs the workers a paired Orca places here as its own, coordinated from that Orca (wire v1). */
 export const ORCHESTRATION_REMOTE_OWNED_WORKERS_RUNTIME_CAPABILITY =
   'orchestration.remote-owned-workers.v1' as const
+export const ORCHESTRATION_WORKER_AGENT_GUARD_CAPABILITY =
+  'orchestration.worker-agent-guard.v1' as const
 /** A paired Orca's chat-lineage start (`chatLineage`) starts here as a chat, and so do the workers it starts. */
 export const ORCHESTRATION_CHAT_LINEAGE_RUNTIME_CAPABILITY =
   'orchestration.chat-lineage.v1' as const
@@ -124,5 +126,6 @@ export const ORCHESTRATION_RUNTIME_CAPABILITIES = [
   ORCHESTRATION_PEER_BOT_MAIL_RUNTIME_CAPABILITY,
   ORCHESTRATION_PEER_MAIL_FILES_RUNTIME_CAPABILITY,
   ORCHESTRATION_REMOTE_OWNED_WORKERS_RUNTIME_CAPABILITY,
-  ORCHESTRATION_CHAT_LINEAGE_RUNTIME_CAPABILITY
+  ORCHESTRATION_CHAT_LINEAGE_RUNTIME_CAPABILITY,
+  ORCHESTRATION_WORKER_AGENT_GUARD_CAPABILITY
 ] as const

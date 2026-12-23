@@ -146,14 +146,21 @@ export function buildAcpHandshakeLink(input: {
   const resumeCursor = input.restoredModel
     ? (backend?.withModel?.(recordedCursor, input.restoredModel) ?? recordedCursor)
     : recordedCursor
+  // A reattached agent keeps its live wire id, but its next cold start still needs the saved id.
+  let nativeId = started.sessionId
+  if (launch.spec.savedSessionId) {
+    if (started.kind === 'new') {
+      nativeId = launch.spec.savedSessionId(started.response)
+    } else if (kept && launch.resume) {
+      nativeId = launch.resume.sessionId
+    }
+  }
   const link: AgentSessionProviderHandleLink = {
-    linkId:
-      mintLinkId?.() ??
-      agentSessionProviderHandleLinkId(launch.spec.agent, fence, started.sessionId),
+    linkId: mintLinkId?.() ?? agentSessionProviderHandleLinkId(launch.spec.agent, fence, nativeId),
     handle: {
       transport: ACP_HANDLE_TRANSPORT,
       agent: launch.spec.agent,
-      nativeId: started.sessionId,
+      nativeId,
       ...(resumeCursor ? { resumeCursor } : {})
     },
     origin: started.kind === 'new' ? 'created' : 'resumed',

@@ -31,7 +31,7 @@ import { withKeepOpenDefault } from './start/worker-keep-open-default'
 import { withRetryWorkerLaunchDefaults } from './start/worker-retry-launch-defaults'
 import type { WorkerStartInput } from './start/worker-start-input'
 import { withTerminalUsage } from './start/worker-start-terminal-usage'
-import { snapshotCoordinatorChatPermission } from './start/worker-chat-permission'
+import * as permissions from './start/worker-chat-permission'
 import { prepareWorkerQuestionLink } from './start/worker-question-link'
 
 type WorkerStartContext = Pick<RpcContext, 'runtime' | 'orchestrationMutation' | 'callerScope'> &
@@ -76,10 +76,9 @@ export async function startWorker(
     )
   }
   // A permission switch during preflight must not change the choice this start inherits.
-  const parentPermission =
-    startParams.on || startParams.terminal
-      ? undefined
-      : snapshotCoordinatorChatPermission(orchestrationCaller)
+  const parentPermission = startParams.terminal
+    ? undefined
+    : permissions.snapshotCoordinatorChatPermission(orchestrationCaller)
   const checked =
     startParams.origin !== undefined
       ? await checkedWorkerOrigin(startParams.origin, ctx, startFollowUp?.of)
@@ -100,6 +99,7 @@ export async function startWorker(
   )
   const { mode, chatLineage } = decideStartMode(runtime, db, params, orchestrationCaller, followUp)
   if (params.on) {
+    permissions.assertWorkerPermission(linkedParams.agent, parentPermission)
     // Remote workers are terminal-only; carry the mode receipt to explain structured-preference fallback.
     const receipt = await startFederatedWorker({
       params: linkedParams,

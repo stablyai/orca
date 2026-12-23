@@ -306,6 +306,9 @@ export function NativeChatComposerPermissionPicker({
     return null
   }
   const switchSupport = switchAgent ? agentChatPermissionModes(switchAgent) : null
+  if (switchAgent && !switchSupport) {
+    return null
+  }
   const modes = descriptor.kind.choices
     .map((choice) => choice.value)
     .filter(isAgentChatPermissionMode)

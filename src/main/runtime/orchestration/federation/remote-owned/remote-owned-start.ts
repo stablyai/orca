@@ -1,3 +1,5 @@
+import * as permissions from '../../../rpc/methods/orchestration/worker/start/worker-chat-permission'
+import { isTuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent-config'
 import { coordinatorKeepOpenByDefault } from '../../../rpc/methods/orchestration/worker/start/worker-keep-open-default'
 import { botOfSession } from '../../../../bots/bot-session-tabs'
 import { createHash, randomUUID } from 'node:crypto'
@@ -5,6 +7,7 @@ import type { z } from 'zod'
 import type { WorkerStartParams } from '../../../../../shared/rpc-contract/orchestration/orchestration-worker-start-params'
 import {
   ORCHESTRATION_CHAT_LINEAGE_RUNTIME_CAPABILITY,
+  ORCHESTRATION_WORKER_AGENT_GUARD_CAPABILITY,
   ORCHESTRATION_REMOTE_OWNED_WORKERS_RUNTIME_CAPABILITY,
   ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY
 } from '../../../../../shared/orchestration/orchestration-runtime-capabilities'
@@ -90,6 +93,7 @@ export function serverStartOptions(params: WorkerStartInput) {
     deps: _deps,
     parent: _parent,
     chatLineage: _chatLineage,
+    allowUnharnessed: _allowUnharnessed,
     inheritedLaunchPreferences: _inheritedLaunchPreferences,
     inheritedWorktree: _inheritedWorktree,
     ...options
@@ -117,10 +121,23 @@ export async function startRemoteOwnedWorker(
     )
   }
   const db = runtime.getOrchestrationDb()
+  const parent = permissions.snapshotCoordinatorChatPermission(ctx.orchestrationCaller)
   const attemptHere = attemptHereRetriedOnServer(db, startParams.retryOf)
   const { params, coordinator, bindRun, helperCreator, taskDeps, existingTask, withRun } =
     await prepareWorkerStart(startParams, ctx)
+  // Retry defaults are now known. Run binding and Task reservation are still deferred.
+  const restricted = parent && parent.mode !== 'full-access'
+  const needsResolution = restricted && !isTuiAgent(params.agent)
+  if (!needsResolution) {
+    permissions.assertWorkerPermission(params.agent, parent)
+  }
   const server = await runtime.resolveOrchestrationWorkerServer(params.on!)
+  if (
+    needsResolution &&
+    !(await serverSupports(runtime, server, ORCHESTRATION_WORKER_AGENT_GUARD_CAPABILITY))
+  ) {
+    permissions.assertWorkerPermission(params.agent ?? '', parent)
+  }
   const launch = await prepareRemoteOwnedRetryLaunch(params, server.name, () =>
     serverSupports(runtime, server, ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY)
   )
@@ -178,6 +195,10 @@ export async function startRemoteOwnedWorker(
   )
   const baseParams = {
     ...options,
+    ...(needsResolution ? { excludeUnharnessed: true } : {}),
+    ...(!restricted && (!isTuiAgent(params.agent) || params.agent === 'unharnessed')
+      ? { allowUnharnessed: true }
+      : {}),
     // A retry names the server's existing Task, whose ordinary retry checks refuse a spec.
     ...(params.retryOf && !attemptHere
       ? { retryOf: params.retryOf, task: task.id }

@@ -14,6 +14,7 @@ import { useNativeChatComposerDraftUnsaved } from '../../drafts/use-native-chat-
 import { useNativeChatComposerGlow } from '../../native-chat-composer-glow'
 import { nativeChatComposerPlaceholder } from '../controls/native-chat-composer-placeholder'
 import { useTranslate } from '@/i18n/use-translate'
+import { nativeChatApprovalWarning } from './native-chat-approval-warning'
 import { useLatestHandler } from '@/lib/use-latest-handler'
 import type { NativeChatComposerFieldProps } from '../../native-chat-composer-field-props'
 import { imeComposedSegment } from '@/lib/text-input/ime/ime-composed-segment'
@@ -93,9 +94,12 @@ export function NativeChatComposerField({
   sideChat
 }: NativeChatComposerFieldProps): React.JSX.Element {
   const t = useTranslate()
+  const warning = nativeChatApprovalWarning(harnessSwitch?.pendingSwitch?.agent ?? agent, t)
   // Save is disabled and so never focused: the box names why too, so Enter doing nothing is explained.
+  const approvalWarningId = useId()
   const saveReasonId = useId()
   const saveReason = editSession && sendButtonDisabled ? editSession.saveBlockedReason : undefined
+  const descriptionIds = [warning && approvalWarningId, saveReason && saveReasonId]
   const draftNotSaved = useNativeChatComposerDraftUnsaved(draftScopeKey)
   const glowing = useNativeChatComposerGlow(draftScopeKey)
   const optionCount =
@@ -300,6 +304,11 @@ export function NativeChatComposerField({
                 ))}
               </div>
             ) : null}
+            {warning ? (
+              <p id={approvalWarningId} className="w-full px-1 pt-1 text-xs text-chat-warning">
+                {warning}
+              </p>
+            ) : null}
             <div className={cn('group/suggestion relative', launch && 'min-w-0 flex-1')}>
               <NativeChatPromptEditor
                 scopeKey={draftScopeKey}
@@ -319,7 +328,7 @@ export function NativeChatComposerField({
                 onSelect={editorSelect}
                 aria-expanded={autocomplete.mode !== 'none'}
                 aria-controls={autocomplete.mode !== 'none' ? pickerListboxId : undefined}
-                aria-describedby={saveReason ? saveReasonId : undefined}
+                aria-describedby={descriptionIds.filter(Boolean).join(' ') || undefined}
                 aria-activedescendant={
                   optionCount > 0
                     ? `${pickerListboxId}-option-${Math.min(activeSuggestion, optionCount - 1)}`

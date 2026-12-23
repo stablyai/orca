@@ -166,6 +166,11 @@ describe('botAgentChoices', () => {
 })
 
 describe('readyBotDefaultAgent', () => {
+  it('only picks Unharnessed when explicitly selected as the default', () => {
+    expect(newBotAgent(['unharnessed'], undefined)).toBeUndefined()
+    expect(newBotAgent(['unharnessed'], 'unharnessed')).toBe('unharnessed')
+  })
+
   it('keeps a ready default, not one whose chat installs it first', () => {
     const model = settled([
       { kind: 'chat', agent: 'claude' },

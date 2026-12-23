@@ -71,8 +71,14 @@ export async function isSkillSshDestination(
   return Boolean(folders[0]) && parseExecutionHostId([...folderHosts][0])?.kind === 'ssh'
 }
 
+export function configuredUnharnessedHome(
+  host: Pick<RuntimeSkillCommandHost, 'getSettings'>
+): string | undefined {
+  return host.getSettings().agentDefaultEnv?.unharnessed?.UNHARNESSED_CODING_AGENT_DIR
+}
+
 export async function resolveSkillProviderRoots(
-  host: RuntimeSkillCommandHost,
+  host: Pick<RuntimeSkillCommandHost, 'getSettings' | 'getClaudeConfigDirectory'>,
   destination: {
     scope: 'global' | 'workspace'
     homeDirectory: string
@@ -85,7 +91,11 @@ export async function resolveSkillProviderRoots(
   }
   const roots = destination.wslDistro
     ? await resolveWslSkillProviderRoots(destination.wslDistro)
-    : resolveEnvironmentSkillProviderRoots()
+    : resolveEnvironmentSkillProviderRoots(
+        process.env,
+        destination.homeDirectory,
+        configuredUnharnessedHome(host)
+      )
   const config = host.getClaudeConfigDirectory?.(
     destination.wslDistro
       ? { runtime: 'wsl', wslDistro: destination.wslDistro }

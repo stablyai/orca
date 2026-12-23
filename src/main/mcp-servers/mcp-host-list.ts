@@ -5,9 +5,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import type { BotOwnTool, BotToolInput, BotToolServer } from '../../shared/bot-tools'
 import {
-  McpServerWorkspacesSchema,
   mcpAgentFilesFrom,
-  mergeMcpServerWorkspaces,
   type McpAgentFiles,
   type McpFileAgent,
   type McpServer,
@@ -23,6 +21,7 @@ import {
 import { mcpServerSettingsOf as settingsOf } from './mcp-host-list-launch'
 import type { BotToolEntry } from '../bots/bot-tool-entry-extras'
 import { classifyAddedBotTool } from '../bots/tool-oauth/bot-tool-owned-sign-in'
+import { assignAccountWorkspaces, withoutAccount } from './mcp-accounts'
 import { mcpHostListFolder } from './mcp-host-list-folder'
 import { McpServersError } from './mcp-servers-error'
 import { assertNotFromPlugin, pluginViewOf } from './mcp-plugin-server-mark'
@@ -49,6 +48,9 @@ const listedHostTools = (entries: readonly HostEntry[], folder: string): Promise
 function viewOf(entry: HostEntry, { signIn, keyMissing, ...tool }: BotOwnTool): McpServer {
   return {
     ...settingsOf(entry.extras),
+    ...(typeof entry.extras.accountGroup === 'string'
+      ? { accountGroup: entry.extras.accountGroup }
+      : {}),
     id: entry.id,
     name: tool.name,
     detail: tool.detail,
@@ -228,6 +230,12 @@ export async function updateMcpServer(
       if (entries.some((entry) => entry !== previous && entry.server.name === input.name)) {
         throw nameTaken(input.name)
       }
+      if (
+        previous.extras.accountGroup &&
+        (!('url' in previous.server) || !('url' in server) || previous.server.url !== server.url)
+      ) {
+        throw new Error('Accounts must use the same MCP server URL.')
+      }
       // Sharing one process is only for a command server; an HTTP replacement drops it.
       const { sharedProcess: _shared, ...extras } = previous.extras
       const next = 'url' in server ? { ...previous, server, extras } : { ...previous, server }
@@ -251,7 +259,7 @@ export async function removeMcpServer(id: string, folder = mcpHostListFolder()):
       throw gone()
     }
     assertNotFromPlugin(entry.extras)
-    return entries.filter((candidate) => candidate !== entry)
+    return withoutAccount(entries, entry)
   })
 }
 
@@ -296,25 +304,19 @@ export function setMcpServerAgentEnabled(
  * With `base` (the choice the editor showed), only what the editor changed is written, so a save
  * from another client since then survives; without it (an older client), `workspaces` replaces it.
  */
-export function setMcpServerWorkspaces(
+export async function setMcpServerWorkspaces(
   id: string,
   workspaces: McpServerWorkspaces,
   { base, folder = mcpHostListFolder() }: { base?: McpServerWorkspaces; folder?: string } = {}
 ): Promise<McpServer> {
-  return changeMcpServerExtras(
-    id,
-    (entry) => {
-      const stored = settingsOf(entry.extras).workspaces
-      // Parsed again: a merge past the schema's caps would read back as on nowhere.
-      const next = base
-        ? McpServerWorkspacesSchema.parse(mergeMcpServerWorkspaces(stored, base, workspaces))
-        : workspaces
-      return JSON.stringify(next) === JSON.stringify(stored)
-        ? entry.extras
-        : { ...entry.extras, workspaces: next }
-    },
-    folder
-  )
+  await changeHostEntries(folder, (entries) => {
+    const entry = entries.find((candidate) => candidate.id === id)
+    if (!entry) {
+      throw gone()
+    }
+    return assignAccountWorkspaces(entries, entry, workspaces, base)
+  })
+  return storedView(folder, id)
 }
 
 export function setMcpServerSharedProcess(

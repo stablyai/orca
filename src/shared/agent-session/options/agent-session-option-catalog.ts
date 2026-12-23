@@ -95,6 +95,10 @@ export function sessionOptionValueIsValid(value: unknown): value is SessionOptio
 export function getAgentSessionOptionLaunchCatalog(
   agent: AgentType
 ): AgentSessionOptionCatalog | null {
+  // ACP model IDs encode the provider as well as the model, unlike the CLI's --model.
+  if (agent === 'unharnessed') {
+    return { supportsWorkerLaunchPreferences: true, models: [], modelApply: {} }
+  }
   return agent === 'copilot'
     ? COPILOT_LAUNCH_OPTION_CATALOG
     : agent === 'opencode'

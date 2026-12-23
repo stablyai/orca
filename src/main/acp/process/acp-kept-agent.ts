@@ -41,6 +41,8 @@ export type AcpRelayedProcess = RelayedProviderProcess & {
   freshOwed?: true
   /** The login a reattached agent launched on, as its launch note says (`?` when unsaid). */
   keptAccountKey?: string
+  /** Live wire id verified against the chat's persisted resume handle. */
+  keptSessionId?: string
 }
 
 export function acpLaunchAppBound(
@@ -165,7 +167,8 @@ export async function launchRelayedAcpAgent(
     return refuse(new Error('agent_kept_running_gone'))
   }
   const kept = relayed?.reattached ? acpKeptAgent(relayed.child) : null
-  if (relayed && kept && !restorableAcpSession(kept, sessionId)) {
+  const restored = kept && restorableAcpSession(kept, sessionId, spec.savedSessionId)
+  if (relayed && kept && !restored) {
     input.deps.logger?.warn('a kept ACP agent cannot carry on its chat', {
       scope: 'acp-kept-unrestorable',
       sessionId: input.acquire.identity.sessionId,
@@ -197,6 +200,7 @@ export async function launchRelayedAcpAgent(
     relayed && {
       ...relayed,
       turns,
+      ...(restored ? { keptSessionId: restored.sessionId } : {}),
       ...(stale ? { freshOwed: true as const } : {}),
       ...(relayed.reattached && noted.key !== undefined ? { keptAccountKey: noted.key } : {})
     }

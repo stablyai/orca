@@ -37,6 +37,7 @@ export function McpServerLaunchGroup({
   server,
   platform,
   readOnly,
+  onEditing,
   promptHeaderCount = 0,
   onSaved
 }: {
@@ -45,6 +46,7 @@ export function McpServerLaunchGroup({
   platform: NodeJS.Platform
   /** A plugin's server: its details are the plugin's. */
   readOnly: boolean
+  onEditing?: (editing: boolean) => void
   /** Incremented when the user clicks Enter key to jump straight to Headers. */
   promptHeaderCount?: number
   /** Called after a successful save (e.g. so the page can update its title after a rename). */
@@ -158,7 +160,8 @@ export function McpServerLaunchGroup({
   }, [argsFixed, argsLine, command, draft, nextDraft, readOnly, savedSnapshot])
   useEffect(() => {
     dirtyRef.current = dirty
-  }, [dirty])
+    onEditing?.(dirty || saving)
+  }, [dirty, saving, onEditing])
   useEffect(() => {
     if (
       !promptHeaderCount ||
@@ -366,6 +369,7 @@ export function McpServerLaunchGroup({
                     id={fieldId}
                     variant="code"
                     className="h-7"
+                    readOnly={!!server.accountGroup}
                     title={draft.url}
                     value={draft.url}
                     onChange={(event) => setDraft({ ...draft, url: event.target.value })}

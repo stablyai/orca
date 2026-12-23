@@ -122,7 +122,7 @@ export function ImportBotDialog({
   const nameField = useBotNameError(hostId, trimmedName, attempted)
   const ready = !notOnServer && (exporting || pick !== null)
   // Enter and the Create button share this, so neither creates before the agents are known.
-  const canCreate = ready && !creating && !intake.reading && !blocked && choices.length > 0
+  const canCreate = ready && !creating && !intake.reading && !blocked && agentSetup.available
 
   const close = (): void => {
     nameField.clear()

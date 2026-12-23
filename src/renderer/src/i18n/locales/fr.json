@@ -2364,6 +2364,15 @@
       "keywordSupplyChain": "chaîne d’approvisionnement"
     },
     "mcpServers": {
+      "accounts": {
+        "title": "Comptes",
+        "add": "Ajouter un compte",
+        "remove": "Supprimer le compte",
+        "off": "Désactivé",
+        "hint": "Choisissez un nom unique. Ce compte reste désactivé tant que vous ne l’associez pas à un espace de travail.",
+        "choose": "Choisissez un compte par espace de travail. Les réglages des agents s’appliquent au compte sélectionné.",
+        "saved": "Comptes des espaces de travail mis à jour"
+      },
       "custom": {
         "noneChecked": "Cochez un serveur à ajouter.",
         "addMany": "Ajouter {{count}} serveurs",
@@ -2478,6 +2487,7 @@
         "someOff": "{{count}} agents désactivés",
         "none": "Aucun agent",
         "some": "{{on}} agents sur {{total}}",
+        "chatOnly": "MCP est disponible uniquement dans le chat Unharnessed. Le terminal ne prend pas en charge les serveurs MCP d’Orca.",
         "blocked": "Bloqué par les paramètres Claude de votre organisation",
         "someOff_one": "{{count}} agent désactivé",
         "someOff_other": "{{count}} agents désactivés",

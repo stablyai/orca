@@ -133,8 +133,7 @@ function NewBotForm(props: NewBotSheetProps) {
   const importRead = useBotImportSources(seed ? null : client)
   // The kept agent moves to the computer's default (else by rank) when it lacks it, as does none
   // kept; until it answers, the kept one shows.
-  const kept = keptAgent(picked, seed, answer)
-  const agent = kept ?? answer?.defaultAgent ?? choices?.[0] ?? 'claude'
+  const agent = keptAgent(picked, seed, answer) ?? answer?.defaultAgent
   const otherAccount = useOtherOrcaAccount(
     computer?.hostId.startsWith('runtime:') ? client : null,
     computer ? props.pairedClientFor(computer.id) : null
@@ -148,12 +147,13 @@ function NewBotForm(props: NewBotSheetProps) {
   const trimmed = name.trim()
   const template = botTemplate(proposal?.templateId)
   // Until the computer says which agents it has, or when it has none, it makes no bot, as the desktop's New bot.
-  const agentsReady = client !== null && choices !== null && choices.length > 0
+  const canPick = client !== null && choices !== null && choices.length > 0
+  const agentsReady = canPick && agent !== undefined && choices.includes(agent)
   const ready = trimmed.length > 0 && agentsReady
 
   // An import names its bot on its own page.
   const create = async (imported?: { name: string; importFrom: BotImportFrom }) => {
-    if (!(imported ? agentsReady : ready) || creating || !client || !computer) {
+    if (!agent || !(imported ? agentsReady : ready) || creating || !client || !computer) {
       return
     }
     setCreating(true)
@@ -241,6 +241,7 @@ function NewBotForm(props: NewBotSheetProps) {
     <NewBotAgentRow
       key="agent"
       agent={agentsReady ? agent : null}
+      canPick={canPick}
       loading={client !== null && choices === null}
       busy={creating}
       onPick={() => pick('agent')}
@@ -296,8 +297,8 @@ function NewBotForm(props: NewBotSheetProps) {
       <NewBotAgentSheet
         visible={props.visible && picking === 'agent'}
         hostLabel={computer?.label ?? ''}
-        agents={choices?.length ? choices : [agent]}
-        chosen={agent}
+        agents={choices ?? []}
+        chosen={agentsReady ? agent : null}
         onPick={setPicked}
         onClose={() => setPicking(null)}
       />
@@ -331,7 +332,7 @@ function NewBotForm(props: NewBotSheetProps) {
           visible={props.visible && receiving && picking === null}
           client={client}
           bots={computer ? props.botsOn(computer.id) : []}
-          agent={agent}
+          agent={agent ?? 'claude'}
           pickerRows={pickerRows}
           pickerNote={pickerNote}
           ready={agentsReady}

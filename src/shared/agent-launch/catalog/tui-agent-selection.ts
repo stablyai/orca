@@ -68,7 +68,8 @@ export const TUI_AGENT_AUTO_PICK_ORDER = [
   'devin',
   'openclaw',
   'codebuddy',
-  'jcode'
+  'jcode',
+  'unharnessed'
 ] as const satisfies readonly TuiAgent[]
 
 // Fresh installs show Agent Teams; the migration separately preserves legacy hidden defaults.
@@ -94,7 +95,8 @@ export function pickTuiAgent(
     return preferred
   }
   for (const agent of TUI_AGENT_AUTO_PICK_ORDER) {
-    if (detectedSet.has(agent) && !disabledSet.has(agent)) {
+    // Unharnessed can execute commands without approval. Detection alone must never opt in.
+    if (agent !== 'unharnessed' && detectedSet.has(agent) && !disabledSet.has(agent)) {
       return agent
     }
   }

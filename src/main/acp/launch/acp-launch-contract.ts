@@ -174,6 +174,8 @@ export type AcpLaunchSpec = AcpToolFreeStore & {
     inherited: NodeJS.ProcessEnv,
     antigravityChatAuth?: AntigravityChatAuthConfig
   ): string[]
+  /** Some agents issue a connection-local id and a separate id for session/load. */
+  savedSessionId?(response: acpProtocol.NewSessionResponse): string
   dialect: AcpDialect
   /** Dialect override when a host-home launch runs under a saved auth method. */
   dialectForAuth?(auth?: AntigravityChatAuthConfig): AcpDialect

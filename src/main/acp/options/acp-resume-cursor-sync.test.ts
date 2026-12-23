@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { appendAgentSessionProviderHandleLink } from '../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
+import { UNHARNESSED_LAUNCH_SPEC } from '../../unharnessed/unharnessed-acp-launch-spec'
 import { ANTIGRAVITY_LAUNCH_SPEC } from '../../antigravity/antigravity-acp-launch-spec'
 import { AcpStructuredOptions } from './acp-structured-options'
 import { applyAcpSessionOption } from './acp-session-option-write'
@@ -771,4 +772,34 @@ describe('buildAcpHandshakeLink linkId', () => {
     expect(link.handle.nativeId).toBe(sessionId)
     expect(appendAgentSessionProviderHandleLink([], link)).toEqual([link])
   })
+})
+
+it('reopens Unharnessed by saved UUID, never its transient ACP id or a supplied path', async () => {
+  const spec = UNHARNESSED_LAUNCH_SPEC
+  const sessionId = '0193c8a1-2b4d-7e9f-8a12-3456789abcde'
+  const saved = { sessionId, path: '/another/session.jsonl' }
+  const { link } = buildAcpHandshakeLink({
+    backend: undefined,
+    kept: false,
+    launch: { spec, resume: null, antigravityChatAuth: undefined },
+    started: {
+      kind: 'new',
+      sessionId: 'live',
+      response: { sessionId: 'live', _meta: { unharnessed: { saved } } }
+    },
+    options: { concreteModelId: () => undefined },
+    takeover: null,
+    fence: 1,
+    now: 1_000
+  })
+  const reopen = (resumeNativeId: string) =>
+    spec.prepareSessionStore?.({
+      sessionId: 'chat',
+      dataDirectory: '/data',
+      env: {},
+      resumeNativeId,
+      assertCurrent: () => {}
+    })
+  expect(await reopen(link.handle.nativeId)).toEqual({ args: ['--resume', sessionId] })
+  await expect(reopen(saved.path)).rejects.toThrow()
 })

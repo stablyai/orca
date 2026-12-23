@@ -184,6 +184,12 @@ export function mcpWorkspacesSummaryText(summary: McpWorkspacesSummary, t: Trans
 
 /** An agent row's problem line: a blocked Claude line in the UI language; anything else in the host's words. */
 export function mcpAgentProblemText(agent: string, problem: McpAgentProblem, t: Translate): string {
+  if (agent === 'unharnessed' && problem.kind === 'terminal-off') {
+    return t(
+      'settings.mcpServers.agents.chatOnly',
+      'MCP is available in Chat only, not in Unharnessed terminals.'
+    )
+  }
   return problem.kind === 'blocked' && agent === 'claude'
     ? t('settings.mcpServers.agents.blocked', 'Blocked by your organization’s Claude settings')
     : problem.detail

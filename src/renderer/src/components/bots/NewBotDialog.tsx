@@ -197,7 +197,7 @@ export function NewBotDialogBody({
     if (createInFlight.current || hostChoice.busy) {
       return
     }
-    if (!trimmedName || purposeTooLong || blocked || !menu.choices.length || intake.reading) {
+    if (!trimmedName || purposeTooLong || blocked || !agentSetup.available || intake.reading) {
       flushSync(() => setSubmitted(true))
       formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus()
       return
@@ -384,7 +384,7 @@ export function NewBotDialogBody({
           shareSource={fromShare}
           onShareBack={fromShare ? () => confirmIfIdle(fromShare.onBack) : undefined}
           creating={creating}
-          hostBusy={hostChoice.busy}
+          hostBusy={hostChoice.busy || !agentSetup.available}
         />
       </form>
     </>

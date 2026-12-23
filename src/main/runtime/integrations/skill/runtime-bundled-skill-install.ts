@@ -18,7 +18,10 @@ import {
 import { clearSkillDiscoveryCaches } from '../../../skills/discovery/skill-discovery-target'
 import { resolveSkillInstallDestination } from '../../../skills/install/skill-install-destinations'
 import type { RuntimeSkillCommandHost } from './runtime-skill-command-contract'
-import { createSkillInstallAuthority } from './runtime-skill-install-authority'
+import {
+  configuredUnharnessedHome,
+  createSkillInstallAuthority
+} from './runtime-skill-install-authority'
 
 /** Named skills are an install for the host's agents; otherwise update what is installed. */
 function bundledSkillSelection(request: LocalBundledSkillPlanRequest): BundledSkillSelection {
@@ -44,6 +47,7 @@ async function appInput(
     destination,
     ...(request.agent ? { agents: [request.agent] } : {}),
     ...(request.includeAgent ? { includeAgent: request.includeAgent } : {}),
+    unharnessedHome: configuredUnharnessedHome(host),
     claudeConfigDirectory: host.getClaudeConfigDirectory?.({ runtime: 'host' }),
     selection: bundledSkillSelection(request)
   })

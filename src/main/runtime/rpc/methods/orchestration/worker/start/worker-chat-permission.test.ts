@@ -25,6 +25,7 @@ import '../../../../../orchestration/db/dispatch-row-writer'
 import '../../../../../orchestration/db/attempt-outcome-projection'
 import { planWorkerFollowUp, startWorkerFollowUp } from '../../messaging/worker-follow-up'
 import { createWorkerReleaseFixture, isStartReceipt } from '../release/worker-release.test-fixture'
+import { startRemoteOwnedWorker } from '../../../../../orchestration/federation/remote-owned/remote-owned-start'
 import { startWorker } from '../worker-start-method'
 import { workerChatPermissionMode, type CoordinatorChatPermission } from './worker-chat-permission'
 
@@ -47,10 +48,14 @@ type Case = {
   launched?: AgentChatPermissionChoice
   requiresAcquisition?: boolean
   global: 'ask' | 'full-access'
-  expected: AgentChatPermissionChoice | undefined
+  expected: AgentChatPermissionChoice | 'refused' | undefined
   coordinator?: 'claude' | 'unsupported'
-  worker?: 'claude' | 'codex' | 'pi'
+  worker?: 'claude' | 'codex' | 'pi' | 'unharnessed'
   caller?: 'terminal' | 'missing-record' | 'peer' | 'peer-lineage' | 'peer-retry' | 'peer-follow-up'
+  on?: string
+  remoteOwned?: boolean
+  excludeUnharnessed?: true
+  allowUnharnessed?: true
   switchAfterStart?: boolean
   followUp?: boolean
   actsFor?: BotRequestAsker[]
@@ -284,6 +289,68 @@ it.each<Case>([
   },
   { name: 'a chat with no saved mode', global: 'full-access', expected: 'ask' },
   {
+    name: 'an Ask coordinator cannot delegate unrestricted commands to Unharnessed',
+    saved: 'ask',
+    worker: 'unharnessed',
+    global: 'full-access',
+    expected: 'refused'
+  },
+  {
+    name: 'a paired Unharnessed worker cannot bypass the original Ask snapshot',
+    saved: 'ask',
+    worker: 'unharnessed',
+    on: 'paired',
+    global: 'full-access',
+    expected: 'refused'
+  },
+  {
+    name: 'a server-owned Unharnessed worker cannot bypass Ask',
+    saved: 'ask',
+    worker: 'unharnessed',
+    on: 'paired',
+    remoteOwned: true,
+    global: 'full-access',
+    expected: 'refused'
+  },
+  {
+    name: 'a peer without a permission decision cannot start Unharnessed',
+    caller: 'peer',
+    worker: 'unharnessed',
+    global: 'full-access',
+    expected: 'refused'
+  },
+  {
+    name: 'a peer with an explicit unrestricted decision can start Unharnessed',
+    caller: 'peer-lineage',
+    worker: 'unharnessed',
+    allowUnharnessed: true,
+    global: 'full-access',
+    expected: undefined
+  },
+  {
+    name: 'a restricted paired launch still rejects Unharnessed after destination resolution',
+    caller: 'peer',
+    worker: 'unharnessed',
+    excludeUnharnessed: true,
+    global: 'full-access',
+    expected: 'refused'
+  },
+  {
+    name: 'a restricted paired launch permits a supported worker at the destination',
+    caller: 'peer',
+    worker: 'codex',
+    excludeUnharnessed: true,
+    global: 'ask',
+    expected: 'ask'
+  },
+  {
+    name: 'a Full access coordinator can start an Unharnessed worker',
+    saved: 'full-access',
+    worker: 'unharnessed',
+    global: 'full-access',
+    expected: undefined
+  },
+  {
     name: 'a worker with no permission modes',
     saved: 'ask',
     worker: 'pi',
@@ -382,12 +449,40 @@ it.each<Case>([
   // A paired Orca has no workspace here to call current; it names one.
   const placed = peer ? { worktree: `id:${WORKSPACE}` } : {}
   try {
+    if (scenario.remoteOwned) {
+      await expect(
+        startRemoteOwnedWorker(
+          runtime,
+          { from, spec: 'Do work', agent, on: scenario.on },
+          ctx,
+          'paired-start'
+        )
+      ).rejects.toMatchObject({
+        code: 'worker_permission_unsupported',
+        data: { effectsApplied: false }
+      })
+      return
+    }
     const started = startWorker(
-      { from, spec: 'Do work', agent, ...scenario.selection, ...claimed, ...placed },
+      {
+        from,
+        spec: 'Do work',
+        agent,
+        on: scenario.on,
+        excludeUnharnessed: scenario.excludeUnharnessed,
+        allowUnharnessed: scenario.allowUnharnessed,
+        ...scenario.selection,
+        ...claimed,
+        ...placed
+      },
       ctx
     )
     if (scenario.switchAfterStart) {
       record.permissionMode = 'ask'
+    }
+    if (scenario.expected === 'refused') {
+      await expect(started).rejects.toMatchObject({ code: 'worker_permission_unsupported' })
+      return
     }
     const receipt = await started
     expect(receipt).toMatchObject({ mode: { mode: 'structured' } })

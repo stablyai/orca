@@ -1,3 +1,4 @@
+import { TUI_AGENT_DISPLAY_NAMES } from '../../../../shared/agent-launch/catalog/tui-agent-display-names'
 import { translate } from '@/i18n/i18n'
 import type { AgentCatalogEntry } from './agent-catalog'
 
@@ -101,6 +102,12 @@ export function secondaryAgentCatalogEntries(): AgentCatalogEntry[] {
       label: translate('auto.lib.agent.catalog.28810273af', 'Kimi'),
       cmd: 'kimi',
       homepageUrl: 'https://www.kimi.com/code/docs/en/kimi-code-cli/getting-started.html'
+    },
+    {
+      id: 'unharnessed',
+      label: TUI_AGENT_DISPLAY_NAMES.unharnessed,
+      cmd: 'unharnessed',
+      homepageUrl: 'https://github.com/unharnessed-agent/Unharnessed'
     },
     {
       id: 'mistral-vibe',

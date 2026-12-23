@@ -24,6 +24,7 @@ export type McpServerView = McpServer & { plugin?: { key: string; name: string }
 export type McpAgentProblem = { kind: 'blocked' | 'terminal-off'; detail: string }
 
 export type McpServerList = {
+  supportsAccounts?: boolean
   servers: McpServerView[]
   agentFiles: McpAgentFiles
   agentProblems?: Record<string, McpAgentProblem>
@@ -98,7 +99,7 @@ export async function discoverMcpServers(
 
 export async function addMcpServer(
   target: RuntimeClientTarget,
-  params: ({ source: string; name?: string } | { config: BotToolInput }) & {
+  params: ({ source: string; name?: string } | { config: BotToolInput; accountOf?: string }) & {
     /** Where it's on from the start, written with it; all workspaces without it. */
     workspaces?: McpServerWorkspaces
   }

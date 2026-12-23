@@ -36,10 +36,14 @@ export function withMcpAgentProblems(list: Omit<McpHostList, 'agentProblems'>): 
   const problems: Record<string, McpAgentProblem> = Object.fromEntries(
     [...terminalOff].map(([agent, detail]) => [agent, { kind: 'terminal-off', detail }])
   )
+  problems.unharnessed = {
+    kind: 'terminal-off',
+    detail: 'MCP is available in Chat only, not in Unharnessed terminals.'
+  }
   if (claudeBlocked) {
     problems.claude = CLAUDE_BLOCKED
   }
-  return Object.keys(problems).length > 0 ? { ...list, agentProblems: problems } : list
+  return { ...list, agentProblems: problems }
 }
 
 /** Whether a launch learned that `agent`'s sessions on this host get none of the list. */

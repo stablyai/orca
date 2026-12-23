@@ -60,6 +60,7 @@ type AcpHandshakeInput = {
   generation: string
   launch: AcpStructuredLaunch
   connection: AcpStructuredConnection
+  keptSessionId?: string
   options: AcpStructuredOptions
   prompts: AcpStructuredPrompts
   child: AcpStructuredChild
@@ -168,21 +169,7 @@ export async function initializeAcpStructuredSession(
     return connection.kept ? open() : withAcpSessionOpen(launch, openCwd, open)
   }
   if (resume && !takeover) {
-    const reopenIn = (cwd: string) =>
-      retryAcpRequest(
-        async () => {
-          liveLane?.dispose()
-          input.lanes.clear()
-          const attaching = input.lanes.create(resume.sessionId, true)
-          liveLane = attaching
-          const opened = await startSession(cwd, true, resume.sessionId)
-          assertStarting()
-          const frames = input.lanes.finishLoad()
-          attaching.translator.finishLoad()
-          return { opened, frames, lane: attaching }
-        },
-        { signal: input.signal, assertCurrent: assertStarting }
-      )
+    const wireId = input.keptSessionId ?? resume.sessionId
     const outcome = await reopenAcpSession({
       resume,
       dialect: spec.dialect,
@@ -194,7 +181,20 @@ export async function initializeAcpStructuredSession(
       signal: input.signal,
       now,
       warn: (fields) => deps.logger?.warn(ACP_REOPEN_FAILED, { ...fields, sessionId }),
-      reopenIn,
+      reopenIn: (cwd) =>
+        retryAcpRequest(
+          async () => {
+            liveLane?.dispose()
+            input.lanes.clear()
+            liveLane = input.lanes.create(wireId, true)
+            const opened = await startSession(cwd, true, wireId)
+            assertStarting()
+            const frames = input.lanes.finishLoad()
+            liveLane.translator.finishLoad()
+            return { opened, frames, lane: liveLane }
+          },
+          { signal: input.signal, assertCurrent: assertStarting }
+        ),
       catchUpOnRestoreFailure: Boolean(backend)
     })
     if ('reopened' in outcome) {

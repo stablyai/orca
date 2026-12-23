@@ -10,6 +10,8 @@ import {
   storedViews,
   type HostEntry
 } from './mcp-host-list'
+import { assertNotFromPlugin } from './mcp-plugin-server-mark'
+import { mcpServerSettingsOf } from './mcp-host-list-launch'
 import { mcpHostListFolder } from './mcp-host-list-folder'
 
 /**
@@ -20,11 +22,13 @@ import { mcpHostListFolder } from './mcp-host-list-folder'
 export async function addMcpServers(
   given: readonly BotToolServer[],
   {
+    accountOf,
     nameGiven,
     signal,
     workspaces,
     agentsOff = []
   }: {
+    accountOf?: string
     nameGiven: boolean
     signal?: AbortSignal
     workspaces?: McpServerWorkspaces
@@ -66,6 +70,37 @@ export async function addMcpServers(
       folder,
       (entries) => {
         const taken = new Set(entries.map((entry) => entry.server.name))
+        if (accountOf) {
+          const source = entries.find((entry) => entry.id === accountOf)
+          const account = sorted[0]?.server
+          if (
+            !source ||
+            !('url' in source.server) ||
+            sorted.length !== 1 ||
+            !account ||
+            !('url' in account) ||
+            account.url !== source.server.url
+          ) {
+            throw new Error('Accounts must use the same MCP server URL.')
+          }
+          assertNotFromPlugin(source.extras)
+          if (taken.has(account.name)) {
+            throw nameTaken(account.name)
+          }
+          const accountGroup = source.extras.accountGroup ?? randomUUID()
+          const { agentsOff } = mcpServerSettingsOf(source.extras)
+          const id = ids[0]!
+          return [
+            ...entries.map((entry) =>
+              entry === source ? { ...entry, extras: { ...entry.extras, accountGroup } } : entry
+            ),
+            {
+              server: account,
+              id,
+              extras: { id, accountGroup, agentsOff, workspaces: { later: false, on: [], off: [] } }
+            }
+          ]
+        }
         const added = sorted.map(({ server }, i): HostEntry => {
           if (nameGiven && taken.has(server.name)) {
             throw nameTaken(server.name)

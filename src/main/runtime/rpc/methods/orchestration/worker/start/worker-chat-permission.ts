@@ -1,3 +1,5 @@
+import { OrchestrationError } from '../../../../../orchestration/orchestration-error'
+import { isTuiAgent } from '../../../../../../../shared/agent-launch/catalog/tui-agent-config'
 import {
   accessRank,
   type AgentChatPermissionChoice
@@ -21,6 +23,26 @@ import {
 export type CoordinatorChatPermission = {
   agent: string
   mode: AgentChatPermissionChoice
+}
+
+// Local callers pass the resolved agent. Only the paired host can resolve its own aliases.
+export function assertWorkerPermission(
+  agent: string | undefined,
+  parent: CoordinatorChatPermission | undefined,
+  excludeUnharnessed = false
+): void {
+  if (!excludeUnharnessed && (!parent || parent.mode === 'full-access')) {
+    return
+  }
+  if (agent === 'unharnessed' || (agent !== undefined && !isTuiAgent(agent))) {
+    throw new OrchestrationError(
+      'worker_permission_unsupported',
+      agent === 'unharnessed'
+        ? 'Unharnessed runs commands without approval. Choose a worker that supports this chat’s permissions.'
+        : 'Orca cannot verify a paired agent alias against this chat’s permissions. Use a built-in agent ID.',
+      { effectsApplied: false }
+    )
+  }
 }
 
 export function snapshotCoordinatorChatPermission(
