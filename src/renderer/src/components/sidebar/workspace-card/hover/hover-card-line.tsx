@@ -9,11 +9,26 @@ export const HOVER_CARD_LINE = cn(
   'hover:bg-accent has-[[data-state=open]]:bg-accent'
 )
 
-/** Drawn on hover or focus of its line, in room that is always kept, so nothing moves. */
-export const HOVER_CARD_LINE_ACTION = cn(
-  'relative -my-0.5 text-muted-foreground opacity-0 transition-opacity',
-  'group-hover/line:opacity-100 group-focus-within/line:opacity-100 not-can-hover:opacity-100'
-)
+/** Holds a line's buttons: drawn on hover or focus, in room that is always kept, so nothing moves. */
+export function HoverCardLineAction({
+  shown = false,
+  children
+}: {
+  shown?: boolean
+  children: React.ReactNode
+}): React.JSX.Element {
+  return (
+    <span
+      className={cn(
+        'relative -my-0.5 flex h-5 min-w-5 shrink-0 items-center text-muted-foreground transition-opacity',
+        'group-hover/line:opacity-100 group-focus-within/line:opacity-100 has-[[data-state=open]]:opacity-100 not-can-hover:opacity-100',
+        !shown && 'opacity-0'
+      )}
+    >
+      {children}
+    </span>
+  )
+}
 
 /** The first column: every line's mark, on its first line of text. */
 export function HoverCardGlyph({ children }: { children: React.ReactNode }): React.JSX.Element {
@@ -35,12 +50,12 @@ export function HoverCardCopyIcon({
 }): React.JSX.Element {
   const t = useTranslate()
   return (
-    <>
+    <HoverCardLineAction shown={copied}>
       <MetadataActionIcon
         label={t('auto.components.sidebar.WorktreeCardPorts.c8067a829a', 'Copy {{value0}}', {
           value0: value
         })}
-        className={cn(HOVER_CARD_LINE_ACTION, 'size-5', copied && 'opacity-100')}
+        className="size-5"
         onClick={onCopy}
       >
         {copied ? <Check className="size-3" /> : <Copy className="size-3" />}
@@ -51,6 +66,6 @@ export function HoverCardCopyIcon({
             value0: value
           })}
       </span>
-    </>
+    </HoverCardLineAction>
   )
 }

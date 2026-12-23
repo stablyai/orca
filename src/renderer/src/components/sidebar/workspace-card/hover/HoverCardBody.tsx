@@ -19,7 +19,7 @@ import { HoverCardOriginLines } from './HoverCardOriginLines'
 import { HoverCardPortLine } from './HoverCardPortLine'
 import { HoverCardReferenceLine } from './HoverCardReferenceLine'
 import { isSameName } from './hover-agent-lines'
-import { HOVER_CARD_LINE_ACTION, HoverCardCopyIcon, HoverCardGlyph } from './hover-card-line'
+import { HoverCardCopyIcon, HoverCardGlyph, HoverCardLineAction } from './hover-card-line'
 import { getHoverReferenceRows, type HoverReferenceSource } from './hover-references'
 
 const LazyWorktreeCardAutoNameFailureSection = lazyWithRetry(
@@ -89,13 +89,15 @@ export function HoverCardBody({
   }
 
   const addLink = manageLinks ? (
-    <MetadataActionIcon
-      label={t('sidebar.hoverCard.addLink', 'Link a pull request or issue')}
-      className="size-5 shrink-0 text-muted-foreground opacity-0 transition-opacity group-hover/card:opacity-100 focus-visible:opacity-100 not-can-hover:opacity-100"
-      onClick={manageLinks}
-    >
-      <Plus className="size-3" />
-    </MetadataActionIcon>
+    <span className="shrink-0 text-muted-foreground opacity-0 transition-opacity group-hover/card:opacity-100 focus-within:opacity-100 not-can-hover:opacity-100">
+      <MetadataActionIcon
+        label={t('sidebar.hoverCard.addLink', 'Link a pull request or issue')}
+        className="size-5"
+        onClick={manageLinks}
+      >
+        <Plus className="size-3" />
+      </MetadataActionIcon>
+    </span>
   ) : null
 
   const lines = (
@@ -138,13 +140,15 @@ export function HoverCardBody({
             fallbackClassName="whitespace-pre-wrap"
           />
           {props.onEditComment ? (
-            <MetadataActionIcon
-              label={t('auto.components.sidebar.WorktreeCardMeta.c7fa72ead0', 'Edit notes')}
-              className={cn(HOVER_CARD_LINE_ACTION, 'size-5 shrink-0')}
-              onClick={props.onEditComment}
-            >
-              <Pencil className="size-3" />
-            </MetadataActionIcon>
+            <HoverCardLineAction>
+              <MetadataActionIcon
+                label={t('auto.components.sidebar.WorktreeCardMeta.c7fa72ead0', 'Edit notes')}
+                className="size-5"
+                onClick={props.onEditComment}
+              >
+                <Pencil className="size-3" />
+              </MetadataActionIcon>
+            </HoverCardLineAction>
           ) : null}
         </div>
       ) : null}
@@ -163,7 +167,7 @@ export function HoverCardBody({
     return (
       <div className="-my-1 flex gap-2 leading-4">
         {lines}
-        {addLink ? <span className="py-0.5">{addLink}</span> : null}
+        {addLink}
       </div>
     )
   }

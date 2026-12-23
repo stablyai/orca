@@ -6,20 +6,31 @@ import type { WorkspaceAttachment } from '../../../../../../shared/worktree/type
 import type { WorktreeCardPrDisplay } from '../review/worktree-card-pr-display'
 import { getHoverReferenceRows, getHoverReferenceText } from './hover-references'
 
-const REPO = {
+const REPO: Repo = {
   id: 'repo',
-  gitRemoteIdentity: { canonicalKey: 'github.com/example/harbor' }
-} as Repo
+  path: '/harbor',
+  displayName: 'harbor',
+  badgeColor: '',
+  addedAt: 1,
+  gitRemoteIdentity: {
+    canonicalKey: 'github.com/example/harbor',
+    remoteName: 'origin',
+    remoteUrl: 'https://github.com/example/harbor.git'
+  }
+}
 
-function pullRequest(repo: string, extra: object = {}): WorktreeCardPrDisplay {
+function pullRequest(repo: string, baseRefName = 'main'): WorktreeCardPrDisplay {
   return {
     provider: 'github',
     number: 412,
     title: 'Add CSV export',
     url: `https://github.com/example/${repo}/pull/412`,
     state: 'open',
-    ...extra
-  } as WorktreeCardPrDisplay
+    status: 'success',
+    updatedAt: '2026-12-01T00:00:00.000Z',
+    mergeable: 'MERGEABLE',
+    baseRefName
+  }
 }
 
 function textOf(review: WorktreeCardPrDisplay, cardTitle: string) {
@@ -42,8 +53,8 @@ it('leaves out a pull request title that the card title already says', () => {
 })
 
 it('names the repository and target branch only when they are unusual', () => {
-  expect(textOf(pullRequest('harbor', { baseRefName: 'main' }), 'x').facts).toEqual([])
-  expect(textOf(pullRequest('docs', { baseRefName: 'release/2' }), 'x').facts).toEqual([
+  expect(textOf(pullRequest('harbor'), 'x').facts).toEqual([])
+  expect(textOf(pullRequest('docs', 'release/2'), 'x').facts).toEqual([
     'Target: release/2',
     'example/docs'
   ])

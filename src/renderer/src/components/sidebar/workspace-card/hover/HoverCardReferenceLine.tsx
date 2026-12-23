@@ -9,7 +9,7 @@ import { ReviewChecksIndicator } from '../metadata/WorktreeCardMetadataStatusBad
 import { ReferenceStateIcon } from '../review/WorktreeCardReferenceRow'
 import type { WorkspaceLinkedItemRow } from '../review/workspace-hover-attachments'
 import { STALE_REVIEW_SHIMMER } from '../review/worktree-review-presentation'
-import { HOVER_CARD_LINE, HOVER_CARD_LINE_ACTION, HoverCardGlyph } from './hover-card-line'
+import { HOVER_CARD_LINE, HoverCardGlyph, HoverCardLineAction } from './hover-card-line'
 import { getHoverReferenceText, getHoverTaskState } from './hover-references'
 
 function kindAndNumber(type: WorkspaceAttachment['type'], reference: string, t: Translate): string {
@@ -108,14 +108,7 @@ export function HoverCardReferenceLine({
               </span>
             ) : null}
           </span>
-          <span
-            className={cn(
-              HOVER_CARD_LINE_ACTION,
-              'flex size-5 shrink-0 items-center has-[[data-state=open]]:opacity-100'
-            )}
-          >
-            {actions}
-          </span>
+          <HoverCardLineAction>{actions}</HoverCardLineAction>
         </div>
       </div>
     </div>

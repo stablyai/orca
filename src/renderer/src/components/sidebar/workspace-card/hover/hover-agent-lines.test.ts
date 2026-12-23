@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { translate } from '@/i18n/i18n'
 import type { DashboardAgentRow } from '@/components/dashboard/rows/dashboard-agent-row'
+import { makeTerminalTab } from '../../../worktree-jump/worktree-jump-palette-test-fixtures'
 import { getHoverAgentLines } from './hover-agent-lines'
 
 const NOW = 1_800_000_000_000
@@ -18,17 +19,18 @@ function row(
     agentType: 'claude',
     state,
     startedAt: NOW - 60_000,
-    tab: { id: `tab-${name}`, worktreeId: 'w' },
+    tab: makeTerminalTab(`tab-${name}`, 'w', name),
     entry: {
       paneKey,
       state: state === 'working' ? 'working' : state === 'waiting' ? 'waiting' : 'done',
       prompt: TITLE,
       stateStartedAt: NOW - 60_000,
       updatedAt: NOW,
+      stateHistory: [],
       ...entry
     },
     ...extra
-  } as DashboardAgentRow
+  }
 }
 
 const lines = (rows: DashboardAgentRow[]) =>
@@ -47,8 +49,13 @@ describe('getHoverAgentLines', () => {
         row('child', 'working', {}, { rowSource: 'subagent' }),
         row('old', 'working', {}, { startedAt: NOW - 900_000 }),
         row('failed', 'done', {
-          mainAgent: { state: 'done', outcome: 'failure', failure: { message: 'Usage limit' } }
-        } as Partial<DashboardAgentRow['entry']>),
+          mainAgent: {
+            state: 'done',
+            outcome: 'failure',
+            failure: { error: 'rate_limit', message: 'Usage limit' },
+            stateStartedAt: NOW
+          }
+        }),
         row('asks', 'waiting', {}, { startedAt: NOW - 9_000_000 })
       ]).map(([id, kind]) => [id, kind])
     ).toEqual([
@@ -80,13 +87,15 @@ describe('getHoverAgentLines', () => {
   })
 
   it('says why an agent failed only from the failure, never from its last message', () => {
-    const failed = (failure: object) =>
+    const failed = (failure: { error: string; message?: string }) =>
       row('failed', 'done', {
         lastAssistantMessage: 'I will read the file next',
-        mainAgent: { state: 'done', outcome: 'failure', failure }
-      } as Partial<DashboardAgentRow['entry']>)
-    expect(lines([failed({ message: 'Usage limit reached' })])[0][2]).toBe('Usage limit reached')
-    expect(lines([failed({})])[0][2]).toBeNull()
+        mainAgent: { state: 'done', outcome: 'failure', failure, stateStartedAt: NOW }
+      })
+    expect(lines([failed({ error: 'rate_limit', message: 'Usage limit reached' })])[0][2]).toBe(
+      'Usage limit reached'
+    )
+    expect(lines([failed({ error: 'rate_limit' })])[0][2]).toBeNull()
   })
 
   it('falls back to the agent’s own task, but never repeats the card title', () => {

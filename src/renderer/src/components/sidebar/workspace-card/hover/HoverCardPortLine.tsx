@@ -1,15 +1,14 @@
 import { Plug } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
-import { cn } from '@/lib/class-names'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { WorkspacePort } from '../../../../../../shared/workspace/ports/workspace-ports'
 import { useWorktreePortRow } from '../details/WorktreeCardPorts'
 import {
   HOVER_CARD_LINE,
-  HOVER_CARD_LINE_ACTION,
   HoverCardCopyIcon,
-  HoverCardGlyph
+  HoverCardGlyph,
+  HoverCardLineAction
 } from './hover-card-line'
 
 /** "localhost:5173 vite": a click opens it; copy and Stop show with the pointer or focus. */
@@ -41,15 +40,11 @@ export function HoverCardPortLine({
       <span className="flex h-4 shrink-0 items-center">
         <HoverCardCopyIcon value={address} copied={copyStatus === 'copied'} onCopy={handleCopy} />
         {canStop ? (
-          <Button
-            type="button"
-            variant="ghost"
-            size="xs"
-            className={cn(HOVER_CARD_LINE_ACTION, 'h-5 px-1.5')}
-            onClick={handleStop}
-          >
-            {t('sidebar.hoverCard.stopPort', 'Stop')}
-          </Button>
+          <HoverCardLineAction>
+            <Button type="button" variant="ghost" size="xs" className="h-5" onClick={handleStop}>
+              {t('sidebar.hoverCard.stopPort', 'Stop')}
+            </Button>
+          </HoverCardLineAction>
         ) : null}
       </span>
     </div>
