@@ -226,6 +226,7 @@ export function useNativeLocalBrowser(
       startingFrame.current = null
       startingUrl.current = null
       const generation = documentGeneration.current
+      const request = parsed.fullScreen ? ++lastFullScreenId.current : null
       const drawing = await loadBrowserDrawing()
       if (wanted.current !== parsed.id || generation !== documentGeneration.current) {
         return { ended: 'hidden' }
@@ -258,7 +259,7 @@ export function useNativeLocalBrowser(
               ...(left && CONTINUES_ON_HOST.has(ended) ? { url: left.url } : {})
             })
         })
-        if (parsed.fullScreen && screenFocused.current) {
+        if (request === lastFullScreenId.current && screenFocused.current) {
           openFullScreen({ ...tab, fromPlaced: true })
         }
       })
