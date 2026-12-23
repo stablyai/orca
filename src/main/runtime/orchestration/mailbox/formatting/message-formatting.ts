@@ -11,6 +11,7 @@ import { ORCHESTRATION_LEGACY_RUN_ID } from '../../../../../shared/orchestration
 import type { OrchestrationCliCommand } from '../../workers/launch/orchestration-cli-command'
 import type { OrchestrationMailContent } from '../../../../../shared/agent-session/journal/agent-session-message-source'
 import { offersReplyHint } from '../../../../../shared/orchestration/mailbox/background-wake-sender'
+import { isTerminalHandle } from '../../../../../shared/terminal/terminal-handle-prefix'
 import {
   formatReportFollowUpLine,
   type ReportFollowUpAction
@@ -152,7 +153,11 @@ export function formatMessageBannerWithContent(
           : ''
   const botRequest = readBotRequestRecord(msg, options.peerMail)
   const paired = pairedSenderOf(msg, options.peerMail, botRequest)
-  const from = paired ?? `${msg.from_handle.toUpperCase()} (${msg.from_handle})`
+  const from =
+    paired ??
+    (isTerminalHandle(msg.from_handle)
+      ? msg.from_handle
+      : `${msg.from_handle.toUpperCase()} (${msg.from_handle})`)
 
   const header = `──── From: ${from}${priorityTag}${authorityTag} (${msg.type}) ────`
 
@@ -172,7 +177,7 @@ export function formatMessageBannerWithContent(
 
   if (authority === 'current' && options.followUp) {
     lines.push(`[${formatReportFollowUpLine(options.followUp, options.cliCommand ?? 'orca')}]`)
-  } else if (authority === 'current' && offersReplyHint(msg.from_handle)) {
+  } else if (authority === 'current' && offersReplyHint(msg.from_handle, msg.type)) {
     const explicitFrom =
       msg.to_handle.startsWith('run:') || msg.to_handle.startsWith('dispatch:')
         ? ''

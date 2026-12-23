@@ -11,6 +11,8 @@ import {
 import { installPrivilegedWindowNavigationPolicy } from './security/privileged-window-navigation'
 import { attachWindowActivityRelay } from './main-window/main-window-activity'
 import { installMainWindowWebviewSecurity } from './security/main-window-webview-security'
+import { installWebviewHtmlFullscreenEscape } from './presentation/webview-html-fullscreen-escape'
+import { installBrowserClientPagesWhenHubLoads } from '../browser/hub/browser-hub-loader'
 import type { KeybindingOverrides } from '../../shared/keybindings/types'
 import { installCompanionWindowZoom } from './companion-window-zoom'
 import {
@@ -32,6 +34,7 @@ import { usesNativeTitleBarOverlay } from './presentation/window-title-bar-overl
 import { applyAsyncWindowIcon } from './desktop-integration/async-window-icon'
 import {
   clampUIZoomLevel,
+  setUIZoomLevelIfChanged,
   uiZoomFactorFromLevel
 } from '../../shared/app-lifecycle/windows/ui-zoom-level'
 import { ensureAppWindowChromeIpcInstalled } from './app-window-chrome-ipc'
@@ -191,8 +194,9 @@ export function openAppWindow(options: OpenAppWindowOptions): BrowserWindow {
     windowKey: resolvedWindowKey
   })
   trackSecondaryWindowUnresponsive(window, kind)
-  installPrivilegedWindowNavigationPolicy(window.webContents)
   if (companion) {
+    // Full windows get this from installMainWindowWebviewSecurity; installing it twice answers every opened window twice.
+    installPrivilegedWindowNavigationPolicy(window.webContents)
     // Isolated sessions do not inherit the main session's deny-by-default permission policy.
     window.webContents.session.setPermissionRequestHandler((_contents, _permission, callback) =>
       callback(false)
@@ -201,6 +205,8 @@ export function openAppWindow(options: OpenAppWindowOptions): BrowserWindow {
   } else {
     applyAsyncWindowIcon(window, settings?.appIcon)
     installMainWindowWebviewSecurity(window)
+    installWebviewHtmlFullscreenEscape(window)
+    installBrowserClientPagesWhenHubLoads(window.webContents, { primary: false })
     if (pumpHiddenFrames) {
       stopHiddenWindowFramePumpOnShow(window)
     }
@@ -216,7 +222,7 @@ export function openAppWindow(options: OpenAppWindowOptions): BrowserWindow {
       const level = clampUIZoomLevel(
         options.getInitialZoomLevel?.() ?? resolveMainWindowZoomLevel(nativeSettings)
       )
-      window.webContents.setZoomLevel(level)
+      setUIZoomLevelIfChanged(window.webContents, level)
       if (!companion) {
         syncWindowChrome(window, uiZoomFactorFromLevel(level))
       }

@@ -90,7 +90,7 @@ export const RepoHooksCheck = lazyZodSchema(() =>
 
 /** `repo.hooks`: `createSource` reports the setup a create from that ref would run. */
 export const RepoHooksRead = lazyZodSchema(() =>
-  RepoSelector.extend({
+  RepoWithHost.extend({
     createSource: SetupHooksCreateSourceParam
   })
 )

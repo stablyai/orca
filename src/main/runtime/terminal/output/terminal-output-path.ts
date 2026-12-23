@@ -4,9 +4,12 @@ import { OrcaRuntimeWithGetOrchestrationDispatchAuthority } from './terminal-orc
 import { clampTerminalViewport } from '../../../../shared/terminal/viewport/terminal-viewport'
 
 export abstract class OrcaRuntimeWithHasRecentTerminalOutputPath extends OrcaRuntimeWithGetOrchestrationDispatchAuthority {
+  protected mobileDisplayModeChoices = new Map<string, symbol>()
+  protected abstract commitMobileDisplayMode(ptyId: string, mode: 'auto' | 'desktop'): void
   protected abstract enqueueLayout(
     ptyId: string,
-    target: PtyLayoutTarget
+    target: PtyLayoutTarget,
+    modeChoice?: symbol
   ): Promise<ApplyLayoutResult>
   abstract mobileTookFloor(
     ptyId: string,
@@ -41,6 +44,9 @@ export abstract class OrcaRuntimeWithHasRecentTerminalOutputPath extends OrcaRun
       }
       const { cols: clampedCols, rows: clampedRows } = clampTerminalViewport(cols, rows)
 
+      const modeChoice = this.mobileDisplayModeChoices.get(ptyId) ?? Symbol()
+      this.mobileDisplayModeChoices.set(ptyId, modeChoice)
+
       const currentSize = this.getTerminalSize(ptyId)
       const existing = this.terminalFitOverrides.get(ptyId)
       // Capture baseline cols/rows for the return value (existing override's
@@ -61,20 +67,50 @@ export abstract class OrcaRuntimeWithHasRecentTerminalOutputPath extends OrcaRun
         })
       }
 
-      this.freshSubscribeGuard.add(ptyId)
+      const releaseFreshLayout = this.freshSubscribeGuard.acquire(ptyId)
       let result: ApplyLayoutResult
       try {
-        result = await this.enqueueLayout(ptyId, {
-          kind: 'phone',
-          cols: clampedCols,
-          rows: clampedRows,
-          ownerClientId: clientId
-        })
+        result = await this.enqueueLayout(
+          ptyId,
+          { kind: 'phone', cols: clampedCols, rows: clampedRows, ownerClientId: clientId },
+          modeChoice
+        )
       } finally {
-        this.freshSubscribeGuard.delete(ptyId)
+        releaseFreshLayout()
       }
       if (!result.ok) {
         throw new Error('resize_failed')
+      }
+      if (
+        this.layouts.get(ptyId) !== result.state ||
+        this.mobileDisplayModeChoices.get(ptyId) !== modeChoice
+      ) {
+        return {
+          cols: result.state.cols,
+          rows: result.state.rows,
+          previousCols,
+          previousRows,
+          mode: 'mobile-fit'
+        }
+      }
+
+      this.terminalDrivers.cancelDesktopReclaim(ptyId)
+      const pendingRestore = this.pendingRestoreTimers.get(ptyId)
+      if (pendingRestore) {
+        clearTimeout(pendingRestore.timer)
+        this.pendingRestoreTimers.delete(ptyId)
+      }
+
+      if (this.mobileDisplayModes.get(ptyId) === 'desktop') {
+        this.commitMobileDisplayMode(ptyId, 'auto')
+      }
+
+      const subscriber = this.mobileSubscribers.get(ptyId)?.get(clientId)
+      if (subscriber) {
+        subscriber.viewport = { cols: result.state.cols, rows: result.state.rows }
+        subscriber.wasResizedToPhone = true
+        subscriber.previousCols ??= previousCols
+        subscriber.previousRows ??= previousRows
       }
 
       // Why: mobile-fit via resizeForClient is a deliberate mobile action;
@@ -83,8 +119,8 @@ export abstract class OrcaRuntimeWithHasRecentTerminalOutputPath extends OrcaRun
       await this.mobileTookFloor(ptyId, clientId)
 
       return {
-        cols: clampedCols,
-        rows: clampedRows,
+        cols: result.state.cols,
+        rows: result.state.rows,
         previousCols,
         previousRows,
         mode: 'mobile-fit'

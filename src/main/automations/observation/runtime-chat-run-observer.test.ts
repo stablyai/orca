@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { AutomationRun } from '../../../shared/automations/history/automation-run'
 import type { AgentJournalSnapshot } from '../../../shared/agent-session/journal/agent-session-journal-types'
+import { agentSessionFailureFact } from '../../../shared/agent-session/failures/agent-session-failure'
 import { agentJournalSubmissionKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
 import { setStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
@@ -82,6 +83,7 @@ type Chat = {
   workReads?: number
   operationRow?: unknown
   turnEnded?: () => void
+  failureDetail?: string | Error
 }
 
 function observeAfterRestart(chat: Chat, sentByRun: boolean) {
@@ -89,6 +91,30 @@ function observeAfterRestart(chat: Chat, sentByRun: boolean) {
   setStructuredAgentSessionHost({
     automationRun: async () => chat.snapshot,
     queuedSendAnswer: async () => null,
+    journalReads: async () => ({
+      requestFailure: async () => {
+        if (chat.failureDetail instanceof Error) {
+          throw chat.failureDetail
+        }
+        return {
+          submissions: [],
+          items: [
+            {
+              itemId: 'err-1',
+              turnScope: { kind: 'turn', turnItemId: 'turn-1' },
+              body: {
+                kind: 'status',
+                tone: 'error',
+                text: "Claude couldn't respond.",
+                failure: agentSessionFailureFact('providerUnavailable', {
+                  detail: { text: chat.failureDetail ?? '', audience: 'log' }
+                })
+              }
+            }
+          ]
+        }
+      }
+    }),
     currentWork: async () => {
       chat.workReads = (chat.workReads ?? 0) + 1
       return { working: () => chat.working, hasActionablePrompt: () => false }
@@ -194,4 +220,23 @@ it('keeps a launched Chat run on its receipt: a failed or expired one stays disp
     expect(settled.status).toBe('dispatch_failed')
     expect(settled.error).toMatch(/could not confirm this run's prompt/)
   }
+})
+
+it("keeps a failed turn's provider words behind the run's Details unless its Output already has them", async () => {
+  const observe = (failureDetail: string | Error) =>
+    observeAfterRestart(
+      { snapshot: chatWith(derivedId, 'failure'), working: false, failureDetail },
+      true
+    )
+  const failed = await observe('Selected model is at capacity.\nTry another model.')
+  expect(failed).toMatchObject({
+    status: 'dispatch_failed',
+    error: 'Claude did not complete this run. Open the chat and try again.',
+    errorCode: 'agentDidNotComplete',
+    providerDetail: 'Selected model is at capacity. Try another model.'
+  })
+  expect(await observe('Report\n sent')).not.toHaveProperty('providerDetail')
+  const unread = await observe(new Error('database is locked'))
+  expect(unread.status).toBe('dispatch_failed')
+  expect(unread).not.toHaveProperty('providerDetail')
 })

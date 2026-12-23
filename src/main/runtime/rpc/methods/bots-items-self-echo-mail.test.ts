@@ -8,8 +8,10 @@ import type { AgentJournalRenderItem } from '../../../../shared/agent-session/jo
 import { BOT_ITEM_MAIL_SENDER } from '../../../../shared/bots/bot-item-mail-sender'
 import type { AgentJournalBotItemNoteItem } from '../../../../shared/bots/bot-item-note'
 import { botItemEventId } from '../../../../shared/bots/bot-items'
+import { botMemorySourceLabel, botMemorySourcesOf } from '../../../../shared/bots/bot-memory-source'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { noteBotItemWrite } from '../../../bots/bot-item-chat-notes'
+import { BOT_ITEM_WAITING_CHECK_BACK_MS } from '../../../bots/bot-item-waiting-check-back'
 import { BotItemsStore } from '../../../bots/bot-items-store'
 import type { BotItemMail } from '../../../bots/bot-items-schema'
 import { createTrackedJournalOpener } from '../../../native-chat/agent-session-journal/store-lifecycle/journal-host-database-test-support'
@@ -23,6 +25,8 @@ import { setStructuredAgentSessionHost } from '../../../native-chat/agent-sessio
 import { agentSessionRecordFixture } from '../../../native-chat/testing/agent-session-record-test-fixture'
 import { openTestAgentSessionDatabase } from '../../agent-session/records/agent-session-record-store-test-harness'
 import { OrchestrationDb } from '../../orchestration/db/orchestration-db'
+import { structuredMailBatchMessage } from '../../orchestration/mailbox/structured-mail/structured-mail-batch'
+import { structuredMailMessage } from '../../orchestration/mailbox/structured-mail/structured-mail-source'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import { botItemMailId, sendBotItemMail } from './bots-items-mail'
 
@@ -488,6 +492,60 @@ describe('sendBotItemMail same-bot sibling-chat self-echoes', () => {
     expect(rig.wakes).toEqual([{ to: `orca_session_id:${HOME}`, type: 'status' }])
 
     expect(await rig.readNotes(HOME)).toEqual([])
+  })
+
+  it('clears the outside-source memory tag only for item mail wholly from the owner', async () => {
+    const rig = await createRig()
+    const { uid } = rig.items.add(
+      {
+        ownerBotId: BOT_ID,
+        chatId: HOME,
+        source: { kind: 'home', title: 'Home Chat' },
+        title: 'Confirm deployment plan',
+        status: 'working',
+        links: []
+      },
+      HOME_ACTOR,
+      1_000
+    )
+    const context = {
+      db: rig.mail,
+      mailboxHandle: `orca_session_id:${HOME}`,
+      dispatchId: null,
+      cliCommand: 'orca' as const,
+      senderSnapshot: () => ({ name: 'Items', agent: null })
+    }
+    const deliverLatest = async () => {
+      const owed = rig.items.owedMail(0).mails.at(-1)!
+      expect(await sendBotItemMail(rig.runtime, owed)).toBe(true)
+      rig.items.markMailSent(owed.changes.map(({ event }) => event.id))
+      const sent = rig.mail.getMessageById(botItemMailId(owed.id))!
+      const { body } = structuredMailMessage({ ...context, message: sent, followUp: undefined })
+      return { sent, label: botMemorySourceLabel([botMemorySourcesOf([body])]) }
+    }
+
+    const teammate = { kind: 'owner', person: { accountId: 'acct-alice', name: 'Alice' } } as const
+    rig.items.ownerComment(uid, 'Hold until Alice reviews.', teammate, [], 2_000)
+    const fromTeammate = await deliverLatest()
+    expect(fromTeammate.label).toBe('another agent')
+
+    rig.items.ownerComment(uid, 'Ship from phone.', { kind: 'owner', device: 'phone-1' }, [], 3_000)
+    const fromOwner = await deliverLatest()
+    expect(fromOwner.label).toBeNull()
+
+    const mixed = structuredMailBatchMessage({
+      ...context,
+      members: [
+        { message: fromOwner.sent, followUp: undefined },
+        { message: fromTeammate.sent, followUp: undefined }
+      ]
+    })
+    expect(mixed).not.toBeNull()
+    expect(botMemorySourceLabel([botMemorySourcesOf([mixed!])])).toBe('another agent')
+
+    rig.items.set(uid, { status: 'waiting', note: 'upstream review' }, HOME_ACTOR, 4_000)
+    rig.items.waitingCheckBacks(4_000 + BOT_ITEM_WAITING_CHECK_BACK_MS, [BOT_ID], [])
+    expect((await deliverLatest()).label).toBe('another agent')
   })
 
   it('stays idempotent across retries and host restarts without duplicating passive ask notes', async () => {

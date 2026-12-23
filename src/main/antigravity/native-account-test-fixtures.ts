@@ -4,10 +4,7 @@ import {
   type AntigravityCredentialBackend
 } from './native-account-service'
 import type { AntigravityAccountStore, AntigravityAccountVault } from './native-account-store'
-import {
-  parseAntigravityNativeCredential,
-  type AntigravityCredentialIdentity
-} from './native-credential-codec'
+import { parseAntigravityNativeCredential } from './native-credential-codec'
 
 export function credential(subject: string, generation = 1, email = `${subject}@example.invalid`) {
   const claims = {
@@ -29,11 +26,15 @@ export function credential(subject: string, generation = 1, email = `${subject}@
   })
 }
 
-// agy's refresh keeps the grant's refresh_token but stores no id_token (agy 1.4.7).
-export function refreshedWithoutIdToken(generation: number, refreshToken = 'refresh-1') {
+// agy's refresh keeps the grant's refresh_token and id_token_email but stores no id_token.
+export function refreshedWithoutIdToken(
+  generation: number,
+  refreshToken = 'refresh-1',
+  email: string | null = 'a@example.invalid'
+) {
   return JSON.stringify({
     auth_method: 'consumer',
-    id_token_email: 'a@example.invalid',
+    ...(email === null ? {} : { id_token_email: email }),
     token: {
       access_token: `synthetic-${generation}`,
       refresh_token: refreshToken,
@@ -61,6 +62,7 @@ export function harness(
   let createdAt = cdat
   let revision = 0
   let signInHeld = false
+  let driftingAccounts = new Set<string>()
   let vault: AntigravityAccountVault = { accounts: [], selectedAccountId: null }
   const store: AntigravityAccountStore = {
     read: vi.fn(async () => structuredClone(vault)),
@@ -92,26 +94,26 @@ export function harness(
         }
       : {})
   }
-  const lookupIdentity = vi.fn<(accessToken: string) => Promise<AntigravityCredentialIdentity>>(
-    async () => {
-      throw new Error('Google did not confirm')
-    }
-  )
   return {
     store,
     backend,
-    lookupIdentity,
     service: new AntigravityAccountService(
       store,
       backend,
       Date.now,
-      lookupIdentity,
-      { signInHoldsLogin: () => signInHeld },
+      {
+        signInHoldsLogin: () => signInHeld,
+        mayHaveDrifted: (id) => driftingAccounts.has(id),
+        onLoginObserved: (id) => {
+          driftingAccounts = new Set([...driftingAccounts].filter((x) => x === id))
+        }
+      },
       accountSwitchingEnabled
     ),
     setSignInHeld: (held: boolean) => {
       signInHeld = held
     },
+    setDriftingAccounts: (ids: Iterable<string>) => void (driftingAccounts = new Set(ids)),
     setNative: (contents: string | null, nextCdat?: string) => {
       native = contents
       if (nextCdat !== undefined) {
