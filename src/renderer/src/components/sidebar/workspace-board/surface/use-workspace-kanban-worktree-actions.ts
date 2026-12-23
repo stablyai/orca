@@ -19,6 +19,8 @@ import type {
 import type { WorktreeMetaBatchUpdate } from '../../../../store/slices/worktrees/metadata/worktree-meta-update-options'
 import type { WorktreeManualOrderCatalog } from '../../worktree-list/drag/worktree-manual-order-catalog'
 import { isWorkspaceStatusAllowedOnHost } from '@/store/workspaces/status/host-workspace-status-columns'
+import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
+import { folderWorkspaceToWorktree } from '../../../../../../shared/folder-workspaces/folder-workspace-worktree'
 import { getWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
 
 type LaneView = { items: readonly Worktree[] }
@@ -162,13 +164,19 @@ export function useWorkspaceKanbanWorktreeActions(args: {
         now,
         updates: order.updates
       })
+      // Why: a dense-gap fallback reindexes folder workspaces, which worktreeByKey does not hold.
+      const rankRowsByKey = new Map(args.worktreeByKey)
+      for (const folder of selectFolderWorkspaces(state) ?? []) {
+        const row = folderWorkspaceToWorktree(folder)
+        rankRowsByKey.set(getWorktreeHostIdentity(row), row)
+      }
       for (const [key, manualOrder] of rankUpdates) {
         const entry = updatesByKey.get(key)
         if (entry) {
           entry.updates = { ...entry.updates, ...manualOrder }
           continue
         }
-        const current = args.worktreeByKey.get(key)
+        const current = rankRowsByKey.get(key)
         if (current) {
           updatesByKey.set(key, {
             worktreeId: current.id,
