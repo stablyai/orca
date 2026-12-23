@@ -18,6 +18,10 @@ import { mobileNativeChatScopeKey } from './native-chat/conversation/mobile-nati
 import { setHomeChatCheck } from './native-chat/home-chat-confirmation-store'
 import { SESSION_PANE_INTENT_PARAM } from './session-pane-intent'
 import type { MobileSessionTab } from './tabs/mobile-session-tabs'
+import {
+  pendingSelectionTabId,
+  type PendingSessionSelection
+} from './tabs/pending-session-selection'
 import { useForgetSessionRouteRequest, useSessionRouteRequest } from './use-session-route-request'
 
 const CONFIRM_TIMEOUT_MS = 15_000
@@ -59,8 +63,10 @@ export function useHomeChatConfirmation(scope: {
   worktreeId: string
   sessionTabs: readonly MobileSessionTab[]
   activeSessionTabId: string | null
+  pendingSelectionRef: { readonly current: PendingSessionSelection | null }
 }): { value: string } | null {
   const { client, connState, hostId, worktreeId, sessionTabs, activeSessionTabId } = scope
+  const { pendingSelectionRef } = scope
   const request = useSessionRouteRequest('homeChat', SESSION_PANE_INTENT_PARAM, undefined, true)
   const forget = useForgetSessionRouteRequest('homeChat')
   const target = useMemo(() => targetOf(request?.value), [request])
@@ -74,7 +80,8 @@ export function useHomeChatConfirmation(scope: {
   } | null>(null)
   const settled = useRef<Target | null>(null)
   const landed = useRef<{ target: Target; dropped: boolean } | null>(null)
-  const shown = useRef<{ target: Target; tabId: string } | null>(null)
+  // `tabIds`: every tab this tap's draft may be in, the listed chat's and any replacement's.
+  const shown = useRef<{ target: Target; tabIds: string[] } | null>(null)
   const active = sessionTabs.find((tab) => tab.id === activeSessionTabId)
   const activeSessionId = active?.type === 'agent-session' ? active.sessionId : null
 
@@ -89,7 +96,8 @@ export function useHomeChatConfirmation(scope: {
 
   useEffect(() => {
     if (target && active && activeSessionId === target.sessionId) {
-      shown.current = { target, tabId: active.id }
+      const tabIds = shown.current?.target === target ? shown.current.tabIds : []
+      shown.current = { target, tabIds: [...new Set([...tabIds, active.id])] }
     }
   }, [active, activeSessionId, target])
 
@@ -105,13 +113,16 @@ export function useHomeChatConfirmation(scope: {
   )
   const land = useEffectEvent((checked: Target, draftTo: MobileSessionTab) => {
     landed.current = { target: checked, dropped: false }
-    const from = shown.current?.target === checked ? shown.current.tabId : null
-    if (hostId && from) {
-      moveDraft(
-        mobileNativeChatScopeKey(hostId, worktreeId, from)!,
-        mobileNativeChatScopeKey(hostId, worktreeId, draftTo.id)!
-      )
+    const tabIds = shown.current?.target === checked ? shown.current.tabIds : []
+    for (const from of tabIds) {
+      if (hostId && from !== draftTo.id) {
+        moveDraft(
+          mobileNativeChatScopeKey(hostId, worktreeId, from)!,
+          mobileNativeChatScopeKey(hostId, worktreeId, draftTo.id)!
+        )
+      }
     }
+    shown.current = { target: checked, tabIds: [...new Set([...tabIds, draftTo.id])] }
   })
   const settle = useEffectEvent((checked: Target) => {
     settled.current = checked
@@ -172,21 +183,29 @@ export function useHomeChatConfirmation(scope: {
     if (arrived && active) {
       if (!landing) {
         land(target, active)
-      } else if (connState !== 'connected') {
-        landing.dropped = true
       }
-      // The phone switches before the host does, so a drop until then can bring the old chat back.
-      if (active.isActive && connState === 'connected') {
+      // The phone switches before the host does, so until then the old chat can come back.
+      if (connState !== 'connected') {
+        landed.current!.dropped = true
+      } else if (active.isActive) {
         settle(target)
       }
       return
     }
     if (landing) {
-      if (activeSessionId === target.sessionId && landing.dropped) {
-        landed.current = null
-        setAttempt((current) => current + 1)
-      } else if (activeSessionId === target.sessionId) {
+      if (activeSessionId !== target.sessionId) {
+        return
+      }
+      // Only a tab the person picked is pending here; a host snapshot restores one without that.
+      if (pendingSelectionTabId(pendingSelectionRef.current) === activeSessionTabId) {
         settle(target)
+        return
+      }
+      landed.current = null
+      if (landing.dropped) {
+        setAttempt((current) => current + 1)
+      } else {
+        fail(target, null)
       }
       return
     }
@@ -200,7 +219,17 @@ export function useHomeChatConfirmation(scope: {
     }
     const timer = setTimeout(() => fail(target, null), REPLACEMENT_OPEN_TIMEOUT_MS)
     return () => clearTimeout(timer)
-  }, [active, activeSessionId, arrived, away, connState, movingTo, target])
+  }, [
+    active,
+    activeSessionId,
+    activeSessionTabId,
+    arrived,
+    away,
+    connState,
+    movingTo,
+    pendingSelectionRef,
+    target
+  ])
 
   return replacement?.target === target && !replacement?.away ? (replacement?.pane ?? null) : null
 }

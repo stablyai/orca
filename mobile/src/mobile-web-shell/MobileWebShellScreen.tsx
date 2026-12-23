@@ -235,6 +235,7 @@ export function MobileWebShellScreen({
   const openTarget = usePageOpenTarget({
     route,
     hostId,
+    hostStatus,
     sessionId: readySessionId,
     pageVersion: state.kind === 'ready' ? (state.compat.pageVersion ?? 0) : null,
     isFocused: () => navigation.isFocused(),
@@ -250,7 +251,7 @@ export function MobileWebShellScreen({
 
   const bridge = useMobileWebShellBridge({
     hostId,
-    hostStatus,
+    hostStatus: openTarget.hostStatus,
     route: pageRoute,
     safeAreaInsets: pageInsets,
     keyboardInset,

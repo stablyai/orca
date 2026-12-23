@@ -3,18 +3,33 @@ import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { chatPaneKey } from '../../../../src/shared/agent-session/view/chat-pane-address'
 import type { BridgeInitRoute } from '../bridge/protocol/bridge-init-route'
+import { createBridgeHost } from '../host-bridge/bridge-host'
+import { bridgeId, clientFrame, createFakeRpcClient } from '../test-support/bridge-host-test-fakes'
 import { useOlderPageHomeChat } from './use-older-page-home-chat'
 
+const STATUS = { protocolVersion: 1, minCompatibleMobileVersion: 1, capabilities: [] }
 type Reply = { ok: boolean; result?: unknown; error?: { code: string; message: string } }
 const host = vi.hoisted((): { answer: ((reply: Reply) => void)[]; client: unknown } => {
   const answer: ((reply: Reply) => void)[] = []
   return {
     answer,
-    client: { sendRequest: () => new Promise<Reply>((resolve) => answer.push(resolve)) }
+    client: {
+      // Gives up as the real client does: after the caller's budget, else its own 30 s.
+      sendRequest: (_method: string, _params: unknown, options?: { timeoutMs?: number }) =>
+        new Promise<Reply>((resolve, reject) => {
+          answer.push(resolve)
+          setTimeout(() => reject(new Error('timed out')), options?.timeoutMs ?? 30_000)
+        })
+    }
   }
 })
 vi.mock('../../transport/connection/host-client-hooks', () => ({
   useHostClient: () => ({ client: host.client })
+}))
+vi.mock('../../host-credentials/pairing-keychain', () => ({
+  readPairingKeychainItem: async () => null,
+  writePairingKeychainItem: async () => {},
+  deletePairingKeychainItem: async () => {}
 }))
 vi.mock('react-native', () => ({
   AppState: { addEventListener: () => ({ remove: () => {} }) },
@@ -46,6 +61,7 @@ function Shell(props: { route: BridgeInitRoute; pageVersion: number | null }): n
   page = useOlderPageHomeChat({
     ...props,
     hostId: 'host-1',
+    hostStatus: STATUS,
     onRouteParamClear: (param, value) => {
       cleared[param] = value
     }
@@ -78,6 +94,7 @@ beforeEach(() => {
 afterEach(() => {
   act(() => renderer?.unmount())
   renderer = undefined
+  vi.useRealTimers()
 })
 
 it.each([
@@ -118,4 +135,62 @@ it('leaves the request to a page that holds sends itself', async () => {
   await load(inHostDocument, 8)
   expect(page.held).toBe(false)
   expect(page.route).toBe(inHostDocument)
+})
+
+it('lets nothing an older page sends reach the host while its chat is unconfirmed', async () => {
+  await load(inOwnScreen, 7)
+  const client = createFakeRpcClient()
+  const noop = () => undefined
+  const posted: string[] = []
+  const bridge = createBridgeHost({
+    client,
+    post: async (json) => void posted.push(json),
+    buildId: 'build-1',
+    sessionId: 'session-1',
+    route: page.route,
+    pageRoutes: ['/h/[hostId]/session/[worktreeId]'],
+    routeGrants: [],
+    readHostStatus: () => page.hostStatus,
+    sessionEstablished: false,
+    host: { id: 'host-1', name: 'Host 1', endpoint: 'ws://127.0.0.1:4100', lastConnected: 0 },
+    readClientIdentity: () => null,
+    readStorage: () => ({ storage: {}, storageOversize: [] }),
+    onStorageWrite: noop,
+    onNavigate: noop,
+    serveNativeVerb: () => Promise.reject(new Error('unused')),
+    onExternalLink: noop,
+    onHaptic: noop,
+    onNavigateBack: () => 'popped',
+    onPageFault: noop,
+    onPageReady: noop,
+    onPagePainted: noop,
+    onPageBackClaim: noop,
+    onPageLocation: noop,
+    onRouteParamClear: noop,
+    onRouteRefused: noop
+  })
+  bridge.receive(clientFrame({ type: 'ready' }))
+  bridge.receive(
+    clientFrame({
+      type: 'request',
+      id: bridgeId(1),
+      method: 'agentSession.send',
+      params: { envelope: { sessionId: 'old-home' } }
+    })
+  )
+  expect(client.requests).toEqual([])
+  // The page is told it isn't connected, so its composer and offline queue wait too.
+  expect(JSON.parse(posted[0]!).connection.state).toBe('handshaking')
+  bridge.dispose()
+})
+
+it('waits for a slow host as long as the tap did before', async () => {
+  vi.useFakeTimers()
+  await load(inOwnScreen, 7)
+  await act(async () => {
+    vi.advanceTimersByTime(20_000)
+  })
+  expect(page.held).toBe(true)
+  await answer({ ok: true, result: { sessionId: 'new-home' } })
+  expect(handed().paneKey).toBe(chatPaneKey('new-home'))
 })

@@ -3,6 +3,7 @@ import {
   MOBILE_WEB_PAGE_VERSION_CLEARS_OPEN_INTENT,
   MOBILE_WEB_PAGE_VERSION_OPENS_TARGETS
 } from '../../transport/web-bundle/mobile-web-bundle-compat'
+import type { HostStatusReply } from '../../transport/hosts/host-status-reply-schema'
 import { acceptsWorkspacePeerHref } from '../bridge/page-lifecycle/workspace-peer-route-support'
 import { BRIDGE_MAX_ROUTE_PARAM_CHARS } from '../bridge/protocol/bridge-caps'
 import type { BridgeInitRoute } from '../bridge/protocol/bridge-init-route'
@@ -35,6 +36,7 @@ export function usePageOpenTarget(args: {
   hostId: string
   sessionId: string | null
   pageVersion: number | null
+  hostStatus: HostStatusReply | null
   isFocused: () => boolean
   openNatively: (href: string) => void
   onRouteParamClear?: (param: BridgeClearableRouteParam, value: string) => void
@@ -42,6 +44,7 @@ export function usePageOpenTarget(args: {
   pageRoute: BridgeInitRoute
   /** The shell is confirming the Home Chat for an older page: nobody may use the page until then. */
   held: boolean
+  hostStatus: HostStatusReply | null
   recordLocation: (href: string) => void
   onRouteParamClear: (param: BridgeClearableRouteParam, value: string) => void
 } {
@@ -113,6 +116,7 @@ export function usePageOpenTarget(args: {
     route: pageRoute,
     hostId: args.hostId,
     pageVersion,
+    hostStatus: args.hostStatus,
     onRouteParamClear: (param, value) => {
       // Any `open` the page took, restored or tapped since, is newer than the place to restore.
       if (param === BRIDGE_OPEN_ROUTE_PARAM) {
@@ -125,6 +129,7 @@ export function usePageOpenTarget(args: {
   return {
     pageRoute: homeChat.route,
     held: homeChat.held,
+    hostStatus: homeChat.hostStatus,
     recordLocation: (rawHref) => {
       const href = stripOpenIntentParam(rawHref)
       if (sessionId !== null) {

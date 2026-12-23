@@ -5,6 +5,7 @@ import {
   parseRoutableExecutionHostId
 } from '../../../../src/shared/execution-host/execution-host'
 import { ensureBotHomeChat } from '../../bots/host-bots-read'
+import type { HostStatusReply } from '../../transport/hosts/host-status-reply-schema'
 import { useHostClient } from '../../transport/connection/host-client-hooks'
 import { MOBILE_WEB_PAGE_VERSION_CONFIRMS_HOME_CHAT } from '../../transport/web-bundle/mobile-web-bundle-compat'
 import { scopeRpcClientToExecutionHost } from '../../worktree/execution-hosts/execution-host-scoped-rpc-client'
@@ -13,8 +14,6 @@ import {
   type BridgeClearableRouteParam
 } from '../bridge/page-lifecycle/bridge-route-update'
 import type { BridgeInitRoute } from '../bridge/protocol/bridge-init-route'
-
-const CONFIRM_TIMEOUT_MS = 15_000
 
 type Params = Readonly<Record<string, string>>
 
@@ -56,15 +55,18 @@ function withConfirmedChat(route: BridgeInitRoute, sessionId: string | null): Br
 
 /** A page older than Home Chat confirmation would send to the listed chat unchecked, and which page
  *  loads is known only here, not at the tap. So the shell asks the host itself and hands that page
- *  the answer; `held` until then, when nothing may reach the page. */
+ *  the answer. Until then it is `held`: nobody can touch it, and without a `hostStatus` the bridge
+ *  sends the host nothing from it. */
 export function useOlderPageHomeChat(args: {
   route: BridgeInitRoute
   hostId: string
   pageVersion: number | null
+  hostStatus: HostStatusReply | null
   onRouteParamClear: (param: BridgeClearableRouteParam, value: string) => void
 }): {
   route: BridgeInitRoute
   held: boolean
+  hostStatus: HostStatusReply | null
   onRouteParamClear: (param: BridgeClearableRouteParam, value: string) => void
 } {
   const { route, hostId, pageVersion } = args
@@ -89,7 +91,7 @@ export function useOlderPageHomeChat(args: {
       executionHost === LOCAL_EXECUTION_HOST_ID
         ? client
         : scopeRpcClientToExecutionHost(client, executionHost)
-    void ensureBotHomeChat(scoped, botId, { timeoutMs: CONFIRM_TIMEOUT_MS }).then(
+    void ensureBotHomeChat(scoped, botId).then(
       ({ sessionId }) => live && setAnswer({ request, sessionId })
     )
     return () => {
@@ -109,6 +111,7 @@ export function useOlderPageHomeChat(args: {
   return {
     route: pageRoute,
     held,
+    hostStatus: held ? null : args.hostStatus,
     onRouteParamClear: (param, value) => {
       const asked = route.params?.[param]
       if (!confirmed || !asked || value !== pageRoute.params?.[param]) {

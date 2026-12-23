@@ -16,6 +16,7 @@ import {
 } from './native-chat/composer/drafts/mobile-native-chat-draft-store'
 import { mobileNativeChatScopeKey } from './native-chat/conversation/mobile-native-chat-scope-key'
 import { useHomeChatCheck, type HomeChatCheck } from './native-chat/home-chat-confirmation-store'
+import type { PendingSessionSelection } from './tabs/pending-session-selection'
 import { useHomeChatConfirmation } from './use-home-chat-confirmation'
 
 const url = vi.hoisted((): { params: Record<string, string> } => ({ params: {} }))
@@ -52,7 +53,7 @@ const tab = (sessionId: string) => ({
   title: sessionId,
   isActive: false
 })
-const tabs = [tab('old-home'), tab('new-home'), tab('side')]
+const tabs = [tab('old-home'), tab('new-home'), tab('newer-home'), tab('side')]
 const draftOf = (sessionId: string) =>
   mobileNativeChatScopeKey('host-1', 'folder-1', `tab-${sessionId}`)!
 
@@ -79,6 +80,9 @@ let renderer: ReactTestRenderer | undefined
 let pane: { value: string } | null = null
 let check: HomeChatCheck | null = null
 
+// What the tab row records when the person picks a tab; a host snapshot records nothing.
+const picked: { current: PendingSessionSelection | null } = { current: null }
+
 function Screen(props: { active: string; connState: ConnectionState }): null {
   pane = useHomeChatConfirmation({
     client,
@@ -86,7 +90,8 @@ function Screen(props: { active: string; connState: ConnectionState }): null {
     hostId: 'host-1',
     worktreeId: 'folder-1',
     sessionTabs: tabs,
-    activeSessionTabId: `tab-${props.active}`
+    activeSessionTabId: `tab-${props.active}`,
+    pendingSelectionRef: picked
   })
   check = useHomeChatCheck('old-home')
   return null
@@ -127,6 +132,7 @@ const send = (sessionId: string) =>
 beforeEach(() => {
   opens = []
   delivered = []
+  picked.current = null
   for (const { sessionId } of tabs) {
     setMobileNativeChatDraftText(draftOf(sessionId), '')
     updateMobileNativeChatDraftInputs(draftOf(sessionId), () => ({
@@ -288,9 +294,47 @@ it('lets the person send in the old chat when they go back to it themselves', as
   await show('old-home')
   await answer('new-home')
   await show('new-home')
+  picked.current = { kind: 'tab', tabId: 'tab-old-home' }
   await show('old-home')
   await send('old-home')
   expect(delivered).toEqual(['agentSession.send old-home'])
+})
+
+it('holds the old chat, with a retry, when it comes back without anyone picking it', async () => {
+  await show('old-home')
+  await answer('new-home')
+  await show('new-home')
+  await show('old-home')
+  await send('old-home')
+  expect(delivered).toEqual([])
+  expect(check?.status).toBe('failed')
+
+  await retry()
+  await answer('new-home')
+  expect(pane?.value).toBe(chatPaneKey('new-home'))
+})
+
+it('asks again when the connection was already down as the new chat appeared', async () => {
+  await show('old-home')
+  await answer('new-home')
+  await show('new-home', 'reconnecting')
+  await show('old-home')
+  await send('old-home')
+  expect(delivered).toEqual([])
+  expect(opens).toHaveLength(2)
+})
+
+it('brings the draft along when the retry names yet another chat', async () => {
+  await show('old-home')
+  setMobileNativeChatDraftText(draftOf('old-home'), 'half a thought')
+  await answer('new-home')
+  await show('new-home')
+  await show('new-home', 'reconnecting')
+  await show('old-home')
+  await answer('newer-home')
+  await show('newer-home')
+  expect(readMobileNativeChatDraftText(draftOf('newer-home'))).toBe('half a thought')
+  expect(readMobileNativeChatDraftText(draftOf('new-home'))).toBe('')
 })
 
 it('still holds after its page reloads before the answer', async () => {
