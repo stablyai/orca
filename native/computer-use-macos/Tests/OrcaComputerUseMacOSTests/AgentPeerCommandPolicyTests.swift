@@ -1,8 +1,10 @@
 @testable import OrcaComputerUseMacOSCore
+import Security
 import XCTest
 
 final class AgentPeerCommandPolicyTests: XCTestCase {
-    private let runtime = "/Applications/Orca.app/Contents/Resources/runtime/bun-aot/orca-runtime"
+    private let runtime = "/Applications/Orca.app/Contents/Resources/runtime/bun-aot/Orca Agents.app"
+        + "/Contents/MacOS/Orca Agents"
 
     private func isBunSidecar(_ arguments: [String], executablePath: String? = nil) -> Bool {
         AgentPeerCommandPolicy.isBunSidecar(
@@ -30,8 +32,28 @@ final class AgentPeerCommandPolicyTests: XCTestCase {
     func testBunSidecarRequiresTheRuntimeExecutable() {
         let arguments = [runtime, "--orca-internal-child", "computer-sidecar"]
         XCTAssertFalse(isBunSidecar(arguments, executablePath: "/tmp/evil"))
-        XCTAssertFalse(isBunSidecar(arguments, executablePath: "/tmp/not-orca-runtime"))
-        XCTAssertFalse(isBunSidecar(arguments, executablePath: "/tmp/orca-runtime/evil"))
+        XCTAssertFalse(isBunSidecar(arguments, executablePath: "\(runtime)/evil"))
+        for other in [
+            "/Applications/Orca.app/Contents/MacOS/Orca",
+            "/Applications/Orca.app/Contents/Helpers/Orca Agents.app/Contents/MacOS/Orca Agents",
+            "/Applications/Orca.app/Contents/Resources/runtime/bun-aot/orca-runtime",
+            "/Users/a/orca/daemon-host/macos/terminal-host-0/app.noindex/Orca Agents.app/Contents/MacOS/Orca Agents",
+            "/tmp/bun-aot/Orca Agents.app/Contents/MacOS/Orca Agents"
+        ] {
+            XCTAssertFalse(isBunSidecar(arguments, executablePath: other), other)
+        }
+    }
+
+    // A malformed requirement would make the helper refuse every Bun sidecar.
+    func testBunRuntimeRequirementCompiles() {
+        var requirement: SecRequirement?
+        XCTAssertEqual(
+            SecRequirementCreateWithString(
+                AgentPeerCommandPolicy.bunRuntimeRequirement as CFString, [], &requirement
+            ),
+            errSecSuccess
+        )
+        XCTAssertNotNil(requirement)
     }
 
     func testElectronSidecarMatchesItsScript() {

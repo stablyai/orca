@@ -23,8 +23,11 @@ function resolvePackagedResourcesPackageJsonPath(): string | null {
   if (configuredResources && isAbsolute(configuredResources)) {
     return join(configuredResources, 'app.asar.unpacked', 'out', 'package.json')
   }
-  // Bundled AOT runtime lives at <resourcesDir>/runtime/bun-aot/orca-runtime[.exe].
-  const bunAotDir = dirname(process.execPath)
+  // Bundled AOT runtime lives at <resourcesDir>/runtime/bun-aot/orca-runtime[.exe], on macOS inside an app bundle there.
+  const executableDir = dirname(process.execPath)
+  const bunAotDir = executableDir.endsWith('/Orca Agents.app/Contents/MacOS')
+    ? dirname(dirname(dirname(executableDir)))
+    : executableDir
   const runtimeDir = dirname(bunAotDir)
   if (basename(bunAotDir) === 'bun-aot' && basename(runtimeDir) === 'runtime') {
     return join(dirname(runtimeDir), 'app.asar.unpacked', 'out', 'package.json')

@@ -65,12 +65,7 @@ export function rustPtyHostCandidates(
 
   const candidates = [
     ...(envBin && isAbsolute(envBin) ? [envBin] : []),
-    ...(layout.resourcesPath
-      ? [
-          join(layout.resourcesPath, 'daemon', 'bin', binName),
-          join(layout.resourcesPath, 'bin', binName)
-        ]
-      : []),
+    ...(layout.resourcesPath ? [join(layout.resourcesPath, 'bin', binName)] : []),
     ...macHelperBundleCandidates,
     ...appImageGenCandidates,
     ...moduleRelativeCandidates,

@@ -5588,7 +5588,6 @@ private func peerAuditToken(_ fd: Int32) -> audit_token_t? {
 }
 
 private struct CodeSigningIdentity {
-    let identifier: String?
     let teamIdentifier: String?
     let hardenedRuntime: Bool
 }
@@ -5613,7 +5612,6 @@ private func codeSigningIdentity(_ code: SecCode) -> CodeSigningIdentity? {
     let teamId = dict[kSecCodeInfoTeamIdentifier as String] as? String
     let flags = (dict[kSecCodeInfoFlags as String] as? NSNumber)?.uint32Value ?? 0
     return CodeSigningIdentity(
-        identifier: dict[kSecCodeInfoIdentifier as String] as? String,
         teamIdentifier: teamId?.isEmpty == false ? teamId : nil,
         hardenedRuntime: flags & SecCodeSignatureFlags.runtime.rawValue != 0
     )
@@ -5638,22 +5636,29 @@ private let requiredPeerTeamIdentifier: String? = {
 private func isSignedBySameTeam(
     auditToken: audit_token_t,
     expectedTeamId: String,
-    expectedIdentifier: String?
+    requirementText: String?
 ) -> Bool {
+    var requirement: SecRequirement?
+    if let requirementText {
+        guard SecRequirementCreateWithString(requirementText as CFString, [], &requirement) == errSecSuccess,
+              requirement != nil
+        else {
+            return false
+        }
+    }
     var token = auditToken
     let tokenData = Data(bytes: &token, count: MemoryLayout<audit_token_t>.size)
     let attributes = [kSecGuestAttributeAudit as String: tokenData] as CFDictionary
     var guestCode: SecCode?
     guard SecCodeCopyGuestWithAttributes(nil, attributes, [], &guestCode) == errSecSuccess,
           let guestCode,
-          SecCodeCheckValidity(guestCode, [], nil) == errSecSuccess,
+          SecCodeCheckValidity(guestCode, [], requirement) == errSecSuccess,
           let identity = codeSigningIdentity(guestCode),
           let peerTeamId = identity.teamIdentifier
     else {
         return false
     }
     return peerTeamId == expectedTeamId
-        && (expectedIdentifier == nil || identity.identifier == expectedIdentifier)
 }
 
 private func isAuthorizedAgentPeer(fd: Int32) -> Bool {
@@ -5672,7 +5677,7 @@ private func isAuthorizedAgentPeer(fd: Int32) -> Bool {
         return isSignedBySameTeam(
             auditToken: auditToken,
             expectedTeamId: expectedTeamId,
-            expectedIdentifier: isBunSidecar ? AgentPeerCommandPolicy.bunRuntimeSigningIdentifier : nil
+            requirementText: isBunSidecar ? AgentPeerCommandPolicy.bunRuntimeRequirement : nil
         )
     }
     // Dev helpers (ad-hoc or locally signed) are driven by an ad-hoc Electron, so they match bundle ids.
