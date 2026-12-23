@@ -41,6 +41,7 @@ function samePaneLaidFact(left: PaneLaidFact | null, right: PaneLaidFact | null)
   return (
     left.status === right.status &&
     left.reason === right.reason &&
+    left.exitCode === right.exitCode &&
     left.resumeOutcome === right.resumeOutcome &&
     sameLaunch
   )

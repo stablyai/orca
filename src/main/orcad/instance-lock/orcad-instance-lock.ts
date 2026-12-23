@@ -38,7 +38,7 @@ import {
 } from './orcad-lock-clone-machine'
 import {
   MAX_ORCAD_LOCK_BYTES,
-  readBoundedLockFile,
+  readLockEntry,
   reclaimAndPublish,
   unlinkQuietly,
   type OrcadLockRecoveryOwner
@@ -49,37 +49,43 @@ import {
   type OrcadLockRecord
 } from './orcad-instance-lock-record'
 import { holdOrcadInstanceLock, type OrcadInstanceLock } from './orcad-instance-lock-hold'
+import {
+  orcadLockHolderPidNamespaceEnded,
+  pathIsOnRootDevice,
+  type OrcadEndedPidNamespaceHooks
+} from './orcad-lock-ended-pid-namespace'
 
 export const ORCAD_LOCK_FILE_NAME = 'orcad.lock'
 // Allow old torn writes time to complete before treating garbled records as abandoned.
 const GARBLED_LOCK_GRACE_MS = 10_000
 
-export type OrcadInstanceLockHooks = OrcadDataRootPrivacyHooks & {
-  identity?: () => string
-  version?: () => string
-  now?: () => Date
-  /** EPERM still proves the process exists. */
-  processIsAlive?: (pid: number) => boolean
-  startedAtMs?: (pid: number) => number | null
-  incarnation?: (pid: number) => OrcadProcessIncarnation | null
-  ownerUid?: (pid: number) => number | null
-  processName?: (pid: number) => string | null
-  /** Only differs can reject a live PID’s identity. */
-  holderIdentity?: (record: OrcadLockRecord) => OrcadProcessIdentityVerdict
-  /** Desktop callers must first hold Electron’s single-instance lock to reclaim desktop records. */
-  role?: 'orcad' | 'desktop'
-  /** Tighten and verify data-root permissions; defaults to on for the orcad role only. */
-  enforcePrivateDataRoot?: boolean
-  machineIdentity?: () => string | null
-  /** Establishes locality for legacy machine-less records. */
-  dataRootIsOnLocalDisk?: (dataRoot: string) => boolean
-  /** Explicit stale-reclaim confirmation permits judging otherwise unverifiable PIDs locally. */
-  reclaimConfirmed?: (record: OrcadLockRecord, role: 'holder' | 'recovery-owner') => boolean
-  reclaimHintRuntime?: OrcadReclaimHintRuntime | null
-  bootStartedAtMs?: () => number | null
-  /** Another process now holds the lock, so this one no longer has the data root to itself. */
-  onExclusivityLost?: () => void
-}
+export type OrcadInstanceLockHooks = OrcadDataRootPrivacyHooks &
+  OrcadEndedPidNamespaceHooks & {
+    identity?: () => string
+    version?: () => string
+    now?: () => Date
+    /** EPERM still proves the process exists. */
+    processIsAlive?: (pid: number) => boolean
+    startedAtMs?: (pid: number) => number | null
+    incarnation?: (pid: number) => OrcadProcessIncarnation | null
+    ownerUid?: (pid: number) => number | null
+    processName?: (pid: number) => string | null
+    /** Only differs can reject a live PID’s identity. */
+    holderIdentity?: (record: OrcadLockRecord) => OrcadProcessIdentityVerdict
+    /** Desktop callers must first hold Electron’s single-instance lock to reclaim desktop records. */
+    role?: 'orcad' | 'desktop'
+    /** Tighten and verify data-root permissions; defaults to on for the orcad role only. */
+    enforcePrivateDataRoot?: boolean
+    machineIdentity?: () => string | null
+    /** Establishes locality for legacy machine-less records. */
+    dataRootIsOnLocalDisk?: (dataRoot: string) => boolean
+    /** Explicit stale-reclaim confirmation permits judging otherwise unverifiable PIDs locally. */
+    reclaimConfirmed?: (record: OrcadLockRecord, role: 'holder' | 'recovery-owner') => boolean
+    reclaimHintRuntime?: OrcadReclaimHintRuntime | null
+    bootStartedAtMs?: () => number | null
+    /** Another process now holds the lock, so this one no longer has the data root to itself. */
+    onExclusivityLost?: () => void
+  }
 
 function defaultIdentity(): string {
   // POSIX names can repeat across containers; filesystem permissions enforce numeric UIDs.
@@ -176,8 +182,28 @@ export function acquireOrcadInstanceLock(
         : undefined,
       onExclusivityLost: hooks.onExclusivityLost ?? (() => {})
     })
-  if (publish()) {
-    return lockFor()
+  let existingContents: string | null = null
+  for (let attempt = 0; attempt < 3; attempt++) {
+    if (publish()) {
+      return lockFor()
+    }
+    const entry = readLockEntry(lockPath)
+    if (entry.state === 'present') {
+      existingContents = entry.record
+      break
+    }
+    if (entry.state === 'unreadable') {
+      throw new OrcadInstanceLockError(
+        'orcad_instance_lock_unreadable',
+        `The orcad instance lock at ${lockPath} is unreadable or larger than ${MAX_ORCAD_LOCK_BYTES} bytes. Refusing to reclaim it without proof that its holder has exited. Stop orcad and remove the stale lock manually.`
+      )
+    }
+  }
+  if (existingContents === null) {
+    throw new OrcadInstanceLockError(
+      'orcad_instance_lock_held',
+      `The orcad instance lock at ${lockPath} changed hands during acquisition. Retry.`
+    )
   }
 
   const dataRootIsLocal = (): boolean =>
@@ -189,6 +215,15 @@ export function acquireOrcadInstanceLock(
       locality === 'local' || (locality === 'unknown' && !!hooks.reclaimConfirmed?.(holder, role))
     )
   }
+  // A WSL distro restarted on the same kernel leaves its old namespace's records behind.
+  const namespaceEnded = (holder: OrcadLockRecord, role: 'holder' | 'recovery-owner'): boolean =>
+    orcadLockHolderPidNamespaceEnded(
+      orcadLockPeer(holder, role === 'holder' ? lockPath : null),
+      self,
+      dataRootIsLocal,
+      platform,
+      { dataRootOnRootDevice: () => pathIsOnRootDevice(dataRoot), ...hooks }
+    )
   const recoveryOwner: OrcadLockRecoveryOwner = {
     record: serialized,
     exited: (ownerRecord) => {
@@ -196,21 +231,11 @@ export function acquireOrcadInstanceLock(
       return Boolean(
         owner &&
         owner.identity === identity &&
-        judgedHere(owner, 'recovery-owner') &&
-        (!isAlive(owner.pid) || holderIdentity(owner) === 'differs')
+        ((judgedHere(owner, 'recovery-owner') &&
+          (!isAlive(owner.pid) || holderIdentity(owner) === 'differs')) ||
+          namespaceEnded(owner, 'recovery-owner'))
       )
     }
-  }
-
-  const existingContents = readBoundedLockFile(lockPath)
-  if (existingContents === null) {
-    // Unreadable records cannot prove their holder exited.
-    throw new OrcadInstanceLockError(
-      'orcad_instance_lock_unreadable',
-      `The orcad instance lock at ${lockPath} is unreadable or larger than ` +
-        `${MAX_ORCAD_LOCK_BYTES} bytes. Refusing to reclaim it without proof that its holder ` +
-        'has exited. Stop orcad and remove the stale lock manually.'
-    )
   }
   const existing = parseOrcadInstanceLockRecord(existingContents)
   if (!existing) {
@@ -233,6 +258,13 @@ export function acquireOrcadInstanceLock(
     )
   }
   const holder = orcadLockPeer(existing, lockPath)
+  if (namespaceEnded(existing, 'holder')) {
+    reclaimAndPublish(lockPath, dataRoot, existingContents, publish, recoveryOwner)
+    return lockFor(
+      reclaimedUnexpectedExit(existing, record, self.bootStartedAtMs),
+      existingContents
+    )
+  }
   if (!judgedHere(existing, 'holder')) {
     // Foreign/unverifiable PIDs prove neither absence nor reuse here.
     throw orcadLockHolderUnverifiableError({

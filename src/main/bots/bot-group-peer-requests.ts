@@ -1,20 +1,23 @@
 import {
-  botGroupLatestOperation,
   botGroupOrcaContinue,
   botGroupSendOperation,
   isBotGroupMemberSession,
   type BotGroup,
   type BotGroupMember
 } from '../../shared/bots/bot-group'
+import { turnGroupOperation } from './bot-group-turn-operation'
+import { botGroupRoomTakesOver } from './bot-group-follow-up-delivery'
 import { startsBotGroupRequest, type BotGroupPeerScope } from '../../shared/bots/bot-group-schema'
 import type { MessageRow } from '../runtime/orchestration/db/orchestration-records'
 import type { StructuredMailboxPointerHost } from '../runtime/orchestration/mailbox/structured-pointer/structured-mailbox-pointer-host-contract'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
-import type { JournalSqlReads } from '../native-chat/agent-session-journal/journal-sql-reads'
 import { requireStructuredHost } from './bot-chat-session'
 import type { BotGroupRuntime } from './bot-group-runtime'
 import type { BotActingTurn } from './bot-request-asker'
 import { mailRoot, mailTurnRan, ownRequestMail, peerAskTurn, rootOf } from './bot-group-mail-root'
+
+export { recordGroupWorker } from './bot-group-worker-binding'
+export { wokenTurnOperation } from './bot-group-turn-operation'
 
 export type GroupPeerScope = NonNullable<Awaited<ReturnType<typeof groupPeerScope>>>
 
@@ -49,9 +52,13 @@ export async function groupPeerScope(
   const sent = sending.turnItemId
     ? await turnGroupOperation(groups, sessionId, reads, sending.turnItemId)
     : null
-  // A turn Orca's own continue opened serves the room request its sending turn continues.
+  const rootOperation = submission && botGroupSendOperation(submission)
+  const person = botGroupRoomTakesOver(groups, { groupId: group.id, threadId })
+  // Mail keeps its request root. A person steering another person post supplies the new instruction.
+  const joined =
+    rootOperation && sent && sent !== rootOperation && person(rootOperation) && person(sent)
   const operationId =
-    submission && (botGroupOrcaContinue(submission) ? sent : botGroupSendOperation(submission))
+    (submission && botGroupOrcaContinue(submission)) || joined ? sent : rootOperation
   const message = operationId ? groups.store.operationMessage(operationId) : null
   const turn = message?.turns.find(
     (turn) => turn.operationId === operationId && turn.sessionId === sessionId
@@ -111,7 +118,7 @@ export function narrowGroupMailBatch<
 >(groups: BotGroupRuntime, sessionId: string, messages: T[]): { messages: T[]; ended: string[] } {
   const found = groups.store.memberOf(sessionId)
   if (!found) {
-    return { messages, ended: [] }
+    return { messages: isBotGroupMemberSession(sessionId) ? [] : messages, ended: [] }
   }
   const live: { mail: T; root: BotGroupPeerScope }[] = []
   const ended: string[] = []
@@ -266,71 +273,4 @@ export async function liveGroupOperation(
     return null
   }
   return turnGroupOperation(groups, sessionId, await host.journalReads(sessionId), turnItemId)
-}
-
-/** The group operation one of a member's turns runs, owned by that member, or null. */
-async function turnGroupOperation(
-  groups: BotGroupRuntime,
-  sessionId: string,
-  reads: Pick<JournalSqlReads, 'operationWindow'>,
-  turnItemId: string
-): Promise<string | null> {
-  if (!groups.store.memberOf(sessionId)) {
-    return null
-  }
-  // Attribution walks back from the turn, so the window ends where the turn after it opens: its cost
-  // never grows with what the chat ran since. It holds the turn before, the room turn a wake follows.
-  const { snapshot } = await reads.operationWindow({
-    itemIds: [turnItemId],
-    throughAnchoredTurns: true,
-    withoutToolOutput: true
-  })
-  const operationId =
-    botGroupLatestOperation(snapshot, turnItemId) ?? (await wokenTurnOperation(reads, turnItemId))
-  const owned = operationId
-    ? groups.store
-        .operationMessage(operationId)
-        ?.turns.some((turn) => turn.operationId === operationId && turn.sessionId === sessionId)
-    : false
-  return owned ? operationId : null
-}
-
-/** For a turn no send opened (a background task's end woke the member), the operation of the
- *  newest earlier turn any send opened, room or not (the caller's ownership check rejects the
- *  rest), widening the read over the newest turns until one did. */
-export async function wokenTurnOperation(
-  reads: Pick<JournalSqlReads, 'operationWindow'>,
-  turnItemId: string
-): Promise<string | null> {
-  for (let newestTurns = 8; ; newestTurns *= 4) {
-    const { snapshot, complete } = await reads.operationWindow({
-      latestTurns: newestTurns,
-      turnShape: true
-    })
-    const operationId = botGroupLatestOperation(snapshot, turnItemId)
-    // A window of the newest turns that lacks the turn never proves it: the live turn is always in
-    // it, and a sending turn a later one followed goes unproven rather than read from the whole chat.
-    if (operationId || complete || !snapshot.items.some((item) => item.itemId === turnItemId)) {
-      return operationId
-    }
-  }
-}
-
-export async function recordGroupWorker(
-  groups: BotGroupRuntime,
-  operation: Promise<string | null>,
-  dispatchId: string
-): Promise<void> {
-  const operationId = await operation
-  if (operationId) {
-    groups.store.bindWorker(dispatchId, operationId)
-    groups.changed()
-    // A report the worker sent before this record existed was held back; offer it again.
-    const sessionId = groups.store
-      .operationMessage(operationId)
-      ?.turns.find((turn) => turn.operationId === operationId)?.sessionId
-    if (sessionId) {
-      groups.runtime.notifyMessageArrived(`orca_session_id:${sessionId}`, 'message')
-    }
-  }
 }

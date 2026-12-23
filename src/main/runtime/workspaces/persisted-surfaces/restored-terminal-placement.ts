@@ -6,6 +6,12 @@ import { worktreeIdentityKey, worktreeIdsEqual } from '../../../../shared/worktr
 import type { LayoutApplyReply } from '../../../../shared/workspace-layout/workspace-layout-command-types'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import { getSshConnectionManager } from '../../../ssh/targets/ssh-target-registry'
+import { getSshHostServerStatus } from '../../../ssh/host-server/ssh-host-server-status'
+import { allowsDirectSshRelay } from '../../../../shared/remote-runtime/ssh/managed-orcad-ssh-owner'
+import type { SshConnectionStatus } from '../../../../shared/remote-runtime/ssh/ssh-types'
+import { visibleSessionHostIds } from '../../../persistence/migrating-orcad-catalog/retained-source/orcad-retained-source-session'
+import { hasPendingInitialOrcadMigrationForTarget } from '../../../persistence/migrating-orcad-catalog/cutover-journals/orcad-migration-cutover-journal'
+import { appUserDataPath } from '../../../persistence/migrating-orcad-catalog/source/catalog/orcad-source-visibility'
 import { recordPtySurface } from '../../terminal/surface/pty-recorded-surface-topology'
 import type { WindowLayoutCommand } from '../../terminal/layout/runtime-layout-apply'
 import {
@@ -21,7 +27,8 @@ import {
 import { LegacyWorkerRuntimeRecovery } from '../../orchestration/terminal-authority/legacy-worker-runtime-recovery'
 import {
   panesBoundToAnotherWorkspace,
-  panesBoundToGoneLocalTerminals
+  panesBoundToGoneLocalTerminals,
+  panesBoundToLiveLocalTerminals
 } from '../../terminal/recovery/foreign-pane-bindings'
 import {
   type ExecutionHostId,
@@ -35,6 +42,7 @@ export const FIRST_SURFACE_PLACEMENT_WAIT_MS = 500
 export abstract class OrcaRuntimeWithRestoredTerminalPlacement extends LegacyWorkerRuntimeRecovery {
   abstract applyLayoutCommand(command: WindowLayoutCommand): Promise<LayoutApplyReply>
   protected abstract notePaneSleeping(paneKey: string): void
+  protected abstract clearPaneSleepingStatus(paneKey: string): void
 
   private placementRun: Promise<LiveTerminalPlacement> | null = null
   private placementQueued: 'all' | Set<string> | null = null
@@ -43,6 +51,11 @@ export abstract class OrcaRuntimeWithRestoredTerminalPlacement extends LegacyWor
     scope: 'all' | ReadonlySet<string>
   } | null = null
   private stopFollowingProviderRebinds: (() => void) | null = null
+  private localPtyProviderStartupAwaiter: (() => Promise<void>) | null = null
+
+  setLocalPtyProviderStartupAwaiter(awaiter: (() => Promise<void>) | null): void {
+    this.localPtyProviderStartupAwaiter = awaiter
+  }
 
   /** Serialize startup, window, attach and provider-rebind placement; a call during a pass queues another so late terminals are included. Optional workspace scope supports sweeps. */
   placeUnshownLiveTerminals(worktreeId?: string): Promise<LiveTerminalPlacement> {
@@ -115,6 +128,13 @@ export abstract class OrcaRuntimeWithRestoredTerminalPlacement extends LegacyWor
     if (scope === 'all') {
       await this.unbindPanesFromOtherWorkspacesTerminals()
     }
+    // Wait for local provider startup before concluding this host lacks persistent local PTYs.
+    if (!this.canRecoverPersistentLocalPtysFn()) {
+      const startup =
+        this.localPtyProviderStartupAwaiter?.() ??
+        this.ptyController?.awaitLocalPtyProviderStartup?.()
+      await startup?.catch(() => {})
+    }
     // A host that keeps no local terminals across restarts has none to find.
     if (!this.canRecoverPersistentLocalPtysFn()) {
       if (scope === 'all') {
@@ -169,7 +189,7 @@ export abstract class OrcaRuntimeWithRestoredTerminalPlacement extends LegacyWor
     })
     // Only a census that answered proves a terminal gone; an unread one leaves panes as they are.
     if (censusRead && scope === 'all') {
-      this.markDeadBoundPanesSleeping()
+      this.reconcileLocalBoundPaneSleepStatuses()
     }
     return placement
   }
@@ -182,6 +202,20 @@ export abstract class OrcaRuntimeWithRestoredTerminalPlacement extends LegacyWor
           (ptyId) => this.ptysById.get(ptyId)?.connected === true
         )
       : []) {
+      this.notePaneSleeping(paneKey)
+    }
+  }
+
+  private reconcileLocalBoundPaneSleepStatuses(): void {
+    const session = this.store?.getWorkspaceSession?.(LOCAL_EXECUTION_HOST_ID)
+    if (!session) {
+      return
+    }
+    const isLive = (ptyId: string): boolean => this.ptysById.get(ptyId)?.connected === true
+    for (const paneKey of panesBoundToLiveLocalTerminals(session, isLive)) {
+      this.clearPaneSleepingStatus(paneKey)
+    }
+    for (const paneKey of panesBoundToGoneLocalTerminals(session, isLive)) {
       this.notePaneSleeping(paneKey)
     }
   }
@@ -215,24 +249,42 @@ export abstract class OrcaRuntimeWithRestoredTerminalPlacement extends LegacyWor
     partition: ExecutionHostId
   ): ShutdownReconnectFacts {
     const store = this.store
+    const sshTargets = store?.getSshTargets?.() ?? []
+    const sshTargetsById = new Map(sshTargets.map((target) => [target.id, target]))
+    const sshStatusByTargetId = new Map<string, SshConnectionStatus>()
+    for (const [id, state] of getSshConnectionManager()?.getAllStates() ?? []) {
+      const target = sshTargetsById.get(id)
+      const managedStatus = getSshHostServerStatus(id)
+      // Managed-orcad and fenced targets own connectivity through their runtime tunnel unless an interrupted migration still needs recovery (#71865).
+      if (
+        ((target && !allowsDirectSshRelay(target)) ||
+          managedStatus?.kind === 'managed' ||
+          managedStatus?.kind === 'setting-up') &&
+        !hasPendingInitialOrcadMigrationForTarget(appUserDataPath(), id)
+      ) {
+        continue
+      }
+      sshStatusByTargetId.set(id, state.status)
+    }
     return deriveShutdownReconnectFacts(session, {
       isLiveLocalPty: (ptyId) => {
         const pty = this.ptysById.get(ptyId)
         return pty?.connected === true && pty.connectionId === null
       },
       isKnownExited: (ptyId) => this.isPtyKnownExited(ptyId),
-      sshStatusByTargetId: new Map(
-        [...(getSshConnectionManager()?.getAllStates() ?? [])].map(([id, state]) => [
-          id,
-          state.status
-        ])
-      ),
-      // The connection list is global: relay sessions in every partition name its targets.
-      otherPartitions: () =>
-        (store?.getWorkspaceSessionHostIds?.() ?? []).flatMap((hostId) => {
+      sshStatusByTargetId,
+      // The connection list is global: relay sessions in every visible partition name its targets.
+      otherPartitions: () => {
+        const hostIds = store?.getWorkspaceSessionHostIds?.() ?? []
+        const visibleHostIds =
+          sshTargets.length > 0
+            ? visibleSessionHostIds({ getSshTargets: () => sshTargets }, hostIds)
+            : hostIds
+        return visibleHostIds.flatMap((hostId) => {
           const other = hostId === partition ? null : store?.getWorkspaceSession?.(hostId)
           return other ? [other] : []
         })
+      }
     })
   }
 }

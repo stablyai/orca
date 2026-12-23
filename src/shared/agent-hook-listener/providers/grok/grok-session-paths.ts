@@ -5,6 +5,7 @@ import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'nod
 import { blake3 } from '@noble/hashes/blake3'
 import { bytesToHex } from '@noble/hashes/utils'
 import { resolveAbsoluteDirOverride } from '../../../file-access/absolute-dir-override'
+import { readEnvironmentVariable } from '../../../shell/launch/environment-overlay'
 import { GrokSessionPathLookupQueue } from './grok-session-path-lookup-queue'
 import { openDirectory } from '../../../open-directory'
 
@@ -33,7 +34,10 @@ export function resolveGrokHomeDir(
   env: GrokSessionPathEnv = process.env,
   homeDir: string = homedir()
 ): string {
-  return resolveAbsoluteDirOverride(env.GROK_HOME, join(homeDir, '.grok'))
+  return resolveAbsoluteDirOverride(
+    readEnvironmentVariable(env, 'GROK_HOME'),
+    join(homeDir, '.grok')
+  )
 }
 
 export function resolveGrokSessionsDir(

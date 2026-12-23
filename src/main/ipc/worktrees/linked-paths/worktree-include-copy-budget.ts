@@ -1,3 +1,4 @@
+import type { Dirent } from 'node:fs'
 import { lstat, readdir } from 'node:fs/promises'
 import { join } from 'node:path'
 
@@ -51,48 +52,96 @@ type MeasuredCopySize = {
   walked: number
 }
 
+// Bound concurrent lstat calls during sizing so large trees finish fast without flooding libuv.
+const COPY_SIZE_STAT_BATCH = 32
+
 async function measureCopySize(
   source: string,
   remainingBytes: number,
   remainingEntries: number,
   remainingWalk: number
 ): Promise<MeasuredCopySize> {
+  const maxAllowed = Math.min(remainingEntries, remainingWalk)
+  const exceededReason = (): WorktreeCopyBudgetExceededReason =>
+    remainingWalk < remainingEntries ? 'sizing' : 'entries'
+
+  let rootStats: Awaited<ReturnType<typeof lstat>>
+  try {
+    rootStats = await lstat(source)
+  } catch {
+    return { verdict: { withinBudget: true, bytes: 0, entries: 0 }, walked: 0 }
+  }
+  let entries = 1
+  if (entries > maxAllowed) {
+    return { verdict: { withinBudget: false, reason: exceededReason() }, walked: entries }
+  }
+  if (rootStats.isSymbolicLink()) {
+    return { verdict: { withinBudget: true, bytes: 0, entries: 1 }, walked: 1 }
+  }
+  if (!rootStats.isDirectory()) {
+    if (rootStats.size > remainingBytes) {
+      return { verdict: { withinBudget: false, reason: 'bytes' }, walked: 1 }
+    }
+    return { verdict: { withinBudget: true, bytes: rootStats.size, entries: 1 }, walked: 1 }
+  }
+
   let bytes = 0
-  let entries = 0
-  const pending: string[] = [source]
-  while (pending.length > 0) {
-    const current = pending.pop() as string
-    let stats: Awaited<ReturnType<typeof lstat>>
-    try {
-      stats = await lstat(current)
-    } catch {
-      // Raced away between the walk and now — the copy will skip it too.
-      continue
-    }
-    entries += 1
-    if (entries > Math.min(remainingEntries, remainingWalk)) {
-      // Report sizing exhaustion separately from a copy limit this entry never approached.
-      const reason = remainingWalk < remainingEntries ? 'sizing' : 'entries'
-      return { verdict: { withinBudget: false, reason }, walked: entries }
-    }
-    // Backends copy nested symlinks themselves; following targets would double-count or loop.
-    if (stats.isSymbolicLink()) {
-      continue
-    }
-    if (stats.isDirectory()) {
-      try {
-        for (const name of await readdir(current)) {
-          pending.push(join(current, name))
+  const pendingDirs: string[] = [source]
+  const pendingFiles: string[] = []
+  const flushFiles = async (): Promise<MeasuredCopySize | null> => {
+    while (pendingFiles.length > 0) {
+      const batch = pendingFiles.splice(0, COPY_SIZE_STAT_BATCH)
+      const results = await Promise.all(batch.map((filePath) => lstat(filePath).catch(() => null)))
+      for (const fileStats of results) {
+        if (!fileStats || fileStats.isSymbolicLink() || fileStats.isDirectory()) {
+          continue
         }
-      } catch {
-        // Unreadable directory — nothing measurable, and the copy will report it.
+        bytes += fileStats.size
+        if (bytes > remainingBytes) {
+          return { verdict: { withinBudget: false, reason: 'bytes' }, walked: entries }
+        }
       }
+    }
+    return null
+  }
+
+  while (pendingDirs.length > 0) {
+    const currentDir = pendingDirs.pop()
+    if (!currentDir) {
       continue
     }
-    bytes += stats.size
-    if (bytes > remainingBytes) {
-      return { verdict: { withinBudget: false, reason: 'bytes' }, walked: entries }
+    let dirents: Dirent[]
+    try {
+      dirents = await readdir(currentDir, { withFileTypes: true })
+    } catch {
+      continue
     }
+    for (const dirent of dirents) {
+      entries += 1
+      if (entries > maxAllowed) {
+        return { verdict: { withinBudget: false, reason: exceededReason() }, walked: entries }
+      }
+      if (dirent.isSymbolicLink()) {
+        continue
+      }
+      const childPath = join(currentDir, dirent.name)
+      if (dirent.isDirectory()) {
+        pendingDirs.push(childPath)
+      } else {
+        pendingFiles.push(childPath)
+        if (pendingFiles.length >= COPY_SIZE_STAT_BATCH) {
+          const exceeded = await flushFiles()
+          if (exceeded) {
+            return exceeded
+          }
+        }
+      }
+    }
+  }
+
+  const exceeded = await flushFiles()
+  if (exceeded) {
+    return exceeded
   }
   return { verdict: { withinBudget: true, bytes, entries }, walked: entries }
 }

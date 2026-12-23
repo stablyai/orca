@@ -50,7 +50,7 @@ export function RepositorySourceControlAiEnablement({
         <p className="text-[11px] text-muted-foreground">
           {t(
             'auto.components.settings.RepositorySourceControlAiEnablement.visibilityHelper',
-            "Controls whether Source Control AI buttons are shown for this repository. Generation used by separate features follows those features' settings. Global default is {{value0}}.",
+            'Show AI buttons for this repository. Other features use their own settings. Global default is {{value0}}.',
             { value0: visibilityLabel(source.enabled, t) }
           )}
         </p>

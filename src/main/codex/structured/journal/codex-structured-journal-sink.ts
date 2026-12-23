@@ -124,6 +124,17 @@ export function appendCodexLifecycleItem(
   return CODEX_JOURNAL_ADMITTED
 }
 
+export function appendCodexLifecycleTombstone(
+  sink: StructuredAgentSessionEventSink,
+  identity: AgentJournalItemIdentity
+): CodexJournalTranslationAdmission {
+  if (sink.tryAppendTombstone) {
+    return criticalAdmission(sink.tryAppendTombstone(identity, { lifecycle: true }))
+  }
+  sink.appendTombstone(identity, { lifecycle: true })
+  return CODEX_JOURNAL_ADMITTED
+}
+
 export function appendCodexLifecycleTransition(
   sink: StructuredAgentSessionEventSink,
   identitySizeBound: AgentJournalItemIdentity,
