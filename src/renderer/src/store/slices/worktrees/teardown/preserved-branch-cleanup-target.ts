@@ -62,17 +62,17 @@ export const preservedBranchRuntimeTargetByScope = new Map<
     cleanup: PreservedBranchCleanup
     target: PreservedBranchTarget
     cleanupId?: string
-    replacing?: () => boolean
   }
 >()
 
-export function suspendPreservedBranchCleanup(scope: string, replacing: () => boolean): void {
+export function suspendPreservedBranchCleanup(scope: string, owns: () => boolean): () => void {
   const previous = preservedBranchRuntimeTargetByScope.get(scope)
-  // Current hosts can still validate the original removal ID after a refused request.
-  if (previous?.cleanupId) {
-    previous.replacing = replacing
-  } else {
-    preservedBranchRuntimeTargetByScope.delete(scope)
+  preservedBranchRuntimeTargetByScope.delete(scope)
+  // Only a definite refusal can restore the earlier confirmation.
+  return () => {
+    if (previous && owns() && !preservedBranchRuntimeTargetByScope.has(scope)) {
+      preservedBranchRuntimeTargetByScope.set(scope, previous)
+    }
   }
 }
 

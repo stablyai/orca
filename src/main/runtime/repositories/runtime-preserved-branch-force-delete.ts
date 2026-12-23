@@ -113,7 +113,19 @@ export async function forceDeletePreservedBranch(
         ...(argv[0] === 'update-ref' && argv.includes('-d') ? { canStart: isPending } : {})
       }),
     options
-  )
+  ).then(async () => {
+    await cleanupUnusedWorktreePushTargetRemote(
+      repo.path,
+      removalTarget.id,
+      target,
+      store,
+      options,
+      getRepoExecutionHostId(repo)
+    )
+    if (targets.get(preservedBranchCleanupScopeKey(target)) === target) {
+      deleteTarget(removalTarget.id, target.hostId)
+    }
+  })
   try {
     await target.deleting
   } catch (error) {
@@ -123,17 +135,6 @@ export async function forceDeletePreservedBranch(
     throw error
   } finally {
     delete target.deleting
-  }
-  await cleanupUnusedWorktreePushTargetRemote(
-    repo.path,
-    removalTarget.id,
-    target,
-    store,
-    options,
-    getRepoExecutionHostId(repo)
-  )
-  if (isPending()) {
-    deleteTarget(removalTarget.id, target.hostId)
   }
   return { deleted: true }
 }

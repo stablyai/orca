@@ -95,7 +95,7 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
   stopPtys: (accepted?: CallerStopAcceptedFields) => Promise<void>
   /** Runs after every refusal and the teardown, before any checkout file is deleted. */
   beforeCheckoutDelete?: (worktree: GitWorktreeInfo) => Promise<void>
-  retirePreservedBranch?: () => Promise<void>
+  retirePreservedBranch?: () => void
   closeWatchers: (path: string) => Promise<void>
   preserveBranchHead: RuntimePreservedBranchCleanup['preserveHead']
   finishRemoval: (
@@ -199,7 +199,7 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
       teardown: async () => {
         await args.stopPtys(acceptedFields)
         await args.beforeCheckoutDelete?.(registeredWorktree)
-        await args.retirePreservedBranch?.()
+        args.retirePreservedBranch?.()
       }
     })
     try {
@@ -227,7 +227,7 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
         await guard.verify()
       }
       await args.beforeCheckoutDelete?.(refreshed)
-      await args.retirePreservedBranch?.()
+      args.retirePreservedBranch?.()
       await removeLinkedPaths()
       accepted = true
     } finally {

@@ -69,7 +69,6 @@ export function createForceDeletePreservedBranch(
         const current = preservedBranchRuntimeTargetByScope.get(retainedKey)
         if (
           current !== retainedTarget ||
-          current?.replacing?.() ||
           (current &&
             (current.cleanup.branchName !== branchName ||
               current.cleanup.expectedHead !== expectedHead)) ||

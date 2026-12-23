@@ -38,6 +38,7 @@ export async function dispatchWorktreeRemoval(args: {
   options: RemoveWorktreeOptions | undefined
   recordRuntime?: (runtimeId: string | undefined) => void
   proof?: { runtimeId: string; revision: () => number; samePairing: () => boolean }
+  onRefused?: () => void
   /** Re-checks mid-flight ownership immediately before the destructive call. */
   assertCurrent: () => void
 }): Promise<RemoveWorktreeResult> {
@@ -46,7 +47,10 @@ export async function dispatchWorktreeRemoval(args: {
   try {
     reply = await requestWorktreeRemoval(args, receiptId)
   } catch (error) {
-    // An RPC failure that carries proof is the host's answer, not a lost reply.
+    const lost = isWorktreeRemovalReplyLost(error)
+    if (!lost && (args.target.kind === 'local' || error instanceof RuntimeRpcCallError)) {
+      args.onRefused?.()
+    }
     if (error instanceof RuntimeRpcCallError) {
       const refusal = readStructuredSessionTeardownRefusal(error.response.error.data)
       if (refusal) {
@@ -55,7 +59,7 @@ export async function dispatchWorktreeRemoval(args: {
         })
       }
     }
-    if (args.options?.mode === 'forget-local' || !isWorktreeRemovalReplyLost(error)) {
+    if (args.options?.mode === 'forget-local' || !lost) {
       throw error
     }
     const settle = () =>
@@ -84,6 +88,9 @@ export async function dispatchWorktreeRemoval(args: {
     reply = receipt.result
   }
   // The host answered: decode outside recovery, so no reply text can start it.
+  if (reply && ('refused' in reply || reply.replacementCheckoutAtPath)) {
+    args.onRefused?.()
+  }
   const result = readWorktreeRemovalReply(reply)
   showNestedWorktreePreservedBranchesToast(result?.nestedPreservedBranches)
   warnIfDetachedCommitsNotSaved(result)

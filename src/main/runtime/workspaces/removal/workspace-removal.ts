@@ -95,21 +95,16 @@ export abstract class OrcaRuntimeWithRemoveManagedWorktree extends RuntimeWorksp
       ...worktreeHostIdentity(store, removalTarget.id, fenceHostId)
     }
     const emitRemoved = (): void => this.emitWorktreeLifecycle(removed)
-    const cleanupScopeKey = preservedBranchCleanupScopeKey({
-      worktreeId: removalTarget.id,
-      hostId: cleanupHostId
-    })
+    const scope = { worktreeId: removalTarget.id, hostId: cleanupHostId }
+    const scopeKey = preservedBranchCleanupScopeKey(scope)
     const key = options.beforeCallerStop ? null : getRuntimeWorktreeRemovalOptionsKey(options)
-    const inFlightRemoval = this.removeManagedWorktreeInFlight.get(
-      cleanupScopeKey,
-      removalTarget.id,
-      key
-    )
+    const inFlightRemoval = this.removeManagedWorktreeInFlight.get(scopeKey, removalTarget.id, key)
     if (inFlightRemoval) {
       return options.waitForBackgroundRemoval
         ? mods.finishAcceptedWorktreeRemoval(await inFlightRemoval, removalTarget.id, cleanupHostId)
         : inFlightRemoval
     }
+    const cleanup = this.preservedBranchCleanup.suspend(removalTarget.id, cleanupHostId)
     const removal = (async (): Promise<RemoveWorktreeResult & { warning?: string }> =>
       withWorktreeSpan({ stage: 'remove', path: removalTarget.path }, async () => {
         if (repoOwner.kind === 'ambiguous') {
@@ -117,6 +112,7 @@ export abstract class OrcaRuntimeWithRemoveManagedWorktree extends RuntimeWorksp
             `Workspace identity is ambiguous across hosts: ${removalTarget.id}. Retry with an explicit host.`
           )
         }
+        await cleanup?.drained
         mods.assertRuntimeWorktreeRemovalRepoUnchanged(store, removalTarget)
         const repo = repoOwner.kind === 'resolved' ? repoOwner.repo : undefined
         const removalHostId = repo ? (cleanupHostId ?? getRepoExecutionHostId(repo)) : cleanupHostId
@@ -207,10 +203,6 @@ export abstract class OrcaRuntimeWithRemoveManagedWorktree extends RuntimeWorksp
             }
           })
         }
-        const retirePreservedBranch = this.preservedBranchCleanup.retirement(
-          removalTarget.id,
-          cleanupHostId
-        )
         const remember = (result: RemoveWorktreeResult | undefined, head?: string) =>
           this.preservedBranchCleanup.remember(
             removalTarget.id,
@@ -238,7 +230,7 @@ export abstract class OrcaRuntimeWithRemoveManagedWorktree extends RuntimeWorksp
           stopPtys: options.requireMissingCheckout
             ? this.removalPtyStop(removalTarget.id, { ...options, beforePtyStop: undefined })
             : stopPtys,
-          retirePreservedBranch,
+          retirePreservedBranch: cleanup?.retire,
           rememberPreservedBranch: (result) => remember(result, registeredWorktree.head),
           purgeRemovedWorktree,
           notifyWorktreesChanged: () => this.notifyWorktreesChanged(repo!.id)
@@ -275,7 +267,7 @@ export abstract class OrcaRuntimeWithRemoveManagedWorktree extends RuntimeWorksp
             removalTarget.id,
             removalHostId!
           ),
-          retirePreservedBranch,
+          retirePreservedBranch: cleanup?.retire,
           closeWatchers: (path) => this.closeFileWatchersForRemoval(path),
           preserveBranchHead: (result, fallbackHead) =>
             this.preservedBranchCleanup.preserveHead(result, fallbackHead),
@@ -289,9 +281,16 @@ export abstract class OrcaRuntimeWithRemoveManagedWorktree extends RuntimeWorksp
           },
           onRemoved: emitRemoved,
           publish: () => this.publishWorktreeRemovalChange(repo!.id)
+        }).catch(async (error: unknown) => {
+          if (cleanup) {
+            await cleanup.verifyAfterRefusal(registeredWorktree, () =>
+              mods.listWorktreesOnRemovalRoute(route, repo!, store)
+            )
+          }
+          throw error
         })
       }))()
-    this.removeManagedWorktreeInFlight.track(cleanupScopeKey, key, removal)
+    this.removeManagedWorktreeInFlight.track(scopeKey, key, removal)
     try {
       const accepted = await removal
       // A background removal emits this when Git finishes instead.
@@ -304,7 +303,8 @@ export abstract class OrcaRuntimeWithRemoveManagedWorktree extends RuntimeWorksp
       // oxlint-disable-next-line typescript/return-await -- the in-flight entry covers acceptance only, not the background wait
       return mods.finishAcceptedWorktreeRemoval(accepted, removalTarget.id, cleanupHostId)
     } finally {
-      this.removeManagedWorktreeInFlight.release(cleanupScopeKey, removal)
+      cleanup?.release()
+      this.removeManagedWorktreeInFlight.release(scopeKey, removal)
     }
   }
 }

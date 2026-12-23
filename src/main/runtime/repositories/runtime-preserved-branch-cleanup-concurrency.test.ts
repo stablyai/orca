@@ -46,7 +46,7 @@ it('keeps the replacement ref when an earlier confirmation is queued for update-
     let retirement: Promise<void> | undefined
     const pending = vi.spyOn(git, 'gitExecFileAsync').mockImplementation((args, options) => {
       if (args[0] === 'update-ref' && args.includes('-d')) {
-        retirement = cleanup.retirement(worktreeId)?.()
+        retirement = cleanup.suspend(worktreeId)?.drained
       }
       return execute(args, options)
     })

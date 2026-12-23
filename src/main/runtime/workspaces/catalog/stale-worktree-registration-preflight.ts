@@ -45,7 +45,7 @@ export async function tryRemoveRuntimeStaleWorktreeRegistration(args: {
   acquireWatcherRemoval: (path: string) => Promise<{ finish: (removed: boolean) => Promise<void> }>
   /** `accepted` is what an early reply to a caller inside the target reports (replyBeforeCallerStop). */
   stopPtys: (worktreeId?: string, allow?: boolean, accepted?: CallerStopAccepted) => Promise<void>
-  retirePreservedBranch?: () => Promise<void>
+  retirePreservedBranch?: () => void
   rememberPreservedBranch: (result: RemoveWorktreeResult) => void
   purgeRemovedWorktree: () => Promise<void>
   notifyWorktreesChanged: () => void
@@ -99,7 +99,6 @@ export async function tryRemoveRuntimeStaleWorktreeRegistration(args: {
       await args.stopPtys(undefined, undefined, archiveSkipped)
     }
     await assertRuntimeWorktreeRemovalTargetUnchanged(args.store, args.removalTarget)
-    await args.retirePreservedBranch?.()
     removalResult = await removeStaleLocalWorktreeRegistration({
       canonicalWorktreePath: args.registeredWorktree.path,
       repoPath: args.repo.path,
@@ -113,6 +112,7 @@ export async function tryRemoveRuntimeStaleWorktreeRegistration(args: {
     if (removalResult.replacementCheckoutAtPath) {
       return removalResult
     }
+    args.retirePreservedBranch?.()
     removalCompleted = true
   } finally {
     await gate.finish(removalCompleted)

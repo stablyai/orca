@@ -3,7 +3,7 @@ import type {
   ForceDeleteWorktreeBranchResult,
   RemoveWorktreeResult
 } from '../../../shared/worktree/create-types'
-import type { GitPushTarget } from '../../../shared/worktree/types'
+import type { GitPushTarget, GitWorktreeInfo } from '../../../shared/worktree/types'
 import { preservedBranchCleanupScopeKey } from '../../../shared/git/branches/preserved-branch-cleanup'
 import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
 import type { RuntimeStore } from '../construction/runtime-store-contract'
@@ -48,18 +48,44 @@ export class RuntimePreservedBranchCleanup {
     this.targets.delete(preservedBranchCleanupScopeKey({ worktreeId, hostId }))
   }
 
-  retirement(worktreeId: string, hostId?: ExecutionHostId) {
+  suspend(worktreeId: string, hostId?: ExecutionHostId) {
     const key = preservedBranchCleanupScopeKey({ worktreeId, hostId })
     const target = this.targets.get(key)
     if (!target) {
       return undefined
     }
-    return async () => {
-      // Keep the replacement checkout registered until any admitted ref write and rollback settle.
-      target.retiring = true
-      await target.deleting?.catch(() => {})
-      if (this.targets.get(key) === target) {
-        this.targets.delete(key)
+    // An archive hook can unlist the replacement before Git removal is accepted.
+    target.retiring = true
+    let retireOnRelease = false
+    return {
+      drained: target.deleting?.catch(() => {}),
+      retire: () => {
+        retireOnRelease = true
+      },
+      verifyAfterRefusal: async (
+        checkout: GitWorktreeInfo,
+        read: () => Promise<{ registeredWorktrees: GitWorktreeInfo[] }>
+      ) => {
+        if (this.targets.get(key) !== target) {
+          return
+        }
+        // A failed hook can still have removed the checkout.
+        const rows = await read().then(
+          (result) => result.registeredWorktrees,
+          () => []
+        )
+        retireOnRelease = !rows.some(
+          (row) =>
+            row.path === checkout.path &&
+            row.branch === checkout.branch &&
+            row.head === checkout.head
+        )
+      },
+      release: () => {
+        if (retireOnRelease && this.targets.get(key) === target) {
+          this.targets.delete(key)
+        }
+        delete target.retiring
       }
     }
   }
