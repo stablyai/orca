@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { elapsedBucketMs, formatElapsed, withElapsed } from './live-alert-elapsed'
+import { formatElapsed, withElapsed } from './live-alert-elapsed'
 
 describe('formatElapsed', () => {
   it('shows nothing for the first minute', () => {
@@ -15,10 +15,8 @@ describe('formatElapsed', () => {
   })
 
   it('never changes within a minute, so a tick does not repost the card', () => {
-    const a = formatElapsed(3 * 60_000 + 1_000)
-    const b = formatElapsed(3 * 60_000 + 59_000)
-    expect(a).toBe(b)
-    expect(elapsedBucketMs(3 * 60_000 + 1_000)).toBe(elapsedBucketMs(3 * 60_000 + 59_000))
+    const within = [1_000, 30_000, 59_000].map((offset) => formatElapsed(3 * 60_000 + offset))
+    expect(new Set(within)).toEqual(new Set(['3 min']))
   })
 })
 

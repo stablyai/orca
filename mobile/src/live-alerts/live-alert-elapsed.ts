@@ -1,15 +1,10 @@
 /** Elapsed-time text for the live card, replacing a native chronometer. */
 import { translate } from '../i18n/mobile-i18n'
 
-/** Coarse on purpose: the text changes once a minute, so the card is not reposted every tick. */
-export function elapsedBucketMs(elapsedMs: number): number {
-  if (elapsedMs < 60_000) {
-    return 0
-  }
-  return Math.floor(elapsedMs / 60_000) * 60_000
-}
-
-/** "1 min", "12 min", "1 h 5 min"; empty under a minute so a fresh card shows no timer. */
+/**
+ * "1 min", "12 min", "1 h 5 min"; empty under a minute so a fresh card shows no timer.
+ * Whole minutes only: the card is reposted on change, so a finer timer would repost every tick.
+ */
 export function formatElapsed(elapsedMs: number): string {
   if (elapsedMs < 60_000) {
     return ''

@@ -23,9 +23,6 @@ internal data class LiveAlertPayload(
   val isOngoing: Boolean
     get() = phase != PHASE_FINAL
 
-  val isLingering: Boolean
-    get() = phase == PHASE_LINGERING
-
   companion object {
     const val PHASE_WORKING = "working"
     const val PHASE_WAITING = "waiting"
