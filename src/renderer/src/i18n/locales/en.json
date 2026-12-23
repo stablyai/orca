@@ -35126,6 +35126,7 @@
       "new": "New folder",
       "rename": "Rename folder",
       "icon": "Change icon",
+      "newBot": "New bot in this folder",
       "add": "Add bots or group chats",
       "delete": "Delete folder",
       "keep": "Delete “{{name}}”? Bots and group chats return to the top level. All conversations are kept.",

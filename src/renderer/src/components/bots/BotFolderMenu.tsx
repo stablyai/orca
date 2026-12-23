@@ -205,6 +205,7 @@ export const FolderMenuContext = createContext<{
   manualOrder?: readonly string[]
   edit: (action: FolderAction) => void
   move: (keys: readonly string[], id: string | null) => void
+  newBot: (folderId: string) => void
 } | null>(null)
 
 export function MoveToBotFolder({ keys }: { keys: readonly string[] }) {

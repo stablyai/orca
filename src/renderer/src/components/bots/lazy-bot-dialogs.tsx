@@ -18,6 +18,7 @@ import {
   groupDialogLayout,
   type BotDialogDismissRef
 } from './bot-dialog-layout'
+import type { Bot } from '../../../../shared/bot-types'
 import type { BotAppsStep } from './apps/BotAppsCatalog'
 import type { BotGroupMembersDialog } from './BotGroupMembersDialog'
 import type { AddConnectorDialogBody } from './AddConnectorDialog'
@@ -138,11 +139,13 @@ export function LazyBotCreationDialog({
   mode,
   onClose,
   onCreated,
+  onBotCreated,
   onImport
 }: {
   mode: 'new' | 'import'
   onClose: () => void
   onCreated: () => void
+  onBotCreated?: (bot: Bot) => void
   onImport: () => void
 }): React.JSX.Element {
   const t = useTranslate()
@@ -177,8 +180,9 @@ export function LazyBotCreationDialog({
             dismissRef={dismissRef}
             open
             onOpenChange={onClose}
-            onCreated={() => {
+            onCreated={(bot) => {
               created.current = true
+              onBotCreated?.(bot)
               onCreated()
             }}
           />
@@ -189,6 +193,9 @@ export function LazyBotCreationDialog({
             open
             onOpenChange={(_open, made) => {
               created.current = Boolean(made)
+              if (made) {
+                onBotCreated?.(made)
+              }
               onClose()
             }}
             onCreated={onCreated}

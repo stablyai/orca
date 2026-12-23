@@ -16,6 +16,7 @@ import {
   ContextMenuSeparator
 } from '@/components/ui/context-menu'
 import { useTranslate } from '@/i18n/use-translate'
+import { BotFaceIcon } from '@/components/icons/BotFaceIcon'
 import { useFolderAttention, type FolderReview } from './bot-folder-attention'
 import { saveFolders } from './bot-folder-storage'
 import { reorderFolder, type FolderRow } from './bot-sidebar-folders'
@@ -32,7 +33,7 @@ function FolderActions({ row, context = false }: { row: FolderRow<Entry>; contex
     return null
   }
   const { folder } = row
-  const { rootIds, manualOrder, edit } = menu
+  const { rootIds, manualOrder, edit, newBot } = menu
   const index = rootIds.indexOf(row.id)
   const shift = (step: number) => {
     const target = rootIds[index + step]
@@ -44,6 +45,10 @@ function FolderActions({ row, context = false }: { row: FolderRow<Entry>; contex
   const Separator = context ? ContextMenuSeparator : DropdownMenuSeparator
   return (
     <>
+      <Item onSelect={() => newBot(folder.id)}>
+        <BotFaceIcon />
+        {t('bots.folders.newBot', 'New bot in this folder')}
+      </Item>
       <Item onSelect={() => edit({ kind: 'add', folder })}>
         <Plus />
         {t('bots.folders.add', 'Add bots or group chats')}
