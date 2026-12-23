@@ -282,14 +282,25 @@ export async function upsertSheet(
   return written(api, sheet, `Updated ${updates.length}, added ${additions.length}`, ranges)
 }
 
-/** The key column by its header (ignoring case), or by letter when no header has that name. */
+/** The key column by its exact header, else a unique one ignoring case, else by letter. */
 function keyColumn(header: string[], key: string, firstColumn: number): number {
-  const byName = header.findIndex((name) => name.toLowerCase() === key.trim().toLowerCase())
-  if (byName !== -1) {
-    return byName
+  const wanted = key.trim()
+  const columnsWhere = (matches: (name: string) => boolean) =>
+    header.flatMap((name, index) => (matches(name) ? [index] : []))
+  const exact = columnsWhere((name) => name === wanted)
+  const named =
+    exact.length > 0 ? exact : columnsWhere((name) => name.toLowerCase() === wanted.toLowerCase())
+  if (named.length > 1) {
+    const columns = named.map((index) => columnLetters(firstColumn + index)).join(', ')
+    throw new GoogleToolError(
+      `Multiple columns match "${key}" (${columns}). Use a unique header or a column letter.`
+    )
   }
-  if (/^[A-Za-z]{1,3}$/.test(key.trim())) {
-    const index = columnNumber(key.trim()) - firstColumn
+  if (named.length === 1) {
+    return named[0]
+  }
+  if (/^[A-Za-z]{1,3}$/.test(wanted)) {
+    const index = columnNumber(wanted) - firstColumn
     if (index >= 0) {
       return index
     }

@@ -68,13 +68,16 @@ export function MobileAutomationRowFrame({
         }
         title={name}
         preview={preview}
-        trailing={time?.short}
         onPress={opens ? sheet.show : undefined}
         fontScale={fontScale}
         testID={testID}
       />
       {opens ? (
-        <MobileNativeChatDetailsSheet sheet={sheet} title={name} subtitle={preview}>
+        <MobileNativeChatDetailsSheet
+          sheet={sheet}
+          title={name}
+          subtitle={[preview, time?.short].filter(Boolean).join(' · ')}
+        >
           {details}
           {fix ? <MobileNativeChatSheetButton {...fix} /> : null}
         </MobileNativeChatDetailsSheet>
