@@ -116,7 +116,7 @@ export class OrchestrationStructuredMailboxPointerDelivery<
   receiving(mailboxHandle: string): string | null {
     const id = this.deps.resolveStructuredTarget(mailboxHandle)?.sessionId
     const { host } = this.deps
-    return id && host.currentFence(id) !== null && !host.mailHeld?.(id) ? id : null
+    return id && host.currentFence(id) !== null && !host.mailHeld?.(id, mailboxHandle) ? id : null
   }
 
   /** A pass is handing this mailbox's mail to its chat now: what it sends isn't in the chat's
@@ -137,7 +137,7 @@ export class OrchestrationStructuredMailboxPointerDelivery<
     const fence = this.deps.host.currentFence(sessionId)
     // Only an agent that actually came up again releases a start that could not succeed.
     const changed = this.settledState.statusChanged(sessionId, status, fence)
-    this.startRetry.statusEdge(sessionId, changed)
+    this.startRetry.statusEdge(sessionId, changed, fence)
     return changed
   }
 
@@ -181,8 +181,9 @@ export class OrchestrationStructuredMailboxPointerDelivery<
     claimedDeliveryId?: string
   ): QueuedMessageOwed {
     const owed = this.authority.owedNow(sessionId, from, db, claimedDeliveryId)
-    const ids = orchestrationMailNotice(from)?.messages.map(({ messageId }) => messageId) ?? []
-    return ownerAdjustedOwed(owed, this.deps.host, sessionId, ids, db)
+    const notice = orchestrationMailNotice(from)
+    const ids = notice?.messages.map(({ messageId }) => messageId) ?? []
+    return ownerAdjustedOwed(owed, this.deps.host, sessionId, ids, db, notice?.mailbox)
   }
 
   private deliver(mailboxHandle: string, reservedTypes?: ReadonlySet<string>): Promise<void> {
@@ -234,7 +235,8 @@ export class OrchestrationStructuredMailboxPointerDelivery<
                     this.deps.host,
                     sid,
                     ids,
-                    db
+                    db,
+                    mailboxHandle
                   )
               })
             )
@@ -267,7 +269,7 @@ export class OrchestrationStructuredMailboxPointerDelivery<
           db,
           mailboxHandle,
           target,
-          this.deps.host.mailHeld?.(target.sessionId) ? [] : resend,
+          this.deps.host.mailHeld?.(target.sessionId, mailboxHandle) ? [] : resend,
           senderSnapshot
         )) === 'park'
       ) {

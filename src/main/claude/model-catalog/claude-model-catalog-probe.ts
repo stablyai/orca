@@ -17,7 +17,7 @@ import { readClaudeCatalogObservation } from './claude-model-catalog-observation
 import { readClaudeControlResponses } from '../sdk-transport/claude-control-responses'
 import { claudeStructuredLaunchArgs } from '../structured/launch/claude-structured-launch-args'
 import { AgentModelCatalogUnavailableError } from '../../native-chat/agent-model-catalog/agent-model-catalog-unavailable'
-import { AgentModelCatalogListingStoppedError } from '../../native-chat/agent-model-catalog/agent-model-catalog-failures'
+import { AgentModelCatalogListingDeferredError } from '../../native-chat/agent-model-catalog/agent-model-catalog-failures'
 import { claudeLoginRenewalDue } from '../../claude-accounts/runtime-auth/claude-login-renewal-due'
 import { claudeConfigDirEnvPatch } from '../structured/launch/claude-config-dir-pin'
 import {
@@ -60,7 +60,7 @@ async function skipWhileLoginRenewalDue(
   signal?: AbortSignal
 ): Promise<void> {
   if (await claudeLoginRenewalDue(env, undefined, signal)) {
-    throw new AgentModelCatalogListingStoppedError('Claude login renewal is due')
+    throw new AgentModelCatalogListingDeferredError('Claude login renewal is due')
   }
 }
 

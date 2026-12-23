@@ -3,10 +3,9 @@ import {
   agentCliManualUpdate,
   type AgentCliUpdateAgent
 } from '../../shared/agent-launch/installation/agent-cli-update'
-import { agentCliUpdateDefinition, agentCliUpdaterLimits } from './agent-cli-update-agents'
+import { agentCliUpdateDefinition } from './agent-cli-update-agents'
 import { latestReleaseFor, updatePlan } from './agent-cli-update-plan'
 import type { OwnAgentCli } from './agent-cli-own-install'
-import { SILENT_DOWNLOAD_UPDATER_MAX_MS, UPDATER_MAX_MS } from './agent-cli-updater-process'
 
 const SELF_UPDATE = { runnable: true, args: ['update'] } as const
 const claude = agentCliUpdateDefinition('claude')
@@ -29,11 +28,21 @@ describe('claude update plan', () => {
     ['/opt/homebrew/Cellar/mise/2026.11.0/bin/mise', SELF_UPDATE],
     [
       'C:\\Users\\a\\AppData\\Local\\Microsoft\\WinGet\\Packages\\Anthropic.ClaudeCode_Microsoft.Winget.Source_8wekyb3d8bbwe\\claude.exe',
-      { runnable: false, command: 'winget upgrade Anthropic.ClaudeCode' }
+      { runnable: false, command: 'winget upgrade --id Anthropic.ClaudeCode -e' }
     ]
   ])('%s', (realPath, plan) => {
     expect(claude.plan('2.1.323', realPath)).toEqual(plan)
   })
+})
+
+// `codex update` can't detect a WinGet install and exits 1.
+it("codex on a WinGet install names WinGet's upgrade", () => {
+  expect(
+    agentCliUpdateDefinition('codex').plan(
+      '0.177.4',
+      'C:\\Program Files\\WinGet\\Packages\\OpenAI.Codex_Microsoft.Winget.Source_8wekyb3d8bbwe\\codex-x86_64-pc-windows-msvc.exe'
+    )
+  ).toEqual({ runnable: false, command: 'winget upgrade --id OpenAI.Codex -e' })
 })
 
 describe('claude release source', () => {
@@ -70,6 +79,23 @@ describe('codex release source', () => {
     ['/opt/homebrew/Cellar/mise/2026.11.0/bin/mise', CODEX_GITHUB]
   ])('%s', (realPath, source) => {
     expect(agentCliUpdateDefinition('codex').latest('0.177.4', realPath)).toEqual(source)
+  })
+})
+
+describe('dsh release source', () => {
+  const DSH_NPM = { kind: 'npm', package: '@deepseek-ai/dsh' }
+  it.each([
+    [
+      '/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh',
+      { kind: 'bundled', installed: '0.2.2', release: DSH_NPM }
+    ],
+    [
+      'C:\\Users\\a\\AppData\\Local\\Programs\\DeepSeek Harness\\resources\\runtime\\cli\\bin\\dsh.cmd',
+      { kind: 'bundled', installed: '0.2.2', release: DSH_NPM }
+    ],
+    ['/usr/local/lib/node_modules/@deepseek-ai/dsh/bin/dsh', DSH_NPM]
+  ])('%s', (realPath, source) => {
+    expect(agentCliUpdateDefinition('dsh').latest('0.2.2', realPath)).toEqual(source)
   })
 })
 
@@ -113,7 +139,15 @@ describe('Homebrew-owned installs', () => {
       npm('opencode-ai'),
       UPGRADE
     ],
-    ['kimi', 'linux', '2.10.0', `${BREW}/${KIMI}`, formula('kimi-code'), brew('kimi-code')]
+    ['kimi', 'linux', '2.10.0', `${BREW}/${KIMI}`, formula('kimi-code'), brew('kimi-code')],
+    [
+      'devin',
+      'darwin',
+      '3000.1.27',
+      '/opt/homebrew/Caskroom/devin-cli/3000.1.27/bin/devin',
+      cask('devin-cli'),
+      brew('--cask devin-cli')
+    ]
   ] as const)('%s on %s, %s at %s', (agent, os, installed, realPath, source, plan) => {
     Object.defineProperty(process, 'platform', { configurable: true, value: os })
     const definition = agentCliUpdateDefinition(agent)
@@ -213,33 +247,38 @@ describe('cursor and grok unified CLI release sources', () => {
       '/Users/a/.local/share/cursor-agent/versions/2026.12.04-3564be9/cursor-agent',
       { kind: 'acp-registry', id: 'cursor' }
     ],
+    // Native, npm and unified installs each follow another feed, which only Grok's own check knows.
     [
       'grok',
-      '2.0.15',
-      '/Users/a/.grok/downloads/agent-host-2.0.15-macos-aarch64',
-      { kind: 'grok-unified' }
+      '1.0.110',
+      '/Users/a/.grok/downloads/grok-macos-aarch64',
+      { kind: 'grok-update-check' }
     ],
+    ['grok', '1.0.100', 'C:\\Users\\a\\.grok\\bin\\grok.exe', { kind: 'grok-update-check' }],
+    // Homebrew's cask is the unified build, and can trail the feed Grok's own check reads.
     [
       'grok',
-      '2.0.15',
-      'C:\\Users\\a\\.grok\\bin\\grok.exe',
-      { kind: 'grok-unified', fallbackNpm: '@xai-official/grok' }
-    ],
-    ['grok', '1.0.106', '/Users/a/.grok/bin/grok', { kind: 'npm', package: '@xai-official/grok' }],
-    [
-      'grok',
-      '2.0.0',
-      '/usr/local/lib/node_modules/@xai-official/grok/bin/grok',
-      { kind: 'npm', package: '@xai-official/grok' }
-    ],
-    [
-      'grok',
-      '2.0.0',
-      '/opt/homebrew/bin/grok',
-      { kind: 'grok-unified', fallbackNpm: '@xai-official/grok' }
+      '2.0.21',
+      '/opt/homebrew/Caskroom/grok-build/2.0.21/agent-host-2.0.21-macos-aarch64',
+      { kind: 'homebrew-cask', cask: 'grok-build' }
     ]
   ] as const)('%s %s at %s', (agent, installed, realPath, expected) => {
     expect(agentCliUpdateDefinition(agent).latest(installed, realPath)).toMatchObject(expected)
+  })
+
+  // `grok update` changes nothing on these installs.
+  it.each([
+    [
+      '/opt/homebrew/Caskroom/grok-build/2.0.21/agent-host-2.0.21-macos-aarch64',
+      { runnable: false, command: 'brew upgrade --cask grok-build' }
+    ],
+    [
+      'C:\\Users\\a\\AppData\\Local\\Microsoft\\WinGet\\Packages\\xAI.GrokBuild_Microsoft.Winget.Source_8wekyb3d8bbwe\\grok.exe',
+      { runnable: false, command: 'winget upgrade --id xAI.GrokBuild -e' }
+    ],
+    ['/Users/a/.grok/downloads/grok-macos-aarch64', SELF_UPDATE]
+  ])('grok at %s updates through its owner', (realPath, plan) => {
+    expect(agentCliUpdateDefinition('grok').plan('1.0.110', realPath)).toEqual(plan)
   })
 
   it('strips calendar commit hashes while preserving unified semver prereleases', () => {
@@ -300,33 +339,5 @@ describe('installs this account cannot write', () => {
     }
     const kimi = { ...found('/usr/bin/kimi', 'kimi'), managedPackage: old }
     expect(updatePlan('kimi', kimi, '0.12.0')).not.toMatchObject({ command: old.upgradeCommand })
-  })
-})
-
-describe('updater limits', () => {
-  it.each([
-    ['codex', '/Users/a/.local/bin/codex'],
-    ['antigravity', '/Users/a/.local/bin/agy']
-  ] as const)('lets %s download silently up to the longer limit', (agent, realPath) => {
-    expect(agentCliUpdaterLimits(agent, realPath)).toEqual({
-      idleStop: false,
-      timeoutMs: SILENT_DOWNLOAD_UPDATER_MAX_MS
-    })
-  })
-
-  it('lets an npm install go silent within the usual limit', () => {
-    expect(
-      agentCliUpdaterLimits(
-        'claude',
-        '/usr/local/lib/node_modules/@anthropic-ai/claude-code/cli.js'
-      )
-    ).toEqual({ idleStop: false, timeoutMs: UPDATER_MAX_MS })
-  })
-
-  it('keeps the idle stop for a native claude install', () => {
-    expect(agentCliUpdaterLimits('claude', '/Users/a/.local/bin/claude')).toEqual({
-      idleStop: true,
-      timeoutMs: UPDATER_MAX_MS
-    })
   })
 })

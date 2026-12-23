@@ -5,9 +5,9 @@ import {
   type AgentSessionAccountHome
 } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { getManagedAccountDisplayName } from '../../../shared/agent-accounts/managed-account-display-names'
+import * as cdCodec from '../../../shared/agent-accounts/account-cooldown-codec'
 import {
   automaticAccountSwitchAfter,
-  cutCooldownResetAt,
   readAutomaticAccountSwitchHandledCuts,
   type AutomaticAccountSwitchSettings
 } from '../../../shared/settings/host-owned-settings'
@@ -26,7 +26,7 @@ import {
 } from './account-recovery-history'
 import { recordManagedSourceCooldowns } from './automatic-switch-source-recording'
 import { claudeRecoveryLogin } from './next-account-sign-in'
-import { hostCooldownAccountKey, resolveNextHostAccountLogged } from './next-account-resolution'
+import { resolveNextHostAccountLogged } from './next-account-resolution'
 import {
   MANAGED_ACCOUNT_LANES,
   provenManagedSwitchCooldown,
@@ -71,7 +71,7 @@ type Deps = {
   settings: () => AccountSwitchSettings
   saveState: (patch: AccountSwitchStatePatch) => void
   rateLimits: Pick<RateLimitService, 'cachedAccountUsage'> | null
-  hasRecoveredAfter?: (key: string, since: number) => boolean
+  hasRecoveredAfter?: (key: string, since: number, now: number) => boolean
   markSignedOut?: (accountId: string, signedOutAt: number) => Promise<void> | void
   launchEnv: () => NodeJS.ProcessEnv
   launchHome: (record: AgentSessionRecord) => Promise<AgentSessionAccountHome | null>
@@ -84,7 +84,6 @@ type Deps = {
   ) => Promise<{ activeAccountId: string | null } | undefined> | undefined
   now: () => number
 }
-const superseded = new Error('Automatic account switch superseded')
 
 export const automaticSwitchCutIdentity = (
   id: string,
@@ -107,7 +106,6 @@ export async function switchAccountAfterLimit(
     return
   }
   const deadlineAt = now + SWITCH_LOCAL_OP_TIMEOUT_MS
-  const bound = <T>(p: Promise<T>) => boundedSwitchAwait(p, deadlineAt, deps.now, superseded)
   const timed = <T>(p: Promise<T>) => withTimeoutResult(p, Math.max(1, deadlineAt - deps.now()))
   let accounts = deps.lane.accounts(settings) ?? []
   const skipHome =
@@ -135,7 +133,7 @@ export async function switchAccountAfterLimit(
     accounts.length,
     handled,
     cutIdOf,
-    cutCooldownResetAt,
+    cdCodec.effectiveCutCooldownResetAt,
     isCurrent
   )
   const first = pending[0]
@@ -194,6 +192,9 @@ export async function switchAccountAfterLimit(
   if (otherReason) {
     return reasonResult(otherReason)
   }
+  // A module-level Error retains the backend bundle's startup stack and bytecode.
+  const superseded = new Error('Automatic account switch superseded')
+  const bound = <T>(p: Promise<T>) => boundedSwitchAwait(p, deadlineAt, deps.now, superseded)
   const router = provider === 'claude' ? getClaudeProfileRouter() : undefined
   const current = () =>
     sameAutomaticSwitchSettings(provider, settings, deps.settings(), deps.lane) &&
@@ -248,8 +249,7 @@ export async function switchAccountAfterLimit(
             affected,
             onward,
             now,
-            cutCooldownResetAt,
-            () => hostCooldownAccountKey(provider, id, covered),
+            () => cdCodec.hostCooldownPayer(provider, id, covered),
             deps
           ),
         handledIds,

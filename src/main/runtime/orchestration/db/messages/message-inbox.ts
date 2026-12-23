@@ -8,7 +8,7 @@ import type { OrchestrationDb } from '../orchestration-db'
 import { MESSAGE_COLUMN_LIST } from '../row-column-lists'
 import { runOwnsDirectMessageSql } from '../runs/run-coordinator-mail-routing'
 import { stampQuestionTakes, type MailTaker } from './mail-taker'
-import { MESSAGE_ID_UPDATE_BATCH_SIZE, unreadMailboxesOf } from './message-read-mailboxes'
+import { MESSAGE_ID_UPDATE_BATCH_SIZE, captureMailboxRead } from './message-read-mailboxes'
 
 const MESSAGE_MUTATION_SAVEPOINT = 'message_id_mutation'
 
@@ -24,21 +24,28 @@ function selectMessageRows(
   return exposeMessageListTimestamps(rows)
 }
 
+type MessageIds = string[] | (() => string[])
+
 function runBatchedMessageMutation(
   db: OrchestrationDb,
-  ids: string[],
+  selection: MessageIds,
   sqlForPlaceholders: (placeholders: string) => string,
   leadingBindings: string[] = [],
   beforeBatch: (batch: string[]) => void = () => {},
   consuming = false
-): void {
-  if (ids.length === 0) {
-    return
+): string[] {
+  if (Array.isArray(selection) && !selection.length) {
+    return selection
   }
-  const readMailboxes =
-    consuming && db.mailReadListener && db.mailReadWanted() ? unreadMailboxesOf(db, ids) : []
+  let ids: string[]
+  let notify = consuming && Array.isArray(selection) ? captureMailboxRead(db, selection) : undefined
   db.db.exec(`SAVEPOINT ${MESSAGE_MUTATION_SAVEPOINT}`)
   try {
+    // Resolve conditional receipts in the very snapshot that consumes their messages.
+    ids = typeof selection === 'function' ? selection() : selection
+    if (consuming && typeof selection === 'function') {
+      notify = captureMailboxRead(db, ids)
+    }
     for (let offset = 0; offset < ids.length; offset += MESSAGE_ID_UPDATE_BATCH_SIZE) {
       const batch = ids.slice(offset, offset + MESSAGE_ID_UPDATE_BATCH_SIZE)
       const placeholders = batch.map(() => '?').join(',')
@@ -51,13 +58,8 @@ function runBatchedMessageMutation(
     db.db.exec(`RELEASE ${MESSAGE_MUTATION_SAVEPOINT}`)
     throw error
   }
-  if (readMailboxes.length > 0) {
-    try {
-      db.mailReadListener?.(readMailboxes)
-    } catch {
-      // A listener fault cannot undo a committed read.
-    }
-  }
+  notify?.()
+  return ids
 }
 
 export function hasUnreadMessages(this: OrchestrationDb, toHandle: string): boolean {
@@ -225,13 +227,12 @@ export function areUnreadMessages(this: OrchestrationDb, toHandle: string, ids: 
 }
 
 // Superseded lifecycle mail must not be consumed or injected after Dispatch settlement.
-export function markAsReadAndDelivered(this: OrchestrationDb, ids: string[], taker: MailTaker) {
+export function markAsReadAndDelivered(this: OrchestrationDb, ids: MessageIds, taker: MailTaker) {
   markRead(this, ids, taker, "delivered_at = COALESCE(delivered_at, datetime('now')),")
 }
 
-function markRead(db: OrchestrationDb, ids: string[], taker: MailTaker, delivered: string): void {
-  noteQuestionEdge({ kind: 'mail', ids })
-  runBatchedMessageMutation(
+function markRead(db: OrchestrationDb, ids: MessageIds, taker: MailTaker, delivered: string): void {
+  const consumed = runBatchedMessageMutation(
     db,
     ids,
     (placeholders) =>
@@ -240,10 +241,10 @@ function markRead(db: OrchestrationDb, ids: string[], taker: MailTaker, delivere
            pointer_process_incarnation = NULL
        WHERE id IN (${placeholders})`,
     [],
-    (batch) => stampQuestionTakes(db, batch, taker),
+    (batch) => stampQuestionTakes(db, batch, taker, { inTurn: true }),
     true
   )
-  schedulePruneReadMessagesFromAudienceCache(db, ids)
+  schedulePruneReadMessagesFromAudienceCache(db, consumed)
 }
 
 export function getInbox(this: OrchestrationDb, limit = 20, runId?: string): MessageRow[] {

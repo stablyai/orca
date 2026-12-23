@@ -7,7 +7,7 @@
 // like a pick.
 import { LoaderCircle } from 'lucide-react'
 import { toast } from 'sonner'
-import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useLayoutEffect, useRef } from 'react'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
@@ -27,6 +27,7 @@ import { botItemOtherSeed } from './bot-item-other-drafts'
 import { BotItemMarkdown } from './BotItemMarkdown'
 import { BotItemFoldedLine, botItemShownAnswer } from './BotItemFoldedAnswer'
 import { BOT_ITEM_OPEN_QUESTION_TEXT, BotItemQuickReplyRows } from './BotItemQuickReplyRows'
+import { useBotItemOffline } from './bot-item-offline-context'
 import type { BotItemQuestionSteps, BotItemQuickReplyActions } from './use-bot-item-question-steps'
 
 /** An answer's Markdown on its line: its first paragraph runs on after the arrow. */
@@ -91,7 +92,10 @@ export function BotItemQuestionStep({
   steps,
   actions,
   drafts,
-  onDraftChange
+  onDraftChange,
+  checks,
+  onChecksChange,
+  onDropLine
 }: {
   shape: BotItemQuestionShape
   /** Per line, the words a posted comment, or a send on its way, answered it with. */
@@ -101,16 +105,23 @@ export function BotItemQuestionStep({
   /** Per line, words typed in Other… and not held yet: kept by the ask's store, past a remount. */
   drafts: readonly string[]
   onDraftChange: (index: number, words: string) => void
+  /** Per line, checked rows on a pick-several question before Next or Send commits them; kept by the
+   *  same store as `drafts`. */
+  checks: readonly (ReadonlySet<string> | undefined)[]
+  onChecksChange: (
+    index: number,
+    next: (previous: ReadonlySet<string> | undefined) => ReadonlySet<string> | undefined
+  ) => void
+  /** A line's answer is held, sent or in the box: its words and checks both go. */
+  onDropLine: (index: number) => void
 }): React.JSX.Element {
   const t = useTranslate()
+  const offline = useBotItemOffline()
+  const sendDisabled = Boolean(steps.sendDisabled || offline)
   const rows = useRef<HTMLDivElement | null>(null)
   const sendButton = useRef<HTMLButtonElement | null>(null)
   // After a pick, focus moves on: to the next open line's first control, else to Send.
   const moveFocus = useRef(false)
-  // Per line, checked rows on a pick-several question before Next or Send commits them.
-  const [checks, setChecks] = useState<Readonly<Record<number, ReadonlySet<string> | undefined>>>(
-    {}
-  )
   // A held answer to put back in the box once the shown line's uncommitted edits are held.
   const pendingRestore = useRef<{ index: number; pick: BotItemHeldAnswer } | null>(null)
   // A picked line reopened by Change (the steps keep it); its pick, or a new one, folds it again.
@@ -120,13 +131,11 @@ export function BotItemQuestionStep({
   const shownDecision = shown === undefined ? undefined : shape.decisions[shown]
   const draft = shown === undefined ? '' : (drafts[shown] ?? '').trim()
   const shownMulti = shownDecision?.multi === true
-  const checkedOf = (
-    map: Readonly<Record<number, ReadonlySet<string> | undefined>>,
-    index: number
-  ): ReadonlySet<string> =>
-    map[index] ??
+  const checkedOf = (held: ReadonlySet<string> | undefined, index: number): ReadonlySet<string> =>
+    held ??
     botItemSplitMultiAnswer(shape.decisions[index]!.replies, picks[index]?.words ?? '').labels
-  const shownChecked = shown !== undefined && shownMulti ? checkedOf(checks, shown) : EMPTY_CHECKS
+  const shownChecked =
+    shown !== undefined && shownMulti ? checkedOf(checks[shown], shown) : EMPTY_CHECKS
   const shownWords =
     shownDecision && shownMulti
       ? botItemPicksText(shownDecision.replies, shownChecked, draft)
@@ -137,6 +146,14 @@ export function BotItemQuestionStep({
       return
     }
     moveFocus.current = false
+    const sendTarget =
+      sendButton.current && !sendButton.current.disabled ? sendButton.current : null
+    const fallback =
+      sendTarget ??
+      sendButton.current
+        ?.closest('[data-bot-item-question]')
+        ?.querySelector<HTMLButtonElement>('button:not(:disabled)') ??
+      sendButton.current?.closest<HTMLElement>('[data-bot-item-focus-home], [data-bot-item-pane]')
     // A reopened single-pick focuses its pick so Enter keeps it; multi-pick focuses its first control
     // so Enter does not accidentally uncheck a restored row.
     focusInView(
@@ -144,12 +161,14 @@ export function BotItemQuestionStep({
         (reopened === null || shownMulti
           ? null
           : rows.current?.querySelector<HTMLElement>('textarea')) ??
-        rows.current?.querySelector<HTMLElement>('button, textarea') ??
-        sendButton.current
+        rows.current?.querySelector<HTMLElement>(
+          'button:not(:disabled), textarea:not(:disabled)'
+        ) ??
+        fallback
     )
   })
   const setCheck = (index: number, next: ReadonlySet<string> | undefined): void =>
-    setChecks((previous) => ({ ...previous, [index]: next }))
+    onChecksChange(index, () => next)
   // The line's pick again keeps it and folds the line, as a new pick does.
   // Refused, the words stay on the line, saying why.
   const hold = (index: number, words: string): void => {
@@ -158,8 +177,7 @@ export function BotItemQuestionStep({
       toast.error(botItemHeldAnswersLimitNotice(t, over))
       return
     }
-    onDraftChange(index, '')
-    setCheck(index, undefined)
+    onDropLine(index)
     moveFocus.current = true
   }
   // Keep the shown line's uncommitted picks/words before reopening another line, without auto-posting.
@@ -175,8 +193,7 @@ export function BotItemQuestionStep({
       }
       return false
     }
-    onDraftChange(shown, '')
-    setCheck(shown, undefined)
+    onDropLine(shown)
     if (botItemHeldAnswerIsReply(picks[shown], shownWords)) {
       return false
     }
@@ -214,6 +231,9 @@ export function BotItemQuestionStep({
     moveFocus.current = true
   }
   const send = (): void => {
+    if (sendDisabled) {
+      return
+    }
     const override =
       shown !== undefined && (shownWords || (shown === reopened && shownMulti))
         ? { index: shown, words: shownWords || null }
@@ -222,8 +242,7 @@ export function BotItemQuestionStep({
     if (typeof outcome === 'object') {
       toast.error(botItemHeldAnswersLimitNotice(t, outcome))
     } else if (outcome === 'sent' && shown !== undefined) {
-      onDraftChange(shown, '')
-      setCheck(shown, undefined)
+      onDropLine(shown)
     }
   }
   const ownWords = (index: number, words: BotItemHeldAnswer | string): void => {
@@ -330,10 +349,11 @@ export function BotItemQuestionStep({
             multiAction={hasOtherOpen ? 'next' : 'none'}
             checked={shownMulti ? shownChecked : undefined}
             onCheckedChange={(update) =>
-              setChecks((previous) => ({
-                ...previous,
-                [shown]: update(checkedOf(previous, shown))
-              }))
+              onChecksChange(shown, (previous) => {
+                // A reopened pick keeps none checked; an unpicked line with none checked has no draft.
+                const next = update(checkedOf(previous, shown))
+                return next.size > 0 || picks[shown] ? next : undefined
+              })
             }
             onPick={(reply, edit) =>
               edit ? ownWords(shown, reply.label) : hold(shown, reply.label)
@@ -341,8 +361,7 @@ export function BotItemQuestionStep({
             onOther={(words) => hold(shown, words)}
             onAnswerInBox={(words) => {
               steps.bind(shown)
-              onDraftChange(shown, '')
-              setCheck(shown, undefined)
+              onDropLine(shown)
               actions.type(words)
             }}
             current={picks[shown]?.words}
@@ -368,7 +387,7 @@ export function BotItemQuestionStep({
           type="button"
           size="sm"
           className="shrink-0"
-          disabled={sending || !canSend}
+          disabled={sendDisabled || sending || !canSend}
           aria-busy={sending || undefined}
           onClick={send}
         >

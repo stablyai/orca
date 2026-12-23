@@ -1,6 +1,7 @@
 // Shared tool activity/copy for direct English mobile rows and desktop i18n fallbacks.
 
-import { createToolInputDisplay } from './native-chat-tool-summary'
+import { nativeChatCommandRow } from './native-chat-command-row'
+import { describeToolInput } from './native-chat-tool-summary'
 import { isToolCallBlock, type NativeChatBlock } from '../native-chat-types'
 
 type NativeChatToolCallBlock = Extract<NativeChatBlock, { type: 'tool-call' }>
@@ -55,7 +56,7 @@ export type NativeChatActiveToolDescriptor = {
 export function describeActiveToolCall(
   call: NativeChatToolCallBlock
 ): NativeChatActiveToolDescriptor {
-  const preview = createToolInputDisplay(call.input).label
+  const preview = describeToolInput(call.input)
   const isCommand = isCommandToolName(call.name)
   const key = isCommand
     ? preview
@@ -78,7 +79,7 @@ export function formatActiveToolLabel(descriptor: NativeChatActiveToolDescriptor
 export function describeLatestToolCall(call: NativeChatToolCallBlock): string {
   const { toolName, preview, isCommand } = describeActiveToolCall(call)
   if (isCommand) {
-    return preview || toolName
+    return nativeChatCommandRow(toolName, call.input)?.text || preview || toolName
   }
   return preview ? `${toolName} ${preview}` : toolName
 }
@@ -91,11 +92,11 @@ export function selectActiveToolCall(
   if (activeTurnIsWorking === false) {
     return null
   }
-  const calls = blocks.filter(isToolCallBlock)
-  for (let index = calls.length - 1; index >= 0; index--) {
-    const call = calls[index]
+  for (let index = blocks.length - 1; index >= 0; index--) {
+    const call = blocks[index]
     if (
       call &&
+      isToolCallBlock(call) &&
       (call.state === 'running' || (call.state == null && activeTurnIsWorking === true))
     ) {
       return call

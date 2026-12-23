@@ -251,13 +251,13 @@ function flush(row: Row, hiding = false): void {
   })
 }
 
-// The app going to the background may be the last chance before it is killed, so pending typing saves then.
+// The app going to the background may be the last chance before it is killed, so pending or failed saves run then.
 function flushPendingOnHide(): void {
   if (document.visibilityState !== 'hidden') {
     return
   }
   for (const row of rows.values()) {
-    if (row.timer !== null) {
+    if (row.timer !== null || row.writeFailed) {
       // Possibly the last chance before a kill, so a read waiting to be retried is tried now.
       flush(row, true)
     }

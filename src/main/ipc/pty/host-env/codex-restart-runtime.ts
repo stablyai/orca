@@ -1,3 +1,4 @@
+import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import { dropAgentResumeArgvFromCommand } from '../../../../shared/agent-launch/startup/agent-resume-argv-drop'
 import {
   normalizeAgentProviderSession,
@@ -26,17 +27,22 @@ export function armRuntimeCodexAccountRestart(
   paneKey: string,
   entry: RuntimeCodexRestartEntry
 ): () => void {
-  pendingRuntimeCodexAccountRestarts.set(paneKey, entry)
+  const key = parsePaneKey(paneKey)?.leafId ?? paneKey
+  pendingRuntimeCodexAccountRestarts.set(key, entry)
   return () => {
-    if (pendingRuntimeCodexAccountRestarts.get(paneKey) === entry) {
-      pendingRuntimeCodexAccountRestarts.delete(paneKey)
+    if (pendingRuntimeCodexAccountRestarts.get(key) === entry) {
+      pendingRuntimeCodexAccountRestarts.delete(key)
     }
   }
 }
+
+/** Windows keeps the old account: moving its shared history needs the writer-lock proof. */
+export const canMoveReplacementCodexAccount = (): boolean => process.platform !== 'win32'
 export const takeRuntimeCodexAccountRestart = (paneKey: string | undefined) => {
-  const entry = paneKey ? pendingRuntimeCodexAccountRestarts.get(paneKey) : undefined
-  if (entry && paneKey) {
-    pendingRuntimeCodexAccountRestarts.delete(paneKey)
+  const key = paneKey && (parsePaneKey(paneKey)?.leafId ?? paneKey)
+  const entry = key ? pendingRuntimeCodexAccountRestarts.get(key) : undefined
+  if (entry && key) {
+    pendingRuntimeCodexAccountRestarts.delete(key)
   }
   return entry
 }
@@ -168,10 +174,13 @@ export async function stopAgentPaneWithOptionalCodexAccountPrep<Refusal extends 
   providerSession: AgentProviderSessionMetadata | null
   command: string | undefined
   launchEnv?: NodeJS.ProcessEnv
+  worker?: { dispatched: boolean; acquire: () => boolean; stopped: () => void }
+  manual?: { stopBegan: boolean }
+  claimReplacement?: () => boolean
   checkBeforeStop: () => Refusal | null
 }) {
   const { ptyController, pty, tabId, leafId, paneKey, providerSession, checkBeforeStop } = args
-  let preStopRefusal: Refusal | null = null
+  let preStopRefusal: Refusal | 'busy' | null = null
   let stopAttempted = false
   let stopped = false
   let releasePaneCreate: (() => void) | undefined
@@ -193,25 +202,36 @@ export async function stopAgentPaneWithOptionalCodexAccountPrep<Refusal extends 
     release
   })
   const runStop = async () => {
-    const refusal = checkBeforeStop()
-    if (refusal) {
-      preStopRefusal = refusal
-      return false
-    }
     releasePaneCreate = ptyController.claimStablePaneCreate?.({
       worktreeId: pty.worktreeId,
       connectionId: null,
       tabId,
       leafId
     })
+    if (args.worker?.acquire() === false) {
+      preStopRefusal = 'busy'
+      return false
+    }
+    const refusal = checkBeforeStop()
+    if (refusal || args.claimReplacement?.() === false) {
+      preStopRefusal = refusal ?? 'busy'
+      return false
+    }
     const settleStop = args.intentionalPtyStops.mark(
       pty.ptyId,
-      providerSession ? 'replaced-resume' : 'replaced',
+      // A pre-held worker owns the exit already. A late exit must never open a second hold.
+      providerSession && !args.worker?.dispatched ? 'replaced-resume' : 'replaced',
       pty.incarnationId ?? null
     )
+    if (args.manual) {
+      args.manual.stopBegan = true
+    }
     stopAttempted = true
     try {
       stopped = (await ptyController.stopAndWait?.(pty.ptyId)) === true
+      if (stopped) {
+        args.worker?.stopped()
+      }
     } finally {
       settleStop(stopped)
     }

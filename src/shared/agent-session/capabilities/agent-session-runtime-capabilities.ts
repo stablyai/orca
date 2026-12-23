@@ -135,6 +135,8 @@ export const AGENT_SESSION_ATTACHMENT_PIPELINED_UPLOAD_RUNTIME_CAPABILITY =
 // Why: hosts before this advertise attachments.v1 but refuse the upload methods from a phone.
 export const AGENT_SESSION_PHONE_ATTACHMENTS_RUNTIME_CAPABILITY =
   'agent-session.attachments.phone.v1' as const
+export const AGENT_SESSION_PHONE_IMAGE_RETRY_CAPABILITY =
+  'agent-session.phone-image-retry.v1' as const
 // Why: hosts before this report goals in options but refuse agentSession.threadGoal from a phone.
 export const AGENT_SESSION_PHONE_THREAD_GOAL_RUNTIME_CAPABILITY =
   'agent-session.thread-goal.phone.v1' as const
@@ -146,6 +148,9 @@ export const AGENT_SESSION_PHONE_ACCOUNT_USAGE_RUNTIME_CAPABILITY =
 // Why: hosts before this advertise usage-limit auto-continue but refuse its cancel from a phone.
 export const AGENT_SESSION_PHONE_USAGE_LIMIT_CONTINUE_CANCEL_RUNTIME_CAPABILITY =
   'agent-session.usage-limit-auto-continue.phone-cancel.v1' as const
+// Why: hosts before this advertise phone-cancel.v1 but refuse resumeUsageLimitContinue from a phone.
+export const AGENT_SESSION_PHONE_USAGE_LIMIT_CONTINUE_RESUME_RUNTIME_CAPABILITY =
+  'agent-session.usage-limit-auto-continue.phone-resume.v1' as const
 // The host saves Skip on an async question card for every device; older hosts hide it per screen.
 export const AGENT_SESSION_SKIP_ASYNC_QUESTIONS_RUNTIME_CAPABILITY =
   'agent-session.skip-async-questions.v1' as const
@@ -244,10 +249,12 @@ export const AGENT_SESSION_RUNTIME_CAPABILITIES = /* @__PURE__ */ (() =>
     AGENT_SESSION_ATTACHMENT_PIPELINED_UPLOAD_RUNTIME_CAPABILITY,
     AGENT_SESSION_ATTACHMENT_STREAM_CAPABILITY,
     AGENT_SESSION_PHONE_ATTACHMENTS_RUNTIME_CAPABILITY,
+    AGENT_SESSION_PHONE_IMAGE_RETRY_CAPABILITY,
     AGENT_SESSION_PHONE_THREAD_GOAL_RUNTIME_CAPABILITY,
     AGENT_SESSION_MCP_RUNTIME_CAPABILITY,
     AGENT_SESSION_PHONE_ACCOUNT_USAGE_RUNTIME_CAPABILITY,
     AGENT_SESSION_PHONE_USAGE_LIMIT_CONTINUE_CANCEL_RUNTIME_CAPABILITY,
+    AGENT_SESSION_PHONE_USAGE_LIMIT_CONTINUE_RESUME_RUNTIME_CAPABILITY,
     AGENT_SESSION_SKIP_ASYNC_QUESTIONS_RUNTIME_CAPABILITY,
     AGENT_SESSION_TURN_ITEM_CAPABILITY,
     AGENT_SESSION_BACKGROUND_TASK_ROW_STOP_CAPABILITY,
