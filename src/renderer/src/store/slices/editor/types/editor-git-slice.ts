@@ -85,7 +85,7 @@ export type EditorGitSlice = {
     worktreePath: string,
     connectionId?: string,
     pushTarget?: GitPushTarget,
-    options?: GitRuntimeOperationOptions
+    options?: GitRuntimeOperationOptions & { reviewedPush?: () => Promise<void> }
   ) => Promise<void>
   rebaseFromBase: (
     worktreeId: string,

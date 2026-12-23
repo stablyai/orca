@@ -32,6 +32,7 @@ export { getAntigravityTuiStateScript } from './tui-state-script'
 const MAX_CAS_ATTEMPTS = 3
 const POSIX_SCRIPT = 'antigravity-tui-state.sh'
 const WINDOWS_SCRIPT = 'antigravity-tui-state.cmd'
+export const ANTIGRAVITY_TUI_STATE_SCRIPT_NAMES = [POSIX_SCRIPT, WINDOWS_SCRIPT] as const
 const getSettingsPath = (): string => join(homedir(), '.gemini', 'antigravity-cli', 'settings.json')
 const getMarkerPath = (): string => getSharedManagedScriptPath('antigravity-tui-state.installed')
 

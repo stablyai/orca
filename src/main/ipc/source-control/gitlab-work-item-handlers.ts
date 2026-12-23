@@ -32,11 +32,12 @@ export function registerGitLabWorkItemHandlers(store: Store, ipc: IpcHandleRegis
         page?: number
         perPage?: number
         query?: string
+        wakeWslDistro?: boolean
       }
     ) => {
       const repo = assertRegisteredRepo(args, store)
       const localGitArgs = localGitOptionArgs(store, repo)
-      // Listed as the new-workspace dialog opens or the user types: no user act, so a stopped distro refuses (E9).
+      // Only a user act (Cmd-J Retry) may start a stopped distro; listing as the dialog opens refuses (E9).
       return guardWslUncPathAccess(
         repo.path,
         () =>
@@ -50,7 +51,7 @@ export function registerGitLabWorkItemHandlers(store: Store, ipc: IpcHandleRegis
             repoConnectionId(repo),
             ...localGitArgs
           ),
-        { wslDistro: localGitArgs[0]?.wslDistro }
+        { wslDistro: localGitArgs[0]?.wslDistro, wake: args.wakeWslDistro === true }
       )
     }
   )
