@@ -117,7 +117,7 @@ it.each([
   'an offline host’s group chat in %s cannot open in a new window, only come back',
   (place, expected) => {
     const hostId = 'runtime:away' as const
-    // A paired server's groups are listed under that server's host.
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the catalog lists a paired server's groups under that server's host id, which the stored type has no room for.
     const away = { ...group, hostId } as unknown as BotGroup
     const claim: BotWindowClaim = {
       kind: 'bot',
