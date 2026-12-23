@@ -20,12 +20,15 @@ import {
   openBotChatTab,
   startAndOpenBotChat
 } from '@/components/bots/bot-session-open'
-import { openBotConnectorsTab, openBotSettings } from '@/components/bots/bot-settings-open'
 import {
   applyRoutedBotChatsOpen,
   applyRoutedItemNumberOpen,
+  applyRoutedPanelOpen,
   commitRoutedNavigation,
-  routedNavigationSeq
+  isGuardedRoutedTarget,
+  isRoutedRequestCurrent,
+  nextRoutedArrivalSeq,
+  withRoutedCommit
 } from './bot-chats-open-routing'
 import { findBotByWorkspace } from '@/components/bots/bot-workspace'
 import { openBotItem } from '@/components/bots/items/bot-item-open'
@@ -126,7 +129,7 @@ async function openDecision(request: BotOpenRequest, signal?: AbortSignal): Prom
 
 /** Apply an owner-routed bot open locally without bouncing it back to main. */
 export async function applyBotOpenRequest(request: BotOpenRequest): Promise<void> {
-  const startNavSeq = routedNavigationSeq()
+  const arrivalSeq = nextRoutedArrivalSeq()
   const { target } = request
   if (request.reviewId) {
     return receiveReviewOpen(request.reviewId, (signal) => openDecision(request, signal))
@@ -207,17 +210,16 @@ export async function applyBotOpenRequest(request: BotOpenRequest): Promise<void
     return
   }
   if (target.kind === 'chats') {
-    return applyRoutedBotChatsOpen(request, resolveTargetBot, startNavSeq)
+    return applyRoutedBotChatsOpen(request, resolveTargetBot, arrivalSeq)
   }
-  const guardedNav =
-    target.kind === 'home' || target.kind === 'item' || target.kind === 'itemNumber'
+  const guardedNav = isGuardedRoutedTarget(target)
   if (target.kind === 'home' || target.kind === 'item') {
     // A window main just opened takes this at boot, before the home's folder is in the store.
     await waitForWorkspaceSessionReady()
   }
   const bot =
-    !guardedNav || startNavSeq === routedNavigationSeq() ? await resolveTargetBot(request) : null
-  if (!bot || (guardedNav && startNavSeq !== routedNavigationSeq())) {
+    !guardedNav || isRoutedRequestCurrent(arrivalSeq) ? await resolveTargetBot(request) : null
+  if (!bot || (guardedNav && !isRoutedRequestCurrent(arrivalSeq))) {
     return
   }
   switch (target.kind) {
@@ -248,29 +250,19 @@ export async function applyBotOpenRequest(request: BotOpenRequest): Promise<void
       return
     case 'home':
     case 'item':
-      if (runFromOwnerRouting(() => openBotHome(bot))) {
-        commitRoutedNavigation()
+      if (withRoutedCommit(arrivalSeq, () => runFromOwnerRouting(() => openBotHome(bot)))) {
+        commitRoutedNavigation(arrivalSeq)
         if (target.kind === 'item') {
           runFromOwnerRouting(() => openBotItem(bot, target.uid))
         }
       }
       return
     case 'itemNumber':
-      return applyRoutedItemNumberOpen(bot, target.number, startNavSeq)
+      return applyRoutedItemNumberOpen(bot, target.number, arrivalSeq)
     case 'settings':
-      runFromOwnerRouting(() => openBotSettings(bot.id, target.place))
-      return
     case 'connectors':
-      runFromOwnerRouting(() => openBotConnectorsTab(bot, target.entryKey))
-      return
     case 'people':
-      runFromOwnerRouting(() => {
-        if (openBotHome(bot)) {
-          const store = useAppStore.getState()
-          store.setRightSidebarTab('bot-people')
-          store.setRightSidebarOpen(true)
-        }
-      })
+      applyRoutedPanelOpen(bot, target, arrivalSeq)
   }
 }
 

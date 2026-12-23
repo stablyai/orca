@@ -4,6 +4,7 @@ import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store'
 import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
 import { openBotHome, openBotWorkspace, readBots } from '@/lib/bot-catalog'
+import { chatOpenIntentRevision } from '@/lib/agent-session/open/chat-open-intent'
 import { routeBotOpen } from '@/lib/workspace/ownership/route-bot-open'
 import { isWorkspaceOwnedByThisWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { botConnectorRowKey, openBotConnectorPage } from './bot-connector-page'
@@ -205,16 +206,23 @@ export async function openBotChatsTab(
 ): Promise<boolean> {
   const openLocally = async (): Promise<boolean> => {
     try {
-      const opened = await openBotWorkspace(
+      const opening = openBotWorkspace(
         bot,
         options?.current ? { current: options.current } : undefined
       )
+      const expectedIntentRev = chatOpenIntentRevision()
+      const opened = await opening
       if (opened && options?.current?.() !== false) {
         onOpened?.()
         revealBotChats()
         return true
       }
-      if (!opened && options?.reportFailure && options.current?.() !== false) {
+      if (
+        !opened &&
+        options?.reportFailure &&
+        options.current?.() !== false &&
+        chatOpenIntentRevision() === expectedIntentRev
+      ) {
         showBotChatsOpenFailedToast()
       }
       return false

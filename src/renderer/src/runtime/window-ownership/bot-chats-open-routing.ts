@@ -4,7 +4,12 @@ import type { BotOpenRequest } from '../../../../shared/window-ownership/bot-ope
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { botThreadOpenRevision } from '@/lib/agent-session/open/bot-thread-open-lifecycle'
 import { chatOpenIntentRevision } from '@/lib/agent-session/open/chat-open-intent'
-import { openBotChatsTab, showBotChatsOpenFailedToast } from '@/components/bots/bot-settings-open'
+import {
+  openBotChatsTab,
+  openBotConnectorsTab,
+  openBotSettings,
+  showBotChatsOpenFailedToast
+} from '@/components/bots/bot-settings-open'
 import { openBotItemNumber } from '@/components/bots/items/bot-item-open'
 import { openBotHome } from '@/lib/bot-catalog'
 import { sayBotItemNotOpened } from '@/lib/bot-link-open'
@@ -13,49 +18,129 @@ import { runFromOwnerRouting } from '@/lib/workspace/ownership/route-bot-open'
 import { useAppStore } from '@/store/index'
 import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
 
-let committedNavSeq = 0
-let activeItemNumberAbort: AbortController | null = null
+let nextArrivalSeq = 0
+let lastCommittedArrivalSeq = 0
+let committingArrivalSeq: number | null = null
 
-export function routedNavigationSeq(): number {
-  return committedNavSeq
+type PendingItemNumberLookup = {
+  readonly controller: AbortController
+  readonly arrivalSeq: number
+}
+const activeItemNumberAborts = new Set<PendingItemNumberLookup>()
+
+export function nextRoutedArrivalSeq(): number {
+  nextArrivalSeq += 1
+  return nextArrivalSeq
 }
 
-/** Marks that a routed open committed navigation, cancelling older in-flight item-number lookups. */
-export function commitRoutedNavigation(): void {
-  committedNavSeq += 1
-  activeItemNumberAbort?.abort()
-  activeItemNumberAbort = null
+export function isRoutedRequestCurrent(arrivalSeq: number): boolean {
+  return arrivalSeq > lastCommittedArrivalSeq
+}
+
+/** Marks that a routed open committed local navigation, cancelling older in-flight item-number lookups. */
+export function commitRoutedNavigation(arrivalSeq: number): void {
+  if (arrivalSeq > lastCommittedArrivalSeq) {
+    lastCommittedArrivalSeq = arrivalSeq
+  }
+  for (const entry of activeItemNumberAborts) {
+    if (entry.arrivalSeq < arrivalSeq) {
+      entry.controller.abort()
+      activeItemNumberAborts.delete(entry)
+    }
+  }
+}
+
+/** Tags synchronous routed navigation commits so newer waiters ignore store changes from older routed opens. */
+export function withRoutedCommit<T>(arrivalSeq: number, action: () => T): T {
+  const previous = committingArrivalSeq
+  committingArrivalSeq = arrivalSeq
+  try {
+    return action()
+  } finally {
+    committingArrivalSeq = previous
+  }
+}
+
+export function isGuardedRoutedTarget(target: BotOpenRequest['target']): boolean {
+  return (
+    target.kind === 'home' ||
+    target.kind === 'item' ||
+    target.kind === 'itemNumber' ||
+    target.kind === 'settings' ||
+    target.kind === 'connectors' ||
+    target.kind === 'people'
+  )
+}
+
+/** Applies routed panel opens (`settings`, `connectors`, `people`) and commits navigation on success. */
+export function applyRoutedPanelOpen(
+  bot: Bot,
+  target: Extract<BotOpenRequest['target'], { kind: 'settings' | 'connectors' | 'people' }>,
+  arrivalSeq: number
+): void {
+  const opened = withRoutedCommit(arrivalSeq, () =>
+    runFromOwnerRouting(() => {
+      if (target.kind === 'settings') {
+        openBotSettings(bot.id, target.place)
+        return true
+      }
+      if (target.kind === 'connectors') {
+        return openBotConnectorsTab(bot, target.entryKey)
+      }
+      if (!openBotHome(bot)) {
+        return false
+      }
+      const store = useAppStore.getState()
+      store.setRightSidebarTab('bot-people')
+      store.setRightSidebarOpen(true)
+      return true
+    })
+  )
+  if (opened) {
+    commitRoutedNavigation(arrivalSeq)
+  }
 }
 
 /** Resolves a routed `itemNumber` target while aborting if a newer routed navigation commits first. */
 export async function applyRoutedItemNumberOpen(
   bot: Bot,
   number: number,
-  startNavSeq: number
+  arrivalSeq: number
 ): Promise<void> {
-  if (startNavSeq !== committedNavSeq) {
+  if (!isRoutedRequestCurrent(arrivalSeq)) {
     return
   }
-  const controller = new AbortController()
-  activeItemNumberAbort = controller
+  const entry: PendingItemNumberLookup = { controller: new AbortController(), arrivalSeq }
+  activeItemNumberAborts.add(entry)
+  let openedLocalPage = false
+  const openLocalPage = (pageBot: Bot): boolean => {
+    if (entry.controller.signal.aborted || !isRoutedRequestCurrent(arrivalSeq)) {
+      return false
+    }
+    const opened = withRoutedCommit(arrivalSeq, () => openBotHome(pageBot))
+    if (opened) {
+      openedLocalPage = true
+    }
+    return opened
+  }
   try {
-    const outcome = await openBotItemNumber({ bot, group: false }, number, openBotHome, {
+    const outcome = await openBotItemNumber({ bot, group: false }, number, openLocalPage, {
       always: bot,
       fromOwnerRouting: true,
-      signal: controller.signal
+      signal: entry.controller.signal
     })
-    if (controller.signal.aborted || startNavSeq !== committedNavSeq) {
+    if (entry.controller.signal.aborted || !isRoutedRequestCurrent(arrivalSeq)) {
       return
     }
     if (outcome === 'opened') {
-      commitRoutedNavigation()
+      if (openedLocalPage) {
+        commitRoutedNavigation(arrivalSeq)
+      }
     } else if (outcome !== 'cancelled') {
       sayBotItemNotOpened(outcome, bot.hostId)
     }
   } finally {
-    if (activeItemNumberAbort === controller) {
-      activeItemNumberAbort = null
-    }
+    activeItemNumberAborts.delete(entry)
   }
 }
 
@@ -91,7 +176,7 @@ function snapshotNavigation() {
 export async function applyRoutedBotChatsOpen(
   request: BotOpenRequest,
   resolveTargetBot: (request: BotOpenRequest) => Promise<Bot | null>,
-  startNavSeq: number
+  arrivalSeq: number
 ): Promise<void> {
   const initialLinks = botThreadOpenRevision()
   const initialChatIntents = chatOpenIntentRevision()
@@ -102,6 +187,9 @@ export async function applyRoutedBotChatsOpen(
     const state = snapshotNavigation()
     const prior = previous
     previous = state
+    if (committingArrivalSeq !== null && committingArrivalSeq < arrivalSeq) {
+      return
+    }
     const readinessTransition =
       (!prior.workspaceSessionReady && state.workspaceSessionReady) ||
       (!prior.terminalStartupRestorationReady && state.terminalStartupRestorationReady)
@@ -131,7 +219,7 @@ export async function applyRoutedBotChatsOpen(
     navigatedAway = true
   })
   const duringOpenCurrent = (): boolean =>
-    !navigatedAway && startNavSeq === committedNavSeq && botThreadOpenRevision() === initialLinks
+    !navigatedAway && isRoutedRequestCurrent(arrivalSeq) && botThreadOpenRevision() === initialLinks
   const preOpenCurrent = (): boolean =>
     duringOpenCurrent() && chatOpenIntentRevision() === initialChatIntents
   try {
@@ -148,12 +236,15 @@ export async function applyRoutedBotChatsOpen(
       return
     }
     openingHome = true
-    await runFromOwnerRouting(() =>
-      openBotChatsTab(bot, commitRoutedNavigation, {
-        current: duringOpenCurrent,
-        reportFailure: true
-      })
+    const opening = withRoutedCommit(arrivalSeq, () =>
+      runFromOwnerRouting(() =>
+        openBotChatsTab(bot, () => commitRoutedNavigation(arrivalSeq), {
+          current: duringOpenCurrent,
+          reportFailure: true
+        })
+      )
     )
+    await opening
   } finally {
     unsubscribe()
   }
