@@ -34,6 +34,7 @@ export type AdoptedTranscriptSource = {
   workspaceCwd: string
   /** Host-selected account store, never supplied by a wire caller or persisted. */
   conversationStore?: string
+  indexedCodexContinuation?: true
 }
 
 type AdoptedSourceIdentity = { sessionId: string | null; cwd: string | null }
@@ -113,6 +114,14 @@ export function adoptedTranscriptSourceObserver(input: {
     return { sessionId, cwd }
   }
   function observeRecord(record: Record<string, unknown> | null): boolean {
+    if (
+      input.source.indexedCodexContinuation &&
+      !sawCodexMetadata &&
+      (record?.type !== 'session_meta' ||
+        asRecord(record.payload)?.id !== input.source.providerSessionId)
+    ) {
+      throw new Error('The indexed conversation header does not match its identity.')
+    }
     if (!record) {
       return cwd !== null
     }

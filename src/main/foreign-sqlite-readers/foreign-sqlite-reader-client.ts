@@ -191,10 +191,10 @@ export class ForeignSqliteReaderClient {
     this.browserSiteCookieSource.dispose()
   }
 
-  readCodexStateThreadInfo(dbPath: string, threadId: string): Promise<CodexStateThreadInfo> {
+  readCodexStateThreadInfo(dbPath: string, threadId: string, includeChildren = true) {
     return this.codexStateThreadInfo.read(
-      JSON.stringify([dbPath, threadId]),
-      (id) => ({ id, kind: 'codexStateThreadInfo', dbPath, threadId }),
+      JSON.stringify([dbPath, threadId, includeChildren]),
+      (id) => ({ id, kind: 'codexStateThreadInfo', dbPath, threadId, includeChildren }),
       whenAbsent<CodexStateThreadInfo>(() => presence.sqliteDatabaseAbsent(dbPath), {
         ok: true,
         rolloutPath: null,

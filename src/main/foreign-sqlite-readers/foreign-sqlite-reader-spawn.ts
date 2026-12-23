@@ -59,6 +59,14 @@ export function readCodexStateThreadInfoFromWorker(
   return sharedClient.readCodexStateThreadInfo(dbPath, threadId)
 }
 
+export async function readCodexRolloutPathFromWorker(
+  dbPath: string,
+  threadId: string
+): Promise<string | null> {
+  const row = await sharedClient.readCodexStateThreadInfo(dbPath, threadId, false)
+  return row.ok ? row.rolloutPath : null
+}
+
 export function readCodexGoneRunRolloutFromWorker(
   codexHomePath: string,
   sqliteHomeEnv: string | null,
