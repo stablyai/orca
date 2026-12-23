@@ -1,4 +1,5 @@
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
+import { withTerminalWebglPrime } from '@/lib/pane-manager/terminal-rendering/terminal-webgl-chunk-prime'
 
 export const QuickOpen = lazy(() => import('../../components/file-actions/quick-open/QuickOpen'))
 export const WorkspaceCleanupDialog = lazy(
@@ -64,10 +65,12 @@ export const SetupGuideTelemetryObserver = lazy(() =>
     default: module.SetupGuideTelemetryObserver
   }))
 )
-export const FloatingTerminalPanel = lazy(() =>
-  import('../../components/floating-terminal/FloatingTerminalPanel').then((module) => ({
-    default: module.FloatingTerminalPanel
-  }))
+export const FloatingTerminalPanel = lazy(
+  withTerminalWebglPrime(() =>
+    import('../../components/floating-terminal/FloatingTerminalPanel').then((module) => ({
+      default: module.FloatingTerminalPanel
+    }))
+  )
 )
 // Load the pet asset/overlay only when enabled.
 export const PetOverlay = lazy(() => import('../../components/pet/PetOverlay'))

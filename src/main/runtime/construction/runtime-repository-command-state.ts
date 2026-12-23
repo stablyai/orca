@@ -49,6 +49,7 @@ import { projectGroupHookOwner } from '../../../shared/workspace-setup/hooks/wor
 export abstract class OrcaRuntimeWithRepositoryCommands extends OrcaRuntimeWithFileCommands {
   protected readonly gitCommands = new RuntimeGitCommands({
     resolveRuntimeGitTarget: (selector) => this.resolveRuntimeGitTarget(selector),
+    getFolderDiffCatalog: () => this.requireStore(),
     getRuntimeSettings: () => this.requireStore().getSettings(),
     getCommitMessageAgentEnvironment: () => this.accounts.getCommitMessageAgentEnvironment(),
     getStructuredAgentModelCatalog: () => this.structuredAgentModelCatalog(),
@@ -83,6 +84,7 @@ export abstract class OrcaRuntimeWithRepositoryCommands extends OrcaRuntimeWithF
         return
       }
       store.setWorktreeMeta(target, { pushTarget })
+      this.invalidateResolvedWorktreeCache()
     },
     ...createBranchSwitchHost({
       getStore: () => this.store,

@@ -1,7 +1,8 @@
 import type { IMessageProblem } from '../../shared/connector-imessage-contract'
 import { createHmac } from 'node:crypto'
-import type { DatabaseSync } from 'node:sqlite'
+import type SyncDatabase from '../sqlite/sync-database'
 import { scan, verifySendTarget, type Reader, type SelfRow } from './chat-db-reader'
+import type { SendFile } from './imessage-outbound-files'
 import { DELIVERY_UNKNOWN, connectionKey, transaction, type SelfChat } from './imessage-state'
 import { readProblem, retryRead } from './imessage-retry'
 import { requireIMessageHost } from './imessage-switch'
@@ -31,7 +32,7 @@ export function digest(secret: Uint8Array, text: string): string {
 }
 
 function match(
-  state: DatabaseSync,
+  state: SyncDatabase,
   row: SelfRow,
   secret: Uint8Array,
   signature: string,
@@ -117,7 +118,9 @@ export function readSelfChat(reader: Reader, now: number, signature: string) {
   return { ...result, requests, echoes, paired }
 }
 
-export type Reply = { request: string; id: string; text: string }
+export type Reply =
+  | { request?: string; id: string; text: string; file?: undefined }
+  | { request?: string; id: string; file: { path: string; name: string }; text?: undefined }
 export type Send = (
   target: SelfChat,
   text: string
@@ -128,14 +131,21 @@ export async function attemptReply(
   reply: Reply,
   send: Send,
   now: number,
-  maxSends: number
+  maxSends: number,
+  sendFile?: SendFile
 ) {
   const { state, connection } = reader
   const target = { ...reader.target }
-  const { text, id, request } = reply
-  if (!id || !text.trim() || text.includes('\0') || Buffer.byteLength(text) > 4096) {
+  const { id, request, file } = reply
+  if (
+    !id ||
+    (file
+      ? !sendFile || !file.path || !file.name || `${file.path}${file.name}`.includes('\0')
+      : !reply.text.trim() || reply.text.includes('\0') || Buffer.byteLength(reply.text) > 4096)
+  ) {
     return 'not-ready'
   }
+  let high = 0
   const outcome = transaction(state, () => {
     const secret = connectionKey(state, connection, target)
     if (
@@ -145,11 +155,17 @@ export async function attemptReply(
     ) {
       return 'paused'
     }
-    if (state.prepare('SELECT 1 FROM attempt WHERE reply=?').get(id)) {
-      return 'already-attempted'
+    const prior = state.prepare('SELECT outcome FROM attempt WHERE reply=?').get(id)
+    if (prior) {
+      return prior.outcome === 'uncertain' ? 'uncertain' : 'already-attempted'
     }
-    if (!state.prepare('SELECT 1 FROM request WHERE key=?').get(request)) {
-      return 'unknown-request'
+    let requestKey: string | null = null
+    if (request !== undefined) {
+      const found = state.prepare('SELECT key FROM request WHERE key=?').get(request)?.key
+      if (typeof found !== 'string') {
+        return 'unknown-request'
+      }
+      requestKey = found
     }
     const usage = state
       .prepare(
@@ -166,8 +182,11 @@ export async function attemptReply(
     if (Number(recent?.n) >= MAX_PER_MINUTE) {
       return 'deferred'
     }
-    const hash = digest(secret, text)
+    const hash = file
+      ? createHmac('sha256', secret).update('file:').update(id).digest('hex')
+      : digest(secret, reply.text)
     if (
+      !file &&
       !target.dedicatedAccount &&
       state
         .prepare(`SELECT 1 FROM attempt WHERE digest=? AND sent>? AND
@@ -177,14 +196,16 @@ export async function attemptReply(
       return 'deferred'
     }
     try {
-      retryRead(() => verifySendTarget(reader))
+      high = retryRead(() => verifySendTarget(reader))
     } catch (error) {
       if (error instanceof Error && error.message === 'IMESSAGE_BUSY') {
         return 'deferred'
       }
       return readProblem(error) ?? 'database'
     }
-    state.prepare('INSERT INTO attempt VALUES(?,?,?,?,NULL,NULL)').run(id, request, hash, now)
+    state
+      .prepare('INSERT INTO attempt (reply, request, digest, sent, outcome) VALUES(?,?,?,?,?)')
+      .run(id, requestKey, hash, now, file ? 'uncertain' : null)
     state
       .prepare(
         'INSERT INTO send_budget VALUES (?,1) ON CONFLICT(generation) DO UPDATE SET used=used+1'
@@ -197,7 +218,12 @@ export async function attemptReply(
   }
   try {
     requireIMessageHost()
-    const refused = await send(target, text)
+    const refused = file
+      ? await sendFile!(reader, high, file.path, file.name)
+      : await send(target, reply.text)
+    if (refused === 'uncertain') {
+      return refused
+    }
     if (refused) {
       transaction(state, () => {
         state.prepare('DELETE FROM attempt WHERE reply=?').run(id)
@@ -206,6 +232,9 @@ export async function attemptReply(
           .run(connection.generation)
       })
       return refused
+    }
+    if (file) {
+      state.prepare("UPDATE attempt SET outcome='submitted' WHERE reply=?").run(id)
     }
     return 'submitted'
   } catch {

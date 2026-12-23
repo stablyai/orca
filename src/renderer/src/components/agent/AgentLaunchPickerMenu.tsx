@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ComponentProps, type Ref } from 'react'
+import { useCallback, useEffect, useRef, useState, type ComponentProps, type Ref } from 'react'
 import { useAppStore } from '@/store/index'
 import { agentPickerDraftTargetAlive } from './agent-picker-draft-liveness'
 import { Input } from '@/components/ui/input'
@@ -60,6 +60,7 @@ export function AgentLaunchPickerMenu({
   draftForEntry,
   runLaunch,
   entries,
+  agent,
   hideSearch,
   initialQuery = '',
   searchInputRef,
@@ -79,6 +80,8 @@ export function AgentLaunchPickerMenu({
   draftForEntry?: (entry: AgentPickerEntry) => AgentPickerDraft
   runLaunch: AgentPickerMenuLaunch
   entries: AgentPickerEntry[]
+  /** The form's current agent, kept visible even when not installed on the host. */
+  agent?: AgentPickerEntry['agent'] | null
   hideSearch?: boolean
   /** Seeds the search field; read once when the menu mounts. */
   initialQuery?: string
@@ -106,9 +109,12 @@ export function AgentLaunchPickerMenu({
   } | null>(null)
   const openSetup = activeSetup?.id ?? null
   const root = useRef<HTMLDivElement>(null)
+  const focusSearch = useCallback(() => {
+    root.current?.querySelector<HTMLInputElement>('input')?.focus({ preventScroll: true })
+  }, [])
   const setups = setupDisabled ? [] : searchAgentPickerSetups(entries, query)
   const zeroReady = !query.trim() && isAgentMenuZeroReady(model)
-  const visible = zeroReady ? [] : listAgentPickerEntries(entries, query, [value?.agent])
+  const visible = zeroReady ? [] : listAgentPickerEntries(entries, query, [value?.agent, agent])
   // Filtering changes presentation; an active owner survives its result row disappearing.
   if (activeSetup) {
     const entry = entries.find((entry) => entry.agent === activeSetup.agent)
@@ -249,6 +255,7 @@ export function AgentLaunchPickerMenu({
                     setupDisabled={setupDisabled}
                     openSetup={openSetup}
                     onSetupOpenChange={setActiveSetup}
+                    returnFocus={hideSearch ? undefined : focusSearch}
                     disabled={disabled}
                     terminalBlocked={terminalBlocked}
                     runLaunch={runLaunch}
@@ -273,6 +280,7 @@ export function AgentLaunchPickerMenu({
                     setupDisabled={setupDisabled}
                     openSetup={openSetup}
                     onSetupOpenChange={setActiveSetup}
+                    returnFocus={hideSearch ? undefined : focusSearch}
                     label={setup.label}
                     searchDefault={showSearchDefault && setup === firstSetup}
                     source={source}
