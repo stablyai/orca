@@ -258,7 +258,7 @@ describe('an answer whose words Lark refuses', () => {
       'JSON without a code',
       {
         refuses: () => true,
-        refusal: () => Response.json({ msg: '' }, { status: 403 })
+        refusal: () => Response.json({ msg: 'empty response' }, { status: 403 })
       },
       'omt_1'
     ]
