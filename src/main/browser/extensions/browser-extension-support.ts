@@ -42,7 +42,7 @@ function isEnoentError(error: unknown): boolean {
   return typeof error === 'object' && error !== null && 'code' in error && error.code === 'ENOENT'
 }
 
-async function hasPersistedExtensionFiles(): Promise<boolean> {
+export async function hasPersistedBrowserExtensionFiles(): Promise<boolean> {
   try {
     return (await readdir(join(app.getPath('userData'), BROWSER_EXTENSIONS_DIR_NAME))).length > 0
   } catch (error) {
@@ -89,7 +89,7 @@ export async function initializeBrowserExtensionSupportIfEnabled(options: {
   savedBrowserTabs?: SavedBrowserTabsSource
 }): Promise<void> {
   if (options.enabled) {
-    if (await hasPersistedExtensionFiles()) {
+    if (await hasPersistedBrowserExtensionFiles()) {
       deferredStartupPending = false
       const { initializeBrowserExtensionSupport } = await import('./browser-extension-startup')
       initializeBrowserExtensionSupport(options)

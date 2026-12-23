@@ -23,9 +23,10 @@ import {
   AGENT_JOURNAL_PROMPT_INTENTS,
   type AgentJournalItemBody,
   type AgentJournalMessageItem,
-  type AgentJournalResolution,
   type AgentJournalRenderItem
 } from './agent-session-journal-types'
+import { AgentJournalResolutionSchema } from './agent-session-journal-resolution-schema'
+import { unwrapLazyZodSchema } from '../../schema/lazy-zod-schema'
 import { FreeTextInput } from './agent-session-journal-free-text-input-schema'
 import { BlockMcpApp, JournalMcpApp } from './agent-session-journal-mcp-app-schema'
 import { toolMetadataFields } from './agent-session-journal-tool-metadata-schema'
@@ -102,7 +103,8 @@ const PromptOption = z.object({
   label: z.string(),
   description: z.string().optional(),
   preview: z.string().optional(),
-  intent: z.enum(AGENT_JOURNAL_PROMPT_INTENTS).optional()
+  intent: z.enum(AGENT_JOURNAL_PROMPT_INTENTS).optional(),
+  sessionOnly: z.literal(true).optional()
 })
 
 const Question = z.object({
@@ -116,32 +118,7 @@ const Question = z.object({
   skippable: z.literal(true).optional()
 })
 
-const Resolution = z.object({
-  state: z.string().min(1),
-  selectedOptionId: z.string().nullable(),
-  answers: z
-    .array(
-      z.object({
-        questionId: z.string(),
-        optionIds: z.array(z.string()),
-        other: z.string().optional(),
-        attachments: z.array(z.string()).optional()
-      })
-    )
-    .optional(),
-  feedback: z.string().optional(),
-  resolvedBy: z.string().nullable(),
-  resolvedByDevice: z
-    .discriminatedUnion('kind', [
-      z.object({ kind: z.literal('current') }),
-      z.object({ kind: z.literal('named'), name: z.string() })
-    ])
-    .optional(),
-  resolvedAt: z.number().nullable(),
-  // Open like `state`: a cause a newer host writes must not turn the row malformed.
-  cancelCause: z.string().min(1).optional(),
-  delivered: z.boolean().optional()
-})
+const Resolution = unwrapLazyZodSchema(AgentJournalResolutionSchema)
 
 const MessageBody = z.object({
   kind: z.literal('message'),
@@ -300,10 +277,6 @@ export const AgentJournalRenderItemSchema = z.object({
   shortened: z.literal(true).optional(),
   ...AgentJournalProducerLinkageFields
 })
-
-export function isAgentJournalResolution(value: unknown): value is AgentJournalResolution {
-  return Resolution.safeParse(value).success
-}
 
 export function isAdmissibleAgentJournalItemBody(value: unknown): value is AgentJournalItemBody {
   return AgentJournalItemBodySchema.safeParse(value).success

@@ -128,6 +128,8 @@ export function startPullRequestLookup(args: {
                   }
                 : {}),
               ...(options?.userRefresh === true ? { userRefresh: true } : {}),
+              // As the IPC path: only a manual read may start the host's stopped WSL distro (E9).
+              ...((options?.reason ?? 'manual') === 'manual' ? { wakeWslDistro: true } : {}),
               ...(fallbackPRNumber !== null
                 ? { fallbackPRNumber, acceptMergedFallbackPR: fallbackPRSource !== null }
                 : {})

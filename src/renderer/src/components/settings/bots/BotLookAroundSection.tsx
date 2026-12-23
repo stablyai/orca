@@ -97,8 +97,9 @@ export function BotLookAroundSection({
   }
   const state = upNext?.state
   return (
-    <section className="space-y-4">
+    <section className="space-y-1 wrap-anywhere">
       <SettingsSubsectionHeader
+        className="flex-nowrap pb-2"
         title={t('settings.bots.lookAround.title', 'Look around')}
         description={lookAroundLine(setting, state?.lastLookedAt)}
         action={
@@ -113,7 +114,7 @@ export function BotLookAroundSection({
         <p className="text-xs text-muted-foreground">
           {t(
             'settings.bots.lookAround.onDescription',
-            'Reads connected apps and projects to suggest next steps. Read-only; it can’t post or change files.',
+            'Read connected apps and projects to suggest next steps. No posts or file changes.',
             { name: bot.name }
           )}
         </p>
