@@ -147,18 +147,21 @@ export function useNativeChatAsyncQuestions({
     }
   }, [scan, sourceKey, prompt])
   const save = skip?.save
-  const dismiss = useCallback(() => {
-    if (active.current !== owner) {
-      return
-    }
-    const ids = prompt?.occurrenceIds ?? []
-    dismissals.hideAsync(scopeKey, ids)
-    const newest = newestShownAsyncQuestionRow(contributors, sourceScope, prompt)
-    // A Skip the host did not save shows its card again, as the status still waits on it.
-    if (save && newest) {
-      void save(newest).catch(() => dismissals.forgetAsync(scopeKey, ids))
-    }
-  }, [owner, scopeKey, prompt, contributors, sourceScope, save])
+  const dismiss = useCallback(
+    (shown = prompt) => {
+      if (active.current !== owner) {
+        return
+      }
+      const ids = shown?.occurrenceIds ?? []
+      dismissals.hideAsync(scopeKey, ids)
+      const newest = newestShownAsyncQuestionRow(contributors, sourceScope, shown)
+      // A Skip the host did not save shows its card again, as the status still waits on it.
+      if (save && newest) {
+        void save(newest).catch(() => dismissals.forgetAsync(scopeKey, ids))
+      }
+    },
+    [owner, scopeKey, prompt, contributors, sourceScope, save]
+  )
   return {
     prompt,
     promptForQueue,

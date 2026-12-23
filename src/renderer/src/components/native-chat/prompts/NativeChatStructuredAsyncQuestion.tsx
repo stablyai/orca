@@ -193,7 +193,7 @@ export function NativeChatStructuredAsyncQuestion({
               setOperation(current)
             }
           }}
-          onCancel={dismiss}
+          onCancel={() => dismiss(prompt)}
         />
       </div>
       {collapsed ? (
