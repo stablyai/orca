@@ -63,7 +63,7 @@ export const WORKSPACE_CLEANUP_HANDLERS: Record<string, CommandHandler> = {
       'workspaceCleanup.preview'
     )
     const scopeNote =
-      'Cleanup covers only repositories owned by the selected Orca host. Use --environment <name> to preview another paired server.'
+      'This preview includes only workspaces local to the selected Orca host. SSH-backed workspaces are excluded. Use --environment <name> to preview another paired server.'
     printResult(
       { ...response, result: { ...response.result, scopeNote } },
       json,
