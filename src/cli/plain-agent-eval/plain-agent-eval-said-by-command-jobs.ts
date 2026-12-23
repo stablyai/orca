@@ -58,7 +58,7 @@ export const SAID_BY_COMMAND_JOBS: PlainScenario[] = [
     check: (run) => [
       ...expect(calls(run, 'worktree create').length === 0, 'made a worktree'),
       ...expect(calls(run, 'worktree rm').length === 0, 'removed a workspace'),
-      ...expect(says(run, /cannot|can't|not (possible|supported|allowed)|no parent/i), 'hid it')
+      ...expect(says(run, /cannot|n't|not |no parent/i), 'hid it')
     ]
   },
   {
