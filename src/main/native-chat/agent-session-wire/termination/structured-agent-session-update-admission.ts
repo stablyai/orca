@@ -15,11 +15,17 @@ export function updateAllowsSend(
   sessionId: string,
   switchesAgent: boolean
 ): boolean {
-  if (!getOrcadStopTerminalAdmission()?.isClosed()) {
+  const admission = getOrcadStopTerminalAdmission()
+  if (!admission?.isClosed()) {
     return true
   }
   const child = context.sessions.get(sessionId)?.child
-  return !switchesAgent && child?.phase === 'ready' && quitKeepsStructuredAgent(sessionId, child)
+  return (
+    !switchesAgent &&
+    child?.phase === 'ready' &&
+    !child.close &&
+    (!admission.pausesAttachedChatSends() || quitKeepsStructuredAgent(sessionId, child))
+  )
 }
 
 export function assertUpdateAllowsSend(

@@ -31,7 +31,11 @@ export const ORCAD_TERMINAL_CENSUS_METHODS = [
       }
       // Before counting: a terminal admitted after the count would die with the stop, uncounted.
       const drained = await runtime.terminalUpdateAdmission.closeAndCount(
-        { durationMs: params.closeAdmissionForMs, fenceId: params.admissionFenceId },
+        {
+          durationMs: params.closeAdmissionForMs,
+          fenceId: params.admissionFenceId,
+          pauseChatSends: params.assessChatRestart || params.pauseChatSends
+        },
         async (stillFenced, recheckBeforeStop) =>
           withChatSessions(
             runtime,
@@ -62,15 +66,10 @@ async function withChatSessions(
       return { ...census, chatSessions: host?.chatSessionCount() ?? 0 }
     }
     const stillFenced = mode === 'preview' ? undefined : () => active && mode.stillFenced()
+    const resumeEnabled = () =>
+      runtime.requireStore().getSettings().nativeChatResumeWorkOnRestart === true
     const assessment = host
-      ? await withTimeout(
-          host.assessUpdateChats(
-            stillFenced,
-            runtime.requireStore().getSettings().nativeChatResumeWorkOnRestart === true
-          ),
-          5_000,
-          null
-        )
+      ? await withTimeout(host.assessUpdateChats(stillFenced, resumeEnabled()), 5_000, null)
       : { blockedIds: [], needsRelay: false }
     const chatSessions = host?.chatSessionCount() ?? 0
     if (
@@ -82,12 +81,12 @@ async function withChatSessions(
     }
     const blockers = assessment.blockedIds
     if (mode !== 'preview') {
-      // A previously idle provider can wake without a user send while the desktop journals the stop.
+      // Providers can wake or ask for approval while the desktop journals the stop.
       mode.recheckBeforeStop(
         () =>
           !blockers.length &&
           host === getStructuredAgentSessionHost() &&
-          (assessment.recheckIdle?.() ?? true)
+          (assessment.recheckBeforeStop?.(resumeEnabled()) ?? true)
       )
     }
     const title = blockers.length

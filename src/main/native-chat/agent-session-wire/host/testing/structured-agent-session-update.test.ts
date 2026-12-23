@@ -72,8 +72,9 @@ it('keeps idle agents attached and cancels a fenced stop when the provider wakes
       { durationMs: 60_000, fenceId: 'update' },
       async (stillFenced, recheck) => {
         const assessment = await host.assessUpdateChats(stillFenced)
-        if (assessment.recheckIdle) {
-          recheck(assessment.recheckIdle)
+        const check = assessment.recheckBeforeStop
+        if (check) {
+          recheck(() => check(false))
         }
         return assessment.blockedIds
       }
@@ -186,6 +187,33 @@ it('blocks a direct turn asking for approval while restart eligibility is checke
   }
 })
 
+it('allows streamed text but cancels shutdown on an approval admitted after the final check', async () => {
+  const rig = await createQueuedMessageTestRig({ restartable: true, recoveryCapsule: true })
+  try {
+    await startContinuableTurn(rig)
+    const { recheckBeforeStop } = await rig.host.assessUpdateChats(() => true, true)
+    expect(recheckBeforeStop?.(false)).toBe(false)
+    const turn = { provider: 'codex', threadId: THREAD, turnId: 'turn-working' } as const
+    const scope = { turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+    rig
+      .providerEvents()
+      .appendItem(
+        { ...turn, ordinal: 2 },
+        { kind: 'message', role: 'assistant', blocks: [{ type: 'text', text: 'Progress' }] },
+        scope
+      )
+    expect(recheckBeforeStop?.(true)).toBe(true)
+    await rig.host.flushStreamedEvents(SESSION)
+    expect(recheckBeforeStop?.(true)).toBe(true)
+    rig.providerEvents().appendItem({ ...turn, ordinal: 3 }, pendingApproval().body, scope)
+    expect(recheckBeforeStop?.(true)).toBe(false)
+    await rig.host.flushStreamedEvents(SESSION)
+    expect(recheckBeforeStop?.(true)).toBe(false)
+  } finally {
+    await rig.dispose()
+  }
+})
+
 it('admits a direct running turn only for an opted-in update and continues it on the next host', async () => {
   const rig = await createQueuedMessageTestRig({ restartable: true, recoveryCapsule: true })
   try {
@@ -199,10 +227,8 @@ it('admits a direct running turn only for an opted-in update and continues it on
         { kind: 'message', role: 'assistant', blocks: [{ type: 'text', text: 'Still working' }] },
         { turnScope: AGENT_JOURNAL_THREAD_SCOPE }
       )
-    expect(await rig.host.assessUpdateChats(fenced, true)).toEqual({
-      blockedIds: [],
-      needsRelay: false
-    })
+    const ready = await rig.host.assessUpdateChats(fenced, true)
+    expect(ready.recheckBeforeStop?.(true)).toBe(true)
     expect(rig.host.chatSessionCount()).toBe(1)
     await rig.host.flushAllStreamedEvents({ trigger: 'quit' })
     rig.crashRestartHostProcess()

@@ -23,7 +23,7 @@ it('only admits fresh work on an established relay while the server is fenced', 
   try {
     await eventually(() => expect(sessions.get(HOST_TEST_SESSION)?.child?.phase).toBe('ready'))
     const message = restTestSend('Finish the review')
-    admission.close(60_000)
+    admission.close(60_000, 'update')
     expect(await rig.host.send(QUEUED_RIG_CALLER, message)).toMatchObject({
       ok: false,
       refusal: { code: 'execution_owner_reconciling' }
@@ -42,7 +42,7 @@ it('only admits fresh work on an established relay while the server is fenced', 
       unregister()
     }
   } finally {
-    admission.close(0)
+    admission.close(0, 'update')
     await rig.dispose()
   }
 })
@@ -59,23 +59,27 @@ it('keeps a send retryable when the update fence closes before its first journal
       expect(await host.assessUpdateChats()).toEqual({ blockedIds: [], needsRelay: false })
     )
     const assessment = await host.assessUpdateChats(() => true)
-    expect(assessment.recheckIdle?.()).toBe(true)
+    expect(assessment.recheckBeforeStop?.(false)).toBe(true)
     const message = restTestSend('Continue the review')
     const blocked = await host.send(QUEUED_RIG_CALLER, {
       ...message,
       beforeRun: () => {
-        admission.close(60_000)
+        admission.close(60_000, 'update')
       }
     })
     expect(blocked).toMatchObject({ ok: false, refusal: { code: 'execution_owner_reconciling' } })
     expect(await rig.submission(message.envelope.clientOperationId)).toBeUndefined()
-    admission.close(0)
+    admission.close(0, 'update')
+    // A terminal count still fences starts, but the original chat can take this retry.
+    await admission.closeAndCount({ durationMs: 60_000 }, async () => 0)
+    expect(admission.isClosed()).toBe(true)
     expect(await host.send(QUEUED_RIG_CALLER, message)).toMatchObject({ ok: true, replayed: false })
-    expect(assessment.recheckIdle?.()).toBe(false)
-    admission.close(60_000)
+    expect(assessment.recheckBeforeStop?.(false)).toBe(false)
+    admission.close(0)
+    admission.close(60_000, 'update')
     expect(await host.send(QUEUED_RIG_CALLER, message)).toMatchObject({ ok: true, replayed: true })
   } finally {
-    admission.close(0)
+    admission.close(0, 'update')
     await rig.dispose()
   }
 })
@@ -92,18 +96,18 @@ it('counts a chat before registration and leaves its fenced opening message retr
     const blocked = await host.create(QUEUED_RIG_CALLER, params, {
       firstMessage,
       beforeFirstMessage: async () => {
-        admission.close(60_000)
+        admission.close(60_000, 'update')
         expect((await host.assessUpdateChats()).blockedIds).toContain(id)
       }
     })
     expect(blocked).toMatchObject({ ok: false, refusal: { code: 'execution_owner_reconciling' } })
-    admission.close(0)
+    admission.close(0, 'update')
     expect(await host.create(QUEUED_RIG_CALLER, params, { firstMessage })).toMatchObject({
       ok: true,
       replayed: false
     })
   } finally {
-    admission.close(0)
+    admission.close(0, 'update')
     await rig.dispose()
   }
 })

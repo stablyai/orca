@@ -1,5 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { agentSessionRunPlacement } from '../../../../shared/agent-session/lifecycle/agent-session-run-placement'
+import { agentSessionProviderHandleChainHead } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
+import { agentSessionProviderHandleRoot } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
 import { agentSessionLeaseAdmitsWriter } from '../../../../shared/agent-session/lifecycle/leases/agent-session-lease-adjudication'
 import type { AgentSessionResumeMarker } from '../../../../shared/agent-session/lifecycle/resume/agent-session-resume-marker'
 import { structuredAgentSessionHandingOver } from '../delivery/structured-agent-session-handing-over'
@@ -22,7 +24,11 @@ export async function assessUpdateChats(
   host: UpdateHost,
   stillFenced?: Check,
   allowRestartResume = false
-): Promise<{ blockedIds: string[]; needsRelay: boolean; recheckIdle?: Check }> {
+): Promise<{
+  blockedIds: string[]
+  needsRelay: boolean
+  recheckBeforeStop?: (resumeEnabled: boolean) => boolean
+}> {
   const { sessions, runtimeState, lifetime, tasks, deps, clientDelivery } = host
   const safe = new Map<string, Check>()
   const restart = new Map<string, RestartCheck>()
@@ -77,6 +83,7 @@ export async function assessUpdateChats(
       const stillRunning = () => {
         const record = deps.store.getRecord(id)
         const placement = record && agentSessionRunPlacement(record)
+        const head = record && agentSessionProviderHandleChainHead(record.providerHandleChain)
         const turn = deps.adapter.liveTurnId?.(id)
         return (
           current() &&
@@ -85,7 +92,11 @@ export async function assessUpdateChats(
           placement.fence === child.fence &&
           record.lease.runtimeFence === child.fence &&
           agentSessionLeaseAdmitsWriter(record.lease) &&
+          !!head &&
+          agentSessionProviderHandleRoot(head.handle) === marker.providerHandleRoot &&
+          record.providerContextBoundary?.operationId === marker.contextClearOperationId &&
           !deps.store.isSessionExplicitlyClosed(id) &&
+          !runtimeState.hasDeliveryWork(id) &&
           !clientDelivery.childWorkOpen(id) &&
           !deps.adapter.holdsDispatch?.(id) &&
           (turn === undefined || turn === marker.work.id)
@@ -96,8 +107,6 @@ export async function assessUpdateChats(
       }
     })
   )
-  // Only idle agents must stay completely quiet. A resumable turn can keep streaming.
-  const idleChecks = stillFenced ? [...safe.values()] : []
   if (restart.size) {
     await checkRestartCandidates(host, restart, safe, stillFenced)
   }
@@ -109,24 +118,34 @@ export async function assessUpdateChats(
     ...runtimeState.acquireAborts.activeSessionIds()
   ])
   let needsRelay = false
+  let needsResume = false
+  const checks: Check[] = []
   for (const [id, { child }] of sessions) {
     if (child && quitKeepsStructuredAgent(id, child)) {
       needsRelay = true
       continue
     }
+    const check = safe.get(id)
+    const resumable = !!child && restart.has(id)
     if (
       runtimeState.hasDeliveryWork(id) ||
-      runtimeState.hasPendingIngress(id) ||
-      (child && ((stillFenced && !stillFenced()) || !safe.get(id)?.()))
+      (!resumable && runtimeState.hasPendingIngress(id)) ||
+      (child && ((stillFenced && !stillFenced()) || !check?.()))
     ) {
       blocked.add(id)
+    } else if (child && check && stillFenced) {
+      needsResume ||= resumable
+      checks.push(check)
     }
   }
   return {
     blockedIds: [...blocked],
     needsRelay,
-    ...(idleChecks.length && !blocked.size
-      ? { recheckIdle: () => idleChecks.every((check) => check()) }
+    ...(checks.length && !blocked.size
+      ? {
+          recheckBeforeStop: (resumeEnabled: boolean) =>
+            (!needsResume || resumeEnabled) && checks.every((check) => check())
+        }
       : {})
   }
 }
@@ -190,7 +209,10 @@ async function checkRestartCandidates(
     if (!session?.child) {
       return
     }
-    const unchanged = unchangedStructuredAgentSessionChild(session, session.child)
+    const revision = session.operationalRevision
+    const outputOnly = session.journal.watchAssistantOutput()
+    // Include writes admitted before the guard was installed in the final snapshot.
+    await session.journal.readInOrder(() => undefined)
     const latest = await restartMarker(host, sessionId)
     if (
       latest?.work.id === marker.work.id &&
@@ -199,14 +221,18 @@ async function checkRestartCandidates(
       latest.contextClearOperationId === marker.contextClearOperationId &&
       latest.providerHandleRoot === marker.providerHandleRoot
     ) {
-      safe.set(sessionId, () => current() && unchanged())
+      safe.set(sessionId, () => {
+        // Hand a buffered provider batch to the journal before checking for new prompts.
+        runtimeState.sealEventSink(sessionId)
+        return outputOnly() && current() && session.operationalRevision === revision
+      })
     }
   }
   await Promise.allSettled(candidates.map(refresh))
-  // A streaming write during the final read or a slower sibling's check gets one fresh snapshot.
+  // A change during a slower sibling's check gets one fresh snapshot.
   const advanced = candidates.filter(({ sessionId }) => {
     const proof = safe.get(sessionId)
-    return proof && (!proof() || runtimeState.hasPendingIngress(sessionId))
+    return proof && !proof()
   })
   if (advanced.length) {
     await Promise.allSettled(advanced.map(refresh))

@@ -42,6 +42,7 @@ export async function isDaemonSessionProvenLive(
 export class TerminalUpdateAdmission {
   private closedUntilMs = 0
   private fenceId: string | undefined
+  private pauseChatSends = false
   private checkBeforeStop: (() => boolean) | undefined
   private heldUntilExit = false
   private closeLeases = 0
@@ -54,7 +55,7 @@ export class TerminalUpdateAdmission {
   ) {}
 
   /** Closes admission for `durationMs` (0 reopens); returns when it reopens on its own. */
-  close(durationMs: number, fenceId?: string): number {
+  close(durationMs: number, fenceId?: string, pauseChatSends = false): number {
     // A legacy close or release cannot replace a live fence owned by another operation.
     if (this.fenceId && this.isClosed() && this.fenceId !== fenceId) {
       return 0
@@ -63,6 +64,7 @@ export class TerminalUpdateAdmission {
       return 0
     }
     this.fenceId = durationMs > 0 ? fenceId : undefined
+    this.pauseChatSends = durationMs > 0 && (!!fenceId || pauseChatSends)
     this.checkBeforeStop = undefined
     this.closedUntilMs = durationMs > 0 ? this.now() + durationMs : 0
     return this.closedUntilMs
@@ -85,8 +87,14 @@ export class TerminalUpdateAdmission {
     }
     // Once admission reopens, a clock adjustment cannot make its old census valid again.
     this.fenceId = undefined
+    this.pauseChatSends = false
     this.checkBeforeStop = undefined
     return false
+  }
+
+  /** A terminal-only count fences provider starts but need not stop work on an attached agent. */
+  pausesAttachedChatSends(): boolean {
+    return this.heldUntilExit || this.closeLeases > 0 || (this.pauseChatSends && this.isClosed())
   }
 
   /**
@@ -170,7 +178,9 @@ export class TerminalUpdateAdmission {
 
   /** Closes admission, waits for pre-close spawns to settle, then runs `count`. */
   async closeAndCount<T>(
-    mode: { durationMs: number; fenceId?: string } | { lease: true; signal?: AbortSignal },
+    mode:
+      | { durationMs: number; fenceId?: string; pauseChatSends?: boolean }
+      | { lease: true; signal?: AbortSignal },
     count: (
       stillFenced: () => boolean,
       recheckBeforeStop: (check: () => boolean) => void
@@ -178,7 +188,8 @@ export class TerminalUpdateAdmission {
   ) {
     const signal = 'lease' in mode ? mode.signal : undefined
     signal?.throwIfAborted()
-    const closedUntil = 'lease' in mode ? 0 : this.close(mode.durationMs, mode.fenceId)
+    const closedUntil =
+      'lease' in mode ? 0 : this.close(mode.durationMs, mode.fenceId, mode.pauseChatSends)
     const lostFence = () =>
       'durationMs' in mode &&
       mode.durationMs > 0 &&
