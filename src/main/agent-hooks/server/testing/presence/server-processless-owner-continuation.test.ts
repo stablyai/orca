@@ -433,6 +433,34 @@ describe('a process-less Claude pane owner continuing across sessions', () => {
         state: 'working',
         providerSession: { id: 'S1' }
       })
+
+      // Even though the restarted relay holds SB2 as its local owner, S1 clearing with SessionEnd still advances desktop S1 -> S2.
+      await postToRelay(relay, '/hook/claude', {
+        hook_event_name: 'SessionEnd',
+        reason: 'clear',
+        session_id: 'S1'
+      })
+      await postToRelay(relay, '/hook/claude', {
+        hook_event_name: 'SessionStart',
+        source: 'clear',
+        session_id: 'S2'
+      })
+      await postToRelay(relay, '/hook/codex', {
+        hook_event_name: 'UserPromptSubmit',
+        session_id: 'codex-2',
+        prompt: 'second codex'
+      })
+      await postToRelay(relay, '/hook/claude', {
+        hook_event_name: 'UserPromptSubmit',
+        session_id: 'S2',
+        prompt: 'owner resumed after clear'
+      })
+      expect(row()).toMatchObject({
+        agentType: 'claude',
+        state: 'working',
+        prompt: 'owner resumed after clear',
+        providerSession: { id: 'S2' }
+      })
     } finally {
       relay.stop()
     }
