@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { formatNativeChatFileReference } from '../native-chat/input/composer/agent-image-paste'
 import {
   botGroupAudience,
+  botGroupDraftAudience,
   botGroupQuotedReplyDraft,
   botGroupReplyDraft,
   botGroupReplyMentions
@@ -107,6 +108,15 @@ it('keeps a header reply addressed to the shorter name without losing extra ment
   const extra = botGroupReplyDraft('bot-alice', 'ask @Code Review', group, roster)
   expect(extra).toBe('@Code, ask @Code Review')
   expect(botGroupAudience(extra, group, roster)).toEqual(['bot-alice', 'bot-bob'])
+})
+
+it.each([
+  'Heads up ``@everyone`` about this, @Bob can you take it?',
+  'Ask @Bob about ``run `git status` with @Alice please``'
+])('only addresses mentions outside inline code in %s', (text) => {
+  const room = { ...group, replyMode: { kind: 'all' as const } }
+  expect(botGroupDraftAudience(text, room, bots)).toEqual({ ids: ['bot-bob'], addressed: true })
+  expect(botGroupAudience(text, room, bots)).toEqual(['bot-bob'])
 })
 
 describe('botGroupQuotedReplyDraft', () => {
