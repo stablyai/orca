@@ -8,4 +8,6 @@ export type AddRepoPathOptions = {
   onWindowsDriveRefusal?: (refusal: WslHostWindowsDriveRefusal) => void
   /** The user chose an agents-only folder on a WSL host's Windows drive; only a folder add sends it. */
   allowWindowsDrive?: boolean
+  /** Opening a project already in the catalog (e.g. an existing folder as a workspace) must not reset its saved Orca hook approvals. */
+  preserveExistingHookTrust?: boolean
 }

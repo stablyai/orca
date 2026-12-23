@@ -158,6 +158,8 @@ export type NewWorkspaceComposerCardProps = {
   sparseControlsEnabled?: boolean
   onAddProjectOverride?: () => void
   onAddProjectEntryRequest?: (request: AddRepoDialogEntryRequest) => void
+  /** Open a local folder as a blank folder workspace without picking a project first. */
+  onOpenFolderAsBlankWorkspace?: () => void
   onNestedDialogOpenChange?: (open: boolean) => void
   onManageProjects?: (repoId: string | null) => void
   onManageHosts?: () => void

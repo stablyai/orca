@@ -1,5 +1,5 @@
 import React, { useLayoutEffect, useRef, useState } from 'react'
-import { ChevronRight, Plus, Settings } from 'lucide-react'
+import { ChevronRight, FolderOpen, Plus, Settings } from 'lucide-react'
 import type { AddRemoteHostMode } from '@/components/sidebar/host-admission/ssh/AddRemoteHostDialog'
 import type { AddRepoDialogEntryRequest } from '@/components/sidebar/project-admission/dialog/add-repo-dialog-types'
 import { ADD_PROJECT_MENU_ATTRIBUTE } from '@/components/sidebar/project-admission/menu/add-project-menu-dom'
@@ -30,6 +30,8 @@ export function ProjectComboboxAddProjectOption({
   armed,
   manageOptionId,
   manageArmed = false,
+  openBlankWorkspaceOptionId,
+  openBlankWorkspaceArmed = false,
   cascadeOpen,
   cascadeAutoFocus,
   addProjectMenu,
@@ -39,6 +41,8 @@ export function ProjectComboboxAddProjectOption({
   onArmManage,
   onCommitPlain,
   onCommitManage,
+  onArmOpenBlankWorkspace,
+  onCommitOpenBlankWorkspace,
   onCascadeOpenChange,
   onCascadeAutoFocusChange,
   onCloseCombobox,
@@ -48,6 +52,8 @@ export function ProjectComboboxAddProjectOption({
   armed: boolean
   manageOptionId?: string
   manageArmed?: boolean
+  openBlankWorkspaceOptionId?: string
+  openBlankWorkspaceArmed?: boolean
   cascadeOpen: boolean
   cascadeAutoFocus: boolean
   addProjectMenu?: ProjectComboboxAddProjectMenu
@@ -57,6 +63,8 @@ export function ProjectComboboxAddProjectOption({
   onArmManage?: () => void
   onCommitPlain: () => void
   onCommitManage?: () => void
+  onArmOpenBlankWorkspace?: () => void
+  onCommitOpenBlankWorkspace?: () => void
   onCascadeOpenChange: (open: boolean) => void
   onCascadeAutoFocusChange: (autoFocus: boolean) => void
   onCloseCombobox: () => void
@@ -69,6 +77,10 @@ export function ProjectComboboxAddProjectOption({
   const manageLabel = t(
     'auto.components.new.workspace.ProjectCombobox.manageProjects',
     'Manage projects'
+  )
+  const openBlankWorkspaceLabel = t(
+    'auto.components.new.workspace.ProjectCombobox.openFolderAsBlankWorkspace',
+    'Open folder as blank workspace…'
   )
 
   const syncCascadeSide = (): void => {
@@ -89,7 +101,7 @@ export function ProjectComboboxAddProjectOption({
     }
   }, [cascadeOpen])
 
-  if (!addProjectMenu && !onAddProject && !onManageProjects) {
+  if (!addProjectMenu && !onAddProject && !onManageProjects && !onCommitOpenBlankWorkspace) {
     return null
   }
 
@@ -179,6 +191,27 @@ export function ProjectComboboxAddProjectOption({
             <Plus className="size-3.5 text-muted-foreground" />
           </span>
           <span className="truncate">{label}</span>
+        </div>
+      ) : null}
+      {onCommitOpenBlankWorkspace ? (
+        <div
+          role="option"
+          id={openBlankWorkspaceOptionId}
+          aria-selected={openBlankWorkspaceArmed}
+          data-armed={openBlankWorkspaceArmed || undefined}
+          onMouseDown={(event) => event.preventDefault()}
+          onMouseMove={onArmOpenBlankWorkspace}
+          onClick={onCommitOpenBlankWorkspace}
+          className={cn(
+            COMBOBOX_MENU_ROW,
+            'min-h-8 py-2',
+            openBlankWorkspaceArmed && 'bg-accent text-accent-foreground'
+          )}
+        >
+          <span className="flex h-4 w-4 shrink-0 items-center justify-center">
+            <FolderOpen className="size-3.5 text-muted-foreground" />
+          </span>
+          <span className="truncate">{openBlankWorkspaceLabel}</span>
         </div>
       ) : null}
       {onManageProjects ? (

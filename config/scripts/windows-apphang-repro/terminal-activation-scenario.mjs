@@ -62,7 +62,8 @@ async function setupAppFixture(page, fixture, gpuMode, sourceControl) {
           })
           await store.getState().fetchWorktrees(repo.id, { requireAuthoritative: true })
 
-          const plainRepo = await store.getState().addNonGitFolder(plainPath)
+          const plainAdd = await store.getState().addNonGitFolder(plainPath)
+          const plainRepo = plainAdd?.repo
           if (!plainRepo) {
             throw new Error('addNonGitFolder returned null.')
           }
