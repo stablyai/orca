@@ -191,4 +191,57 @@ describe('MCP skills manifest & listing invariants', () => {
     )
     expect((await sseAnswer(stream, 3, 1024))?.result).toEqual({ ok: true })
   })
+
+  it('lets protocol headers win over any-case configured headers and reads any-case SSE', async () => {
+    let sent = new Headers()
+    const server = {
+      ...HTTP,
+      headers: {
+        Authorization: 'Bearer t',
+        'Content-Type': 'text/plain',
+        Accept: 'application/vnd.foo+json, application/json',
+        'MCP-Name': 'stale'
+      }
+    }
+    const conn = httpSkillsConnection(server, async (_url, init) => {
+      sent = new Headers(init?.headers)
+      return new Response('data: {"jsonrpc":"2.0","id":1,"result":{"ok":true}}\n\n', {
+        headers: { 'content-type': 'Text/Event-Stream; charset=utf-8' }
+      })
+    })
+    const params = { uri: 'skill://a/SKILL.md' }
+    await expect(
+      conn.request('resources/read', params, new AbortController().signal)
+    ).resolves.toEqual({ ok: true })
+    expect(sent.get('authorization')).toBe('Bearer t')
+    expect(sent.get('content-type')).toBe('application/json')
+    expect(sent.get('accept')).toBe('application/vnd.foo+json, application/json, text/event-stream')
+    expect(sent.get('mcp-name')).toBe('skill://a/SKILL.md')
+  })
+
+  it('does not re-probe an unauthorized server until it is invalidated', async () => {
+    let now = 0
+    let calls = 0
+    const listings = new McpSkillsListings(
+      async (server) => {
+        if (server.transport !== 'http') {
+          throw new Error('expected http server')
+        }
+        return httpSkillsConnection(server, async () => {
+          calls += 1
+          return new Response('', { status: 401 })
+        })
+      },
+      () => now
+    )
+
+    expect(await listings.list(HTTP)).toEqual({ status: 'unauthorized' })
+    now = 10_000_000_000
+    expect(await listings.list(HTTP)).toEqual({ status: 'unauthorized' })
+    expect(calls).toBe(1)
+
+    listings.invalidateServer(HTTP.name)
+    expect(await listings.list(HTTP)).toEqual({ status: 'unauthorized' })
+    expect(calls).toBe(2)
+  })
 })

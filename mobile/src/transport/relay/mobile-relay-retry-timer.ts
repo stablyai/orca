@@ -1,6 +1,6 @@
 import type { ScheduleTimer } from '../../platform/timer-scheduler'
 
-type RetryTimerDependencies = {
+export type RetryTimerDependencies = {
   now: () => number
   setTimer: ScheduleTimer
   clearTimer: typeof clearTimeout

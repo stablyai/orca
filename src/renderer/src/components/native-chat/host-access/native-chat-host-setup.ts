@@ -2,8 +2,9 @@ import { createContext, useCallback, useContext, useMemo, useState } from 'react
 import { useManagedAccountSignIn } from './native-chat-managed-account-sign-in'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
-import type { Translate } from '@/i18n/use-translate'
+import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { runtimeHostStatusEntry } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { getRendererAppPlatform } from '@/app-shell/platform/renderer-app-platform'
@@ -27,7 +28,6 @@ import {
 } from './native-chat-host-command-terminal'
 import type { AgentCliUpdateView } from '@/components/agent-cli-update/use-agent-cli-update'
 import { useNativeChatCliUpdate } from './native-chat-cli-update'
-import { openAgentSettingsAction } from '@/components/settings/navigation/open-agent-settings'
 import { useNativeChatAgySignIn } from './native-chat-agy-sign-in'
 import { useNativeChatUnresolvedFailureRows } from './use-native-chat-unresolved-failure-rows'
 import { isTuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent-config'
@@ -38,13 +38,14 @@ import {
   activeSignInAccountLabel
 } from './native-chat-sign-in-account'
 import { useNativeChatTerminalSignIn } from './native-chat-terminal-sign-in'
+import { nativeChatSignInHostLabel } from '../pane/ownership/use-structured-agent-session-host-label'
 
 const SIGN_IN_FAILURE_KINDS: ReadonlySet<string> = new Set([
   'notSignedIn',
   'claudeAccountFolderMissing'
 ])
 
-function isNativeChatSignInFailureKind(
+export function isNativeChatSignInFailureKind(
   kind: string | undefined,
   signIn?: NativeChatSignIn | null
 ): boolean {
@@ -101,47 +102,14 @@ export type NativeChatHostSetup = {
   signInAccountLabel?: string
   /** True when this chat's latest automatic-switch note moved it to `signInAccountLabel`. */
   switchedToSignInAccount?: boolean
+  /** Host display name so a not-signed-in notice says which host's login was checked. */
+  hostLabel?: string
 }
 
 export const NativeChatHostSetupContext = createContext<NativeChatHostSetup | null>(null)
 
 export function useNativeChatHostSetupView(): NativeChatHostSetup | null {
   return useContext(NativeChatHostSetupContext)
-}
-
-/** The one action that fixes `kind` on the chat's host, shared by notices and transcript rows. */
-export function nativeChatSetupAction(
-  kind: string | undefined,
-  setup: NativeChatHostSetup | null | undefined,
-  t: Translate = translate
-): { label: string; primary: true; disabled: boolean; onClick: () => void } | undefined {
-  const signIn = setup?.signIn
-  if (signIn && !signIn.signedIn && isNativeChatSignInFailureKind(kind, signIn)) {
-    return {
-      label: signIn.signingIn
-        ? t('components.native-chat.claudeSignIn.signingIn', 'Signing in…')
-        : t('accounts.claude.signIn', 'Sign in'),
-      primary: true,
-      disabled: signIn.signingIn,
-      onClick: signIn.signIn
-    }
-  }
-  const install = setup?.install
-  if (install && kind === 'cliMissing') {
-    return {
-      label:
-        install.phase === 'install'
-          ? t('components.native-chat.install.cliInstall', 'Install')
-          : t('components.native-chat.install.cliRecheck', 'Check again'),
-      primary: true,
-      disabled: install.busy,
-      onClick: install.run
-    }
-  }
-  if (kind === 'agentCommandNotRunnable') {
-    return { ...openAgentSettingsAction(setup?.host, t), primary: true }
-  }
-  return undefined
 }
 
 type NativeChatHostSetupInput = {
@@ -206,9 +174,9 @@ function useNativeChatSignIn(
     signInFailureRows
   )
   // Why local only: a remote host's Command setting lives in that host's settings.
-  const commandOverride = useAppStore((s) =>
+  const commandOverride = useAppStoreKey('settings', (settings) =>
     input.target.kind === 'local' && isTuiAgent(input.agent)
-      ? s.settings?.agentCmdOverrides?.[input.agent]
+      ? settings?.agentCmdOverrides?.[input.agent]
       : undefined
   )
   const signInOptions = {
@@ -297,8 +265,14 @@ function useNativeChatInstall(
 export function useNativeChatHostSetup(input: NativeChatHostSetupInput): NativeChatHostSetup {
   // Why local only: the hidden sign-in runs on this device, and local chats run on its host.
   // Codex only when the failure names its managed account, as mobile's notice does.
-  const accountId = useAppStore((s) => activeManagedSignInAccountId(s.settings, input))
+  const t = useTranslate()
+  const accountId = useAppStoreKey('settings', (settings) =>
+    activeManagedSignInAccountId(settings, input)
+  )
   const rawSignInAccountLabel = useAppStore((s) => activeSignInAccountLabel(s, input, accountId))
+  const hostLabel = useAppStore((s) =>
+    input.hasSignInNotice ? nativeChatSignInHostLabel(s, input.target, t) : null
+  )
   // One terminal for both, so a double press across them can't open two.
   const terminal = useNativeChatHostCommandTerminal(input)
   const signIn = useNativeChatSignIn(input, terminal, accountId)
@@ -321,7 +295,8 @@ export function useNativeChatHostSetup(input: NativeChatHostSetupInput): NativeC
       host: input.target,
       unresolvedFailureRows,
       ...(signInAccountLabel ? { signInAccountLabel } : {}),
-      ...(switchedToSignInAccount ? { switchedToSignInAccount } : {})
+      ...(switchedToSignInAccount ? { switchedToSignInAccount } : {}),
+      ...(hostLabel ? { hostLabel } : {})
     }),
     [
       signIn,
@@ -330,7 +305,8 @@ export function useNativeChatHostSetup(input: NativeChatHostSetupInput): NativeC
       input.target,
       unresolvedFailureRows,
       signInAccountLabel,
-      switchedToSignInAccount
+      switchedToSignInAccount,
+      hostLabel
     ]
   )
 }

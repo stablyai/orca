@@ -34,6 +34,9 @@ export type PiRpcLaunchOptions = {
   tools?: PiToolLimit
   /** Orca's background-work bridge for this launch; absent when it could not be prepared. */
   backgroundWork?: PiBackgroundWorkLaunch
+  /** Orca's background-compaction hook extension path; absent when unavailable or limited-tools. */
+  backgroundCompactionExtension?: string
+  rosterExtension?: string
   /** The extension that registers a bot's own tools, and the servers it reads; absent: none. */
   botTools?: { extension: string; servers: string }
 }
@@ -115,6 +118,22 @@ export function piToolLimit(
   return tools
 }
 
+function piToolSelectionFlag(args: readonly string[]): string | undefined {
+  return args.map((arg) => arg.split('=')[0]).find((flag) => PI_TOOL_SELECTION_FLAGS.includes(flag))
+}
+
+// A sessionless probe starts no tools or MCP servers when Pi can skip them and the Command picks none.
+export function piSessionlessToolLimit(
+  release: AgentCliVersionCheck,
+  prefixArgs: readonly string[]
+): 'none' | undefined {
+  return release.status === 'ready' &&
+    compareAppVersions(release.version, PI_LIMITED_TOOLS_MINIMUM_VERSION) >= 0 &&
+    !piToolSelectionFlag(prefixArgs)
+    ? 'none'
+    : undefined
+}
+
 /** Pi stores its own sessions; an explicit session file is shared with terminal resumes. */
 export function buildPiRpcLaunch(options: PiRpcLaunchOptions): ProviderProcessLaunch {
   if (!options.fullAccess) {
@@ -130,13 +149,9 @@ export function buildPiRpcLaunch(options: PiRpcLaunchOptions): ProviderProcessLa
     throw new Error('Pi fork requires one source session file')
   }
   const args = [...(options.extraArgs ?? [])]
-  const selection =
-    options.tools &&
-    [...(options.prefixArgs ?? []), ...args].find((arg) =>
-      PI_TOOL_SELECTION_FLAGS.includes(arg.split('=')[0])
-    )
+  const selection = options.tools && piToolSelectionFlag([...(options.prefixArgs ?? []), ...args])
   if (selection) {
-    throw new Error(`Pi ${selection.split('=')[0]} conflicts with a limited tool launch`)
+    throw new Error(`Pi ${selection} conflicts with a limited tool launch`)
   }
   let provider = false
   let model = false
@@ -187,6 +202,10 @@ export function buildPiRpcLaunch(options: PiRpcLaunchOptions): ProviderProcessLa
       ...(options.tools === 'read' ? ['--tools', PI_READ_TOOLS.join(','), '--no-mcp'] : []),
       ...(options.tools === 'none' ? ['--no-tools', '--no-mcp'] : []),
       ...(options.backgroundWork ? ['--extension', options.backgroundWork.extension] : []),
+      ...(options.backgroundCompactionExtension
+        ? ['--extension', options.backgroundCompactionExtension]
+        : []),
+      ...(options.rosterExtension ? ['--extension', options.rosterExtension] : []),
       ...(options.botTools ? ['--extension', options.botTools.extension] : []),
       ...(options.sessionFile ? ['--session', options.sessionFile] : []),
       ...(options.forkFile ? ['--fork', options.forkFile] : [])

@@ -1,3 +1,4 @@
+import type { AttachmentInsertion } from '../../composer/editor/native-chat-composer-input'
 import { resolveContinuedRuntimeEnvironmentRevision } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
 import { translate } from '@/i18n/i18n'
 import type {
@@ -8,7 +9,9 @@ import type {
 export type NativeChatAttachmentFocusOptions = { focus?: boolean }
 
 export type NativeChatResolvedPathOperation = {
-  apply: (insertReferences: ((paths: string[]) => void) | null) => boolean
+  apply: (
+    insertReferences: ((paths: string[], placements?: AttachmentInsertion[]) => void) | null
+  ) => boolean
   cancel: () => void
 }
 

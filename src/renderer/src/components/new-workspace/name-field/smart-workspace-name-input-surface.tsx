@@ -4,12 +4,10 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { WorkspaceEmojiPickerButton } from '@/components/workspace-emoji/WorkspaceEmojiPickerButton'
-import { isImeCompositionKeyDown } from '@/lib/text-input/ime/ime-composition-keyboard-event'
-import { isCommandInputCaretKey } from '@/lib/keyboard/command-input-caret-keys'
 import { isBlockingJiraUrlIntent } from '../../../../../shared/new-workspace/smart-workspace-source-results'
 import { isBlockingLinearUrlIntent } from '../../../../../shared/new-workspace/smart-workspace-linear-intent'
+import { handleSmartWorkspaceNameKeyDown } from './smart-workspace-name-keyboard'
 import { isComposerFieldToFieldFocus } from './smart-workspace-source-popover-focus'
-import { replaceCompletedWorkspaceEmojiShortcode } from '@/lib/workspace/display/workspace-emoji-shortcodes'
 import { cn } from '@/lib/class-names'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
@@ -24,9 +22,11 @@ export function renderSmartWorkspaceNameInput(
     selectedSource,
     setSelectedSourceNode,
     onClearSelectedSource,
+    nameInputFocusRing,
     cancelLocalInputFocusFrame,
     localInputFocusFrameRef,
     localInputRef,
+    inputId,
     openSelectedSource,
     onPlainEnter,
     ActiveInputIcon,
@@ -35,29 +35,16 @@ export function renderSmartWorkspaceNameInput(
     setInputNode,
     value,
     disabled,
-    markSourcePopoverUserEngaged,
-    setOpen,
+    openSourcePopover,
     setEmojiCursor,
     applyEmojiReplacement,
+    completeEmojiShortcode,
     onValueChange,
-    tryOpenSourcePopover,
-    tabsListRef,
-    emojiMenuOpen,
-    emojiSuggestions,
-    resolvedEmojiCommandValue,
-    setEmojiCommandValue,
-    selectedEmojiSuggestion,
-    handleEmojiSelect,
-    open,
-    rows,
-    resolvedCommandValue,
-    handleSelect,
     jiraSource,
     placeholder,
     jiraStatusId,
     linearStatusId,
     unresolvedLinearUrlIntent,
-    blockingTaskUrlResolution,
     handleEmojiPickerOpenChange,
     handleEmojiPickerValueChange
   } = controller
@@ -181,20 +168,20 @@ export function renderSmartWorkspaceNameInput(
         )}
       />
       <Input
+        id={inputId}
         ref={setInputNode}
         data-workspace-name-input="true"
         value={value}
+        focusFeedback={nameInputFocusRing.focusFeedback}
         onPointerDown={() => {
-          if (!disabled && mode !== 'text') {
-            markSourcePopoverUserEngaged()
-            setOpen(true)
-          }
+          nameInputFocusRing.onPointerDown()
+          openSourcePopover()
         }}
         onClick={(event) => setEmojiCursor(event.currentTarget.selectionStart)}
         onChange={(event) => {
           const nextValue = event.target.value
           const nextCursor = event.target.selectionStart
-          const completedEmoji = replaceCompletedWorkspaceEmojiShortcode(nextValue, nextCursor)
+          const completedEmoji = completeEmojiShortcode(nextValue, nextCursor)
           if (completedEmoji) {
             applyEmojiReplacement(completedEmoji)
             return
@@ -203,10 +190,7 @@ export function renderSmartWorkspaceNameInput(
           cancelLocalInputFocusFrame()
           onValueChange(nextValue)
           setEmojiCursor(nextCursor)
-          if (!disabled && mode !== 'text') {
-            markSourcePopoverUserEngaged()
-            setOpen(true)
-          }
+          openSourcePopover()
         }}
         onPaste={(event) => {
           // Pasted issue URLs replace naming intent instead of extending a name fragment.
@@ -219,93 +203,18 @@ export function renderSmartWorkspaceNameInput(
           }
           event.preventDefault()
           onValueChange(pasted)
-          if (!disabled && mode !== 'text') {
-            markSourcePopoverUserEngaged()
-            setOpen(true)
-          }
+          openSourcePopover()
         }}
         onFocus={(event) => {
+          nameInputFocusRing.onFocus()
           // Open results only for field-to-field moves; keep dialog autofocus suppressed.
-          if (!isComposerFieldToFieldFocus(event)) {
-            setEmojiCursor(event.currentTarget.selectionStart)
-            return
-          }
           setEmojiCursor(event.currentTarget.selectionStart)
-          markSourcePopoverUserEngaged()
-          tryOpenSourcePopover()
-        }}
-        onKeyDown={(event) => {
-          // Why: the enclosing cmdk root would otherwise take Home/End for list jumps.
-          if (isCommandInputCaretKey(event)) {
-            event.stopPropagation()
-          }
-          if (event.key === 'Tab' && event.shiftKey) {
-            const activeTrigger = tabsListRef.current?.querySelector<HTMLElement>(
-              `[data-smart-name-mode="${mode}"]`
-            )
-            if (activeTrigger) {
-              event.preventDefault()
-              activeTrigger.focus()
-              return
-            }
-          }
-          if (emojiMenuOpen && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) {
-            event.preventDefault()
-            event.stopPropagation()
-            const selectedIndex = emojiSuggestions.findIndex(
-              (suggestion) => `emoji:${suggestion.shortcode}` === resolvedEmojiCommandValue
-            )
-            const direction = event.key === 'ArrowDown' ? 1 : -1
-            const nextIndex =
-              (selectedIndex + direction + emojiSuggestions.length) % emojiSuggestions.length
-            setEmojiCommandValue(`emoji:${emojiSuggestions[nextIndex].shortcode}`)
-            return
-          }
-          if (event.key === 'Enter' && !event.metaKey && !event.ctrlKey && !event.shiftKey) {
-            // Why: committing an IME candidate must not select a row or move focus.
-            if (isImeCompositionKeyDown(event)) {
-              return
-            }
-            if (emojiMenuOpen && selectedEmojiSuggestion) {
-              event.preventDefault()
-              event.stopPropagation()
-              handleEmojiSelect(selectedEmojiSuggestion)
-              return
-            }
-            if (unresolvedLinearUrlIntent || blockingTaskUrlResolution) {
-              event.preventDefault()
-              return
-            }
-            if (open && rows.length > 0) {
-              const row = rows.find((entry) => entry.value === resolvedCommandValue)
-              if (row) {
-                event.preventDefault()
-                handleSelect(row)
-                return
-              }
-            }
-            if (mode === 'jira' || jiraSource.intent) {
-              event.preventDefault()
-              return
-            }
-            onPlainEnter?.()
-          }
-          if (event.key === 'Tab' && !event.shiftKey && emojiMenuOpen && selectedEmojiSuggestion) {
-            event.preventDefault()
-            event.stopPropagation()
-            handleEmojiSelect(selectedEmojiSuggestion)
-            return
-          }
-          if (event.key === 'Escape' && emojiMenuOpen) {
-            event.stopPropagation()
-            setEmojiCursor(null)
-            return
-          }
-          if (event.key === 'Escape' && open) {
-            event.stopPropagation()
-            setOpen(false)
+          if (isComposerFieldToFieldFocus(event)) {
+            openSourcePopover()
           }
         }}
+        onBlur={nameInputFocusRing.onBlur}
+        onKeyDown={(event) => handleSmartWorkspaceNameKeyDown(event, controller)}
         placeholder={placeholder}
         disabled={disabled}
         aria-busy={(jiraSource.intent && jiraSource.loading) || unresolvedLinearUrlIntent}

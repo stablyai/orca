@@ -5,7 +5,7 @@
 // changing, its host coming back, bots turned back on, the window focused, or a reload. Nothing here runs
 // on a timer.
 import { useEffect } from 'react'
-import { readBotsEnabled, subscribeToBotChanges, useBotsEnabled } from '@/lib/bot-catalog'
+import { readBotsEnabled, subscribeToBotChanges } from '@/lib/bot-catalog'
 import { onBotHostCameBack } from '@/lib/bot-host-link-read'
 import { BOTS_CHANGED_EVENT } from '@/lib/bots-changed-window-event'
 import {
@@ -25,6 +25,7 @@ import {
 import { BOTS_SLACK_ICON_RUNTIME_CAPABILITY } from '../../../../shared/bot-runtime-capabilities'
 import { wornBotOutfit } from '../../../../shared/bots/bot-avatar-outfit'
 import { botSlackIconLegacyLook, botSlackIconLook } from '../../../../shared/bots/bot-slack-icon'
+import { botHasSyncedConnector } from '../../../../shared/bots/bot-synced-connector'
 import { allowOutfitReadsAgain } from './bot-outfit-art'
 import { drawBotSlackIcon } from './bot-slack-icon-raster'
 import { botSlackIconWanted, uploadBotSlackIcon } from './bot-slack-icon-rpc'
@@ -70,7 +71,7 @@ function recordSeen(bot: Bot): string {
     bot.avatar,
     bot.avatarColor,
     bot.avatarOutfit,
-    Boolean(bot.slack || bot.github)
+    botHasSyncedConnector(bot)
   ].join('|')
 }
 
@@ -175,7 +176,7 @@ export function publishBotSlackIcon(bot: Bot): void {
   // An outfit from a newer Orca is left to a window that can draw it.
   const drawable = !bot.avatarOutfit || wornBotOutfit(bot.avatarOutfit) !== null
   // A shared agent's icon is its owner's window's to draw.
-  if (!look || !drawable || !(bot.slack || bot.github) || bot.shareViewer) {
+  if (!look || !drawable || !botHasSyncedConnector(bot) || bot.shareViewer) {
     return
   }
   const key = botRefKey(bot)
@@ -319,11 +320,7 @@ function hostSettingsChanged(event: Event): void {
 
 /** For the window: follows the bots list another surface loaded, and never loads it itself. */
 export function useBotSlackIcons(): void {
-  const enabled = useBotsEnabled()
   useEffect(() => {
-    if (!enabled) {
-      return
-    }
     // Another client may have replaced icons while bots were off here: every look is asked about again.
     publishLooks(true)
     const run = (): void => publishLooks()
@@ -344,5 +341,5 @@ export function useBotSlackIcons(): void {
       failures.clear()
       pending.clear()
     }
-  }, [enabled])
+  }, [])
 }

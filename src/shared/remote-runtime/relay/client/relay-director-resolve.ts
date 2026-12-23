@@ -68,12 +68,67 @@ export async function resolveRelayEndpoint(args: {
   fetchImpl?: (url: string, init: RequestInit) => Promise<Response>
   timeoutMs?: number
 }): Promise<MobileRelayEndpoint> {
+  const fetchImpl = args.fetchImpl ?? fetch
+  let answered = false
+  const directorFetch = async (url: string, init: RequestInit): Promise<Response> => {
+    const response = await fetchImpl(url, init)
+    answered = true
+    return response
+  }
+  try {
+    return await postResolve({ ...args, fetchImpl: directorFetch }, args.relay.directorUrl)
+  } catch (error) {
+    const fallback = frontDoorFallbackOrigin(args.relay)
+    // Only when the director never answered (network failure or timeout), never after a status.
+    if (answered || !fallback) {
+      throw error
+    }
+    // Where the director's hostname is unreachable (mainland China), the cell origin the host was
+    // last handed is often its front door, which answers resolve for hosts on the edge. The cell
+    // already receives this resume token on every dial. Only an answer naming that origin itself
+    // is used; a pause it asks for (429/503 Retry-After) is honoured; any other refusal keeps the
+    // director's error, so it can never read as a refused credential.
+    let resolved: MobileRelayEndpoint
+    try {
+      resolved = await postResolve({ ...args, fetchImpl }, fallback)
+    } catch (fallbackError) {
+      if (
+        fallbackError instanceof RelayDirectorHttpError &&
+        (fallbackError.status === 429 || fallbackError.status === 503) &&
+        fallbackError.retryAfterMs !== null
+      ) {
+        throw fallbackError
+      }
+      throw error
+    }
+    if (resolved.cellUrl !== fallback) {
+      throw error
+    }
+    return resolved
+  }
+}
+
+function frontDoorFallbackOrigin(relay: MobileRelayEndpoint): string | null {
+  return isCanonicalHttpsOrigin(relay.cellUrl) && relay.cellUrl !== relay.directorUrl
+    ? relay.cellUrl
+    : null
+}
+
+async function postResolve(
+  args: {
+    relay: MobileRelayEndpoint
+    resumeToken: string
+    fetchImpl: (url: string, init: RequestInit) => Promise<Response>
+    timeoutMs?: number
+  },
+  origin: string
+): Promise<MobileRelayEndpoint> {
   const controller = new AbortController()
   const timeoutMs = args.timeoutMs ?? 5000
   const timer = setTimeout(() => controller.abort(), timeoutMs)
   try {
-    const url = new URL('/v1/resolve', args.relay.directorUrl)
-    const response = await (args.fetchImpl ?? fetch)(url.toString(), {
+    const url = new URL('/v1/resolve', origin)
+    const response = await args.fetchImpl(url.toString(), {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({

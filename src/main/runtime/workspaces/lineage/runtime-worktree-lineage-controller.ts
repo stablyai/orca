@@ -109,7 +109,16 @@ export class RuntimeWorktreeLineageController {
     ) {
       throw new RuntimeLineageError(LINEAGE_PARENT_AMBIGUOUS, formatAmbiguousCwdParentMessage())
     }
-    return retained
+    const ctx = input?.orchestrationContext
+    return ctx?.taskId
+      ? {
+          ...retained,
+          orchestrationProvenance: {
+            taskId: ctx.taskId,
+            ...(ctx.orchestrationRunId ? { orchestrationRunId: ctx.orchestrationRunId } : {})
+          }
+        }
+      : retained
   }
 
   /** Durable bot ownership of an actor running in `workspaceId`; overridden by `BotWorktreeLineageController`. */

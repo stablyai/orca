@@ -126,6 +126,13 @@ export const CODEX_SLASH_COMMAND_DESCRIPTIONS: SlashCommandDescriptionCopy = {
     'Switch to Plan mode': () =>
       translate('components.native-chat.slashCommandDescriptions.planSwitch', 'Switch to Plan mode')
   },
+  default: {
+    'Switch to Build mode': () =>
+      translate(
+        'components.native-chat.slashCommandDescriptions.buildSwitch',
+        'Switch to Build mode'
+      )
+  },
   goal: {
     'Set or view the goal': () =>
       translate('components.native-chat.slashCommandDescriptions.goal', 'Set or view the goal')

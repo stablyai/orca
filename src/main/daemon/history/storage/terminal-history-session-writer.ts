@@ -24,6 +24,8 @@ import { tightenTerminalHistorySessionDirMode } from './terminal-history-session
 
 // Bound replay work and disk use; a full log requests a checkpoint before accepting more output.
 const LOG_MAX_BYTES = 5 * 1024 * 1024
+// Leaves room for later batches, so compaction can fold the log while it still holds every drained record.
+const LOG_CHECKPOINT_DUE_BYTES = LOG_MAX_BYTES / 2
 
 export class TerminalHistorySessionWriter {
   readonly checkpointPath: string
@@ -49,7 +51,7 @@ export class TerminalHistorySessionWriter {
   async appendIncrements(
     seq: number,
     records: PendingOutputRecord[]
-  ): Promise<'ok' | 'needs-checkpoint'> {
+  ): Promise<'ok' | 'checkpoint-due' | 'needs-checkpoint'> {
     await this.resolveLogState()
     const batch = encodeLogBatch(seq, records)
     const projectedBytes = Math.max(this.logBytes ?? 0, LOG_HEADER_BYTES) + batch.length
@@ -64,7 +66,7 @@ export class TerminalHistorySessionWriter {
     }
     await fsPromises.appendFile(this.logPath, batch, { mode: PRIVATE_FILE_MODE })
     this.logBytes = (this.logBytes ?? LOG_HEADER_BYTES) + batch.length
-    return 'ok'
+    return this.logBytes > LOG_CHECKPOINT_DUE_BYTES ? 'checkpoint-due' : 'ok'
   }
 
   async checkpoint(

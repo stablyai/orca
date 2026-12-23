@@ -71,6 +71,8 @@ export const AGENT_SESSION_WRITE_NOTICE_COPY = {
   answerFirst: 'Answer the question or approval first.',
   backgroundTasksRunning: BACKGROUND_TASKS_RUNNING,
   waitForBackgroundTasks: WAIT_FOR_BACKGROUND_TASKS,
+  workerTaskOpen: 'This chat still has an open worker task.',
+  waitForWorkerTask: 'Try again after that task ends.',
   messagesUnsettled: "A message you sent earlier isn't confirmed yet.",
   settleEarlierMessage: 'Wait for your earlier message to go through, or retry it.',
   agentStillWorking: AGENT_STILL_WORKING,
@@ -90,6 +92,8 @@ export const AGENT_SESSION_WRITE_NOTICE_COPY = {
   optionRejected: "The agent didn't accept this setting.",
   pickDropsApprovals:
     "That agent can't ask before it acts, and this chat asks for approval, so the chat stays on its agent.",
+  pickUnavailable:
+    "That agent isn't available on the computer running this chat, so this chat stays on its agent. Install it there or pick another agent.",
   goalsUnsupported: "This agent doesn't support goals.",
   goalsDisabled: "Goals are turned off in this agent's config, so the goal wasn't changed.",
   agentRefused: 'The agent turned this down.',

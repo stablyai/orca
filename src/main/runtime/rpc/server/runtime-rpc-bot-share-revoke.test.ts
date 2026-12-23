@@ -161,13 +161,17 @@ describe('revoking a teammate’s share devices', () => {
     const devices = {
       mintBotShareOffer: vi.fn(),
       getE2EEPublicKey: vi.fn(),
+      createAccountPhoneOffer: vi.fn(),
+      endAccountPhones: vi.fn(),
+      endTeammatePhones: vi.fn(),
+      forgetAccountPhones: vi.fn(),
+      discardPendingMobilePairingDevice: vi.fn(),
       deliverBotShareHeldMessage: vi.fn(),
       provisionBotSharePhone: vi.fn(),
       revokeBotSharePhone: vi.fn(),
       reachedAccounts: vi.fn(),
       isOwnerDevice: vi.fn(),
       teammateOfDevice: vi.fn(() => null),
-      syncBotShareDeviceNames: vi.fn(),
       revokeBotShareDevices: vi.fn(async () => {
         throw new Error('disk full')
       })

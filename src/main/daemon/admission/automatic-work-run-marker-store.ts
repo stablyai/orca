@@ -1,6 +1,8 @@
 import { readFileSync } from 'node:fs'
+import { readFile, unlink } from 'node:fs/promises'
 import { uptime } from 'node:os'
 import { durableWriteTempPath, writeFileDurableSync } from '../../filesystem/durable-file-write'
+import { currentSystemBootId } from '../../system/system-boot'
 import type { AutomaticWorkMode } from '../../../shared/terminal/pty/admission/spawn-admission-contract'
 import {
   decideStartupAutomaticWorkMode,
@@ -17,16 +19,11 @@ export function automaticWorkMarkerPathFor(pidRecordPath: string): string {
 }
 
 export function readBootIdentity(now: number = Date.now()): BootIdentity {
-  let bootId: string | null = null
-  if (process.platform === 'linux') {
-    try {
-      bootId = readFileSync('/proc/sys/kernel/random/boot_id', 'utf8').trim() || null
-    } catch {
-      bootId = null
-    }
+  // Windows Fast Startup preserves uptime (and may keep the boot count) across shutdowns, so neither can safely pause restores.
+  if (process.platform === 'win32') {
+    return { bootTimeMs: null, bootId: null }
   }
-  // Windows Fast Startup preserves uptime across shutdowns, so boot time cannot safely pause restores.
-  return { bootTimeMs: process.platform === 'win32' ? null : now - uptime() * 1000, bootId }
+  return { bootTimeMs: now - uptime() * 1000, bootId: currentSystemBootId() }
 }
 
 function readPreviousMarker(path: string): AutomaticWorkRunMarkerFile | null {
@@ -47,7 +44,7 @@ export class AutomaticWorkRunMarker {
   private boot: BootIdentity | null = null
 
   constructor(
-    private readonly path: string | undefined,
+    private path: string | undefined,
     private readonly logger: { log: (event: string, details: Record<string, unknown>) => void },
     /** A replaced daemon must not rewrite its successor's marker. */
     private readonly ownsEndpoint: () => boolean = () => true
@@ -111,11 +108,45 @@ export class AutomaticWorkRunMarker {
     }
   }
 
-  /** Mark clean before external-stop teardown, which may kill the daemon before markCleanExit(). */
+  /** Record external stop signals before teardown starts. */
   recordStopRequested(): void {
     this.stopRequested = true
     if (this.opened) {
       this.writeSync('clean-exit')
+    }
+  }
+
+  /** Follow an endpoint rebind to the canonical marker; never treat incumbent's running state as a crash. */
+  async rebind(nextPath: string): Promise<void> {
+    const previousPath = this.path
+    if (previousPath === nextPath) {
+      return
+    }
+    let existing: AutomaticWorkRunMarkerFile | null = null
+    try {
+      existing = parseAutomaticWorkRunMarker(await readFile(nextPath, 'utf8'))
+    } catch {
+      existing = null
+    }
+    this.path = nextPath
+    if (existing?.state === 'running') {
+      this.armRequested = true
+      this.armed = true
+    }
+    if (existing?.mode.kind === 'paused' && this.currentMode.kind !== 'paused') {
+      this.currentMode = existing.mode
+      this.log('automatic-work-paused', {
+        reason: this.currentMode.reason,
+        carriedOver: true,
+        pausedSince: new Date(this.currentMode.since).toISOString(),
+        previousExit: existing.state === 'running' ? 'unclean' : 'clean'
+      })
+    }
+    if (this.opened) {
+      this.writeSync(this.armed ? 'running' : 'clean-exit')
+    }
+    if (previousPath) {
+      await unlink(previousPath).catch(() => {})
     }
   }
 

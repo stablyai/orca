@@ -88,20 +88,20 @@ function recipeDestroys(runtime: EphemeralVmRuntimeRecord): boolean {
   return runtime.recipe ? Boolean(runtime.recipe.destroy) : true
 }
 
-/** The recipe environments a phone's delete sheet names, keyed by workspace id, for one host. */
-export function describeRecipeWorkspaceEnvironments(
-  userDataPath: string,
+/** Pure projection of recipe environments for one host from cached runtime records. */
+export function describeRecipeWorkspaceEnvironmentsFromRuntimes(
+  runtimes: readonly EphemeralVmRuntimeRecord[],
   hostId: string
 ): ReadonlyMap<string, RecipeEnvironmentDescription> {
   const described = new Map<string, RecipeEnvironmentDescription>()
-  const runtimes = listEphemeralVmRuntimes(userDataPath).filter(
+  const matching = runtimes.filter(
     (runtime) =>
       runtime.workspaceId !== undefined &&
       runtime.runtimeEnvironmentId !== undefined &&
       runtime.status !== 'cleaned' &&
       toRuntimeExecutionHostId(runtime.runtimeEnvironmentId) === hostId
   )
-  for (const runtime of runtimes) {
+  for (const runtime of matching) {
     const workspaceId = runtime.workspaceId ?? ''
     if (described.has(workspaceId)) {
       // Ambiguous ownership: name nothing, so the phone never asks for a destroy it can't name.
@@ -119,6 +119,17 @@ export function describeRecipeWorkspaceEnvironments(
     }
   }
   return described
+}
+
+/** The recipe environments a phone's delete sheet names, keyed by workspace id, for one host. */
+export function describeRecipeWorkspaceEnvironments(
+  userDataPath: string,
+  hostId: string
+): ReadonlyMap<string, RecipeEnvironmentDescription> {
+  return describeRecipeWorkspaceEnvironmentsFromRuntimes(
+    listEphemeralVmRuntimes(userDataPath),
+    hostId
+  )
 }
 
 type CheckoutRemovalWait = { attempts: number; intervalMs: number }

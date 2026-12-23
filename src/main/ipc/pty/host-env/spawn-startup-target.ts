@@ -22,8 +22,8 @@ import { resolveLocalPtyOptions } from '../../../workspaces/execution-host/local
 import type { PtySpawnOptions } from '../../../providers/pty/provider-contract'
 import type { PtySpawnResult } from '../../../providers/pty/spawn-result'
 import {
-  holdPassiveRestoreOfStoppedWslDistro,
-  wslHoldReadAnchor as wslHoldReadAnchorNow
+  holdSpawnStartOfStoppedWslDistro,
+  unnamedWslShellHoldDistro
 } from '../../../daemon/providers/wsl/daemon-wsl-passive-restore-hold'
 import { msysDrivePathToWindows } from '../../../../shared/file-access/cross-platform-path'
 import { wslUncDirectoryExistsAsync } from '../../../wsl/filesystem/unc-path-access'
@@ -133,27 +133,28 @@ export async function resolvePtySpawnStartupTarget(
                 source.connectionId
               ),
         args.shellOverride,
-        process.env.COMSPEC || 'powershell.exe',
         { deferGitBashFallback: true }
       )
+  const startHold = args.wslStartHold && !args.preAdopted ? args.wslStartHold : undefined
+  const namedWslDistro = startHold
+    ? resolveWslSessionContext({
+        cwd: args.cwd,
+        sessionId: args.sessionId,
+        shellOverride: rawTerminalRuntimeOptions.shellOverride,
+        terminalWindowsWslDistro: rawTerminalRuntimeOptions.terminalWindowsWslDistro
+      })?.distro
+    : undefined
+  // A WSL shell naming no distro, before the distro list is known, still lands in the default.
   const heldWslDistro =
-    args.wslStartHold && !args.preAdopted
-      ? resolveWslSessionContext({
-          cwd: args.cwd,
-          sessionId: args.sessionId,
-          shellOverride: rawTerminalRuntimeOptions.shellOverride,
-          terminalWindowsWslDistro: rawTerminalRuntimeOptions.terminalWindowsWslDistro
-        })?.distro
-      : undefined
-  // The provider hold reuses this read (and only this spawn's) through the anchor.
-  const wslHoldReadAnchor = heldWslDistro ? wslHoldReadAnchorNow() : undefined
-  if (args.wslStartHold && wslHoldReadAnchor !== undefined) {
-    // E9: whichever provider runs (daemon, degraded or off), and before the cwd probe's `wsl.exe`.
-    await holdPassiveRestoreOfStoppedWslDistro(
-      { ...args.wslStartHold, wslHoldReadAnchor },
-      heldWslDistro
-    )
-  }
+    namedWslDistro ??
+    (process.platform === 'win32' && isWslShellName(rawTerminalRuntimeOptions.shellOverride)
+      ? await unnamedWslShellHoldDistro(startHold)
+      : undefined)
+  // E9: whichever provider runs (daemon, degraded or off), and before the cwd probe's `wsl.exe`.
+  const wslHoldReadAnchor = await holdSpawnStartOfStoppedWslDistro(
+    args.wslStartHold && !args.preAdopted ? { ...args.wslStartHold, cwd: args.cwd } : undefined,
+    heldWslDistro
+  )
   const startup = args.preAdopted
     ? { cwd: args.cwd }
     : await resolveStartupCwdWithFallback(startupArgs, rawTerminalRuntimeOptions)
@@ -208,8 +209,10 @@ export function startupCwdFallbackOutcome(
     : undefined
 }
 
-async function resolveStartupCwdWithFallback(
-  { worktreeId, resolveStartupCwd, ...args }: PtySpawnStartupArgs,
+type StartupCwdArgs = Pick<PtySpawnStartupArgs, 'cwd' | 'worktreeId' | 'resolveStartupCwd'>
+
+export async function resolveStartupCwdWithFallback(
+  { worktreeId, resolveStartupCwd, ...args }: StartupCwdArgs,
   runtimeOptions: LocalWindowsTerminalRuntimeOptions
 ): Promise<
   Pick<
