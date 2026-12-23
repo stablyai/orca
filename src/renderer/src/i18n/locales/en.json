@@ -7479,7 +7479,9 @@
             "6d0a8cd179": "Show pet",
             "1fbc51cc77": "Hide pet",
             "petFallbackLabel": "Pet",
-            "petHiddenLabel": "{{pet}} hidden"
+            "petHiddenLabel": "{{pet}} hidden",
+            "showOutsideWindow": "Show outside Orca window",
+            "outsideUnavailable": "Not on Wayland"
           },
           "PortsStatusSegment": {
             "4ebf90c12e": "No external ports detected",
@@ -21723,7 +21725,9 @@
           "remote": "Remote",
           "historyUnavailable_one": "Run history is unavailable for {{count}} automation. Counts include available history only.",
           "historyUnavailable_other": "Run history is unavailable for {{count}} automations. Counts include available history only.",
-          "searchLabel": "Search runs"
+          "searchLabel": "Search runs",
+          "noLoadedMatches": "No matches in loaded runs",
+          "loadMore": "Load more runs"
         },
         "AutomationsPageBreadcrumb": {
           "ariaLabel": "Automations breadcrumb"
@@ -30415,6 +30419,11 @@
       "importKittyConfig": "Import Kitty Config",
       "pickAppIcon": "Choose app icon",
       "appIconImage": "App icon image"
+    },
+    "pet": {
+      "openOrca": "Open Orca",
+      "moveInside": "Move back into Orca",
+      "hide": "Hide pet"
     }
   },
   "taskProviders": {
