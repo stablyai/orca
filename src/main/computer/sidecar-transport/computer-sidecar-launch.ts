@@ -9,11 +9,11 @@ import { deleteEnvKeys, nodeModeEnv } from '../../../shared/runtime/install-sibl
 import { buildOrcaInternalChildArgs } from '../../../shared/runtime/orcad-internal-child'
 import { COMPUTER_SIDECAR_DEV_BUILD_ENV } from './computer-sidecar-dev-build-env'
 import { packagedProviderPathEnv } from './computer-sidecar-provider-path-env'
-import { macOSHelperAppPathEnv } from './computer-sidecar-runtime-exec'
+import type { ComputerSidecarRuntime } from './computer-sidecar-runtime-exec'
 
 export function startComputerSidecarChild(
   entryPath: string,
-  internalRuntimeExec: string | null
+  runtime: ComputerSidecarRuntime | null
 ): ChildProcess {
   const baseEnv = {
     ...process.env,
@@ -21,11 +21,11 @@ export function startComputerSidecarChild(
     [COMPUTER_SIDECAR_DEV_BUILD_ENV]:
       hasAppEnvironment() && !getAppEnvironment().isPackaged() ? '1' : '0'
   }
-  return internalRuntimeExec
+  return runtime
     ? spawnProcess({
-        program: internalRuntimeExec,
+        program: runtime.execPath,
         args: buildOrcaInternalChildArgs('computer-sidecar'),
-        cwd: dirname(internalRuntimeExec),
+        cwd: dirname(runtime.execPath),
         stdio: ['ignore', 'pipe', 'pipe', 'ipc'],
         env: (() => {
           // Bun has no process.resourcesPath, so the compiled sidecar cannot find the packaged desktop scripts itself.
@@ -35,7 +35,7 @@ export function startComputerSidecarChild(
               ? packagedProviderPathEnv(process.resourcesPath, process.platform)
               : {}),
             ...baseEnv,
-            ...macOSHelperAppPathEnv(),
+            ...runtime.env,
             ...desktopAppResourcesPathEnv()
           }
           deleteEnvKeys(env, ['BUN_OPTIONS', 'BUN_BE_BUN'])

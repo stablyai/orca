@@ -4,7 +4,7 @@ import { isBunAotExecutable } from '../../../shared/runtime/bun-compiled-executa
 import { RuntimeClientError } from '../runtime-client-error'
 import { isComputerSidecarDiagnostic, logComputerDiagnostic } from './computer-sidecar-diagnostics'
 import { startComputerSidecarChild } from './computer-sidecar-launch'
-import { resolveComputerSidecarRuntimeExec } from './computer-sidecar-runtime-exec'
+import { resolveComputerSidecarRuntime } from './computer-sidecar-runtime-exec'
 
 export type ComputerSidecarMethod =
   | 'capabilities'
@@ -182,10 +182,8 @@ export class ComputerSidecarProcess {
     }
     this.cleanupActiveChildListeners()
     this.child = null
-    const internalRuntimeExec = this.avoidDesktopBunRuntime
-      ? null
-      : resolveComputerSidecarRuntimeExec()
-    if (!internalRuntimeExec) {
+    const runtime = this.avoidDesktopBunRuntime ? null : await resolveComputerSidecarRuntime()
+    if (!runtime) {
       // Report the missing entry path before fork reduces it to an opaque exit code.
       try {
         await access(this.entryPath)
@@ -197,7 +195,7 @@ export class ComputerSidecarProcess {
       }
     }
 
-    const child = startComputerSidecarChild(this.entryPath, internalRuntimeExec)
+    const child = startComputerSidecarChild(this.entryPath, runtime)
 
     const onMessage = (message: unknown) => {
       if (this.child === child) {
@@ -219,7 +217,7 @@ export class ComputerSidecarProcess {
       child.on('error', ignoreStaleChildError)
     }
     this.child = child
-    this.unprovenBunChild = internalRuntimeExec !== null && !isBunAotExecutable()
+    this.unprovenBunChild = runtime !== null && !isBunAotExecutable()
     return child
   }
 

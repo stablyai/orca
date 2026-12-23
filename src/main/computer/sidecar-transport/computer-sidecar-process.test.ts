@@ -19,7 +19,7 @@ vi.mock('../../../shared/app-lifecycle/app-environment', () => ({
   getAppEnvironment: () => ({ isPackaged: () => runtime.isPackaged })
 }))
 vi.mock('../macos-native/macos-native-provider-paths', () => ({
-  resolveMacOSComputerUseAppPath: () => HELPER_APP
+  macOSComputerUseAppCandidates: () => [HELPER_APP]
 }))
 vi.mock('../../../shared/runtime/bun-compiled-executable', () => ({
   isBunAotExecutable: () => false,
