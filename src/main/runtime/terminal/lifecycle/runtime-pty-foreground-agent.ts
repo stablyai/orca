@@ -1,3 +1,5 @@
+import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
+import { sameAgentIdentity } from '../../../../shared/agent-status/title/agent-title-owner'
 import { recognizeAgentProcess } from '../../../../shared/agent-status/process/agent-process-recognition'
 import type { TerminalAgent } from '../../../../shared/agent-status/identity/terminal-agent'
 import { withTimeoutResult } from '../../../../shared/concurrency/promise-timeout-fallback'
@@ -9,6 +11,14 @@ import type {
   PtyForegroundProcessReadEntry
 } from './pty-foreground-observation-state'
 import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state-records'
+import {
+  getPtyForegroundObservationGen,
+  notePtyForegroundAgentObserved,
+  snapshotPtyAgentIdentity
+} from './retired-pty-agent-identity'
+
+const hasActiveLaunch = (pty: RuntimePtyWorktreeRecord): boolean =>
+  Boolean(pty.launchAgent && pty.launchEvidence?.kind !== 'gone')
 
 type Dependencies = {
   getController(): RuntimePtyController | null
@@ -17,6 +27,12 @@ type Dependencies = {
   finishDelayedSnapshot(ptyId: string, changed: boolean): void
   /** Main's attach of a surviving session, while in flight; it can restore the launch's agent. */
   pendingAttach(ptyId: string): Promise<unknown> | undefined
+  /** Fresh terminal-scoped proof required before a refresh clears or replaces a retired launch. */
+  confirmRetiredLaunchChange?(
+    ptyId: string,
+    retiredAgent: TuiAgent,
+    nextAgent: TerminalAgent | null
+  ): Promise<boolean>
 }
 
 const NATIVE_CLAUDE_VERSION_NAME = /^\d+\.\d+\.\d+$/
@@ -166,23 +182,64 @@ export class RuntimePtyForegroundAgent {
   private async load(ptyId: string, afterTitle: number): Promise<boolean> {
     const controller = this.deps.getController()
     const pty = this.deps.getPty(ptyId)
-    if (!controller || !pty?.connected || pty.launchAgent) {
+    if (!controller || !pty?.connected || hasActiveLaunch(pty)) {
       return false
     }
+    const incarnationId = pty.incarnationId
+    const foregroundGen = getPtyForegroundObservationGen(pty)
     const result = await this.read(ptyId, afterTitle)
     if (!result || result.controller !== this.deps.getController() || !result.available) {
       return false
     }
     const { agent, superseded } = await this.agentOfRead(ptyId, result, { supersedesScan: true })
-    // The confirm scan awaits: a launch, disconnect or forget() in the meantime owns the pane instead.
+    // The confirm scan awaits: a launch, disconnect, rebind, or newer observation owns the pane instead.
     if (
       superseded ||
       result.controller !== this.deps.getController() ||
       this.deps.getPty(ptyId) !== pty ||
       !pty.connected ||
-      pty.launchAgent ||
-      pty.foregroundAgent === agent
+      pty.incarnationId !== incarnationId ||
+      getPtyForegroundObservationGen(pty) !== foregroundGen ||
+      hasActiveLaunch(pty)
     ) {
+      return false
+    }
+    const retiredAgent = pty.launchEvidence?.kind === 'gone' ? pty.launchAgent : null
+    if (retiredAgent !== null && (agent === null || !sameAgentIdentity(retiredAgent, agent))) {
+      const evidence = pty.launchEvidence
+      const snapshot = snapshotPtyAgentIdentity(pty)
+      if (!this.deps.confirmRetiredLaunchChange) {
+        return false
+      }
+      const confirmed = await this.deps
+        .confirmRetiredLaunchChange(ptyId, retiredAgent, agent)
+        .catch(() => false)
+      if (
+        !confirmed ||
+        result.controller !== this.deps.getController() ||
+        this.deps.getPty(ptyId) !== pty ||
+        !pty.connected ||
+        pty.incarnationId !== incarnationId ||
+        pty.launchEvidence !== evidence ||
+        pty.launchAgent !== snapshot.launchAgent ||
+        pty.launchCommandAgent !== snapshot.launchCommandAgent ||
+        getPtyForegroundObservationGen(pty) !== foregroundGen
+      ) {
+        return false
+      }
+      pty.launchAgent = null
+      pty.launchCommandAgent = null
+      if (agent !== null) {
+        notePtyForegroundAgentObserved(pty)
+      }
+      pty.foregroundAgent = agent
+      this.deps.touchSnapshot(ptyId)
+      return true
+    }
+    if (agent !== null) {
+      notePtyForegroundAgentObserved(pty)
+    }
+    if (pty.foregroundAgent === agent) {
       return false
     }
     pty.foregroundAgent = agent
@@ -239,7 +296,8 @@ export class RuntimePtyForegroundAgent {
     if (attach) {
       await withTimeoutResult(attach, PENDING_ATTACH_WAIT_MS)
     }
-    if (this.deps.getPty(ptyId)?.launchAgent === 'claude') {
+    const currentPty = this.deps.getPty(ptyId)
+    if (currentPty && hasActiveLaunch(currentPty) && currentPty.launchAgent === 'claude') {
       return { agent: 'claude', superseded: this.foregroundEpochs.get(ptyId) !== epoch }
     }
     const confirmedAgent =

@@ -156,7 +156,7 @@ export abstract class OrcaRuntimeWithGetPtyRecordForPaneKey extends RuntimeSlept
       if (agent === undefined || !(await this.isTerminalRunningAgent(handle, presence))) {
         return false
       }
-      trackedPty.foregroundAgent = agent
+      this.recordForegroundAgentObservation(trackedPty, agent)
       return true
     } catch {
       return false

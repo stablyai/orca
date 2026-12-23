@@ -1,7 +1,7 @@
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import { isTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-config'
 import type { TerminalAgent } from '../../../../shared/agent-status/identity/terminal-agent'
-import type { LaunchedAgentForeground } from '../wait/launched-agent-foreground'
+import type { ExactAgentName, LaunchedAgentForeground } from '../wait/launched-agent-foreground'
 
 /** The agent a pane runs, launched or recognized in front: the program whose own marks are not the shell's. */
 export function commandMarkAgent(record: {
@@ -23,10 +23,16 @@ export type CommandFinishArbiterDeps = {
   agentFor(ptyId: string): TuiAgent | null
   /** Undefined once the pane's terminal is gone. */
   incarnationOf(ptyId: string): string | null | undefined
+  /** Current foreground observation generation for fencing async shell proofs. */
+  foregroundGenOf?(ptyId: string): number
   /** `agent` only when the program in front is that agent itself. */
-  readForeground(ptyId: string, agent: TuiAgent): Promise<LaunchedAgentForeground>
+  readForeground(
+    ptyId: string,
+    agent: TuiAgent,
+    exact?: ExactAgentName
+  ): Promise<LaunchedAgentForeground>
   /** The shell finished the command. */
-  finish(ptyId: string, lanes: CommandMarkLanes): void
+  finish(ptyId: string, lanes: CommandMarkLanes, shellProven?: boolean): void
   /** The agent printed the mark itself and still runs, or the pane runs another process now. */
   dismiss(ptyId: string, lanes: CommandMarkLanes): void
 }
@@ -34,6 +40,7 @@ export type CommandFinishArbiterDeps = {
 type PendingMark = {
   lanes: CommandMarkLanes
   incarnation: string | null | undefined
+  foregroundGen?: number
 }
 
 /** One owner for an OSC 133;D. Agents such as Devin print their own around each turn, so in a pane
@@ -56,10 +63,14 @@ export class CommandFinishArbiter {
     }
     if (!agent) {
       this.forgetIfIdle(ptyId)
-      this.deps.finish(ptyId, lanes)
+      this.deps.finish(ptyId, lanes, false)
       return
     }
-    const mark: PendingMark = { lanes, incarnation: this.deps.incarnationOf(ptyId) }
+    const mark: PendingMark = {
+      lanes,
+      incarnation: this.deps.incarnationOf(ptyId),
+      foregroundGen: this.deps.foregroundGenOf?.(ptyId)
+    }
     this.pending.set(ptyId, { ...pane, [lane]: mark })
     void this.decide(ptyId, lane, mark, agent)
   }
@@ -68,7 +79,7 @@ export class CommandFinishArbiter {
   noteCommandStarted(ptyId: string, lane: Lane): void {
     const mark = this.pending.get(ptyId)?.[lane]
     if (mark) {
-      this.settle(ptyId, lane, mark, 'shell')
+      this.settle(ptyId, lane, mark, 'shell', false)
     }
   }
 
@@ -78,9 +89,18 @@ export class CommandFinishArbiter {
     mark: PendingMark,
     agent: TuiAgent
   ): Promise<void> {
-    const foreground = await this.deps.readForeground(ptyId, agent).catch(() => 'unknown' as const)
+    const proof: ExactAgentName = { named: false }
+    const foreground = await this.deps
+      .readForeground(ptyId, agent, proof)
+      .catch(() => 'unknown' as const)
     if (this.pending.get(ptyId)?.[lane] === mark) {
-      this.settle(ptyId, lane, mark, foreground)
+      this.settle(
+        ptyId,
+        lane,
+        mark,
+        foreground,
+        foreground === 'shell' && proof.freshShell !== false
+      )
     }
   }
 
@@ -88,7 +108,8 @@ export class CommandFinishArbiter {
     ptyId: string,
     lane: Lane,
     mark: PendingMark,
-    foreground: LaunchedAgentForeground
+    foreground: LaunchedAgentForeground,
+    shellProven = foreground === 'shell'
   ): void {
     const pane = this.pending.get(ptyId)
     if (pane) {
@@ -99,7 +120,10 @@ export class CommandFinishArbiter {
     if (foreground === 'agent' || this.deps.incarnationOf(ptyId) !== mark.incarnation) {
       this.deps.dismiss(ptyId, mark.lanes)
     } else {
-      this.deps.finish(ptyId, mark.lanes)
+      const provenShell =
+        shellProven &&
+        (!this.deps.foregroundGenOf || this.deps.foregroundGenOf(ptyId) === mark.foregroundGen)
+      this.deps.finish(ptyId, mark.lanes, provenShell)
     }
   }
 

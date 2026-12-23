@@ -1,8 +1,9 @@
 import { TerminalCommandPaint, type CommandPaintMarks } from '../input/terminal-command-paint'
 import { CommandFinishArbiter, commandMarkAgent } from './command-finish-arbiter'
+import { getPtyForegroundObservationGen } from '../lifecycle/retired-pty-agent-identity'
 import { isUserQuitExitStatus } from '../../../../shared/terminal/shell/user-quit-exit-status'
 import { notifyWorktreeActivity } from '../../../ipc/worktrees/git/worktree-activity-signal'
-import type { LaunchedAgentForeground } from '../wait/launched-agent-foreground'
+import type { ExactAgentName, LaunchedAgentForeground } from '../wait/launched-agent-foreground'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import { OrcaRuntimeWithScheduleWaitBlockedCheck } from '../wait/terminal-wait-blocked-checks'
 import type { PtyTransientFact } from '../../../providers/pty/events'
@@ -27,10 +28,15 @@ import type {
 import type { TerminalTitleFactMeta } from '../../../../shared/terminal/output/terminal-output-side-effects'
 
 export abstract class OrcaRuntimeWithEmitDaemonPtyTransientFact extends OrcaRuntimeWithScheduleWaitBlockedCheck {
-  protected abstract retirePtyAgentLaunchAuthority(ptyId: string, confirmedExit?: boolean): void
+  protected abstract retirePtyAgentLaunchAuthority(
+    ptyId: string,
+    confirmedExit?: boolean,
+    shellProven?: boolean
+  ): void
   abstract readCommandMarkForeground(
     ptyId: string,
-    agent: TuiAgent
+    agent: TuiAgent,
+    exact?: ExactAgentName
   ): Promise<LaunchedAgentForeground>
   abstract launchedAgentHostProvesAgent(ptyId: string): boolean
   protected abstract collectAgentStatusPaneKeysForPty(ptyId: string): Set<string>
@@ -46,13 +52,14 @@ export abstract class OrcaRuntimeWithEmitDaemonPtyTransientFact extends OrcaRunt
       return pty && this.launchedAgentHostProvesAgent(ptyId) ? commandMarkAgent(pty) : null
     },
     incarnationOf: (ptyId) => this.ptysById.get(ptyId)?.incarnationId,
-    readForeground: (ptyId, agent) => this.readCommandMarkForeground(ptyId, agent),
-    finish: (ptyId, lanes) => {
+    foregroundGenOf: (ptyId) => getPtyForegroundObservationGen(this.ptysById.get(ptyId)),
+    readForeground: (ptyId, agent, exact) => this.readCommandMarkForeground(ptyId, agent, exact),
+    finish: (ptyId, lanes, shellProven = false) => {
       if (lanes.paint) {
         this.ptysById.get(ptyId)?.commandPaint?.settleHeldFinish(true)
       }
       if (lanes.authority) {
-        this.applyShellCommandFinished(ptyId, lanes.authority.exitCode)
+        this.applyShellCommandFinished(ptyId, lanes.authority.exitCode, shellProven)
         // The command may have run git worktree add/remove; the repo's metadata backstop re-checks (throttled).
         notifyWorktreeActivity(this.ptysById.get(ptyId)?.worktreeId)
       }
@@ -87,7 +94,11 @@ export abstract class OrcaRuntimeWithEmitDaemonPtyTransientFact extends OrcaRunt
     }
   }
 
-  private applyShellCommandFinished(ptyId: string, exitCode: number | null): void {
+  private applyShellCommandFinished(
+    ptyId: string,
+    exitCode: number | null,
+    shellProven: boolean
+  ): void {
     // Before the probe the mark starts: its status tells a user's quit from a signal (#9827).
     const commandStartedAt = this.commandStartedAtByPtyId.get(ptyId)
     this.commandStartedAtByPtyId.delete(ptyId)
@@ -100,7 +111,7 @@ export abstract class OrcaRuntimeWithEmitDaemonPtyTransientFact extends OrcaRunt
     }
     // A backgrounded pane's mark proves its agent's exit as a foreground pane's does.
     void this.recheckHookAgentPresenceForPty(ptyId)
-    this.retirePtyAgentLaunchAuthority(ptyId, true)
+    this.retirePtyAgentLaunchAuthority(ptyId, true, shellProven)
     this.recordTerminalSideEffectFact(ptyId, { kind: 'command-finished', exitCode })
     this.openCodeRunLifetime.onCommandFinished(ptyId, exitCode)
   }

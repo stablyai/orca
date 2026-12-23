@@ -175,7 +175,7 @@ export abstract class OrcaRuntimeWithGetOrchestrationDispatchAuthority extends O
 
   /** `confirmedExit`: a command mark finished the launched command (whether its agent quit or
    *  stopped is the host's proof to tell); undefined when the PTY exited. */
-  protected retirePtyAgentLaunchAuthority(ptyId: string, confirmedExit?: boolean): void {
+  protected retirePtyAgentLaunchAuthority(ptyId: string, confirmedExit?: boolean, shell = false) {
     this.forgetAgyInvocation(ptyId)
     const finishedBefore = this.ptysById.get(ptyId)?.launchEvidence?.kind === 'gone'
     const pty = this.retireHeldLaunch(ptyId)
@@ -184,6 +184,9 @@ export abstract class OrcaRuntimeWithGetOrchestrationDispatchAuthority extends O
     // A restored receipt whose launch already finished retires nothing; an agent typed since is
     // the launchless mark's to prove.
     if (!pty || (!launch && (!receipt || finishedBefore))) {
+      if (pty) {
+        this.clearLaunchlessRetiredForeground(pty, confirmedExit, shell)
+      }
       this.restoredOrchestrationAuthorityByPtyId.delete(ptyId)
       this.noticeLaunchlessCommandMark(ptyId, confirmedExit)
       return
@@ -195,8 +198,7 @@ export abstract class OrcaRuntimeWithGetOrchestrationDispatchAuthority extends O
     const changed = Boolean(pty.launchToken || pty.launchIncarnationId)
     this.restoredOrchestrationAuthorityByPtyId.delete(ptyId)
     this.terminalIdentity.setPtyLaunchIdentity(pty, null, null)
-    pty.launchAgent = null
-    pty.launchCommandAgent = null
+    this.clearRetiredPtyLaunchIdentity(pty, confirmedExit, shell)
     for (const paneKey of paneKeys) {
       this.retireAgentHookCompatibilityAuthorityFn?.(paneKey, { confirmedExit: exited })
     }

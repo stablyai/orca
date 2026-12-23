@@ -1,4 +1,7 @@
 import { optionCatalogAgent } from '../../../../shared/agent-session/options/option-catalog-agent'
+import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
+import { isTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-config'
+import type { ExactAgentName, LaunchedAgentForeground } from '../wait/launched-agent-foreground'
 import type { EndpointLoss } from '../output/provider-sequence-reconciliation'
 import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import { RuntimePtyForegroundAgent } from './runtime-pty-foreground-agent'
@@ -39,6 +42,18 @@ import {
 import type { PreScannedEscapeBoundary } from '../../../ipc/pty/delivery/pty-escape-boundary'
 
 export abstract class OrcaRuntimeWithFitOverrideListeners extends OrcaRuntimeWithStopRequestedPtyIds {
+  abstract readLaunchedAgentForeground(
+    ptyId: string,
+    agent: TuiAgent | null,
+    exact?: ExactAgentName
+  ): Promise<LaunchedAgentForeground>
+
+  abstract readCommandMarkForeground(
+    ptyId: string,
+    agent: TuiAgent,
+    exact?: ExactAgentName
+  ): Promise<LaunchedAgentForeground>
+
   protected readonly terminalIdentity = createCrewNotifiedTerminalIdentity(this.crewChanges)
   hasLocalAgentPty(agent: string): boolean {
     for (const pty of this.ptysById.values()) {
@@ -321,6 +336,19 @@ export abstract class OrcaRuntimeWithFitOverrideListeners extends OrcaRuntimeWit
     getPty: (ptyId) => this.ptysById.get(ptyId) ?? null,
     touchSnapshot: (ptyId) => this.touchMobileSessionSnapshotsForPty(ptyId),
     pendingAttach: (ptyId) => this.mainDaemonAttachments.pending(ptyId),
+    confirmRetiredLaunchChange: async (ptyId, retiredAgent, nextAgent) => {
+      if (nextAgent === null) {
+        const proof: ExactAgentName = { named: false }
+        return (
+          (await this.readLaunchedAgentForeground(ptyId, retiredAgent, proof)) === 'shell' &&
+          proof.freshShell !== false
+        )
+      }
+      return (
+        isTuiAgent(nextAgent) &&
+        (await this.readCommandMarkForeground(ptyId, nextAgent)) === 'agent'
+      )
+    },
     finishDelayedSnapshot: (ptyId, changed) => {
       if (this.mobileSessionTabListeners.size > 0) {
         this.mobileSessionTabsAgentStatusHeartbeat.observeSemanticTitle(ptyId)

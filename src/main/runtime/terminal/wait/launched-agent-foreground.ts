@@ -16,8 +16,8 @@ import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execu
 /** agent permits writing; shell drops readiness; unknown proves neither. */
 export type LaunchedAgentForeground = 'agent' | 'shell' | 'unknown'
 
-/** Set when the read's own fresh, fenced observation named exactly the agent asked about. */
-export type ExactAgentName = { named: boolean }
+/** Set when the read's own fresh, fenced observation named the requested agent or proved a shell. */
+export type ExactAgentName = { named: boolean; freshShell?: boolean }
 
 export type LaunchedAgentHost = {
   remote: boolean
@@ -95,7 +95,13 @@ export async function readLaunchedAgentForeground(
   try {
     if (host.windows) {
       // Windows SSH relays lack even the shell-alone check.
-      return (await controller.confirmShellForeground?.(ptyId)) ? 'shell' : 'unknown'
+      if (await controller.confirmShellForeground?.(ptyId)) {
+        if (exact) {
+          exact.freshShell = true
+        }
+        return 'shell'
+      }
+      return 'unknown'
     }
     if (controller.supportsForegroundObservation?.(ptyId)) {
       const result = await controller.inspectProcess?.(ptyId, {
@@ -117,10 +123,15 @@ export async function readLaunchedAgentForeground(
             agent !== null && recognizeAgentProcess(observation.processName)?.agent === agent
         }
         // Local policy has always admitted any non-shell, including user wrappers.
-        if (!host.remote) {
-          return observation.foregroundKind === 'shell' ? 'shell' : 'agent'
+        const judged = !host.remote
+          ? observation.foregroundKind === 'shell'
+            ? 'shell'
+            : 'agent'
+          : judgeFreshForeground(observation.processName, agent)
+        if (judged === 'shell' && exact) {
+          exact.freshShell = true
         }
-        return judgeFreshForeground(observation.processName, agent)
+        return judged
       }
     }
     if (!host.remote) {
@@ -139,7 +150,11 @@ export async function readLaunchedAgentForeground(
       }
       const rootPid = target?.rootProcessId
       const rows = rootPid ? await readTerminalProcessRows(rootPid) : null
-      return rows && rootPid ? judgeTerminalForeground(rows, rootPid, agent) : 'unknown'
+      const judged = rows && rootPid ? judgeTerminalForeground(rows, rootPid, agent) : 'unknown'
+      if (judged === 'shell' && exact) {
+        exact.freshShell = true
+      }
+      return judged
     }
     const askedAt = Date.now()
     const evidence = (await controller.inspectProcess?.(ptyId))?.foregroundProcessEvidence
@@ -158,7 +173,11 @@ export async function readLaunchedAgentForeground(
       }
       // Up to two TTLs the agent may have exited since: a foreground read now decides.
       if (evidence.capturedAgeMs <= EVIDENCE_MAX_AGE_MS && controller.confirmForegroundProcess) {
-        return judgeFreshForeground(await controller.confirmForegroundProcess(ptyId), agent)
+        const judged = judgeFreshForeground(await controller.confirmForegroundProcess(ptyId), agent)
+        if (judged === 'shell' && exact) {
+          exact.freshShell = true
+        }
+        return judged
       }
     }
     // Only evidence that saw an agent row it could not fence alone lets a name complete it.
@@ -167,6 +186,7 @@ export async function readLaunchedAgentForeground(
       evidence.capturedAgeMs <= EVIDENCE_MAX_AGE_MS &&
       NAME_COMPLETES_EVIDENCE.has(evidence.reason)
     // The tracker's name can be its 1s display cache; for completion read it now where the host can.
+    const freshRead = Boolean(completable && controller.confirmForegroundProcess)
     const foreground =
       completable && controller.confirmForegroundProcess
         ? await controller.confirmForegroundProcess(ptyId)
@@ -178,6 +198,9 @@ export async function readLaunchedAgentForeground(
       isLaunchShell(foreground) &&
       (!agent || !isExpectedAgentProcess(foreground, TUI_AGENT_CONFIG[agent].expectedProcess))
     ) {
+      if (exact) {
+        exact.freshShell = freshRead
+      }
       return 'shell'
     }
     // Legacy: relays that send no evidence (older versions) keep the possibly cached name.
@@ -211,9 +234,9 @@ export async function readExactAgentForeground(
   },
   controller: Pick<RuntimePtyController, 'confirmForegroundProcess'> | null | undefined,
   ptyId: string,
-  agent: TuiAgent
+  agent: TuiAgent,
+  exact: ExactAgentName = { named: false }
 ): Promise<LaunchedAgentForeground> {
-  const exact: ExactAgentName = { named: false }
   const foreground = await runtime.readLaunchedAgentForeground(ptyId, agent, exact)
   if (foreground !== 'agent' || exact.named) {
     return foreground
