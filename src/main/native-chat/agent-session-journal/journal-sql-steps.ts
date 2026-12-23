@@ -1,4 +1,4 @@
-import { recordCodexHelperSettlement } from './journal-domain-codex-helpers'
+import { recordCodexHelperSettlement } from './journal-domain-codex-recovery'
 import { checkpointJournalRequestEvents } from './journal-writer-request-events'
 import type { JournalSqlMessage } from './journal-sql-message-commit'
 import type Database from '../../sqlite/sync-database'
