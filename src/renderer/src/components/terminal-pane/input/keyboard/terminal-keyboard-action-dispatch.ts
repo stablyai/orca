@@ -12,6 +12,8 @@ import {
 } from '@/lib/pane-manager/terminal-scroll/terminal-scroll-intent'
 import type { resolveTerminalShortcutAction as resolveTerminalKeyboardShortcutAction } from './terminal-shortcut-policy'
 import { equalizeTerminalPanes } from '../../layout/ownership/terminal-pane-layout-owner-commands'
+import { togglePromptQueueOpen } from '@/runtime/terminal-prompt-queue/terminal-prompt-queue-store'
+import { makePaneKey } from '../../../../../../shared/workspace-layout/stable-pane-id'
 
 type TerminalShortcutAction = NonNullable<ReturnType<typeof resolveTerminalKeyboardShortcutAction>>
 
@@ -103,6 +105,16 @@ export function dispatchTerminalShortcutAction(
     if (!event.repeat) {
       armNativeOnlyShortcut(event)
       void copyTerminalPaneAgentSessionId(manager.getActivePane() ?? manager.getPanes()[0], tabId)
+    }
+    return
+  }
+  if (action.type === 'togglePromptQueue') {
+    event.preventDefault()
+    event.stopImmediatePropagation()
+    const pane = manager.getActivePane() ?? manager.getPanes()[0]
+    if (pane && !event.repeat) {
+      armNativeOnlyShortcut(event)
+      togglePromptQueueOpen(makePaneKey(tabId, pane.leafId))
     }
     return
   }

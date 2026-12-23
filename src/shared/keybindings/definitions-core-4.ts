@@ -29,6 +29,15 @@ export const KEYBINDING_DEFINITION_CORE_4: readonly KeybindingDefinition[] = [
     defaultBindings: platformBindings(['Mod+Shift+Enter'])
   },
   {
+    id: 'terminal.togglePromptQueue',
+    title: 'Show / hide prompt queue',
+    group: 'Terminal Panes',
+    scope: 'terminal',
+    searchKeywords: ['shortcut', 'terminal', 'pane', 'agent', 'prompt', 'queue', 'command'],
+    // Why Ctrl on every platform: Cmd+Shift+L is left alone on macOS, and one chord serves all hosts.
+    defaultBindings: platformBindings(['Ctrl+Shift+L'])
+  },
+  {
     id: 'terminal.setTitle',
     title: 'Set Title…',
     group: 'Terminal Panes',

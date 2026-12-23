@@ -128,6 +128,7 @@ export type KeybindingActionId =
   | 'terminal.expandPane'
   | 'terminal.setTitle'
   | 'terminal.clearPaneTitle'
+  | 'terminal.togglePromptQueue'
   | 'terminal.copySessionId'
   | 'terminal.closePane'
   | 'terminal.splitRight'

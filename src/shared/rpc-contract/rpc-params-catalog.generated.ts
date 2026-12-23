@@ -1174,6 +1174,10 @@ import {
 } from './terminal/terminal-handle-params'
 import { TerminalLimitUpdateParams } from './terminal/terminal-limit-params'
 import { TerminalAdoptOrphans } from './terminal/terminal-orphan-params'
+import {
+  TerminalSubscribePromptQueues,
+  TerminalUpdatePromptQueue
+} from './terminal/terminal-prompt-queue-params'
 import { TerminalQuickCommandsUpdate } from './terminal/terminal-quick-command-params'
 import { TerminalSplit } from './terminal/terminal-split-params'
 import {
@@ -2584,7 +2588,9 @@ export const RPC_PARAMS_BY_METHOD = {
   'terminal.stopExact': TerminalStopExact,
   'terminal.subscribe': TerminalSubscribe,
   'terminal.subscribeClaudeAgentViews': null,
+  'terminal.subscribePromptQueues': TerminalSubscribePromptQueues,
   'terminal.unsubscribe': TerminalUnsubscribe,
+  'terminal.updatePromptQueue': TerminalUpdatePromptQueue,
   'terminal.updateViewport': TerminalUpdateViewport,
   'terminal.viewClaudeAgent': TerminalViewClaudeAgent,
   'terminal.wait': TerminalWait,
