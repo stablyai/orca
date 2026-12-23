@@ -63,6 +63,7 @@ export function ReviewNotesSendMenuContent({
   worktreeId,
   groupId,
   prompt,
+  promptForChat,
   promptDelivery = 'submit-after-ready',
   launchSource = 'notes_send',
   canSendPrompt,
@@ -74,6 +75,8 @@ export function ReviewNotesSendMenuContent({
   worktreeId: string
   groupId: string
   prompt: string
+  /** For 'add-to-chat': the prompt as it should read in the picked chat tab, when that differs. */
+  promptForChat?: (chatTabId: string) => string
   /** 'add-to-chat' puts the prompt where the picked or new agent takes input, never sending it. */
   mode?: 'send' | 'add-to-chat'
   promptDelivery?: 'auto-submit' | 'draft' | 'submit-after-ready'
@@ -216,16 +219,18 @@ export function ReviewNotesSendMenuContent({
       return
     }
     if (mode === 'add-to-chat') {
-      void addQuoteToAgent(worktreeId, target.messageTarget, prompt).then((result) => {
-        if (result.status !== 'sent') {
-          toast.info(
-            activeAgentNotesSendFailureMessage(result.status, {
-              explicitTarget: true,
-              subject: 'selection'
-            })
-          )
+      void addQuoteToAgent(worktreeId, target.messageTarget, prompt, promptForChat).then(
+        (result) => {
+          if (result.status !== 'sent') {
+            toast.info(
+              activeAgentNotesSendFailureMessage(result.status, {
+                explicitTarget: true,
+                subject: 'selection'
+              })
+            )
+          }
         }
-      })
+      )
       return
     }
 

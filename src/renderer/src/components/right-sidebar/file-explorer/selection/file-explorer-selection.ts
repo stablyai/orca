@@ -191,13 +191,16 @@ export function formatFileExplorerPathsForClipboard(
     .join('\n')
 }
 
-/** `@` references for the chat input; folders end in `/` and go in as paths, never expanded. */
-export function formatFileExplorerChatReferences(nodes: readonly TreeNode[]): string {
+/** `@` references for the chat input; folders end in `/` and go in as paths, never expanded.
+ *  `rebase` may name a workspace-relative path as a chat running in a sub-folder reads it. */
+export function formatFileExplorerChatReferences(
+  nodes: readonly TreeNode[],
+  rebase?: (workspaceRelativePath: string) => string | undefined
+): string {
   const references = nodes.map((node) => {
     const path = fileExplorerNodeTabRelativePath(node)
-    return formatNativeChatFileReference(
-      node.isDirectory && !path.endsWith('/') ? `${path}/` : path
-    )
+    const withSlash = node.isDirectory && !path.endsWith('/') ? `${path}/` : path
+    return (!node.outsideProject && rebase?.(withSlash)) || formatNativeChatFileReference(withSlash)
   })
   return references.length === 0 ? '' : `${references.join(' ')} `
 }

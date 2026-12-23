@@ -2,7 +2,13 @@
 // can open it without loading the menu's components.
 import type { LaunchSource } from '../../../../../shared/telemetry/schemas/telemetry-property-schemas'
 
-export type AddToChatSource = { worktreeId: string; quote: string; launchSource: LaunchSource }
+export type AddToChatSource = {
+  worktreeId: string
+  quote: string
+  launchSource: LaunchSource
+  /** Rewrites the quote for a picked chat tab, e.g. paths relative to the folder it runs in. */
+  quoteForChat?: (chatTabId: string) => string
+}
 
 type PointMenu = AddToChatSource & { x: number; y: number }
 export type OpenPointMenu = PointMenu & { returnFocus: HTMLElement | null; cancelled: boolean }

@@ -19,7 +19,12 @@ import { preventAgentSendTargetOutsideDismiss } from '@/components/browser-pane/
 import { setPointMenu, type OpenPointMenu, type AddToChatSource } from './add-to-chat-point-menu'
 
 /** The notes target list, adding the quote unsent to the chat or new agent the user picks. */
-function AddToChatTargets({ worktreeId, quote, launchSource }: AddToChatSource): React.JSX.Element {
+function AddToChatTargets({
+  worktreeId,
+  quote,
+  launchSource,
+  quoteForChat
+}: AddToChatSource): React.JSX.Element {
   // A new agent opens where a new tab from this workspace would.
   const groupId = useAppStoreFields(
     ['activeGroupIdByWorktree', 'groupsByWorktree'],
@@ -41,6 +46,11 @@ function AddToChatTargets({ worktreeId, quote, launchSource }: AddToChatSource):
         worktreeId={worktreeId}
         groupId={groupId}
         prompt={text}
+        promptForChat={
+          quoteForChat
+            ? (chatTabId) => stripHiddenPromptCharacters(quoteForChat(chatTabId)).text
+            : undefined
+        }
         mode="add-to-chat"
         launchSource={launchSource}
       />

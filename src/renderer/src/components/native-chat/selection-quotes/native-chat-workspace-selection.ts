@@ -89,9 +89,14 @@ function revealTerminalPane(worktreeId: string, tab: Tab, leafId: string): void 
 export async function addQuoteToAgent(
   worktreeId: string,
   target: AgentMessageTarget,
-  quote: string
+  quote: string,
+  quoteForChat?: (chatTabId: string) => string
 ): Promise<ActiveAgentNotesSendResult> {
-  if (addQuoteToWorkspaceChat(worktreeId, target, quote)) {
+  const chat = quoteForChat
+    ? workspaceChatTargetFor(useAppStore.getState(), worktreeId, target)
+    : null
+  const chatQuote = chat && quoteForChat ? quoteForChat(chat.tab.id) : quote
+  if (addQuoteToWorkspaceChat(worktreeId, target, chatQuote)) {
     return { status: 'sent' }
   }
   if (target.kind !== 'terminal') {

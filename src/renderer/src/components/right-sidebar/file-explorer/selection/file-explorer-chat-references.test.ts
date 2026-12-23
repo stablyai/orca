@@ -24,6 +24,16 @@ describe('formatFileExplorerChatReferences', () => {
     ).toBe('@src/index.ts @"my docs/" @/elsewhere/notes.md ')
   })
 
+  it('uses the rebased path for a chat running in a sub-folder, but not for outside-project files', () => {
+    const rebase = (path: string): string => `@../${path}`
+    expect(
+      formatFileExplorerChatReferences(
+        [node('/repo/src/a.ts', 'src/a.ts', false), node('/x/b.md', 'b.md', false, true)],
+        rebase
+      )
+    ).toBe('@../src/a.ts @/x/b.md ')
+  })
+
   it('adds nothing for an empty selection', () => {
     expect(formatFileExplorerChatReferences([])).toBe('')
   })
