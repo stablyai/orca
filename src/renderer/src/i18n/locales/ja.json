@@ -427,6 +427,7 @@
         "title": "新規タブのプロファイル"
       },
       "extensions": {
+        "teamDisabled": "チームがブラウザ拡張機能を無効にしています。",
         "sourceUnpacked": "パッケージ化されていない",
         "sourceWebStore": "Chrome ウェブストア",
         "options": "オプション",
@@ -581,6 +582,7 @@
       }
     },
     "agents": {
+      "fullAccessTeamDisabled": "チームがフルアクセスを無効にしています。フルアクセスに設定された Agent は、代わりに承認を求めます。",
       "codexTerminalServerIsolation": {
         "title": "Codex ターミナルごとにサーバーを分離",
         "description": "新規ターミナルは個別に状態を追跡し、終了できます。Codex の Agent 概要を使う場合はオフにします。"
@@ -1275,6 +1277,7 @@
       }
     },
     "bots": {
+      "permissionDefaultTooltipTeamDisabled": "チームが「{{configured}}」を無効にしているため、ボットは「{{mode}}」モードで起動します。",
       "fileChangedOnDisk": "{{file}} がディスク上で変更されました。",
       "pictureCurrent": "現在の画像",
       "agent": "Agent",
@@ -2007,6 +2010,7 @@
       }
     },
     "shareSkills": {
+      "teamDisabled": "チームがスキルの共有を無効にしています。",
       "hostReadFailed": "{{host}} からスキル公開設定を読み込めませんでした。",
       "hostUnsupported": "{{host}} でスキルを共有するには、新しい Orca が必要です。{{host}} の Orca を更新してください。"
     },
@@ -24957,6 +24961,7 @@
           "excellent": "非常に優秀"
         },
         "models": {
+          "teamLocalOnly": "チームがクラウドの音声認識モデルと AI クリーンアップを無効にしています。",
           "retired": "提供終了。削除すると空き容量が増えます。",
           "sendsToOpenAi": "音声を OpenAI に送信します。",
           "openAiCompatibleLabel": "OpenAI 互換",

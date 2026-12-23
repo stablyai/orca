@@ -208,7 +208,7 @@ type ImageLoadHandlers = {
   onError: () => void
 }
 
-/** The editor pane's viewer: fit, click to zoom to actual size, and Alt-drag to pan. */
+/** The editor pane's viewer: fit, click to zoom to actual size, and drag to pan once zoomed. */
 function FilledImage({
   previewSrc,
   filename,
@@ -233,6 +233,7 @@ function FilledImage({
     content: imageSize,
     upscale: isVector,
     contain: true,
+    zoomedDragPans: true,
     cacheKey: panZoomCacheKey,
     cacheOwner: viewStateOwner
   })
