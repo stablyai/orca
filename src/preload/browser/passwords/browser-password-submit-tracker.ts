@@ -45,6 +45,7 @@ type SubmitTrackerContext = {
   port: BrowserPasswordGuestPort
   scanner: BrowserPasswordFormScanner
   captureOf: (form: ScannedPasswordForm) => BrowserPasswordGuestCapture
+  onSubmitted: (form: ScannedPasswordForm, payload: BrowserPasswordGuestSubmitted) => void
   /** Sends any pending `typed` first, so main sees captures in the order the user made them. */
   flushTyped: () => void
   /** Discovers any newly attached shadow roots before a synchronous settle scan. */
@@ -194,6 +195,7 @@ export function createBrowserPasswordSubmitTracker(
     lastGesture = { signature: form.signature, values, at: now }
     const payload: BrowserPasswordGuestSubmitted = { ...capture, source }
     context.port.send(PRELOAD_BROWSER_PASSWORDS_GUEST_CHANNELS.submitted, payload)
+    context.onSubmitted(form, payload)
     if (!hasSecretValue(capture)) {
       return
     }

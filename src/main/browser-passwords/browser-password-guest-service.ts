@@ -18,7 +18,7 @@ import {
 } from '../../shared/browser/passwords/browser-passwords-types'
 import { browserManager } from '../browser/guest-lifecycle/manager/browser-manager'
 import { BrowserPasswordLoginTracker } from './browser-password-login-tracker'
-import { toBrowserPasswordOrigin } from './browser-password-origin'
+import { browserPasswordSuggestions, toBrowserPasswordOrigin } from './browser-password-origin'
 import {
   BROWSER_PASSWORDS_RENDERER_EVENTS,
   closeBrowserPasswordSavePrompt,
@@ -30,7 +30,6 @@ import {
   browserPasswordVaultForGuest as vaultForGuest
 } from './browser-password-vault-access'
 import {
-  browserPasswordSuggestions,
   readBrowserPasswordCapture,
   readBrowserPasswordFieldFocused,
   readBrowserPasswordFillResult,
@@ -38,7 +37,7 @@ import {
   readBrowserPasswordPickedUsername,
   readBrowserPasswordSubmitted,
   readBrowserPasswordToken
-} from './browser-password-guest-payloads'
+} from '../../shared/browser/passwords/browser-password-guest-payloads'
 
 type GuestState = BrowserPasswordPickerState & {
   guest: WebContents

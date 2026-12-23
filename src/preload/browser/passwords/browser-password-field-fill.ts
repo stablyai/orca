@@ -95,7 +95,6 @@ function refusalFor(input: HTMLInputElement): FillRefusal | null {
 }
 
 function writeValue(input: HTMLInputElement, value: string, beforeEvents?: () => void): void {
-  input.focus()
   const nativeValueSetter = Object.getOwnPropertyDescriptor(
     HTMLInputElement.prototype,
     'value'
@@ -152,6 +151,20 @@ export function applyBrowserPasswordFill(
     if (usernameRefusal) {
       return refuse(usernameRefusal)
     }
+    usernameInput.focus()
+    if (context.pickerTarget) {
+      const current = context.scanner.scanFormOf(usernameInput, 'picker')
+      if (
+        current?.parsed.kind !== 'username-only' ||
+        current.parsed.username?.element !== usernameInput
+      ) {
+        return refuse('field-gone')
+      }
+      const afterFocus = refusalFor(usernameInput)
+      if (afterFocus) {
+        return refuse(afterFocus)
+      }
+    }
     const username = request.username
     // A page can synchronously submit a recognized form from its input handler.
     writeValue(usernameInput, username, () =>
@@ -171,6 +184,7 @@ export function applyBrowserPasswordFill(
     !isSameUsername(usernameInput.value, request.username)
   ) {
     if (refusalFor(usernameInput) === null) {
+      usernameInput.focus()
       writeValue(usernameInput, request.username)
       context.recordFilledValue(usernameInput, request.username)
       // Why again: the username's focus and input events run page code that can hide or swap this box.
@@ -183,6 +197,7 @@ export function applyBrowserPasswordFill(
       return refuse('username-mismatch')
     }
   }
+  passwordInput.focus()
   writeValue(passwordInput, request.password)
   context.recordFilledValue(passwordInput, request.password)
   return { requestId: request.requestId, ok: true }

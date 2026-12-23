@@ -11,6 +11,7 @@ import type {
   BrowserPasswordGuestCapture,
   BrowserPasswordGuestPageForms
 } from '../../../shared/browser/passwords/browser-passwords-types'
+import { readBrowserPasswordSubmitted } from '../../../shared/browser/passwords/browser-password-guest-payloads'
 import { createBrowserPasswordElementTokens } from './browser-password-element-tokens'
 import {
   applyBrowserPasswordFill,
@@ -116,16 +117,16 @@ function startDetector(port: BrowserPasswordGuestPort, reportsPageForms: boolean
   const submits = createBrowserPasswordSubmitTracker({
     port,
     scanner,
-    captureOf(form) {
-      const capture = captureOf(form)
+    captureOf,
+    onSubmitted(form, payload) {
       if (
-        capture.username &&
-        capture.username.length <= MAX_BROWSER_PASSWORD_CAPTURE_LENGTH &&
-        form.parsed.username?.element !== pickedInput?.deref()
+        pickedInput &&
+        payload.username &&
+        form.parsed.username?.element !== pickedInput.deref() &&
+        readBrowserPasswordSubmitted(payload)
       ) {
         pickedInput = null
       }
-      return capture
     },
     flushTyped,
     prepareScan: () => discoverAddedShadowRoots()

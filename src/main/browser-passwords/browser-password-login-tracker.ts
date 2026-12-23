@@ -8,6 +8,11 @@ import {
   isSameBrowserPasswordForm
 } from '../../shared/browser/passwords/browser-password-same-form'
 import { registrableDomainOf } from './browser-password-origin'
+import {
+  BrowserPasswordUsernames,
+  type UsernameCandidate,
+  USERNAME_CANDIDATE_TTL_MS
+} from './browser-password-usernames'
 
 /** A login the tracker decided succeeded: offer to save it. */
 export type BrowserPasswordSucceededLogin = {
@@ -30,8 +35,6 @@ type Attempt = {
   cancelTimer: (() => void) | null
 }
 
-type UsernameCandidate = { username: string; at: number }
-
 type SameDocSuccess = Pick<Attempt, 'origin' | 'startedAt' | 'candidate'> & {
   formSignature: string
 }
@@ -46,9 +49,6 @@ export type BrowserPasswordLoginTrackerOptions = {
 
 // Time the next document gets to show the same form again (Chrome's "form reappeared" failure).
 const NEXT_DOCUMENT_SETTLE_MS = 2500
-// Chrome keeps a username typed on step one of a sign-in for five minutes.
-const USERNAME_CANDIDATE_TTL_MS = 5 * 60 * 1000
-const MAX_USERNAME_CANDIDATES = 10
 
 function hasSecret(capture: BrowserPasswordGuestCapture): boolean {
   return Boolean(capture.password || capture.newPassword)
@@ -63,8 +63,7 @@ export class BrowserPasswordLoginTracker {
   private pendingCapture: { origin: string; capture: BrowserPasswordGuestCapture } | null = null
   private attempt: Attempt | null = null
   private lastSameDocSuccess: SameDocSuccess | null = null
-  private readonly usernameCandidates = new Map<string, UsernameCandidate>()
-  private readonly unresolvedPicks = new Map<string, number>()
+  private readonly usernames = new BrowserPasswordUsernames(() => this.options.now())
 
   constructor(private readonly options: BrowserPasswordLoginTrackerOptions) {}
 
@@ -84,7 +83,7 @@ export class BrowserPasswordLoginTracker {
     if (!site) {
       return
     }
-    const previous = this.peekUsername(origin)
+    const previous = this.usernames.peek(origin)
     if (username && previous?.username === username) {
       return
     }
@@ -102,17 +101,17 @@ export class BrowserPasswordLoginTracker {
       // Only a reported form return can restore this attempt's identity.
       return
     }
-    if (attempt && !attempt.capture.username && registrableDomainOf(attempt.origin) === site) {
+    if (attempt && !attempt.candidate && registrableDomainOf(attempt.origin) === site) {
       this.cancelTimer()
       this.attempt = null
     }
-    this.rememberUsername(origin, null)
+    this.usernames.remember(origin, null)
   }
 
   submitted(origin: string, capture: BrowserPasswordGuestCapture): void {
     if (!hasSecret(capture)) {
       if (capture.username) {
-        this.rememberUsername(origin, { username: capture.username, at: this.options.now() })
+        this.usernames.remember(origin, { username: capture.username, at: this.options.now() })
       }
       return
     }
@@ -187,8 +186,8 @@ export class BrowserPasswordLoginTracker {
       this.attempt?.stage === 'submitted' &&
       this.attempt.capture.formSignature === formSignature
     ) {
-      if (this.attempt.candidate && this.peekUsername(this.attempt.origin) === undefined) {
-        this.rememberUsername(this.attempt.origin, this.attempt.candidate)
+      if (this.attempt.candidate && this.usernames.peek(this.attempt.origin) === undefined) {
+        this.usernames.remember(this.attempt.origin, this.attempt.candidate)
       }
       this.dropAttempt()
       return
@@ -196,8 +195,8 @@ export class BrowserPasswordLoginTracker {
     if (this.lastSameDocSuccess?.formSignature === formSignature) {
       const retracted = this.lastSameDocSuccess
       this.lastSameDocSuccess = null
-      if (retracted.candidate && this.peekUsername(retracted.origin) === undefined) {
-        this.rememberUsername(retracted.origin, retracted.candidate)
+      if (retracted.candidate && this.usernames.peek(retracted.origin) === undefined) {
+        this.usernames.remember(retracted.origin, retracted.candidate)
       }
       this.options.onLoginRetracted?.()
     }
@@ -207,8 +206,7 @@ export class BrowserPasswordLoginTracker {
     this.dropAttempt()
     this.lastSameDocSuccess = null
     this.pendingCapture = null
-    this.usernameCandidates.clear()
-    this.unresolvedPicks.clear()
+    this.usernames.dispose()
   }
 
   private startAttempt(
@@ -222,15 +220,15 @@ export class BrowserPasswordLoginTracker {
     const startedAt = this.options.now()
     const candidate = capture.username
       ? { username: capture.username, at: startedAt }
-      : this.peekUsername(origin)
+      : this.usernames.peek(origin)
     // Even an unnamed Save could replace an existing blank-username login.
-    if (candidate === null) {
+    if (candidate === null || (!candidate && this.usernames.hasEvictedPick(startedAt))) {
       this.dropAttempt()
       return
     }
     if (capture.username) {
       // Clear any earlier site candidate so a later formReturned remembers this attempt's username.
-      this.clearUsername(origin)
+      this.usernames.clear(origin)
     }
     this.attempt = {
       origin,
@@ -265,8 +263,8 @@ export class BrowserPasswordLoginTracker {
     this.pendingCapture = null
     const { candidate, startedAt } = attempt
     const username = candidate?.username ?? null
-    if (candidate && this.peekUsername(attempt.origin) === candidate) {
-      this.clearUsername(attempt.origin)
+    if (candidate && this.usernames.peek(attempt.origin) === candidate) {
+      this.usernames.clear(attempt.origin)
     }
     this.lastSameDocSuccess = isSameDoc
       ? {
@@ -301,47 +299,6 @@ export class BrowserPasswordLoginTracker {
     this.attempt?.cancelTimer?.()
     if (this.attempt) {
       this.attempt.cancelTimer = null
-    }
-  }
-
-  private rememberUsername(origin: string, candidate: UsernameCandidate | null): void {
-    const site = registrableDomainOf(origin)
-    if (!site) {
-      return
-    }
-    this.clearUsername(origin)
-    if (candidate) {
-      this.usernameCandidates.set(site, candidate)
-    } else {
-      // An unrelated sign-in cannot evict an unresolved pick from the candidate list.
-      this.unresolvedPicks.set(site, this.options.now())
-    }
-    const entries = candidate ? this.usernameCandidates : this.unresolvedPicks
-    const oldest = entries.keys().next().value
-    if (entries.size > MAX_USERNAME_CANDIDATES && oldest) {
-      entries.delete(oldest)
-    }
-  }
-
-  private peekUsername(origin: string): UsernameCandidate | null | undefined {
-    const site = registrableDomainOf(origin)
-    if (!site) {
-      return undefined
-    }
-    const cutoff = this.options.now() - USERNAME_CANDIDATE_TTL_MS
-    const pickedAt = this.unresolvedPicks.get(site)
-    if (pickedAt !== undefined && pickedAt >= cutoff) {
-      return null
-    }
-    const candidate = this.usernameCandidates.get(site)
-    return candidate && candidate.at >= cutoff ? candidate : undefined
-  }
-
-  private clearUsername(origin: string): void {
-    const site = registrableDomainOf(origin)
-    if (site) {
-      this.usernameCandidates.delete(site)
-      this.unresolvedPicks.delete(site)
     }
   }
 }
