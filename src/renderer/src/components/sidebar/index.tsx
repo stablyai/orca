@@ -42,7 +42,7 @@ import { SidebarContentViewport } from './SidebarContentViewport'
 import { SidebarSections } from './SidebarSections'
 import { SidebarSectionDragArea } from './SidebarSectionDragOverlay'
 import { PROJECTS_SECTION_GROUP_KEY } from '../../../../shared/sidebar-list/sections/group-keys'
-import { sidebarSectionVisibility } from './sidebar-section-visibility'
+import { sidebarSectionTabs, sidebarSectionVisibility } from './sidebar-section-visibility'
 import { selectBotsEnabled } from '@/lib/bots-enabled'
 import { selectActivityInboxEnabled } from '@/lib/activity-center-enabled'
 import { WorktreeCardsIntroNotice } from './workspace-card/template/WorktreeCardsIntroNotice'
@@ -159,17 +159,13 @@ function Sidebar({
   const threadsEnabled = !setScoped && sectionsVisible.threads
   const threadsShown = mainList && sectionsVisible.threads
   const projectsHidden = mainList && !sectionsVisible.projects
-  const tabs =
-    mainList && settings?.sidebarSectionLayout === 'tabs'
-      ? (['projects', 'bots', 'threads'] as const).filter((section) => sectionsVisible[section])
-      : []
+  const tabs = mainList ? sidebarSectionTabs(settings, sectionsVisible) : []
   const tabbedSections = tabs.length > 1
   const projectsCollapsed = useAppStoreKey(
     'collapsedGroups',
     (groups) =>
       projectsHidden || (botsShown && !tabbedSections && groups.has(PROJECTS_SECTION_GROUP_KEY))
   )
-  const botsOnly = projectsHidden && !threadsShown
   const sidebarRef = React.useCallback(
     (node: HTMLDivElement | null) => {
       containerRef.current = node
@@ -239,7 +235,6 @@ function Sidebar({
           >
             <WorktreeListGate
               visible={sidebarOpen && !projectsCollapsed}
-              tabbedSections={tabbedSections}
               scrollOffsetRef={worktreeScrollOffsetRef}
               scrollAnchorRef={worktreeScrollAnchorRef}
               workspaceBoardOpen={workspaceBoardOpen}
@@ -344,10 +339,8 @@ function Sidebar({
                         rowsMounted={rowsMounted}
                         sidebarOpen={sidebarOpen}
                         botsShown={botsShown}
-                        botsOnly={botsOnly}
                         projectsHidden={projectsHidden}
                         projectsCollapsed={projectsCollapsed}
-                        projectsFirst={sidebarProjectsFirst}
                         tabs={tabs}
                         onOpenBot={closeWorkspaceBoard}
                       />

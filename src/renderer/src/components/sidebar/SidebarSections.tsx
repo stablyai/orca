@@ -1,4 +1,14 @@
-import { useEffect, useLayoutEffect, useState, type ReactNode } from 'react'
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useState,
+  type Dispatch,
+  type ReactNode,
+  type SetStateAction
+} from 'react'
 import { flushSync } from 'react-dom'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useTranslate } from '@/i18n/use-translate'
@@ -6,13 +16,37 @@ import { cn } from '@/lib/class-names'
 import { SCROLL_TO_CURRENT_WORKSPACE_REVEAL_REQUEST_EVENT } from '@/lib/workspace/navigation/scroll-to-current-workspace-status'
 import { useAppStore } from '@/store'
 import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
+import {
+  clearBotsRevealPending,
+  readRetainedBotsTarget,
+  RetainedBotsReveal,
+  type BotsRevealIntent
+} from '@/components/bots/bots-sidebar-reveal-request'
 import type { SidebarSection } from '../../../../shared/sidebar-section-order'
 import { SidebarBotsSplit } from './SidebarBotsSplit'
 import { LoadingMarker, SidebarLoadingBoundary } from './SidebarLoadingStatus'
 import { MainSidebarBotsSection } from './sidebar-lazy-sections'
 import { readSidebarRevealTarget } from './sidebar-reveal-target-state'
+import type { SavedThread } from './threads/thread-record'
 import { isPendingBotsReveal } from './worktree-list/navigation/bots-pending-reveal'
+import { isPendingRevealOwnedOutsideProjects } from './worktree-list/navigation/pending-reveal-inputs'
 import { FOCUS_SIDEBAR_PROJECTS_EVENT } from './worktree-list/navigation/focus-workspace-surface'
+import { subscribeSidebarKeyboardPreview } from './worktree-list/navigation/sidebar-keyboard-cycle-state'
+
+type ThreadHistory = {
+  profile: string | null
+  rows: Map<string, SavedThread>
+  live?: Map<string, SavedThread>
+}
+
+export const SidebarThreadHistory = createContext<
+  [ThreadHistory, Dispatch<SetStateAction<ThreadHistory>>] | null
+>(null)
+
+function ThreadHistoryProvider({ children }: { children: ReactNode }) {
+  const history = useState<ThreadHistory>(() => ({ profile: null, rows: new Map() }))
+  return <SidebarThreadHistory.Provider value={history}>{children}</SidebarThreadHistory.Provider>
+}
 
 export function SidebarSections({
   projects,
@@ -21,10 +55,8 @@ export function SidebarSections({
   rowsMounted,
   sidebarOpen,
   botsShown,
-  botsOnly,
   projectsHidden,
   projectsCollapsed,
-  projectsFirst,
   tabs,
   onOpenBot
 }: {
@@ -34,14 +66,28 @@ export function SidebarSections({
   rowsMounted: boolean
   sidebarOpen: boolean
   botsShown: boolean
-  botsOnly: boolean
   projectsHidden: boolean
   projectsCollapsed: boolean
-  projectsFirst: boolean
   tabs: readonly SidebarSection[]
   onOpenBot: () => void
 }): ReactNode {
   const tabbed = tabs.length > 1
+  const botsOnly = projectsHidden && !threads
+  const retainBots = botsShown && rowsMounted
+  const retainedReveal = useMemo<{ current: BotsRevealIntent | null } | null>(
+    () => (retainBots ? { current: null } : null),
+    [retainBots]
+  )
+  useEffect(
+    () => () => {
+      const intent = retainedReveal?.current
+      if (intent) {
+        retainedReveal.current = null
+        clearBotsRevealPending(intent)
+      }
+    },
+    [retainedReveal]
+  )
   const bots = botsShown && (sidebarOpen || MainSidebarBotsSection.isLoaded() || tabbed) && (
     <SidebarLoadingBoundary section="bots">
       <MainSidebarBotsSection.WithFallback
@@ -54,17 +100,6 @@ export function SidebarSections({
       />
     </SidebarLoadingBoundary>
   )
-  if (tabbed && (rowsMounted || threads)) {
-    return (
-      <SidebarSectionTabs
-        projects={rowsMounted && projects}
-        bots={rowsMounted && bots}
-        threads={threads}
-        sections={tabs}
-        visible={rowsMounted}
-      />
-    )
-  }
   const sections = {
     projects,
     threads,
@@ -74,13 +109,27 @@ export function SidebarSections({
         projectsCollapsed={projectsCollapsed}
         projectsHidden={projectsHidden}
         standalone={botsOnly}
-        projectsFirst={projectsFirst}
+        projectsFirst={order.indexOf('projects') < order.indexOf('bots')}
       >
         {bots}
       </SidebarBotsSplit>
     )
   }
-  return order.map((section) => (rowsMounted || section === 'threads' ? sections[section] : null))
+  return (
+    <ThreadHistoryProvider>
+      <RetainedBotsReveal.Provider value={retainedReveal}>
+        {tabbed ? (
+          <SidebarSectionTabs
+            panels={{ projects: rowsMounted && projects, bots: rowsMounted && bots, threads }}
+            sections={tabs}
+            visible={rowsMounted}
+          />
+        ) : (
+          order.map((section) => (rowsMounted || section === 'threads' ? sections[section] : null))
+        )}
+      </RetainedBotsReveal.Provider>
+    </ThreadHistoryProvider>
+  )
 }
 
 type SectionTab = SidebarSection
@@ -104,27 +153,37 @@ function saveTab(tab: SectionTab): void {
 }
 
 function readPendingTab(): SectionTab | undefined {
-  const { pendingRevealWorktree, pendingRevealSidebarRow } = useAppStore.getState()
+  const { pendingRevealWorktree, pendingRevealSidebarRow, agentSendPopoverTargetMode } =
+    useAppStore.getState()
   if (pendingRevealSidebarRow) {
     return 'projects'
   }
-  if (pendingRevealWorktree) {
-    return isPendingBotsReveal(pendingRevealWorktree) ? 'bots' : 'projects'
+  if (!pendingRevealWorktree) {
+    return undefined
+  }
+  if (isPendingBotsReveal(pendingRevealWorktree)) {
+    return 'bots'
+  }
+  if (
+    agentSendPopoverTargetMode?.worktreeId === pendingRevealWorktree.worktreeId ||
+    !isPendingRevealOwnedOutsideProjects(pendingRevealWorktree)
+  ) {
+    return 'projects'
   }
   return undefined
 }
 
 function SidebarSectionTabs({
-  projects,
-  bots,
-  threads,
+  panels,
   sections,
   visible
-}: Record<SectionTab, ReactNode> & {
+}: {
+  panels: Record<SectionTab, ReactNode>
   sections: readonly SectionTab[]
   visible: boolean
 }): React.JSX.Element {
   const t = useTranslate()
+  const retained = useContext(RetainedBotsReveal)
   const [selectedTab, setTab] = useState(() => {
     const pending = readPendingTab()
     return pending && sections.includes(pending) ? pending : readSavedTab()
@@ -137,46 +196,56 @@ function SidebarSectionTabs({
     bots: t('bots.section.title', 'Bots'),
     threads: t('threads.title', 'Threads')
   }
-  const panels = { projects, bots, threads }
-
   useEffect(() => saveTab(selectedTab), [selectedTab])
 
   useLayoutEffect(() => {
-    const selectRevealTab = (section: SectionTab | undefined): void => {
+    const selectRevealTab = (section: SectionTab | 'none' | undefined): void => {
       if ((section === 'projects' && projectsAvailable) || (section === 'bots' && botsAvailable)) {
         setTab(section)
       }
     }
     const showRevealSection = (event: Event): void => {
+      const detail = event instanceof CustomEvent ? event.detail : undefined
       const section =
-        event instanceof CustomEvent && event.detail?.target?.type === 'sidebar-row'
-          ? 'projects'
-          : readSidebarRevealTarget().section
-      if (section === 'projects' || section === 'bots') {
-        selectRevealTab(section)
+        detail?.target?.type === 'sidebar-row' ? 'projects' : readSidebarRevealTarget().section
+      if (section === 'bots' && detail?.beginRename) {
+        // The editor takes focus as it mounts, so its panel must already be interactive.
+        flushSync(() => selectRevealTab(section))
+        return
       }
+      selectRevealTab(section)
     }
     const showProjects = (): void => {
       if (projectsAvailable) {
         flushSync(() => setTab('projects'))
       }
     }
-    selectRevealTab(readPendingTab())
+    const intent = retained?.current
+    selectRevealTab(
+      readPendingTab() ?? (intent && readRetainedBotsTarget(intent) ? 'bots' : undefined)
+    )
     const unsubscribe = subscribeAppStoreKeys(
       ['pendingRevealWorktree', 'pendingRevealSidebarRow'],
       () => selectRevealTab(readPendingTab())
     )
+    // Keep the displayed panel available when pointer input cancels a keyboard preview.
+    const unsubscribePreview = subscribeSidebarKeyboardPreview((preview) => {
+      if (preview) {
+        selectRevealTab(preview.botEntryKey ? 'bots' : 'projects')
+      }
+    })
     window.addEventListener(FOCUS_SIDEBAR_PROJECTS_EVENT, showProjects)
     window.addEventListener(SCROLL_TO_CURRENT_WORKSPACE_REVEAL_REQUEST_EVENT, showRevealSection)
     return () => {
       unsubscribe()
+      unsubscribePreview()
       window.removeEventListener(FOCUS_SIDEBAR_PROJECTS_EVENT, showProjects)
       window.removeEventListener(
         SCROLL_TO_CURRENT_WORKSPACE_REVEAL_REQUEST_EVENT,
         showRevealSection
       )
     }
-  }, [botsAvailable, projectsAvailable])
+  }, [botsAvailable, projectsAvailable, retained])
 
   return (
     <Tabs
@@ -202,6 +271,7 @@ function SidebarSectionTabs({
         ))}
       </TabsList>
       <div className="relative min-h-0 flex-1">
+        {!projectsAvailable && panels.projects}
         {sections.map((section) => (
           <div
             key={section}

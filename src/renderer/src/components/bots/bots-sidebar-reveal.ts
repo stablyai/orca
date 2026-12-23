@@ -1,21 +1,24 @@
 // "Reveal current" for the Bots section: unfold the path to the row, then scroll it into view
 // and flash it once the deepest row it can reach has mounted.
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import {
+  useCallback,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState
+} from 'react'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store'
-import type { PendingSidebarWorktreeReveal } from '@/store/slices/ui/ui-slice-contract-core'
-import { useAppStoreFields } from '@/store/use-app-store-keys'
-import { handPendingRevealToBots } from '@/components/sidebar/worktree-list/navigation/pending-reveal-inputs'
-import {
-  SCROLL_TO_CURRENT_WORKSPACE_REVEAL_REQUEST_EVENT,
-  type ScrollToCurrentWorkspaceRevealRequestDetail
-} from '@/lib/workspace/navigation/scroll-to-current-workspace-status'
+import { appStoreActions } from '@/store/actions'
 import { revealElementInScrollContainer } from '@/components/sidebar/worktree-list/navigation/worktree-sidebar-reveal'
 import { readSidebarRevealTarget } from '@/components/sidebar/sidebar-reveal-target-state'
 import {
   botWorkerLineRowKey,
-  sidebarRevealTargetKey
+  sidebarRevealTargetKey,
+  type SidebarBotsRevealTarget
 } from '../../../../shared/sidebar-list/sidebar-reveal-target'
 import {
   findBotsRevealElement,
@@ -24,13 +27,16 @@ import {
   type BotsRevealEntry
 } from './bots-sidebar-reveal-dom'
 import { startBotsRevealGlow, type BotsRevealGlow } from './bots-sidebar-reveal-glow'
-import { disposeBotsRevealRequest, type LiveBotsRevealRequest } from './bots-sidebar-reveal-request'
+import {
+  disposeBotsRevealRequest,
+  useBotsRevealHandoff,
+  RetainedBotsReveal,
+  type BotsRevealIntent,
+  type LiveBotsRevealRequest
+} from './bots-sidebar-reveal-request'
 import type { BotsRevealContextValue, BotsRevealRequest } from './bots-sidebar-reveal-context'
 import { seekDistantBotSidebarRow } from './bot-sidebar-virtual-scroll'
 import type { BotHomeWorkersEntry } from './use-bot-sidebar-arrangement'
-
-/** Long enough for a paired server's chat read; past it, the bot row stands as the reveal. */
-export const BOTS_REVEAL_MAX_WAIT_MS = 10_000
 
 /** The Bots section's side of "Reveal current": listens for the request, unfolds the path, and
  *  reveals the deepest mounted row, holding the bot row as the reveal until its chat read answers.
@@ -45,7 +51,7 @@ export function useBotsSidebarReveal(
 ): BotsRevealContextValue {
   const [request, setRequest] = useState<BotsRevealRequest | null>(null)
   const live = useRef<LiveBotsRevealRequest | null>(null)
-  const handingOff = useRef<PendingSidebarWorktreeReveal | null>(null)
+  const retained = useContext(RetainedBotsReveal)
   const glow = useRef<BotsRevealGlow | null>(null)
   const nonceRef = useRef(0)
   const entriesRef = useRef(entries)
@@ -55,15 +61,21 @@ export function useBotsSidebarReveal(
     beforeRevealRef.current = beforeReveal
   })
 
-  const stop = useCallback((entry: LiveBotsRevealRequest | null, keepPending = false) => {
-    if (!entry) {
-      return
-    }
-    if (live.current === entry) {
-      live.current = null
-    }
-    disposeBotsRevealRequest(entry, keepPending)
-  }, [])
+  const stop = useCallback(
+    (entry: LiveBotsRevealRequest | null, keepPending = false) => {
+      if (!entry) {
+        return
+      }
+      if (live.current === entry) {
+        live.current = null
+      }
+      if (!keepPending && retained?.current === entry.intent) {
+        retained.current = null
+      }
+      disposeBotsRevealRequest(entry, keepPending)
+    },
+    [retained]
+  )
 
   const finish = useCallback(
     (entry: LiveBotsRevealRequest) => {
@@ -76,7 +88,7 @@ export function useBotsSidebarReveal(
       if (!finished.beginRename) {
         return
       }
-      if (finished.target.worker && revealedDepth === 3) {
+      if (finished.target.worker && revealedDepth === 3 && entry.revealedElement?.isConnected) {
         const { worker } = finished.target
         useAppStore.getState().setRenamingWorktreeId({
           worktreeId: worker.id,
@@ -104,7 +116,7 @@ export function useBotsSidebarReveal(
         revealElementInScrollContainer(container, element, 'smooth')
         // One glow at a time: a deeper row taking over ends the bot row's.
         glow.current?.end()
-        glow.current = entry.glow
+        glow.current = entry.intent.glow
           ? startBotsRevealGlow(container, entry.request.target, depth, element)
           : null
         entry.revealedElement = element
@@ -131,7 +143,7 @@ export function useBotsSidebarReveal(
         if (deep) {
           reveal(entry, deep, wanted)
           // A worker line can move under a chat once the read lands; done only once it has.
-          if (wanted === 2 || entry.settled) {
+          if (wanted === 2 || (entry.settled && (!entry.request.beginRename || last))) {
             finish(entry)
           }
           return
@@ -189,82 +201,49 @@ export function useBotsSidebarReveal(
     [attempt, finish]
   )
 
-  // oxlint-disable-next-line react-doctor/effect-needs-cleanup -- stop clears entry.timers.
-  useEffect(() => {
-    const onRequest = (event: Event): void => {
-      const detail =
-        event instanceof CustomEvent
-          ? (event.detail as ScrollToCurrentWorkspaceRevealRequestDetail | undefined)
-          : undefined
-      if (detail?.target?.type === 'sidebar-row') {
-        return
-      }
-      const target = readSidebarRevealTarget()
-      const keyboardBot = detail?.target?.keyboardBotEntryKey
-      if (target.section !== 'bots' || (keyboardBot && keyboardBot !== target.entryKey)) {
-        return
-      }
+  const start = useCallback(
+    (target: SidebarBotsRevealTarget, intent: BotsRevealIntent): void => {
       beforeRevealRef.current()
-      const store = useAppStore.getState()
-      const preserveFolds = keyboardBot ? store.collapsedGroups : undefined
+      const { collapsedGroups } = useAppStore.getState()
+      const preserveFolds = intent.keyboardBot ? collapsedGroups : undefined
       const plan = planBotsRevealTarget(target, entriesRef.current, preserveFolds, listRef.current)
       for (const key of plan.toUnfold) {
-        if (store.collapsedGroups.has(key)) {
-          store.toggleCollapsedGroup(key)
+        if (collapsedGroups.has(key)) {
+          appStoreActions.toggleCollapsedGroup(key)
         }
       }
-      stop(live.current)
       const next: BotsRevealRequest = {
         target: plan.target,
         nonce: ++nonceRef.current,
-        beginRename:
-          plan.homeOwned &&
-          (detail as { beginRename?: boolean } | undefined)?.beginRename === true &&
-          target.worker !== undefined
+        beginRename: plan.homeOwned && intent.beginRename && target.worker !== undefined
       }
       const entry: LiveBotsRevealRequest = {
         request: next,
-        pending: handingOff.current,
-        // A keyboard reveal that kept the bot folded still tracks the chat or line in front.
-        sourceKey: sidebarRevealTargetKey(keyboardBot ? target : plan.target),
+        intent,
         revealedDepth: 0,
         revealedElement: null,
-        glow: detail?.highlight !== false,
         // Nothing lists under a down host's row, and a bot-only target needs nothing below it.
         settled: plan.wanted === 1,
         sought: false,
-        frames: [],
-        timers: []
+        frames: []
       }
       live.current = entry
-      entry.timers.push(
-        window.setTimeout(() => {
+      if (retained) {
+        retained.current = intent
+      }
+      entry.timer = window.setTimeout(
+        () => {
           attempt(entry, true)
           finish(entry)
-        }, BOTS_REVEAL_MAX_WAIT_MS)
+        },
+        Math.max(0, intent.expiresAt - performance.now())
       )
       setRequest(next)
-    }
-    window.addEventListener(SCROLL_TO_CURRENT_WORKSPACE_REVEAL_REQUEST_EVENT, onRequest)
-    return () =>
-      window.removeEventListener(SCROLL_TO_CURRENT_WORKSPACE_REVEAL_REQUEST_EVENT, onRequest)
-  }, [attempt, finish, listRef, stop])
-
-  const pending = useAppStoreFields(['activeView', 'pendingRevealWorktree'], (state) =>
-    state.activeView === 'terminal' ? state.pendingRevealWorktree : null
+    },
+    [attempt, finish, listRef, retained]
   )
-  useEffect(() => {
-    if (!pending || pending.rowKey) {
-      return
-    }
-    const frame = window.requestAnimationFrame(() => {
-      if (live.current?.pending === pending) {
-        return
-      }
-      handPendingRevealToBots(pending, handingOff)
-    })
-    return () => window.cancelAnimationFrame(frame)
-  }, [pending, entries, homeWorkers])
+
+  useBotsRevealHandoff({ live, retained, entries, homeWorkers, start, stop })
 
   // Rows mount as folds open and reads land: look again on each change to the list.
   useEffect(() => {
@@ -302,8 +281,8 @@ export function useBotsSidebarReveal(
       const entry = live.current
       if (
         entry?.request.nonce === request.nonce &&
-        ((entry.pending && state.pendingRevealWorktree !== entry.pending) ||
-          sidebarRevealTargetKey(readSidebarRevealTarget()) !== entry.sourceKey)
+        ((entry.intent.pending && state.pendingRevealWorktree !== entry.intent.pending) ||
+          sidebarRevealTargetKey(readSidebarRevealTarget()) !== entry.intent.sourceKey)
       ) {
         stop(entry)
         setRequest((current) => (current?.nonce === request.nonce ? null : current))
@@ -313,12 +292,11 @@ export function useBotsSidebarReveal(
 
   useEffect(
     () => () => {
-      // A replacement layout can resume the queued reveal.
-      stop(live.current, true)
+      stop(live.current, retained !== null)
       glow.current?.end()
       glow.current = null
     },
-    [stop]
+    [retained, stop]
   )
 
   return useMemo(() => ({ request, settle }), [request, settle])

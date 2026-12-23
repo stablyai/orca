@@ -84,17 +84,19 @@ export type SidebarKeyboardPreview = {
 }
 
 let keyboardPreview: SidebarKeyboardPreview | null = null
-const previewListeners = new Set<() => void>()
+const previewListeners = new Set<(preview: SidebarKeyboardPreview | null) => void>()
 
 export function setSidebarKeyboardPreview(next: SidebarKeyboardPreview | null): void {
   if (keyboardPreview === next) {
     return
   }
   keyboardPreview = next
-  previewListeners.forEach((listener) => listener())
+  previewListeners.forEach((listener) => listener(next))
 }
 
-function subscribePreview(listener: () => void): () => void {
+export function subscribeSidebarKeyboardPreview(
+  listener: (preview: SidebarKeyboardPreview | null) => void
+): () => void {
   previewListeners.add(listener)
   return () => previewListeners.delete(listener)
 }
@@ -126,5 +128,5 @@ function usePreviewSelection<T>(
         ? keyboardPreview
         : null
     )
-  return useSyncExternalStore(subscribePreview, read, read)
+  return useSyncExternalStore(subscribeSidebarKeyboardPreview, read, read)
 }

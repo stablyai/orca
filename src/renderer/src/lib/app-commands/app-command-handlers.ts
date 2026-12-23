@@ -5,6 +5,7 @@ import { hasVisibleOverlay } from '@/lib/overlay-interaction/visible-overlay'
 import { requestScrollToCurrentWorkspaceRevealAndRename } from '@/lib/workspace/navigation/scroll-to-current-workspace-status'
 import { toast } from 'sonner'
 import { readSidebarRevealTarget } from '@/components/sidebar/sidebar-reveal-target-state'
+import { requestBotWorkerRename } from '@/components/bots/bots-sidebar-reveal-request'
 import { workspaceRenameUnsupportedReason } from './workspace-rename-target'
 import { requestVirtualizedScrollAnchorRecord } from '@/lib/list-interaction/virtualized-scrolling/requestVirtualizedScrollAnchorRecord'
 import { setShowSleepingWorkspacesKeepingActiveRow } from '@/components/sidebar/worktree-list/controls/sleeping-workspaces-visibility'
@@ -234,13 +235,22 @@ export function createAppCommandHandlers(
         return claim('workspace.rename', () => {
           // A bot's or group's page is its home, not a worktree: say so rather than rename
           // something else or queue a Projects reveal that can never land.
-          const unsupported = workspaceRenameUnsupportedReason(readSidebarRevealTarget())
+          const target = readSidebarRevealTarget()
+          const unsupported = workspaceRenameUnsupportedReason(target)
           if (unsupported) {
             toast.info(unsupported)
             return
           }
-          useAppStore.getState().setSidebarOpen(true)
-          requestScrollToCurrentWorkspaceRevealAndRename()
+          const { setSidebarOpen, setSidebarBody, sidebarBody } = useAppStore.getState()
+          setSidebarOpen(true)
+          if (target.section === 'bots') {
+            if (sidebarBody === 'agents') {
+              setSidebarBody('workspaces')
+            }
+            requestBotWorkerRename(target)
+          } else {
+            requestScrollToCurrentWorkspaceRevealAndRename()
+          }
         })
       }
     ],

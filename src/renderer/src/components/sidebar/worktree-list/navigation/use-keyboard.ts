@@ -224,7 +224,13 @@ export function useWorktreeListKeyboardNavigation(onPendingFocus?: () => void) {
         if (onPendingFocus) {
           onPendingFocus()
         } else {
-          focusProjects(() => viewportRef.current?.scrollRef.current ?? null)
+          focusProjects(
+            () =>
+              viewportRef.current?.scrollRef.current ??
+              document.querySelector<HTMLElement>(
+                '[data-sidebar-tabs-list] [data-worktree-sidebar-container]'
+              )
+          )
         }
         e.preventDefault()
         return

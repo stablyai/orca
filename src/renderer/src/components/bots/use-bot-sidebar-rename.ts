@@ -49,7 +49,10 @@ export function useBotSidebarRename(
     cancelWorkerRename(reveal.request)
     endForReveal()
     setPendingRenameKey(entryKey)
-    if (useAppStore.getState().collapsedGroups.has(group.BOTS_GROUP_KEY)) {
+    if (
+      !listRef.current?.closest('[data-sidebar-tabs-list]') &&
+      useAppStore.getState().collapsedGroups.has(group.BOTS_GROUP_KEY)
+    ) {
       appStoreActions.toggleCollapsedGroup(group.BOTS_GROUP_KEY)
     }
   }

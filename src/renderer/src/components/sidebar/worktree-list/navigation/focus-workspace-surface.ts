@@ -48,11 +48,7 @@ export function focusProjects(list: () => HTMLElement | null): void {
     element.setAttribute('data-keyboard-navigation', '')
   }
   const { collapsedGroups, toggleCollapsedGroup } = useAppStore.getState()
-  const unfolded = unfoldProjectsSectionForReveal(
-    { collapsedGroups, toggleGroup: toggleCollapsedGroup },
-    list()
-  )
-  if (unfolded) {
+  if (unfoldProjectsSectionForReveal({ collapsedGroups, toggleGroup: toggleCollapsedGroup })) {
     requestAnimationFrame(focus)
   } else {
     focus()

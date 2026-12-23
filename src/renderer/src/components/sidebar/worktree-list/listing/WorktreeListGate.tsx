@@ -13,7 +13,7 @@ import {
   useProjectsShortcutGate
 } from '../controls/use-projects-collapse-shortcut'
 import { WorktreeListShortcutKeyboard } from '../navigation/WorktreeListShortcutKeyboard'
-import { FOCUS_SIDEBAR_PROJECTS_EVENT, focusProjects } from '../navigation/focus-workspace-surface'
+import { focusProjects } from '../navigation/focus-workspace-surface'
 import { watchHeldRename, watchSidebarInput } from '../navigation/watch-pending-sidebar-rename'
 import { useHeldWorkspaceRevealRequest } from '../navigation/use-workspace-reveal-body-redirect'
 import { SidebarWorktreeListEmptyState } from './EmptyState'
@@ -24,7 +24,6 @@ import { WorktreeListChunk as Full, preloadWorktreeList } from './worktree-list-
 
 export type WorktreeListProps = {
   visible: boolean
-  tabbedSections?: boolean
   focusOnMount?: boolean
   scrollOffsetRef: React.MutableRefObject<number>
   scrollAnchorRef: React.MutableRefObject<VirtualizedScrollAnchor>
@@ -103,8 +102,7 @@ function GateEmptyState({
  * state only; the full list (rows, drag, reveal, selection) loads once one exists.
  */
 export function WorktreeListGate(props: WorktreeListProps): React.JSX.Element {
-  const { tabbedSections, ...listProps } = props
-  const { visible } = listProps
+  const { visible } = props
   const listed = useAppStoreFields(
     LISTED_KEYS,
     (s) => s.repos.length > 0 || s.projectGroups.length > 0 || selectFolderWorkspaces(s).length > 0
@@ -189,37 +187,11 @@ export function WorktreeListGate(props: WorktreeListProps): React.JSX.Element {
       })
       return stop
     }
-    if (
-      focus === 'startup' &&
-      props.focusOnMount &&
-      list?.closest('[data-sidebar-tabs-list] [inert]')
-    ) {
-      // Keep the request if the viewport changes before this frame.
-      pendingFocus.current = focus
-      const frame = requestAnimationFrame(() => {
-        stopWatching()
-        if (pendingFocus.current !== focus || !list.isConnected) {
-          return
-        }
-        pendingFocus.current = null
-        window.dispatchEvent(new Event(FOCUS_SIDEBAR_PROJECTS_EVENT))
-        focusProjects(() => list)
-      })
-      const cancel = (): void => {
-        cancelAnimationFrame(frame)
-        stopWatching()
-      }
-      const stopWatching = watchSidebarInput(() => {
-        pendingFocus.current = null
-        cancel()
-      })
-      return cancel
-    }
     if (list !== document.activeElement) {
       focusProjects(() => list ?? container?.querySelector('button') ?? container)
     }
     return undefined
-  }, [props.focusOnMount, viewportPending, waitingForFocus])
+  }, [viewportPending, waitingForFocus])
 
   const projectsShortcut = useProjectsShortcutGate(hasList)
   const releaseReveal = useHeldWorkspaceRevealRequest(hasList && !mounted ? 'projects' : null)
@@ -235,13 +207,11 @@ export function WorktreeListGate(props: WorktreeListProps): React.JSX.Element {
   }, [])
   const retryButton = useRef<HTMLButtonElement | null>(null)
   const focusPendingProjects = useCallback(() => {
-    // Unfold the stacked section even if discovery never produces a row.
+    // Unfold immediately, even if discovery never produces a row.
     const retry = retryButton.current
     pendingFocus.current = retry ? null : startupPending ? 'startup' : 'list'
-    if (retry || !tabbedSections) {
-      focusProjects(() => retry)
-    }
-  }, [startupPending, tabbedSections])
+    focusProjects(() => retry)
+  }, [startupPending])
   const setRetryButton = useCallback(
     (button: HTMLButtonElement | null) => {
       retryButton.current = button
@@ -274,7 +244,7 @@ export function WorktreeListGate(props: WorktreeListProps): React.JSX.Element {
         className="min-h-0 flex-1"
       >
         <Full.WithFallback
-          {...listProps}
+          {...props}
           recoveryEnabled={visible}
           onViewportPendingChange={handleViewportPendingChange}
           onRevealReady={releaseReveal}
