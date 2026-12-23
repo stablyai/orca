@@ -1,7 +1,6 @@
-import { createHash } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
-import { randomUUID } from 'node:crypto'
 import { jiraGatewayBaseUrl } from './gateway-base-url'
 import type { JiraOAuthResource } from './oauth-grant-record'
 

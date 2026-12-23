@@ -106,7 +106,7 @@ export function JiraOAuthPicker({
             </p>
           ) : (
             flow.picker.sites.map((site) => (
-              <Label key={site.id} className="flex items-start gap-2">
+              <Label key={site.id} className="items-start">
                 <Checkbox
                   checked={flow.chosen.includes(site.id)}
                   disabled={flow.busy}
@@ -141,7 +141,8 @@ export function JiraOAuthPicker({
       <Button
         type="button"
         variant="link"
-        className="self-start px-0"
+        size="inline"
+        className="self-start"
         disabled={flow.busy}
         onClick={onUseToken}
       >

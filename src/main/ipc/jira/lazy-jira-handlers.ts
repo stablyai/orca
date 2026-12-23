@@ -50,7 +50,7 @@ async function installMainJiraOAuth(store: Pick<Store, 'getSettings'>): Promise<
     import('../../jira/oauth-open')
   ])
   const abort = new AbortController()
-  const remove = installDesktopJiraOAuth(
+  const remove = await installDesktopJiraOAuth(
     app.getPath('userData'),
     config,
     () => store.getSettings().experimentalJiraOAuth,

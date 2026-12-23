@@ -24,7 +24,7 @@ export function JiraSiteUrlField({
   const id = useId()
   return (
     <div className="space-y-2">
-      <Label htmlFor={id} className="text-xs">
+      <Label htmlFor={id} variant="dialog-field">
         {isServer
           ? t('auto.components.jira.connect.dialog.3489e186d6', 'Jira site URL')
           : t('auto.components.jira.connect.dialog.e176f9d0c5', 'Jira Cloud site URL')}
@@ -78,7 +78,8 @@ export function JiraCredentialHelp({
         <Button
           type="button"
           variant="link"
-          className="self-start px-0"
+          size="inline"
+          className="self-start"
           disabled={disabled}
           onClick={onUseOAuth}
         >

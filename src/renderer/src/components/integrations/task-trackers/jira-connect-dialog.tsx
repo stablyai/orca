@@ -285,7 +285,7 @@ export function JiraConnectDialog({
                 />
                 {needsIdentity ? (
                   <div className="space-y-2">
-                    <Label htmlFor={emailId} className="text-xs">
+                    <Label htmlFor={emailId} variant="dialog-field">
                       {isServerBasic
                         ? t('auto.components.jira.connect.dialog.8d1223fa5c', 'Username')
                         : supportsScopedTokens
@@ -315,7 +315,7 @@ export function JiraConnectDialog({
                   </div>
                 ) : null}
                 <div className="space-y-2">
-                  <Label htmlFor={tokenId} className="text-xs">
+                  <Label htmlFor={tokenId} variant="dialog-field">
                     {isServerBasic
                       ? t('auto.components.jira.connect.dialog.70035652d7', 'Password')
                       : isServer

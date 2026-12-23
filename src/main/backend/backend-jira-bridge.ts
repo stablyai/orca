@@ -40,7 +40,10 @@ export function installBackendJiraBridge(
       )
     },
     abortSignal
-  )
+  ).catch((error: unknown) => {
+    console.error('[jira-oauth] could not start Jira OAuth', error)
+    return () => {}
+  })
   let pending: AttachmentImageGrantSnapshot[] | null = null
   setAttachmentImageGrantListener((grant) => {
     if (pending) {
@@ -57,7 +60,7 @@ export function installBackendJiraBridge(
     })
   })
   return () => {
-    removeOAuth()
+    void removeOAuth.then((remove) => remove())
     setAttachmentImageGrantListener(null)
     setJiraFetchTransport(null)
   }

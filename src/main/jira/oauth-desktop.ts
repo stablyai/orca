@@ -1,5 +1,4 @@
-import { readProfileIndex } from '../orca-profiles/profile-index-store'
-import { getOrcaProfileIndexPath } from '../orca-profiles/profile-storage-paths'
+import { readProfileIndexReadOnly } from '../orca-profiles/profile-index-store'
 import { randomUUID } from 'node:crypto'
 import { requireEncryptedSecretStore } from '../credentials/project-secrets/project-secret-sealing'
 import { authorizeJiraOAuth } from './oauth-broker'
@@ -10,7 +9,7 @@ import { jiraRequest } from './authenticated-request'
 import { toViewer } from './site-identity'
 import type { JiraSite } from '../../shared/jira/jira-types'
 
-function createDesktopJiraOAuth(
+async function createDesktopJiraOAuth(
   profile: string,
   config: JiraOAuthConfig | null,
   enabled: () => boolean,
@@ -20,7 +19,7 @@ function createDesktopJiraOAuth(
   if (!config) {
     return null
   }
-  const profileId = readProfileIndex(getOrcaProfileIndexPath(profile))?.activeProfileId
+  const profileId = (await readProfileIndexReadOnly(profile))?.activeProfileId
   if (!profileId) {
     return null
   }
@@ -153,17 +152,23 @@ function createDesktopJiraOAuth(
   }
 }
 
-let desktopOAuth: ReturnType<typeof createDesktopJiraOAuth> = null
+let desktopOAuth: Awaited<ReturnType<typeof createDesktopJiraOAuth>> = null
 
-export function installDesktopJiraOAuth(
+export async function installDesktopJiraOAuth(
   ...args: Parameters<typeof createDesktopJiraOAuth>
-): () => void {
-  const owner = createDesktopJiraOAuth(...args)
+): Promise<() => void> {
+  const owner = await createDesktopJiraOAuth(...args)
+  const signal = args[4]
+  if (!owner || signal.aborted) {
+    return () => {}
+  }
   desktopOAuth = owner
-  const stopScheduling = owner?.startScheduling()
+  const stopScheduling = owner.startScheduling()
   return () => {
-    stopScheduling?.()
-    desktopOAuth = null
+    stopScheduling()
+    if (desktopOAuth === owner) {
+      desktopOAuth = null
+    }
   }
 }
 
