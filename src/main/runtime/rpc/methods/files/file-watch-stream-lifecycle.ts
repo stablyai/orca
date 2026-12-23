@@ -2,12 +2,12 @@ import { isWatcherProcessFailure } from '../../../../ipc/filesystem/watcher-proc
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import { createFileWatchEventBatcher } from './file-watch-event-batcher'
 import { dirListingPageCache } from './files-read-dir-page'
-import type { FileWatchBatchCadence } from '../../../../../shared/rpc-contract/filesystem/files-target-params'
+import type { FileWatchBatching } from '../../../../../shared/rpc-contract/filesystem/files-target-params'
 
 export async function runFileWatchStream(args: {
   runtime: OrcaRuntimeService
   worktree: string
-  batchCadence?: FileWatchBatchCadence
+  batching?: FileWatchBatching
   connectionId?: string
   signal?: AbortSignal
   subscriptionId: string
@@ -27,7 +27,7 @@ export async function runFileWatchStream(args: {
     let logicalCleanupStarted = false
     let endEmitted = false
     const setupAbortController = new AbortController()
-    const eventBatcher = createFileWatchEventBatcher(args.worktree, args.emit, args.batchCadence)
+    const eventBatcher = createFileWatchEventBatcher(args.worktree, args.emit, args.batching)
     const settle = (callback: () => void): void => {
       if (settled) {
         return

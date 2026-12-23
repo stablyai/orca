@@ -3,6 +3,8 @@ export type FsChangeEvent = {
   absolutePath: string
   oldAbsolutePath?: string
   isDirectory?: boolean
+  /** Delivered ahead of the usual window; see `watchSettleMs`. */
+  early?: true
 }
 
 export type FsChangedPayload = {

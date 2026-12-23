@@ -55,7 +55,8 @@ function mapWatcherEvents(events: readonly WatcherProcessEvent[]): FsChangeEvent
   return events.map((event) => ({
     kind: event.type,
     absolutePath: event.path,
-    isDirectory: event.isDirectory
+    isDirectory: event.isDirectory,
+    ...(event.early && { early: true })
   }))
 }
 

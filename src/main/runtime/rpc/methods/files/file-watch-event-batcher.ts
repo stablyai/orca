@@ -1,7 +1,10 @@
-import { watchBatchFlushDelayMs } from '../../../../../shared/file-watch/filesystem-watch-batch-window'
+import {
+  watchBatchFlushDelayMs,
+  watchSettleMs
+} from '../../../../../shared/file-watch/filesystem-watch-batch-window'
 import type { FsChangeEvent } from '../../../../../shared/file-watch/filesystem-change-event'
 import { FileWatchEventBuffer } from '../../../../../shared/file-watch/filesystem-watch-event-buffer'
-import type { FileWatchBatchCadence } from '../../../../../shared/rpc-contract/filesystem/files-target-params'
+import type { FileWatchBatching } from '../../../../../shared/rpc-contract/filesystem/files-target-params'
 
 // Older clients discard superseded reads; 100ms batches starve slow links, so preserve their trailing window unless opted in.
 const LEGACY_WATCH_BATCH_TRAILING_MS = 150
@@ -10,7 +13,7 @@ const LEGACY_WATCH_BATCH_MAX_WAIT_MS = 500
 export function createFileWatchEventBatcher(
   worktree: string,
   emit: (result: unknown) => void,
-  cadence?: FileWatchBatchCadence
+  { batchCadence, acceptsEarly }: FileWatchBatching = {}
 ): {
   push: (events: FsChangeEvent[]) => void
   flush: () => void
@@ -46,7 +49,8 @@ export function createFileWatchEventBatcher(
         return
       }
       events.push(nextEvents)
-      if (cadence !== 'interval') {
+      const settled = (ms: number): number => (acceptsEarly ? ms : watchSettleMs(nextEvents, ms))
+      if (batchCadence !== 'interval') {
         const now = Date.now()
         firstEventAt ||= now
         if (now - firstEventAt >= LEGACY_WATCH_BATCH_MAX_WAIT_MS) {
@@ -54,7 +58,7 @@ export function createFileWatchEventBatcher(
           return
         }
         clearTimer()
-        timer = setTimeout(flush, LEGACY_WATCH_BATCH_TRAILING_MS)
+        timer = setTimeout(flush, settled(LEGACY_WATCH_BATCH_TRAILING_MS))
         timer.unref?.()
         return
       }
@@ -62,7 +66,7 @@ export function createFileWatchEventBatcher(
       if (timer) {
         return
       }
-      timer = setTimeout(flush, watchBatchFlushDelayMs(Date.now(), lastFlushAt))
+      timer = setTimeout(flush, settled(watchBatchFlushDelayMs(Date.now(), lastFlushAt)))
       timer.unref?.()
     },
     flush,

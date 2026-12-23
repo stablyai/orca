@@ -82,7 +82,13 @@ pub enum WatcherToHostMessage {
     SubscribeStarted { id: u64 },
     Subscribed { id: u64 },
     SubscribeFailed { id: u64, message: String },
-    Events { id: u64, events: Vec<WatcherEvent> },
+    Events {
+        id: u64,
+        events: Vec<WatcherEvent>,
+        /// Sent ahead of the usual window; hosts that wait before running Git add that time back.
+        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        early: bool,
+    },
     Overflow { id: u64 },
     WatchError { id: u64, message: String },
     Unsubscribed { id: u64 },
@@ -672,11 +678,13 @@ mod tests {
         for _ in 0..MAX_PENDING_EVENT_BATCHES {
             queues.enqueue(&WatcherToHostMessage::Events {
                 id: primary_id,
+                early: false,
                 events: vec![],
             });
         }
         queues.enqueue(&WatcherToHostMessage::Events {
             id: overflow_id,
+            early: false,
             events: vec![],
         });
     }
@@ -744,6 +752,7 @@ mod tests {
         queues.enqueue(&WatcherToHostMessage::Overflow { id: 1 });
         queues.enqueue(&WatcherToHostMessage::Events {
             id: 1,
+            early: false,
             events: vec![WatcherEvent {
                 kind: "update",
                 path: "/tmp/late".into(),
@@ -782,6 +791,7 @@ mod tests {
                 0..=4 => {
                     queues.enqueue(&WatcherToHostMessage::Events {
                         id,
+                        early: false,
                         events: vec![WatcherEvent {
                             kind: "update",
                             path: format!("/tmp/f{step}"),
@@ -877,6 +887,7 @@ mod tests {
         let mut serialize_calls = 0usize;
         let sample_event = |id| WatcherToHostMessage::Events {
             id,
+            early: false,
             events: vec![WatcherEvent {
                 kind: "update",
                 path: "/tmp/file".into(),
@@ -944,6 +955,7 @@ mod tests {
             Some(gen1),
             &WatcherToHostMessage::Events {
                 id: 1,
+                early: false,
                 events: vec![WatcherEvent {
                     kind: "create",
                     path: "/tmp/race".into(),
@@ -977,6 +989,7 @@ mod tests {
             Some(gen1),
             &WatcherToHostMessage::Events {
                 id: 1,
+                early: false,
                 events: vec![],
             },
             |msg| {
@@ -995,7 +1008,7 @@ mod tests {
         let gen1 = emitter.begin_subscription_generation(1);
         let gen2 = emitter.begin_subscription_generation(2);
         let (lock, _) = &*emitter.inner;
-        let batch = |id| WatcherToHostMessage::Events { id, events: vec![] };
+        let batch = |id| WatcherToHostMessage::Events { id, events: vec![], early: false };
 
         let overflowed = emitter.emit_inner_with(Some(gen2), &batch(2), |msg| {
             // Another subscription fills the queue while this batch serializes unlocked.

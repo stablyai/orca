@@ -8,6 +8,7 @@ import { watchBatchFlushDelayMs } from '../../../../shared/file-watch/filesystem
 import {
   BATCHED_WATCHER_DELIVERY,
   MAX_BATCHED_WATCHER_EVENTS,
+  earlyMark,
   queueWatcherEvents,
   type WatcherEventBatchState
 } from './filesystem-watcher-event-batch'
@@ -172,6 +173,7 @@ async function flushBatch(root: WatchedRoot): Promise<void> {
     }
 
     const coalesced = coalesceEvents(rawEvents)
+    const early = earlyMark(rawEvents)
 
     // Bound stat concurrency so Git and persistence can still use libuv's shared pool.
     const events: FsChangeEvent[] = await mapWithConcurrency(
@@ -184,11 +186,7 @@ async function flushBatch(root: WatchedRoot): Promise<void> {
             ? undefined
             : await tryStatIsDirectory(evt.path, root)
 
-        return {
-          kind: evt.type,
-          absolutePath: evt.path,
-          isDirectory
-        }
+        return { kind: evt.type, absolutePath: evt.path, isDirectory, ...early }
       }
     )
 

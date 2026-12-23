@@ -11,6 +11,7 @@ import {
   isUnknownTaskFolderMethodError,
   type TaskFolderSourceControlRoute
 } from '@/runtime/source-control/git/runtime-task-folder-client'
+import { watchSettleMs } from '../../../../../../shared/file-watch/filesystem-watch-batch-window'
 import { ORCA_WORKTREE_FILE_CHANGE_EVENT } from '@/runtime/files/watching/worktree-file-change-event'
 import {
   ORCA_TERMINAL_COMMAND_FINISHED_EVENT,
@@ -144,7 +145,7 @@ export function useTaskFolderStatus(
         }
       }
     }
-    function schedule(): void {
+    function schedule(settleMs = 350): void {
       if (aggregateHost || !isWindowVisible() || queued) {
         return
       }
@@ -159,7 +160,7 @@ export function useTaskFolderStatus(
         void read('event')
         return
       }
-      const delay = Math.min(350, burstDeadline - now)
+      const delay = Math.min(settleMs, burstDeadline - now)
       timer = setTimeout(() => {
         timer = undefined
         if (isWindowVisible()) {
@@ -188,7 +189,7 @@ export function useTaskFolderStatus(
             (event.oldAbsolutePath && intersectsCheckout(event.oldAbsolutePath))
         )
       ) {
-        schedule()
+        schedule(watchSettleMs(payload.events, 350))
       }
     }
     const save = (event: Event): void => {

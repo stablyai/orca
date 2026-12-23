@@ -114,7 +114,8 @@ function createSharedRuntimeFileWatch(
         // Why: this client coalesces watcher reads, so it can take the faster host cadence.
         params: {
           worktree: toRuntimeWorktreeSelector(worktreeId),
-          batchCadence: 'interval'
+          batchCadence: 'interval',
+          acceptsEarly: true
         },
         timeoutMs: 15_000
       },

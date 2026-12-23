@@ -19,7 +19,7 @@ export const FILE_WATCH_METHOD = defineStreamingMethod({
     await runFileWatchStream({
       runtime,
       worktree: params.worktree,
-      batchCadence: params.batchCadence,
+      batching: params,
       connectionId,
       signal: watch.signal,
       subscriptionId,

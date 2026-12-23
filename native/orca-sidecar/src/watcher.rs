@@ -1581,7 +1581,9 @@ fn run_coalescer(rx: mpsc::Receiver<BatchItem>, cfg: CoalescerConfig) {
         // Check deadline BEFORE recv_timeout so continuous writes can never starve a flush.
         if let Some(deadline) = window.deadline() {
             if Instant::now() >= deadline {
-                if window.is_early() && git_is_writing_files(filter.root()) {
+                if window.is_early()
+                    && git_is_writing_files(filter.root(), pending.keys().map(String::as_str))
+                {
                     window.widen();
                     continue;
                 }
@@ -1590,12 +1592,20 @@ fn run_coalescer(rx: mpsc::Receiver<BatchItem>, cfg: CoalescerConfig) {
                     id,
                     gen_id,
                     &mut pending,
+                    window.is_early(),
                     &mut seen_created,
                     &emitter,
                     canary.as_deref(),
                 );
                 #[cfg(not(target_os = "macos"))]
-                flush_pending(id, gen_id, &mut pending, &emitter, canary.as_deref());
+                flush_pending(
+                    id,
+                    gen_id,
+                    &mut pending,
+                    window.is_early(),
+                    &emitter,
+                    canary.as_deref(),
+                );
                 window.flushed(Instant::now());
                 continue;
             }
@@ -1733,8 +1743,8 @@ fn run_coalescer(rx: mpsc::Receiver<BatchItem>, cfg: CoalescerConfig) {
                     #[cfg(target_os = "macos")]
                     seen_created.clear();
                     emitter.emit_for_gen(gen_id, &WatcherToHostMessage::Overflow { id });
-                } else if !synthesized.is_empty() {
-                    // An early flush would split these files from their own duplicate events.
+                } else {
+                    // An early flush would split a new folder from its files and their duplicate events.
                     window.arm(Instant::now());
                     window.widen();
                     for ev in synthesized {
@@ -1755,12 +1765,13 @@ fn run_coalescer(rx: mpsc::Receiver<BatchItem>, cfg: CoalescerConfig) {
                     id,
                     gen_id,
                     &mut pending,
+                    false,
                     &mut seen_created,
                     &emitter,
                     canary.as_deref(),
                 );
                 #[cfg(not(target_os = "macos"))]
-                flush_pending(id, gen_id, &mut pending, &emitter, canary.as_deref());
+                flush_pending(id, gen_id, &mut pending, false, &emitter, canary.as_deref());
                 stop.store(true, Ordering::Release);
                 emitter.emit_for_gen(
                     gen_id,
@@ -1841,6 +1852,7 @@ fn flush_pending(
     id: u64,
     gen_id: u64,
     pending: &mut HashMap<String, WatcherEvent>,
+    early: bool,
     emitter: &NdjsonEmitter,
     canary: Option<&DeliveryCanary>,
 ) {
@@ -1851,7 +1863,7 @@ fn flush_pending(
         c.note_native_delivery();
     }
     let events: Vec<WatcherEvent> = pending.drain().map(|(_, ev)| ev).collect();
-    let _ = emitter.emit_for_gen(gen_id, &WatcherToHostMessage::Events { id, events });
+    let _ = emitter.emit_for_gen(gen_id, &WatcherToHostMessage::Events { id, events, early });
 }
 
 #[cfg(target_os = "macos")]
@@ -1859,6 +1871,7 @@ fn flush_pending_macos(
     id: u64,
     gen_id: u64,
     pending: &mut HashMap<String, WatcherEvent>,
+    early: bool,
     seen_created: &mut SeenCreatedCache,
     emitter: &NdjsonEmitter,
     canary: Option<&DeliveryCanary>,
@@ -1885,7 +1898,7 @@ fn flush_pending_macos(
             ev
         })
         .collect();
-    if emitter.emit_for_gen(gen_id, &WatcherToHostMessage::Events { id, events }) {
+    if emitter.emit_for_gen(gen_id, &WatcherToHostMessage::Events { id, events, early }) {
         // Outbound queue overflow dropped this batch: clear cache so recreated paths re-crawl cleanly.
         seen_created.clear();
     }

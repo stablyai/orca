@@ -8,6 +8,7 @@ import {
   normalizeRuntimePathForComparison,
   relativePathInsideRoot
 } from '../../../../../../shared/file-access/cross-platform-path'
+import { watchSettleMs } from '../../../../../../shared/file-watch/filesystem-watch-batch-window'
 import type { FsChangedPayload } from '../../../../../../shared/file-watch/filesystem-change-event'
 import type {
   ActiveRightSidebarTab,
@@ -154,7 +155,7 @@ export function useGitStatusFileWatchRefresh({
 
     let refreshTimer: ReturnType<typeof setTimeout> | null = null
 
-    const scheduleRefresh = (): void => {
+    const scheduleRefresh = (delayMs: number): void => {
       if (!isWindowVisible()) {
         return
       }
@@ -168,7 +169,7 @@ export function useGitStatusFileWatchRefresh({
           return
         }
         fetchStatusRef.current()
-      }, WATCH_REFRESH_DEBOUNCE_MS)
+      }, delayMs)
     }
     const handleFsChanged = (event: Event): void => {
       const detail = (event as CustomEvent<WorktreeFileChangeEventDetail>).detail
@@ -180,7 +181,7 @@ export function useGitStatusFileWatchRefresh({
       }
       const { payload } = detail
       if (shouldRefreshGitStatusForFileChange(payload, worktreePath)) {
-        scheduleRefresh()
+        scheduleRefresh(watchSettleMs(payload.events, WATCH_REFRESH_DEBOUNCE_MS))
       }
     }
     window.addEventListener(ORCA_WORKTREE_FILE_CHANGE_EVENT, handleFsChanged as EventListener)

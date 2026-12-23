@@ -137,6 +137,7 @@ pub(crate) fn start_file_watch(
     let logical = path.to_string_lossy().into_owned();
     let event = move |kind| WatcherToHostMessage::Events {
         id,
+        early: false,
         events: vec![WatcherEvent {
             kind,
             path: logical.clone(),

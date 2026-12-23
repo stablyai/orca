@@ -2,6 +2,8 @@ export type WatcherProcessEvent = {
   type: 'create' | 'update' | 'delete'
   path: string
   isDirectory?: boolean
+  /** Sent ahead of the usual window; see `watchSettleMs`. */
+  early?: true
 }
 
 export type WatcherProcessSubscribeOptions = {
@@ -37,7 +39,7 @@ export type WatcherToHostMessage =
   | { op: 'subscribe-started'; id: number }
   | { op: 'subscribed'; id: number }
   | { op: 'subscribe-failed'; id: number; message: string }
-  | { op: 'events'; id: number; events: WatcherProcessEvent[] }
+  | { op: 'events'; id: number; events: WatcherProcessEvent[]; early?: true }
   | { op: 'overflow'; id: number }
   | { op: 'watch-error'; id: number; message: string }
   | { op: 'cancel-requires-restart'; id: number }

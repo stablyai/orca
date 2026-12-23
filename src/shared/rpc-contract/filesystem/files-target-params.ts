@@ -14,11 +14,13 @@ export const WorktreeSelector = lazyZodSchema(() =>
 // unknown future values fall back to legacy instead of rejecting the subscription.
 export const FileWatch = lazyZodSchema(() =>
   WorktreeSelector.extend({
-    batchCadence: z.enum(['interval']).optional().catch(undefined)
+    batchCadence: z.enum(['interval']).optional().catch(undefined),
+    // The client times its Git refreshes with `watchSettleMs`, so it may get early messages.
+    acceptsEarly: z.literal(true).optional().catch(undefined)
   })
 )
 
-export type FileWatchBatchCadence = NonNullable<z.infer<typeof FileWatch>['batchCadence']>
+export type FileWatchBatching = Pick<z.infer<typeof FileWatch>, 'batchCadence' | 'acceptsEarly'>
 
 export const FileOpen = lazyZodSchema(() =>
   WorktreeSelector.extend({

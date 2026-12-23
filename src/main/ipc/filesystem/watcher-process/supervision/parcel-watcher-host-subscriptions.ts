@@ -64,7 +64,8 @@ export function handleWatcherHostMessage(
     return
   }
   if (message.op === 'events') {
-    record.callback(null, message.events)
+    const { events, early } = message
+    record.callback(null, early ? events.map((event) => ({ ...event, early })) : events)
     return
   }
   if (message.op === 'overflow') {
