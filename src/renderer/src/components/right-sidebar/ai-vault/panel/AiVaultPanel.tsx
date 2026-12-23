@@ -304,11 +304,7 @@ export default function AiVaultPanel({
           onExecutionHostScopeChange(nextScope)
           // Re-picking the shown host is a person asking for it, which may wake a restored idle host.
           if (nextScope === executionHostScope) {
-            if (searching) {
-              search.retry()
-            } else {
-              void refresh({ force: false })
-            }
+            void (searching ? search.retry() : refresh({ force: false }))
           }
         }}
         onAgentEnabledChange={setAgentEnabled}
