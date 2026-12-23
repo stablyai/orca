@@ -75,7 +75,7 @@ function openSimulatedRelaySession(options: SimulatedLinkOptions) {
   }
   const down = direction(() => options.bytesPerSecond)
   const up = direction(() => options.upBytesPerSecond ?? options.bytesPerSecond)
-  const wire = { downFrames: 0, downBytes: 0, upFrames: 0, upBytes: 0 }
+  const wire = { downFrames: 0, downBytes: 0, deliveredDownBytes: 0, upFrames: 0, upBytes: 0 }
 
   const phone = {
     OPEN: 1,
@@ -98,6 +98,7 @@ function openSimulatedRelaySession(options: SimulatedLinkOptions) {
     wire.downFrames += 1
     wire.downBytes += data.length
     down(data.length, () => {
+      wire.deliveredDownBytes += data.length
       if (phone.readyState === 1) {
         phone.onmessage({
           data:
@@ -405,7 +406,10 @@ it('answers promptly again once the backlog from a sudden slowdown has drained',
   readWindows(link, 1_000, 1_000_000).catch(() => {})
   await vi.advanceTimersByTimeAsync(20_000)
   options.bytesPerSecond = 20_000
-  await vi.advanceTimersByTimeAsync(150_000)
+  // The host takes a few seconds to notice, and how much it sends meanwhile varies.
+  await vi.advanceTimersByTimeAsync(10_000)
+  const backlogBytes = link.wire.downBytes - link.wire.deliveredDownBytes
+  await vi.advanceTimersByTimeAsync((backlogBytes / 20_000) * 1000 + 20_000)
   const waited = waitFor(link, 'terminal.list')
   await vi.advanceTimersByTimeAsync(200_000)
   await expect(waited).resolves.toBeLessThan(3_000)

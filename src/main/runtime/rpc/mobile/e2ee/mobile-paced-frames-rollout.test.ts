@@ -18,9 +18,11 @@ vi.mock('../../../../../shared/app-lifecycle/app-environment', () => ({
 beforeEach(() => {
   // A new process has not read the saved flags yet.
   vi.resetModules()
+  vi.stubEnv('ORCA_DISABLE_MOBILE_PACED_FRAMES', '')
   userData.dir = mkdtempSync(join(tmpdir(), 'paced-frames-rollout-'))
 })
 afterEach(() => {
+  vi.unstubAllEnvs()
   rmSync(userData.dir, { recursive: true, force: true })
 })
 
