@@ -51,6 +51,7 @@ it.each([
   ['  ~~~ts\n@Alice\n  ~~~\nplease check', 'bot-bob'],
   ['1. - ~~~\n@Alice\n~~~\nplease check', 'bot-bob'],
   ['~~~\n@Alice', 'bot-bob'],
+  ['~~~ nice ~~~ @Alice', 'bot-alice'],
   ['note~~~\n~~~~~\n~~~\n@Alice\n~~~~~\n@Bob', 'bot-bob'],
   ['note~~~\n~~~\nfoo ~~~ bar\n@Alice\n~~~\n@Bob', 'bot-bob']
 ])('only a line-leading ~~~ hides a mention: %j reaches %s', (text, reached) => {
