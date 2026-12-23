@@ -81,16 +81,17 @@ export function relayedChatRows(rows: ServerRows | null, available: boolean) {
   return unconfirmed.get(rows) ?? rows
 }
 
-function hidIcons(rows: ServerRows | null) {
+export function hasWithdrawnChatIcons(rows: ServerRows | null) {
   const display = rows && unconfirmed.get(rows)
-  return display && display !== rows
+  return !!display && display !== rows
 }
 
 function publishedBy(
   serverRows: ServerWorktreeRows,
   host: DescribedRelayHost,
   mode: ServerRowsMode,
-  refreshing: Promise<RowsRefresh | undefined>
+  refreshing: Promise<RowsRefresh | undefined>,
+  withdrawOnFailure = true
 ): Promise<'rows' | 'icons' | false> {
   const id = host.environmentId
   const fence = relayHostFence(host.identity)
@@ -116,13 +117,16 @@ function publishedBy(
     .catch(() => undefined)
     .then((done) => {
       if (!done?.published) {
+        if (!withdrawOnFailure) {
+          return false
+        }
         const changed = invalidate()
         return other?.() || changed ? 'icons' : false
       }
       const current = serverRows.rows(id, fence, mode)
       if (current) {
         // The other slot can lose its icons while this read waits.
-        const restoring = hidIcons(previous) || hidIcons(snapshot)
+        const restoring = hasWithdrawnChatIcons(previous) || hasWithdrawnChatIcons(snapshot)
         unconfirmed.delete(current)
         if (
           restoring &&
@@ -138,19 +142,21 @@ function publishedBy(
 }
 
 /**
- * Refreshes a server's rows for a phone's read. While a read waits out its floor, or outlasts the
- * fetch bound, the rows held answer at once and the phone is told once the read publishes.
+ * Phone reads waiting out the floor or fetch bound return held rows, then notify on publication.
+ * Desktop context reads have their own timeout and never withdraw icons on failure.
  */
 export async function refreshRelayedRows(
   { serverRows }: Pick<RowReadOptions, 'serverRows'>,
   announcer: RelayHostRowsAnnouncer | null,
   host: DescribedRelayHost,
-  mode: ServerRowsMode,
+  source: ServerRowsMode | 'context',
   retryTooLarge?: boolean
 ): Promise<MobileDesktopRelayListing | void> {
-  const deferred = serverRows.reads?.deferred(host.environmentId) === true
+  const context = source === 'context'
+  const mode = context ? 'exact' : source
+  const deferred = !context && serverRows.reads?.deferred(host.environmentId) === true
   const refreshing = serverRows.refresh(host.environmentId, host, mode, retryTooLarge)
-  const published = publishedBy(serverRows, host, mode, refreshing)
+  const published = publishedBy(serverRows, host, mode, refreshing, !context)
   const notice = { slot: slotOf(serverRows, mode), read: async () => Boolean(await published) }
   if (deferred) {
     announcer?.announceAfterRead(host, notice)
@@ -158,15 +164,21 @@ export async function refreshRelayedRows(
     announcer?.refreshed(host.environmentId)
     return
   }
-  let settled = false
-  const refreshed = await withinFetchBound(
-    refreshing.finally(() => {
-      settled = true
-    }),
-    SERVER_FETCH_TIMEOUT_MS
-  )
-  // Other phones need both withdrawal and recovery, even when this read finished quickly.
-  if (!settled || (await published) === 'icons') {
+  // The desktop can restore the shared cache even if no phone joins its read.
+  let pending = true
+  const observed = published.then((change) => {
+    if (pending && change === 'icons') {
+      announcer?.announceAfterRead(host, notice)
+    }
+    pending = false
+    return refreshing
+  })
+  if (context) {
+    return (await observed.catch(() => undefined))?.listing
+  }
+  const refreshed = await withinFetchBound(observed, SERVER_FETCH_TIMEOUT_MS)
+  if (pending) {
+    pending = false
     announcer?.announceAfterRead(host, notice)
   }
   announcer?.refreshed(host.environmentId)
