@@ -1,5 +1,9 @@
-import { Fragment, memo, useMemo, useState } from 'react'
-import { arrangeByFolders } from '../../../../src/shared/bots/bot-folder-mirror'
+import { memo, useMemo, useState } from 'react'
+import { View } from 'react-native'
+import {
+  arrangeByFolders,
+  type ArrangedBotFolder
+} from '../../../../src/shared/bots/bot-folder-mirror'
 import { Presence } from '../../components/motion/AutoHeight'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { MobileHomeSectionHeading } from '../MobileHomeSectionHeading'
@@ -9,16 +13,22 @@ import { botFaceState } from './MobileHomeBotFace'
 import { MobileHomeBotFolderRow } from './MobileHomeBotFolderRow'
 import { MobileHomeBotListRow, type HomeBotAskLine } from './MobileHomeBotListRow'
 import { sameNameKeys } from './MobileHomeBotRow'
+import { BOT_LANE } from '../../bots/BotFace'
+import { spacing } from '../../theme/mobile-theme'
 
-type Entry =
-  | { kind: 'bot'; at: number; row: HomeBotRow }
-  | {
-      kind: 'folder'
-      at: number
-      folder: HomeBotFolder & { rows: HomeBotRow[]; title: string }
-    }
+type BotEntry = { kind: 'bot'; at: number; row: HomeBotRow }
+type FolderEntry = {
+  kind: 'folder'
+  at: number
+  folder: ArrangedBotFolder<HomeBotRow>
+  descendants: HomeBotRow[]
+  children: Entry[]
+}
+type Entry = BotEntry | FolderEntry
 
 const newestFirst = (a: HomeBotRow, b: HomeBotRow) => b.activityAt - a.activityAt
+const newestEntryFirst = (a: Entry, b: Entry) => b.at - a.at
+const botEntry = (row: HomeBotRow): BotEntry => ({ kind: 'bot', at: row.activityAt, row })
 
 /**
  * The Bots tab's list, laid out as Sessions: "Needs you" first, one line per asking bot saying what it
@@ -67,33 +77,23 @@ export const MobileHomeBotsList = memo(function MobileHomeBotsList(props: {
     )
     const foldersById = new Map(folders.map((folder) => [folder.id, folder]))
     const names = new Map<string, number>()
-    for (const { name } of filed) {
-      names.set(name, (names.get(name) ?? 0) + 1)
+    function folderEntry(folder: ArrangedBotFolder<HomeBotRow>): FolderEntry {
+      names.set(folder.name, (names.get(folder.name) ?? 0) + 1)
+      const childFolders = folder.children.map(folderEntry)
+      const descendants = [
+        ...folder.rows,
+        ...childFolders.flatMap((child) => child.descendants)
+      ].sort(newestFirst)
+      return {
+        kind: 'folder',
+        at: descendants[0]?.activityAt ?? 0,
+        folder,
+        descendants,
+        children: [...folder.rows.map(botEntry), ...childFolders].sort(newestEntryFirst)
+      }
     }
-    const entries: Entry[] = [
-      ...loose.map((row): Entry => ({ kind: 'bot', at: row.activityAt, row })),
-      ...filed.map((folder): Entry => {
-        const members = [...folder.rows].sort(newestFirst)
-        const source = foldersById.get(folder.id)
-        const hostLabel = source?.hostLabel ?? ''
-        return {
-          kind: 'folder',
-          at: members[0]?.activityAt ?? 0,
-          folder: {
-            ...folder,
-            keys: source?.keys ?? [],
-            hostLabel,
-            rows: members,
-            // Two desktops' folders with one name say whose each is.
-            title:
-              (names.get(folder.name) ?? 0) > 1 && hostLabel
-                ? `${folder.name} · ${hostLabel}`
-                : folder.name
-          }
-        }
-      })
-    ].sort((a, b) => b.at - a.at)
-    return { asking, entries }
+    const entries = [...loose.map(botEntry), ...filed.map(folderEntry)].sort(newestEntryFirst)
+    return { asking, entries, names, foldersById }
   }, [listedRows, folders, asks])
   const named = useMemo(() => {
     const keys = sameNameKeys(narrowed ? rows : listedRows)
@@ -111,10 +111,10 @@ export const MobileHomeBotsList = memo(function MobileHomeBotsList(props: {
   const [folds, setFolds] = useState<ReadonlyMap<string, boolean>>(() => new Map())
   // Seed once per folder so a refresh cannot change the phone's disclosure state.
   let seeded: Map<string, boolean> | undefined
-  for (const entry of arranged.entries) {
-    if (entry.kind === 'folder' && !folds.has(entry.folder.id)) {
+  for (const folder of folders) {
+    if (!folds.has(folder.id)) {
       seeded ??= new Map(folds)
-      seeded.set(entry.folder.id, entry.folder.folded)
+      seeded.set(folder.id, folder.folded)
     }
   }
   if (seeded) {
@@ -137,7 +137,40 @@ export const MobileHomeBotsList = memo(function MobileHomeBotsList(props: {
   if (narrowed) {
     return rows.map((row) => botRow(row))
   }
-  const { asking, entries } = arranged
+  const { asking, entries, names, foldersById } = arranged
+  const renderEntry = (entry: Entry, depth: number, nested?: 'middle' | 'last') => {
+    if (entry.kind === 'bot') {
+      return botRow(entry.row, nested)
+    }
+    const { folder, descendants, children } = entry
+    const folded = folds.get(folder.id) ?? folder.folded
+    const hostLabel = foldersById.get(folder.id)?.hostLabel
+    const title =
+      (names.get(folder.name) ?? 0) > 1 && hostLabel ? `${folder.name} · ${hostLabel}` : folder.name
+    return (
+      <View
+        key={folder.id}
+        style={depth > 0 && depth <= 3 ? { paddingStart: BOT_LANE + spacing.md } : undefined}
+      >
+        <MobileHomeBotFolderRow
+          name={title}
+          icon={folder.icon}
+          color={folder.color}
+          rows={descendants}
+          folded={folded}
+          t={t}
+          onToggle={() => setFolds((prev) => new Map(prev).set(folder.id, !folded))}
+        />
+        <Presence>
+          {folded
+            ? null
+            : children.map((child, at) =>
+                renderEntry(child, depth + 1, at === children.length - 1 ? 'last' : 'middle')
+              )}
+        </Presence>
+      </View>
+    )
+  }
   return (
     <>
       {asking.length > 0 ? (
@@ -167,33 +200,7 @@ export const MobileHomeBotsList = memo(function MobileHomeBotsList(props: {
           first={false}
         />
       ) : null}
-      {entries.map((entry) => {
-        if (entry.kind === 'bot') {
-          return botRow(entry.row)
-        }
-        const { folder } = entry
-        const folded = folds.get(folder.id) ?? folder.folded
-        return (
-          <Fragment key={folder.id}>
-            <MobileHomeBotFolderRow
-              name={folder.title}
-              icon={folder.icon}
-              color={folder.color}
-              rows={folder.rows}
-              folded={folded}
-              t={t}
-              onToggle={() => setFolds((prev) => new Map(prev).set(folder.id, !folded))}
-            />
-            <Presence>
-              {folded
-                ? null
-                : folder.rows.map((row, at) =>
-                    botRow(row, at === folder.rows.length - 1 ? 'last' : 'middle')
-                  )}
-            </Presence>
-          </Fragment>
-        )
-      })}
+      {entries.map((entry) => renderEntry(entry, 0))}
     </>
   )
 })

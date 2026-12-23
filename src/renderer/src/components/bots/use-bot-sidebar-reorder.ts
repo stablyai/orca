@@ -217,7 +217,7 @@ export function useBotSidebarReorder(
     listRef,
     folderDrag ? drag.state.draggingGroupId : null,
     drag.sessionRef,
-    canReorder
+    folders
   )
   function onHandlePointerDown(event: React.PointerEvent<HTMLElement>, id: string) {
     const selected = folderDrag?.selectedEntries

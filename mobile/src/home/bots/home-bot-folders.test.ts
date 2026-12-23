@@ -123,6 +123,24 @@ const air = (folders?: Folders) =>
 const studioRelay = computer('studio', STUDIO_SERVER, 'install-server', ['triage', 'deploy'])
 const airRelay = computer('air', AIR_SERVER, 'install-server', ['triage', 'deploy'])
 
+it('retains the ancestor of a folder that owns a bot through a relayed computer', () => {
+  const bots = home(
+    ['studio', 'air'],
+    [
+      studio(),
+      air({ Work: ['folder:remote'], Remote: [`${AIR_SERVER}/triage`] }),
+      studioRelay,
+      airRelay
+    ]
+  )
+  const triage = bots.rows.find((row) => row.title === 'triage')
+  expect(triage).toBeDefined()
+  expect(homeBotFolders(bots.folderSource).map(({ id, keys }) => [id, keys])).toEqual([
+    ['air/work', ['folder:air/remote']],
+    ['air/remote', [triage?.key]]
+  ])
+})
+
 it('keeps one folder across a desktop and its server, whichever desktop relays the server', () => {
   const answers = [
     studio(),

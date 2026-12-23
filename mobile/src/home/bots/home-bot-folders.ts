@@ -1,10 +1,15 @@
 import type { BotFolderMirror } from '../../../../src/shared/bots/bot-folder-mirror'
+import {
+  botFolderId,
+  botFolderKey,
+  indexBotFolders
+} from '../../../../src/shared/bots/bot-folder-tree'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../src/shared/execution-host/execution-host'
 import { hostBotsKey } from '../../bots/host-bots-read'
 import type { HomeBotRow } from './home-bot-row-views'
 import type { HomeComputerEntry } from './home-computer-record'
 
-/** A desktop's folder; its `keys` are Home's row keys. */
+/** A desktop's folder, with Home's row keys and host-qualified child folder keys. */
 export type HomeBotFolder = BotFolderMirror['folders'][number] & { hostLabel: string }
 
 /** What places bots in folders, for the Bots tab to work out only while it shows. */
@@ -47,6 +52,11 @@ export function homeBotFolders({ routes, rows, hostNames }: HomeBotFolderSource)
       }
       folders.push(folder)
       for (const key of keys) {
+        const child = botFolderId(key)
+        if (child !== undefined) {
+          folder.keys.push(botFolderKey(`${pairedHostId}/${child}`))
+          continue
+        }
         const slash = key.lastIndexOf('/')
         const computer = computerOf.get(hostBotsKey(pairedHostId, key.slice(0, slash)))
         if (computer === undefined) {
@@ -62,13 +72,37 @@ export function homeBotFolders({ routes, rows, hostNames }: HomeBotFolderSource)
       }
     }
   }
+  const retained = new Set<HomeBotFolder>()
   for (const row of rows) {
     if (row.kind !== 'shared') {
       const id = row.kind === 'bot' ? row.bot.id : row.group.id
       const member = `${computerOf.get(row.computerKey)}/${id}`
       const folder = own.get(member) ?? others.get(member)
-      folder?.keys.push(row.key)
+      if (folder) {
+        folder.keys.push(row.key)
+        retained.add(folder)
+      }
     }
   }
-  return folders.filter((folder) => folder.keys.length > 0)
+  const { byId, byKey } = indexBotFolders(folders)
+  for (const folder of retained) {
+    const parent = byKey.get(botFolderKey(folder.id))
+    if (parent) {
+      retained.add(parent)
+    }
+  }
+  return folders.flatMap((folder) =>
+    retained.has(folder)
+      ? [
+          {
+            ...folder,
+            keys: folder.keys.filter((key) => {
+              const child = botFolderId(key)
+              const target = child === undefined ? undefined : byId.get(child)
+              return child === undefined || (target !== undefined && retained.has(target))
+            })
+          }
+        ]
+      : []
+  )
 }

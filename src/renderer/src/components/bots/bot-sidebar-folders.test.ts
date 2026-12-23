@@ -2,11 +2,13 @@ import { expect, it } from 'vitest'
 import {
   applyFolderReorderDrop,
   arrangeFolders,
+  createBotFolder,
   deleteBotFolder,
   moveToFolder,
   readFolderLayout,
   reorderFolder,
-  snapshotVisibleOrder
+  snapshotVisibleOrder,
+  unfoldFolderPath
 } from './bot-sidebar-folders'
 
 it('keeps a disconnected host’s placement through a partial roster move and reload', () => {
@@ -216,4 +218,59 @@ it('snapshots visible order and switches to Manual when dragging a folder among 
       true
     ).rows.map((row) => row.id)
   ).toEqual(['folder:home', 'local/b', 'local/d', 'folder:work', 'local/a', 'local/c'])
+})
+
+it('round-trips a moved subtree and promotes all of its children, including unavailable entries', () => {
+  const initial = readFolderLayout(
+    '{"folders":[{"id":"work","name":"Work","keys":["folder:project","local/b"]},{"id":"project","name":"Project","folded":true,"keys":["peer/offline","local/group"]},{"id":"personal","name":"Personal","keys":[]}]}'
+  )
+  const newFolder = { id: 'release', name: 'Release', icon: 'Layers', keys: [], folded: false }
+  const created = createBotFolder(initial, newFolder, 'project')
+  const ordered = reorderFolder(created, 'folder:release', 'local/group', false, [])
+  const moved = moveToFolder(ordered, ['folder:project'], { folder: 'personal' })
+  const loaded = readFolderLayout(JSON.stringify(moved))
+  expect(moveToFolder(loaded, ['folder:personal'], { folder: 'release' })).toBe(loaded)
+  expect(loaded.folders.find((folder) => folder.id === 'project')?.keys).toEqual([
+    'peer/offline',
+    'folder:release',
+    'local/group'
+  ])
+  const promoted = deleteBotFolder(loaded, 'project')
+  expect(promoted.folders.find((folder) => folder.id === 'personal')?.keys).toEqual([
+    'peer/offline',
+    'folder:release',
+    'local/group'
+  ])
+  const restored = readFolderLayout(JSON.stringify(deleteBotFolder(promoted, 'personal')))
+  expect(restored.folders.map(({ id, keys }) => [id, keys])).toEqual([
+    ['work', ['local/b']],
+    ['release', []]
+  ])
+  const roster = ['local/b', 'local/group', 'peer/offline'].map((id) => ({ id }))
+  expect(arrangeFolders(roster, restored, true).all.map(({ id }) => id)).toEqual([
+    'local/b',
+    'local/group',
+    'peer/offline'
+  ])
+})
+
+it('drops broken edges and expands only the saved ancestors of a revealed entry', () => {
+  const layout = readFolderLayout(
+    '{"folders":[{"id":"root","name":"Root","folded":true,"keys":["folder:child","folder:missing","folder:side"]},{"id":"child","name":"Child","folded":true,"keys":["folder:root","local/b"]},{"id":"side","name":"Side","folded":true,"keys":["folder:child","local/b"]}],"loose":["folder:child","local/b"]}'
+  )
+  const restored = readFolderLayout(JSON.stringify(unfoldFolderPath(layout, 'local/b')))
+  expect(restored).toEqual({
+    loose: [],
+    folders: [
+      {
+        id: 'root',
+        name: 'Root',
+        icon: 'Layers',
+        folded: false,
+        keys: ['folder:child', 'folder:side']
+      },
+      { id: 'child', name: 'Child', icon: 'Layers', folded: false, keys: ['local/b'] },
+      { id: 'side', name: 'Side', icon: 'Layers', folded: true, keys: [] }
+    ]
+  })
 })

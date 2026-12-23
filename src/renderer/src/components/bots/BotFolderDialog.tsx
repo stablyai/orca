@@ -18,10 +18,14 @@ import { BotFolderIconPicker } from './BotFolderIconPicker'
 import { BotFolderIconPopover } from './BotFolderIconPopover'
 import { BARE_HEADING_CLASS } from './new-bot-bare-fields'
 import { FolderGlyph, folderTint, type FolderAction } from './BotFolderMenu'
+import { botFolderKey, isBotFolderKey } from '../../../../shared/bots/bot-folder-tree'
 import {
+  createBotFolder,
   deleteBotFolder,
   folderNameKey,
+  indexBotFolders,
   moveToFolder,
+  unfoldFolderPath,
   type BotFolder,
   type FolderLayout
 } from './bot-sidebar-folders'
@@ -58,6 +62,7 @@ export function BotFolderDialog({
   const adding = action.kind === 'add'
   const deleting = action.kind === 'delete'
   const creating = action.kind === 'new'
+  const subfolder = creating && action.parentId !== undefined
   const fillsTile = typeof appearance.icon !== 'string' && appearance.icon.type !== 'emoji'
   const tint = typeof appearance.icon === 'string' ? folderTint(appearance.color) : undefined
   const naming = creating || action.kind === 'rename'
@@ -71,9 +76,7 @@ export function BotFolderDialog({
     if (!adding) {
       return []
     }
-    const parents = new Map(
-      visibleLayout.folders.flatMap((f) => f.keys.map((key) => [key, f] as const))
-    )
+    const { byKey: parents } = indexBotFolders(visibleLayout.folders)
     return entries.flatMap((entry) => {
       const parent = parents.get(entry.id)
       return parent?.id === folder?.id ? [] : [{ entry, parent }]
@@ -84,12 +87,19 @@ export function BotFolderDialog({
     ? eligible.filter(({ entry }) => selected.has(entry.id)).map(({ entry }) => entry.id)
     : keys
   const title = {
-    new: t('bots.folders.new', 'New folder'),
+    new: subfolder
+      ? t('bots.folders.newSubfolder', 'New subfolder')
+      : t('bots.folders.new', 'New folder'),
     rename: t('bots.folders.rename', 'Rename folder'),
     icon: t('bots.folders.icon', 'Change icon'),
     add: t('bots.folders.add', 'Add bots or group chats'),
     delete: t('bots.folders.delete', 'Delete folder')
   }[action.kind]
+  const promotes =
+    deleting &&
+    folder !== null &&
+    (folder.keys.some(isBotFolderKey) ||
+      visibleLayout.folders.some((item) => item.keys.includes(botFolderKey(folder.id))))
   const submit = async () => {
     if (saving || loading || invalid || (naming && !nameKey) || (adding && !chosen.length)) {
       return
@@ -105,12 +115,8 @@ export function BotFolderDialog({
         }
         if (creating) {
           const next: BotFolder = { id, name: name.trim(), ...appearance, folded: false, keys: [] }
-          return moveToFolder(
-            { ...value, folders: [next, ...value.folders] },
-            chosen,
-            { folder: id },
-            entryIds
-          )
+          const created = createBotFolder(value, next, action.parentId ?? null)
+          return chosen.length ? moveToFolder(created, chosen, { folder: id }, entryIds) : created
         }
         const current = value.folders.find((f) => f.id === id)
         if (!current || !folder || current.name !== folder.name) {
@@ -128,7 +134,7 @@ export function BotFolderDialog({
           if (current.keys.some((key) => !original.has(key))) {
             return value
           }
-          return deleteBotFolder(value, id)
+          return deleteBotFolder(value, id, entryIds)
         }
         const updated = {
           ...value,
@@ -142,8 +148,13 @@ export function BotFolderDialog({
                   : { ...f, name: name.trim() }
           )
         }
-        return adding ? moveToFolder(updated, chosen, { folder: id }, entryIds) : updated
-      }, creating)
+        return adding
+          ? unfoldFolderPath(
+              moveToFolder(updated, chosen, { folder: id }, entryIds),
+              botFolderKey(id)
+            )
+          : updated
+      }, creating && !subfolder)
     } catch {
       setSavingLayout(null)
       return
@@ -177,11 +188,17 @@ export function BotFolderDialog({
             {action.kind === 'icon'
               ? name
               : deleting
-                ? t(
-                    'bots.folders.keep',
-                    'Delete “{{name}}”? Bots and group chats return to the top level. All conversations are kept.',
-                    { name }
-                  )
+                ? promotes
+                  ? t(
+                      'bots.folders.keepNested',
+                      'Delete “{{name}}”? Its folders, bots and group chats move up one level. All conversations are kept.',
+                      { name }
+                    )
+                  : t(
+                      'bots.folders.keep',
+                      'Delete “{{name}}”? Bots and group chats return to the top level. All conversations are kept.',
+                      { name }
+                    )
                 : adding
                   ? t('bots.folders.moveInto', 'Move the selected entries into “{{name}}”.', {
                       name

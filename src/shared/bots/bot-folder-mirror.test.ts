@@ -26,8 +26,8 @@ it('places every row once in phone order despite stale or conflicting folder cla
   expect(arrangeByFolders(rows, mirror, (row) => (row === 'shared' ? null : row))).toEqual({
     loose: ['local/e', 'shared', 'local/c', 'local/f'],
     folders: [
-      { id: 'b', name: 'Research', folded: true, rows: ['local/a', 'local/b'] },
-      { id: 'a', name: 'Work', folded: false, rows: ['local/d', 'runtime:other/c'] }
+      { id: 'b', name: 'Research', folded: true, rows: ['local/a', 'local/b'], children: [] },
+      { id: 'a', name: 'Work', folded: false, rows: ['local/d', 'runtime:other/c'], children: [] }
     ]
   })
 })
@@ -85,4 +85,27 @@ it('drops a picture or a bad field from a copy it reads, and keeps the folder', 
     ['Odd', { type: 'lucide', name: 'constructor' }, '#ffffff']
   ])
   expect(read.folders.every((entry) => entry.keys.length === 1)).toBe(true)
+})
+
+it('keeps the mirrored ancestry after pruning invalid links and preserves a grouped row', () => {
+  const sent = botFolderMirrorOf({
+    folders: [
+      { id: 'root', name: 'Root', folded: true, keys: ['folder:work', 'folder:missing'] },
+      { id: 'work', name: 'Work', folded: false, keys: ['folder:root', 'local/group'] }
+    ]
+  })
+  const restored = normalizeBotFolderMirror(JSON.parse(JSON.stringify(sent)))
+  expect(restored.folders.map(({ keys }) => keys)).toEqual([['folder:work'], ['local/group']])
+  expect(arrangeByFolders(['local/group', 'local/loose'], restored, (row) => row)).toEqual({
+    loose: ['local/loose'],
+    folders: [
+      {
+        id: 'root',
+        name: 'Root',
+        folded: true,
+        rows: [],
+        children: [{ id: 'work', name: 'Work', folded: false, rows: ['local/group'], children: [] }]
+      }
+    ]
+  })
 })

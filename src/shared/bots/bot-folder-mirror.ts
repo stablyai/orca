@@ -1,4 +1,5 @@
 import { normalizeRepoBadgeColor } from '../repository/appearance/repo-badge-color'
+import { botFolderId, indexBotFolders, sanitizeBotFolderMembership } from './bot-folder-tree'
 import {
   sanitizeRepoIcon,
   sanitizeRepoMonogramText,
@@ -85,7 +86,7 @@ function readMirror(raw: unknown, pictureInitials: boolean): BotFolderMirror {
       ...(color && { color })
     })
   }
-  return { folders }
+  return { folders: sanitizeBotFolderMembership(folders).folders }
 }
 
 export function botFolderMirrorOf(layout: {
@@ -97,24 +98,42 @@ export function botFolderMirrorOf(layout: {
   return readMirror(layout, true)
 }
 
+export type ArrangedBotFolder<T> = Omit<Folder, 'keys'> & {
+  rows: T[]
+  children: ArrangedBotFolder<T>[]
+}
+
 export function arrangeByFolders<T>(
   rows: readonly T[],
   mirror: BotFolderMirror | undefined,
   keyOf: (row: T) => string | null
-): { loose: T[]; folders: (Omit<Folder, 'keys'> & { rows: T[] })[] } {
+): { loose: T[]; folders: ArrangedBotFolder<T>[] } {
   const loose: T[] = []
-  const destinations = new Map<string, T[]>()
-  const folders = (mirror?.folders ?? []).map(({ keys, ...folder }) => {
-    const members: T[] = []
-    for (const key of keys) {
-      destinations.set(key, members)
-    }
-    return { ...folder, rows: members }
-  })
+  const { byId, byKey, roots } = indexBotFolders(mirror?.folders ?? [])
+  const buckets = new Map<Folder, T[]>()
   for (const row of rows) {
     const key = keyOf(row)
-    const bucket = key === null ? loose : (destinations.get(key) ?? loose)
-    bucket.push(row)
+    const folder = key === null ? undefined : byKey.get(key)
+    if (!folder) {
+      loose.push(row)
+      continue
+    }
+    const members = buckets.get(folder)
+    if (members) {
+      members.push(row)
+    } else {
+      buckets.set(folder, [row])
+    }
   }
-  return { loose, folders: folders.filter((folder) => folder.rows.length > 0) }
+  function collect(folder: Folder): ArrangedBotFolder<T>[] {
+    const { keys, ...appearance } = folder
+    const children = keys.flatMap((key) => {
+      const id = botFolderId(key)
+      const child = id === undefined ? undefined : byId.get(id)
+      return child ? collect(child) : []
+    })
+    const members = buckets.get(folder) ?? []
+    return members.length || children.length ? [{ ...appearance, rows: members, children }] : []
+  }
+  return { loose, folders: roots.flatMap(collect) }
 }

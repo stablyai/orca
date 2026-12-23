@@ -14,7 +14,13 @@ import { FolderMenuContext, type FolderAction } from './BotFolderMenu'
 import { toast } from 'sonner'
 import { useTranslate } from '@/i18n/use-translate'
 import { saveFolders } from './bot-folder-storage'
-import { moveToFolder, type FolderLayout } from './bot-sidebar-folders'
+import { botFolderKey } from '../../../../shared/bots/bot-folder-tree'
+import {
+  indexBotFolders,
+  moveToFolder,
+  unfoldFolderPath,
+  type FolderLayout
+} from './bot-sidebar-folders'
 import { botSidebarVirtualScrollers } from './bot-sidebar-virtual-scroll'
 import type { BotSidebarSelectionEntry, BotSidebarRowSelection } from './use-bot-sidebar-selection'
 const FolderDialog = lazyWithPreload(
@@ -27,7 +33,7 @@ export function BotFolderProvider({
   children,
   enabled,
   layout,
-  manualRootIds,
+  manual,
   savedEntries,
   selectionForEntry,
   listRef,
@@ -36,7 +42,7 @@ export function BotFolderProvider({
   startWithFolder?: boolean
   children: ReactNode
   enabled: boolean
-  manualRootIds?: readonly string[]
+  manual: boolean
   layout: FolderLayout
   savedEntries: readonly BotSidebarSelectionEntry[]
   selectionForEntry: (entry: BotSidebarSelectionEntry) => BotSidebarRowSelection
@@ -91,40 +97,47 @@ export function BotFolderProvider({
     },
     [endForReveal, selectionForEntry, savedEntries]
   )
-  const menu = useMemo(
-    () =>
-      enabled
-        ? {
-            layout,
-            rootIds: manualRootIds ?? layout.folders.map((f) => `folder:${f.id}`),
-            manualOrder: manualRootIds ? savedEntries.map((entry) => entry.id) : undefined,
-            edit: (action: FolderAction) => {
-              revision.current++
-              setFolderAction(action)
-            },
-            move: (keys: readonly string[], id: string | null) => {
-              const ticket = ++revision.current
-              void saveFolders((l) => {
-                if (id !== null && !l.folders.some((folder) => folder.id === id)) {
-                  toast.error(t('bots.folders.missing', 'The destination folder no longer exists.'))
-                  return l
-                }
-                return moveToFolder(
-                  l,
-                  keys,
-                  { folder: id },
-                  savedEntries.map((entry) => entry.id)
-                )
-              }).then((saved) => {
-                if (saved && ticket === revision.current) {
-                  finishFolderEdit(id)
-                }
-              })
-            }
+  const menu = useMemo(() => {
+    if (!enabled) {
+      return null
+    }
+    const order = savedEntries.map((entry) => entry.id)
+    const move = (keys: readonly string[], id: string | null, from?: string) => {
+      const ticket = ++revision.current
+      let target = id
+      void saveFolders((current) => {
+        const { byId, byKey } = indexBotFolders(current.folders)
+        if (from !== undefined) {
+          if (keys.some((key) => byKey.get(key)?.id !== from)) {
+            return current
           }
-        : null,
-    [enabled, layout, manualRootIds, savedEntries, finishFolderEdit, t]
-  )
+          target = byKey.get(botFolderKey(from))?.id ?? null
+        }
+        if (target !== null && !byId.has(target)) {
+          toast.error(t('bots.folders.missing', 'The destination folder no longer exists.'))
+          return current
+        }
+        const moved = moveToFolder(current, keys, { folder: target }, order)
+        return moved !== current && target !== null
+          ? unfoldFolderPath(moved, botFolderKey(target))
+          : moved
+      }).then((saved) => {
+        if (saved && ticket === revision.current) {
+          finishFolderEdit(target)
+        }
+      })
+    }
+    return {
+      layout,
+      manualOrder: manual ? order : undefined,
+      edit: (action: FolderAction) => {
+        revision.current++
+        setFolderAction(action)
+      },
+      move,
+      moveUp: (keys: readonly string[], parentId: string) => move(keys, null, parentId)
+    }
+  }, [enabled, layout, manual, savedEntries, finishFolderEdit, t])
   return (
     <FolderMenuContext.Provider value={menu}>
       {children}

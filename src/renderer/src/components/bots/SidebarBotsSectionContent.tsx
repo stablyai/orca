@@ -2,6 +2,7 @@ import { FolderMinus } from 'lucide-react'
 import { BotSidebarFilterHint } from './BotSidebarFilterHint'
 import { useBotSidebarRename } from './use-bot-sidebar-rename'
 import { BotFolderRow } from './BotFolderRow'
+import { BotSidebarEntryWrap } from './BotSidebarEntryWrap'
 import { BotFolderProvider } from './BotFolderProvider'
 import { useBotSidebarList } from './use-bot-sidebar-list'
 import { useReviewFolder } from './use-review-folder'
@@ -121,7 +122,7 @@ export function SidebarBotsSectionContent({
   )
   const { entries, arranged, grouped, rows, facts, layout } = list
   const canReorder = !search.showingResults
-  const canDragFolders = canReorder && (grouped?.rootIds.length ?? 0) > 1
+  const canDragFolders = canReorder && rows.length > 1
   const review = useReviewFolder(onOpenBot)
   const { selectionForEntry, selectedEntries, clearSelection } = useBotSidebarSelection({
     entries,
@@ -195,7 +196,7 @@ export function SidebarBotsSectionContent({
       enabled={foldersEnabled}
       listRef={listRef}
       layout={layout}
-      manualRootIds={list.manual ? grouped?.rootIds : undefined}
+      manual={list.manual}
       savedEntries={savedEntries}
       selectionForEntry={selectionForEntry}
       endForReveal={endForReveal}
@@ -289,8 +290,16 @@ export function SidebarBotsSectionContent({
                       renderEntry={(entry, index, fallback, previewRef) => {
                         const onPointerDown = (event: React.PointerEvent<HTMLElement>) =>
                           drag.onHandlePointerDown(event, entry.id)
+                        const wrap = (child: React.ReactNode) => (
+                          <BotSidebarEntryWrap
+                            parentId={grouped?.byKey.get(entry.id)?.id}
+                            depth={grouped?.depthById.get(entry.id) ?? 0}
+                          >
+                            {child}
+                          </BotSidebarEntryWrap>
+                        )
                         if (entry.kind === 'folder') {
-                          return (
+                          return wrap(
                             <BotFolderRow
                               row={entry}
                               permissions={list.permissions}
@@ -313,15 +322,6 @@ export function SidebarBotsSectionContent({
                             }
                           : undefined
                         const rename = renameProps(entry.id)
-                        const folder = grouped?.byKey.get(entry.id)
-                        const wrap = (child: React.ReactNode) =>
-                          folder ? (
-                            <div data-bot-parent-folder={folder.id} className="pl-3">
-                              {child}
-                            </div>
-                          ) : (
-                            child
-                          )
                         if (entry.kind === 'group') {
                           return wrap(
                             <BotSidebarDragFrame id={entry.id} drag={entryDrag} rowRef={rowRef}>
@@ -360,7 +360,7 @@ export function SidebarBotsSectionContent({
                           return wrap(<EagerEntry {...props} />)
                         }
                         if (!recoveryEnabled && !BotEntry.isLoaded()) {
-                          return fallback
+                          return wrap(fallback)
                         }
                         const loading = { fallback, recoveryEnabled }
                         return wrap(<BotEntry.WithFallback {...loading} {...props} />)
@@ -380,7 +380,9 @@ export function SidebarBotsSectionContent({
                       className="sticky bottom-0 z-10 flex h-8 shrink-0 items-center justify-center gap-2 rounded-md border border-dashed border-worktree-sidebar-border bg-worktree-sidebar text-sm text-worktree-sidebar-foreground"
                     >
                       <FolderMinus className="size-4" />
-                      {t('bots.folders.none', 'No folder')}
+                      {draggingId?.startsWith('folder:')
+                        ? t('bots.folders.topLevel', 'Move to top level')
+                        : t('bots.folders.none', 'No folder')}
                     </div>
                   )}
                   {!grouped && draggingId !== null && drag.dropIndicatorY !== null ? (

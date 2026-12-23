@@ -4,7 +4,13 @@ import { botFolderMirrorOf } from '../../../../shared/bots/bot-folder-mirror'
 import { useEffect, useSyncExternalStore } from 'react'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
-import { readFolderLayout, type BotFolder, type FolderLayout } from './bot-sidebar-folders'
+import {
+  botFolderPath,
+  indexBotFolders,
+  readFolderLayout,
+  unfoldFolderPath,
+  type FolderLayout
+} from './bot-sidebar-folders'
 import {
   BOT_FOLDER_KEY as key,
   notifyBotFolders,
@@ -132,20 +138,17 @@ export async function saveFolders(
   }
 }
 export function unfoldBotFolder(entryId: string, current: () => boolean): boolean {
-  const containsEntry = (f: BotFolder) => f.folded && f.keys.includes(entryId)
-  const original = read().layout.folders.find(containsEntry)
-  if (!original) {
+  const original = botFolderPath(indexBotFolders(read().layout.folders).byKey, entryId)
+  if (!original.some((folder) => folder.folded)) {
     return false
   }
   void saveFolders((layout) => {
-    const folder = layout.folders.find(containsEntry)
-    if (!current() || !folder || folder.id !== original.id) {
-      return layout
-    }
-    return {
-      ...layout,
-      folders: layout.folders.map((f) => (f === folder ? { ...f, folded: false } : f))
-    }
+    const path = botFolderPath(indexBotFolders(layout.folders).byKey, entryId)
+    return current() &&
+      path.length === original.length &&
+      path.every((folder, index) => folder.id === original[index]?.id)
+      ? unfoldFolderPath(layout, entryId)
+      : layout
   })
   return true
 }

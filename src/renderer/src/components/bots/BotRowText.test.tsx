@@ -54,7 +54,10 @@ it('ends bot and folder rows on one shared edge', () => {
             kind: 'folder',
             id: 'folder:trips',
             folder: { id: 'trips', name: 'Trips', icon: 'Layers', folded: true, keys: [] },
-            members: []
+            members: [],
+            depth: 0,
+            siblings: ['folder:trips'],
+            hasChildren: false
           }}
           permissions={new Set()}
           onReview={() => {}}
