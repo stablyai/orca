@@ -115,7 +115,11 @@ function planAgentStartup(args: AgentStartupPlanArgs): AgentStartupPlan | null {
   }
 
   const argvReserved = config.argvReservedPrompts?.includes(trimmedPrompt) === true
-  const quotedPrompt = quoteStartupArg(argvReserved ? `${trimmedPrompt} ` : trimmedPrompt, shell)
+  const optionLike = config.argvPadsOptionPrompts === true && trimmedPrompt.startsWith('-')
+  const quotedPrompt = quoteStartupArg(
+    `${optionLike ? ' ' : ''}${trimmedPrompt}${argvReserved ? ' ' : ''}`,
+    shell
+  )
 
   // Windows PTYs type launch lines without script staging, so any raw C0/DEL byte (cmd CR/LF or
   // Ctrl-C/U/ESC/TAB/BS in cmd or PowerShell) edits or aborts the line; deliver post-start instead.
