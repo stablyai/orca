@@ -97,7 +97,7 @@ export function runInline(
     }
     const raw = text.replace(/\u00a0/g, ' ')
     text = ''
-    if (breaks === 'item' && /^[ \t\r\n]*$/.test(raw)) {
+    if (breaks !== 'newline' && /^[ \t\r\n]*$/.test(raw)) {
       ws += inline.oneLine(raw)
       return
     }
@@ -242,31 +242,28 @@ export function runInline(
     prevBreak = breaks === 'item' && delim.endsBreak(el)
   }
 
-  const visit = (list: Iterable<Node>) => {
+  const visit = (list: Iterable<Node>, inCode = false) => {
     for (const child of list) {
-      if (child.nodeType === Node.TEXT_NODE) {
-        if (child.textContent) {
-          flushCode()
-          text += inline.textAfterBareUrl(child, parts)
-        }
+      if (inCode && (child.nodeType === Node.TEXT_NODE || child.nodeName === 'BR')) {
+        code += inline.textContent(child).replace(/\r\n?|\n/g, ' ')
         continue
+      }
+      if (child.nodeType === Node.TEXT_NODE && child.textContent) {
+        flushCode()
+        text += inline.textAfterBareUrl(child, parts)
       }
       if (!(child instanceof Element)) {
         continue
       }
       const tag = child.tagName.toLowerCase()
-      if (tag === 'code' && child.parentElement && !/^pre$/i.test(child.parentElement.tagName)) {
+      const keepCode = inCode && tag !== 'img' && (tag !== 'a' || delim.isBareUrl(child))
+      if (keepCode || (tag === 'code' && child.parentElement?.localName !== 'pre')) {
         flushText()
-        code += inline.textContent(child).replace(/\r\n?|\n/g, ' ')
+        visit(child.childNodes, true)
       } else if (tag === 'br') {
         flushPending()
-        const wrap = breaks === 'item' && delim.isWrapBreak(child)
-        emitChunk(
-          breaks === 'newline' || wrap ? '\n' : inline.LINE_BREAK_TAG,
-          false,
-          breaks === 'item' && !wrap,
-          PART_BREAK
-        )
+        const newline = breaks === 'newline' || (breaks === 'item' && delim.isWrapBreak(child))
+        emitChunk(newline ? '\n' : inline.LINE_BREAK_TAG, false, !newline, PART_BREAK)
       } else if (tag === 'img') {
         flushPending()
         emitChunk(inline.imgMd(child, (flags & 2) !== 0), false, false, PART_OTHER)
@@ -284,6 +281,13 @@ export function runInline(
         )
         bsIdx = resetBsAt === -1 ? bsIdx : Math.min(bsIdx, resetBsAt)
         emitChunk(md, false, false, PART_OTHER)
+      } else if (breaks === 'cell' && (tag === 'li' || tag === 'th' || tag === 'td')) {
+        // Keep code spans and literal backticks in one pass across nested cell boundaries.
+        flushPending()
+        prevBlock = true
+        visit(child.childNodes)
+        flushPending()
+        prevBlock = true
       } else if (breaks === 'item' && (tag === 'p' || tag === 'div')) {
         const probe = encodeAll ? null : getProbe()
         const runs = probe ? probe(child) : extraRuns

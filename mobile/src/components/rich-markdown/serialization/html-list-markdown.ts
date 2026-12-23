@@ -214,11 +214,6 @@ export function directNestedLists(item: Element): Element[] {
   return lists
 }
 
-// Non-li-owned lists are standalone blocks wherever engine placed them, including inside p; li-owned nested lists serialize at own indentation.
-export function holdsUnownedList(element: Element): boolean {
-  return Array.from(element.querySelectorAll('ul, ol')).some((list) => list.closest('li') === null)
-}
-
 // An empty task saves as a bare `- [ ]` rather than leaving trailing whitespace on its line.
 function itemLine(prefix: string, text: string, isTask: boolean): string {
   return isTask && !text ? prefix.trimEnd() : prefix + text
