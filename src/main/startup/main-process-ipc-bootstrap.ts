@@ -5,6 +5,7 @@ import { parseOpenInMainWindowRequest } from '../../shared/window-ownership/main
 import { registerDesktopCoreOwnerIpcHandlers } from '../ipc/desktop-core-owner-setting-ipc'
 import { isFullTrustRendererSender } from '../ipc/renderer-requests/main-renderer-sender-trust'
 import { sendToAllFullWindows } from '../window/app-window-routing'
+import { mainWindow } from '../window/app-window-registry'
 import {
   consumePendingOpenMainView,
   consumeQuitAndStopAllSessionsRequest,
@@ -144,19 +145,39 @@ export function registerMainProcessIpcHandlers(): void {
     quitAfterRendererStoppedAllSessions(event.sender.id)
   )
   ipcMain.handle('ui:consumePendingPluginInstallLink', () => state.pluginInstallLinks.consume())
-  // Pull delivers cold-start Open With and proves the listener is ready for later pushes.
-  ipcMain.handle('ui:consumePendingMarkdownFileOpens', async () => {
+  // Pull delivers built-ins immediately and dispatches plugin candidates independently.
+  ipcMain.handle('ui:consumePendingMarkdownFileOpens', async (event) => {
     state.osDocumentOpenListenerReady = true
-    const filePaths = state.osOpenedDocuments.consume()
-    if (filePaths.length === 0) {
+    const builtInPaths = state.osOpenedDocuments.consumeBuiltIn()
+    const { publishOsOpenedDocumentsForState } =
+      await import('./open-routing/os-opened-plugin-editors')
+    if (
+      event.sender.isDestroyed() ||
+      event.senderFrame !== event.sender.mainFrame ||
+      !state.osDocumentOpenListenerReady
+    ) {
+      state.osOpenedDocuments.restore(builtInPaths)
+      return []
+    }
+    publishOsOpenedDocumentsForState(state, mainWindow)
+    if (builtInPaths.length === 0) {
       return []
     }
     try {
       const { resolveOsOpenedDocuments } = await import('./open-routing/os-opened-documents')
-      return await resolveOsOpenedDocuments(filePaths)
+      const documents = await resolveOsOpenedDocuments(builtInPaths)
+      if (
+        event.sender.isDestroyed() ||
+        event.senderFrame !== event.sender.mainFrame ||
+        !state.osDocumentOpenListenerReady
+      ) {
+        state.osOpenedDocuments.restore(builtInPaths)
+        return []
+      }
+      return documents
     } catch (error) {
       // Restore undelivered paths so a later renderer mount can retry.
-      state.osOpenedDocuments.restore(filePaths)
+      state.osOpenedDocuments.restore(builtInPaths)
       throw error
     }
   })

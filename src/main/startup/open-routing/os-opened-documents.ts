@@ -30,8 +30,8 @@ function localPathFromArgument(argument: string, platform: NodeJS.Platform): str
   return pathApi.isAbsolute(argument) ? argument : null
 }
 
-/** Accept absolute supported documents; entrypoints fail extension checks and relative paths have no meaningful second-instance cwd. */
-export function documentPathsFromArguments(
+/** Parse, normalize, and deduplicate absolute/file-URL local arguments without extension filtering. */
+function candidateLocalPathsFromArguments(
   argv: readonly string[],
   platform: NodeJS.Platform = process.platform
 ): string[] {
@@ -43,7 +43,7 @@ export function documentPathsFromArguments(
       continue
     }
     const argument = localPathFromArgument(rawArgument, platform)
-    if (!argument || !isOsOpenedDocumentName(argument)) {
+    if (!argument) {
       continue
     }
     const normalized = pathApi.normalize(argument)
@@ -58,66 +58,143 @@ export function documentPathsFromArguments(
   return paths
 }
 
-/** Share one push/pull buffer so cold-start Open With survives until the renderer listener mounts. */
+/** Accept absolute supported documents; entrypoints fail extension checks and relative paths have no meaningful second-instance cwd. */
+export function documentPathsFromArguments(
+  argv: readonly string[],
+  platform: NodeJS.Platform = process.platform,
+  isSupported: (filePath: string) => boolean = isOsOpenedDocumentName
+): string[] {
+  return candidateLocalPathsFromArguments(argv, platform).filter(isSupported)
+}
+
+function appendBoundedPaths(
+  current: readonly string[],
+  incoming: readonly string[],
+  platform: NodeJS.Platform
+): string[] {
+  const keyOf = (filePath: string) => (platform === 'win32' ? filePath.toLowerCase() : filePath)
+  const merged = [...current]
+  const seen = new Set(merged.map(keyOf))
+  let index = 0
+  for (; index < incoming.length; index++) {
+    if (merged.length >= MAX_PENDING_OS_OPENED_DOCUMENTS) {
+      break
+    }
+    const filePath = incoming[index]!
+    const key = keyOf(filePath)
+    if (!seen.has(key)) {
+      seen.add(key)
+      merged.push(filePath)
+    }
+  }
+  if (index < incoming.length) {
+    // Report dropped selections; explicitly requested files must not disappear without evidence.
+    console.warn(
+      `[os-open] Dropped ${incoming.length - index} of ${incoming.length} OS-opened documents; the pending queue is capped at ${MAX_PENDING_OS_OPENED_DOCUMENTS}.`
+    )
+  }
+  return merged.slice(0, MAX_PENDING_OS_OPENED_DOCUMENTS)
+}
+
+/** Share separate push/pull buffers so plugin waits or overflow never delay or evict built-in documents. */
 export class OsOpenedDocumentState {
   private pending: string[] = []
+  private pendingPlugin: string[] = []
 
-  /** True means argv contained a supported document. */
-  capture(argv: readonly string[], publish?: () => void): boolean {
-    return this.add(documentPathsFromArguments(argv), publish)
+  /** True means argv contained a supported (or pending plugin-check) document. */
+  capture(
+    argv: readonly string[],
+    publish?: () => void,
+    isSupported?: (filePath: string) => boolean | 'pending'
+  ): boolean {
+    return this.captureSelected(argv, publish, isSupported)
   }
 
-  /** True means at least one supported document, even if already queued. */
-  captureFilePaths(filePaths: readonly string[], publish?: () => void): boolean {
-    return this.add(documentPathsFromArguments(filePaths), publish)
+  /** True means at least one supported (or pending plugin-check) document, even if already queued. */
+  captureFilePaths(
+    filePaths: readonly string[],
+    publish?: () => void,
+    isSupported?: (filePath: string) => boolean | 'pending'
+  ): boolean {
+    return this.captureSelected(filePaths, publish, isSupported)
+  }
+
+  private captureSelected(
+    argv: readonly string[],
+    publish?: () => void,
+    isSupported?: (filePath: string) => boolean | 'pending'
+  ): boolean {
+    const builtIn: string[] = []
+    const plugin: string[] = []
+    for (const filePath of candidateLocalPathsFromArguments(argv, process.platform)) {
+      if (isOsOpenedDocumentName(filePath)) {
+        builtIn.push(filePath)
+        continue
+      }
+      const verdict = isSupported?.(filePath)
+      if (verdict === true || verdict === 'pending') {
+        plugin.push(filePath)
+      }
+    }
+    if (builtIn.length === 0 && plugin.length === 0) {
+      return false
+    }
+    this.pending = appendBoundedPaths(this.pending, builtIn, process.platform)
+    this.pendingPlugin = appendBoundedPaths(this.pendingPlugin, plugin, process.platform)
+    publish?.()
+    return true
+  }
+
+  consumeBuiltIn(): string[] {
+    const builtIn = this.pending
+    this.pending = []
+    return builtIn
+  }
+
+  consumePluginCandidates(): string[] {
+    const plugin = this.pendingPlugin
+    this.pendingPlugin = []
+    return plugin
   }
 
   consume(): string[] {
-    const pending = this.pending
-    this.pending = []
-    return pending
+    return [...this.consumeBuiltIn(), ...this.consumePluginCandidates()]
   }
 
   /** Puts an undelivered batch back at the front so the next renderer still receives it. */
   restore(filePaths: readonly string[]): void {
-    this.pending = [...filePaths, ...this.pending].slice(0, MAX_PENDING_OS_OPENED_DOCUMENTS)
-  }
-
-  private add(filePaths: readonly string[], publish?: () => void): boolean {
-    if (filePaths.length === 0) {
-      return false
-    }
-    const merged = [...this.pending]
-    let index = 0
-    for (; index < filePaths.length; index++) {
-      if (merged.length >= MAX_PENDING_OS_OPENED_DOCUMENTS) {
-        break
-      }
-      const filePath = filePaths[index]!
-      if (!merged.includes(filePath)) {
-        merged.push(filePath)
-      }
-    }
-    if (index < filePaths.length) {
-      // Report dropped selections; explicitly requested files must not disappear without evidence.
-      console.warn(
-        `[os-open] Dropped ${filePaths.length - index} of ${filePaths.length} OS-opened documents; the pending queue is capped at ${MAX_PENDING_OS_OPENED_DOCUMENTS}.`
-      )
-    }
-    this.pending = merged.slice(0, MAX_PENDING_OS_OPENED_DOCUMENTS)
-    publish?.()
-    return true
+    const builtIn = filePaths.filter(isOsOpenedDocumentName)
+    const plugin = filePaths.filter((filePath) => !isOsOpenedDocumentName(filePath))
+    this.pending = appendBoundedPaths(builtIn, this.pending, process.platform)
+    this.pendingPlugin = appendBoundedPaths(plugin, this.pendingPlugin, process.platform)
   }
 }
 
 /** Use the floating workspace file-picker shape so OS-opened files retain explicit user-file access. */
 export async function resolveOsOpenedDocuments(
-  filePaths: readonly string[]
+  filePaths: readonly string[],
+  options?: {
+    resolveCustomEditorSupport?: () => Promise<(filePath: string) => boolean>
+  }
 ): Promise<FileDocument[]> {
-  const supportedPaths = documentPathsFromArguments(filePaths).slice(
-    0,
-    MAX_PENDING_OS_OPENED_DOCUMENTS
-  )
+  const candidates = candidateLocalPathsFromArguments(filePaths)
+  if (candidates.length === 0) {
+    return []
+  }
+  let isPluginSupported: (filePath: string) => boolean = () => false
+  if (
+    candidates.some((filePath) => !isOsOpenedDocumentName(filePath)) &&
+    options?.resolveCustomEditorSupport
+  ) {
+    try {
+      isPluginSupported = await options.resolveCustomEditorSupport()
+    } catch {
+      isPluginSupported = () => false
+    }
+  }
+  const supportedPaths = candidates
+    .filter((filePath) => isOsOpenedDocumentName(filePath) || isPluginSupported(filePath))
+    .slice(0, MAX_PENDING_OS_OPENED_DOCUMENTS)
   if (supportedPaths.length === 0) {
     return []
   }
