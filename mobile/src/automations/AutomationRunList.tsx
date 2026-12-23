@@ -1,4 +1,4 @@
-import { memo, useState } from 'react'
+import { memo, useMemo, useState } from 'react'
 import { StyleSheet, View } from 'react-native'
 import { History, SlidersHorizontal } from 'lucide-react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -56,23 +56,26 @@ const AutomationRunRow = memo(function AutomationRunRow(props: {
   )
 })
 
-function automationRunRows(
+function useAutomationRunRows(
   runs: readonly MobileAutomationRun[],
-  now: number,
-  intlLocale: string,
+  live: boolean,
   onSelect: (run: MobileAutomationRun) => void,
   ownPage = false
 ) {
-  const formatTime = createMobileUsageLimitClock(now, intlLocale)
-  return runs.map((run) => (
-    <AutomationRunRow
-      key={run.id}
-      run={run}
-      time={formatTime(run.startedAt ?? run.scheduledFor)}
-      ownPage={ownPage}
-      onSelect={onSelect}
-    />
-  ))
+  const now = useNow(60_000, live)
+  const intlLocale = intlLocaleFor(useMobileUiLocale())
+  return useMemo(() => {
+    const formatTime = createMobileUsageLimitClock(now, intlLocale)
+    return runs.map((run) => (
+      <AutomationRunRow
+        key={run.id}
+        run={run}
+        time={formatTime(run.startedAt ?? run.scheduledFor)}
+        ownPage={ownPage}
+        onSelect={onSelect}
+      />
+    ))
+  }, [runs, now, intlLocale, onSelect, ownPage])
 }
 
 /** The detail's last three runs, as rows under its Recent runs header. */
@@ -85,10 +88,9 @@ export function AutomationRecentRuns(props: {
 }) {
   const colors = useMobileColors()
   const t = useMobileTranslation()
-  const now = useNow(60_000, props.live)
-  const intlLocale = intlLocaleFor(useMobileUiLocale())
   const { history } = props
-  const recent = history.runs.slice(0, 3)
+  const recent = useMemo(() => history.runs.slice(0, 3), [history.runs])
+  const rows = useAutomationRunRows(recent, props.live, props.onSelect, true)
   return (
     <>
       <SectionHeader title={t('automations.mobile.recentRuns', 'Recent runs')} />
@@ -110,7 +112,7 @@ export function AutomationRecentRuns(props: {
               : t('automations.mobile.noRunsYet', 'No runs yet')}
           </SettingsEmptyRow>
         ) : null}
-        {automationRunRows(recent, now, intlLocale, props.onSelect, true)}
+        {rows}
       </ListGroup>
     </>
   )
@@ -127,15 +129,18 @@ export function AutomationRunsView(props: {
   onSelect: (run: MobileAutomationRun) => void
 }) {
   const t = useMobileTranslation()
-  const now = useNow(60_000, props.live)
-  const intlLocale = intlLocaleFor(useMobileUiLocale())
   const { history } = props
   const query = props.query.trim().toLocaleLowerCase()
-  const visible = history.runs.filter(
-    (run) =>
-      runMatchesOutcome(run, props.outcome) &&
-      (!query || run.title.toLocaleLowerCase().includes(query))
+  const visible = useMemo(
+    () =>
+      history.runs.filter(
+        (run) =>
+          runMatchesOutcome(run, props.outcome) &&
+          (!query || run.title.toLocaleLowerCase().includes(query))
+      ),
+    [history.runs, props.outcome, query]
   )
+  const rows = useAutomationRunRows(visible, props.live, props.onSelect)
   const loadMore =
     history.cursor && props.connected
       ? {
@@ -179,7 +184,7 @@ export function AutomationRunsView(props: {
     <>
       {history.error ? <SettingsNote error>{history.error}</SettingsNote> : null}
       <SettingsSection first>
-        {automationRunRows(visible, now, intlLocale, props.onSelect)}
+        {rows}
         {history.cursor ? (
           <ListRow
             title={t('automations.mobile.loadMoreRuns', 'Load more runs')}
