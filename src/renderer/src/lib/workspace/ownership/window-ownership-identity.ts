@@ -32,16 +32,6 @@ export function isBotWindow(): boolean {
   return currentWindowKind() === 'bot'
 }
 
-export function isWorkspaceWindow(): boolean {
-  return currentWindowKind() === 'workspace'
-}
-
-/** Project and bot windows hold a set of workspaces with a scoped sidebar. */
-export function isSetWindow(): boolean {
-  const kind = currentWindowKind()
-  return kind === 'project' || kind === 'bot'
-}
-
 export function isTabWindow(): boolean {
   return currentWindowKind() === 'tab'
 }
@@ -50,6 +40,12 @@ export function isTabWindow(): boolean {
 export function isSingleWorkspaceWindow(): boolean {
   const kind = currentWindowKind()
   return kind === 'workspace' || kind === 'tab'
+}
+
+/** Popped-out sidebar windows (bot, workspace, or mixed) share one claim-driven shell. */
+export function isSecondarySidebarWindow(): boolean {
+  const kind = currentWindowKind()
+  return kind === 'bot' || kind === 'workspace'
 }
 
 /** True for any popped-out full window (project, bot, workspace, or tab). */
