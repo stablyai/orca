@@ -203,8 +203,11 @@ function launchAttemptBlock(
   record: WslHostDeploymentRecord,
   retry: boolean
 ): LaunchAttemptBlock | null {
-  if (wslHostLaunchSkip(port, record, retry)) {
-    return 'final'
+  const skip = wslHostLaunchSkip(port, record, retry)
+  if (skip) {
+    // An unanswered WSL read settles nothing; liveness may still find the host down.
+    const unanswered = port.status(record.environmentId)?.state === 'unverifiable'
+    return skip === 'already-handled' && unanswered ? 'later' : 'final'
   }
   return port.connector.isSettling(record.distro) ? 'later' : null
 }

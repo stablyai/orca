@@ -20,12 +20,10 @@ export function launchDeferrals(
 ): LaunchDeferral {
   const cancels = new Map<string, () => void>()
   const failures = new Map<string, number>()
-  const backingOff = new Set<string>()
   let unsubscribe: (() => void) | null = null
   const settle = (environmentId: string): void => {
     cancels.get(environmentId)?.()
     cancels.delete(environmentId)
-    backingOff.delete(environmentId)
     if (cancels.size === 0) {
       unsubscribe?.()
       unsubscribe = null
@@ -39,8 +37,9 @@ export function launchDeferrals(
       // Deleting the visited entry mid-iteration is safe for a Map.
       for (const id of cancels.keys()) {
         const state = port.status(id)?.state
-        // A connect the user started owns the host now: a retry must not replace what it reports.
-        if (state === 'ready' || (state === 'connecting' && backingOff.has(id))) {
+        // Another path's connect (the user's, an automation's) owns the host now: a retry must
+        // not replace what it reports. Our own first spinner shows before any wait is held.
+        if (state === 'ready' || state === 'connecting') {
           settle(id)
         }
       }
@@ -59,7 +58,6 @@ export function launchDeferrals(
       }
     })
     cancels.get(environmentId)?.()
-    backingOff.delete(environmentId)
     const cancel = wait(() => {
       const retry = failures.has(environmentId)
       settle(environmentId)
@@ -89,7 +87,6 @@ export function launchDeferrals(
           void run().catch(() => {})
         }, delay)
         timer.unref?.()
-        backingOff.add(environmentId)
         return () => clearTimeout(timer)
       })
     }

@@ -12,6 +12,7 @@ import { OrcadHostUnsupportedError } from '../../orcad/diagnostics/orcad-host-un
 import { noteWslHostIdleStop, withWslHostIdleStop } from './wsl-host-idle-stop'
 import {
   WslDistroNotRunningError,
+  WslDistroUnverifiableConnectError,
   WslOrcadNotInstalledError
 } from '../orcad/wsl-orcad-connection-errors'
 
@@ -368,6 +369,37 @@ describe('connecting WSL hosts at launch', () => {
       h.setState(ID, 'failed')
       await vi.advanceTimersByTimeAsync(3 * 60 * 60_000)
       expect(h.connects).toHaveLength(1)
+    })
+
+    it('keeps the failure of a connect the user started while the distro was stopped', async () => {
+      const h = harness([record()], STOPPED)
+      await connectWslHostsAtLaunch(h.port)
+      const edge = h.deferred.get(KEY)
+      h.setState(ID, 'connecting')
+      expect(h.cancelled).toEqual([KEY])
+      h.setState(ID, 'failed')
+      await edge?.()
+      expect(h.connects).toHaveLength(0)
+    })
+
+    it('recovers after WSL did not answer whether the distro runs', async () => {
+      let calls = 0
+      const h = harness([record()], RUNNING, {
+        connect: async (_distro, self) => {
+          calls += 1
+          if (calls === 1) {
+            self.setState(ID, 'unverifiable')
+            throw new WslDistroUnverifiableConnectError(UBUNTU)
+          }
+        }
+      })
+      await connectWslHostsAtLaunch(h.port)
+      await h.deferred.get(KEY)?.()
+      expect(h.connects).toHaveLength(1)
+      h.setState(ID, 'failed')
+      await vi.advanceTimersByTimeAsync(15_000)
+      expect(h.connects).toHaveLength(2)
+      expect(h.statuses.get(ID)?.state).toBe('ready')
     })
 
     it('stops at the first retry only the user can clear', async () => {
