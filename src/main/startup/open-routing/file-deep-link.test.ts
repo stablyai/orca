@@ -24,6 +24,8 @@ it.each([
   'orca://file/repo/a.ts:99999999999999999999',
   'orca://file/repo/a#b.ts:3',
   'orca://file/repo/a.ts?line=3',
+  'orca://file/repo/a.ts?',
+  'orca://file/repo/a.ts#',
   'orca://files/repo/a.ts:3',
   'file:///repo/a.ts:3'
 ])('refuses %s', (link) => {

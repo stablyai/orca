@@ -6,14 +6,17 @@ export type FileDeepLink = { path: string; position?: RuntimeFileOpenPosition }
 
 /** `orca://file/<absolute path>[:<line>[:<column>]]`, the shape of `vscode://file/…`. */
 export function parseFileDeepLink(value: string): FileDeepLink | null {
+  // An unencoded `?` or `#` cuts the path short, which could name a different file.
+  if (/[?#]/.test(value)) {
+    return null
+  }
   let url: URL
   try {
     url = new URL(value.trim())
   } catch {
     return null
   }
-  // An unencoded `?` or `#` cuts the path short, which could name a different file.
-  if (url.protocol !== 'orca:' || url.host !== 'file' || url.search || url.hash) {
+  if (url.protocol !== 'orca:' || url.host !== 'file') {
     return null
   }
   // Split before decoding, so an encoded colon stays part of the file name.

@@ -1,3 +1,4 @@
+import { stat } from 'node:fs/promises'
 import type {
   RuntimeFileOpenPosition,
   RuntimeFileOpenResult
@@ -28,12 +29,14 @@ import {
   isENOENT,
   normalizeExistingPath
 } from '../../filesystem/local-file-io/filesystem-path-containment'
+import { NOT_A_REGULAR_FILE_MESSAGE } from '../../filesystem/local-file-io/local-regular-file-read'
 import {
   requireRuntimeFileProvider,
   requireRuntimeReadFileProvider,
   resolveFileExplorerPath,
   resolveFileExplorerPaths,
-  runtimeFileRouteForTarget
+  runtimeFileRouteForTarget,
+  type ResolvedRuntimeFileTarget
 } from './file-target'
 import {
   LOCAL_EXECUTION_HOST_ID,
@@ -77,7 +80,22 @@ export class RuntimeFileAccess {
     position?: RuntimeFileOpenPosition,
     allowTaskFolderMembers = false
   ): Promise<RuntimeFileOpenResult> {
-    const target = await this.host.resolveRuntimeFileTarget(worktreeSelector)
+    return this.openFileInTarget(
+      await this.host.resolveRuntimeFileTarget(worktreeSelector),
+      relativePath,
+      navigation,
+      position,
+      allowTaskFolderMembers
+    )
+  }
+
+  private async openFileInTarget(
+    target: ResolvedRuntimeFileTarget,
+    relativePath: string,
+    navigation?: RuntimeNavigationTarget,
+    position?: RuntimeFileOpenPosition,
+    allowTaskFolderMembers = false
+  ): Promise<RuntimeFileOpenResult> {
     const { worktree } = target
     if (!isSafeMobileRelativePath(relativePath)) {
       throw new Error('invalid_relative_path')
@@ -126,7 +144,12 @@ export class RuntimeFileAccess {
     if (!(await isDescendantOrEqualAsync(realFile, realRoot))) {
       throw new Error('file_outside_known_workspaces')
     }
-    return this.openMobileFile(`id:${worktree.id}`, relativePath, 'all', position)
+    // The provider's stat calls a FIFO or socket a file.
+    if (!(await stat(realFile)).isFile()) {
+      throw new Error(NOT_A_REGULAR_FILE_MESSAGE)
+    }
+    // Resolving the id again would lose the host: an SSH copy can share it.
+    return this.openFileInTarget(target, relativePath, 'all', position)
   }
 
   private async assertOpenTargetIsFile(

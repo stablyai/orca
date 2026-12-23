@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process'
 import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -37,7 +38,10 @@ function fileAccess(): RuntimeFileAccess {
   })
   return new RuntimeFileAccess({
     requireStore: () => store,
-    resolveRuntimeFileTarget: async (selector) => targetOf(selector.slice('id:'.length)),
+    // As when an SSH copy of the worktree shares its id.
+    resolveRuntimeFileTarget: async () => {
+      throw new Error('selector_ambiguous')
+    },
     resolveKnownWorkspaceFileTarget: async (absolutePath, executionHostId) => {
       const owner = findRuntimeWorkspaceFileOwner(
         Object.entries(roots).map(([workspaceId, rootPath]) => ({
@@ -98,7 +102,17 @@ it('refuses paths that leave the workspace, folders and missing files', async ()
     )
   }
   await mkdir(join(outer, 'folder'))
-  await expect(access.openKnownWorkspaceFile(join(outer, 'folder'))).rejects.toThrow('EISDIR')
+  await expect(access.openKnownWorkspaceFile(join(outer, 'folder'))).rejects.toThrow(
+    'Not a regular file'
+  )
   await expect(access.openKnownWorkspaceFile(join(outer, 'gone.ts'))).rejects.toThrow('ENOENT')
+  expect(openFile).not.toHaveBeenCalled()
+})
+
+it.skipIf(process.platform === 'win32')('refuses a FIFO', async () => {
+  execFileSync('mkfifo', [join(outer, 'events.log')])
+  await expect(fileAccess().openKnownWorkspaceFile(join(outer, 'events.log'))).rejects.toThrow(
+    'Not a regular file'
+  )
   expect(openFile).not.toHaveBeenCalled()
 })
