@@ -1,9 +1,12 @@
 import {
   MAIN_WINDOW_KEY,
-  isNonFloatingWindowClaim,
   type WindowClaim,
   type WindowOwnershipView
 } from '../../../shared/window-ownership/window-claims'
+import {
+  formatWindowClaimsTitle,
+  selectWindowTitleClaims
+} from '../../../shared/window-ownership/window-claim-title-format'
 import type {
   WindowListEntry,
   WindowOwnershipListResult
@@ -29,38 +32,67 @@ function fallbackTitleForClaim(claim: WindowClaim): string {
   }
 }
 
-/** Format a secondary window title; appends ` +N` when a workspace or bot window holds multiple peer claims. */
-export function formatOwnedWindowClaimsTitle(
-  baseTitle: string,
-  claims: readonly WindowClaim[] | undefined
-): string {
-  if (!claims || claims.length <= 1) {
-    return baseTitle
+function describeClaimsBatch(
+  ports: WindowOwnershipPorts,
+  claims: readonly WindowClaim[]
+): readonly (string | null)[] {
+  if (claims.length === 0) {
+    return []
   }
-  const firstKind = claims[0]?.kind
-  if (firstKind !== 'workspace' && firstKind !== 'bot') {
-    return baseTitle
-  }
-  let peerCount = 0
-  for (const claim of claims) {
-    if (claim.kind === firstKind && isNonFloatingWindowClaim(claim)) {
-      peerCount += 1
+  const floatingTerminalLabel = ports.windows.translateLabel?.('floatingTerminal')
+  return ports.catalog.describeClaimTitles
+    ? ports.catalog.describeClaimTitles(claims, { floatingTerminalLabel })
+    : claims.map(
+        (claim) => ports.catalog.describeClaimTitle?.(claim, { floatingTerminalLabel }) ?? null
+      )
+}
+
+function describeEntriesTitles(
+  state: WindowOwnershipState,
+  ports: WindowOwnershipPorts,
+  entries: readonly { readonly windowKey: string; readonly claims: readonly WindowClaim[] }[]
+): readonly string[] {
+  const tabTitles: (string | null)[] = []
+  const claimStarts: number[] = []
+  const flatClaims: WindowClaim[] = []
+  for (const entry of entries) {
+    const tabTitle = tabWindowTitle(state, ports, entry.windowKey)?.trim() || null
+    tabTitles.push(tabTitle)
+    claimStarts.push(flatClaims.length)
+    if (!tabTitle) {
+      flatClaims.push(...selectWindowTitleClaims(entry.claims))
     }
   }
-  return peerCount > 1 ? `${baseTitle} +${peerCount - 1}` : baseTitle
+  const flatTitles = describeClaimsBatch(ports, flatClaims)
+  return entries.map((entry, entryIndex) => {
+    const tabTitle = tabTitles[entryIndex]
+    if (tabTitle) {
+      return tabTitle
+    }
+    const start = claimStarts[entryIndex]
+    return (
+      formatWindowClaimsTitle(
+        entry.claims,
+        (claim, claimIndex) =>
+          flatTitles[start + claimIndex]?.trim() || fallbackTitleForClaim(claim),
+        { formatOverflow: ports.windows.formatClaimsOverflow }
+      ) ?? entry.windowKey
+    )
+  })
 }
 
 export function describeOwnedClaimsTitle(
   ports: WindowOwnershipPorts,
   claims: readonly WindowClaim[]
 ): string | null {
-  const primary = claims[0]
-  if (!primary) {
+  const titleClaims = selectWindowTitleClaims(claims)
+  if (titleClaims.length === 0) {
     return null
   }
-  const floatingTerminalLabel = ports.windows.translateLabel?.('floatingTerminal')
-  const base = ports.catalog.describeClaimTitle?.(primary, { floatingTerminalLabel }) ?? null
-  return base ? formatOwnedWindowClaimsTitle(base, claims) : null
+  const titles = describeClaimsBatch(ports, titleClaims)
+  return formatWindowClaimsTitle(claims, (_claim, index) => titles[index] ?? null, {
+    formatOverflow: ports.windows.formatClaimsOverflow
+  })
 }
 
 export function describeOwnedWindowTitle(
@@ -72,15 +104,22 @@ export function describeOwnedWindowTitle(
     return mainWindowLabelFor(ports)
   }
   const claims = state.claimsByWindow.get(windowKey)
-  const primary = claims?.[0]
-  if (!primary) {
+  if (!claims || claims.length === 0) {
     return windowKey
   }
-  const floatingTerminalLabel = ports.windows.translateLabel?.('floatingTerminal')
-  const described =
-    tabWindowTitle(state, ports, windowKey)?.trim() ||
-    ports.catalog.describeClaimTitle?.(primary, { floatingTerminalLabel })?.trim()
-  return formatOwnedWindowClaimsTitle(described || fallbackTitleForClaim(primary), claims)
+  const tabTitle = tabWindowTitle(state, ports, windowKey)?.trim()
+  if (tabTitle) {
+    return tabTitle
+  }
+  const titleClaims = selectWindowTitleClaims(claims)
+  const titles = describeClaimsBatch(ports, titleClaims)
+  return (
+    formatWindowClaimsTitle(
+      claims,
+      (claim, index) => titles[index]?.trim() || fallbackTitleForClaim(claim),
+      { formatOverflow: ports.windows.formatClaimsOverflow }
+    ) ?? windowKey
+  )
 }
 
 /** Resolve all open secondary window titles in one catalog scan (used by title-status cache invalidation). */
@@ -89,33 +128,18 @@ export function describeAllOwnedWindowTitles(
   ports: WindowOwnershipPorts
 ): Map<string, string> {
   const result = new Map<string, string>()
-  const entries: {
-    readonly windowKey: string
-    readonly primary: WindowClaim
-    readonly claims: readonly WindowClaim[]
-  }[] = []
+  const entries: { readonly windowKey: string; readonly claims: readonly WindowClaim[] }[] = []
   for (const [windowKey, claims] of state.claimsByWindow) {
-    const primary = claims[0]
-    if (primary) {
-      entries.push({ windowKey, primary, claims })
+    if (claims.length > 0) {
+      entries.push({ windowKey, claims })
     }
   }
   if (entries.length === 0) {
     return result
   }
-  const floatingTerminalLabel = ports.windows.translateLabel?.('floatingTerminal')
-  const primaryClaims = entries.map((entry) => entry.primary)
-  const titles = ports.catalog.describeClaimTitles
-    ? ports.catalog.describeClaimTitles(primaryClaims, { floatingTerminalLabel })
-    : primaryClaims.map(
-        (claim) => ports.catalog.describeClaimTitle?.(claim, { floatingTerminalLabel }) ?? null
-      )
+  const titles = describeEntriesTitles(state, ports, entries)
   entries.forEach((entry, index) => {
-    const described = tabWindowTitle(state, ports, entry.windowKey)?.trim() || titles[index]?.trim()
-    result.set(
-      entry.windowKey,
-      formatOwnedWindowClaimsTitle(described || fallbackTitleForClaim(entry.primary), entry.claims)
-    )
+    result.set(entry.windowKey, titles[index])
   })
   return result
 }
@@ -153,24 +177,13 @@ export function buildWindowOwnershipList(
     secondaryEntries.push({ windowKey: entry.windowKey, primary, claims: entry.claims })
   }
 
-  const floatingTerminalLabel = ports.windows.translateLabel?.('floatingTerminal')
-  const primaryClaims = secondaryEntries.map((entry) => entry.primary)
   // Resolve every open window title from a single catalog scan instead of scanning per window.
-  const titles = ports.catalog.describeClaimTitles
-    ? ports.catalog.describeClaimTitles(primaryClaims, { floatingTerminalLabel })
-    : primaryClaims.map(
-        (claim) => ports.catalog.describeClaimTitle?.(claim, { floatingTerminalLabel }) ?? null
-      )
-
+  const titles = describeEntriesTitles(state, ports, secondaryEntries)
   secondaryEntries.forEach((entry, index) => {
-    const described = tabWindowTitle(state, ports, entry.windowKey)?.trim() || titles[index]?.trim()
     windows.push({
       windowKey: entry.windowKey,
       kind: entry.primary.kind === 'group' ? 'tab' : entry.primary.kind,
-      title: formatOwnedWindowClaimsTitle(
-        described || fallbackTitleForClaim(entry.primary),
-        entry.claims
-      ),
+      title: titles[index],
       focused: ports.windows.isFocused?.(entry.windowKey) === true,
       claims: entry.claims,
       view: state.viewsByWindow.get(entry.windowKey) ?? EMPTY_VIEW,
