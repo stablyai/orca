@@ -1,6 +1,17 @@
 import { describe, expect, it } from 'vitest'
 import type { HostedReviewInfo } from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
-import { getFolderPrBadgeOutcome } from './folder-workspace-card-pr-display'
+import type { AppState } from '@/store/types'
+import {
+  getFolderPrBadgeOutcome,
+  getFolderWorkspaceCardPrDisplay
+} from './folder-workspace-card-pr-display'
+import { getCardReviewReferenceRequest } from './worktree-card-current-review'
+import { getWorktreeReviewCacheKeys } from './worktree-card-pr-derivation'
+import {
+  referenceRepo,
+  referenceReview,
+  referenceWorkspace
+} from './workspace-reference-fixtures.test-support'
 
 function review(overrides: Partial<HostedReviewInfo>): HostedReviewInfo {
   return {
@@ -33,5 +44,29 @@ describe('folder PR badge rollup', () => {
     expect(getFolderPrBadgeOutcome([review({ status: 'pending' }), merged])).toBe('pending')
     expect(getFolderPrBadgeOutcome([merged])).toBe('success')
     expect(getFolderPrBadgeOutcome([])).toBe('neutral')
+  })
+})
+
+describe('folder workspace card review', () => {
+  it('uses the merged linked read when the branch read is still open', () => {
+    const child = referenceWorkspace
+    const branch = referenceReview(7)
+    const linked = referenceReview(7, { state: 'merged' })
+    const { hostedReviewCacheKey } = getWorktreeReviewCacheKeys(child, referenceRepo, undefined)
+    const request = getCardReviewReferenceRequest(child, referenceRepo, branch)
+    expect(hostedReviewCacheKey).not.toBe('')
+    expect(request).not.toBeNull()
+    const hostedReviewCache: AppState['hostedReviewCache'] = {
+      [hostedReviewCacheKey]: { data: branch, fetchedAt: 1 },
+      [request!.key]: { data: linked, fetchedAt: 2 }
+    }
+    const display = getFolderWorkspaceCardPrDisplay({
+      folderIdentity: 'folder',
+      childrenByParentIdentity: new Map([['folder', [child]]]),
+      repoMap: new Map([[referenceRepo.id, referenceRepo]]),
+      hostedReviewCache,
+      prCache: {}
+    })
+    expect(display?.state).toBe('merged')
   })
 })

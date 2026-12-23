@@ -11,6 +11,14 @@ import {
 import type { CheckStatus } from '../../../../../../shared/github/pull-requests/pull-request-types'
 import type { HostedReviewInfo } from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
 import type { WorktreeCardPrDisplay } from './worktree-card-pr-display'
+import {
+  deriveWorktreeCardPrDisplay,
+  getWorktreeReviewCacheKeys
+} from './worktree-card-pr-derivation'
+import {
+  getCardReviewReferenceRequest,
+  pickCurrentCardReview
+} from './worktree-card-current-review'
 import { getFolderWorkspaceChildWorktrees } from '../../../../../../shared/folder-workspace-child-worktrees'
 
 type FolderWorkspaceCardPrDisplayArgs = {
@@ -49,16 +57,21 @@ export function getFolderWorkspaceCardPrDisplay({
     ...[...lineageChildrenByParentIdentity.values()].flat()
   ]
 
+  const cache = {
+    hostedReviewCache: hostedReviewCache ?? {},
+    prCache: prCache ?? {},
+    settings
+  }
   const reviews = buildParentPrChecksRows({
     worktrees: attachedWorktrees,
     repoById: repoMap,
     settings: settings ?? null,
-    hostedReviewCache: hostedReviewCache ?? {},
-    prCache: prCache ?? {},
+    hostedReviewCache: cache.hostedReviewCache,
+    prCache: cache.prCache,
     // Folder cards only need the compact status icon; avoid check-detail cache fanout.
     checksCache: {}
   })
-    .map(parentPrChecksRowToCardDisplay)
+    .map((row) => folderRowReviewDisplay(row, repoMap, cache))
     .filter((review): review is WorktreeCardPrDisplay => review !== null)
 
   if (reviews.length === 0) {
@@ -66,6 +79,71 @@ export function getFolderWorkspaceCardPrDisplay({
   }
 
   return reviews.sort(compareReviewDisplays)[0] ?? null
+}
+
+type FolderReviewCache = {
+  hostedReviewCache: AppState['hostedReviewCache']
+  prCache: AppState['prCache']
+  settings?: AppState['settings']
+}
+
+function folderRowReviewDisplay(
+  row: ParentPrChecksRow,
+  repoMap: ReadonlyMap<string, Repo>,
+  cache: FolderReviewCache
+): WorktreeCardPrDisplay | null {
+  const display = parentPrChecksRowToCardDisplay(row)
+  const repo = repoMap.get(row.worktree.repoId)
+  if (!display || !repo) {
+    return display
+  }
+  const { hostedReviewCacheKey, prCacheKey } = getWorktreeReviewCacheKeys(
+    row.worktree,
+    repo,
+    cache.settings
+  )
+  const branchEntry = hostedReviewCacheKey
+    ? cache.hostedReviewCache[hostedReviewCacheKey]
+    : undefined
+  const prEntry = prCacheKey ? cache.prCache[prCacheKey] : undefined
+  const { prDisplay, prDisplayFetchedAt } = deriveWorktreeCardPrDisplay(
+    row.worktree,
+    branchEntry,
+    prEntry
+  )
+  const request = getCardReviewReferenceRequest(row.worktree, repo, prDisplay)
+  const current = pickCurrentCardReview(
+    prDisplay,
+    prDisplayFetchedAt,
+    request,
+    request ? cache.hostedReviewCache[request.key] : undefined
+  )
+  if (
+    !current ||
+    current === prDisplay ||
+    !isHostedReviewInfo(current) ||
+    current.provider === 'unsupported'
+  ) {
+    return display
+  }
+  const status = classifyKnownReviewStatus(current)
+  const outcome = getFolderReviewOutcome(current)
+  return {
+    provider: current.provider,
+    number: current.number,
+    title: current.title,
+    state: current.state,
+    url: current.url,
+    status: outcome === 'cancelled' ? 'failure' : outcome,
+    ...(current.checksSummary &&
+    ['failing', 'pending', 'cancelled', 'success', 'neutral'].includes(status)
+      ? { checksSummary: current.checksSummary }
+      : {})
+  }
+}
+
+function isHostedReviewInfo(review: WorktreeCardPrDisplay): review is HostedReviewInfo {
+  return 'updatedAt' in review && 'mergeable' in review
 }
 
 function parentPrChecksRowToCardDisplay(row: ParentPrChecksRow): WorktreeCardPrDisplay | null {
