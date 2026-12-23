@@ -52,8 +52,14 @@ export function MobileHostAccountSignInSheet(props: {
   const status = view.kind === 'running' ? view.status : null
   const prompt =
     status?.phase === 'waiting' || status?.phase === 'verifying' ? status.prompt : undefined
-  // Only the provider's own sign-in page is ever opened.
+  // Only the provider's own sign-in pages are ever opened.
   const url = prompt && isHostAccountSignInPage(shown, prompt.url) ? prompt.url : null
+  const verifyUrl =
+    view.kind === 'failed' &&
+    view.verificationUrl &&
+    isHostAccountSignInPage(shown, view.verificationUrl)
+      ? view.verificationUrl
+      : null
   return (
     <BottomDrawer visible={props.open} onClose={props.onCancel}>
       <SheetHeader
@@ -65,6 +71,14 @@ export function MobileHostAccountSignInSheet(props: {
         <MobileStateView
           icon={CircleAlert}
           title={view.error}
+          secondaryAction={
+            verifyUrl
+              ? {
+                  label: t('accounts.hostSignIn.verifyGoogleAccount', 'Verify Google account'),
+                  onPress: () => void openExternalLink(verifyUrl)
+                }
+              : null
+          }
           action={
             target
               ? {

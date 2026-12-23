@@ -49,7 +49,10 @@ const StatusSchema = z.looseObject({
   codex: AccountListSchema.optional()
 })
 
-export type PhoneHostAccountSignInStatus = z.infer<typeof StatusSchema>
+/** `verificationUrl`: Google's page that verifies the account a failed Antigravity add signed in to. */
+export type PhoneHostAccountSignInStatus = z.infer<typeof StatusSchema> & {
+  verificationUrl?: string
+}
 
 type Transport = HostAccountSignInTransport<PhoneHostAccountSignInStatus, RelayedSignInProvider>
 
@@ -153,7 +156,8 @@ const AgyStatusSchema = z.looseObject({
     phase: z.enum(ANTIGRAVITY_CHAT_SIGN_IN_PHASES),
     url: z.string().optional(),
     error: z.string().optional(),
-    errorCode: z.string().optional().catch(undefined)
+    errorCode: z.string().optional().catch(undefined),
+    verificationUrl: z.string().optional().catch(undefined)
   })
 })
 
@@ -207,7 +211,7 @@ function antigravitySignInTransport(client: RpcClient): Transport {
   // agy drops its link once it has the code; the sheet still shows the steps that led there.
   let link: string | undefined
   const read = (flowId: string, { revision, flow }: AgyStatus): PhoneHostAccountSignInStatus => {
-    const { phase, error, errorCode } = flow
+    const { phase, error, errorCode, verificationUrl } = flow
     link = flow.url ?? link
     if (phase === 'expired') {
       const timedOut = translate(
@@ -223,7 +227,8 @@ function antigravitySignInTransport(client: RpcClient): Transport {
       phase,
       ...(shown && link ? { prompt: { url: link, userCode: null, needsCode: true } } : {}),
       ...(error ? { error } : {}),
-      ...(errorCode ? { errorCode } : {})
+      ...(errorCode ? { errorCode } : {}),
+      ...(phase === 'failed' && verificationUrl ? { verificationUrl } : {})
     }
   }
   const wait = async (params: { flowId: string; afterRevision: number }, timeoutMs: number) =>

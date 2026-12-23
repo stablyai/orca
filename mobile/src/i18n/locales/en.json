@@ -595,6 +595,7 @@
       "savedOn": "Saved on {{host}}",
       "newCode": "Get a new code",
       "tryAgain": "Try again",
+      "verifyGoogleAccount": "Verify Google account",
       "starting": "Starting sign-in on {{host}}…",
       "openPage": "Open the sign-in page",
       "copied": "Copied",

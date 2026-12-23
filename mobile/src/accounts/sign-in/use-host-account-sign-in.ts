@@ -25,7 +25,7 @@ export type HostAccountSignInTarget = {
 
 export type HostAccountSignInView =
   | { kind: 'running'; status: PhoneHostAccountSignInStatus | null }
-  | { kind: 'failed'; error: string }
+  | { kind: 'failed'; error: string; verificationUrl?: string }
 
 export type SignedInAccount = { email: string; displayName?: string }
 
@@ -118,7 +118,11 @@ export function useHostAccountSignIn(
         (error: unknown) => {
           const message = error instanceof Error ? error.message : String(error)
           if (runRef.current === run && message !== HOST_ACCOUNT_SIGN_IN_CANCELLED[next.provider]) {
-            setView({ kind: 'failed', error: message })
+            setView({
+              kind: 'failed',
+              error: message,
+              verificationUrl: run.status?.verificationUrl
+            })
           }
         }
       )
