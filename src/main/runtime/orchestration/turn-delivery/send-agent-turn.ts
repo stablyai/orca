@@ -49,6 +49,8 @@ export type StructuredSessionTurn = {
   admitted?: () => void
   /** A person's text relayed by the host, so recovery keeps it as theirs. */
   personsMessage?: true
+  /** Queues behind cards a failed turn holds rather than recovering the chat ahead of them. */
+  behindFailureHold?: true
 }
 
 export type StructuredSessionTurnSend = {
@@ -172,7 +174,8 @@ async function sendStructuredSessionTurn(
       ...(turn.admitting ? { admitting: turn.admitting } : {}),
       ...(turn.admitted ? { admitted: turn.admitted } : {}),
       ...(turn.expectedEpoch !== undefined ? { expectedEpoch: turn.expectedEpoch } : {}),
-      ...(turn.personsMessage ? { personsMessage: turn.personsMessage } : {})
+      ...(turn.personsMessage ? { personsMessage: turn.personsMessage } : {}),
+      ...(turn.behindFailureHold ? { behindFailureHold: turn.behindFailureHold } : {})
     }
   )
   if (!result.ok) {

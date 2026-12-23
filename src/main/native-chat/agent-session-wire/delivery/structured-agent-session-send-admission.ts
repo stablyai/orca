@@ -53,6 +53,7 @@ export type StructuredSendAdmissionParams = {
   targetSelection?: StructuredAgentSessionTargetSelection
   userSend?: true
   personsMessage?: true
+  behindFailureHold?: true
   continuation?: true
   usageLimitContinuationOfTurnItemId?: string
   failedTurnContinuationOfTurnItemId?: string
@@ -66,6 +67,7 @@ export type StructuredSendAdmissionParams = {
 export type StructuredSendHostParams = Pick<
   StructuredSendAdmissionParams,
   | 'steerIntoTurnItemId'
+  | 'behindFailureHold'
   | 'expectedContinuationLaunch'
   | 'expectedEpoch'
   | 'admitting'
@@ -226,6 +228,7 @@ export async function admitStructuredAgentSessionSend(
         fromPerson,
         fromAgent: !fromPerson && params.body.from !== undefined,
         deliveryMode,
+        ...(params.behindFailureHold ? { behindFailureHold: true as const } : {}),
         ...(params.steerIntoTurnItemId ? { steerIntoTurnItemId: params.steerIntoTurnItemId } : {}),
         ...(switchOwesWork ? { owesWork: true as const } : {}),
         ...(queueOnly ? { queueOnly: true } : {}),

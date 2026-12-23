@@ -13,6 +13,7 @@ import {
   journalRoomPostWaits,
   readJournalDomainQueueStopState
 } from './journal-domain-queue-pauses'
+import { journalQueueFailureHold } from './journal-domain-queue-reads'
 import { readJournalSqlSweepCut } from './journal-sql-signed-out-continue'
 import { isJournalSqlLatestFailedTurn } from './journal-sql-failed-turn-continuation'
 import { journalQueueStopHolds } from './queued-messages/queued-message-pause-marks'
@@ -167,10 +168,11 @@ export function applyJournalSqlSendAdmission(
       return superseded()
     }
   }
-  let queue = false
+  const held = operation.behindFailureHold ? journalQueueFailureHold(db, scope, facts) : undefined
+  let queue = held !== undefined
   let staleMail = false
   if (operation.fromAgent || !pendingPromptsAllUnanswerableHere(eligibility.prompts)) {
-    queue = eligibility.prompts.length > 0 || eligibility.work.working() || !!eligibility.pending
+    queue ||= eligibility.prompts.length > 0 || eligibility.work.working() || !!eligibility.pending
     if (!queue && operation.fromAgent) {
       queue = journalFailureHoldsMail(db, scope, facts, !!orchestrationMailNotice(input.body.from))
     }
@@ -267,7 +269,7 @@ export function applyJournalSqlSendAdmission(
       { ...result, cards: [...settled.cards, ...result.cards], items: [], receipts: [] },
       {
         kind: 'admitted',
-        value: { clientMessageId: id, queued: { messageId: id, position, state } }
+        value: { clientMessageId: id, queued: { messageId: id, position, state, ...held } }
       },
       [...settled.coordinates, { kind: 'queue', epoch: target.epoch, seq: result.cursor.sequence }]
     )

@@ -11,6 +11,7 @@ export type JournalSendAdmission = {
   fromAgent: boolean
   steerIntoTurnItemId?: string
   deliveryMode: 'queue' | 'steer'
+  behindFailureHold?: true
   queueOnly?: true
   continuationOfTurnItemId?: string
   continuationMode?: 'usage-limit' | 'failed-turn'
