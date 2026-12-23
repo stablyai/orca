@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { ClaudeTaskInvocations } from '../background-tasks/claude-task-invocations'
 import { ClaudeChildWorkDecoder } from './claude-child-work-decoder'
 import { CLAUDE_CHILD_WAKE_LEASE_MS } from './claude-child-wake-lease'
 import type { AgentChildWorkEvidence } from '../../../shared/agent-status/child-work/agent-status-child-work-evidence'
@@ -173,5 +174,44 @@ describe('a child ending wakes a finished subagent it was launched from', () => 
       'agent',
       'explorer'
     ])
+  })
+})
+
+describe('SendMessage resumes under the same task ID', () => {
+  it('wakes the launcher without settling its resumed child when the original run ends', () => {
+    const decoder = new ClaudeChildWorkDecoder()
+    observe(decoder, start(OWNER, PARENT))
+    observe(decoder, start(CHILD, 'toolu_child'))
+    observe(decoder, notification(OWNER, PARENT, 'completed'))
+    observe(decoder, start(CHILD, 'resume'))
+    expect(states(observe(decoder, notification(CHILD, 'toolu_child', 'completed')))).toEqual([
+      [OWNER, 'working']
+    ])
+    observe(decoder, notification(CHILD, 'missed-earlier-resume', 'completed'))
+    expect(decoder.live.get(CHILD)?.toolUseId).toBe('resume')
+    observe(decoder, notification(CHILD, 'resume', 'completed'))
+    expect(decoder.live.has(CHILD)).toBe(false)
+  })
+
+  it('accepts a missed resume ending after progress but ignores a saved earlier alias', () => {
+    const saved = new ClaudeTaskInvocations({
+      background: () => undefined,
+      parent: () => undefined,
+      isSubagent: (id) => id === OWNER,
+      canonical: (run) => (run === 'previous' ? OWNER : null)
+    })
+    const decoder = new ClaudeChildWorkDecoder(saved)
+    observe(decoder, {
+      ...start(OWNER, 'launch'),
+      subtype: 'task_updated',
+      patch: { task_type: 'local_agent', is_backgrounded: true, status: 'running' }
+    })
+    expect(decoder.live.has(OWNER)).toBe(true)
+    expect(observe(decoder, notification(OWNER, 'previous', 'completed'))).toEqual([])
+    observe(decoder, { ...start(OWNER, 'resume'), subtype: 'task_progress' })
+    expect(observe(decoder, notification(OWNER, 'resume', 'completed'))).toMatchObject([
+      { type: 'ended', handle: { id: OWNER, runId: 'resume' }, outcome: 'succeeded' }
+    ])
+    expect(decoder.live.has(OWNER)).toBe(false)
   })
 })

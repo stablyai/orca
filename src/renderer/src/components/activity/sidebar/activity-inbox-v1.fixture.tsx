@@ -104,8 +104,8 @@ function BotsHeader() {
 
 const noop = (): void => {}
 
-/** The inbox as ActivityInbox draws it: the toolbar, then one flat list, unread above read and newest first in
- *  each; read rows stay at a lighter title weight. */
+/** The inbox as ActivityInbox draws it: the toolbar, then one flat list, newest first and, under Unreads,
+ *  unread above read; read rows stay at a lighter title weight. */
 const NO_PICKS: readonly string[] = []
 
 function InboxPreview({
@@ -120,7 +120,7 @@ function InboxPreview({
     selection.set(picked)
     return { selection, toggleRead: noop, clear: noop }
   })
-  const { ordered } = orderActivityInboxEntries(NO_ACTIVITY_INBOX_RANKS, INBOX_ENTRIES)
+  const { ordered } = orderActivityInboxEntries(NO_ACTIVITY_INBOX_RANKS, INBOX_ENTRIES, unreadsOnly)
   const shown = unreadsOnly ? ordered.filter(needsActivityInboxAttention) : ordered
   const pickable = shown.filter(isActivityInboxEntryNews)
   const pickedEntries = pickable.filter((entry) => picked.includes(entry.key))

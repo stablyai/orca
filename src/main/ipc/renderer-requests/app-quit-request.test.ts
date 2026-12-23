@@ -1,10 +1,13 @@
-import { expect, it, vi } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 import type { BrowserWindow, WebContents } from 'electron'
 
 vi.mock('electron', () => ({ BrowserWindow: {}, ipcMain: {}, webContents: {} }))
 
-const { registerAppWindow } = await import('../../window/app-window-registry')
+const { registerAppWindow, resetAppWindowRegistryForTests } =
+  await import('../../window/app-window-registry')
 const { handleAppQuitRequest } = await import('./app-quit-request')
+
+afterEach(resetAppWindowRegistryForTests)
 
 function quitRequest({
   id = 7,

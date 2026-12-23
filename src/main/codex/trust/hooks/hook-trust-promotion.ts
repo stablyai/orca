@@ -3,10 +3,9 @@ import {
   observedExistsSync as existsSync,
   observeFilePublication
 } from '../../../filesystem/file-content-observation'
-import { writeFileSync } from 'node:fs'
+import { rmSync, writeFileSync } from 'node:fs'
 import { assertGuardedFileCurrent } from '../../../filesystem/concurrent-file-edit-guard'
 import { join } from 'node:path'
-import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
 import { createManagedCommandMatcher } from '../../../agent-hooks/installation/commands/managed-hook-command-matching'
 import type { HookDefinition } from '../../../agent-hooks/installation/configuration/hook-config-schema'
 import { readHooksJson } from '../../../agent-hooks/installation/configuration/hooks-json-read'
@@ -89,23 +88,20 @@ function readHookTrustProvenance(runtimeHomePath: string): HookTrustProvenance |
   }
 }
 
-/** Preserve unreadable provenance so later snapshots cannot misclassify user approvals as Orca writes. */
-function provenanceIsUnreadable(provenancePath: string): boolean {
-  try {
-    readFileSync(provenancePath, 'utf-8')
-    return false
-  } catch (error) {
-    return !isDefinitiveAbsence(error)
-  }
+/** Call before a pass rewrites runtime hooks or trust, so a pass stopped before its snapshot leaves no stale provenance. */
+export function invalidateCodexRuntimeHookTrustProvenance(runtimeHomePath: string): void {
+  const provenancePath = getProvenancePath(runtimeHomePath)
+  // Why: an approval saved since promotion must conflict now, so the retry still has provenance to promote it.
+  assertGuardedFileCurrent(join(runtimeHomePath, 'config.toml'))
+  assertGuardedFileCurrent(provenancePath)
+  rmSync(provenancePath, { force: true })
+  observeFilePublication(provenancePath, null)
 }
 
 /** Snapshot after all trust writes to distinguish Orca changes from later user approvals. */
 export function snapshotCodexRuntimeHookTrustProvenance(
   runtimeHomePath: string = getOrcaManagedCodexHomePath()
 ): boolean {
-  if (provenanceIsUnreadable(getProvenancePath(runtimeHomePath))) {
-    return false
-  }
   try {
     // Why: a snapshot of another writer's edit would later pass for Orca's own output.
     assertGuardedFileCurrent(join(runtimeHomePath, 'config.toml'))
