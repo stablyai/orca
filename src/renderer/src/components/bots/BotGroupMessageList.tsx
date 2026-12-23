@@ -285,11 +285,7 @@ export function BotGroupMessageList({
                 {message.remoteAsks?.map((ask) => (
                   <BotGroupRemoteAsk key={ask.requestId} ask={ask} />
                 ))}
-                {message.author.kind === 'owner' &&
-                !message.detached &&
-                unaskedOwnerIds.has(message.id) ? (
-                  <BotGroupUnaskedLine />
-                ) : null}
+                {unaskedOwnerIds.has(message.id) ? <BotGroupUnaskedLine /> : null}
               </div>
             </div>
           </Fragment>
