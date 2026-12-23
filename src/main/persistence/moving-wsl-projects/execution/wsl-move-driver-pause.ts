@@ -9,7 +9,7 @@ import { refusal } from './wsl-move-driver-plan'
 import type { WslMoveRestoreHintPane } from '../terminal-state/wsl-move-restore-hints'
 import { assessWslMoveTerminals } from '../quiescence/wsl-move-terminal-gate'
 import { withSleptSessionPanes } from '../terminal-state/wsl-move-slept-scrollback'
-import { sleepUntilPaused } from '../quiescence/wsl-move-quiesce'
+import { chatsBlockingWslMovePause, sleepUntilPaused } from '../quiescence/wsl-move-quiesce'
 import {
   wslMovePauseErrorReason,
   wslMovePauseFailedReasons
@@ -49,10 +49,12 @@ export async function pauseWslMoveScope(
     return shellCwd ? { ...pane, shellCwd } : pane
   })
   try {
-    const { failedWorktreeIds, pauseReason } = await sleepUntilPaused(
-      deps.quiesce,
-      scope.workspaceIds
-    )
+    const slept = await sleepUntilPaused(deps.quiesce, scope.workspaceIds)
+    const { failedWorktreeIds, pauseReason } = slept
+    const blockers = await chatsBlockingWslMovePause(slept, () => deps.gateInputs(scope))
+    if (blockers.length > 0) {
+      return refusal('wsl_move_terminals_blocked', { blockers })
+    }
     // Panes slept before the move too, so their folders reach the restore hints, not only history.
     return failedWorktreeIds.length > 0
       ? refusal('wsl_move_pause_failed', {

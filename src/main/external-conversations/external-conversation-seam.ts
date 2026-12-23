@@ -20,7 +20,7 @@ import { ConversationChain, type QueuedWork } from './external-conversation-chai
 import { GoneChats, unlinkedByRelink, unlinkedOf } from './external-conversation-gone-chats'
 import type { ConversationEvents, ConversationWatchListener } from './external-conversation-events'
 import { WatchAudiences } from './external-conversation-watch-audiences'
-import { conversationOwnsTurn } from './external-conversation-chat-turns'
+import { conversationOwnsTurn } from './external-conversation-turn-state'
 import type { DeliveryReceipts } from './external-conversation-delivery-receipts'
 import type {
   ExternalConversationHost,
