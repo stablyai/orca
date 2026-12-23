@@ -27759,6 +27759,16 @@
     },
     "threadsSplit": {
       "resize": "Redimensionner la section des fils"
+    },
+    "hoverCard": {
+      "pullRequest": "Pull request {{reference}}",
+      "mergeRequest": "Merge request {{reference}}",
+      "issue": "Issue {{reference}}",
+      "startedByAutomation": "Lancé par une automatisation",
+      "startedBy": "Lancé par {{name}}",
+      "madeWithCli": "Créé avec la CLI Orca",
+      "stopPort": "Arrêter",
+      "stopNamedPort": "Arrêter {{name}}"
     }
   },
   "editor": {
@@ -30307,6 +30317,7 @@
     "leaveDefault": "WSL ne peut plus être sélectionné ; vous pouvez plutôt ajouter des projets sur leur hôte WSL. Les projets utilisant le paramètre par défaut quittent également WSL."
   },
   "wslDriveUnc": {
+    "chatsBusy": "Certains chats de ce projet sont en cours. Laissez-les finir ou arrêtez-les, puis réessayez.",
     "label": "Emplacement",
     "description": "Orca ouvre ce projet via WSL. Ouvrez-le plutôt à {{drivePath}} : Git s'exécute sous Windows, ce qui est bien plus rapide ici, et les terminaux et les agents restent dans {{distro}}.",
     "convert": "Ouvrir à {{drivePath}}",
@@ -30844,6 +30855,10 @@
       "done": "Terminé"
     },
     "blocker": {
+      "chatWorking": "Un chat est en cours ou attend une réponse",
+      "chatWorkingNamed": "Chats en cours ou en attente d’une réponse : {{names}}",
+      "chatUnverifiable": "Orca ne peut pas vérifier un chat pour le moment",
+      "chatUnverifiableNamed": "Orca ne peut pas vérifier ces chats pour le moment : {{names}}",
       "agentWorkingOne": "Un agent travaille ou attend une réponse",
       "agentWorkingMany": "{{n}} agents travaillent ou attendent une réponse",
       "processRunningOne": "Un terminal exécute un programme",
@@ -30860,6 +30875,7 @@
       "scrollbackTooLargeMany": "{{n}} terminaux ont un historique de sortie trop volumineux pour être déplacés"
     },
     "blockerHint": {
+      "chatWorking": "Laissez-le finir ou arrêtez-le dans le chat, puis vérifiez à nouveau.",
       "agentWorking": "Laissez-le terminer, ou arrêtez-le dans son terminal, puis revérifiez.",
       "processRunning": "Arrêtez le programme (par exemple un serveur de développement ou un éditeur), puis revérifiez.",
       "agentNotResumable": "Quittez l'agent dans son terminal, puis revérifiez.",
@@ -30883,6 +30899,8 @@
       "title": "Rechargez pour terminer le déplacement"
     },
     "orchestrator": {
+      "chatNotOpened": "Orca n’a pas pu ouvrir ce chat. Vérifiez à nouveau pour actualiser.",
+      "showChat": "Afficher le chat",
       "showTerminal": "Afficher le terminal",
       "moveAgain": "Relancer le déplacement",
       "move": "Déplacer",
@@ -31689,7 +31707,6 @@
       "hideBotWorkspaces": "Masquer les espaces de travail des bots",
       "hideBotWorkspacesAria": "Lister les espaces de travail d’un bot, créés ou repris, uniquement sous le bot et non dans leur projet",
       "madeBy": "Créé par {{name}}",
-      "botHeader": "Bot",
       "moveToProject": "Déplacer vers le projet",
       "heading": "Espaces de travail · {{total}}"
     },

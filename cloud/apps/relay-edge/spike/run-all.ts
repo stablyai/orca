@@ -177,10 +177,10 @@ async function runTests(ctx: Ctx): Promise<void> {
       const victimDropped = await waitFor(() => victim.closed !== null, 5000)
       healthy.ws.send('after-splice-reset')
       const healthyOk = await waitFor(() => healthy.inbox.some((m) => m.data === 'after-splice-reset'), 3000)
-      // Fill the host's 8-connection budget (2 phones are still live: `phone` and `healthy`).
-      // The reset splice must not hold a slot: 6 more succeed, and a 7th is refused 4429.
+      // Fill the host's 32-connection budget (2 phones are still live: `phone` and `healthy`).
+      // The reset splice must not hold a slot: 30 more succeed, and a 31st is refused 4429.
       const extra = []
-      for (let i = 0; i < 6; i++) {
+      for (let i = 0; i < 30; i++) {
         extra.push(openPhone(ctx))
         await waitFor(() => extra.at(-1)!.hello !== null || extra.at(-1)!.closed !== null, 5000)
       }
@@ -188,8 +188,8 @@ async function runTests(ctx: Ctx): Promise<void> {
       const over = openPhone(ctx)
       await waitFor(() => over.closed !== null, 5000)
       record('R4 splice object reset drops only that phone; control + other splice live; budget reclaimed + enforced',
-        victimDropped && healthyOk && main.client.isLive() && okCount === 6 && over.closed === 4429,
-        `victimClose=${victim.closed} healthyEcho=${healthyOk} control=${main.client.isLive()} newPhonesOk=${okCount}/6 ninthClose=${over.closed}`)
+        victimDropped && healthyOk && main.client.isLive() && okCount === 30 && over.closed === 4429,
+        `victimClose=${victim.closed} healthyEcho=${healthyOk} control=${main.client.isLive()} newPhonesOk=${okCount}/30 overClose=${over.closed}`)
       for (const p of extra) { p.ws.close() }
     }
     healthy.ws.close()
