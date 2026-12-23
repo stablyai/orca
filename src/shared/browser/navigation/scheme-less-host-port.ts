@@ -6,16 +6,20 @@ export function normalizeCertificateHostname(hostname: string): string {
   return unbracketed.endsWith('.') ? unbracketed.slice(0, -1) : unbracketed
 }
 
-export function isValidDnsName(name: string): boolean {
+const DNS_LABEL_PATTERN = /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/
+const INTERNAL_HOST_LABEL_PATTERN = /^[a-z0-9](?:[a-z0-9_-]*[a-z0-9])?$/
+
+function isValidHostName(name: string, labelPattern: RegExp): boolean {
   if (name.length === 0 || name.length > 253) {
     return false
   }
   return name
     .split('.')
-    .every(
-      (label) =>
-        label.length > 0 && label.length <= 63 && /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/.test(label)
-    )
+    .every((label) => label.length > 0 && label.length <= 63 && labelPattern.test(label))
+}
+
+export function isValidDnsName(name: string): boolean {
+  return isValidHostName(name, DNS_LABEL_PATTERN)
 }
 
 // Schemes whose `scheme:digits` form is a real URI (tel:911) or must stay rejected (javascript:1), never a host.
@@ -77,7 +81,8 @@ export function classifySchemeLessDomainPortAddress(
   try {
     const url = new URL(`https://${input}`)
     const hostname = normalizeCertificateHostname(url.hostname)
-    if (!isValidDnsName(hostname)) {
+    // Internal names such as my_service or my_app.local can contain underscores.
+    if (!isValidHostName(hostname, INTERNAL_HOST_LABEL_PATTERN)) {
       return null
     }
     // A single-label name is never a public host (dev servers, NAS, intranet boxes). Check the raw parsed
