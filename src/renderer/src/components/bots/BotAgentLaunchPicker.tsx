@@ -6,6 +6,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { Check } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { AgentLaunchPicker } from '@/components/agent/AgentLaunchPicker'
+import type { AgentPickerRailVariant } from '@/components/agent/AgentPickerAgentRail'
 import { agentLaunchSetupState } from '@/components/agent/agent-launch-setup-state'
 import { useAgentPickerDraftScope } from '@/components/agent/AgentLaunchSetupButton'
 import { useAgentLaunchPickerInventory } from '@/components/agent/use-agent-launch-picker-inventory'
@@ -15,6 +16,7 @@ import {
   type AgentPickerDraft,
   type AgentPickerEntry
 } from '../../../../shared/agent-launch/picker/agent-launch-picker'
+import { agentMenuRowTooOld } from '../../../../shared/agent-launch/picker/agent-launch-picker-rows'
 import { agentChatPermissionModes } from '../../../../shared/agent-launch/permissions/agent-chat-permission-support'
 import {
   isAgentChatPermissionMode,
@@ -95,7 +97,7 @@ const chatDefaultFieldDot = (
   <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-muted-foreground/60" />
 )
 
-/** Each agent the host can run a bot on, as a chat that keeps its setup. */
+/** Each agent the host can run a bot on, as a chat that keeps its setup, and those too old to. */
 function useBotAgentPickerEntries(
   observed: AgentPickerEntry[],
   choices: readonly BotAgent[],
@@ -112,11 +114,14 @@ function useBotAgentPickerEntries(
   const hostName =
     computerLabel ?? hostLabel ?? t('bots.settingsView.thisComputerDetail', 'This computer')
   const entries = observed
-    .filter(
-      (entry) => entry.surfaces.includes('chat') && choices.some((agent) => agent === entry.agent)
+    .filter((entry) =>
+      entry.surfaces.includes('chat')
+        ? choices.some((agent) => agent === entry.agent)
+        : isBotAgent(entry.agent) && entry.rows.some(agentMenuRowTooOld)
     )
     .map((entry): AgentPickerEntry => {
       const own = entry.agent === setup.agent
+      const tooOldRows = entry.rows.filter(agentMenuRowTooOld)
       // Another agent opens on its own defaults, keeping the bot's permission where it offers it.
       const permissionMode = permissionOn(entry.agent, own ? setup.permissionMode : carried)
       const permissions = withPermission
@@ -146,7 +151,9 @@ function useBotAgentPickerEntries(
       const projected: AgentPickerEntry = {
         ...entry,
         catalog: keptSetupCatalog(entry.agent, entry.catalog),
-        surfaces: ['chat'],
+        // A too-old CLI still opens a terminal, which no bot runs, so only its reason stays.
+        rows: tooOldRows.length ? tooOldRows : entry.rows,
+        surfaces: tooOldRows.length ? [] : ['chat'],
         defaultSurface: 'chat',
         // A bot's chats take no terminal Arguments, so none may set or hide a choice here.
         arguments: '',
@@ -200,6 +207,7 @@ type BotAgentLaunchPickerProps = {
   /** The agents the host has. */
   choices: readonly BotAgent[]
   value: BotAgentSetup
+  variant?: AgentPickerRailVariant
   /** The bot's folder workspace, where agents such as OMP list their models; none before the bot exists. */
   worktreeId?: string
   defaultModelHint?: { model?: { id: string; label: string }; observeModel: (id: string) => void }
@@ -264,6 +272,7 @@ function BotAgentLaunchPickerInner({
   model,
   choices,
   value,
+  variant,
   worktreeId,
   defaultModelHint,
   withPermission,
@@ -367,6 +376,7 @@ function BotAgentLaunchPickerInner({
     <div className="flex min-w-0 flex-col gap-1">
       <AgentLaunchPicker
         model={model}
+        variant={variant}
         entries={entries}
         defaultModelLabel={hintedModel?.label}
         agent={inherit?.chosen ? (inherit.agent ?? null) : value.agent}

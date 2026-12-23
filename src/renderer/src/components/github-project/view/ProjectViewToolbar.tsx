@@ -147,6 +147,10 @@ function ProjectSearchInput({
   onApply: (nextOverride: string | undefined) => void
 }): React.JSX.Element {
   const t = useTranslate()
+  const searchLabel = t(
+    'auto.components.github.project.ProjectViewWrapper.067119985c',
+    'GitHub search, e.g. assignee:@me is:open'
+  )
   const applied = appliedOverride !== undefined ? appliedOverride : viewFilter
   const [value, setValue] = useState(applied)
   const inputRef = useRef<HTMLInputElement>(null)
@@ -198,6 +202,7 @@ function ProjectSearchInput({
       <Input
         ref={inputRef}
         data-github-project-search-input
+        aria-label={searchLabel}
         value={value}
         onChange={(event) => setValue(event.target.value)}
         onKeyDown={(event) => {
@@ -214,13 +219,7 @@ function ProjectSearchInput({
             apply(value)
           }
         }}
-        placeholder={
-          viewFilter ||
-          t(
-            'auto.components.github.project.ProjectViewWrapper.067119985c',
-            'GitHub search, e.g. assignee:@me is:open'
-          )
-        }
+        placeholder={viewFilter || searchLabel}
         title={
           viewFilter
             ? t(

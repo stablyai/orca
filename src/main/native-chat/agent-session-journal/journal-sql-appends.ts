@@ -4,6 +4,10 @@ import type {
 } from '../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { AgentJournalMessageItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import type {
+  JournalQueueReopenCause,
+  JournalReopenFloor
+} from './queued-messages/queued-message-pause-marks'
+import type {
   JournalStopAcceptance,
   JournalAppendResult,
   JournalLateDispatchInput,
@@ -17,6 +21,7 @@ import type {
   JournalStaleSettlementInput,
   JournalDeadGenerationSettlementInput,
   JournalPromptMutationInput,
+  JournalPromptDeliveredInput,
   JournalUnheldTurnsSettlementInput,
   JournalStartFailureSettlementInput,
   JournalSubmissionConsume,
@@ -29,6 +34,7 @@ import type { JournalStopEvent } from './durable-rows/journal-row-schema'
 import type { JournalSqlReads } from './journal-sql-reads'
 import type { JournalSqlStoreOperation, JournalSqlStorePrepare } from './journal-sql-store'
 import type { JournalWriterCommit } from './journal-writer-changes'
+import { isAssistantOutputWrite } from './journal-writer-command'
 import type { JournalOperationReceipt } from './writing/journal-row-writer'
 import type { JournalWriterStep, JournalStepsResult } from './writing/journal-writer-step'
 import type { StoppedHistoryDelivery } from '../../../shared/agent-session/lifecycle/stopping/agent-session-stopped-history'
@@ -52,9 +58,26 @@ import type { JournalCurrentWorkAuthority } from './journal-observer-read'
  */
 export abstract class SqlJournalAppends {
   abstract readonly reads: JournalSqlReads
-  abstract reopenFloor(): AgentJournalCursor | null
+  abstract reopenFloor(): JournalReopenFloor | null
+  private outputOnly?: symbol
 
-  abstract write(
+  /** A restart can tolerate more text on the same turn, even while it waits for COMMIT. */
+  watchAssistantOutput(): () => boolean {
+    const token = (this.outputOnly ??= Symbol())
+    return () => this.outputOnly === token
+  }
+
+  write(
+    operation: JournalSqlStoreOperation,
+    prepare?: JournalSqlStorePrepare
+  ): Promise<JournalWriterCommit> {
+    if (this.outputOnly && !isAssistantOutputWrite(operation)) {
+      this.outputOnly = undefined
+    }
+    return this.writeCommand(operation, prepare)
+  }
+
+  protected abstract writeCommand(
     operation: JournalSqlStoreOperation,
     prepare?: JournalSqlStorePrepare
   ): Promise<JournalWriterCommit>
@@ -152,11 +175,16 @@ export abstract class SqlJournalAppends {
     return this.answerOf(this.write({ kind: 'prompt-mutate', input }, receipted(receipt)))
   }
 
+  markPromptsDelivered(input: JournalPromptDeliveredInput): Promise<unknown> {
+    return this.answerOf(this.write({ kind: 'prompt-mutate', input }))
+  }
+
   /** Capture the external handover decision on this chat's lane before writer admission. */
   appendSubmission(
     input: JournalSubmissionInput,
     consume?: JournalSubmissionConsume,
-    receipt?: JournalOperationReceipt
+    receipt?: JournalOperationReceipt,
+    admitting?: () => void
   ): Promise<AgentJournalCursor> {
     const owed = consume?.owed
     let selection: (Omit<JournalSubmissionConsume, 'owed'> & { owed?: true }) | undefined
@@ -167,10 +195,13 @@ export abstract class SqlJournalAppends {
     return this.answerOf(
       this.write(
         { kind: 'submission', input, ...(selection ? { consume: selection } : {}) },
-        () => ({
-          ...(owed ? { facts: { owed: owed() } } : {}),
-          ...(receipt ? { receipt } : {})
-        })
+        () => {
+          admitting?.()
+          return {
+            ...(owed ? { facts: { owed: owed() } } : {}),
+            ...(receipt ? { receipt } : {})
+          }
+        }
       )
     )
   }
@@ -238,10 +269,12 @@ export abstract class SqlJournalAppends {
     await this.write({ kind: 'shutdown-cut', input })
   }
 
-  async prepareHandover(input: JournalHandoverInput): Promise<StoppedHistoryDelivery | null> {
+  async prepareHandover(
+    input: JournalHandoverInput
+  ): Promise<{ carried: StoppedHistoryDelivery | null; personal: boolean }> {
     const { value } = await this.write({ kind: 'handover', input })
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: handover returns only its stopped-history delivery result.
-    return value as StoppedHistoryDelivery | null
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: handover returns the delivery and admission from the same dispatch read.
+    return value as { carried: StoppedHistoryDelivery | null; personal: boolean }
   }
 
   async openCommand(input: JournalCommandOpenInput): Promise<JournalCommandOpenResult> {
@@ -271,8 +304,12 @@ export abstract class SqlJournalAppends {
     return this.answerOf(this.write({ kind: 'queue-resume', fence }, receipted(receipt)))
   }
 
-  appendQueueReopen(fence: number, since?: number): Promise<AgentJournalCursor> {
-    return this.answerOf(this.write({ kind: 'queue-reopen', fence, since }))
+  appendQueueReopen(
+    fence: number,
+    cause: JournalQueueReopenCause,
+    since?: number
+  ): Promise<AgentJournalCursor> {
+    return this.answerOf(this.write({ kind: 'queue-reopen', fence, since, cause }))
   }
 
   /** The writer answers each command with the value its in-memory procedure returns. */

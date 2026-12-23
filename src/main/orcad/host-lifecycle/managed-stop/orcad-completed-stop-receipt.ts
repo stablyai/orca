@@ -1,17 +1,23 @@
 import { lstatSync } from 'node:fs'
+import { lstat } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import type { z } from 'zod'
-import { readNodeFileSyncWithinLimit } from '../../../../shared/file-content/node-bounded-file-reader'
+import {
+  readNodeFileSyncWithinLimit,
+  readNodeFileWithinLimit
+} from '../../../../shared/file-content/node-bounded-file-reader'
 import { writeDurableSecureJsonFile } from '../../../../shared/secure-storage/secure-file'
 import { hasErrorCode } from '../../../daemon/endpoint/identity/daemon-process-inspection'
 import {
   ORCAD_STOP_RECEIPTS_DIRNAME,
   OrcadCompletedStopReceiptSchema,
+  OrcadManagedStopDecisionSchema,
   OrcadManagedStopRequestSchema,
   OrcadDaemonRetirementRecordSchema,
   orcadManagedStopRequestKey,
   type OrcadCompletedStopReceipt,
   type OrcadDaemonRetirementRecord,
+  type OrcadManagedStopDecision,
   type OrcadManagedStopRequest
 } from '../../../../shared/remote-runtime/orcad-lifecycle/orcad-stop-request'
 
@@ -46,9 +52,35 @@ export function readOrcadStopReceipt<T extends { request: OrcadManagedStopReques
     }
     throw error
   }
-  const receipt = schema.parse(
-    JSON.parse(readNodeFileSyncWithinLimit(path, RECEIPT_MAX_BYTES).buffer.toString('utf8'))
-  )
+  return parseReceipt(request, schema, readNodeFileSyncWithinLimit(path, RECEIPT_MAX_BYTES).buffer)
+}
+
+export async function pollOrcadStopDecision(
+  request: OrcadManagedStopRequest
+): Promise<OrcadManagedStopDecision['decision'] | null> {
+  const path = orcadStopReceiptPath(request, 'decision')
+  try {
+    if (!(await lstat(path)).isFile()) {
+      throw new Error('orcad_stop_receipt_unverifiable')
+    }
+    const { buffer } = await readNodeFileWithinLimit(path, RECEIPT_MAX_BYTES, {
+      regularFileOnly: true
+    })
+    return parseReceipt(request, OrcadManagedStopDecisionSchema, buffer).decision
+  } catch (error) {
+    if (hasErrorCode(error, 'ENOENT')) {
+      return null
+    }
+    throw error
+  }
+}
+
+function parseReceipt<T extends { request: OrcadManagedStopRequest }>(
+  request: OrcadManagedStopRequest,
+  schema: z.ZodType<T>,
+  buffer: Buffer
+): T {
+  const receipt = schema.parse(JSON.parse(buffer.toString('utf8')))
   if (orcadManagedStopRequestKey(receipt.request) !== orcadManagedStopRequestKey(request)) {
     throw new Error('orcad_stop_receipt_mismatch')
   }

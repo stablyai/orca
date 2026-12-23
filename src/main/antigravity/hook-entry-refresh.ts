@@ -3,6 +3,7 @@ import { hookDefinitionHasManagedCommand } from '../agent-hooks/installation/com
 import type { HookDefinition } from '../agent-hooks/installation/configuration/hook-config-schema'
 import { isPlainObject } from '../agent-hooks/installation/configuration/hooks-json-read'
 import { findActiveJsonNode } from '../mcp-servers/agent-configs/json-property-removal'
+import { splitByteOrderMark } from '../../shared/text/byte-order-mark'
 import {
   ANTIGRAVITY_EVENTS,
   ANTIGRAVITY_HOOK_BUNDLE_NAME,
@@ -191,8 +192,7 @@ export function refreshAntigravityHookEntries(
   commandForEvent: (event: AntigravityEvent, existingCommand: string) => string | undefined,
   defaultTimeoutSeconds?: number
 ): string {
-  const bom = raw.charCodeAt(0) === 0xfeff ? '\ufeff' : ''
-  const content = bom ? raw.slice(1) : raw
+  const { bom, text: content } = splitByteOrderMark(raw)
   const errors: ParseError[] = []
   const tree = parseTree(content, errors, { disallowComments: true, allowTrailingComma: false })
   if (!tree || tree.type !== 'object' || errors.length > 0) {

@@ -17,6 +17,7 @@ import { Label } from '../../../ui/label'
 import { Switch } from '../../../ui/switch'
 import { ColorField, NumberField } from '../../form-controls/SettingsFormControls'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
+import { searchKeywords } from '../../search/settings-search-keywords'
 import { SettingsGroupSubsection } from '../../section-layout/SettingsGroup'
 import { clampNumber } from '@/lib/terminal/appearance/terminal-theme'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
@@ -62,7 +63,18 @@ export function TerminalWindowSection({
           'auto.components.settings.TerminalWindowSection.03acb60aa0',
           'Controls the transparency of the terminal background.'
         )}
-        keywords={['opacity', 'transparency', 'background', 'alpha']}
+        keywords={searchKeywords(
+          [
+            { key: 'auto.components.settings.terminal.search.46d99ef4bb', fallback: 'opacity' },
+            {
+              key: 'auto.components.settings.terminal.search.4f7f8f28ca',
+              fallback: 'transparency'
+            },
+            { key: 'auto.components.settings.terminal.search.f6dd9ff606', fallback: 'background' },
+            { key: 'auto.components.settings.terminal.search.7db59c4738', fallback: 'alpha' }
+          ],
+          t
+        )}
       >
         <NumberField
           label={t(
@@ -71,7 +83,7 @@ export function TerminalWindowSection({
           )}
           description={t(
             'auto.components.settings.TerminalWindowSection.809f37738d',
-            'Controls the transparency of the terminal background. 1 is fully opaque, 0 is fully transparent.'
+            '0 is fully transparent and 1 is opaque.'
           )}
           value={settings.terminalBackgroundOpacity ?? 1}
           defaultValue={1}
@@ -92,7 +104,23 @@ export function TerminalWindowSection({
             'settings.windowMaterial.description',
             'What shows behind translucent terminals. Requires restart.'
           )}
-          keywords={['window', 'blur', 'background', 'transparency', 'vibrancy', 'acrylic']}
+          keywords={searchKeywords(
+            [
+              { key: 'auto.components.settings.terminal.search.0838b3717b', fallback: 'window' },
+              { key: 'auto.components.settings.terminal.search.71eb45e293', fallback: 'blur' },
+              {
+                key: 'auto.components.settings.terminal.search.f6dd9ff606',
+                fallback: 'background'
+              },
+              {
+                key: 'auto.components.settings.terminal.search.4f7f8f28ca',
+                fallback: 'transparency'
+              },
+              { key: 'auto.components.settings.terminal.search.6c2f9f05c8', fallback: 'vibrancy' },
+              { key: 'settings.windowMaterial.keywords.acrylic', fallback: 'acrylic' }
+            ],
+            t
+          )}
           className="space-y-3 py-2"
         >
           <WindowMaterialSetting settings={settings} updateSettings={updateSettings} />
@@ -103,9 +131,17 @@ export function TerminalWindowSection({
         title={t('auto.components.settings.TerminalWindowSection.2d8a13cabd', 'Horizontal padding')}
         description={t(
           'auto.components.settings.TerminalWindowSection.25e2f8e8e1',
-          'Horizontal padding around the terminal grid in pixels.'
+          'Space on each side of the terminal, in pixels.'
         )}
-        keywords={['padding', 'horizontal', 'spacing', 'margin']}
+        keywords={searchKeywords(
+          [
+            { key: 'auto.components.settings.terminal.search.e8baf0d12c', fallback: 'padding' },
+            { key: 'auto.components.settings.terminal.search.54a9b3725b', fallback: 'horizontal' },
+            { key: 'auto.components.settings.terminal.search.b2f52cb96c', fallback: 'spacing' },
+            { key: 'auto.components.settings.terminal.search.f25d948664', fallback: 'margin' }
+          ],
+          t
+        )}
       >
         <NumberField
           label={t(
@@ -127,9 +163,17 @@ export function TerminalWindowSection({
         title={t('auto.components.settings.TerminalWindowSection.44c6f429e9', 'Vertical padding')}
         description={t(
           'auto.components.settings.TerminalWindowSection.1846f6ee6a',
-          'Vertical padding around the terminal grid in pixels.'
+          'Space above and below the terminal, in pixels.'
         )}
-        keywords={['padding', 'vertical', 'spacing', 'margin']}
+        keywords={searchKeywords(
+          [
+            { key: 'auto.components.settings.terminal.search.e8baf0d12c', fallback: 'padding' },
+            { key: 'auto.components.settings.terminal.search.18ce996647', fallback: 'vertical' },
+            { key: 'auto.components.settings.terminal.search.b2f52cb96c', fallback: 'spacing' },
+            { key: 'auto.components.settings.terminal.search.f25d948664', fallback: 'margin' }
+          ],
+          t
+        )}
       >
         <NumberField
           label={t('auto.components.settings.TerminalWindowSection.44c6f429e9', 'Vertical padding')}
@@ -153,7 +197,15 @@ export function TerminalWindowSection({
           'auto.components.settings.TerminalWindowSection.1d1920dc8a',
           'Hide the mouse cursor when typing in the terminal.'
         )}
-        keywords={['mouse', 'hide', 'typing', 'cursor']}
+        keywords={searchKeywords(
+          [
+            { key: 'auto.components.settings.terminal.search.ea364ce6e4', fallback: 'mouse' },
+            { key: 'auto.components.settings.terminal.search.ee611ae238', fallback: 'hide' },
+            { key: 'auto.components.settings.terminal.search.34fe1af39d', fallback: 'typing' },
+            { key: 'auto.components.settings.terminal.search.6eaf7ee0e4', fallback: 'cursor' }
+          ],
+          t
+        )}
         className="flex items-center justify-between gap-4 py-2"
       >
         <div className="space-y-0.5">
@@ -184,7 +236,16 @@ export function TerminalWindowSection({
           'auto.components.settings.TerminalWindowSection.e86e09b5c7',
           'Override individual terminal colors.'
         )}
-        keywords={['color', 'override', 'ansi', 'palette', 'theme']}
+        keywords={searchKeywords(
+          [
+            { key: 'auto.components.settings.terminal.search.674b7c8436', fallback: 'color' },
+            { key: 'auto.components.settings.terminal.search.d8bd6182b8', fallback: 'override' },
+            { key: 'auto.components.settings.terminal.search.11fd3fbcf2', fallback: 'ansi' },
+            { key: 'auto.components.settings.terminal.search.4ba8623632', fallback: 'palette' },
+            { key: 'auto.components.settings.terminal.search.0ce176909a', fallback: 'theme' }
+          ],
+          t
+        )}
         className="space-y-3"
       >
         <div className="space-y-2">
@@ -201,6 +262,8 @@ export function TerminalWindowSection({
             />
           </button>
           <div
+            aria-hidden={!colorOverridesExpanded}
+            inert={!colorOverridesExpanded}
             className={`grid overflow-hidden transition-all duration-300 ease-out ${
               colorOverridesExpanded ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0'
             }`}

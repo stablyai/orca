@@ -89,6 +89,11 @@ export class AcpPromptTurns {
     return { promptId: turn, events: injected || adopted ? [] : this.start(turn, at) }
   }
 
+  /** Start the active prompt turn if `turn` is it, otherwise open a provider/agent turn. */
+  startOrOpen(turn: string, at: number): ProviderTimelineEvent[] {
+    return turn === this.current?.turn ? this.start(turn, at) : [{ type: 'turn.open', turn, at }]
+  }
+
   /** Hook refusal ends immediately; normal completion waits for the prompt reply. */
   awaitsReply(
     turn: string,

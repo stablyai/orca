@@ -14,6 +14,7 @@ export function openHiddenHelperWindow(session: Electron.Session): BrowserWindow
   try {
     const window = new BrowserWindow({
       show: false,
+      paintWhenInitiallyHidden: false,
       webPreferences: { session, sandbox: true, contextIsolation: true, nodeIntegration: false }
     })
     helperContents.add(window.webContents)

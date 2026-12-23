@@ -1,5 +1,5 @@
 import type { ObservedAccountUsage } from '@/lib/provider-accounts/observed-account-plans'
-import type { Dispatch, ReactNode, SetStateAction } from 'react'
+import type { Dispatch, SetStateAction } from 'react'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import type {
   ClaudeAccountSelectResult,
@@ -132,7 +132,6 @@ export type AccountsPaneSectionModel = {
   localAccountRuntimeSentenceLabel: string
   isRemoteAccountScope: boolean
   remoteServerName: string | null
-  remoteAccountScopeNotice: ReactNode
   accountRuntime: LocalAccountRuntime
   accountRuntimeSentenceLabel: string
   accountRuntimeUnavailable: boolean
@@ -140,6 +139,10 @@ export type AccountsPaneSectionModel = {
   claudeAccounts: ClaudeRateLimitAccountsState
   claudeAction: ProviderAccountAction
   visibleClaudeAccounts: ClaudeRateLimitAccountsState['accounts']
+  rosterFailed?: boolean
+  reloadRoster?: () => void
+  claudeAccountsLoaded?: boolean
+  codexAccountsLoaded?: boolean
   systemClaudeActive: boolean
   setRemoveClaudeTarget: Dispatch<SetStateAction<RemoveAccountTarget | null>>
   renameTarget?: RenameAccountTarget | null
@@ -164,6 +167,9 @@ export type AccountsPaneSectionModel = {
     | 'blank-source'
     | 'unreadable-source'
     | null
+  geminiUsage?: ProviderRateLimits | null
+  openCodeUsage?: ProviderRateLimits | null
+  openCodeConfigured?: boolean
   codexRateLimits: ProviderRateLimits | null
   codexRateLimitTarget: RateLimitRuntimeTarget
   /** Readings by the account slot each one names, never by roster selection. */

@@ -1,12 +1,8 @@
-import emojiShortcodes from '../../../../../shared/text/emojibase-en-shortcodes.json'
 import {
   getStandardEmojiShortcodeEntries,
-  setEmojiShortcodeDatasetLoader,
   type StandardEmojiShortcodeEntry
 } from '../../../../../shared/text/emoji-shortcode-catalog'
-
-// Keep transforms synchronous with eager catalog data; lazy loading once persisted literal :wink: during its unresolved window.
-setEmojiShortcodeDatasetLoader(() => emojiShortcodes)
+import { isWorkspaceEmojiShortcodeDatasetLoaded } from './workspace-emoji-shortcode-dataset'
 
 export type ActiveWorkspaceEmojiShortcode = {
   end: number
@@ -51,7 +47,7 @@ export function searchWorkspaceEmojiShortcodes(
   limit = 8
 ): StandardEmojiShortcodeEntry[] {
   const normalizedQuery = query.trim().toLowerCase()
-  if (!normalizedQuery || limit <= 0) {
+  if (!normalizedQuery || limit <= 0 || !isWorkspaceEmojiShortcodeDatasetLoaded()) {
     return []
   }
 
@@ -103,7 +99,13 @@ export function replaceCompletedWorkspaceEmojiShortcode(
   value: string,
   cursor: number | null
 ): WorkspaceEmojiReplacement | null {
-  if (cursor === null || cursor < 0 || cursor > value.length) {
+  // Callers re-run this once the dataset loads so a shortcode typed meanwhile still completes.
+  if (
+    cursor === null ||
+    cursor < 0 ||
+    cursor > value.length ||
+    !isWorkspaceEmojiShortcodeDatasetLoaded()
+  ) {
     return null
   }
   const match = value.slice(0, cursor).match(/(^|\s):([a-z0-9_+-]{1,40}):$/i)

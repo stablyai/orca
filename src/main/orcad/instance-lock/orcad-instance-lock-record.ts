@@ -10,6 +10,7 @@ const OrcadLockRecordSchema = lazyZodSchema(() =>
     /** Drift-free Linux identity; tolerate unknown future encodings without losing the whole record. */
     linuxStartTicks: z.string().regex(/^\d+$/).max(32).optional().catch(undefined),
     bootId: z.string().min(1).max(255).optional().catch(undefined),
+    linuxPidNs: z.string().min(1).max(64).optional().catch(undefined),
     identity: z.string().min(1).max(1_024),
     version: z.string().min(1).max(255),
     acquiredAt: z.iso.datetime({ offset: true }),

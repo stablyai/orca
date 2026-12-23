@@ -4,10 +4,10 @@ import type { OrcaRuntimeService } from '../../orca-runtime'
 import { hasAntigravityAnnouncementBanner } from './antigravity-readiness-screen'
 import type { LaunchedAgentForeground } from './launched-agent-foreground'
 
-const MAX_ANNOUNCEMENT_DISMISS_ATTEMPTS = 5
+export const MAX_ANNOUNCEMENT_DISMISS_ATTEMPTS = 5
+export const ANNOUNCEMENT_DISMISS_KEY = '\x1b'
 const POST_ESC_OUTPUT_WAIT_MS = 750
 const POST_ESC_REPAINT_SETTLE_MS = 150
-const ESCAPE_KEY = '\x1b'
 
 export type AntigravityAnnouncementDismissRuntime = Pick<
   OrcaRuntimeService,
@@ -98,7 +98,7 @@ export async function dismissAntigravityAnnouncementBanners(args: {
     const sent = await runtime
       .sendTerminal(
         handle,
-        { text: ESCAPE_KEY },
+        { text: ANNOUNCEMENT_DISMISS_KEY },
         { inputKind: 'launch', ...(signal ? { signal } : {}) }
       )
       .catch(() => null)

@@ -1,9 +1,8 @@
 import type { Bot } from '../../shared/bot-types'
 import type { BotMemoryHistoryRow } from '../../shared/bots/bot-memory-history'
-import { tidyUpChangeCount } from '../../shared/bots/bot-tidy-up'
-import { failedLooksInARow, LOOK_FAILURES_TO_TURN_OFF } from './bot-look-around-failures'
+import { botTidyUp, tidyUpChangeCount } from '../../shared/bots/bot-tidy-up'
 import type { applyTidyUpDraft } from './bot-memory-tidy-up-apply'
-import { tidyUpFailureIsQuiet, tidyUpRunsSinceOn } from './bot-memory-tidy-up-failures'
+import { tidyUpFailureIsQuiet, tidyUpFailureLimitReached } from './bot-memory-tidy-up-failures'
 import type { tidyUpFormat } from './bot-memory-tidy-up-format'
 import type { TidyUpFailed, TidyUpHistoryReads } from './bot-memory-tidy-up-reply'
 import type { BotTidyUpRunnerDeps } from './bot-memory-tidy-up-runner-deps'
@@ -144,19 +143,22 @@ export async function settleLateTidyUpApply(
   }
 }
 
+function tidyUpStillNeedsAutoOff(deps: Pick<BotTidyUpRunnerDeps, 'store'>, bot: Bot): boolean {
+  return botTidyUp(bot).on && tidyUpFailureLimitReached(tidyUpState(deps.store.get(bot.id)), bot)
+}
+
 export async function turnOffFailedTidyUp(
   deps: Pick<BotTidyUpRunnerDeps, 'bots' | 'store' | 'turnOff'>,
   botId: string,
   error: string
 ): Promise<void> {
   const bot = deps.bots().find((entry) => entry.id === botId)
-  if (
-    bot &&
-    failedLooksInARow(tidyUpRunsSinceOn(tidyUpState(deps.store.get(botId)), bot)) >=
-      LOOK_FAILURES_TO_TURN_OFF
-  ) {
-    await deps.turnOff(bot, error).catch((err: unknown) => {
+  if (!bot || !tidyUpStillNeedsAutoOff(deps, bot)) {
+    return
+  }
+  await deps
+    .turnOff(bot, error, (current) => tidyUpStillNeedsAutoOff(deps, current))
+    .catch((err: unknown) => {
       console.warn('[bots] could not turn off a failing Tidy-up', err)
     })
-  }
 }

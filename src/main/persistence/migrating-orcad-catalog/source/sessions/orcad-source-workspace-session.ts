@@ -19,6 +19,7 @@ import {
 import {
   collectUnsupportedSessionItems,
   projectDormantSessionFocus,
+  projectMainOwnedSshMigrationFocus,
   projectSessionToDestination,
   isUnsavedDraftItem,
   transferableSleepingAgentSession,
@@ -130,6 +131,9 @@ function collectWorkspaceSession(
   const sourceTerminalTabIds = new Set(
     partitions.flatMap(({ terminalTabIds }) => [...terminalTabIds])
   )
+  const hasSourceHostPartition = partitions.some(
+    ({ scope }) => scope.partitionHostId === scope.hostId
+  )
   for (const { saved, session, scope, terminalTabIds } of partitions) {
     const sourceHostPartition = scope.partitionHostId === scope.hostId
     const unsupported = collectUnsupportedSessionItems(
@@ -161,10 +165,11 @@ function collectWorkspaceSession(
           ? unqualifyOrcadMigrationOwnerKey(ownerKey)
           : null,
       mapWorktreeId: unqualifyOrcadMigrationOwnerKey,
-      projectSessionFocus: sourceHostPartition
-        ? ({ source, transferred, terminalTabIds }) =>
-            projectDormantSessionFocus(source, transferred, scope, terminalTabIds)
-        : undefined,
+      projectSessionFocus:
+        sourceHostPartition && scope.partitionHostId === LOCAL_EXECUTION_HOST_ID
+          ? ({ source, transferred, terminalTabIds }) =>
+              projectDormantSessionFocus(source, transferred, scope, terminalTabIds)
+          : undefined,
       projectSleepingAgentSession: (record) =>
         transferableSleepingAgentSession(record, session, scope, terminalTabIds)
           ? {
@@ -174,10 +179,26 @@ function collectWorkspaceSession(
             }
           : null
     })
-    if (!sourceHostPartition) {
-      // Global client focus does not belong on the destination host.
+    const useLocalSshFocus = scope.partitionHostId !== LOCAL_EXECUTION_HOST_ID
+    if (!sourceHostPartition || useLocalSshFocus) {
+      // Global client focus lives on `local`; clear any partition copy before projecting local focus.
       fragment.activeWorktreeId = null
       delete fragment.activeWorkspaceKey
+      if (sourceHostPartition) {
+        projectMainOwnedSshMigrationFocus(
+          state.workspaceSession,
+          fragment,
+          scope,
+          sourceTerminalTabIds
+        )
+      } else if (!hasSourceHostPartition && scope.partitionHostId === LOCAL_EXECUTION_HOST_ID) {
+        projectMainOwnedSshMigrationFocus(
+          state.workspaceSession,
+          fragment,
+          orcadMigrationPartitionScope(sourceScope, sourceScope.hostId),
+          sourceTerminalTabIds
+        )
+      }
     }
     dropOrcadMigrationTerminalBindings(fragment)
     if (hasTransferredSessionState(fragment)) {
