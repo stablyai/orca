@@ -304,9 +304,7 @@ export function mobileAgentSessionWriteNoticeText(
       typeof part === 'string'
         ? sentences(part)
         : 'text' in part
-          ? part.botFailure
-            ? botFailureText(part.botFailure, t)
-            : part.text
+          ? (part.botFailure && botFailureText(part.botFailure, t)) || part.text
           : 'expiredAttachmentNames' in part
             ? expiredAttachmentsSentence(part.expiredAttachmentNames, say)
             : agentSessionFailureSentence(part.failure, part.surface, part.context, say)
