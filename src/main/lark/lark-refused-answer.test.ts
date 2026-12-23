@@ -248,16 +248,19 @@ describe('an answer whose words Lark refuses', () => {
 
   it.each<[string, Parameters<typeof run>[0], string]>([
     ['the token request', { refuses: ({ path }) => path.includes('/auth/') }, 'oc_dm'],
-    ['a new message', { refuses: () => true }, 'oc_dm'],
+    ['a new message', { refuses: ({ path }) => path.includes('/im/') }, 'oc_dm'],
     [
       "a proxy's page",
-      { refuses: () => true, refusal: () => new Response('<html>403</html>', { status: 403 }) },
+      {
+        refuses: ({ path }) => path.includes('/im/'),
+        refusal: () => new Response('<html>403</html>', { status: 403 })
+      },
       'omt_1'
     ],
     [
       'JSON without a code',
       {
-        refuses: () => true,
+        refuses: ({ path }) => path.includes('/im/'),
         refusal: () => Response.json({ msg: 'empty response' }, { status: 403 })
       },
       'omt_1'
