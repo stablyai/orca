@@ -78,18 +78,26 @@ volume together. A fresh volume requires re-enrollment.
   chain stops, or acknowledgment sequence numbers.
 - When restoring from an earlier SQLite snapshot, the default recommendation is to keep
   the reverse proxy offline, initialize a fresh volume (`admin init`), and re-invite,
-  re-enroll devices, and republish bots (queued mail is not carried over).
+  re-enroll devices, and republish bots (queued mail is not carried over). Because a
+  fresh volume restarts `serverSeq` and `stopSeq`, have clients discard pending old ACKs
+  and reset `afterStopSeq` cursors before using it (or reset them automatically on
+  `instanceId` change).
 - If you must salvage an older snapshot, manual replay cannot guarantee complete parity
   with lost post-snapshot state. Before reopening the reverse proxy, complete all of:
   1. Run `revoke-invite` for every invitation still unused in the snapshot that may
      have been redeemed or revoked after the snapshot.
   2. Re-apply every post-snapshot device `revoke`, and verify and replay any
      post-snapshot publication withdrawal or `allowFrom` tightening; otherwise stale
-     active rows re-authorize removed senders.
+     active rows re-authorize removed senders. Because the local CLI cannot edit
+     publications and `PUT /v1/publications` requires the owning device's token, if
+     an owner is unavailable while the proxy is offline, `revoke` that device locally
+     before reopening the proxy, then re-enroll and republish it.
   3. Replay every post-snapshot chain stop (including HTTP stops by participants, not
      only local CLI `stop-chain`). For chains created and stopped after the snapshot,
-     `stop-chain` returns `not_found`; cancel already delivered work directly on the
-     affected clients.
+     `stop-chain` returns `not_found`; cancel already delivered work and discard
+     pending sends for those stopped roots on the affected clients before reopening
+     the proxy, since the restored database lacks their chains and deduplication
+     records.
   4. Have clients discard pre-restore ACKs and reset `afterStopSeq` cursors, because
      `serverSeq` and `stopSeq` rewind to the snapshot point.
 - Logical clearing of message subjects and bodies does not erase historical backups or
