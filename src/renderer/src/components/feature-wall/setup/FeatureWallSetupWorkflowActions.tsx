@@ -166,14 +166,14 @@ export function SetupScriptAction(): React.JSX.Element {
     ).finally(() => setSaving(false))
     if (updated) {
       announce(
-        translate(
+        t(
           'auto.components.feature.wall.FeatureWallSetupWorkflowActions.6299297dac',
           'Setup script saved'
         )
       )
     } else {
       toast.error(
-        translate(
+        t(
           'auto.components.feature.wall.FeatureWallSetupWorkflowActions.a7463915b6',
           'Failed to save setup script'
         )
