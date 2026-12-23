@@ -1,6 +1,7 @@
-// Perf contract for STA-32673 (introduced by #76593): opening Home fanned out one
-// bots.items.owner.list RPC per waiting bot before Activity or Bots was opened.
-// Reverting the Feed cap fails the exact RPC ceiling at N=10 and 10N=100 waiting bots.
+// Perf contracts for:
+// - STA-32673 (#76593): opening Home fanned out one bots.items.owner.list RPC per waiting bot before Activity or Bots was opened.
+// - STA-32722 (#77719): returning to Feed dropped cached past-cap bot items, so every revisit to Bots re-fetched N-3 bots.
+// Reverting either fix fails the exact RPC ceiling at N=10 and 10N=100 waiting bots.
 import { createElement } from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
@@ -15,6 +16,7 @@ import {
   rpcSuccess,
   type FakeRpcClient
 } from '../mobile-web-shell/test-support/bridge-host-test-fakes'
+import { retainHostEventRouter } from '../query/host-event-router'
 import type { HomeBotRow } from './bots/home-bot-row-views'
 import { useFeedAsks } from './use-feed-asks'
 
@@ -94,9 +96,9 @@ function makeWaitingBotRows(count: number, itemsPerBot = 2): HomeBotRow[] {
   })
 }
 
-function makeBotItems(botId: string, count: number): BotItem[] {
+function makeBotItems(botId: string, count: number, generation = 1): BotItem[] {
   return Array.from({ length: count }, (_, idx) => ({
-    uid: `${botId}-item-${idx}`,
+    uid: generation === 1 ? `${botId}-item-${idx}` : `${botId}-item-${idx}-g${generation}`,
     number: idx + 1,
     owner: { botId, name: `Bot ${botId}` },
     title: `Item ${idx} for ${botId}`,
@@ -105,11 +107,11 @@ function makeBotItems(botId: string, count: number): BotItem[] {
     status: 'needs_you',
     chat: { id: `chat-${botId}`, kind: 'home', title: null },
     madeBy: null,
-    question: { eventId: `e${idx + 1}`, text: `Question ${idx} from ${botId}` },
+    question: { eventId: `e${idx + 1}`, text: `Question ${idx} from ${botId} (g${generation})` },
     closeNote: null,
     wait: null,
     links: [],
-    version: 1,
+    version: generation,
     lastEventId: `e${idx + 1}`,
     othersLastEventId: `e${idx + 1}`,
     snoozedUntil: null,
@@ -120,7 +122,10 @@ function makeBotItems(botId: string, count: number): BotItem[] {
   }))
 }
 
-function wireBotItemsResponses(client: FakeRpcClient, itemsPerBot = 2): void {
+function wireBotItemsResponses(
+  client: FakeRpcClient,
+  itemsPerBot: number | ((botId: string) => { count: number; generation: number }) = 2
+): void {
   const baseRequest = client.sendRequest.bind(client)
   client.sendRequest = (method, params, options) => {
     const promise = baseRequest(method, params, options)
@@ -132,9 +137,13 @@ function wireBotItemsResponses(client: FakeRpcClient, itemsPerBot = 2): void {
       'botId' in params
     ) {
       const botId = String(params.botId)
+      const spec =
+        typeof itemsPerBot === 'function'
+          ? itemsPerBot(botId)
+          : { count: itemsPerBot, generation: 1 }
       pending?.resolve(
         rpcSuccess(`rpc-${client.requests.length}`, {
-          items: makeBotItems(botId, itemsPerBot),
+          items: makeBotItems(botId, spec.count, spec.generation),
           counts: {},
           seenEventId: 'e0'
         })
@@ -191,6 +200,60 @@ type HomeProbeState = {
   activityCount: number
   view: ReactTestRenderer | null
   HomeProbe: () => null
+}
+
+function createFeedAsksHarness(
+  queryClient: QueryClient,
+  client: FakeRpcClient,
+  initialBots: HomeBotRow[]
+) {
+  const clients = [{ hostId: 'host-1', client }]
+  let latest: ReturnType<typeof useFeedAsks> | null = null
+  let view: ReactTestRenderer | null = null
+  let bots = initialBots
+
+  function Probe(props: { readAll: boolean; rows: HomeBotRow[] }) {
+    latest = useFeedAsks({
+      agents: [],
+      bots: props.rows,
+      clients,
+      active: true,
+      now: NOW,
+      ...(props.readAll ? { maxItemBots: null } : {})
+    })
+    return null
+  }
+
+  return {
+    get latest() {
+      return latest
+    },
+    render(readAll: boolean, nextBots?: HomeBotRow[]) {
+      if (nextBots) {
+        bots = nextBots
+      }
+      const tree = createElement(
+        QueryClientProvider,
+        { client: queryClient },
+        createElement(Probe, { readAll, rows: bots })
+      )
+      act(() => {
+        if (view) {
+          view.update(tree)
+        } else {
+          view = create(tree)
+        }
+      })
+    },
+    cleanup() {
+      if (view) {
+        act(() => {
+          view?.unmount()
+        })
+      }
+      queryClient.clear()
+    }
+  }
 }
 
 describe('Home feed bot items operation-count contract (STA-32673 / #76593)', () => {
@@ -386,6 +449,170 @@ describe('Home feed bot items operation-count contract (STA-32673 / #76593)', ()
         }
       )
     } finally {
+      io.restore()
+    }
+  })
+
+  it('reuses cached past-cap bot items across Bots <-> Feed revisits at N=10 and 10N=100 without re-fetching', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'setInterval', 'Date'] })
+    vi.setSystemTime(NOW)
+    const io = countIo()
+    try {
+      await expectIoAtScale(
+        async (size) => {
+          const queryClient = new QueryClient({
+            defaultOptions: { queries: { retry: false } }
+          })
+          const client = createFakeRpcClient()
+          wireBotItemsResponses(client, 1)
+          io.spy('rpc', client, 'sendRequest')
+          const harness = createFeedAsksHarness(queryClient, client, makeWaitingBotRows(size, 1))
+
+          // Initial Feed mount reads 3 bots; first visit to Bots reads the remaining size - 3.
+          harness.render(false)
+          await flushPending(() => harness.latest?.asks.length === 3)
+          harness.render(true)
+          await flushPending(
+            () => harness.latest?.asks.length === size && harness.latest.unfetchedAsks === 0
+          )
+          return harness
+        },
+        async (harness, size) => {
+          // Two full Bots -> Feed -> Bots round trips within the cache freshness window.
+          for (let visit = 0; visit < 2; visit += 1) {
+            harness.render(false)
+            await act(async () => {
+              await vi.advanceTimersByTimeAsync(5_000)
+            })
+            expect(harness.latest?.asks).toHaveLength(3)
+
+            harness.render(true)
+            await flushPending(
+              () => harness.latest?.asks.length === size && harness.latest.unfetchedAsks === 0
+            )
+            expect(harness.latest?.asks).toHaveLength(size)
+            expect(harness.latest?.unfetchedAsks).toBe(0)
+          }
+        },
+        {
+          n: 10,
+          ceiling: { fs: 0, rpc: 0, sql: 0 },
+          io,
+          cleanup: (harness) => harness.cleanup()
+        }
+      )
+    } finally {
+      io.restore()
+    }
+  })
+
+  it('re-reads only the bot named by botsChanged on revisit to Bots without fetching on Feed', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'setInterval', 'Date'] })
+    vi.setSystemTime(NOW)
+    const io = countIo()
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } }
+    })
+    const client = createFakeRpcClient()
+    const generations = new Map<string, number>()
+    wireBotItemsResponses(client, (botId) => ({
+      count: 2,
+      generation: generations.get(botId) ?? 1
+    }))
+    const router = retainHostEventRouter(queryClient, 'host-1', client)
+    client.streams[0]?.emit({ type: 'ready', subscriptionId: 'sub-1' })
+    io.spy('rpc', client, 'sendRequest')
+    const harness = createFeedAsksHarness(queryClient, client, makeWaitingBotRows(10, 2))
+
+    try {
+      harness.render(true)
+      await flushPending(
+        () => harness.latest?.asks.length === 20 && harness.latest.unfetchedAsks === 0
+      )
+      harness.render(false)
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(1_000)
+      })
+
+      const beforeSignal = io.read()
+      generations.set('bot-5', 2)
+      await act(async () => {
+        client.streams[0]?.emit({ type: 'botsChanged', botIds: ['bot-5'], kinds: ['items'] })
+        await vi.advanceTimersByTimeAsync(4_000)
+      })
+      expect(io.delta(beforeSignal)).toEqual({ fs: 0, rpc: 0, sql: 0 })
+
+      harness.render(true)
+      await flushPending(
+        () =>
+          harness.latest?.asks.some(
+            (ask) => ask.kind === 'item' && ask.item.uid === 'bot-5-item-0-g2'
+          ) ?? false
+      )
+      expect(io.delta(beforeSignal)).toEqual({ fs: 0, rpc: 1, sql: 0 })
+    } finally {
+      router.release()
+      harness.cleanup()
+      io.restore()
+    }
+  })
+
+  it('drops obsolete cached counts so a relayed count recurrence (2 -> 3 -> 2) fetches fresh items on revisit', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'setInterval', 'Date'] })
+    vi.setSystemTime(NOW)
+    const io = countIo()
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } }
+    })
+    const client = createFakeRpcClient()
+    const generations = new Map<string, number>()
+    const counts = new Map<string, number>()
+    wireBotItemsResponses(client, (botId) => ({
+      count: counts.get(botId) ?? 2,
+      generation: generations.get(botId) ?? 1
+    }))
+    io.spy('rpc', client, 'sendRequest')
+    const initialBots = makeWaitingBotRows(10, 2)
+    const harness = createFeedAsksHarness(queryClient, client, initialBots)
+
+    try {
+      harness.render(true)
+      await flushPending(
+        () => harness.latest?.asks.length === 20 && harness.latest.unfetchedAsks === 0
+      )
+      harness.render(false)
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(1_000)
+      })
+
+      const beforeRecur = io.read()
+      harness.render(
+        false,
+        initialBots.map((row) =>
+          row.kind === 'bot' && row.bot.id === 'bot-7' ? { ...row, itemsNeedingYou: 3 } : row
+        )
+      )
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(1_000)
+      })
+      generations.set('bot-7', 2)
+      counts.set('bot-7', 2)
+      harness.render(false, initialBots)
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(1_000)
+      })
+      expect(io.delta(beforeRecur)).toEqual({ fs: 0, rpc: 0, sql: 0 })
+
+      harness.render(true)
+      await flushPending(
+        () =>
+          harness.latest?.asks.some(
+            (ask) => ask.kind === 'item' && ask.item.uid === 'bot-7-item-0-g2'
+          ) ?? false
+      )
+      expect(io.delta(beforeRecur)).toEqual({ fs: 0, rpc: 1, sql: 0 })
+    } finally {
+      harness.cleanup()
       io.restore()
     }
   })

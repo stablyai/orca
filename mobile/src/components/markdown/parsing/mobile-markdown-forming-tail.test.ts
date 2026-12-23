@@ -20,13 +20,62 @@ function drawn(source: string, growing: boolean): { types: string[]; text: strin
 
 describe('forming tail while a reply grows', () => {
   it('holds back pipe rows until the delimiter row makes them a table', () => {
-    const forming = drawn('Intro\n\n| File | Change |', true)
-    expect(forming.types).not.toContain('table')
-    expect(forming.text).not.toContain('|')
+    const tables: [string, number, string][] = [
+      ['Intro\n\n| File | Change |\n| --- | --- |', 'Intro\n\n|'.length, 'Intro\n'],
+      ['Intro\n\n| File | Change |\n--- | ---', 'Intro\n\n|'.length, 'Intro\n'],
+      ['Intro\n\n| File |\n--', 'Intro\n\n|'.length, 'Intro\n'],
+      ['> Note\n>\n>\t| File | Change |\n>\t| --- | --- |', '> Note\n>\n>\t|'.length, 'Note\n'],
+      ['> Note\n>\n> | File | Change |\n> --- | ---', '> Note\n>\n> |'.length, 'Note\n'],
+      ['- | File | Change |\n  --- | ---', '- |'.length, '']
+    ]
+    for (const [table, start, before] of tables) {
+      let sawTable = false
+      for (let i = start; i <= table.length; i += 1) {
+        const forming = drawn(table.slice(0, i), true)
+        if (forming.types.includes('table')) {
+          sawTable = true
+        } else {
+          expect(sawTable).toBe(false)
+          expect(forming.text).toBe(before)
+        }
+      }
+      expect(sawTable).toBe(true)
+    }
 
+    expect(drawn('Intro\n\n| File | Change |\n:--- |', true).text).toBe('Intro\n')
+    expect(drawn('Intro\n\n| File | Change |\n| --- | :', true).text).toBe('Intro\n')
+    expect(drawn('Intro\n\n| a \\| b | c |\n| --- |', true).text).toBe('Intro\n')
+    expect(drawn('- | File |\n  --', true).types).toContain('table')
     expect(drawn('Intro\n\n| File | Change |\n| --- | --- |\n| a.ts | b |', true).types).toContain(
       'table'
     )
+  })
+
+  it('keeps non-table pipe lines visible while a reply grows', () => {
+    expect(drawn('Allowed types\n| string\n| number', true).text).toBe('Allowed types\n| string\n')
+    expect(drawn('Allowed types\n| string\n| number\n| boolean', true).text).toBe(
+      'Allowed types\n| string\n| number\n'
+    )
+    expect(drawn('| string\n| number\n| boolean', true).text).toBe('| string\n| number\n')
+    expect(drawn('Allowed types\n| string\n| number\n\n', true).text).toBe(
+      'Allowed types\n| string\n| number\n'
+    )
+    expect(drawn('| string\n| number\n| A | B |\n| --- |', true).text).toBe('| string\n| number\n')
+    expect(drawn('Intro\n    | A | B |\n    | --- |', true).text).toBe(
+      'Intro\n| A | B |\n| --- |\n'
+    )
+    expect(drawn('Intro\n\t| A | B |\n\t| --- |', true).text).toBe('Intro\n| A | B |\n| --- |\n')
+    expect(drawn('Intro\n\n| A |\n| --- | ---', true).text).toBe('Intro\n| A |\n')
+    expect(drawn('Intro\n\n| a \\| b |\n| --- | ---', true).text).toBe('Intro\n| a | b |\n')
+    expect(drawn('Intro\n\n| A | B |\n| --- ||', true).text).toBe('Intro\n| A | B |\n')
+    expect(drawn('Intro\n\n| A | B |\n| : ', true).text).toBe('Intro\n| A | B |\n')
+    expect(drawn('Intro\n\n| A | B |\n| --- |\n', true).text).toBe('Intro\n| A | B |\n')
+    expect(drawn('Intro\r\n\r\n| A | B |\r\n| --- |\r', true).text).toBe('Intro\n| A | B |\n')
+    expect(drawn('> Note\n>\n> | string\n> | number', true).text).toBe('Note\n| string\n')
+    expect(drawn('> | A | B |\n| --- |', true).text).toBe('| A | B |\n| --- |\n')
+    expect(drawn('- | A | B |\n| --- |', true).text).toBe('| A | B |\n| --- |\n')
+    expect(drawn('> | A | B |\n>\n>', true).text).toBe('| A | B |\n')
+    expect(drawn('- | string\n  | number', true).text).toBe('| string\n')
   })
 
   it('holds back a marker that has no word yet', () => {
@@ -36,6 +85,12 @@ describe('forming tail while a reply grows', () => {
 
   it('holds back a quoted table and a bare item after earlier code', () => {
     expect(drawn('> Note\n>\n> | File | Change |', true).text).not.toContain('|')
+    expect(drawn('> Note\n>\n> | File | Change |\n> | --- |', true).text).toBe('Note\n')
+    expect(drawn('> Note\n>\n>  > | File | Change |\n>  >', true).text).toBe('Note\n')
+    expect(drawn('10. > | A | B |\n    >', true).text).toBe('')
+    expect(drawn(`${'> '.repeat(30)}x`, true).text).toBe('x\n')
+    expect(drawn('- | A | B |\n  | --- |', true).text).toBe('')
+    expect(drawn('- item\n  \t| A | B |\n  \t| --- |', true).text).toBe('item\n')
     expect(
       drawn('- one\n\n  ```\n  x\n  ```\n- ', true).types.filter((t) => t === 'listItem')
     ).toHaveLength(1)
@@ -68,6 +123,7 @@ describe('forming tail while a reply grows', () => {
     expect(drawn('`a\n|b` and `a |b`', true).text).toBe('a |b\n and \na |b\n')
     expect(drawn('`` a\nb ``\n| `` x` `` | B |', true).text).toBe('a b\n')
     expect(drawn('`x` and `a\n| b`', true).text).toContain('a | b')
+    expect(drawn('`a\n| A | B |`\n| --- |', true).text).toBe('a | A | B |\n')
   })
 
   it('keeps the last line when a lone CR earlier shifts the line maps', () => {
