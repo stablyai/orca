@@ -154,7 +154,7 @@ async function write(local: Database, position: number, batch: Batch): Promise<b
 /** Central may change "run agents" without this computer. A toggle still to be pushed wins. */
 export async function pullRunAgents(local: Database, central: Database): Promise<void> {
   const flags = await central.query<{ id: string; run_agents: boolean }>(
-    'SELECT id, run_agents FROM machines'
+    'SELECT id, run_agents FROM machines WHERE removed_at IS NULL'
   )
   // No table locks here: a claim holds its machine row while it waits for tickets.
   await local.transaction(async (tx) => {
@@ -162,7 +162,7 @@ export async function pullRunAgents(local: Database, central: Database): Promise
     for (const { id, run_agents: runAgents } of flags) {
       // The row lock waits out a toggle in flight, so its outbox row is visible below.
       const [machine] = await tx.query<{ owner_id: string }>(
-        'SELECT owner_id FROM machines WHERE id = $1 AND run_agents <> $2 FOR UPDATE',
+        'SELECT owner_id FROM machines WHERE id = $1 AND run_agents <> $2 AND removed_at IS NULL FOR UPDATE',
         [id, runAgents]
       )
       if (!machine) {

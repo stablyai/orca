@@ -286,7 +286,10 @@ export function createApprovalService(context: EngineContext): ApprovalService {
       await context.db.transaction(async (tx) => {
         const now = context.clock.now()
         const status = await requireOpenTicket(tx, ticketId)
-        const machines = await tx.query('SELECT 1 FROM machines WHERE id = $1', [machineId])
+        const machines = await tx.query(
+          'SELECT 1 FROM machines WHERE id = $1 AND removed_at IS NULL',
+          [machineId]
+        )
         if (machines.length === 0) {
           throw new EngineError('not-found', 'Machine not found')
         }

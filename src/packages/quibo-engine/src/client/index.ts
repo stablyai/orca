@@ -64,6 +64,7 @@ const METHODS: { [G in keyof EngineOperations]: Record<keyof EngineOperations[G]
     issueToken: true,
     revokeToken: true,
     setRunAgents: true,
+    remove: true,
     seen: true
   },
   workflows: { list: true, get: true, save: true, setOverride: true },

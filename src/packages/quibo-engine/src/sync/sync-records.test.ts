@@ -9,6 +9,7 @@ import {
   type TemporaryDatabase
 } from '../db/__fixtures__/temporary-database'
 import { createDoctorSettings } from '../doctor/settings'
+import { createMachineService } from '../machines'
 import { createEventStore, createMemberService, createTicketService } from '../tickets'
 import { NO_FACTS, saveFacts } from '../tickets/ticket-facts'
 import { linkLocalDatabase, syncDatabases } from '.'
@@ -329,5 +330,49 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('sync of approvals, money, machines,
 
     expect(await rows(local, 'SELECT 1 FROM machine_tokens')).toEqual([])
     expect(await rows(local, 'SELECT id FROM machines')).toEqual([{ id: 'm' }])
+  })
+
+  it('removes a computer everywhere, but only for a login that may', async () => {
+    const member = await central.members.add(owner, 'M', 'member')
+    const second = await central.members.add(owner, 'O', 'owner')
+    await addMachine(central, 'lost')
+    await addMachine(central, 'busy')
+    await sync()
+    const gone = 'SELECT id FROM machines WHERE removed_at IS NOT NULL ORDER BY id'
+    const syncAs = async (memberId: string) => {
+      const { login, password } = await central.members.createLogin(owner, memberId)
+      const url = new URL(temps[0]!.dsn)
+      url.username = login
+      url.password = password
+      const database = createDatabase({ config: { dsn: url.toString() } })
+      try {
+        await syncDatabases(local.db, database)
+        await syncDatabases(local.db, database)
+      } finally {
+        await database.close()
+        await central.db.query(`DROP OWNED BY ${login}`)
+        await central.db.query(`DROP ROLE ${login}`)
+      }
+    }
+    const remove = (id: string, memberId: string) =>
+      createMachineService(local).remove({ ...owner, memberId }, id)
+
+    // This computer claims to be an owner; its login is only a member.
+    await remove('lost', member.id)
+    await syncAs(member.id)
+    expect(await both(gone)).toEqual([[], []])
+
+    await central.db.query('UPDATE tickets SET awaiting_launch = false')
+    await central.db.query(
+      `INSERT INTO claims (ticket_id, machine_id, lease_id, claim_number, expires_at)
+       VALUES ($1, 'busy', 'l', 1, now() + interval '1 hour')`,
+      [ticketId]
+    )
+    await remove('lost', second.id)
+    await remove('busy', second.id)
+    // A heartbeat that was still on its way.
+    await local.db.query(`UPDATE machines SET last_seen_at = now() WHERE id = 'lost'`)
+    await syncAs(second.id)
+    expect(await both(gone)).toEqual([[{ id: 'lost' }], [{ id: 'lost' }]])
   })
 })

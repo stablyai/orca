@@ -27,7 +27,7 @@ type MachineRow = {
 }
 
 const SELECT_MACHINE = `SELECT m.*, o.role AS owner_role
-  FROM machines m JOIN members o ON o.id = m.owner_id AND o.removed_at IS NULL`
+  FROM machines m JOIN members o ON o.id = m.owner_id AND o.removed_at IS NULL AND m.removed_at IS NULL`
 
 const registrationSchema = z.object({
   name: z.string().trim().min(1).max(100),
@@ -76,6 +76,19 @@ async function findMachine(db: Queryable, machineId: Id, lock = false): Promise<
     throw new EngineError('not-found', 'No such machine')
   }
   return row
+}
+
+/** What would wait for ever once this machine is gone. */
+async function onlyRunsOn(db: Queryable, machineId: Id): Promise<string[]> {
+  const rows = await db.query<{ label: string }>(
+    `SELECT 'workflow ' || name AS label FROM workflows WHERE runner->>'machineId' = $1
+     UNION ALL
+     SELECT 'ticket #' || t.number FROM ticket_overrides o JOIN tickets t ON t.id = o.ticket_id
+     WHERE o.runner->>'machineId' = $1 AND t.status NOT IN ('done', 'cancelled')
+     ORDER BY label`,
+    [machineId]
+  )
+  return rows.map(({ label }) => label)
 }
 
 function assertAllowed(allowed: boolean): void {
@@ -206,6 +219,37 @@ export function createMachineService(context: EngineContext): MachineService {
       })
     },
 
+    async remove(actor, machineId) {
+      await context.db.transaction(async (tx) => {
+        const row = await findMachine(tx, machineId, true)
+        assertAllowed(actor.kind === 'person' || actor.kind === 'engine')
+        assertAllowed(canManage(actor, row))
+        assertAllowed(actor.kind === 'engine' || !['viewer', 'cloud-runner'].includes(actor.role))
+        if (actor.machineId === machineId) {
+          throw new EngineError(
+            'invalid',
+            'You are using this computer. Remove it from another one'
+          )
+        }
+        const working = await tx.query(
+          'SELECT 1 FROM claims WHERE machine_id = $1 AND expires_at > $2',
+          [machineId, context.clock.now()]
+        )
+        if (working.length > 0) {
+          throw new EngineError('invalid', `${row.name} is working on a ticket. Stop it first`)
+        }
+        const waiting = await onlyRunsOn(tx, machineId)
+        if (waiting.length > 0) {
+          throw new EngineError(
+            'invalid',
+            `Only ${row.name} may run ${waiting.join(', ')}. Change that first`
+          )
+        }
+        await tx.query('SELECT quibo_remove_machine($1, $2)', [machineId, context.clock.now()])
+        await record(tx, actor, 'machine.removed', { machineId, name: row.name })
+      })
+    },
+
     async seen(actor, machineId, report) {
       const changes = parse(reportSchema, report)
       return context.db.transaction(async (tx) => {
@@ -248,7 +292,7 @@ export function createAuthenticator(context: EngineContext): Authenticator {
     async authenticate(token) {
       const [row] = await context.db.query<MachineRow>(
         `SELECT m.*, o.role AS owner_role FROM machine_tokens t
-         JOIN machines m ON m.id = t.machine_id
+         JOIN machines m ON m.id = t.machine_id AND m.removed_at IS NULL
          JOIN members o ON o.id = m.owner_id AND o.removed_at IS NULL
          WHERE t.token_hash = $1`,
         [hashToken(token)]

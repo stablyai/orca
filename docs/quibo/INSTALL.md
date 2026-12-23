@@ -204,6 +204,11 @@ The mini's own token is refused while it runs agents. Once no run is
 active, the engine writes a **new** token to `engine.env` and to the copy of step 1.4. A copy with
 another name is not updated: repeat the first line of step 1.4 for it.
 
+To take a computer you no longer use out of the organisation, run
+`quibo-engine machine remove NAME` from another computer. Its token stops working and it leaves every
+list; its history stays. If its engine starts again, it registers as a new computer, so for a lost
+one also remove its owner's login or uninstall the engine.
+
 For other problems, see [Common errors](ENGINE-SETUP.md#common-errors).
 
 ## Updating

@@ -95,4 +95,48 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('machine tokens', () => {
     await machines.setRunAgents(omar, mini.id, false)
     expect(await createAuthenticator(context).authenticate(token)).toBeNull()
   })
+
+  it('removes a computer for good and keeps its history', async () => {
+    const machines = createMachineService(context)
+    const { authenticate } = createAuthenticator(context)
+    const mini = await machines.register(omar, { name: 'mini', kind: 'computer' })
+    const old = await machines.register(omar, { name: 'old', kind: 'computer' })
+    const { token } = await machines.issueToken(omar, old.id)
+    const { token: runnerToken } = await machines.issueToken(omar, mini.id)
+    await machines.setRunAgents(omar, mini.id, true)
+
+    const itself = await authenticate(token)
+    await expect(machines.remove(itself!, old.id)).rejects.toMatchObject({ code: 'invalid' })
+    const runner = await authenticate(runnerToken)
+    for (const actor of [runner!, person('ada', 'admin')]) {
+      await expect(machines.remove(actor, old.id)).rejects.toMatchObject({ code: 'forbidden' })
+    }
+
+    await temp.db.query(`INSERT INTO workflows (name, steps, runner)
+      VALUES ('deploy', '[]', '${JSON.stringify({ kind: 'machine', machineId: old.id })}')`)
+    await expect(machines.remove(omar, old.id)).rejects.toThrow('workflow deploy')
+    await temp.db.query('DELETE FROM workflows')
+
+    await temp.db.query(`INSERT INTO projects (id, name) VALUES ('p', 'P')`)
+    await temp.db.query(`INSERT INTO tickets (id, project_id, title) VALUES ('t', 'p', 'T')`)
+    await temp.db.query(
+      `INSERT INTO claims (ticket_id, machine_id, lease_id, claim_number, expires_at)
+       VALUES ('t', $1, 'l', 1, now() + interval '1 hour')`,
+      [old.id]
+    )
+    await expect(machines.remove(omar, old.id)).rejects.toThrow('working on a ticket')
+    await temp.db.query(`UPDATE claims SET expires_at = '2025-01-01'`)
+
+    await machines.remove(omar, old.id)
+    expect((await machines.list(omar)).map(({ name }) => name)).toEqual(['mini'])
+    expect(await authenticate(token)).toBeNull()
+    for (const revive of [
+      machines.issueToken(omar, old.id),
+      machines.setRunAgents(omar, old.id, true),
+      machines.seen({ ...omar, kind: 'engine' }, old.id, {})
+    ]) {
+      await expect(revive).rejects.toMatchObject({ code: 'not-found' })
+    }
+    expect(await temp.db.query('SELECT machine_id FROM claims')).toEqual([{ machine_id: old.id }])
+  })
 })

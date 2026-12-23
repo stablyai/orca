@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import type { Actor, Database, Id, Queryable } from '../contracts'
+import { applyMachineEvent, MACHINE_EVENTS } from './push-machine-event'
 import { keepsOutrun, OUTRUN_REASON } from './dropped-result'
 import { pushRecord, unlessRefused } from './push-records'
 import { flagOutrunRuns, isClaimLost, requeuedUnderRun, runsIn, type Change } from './late-runs'
@@ -141,7 +142,7 @@ async function updateTicket(
 /** Events keep their ids, but carry the number and version the central database holds. */
 async function addEvent(tx: Queryable, event: Row): Promise<void> {
   // RETURNING needs read access, which a runner lacks once its claim is gone.
-  const toggles = event.type === 'machine.run-agents'
+  const changesMachine = MACHINE_EVENTS.has(String(event.type))
   const [added] = await tx.query<{ data: Row }>(
     `INSERT INTO events (id, ticket_id, author, type, data, created_at)
      SELECT e.id, e.ticket_id, e.author, e.type,
@@ -153,15 +154,11 @@ async function addEvent(tx: Queryable, event: Row): Promise<void> {
        e.created_at
      FROM jsonb_populate_record(NULL::events, $1) e LEFT JOIN tickets t ON t.id = e.ticket_id
      WHERE NOT EXISTS (SELECT 1 FROM events WHERE id = e.id)
-     ${toggles ? 'RETURNING data' : ''}`,
+     ${changesMachine ? 'RETURNING data' : ''}`,
     [JSON.stringify(event)]
   )
-  // The machine row never carries the flag: only a new toggle may change the central one.
   if (added) {
-    await tx.query('UPDATE machines SET run_agents = $2 WHERE id = $1', [
-      added.data.machineId,
-      added.data.runAgents
-    ])
+    await applyMachineEvent(tx, event, added.data)
   }
 }
 

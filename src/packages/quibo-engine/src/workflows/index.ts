@@ -174,7 +174,9 @@ async function requireMachine(db: Queryable, rule: RunnerRule): Promise<void> {
   if (rule.kind !== 'machine') {
     return
   }
-  const rows = await db.query('SELECT 1 FROM machines WHERE id = $1', [rule.machineId])
+  const rows = await db.query('SELECT 1 FROM machines WHERE id = $1 AND removed_at IS NULL', [
+    rule.machineId
+  ])
   if (rows.length === 0) {
     throw new EngineError('invalid', `Unknown machine ${rule.machineId}`)
   }
@@ -276,7 +278,9 @@ export function createWorkflowService(context: EngineContext): WorkflowService {
         'SELECT machine_id FROM machine_allowances WHERE ticket_id = $1 AND used_at IS NULL',
         [ticket.id]
       )
-      const machines = await context.db.query<MachineRow>('SELECT * FROM machines')
+      const machines = await context.db.query<MachineRow>(
+        'SELECT * FROM machines WHERE removed_at IS NULL'
+      )
       return decideEligibility({
         rule: override?.runner ?? workflow?.runner ?? DEFAULT_RULE,
         requiredSecrets: workflow?.requiredSecrets ?? [],

@@ -68,7 +68,7 @@ async function snapshot(db: Queryable, tables = TABLES): Promise<Record<string, 
   return found
 }
 
-/** Later schemas hold no ticket that was already there, and make none internal. */
+/** Later schemas hold no ticket that was already there, make none internal and remove no computer. */
 const asUpgraded = (before: Record<string, unknown[]>) => ({
   ...before,
   tickets: before.tickets.map((ticket) => ({
@@ -76,7 +76,8 @@ const asUpgraded = (before: Record<string, unknown[]>) => ({
     awaiting_launch: false,
     internal: false,
     assigned_to: null
-  }))
+  })),
+  machines: before.machines.map((machine) => Object.assign({}, machine, { removed_at: null }))
 })
 
 describe.skipIf(!process.env[TEST_DSN_ENV])('upgrading a populated database', () => {

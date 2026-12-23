@@ -47,6 +47,7 @@ const OPERATIONS: { [G in keyof EngineOperations]: Record<keyof EngineOperations
     issueToken: [1, 1],
     revokeToken: [1, 1],
     setRunAgents: [2, 2],
+    remove: [1, 1],
     seen: [2, 2]
   },
   workflows: { list: [0, 0], get: [1, 1], save: [1, 1], setOverride: [2, 2] },

@@ -76,5 +76,14 @@ export const machineCommands: Command[] = [
       }
       line(await engine.call('machines', 'setRunAgents', machine.id, state === 'on'))
     }
+  },
+  {
+    usage: 'machine remove <machine>',
+    async run([ref]) {
+      const engine = connectFromEnvironment()
+      const machine = await findMachine(engine, ref)
+      await engine.call('machines', 'remove', machine.id)
+      print(`Removed ${machine.name}. Its history stays.`)
+    }
   }
 ]

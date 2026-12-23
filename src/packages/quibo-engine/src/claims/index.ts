@@ -138,7 +138,9 @@ export function createClaimService(
           owner_id: Id
           run_agents: boolean
           kind: Machine['kind']
-        }>('SELECT owner_id, run_agents, kind FROM machines WHERE id = $1', [machineId])
+        }>('SELECT owner_id, run_agents, kind FROM machines WHERE id = $1 AND removed_at IS NULL', [
+          machineId
+        ])
         if (!machine) {
           throw new EngineError('not-found', `No machine ${machineId}`)
         }

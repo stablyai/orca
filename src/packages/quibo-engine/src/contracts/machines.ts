@@ -15,6 +15,8 @@ export type MachineService = {
   issueToken: (actor: Actor, machineId: Id) => Promise<{ token: string }>
   revokeToken: (actor: Actor, machineId: Id) => Promise<void>
   setRunAgents: (actor: Actor, machineId: Id, on: boolean) => Promise<Machine>
+  /** Leaves every list and loses its token; its history stays. It can only come back as a new machine. */
+  remove: (actor: Actor, machineId: Id) => Promise<void>
   seen: (actor: Actor, machineId: Id, report: MachineReport) => Promise<Machine>
 }
 
