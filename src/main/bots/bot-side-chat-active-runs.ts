@@ -137,6 +137,16 @@ export function sideChatOwesNoRunsOrAutomations(
   fromIds: readonly OrcaSessionId[],
   matchIds: ReadonlySet<string>
 ): boolean {
+  return (
+    chatOwesNoOrchestrationWork(db, fromIds) &&
+    !sideChatBoundAutomations(automations, botId, matchIds).some((a) => a.enabled)
+  )
+}
+
+export function chatOwesNoOrchestrationWork(
+  db: OrchestrationDb | null,
+  fromIds: readonly OrcaSessionId[]
+): boolean {
   if (db) {
     const directStmt = db.db.prepare(DIRECT_CHAT_DEBT_SQL)
     for (const id of fromIds) {
@@ -145,10 +155,7 @@ export function sideChatOwesNoRunsOrAutomations(
       }
     }
   }
-  return (
-    readSideChatRuns(db, fromIds, false).runIds.length === 0 &&
-    !sideChatBoundAutomations(automations, botId, matchIds).some((a) => a.enabled)
-  )
+  return readSideChatRuns(db, fromIds, false).runIds.length === 0
 }
 
 export function readSideChatRuns(

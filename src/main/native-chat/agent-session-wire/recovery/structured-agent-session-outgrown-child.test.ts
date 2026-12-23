@@ -115,6 +115,7 @@ async function retire(
     kind: 'child-work' as const,
     working: race.activeTurn === true,
     activeTurn: race.activeTurn === true,
+    unsettled: false,
     actionablePrompt: false,
     newestTurnCompletedAt: undefined
   }
