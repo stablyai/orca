@@ -1,3 +1,5 @@
+import { reportBrowserPageFitScale } from './browser-page-fit-scale-report'
+
 export type BrowserPageBoxSize = { width: number; height: number }
 
 export type BrowserPageViewportScrollState = {
@@ -68,6 +70,7 @@ export function applyViewportPresetSizeStyles(
     return
   }
   clearScreencastFitTransform(viewport.content)
+  reportBrowserPageFitScale(viewport.content, 1)
   viewport.scroller.style.overflow = size ? 'auto' : ''
 }
 
@@ -88,6 +91,7 @@ function updateScreencastFitTransform(viewport: BrowserPageBoxElements): void {
   } else {
     clearScreencastFitTransform(viewport.content)
   }
+  reportBrowserPageFitScale(viewport.content, fitScale)
 }
 
 function clearScreencastFitTransform(content: HTMLDivElement): void {

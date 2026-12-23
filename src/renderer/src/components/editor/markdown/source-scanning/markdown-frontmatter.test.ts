@@ -1,9 +1,6 @@
 import { expect, it } from 'vitest'
-import {
-  extractFrontMatter,
-  frontMatterRichEditing,
-  markdownFrontMatterInner
-} from './markdown-frontmatter'
+import { extractFrontMatter } from '../../../../../../shared/markdown/markdown-front-matter'
+import { frontMatterRichEditing, markdownFrontMatterInner } from './markdown-frontmatter'
 
 it('keeps a UTF-8 BOM and CRLF front matter intact when the document body is edited', () => {
   const raw = '\uFEFF---\r\ntitle: Report\r\n---\r\n'

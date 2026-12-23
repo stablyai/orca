@@ -28,7 +28,7 @@ export function heldChatSentNext(
   }
   const bot = record.toBotName
   const chat = held.home ? 'Home chat' : `chat ${held.chat}`
-  const waits = `${bot}'s ${chat} stopped at its usage limit, so this is queued there and has not started. It runs when the chat continues: at the reset if automatic continue is on, or when ${bot}'s owner continues it.`
+  const waits = `${bot}'s ${chat} stopped at its usage limit, so this is queued there and has not started. If it still waits once the workspace is awake and quota is available, ${bot}'s owner may need to continue the chat.`
   return record.purpose === 'status'
     ? `${waits} Nothing comes back.`
     : `${waits} Its answer comes back as usual once it runs. Tell the asker in one line that it is waiting on that.`
