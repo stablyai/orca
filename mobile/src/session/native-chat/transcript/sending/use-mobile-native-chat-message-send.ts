@@ -273,12 +273,13 @@ export function useMobileNativeChatMessageSend(args: {
       options?: MobileNativeChatCommandOptions
     ): Promise<MobileNativeChatSendOutcome> => {
       const terminal = handleRef.current
+      const agent = agentRef.current
       if (terminal && !(await acquireMobileNativeChatCommandWrite(terminal, options))) {
         return 'rejected'
       }
       try {
-        // The wait for the lock can outlast a tab switch; the command was meant for the old tab.
-        if (terminal && handleRef.current !== terminal) {
+        // The wait for the lock can outlast a tab switch or agent change; the command was meant for the old one.
+        if (terminal && (handleRef.current !== terminal || agentRef.current !== agent)) {
           return 'rejected'
         }
         if (agentRef.current === 'codex') {
@@ -299,7 +300,7 @@ export function useMobileNativeChatMessageSend(args: {
           ) {
             return 'rejected'
           }
-          return typeMobileNativeChatCommandWithOutcome({
+          return await typeMobileNativeChatCommandWithOutcome({
             client,
             terminal,
             command: text,

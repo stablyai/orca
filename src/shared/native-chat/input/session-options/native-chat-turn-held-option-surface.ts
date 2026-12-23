@@ -166,8 +166,14 @@ export function holdNativeChatOptionPicksDuringTurns(args: {
         continue
       }
       try {
-        await inner.setOption(id, pick.value)
-        shareSettled(id, pick.value)
+        const settled = await inner.setOption(id, pick.value)
+        // A superseded or refused write settles on another value; share that one.
+        const value = settled.refused
+          ? undefined
+          : settled.snapshot.find((descriptor) => descriptor.id === id)?.kind.currentValue
+        if (value !== undefined) {
+          shareSettled(id, value)
+        }
       } catch (error) {
         // A chat left while the write waited takes its picks with it.
         if (tookDrop()) {

@@ -111,6 +111,8 @@ export function useMobileNativeChatSessionOptionController(args: {
   }, [activeSessionTabId, isTabChatView, toggleTabChatView])
 
   const client = args.client ?? null
+  // Approval and question waits still hold the terminal turn while isWorking is false.
+  const terminalTurnActive = args.terminalTurnActive ?? isWorking
   const catalog = agent ? getAgentSessionOptionCatalog(agent) : null
   const { models: discoveredModels, demand: demandModelCatalog } =
     useMobileNativeChatModelDiscovery({
@@ -118,7 +120,7 @@ export function useMobileNativeChatSessionOptionController(args: {
       agent,
       hostId,
       worktreeId,
-      isWorking,
+      isWorking: terminalTurnActive,
       // Subscribe to cached host models and allow picker demand; only authoritative catalogs (e.g. OMP) fetch on mount.
       enabled:
         !activeChatStructured &&
@@ -136,7 +138,7 @@ export function useMobileNativeChatSessionOptionController(args: {
     reportedModel: reportedStatus?.model ?? null,
     reportedEffort: reportedStatus?.providerSession?.effort,
     reportingSessionId: reportedStatus?.providerSession?.id,
-    isWorking: args.terminalTurnActive ?? isWorking,
+    isWorking: terminalTurnActive,
     dispatchCommand,
     onAgentPicker: handleAgentPicker,
     onOptionError: args.onOptionError
