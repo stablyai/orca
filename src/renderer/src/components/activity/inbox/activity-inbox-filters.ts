@@ -1,6 +1,9 @@
-// Pure status and search filters for the Activity inbox toolbar.
+// Pure source, status, and search filters for the Activity inbox toolbar.
 import { agentListStatusNeedsYou } from '../../../../../shared/agent-status/presentation/agent-list-status'
-import type { ActivityInboxStatusFilter } from '../../../../../shared/agent-status/presentation/agents-view-thread-filters'
+import type {
+  ActivityInboxSourceFilter,
+  ActivityInboxStatusFilter
+} from '../../../../../shared/agent-status/presentation/agents-view-thread-filters'
 import { formatBotItemNumber } from '../../../../../shared/bots/bot-items'
 import {
   type ComposedSearchQuery,
@@ -11,18 +14,20 @@ import { activityThreadStatusId } from '../threads/activity-thread-presentation'
 import type { ActivityInboxEntry } from './activity-inbox-entries'
 import { needsActivityInboxAttention } from './activity-inbox-entry-state'
 
-export type { ActivityInboxStatusFilter }
+export type { ActivityInboxSourceFilter, ActivityInboxStatusFilter }
 
 export function filterActivityInboxEntries(
   entries: readonly ActivityInboxEntry[],
   {
     unreadsOnly,
     keptWhileUnreadsOnly,
+    sourceFilter = 'all',
     statusFilter,
     searchQuery
   }: {
     unreadsOnly: boolean
     keptWhileUnreadsOnly: ReadonlySet<string>
+    sourceFilter?: ActivityInboxSourceFilter
     statusFilter: ActivityInboxStatusFilter
     searchQuery: string
   }
@@ -32,10 +37,25 @@ export function filterActivityInboxEntries(
       return false
     }
     return (
+      matchesActivityInboxSourceFilter(entry, sourceFilter) &&
       matchesActivityInboxStatusFilter(entry, statusFilter) &&
       matchesActivityInboxSearch(entry, searchQuery)
     )
   })
+}
+
+export function matchesActivityInboxSourceFilter(
+  entry: ActivityInboxEntry,
+  filter: ActivityInboxSourceFilter
+): boolean {
+  switch (filter) {
+    case 'all':
+      return true
+    case 'bots':
+      return entry.kind === 'item' || entry.kind === 'access' || entry.bot !== null
+    case 'agents':
+      return entry.kind === 'agent' && entry.bot === null
+  }
 }
 
 export function isListedUnderUnreads(

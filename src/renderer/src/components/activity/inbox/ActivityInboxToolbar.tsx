@@ -1,7 +1,7 @@
 // The inbox toolbar, after Slack's: a select checkbox with All / None / Read / Unread, Unreads toggle,
-// status filter menu, and expandable inline search. With rows picked it becomes the bulk bar: Mark read, Mark unread, Clear.
+// source & status filter menu, and expandable inline search. With rows picked it becomes the bulk bar: Mark read, Mark unread, Clear.
 import React, { useEffect, useRef, useState } from 'react'
-import { Check, ChevronDown, ListFilter, MessageSquareDot, Search, X } from 'lucide-react'
+import { Check, ChevronDown, MessageSquareDot, Search, X } from 'lucide-react'
 import { MarkUnreadIcon } from '@/components/icons/MarkUnreadIcon'
 import { Button } from '@/components/ui/button'
 import { ButtonGroup } from '@/components/ui/button-group'
@@ -16,8 +16,8 @@ import {
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
 import { useTranslate } from '@/i18n/use-translate'
-import type { ActivityInboxStatusFilter } from './activity-inbox-filters'
-import { BulkIconButton, PresetItem, StatusFilterItem } from './ActivityInboxToolbarParts'
+import type { ActivityInboxSourceFilter, ActivityInboxStatusFilter } from './activity-inbox-filters'
+import { ActivityInboxFilterMenu, BulkIconButton, PresetItem } from './ActivityInboxToolbarParts'
 
 export type ActivityInboxBulkAction = 'read' | 'unread' | 'clear'
 export type ActivityInboxPickPreset = 'all' | 'none' | 'read' | 'unread'
@@ -31,8 +31,11 @@ export function ActivityInboxToolbar({
   pickedHasClearable,
   unreadsOnly,
   onUnreadsOnlyChange,
+  sourceFilter = 'all',
+  onSourceFilterChange,
   statusFilter = 'all',
   onStatusFilterChange,
+  filterTriggerRef,
   searchQuery = '',
   onSearchQueryChange,
   onPickAll,
@@ -48,8 +51,11 @@ export function ActivityInboxToolbar({
   pickedHasClearable: boolean
   unreadsOnly: boolean
   onUnreadsOnlyChange: (on: boolean) => void
+  sourceFilter?: ActivityInboxSourceFilter
+  onSourceFilterChange?: (filter: ActivityInboxSourceFilter) => void
   statusFilter?: ActivityInboxStatusFilter
   onStatusFilterChange?: (filter: ActivityInboxStatusFilter) => void
+  filterTriggerRef?: React.Ref<HTMLButtonElement>
   searchQuery?: string
   onSearchQueryChange?: (query: string) => void
   /** The checkbox: picks every pickable row, or none once all are picked. */
@@ -83,6 +89,12 @@ export function ActivityInboxToolbar({
     ;(select && !select.disabled ? select : unreadsRef.current)?.focus()
   })
 
+  const sourceLabels: Record<ActivityInboxSourceFilter, string> = {
+    all: t('activityInbox.sourceAll', 'All'),
+    bots: t('activityInbox.sourceBots', 'Bots'),
+    agents: t('activityInbox.sourceAgents', 'Agents')
+  }
+
   const statusLabels: Record<ActivityInboxStatusFilter, string> = {
     all: t('activityInbox.statusAll', 'All'),
     attention: t('activityInbox.statusAttention', 'Needs you'),
@@ -90,8 +102,27 @@ export function ActivityInboxToolbar({
     failed: t('activityInbox.statusFailed', 'Failed')
   }
 
-  // A named status filter takes the room: Unreads goes icon-only, as in a narrow sidebar, so the status reads in full.
-  const statusLabelShown = onStatusFilterChange !== undefined && statusFilter !== 'all'
+  const hasFilterMenu = onSourceFilterChange !== undefined || onStatusFilterChange !== undefined
+  const hasSourceFilter = onSourceFilterChange !== undefined && sourceFilter !== 'all'
+  const hasStatusFilter = onStatusFilterChange !== undefined && statusFilter !== 'all'
+  const activeFilterParts = [
+    ...(hasSourceFilter ? [sourceLabels[sourceFilter]] : []),
+    ...(hasStatusFilter ? [statusLabels[statusFilter]] : [])
+  ]
+  const activeFilterLabel = activeFilterParts.join(' · ')
+  // A named filter takes the room: Unreads goes icon-only, as in a narrow sidebar, so the active filter reads in full.
+  const filterLabelShown = activeFilterParts.length > 0
+  const filterTriggerLabel = filterLabelShown
+    ? onSourceFilterChange
+      ? t('activityInbox.filterActive', 'Filter: {{filter}}', {
+          filter: activeFilterLabel
+        })
+      : t('activityInbox.filterByStatusActive', 'Filter: {{status}}', {
+          status: statusLabels[statusFilter]
+        })
+    : onSourceFilterChange
+      ? t('activityInbox.filterActivity', 'Filter activity')
+      : t('activityInbox.filterByStatus', 'Filter by status')
   const unreadsLabel = t('activityInbox.unreads', 'Unreads')
 
   const handleSearchToggle = (nextOpen: boolean): void => {
@@ -202,80 +233,32 @@ export function ActivityInboxToolbar({
                     onPressedChange={onUnreadsOnlyChange}
                   >
                     <MessageSquareDot className="size-3" />
-                    <span className={statusLabelShown ? 'sr-only' : '@max-[232px]:sr-only'}>
+                    <span className={filterLabelShown ? 'sr-only' : '@max-[232px]:sr-only'}>
                       {unreadsLabel}
                     </span>
                   </Toggle>
                 </span>
               </TooltipTrigger>
-              {statusLabelShown ? (
+              {filterLabelShown ? (
                 <TooltipContent side="top" sideOffset={4}>
                   {unreadsLabel}
                 </TooltipContent>
               ) : null}
             </Tooltip>
 
-            {onStatusFilterChange ? (
-              <DropdownMenu>
-                <Tooltip>
-                  <TooltipTrigger asChild>
-                    <DropdownMenuTrigger asChild>
-                      <Button
-                        type="button"
-                        variant={statusFilter === 'all' ? 'outline' : 'default'}
-                        size="xs"
-                        // Only a long translated label may truncate; Unreads going icon-only leaves room for the English ones.
-                        className={statusFilter === 'all' ? undefined : 'min-w-0 shrink'}
-                        aria-label={
-                          statusFilter === 'all'
-                            ? t('activityInbox.filterByStatus', 'Filter by status')
-                            : t('activityInbox.filterByStatusActive', 'Filter: {{status}}', {
-                                status: statusLabels[statusFilter]
-                              })
-                        }
-                      >
-                        <ListFilter className="size-3" />
-                        {/* A filter restored from last time names itself; the narrow sidebar keeps the icon only. */}
-                        {statusFilter === 'all' ? null : (
-                          <span className="min-w-0 truncate @max-[232px]:sr-only">
-                            {statusLabels[statusFilter]}
-                          </span>
-                        )}
-                        <ChevronDown className="size-3" />
-                      </Button>
-                    </DropdownMenuTrigger>
-                  </TooltipTrigger>
-                  <TooltipContent side="top" sideOffset={4}>
-                    {statusFilter === 'all'
-                      ? t('activityInbox.filterByStatus', 'Filter by status')
-                      : t('activityInbox.filterByStatusActive', 'Filter: {{status}}', {
-                          status: statusLabels[statusFilter]
-                        })}
-                  </TooltipContent>
-                </Tooltip>
-                <DropdownMenuContent align="start" className="min-w-40">
-                  <StatusFilterItem
-                    label={t('activityInbox.statusAllFull', 'All statuses')}
-                    active={statusFilter === 'all'}
-                    onSelect={() => onStatusFilterChange('all')}
-                  />
-                  <StatusFilterItem
-                    label={statusLabels.attention}
-                    active={statusFilter === 'attention'}
-                    onSelect={() => onStatusFilterChange('attention')}
-                  />
-                  <StatusFilterItem
-                    label={statusLabels.done}
-                    active={statusFilter === 'done'}
-                    onSelect={() => onStatusFilterChange('done')}
-                  />
-                  <StatusFilterItem
-                    label={statusLabels.failed}
-                    active={statusFilter === 'failed'}
-                    onSelect={() => onStatusFilterChange('failed')}
-                  />
-                </DropdownMenuContent>
-              </DropdownMenu>
+            {hasFilterMenu ? (
+              <ActivityInboxFilterMenu
+                sourceFilter={sourceFilter}
+                onSourceFilterChange={onSourceFilterChange}
+                statusFilter={statusFilter}
+                onStatusFilterChange={onStatusFilterChange}
+                sourceLabels={sourceLabels}
+                statusLabels={statusLabels}
+                activeFilterLabel={activeFilterLabel}
+                filterTriggerLabel={filterTriggerLabel}
+                filterLabelShown={filterLabelShown}
+                triggerRef={filterTriggerRef}
+              />
             ) : null}
 
             {onSearchQueryChange ? (

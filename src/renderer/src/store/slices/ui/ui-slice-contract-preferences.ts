@@ -5,6 +5,7 @@ import type { PersistedUIState } from '../../../../../shared/orca-profiles/persi
 import type { BrowserDevToolsDockLayout } from '../../../../../shared/browser/devtools/browser-devtools-dock'
 import type {
   ActivityGroupBy,
+  ActivityInboxSourceFilter,
   ActivityInboxStatusFilter,
   ThreadReadFilter
 } from '../../../../../shared/agent-status/presentation/agents-view-thread-filters'
@@ -123,6 +124,9 @@ export type UISlicePreferences = {
   setAgentsReadFilter: (v: ThreadReadFilter) => void
   agentsGroupBy: ActivityGroupBy
   setAgentsGroupBy: (v: ActivityGroupBy) => void
+  /** Activity inbox source filter; kept while Activity is closed so reopening it shows the same filter. */
+  activityInboxSourceFilter: ActivityInboxSourceFilter
+  setActivityInboxSourceFilter: (v: ActivityInboxSourceFilter) => void
   /** Activity inbox status filter; kept while Activity is closed so reopening it shows the same filter. */
   activityInboxStatusFilter: ActivityInboxStatusFilter
   setActivityInboxStatusFilter: (v: ActivityInboxStatusFilter) => void

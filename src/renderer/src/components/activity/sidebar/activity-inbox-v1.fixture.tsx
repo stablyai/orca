@@ -24,9 +24,11 @@ import { ActivityInboxRowHandlersContext } from '../inbox/ActivityInboxRowContro
 import { createActivityInboxSelection } from '../inbox/activity-inbox-selection'
 import { NO_ACTIVITY_INBOX_RANKS, orderActivityInboxEntries } from '../inbox/activity-inbox-order'
 import {
-  isActivityInboxEntryNews,
-  needsActivityInboxAttention
-} from '../inbox/activity-inbox-entry-state'
+  filterActivityInboxEntries,
+  type ActivityInboxSourceFilter,
+  type ActivityInboxStatusFilter
+} from '../inbox/activity-inbox-filters'
+import { isActivityInboxEntryNews } from '../inbox/activity-inbox-entry-state'
 
 function HeaderIcon({ children }: { children: React.ReactNode }) {
   return (
@@ -108,12 +110,18 @@ const noop = (): void => {}
  *  each; read rows stay at a lighter title weight. */
 const NO_PICKS: readonly string[] = []
 
+const NO_KEYS: ReadonlySet<string> = new Set()
+
 function InboxPreview({
   picked = NO_PICKS,
-  unreadsOnly = false
+  unreadsOnly = false,
+  sourceFilter = 'all',
+  statusFilter = 'all'
 }: {
   picked?: readonly string[]
   unreadsOnly?: boolean
+  sourceFilter?: ActivityInboxSourceFilter
+  statusFilter?: ActivityInboxStatusFilter
 }) {
   const [handlers] = React.useState(() => {
     const selection = createActivityInboxSelection()
@@ -121,7 +129,13 @@ function InboxPreview({
     return { selection, toggleRead: noop, clear: noop }
   })
   const { ordered } = orderActivityInboxEntries(NO_ACTIVITY_INBOX_RANKS, INBOX_ENTRIES)
-  const shown = unreadsOnly ? ordered.filter(needsActivityInboxAttention) : ordered
+  const shown = filterActivityInboxEntries(ordered, {
+    unreadsOnly,
+    keptWhileUnreadsOnly: NO_KEYS,
+    sourceFilter,
+    statusFilter,
+    searchQuery: ''
+  })
   const pickable = shown.filter(isActivityInboxEntryNews)
   const pickedEntries = pickable.filter((entry) => picked.includes(entry.key))
   return (
@@ -135,7 +149,9 @@ function InboxPreview({
         pickedHasClearable={pickedEntries.length > 0}
         unreadsOnly={unreadsOnly}
         onUnreadsOnlyChange={noop}
-        statusFilter="all"
+        sourceFilter={sourceFilter}
+        onSourceFilterChange={noop}
+        statusFilter={statusFilter}
         onStatusFilterChange={noop}
         searchQuery=""
         onSearchQueryChange={noop}
