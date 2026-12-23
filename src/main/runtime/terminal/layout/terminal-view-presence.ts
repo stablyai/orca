@@ -114,13 +114,13 @@ export abstract class OrcaRuntimeWithNotifyRemoteTerminalViewPresenceChanged ext
     )
   }
 
-  /** Whether any viewer other than this host's own window shows the PTY, or the user last typed into it, from any client. */
+  /** Whether any viewer other than this host's own window shows the PTY, or the user last typed or clicked in it, from any client. */
   getTerminalAttention(ptyId: string): RuntimeTerminalAttention {
     return {
       shownRemotely:
         this.getDriver(ptyId).kind === 'mobile' ||
         this.terminalViewSubscribers.isShownRemotely(ptyId),
-      lastInputAt: this.terminalRunFacts.readLastDrivingInputAt(ptyId)
+      lastInputAt: this.terminalRunFacts.readLastAttentionInputAt(ptyId)
     }
   }
 

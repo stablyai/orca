@@ -140,7 +140,13 @@ export const MobileNativeChatRowContent = memo(function MobileNativeChatRowConte
             paddingTop: mobileNativeChatTurnDiffGap({
               message,
               hidden: (props.foldedAway === true && !props.receipt) || props.joinsWorkRun === true,
-              bar: props.turnStatus ? (props.turnStatusAbove ? 'above' : 'below') : undefined,
+              bar: !props.turnStatus
+                ? undefined
+                : props.turnStatusAbove
+                  ? 'above'
+                  : props.turnStatusWithin
+                    ? 'within'
+                    : 'below',
               receipt: props.receipt !== undefined,
               workRun: props.workRun,
               actions: message.role === 'assistant' && !props.withoutMeta,

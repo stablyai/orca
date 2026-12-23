@@ -3,6 +3,7 @@
 import { useState, type Dispatch, type ReactNode, type SetStateAction } from 'react'
 import { Text, View } from 'react-native'
 import { FileText, History, Pencil, Plus, Trash2 } from 'lucide-react-native'
+import { botMemoryFactLine } from '../../../../src/shared/bot-memory-fact-line'
 import {
   BOT_MEMORY_INDEX_LINE_CAP,
   type BotMemoryFact,
@@ -222,7 +223,7 @@ function Facts(
       botMemoryForget.interpret(
         await botMemoryForget.request(
           client,
-          { botId, fact: fact.text },
+          { botId, fact: botMemoryFactLine(props.text, fact) },
           { failWhenDisconnected: true }
         )
       )

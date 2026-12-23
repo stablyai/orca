@@ -40,7 +40,13 @@ export const GitTaskFolderMemberDiff = lazyZodSchema(() =>
 export const GitTaskFolderPushMember = lazyZodSchema(() =>
   GitTaskFolderMember.extend({
     pushTarget: GitPushTargetParam.optional(),
-    forceWithLease: z.boolean().optional(),
+    // Older hosts reject the structured lease instead of silently dropping the reviewed tip.
+    forceWithLease: z
+      .union([
+        z.boolean(),
+        z.object({ upstreamName: z.string().min(1), upstreamOid: z.string().min(1) })
+      ])
+      .optional(),
     setUpstream: z.boolean().optional()
   })
 )
