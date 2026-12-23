@@ -50,7 +50,7 @@ export function getBranchPrefixIssue(
     // Empty after normalization means "no prefix" — valid.
     return null
   }
-  // Keep the previous restriction on the end of the prefix for Windows and unidentified hosts.
+  // Git bars a trailing dot only on the full branch name, but Windows can't store a ref folder ending in one.
   if (
     hasControlOrSpace(normalized) ||
     INVALID_BRANCH_PREFIX_CHARS.test(normalized) ||
