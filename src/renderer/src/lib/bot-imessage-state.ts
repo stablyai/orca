@@ -4,6 +4,7 @@ import { createConnectorHostState } from './connector-host-state'
 
 export const imessageState = createConnectorHostState<IMessageCard | null>({
   loading: null,
+  followBotsSettings: () => true,
   ask: async (hostId) => {
     const result = await connectorHostCall<IMessageCard | null>(hostId, 'bots.imessage.setup', {
       action: 'state'

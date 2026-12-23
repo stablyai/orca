@@ -5,13 +5,13 @@ import type {
   UpdateCheckOptions
 } from '../../../shared/updater/update-status-types'
 import { RELEASE_CHANNELS, type ReleaseChannel } from '../../../shared/updater/release-channel'
-import { isTrustedUIRenderer } from '../../ipc/ui'
+import { isFullTrustUIRenderer } from '../../ipc/ui'
 import { updaterErrorMessage } from './updater-coded-error'
 import { updaterCodedMessage } from '../../../shared/updater/updater-failure-copy'
 import { getLoadedUpdateStatus, loadUpdaterService } from '../updater-service-slot'
 import { ensureAutoUpdaterConfigured } from './main-window-updater'
 
-const UPDATER_IPC_CHANNELS = [
+export const UPDATER_IPC_CHANNELS = [
   'updater:getStatus',
   'updater:getVersion',
   'updater:check',
@@ -90,7 +90,7 @@ export function registerUpdaterHandlers(): void {
 }
 
 function assertTrustedUpdaterRecoverySender(event: IpcMainInvokeEvent): void {
-  if (!isTrustedUIRenderer(event.sender)) {
+  if (!isFullTrustUIRenderer(event.sender)) {
     throw new Error('Unauthorized updater package recovery sender')
   }
 }

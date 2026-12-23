@@ -9,12 +9,14 @@ import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
 import { matchesSettingsSearch } from '../search/settings-search'
 import { useAppStore } from '../../../store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   isWorktreeCardStyleInSettings,
   selectDrawsNewWorktreeCards
 } from '@/store/appearance/worktree-card-style'
 import { getWorktreeCardStyleEntry } from './appearance-worktree-card-style-search'
 import { USAGE_PERCENTAGE_DISPLAY_SETTING_ID } from './appearance-usage-percentage-search'
+import { getAppRailSearchEntry } from '../../app-rail/app-rail-search-entry'
 import { getAppIconEntries } from './appearance-app-icon-search'
 import {
   getCodeEditorThemeEntries,
@@ -81,8 +83,8 @@ export function AppearancePane({
   hostScope = LOCAL_SETTINGS_HOST_SCOPE
 }: AppearancePaneProps): React.JSX.Element {
   const t = useTranslate()
-  const searchQuery = useAppStore((state) => state.settingsSearchQuery)
-  const appearanceAccordionDeepLink = useAppStore((state) => state.appearanceAccordionDeepLink)
+  const searchQuery = useAppStoreKey('settingsSearchQuery')
+  const appearanceAccordionDeepLink = useAppStoreKey('appearanceAccordionDeepLink')
   const clearAppearanceAccordionDeepLink = appStoreActions.clearAppearanceAccordionDeepLink
   const isWebClient = isWebClientLocation()
   // Web clients have no local system tray; require desktop Electron.
@@ -153,6 +155,7 @@ export function AppearancePane({
     ...getLayoutEntries(),
     ...(tilingWindowModeEntry ? [tilingWindowModeEntry] : []),
     getLeftSidebarAppearanceEntry(),
+    getAppRailSearchEntry(),
     ...(worktreeCardStyleEntry ? [worktreeCardStyleEntry] : []),
     ...(workspaceCardLayoutEntry ? [workspaceCardLayoutEntry] : [])
   ]
@@ -221,7 +224,7 @@ export function AppearancePane({
             title={t('auto.components.settings.AppearancePane.907888cd09', 'App icon')}
             description={t(
               'auto.components.settings.AppearancePane.0cd9b8228f',
-              'Choose the app icon shown in the Dock and window switcher.'
+              'Appears in the Dock and window switcher.'
             )}
             keywords={getAppIconEntries().flatMap((entry) => [
               entry.title,

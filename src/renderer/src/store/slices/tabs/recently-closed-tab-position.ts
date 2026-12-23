@@ -1,5 +1,4 @@
 import { recordLayoutApply } from '@/runtime/workspace-layout/commands/layout-apply-send'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
 import {
   pinnedRunEnd,
   tabOrderAnchor
@@ -157,10 +156,8 @@ export function restoreRecentlyClosedTabPosition(
     pinReopenedTab(getState, worktreeId, entityId, groupId)
   }
   restoreHere(getState, worktreeId, entityId, position)
-  // Switch point: main moves the reopened tab to where the window shows it, wherever that came from.
-  if (ORCA_LAYOUT_OWNER_IS_MAIN) {
-    recordReopenedTabPosition(getState(), worktreeId, entityId, { ...position, groupId })
-  }
+  // Main moves the reopened tab to where the window shows it, wherever that came from.
+  recordReopenedTabPosition(getState(), worktreeId, entityId, { ...position, groupId })
 }
 
 function findReopenedTab(
@@ -188,7 +185,7 @@ function pinReopenedTab(
     state.pinTab(tab.id, {
       recordInteraction: false,
       // Why: recordReopenedTabPosition pins main's copy in the same move.
-      ...(ORCA_LAYOUT_OWNER_IS_MAIN ? { layoutOwnerHandled: true } : {})
+      layoutOwnerHandled: true
     })
   }
 }
@@ -201,7 +198,10 @@ function restoreHere(
 ): void {
   const state = getState()
   const order = state.tabBarOrderByWorktree?.[worktreeId]
-  if (order && typeof state.setTabBarOrder === 'function') {
+  // Chats are placed by their group alone; this order never lists them.
+  const isChat =
+    findReopenedTab(state, worktreeId, entityId, undefined)?.contentType === 'agent-session'
+  if (order && !isChat && typeof state.setTabBarOrder === 'function') {
     state.setTabBarOrder(worktreeId, insertTabAtRecentlyClosedPosition(order, entityId, position))
   }
 
@@ -228,7 +228,7 @@ function restoreHere(
       {
         recordInteraction: false,
         // Why: restoreRecentlyClosedTabPosition records the reopened tab's place as one move.
-        ...(ORCA_LAYOUT_OWNER_IS_MAIN ? { layoutOwnerHandled: true } : {})
+        layoutOwnerHandled: true
       }
     )
   }

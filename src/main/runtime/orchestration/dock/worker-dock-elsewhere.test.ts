@@ -357,7 +357,7 @@ describe('Other chats rows', () => {
     expect(rows()).toEqual([[B, 1]])
   })
 
-  it('reads both arms through the source/state index', () => {
+  it('reads the handoff arm’s workers through the source/state index', () => {
     const plan = db.db
       .prepare(`EXPLAIN QUERY PLAN ${WORKER_DOCK_ELSEWHERE_CANDIDATES_SQL}`)
       .all(A)

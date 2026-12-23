@@ -1,9 +1,12 @@
 import { markdownParserAliases } from './build-plugins/markdown-parser-exports.ts'
+import { createRequire } from 'node:module'
 import { resolve } from 'node:path'
 import { defineConfig } from 'vite'
+import { Features } from 'lightningcss'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { createKatexWoff2OnlyPlugin } from './build-plugins/katex-woff2-only.ts'
+import { createRendererCssSupportedFallbacksPlugin } from './build-plugins/renderer-css-supported-fallbacks.ts'
 import { createMinifyLocaleJsonPlugin } from './build-plugins/minify-locale-json.ts'
 import { createPdfjsViewerAssetsPlugin } from './build-plugins/pdfjs-viewer-assets.ts'
 import { createInlinedWasmAssetsPlugin } from './build-plugins/inlined-wasm-assets.ts'
@@ -15,23 +18,25 @@ import {
   RENDERER_CHUNK_SIZE_WARNING_LIMIT_KB
 } from './build-plugins/rollup-warning-filter.ts'
 import { reactPluginOptions } from './build-plugins/react-compiler.ts'
-import {
-  createDarkBuildMarkerPlugin,
-  darkBuildDefinesWithFold,
-  layoutOwnerSwitchFoldPlugins
-} from './build-plugins/layout-owner-switch-fold.ts'
+import { createDarkBuildMarkerPlugin } from './build-plugins/dark-build-marker.ts'
 import { resolveBuildSourceCommit } from './scripts/build-identity/build-source-commit.mjs'
+
+const { darkBuildDefines }: { darkBuildDefines: () => Record<string, string> } = createRequire(
+  import.meta.url
+)('./dark-build-switches.cjs')
 
 export default defineConfig({
   root: resolve('src/renderer'),
+  // Keep direction selectors in sync with the desktop renderer.
+  css: { lightningcss: { exclude: Features.DirSelector } },
   cacheDir: resolve('.cache/vite/web'),
   // Resolve assets relatively for reverse-proxy pairing prefixes such as /orca/web-index.html.
   base: './',
   plugins: [
-    ...layoutOwnerSwitchFoldPlugins(),
     createDarkBuildMarkerPlugin(),
     react(reactPluginOptions()),
     tailwindcss(),
+    createRendererCssSupportedFallbacksPlugin(),
     createKatexWoff2OnlyPlugin(),
     createMinifyLocaleJsonPlugin(),
     createPdfjsViewerAssetsPlugin(),
@@ -43,7 +48,7 @@ export default defineConfig({
   ],
   define: {
     ORCA_BUILD_COMMIT: JSON.stringify(resolveBuildSourceCommit()),
-    ...darkBuildDefinesWithFold()
+    ...darkBuildDefines()
   },
   resolve: {
     alias: {
@@ -62,6 +67,8 @@ export default defineConfig({
     reportCompressedSize: false,
     chunkSizeWarningLimit: RENDERER_CHUNK_SIZE_WARNING_LIMIT_KB,
     target: 'es2022',
+    // Match Tailwind CSS v4's browser floor so Lightning CSS minify does not re-emit lab() fallbacks.
+    cssTarget: ['chrome111', 'safari16.4', 'firefox128'],
     rollupOptions: {
       input: resolve('src/renderer/web-index.html'),
       onwarn: ignoreIneffectiveDynamicImport,

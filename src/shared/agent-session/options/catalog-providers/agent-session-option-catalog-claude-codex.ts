@@ -27,7 +27,10 @@ function claudeEffort(extended: boolean): CatalogOption {
   return claudeEffortWithChoices(extended ? EXTENDED_EFFORT_CHOICES : STANDARD_EFFORT_CHOICES)
 }
 
-function claudeEffortWithChoices(choices: typeof EXTENDED_EFFORT_CHOICES): CatalogOption {
+function claudeEffortWithChoices(
+  choices: typeof EXTENDED_EFFORT_CHOICES,
+  defaultValue = 'high'
+): CatalogOption {
   return {
     id: 'effort',
     label: 'Effort',
@@ -35,9 +38,9 @@ function claudeEffortWithChoices(choices: typeof EXTENDED_EFFORT_CHOICES): Catal
     kind: {
       type: 'select',
       choices,
-      defaultValue: choices.some((choice) => choice.value === 'high')
-        ? 'high'
-        : (choices[0]?.value ?? 'high')
+      defaultValue: choices.some((choice) => choice.value === defaultValue)
+        ? defaultValue
+        : (choices[0]?.value ?? defaultValue)
     },
     apply: {
       ...agentChoiceCliApply(
@@ -76,6 +79,7 @@ function parseClaudeCatalogModels(stdout: string): CatalogModel[] {
       label: model.label,
       ...(model.description ? { description: model.description } : {}),
       ...(model.resolvedModel ? { resolvedModel: model.resolvedModel } : {}),
+      ...(model.isDefault ? { isDefault: true } : {}),
       options: createClaudeCatalogOptions({
         effortLevelIds: model.effortLevels,
         supportsFastMode: model.supportsFastMode
@@ -133,7 +137,8 @@ export const CLAUDE_SESSION_OPTION_CATALOG: AgentSessionOptionCatalog = {
       id: 'haiku',
       label: 'Haiku',
       description: CLAUDE_BUILTIN_MODEL_DESCRIPTIONS.haiku,
-      options: []
+      // Haiku's own default: older hosts are sent it when no effort is picked.
+      options: [claudeEffortWithChoices(EXTENDED_EFFORT_CHOICES, 'medium')]
     }
   ],
   modelApply: {

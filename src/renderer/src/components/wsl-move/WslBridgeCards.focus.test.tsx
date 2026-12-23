@@ -27,12 +27,8 @@ const store = vi.hoisted(() => {
   }
 })
 
-vi.mock('@/store', () => {
-  const useAppStore = Object.assign(
-    (select: (s: typeof store.state) => unknown) => select(store.state),
-    { getState: () => store.state }
-  )
-  return { useAppStore }
+vi.mock('@/store', async () => {
+  return { useAppStore: (await import('zustand')).create(() => store.state) }
 })
 vi.mock('../../runtime/hosts/wsl/use-wsl-hosts-enabled', () => ({
   useWslHostsAcceptNewWork: () => store.acceptsNewWork

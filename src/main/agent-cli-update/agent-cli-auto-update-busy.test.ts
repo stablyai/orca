@@ -1,6 +1,5 @@
 import { it, expect, vi } from 'vitest'
 import { StructuredAgentSessionLaunchContinuationOnce } from '../runtime/agent-session/lifecycle/structured-agent-session-launch-continuation'
-import { OrcaRuntimeService } from '../runtime/orca-runtime'
 import {
   setStructuredAgentSessionHost,
   structuredAgentIdle
@@ -11,10 +10,8 @@ import {
 } from '../native-chat/agent-session-wire/host/testing/structured-agent-session-rest-test-rig.test-fixture'
 import { agentSessionRecordFixture } from '../native-chat/testing/agent-session-record-test-fixture'
 import { agentSessionConversationView } from '../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
-
-vi.mock('../../shared/workspace-layout/layout-owner-switch', () => ({
-  ORCA_LAYOUT_OWNER_IS_MAIN: false
-}))
+import { bindPaneFirst } from '../runtime/terminal/layout/bind-first-pane.test-fixture'
+import { setupLayoutOwnerRuntime } from '../runtime/terminal/layout/orca-runtime-layout-owner-start-fixture'
 
 it('defers during recovery and distinguishes starts and children from saved records', async () => {
   const rig = await createRestTestRig()
@@ -47,7 +44,13 @@ it('defers during recovery and distinguishes starts and children from saved reco
   }
 })
 it('ignores plain shells but counts local team launches', async () => {
-  const runtime = new OrcaRuntimeService()
+  const { runtime } = setupLayoutOwnerRuntime()
+  bindPaneFirst(runtime, {
+    worktreeId: 'repo::/wt',
+    tabId: 'tab_shell',
+    leafId: 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',
+    ptyId: 'shell'
+  })
   runtime.registerPty('shell', 'repo::/wt', null, {
     tabId: 'tab_shell',
     leafId: 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',
@@ -62,6 +65,12 @@ it('ignores plain shells but counts local team launches', async () => {
   shell.foregroundAgent = 'claude'
   expect(runtime.hasLocalAgentPty('claude')).toBe(true)
   shell.foregroundAgent = null
+  bindPaneFirst(runtime, {
+    worktreeId: 'repo::/wt',
+    tabId: 'tab_teams',
+    leafId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+    ptyId: 'teams'
+  })
   runtime.registerPty('teams', 'repo::/wt', null, {
     tabId: 'tab_teams',
     leafId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',

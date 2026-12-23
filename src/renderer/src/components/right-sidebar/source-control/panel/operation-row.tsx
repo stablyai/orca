@@ -1,5 +1,5 @@
 import React, { useEffect, useId, useState } from 'react'
-import { MoreHorizontal, Sparkles } from 'lucide-react'
+import { MoreHorizontal, Sparkles, TriangleAlert } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import {
@@ -83,7 +83,12 @@ function OperationLabel({
   const tail = detail ?? branch
   return (
     <span aria-hidden="true" className="flex min-w-0 flex-1 flex-col">
-      <span className="truncate text-xs leading-4 font-medium text-foreground">{verb}</span>
+      <span className="flex min-w-0 items-center gap-1.5">
+        <TriangleAlert className="size-3.5 shrink-0 text-status-warning-text" />
+        <span className="truncate text-xs leading-4 font-medium text-status-warning-text">
+          {verb}
+        </span>
+      </span>
       {tail ? (
         <span className="truncate text-2xs leading-3.5 text-muted-foreground">{tail}</span>
       ) : null}
@@ -309,7 +314,8 @@ export function OperationRow({
   const tooltipLines = [statusText, ...notes].filter((line): line is string => Boolean(line))
   return (
     <div
-      className="flex min-h-7 min-w-0 items-center gap-1.5"
+      // -mx-2 + px-2 keeps the text on the header's 12px rail while the amber surface bleeds 8px out.
+      className="-mx-2 flex min-h-7 min-w-0 items-center gap-1.5 rounded-md bg-status-warning/12 px-2 py-1.5 dark:bg-status-warning/15"
       data-testid="source-control-operation-row"
     >
       <Tooltip>

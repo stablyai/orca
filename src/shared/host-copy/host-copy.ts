@@ -9,10 +9,16 @@ import { GOOGLE_HOST_COPY } from './google-host-copy'
 export const HOST_COPY = {
   transcriptUnavailable: 'Transcript unavailable',
   mcpServerRemoved: 'Orca removed this server. Your next message restarts the chat without it.',
+  claudeUnrenderableContent: 'Claude sent content Orca cannot display yet',
+  commandNotStarted: 'The command has not started yet.',
+  piDialogTooLarge:
+    'Pi requested a dialog that was too large or exceeded the open dialog limit, so Orca cancelled it.',
   skillSourceRepo: 'Repo {{name}}',
   skillSourceClaudePlugin: 'Claude plugin {{plugin}}',
   skillSourceAntigravityPlugin: 'Antigravity plugin {{plugin}}',
   skillSourceClaudePlugins: 'Claude plugins',
+  orcaAccountCertificateFailed:
+    'Orca couldn’t verify the sign-in server’s certificate ({{code}}). Check your network or proxy settings.',
   orcaAccountOrgPolicyInvalid:
     'This device has an invalid organization policy ({{error}}). Contact your IT administrator.',
   orcaAccountOrgNotApproved:
@@ -41,6 +47,29 @@ export type GitHostCopyCode = Extract<
 
 /** A commit or merge result: `error` stays English for older readers and logs. */
 export type GitCommitOutcome = { success: boolean; error?: string; errorCode?: string }
+
+/** Orca's fixed status-row sentences, matched only on the rows that carry them. */
+export type HostCopyStatusRowCode = Extract<
+  HostCopyCode,
+  'claudeUnrenderableContent' | 'piDialogTooLarge'
+>
+
+/** Which fixed sentence a status row shows: Claude's unrenderable-content fallback row (it keeps
+ *  the provider frame) or Pi's cancelled-dialog warning. Any other row is shown as the host wrote it. */
+export function hostCopyStatusRowCode(row: {
+  text: string
+  tone?: string
+  providerFrame?: unknown
+}): HostCopyStatusRowCode | null {
+  if (row.providerFrame !== undefined && row.text === HOST_COPY.claudeUnrenderableContent) {
+    return 'claudeUnrenderableContent'
+  }
+  return row.tone === 'warning' &&
+    row.providerFrame === undefined &&
+    row.text === HOST_COPY.piDialogTooLarge
+    ? 'piDialogTooLarge'
+    : null
+}
 
 export type SkillSourceLabelCode = Extract<HostCopyCode, `skillSource${string}`>
 

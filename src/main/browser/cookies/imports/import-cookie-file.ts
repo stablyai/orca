@@ -1,5 +1,6 @@
 import { browserCookieImportFailure } from '../../../../shared/browser/cookies/browser-cookie-import-failure-copy'
 import type { BrowserCookieImportResult } from '../../../../shared/browser/workspaces/browser-workspace-types'
+import { parseJsonWithoutByteOrderMark } from '../../../../shared/text/byte-order-mark'
 import { readFile } from 'node:fs/promises'
 import {
   chromiumRejectsCookiePair,
@@ -10,6 +11,8 @@ import {
 import { cookieImportTarget } from '../storage/browser-cookie-session-target'
 import { importValidatedCookies } from './import-validated-cookies'
 import { saveSessionCookiesAfterImport } from '../session-restore/browser-session-cookie-save-now'
+import { isBrowserRoutePartition } from '../../routing/partitions/browser-route-identity'
+import { browserSessionRegistry } from '../../sessions/profiles/browser-session-registry'
 
 // Playwright's storageState wraps the list as {cookies: [...]}.
 function cookieFileEntries(parsed: unknown): unknown[] | null {
@@ -36,7 +39,7 @@ export async function importCookiesFromFile(
 
   let parsed: unknown
   try {
-    parsed = JSON.parse(rawContent)
+    parsed = parseJsonWithoutByteOrderMark(rawContent)
   } catch {
     return browserCookieImportFailure('fileInvalidJson')
   }
@@ -66,10 +69,40 @@ export async function importCookiesFromFile(
     return browserCookieImportFailure('fileNoValidCookies', { count: entries.length })
   }
 
+  const hasProfileLookup = typeof browserSessionRegistry.profileIdForPartition === 'function'
+  const targetProfileId = browserSessionRegistry.profileIdForPartition?.(targetPartition) ?? null
+  if (hasProfileLookup && targetProfileId === null && !isBrowserRoutePartition(targetPartition)) {
+    return browserCookieImportFailure('profileNotFound')
+  }
+  try {
+    await browserSessionRegistry.ensureSessionInitialized?.(targetPartition, {
+      waitForCookieRestore: true
+    })
+  } catch (error) {
+    if (
+      targetProfileId !== null &&
+      browserSessionRegistry.profileIdForPartition?.(targetPartition) !== targetProfileId
+    ) {
+      return browserCookieImportFailure('profileNotFound')
+    }
+    throw error
+  }
+  if (
+    targetProfileId !== null &&
+    browserSessionRegistry.profileIdForPartition?.(targetPartition) !== targetProfileId
+  ) {
+    return browserCookieImportFailure('profileNotFound')
+  }
   const result = await importValidatedCookies(
     validated,
     entries.length,
-    cookieImportTarget(targetPartition)
+    cookieImportTarget(targetPartition),
+    targetProfileId !== null
+      ? {
+          shouldWrite: () =>
+            browserSessionRegistry.profileIdForPartition?.(targetPartition) === targetProfileId
+        }
+      : {}
   )
   if (result.ok && result.summary.importedCookies > 0 && options.saveSessionCookies !== false) {
     await saveSessionCookiesAfterImport(targetPartition)

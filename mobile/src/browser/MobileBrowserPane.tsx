@@ -1,6 +1,8 @@
 /* oxlint-disable react-doctor/no-adjust-state-on-prop-change -- Why: mobile browser state mirrors a remote desktop screencast session and CDP dialogs, which are external systems that cannot be derived during render. */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { AppState, useWindowDimensions } from 'react-native'
+
+const isMobileBrowserAppActive = (): boolean => AppState.currentState === 'active'
 import { getResponsiveLayoutMetrics } from '../layout/responsive-layout-metrics'
 import type { MobileBrowserTab } from '../session/tabs/mobile-session-tabs'
 import { translate } from '../i18n/mobile-i18n'
@@ -253,6 +255,7 @@ export function MobileBrowserPane({
       pageCoveredRef,
       frameGeometry,
       frameMetadataRef,
+      isAppActive: isMobileBrowserAppActive,
       layoutRef,
       onToast,
       pageParams,

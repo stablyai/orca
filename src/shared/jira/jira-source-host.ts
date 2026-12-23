@@ -8,12 +8,12 @@ import {
 
 export function resolveJiraSourceHostId(args: {
   workspaceHostId?: string | null
-  groupExecutionHostId?: string | null
-  groupConnectionId?: string | null
+  group?: { executionHostId?: string | null; connectionId?: string | null } | null
 }): ExecutionHostId {
-  const groupHostId =
-    normalizeExecutionHostId(args.groupExecutionHostId) ??
-    getConnectionExecutionHostId(args.groupConnectionId)
-  const hostId = normalizeExecutionHostId(args.workspaceHostId) ?? groupHostId
+  // Why: a selected folder group runs on its own host; the workspace target can still point at another project's host.
+  const hostId = args.group
+    ? (normalizeExecutionHostId(args.group.executionHostId) ??
+      getConnectionExecutionHostId(args.group.connectionId))
+    : (normalizeExecutionHostId(args.workspaceHostId) ?? LOCAL_EXECUTION_HOST_ID)
   return parseExecutionHostId(hostId)?.kind === 'ssh' ? LOCAL_EXECUTION_HOST_ID : hostId
 }

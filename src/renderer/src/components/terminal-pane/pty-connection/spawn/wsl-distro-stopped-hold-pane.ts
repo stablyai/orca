@@ -2,7 +2,11 @@ import { takeRecentWorkspaceSwitchWake } from '@/lib/workspace/activation/worksp
 import { holdPaneForStoppedWslDistro } from '../../session-restore/wsl-distro/wsl-distro-stopped-hold-state'
 import { recordPtyConnectDiagnostic } from '../instrumentation/pty-connect-diagnostics'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
-import type { WslDistroHoldState } from '../../../../../../shared/remote-runtime/wsl-hosts/wsl-distro-stopped-hold'
+import {
+  parseWslDistroHold,
+  type WslDistroHoldState
+} from '../../../../../../shared/remote-runtime/wsl-hosts/wsl-distro-stopped-hold'
+import type { FreshSpawnOptions } from '../startup/fresh-spawn-types'
 
 // Clears the saved screen the hold painted so the restore below paints it once.
 const CLEAR_HELD_SCREEN = '\x1b[0m\x1b[2J\x1b[3J\x1b[H'
@@ -26,10 +30,33 @@ export function wslRestoreStartArgs(
   return { wslPassiveRestore: true }
 }
 
+/**
+ * A restored pane's fresh start, passive unless the user's own act brought it here: main holds it
+ * while the distro is stopped, and the pane waits for Start, which runs it as the user's.
+ */
+export function passiveFreshStartOptions(
+  session: ConnectPanePtySession,
+  start: () => Promise<unknown> = () => session.startFreshSpawn()
+): FreshSpawnOptions {
+  if (wslRestoreStartArgs(session, false).wslPassiveRestore !== true) {
+    return {}
+  }
+  return {
+    onPassiveWslHold: (message) => {
+      const hold = parseWslDistroHold(message)
+      if (hold) {
+        holdForStoppedWslDistro(session, null, hold, start)
+      }
+      return hold !== null
+    }
+  }
+}
+
 /** Hold the pane read-only with its saved screen until the user's Start reconnects it. */
 export function holdForStoppedWslDistro(
   session: ConnectPanePtySession,
-  sessionId: string,
+  /** The saved session whose screen paints while held; null for a fresh start, which has none. */
+  sessionId: string | null,
   hold: { distro: string; state: WslDistroHoldState },
   reconnect: () => Promise<unknown>
 ): void {
@@ -59,6 +86,9 @@ export function holdForStoppedWslDistro(
     }
   })
   session.waitTeardowns.push(forget)
+  if (!sessionId) {
+    return
+  }
   // The same read-only history read a newer-daemon hold paints, from this machine's daemon history.
   void window.api.pty
     .readNewerDaemonHeldScreen(sessionId)

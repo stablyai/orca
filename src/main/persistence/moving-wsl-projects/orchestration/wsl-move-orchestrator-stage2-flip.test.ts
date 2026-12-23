@@ -19,6 +19,12 @@ import {
   WSL_MOVE_ORCHESTRATOR_NOT_NOW_MS
 } from './wsl-move-orchestrator-transitions'
 
+// A fixed percent keeps an install outside the rollout to test with.
+vi.mock('../../../../shared/wsl-move/wsl-move-rollout-stage', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  WSL_MOVE_STAGE2_DEFAULT_ROLLOUT_PERCENT: 50
+}))
+
 const DAY = 24 * 60 * 60_000
 
 const wakeAllOf = async (h: Stage2Harness): Promise<void> => {
@@ -45,7 +51,7 @@ describe('the Stage 2 flip', () => {
   it.each(WAKES)('moves a never-answered distro on a %s wake', async (wake) => {
     await h.orchestrator().trigger('Ubuntu', wake)
     // Connected without booting, and the move counts as Orca's own, not the user's.
-    expect(h.connect).toHaveBeenCalledWith('Ubuntu', { noBoot: true })
+    expect(h.connect).toHaveBeenCalledWith('Ubuntu', { noBoot: true, background: true })
     expect(vi.mocked(h.ports.start).mock.calls.map((call) => call[3])).toEqual(['auto'])
     expect(stateOf(h.orchestrator(), 'Ubuntu')).toEqual({ kind: 'done', migrationId: 'm1' })
   })
@@ -137,19 +143,15 @@ describe('the Stage 2 flip', () => {
     expect(h.ports.start).not.toHaveBeenCalled()
   })
 
-  it("gives a new build's retry of an exhausted park a fresh count", async () => {
-    vi.mocked(h.ports.start).mockResolvedValueOnce({
-      outcome: 'refused',
-      code: 'wsl_move_pause_failed'
-    })
+  it('never re-arms an exhausted park on a new build', async () => {
     h.restartWith({
       ...h.saved({ kind: 'parked', reason: 'attempts-exhausted' }, null),
       attempts: WSL_MOVE_ORCHESTRATOR_MAX_ATTEMPTS,
       appVersion: '1.0.0'
     })
     await h.orchestrator().trigger('Ubuntu', 'connect')
-    expect(h.ports.start).toHaveBeenCalledTimes(1)
-    expect(stateOf(h.orchestrator(), 'Ubuntu')).toMatchObject({ kind: 'backoff' })
+    h.expectNoMove()
+    expect(stateOf(h.orchestrator(), 'Ubuntu')).toMatchObject({ reason: 'attempts-exhausted' })
   })
 
   it('waits on an automation run that started after the preview, then moves once it ends', async () => {
@@ -207,7 +209,7 @@ describe('the Stage 2 flip', () => {
     // The user started the distro themselves: the next wake may connect and move.
     h.running = ['Ubuntu']
     await h.orchestrator().trigger('Ubuntu', 'connect')
-    expect(h.connect).toHaveBeenCalledWith('Ubuntu', { noBoot: true })
+    expect(h.connect).toHaveBeenCalledWith('Ubuntu', { noBoot: true, background: true })
     expect(h.ports.start).toHaveBeenCalledTimes(1)
   })
 

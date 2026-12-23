@@ -56,6 +56,9 @@ describe('host copy readers', () => {
     expect(englishHostCopy('mobile/src/i18n/locales/en.json')).toEqual({
       transcriptUnavailable: HOST_COPY.transcriptUnavailable,
       mcpServerRemoved: HOST_COPY.mcpServerRemoved,
+      claudeUnrenderableContent: HOST_COPY.claudeUnrenderableContent,
+      commandNotStarted: HOST_COPY.commandNotStarted,
+      piDialogTooLarge: HOST_COPY.piDialogTooLarge,
       gitAmInProgress: HOST_COPY.gitAmInProgress,
       noMergeInProgress: HOST_COPY.noMergeInProgress,
       ...ANTIGRAVITY_HOST_COPY,
