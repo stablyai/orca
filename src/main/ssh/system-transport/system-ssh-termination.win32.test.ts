@@ -10,7 +10,7 @@ import {
   windowsProcessDescendants,
   type WindowsProcessIdentity
 } from '../../windows/windows-process-tree-identity'
-import { systemSshProxySweepsSettled, terminateSystemSsh } from './system-ssh-termination'
+import { pendingSystemSshProxySweeps, terminateSystemSsh } from './system-ssh-termination'
 
 const running = (rows: readonly WindowsProcessIdentityRow[], hops: WindowsProcessIdentity[]) =>
   hops.filter((hop) => rows.some((row) => row.pid === hop.pid && row.creationTimeMs === hop.born))
@@ -45,7 +45,7 @@ describe.skipIf(process.platform !== 'win32')('terminateSystemSsh on Windows', (
     )
 
     terminateSystemSsh(proc)
-    await systemSshProxySweepsSettled()
+    await Promise.all(pendingSystemSshProxySweeps())
 
     await vi.waitFor(async () => {
       expect(running(await readWindowsProcessIdentityTableFresh(), hops)).toEqual([])

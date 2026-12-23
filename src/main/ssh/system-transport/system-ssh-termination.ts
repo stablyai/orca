@@ -22,6 +22,9 @@ import {
 } from '../../windows/windows-process-tree-identity'
 import { killProcess } from './system-ssh-operation-lifecycle'
 
+// Date.now() can trail kernel creation times by one 15.6 ms clock tick, dating a proxy after the kill.
+const WINDOWS_CLOCK_LAG_MS = 16
+
 const awaitingSnapshot = new Set<ChildProcess>()
 const windowsProxySweeps = new Set<Promise<void>>()
 let exitHookInstalled = false
@@ -87,8 +90,8 @@ export function signalSystemSsh(proc: ChildProcess): boolean {
 }
 
 /** Orca must not exit first: each sweep's ssh is already dead, so nothing else would end its proxy. */
-export async function systemSshProxySweepsSettled(): Promise<void> {
-  await Promise.all(windowsProxySweeps)
+export function pendingSystemSshProxySweeps(): Promise<void>[] {
+  return [...windowsProxySweeps]
 }
 
 /** TerminateProcess skips ssh_kill_proxy_command, and a surviving `ssh -W` can hold the remote session open. */
@@ -100,11 +103,12 @@ async function terminateWindowsSystemSsh(proc: ChildProcess, pid: number): Promi
   }
   // Root first: it can start no more proxies, and Windows keeps its pid as their parent.
   killProcess(proc)
-  // `proc` still holds its handle, so no later owner of the pid is this old.
+  // `proc` holds its handle until 'exit', so a later owner's children are born after this.
   const killedAtMs = Date.now()
   const root = { pid, born }
   const rows = await readWindowsProcessIdentityTableFresh().catch(() => null)
-  const members = rows && windowsProcessDescendants(rows, root, false, killedAtMs + 1)
+  const members =
+    rows && windowsProcessDescendants(rows, root, false, killedAtMs + WINDOWS_CLOCK_LAG_MS)
   if (members) {
     terminateWindowsProcessTreeMembers({ root, members })
   }

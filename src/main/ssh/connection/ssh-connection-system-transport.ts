@@ -200,7 +200,7 @@ export abstract class SshConnectionSystemTransport extends SshConnectionTeardown
         this.systemSshLoopbackRouteAbortController = null
       }
     }
-    startSystemSshLoopbackRoute(this.target, options, process.platform, controller.signal).then(
+    startSystemSshLoopbackRoute(this.target, options, controller.signal).then(
       (route) => {
         settle()
         if (
