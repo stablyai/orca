@@ -8737,8 +8737,7 @@
         "todoist": "Add, sort and complete tasks",
         "zapier": "Run actions in the apps you set up in Zapier",
         "granola": "Search meeting notes and transcripts",
-        "intercom": "Search conversations, contacts and articles",
-        "penpot": "Read and work with design files"
+        "intercom": "Search conversations, contacts and articles"
       },
       "webhooks": {
         "line": "Events from any tool or script"

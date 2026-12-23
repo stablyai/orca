@@ -106,7 +106,7 @@ describe('Orca signing in to a bot’s app', () => {
     expect(readFileSync(botToolCredentialsPath(key.folder), 'utf8')).not.toContain('"access-1"')
   })
 
-  it('registers only the grant types a server offers, and signs in without a refresh token', async () => {
+  it('drops refresh_token where a server refuses it, and signs in without a refresh token', async () => {
     // Penpot: authorization_code alone; its /register rejects any other grant type.
     app.metadata.grant_types_supported = ['authorization_code']
     app.rejectUnknownGrants = true
@@ -114,12 +114,23 @@ describe('Orca signing in to a bot’s app', () => {
 
     await signIn()
 
-    expect(app.hitsTo('/register')).toHaveLength(1)
-    expect(registration(app.hitsTo('/register')[0]!.body).grant_types).toEqual([
-      'authorization_code'
+    expect(app.hitsTo('/register').map((hit) => registration(hit.body).grant_types)).toEqual([
+      ['authorization_code', 'refresh_token'],
+      ['authorization_code']
     ])
+    expect(app.registeredScope).toBe('read offline_access')
     expect(botToolSignInState(key)).toEqual({ state: 'signed-in', limited: true })
     expect(await botToolAccessToken(key)).toEqual({ token: 'access-1', grant: 1 })
+  })
+
+  it('keeps refresh_token where a server accepts it without listing it', async () => {
+    app.metadata.grant_types_supported = ['authorization_code']
+
+    await signIn()
+
+    expect(app.hitsTo('/register').map((hit) => registration(hit.body).grant_types)).toEqual([
+      ['authorization_code', 'refresh_token']
+    ])
   })
 
   it('registers the scope it asks for at a server that binds a client to its scopes', async () => {
