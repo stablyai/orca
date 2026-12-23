@@ -1,8 +1,30 @@
 import { expect, it } from 'vitest'
+import { aiVaultSessionAt } from '../../../../shared/ai-vault/session-display/ai-vault-session-test-fixture'
+import { buildOrcaJournalSessionPath } from '../../../../shared/ai-vault/session-display/orca-journal-session-path'
 import { deletedLocalChatOwner } from '../../../ai-vault/structured-sessions/history-row-ownership-lookup'
 import { DeletedChats } from '../../../native-chat/chat-deletion/deleted-chats'
+import { pluginAgentHistory } from './plugin-agent-history'
 import { executePluginHostCall } from './plugin-host-methods'
 import { bindPluginHostServices } from './plugin-host-service-bindings'
+
+it('keeps Pi transcript paths out of plugin IDs and generated titles', async () => {
+  const row = {
+    ...aiVaultSessionAt('/project'),
+    agent: 'pi',
+    filePath: buildOrcaJournalSessionPath('/data/history.db', 'chat'),
+    sessionId: '/private/sessions/example.jsonl',
+    title: 'Pi /private'
+  }
+  const read = async () => ({
+    sessions: [
+      row,
+      { ...row, filePath: '/sessions/pi.jsonl' },
+      { ...row, sessionId: '../relative.jsonl' }
+    ]
+  })
+  const { sessions } = await pluginAgentHistory(read, read, null)
+  expect(sessions).toMatchObject([{ sessionId: 'example', title: 'Pi example' }])
+})
 
 it('confirms only saved references belonging to a deleted chat on this host and agent', async () => {
   const deleted = new DeletedChats([

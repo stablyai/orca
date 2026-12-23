@@ -39,14 +39,13 @@ export function historyRowOwnershipLookup():
       agent: string
       sessionId: string
       filePath?: string
-    }) => StructuredProviderSessionOwnership | 'hidden' | null)
+    }) => StructuredProviderSessionOwnership | null)
   | null {
   const host = getStructuredAgentSessionHost()
   if (!host) {
     return null
   }
   const { store } = host.deps
-  const { deletedChats } = store
   // A long chain's links can fill a page, so each chat is projected once per projection.
   const projected = new Map<string, Map<string, StructuredProviderSessionOwnership[]>>()
   const ownedBy = (view: AgentSessionConversationView) => {
@@ -60,26 +59,13 @@ export function historyRowOwnershipLookup():
   return (row) => {
     const journal = row.filePath ? splitOrcaJournalSessionPath(row.filePath) : null
     if (journal) {
-      // A journal names its chat directly. A provider ID can also belong to another account.
-      if (deletedChats?.hasSession(journal.orcaSessionId)) {
-        return 'hidden'
-      }
       const view = store.getConversation(journal.orcaSessionId)
-      return view &&
-        view.location.executionHostId === LOCAL_EXECUTION_HOST_ID &&
-        view.provider === row.agent
+      return view && view.location.executionHostId === LOCAL_EXECUTION_HOST_ID
         ? journalConversationOwnership(view, row.sessionId)
-        : 'hidden'
-    }
-    const owners = historyRowOwners(row.agent)
-    if (
-      owners.some((provider) =>
-        deletedChats?.hasConversation({ provider, providerSessionId: row.sessionId })
-      )
-    ) {
-      return 'hidden'
+        : null
     }
     // Per provider the first head link, else the first link, in listing order.
+    const owners = historyRowOwners(row.agent)
     const found = owners.flatMap((owner) => {
       const key = ownershipKey({ provider: owner, providerSessionId: row.sessionId })
       const owned = store
@@ -167,6 +153,21 @@ function journalConversationOwnership(
       home: view.accountHome
     }
   }
+}
+
+/** Whether a deleted chat held the row's conversation: Orca never lists or resumes it again. */
+export function historyRowOfDeletedChat():
+  | ((row: { agent: string; sessionId: string }) => boolean)
+  | null {
+  // Absent on a store opened before any delete could be read.
+  const deleted = getStructuredAgentSessionHost()?.deps.store.deletedChats
+  if (!deleted) {
+    return null
+  }
+  return (row) =>
+    historyRowOwners(row.agent).some((provider) =>
+      deleted.hasConversation({ provider, providerSessionId: row.sessionId })
+    )
 }
 
 // A provider id can identify several accounts or WSL copies. Only a native owner proves deletion.

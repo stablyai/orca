@@ -13,7 +13,6 @@ import type {
 import type { StructuredAgentSessionAdapter } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import type { StructuredProviderSessionOwnership } from '../../native-chat/agent-session-wire/host/structured-provider-session-ownership'
 import { setStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
-import { DeletedChats } from '../../native-chat/chat-deletion/deleted-chats'
 import type { AgentSessionConversationKeys } from '../../runtime/agent-session/records/agent-session-conversation-key-index'
 import {
   claudeProviderHandle,
@@ -154,7 +153,6 @@ export function installChats(records: AgentSessionRecord[]) {
   const byId = new Map(records.map((record) => [record.sessionId, record]))
   const store = {
     hostId: 'local',
-    deletedChats: new DeletedChats(),
     getRecord: vi.fn((sessionId: string) => byId.get(sessionId) ?? null),
     getConversation: vi.fn((sessionId: string) => {
       const record = byId.get(sessionId)
