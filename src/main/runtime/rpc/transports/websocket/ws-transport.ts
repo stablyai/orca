@@ -16,6 +16,7 @@ import { RemoteRuntimeServerHeartbeat } from './remote-runtime-server-heartbeat'
 import { assertPortNotShadowingListener } from './shadowed-port-probe'
 import { REMOTE_RUNTIME_MAX_INBOUND_FRAME_BYTES } from '../../../../../shared/remote-runtime/remote-runtime-memory-limits'
 import { errorMessage } from '../../../../../shared/errors/error-message'
+import { REMOTE_RUNTIME_HOST_HEARTBEAT_INTERVAL_MS } from '../../../../../shared/remote-runtime/remote-runtime-socket-liveness'
 import {
   classifyNetworkSource,
   normalizeSourceAddress,
@@ -40,7 +41,7 @@ const WEBSOCKET_TRANSPORT_MAX_TCP_CONNECTIONS = WEBSOCKET_TRANSPORT_MAX_CONNECTI
 const PRE_AUTH_TIMEOUT_MS = 10_000
 
 // Background phones leave half-opens without FIN; 15s probes plus consecutive misses bound ~2h OS cleanup to ~60s (STA-3320).
-const HEARTBEAT_INTERVAL_MS = 15_000
+const HEARTBEAT_INTERVAL_MS = REMOTE_RUNTIME_HOST_HEARTBEAT_INTERVAL_MS
 
 export type WebSocketTransportOptions = {
   host: string

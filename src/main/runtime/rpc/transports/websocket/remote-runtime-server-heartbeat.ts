@@ -1,8 +1,6 @@
 import type { WebSocket } from 'ws'
 import { startSpan } from '../../../../observability/tracer'
-
-// Cellular/Tailscale loss may swallow one pong (STA-3320); require consecutive misses. Three matches web-client tolerance after initial grace.
-const MISSED_PROBE_LIMIT = 3
+import { REMOTE_RUNTIME_HOST_MISSED_PROBE_LIMIT as MISSED_PROBE_LIMIT } from '../../../../../shared/remote-runtime/remote-runtime-socket-liveness'
 
 export class RemoteRuntimeServerHeartbeat {
   private timer: ReturnType<typeof setInterval> | null = null
