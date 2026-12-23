@@ -1,11 +1,13 @@
 import {
   installNativeChatDraftRecord,
+  load,
   notifyScope,
   records,
   reconcileRestoredImageChecks,
   retireNativeChatComposerSubmissionsWhere,
   scopeListeners
 } from './native-chat-composer-draft-memory'
+import { pendingPaneDraftMoves } from './native-chat-pane-draft-moves'
 import {
   deleteLoadingNativeChatComposerDraftsWhere,
   persistNativeChatComposerDraft
@@ -57,6 +59,14 @@ export function deleteNativeChatComposerDraft(scopeKey: string): void {
 
 /** Delete closed-tab pane drafts; conversation-scoped drafts outlive their tabs. */
 export function deleteNativeChatComposerDraftsForTab(tabId: string): void {
+  // A user-close abandons even an unread draft still stored at the previous pane address.
+  if (!load.hydrated || load.gaveUp) {
+    for (const [from, to] of pendingPaneDraftMoves()) {
+      if (nativeChatDraftScopeTabId(to) === tabId && !records.has(from)) {
+        persistNativeChatComposerDraft(from, 'immediate')
+      }
+    }
+  }
   deleteNativeChatComposerDraftsWhere(
     (scopeKey) =>
       !scopeKey.startsWith(STRUCTURED_AGENT_SESSION_DRAFT_SCOPE_PREFIX) &&

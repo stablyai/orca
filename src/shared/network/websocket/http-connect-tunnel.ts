@@ -1,6 +1,6 @@
 import { request as httpRequest, type ClientRequestArgs } from 'node:http'
 import { request as httpsRequest } from 'node:https'
-import { isIP } from 'node:net'
+import { isIP, type LookupFunction } from 'node:net'
 import { PassThrough, type Duplex } from 'node:stream'
 import { connect as tlsConnect, type ConnectionOptions as TlsConnectionOptions } from 'node:tls'
 import { unrefTimer } from '../../timers/unref-timer'
@@ -26,6 +26,8 @@ export type HttpConnectTunnelParams = {
   targetPort: number
   options: ConnectRequestOptions
   proxyCa?: TlsConnectionOptions['ca']
+  /** Resolves the proxy's hostname; Node's dns.lookup when unset. */
+  proxyLookup?: LookupFunction
   timeoutMs?: number
   signal?: AbortSignal
 }
@@ -114,7 +116,8 @@ export function openHttpConnectTunnel(
     method: 'CONNECT',
     path: authority,
     headers,
-    agent: false
+    agent: false,
+    lookup: params.proxyLookup
   }
   const proxyRequest =
     proxyUrl.protocol === 'https:'

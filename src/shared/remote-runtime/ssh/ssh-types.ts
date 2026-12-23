@@ -81,6 +81,8 @@ export type SshTarget = {
   remoteRuntimeResolution?: SshRemoteRuntimeResolution
   /** Main-owned registration incarnation fences automation reuse after create/re-create/re-adopt; connect state never advances it. */
   generation?: number
+  /** Confirmed local cleanup may outlive its project, but never a new target registration. */
+  pendingWorkspaceCleanup?: { generation: number; worktreeIds: string[] }
   /** Main-owned provisioning intent; never fall back to a relay while it exists. */
   orcadProvisioning?: OrcadSshProvisioningIntent
   /** Main-owned: managed orcad can't run on this host; retried once this app version changes. */
@@ -105,6 +107,7 @@ export type SshTargetCreateInput = Omit<
   SshTarget,
   | 'id'
   | 'generation'
+  | 'pendingWorkspaceCleanup'
   | 'orcadProvisioning'
   | 'orcadFence'
   | 'managedServerUnavailable'

@@ -105,6 +105,8 @@ function failedWorkerStartReceipt(args: WorkerStartFailureArgs): unknown {
   const worker = unknown
     ? args.db.markWorkerStartUnknown(args.dispatchId, args.failedStage, reason)
     : args.db.failWorkerStart(args.dispatchId, args.failedStage, reason)
+  const circuitBroken =
+    !unknown && args.db.getDispatchContextById(args.dispatchId)?.status === 'circuit_broken'
   const modelWarning = workerModelNotFoundStartWarning({
     error: args.error,
     structuredSession: args.structuredSession,
@@ -151,6 +153,7 @@ function failedWorkerStartReceipt(args: WorkerStartFailureArgs): unknown {
     stage: worker.stage,
     failedStage: args.failedStage,
     lastError: reason,
+    ...(circuitBroken ? { circuitBroken: true } : {}),
     ...(hostCap ? { blockedReason: hostCap.code } : {}),
     setup: args.setup,
     launch: args.launch,
