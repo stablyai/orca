@@ -1,7 +1,14 @@
-import { markInputRule, markPasteRule, type AnyExtension, type MarkConfig } from '@tiptap/core'
+import {
+  markInputRule,
+  markPasteRule,
+  type AnyExtension,
+  type InputRule,
+  type MarkConfig
+} from '@tiptap/core'
 import { Bold } from '@tiptap/extension-bold'
 import { Italic } from '@tiptap/extension-italic'
 import { Strike } from '@tiptap/extension-strike'
+import type { MarkType } from '@tiptap/pm/model'
 import StarterKit, { type StarterKitOptions } from '@tiptap/starter-kit'
 
 type EmphasisDelimiter = '**' | '__' | '*' | '_' | '~~'
@@ -18,13 +25,31 @@ function emphasisShortcutPatterns(delimiter: EmphasisDelimiter): {
   return { input: new RegExp(`${source}$`), paste: new RegExp(source, 'g') }
 }
 
+/** Tiptap takes the next character's marks from the marked text, so a link in it would spread. */
+export function keepTypingMarks(rule: InputRule, type: MarkType): InputRule {
+  const { handler } = rule
+  rule.handler = (props) => {
+    const { storedMarks, selection, tr } = props.state
+    const marks = storedMarks ?? selection.$from.marks()
+    const result = handler(props)
+    if (result !== null) {
+      tr.setStoredMarks(type.removeFromSet(marks))
+    }
+    return result
+  }
+  return rule
+}
+
 function emphasisShortcutRules(
   delimiters: EmphasisDelimiter[]
 ): Pick<MarkConfig, 'addInputRules' | 'addPasteRules'> {
   return {
     addInputRules() {
       return delimiters.map((delimiter) =>
-        markInputRule({ find: emphasisShortcutPatterns(delimiter).input, type: this.type })
+        keepTypingMarks(
+          markInputRule({ find: emphasisShortcutPatterns(delimiter).input, type: this.type }),
+          this.type
+        )
       )
     },
     addPasteRules() {

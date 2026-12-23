@@ -1,4 +1,10 @@
-import { mergeAttributes, type PasteRuleFinder, type PasteRuleMatch } from '@tiptap/core'
+import {
+  getExtensionField,
+  mergeAttributes,
+  type InputRuleFinder,
+  type PasteRuleFinder,
+  type PasteRuleMatch
+} from '@tiptap/core'
 import Link from '@tiptap/extension-link'
 import { Plugin, PluginKey } from '@tiptap/pm/state'
 import { find as findLinks } from 'linkifyjs'
@@ -7,6 +13,7 @@ import {
   splitAtProseUrlTerminators
 } from '../../../../../../shared/text/prose-url-boundary'
 import { encodeMarkdownLinkDestination } from '../../markdown/source-scanning/markdown-link-destination'
+import { keepTypingMarks } from '../schema/rich-markdown-emphasis-shortcuts'
 
 function isFileUri(href: unknown): href is string {
   return typeof href === 'string' && /^file:/i.test(href.trim())
@@ -44,6 +51,19 @@ function findBetweenProseTerminators(find: PasteRuleFinder): PasteRuleFinder {
       offset += piece.length
     })
     return matches
+  }
+}
+
+// Text like `handlers[0](event)` is code, and Tiptap would keep the brackets of a `<target>`.
+function skipIndexesAndBracketedTargets(find: InputRuleFinder): InputRuleFinder {
+  if (typeof find !== 'function') {
+    return find
+  }
+  return (text) => {
+    const match = find(text)
+    const skipped =
+      match && (/[a-z\d)\]]/i.test(text.charAt(match.index - 1)) || match.text.includes('](<'))
+    return skipped ? null : match
   }
 }
 
@@ -91,6 +111,18 @@ export const RichMarkdownLink = Link.extend({
         }
       })
     ]
+  },
+  addInputRules() {
+    // Enabled for typing only: the option also makes links out of Markdown in pasted text.
+    const markdownRules = getExtensionField<NonNullable<typeof Link.config.addInputRules>>(
+      Link,
+      'addInputRules',
+      { ...this, options: { ...this.options, markdownLinks: true } }
+    )
+    return markdownRules().map((rule) => {
+      rule.find = skipIndexesAndBracketedTargets(rule.find)
+      return keepTypingMarks(rule, this.type)
+    })
   },
   addPasteRules() {
     const rules = this.parent?.() ?? []

@@ -75,6 +75,13 @@ describe('rich markdown emphasis shortcuts', () => {
     expect(typed('two words *stay italic* here')).toBe('two words *stay italic* here')
   })
 
+  it('makes typed links that end where they were closed, and leaves indexed calls alone', () => {
+    const line = 'See [`run`](https://example.com/a_(b)) or [the guide](docs/guide.md) first'
+    expect(typed(line)).toBe(line)
+    expect(typed('**[guide](docs/guide.md)** first')).toBe('[**guide**](docs/guide.md) first')
+    expect(typed('call fn[0](a) first')).toBe('call fn\\[0\\](a) first')
+  })
+
   it('applies the same rule to pasted text', () => {
     expect(pasted('timeout = 60 * 60 * 24 and a ** b ** c done')).toBe(
       'timeout = 60 * 60 * 24 and a ** b ** c done'
