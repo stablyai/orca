@@ -9,7 +9,7 @@ import { rememberAuthoritativelyRemovedWorktrees } from '../listing/authoritativ
 import { worktreeHostMatchOptions, worktreeMatchesHost } from '../listing/worktree-host-ownership'
 import { composeWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
 import { retireWorkspaceActivityStamps } from '../session/workspace-activity-stamps'
-import { getWorktreeDeleteStateKey } from './worktree-delete-state'
+import type { WorktreeDeleteState } from './worktree-delete-state-types'
 import type { WorktreeSliceGet, WorktreeSliceSet } from '../listing/worktree-slice-types'
 
 export function resolveSameIdSurvivingHostId(
@@ -48,12 +48,15 @@ export function resolveSameIdSurvivingHostId(
   return null
 }
 
+type PendingDeletion = { key: string; mark: WorktreeDeleteState | undefined }
+
 export function dropConfirmedHostRow(
   set: WorktreeSliceSet,
   worktreeId: string,
   requiredExecutionHostId: ExecutionHostId,
   fallbackSurvivingHostId: ExecutionHostId | null = null,
-  ignoreWorkspaceCleanupScanSurvivors = false
+  ignoreWorkspaceCleanupScanSurvivors = false,
+  pending?: PendingDeletion
 ): boolean {
   let sameIdSurvives = false
   requestVirtualizedScrollAnchorRecord('[data-worktree-sidebar]')
@@ -122,8 +125,12 @@ export function dropConfirmedHostRow(
         requiredExecutionHostId,
         ignoreWorkspaceCleanupScanSurvivors
       ) !== null || fallbackSurvivingHostId !== null
-    const nextDeleteState = { ...state.deleteStateByWorktreeId }
-    delete nextDeleteState[getWorktreeDeleteStateKey(state, worktreeId, requiredExecutionHostId)]
+    // A late twin can change which key the row reads, or own a new deletion at that key.
+    let nextDeleteState = state.deleteStateByWorktreeId
+    if (pending?.mark && nextDeleteState[pending.key] === pending.mark) {
+      nextDeleteState = { ...nextDeleteState }
+      delete nextDeleteState[pending.key]
+    }
     return {
       worktreesByRepo: nextWorktreesByRepo,
       ...(nextDetectedWorktreesByRepo !== state.detectedWorktreesByRepo
@@ -152,7 +159,8 @@ export function prepareHostScopedRemovalCompletion(
   worktreeId: string,
   requiredExecutionHostId: ExecutionHostId | null,
   fallbackSurvivingHostId: ExecutionHostId | null,
-  ignoreScan: boolean
+  ignoreScan: boolean,
+  pending: PendingDeletion
 ): boolean {
   if (!requiredExecutionHostId) {
     return false
@@ -162,6 +170,6 @@ export function prepareHostScopedRemovalCompletion(
     fallbackSurvivingHostId
   return (
     survivor !== null &&
-    dropConfirmedHostRow(set, worktreeId, requiredExecutionHostId, survivor, ignoreScan)
+    dropConfirmedHostRow(set, worktreeId, requiredExecutionHostId, survivor, ignoreScan, pending)
   )
 }

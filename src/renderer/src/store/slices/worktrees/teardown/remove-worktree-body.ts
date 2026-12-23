@@ -237,7 +237,8 @@ export function createCompleteWorktreeRemoval(
         worktreeId,
         completionHostId,
         sameIdSurvivingHostId,
-        ignoreScan
+        ignoreScan,
+        { key: deleteStateKey, mark: deleteMark }
       )
       return keptTwin
     }
@@ -245,7 +246,7 @@ export function createCompleteWorktreeRemoval(
     if (completionHostId) {
       const detached = !samePairing()
       if (detached && get().deleteStateByWorktreeId[deleteStateKey] === deleteMark) {
-        get().clearWorktreeDeleteState(worktreeId, hostId)
+        get().clearWorktreeDeleteState(deleteStateKey)
       }
       if (detached || preserveTwin()) {
         await completeSameIdHostScopedRemoval({
@@ -298,7 +299,7 @@ export function createCompleteWorktreeRemoval(
       confirmedDiscards: options?.confirmedDiscards
     })
     if (!samePairing() && get().deleteStateByWorktreeId[deleteStateKey] === deleteMark) {
-      get().clearWorktreeDeleteState(worktreeId, hostId)
+      get().clearWorktreeDeleteState(deleteStateKey)
     }
     if (!keptTwin && canFinish() && !checkoutReplaced()) {
       pruneHostedReviewLinkMutationGenerations([worktreeId])
