@@ -191,12 +191,7 @@ export class PaneStarter {
         }
         throw error
       })
-      .finally(() => {
-        if (this.inFlight.get(ownerKey)?.result === start) {
-          this.ports.startEnded?.(pane)
-          this.inFlight.delete(ownerKey)
-        }
-      })
+      .finally(() => this.finishStart(ownerKey, pane, start))
     this.inFlight.set(ownerKey, { result: start })
     return start
   }
@@ -243,15 +238,23 @@ export class PaneStarter {
           throw error
         }
       )
-      .finally(() => {
-        if (this.inFlight.get(ownerKey)?.result === start) {
-          this.ports.startEnded?.(pane)
-          this.inFlight.delete(ownerKey)
-        }
-      })
+      .finally(() => this.finishStart(ownerKey, pane, start))
     this.inFlight.set(ownerKey, { result: start })
     start.catch(() => {})
     return result
+  }
+
+  private finishStart(key: string, pane: RestoredPane, start: PaneStart['result']): void {
+    if (this.inFlight.get(key)?.result === start) {
+      this.ports.startEnded?.(pane)
+      this.inFlight.delete(key)
+    }
+  }
+
+  hasLiveOrPendingStart(worktreeId: string, paneKey: string): boolean {
+    const pane = parsePaneKey(paneKey)
+    const pending = pane && this.inFlight.has(paneStartKey({ worktreeId, ...pane }))
+    return Boolean(pending || this.liveStart(paneKey))
   }
 
   /** A replacement commits its own binding. It never consumes a window start. */

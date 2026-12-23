@@ -7,7 +7,7 @@ export type LayoutPaneLiveness = {
   retiresBinding?: (paneKey: string, ptyId: string) => boolean
   /** Keep a restoring pane attachable without starting a process in a checkout being removed. */
   holdsPaneStart?: (workspace: string, tabId: string) => boolean
-  /** Main may have started a terminal before its layout binding is written. */
+  /** Keep pending starts and live terminals attachable before their layout binding is written. */
   hasLiveStart?: (paneKey: string) => boolean
   /** The pane's start ran its course on this terminal (it ended on its own): only restartPane or a resume record runs it again. */
   isStartConsumed?: (paneKey: string, ptyId: string | undefined) => boolean

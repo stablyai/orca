@@ -18,6 +18,7 @@ import {
   hostGuardsAutomaticRestores,
   isAutomaticPaneRestore,
   releaseDeferredCwdFence,
+  retainPaneWake,
   takeRequestedPaneWake
 } from './deferred-spawn-release'
 import { mainStartsPane } from './main-starts-pane'
@@ -259,16 +260,17 @@ export function defersToMainPaneStart(
   if (sleepingStartPaneSettled.has(session)) {
     return false
   }
-  const startOnView = (requested = takeRequestedPaneWake(session, connect)): void => {
+  const startOnView = (requested?: () => void): void => {
     session.mainPaneStartOnReveal = null
     const today = (): void => {
       settlePaneStartOwner(session.cacheKey, 'window')
       const resume = requested ?? connect
       resume()
     }
-    // Why re-armed on a refusal: a failed call is retried by the pane's next view.
+    const retry = requested && retainPaneWake(session, requested)
     const refused = (): void => {
-      session.mainPaneStartOnReveal = startOnView
+      session.mainPaneStartOnReveal = () =>
+        startOnView(takeRequestedPaneWake(session, connect) ?? retry?.())
     }
     const attach = (): void => {
       if (
@@ -302,7 +304,7 @@ export function defersToMainPaneStart(
     startOnView(requested)
   } else {
     // Why: a hidden pane waits for its first view, as a hidden sleeping agent does (#29459).
-    session.mainPaneStartOnReveal = startOnView
+    session.mainPaneStartOnReveal = () => startOnView(takeRequestedPaneWake(session, connect))
   }
   return true
 }

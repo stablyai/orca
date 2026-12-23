@@ -98,7 +98,7 @@ export async function attachToMainResumedSleepPane(
     return null
   }
   if (resumed === 'removing' || (automatic && !resumed)) {
-    if (!automatic) {
+    if (resumed === 'removing') {
       showPaneTerminalEnded(session)
     }
     releaseDeferredCwdFence(session)

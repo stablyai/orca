@@ -1,4 +1,4 @@
-import { worktreeIdentityKey } from '../../../shared/worktree/id'
+import { localWorktreeIdentityKey } from '../../../shared/worktree/id'
 import type { WorktreeRemovalRecord } from './worktree-removal-records'
 
 const NO_REMOVALS: ReadonlyMap<string, WorktreeRemovalRecord> = new Map()
@@ -14,7 +14,7 @@ export class WorktreeRemovalReservations extends Map<string, WorktreeRemovalReco
     if (!this.size) {
       return false
     }
-    const records = this.byCheckout.get(worktreeIdentityKey(id))
+    const records = this.byCheckout.get(localWorktreeIdentityKey(id, process.platform))
     return records ? Array.from(records).some((record) => !record.trashPath) : false
   }
 
@@ -27,7 +27,7 @@ export class WorktreeRemovalReservations extends Map<string, WorktreeRemovalReco
       this.removeRepoRecord(id, previous.repoId)
     }
     super.set(id, record)
-    const key = worktreeIdentityKey(id)
+    const key = localWorktreeIdentityKey(id, process.platform)
     const aliases = this.byCheckout.get(key) ?? new Set<WorktreeRemovalRecord>()
     if (previous) {
       aliases.delete(previous)
@@ -50,7 +50,7 @@ export class WorktreeRemovalReservations extends Map<string, WorktreeRemovalReco
       return false
     }
     this.removeRepoRecord(id, previous.repoId)
-    const key = worktreeIdentityKey(id)
+    const key = localWorktreeIdentityKey(id, process.platform)
     const aliases = this.byCheckout.get(key)
     aliases?.delete(previous)
     if (!aliases?.size) {

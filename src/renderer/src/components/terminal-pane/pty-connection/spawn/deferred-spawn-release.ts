@@ -12,6 +12,7 @@ import {
   requestSleepingAgentWakeOnMount,
   takeSleepingAgentWakeRequest
 } from '@/lib/agent-session/resume/sleeping-agent-wake-requests'
+import { getWorktreeDeleteStateKey } from '@/store/slices/worktrees/teardown/worktree-delete-state'
 import { hasWorktreeTeardownStarted } from '@/store/slices/worktrees/teardown/worktree-delete-state-types'
 import { showPaneTerminalEnded } from './main-pane-start-wait'
 import type { PendingStartupCommand } from '../startup/fresh-spawn-types'
@@ -73,6 +74,28 @@ export function takeRequestedPaneWake(
     } else {
       void session.startFreshSpawn()
     }
+  }
+}
+
+// A refusal may retry only the same sleeping agent, before a subsequent deletion attempt.
+export function retainPaneWake(session: ConnectPanePtySession, requested: () => void) {
+  const state = useAppStore.getState()
+  const record = session.getSleepingRecordForPane(state)?.record
+  const { worktreeId } = session.deps
+  const host = session.executionHostId
+  const key = getWorktreeDeleteStateKey(state, worktreeId, host)
+  const deletion = state.deleteStateByWorktreeId[key]
+  const held = holdsDeletedWorkspaceRestore(session)
+  return () => {
+    const current = useAppStore.getState()
+    return record &&
+      session.getSleepingRecordForPane(current)?.record === record &&
+      !deletion?.isDeleting &&
+      current.deleteStateByWorktreeId[key] === deletion &&
+      !current.getKnownWorktreeById(worktreeId, host)?.removing &&
+      (held || !holdsDeletedWorkspaceRestore(session))
+      ? requested
+      : undefined
   }
 }
 
