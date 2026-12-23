@@ -108,6 +108,51 @@ it.each([
   expect(folds()).toEqual(other.toSorted())
 })
 
+it("takes each item's folds from the window it left, not an old copy in another", () => {
+  const claimOfBot = (botId: string): WindowClaim => ({
+    kind: 'bot',
+    hostId: 'local',
+    botId,
+    homeWorkspaceKey: `folder:${botId}-home`
+  })
+  const chat = (botId: string) => botChatFoldKey('local', botId, 'one')
+  const homes = { x: 'local|folder:x-home', y: 'local|folder:y-home' }
+  const before = {
+    claims: [
+      { windowKey: 'win-b', claims: [claimOf(WS.outer), claimOfBot('x')] },
+      { windowKey: 'win-a', claims: [claimOf(WS.inner), claimOf(WS.inner2), claimOfBot('y')] }
+    ],
+    ownerByWorkspace: {
+      [WS.outer]: 'win-b',
+      [homes.x]: 'win-b',
+      [WS.inner]: 'win-a',
+      [WS.inner2]: 'win-a',
+      [homes.y]: 'win-a'
+    }
+  }
+  const row = (identity: string) => `lineage:${identity}`
+  show('main', before, [])
+  applyOwnershipSnapshot({
+    ...owned([]),
+    foldsByWindow: {
+      'win-b': {
+        collapsedGroups: ['project-group:inner', row(WS.inner), row(WS.outer)],
+        botChatFolds: { [chat('x')]: 'open', [chat('y')]: 'open' }
+      },
+      'win-a': {
+        collapsedGroups: ['project:repo:app', 'project:repo:api', row(homes.x)],
+        botChatFolds: { [chat('x')]: 'folded', [chat('y')]: 'folded' }
+      }
+    }
+  })
+
+  expect(folds()).toEqual([row(WS.outer), 'project:repo:api'].toSorted())
+  expect(useAppStore.getState().botChatFolds).toEqual({
+    [chat('x')]: 'open',
+    [chat('y')]: 'folded'
+  })
+})
+
 it('changes nothing for what leaves, or before the window knows what it holds', () => {
   show('main', owned([]), ['project-group:outer'])
   applyOwnershipSnapshot({ ...owned([WS.inner]), ...from('main', ['project-group:outer']) })

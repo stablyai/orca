@@ -218,7 +218,7 @@ describe('project-window sidebar scoping from O1 snapshot (§3b)', () => {
     expect(rows).toEqual([])
   })
 
-  it('reads O1 ownerByWorkspace exclusively, keeps compact repo header, ignores main repo/host filters and collapse state, and keeps row filters (W23)', () => {
+  it('reads O1 ownerByWorkspace exclusively, keeps compact repo header, ignores main repo/host filters and a folded host, and keeps row filters (W23)', () => {
     const wsNormal = makeWorktree('a-normal', 'repo-a')
     const wsDefaultBranch = makeWorktree('a-main', 'repo-a', { isMainWorktree: true })
     const wsOwnedByMain = makeWorktree('a-main-owned', 'repo-a')
@@ -254,7 +254,7 @@ describe('project-window sidebar scoping from O1 snapshot (§3b)', () => {
         visibleHostIds: [SSH_HOST],
         hideDefaultBranchWorkspace: true
       },
-      collapsedGroups: new Set(['repo:repo-a', 'host:local'])
+      collapsedGroups: new Set(['host:local', 'all'])
     })
 
     expect(rows.some((r) => r.type === 'header' && r.repo?.id === 'repo-a')).toBe(true)
@@ -529,6 +529,30 @@ describe('project-window sidebar scoping from O1 snapshot (§3b)', () => {
     expect(rows(new Set(['project-group:g-inner'])).join(' ')).toBe(
       'Outer outer ws-outer Inner loose ws-loose'
     )
+  })
+
+  it('folds the one project of a project window, but nothing in a tab window', () => {
+    const rowTypes = (kind: 'project' | 'tab') => {
+      const scope = {
+        windowKey: 'win-2',
+        hostId: LOCAL_EXECUTION_HOST_ID,
+        repoId: 'repo-a',
+        workspaceKey: 'a1',
+        snapshot: {
+          claims: [],
+          ownerByWorkspace: { [workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, 'a1')]: 'win-2' }
+        }
+      } as const
+      return buildProjectWindowRows({
+        repos: [repoA],
+        worktrees: [makeWorktree('a1', 'repo-a')],
+        projectWindowScope: kind === 'tab' ? { ...scope, kind } : { ...scope, kind },
+        collapsedGroups: new Set(['repo:repo-a', 'project:repo:repo-a'])
+      }).map(({ type }) => type)
+    }
+
+    expect(rowTypes('project')).toEqual(['header'])
+    expect(rowTypes('tab')).toContain('item')
   })
 
   it('scopes local and SSH folder workspaces with their owning project groups and ignores inherited row filters in tab windows', () => {

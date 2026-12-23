@@ -162,7 +162,6 @@ export function SidebarBotsSectionContent({
   const showNoFolder =
     draggingId && grouped && drag.draggedKeys.some((key) => grouped.byKey.has(key))
   const listShown = !collapsed && rows.length > 0
-  const onlyBot = windowScoped && savedEntries.length === 1 && unresolvedClaims.length === 0
   // Previous/Next workspace reaches the bot rows on screen, and a held key previews them as in Projects.
   cycle.useBotsKeyboardCyclePublication({ entries, listRef, listShown, onOpenBot })
   const { keyboardPreview, isActiveHome } = cycle.useBotsActiveHome(botWorkspaceId, entries)
@@ -354,7 +353,7 @@ export function SidebarBotsSectionContent({
                           isActive: isActiveHome(entry.bot, entry.home.id),
                           onOpen: onOpenBot,
                           drag: entryDrag,
-                          alwaysExpanded: onlyBot,
+                          alwaysExpanded: tabScoped,
                           ignoreSleepingWorkers: tabScoped,
                           onShortcutWorkersChange,
                           ...rename,

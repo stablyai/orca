@@ -116,14 +116,14 @@ export function withoutProjectAndHostFilters(filters: WorkspaceRowFilters): Work
   }
 }
 
-/** Keep the collapse keys that apply in a scoped window; the one project of a project window never folds. */
+/** Keep the collapse keys that apply in a scoped window; a tab window's project never folds. */
 export function filterCollapsedGroupsForProjectWindow(
   collapsedGroups: ReadonlySet<string>,
   scope: ProjectWindowScope
 ): Set<string> {
   const next = new Set<string>()
   for (const key of collapsedGroups) {
-    const foldsProject = scope.kind !== 'workspace' && isProjectSectionGroupKey(key)
+    const foldsProject = scope.kind === 'tab' && isProjectSectionGroupKey(key)
     if (foldsProject || key.startsWith('host:') || key === ALL_GROUP_KEY) {
       continue
     }

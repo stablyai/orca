@@ -37,6 +37,8 @@ export type PersistedWindowRecord = {
 export type PersistedWindowListFile = {
   readonly version: typeof PERSISTED_WINDOW_LIST_VERSION
   readonly windows: PersistedWindowRecord[]
+  /** Absent in files of versions that saved a project window's folds without showing them. */
+  readonly projectWindowsFold?: true
 }
 
 export type PlannedRestoreWindow<Kind extends FullAppWindowKind = FullAppWindowKind> = {
