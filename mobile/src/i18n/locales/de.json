@@ -1724,6 +1724,9 @@
       "waitingOnCommands_other": "Warten auf {{count}} Befehle",
       "waitingOnTasks_one": "Warten auf {{count}} Hintergrundaufgabe",
       "waitingOnTasks_other": "Warten auf {{count}} Hintergrundaufgaben"
+    },
+    "question": {
+      "openInItems": "Unter „Einträge“ öffnen"
     }
   },
   "common": {

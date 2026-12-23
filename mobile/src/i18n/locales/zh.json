@@ -1720,6 +1720,9 @@
       "waitingOnCommands_other": "正在等待 {{count}} 条命令执行完毕",
       "waitingOnTasks_one": "正在等待 {{count}} 个后台任务完成",
       "waitingOnTasks_other": "正在等待 {{count}} 个后台任务完成"
+    },
+    "question": {
+      "openInItems": "在“事项”中打开"
     }
   },
   "common": {

@@ -5478,7 +5478,8 @@
       "ownWords": "Answer in your own words",
       "readMore": "Tap to read more",
       "wordsOnly": "An answer here is words only. Close this to send files to the chat.",
-      "noLongerOpen": "This no longer needs an answer. Close this to go back to the chat."
+      "noLongerOpen": "This no longer needs an answer. Close this to go back to the chat.",
+      "openInItems": "Open in Items"
     },
     "turnEffects": {
       "automationUpdated": "{{name}} updated",

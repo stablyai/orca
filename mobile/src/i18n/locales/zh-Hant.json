@@ -1737,6 +1737,9 @@
       "waitingOnCommands_other": "正在等待 {{count}} 個命令完成",
       "waitingOnTasks_one": "正在等待 {{count}} 個背景任務完成",
       "waitingOnTasks_other": "正在等待 {{count}} 個背景任務完成"
+    },
+    "question": {
+      "openInItems": "在「項目」中開啟"
     }
   },
   "common": {
