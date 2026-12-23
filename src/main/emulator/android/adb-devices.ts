@@ -85,7 +85,8 @@ export function parseWmSize(stdout: string): { width: number; height: number } |
 
 /** The default display's size in its current rotation, from `dumpsys window displays`. */
 export function parseCurrentDisplaySize(stdout: string): { width: number; height: number } | null {
-  const match = /\bcur=(\d+)x(\d+)/.exec(stdout)
+  const display = stdout.split(/(?=mDisplayId=)/).find((part) => /^mDisplayId=0\b/.test(part))
+  const match = /\bcur=(\d+)x(\d+)/.exec(display ?? '')
   return match ? { width: Number(match[1]), height: Number(match[2]) } : null
 }
 
