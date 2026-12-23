@@ -9,6 +9,8 @@ export function getUsageProviderAccountsSectionId(
       return 'accounts-claude'
     case 'codex':
       return 'accounts-codex'
+    case 'gemini':
+      return 'accounts-gemini'
     case 'opencode-go':
       return 'accounts-opencode-go'
     case 'minimax':
@@ -29,6 +31,8 @@ export function getUsageProviderAccountsSectionId(
       return 'accounts-zcode'
     case 'deepseek':
       return 'accounts-deepseek'
+    case 'mistral-vibe':
+      return 'accounts-mistral-vibe'
   }
 }
 

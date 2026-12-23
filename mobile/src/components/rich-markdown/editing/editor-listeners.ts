@@ -1,4 +1,5 @@
 import { emitChange } from './editor-content'
+import { bareUrlLink, isBareUrl } from '../serialization/html-emphasis-delimiter'
 import { applySelectionRange, caretRangeAtPoint, focusEditor } from './editor-selection'
 import { editorElement } from './editor-surface'
 import { post } from '../document/host-bridge'
@@ -50,7 +51,8 @@ function handleClick(scope: RichMarkdownEditorScope, event: MouseEvent) {
   const link = closestFrom(event.target, 'a[href]')
   if (link) {
     event.preventDefault()
-    post(scope, { type: 'openLink', url: link.getAttribute('href') ?? '' })
+    const url = isBareUrl(link) ? bareUrlLink(link) : (link.getAttribute('href') ?? '')
+    post(scope, { type: 'openLink', url })
     return
   }
   if (!checkboxAt(event.target)) {

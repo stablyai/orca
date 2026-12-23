@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 
 import { act, cleanup, render } from '@testing-library/react'
+import { _resetIOSDetectionForTests } from '@tanstack/react-virtual'
 import { useRef } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { NativeChatTranscriptSlot } from '../../conversation/slots/native-chat-transcript-slots'
@@ -102,10 +103,134 @@ function mountTranscript(tail: readonly string[]) {
   return { scroller, view, runFrames, jumpTo, show, rowInView }
 }
 
+/** Lets a test report a measured row's size, as the browser's ResizeObserver would. */
+function stubRowResizeObserver(): (width: number, height: number) => void {
+  let observed: (width: number, height: number) => void = () => {}
+  vi.stubGlobal(
+    'ResizeObserver',
+    class implements ResizeObserver {
+      constructor(private readonly callback: ResizeObserverCallback) {}
+      observe(target: Element): void {
+        if (target.hasAttribute('data-index')) {
+          observed = (width, height) => {
+            const box = [{ inlineSize: width, blockSize: height }]
+            this.callback(
+              [
+                {
+                  target,
+                  borderBoxSize: box,
+                  contentBoxSize: box,
+                  devicePixelContentBoxSize: box,
+                  contentRect: new DOMRect(0, 0, width, height)
+                }
+              ],
+              this
+            )
+          }
+        }
+      }
+      unobserve(): void {}
+      disconnect(): void {}
+    }
+  )
+  return (width, height) => observed(width, height)
+}
+
 describe('useNativeChatViewportAlign', () => {
   afterEach(() => {
     cleanup()
     vi.restoreAllMocks()
+    vi.unstubAllGlobals()
+  })
+
+  it.each([
+    [750, 900, 140, 100],
+    [900, 750, 100, 140],
+    [288.015625, 288.03125, 44, 22]
+  ])(
+    'anchors a backward reader for every cached resize of a row above it (%s to %s px)',
+    (from, to, oldSize, newSize) => {
+      const measure = stubRowResizeObserver()
+      const { scroller, view } = mountTranscript(range('row-', 80))
+      const row = render(<div key="first" data-index="14" ref={view.current?.measureRow} />)
+      act(() => measure(from, oldSize))
+      const scrollBack = (): number => {
+        act(() => scroller.scrollTo({ top: scroller.scrollTop - 10 }))
+        return scroller.scrollTop
+      }
+      act(() => scroller.scrollTo({ top: 2000 }))
+
+      let top = scrollBack()
+      act(() => measure(from, oldSize + 5))
+      expect(scroller.scrollTop).toBe(top + 5)
+      top = scrollBack()
+      row.rerender(<div key="remounted" data-index="14" ref={view.current?.measureRow} />)
+      act(() => measure(to, newSize))
+      expect(scroller.scrollTop).toBe(top + newSize - (oldSize + 5))
+      top = scrollBack()
+      act(() => measure(to, newSize + 5))
+      expect(scroller.scrollTop).toBe(top + 5)
+      // A width-only observation has no height delta, so nothing moves.
+      act(() => measure(from, newSize + 5))
+      expect(scroller.scrollTop).toBe(top + 5)
+      act(() => measure(from, newSize + 10))
+      expect(scroller.scrollTop).toBe(top + 10)
+    }
+  )
+
+  // The virtualizer folds a held correction into its offset before the DOM sees it; that is no unseen write.
+  describe('while an iOS touch holds scroll writes', () => {
+    afterEach(() => {
+      _resetIOSDetectionForTests()
+      vi.useRealTimers()
+    })
+
+    function holdAboveReader() {
+      vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue(
+        'Mozilla/5.0 (iPhone) AppleWebKit/605.1.15'
+      )
+      _resetIOSDetectionForTests()
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+      const measure = stubRowResizeObserver()
+      const { scroller, view } = mountTranscript(range('row-', 80))
+      render(<div data-index="14" ref={view.current?.measureRow} />)
+      act(() => measure(800, ROW_PX))
+      act(() => scroller.scrollTo({ top: 2000 }))
+      act(() => scroller.scrollTo({ top: 1990 }))
+      scroller.dispatchEvent(new Event('touchstart'))
+      let size = ROW_PX
+      const resize = (delta: number): void => {
+        size += delta
+        act(() => measure(800, size))
+      }
+      const release = (): void => {
+        scroller.dispatchEvent(new Event('touchend'))
+        act(() => vi.advanceTimersByTime(200))
+      }
+      return { scroller, resize, release }
+    }
+
+    it.each([
+      [[20, -20], 0],
+      [[32, -24], 8],
+      [[32, 24], 56]
+    ])('compensates every resize of %j above the reader', (deltas, net) => {
+      const { scroller, resize, release } = holdAboveReader()
+      deltas.forEach(resize)
+      expect(scroller.scrollTop).toBe(1990)
+      release()
+      expect(scroller.scrollTop).toBe(1990 + net)
+    })
+
+    it('still rejects a resize after an unseen DOM scroll write', () => {
+      const { scroller, resize, release } = holdAboveReader()
+      resize(32)
+      scroller.scrollTop -= 12
+      resize(24)
+      release()
+      // Only the first, held correction lands on top of the unseen write.
+      expect(scroller.scrollTop).toBe(1978 + 32)
+    })
   })
 
   it('keeps a jump on its row when older history is prepended while the jump settles', () => {
@@ -115,7 +240,7 @@ describe('useNativeChatViewportAlign', () => {
     // The reading position restored onto the second-to-last turn, which sits too low to reach the top.
     transcript.jumpTo(198)
     const landed = transcript.rowInView('new-198')
-    expect(landed).toBe(180)
+    expect(landed).toBe(184)
 
     // The rest of the initial history lands before the jump's reconcile settles.
     transcript.show([...range('old-', 30), ...tail])

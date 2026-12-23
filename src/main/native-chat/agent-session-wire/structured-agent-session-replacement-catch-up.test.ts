@@ -2,7 +2,10 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
-import { agentSessionRecordFixture } from '../../../shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
+import {
+  agentSessionLeaseFixture,
+  agentSessionRecordFixture
+} from '../../../shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
 import type { AgentSessionProviderHandleLink } from '../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import {
   AGENT_JOURNAL_THREAD_SCOPE,
@@ -29,7 +32,9 @@ import { structuredAgentSessionRideAlong } from './structured-agent-session-ride
 
 it('carries the earlier journal once for a replacement, including after it has been resumed', async () => {
   const stateDirectory = await mkdtemp(join(tmpdir(), 'orca-replacement-context-'))
-  const record = agentSessionRecordFixture()
+  const record = agentSessionRecordFixture(
+    agentSessionLeaseFixture({ sessionId: 'bot-group-member-replacement' })
+  )
   const { sessionId } = record
   const replacement: AgentSessionProviderHandleLink = {
     linkId: 'replacement',
@@ -113,6 +118,17 @@ it('carries the earlier journal once for a replacement, including after it has b
         await rideAlong.prepareCatchUp(signal)
         return rideAlong
       }
+      // Direct room resends have neither a personal source nor a host continuation origin.
+      const resend = { ...message('Review the build'), origin: 'automation-run' as const }
+      const roomWake = structuredAgentSessionRideAlong(
+        { sessionId, journal, record: () => record },
+        { ...submission('room-resend'), source: undefined },
+        resend
+      )
+      await roomWake.claim(2, scope)
+      await roomWake.prepareCatchUp()
+      expect(messageWords(roomWake.outgoing(resend))).toContain('[user] Earlier saved message')
+
       const abortedController = new AbortController()
       abortedController.abort()
       const cancelled = await claim('cancelled', message('Cancelled'), 2, abortedController.signal)
@@ -674,6 +690,97 @@ it('withdraws queued catch-up exports before reader admission when aborted and r
     expect(continuationExecutions).toBe(1)
     expect(admission.stats()).toMatchObject({ inFlight: 0, unconsumed: 0, waiting: 0 })
   } finally {
+    await rm(stateDirectory, { recursive: true, force: true })
+  }
+})
+
+it('hands a portable rewind its kept history once, and nothing when none was kept', async () => {
+  const stateDirectory = await mkdtemp(join(tmpdir(), 'orca-portable-catch-up-'))
+  const record = agentSessionRecordFixture()
+  const { sessionId } = record
+  record.provider = 'pi'
+  record.providerHandleChain = []
+  record.providerContextBoundary = { operationId: 'rewind:rewind-op', afterFence: 1, clearedAt: 1 }
+  record.rewind = {
+    operationId: 'rewind-op',
+    callerKey: 'caller',
+    itemId: 'item',
+    expectedEpoch: 'epoch',
+    phase: 'completed',
+    portable: true
+  }
+  const user = (text: string): AgentJournalMessageItem => ({
+    kind: 'message',
+    role: 'user',
+    blocks: [{ type: 'text', text }]
+  })
+  const submission = (clientMessageId: string): AgentJournalSubmission => ({
+    clientMessageId,
+    fence: 2,
+    payloadFingerprint: 'fingerprint',
+    dispatchState: 'pending',
+    providerItemId: null,
+    reason: null,
+    source: { kind: 'user' },
+    submittedAt: 2,
+    resolvedAt: null
+  })
+  try {
+    const database = await openTestAgentSessionDatabase(stateDirectory)
+    const journal = await AgentSessionJournal.open({
+      database,
+      identity: {
+        sessionId,
+        workspaceId: record.location.workspaceId,
+        hostId: 'local',
+        agent: 'pi',
+        providerHandle: null
+      }
+    })
+    try {
+      const send = async (id: string, text: string) => {
+        await journal.appendItem({ provider: 'orca', clientMessageId: id }, user(text), {
+          fence: 2,
+          turnScope: AGENT_JOURNAL_THREAD_SCOPE
+        })
+        const rideAlong = structuredAgentSessionRideAlong(
+          { sessionId, journal, record: () => record },
+          submission(id),
+          user(text)
+        )
+        await rideAlong.claim(2, AGENT_JOURNAL_THREAD_SCOPE)
+        await rideAlong.prepareCatchUp()
+        const words = messageWords(rideAlong.outgoing(user(text)))
+        await rideAlong.taken(2)
+        return words
+      }
+      // Rewound to the first message: nothing is kept, and later turns are never handed back.
+      expect(await send('first', 'First after rewind')).toBe('First after rewind')
+      expect(await send('second', 'Second message')).toBe('Second message')
+
+      record.rewind = { ...record.rewind, operationId: 'rewind-again' }
+      record.providerContextBoundary = {
+        operationId: 'rewind:rewind-again',
+        afterFence: 2,
+        clearedAt: 2
+      }
+      const carried = await send('third', 'After the second rewind')
+      expect(carried).toContain('Second message')
+      expect(carried.endsWith('After the second rewind')).toBe(true)
+      expect(await send('fourth', 'Next')).toBe('Next')
+      const notice = await journal.reads.itemBody(
+        agentJournalSubmissionKey('history-catch-up:rewind-rewind-again')
+      )
+      expect(notice).toMatchObject({
+        presentation: AGENT_SESSION_TURN_NOTICE_PRESENTATION,
+        text: 'Pi got the earlier conversation as context.',
+        readWith: 'third'
+      })
+    } finally {
+      await journal.close()
+    }
+  } finally {
+    await closeTestAgentSessionDatabase(stateDirectory)
     await rm(stateDirectory, { recursive: true, force: true })
   }
 })

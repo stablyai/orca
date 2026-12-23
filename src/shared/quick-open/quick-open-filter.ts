@@ -9,6 +9,7 @@ import {
 // caches/state, never hand-edited. Do NOT add user-authored dotdirs (.config, .ssh, .github) — users open files there.
 export const HIDDEN_DIR_BLOCKLIST: ReadonlySet<string> = new Set([
   '.git',
+  '.jj',
   '.next',
   '.nuxt',
   '.cache',
@@ -44,7 +45,7 @@ function containsBlockedRelPath(path: string, blockedPath: string): boolean {
 /** Segment-walk without split allocation for ~100k-file repos; backstop rg/git pruning when blocked paths slip through. */
 export function shouldIncludeQuickOpenPath(path: string): boolean {
   for (const blockedPath of HIDDEN_PATH_BLOCKLIST) {
-    if (containsBlockedRelPath(path, blockedPath)) {
+    if (path.includes(blockedPath) && containsBlockedRelPath(path, blockedPath)) {
       return false
     }
   }
@@ -55,8 +56,10 @@ export function shouldIncludeQuickOpenPath(path: string): boolean {
     if (end === -1) {
       end = len
     }
-    const segment = path.substring(start, end)
-    if (segment === NON_DOTTED_PRUNE || HIDDEN_DIR_BLOCKLIST.has(segment)) {
+    if (
+      (path[start] === '.' && HIDDEN_DIR_BLOCKLIST.has(path.substring(start, end))) ||
+      (end - start === NON_DOTTED_PRUNE.length && path.startsWith(NON_DOTTED_PRUNE, start))
+    ) {
       return false
     }
     start = end + 1
@@ -169,8 +172,9 @@ export function buildRgArgsForQuickOpen(opts: RgArgsOptions): RgArgs {
   const excludeGlobs: string[] = []
   for (const prefix of opts.excludePathPrefixes) {
     // Directory-match form so rg prunes the nested worktree's traversal, not just its listed files.
-    excludeGlobs.push('--glob', `!${escapeGlobPath(prefix)}`)
-    excludeGlobs.push('--glob', `!${escapeGlobPath(prefix)}/**`)
+    // Leading `/` anchors at the cwd root; a bare `wt` would also prune `src/wt` (gitignore rules).
+    excludeGlobs.push('--glob', `!/${escapeGlobPath(prefix)}`)
+    excludeGlobs.push('--glob', `!/${escapeGlobPath(prefix)}/**`)
   }
 
   const primary = [

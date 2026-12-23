@@ -1,8 +1,8 @@
-import { runProcessSync } from '@orca/process-host'
 import fs from 'node:fs'
 import path from 'node:path'
 import process from 'node:process'
 import { pathToFileURL } from 'node:url'
+import { executeTypecheckSync } from '../../config/scripts/typecheck/project-execution/run-typecheck-projects-in-parallel.mjs'
 import { resolveMobileTypecheckCommand } from './mobile-typecheck-compiler.mjs'
 import { printNodeTestsFailure, runNodeTestsTypecheck } from './check-node-tests-typecheck.mjs'
 
@@ -17,6 +17,10 @@ const ERROR_LINE = /^(\S.*?)\(\d+,\d+\): error TS\d+:/
 export const TESTS_OUTSIDE_PROGRAM = new Map([
   [
     'src/worktree/catalog/large-catalog-page.test.ts',
+    'Checked transfer: strict Node program over emitted phone/host declarations (tsconfig.test.node.json)'
+  ],
+  [
+    'src/session/native-chat/input/session-options/mobile-session-option-picks-host.test.ts',
     'Checked transfer: strict Node program over emitted phone/host declarations (tsconfig.test.node.json)'
   ]
 ])
@@ -150,7 +154,8 @@ export function diffBaseline(current, baseline) {
 // Type errors are expected; only compiler crash is fatal. One pass collects both program files and diagnostics.
 export function collectTypecheckPass(root = process.cwd()) {
   const command = resolveMobileTypecheckCommand(PROJECT, root)
-  const result = runProcessSync({
+  const result = executeTypecheckSync({
+    finishCache: command.finishCache,
     program: command.program,
     args: [...command.args, '--listFiles'],
     cwd: command.cwd,

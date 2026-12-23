@@ -19,12 +19,8 @@ import { SESSION_TAB_CREATE_TERMINAL_METHOD } from './session-tab-create-termina
 import { SESSION_TAB_LIST_METHOD } from './session-tab-list-method'
 import { createSessionTabsRetirementProofDelta } from './session-tabs-retirement-proof-delta'
 import { createSessionTabsSenderDelta } from './session-tabs-sender-delta'
-import { MOBILE_SESSION_TABS_STREAM_FRAME_BUDGET_BYTES } from './session-tabs-mobile-sender-budget'
-import {
-  projectSessionTabUnreadForClient,
-  sessionTabsShowAnyPane,
-  sessionTabUnreadMarks
-} from './session-tab-unread-projection'
+import { MOBILE_BRIDGE_STREAM_EVENT_PAYLOAD_BUDGET_BYTES } from '../../../../../shared/mobile-bridge/mobile-bridge-frame-bytes'
+import { resolveSessionTabUnread, sessionTabsShowAnyPane } from './session-tab-unread-projection'
 import { prepareStructuredTabsIfSupported } from './structured-session-tab-restore'
 import '../../../../../shared/remote-runtime/protocol/protocol-version'
 import { createSessionTabsTabDeltaEncoder } from '../../../../../shared/remote-runtime/session-graph/session-tabs-tab-delta'
@@ -125,29 +121,35 @@ export const SESSION_TAB_METHODS = [
       let currentSnapshot: Awaited<ReturnType<typeof runtime.listMobileSessionTabs>> | undefined
       const proofDelta = createSessionTabsRetirementProofDelta(clientCapabilities)
       const senderDelta = createSessionTabsSenderDelta(
-        clientKind === 'mobile' ? MOBILE_SESSION_TABS_STREAM_FRAME_BUDGET_BYTES : undefined
+        clientKind === 'mobile' ? MOBILE_BRIDGE_STREAM_EVENT_PAYLOAD_BUDGET_BYTES : undefined
       )
       const tabDelta = createSessionTabsTabDeltaEncoder(clientCapabilities)
+      const projectBase = (
+        snapshot: NonNullable<typeof currentSnapshot>,
+        capabilities = capabilitySource?.current ?? clientCapabilities
+      ) => projectSessionTabsForClient(snapshot, clientKind, capabilities, runtime, !!watching)
       const project = (
         snapshot: NonNullable<typeof currentSnapshot>,
         capabilities = capabilitySource?.current ?? clientCapabilities
-      ) =>
-        projectSessionTabUnreadForClient(
-          runtime,
-          projectSessionTabsForClient(snapshot, clientKind, capabilities, runtime, !!watching),
-          unreadClient
-        )
+      ) => {
+        const resolved = resolveSessionTabUnread(runtime, snapshot, unreadClient)
+        return {
+          snapshot: resolved.apply(projectBase(snapshot, capabilities)),
+          unreadMarks: resolved.unreadMarks
+        }
+      }
       let sentUnreadMarks = ''
       const emitSnapshot = (
-        projected: NonNullable<typeof currentSnapshot>,
+        {
+          snapshot: projected,
+          unreadMarks
+        }: { snapshot: NonNullable<typeof currentSnapshot>; unreadMarks: string },
         type: 'snapshot' | 'updated'
       ): void => {
         if (released) {
           return
         }
-        sentUnreadMarks = currentSnapshot
-          ? sessionTabUnreadMarks(runtime, currentSnapshot, unreadClient)
-          : ''
+        sentUnreadMarks = unreadMarks
         const launch = readCreatedWorkspaceLaunch(runtime, projected.worktree)
         const launchAware = launch ? { ...projected, initialSurfaceLaunch: launch } : projected
         const encoded =
@@ -164,7 +166,9 @@ export const SESSION_TAB_METHODS = [
           if (!released && currentSnapshot) {
             const projected = project(currentSnapshot)
             // The last frame was projected with the previous set; a change it ignores sends nothing.
-            if (!isDeepStrictEqual(projected, project(currentSnapshot, previous))) {
+            if (
+              !isDeepStrictEqual(projected.snapshot, project(currentSnapshot, previous).snapshot)
+            ) {
               emitSnapshot(projected, 'updated')
             }
           }
@@ -174,12 +178,21 @@ export const SESSION_TAB_METHODS = [
         unreadClient === 'mobile'
           ? runtime.onAgentListChanged((paneKeys) => {
               if (
-                !released &&
-                currentSnapshot &&
-                (paneKeys === null || sessionTabsShowAnyPane(currentSnapshot, paneKeys)) &&
-                sessionTabUnreadMarks(runtime, currentSnapshot, unreadClient) !== sentUnreadMarks
+                released ||
+                !currentSnapshot ||
+                (paneKeys !== null && !sessionTabsShowAnyPane(currentSnapshot, paneKeys))
               ) {
-                emitSnapshot(project(currentSnapshot), 'updated')
+                return
+              }
+              const resolved = resolveSessionTabUnread(runtime, currentSnapshot, unreadClient)
+              if (resolved.unreadMarks !== sentUnreadMarks) {
+                emitSnapshot(
+                  {
+                    snapshot: resolved.apply(projectBase(currentSnapshot)),
+                    unreadMarks: resolved.unreadMarks
+                  },
+                  'updated'
+                )
               }
             })
           : () => {}

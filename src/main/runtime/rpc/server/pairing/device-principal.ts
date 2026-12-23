@@ -48,7 +48,9 @@ export function callerScopeOf(device: DeviceEntry, hasUpgradeOrigin = false): Rp
     : {
         kind: 'runtime-paired',
         grants: device.grants ?? [],
-        ...(hasUpgradeOrigin || device.ephemeral ? { browser: true } : {}),
+        ...(hasUpgradeOrigin || device.ephemeral || device.delegatedBrowser
+          ? { browser: true }
+          : {}),
         ...(isTestRelayRuntimeDevice(device) ? { relayCredentialSelf: true as const } : {})
       }
 }
@@ -68,7 +70,8 @@ export function botSharePrincipalOf(
 }
 
 /** The one place a share device's scope is stamped: who it acts for, and whether its Orca (by the
- *  capabilities its handshake sent) works in the agent's workspaces. */
+ *  capabilities its handshake sent) works in the agent's workspaces. A chat-only phone's saved mark
+ *  decides alone: nothing it claims is read. */
 export function botShareCallerScopeOf(
   device: BotShareDevice,
   clientCapabilities: readonly string[] | undefined
@@ -77,9 +80,11 @@ export function botShareCallerScopeOf(
     kind: 'bot-share',
     botId: device.botId,
     accountId: device.accountId,
-    ...(clientCapabilities?.includes(BOTS_SHARE_WORKSPACES_CAPABILITY)
-      ? { workspaceTier: true as const }
-      : {})
+    ...(device.accountPhone
+      ? { chatOnly: true as const }
+      : clientCapabilities?.includes(BOTS_SHARE_WORKSPACES_CAPABILITY)
+        ? { workspaceTier: true as const }
+        : {})
   }
 }
 

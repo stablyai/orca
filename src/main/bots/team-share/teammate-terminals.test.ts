@@ -8,6 +8,11 @@ import { ownerWindowProbe } from './owner-window-probe.test-support'
 import { buildBody, postHookEvent } from '../../agent-hooks/server/testing/server.test-fixtures'
 import { projectPluginAgentStatusChangedPayload } from '../../plugins/events/plugin-agent-status-event'
 import { makePaneKey } from '../../../shared/workspace-layout/stable-pane-id'
+import {
+  countNeedsYouForBadge,
+  subscribeNeedsYouBadgeChanges,
+  WaitingPanesTracker
+} from '../../runtime/push/needs-you-badge-count'
 import type { PtyLayoutTarget } from '../../runtime/terminal/layout/terminal-layout-state'
 import { B, C, O, rig, settleTeammateRig, SCOPE, TEAMMATE } from './teammate-tabs.test-support'
 import {
@@ -313,9 +318,21 @@ it('keeps a finished agent in a teammate’s terminal off the owner’s sidebar 
   const ownersFeed: string[] = []
   const everyPane: string[] = []
   const pluginsFeed: string[] = []
+  const badgeSource = {
+    getAgentStatusSnapshotFn: () => hooks.server.getStatusSnapshot(),
+    getAgentStatusRowsForPane: (paneKey: string) => hooks.server.getStatusSnapshotForPane(paneKey),
+    agentTransitions: r.runtime.agentTransitions
+  }
+  const badgeWaitingPanes = new WaitingPanesTracker()
+  const badgeChanged = vi.fn()
   const stops = [
     r.runtime.agentTransitions.subscribeHostLists((change) => ownersFeed.push(change.paneKey)),
     r.runtime.agentTransitions.subscribe((change) => everyPane.push(change.paneKey)),
+    subscribeNeedsYouBadgeChanges(badgeSource, {
+      isActive: () => true,
+      onChange: badgeChanged,
+      waitingPanes: badgeWaitingPanes
+    }),
     // What the plugin host forwards of each accepted row.
     hooks.server.subscribeEnrichedStatus((row) => {
       const event = projectPluginAgentStatusChangedPayload(row, null)
@@ -352,10 +369,21 @@ it('keeps a finished agent in a teammate’s terminal off the owner’s sidebar 
         .getStatusSnapshotForPane(makePaneKey(matesTab!, matesLeaf!))
         .map((row) => row.worktreeId)
     ).toEqual([r.runtime['ptysById'].get(mates.ptyId)!.worktreeId])
+    // A teammate's waiting terminal raises neither owner alerts nor the owner's app-icon badge.
+    const matesWaitingPane = makePaneKey(matesTab!, matesLeaf!)
+    hooks.report({ paneKey: matesWaitingPane, worktreeId: r.workspace, state: 'waiting' })
+    expect(badgeChanged).not.toHaveBeenCalled()
+    expect((await countNeedsYouForBadge(badgeSource)).count).toBe(0)
+    expect(
+      (await countNeedsYouForBadge(badgeSource, Date.now, { waitingPanes: badgeWaitingPanes }))
+        .count
+    ).toBe(0)
+
     const matesPane = runAgent(mates.id)
     await chatTabCommandsSettled()
     expect(everyPane).toContain(matesPane)
     expect(ownersFeed).toEqual([])
+    expect(badgeChanged).not.toHaveBeenCalled()
     // As a paired computer's agent would: named by the Home, never their own workspace's key.
     expect(pluginsFeed).toContain(`${matesPane} in ${r.workspace}`)
     expect(pluginsFeed.every((event) => event.endsWith(` in ${r.workspace}`))).toBe(true)
@@ -368,9 +396,22 @@ it('keeps a finished agent in a teammate’s terminal off the owner’s sidebar 
     hooks.report({ paneKey: strayPane, worktreeId: r.workspace, state: 'working' })
     expect(everyPane).not.toContain(strayPane)
     expect(ownersFeed).toEqual([])
+    const [ownersTab, ownersLeaf] = owners.id.split('::')
+    hooks.report({
+      paneKey: makePaneKey(ownersTab!, ownersLeaf!),
+      worktreeId: r.workspace,
+      state: 'waiting'
+    })
+    expect(badgeChanged).toHaveBeenCalled()
+    expect((await countNeedsYouForBadge(badgeSource)).count).toBe(1)
+    expect(
+      (await countNeedsYouForBadge(badgeSource, Date.now, { waitingPanes: badgeWaitingPanes }))
+        .count
+    ).toBe(1)
     const ownersPane = runAgent(owners.id)
     expect(ownersFeed).toContain(ownersPane)
     expect(pluginsFeed).toEqual([
+      `${ownersPane} in ${r.workspace}`,
       `${ownersPane} in ${r.workspace}`,
       `${ownersPane} in ${r.workspace}`
     ])
@@ -420,15 +461,18 @@ it('sizes a teammate’s terminal as a paired server does, and never holds the o
     expect(r.runtime.getMobileDisplayMode(owners.ptyId)).toBe('auto')
     // A phone fits the terminal, then a desktop takes it back.
     const fitThenReclaim = async (ptyId: string) => {
-      r.runtime['freshSubscribeGuard'].add(ptyId)
-      const targets: PtyLayoutTarget[] = [
-        { kind: 'phone', cols: 40, rows: 20, ownerClientId: 'mate-phone' },
-        { kind: 'desktop', cols: 120, rows: 40 }
-      ]
-      for (const target of targets) {
-        expect(await r.runtime['enqueueLayout'](ptyId, target)).toMatchObject({ ok: true })
+      const releaseFreshLayout = r.runtime['freshSubscribeGuard'].acquire(ptyId)
+      try {
+        const targets: PtyLayoutTarget[] = [
+          { kind: 'phone', cols: 40, rows: 20, ownerClientId: 'mate-phone' },
+          { kind: 'desktop', cols: 120, rows: 40 }
+        ]
+        for (const target of targets) {
+          expect(await r.runtime['enqueueLayout'](ptyId, target)).toMatchObject({ ok: true })
+        }
+      } finally {
+        releaseFreshLayout()
       }
-      r.runtime['freshSubscribeGuard'].delete(ptyId)
     }
     const before = await probe.ownerState()
     const relays = probe.relays.length
@@ -444,11 +488,14 @@ it('sizes a teammate’s terminal as a paired server does, and never holds the o
 
     // A paired desktop sizes the terminal, then leaves it: only the owner's goes back to the host's size.
     const viewThenLeave = async (ptyId: string) => {
-      r.runtime['freshSubscribeGuard'].add(ptyId)
-      await r.runtime.updateRemoteDesktopViewer(ptyId, `sub-${ptyId}`, 'desk', 100, 30)
-      await r.runtime.unregisterRemoteDesktopViewer(ptyId, `sub-${ptyId}`)
-      r.runtime['freshSubscribeGuard'].delete(ptyId)
-      return r.runtime['layouts'].get(ptyId)?.kind
+      const releaseFreshLayout = r.runtime['freshSubscribeGuard'].acquire(ptyId)
+      try {
+        await r.runtime.updateRemoteDesktopViewer(ptyId, `sub-${ptyId}`, 'desk', 100, 30)
+        await r.runtime.unregisterRemoteDesktopViewer(ptyId, `sub-${ptyId}`)
+        return r.runtime['layouts'].get(ptyId)?.kind
+      } finally {
+        releaseFreshLayout()
+      }
     }
     expect(await viewThenLeave(mates.ptyId)).toBe('remote-desktop')
     expect(await viewThenLeave(owners.ptyId)).toBe('desktop')
@@ -465,20 +512,23 @@ it('never tells the owner’s window of a teammate’s terminal’s phone, take-
   // A phone fits the terminal and types in it, then a desktop takes it back.
   const phoneThenTakeBack = async (ptyId: string) => {
     const relays = probe.relays.length
-    r.runtime['freshSubscribeGuard'].add(ptyId)
-    const phone: PtyLayoutTarget = { kind: 'phone', cols: 40, rows: 20, ownerClientId: 'phone' }
-    expect(await r.runtime['enqueueLayout'](ptyId, phone)).toMatchObject({ ok: true })
-    r.runtime.markMobileActor(ptyId, 'phone')
-    const hydration = {
-      sizes: [...r.runtime.getAllTerminalFitOverrides().keys()],
-      drivers: [...r.runtime.getAllTerminalDrivers().keys()]
+    const releaseFreshLayout = r.runtime['freshSubscribeGuard'].acquire(ptyId)
+    try {
+      const phone: PtyLayoutTarget = { kind: 'phone', cols: 40, rows: 20, ownerClientId: 'phone' }
+      expect(await r.runtime['enqueueLayout'](ptyId, phone)).toMatchObject({ ok: true })
+      r.runtime.markMobileActor(ptyId, 'phone')
+      const hydration = {
+        sizes: [...r.runtime.getAllTerminalFitOverrides().keys()],
+        drivers: [...r.runtime.getAllTerminalDrivers().keys()]
+      }
+      // Its resize fails, so the take-back clears the held fit itself.
+      r.runtime['ptyController']!.resize = () => false
+      await r.runtime.reclaimTerminalForDesktop(ptyId)
+      r.runtime['ptyController']!.resize = () => true
+      return { relays: probe.relays.slice(relays).map((relay) => relay.name), hydration }
+    } finally {
+      releaseFreshLayout()
     }
-    // Its resize fails, so the take-back clears the held fit itself.
-    r.runtime['ptyController']!.resize = () => false
-    await r.runtime.reclaimTerminalForDesktop(ptyId)
-    r.runtime['ptyController']!.resize = () => true
-    r.runtime['freshSubscribeGuard'].delete(ptyId)
-    return { relays: probe.relays.slice(relays).map((relay) => relay.name), hydration }
   }
   try {
     const before = await probe.ownerState()

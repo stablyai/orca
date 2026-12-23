@@ -27,8 +27,11 @@ export function buildInterfaceSettingsSections(
     managedBrowserCreationEnabled,
     mobileEmulatorCreationEnabled,
     showWorkspaceCardLayout,
+    showPluginIconTheme,
     worktreeCardStyleInSettings,
-    floatingWorkspaceShortcutsActive
+    floatingWorkspaceShortcutsActive,
+    workspaceBoardAvailable = true,
+    showLocalNotifications = !isWebClient
   }: SettingsNavigationBuildOptions,
   t: Translate = translate
 ): SettingsNavSection[] {
@@ -45,10 +48,11 @@ export function buildInterfaceSettingsSections(
       searchEntries: [
         ...getAppearancePaneSearchEntries({
           showDesktopThemeImports: showDesktopOnlySettings,
-          showSystemTray: showDesktopOnlySettings && isWindows,
+          showSystemTray: showDesktopOnlySettings && !isMac,
           showMenuBarIcon: showDesktopOnlySettings && isMac,
           showTilingWindowMode: showDesktopOnlySettings && !isMac && !isWindows,
-          showWorkspaceCardLayout
+          showWorkspaceCardLayout,
+          showPluginIconTheme
         }),
         ...(worktreeCardStyleInSettings ? [getWorktreeCardStyleEntry()] : [])
       ],
@@ -94,7 +98,9 @@ export function buildInterfaceSettingsSections(
               'Native desktop notifications for agent and terminal events.'
             ),
             icon: Bell,
-            searchEntries: getNotificationsPaneSearchEntries(),
+            searchEntries: getNotificationsPaneSearchEntries({
+              includeLocalNotifications: showLocalNotifications
+            }),
             group: 'interface'
           }
         ]
@@ -107,10 +113,12 @@ export function buildInterfaceSettingsSections(
         'Keyboard shortcuts for common actions.'
       ),
       icon: Keyboard,
+      searchKeywords: ['hotkeys', 'keybinds', 'keybindings', 'keymaps'],
       searchEntries: getShortcutsPaneSearchEntries({
         includeManagedBrowser: managedBrowserCreationEnabled,
         includeMobileEmulator: mobileEmulatorCreationEnabled,
-        includeFloatingWorkspace: floatingWorkspaceShortcutsActive
+        includeFloatingWorkspace: floatingWorkspaceShortcutsActive,
+        includeWorkspaceBoard: workspaceBoardAvailable
       }),
       group: 'interface'
     },

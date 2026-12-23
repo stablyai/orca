@@ -1,5 +1,6 @@
 // Desktop/mobile share live-line visibility and disclosed reasoning so its block row hides exactly while the line presents it.
 
+import type { AgentSessionTurnRetryActivity } from '../../../agent-session/agent-session-wire'
 import {
   selectNativeChatLiveReasoning,
   type NativeChatLiveReasoning
@@ -12,8 +13,12 @@ export type NativeChatLiveLine = {
   /** The person's Stop is ending the turn: the label reads "Stopping…" and discloses no block. */
   stopping: boolean
   activityText: string | null
+  /** Structured provider retry state when the model provider is being retried. */
+  retry?: AgentSessionTurnRetryActivity | null
   /** The agent the turn still waits on: nothing of its reply has arrived since the person's message. */
   waitingFor: string | null
+  /** That agent has not taken the message yet: the line reads "Sending to" it, not "Waiting for". */
+  delivering?: boolean
   /** The open block the line discloses; its row draws nothing meanwhile. */
   reasoning: NativeChatLiveReasoning | null
 }
@@ -24,7 +29,9 @@ export function nativeChatLiveLine(input: {
   thinking: boolean
   stopping?: boolean
   activityText?: string | null
+  retry?: AgentSessionTurnRetryActivity | null
   waitingFor?: string | null
+  delivering?: boolean
   messages: readonly NativeChatMessage[]
   inLiveWorkingTurn: (index: number) => boolean
 }): NativeChatLiveLine | null {
@@ -32,14 +39,17 @@ export function nativeChatLiveLine(input: {
     return null
   }
   const stopping = input.stopping === true
+  const retry = input.retry ?? null
   return {
     thinking: input.thinking,
     stopping,
     activityText: input.activityText ?? null,
+    retry,
     waitingFor: input.waitingFor ?? null,
+    ...(input.delivering ? { delivering: true } : {}),
     // Rows never say "Thinking", so the line discloses only while it is the one that does.
     reasoning:
-      input.thinking && !stopping
+      input.thinking && !stopping && retry === null
         ? selectNativeChatLiveReasoning(input.messages, input.inLiveWorkingTurn)
         : null
   }

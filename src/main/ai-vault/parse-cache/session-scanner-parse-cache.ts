@@ -1,24 +1,19 @@
+import { isOrcaJournalSessionPath } from '../../../shared/ai-vault/session-display/orca-journal-session-path'
 import {
   throwIfAiVaultScanCancelled,
   waitForAiVaultScan
 } from '../scan-lifecycle/ai-vault-scan-cancellation'
-import { createQoderSessionResumeState } from '../scanners/qoder/session-scanner-qoder-parser'
 import type { AiVaultSession } from '../../../shared/ai-vault/contracts/ai-vault-types'
 import { inSessionParseFileLane } from './session-parse-file-lane'
-import { activeAntigravityWorkspaceResolver } from '../scanners/antigravity/antigravity-workspace-scan'
-import { createAntigravitySessionResumeState } from '../scanners/antigravity/session-scanner-antigravity-parser'
-import { isAntigravityChunkTranscriptPath } from '../scanners/antigravity/session-scanner-antigravity-paths'
-import { createDshSessionResumeState } from '../scanners/dsh/session-scanner-dsh-parser'
-import { createCodexSessionResumeState } from '../scanners/codex/session-scanner-codex-parser'
-import { createDroidSessionResumeState } from '../scanners/droid/session-scanner-droid-parser'
-import { createMessageGraphSessionResumeState } from '../scanners/session-scanner-graph-parsers'
-import { createClaudeSessionResumeState } from '../scanners/claude/session-scanner-primary-parsers'
-import { createCodebuddySessionResumeState } from '../scanners/codebuddy/session-scanner-codebuddy-parser'
-import { createCopilotSessionResumeState } from '../scanners/copilot/session-scanner-copilot-parser'
-import { createCursorSessionResumeState } from '../scanners/cursor/session-scanner-cursor-parser'
+import {
+  activeAntigravityScanTitle,
+  activeAntigravityWorkspaceResolver
+} from '../scanners/antigravity/antigravity-workspace-scan'
 import { countSubagentTranscripts } from '../scanners/claude/session-scanner-subagent-transcripts'
 import { countOmpSubagentTranscripts } from '../scanners/omp/session-scanner-omp-subagent-transcripts'
-import type { ResumableSessionParseState, SessionFileCandidate } from '../session-scanner-types'
+import { fileVersionStamp, type SessionFileCandidate } from '../session-scanner-types'
+import { resumableStateFactoryFor } from './session-resume-state-factories'
+import { persistResumePoint, restoreResumePoint } from './session-resume-points'
 import { refreshCachedCodexTitle } from '../scanners/codex/session-scanner-codex-cached-title'
 import {
   getSessionParseCacheEntry,
@@ -27,80 +22,25 @@ import {
   storeSessionParseCacheEntry,
   type SessionParseCacheEntry
 } from './session-parse-cache-store'
-import type { TranscriptMessageSink } from '../transcripts/session-transcript-consumers'
 import { sidecarUnchanged } from './session-sidecar-stat'
 import {
   mergeSkippedTranscriptRecords,
   type SkippedTranscriptRecord
 } from '../transcripts/session-transcript-record-budget'
-import { isCursorAcpSessionStorePath } from '../../../shared/ai-vault/session-display/cursor-acp-session-path'
-import { isOrcaJournalSessionPath } from '../../../shared/ai-vault/session-display/orca-journal-session-path'
 import {
   enrichSessionFromSidecar,
   reuseUnchangedSidecarSession,
   sidecarEnrichesWithoutReparse,
   type SidecarEnrichment
 } from './session-scanner-sidecar-enrichment'
+import { hasTranscriptConsumers } from '../transcripts/session-transcript-consumers'
 import {
   readResumableTranscript,
   readWholeTranscript,
   requestWholeTranscriptRead,
   type TranscriptReadStats
 } from '../transcripts/session-transcript-reader'
-
-// Resume only append-only folds; return factories so cached resumes avoid allocating throwaway state.
-function resumableStateFactoryFor(
-  candidate: SessionFileCandidate
-): ((messages: TranscriptMessageSink) => ResumableSessionParseState) | null {
-  if (isOrcaJournalSessionPath(candidate.file.path)) {
-    return null
-  }
-  switch (candidate.agent) {
-    case 'claude':
-      return (messages) => createClaudeSessionResumeState(candidate.file, messages)
-    case 'qoder':
-      return (messages) => createQoderSessionResumeState(candidate.file, messages)
-    case 'codebuddy':
-      return (messages) => createCodebuddySessionResumeState(candidate.file, messages)
-    case 'codex':
-      return (messages) =>
-        createCodexSessionResumeState(candidate.file, candidate.codexHome, messages)
-    case 'cursor':
-      return isCursorAcpSessionStorePath(candidate.file.path)
-        ? null
-        : (messages) => createCursorSessionResumeState(candidate.file, messages)
-    case 'copilot':
-      return (messages) => createCopilotSessionResumeState(candidate.file, messages)
-    case 'droid':
-      return (messages) => createDroidSessionResumeState(candidate.file, messages)
-    case 'openclaw':
-    case 'pi':
-    case 'omp':
-    case 'prime-agent': {
-      const agent = candidate.agent
-      return (messages) => createMessageGraphSessionResumeState(agent, candidate.file, messages)
-    }
-    case 'antigravity':
-      return isAntigravityChunkTranscriptPath(candidate.file.path)
-        ? null
-        : (messages) => createAntigravitySessionResumeState(candidate.file, messages)
-    case 'dsh':
-      return (messages) => createDshSessionResumeState(candidate.file, messages)
-    case 'devin':
-    case 'grok':
-    case 'hermes':
-    case 'jcode':
-    case 'cline':
-    case 'kimi':
-    case 'kiro':
-    case 'muse':
-    case 'opencode':
-    case 'opencode2':
-    case 'zcode':
-    case 'rovo':
-      return null
-  }
-}
+import { readOrcaJournalTranscript } from '../scanners/orca-journal/session-scanner-orca-journal-reader'
 
 export type SessionParseStats = TranscriptReadStats & {
   reused: number
@@ -116,6 +56,24 @@ export function createSessionParseStats(): SessionParseStats {
   }
 }
 
+/** History owns this stat-keyed cursor; returns the lane-selected cache key alongside the row. */
+export async function parseAgentSessionFileCachedWithKey(
+  candidate: SessionFileCandidate,
+  platform: NodeJS.Platform,
+  stats?: SessionParseStats,
+  requireRead?: SessionParseReadRequirement,
+  signal?: AbortSignal,
+  indexing = false,
+  listed = false
+): Promise<{ key: string; session: AiVaultSession | null }> {
+  // Serialize lookup/read/store because overlapping parses share a resume point and message channel.
+  return inSessionParseFileLane(
+    candidate.file.path,
+    () => parseCachedInLane(candidate, platform, stats, requireRead, signal, indexing, listed),
+    signal
+  )
+}
+
 /** History owns this stat-keyed cursor; transcript consumers track their own read coverage. */
 export async function parseAgentSessionFileCached(
   candidate: SessionFileCandidate,
@@ -125,23 +83,16 @@ export async function parseAgentSessionFileCached(
   signal?: AbortSignal,
   indexing = false
 ): Promise<AiVaultSession | null> {
-  // Serialize lookup/read/store because overlapping parses share a resume point and message channel.
-  return inSessionParseFileLane(
-    candidate.file.path,
-    () => parseCachedInLane(candidate, platform, stats, requireRead, signal, indexing),
-    signal
-  )
-}
-
-/** Mark listed rows before parsing to exempt them from the unlisted cache bound. */
-export function parseListedSessionFile(
-  candidate: SessionFileCandidate,
-  platform: NodeJS.Platform,
-  stats: SessionParseStats,
-  signal?: AbortSignal
-): Promise<AiVaultSession | null> {
-  noteSessionParseCacheListed(sessionParseCacheKey(candidate.agent, candidate.file.path))
-  return parseAgentSessionFileCached(candidate, platform, stats, undefined, signal)
+  return (
+    await parseAgentSessionFileCachedWithKey(
+      candidate,
+      platform,
+      stats,
+      requireRead,
+      signal,
+      indexing
+    )
+  ).session
 }
 
 /** Enforce in the path lane: any forbids unchanged reuse; whole requires reading from zero. */
@@ -153,12 +104,13 @@ function sessionParseCacheCoversTranscript(
   platform: NodeJS.Platform
 ): boolean {
   const { file } = candidate
+  const stamp = fileVersionStamp(file)
   const entry = getSessionParseCacheEntry(key)
   return (
     entry !== undefined &&
     entry.platform === platform &&
     entry.mtimeMs === file.mtimeMs &&
-    (entry.sizeBytes === null || file.sizeBytes === undefined || entry.sizeBytes === file.sizeBytes)
+    (entry.sizeBytes === null || stamp === undefined || entry.sizeBytes === stamp)
   )
 }
 
@@ -168,10 +120,14 @@ async function parseCachedInLane(
   stats?: SessionParseStats,
   requireRead?: SessionParseReadRequirement,
   signal?: AbortSignal,
-  indexing = false
-): Promise<AiVaultSession | null> {
+  indexing = false,
+  listed = false
+): Promise<{ key: string; session: AiVaultSession | null }> {
   const { file } = candidate
   const key = sessionParseCacheKey(candidate.agent, file.path)
+  if (listed) {
+    noteSessionParseCacheListed(key)
+  }
   const forceWholeRead =
     requireRead === 'whole' ||
     (requireRead === 'any' && sessionParseCacheCoversTranscript(candidate, key, platform))
@@ -183,7 +139,7 @@ async function parseCachedInLane(
 
   if (entry !== undefined && sessionParseCacheCoversTranscript(candidate, key, platform)) {
     if (sidecarUnchanged(entry.sidecar, file.sidecar)) {
-      return reuseCachedSession(candidate, key, entry, stats, signal)
+      return { key, session: await reuseCachedSession(candidate, key, entry, stats, signal) }
     }
     // Metadata-only sidecar changes can merge onto the saved fold without rereading the transcript.
     if (sidecarEnrichesWithoutReparse(candidate) && entry.foldSession !== undefined) {
@@ -203,7 +159,7 @@ async function parseCachedInLane(
       if (stats) {
         stats.reused++
       }
-      return session
+      return { key, session }
     }
   }
 
@@ -213,14 +169,22 @@ async function parseCachedInLane(
   ): Promise<AiVaultSession | null> => {
     enriched = await enrichSessionFromSidecar(candidate, session, platform, signal)
     const resolver =
-      enriched.session && candidate.antigravityHistoryPath
+      hasTranscriptConsumers() && enriched.session && candidate.antigravityHistoryPath
         ? activeAntigravityWorkspaceResolver()
         : undefined
     if (!resolver || !enriched.session || !candidate.antigravityHistoryPath) {
       return enriched.session
     }
     try {
-      return await resolver.enrich(enriched.session, candidate.antigravityHistoryPath)
+      let resolved = await resolver.enrich(enriched.session, candidate.antigravityHistoryPath)
+      const title = await activeAntigravityScanTitle()?.(
+        resolved.sessionId,
+        candidate.antigravityHistoryPath
+      )
+      if (title) {
+        resolved = { ...resolved, title, titleKind: 'named' }
+      }
+      return resolved
     } catch (error) {
       throwIfAiVaultScanCancelled(signal)
       if (error instanceof Error && error.name === 'AbortError') {
@@ -232,10 +196,14 @@ async function parseCachedInLane(
   }
   const stateFactory = resumableStateFactoryFor(candidate)
   if (stateFactory) {
+    const cachedResume = entry?.platform === platform ? entry.resume : null
     const read = await readResumableTranscript({
       candidate,
       platform,
-      resume: entry?.platform === platform ? entry.resume : null,
+      // A restarted scanner has no in-memory fold; a forced whole read must not resume one.
+      resume:
+        cachedResume ??
+        (forceWholeRead ? null : await restoreResumePoint(candidate, key, entry, signal)),
       stateFactory,
       stats,
       signal,
@@ -245,7 +213,7 @@ async function parseCachedInLane(
     storeSessionParseCacheEntry(key, {
       agent: candidate.agent,
       mtimeMs: file.mtimeMs,
-      sizeBytes: file.sizeBytes ?? null,
+      sizeBytes: fileVersionStamp(file) ?? null,
       platform,
       session: enriched.session,
       // Preserve transcript work while refused sidecars stay unknown for a metadata-only retry.
@@ -253,25 +221,36 @@ async function parseCachedInLane(
       foldSession: read.session,
       resume: read.resume
     })
-    return enriched.session
+    await persistResumePoint(candidate, key, read.resume, signal)
+    return { key, session: enriched.session }
   }
 
   let skippedRecords: SkippedTranscriptRecord[] = []
-  const session = await readWholeTranscript({
-    candidate,
-    platform,
-    stats,
-    signal,
-    sessionForConsumers,
-    indexing,
-    onSkippedRecords: (records) => {
-      skippedRecords = mergeSkippedTranscriptRecords([], records)
-    }
-  })
+  const session = isOrcaJournalSessionPath(file.path)
+    ? await readOrcaJournalTranscript({
+        candidate,
+        platform,
+        allowResume: requireRead !== 'whole',
+        stats,
+        signal,
+        sessionForConsumers,
+        indexing
+      })
+    : await readWholeTranscript({
+        candidate,
+        platform,
+        stats,
+        signal,
+        sessionForConsumers,
+        indexing,
+        onSkippedRecords: (records) => {
+          skippedRecords = mergeSkippedTranscriptRecords([], records)
+        }
+      })
   storeSessionParseCacheEntry(key, {
     agent: candidate.agent,
     mtimeMs: file.mtimeMs,
-    sizeBytes: file.sizeBytes ?? null,
+    sizeBytes: fileVersionStamp(file) ?? null,
     platform,
     session: enriched.session,
     sidecar: enriched.refused ? 'unknown' : file.sidecar,
@@ -279,7 +258,7 @@ async function parseCachedInLane(
     resume: null,
     skippedRecords
   })
-  return enriched.session
+  return { key, session: enriched.session }
 }
 
 async function reuseCachedSession(
@@ -314,6 +293,9 @@ async function reuseCachedSession(
     session = await waitForAiVaultScan(refreshCachedCodexTitle(candidate, session), signal)
   }
   throwIfAiVaultScanCancelled(signal)
-  storeSessionParseCacheEntry(key, { ...entry, session })
+  // An unchanged row needs no store: a row the hot tier evicted meanwhile would look new and be rewritten.
+  if (session !== entry.session) {
+    storeSessionParseCacheEntry(key, { ...entry, session })
+  }
   return session
 }

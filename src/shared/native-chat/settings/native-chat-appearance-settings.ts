@@ -1,3 +1,4 @@
+import type { NativeChatSendShortcut } from '../input/composer/native-chat-send-shortcut'
 import type { NativeChatProviderChoices } from './native-chat-providers'
 
 export type NativeChatAppearanceSettings = {
@@ -33,16 +34,22 @@ export type NativeChatGlobalSettings = {
   nativeChatProviders?: NativeChatProviderChoices
   /** Own sends bring the latest into view; off keeps a reader who scrolled up in place. Absent means on. */
   nativeChatScrollToLatestOnSend?: boolean
+  /** With `mod-enter`, Cmd/Ctrl+Enter sends and Enter adds a line. Absent means `enter`. */
+  nativeChatSendShortcut?: NativeChatSendShortcut
   /** The changed-files card under each turn that edited files. Absent means on. */
   nativeChatTurnDiffSummary?: boolean
   /** Lines saying how CI went on a pull request the chat opened or pushed to. Absent means on. */
   nativeChatCiResultLines?: boolean
   /** A "New" line above what arrived while the reader was away. Absent follows the default below. */
   nativeChatMarkNewMessages?: boolean
+  /** Markdown styled as it is typed in the chat composer; the text sent is unchanged. Absent means on. */
+  nativeChatComposerMarkdown?: boolean
   /** The agent's suggested next prompt in an empty composer. Absent means on. */
   nativeChatPromptSuggestions?: boolean
   /** The computer, folder, branch and sign-in row under the composer; off for new profiles, on for older ones. */
   nativeChatComposerDetails?: boolean
+  /** The chat header's Continue in terminal button; off for new profiles, on for older ones. */
+  nativeChatContinueInTerminalButton?: boolean
 }
 
 /** Not written into default settings, so flipping this reaches everyone who never chose. */
@@ -96,6 +103,13 @@ const APPEARANCE_SETTING_KEYS = new Set([
   'contrast',
   'matchTerminalInterface'
 ])
+
+export function clampNativeChatFontSize(value: number): number {
+  if (!Number.isFinite(value)) {
+    return DEFAULT_NATIVE_CHAT_FONT_SIZE
+  }
+  return Math.min(MAX_NATIVE_CHAT_FONT_SIZE, Math.max(MIN_NATIVE_CHAT_FONT_SIZE, Math.round(value)))
+}
 
 function normalizeSize(value: unknown, min: number, max: number, fallback: number): number {
   return typeof value === 'number' && Number.isFinite(value)

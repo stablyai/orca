@@ -104,6 +104,7 @@ async function execute({
   if (c.op === 'open') {
     if (c.reader) {
       reader = new SyncDatabase(c.path, { readonly: true, fileMustExist: true })
+      reader.pragma('busy_timeout = 5000')
       engine = new SessionSearchEngine(reader, { retentionCutoffMs: c.cutoff })
       reader.pragma('query_only = ON')
       return { id }
@@ -209,8 +210,8 @@ async function execute({
       store.removeFile(c.path)
       path = c.path
       break
-    case 'updateCwds': {
-      const updated = store.applySessionCwds(c.updates)
+    case 'updateAntigravity': {
+      const updated = store.applyAntigravityUpdate(c.update)
       return {
         id,
         accepted: true,
@@ -278,7 +279,7 @@ parentPort?.on('message', (request: Protocol.SearchWorkerRequest) => {
           command.op === 'begin' ||
           command.op === 'batch' ||
           command.op === 'finish' ||
-          command.op === 'updateCwds'
+          command.op === 'updateAntigravity'
             ? 'write'
             : undefined,
         error: error instanceof Error ? error.message : 'Session search failed'

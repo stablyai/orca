@@ -1,6 +1,10 @@
 import type { RuntimeClient } from '../runtime/client'
 import { BROWSER_MOUSE_CLICK_EXPECT_URL_CAPABILITY } from '../../shared/browser/runtime/browser-runtime-capabilities'
-import { getOptionalStringFlag, getRequiredFiniteNumber } from '../arguments/flags'
+import {
+  getOptionalStringFlagAllowingEmpty,
+  getPresentStringFlag,
+  getRequiredFiniteNumber
+} from '../arguments/flags'
 import { RuntimeClientError } from '../runtime/connection/types'
 
 export async function dispatchPositionedMouseButton(options: {
@@ -20,7 +24,7 @@ export async function dispatchPositionedMouseButton(options: {
     // Refuse instead of splitting into separate mouseMove + mouseDown/Up RPCs that can interleave with another agent's move.
     throw new RuntimeClientError(
       'incompatible_runtime',
-      'This Orca runtime is too old for positioned mouse down/up. Update Orca on it or run `orca mouse move` first.'
+      'This Orca runtime is too old for positioned mouse down/up. Update Orca on it or run `orca browser mouse move` first.'
     )
   }
   return client.call<unknown>(method, { button, ...position, ...target })
@@ -29,14 +33,10 @@ export async function dispatchPositionedMouseButton(options: {
 export function getOptionalElementTargetFlag(
   flags: Map<string, string | boolean>
 ): string | undefined {
-  const hasElement = flags.has('element')
-  const hasSelector = flags.has('selector')
-  const element = getOptionalStringFlag(flags, 'element')
-  const selector = getOptionalStringFlag(flags, 'selector')
-  if (hasElement && hasSelector) {
+  if (flags.has('element') && flags.has('selector')) {
     throw new RuntimeClientError('invalid_argument', 'Use either --element or --selector, not both')
   }
-  const target = element ?? selector
+  const target = getPresentStringFlag(flags, 'element') ?? getPresentStringFlag(flags, 'selector')
   if (target?.startsWith('--')) {
     throw new RuntimeClientError(
       'invalid_argument',
@@ -75,7 +75,7 @@ export function getOptionalMousePositionFlags(flags: Map<string, string | boolea
 export function getOptionalMouseClickButtonFlag(
   flags: Map<string, string | boolean>
 ): 'left' | 'right' | 'middle' | undefined {
-  const button = getOptionalStringFlag(flags, 'button')?.toLowerCase()
+  const button = getOptionalStringFlagAllowingEmpty(flags, 'button')?.toLowerCase()
   if (button === undefined || button === 'left' || button === 'right' || button === 'middle') {
     return button
   }

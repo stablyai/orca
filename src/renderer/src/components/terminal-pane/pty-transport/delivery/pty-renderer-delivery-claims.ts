@@ -1,5 +1,5 @@
-import { redactPtyIdForDiagnostics } from '../../../../../../shared/terminal/pty/diagnostics/pty-delivery-diagnostics'
-import { recordTerminalFreezeBreadcrumb } from '../../render-health/diagnostics/terminal-freeze-breadcrumbs'
+import { recordTerminalFreezeGateBreadcrumb } from '../../render-health/diagnostics/terminal-freeze-breadcrumbs'
+import { resyncPtyDeliveryInterest } from './pty-delivery-interest'
 
 const hiddenClaims = new Map<string, { count: number; graphics: number; mounted: number }>()
 
@@ -21,9 +21,7 @@ function sendHiddenState(
   retainGraphics = false,
   retainTail = false
 ): void {
-  recordTerminalFreezeBreadcrumb(hidden ? 'renderer-gate-mark' : 'renderer-gate-unmark', {
-    id: redactPtyIdForDiagnostics(ptyId)
-  })
+  recordTerminalFreezeGateBreadcrumb(hidden, ptyId)
   const pty = (globalThis as { window?: Window }).window?.api?.pty
   if (retainTail) {
     pty?.setHiddenRendererPty?.(ptyId, hidden, retainGraphics, true)
@@ -152,5 +150,17 @@ export function releaseRendererPtyVisibilityClaim(owner: RendererPtyVisibilityCl
   visibilityClaimsByOwner.delete(owner)
   if (removeVisibleClaim(previous)) {
     sendVisibility(previous.ptyId, false)
+  }
+}
+
+/** Re-send still-held delivery interest, hidden, and visible claims after main clears per-window state on port replacement or watchdog heal. */
+export function resyncRendererPtyVisibilityClaims(): void {
+  // Interest and hidden claims first so a visible resync cannot reveal a hidden window or starve sidecar watchers.
+  resyncPtyDeliveryInterest()
+  for (const [ptyId, claims] of hiddenClaims) {
+    sendHiddenState(ptyId, true, claims.graphics > 0, claims.mounted > 0)
+  }
+  for (const ptyId of visibleClaimCounts.keys()) {
+    sendVisibility(ptyId, true)
   }
 }

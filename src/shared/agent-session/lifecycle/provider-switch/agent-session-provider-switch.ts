@@ -11,29 +11,39 @@ import {
   isAgentSessionProviderContextBoundary,
   type AgentSessionProviderContextBoundary
 } from '../../conversation-context/agent-session-provider-context'
+import { formatAgentTypeLabel } from '../../../agent-status/presentation/agent-type-label'
+import { getAgentSessionOptionLaunchCatalog } from '../../options/agent-session-option-catalog'
+import { unlistedModelLabel } from '../../options/model-catalog/model-id-label'
+import { listedModelDescribing } from '../../options/model-catalog/structured-agent-session-listed-model'
+import type { StructuredAgentSessionTargetSelection } from '../../requests/structured-agent-session-send-mutation'
 
 export const AGENT_SESSION_HARNESS_SWITCHED_PRESENTATION = 'harness-switched' as const
+export const AGENT_SESSION_MODEL_SWITCHED_PRESENTATION = 'model-switched' as const
 
 const MAX_OPTION_KEY_OR_VALUE = 512
 const MAX_OPTIONS_COUNT = 32
 const MAX_DIVIDER_ID_LENGTH = 256
 
-/** A harness switch requested while the current harness still owes work. Applied as soon as the
- *  running turn settles, before the next or queued turn starts. */
-export type AgentSessionPendingProviderSwitch = {
-  provider: StructuredAgentId
-  accountHome: AgentSessionAccountHome
-  options?: Record<string, string>
-  permissionMode?: string
-  fromProvider: StructuredAgentId
-  requestedAt: number
-  /** The claimed queued send this switch belongs to; dropped once that send is no longer owed. */
-  forSubmission?: string
+export type AgentSessionChangeSurface = 'composer' | 'settings' | 'cli'
+export type AgentSessionChangeActor =
+  | { kind: 'bot'; botId: string; sessionId?: string }
+  | { kind: 'session'; sessionId: string }
+  | { kind: 'device'; deviceId: string }
+export type AgentSessionChangeOrigin = {
+  at: number
+  via?: AgentSessionChangeSurface
+  by?: AgentSessionChangeActor
 }
-
-export type AgentSessionJournalPosition = {
-  epoch: string
-  sequence: number
+type SwitchModels = {
+  fromModel?: string
+  toModel?: string
+  fromModelLabel?: string
+  toModelLabel?: string
+}
+export type AgentSessionPendingModelChange = SwitchModels & { changedBy: AgentSessionChangeOrigin }
+export type StructuredAgentSessionStagedTargetSelection = StructuredAgentSessionTargetSelection & {
+  modelLabel?: string
+  changedBy?: AgentSessionChangeOrigin
 }
 
 /** Records that this chat switched harnesses with prior history, so the next ordinary turn carries
@@ -56,38 +66,54 @@ export type AgentSessionProviderHandoff = {
   contextRequired: true
 }
 
-/** Public wire summary of a pending harness switch; omits host accountHome paths. */
-export type AgentSessionPendingProviderSwitchSummary = {
-  agent: StructuredAgentId
-  model?: string
-  effort?: string
-  fastMode?: string
-  serviceTier?: string
-}
-
-/** Structured metadata on an inline harness-switched status row in the journal and transcript. */
-export type AgentSessionHarnessSwitchRow = {
+export type AgentSessionHarnessSwitchRow = SwitchModels & {
   fromAgent: StructuredAgentId
   toAgent: StructuredAgentId
-  toModel?: string
+  changedBy?: AgentSessionChangeOrigin
 }
 
 export type AgentSessionProviderSwitchFields = {
-  /** Staged target harness while the current harness finishes a running turn. */
-  pendingProviderSwitch?: AgentSessionPendingProviderSwitch
+  pendingAccountMove?: { accountId: string | null; launchFence: number }
   /** Pending conversation context handoff after switching harnesses with prior history. */
   providerHandoff?: AgentSessionProviderHandoff
-  /** Journal cursor at the most recent provider switch commit; cards queued earlier drop stale options. */
-  providerSwitchedAt?: AgentSessionJournalPosition
   /** Runtime fence stamped at the most recent provider switch commit; rejects stale pre-switch options. */
   providerSwitchedAtFence?: number
+  /** The divider that switch owes the transcript; the journal row is derived from it. */
+  providerSwitchDivider?: AgentSessionHarnessSwitchRow
+  /** Passive next-turn agent pick staged on the record; inherited by non-composer wakes. */
+  stagedTargetSelection?: StructuredAgentSessionStagedTargetSelection
+  defaultSwitchDismissedAt?: number
+  pendingModelChange?: AgentSessionPendingModelChange
 }
 
-export type AgentSessionSwitchProviderResult = {
-  agent: StructuredAgentId
-  applied: 'immediate' | 'pending' | 'unchanged'
-  options: Record<string, string>
+/** Each committed switch owns one divider row, named by its fence, so repair is idempotent. */
+export function providerSwitchDividerItemId(switchedAtFence: number): string {
+  return `harness-switch:fence-${switchedAtFence}`
 }
+
+export const modelSwitchDividerItemId = (fence: number, p: AgentSessionPendingModelChange) =>
+  `model-switch:${fence}:${p.changedBy.at}:${encodeURIComponent(p.fromModel ?? '')}:${encodeURIComponent(p.toModel ?? '')}`
+
+export function harnessSwitchModelLabel(agent: string, modelId?: string, label?: string): string {
+  const seed = !label && modelId ? getAgentSessionOptionLaunchCatalog(agent)?.models : null
+  const found = seed && modelId ? listedModelDescribing(seed, undefined, modelId)?.label : undefined
+  return (
+    label ||
+    (!modelId ? formatAgentTypeLabel(agent, agent) : found || unlistedModelLabel(agent, modelId))
+  )
+}
+
+export const isCrossProviderHarnessSwitchStatus = (b: {
+  kind: string
+  presentation?: string
+  harnessSwitch?: { fromAgent: string; toAgent: string }
+}) =>
+  b.kind === 'status' &&
+  b.presentation === AGENT_SESSION_HARNESS_SWITCHED_PRESENTATION &&
+  (!b.harnessSwitch || b.harnessSwitch.fromAgent !== b.harnessSwitch.toAgent)
+
+export const isExternalStagedTarget = (s?: { changedBy?: AgentSessionChangeOrigin }): boolean =>
+  s?.changedBy?.via === 'settings' || s?.changedBy?.via === 'cli'
 
 function isProviderSwitchObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null
@@ -112,84 +138,36 @@ export function isAgentSessionOptions(value: unknown): value is Record<string, s
   )
 }
 
-export function isAgentSessionPendingProviderSwitch(
-  pending: unknown
-): pending is AgentSessionPendingProviderSwitch {
-  if (!isProviderSwitchObject(pending)) {
-    return false
-  }
-  return (
-    isStructuredAgentId(pending.provider) &&
-    isAgentSessionAccountHome(pending.accountHome) &&
-    isStructuredAgentId(pending.fromProvider) &&
-    Number.isSafeInteger(pending.requestedAt) &&
-    (pending.options === undefined || isAgentSessionOptions(pending.options)) &&
-    (pending.permissionMode === undefined ||
-      (typeof pending.permissionMode === 'string' &&
-        pending.permissionMode.length > 0 &&
-        pending.permissionMode.length <= MAX_OPTION_KEY_OR_VALUE)) &&
-    (pending.forSubmission === undefined ||
-      (typeof pending.forSubmission === 'string' &&
-        pending.forSubmission.length > 0 &&
-        pending.forSubmission.length <= MAX_DIVIDER_ID_LENGTH))
-  )
-}
-
-export function isAgentSessionJournalPosition(
-  position: unknown
-): position is AgentSessionJournalPosition {
-  if (!isProviderSwitchObject(position)) {
-    return false
-  }
-  return (
-    typeof position.epoch === 'string' &&
-    position.epoch.length > 0 &&
-    position.epoch.length <= MAX_DIVIDER_ID_LENGTH &&
-    typeof position.sequence === 'number' &&
-    Number.isSafeInteger(position.sequence) &&
-    position.sequence >= 0
-  )
-}
-
 /** The options a queued card's turn runs with. While picks apply, a pick's own options decide (an
- *  empty set: none). Otherwise the card's own, unless a later switch superseded them, as before picks:
- *  a card keeps the options it was composed with, so turning switching off runs it unchanged. A caller
- *  that never switches names the chat's agent, so a pick of another agent keeps the composed options. */
+ *  empty set: none). Otherwise the card's own, unless its saved `optionsAgent` differs from the
+ *  chat's current agent (legacy untagged cards drop stale options once the chat has switched). */
 export function queuedCardTurnOptions<T extends Readonly<Record<string, string>>>(
   card: {
     readonly options?: T | null
-    readonly queuedAt?: AgentSessionJournalPosition | null
+    readonly optionsAgent?: string
     readonly targetSelection?: { readonly agent: string; readonly options?: T }
   },
   picksApply: boolean | undefined = isAgentSessionProviderSwitchReleased(),
-  chat?: { readonly providerSwitchedAt?: AgentSessionJournalPosition; readonly provider?: string }
+  chat?: { readonly provider?: string; readonly providerSwitchedAtFence?: number }
 ): T | undefined {
   const pick = card.targetSelection
-  const picked =
-    picksApply && (!chat?.provider || pick?.agent === chat.provider) ? pick?.options : undefined
-  if (picked) {
-    return Object.keys(picked).length > 0 ? picked : undefined
+  if (picksApply && pick) {
+    if (pick.options) {
+      return Object.keys(pick.options).length > 0 ? pick.options : undefined
+    }
+    if (chat?.provider && pick.agent !== chat.provider) {
+      return undefined
+    }
   }
-  return card.options &&
-    !queuedCardOptionsSupersededByProviderSwitch(card.queuedAt, chat?.providerSwitchedAt)
-    ? card.options
-    : undefined
-}
-
-/** True when a queued card was created before the most recent committed harness switch. */
-export function queuedCardOptionsSupersededByProviderSwitch(
-  queuedAt: AgentSessionJournalPosition | null | undefined,
-  providerSwitchedAt: AgentSessionJournalPosition | undefined
-): boolean {
-  if (!providerSwitchedAt) {
-    return false
+  if (!card.options) {
+    return undefined
   }
-  if (!queuedAt) {
-    return true
+  if (card.optionsAgent !== undefined) {
+    return chat?.provider !== undefined && card.optionsAgent !== chat.provider
+      ? undefined
+      : card.options
   }
-  return (
-    queuedAt.epoch !== providerSwitchedAt.epoch || queuedAt.sequence < providerSwitchedAt.sequence
-  )
+  return chat?.providerSwitchedAtFence !== undefined ? undefined : card.options
 }
 
 export function isAgentSessionProviderHandoff(
@@ -220,57 +198,120 @@ export function isAgentSessionProviderHandoff(
   )
 }
 
-export function pendingProviderSwitchSummary(
-  pending: AgentSessionPendingProviderSwitch | undefined
-): AgentSessionPendingProviderSwitchSummary | undefined {
-  if (!pending) {
-    return undefined
+const isStr = (v: unknown, max: number): v is string =>
+  typeof v === 'string' && v.length > 0 && v.length <= max
+const isOptModel = (v: unknown): v is string | undefined =>
+  v === undefined || isStr(v, MAX_OPTION_KEY_OR_VALUE)
+const isNonNegInt = (v: unknown): v is number =>
+  typeof v === 'number' && Number.isSafeInteger(v) && v >= 0
+
+export function isAgentSessionChangeOrigin(v: unknown): v is AgentSessionChangeOrigin {
+  const okId = (id: unknown) => isStr(id, MAX_DIVIDER_ID_LENGTH)
+  const vias: readonly unknown[] = [undefined, 'composer', 'settings', 'cli']
+  if (!isProviderSwitchObject(v) || !isNonNegInt(v.at) || !vias.includes(v.via)) {
+    return false
   }
-  return {
-    agent: pending.provider,
-    ...(pending.options?.model ? { model: pending.options.model } : {}),
-    ...(pending.options?.effort ? { effort: pending.options.effort } : {}),
-    ...(pending.options?.fastMode ? { fastMode: pending.options.fastMode } : {}),
-    ...(pending.options?.serviceTier ? { serviceTier: pending.options.serviceTier } : {})
+  const by = v.by
+  if (by === undefined) {
+    return true
   }
+  return (
+    isProviderSwitchObject(by) &&
+    ((by.kind === 'bot' && okId(by.botId) && (by.sessionId === undefined || okId(by.sessionId))) ||
+      (by.kind === 'session' && okId(by.sessionId)) ||
+      (by.kind === 'device' && okId(by.deviceId)))
+  )
 }
 
-export function agentSessionPendingProviderSwitchEqual(
-  a: AgentSessionPendingProviderSwitchSummary | undefined,
-  b: AgentSessionPendingProviderSwitchSummary | undefined
+export const isAgentSessionPendingModelChange = (v: unknown): v is AgentSessionPendingModelChange =>
+  isProviderSwitchObject(v) &&
+  [v.fromModel, v.toModel, v.fromModelLabel, v.toModelLabel].every(isOptModel) &&
+  isAgentSessionChangeOrigin(v.changedBy)
+
+export const agentSessionChangeOriginsEqual = (
+  a?: AgentSessionChangeOrigin,
+  b?: AgentSessionChangeOrigin,
+  compareAt = true
+): boolean => {
+  const k = (x?: AgentSessionChangeActor) =>
+    !x
+      ? ''
+      : x.kind === 'bot'
+        ? `b:${x.botId}\0${x.sessionId ?? ''}`
+        : `${x.kind}:${x.kind === 'session' ? x.sessionId : x.deviceId}`
+  return (
+    a === b ||
+    Boolean(a && b && (!compareAt || a.at === b.at) && a.via === b.via && k(a.by) === k(b.by))
+  )
+}
+
+export function isStructuredAgentSessionTargetSelection(
+  value: unknown
+): value is StructuredAgentSessionStagedTargetSelection {
+  if (!isProviderSwitchObject(value)) {
+    return false
+  }
+  return (
+    isStructuredAgentId(value.agent) &&
+    (value.options === undefined || isAgentSessionOptions(value.options)) &&
+    (value.permissionMode === undefined ||
+      (typeof value.permissionMode === 'string' &&
+        value.permissionMode.length > 0 &&
+        value.permissionMode.length <= MAX_OPTION_KEY_OR_VALUE)) &&
+    isOptModel(value.modelLabel) &&
+    (value.changedBy === undefined || isAgentSessionChangeOrigin(value.changedBy))
+  )
+}
+
+export function structuredTargetSelectionsEqual(
+  a: StructuredAgentSessionTargetSelection | undefined,
+  b: StructuredAgentSessionTargetSelection | undefined
 ): boolean {
   if (a === b) {
     return true
   }
-  if (!a || !b) {
+  if (!a || !b || a.agent !== b.agent || a.permissionMode !== b.permissionMode) {
     return false
   }
+  const aEntries = a.options ? Object.entries(a.options) : []
+  const bEntries = b.options ? Object.entries(b.options) : []
   return (
-    a.agent === b.agent &&
-    a.model === b.model &&
-    a.effort === b.effort &&
-    a.fastMode === b.fastMode &&
-    a.serviceTier === b.serviceTier
+    aEntries.length === bEntries.length &&
+    aEntries.every(([key, value]) => b.options?.[key] === value)
   )
 }
 
+export const stagedTargetSelectionsEqual = (
+  a?: StructuredAgentSessionStagedTargetSelection,
+  b?: StructuredAgentSessionStagedTargetSelection
+): boolean =>
+  structuredTargetSelectionsEqual(a, b) &&
+  a?.modelLabel === b?.modelLabel &&
+  agentSessionChangeOriginsEqual(a?.changedBy, b?.changedBy)
+
 export function hasValidOptionalProviderSwitchFields(record: {
-  pendingProviderSwitch?: unknown
   providerHandoff?: unknown
-  providerSwitchedAt?: unknown
   providerSwitchedAtFence?: unknown
+  providerSwitchDivider?: unknown
+  stagedTargetSelection?: unknown
+  defaultSwitchDismissedAt?: unknown
+  pendingModelChange?: unknown
 }): boolean {
   return (
-    (record.pendingProviderSwitch === undefined ||
-      isAgentSessionPendingProviderSwitch(record.pendingProviderSwitch)) &&
+    (record.providerSwitchDivider === undefined ||
+      isAgentSessionHarnessSwitchRow(record.providerSwitchDivider)) &&
     (record.providerHandoff === undefined ||
       isAgentSessionProviderHandoff(record.providerHandoff)) &&
-    (record.providerSwitchedAt === undefined ||
-      isAgentSessionJournalPosition(record.providerSwitchedAt)) &&
     (record.providerSwitchedAtFence === undefined ||
       (typeof record.providerSwitchedAtFence === 'number' &&
         Number.isSafeInteger(record.providerSwitchedAtFence) &&
-        record.providerSwitchedAtFence > 0))
+        record.providerSwitchedAtFence > 0)) &&
+    (record.stagedTargetSelection === undefined ||
+      isStructuredAgentSessionTargetSelection(record.stagedTargetSelection)) &&
+    (record.defaultSwitchDismissedAt === undefined ||
+      isNonNegInt(record.defaultSwitchDismissedAt)) &&
+    (record.pendingModelChange === undefined ||
+      isAgentSessionPendingModelChange(record.pendingModelChange))
   )
 }
 
@@ -281,9 +322,7 @@ export function isAgentSessionHarnessSwitchRow(row: unknown): row is AgentSessio
   return (
     isStructuredAgentId(row.fromAgent) &&
     isStructuredAgentId(row.toAgent) &&
-    (row.toModel === undefined ||
-      (typeof row.toModel === 'string' &&
-        row.toModel.length > 0 &&
-        row.toModel.length <= MAX_OPTION_KEY_OR_VALUE))
+    [row.fromModel, row.toModel, row.fromModelLabel, row.toModelLabel].every(isOptModel) &&
+    (row.changedBy === undefined || isAgentSessionChangeOrigin(row.changedBy))
   )
 }

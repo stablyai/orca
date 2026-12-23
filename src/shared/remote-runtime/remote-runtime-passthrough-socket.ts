@@ -13,12 +13,16 @@ import {
   type RemoteRuntimeSocketLivenessOptions
 } from './remote-runtime-socket-liveness'
 import { RemoteRuntimeSubscriptionOutbound } from './requests/remote-runtime-subscription-outbound'
+import { remoteRuntimeReadyError } from './requests/remote-runtime-request-frames'
 import { pairedRuntimeTokenCredential } from './pairing/paired-runtime-connection'
 import { openSealedFrame, SEALED_FRAME_FAILURE_MESSAGES } from './remote-runtime-sealed-frame'
+import { isRemoteRuntimeBinaryFrameWithinLimit } from './remote-runtime-memory-limits'
 
 export type RemoteRuntimePassthroughSocket = {
   /** Queues one plaintext RPC frame; false when the socket can no longer carry it. */
   send: (plaintext: string) => boolean
+  /** Queues one binary frame (a relayed client's channel frame); false when it cannot be carried. */
+  sendBinary: (bytes: Uint8Array<ArrayBufferLike>) => boolean
   close: () => void
 }
 
@@ -131,8 +135,9 @@ export function openRemoteRuntimePassthroughSocket(
     function onTextFrame(frame: string): void {
       liveness.noteActivity()
       if (state === 'awaiting_ready') {
-        if (handshake.acceptReadyText(frame) !== 'accepted') {
-          end(protocolError('Remote Orca runtime returned an invalid E2EE handshake frame.'))
+        const error = remoteRuntimeReadyError(handshake.acceptReadyText(frame))
+        if (error) {
+          end(error)
           return
         }
         state = 'awaiting_authenticated'
@@ -179,6 +184,20 @@ export function openRemoteRuntimePassthroughSocket(
           state === 'ready' && ws.readyState === WebSocket.OPEN
             ? outbound.enqueueRequest(ws, handshake.channel.sealText(plaintext))
             : false,
+        sendBinary: (bytes) => {
+          if (
+            state !== 'ready' ||
+            ws.readyState !== WebSocket.OPEN ||
+            !isRemoteRuntimeBinaryFrameWithinLimit(bytes)
+          ) {
+            return false
+          }
+          const sealed = handshake.channel.sealBinary(bytes)
+          return outbound.enqueueBinary(
+            ws,
+            Buffer.from(sealed.buffer, sealed.byteOffset, sealed.byteLength)
+          )
+        },
         close: () => end(null)
       })
     }

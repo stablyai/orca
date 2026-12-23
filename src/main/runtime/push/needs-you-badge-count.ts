@@ -11,7 +11,12 @@ import {
   type BotInputsState,
   type CachedBotSubtotal
 } from './bot-badge-inputs'
-import { latestOwnHostAgentRow, WaitingPanesTracker } from './waiting-panes-tracker'
+import {
+  latestOwnHostAgentRow,
+  WaitingPanesTracker,
+  type HostListRowPredicate
+} from './waiting-panes-tracker'
+import { isHostListAgentPane } from '../terminal/records/pty-audience'
 
 export { summarizeBotNeedsYouCounts, type CachedBotSubtotal } from './bot-badge-inputs'
 export { WaitingPanesTracker } from './waiting-panes-tracker'
@@ -20,9 +25,10 @@ export type NeedsYouBadgeSource = BotBadgeSource & {
   getAgentStatusSnapshotFn?: (() => AgentStatusIpcPayload[]) | null
   getAgentStatusRowsForPane?: (paneKey: string) => AgentStatusIpcPayload[]
   agentTransitions?: {
-    subscribe: (listener: (change: AgentPaneChange) => void) => () => void
+    subscribeHostLists: (listener: (change: AgentPaneChange) => void) => () => void
     subscribeFreshness?: (listener: (paneKey: string) => void) => () => void
     latestRow?: (paneKey: string) => AgentStatusIpcPayload | null
+    isHostListRow?: (row: AgentStatusIpcPayload) => boolean
   }
   onBotsWritten?: (listener: () => void) => () => void
   botItems?: {
@@ -44,15 +50,31 @@ export type NeedsYouBadgeCount = {
   nextExpiryMs?: number
 }
 
+function zeroBotSubtotal(
+  at: number,
+  botsEnabled: boolean,
+  botsSignature: string | null
+): CachedBotSubtotal {
+  return { total: 0, at, staleAt: null, botsEnabled, botsSignature }
+}
+
+function hostListRowPredicate(source: NeedsYouBadgeSource): HostListRowPredicate {
+  return source.agentTransitions?.isHostListRow
+    ? (row) => source.agentTransitions!.isHostListRow!(row)
+    : (row) => isHostListAgentPane(row.paneKey, row.worktreeId)
+}
+
 function readPaneRow(
   source: NeedsYouBadgeSource,
-  paneKey: string
+  paneKey: string,
+  isHostList: HostListRowPredicate
 ): AgentStatusIpcPayload | null | undefined {
   if (source.getAgentStatusRowsForPane) {
-    return latestOwnHostAgentRow(source.getAgentStatusRowsForPane(paneKey))
+    return latestOwnHostAgentRow(source.getAgentStatusRowsForPane(paneKey), isHostList)
   }
   if (source.agentTransitions?.latestRow) {
-    return source.agentTransitions.latestRow(paneKey)
+    const row = source.agentTransitions.latestRow(paneKey)
+    return row && isHostList(row) ? row : null
   }
   return undefined
 }
@@ -72,13 +94,7 @@ export async function countNeedsYouForBadge(
   let includeBots: boolean
   if (!botsEnabled) {
     includeBots = false
-    botSubtotal = {
-      total: 0,
-      at: startedAt,
-      staleAt: null,
-      botsEnabled: false,
-      botsSignature: ''
-    }
+    botSubtotal = zeroBotSubtotal(startedAt, false, '')
   } else if (
     cached &&
     cached.botsEnabled !== false &&
@@ -90,13 +106,7 @@ export async function countNeedsYouForBadge(
     const botState = readBotInputsState(source)
     includeBots = botState.includeBots
     if (!includeBots) {
-      botSubtotal = {
-        total: 0,
-        at: startedAt,
-        staleAt: null,
-        botsEnabled: true,
-        botsSignature: botState.botsSignature
-      }
+      botSubtotal = zeroBotSubtotal(startedAt, true, botState.botsSignature)
     } else if (source.botItems) {
       const fresh = await source.botItems.needsYouCounts(startedAt)
       if (fresh === null) {
@@ -104,23 +114,18 @@ export async function countNeedsYouForBadge(
       }
       botSubtotal = summarizeBotNeedsYouCounts(fresh, botState)
     } else if (source.bots) {
-      botSubtotal = {
-        total: 0,
-        at: startedAt,
-        staleAt: null,
-        botsEnabled: true,
-        botsSignature: botState.botsSignature
-      }
+      botSubtotal = zeroBotSubtotal(startedAt, true, botState.botsSignature)
     }
   }
   const now = clock()
 
   const tracker = options?.waitingPanes ?? new WaitingPanesTracker()
-  const readPane = (paneKey: string) => readPaneRow(source, paneKey)
+  const isHostList = hostListRowPredicate(source)
+  const readPane = (paneKey: string) => readPaneRow(source, paneKey, isHostList)
   if (!tracker.isSeeded()) {
-    tracker.seed(source.getAgentStatusSnapshotFn?.() ?? [], now)
+    tracker.seed(source.getAgentStatusSnapshotFn?.() ?? [], now, isHostList)
   }
-  const agents = tracker.reconcile(now, readPane)
+  const agents = tracker.reconcile(now, readPane, isHostList)
 
   let nextExpiryMs = agents.nextExpiryMs
   if (botSubtotal && botSubtotal.staleAt !== null) {
@@ -154,47 +159,35 @@ export function subscribeNeedsYouBadgeChanges(
   handlers: NeedsYouBadgeSubscriptionHandlers
 ): () => void {
   const clock = handlers.clock ?? Date.now
+  const isHostList = hostListRowPredicate(source)
   const updatePane = (paneKey: string): void => {
-    const row = readPaneRow(source, paneKey)
+    const row = readPaneRow(source, paneKey, isHostList)
     if (row === undefined) {
       handlers.waitingPanes.reset()
       handlers.onChange()
       return
     }
-    if (handlers.waitingPanes.syncPane(paneKey, row, clock())) {
+    if (handlers.waitingPanes.syncPane(paneKey, row, clock(), isHostList)) {
       handlers.onChange()
     }
   }
 
-  const unsubTransitions = source.agentTransitions?.subscribe((change) => {
+  const unsubTransitions = source.agentTransitions?.subscribeHostLists((change) => {
     if (!handlers.isActive()) {
       return
     }
+    const touchesNeedsYou =
+      change.kind === 'moved'
+        ? change.from === 'needs-you' || change.to === 'needs-you'
+        : change.phase === 'needs-you'
     if (!handlers.waitingPanes.isSeeded()) {
-      if (
-        (change.kind === 'moved' && (change.from === 'needs-you' || change.to === 'needs-you')) ||
-        (change.kind === 'seeded' && change.phase === 'needs-you') ||
-        (change.kind === 'observed' && change.phase === 'needs-you')
-      ) {
+      if (touchesNeedsYou) {
         handlers.onChange()
       }
       return
     }
-    const tracked = handlers.waitingPanes.hasPane(change.paneKey)
-    if (change.kind === 'moved') {
-      if (tracked || change.from === 'needs-you' || change.to === 'needs-you') {
-        updatePane(change.paneKey)
-      }
-      return
-    }
-    if (change.kind === 'seeded') {
-      if (tracked || change.phase === 'needs-you') {
-        updatePane(change.paneKey)
-      }
-      return
-    }
     // Reconcile untracked needs-you observations too: a permission title can precede the first waiting hook.
-    if (tracked || change.phase === 'needs-you') {
+    if (handlers.waitingPanes.hasPane(change.paneKey) || touchesNeedsYou) {
       updatePane(change.paneKey)
     }
   })

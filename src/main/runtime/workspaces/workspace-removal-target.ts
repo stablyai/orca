@@ -1,9 +1,13 @@
 import type { ResolvedWorktree } from './catalog/runtime-worktree-path-identity'
+import type { RepoWorktreeRowDeps } from './catalog/repo-worktree-row-resolution'
 import type {
   RemoveManagedWorktreeOptions,
   RuntimeWorktreeRemovalTarget
 } from './catalog/runtime-worktree-selection'
-import { resolveRuntimeWorktreeRemovalTarget } from './removal/runtime-worktree-removal-target'
+import {
+  resolveRuntimeWorktreeRemovalTarget,
+  type ResolveWorktreeRemovalTargetOptions
+} from './removal/runtime-worktree-removal-target'
 import type { LocalProjectWorktreeGitOptions } from '../../workspaces/execution-host/project-runtime-git-options'
 import type { RuntimeStore } from '../construction/runtime-store-contract'
 import { splitWorktreeId, worktreeIdsEqual } from '../../../shared/worktree/id'
@@ -33,6 +37,7 @@ import {
   waitForPendingWorktreeRemoval
 } from '../../workspaces/removal/worktree-background-removal'
 import { interruptedLocalWorktreeRemovalJob } from './removal/runtime-interrupted-local-worktree-removal'
+import { interruptedRemovalStoppedDistro } from './removal/interrupted-removal-stopped-distro'
 import { retryFailedRemovalUnlessRegistered } from '../../workspaces/removal/worktree-removal-leftover'
 import type { GitWorktreeInfo } from '../../../shared/worktree/types'
 import {
@@ -43,6 +48,13 @@ import { RuntimeAgentLaunchPreparation } from '../terminal/launch/runtime-agent-
 import { worktreeHostIdentity } from '../../persistence/worktree-meta-host-identity'
 
 export abstract class OrcaRuntimeWithResolveWorktreeRemovalTarget extends RuntimeAgentLaunchPreparation {
+  protected abstract repoWorktreeRowDeps(): RepoWorktreeRowDeps
+  protected abstract matchWorktreeSelector(
+    selector: string,
+    worktrees: ResolvedWorktree[],
+    explicitWorktreeId?: string | null,
+    requiredHostId?: ExecutionHostId
+  ): ResolvedWorktree
   protected abstract resolveExplicitWorktreeIdScoped(
     worktreeId: string,
     requiredHostId?: ExecutionHostId
@@ -54,17 +66,21 @@ export abstract class OrcaRuntimeWithResolveWorktreeRemovalTarget extends Runtim
 
   abstract endUnsharedTeammateWorkspaces(opts?: { inventory?: boolean }): Promise<void>
 
-  protected async resolveWorktreeRemovalTarget(
+  async resolveWorktreeRemovalTarget(
     worktreeSelector: string,
-    requiredHostId?: ExecutionHostId
+    requiredHostId?: ExecutionHostId,
+    options?: ResolveWorktreeRemovalTargetOptions
   ): Promise<RuntimeWorktreeRemovalTarget> {
     return resolveRuntimeWorktreeRemovalTarget({
       selector: worktreeSelector,
       store: this.store,
-      resolveWorktree: (selector) => this.resolveGitWorktreeSelector(selector),
-      resolveExplicitWorktreeIdScoped: (worktreeId, hostId) =>
-        this.resolveExplicitWorktreeIdScoped(worktreeId, hostId),
-      ...(requiredHostId ? { requiredHostId } : {})
+      rowDeps: () => this.repoWorktreeRowDeps(),
+      validateSelector: (value) => this.getValidatedExplicitWorktreeIdSelector(value),
+      matchWorktree: (value, rows, hostId) =>
+        this.matchWorktreeSelector(value, rows, undefined, hostId),
+      resolveWorktree: (selector, hostId) => this.resolveGitWorktreeSelector(selector, hostId),
+      requiredHostId,
+      skipCheckoutGuard: options?.skipCheckoutGuard
     })
   }
 
@@ -73,8 +89,10 @@ export abstract class OrcaRuntimeWithResolveWorktreeRemovalTarget extends Runtim
     if (!store) {
       return
     }
-    resumeInterruptedWorktreeRemovals((record) =>
-      interruptedLocalWorktreeRemovalJob(record, this.localRemovalJobHost(store))
+    resumeInterruptedWorktreeRemovals(
+      (record) =>
+        interruptedLocalWorktreeRemovalJob(record, this.localRemovalJobHost(store), 'startup'),
+      (record) => interruptedRemovalStoppedDistro(store, record)
     )
     // A teammate's own workspace whose share went while Orca was off ends now, as its removal would.
     void this.endUnsharedTeammateWorkspaces({ inventory: true }).catch((error: unknown) => {
@@ -103,6 +121,7 @@ export abstract class OrcaRuntimeWithResolveWorktreeRemovalTarget extends Runtim
     }
     const hostId = parseExecutionHostId(options.hostId)?.id
     const allowUnverifiedPtyStop = options.allowUnverifiedPtyStop === true
+    const { beforeCallerStop } = options
     return retryFailedRemovalUnlessRegistered(
       target.id,
       target.path,
@@ -115,9 +134,12 @@ export abstract class OrcaRuntimeWithResolveWorktreeRemovalTarget extends Runtim
           (record) =>
             interruptedLocalWorktreeRemovalJob(record, {
               ...this.localRemovalJobHost(store),
+              discardSubmoduleWork: options.force === true && allowUnverifiedPtyStop,
               stopPtys: () =>
                 this.stopPtysForDestructiveWorktreeRemoval(record.worktreeId, {
-                  allowUnverifiedStop: allowUnverifiedPtyStop
+                  allowUnverifiedStop: allowUnverifiedPtyStop,
+                  // A retry still stops terminals; a caller inside the target hears it first.
+                  ...(beforeCallerStop ? { beforeCallerStop: () => beforeCallerStop() } : {})
                 })
             }),
           options.force,
@@ -184,7 +206,11 @@ export abstract class OrcaRuntimeWithResolveWorktreeRemovalTarget extends Runtim
     worktreeId: string,
     hostId?: ExecutionHostId,
     // Why: folder sessions and forgotten orphans keep the directory on disk for siblings.
-    options: { dropAgentTrust?: boolean; keepArchivedMeta?: boolean } = {}
+    options: {
+      dropAgentTrust?: boolean
+      keepArchivedMeta?: boolean
+      snapshotPruneBatchId?: string
+    } = {}
   ): Promise<void> {
     // Purge history/caches before path-derived ids can name a recreated workspace.
     const persistedHostId = store.getWorktreeMeta(worktreeId)?.hostId
@@ -237,7 +263,12 @@ export abstract class OrcaRuntimeWithResolveWorktreeRemovalTarget extends Runtim
     await pretrustDrop
     const snapshotDirectory = store.getProfileStorageDirectory?.()
     if (snapshotDirectory) {
-      pruneRemovedWorktreeSnapshots(snapshotDirectory, worktreeId, hostId)
+      pruneRemovedWorktreeSnapshots(
+        snapshotDirectory,
+        worktreeId,
+        hostId,
+        options.snapshotPruneBatchId
+      )
     }
   }
 

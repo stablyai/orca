@@ -53,10 +53,14 @@ export function applyJournalSqlAutomaticSubmissionCommand(
   }
   const selected = selectJournalAutomaticSubmission(scope, selection, selectionNow, {
     reopenFloor: facts.reopenFloor ?? null,
-    mail: facts.mail
+    mail: facts.mail,
+    releasedMailTurn: facts.releasedMailTurn
   })
   if (selected.kind === 'needs-custody') {
     return empty({ kind: 'needs-custody', source: selected.source })
+  }
+  if (selected.kind === 'needs-owed-work') {
+    return empty({ kind: 'needs-owed-work' })
   }
   if (selected.card && selected.owed === 'stale') {
     return queueChange(
@@ -67,7 +71,8 @@ export function applyJournalSqlAutomaticSubmissionCommand(
   const { card, steer } = selected
   const effectiveCardOptions = card
     ? queuedCardTurnOptions(card, selection.cardPicksApply === true, {
-        providerSwitchedAt: selection.ignoreCardOptionsBefore
+        provider: selection.provider ?? selection.picks?.owner,
+        providerSwitchedAtFence: selection.providerSwitchedAtFence
       })
     : undefined
   if (
@@ -78,10 +83,15 @@ export function applyJournalSqlAutomaticSubmissionCommand(
         selection.child.stopping ||
         selected.command ||
         selection.child.fence !== operation.fence ||
-        selection.authority.child?.fence !== selection.child.fence ||
-        structuredMessageSteeringOptionsDiffer(selection.steering, effectiveCardOptions)))
+        selection.authority.child?.fence !== selection.child.fence))
   ) {
     return empty({ kind: 'waiting' })
+  }
+  // Kept a steer, it would be drawn as sent and hold later steers; its queue change wakes the drain.
+  if (steer && structuredMessageSteeringOptionsDiffer(selection.steering, effectiveCardOptions)) {
+    return card.deliveryMode === 'steer'
+      ? queueChange({ kind: 'queue-unsteer', messageId: card.messageId }, { kind: 'waiting' })
+      : empty({ kind: 'waiting' })
   }
   // A guarded host passed exactly this card; any other, or an edited one, goes back to its guard.
   const { admitted } = automatic
@@ -117,7 +127,10 @@ export function applyJournalSqlAutomaticSubmissionCommand(
           ...(card.body.from?.kind === 'agent' ? { source: { kind: 'agent' as const } } : {}),
           body: card.body,
           payloadFingerprint: card.fingerprint,
-          ...(effectiveCardOptions !== undefined ? { options: effectiveCardOptions } : {})
+          ...(effectiveCardOptions !== undefined ? { options: effectiveCardOptions } : {}),
+          ...(selection.cardPicksApply && card.targetSelection
+            ? { targetSelection: card.targetSelection }
+            : {})
         }
       },
       facts,
@@ -165,7 +178,7 @@ export function applyJournalSqlAutomaticSubmissionCommand(
   function queueChange(
     change: Extract<
       Parameters<typeof applyJournalDomainQueueCommand>[3],
-      { kind: 'queue-hold' | 'queue-withdraw' }
+      { kind: 'queue-hold' | 'queue-withdraw' | 'queue-unsteer' }
     >,
     value: JournalAutomaticSubmissionResult
   ) {

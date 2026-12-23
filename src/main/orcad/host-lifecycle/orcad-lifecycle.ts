@@ -32,6 +32,7 @@ import {
 import { runBoundedOrcadStopPrepare } from './managed-stop/orcad-bounded-stop-prepare'
 import { holdOrcadTerminalAdmissionUntilExit } from './managed-stop/orcad-stop-terminal-admission'
 import { acquireProfileStateRuntimeAdmission } from '../../persistence/profile-state/access/profile-state-access'
+import { closeRemoteServerUpdater } from '../../runtime/hosts/management/remote-server-updater'
 
 const bundledLauncherChannel = process.env[ORCAD_BUNDLED_LAUNCHER_ENV] === '1'
 delete process.env[ORCAD_BUNDLED_LAUNCHER_ENV]
@@ -94,6 +95,8 @@ export function installOrcadShutdownSignals(
     markHostShuttingDown()
     void worktreeRemovalLifetime.close().catch(() => {})
     holdOrcadTerminalAdmissionUntilExit()
+    // Before any stop preparation: update work must not start or advance while the stop prepares.
+    void closeRemoteServerUpdater().catch(() => {})
     exitCode = stoppedExitCode
     retractClean = onFailed
     const prepareBudgetMs = beforeStop
@@ -193,10 +196,11 @@ export async function startOrcadAgentSessionRecordStoreOpen(
   }
 }
 
+/** Relayed chats are handed back to the daemon, which keeps them; the daemon disconnect runs after. */
 export async function stopOrcadStructuredAgentSessions(): Promise<void> {
-  const { stopStructuredAgentSessionRuntime } =
-    await import('../../runtime/agent-session/installation/structured-agent-session-runtime')
-  await stopStructuredAgentSessionRuntime({ trigger: 'quit' })
+  const { stopHostStructuredAgentSessionsWithRelayHandback } =
+    await import('../../provider-relay/host-daemon-provider-relay-route')
+  await stopHostStructuredAgentSessionsWithRelayHandback()
 }
 
 export async function startOrcadWithLifecycle<T extends object>(

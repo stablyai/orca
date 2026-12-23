@@ -2,13 +2,14 @@
 import { useEffect, useState, type ComponentType, type ComponentProps } from 'react'
 import { SlackIcon } from '@/components/icons/SlackIcon'
 import { useTranslate } from '@/i18n/use-translate'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { useConnectorSetupOpen } from '@/lib/connector-setup-open'
 import { focusOpenedBrowserLink } from '@/lib/browser/navigation/browser-link-focus'
 import type { BrowserOpenResult } from '@/lib/browser/navigation/browser-link-destination'
 import { botSlackApps, type Bot } from '../../../../../shared/bot-types'
 import { ConnectorSetupDialog, useSetupStepAside } from '../connector-setup-surface'
 import { OrcaCloudSignInGate, orcaCloudSignInReason } from '../orca-cloud-sign-in'
-import type { SlackConfigTokenForm } from './SlackConfigTokenForm'
+import type { SlackBrowserHandoff, SlackConfigTokenForm } from './SlackConfigTokenForm'
 import { forgetOpenedSlackPages } from './slack-opened-pages'
 
 const SLACK = { id: 'slack', Icon: SlackIcon } as const
@@ -19,6 +20,7 @@ export type SlackSetupDialogProps = {
   teamId?: string
   open: boolean
   onOpenChange: (open: boolean) => void
+  onLocalBrowserOpen?: SlackBrowserHandoff
 }
 
 export type SlackSetupFlowProps = {
@@ -37,15 +39,17 @@ export function SlackSetupDialogSurface({
   bot,
   teamId,
   open,
-  onOpenChange
+  onOpenChange,
+  onLocalBrowserOpen
 }: SlackSetupDialogProps & { Flow: ComponentType<SlackSetupFlowProps> }): React.JSX.Element {
+  useConnectorSetupOpen('slack', open)
   const t = useTranslate()
   const [tokenPage, setTokenPage] = useState<{ local?: BrowserOpenResult } | null>(null)
   const [tokenDraft, setTokenDraft] = useState<string>()
   const local = tokenPage?.local
-  const localPageFailed = useAppStore((state) =>
+  const localPageFailed = useAppStoreKey('browserPagesByWorkspace', (browserPagesByWorkspace) =>
     local
-      ? !state.browserPagesByWorkspace[local.browserWorkspaceId]?.some(
+      ? !browserPagesByWorkspace[local.browserWorkspaceId]?.some(
           (page) => page.id === local.browserPageId && !page.loadError
         )
       : false
@@ -89,6 +93,7 @@ export function SlackSetupDialogSurface({
   const tokenBrowser = {
     bot: { hostId, id },
     draft: tokenDraft,
+    onLocalBrowserOpen,
     clearSavedDraft: () => {
       if (tokenDraft) {
         setTokenDraft('')
@@ -113,6 +118,7 @@ export function SlackSetupDialogSurface({
           : aside
       }
       pillAboveWorkspace={tokenPageOpen}
+      pillResumeLabel={t('bots.slack.setup.continue', 'Continue setup')}
       connector={SLACK}
       service="Slack"
       botName={bot.name}

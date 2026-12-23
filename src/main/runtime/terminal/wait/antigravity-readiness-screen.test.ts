@@ -14,6 +14,8 @@ import { evaluateAgentStateRules } from '../../agent-state-rules/agent-state-rul
 import { findAntigravityComposerIndex } from '../../agent-state-rules/antigravity-text-composer'
 import {
   hasAntigravityAnnouncementBanner,
+  hasAntigravityWorkingComposerBox,
+  isAntigravityScreenInputVeto,
   isAntigravitySigningInScreen
 } from './antigravity-readiness-screen'
 import {
@@ -361,6 +363,24 @@ describe('Antigravity TUI readiness (issue #54349)', () => {
     expect(
       evaluateAgentStateRules('antigravity', { readScreenLines: () => quotedReplyLines })
     ).toMatchObject({ state: 'idle', ruleId: 'composer_ready' })
+
+    // agy's feedback survey replaces the composer at any wrap width (#46285); quoted above a composer it is not a veto.
+    const wrappedSurvey = [
+      "How's the CLI",
+      'experience so far?',
+      'Help us improve:',
+      '[1] Good  [2] Fine',
+      '[3] Bad  [0] Skip',
+      '',
+      '? for shortcuts'
+    ]
+    expect(isAntigravityScreenInputVeto({ lines: wrappedSurvey, alternateScreen: false })).toBe(
+      true
+    )
+    const quotedSurvey = [...wrappedSurvey.slice(0, 5), RULE, '>', RULE, '? for shortcuts']
+    expect(isAntigravityScreenInputVeto({ lines: quotedSurvey, alternateScreen: false })).toBe(
+      false
+    )
 
     const expectedRuleByFixture: Record<string, string> = {
       'antigravity-1-2-14-busy-streaming.txt': 'composer_not_shown',
@@ -768,5 +788,27 @@ describe('Antigravity announcement banner prompt submission (#51191)', () => {
     } finally {
       await runtime.onPtyExit('pty-win-agy-3', 0)
     }
+  })
+
+  it('classifies working vs idle/picker Antigravity composer boxes including custom statusLine', () => {
+    expect(hasAntigravityWorkingComposerBox([RULE, '>', RULE, 'esc to cancel'])).toBe(true)
+    expect(
+      hasAntigravityWorkingComposerBox(['⣷ Running command...', RULE, '>', RULE, 'branch: main'])
+    ).toBe(true)
+    expect(hasAntigravityWorkingComposerBox(['All done.', RULE, '>', RULE, 'branch: main'])).toBe(
+      false
+    )
+    expect(hasAntigravityWorkingComposerBox(['⣷ Done', RULE, '>', RULE, '? for shortcuts'])).toBe(
+      false
+    )
+    expect(
+      hasAntigravityWorkingComposerBox([
+        RULE,
+        '> Pick',
+        RULE,
+        '↑/↓ Navigate · enter Select',
+        'esc to cancel'
+      ])
+    ).toBe(false)
   })
 })

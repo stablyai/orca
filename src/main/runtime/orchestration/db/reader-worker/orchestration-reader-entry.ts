@@ -5,11 +5,27 @@ import { parentPort } from 'node:worker_threads'
 import Database from '../../../../sqlite/sync-database'
 import { SqliteIdleShrinkTimer } from '../../../../sqlite/row-cache/sqlite-idle-shrink-timer'
 import { installWorkerSendLedger } from '../../../../worker-threads/worker-send-ledger'
+import {
+  readPeerWorkerReportPage,
+  readConsumedWorkerReports
+} from '../peer-runs/peer-worker-report-queries'
 import { readConnectorWorkerCandidates } from '../connector-workers/connector-worker-candidates'
 import { readWorkerTerminalListPage } from '../worker-terminal/worker-terminal-list-page-read'
 import { readWorkerReportWaitRows } from '../worker-terminal/worker-report-wait-rows-read'
 import { listWorkerCreatedWorktrees } from '../worker-dispatch/worker-created-worktrees'
 import { queryBotOrchestrationRows } from '../../../../workspaces/cleanup/workspace-cleanup-bot-orchestration-queries'
+import { batchReadDispatchWorkerRows } from '../dispatch-context/batch-worker-lineage'
+import { listDispatchesCreatedByAny } from '../dispatch-context/dispatches-created-by-any-read'
+import {
+  readDispatchWorkerListing,
+  readWorkerLineageRows
+} from '../dispatch-context/dispatch-worker-reads'
+import { readWorkerAttentionInputs } from '../worker-terminal/worker-terminal-attention-query'
+import {
+  batchDispatchReports,
+  readPrints
+} from '../../../../bots/bot-items-linked-worker-print-reads'
+import { readWorkerDockReasons } from '../../dock/worker-dock-reasons'
 import type { OrchestrationDbConnection } from '../orchestration-db'
 import type {
   OrchestrationReaderRequest,
@@ -65,6 +81,10 @@ function runRead(
   request: OrchestrationReaderRequest
 ): unknown {
   switch (request.read) {
+    case 'peerWorkerReportPage':
+      return readPeerWorkerReportPage(connection, request.args)
+    case 'consumedWorkerReports':
+      return readConsumedWorkerReports(connection, request.args)
     case 'connectorWorkerCandidates':
       return readConnectorWorkerCandidates(connection, request.args.sessionIds, request.args.now)
     case 'workerTerminalListPage':
@@ -75,6 +95,30 @@ function runRead(
       return listWorkerCreatedWorktrees(connection, request.args.worktreeIds)
     case 'botOrchestrationRows':
       return queryBotOrchestrationRows(connection, request.args.worktreeIds)
+    case 'dispatchesCreatedByAny':
+      return listDispatchesCreatedByAny.call(
+        connection,
+        request.args.creators,
+        request.args.recentLimit
+      )
+    case 'dispatchWorkerListing':
+      return readDispatchWorkerListing(connection, request.args)
+    case 'dispatchWorkerRows':
+      return batchReadDispatchWorkerRows(connection, request.args.dispatchIds, {
+        structuredHandlesToFetch: request.args.structuredHandles,
+        compactTasks: true
+      })
+    case 'workerLineageRows':
+      return readWorkerLineageRows(connection, request.args.dispatchIds)
+    case 'workerAttentionInputs':
+      return readWorkerAttentionInputs(connection, request.args.dispatchIds)
+    case 'linkedWorkerPrints':
+      return readPrints(connection, request.args.kept)
+    case 'linkedWorkerReportsAndReasons':
+      return {
+        reports: batchDispatchReports(connection, request.args.reportDispatchIds),
+        reasons: readWorkerDockReasons(connection, request.args.reasonDispatchIds)
+      }
   }
 }
 

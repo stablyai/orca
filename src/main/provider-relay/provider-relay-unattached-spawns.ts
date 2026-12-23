@@ -5,7 +5,13 @@ import { connectedRelayClient } from './provider-relay-connected-client'
 import { provenGone } from './provider-relay-exit-probes'
 import { retainProviderRelay, settleProviderRelay } from './provider-relay-ownership'
 import { KeptProviderRelayUnreachableError } from './provider-relay-kept-rebind'
+import {
+  keptProviderRelayAttachable,
+  keptProviderRelayOutstanding
+} from './provider-relay-launch-inventory'
 import { providerRelayAgentShared } from './provider-relay-shared-agents'
+import { settleEndedProviderRelayTree } from './provider-relay-ended-tree-proof'
+import type { ProviderRelayLaunch } from './provider-relay-launch'
 import { readProcessStartTimeMs } from '../runtime/agent-session/ownership/agent-session-process-identity-probe'
 
 type UnattachedSpawn = {
@@ -17,7 +23,11 @@ type UnattachedSpawn = {
   /** The daemon start that spawned it, when known. */
   instance: string | null
   daemon: { pid: number; startedAtMs: number } | null
+  /** Fenced durable attempts require daemon tree proof rather than root-PID-only fallback. */
+  fenced?: boolean
 }
+
+const SETTLE_TREE_WAIT_MS = 3_000
 
 /** Agents a daemon spawned whose first attach failed, until proven gone; at most one per chat. */
 const unattached = new Map<string, UnattachedSpawn>()
@@ -29,7 +39,10 @@ const unattached = new Map<string, UnattachedSpawn>()
  * the spawn since a disconnect clears it.
  */
 export async function endUnattachedProviderRelaySpawn(
-  launch: { chatKey: string; markers: { agent: string } },
+  launch: Pick<ProviderRelayLaunch, 'recordSpawn'> & {
+    chatKey: string
+    markers: { agent: string }
+  },
   channel: ProviderRelayChannel,
   spawned: { relayId: string; pid: number; daemonInstance?: string },
   daemon: DaemonEndpointIdentity | null
@@ -48,9 +61,10 @@ export async function endUnattachedProviderRelaySpawn(
     daemon:
       daemon && daemon.launchNonce === instance
         ? { pid: daemon.pid, startedAtMs: daemon.startedAtMs }
-        : null
+        : null,
+    fenced: launch.recordSpawn !== undefined
   }
-  if (!providerRelayAgentShared(launch.markers.agent)) {
+  if (!launch.recordSpawn && !providerRelayAgentShared(launch.markers.agent)) {
     unattached.set(chatKey, spawn)
   }
   await settle(chatKey, spawn)
@@ -75,7 +89,11 @@ export async function settleUnattachedProviderRelaySpawn(chatKey: string): Promi
 
 async function settle(chatKey: string, spawn: UnattachedSpawn): Promise<void> {
   if (!(await provenEnded(spawn))) {
-    throw new KeptProviderRelayUnreachableError(chatKey)
+    throw new KeptProviderRelayUnreachableError(chatKey, 'unreachable', {
+      relayId: spawn.relayId,
+      ...(spawn.instance ? { daemonInstance: spawn.instance } : {}),
+      ...(spawn.daemon ? { daemonPid: spawn.daemon.pid } : {})
+    })
   }
   if (unattached.get(chatKey) === spawn) {
     unattached.delete(chatKey)
@@ -94,7 +112,16 @@ async function provenEnded(spawn: UnattachedSpawn): Promise<boolean> {
     if (!listed || listedBy !== instance) {
       return false
     }
-    const info = listed.relays.find((relay) => relay.relayId === relayId)
+    const found = listed.relays.find((relay) => relay.relayId === relayId)
+    const info =
+      found && spawn.fenced
+        ? await settleEndedProviderRelayTree(
+            found,
+            localProcess(spawn.pid, spawn.startedAtMs),
+            SETTLE_TREE_WAIT_MS,
+            { client, instance }
+          )
+        : found
     if (
       !info &&
       listed.daemonInstance === instance &&
@@ -102,7 +129,16 @@ async function provenEnded(spawn: UnattachedSpawn): Promise<boolean> {
     ) {
       settleProviderRelay(instance, relayId)
     }
-    return !info || info.exit !== null
+    const reportsOutputEnded = listed.closesFinishedRelays === true
+    return (
+      !info ||
+      (!keptProviderRelayOutstanding(info) &&
+        !keptProviderRelayAttachable(info, reportsOutputEnded, instance) &&
+        (!spawn.fenced || info.treeCloseUnproven !== true))
+    )
+  }
+  if (spawn.fenced) {
+    return false
   }
   // Its daemon start no longer answers here: only it and its agent both proven gone end the run.
   const { daemon } = spawn

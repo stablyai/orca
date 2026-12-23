@@ -1,11 +1,9 @@
 import type {
   Automation,
-  AutomationCreateInput,
   AutomationUpdateInput
 } from '../../shared/automations/automation-definition'
 import type { AutomationRun } from '../../shared/automations/history/automation-run'
 import type { WorkspaceRunContext } from '../../shared/work-items/task-source-context'
-import type { AutomationDestination } from '../../shared/automations/ownership/automation-owner-precondition'
 import type { CommandHandler } from '../dispatch/dispatch'
 import {
   formatAutomationList,
@@ -21,10 +19,18 @@ import {
 import { printResult } from '../output/command-result-output'
 import {
   getOptionalPositiveIntegerFlag,
+  getOptionalPromptFlag,
   getOptionalStringFlag,
+  getPresentStringFlag,
+  getPromptFlag,
   getRequiredStringFlag
 } from '../arguments/flags'
-import { resolveAutomationDestination, routeAutomationCreate } from './automation-destination'
+import { getOptionalPositiveIntegerValueFlag } from '../orchestration/numeric-flags'
+import {
+  createRepoAutomation,
+  resolveAutomationDestination,
+  type AutomationCreateParams
+} from './automation-destination'
 import {
   AUTOMATION_RUNS_PAGE_SIZE,
   automationRunsRpc,
@@ -37,9 +43,7 @@ import { getExplicitTarget } from './automation-target-flags'
 import {
   getBaseBranchFlag,
   getEnabledFlag,
-  getOptionalPromptFlag,
   getOptionalProviderFlag,
-  getPromptFlag,
   getProviderFlag,
   getReuseSessionFlag,
   getScheduleFlag,
@@ -72,13 +76,6 @@ import {
 import { callerChat } from './automation-caller-chat'
 import { getOnceFlags } from './automation-once-flag'
 import { watchPrCreateFlags } from './automation-watch-pr'
-
-type AutomationCreateParams = Omit<AutomationCreateInput, 'projectId' | 'timezone'> & {
-  destination?: AutomationDestination
-  repo?: string
-  timezone?: string
-  workspace?: string
-}
 
 type AutomationUpdateParams = AutomationUpdateInput & {
   repo?: string
@@ -165,16 +162,7 @@ export const AUTOMATION_HANDLERS: Record<string, CommandHandler> = {
       missedRunGraceMinutes: getOptionalPositiveIntegerFlag(flags, 'missed-run-grace-minutes'),
       ...schedule
     } satisfies AutomationCreateParams
-    await assertAutomationFieldsSupported(client, create)
-    const { writer, params } = await routeAutomationCreate(client, target, create)
-    if (writer !== client) {
-      await assertAutomationFieldsSupported(writer, create)
-    }
-    // The caller's chat lives on this client's host, so only a local write names it.
-    const result = await writer.call<{ automation: Automation }>('automation.create', {
-      ...params,
-      ...(writer === client ? callerChat() : {})
-    })
+    const result = await createRepoAutomation(client, target, create)
     printAutomationResult(result, json, formatAutomationShow)
   },
   // The same create, with the rules and deadline a pull request watch stands for.
@@ -274,7 +262,8 @@ export const AUTOMATION_HANDLERS: Record<string, CommandHandler> = {
     const { owner: expectedOwner } = await resolveAutomationMutationState(client, id)
     const result = await client.call<{ run: AutomationRun }>('automation.runNow', {
       id,
-      ...(expectedOwner ? { expectedOwner } : {})
+      ...(expectedOwner ? { expectedOwner } : {}),
+      ...(client.isRemote ? {} : callerChat())
     })
     const environment = getOptionalStringFlag(flags, 'environment') ?? process.env.ORCA_ENVIRONMENT
     const preserveConnectionSettings = Boolean(
@@ -287,9 +276,9 @@ export const AUTOMATION_HANDLERS: Record<string, CommandHandler> = {
     )
   },
   'automations runs': async ({ flags, client, json }) => {
-    const automationId = getOptionalStringFlag(flags, 'id')
-    const limit = getOptionalPositiveIntegerFlag(flags, 'limit')
-    const cursor = getOptionalStringFlag(flags, 'cursor')
+    const automationId = getPresentStringFlag(flags, 'id')
+    const limit = getOptionalPositiveIntegerValueFlag(flags, 'limit')
+    const cursor = getPresentStringFlag(flags, 'cursor')
     if (limit === undefined && cursor === undefined) {
       printResult(
         await readAllAutomationRuns(automationRunsRpc(client), automationId),

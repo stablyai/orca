@@ -1,11 +1,18 @@
-import { expect, it } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
+import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
+import type { RuntimeConstructionDependencies } from '../../construction/runtime-construction-dependencies'
 import { setRuntimeDesktopSurface } from '../../construction/runtime-desktop-surface'
 import {
   setupLayoutOwnerRuntime,
+  setupTerminals,
   WORKTREE_ID
 } from '../layout/orca-runtime-layout-owner-start-fixture'
-import { registerBoundPty } from '../layout/bind-first-pane.test-fixture'
+import { registerBoundPty, withBoundPane } from '../layout/bind-first-pane.test-fixture'
 import { storeOf } from '../layout/profile-session-store.test-fixture'
+
+afterEach(() => {
+  vi.useRealTimers()
+})
 
 it('publishes a rename and reset for a live terminal the open host window holds no pane for', async () => {
   const { runtime, session } = setupLayoutOwnerRuntime()
@@ -85,4 +92,146 @@ it('publishes a rename and reset for a live terminal the open host window holds 
     await runtime.onPtyExit(ptyId, 0)
     setRuntimeDesktopSurface(null)
   }
+})
+
+it.each([
+  { tab: {}, processTitle: null, expected: 'workspace' },
+  { tab: {}, processTitle: 'vim', expected: 'vim' },
+  { tab: { quickCommandLabel: 'Dev server' }, processTitle: 'vim', expected: 'Dev server' },
+  { tab: { customTitle: 'Build server' }, processTitle: 'vim', expected: 'Build server' },
+  {
+    tab: { customTitle: 'Build server' },
+    processTitle: 'vim',
+    rename: 'Renamed',
+    expected: 'Renamed'
+  },
+  // A PTY reattached without its pane binding keeps its rename on itself, not on the saved tab.
+  {
+    tab: { customTitle: 'Build server' },
+    processTitle: 'vim',
+    rename: 'Renamed',
+    unbound: true,
+    expected: 'Renamed'
+  }
+])(
+  "lists a terminal the window has not shown by its saved tab's name ($expected)",
+  async ({ tab: savedTab, processTitle, rename, unbound, expected }) => {
+    const { runtime, store, session } = setupLayoutOwnerRuntime()
+    Object.assign(store, {
+      getWorkspaceSessionHostIds: () => ['local'],
+      getWorktreeMeta: () => undefined,
+      getAllWorktreeMeta: () => ({})
+    })
+    const pane = {
+      tabId: 'tab-unshown',
+      leafId: '33333333-3333-4333-8333-333333333333',
+      ptyId: `${WORKTREE_ID}@@unshown`,
+      worktreeId: WORKTREE_ID
+    }
+    const bound = withBoundPane(session(), pane)
+    store.setWorkspaceSession({
+      ...bound,
+      tabsByWorktree: {
+        ...bound.tabsByWorktree,
+        [WORKTREE_ID]: (bound.tabsByWorktree[WORKTREE_ID] ?? []).map((tab) =>
+          tab.id === pane.tabId ? { ...tab, ...savedTab } : tab
+        )
+      }
+    })
+    runtime.registerPty(pane.ptyId, WORKTREE_ID, null, unbound ? undefined : pane)
+    try {
+      if (processTitle) {
+        runtime.onPtyData(pane.ptyId, `\x1b]0;${processTitle}\x07`, 1)
+      }
+      runtime.attachWindow(1)
+      // The first graph may predate the spawn (#7587); the second shows the window holds no pane.
+      await runtime.syncWindowGraph(1, { tabs: [], leaves: [] })
+      await runtime.syncWindowGraph(1, { tabs: [], leaves: [] })
+
+      const listed = async () =>
+        (await runtime.listTerminals(`id:${WORKTREE_ID}`)).terminals.find(
+          (terminal) => terminal.ptyId === pane.ptyId
+        )
+      const handle = (await listed())?.handle
+      if (rename && handle) {
+        await runtime.renameTerminal(handle, rename)
+      }
+      expect(await listed()).toMatchObject({
+        orphaned: false,
+        title: expected
+      })
+    } finally {
+      await runtime.onPtyExit(pane.ptyId, 0)
+    }
+  }
+)
+
+/** The phone's row for a terminal whose agent titles it, after a phone or CLI rename. */
+async function phoneRowAfterRename(
+  method: 'terminal.rename' | 'session.tabs.setTabProps',
+  name: string,
+  { windowClosed = false, deps }: { windowClosed?: boolean; deps?: RuntimeConstructionDependencies }
+) {
+  const { runtime, terminals, showInWindow } = await setupTerminals(1, deps)
+  const terminal = terminals[0]!
+  const ptyId = terminal.ptyId!
+  await showInWindow(terminal.tabId!)
+  if (windowClosed) {
+    // Main keeps the panes without a window.
+    runtime.markGraphUnavailable(1)
+  }
+  runtime.onPtyData(ptyId, '\x1b]0;⠋ Codex\x07', 1)
+  await (method === 'terminal.rename'
+    ? runtime.renameTerminal(terminal.handle, name)
+    : runtime.setMobileSessionTabProps(`id:${WORKTREE_ID}`, {
+        tabId: terminal.tabId!,
+        customTitle: name
+      }))
+  // The agent keeps titling its terminal: a rename names the tab, it does not end the agent.
+  runtime.onPtyData(ptyId, '\x1b]0;⠙ Codex\x07', 2)
+  const { tabs } = await runtime.listMobileSessionTabs(`id:${WORKTREE_ID}`)
+  return tabs.find((tab) => tab.type === 'terminal' && tab.ptyId === ptyId)
+}
+
+it.each([
+  ['terminal.rename', false],
+  ['session.tabs.setTabProps', false],
+  ['terminal.rename', true],
+  ['session.tabs.setTabProps', true]
+] as const)(
+  "keeps a renamed terminal's agent on the phone (%s, window closed: %s)",
+  async (method, windowClosed) => {
+    // No status hooks: the agent's terminal title is all the phone has to go on.
+    expect(await phoneRowAfterRename(method, 'Release review', { windowClosed })).toMatchObject({
+      customTitle: 'Release review',
+      agentStatus: { state: 'working' }
+    })
+  }
+)
+
+it('keeps a hooked agent and its chat session on the phone when its terminal is renamed bash', async () => {
+  const now = 1_700_000_000_000
+  // The PTY's process start comes from the same pinned clock, so the hook row stays fresh.
+  vi.useFakeTimers({ toFake: ['Date'], now })
+  const hookRow: Omit<AgentStatusIpcPayload, 'paneKey'> = {
+    agentType: 'codex',
+    providerSession: { key: 'session_id', id: 'codex-session' },
+    prompt: '',
+    state: 'working',
+    receivedAt: now,
+    stateStartedAt: now,
+    connectionId: null
+  }
+  const deps = {
+    getAgentProviderSessionRowsForPane: (paneKey: string) => [{ ...hookRow, paneKey }]
+  }
+
+  const row = await phoneRowAfterRename('terminal.rename', 'bash', { deps })
+  expect(row).toMatchObject({
+    customTitle: 'bash',
+    agentStatus: {
+      state: 'working',
+      providerSession: hookRow.providerSession
+    }
+  })
 })

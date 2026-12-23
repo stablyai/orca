@@ -1,5 +1,9 @@
 import type { HostStatusReply } from '../../transport/hosts/host-status-reply-schema'
 import type {
+  ConnectorLinkDeepLink,
+  ConnectorLinkSource
+} from '../../../../src/shared/connectors/connector-return-link-url'
+import type {
   BridgeTerminalToolbar,
   BridgeTerminalKeyId,
   BridgeTerminalKeyRail
@@ -29,6 +33,7 @@ import type { BridgeHost, BridgeNavigateBackOutcome } from '../host-bridge/bridg
 import type { BridgeSessionBack } from '../host-bridge/bridge-host-back'
 import type { BridgeNativeVerb } from '../bridge/native-capabilities/bridge-native-verbs'
 import type { BridgeErrorCapture } from '../bridge/protocol/bridge-error-capture'
+import type { PageFaultStacks } from '../bridge/protocol/bridge-page-fault-stacks'
 import type { MobileWebShellSessionState } from '../session/mobile-web-shell-session-contract'
 import type { PageHostSnapshot } from '../host-gates/use-page-host-snapshot'
 import type { PageStorageForInit } from '../page-storage/page-storage-keys'
@@ -75,6 +80,8 @@ export type MobileWebShellBridgeView = {
    * serves never said it takes one — the caller then leaves the key to the navigator.
    */
   readonly sendBack: () => boolean
+  /** Hands the mounted host one "Open Orca" connector return link. False with no host or an older page. */
+  readonly sendConnectorReturn: (link: ConnectorLinkDeepLink) => boolean
 }
 
 export type MobileWebShellBridgeArgs = {
@@ -109,7 +116,7 @@ export type MobileWebShellBridgeArgs = {
   snapshot: PageHostSnapshot | null
   readStorage: () => PageStorageForInit
   onStorageWrite: (key: string, value: string | null) => void
-  onPageFault: (error: BridgeErrorCapture) => void
+  onPageFault: (error: BridgeErrorCapture, stacks: PageFaultStacks) => void
   onPageReady: () => void
   onPagePainted: () => void
   // Document resets explicitly publish false so retired pages cannot retain Back.
@@ -122,6 +129,7 @@ export type MobileWebShellBridgeArgs = {
     inputOwner?: string,
     toolbar?: BridgeTerminalToolbar
   ) => void
+  onConnectorReturnClaim?: (sources: readonly ConnectorLinkSource[], reassert: boolean) => void
   /** The page applied a one-shot route param and asks for it to be erased (ruling 34). */
   onRouteParamClear: (param: BridgeClearableRouteParam, value: string) => void
   onRouteRefused: (issue: string) => void
@@ -251,52 +259,27 @@ export function useMobileWebShellBridge(args: MobileWebShellBridgeArgs): MobileW
   // behind it exists.
   const hostPublishers = useMemo(
     () =>
-      recomputeOn([buildId, client, snapshot], () => ({
-        publishStorage: () => {
-          const mounted = hostRef.current
-          if (mounted !== null && mounted.sessionId === sessionId) {
-            mounted.host.publishStorage()
-          }
-        },
-        publishRoute: (route: BridgeInitRoute) => {
-          const mounted = hostRef.current
-          if (mounted !== null && mounted.sessionId === sessionId) {
-            mounted.host.publishRoute(route)
-          }
-        },
-        publishSafeAreaInsets: (insets: BridgeSafeAreaInsets) => {
-          const mounted = hostRef.current
-          if (mounted !== null && mounted.sessionId === sessionId) {
-            mounted.host.publishSafeAreaInsets(insets)
-          }
-        },
-        publishKeyboardInset: (height: number) => {
-          const mounted = hostRef.current
-          if (mounted !== null && mounted.sessionId === sessionId) {
-            mounted.host.publishKeyboardInset(height)
-          }
-        },
-        publishFoldDivision: (division: BridgeFoldDivision | null) => {
-          const mounted = hostRef.current
-          if (mounted !== null && mounted.sessionId === sessionId) {
-            mounted.host.publishFoldDivision(division)
-          }
-        },
-        publishTerminalKeyRail: (keys: BridgeTerminalKeyRail) => {
-          const mounted = hostRef.current
-          if (mounted !== null && mounted.sessionId === sessionId) {
-            mounted.host.publishTerminalKeyRail(keys)
-          }
-        },
-        sendTerminalKey: (key: BridgeTerminalKeyId, inputOwner?: string) => {
-          const mounted = hostRef.current
-          return (
-            mounted !== null &&
-            mounted.sessionId === sessionId &&
-            mounted.host.sendTerminalKey(key, inputOwner)
-          )
+      recomputeOn([buildId, client, snapshot], () => {
+        const current = () =>
+          hostRef.current !== null && hostRef.current.sessionId === sessionId
+            ? hostRef.current.host
+            : null
+        return {
+          publishStorage: () => current()?.publishStorage(),
+          publishRoute: (route: BridgeInitRoute) => current()?.publishRoute(route),
+          publishSafeAreaInsets: (insets: BridgeSafeAreaInsets) =>
+            current()?.publishSafeAreaInsets(insets),
+          publishKeyboardInset: (height: number) => current()?.publishKeyboardInset(height),
+          publishFoldDivision: (division: BridgeFoldDivision | null) =>
+            current()?.publishFoldDivision(division),
+          publishTerminalKeyRail: (keys: BridgeTerminalKeyRail) =>
+            current()?.publishTerminalKeyRail(keys),
+          sendTerminalKey: (key: BridgeTerminalKeyId, inputOwner?: string) =>
+            current()?.sendTerminalKey(key, inputOwner) ?? false,
+          sendConnectorReturn: (link: ConnectorLinkDeepLink) =>
+            current()?.sendConnectorReturn(link) ?? false
         }
-      })),
+      }),
     [buildId, client, sessionId, snapshot]
   )
 
@@ -313,7 +296,7 @@ export function useMobileWebShellBridge(args: MobileWebShellBridgeArgs): MobileW
         const mounted = hostRef.current
         if (mounted === null || mounted.sessionId !== sessionId) {
           if (sessionId !== null) {
-            framesWithoutHost.receive(
+            const storageWriteId = framesWithoutHost.receive(
               sessionId,
               event.nativeEvent.json,
               mounted === null
@@ -324,6 +307,10 @@ export function useMobileWebShellBridge(args: MobileWebShellBridgeArgs): MobileW
                   }
                 : null
             )
+            const previous = establishedBackRef.current
+            if (storageWriteId !== undefined && previous?.sessionId === sessionId) {
+              previous.back = { ...previous.back, storageWriteId }
+            }
           }
           return
         }

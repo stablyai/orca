@@ -55,4 +55,43 @@ describe('indexEditorExternalWatchBatchPaths', () => {
     ]
     expect(matchingIds(files, 'a.md', decomposedRoot)).toEqual(['clean'])
   })
+
+  it('marks Windows tabs below a deleted folder across case and separator spellings', () => {
+    const worktreePath = 'C:\\Repo'
+    const index = indexEditorExternalWatchBatchPaths(
+      { worktreePath, events: [{ kind: 'delete', absolutePath: 'C:\\Repo\\Dir' }] },
+      [
+        openFile({ id: 'inside', filePath: 'c:/repo/dir/sub/x.ts', relativePath: 'dir/sub/x.ts' }),
+        openFile({ id: 'sibling', filePath: 'C:\\Repo\\Dir2\\x.ts', relativePath: 'Dir2/x.ts' })
+      ],
+      { worktreeId: 'wt', worktreePath, runtimeEnvironmentId: null }
+    )
+    expect(index.openEditorsBelowDeletedFolders.map(({ file }) => file.id)).toEqual(['inside'])
+  })
+
+  it('marks WSL tabs below a folder deleted under the other UNC host spelling', () => {
+    const worktreePath = '\\\\wsl.localhost\\Ubuntu\\home\\u\\repo'
+    const index = indexEditorExternalWatchBatchPaths(
+      { worktreePath, events: [{ kind: 'delete', absolutePath: `${worktreePath}\\dir` }] },
+      [
+        openFile({
+          id: 'inside',
+          filePath: '\\\\wsl$\\Ubuntu\\home\\u\\repo\\dir\\sub\\x.ts',
+          relativePath: 'dir/sub/x.ts'
+        }),
+        openFile({
+          id: 'sibling',
+          filePath: '\\\\wsl$\\Ubuntu\\home\\u\\repo\\dir2\\x.ts',
+          relativePath: 'dir2/x.ts'
+        })
+      ],
+      {
+        worktreeId: 'wt',
+        worktreePath,
+        runtimeEnvironmentId: null,
+        allowLocalWindowsWslAliases: true
+      }
+    )
+    expect(index.openEditorsBelowDeletedFolders.map(({ file }) => file.id)).toEqual(['inside'])
+  })
 })

@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { acpFormElicitationPresentation } from './acp-form-elicitation'
+import {
+  agentSessionProviderQuestionAnswers,
+  isValidAgentSessionQuestionAnswers
+} from '../../../shared/agent-session/requests/prompts/agent-session-question-answer'
 
 const options = [
   { const: 'option_0', title: 'Blue' },
@@ -67,6 +71,42 @@ describe('acpFormElicitationPresentation', () => {
         question_3: 'other',
         question_3_other: 'Navy',
         question_4: 'option_1'
+      }
+    })
+  })
+
+  it('sends write-in text only to the companion field when a choice field has one', () => {
+    // Copilot write-ins meet a forwarded MCP form that pairs its choice fields with text companions.
+    const presentation = acpFormElicitationPresentation(
+      {
+        mode: 'form',
+        message: 'Configure the deploy',
+        requestedSchema: {
+          properties: {
+            region: { type: 'string', title: 'Region', enum: ['us', 'eu'] },
+            region_other: { type: 'string', title: 'Other region' },
+            colors: { type: 'array', title: 'Colors', items: { anyOf: [...options, otherOption] } },
+            colors_other: { type: 'string', title: 'Other color' }
+          },
+          required: ['colors']
+        }
+      },
+      { writeIns: true }
+    )
+    expect(
+      presentation.reply({
+        kind: 'answers',
+        answers: [
+          { questionId: 'q1', optionIds: [], other: 'ap-southeast' },
+          { questionId: 'q2', optionIds: ['o2'], other: 'Teal' }
+        ]
+      })
+    ).toEqual({
+      action: 'accept',
+      content: {
+        region_other: 'ap-southeast',
+        colors: ['option_1', 'other'],
+        colors_other: 'Teal'
       }
     })
   })
@@ -171,5 +211,98 @@ describe('ACP form number fields', () => {
 
   it('refuses an empty answer to a required number field', () => {
     expect(() => answerNumbers('', '1')).toThrow(/does not match/)
+  })
+})
+
+describe('ACP form answers with files', () => {
+  // OMP's ask: a single choice with a typed "other" companion.
+  const ompForm = {
+    mode: 'form',
+    message: 'Pick one',
+    requestedSchema: {
+      type: 'object',
+      properties: {
+        q0: { type: 'string', title: 'Color', oneOf: options, default: 'option_0' },
+        q0__other: { type: 'string', title: 'Other' }
+      }
+    }
+  }
+
+  it('sends a picked choice and each file path as typed text, and refuses files where none goes', () => {
+    const presentation = acpFormElicitationPresentation(ompForm)
+    const questions =
+      presentation.body.kind === 'question' ? (presentation.body.questions ?? []) : []
+    const answers = [
+      { questionId: 'q1', optionIds: ['o2'], attachments: ['/host/shot.png', '/host/log.txt'] }
+    ]
+    expect(isValidAgentSessionQuestionAnswers(questions, answers)).toBe(true)
+    expect(
+      presentation.reply({
+        kind: 'answers',
+        answers: agentSessionProviderQuestionAnswers(questions, answers)
+      })
+    ).toEqual({
+      action: 'accept',
+      content: {
+        q0__other: 'Green\n\nAttached image: "/host/shot.png"\nAttached file: "/host/log.txt"'
+      }
+    })
+    const choiceOnly = questions.map((question) => ({ ...question, freeTextQuestionId: undefined }))
+    expect(isValidAgentSessionQuestionAnswers(choiceOnly, answers)).toBe(false)
+    // A number field's text is checked against its type, so a file line can't join it.
+    const numberForm = acpFormElicitationPresentation({
+      mode: 'form',
+      message: 'How many?',
+      requestedSchema: { type: 'object', properties: { count: { type: 'integer' } } }
+    })
+    const numberQuestions =
+      numberForm.body.kind === 'question' ? (numberForm.body.questions ?? []) : []
+    expect(
+      isValidAgentSessionQuestionAnswers(numberQuestions, [
+        { questionId: 'q1', optionIds: [], other: '3', attachments: ['/host/log.txt'] }
+      ])
+    ).toBe(false)
+  })
+})
+
+function defaultQuestions(properties: Record<string, unknown>) {
+  const { body } = acpFormElicitationPresentation({
+    mode: 'form',
+    message: 'Configure',
+    requestedSchema: { properties }
+  })
+  return body.kind === 'question' ? (body.questions ?? []) : []
+}
+
+describe('ACP form defaults', () => {
+  it('marks every choice a boolean or array default names, and ignores one not offered', () => {
+    const questions = defaultQuestions({
+      notify: { type: 'boolean', title: 'Notify', default: false },
+      colors: {
+        type: 'array',
+        title: 'Colors',
+        items: { anyOf: [...options, { const: 'option_2', title: 'Red' }] },
+        default: ['option_0', 'option_2', 'missing']
+      },
+      size: { type: 'string', title: 'Size', enum: ['S', 'M'], default: 'XL' }
+    })
+    expect(questions.map((question) => question.options.map((option) => option.label))).toEqual([
+      ['Yes', 'No (Recommended)'],
+      ['Blue (Recommended)', 'Green', 'Red (Recommended)'],
+      ['S', 'M']
+    ])
+  })
+
+  it('seeds a number field with its default as written, unless it does not fit the field', () => {
+    const questions = defaultQuestions({
+      replicas: { type: 'integer', title: 'Replicas', default: 1000000 },
+      cpu: { type: 'number', title: 'CPU cores', default: 0.1 },
+      shards: { type: 'integer', title: 'Shards', default: 2.5 }
+    })
+    expect(questions.map((question) => question.freeTextInput)).toEqual([
+      { initialValue: '1000000', typedValue: true },
+      { initialValue: '0.1', typedValue: true },
+      { typedValue: true }
+    ])
   })
 })

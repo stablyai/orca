@@ -20,6 +20,7 @@ export type RecipeWorkspaceRemoveParams = z.infer<typeof WorktreeRemove>
 export type RecipeWorkspaceRemoval = Record<string, unknown> & {
   removed: boolean
   replacementCheckoutAtPath?: true
+  replacementCheckoutUnconfirmed?: true
   host: { runtimeId: string; state: RecipeHostRemovalState }
 }
 
@@ -29,7 +30,9 @@ const Removed = lazyZodSchema(() =>
     .object({
       removed: z.boolean().optional(),
       removing: z.boolean().optional(),
-      replacementCheckoutAtPath: z.boolean().optional()
+      replacementCheckoutAtPath: z.boolean().optional(),
+      // Any shape parses; only a literal true is forwarded, so a malformed qualifier never fails removal.
+      replacementCheckoutUnconfirmed: z.unknown().optional()
     })
     .passthrough()
 )
@@ -85,20 +88,20 @@ function recipeDestroys(runtime: EphemeralVmRuntimeRecord): boolean {
   return runtime.recipe ? Boolean(runtime.recipe.destroy) : true
 }
 
-/** The recipe environments a phone's delete sheet names, keyed by workspace id, for one host. */
-export function describeRecipeWorkspaceEnvironments(
-  userDataPath: string,
+/** Pure projection of recipe environments for one host from cached runtime records. */
+export function describeRecipeWorkspaceEnvironmentsFromRuntimes(
+  runtimes: readonly EphemeralVmRuntimeRecord[],
   hostId: string
 ): ReadonlyMap<string, RecipeEnvironmentDescription> {
   const described = new Map<string, RecipeEnvironmentDescription>()
-  const runtimes = listEphemeralVmRuntimes(userDataPath).filter(
+  const matching = runtimes.filter(
     (runtime) =>
       runtime.workspaceId !== undefined &&
       runtime.runtimeEnvironmentId !== undefined &&
       runtime.status !== 'cleaned' &&
       toRuntimeExecutionHostId(runtime.runtimeEnvironmentId) === hostId
   )
-  for (const runtime of runtimes) {
+  for (const runtime of matching) {
     const workspaceId = runtime.workspaceId ?? ''
     if (described.has(workspaceId)) {
       // Ambiguous ownership: name nothing, so the phone never asks for a destroy it can't name.
@@ -116,6 +119,17 @@ export function describeRecipeWorkspaceEnvironments(
     }
   }
   return described
+}
+
+/** The recipe environments a phone's delete sheet names, keyed by workspace id, for one host. */
+export function describeRecipeWorkspaceEnvironments(
+  userDataPath: string,
+  hostId: string
+): ReadonlyMap<string, RecipeEnvironmentDescription> {
+  return describeRecipeWorkspaceEnvironmentsFromRuntimes(
+    listEphemeralVmRuntimes(userDataPath),
+    hostId
+  )
 }
 
 type CheckoutRemovalWait = { attempts: number; intervalMs: number }
@@ -199,12 +213,16 @@ export async function removeRecipeWorkspace(
       throw rpcFailure(response)
     }
     if (response.ok) {
-      const removed = Removed.parse(response.result)
+      // The qualifier travels only as a literal alongside the kept gate, never through a spread.
+      const { replacementCheckoutUnconfirmed, ...removed } = Removed.parse(response.result)
       if (removed.replacementCheckoutAtPath === true) {
         return {
           ...removed,
           removed: false,
           replacementCheckoutAtPath: true,
+          ...(replacementCheckoutUnconfirmed === true
+            ? { replacementCheckoutUnconfirmed: true as const }
+            : {}),
           host: { runtimeId: runtime.id, state: 'kept' }
         }
       }

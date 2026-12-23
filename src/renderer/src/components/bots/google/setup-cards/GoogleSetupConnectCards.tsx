@@ -20,7 +20,11 @@ import {
 } from '../../../../../../shared/google/google-setup-card-view'
 import { GoogleAccountPicker } from '../GoogleAccountPicker'
 import { type GoogleAccountChoiceBot, useGoogleAccountChoice } from '../GoogleAccountsChoice'
-import { googleAccountChoices, googleReadinessFixer } from '../google-account-readiness'
+import {
+  googleAccountChoices,
+  googleReadinessFixer,
+  useGoogleAdminCopy
+} from '../google-account-readiness'
 import { googleChoiceLogos, GoogleLogoStack } from '../GoogleServicePicker'
 import { GoogleAddServiceDialog } from '../GoogleAddServiceDialog'
 import { GoogleSignInWaiting } from '../GoogleSignInWaiting'
@@ -46,7 +50,7 @@ export function GoogleSetupConnectCard({
   newest: boolean
 }): React.JSX.Element {
   const t = useTranslate()
-  const signIn = useGoogleSignIn(botTarget(bot), bot, `setup-connect:${run.id}`)
+  const signIn = useGoogleSignIn(botTarget(bot), `setup-connect:${run.id}`)
   const host = useBotHostLabel(bot.hostId)
   // The account just signed in: the card then lists the accounts the bot may use, that one ticked. Kept with the
   // chat tab, so a sign-in that finishes while the chat is released still leads to the account step.
@@ -86,7 +90,7 @@ export function GoogleSetupConnectCard({
               {host
                 ? t(
                     'bots.googleSetup.connect.noteOnHost',
-                    'Orca’s browser for {{host}} opens Google’s sign-in. Your Google sign-in stays on {{host}}.',
+                    'Your browser opens Google’s sign-in. Your Google sign-in stays on {{host}}.',
                     { host }
                   )
                 : t(
@@ -126,7 +130,7 @@ export function GoogleSetupConnectCard({
             />
           </div>
         ) : picking && signedIn ? (
-          <GoogleSetupAccountsStep bot={bot} added={signedIn} runId={run.id} />
+          <GoogleSetupAccountsStep bot={bot} added={signedIn} run={run} />
         ) : stuck ? (
           <GoogleSetupBlockerPanel bot={bot} run={run} blocker={stuck} signIn={signIn} />
         ) : open ? (
@@ -156,18 +160,18 @@ export function GoogleSetupConnectCard({
 function GoogleSetupAccountsStep({
   bot,
   added,
-  runId
+  run
 }: {
   bot: GoogleAccountChoiceBot
   added: string
-  runId: string
+  run: GoogleSetupRun
 }): React.JSX.Element {
   const t = useTranslate()
-  const choice = useGoogleAccountChoice(bot, added, `setup:${runId}`)
+  const choice = useGoogleAccountChoice(bot, added, `setup:${run.id}`)
   const add = async (): Promise<void> => {
     if (await choice.save()) {
       // Picks end only once setup took the answer; a failed answer keeps them for the next Add.
-      await answerGoogleSetup(bot, 'step', ['done', 'connect']).then(
+      await answerGoogleSetup(bot, 'step', ['done', 'connect'], run.id).then(
         choice.reset,
         (error: unknown) => toast.error(botErrorMessage(error))
       )
@@ -183,7 +187,7 @@ function GoogleSetupAccountsStep({
           bot={bot}
           chosen={choice.chosen}
           onChosenChange={choice.setChosen}
-          signInMemoryKey={`picker:${runId}`}
+          signInMemoryKey={`picker:${run.id}`}
         />
       </div>
       <Button
@@ -210,18 +214,19 @@ export function GoogleSetupConnectedCard({
 }): React.JSX.Element {
   const t = useTranslate()
   const host = useGoogleHost(botTarget(bot))
-  const signIn = useGoogleSignIn(botTarget(bot), bot, `setup-ready:${run.id}`)
+  const signIn = useGoogleSignIn(botTarget(bot), `setup-ready:${run.id}`)
   const google = host.status === 'ready' ? host.google : null
   const account =
     google?.accounts.find((entry) => entry.email === run.account) ?? google?.accounts[0] ?? null
   const rows = account ? googleReadinessRows(account).filter((row) => row.key !== 'contacts') : []
   const ready = account ? googleReadyChoices(account) : (run.services ?? [])
   const app = account ? googleAccountApp(account, google?.client ?? null) : null
+  const admin = useGoogleAdminCopy(app?.clientId ?? null)
   const fix = account
     ? googleReadinessFixer({
         target: botTarget(bot),
         account,
-        clientId: app?.clientId ?? null,
+        onCopyForAdmin: admin.copyForAdmin,
         projectId: app?.projectId ?? null,
         onAllowAgain: (choices) => void signIn.connect(choices, account.email)
       })
@@ -250,8 +255,17 @@ export function GoogleSetupConnectedCard({
             <span key={row.key} className="inline-flex items-center gap-1">
               <span className="text-muted-foreground">{row.label} ·</span>
               {face.fix && fix ? (
-                <Button variant="link" size="inlineText" onClick={() => fix(row.readiness)}>
-                  {googleFixLabel(face.fix)}
+                <Button
+                  variant="link"
+                  size="inlineText"
+                  disabled={face.fix === 'copy-for-admin' && !app?.clientId}
+                  onClick={() => fix(row.readiness)}
+                >
+                  {face.fix === 'copy-for-admin' &&
+                  admin.copiedLabel &&
+                  admin.copiedService === row.readiness.service
+                    ? admin.copiedLabel
+                    : googleFixLabel(face.fix)}
                 </Button>
               ) : (
                 <span className="text-muted-foreground">{face.label}</span>
@@ -260,6 +274,7 @@ export function GoogleSetupConnectedCard({
           )
         })}
       </div>
+      {admin.statusRegion}
       {signIn.state.kind === 'waiting' ? (
         <div className="mt-2">
           <GoogleSignInWaiting state={signIn.state} onCancel={signIn.cancel} />

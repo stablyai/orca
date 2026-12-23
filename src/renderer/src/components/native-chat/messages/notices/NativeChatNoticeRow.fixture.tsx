@@ -18,6 +18,21 @@ import {
   agentAccountSwitchText,
   type AgentAccountSwitchNotice
 } from '../../../../../../shared/native-chat/transcript/notices/agent-account-switch-notice'
+import {
+  AGENT_PERMISSION_NEXT_MESSAGE_FRAME_KIND,
+  agentPermissionNextMessageText
+} from '../../../../../../shared/native-chat/transcript/notices/agent-permission-next-message-notice'
+import {
+  CODEX_MODEL_REROUTE_FRAME_KIND,
+  codexModelRerouteText
+} from '../../../../../../shared/native-chat/transcript/notices/codex-model-reroute'
+import {
+  PI_GOAL_EVENT_FRAME_KIND,
+  PI_GOAL_EVENT_FRAME_PROVIDER,
+  PI_GOAL_EVENT_PRESENTATION,
+  piGoalEventSummaryText,
+  type PiGoalEventDetails
+} from '../../../../../../shared/native-chat/transcript/notices/pi-goal-event'
 
 export const codexFailures = defineFixture({
   width: 440,
@@ -202,6 +217,31 @@ export const accountNotMoved = defineFixture({
   )
 })
 
+// A Claude chat where Full access was picked during a running reply that can't take it live.
+export const permissionNextMessage = defineFixture({
+  width: 600,
+  render: () => {
+    const notice = { mode: 'full-access' as const, agent: 'claude' }
+    const head = JSON.stringify(notice)
+    const block: NativeChatTextBlock = {
+      type: 'text',
+      text: agentPermissionNextMessageText(notice),
+      tone: 'notice',
+      presentation: AGENT_SESSION_TURN_NOTICE_PRESENTATION,
+      providerFrame: {
+        provider: 'orca',
+        kind: AGENT_PERMISSION_NEXT_MESSAGE_FRAME_KIND,
+        payload: { head, byteLength: head.length, digest: 'synthetic', truncated: false }
+      }
+    }
+    return (
+      <div className="native-chat-appearance bg-chat-pane p-4">
+        <NativeChatNoticeRow block={block} agentName="Claude" />
+      </div>
+    )
+  }
+})
+
 function OutdatedAgyNotice({
   phase = 'idle',
   updated = false
@@ -262,3 +302,114 @@ export const antigravityOutdatedUpdated = defineFixture({
   width: 600,
   render: () => <OutdatedAgyNotice updated />
 })
+
+export const codexModelRerouted = defineFixture({
+  width: 600,
+  render: () => {
+    const payload = {
+      threadId: 'thread-1',
+      turnId: 'turn-1',
+      fromModel: 'gpt-6.2-astra',
+      toModel: 'gpt-6.2-sol',
+      reason: 'highRiskCyberActivity'
+    }
+    const head = JSON.stringify(payload)
+    const block: NativeChatTextBlock = {
+      type: 'text',
+      text: codexModelRerouteText({ from: payload.fromModel, to: payload.toModel }),
+      tone: 'notice',
+      presentation: AGENT_SESSION_TURN_NOTICE_PRESENTATION,
+      providerFrame: {
+        provider: 'codex',
+        kind: CODEX_MODEL_REROUTE_FRAME_KIND,
+        payload: { head, byteLength: head.length, digest: 'synthetic', truncated: false }
+      }
+    }
+    return (
+      <div className="native-chat-appearance bg-chat-pane p-4">
+        <NativeChatNoticeRow block={block} agentName="Codex" />
+      </div>
+    )
+  }
+})
+
+// An ACP plan, which marks the running step `[~]`, beside a prose plan that stays markdown.
+export const planDocuments = defineFixture({
+  width: 520,
+  render: () => (
+    <div className="space-y-3 p-4">
+      {[
+        '- [x] Read the failing test\n- [x] Find the cause\n- [~] Fix the parser\n- [ ] Run the checks',
+        '## Plan\n\nRead the failing test, then fix the parser.\n\n- [ ] Run the checks'
+      ].map((text) => (
+        <NativeChatNoticeRow
+          key={text}
+          agentName="Gemini"
+          block={{ type: 'text', text, presentation: 'plan-document' }}
+        />
+      ))}
+    </div>
+  )
+})
+
+function piGoalBlock(event: PiGoalEventDetails): NativeChatTextBlock {
+  const head = JSON.stringify(event)
+  return {
+    type: 'text',
+    text: piGoalEventSummaryText(event),
+    presentation: PI_GOAL_EVENT_PRESENTATION,
+    providerFrame: {
+      provider: PI_GOAL_EVENT_FRAME_PROVIDER,
+      kind: PI_GOAL_EVENT_FRAME_KIND,
+      payload: { head, byteLength: head.length, digest: 'synthetic', truncated: false }
+    }
+  }
+}
+
+const PI_GOAL_FIXTURE_EVENTS: PiGoalEventDetails[] = [
+  {
+    kind: 'continuation',
+    objective:
+      'Refactor the SSH auth retry loop so transient disconnects recover cleanly, verified by unit tests and a live smoke check.',
+    usage: { tokensUsed: 12_400, tokenBudget: 50_000 }
+  },
+  {
+    kind: 'complete',
+    objective: 'Ship the Pi custom message decoder with desktop and mobile parity.',
+    usage: { timeUsedSeconds: 185 }
+  },
+  {
+    kind: 'budget_limited',
+    objective: 'Audit remaining legacy transcript parsers for untrusted <tags> and **markdown**.',
+    usage: { tokensUsed: 50_000, tokenBudget: 50_000 }
+  },
+  { kind: 'paused' }
+]
+
+function PiGoalEventList(): React.JSX.Element {
+  const at = Date.parse('2026-11-20T15:14:00Z')
+  return (
+    <div className="native-chat-appearance flex flex-col gap-1 bg-chat-pane p-4">
+      {PI_GOAL_FIXTURE_EVENTS.map((event, index) => (
+        <NativeChatNoticeRow
+          key={event.kind}
+          messageId={`pi-goal-${event.kind}`}
+          timestamp={at + index * 60_000}
+          block={piGoalBlock(event)}
+        />
+      ))}
+    </div>
+  )
+}
+
+export const piGoalEvents = defineFixture({ width: 640, render: () => <PiGoalEventList /> })
+
+export const piGoalEventsExpanded = defineFixture({
+  width: 640,
+  render: () => <PiGoalEventList />,
+  interact: (frame) => {
+    frame.querySelector<HTMLButtonElement>('button[aria-expanded="false"]')?.click()
+  }
+})
+
+export const piGoalEventsNarrow = defineFixture({ width: 340, render: () => <PiGoalEventList /> })

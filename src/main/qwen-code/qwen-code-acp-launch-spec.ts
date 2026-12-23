@@ -8,6 +8,7 @@ import { agentSessionSetupFor } from '../../shared/agent-session/lifecycle/launc
 import { hasReachedAppVersion } from '../../shared/app-lifecycle/identity/app-version'
 import {
   resumeInvocationFromOptions,
+  titleSearchResumeAsTargetless,
   type StructuredAgentSessionHistory
 } from '../native-chat/conversation-adoption/structured-agent-cli-conversations'
 import {
@@ -15,16 +16,26 @@ import {
   QWEN_CODE_MODEL_LISTING_ARGS,
   QWEN_CODE_MODEL_LISTING_MIN_VERSION
 } from './qwen-code-model-listing'
+import { qwenTrustConfigDir } from './qwen-config-dir'
 
-// Chats and terminals share QWEN_HOME's session store; Session History does not list Qwen rows yet.
+// Chats and terminals share QWEN_HOME's session store; Session History does not list Qwen rows yet,
+// while `resumeAgents` still guards terminal resumes.
 const QWEN_CODE_SESSION_HISTORY: StructuredAgentSessionHistory = {
   rowAgents: [],
+  resumeAgents: ['qwen-code'],
   rowSessionId: (link) => link.handle.nativeId,
-  parseResumeArgs: (args) =>
-    resumeInvocationFromOptions(args, {
-      targetless: ['-c', '--continue'],
-      markers: ['-r', '--resume']
-    })
+  parseResumeArgs: (args) => {
+    // `--fork-session` copies the source into a new session id, so it writes no owned one.
+    if (args.includes('--fork-session')) {
+      return null
+    }
+    return titleSearchResumeAsTargetless(
+      resumeInvocationFromOptions(args, {
+        targetless: ['-c', '--continue'],
+        markers: ['-r', '--resume']
+      })
+    )
+  }
 }
 
 export const QWEN_CODE_LAUNCH_SPEC: AcpLaunchSpec = {
@@ -52,6 +63,11 @@ export const QWEN_CODE_LAUNCH_SPEC: AcpLaunchSpec = {
     parse: parseQwenCodeModelListing,
     listingNamesConfiguredModel: false,
     supportsVersion: (version) => hasReachedAppVersion(version, QWEN_CODE_MODEL_LISTING_MIN_VERSION)
+  },
+  // Project config is left out: one listing serves every folder, so it must not follow any one.
+  modelConfigFiles: ({ env, homePath }) => {
+    const dir = qwenTrustConfigDir(env, homePath)
+    return [join(dir, 'settings.json'), join(dir, '.env')]
   },
   instructions: deliverQwenCodeInstructions,
   instructionsInWorkspace: true,
