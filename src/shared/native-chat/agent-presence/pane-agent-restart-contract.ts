@@ -20,6 +20,8 @@ export type PaneAgentRestartRequest = {
   paneKey: string
   /** The terminal the restart was meant for; absent from older hosts, which restart whatever the pane runs. */
   expectedTerminal?: PaneAgentRestartTerminal
+  /** The chat watchdog's restart, refused once the pane is shown as a terminal again. */
+  onlyInChatView?: true
   mode: PaneAgentRestartMode
   /** The agent the chat showed; used when the pane's own status no longer names one. */
   agent: string

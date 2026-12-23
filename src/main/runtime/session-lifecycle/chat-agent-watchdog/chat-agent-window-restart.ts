@@ -26,7 +26,8 @@ export async function requestChatAgentRestartInWindow(
         transcriptPath: record.state.transcriptPath ?? null,
         ...(record.launchConfig ? { launchConfig: record.launchConfig } : {}),
         // The terminal the watchdog found its agent gone in; a pane that moved on since is not resumed.
-        expectedTerminal: { ptyId: pane.ptyId }
+        expectedTerminal: { ptyId: pane.ptyId },
+        onlyInChatView: true
       } satisfies PaneAgentRestartRequest,
       timeoutMs: WINDOW_RESTART_TIMEOUT_MS,
       timeoutMessage: 'Agent restart timed out'

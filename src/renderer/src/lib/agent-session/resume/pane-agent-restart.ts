@@ -231,7 +231,10 @@ export async function restartPaneAgent(
     return refuse('pane_unavailable')
   }
   // The pane moved on from the terminal the request was meant for: restarting would stop the newer one.
-  if (!paneHoldsRestartTerminal(request.expectedTerminal, executor.terminal(pane.leafId))) {
+  if (
+    !paneHoldsRestartTerminal(request.expectedTerminal, executor.terminal(pane.leafId)) ||
+    (request.onlyInChatView && tabEntry.tab.viewMode !== 'chat')
+  ) {
     return refuse('failed')
   }
   // Phones see no exit code, so a suspended agent's resume is refused here, where the pane is known.
