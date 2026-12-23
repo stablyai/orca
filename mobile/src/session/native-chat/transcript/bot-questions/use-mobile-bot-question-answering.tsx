@@ -1,6 +1,6 @@
 // The message box answering one of the bot's questions: a strip over it says which, and what you send
 // goes to that question instead of into the chat.
-import { useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { Pressable, Text, View, type TextInputInstance } from 'react-native'
 import { X } from 'lucide-react-native'
 import { isTuiAgent } from '../../../../../../src/shared/agent-launch/catalog/tui-agent-config'
@@ -19,11 +19,15 @@ import {
   clearMobileNativeChatDraftForSend,
   readMobileNativeChatDraftEditGeneration,
   readMobileNativeChatPickedSkills,
-  readMobileNativeChatDraftText
+  readMobileNativeChatDraftText,
+  useMobileNativeChatDraftHasText
 } from '../../composer/drafts/mobile-native-chat-draft-store'
 import { randomV4Uuid } from '../../../../platform/random-v4-uuid'
 import { useMobileBotQuestion } from './mobile-bot-question-reads'
-import { mobileNativeChatDraftDestination } from '../../composer/drafts/mobile-native-chat-draft-inputs'
+import {
+  mobileNativeChatDraftDestination,
+  type MobileNativeChatDraftDestination
+} from '../../composer/drafts/mobile-native-chat-draft-inputs'
 import { useMobileBotCardHost } from '../bot-cards/mobile-bot-card-host'
 import {
   goesToMobileChat,
@@ -37,6 +41,24 @@ import {
 } from './mobile-bot-question-send'
 
 type MobileNativeChatSend = (text: string, intent?: MobileNativeChatSendIntent) => Promise<boolean>
+
+type Attempt = {
+  question: MobileBotQuestionAnswering
+  text: string
+  id: string
+  destination: MobileNativeChatDraftDestination | null
+  /** The box as it was sent from. */
+  edits: number
+  typed: string
+}
+
+/** Empties the box the answer came from: not what was typed since, nor in a chat opened since under the
+ *  same name. */
+function clearSent({ destination, edits, typed }: Attempt): void {
+  if (destination !== null) {
+    clearMobileNativeChatDraftForSend(destination, edits, typed)
+  }
+}
 
 export function useMobileBotQuestionAnswering(
   send: MobileNativeChatSend,
@@ -75,7 +97,7 @@ export function useMobileBotQuestionAnswering(
     setError(null)
   }
   const answering = held?.scope === scope ? held : null
-  // Answered on another device, it lets the box go.
+  // Answered on another device, it lets an empty box go.
   const live = useMobileBotQuestion({
     client: answering ? (host?.client ?? null) : null,
     hostKey: answering?.hostKey ?? '',
@@ -83,13 +105,27 @@ export function useMobileBotQuestionAnswering(
     uid: answering?.uid ?? '',
     questionId: answering?.questionId
   })
-  if (answering && live.read && live.kind !== 'open' && !sending) {
+  const typing = useMobileNativeChatDraftHasText(draftKey)
+  const attempt = useRef<Attempt | null>(null)
+  const settled = answering !== null && live.read && live.kind !== 'open' && !sending
+  const answers = live.kind === 'answered' ? live.answers : null
+  if (settled && !typing) {
     setHeld(null)
     setError(null)
   }
-  const attempt = useRef<{ question: MobileBotQuestionAnswering; text: string; id: string } | null>(
-    null
-  )
+  useEffect(() => {
+    const sent = attempt.current
+    if (
+      settled &&
+      sent !== null &&
+      sameMobileBotQuestion(sent.question, answering) &&
+      answers?.some((answer) => answer.text === sent.text)
+    ) {
+      // It arrived; only the reply to its send was lost.
+      attempt.current = null
+      clearSent(sent)
+    }
+  }, [settled, answering, answers])
   const shown = useRef(answering)
   useLayoutEffect(() => {
     shown.current = answering
@@ -119,7 +155,19 @@ export function useMobileBotQuestionAnswering(
     strip: (
       <Presence>
         {answering ? (
-          <AnsweringStrip question={answering.question} error={error} onClose={stop} />
+          <AnsweringStrip
+            question={answering.question}
+            // Words meant for the question never slip into the chat: closing the strip says they may.
+            error={
+              settled
+                ? t(
+                    'chat.question.answeredElsewhere',
+                    'This was answered already. Close this to send your words to the chat.'
+                  )
+                : error
+            }
+            onClose={stop}
+          />
         ) : null}
       </Presence>
     ),
@@ -161,10 +209,16 @@ export function useMobileBotQuestionAnswering(
       const again =
         last !== null && last.text === text && sameMobileBotQuestion(last.question, answering)
       const once = again ? last.id : randomV4Uuid()
-      attempt.current = { question: answering, text, id: once }
+      const sent: Attempt = {
+        question: answering,
+        text,
+        id: once,
+        destination,
+        edits: draftKey === null ? 0 : readMobileNativeChatDraftEditGeneration(draftKey),
+        typed: draftKey === null ? '' : readMobileNativeChatDraftText(draftKey)
+      }
+      attempt.current = sent
       setSending(true)
-      const edits = draftKey === null ? 0 : readMobileNativeChatDraftEditGeneration(draftKey)
-      const typed = draftKey === null ? '' : readMobileNativeChatDraftText(draftKey)
       const failed = await sendMobileBotQuestionAnswer({
         client: host?.client ?? null,
         target: answering,
@@ -186,10 +240,7 @@ export function useMobileBotQuestionAnswering(
         return false
       }
       attempt.current = null
-      if (destination !== null) {
-        // Not what was typed since, nor in a chat opened since under the same name.
-        clearMobileNativeChatDraftForSend(destination, edits, typed)
-      }
+      clearSent(sent)
       control.stop(answering)
       return true
     }

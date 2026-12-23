@@ -2,6 +2,7 @@
 // strip or moving to another chat ends it.
 import { createContext } from 'react'
 import { isTuiAgent } from '../../../../../../src/shared/agent-launch/catalog/tui-agent-config'
+import { agentSessionInteractionCommand } from '../../../../../../src/shared/agent-session/options/permissions/agent-session-interaction-mode'
 import {
   isLoneStructuredAgentSessionConversationCommand,
   isStructuredAgentSessionGoalCommand,
@@ -48,6 +49,8 @@ export function goesToMobileChat(
     intent?.usageLimitContinuationOfTurnItemId !== undefined ||
     isLoneStructuredAgentSessionConversationCommand(text) ||
     isStructuredAgentSessionGoalCommand(text) ||
-    (isTuiAgent(agent) && prepareStructuredAgentSessionComposerCommand(agent)(text))
+    (isTuiAgent(agent) &&
+      (prepareStructuredAgentSessionComposerCommand(agent)(text) ||
+        agentSessionInteractionCommand(agent, text) !== null))
   )
 }

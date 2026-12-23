@@ -5476,7 +5476,8 @@
       "stopAnswering": "Stop answering",
       "ownWords": "Answer in your own words",
       "readMore": "Tap to read more",
-      "wordsOnly": "An answer here is words only. Close this to send files to the chat."
+      "wordsOnly": "An answer here is words only. Close this to send files to the chat.",
+      "answeredElsewhere": "This was answered already. Close this to send your words to the chat."
     },
     "turnEffects": {
       "automationUpdated": "{{name}} updated",

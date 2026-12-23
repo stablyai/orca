@@ -6,6 +6,7 @@ it("never takes a command, a goal or a held message as a question's answer", () 
   expect(goesToMobileChat('/compact', { queued: held }, 'claude')).toBe(true)
   expect(goesToMobileChat('/clear', undefined, 'claude')).toBe(true)
   expect(goesToMobileChat('/clear', undefined, null)).toBe(true)
+  expect(goesToMobileChat('/plan', undefined, 'claude')).toBe(true)
   expect(goesToMobileChat('/goal ship it', undefined, 'claude')).toBe(true)
   expect(goesToMobileChat('Ship it', { goal: true }, 'claude')).toBe(true)
 
