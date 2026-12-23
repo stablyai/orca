@@ -56,6 +56,10 @@ async function answersOwnerDirectly(
     return false
   }
   const { turn, triggeredBy } = await readBotTurn(runtime, runtime.getOrchestrationDb(), sessionId)
+  // No person's message opened the running turn: a chat app may never get its answer.
+  if (turn.rootItemId === null || turn.readBack) {
+    return false
+  }
   if (turn.automationRun || triggeredBy || turn.requestIds.length > 0) {
     return false
   }

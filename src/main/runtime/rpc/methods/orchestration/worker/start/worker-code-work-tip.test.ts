@@ -115,7 +115,7 @@ async function openChat(sessionId: string): Promise<void> {
 }
 
 /** A message the chat takes, with what Orca writes on it. */
-async function say(sessionId: string, marks: Partial<AgentJournalMessageItem>): Promise<void> {
+async function say(sessionId: string, marks: Partial<AgentJournalMessageItem>): Promise<string> {
   const body: AgentJournalMessageItem = {
     kind: 'message',
     role: 'user',
@@ -147,6 +147,7 @@ async function say(sessionId: string, marks: Partial<AgentJournalMessageItem>): 
       rig.dispatch.mock.calls.some(([call]) => call.clientMessageId === clientOperationId)
     ).toBe(true)
   })
+  return clientOperationId
 }
 
 const TYPED = { typedBy: { by: 'host' } } as const
@@ -312,6 +313,29 @@ it.each<[string, Place]>([
 ])('waits in %s, then shows in a direct chat', async (_name, place) => {
   expect(await startIn(place)).not.toContain(TIP)
   expect(bot.codeWorkTip).toBe('due')
+  await say(HOME, TYPED)
+  expect(await start(HOME)).toContain(TIP)
+})
+
+it('waits in a turn agent mail opened, also after an earlier message of the owner', async () => {
+  const mail: Partial<AgentJournalMessageItem> = {
+    from: {
+      kind: 'agent',
+      senders: [],
+      orchestration: {
+        message: 'mail-notice',
+        mailbox: 'home',
+        dispatchId: null,
+        messages: [{ messageId: 'msg_report', runId: 'run', from: 'term_worker' }]
+      }
+    }
+  }
+  state.db.recordBotConversationActsFor(HOME, { actsFor: OWNER })
+  await rig.settleAccepted(await say(HOME, mail), 'mail-1')
+  expect(await start(HOME)).not.toContain(TIP)
+  await rig.settleAccepted(await say(HOME, TYPED), 'owner')
+  await rig.settleAccepted(await say(HOME, mail), 'mail-2')
+  expect(await start(HOME)).not.toContain(TIP)
   await say(HOME, TYPED)
   expect(await start(HOME)).toContain(TIP)
 })
