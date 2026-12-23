@@ -24,6 +24,8 @@ export type QuiboApp = {
   waitingSessions: number
   /** Null when no repository on the selected computer is this app. */
   repoId: string | null
+  /** That repository; ids may repeat across computers. */
+  repo: Repo | null
   /** The workspace that opening the app shows; null when none is open. */
   worktreeId: string | null
 }
@@ -104,6 +106,7 @@ function buildApp(
     liveSessions: open.length - waitingSessions,
     waitingSessions,
     repoId: repos[0]?.id ?? null,
+    repo: repos[0] ?? null,
     worktreeId: open[0]?.id ?? null
   }
 }

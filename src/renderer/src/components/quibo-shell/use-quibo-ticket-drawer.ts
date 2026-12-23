@@ -46,7 +46,7 @@ type DrawerScope = { computerId: string; orgName: string | null; section: QuiboS
 
 const PANEL = '[data-quibo-ticket-drawer]'
 const LIST_KEYS: ReadonlySet<string> = new Set(['ArrowUp', 'ArrowDown', 'j', 'k', '/'])
-const LISTS: ReadonlySet<QuiboSectionId> = new Set(['tasks', 'factory'])
+const LISTS: ReadonlySet<QuiboSectionId> = new Set(['tasks', 'factory', 'apps'])
 
 const scopeKey = ({ computerId, orgName, section }: DrawerScope): string =>
   JSON.stringify([computerId, orgName, section])

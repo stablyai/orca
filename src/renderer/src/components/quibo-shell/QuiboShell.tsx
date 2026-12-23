@@ -293,6 +293,8 @@ export function QuiboShell({
                     .filter(Boolean)
                     .join(' · ')}
                   computer={state.activeComputer}
+                  tickets={state.workItems.tickets}
+                  drawer={drawer.list}
                   onOpenWorkspace={handleSelectSession}
                   onAddRepository={() => appStoreActions.openModal('add-repo')}
                   onNewWorkspace={(initialRepoId) =>

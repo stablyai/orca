@@ -17,6 +17,7 @@ import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { parseArgs } from 'node:util'
+import { APP_STEPS, appStepExpressions } from './quibo-cdp-smoke-app-steps.mjs'
 import { DROP_STEPS, SLOW_STEP } from './quibo-cdp-smoke-fault-steps.mjs'
 import {
   findMachineDataLeaks,
@@ -74,6 +75,7 @@ export const LAYOUT_B_SECTIONS = [
 export const LAYOUT_B_STEPS = [
   { name: 'Org rail', kind: 'org' },
   ...LAYOUT_B_SECTIONS.map((section) => ({ ...section, kind: 'nav' })),
+  ...APP_STEPS,
   ...SETTINGS_STEPS
 ]
 
@@ -221,9 +223,9 @@ const MORE_TOGGLE = '[data-testid="quibo-nav-more"]'
 
 // Evaluates to null once the step can be clicked, otherwise to what it is still waiting for.
 export function buildTargetPendingExpression(step) {
-  const settings = settingsStepExpressions(step)
-  if (settings) {
-    return settings.targetPending
+  const own = settingsStepExpressions(step) ?? appStepExpressions(step)
+  if (own) {
+    return own.targetPending
   }
   return `(() => {
     const failed = document.querySelector('[data-quibo-orgs-error]')
@@ -237,9 +239,9 @@ export function buildTargetPendingExpression(step) {
 
 // Evaluates to null once the step is selected with its data loaded, otherwise to what is pending.
 export function buildScreenPendingExpression(step) {
-  const settings = settingsStepExpressions(step)
-  if (settings) {
-    return settings.screenPending
+  const own = settingsStepExpressions(step) ?? appStepExpressions(step)
+  if (own) {
+    return own.screenPending
   }
   return `(() => {
     if (!(${buildSelectedExpression(step)})) return 'did not become selected'
@@ -266,9 +268,9 @@ export function buildScreenPendingExpression(step) {
 }
 
 export function buildClickExpression(step) {
-  const settings = settingsStepExpressions(step)
-  if (settings) {
-    return settings.click
+  const own = settingsStepExpressions(step) ?? appStepExpressions(step)
+  if (own) {
+    return own.click
   }
   if (step.kind === 'machine') {
     return buildSelectComputerExpression(step)

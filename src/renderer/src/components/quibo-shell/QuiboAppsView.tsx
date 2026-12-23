@@ -1,34 +1,44 @@
 import type React from 'react'
-import { ChevronDown, ChevronRight, FolderGit2 } from 'lucide-react'
+import { useState } from 'react'
+import { ChevronRight, FolderGit2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { DelayedLoadingStatus } from '@/components/ui/DelayedLoadingStatus'
 import { useTranslate } from '@/i18n/use-translate'
-import { QuiboAgentWaitingBadge } from './QuiboAgentWaitingBadge'
+import { QuiboAppDetail, QuiboAppSessionCounts, type QuiboAppActions } from './QuiboAppDetail'
 import type { QuiboApp, QuiboOrgApps } from './quibo-org-apps'
-import type { QuiboComputerOption } from './quibo-shell-types'
-import { formatComputerName } from './QuiboTopBar'
 
-type QuiboAppsViewProps = {
+type QuiboAppsViewProps = QuiboAppActions & {
   apps: QuiboOrgApps
   /** The organisation and computer the list is for. */
   subtitle: string
-  computer: QuiboComputerOption
-  onOpenWorkspace: (worktreeId: string) => void
-  onAddRepository: () => void
-  onNewWorkspace: (repoId: string) => void
 }
 
-const ROW =
-  'flex w-full items-center gap-3 px-3.5 py-2.5 text-left text-sm outline-none transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset'
-
-/** The organisation's repositories; opening one shows its agent sessions. */
+/** The organisation's repositories; opening one shows its pull requests and secrets. */
 export function QuiboAppsView({
   apps: { apps, loading, unread },
   subtitle,
   ...actions
 }: QuiboAppsViewProps): React.JSX.Element {
   const t = useTranslate()
+  const [openId, setOpenId] = useState<string | null>(null)
+  const opened = apps.find(({ id }) => id === openId)
+  if (opened) {
+    const back = (): void => {
+      actions.drawer.close()
+      setOpenId(null)
+      requestAnimationFrame(() =>
+        document.querySelector<HTMLElement>(`[data-quibo-app="${CSS.escape(opened.id)}"]`)?.focus()
+      )
+    }
+    return (
+      <div
+        data-testid="quibo-apps-view"
+        className="flex min-h-0 min-w-0 flex-1 flex-col bg-background text-foreground"
+      >
+        <QuiboAppDetail key={opened.id} app={opened} onBack={back} {...actions} />
+      </div>
+    )
+  }
   return (
     <div
       data-testid="quibo-apps-view"
@@ -52,7 +62,11 @@ export function QuiboAppsView({
         <ul className="mt-4 divide-y divide-border overflow-hidden rounded-lg border border-border bg-card">
           {apps.map((app) => (
             <li key={app.id}>
-              <AppRow app={app} {...actions} />
+              <AppRow
+                app={app}
+                onOpen={() => setOpenId(app.id)}
+                onOpenWorkspace={actions.onOpenWorkspace}
+              />
             </li>
           ))}
         </ul>
@@ -72,75 +86,45 @@ export function QuiboAppsView({
 
 function AppRow({
   app,
-  computer,
-  onOpenWorkspace,
-  onAddRepository,
-  onNewWorkspace
-}: Omit<QuiboAppsViewProps, 'apps' | 'subtitle'> & { app: QuiboApp }): React.JSX.Element {
+  onOpen,
+  onOpenWorkspace
+}: {
+  app: QuiboApp
+  onOpen: () => void
+  onOpenWorkspace: (worktreeId: string) => void
+}): React.JSX.Element {
   const t = useTranslate()
   const { repoId, worktreeId } = app
-  const label = (
-    <>
-      <FolderGit2 className="size-4 shrink-0 text-muted-foreground" />
-      <span className="min-w-0 flex-1 truncate font-medium">{app.name}</span>
-    </>
-  )
-  if (worktreeId) {
-    return (
-      <button type="button" onClick={() => onOpenWorkspace(worktreeId)} className={ROW}>
-        {label}
-        {app.liveSessions > 0 ? (
-          <span className="text-xs text-status-success">
-            {t('quibo.shell.sidebar.liveSessions', '{{count}} live', { count: app.liveSessions })}
-          </span>
-        ) : null}
-        {app.waitingSessions ? <QuiboAgentWaitingBadge count={app.waitingSessions} /> : null}
-        <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
-      </button>
-    )
-  }
-  const explanation = repoId
-    ? t('quibo.shell.apps.noWorkspace', 'This app has no open workspace.')
-    : computer.isAllMachines
-      ? t('quibo.shell.apps.notOnAnyComputer', 'This app is not added to Quibo on any computer.')
-      : computer.isLocal
-        ? t(
-            'quibo.shell.apps.notOnThisComputer',
-            'This app is not added to Quibo on this computer.'
-          )
-        : t('quibo.shell.apps.notOnComputer', 'This app is not added to Quibo on {{computer}}.', {
-            computer: formatComputerName(computer.label)
-          })
   return (
-    <Collapsible>
-      <CollapsibleTrigger asChild>
-        <button type="button" className={`group ${ROW}`}>
-          {label}
+    <div className="flex flex-wrap items-center transition-colors hover:bg-accent">
+      <button
+        type="button"
+        data-quibo-app={app.id}
+        onClick={onOpen}
+        className="flex min-w-0 grow basis-60 items-center gap-3 px-3.5 py-2.5 text-left text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+      >
+        <FolderGit2 className="size-4 shrink-0 text-muted-foreground" />
+        <span className="min-w-0 flex-1 truncate font-medium">{app.name}</span>
+        <QuiboAppSessionCounts app={app} />
+        {worktreeId ? null : (
           <span className="shrink-0 text-xs text-muted-foreground">
             {repoId
               ? t('quibo.shell.apps.noWorkspaceShort', 'No open workspace')
               : t('quibo.shell.apps.notAdded', 'Not added')}
           </span>
-          <ChevronDown className="size-4 shrink-0 text-muted-foreground transition-transform group-data-[state=open]:rotate-180" />
-        </button>
-      </CollapsibleTrigger>
-      <CollapsibleContent>
-        <div className="flex flex-wrap items-center justify-between gap-3 px-3.5 pt-1 pb-3 pl-10.5 text-xs text-muted-foreground">
-          <div className="min-w-0">
-            <p>{explanation}</p>
-            {app.location ? <p className="mt-0.5 font-mono break-all">{app.location}</p> : null}
-          </div>
-          {repoId ? (
-            <Button size="xs" variant="outline" onClick={() => onNewWorkspace(repoId)}>
-              {t('quibo.shell.apps.newWorkspace', 'New workspace')}
-            </Button>
-          ) : (
-            <Button size="xs" variant="outline" onClick={onAddRepository}>
-              {t('quibo.shell.apps.addRepository', 'Add repository')}
-            </Button>
-          )}
-        </div>
-      </CollapsibleContent>
-    </Collapsible>
+        )}
+        <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
+      </button>
+      {worktreeId ? (
+        <Button
+          size="xs"
+          variant="outline"
+          className="my-1.5 mr-3.5 ml-auto"
+          onClick={() => onOpenWorkspace(worktreeId)}
+        >
+          {t('quibo.shell.apps.openWorkspace', 'Open workspace')}
+        </Button>
+      ) : null}
+    </div>
   )
 }

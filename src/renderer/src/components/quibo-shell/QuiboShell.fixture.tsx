@@ -199,18 +199,12 @@ const APPS_STORE: ComponentFixture['store'] = {
 
 function appsShell(
   answer: Partial<QuiboOrgSnapshot>,
-  openRow?: string,
   store = APPS_STORE,
   width = 1100
 ): ComponentFixture {
   const snapshot = { ...agentSnapshot(NAV_ORGS[0], AGENT_TICKETS), unread: [], ...answer }
-  const interact = async (): Promise<void> => {
-    await press('quibo-nav-apps')()
-    const rows = document.querySelectorAll<HTMLElement>('[data-testid="quibo-apps-view"] li button')
-    ;[...rows].find((row) => row.textContent?.includes(openRow ?? '\n'))?.click()
-  }
   return {
-    ...shell(async () => NAV_ORGS, interact, width, store),
+    ...shell(async () => NAV_ORGS, press('quibo-nav-apps'), width, store),
     setup: stubShell(async () => NAV_ORGS, snapshot, HEALTH)
   }
 }
@@ -221,11 +215,9 @@ const APPS = [
   project('warehouse', null)
 ]
 
-export const apps = appsShell({ projects: APPS }, 'payments-api')
+export const apps = appsShell({ projects: APPS })
 
-export const appsNoWorkspace = appsShell({ projects: APPS }, 'warehouse')
-
-export const appsNarrow = appsShell({ projects: APPS }, 'payments-api', APPS_STORE, 640)
+export const appsNarrow = appsShell({ projects: APPS }, APPS_STORE, 640)
 
 export const appsEmpty = appsShell({ projects: [] })
 
