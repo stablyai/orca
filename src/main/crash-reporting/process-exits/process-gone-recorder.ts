@@ -44,7 +44,6 @@ import {
   capturePtyTreeMemoryAtIncident,
   renamePtyTreeMemoryDetails
 } from '../memory/pre-gone-pty-tree-memory'
-import { readCrashpadPipeState } from '../../windows/crashpad-pipe-state'
 import { drainActiveSinkAsync, startSpan } from '../../observability/tracer'
 import {
   attachProcessGoneMinidumpSignature,
@@ -260,16 +259,6 @@ export function recordProcessGoneCrash(
     details: crashDetails,
     breadcrumbs: reportBreadcrumbs
   })
-  if (
-    process.platform === 'win32' &&
-    event.source === 'renderer' &&
-    event.exitCode !== null &&
-    event.exitCode >>> 0 === 0xffff7001
-  ) {
-    void Promise.all([recorded, readCrashpadPipeState()])
-      .then(([report, crashpadPipeState]) => store.attachDetails(report.id, { crashpadPipeState }))
-      .catch(() => {})
-  }
   trackRendererSiblingAttribution(
     event,
     goneAt,
@@ -308,7 +297,8 @@ export function recordProcessGoneCrash(
         report.id,
         crashedAtMs,
         expectedProcessType,
-        capture
+        capture,
+        event.exitCode
       ).catch((error) => {
         console.error('[crash-reporting] Failed to attach minidump signature:', error)
         recordDurableCrashBreadcrumb(
