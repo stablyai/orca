@@ -73,6 +73,7 @@ export function useHomeChatConfirmation(scope: {
     away: boolean
   } | null>(null)
   const settled = useRef<Target | null>(null)
+  const landed = useRef<{ target: Target; dropped: boolean } | null>(null)
   const shown = useRef<{ target: Target; tabId: string } | null>(null)
   const active = sessionTabs.find((tab) => tab.id === activeSessionTabId)
   const activeSessionId = active?.type === 'agent-session' ? active.sessionId : null
@@ -102,14 +103,17 @@ export function useHomeChatConfirmation(scope: {
       }
     })
   )
-  const settle = useEffectEvent((checked: Target, draftTo?: MobileSessionTab) => {
+  const land = useEffectEvent((checked: Target, draftTo: MobileSessionTab) => {
+    landed.current = { target: checked, dropped: false }
     const from = shown.current?.target === checked ? shown.current.tabId : null
-    if (hostId && from && draftTo) {
+    if (hostId && from) {
       moveDraft(
         mobileNativeChatScopeKey(hostId, worktreeId, from)!,
         mobileNativeChatScopeKey(hostId, worktreeId, draftTo.id)!
       )
     }
+  })
+  const settle = useEffectEvent((checked: Target) => {
     settled.current = checked
     forget(`${checked.botId}/${checked.sessionId}`)
     setHomeChatCheck(checked.sessionId, null)
@@ -164,8 +168,26 @@ export function useHomeChatConfirmation(scope: {
     if (!target || movingTo === undefined || settled.current === target) {
       return
     }
-    if (arrived) {
-      settle(target, active)
+    const landing = landed.current?.target === target ? landed.current : null
+    if (arrived && active) {
+      if (!landing) {
+        land(target, active)
+      } else if (connState !== 'connected') {
+        landing.dropped = true
+      }
+      // The phone switches before the host does, so a drop until then can bring the old chat back.
+      if (active.isActive && connState === 'connected') {
+        settle(target)
+      }
+      return
+    }
+    if (landing) {
+      if (activeSessionId === target.sessionId && landing.dropped) {
+        landed.current = null
+        setAttempt((current) => current + 1)
+      } else if (activeSessionId === target.sessionId) {
+        settle(target)
+      }
       return
     }
     if (away) {
@@ -178,7 +200,7 @@ export function useHomeChatConfirmation(scope: {
     }
     const timer = setTimeout(() => fail(target, null), REPLACEMENT_OPEN_TIMEOUT_MS)
     return () => clearTimeout(timer)
-  }, [active, arrived, away, connState, movingTo, target])
+  }, [active, activeSessionId, arrived, away, connState, movingTo, target])
 
   return replacement?.target === target && !replacement?.away ? (replacement?.pane ?? null) : null
 }

@@ -269,6 +269,30 @@ it('asks again on reconnect when the connection dropped while the new chat was o
   expect(pane).not.toBe(first)
 })
 
+it('holds the old chat again when a drop undoes the switch before the host heard of it', async () => {
+  await show('old-home')
+  setMobileNativeChatDraftText(draftOf('old-home'), 'half a thought')
+  await answer('new-home')
+  await show('new-home')
+  await show('new-home', 'reconnecting')
+  await show('old-home')
+  await send('old-home')
+  expect(delivered).toEqual([])
+
+  await answer('new-home')
+  await show('new-home')
+  expect(readMobileNativeChatDraftText(draftOf('new-home'))).toBe('half a thought')
+})
+
+it('lets the person send in the old chat when they go back to it themselves', async () => {
+  await show('old-home')
+  await answer('new-home')
+  await show('new-home')
+  await show('old-home')
+  await send('old-home')
+  expect(delivered).toEqual(['agentSession.send old-home'])
+})
+
 it('still holds after its page reloads before the answer', async () => {
   await show('old-home')
   await act(async () => renderer?.unmount())

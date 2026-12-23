@@ -18,16 +18,23 @@ export function useReportedPageLocation(): void {
     worktreeId?: string | string[]
     executionHost?: string | string[]
     standalone?: string | string[]
+    homeChat?: string | string[]
     expectedPeerFingerprint?: string | string[]
   }>()
   const host = `/h/${encodeURIComponent(firstParam(params.hostId))}`
   const worktreeId = firstParam(params.worktreeId)
   // Keep standalone so a restored document again opens without the list beneath.
   const standalone = firstParam(params[STANDALONE_SESSION_PARAM]) === '1'
+  // Keep an unconfirmed Home Chat too, so a restored document still sends it nothing.
+  const homeChat = firstParam(params.homeChat)
+  const query = new URLSearchParams({
+    ...(standalone ? { [STANDALONE_SESSION_PARAM]: '1' } : {}),
+    ...(homeChat ? { homeChat } : {})
+  }).toString()
   const href =
     segments.at(-2) === 'session' && worktreeId !== ''
       ? workspaceRouteHref(
-          `${host}/session/${encodeURIComponent(worktreeId)}${standalone ? `?${STANDALONE_SESSION_PARAM}=1` : ''}`,
+          `${host}/session/${encodeURIComponent(worktreeId)}${query && `?${query}`}`,
           readWorkspaceRouteExecutionHost(params.executionHost)
         )
       : host
