@@ -29,10 +29,10 @@ export function WorktreeCardDetailsHover({
   closeDelay = 120,
   hoverControl,
   linkedItems = true,
+  onWorkspaceTitleEditingChange,
   ...content
 }: WorktreeCardDetailsHoverProps): React.JSX.Element {
   const { workspace, referenceDetails, issue, linearIssue, jiraIssue, review, comment } = content
-  const { onWorkspaceTitleEditingChange } = content
   const internalHoverControl = useWorktreeCardDetailsHoverControl()
   const detailsHoverControl = hoverControl ?? internalHoverControl
   const { hoverOpen, contextMenuOpen, handleHoverOpenChange } = detailsHoverControl
