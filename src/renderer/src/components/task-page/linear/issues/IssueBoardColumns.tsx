@@ -1,4 +1,5 @@
-import { memo } from 'react'
+import { memo, useState } from 'react'
+import { useLatchedOpen } from '@/app-shell/root-surfaces/use-latched-open'
 import type { LinearIssue } from '../../../../../../shared/linear/issue-types'
 import type { TaskPageComposerActionsModel } from '../../use-task-page-composer-actions'
 import { cn } from '@/lib/class-names'
@@ -150,6 +151,8 @@ const LinearIssueCardContent = memo(function LinearIssueCardContent({
 }: LinearIssueCardContentProps) {
   const labels = issue.labels.slice(0, 2)
   const attached = attachedWorkspaceLabel !== null
+  const [hintOpen, setHintOpen] = useState(false)
+  const hasOpened = useLatchedOpen(hintOpen)
   return (
     <>
       <div className="flex min-w-0 items-start justify-between gap-2">
@@ -165,7 +168,7 @@ const LinearIssueCardContent = memo(function LinearIssueCardContent({
           </h3>
         </div>
         <div className="flex shrink-0 items-center gap-1">
-          <Tooltip>
+          <Tooltip open={hintOpen} onOpenChange={setHintOpen}>
             <TooltipTrigger asChild>
               <Button
                 // Why: solid primary when a workspace is already linked so Open reads stronger than Start.
@@ -197,11 +200,13 @@ const LinearIssueCardContent = memo(function LinearIssueCardContent({
                 )}
               </Button>
             </TooltipTrigger>
-            <TooltipContent side="bottom" sideOffset={6}>
-              {attached
-                ? t('auto.components.TaskPage.606a85c774', 'Open')
-                : t('auto.components.TaskPage.7d08e8be0f', 'Start')}
-            </TooltipContent>
+            {hasOpened ? (
+              <TooltipContent side="bottom" sideOffset={6}>
+                {attached
+                  ? t('auto.components.TaskPage.606a85c774', 'Open')
+                  : t('auto.components.TaskPage.7d08e8be0f', 'Start')}
+              </TooltipContent>
+            ) : null}
           </Tooltip>
           <Button
             variant="ghost"
@@ -234,7 +239,9 @@ const LinearIssueCardContent = memo(function LinearIssueCardContent({
         {effectiveLinearDisplayProperties.has('team') ? (
           <span className="truncate">{teamLabel}</span>
         ) : null}
-        <LinearIssueDueDate dueDate={issue.dueDate} stateType={issue.state.type} />
+        {issue.dueDate ? (
+          <LinearIssueDueDate dueDate={issue.dueDate} stateType={issue.state.type} />
+        ) : null}
         {updatedLabel !== null ? <span>{updatedLabel}</span> : null}
         {attachedWorkspaceLabel ? (
           <span className="inline-flex min-w-0 items-center gap-1">
