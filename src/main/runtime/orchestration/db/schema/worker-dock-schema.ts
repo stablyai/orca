@@ -1,6 +1,7 @@
 import { runLifecycleWriteTransaction } from '../lifecycle-write-transaction-runner'
 import { randomUUID } from 'node:crypto'
 import type { OrchestrationDb } from '../orchestration-db'
+import { WORKER_TASK_HELD_STAGE } from '../worker-dispatch/worker-awaiting-agent-stage'
 
 // The projection is written inside the existing lifecycle/report transaction, before its wake.
 const projection = (identity: string) => `
@@ -56,6 +57,8 @@ export function installWorkerDockSchema(this: OrchestrationDb): void {
       WHERE state <> 'succeeded' OR report_id IS NULL;
     -- worker_dock_report_deleted finds a deleted message's fact by it; without it every delete scans all facts.
     CREATE INDEX IF NOT EXISTS worker_dock_report ON worker_dock_facts(report_id) WHERE report_id IS NOT NULL;
+    CREATE INDEX IF NOT EXISTS worker_dock_task_held ON worker_dispatches(dispatch_id)
+      WHERE state = 'start_unknown' AND stage = '${WORKER_TASK_HELD_STAGE}';
     CREATE TABLE IF NOT EXISTS worker_dock_acknowledgments (
       source TEXT NOT NULL, dispatch_id TEXT NOT NULL, settlement TEXT NOT NULL,
       PRIMARY KEY(source, dispatch_id, settlement)

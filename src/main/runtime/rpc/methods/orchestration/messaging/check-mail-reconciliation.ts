@@ -184,7 +184,7 @@ export class CheckMailReconciliation {
                   attempt,
                   observations[index] ?? UNKNOWN_MAIL,
                   () =>
-                    this.runtime.structuredChatMailOwed(
+                    this.runtime.structuredChatMessageOwed(
                       attempt.session_id,
                       {
                         kind: 'agent',

@@ -7,7 +7,10 @@ import { canonicalOrcaSessionId } from '../../addressing/session-lineage/canonic
 import { readWorkerPresence } from '../../db/worker-presence/worker-presence-store'
 import { observeWorker } from './worker-presence-report'
 import { START_BLOCKED_FENCE } from './awaiting-worker-start-report'
-import { WORKER_AGENT_STARTING_STAGE } from '../../db/worker-dispatch/worker-awaiting-agent-stage'
+import {
+  isWorkerTaskHeld,
+  WORKER_AGENT_STARTING_STAGE
+} from '../../db/worker-dispatch/worker-awaiting-agent-stage'
 import { RETAINED_CHAT_BEFORE_BRIEF_STAGE } from '../../db/worker-dispatch/restart-cut-worker-start'
 import { SUBMIT_WITHHELD_STAGE, type UnconfirmedStartEvidence } from './unconfirmed-start-evidence'
 import { confirmUnknownWorkerStart } from './worker-working-observation'
@@ -26,8 +29,7 @@ const RESTART_CONTINUE_WITHHELD_FENCE = 'restart-continue-withheld'
 /** One fence per held notice, named by its newest message: a later held notice is new news. */
 const MAIL_NOTICE_HELD_FENCE_PREFIX = 'mail-notice-held:'
 
-/** Stages from which the worker may hold the brief: delivery began, or its turn went unseen. Not a held
- *  Task: Orca knows where that is, and its receipt said why. */
+/** Stages from which the worker may hold the brief: delivery began, or its turn went unseen. */
 const BRIEF_HANDED_OVER_STAGES: ReadonlySet<string> = new Set([
   'dispatch_input',
   'turn_observation',
@@ -64,12 +66,13 @@ export function observeUnconfirmedWorkerStart(
   const attachedChat =
     start.surface === 'chat' &&
     (worker?.stage === 'authority_attached' || worker?.stage === RETAINED_CHAT_BEFORE_BRIEF_STAGE)
+  const held = isWorkerTaskHeld(worker)
   if (
     !dispatch ||
     !from ||
     (dispatch.status !== 'pending' && dispatch.status !== 'dispatched') ||
     worker?.state !== 'start_unknown' ||
-    !(attachedChat || BRIEF_HANDED_OVER_STAGES.has(worker.stage)) ||
+    !(attachedChat || held || BRIEF_HANDED_OVER_STAGES.has(worker.stage)) ||
     db.getFederatedDispatch(dispatchId)
   ) {
     return
@@ -82,6 +85,10 @@ export function observeUnconfirmedWorkerStart(
     if (seen.presence !== 'gone') {
       confirmUnknownWorkerStart(db, dispatchId)
     }
+    return
+  }
+  // Orca knows where a held Task is, and its receipt said why.
+  if (held) {
     return
   }
   observeWorker(

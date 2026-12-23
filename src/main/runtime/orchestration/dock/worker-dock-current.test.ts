@@ -191,6 +191,22 @@ it('drops a ready worker with no fresh status a day after its last change', () =
   expect(current()).toEqual([recent])
 })
 
+it('keeps a start whose Task its chat still holds, and drops an unseen one after an hour', () => {
+  const unknownStart = (stage: string, ago: number) => {
+    const id = dispatch()
+    settle(id, 'start_unknown', ago)
+    db.db.prepare('UPDATE worker_dispatches SET stage = ? WHERE dispatch_id = ?').run(stage, id)
+    return id
+  }
+  const held = unknownStart('task_held', 3 * 24 * HOUR)
+  const recent = unknownStart('task_held', 0.5 * HOUR)
+  unknownStart('turn_start_unobserved', 2 * HOUR)
+  expect(current().sort()).toEqual([held, recent].sort())
+  const { rows, nextExpiry } = readWorkerDock(db, { party, direction: 'around', currentOnly: true })
+  expect(rows.map((row) => row.stoppable)).toEqual([true, true])
+  expect(nextExpiry).toBeUndefined()
+})
+
 it('re-reads when a shown failure ages out, with no write to wake it', async () => {
   const failed = dispatch()
   settle(failed, 'failed', 4 * HOUR - 5 * 60_000)

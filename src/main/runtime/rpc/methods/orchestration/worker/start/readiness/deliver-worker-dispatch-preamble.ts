@@ -202,7 +202,8 @@ function chatTaskTurnStart(delivery: ChatTaskDelivery): WorkerTurnStartObservati
   if (typeof delivery === 'object') {
     const cause = delivery.heldBy.usageLimit
       ? "the chat's last turn stopped at a usage limit. It is sent once Orca sees the limit " +
-        'clear, or when someone resumes the chat.'
+        'clear, or when someone resumes the chat. If Orca restarts first, it may wait until ' +
+        'someone resumes the chat.'
       : "the chat's queue is paused. It is sent when someone resumes the chat."
     return {
       verdict: 'unobserved',

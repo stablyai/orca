@@ -74,9 +74,9 @@ export abstract class RuntimeChatWorkerEvents extends RuntimeStructuredAgentHost
     ...args: Parameters<OrcaRuntimeWithGetPtyRecordForPaneKey['onStructuredSessionTabHidden']>
   ): ReturnType<OrcaRuntimeWithGetPtyRecordForPaneKey['onStructuredSessionTabHidden']>
 
-  abstract structuredChatMailOwed(
-    ...args: Parameters<OrcaRuntimeWithGetPtyRecordForPaneKey['structuredChatMailOwed']>
-  ): ReturnType<OrcaRuntimeWithGetPtyRecordForPaneKey['structuredChatMailOwed']>
+  abstract structuredChatMessageOwed(
+    ...args: Parameters<OrcaRuntimeWithGetPtyRecordForPaneKey['structuredChatMessageOwed']>
+  ): ReturnType<OrcaRuntimeWithGetPtyRecordForPaneKey['structuredChatMessageOwed']>
 
   /** A message a chat took; the connector seam keeps its turn's source for the chat's thread. */
   abstract onChatMessageAdmitted(message: AdmittedMessage): void

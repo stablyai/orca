@@ -12,8 +12,6 @@ import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-
 import { NATIVE_CHAT_USAGE_LIMIT_MAX_OVERDUE_MS } from '../../../../../shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
 import { OrcaRuntimeService } from '../../../../runtime/orca-runtime'
 import { OrchestrationDb } from '../../../../runtime/orchestration/db/orchestration-db'
-import '../../../../runtime/orchestration/db/contract-constants'
-import '../../../../runtime/orchestration/db/dispatch-row-writer'
 import { usageLimitAccountSources } from '../../../../runtime/agent-session/installation/usage-limit-account-usage'
 import {
   HOST_TEST_NOW as NOW,
@@ -258,7 +256,8 @@ it('never hands over a held brief whose Dispatch was stopped or abandoned', asyn
   const db = new OrchestrationDb(':memory:')
   const runtime = new OrcaRuntimeService()
   runtime.setOrchestrationDb(db)
-  current.host.deps.queuedAgentMessageOwed = (id, from) => runtime.structuredChatMailOwed(id, from)
+  current.host.deps.queuedAgentMessageOwed = (id, from) =>
+    runtime.structuredChatMessageOwed(id, from)
   const run = db.createRun({ objective: 'x', coordinatorHandle: null, coordinatorPaneKey: null })
   const heldBrief = async () => {
     const { dispatch } = db.createStartingWorkerDispatch({
@@ -292,7 +291,6 @@ it('never hands over a held brief whose Dispatch was stopped or abandoned', asyn
       expect(await current.handoff(card)).toBeUndefined()
     }
   } finally {
-    await Promise.resolve()
     db.close()
   }
 })

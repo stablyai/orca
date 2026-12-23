@@ -4,6 +4,7 @@ import type { AgentMessageSource } from '../../../shared/agent-session/journal/a
 import { migrateJournalDomainSchema } from './journal-domain-schema'
 import { nextJournalDomainQueueCard } from './journal-domain-submission-consume'
 import { journalMailSenderKey } from './journal-writer-host-facts'
+import { queuedBefore } from './queued-messages/queued-message-pause'
 
 // Past a waiting pick a corrupt card reads as no sender and waits, on the first page or a later one,
 // as the journal's other guarded payload filters read it; ahead of the pick the decoder refuses it.
@@ -340,4 +341,56 @@ it('keeps queued tasks and unattended/automation turns as queue barriers at mode
   } finally {
     db.close()
   }
+})
+
+it('asks once for Tasks whose records cannot be read, and still sends the person card behind them', () => {
+  const db = new Database(':memory:')
+  try {
+    migrateJournalDomainSchema(db)
+    db.prepare(
+      "INSERT INTO journal_chat_state(session_id,workspace_id,epoch) VALUES('chat','workspace','epoch')"
+    ).run()
+    const insert = db.prepare(`INSERT INTO journal_queue_cards(session_id,epoch,message_id,revision,
+      state,position,payload_json) VALUES('chat','epoch',?,1,'waiting',?,?)`)
+    const task = (dispatchId: string): AgentMessageSource => ({
+      kind: 'agent',
+      senders: [],
+      orchestration: { message: 'task', runId: 'run', taskId: 'task', dispatchId }
+    })
+    const card = (messageId: string, position: number, from?: AgentMessageSource) =>
+      insert.run(
+        messageId,
+        position,
+        JSON.stringify({ holdReason: null, deliveryMode: 'queue', body: { text: messageId, from } })
+      )
+    card('task-1', 1, task('d1'))
+    card('task-2', 2, task('d2'))
+    const next = (mail?: [string, 'unavailable'][]) =>
+      nextJournalDomainQueueCard(
+        db,
+        { sessionId: 'chat', epoch: 'epoch' },
+        { reopenFloor: null, now: 0, steer: false, automatic: true, mail }
+      )
+    expect(next()).toEqual({ kind: 'needs-custody', source: task('d1') })
+    const unreadable: [string, 'unavailable'][] = [
+      [journalMailSenderKey(task('d1')), 'unavailable']
+    ]
+    expect(next(unreadable)).toEqual({ kind: 'selected', card: null })
+    card('person', 3)
+    expect(next(unreadable)).toMatchObject({ card: { messageId: 'person' } })
+  } finally {
+    db.close()
+  }
+})
+
+it('keeps a stored card whose orchestration kind a newer build wrote behind a released failure', () => {
+  const held = (message: string) =>
+    queuedBefore(
+      { reason: 'failed', since: null, orchestrationRuns: true },
+      JSON.parse(
+        `{"state":"waiting","holdReason":null,"queuedAt":null,
+          "body":{"from":{"kind":"agent","senders":[],"orchestration":{"message":"${message}"}}}}`
+      )
+    )
+  expect(['mail-notice', 'task', 'future-kind'].map(held)).toEqual([false, false, true])
 })

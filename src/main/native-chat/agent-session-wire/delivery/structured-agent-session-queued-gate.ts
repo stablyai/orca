@@ -40,15 +40,13 @@ export function structuredQueueHold(
 export async function nextStructuredQueuedMessage(
   input: StructuredQueueGateInput & {
     journal: AgentSessionJournal
-    cards?: readonly QueuedMessageRow[]
     steer?: boolean
     canSteer?: (card: QueuedMessageRow) => boolean | Promise<boolean>
   }
 ): Promise<QueuedMessageRow | null> {
   const card = await input.journal.queuedMessages.eligibleInputCard(
     input.authority,
-    input.steer === true,
-    input.cards
+    input.steer === true
   )
   return card && (input.work.activeTurnId() === null || (await input.canSteer?.(card)) === true)
     ? card

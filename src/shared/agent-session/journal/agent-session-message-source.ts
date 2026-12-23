@@ -100,11 +100,13 @@ export function orchestrationMailNotice(
     : null
 }
 
-/** Mail or a Dispatch's Task: orchestration may take either back, and a failed turn lets both go first. */
+/** Mail or a Dispatch's Task: orchestration may take either back, and a failed turn lets both go first.
+ *  Matched by name, since a stored card can carry a kind a newer build wrote. */
 export function isOrchestrationMessage(
   from: AgentMessageSource | undefined
 ): from is AgentMessageSource & { orchestration: OrchestrationAgentMessage } {
-  return from?.kind === 'agent' && Boolean(from.orchestration)
+  const message = from?.kind === 'agent' ? from.orchestration?.message : undefined
+  return message === 'mail-notice' || message === 'task'
 }
 
 /** Persist only the source kind so restart/close retains human unsent cards; sender identities stay on the message body. */

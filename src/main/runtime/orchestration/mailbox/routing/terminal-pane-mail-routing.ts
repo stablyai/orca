@@ -258,7 +258,7 @@ export abstract class OrcaRuntimeWithGetPtyRecordForPaneKey extends RuntimeSlept
   }
 
   /** Read a mail or Task card's current custody without settling the card or its reservation. */
-  structuredChatMailOwed(
+  structuredChatMessageOwed(
     sessionId: string,
     from: AgentMessageSource,
     claimedDeliveryId?: string

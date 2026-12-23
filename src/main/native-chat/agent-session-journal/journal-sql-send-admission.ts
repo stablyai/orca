@@ -171,7 +171,7 @@ export function applyJournalSqlSendAdmission(
     }
   }
   let queue = false
-  let staleMail = false
+  let staleCard = false
   if (operation.fromAgent || !pendingPromptsAllUnanswerableHere(eligibility.prompts)) {
     queue = eligibility.prompts.length > 0 || eligibility.work.working() || !!eligibility.pending
     const orchestration = isOrchestrationMessage(input.body.from)
@@ -190,7 +190,7 @@ export function applyJournalSqlSendAdmission(
         return empty(next)
       }
       queue = next.kind === 'selected' && next.card !== null
-      staleMail = queue && next.kind === 'selected' && next.owed === 'stale'
+      staleCard = queue && next.kind === 'selected' && next.owed === 'stale'
     }
   }
   // Orca's own continue, sent for nobody, goes ahead of a group's posts.
@@ -198,13 +198,13 @@ export function applyJournalSqlSendAdmission(
     (input.origin !== 'host' || input.source) && !orchestrationMailNotice(input.body.from)
   queue ||= operation.owesWork === true || (!!post && journalRoomPostWaits(db, scope, facts))
   if (failedTurn && queue) {
-    return staleMail
+    return staleCard
       ? empty({
           kind: 'refused',
           refusal: refuse(
             'agent_session_operation_invalid',
             { reason: 'messagesUnsettled' },
-            'Queued coordinator mail is stale; check the chat before continuing.'
+            'A queued coordinator message is stale; check the chat before continuing.'
           )
         })
       : superseded()
