@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { parseJsonWithoutByteOrderMark } from '../../../shared/text/byte-order-mark'
-import { writeFileAtomically } from '../../filesystem/atomic-file-publication'
+import { writeLinkedFileAtomically } from '../../filesystem/linked-file-publication'
 import { createAgentTrustOwnershipLedger } from './agent-trust-ownership-ledger'
 
 /**
@@ -39,6 +39,6 @@ function removeEntry(settingsPath: string, entry: string): void {
   const remaining = trusted.filter((existing) => existing !== entry)
   if (remaining.length !== trusted.length) {
     config.trustedWorkspaces = remaining
-    writeFileAtomically(settingsPath, `${JSON.stringify(config, null, 2)}\n`)
+    writeLinkedFileAtomically(settingsPath, `${JSON.stringify(config, null, 2)}\n`)
   }
 }

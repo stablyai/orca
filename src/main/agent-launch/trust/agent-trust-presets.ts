@@ -10,6 +10,7 @@ import {
   splitByteOrderMark
 } from '../../../shared/text/byte-order-mark'
 import { writeFileAtomically } from '../../filesystem/atomic-file-publication'
+import { writeLinkedFileAtomically } from '../../filesystem/linked-file-publication'
 import { grantCodexProjectTrustOffMain } from '../../codex/trust/project-trust/codex-project-trust-worker-client'
 import { runExclusivelyForCodexTrustConfig } from '../../codex/trust/toml/codex-trust-config-mutation-queue'
 import { canonicalizeAgentTrustPath as canonicalize } from './agent-trust-path-canonicalization'
@@ -97,7 +98,7 @@ export function markCopilotFolderTrusted(
     mkdirSync(configDir, { recursive: true })
   }
   // Copilot tokens require owner-only permissions, including on shared SSH hosts.
-  writeFileAtomically(configPath, serialized, { mode: 0o600 })
+  writeLinkedFileAtomically(configPath, serialized, { mode: 0o600 })
 }
 
 /**
@@ -135,7 +136,7 @@ export function markAntigravityWorkspaceTrusted(
   if (!existsSync(configDir)) {
     mkdirSync(configDir, { recursive: true, mode: 0o700 })
   }
-  writeFileAtomically(configPath, `${JSON.stringify(config, null, 2)}\n`)
+  writeLinkedFileAtomically(configPath, `${JSON.stringify(config, null, 2)}\n`)
   recordOrcaCreatedAntigravityTrust(configPath, workspacePath, absPath)
 }
 

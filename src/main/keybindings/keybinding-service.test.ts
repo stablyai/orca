@@ -1,4 +1,12 @@
-import { mkdtempSync, rmSync } from 'node:fs'
+import {
+  lstatSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -13,6 +21,29 @@ afterEach(() => {
     rmSync(home, { recursive: true, force: true })
   }
 })
+
+it.skipIf(process.platform === 'win32')(
+  'saves a shortcut through a linked keybindings file and keeps the link',
+  () => {
+    const homePath = mkdtempSync(join(tmpdir(), 'orca-keybindings-'))
+    homes.push(homePath)
+    const linkedFile = join(homePath, 'dotfiles', 'keybindings.json')
+    const configPath = join(homePath, '.orca', 'keybindings.json')
+    mkdirSync(join(homePath, 'dotfiles'))
+    mkdirSync(join(homePath, '.orca'))
+    writeFileSync(linkedFile, '{"version":1,"keybindings":{},"platforms":{}}')
+    symlinkSync(linkedFile, configPath)
+
+    new KeybindingService({ homePath, platform: 'linux' }).setActionBindings('tab.newTerminal', [
+      'Mod+Alt+A'
+    ])
+
+    expect(lstatSync(configPath).isSymbolicLink()).toBe(true)
+    expect(JSON.parse(readFileSync(linkedFile, 'utf8')).platforms.linux).toEqual({
+      'tab.newTerminal': ['Mod+Alt+A']
+    })
+  }
+)
 
 describe('KeybindingService dispatch overrides', () => {
   it('keeps a switched-off dashboard chord stored but stops it claiming the key', () => {

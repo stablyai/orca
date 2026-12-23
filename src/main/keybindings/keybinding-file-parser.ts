@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { findKeybindingConflicts } from '../../shared/keybindings/formatting'
 import { getKeybindingDefinition, isKeybindingActionId } from '../../shared/keybindings/definitions'
@@ -20,6 +20,7 @@ import type {
   KeybindingPlatform,
   KeybindingValidationResult
 } from '../../shared/keybindings/types'
+import { writeLinkedFileAtomically } from '../filesystem/linked-file-publication'
 
 export type JsonObject = Record<string, unknown>
 
@@ -74,20 +75,7 @@ export function readJsonDocument(path: string): {
 
 export function writeJsonDocument(path: string, document: JsonObject): void {
   mkdirSync(dirname(path), { recursive: true })
-  const tempPath = `${path}.tmp`
-  try {
-    writeFileSync(tempPath, `${JSON.stringify(document, null, 2)}\n`, 'utf8')
-    renameSync(tempPath, path)
-  } catch (error) {
-    try {
-      if (existsSync(tempPath)) {
-        unlinkSync(tempPath)
-      }
-    } catch {
-      // Ignore cleanup failure; the original write error is more actionable.
-    }
-    throw error
-  }
+  writeLinkedFileAtomically(path, `${JSON.stringify(document, null, 2)}\n`)
 }
 
 function normalizeBindingValue(
