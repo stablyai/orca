@@ -51,7 +51,7 @@ export function createRuntimeRunTerminalRetention(
   runtime: OrcaRuntimeService,
   chatsOf: (findAutomation: (automationId: string) => Automation | undefined) => RunChatSessions = (
     findAutomation
-  ) => automationRunChats(runtime, findAutomation)
+  ) => automationRunChats(runtime, findAutomation, (id) => store.listAutomationRuns(id))
 ): RunTerminalRetention {
   const findAutomation = (automationId: string): Automation | undefined =>
     store.listAutomations().find((automation) => automation.id === automationId)

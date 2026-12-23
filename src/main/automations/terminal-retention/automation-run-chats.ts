@@ -9,6 +9,8 @@ import type {
   AutomationRunSessionClosedReason,
   ObservedRunSession
 } from '../../../shared/automations/history/automation-run-session'
+import { automationRunRecency } from '../../../shared/automations/history/automation-session-reuse'
+import type { StructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { closeChatTab } from '../../runtime/agent-session/lifecycle/chat-tab-close'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
@@ -42,11 +44,23 @@ export function isChatRun(run: AutomationRun): run is RunChat {
   return run.sessionKind === 'chat' && typeof run.chatSessionId === 'string'
 }
 
-/** A run that opened a new chat: not a bot's, not one reusing the automation's chat, not a turn
+/** The chat a reusing automation's next run sends to: its newest chat run's. */
+function reusedChatId(runs: readonly AutomationRun[]): string | undefined {
+  let newest: RunChat | undefined
+  for (const run of runs) {
+    if (isChatRun(run) && (!newest || automationRunRecency(run) > automationRunRecency(newest))) {
+      newest = run
+    }
+  }
+  return newest?.chatSessionId
+}
+
+/** A run that opened a new chat: not a bot's, not the chat its automation reuses, not a turn
  *  in someone else's chat. */
 export function automationOwnsRunChat(
   run: AutomationRun,
-  automation: Automation | undefined
+  automation: Automation | undefined,
+  automationRuns: () => readonly AutomationRun[] = () => []
 ): run is RunChat {
   return (
     isChatRun(run) &&
@@ -54,7 +68,7 @@ export function automationOwnsRunChat(
     run.handledInTurn !== true &&
     automation !== undefined &&
     !automation.bot &&
-    !automation.reuseSession
+    !(automation.reuseSession && reusedChatId(automationRuns()) === run.chatSessionId)
   )
 }
 
@@ -69,6 +83,8 @@ function liveSession(sessionId: string): string {
 // tick (each minute), so only a restart inside that minute can miss a message.
 // An entry goes once the chat closes, by the sweep or by hand.
 const runOwnSends = new Map<string, number>()
+// The latest turn each idle chat showed; a later turn without an end time is idle from first seen.
+const untimedIdleTurns = new Map<string, { itemId: string; at: number | null }>()
 const processStartedAt = Date.now() - process.uptime() * 1000
 
 function typedSinceFirstSight(run: RunChat, sessionId: string): boolean {
@@ -79,6 +95,22 @@ function typedSinceFirstSight(run: RunChat, sessionId: string): boolean {
     runOwnSends.set(sessionId, own)
   }
   return count > own
+}
+
+// The turn idle at this process's first look keeps the saved start, as a restart must.
+function untimedIdleSince(sessionId: string, itemId: string): number | null {
+  const seen = untimedIdleTurns.get(sessionId)
+  if (seen?.itemId === itemId) {
+    return seen.at
+  }
+  const at = seen ? Date.now() : null
+  untimedIdleTurns.set(sessionId, { itemId, at })
+  return at
+}
+
+function forgetRunChat(sessionId: string): void {
+  runOwnSends.delete(sessionId)
+  untimedIdleTurns.delete(sessionId)
 }
 
 /** Working, waiting on a prompt for you, or idle; a message a person sent makes it theirs. */
@@ -100,7 +132,7 @@ export function observeRunChat(run: RunChat): ObservedRunSession {
   const since =
     phase === 'idle' && latest
       ? // Without an end time the timer starts when first seen idle, never at the turn's start.
-        (latest.turn.completedAt ?? null)
+        (latest.turn.completedAt ?? untimedIdleSince(live, latest.itemId))
       : phase === 'waiting' && work
         ? Math.min(...work.actionablePrompts.map((prompt) => prompt.observedAt))
         : null
@@ -120,19 +152,50 @@ export function runChatOpen(run: RunChat): boolean {
   }
   const live = liveSession(run.chatSessionId)
   if (sessionTabClosedCheck(records)(live)) {
-    runOwnSends.delete(live)
+    forgetRunChat(live)
     return false
   }
   return true
 }
 
+function tabGone(sessionId: string): boolean {
+  const records = readAgentSessionRecordStore()
+  return records !== null && sessionTabClosedCheck(records)(sessionId)
+}
+
+/** A person reached the chat after its tab went, so its agent runs on: it stays open without a tab. */
+async function keepInBackground(host: StructuredAgentSessionHost, sessionId: string) {
+  if (!tabGone(sessionId)) {
+    return
+  }
+  const reopened = new Error('Chat tab reopened')
+  await host
+    .setSessionTabVisibility(sessionId, false, undefined, {
+      background: true,
+      check: () => {
+        if (!tabGone(sessionId)) {
+          throw reopened
+        }
+      }
+    })
+    .catch((error: unknown) => {
+      if (error !== reopened) {
+        console.warn('[automations] could not keep a run chat open in the background:', error)
+      }
+    })
+}
+
 /** Plain automation run chats, closed as their tab's close button closes them. */
 export function automationRunChats(
   runtime: OrcaRuntimeService,
-  findAutomation: (automationId: string) => Automation | undefined
+  findAutomation: (automationId: string) => Automation | undefined,
+  listRuns: (automationId: string) => readonly AutomationRun[] = () => []
 ): RunChatSessions {
   return {
-    owns: (run): run is RunChat => automationOwnsRunChat(run, findAutomation(run.automationId)),
+    owns: (run): run is RunChat =>
+      automationOwnsRunChat(run, findAutomation(run.automationId), () =>
+        listRuns(run.automationId)
+      ),
     observe: observeRunChat,
     viewedNow: runChatViewedNow,
     open: runChatOpen,
@@ -157,8 +220,11 @@ export function automationRunChats(
           return kept
         }
       })
+      if (committed && kept) {
+        await keepInBackground(host, live)
+      }
       if (committed && !kept) {
-        runOwnSends.delete(live)
+        forgetRunChat(live)
       }
       return committed && !kept
     },
