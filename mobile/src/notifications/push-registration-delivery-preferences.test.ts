@@ -63,7 +63,7 @@ describe('setNotificationDeliveryPreferences', () => {
     const { loadNotificationDeliveryPreferences } =
       await import('./delivery-policy/notification-delivery-preferences')
 
-    const registerCalls: Array<{ params: unknown; reply: Deferred<RpcResponse> }> = []
+    const registerCalls: { params: unknown; reply: Deferred<RpcResponse> }[] = []
     let notifyRegister: (() => void) | null = null
     const waitForRegisterCount = (count: number) =>
       new Promise<void>((resolve) => {
