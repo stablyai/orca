@@ -4,6 +4,7 @@ import { applyBotUpdates } from '../rpc-contract/bots-params'
 import {
   type BotMove,
   BotMoveStateError,
+  botMovedRefusalText,
   botTakesWork,
   nextBotMove,
   oldBotName,
@@ -95,6 +96,17 @@ describe('a bot move', () => {
     expect(oldBotName(`a${'🎉'.repeat(31)}`, 64)).toBe(`a${'🎉'.repeat(28)} (old)`)
   })
 
+  it('quotes the computer in the old bot’s --on hint', () => {
+    const old = nextBotMove(undefined, {
+      kind: 'start',
+      name: 'reviewer',
+      paused: false,
+      ...started,
+      peer: "Joe's Mac"
+    })!
+    expect(botMovedRefusalText('reviewer (old)', old)).toContain(`--on "Joe's Mac".`)
+  })
+
   it('is set on the bot record by a host update and cleared by null', () => {
     const move = nextBotMove(undefined, { kind: 'created', ...started })!
     const bot = { id: 'b', name: 'reviewer', members: [] } as unknown as Bot
@@ -102,5 +114,7 @@ describe('a bot move', () => {
     expect(moving.move).toEqual(move)
     expect(applyBotUpdates(moving, {}).move).toEqual(move)
     expect('move' in applyBotUpdates(moving, { move: null })).toBe(false)
+    // One the record couldn't load back is refused at the write, never dropped on restart.
+    expect(() => applyBotUpdates(bot, { move: { ...move, peer: '' } })).toThrow(BotMoveStateError)
   })
 })

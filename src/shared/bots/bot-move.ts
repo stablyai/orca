@@ -2,6 +2,7 @@
 // take, and what the old bot still does. The source's bot becomes `<name> (old)`, which only answers
 // questions; the target's new bot takes work only once its package is unpacked. Never both.
 import * as z from 'zod'
+import { quoteArgument } from '../orchestration/mailbox/orchestration-report-follow-up'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 import { sliceAtCodeUnitLimit } from '../text/surrogate-safe-text-slice'
 
@@ -82,10 +83,17 @@ export class BotMoveStateError extends Error {
  *  and on a move the bot record couldn't keep (it reads such a move as none, and the bot would work). */
 export function nextBotMove(move: BotMove | undefined, event: BotMoveEvent): BotMove | undefined {
   const next = stepBotMove(move, event)
-  if (next && !BotMoveSchema.safeParse(next).success) {
-    throw new BotMoveStateError('That move doesn’t fit the bot record.')
+  if (next) {
+    assertBotMoveFits(next)
   }
   return next
+}
+
+/** A move the bot record couldn't keep is refused when written, not dropped on the next load. */
+export function assertBotMoveFits(move: BotMove): void {
+  if (!BotMoveSchema.safeParse(move).success) {
+    throw new BotMoveStateError('That move doesn’t fit the bot record.')
+  }
 }
 
 function stepBotMove(move: BotMove | undefined, event: BotMoveEvent): BotMove | undefined {
@@ -180,6 +188,6 @@ export function botMoveMailAllowed(
 
 export function botMovedRefusalText(name: string, move: BotMove): string {
   return move.role === 'old'
-    ? `${name} moved to ${move.peer} and only answers questions there about the move; send it to ${move.peerBot} with --on ${move.peer}.`
+    ? `${name} moved to ${move.peer} and only answers questions there about the move; send it to ${move.peerBot} with --on ${quoteArgument(move.peer)}.`
     : `${name} is still moving here from ${move.peer} and takes no mail yet; try again once its move is done.`
 }
