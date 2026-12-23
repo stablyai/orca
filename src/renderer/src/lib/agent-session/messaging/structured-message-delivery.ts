@@ -198,7 +198,7 @@ function probeHostQueuesMessages(
       .then(([supported]) => ({ kind: 'supported' as const, supported: supported === true }))
       .catch(() => ({ kind: 'supported' as const, supported: false }))
   }
-  // Share the compatibility probe with attemptStructuredAgentSessionSend so cold or unreachable remote hosts pay one status.get.
+  // The status owner shares the connection attempt with the send, even across separate IPC calls.
   return checkStructuredMessageHost(target.environmentId)
     .then((status) => ({
       kind: 'supported' as const,

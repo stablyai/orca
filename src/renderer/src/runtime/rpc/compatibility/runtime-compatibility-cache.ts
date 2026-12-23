@@ -22,7 +22,7 @@ export const RUNTIME_CAPABILITY_STATUS_TTL_MS = 60_000
 export type RuntimeCompatibilityCacheEntry = {
   check: Promise<void>
   failedAt: number | null
-  freshDirectStatus?: true
+  directSendQueuedAt?: number
   // False while probing so recovery can drop a doomed pending compatibility check.
   provenCompatible: boolean
   status: RuntimeStatus | null
@@ -66,6 +66,19 @@ export function compatibilityEntry(
     statusCheckedAt,
     statusObservedAt: statusCheckedAt
   }
+}
+
+// A pending failure may predate this send. Other readers must not inherit its retry window.
+export function canJoinCompatibilityCheck(
+  entry: RuntimeCompatibilityCacheEntry,
+  queuedAt?: number
+): boolean {
+  if (entry.provenCompatible) {
+    return true
+  }
+  return queuedAt === undefined
+    ? entry.directSendQueuedAt === undefined || entry.failedAt !== null
+    : entry.directSendQueuedAt !== undefined && queuedAt <= entry.directSendQueuedAt
 }
 
 export function getCachedRuntimeCompatibilityCheck(

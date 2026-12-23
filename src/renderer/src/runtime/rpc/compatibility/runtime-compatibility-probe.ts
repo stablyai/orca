@@ -4,6 +4,7 @@ import { assertRuntimeStatusCompatible } from './runtime-protocol-compat'
 import { callRuntimeEnvironmentWithRevision } from '../calls/runtime-rpc-environment-call'
 import { unwrapRuntimeRpcResult } from '../calls/runtime-rpc-result'
 import {
+  canJoinCompatibilityCheck,
   compatibilityEntry,
   getCachedRuntimeCompatibilityCheck,
   notifyRuntimeCompatibilityStatusChanged,
@@ -40,10 +41,12 @@ export async function ensureRuntimeEnvironmentCompatible(
   } = {}
 ): Promise<RuntimeStatus | null> {
   const background = options.background === true
-  const freshDirectStatus = Number.isFinite(options.directSendQueuedAt) && !background
+  const queuedAt =
+    !background && Number.isFinite(options.directSendQueuedAt)
+      ? options.directSendQueuedAt
+      : undefined
   const cached = getCachedRuntimeCompatibilityCheck(environmentId, options)
-  // Join an automatic probe in main so its retry shares the same deadline as the send.
-  if (cached && (!freshDirectStatus || cached.freshDirectStatus || cached.provenCompatible)) {
+  if (cached && canJoinCompatibilityCheck(cached, queuedAt)) {
     try {
       await waitForPromiseWithSignal(cached.check, options.admissionSignal)
       return cached.status
@@ -56,9 +59,7 @@ export async function ensureRuntimeEnvironmentCompatible(
     }
   }
   const entry = compatibilityEntry()
-  if (freshDirectStatus) {
-    entry.freshDirectStatus = true
-  }
+  entry.directSendQueuedAt = queuedAt
   if (background) {
     entry.background = true
   }
@@ -71,7 +72,7 @@ export async function ensureRuntimeEnvironmentCompatible(
       expectedEnvironmentPairingRevision: options.expectedEnvironmentPairingRevision,
       wake: options.wake,
       personAsked: options.personAsked,
-      ...(freshDirectStatus ? { directSendQueuedAt: options.directSendQueuedAt } : {}),
+      directSendQueuedAt: queuedAt,
       ...(background ? { background: true } : {})
     })
     const status = unwrapRuntimeRpcResult<RuntimeStatus>(

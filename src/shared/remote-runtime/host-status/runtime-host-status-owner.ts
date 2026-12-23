@@ -90,10 +90,6 @@ export class RuntimeHostStatusOwner {
     }
     this.active ||= !options.observeOnly
     const retry = options.force === 'send' ? 'send' : options.reconnect === 'wsl' ? 'wsl' : null
-    // An earlier automatic probe can fail after the server has already recovered.
-    if (retry && this.request && this.requestKind === 'ordinary') {
-      this.requestKind = retry
-    }
     if (options.reconnect) {
       this.failures = 0
       this.nextProbeAt = 0
@@ -113,6 +109,10 @@ export class RuntimeHostStatusOwner {
       options.directSendQueuedAt < this.failedSendAt &&
       now >= this.failedSendAt &&
       now - this.failedSendAt < RETRY_DELAYS_MS[0]
+    // An earlier automatic probe can fail after the server has already recovered.
+    if (retry && !covered && this.request && this.requestKind === 'ordinary') {
+      this.requestKind = retry
+    }
     if (
       (!options.force || covered) &&
       !this.request &&
@@ -203,7 +203,7 @@ export class RuntimeHostStatusOwner {
     void this.verify(controller, kind === 'send')
   }
 
-  private async verify(controller: AbortController, sending: boolean): Promise<void> {
+  private async verify(controller: AbortController, startedBySend: boolean): Promise<void> {
     let response: RuntimeHostStatusResponse
     try {
       response = await this.options.request(controller.signal)
@@ -218,6 +218,7 @@ export class RuntimeHostStatusOwner {
       return
     }
     this.request = null
+    const sending = startedBySend || this.requestKind === 'send'
     if (
       !response.ok &&
       UNREACHED_RUNTIME_HOST_CODES.has(response.error.code) &&
@@ -236,13 +237,16 @@ export class RuntimeHostStatusOwner {
 
   private complete(response: RuntimeHostStatusResponse, sending = false): void {
     this.response = response
-    this.failedSendAt = sending && !response.ok ? Date.now() : undefined
     if (response.ok) {
+      this.failedSendAt = undefined
       this.failures = 0
       this.nextProbeAt = 0
       this.update({ status: response.result, checkedAt: Date.now(), verification: 'verified' })
       this.persistent = this.options.verified(response, this.active)
     } else {
+      if (sending) {
+        this.failedSendAt = Date.now()
+      }
       const blockedReason = runtimeHostStatusBlockedReason(response)
       this.update({
         checkedAt: Date.now(),
