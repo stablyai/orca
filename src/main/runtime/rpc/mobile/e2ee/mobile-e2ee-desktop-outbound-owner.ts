@@ -90,7 +90,7 @@ export class MobileE2EEDesktopOutboundOwner {
     memoryBudget: MobileE2EEOutboundMemoryBudget = createMobileE2EEOutboundMemoryBudget()
   ) {
     this.memoryBudget = memoryBudget
-    loadPacedFramesRollout()
+    void loadPacedFramesRollout()
     this.socketMemory = memoryBudget.registerBufferedAmount(() => ws.bufferedAmount)
   }
 

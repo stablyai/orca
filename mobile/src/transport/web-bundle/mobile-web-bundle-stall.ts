@@ -22,7 +22,6 @@ export function nextStallCheck(
   }
   // Bytes heard meanwhile show the link still moves, but not that this host will ever answer.
   const heardMs = remainingMs(client.getLastInboundAt?.() ?? 0)
-  return heardMs > 0 && now - quietSince < SLOW_WINDOW_LIMIT_MS
-    ? { delayMs: heardMs, quietSince }
-    : null
+  const allowedMs = SLOW_WINDOW_LIMIT_MS - (now - quietSince)
+  return heardMs > 0 && allowedMs > 0 ? { delayMs: Math.min(heardMs, allowedMs), quietSince } : null
 }

@@ -9,18 +9,27 @@ import {
   resolveRolloutFlag
 } from '../../../../updater/rollout/rollout-flags'
 
-/** As a socket opens, so a saved kill switch is read before its phone signs in. */
-export function loadPacedFramesRollout(): void {
+let savedFlagsRead = false
+
+/** Settles even when the file is missing or unreadable, so pacing can't stay off for want of it. */
+export async function loadPacedFramesRollout(): Promise<void> {
   if (hasAppEnvironment()) {
-    void loadCachedRolloutConfig()
+    await loadCachedRolloutConfig()
+    savedFlagsRead = true
   }
 }
 
-/** Only the desktop app receives the rollout block; a headless host has the environment variable. */
+/**
+ * Only the desktop app receives the rollout block; a headless host has the environment variable.
+ * False until the saved block is read: a session can start pacing late, but once started can't stop.
+ */
 export function pacedFramesEnabled(): boolean {
+  if (pacedFramesDisabled()) {
+    return false
+  }
   return (
-    !pacedFramesDisabled() &&
-    (!hasAppEnvironment() ||
+    !hasAppEnvironment() ||
+    (savedFlagsRead &&
       resolveRolloutFlag('mobile-paced-frames', {
         config: latestRolloutConfig(),
         appVersion: getAppEnvironment().getVersion(),
