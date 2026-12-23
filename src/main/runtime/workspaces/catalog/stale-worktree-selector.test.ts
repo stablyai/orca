@@ -1,8 +1,8 @@
 // A `path:` or `id:` lookup that misses reusable rows, against real Git and a real runtime.
 import { execFile } from 'node:child_process'
-import fs from 'node:fs'
-import files, { chmod, mkdir, mkdtemp, open, realpath, symlink, writeFile } from 'node:fs/promises'
-import { syncBuiltinESMExports } from 'node:module'
+import type * as Fs from 'node:fs'
+import type * as FsPromises from 'node:fs/promises'
+import { chmod, mkdir, mkdtemp, open, realpath, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { promisify } from 'node:util'
@@ -18,6 +18,43 @@ import { partialRuntimeStore } from '../../construction/test-context/runtime-sto
 import { OrcaRuntimeService } from '../../orca-runtime'
 import { findLocalCheckoutOwner } from './local-checkout-owner'
 import { runtimePathsEqual } from './runtime-worktree-path-identity'
+
+// Module mocks, because Bun modules keep the built-ins they imported when a spy replaces them.
+const { pathsRead, recordPaths } = vi.hoisted(() => {
+  const pathsRead: string[] = []
+  const reads =
+    /^(?:access|exists|lstat|open|opendir|readdir|readFile|readlink|realpath|stat)(?:Sync)?$/
+  const record = <T extends object>(read: T): T =>
+    new Proxy(read, {
+      apply(target, self, args) {
+        pathsRead.push(String(args[0]))
+        return Reflect.apply(target as never, self, args)
+      },
+      get(target, key) {
+        const value: unknown = Reflect.get(target, key)
+        return key === 'native' && typeof value === 'function' ? record(value) : value
+      }
+    })
+  const recordPaths = <T extends object>(actual: T): T & { default: T } => {
+    const recorded = { ...actual }
+    for (const [name, value] of Object.entries(actual)) {
+      if (reads.test(name)) {
+        Object.assign(recorded, { [name]: record(value) })
+      }
+    }
+    return { ...recorded, default: recorded }
+  }
+  return { pathsRead, recordPaths }
+})
+
+vi.mock('node:fs', async (importOriginal) => {
+  const actual = await importOriginal<typeof Fs>()
+  return recordPaths({ ...actual, promises: recordPaths(actual.promises) })
+})
+
+vi.mock('node:fs/promises', async (importOriginal) =>
+  recordPaths(await importOriginal<typeof FsPromises>())
+)
 
 const DIRECTORY_LINK = process.platform === 'win32' ? 'junction' : 'dir'
 const readsIgnoreFileModes = process.platform === 'win32' || process.getuid?.() === 0
@@ -103,31 +140,12 @@ it('never reads the path an id: selector supplies', async () => {
   await expectResolves(`path:${main}`, main)
   await git('-C', main, 'worktree', 'add', '-q', inRoot('feature'))
 
-  const calls = [
-    ...(['access', 'lstat', 'open', 'opendir', 'readdir', 'readFile', 'stat'] as const).flatMap(
-      (name) => [vi.spyOn(files, name), vi.spyOn(fs, name), vi.spyOn(fs, `${name}Sync`)]
-    ),
-    ...(['readlink', 'realpath'] as const).map((name) => vi.spyOn(files, name)),
-    vi.spyOn(fs, 'existsSync'),
-    vi.spyOn(fs.realpathSync, 'native')
-  ]
-  syncBuiltinESMExports()
-  try {
-    await expectNotFound(`id:repo::${inRoot('supplied')}`)
-    await expectNotFound('id:repo::\\\\supplied\\share\\checkout')
-    await expectNotFound('id:repo:://supplied/share/checkout')
-    const read: string[] = []
-    for (const { mock } of calls) {
-      for (const [target] of mock.calls) {
-        read.push(String(target))
-      }
-    }
-    expect(read.filter((target) => target.includes('supplied'))).toEqual([])
-    expect(read).toContain(path.join(main, '.git', 'worktrees', 'feature', 'gitdir'))
-  } finally {
-    vi.restoreAllMocks()
-    syncBuiltinESMExports()
-  }
+  pathsRead.length = 0
+  await expectNotFound(`id:repo::${inRoot('supplied')}`)
+  await expectNotFound('id:repo::\\\\supplied\\share\\checkout')
+  await expectNotFound('id:repo:://supplied/share/checkout')
+  expect(pathsRead.filter((target) => target.includes('supplied'))).toEqual([])
+  expect(pathsRead).toContain(path.join(main, '.git', 'worktrees', 'feature', 'gitdir'))
 })
 
 it.skipIf(readsIgnoreFileModes)(
