@@ -54,10 +54,11 @@ type ClaudePlan = {
   onGo?: 'withdraw' | 'die'
 }
 
-function scriptedClaude(plan: ClaudePlan, goPath: string): string {
+function scriptedClaude(plan: ClaudePlan, goPath: string, askPath: string): string {
   return `
 const { existsSync, rmSync } = require('node:fs')
 const GO = ${JSON.stringify(goPath)}
+const ASK = ${JSON.stringify(askPath)}
 const plan = ${JSON.stringify(plan)}
 const at = process.argv.findIndex((arg) => arg === '--session-id' || arg === '--resume')
 const named = process.argv.find((arg) => /^--(session-id|resume)=/.test(arg))
@@ -115,7 +116,11 @@ process.stdin.on('data', (bytes) => {
       work()
     } else if (kind === 'user') {
       emit({ ...frame, session_id: session })
-      ask()
+      const turnSeen = setInterval(() => {
+        if (!existsSync(ASK)) return
+        clearInterval(turnSeen)
+        ask()
+      }, 5)
     }
   }
 })
@@ -128,8 +133,9 @@ async function askedFromSlack(plan: ClaudePlan) {
   const directory = await mkdtemp(join(tmpdir(), 'orca-stopped-question-'))
   cleanup.push(() => rm(directory, { recursive: true, force: true }))
   const goPath = join(directory, 'go')
+  const askPath = join(directory, 'ask')
   const scriptPath = join(directory, 'claude.cjs')
-  await writeFile(scriptPath, scriptedClaude(plan, goPath))
+  await writeFile(scriptPath, scriptedClaude(plan, goPath, askPath))
   const server = new AgentHookServer()
   const panes = new AgentTransitionDetector({
     resolveTabWorktreeId: () => undefined,
@@ -224,6 +230,12 @@ async function askedFromSlack(plan: ClaudePlan) {
   expect(await deliver({ kind: 'send', deliveryId: 'ask', text: 'Pick a tree' })).toMatchObject({
     outcome: 'accepted'
   })
+  // A card recorded before its turn belongs to none, and its dismissal then stops no turn.
+  await vi.waitFor(
+    async () => expect((await conversationChat.currentWork(CHAT))?.activeTurn).toBeTruthy(),
+    WAIT
+  )
+  await writeFile(askPath, '')
   await vi.waitFor(() => expect(told(events)).toContain('asked'), WAIT)
   return {
     chat: conversationChat,
