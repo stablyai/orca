@@ -69,7 +69,7 @@ export function setup() {
     }
   )
   const env: Record<string, unknown> = { ...baseEnv('{"keys":[]}') }
-  const relay = new HostRelay(ctx as never, env as never)
+  let relay = new HostRelay(ctx as never, env as never)
   const claims = { userId: USER, profileId: 'profile-1', organizationId: '', relayHostId: key.relayHostId, exp: Date.now() + 300_000 }
 
   // `caps`: the x-orca-host-capabilities header (e.g. 'client-keepalive-v1').
@@ -97,5 +97,12 @@ export function setup() {
     await prove(ws)
     return ws
   }
-  return { relay, state, env, key, claims, open, hello, prove, activate }
+  // A code update or runtime restart: the sockets go without a close event, storage stays. The
+  // helpers above then act on the new object; `relay` below is the first one.
+  const reset = (): HostRelay => {
+    sockets.length = 0
+    relay = new HostRelay(ctx as never, env as never)
+    return relay
+  }
+  return { relay, state, env, key, claims, open, hello, prove, activate, reset }
 }

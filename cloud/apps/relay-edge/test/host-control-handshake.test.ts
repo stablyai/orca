@@ -121,5 +121,27 @@ describe('host control handshake', () => {
     const alarm = await storage.getAlarm()
     expect(alarm === null || alarm > Date.now() + 1_000).toBe(true)
   })
+
+  it('counts a control lost in a reset once, apart from a first connect, a recorded close and a replacement', async () => {
+    const h = setup()
+    const events: string[] = []
+    h.env.METRICS = {
+      writeDataPoint: (p: { blobs: string[] }) => {
+        if (['control_lost', 'reconnect_gap'].includes(p.blobs[0]!)) { events.push(p.blobs[0]!) }
+      }
+    }
+    const { assignmentEpoch } = (await h.relay.directorAssign({ userId: USER, relayHostId: h.key.relayHostId, cellUrl: EDGE_URL })) as { assignmentEpoch: number }
+    await h.activate(assignmentEpoch)
+    await h.activate(assignmentEpoch)
+    expect(events).toEqual([])
+
+    const relay = h.reset()
+    const back = await h.activate(assignmentEpoch)
+    expect(events).toEqual(['control_lost'])
+
+    await relay.webSocketClose(back as never, 1006, '')
+    await h.activate(assignmentEpoch)
+    expect(events).toEqual(['control_lost', 'reconnect_gap'])
+  })
 })
 
