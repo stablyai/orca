@@ -90,3 +90,16 @@ it('keeps the scopes scanned last, not the ones whose scans finished last', asyn
   await expect(remembered({ scopePaths: ['/b'] })).resolves.toEqual(['b'])
   await expect(remembered(A)).resolves.toEqual([])
 })
+
+it('keeps a scope used since a confirmed scan of it began, though that scan finishes late', async () => {
+  await confirm(A, 'a')
+  const finishLate = await startScan({ ...A, limit: 10 }, true)
+  await confirm({ scopePaths: ['/b'] }, 'b')
+  await remembered({ ...A, limit: 20 })
+  for (const scope of ['c', 'd']) {
+    await confirm({ scopePaths: [`/${scope}`] }, scope)
+  }
+  await finishLate('a')
+  await confirm({ scopePaths: ['/e'] }, 'e')
+  await expect(remembered(A)).resolves.toEqual(['a'])
+})

@@ -11,8 +11,10 @@ const lastConfirmedWslSessions = new Map<string, { sessions: AiVaultSession[]; s
 
 // Scans are numbered as they start, since they can finish in another order.
 let latestScan = 0
-let latestScanAtReset = 0
+// A confirmed scan no newer than this is ignored, whatever its scope.
+let ignoredThroughScan = 0
 // Kept for scopes with no remembered rows too: a late scan must not bring theirs back.
+const CONFIRMED_SCAN_LIMIT = 64
 const latestConfirmedScan = new Map<string, number>()
 
 export function startAiVaultWslSessionScan(): number {
@@ -27,16 +29,23 @@ function rememberConfirmedWslSessions(
   sessions: AiVaultSession[],
   scan: number
 ): void {
-  if (scan <= (latestConfirmedScan.get(scopeKey) ?? latestScanAtReset)) {
+  if (scan <= (latestConfirmedScan.get(scopeKey) ?? ignoredThroughScan)) {
     return
   }
   latestConfirmedScan.set(scopeKey, scan)
+  if (latestConfirmedScan.size > CONFIRMED_SCAN_LIMIT) {
+    const [[oldestKey, oldestScan]] = [...latestConfirmedScan].sort(([, a], [, b]) => a - b)
+    latestConfirmedScan.delete(oldestKey)
+    ignoredThroughScan = Math.max(ignoredThroughScan, oldestScan)
+  }
   // A confirmed scan with no WSL rows has nothing to carry; don't spend a slot on it.
   if (sessions.length === 0) {
     lastConfirmedWslSessions.delete(scopeKey)
     return
   }
-  lastConfirmedWslSessions.set(scopeKey, { sessions, scan })
+  // An unconfirmed scan newer than this one may have used the scope since.
+  const usedAt = Math.max(lastConfirmedWslSessions.get(scopeKey)?.scan ?? 0, scan)
+  lastConfirmedWslSessions.set(scopeKey, { sessions, scan: usedAt })
   if (lastConfirmedWslSessions.size > AI_VAULT_WSL_CARRYOVER_SCOPE_LIMIT) {
     const [oldest] = [...lastConfirmedWslSessions].sort(([, a], [, b]) => a.scan - b.scan)
     lastConfirmedWslSessions.delete(oldest[0])
@@ -89,5 +98,5 @@ export function carryOverUnconfirmedWslSessions(
 export function resetAiVaultWslSessionCarryover(): void {
   lastConfirmedWslSessions.clear()
   latestConfirmedScan.clear()
-  latestScanAtReset = latestScan
+  ignoredThroughScan = latestScan
 }
