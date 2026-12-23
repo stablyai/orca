@@ -82,8 +82,13 @@ const subscribeToNothing = (): (() => void) => () => {}
 const readNoBots = (): readonly Bot[] => NO_BOTS
 
 /** Roster readers follow the bots in order and observe host availability and activity separately. */
-export function useBots(enabled = true, updates: 'catalog' | 'roster' = 'catalog'): readonly Bot[] {
-  const active = updates === 'roster' ? readBotRoster : readBots
+export function useBots(
+  enabled = true,
+  updates: 'catalog' | 'roster' = 'catalog',
+  select?: (bots: readonly Bot[]) => readonly Bot[]
+): readonly Bot[] {
+  const source = updates === 'roster' ? readBotRoster : readBots
+  const active = select ? () => select(source()) : source
   const read = enabled ? active : readNoBots
   return useSyncExternalStore(enabled ? subscribe : subscribeToNothing, read, read)
 }
