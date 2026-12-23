@@ -19,7 +19,8 @@ export const DSH_HOOK_EVENTS = [
   'PreToolUse',
   'PostToolUse',
   'Stop',
-  'SubagentStart'
+  'SubagentStart',
+  'SubagentStop'
 ] as const
 
 export const DSH_MANAGED_HOOKS_FILE_NAME = 'dsh-hooks.json'

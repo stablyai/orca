@@ -5,11 +5,16 @@ import { createRequire } from 'node:module'
 import path from 'node:path'
 import { appendBuildOldSpaceOption } from '../../tool-invocation/node-old-space-limit.mjs'
 import { ensureUnpackagedProviderExec } from '../../native-build/posix/unpackaged-provider-exec.mjs'
+import { buildHostProcessQueryMacos } from '../../native-build/macos/build-process-query-macos.mjs'
 import { withRolldownThreadLimit } from '../../tool-invocation/rolldown-thread-limit.mjs'
 import {
   RENDERER_BUILD_DIR,
   verifyRendererBootGraph
 } from '../output-contracts/renderer-boot-graph.mjs'
+import {
+  isProductionElectronViteBuild,
+  verifyProductionTestSeamsInTarget
+} from '../output-contracts/verify-production-test-seams.mjs'
 
 const require = createRequire(import.meta.url)
 const electronVitePackageJson = require.resolve('electron-vite/package.json')
@@ -52,8 +57,32 @@ child.on('exit', async (code, signal) => {
   if ((!target || target === 'main') && process.platform !== 'win32') {
     try {
       ensureUnpackagedProviderExec()
+      buildHostProcessQueryMacos()
     } catch (error) {
       console.error(error)
+      process.exit(1)
+    }
+  }
+  if (isProductionElectronViteBuild(process.argv.slice(2))) {
+    try {
+      if (!target || target === 'main') {
+        verifyProductionTestSeamsInTarget(path.join(process.cwd(), 'out', 'main'), 'out/main')
+      }
+      if (!target || target === 'preload') {
+        verifyProductionTestSeamsInTarget(
+          path.join(process.cwd(), 'out', 'preload'),
+          'out/preload',
+          { checkPreloadFold: true }
+        )
+      }
+      if (builtRenderer) {
+        verifyProductionTestSeamsInTarget(
+          path.join(process.cwd(), RENDERER_BUILD_DIR),
+          'out/renderer'
+        )
+      }
+    } catch (error) {
+      console.error(error instanceof Error ? error.message : String(error))
       process.exit(1)
     }
   }

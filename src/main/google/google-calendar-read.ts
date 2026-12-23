@@ -3,6 +3,7 @@
 // come back as single occurrences.
 import { z } from 'zod'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
+import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
 import type {
   CalendarAttendee,
   CalendarEventSummary,
@@ -16,6 +17,8 @@ import { addDays, windowBound, zonedDate, zonedMidnight } from './google-time-zo
 
 export const CALENDAR = 'https://www.googleapis.com/calendar/v3'
 const LIST_MAX = 250
+// 20 pages of 250: up to 5,000 calendars.
+const MAX_CALENDAR_LIST_PAGES = 20
 
 const CalendarEntrySchema = lazyZodSchema(() =>
   z.object({
@@ -29,7 +32,10 @@ const CalendarEntrySchema = lazyZodSchema(() =>
 )
 export type CalendarEntry = z.infer<typeof CalendarEntrySchema>
 const CalendarListSchema = lazyZodSchema(() =>
-  z.object({ items: z.array(CalendarEntrySchema).default([]) })
+  z.object({
+    items: z.array(CalendarEntrySchema).default([]),
+    nextPageToken: z.string().optional()
+  })
 )
 
 const When = lazyZodSchema(() =>
@@ -95,7 +101,7 @@ const EventsSchema = lazyZodSchema(() =>
 )
 
 /** `calendar:<calendar id>:event:<event id>`, as list prints it; a bare event id is on --calendar. */
-export function parseCalendarEventRef(
+function parseCalendarEventRef(
   ref: string,
   calendar: string | undefined
 ): { calendarId: string | undefined; eventId: string } {
@@ -108,7 +114,7 @@ export function parseCalendarEventRef(
     return { calendarId: calendar, eventId: trimmed }
   }
   throw new GoogleToolError(
-    `"${trimmed.slice(0, 80)}" isn't an event id. Use the calendar:…:event:… ref \`orca calendar list\` prints.`
+    `"${sliceAtCodeUnitLimit(trimmed, 80)}" isn't an event id. Use the calendar:…:event:… ref \`orca calendar list\` prints.`
   )
 }
 
@@ -120,18 +126,16 @@ export async function pickCalendar(
   wanted: string | undefined
 ): Promise<CalendarEntry> {
   const id = wanted?.trim() || 'primary'
-  if (id === 'primary' || id.includes('@')) {
+  const looksLikeId = id === 'primary' || id.includes('@')
+  if (looksLikeId) {
     const entry = await api.find(
       'calendar',
       `${CALENDAR}/users/me/calendarList/${encodeURIComponent(id)}`,
       parseGoogleJson(CalendarEntrySchema)
     )
-    if (!entry) {
-      throw new GoogleToolError(
-        `${api.email} has no calendar ${id}. \`orca calendar list --calendars\` lists them.`
-      )
+    if (entry) {
+      return entry
     }
-    return entry
   }
   const all = await listCalendarEntries(api)
   const key = id.toLowerCase()
@@ -140,15 +144,60 @@ export async function pickCalendar(
     return matches[0]
   }
   throw new GoogleToolError(
-    matches.length === 0
-      ? `No calendar is named "${id}". \`orca calendar list --calendars\` lists them.`
-      : `Several calendars are named "${id}"; pass one's id: ${matches.map((entry) => entry.id).join(', ')}.`
+    matches.length > 1
+      ? `Several calendars are named "${id}"; pass one's id: ${matches.map((entry) => entry.id).join(', ')}.`
+      : looksLikeId
+        ? `${api.email} has no calendar ${id}. \`orca calendar list --calendars\` lists them.`
+        : `No calendar is named "${id}". \`orca calendar list --calendars\` lists them.`
   )
 }
 
+export const findCalendarEvent = (api: GoogleApi, calendar: CalendarEntry, eventId: string) =>
+  api.find(
+    'calendar',
+    `${CALENDAR}/calendars/${encodeURIComponent(calendar.id)}/events/${eventId}`,
+    parseGoogleJson(EventSchema)
+  )
+
+/** The event a ref names. Google keeps a deleted event as a cancelled tombstone. */
+export async function findLiveCalendarEvent(
+  api: GoogleApi,
+  args: { ref: string; calendar?: string }
+): Promise<{ calendar: CalendarEntry; event: CalendarEvent }> {
+  const target = parseCalendarEventRef(args.ref, args.calendar)
+  const calendar = await pickCalendar(api, target.calendarId)
+  const event = await findCalendarEvent(api, calendar, target.eventId)
+  if (!event) {
+    throw new GoogleToolError(`There is no such event on ${nameOf(calendar)}.`)
+  }
+  if (event.status === 'cancelled') {
+    throw new GoogleToolError(`That event on ${nameOf(calendar)} was cancelled.`)
+  }
+  return { calendar, event }
+}
+
 async function listCalendarEntries(api: GoogleApi): Promise<CalendarEntry[]> {
-  const url = `${CALENDAR}/users/me/calendarList?maxResults=${LIST_MAX}`
-  return (await api.get('calendar', url, parseGoogleJson(CalendarListSchema))).items
+  const url = new URL(`${CALENDAR}/users/me/calendarList`)
+  url.searchParams.set('maxResults', String(LIST_MAX))
+  const entries: CalendarEntry[] = []
+  let pageToken: string | undefined
+  for (let pageIndex = 0; pageIndex < MAX_CALENDAR_LIST_PAGES; pageIndex++) {
+    if (pageToken) {
+      url.searchParams.set('pageToken', pageToken)
+    }
+    const page = await api.get('calendar', url.toString(), parseGoogleJson(CalendarListSchema))
+    entries.push(...page.items)
+    pageToken = page.nextPageToken
+    if (!pageToken) {
+      break
+    }
+  }
+  if (pageToken) {
+    throw new GoogleToolError(
+      `The calendar list exceeds the ${MAX_CALENDAR_LIST_PAGES}-page limit, so the listing is incomplete. Pass a calendar id instead of a name.`
+    )
+  }
+  return entries
 }
 
 export function eventSummary(calendarId: string, event: CalendarEvent): CalendarEventSummary {
@@ -170,7 +219,7 @@ export function eventSummary(calendarId: string, event: CalendarEvent): Calendar
       ...(attendee.organizer ? { organizer: true } : {}),
       ...(attendee.self ? { self: true } : {})
     })),
-    recurring: event.recurringEventId !== undefined,
+    recurring: event.recurringEventId !== undefined || event.recurrence !== undefined,
     ...(event.status ? { status: event.status } : {})
   }
 }
@@ -189,13 +238,15 @@ export async function listCalendarEvents(
     const parsed = windowBound(value, timeZone, end)
     if (!parsed) {
       throw new GoogleToolError(
-        `${end ? '--to' : '--from'} takes a day (2026-11-03) or a time with its offset (2026-11-03T09:00:00-05:00).`
+        `${end ? '--to' : '--from'} takes a day (2026-11-03) or a time (2026-11-03T09:00 in the calendar's zone, or with an offset like 2026-11-03T09:00-05:00).`
       )
     }
     return parsed
   }
   const from = bound(args.from, false, zonedMidnight(today, timeZone))
-  const to = bound(args.to, true, zonedMidnight(addDays(today, 2), timeZone))
+  // A future start moves the default window; a past start still reads through tomorrow.
+  const endDay = zonedDate(Math.max(args.now, Date.parse(from)), timeZone)
+  const to = bound(args.to, true, zonedMidnight(addDays(endDay, 2), timeZone))
   const url = new URL(`${CALENDAR}/calendars/${encodeURIComponent(calendar.id)}/events`)
   url.searchParams.set('timeMin', from)
   url.searchParams.set('timeMax', to)
@@ -224,16 +275,7 @@ export async function getCalendarEvent(
   api: GoogleApi,
   args: { ref: string; calendar?: string; now: number }
 ): Promise<CalendarEventView> {
-  const target = parseCalendarEventRef(args.ref, args.calendar)
-  const calendar = await pickCalendar(api, target.calendarId)
-  const event = await api.find(
-    'calendar',
-    `${CALENDAR}/calendars/${encodeURIComponent(calendar.id)}/events/${target.eventId}`,
-    parseGoogleJson(EventSchema)
-  )
-  if (!event) {
-    throw new GoogleToolError(`There is no such event on ${nameOf(calendar)}.`)
-  }
+  const { calendar, event } = await findLiveCalendarEvent(api, args)
   const organizer = event.organizer?.displayName ?? event.organizer?.email
   return {
     account: api.email,

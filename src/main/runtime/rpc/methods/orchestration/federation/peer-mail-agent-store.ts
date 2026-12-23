@@ -4,6 +4,8 @@ import type { PeerMailDeliverParams } from '../../../../../../shared/rpc-contrac
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import { resolveBareOrchestrationRecipient } from '../messaging/recipient-routing'
 import { prepareSessionRecipient } from '../messaging/session-recipient'
+import { refuseLegacyAttachedRecipient } from '../messaging/legacy-attachment-recipient-refusal'
+import { admitQueuedTerminalDelivery } from '../messaging/send-delivery-admission'
 
 const NOTHING_DELIVERED = { effectsApplied: false } as const
 
@@ -31,6 +33,10 @@ export async function storePeerMailForAgent<R>(
     senderSnapshot: string | undefined
     /** Whether the resolved recipient may take it; otherwise it is dropped with a warning. */
     admits?: (to: string) => boolean
+    /** A reply coming home to this Orca's own asker keeps its routing. */
+    keepLegacyAttachedRouting?: true
+    /** Drops mail for a Run that no longer exists, so it can't hold its conversation. */
+    dropIfRunMissing?: true
   },
   landedAgain: () => R | null | Promise<R | null>,
   received?: (to: string, takenByWaiter: boolean) => R | Promise<R>
@@ -47,9 +53,16 @@ export async function storePeerMailForAgent<R>(
     runtime,
     db,
     handle: to,
-    terminalRecipient
+    terminalRecipient,
+    ...(params.keepLegacyAttachedRouting ? { keepLegacyAttachedRouting: true } : {})
   })
   if (!recipient.ok) {
+    if (params.dropIfRunMissing && to.startsWith('run:') && !db.getRun(to.slice('run:'.length))) {
+      console.warn(
+        `[orchestration] Dropped ${params.messageId} for ${to}: that Run no longer exists`
+      )
+      return null
+    }
     throw new OrchestrationError(
       recipient.code,
       `${recipient.message} Nothing was delivered.`,
@@ -62,17 +75,22 @@ export async function storePeerMailForAgent<R>(
     )
     return null
   }
-  const paneKey = runtime.getLiveTerminalPaneKey(recipient.to)
-  if (paneKey && db.findActiveRemoteAttachmentForPane(paneKey)) {
-    // Its mailbox is its Dispatch, which only its Run home writes to.
-    throw new OrchestrationError(
-      'invalid_argument',
-      `${to} is a worker for another Orca's Run; message it through that Run's coordinator. Nothing was delivered.`,
-      NOTHING_DELIVERED
-    )
-  }
-  // Before storing, as a local send does: a waiter the arrival resolves is gone by the time the receipt reads.
-  const takenByWaiter = runtime.hasMessageWaiterFor(recipient.to, params.type ?? 'status')
+  // Its mailbox is its Dispatch, which only its Run home writes to. A reply coming home keeps
+  // main's check: the live pane only.
+  const byRetainedHandle = !params.keepLegacyAttachedRouting
+  refuseLegacyAttachedRecipient(
+    runtime,
+    db,
+    recipient.to,
+    'Nothing was delivered.',
+    byRetainedHandle
+  )
+  // Relayed replies coming home must not stall peer-mail-relay backoff on an unreadable terminal;
+  // direct peerMailDeliver calls still refuse permanently unreadable terminals before insert.
+  const messageType = params.type ?? 'status'
+  const takenByWaiter = params.keepLegacyAttachedRouting
+    ? runtime.hasMessageWaiterFor(recipient.to, messageType)
+    : admitQueuedTerminalDelivery(runtime, db, recipient.to, messageType, false)
   const stored = db.insertPeerMailMessage({
     conversationId: params.conversationId,
     peerFingerprint: params.peerFingerprint,

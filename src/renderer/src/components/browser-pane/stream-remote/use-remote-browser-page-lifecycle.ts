@@ -10,8 +10,8 @@ import type {
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { toRuntimeWorktreeSelector } from '@/runtime/rpc/targets/runtime-worktree-selector'
-import type { BrowserScreencastFrameMetadata } from '../../../../../shared/browser/screencast/browser-screencast-protocol'
 import type { BrowserPage as BrowserPageState } from '../../../../../shared/browser/workspaces/browser-workspace-types'
+import { useRemoteBrowserFrameState } from './use-remote-browser-frame-state'
 import {
   REMOTE_BROWSER_STREAM_IDLE,
   type RemoteBrowserStreamStatus
@@ -23,6 +23,7 @@ import {
   type RemoteBrowserStreamBridge
 } from './remote-browser-page-input-model'
 import { subscribeRuntimeEnvironment } from '@/runtime/rpc/environment-revisions/runtime-environment-pairing-refresh'
+import { peekRuntimeEnvironmentCapability } from '@/runtime/rpc/compatibility/runtime-compatibility-cache'
 import {
   readRemoteBrowserPage,
   readRemoteBrowserPageObservation
@@ -30,6 +31,7 @@ import {
 import { useConfirmationDialog } from '@/components/dismiss/confirmation/confirmation-dialog-context'
 import { remoteBrowserPagePromptAsks } from './remote-browser-page-prompt-asks'
 import { useRemoteBrowserStreamViewerState } from './use-remote-browser-stream-viewer-state'
+import { appStoreActions } from '@/store/actions'
 
 export function useRemoteBrowserPageLifecycle({
   browserTab,
@@ -50,10 +52,7 @@ export function useRemoteBrowserPageLifecycle({
   clearPendingRemoteInput: () => void
   resetRemoteInputQueue: () => void
 }) {
-  const [frameUrl, setFrameUrl] = useState<string | null>(null)
-  const [frameMetadata, setFrameMetadata] = useState<BrowserScreencastFrameMetadata | null>(null)
-  const setFrameUrlRef = useRef(setFrameUrl)
-  const setFrameMetadataRef = useRef(setFrameMetadata)
+  const frameState = useRemoteBrowserFrameState()
   // Derive busy, notice and reconnect from one status so they cannot disagree.
   const [streamStatus, setStreamStatus] = useState<RemoteBrowserStreamStatus>(
     REMOTE_BROWSER_STREAM_IDLE
@@ -61,8 +60,7 @@ export function useRemoteBrowserPageLifecycle({
   const remoteViewportSizeRef = useRef<RemoteBrowserViewportSize | null>(null)
   const remoteCssViewportSizeRef = useRef<RemoteBrowserViewportSize | null>(null)
   const remoteViewportTimerRef = useRef<number | null>(null)
-  const streamFrameUrlRef = useRef<string | null>(null)
-  const pendingFrameDecodeRef = useRef(0)
+  const { streamFrameUrlRef, pendingFrameDecodeRef } = frameState
   const mountedRef = useRef(true)
   const isActiveRef = useRef(isActive)
   const currentWorkspaceIdRef = useRef(browserTab.workspaceId)
@@ -75,8 +73,8 @@ export function useRemoteBrowserPageLifecycle({
   const streamBridgeRef = useRef<RemoteBrowserStreamBridge>(NO_REMOTE_BROWSER_STREAM_BRIDGE)
   const lifecycleRef = useRef<RemoteBrowserStreamLifecycle | null>(null)
   const viewer = useRemoteBrowserStreamViewerState(() => currentBrowserTabIdRef.current)
-  const closeBrowserPage = useAppStore((s) => s.closeBrowserPage)
-  const closeBrowserTab = useAppStore((s) => s.closeBrowserTab)
+  const closeBrowserPage = appStoreActions.closeBrowserPage
+  const closeBrowserTab = appStoreActions.closeBrowserTab
   // Stable for the provider's life, so the once-built lifecycle may hold it.
   const confirm = useConfirmationDialog()
 
@@ -110,6 +108,8 @@ export function useRemoteBrowserPageLifecycle({
       },
       callRpc: callRuntimeRpc,
       subscribeScreencast: (args, callbacks) => subscribeRuntimeEnvironment(args, callbacks),
+      supportsScreencast: (environmentId) =>
+        peekRuntimeEnvironmentCapability(environmentId, 'browser.screencast.v1'),
       getWorktreeSelector: () => runtimeWorktreeRef.current,
       getCurrentUrl: () => currentBrowserTabUrlRef.current,
       readCurrentObservation: () =>
@@ -157,18 +157,12 @@ export function useRemoteBrowserPageLifecycle({
       : null
   }, [activeRuntimeEnvironmentId])
 
+  const { clearFrame: clearFrameState } = frameState
   const clearStreamFrame = useCallback((): void => {
-    pendingFrameDecodeRef.current += 1
-    const prevUrl = streamFrameUrlRef.current
-    streamFrameUrlRef.current = null
     remoteCssViewportSizeRef.current = null
     lifecycle.forgetStreamViewportSize()
-    setFrameMetadataRef.current(null)
-    setFrameUrlRef.current(null)
-    if (prevUrl) {
-      URL.revokeObjectURL(prevUrl)
-    }
-  }, [lifecycle])
+    clearFrameState()
+  }, [clearFrameState, lifecycle])
 
   const closeMissingRemotePage = useCallback(
     (remotePageId: string | null = lifecycle.tokens.remotePage): void => {
@@ -234,7 +228,7 @@ export function useRemoteBrowserPageLifecycle({
         streamFrameUrlRef.current = null
       }
     }
-  }, [clearPendingRemoteInput, lifecycle])
+  }, [clearPendingRemoteInput, lifecycle, pendingFrameDecodeRef, streamFrameUrlRef])
 
   useEffect(() => {
     // Why: only reset frame/wheel on identity change; bumping the stream/operation generations here races the streaming effect and wedges the pane.
@@ -297,8 +291,7 @@ export function useRemoteBrowserPageLifecycle({
   return {
     lifecycle,
     streamStatus,
-    frameUrl,
-    frameMetadata,
+    frameState,
     // Only the live stream's report is current; a new stream's ready replaces it.
     pagePointer: streamStatus.kind === 'live' ? viewer.pagePointer : null,
     // Kept through drops: the phone still holds the page, and the next stream's `driver` follows its ready.
@@ -312,12 +305,8 @@ export function useRemoteBrowserPageLifecycle({
     mountedRef,
     isActiveRef,
     streamBridgeRef,
-    streamFrameUrlRef,
-    pendingFrameDecodeRef,
     remoteViewportSizeRef,
     remoteCssViewportSizeRef,
-    remoteViewportTimerRef,
-    setFrameUrl,
-    setFrameMetadata
+    remoteViewportTimerRef
   }
 }

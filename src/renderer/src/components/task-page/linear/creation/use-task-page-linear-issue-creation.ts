@@ -8,6 +8,7 @@ import { translate } from '@/i18n/i18n'
 import { linearCreateIssue } from '@/runtime/linear/runtime-linear-issue-client'
 import { useAppStore } from '@/store/index'
 import { defaultScopeSource } from '@/runtime/hosts/selection/default-creation-host'
+import { extractIpcErrorMessage } from '@/runtime/errors/ipc-error'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 export function useTaskPageLinearIssueCreation(model: TaskPageLinearProjectCreationModel) {
   const {
@@ -62,25 +63,18 @@ export function useTaskPageLinearIssueCreation(model: TaskPageLinearProjectCreat
       select: setSelectedLinearIssue
     }
   })
+  const newLinearIssueTeamMismatch = Boolean(
+    newLinearIssueTargetTeam &&
+    selectedLinearProject &&
+    newLinearIssueProjectId === selectedLinearProject.id &&
+    newLinearIssueTargetTeam.workspaceId !== selectedLinearProject.workspaceId
+  )
   const handleCreateNewLinearIssue = useCallback(async (): Promise<void> => {
     if (!newLinearIssueTargetTeam) {
       return
     }
     const title = newLinearIssueTitle.trim()
-    if (!title || newLinearIssueSubmitting) {
-      return
-    }
-    if (
-      selectedLinearProject &&
-      newLinearIssueProjectId === selectedLinearProject.id &&
-      newLinearIssueTargetTeam.workspaceId !== selectedLinearProject.workspaceId
-    ) {
-      toast.error(
-        translate(
-          'auto.components.TaskPage.1e1b2ad8f2',
-          'Select a team from the project workspace before filing this issue.'
-        )
-      )
+    if (!title || newLinearIssueSubmitting || newLinearIssueTeamMismatch) {
       return
     }
     const origin = committed.current
@@ -110,7 +104,10 @@ export function useTaskPageLinearIssueCreation(model: TaskPageLinearProjectCreat
         assigneeId: newLinearIssueAssigneeId || undefined,
         projectId: newLinearIssueProjectId || null,
         labelIds: newLinearIssueLabelIds.length > 0 ? newLinearIssueLabelIds : undefined
-      })
+      }).catch((error: unknown) => ({
+        ok: false as const,
+        error: extractIpcErrorMessage(error, '')
+      }))
       if (
         !origin.scope.isCurrentRuntime() ||
         submitProviderRuntimeContextKey !== providerRuntimeContextKeyRef.current
@@ -180,7 +177,7 @@ export function useTaskPageLinearIssueCreation(model: TaskPageLinearProjectCreat
     newLinearIssueProjectId,
     newLinearIssueLabelIds,
     providerRuntimeContextKey,
-    selectedLinearProject,
+    newLinearIssueTeamMismatch,
     providerRuntimeContextKeyRef,
     setLinearRefreshNonce,
     captureNewLinearIssueDraft,
@@ -188,7 +185,7 @@ export function useTaskPageLinearIssueCreation(model: TaskPageLinearProjectCreat
     beginNewLinearIssue,
     settleNewLinearIssue
   ])
-  const nextModel = Object.assign(model, { handleCreateNewLinearIssue })
+  const nextModel = Object.assign(model, { handleCreateNewLinearIssue, newLinearIssueTeamMismatch })
   return nextModel
 }
 export type TaskPageLinearIssueCreationModel = ReturnType<typeof useTaskPageLinearIssueCreation>

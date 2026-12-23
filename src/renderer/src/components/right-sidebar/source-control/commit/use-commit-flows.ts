@@ -1,4 +1,5 @@
-import { useCallback } from 'react'
+import { useCallback, useEffect } from 'react'
+import { useTaskFolderMemberReview } from '../panel/task-folder-member-review'
 import type { SourceControlPanelFoundation } from '../panel/use-panel-foundation'
 import { useSourceControlCreatePrIntentCommitMessage } from '../review/use-create-pr-intent-commit-message'
 import { useSourceControlConflictAbort } from '../sync/use-conflict-abort'
@@ -17,7 +18,6 @@ export function useSourceControlCommitFlows(foundation: SourceControlPanelFounda
     allocateCommitMessageGenerationRequestId,
     beginGitBranchCompareRequest,
     branchName,
-    commitMessage,
     compareBaseRef,
     conflictOperation,
     effectiveBaseRef,
@@ -43,12 +43,26 @@ export function useSourceControlCommitFlows(foundation: SourceControlPanelFounda
     worktreePath
   } = foundation
 
+  const review = useTaskFolderMemberReview()
+  const notify = review?.memberRootPath === worktreePath ? review.onStatusChange : undefined
+  useEffect(() => {
+    notify?.()
+  }, [
+    notify,
+    foundation.entries,
+    foundation.activeGitStatusHead,
+    branchName,
+    remoteStatus?.hasUpstream,
+    remoteStatus?.upstreamName,
+    remoteStatus?.ahead,
+    remoteStatus?.behind
+  ])
+
   const commitAction = useSourceControlCommitAction({
     activeRepoTarget,
     activeWorktree,
     activeWorktreeId,
     beginGitBranchCompareRequest,
-    commitMessage,
     compareBaseRef,
     operationStore,
     refreshActiveGitStatusAfterMutation,

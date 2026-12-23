@@ -25,6 +25,7 @@ import {
   UNSAFE_PLUGIN_DISPLAY_TEXT_MESSAGE,
   unsafePluginDisplayTextPaths
 } from '../manifest/plugin-display-text'
+import { withoutByteOrderMark } from '../../text/byte-order-mark'
 
 /**
  * Strict checks for authors and catalog CI. The runtime reads catalogs tolerantly (skipping,
@@ -56,6 +57,16 @@ export function validatePluginFile(
   return [
     `unknown plugin file ${fileName}; expected ${PLUGIN_MANIFEST_FILENAME} or ${PLUGIN_CATALOG_FILENAME}`
   ]
+}
+
+export const PLUGIN_FILE_BYTE_ORDER_MARK_ERROR =
+  'file starts with a UTF-8 BOM: save as UTF-8 without BOM; older Orca releases cannot read it'
+
+/** Parses orca-plugin.json or orca-catalog.json text the way Orca loads it; throws on invalid JSON. */
+export function parsePluginFileText(text: string): { raw: unknown; errors: string[] } {
+  const json = withoutByteOrderMark(text)
+  const errors = json === text ? [] : [PLUGIN_FILE_BYTE_ORDER_MARK_ERROR]
+  return { raw: JSON.parse(json), errors }
 }
 
 /** Advice that never blocks a listing: deprecated fields that still work, and panel icons

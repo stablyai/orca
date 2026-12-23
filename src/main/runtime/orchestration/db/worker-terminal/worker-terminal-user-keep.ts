@@ -13,7 +13,7 @@ import type { OrchestrationDb } from '../orchestration-db'
 import type { WorkerAutoCloseState } from '../../../../../shared/orchestration/workers/worker-auto-close'
 import { exposeUtcTimestamp, toSqliteUtcTimestamp } from '../utc-timestamp'
 import { OrchestrationError } from '../../orchestration-error'
-import { retainTerminalResourceInTransaction } from './worker-terminal-archive'
+import { retainTerminalResourceInTransaction } from './worker-terminal-retain'
 import { OWNER_RELEASABLE_SQL } from './worker-terminal-auto-release'
 import { WORKER_AUTO_CLOSE_GRACE_MS } from '../../../../../shared/orchestration/workers/worker-auto-close'
 
@@ -35,7 +35,7 @@ function findResources(db: OrchestrationDb, paneKey: string, matchSql: string): 
   const candidates = db.db
     .prepare(
       `SELECT id, owner_dispatch_id, pane_key FROM worker_terminal_resources
-        WHERE ${matchSql} AND ${WORKER_TERMINAL_PANE_KEY_MATCH_SUFFIX_SQL} = ?
+        WHERE ${matchSql} AND pane_key IS NOT NULL AND ${WORKER_TERMINAL_PANE_KEY_MATCH_SUFFIX_SQL} = ?
         ORDER BY updated_at DESC`
     )
     .all(paneKeyMatchSuffix(paneKey)) as PaneResource[]
@@ -131,6 +131,10 @@ export function keptOpenStopRefusal(dispatchId: string): OrchestrationError {
     'terminal_kept_open',
     `The user chose Keep open for Dispatch ${dispatchId}, so it was not stopped. Only the user can undo that, with Allow Auto-Close on its tab; then run worker-stop again.`
   )
+}
+
+export function keptOpenReleaseRefusal(dispatchId: string): string {
+  return `The user chose Keep open for Dispatch ${dispatchId}, so it was not released. worker-release clears that only once Orca can confirm that the worker's process exited and its worktree was deleted.`
 }
 
 export function getWorkerAutoCloseState(

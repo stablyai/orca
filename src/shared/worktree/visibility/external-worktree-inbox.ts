@@ -33,6 +33,79 @@ export function mergeExternalWorktreeInboxPaths(
   return merged
 }
 
+export function subtractExternalWorktreeInboxPaths(
+  existing: readonly string[],
+  removals: readonly string[]
+): string[] {
+  const removed = new Set(removals.map((path) => normalizeExternalWorktreeInboxPath(path)))
+  return existing.filter((path) => !removed.has(normalizeExternalWorktreeInboxPath(path)))
+}
+
+/** Importing a checkout removed from Orca brings it back; only paths this update newly imports. */
+export function forgottenPathsReleasedByImport(
+  repo: Pick<Repo, 'forgottenWorktreePaths' | 'importedExternalWorktreePaths'>,
+  updates: Pick<Repo, 'importedExternalWorktreePaths' | 'forgottenWorktreePaths'>
+): Pick<Repo, 'forgottenWorktreePaths'> {
+  // A forget writes both lists at once; its own forgotten list is the one to trim.
+  const forgotten = updates.forgottenWorktreePaths ?? repo.forgottenWorktreePaths
+  const newlyImported = updates.importedExternalWorktreePaths
+    ? subtractExternalWorktreeInboxPaths(
+        updates.importedExternalWorktreePaths,
+        repo.importedExternalWorktreePaths ?? []
+      )
+    : []
+  return newlyImported.length > 0 && forgotten?.length
+    ? { forgottenWorktreePaths: subtractExternalWorktreeInboxPaths(forgotten, newlyImported) }
+    : {}
+}
+
+/**
+ * The import list a client read before choosing paths: main then applies only its change. A rollback
+ * names the forgotten paths its import released, so any it un-imports are forgotten again.
+ */
+export type ExternalWorktreeImportBase = {
+  importedExternalWorktreePathsBase?: string[]
+  forgottenWorktreePathsRestore?: string[]
+}
+
+/**
+ * Applies an import-list write to the saved row. With its base, only the paths the write adds or
+ * drops apply, so a stale copy cannot re-add a checkout forgotten since. Newly imported paths
+ * leave the forgotten list.
+ */
+export function applyExternalWorktreeImport(
+  repo: Pick<Repo, 'forgottenWorktreePaths' | 'importedExternalWorktreePaths'>,
+  updates: Pick<Repo, 'importedExternalWorktreePaths' | 'forgottenWorktreePaths'> &
+    ExternalWorktreeImportBase
+): void {
+  const base = updates.importedExternalWorktreePathsBase
+  const restore = updates.forgottenWorktreePathsRestore
+  delete updates.importedExternalWorktreePathsBase
+  delete updates.forgottenWorktreePathsRestore
+  const next = updates.importedExternalWorktreePaths
+  if (base && next) {
+    updates.importedExternalWorktreePaths = subtractExternalWorktreeInboxPaths(
+      mergeExternalWorktreeInboxPaths(
+        repo.importedExternalWorktreePaths,
+        subtractExternalWorktreeInboxPaths(next, base)
+      ),
+      subtractExternalWorktreeInboxPaths(base, next)
+    )
+  }
+  Object.assign(updates, forgottenPathsReleasedByImport(repo, updates))
+  // Merged, so a forget made since is kept; a path imported again since stays imported.
+  const reForgotten = subtractExternalWorktreeInboxPaths(
+    restore ?? [],
+    updates.importedExternalWorktreePaths ?? repo.importedExternalWorktreePaths ?? []
+  )
+  if (reForgotten.length > 0) {
+    updates.forgottenWorktreePaths = mergeExternalWorktreeInboxPaths(
+      updates.forgottenWorktreePaths ?? repo.forgottenWorktreePaths,
+      reForgotten
+    )
+  }
+}
+
 export function getHiddenExternalWorktrees(
   detected: DetectedWorktreeListResult | undefined
 ): DetectedWorktree[] {
@@ -141,11 +214,25 @@ export function getNewExternalWorktreeInboxWorktrees(
   )
 }
 
+// Why: listings check every worktree against the same repo array; rescanning it was O(n²) at fleet scale.
+const normalizedImportedPathSets = new WeakMap<readonly string[], ReadonlySet<string>>()
+
+function getNormalizedImportedPathSet(paths: readonly string[]): ReadonlySet<string> {
+  let normalized = normalizedImportedPathSets.get(paths)
+  if (!normalized) {
+    normalized = new Set(paths.map((path) => normalizeExternalWorktreeInboxPath(path)))
+    normalizedImportedPathSets.set(paths, normalized)
+  }
+  return normalized
+}
+
 export function isExplicitlyImportedExternalWorktreePath(
   worktreePath: string,
   repo: { importedExternalWorktreePaths?: readonly string[] }
 ): boolean {
-  return (repo.importedExternalWorktreePaths ?? []).some((path) =>
-    areExternalWorktreeInboxPathsEqual(path, worktreePath)
-  )
+  const paths = repo.importedExternalWorktreePaths
+  if (!paths || paths.length === 0) {
+    return false
+  }
+  return getNormalizedImportedPathSet(paths).has(normalizeExternalWorktreeInboxPath(worktreePath))
 }

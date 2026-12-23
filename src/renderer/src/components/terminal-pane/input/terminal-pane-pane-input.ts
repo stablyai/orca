@@ -25,14 +25,19 @@ import {
   resolveNonLatinControlChordInput
 } from './keyboard/terminal-non-latin-control-chord'
 import {
+  isKittyNumpadTextKeydown,
   shouldBypassXtermKeyboardEvent,
   shouldHandleTerminalInterruptKeyboardEvent,
   shouldPreventDefaultTerminalImeCandidateKey,
   shouldSuppressTerminalImeKeyboardEvent,
   shouldSuppressTerminalInterruptKeyup,
   shouldSuppressTerminalModifierKeyboardEvent,
-  TERMINAL_INTERRUPT_INPUT
+  TERMINAL_INTERRUPT_INPUT,
+  type XtermBypassEvent
 } from './keyboard/xterm-bypass-policy'
+import { useAppStore } from '@/store'
+import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
+import { keybindingMatchesAction } from '../../../../../shared/keybindings/matching'
 import { markTerminalPinnedViewport } from '@/lib/pane-manager/terminal-scroll/terminal-scroll-intent'
 import { syncTerminalScrollIntentSoon } from '@/lib/pane-manager/terminal-scroll/terminal-scroll-intent-settle'
 
@@ -64,6 +69,8 @@ export function installTerminalPaneInputHandling(context: PaneInputContext): voi
     !isMac &&
     ((navigator.userAgent.includes('Linux') && !/Android|CrOS/.test(navigator.userAgent)) ||
       isOpenHarmonyDesktopUserAgent(navigator.userAgent))
+  // Android stays off the Linux policy (no fcitx candidate guards or native text forwarder) but shares its bare-229 commits.
+  const isAndroid = /Android/.test(navigator.userAgent)
   const isIosWeb = isCurrentPlatformIosWeb()
   const imeCompositionTracker = installTerminalImeCompositionTracker(pane.terminal.element)
   const imeComposerPlaceholderMask = installTerminalImeComposerPlaceholderMask(pane.terminal)
@@ -112,7 +119,8 @@ export function installTerminalPaneInputHandling(context: PaneInputContext): voi
         imeCompositionTracker.isCandidateKeyGuardActive() || pendingCandidateReleaseGuardActive,
       pendingCandidateKeyReleaseActive: pendingCandidateReleaseGuardActive,
       isMac,
-      isLinux: usesLinuxImePolicy
+      isLinux: usesLinuxImePolicy,
+      isAndroid
     }
     if (claimedKittyUnidentifiedSpacePress && event.code === 'Space') {
       if (event.type === 'keyup') {
@@ -202,7 +210,8 @@ export function installTerminalPaneInputHandling(context: PaneInputContext): voi
       isMac,
       isIosWeb,
       hasSelection: pane.terminal.hasSelection(),
-      kittyKeyboardFlags
+      kittyKeyboardFlags,
+      matchesPasteBinding: matchesTerminalPasteBinding
     })
     if (shouldBypass) {
       return false
@@ -216,8 +225,23 @@ export function installTerminalPaneInputHandling(context: PaneInputContext): voi
     return true
   }
 
-  pane.terminal.attachCustomKeyEventHandler((event) =>
-    kittyOrphanKeyupGuard.filter(event, resolveXtermKeyEvent(event), getKittyKeyboardFlags())
+  pane.terminal.attachCustomKeyEventHandler((event) => {
+    const reachesXterm = resolveXtermKeyEvent(event)
+    const kittyKeyboardFlags = getKittyKeyboardFlags()
+    return (
+      kittyOrphanKeyupGuard.filter(event, reachesXterm, kittyKeyboardFlags) &&
+      // After the guard, which must record the press: its keyup still owes a release report.
+      !isKittyNumpadTextKeydown(event, kittyKeyboardFlags)
+    )
+  })
+}
+
+function matchesTerminalPasteBinding(event: XtermBypassEvent): boolean {
+  return keybindingMatchesAction(
+    'terminal.paste',
+    event,
+    getShortcutPlatform(),
+    useAppStore.getState().keybindings
   )
 }
 

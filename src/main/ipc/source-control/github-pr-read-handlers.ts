@@ -1,4 +1,4 @@
-import { ipcMain } from 'electron'
+import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import type { GitHubReactionContent } from '../../../shared/github/comments/comment-types'
 import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '../../../shared/github/repositories/repository-identity'
 import type { TaskSourceContext } from '../../../shared/work-items/task-source-context'
@@ -16,18 +16,25 @@ import {
   readGitHubRepoUnlessWslStopped
 } from './github-repo-routing'
 
-export function registerGitHubPRReadHandlers(store: Store): void {
-  ipcMain.handle('gh:repoSlug', (_event, args: { repoPath: string }) => {
+export function registerGitHubPRReadHandlers(store: Store, ipc: IpcHandleRegistrar): void {
+  ipc.handle('gh:repoSlug', (_event, args: { repoPath: string; wakeWslDistro?: boolean }) => {
     const repo = assertRegisteredGitHubRepo(args, store)
     const localGitOptions = getGitHubLocalGitOptionArgs(store, repo)[0]
-    return localGitOptions
-      ? getRepoSlug(repo.path, getGitHubRepoConnectionId(repo), {
-          localGitExecOptions: localGitOptions
-        })
-      : getRepoSlug(repo.path, getGitHubRepoConnectionId(repo))
+    // Chat link previews resolve every project's slug; only a user act may start its distro (E9).
+    return readGitHubRepoUnlessWslStopped(
+      store,
+      repo,
+      () =>
+        localGitOptions
+          ? getRepoSlug(repo.path, getGitHubRepoConnectionId(repo), {
+              localGitExecOptions: localGitOptions
+            })
+          : getRepoSlug(repo.path, getGitHubRepoConnectionId(repo)),
+      { wake: args.wakeWslDistro === true }
+    )
   })
 
-  ipcMain.handle('gh:repoUpstream', (_event, args: { repoPath: string }) => {
+  ipc.handle('gh:repoUpstream', (_event, args: { repoPath: string }) => {
     const repo = assertRegisteredGitHubRepo(args, store)
     const localGitOptions = getGitHubLocalGitOptionArgs(store, repo)[0]
     return localGitOptions
@@ -37,7 +44,7 @@ export function registerGitHubPRReadHandlers(store: Store): void {
       : getRepoUpstream(repo.path, getGitHubRepoConnectionId(repo))
   })
 
-  ipcMain.handle(
+  ipc.handle(
     'gh:prChecks',
     (
       _event,
@@ -74,7 +81,7 @@ export function registerGitHubPRReadHandlers(store: Store): void {
     }
   )
 
-  ipcMain.handle(
+  ipc.handle(
     'gh:prCheckDetails',
     (
       _event,
@@ -87,25 +94,34 @@ export function registerGitHubPRReadHandlers(store: Store): void {
         checkName?: string
         url?: string | null
         prRepo?: GitHubOwnerRepo | null
+        /** A check action: a user act that may start a stopped WSL distro. */
+        wakeWslDistro?: boolean
       }
     ) => {
       const repo = assertRegisteredGitHubRepo(args, store)
-      return getPRCheckDetails(
-        repo.path,
-        {
-          checkRunId: args.checkRunId,
-          workflowRunId: args.workflowRunId,
-          checkName: args.checkName,
-          url: args.url,
-          prRepo: args.prRepo ?? null
-        },
-        getGitHubRepoConnectionId(repo),
-        ...getGitHubLocalGitOptionArgs(store, repo)
+      // A failed check auto-expands and loads its details unasked.
+      return readGitHubRepoUnlessWslStopped(
+        store,
+        repo,
+        () =>
+          getPRCheckDetails(
+            repo.path,
+            {
+              checkRunId: args.checkRunId,
+              workflowRunId: args.workflowRunId,
+              checkName: args.checkName,
+              url: args.url,
+              prRepo: args.prRepo ?? null
+            },
+            getGitHubRepoConnectionId(repo),
+            ...getGitHubLocalGitOptionArgs(store, repo)
+          ),
+        { wake: args.wakeWslDistro === true }
       )
     }
   )
 
-  ipcMain.handle(
+  ipc.handle(
     'gh:prComments',
     (
       _event,
@@ -116,20 +132,28 @@ export function registerGitHubPRReadHandlers(store: Store): void {
         prNumber: number
         prRepo?: GitHubOwnerRepo | null
         noCache?: boolean
+        /** A user's Refresh: may start a stopped WSL distro. */
+        wakeWslDistro?: boolean
       }
     ) => {
       const repo = assertRegisteredGitHubRepo(args, store)
-      return getPRComments(
-        repo.path,
-        args.prNumber,
-        { noCache: args.noCache, prRepo: args.prRepo ?? null },
-        getGitHubRepoConnectionId(repo),
-        ...getGitHubLocalGitOptionArgs(store, repo)
+      return readGitHubRepoUnlessWslStopped(
+        store,
+        repo,
+        () =>
+          getPRComments(
+            repo.path,
+            args.prNumber,
+            { noCache: args.noCache, prRepo: args.prRepo ?? null },
+            getGitHubRepoConnectionId(repo),
+            ...getGitHubLocalGitOptionArgs(store, repo)
+          ),
+        { wake: args.wakeWslDistro === true }
       )
     }
   )
 
-  ipcMain.handle(
+  ipc.handle(
     'gh:setPRCommentReaction',
     (
       _event,
@@ -159,7 +183,7 @@ export function registerGitHubPRReadHandlers(store: Store): void {
     }
   )
 
-  ipcMain.handle(
+  ipc.handle(
     'gh:resolveReviewThread',
     async (
       _event,

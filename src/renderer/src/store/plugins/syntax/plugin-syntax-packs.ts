@@ -28,12 +28,20 @@ export const usePluginSyntaxes = syntaxes.useEntries
 /** The plugin syntax for a file: an exact file name wins, then the longest extension, then the lower id. */
 export function matchPluginSyntax(
   entries: readonly PluginSyntaxMetadata[],
-  filePath: string
+  filePath: string,
+  mode: 'language' | 'overlay' = 'language'
 ): PluginSyntaxMetadata | null {
   let best: PluginSyntaxMetadata | null = null
   let bestRank = 0
   for (const entry of entries) {
-    const rank = pluginFileMatchRank(matchPluginFile(filePath, entry))
+    const match = matchPluginFile(
+      filePath,
+      mode === 'overlay' ? { extensions: entry.extensions, filenames: [] } : entry
+    )
+    if (mode === 'overlay' && (match?.by !== 'extension' || !match.extension.includes('.', 1))) {
+      continue
+    }
+    const rank = pluginFileMatchRank(match)
     // Why: plugin load order is not stable across restarts, so ties need a fixed winner.
     if (rank > bestRank || (rank > 0 && rank === bestRank && best && entry.id < best.id)) {
       best = entry
@@ -44,7 +52,7 @@ export function matchPluginSyntax(
 }
 
 // Core languages whose Monaco id drives more than coloring: language services or Markdown features.
-const PLUGIN_PROTECTED_CORE_LANGUAGES = new Set([
+export const PLUGIN_PROTECTED_CORE_LANGUAGES: ReadonlySet<string> = new Set([
   'typescript',
   'javascript',
   'json',

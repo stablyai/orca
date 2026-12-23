@@ -1,4 +1,5 @@
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { BOT_REQUEST_UNREAD_NOTE_PAIRED } from '../../../../../bots/bot-request-pending-view'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -10,14 +11,13 @@ import {
 } from '../../../../../../shared/orchestration/orchestration-runtime-capabilities'
 import type { RuntimeRpcResponse } from '../../../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import type { PeerMailSender } from '../../../../../../shared/rpc-contract/orchestration/orchestration-peer-mail-params'
-import { agentSessionConversationView } from '../../../../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 import {
-  agentSessionLeaseFixture,
-  agentSessionRecordFixture
-} from '../../../../../../shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
-import { folderWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
-import { makeTestBot } from '../../../../../bots/bot.test-fixture'
-import type { StructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-host'
+  botChat,
+  DANA_ASKER,
+  DANA_OPENER,
+  receiveBotHomeMail
+} from './sending-bot-turn.test-fixture'
+import { turnActsForOwner } from '../../../../../bots/bot-request-asker'
 import { setStructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { OrcaRuntimeService } from '../../../../orca-runtime'
 import { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
@@ -46,6 +46,12 @@ const A_PANE = 'tab_a:aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
 const B_PANE = 'tab_b:bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'
 const CHAT_ON_A = 'orca_session_id:11111111-1111-4111-8111-111111111111'
 const CHAT_ON_B = 'orca_session_id:22222222-2222-4222-8222-222222222222'
+const OWNERS_TURN = {
+  kind: 'message',
+  role: 'user',
+  blocks: [{ type: 'text', text: 'ask Docs to review' }],
+  typedBy: { by: 'host' }
+}
 
 type Side = { db: OrchestrationDb; runtime: OrcaRuntimeService; dispatcher: RpcDispatcher }
 
@@ -212,38 +218,49 @@ describe('agent mail between paired Orca servers', () => {
     return side.db.getUnreadMessages(handle)
   }
 
-  function receivingBotHome(held = false): string[] {
-    const sessionId = CHAT_ON_B.slice('orca_session_id:'.length)
-    const bot = makeTestBot({ name: 'Docs', agent: 'claude', chatSessionId: sessionId })
-    const saved = agentSessionRecordFixture(agentSessionLeaseFixture({ sessionId }))
-    const record = agentSessionConversationView({
-      ...saved,
-      location: { ...saved.location, workspaceId: folderWorkspaceKey(bot.folderWorkspaceId) }
-    })
-    const notes: string[] = []
-    const host = {
-      deps: {
-        store: {
-          getConversation: (id: string) => (id === sessionId ? record : null),
-          listConversations: () => [record]
-        }
-      },
-      conversation: async () => ({
-        journal: { queuedMessages: { failureHolds: async () => held } }
-      }),
-      captureAgentStartDestination: async (id: string) => id,
-      appendAgentStart: async (_destination: string, line: { body: { text: string } }) => {
-        notes.push(line.body.text)
+  /** `sending`: a bot on A whose chat's running turn opened with this message. */
+  function receivingBotHome(held = false, sending?: { opener: unknown }): string[] {
+    const sender = botChat('Scout', CHAT_ON_A.slice('orca_session_id:'.length))
+    const notes = receiveBotHomeMail(
+      b.runtime,
+      botChat('Docs', CHAT_ON_B.slice('orca_session_id:'.length)),
+      { held, opener: sending?.opener, others: sending ? [sender.record] : [] }
+    )
+    if (sending) {
+      vi.spyOn(a.runtime.bots, 'list').mockReturnValue([sender.bot])
+      vi.spyOn(a.runtime, 'ensureStructuredAgentSessionHost').mockResolvedValue(undefined)
+    }
+    return notes
+  }
+
+  /** The sender's receipt from the last botAsksAcross. */
+  let lastReceipt: unknown = null
+
+  async function botAsksAcross(
+    opener: unknown,
+    to = 'bot:Docs',
+    type: 'question' | 'handoff' = 'question'
+  ) {
+    receivingBotHome(false, { opener })
+    const send = ORCHESTRATION_METHODS.find((method) => method.name === 'orchestration.send')!
+    const sessionId = CHAT_ON_A.slice('orca_session_id:'.length)
+    const context = {
+      runtime: a.runtime,
+      orchestrationCaller: {
+        address: CHAT_ON_A,
+        terminalHandle: null,
+        orcaSessionId: sessionId,
+        sessionId,
+        paneKey: null
       }
     }
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the fixture implements the native host calls Home admission and journal notes use.
-    setStructuredAgentSessionHost(host as unknown as StructuredAgentSessionHost)
-    vi.spyOn(b.runtime.bots, 'list').mockReturnValue([bot])
-    vi.spyOn(b.runtime.bots, 'enabled').mockReturnValue(true)
-    vi.spyOn(b.runtime, 'ensureStructuredAgentSessionHost').mockResolvedValue(undefined)
-    vi.spyOn(b.runtime, 'publishStructuredAgentSessionTab').mockResolvedValue()
-    vi.spyOn(b.runtime, 'notifyMessageArrived').mockImplementation(() => {})
-    return notes
+    lastReceipt = await send.handler(
+      { from: CHAT_ON_A, on: 'devB', to, subject: 'Review it', type },
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a test double carrying only the fields the code under test reads.
+      context as unknown as RpcContext
+    )
+    const [message] = mailFor(b, CHAT_ON_B)
+    return JSON.parse(b.db.getBotRequest(message!.id)!.record)
   }
 
   async function requestFromPeer(sender: PeerMailSender | undefined, machine: string) {
@@ -308,6 +325,93 @@ describe('agent mail between paired Orca servers', () => {
     await vi.waitFor(() =>
       expect(mailFor(a, CHAT_ON_A)).toMatchObject([{ body: 'Looks good.', to_handle: CHAT_ON_A }])
     )
+  })
+
+  it.each([
+    ['question', 'Finish the job with this answer.'],
+    ['handoff', 'Pass this answer on to your owner as your final message.']
+  ] as const)(
+    'has the sender pass on the answer to a %s sent with --on, which leaves no card in its chat',
+    async (type, next) => {
+      await botAsksAcross(OWNERS_TURN, 'bot:Docs', type)
+      const [request] = mailFor(b, CHAT_ON_B)
+      await chatReply(b, CHAT_ON_B, { id: request!.id, body: 'Looks good.' })
+      a.runtime.ensureOrchestrationFederationRelay()
+      await vi.waitFor(() => expect(mailFor(a, CHAT_ON_A)).toHaveLength(1))
+      const [answer] = mailFor(a, CHAT_ON_A)
+      expect(JSON.parse(answer!.payload!).botAnswer.next).toBe(next)
+    }
+  )
+
+  it("receipts a question to another computer's bot as delivered, not read", async () => {
+    await botAsksAcross(DANA_OPENER)
+    expect(JSON.stringify(lastReceipt)).toContain(BOT_REQUEST_UNREAD_NOTE_PAIRED)
+  })
+
+  it.each(['bot:Docs', CHAT_ON_B, CHAT_ON_B.slice('orca_session_id:'.length)])(
+    "holds a teammate's turn on A to the teammate on B, never to the owner alone (to %s)",
+    async (to) => {
+      const record = await botAsksAcross(DANA_OPENER, to)
+      expect(record.askers).toEqual([{ kind: 'owner' }, DANA_ASKER])
+      expect(record.askedBy).toEqual([{ kind: 'owner' }, DANA_ASKER])
+      expect(turnActsForOwner({ askers: record.askers })).toBe(false)
+    }
+  )
+
+  it("keeps the owner's own turn on A the owner's on B", async () => {
+    const record = await botAsksAcross(OWNERS_TURN)
+    expect(record.askers).toEqual([{ kind: 'owner' }])
+    expect(turnActsForOwner({ askers: record.askers })).toBe(true)
+  })
+
+  it('still names a person a newer Orca describes in ways it does not know, and ignores fields it does not know', async () => {
+    receivingBotHome()
+    const { conversation_id } = a.db.openHomePeerMailConversation({
+      environmentId: 'env_b',
+      peerFingerprint: 'fingerprint_b',
+      localParty: CHAT_ON_A,
+      localPaneKey: null
+    })
+    const result = await transport.call('devB', 'orchestration.peerMailDeliver', {
+      conversationId: conversation_id,
+      messageId: 'msg_aaaaaaaaaaaa',
+      to: 'bot:Docs',
+      senderLabel: `${CHAT_ON_A} on Laptop`,
+      subject: 'Review the sidebar',
+      type: 'question',
+      askers: [
+        // Nobody it can name: left out.
+        { kind: 'team', id: 'T9' },
+        { ...DANA_ASKER, placeKind: 'huddle' },
+        {
+          kind: 'person_v2',
+          source: 'teams',
+          userId: 'U_EVE',
+          name: 'Eve',
+          role: 'member',
+          mood: 1
+        }
+      ],
+      // A field from a newer Orca, as an older one reads `askers`.
+      fromLaterOrca: { depth: 2 }
+    })
+    expect(result).toMatchObject({ ok: true })
+    const [message] = mailFor(b, CHAT_ON_B)
+    const record = JSON.parse(b.db.getBotRequest(message!.id)!.record)
+    const { placeKind: _, ...dana } = DANA_ASKER
+    expect(record.askers).toEqual([
+      { kind: 'owner' },
+      dana,
+      {
+        kind: 'person',
+        source: 'teams',
+        userId: 'U_EVE',
+        name: 'Eve',
+        workspaceId: null,
+        role: 'member'
+      }
+    ])
+    expect(turnActsForOwner({ askers: record.askers })).toBe(false)
   })
 
   it.each([
@@ -662,7 +766,7 @@ describe('agent mail between paired Orca servers', () => {
   it('refuses mail to a worker another Orca coordinates', async () => {
     vi.spyOn(b.db, 'findActiveRemoteAttachmentForPane').mockImplementation((paneKey) =>
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a test double carrying only the fields the code under test reads.
-      paneKey === B_PANE ? ({ dispatch_id: 'ctx_remote' } as never) : undefined
+      paneKey === B_PANE ? ({ dispatch_id: 'ctx_remote', state: 'ready' } as never) : undefined
     )
 
     const sent = await mutation(a, 'orchestration.send', {
@@ -672,7 +776,7 @@ describe('agent mail between paired Orca servers', () => {
       subject: 'Side mail'
     })
 
-    expect(sent).toMatchObject({ ok: false, error: { code: 'invalid_argument' } })
+    expect(sent).toMatchObject({ ok: false, error: { code: 'capability_unsupported' } })
     expect(b.db.getInbox(10)).toEqual([])
   })
 

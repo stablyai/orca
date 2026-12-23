@@ -1,9 +1,8 @@
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useState, type ReactNode } from 'react'
-import { View, Text } from 'react-native'
-import { colors, spacing, typography } from '../../theme/mobile-theme'
-import { themedStyleSheet } from '../../theme/themed-styles'
-import { useMobileColorScheme } from '../../theme/use-mobile-color-scheme'
+import { View } from 'react-native'
+import { spacing } from '../../theme/mobile-theme'
+import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { BottomDrawer } from '../bottom-drawer/BottomDrawer'
 import {
   LIST_LEADING_INSET,
@@ -13,6 +12,8 @@ import {
   SectionHeader
 } from '../list/ListGroup'
 import { MobileSearchField } from '../controls/MobileSearchField'
+import { SheetHeader } from '../nav-bar/SheetHeader'
+import { filterPickerOptions } from './picker-option-search'
 
 export type PickerOption<T extends string = string> = {
   value: T
@@ -56,13 +57,9 @@ export function PickerModal<T extends string = string>({
   zIndex,
   searchable
 }: Props<T>) {
-  useMobileColorScheme()
   return (
     <BottomDrawer visible={visible} onClose={onClose} onAfterClose={onAfterClose} zIndex={zIndex}>
-      <View style={styles.header}>
-        <Text style={styles.title}>{title}</Text>
-        {subtitle ? <Text style={styles.subtitle}>{subtitle}</Text> : null}
-      </View>
+      <SheetHeader title={title} subtitle={subtitle || undefined} />
 
       <PickerModalContent
         options={options}
@@ -85,15 +82,9 @@ function PickerModalContent<T extends string = string>({
   searchable
 }: PickerModalContentProps<T>) {
   const t = useMobileTranslation()
-  useMobileColorScheme()
+  const styles = useThemedStyles(stylesSheet)
   const [query, setQuery] = useState('')
-  const visibleOptions = searchable
-    ? options.filter((option) =>
-        `${option.label} ${option.subtitle ?? ''}`
-          .toLocaleLowerCase()
-          .includes(query.trim().toLocaleLowerCase())
-      )
-    : options
+  const visibleOptions = searchable ? filterPickerOptions(options, query) : options
   // Put option rows in shown child; closed BottomDrawer returns null, avoiding hidden-content rebuilds on parent renders.
   const hasIcons = visibleOptions.some((opt) => opt.renderIcon !== undefined)
   const sections: { title: string | undefined; options: PickerOption<T>[] }[] = []
@@ -153,21 +144,7 @@ function PickerModalContent<T extends string = string>({
   )
 }
 
-const styles = themedStyleSheet(() => ({
-  header: {
-    paddingHorizontal: LIST_ROW_PADDING,
-    paddingBottom: spacing.sm
-  },
-  title: {
-    fontSize: 13,
-    fontWeight: '500',
-    color: colors.textSecondary
-  },
-  subtitle: {
-    fontSize: typography.metaSize,
-    color: colors.textMuted,
-    marginTop: 2
-  },
+const stylesSheet = themedStyleSheet(() => ({
   content: {
     gap: spacing.sm
   }

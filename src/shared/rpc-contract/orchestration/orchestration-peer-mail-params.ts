@@ -8,6 +8,9 @@ export const PeerMailMessageType = lazyZodSchema(() =>
 
 const LINE = lazyZodSchema(() => z.string().max(500))
 
+/** The most agents a paired computer names on a pull as ones this Orca's agents may ask. */
+export const PAIRED_CLIENT_BOTS_MAX = 100
+
 /** Who sent peer mail, from the sending Orca's own records; the receiver shows it beside `senderLabel`. */
 export const PeerMailSender = lazyZodSchema(() =>
   z.object({
@@ -15,6 +18,8 @@ export const PeerMailSender = lazyZodSchema(() =>
     agent: z.string().min(1).max(64).optional(),
     /** The sending Orca's computer name. */
     computer: LINE,
+    /** The sending Orca's persisted host installation id; an older Orca omits it. */
+    hostId: LINE.min(1).optional(),
     bot: z.object({ id: LINE, name: LINE, avatar: LINE.nullable() }).optional()
   })
 )
@@ -36,11 +41,17 @@ export const PeerMailDeliverParams = lazyZodSchema(() =>
     replyTo: OptionalString,
     /** With a `bot:` address: one of that bot's chats, or `new`; resolved by the receiving Orca. */
     chat: OptionalString,
+    /** With `chat`: the bot's Home Chat takes it once that chat takes no mail, as a room asks a member
+     *  in the chat it joined with; an older Orca ignores it. */
+    homeOnceClosed: z.literal(true).optional(),
     /** With a `bot:` address: an item number of that bot's. */
     item: OptionalString,
     /** With `item`: files the sender uploaded to this Orca's attachment store for the item's chat. */
     attachments: z.array(z.string().min(1).max(4096)).max(30).optional(),
-    sender: PeerMailSender.optional()
+    sender: PeerMailSender.optional(),
+    /** Whom the sending turn acts for, read by the receiver one by one so it drops a kind it doesn't
+     *  know; an older Orca omits it. */
+    askers: z.array(z.unknown()).max(100).optional()
   })
 )
 
@@ -54,6 +65,15 @@ export const PeerMailClientAsksPull = lazyZodSchema(() =>
     name: LINE,
     /** The fingerprint this Orca saw for it under its last pairing, when that pairing was replaced. */
     previousPairing: z.string().min(1).max(200).optional(),
+    /** Its agents a person always lets this Orca's agents ask, so `orca bot list` here can name
+     *  them; an older computer omits it, and a malformed list is dropped, never the pull. */
+    bots: z
+      .array(z.object({ id: z.string().regex(/^[\w-]{1,100}$/), name: LINE }))
+      .max(PAIRED_CLIENT_BOTS_MAX)
+      .optional()
+      .catch(undefined),
+    /** It allows more agents than `bots` could name. */
+    moreBots: z.boolean().optional().catch(undefined),
     /** Ends the session now; the pull answers at once. */
     leave: z.boolean().optional()
   })
@@ -65,6 +85,7 @@ export const PeerMailPullParams = lazyZodSchema(() =>
     waitMs: OptionalFiniteNumber,
     /** Conversations it could not read and is waiting to retry: their items neither return nor end the wait. */
     holdBack: z.array(z.string()).max(50).optional(),
+    checkWorkerReports: z.boolean().optional(),
     clientAsks: PeerMailClientAsksPull.optional()
   })
 )
@@ -80,6 +101,32 @@ export const PeerMailItem = lazyZodSchema(() =>
   })
 )
 
+export const PEER_WORKER_REPORT_PAGE_SIZE = 32
+
+/** A relay cursor proves delivery only. The home checks these reports against its own mailbox. */
+export const PeerWorkerReports = lazyZodSchema(() =>
+  z
+    .array(
+      z.object({
+        conversationId: LINE,
+        messageId: LINE,
+        dispatchId: LINE,
+        homeRunId: LINE,
+        peerRunId: LINE,
+        sequence: z.number().int().positive()
+      })
+    )
+    .max(PEER_WORKER_REPORT_PAGE_SIZE)
+)
+export type PeerWorkerReport = z.infer<typeof PeerWorkerReports>[number]
+
+export const PulledPeerMail = lazyZodSchema(() =>
+  z.object({
+    items: z.array(PeerMailItem),
+    workerReports: PeerWorkerReports.optional().catch(undefined)
+  })
+)
+
 /** Replies and notices a paired computer owes asks from this Orca's agents, in the pull's item shape. */
 export const PeerMailReturnParams = lazyZodSchema(() =>
   z.object({
@@ -89,6 +136,7 @@ export const PeerMailReturnParams = lazyZodSchema(() =>
 
 export const PeerMailAckParams = lazyZodSchema(() =>
   z.object({
+    readReports: PeerWorkerReports.optional(),
     acknowledgments: z
       .array(
         z.object({

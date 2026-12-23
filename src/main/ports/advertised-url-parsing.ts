@@ -1,4 +1,7 @@
 /* eslint-disable no-control-regex -- Terminal control-sequence parsing intentionally matches raw control bytes. */
+import { isCanonicalIpv4Loopback } from '../../shared/network/loopback-address'
+import { isPrivateIpv6Address } from '../../shared/network/private-ipv6-address'
+import { ESCAPE_SEQUENCE_PATTERN } from '../../shared/terminal/protocol/escape/ansi-escape-sequences'
 import { ownRetainedString } from '../../shared/text/own-retained-string'
 import type {
   AdvertisedUrl,
@@ -8,9 +11,9 @@ import type {
 } from './advertised-url-watcher'
 
 const PER_PTY_BUFFER_LIMIT = 4096
-export const PENDING_PRE_BIND_LIMIT = 16 * 1024
+const PENDING_PRE_BIND_LIMIT = 16 * 1024
 /** Bound failed-spawn PTYs that never reach bindPty. */
-export const MAX_PENDING_ENTRIES = 32
+const MAX_PENDING_ENTRIES = 32
 export const MAX_CACHE_ENTRIES = 256
 const URL_CANDIDATE_LIMIT = 2048
 
@@ -20,7 +23,6 @@ const OSC_PATTERN = /\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)/g
 const CURSOR_MOVE_PATTERN = /\x1b\[[0-?]*[ -/]*[CDGHf]/g
 const CURSOR_MOVE_URL_GUARD = '['
 const CSI_PATTERN = /\x1b\[[0-?]*[ -/]*[@-~]/g
-const SINGLE_ESC_PATTERN = /\x1b[@-_]/g
 const CONTROL_PATTERN = /[\x00-\x08\x0b-\x1f\x7f]/g
 
 // URL validates candidates later; exclude terminal punctuation here.
@@ -38,6 +40,29 @@ export function worktreeIdFromCacheKey(key: CacheKey, port: number): string {
   return key.endsWith(suffix) ? key.slice(0, -suffix.length) : key
 }
 
+export function bufferPendingPtyOutput(
+  pending: Map<string, string>,
+  ptyId: string,
+  chunk: string
+): void {
+  const prior = pending.get(ptyId) ?? ''
+  const combined = prior + chunk
+  const merged =
+    combined.length > PENDING_PRE_BIND_LIMIT
+      ? ownRetainedString(combined.slice(-PENDING_PRE_BIND_LIMIT))
+      : combined
+  // Reinsert to refresh LRU order before evicting old unbound PTYs.
+  pending.delete(ptyId)
+  pending.set(ptyId, merged)
+  while (pending.size > MAX_PENDING_ENTRIES) {
+    const oldest = pending.keys().next().value
+    if (oldest === undefined) {
+      break
+    }
+    pending.delete(oldest)
+  }
+}
+
 export class PtyBuffer {
   private raw = ''
 
@@ -46,7 +71,12 @@ export class PtyBuffer {
     const chunkHasLineBreak = chunk.includes('\n') || chunk.includes('\r')
     // Keep the suffix directly so oversized chunks never materialize a throwaway full concatenation.
     if (chunk.length >= PER_PTY_BUFFER_LIMIT) {
-      this.raw = ownRetainedString(chunk.slice(-PER_PTY_BUFFER_LIMIT))
+      const suffix = chunk.slice(-PER_PTY_BUFFER_LIMIT)
+      if (chunkHasLineBreak && (suffix.endsWith('\n') || suffix.endsWith('\r'))) {
+        this.raw = ''
+        return mayContainHttpUrl(suffix) ? stripTerminalControls(ownRetainedString(suffix)) : ''
+      }
+      this.raw = ownRetainedString(suffix)
     } else if (this.raw.length + chunk.length > PER_PTY_BUFFER_LIMIT) {
       this.raw = `${this.raw.slice(-(PER_PTY_BUFFER_LIMIT - chunk.length))}${chunk}`
     } else {
@@ -87,14 +117,18 @@ function lastLineBreak(text: string): number {
 }
 
 export function stripTerminalControls(text: string): string {
-  return text
-    .replace(/\r\n/g, '\n')
-    .replace(/\r/g, '\n')
-    .replace(OSC_PATTERN, '')
-    .replace(CURSOR_MOVE_PATTERN, CURSOR_MOVE_URL_GUARD)
-    .replace(CSI_PATTERN, '')
-    .replace(SINGLE_ESC_PATTERN, '')
-    .replace(CONTROL_PATTERN, '')
+  let out = text
+  if (out.includes('\r')) {
+    out = out.replace(/\r\n/g, '\n').replace(/\r/g, '\n')
+  }
+  if (out.includes('\x1b')) {
+    out = out
+      .replace(OSC_PATTERN, '')
+      .replace(CURSOR_MOVE_PATTERN, CURSOR_MOVE_URL_GUARD)
+      .replace(CSI_PATTERN, '')
+      .replace(ESCAPE_SEQUENCE_PATTERN, '')
+  }
+  return out.replace(CONTROL_PATTERN, '')
 }
 
 export function extractUrlCandidates(cleaned: string): URL[] {
@@ -107,7 +141,9 @@ export function extractUrlCandidates(cleaned: string): URL[] {
     while (candidate.length > 0 && /[.,;:!?)\]}>'"`]/.test(candidate.slice(-1))) {
       candidate = candidate.slice(0, -1)
     }
-    const url = parseUrl(candidate)
+    // A trimmed ] that makes the URL valid again closed an IPv6 host such as http://[::1].
+    const url =
+      parseUrl(candidate) ?? (match[0][candidate.length] === ']' ? parseUrl(`${candidate}]`) : null)
     if (url) {
       results.push(url)
     }
@@ -133,7 +169,7 @@ function parseUrl(candidate: string): URL | null {
 export function classifyHost(hostname: string): HostKind {
   // Accept both Node-bracketed and bare IPv6 hostnames.
   const lower = hostname.toLowerCase().replace(/^\[|\]$/g, '')
-  if (lower === 'localhost' || lower === '127.0.0.1' || lower === '::1') {
+  if (lower === 'localhost' || lower === '::1' || isCanonicalIpv4Loopback(lower)) {
     return 'loopback'
   }
   if (isIpv4(lower)) {
@@ -143,7 +179,7 @@ export function classifyHost(hostname: string): HostKind {
     return 'public-ip'
   }
   if (isIpv6(lower)) {
-    if (isPrivateIpv6(lower)) {
+    if (isPrivateIpv6Address(lower)) {
       return 'private-ip'
     }
     return 'public-ip'
@@ -184,15 +220,6 @@ export function isUnspecifiedHost(hostname: string): boolean {
 
 function isIpv6(value: string): boolean {
   return value.includes(':') && /^[0-9a-f:]+$/.test(value)
-}
-
-function isPrivateIpv6(value: string): boolean {
-  // fc00::/7 (ULA) and fe80::/10 (link-local)
-  if (value.startsWith('fc') || value.startsWith('fd')) {
-    return true
-  }
-  const firstHextet = Number.parseInt(value.split(':', 1)[0], 16)
-  return Number.isFinite(firstHextet) && (firstHextet & 0xffc0) === 0xfe80
 }
 
 function hostKindScore(kind: HostKind): number {

@@ -1,4 +1,5 @@
-import { collectExplicitAgentTitleEvidence } from './agent-title-evidence'
+import { collectExplicitAgentTitleEvidence, observerFrameStart } from './agent-title-evidence'
+import { isMCodeTerminalTitle } from './providers/mcode-terminal-title'
 import { isQoderTerminalTitle } from './providers/qoder-terminal-title'
 import { isJcodeIdentityTerminalTitle } from './providers/jcode-terminal-title'
 import {
@@ -8,18 +9,21 @@ import {
   titleHasAgentName
 } from './agent-name-token-match'
 import { containsAgentSpinnerGlyph } from './agent-title-glyphs'
-import { isCursorAgentTitle } from './agent-title-core'
+import { isCursorAgentTitle, isGeminiTerminalTitle } from './agent-title-core'
 import { isDshTerminalTitle } from './providers/dsh-terminal-title'
 import { isDeepSeekBuildTerminalTitle } from './providers/dsb-terminal-title'
 
+export { isGeminiTerminalTitle } from './agent-title-core'
 import { isOpenCodeNativeTitle } from './providers/opencode-terminal-title'
 import {
+  PI_IDLE_COMPACTION_TITLE_RE,
   getPiCompatibleSyntheticAgentLabel,
   getPiCompatibleTitleBrand,
   isLegacyPiCompatibleTitle
 } from './providers/pi-compatible-synthetic-title'
 import { resolveCanonicalPaneAgentIdentity } from '../identity/pane-agent-identity-adapter'
 import { memoizeTitleClassification } from './terminal-title-classification-memo'
+import { agentForWholeTitle } from './agent-title-name-anchoring'
 import type { TerminalAgent } from '../identity/terminal-agent'
 
 export const CLAUDE_IDLE = '\u2733' // ✳ (eight-spoked asterisk — Claude Code idle prefix)
@@ -38,6 +42,13 @@ export function containsBrailleSpinner(title: string): boolean {
 
 export function isPiAgentTitle(title: string): boolean {
   return isLegacyPiCompatibleTitle(title)
+}
+
+export function isPiMaintenance(title: string): boolean {
+  return (
+    title.includes(' ~ ') &&
+    PI_IDLE_COMPACTION_TITLE_RE.test(title.slice(observerFrameStart(title)))
+  )
 }
 
 /** Scope Claude-only prompt-cache timing to Claude title conventions. */
@@ -95,6 +106,9 @@ function computeAgentLabel(title: string): string | null {
   if (isOpenCodeNativeTitle(title)) {
     return 'OpenCode'
   }
+  if (isMCodeTerminalTitle(title)) {
+    return 'MiniMax Code'
+  }
   // Claude’s prefix identifies the agent; task-text CLI mentions do not.
   if (
     title.startsWith(`${CLAUDE_IDLE} `) ||
@@ -109,7 +123,7 @@ function computeAgentLabel(title: string): string | null {
   if (piBrand) {
     return piBrand
   }
-  // Why before Qoder/DSB: see isDshTerminalTitle — they share the `✦` glyph.
+  // Why before Gemini: see isDshTerminalTitle — the two share the `✦` glyph.
   if (isDshTerminalTitle(title)) {
     return 'DeepSeek Harness'
   }
@@ -119,6 +133,9 @@ function computeAgentLabel(title: string): string | null {
   // Why: the DSB matcher distinguishes native prefixes from glyphs inside task text.
   if (isDeepSeekBuildTerminalTitle(title)) {
     return 'DeepSeek Build'
+  }
+  if (isGeminiTerminalTitle(title)) {
+    return 'Gemini CLI'
   }
   // Pi-compatible synthetic identities must win over generic braille heuristics.
   const piCompatibleSyntheticAgentLabel = getPiCompatibleSyntheticAgentLabel(title)
@@ -160,6 +177,9 @@ function computeAgentLabel(title: string): string | null {
   if (titleHasAgentName(title, 'mimo')) {
     return 'MiMo Code'
   }
+  if (agentForWholeTitle(title) === 'minimax-code') {
+    return 'MiniMax Code'
+  }
   if (titleHasAgentName(title, 'aider')) {
     return 'Aider'
   }
@@ -194,6 +214,7 @@ const TITLE_LABEL_TO_AGENT: Partial<Record<string, TerminalAgent>> = {
   'Qoder CLI': 'qoder',
   'Qoder CLI CN': 'qoder-cn',
   'Qoder CLI China': 'qoder-cn',
+  'Gemini CLI': 'gemini',
   'GitHub Copilot': 'copilot',
   Grok: 'grok',
   Devin: 'devin',
@@ -202,6 +223,7 @@ const TITLE_LABEL_TO_AGENT: Partial<Record<string, TerminalAgent>> = {
   OpenCode: 'opencode',
   'OpenCode 2': 'opencode2',
   'MiMo Code': 'mimo-code',
+  'MiniMax Code': 'minimax-code',
   Aider: 'aider',
   Cursor: 'cursor',
   Droid: 'droid',

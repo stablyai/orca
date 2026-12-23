@@ -2,10 +2,12 @@ import type {
   ParsedAgentStatusPayload,
   TurnEndDisposition
 } from '../../../../../shared/agent-status/contracts/agent-status-types'
+import type { ProgramStatusFacet } from '../../../../../shared/program-status/facet'
 import type { RecognizedAgentProcess } from '../../../../../shared/agent-status/process/agent-process-recognition'
 import type { TerminalProcessInspection as RuntimeTerminalProcessInspection } from '../../../../../shared/terminal/pty/lifecycle/terminal-process-inspection'
 
 export type AgentCompletionStatusSnapshot = ParsedAgentStatusPayload & {
+  programStatus?: ProgramStatusFacet | null
   stateStartedAt?: number
   /** The host's stamp for the turn end this `done` reports; restatements keep it. */
   turnEndedAt?: number
@@ -27,6 +29,10 @@ export type AgentAttentionDispatchMeta = {
   agentStatus: AgentCompletionStatusSnapshot
 }
 
+export type HookDispatchKind = 'completion' | 'attention'
+/** Why a pane could not announce a hook event: re-arming after a reset, gone, or no agent seen. */
+export type HookDispatchRefusal = 'fresh-working' | 'not-live' | 'no-agent-evidence'
+
 export type AgentCompletionCoordinatorOptions = {
   paneKey: string
   statusLane?: 'hook' | 'pty'
@@ -43,6 +49,8 @@ export type AgentCompletionCoordinatorOptions = {
   dispatchCompletion: (title: string, meta?: AgentCompletionDispatchMeta) => void
   dispatchAttention?: (title: string, meta: AgentAttentionDispatchMeta) => void
   dispatchHookLifecycle?: (payload: AgentCompletionStatusSnapshot) => void
+  readCurrentAgentStatus?: () => AgentCompletionStatusSnapshot | undefined
+  subscribeCurrentAgentStatus?: (onChange: () => void) => () => void
   shouldSuppressProcessReplacementCompletion?: (
     exited: RecognizedAgentProcess,
     replacement: RecognizedAgentProcess
@@ -67,6 +75,8 @@ export type AgentCompletionCoordinatorOptions = {
   isProcessInspectionCostly?: () => boolean
   /** False when this pane does not consume host facts, so a host-watched exit could never reach it. */
   receivesForegroundExitNotices?: () => boolean
+  /** A hook turn end or needs-input this pane could not announce, and why. */
+  onHookDispatchRefused?: (kind: HookDispatchKind, reason: HookDispatchRefusal) => void
 }
 
 export type AgentCompletionCoordinator = {
@@ -88,6 +98,8 @@ export type AgentCompletionCoordinator = {
   hasPendingHookDoneCompletion: () => boolean
   /** Whether a turn end observed now could be announced (live, with agent evidence, not re-arming). */
   canAnnounceCompletion: () => boolean
+  /** The host attested a turn end or needs-input this window saw only on a wake: an agent ran. */
+  establishHostAttestedAgentEvidence: () => void
   resetCompletionState: (options?: { requireFreshWorking?: boolean }) => void
   dispose: () => void
 }

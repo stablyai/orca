@@ -12,9 +12,9 @@ import { FilterChip } from '../components/nav-bar/FilterChip'
 import { SheetHeader } from '../components/nav-bar/SheetHeader'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { useBackClaim } from '../navigation/use-back-claim'
-import { colors, spacing } from '../theme/mobile-theme'
-import { themedStyleSheet } from '../theme/themed-styles'
-import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
+import { spacing } from '../theme/mobile-theme'
+import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
+import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import { templateProposal, type BotProposal } from '../../../src/shared/bots/bot-proposal'
 import {
   BOT_TEMPLATE_CATEGORIES,
@@ -34,7 +34,7 @@ import { useBotTemplateCategoryLabel } from './mobile-bot-template-labels'
 
 const AVATAR_SIZE = 32
 
-export type BotTemplatePick = { proposal: BotProposal; origin: string } | { blank: true }
+export type BotTemplatePick = { proposal: BotProposal } | { blank: true }
 
 export function MobileBotTemplatesSheet(props: {
   visible: boolean
@@ -43,7 +43,8 @@ export function MobileBotTemplatesSheet(props: {
   onClose: () => void
   onPick: (pick: BotTemplatePick) => void
 }) {
-  useMobileColorScheme()
+  const colors = useMobileColors()
+  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const label = useBotTemplateCategoryLabel()
   const [query, setQuery] = useState('')
@@ -69,9 +70,6 @@ export function MobileBotTemplatesSheet(props: {
     props.onPick({
       proposal: templateProposal(template, {
         name: botTemplateBotName(template, props.botNames, t)
-      }),
-      origin: t('bots.templates.originTemplateNamed', 'From the {{template}} template', {
-        template: botTemplateWord(template, 'name', t)
       })
     })
   }
@@ -121,6 +119,7 @@ export function MobileBotTemplatesSheet(props: {
             <ListGroup separatorInset={LIST_ROW_PADDING + AVATAR_SIZE + spacing.md}>
               {group.templates.map((template) => (
                 <ListRow
+                  emphasis="content"
                   key={template.id}
                   leading={
                     <MobileBotAvatar
@@ -129,7 +128,9 @@ export function MobileBotTemplatesSheet(props: {
                     />
                   }
                   title={botTemplateWord(template, 'name', t)}
+                  wrapTitle
                   subtitle={botTemplateWord(template, 'line', t)}
+                  subtitleLines={0}
                   navigates
                   onPress={() => {
                     // The search field stays mounted under the page, so its keyboard would cover the detail.
@@ -141,8 +142,9 @@ export function MobileBotTemplatesSheet(props: {
             </ListGroup>
           </View>
         ))}
-        <ListGroup>
+        <ListGroup style={styles.blank}>
           <ListRow
+            emphasis="content"
             title={t('bots.templates.blank', 'Blank bot')}
             subtitle={t('bots.templates.blankLine', 'Tell it what it’s for in its first chat.')}
             leading={<Plus size={18} color={colors.textMuted} />}
@@ -181,8 +183,9 @@ export function MobileBotTemplatesSheet(props: {
   )
 }
 
-const styles = themedStyleSheet(() => ({
+const stylesSheet = themedStyleSheet(() => ({
   page: { flex: 1 },
   pills: { flexGrow: 0, marginTop: spacing.xs },
-  pillRow: { gap: spacing.sm }
+  pillRow: { gap: spacing.sm },
+  blank: { marginTop: spacing.lg }
 }))
