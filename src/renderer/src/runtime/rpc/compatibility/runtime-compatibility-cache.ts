@@ -32,7 +32,7 @@ export type RuntimeCompatibilityCacheEntry = {
   /** Probed for an automatic caller (tagged background): its machine never woke an idle host for
    *  it, so its refusal is no verdict for a person's call, which may wake the host. */
   background?: true
-  freshDirectStatus?: boolean
+  freshDirectStatus?: true
 }
 
 export const runtimeCompatibilityChecks = new Map<string, RuntimeCompatibilityCacheEntry>()
@@ -70,7 +70,7 @@ export function compatibilityEntry(
 
 export function getCachedRuntimeCompatibilityCheck(
   environmentId: string,
-  options: { reuseRecentCompatibilityFailure?: boolean }
+  options: { reuseRecentCompatibilityFailure?: boolean; sendQueuedAt?: number }
 ): RuntimeCompatibilityCacheEntry | null {
   const cached = runtimeCompatibilityChecks.get(environmentId)
   if (!cached) {
@@ -83,8 +83,15 @@ export function getCachedRuntimeCompatibilityCheck(
     runtimeCompatibilityChecks.delete(environmentId)
     return null
   }
-  if (cached.failedAt !== null && options.reuseRecentCompatibilityFailure !== true) {
-    return null
+  if (cached.failedAt !== null && !options.reuseRecentCompatibilityFailure) {
+    // Sends already waiting for this host should share a single offline timeout.
+    if (
+      !cached.freshDirectStatus ||
+      options.sendQueuedAt === undefined ||
+      options.sendQueuedAt >= cached.failedAt
+    ) {
+      return null
+    }
   }
   runtimeCompatibilityChecks.delete(environmentId)
   runtimeCompatibilityChecks.set(environmentId, cached)

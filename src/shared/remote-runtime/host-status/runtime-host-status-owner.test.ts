@@ -2,7 +2,10 @@ import { expect, it } from 'vitest'
 import { runtimeHostStatusFailure, type RuntimeHostStatusResponse } from './runtime-host-status'
 import { RuntimeHostStatusOwner } from './runtime-host-status-owner'
 
-it('shares one fresh answer when a WSL reconnect joins a failing status check', async () => {
+it.each([
+  { action: 'WSL reconnect', options: { reconnect: 'wsl' }, code: 'remote_runtime_unavailable' },
+  { action: 'direct send', options: { force: 'send' }, code: 'runtime_unavailable' }
+] as const)('shares one fresh answer on $action', async ({ options, code }) => {
   const pending = Promise.withResolvers<RuntimeHostStatusResponse>()
   const ready: RuntimeHostStatusResponse = {
     id: 'status.get',
@@ -34,10 +37,10 @@ it('shares one fresh answer when a WSL reconnect joins a failing status check', 
   })
   owner.connectionChanged('disconnected')
   const existing = owner.refresh()
-  const reconnect = owner.refresh({ reconnect: 'wsl' })
+  const recheck = owner.refresh(options)
   const sequence = owner.read().sequence
-  pending.resolve(runtimeHostStatusFailure('remote_runtime_unavailable', 'Bridge closed'))
-  expect(await Promise.all([existing, reconnect])).toEqual([ready, ready])
+  pending.resolve(runtimeHostStatusFailure(code, 'Bridge closed'))
+  expect(await Promise.all([existing, recheck])).toEqual([ready, ready])
   expect(owner.read().sequence).toBe(sequence + 1)
   owner.dispose()
 })

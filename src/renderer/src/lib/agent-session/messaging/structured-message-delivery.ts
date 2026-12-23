@@ -36,7 +36,7 @@ import {
   peekRuntimeEnvironmentCapability,
   readCachedRuntimeEnvironmentCapability
 } from '@/runtime/rpc/compatibility/runtime-compatibility-cache'
-import { ensureRuntimeEnvironmentCompatible } from '@/runtime/rpc/compatibility/runtime-compatibility-probe'
+import { checkStructuredMessageHost } from '@/lib/agent-session/messaging/structured-message-host'
 import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import { useAppStore } from '@/store/index'
 import {
@@ -199,7 +199,7 @@ function probeHostQueuesMessages(
       .catch(() => ({ kind: 'supported' as const, supported: false }))
   }
   // Share the compatibility probe with attemptStructuredAgentSessionSend so cold or unreachable remote hosts pay one status.get.
-  return ensureRuntimeEnvironmentCompatible(target.environmentId, { freshDirectStatus: true })
+  return checkStructuredMessageHost(target.environmentId)
     .then((status) => ({
       kind: 'supported' as const,
       supported: status?.capabilities?.includes(QUEUED_MESSAGES) === true

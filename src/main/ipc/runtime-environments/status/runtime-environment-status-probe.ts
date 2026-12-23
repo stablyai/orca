@@ -3,7 +3,7 @@ import {
   getOrcadSshDeployment,
   getPreferredPairedRuntimeConnection,
   getPreferredPairingOffer,
-  isDirectUserPairedRuntimeEnvironment,
+  canRecheckPairedRuntimeOnSend,
   isWslHostRuntimeEnvironment,
   type KnownRuntimeEnvironment
 } from '../../../../shared/remote-runtime/host-catalog/runtime-environments'
@@ -51,8 +51,8 @@ export async function getRuntimeEnvironmentStatus(
     timeoutMs,
     ...options,
     // Decide on the resolved pairing. Managed servers and relays control their own recovery.
-    ...(options?.freshDirectStatus && isDirectUserPairedRuntimeEnvironment(environment)
-      ? { force: true }
+    ...(options?.freshDirectStatus && canRecheckPairedRuntimeOnSend(environment)
+      ? { force: 'send' }
       : {}),
     reconnect:
       options?.reconnect && isWslHostRuntimeEnvironment(environment) ? 'wsl' : options?.reconnect

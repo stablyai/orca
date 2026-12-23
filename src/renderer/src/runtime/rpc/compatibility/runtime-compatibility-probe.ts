@@ -2,7 +2,8 @@ import type { RuntimeRpcResponse } from '../../../../../shared/remote-runtime/rp
 import type { RuntimeStatus } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { assertRuntimeStatusCompatible } from './runtime-protocol-compat'
 import { callRuntimeEnvironmentWithRevision } from '../calls/runtime-rpc-environment-call'
-import { unwrapRuntimeRpcResult } from '../calls/runtime-rpc-result'
+import { UNREACHED_RUNTIME_HOST_CODES } from '../../../../../shared/remote-runtime/host-status/runtime-host-status'
+import { RuntimeRpcCallError, unwrapRuntimeRpcResult } from '../calls/runtime-rpc-result'
 import {
   compatibilityEntry,
   getCachedRuntimeCompatibilityCheck,
@@ -34,6 +35,7 @@ export async function ensureRuntimeEnvironmentCompatible(
     /** The caller's own explicit act: the probe is also what first meets a host that is down. */
     personAsked?: boolean
     freshDirectStatus?: true
+    sendQueuedAt?: number
     /** An automatic caller (a poll, a catalog load): its probe is tagged so too, and never wakes
      *  a WSL host its machine stopped idle (E9). A person's call probes untagged. */
     background?: boolean
@@ -49,10 +51,16 @@ export async function ensureRuntimeEnvironmentCompatible(
     } catch (error) {
       // A probe that met the idle stop proves nothing about compatibility; a wake probes afresh.
       // So does an automatic probe's refusal for a person's call: it was never allowed to wake.
-      if (freshDirectStatus && !cached.freshDirectStatus && !options.admissionSignal?.aborted) {
+      if (
+        freshDirectStatus &&
+        !cached.freshDirectStatus &&
+        !options.admissionSignal?.aborted &&
+        error instanceof RuntimeRpcCallError &&
+        UNREACHED_RUNTIME_HOST_CODES.has(error.code)
+      ) {
         // A simultaneous poll can return a stale refusal. Join a send that already rechecked it.
         const newer = runtimeCompatibilityChecks.get(environmentId)
-        if (newer && newer !== cached && newer.freshDirectStatus) {
+        if (newer && newer !== cached && (newer.provenCompatible || newer.freshDirectStatus)) {
           await waitForPromiseWithSignal(newer.check, options.admissionSignal)
           return newer.status
         }
@@ -65,7 +73,9 @@ export async function ensureRuntimeEnvironmentCompatible(
     }
   }
   const entry = compatibilityEntry()
-  entry.freshDirectStatus = freshDirectStatus
+  if (freshDirectStatus) {
+    entry.freshDirectStatus = true
+  }
   if (background) {
     entry.background = true
   }

@@ -96,6 +96,13 @@ export function isRuntimeHostPairingRefused(
   )
 }
 
+/** The dial failed or nothing answered: no evidence the server is there. */
+export const UNREACHED_RUNTIME_HOST_CODES: ReadonlySet<string> = new Set([
+  'remote_runtime_unavailable',
+  'runtime_timeout',
+  'runtime_unavailable'
+])
+
 export type RuntimeHostStatusResponse = RuntimeRpcResponse<RuntimeStatus>
 
 export function runtimeHostStatusFailure(code: string, message: string): RuntimeRpcFailure {
