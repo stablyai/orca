@@ -38,29 +38,26 @@ export async function synthesizeReadAloudClip(
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), READ_ALOUD_SYNTH_TIMEOUT_MS)
   try {
-    const response = await getMainHttpClient()
-      .fetch(url, {
-        method: 'POST',
-        // Bearer auth only: keep the provider's cookies out of the shared desktop session.
-        credentials: 'omit',
-        signal: controller.signal,
-        // Local servers that take no key get no Authorization header.
-        headers: {
-          'Content-Type': 'application/json',
-          ...(provider.apiKey ? { Authorization: `Bearer ${provider.apiKey}` } : {})
-        },
-        body: JSON.stringify({
-          model: provider.model,
-          input: text,
-          voice: provider.voice,
-          response_format: 'mp3',
-          // Sent only when changed: some OpenAI-compatible servers reject unknown fields.
-          ...(speed === 1 ? {} : { speed })
-        })
+    const response = await postWithinOrigin(url, {
+      // Bearer auth only: keep the provider's cookies out of the shared desktop session.
+      credentials: 'omit',
+      signal: controller.signal,
+      // Local servers that take no key get no Authorization header.
+      headers: {
+        'Content-Type': 'application/json',
+        ...(provider.apiKey ? { Authorization: `Bearer ${provider.apiKey}` } : {})
+      },
+      body: JSON.stringify({
+        model: provider.model,
+        input: text,
+        voice: provider.voice,
+        response_format: 'mp3',
+        // Sent only when changed: some OpenAI-compatible servers reject unknown fields.
+        ...(speed === 1 ? {} : { speed })
       })
-      .catch((error: unknown) => {
-        throw failure(error, controller.signal, provider.apiKey)
-      })
+    }).catch((error: unknown) => {
+      throw failure(error, controller.signal, provider.apiKey)
+    })
     if (!response.ok) {
       throw new ReadAloudSynthesisError(
         'provider_error',
@@ -82,6 +79,42 @@ export async function synthesizeReadAloudClip(
     return { mimeType: 'audio/mpeg', audioBase64: Buffer.from(bytes).toString('base64') }
   } finally {
     clearTimeout(timer)
+  }
+}
+
+const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308])
+const MAX_REDIRECTS = 5
+
+/** Follows redirects by hand so the reply text and key never leave the configured server's origin. */
+async function postWithinOrigin(
+  url: string,
+  init: RequestInit & { headers: Record<string, string> }
+): Promise<Response> {
+  const { origin } = new URL(url)
+  let target = url
+  let request: RequestInit = { ...init, method: 'POST', redirect: 'manual' }
+  for (let hop = 0; ; hop++) {
+    const response = await getMainHttpClient().fetch(target, request)
+    const location = response.headers.get('location')
+    if (!REDIRECT_STATUSES.has(response.status) || !location) {
+      return response
+    }
+    await response.body?.cancel().catch(() => {})
+    const next = new URL(location, target)
+    if (next.origin !== origin || hop >= MAX_REDIRECTS) {
+      const why = next.origin !== origin ? 'to a different origin' : 'too many times'
+      throw new ReadAloudSynthesisError(
+        'provider_error',
+        `Speech server redirected ${why} (HTTP ${response.status})`,
+        response.status
+      )
+    }
+    target = next.href
+    // As fetch does: only 307 and 308 repeat the POST.
+    if (response.status !== 307 && response.status !== 308) {
+      const { 'Content-Type': _, ...headers } = init.headers
+      request = { ...request, method: 'GET', body: undefined, headers }
+    }
   }
 }
 
