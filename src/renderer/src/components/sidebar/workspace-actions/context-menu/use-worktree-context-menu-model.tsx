@@ -40,6 +40,8 @@ export type WorktreeContextMenuProps = {
   onAssignWorkspaceStatus?: (worktreeIds: readonly string[], status: string) => void
   onOpenChange?: (open: boolean) => void
   onLifecycleComplete?: () => void
+  /** The row stands for a workspace open in another window: alone, its menu only shows it or brings it back. */
+  windowMarker?: boolean
 }
 
 export function useWorktreeContextMenuModel({

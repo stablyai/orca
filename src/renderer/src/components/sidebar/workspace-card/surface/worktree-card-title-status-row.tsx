@@ -1,5 +1,6 @@
 import React from 'react'
 import { Activity, Moon } from 'lucide-react'
+import { cn } from '@/lib/class-names'
 import { useNow } from '@/lib/window-activity/use-now'
 import { AgentQuestionIcon } from '@/components/agent/status/AgentQuestionIcon'
 import { AgentWorkingSpinner } from '@/components/agent/status/AgentWorkingSpinner'
@@ -31,13 +32,18 @@ function LiveTitleTime({
 }
 
 /** The title row's right edge: status (Needs you / Failed / VM state / working / offline) + time. */
-export function WorktreeCardTitleStatus(): React.JSX.Element | null {
+export function WorktreeCardTitleStatus({
+  moved = false
+}: {
+  /** Open in another window: only needs you, failed and live work show, and none of them jumps. */
+  moved?: boolean
+}): React.JSX.Element | null {
   const status = useWorktreeCardTitleStatus()
   const t = useTranslate()
-  if (!status) {
+  if (!status || (moved && (status.offline || status.vmState))) {
     return null
   }
-  if (!status.v2) {
+  if (!status.v2 && !moved) {
     return status.offline ? (
       <WorktreeCardSlot signal={OFFLINE_SLOT_SIGNAL} now={0} />
     ) : (
@@ -97,7 +103,7 @@ export function WorktreeCardTitleStatus(): React.JSX.Element | null {
               {ownPill?.kind === 'needs' ? <WorktreeCardStatusPill signal={ownPill} /> : null}
               <WorktreeCardTitlePills
                 exceptions={status.exceptions}
-                resolveTargets={status.resolveTargets}
+                resolveTargets={moved ? null : status.resolveTargets}
               />
               {ownPill?.kind === 'failed' ? <WorktreeCardStatusPill signal={ownPill} /> : null}
               {!hasLoudPill && status.liveWork === null && status.sleeping ? (
@@ -123,7 +129,10 @@ export function WorktreeCardTitleStatus(): React.JSX.Element | null {
           aria-label={status.liveWork === 'working' ? workingLabel : monitoringLabel}
           title={status.liveWork === 'working' ? workingLabel : monitoringLabel}
           data-worktree-card-slot={status.liveWork}
-          className="inline-flex min-w-[2.5em] shrink-0 items-center justify-end text-3xs leading-none"
+          className={cn(
+            'inline-flex shrink-0 items-center justify-end text-3xs leading-none',
+            !moved && 'min-w-[2.5em]'
+          )}
         >
           {status.liveWork === 'working' ? (
             <AgentWorkingSpinner size={12} />
@@ -135,7 +144,7 @@ export function WorktreeCardTitleStatus(): React.JSX.Element | null {
             />
           )}
         </span>
-      ) : !status.offline || (status.showStatus && status.vmState) ? (
+      ) : !moved && (!status.offline || (status.showStatus && status.vmState)) ? (
         <LiveTitleTime exceptions={status.exceptions} at={status.at} />
       ) : null}
     </>

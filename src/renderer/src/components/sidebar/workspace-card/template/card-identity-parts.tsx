@@ -80,7 +80,7 @@ function CardTitle({
     <WorktreeTitleInlineRename
       displayName={card.visibleCardTitle}
       disabled={card.isDeleting || affiliateListMode}
-      showUnreadEmphasis={!isWindowMarker && (card.showUnreadEmphasis || rolledUpUnread)}
+      showUnreadEmphasis={card.showUnreadEmphasis || rolledUpUnread}
       dimReadTitle={!isWindowMarker && props.dimWhenRead === true && !card.isActiveSurface}
       className="text-[13px] leading-5"
       editingClassName="flex-1"
@@ -266,7 +266,9 @@ export const CARD_IDENTITY_PARTS = {
         )}
     </>
   )),
-  TitleStatus: part([], () => <WorktreeCardTitleStatus />),
+  TitleStatus: part([], (_props, _children, card) => (
+    <WorktreeCardTitleStatus moved={Boolean(card.windowMarkerOwnerKey)} />
+  )),
   TitlePrSlot: part(['hasHoverDetails', 'flushEnd'], (props, _children, card) => (
     <CardTitlePrSlot
       card={card}
