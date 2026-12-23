@@ -20,7 +20,10 @@ import type { RemoteFilePreviewAddress } from '../../shared/file-preview/remote-
 import { remoteFilePath } from '../../shared/file-access/remote-file-locator'
 import { resolveLocalFileRequestPath } from '../ipc/filesystem/access/local-file-access-resolution'
 import { openLocalRegularFile } from '../filesystem/local-file-io/local-regular-file-read'
-import { abortWhenRendererGone } from '../ipc/renderer-requests/renderer-lifetime-abort'
+import {
+  abortWhenRendererGone,
+  RENDERER_GONE_MESSAGE
+} from '../ipc/renderer-requests/renderer-lifetime-abort'
 import { createMediaRangeResponse } from './media-range-response'
 import {
   REMOTE_PREVIEW_UPDATE_REQUIRED_MESSAGE,
@@ -46,6 +49,12 @@ import {
 
 export { revokeRemoteFilePreviewGrants } from './preview-grant-registry'
 
+function assertPreviewSenderAlive(sender: PreviewSender & { isDestroyed?: () => boolean }): void {
+  if (sender.isDestroyed?.()) {
+    throw new Error(RENDERER_GONE_MESSAGE)
+  }
+}
+
 /**
  * A local file as an `orca-media://` URL its viewer reads by range: audio and video always,
  * images and PDFs only for a viewer that asks (`documents`); other callers keep base64.
@@ -60,6 +69,7 @@ export async function readLocalFilePreview(
   if (!named) {
     return null
   }
+  assertPreviewSenderAlive(event.sender)
   if (streamsPreviewByRange(named)) {
     return mintPreviewUrl(event.sender, target, store, named)
   }
@@ -102,6 +112,7 @@ export async function grantRemoteFilePreview(
   if (!preview) {
     return null
   }
+  assertPreviewSenderAlive(event.sender)
   // Why: proving the file and range reads here makes a missing file or an old host fail in the tab, not as a silent player error.
   // An unpinned grant would follow a re-pair to another host; pin the pairing it was minted on.
   const lifetime = abortWhenRendererGone(event.sender)

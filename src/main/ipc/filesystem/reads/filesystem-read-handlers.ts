@@ -29,6 +29,7 @@ import { recordCrashBreadcrumb } from '../../../crash-reporting/breadcrumbs/cras
 import { buildReadDirErrorBreadcrumb, type ReadDirThrowSite } from './readdir-error-diagnostics'
 import type { FilesystemHandlerContext } from '../filesystem-handler-context'
 import { registerFilesystemChunkReadHandler } from './filesystem-chunk-read-handler'
+import { saveConvertedImageForSender } from './filesystem-read-ipc-registration'
 import { grantRemoteFilePreview, readLocalFilePreview } from '../../../media/media-preview-protocol'
 import { readPreviewGrantRange } from '../../../media/preview-grant-range-read'
 import { windowsFsPath } from '../../../wsl/filesystem/wsl-unc-drive-fs-path'
@@ -242,14 +243,8 @@ export function registerFilesystemReadHandlers(
   // A HEIC/TIFF attachment the renderer converted; main accepts only JPEG bytes under the agent cap.
   ipc.handle(
     'fs:saveConvertedImage',
-    async (
-      _event,
-      args: { name: string; bytes: Uint8Array; destination: ConvertedImageDestination }
-    ) => {
-      const { saveConvertedAgentImage } =
-        await import('../../../native-chat/image-conversion/converted-agent-image-save')
-      return saveConvertedAgentImage(args)
-    }
+    (event, args: { name: string; bytes: Uint8Array; destination: ConvertedImageDestination }) =>
+      saveConvertedImageForSender(event.sender, args)
   )
   ipc.handle('fs:discardConvertedImages', async (_event, paths: unknown) => {
     const { discardConvertedAgentImages } =

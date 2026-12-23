@@ -2,12 +2,10 @@
 import { act, cleanup, renderHook } from '@testing-library/react'
 import { useState } from 'react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import type { LocalLogTailChangedPayload } from '../../../../../../shared/file-content/local-log-tail-types'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import type { FileContent } from '../editor-panel-content-types'
 import { useLocalLogTail } from './useLocalLogTail'
 
-const tailListeners = new Set<(payload: LocalLogTailChangedPayload) => void>()
 const readyListeners = new Set<(incarnation: string) => void>()
 const startLocalLogTail =
   vi.fn<(args: { filePath: string; subscriptionId: string }) => Promise<void>>()
@@ -15,7 +13,6 @@ const stopLocalLogTail = vi.fn<(args: { subscriptionId: string }) => Promise<voi
 const readLocalLogTail = vi.fn()
 
 beforeEach(() => {
-  tailListeners.clear()
   readyListeners.clear()
   startLocalLogTail.mockReset().mockResolvedValue(undefined)
   stopLocalLogTail.mockReset().mockResolvedValue(undefined)
@@ -32,16 +29,13 @@ beforeEach(() => {
       startLocalLogTail,
       stopLocalLogTail,
       readLocalLogTail,
-      onLocalLogTailChanged: (cb: (payload: LocalLogTailChangedPayload) => void) => {
-        tailListeners.add(cb)
-        return () => tailListeners.delete(cb)
-      }
+      onLocalLogTailChanged: () => () => {}
     },
     agentStatus: {
-      onBackendReady: (cb: (incarnation: string) => void) => {
-        readyListeners.add(cb)
-        return () => readyListeners.delete(cb)
-      }
+      onBackendReady: (cb: (incarnation: string) => void) => (
+        readyListeners.add(cb),
+        () => readyListeners.delete(cb)
+      )
     }
   })
 })
@@ -66,11 +60,7 @@ const LOG_FILE: OpenFile = {
 it('re-subscribes active log tails and drains missed bytes after a backend restart', async () => {
   const { result, unmount } = renderHook(() => {
     const [fileContents, setFileContents] = useState<Record<string, FileContent>>({
-      [LOG_FILE.id]: {
-        content: 'line 1\n',
-        isBinary: false,
-        fileIdentity: '1:100'
-      }
+      [LOG_FILE.id]: { content: 'line 1\n', isBinary: false, fileIdentity: '1:100' }
     })
     useLocalLogTail({
       openFiles: [LOG_FILE],
@@ -92,10 +82,7 @@ it('re-subscribes active log tails and drains missed bytes after a backend resta
     nextByteOffset: 31,
     hasMore: false
   })
-
-  await act(async () => {
-    readyListeners.forEach((cb) => cb('inc-2'))
-  })
+  await act(async () => readyListeners.forEach((cb) => cb('inc-2')))
 
   await vi.waitFor(() => {
     expect(startLocalLogTail).toHaveBeenCalledTimes(2)
@@ -106,12 +93,10 @@ it('re-subscribes active log tails and drains missed bytes after a backend resta
     expect(result.current[LOG_FILE.id]?.content).toBe('line 1\nmissed while restarting\n')
   })
 
-  // Closing while a restart reacquire is still pending stops the subscription once start settles.
+  // Closing while a restart reacquire is pending stops the subscription once start settles.
   const pendingRestart = Promise.withResolvers<void>()
   startLocalLogTail.mockReturnValueOnce(pendingRestart.promise)
-  act(() => {
-    readyListeners.forEach((cb) => cb('inc-3'))
-  })
+  act(() => readyListeners.forEach((cb) => cb('inc-3')))
   unmount()
   expect(stopLocalLogTail).not.toHaveBeenCalled()
   pendingRestart.resolve()

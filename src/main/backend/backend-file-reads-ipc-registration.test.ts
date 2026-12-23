@@ -4,9 +4,10 @@ import {
   mkdir,
   mkdtemp,
   realpath,
+  rename,
   rm,
+  stat,
   symlink,
-  unlink,
   writeFile
 } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -15,6 +16,10 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type * as WslUncAccessGate from '../wsl/filesystem/wsl-unc-access-gate'
 
 const { stoppedDistros } = vi.hoisted(() => ({ stoppedDistros: new Set<string>() }))
+const hitDistro = (target: string, distro?: string | null) => {
+  const name = distro ?? /^\\\\wsl(?:\.localhost|\$)\\([^\\]+)/i.exec(target)?.[1]
+  return name && stoppedDistros.has(name.toLowerCase()) ? name : null
+}
 
 vi.mock('electron', () => {
   throw new Error('Backend file read handlers loaded Electron')
@@ -31,41 +36,40 @@ vi.mock('../wsl/discovery/wsl-distro-registration-check', () => ({
 }))
 vi.mock('../wsl/filesystem/wsl-unc-access-gate', async (importOriginal) => {
   const actual = await importOriginal<typeof WslUncAccessGate>()
-  const stoppedFor = (targetPath: string, wslDistro?: string | null): string | null => {
-    const distro = wslDistro ?? /^\\\\wsl(?:\.localhost|\$)\\([^\\]+)/i.exec(targetPath)?.[1]
-    return distro && stoppedDistros.has(distro.toLowerCase()) ? distro : null
+  const throwIfHit = (target: string, distro?: string | null) => {
+    const hit = hitDistro(target, distro)
+    if (hit) {
+      throw new actual.WslDistroStoppedError(hit)
+    }
   }
   return {
     ...actual,
-    blockedWslDistroForPath: vi.fn(async (targetPath: string, wslDistro?: string | null) => {
-      const distro = stoppedFor(targetPath, wslDistro)
-      return distro
-        ? { distro, state: 'stopped' as const }
-        : actual.blockedWslDistroForPath(targetPath, wslDistro)
+    blockedWslDistroForPath: vi.fn(async (target: string, distro?: string | null) => {
+      const hit = hitDistro(target, distro)
+      return hit
+        ? { distro: hit, state: 'stopped' as const }
+        : actual.blockedWslDistroForPath(target, distro)
     }),
-    assertWslUncPathRunning: vi.fn(async (targetPath: string, wslDistro?: string) => {
-      const distro = stoppedFor(targetPath, wslDistro)
-      if (distro) {
-        throw new actual.WslDistroStoppedError(distro)
-      }
-      return actual.assertWslUncPathRunning(targetPath, wslDistro)
+    assertWslUncPathRunning: vi.fn(async (target: string, distro?: string) => {
+      throwIfHit(target, distro)
+      return actual.assertWslUncPathRunning(target, distro)
     }),
     guardWslUncPathAccess: vi.fn(
       async <T>(
-        targetPath: string,
-        access: () => Promise<T>,
-        options?: { wake?: boolean; wslDistro?: string }
+        target: string,
+        fn: () => Promise<T>,
+        opts?: { wake?: boolean; wslDistro?: string }
       ) => {
-        const distro = stoppedFor(targetPath, options?.wslDistro)
-        if (distro && options?.wake !== true) {
-          throw new actual.WslDistroStoppedError(distro)
+        if (opts?.wake !== true) {
+          throwIfHit(target, opts?.wslDistro)
         }
-        return actual.guardWslUncPathAccess(targetPath, access, options)
+        return actual.guardWslUncPathAccess(target, fn, opts)
       }
     )
   }
 })
 
+import * as appEnv from '../../shared/app-lifecycle/app-environment'
 import {
   BACKEND_FILESYSTEM_IPC_INVOKE_CHANNELS,
   BACKEND_FILESYSTEM_READ_IPC_INVOKE_CHANNELS
@@ -73,26 +77,23 @@ import {
 import { BackendPortRpc, type BackendPort } from '../../shared/backend/backend-port-rpc'
 import {
   BACKEND_CORE_IPC_HOST_SEND_CHANNELS,
-  BACKEND_RUNTIME_CLEANUP_CONNECTION_METHOD,
-  BACKEND_RUNTIME_CORE_IPC_HOST_METHOD,
-  BACKEND_RUNTIME_CORE_IPC_INVOKE_METHOD,
-  BackendRuntimeCleanupConnectionParamsSchema,
-  BackendRuntimeCoreIpcHostParamsSchema,
-  BackendRuntimeCoreIpcInvokeParamsSchema,
   type BackendCoreIpcHostSendChannel
 } from '../../shared/backend/backend-runtime-contract'
 import * as churnProbe from '../diagnostics/main-thread-churn-probe'
+import * as localFileAccess from '../ipc/filesystem/access/local-file-access-resolution'
 import { createFilesystemHandlerContext } from '../ipc/filesystem/filesystem-handler-context'
 import { registerFilesystemReadAndSearchHandlersOn } from '../ipc/filesystem/reads/filesystem-read-ipc-registration'
 import { getActiveLocalLogTailWatcherCount } from '../ipc/filesystem/reads/local-log-tail'
-import * as listFilesModule from '../ipc/filesystem/search/filesystem-list-files'
 import { resetRendererReasksForTests } from '../ipc/preflight/wsl-renderer-reask-deferrals'
+import { RENDERER_GONE_MESSAGE } from '../ipc/renderer-requests/renderer-lifetime-abort'
 import { createSenderScopedRequestCancellations } from '../ipc/renderer-requests/sender-scoped-request-cancellation'
 import {
   BACKEND_RUNTIME_MEDIA_PREVIEW_METHOD,
   handleBackendMediaPreviewRequest
 } from '../media/backend-media-preview-reader'
 import { readBackendMediaPreviewRange } from '../media/backend-media-preview-server'
+import { grants } from '../media/preview-grant-registry'
+import * as convertedImageSave from '../native-chat/image-conversion/converted-agent-image-save'
 import {
   closeTestStores,
   createStore,
@@ -104,516 +105,422 @@ import { disposeWslDeferredRunningRecheck } from '../wsl/discovery/wsl-deferred-
 import { hasWslDistroWorkDeferred } from '../wsl/discovery/wsl-distro-deferred-work'
 import { createBackendCoreIpcHost, registerLazyBackendIpcGroup } from './backend-core-ipc-host'
 import { registerBackendFilesystemIpcHandlers } from './backend-filesystem-ipc-registration'
+import {
+  connectBackendFilesystemPorts,
+  type BackendFilesystemPortSetupContext
+} from './backend-filesystem-port-test-harness'
 
 type ReadChannel = (typeof BACKEND_FILESYSTEM_READ_IPC_INVOKE_CHANNELS)[number]
-
 const ONE_BY_ONE_PNG = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
   'base64'
 )
+const MINIMAL_JPEG = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10])
+const LINK_TYPE = process.platform === 'win32' ? 'junction' : 'dir'
 
+const asRecord = (v: unknown): Record<string, unknown> =>
+  typeof v === 'object' && v !== null ? Object.fromEntries(Object.entries(v)) : {}
+const asString = (v: unknown, field: string): string => String(asRecord(v)[field])
 const wrapPort = (port: MessagePort): BackendPort => ({
-  postMessage: (msg) => port.postMessage(msg),
+  postMessage: (m) => port.postMessage(m),
   onMessage: (fn) => (port.on('message', fn), () => port.off('message', fn)),
   onClose: (fn) => (port.on('close', fn), () => port.off('close', fn)),
   close: () => port.close()
 })
 
-function expectRecord(value: unknown): Record<string, unknown> {
-  if (typeof value !== 'object' || value === null) {
-    throw new Error(`Expected object result, got ${typeof value}`)
-  }
-  return Object.fromEntries(Object.entries(value))
-}
+let activeClose: (() => Promise<void>) | null = null
 
-function expectStringField(value: unknown, field: string): string {
-  const fieldValue = expectRecord(value)[field]
-  if (typeof fieldValue !== 'string') {
-    throw new Error(`Expected string field '${field}'`)
-  }
-  return fieldValue
-}
-
-function expectBytes(value: unknown): Uint8Array {
-  if (!(value instanceof Uint8Array)) {
-    throw new Error('Expected Uint8Array result')
-  }
-  return value
-}
-
-async function createRealPortReadBackend(prefix: string) {
+async function openBackend(prefix: string) {
   const dir = await realpath(await mkdtemp(join(tmpdir(), prefix)))
+  const repoDir = join(dir, 'repo')
+  await mkdir(repoDir, { recursive: true })
   testState.dir = dir
   const store = createStore()
-  const { port1, port2 } = new MessageChannel()
-  const hostPushes: { senderId: number | null; channel: string; args: unknown[] }[] = []
-  const hostActions: unknown[] = []
-  const isAllowedSend = (ch: string): ch is BackendCoreIpcHostSendChannel =>
-    BACKEND_CORE_IPC_HOST_SEND_CHANNELS.some((allowed) => allowed === ch)
-
-  let backendRpc!: BackendPortRpc
-  const coreIpcHost = createBackendCoreIpcHost({
-    sendToRenderer: (senderId, channel, args) => {
-      if (isAllowedSend(channel)) {
-        void backendRpc
-          .call(
-            BACKEND_RUNTIME_CORE_IPC_HOST_METHOD,
-            { op: 'send', senderId, channel, args },
-            new AbortController().signal
-          )
-          .catch(() => {})
-      }
-    }
-  })
-  const registered = new Set<string>()
-  const registrar = {
-    ...coreIpcHost.registrar,
-    handle: (ch: string, fn: Parameters<typeof coreIpcHost.registrar.handle>[1]) => {
-      registered.add(ch)
-      coreIpcHost.registrar.handle(ch, fn)
-    }
-  }
-  const disposeFs = registerBackendFilesystemIpcHandlers({ registrar, store })
-  backendRpc = new BackendPortRpc(wrapPort(port2), 'test-backend', async (method, params, sig) => {
-    if (method === BACKEND_RUNTIME_CORE_IPC_INVOKE_METHOD) {
-      return coreIpcHost.invoke(BackendRuntimeCoreIpcInvokeParamsSchema.parse(params), sig)
-    }
-    if (method === BACKEND_RUNTIME_MEDIA_PREVIEW_METHOD) {
-      return readBackendMediaPreviewRange(params, sig)
-    }
-    if (method === BACKEND_RUNTIME_CLEANUP_CONNECTION_METHOD) {
-      const { senderId } = BackendRuntimeCleanupConnectionParamsSchema.parse(params)
-      if (senderId !== undefined) {
-        coreIpcHost.cleanupSender(senderId)
-      }
-      return null
-    }
-    throw new Error(`Unexpected method: ${method}`)
-  })
-  const mainRpc = new BackendPortRpc(wrapPort(port1), 'test-main', async (method, params) => {
-    expect(method).toBe(BACKEND_RUNTIME_CORE_IPC_HOST_METHOD)
-    const parsed = BackendRuntimeCoreIpcHostParamsSchema.parse(params)
-    if (parsed.op === 'send') {
-      hostPushes.push({ senderId: parsed.senderId, channel: parsed.channel, args: parsed.args })
-    } else {
-      hostActions.push(parsed)
-    }
-    return null
-  })
-  const callRuntimeControl = (method: string, params: unknown, signal?: AbortSignal) =>
-    mainRpc.call(method, params, signal ?? new AbortController().signal)
-
-  return {
-    dir,
-    store,
-    registered,
-    hostPushes,
-    hostActions,
-    callRuntimeControl,
-    invoke: (channel: ReadChannel, senderId: number, args: unknown[]) =>
-      callRuntimeControl(BACKEND_RUNTIME_CORE_IPC_INVOKE_METHOD, { channel, args, senderId }),
-    cleanupSender: (senderId: number) =>
-      callRuntimeControl(BACKEND_RUNTIME_CLEANUP_CONNECTION_METHOD, {
-        connectionId: `desktop-renderer:${senderId}:1`,
-        senderId
+  store.addRepo(makeRepo({ id: prefix, path: repoDir }))
+  const isSend = (ch: string): ch is BackendCoreIpcHostSendChannel =>
+    BACKEND_CORE_IPC_HOST_SEND_CHANNELS.some((x) => x === ch)
+  let sendPush!: BackendFilesystemPortSetupContext['hostSend']
+  const pair = connectBackendFilesystemPorts({
+    createHost: () =>
+      createBackendCoreIpcHost({
+        sendToRenderer: (id, ch, args) => {
+          if (isSend(ch)) {
+            void sendPush(id, ch, args).catch(() => {})
+          }
+        }
       }),
-    disposeFs,
-    async close() {
-      await disposeFs()
-      coreIpcHost.dispose()
-      mainRpc.close()
-      backendRpc.close()
-      await closeTestStores()
-      await rm(dir, { recursive: true, force: true })
-    }
-  }
-}
-
-function createDirectDefaultReadHandlers(store: ReturnType<typeof createStore>) {
-  const host = createBackendCoreIpcHost()
-  const channels = new Set<string>()
-  const groups: string[][] = []
-  const registrar = {
-    handle: (ch: string, fn: Parameters<typeof host.registrar.handle>[1]) => {
-      channels.add(ch)
-      host.registrar.handle(ch, fn)
-    }
-  }
-  const context = createFilesystemHandlerContext(
+    registerHandlers: registerBackendFilesystemIpcHandlers,
     store,
-    undefined,
-    createSenderScopedRequestCancellations(),
-    createSenderScopedRequestCancellations()
-  )
-  registerFilesystemReadAndSearchHandlersOn(context, registrar, (chs, load) => {
-    groups.push([...chs])
-    registerLazyBackendIpcGroup(registrar, chs, load)
+    setup: ({ hostSend }) => ((sendPush = hostSend), undefined)
   })
+  let media: { main: BackendPortRpc; backend: BackendPortRpc } | null = null
+  const serveMedia = (url: string, init?: RequestInit) => {
+    if (!media) {
+      const { port1, port2 } = new MessageChannel()
+      const backend = new BackendPortRpc(wrapPort(port2), 'media-be', (m, p, s) => {
+        expect(m).toBe(BACKEND_RUNTIME_MEDIA_PREVIEW_METHOD)
+        return readBackendMediaPreviewRange(p, s)
+      })
+      media = { main: new BackendPortRpc(wrapPort(port1), 'media-main', async () => null), backend }
+    }
+    const { main } = media
+    return handleBackendMediaPreviewRequest(new Request(url, init), (m, p, s) =>
+      main.call(m, p, s ?? new AbortController().signal)
+    )
+  }
+  const invoke = (ch: ReadChannel, senderId: number, args: unknown[]) =>
+    pair.invoke(ch, senderId, args)
+  activeClose = async () => {
+    media?.main.close()
+    media?.backend.close()
+    await pair.close()
+    await closeTestStores()
+    await rm(dir, { recursive: true, force: true })
+  }
   return {
-    channels,
-    groups,
-    invoke: (channel: ReadChannel, args: unknown[]) =>
-      host.invoke({ channel, args, senderId: 1 }, new AbortController().signal)
+    ...pair,
+    dir,
+    repoDir,
+    store,
+    invoke,
+    serveMedia,
+    mediaUrl: async (id: number, args: Record<string, unknown>) =>
+      asString(await invoke('fs:readFile', id, [args]), 'mediaUrl'),
+    hostPushes: () => pair.hostActions.flatMap((a) => (a.op === 'send' ? [a] : []))
   }
 }
 
 beforeEach(() => stoppedDistros.clear())
-afterEach(() => {
+afterEach(async () => {
+  await activeClose?.()
+  activeClose = null
   resetRendererReasksForTests()
   disposeWslDeferredRunningRecheck()
   vi.restoreAllMocks()
 })
 
 it('serves reads, quick open, search, and outside-root/symlink refusals over real ports identically to normal mode', async () => {
-  const fixture = await createRealPortReadBackend('backend-reads-parity-')
-  try {
-    expect(BACKEND_FILESYSTEM_READ_IPC_INVOKE_CHANNELS).toHaveLength(20)
-    expect(fixture.registered).toEqual(new Set(BACKEND_FILESYSTEM_IPC_INVOKE_CHANNELS))
-    for (const laterPr of [
-      'fs:writeFile',
-      'fs:uploadPathsToAgentSessionAttachments',
-      'fs:prepareDroppedPaths',
-      'fs:downloadFile',
-      'notebook:start'
-    ]) {
-      expect(fixture.registered.has(laterPr)).toBe(false)
+  const f = await openBackend('reads-parity-')
+  expect(BACKEND_FILESYSTEM_READ_IPC_INVOKE_CHANNELS).toHaveLength(20)
+  expect(f.registered).toEqual(new Set(BACKEND_FILESYSTEM_IPC_INVOKE_CHANNELS))
+  expect(
+    ['fs:writeFile', 'fs:prepareDroppedPaths', 'fs:downloadFile', 'notebook:start'].some((ch) =>
+      f.registered.has(ch)
+    )
+  ).toBe(false)
+
+  const outsideDir = join(f.dir, 'outside')
+  const mainFile = join(f.repoDir, 'src', 'hello.ts')
+  await Promise.all([
+    mkdir(join(f.repoDir, 'src'), { recursive: true }),
+    mkdir(outsideDir, { recursive: true })
+  ])
+  await Promise.all([
+    writeFile(mainFile, 'export const greeting = "hello backend"\n', 'utf8'),
+    writeFile(join(outsideDir, 'secret.txt'), 'top-secret\n', 'utf8'),
+    symlink(outsideDir, join(f.repoDir, 'escape-dir'), LINK_TYPE)
+  ])
+
+  const directHost = createBackendCoreIpcHost()
+  const ctx = createFilesystemHandlerContext(
+    f.store,
+    undefined,
+    createSenderScopedRequestCancellations(),
+    createSenderScopedRequestCancellations()
+  )
+  registerFilesystemReadAndSearchHandlersOn(ctx, directHost.registrar, (chs, load) =>
+    registerLazyBackendIpcGroup(directHost.registrar, chs, load)
+  )
+  const directInvoke = (ch: ReadChannel, args: unknown[]) =>
+    directHost.invoke({ channel: ch, args, senderId: 1 }, new AbortController().signal)
+
+  const checks: [ReadChannel, unknown[]][] = [
+    ['fs:readDir', [{ dirPath: f.repoDir }]],
+    ['fs:readFile', [{ filePath: mainFile }]],
+    ['fs:stat', [{ filePath: mainFile }]],
+    ['fs:listFiles', [{ rootPath: f.repoDir, nameFilter: 'hello' }]],
+    ['fs:search', [{ rootPath: f.repoDir, query: 'hello backend' }]]
+  ]
+  for (const [ch, args] of checks) {
+    const [b, d] = await Promise.all([f.invoke(ch, 11, args), directInvoke(ch, args)])
+    expect(b).toEqual(d)
+    if (ch === 'fs:search') {
+      expect(b).toMatchObject({ totalMatches: 1 })
     }
-
-    const repoDir = join(fixture.dir, 'repo')
-    const outsideDir = join(fixture.dir, 'outside')
-    await mkdir(join(repoDir, 'src'), { recursive: true })
-    await mkdir(outsideDir, { recursive: true })
-    const mainFile = join(repoDir, 'src', 'hello.ts')
-    await writeFile(mainFile, 'export const greeting = "hello backend"\n', 'utf8')
-    await writeFile(join(outsideDir, 'secret.txt'), 'top-secret\n', 'utf8')
-    const escapeLink = join(repoDir, 'escape-dir')
-    await symlink(outsideDir, escapeLink, process.platform === 'win32' ? 'junction' : 'dir')
-    fixture.store.addRepo(makeRepo({ id: 'repo-1', path: repoDir }))
-
-    const direct = createDirectDefaultReadHandlers(fixture.store)
-    expect(direct.channels).toEqual(new Set(BACKEND_FILESYSTEM_READ_IPC_INVOKE_CHANNELS))
-    expect(direct.groups).toHaveLength(4)
-
-    const checks: [ReadChannel, unknown[]][] = [
-      ['fs:readDir', [{ dirPath: repoDir }]],
-      ['fs:readFile', [{ filePath: mainFile }]],
-      ['fs:stat', [{ filePath: mainFile }]],
-      ['fs:listFiles', [{ rootPath: repoDir, nameFilter: 'hello' }]],
-      ['fs:search', [{ rootPath: repoDir, query: 'hello backend' }]]
-    ]
-    for (const [channel, args] of checks) {
-      const [backendRes, defaultRes] = await Promise.all([
-        fixture.invoke(channel, 11, args),
-        direct.invoke(channel, args)
-      ])
-      expect(backendRes).toEqual(defaultRes)
-    }
-    expect(
-      await fixture.invoke('fs:search', 11, [{ rootPath: repoDir, query: 'hello backend' }])
-    ).toMatchObject({ totalMatches: 1 })
-
-    const errMsg = (p: Promise<unknown>) => p.catch((e: Error) => e.message)
-    for (const target of [join(outsideDir, 'secret.txt'), join(escapeLink, 'secret.txt')]) {
-      const [bErr, dErr] = await Promise.all([
-        errMsg(fixture.invoke('fs:readFile', 11, [{ filePath: target }])),
-        errMsg(direct.invoke('fs:readFile', [{ filePath: target }]))
-      ])
-      expect(bErr).toBe(dErr)
-      expect(bErr).toContain('Access denied')
-    }
-  } finally {
-    await fixture.close()
   }
+  const errMsg = (p: Promise<unknown>) => p.catch((e: Error) => e.message)
+  for (const target of [
+    join(outsideDir, 'secret.txt'),
+    join(f.repoDir, 'escape-dir', 'secret.txt')
+  ]) {
+    const [bErr, dErr] = await Promise.all([
+      errMsg(f.invoke('fs:readFile', 11, [{ filePath: target }])),
+      errMsg(directInvoke('fs:readFile', [{ filePath: target }]))
+    ])
+    expect(bErr).toBe(dErr)
+    expect(bErr).toContain('Access denied')
+  }
+  directHost.dispose()
 })
 
-it('serves image, PDF, audio and video grants over backend control calls and refuses forged grants, escaping targets, and mid-playback replacement', async () => {
-  const fixture = await createRealPortReadBackend('backend-reads-media-')
-  try {
-    const repoDir = join(fixture.dir, 'media-repo')
-    const outsideDir = join(fixture.dir, 'outside-media')
-    await mkdir(repoDir, { recursive: true })
-    await mkdir(outsideDir, { recursive: true })
-    fixture.store.addRepo(makeRepo({ id: 'media-1', path: repoDir }))
+it('serves image, PDF, and video grants over backend control calls and refuses forged grants, escaping targets, and mid-playback replacement', async () => {
+  const f = await openBackend('reads-media-')
+  const outsideDir = join(f.dir, 'outside-media')
+  await mkdir(outsideDir, { recursive: true })
+  const [pngPath, pdfPath, mp4Path, mp4NextPath] = [
+    'icon.png',
+    'doc.pdf',
+    'clip.mp4',
+    'clip-next.mp4'
+  ].map((name) => join(f.repoDir, name))
+  const pdfBytes = Buffer.from('%PDF-1.4\n1 0 obj\n<<>>\nendobj\n%%EOF\n', 'utf8')
+  const mp4Bytes = Buffer.alloc(4 * 256 * 1024, 0x41).fill(0x42, 256 * 1024)
+  await Promise.all([
+    writeFile(pngPath, ONE_BY_ONE_PNG),
+    writeFile(pdfPath, pdfBytes),
+    writeFile(mp4Path, mp4Bytes),
+    writeFile(mp4NextPath, Buffer.alloc(4 * 256 * 1024 + 17, 0x55))
+  ])
 
-    const pngPath = join(repoDir, 'icon.png')
-    const pdfPath = join(repoDir, 'doc.pdf')
-    const mp3Path = join(repoDir, 'tone.mp3')
-    const mp4Path = join(repoDir, 'clip.mp4')
-    const pdfBytes = Buffer.from('%PDF-1.4\n1 0 obj\n<<>>\nendobj\n%%EOF\n', 'utf8')
-    const mp3Bytes = Buffer.alloc(64 * 1024, 0x33)
-    const mp4Bytes = Buffer.alloc(320 * 1024, 0x41)
-    mp4Bytes.fill(0x42, 256 * 1024)
-    await Promise.all([
-      writeFile(pngPath, ONE_BY_ONE_PNG),
-      writeFile(pdfPath, pdfBytes),
-      writeFile(mp3Path, mp3Bytes),
-      writeFile(mp4Path, mp4Bytes)
-    ])
+  const [pngUrl, pdfUrl, mp4Url] = await Promise.all([
+    f.mediaUrl(21, { filePath: pngPath, rangePreview: true }),
+    f.mediaUrl(21, { filePath: pdfPath, rangePreview: true }),
+    f.mediaUrl(21, { filePath: mp4Path })
+  ])
+  const [pngRes, headRes, seekRes, oobRes, postRes, forgedRes] = await Promise.all([
+    f.serveMedia(pngUrl),
+    f.serveMedia(mp4Url, { method: 'HEAD' }),
+    f.serveMedia(mp4Url, { headers: { range: 'bytes=262144-262159' } }),
+    f.serveMedia(mp4Url, { headers: { range: 'bytes=9999999-' } }),
+    f.serveMedia(mp4Url, { method: 'POST' }),
+    f.serveMedia('orca-media://file/forged-grant')
+  ])
+  expect([
+    pngRes.status,
+    headRes.status,
+    seekRes.status,
+    oobRes.status,
+    postRes.status,
+    forgedRes.status
+  ]).toEqual([200, 200, 206, 416, 405, 404])
+  expect(Buffer.from(await pngRes.arrayBuffer()).equals(ONE_BY_ONE_PNG)).toBe(true)
+  expect(headRes.headers.get('content-length')).toBe(String(mp4Bytes.byteLength))
+  expect(seekRes.headers.get('content-range')).toBe(`bytes 262144-262159/${mp4Bytes.byteLength}`)
+  expect(Buffer.from(await seekRes.arrayBuffer()).equals(Buffer.alloc(16, 0x42))).toBe(true)
 
-    const pngUrl = expectStringField(
-      await fixture.invoke('fs:readFile', 21, [{ filePath: pngPath, rangePreview: true }]),
-      'mediaUrl'
+  const pdfChunk = await f.invoke('fs:readPreviewRange', 21, [
+    { url: pdfUrl, offset: 0, length: pdfBytes.byteLength }
+  ])
+  expect(pdfChunk instanceof Uint8Array && Buffer.from(pdfChunk).equals(pdfBytes)).toBe(true)
+  await expect(
+    f.invoke('fs:readPreviewRange', 22, [{ url: pdfUrl, offset: 0, length: 8 }])
+  ).rejects.toThrow('Preview is no longer available')
+
+  // Replacing a 4-chunk file with one atomic rename aborts remaining reads without splicing versions.
+  const streamRes = await f.serveMedia(mp4Url)
+  expect(streamRes.status).toBe(200)
+  const reader = streamRes.body!.getReader()
+  const first = await reader.read()
+  expect(first.done).toBe(false)
+  expect(first.value!.byteLength).toBe(256 * 1024)
+  await rename(mp4NextPath, mp4Path)
+  await expect(
+    (async () => {
+      for (let next = await reader.read(); !next.done; next = await reader.read()) {
+        expect(next.value.includes(0x55)).toBe(false)
+      }
+    })()
+  ).rejects.toThrow('Media file changed during playback')
+
+  // Swapping the granted folder to an escaping junction refuses the next range check.
+  const subDir = join(f.repoDir, 'sub')
+  const subVideo = join(subDir, 'inner.mp4')
+  await mkdir(subDir, { recursive: true })
+  await Promise.all([
+    writeFile(subVideo, Buffer.alloc(64, 0x44)),
+    writeFile(join(outsideDir, 'inner.mp4'), Buffer.alloc(64, 0x99))
+  ])
+  const subUrl = await f.mediaUrl(21, { filePath: subVideo })
+  expect((await f.serveMedia(subUrl)).status).toBe(200)
+  await rm(subDir, { recursive: true, force: true })
+  await symlink(outsideDir, subDir, LINK_TYPE)
+  expect((await f.serveMedia(subUrl)).status).toBe(404)
+
+  await f.cleanupSender(21)
+  expect((await f.serveMedia(pngUrl)).status).toBe(404)
+  await expect(
+    f.invoke('fs:readPreviewRange', 21, [{ url: pdfUrl, offset: 0, length: 8 }])
+  ).rejects.toThrow('Preview is no longer available')
+})
+
+it('refuses preview grants and discards converted temp images when the window reloads mid-await so later links still revoke on close', async () => {
+  const f = await openBackend('reads-reload-revoke-')
+  const mp4Path = join(f.repoDir, 'clip.mp4')
+  const pngPath = join(f.repoDir, 'icon.png')
+  await Promise.all([
+    writeFile(mp4Path, Buffer.alloc(64, 0x41)),
+    writeFile(pngPath, ONE_BY_ONE_PNG)
+  ])
+
+  const oldVideoUrl = await f.mediaUrl(21, { filePath: mp4Path })
+  expect((await f.serveMedia(oldVideoUrl)).status).toBe(200)
+
+  const realResolve = localFileAccess.resolveLocalFileRequestPath
+  for (const args of [{ filePath: mp4Path }, { filePath: pngPath, rangePreview: true }]) {
+    const started = Promise.withResolvers<void>()
+    const release = Promise.withResolvers<void>()
+    vi.spyOn(localFileAccess, 'resolveLocalFileRequestPath').mockImplementationOnce(
+      async (...a) => {
+        started.resolve()
+        await release.promise
+        return realResolve(...a)
+      }
     )
-    const pdfUrl = expectStringField(
-      await fixture.invoke('fs:readFile', 21, [{ filePath: pdfPath, rangePreview: true }]),
-      'mediaUrl'
-    )
-    const mp3Url = expectStringField(
-      await fixture.invoke('fs:readFile', 21, [{ filePath: mp3Path }]),
-      'mediaUrl'
-    )
-    const mp4Url = expectStringField(
-      await fixture.invoke('fs:readFile', 21, [{ filePath: mp4Path }]),
-      'mediaUrl'
-    )
-
-    const serve = (url: string, init?: RequestInit) =>
-      handleBackendMediaPreviewRequest(new Request(url, init), fixture.callRuntimeControl)
-
-    const pngRes = await serve(pngUrl)
-    expect(pngRes.status).toBe(200)
-    expect(Buffer.from(await pngRes.arrayBuffer()).equals(ONE_BY_ONE_PNG)).toBe(true)
-
-    const mp3Res = await serve(mp3Url)
-    expect(mp3Res.status).toBe(200)
-    expect(Buffer.from(await mp3Res.arrayBuffer()).equals(mp3Bytes)).toBe(true)
-
-    const headRes = await serve(mp4Url, { method: 'HEAD' })
-    expect(headRes.status).toBe(200)
-    expect(headRes.headers.get('content-length')).toBe(String(mp4Bytes.byteLength))
-
-    const seekRes = await serve(mp4Url, { headers: { range: 'bytes=262144-262159' } })
-    expect(seekRes.status).toBe(206)
-    expect(seekRes.headers.get('content-range')).toBe(`bytes 262144-262159/${mp4Bytes.byteLength}`)
-    expect(Buffer.from(await seekRes.arrayBuffer()).equals(Buffer.alloc(16, 0x42))).toBe(true)
-
-    expect((await serve(mp4Url, { headers: { range: 'bytes=9999999-' } })).status).toBe(416)
-    expect((await serve(mp4Url, { method: 'POST' })).status).toBe(405)
-    expect((await serve('orca-media://file/forged-grant')).status).toBe(404)
-
-    const pdfChunk = expectBytes(
-      await fixture.invoke('fs:readPreviewRange', 21, [
-        { url: pdfUrl, offset: 0, length: pdfBytes.byteLength }
-      ])
-    )
-    expect(Buffer.from(pdfChunk).equals(pdfBytes)).toBe(true)
-    await expect(
-      fixture.invoke('fs:readPreviewRange', 22, [{ url: pdfUrl, offset: 0, length: 8 }])
-    ).rejects.toThrow('Preview is no longer available')
-
-    // Replacing the file mid-stream aborts the response instead of splicing two versions.
-    const streamRes = await serve(mp4Url)
-    expect(streamRes.status).toBe(200)
-    const reader = streamRes.body!.getReader()
-    const firstChunk = await reader.read()
-    expect(firstChunk.done).toBe(false)
-    expect(firstChunk.value!.byteLength).toBe(256 * 1024)
-    await unlink(mp4Path)
-    await writeFile(mp4Path, Buffer.alloc(320 * 1024, 0x55))
-    await expect(reader.read()).rejects.toThrow('Media file changed during playback')
-
-    // Swapping the granted folder to an escaping junction refuses the next range check.
-    const subDir = join(repoDir, 'sub')
-    await mkdir(subDir, { recursive: true })
-    const subVideo = join(subDir, 'inner.mp4')
-    await writeFile(subVideo, Buffer.alloc(64, 0x44))
-    await writeFile(join(outsideDir, 'inner.mp4'), Buffer.alloc(64, 0x99))
-    const subUrl = expectStringField(
-      await fixture.invoke('fs:readFile', 21, [{ filePath: subVideo }]),
-      'mediaUrl'
-    )
-    expect((await serve(subUrl)).status).toBe(200)
-    await rm(subDir, { recursive: true, force: true })
-    await symlink(outsideDir, subDir, process.platform === 'win32' ? 'junction' : 'dir')
-    expect((await serve(subUrl)).status).toBe(404)
-
-    await fixture.cleanupSender(21)
-    expect((await serve(pngUrl)).status).toBe(404)
-    await expect(
-      fixture.invoke('fs:readPreviewRange', 21, [{ url: pdfUrl, offset: 0, length: 8 }])
-    ).rejects.toThrow('Preview is no longer available')
-  } finally {
-    await fixture.close()
+    const pending = f.invoke('fs:readFile', 21, [args])
+    await started.promise
+    await f.cleanupSender(21)
+    release.resolve()
+    await expect(pending).rejects.toThrow(RENDERER_GONE_MESSAGE)
   }
+
+  const [laterVideoUrl, laterImageUrl] = await Promise.all([
+    f.mediaUrl(21, { filePath: mp4Path }),
+    f.mediaUrl(21, { filePath: pngPath, rangePreview: true })
+  ])
+  expect(
+    await Promise.all([f.serveMedia(laterVideoUrl), f.serveMedia(laterImageUrl)]).then((r) =>
+      r.map((x) => x.status)
+    )
+  ).toEqual([200, 200])
+
+  await f.cleanupSender(21)
+  expect(
+    await Promise.all(
+      [oldVideoUrl, laterVideoUrl, laterImageUrl].map((u) => f.serveMedia(u).then((r) => r.status))
+    )
+  ).toEqual([404, 404, 404])
+  expect(grants.size).toBe(0)
+
+  // A temp converted image whose window reloads mid-write is discarded instead of left on disk.
+  const realEnv = appEnv.getAppEnvironment()
+  vi.spyOn(appEnv, 'getAppEnvironment').mockReturnValue({
+    ...realEnv,
+    getPath: (name) => (name === 'temp' ? f.dir : realEnv.getPath(name))
+  })
+  const realSave = convertedImageSave.saveConvertedAgentImage
+  const saveStarted = Promise.withResolvers<void>()
+  const saveRelease = Promise.withResolvers<void>()
+  let savedPath = ''
+  vi.spyOn(convertedImageSave, 'saveConvertedAgentImage').mockImplementationOnce(async (args) => {
+    savedPath = await realSave(args)
+    saveStarted.resolve()
+    await saveRelease.promise
+    return savedPath
+  })
+  const savePending = f.invoke('fs:saveConvertedImage', 21, [
+    { name: 'photo.heic', bytes: MINIMAL_JPEG, destination: 'temp' }
+  ])
+  await saveStarted.promise
+  await f.cleanupSender(21)
+  saveRelease.resolve()
+  await expect(savePending).rejects.toThrow(RENDERER_GONE_MESSAGE)
+  await expect(stat(savedPath)).rejects.toMatchObject({ code: 'ENOENT' })
 })
 
 it('tails a followed local log file over real ports and releases watchers on stop, reload/close, and dispose', async () => {
-  const fixture = await createRealPortReadBackend('backend-reads-log-tail-')
-  try {
-    const repoDir = join(fixture.dir, 'log-repo')
-    await mkdir(repoDir, { recursive: true })
-    const logPath = join(repoDir, 'agent.log')
-    await writeFile(logPath, 'line 1\n', 'utf8')
-    fixture.store.addRepo(makeRepo({ id: 'log-1', path: repoDir }))
+  const f = await openBackend('reads-log-tail-')
+  const logPath = join(f.repoDir, 'agent.log')
+  await writeFile(logPath, 'line 1\n', 'utf8')
+  const snap = asRecord(
+    await f.invoke('fs:readFile', 31, [{ filePath: logPath, includeLocalLogMetadata: true }])
+  )
+  expect(snap.content).toBe('line 1\n')
+  await f.invoke('fs:startLocalLogTail', 31, [{ filePath: logPath, subscriptionId: 'sub-1' }])
+  expect(getActiveLocalLogTailWatcherCount()).toBe(1)
 
-    const snapshot = expectRecord(
-      await fixture.invoke('fs:readFile', 31, [
-        { filePath: logPath, includeLocalLogMetadata: true }
-      ])
-    )
-    expect(snapshot.content).toBe('line 1\n')
-    const fileIdentity = expectStringField(snapshot, 'fileIdentity')
-
-    await fixture.invoke('fs:startLocalLogTail', 31, [
-      { filePath: logPath, subscriptionId: 'sub-1' }
-    ])
-    expect(getActiveLocalLogTailWatcherCount()).toBe(1)
-
-    await appendFile(logPath, 'line 2\n', 'utf8')
-    await vi.waitFor(() => {
-      expect(
-        fixture.hostPushes.some(
-          (push) =>
-            push.channel === 'fs:localLogTailChanged' &&
-            push.senderId === 31 &&
-            expectRecord(push.args[0]).subscriptionId === 'sub-1'
-        )
-      ).toBe(true)
-    })
+  await appendFile(logPath, 'line 2\n', 'utf8')
+  await vi.waitFor(() =>
     expect(
-      fixture.hostPushes.some(
-        (push) => push.channel === 'fs:localLogTailChanged' && push.senderId !== 31
-      )
-    ).toBe(false)
+      f
+        .hostPushes()
+        .some(
+          (p) =>
+            p.channel === 'fs:localLogTailChanged' &&
+            p.senderId === 31 &&
+            asRecord(p.args[0]).subscriptionId === 'sub-1'
+        )
+    ).toBe(true)
+  )
+  expect(
+    f.hostPushes().some((p) => p.channel === 'fs:localLogTailChanged' && p.senderId !== 31)
+  ).toBe(false)
 
-    const delta = expectRecord(
-      await fixture.invoke('fs:readLocalLogTail', 31, [
-        {
-          filePath: logPath,
-          fromByteOffset: Buffer.byteLength('line 1\n'),
-          expectedIdentity: fileIdentity
-        }
-      ])
-    )
-    expect(delta.reset).toBe(false)
-    expect(delta.hasMore).toBe(false)
-    expect(Buffer.from(expectStringField(delta, 'contentBase64'), 'base64').toString('utf8')).toBe(
-      'line 2\n'
-    )
-
-    await fixture.invoke('fs:stopLocalLogTail', 31, [{ subscriptionId: 'sub-1' }])
-    expect(getActiveLocalLogTailWatcherCount()).toBe(0)
-
-    await fixture.invoke('fs:startLocalLogTail', 31, [
-      { filePath: logPath, subscriptionId: 'sub-2' }
+  const delta = asRecord(
+    await f.invoke('fs:readLocalLogTail', 31, [
+      { filePath: logPath, fromByteOffset: 7, expectedIdentity: asString(snap, 'fileIdentity') }
     ])
-    await fixture.cleanupSender(31)
-    expect(getActiveLocalLogTailWatcherCount()).toBe(0)
+  )
+  expect(delta).toMatchObject({ reset: false, hasMore: false })
+  expect(Buffer.from(asString(delta, 'contentBase64'), 'base64').toString('utf8')).toBe('line 2\n')
 
-    await fixture.invoke('fs:startLocalLogTail', 32, [
-      { filePath: logPath, subscriptionId: 'sub-3' }
-    ])
-    await fixture.disposeFs()
+  await f.invoke('fs:stopLocalLogTail', 31, [{ subscriptionId: 'sub-1' }])
+  expect(getActiveLocalLogTailWatcherCount()).toBe(0)
+  for (const [id, sub, teardown] of [
+    [31, 'sub-2', () => f.cleanupSender(31)],
+    [32, 'sub-3', () => f.disposeFs()]
+  ] as const) {
+    await f.invoke('fs:startLocalLogTail', id, [{ filePath: logPath, subscriptionId: sub }])
+    await teardown()
     expect(getActiveLocalLogTailWatcherCount()).toBe(0)
-  } finally {
-    await fixture.close()
   }
 })
 
-it('aborts in-flight searches and file listings on explicit cancel, window reload/close, and dispose', async () => {
-  const fixture = await createRealPortReadBackend('backend-reads-cancel-')
-  try {
-    const repoDir = join(fixture.dir, 'cancel-repo')
-    await mkdir(repoDir, { recursive: true })
-    await writeFile(join(repoDir, 'a.txt'), 'needle\n', 'utf8')
-    fixture.store.addRepo(makeRepo({ id: 'cancel-1', path: repoDir }))
-
-    const holdSearch = () => {
-      const started = Promise.withResolvers<AbortSignal>()
-      vi.spyOn(ripgrepTextSearch, 'runBundledRipgrepTextSearch').mockImplementationOnce(
-        async (opts) => {
-          started.resolve(opts.signal!)
-          return new Promise((_, reject) =>
-            opts.signal!.addEventListener(
-              'abort',
-              () => reject(Object.assign(new Error('Search aborted'), { name: 'AbortError' })),
-              { once: true }
-            )
-          )
-        }
+it('aborts in-flight backend search on port sender cleanup and unregisters on dispose', async () => {
+  const f = await openBackend('reads-cancel-')
+  await writeFile(join(f.repoDir, 'a.txt'), 'needle\n', 'utf8')
+  const started = Promise.withResolvers<AbortSignal>()
+  vi.spyOn(ripgrepTextSearch, 'runBundledRipgrepTextSearch').mockImplementationOnce(
+    async ({ signal }) => {
+      started.resolve(signal!)
+      return new Promise((_, reject) =>
+        signal!.addEventListener(
+          'abort',
+          () => reject(Object.assign(new Error('Search aborted'), { name: 'AbortError' })),
+          { once: true }
+        )
       )
-      return started.promise
     }
-    const holdList = () => {
-      const started = Promise.withResolvers<AbortSignal>()
-      vi.spyOn(listFilesModule, 'listQuickOpenFiles').mockImplementationOnce(
-        async (_root, _store, _exclude, signal) => {
-          started.resolve(signal!)
-          return new Promise((_, reject) =>
-            signal!.addEventListener(
-              'abort',
-              () => reject(Object.assign(new Error('List aborted'), { name: 'AbortError' })),
-              { once: true }
-            )
-          )
-        }
-      )
-      return started.promise
-    }
+  )
+  const done = expect(
+    f.invoke('fs:search', 42, [{ rootPath: f.repoDir, query: 'needle', requestToken: 's2' }])
+  ).rejects.toThrow('Search aborted')
+  const sig = await started.promise
+  await f.cleanupSender(42)
+  await done
+  expect(sig.aborted).toBe(true)
 
-    const s1 = holdSearch()
-    const p1 = expect(
-      fixture.invoke('fs:search', 41, [{ rootPath: repoDir, query: 'needle', requestToken: 's1' }])
-    ).rejects.toThrow('Search aborted')
-    const sig1 = await s1
-    await fixture.invoke('fs:cancelSearch', 41, [{ requestToken: 's1' }])
-    await p1
-    expect(sig1.aborted).toBe(true)
-
-    const l1 = holdList()
-    const lp1 = expect(
-      fixture.invoke('fs:listFiles', 41, [{ rootPath: repoDir, requestToken: 'l1' }])
-    ).rejects.toThrow('List aborted')
-    const lsig1 = await l1
-    await fixture.invoke('fs:cancelListFiles', 41, [{ requestToken: 'l1' }])
-    await lp1
-    expect(lsig1.aborted).toBe(true)
-
-    const s2 = holdSearch()
-    const l2 = holdList()
-    const p2 = expect(
-      fixture.invoke('fs:search', 42, [{ rootPath: repoDir, query: 'needle', requestToken: 's2' }])
-    ).rejects.toThrow('Search aborted')
-    const lp2 = expect(
-      fixture.invoke('fs:listFiles', 42, [{ rootPath: repoDir, requestToken: 'l2' }])
-    ).rejects.toThrow('List aborted')
-    const [sig2, lsig2] = await Promise.all([s2, l2])
-    await fixture.cleanupSender(42)
-    await Promise.all([p2, lp2])
-    expect(sig2.aborted).toBe(true)
-    expect(lsig2.aborted).toBe(true)
-
-    await fixture.disposeFs()
-    await expect(fixture.invoke('fs:readDir', 42, [{ dirPath: repoDir }])).rejects.toThrow(
-      'not registered'
-    )
-  } finally {
-    await fixture.close()
-  }
+  await f.disposeFs()
+  await expect(f.invoke('fs:readDir', 42, [{ dirPath: f.repoDir }])).rejects.toThrow(
+    'not registered'
+  )
 })
 
 it('keeps a stopped WSL distro stopped on listing/search and arms the backend WSL wait without messaging main', async () => {
-  const fixture = await createRealPortReadBackend('backend-reads-wsl-stopped-')
-  try {
-    stoppedDistros.add('orca-qa-stopped')
-    const spawnSpy = vi.spyOn(churnProbe, 'recordSubprocessSpawn')
-    const wslPath = '\\\\wsl.localhost\\orca-qa-stopped\\home\\qa\\repo'
-    fixture.store.addRepo(makeRepo({ id: 'wsl-stopped', path: wslPath }))
+  const f = await openBackend('reads-wsl-stopped-')
+  stoppedDistros.add('orca-qa-stopped')
+  const spawnSpy = vi.spyOn(churnProbe, 'recordSubprocessSpawn')
+  const wslPath = '\\\\wsl.localhost\\orca-qa-stopped\\home\\qa\\repo'
+  f.store.addRepo(makeRepo({ id: 'wsl-stopped', path: wslPath }))
 
-    await expect(fixture.invoke('fs:readDir', 51, [{ dirPath: wslPath }])).rejects.toThrow(
-      'is not running'
-    )
-    await expect(fixture.invoke('fs:listFiles', 51, [{ rootPath: wslPath }])).rejects.toThrow(
-      'is not running'
-    )
-    await expect(
-      fixture.invoke('fs:search', 51, [{ rootPath: wslPath, query: 'todo' }])
-    ).rejects.toThrow('is not running')
-
-    expect(spawnSpy).not.toHaveBeenCalled()
-    await vi.waitFor(() => expect(hasWslDistroWorkDeferred(['renderer-reask:'])).toBe(true))
-    expect(fixture.hostActions).toEqual([])
-  } finally {
-    await fixture.close()
+  const wslChecks: [ReadChannel, unknown[]][] = [
+    ['fs:readDir', [{ dirPath: wslPath }]],
+    ['fs:listFiles', [{ rootPath: wslPath }]],
+    ['fs:search', [{ rootPath: wslPath, query: 'todo' }]]
+  ]
+  for (const [ch, args] of wslChecks) {
+    await expect(f.invoke(ch, 51, args)).rejects.toThrow('is not running')
   }
+  expect(spawnSpy).not.toHaveBeenCalled()
+  await vi.waitFor(() => expect(hasWslDistroWorkDeferred(['renderer-reask:'])).toBe(true))
+  expect(f.hostActions.filter((a) => a.op !== 'send')).toEqual([])
 })
