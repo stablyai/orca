@@ -11,3 +11,10 @@ export function lowerAiVaultServicePriority(pid: number | undefined): boolean {
     return false
   }
 }
+
+/** A busy CPU starves a below-normal Windows process for tens of seconds, so it must not start as one. */
+export function lowerOwnPriorityAfterWindowsStart(): void {
+  if (process.platform === 'win32') {
+    lowerAiVaultServicePriority(process.pid)
+  }
+}

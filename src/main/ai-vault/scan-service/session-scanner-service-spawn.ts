@@ -145,7 +145,10 @@ export function spawnAiVaultServiceProcess(
   }
   child.on('message', onScannerReadyMessage)
   child.once('exit', () => child.off('message', onScannerReadyMessage))
-  lowerAiVaultServicePriority(child.pid)
+  // A Windows child lowers itself once ready.
+  if (process.platform !== 'win32') {
+    lowerAiVaultServicePriority(child.pid)
+  }
   child.unref()
   return child
 }
