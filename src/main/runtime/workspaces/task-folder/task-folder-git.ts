@@ -92,7 +92,7 @@ export function taskFolderAnchorBases(
   }
 }
 
-function qualifyRefWithRemote(
+export function qualifyRefWithRemote(
   ref: string | undefined,
   remote: string | undefined
 ): string | undefined {
@@ -225,12 +225,13 @@ async function resolveTaskFolderMemberBaseRef(args: MemberBase): Promise<string 
   return undefined
 }
 
+/** Returns the base ref the member's branch started from, if one was named. */
 export async function addTaskFolderGitMember(
   args: MemberBase & {
     branchName: string
     checkoutPath: string
   }
-): Promise<void> {
+): Promise<string | undefined> {
   const branch = assertSafeGitArg(args.branchName, 'branch')
   if (await taskFolderBranchExists(args.repoPath, branch)) {
     throw new Error(
@@ -260,4 +261,5 @@ export async function addTaskFolderGitMember(
       { ...options, remoteTrackingBase: remoteTrackingBase ?? undefined }
     )
   }
+  return base
 }

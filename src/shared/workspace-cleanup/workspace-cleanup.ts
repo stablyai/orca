@@ -42,6 +42,8 @@ export type WorkspaceCleanupMergeEvidence = {
   aheadOfDefault: number
   /** Set only for a released orchestration worker's workspace: every change on HEAD is in its coordinator's branch. */
   headInCoordinatorBranch?: boolean
+  /** This evidence is a companion repo's, whose merged review is left out: its number and head are not the row's. */
+  companionMerged?: boolean
 }
 
 export type WorkspaceCleanupInactivityInput = {
@@ -300,6 +302,7 @@ export function getWorkspaceCleanupMergeReasons(
   // A Git-proved squash or rebase is a merge even when no review was cached for the branch.
   const merged =
     merge.mergedReview?.containsHead === true ||
+    merge.companionMerged === true ||
     (merge.headInDefaultBranch && (merge.aheadOfDefault > 0 || merge.mergedReview !== undefined))
   if (merged) {
     return ['merged']
