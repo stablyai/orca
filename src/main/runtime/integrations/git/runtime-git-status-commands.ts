@@ -27,9 +27,16 @@ import {
   type RuntimeGitCommandHost,
   type RuntimeGitTarget
 } from './runtime-git-command-target'
-import { assertRuntimeReadWslDistroRunning } from './runtime-wsl-background-read-gate'
+import {
+  assertRuntimeReadWslDistroRunning,
+  readRuntimeGitUnlessWslStopped
+} from './runtime-wsl-background-read-gate'
 import { isFolderRepo } from '../../../../shared/repository/repo-kind'
-import { getRepoExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import {
+  getRepoExecutionHostId,
+  LOCAL_EXECUTION_HOST_ID
+} from '../../../../shared/execution-host/execution-host'
+import { guardWslUncPathAccess } from '../../../wsl/filesystem/wsl-unc-access-gate'
 import type { WorktreeAtRiskLocalFiles } from '../../../../shared/worktree/removal/at-risk-local-files'
 import { readWorktreeAtRiskLocalFiles } from '../../../git/worktrees/removal/worktree-at-risk-local-files'
 
@@ -51,9 +58,14 @@ export class RuntimeGitStatusCommands {
 
   async getRuntimeGitStatus(
     worktreeSelector: string,
-    options?: GitProviderStatusOptions
+    /** `wakeWslDistro`: a user act (switching here, Retry) that may start a stopped WSL distro. */
+    {
+      wakeWslDistro,
+      ...options
+    }: Omit<GitProviderStatusOptions, 'pushTarget'> & {
+      wakeWslDistro?: boolean
+    } = {}
   ): Promise<GitStatusResult> {
-    // A client showing this workspace is a user act; its status is the implicit wake (E9).
     const target = await this.host.resolveRuntimeGitTarget(worktreeSelector)
     // Git would report an enclosing repo's changes, with ../ paths, for a folder project inside it;
     // answer as Git does for a plain folder so clients keep skipping repository-only reads.
@@ -70,9 +82,30 @@ export class RuntimeGitStatusCommands {
       }
     }
     const provider = requireRuntimeGitProvider(target)
-    return options
-      ? provider.getStatus(target.worktree.path, options)
-      : provider.getStatus(target.worktree.path)
+    const statusOptions: GitProviderStatusOptions = target.worktree.pushTarget
+      ? { ...options, pushTarget: target.worktree.pushTarget }
+      : options
+    const read = () =>
+      Object.keys(statusOptions).length > 0
+        ? provider.getStatus(target.worktree.path, statusOptions)
+        : provider.getStatus(target.worktree.path)
+    if (target.executionHostId !== LOCAL_EXECUTION_HOST_ID) {
+      return read()
+    }
+    // A client's poll must not boot a stopped distro (E9), as the desktop IPC twin refuses it.
+    return guardWslUncPathAccess(target.worktree.path, read, {
+      wake: wakeWslDistro === true,
+      wslDistro: localGitOptionsForTarget(target).wslDistro
+    })
+  }
+
+  /**
+   * Runs a client's Git mutation as a user act (E9): it may start a stopped WSL distro, and passive
+   * reads trust the distro again once it settles.
+   */
+  async runRuntimeGitUserAct<T>(worktreeSelector: string, act: () => Promise<T>): Promise<T> {
+    const target = await this.host.resolveRuntimeGitTarget(worktreeSelector)
+    return readRuntimeGitUnlessWslStopped(target, act, true)
   }
 
   async getRuntimeGitSubmoduleStatus(
@@ -103,10 +136,15 @@ export class RuntimeGitStatusCommands {
 
   async getRuntimeGitHistory(
     worktreeSelector: string,
-    options: GitHistoryOptions = {}
+    options: GitHistoryOptions = {},
+    wakeWslDistro = false
   ): Promise<GitHistoryResult> {
-    const target = await resolveGatedGitTarget(this.host, worktreeSelector)
-    return requireRuntimeGitProvider(target).getHistory(target.worktree.path, options)
+    const target = await this.host.resolveRuntimeGitTarget(worktreeSelector)
+    return readRuntimeGitUnlessWslStopped(
+      target,
+      () => requireRuntimeGitProvider(target).getHistory(target.worktree.path, options),
+      wakeWslDistro
+    )
   }
 
   async getRuntimeGitConflictOperation(worktreeSelector: string): Promise<GitConflictOperation> {
@@ -197,8 +235,15 @@ export class RuntimeGitStatusCommands {
     }
   }
 
-  async listRuntimeGitLocalBranches(worktreeSelector: string): Promise<RuntimeGitLocalBranches> {
+  async listRuntimeGitLocalBranches(
+    worktreeSelector: string,
+    wakeWslDistro = false
+  ): Promise<RuntimeGitLocalBranches> {
     const target = await this.host.resolveRuntimeGitTarget(worktreeSelector)
-    return requireRuntimeGitProvider(target).listLocalBranches(target.worktree.path)
+    return readRuntimeGitUnlessWslStopped(
+      target,
+      () => requireRuntimeGitProvider(target).listLocalBranches(target.worktree.path),
+      wakeWslDistro
+    )
   }
 }

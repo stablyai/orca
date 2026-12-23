@@ -15,6 +15,7 @@ import {
   botItemsPageKey,
   botItemsPageOpenParam,
   isBotItemsPageInFront,
+  useCoverUntilBotItemsPage,
   useBotItemsPagePublished
 } from '../bots/bot-items-page-host'
 import { MobileBotAvatar } from '../bots/MobileBotAvatar'
@@ -48,10 +49,11 @@ import {
 } from './tabs/pending-session-selection'
 import type { MobileSessionPanelRouteActionsModel } from './use-mobile-session-panel-route-actions'
 import type { MobileNewTabBotActions } from './tabs/MobileNewTabSheet'
-import type { MobileSessionItemLink } from './mobile-session-item-target'
+import { BOT_ITEMS_LIST_REQUEST, type MobileSessionItemLink } from './mobile-session-item-target'
 import { SESSION_PANE_INTENT_PARAM } from './session-pane-intent'
 import { useSessionRouteRequest } from './use-session-route-request'
 import { useOpenMobileSession } from './use-open-mobile-session'
+import { ITEM_ONLY_PARAM } from '../navigation/host-stack-navigation'
 
 const ITEMS_LIST: BotPanelOpen = { tab: 'items' }
 
@@ -77,7 +79,8 @@ export function useMobileSessionBot(
     activePanel,
     setActivePanel,
     handlePanelTap,
-    botItemsPageSlot
+    botItemsPageSlot,
+    itemOnly
   } = scope
   const executionHost = useWorkspaceExecutionHost()
   const botsOnPhone = useRouteCapability(BOTS_MOBILE_RUNTIME_CAPABILITY)
@@ -137,7 +140,9 @@ export function useMobileSessionBot(
     (open: BotPanelOpen, options?: { restored?: boolean }) => {
       const now = opener.current
       now.refreshRouteBot?.()
-      if (now.canDockPanel) {
+      // A direct Activity open needs its own Back destination at every width.
+      const only = 'only' in open && open.only
+      if (now.canDockPanel && !only) {
         setBotPanel(open)
         now.setActivePanel('items')
       } else if (now.published) {
@@ -146,7 +151,8 @@ export function useMobileSessionBot(
         }
         now.handlePanelTap('items', {
           at: botItemsPageOpenParam(open, now.botItemsPageSlot),
-          ...(options?.restored ? { [BOT_ITEMS_RESTORED_PARAM]: '1' } : {})
+          ...(options?.restored ? { [BOT_ITEMS_RESTORED_PARAM]: '1' } : {}),
+          ...(only ? { [ITEM_ONLY_PARAM]: '1' } : {})
         })
       } else {
         waiting.current = { key: now.pageKey, open, restored: options?.restored }
@@ -193,7 +199,7 @@ export function useMobileSessionBot(
         return
       }
       if (!target.opensFirst) {
-        openBotPanel({ item: target.uid })
+        openBotPanel({ item: target.uid, fromChat: true })
         return
       }
       openMobileSession({
@@ -225,16 +231,21 @@ export function useMobileSessionBot(
       openBotPanelWithOptions(pending.open, { restored: pending.restored })
     }
   }, [pageKey, published, canDockPanel, openBotPanelWithOptions])
-  // The page reads the bot's requests as it opens, so the push's request needs no route read.
+  const paneRequest = useSessionRouteRequest('paneKey', SESSION_PANE_INTENT_PARAM)
+  // Later notifications can reuse this session after an item opens its chat.
+  const [initial] = useState(() => (itemOnly ? { paneRequest, accessId: access?.requestId } : null))
+  const directAccess = useRef(initial?.accessId)
   const accessId = access && itemsOnPhone ? access.requestId : null
   useEffect(() => {
     if (accessId && access) {
+      const only = directAccess.current === accessId
+      directAccess.current = undefined
       access.reviewed()
-      openBotPanel({ access: accessId })
+      const list = accessId === BOT_ITEMS_LIST_REQUEST
+      openBotPanel(list ? ITEMS_LIST : { access: accessId, ...(only ? { only: true } : {}) })
     }
   }, [accessId, access, openBotPanel])
   // An item question's push or cold/handed-off Items route opens once the bot is read.
-  const paneRequest = useSessionRouteRequest('paneKey', SESSION_PANE_INTENT_PARAM)
   const openedPaneRequest = useRef<typeof paneRequest>(null)
   useEffect(() => {
     if (!itemsOnPhone || openedPaneRequest.current === paneRequest) {
@@ -243,12 +254,18 @@ export function useMobileSessionBot(
     const itemUid = botItemUidOfPaneKey(paneRequest?.value)
     if (itemUid) {
       openedPaneRequest.current = paneRequest
-      openBotPanel({ item: itemUid })
+      openBotPanel(
+        initial?.paneRequest === paneRequest ? { item: itemUid, only: true } : { item: itemUid }
+      )
     } else if (paneRequest?.value === BOT_ITEMS_OPEN_PANE_KEY) {
       openedPaneRequest.current = paneRequest
       openBotPanelWithOptions(ITEMS_LIST, { restored: true })
     }
-  }, [paneRequest, itemsOnPhone, openBotPanel, openBotPanelWithOptions])
+  }, [paneRequest, itemsOnPhone, initial, openBotPanel, openBotPanelWithOptions])
+  const coverBot = useCoverUntilBotItemsPage(
+    pageKey,
+    Boolean(initial?.accessId || botItemUidOfPaneKey(initial?.paneRequest?.value))
+  )
   const now = useNow(60_000, routeBot !== null)
 
   const botStatus = useMemo(() => {
@@ -408,6 +425,7 @@ export function useMobileSessionBot(
 
   return {
     routeBot,
+    coverBot,
     botStatus,
     itemsOnPhone,
     botPanel,

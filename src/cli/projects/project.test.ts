@@ -184,6 +184,56 @@ describe('project setup-update --kind git on a WSL host Windows-drive folder', (
   })
 })
 
+describe('project setup-existing-folder --kind folder for a repo-keyed project', () => {
+  it('forwards a re-run for the folder the project already holds, but refuses a new folder', async () => {
+    const docs = resolve(CWD, 'docs')
+    const placeholder = resolve(CWD, 'placeholder')
+    const setup = { projectId: 'repo:docs', hostId: 'local', setupState: 'ready' }
+    const client = new RuntimeClient('/mock/orca', undefined, null, null)
+    vi.spyOn(client, 'call').mockImplementation(async (method) => ({
+      id: 'req-1',
+      ok: true,
+      _meta: { runtimeId: 'mock-host' },
+      result:
+        method === 'projectHostSetup.list'
+          ? {
+              setups: [
+                { ...setup, repoId: 'docs', path: docs },
+                { ...setup, repoId: '', path: placeholder }
+              ]
+            }
+          : method === 'project.list'
+            ? { projects: [] }
+            : {}
+    }))
+    const run = (path: string, host = 'local') =>
+      PROJECT_HANDLERS['project setup-existing-folder']!({
+        flags: new Map([
+          ['path', path],
+          ['kind', 'folder'],
+          ['host', host],
+          ['project', 'repo:docs']
+        ]),
+        client,
+        cwd: CWD,
+        json: true
+      })
+
+    await run(docs)
+    expect(sentPath('project setup-existing-folder', client)).toBe(docs)
+    // A paired server lists its own setups as local.
+    vi.mocked(client.call).mockClear()
+    await run(docs, 'runtime:env-1')
+    expect(sentPath('project setup-existing-folder', client)).toBe(docs)
+    vi.mocked(client.call).mockClear()
+    // `setup-create --state ready` stores a setup with no folder behind it.
+    for (const path of [resolve(CWD, 'other'), placeholder]) {
+      await expect(run(path)).rejects.toThrow('no folder set up at that path on this host')
+    }
+    expect(sentPath('project setup-existing-folder', client)).toBeUndefined()
+  })
+})
+
 describe('empty --kind', () => {
   it('repo add rejects an empty --kind before calling the runtime', async () => {
     const client = createClient()
@@ -210,6 +260,50 @@ describe('empty --kind', () => {
     await expect(
       PROJECT_HANDLERS[command]!({ flags, client, cwd: CWD, json: true })
     ).rejects.toThrow('--kind must be git or folder')
+    expect(client.call).not.toHaveBeenCalled()
+  })
+})
+
+describe('repo set --upstream', () => {
+  it('clears the GitHub project link through repo.update', async () => {
+    const client = createClient()
+    vi.mocked(client.call).mockResolvedValue({
+      id: 'req-1',
+      ok: true,
+      _meta: { runtimeId: 'mock-host' },
+      result: { repo: { id: 'r1' } }
+    })
+    vi.spyOn(console, 'log').mockImplementation(() => {})
+
+    await REPO_HANDLERS['repo set']!({
+      flags: new Map<string, string | boolean>([
+        ['repo', 'id:r1'],
+        ['upstream', 'none']
+      ]),
+      client,
+      cwd: CWD,
+      json: true
+    })
+
+    expect(vi.mocked(client.call).mock.calls).toEqual([
+      ['repo.update', { repo: 'id:r1', updates: { upstream: null } }]
+    ])
+  })
+
+  it('refuses any other value before calling the runtime', async () => {
+    const client = createClient()
+    await expect(
+      REPO_HANDLERS['repo set']!({
+        flags: new Map<string, string | boolean>([
+          ['repo', 'id:r1'],
+          ['upstream', 'acme/widgets'],
+          ['browser-profile', 'work']
+        ]),
+        client,
+        cwd: CWD,
+        json: true
+      })
+    ).rejects.toThrow('--upstream must be none.')
     expect(client.call).not.toHaveBeenCalled()
   })
 })

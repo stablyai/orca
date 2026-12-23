@@ -292,11 +292,13 @@ export function checksPanelDivergedTwins(
   const pushesToUpstream = pushTarget
     ? `${pushTarget.remoteName}/${pushTarget.branchName}` === remoteStatus.upstreamName
     : remoteStatus.pushesToUpstream === true
-  return {
-    action:
-      pushesToUpstream && orcaRebaseMarkerMatchesCollisionHead(orcaRebase, branch, remoteStatus)
-        ? 'force_push'
-        : 'pull',
-    upstream: remoteStatus.upstreamName
+  const action =
+    pushesToUpstream && orcaRebaseMarkerMatchesCollisionHead(orcaRebase, branch, remoteStatus)
+      ? 'force_push'
+      : 'pull'
+  // pull.ff=only makes Pull refuse the twin merge, so there is no Pull step to offer.
+  if (action === 'pull' && remoteStatus.pullFastForwardOnly) {
+    return undefined
   }
+  return { action, upstream: remoteStatus.upstreamName }
 }

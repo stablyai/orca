@@ -6,17 +6,14 @@ import {
   isOrcadLaunchFailure,
   orcadLaunchFailureRanProcess
 } from '../activation/orcad-launch-failure'
-import { orcadSlotDir, type OrcadSlotOptions } from '../activation/orcad-recovery-slot'
-import { isWindowsRemoteHost, joinRemotePath } from '../../ssh/remote-host/ssh-remote-platform'
-import { execOrcadRemote } from '../install/orcad-remote-runtime-control'
-import { readOrcadActivationRecord } from '../activation/orcad-activation-record-store'
+import type { OrcadSlotOptions } from '../activation/orcad-recovery-slot'
+import { joinRemotePath } from '../../ssh/remote-host/ssh-remote-platform'
 import { ORCAD_LOG_FILENAME } from '../install/orcad-remote-host-support'
-import { withOrcadLogTail } from '../install/orcad-remote-log-tail'
-import { readBoundedOrcadRemoteRecord } from '../install/orcad-remote-record-file'
-import { ORCAD_LOCK_FILE_NAME } from '../../orcad/instance-lock/orcad-instance-lock'
-import { MAX_ORCAD_LOCK_BYTES } from '../../orcad/instance-lock/orcad-instance-lock-reclaim'
+import { wakeLeavingFailedBun } from './orcad-managed-bun-wake'
+import { readMachineBoot, type MachineBoot } from './orcad-machine-boot'
 import { ManagedOrcadEventWindow } from './orcad-managed-event-window'
-import { wakeStoppedManagedOrcad } from './orcad-managed-wake'
+import { onForgetManagedOrcadAutomaticFailures } from './orcad-managed-loaded-state'
+import type { wakeStoppedManagedOrcad } from './orcad-managed-wake'
 
 export const MAX_FAILED_RUNS_PER_WINDOW = 3
 export const FAILED_RUN_WINDOW_MS = 10 * 60_000
@@ -102,6 +99,10 @@ export class ManagedOrcadCrashLoopBrake {
     return this.lastFailedStart.get(environmentId) ?? null
   }
 
+  recentFailures(environmentId: string): number {
+    return this.failures.recent(environmentId).length
+  }
+
   engaged(environmentId: string): boolean {
     return this.engagedHosts.has(environmentId)
   }
@@ -114,6 +115,12 @@ export class ManagedOrcadCrashLoopBrake {
     if (this.engaged(environmentId)) {
       this.engagedHosts.set(environmentId, detail)
     }
+  }
+
+  /** The next server's report of the run that ended belongs to the Bun build just left. */
+  forgetBunFailures(environmentId: string): void {
+    this.forget(environmentId)
+    this.countedFailedStarts.add(environmentId)
   }
 
   forget(environmentId: string): void {
@@ -138,9 +145,6 @@ export class ManagedOrcadCrashLoopBrake {
   }
 }
 
-/** Seconds come from the host's own clock, so desktop clock skew never enters the comparison. */
-type MachineBoot = { bootId: string; machine: string; bootedAt: number; readAt: number }
-
 const brake = new ManagedOrcadCrashLoopBrake()
 
 /** A braked host's refusal; it reports the server, never a failed update or action. */
@@ -154,6 +158,8 @@ export class OrcadCrashLoopError extends RemoteRuntimeClientError {
 export function getManagedOrcadCrashLoopBrake(): ManagedOrcadCrashLoopBrake {
   return brake
 }
+
+onForgetManagedOrcadAutomaticFailures((_userDataPath, environmentId) => brake.forget(environmentId))
 
 type ManagedOrcadSlot = OrcadSlotOptions
 
@@ -195,6 +201,18 @@ async function wakeUnlessEngaged(
   slot: ManagedOrcadSlot,
   onStarting?: () => void
 ): Promise<BrakedWake> {
+  return wakeLeavingFailedBun(brake, { environmentId, epoch, hostLabel, slot }, (budget) =>
+    wakeWithinBudget(environmentId, budget, hostLabel, slot, onStarting)
+  )
+}
+
+async function wakeWithinBudget(
+  environmentId: string,
+  epoch: number,
+  hostLabel: string,
+  slot: ManagedOrcadSlot,
+  onStarting?: () => void
+): Promise<BrakedWake> {
   if (brake.engaged(environmentId) && (await latchedRunEndedWithoutCrash(environmentId, slot))) {
     brake.forget(environmentId)
     // This wake starts the fresh budget, so it must count.
@@ -202,6 +220,7 @@ async function wakeUnlessEngaged(
   }
   try {
     // The brake refuses only a new launch, at the decision itself; live servers are reported as they are.
+    const { wakeStoppedManagedOrcad } = await import('./orcad-managed-wake')
     const wake = await wakeStoppedManagedOrcad(
       slot,
       onStarting,
@@ -238,33 +257,6 @@ async function recordLatchedBoot(environmentId: string, slot: ManagedOrcadSlot):
   }
 }
 
-/** Linux only; null elsewhere or when any part is missing. */
-async function readMachineBoot(slot: ManagedOrcadSlot): Promise<MachineBoot | null> {
-  if (isWindowsRemoteHost(slot.host)) {
-    return null
-  }
-  try {
-    const lines = (await execOrcadRemote(slot, ORCAD_MACHINE_BOOT_COMMAND)).trim().split('\n')
-    const [bootId, hostname, machineId, bootedAt, readAt] = lines.map((line) => line.trim())
-    const seconds = (value: string | undefined): number | null =>
-      value && /^\d+$/.test(value) ? Number(value) : null
-    const booted = seconds(bootedAt)
-    const read = seconds(readAt)
-    return lines.length === 5 && bootId && hostname && machineId && booted !== null && read !== null
-      ? { bootId, machine: `${hostname}\n${machineId}`, bootedAt: booted, readAt: read }
-      : null
-  } catch {
-    return null
-  }
-}
-
-/** Exported for its shell test. */
-export const ORCAD_MACHINE_BOOT_COMMAND =
-  '{ cat /proc/sys/kernel/random/boot_id && uname -n && cat /etc/machine-id && ' +
-  // Builtins: minimal distros ship no awk (#65477).
-  'while read -r orcad_key orcad_value; do if [ "$orcad_key" = btime ]; then ' +
-  'printf "%s\\n" "$orcad_value"; break; fi; done < /proc/stat && date +%s; } 2>/dev/null || :'
-
 /**
  * A served run releases orcad.lock on a clean exit. A reboot ends every run, but only a new boot of
  * the machine that answered when the brake engaged proves one: shared homes reach other machines.
@@ -290,6 +282,12 @@ async function latchedRunEndedWithoutCrash(
     return false
   }
   try {
+    const [{ readBoundedOrcadRemoteRecord }, { ORCAD_LOCK_FILE_NAME }, { MAX_ORCAD_LOCK_BYTES }] =
+      await Promise.all([
+        import('../install/orcad-remote-record-file'),
+        import('../../orcad/instance-lock/orcad-instance-lock'),
+        import('../../orcad/instance-lock/orcad-instance-lock-reclaim')
+      ])
     const lock = await readBoundedOrcadRemoteRecord(
       slot,
       joinRemotePath(slot.host, slot.userDataDir, ORCAD_LOCK_FILE_NAME),
@@ -318,6 +316,12 @@ async function crashLoopDetail(
     crashLoopMessage(hostLabel, `the active server's ${ORCAD_LOG_FILENAME}`)
   )
   try {
+    const [{ readOrcadActivationRecord }, { orcadSlotDir }, { withOrcadLogTail }] =
+      await Promise.all([
+        import('../activation/orcad-activation-record-store'),
+        import('../activation/orcad-recovery-slot'),
+        import('../install/orcad-remote-log-tail')
+      ])
     const active = (await readOrcadActivationRecord(slot)).active
     if (active) {
       const slotDir = orcadSlotDir(slot, active)

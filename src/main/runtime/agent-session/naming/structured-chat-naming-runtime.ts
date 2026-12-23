@@ -19,6 +19,10 @@ import {
   type ExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
 import type { CommitMessageAgentEnvironmentResolvers } from '../../../text-generation/execution/commit-message-agent-environment'
+import {
+  canChatAgentGenerateName,
+  usesChatAgentForNaming
+} from '../../../native-chat/conversation-naming/structured-chat-automatic-generation'
 import type { StructuredChatNamingDeps } from '../../../native-chat/conversation-naming/structured-chat-naming-types'
 import type { StructuredAgentSessionLogger } from '../../../native-chat/agent-session-wire/host/structured-agent-session-logger'
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
@@ -85,19 +89,15 @@ export function structuredChatNamingDeps(
         settings: current,
         actionId: 'conversationName'
       })
-      const useChatAgent = !recipe.agentId && !recipe.agentArgs?.trim()
+      const useChatAgent = usesChatAgentForNaming(recipe)
       const log = { scope: 'conversation-name', sessionId: record.sessionId }
-      const chatAgentPath = useChatAgent ? chatAgentNamingPath(record.provider) : 'cli'
-      if (chatAgentPath === 'skipped') {
+      if (useChatAgent && !canChatAgentGenerateName(record.provider, current)) {
         return null
       }
       // agy names a chat by sending Orca's prompt on the chat's sign-in, so only once opted in.
       const agyNamingAllowed = (): boolean =>
         getStore().getSettings().antigravityChatNaming === true
-      if (useChatAgent && record.provider === 'antigravity' && !agyNamingAllowed()) {
-        return null
-      }
-      if (chatAgentPath === 'native') {
+      if (useChatAgent && chatAgentNamingPath(record.provider) === 'native') {
         const generateText = getStructuredAgentSessionHost()?.deps.adapter.generateText
         try {
           if (!generateText) {

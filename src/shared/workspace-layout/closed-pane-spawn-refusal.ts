@@ -10,11 +10,13 @@ export function isClosedPaneRefusal(message: string): boolean {
 export function unboundSpawnOutcome(refusal: {
   ownerRefused: boolean
   paneClosed: boolean
+  /** Main held the start on a stopped WSL distro; the pane shows the hold card until Start. */
+  wslHeld?: boolean
   deferred: boolean
 }): 'owner-retry' | 'wait' | 'recover' {
   if (refusal.ownerRefused) {
     return 'owner-retry'
   }
   // A closed pane's remount would only disturb its siblings; a deferred restore would defer again.
-  return refusal.paneClosed || refusal.deferred ? 'wait' : 'recover'
+  return refusal.paneClosed || refusal.wslHeld || refusal.deferred ? 'wait' : 'recover'
 }

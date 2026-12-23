@@ -262,9 +262,11 @@ function importWorkerState(
     db,
     dispatch.id,
     state.removed
-      ? // The server deleted it without a stop, as any reset does; nothing there answers for it now.
+      ? // The server deleted it without a stop, as any reset does; keep circuit_broken if already tripped.
         {
-          status: 'failed',
+          status: [dispatch.status, known.status].includes('circuit_broken')
+            ? 'circuit_broken'
+            : 'failed',
           worker_state: 'abandoned',
           last_failure: state.removed.reason,
           agent: dispatch.agent

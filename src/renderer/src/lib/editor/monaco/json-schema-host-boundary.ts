@@ -152,7 +152,9 @@ function restrictRefs(schema: unknown, schemaUri: string): void {
 }
 
 /** Binds `$schema` and `$ref` lookups to the referring file/schema host before the worker fetches by URL. */
-export function restrictJsonSchemaHosts(): void {
+export function restrictJsonSchemaHosts(
+  fallback?: JSONSchemaService['getSchemaFromProperty']
+): void {
   if (installed) {
     return
   }
@@ -160,7 +162,7 @@ export function restrictJsonSchemaHosts(): void {
   const service = JSONSchemaService.prototype
   const fromProperty = service.getSchemaFromProperty
   service.getSchemaFromProperty = function (resource, document) {
-    const id = fromProperty.call(this, resource, document)
+    const id = fromProperty.call(this, resource, document) ?? fallback?.(resource, document)
     return id === undefined ? id : sameHostSchemaId(id, resource)
   }
   const load = service.loadSchema
