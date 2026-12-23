@@ -5,7 +5,7 @@ import type { WebContents } from 'electron'
 import { CdpClientResponseWriter } from './cdp-client-response-writer'
 import { CdpSyntheticSessionRegistry } from './cdp-synthetic-session-registry'
 import { CdpTargetDiscovery } from './cdp-target-discovery'
-import { CdpDebuggerChannel } from '../debugger/cdp-debugger-channel'
+import { CdpDebuggerChannel, type DevicePresetResult } from '../debugger/cdp-debugger-channel'
 import { CdpPageNavigationCommands } from '../commands/cdp-page-navigation-commands'
 import { CdpDomFocusReplay } from '../input/cdp-dom-focus-replay'
 import { CdpElementCapture } from '../commands/cdp-element-capture'
@@ -81,7 +81,7 @@ export class CdpWsProxy {
     this.pointAtNextResolvedNode = enabled
   }
 
-  withDevicePreset<T>(run: () => Promise<T>): Promise<T> {
+  withDevicePreset<T>(run: () => Promise<T>): Promise<DevicePresetResult<T>> {
     return this.debuggerChannel.withDevicePreset(run)
   }
 

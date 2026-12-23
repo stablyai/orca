@@ -1,3 +1,4 @@
+import { isRecord } from '../../../../shared/agent-status/child-work/agent-status-child-work-value-guards'
 import { AgentBrowserDevice, applyAgentViewport } from './agent-browser-viewport'
 import type { BrowserMouseModifier } from '../../cdp/input/cdp-pointer-targets'
 import { BrowserError } from '../../browser-error'
@@ -264,19 +265,21 @@ export abstract class AgentBrowserBridgeMouseCommands extends AgentBrowserBridge
         // The helper probes a throwaway socket first. Bind the preset to its live connection.
         await this.execAgentBrowser(sessionName, ['get', 'url'])
       }
-      const result = await this.execAgentBrowser(sessionName, ['set', 'device', name])
+      const session = this.requireLiveSession(sessionName)
+      const { result, metrics } = await session.proxy.withDevicePreset(() =>
+        this.execAgentBrowser(sessionName, ['set', 'device', name])
+      )
       const wc = this.requireTargetWebContents(target)
-      const mobile =
-        typeof result === 'object' &&
-        result !== null &&
-        'mobile' in result &&
-        result.mobile === true
-      const device = AgentBrowserDevice.safeParse(result)
+      const preset = metrics ?? result
+      const mobile = isRecord(preset) && preset.mobile === true
+      const device = AgentBrowserDevice.safeParse(preset)
       if (device.success) {
         // Held across loads like `viewport`, but the page keeps the device's own user agent.
         const override = { ...device.data, mobile }
         const options = { hold: true, keepUserAgent: true }
         await applyAgentViewport(this.browserManager, wc, target, override, options)
+      } else if (metrics) {
+        throw new BrowserError('browser_error', 'Invalid device dimensions')
       } else {
         // Older helpers may omit the dimensions needed to hold a device.
         await sendGuestCdpCommand(wc, 'Emulation.setTouchEmulationEnabled', touchParams(mobile))

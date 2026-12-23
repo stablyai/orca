@@ -1,4 +1,3 @@
-import { trackDebuggerSetting } from './guest-cdp-metrics'
 import { WebSocket } from 'ws'
 import type { WebContents } from 'electron'
 import { acquireElectronDebugger, type ElectronDebuggerLease } from './electron-debugger-lease'
@@ -15,12 +14,15 @@ import {
   syncDescribeProbeBudgetAfterLeaseRelease
 } from './cdp-describe-probe-budget'
 
+export type DevicePresetResult<T> = { result: T; metrics?: Record<string, unknown> }
+
 export class CdpDebuggerChannel {
   private nativeDebugger: WebContents['debugger'] | null = null
   private debuggerMessageHandler: ((...args: unknown[]) => void) | null = null
   private debuggerDetachHandler: ((...args: unknown[]) => void) | null = null
   private debuggerLease: ElectronDebuggerLease | null = null
   private attached = false
+  private deferredDeviceMetrics?: Record<string, unknown>
   private devicePresetClient: WebSocket | null = null
   private screencastPaintRelease: (() => void) | null = null
   private readonly describeProbeOwner = Symbol('cdp-debugger-channel')
@@ -124,11 +126,12 @@ export class CdpDebuggerChannel {
     }
   }
 
-  async withDevicePreset<T>(run: () => Promise<T>): Promise<T> {
+  async withDevicePreset<T>(run: () => Promise<T>): Promise<DevicePresetResult<T>> {
     this.devicePresetClient = this.getClient()
     try {
-      return await run()
+      return { result: await run(), metrics: this.deferredDeviceMetrics }
     } finally {
+      this.deferredDeviceMetrics = undefined
       this.devicePresetClient = null
     }
   }
@@ -147,15 +150,11 @@ export class CdpDebuggerChannel {
       viewerOwnsViewport(this.webContents)
     ) {
       this.devicePresetClient = null
+      const { width, height, deviceScaleFactor, mobile } = params
+      this.deferredDeviceMetrics = { width, height, deviceScaleFactor, mobile }
       return Promise.resolve({})
     }
-    return sessionId
-      ? sendGuestCdpCommand(this.webContents, method, params, sessionId)
-      : trackDebuggerSetting(
-          this.webContents,
-          method,
-          sendGuestCdpCommand(this.webContents, method, params)
-        )
+    return sendGuestCdpCommand(this.webContents, method, params, sessionId, { fromDebugger: true })
   }
 
   forwardCommand(

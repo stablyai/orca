@@ -86,15 +86,20 @@ export abstract class AgentBrowserBridgeExecution extends AgentBrowserBridgeTabs
     }
   }
 
+  protected requireLiveSession(sessionName: string): SessionState {
+    const session = this.sessions.get(sessionName)
+    if (!session) {
+      throw this.createPageUnavailableError(sessionName)
+    }
+    return session
+  }
+
   protected async execAgentBrowser(
     sessionName: string,
     commandArgs: string[],
     execOptions?: AgentBrowserExecOptions
   ): Promise<unknown> {
-    const session = this.sessions.get(sessionName)
-    if (!session) {
-      throw this.createPageUnavailableError(sessionName)
-    }
+    const session = this.requireLiveSession(sessionName)
 
     // The target may disappear while the command waits in the queue.
     if (!this.getWebContents(session.webContentsId)) {
@@ -192,14 +197,10 @@ export abstract class AgentBrowserBridgeExecution extends AgentBrowserBridgeTabs
     }
     // A caller's own stdin (eval --stdin) cannot share the pipe with batch input.
     if (!execOptions.cliArgv && execOptions.stdinText === undefined) {
-      const run = () =>
-        this.runAgentBrowserRaw(sessionName, [...args, ...AGENT_BROWSER_BATCH_ARGS], {
-          ...execOptions,
-          stdinText: agentBrowserBatchInput(commandArgs)
-        })
-      return commandArgs[0] === 'set' && commandArgs[1] === 'device'
-        ? session.proxy.withDevicePreset(run)
-        : run()
+      return this.runAgentBrowserRaw(sessionName, [...args, ...AGENT_BROWSER_BATCH_ARGS], {
+        ...execOptions,
+        stdinText: agentBrowserBatchInput(commandArgs)
+      })
     }
     // Spreading large passthrough argv can exceed V8's argument limit.
     for (const commandArg of commandArgs) {

@@ -1,4 +1,3 @@
-import { viewerOwnsViewport } from '../../../cdp/debugger/guest-cdp-command'
 import { webContents } from 'electron'
 import type { ViewportAttempt } from '../../../cdp/debugger/guest-cdp-metrics'
 import { BROWSER_AGENT_VIEWPORT_CHANNEL } from '../../../../../shared/browser/automation/browser-agent-activity-contract'
@@ -167,18 +166,17 @@ export abstract class BrowserManagerViewportScrollState {
     }
   }
 
-  protected deferMetricsToViewer(
+  protected recordDeferredReset(
     browserPageId: string,
-    guest: Electron.WebContents,
-    override: BrowserViewportOverride | null
-  ): boolean {
-    const deferred = viewerOwnsViewport(guest)
+    guestId: number,
+    override: BrowserViewportOverride | null,
+    deferred: boolean | undefined
+  ): void {
     const preset = this.viewportPresetByTabId.get(browserPageId)
-    if (preset?.guestWebContentsId === guest.id) {
+    if (deferred !== undefined && preset?.guestWebContentsId === guestId) {
       // A deferred reset needs a confirmed clear even if the viewer has released its owner.
       preset.deferredReset = deferred && (override === null || !!preset.deferredReset)
     }
-    return deferred
   }
 
   protected presetForRestore(

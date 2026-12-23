@@ -13,12 +13,13 @@ import {
 } from '../../../../../shared/browser/runtime/runtime-browser-screencast-contracts'
 import {
   readGuestDeviceMetricsEpoch,
-  sendGuestViewportOverride
+  sendGuestViewportOverride,
+  viewerOwnsViewport
 } from '../../../cdp/debugger/guest-cdp-command'
 import { assertRemoteCliBrowserAccess } from '../../../../runtime/desktop-browser-bridge/remote-cli-browser-scope'
 import {
   canRestoreGuestMetrics,
-  prepareViewportSetting
+  applyViewportSetting
 } from '../../../cdp/debugger/guest-cdp-metrics'
 import { sendDebuggerCommand } from '../../../cdp/screencast/browser-screencast-debugger-command'
 import { touchEmulationParams } from '../../../cdp/input/guest-touch-emulation'
@@ -250,17 +251,21 @@ export abstract class BrowserManagerViewport extends BrowserManagerAgentViewport
     }
 
     const touch = touchEmulationParams(override?.mobile === true)
+    const current = (): boolean => this.webContentsIdByTabId.get(browserTabId) === webContentsId
     const step = (name: string, send: () => Promise<unknown>): Promise<boolean> =>
-      this.runViewportEmulationStep(browserTabId, name, send, errors)
+      current()
+        ? this.runViewportEmulationStep(browserTabId, name, send, errors)
+        : Promise.resolve(false)
+    const deferred = metrics === 'preserve' ? undefined : viewerOwnsViewport(guest)
     const metricsApplied =
-      metrics === 'preserve' ||
-      this.deferMetricsToViewer(browserTabId, guest, override) ||
+      deferred !== false ||
       (await step('device metrics', () =>
         sendGuestViewportOverride(guest, override, attempt?.onMetricsApplied, options.restoreEpoch)
       ))
     // Record before awaiting again so a later detach cannot be overwritten by stale applied metrics.
     // A kept device user agent stays the page's identity, so Orca's mobile one must not follow.
     if (metricsApplied) {
+      this.recordDeferredReset(browserTabId, webContentsId, override, deferred)
       const identity = keepUserAgent ? null : identityPreset
       this.recordAppliedViewportOverride(browserTabId, webContentsId, identity)
     }
@@ -271,31 +276,28 @@ export abstract class BrowserManagerViewport extends BrowserManagerAgentViewport
     assertRemoteCliBrowserAccess(webContentsId)
     const touchApplied =
       metricsApplied &&
-      (!prepareViewportSetting(guest, 'touch', options) ||
-        (await step('touch emulation', () =>
+      (await applyViewportSetting(guest, 'touch', options, () =>
+        step('touch emulation', () =>
           sendDebuggerCommand(guest.debugger, 'Emulation.setTouchEmulationEnabled', touch)
-        )))
-    if (this.webContentsIdByTabId.get(browserTabId) !== webContentsId) {
+        )
+      ))
+    if (!current()) {
       return false
     }
     // Match identity to accepted device metrics even when the requested preset fails.
     assertRemoteCliBrowserAccess(webContentsId)
-    const url = this.resolveTabNavigationUrl(guest)
     const identityApplied =
       keepUserAgent ||
       (!metricsApplied && attempt?.identity === undefined) ||
-      !prepareViewportSetting(guest, 'identity', options) ||
-      (await step('identity', () =>
-        options.rollback?.device && !this.hasTabIdentityOverrideWork(guest, url)
-          ? this.writeCdpUserAgentOverride(guest, { userAgent: '' })
-          : this.retargetTabIdentity(guest, url)
+      (await applyViewportSetting(guest, 'identity', options, () =>
+        step('identity', () => {
+          const url = this.resolveTabNavigationUrl(guest)
+          return options.rollback?.device && !this.hasTabIdentityOverrideWork(guest, url)
+            ? this.writeCdpUserAgentOverride(guest, { userAgent: '' })
+            : this.retargetTabIdentity(guest, url)
+        })
       ))
-    return (
-      metricsApplied &&
-      touchApplied &&
-      identityApplied &&
-      this.webContentsIdByTabId.get(browserTabId) === webContentsId
-    )
+    return metricsApplied && touchApplied && identityApplied && current()
   }
 
   private async runViewportEmulationStep(

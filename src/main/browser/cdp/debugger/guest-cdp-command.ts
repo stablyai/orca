@@ -2,7 +2,8 @@ import {
   beginGuestMetricsWrite,
   bumpGuestDeviceMetricsEpoch,
   hasNewerVisibleSize,
-  readGuestDeviceMetricsEpoch
+  readGuestDeviceMetricsEpoch,
+  trackDebuggerSetting
 } from './guest-cdp-metrics'
 import {
   guestOwner,
@@ -76,7 +77,7 @@ export function sendGuestViewportOverride(
         }
       : {},
     undefined,
-    onMetricsApplied
+    { onMetricsApplied }
   )
 }
 
@@ -86,7 +87,7 @@ export function sendGuestCdpCommand(
   method: string,
   params?: Record<string, unknown>,
   sessionId?: string,
-  onMetricsApplied?: (epoch: number) => void
+  options?: { onMetricsApplied?: (epoch: number) => void; fromDebugger?: boolean }
 ): Promise<unknown> {
   const send = (): Promise<unknown> => {
     // Check and send in one task: isCrashed flips in the task that removes the view.
@@ -128,7 +129,10 @@ export function sendGuestCdpCommand(
           rawSessionId
         ).catch(() => {})
       }
-      return result
+      // Revocation can reject the caller after Chromium has confirmed the debugger write.
+      return options?.fromDebugger && rawSessionId === undefined
+        ? trackDebuggerSetting(guest, rawMethod, result)
+        : result
     }
     const inputParams = prepareGuestCdpInput(guest, method, params, sessionId)
     if (method === 'Input.dispatchMouseEvent' && sessionId === undefined && inputParams) {
@@ -156,7 +160,7 @@ export function sendGuestCdpCommand(
           'A connected viewer controls the page viewport.'
         )
       }
-      const write = beginGuestMetricsWrite(guest, method, onMetricsApplied)
+      const write = beginGuestMetricsWrite(guest, method, options?.onMetricsApplied)
       try {
         return await changeOffscreenPageViewport(guest, () => {
           assertRemoteCliPageAccess(guest.id)

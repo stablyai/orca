@@ -1,5 +1,7 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
 import type { WebContents } from 'electron'
+import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
+import { DEBUGGER_COMMAND_TIMEOUT_MS } from '../screencast/browser-screencast-debugger-command'
 
 type Restore = 'viewer' | 'command'
 type MetricsWrites = {
@@ -88,7 +90,7 @@ export function beginGuestMetricsWrite(
 }
 
 type Setting = 'touch' | 'identity'
-type SettingWrites = { issued: number; confirmed: number; pending: number }
+type SettingWrites = { issued: number; confirmed: number; pending: number; settled?: () => void }
 const debuggerSettings = new WeakMap<WebContents, Partial<Record<Setting, SettingWrites>>>()
 let settingSequence = 0
 
@@ -129,6 +131,7 @@ export function trackDebuggerSetting(
     .finally(() => {
       if (--writes.pending === 0) {
         writes.issued = writes.confirmed
+        writes.settled?.()
       }
     })
 }
@@ -139,17 +142,31 @@ export type ViewportAttempt = Partial<Record<Setting, number>> & {
 }
 
 // Recovery can undo only steps this attempt reached and a debugger has not since replaced.
-export function prepareViewportSetting(
+export async function applyViewportSetting(
   guest: WebContents,
   setting: Setting,
-  { attempt, rollback }: { attempt?: ViewportAttempt; rollback?: ViewportAttempt }
-): boolean {
+  { attempt, rollback }: { attempt?: ViewportAttempt; rollback?: ViewportAttempt },
+  apply: () => Promise<boolean>
+): Promise<boolean> {
   if (rollback) {
     const since = rollback[setting]
-    return since !== undefined && (debuggerSettings.get(guest)?.[setting]?.issued ?? 0) <= since
-  }
-  if (attempt) {
+    if (since === undefined) {
+      return true
+    }
+    const writes = debuggerSettings.get(guest)?.[setting]
+    if (writes && writes.confirmed <= since && writes.issued > since) {
+      // The per-page queue admits one restore. A rejected debugger call leaves the old value.
+      const settled = new Promise<void>((resolve) => {
+        writes.settled = resolve
+      })
+      await withTimeout(settled, DEBUGGER_COMMAND_TIMEOUT_MS, undefined)
+      writes.settled = undefined
+    }
+    if (writes && writes.issued > since) {
+      return true
+    }
+  } else if (attempt) {
     attempt[setting] = settingSequence
   }
-  return true
+  return apply()
 }
