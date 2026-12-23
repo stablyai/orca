@@ -359,6 +359,46 @@ describe('R1490 real-start Codex resume routing', () => {
     expect(manual).toMatchObject({ outcome: 'resume', codexHomePath: env.homeA })
   })
 
+  it('uses homes captured before exit for a certified Windows layout account move', async () => {
+    const env = await setupSeededHomes()
+    await mkdir(join(env.homeA, writerLocks.WRITER_LOCKS), { recursive: true })
+    vi.spyOn(writerLocks, 'startCodexThreadLockProbe')
+      .mockResolvedValueOnce({ answer: 'idle' })
+      .mockResolvedValueOnce({ answer: 'idle' })
+    const { prepareCodexSessionResumeForLaunch } = createCodexSessionResumeLaunchPreparation({
+      getRuntimeHome: () => ({
+        ...env.runtimeHome,
+        // The stopped pane's registry record is gone before its replacement prepares.
+        getRetainedHostCodexHookHomePaths: () => []
+      }),
+      getSettings: env.getSettings,
+      now: () => NOW
+    })
+    let stopped = 0
+    const realPlatform = process.platform
+    try {
+      Object.defineProperty(process, 'platform', { configurable: true, value: 'win32' })
+      const prepared = await prepareCodexSessionResumeForLaunch({
+        providerSession: { key: 'session_id', id: THREAD_ID, transcriptPath: env.rolloutA },
+        target: { runtime: 'host' },
+        useSelectedAccount: true,
+        accountRestart: {
+          ptyId: 'pty-old',
+          homeRoute: 'account-home',
+          originalHomePaths: [env.homeA],
+          certifiedExited: true,
+          stop: async () => {
+            stopped += 1
+          }
+        }
+      })
+      expect(prepared).toMatchObject({ outcome: 'resume', codexHomePath: env.homeB })
+      expect(stopped).toBe(1)
+    } finally {
+      Object.defineProperty(process, 'platform', { configurable: true, value: realPlatform })
+    }
+  })
+
   it('refuses blocked Windows old-home fallback after stop so failedStart preserves the saved thread', async () => {
     const env = await setupSeededHomes({ pausedAccounts: { codex: ['acc-a'] } })
     const realPlatform = process.platform

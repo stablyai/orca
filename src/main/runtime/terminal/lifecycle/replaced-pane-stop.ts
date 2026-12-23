@@ -11,10 +11,11 @@ import {
 } from '../../../../shared/terminal/pty/lifecycle/terminal-exit-cause'
 import { terminalLastOutput } from '../output/tail/terminal-tail-read'
 import { PaneOwnerContentionError } from '../../../ipc/pty/pane/pane-spawn-operation'
+import { armRuntimeCodexAccountRestart } from '../../../ipc/pty/host-env/codex-restart-runtime'
 import {
-  armRuntimeCodexAccountRestart,
-  canMoveReplacementCodexAccount
-} from '../../../ipc/pty/host-env/codex-restart-runtime'
+  captureWindowsExitedCodexRestart,
+  type WindowsExitedCodexRestart
+} from '../../../ipc/pty/host-env/windows-codex-restart-after-exit'
 import { OBSERVED_EXIT_RECORD_WAIT_MS } from '../../../ipc/pty/runtime/kill'
 import type { WindowLayoutCommand } from '../layout/runtime-layout-apply'
 import type {
@@ -33,6 +34,7 @@ import { makePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 
 type ReplacedPaneStopState = {
   replacesCodexPtyId?: string
+  windowsCodexRestart?: WindowsExitedCodexRestart
   preKillResume?: NonNullable<RestoredPaneTrigger['preKillResume']>
 }
 
@@ -117,6 +119,9 @@ export abstract class RuntimeReplacedPaneStop extends RuntimePtyExitWorkerObserv
       byLayoutCommand: true,
       trackAsWindowStart: true,
       ...(stopState?.replacesCodexPtyId ? { replacesPtyId: stopState.replacesCodexPtyId } : {}),
+      ...(stopState?.windowsCodexRestart
+        ? { windowsExitedCodexRestart: stopState.windowsCodexRestart }
+        : {}),
       ...(stopState?.preKillResume ? { preKillResume: stopState.preKillResume } : {}),
       ...(command.launchAgent ? { fallbackLaunchAgent: command.launchAgent } : {})
     })
@@ -144,7 +149,7 @@ export abstract class RuntimeReplacedPaneStop extends RuntimePtyExitWorkerObserv
   protected override async startRestoredPaneTerminal(
     target: RestoredPane,
     plan: RestoredPaneStartPlan,
-    { replacesPtyId, ...trigger }: RestoredPaneTrigger
+    { replacesPtyId, windowsExitedCodexRestart, ...trigger }: RestoredPaneTrigger
   ): Promise<StartedPty> {
     // Codex's writer lock is per CODEX_HOME: only a certified exit lets it resume in another home.
     const exited =
@@ -153,7 +158,8 @@ export abstract class RuntimeReplacedPaneStop extends RuntimePtyExitWorkerObserv
       this.getPtyLivenessVerdict(replacesPtyId)?.status === 'exited'
     const releaseAccountRestart = exited
       ? armRuntimeCodexAccountRestart(makePaneKey(target.tabId, target.leafId), {
-          resumeOnSelectedAccount: true
+          resumeOnSelectedAccount: true,
+          ...(windowsExitedCodexRestart ? { windowsExitedRestart: windowsExitedCodexRestart } : {})
         })
       : undefined
     try {
@@ -208,8 +214,7 @@ export abstract class RuntimeReplacedPaneStop extends RuntimePtyExitWorkerObserv
       // Preserve refusal across PTY teardown so fallbackLaunchAgent cannot resurrect a user-ended agent.
       return { preKillResume: { refused: true } }
     }
-    const movesCodexAccount =
-      isLocalRestart && canMoveReplacementCodexAccount() && identity?.status.agentType === 'codex'
+    const movesCodexAccount = isLocalRestart && identity?.status.agentType === 'codex'
     const localSessionRows = (this.getAgentProviderSessionRowsForPaneFn?.(paneKey) ?? []).filter(
       (row) =>
         !row.paneSleep &&
@@ -239,11 +244,25 @@ export abstract class RuntimeReplacedPaneStop extends RuntimePtyExitWorkerObserv
               : {})
           }
         : undefined
+    const windowsCodexRestart =
+      movesCodexAccount && process.platform === 'win32'
+        ? captureWindowsExitedCodexRestart({
+            replacesPtyId: pty.ptyId,
+            isWsl: pty.isWsl,
+            wslDistro: pty.wslDistro,
+            settings: this.store?.getSettings?.(),
+            providerSession:
+              latestRow?.providerSession ??
+              saved?.providerSession ??
+              identity?.status.providerSession
+          })
+        : undefined
     if (!movesCodexAccount && !preKillResume) {
       return undefined
     }
     return {
       ...(movesCodexAccount ? { replacesCodexPtyId: pty.ptyId } : {}),
+      ...(windowsCodexRestart ? { windowsCodexRestart } : {}),
       ...(preKillResume ? { preKillResume } : {})
     }
   }

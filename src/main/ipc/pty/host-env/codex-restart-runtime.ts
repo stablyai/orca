@@ -16,9 +16,11 @@ import {
   type PrepareCodexResumeHomeArgs,
   type PreparedCodexResumeHome
 } from './codex-resume'
+import type { WindowsExitedCodexRestart } from './windows-codex-restart-after-exit'
 export type RuntimeCodexRestartEntry = {
   resumeOnSelectedAccount: boolean
   prepared?: PreparedCodexResumeHome | null
+  windowsExitedRestart?: WindowsExitedCodexRestart
 }
 const windowsFallbackLockProvenPtyIds = new Set<string>()
 const pendingRuntimeCodexAccountRestarts = new Map<string, RuntimeCodexRestartEntry>()
@@ -36,8 +38,6 @@ export function armRuntimeCodexAccountRestart(
   }
 }
 
-/** Windows keeps the old account: moving its shared history needs the writer-lock proof. */
-export const canMoveReplacementCodexAccount = (): boolean => process.platform !== 'win32'
 export const takeRuntimeCodexAccountRestart = (paneKey: string | undefined) => {
   const key = paneKey && (parsePaneKey(paneKey)?.leafId ?? paneKey)
   const entry = key ? pendingRuntimeCodexAccountRestarts.get(key) : undefined

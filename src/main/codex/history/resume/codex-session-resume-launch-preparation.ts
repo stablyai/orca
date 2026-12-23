@@ -145,25 +145,30 @@ export function createCodexSessionResumeLaunchPreparation(deps: {
           if (rollout?.threadId !== args.providerSession.id.toLowerCase()) {
             throw new Error(CODEX_WINDOWS_RESTART_UNAVAILABLE)
           }
+          const retainedHomes = args.accountRestart.originalHomePaths
           const originalHomes =
             homeRoute === 'real-home'
               ? [systemHomePath]
-              : homeRoute
-                ? runtimeHome.getRetainedHostCodexHookHomePaths([ptyId])
-                : [sessionSource.homePath]
+              : retainedHomes?.length
+                ? [...retainedHomes]
+                : homeRoute
+                  ? runtimeHome.getRetainedHostCodexHookHomePaths([ptyId])
+                  : [sessionSource.homePath]
           const oldHome = originalHomes[0] ?? sessionSource.homePath
           const threadIds = threadIdsOf(sessionSource.transcriptPath)
           const originalDirs = await resolveWriterLockDirs(originalHomes, false).catch(() => [])
           // A missing lock alone cannot distinguish an exited writer from a client without locks,
-          // except on a fallback PTY whose prior stop already proved writer locks are active.
+          // except on a fallback PTY whose prior stop proved locks active or a certified exit.
           const preStopAnswer =
             originalDirs.length === 0
               ? undefined
               : await probeWindowsCodexThreadWriter(originalDirs, threadIds, 'check')
-          if (
-            preStopAnswer !== 'held' &&
-            !(args.accountRestart.allowIdlePreStopCheck && preStopAnswer === 'idle')
-          ) {
+          const acceptedPreStop =
+            args.accountRestart.certifiedExited === true
+              ? preStopAnswer === 'idle'
+              : preStopAnswer === 'held' ||
+                (args.accountRestart.allowIdlePreStopCheck === true && preStopAnswer === 'idle')
+          if (!acceptedPreStop) {
             throw new Error(CODEX_WINDOWS_RESTART_UNAVAILABLE)
           }
           const destinationHomes = [sessionSource.homePath, targetHome]

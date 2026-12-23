@@ -16,6 +16,7 @@ import { SPLIT_PANE_START_TIMEOUT_MS } from '../launch/terminal-split-wait-timeo
 import { makePaneKey, parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import type { PaneResumeHint } from '../../../../shared/agent-session/lifecycle/resume/pane-resume-hint'
 import { NEWER_DAEMON_HOLD_ERROR } from '../../../../shared/terminal/daemon/newer-daemon-hold'
+import type { WindowsExitedCodexRestart } from '../../../ipc/pty/host-env/windows-codex-restart-after-exit'
 
 export type StartedPty = Pick<CreatedTerminal, 'startupCwdFallback'> & { id: string }
 export type RestoredPane = { worktreeId: string; tabId: string; leafId: string }
@@ -33,10 +34,7 @@ export type PreKillPaneResumeLaunchConfig = {
 
 export type PreKillPaneResume =
   | { refused: true }
-  | {
-      rows: readonly AgentStatusIpcPayload[]
-      launchConfig?: PreKillPaneResumeLaunchConfig
-    }
+  | { rows: readonly AgentStatusIpcPayload[]; launchConfig?: PreKillPaneResumeLaunchConfig }
 
 /** Who asked, which the start keeps: an automatic probe is refused for a slept worktree. */
 export type RestoredPaneTrigger = {
@@ -55,6 +53,7 @@ export type RestoredPaneTrigger = {
   trackAsWindowStart?: true
   /** The local Codex terminal a Restart stopped: its replacement moves accounts only after its exit. */
   replacesPtyId?: string
+  windowsExitedCodexRestart?: WindowsExitedCodexRestart
   /** A user open's client-held conversation, resumed only when the host holds no record. */
   resumeHint?: PaneResumeHint
   /** Resume facts captured before restartPane killed the old PTY (whose exit clears live hook rows). */

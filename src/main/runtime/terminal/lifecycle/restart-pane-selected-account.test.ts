@@ -11,6 +11,7 @@ import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/cont
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import { createCodexSessionResumeLaunchPreparation } from '../../../codex/history/resume/codex-session-resume-launch-preparation'
+import * as writerLocks from '../../../codex/history/shared-store/codex-thread-writer-locks'
 import {
   noCodexResumeLaunch,
   prepareCodexResumeHome,
@@ -346,6 +347,44 @@ async function runningCodexPane(
 }
 
 describe('main restarting a Codex pane after a manual account switch', () => {
+  it('moves a Windows main-restarted Codex pane to the selected account when no writer holds the thread', async () => {
+    const codexPane = await runningCodexPane(true)
+    await mkdir(join(codexPane.homeA, writerLocks.WRITER_LOCKS), { recursive: true })
+    const probe = vi
+      .spyOn(writerLocks, 'startCodexThreadLockProbe')
+      .mockResolvedValue({ answer: 'idle' })
+    const realPlatform = process.platform
+    Object.defineProperty(process, 'platform', { configurable: true, value: 'win32' })
+    try {
+      await codexPane.restart()
+    } finally {
+      Object.defineProperty(process, 'platform', { configurable: true, value: realPlatform })
+      probe.mockRestore()
+    }
+
+    expect(codexPane.spawned.codexHome).toBe(codexPane.homeB)
+    expect(codexPane.spawned.command).toContain(THREAD_ID)
+  })
+
+  it('keeps a Windows main-restarted Codex pane on its account when another writer holds the thread', async () => {
+    const codexPane = await runningCodexPane(true)
+    await mkdir(join(codexPane.homeA, writerLocks.WRITER_LOCKS), { recursive: true })
+    const probe = vi
+      .spyOn(writerLocks, 'startCodexThreadLockProbe')
+      .mockResolvedValue({ answer: 'held' })
+    const realPlatform = process.platform
+    Object.defineProperty(process, 'platform', { configurable: true, value: 'win32' })
+    try {
+      await codexPane.restart()
+    } finally {
+      Object.defineProperty(process, 'platform', { configurable: true, value: realPlatform })
+      probe.mockRestore()
+    }
+
+    expect(codexPane.spawned.codexHome).toBe(codexPane.homeA)
+    expect(codexPane.spawned.command).toContain(THREAD_ID)
+  })
+
   it.skipIf(process.platform === 'win32')(
     'resumes the thread on the selected account when history is shared',
     async () => {
