@@ -19,11 +19,11 @@ import {
   readCodexErrorWillRetry
 } from '../../app-server/codex-structured-thread-facts'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import { isWordlessProviderFrame } from '../../../../shared/native-chat/transcript/notices/native-chat-provider-frame-summary'
 import type { CodexRowAttribution } from '../background-work/codex-subagent-linkage'
 import { CodexTurnFailures } from './codex-turn-failures'
 import {
   defaultCodexFrameSchedule,
+  isHiddenCodexFrameRow,
   isUncappedCodexFrameRow,
   publishCodexFrames,
   writeCodexFrameRow,
@@ -142,7 +142,7 @@ export class CodexJournalGenericFrames {
     const isError = translated.classification === 'error-surface'
     const isUncapped = isUncappedCodexFrameRow(translated.body, payload)
     // Do not create visible summaries for rows no client draws.
-    const wordless = !isUncapped && isWordlessProviderFrame(translated.body)
+    const wordless = !isUncapped && isHiddenCodexFrameRow(translated.body)
     if (!isError && wordless && rows.wordless >= MAX_CODEX_WORDLESS_ROWS_PER_TURN) {
       return CODEX_JOURNAL_ADMITTED
     }

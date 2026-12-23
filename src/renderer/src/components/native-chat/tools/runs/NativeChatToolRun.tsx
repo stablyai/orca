@@ -130,7 +130,8 @@ export function NativeChatToolRun({
     iconName: settledHeaderIcon,
     succeeded: runSucceeded,
     failedCallCount,
-    interruptedCallCount
+    interruptedCallCount,
+    autoApprovedCallCount
   } = useMemo(
     () => nativeChatToolRunHeader(blocks, { activeTurnIsWorking, trailing }),
     [activeTurnIsWorking, blocks, trailing]
@@ -227,6 +228,7 @@ export function NativeChatToolRun({
             <NativeChatToolRunCallCounts
               failed={failedCallCount}
               interrupted={interruptedCallCount}
+              autoApproved={autoApprovedCallCount}
             />
             {/* Mark only stated success after settlement; idle gaps between live calls are not completion. */}
             {!live && runSucceeded ? (

@@ -1,6 +1,7 @@
 import type { CodexAppServerNotificationMethod } from '../../../codex/app-server/codex-app-server-notification-schema'
 import { CODEX_SUBAGENT_ITEM_TYPE } from '../../../codex/structured/background-work/codex-subagent-activity'
 import { isProviderRecord } from '../../../provider-process/provider-json-record'
+import { codexAutoReviewWasApproved } from '../../../../shared/agent-session/requests/approvals/codex-auto-review-approval'
 import { readCodexAutoReviewDenial } from '../../../../shared/agent-session/requests/approvals/codex-auto-review-denial'
 import type { ClaudeStreamJsonFrameKind } from './claude-stream-json-frame-schema'
 
@@ -226,9 +227,12 @@ const PROVIDER_FRAME_CATALOGS: ReadonlyMap<
       }
       const method = notificationKind(kind)
       // A denial is the chat's row, where the person may approve a retry; Codex's matching
-      // warning would say it twice. Approvals stay chrome, as in Codex's own UI.
+      // warning would say it twice. Successful reviews feed the command summary.
       if (method === 'item/autoApprovalReview/completed') {
-        return readCodexAutoReviewDenial(payload) ? 'error-surface' : 'status-chrome'
+        if (readCodexAutoReviewDenial(payload)) {
+          return 'error-surface'
+        }
+        return codexAutoReviewWasApproved(payload) ? 'timeline-substantive' : 'status-chrome'
       }
       if (
         method === 'guardianWarning' &&

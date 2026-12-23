@@ -23854,7 +23854,11 @@
         "runPlan_one": "Updated the plan {{count}} time",
         "runLiveBrowser_one": "Using the browser {{count}} time",
         "runLivePlan_one": "Updating the plan {{count}} time",
-        "openCurrentFile": "{{action}} (current version)"
+        "openCurrentFile": "{{action}} (current version)",
+        "autoApprovedCount": "{{count}} auto-approved",
+        "autoApproved": "Auto-approved by Codex",
+        "autoApprovalRisk": "Risk level {{value}}",
+        "autoApprovalAuthorization": "User authorization {{value}}"
       },
       "providerFrame": {
         "byteCount_one": "{{count}} byte",

@@ -1,3 +1,4 @@
+import { nativeChatCodexApprovals } from './native-chat-codex-approvals'
 import { nativeChatAskRunBlocks } from '../input/questions/native-chat-ask-row'
 import { isToolCallBlock, type NativeChatBlock } from '../native-chat-types'
 import { describeLatestToolCall, selectActiveToolCall } from './native-chat-tool-activity'
@@ -17,6 +18,7 @@ export type NativeChatToolRunHeader = NativeChatToolRunOutcome & {
   askIsActive: boolean
   live: boolean
   callCount: number
+  autoApprovedCallCount: number
   fallbackLabel: NativeChatToolRunFallbackLabel
   latestCallLabel: string | null
   latestCallCommand: string | null
@@ -54,6 +56,7 @@ export function nativeChatToolRunHeader(
     askIsActive,
     live,
     callCount,
+    autoApprovedCallCount: calls.filter((call) => nativeChatCodexApprovals(call)?.length).length,
     fallbackLabel: callCount === 0 ? 'result' : callCount === 1 ? 'countOne' : 'countN',
     latestCallLabel: latest?.label ?? null,
     latestCallCommand: latest?.command ?? null,

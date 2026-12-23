@@ -1,3 +1,7 @@
+import {
+  createCodexApprovalProjection,
+  withCodexApproval
+} from '../../native-chat/transcript/messages/codex-approval-projection'
 import { noteRevisedInPlace, positionsRevisedFrom } from './revised-in-place-lists'
 import { onlyStreamedTextChanged } from './structured-agent-session-streamed-text-rows'
 import type {
@@ -52,6 +56,7 @@ type MessageStream = StructuredAgentSessionMessageRows & {
   rowAt: Map<string, number>
   submissionIds: ReadonlySet<string>
   optimisticIds: ReadonlySet<string>
+  approvals: ReturnType<typeof createCodexApprovalProjection>
 }
 
 function withRowIndex(
@@ -70,6 +75,7 @@ function withRowIndex(
     optimistic,
     submissions,
     rowAt,
+    approvals: createCodexApprovalProjection(items),
     submissionIds: new Set(
       submissions.map((submission) => agentJournalSubmissionKey(submission.clientMessageId))
     ),
@@ -113,8 +119,8 @@ function reuseMessages(
     ) {
       return null
     }
-    const [old] = projectItems([before])
-    const [row] = projectItems([item])
+    const old = withCodexApproval(previous.approvals, before, projectItems([before])[0] ?? null)
+    const row = withCodexApproval(previous.approvals, item, projectItems([item])[0] ?? null)
     if (!old || !row) {
       if (old || row) {
         return null
@@ -157,7 +163,14 @@ function reuseMessages(
   ) {
     return null
   }
-  const rows = projectItems(appended)
+  let rows = projectItems(appended)
+  if (previous.approvals) {
+    const byId = new Map(appended.map((item) => [item.itemId, item]))
+    rows = rows.map((row) => {
+      const item = byId.get(row.id)
+      return item ? (withCodexApproval(previous.approvals, item, row) ?? row) : row
+    })
+  }
   let last = previous.output[previous.conversationEnd - 1]
   for (const row of rows) {
     if (

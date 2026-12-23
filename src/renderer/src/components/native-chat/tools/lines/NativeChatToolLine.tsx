@@ -1,3 +1,8 @@
+import {
+  nativeChatCodexApprovalDetails,
+  nativeChatCodexApprovalLabel,
+  nativeChatCodexApprovals
+} from '../../../../../../shared/native-chat/tools/native-chat-codex-approvals'
 import { useMemo } from 'react'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
@@ -48,6 +53,7 @@ function ToolLineDetail({
   commandLanguage: string | null
   results: NativeChatWebSearchResult[]
 }): React.JSX.Element {
+  const t = useTranslate()
   const diff = isToolCallBlock(block)
     ? diffFromToolCall(block.name, block.input)
     : isToolResultBlock(block)
@@ -55,6 +61,12 @@ function ToolLineDetail({
       : null
   return (
     <div className="ml-5 space-y-1.5 py-1">
+      {isToolCallBlock(block) &&
+        nativeChatCodexApprovals(block)?.map((review) => (
+          <div key={review.reviewId} className="break-words text-xs text-chat-foreground-faint">
+            {nativeChatCodexApprovalDetails(t, review) || nativeChatCodexApprovalLabel(t)}
+          </div>
+        ))}
       {results.length > 0 ? <NativeChatSearchResults results={results} /> : null}
       {diff ? <NativeChatDiffView lines={diff} /> : null}
       {!diff && fullCommand ? (
@@ -114,7 +126,9 @@ export function NativeChatToolLine({
   const name = isCall
     ? block.name
     : t('components.native-chat.tool.result', NATIVE_CHAT_TOOL_ACTIVITY_COPY.result)
-  const { label: sharedLabel, body, resultPreview, failed, results, hasDetail } = view
+  const { label: sharedLabel, body, resultPreview, failed, results } = view
+  const approvals = nativeChatCodexApprovals(view.call)
+  const hasDetail = view.hasDetail || Boolean(approvals?.length)
   const label = sharedLabel && {
     ...sharedLabel,
     verb: sharedLabel.verb === null ? null : nativeChatToolRowVerb(sharedLabel.verb, t)
@@ -190,6 +204,11 @@ export function NativeChatToolLine({
             </span>
           ) : null}
           {isCall ? <NativeChatCommandMetadata block={block} /> : null}
+          {approvals?.length ? (
+            <span className="shrink-0 text-xs text-chat-foreground-faint">
+              {nativeChatCodexApprovalLabel(t)}
+            </span>
+          ) : null}
         </span>
         {hasDetail ? (
           <NativeChatTimelineRightSlot kind="chevron" open={expanded} className="ms-0 size-3.5" />

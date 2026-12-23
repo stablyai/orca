@@ -1,9 +1,12 @@
+import { codexNonMessageIdentity } from '../../../../shared/agent-session/journal/codex-non-message-identity'
 import type { AgentJournalItemIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { CodexTurnOrdinals } from '../journal/codex-turn-ordinals'
 import { codexRelayContinuedItemId } from '../../app-server/codex-relay-item-continuation'
 
 // Count only messages: resumed history can omit other items and renumber provider IDs.
 const CODEX_MESSAGE_ITEM_TYPES = new Set(['userMessage', 'agentMessage'])
+
+export { codexNonMessageIdentity }
 
 export type CodexThreadItem = {
   type: string
@@ -55,18 +58,4 @@ export function codexItemIdentity(input: {
 /** One turn's item: Codex can reuse a tool item id in a later turn. */
 export function codexTurnItemKey(threadId: string, turnId: string | null, itemId: string): string {
   return JSON.stringify([threadId, turnId, itemId])
-}
-
-export function codexNonMessageIdentity(
-  threadId: string,
-  turnId: string | null,
-  itemId: string,
-  historyImport?: true
-): AgentJournalItemIdentity {
-  return {
-    provider: 'orca',
-    clientMessageId: historyImport
-      ? `codex-history-item:${JSON.stringify([1, threadId, turnId, itemId])}`
-      : `codex-item:${threadId}:${itemId}`
-  }
 }

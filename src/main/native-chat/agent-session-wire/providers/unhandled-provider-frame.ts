@@ -17,6 +17,11 @@ import {
   codexGoalRowText,
   codexThreadGoalState
 } from '../../../codex/structured/journal/codex-goal-journal-rows'
+import {
+  CODEX_AUTO_APPROVAL_NOTICE,
+  codexAutoReviewWasApproved,
+  readCodexAutoApproval
+} from '../../../../shared/agent-session/requests/approvals/codex-auto-review-approval'
 import { readCodexAutoReviewDenial } from '../../../../shared/agent-session/requests/approvals/codex-auto-review-denial'
 import { isProviderRecord } from '../../../provider-process/provider-json-record'
 import { classifyProviderFrame } from './provider-frame-disposition'
@@ -102,6 +107,16 @@ function codexHookOutcomeRow(payload: unknown): AgentJournalPlainStatusItem | nu
   return status === 'blocked' || status === 'stopped' ? hookOutcomeRowBody(status, details) : null
 }
 
+/** The command row already records the action; keep its review matchable even for very long commands. */
+function compactApprovalPayload(payload: unknown): unknown {
+  const approval = readCodexAutoApproval(payload)
+  if (!approval) {
+    return payload
+  }
+  const { threadId, turnId, targetItemId, reviewId, ...details } = approval
+  return { threadId, turnId, targetItemId, reviewId, review: { status: 'approved', ...details } }
+}
+
 /** Keep readable fallback text whole; clients render only frames carrying a sentence. */
 export function unhandledProviderFrameJournalItem(
   provider: string,
@@ -141,14 +156,13 @@ export function unhandledProviderFrameJournalItem(
   if (isModelReroute && !modelReroute) {
     return null
   }
-  const denial =
-    provider === 'codex' && method === 'item/autoApprovalReview/completed'
-      ? readCodexAutoReviewDenial(payload)
-      : null
-  const serialized = serializeProviderPayload(payload)
+  const isAutoReview = provider === 'codex' && method === 'item/autoApprovalReview/completed'
+  const approved = isAutoReview && codexAutoReviewWasApproved(payload)
+  const denial = isAutoReview ? readCodexAutoReviewDenial(payload) : null
+  const serialized = serializeProviderPayload(approved ? compactApprovalPayload(payload) : payload)
   const bounded = boundPayload(
     serialized,
-    denial?.event ? CODEX_AUTO_REVIEW_DENIAL_FRAME_LIMITS : limits
+    denial?.event || approved ? CODEX_AUTO_REVIEW_DENIAL_FRAME_LIMITS : limits
   )
   const compaction =
     provider === 'codex' && (method === 'thread/compacted' || method === 'item:contextCompaction')
@@ -159,7 +173,7 @@ export function unhandledProviderFrameJournalItem(
       : undefined
   const noticeTone =
     provider === 'codex'
-      ? method === 'deprecationNotice' || modelReroute !== null
+      ? method === 'deprecationNotice' || modelReroute !== null || approved
         ? 'notice'
         : [
               'warning',
@@ -190,6 +204,9 @@ export function unhandledProviderFrameJournalItem(
         ? payload.content
         : null
     message = typeof content === 'string' && content.trim() ? content.trim() : message
+  }
+  if (approved) {
+    message = CODEX_AUTO_APPROVAL_NOTICE
   }
   if (denial) {
     message = `Codex's automatic review denied: ${denial.summary}${denial.rationale ? `\n\n${denial.rationale}` : ''}`
