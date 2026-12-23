@@ -8,6 +8,8 @@ export type AcpSteeringOutcome = 'injected' | 'promptRequired' | 'failed'
 export type AcpSessionSteering = {
   /** Starts queue-only until initialize confirms support, for CLIs whose older versions lack steering. */
   live?: true
+  /** The agent takes an injected slash command as plain text; only a prompt runs it. */
+  injectsCommandsAsText?: true
   supported(initialized: InitializeResponse): boolean
   /** Undefined when the reply proves nothing. */
   steer(

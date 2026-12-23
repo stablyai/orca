@@ -198,7 +198,7 @@ function providerRetry(update: SessionUpdate): AgentSessionProviderRetry | null 
 
 export const OPENCODE_ACP_DIALECT: AcpDialect = {
   // Older OpenCode versions, Kilo and MiMo do not advertise steering, so they stay queue-only.
-  sessionSteering: { ...ACP_EXTENSION_SESSION_STEERING, live: true },
+  sessionSteering: { ...ACP_EXTENSION_SESSION_STEERING, live: true, injectsCommandsAsText: true },
   clientCapabilities: {
     elicitation: { form: {} },
     _meta: { [OPENCODE_CHILD_SESSION_CAPABILITY]: true }
