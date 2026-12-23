@@ -10,6 +10,7 @@ import {
   type BotChatHostTree,
   type BotChatTreeExtra
 } from '../../shared/bots/bot-chat-tree-model'
+import { botWorkspaceTasks } from '../../shared/bots/bot-worker-title'
 import type { BotHomeOf } from '../../shared/bots/bot-home-of'
 import { botHomeOfChat } from './bot-conversation-acts-for'
 import type { OrchestrationSessionWorker } from '../../shared/orchestration-session-workers'
@@ -43,7 +44,8 @@ import type { Bot } from '../../shared/bot-types'
 import { chatPaneKey } from '../../shared/agent-session/view/structured-agent-session-projection'
 import { hasPairedServerCards } from '../runtime/orchestration/db/federation/paired-server-asks-store'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
-import { botEffectiveLaunchOptions, findReusableEmptyBotChat } from './bot-start-options'
+import { botNewChatOptions, findReusableEmptyBotChat } from './bot-start-options'
+import type { BotNewChatOptions } from './bot-start-options'
 
 export type BotChatTreeHost = BotActivityHost & {
   /** The chat records, which live in the chat host that opens lazily. */
@@ -63,8 +65,6 @@ export type BotChatTreeHost = BotActivityHost & {
   homeOfChat?: (bot: Bot, chatId: string) => BotHomeOf
   /** Whether the user deleted the chat this session was part of. */
   chatDeleted?: (sessionId: string) => boolean
-  /** The effective launch seed options for a bot's new chats, including host defaults. */
-  launchOptions?: (bot: Pick<Bot, 'agent' | 'launch'>) => Readonly<Record<string, string>>
 }
 
 function handedWorker(row: ReturnType<typeof handedAgentRows>[number]): BotChatTreeWorker {
@@ -122,14 +122,14 @@ async function readBotChatBase(host: BotChatTreeHost, bot: Bot) {
 /** The bot's newest empty side chat on its agent that is still open (its tab, or none for a
  *  teammate's), so New chat opens it again; `reusable` narrows it to the chats the asker may have. */
 export async function openEmptyBotChat(
-  host: BotChatTreeHost,
+  host: BotChatTreeHost & BotNewChatOptions,
   bot: Bot,
   reusable: (chatId: string) => boolean = () => true
 ): Promise<string | null> {
   const { store, inputs, build } = await readBotChatBase(host, bot)
   const tabbed = new Set((await host.chatTabs(inputs.workspaceId)).map((tab) => tab.sessionId))
   const chats = orderedBaseChats(build.chats.values())
-  return findReusableEmptyBotChat(chats, tabbed, store, bot, reusable, host.launchOptions)
+  return findReusableEmptyBotChat(chats, tabbed, store, bot, reusable, host)
 }
 
 export async function readBotChatTree(
@@ -163,11 +163,8 @@ export async function readBotChatTreeParts(
   const { rootOf } = build
   const tabs = await host.chatTabs(inputs.workspaceId).catch(() => [])
   const handedWorkspaces =
-    params.chatId !== undefined
-      ? new Set<string>()
-      : await (host.handedWorktreeIds?.(bot) ?? Promise.resolve(new Set<string>())).catch(
-          () => new Set<string>()
-        )
+    (params.chatId === undefined && (await host.handedWorktreeIds?.(bot).catch(() => null))) ||
+    new Set<string>()
   const statusRows = host.statusRows()
   const rowByPaneKey = botStatusRowsByPaneKey(host, statusRows, handedWorkspaces)
   // A thread the bot started on its own is new until first opened anywhere (opening marks its link);
@@ -195,7 +192,7 @@ export async function readBotChatTreeParts(
   const placed = everyPlaced.filter(
     ({ dispatch }) => !(dispatch.workerSessionId && host.chatDeleted?.(dispatch.workerSessionId))
   )
-  const { shown: shownChats, hidden: workerChats } = partitionWorkerChats(chats, placed, rootOf)
+  const { shown: shownChats, hidden: workerChats } = partitionWorkerChats(chats, placed, build)
   const page =
     params.chatId !== undefined
       ? {
@@ -277,7 +274,10 @@ export async function readBotChatTreeParts(
       }
     : built
   return {
-    tree,
+    // `placed`, not `everyPlaced`: a deleted chat's title is gone with it. A page reads one chat only.
+    tree: page
+      ? tree
+      : { ...tree, workspaceTasks: botWorkspaceTasks(placed, host.workspaceExists) },
     placed,
     workerChats,
     rootOf,
@@ -298,7 +298,9 @@ export function readSharedBotChatTreeParts(
     : readBotChatTreeParts(host, params)
 }
 
-export function runtimeBotChatTreeHost(runtime: OrcaRuntimeService): BotChatTreeHost {
+export function runtimeBotChatTreeHost(
+  runtime: OrcaRuntimeService
+): BotChatTreeHost & BotNewChatOptions {
   return {
     ...runtimeBotActivityHost(runtime),
     sessionRecords: async () => {
@@ -319,7 +321,7 @@ export function runtimeBotChatTreeHost(runtime: OrcaRuntimeService): BotChatTree
     homeOfChat: (bot, chatId) => botHomeOfChat(runtime, bot, chatId),
     chatDeleted: (sessionId) =>
       getStructuredAgentSessionHost()?.deps.store.deletedChats.hasSession(sessionId) ?? false,
-    launchOptions: (bot) => botEffectiveLaunchOptions(runtime.requireStore().getSettings(), bot)
+    ...botNewChatOptions(() => runtime.requireStore().getSettings())
   }
 }
 

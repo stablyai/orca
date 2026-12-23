@@ -129,7 +129,7 @@ export class BotLookAroundRunner {
           continue
         }
         const account = this.deps.selectedAccount?.(bot.agent)
-        const slot = lookAroundDueAt(setting, state, now, true, account)
+        const slot = lookAroundDueAt(bot, state, now, true, account)
         const limited = state.runs.findLast((run) => run.endedAt !== undefined)
         // Only the slot the limited look took finishes in its chat; later slots are their own.
         if (
@@ -209,13 +209,8 @@ export class BotLookAroundRunner {
     }
     const state = withoutBackgroundRun(this.deps.store.get(botId), sessionId)
     return (
-      lookAroundDueAt(
-        botLookAround(bot),
-        state,
-        this.deps.now(),
-        true,
-        this.deps.selectedAccount?.(bot.agent)
-      ) === slot
+      lookAroundDueAt(bot, state, this.deps.now(), true, this.deps.selectedAccount?.(bot.agent)) ===
+      slot
     )
   }
 

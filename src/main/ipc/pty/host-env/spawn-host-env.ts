@@ -1,3 +1,4 @@
+import { ptyHookSettings } from '../../../agent-hooks/installation/agent-hook-host-settings'
 import { readPersistedWindowsPathSegmentsAsync } from '../../../pty/environment/windows-environment-path'
 import { getClaudeAgentViewService } from '../../../claude/agent-view/agent-view-service'
 import type { AgentProviderSessionMetadata } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
@@ -7,11 +8,9 @@ import { stampRuntimeSourceEnv } from '../../../../shared/remote-runtime/host-ca
 import { SETUP_AGENT_SEQUENCE_SETUP_SCRIPT_ENV } from '../../../../shared/agent-launch/startup/setup-agent-sequencing'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import { isTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-config'
-import { isTuiAgentEnabled } from '../../../../shared/agent-launch/catalog/tui-agent-selection'
 import { readEnvironmentVariable } from '../../../../shared/shell/launch/environment-overlay'
 import { isClaudeSideloadingRefused } from '../../../claude/configuration/claude-sideload-policy'
 import { addWslEnvKeys } from '../../../../shared/shell/wsl/wsl-env'
-import { isAgentStatusHooksEnabled } from '../../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
 import {
   awaitWslAgentPluginGuestReadiness,
   loadWslHookRelayManager
@@ -24,7 +23,7 @@ import { stampWslOrchestrationCompatibilityHost } from '../../../pty/shell-start
 import { getRuntimeSourceStamp } from '../../../runtime/hosts/platform-probe/host-descriptor'
 import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
 import { buildPtyHostEnv } from './assembly'
-import { terminalOpenRelayDirFor } from '../../../pty/shell-startup/terminal-open-relay-shim'
+import { pairedClientSpawnOptions } from '../../../pty/shell-startup/terminal-open-relay-shim'
 import { detectBareShellPluginAgentsOnPath } from '../../../agent-hooks/installation/bare-shell-plugin-agent-presence'
 import { blockedWslDistroForPath } from '../../../wsl/filesystem/wsl-unc-access-gate'
 import { runAsWslLaunchUserAct } from '../../../wsl/discovery/wsl-background-exec-gate'
@@ -204,7 +203,8 @@ async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<
   args.mark?.('codex_home')
   const isWsl = shouldSkipCodexHomeEnvForWindowsShell(args.shellOverride, args.cwd)
   const skipCodexHomeEnv = args.isDaemonHostSpawn && isWsl && !selectedCodexHomePath
-  const ptySettings = args.isDaemonHostSpawn ? deps.getSettings?.() : undefined
+  const hooks = ptyHookSettings(args.isDaemonHostSpawn ? deps.getSettings : undefined, isWsl)
+  const ptySettings = hooks.settings
   const hostEnv: PtySpawnHostEnv = {
     codexResumeLaunch,
     launchCommand,
@@ -255,30 +255,32 @@ async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<
       launchCommand
     })
     await getClaudeAgentViewService().readyForLaunch({
+      awaitingHookDecision: hooks.awaitingHookDecision,
       settings: ptySettings,
       isWsl,
       launchAgent: args.launchAgent,
       launchCommand
     })
-    const agentStatusHooksEnabled = isAgentStatusHooksEnabled(ptySettings)
-    const claudeEnabled = isTuiAgentEnabled('claude', ptySettings?.disabledTuiAgents)
-    const [agentsOnPath, wslHookRelay, claudeSideloadRefused, hasPairedRemoteClients] =
-      await Promise.all([
-        agentStatusHooksEnabled
-          ? detectBareShellPluginAgentsOnPath(ptySettings)
-          : Promise.resolve(undefined),
-        isWsl && agentStatusHooksEnabled ? loadWslHookRelayManager() : Promise.resolve(null),
-        agentStatusHooksEnabled && claudeEnabled
-          ? isClaudeSideloadingRefused({
-              configDir: readEnvironmentVariable(env, 'CLAUDE_CONFIG_DIR', process.platform),
-              env: { ...process.env, ...env },
-              machineOnly: isWsl
-            })
-          : Promise.resolve(false),
-        deps.runtime?.hasPairedRemoteClients?.() ?? Promise.resolve(false)
-      ])
-    await readPersistedWindowsPathSegmentsAsync()
+    const { enabled: agentStatusHooksEnabled, claudeEnabled } = hooks
     const userDataPath = getAppEnvironment().getPath('userData')
+    const [agentsOnPath, wslHookRelay, claudeSideloadRefused, pairedClients] = await Promise.all([
+      agentStatusHooksEnabled
+        ? detectBareShellPluginAgentsOnPath(
+            ptySettings,
+            args.launchAgent || launchCommand?.trim() ? undefined : hooks.pluginFiles
+          )
+        : Promise.resolve(undefined),
+      isWsl && agentStatusHooksEnabled ? loadWslHookRelayManager() : Promise.resolve(null),
+      agentStatusHooksEnabled && claudeEnabled
+        ? isClaudeSideloadingRefused({
+            configDir: readEnvironmentVariable(env, 'CLAUDE_CONFIG_DIR', process.platform),
+            env: { ...process.env, ...env },
+            machineOnly: isWsl
+          })
+        : Promise.resolve(false),
+      pairedClientSpawnOptions(deps.runtime, userDataPath)
+    ])
+    await readPersistedWindowsPathSegmentsAsync()
     buildPtyHostEnv(sessionId, env, {
       isPackaged: getAppEnvironment().isPackaged(),
       resourcesPath: process.resourcesPath,
@@ -292,15 +294,13 @@ async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<
       shellPath: args.shellOverride,
       isWsl,
       wslDistro,
-      agentStatusHooksEnabled,
+      ...hooks.options(),
       agentsOnPath,
       claudeSubagentNavigationEnabled: ptySettings?.claudeSubagentNavigationEnabled,
       claudeSideloadRefused,
-      disabledTuiAgents: ptySettings?.disabledTuiAgents,
       networkProxySettings: ptySettings,
       routeBrowserOpensToClient: deps.runtime?.shouldRelayTerminalBrowserOpens?.(),
-      hasPairedRemoteClients,
-      terminalOpenRelayDir: await terminalOpenRelayDirFor(deps.runtime, userDataPath),
+      ...pairedClients,
       hostAllowsOsc52Clipboard: ptySettings?.terminalAllowOsc52Clipboard !== false,
       deferGitConfigGuardToDaemon:
         args.provider.supportsGitCredentialGuardHost?.(sessionId) === true

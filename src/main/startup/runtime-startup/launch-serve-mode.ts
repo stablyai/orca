@@ -77,7 +77,11 @@ export async function launchServeMode(
     runtime.setOffscreenBrowserBackend(
       new OffscreenBrowserBackend(browserManager, {
         getAgentBrowserBridge: () => state.agentBrowserBridge,
-        onPageNavigated: (page) => runtime.serveBrowserPageNavigated(page),
+        onPageNavigated: (page) => {
+          runtime.serveBrowserPageNavigated(page)
+          // A phone drawing the tab itself gets no screencast; the tab list is how it learns the page's address.
+          runtime.notifyMobileSessionTabsChanged(page.worktreeId)
+        },
         isPageSaved: (page) => runtime.serveBrowserTabs.isSaved(page),
         idleFreeMs: () => memorySaverIdleMs(state.store?.getSettings())
       })

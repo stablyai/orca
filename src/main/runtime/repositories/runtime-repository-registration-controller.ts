@@ -167,7 +167,7 @@ export class RuntimeRepositoryRegistrationController {
     const { repoCreateFailure } =
       await import('../../../shared/repository/creation/repo-create-failure-copy')
     const trimmedName = name.trim()
-    const trimmedParentPath = parentPath.trim()
+    const trimmedParentPath = withoutWin32Namespace(parentPath.trim())
     const repoKind: 'git' | 'folder' = kind === 'folder' ? 'folder' : 'git'
     if (!trimmedName) {
       return repoCreateFailure('nameEmpty')

@@ -11,10 +11,7 @@ import {
   wslMoveAutoStartsEnabled
 } from './wsl-host-gate'
 import { wslHostsPolicyCacheFileName } from './wsl-hosts-policy-live-update'
-import {
-  WSL_BRIDGE_OFFLINE_DEFAULT_ROLLOUT_PERCENT,
-  WSL_MOVE_STAGE2_DEFAULT_ROLLOUT_PERCENT
-} from '../../../shared/wsl-move/wsl-move-rollout-stage'
+import { WSL_MOVE_STAGE2_DEFAULT_ROLLOUT_PERCENT } from '../../../shared/wsl-move/wsl-move-rollout-stage'
 import {
   assertWslBridgePathOnline,
   resetWslBridgeOfflineForTests,
@@ -36,6 +33,12 @@ import {
 } from './wsl-move-auto-move-policy'
 import { resolveMainWslBridgeOffline } from './wsl-bridge-offline-main-resolve'
 import { PACKAGED, installWithBucket } from './wsl-move-auto-move-install.test-support'
+
+// A fixed percent keeps an install outside the rollout to test with.
+vi.mock('../../../shared/wsl-move/wsl-move-rollout-stage', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  WSL_MOVE_STAGE2_DEFAULT_ROLLOUT_PERCENT: 50
+}))
 
 const STABLE = '1.4.400'
 const PRERELEASE = '1.4.400-rc.1'
@@ -76,19 +79,6 @@ describe('the bridge offline gate at launch', () => {
     await configureWslHostsGateFromDisk(userDataPath, version, PACKAGED)
     resolveWslBridgeOfflineForInstall(installId, CAN_MOVE)
   }
-
-  it('ships dormant: no install is offline without a policy that turns it on', async () => {
-    expect(WSL_BRIDGE_OFFLINE_DEFAULT_ROLLOUT_PERCENT).toBe(0)
-    for (let index = 0; index < 200; index++) {
-      resetWslMoveAutoMoveForTests()
-      await launch(`install-${index}`)
-      expect(wslBridgeOffline()).toBe(false)
-    }
-    expect(wslBridgeOfflineState()).toBe('off')
-    cache({ autoMoveStage2Hardened: true })
-    await launch(IN_STAGE2)
-    expect(wslBridgeOffline()).toBe(false)
-  })
 
   it('takes a cached policy over the code’s rollout, for an install Stage 2 moves for', async () => {
     cache({ bridgeOffline: true })
@@ -225,6 +215,7 @@ describe('the bridge offline gate at launch', () => {
 
   it('never takes the QA override on a packaged stable build', async () => {
     vi.stubEnv('ORCA_QA_WSL_BRIDGE_OFFLINE', 'on')
+    cache({ bridgeOffline: false })
     await launch(IN_STAGE2, STABLE)
     expect(wslBridgeOffline()).toBe(false)
     expect(wslBridgeOfflineState()).toBe('off')

@@ -8,6 +8,8 @@ export const TERMINAL_OPEN_RELAY_DIR_ENV = 'ORCA_OPEN_RELAY_DIR'
 export const TERMINAL_OPEN_RELAY_CLI_ENV = 'ORCA_OPEN_RELAY_CLI'
 export const TERMINAL_OPEN_RELAY_DISABLE_ENV = 'ORCA_DISABLE_OPEN_RELAY'
 
+type PairedClientReader = { hasPairedRemoteClients?: (scope?: 'mobile') => Promise<boolean> }
+
 type RelayTool = 'open' | 'xdg-open'
 
 function relayToolFor(platform: NodeJS.Platform): RelayTool | null {
@@ -78,12 +80,24 @@ export function prepareTerminalOpenRelayShimDir(
 /** The relay folder for a new terminal, prepared only while a phone is paired: a paired desktop alone never sees the
  *  preview, so it gets no shim and no relay process. */
 export async function terminalOpenRelayDirFor(
-  runtime: { hasPairedRemoteClients?: (scope?: 'mobile') => Promise<boolean> } | null | undefined,
+  runtime: PairedClientReader | null | undefined,
   userDataPath: string
 ): Promise<string | null> {
   return (await runtime?.hasPairedRemoteClients?.('mobile')) === true
     ? prepareTerminalOpenRelayShimDir(userDataPath)
     : null
+}
+
+/** What a new terminal's env needs to know about paired clients. */
+export async function pairedClientSpawnOptions(
+  runtime: PairedClientReader | null | undefined,
+  userDataPath: string
+): Promise<{ hasPairedRemoteClients: boolean; terminalOpenRelayDir: string | null }> {
+  const [hasPairedRemoteClients, terminalOpenRelayDir] = await Promise.all([
+    runtime?.hasPairedRemoteClients?.() ?? false,
+    terminalOpenRelayDirFor(runtime, userDataPath)
+  ])
+  return { hasPairedRemoteClients, terminalOpenRelayDir }
 }
 
 async function writeRelayShim(dir: string, tool: RelayTool): Promise<boolean> {

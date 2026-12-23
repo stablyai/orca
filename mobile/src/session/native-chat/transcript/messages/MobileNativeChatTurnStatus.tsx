@@ -1,8 +1,9 @@
 import { MobileBotAvatar } from '../../../../bots/MobileBotAvatar'
+import { MobileNativeChatWaitingOnYouContext } from '../turn-state/mobile-native-chat-waiting-on-you'
 import { MobileNativeChatBotIdentityContext } from '../../mobile-native-chat-bot-identity'
 import { useContext, useState } from 'react'
 import { Pressable, Text, View } from 'react-native'
-import { Activity, ChevronRight, Clock, ListChecks } from 'lucide-react-native'
+import { Activity, ChevronRight } from 'lucide-react-native'
 import {
   formatNativeChatDuration,
   nativeChatElapsedSeconds
@@ -17,6 +18,7 @@ import {
 } from './native-chat-turn-status-copy'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { MobileNativeChatBreathing } from './MobileNativeChatBreathing'
+import { useWorkingShimmer } from '../../../../components/motion/use-working-motion'
 import type { AgentTurnOutcome } from '../../../../../../src/shared/agent-status/lifecycle/agent-turn-outcome'
 import { feedback, layout, spacing, type } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
@@ -73,7 +75,9 @@ export function MobileNativeChatTurnStatus({
   const colors = useMobileColors()
   const t = useMobileTranslation()
   const bot = useContext(MobileNativeChatBotIdentityContext)
-  const settled = workedSeconds != null || Boolean(pendingLabel)
+  const waitingOnYou = useContext(MobileNativeChatWaitingOnYouContext) && workedSeconds == null
+  const waitingLabel = waitingOnYou ? t('chat.turnStatus.waitingForYou', 'Waiting for you') : null
+  const settled = workedSeconds != null || Boolean(pendingLabel ?? waitingLabel)
   const elapsedSeconds = useElapsedSeconds(startedAt, !settled)
   // A failed or stopped turn keeps saying so; one that went through says what it did.
   const said =
@@ -83,13 +87,17 @@ export function MobileNativeChatTurnStatus({
     !UNFINISHED.has(verdict ?? '')
       ? mobileNativeChatTurnSummaryWords(summary, t)
       : null
+  // A chat's settled line says how long the turn took, as ChatGPT's "Thought for 12s"; its steps are a
+  // tap away and its files sit in the card under the reply. A room, which names who spoke, keeps its steps.
+  const inline = !bot?.showName
   const label =
     pendingLabel ??
-    said?.words ??
+    waitingLabel ??
+    (inline ? null : said?.words) ??
     formatMobileNativeChatTurnStatusLabel({ workedSeconds, elapsedSeconds, verdict }, t)
   const words = label
   const durationWords =
-    said && workedSeconds != null ? formatNativeChatDuration(workedSeconds, t) : null
+    !inline && said && workedSeconds != null ? formatNativeChatDuration(workedSeconds, t) : null
   const duration = durationWords ? (
     <Text style={[styles.value, chatMetaType(fontScale)]} numberOfLines={1}>
       {durationWords}
@@ -104,6 +112,8 @@ export function MobileNativeChatTurnStatus({
         )
       : null
   const labelScale = bot?.showName ? chatMetaType(fontScale) : chatRowType(fontScale)
+  // A live turn's words shimmer like its live line's; a settled one's rest.
+  const shimmer = useWorkingShimmer(live && !settled, colors.textMuted, colors.textPrimary)
   // The failure never truncates away: the summary's words shrink before it does.
   const failure = said?.failed ? (
     <Text
@@ -124,32 +134,14 @@ export function MobileNativeChatTurnStatus({
       </MobileNativeChatBreathing>
     ) : null
 
-  const identity = bot ? (
+  // A settled chat line is words alone, on the prose's edge; the live one keeps its spinner in the glyph slot.
+  const identity = bot?.showName ? (
     <View style={styles.identity} accessibilityRole="image" accessibilityLabel={bot.name}>
       <MobileBotAvatar avatar={bot.avatar} size={TRANSCRIPT_GLYPH_SLOT} />
     </View>
-  ) : (
-    // A settled turn's clock takes the spinner's slot, so the line keeps the tool rows' glyph and text columns.
-    <View style={styles.identity}>
-      {spinner ??
-        (settled || !bot ? (
-          // A summary lists the turn's steps; a bare duration, live or settled, is a clock.
-          said ? (
-            <ListChecks
-              size={scaledTranscriptGlyphSize(fontScale, 14)}
-              color={colors.textMuted}
-              strokeWidth={2}
-            />
-          ) : (
-            <Clock
-              size={scaledTranscriptGlyphSize(fontScale, 14)}
-              color={colors.textMuted}
-              strokeWidth={2}
-            />
-          )
-        ) : null)}
-    </View>
-  )
+  ) : spinner ? (
+    <View style={styles.identity}>{spinner}</View>
+  ) : null
 
   if (settled && onToggleExpanded) {
     return (
@@ -184,7 +176,7 @@ export function MobileNativeChatTurnStatus({
         ) : null}
         {failure}
         {duration}
-        <View style={[!duration && styles.rowEnd, expanded && styles.caretOpen]}>
+        <View style={[!inline && !duration && styles.rowEnd, expanded && styles.caretOpen]}>
           <ChevronRight
             size={TRANSCRIPT_CHEVRON_SIZE * fontScale}
             color={colors.textMuted}
@@ -198,7 +190,7 @@ export function MobileNativeChatTurnStatus({
   return (
     <View style={styles.row}>
       {identity}
-      {bot ? spinner : null}
+      {bot?.showName ? spinner : null}
       {bot?.showName ? (
         <Text style={[styles.name, nameScale]} numberOfLines={1}>
           {bot.name}
@@ -206,7 +198,8 @@ export function MobileNativeChatTurnStatus({
       ) : null}
       {words ? (
         <Text
-          style={[styles.label, bot?.showName && styles.labelBesideName, labelScale]}
+          ref={shimmer.ref}
+          style={[styles.label, bot?.showName && styles.labelBesideName, labelScale, shimmer.style]}
           numberOfLines={1}
         >
           {words}
@@ -260,7 +253,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
   trailing: {
     marginLeft: 'auto'
   },
-  // The turn's time at the row's end, as tool rows hold theirs.
+  // A room's turn time at the row's end, as tool rows hold theirs.
   value: {
     marginLeft: 'auto',
     flexShrink: 0,
