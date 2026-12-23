@@ -41,7 +41,7 @@ function hasTrailingTypedLine(data: string): boolean {
 export type SessionShellReadyBarrierDeps = {
   sessionId: string
   subprocess: SubprocessHandle
-  responderParser: HeadlessEmulator['responderParser']
+  responderParser?: HeadlessEmulator['responderParser'] | undefined
   shellReadySupported: boolean
   shellReadyTimeoutMs: number | undefined
   installDeviceAttributesFilter(): void
@@ -63,15 +63,19 @@ export class SessionShellReadyBarrier {
   private typedAhead = false
   private readonly postReadyFlushGate: PostReadyFlushGate
 
-  constructor(private readonly deps: SessionShellReadyBarrierDeps) {
-    if (deps.shellReadySupported) {
+  private readonly deps: Omit<SessionShellReadyBarrierDeps, 'responderParser'>
+
+  constructor(deps: SessionShellReadyBarrierDeps) {
+    const { responderParser, ...retainedDeps } = deps
+    this.deps = retainedDeps
+    if (deps.shellReadySupported && responderParser) {
       this._state = 'pending'
       this.scanState = createShellStartupOutputScanState()
       // Answer startup DA1 locally so shells waiting for it can reach their ready marker.
       this.releaseDeviceAttributesResponder = installDeviceAttributesResponder({
-        parser: deps.responderParser,
+        parser: responderParser,
         response: STARTUP_DA1_RESPONSE,
-        reply: (data) => deps.subprocess.write(data)
+        reply: (data) => this.deps.subprocess.write(data)
       })
       deps.installDeviceAttributesFilter()
       this.readyTimer = setTimeout(() => {
@@ -201,6 +205,8 @@ export class SessionShellReadyBarrier {
   dispose(): void {
     this.clearReadyTimer()
     this.scanState = null
+    this.releaseDeviceAttributesResponder?.()
+    this.releaseDeviceAttributesResponder = null
     this.clearPendingWrites()
   }
 

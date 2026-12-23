@@ -47,7 +47,7 @@ function Scene({ chatWidth = 300 }: { chatWidth?: number }): React.JSX.Element {
           {/* The real composer's footprint: its box, the workspace footer row, then pb-4. */}
           <div className="mt-auto px-3 pt-2 pb-4">
             <div className="rounded-xl border border-border bg-card px-3 py-2.5 text-sm text-muted-foreground">
-              Ask anything, @ to mention…
+              Ask anything, @ or /
               <div className="mt-2 flex items-center justify-between">
                 <span className="grid size-6 place-items-center rounded-md border border-border">
                   +

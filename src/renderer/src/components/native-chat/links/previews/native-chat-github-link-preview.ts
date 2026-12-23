@@ -7,7 +7,10 @@ import { githubRepoIdentityKey } from '../../../../../../shared/github/repositor
 import { buildTaskSourceContextFromRepo } from '../../../../../../shared/work-items/task-source-context'
 import type { HostAuthorityKey } from '../../../../../../shared/execution-host/host-authority'
 import { createHoverPreviewCache } from './native-chat-hover-preview-cache'
-import type { GitHubPreviewRouteStore } from './native-chat-github-route-store'
+import {
+  createGitHubPreviewRouteStore,
+  type GitHubPreviewRouteStore
+} from './native-chat-github-route-store'
 import {
   findGitHubPreviewRouteRepo,
   githubPreviewRepoAuthorityKey,
@@ -18,6 +21,9 @@ import {
 
 const previews = createHoverPreviewCache<GitHubWorkItem>({ freshMs: 60_000, maxEntries: 200 })
 const RESTARTED = Symbol('restarted')
+
+export const subscribeGitHubLinkPreview = previews.subscribe
+export const readGitHubLinkPreviewByKey = previews.read
 
 /** Repo ids repeat across hosts, and each host answers with its own GitHub account. */
 export function githubLinkPreviewKey(repo: Repo, link: GitHubIssueOrPRLink): string {
@@ -106,14 +112,6 @@ export function routedGitHubLinkPreviewKey(
     : `${routeAuthority}:unrouted:${githubRepoIdentityKey(link.slug)}#${link.number}:${link.type}`
 }
 
-export function readCachedRoutedGitHubLinkPreview(
-  routeAuthority: HostAuthorityKey,
-  link: GitHubIssueOrPRLink,
-  route?: GitHubPreviewRouteStore
-): GitHubWorkItem | null {
-  return previews.read(routedGitHubLinkPreviewKey(routeAuthority, link, route?.read()))
-}
-
 export async function loadRoutedGitHubLinkPreview(
   routeAuthority: HostAuthorityKey,
   link: GitHubIssueOrPRLink,
@@ -129,7 +127,9 @@ export async function loadRoutedGitHubLinkPreview(
       (repos) =>
         snapshot?.repos === repos
           ? snapshot.find()
-          : findGitHubPreviewRouteRepo(repos, routeAuthority, link),
+          : route?.routing === 'known'
+            ? createGitHubPreviewRouteStore(repos, routeAuthority, link, route.routing).find()
+            : findGitHubPreviewRouteRepo(repos, routeAuthority, link),
       (repos) =>
         snapshot?.repos === repos
           ? snapshot.read()

@@ -20,11 +20,31 @@ it('separates a handed-off call’s stdout from a provider’s outcome sentence'
       sayBackgroundTaskEnglish
     )
 
+  expect(run('call-1', `${stdout}exit code 3`)).toMatchObject({ exitCode: null })
   expect(run('call-1', stdout)).toMatchObject({
     sentence: null,
     commandOutput: stdout.trim(),
     commandOutputLastLine: '{ "status": "ok" }'
   })
   expect(run('call-1', '[]')).toMatchObject({ commandOutputLastLine: '[]' })
-  expect(run('task-b7', sentence)).toMatchObject({ sentence, commandOutput: null })
+  expect(run('task-b7', sentence)).toMatchObject({ sentence, commandOutput: null, exitCode: 0 })
+})
+
+// The durable state records a settled failure as blocked; the row must not read as awaiting permission.
+it('reports a failed task as failed, not blocked', () => {
+  const run = nativeChatBackgroundTaskRun(
+    {
+      type: 'background-task',
+      taskId: 'call-1',
+      parentToolUseId: 'call-1',
+      kind: 'command',
+      label: 'pnpm test',
+      state: 'blocked',
+      startedAt: 0,
+      settledAt: 33_000,
+      error: 'FAIL'
+    },
+    sayBackgroundTaskEnglish
+  )
+  expect(run).toMatchObject({ dotState: 'failed', status: 'failed · 33s' })
 })

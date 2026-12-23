@@ -40,9 +40,14 @@ export function nativeChatMentionValue(mention: NativeChatRoomMention): string {
 }
 
 export type NativeChatComposerRoom = {
-  replies?: (draft: string) => React.ReactNode
+  replies?: {
+    label: (draft: string) => string
+    render: (label: string) => React.ReactNode
+  }
   mentions: readonly NativeChatRoomMention[]
   placeholder: string
+  /** Keeps the context ring's place while its session has nothing to report. */
+  holdsContextUsage?: true
   withFiles?: true
 }
 
@@ -51,7 +56,12 @@ export type NativeChatComposerProps = {
   /** Tab hosting the agent; used to resolve the live ptyId + runtime settings. */
   terminalTabId: string
   /** Input-only edit session: every submit saves, Escape cancels, and send-only actions are absent. */
-  editSession?: { save: () => void; cancel: () => void; canSave: boolean }
+  editSession?: {
+    save: () => void
+    cancel: () => void
+    canSave: boolean
+    saveBlockedReason?: string
+  }
   /** Stable split-leaf identity; unlike a PTY id, this survives reconnects. */
   paneKey: string
   /** Unsent-draft owner; defaults to paneKey, while structured chats share conversation scope. */
@@ -95,7 +105,7 @@ export type NativeChatComposerProps = {
   structuredTransport?: NativeChatStructuredComposerTransport
   /** Compose against the source checkout until the new workspace and session exist. */
   workspacePending?: true
-  /** The first prompt in an agent's launch panel: one line that grows, Attach as its only control,
+  /** The first prompt in an agent's launch panel: two lines that grow, Attach and dictation as its only controls,
    *  no /resume, the launch workspace's skills, and a draft kept in memory until the launch. */
   launchPrompt?: { placeholder: string; onEmptySubmit: () => void }
   /** Cmd/Ctrl+Shift+Enter steers the head queued card; false when it can't. */
@@ -131,4 +141,16 @@ export type NativeChatComposerHandle = {
   contains: (node: Node | null) => boolean
   /** Sends the draft as Enter would, for a send control outside the composer. */
   submit?: () => void
+  /** Why notes can't go with the current draft now: this box is editing a queued message, is setting
+   *  a goal (which takes no images), or Enter would run the draft as a command. Null when Enter would
+   *  send it to the agent as a message. */
+  notesBlocked?: () => 'unavailable' | 'images' | 'editing' | 'goal' | 'command' | null
+  /** Attaches an image Orca drew as a chip, like a paste; resolves its attachment id. */
+  attachGeneratedImage?: (
+    image: Blob,
+    generated?: NativeChatGeneratedImageBytes
+  ) => Promise<string | null>
 }
+
+/** An image Orca drew, read ahead: its PNG bytes, and the file name it is saved under. */
+export type NativeChatGeneratedImageBytes = { png?: Uint8Array; fileName?: string }

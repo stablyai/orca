@@ -1,11 +1,17 @@
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../shared/workspace-layout/layout-owner-switch'
-import { formatLayoutOwnerArgument } from '../../shared/workspace-layout/layout-owner-startup'
+import {
+  BACKEND_OWNER_ARGUMENT,
+  isDesktopCoreOwnerBackend
+} from '../../shared/backend/desktop-core-owner-switch'
+import { BUN_AOT_RUNTIME_ACTIVE_ARGUMENT } from '../../shared/runtime/bun-aot-runtime-contract'
+import { resolveDesktopBunAotRuntimePath } from '../../shared/runtime/desktop-bun-aot-runtime'
+import { mainProcessState as state } from '../startup/main-process-state'
 import { wslHostsWindowArguments } from '../wsl/host-lifecycle/wsl-host-gate'
 
 /** Argv every window on the shared preload needs from birth; the sandboxed renderer can read neither env nor disk. */
 export function sharedPreloadWindowArguments(): string[] {
   return [
-    formatLayoutOwnerArgument(ORCA_LAYOUT_OWNER_IS_MAIN ? 'main' : 'window'),
-    ...wslHostsWindowArguments()
+    ...wslHostsWindowArguments(),
+    ...(isDesktopCoreOwnerBackend() && !state.isServeMode ? [BACKEND_OWNER_ARGUMENT] : []),
+    ...(resolveDesktopBunAotRuntimePath() !== null ? [BUN_AOT_RUNTIME_ACTIVE_ARGUMENT] : [])
   ]
 }

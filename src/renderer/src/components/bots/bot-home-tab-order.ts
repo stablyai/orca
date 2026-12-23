@@ -6,7 +6,15 @@ import type { Bot } from '../../../../shared/bot-types'
 import type { HostlessChatsAreLocal } from '../../../../shared/bots/bot-home-tab'
 import type { Tab } from '../../../../shared/workspace-layout/tab-groups/tab-types'
 import { findBotByWorkspace, findBotForChatTab } from './bot-workspace'
-import { withBotHomeFirstTabIds, type HomeBotLookup } from '../tab-bar/model/pinned-home-tab'
+import {
+  findBotHomeTab,
+  withBotHomeFirstTabIds,
+  type HomeBotLookup
+} from '../tab-bar/model/pinned-home-tab'
+import {
+  getActiveTabNavOrder,
+  type VisibleTabRef
+} from '@/lib/workspace/tabs/order/group-tab-order'
 
 const NO_HOSTLESS_CHATS: HostlessChatsAreLocal = () => false
 
@@ -55,4 +63,32 @@ export function displayedTabOrder(
     groupTabs,
     homeBotFor
   )
+}
+
+/**
+ * The active group's keyboard order as the tab bar draws it: the pinned Home first, wherever its group stores it. Next,
+ * previous and move then step to the visually adjacent tab; `pinnedHomeTabId` names the Home that never moves.
+ */
+export function displayedTabNavOrder(
+  state: Parameters<typeof getActiveTabNavOrder>[0],
+  worktreeId: string,
+  homeBotFor: HomeBotLookup | null = readHomeBotLookup(worktreeId)
+): { refs: VisibleTabRef[]; pinnedHomeTabId: string | null } {
+  const refs = getActiveTabNavOrder(state, worktreeId)
+  if (homeBotFor === null) {
+    return { refs, pinnedHomeTabId: null }
+  }
+  const tabsById = new Map(
+    (state.unifiedTabsByWorktree[worktreeId] ?? []).map((tab) => [tab.id, tab])
+  )
+  const drawnTabs = refs.flatMap((ref) => (ref.tabId ? (tabsById.get(ref.tabId) ?? []) : []))
+  const home = findBotHomeTab(drawnTabs, homeBotFor)
+  if (!home) {
+    return { refs, pinnedHomeTabId: null }
+  }
+  const homeRef = refs.find((ref) => ref.tabId === home.id)
+  return {
+    refs: homeRef ? [homeRef, ...refs.filter((ref) => ref !== homeRef)] : refs,
+    pinnedHomeTabId: home.id
+  }
 }

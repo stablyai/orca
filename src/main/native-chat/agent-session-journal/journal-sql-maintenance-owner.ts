@@ -11,7 +11,10 @@ import type { JournalSqlActivity } from './journal-sql-activity'
  * (`legacySource` is its state directory) between units, at the same idle boundary and pacing.
  */
 export function createJournalSqlMaintenance(
-  writer: Pick<JournalSqlOwner, 'maintain' | 'onStoredOutputWrites'>,
+  writer: Pick<
+    JournalSqlOwner,
+    'maintain' | 'onStoredOutputWrites' | 'startDeferredIndexes' | 'mutationGeneration'
+  >,
   readers: JournalSqlReaderPool,
   conversions: JournalBackgroundConversions,
   activity: JournalSqlActivity,
@@ -49,6 +52,13 @@ export function createJournalSqlMaintenance(
     )
     maintenance.stopped.signal.addEventListener('abort', () => retirement.stop(), { once: true })
     maintenance.legacy = retirement
+    const start = maintenance.start.bind(maintenance)
+    maintenance.start = () => {
+      if (!maintenance.stopped.signal.aborted) {
+        writer.startDeferredIndexes()
+      }
+      return start()
+    }
   }
   return maintenance
 }

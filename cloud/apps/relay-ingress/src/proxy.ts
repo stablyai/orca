@@ -38,9 +38,12 @@ export function createIngressProxy(config: IngressConfig) {
   const upstreamPort = Number(config.upstream.port || 443)
   const servername = isIP(config.upstream.hostname) ? undefined : config.upstream.hostname
   const agent = new Agent({ keepAlive: true, servername, ca: config.upstreamCa })
+  // Cache latest upstream TLS ticket so WS upgrades resume TLS without holding idle sockets.
+  let upstreamTlsSession: Buffer | undefined
   const tunnels = new Set<Socket>()
   const stats = { tunnels: 0, opened: 0, upstreamErrors: 0, upgrades: {} as Record<string, number>, requests: 0 }
   let draining = false
+  let activeRequests = 0
 
   async function outboundHeaders(req: IncomingMessage, keepHop: boolean): Promise<[string, string][]> {
     const out: [string, string][] = []
@@ -68,7 +71,17 @@ export function createIngressProxy(config: IngressConfig) {
     }
     const kind = route(req.url ?? '')
     const headers = await outboundHeaders(req, true)
-    const upstream = tlsConnect({ host: config.upstream.hostname, port: upstreamPort, servername, ca: config.upstreamCa, ALPNProtocols: ['http/1.1'] })
+    const upstream = tlsConnect({
+      host: config.upstream.hostname,
+      port: upstreamPort,
+      servername,
+      ca: config.upstreamCa,
+      ALPNProtocols: ['http/1.1'],
+      ...(upstreamTlsSession ? { session: upstreamTlsSession } : {})
+    })
+    upstream.on('session', (session: Buffer) => {
+      upstreamTlsSession = session
+    })
     tunnels.add(client)
     stats.opened++
     stats.tunnels = tunnels.size
@@ -79,6 +92,7 @@ export function createIngressProxy(config: IngressConfig) {
     idle(client, both)
     idle(upstream, both)
     upstream.on('error', () => {
+      upstreamTlsSession = undefined
       stats.upstreamErrors++
       if (!client.writable || client.bytesWritten > 0) { return both() }
       client.end('HTTP/1.1 502 Bad Gateway\r\nconnection: close\r\ncontent-length: 0\r\n\r\n')
@@ -110,6 +124,8 @@ export function createIngressProxy(config: IngressConfig) {
       return
     }
     stats.requests++
+    activeRequests++
+    res.once('close', () => { activeRequests-- })
     const upstream = httpsRequest({
       agent,
       host: config.upstream.hostname,
@@ -154,7 +170,11 @@ export function createIngressProxy(config: IngressConfig) {
     server.close()
     server.closeIdleConnections()
     const deadline = Date.now() + config.drainMs
-    while (tunnels.size > 0 && Date.now() < deadline) { await new Promise((r) => setTimeout(r, 200)) }
+    while (tunnels.size > 0 || activeRequests > 0) {
+      const remaining = deadline - Date.now()
+      if (remaining <= 0) { break }
+      await new Promise((r) => setTimeout(r, Math.min(200, remaining)))
+    }
     const cut = tunnels.size
     for (const socket of tunnels) { socket.destroy() }
     server.closeAllConnections()

@@ -1,14 +1,18 @@
 import { BrowserWindow, Menu, app } from 'electron'
-import { formatKeybindingList } from '../../shared/keybindings/formatting'
 import { getEffectiveKeybindingsForAction } from '../../shared/keybindings/effective'
 import type { KeybindingActionId, KeybindingOverrides } from '../../shared/keybindings/types'
 import type { UpdateCheckOptions } from '../../shared/updater/update-status-types'
 import { translateMain } from '../i18n/main-i18n'
+import { pendingUpdaterSetupRegistration } from '../updater/lifecycle/updater-setup-registration'
 import { createAppMenuSelectionItem, resolveNativeEditTarget } from './app-menu-selection-item'
 import { createAppMenuQuitItems, type AppMenuQuitHandlers } from './app-menu-quit-item'
 import { createAppMenuReloadAndDevToolsItems } from './app-menu-reload-devtools-items'
+import { appMenuShortcutHint } from './app-menu-shortcut-hint'
 import { labeledAppMenuRole } from './labeled-app-menu-role'
-import { createAppWindowMenu } from './app-menu-window'
+import { sendAppMenuPasteRequest } from '../window/editing/app-menu-paste-request'
+import { createAppWindowMenu, type AppWindowMenuState } from './app-menu-window'
+
+const CHECK_FOR_UPDATES_ID = 'check-for-updates'
 
 export type AppearanceMenuState = {
   showTasksButton: boolean
@@ -39,6 +43,7 @@ type RegisterAppMenuOptions = AppMenuQuitHandlers & {
   onToggleRightSidebar: () => void
   onToggleAppearance: (key: AppearanceMenuKey) => void
   getAppearanceState: () => AppearanceMenuState
+  getWindowMenuState?: () => AppWindowMenuState
   getKeybindings?: () => KeybindingOverrides | undefined
   toggleFocusedPageDevTools?: (
     focused: Electron.WebContents,
@@ -55,7 +60,6 @@ function buildAndApplyMenu(options: RegisterAppMenuOptions): void {
     onOpenSetupGuide,
     onOpenFeatureTour,
     onOpenCrashReport,
-    onCheckForUpdates,
     onBeforeReload,
     onZoomIn,
     onZoomOut,
@@ -69,48 +73,32 @@ function buildAndApplyMenu(options: RegisterAppMenuOptions): void {
 
   const isMac = process.platform === 'darwin'
   const appearance = getAppearanceState()
-  const shortcutLabel = (actionId: KeybindingActionId): string => {
-    const bindings = getEffectiveKeybindingsForAction(
-      actionId,
-      process.platform,
-      getKeybindings?.()
-    )
-    return formatKeybindingList(bindings, process.platform)
-  }
+  const actionBindings = (actionId: KeybindingActionId): readonly string[] =>
+    getEffectiveKeybindingsForAction(actionId, process.platform, getKeybindings?.())
+  const shortcutHint = (label: string, actionId: KeybindingActionId) =>
+    appMenuShortcutHint(label, actionBindings(actionId), process.platform)
 
   // Share modifier-click release-channel routing across platform-specific update menu locations.
-  const checkForUpdatesClick: Electron.MenuItemConstructorOptions['click'] = (
-    _menuItem,
-    _window,
-    event
-  ) => {
-    const modifierClick = !event.triggeredByAccelerator
-    const localBuild = isMac && modifierClick && event.altKey === true
-    const includePerfPrerelease =
-      !localBuild && modifierClick && (isMac ? event.metaKey === true : event.ctrlKey === true)
-    const includePrerelease = !localBuild && modifierClick && event.shiftKey === true
-    onCheckForUpdates({
-      includePrerelease,
-      includePerfPrerelease,
-      ...(localBuild ? { localBuild: true } : {})
-    })
-  }
-
   const checkForUpdatesItem: Electron.MenuItemConstructorOptions = {
+    id: CHECK_FOR_UPDATES_ID,
+    enabled: !pendingUpdaterSetupRegistration(),
     label: translateMain('menu.checkForUpdates', 'Check for Updates...'),
-    click: checkForUpdatesClick
+    click: (_menuItem, _window, event) => {
+      const modifierClick = !event.triggeredByAccelerator
+      const localBuild = isMac && modifierClick && event.altKey === true
+      const includePerfPrerelease =
+        !localBuild && modifierClick && (isMac ? event.metaKey === true : event.ctrlKey === true)
+      const includePrerelease = !localBuild && modifierClick && event.shiftKey === true
+      options.onCheckForUpdates({
+        includePrerelease,
+        includePerfPrerelease,
+        ...(localBuild ? { localBuild: true } : {})
+      })
+    }
   }
 
-  const settingsBindings = getEffectiveKeybindingsForAction(
-    'app.settings',
-    process.platform,
-    getKeybindings?.()
-  )
-  const settingsShortcut = settingsBindings.length
-    ? `\t${formatKeybindingList(settingsBindings, process.platform)}`
-    : ''
   const settingsItem: Electron.MenuItemConstructorOptions = {
-    label: `${translateMain('menu.settings', 'Settings')}${settingsShortcut}`,
+    ...shortcutHint(translateMain('menu.settings', 'Settings'), 'app.settings'),
     click: () => onOpenSettings()
   }
 
@@ -179,7 +167,7 @@ function buildAndApplyMenu(options: RegisterAppMenuOptions): void {
             if (nativeTarget) {
               return nativeTarget.paste()
             }
-            focusedWindow.webContents.send('ui:appMenuPaste')
+            sendAppMenuPasteRequest(focusedWindow.webContents)
             return
           }
 
@@ -203,11 +191,17 @@ function buildAndApplyMenu(options: RegisterAppMenuOptions): void {
     submenu: [
       {
         // Display hints only: native accelerators bypass markdown bold handling and renderer-owned sidebar state.
-        label: `${translateMain('menu.toggleLeftSidebar', 'Toggle Left Sidebar')}\t${shortcutLabel('sidebar.left.toggle')}`,
+        ...shortcutHint(
+          translateMain('menu.toggleLeftSidebar', 'Toggle Left Sidebar'),
+          'sidebar.left.toggle'
+        ),
         click: () => onToggleLeftSidebar()
       },
       {
-        label: `${translateMain('menu.toggleRightSidebar', 'Toggle Right Sidebar')}\t${shortcutLabel('sidebar.right.toggle')}`,
+        ...shortcutHint(
+          translateMain('menu.toggleRightSidebar', 'Toggle Right Sidebar'),
+          'sidebar.right.toggle'
+        ),
         click: () => onToggleRightSidebar()
       },
       {
@@ -248,27 +242,30 @@ function buildAndApplyMenu(options: RegisterAppMenuOptions): void {
     label: translateMain('menu.view', 'View'),
     submenu: [
       ...createAppMenuReloadAndDevToolsItems({
-        forceReloadShortcutLabel: shortcutLabel('app.forceReload'),
+        forceReloadBindings: actionBindings('app.forceReload'),
         onBeforeReload,
         toggleFocusedPageDevTools: options.toggleFocusedPageDevTools
       }),
       { type: 'separator' },
       {
-        label: `${translateMain('menu.resetSize', 'Reset Size')}\t${shortcutLabel('zoom.reset')}`,
+        ...shortcutHint(translateMain('menu.resetSize', 'Reset Size'), 'zoom.reset'),
         click: () => onZoomReset()
       },
       {
-        label: `${translateMain('menu.zoomIn', 'Zoom In')}\t${shortcutLabel('zoom.in')}`,
+        ...shortcutHint(translateMain('menu.zoomIn', 'Zoom In'), 'zoom.in'),
         click: () => onZoomIn()
       },
       {
-        label: `${translateMain('menu.zoomOut', 'Zoom Out')}\t${shortcutLabel('zoom.out')}`,
+        ...shortcutHint(translateMain('menu.zoomOut', 'Zoom Out'), 'zoom.out'),
         click: () => onZoomOut()
       },
       { type: 'separator' },
       {
         // Native accelerators would bypass the renderer's overlay mutual-exclusion handling.
-        label: `${translateMain('menu.openWorktreePalette', 'Open Worktree Palette')}\t${shortcutLabel('worktree.palette')}`,
+        ...shortcutHint(
+          translateMain('menu.openWorktreePalette', 'Open Worktree Palette'),
+          'worktree.palette'
+        ),
         click: (_menuItem, window) => onOpenWorktreePalette(window)
       },
       { type: 'separator' },
@@ -278,7 +275,11 @@ function buildAndApplyMenu(options: RegisterAppMenuOptions): void {
     ]
   }
 
-  const windowMenu = createAppWindowMenu(translateMain('menu.window', 'Window'), isMac)
+  const windowMenu = createAppWindowMenu(
+    translateMain('menu.window', 'Window'),
+    isMac,
+    options.getWindowMenuState?.()
+  )
 
   const helpMenu: Electron.MenuItemConstructorOptions = {
     label: translateMain('menu.help', 'Help'),
@@ -314,6 +315,12 @@ let lastRegisterOptions: RegisterAppMenuOptions | null = null
 export function registerAppMenu(options: RegisterAppMenuOptions): void {
   lastRegisterOptions = options
   buildAndApplyMenu(options)
+  void pendingUpdaterSetupRegistration()?.then(() => {
+    const item = Menu.getApplicationMenu()?.getMenuItemById(CHECK_FOR_UPDATES_ID)
+    if (item) {
+      item.enabled = true
+    }
+  })
 }
 
 /** Rebuild from the latest options because Electron does not reactively update checked state. */

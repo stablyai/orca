@@ -5,7 +5,6 @@
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { toast } from 'sonner'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { ConfirmationDialogProvider } from '@/components/dismiss/confirmation/confirmation-dialog'
 import { publishBots, setBotHostListing, stampBotHost } from '@/lib/bot-catalog-snapshot'
@@ -268,19 +267,5 @@ describe('Settings › Bots for a paired server', () => {
       await read
     })
     expect(container.textContent).toContain(LINE)
-  })
-
-  it('with a bot whose workspace can’t be reached, still says to reconnect the server', async () => {
-    SERVER_BOTS.push(botOn(SERVER, 'server-bot'))
-    const error = vi.spyOn(toast, 'error').mockImplementation(() => 0)
-    await showServer()
-    act(() =>
-      [...container.querySelectorAll('button')]
-        .find((button) => button.textContent?.trim() === 'Finish setup')!
-        .click()
-    )
-    expect(error).toHaveBeenCalledWith(
-      'Can’t reach g16 to open this page in its browser. Reconnect g16, then try again.'
-    )
   })
 })

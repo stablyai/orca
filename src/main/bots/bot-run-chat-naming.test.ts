@@ -76,7 +76,7 @@ async function bots() {
   return { generated, running, runtime }
 }
 
-it('spends no title call on a run that is given its name, and still names a chat that is not', async () => {
+it('spends no title call on a run that is given its name or an ordinary chat', async () => {
   const { generated, running, runtime } = await bots()
   const run = await runtimeBotAutomationSessions(runtime).startConversation(bot, {
     text: 'Look around: find what is waiting on your owner',
@@ -89,7 +89,7 @@ it('spends no title call on a run that is given its name, and still names a chat
   })
 
   await vi.waitFor(() =>
-    expect(running.store.getRecord(chat)?.conversationName).toBe('Generated title')
+    expect(running.store.getRecord(chat)?.conversationName).toBe('Plan the release')
   )
   // Naming is decided on a chat's first working status, so the run had its chance.
   await vi.waitFor(() =>
@@ -98,7 +98,7 @@ it('spends no title call on a run that is given its name, and still names a chat
       session: expect.objectContaining({ sessionId: run.sessionId, status: 'working' })
     })
   )
-  expect(generated).toEqual([chat])
+  expect(generated).toEqual([])
   expect(running.store.getRecord(run.sessionId)).toMatchObject({
     conversationName: 'Look around',
     conversationNameSource: 'user'

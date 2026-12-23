@@ -200,6 +200,7 @@ export function conversationCommandPlan(params: {
   envelope: AgentSessionMutationEnvelope
   instructions?: string
   delivery?: 'queue-if-active'
+  idle?: true
   priorRecord: () => AgentSessionConversationCommandResult | null
 }): MutationPlan<ConversationCommandAcceptance> {
   const clientMessageId = params.envelope.clientOperationId
@@ -213,10 +214,9 @@ export function conversationCommandPlan(params: {
     run: async (ctx) => {
       const sent = await performSend(ctx, {
         clientMessageId,
-        origin: 'client',
-        source: USER_MESSAGE_SOURCE,
+        ...(params.idle ? { origin: 'host' } : { origin: 'client', source: USER_MESSAGE_SOURCE }),
         payloadFingerprint: params.envelope.payloadFingerprint,
-        body: structuredAgentSessionCompactBody(params.instructions)
+        body: structuredAgentSessionCompactBody(params.instructions, params.idle)
       })
       return sent.ok ? { ok: true, value: { clientMessageId } } : sent
     },
@@ -265,6 +265,32 @@ export function cancelPlan(params: {
       runTargetedCancel(ctx, { ...params, clientOperationId: params.envelope.clientOperationId }),
     // Retry must not interrupt again and accidentally cut a later turn.
     replay: () => ({ ...named, cancelled: false })
+  }
+}
+
+export function setTargetSelectionPlan(
+  params: {
+    targetSelection: {
+      agent: string
+      options?: Readonly<Record<string, string>>
+      permissionMode?: string
+    } | null
+  },
+  readCurrent?: () => {
+    agent: string
+    options?: Readonly<Record<string, string>>
+    permissionMode?: string
+  } | null
+) {
+  return {
+    method: 'agentSession.setTargetSelection',
+    conversationWrite: true as const,
+    fields: { targetSelection: params.targetSelection },
+    run: async () => ({ ok: true as const, value: { stagedTargetSelection: null } }),
+    replay: (_ctx, outcome) =>
+      outcome.status === 'succeeded'
+        ? { stagedTargetSelection: readCurrent ? readCurrent() : params.targetSelection }
+        : null
   }
 }
 

@@ -9,6 +9,7 @@ import {
 import { isRecord } from '../../../../shared/agent-status/child-work/agent-status-child-work-value-guards'
 
 export const CODEX_SKILLS_LIST_METHOD = 'skills/list'
+export const CODEX_SKILLS_CHANGED_METHOD = 'skills/changed'
 
 /** Older Codex versions retain the client folder scan when skills/list is unsupported. */
 export function isCodexSkillsListUnsupported(error: unknown): boolean {
@@ -80,11 +81,14 @@ export async function requestCodexSkillReport(
   connection: Pick<CodexAppServerConnection, 'request'> | CodexAppServerRpc,
   cwd: string,
   options: { forceReload?: boolean; timeoutMs?: number } = {}
-): Promise<AgentSessionSlashCommand[]> {
+): Promise<{ commands: AgentSessionSlashCommand[]; incomplete: boolean }> {
   const answer = await connection.request(
     CODEX_SKILLS_LIST_METHOD,
     { cwds: [cwd], ...(options.forceReload ? { forceReload: true } : {}) },
     options.timeoutMs !== undefined ? { timeoutMs: options.timeoutMs } : undefined
   )
-  return [...codexReportCommandRows(), ...codexSkillRows(answer, cwd)]
+  return {
+    commands: [...codexReportCommandRows(), ...codexSkillRows(answer, cwd)],
+    incomplete: arrayField(answer, 'data').some((entry) => arrayField(entry, 'errors').length > 0)
+  }
 }

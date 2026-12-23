@@ -83,7 +83,9 @@ export function pasteStartupDraftInCustody(
   const target = ptyId ? host.readPty(ptyId) : undefined
   if (!target) {
     console.warn('[worktree-create] agent did not become ready for draft paste')
+
     onNotPasted?.()
+
     return
   }
   void holdTerminalInputCustody(
@@ -105,7 +107,9 @@ export function pasteStartupDraftInCustody(
       if (!readyPtyId) {
         assertLive()
         console.warn('[worktree-create] agent did not become ready for draft paste')
+
         onNotPasted?.()
+
         return
       }
       let finalText = draft.content
@@ -156,6 +160,7 @@ export function pasteStartupDraftInCustody(
           shouldSubmit = false
         }
       }
+
       // As the window's own draft paste: neutralised ESC, CR line endings, written in chunks.
       if (finalText.length > 0) {
         for (const chunk of iterateAgentDraftPasteContentChunks(finalText)) {
@@ -168,6 +173,7 @@ export function pasteStartupDraftInCustody(
     }
   ).catch((error) => {
     console.warn('[worktree-create] failed to paste startup draft:', error)
+
     onNotPasted?.()
   })
 }

@@ -1,18 +1,47 @@
+import { botItemReferenceNumber } from '../../../../../src/shared/bots/bot-item-references'
+import { formatFileLinkLocation } from '../../../../../src/shared/file-links/file-link-location'
 import { routeNativeChatHref } from '../../../../../src/shared/native-chat/file-access/native-chat-href-routing'
+import { parseTerminalFileUriDestination } from '../../../../../src/shared/terminal/links/terminal-file-uri-link'
 
 export type MarkdownHrefRoute =
   | { kind: 'web'; url: string }
   | { kind: 'file'; pathText: string }
+  | { kind: 'item'; number: number }
   | { kind: 'none' }
 
-function withLineSuffix(pathText: string, line: number | null): string {
-  return line === null ? pathText : `${pathText}:${line}`
+function preserveFileUriHref(href: string): string | null {
+  const trimmed = href.trim()
+  const candidate = /^sandbox:\/(?!\/)/i.test(trimmed)
+    ? `file://${trimmed.slice('sandbox:'.length)}`
+    : trimmed
+  if (!/^file:\//i.test(candidate)) {
+    return null
+  }
+  if (parseTerminalFileUriDestination(candidate)) {
+    return candidate
+  }
+  try {
+    const normalized = new URL(candidate).href
+    return parseTerminalFileUriDestination(normalized) ? normalized : null
+  } catch {
+    return null
+  }
 }
 
 export function routeMarkdownHref(href: string): MarkdownHrefRoute {
+  // An agent's link to its tracked work (`item:<n>`), as desktop chat reads it.
+  const number = botItemReferenceNumber(href)
+  if (number !== null) {
+    return { kind: 'item', number }
+  }
+  // Keep local file: URIs intact so splitFilePathLineSuffix distinguishes encoded colons from :line.
+  const fileUri = preserveFileUriHref(href)
+  if (fileUri) {
+    return { kind: 'file', pathText: fileUri }
+  }
   const route = routeNativeChatHref(href)
   if (route.kind !== 'file') {
     return route
   }
-  return { kind: 'file', pathText: withLineSuffix(route.pathText, route.line) }
+  return { kind: 'file', pathText: formatFileLinkLocation(route) }
 }

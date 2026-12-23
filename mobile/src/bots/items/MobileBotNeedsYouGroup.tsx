@@ -11,12 +11,7 @@ import { needsYouFold } from '../../../../src/shared/bots/needs-you-fold'
 import { botNeedsYouCount } from '../../../../src/shared/bots/bot-now'
 import type { BotItem } from '../../../../src/shared/bots/bot-items'
 import { botItemStatusName } from '../../../../src/shared/bots/bot-item-status-name'
-import {
-  ListGroup,
-  ListRow,
-  SectionHeader,
-  LIST_LEADING_INSET
-} from '../../components/list/ListGroup'
+import { ListGroup, ListRow, SectionHeader } from '../../components/list/ListGroup'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { needsYouAskKey, needsYouItemKey, type PhoneAsk } from './phone-needs-you-asks'
@@ -24,11 +19,13 @@ import type { ToastContent } from '../../components/feedback/toast-content'
 import { useNeedsYouUnanswered } from './needs-you-held-answers'
 import { AccessAnswers, ItemAskAnswers, useNeedsYouAnswer } from './MobileBotNeedsYouAnswers'
 import { MobileBotNeedsYouAskRow, type PhoneAskOwner } from './MobileBotNeedsYouAskRow'
-import { WorkerApprovalStreams } from './MobileBotWorkerApprovalAnswers'
+import type { WorkerApprovalScope } from './worker-approval-stream-store'
+import { VisibleWorkerApprovals } from './MobileBotWorkerApprovalAnswers'
 import type { PhoneConnectorNeed } from '../connectors/phone-connector-needs'
 import type { ConnectorAccessRequest } from '../../../../src/shared/connector-bot-access-contract'
 import type { PairedServerAskCard } from '../../../../src/shared/rpc-contract/paired-server-asks-params'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
+import { pairedServerAskRowText } from '../../session/native-chat/input/prompts/paired-server-ask-prompt'
 import { MobileBotRowAge } from './MobileBotItemRow'
 
 export type { PhoneAskOwner }
@@ -82,7 +79,7 @@ function AccessAskRow({
   )
 }
 
-/** A paired server's agent waiting to message the bot: a tap opens the Home chat, where its card
+/** A paired server's agents waiting on the owner: a tap opens the Home chat, where its prompt
  *  waits, as the desktop's Open does. */
 function PairedAskRow({
   ask,
@@ -101,16 +98,12 @@ function PairedAskRow({
 }) {
   const colors = useMobileColors()
   const t = useMobileTranslation()
-  const name = card.botName ?? botName
-  const title = t('bots.needs.pairedAsk', '{{from}} wants to message {{name}}', {
-    from: ask.title,
-    name
-  })
+  const { title, subtitle } = pairedServerAskRowText(card, ask.title, botName, t)
   return (
     <ListRow
       title={title}
       emphasis="content"
-      subtitle={[card.serverName, card.subject].filter(Boolean).join(' · ')}
+      subtitle={subtitle}
       subtitleLines={1}
       leading={<Shield {...NEED_GLYPH} color={colors.agentQuestion} />}
       accessory={ask.at !== null ? <MobileBotRowAge at={ask.at} now={now} /> : undefined}
@@ -174,6 +167,7 @@ export function MobileBotNeedsYouGroup({
   onOpenAsk,
   onDeclineAccess,
   ownerOf,
+  workerApprovals,
   client,
   hostName,
   showToast
@@ -181,6 +175,7 @@ export function MobileBotNeedsYouGroup({
   botName: string
   /** Approvals and questions first; access requests and the connectors' row last. */
   asks: readonly PhoneAsk[]
+  workerApprovals: WorkerApprovalScope
   /** In a group's list: the member each ask is from, named under its title. */
   ownerOf?: (ask: PhoneAsk) => PhoneAskOwner | undefined
   items: readonly BotItem[]
@@ -223,12 +218,16 @@ export function MobileBotNeedsYouGroup({
         title={botItemStatusName('needs_you', t)}
         count={botNeedsYouCount(asks.length, unanswered.length)}
         accessibilityLabel={`${botItemStatusName('needs_you', t)} ${botNeedsYouCount(asks.length, unanswered.length)}`}
+        variant="prominent"
         expanded={!folded}
         onToggle={() => setFolded(!folded)}
       />
-      {folded ? null : <WorkerApprovalStreams {...{ rows, shown, client, disabled }} />}
+      {folded || disabled ? null : (
+        <VisibleWorkerApprovals rows={rows} shown={shown} scope={workerApprovals} />
+      )}
       {folded ? null : (
-        <ListGroup separatorInset={LIST_LEADING_INSET}>
+        // One card per ask: under a hairline alone, one ask's answers read as the next one's.
+        <ListGroup cards>
           {[
             ...fold.ordered
               .filter((row) => shown.has(row.key))
@@ -264,13 +263,13 @@ export function MobileBotNeedsYouGroup({
                   <MobileBotNeedsYouAskRow
                     key={row.key}
                     ask={row.ask}
-                    owner={ownerOf?.(row.ask)}
+                    ownerOf={ownerOf}
                     now={now}
                     client={client}
                     disabled={disabled}
-                    onOpen={() => onOpenAsk(row.ask!)}
+                    onOpenAsk={onOpenAsk}
                     onSkipFailed={showToast}
-                    answer={answer(needsYouAskKey(row.ask))}
+                    answerFor={answer}
                   />
                 ) : (
                   renderItem(row.item!, (onOpen) => (

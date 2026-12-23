@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import type { PublicKnownRuntimeEnvironment } from '../../../../../shared/remote-runtime/host-catalog/runtime-environments'
 import type { RuntimeEnvironmentStatus } from '../../../../../shared/remote-runtime/host-status/runtime-host-status'
 import {
@@ -73,6 +74,24 @@ function verifiedStatus(
   }
 }
 
+function focusedHostState(
+  hostId: ExecutionHostId
+): Pick<
+  RemoteAntigravitySyncState,
+  'repos' | 'worktreesByRepo' | 'activeWorktreeId' | 'activeWorkspaceExecutionHostId'
+> {
+  const repoId = `repo-${hostId}`
+  const worktreeId = `${repoId}::/work`
+  return {
+    repos: [{ id: repoId, path: '/work', connectionId: null, executionHostId: hostId }],
+    worktreesByRepo: {
+      [repoId]: [{ id: worktreeId, repoId, hostId }]
+    },
+    activeWorktreeId: worktreeId,
+    activeWorkspaceExecutionHostId: hostId
+  }
+}
+
 function invalidArgumentError(): RuntimeRpcCallError {
   return new RuntimeRpcCallError({
     id: 'ui.set',
@@ -90,10 +109,12 @@ describe('syncRemoteAntigravityUsageToggle', () => {
     vi.mocked(isWebClientLocation).mockReset().mockReturnValue(false)
   })
 
-  it('targets only connected headless hosts, never paired desktops or Electron openable serve or WSL, and skips strict settings.update on modern hosts', async () => {
+  it('targets only the single focused headless host, never broadcasts to other headless hosts, and skips strict settings.update on modern hosts', async () => {
     const state: RemoteAntigravitySyncState = {
+      ...focusedHostState('runtime:headless-1'),
       runtimeEnvironments: [
         environment('headless-1'),
+        environment('headless-2'),
         environment('desktop-open'),
         environment('electron-serve-openable'),
         environment('wsl-1', {
@@ -107,6 +128,7 @@ describe('syncRemoteAntigravityUsageToggle', () => {
       ],
       runtimeStatusByEnvironmentId: new Map([
         ['headless-1', verifiedStatus('headless-1', 'blocked', HEADLESS_RUNTIME_WINDOW_ID)],
+        ['headless-2', verifiedStatus('headless-2', 'blocked', HEADLESS_RUNTIME_WINDOW_ID)],
         ['desktop-open', verifiedStatus('desktop-open', 'available', 1)],
         // Electron `orca serve` publishes HEADLESS_RUNTIME_WINDOW_ID while its desktop window stays openable.
         [
@@ -164,8 +186,67 @@ describe('syncRemoteAntigravityUsageToggle', () => {
     ])
   })
 
+  it('does not sync any remote host on desktop when focused on local, unfocused, WSL, non-headless desktop, or revoked hosts', async () => {
+    const base: RemoteAntigravitySyncState = {
+      runtimeEnvironments: [
+        environment('headless-1'),
+        environment('revoked-headless'),
+        environment('desktop-open'),
+        environment('electron-serve-openable'),
+        environment('wsl-1', {
+          orcadDeployment: {
+            kind: 'wsl',
+            distro: 'Ubuntu',
+            localPort: 9999,
+            remotePort: 9999
+          }
+        })
+      ],
+      runtimeStatusByEnvironmentId: new Map([
+        ['headless-1', verifiedStatus('headless-1', 'blocked', HEADLESS_RUNTIME_WINDOW_ID)],
+        [
+          'revoked-headless',
+          {
+            ...verifiedStatus('revoked-headless', 'blocked', HEADLESS_RUNTIME_WINDOW_ID),
+            snapshot: {
+              ...verifiedStatus('revoked-headless', 'blocked', HEADLESS_RUNTIME_WINDOW_ID)
+                .snapshot!,
+              verification: 'blocked',
+              blockedReason: 'access-revoked'
+            }
+          }
+        ],
+        ['desktop-open', verifiedStatus('desktop-open', 'available', 1)],
+        [
+          'electron-serve-openable',
+          verifiedStatus('electron-serve-openable', 'openable', HEADLESS_RUNTIME_WINDOW_ID)
+        ],
+        ['wsl-1', verifiedStatus('wsl-1', 'blocked', HEADLESS_RUNTIME_WINDOW_ID)]
+      ])
+    }
+
+    await syncRemoteAntigravityUsageToggle({ ...base, ...focusedHostState('local') }, true)
+    await syncRemoteAntigravityUsageToggle({ ...base, activeWorktreeId: null }, true)
+    await syncRemoteAntigravityUsageToggle({ ...base, ...focusedHostState('runtime:wsl-1') }, true)
+    await syncRemoteAntigravityUsageToggle(
+      { ...base, ...focusedHostState('runtime:desktop-open') },
+      true
+    )
+    await syncRemoteAntigravityUsageToggle(
+      { ...base, ...focusedHostState('runtime:electron-serve-openable') },
+      true
+    )
+    await syncRemoteAntigravityUsageToggle(
+      { ...base, ...focusedHostState('runtime:revoked-headless') },
+      true
+    )
+
+    expect(callRuntimeRpc).not.toHaveBeenCalled()
+  })
+
   it('records _antigravityStatusBarDefaultRestored on a first-run post-#54408 host and retries baseline items when a downgraded #54524 host drops newer items', async () => {
     const state: RemoteAntigravitySyncState = {
+      ...focusedHostState('runtime:downgraded-54524'),
       runtimeEnvironments: [environment('downgraded-54524')],
       runtimeStatusByEnvironmentId: new Map([
         [
@@ -225,19 +306,21 @@ describe('syncRemoteAntigravityUsageToggle', () => {
     ])
   })
 
-  it('updates legacy antigravityUsageEnabled on pre-#54408 v1.4.287 hosts even if ui.get echoes a rolled-back restored flag', async () => {
+  it('only sends legacy antigravityUsageEnabled: false (never unconfirmed true) on pre-#54408 v1.4.287 hosts even if ui.get echoes a rolled-back restored flag', async () => {
     const state: RemoteAntigravitySyncState = {
+      ...focusedHostState('runtime:legacy-1-4-287'),
       runtimeEnvironments: [environment('legacy-1-4-287')],
       runtimeStatusByEnvironmentId: new Map([
         ['legacy-1-4-287', verifiedStatus('legacy-1-4-287', 'blocked', HEADLESS_RUNTIME_WINDOW_ID)]
       ])
     }
 
+    let remoteItems = ['claude', 'codex']
     vi.mocked(callRuntimeRpc).mockImplementation(async (_target, method, params) => {
       if (method === 'ui.get') {
         // Rolled-back v1.4.287 still echoes unknown persisted UI keys on ui.get while rejecting them on ui.set.
         return {
-          ui: { statusBarItems: ['claude', 'codex'], _antigravityStatusBarDefaultRestored: true }
+          ui: { statusBarItems: [...remoteItems], _antigravityStatusBarDefaultRestored: true }
         }
       }
       if (
@@ -248,16 +331,25 @@ describe('syncRemoteAntigravityUsageToggle', () => {
       ) {
         throw invalidArgumentError()
       }
+      if (
+        method === 'ui.set' &&
+        params &&
+        typeof params === 'object' &&
+        'statusBarItems' in params &&
+        Array.isArray(params.statusBarItems)
+      ) {
+        remoteItems = params.statusBarItems.filter(
+          (item): item is string => typeof item === 'string'
+        )
+      }
       return { ok: true }
     })
 
+    // Enabling never sends unconfirmed settings.update({ antigravityUsageEnabled: true }).
     await syncRemoteAntigravityUsageToggle(state, true)
-
-    const calls = vi.mocked(callRuntimeRpc).mock.calls.map(([, method, params]) => ({
-      method,
-      params
-    }))
-    expect(calls).toEqual([
+    expect(
+      vi.mocked(callRuntimeRpc).mock.calls.map(([, method, params]) => ({ method, params }))
+    ).toEqual([
       { method: 'ui.get', params: undefined },
       {
         method: 'ui.set',
@@ -269,16 +361,37 @@ describe('syncRemoteAntigravityUsageToggle', () => {
       {
         method: 'ui.set',
         params: { statusBarItems: ['claude', 'codex', 'antigravity'] }
+      }
+    ])
+
+    // Disabling sends settings.update({ antigravityUsageEnabled: false }) alongside statusBarItems.
+    vi.mocked(callRuntimeRpc).mockClear()
+    await syncRemoteAntigravityUsageToggle(state, false)
+    expect(
+      vi.mocked(callRuntimeRpc).mock.calls.map(([, method, params]) => ({ method, params }))
+    ).toEqual([
+      { method: 'ui.get', params: undefined },
+      {
+        method: 'ui.set',
+        params: {
+          statusBarItems: ['claude', 'codex'],
+          _antigravityStatusBarDefaultRestored: true
+        }
+      },
+      {
+        method: 'ui.set',
+        params: { statusBarItems: ['claude', 'codex'] }
       },
       {
         method: 'settings.update',
-        params: { antigravityUsageEnabled: true }
+        params: { antigravityUsageEnabled: false }
       }
     ])
   })
 
   it('serializes rapid OFF->ON toggles per host and pins the click-time pairing revision', async () => {
     const state: RemoteAntigravitySyncState = {
+      ...focusedHostState('runtime:headless-1'),
       runtimeEnvironments: [environment('headless-1', { pairingRevision: 10 })],
       runtimeStatusByEnvironmentId: new Map([
         ['headless-1', verifiedStatus('headless-1', 'blocked', HEADLESS_RUNTIME_WINDOW_ID, 10)]

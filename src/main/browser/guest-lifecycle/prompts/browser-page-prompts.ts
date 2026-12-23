@@ -279,10 +279,14 @@ export async function respondToBrowserPagePrompt(
 /** A streaming device's answer, accepted only from a device streaming the page that asked. */
 export async function respondToStreamedBrowserPagePrompt(
   pairedDeviceId: string | undefined,
-  response: BrowserPagePromptResponse
+  response: BrowserPagePromptResponse,
+  options?: { isBotShare?: boolean }
 ): Promise<BrowserPagePromptResult> {
   const pending = pendingPrompts.get(response.requestId)
-  if (!pending || !mayAnswerStreamedBrowserPagePrompt(response.requestId, pairedDeviceId)) {
+  if (
+    !pending ||
+    !mayAnswerStreamedBrowserPagePrompt(response.requestId, pairedDeviceId, options)
+  ) {
     return 'rejected'
   }
   return answerPending(response, pending)

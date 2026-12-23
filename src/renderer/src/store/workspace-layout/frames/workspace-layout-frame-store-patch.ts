@@ -1,5 +1,10 @@
+import { forgetBrowserAgentPage } from '@/components/browser-pane/agent-cursor/browser-agent-activity-state'
 import { annotateBrowserPageHandles } from '@/store/slices/browser/hosts/browser-initialization-presentation-ownership'
-import { pendingEditorEntityIds } from '@/runtime/workspace-layout/intents/layout-owner-pending-tabs'
+import {
+  isEntityOpenPending,
+  pendingEditorEntityIds,
+  pendingOpensAllRemoved
+} from '@/runtime/workspace-layout/intents/layout-owner-pending-tabs'
 // Patch framed workspaces, reusing equal objects to avoid rerenders and retaining window-owned terminal/editor/page state.
 
 import { BROWSER_TAB_LAYOUT_FIELDS } from '../../../../../shared/workspace-layout/persistence/workspace-layout-beside'
@@ -24,8 +29,16 @@ import {
 } from '../../record-transitions/keyed-record-transitions'
 import { verifyOpenFilesLazyScan } from '@/runtime/workspace-layout/testing/renderer-open-files-oracle-harness'
 import type { DroppedTabRecordsState } from './frame-dropped-terminal-tab-records'
+import {
+  buildLayoutFrameEditorDraftPatch,
+  type FrameEditorDraftStoreState
+} from './frame-editor-draft-patch'
 import { buildLayoutFrameTerminalPatch, keyedDraft, mergeById } from './frame-terminal-rows'
-import { shownOutside } from './frame-records-shown-outside'
+import {
+  advanceFrameOutsideIndexesIfWarm,
+  shownEditorEntityOutside,
+  shownOutside
+} from './frame-records-shown-outside'
 
 export { terminalLayoutsPatch } from './frame-terminal-rows'
 
@@ -48,7 +61,8 @@ export type LayoutFrameStoreState = Pick<
   | 'openFiles'
   | 'browserPagesByWorkspace'
   | 'remoteBrowserPageHandlesByPageId'
->
+> &
+  FrameEditorDraftStoreState
 
 /**
  * The store patch that shows `built` for `keys`; slices of other workspaces are untouched.
@@ -65,6 +79,7 @@ export function buildLayoutFrameStorePatch(
   /** Tabs the window drew, closed or moved before main answered: they stay as the store has them. */
   held: HeldDrawnTabs = NO_HELD_TABS
 ): Partial<LayoutFrameStoreState & DroppedTabRecordsState> {
+  advanceFrameOutsideIndexesIfWarm(state)
   const built = withHeldTabsAsDrawn(state, frameSlices, keys, held)
   const patch: Partial<LayoutFrameStoreState & DroppedTabRecordsState> = {}
   const keyedThrough = <V>(
@@ -118,12 +133,24 @@ export function buildLayoutFrameStorePatch(
   keyed('layoutByWorktree', (key) => built.layoutByWorktree[key])
   keyed('activeGroupIdByWorktree', (key) => built.activeGroupIdByWorktree[key])
   keyed('activeTabIdByWorktree', (key) => heldOr(key, 'terminal', built.activeTabIdByWorktree[key]))
-  keyed('activeFileIdByWorktree', (key) => heldOr(key, 'file', built.activeFileIdByWorktree[key]))
+  const pendingEntities = withoutSupersededOpens(state, built, keys, pendingEditorEntityIds())
+  // A file the window selected on open stays selected until main's frame draws its tab, unless main
+  // already replaced that tab.
+  const openingFileId = (key: string): string | null => {
+    const fileId = state.activeFileIdByWorktree[key]
+    return fileId && pendingEntities.has(fileId) && isEntityOpenPending(key, fileId) ? fileId : null
+  }
+  keyed(
+    'activeFileIdByWorktree',
+    (key) => openingFileId(key) ?? heldOr(key, 'file', built.activeFileIdByWorktree[key])
+  )
   keyed('activeBrowserTabIdByWorktree', (key) =>
     heldOr(key, 'browser', built.activeBrowserTabIdByWorktree[key])
   )
   keyed('activeTabTypeByWorktree', (key) =>
-    heldOr(key, 'tabType', built.activeTabTypeByWorktree[key])
+    openingFileId(key) && state.activeTabTypeByWorktree[key] === 'editor'
+      ? 'editor'
+      : heldOr(key, 'tabType', built.activeTabTypeByWorktree[key])
   )
 
   Object.assign(
@@ -138,7 +165,6 @@ export function buildLayoutFrameStorePatch(
     )
   )
 
-  const keySet = new Set(keys)
   // Keep window editor state. Frames carry edit-mode files; diff/preview/conflict records leave with their last tab, while unshown conflict-review selections stay.
   const builtFileIds = new Set(built.openFiles.map((file) => file.id))
   const heldFileIds = new Set(state.openFiles.map((file) => file.id))
@@ -152,17 +178,7 @@ export function buildLayoutFrameStorePatch(
     )
   const shown = editorEntities(state.unifiedTabsByWorktree)
   const stillShown = editorEntities(built.unifiedTabsByWorktree)
-  const pendingEntities = pendingEditorEntityIds()
-  // Only scan other workspaces when a file in `openFiles` actually dropped from framed workspaces.
-  let unframedEntities: Set<string> | null = null
-  const getUnframedEntities = (): Set<string> =>
-    (unframedEntities ??= new Set(
-      Object.entries(state.unifiedTabsByWorktree).flatMap(([key, tabs]) =>
-        keySet.has(key)
-          ? []
-          : tabs.flatMap((tab) => (isEditorTabContentType(tab.contentType) ? [tab.entityId] : []))
-      )
-    ))
+  const editorEntityElsewhere = shownEditorEntityOutside(state.unifiedTabsByWorktree, keys)
   const keeps = (file: AppState['openFiles'][number]): boolean => {
     const entity = file.id
     return (
@@ -170,13 +186,35 @@ export function buildLayoutFrameStorePatch(
       stillShown.has(entity) ||
       !shown.has(entity) ||
       pendingEntities.has(entity) ||
-      getUnframedEntities().has(entity)
+      editorEntityElsewhere(entity)
     )
   }
-  const files = [
-    ...state.openFiles.filter(keeps),
-    ...built.openFiles.filter((file) => !heldFileIds.has(file.id))
-  ]
+  let builtFileById: Map<string, AppState['openFiles'][number]> | null = null
+  const keptFiles: AppState['openFiles'] = []
+  const droppedFileIds: string[] = []
+  for (const file of state.openFiles) {
+    if (keeps(file)) {
+      if (file.isUntitled === true && built.openFiles.length > 0) {
+        builtFileById ??= new Map(built.openFiles.map((entry) => [entry.id, entry]))
+        const builtFile = builtFileById.get(file.id)
+        if (builtFile !== undefined && builtFile.isUntitled !== true) {
+          keptFiles.push({ ...file, isUntitled: undefined, deleteUntouchedOnClose: undefined })
+          continue
+        }
+      }
+      keptFiles.push(file)
+    } else {
+      droppedFileIds.push(file.id)
+    }
+  }
+  const addedFiles = built.openFiles.filter((file) => !heldFileIds.has(file.id))
+  const { files, patch: editorPatch } = buildLayoutFrameEditorDraftPatch({
+    state,
+    built,
+    keptFiles,
+    addedFiles,
+    droppedFileIds
+  })
   if (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') {
     verifyOpenFilesLazyScan(state, built, keys, files, pendingEntities)
   }
@@ -186,6 +224,7 @@ export function buildLayoutFrameStorePatch(
   ) {
     patch.openFiles = files
   }
+  Object.assign(patch, editorPatch)
 
   // Pages and handles are this window's: a frame brings those of a tab it has not seen and drops
   // those of a tab main closed.
@@ -204,6 +243,7 @@ export function buildLayoutFrameStorePatch(
       (state.browserPagesByWorkspace[id] ?? []).map((page) => page.id)
     )
   )
+  closedPageIds.forEach(forgetBrowserAgentPage)
   const addedPages = Object.entries(built.browserPagesByWorkspace).filter(
     ([id]) => !(id in state.browserPagesByWorkspace) || closedBrowserTabIdSet?.has(id) === true
   )
@@ -234,4 +274,47 @@ export function buildLayoutFrameStorePatch(
     )
   }
   return patch
+}
+
+/**
+ * A paired server's reply settles an open after main's later frames, so a frame may remove the tab
+ * main drew for a still-pending open (a newer preview replaced it). Its clean record then leaves with
+ * the tab, as one whose open had settled would; a draft keeps it.
+ */
+function withoutSupersededOpens(
+  state: LayoutFrameStoreState,
+  built: LayoutFrameSlices,
+  keys: readonly string[],
+  pendingEntities: ReadonlySet<string>
+): ReadonlySet<string> {
+  if (pendingEntities.size === 0) {
+    return pendingEntities
+  }
+  const removedTabIds = new Set<string>()
+  for (const key of keys) {
+    const kept = new Set((built.unifiedTabsByWorktree[key] ?? []).map((tab) => tab.id))
+    for (const tab of state.unifiedTabsByWorktree[key] ?? []) {
+      if (!kept.has(tab.id) && pendingEntities.has(tab.entityId)) {
+        removedTabIds.add(tab.id)
+      }
+    }
+  }
+  if (removedTabIds.size === 0) {
+    return pendingEntities
+  }
+  const superseded = state.openFiles.filter(
+    (file) =>
+      pendingEntities.has(file.id) &&
+      !file.isDirty &&
+      state.editorDrafts?.[file.id] === undefined &&
+      pendingOpensAllRemoved(file.id, removedTabIds)
+  )
+  if (superseded.length === 0) {
+    return pendingEntities
+  }
+  const kept = new Set(pendingEntities)
+  for (const file of superseded) {
+    kept.delete(file.id)
+  }
+  return kept
 }

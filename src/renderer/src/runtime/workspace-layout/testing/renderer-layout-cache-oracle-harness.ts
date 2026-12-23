@@ -13,18 +13,26 @@ import {
   MAX_LAYOUT_CACHE_ORACLE_WORKSPACES
 } from '../../../../../shared/workspace-layout/layout-cache-oracle-diff'
 import { isTabPaneTreeHeld } from '../intents/layout-owner-pane-tree-holds'
-import { fullLayoutFrameBuildPatch } from '../frames/workspace-layout-frame-builds'
+import {
+  fullLayoutFrameBuildPatch,
+  frameRetiredLocalRowBindingsPatch
+} from '../frames/workspace-layout-frame-builds'
 import { frameRowLiveBindingsPatch } from '../frames/frame-row-live-bindings'
 import type { PendingWorkspaceChanges } from '../frames/workspace-layout-frame-pending'
 import type { LayoutFrameApplyObservation } from './workspace-layout-frame-apply-observer'
+import { shownFlushResult, shownFullBuild } from './frame-apply-live-titles'
 import {
   failRendererLayoutCacheOracle,
   isRendererLayoutCacheOracleEnabled
 } from './renderer-open-files-oracle-harness'
 
-const FRAME_SLICES: readonly (keyof LayoutFrameSlices)[] = [
+type ComparedFrameSlice = keyof LayoutFrameSlices | 'ptyIdsByTabId' | 'localOnlyScrollbackByTabId'
+
+const FRAME_SLICES: readonly ComparedFrameSlice[] = [
   'tabsByWorktree',
   'terminalLayoutsByTabId',
+  'ptyIdsByTabId',
+  'localOnlyScrollbackByTabId',
   'activeTabIdByWorktree',
   'unifiedTabsByWorktree',
   'groupsByWorktree',
@@ -126,15 +134,17 @@ function recordsOf(
   state: AppState,
   keys: readonly string[],
   ids: SharedChildIds
-): ReadonlyMap<keyof LayoutFrameSlices, unknown> {
+): ReadonlyMap<ComparedFrameSlice, unknown> {
   const keySet = new Set(keys)
   const byKey = <T>(map: Record<string, T>): Record<string, T> =>
     Object.fromEntries(Object.entries(map).filter(([key]) => keySet.has(key)))
   const only = <T>(map: Record<string, T>, allowed: ReadonlySet<string>): Record<string, T> =>
     Object.fromEntries(Object.entries(map).filter(([id]) => allowed.has(id)))
-  return new Map<keyof LayoutFrameSlices, unknown>([
+  return new Map<ComparedFrameSlice, unknown>([
     ['tabsByWorktree', byKey(state.tabsByWorktree)],
     ['terminalLayoutsByTabId', only(state.terminalLayoutsByTabId, ids.tabIds)],
+    ['ptyIdsByTabId', only(state.ptyIdsByTabId, ids.tabIds)],
+    ['localOnlyScrollbackByTabId', only(state.localOnlyScrollbackByTabId, ids.tabIds)],
     ['activeTabIdByWorktree', byKey(state.activeTabIdByWorktree)],
     ['unifiedTabsByWorktree', byKey(state.unifiedTabsByWorktree)],
     ['groupsByWorktree', byKey(state.groupsByWorktree)],
@@ -235,7 +245,9 @@ export function verifyRendererFrameApply(observation: LayoutFrameApplyObservatio
     held,
     hidesHosted,
     bindsRows,
-    selectTakenMovedTabs
+    retiredLocalPtyIds,
+    selectTakenMovedTabs,
+    liveTitles
   } = observation
   if (Object.keys(cache).length > MAX_LAYOUT_CACHE_ORACLE_WORKSPACES) {
     return
@@ -252,17 +264,24 @@ export function verifyRendererFrameApply(observation: LayoutFrameApplyObservatio
     held
   })
   const builtState = Object.assign({}, before, builtPatch)
+  const isHeld = (key: string, tabId: string): boolean =>
+    isTabPaneTreeHeld(tabId) || held.isTabHeld(key, tabId)
   const boundPatch = bindsRows
-    ? frameRowLiveBindingsPatch(
-        builtState,
-        cache,
-        keys,
-        (key, tabId) => isTabPaneTreeHeld(tabId) || held.isTabHeld(key, tabId)
-      )
-    : {}
-  const built = selectTakenMovedTabs(Object.assign({}, builtState, boundPatch))
+    ? frameRowLiveBindingsPatch(builtState, cache, keys, isHeld, before.terminalLayoutsByTabId)
+    : retiredLocalPtyIds
+      ? frameRetiredLocalRowBindingsPatch(builtState, retiredLocalPtyIds, (key) =>
+          keys.includes(key)
+        )
+      : {}
+  const built = shownFullBuild(
+    selectTakenMovedTabs(Object.assign({}, builtState, boundPatch)),
+    before,
+    keys,
+    cache,
+    liveTitles
+  )
   // Compare pure flush output when available so synchronous store subscribers don't pollute the diff.
-  const actual = applied ?? after
+  const actual = shownFlushResult(applied ?? after, before, keys, liveTitles, applied !== undefined)
   const whole = fullBuilt.length === 0
   const sharedIds = whole ? null : collectSharedChildIds([before, actual, built], keys)
   const expected = sharedIds ? recordsOf(built, keys, sharedIds) : null

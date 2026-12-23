@@ -1,13 +1,12 @@
+import type { AgentHookInstallStatus } from '../../../../shared/agent-hook-listener/configuration/agent-hook-types'
+import { errorStatus } from '../../../agent-hooks/installation/managed-agent-hook-status-report'
 import { createManagedCommandMatcher } from '../../../agent-hooks/installation/commands/managed-hook-command-matching'
 import type { HookDefinition } from '../../../agent-hooks/installation/configuration/hook-config-schema'
 import { writeHooksJson } from '../../../agent-hooks/installation/configuration/hooks-json-write'
 import { writeManagedScript } from '../../../agent-hooks/installation/scripts/managed-hook-script-write'
 import { readHooksJsonWithRaw } from '../../../agent-hooks/installation/configuration/hooks-json-read'
+import { isCrashBlankedFileContent } from '../../../../shared/file-content/blank-file-content'
 import { resolveHooksJsonWritePath } from '../../../agent-hooks/installation/configuration/hook-config-write-path'
-import {
-  getHookConfigFailure,
-  type HookConfigFailure
-} from '../../../agent-hooks/installation/configuration/hook-config-failure'
 import {
   assertHooksJsonGeneration,
   backupRealHomeHooksJsonOnce,
@@ -74,9 +73,7 @@ type SettlePlan = Extract<RealHomeCodexHookEntryPlan, { kind: 'settle' }>
 const MAX_PASSES = 4
 
 /** Approve before writing entries; roll back approvals if the entry write fails. */
-export function reconcileRealHomeCodexHookEntries(
-  args: ReconcileArgs
-): Promise<HookConfigFailure | undefined> {
+export function reconcileRealHomeCodexHookEntries(args: ReconcileArgs) {
   return reconcileCodexHookEntriesInHome(getRealHomeCodexHookHome(), args, { pristineBackup: true })
 }
 
@@ -84,7 +81,7 @@ export async function reconcileCodexHookEntriesInHome(
   home: CodexHookHome,
   args: ReconcileArgs,
   options: { pristineBackup: boolean } = { pristineBackup: false }
-): Promise<HookConfigFailure | undefined> {
+): Promise<AgentHookInstallStatus | void> {
   try {
     return await runExclusivelyForCodexTrustConfig(home.tomlPath, async () => {
       if (!args.isEnabled()) {
@@ -96,13 +93,11 @@ export async function reconcileCodexHookEntriesInHome(
         return
       }
       invalidateSettledCodexHookHome(home.tomlPath)
-      let conflict = false
       let verifiedWrite = false
       for (let pass = 0; pass < MAX_PASSES; pass += 1) {
         if (!args.isEnabled()) {
           return
         }
-        conflict = false
         const passStamp =
           pass === 0
             ? beforeStamp
@@ -129,12 +124,7 @@ export async function reconcileCodexHookEntriesInHome(
           if (!(error instanceof HooksJsonChangedError)) {
             throw error
           }
-          conflict = true
         }
-      }
-      if (conflict) {
-        console.warn(`[codex-real-home-hooks] ${home.hooksJsonPath} kept changing`)
-        return { configPath: home.hooksJsonPath, failureKind: 'race' }
       }
       throw new Error(`Orca entries in ${home.homePath} did not settle`)
     })
@@ -143,7 +133,7 @@ export async function reconcileCodexHookEntriesInHome(
       `[codex-real-home-hooks] could not reconcile Orca entries in ${home.homePath}:`,
       error
     )
-    return getHookConfigFailure(error) ?? { configPath: home.hooksJsonPath }
+    return errorStatus('codex', error)
   }
 }
 
@@ -227,7 +217,8 @@ function reconcilePass(
   )
   const findStale = (states: ReadonlyMap<string, CodexHookTrustState>): string[] =>
     findStaleOrcaApprovals(states, events, sourcePaths, knownOrcaHashes, plan)
-  const changed = plan.changedLabels.size > 0
+  // A crash-blanked hooks.json was rebuilt from its .bak, so it differs from the disk even when nothing changed.
+  const changed = plan.changedLabels.size > 0 || isCrashBlankedFileContent(previousRaw)
   if (
     !changed &&
     findMissingCodexHookApprovals(approvals, trustSnapshot).length === 0 &&
@@ -291,7 +282,7 @@ function findStaleOrcaApprovals(
 export async function removeRealHomeCodexHookForOptOut(
   codexHashes: readonly CodexHookHashes[],
   home: CodexHookHome = getRealHomeCodexHookHome()
-): Promise<'removed' | 'unavailable'> {
+): Promise<'removed' | 'unavailable' | AgentHookInstallStatus> {
   try {
     return await runExclusivelyForCodexTrustConfig(home.tomlPath, async () => {
       invalidateSettledCodexHookHome(home.tomlPath)
@@ -310,6 +301,6 @@ export async function removeRealHomeCodexHookForOptOut(
     })
   } catch (error) {
     console.warn('[codex-real-home-hooks] opt-out cleanup failed:', error)
-    return 'unavailable'
+    return errorStatus('codex', error)
   }
 }

@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { BadgeCheck, Check } from 'lucide-react'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { pluginOfficialLabel } from '../presentation/plugin-official-label'
@@ -52,6 +53,7 @@ export function PluginCard({
   const cover =
     servedPluginHostImages(entry.installed?.images)?.cover ??
     servedPluginHostImages(entry.listing?.images)?.cover
+  const [failedCover, setFailedCover] = useState<string | null>(null)
   return (
     <li
       data-plugin-key={entry.pluginKey}
@@ -60,7 +62,7 @@ export function PluginCard({
       onPointerLeave={onIntentEnd}
     >
       <div className="relative border-b border-border/70">
-        {cover ? (
+        {cover && failedCover !== cover.url ? (
           // Why alt="": the name link says what this is; the cover is decoration here.
           <img
             src={cover.url}
@@ -70,6 +72,8 @@ export function PluginCard({
             loading="lazy"
             decoding="async"
             className="block aspect-[16/10] w-full bg-muted object-cover"
+            // Why: a cover loaded on demand can fail; show the art a catalog without one gets.
+            onError={() => setFailedCover(cover.url)}
           />
         ) : (
           <PluginCardArt
@@ -90,7 +94,7 @@ export function PluginCard({
       </div>
       <div className="flex flex-1 flex-col gap-1 px-3.5 pt-3 pb-3">
         <div className="flex min-w-0 items-center gap-1.5">
-          <h4 className="min-w-0 truncate text-sm font-semibold">
+          <h4 className="min-w-0 text-sm font-semibold wrap-anywhere">
             <button
               type="button"
               data-plugin-row-name=""
@@ -109,7 +113,7 @@ export function PluginCard({
             />
           ) : null}
         </div>
-        <p className="h-4 truncate text-xs text-muted-foreground">
+        <p className="min-h-4 text-xs text-muted-foreground wrap-anywhere">
           {publisher}
           {metaDetail ? (
             <span data-plugin-meta-detail="">

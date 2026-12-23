@@ -9,6 +9,7 @@ import { runtimeEnvironmentIdOrLocalUnlessTwin } from '@/lib/workspace/ownership
 import { browserWorkspaceHasRemoteOwner } from '@/runtime/browser/ownership/remote-browser-tab-ownership'
 import { activateStructuredAgentSessionTab } from '@/lib/agent-session/structured-agent-session-tab-activation'
 import type { TabGroupWorktreeSnapshot } from './useTabGroupItemProjections'
+import { appStoreActions } from '@/store/actions'
 
 export function useTabGroupActivationCommands({
   groupId,
@@ -21,12 +22,12 @@ export function useTabGroupActivationCommands({
   groupTabs: Tab[]
   worktreeState: TabGroupWorktreeSnapshot
 }) {
-  const focusGroup = useAppStore((state) => state.focusGroup)
-  const activateTab = useAppStore((state) => state.activateTab)
-  const setActiveTab = useAppStore((state) => state.setActiveTab)
-  const setActiveTabType = useAppStore((state) => state.setActiveTabType)
-  const setActiveFile = useAppStore((state) => state.setActiveFile)
-  const setActiveBrowserTab = useAppStore((state) => state.setActiveBrowserTab)
+  const focusGroup = appStoreActions.focusGroup
+  const activateTab = appStoreActions.activateTab
+  const setActiveTab = appStoreActions.setActiveTab
+  const setActiveTabType = appStoreActions.setActiveTabType
+  const setActiveFile = appStoreActions.setActiveFile
+  const setActiveBrowserTab = appStoreActions.setActiveBrowserTab
 
   const activateTerminal = useCallback(
     (terminalId: string) => {

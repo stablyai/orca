@@ -6,10 +6,13 @@ import type {
 import { BROWSER_USER_AGENT_SETTINGS_TARGET_ID } from '@/components/settings/navigation/settings-navigation-types'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { useTranslate } from '@/i18n/use-translate'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { SettingsRow, SettingsSegmentedControl } from '../form-controls/SettingsFormControls'
-import { getBrowserUserAgentDescription } from './browser-user-agent-search'
+import {
+  getBrowserUserAgentDescription,
+  getBrowserUserAgentSearchEntry
+} from './browser-user-agent-search'
 
 export function BrowserUserAgentSetting(): React.JSX.Element {
   const t = useTranslate()
@@ -19,7 +22,10 @@ export function BrowserUserAgentSetting(): React.JSX.Element {
   const title = t('settings.browser.userAgent.title', 'Browser identity')
   // This desktop's identity drives its local, SSH and This device pages whichever host is focused.
   const hostsPages = !isWebClientLocation()
-  const hasServers = useAppStore((s) => s.runtimeEnvironments.length > 0)
+  const hasServers = useAppStoreKey(
+    'runtimeEnvironments',
+    (runtimeEnvironments) => runtimeEnvironments.length > 0
+  )
   const description =
     hostsPages && hasServers
       ? `${getBrowserUserAgentDescription(t)} ${t(
@@ -63,7 +69,7 @@ export function BrowserUserAgentSetting(): React.JSX.Element {
         } else if (!result.ok) {
           setError(result.error.message)
         } else {
-          setStatus({ identity: result.identity, migrationNotice: null })
+          setStatus({ identity: result.identity })
         }
       })
       .catch((reason) => setError(reason instanceof Error ? reason.message : String(reason)))
@@ -149,7 +155,7 @@ export function BrowserUserAgentSetting(): React.JSX.Element {
       id={BROWSER_USER_AGENT_SETTINGS_TARGET_ID}
       title={title}
       description={description}
-      keywords={['browser', 'identity', 'user agent', 'native', 'cleaned', 'restart']}
+      keywords={getBrowserUserAgentSearchEntry().keywords}
     >
       <SettingsRow label={title} description={description} control={control} />
     </SearchableSetting>

@@ -32,6 +32,7 @@ type BrowserClientPageCreationDependencies = BrowserClientPageAuthorityIdentity 
   routeWebContents: BrowserClientPageLifecycleRegistry
   guestBinding: BrowserClientPageGuestBinding
   retainFailedCleanup?: (cleanup: () => Promise<void>) => void
+  initialMetadataRevision?: number
 }
 
 export async function createReservedBrowserClientPage(
@@ -88,14 +89,15 @@ export async function createReservedBrowserClientPage(
       browserPageId: event.browserPageId,
       pageHostGeneration: event.pageHostGeneration,
       rendererWebContentsId: renderer.rendererWebContentsId,
-      proxyEndpoint: route.proxyEndpoint
+      proxyEndpoint: route.proxyEndpoint,
+      viewer: route.viewer
     })
     assertBrowserClientPageCommandNotAborted(signal)
     assertAvailable()
     assertCurrentBrowserClientPageRenderer(renderer)
     const page = browserClientPageIdentity(event, routeSession.partition)
     mountAttempted = true
-    const mounted = await renderer.mountPage(page, signal)
+    const mounted = await renderer.mountPage(page, signal, dependencies.initialMetadataRevision)
     registration = {
       ...page,
       rendererWebContentsId: renderer.rendererWebContentsId,
@@ -135,7 +137,10 @@ export async function createReservedBrowserClientPage(
       route,
       routeSession,
       retiring: null,
-      reconciling: false
+      reconciling: false,
+      ...(dependencies.initialMetadataRevision
+        ? { metadataRevision: dependencies.initialMetadataRevision }
+        : {})
     }
     commit(retainedPage)
     return retainedPage

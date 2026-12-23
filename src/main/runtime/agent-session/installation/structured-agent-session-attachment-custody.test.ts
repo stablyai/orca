@@ -680,7 +680,8 @@ it('retains a legacy upload after deleting its whole chat in the current store',
       records: await database.installRecords(),
       hostId: 'local',
       legacySessionTabIds: [],
-      deletedChats: []
+      deletedChats: [],
+      teammateHomeBots: () => []
     })
     expect(store.getRecord('session-deleted')?.lease.claimStatus).toBe('released')
     expect(

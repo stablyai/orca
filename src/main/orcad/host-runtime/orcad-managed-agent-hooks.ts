@@ -5,8 +5,7 @@ import { adoptLoginShellAgentHomes } from '../../agent-hooks/installation/agent-
 import { hydrateAgentCliShellPath } from '../../agent-hooks/installation/local-agent-cli-presence'
 import {
   isAgentStatusHooksEnabled,
-  isAgentStatusHooksEnabledForAgent,
-  isAgentStatusHooksSwitchedOnForAgent
+  isAgentStatusHooksEnabledForAgent
 } from '../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
 import { reconcileStartupManagedAgentHooks } from '../../agent-hooks/installation/managed-agent-hook-startup'
 import { refreshInstalledOpenCodeStatusPlugins } from '../../opencode/status-hooks/opencode-status-plugin-startup-refresh'
@@ -41,7 +40,7 @@ export function startOrcadManagedAgentHooks(
   store: Pick<ProfilePreferences, 'getSettings' | 'onSettingsChanged'>,
   setStatusHooksEnabled: (enabled: boolean) => void,
   registerCleanup: (cleanup: BackendServiceCleanup) => void
-): { readinessPublished: () => void; onRemoteRuntimeClientReady?: () => void } {
+): { readinessPublished: () => void } {
   const published = Promise.withResolvers<void>()
   let stopping = false
   const agentView = getClaudeAgentViewService()
@@ -63,7 +62,6 @@ export function startOrcadManagedAgentHooks(
     // Every orcad host defers this; it pays off on WSL, where finding codex stats Windows-drive PATH.
     startAfter: published.promise,
     isEnabled: () => isAgentStatusHooksEnabledForAgent(getSettings(), 'codex'),
-    shouldWarmAnswer: () => isAgentStatusHooksSwitchedOnForAgent(getSettings(), 'codex'),
     resolveLaunchHome: () => null
   })
   void adoptLoginShellAgentHomes().then(() =>

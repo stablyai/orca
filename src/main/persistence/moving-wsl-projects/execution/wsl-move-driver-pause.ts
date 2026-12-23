@@ -10,6 +10,10 @@ import type { WslMoveRestoreHintPane } from '../terminal-state/wsl-move-restore-
 import { assessWslMoveTerminals } from '../quiescence/wsl-move-terminal-gate'
 import { withSleptSessionPanes } from '../terminal-state/wsl-move-slept-scrollback'
 import { sleepUntilPaused } from '../quiescence/wsl-move-quiesce'
+import {
+  wslMovePauseErrorReason,
+  wslMovePauseFailedReasons
+} from '../quiescence/wsl-move-pause-refusal'
 
 const sessionsOf = (panes: readonly WslMoveRestoreHintPane[]): string =>
   JSON.stringify(panes.map((pane) => pane.sessionId).sort())
@@ -31,7 +35,10 @@ export async function pauseWslMoveScope(
   // Read before Sleep, since a slept pane no longer names its session; and unchanged since the gate.
   const panes = deps.listPanes(scope)
   if (sessionsOf(panes) !== sessionsOf(before)) {
-    return refusal('wsl_move_pause_failed', { detail: 'terminals-changed' })
+    return refusal('wsl_move_pause_failed', {
+      detail: 'terminals-changed',
+      pauseReason: 'terminals_changed'
+    })
   }
   // Bash on the bridge reports no folder; once slept, its shell is gone and so is the folder.
   const cwds = await (deps.shellCwds?.(panes) ?? Promise.resolve(new Map<string, string>())).catch(
@@ -42,10 +49,17 @@ export async function pauseWslMoveScope(
     return shellCwd ? { ...pane, shellCwd } : pane
   })
   try {
-    const failedWorktreeIds = await sleepUntilPaused(deps.quiesce, scope.workspaceIds)
+    const { failedWorktreeIds, pauseReason } = await sleepUntilPaused(
+      deps.quiesce,
+      scope.workspaceIds
+    )
     // Panes slept before the move too, so their folders reach the restore hints, not only history.
     return failedWorktreeIds.length > 0
-      ? refusal('wsl_move_pause_failed', { detail: 'sleep-failed' })
+      ? refusal('wsl_move_pause_failed', {
+          detail: 'sleep-failed',
+          reasons: wslMovePauseFailedReasons(failedWorktreeIds),
+          ...(pauseReason ? { pauseReason } : {})
+        })
       : {
           panes: withSleptSessionPanes(
             withCwds,
@@ -53,8 +67,10 @@ export async function pauseWslMoveScope(
           )
         }
   } catch (error) {
+    const detail = error instanceof Error ? error.message : String(error)
     return refusal('wsl_move_pause_failed', {
-      detail: error instanceof Error ? error.message : String(error)
+      detail,
+      pauseReason: wslMovePauseErrorReason(detail)
     })
   }
 }

@@ -122,15 +122,15 @@ export function useChecksPanelEntryRefreshAndTitleActions(
           linkedAzureDevOpsPR,
           linkedGiteaPR
         })
-        // Entering the tab is a user act: it may start a stopped WSL distro (E9).
+        // Tab entry is automatic, so it never starts a stopped WSL distro (E9); Refresh does.
         if (activeGitLabReview) {
-          void fetchGitLabDetails()
+          void fetchGitLabDetails({ background: true })
         }
         return
       }
       enqueueGitHubPRRefresh(activeWorktreeId, 'active', 80)
       if (options.refreshChecks) {
-        void fetchChecks({ force: true, wakeWslDistro: true })
+        void fetchChecks({ force: true })
       }
       if (options.refreshComments) {
         void fetchComments({ force: true })
@@ -221,6 +221,7 @@ export function useChecksPanelEntryRefreshAndTitleActions(
         repoId: repo.id,
         repoOwnerExecutionHostId: getRepoExecutionHostId(repo),
         branch,
+        currentHeadOid: activeWorktree?.head ?? null,
         userRefresh: true,
         linkedGitHubPR: linkedPR,
         fallbackGitHubPR: fallbackGitHubPRNumber,
@@ -235,6 +236,7 @@ export function useChecksPanelEntryRefreshAndTitleActions(
         await fetchGitLabDetails({
           mrNumberOverride: refreshedGitLabReview.number,
           headShaOverride: refreshedGitLabReview.headSha,
+          projectRefOverride: refreshedGitLabReview.gitlabProject,
           // Why: not commitAsCurrent — an old or fallback MR must not claim the review the panel now shows; the
           // result-key check lets details land only on the selected review, and a new selection loads its own.
           isRequestCurrent
@@ -256,6 +258,7 @@ export function useChecksPanelEntryRefreshAndTitleActions(
       repoId: repo.id,
       repoOwnerExecutionHostId: getRepoExecutionHostId(repo),
       branch,
+      currentHeadOid: activeWorktree?.head ?? null,
       userRefresh: true,
       linkedGitHubPR: linkedPR,
       fallbackGitHubPR: refreshedPR?.number ?? fallbackGitHubPRNumber,
@@ -267,6 +270,7 @@ export function useChecksPanelEntryRefreshAndTitleActions(
   }, [
     activeGitLabReview,
     activeReview?.provider,
+    activeWorktree?.head,
     activeWorktreeId,
     branch,
     fallbackGitHubPRNumber,
@@ -333,6 +337,7 @@ export function useChecksPanelEntryRefreshAndTitleActions(
         const result = await gitLabApiFor(selector).updateMR({
           ...selector,
           iid: activeReview.number,
+          projectRef: activeReview.gitlabProject,
           updates: { title: nextTitle }
         })
         saved = result.ok

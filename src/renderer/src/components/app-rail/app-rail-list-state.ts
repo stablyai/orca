@@ -1,6 +1,7 @@
 import type { UISlice } from '@/store/slices/ui/ui-slice-contract'
 import type { AppState } from '@/store/types'
 import { selectActivityInboxEnabled } from '@/lib/activity-center-enabled'
+import { selectWorkspaceListOpen } from './app-rail-layout'
 
 // Why one numeric selector: the rail re-reads it on every store write, and a primitive bit set replaces the separate
 // Workspaces-active and list-body selectors without allocating, so Activity adds no selector to the rail.
@@ -10,7 +11,9 @@ const LIST_SHOWS_ACTIVITY = 4
 const ACTIVITY_INBOX = 8
 
 export function selectRailListState(
-  state: Pick<UISlice, 'activeView' | 'sidebarBody'> & Pick<AppState, 'settings'>
+  state: Pick<UISlice, 'activeView' | 'sidebarBody'> &
+    Pick<AppState, 'settings'> &
+    Partial<Pick<UISlice, 'appRailIntroStage'>>
 ): number {
   const showsActivity = state.sidebarBody === 'agents'
   // Activity is a rail item only with the experimental Activity Center and app rail on.
@@ -37,4 +40,14 @@ export function decodeRailListState(bits: number): RailListState {
     listShowsWorkspaces: (bits & LIST_SHOWS_ACTIVITY) === 0,
     activityInbox: (bits & ACTIVITY_INBOX) !== 0
   }
+}
+
+/**
+ * Whether the rail shows Reveal current: the Workspaces list is in front. Store-side twin of the rail's
+ * `workspacesActive && listVisible` (Workspaces is the terminal view, where the shell always shows the list column).
+ */
+export function selectRevealCurrentShown(
+  state: Parameters<typeof selectRailListState>[0] & Parameters<typeof selectWorkspaceListOpen>[0]
+): boolean {
+  return (selectRailListState(state) & WORKSPACES_ACTIVE) !== 0 && selectWorkspaceListOpen(state)
 }

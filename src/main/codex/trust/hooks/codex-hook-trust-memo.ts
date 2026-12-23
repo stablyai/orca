@@ -155,14 +155,14 @@ function findMemoizedVersionAnswer(
 
 /** Retain old versions' hashes to recognize earlier Orca approvals. */
 export function readEveryMemoizedCodexHookHashes(): CodexHookHashes[] {
-  return hashesFromVersions(readMemoSync())
+  return everyMemoizedHash(readMemoSync())
 }
 
-export function readMemoizedCodexHookHashesFromContent(content: string): CodexHookHashes[] {
-  return hashesFromVersions(parseMemo(content))
+export async function readEveryMemoizedCodexHookHashesAsync(): Promise<CodexHookHashes[]> {
+  return everyMemoizedHash(await readMemo())
 }
 
-function hashesFromVersions(memo: MemoFile): CodexHookHashes[] {
+function everyMemoizedHash(memo: MemoFile): CodexHookHashes[] {
   return Object.values(memo.versions).flatMap((record) =>
     'hashes' in record ? [record.hashes] : []
   )

@@ -1,12 +1,12 @@
 import React from 'react'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
-import { useAppStore } from '@/store'
 import { useBotHostLabel } from './use-bot-host-label'
 import { startBotHostSignIn } from '@/lib/bot-host-orca-account'
 import { showSignInBesidePage } from './BotConnectorsHostNotice'
 import { BotHostSignInBlocked, useBotHostSignInFromHere } from './bot-host-sign-in-from-here'
 import type { Bot } from '../../../../shared/bot-types'
+import { appStoreActions } from '@/store/actions'
 
 /**
  * A setup dialog's way out of "signed out of Orca": the sign-in of the computer the bot runs on.
@@ -22,8 +22,8 @@ export function BotHostSignInButton({
 }): React.JSX.Element | null {
   const t = useTranslate()
   const host = useBotHostLabel(bot.hostId)
-  const openSettingsTarget = useAppStore((state) => state.openSettingsTarget)
-  const openSettingsPage = useAppStore((state) => state.openSettingsPage)
+  const openSettingsTarget = appStoreActions.openSettingsTarget
+  const openSettingsPage = appStoreActions.openSettingsPage
   const signInFromHere = useBotHostSignInFromHere(bot.hostId)
   if (host && signInFromHere !== 'start') {
     return signInFromHere === null ? null : (

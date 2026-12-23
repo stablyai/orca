@@ -1,5 +1,6 @@
 // Ordered per-lease RPC dispatch and in-flight session/new orphan cleanup for AcpSharedServerLease.
 import type { z } from 'zod'
+import type { AcpAgentConnectionOptions } from '../process/acp-agent-connection'
 import type { AcpSessionCallOptions } from '../protocol/acp-session-call'
 import {
   AcpAgentError,
@@ -81,7 +82,7 @@ export function invokeOrderedLeaseCall<T>(input: {
   events: AcpLeaseEventDispatcher
   isClosed: () => boolean
   onOverflow: (err: Error) => void
-  onAuthAnswered: ((signedIn: boolean) => void) | undefined
+  connectionOptions: Pick<AcpAgentConnectionOptions, 'onAuthAnswered' | 'nonAuthServerError'>
   beginCreate: () => ReturnType<typeof createInFlightSessionCreate>
   onCreatedSessionId: (id: string) => boolean
   closeOrphanSession: (id: string) => void
@@ -190,10 +191,17 @@ export function invokeOrderedLeaseCall<T>(input: {
       input.method,
       input.params,
       input.schema,
-      input.onAuthAnswered,
+      input.connectionOptions.onAuthAnswered,
       onWireReceived,
       input.timeoutMs,
-      { ...input.options, rejected: onWireRejected, onId }
+      {
+        ...input.options,
+        ...(input.connectionOptions.nonAuthServerError
+          ? { nonAuthServerError: input.connectionOptions.nonAuthServerError }
+          : {}),
+        rejected: onWireRejected,
+        onId
+      }
     )
     raw.then(
       () => untrack?.(),
@@ -226,10 +234,7 @@ export function sendTrackedRawLeaseRequest(input: {
   return input.pending.track(req)
 }
 
-async function proveViaRetiredRoot(
-  host: AcpSharedServerHost,
-  allowDrainWithSiblings: boolean
-): Promise<boolean> {
+async function proveViaRetiredRoot(host: AcpSharedServerHost): Promise<boolean> {
   if (host.exited) {
     return true
   }
@@ -237,7 +242,7 @@ async function proveViaRetiredRoot(
   if (host.closed) {
     return host.lostBeforeExit ? false : host.waitForStop()
   }
-  return allowDrainWithSiblings ? host.drainForUnprovenClose() : host.retireForUnprovenClose()
+  return host.retireForUnprovenClose()
 }
 
 export async function closeSharedLease(input: {
@@ -269,7 +274,7 @@ export async function closeSharedLease(input: {
     ? await input.sessions.closeAll(input.host, input.closeTimeoutMs)
     : false
   if (!proven && !input.host.exited) {
-    const exited = await proveViaRetiredRoot(input.host, createsSettled)
+    const exited = await proveViaRetiredRoot(input.host)
     if (!exited && !input.host.exited) {
       return false
     }

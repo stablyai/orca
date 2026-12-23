@@ -1,4 +1,5 @@
-import { type BrowserWindow, ipcMain } from 'electron'
+import type { BrowserWindow } from 'electron'
+import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import { randomUUID } from 'node:crypto'
 import { realpath } from 'node:fs/promises'
 import type { Store } from '../../persistence/loading-store/store'
@@ -16,6 +17,7 @@ import {
   resolveNestedRepoSelection
 } from '../../project-groups/nested-repo-import'
 import { createNestedRepoImportTargetResolver } from '../../project-groups/nested-repo-import-target'
+import { importNestedAsMultiRepoProject } from '../../project-groups/nested-multi-repo-project-import'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
@@ -34,10 +36,10 @@ function sanitizeNestedRepoImportError(context: string, error: unknown): string 
 }
 
 export function registerNestedRepoImportHandler(
-  mainWindow: BrowserWindow,
+  mainWindow: BrowserWindow | null,
   store: Store,
   enqueueMetadata: RepositoryMetadataOwner['enqueueRepositoryMetadata'],
-  ipc: Pick<typeof ipcMain, 'handle'> = ipcMain
+  ipc: IpcHandleRegistrar
 ): void {
   ipc.handle(
     'projectGroups:importNested',
@@ -57,6 +59,23 @@ export function registerNestedRepoImportHandler(
           options: { timeoutMs: 15_000 }
         }))
       const selection = resolveNestedRepoSelection({ scan, projectPaths: requestedPaths })
+      if (args.mode === 'project') {
+        const { result, addedRepos } = await importNestedAsMultiRepoProject({
+          store,
+          parentPath: scan.selectedPath,
+          projectName: args.groupName ?? '',
+          selectedPaths: selection.selectedPaths,
+          rejectedPaths: selection.rejectedPaths,
+          connectionId: args.connectionId
+        })
+        if (addedRepos.length > 0) {
+          enqueueMetadata(addedRepos)
+          emitRepoAdded('folder_picker', false, true)
+        }
+        invalidateAuthorizedRootsCache()
+        notifyReposChanged(mainWindow)
+        return result
+      }
       const groupResolver = createNestedProjectGroupResolver({
         parentPath: scan.selectedPath,
         groupName: args.groupName ?? '',

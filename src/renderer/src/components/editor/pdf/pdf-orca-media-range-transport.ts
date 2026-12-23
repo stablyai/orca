@@ -42,7 +42,9 @@ async function readRange(
   end: number,
   isAborted: () => boolean
 ): Promise<Uint8Array> {
-  const range = new Uint8Array(end - begin)
+  const length = end - begin
+  let range =
+    length > 0 && length <= PREVIEW_RANGE_READ_MAX_BYTES ? undefined : new Uint8Array(length)
   let read = 0
   while (begin + read < end) {
     // A closed or reloaded viewer schedules no further pieces.
@@ -52,13 +54,27 @@ async function readRange(
     const piece = await window.api.fs.readPreviewRange({
       url,
       offset: begin + read,
-      length: Math.min(PREVIEW_RANGE_READ_MAX_BYTES, end - begin - read)
+      length: Math.min(PREVIEW_RANGE_READ_MAX_BYTES, length - read)
     })
     if (piece.byteLength === 0) {
       throw new Error('PDF ended before the requested range')
     }
+    // The reply is a fresh IPC copy. PDF.js transfers the entire backing buffer to its worker.
+    if (
+      !range &&
+      piece.byteLength === length &&
+      piece.byteOffset === 0 &&
+      piece.constructor === Uint8Array &&
+      piece.buffer instanceof ArrayBuffer &&
+      piece.buffer.constructor === ArrayBuffer &&
+      !piece.buffer.resizable &&
+      piece.buffer.byteLength === length
+    ) {
+      return piece
+    }
+    range ??= new Uint8Array(length)
     range.set(piece, read)
     read += piece.byteLength
   }
-  return range
+  return range ?? new Uint8Array(length)
 }

@@ -1,6 +1,7 @@
 import type { BrowserLoadStallEvent } from './browser-guest-events'
 export const BROWSER_GUEST_PROTECTION_CHALLENGE = 'browser:guest-protection-challenge'
 export const BROWSER_GUEST_PROTECTION_REPORT = 'browser:guest-protection-report'
+export const BROWSER_GUEST_UNLOAD_TIMEOUT_MS = 5_000
 
 export type BrowserGuestDiscardProtection = {
   webContentsId: number
@@ -28,6 +29,35 @@ export type BrowserGuestDiscardProtectionChange = BrowserGuestDiscardProtection 
   browserPageId: string
 }
 
+export type BrowserPageAttachFailureReason =
+  | 'keychain_locked'
+  | 'keychain_unavailable'
+  | 'cookies_unread'
+  | 'cookies_incomplete'
+
+/** Electron prefixes errors rejected by preparePageAttach with the IPC method name. */
+export function browserPageAttachFailureReason(
+  error: unknown
+): BrowserPageAttachFailureReason | undefined {
+  const message = error instanceof Error ? error.message : String(error)
+  for (const reason of ['keychain_locked', 'keychain_unavailable'] as const) {
+    if (message.endsWith(`browser_session_cookie_restore_unread:${reason}`)) {
+      return reason
+    }
+  }
+  if (message.endsWith('browser_session_cookie_restore_incomplete')) {
+    return 'cookies_incomplete'
+  }
+  return message.includes('browser_session_cookie_restore_unread') ? 'cookies_unread' : undefined
+}
+
+type BrowserPageAttachFailedEvent = {
+  browserPageId: string
+  attachToken: string
+  webContentsId?: number
+  reason?: BrowserPageAttachFailureReason
+}
+
 export type BrowserGuestDiscardApi = {
   reportGuestVisibility: (report: BrowserGuestVisibilityReport) => void
   onGuestIdleDiscardDue: (callback: (request: BrowserGuestIdleDiscardRequest) => void) => () => void
@@ -38,14 +68,22 @@ export type BrowserGuestDiscardApi = {
     url: string
     /** Its wait for the profile's extensions already ended; another would outlast its deadline. */
     waited?: boolean
-  }) => Promise<string>
+    /** Explicit user retry after a prior attach/restore timeout: allow a fresh wait window. */
+    retry?: boolean
+    /** An address entered while attaching takes precedence over the discarded page's history. */
+    requested?: boolean
+    /** Single-use main-minted token binding an opener's HTTP referrer to this initial load. */
+    referrerToken?: string
+  }) => Promise<string | { pendingRestore: string }>
+  waitForPageRestore: (marker: string) => Promise<boolean>
+  onPageAttachFailed: (callback: (event: BrowserPageAttachFailedEvent) => void) => () => void
   reserveGuestDiscard: (args: {
     browserPageId: string
     webContentsId: number
     policyToken?: BrowserGuestIdleDiscardToken
-  }) => boolean
+  }) => Promise<boolean>
   /** Remakes a This-device page Memory Saver freed; false when it was not freed. */
-  wakeClientPage: (args: { browserPageId: string }) => Promise<boolean>
+  wakeClientPage: (args: { browserPageId: string; pageHostGeneration?: number }) => Promise<boolean>
   acknowledgeGuestRemoval: (args: {
     browserPageId: string
     webContentsId: number

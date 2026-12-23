@@ -13,6 +13,8 @@ import { hostConnectionEpoch } from '../../query/host-status-query'
 
 // One botsChanged burst reads once.
 const HOME_BOTS_REFRESH_FLOOR_MS = 3000
+// A stalled relayed server must not pin its group-list slot open indefinitely.
+export const HOME_RELAYED_BOT_GROUPS_TIMEOUT_MS = 8_000
 // A row's dot and line come from Home's worktree read, so a pane's turn needs no list read.
 const LINE_ONLY_KINDS: ReadonlySet<BotChangeKind> = new Set([
   'status',
@@ -40,7 +42,7 @@ export const homeBotsQuery = defineHostQuery<typeof NO_HOST_LIST_INPUT, HomeComp
     const epoch = hostConnectionEpoch(client)
     const answers = await readBotComputerAnswers(client, hostId)
     const emptyGroups: readonly BotGroup[] = []
-    // Rooms are absent when unknown (not read, or the read failed), or empty when Bots is off.
+    // Only the paired computer's own rooms block Home; relayed rooms load independently per winning route.
     const groups = Promise.all(
       answers.map(async (entry) => {
         if (entry.answer.kind !== 'bots') {
@@ -49,12 +51,11 @@ export const homeBotsQuery = defineHostQuery<typeof NO_HOST_LIST_INPUT, HomeComp
         if (!entry.answer.enabled) {
           return [entry.key, emptyGroups] as const
         }
-        const targetClient =
-          entry.executionHost === LOCAL_EXECUTION_HOST_ID
-            ? client
-            : scopeRpcClientToExecutionHost(client, entry.executionHost)
+        if (entry.executionHost !== LOCAL_EXECUTION_HOST_ID) {
+          return null
+        }
         const listed = await groupList
-          .request(targetClient, undefined)
+          .request(client, undefined)
           .then((reply) => groupList.interpret(reply).groups)
           .catch(() => null)
         return listed ? ([entry.key, listed] as const) : null
@@ -98,5 +99,41 @@ export const homeBotsQuery = defineHostQuery<typeof NO_HOST_LIST_INPUT, HomeComp
       event.type !== 'botsChanged' ||
       !event.kinds ||
       event.kinds.some((kind) => !LINE_ONLY_KINDS.has(kind))
+  }
+})
+
+/** One relayed server's bot groups, read independently of its paired computer's bots list. */
+export type HomeRelayedBotGroups = {
+  /** Null when the read failed or timed out, so the last kept rooms stand. */
+  groups: readonly BotGroup[] | null
+  epoch: string
+  readAt: number
+}
+
+export const homeRelayedBotGroupsQuery = defineHostQuery<
+  typeof NO_HOST_LIST_INPUT,
+  HomeRelayedBotGroups
+>({
+  family: 'bots.home.relayedGroups',
+  fetch: async (client, target) => {
+    const epoch = hostConnectionEpoch(client)
+    const targetClient = scopeRpcClientToExecutionHost(client, target.exec)
+    const groups = await groupList
+      .request(targetClient, undefined, { timeoutMs: HOME_RELAYED_BOT_GROUPS_TIMEOUT_MS })
+      .then((reply) => groupList.interpret(reply).groups)
+      .catch(() => null)
+    if (hostConnectionEpoch(client) !== epoch) {
+      throw new ReadCrossedReconnectError()
+    }
+    return { groups, epoch, readAt: Date.now() }
+  },
+  staleTime: HOME_BOTS_REFRESH_FLOOR_MS,
+  gcTime: Infinity,
+  retry: false,
+  refetchOnWindowFocus: true,
+  signal: {
+    // Local botsChanged must not re-fan-out relayed group listings; relay inventory changes do.
+    events: ['relayHostsChanged'],
+    floorMs: HOME_BOTS_REFRESH_FLOOR_MS
   }
 })

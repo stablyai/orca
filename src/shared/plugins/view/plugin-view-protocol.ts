@@ -7,9 +7,18 @@
 import type { PluginDeclarativeNode } from '../declarative/plugin-declarative-catalog'
 import type { PluginShotAct, PluginShotActResult } from './plugin-shot-acts'
 import type { PluginCommandAliasActionId } from '../contributions/plugin-command-actions'
+import type { PluginPanelActionCall } from '../frames/plugin-frame-bridge'
 
 export const PLUGIN_VIEW_REQUEST_CHANNEL = 'plugins:viewRequest'
 export const PLUGIN_VIEW_REPLY_CHANNEL = 'plugins:viewReply'
+/** A consented http(s) URL from a click on a plugin's Link or Markdown link control, for the
+ *  window's link setting to route. */
+export const PLUGIN_OPEN_HTTP_LINK_CHANNEL = 'plugins:openHttpLink'
+
+/** The modifier keys of a click on a plugin's Link or Markdown link control. */
+export type PluginLinkClick = NonNullable<PluginPanelActionCall['click']>
+
+export type PluginOpenHttpLinkRequest = { url: string; click: PluginLinkClick }
 
 export type PluginViewColorScheme = 'light' | 'dark'
 

@@ -190,6 +190,37 @@ it('drops a queued restart once a switch back leaves its terminal on the selecte
   expect(useAppStore.getState().pendingPaneAccountRestarts).toEqual({})
 })
 
+it('supersedes listed and unlisted Antigravity restarts when the next switch keeps terminals running', () => {
+  withPolicy('restart')
+  handleRunningAntigravityTerminalsAfterSwitch(SWITCH)
+  const store = useAppStore.getState()
+  store.queuePaneAccountRestarts(['unlisted'], 'antigravity')
+  store.queuePaneAccountRestarts(['claude'], 'claude')
+  store.queuePaneAccountRestarts(['codex'], 'codex')
+
+  handleRunningAntigravityTerminalsAfterSwitch({
+    ...SWITCH,
+    terminals: [{ ptyId: 'pty-1', accountId: 'prev' }],
+    accountId: 'later',
+    keepRunning: true
+  })
+
+  expect(useAppStore.getState().pendingPaneAccountRestarts).toEqual({
+    claude: 'claude',
+    codex: 'codex'
+  })
+})
+
+it('keeps a listed queued restart when the next switch still allows it', () => {
+  withPolicy('restart')
+  useAppStore.getState().queuePaneAccountRestarts(['pty-1', 'unlisted'], 'antigravity')
+  handleRunningAntigravityTerminalsAfterSwitch({
+    ...SWITCH,
+    terminals: [{ ptyId: 'pty-1', accountId: 'third' }]
+  })
+  expect(useAppStore.getState().pendingPaneAccountRestarts).toEqual({ 'pty-1': 'antigravity' })
+})
+
 it.each([undefined, true as const])(
   'never restarts under Keep (made elsewhere: %s)',
   (elsewhere) => {
