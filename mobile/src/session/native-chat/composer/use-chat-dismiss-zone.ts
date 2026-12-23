@@ -35,6 +35,7 @@ export function liveKeyboardBottomPadStyle(
 }
 
 type ReporterProps = { readonly anchorRef: RefObject<HostInstance | null> }
+const SCROLL_REST_MS = 100
 const QUEUED_EDITOR = '[data-testid="queued-card-editor"]'
 
 function ActiveChatDismissZoneReporter({ anchorRef }: ReporterProps): null {
@@ -100,7 +101,13 @@ function ActiveChatDismissZoneReporter({ anchorRef }: ReporterProps): null {
     const offSettled = subscribeInteractiveKeyboardDragSettled(publish)
     const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(schedule) : null
     ;[bar, inset, lowerScroll, chatRoot].forEach((el) => el && observer?.observe(el))
-    lowerScroll?.addEventListener('scroll', schedule, { passive: true })
+    // One report once scrolling rests, not one per frame: each reaches the shell and renders it.
+    let resting: ReturnType<typeof setTimeout> | undefined
+    const onScroll = (): void => {
+      clearTimeout(resting)
+      resting = setTimeout(schedule, SCROLL_REST_MS)
+    }
+    lowerScroll?.addEventListener('scroll', onScroll, { passive: true })
     bar.addEventListener('transitionend', schedule)
     window.addEventListener('resize', schedule)
     document.addEventListener('focusin', schedule, true)
@@ -113,7 +120,8 @@ function ActiveChatDismissZoneReporter({ anchorRef }: ReporterProps): null {
       }
       offSettled()
       observer?.disconnect()
-      lowerScroll?.removeEventListener('scroll', schedule)
+      clearTimeout(resting)
+      lowerScroll?.removeEventListener('scroll', onScroll)
       bar.removeEventListener('transitionend', schedule)
       window.removeEventListener('resize', schedule)
       document.removeEventListener('focusin', schedule, true)

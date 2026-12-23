@@ -26,6 +26,7 @@ final class MobileWebShellInteractiveKeyboardDismiss: NSObject {
   private static let maxZonePx: Double = 4096, backEdgeExclusionPx: CGFloat = 20, floatingWidthSlopPx: CGFloat = 40
   var onDragActiveChange: ((Bool) -> Void)?
   private weak var hostView: UIView?, backEdgePan: UIPanGestureRecognizer?, webView: WKWebView?
+  private var guide: UIKeyboardLayoutGuide?
   private let helperScrollView = InteractiveKeyboardDismissScrollView(), displayLinkProxy = DisplayLinkProxy()
   private var displayLink: CADisplayLink?, settleWorkItem: DispatchWorkItem?, keyboardObservers: [NSObjectProtocol] = []
   private var dismissZone: ChatDismissZone?, isKeyboardVisible: Bool?
@@ -62,10 +63,8 @@ final class MobileWebShellInteractiveKeyboardDismiss: NSObject {
   }
   func attach(webView: WKWebView) {
     if self.webView !== webView { setKeyboardDismissPadding(0); clearLiveInsetAndFlag() }
+    if self.webView !== webView { guide = nil }
     self.webView = webView
-    // Reading the guide creates it; it has no frame until the next layout pass, too late for a first drag.
-    let guide = webView.keyboardLayoutGuide
-    if #available(iOS 17.0, *) { guide.usesBottomSafeArea = false }
     setKeyboardDismissPadding(dismissZone?.composerHeight ?? 0)
   }
   func hostLayoutDidChange(bounds: CGRect) {
@@ -89,7 +88,18 @@ final class MobileWebShellInteractiveKeyboardDismiss: NSObject {
     if reportedDragActive != active { reportedDragActive = active; onDragActiveChange?(active) }
   }
   private func setKeyboardDismissPadding(_ value: CGFloat) {
-    if #available(iOS 17.0, *), let webView, webView.keyboardLayoutGuide.keyboardDismissPadding != value { webView.keyboardLayoutGuide.keyboardDismissPadding = value }
+    if value > 0 { prepareGuide() }
+    if #available(iOS 17.0, *), let guide, guide.keyboardDismissPadding != value { guide.keyboardDismissPadding = value }
+  }
+  /// Reading the guide creates it, so only a page with a composer does, and never a fold device:
+  /// a guide in the window has crashed UIKit's split keyboard on an unfolded Duo (#36742). No guide, no drag.
+  private func prepareGuide() {
+    guard guide == nil, let webView, let window = webView.window else { return }
+    #if canImport(UIKit, _version: 9127.0.85)
+      if #available(iOS 27.1, *), !window.reservedRegions(kind: .division, options: .includeInactive).isEmpty { return }
+    #endif
+    guide = webView.keyboardLayoutGuide
+    if #available(iOS 17.0, *) { guide?.usesBottomSafeArea = false }
   }
   private func recenterHelperOffset() {
     let anchorY = max(helperScrollView.bounds.height, 0)
@@ -108,8 +118,8 @@ final class MobileWebShellInteractiveKeyboardDismiss: NSObject {
     return start.x > Self.backEdgeExclusionPx && heading.y > abs(heading.x) && start.y >= 0 && start.y < z.composerTop
   }
   private func currentKeyboardOverlap() -> CGFloat {
-    guard let webView, webView.window != nil else { return 0 }
-    let frame = webView.keyboardLayoutGuide.layoutFrame
+    guard let webView, webView.window != nil, let guide else { return 0 }
+    let frame = guide.layoutFrame
     guard !frame.isNull, !frame.isEmpty, frame.height > 0,
       !(webView.bounds.width > 0 && frame.width < webView.bounds.width - Self.floatingWidthSlopPx) else { return 0 }
     let hit = frame.intersection(webView.bounds)

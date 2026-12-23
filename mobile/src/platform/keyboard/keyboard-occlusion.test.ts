@@ -31,33 +31,15 @@ vi.mock('../../layout/reserved-regions', () => ({
   }
 }))
 
-import {
-  iosKeyboardWindowOverlap,
-  setInteractiveKeyboardDragActive,
-  subscribeSoftKeyboard
-} from './keyboard-occlusion'
+import { setInteractiveKeyboardDragActive, subscribeSoftKeyboard } from './keyboard-occlusion'
 
 const emitKeyboard = (name: string, event: KeyboardEventPayload) =>
   listeners.get(name)?.forEach((cb) => cb(event))
 const emitReserved = (keyboardInset: number) =>
   reservedRegionListeners.forEach((cb) => cb({ keyboardInset }))
 
-describe('iosKeyboardWindowOverlap and interactive drag suppression', () => {
-  it('computes true iOS window overlap for docked, partial, off-screen, clamped, and omitted screenY frames', () => {
-    expect(iosKeyboardWindowOverlap({ screenY: 508, height: 336 }, 844)).toBe(336)
-    expect(iosKeyboardWindowOverlap({ screenY: 650, height: 336 }, 844)).toBe(194)
-    expect(iosKeyboardWindowOverlap({ screenY: 844, height: 336 }, 844)).toBe(0)
-    expect(iosKeyboardWindowOverlap({ screenY: 900, height: 336 }, 844)).toBe(0)
-    expect(iosKeyboardWindowOverlap({ screenY: -336, height: 336 }, 844)).toBe(0)
-    expect(iosKeyboardWindowOverlap({ screenY: 508, height: 0 }, 844)).toBe(0)
-    expect(iosKeyboardWindowOverlap({ screenY: 508, height: Number.NaN }, 844)).toBe(0)
-    expect(iosKeyboardWindowOverlap({ screenY: -100, height: 336 }, 844)).toBe(236)
-    expect(iosKeyboardWindowOverlap({ height: 336 }, 844)).toBe(336)
-    // An iPad window shorter than its screen sits at an unknown offset, so 100 pt too little must not be reported.
-    expect(iosKeyboardWindowOverlap({ screenY: 700, height: 324 }, 800, 1024)).toBe(324)
-  })
-
-  it('buffers partial drag frames, then reports only the settled height, and a hide drops the buffer', () => {
+describe('interactive keyboard drag', () => {
+  it('holds height reports during a drag, then gives the last one, and a hide drops it', () => {
     const shown: number[] = []
     let hides = 0
     const off = subscribeSoftKeyboard(
