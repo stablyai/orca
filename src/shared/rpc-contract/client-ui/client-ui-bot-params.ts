@@ -1,12 +1,13 @@
 import * as z from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 
-/** `botSidebarView` in ui.set: the Bots section's sort and filters. */
+/** `botSidebarView` in ui.set: the Bots section's display, sort and filters. */
 export const BotSidebarViewParam = lazyZodSchema(() =>
   z.object({
     sortBy: z.enum(['manual', 'smart', 'recent', 'name']),
     hidePausedBots: z.boolean(),
     // Optional: a client from before it sends none.
+    preferWorktreeNames: z.boolean().optional(),
     hideSleepingBots: z.boolean().optional(),
     hideSharedBots: z.boolean().optional(),
     hideSleepingWorkers: z.boolean()

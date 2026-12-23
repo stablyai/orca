@@ -83,6 +83,15 @@ describe('Bot options saved and relayed values', () => {
     expect(BotSidebarViewParam.safeParse(old).success).toBe(true)
   })
 
+  it('preserves an explicit worktree name preference across a saved view round trip', () => {
+    const view = { ...DEFAULT_BOT_SIDEBAR_VIEW, preferWorktreeNames: true }
+    const restored = normalizeBotSidebarView(BotSidebarViewParam.parse(view))
+    expect(restored.preferWorktreeNames).toBe(true)
+    expect(normalizeBotSidebarView({ preferWorktreeNames: 'true' })).toEqual(
+      DEFAULT_BOT_SIDEBAR_VIEW
+    )
+  })
+
   it('Hide sleeping bots drops asleep bots only, and an old value hides none', () => {
     const entries = [
       bot('asleep', 'local'),

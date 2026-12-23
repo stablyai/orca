@@ -32535,6 +32535,7 @@
       "activeFilters_few": "Параметры ботов (активно фильтров: {{count}})",
       "activeFilters_many": "Параметры ботов (активно фильтров: {{count}})",
       "sortBy": "Сортировка",
+      "preferWorktreeNames": "Предпочитать имена рабочих деревьев",
       "sortManual": "Вручную",
       "sortSmart": "Активность агентов",
       "sortRecent": "Недавние",

@@ -127,6 +127,12 @@ export function BotSidebarOptionsMenu({
         value={view.sortBy}
         onChange={(sortBy) => setView({ sortBy })}
       />
+      <FilterToggleRow
+        icon={<GitBranch className="size-3.5" />}
+        label={t('bots.options.preferWorktreeNames', 'Prefer worktree names')}
+        checked={view.preferWorktreeNames === true}
+        onChange={(preferWorktreeNames) => setView({ preferWorktreeNames })}
+      />
       <DropdownMenuSeparator />
       <SectionHeading section="filters" />
       <FilterToggleRow

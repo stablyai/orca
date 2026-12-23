@@ -31214,6 +31214,7 @@
       "activeFilters_one": "Bot seçenekleri ({{count}} etkin filtre)",
       "activeFilters_other": "Bot seçenekleri ({{count}} etkin filtre)",
       "sortBy": "Sıralama ölçütü",
+      "preferWorktreeNames": "Worktree adlarını tercih et",
       "sortManual": "Elle",
       "sortSmart": "Ajan Etkinliği",
       "sortRecent": "Son kullanılanlar",

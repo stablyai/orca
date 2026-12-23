@@ -1,4 +1,5 @@
 import { useCallback, useState } from 'react'
+import { useAppStoreKeyWhen } from '@/store/use-app-store-keys'
 import { useWorkspaceReferenceDetails } from '../review/use-workspace-reference-details'
 import { getReadonlyWorkspaceAttachments } from '../../../../../../shared/workspace-attachments/workspace-attachments'
 import { summarizeWorkspaceReviewChecks } from '../../../../../../shared/workspace-attachments/workspace-review-checks'
@@ -25,6 +26,12 @@ export function useWorktreeCardController(props: ResolvedWorktreeCardProps) {
     cardProps: foundation.cardProps,
     newCardStyle: foundation.newCardStyle
   })
+  const preferWorktreeName = useAppStoreKeyWhen(
+    compactLine && !review.isFolder,
+    'botSidebarView',
+    (view) => view.preferWorktreeNames === true,
+    false
+  )
   const linked = useWorktreeCardLinkedDetails({
     worktree,
     newCardStyle: foundation.newCardStyle,
@@ -192,6 +199,9 @@ export function useWorktreeCardController(props: ResolvedWorktreeCardProps) {
     ...foundation,
     ...review,
     ...linked,
+    visibleCardTitle: preferWorktreeName
+      ? worktree.displayName?.trim() || review.branch || linked.visibleCardTitle
+      : linked.visibleCardTitle,
     setTitleRenaming,
     detailsHoverControl,
     reportReferenceHoverOpen,

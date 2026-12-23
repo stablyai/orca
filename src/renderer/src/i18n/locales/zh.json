@@ -30243,6 +30243,7 @@
       "activeFilters_one": "Bot 选项（已启用 {{count}} 个筛选条件）",
       "activeFilters_other": "Bot 选项（{{count}} 个筛选条件已启用）",
       "sortBy": "排序方式",
+      "preferWorktreeNames": "优先显示工作树名称",
       "sortManual": "手动",
       "sortSmart": "智能体活动",
       "sortRecent": "最近",

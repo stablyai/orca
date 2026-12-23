@@ -31882,6 +31882,7 @@
       "activeFilters_other": "Opções do bot ({{count}} filtros ativos)",
       "activeFilters_many": "Opções do bot ({{count}} filtros ativos)",
       "sortBy": "Ordenar por",
+      "preferWorktreeNames": "Preferir nomes das worktrees",
       "sortManual": "Manual",
       "sortSmart": "Atividade do agente",
       "sortRecent": "Recentes",

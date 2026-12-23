@@ -29275,6 +29275,7 @@
       "activeFilters_other": "Opciones de bots ({{count}} filtros activos)",
       "activeFilters_many": "Opciones de bots ({{count}} filtros activos)",
       "sortBy": "Ordenar por",
+      "preferWorktreeNames": "Preferir nombres de worktrees",
       "sortManual": "Manual",
       "sortSmart": "Actividad de agentes",
       "sortRecent": "Recientes",

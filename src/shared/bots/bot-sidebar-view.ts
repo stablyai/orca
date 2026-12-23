@@ -18,6 +18,8 @@ export type BotSidebarSortBy = (typeof BOT_SIDEBAR_SORT_CHOICES)[number]['id']
 /** The Bots section's "Bot options": how this computer's bots list, on desktop and on a paired phone. */
 export type BotSidebarView = {
   sortBy: BotSidebarSortBy
+  /** In the desktop Bots list, prefer Git worktree names over worker tasks. */
+  preferWorktreeNames?: boolean
   hidePausedBots: boolean
   /** Bots with nothing running, waiting on the owner, or unread drop off; groups stay. */
   hideSleepingBots: boolean
@@ -42,6 +44,7 @@ export function normalizeBotSidebarView(value: unknown): BotSidebarView {
   const sortBy = BOT_SIDEBAR_SORT_CHOICES.find((choice) => choice.id === saved.sortBy)?.id
   return {
     sortBy: sortBy ?? DEFAULT_BOT_SIDEBAR_VIEW.sortBy,
+    ...(saved.preferWorktreeNames === true ? { preferWorktreeNames: true } : {}),
     hidePausedBots: saved.hidePausedBots === true,
     hideSleepingBots: saved.hideSleepingBots === true,
     hideSharedBots: saved.hideSharedBots === true,
@@ -49,7 +52,7 @@ export function normalizeBotSidebarView(value: unknown): BotSidebarView {
   }
 }
 
-/** How many options differ from the default, for the button's badge. */
+/** How many filters are active, for the button's badge. */
 export function countActiveBotSidebarFilters(view: BotSidebarView): number {
   return (
     Number(view.hidePausedBots) +
