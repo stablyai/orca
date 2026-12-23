@@ -3,6 +3,8 @@ import type { GlobalSettings } from '../../../shared/settings/global-settings-ty
 import type { VoiceSettings } from '../../../shared/speech/speech-types'
 import type { RuntimeNativeChatSettings } from './runtime-store-native-chat-settings'
 
+type RuntimeSharedSettings = RuntimeNativeChatSettings & Partial<Pick<GlobalSettings, 'uiLanguage'>>
+
 export type RuntimeStore = {
   getRepos: Store['getRepos']
   getSshTargets?: Store['getSshTargets']
@@ -147,7 +149,7 @@ export type RuntimeStore = {
   removeSparsePreset?: Store['removeSparsePreset']
   getMobileClientTabSelections?: Store['getMobileClientTabSelections']
   setMobileClientTabSelections?: Store['setMobileClientTabSelections']
-  getSettings(): RuntimeNativeChatSettings & {
+  getSettings(): RuntimeSharedSettings & {
     agentCliUpdateMode?: GlobalSettings['agentCliUpdateMode']
     checkAgentCliUpdates?: boolean
     agentCliAutoUpdateDefault?: GlobalSettings['agentCliAutoUpdateDefault']
