@@ -18,6 +18,7 @@ import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { parseArgs } from 'node:util'
 import { APP_STEPS, appStepExpressions } from './quibo-cdp-smoke-app-steps.mjs'
+import { AUTOMATIONS_STEPS } from './quibo-cdp-smoke-automations-steps.mjs'
 import { DROP_STEPS, SLOW_STEP } from './quibo-cdp-smoke-fault-steps.mjs'
 import {
   findMachineDataLeaks,
@@ -75,6 +76,8 @@ export const LAYOUT_B_SECTIONS = [
 export const LAYOUT_B_STEPS = [
   { name: 'Org rail', kind: 'org' },
   ...LAYOUT_B_SECTIONS.map((section) => ({ ...section, kind: 'nav' })),
+  // Straight after the sections, whose last one is Automations.
+  ...AUTOMATIONS_STEPS,
   ...APP_STEPS,
   ...SETTINGS_STEPS
 ]
@@ -420,6 +423,16 @@ async function runLayoutBStep(session, step, readyTimeoutMs) {
       return await step.run({
         evaluate: (expression) => evaluate(session, expression),
         reload: () => session.send('Page.reload'),
+        pressEscape: async () => {
+          for (const type of ['keyDown', 'keyUp']) {
+            await session.send('Input.dispatchKeyEvent', {
+              type,
+              key: 'Escape',
+              code: 'Escape',
+              windowsVirtualKeyCode: 27
+            })
+          }
+        },
         emulateFocus: (enabled) => session.send('Emulation.setFocusEmulationEnabled', { enabled }),
         waitUntilReady,
         timeoutMs: readyTimeoutMs

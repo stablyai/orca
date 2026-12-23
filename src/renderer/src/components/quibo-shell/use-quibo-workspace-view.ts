@@ -5,7 +5,7 @@ import { findKnownWorktreeById } from '@/store/slices/worktrees/listing/detected
 import { subscribeAppStoreKeys, useAppStoreKey } from '@/store/use-app-store-keys'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { computerIdOfHost, type QuiboComputerSession } from './quibo-computer-sessions'
-import { sectionToTopLevelView } from './quibo-section-view'
+import { keepAutomationsOnClose, sectionToTopLevelView } from './quibo-section-view'
 import type { QuiboShellState } from './use-quibo-shell-state'
 
 function activeWorkspaceComputerId(worktreeId: string): string {
@@ -122,6 +122,9 @@ export function useQuiboWorkspaceView(
     // Orca's view stays on Settings while its window is open; closing runs this again.
     if (settingsOpen) {
       return
+    }
+    if (section === 'automations') {
+      keepAutomationsOnClose()
     }
     write(() =>
       appStoreActions.setActiveView(
