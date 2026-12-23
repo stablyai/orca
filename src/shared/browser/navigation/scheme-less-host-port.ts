@@ -62,7 +62,7 @@ export function isTypedNumberPair(input: string): boolean {
  */
 export function classifySchemeLessDomainPortAddress(
   input: string,
-  options: { allowSingleLabelHost: boolean }
+  options: { typedInput: boolean }
 ): URL | null {
   const match = /^([^\s/\\:@?#]+):\d+(?:[/?#].*)?$/.exec(input)
   if (!match) {
@@ -73,7 +73,7 @@ export function classifySchemeLessDomainPortAddress(
   const label = match[1]
   if (
     !label.includes('.') &&
-    (!options.allowSingleLabelHost ||
+    (!options.typedInput ||
       label.length < 2 ||
       isTypedNumberPair(input) ||
       NON_HOST_SCHEME_LABELS.has(label.toLowerCase()))
@@ -83,12 +83,13 @@ export function classifySchemeLessDomainPortAddress(
   try {
     const url = new URL(`https://${input}`)
     const hostname = normalizeCertificateHostname(url.hostname)
-    if (!isValidNavigationHostname(hostname)) {
+    const validHost = options.typedInput ? isValidNavigationHostname : isValidDnsName
+    if (!validHost(hostname)) {
       return null
     }
     // A single-label name is never a public host (dev servers, NAS, intranet boxes). Check the raw parsed
     // hostname: the parser rewrites 0x08080808 to dotted 8.8.8.8, and `devbox.:3000` stays absolute.
-    const singleLabelHost = options.allowSingleLabelHost && !url.hostname.includes('.')
+    const singleLabelHost = options.typedInput && !url.hostname.includes('.')
     // The parser drops a default port, so an empty one here means the input named 443.
     return url.port !== '' && (singleLabelHost || isHttpDefaultLocalHostname(hostname))
       ? new URL(`http://${input}`)
