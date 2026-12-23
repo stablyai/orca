@@ -99,7 +99,9 @@ export const JAVA_DEFINITIONS = `
 export const CPP_DEFINITIONS = `
   (function_declarator declarator: (identifier) @name)
   (function_declarator declarator: (field_identifier) @name)
+  (function_declarator declarator: (operator_name) @name)
   (function_declarator declarator: (qualified_identifier name: (identifier) @name))
+  (function_declarator declarator: (qualified_identifier name: (operator_name) @name))
   (function_declarator declarator: (destructor_name) @outline_name)
   (function_declarator declarator: (qualified_identifier name: (destructor_name) @outline_name))
   (class_specifier name: (type_identifier) @name)
@@ -136,6 +138,8 @@ export const CSHARP_DEFINITIONS = `
   (field_declaration (variable_declaration (variable_declarator name: (identifier) @name)))
   (event_field_declaration (variable_declaration (variable_declarator name: (identifier) @name)))
   (event_declaration name: (identifier) @name)
+  (namespace_declaration name: (_) @outline_name)
+  (file_scoped_namespace_declaration name: (_) @outline_name)
 `
 
 export const RUBY_DEFINITIONS = `
