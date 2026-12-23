@@ -24755,6 +24755,10 @@
         "copyTrimsGutterDescription": "仅移除所有选中行共有的行首空格。",
         "copyOnSelectDescription": "自动复制终端和聊天中选中的文本。",
         "scrollOnUserInputDescription": "输入或粘贴时跳转到最新输出。",
+        "scrollbarAlwaysVisible": "始终显示滚动条",
+        "scrollbarAlwaysVisibleDescription": "让终端滚动条始终可见，而不是仅在悬停或滚动时显示。",
+        "scrollbarWidth": "滚动条宽度",
+        "scrollbarWidthDescription": "终端滚动条的宽度（像素）。更宽的滚动条更容易看到和拖动。",
         "4ed43d5060": "复制时去除缩进",
         "4c690cdfc3": "输入时滚动到底部"
       },
@@ -24773,6 +24777,7 @@
           }
         },
         "search": {
+          "scrollbar": "滚动条",
           "typing": "键入",
           "input": "输入",
           "jump": "跳转",

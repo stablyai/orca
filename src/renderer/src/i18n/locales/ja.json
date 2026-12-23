@@ -24745,6 +24745,10 @@
         "copyTrimsGutterDescription": "選択した全行に共通する行頭の空白だけを除去します。",
         "copyOnSelectDescription": "ターミナルやチャットで選択したテキストを自動コピーします。",
         "scrollOnUserInputDescription": "入力や貼り付け時に最新の出力へ移動します。",
+        "scrollbarAlwaysVisible": "スクロールバーを常に表示",
+        "scrollbarAlwaysVisibleDescription": "ホバー中やスクロール中だけでなく、ターミナルのスクロールバーを常に表示します。",
+        "scrollbarWidth": "スクロールバーの幅",
+        "scrollbarWidthDescription": "ターミナルのスクロールバーの幅（ピクセル）。幅が広いほど見つけやすく、ドラッグしやすくなります。",
         "4ed43d5060": "コピー時にインデントを除去",
         "4c690cdfc3": "入力時に一番下へスクロール"
       },
@@ -24763,6 +24767,7 @@
           }
         },
         "search": {
+          "scrollbar": "スクロールバー",
           "typing": "タイピング",
           "input": "入力",
           "jump": "ジャンプ",

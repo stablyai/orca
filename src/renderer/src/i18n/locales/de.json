@@ -25841,6 +25841,10 @@
         "copyTrimsGutterDescription": "Nur führende Leerzeichen entfernen, die alle ausgewählten Zeilen gemeinsam haben.",
         "copyOnSelectDescription": "Ausgewählten Text in Terminals und Chats automatisch kopieren.",
         "scrollOnUserInputDescription": "Beim Tippen oder Einfügen zur neuesten Ausgabe springen.",
+        "scrollbarAlwaysVisible": "Scrollleiste immer anzeigen",
+        "scrollbarAlwaysVisibleDescription": "Die Terminal-Scrollleiste dauerhaft anzeigen statt nur beim Darüberfahren oder Scrollen.",
+        "scrollbarWidth": "Breite der Scrollleiste",
+        "scrollbarWidthDescription": "Breite der Terminal-Scrollleiste in Pixeln. Eine breitere Leiste ist leichter zu sehen und zu ziehen.",
         "4ed43d5060": "Einrückung beim Kopieren entfernen",
         "4c690cdfc3": "Bei Eingabe nach unten scrollen"
       },
@@ -25859,6 +25863,7 @@
           }
         },
         "search": {
+          "scrollbar": "scrollleiste",
           "typing": "tippen",
           "input": "eingabe",
           "jump": "springen",

@@ -24745,6 +24745,10 @@
         "copyTrimsGutterDescription": "선택한 모든 줄에 공통된 앞쪽 공백만 제거합니다.",
         "copyOnSelectDescription": "터미널과 채팅에서 선택한 텍스트를 자동으로 복사합니다.",
         "scrollOnUserInputDescription": "입력하거나 붙여넣으면 최신 출력으로 이동합니다.",
+        "scrollbarAlwaysVisible": "스크롤바 항상 표시",
+        "scrollbarAlwaysVisibleDescription": "마우스를 올리거나 스크롤할 때만이 아니라 터미널 스크롤바를 항상 표시합니다.",
+        "scrollbarWidth": "스크롤바 너비",
+        "scrollbarWidthDescription": "터미널 스크롤바의 너비(픽셀)입니다. 너비가 넓을수록 보기 쉽고 드래그하기 쉽습니다.",
         "4ed43d5060": "복사 시 들여쓰기 제거",
         "4c690cdfc3": "입력 시 맨 아래로 스크롤"
       },
@@ -24763,6 +24767,7 @@
           }
         },
         "search": {
+          "scrollbar": "스크롤바",
           "typing": "타이핑",
           "input": "입력",
           "jump": "이동",

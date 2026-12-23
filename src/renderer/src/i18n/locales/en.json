@@ -25962,6 +25962,10 @@
         "copyTrimsGutterDescription": "Remove only the leading spaces shared by all selected lines.",
         "copyOnSelectDescription": "Copy selected text in terminals and chats automatically.",
         "scrollOnUserInputDescription": "Jump to the latest output when you type or paste.",
+        "scrollbarAlwaysVisible": "Always show scrollbar",
+        "scrollbarAlwaysVisibleDescription": "Keep the terminal scrollbar visible instead of only while hovering or scrolling.",
+        "scrollbarWidth": "Scrollbar width",
+        "scrollbarWidthDescription": "Width of the terminal scrollbar in pixels. A wider bar is easier to see and drag.",
         "4ed43d5060": "Trim indentation on copy",
         "4c690cdfc3": "Scroll to bottom on input"
       },
@@ -25980,6 +25984,7 @@
           }
         },
         "search": {
+          "scrollbar": "scrollbar",
           "typing": "typing",
           "input": "input",
           "jump": "jump",

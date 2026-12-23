@@ -25894,6 +25894,10 @@
         "copyTrimsGutterDescription": "僅移除所有選取行共同擁有的開頭空格。",
         "copyOnSelectDescription": "自動複製終端機與聊天中選取的文字。",
         "scrollOnUserInputDescription": "輸入或貼上時跳至最新輸出。",
+        "scrollbarAlwaysVisible": "一律顯示捲軸",
+        "scrollbarAlwaysVisibleDescription": "讓終端機捲軸持續顯示，而不是只在滑鼠懸停或捲動時才出現。",
+        "scrollbarWidth": "捲軸寬度",
+        "scrollbarWidthDescription": "終端機捲軸的寬度（像素）。較寬的捲軸更容易看見與拖曳。",
         "4ed43d5060": "複製時移除縮排",
         "4c690cdfc3": "輸入時捲動到底部"
       },
@@ -25912,6 +25916,7 @@
           }
         },
         "search": {
+          "scrollbar": "捲軸",
           "typing": "鍵入",
           "input": "輸入",
           "jump": "跳轉",
