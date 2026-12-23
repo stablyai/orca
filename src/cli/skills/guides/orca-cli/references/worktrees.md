@@ -41,6 +41,10 @@ ORCA worktree create --environment <server> --repo id:<repoId> --name <name> --p
 
 The first makes a child here of a parent on a server, the second a child on a server of the workspace you are in. `worktree set` takes the same parent flags. `local` in an address means the computer that runs the command, so never pass such an address to an agent on another computer.
 
+## Muting notifications
+
+`--mute-notifications` (on `worktree set`, folder workspaces too, or `worktree create` for a new workspace) stops its banners, sounds, phone pushes and tray dot while the unread dot still updates; `--unmute-notifications` turns them back on. A desktop that reaches this host as a paired server keeps its own mute list, so it still notifies until the workspace is muted from its menu there. If `worktree create --mute-notifications` returns `notificationsMuted: false`, the workspace and its agent exist: mute it with `worktree set --mute-notifications`, never by repeating the create.
+
 ## Projects
 
 ```text
