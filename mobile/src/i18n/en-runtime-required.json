@@ -854,6 +854,10 @@
         "asked": "Asked",
         "handedTo": "Handed to"
       },
+      "botRuns": {
+        "count_one": "{{count}} run",
+        "count_other": "{{count}} runs"
+      },
       "connectorAsker": {
         "earlierMessages_one": "{{count}} earlier message in the thread",
         "earlierMessages_other": "{{count}} earlier messages in the thread"

@@ -3,6 +3,7 @@ import type { RepoIcon } from '../../../../../../shared/repository/appearance/re
 import { faviconUrlFromWebsite } from '../../../../../../shared/repository/appearance/repo-icon'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { useTranslate } from '@/i18n/use-translate'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { repoIconPickFailureText } from './repo-icon-pick-failure-text'
 
 const FAVICON_PROBE_TIMEOUT_MS = 10_000
@@ -63,12 +64,11 @@ export function useRepositoryIconImagePicks(
       onSetIcon({ type: 'image', src: result.dataUrl, source: 'upload', label: result.fileName })
     } catch (error) {
       toast.error(
-        error instanceof Error
-          ? error.message
-          : t(
-              'auto.components.settings.RepositoryIconPicker.868c5c9b56',
-              'Failed to import repo icon'
-            )
+        readIpcErrorDetail(error) ??
+          t(
+            'auto.components.settings.RepositoryIconPicker.868c5c9b56',
+            'Failed to import repo icon'
+          )
       )
     }
   }

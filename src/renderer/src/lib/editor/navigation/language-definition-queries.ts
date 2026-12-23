@@ -57,7 +57,7 @@ export const GO_DEFINITIONS = `
   (function_declaration name: (identifier) @name)
   (method_declaration name: (field_identifier) @name)
   (type_spec name: (type_identifier) @name)
-  (const_spec name: (identifier) @name)
+  (const_spec (identifier) @name)
   (var_spec name: (identifier) @name)
   (type_spec type: (struct_type (field_declaration_list (field_declaration name: (field_identifier) @outline_name))))
 `
@@ -79,6 +79,7 @@ export const RUST_DEFINITIONS = `
   (mod_item !body) @import
   (macro_invocation) @import
   (macro_definition) @import
+  (struct_item (field_declaration_list (field_declaration name: (field_identifier) @outline_name)))
 `
 
 export const JAVA_DEFINITIONS = `
@@ -87,8 +88,10 @@ export const JAVA_DEFINITIONS = `
   (enum_declaration name: (identifier) @name)
   (record_declaration name: (identifier) @name)
   (annotation_type_declaration name: (identifier) @name)
+  (annotation_type_element_declaration name: (identifier) @name)
   (method_declaration name: (identifier) @name)
   (constructor_declaration name: (identifier) @name)
+  (compact_constructor_declaration name: (identifier) @outline_name)
   (field_declaration declarator: (variable_declarator name: (identifier) @name))
   (constant_declaration declarator: (variable_declarator name: (identifier) @name))
 `
@@ -106,6 +109,8 @@ export const CPP_DEFINITIONS = `
   (type_definition declarator: (type_identifier) @name)
   (alias_declaration name: (type_identifier) @name)
   (namespace_definition name: (namespace_identifier) @name)
+  (namespace_alias_definition name: (namespace_identifier) @name)
+  (concept_definition name: (identifier) @name)
   (preproc_def name: (identifier) @name)
   (preproc_function_def name: (identifier) @name)
   (field_declaration declarator: (field_identifier) @outline_name)
