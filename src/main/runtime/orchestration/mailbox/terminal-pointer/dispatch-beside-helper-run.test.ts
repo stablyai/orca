@@ -77,19 +77,23 @@ describe('a worker terminal that also coordinates a helper Run', () => {
     db.markRemoteAttachmentReady(REMOTE_DISPATCH)
   }
 
-  function check(runtime: OrcaRuntimeService, params: Record<string, unknown>) {
+  function call(runtime: OrcaRuntimeService, method: string, params: Record<string, unknown>) {
     return new RpcDispatcher({ runtime, methods: ORCHESTRATION_METHODS }).dispatch({
       id: 'req-dispatch-beside-helper',
       authToken: 'test-auth-token',
-      method: 'orchestration.check',
+      method,
       orchestrationContractVersion: ORCHESTRATION_CONTRACT_VERSION,
       orchestrationCompatibilityEvidence: {
         terminalHandle: TERMINAL_HANDLE,
         paneKey: PANE_KEY,
         launchToken: LAUNCH_TOKEN
       },
-      params: { terminal: TERMINAL_HANDLE, ...params }
+      params
     })
+  }
+
+  function check(runtime: OrcaRuntimeService, params: Record<string, unknown>) {
+    return call(runtime, 'orchestration.check', { terminal: TERMINAL_HANDLE, ...params })
   }
 
   function insertDispatchReply(
@@ -194,6 +198,30 @@ describe('a worker terminal that also coordinates a helper Run', () => {
       db.close()
     }
   )
+
+  it('keeps a named wait on the Dispatch when a helper Run is created during it', async () => {
+    const db = createDatabase('orca-dispatch-wait-then-helper-')
+    const { runtime } = await createRuntime(db)
+    const parent = parentDispatch(db, TERMINAL_HANDLE, PANE_KEY)
+    const waits = vi.spyOn(runtime, 'waitForMessage')
+    const named = check(runtime, { dispatch: parent.id, wait: true, timeoutMs: 5000 })
+    const plain = check(runtime, { wait: true, timeoutMs: 5000 })
+    await vi.waitFor(() => expect(waits).toHaveBeenCalledTimes(2))
+
+    expect(
+      await call(runtime, 'orchestration.runCreate', { from: TERMINAL_HANDLE, objective: 'helper' })
+    ).toMatchObject({ ok: true })
+    // The default inbox moved to the helper Run, so only the plain wait ends.
+    expect(await plain).toMatchObject({ ok: true, result: { cancelled: true, count: 0 } })
+
+    const reply = insertDispatchReply(db, parent.id, parent.run_id)
+    runtime.notifyMessageArrived(`dispatch:${parent.id}`, reply.type)
+    expect(await named).toMatchObject({
+      ok: true,
+      result: { count: 1, messages: [expect.objectContaining({ id: reply.id })] }
+    })
+    db.close()
+  })
 
   it('acknowledges a named Dispatch delivery without taking the next batch', async () => {
     const db = createDatabase('orca-dispatch-ack-')

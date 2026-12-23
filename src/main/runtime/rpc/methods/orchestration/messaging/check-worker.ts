@@ -265,6 +265,7 @@ export async function checkWorkerMailbox(args: WorkerMailboxCheckInput) {
       : await runtime.waitForMessage(address, {
           typeFilter: typeFilter as string[] | undefined,
           timeoutMs: params.timeoutMs ?? undefined,
+          named: params.dispatch !== undefined,
           signal
         })
   await revalidateWorkerMailbox()
