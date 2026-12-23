@@ -69,6 +69,46 @@ beforeEach(() => {
 })
 
 describe('useFileExplorerFolderList', () => {
+  it('coalesces structural changes for the active host and worktree only', async () => {
+    vi.useFakeTimers()
+    const { unmount } = render({ rootPath: '/repo' })
+    const change = (runtimeEnvironmentId: string, worktreePath: string, kind: string) =>
+      window.dispatchEvent(
+        new CustomEvent('orca:worktree-file-change', {
+          detail: {
+            runtimeEnvironmentId,
+            payload: { worktreePath, events: [{ kind, absolutePath: '/repo/empty' }] }
+          }
+        })
+      )
+    try {
+      await act(async () => state.walks[0].resolve({ paths: [], truncated: false }))
+      change('other', '/repo', 'create')
+      change('env-1', '/elsewhere', 'delete')
+      change('env-1', '/repo', 'update')
+      act(() => {
+        vi.advanceTimersByTime(1000)
+      })
+      expect(state.walks).toHaveLength(1)
+      change('env-1', '/repo', 'create')
+      act(() => {
+        vi.advanceTimersByTime(300)
+      })
+      change('env-1', '/repo', 'delete')
+      act(() => {
+        vi.advanceTimersByTime(300)
+      })
+      expect(state.walks).toHaveLength(1)
+      act(() => {
+        vi.advanceTimersByTime(300)
+      })
+      expect(state.walks).toHaveLength(2)
+    } finally {
+      unmount()
+      vi.useRealTimers()
+    }
+  })
+
   it('reads as pending when A -> B -> A starts a new walk for A', async () => {
     const hook = render({ rootPath: '/repo/a' })
     await act(async () => state.walks[0].resolve({ paths: ['a/one'], truncated: false }))

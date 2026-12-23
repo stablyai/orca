@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
+import { normalizeRuntimePathForComparison } from '../../../../../../shared/file-access/cross-platform-path'
+import { subscribeFileExplorerWatch } from '../watching/file-explorer-watch-transport'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { runtimeHostConnectionStateForEntry } from '@/runtime/hosts/connections/runtime-host-connection-state'
 import { useRuntimeHostStatusSelector } from '@/store/slices/runtime-status/views/use-runtime-status-view'
@@ -66,6 +68,40 @@ export function useFileExplorerFolderList({
     (entry) => runtimeHostConnectionStateForEntry(entry) === 'connected'
   )
   const [reconnects, setReconnects] = useState(0)
+  const [watchRevision, setWatchRevision] = useState(0)
+  const environmentId = operationOwner.kind === 'runtime' ? operationOwner.environmentId : null
+  const resolved = operationOwner.kind !== 'unresolved'
+  useEffect(() => {
+    if (!enabled || !resolved || !worktreePath || !rootPath) {
+      return
+    }
+    const watchedPath = normalizeRuntimePathForComparison(worktreePath)
+    let timer: number | undefined
+    const unsubscribe = subscribeFileExplorerWatch(
+      environmentId,
+      connectionId ?? null,
+      (payload) => {
+        if (normalizeRuntimePathForComparison(payload.worktreePath) !== watchedPath) {
+          return
+        }
+        // Some watchers omit the directory flag for removed paths.
+        if (
+          !payload.events.some(
+            ({ kind, isDirectory }) =>
+              kind === 'overflow' || (kind !== 'update' && isDirectory !== false)
+          )
+        ) {
+          return
+        }
+        window.clearTimeout(timer)
+        timer = window.setTimeout(() => setWatchRevision((count) => count + 1), 500)
+      }
+    )
+    return () => {
+      window.clearTimeout(timer)
+      unsubscribe()
+    }
+  }, [enabled, resolved, worktreePath, rootPath, environmentId, connectionId])
   const key = [
     worktreeId,
     worktreePath,
@@ -73,6 +109,7 @@ export function useFileExplorerFolderList({
     ownerKey,
     connectionStatus ?? '',
     reconnects,
+    watchRevision,
     rescanToken,
     showDotfiles,
     hideGitIgnored
