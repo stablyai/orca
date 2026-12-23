@@ -12,7 +12,7 @@ export function NativeChatUserBubble({
     <div
       data-native-chat-user-bubble
       className={cn(
-        'min-w-0 max-w-[80%] rounded-xl border border-chat-user-border bg-chat-user-surface px-3.5 py-2.5 text-sm text-chat-foreground-strong',
+        'native-chat-user-bubble min-w-0 max-w-[80%] rounded-xl border border-chat-user-border bg-chat-user-surface px-3.5 py-2.5 text-sm text-chat-foreground-strong',
         className
       )}
     >

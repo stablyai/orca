@@ -12,6 +12,7 @@ import {
 import type { NativeChatTranscriptSlot } from '../../conversation/slots/native-chat-transcript-slots'
 import { nativeChatSlotLeavesWhole } from '../../conversation/slots/native-chat-quiet-turn-rows'
 import { nativeChatSlotJoinsActivityAbove } from '../../conversation/slots/native-chat-activity-row-joins'
+import { nativeChatAnswerCardAt } from '../../conversation/slots/native-chat-answer-card'
 import {
   useNativeChatTimedRows,
   type NativeChatTimedRow
@@ -67,6 +68,20 @@ export function NativeChatTranscriptItems({
     () => (placed ? { ...context, timedRows: placed.afterMessage } : context),
     [context, placed]
   )
+  const newRowsMarkerBelow = (index: number): boolean =>
+    newRowsMarker?.place === 'above-row' && rowKeys[index + 1] === newRowsMarker.key
+  const joinsActivityAbove = (index: number): boolean => {
+    const slot = slots[index]
+    return slot
+      ? nativeChatSlotJoinsActivityAbove({
+          slot,
+          previous: slots[index - 1],
+          timedRowsAfter: placed?.afterMessage,
+          markerKey: newRowsMarker?.key,
+          leavesWhole: nativeChatSlotLeavesWhole(slot)
+        })
+      : false
+  }
   const { railJump, revealIndex } = navigationRequest ?? {}
   const transcript = useRef<HTMLDivElement>(null)
   const setTranscript = useCallback(
@@ -124,16 +139,11 @@ export function NativeChatTranscriptItems({
                           newRowsMarker={
                             rowKeys[item.index] === newRowsMarker?.key ? newRowsMarker : undefined
                           }
-                          newRowsMarkerBelow={
-                            newRowsMarker?.place === 'above-row' &&
-                            rowKeys[item.index + 1] === newRowsMarker.key
-                          }
-                          joinsActivityAbove={nativeChatSlotJoinsActivityAbove({
-                            slot,
-                            previous: slots[item.index - 1],
-                            timedRowsAfter: placed?.afterMessage,
-                            markerKey: newRowsMarker?.key,
-                            leavesWhole
+                          newRowsMarkerBelow={newRowsMarkerBelow(item.index)}
+                          joinsActivityAbove={joinsActivityAbove(item.index)}
+                          answerCard={nativeChatAnswerCardAt(slots, item.index, {
+                            joinsActivityAbove,
+                            newRowsMarkerBelow
                           })}
                         />
                       </div>
@@ -172,27 +182,36 @@ export function NativeChatWaitingTranscriptItems({
   /** Ends with other agents' waiting mail; rows stacked outside a conversation have none. */
   agentMail?: boolean
 }): React.JSX.Element {
+  const joinsActivityAbove = (index: number): boolean => {
+    const slot = slots[index]
+    return slot
+      ? nativeChatSlotJoinsActivityAbove({
+          slot,
+          previous: slots[index - 1],
+          timedRowsAfter: context.timedRows,
+          markerKey: undefined,
+          leavesWhole: nativeChatSlotLeavesWhole(slot)
+        })
+      : false
+  }
   return (
     <>
       {slots.map((slot, index) => {
-        const leavesWhole = nativeChatSlotLeavesWhole(slot)
         return (
           // Wrapped as windowed rows are, and indexed so a returning reader's place names this message.
           <div
             key={nativeChatSlotKey(slot)}
             data-native-chat-waiting-index={index}
             data-native-chat-row-key={nativeChatSlotKey(slot)}
-            className={leavesWhole ? 'w-full' : 'flow-root w-full'}
+            className={nativeChatSlotLeavesWhole(slot) ? 'w-full' : 'flow-root w-full'}
           >
             <NativeChatTranscriptRow
               slot={slot}
               context={context}
-              joinsActivityAbove={nativeChatSlotJoinsActivityAbove({
-                slot,
-                previous: slots[index - 1],
-                timedRowsAfter: context.timedRows,
-                markerKey: undefined,
-                leavesWhole
+              joinsActivityAbove={joinsActivityAbove(index)}
+              answerCard={nativeChatAnswerCardAt(slots, index, {
+                joinsActivityAbove,
+                newRowsMarkerBelow: () => false
               })}
             />
           </div>

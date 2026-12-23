@@ -6,6 +6,7 @@ import {
   SyntaxColorSchemeContext
 } from '@/lib/syntax-highlighting/syntax-color-scheme'
 import { NATIVE_CHAT_APPEARANCE_ROOT_CLASS } from './appearance/native-chat-appearance-style'
+import { useNativeChatBackdrop } from './appearance/use-native-chat-backdrop'
 import { NativeChatFindBar } from './viewport/find/NativeChatFindBar'
 import {
   NativeChatFindQueryContext,
@@ -43,6 +44,7 @@ export function NativeChatSurface({
     linkActionRequest,
     closeLinkActions
   } = surface
+  const backdrop = useNativeChatBackdrop(appearance)
   const syntaxColorScheme = normalizeSyntaxColorScheme(appearance.colorScheme)
   return (
     <div
@@ -64,7 +66,7 @@ export function NativeChatSurface({
         'flex h-full min-h-0 w-full flex-col outline-none [container-type:size]',
         className
       )}
-      style={appearance}
+      {...backdrop}
       data-native-chat-scheme={appearance.colorScheme}
     >
       <SyntaxColorSchemeContext.Provider value={syntaxColorScheme}>

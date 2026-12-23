@@ -31,5 +31,7 @@ export function writeNativeChatFontSize(action: Exclude<ChatFontSizeAction, null
     state.setNativeChatFontSize(next)
     return window.api.ui.set({ nativeChatFontSize: next })
   }
-  return writeNativeChatAppearance((appearance) => chatFontSizeForAction(appearance, action))
+  return writeNativeChatAppearance((appearance) => chatFontSizeForAction(appearance, action)).then(
+    () => {}
+  )
 }

@@ -44,6 +44,7 @@ import { registerLazyWorkspacePortHandlers } from '../ports/lazy-workspace-ports
 import { registerLazyAutomationHandlers } from '../lazy-automations-handlers'
 import { registerLazyKeybindingHandlers } from '../lazy-keybindings-handlers'
 import { registerTelemetryHandlers } from '../telemetry'
+import { registerNativeChatBackgroundHandlers } from '../native-chat-background/native-chat-background'
 import { registerLazyPluginHandlers } from '../plugins/lazy-plugins-ipc'
 import { registerUIHandlers } from '../ui'
 import { registerLazyEmulatorHandlers } from '../emulator/lazy-emulator-handlers'
@@ -185,6 +186,7 @@ export async function registerCoreHandlers(
       hub.setAgentBrowserBridgeRef(runtime.getAgentBrowserBridge())
       hub.registerBrowserHandlers(store, registrar)
     })
+    registerNativeChatBackgroundHandlers()
     registerSessionHandlers(store, runtime, ipcMain, (event: IpcMainInvokeEvent) => {
       const sender = event?.sender ? windowOfSender(event.sender) : null
       if (sender) {

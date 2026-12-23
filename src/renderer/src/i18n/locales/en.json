@@ -1375,7 +1375,19 @@
         "softer": "Softer",
         "sharper": "Sharper",
         "terminalControlledHint": "Set by terminal interface.",
-        "terminalControlledTooltip": "Turn off Match terminal interface to customize this."
+        "terminalControlledTooltip": "Turn off Match terminal interface to customize this.",
+        "backgroundImage": "Background image",
+        "backgroundImageChoose": "Choose…",
+        "backgroundImageChange": "Change…",
+        "backgroundImageRemove": "Remove",
+        "backgroundImageFailed": "Could not use that image.",
+        "backgroundKeywordPhoto": "photo",
+        "backgroundKeywordWallpaper": "wallpaper",
+        "backgroundVisibility": "Background visibility",
+        "glassMessages": "Glass messages",
+        "glassKeywordTransparency": "transparency",
+        "glassKeywordBlur": "blur",
+        "glassKeywordBubble": "bubble"
       },
       "editorTheme": {
         "light": "Light editor theme",

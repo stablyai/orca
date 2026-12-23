@@ -32,6 +32,7 @@ import {
   nativeChatTranscriptOuterClass
 } from '@/components/native-chat/appearance/native-chat-appearance-style'
 import { useNativeChatStoreAppearanceStyle } from '@/components/native-chat/appearance/use-native-chat-store-appearance-style'
+import { useNativeChatBackdrop } from '@/components/native-chat/appearance/use-native-chat-backdrop'
 import { deriveNativeChatRowContent } from '../../../../shared/native-chat/transcript/row-content/native-chat-row-content'
 import WorktreeCreationTabStrip from './WorktreeCreationTabStrip'
 import { PendingCreationQueuedMessages } from './PendingCreationQueuedMessages'
@@ -83,6 +84,7 @@ export default function PendingNativeChatCreation({
   )
   const options = usePendingNativeChatOptions(entry, executionHostId, sourceWorktreeId)
   const appearanceStyle = useNativeChatStoreAppearanceStyle()
+  const backdrop = useNativeChatBackdrop(appearanceStyle)
   const composerRef = React.useRef<NativeChatComposerHandle>(null)
   const { composerError, reportComposerError } = useNativeChatComposerError(NO_COMMAND_CAUSES)
   const status = entry?.status
@@ -244,11 +246,11 @@ export default function PendingNativeChatCreation({
                   : undefined,
               'flex min-h-0 w-full flex-1 flex-col [container-type:size]'
             )}
-            style={appearanceStyle}
+            {...backdrop}
             data-native-chat-scheme={appearanceStyle.colorScheme}
           >
             <SyntaxColorSchemeContext.Provider value={syntaxColorScheme}>
-              <div className="relative flex min-h-0 flex-1 flex-col bg-chat-canvas">
+              <div className="relative flex min-h-0 flex-1 flex-col bg-chat-pane">
                 {steps ? (
                   <div
                     data-native-chat-scroll=""
