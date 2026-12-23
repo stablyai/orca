@@ -362,16 +362,28 @@ describe('where a moved tab lands', () => {
     })
     h.write({ type: 'closeTabs', workspace: WS, tabIds: [h.a] })
     await h.service.release(tabWindow)
-    expect(strips(h)).toEqual([[h.c, h.b]])
+    expect(strips(h)).toEqual([[h.b, h.c]])
   })
 
-  it('a split that left as a split comes back as one, in front', async () => {
-    const h = harness({ splitLastTab: true })
-    const tree = structuredClone(h.layout().groupLayout)
-    await h.service.release(await h.popOut(h.c))
-    expect(h.layout().groupLayout).toEqual(tree)
-    expect(h.fronted).toEqual([{ windowKey: MAIN_WINDOW_KEY, tabId: h.c }])
-  })
+  it.each(['Move back', 'its strip menu'])(
+    'a strip moved as a whole comes back as the split it was, in front, by %s',
+    async (how) => {
+      const h = harness({ splitLastTab: true })
+      const strip = h.groupOf(h.a)
+      const before = structuredClone(h.layout())
+      const item = { kind: 'group', hostId: HOST, workspaceKey: WS, groupId: strip } as const
+      const moved = await h.service.groups.claimGroup(item, 'new-window', { cause: 'user' })
+      if (!moved.ok) {
+        throw new Error(moved.code)
+      }
+      await (how === 'Move back'
+        ? h.service.release(moved.windowKey)
+        : h.service.groups.claimGroup(item, { windowKey: MAIN_WINDOW_KEY }, { cause: 'user' }))
+      expect(h.layout().groups).toEqual(before.groups)
+      expect(h.layout().groupLayout).toEqual(before.groupLayout)
+      expect(h.fronted).toEqual([{ windowKey: MAIN_WINDOW_KEY, tabId: h.a }])
+    }
+  )
 
   it('neither an agent’s move nor closing a tab window changes the tab in front', async () => {
     const h = harness()

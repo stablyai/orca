@@ -7,10 +7,10 @@ import {
 import type { WorkspaceIdentity } from '../../../shared/window-ownership/window-claims'
 import { ownerOfGroup } from '../../../shared/window-ownership/window-group-claims'
 import {
-  activeGroupOf,
   claimedGroupsOf,
   groupClaim,
   joinable,
+  landingIn,
   moveSteps,
   noClaimChange,
   ownSplitOf,
@@ -35,7 +35,7 @@ export async function moveIntoTabWindow(
 ): Promise<Committed> {
   const { state, ports } = ctx
   const layout = ports.layout.readWorkspace?.(ws)
-  const target = layout ? activeGroupOf(state, ws, windowKey, layout) : undefined
+  const target = layout && landingIn(state, ws, windowKey, layout, tabIds)?.toGroupId
   const claim = claimedGroupsOf(state, windowKey)[0]
   if (!layout || !target || !claim) {
     return { ok: false, code: 'commit_failed' }

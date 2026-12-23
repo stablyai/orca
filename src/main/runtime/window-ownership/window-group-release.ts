@@ -6,14 +6,12 @@ import {
   type GroupWindowClaim,
   type WorkspaceIdentity
 } from '../../../shared/window-ownership/window-claims'
-import { ownerOfGroup } from '../../../shared/window-ownership/window-group-claims'
-import { moveBackCommand } from '../../../shared/window-ownership/window-group-layout-moves'
 import type { TransferReason } from '../../../shared/window-ownership/window-ownership-contracts'
 import type { WorkspaceLayout } from '../../../shared/workspace-layout/workspace-layout-model'
 import {
-  activeGroupOf,
   claimedGroupsOf,
   finishHeld,
+  landingIn,
   noClaimChange,
   ownerOfWorkspace,
   quiesceTabs,
@@ -26,7 +24,7 @@ import {
   type GroupTransferContext,
   type HeldInput
 } from './window-group-commit'
-import { groupOfTab, ownershipLevelsOf } from './window-group-ownership'
+import { groupOfTab } from './window-group-ownership'
 import { tabWindowTabsOf } from './window-tab-window-tabs'
 
 /**
@@ -102,26 +100,12 @@ async function moveWholeGroupBack(
   reason: TransferReason,
   extra: CommitExtra
 ): Promise<Committed> {
-  const receiver = ownerOfWorkspace(ctx.state, ws)
-  const strip =
-    holderClaims.length === 1 && claim.returnTo?.groupId !== claim.groupId
-      ? activeGroupOf(ctx.state, ws, receiver, layout)
-      : undefined
   const tabIds = layout.groups.find((group) => group.id === claim.groupId)?.tabOrder ?? []
+  const staysSplit = holderClaims.length > 1 || claim.returnTo?.groupId === claim.groupId
   const command =
-    moveBackCommand(
-      { workspaces: { [claim.workspaceKey]: layout } },
-      holderClaims,
-      (groupId) => ownerOfGroup(ownershipLevelsOf(ctx.state), ws, groupId) === receiver
-    ) ??
-    (strip
-      ? ({
-          type: 'moveTabs',
-          workspace: claim.workspaceKey,
-          toGroupId: strip,
-          moves: moveSteps(tabIds)
-        } as const)
-      : null)
+    tabIds.length === 0 || staysSplit
+      ? null
+      : landingIn(ctx.state, ws, ownerOfWorkspace(ctx.state, ws), layout, tabIds, claim.returnTo)
   // The emptied group leaves the layout, so the commit's prune drops its claim.
   const returned = command
     ? await runCommit(ctx, ws, command, noClaimChange, held, reason, extra)
@@ -156,23 +140,9 @@ async function splitTabsBack(
 ): Promise<Committed> {
   const { workspaceKey, groupId, returnTo } = claim
   const receiver = ownerOfWorkspace(ctx.state, ws)
-  const strip = layout.groups.find((group) => group.id === returnTo?.groupId)
-  const origin =
-    strip && ownerOfGroup(ownershipLevelsOf(ctx.state), ws, strip.id) === receiver
-      ? strip
-      : layout.groups.find((group) => group.id === activeGroupOf(ctx.state, ws, receiver, layout))
-  if (origin) {
-    const before = returnTo?.beforeTabId && origin.tabOrder.includes(returnTo.beforeTabId)
-    const at = before ? origin.tabOrder.indexOf(returnTo!.beforeTabId!) : origin.tabOrder.length
-    const moves = moveSteps(moving, at === 0 ? null : origin.tabOrder[at - 1])
-    return runCommit(
-      ctx,
-      ws,
-      { type: 'moveTabs', workspace: workspaceKey, toGroupId: origin.id, moves },
-      noClaimChange,
-      held,
-      reason
-    )
+  const command = landingIn(ctx.state, ws, receiver, layout, moving, returnTo)
+  if (command) {
+    return runCommit(ctx, ws, command, noClaimChange, held, reason)
   }
   let newGroupId: string | undefined
   const split = await runCommit(

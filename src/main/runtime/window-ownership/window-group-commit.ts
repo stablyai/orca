@@ -12,6 +12,7 @@ import {
   type WorkspaceIdentity
 } from '../../../shared/window-ownership/window-claims'
 import { ownerOfGroup } from '../../../shared/window-ownership/window-group-claims'
+import { landingCommand } from '../../../shared/window-ownership/window-group-layout-moves'
 import type { TransferReason } from '../../../shared/window-ownership/window-ownership-contracts'
 import { EDITOR_KINDS } from '../../../shared/workspace-layout/editor-tabs/workspace-layout-workspace-move'
 import type { LayoutClientVisibility } from '../../../shared/workspace-layout/client-views/workspace-layout-client-visibility'
@@ -61,6 +62,27 @@ export function ownerOfWorkspace(state: WindowOwnershipState, ws: WorkspaceIdent
   return state.applied.get(ws) ?? MAIN_WINDOW_KEY
 }
 
+/** The landing rule for `tabIds` in a window as it is now. */
+export function landingIn(
+  state: WindowOwnershipState,
+  ws: WorkspaceIdentity,
+  windowKey: string,
+  layout: WorkspaceLayout,
+  tabIds: readonly string[],
+  returnTo?: GroupWindowClaim['returnTo']
+) {
+  const levels = ownershipLevelsOf(state)
+  return landingCommand(
+    layout,
+    tabIds,
+    {
+      draws: (groupId) => ownerOfGroup(levels, ws, groupId) === windowKey,
+      activeGroupId: state.viewsByWindow.get(windowKey)?.split?.activeGroupId
+    },
+    returnTo
+  )
+}
+
 /** Marks a group that leaves its window as one of several splits, so it comes back as a split. */
 export function ownSplitOf(
   state: WindowOwnershipState,
@@ -68,9 +90,11 @@ export function ownSplitOf(
   layout: WorkspaceLayout,
   groupId: string
 ): GroupWindowClaim['returnTo'] {
-  const besides = layout.groups.filter((group) => group.id !== groupId)
-  const stays = activeGroupOf(state, ws, ownerOfWorkspace(state, ws), { groups: besides })
-  return stays && !state.appliedGroups.get(ws)?.has(groupId)
+  const owner = ownerOfWorkspace(state, ws)
+  const drawn = layout.groups.filter(
+    ({ id }) => ownerOfGroup(ownershipLevelsOf(state), ws, id) === owner
+  )
+  return drawn.length > 1 && drawn.some(({ id }) => id === groupId)
     ? { groupId, beforeTabId: null }
     : undefined
 }
@@ -84,18 +108,18 @@ export function claimedGroupsOf(
   )
 }
 
-/** The group a tab moved to a window joins: the window's active group, else the first it draws. */
+/** The group a tab window shows: its active group, else its first held group. */
 export function activeGroupOf(
   state: WindowOwnershipState,
-  ws: WorkspaceIdentity,
   windowKey: string,
-  layout: Pick<WorkspaceLayout, 'groups'>
+  layout: WorkspaceLayout
 ) {
-  const drawn = layout.groups.filter(
-    (group) => ownerOfGroup(ownershipLevelsOf(state), ws, group.id) === windowKey
-  )
+  const held = new Set(claimedGroupsOf(state, windowKey).map((claim) => claim.groupId))
   const active = state.viewsByWindow.get(windowKey)?.split?.activeGroupId
-  return (drawn.find((group) => group.id === active) ?? drawn[0])?.id
+  if (active && held.has(active) && layout.groups.some((group) => group.id === active)) {
+    return active
+  }
+  return layout.groups.find((group) => held.has(group.id))?.id
 }
 
 /**
