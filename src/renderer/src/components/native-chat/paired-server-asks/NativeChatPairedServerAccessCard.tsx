@@ -100,12 +100,11 @@ export function NativeChatPairedServerAccessCard({
                 </div>
               </PopoverAnchor>
               <PopoverContent
-                tone="menu"
+                tone="security"
                 side="top"
                 align="start"
                 alignOffset={12}
                 aria-label={aboutLabel}
-                surface="security"
                 className="w-75 max-w-[calc(var(--radix-popover-trigger-width)-1.5rem)]"
               >
                 <div className="p-1.5 text-xs wrap-anywhere">

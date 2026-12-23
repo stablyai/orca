@@ -19,7 +19,7 @@ import { PopoverLayerContext } from './popover-layer-context'
 // React delegates wheel passively, so native defaultPrevented may not reflect synthetic cancellation.
 const consumerPreventedWheelEvents = new WeakSet<WheelEvent>()
 
-type PopoverTone = 'default' | 'inverted' | 'menu' | 'panel'
+type PopoverTone = 'default' | 'inverted' | 'menu' | 'security' | 'panel'
 
 const FLOATING_SHADOW =
   'shadow-[0_16px_36px_rgba(0,0,0,0.24),inset_0_1px_0_rgba(255,255,255,0.14)] dark:shadow-[0_20px_44px_rgba(0,0,0,0.42),inset_0_1px_0_rgba(255,255,255,0.04)]'
@@ -35,6 +35,11 @@ const popoverToneVariants = cva('', {
       inverted:
         'overflow-visible rounded-lg bg-foreground p-2.5 text-xs text-background shadow-floating',
       menu: cn('overflow-hidden', MENU_SURFACE_CLASS),
+      // Host-owned `menu` for a trust prompt; dark mixes the notice lift here, as themes replace --notice-surface.
+      security: cn(
+        `overflow-hidden ${SECURITY_SURFACE_CLASS} ${MENU_SURFACE_CLASS}`,
+        'dark:border-popover-foreground/20 dark:bg-[color-mix(in_srgb,var(--foreground)_15%,var(--popover))]'
+      ),
       // Opaque floating panel with solid lift and no inner padding, for rich content with sticky headers and scroll fades.
       // Why --foreground: the fill follows a theme's --popover, so text-foreground labels inside must follow its pair.
       panel:
@@ -148,7 +153,6 @@ function PopoverContent({
   onWheelCapture,
   ref: forwardedRef,
   tone = 'default',
-  surface,
   ...props
 }: React.ComponentProps<typeof PopoverPrimitive.Content> & {
   portalContainer?: HTMLElement | null
@@ -157,8 +161,6 @@ function PopoverContent({
   wheelScroll?: boolean
   /** `inverted` styles callouts. `menu` matches dropdown menus for search pickers. */
   tone?: PopoverTone
-  /** `security`: host-owned colors a plugin theme cannot restyle. */
-  surface?: 'security'
 }) {
   const container = usePortalContainer(portalContainer)
   const handleConsumerWheel = React.useCallback(
@@ -217,7 +219,6 @@ function PopoverContent({
                 popoverToneVariants({ tone }),
                 scrollable && 'popover-scroll-content',
                 wheelScroll && 'popover-wheel-scroll',
-                surface === 'security' && SECURITY_SURFACE_CLASS,
                 className
               )}
               ref={contentRef}
