@@ -41,6 +41,8 @@ export type WslMoveRemovedWorkspaceFacts = {
   /** Re-reads the running terminals; false when they could not all be listed. */
   refreshTerminals: () => Promise<boolean>
   hasLiveTerminal: (worktreeId: string) => boolean
+  /** Whether an exit check that refuses a live or unlistable terminal still follows this pause. */
+  exitCheckFollows: boolean
 }
 
 /** Which of `worktreeIds` are gone; `pausedIds` are the workspaces the same pause already paused. */
@@ -49,7 +51,11 @@ export async function wslMoveRemovedWorkspaces(
   facts: WslMoveRemovedWorkspaceFacts,
   pausedIds: readonly string[]
 ): Promise<ReadonlySet<string>> {
-  if (worktreeIds.length === 0 || !(await facts.refreshTerminals().catch(() => false))) {
+  if (worktreeIds.length === 0) {
+    return new Set()
+  }
+  const terminalsListed = await facts.refreshTerminals().catch(() => false)
+  if (!terminalsListed && !facts.exitCheckFollows) {
     return new Set()
   }
   // One Git listing per repo, shared by its stale rows; read only when a leftover folder needs it.
@@ -59,16 +65,19 @@ export async function wslMoveRemovedWorkspaces(
     REMOVED_WORKSPACE_CHECK_CONCURRENCY,
     async (worktreeId) =>
       !facts.hasLiveTerminal(worktreeId) &&
-      (await isRemovedWorkspace(facts, worktreeId, listings, pausedIds).catch(() => false))
+      (await isRemovedWorkspace(facts, worktreeId, listings, pausedIds, terminalsListed).catch(
+        () => false
+      ))
   )
   return new Set(worktreeIds.filter((_, index) => removed[index]))
 }
 
 async function isRemovedWorkspace(
-  { store }: WslMoveRemovedWorkspaceFacts,
+  { store, hasLiveTerminal }: WslMoveRemovedWorkspaceFacts,
   worktreeId: string,
   listings: Map<string, RepoListing>,
-  pausedIds: readonly string[]
+  pausedIds: readonly string[],
+  terminalsListed: boolean
 ): Promise<boolean> {
   const parsed = splitWorktreeId(worktreeId)
   const repo = store
@@ -82,7 +91,10 @@ async function isRemovedWorkspace(
     return false
   }
   if (isFolderRepo(repo)) {
-    return isRemovedFolderWorkspaceInstance(store, worktreeId, LOCAL_EXECUTION_HOST_ID)
+    return (
+      terminalsListed &&
+      isRemovedFolderWorkspaceInstance(store, worktreeId, LOCAL_EXECUTION_HOST_ID)
+    )
   }
   const { worktreePath } = parsed
   if (!isAbsolute(worktreePath)) {
@@ -91,6 +103,10 @@ async function isRemovedWorkspace(
   const gitOptions = getLocalProjectWorktreeGitOptions(store, repo)
   if (await isLocalRuntimeWorktreePathMissing(worktreePath, gitOptions)) {
     return true
+  }
+  // Only a missing folder is skipped on the later exit check alone.
+  if (!terminalsListed) {
+    return false
   }
   const access = getLocalWorktreePathAccess(gitOptions, worktreePath)
   let listing = listings.get(repo.id)
@@ -114,7 +130,10 @@ async function isRemovedWorkspace(
     return true
   }
   const listedId = composeWorktreeId(repo.id, listedPath)
-  return pausedIds.some((pausedId) => worktreeIdsEqual(pausedId, listedId))
+  // It can have been opened again since an earlier attempt paused it.
+  return (
+    !hasLiveTerminal(listedId) && pausedIds.some((pausedId) => worktreeIdsEqual(pausedId, listedId))
+  )
 }
 
 /** Git leaves out a worktree whose record it can't read, so a record without its folder proves nothing. */

@@ -79,6 +79,7 @@ function sleep(
     hasLiveTerminal?: (worktreeId: string) => boolean
     stopChats?: WslMoveSleepFacts['stopChats']
     pausedIds?: readonly string[]
+    exitCheckFollows?: boolean
   } = {}
 ) {
   const repo: Repo = {
@@ -94,6 +95,7 @@ function sleep(
     refreshTerminals: facts.refreshTerminals ?? (async () => true),
     hasLiveTerminal: facts.hasLiveTerminal ?? (() => false),
     pausedIds: facts.pausedIds ?? [],
+    exitCheckFollows: facts.exitCheckFollows ?? true,
     stopChats: facts.stopChats ?? (() => Promise.reject(new Error('no chat host')))
   })
 }
@@ -107,6 +109,19 @@ const refused = (path: string, pauseReason = 'workspace_not_found') => ({
 describe('a saved worktree Sleep cannot find', () => {
   it('is skipped when its folder is gone', async () => {
     await expect(sleep([notFound(join(root, 'deleted'))])).resolves.toEqual(PAUSED)
+  })
+
+  it('leaves a missing folder to the later exit check when the terminals cannot be listed', async () => {
+    const path = join(root, 'deleted')
+    const refreshTerminals = async () => false
+    await expect(sleep([notFound(path)], { refreshTerminals })).resolves.toEqual(PAUSED)
+    // Nothing checks later for a conversion, and a terminal known to run always refuses.
+    await expect(
+      sleep([notFound(path)], { refreshTerminals, exitCheckFollows: false })
+    ).resolves.toEqual(refused(path))
+    await expect(
+      sleep([notFound(path)], { refreshTerminals, hasLiveTerminal: () => true })
+    ).resolves.toEqual(refused(path))
   })
 
   it('is skipped with its `.git` still there once Git no longer lists it, and keeps its files', async () => {
@@ -208,6 +223,14 @@ describe('a project saved through a link', () => {
       const repo = { path: link }
       await expect(sleep([notFound(link), slept(repoPath)], { repo })).resolves.toEqual(PAUSED)
       await expect(sleep([notFound(link)], { repo })).resolves.toEqual(refused(link))
+      // Paused by an earlier attempt, then opened again.
+      await expect(
+        sleep([notFound(link)], {
+          repo,
+          pausedIds: [id(repoPath)],
+          hasLiveTerminal: (worktreeId) => worktreeId === id(repoPath)
+        })
+      ).resolves.toEqual(refused(link))
       await expect(
         sleep([notFound(link), { ...slept(repoPath), failure: 'still running' }], { repo })
       ).resolves.toEqual({
@@ -248,6 +271,9 @@ describe('a folder project session', () => {
     const session = `${repoPath}::workspace:0f8fad5b-d9cb-469f-a165-70867728950e`
     const repo = { kind: 'folder' as const }
     await expect(sleep([notFound(session)], { repo })).resolves.toEqual(PAUSED)
+    await expect(
+      sleep([notFound(session)], { repo, refreshTerminals: async () => false })
+    ).resolves.toEqual(refused(session))
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only its presence is read.
     const meta = { [id(session)]: {} as WorktreeMeta }
     await expect(sleep([notFound(session)], { repo, meta })).resolves.toEqual(refused(session))

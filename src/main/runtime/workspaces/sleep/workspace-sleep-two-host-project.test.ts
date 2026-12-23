@@ -46,6 +46,7 @@ async function pauseRemovedWorkspace(chats: AgentSessionWorkspaceSleepResult) {
   const result = await wslMoveSleepFailures(outcomes, {
     store,
     pausedIds: [],
+    exitCheckFollows: true,
     stopChats: (id) => runtime.stopLocalWorkspaceChats(id),
     refreshTerminals: async () => true,
     hasLiveTerminal: () => false
