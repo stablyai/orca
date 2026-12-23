@@ -11,7 +11,7 @@ import {
   getTaskPageGitHubRevalidatableAuthorityItemKeys
 } from '@/components/task-page/github/refresh/task-page-github-work-item-authority-refresh'
 import {
-  isTaskPageQuietRevalidateScopeCurrent,
+  isTaskPageQuietRevalidateQueryCurrent,
   isTaskPageQuietRevalidateRunCurrent,
   processTaskPageQuietRevalidateSettle,
   getTaskPageQuietRevalidateBackoffAttempt
@@ -52,7 +52,7 @@ export function runTaskPageGitHubQuietRefresh(model: TaskPageGitHubQuietRefreshP
     quietRevalidateMountedRef,
     quietRevalidateOwnerRef,
     quietRevalidateScopeRef,
-    quietRevalidateScopeKey
+    quietRevalidateRoutingKey
   } = model
   if (quietRefreshNonce === 0) {
     return
@@ -86,19 +86,19 @@ export function runTaskPageGitHubQuietRefresh(model: TaskPageGitHubQuietRefreshP
   quietState.fetchStartedAtGeneration = quietState.dirtyGeneration
   const scopeGeneration = quietRevalidateScopeRef.current.generation
   const hardRefreshEpoch = hardRefreshEpochRef.current
-  const isCurrentQueryScope = (): boolean =>
-    isTaskPageQuietRevalidateScopeCurrent(
+  const isCurrentMutationQuery = (): boolean =>
+    isTaskPageQuietRevalidateQueryCurrent(
       quietRevalidateScopeRef.current,
-      quietRevalidateScopeKey,
-      scopeGeneration
+      githubWorkItemMutationQueryKey
     )
   const isCurrentScope = (): boolean =>
     isTaskPageQuietRevalidateRunCurrent(
       quietRevalidateScopeRef.current,
-      quietRevalidateScopeKey,
+      githubWorkItemMutationQueryKey,
       scopeGeneration,
       hardRefreshEpoch,
-      hardRefreshEpochRef.current
+      hardRefreshEpochRef.current,
+      quietRevalidateRoutingKey
     )
   const q = stripRepoQualifiers(appliedTaskSearch.trim())
   const authorityItemKeys = getTaskPageGitHubRevalidatableAuthorityItemKeys(
@@ -313,8 +313,12 @@ export function runTaskPageGitHubQuietRefresh(model: TaskPageGitHubQuietRefreshP
       ) {
         return
       }
-      // Drain shared trailing work despite nonce changes; update the renderer only while this query remains mounted/current.
-      if (quietState.trailingQueued && quietRevalidateMountedRef.current && isCurrentQueryScope()) {
+      // Drain shared trailing work even across routing-only changes; update only while this mutation query remains mounted/current.
+      if (
+        quietState.trailingQueued &&
+        quietRevalidateMountedRef.current &&
+        isCurrentMutationQuery()
+      ) {
         quietState.trailingQueued = false
         setQuietRefreshNonce((current) => current + 1)
       } else if (

@@ -17,21 +17,40 @@ import { getOrCreateQuietRevalidateState } from './task-page-github-work-item-qu
 import { taskPageGitHubItemKey } from '../mutations/task-page-github-work-item-mutation-keys'
 import type { TaskPageGitHubPatchWorkItem } from '../mutations/task-page-github-work-item-mutation-types'
 
-export type TaskPageQuietRevalidateScope = { queryKey: string; generation: number }
+export type TaskPageQuietRevalidateScope = {
+  queryKey: string
+  routingKey: string
+  generation: number
+}
 
 export function advanceTaskPageQuietRevalidateScope(
   scope: TaskPageQuietRevalidateScope,
-  queryKey: string
+  queryKey: string,
+  routingKey = ''
 ): TaskPageQuietRevalidateScope {
-  return scope.queryKey === queryKey ? scope : { queryKey, generation: scope.generation + 1 }
+  return scope.queryKey === queryKey && scope.routingKey === routingKey
+    ? scope
+    : { queryKey, routingKey, generation: scope.generation + 1 }
 }
 
 export function isTaskPageQuietRevalidateScopeCurrent(
   scope: TaskPageQuietRevalidateScope,
   queryKey: string,
-  generation: number
+  generation: number,
+  routingKey = ''
 ): boolean {
-  return scope.queryKey === queryKey && scope.generation === generation
+  return (
+    scope.queryKey === queryKey &&
+    scope.routingKey === routingKey &&
+    scope.generation === generation
+  )
+}
+
+export function isTaskPageQuietRevalidateQueryCurrent(
+  scope: TaskPageQuietRevalidateScope,
+  queryKey: string
+): boolean {
+  return scope.queryKey === queryKey
 }
 
 export function isTaskPageQuietRevalidateRunCurrent(
@@ -39,10 +58,11 @@ export function isTaskPageQuietRevalidateRunCurrent(
   queryKey: string,
   generation: number,
   capturedRefreshEpoch: number,
-  currentRefreshEpoch: number
+  currentRefreshEpoch: number,
+  routingKey = ''
 ): boolean {
   return (
-    isTaskPageQuietRevalidateScopeCurrent(scope, queryKey, generation) &&
+    isTaskPageQuietRevalidateScopeCurrent(scope, queryKey, generation, routingKey) &&
     capturedRefreshEpoch === currentRefreshEpoch
   )
 }
