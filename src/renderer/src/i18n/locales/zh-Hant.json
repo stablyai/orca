@@ -28169,6 +28169,8 @@
   },
   "fileExplorer": {
     "root": {
+      "botHome": "Bot 目錄",
+      "switchTo": "切換到{{folder}}",
       "label": "檔案瀏覽器根目錄",
       "full": "存放庫根目錄",
       "back": "返回 {{path}}",

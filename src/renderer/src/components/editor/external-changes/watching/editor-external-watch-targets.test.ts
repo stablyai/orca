@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store'
+import { makeUnifiedTab } from '@/store/slices/tabs/tab-group.test-fixture'
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { Worktree } from '../../../../../../shared/worktree/types'
@@ -105,4 +106,39 @@ describe('Explorer watch targets during a Files search', () => {
     useAppStore.getState().updateFileSearchState('R6::app', { active: false })
     expect(selectEditorExternalWatchTargets(useAppStore.getState())).toBe(searching)
   })
+})
+
+it('keeps a placed editor’s root beyond the three recent workspaces only while its tab is present', () => {
+  const home = 'folder:bot'
+  const rows = ['project', 'old', 'one', 'two', 'three'].map((name) =>
+    makeWorktree({ id: `R::/${name}`, repoId: 'R', path: `/${name}` })
+  )
+  useAppStore.setState({
+    activeWorktreeId: home,
+    rightSidebarOpen: false,
+    repos: [repo('R')],
+    worktreesByRepo: { R: rows },
+    openFiles: rows.map(({ id, path }) => ({
+      id: `${path}/file.ts`,
+      filePath: `${path}/file.ts`,
+      relativePath: 'file.ts',
+      worktreeId: id,
+      mode: 'edit',
+      language: 'typescript',
+      isDirty: false
+    })),
+    lastVisitedAtByWorktreeId: Object.fromEntries(rows.map(({ id }, index) => [id, index + 1]))
+  })
+  const tab = makeUnifiedTab({
+    id: 'placed',
+    entityId: '/project/file.ts',
+    groupId: 'g',
+    worktreeId: home,
+    contentType: 'editor'
+  })
+  expect(watchedPaths().sort()).toEqual(['/one', '/three', '/two'])
+  useAppStore.setState({ unifiedTabsByWorktree: { [home]: [tab, { ...tab, id: 'split' }] } })
+  expect(watchedPaths().sort()).toEqual(['/one', '/project', '/three', '/two'])
+  useAppStore.setState({ unifiedTabsByWorktree: { [home]: [] } })
+  expect(watchedPaths().sort()).toEqual(['/one', '/three', '/two'])
 })

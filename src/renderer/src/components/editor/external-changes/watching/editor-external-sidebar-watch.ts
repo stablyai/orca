@@ -20,7 +20,10 @@ export function getSidebarWatchConsumer(
   if (owner) {
     return { owner, hostId: toRuntimeExecutionHostId(owner) }
   }
-  const selectedHost = parseExecutionHostId(state.activeWorkspaceExecutionHostId)
+  const selectedHost =
+    worktreeId === state.activeWorktreeId
+      ? parseExecutionHostId(state.activeWorkspaceExecutionHostId)
+      : null
   return { owner, hostId: selectedHost && selectedHost.kind !== 'runtime' ? selectedHost.id : null }
 }
 
@@ -29,9 +32,9 @@ export function getSidebarWatchConsumer(
  * macOS app-data store root, or while the host is unresolved, where it fails closed as before.
  */
 export function getExplorerWatchView(
-  state: EditorExternalWatchTargetState
+  state: EditorExternalWatchTargetState,
+  activeWorktreeId = state.activeWorktreeId
 ): EditorExternalWatchTargetState['rightSidebarExplorerView'] {
-  const activeWorktreeId = state.activeWorktreeId
   if (!activeWorktreeId || state.fileSearchStateByWorktree?.[activeWorktreeId]?.active !== true) {
     return state.rightSidebarExplorerView
   }

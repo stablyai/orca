@@ -233,9 +233,8 @@
 3 src/renderer/src/components/right-sidebar/file-explorer/content-search/useFileSearchRunner.ts:wildcard
 2 src/renderer/src/components/right-sidebar/file-explorer/content-search/useFileSearchScope.ts:wildcard
 2 src/renderer/src/components/right-sidebar/file-explorer/navigation/file-explorer-operation-owner.ts:wildcard
-5 src/renderer/src/components/right-sidebar/file-explorer/panel/FileExplorer.tsx:wildcard
+2 src/renderer/src/components/right-sidebar/file-explorer/panel/FileExplorer.tsx:wildcard
 1 src/renderer/src/components/right-sidebar/file-explorer/panel/file-explorer-row-context-menu.tsx:wildcard
-1 src/renderer/src/components/right-sidebar/file-explorer/selection/useFileExplorerKeys.ts:wildcard
 1 src/renderer/src/components/right-sidebar/file-explorer/tree/use-file-explorer-tree-load-effects.ts:wildcard
 1 src/renderer/src/components/right-sidebar/file-explorer/tree/use-file-explorer-tree-pane-state.ts:wildcard
 1 src/renderer/src/components/right-sidebar/file-explorer/watching/file-explorer-windows-drive-focus-refresh.ts:wildcard

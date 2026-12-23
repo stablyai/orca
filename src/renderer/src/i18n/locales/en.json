@@ -28250,6 +28250,8 @@
   },
   "fileExplorer": {
     "root": {
+      "botHome": "Bot folder",
+      "switchTo": "Switch to {{folder}}",
       "label": "Explorer root",
       "full": "Repository root",
       "back": "Back to {{path}}",

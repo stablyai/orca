@@ -1,3 +1,5 @@
+import { isVirtualEditorFile } from '@/store/slices/editor/tabs/editor-tab-content-type'
+import { workspaceEditorFiles } from '@/store/slices/editor/tabs/workspace-editor-files'
 import type { AppState } from '@/store/types'
 import { getWorktreeIdFromVisitKey } from '@/lib/workspace/activation/worktree-visit-recency'
 
@@ -19,6 +21,7 @@ function mostRecent(
 /** Watch active/recent workspaces plus bounded deleted/renamed-tab pins. */
 export function selectWatchEligibleWorkspaceIds(args: {
   activeWorktreeId: string | null
+  activeTabs?: AppState['unifiedTabsByWorktree'][string]
   sourceControlWorkspaceIds?: readonly string[]
   lastVisitedAtByWorktreeId: Readonly<Record<string, number>> | undefined
   openFiles: AppState['openFiles']
@@ -28,6 +31,13 @@ export function selectWatchEligibleWorkspaceIds(args: {
   if (args.activeWorktreeId) {
     ids.add(args.activeWorktreeId)
   }
+  // A tab placed on this page still relies on its content workspace's recursive watch.
+  for (const file of workspaceEditorFiles(args.openFiles, args.activeTabs)) {
+    const id = file.worktreeId
+    if (id && !ids.has(id) && !isVirtualEditorFile(file) && args.exists(id)) {
+      ids.add(id)
+    }
+  }
   // Why: one visit map entry per host, so take each workspace's latest.
   const visitedAtById = new Map<string, number>()
   for (const [key, visitedAt] of Object.entries(args.lastVisitedAtByWorktreeId ?? {})) {
@@ -35,13 +45,12 @@ export function selectWatchEligibleWorkspaceIds(args: {
     visitedAtById.set(id, Math.max(visitedAtById.get(id) ?? 0, visitedAt))
   }
   // Why outside the budget: displayed Source Control sections never take a recently used workspace's slot.
-  const sectionIds = new Set(args.sourceControlWorkspaceIds ?? [])
-  for (const id of sectionIds) {
+  for (const id of args.sourceControlWorkspaceIds ?? []) {
     ids.add(id)
   }
   const warmCandidates = [...visitedAtById.keys()].filter(
     // Why: `exists` keeps deleted workspaces from holding warm slots.
-    (id) => !sectionIds.has(id) && id !== args.activeWorktreeId && args.exists(id)
+    (id) => !ids.has(id) && args.exists(id)
   )
   for (const id of mostRecent(
     warmCandidates,

@@ -3,6 +3,8 @@ import { act, renderHook } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../../shared/workspace/identity/floating-workspace-id'
 import { useAppStore } from '@/store'
+import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
+import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
 import {
   drawTabsFromMain,
   type TabsDrawnFromMain
@@ -53,7 +55,10 @@ function fileNode(name: string, isSymlink = false): TreeNode {
   }
 }
 
-function renderDeletionOnDisk(disk: Map<string, Buffer>): {
+function renderDeletionOnDisk(
+  disk: Map<string, Buffer>,
+  workspaceId?: string
+): {
   closeFile: ReturnType<typeof vi.fn>
   deleteFile: (name: string, isSymlink?: boolean) => Promise<void>
   deleteBatch: (names: string[]) => Promise<void>
@@ -98,9 +103,9 @@ function renderDeletionOnDisk(disk: Map<string, Buffer>): {
   }
   const { result } = renderHook(() =>
     useFileDeletion({
-      activeWorktreeId: FLOATING_TERMINAL_WORKTREE_ID,
-      openFiles: [],
-      closeFile,
+      activeWorktreeId: workspaceId ?? FLOATING_TERMINAL_WORKTREE_ID,
+      openFiles: workspaceId ? undefined : [],
+      closeFile: workspaceId ? useAppStore.getState().closeFile : closeFile,
       refreshDir,
       setSelectedPaths,
       isWindows: false
@@ -241,4 +246,58 @@ it('does not let Undo during the refresh after an unrestorable delete revert an 
     refresh.release()
     await waitForDeleteEnd()
   })
+})
+
+it('closes all placements on delete and redo while ordinary close keeps the other view', async () => {
+  const home = 'folder:bot'
+  const project = 'R::/repo'
+  const disk = new Map([['/repo/a.ts', Buffer.from('hello')]])
+  useAppStore.setState({
+    activeWorktreeId: home,
+    folderWorkspaces: [
+      makeFolderWorkspace({ id: 'bot', folderPath: '/bot', executionHostId: 'local' })
+    ],
+    repos: [{ id: 'R', path: '/repo', displayName: 'Code', badgeColor: '', addedAt: 0 }],
+    worktreesByRepo: {
+      R: [makeWorktree({ id: project, repoId: 'R', path: '/repo', isMainWorktree: true })]
+    }
+  })
+  const { deleteFile } = renderDeletionOnDisk(disk, project)
+  mainLayout = await drawTabsFromMain(useAppStore)
+  const main = mainLayout
+  const file = {
+    filePath: '/repo/a.ts',
+    relativePath: 'a.ts',
+    worktreeId: project,
+    language: 'typescript',
+    mode: 'edit' as const
+  }
+  const openBoth = async () => {
+    for (const placementWorkspaceId of [project, home]) {
+      await useAppStore.getState().openFile(file, { placementWorkspaceId })
+      await main.settle()
+    }
+    expect(placements()).toEqual([home, project])
+  }
+  const placements = () =>
+    [home, project].filter((id) =>
+      useAppStore.getState().unifiedTabsByWorktree[id]?.some((tab) => tab.entityId === '/repo/a.ts')
+    )
+  await openBoth()
+  useAppStore.getState().closeFile('/repo/a.ts', { placementWorkspaceId: project })
+  await main.settle()
+  expect(placements()).toEqual([home])
+  await openBoth()
+  await deleteFile('a.ts')
+  await main.settle()
+  expect(disk.has('/repo/a.ts')).toBe(false)
+  expect(placements()).toEqual([])
+  expect(useAppStore.getState().openFiles).toEqual([])
+  await expect(undoFileExplorer()).resolves.toBe(true)
+  await openBoth()
+  await expect(redoFileExplorer()).resolves.toBe(true)
+  await main.settle()
+  expect(disk.has('/repo/a.ts')).toBe(false)
+  expect(placements()).toEqual([])
+  expect(useAppStore.getState().openFiles).toEqual([])
 })
