@@ -119,7 +119,7 @@ export async function proveIdentity(session: Session, runtime: Runtime): Promise
   )
   check(
     daemon.executable?.startsWith(getMacDaemonBundleRoot(profile.userData)),
-    'it runs from the profile.userData copy'
+    'it runs from the userData copy'
   )
   check(
     uuidOf(daemon.executable) === uuidOf(app.executable),
