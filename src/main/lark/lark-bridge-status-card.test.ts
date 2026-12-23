@@ -10,7 +10,12 @@ import { LocalTurnUi } from '../local-connectors/turn-ui'
 import { LarkBridge } from './lark-bridge'
 import type { LarkReplyDrainer } from './lark-reply-drainer'
 import { settleLarkTurnEnd } from './lark-status-card-updater'
-import { recallAnsweredTurnCards, type LarkTurnContext } from './lark-status-cards'
+import {
+  createLarkTurnUi,
+  openLarkMessageTurn,
+  recallAnsweredTurnCards,
+  type LarkTurnContext
+} from './lark-status-cards'
 import { LarkApiError } from './lark-http-transport'
 import { larkConversationExternalId, larkReplyAccount } from './lark-message-text'
 import type { LarkRestClient } from './lark-rest-client'
@@ -234,11 +239,47 @@ function setup(send: { outcome: 'accepted'; inTurn?: boolean }) {
     advanceNow,
     close,
     store,
+    client,
     raw
   }
 }
 
 describe('LarkBridge status card recall', () => {
+  it('retains quote mode on the first active turn of a regular group', async () => {
+    const { routed, store, client, close } = setup({ outcome: 'accepted' })
+    const message = routed('om_root')
+    message.isGroup = true
+    message.event.chatType = 'group'
+    message.event.chatId = 'oc_group'
+    store.upsertThread({
+      appId: APP,
+      chatId: 'oc_group',
+      botId: message.bot.id,
+      threadId: 'om_root',
+      rootMessageId: 'om_root',
+      quoteReply: true
+    })
+    const ui = createLarkTurnUi({
+      stateStore: store,
+      getClient: () => client,
+      replyInThreadDisabled: new Set(),
+      now: Date.now,
+      patchThrottleMs: 3000
+    })
+    const slot = await openLarkMessageTurn(
+      ui,
+      store,
+      client,
+      message,
+      larkConversationExternalId(APP, 'om_root'),
+      'om_status',
+      'om_root'
+    )
+    expect(slot.meta.quoteReply).toBe(true)
+    ui.clearAccount()
+    close()
+  })
+
   it("does not recall the next turn's live status card when the previous turn's answer drains", async () => {
     const { bridge, routed, owed, sent, deleted, endTurn, close } = setup({ outcome: 'accepted' })
     await bridge.dispatchInbound(routed('om_msg_0001')) // turn 1, status card om_card_1

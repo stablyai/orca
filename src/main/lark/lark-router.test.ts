@@ -358,6 +358,59 @@ describe('LarkRouter', () => {
     vi.restoreAllMocks()
   })
 
+  it('rejects a pending owner command when the app is reinstalled during admission', async () => {
+    const apps = [makeApp({ installationId: 'original' })]
+    const { router, stateStore, notices } = setup(apps)
+    const pending = router.handleMessage({
+      appId: APP_A,
+      messageId: 'om_pending',
+      chatId: 'oc_grp_1',
+      chatType: 'group',
+      msgType: 'text',
+      content: JSON.stringify({ text: '@_user_1 /replymode thread' }),
+      senderOpenId: 'ou_owner_ada',
+      senderType: 'user',
+      mentions: [{ key: '@_user_1', openId: 'ou_bot_scout', name: 'Scout' }]
+    })
+    apps[0] = makeApp({ installationId: 'replacement' })
+    await pending
+    expect(stateStore.prefersThread(APP_A, 'oc_grp_1')).toBe(false)
+    expect(notices).toHaveLength(0)
+  })
+
+  it('preserves quoted teammate context through a reply mode change', async () => {
+    const { router, stateStore, routed } = setup([makeApp({})])
+    stateStore.upsertThread({
+      appId: APP_A,
+      threadId: 'om_root',
+      rootMessageId: 'om_root',
+      chatId: 'oc_grp_1',
+      botId: 'bot-scout',
+      quoteReply: true
+    })
+    const send = (messageId: string, text: string, mentioned = true) =>
+      router.handleMessage({
+        appId: APP_A,
+        messageId,
+        chatId: 'oc_grp_1',
+        chatType: 'group',
+        rootId: 'om_root',
+        msgType: 'text',
+        content: JSON.stringify({ text: mentioned ? `@_user_1 ${text}` : text }),
+        senderOpenId: mentioned ? 'ou_owner_ada' : 'ou_teammate_lin',
+        senderType: 'user',
+        mentions: mentioned ? [{ key: '@_user_1', openId: 'ou_bot_scout', name: 'Scout' }] : []
+      })
+    await send('om_line', 'deploy finished', false)
+    await send('om_command', '/replymode thread')
+    expect(stateStore.prefersThread(APP_A, 'oc_grp_1')).toBe(true)
+    await send('om_question', 'check staging')
+    expect(routed).toHaveLength(1)
+    expect(routed[0]?.teammateContext).toEqual([
+      { userId: 'ou_teammate_lin', text: 'deploy finished' }
+    ])
+  })
+
   it('keeps buffered teammate context when an authorized member sends a sticker in a group thread', async () => {
     const { router, stateStore, routed, notes } = setup([makeApp({ appId: APP_A })])
     stateStore.upsertThread({

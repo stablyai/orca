@@ -2,13 +2,22 @@ import type { LarkAppCredential } from './lark-credential-store'
 import type { LarkRouterDeps } from './lark-router-types'
 import type { LarkInboundMessageEvent } from './lark-ws-events'
 
-export function handleGroupReplyMode(
+export async function handleGroupReplyMode(
   deps: LarkRouterDeps,
   app: LarkAppCredential,
   event: LarkInboundMessageEvent,
   text: string,
   isOwner: boolean
 ): Promise<boolean | void> {
+  const current = deps.getApp(app.appId)
+  if (
+    !current ||
+    current.installationId !== app.installationId ||
+    current.botId !== app.botId ||
+    current.ownerOpenId !== app.ownerOpenId
+  ) {
+    return
+  }
   if (!isOwner || event.senderOpenId !== app.ownerOpenId) {
     return deps.sendNotice(app, event, 'Only the bot owner can set the group reply mode.')
   }
@@ -17,6 +26,11 @@ export function handleGroupReplyMode(
     return deps.sendNotice(app, event, 'Use /replymode quote or /replymode thread.')
   }
   deps.stateStore.setGroupReplyMode(app.appId, event.chatId, mode)
+  try {
+    await deps.stateStore.flush({ throwOnError: true })
+  } catch {
+    return deps.sendNotice(app, event, 'Could not save the reply mode. Please retry.')
+  }
   return deps.sendNotice(
     app,
     event,

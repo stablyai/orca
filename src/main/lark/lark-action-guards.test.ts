@@ -77,6 +77,32 @@ function makeRig(options?: {
 }
 
 describe('lark action review guards', () => {
+  it('keeps tool replies quoted even when a native topic shares the root', async () => {
+    const { context, client, stateStore } = makeRig()
+    stateStore.upsertThread({
+      appId: APP_ID,
+      chatId: CHAT_ID,
+      botId: TEST_BOT.id,
+      threadId: 'om_root_woke',
+      rootMessageId: 'om_root_woke',
+      quoteReply: true
+    })
+    for (const thread of ['', 'omt_woke']) {
+      const result = await larkChatActions.act(
+        {
+          verb: 'post',
+          ref: `lark:${APP_ID}:${CHAT_ID}:${thread}:om_root_woke`,
+          args: { text: 'Update' }
+        },
+        context
+      )
+      expect(result.ok).toBe(true)
+      expect(client.replyMessage).toHaveBeenLastCalledWith(
+        expect.objectContaining({ messageId: 'om_root_woke', replyInThread: thread !== '' })
+      )
+    }
+  })
+
   it('verifies actual message chat/thread before excluding waking target, even with a spoofed chatId or unindexed omt_ thread', async () => {
     const waking = {
       key: { source: 'lark' as const, externalId: `${APP_ID}:omt_woke` },

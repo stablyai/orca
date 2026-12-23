@@ -24,7 +24,7 @@ export { checkNotLarkWaking }
 export type ResolvedLarkDeliveryTarget =
   | { kind: 'chat'; chatId: string }
   | { kind: 'user'; openId: string }
-  | { kind: 'reply'; replyId: string; appId: string; chatId: string }
+  | { kind: 'reply'; replyId: string; threadId?: string; appId: string; chatId: string }
 
 async function resolveThreadRootId(
   host: LarkActionHost,
@@ -58,7 +58,13 @@ export async function resolveLarkDeliveryTarget(
     return { kind: 'user', openId: dest.openId }
   }
   if (dest.kind === 'message') {
-    return { kind: 'reply', replyId: dest.messageId, appId: dest.appId, chatId: dest.chatId }
+    return {
+      kind: 'reply',
+      replyId: dest.messageId,
+      threadId: dest.threadId,
+      appId: dest.appId,
+      chatId: dest.chatId
+    }
   }
   if (dest.kind === 'thread') {
     const replyId = await resolveThreadRootId(host, client, dest.appId, dest.threadId)
@@ -69,7 +75,13 @@ export async function resolveLarkDeliveryTarget(
         message: "Couldn't find the root message of that Feishu / Lark thread. Nothing sent."
       }
     }
-    return { kind: 'reply', replyId, appId: dest.appId, chatId: dest.chatId }
+    return {
+      kind: 'reply',
+      replyId,
+      threadId: dest.threadId,
+      appId: dest.appId,
+      chatId: dest.chatId
+    }
   }
   return {
     ok: false,
@@ -113,7 +125,9 @@ export async function sendLarkToDestination(
     },
     host.bridge?.replyInThreadDisabled,
     target.appId,
-    target.chatId
+    target.chatId,
+    host.stateStore.findThread(target.appId, { threadId: target.threadId ?? target.replyId })
+      ?.quoteReply
   )
 }
 

@@ -189,19 +189,20 @@ export class LarkRouter {
     if (decision.kind !== 'admit') {
       return
     }
+    if (
+      isGroup &&
+      mentionedBot &&
+      event.msgType === 'text' &&
+      !author.fromBot &&
+      !event.writtenFor &&
+      text &&
+      /^\/replymode(?:\s|$)/.test(text)
+    ) {
+      decision.restoreTeammateContext()
+      await handleGroupReplyMode(this.deps, app, event, text, decision.role === 'owner')
+      return
+    }
     try {
-      if (
-        isGroup &&
-        mentionedBot &&
-        event.msgType === 'text' &&
-        !author.fromBot &&
-        !event.writtenFor &&
-        text &&
-        /^\/replymode(?:\s|$)/.test(text)
-      ) {
-        await handleGroupReplyMode(this.deps, app, event, text, decision.role === 'owner')
-        return
-      }
       await this.deps.onAuthorizedMessage({
         app,
         bot,
