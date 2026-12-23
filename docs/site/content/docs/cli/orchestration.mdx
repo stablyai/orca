@@ -193,9 +193,10 @@ The first resolution is kept. Repeating it succeeds; a different resolution fail
 
 Suppose `tags.mjs` exports `uniqueTags`. It sorts the tags as it removes duplicates, breaking the order users chose. Give one worker the fix and a second worker the check. Keep the merge task for the coordinator.
 
-Use Bash and Node.js in a clean feature worktree. Run each step from the same coordinator terminal. Replace `task_fix`, `task_check`, `task_merge` and `gate_merge` with the IDs printed by the preceding commands.
+Start at the root of a clean feature worktree with Bash and Node.js. Use the same coordinator terminal throughout so you keep the original `base` across retries. Replace `task_fix`, `task_check`, `task_merge` and `gate_merge` with the IDs printed by the preceding commands.
 
 ```bash
+base=$(git rev-parse HEAD)
 orca orchestration run-create --objective "Keep tags in first-seen order"
 orca orchestration task-create --task-title Fix \
   --spec "Change only tags.mjs. Keep the first occurrence of each tag. Commit locally and report the SHA. Do not push or merge."
@@ -219,13 +220,15 @@ After the checker reports, inspect its task status. Merge should still be `block
 - If Check is `failed`, the worker couldn't finish. A replacement Check can't satisfy the original Merge dependency. Create a fresh Check, a Merge that depends on it, and a gate on that Merge. Use the new IDs below.
 - If Check is `completed`, read the report. A checker can finish successfully **and find a bug**.
 
-Compare the reported SHAs with `HEAD` and review the diff. Run the assertions yourself on a clean worktree. Only a passing run sets `reviewed`.
+Compare the reported SHAs with `HEAD`. Review the full diff from before dispatch, even if the worker made several commits. The check below stops before running the assertions if the branch no longer contains `base` or any file besides `tags.mjs` changed.
 
 ```bash
 reviewed=
 changes=$(git status --short) && test -z "$changes" &&
   candidate=$(git rev-parse HEAD) &&
-  git show "$candidate" &&
+  git merge-base --is-ancestor "$base" "$candidate" &&
+  git diff "$base" "$candidate" &&
+  git diff --quiet "$base" "$candidate" -- . ':(exclude)tags.mjs' &&
   node --input-type=module -e '
     import assert from "node:assert/strict"
     import { uniqueTags } from "./tags.mjs"
@@ -236,7 +239,7 @@ changes=$(git status --short) && test -z "$changes" &&
 
 If a completed Check reports a bug or your assertions fail, leave the gate pending. For example, if the output is `["a", "b"]`, create fresh Fix and Check tasks to correct the ordering and repeat the review. You can keep the original Merge and gate because their Check dependency completed. Resolving with `no` would also lift the block once dependencies are complete.
 
-When both checks pass and the reviewed SHA still matches `HEAD`, record that SHA in the decision:
+Only approve if the diff looks right, both checks pass and the reviewed SHA still matches `HEAD`:
 
 ```bash
 test -n "$reviewed" && test "$(git rev-parse HEAD)" = "$reviewed" &&
