@@ -7804,7 +7804,10 @@
           "inChat": "in {{chat}}",
           "newStatus": "New · {{status}}",
           "forOwner": "for {{name}}",
-          "stateWith": "{{state}} · {{context}}"
+          "stateWith": "{{state}} · {{context}}",
+          "commented": "Commented · {{status}}",
+          "linkedTo": "Linked {{name}} · {{status}}",
+          "linked": "Linked · {{status}}"
         }
       },
       "status": {

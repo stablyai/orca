@@ -24,6 +24,8 @@ export type BotItemsCardRow = {
   key: string
   item: BotItemNoteItem
   result: BotItemNoteLineResult
+  /** What the bot linked to it. */
+  link?: string
   /** The owner's closing note, or a folded run's first → last. */
   detail?: string
   askPreview?: BotItemNoteAskPreview
@@ -76,6 +78,7 @@ export function botItemsCardRows(note: BotItemNoteView, t: Translate): BotItemsC
           key: `${line.result.kind}:${item.uid}:${line.askPreview?.questionId ?? rows.length}`,
           item,
           result: line.result,
+          ...(line.link ? { link: line.link.name } : {}),
           ...(line.detail ? { detail: line.detail } : {}),
           ...(line.askPreview ? { askPreview: line.askPreview } : {}),
           comments: []
@@ -128,6 +131,25 @@ function botItemsCardActor(
     : { label }
 }
 
+/** What happened to the item and where it stands: a comment or a link leaves its state as it was. */
+function botItemsCardAct(row: BotItemsCardRow, status: string, t: Translate): string {
+  if (row.result.kind === 'added') {
+    return t('bots.items.chat.card.newStatus', 'New · {{status}}', { status })
+  }
+  if (row.result.kind === 'comment' && row.comments.length === 0) {
+    return t('bots.items.chat.card.commented', 'Commented · {{status}}', { status })
+  }
+  if (row.result.kind === 'link') {
+    return row.link
+      ? t('bots.items.chat.card.linkedTo', 'Linked {{name}} · {{status}}', {
+          name: row.link,
+          status
+        })
+      : t('bots.items.chat.card.linked', 'Linked · {{status}}', { status })
+  }
+  return status
+}
+
 /** A row's state line: where the item ended ("New · " when the note made it), then whose it is and
  *  which chat changed it; `chat` when that chat can be opened. */
 export function botItemsCardState(
@@ -136,10 +158,7 @@ export function botItemsCardState(
   t: Translate
 ): { text: string; chat?: Omit<BotItemNoteLineChat, 'after'> } {
   const status = botItemStatusName(row.item.status, t)
-  let text =
-    row.result.kind === 'added'
-      ? t('bots.items.chat.card.newStatus', 'New · {{status}}', { status })
-      : status
+  let text = botItemsCardAct(row, status, t)
   const ownerName = resolveBotItemOwnerName(note.owner)
   const actor = botItemsCardActor(note, t)
   const context = [

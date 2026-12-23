@@ -154,7 +154,8 @@ export function useMobileNativeChatTurnDisclosure({
   const { effectProps, drawn } = useMobileNativeChatTurnEffects(
     { rows, turnKeys, inLiveWorkingTurn, isWorking },
     answers.undrawnRows,
-    quiet?.ids
+    quiet?.ids,
+    receipts
   )
   const { fold, trailingRunIndex, workRuns, rowGaps, turnLines, turnSummaries } =
     useMobileNativeChatTranscriptRows({

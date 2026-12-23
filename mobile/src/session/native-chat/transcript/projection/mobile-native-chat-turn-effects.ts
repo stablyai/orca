@@ -42,8 +42,8 @@ function effectPlace(message: NativeChatMessage): MobileNativeChatEffectPlace | 
     return saved.automation.once || automationHookId(saved.automation) ? null : 'row'
   }
   const notice = message.role === 'system' ? nativeChatNoticeBlock(message.blocks) : undefined
-  return notice &&
-    (notice.botContext || notice.tidyUp || nativeChatBotCardOf(notice)?.kind === 'memoryUpdated')
+  // A tidy-up runs on its own, so it is never a reply's doing.
+  return notice && (notice.botContext || nativeChatBotCardOf(notice)?.kind === 'memoryUpdated')
     ? 'row'
     : null
 }

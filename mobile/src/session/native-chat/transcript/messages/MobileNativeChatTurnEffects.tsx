@@ -6,6 +6,7 @@ import type { NativeChatMessage } from '../../../../../../src/shared/native-chat
 import { nativeChatBotCardOf } from '../../../../../../src/shared/native-chat/bot-cards/native-chat-bot-card-kind'
 import { nativeChatNoticeBlock } from '../../../../../../src/shared/native-chat/transcript/notices/native-chat-notice'
 import { BotItemOpenContext, useBotPanelOpener } from '../../../../bots/bot-item-open'
+import type { BotPanelOpen } from '../../../../bots/MobileBotPanel'
 import { automationWhenText } from '../../../../bots/mobile-bot-sheet-copy'
 import { ListGroup, ListRow } from '../../../../components/list/ListGroup'
 import type { Translate } from '../../../../i18n/mobile-i18n'
@@ -43,9 +44,6 @@ function effectWords(message: NativeChatMessage, t: Translate): string | null {
   if (notice?.botContext) {
     return botContextWords(notice.botContext.changed, t)
   }
-  if (notice?.tidyUp) {
-    return t('chat.tidyUp.tidiedMemory', 'Tidied memory')
-  }
   const card = notice ? nativeChatBotCardOf(notice) : null
   if (card?.kind !== 'memoryUpdated') {
     return null
@@ -57,6 +55,19 @@ function effectWords(message: NativeChatMessage, t: Translate): string | null {
         defaultValue_one: '{{count}} thing remembered'
       })
     : t('components.native-chat.memoryUpdated.title', 'Memory updated')
+}
+
+/** The bot's page a change is on. */
+function effectTarget(
+  { automationSaved, blocks }: NativeChatMessage,
+  automationIds: ReadonlySet<string>
+): BotPanelOpen | null {
+  if (automationSaved) {
+    const { id } = automationSaved.automation
+    return automationIds.has(id) ? { automation: id } : null
+  }
+  const changed = nativeChatNoticeBlock(blocks)?.botContext?.changed
+  return changed ? { settings: changed.includes('soul') ? 'soul' : 'memory', only: true } : null
 }
 
 export function MobileNativeChatTurnEffects({
@@ -100,6 +111,7 @@ export function MobileNativeChatTurnEffects({
           const saved = effect.automationSaved
           const notice = nativeChatNoticeBlock(effect.blocks)
           const card = notice ? nativeChatBotCardOf(notice) : null
+          const target = panel && effectTarget(effect, panel.automationIds)
           return effect.botItemNote ? (
             <MobileNativeChatBotItemList
               key={effect.id}
@@ -122,13 +134,10 @@ export function MobileNativeChatTurnEffects({
                       ? automationWhenText(saved.automation, saved.automation.enabled, t)
                       : undefined
                   }
-                  {...(saved && panel?.automationIds.has(saved.automation.id)
-                    ? {
-                        navigates: true,
-                        onPress: () =>
-                          sheet.close(() => panel.open({ automation: saved.automation.id }))
-                      }
-                    : {})}
+                  navigates={target !== null}
+                  onPress={
+                    panel && target ? () => sheet.close(() => panel.open(target)) : undefined
+                  }
                 />
               </ListGroup>
             </MobileNativeChatSheetGroups>

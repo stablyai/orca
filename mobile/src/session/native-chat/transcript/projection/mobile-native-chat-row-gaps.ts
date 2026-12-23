@@ -172,12 +172,14 @@ function nativeChatBotNoteWaits(note: BotItemNoteView): boolean {
   )
 }
 
-/** Whether a note has items besides its open questions. */
-function nativeChatBotNoteDrawsLines(note: BotItemNoteView): boolean {
+/** Whether a note draws a line besides its open questions: each other item, unless its reply says
+ *  them, and each question that no longer waits. */
+function nativeChatBotNoteDrawsLines(note: BotItemNoteView, othersInReply: boolean): boolean {
   const asked = new Set(nativeChatBotNoteAskedItems(note).map(({ uid }) => uid))
-  return note.entries.some(
-    ({ uid }) =>
-      !asked.has(uid) || note.entries.findLast((entry) => entry.uid === uid)?.status !== 'needs_you'
+  return note.entries.some(({ uid }) =>
+    asked.has(uid)
+      ? note.entries.findLast((entry) => entry.uid === uid)?.status !== 'needs_you'
+      : !othersInReply
   )
 }
 
@@ -211,7 +213,7 @@ export function mobileNativeChatContentEdges(
   if (message.botItemNote) {
     // Its questions are cards, above a line each for the rest.
     const asks = nativeChatBotNoteWaits(message.botItemNote)
-    const others = !row.othersInReply && nativeChatBotNoteDrawsLines(message.botItemNote)
+    const others = nativeChatBotNoteDrawsLines(message.botItemNote, row.othersInReply === true)
     return { top: asks ? 'card' : 'line', bottom: asks && !others ? 'card' : 'line' }
   }
   const card = nativeChatBotMessageCardOf(message)
