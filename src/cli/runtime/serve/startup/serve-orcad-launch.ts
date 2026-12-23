@@ -36,7 +36,10 @@ import {
   orcadServeArgs,
   type ServeOrcaAppArgs
 } from '../../../../shared/remote-runtime/serve-supervisor/orcad-serve-argv'
-import { hostMallocTunablesSpawnEnv } from '../../../../shared/runtime/host-malloc-tunables'
+import {
+  HOST_MALLOC_TUNABLES_ENV,
+  hostMallocTunablesSpawnEnv
+} from '../../../../shared/runtime/host-malloc-tunables'
 import { ORCA_SERVE_APPIMAGE_ENV } from '../../../../shared/remote-runtime/serve-supervisor/orcad-server-launch-env'
 import { SPEECH_RECOGNIZER_DIR_ENV } from '../../../../shared/speech/native-recognizer/speech-recognizer-package'
 import {
@@ -118,6 +121,18 @@ export type OrcadSupervisorOwnership = {
   candidateTransactionId?: string
 }
 
+/** An older slot would leak the setting to user shells; a standalone (Bun) one has no use for it. */
+function slotClaimsMallocTunables(entry: string): boolean {
+  try {
+    return (
+      entry !== '' &&
+      readFileSync(join(dirname(entry), 'daemon-entry.js')).includes(HOST_MALLOC_TUNABLES_ENV)
+    )
+  } catch {
+    return false
+  }
+}
+
 /** A standalone selection has an empty `entry`: the compiled orcad runs its embedded server. */
 export function orcadServeProcessSpec(
   selection: Extract<ServeRuntimeSelection, { kind: 'orcad' }>,
@@ -131,8 +146,7 @@ export function orcadServeProcessSpec(
 ): ProcessSpec {
   const env: NodeJS.ProcessEnv = {
     ...baseEnv,
-    // A standalone (Bun) server does not use glibc malloc.
-    ...(selection.entry ? hostMallocTunablesSpawnEnv(baseEnv, dirname(selection.entry)) : {}),
+    ...(slotClaimsMallocTunables(selection.entry) ? hostMallocTunablesSpawnEnv(baseEnv) : {}),
     // The desktop's profile: its instance lock makes the two refuse each other.
     ORCA_USER_DATA: userDataPath,
     ORCA_VERSION: selection.version,

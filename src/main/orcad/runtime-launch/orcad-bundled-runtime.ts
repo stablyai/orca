@@ -117,7 +117,7 @@ export function handoffToBundledOrcad(): boolean {
     args: [entry, ...process.argv.slice(2)],
     env: {
       ...process.env,
-      ...hostMallocTunablesSpawnEnv(process.env, dirname(entry)),
+      ...hostMallocTunablesSpawnEnv(process.env),
       [ORCAD_BUNDLED_LAUNCHER_ENV]: '1'
     },
     // Detach so Windows child jobs cannot kill the runtime before launcher-disconnect cleanup.
