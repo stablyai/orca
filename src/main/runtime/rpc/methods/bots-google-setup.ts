@@ -37,22 +37,20 @@ import type { OrcaRuntimeService } from '../../orca-runtime'
 import { googleSetupKeyRefusedLine } from '../../../google/google-setup-key-download'
 import { noWindowAnswersGoogleCards } from '../../../google/google-card-reach'
 import { defineMethod, InvalidArgumentError, type RpcContext } from '../core'
-import { requireSetupPageInAgentWorkspace } from '../../../google/google-setup-page-binding'
 import { reconcileGoogleSetupFinishedOutside } from '../../../google/google-setup-finished-outside'
 import { offerConnectorCard } from './bots-connector-offer'
 import { isAgentRpcCaller } from '../callers/rpc-caller-identity'
 import {
   applied,
+  checkGoogleSetupWrite,
   hostGoogle,
   keyMissing,
   ownerCardOnRefusal,
   OwnerCardRefusedError,
-  refuseClientDoneWithoutKey,
-  refuseUnfinishedDone,
+  savedGoogleSetup,
   requireGoogleSetupRun,
   requireCurrentAnswer,
-  requireUnchangedRun,
-  startedIn
+  requireUnchangedRun
 } from './bots-google-setup-write-checks'
 
 /** The line the bot reads for an owner's card answer. */
@@ -119,26 +117,27 @@ export async function answerGoogleSetupCard(
   // An import past the key changes nothing: bring the waiting card back instead of waking the bot.
   if (importing && existing?.state === 'running' && !googleSetupAwaitsKey(existing)) {
     rewriteGoogleSetupWaitingCard(chatOf(runtime, botId), existing)
-    return googleSetupRuns().get(botId) ?? existing
+    return savedGoogleSetup(googleSetupRuns().get(botId) ?? existing, botId)
   }
   const { prev, run } = applied(botId, actor, { action: 'answer', card, values })
   const written = writeGoogleSetupCards(chatOf(runtime, botId), prev, run)
   // The services card now asks the owner; their answer to it wakes the bot, so it can't start early.
   if (written.some((ref) => ref.card === 'services')) {
-    return run
+    return savedGoogleSetup(run, botId)
   }
   await tellSetupHome(runtime, 'google', botId, googleSetupAnswerLine(card, values), run.id)
   return run
 }
 
 /** The run with where it's stuck and the owner's buttons, from this host's Google and the bot's turn. */
-export async function withBlocker(context: RpcContext, botId: string, read: GoogleSetupRun | null) {
+export async function withBlocker(context: RpcContext, botId: string, read?: GoogleSetupRun) {
   const google = await hostGoogle()
+  await googleSetupRuns().load(botId)
   const chat = chatOf(context.runtime, botId)
   const current = googleSetupRuns().get(botId)
   recoverGoogleSetupCards(chat, current)
   const run = reconcileGoogleSetupFinishedOutside(
-    current?.id === read?.id ? current : read,
+    !read || current?.id === read.id ? current : read,
     google,
     chat
   )
@@ -151,6 +150,7 @@ export async function withBlocker(context: RpcContext, botId: string, read: Goog
   // While client is open, so the bot sees a missed download before it marks the step done.
   const client = run?.steps.client?.status
   const open = run?.state === 'running' && (client === 'active' || client === 'needs-user')
+  await googleSetupRuns().load(botId)
   return { run, blocker, keyMissing: open && keyMissing(run, google) }
 }
 
@@ -224,10 +224,7 @@ export const GOOGLE_SETUP_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     params: GoogleSetupRead,
-    handler: (params, context) => {
-      const { botId } = whose(params, context)
-      return withBlocker(context, botId, googleSetupRuns().get(botId))
-    }
+    handler: (params, context) => withBlocker(context, whose(params, context).botId)
   }),
   defineMethod({
     name: 'bots.googleSetup.write',
@@ -236,32 +233,30 @@ export const GOOGLE_SETUP_METHODS = [
     params: GoogleSetupWrite,
     handler: async (params, context) => {
       const { botId, actor } = whose(params, context)
+      await googleSetupRuns().load(botId)
       if (actor === 'bot' && params.change.action === 'start' && !params.change.newApp) {
         const routed = await routeBotStart(context, botId, params.callerSessionId)
         if (routed) {
           return routed
         }
       }
-      if (actor === 'bot') {
-        const checked = googleSetupRuns().get(botId)
-        await ownerCardOnRefusal(context.runtime, botId, async () => {
-          if (params.change.action === 'done') {
-            await refuseUnfinishedDone(checked)
-          }
-          await refuseClientDoneWithoutKey(botId, checked, params.change)
-        })
+      const checked = googleSetupRuns().get(botId)
+      const change = await checkGoogleSetupWrite(context, botId, actor, params)
+      whose(params, context)
+      if (actor === 'bot' && change.action !== 'start') {
         requireUnchangedRun(botId, checked)
       }
-      requireSetupPageInAgentWorkspace(context.runtime, botId, params.change)
-      const change = await startedIn(context, botId, params)
-      const { prev, run } = await ownerCardOnRefusal(
+      const run = await ownerCardOnRefusal(
         context.runtime,
         botId,
-        () => applied(botId, actor, change),
+        () => {
+          const { prev, run } = applied(botId, actor, change)
+          writeGoogleSetupCards(chatOf(context.runtime, botId), prev, run)
+          return savedGoogleSetup(run, botId)
+        },
         // Not the bot's own mistakes, such as a value no card has.
         (error) => error instanceof OwnerCardRefusedError
       )
-      writeGoogleSetupCards(chatOf(context.runtime, botId), prev, run)
       return withBlocker(context, botId, run)
     }
   }),
@@ -300,6 +295,8 @@ export const GOOGLE_SETUP_METHODS = [
       if (isAgentRpcCaller(context.caller)) {
         throw new InvalidArgumentError('Only your owner starts Google setup from Orca.')
       }
+      whose({ botId }, context)
+      await googleSetupRuns().load(botId)
       const { actor } = whose({ botId }, context)
       const current = googleSetupRuns().get(botId)
       const home = callerSetupHome(context, botId)!
@@ -313,7 +310,7 @@ export const GOOGLE_SETUP_METHODS = [
         } else {
           rewriteGoogleSetupWaitingCard(chatOf(context.runtime, botId), existing)
         }
-        return { run: googleSetupRuns().get(botId) ?? existing }
+        return savedGoogleSetup({ run: googleSetupRuns().get(botId) ?? existing }, botId)
       }
       // The person clicks until the owner answers the path card, in the Home of whoever pressed it.
       const { run } = applied(botId, actor, {
@@ -330,7 +327,7 @@ export const GOOGLE_SETUP_METHODS = [
         return { run }
       }
       restoreGoogleSetupCard(chatOf(context.runtime, botId), latest)
-      return { run: googleSetupRuns().get(botId) ?? latest }
+      return savedGoogleSetup({ run: googleSetupRuns().get(botId) ?? latest }, botId)
     }
   })
 ]

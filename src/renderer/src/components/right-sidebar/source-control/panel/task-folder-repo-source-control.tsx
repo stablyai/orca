@@ -1,3 +1,4 @@
+import { TaskFolderMemberReview } from './task-folder-member-review'
 import { worktreeGitRows } from '@/lib/workspace/ownership/worktree-git-rows'
 import { resolveRepoWorktreeLaunchPlatform } from '@/runtime/hosts/platform/execution-host-facts'
 import { useRuntimeHostStatusViewSelector } from '@/store/slices/runtime-status/views/use-runtime-status-view'
@@ -15,11 +16,7 @@ import {
   parseExecutionHostId,
   toRuntimeExecutionHostId
 } from '../../../../../../shared/execution-host/execution-host'
-import {
-  normalizeRuntimePathForLocalPlatform,
-  isWindowsAbsolutePathLike,
-  foldDarwinPrivateTmp
-} from '../../../../../../shared/file-access/cross-platform-path'
+import { taskPathKey } from './use-task-folder-status'
 import { isGitRepoKind } from '../../../../../../shared/repository/repo-kind'
 import { BoundedMap } from '../../../../../../shared/collections/bounded-map'
 import { isWorktreeRetiredByRemoval } from '../../../../../../shared/worktree/removal/removal-visibility'
@@ -44,11 +41,6 @@ import { attachedWorktreeOwnerKey } from '../../folder-workspaces/folder-workspa
 import { selectRightSidebarPanelsShown } from '../../visibility/right-sidebar-visibility'
 import { useWorktreeGitStatusObservation } from '../sync/use-worktree-git-status-observation'
 import { SourceControlScopeProvider, type SourceControlScope } from './worktree-scope'
-
-function taskPathKey(path: string, platform: NodeJS.Platform | undefined): string {
-  const host = platform ?? (isWindowsAbsolutePathLike(path) ? 'win32' : 'linux')
-  return foldDarwinPrivateTmp(normalizeRuntimePathForLocalPlatform(path, host), host)
-}
 
 // Keeps each task's picked repo across sidebar remounts.
 const selectedRepoByTask = new BoundedMap<string, string>({ maxEntries: 128 })
@@ -115,19 +107,32 @@ export function TaskFolderRepoSourceControl({
     <div className="flex h-full min-h-0 flex-col">
       <TaskFolderRepoPicker gitMembers={gitMembers} selected={selected} pick={pick} />
       <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
-        {selected === anchor ? (
-          children
-        ) : (
-          <TaskFolderCompanion
-            key={selected.checkoutPath}
-            activeRepo={activeRepo}
-            activeWorktree={activeWorktree}
-            selected={selected}
-            platform={platform}
-          >
-            {children}
-          </TaskFolderCompanion>
-        )}
+        <TaskFolderMemberReview
+          key={selected.checkoutPath}
+          task={activeWorktree}
+          isAnchor={selected === anchor}
+          platform={platform}
+          hostId={
+            environmentId
+              ? toRuntimeExecutionHostId(environmentId)
+              : (activeWorktree.hostId ?? getRepoExecutionHostId(activeRepo))
+          }
+          member={selected}
+        >
+          {selected === anchor ? (
+            children
+          ) : (
+            <TaskFolderCompanion
+              key={selected.checkoutPath}
+              activeRepo={activeRepo}
+              activeWorktree={activeWorktree}
+              selected={selected}
+              platform={platform}
+            >
+              {children}
+            </TaskFolderCompanion>
+          )}
+        </TaskFolderMemberReview>
       </div>
     </div>
   )
@@ -269,8 +274,7 @@ function TaskFolderCompanion({
     !targetRepoId &&
     !getRepoSshConnectionId(activeRepo) &&
     (taskHostId === LOCAL_EXECUTION_HOST_ID || parsedTaskHost?.kind === 'runtime')
-  const shouldFetch =
-    panelVisible && targetConnected && !owner && (!canRegister || !!selected.repoId)
+  const shouldFetch = panelVisible && targetConnected && !owner
   useEffect(() => {
     if (!shouldFetch) {
       return
@@ -282,18 +286,30 @@ function TaskFolderCompanion({
         setSettled(attempt)
       }
     }
-    const request = targetRepoId
-      ? appStoreActions.fetchWorktrees(targetRepoId, {
-          executionHostId: fetchHostId,
-          suppressRemoteLineageRefresh: true,
-          forceFresh: attempt > 0
+    const request = canRegister
+      ? appStoreActions.addRepoPath(selected.sourcePath, 'git', {
+          runtimeEnvironmentId: taskRuntimeEnvId ?? null
         })
-      : appStoreActions.fetchRepos({ runtimeEnvironmentId: taskRuntimeEnvId ?? null })
+      : targetRepoId
+        ? appStoreActions.fetchWorktrees(targetRepoId, {
+            executionHostId: fetchHostId,
+            suppressRemoteLineageRefresh: true,
+            forceFresh: attempt > 0
+          })
+        : appStoreActions.fetchRepos({ runtimeEnvironmentId: taskRuntimeEnvId ?? null })
     void request.then(finish, finish)
     return () => {
       cancelled = true
     }
-  }, [shouldFetch, targetRepoId, fetchHostId, taskRuntimeEnvId, attempt])
+  }, [
+    shouldFetch,
+    targetRepoId,
+    fetchHostId,
+    taskRuntimeEnvId,
+    attempt,
+    canRegister,
+    selected.sourcePath
+  ])
 
   if (!targetConnected) {
     return (

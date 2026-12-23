@@ -34,6 +34,12 @@ import {
 import { resolveMainWslBridgeOffline } from './wsl-bridge-offline-main-resolve'
 import { PACKAGED, installWithBucket } from './wsl-move-auto-move-install.test-support'
 
+// A fixed percent keeps an install outside the rollout to test with.
+vi.mock('../../../shared/wsl-move/wsl-move-rollout-stage', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  WSL_MOVE_STAGE2_DEFAULT_ROLLOUT_PERCENT: 50
+}))
+
 const STABLE = '1.4.400'
 const PRERELEASE = '1.4.400-rc.1'
 const platform = Object.getOwnPropertyDescriptor(process, 'platform')!

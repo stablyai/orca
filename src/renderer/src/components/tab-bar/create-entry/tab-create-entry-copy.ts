@@ -8,6 +8,12 @@ export function getTabEntryOmniboxPlaceholder(t: Translate = translate): string 
   )
 }
 
+export class TabEntrySelectionRequired extends Error {
+  constructor() {
+    super(getTabEntryChooseActionMessage())
+  }
+}
+
 export function getTabEntryChooseActionMessage(): string {
   return translate('auto.components.tab.bar.TabBarCreateEntry.chooseAction', 'Choose an action.')
 }

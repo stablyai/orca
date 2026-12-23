@@ -67,7 +67,12 @@ export function useIpynbCellExecution({
 
   // Keep completed outputs in the kernel session until the notebook document mounts to consume them.
   useEffect(() => {
-    if (uncommittedRunKeys.length === 0) {
+    // Another pane may have consumed the output, or a rerun may have replaced it since render.
+    const pendingKeys = uncommittedRunKeys.filter((key) => {
+      const run = getCellRun(filePath, key)
+      return run && run.finishedAt !== null && !run.committed
+    })
+    if (pendingKeys.length === 0) {
       return
     }
     const latestContent = flushSourceDrafts()
@@ -80,7 +85,7 @@ export function useIpynbCellExecution({
         outputs: Record<string, unknown>[]
         executionCount: number | null
       }[] = []
-      for (const key of uncommittedRunKeys) {
+      for (const key of pendingKeys) {
         const run = getCellRun(filePath, key)
         const index = cells.findIndex((cell, cellIndex) => getIpynbCellKey(cell, cellIndex) === key)
         // Why: a cell converted to markdown/raw mid-run keeps its id but must not take code-only fields.
@@ -96,7 +101,7 @@ export function useIpynbCellExecution({
     } catch {
       // An unparseable document has no cells to take outputs; drop them.
     }
-    for (const key of uncommittedRunKeys) {
+    for (const key of pendingKeys) {
       markRunCommitted(filePath, key)
     }
     if (nextContent !== latestContent) {

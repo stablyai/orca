@@ -17,6 +17,9 @@ export type PairedDeviceAccountLookup = (
   connectionClaim?: DeviceOrcaAccount | null
 ) => PairedDeviceTypist | null
 
+/** The sign-in a phone opened this computer with, as its pass proved it. */
+export type AccountPhone = { accountId: string; sessionId: string; phoneKey: string }
+
 export type DeviceEntry = {
   deviceId: string
   name: string
@@ -78,6 +81,8 @@ export type DeviceEntry = {
   // A phone's desktop installation (the one relaying it, or whose terminal minted its offer), whose
   // current account claim names its messages; a shared parent row's last claim may be another's.
   originClientInstanceId?: string
+  // Set, it is let in only while its pass counts (account-phone-sessions.ts); a QR phone has none.
+  accountPhone?: AccountPhone
 }
 
 export type PendingOfferOptions = {
@@ -85,7 +90,7 @@ export type PendingOfferOptions = {
   offerTtlMs?: number
   createdByDeviceId?: string
   // For one phone that asked: never reused, rotated or counted beside the QR on screen.
-  separate?: boolean
+  accountPhone?: AccountPhone
   // Caller-chosen id so Relay invites can mint before any pending row touches orca-devices.json.
   deviceId?: string
 }
