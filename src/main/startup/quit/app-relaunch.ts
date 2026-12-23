@@ -34,6 +34,7 @@ export async function quitForRegisteredRelaunch(): Promise<void> {
 
 export type AppRelaunchReason =
   | 'admin-restart'
+  | 'cli-restart'
   | 'gpu-fallback'
   | 'installed-bundle-replaced'
   | 'profile-switch'
