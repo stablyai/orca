@@ -255,6 +255,14 @@ describe('separate words of a launch', () => {
     expect(
       withoutBlockedFullAccessWords('claude', ['exec', '--', 'claude', ...words], 'mise')
     ).toEqual(['exec', '--', 'claude', '--model', 'opus'])
+    // A folder named after the agent is not the agent.
+    expect(
+      withoutBlockedFullAccessWords(
+        'claude',
+        ['--dangerously-skip-permissions', '--add-dir', 'claude'],
+        'my-claude'
+      )
+    ).toEqual(['--add-dir', 'claude'])
   })
 
   it('writes commit messages without a flag from the Command setting or the recipe', () => {

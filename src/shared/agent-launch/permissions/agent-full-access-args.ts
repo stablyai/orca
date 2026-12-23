@@ -199,7 +199,13 @@ export function withoutBlockedFullAccessWords(
   }
   const names = getTuiAgentDetectCommands(TUI_AGENT_CONFIG[agent])
   const direct = program === undefined || isAgentExecutableToken(program, names)
-  const executable = direct ? -1 : words.findIndex((word) => isAgentExecutableToken(word, names))
+  // `my-agent --add-dir claude`: an option's value is no program, whatever its name.
+  const { roles } = analyzeAgentChoiceWords(agent, words)
+  const executable = direct
+    ? -1
+    : words.findIndex(
+        (word, index) => isAgentExecutableToken(word, names) && !roles[index]?.startsWith('value:')
+      )
   const ranges = [
     ...(direct ? [] : fullAccessAssignments(agent, words, executable)),
     ...fullAccessRanges(agent, words, executable + 1, direct || executable !== -1)
