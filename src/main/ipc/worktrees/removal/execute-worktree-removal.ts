@@ -133,7 +133,6 @@ export async function executeWorktreeRemoval(
       removalHostId,
       registeredWorktrees,
       removedMeta,
-      removedPushTarget,
       localWorktreeGitOptions
     )
   }
@@ -206,7 +205,7 @@ export async function executeWorktreeRemoval(
     await cleanupUnusedWorktreePushTargetRemote(
       repo.path,
       args.worktreeId,
-      removedPushTarget,
+      removedMeta,
       store,
       localWorktreeGitOptions
     )
@@ -296,7 +295,7 @@ export async function executeWorktreeRemoval(
     repoId,
     registeredWorktree,
     removalHostId,
-    removedPushTarget,
+    removedMeta,
     localWorktreeGitOptions,
     hasLocalWorktreeGitOptions,
     deleteBranch,
