@@ -495,6 +495,21 @@ describe('Document Symbols (Cmd+Shift+O) across all 12 grammars', () => {
     const minified = `const a=1;${'function f(){return 1;}'.repeat(250)}`
     expect(await findAllDefinitionsInText('javascript', minified)).toEqual([])
   })
+
+  it('lists Rust and C++ union types in the document outline', async () => {
+    const rust = await findAllDefinitionsInText('rust', 'pub union Bits { int: u32, float: f32 }\n')
+    expect(rust.map((s) => `${s.name}:${s.kind}`)).toEqual(['Bits:struct'])
+
+    const cpp = await findAllDefinitionsInText(
+      'cpp',
+      'union Value { int i; float f; };\nunion Value *p;\n'
+    )
+    expect(cpp.map((s) => `${s.name}:${s.kind}`)).toEqual([
+      'Value:struct',
+      'i:property',
+      'f:property'
+    ])
+  })
 })
 
 describe('Honest Definition-Signature Hover & Markdown injection safety', () => {

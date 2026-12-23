@@ -23,7 +23,8 @@ describe('terminal path helpers', () => {
   describe('shared terminal file-link tap conformance', () => {
     // Desktop offers every reading at the tap and lets the host's existence check choose.
     it.each(TERMINAL_FILE_LINK_TAP_CONFORMANCE_CASES)('$name', (testCase) => {
-      const readings = readingsAt(testCase.lineText, columnForTerminalFileLinkTap(testCase))
+      const { lineText, windowsHost } = testCase
+      const readings = readingsAt(lineText, columnForTerminalFileLinkTap(testCase), windowsHost)
       if (testCase.expected) {
         expect(readings).toContainEqual(testCase.expected)
       } else {
@@ -170,8 +171,8 @@ describe('terminal path helpers', () => {
       expect(linksAt(11).links).toMatchObject([
         { pathText: 'notes.txt', line: 3, column: null, displayText: 'notes.txt:3' }
       ])
-      expect(linksAt(12)).toEqual({ links: [], guesses: [] })
-      expect(linksAt(13)).toEqual({ links: [], guesses: [] })
+      expect(linksAt(12)).toEqual({ links: [], guesses: [], repoRootGuesses: [] })
+      expect(linksAt(13)).toEqual({ links: [], guesses: [], repoRootGuesses: [] })
     } finally {
       terminal.dispose()
     }

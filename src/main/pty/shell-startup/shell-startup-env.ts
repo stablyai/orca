@@ -2,33 +2,37 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { posix } from 'node:path'
 
 // Scan only the active shell family; mixing files lets unused config override the real startup value.
-const ZSH_ENV_FILE = '.zshenv'
-const ZSH_AFTER_ENV_FILES = ['.zprofile', '.zshrc', '.zlogin']
+export const ZSH_ENV_FILE = '.zshenv'
+export const ZSH_AFTER_ENV_FILES = ['.zprofile', '.zshrc', '.zlogin']
 // Orca login Bash sources the first available login file and does not force .bashrc.
-const BASH_LOGIN_FILES = ['.bash_profile', '.bash_login', '.profile']
+export const BASH_LOGIN_FILES = ['.bash_profile', '.bash_login', '.profile']
 // fish reads sorted conf.d snippets before config.fish for login and non-login shells.
-const FISH_SNIPPET_DIR = 'conf.d'
-const FISH_SNIPPET_SUFFIX = '.fish'
-const FISH_CONFIG_FILE = 'config.fish'
+export const FISH_SNIPPET_DIR = 'conf.d'
+export const FISH_SNIPPET_SUFFIX = '.fish'
+export const FISH_CONFIG_FILE = 'config.fish'
 
-type StartupFileSyntax = 'export' | 'fish-set'
+// `parameter` also reads unexported assignments, which zsh still uses for its own startup (ZDOTDIR).
+export type StartupFileSyntax = 'export' | 'parameter' | 'fish-set'
 
 type ShellStartupFiles = {
   paths: readonly string[]
   syntax: StartupFileSyntax
 }
 
-function parseAssignedValue(
+export function parseAssignedValue(
   content: string,
   name: string,
   home: string,
-  syntax: StartupFileSyntax
+  syntax: StartupFileSyntax,
+  previous?: string
 ): string | undefined {
   const assignment =
     syntax === 'fish-set'
       ? new RegExp(`^set\\s+((?:-{1,2}[A-Za-z][\\w-]*\\s+)+)${name}\\s+(.+)$`)
-      : new RegExp(`^export\\s+${name}=()(.+)$`)
-  let lastMatch: string | undefined
+      : new RegExp(`^${syntax === 'parameter' ? '(export\\s+)?' : '(export\\s+)'}${name}=(.+)$`)
+  // `${NAME:-word}` keeps the value from an earlier parsed assignment; otherwise NAME is assumed unset before startup, so it is `word`.
+  const selfDefault = new RegExp(`^("?)\\$\\{${name}:?[-=]((?:\\$\\{\\w+\\}|[^{}])*)\\}\\1$`)
+  let lastMatch = previous
 
   for (const rawLine of content.split(/\r?\n/)) {
     const line = rawLine.trim()
@@ -37,17 +41,25 @@ function parseAssignedValue(
       continue
     }
     // Strip only unquoted trailing comments before unquoting the value.
-    const expanded = expandShellWord(stripTrailingComment(match[2]), home)
+    const uncommented = stripTrailingComment(match[2])
+    const leading = syntax === 'fish-set' ? undefined : leadingShellWord(uncommented)
+    const value = leading?.word ?? uncommented
+    const prefixesCommand = leading !== undefined && /^[ \t]+[^ \t;&|]/.test(leading.rest)
+    // Why: a bare `NAME=a b` runs `b` with NAME set for that command only; it never sets the shell parameter.
+    if (syntax === 'parameter' && !match[1] && (prefixesCommand || !isSingleShellWord(value))) {
+      continue
+    }
+    const defaultWord = syntax === 'fish-set' ? undefined : selfDefault.exec(value)?.[2]
+    const expanded =
+      defaultWord === undefined
+        ? expandShellWord(value, home)
+        : (lastMatch ?? expandShellWord(defaultWord, home))
     if (expanded.length > 0) {
       lastMatch = expanded
     }
   }
 
   return lastMatch
-}
-
-function parseExportedValue(content: string, name: string, home: string): string | undefined {
-  return parseAssignedValue(content, name, home, 'export')
 }
 
 // Only exported fish assignments reach child processes.
@@ -123,13 +135,47 @@ function fishSnippetPaths(snippetDir: string): readonly string[] {
 function zshStartupFilePaths(home: string): readonly string[] {
   const zshEnvPath = posix.join(home, ZSH_ENV_FILE)
   const zshEnv = readStartupFile(zshEnvPath)
-  // .zshenv can redirect later startup files through ZDOTDIR.
-  const zshDir = zshEnv ? (parseExportedValue(zshEnv, 'ZDOTDIR', home) ?? home) : home
+  // .zshenv can redirect later startup files through ZDOTDIR, exported or not.
+  const zshDir = zshEnv ? (parseAssignedValue(zshEnv, 'ZDOTDIR', home, 'parameter') ?? home) : home
   return [zshEnvPath, ...ZSH_AFTER_ENV_FILES.map((file) => posix.join(zshDir, file))]
 }
 
 // Escapes and unquoted whitespace fall back to whole-value unquoting.
 const SHELL_WORD_SEGMENT = /'[^']*'|"[^"\\]*"|[^'"\s\\]+/gy
+
+function isSingleShellWord(value: string): boolean {
+  return (value.match(SHELL_WORD_SEGMENT) ?? []).join('') === value
+}
+
+function countChar(text: string, char: string): number {
+  return text.split(char).length - 1
+}
+
+/**
+ * An assigned value ends at an unquoted blank (space/tab) or control operator (`;` `&` `|`):
+ * `export A=x;`, `A=x;` and `export A=x B=y` all set A to `x`. Returns the word and the text after
+ * it, or undefined where that can't be read simply (escapes, an open quote, a `${...}` split by a
+ * space) so the caller keeps the whole value as before.
+ */
+function leadingShellWord(value: string): { word: string; rest: string } | undefined {
+  const segment = /'[^']*'|"[^"\\]*"|[^'" \t\\;&|]+/y
+  let end = 0
+  while (segment.exec(value) !== null) {
+    end = segment.lastIndex
+  }
+  const word = value.slice(0, end)
+  const rest = value.slice(end)
+  if (
+    word === '' ||
+    !/^[ \t;&|]/.test(rest) ||
+    countChar(word, '{') !== countChar(word, '}') ||
+    countChar(word, '(') !== countChar(word, ')') ||
+    countChar(word, '`') % 2 === 1
+  ) {
+    return undefined
+  }
+  return { word, rest }
+}
 
 function expandShellWord(value: string, home: string): string {
   const trimmed = value.trim()
@@ -200,7 +246,7 @@ export const SHELL_STARTUP_ENV_CACHE_MAX_ENTRIES = 256
 const cache = new Map<string, string | undefined>()
 
 /** Discover exported overlay sources before GUI-launched Orca's PTY rc files overwrite the overlay.
- * Static hint only: active-shell startup order, last assignment wins; no conditionals, sourcing or expansion beyond HOME/tilde.
+ * Static hint only: active-shell startup order, last assignment wins; no conditionals, sourcing or expansion beyond HOME/tilde and ${NAME:-word}.
  * fish universal values require a config assignment; Windows defaults read nothing (Git Bash/PowerShell use separate probes).
  * Bounded memoization keys by name, home, shell and configHome. */
 export function readShellStartupEnvVar(
@@ -251,10 +297,7 @@ function readStartupFilesEnvVar(
       continue
     }
 
-    const match = parseAssignedValue(content, name, home, syntax)
-    if (match !== undefined) {
-      lastMatch = match
-    }
+    lastMatch = parseAssignedValue(content, name, home, syntax, lastMatch)
   }
 
   cache.set(cacheKey, lastMatch)

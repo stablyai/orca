@@ -12,13 +12,19 @@ import {
 } from './orcad-instance-lock'
 import { parseOrcadInstanceLockRecord, type OrcadLockRecord } from './orcad-instance-lock-record'
 import { readBoundedLockFile } from './orcad-instance-lock-reclaim'
-import { orcadLockHolderLocality } from './orcad-lock-holder-locality'
+import {
+  currentOrcadPeerMachine,
+  orcadLockHolderLocality,
+  type OrcadPeerMachine
+} from './orcad-lock-holder-locality'
 import { ORCAD_LOCK_FRESH_MS, orcadLockPeer, orcadLockSelf } from './orcad-lock-clone-machine'
+import {
+  sameBootForeignNamespaceRefusal,
+  type OrcadEndedNamespaceReclaimHooks
+} from './orcad-lock-ended-pid-namespace'
 import { orcadDataRootIsOnLocalDisk } from './orcad-data-root-locality'
-import { readOrcadProcessIncarnation } from './orcad-process-start-time'
 import { hasErrorCode } from '../../daemon/endpoint/identity/daemon-process-inspection'
 import { resolveUserDataPath } from '../host-runtime/orcad-app-paths'
-import { profileStateAccessMachineIdentity } from '../../persistence/profile-state/access/profile-state-access-identity'
 import { readRuntimeMetadata } from '../../runtime/rpc/server/runtime-metadata'
 import {
   RUNTIME_SOCKET_NAME_REGEX,
@@ -39,10 +45,11 @@ const ENDPOINT_PROBE_TIMEOUT_MS = 1_500
 /** Silent requires OS-confirmed absence of a listener; errors leave ownership unknown. */
 export type OrcadEndpointProbe = 'answers' | 'silent' | 'unknown'
 
-export type OrcadStaleLockReclaimHooks = {
+export type OrcadStaleLockReclaimHooks = OrcadEndedNamespaceReclaimHooks & {
   now?: () => number
   hostname?: () => string
   bootId?: () => string | null
+  linuxPidNs?: () => string | null
   bootStartedAtMs?: () => number | null
   machineIdentity?: () => string | null
   dataRootIsOnLocalDisk?: (dataRoot: string) => boolean
@@ -97,8 +104,8 @@ export async function reclaimStaleOrcadInstanceLock(
   if (options.expectNonce !== undefined && holder.nonce !== options.expectNonce) {
     return result('refused', 'The lock changed after you checked it. Check it again.')
   }
-  const currentBoot = (hooks.bootId ?? currentBootId)()
-  const checked = await checkStaleLock(dataRoot, lockPath, holder, currentBoot, hooks)
+  const peerSelf = currentOrcadPeerMachine(hooks)
+  const checked = await checkStaleLock(dataRoot, lockPath, holder, peerSelf, hooks)
   if ('refusal' in checked) {
     return result('refused', `${checked.refusal} Not reclaiming ${lockPath}.`)
   }
@@ -126,7 +133,7 @@ export async function reclaimStaleOrcadInstanceLock(
       reclaimConfirmed: (record, role) =>
         role === 'holder'
           ? record.nonce === holder.nonce
-          : record.host === holder.host && !!record.bootId && record.bootId !== currentBoot
+          : record.host === holder.host && !!record.bootId && record.bootId !== peerSelf.bootId
     }).release()
   } catch (error) {
     return result('refused', error instanceof Error ? error.message : String(error), evidence)
@@ -138,19 +145,16 @@ async function checkStaleLock(
   dataRoot: string,
   lockPath: string,
   holder: OrcadLockRecord,
-  bootId: string | null,
+  peerSelf: OrcadPeerMachine,
   hooks: OrcadStaleLockReclaimHooks
 ): Promise<{ refusal: string } | { evidence: OrcadStaleLockEvidence }> {
-  const machineIdentity = (hooks.machineIdentity ?? profileStateAccessMachineIdentity)()
+  const bootId = peerSelf.bootId ?? null
   // Judge as a normal start does, so "a normal start reclaims it" stays true.
-  const self = orcadLockSelf(
-    { ...(machineIdentity ? { machineIdentity } : {}), ...(bootId ? { bootId } : {}) },
-    (hooks.now ?? Date.now)(),
-    hooks.bootStartedAtMs?.()
-  )
-  const locality = orcadLockHolderLocality(orcadLockPeer(holder, lockPath), self, () =>
-    (hooks.dataRootIsOnLocalDisk ?? orcadDataRootIsOnLocalDisk)(dataRoot)
-  )
+  const self = orcadLockSelf(peerSelf, (hooks.now ?? Date.now)(), hooks.bootStartedAtMs?.())
+  const platform = hooks.platform ?? process.platform
+  const peer = orcadLockPeer(holder, lockPath)
+  const dataRootLocal = () => (hooks.dataRootIsOnLocalDisk ?? orcadDataRootIsOnLocalDisk)(dataRoot)
+  const locality = orcadLockHolderLocality(peer, self, dataRootLocal, platform)
   if (locality === 'local') {
     return {
       refusal:
@@ -171,6 +175,10 @@ async function checkStaleLock(
   }
   if (!holder.bootId || !bootId) {
     return { refusal: 'The lock or this machine has no boot id to compare.' }
+  }
+  const nsRefusal = sameBootForeignNamespaceRefusal(peer, self, dataRoot, dataRootLocal, hooks)
+  if (nsRefusal) {
+    return nsRefusal
   }
   const now = (hooks.now ?? Date.now)()
   const writtenMs = Math.max(Date.parse(holder.acquiredAt), statOrNull(lockPath)?.mtimeMs ?? now)
@@ -255,10 +263,6 @@ export function probeOrcadEndpoint(endpoint: string): Promise<OrcadEndpointProbe
   })
 }
 
-function currentBootId(): string | null {
-  return readOrcadProcessIncarnation(process.pid)?.bootId ?? null
-}
-
 function lockIsAbsent(path: string): boolean {
   try {
     statSync(path)
@@ -280,11 +284,8 @@ export function printOrcadStaleLockReclaimResult(
   result: OrcadStaleLockReclaimResult,
   json: boolean
 ): void {
-  if (json) {
-    console.log(JSON.stringify(result))
-    return
-  }
-  ;(result.status === 'reclaimed' ? console.log : console.error)(result.message)
+  const output = json ? JSON.stringify(result) : result.message
+  ;(json || result.status === 'reclaimed' ? console.log : console.error)(output)
 }
 
 export async function runOrcadStaleLockReclaimCommandAndExit(argv: string[]): Promise<never> {

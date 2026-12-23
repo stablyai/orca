@@ -120,8 +120,12 @@ export abstract class AgentBrowserBridgeKeyCommands extends AgentBrowserBridgeCa
     let releaseDebugger = (): void => {}
     try {
       releaseDebugger = acquireElectronDebugger(wc).release
-      armViewerClipboardCapture(wc, captureClipboard)
+      const armed = armViewerClipboardCapture(wc, captureClipboard)
       await this.waitForPagePaint(wc, target.webContentsId)
+      // Keys travel apart from frame IPC, so a cold first key waits for the focused frame's bridge.
+      if (armed) {
+        await armed
+      }
       const send: GuestSessionCdpSender = (method, params, sessionId) =>
         sendGuestCdpCommand(wc, method, params, sessionId)
       const guardFocus = (): Promise<() => void> =>

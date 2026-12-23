@@ -1,14 +1,7 @@
 // A bot's chats, workers and runs stopped on their agent's usage limit, read from its host's status feed.
-import {
-  createContext,
-  useCallback,
-  useContext,
-  useEffect,
-  useMemo,
-  useSyncExternalStore
-} from 'react'
+import { createContext, useContext, useEffect, useMemo, useSyncExternalStore } from 'react'
 import { botTarget, type BotOnHost } from '@/lib/bot-hosts'
-import { useNow } from '@/lib/window-activity/use-now'
+import { readSharedNow, useNowSnapshot } from '@/lib/window-activity/use-now'
 import { getStructuredAgentSessionStatusFeed } from '@/runtime/native-chat/status/structured-agent-session-status-feed'
 import {
   hostUsageLimitStops,
@@ -17,7 +10,29 @@ import {
 
 export type BotUsageLimitStop = HostUsageLimitStop
 
+const STOP_TICK_MS = 60_000
 const NO_STOPS: readonly BotUsageLimitStop[] = []
+
+// Feed changes and minute ticks share one projection of the host's current stops.
+function createStopReader(
+  host: ReturnType<typeof hostUsageLimitStops>,
+  workspaceIds: readonly string[]
+) {
+  const ids = new Set(workspaceIds)
+  let previous: readonly BotUsageLimitStop[] | undefined
+  let key = '[]'
+  return (now = readSharedNow(STOP_TICK_MS)) => {
+    const stops = host.stopsAt(now)
+    if (stops !== previous) {
+      key =
+        stops.length && ids.size
+          ? JSON.stringify(stops.filter((stop) => ids.has(stop.workspaceId)))
+          : '[]'
+      previous = stops
+    }
+    return key
+  }
+}
 
 /** The stopped sessions in these workspaces (the bot's home and its workers'), soonest first. */
 export function useBotUsageLimitStops(
@@ -28,16 +43,10 @@ export function useBotUsageLimitStops(
   const feed = useMemo(() => getStructuredAgentSessionStatusFeed(target), [target])
   const hostStops = useMemo(() => hostUsageLimitStops(feed), [feed])
   useEffect(() => feed.activate(), [feed])
-  const ids = useMemo(() => new Set(workspaceIds), [workspaceIds])
-  // A minute clock retires a stop once its reset passes; it only re-renders.
-  const now = useNow(60_000)
-  // The host's stops are derived once for every reader; compare one string so a stop elsewhere
-  // re-renders nothing.
-  const read = useCallback(
-    () => JSON.stringify(hostStops.stopsAt(now).filter((stop) => ids.has(stop.workspaceId))),
-    [hostStops, ids, now]
-  )
+  const read = useMemo(() => createStopReader(hostStops, workspaceIds), [hostStops, workspaceIds])
   const key = useSyncExternalStore(hostStops.subscribe, read)
+  // Only a bot with a stop needs the minute tick. A backwards jump can restore one.
+  useNowSnapshot(STOP_TICK_MS, (now) => (read(now) === '[]' ? null : now))
   return useMemo(() => {
     const stops: BotUsageLimitStop[] = JSON.parse(key)
     return stops.length > 0 ? stops : NO_STOPS

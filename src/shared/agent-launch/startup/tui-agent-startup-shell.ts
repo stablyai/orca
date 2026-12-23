@@ -43,6 +43,7 @@ function tokenizeWindowsStartupCommand(
   let token = ''
   let tokenStart = 0
   let divergesFromShell = false
+  let shellExpands = false
   let quote: "'" | '"' | null = null
   let tokenStarted = false
   for (let index = 0; index < value.length; index += 1) {
@@ -90,6 +91,8 @@ function tokenizeWindowsStartupCommand(
         quote === '"' &&
         char === '$' &&
         (value[index + 1] === '(' || value[index + 1] === '{')
+      // cmd expands %VAR% inside quotes too; ! stays literal, as Orca's cmd quoting assumes delayed expansion is off.
+      shellExpands ||= shell === 'cmd' ? char === '%' : quote === '"' && char === '$'
       // quotePowerShellLiteral doubles ‘ ’ ‚ ‛; a lone one stays text so typed smart apostrophes still launch.
       if (
         shell === 'powershell' &&
@@ -143,10 +146,11 @@ function tokenizeWindowsStartupCommand(
     } else if (/\s/.test(char)) {
       if (tokenStarted) {
         tokens.push(token)
-        spans.push({ start: tokenStart, end: index, divergesFromShell })
+        spans.push({ start: tokenStart, end: index, divergesFromShell, shellExpands })
         token = ''
         tokenStarted = false
         divergesFromShell = false
+        shellExpands = false
       }
     } else {
       if (!tokenStarted) {
@@ -161,6 +165,8 @@ function tokenizeWindowsStartupCommand(
           ('(){}'.includes(char) ||
             (char === '#' && !tokenStarted) ||
             (char === '$' && (value[index + 1] === '(' || value[index + 1] === '{'))))
+      shellExpands ||=
+        shell === 'cmd' ? char === '%' : char === '$' || (char === '@' && !tokenStarted)
       token += char
       tokenStarted = true
     }
@@ -170,7 +176,7 @@ function tokenizeWindowsStartupCommand(
   }
   if (tokenStarted) {
     tokens.push(token)
-    spans.push({ start: tokenStart, end: value.length, divergesFromShell })
+    spans.push({ start: tokenStart, end: value.length, divergesFromShell, shellExpands })
   }
   return { ok: true, tokens, spans }
 }
