@@ -28,6 +28,7 @@ import { commitOwnershipTransferSync, type CommitMutationFn } from './window-own
 import type { WindowOwnershipPorts } from './window-ownership-ports'
 import { quiesceAndCommitLoop } from './window-ownership-quiesce-loop'
 import type { WindowGroupOwnership } from './window-group-service'
+import { movedFrontWorkspace, selectArrival } from './window-arrival-front'
 import { waitForInitialRowsBounded } from './window-ownership-initial-rows'
 import type { WindowOwnershipState } from './window-ownership-state'
 import {
@@ -35,7 +36,6 @@ import {
   initialViewForClaim,
   type ClaimableWindowClaim,
   validateWindowClaimRequest,
-  workspaceRefForClaim,
   workspacesInDiff
 } from './window-ownership-validation'
 
@@ -87,14 +87,7 @@ export async function executeWindowClaim(params: {
   const existingOwner = state.claimByItem.get(claimItemIdentity(claim))
   if (target !== 'new-window' && existingOwner === target.windowKey) {
     if (opts.select !== false) {
-      const ref = workspaceRefForClaim(claim)
-      if (ref) {
-        ports.windows.selectWorkspace?.(
-          target.windowKey,
-          ref,
-          claim.kind === 'bot' ? { providesInitialSurface: true } : undefined
-        )
-      }
+      selectArrival(ports, target.windowKey, [claim], null)
     }
     if (!state.frozenForQuit) {
       ports.windows.focusWindow(target.windowKey, opts.cause === 'user' ? 'focus' : 'show-inactive')
@@ -174,6 +167,7 @@ export async function transferClaimsToWindow(params: {
     return { ok: false, code: 'item_not_found' }
   }
   const preview = state.planMutation(ports, initialPlan.mutate(state.currentWindowClaims()).windows)
+  const front = movedFrontWorkspace(state, ports, preview.diff, targetWindowKey)
   const initialWorkspaces = initialPlan.workspacesIn(preview.diff)
   if (initialWorkspaces.some((ws) => state.isTransferring(ws))) {
     return { ok: false, code: 'busy' }
@@ -194,7 +188,7 @@ export async function transferClaimsToWindow(params: {
       const pendingPayload = encodeWindowOwnershipPayload({
         v: WINDOW_OWNERSHIP_PAYLOAD_VERSION,
         claims: initialPlan.claims,
-        view: initialViewForClaim(primaryClaim, preview.diff, targetWindowKey)
+        view: initialViewForClaim(primaryClaim, preview.diff, targetWindowKey, front)
       })
       const kind = persistedKindForWindowClaims(initialPlan.claims)
       ports.persistence.setWindowPayload(targetWindowKey, pendingPayload, {
@@ -270,7 +264,8 @@ export async function transferClaimsToWindow(params: {
                   view: initialViewForClaim(
                     livePlan.claims[0] ?? primaryClaim,
                     diff,
-                    targetWindowKey
+                    targetWindowKey,
+                    front
                   )
                 })
               : undefined,
@@ -283,16 +278,8 @@ export async function transferClaimsToWindow(params: {
       return committed
     }
 
-    const selectedClaim = livePlan.claims[0] ?? primaryClaim
-    if ((!isNewWindow || selectedClaim.kind === 'bot') && opts.select !== false) {
-      const ref = workspaceRefForClaim(selectedClaim)
-      if (ref) {
-        ports.windows.selectWorkspace?.(
-          targetWindowKey,
-          ref,
-          selectedClaim.kind === 'bot' ? { providesInitialSurface: true } : undefined
-        )
-      }
+    if (opts.select !== false) {
+      selectArrival(ports, targetWindowKey, livePlan.claims, front)
     }
 
     // Step 5: focus policy (§4.5); never steal focus if quit began mid-move.

@@ -67,7 +67,11 @@ export type WindowOwnershipWindowPort = {
   selectWorkspace?(
     windowKey: string,
     ref: WindowWorkspaceRef,
-    options?: { readonly providesInitialSurface?: boolean; readonly tabId?: string }
+    options?: {
+      readonly providesInitialSurface?: boolean
+      readonly tabId?: string
+      readonly leafId?: string
+    }
   ): void
   requestRelease(
     windowKey: string,
@@ -112,6 +116,8 @@ export type WindowOwnershipLayoutPort = {
   activeGroupOfOwner?(ws: WorkspaceIdentity): string | null | undefined
   /** The tab a group shows, as its window last saved it. */
   activeTabOfGroup?(ws: WorkspaceIdentity, groupId: string): string | null | undefined
+  /** The pane with the caret in a terminal tab, as its window last saved it. */
+  activePaneOfTab?(ws: WorkspaceIdentity, entityId: string): string | null | undefined
   /** A tab's label as main's layout knows it (its custom title, else its content's). */
   tabLabel?(ws: WorkspaceIdentity, tabId: string): string | null
   /** Every tab of one split workspace for Cmd+J's cross-window overview. */
