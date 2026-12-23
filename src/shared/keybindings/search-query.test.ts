@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { keybindingsMatchSearchQuery } from './search-query'
+import { buildKeybindingSearchMatcher } from './search-query'
 
-describe('keybindingsMatchSearchQuery', () => {
+describe('buildKeybindingSearchMatcher', () => {
   it.each([
     ['shift+command+r', 'darwin', 'Mod+Shift+R', true],
     ['shift', 'darwin', 'Mod+Shift+R', true],
@@ -11,7 +11,7 @@ describe('keybindingsMatchSearchQuery', () => {
     ['cmd+com', 'darwin', 'Mod+Shift+R', false],
     ['cmd+r', 'darwin', 'Mod+Shift+R', false]
   ] as const)('%s on %s finds %s: %s', (query, platform, binding, expected) => {
-    expect(keybindingsMatchSearchQuery('app.forceReload', [binding], query, platform)).toBe(
+    expect(buildKeybindingSearchMatcher(query, platform)('app.forceReload', [binding])).toBe(
       expected
     )
   })

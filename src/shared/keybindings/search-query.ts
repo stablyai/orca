@@ -24,6 +24,10 @@ function spellMetaKeyForParser(query: string, platform: NodeJS.Platform): string
     .join('+')
 }
 
+export function isModifierSearchName(query: string, platform: NodeJS.Platform): boolean {
+  return parseModifierToken(spellMetaKeyForParser(query, platform)) !== null
+}
+
 // Modifiers a half-typed word could still become (`sh` → Shift), Win/Super included.
 function modifiersWithNamePrefix(prefix: string, platform: NodeJS.Platform): ModifierToken[] {
   if (!prefix) {
@@ -43,22 +47,21 @@ function modifiersWithNamePrefix(prefix: string, platform: NodeJS.Platform): Mod
 }
 
 /**
- * Whether a typed key query names one of an action's bindings: a whole chord (`shift+cmd+r`)
+ * Finds the actions whose bindings a typed key query names: a whole chord (`shift+cmd+r`)
  * by conflict identity, otherwise its modifier names (`shift`, `cmd+sh`) in any order.
  */
-export function keybindingsMatchSearchQuery(
-  actionId: KeybindingActionId,
-  bindings: readonly string[],
+export function buildKeybindingSearchMatcher(
   rawQuery: string,
   platform: NodeJS.Platform
-): boolean {
+): (actionId: KeybindingActionId, bindings: readonly string[]) => boolean {
   const query = spellMetaKeyForParser(rawQuery, platform)
   const chord = parseKeybinding(query)
   if (chord) {
     const identity = keybindingConflictIdentityForParsed(chord, platform)
-    return bindings.some((binding) =>
-      keybindingConflictIdentities(actionId, binding, platform).includes(identity)
-    )
+    return (actionId, bindings) =>
+      bindings.some((binding) =>
+        keybindingConflictIdentities(actionId, binding, platform).includes(identity)
+      )
   }
   const words = query.split('+').map((word) => word.trim())
   // Only the last segment of a chord can be half typed; a lone word must name a modifier.
@@ -73,12 +76,12 @@ export function keybindingsMatchSearchQuery(
     }
     const token = normalizeKeyToken(word)
     if (!token || key) {
-      return false
+      return () => false
     }
     key = token
   }
   if (required.size === 0 && !key && !typing) {
-    return false
+    return () => false
   }
   const typedModifier = parseModifierToken(typing)
   const typedModifiers = typedModifier
@@ -87,19 +90,20 @@ export function keybindingsMatchSearchQuery(
         .map((token) => resolveModifierToken(token, platform))
         // A guess already typed (`cmd+com` → Command) would match every row; let the key name narrow.
         .filter((modifier) => !required.has(modifier))
-  return bindings.some((binding) => {
-    const parsed = parseKeybinding(binding)
-    if (!parsed || (key && parsed.key !== key)) {
-      return false
-    }
-    const held = platformModifiers(parsed, platform)
-    if (![...required].every((modifier) => held[modifier])) {
-      return false
-    }
-    return (
-      !typing ||
-      typedModifiers.some((modifier) => held[modifier]) ||
-      (!key && parsed.key.toLowerCase().startsWith(typing.toLowerCase()))
-    )
-  })
+  return (_actionId, bindings) =>
+    bindings.some((binding) => {
+      const parsed = parseKeybinding(binding)
+      if (!parsed || (key && parsed.key !== key)) {
+        return false
+      }
+      const held = platformModifiers(parsed, platform)
+      if (![...required].every((modifier) => held[modifier])) {
+        return false
+      }
+      return (
+        !typing ||
+        typedModifiers.some((modifier) => held[modifier]) ||
+        (!key && parsed.key.toLowerCase().startsWith(typing.toLowerCase()))
+      )
+    })
 }
