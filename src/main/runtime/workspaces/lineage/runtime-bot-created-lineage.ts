@@ -26,6 +26,7 @@ export type BotActorLookupDeps = {
     workspaceKey: string,
     sessionId?: string
   ) => { botId: string; folderWorkspaceId: string } | undefined
+  resolveOriginChatSessionId?: (sessionId: string) => string | undefined
 }
 
 const BOT_CONTEXT = { source: 'orchestration-context', confidence: 'explicit' } as const
@@ -84,10 +85,25 @@ export async function resolveBotOwnerForActorWorkspace(
     const botId = directBot?.id ?? member?.botId
     if (botId) {
       const installationId = await deps.readStoreInstallationId().catch(() => undefined)
+      const trimmedSessionId = directBot ? callerAgentSessionId?.trim() : undefined
+      const originChatSessionId = trimmedSessionId
+        ? deps.resolveOriginChatSessionId
+          ? deps.resolveOriginChatSessionId(trimmedSessionId)
+          : trimmedSessionId
+        : undefined
       return {
         homeFolderKey: member ? folderWorkspaceKey(member.folderWorkspaceId) : folderKey,
         ...(member ? { replaces: folderKey } : {}),
-        ...(installationId ? { botOwner: { installationId, botId, how: 'created' } } : {})
+        ...(installationId
+          ? {
+              botOwner: {
+                installationId,
+                botId,
+                how: 'created',
+                ...(originChatSessionId ? { originChatSessionId } : {})
+              }
+            }
+          : {})
       }
     }
   }
@@ -103,7 +119,8 @@ export async function resolveBotOwnerForActorWorkspace(
           installationId,
           botId: owner.botId,
           how: 'created',
-          ...(owner.placement === 'top-level' ? { placement: 'top-level' } : {})
+          ...(owner.placement === 'top-level' ? { placement: 'top-level' } : {}),
+          ...(owner.originChatSessionId ? { originChatSessionId: owner.originChatSessionId } : {})
         }
       }
     : null
