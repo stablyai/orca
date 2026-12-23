@@ -29,6 +29,22 @@ type Geometry = {
   fitScale: number
   insets?: PanZoomInsets
 }
+function fitScaleOf(
+  content: PanZoomSize,
+  viewport: PanZoomSize,
+  upscale: boolean,
+  insets?: MobilePanZoomInsets
+): number {
+  const fitScale = getPanZoomFitScale(content, viewport, undefined, upscale)
+  if (!insets?.topCornerWidth) {
+    return fitScale
+  }
+  // A narrow image can extend between the controls. Wider images must fit below them.
+  const gap = viewport.width - insets.left - insets.right - 2 * insets.topCornerWidth
+  const below = getPanZoomFitScale(content, viewport, 0, upscale, insets)
+  return Math.min(fitScale, Math.max(below, gap / content.width))
+}
+
 type Pinch = { mid: PanZoomPoint; distance: number }
 type Tap = { at: number; point: PanZoomPoint }
 // `sideways` is null until the drag leaves tap slop and picks an axis.
@@ -66,7 +82,9 @@ export function useMobilePanZoom(
   content: PanZoomSize | null,
   upscale: boolean,
   insets?: MobilePanZoomInsets,
-  swipe?: MobilePanZoomSwipe | null
+  swipe?: MobilePanZoomSwipe | null,
+  /** The content is one document that can still grow, so a new size keeps the reader's place. */
+  keepViewOnResize = false
 ): MobilePanZoom {
   const [canvas, setCanvas] = useState<HTMLDivElement | null>(null)
   const [viewport, setViewport] = useState<PanZoomSize | null>(null)
@@ -87,7 +105,17 @@ export function useMobilePanZoom(
   const [viewContent, setViewContent] = useState(content)
   if (viewContent?.width !== content?.width || viewContent?.height !== content?.height) {
     setViewContent(content)
-    setManualView(null)
+    // Zoom is relative to the fit, which the new size changes; keep the size on screen instead.
+    setManualView(
+      keepViewOnResize && manualView && viewContent && content && viewport
+        ? {
+            ...manualView,
+            zoom:
+              (manualView.zoom * fitScaleOf(viewContent, viewport, upscale, insets)) /
+              fitScaleOf(content, viewport, upscale, insets)
+          }
+        : null
+    )
   }
 
   useEffect(() => {
@@ -106,14 +134,7 @@ export function useMobilePanZoom(
     if (!content || !viewport) {
       return null
     }
-    let fitScale = getPanZoomFitScale(content, viewport, undefined, upscale)
-    if (insets?.topCornerWidth) {
-      // A narrow image can extend between the controls. Wider images must fit below them.
-      const gap = viewport.width - insets.left - insets.right - 2 * insets.topCornerWidth
-      const below = getPanZoomFitScale(content, viewport, 0, upscale, insets)
-      fitScale = Math.min(fitScale, Math.max(below, gap / content.width))
-    }
-    return { content, viewport, fitScale, insets }
+    return { content, viewport, fitScale: fitScaleOf(content, viewport, upscale, insets), insets }
   }, [content, viewport, upscale, insets])
   const view = geometry ? containedView(manualView, geometry) : null
 

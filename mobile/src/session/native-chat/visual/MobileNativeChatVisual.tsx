@@ -10,6 +10,7 @@ import type { MobileNativeChatVisualSource } from './mobile-native-chat-visual-r
 import { MOBILE_NATIVE_CHAT_VISUAL_INITIAL_HEIGHT } from './mobile-native-chat-visual-host-document'
 import { MobileNativeChatVisualFrame } from './MobileNativeChatVisualFrame'
 import { MobileNativeChatVisualZoom } from './MobileNativeChatVisualZoom'
+import { useMobileNativeChatVisualFrameGrant } from './use-mobile-native-chat-visual-frame-grant'
 import { useMobileNativeChatVisual } from './use-mobile-native-chat-visual'
 import type { MobileNativeChatVisualRender } from './mobile-native-chat-visual-context'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
@@ -52,6 +53,8 @@ export const MobileNativeChatVisual = memo(function MobileNativeChatVisual({
   // The width the chat gives the frame, and the one the zoom view lays it out at while open.
   const [inlineWidth, setInlineWidth] = useState(0)
   const [zoomWidth, setZoomWidth] = useState<number | null>(null)
+  // A sealed frame cannot tell its height, so the zoom view could not show all of it.
+  const canZoom = useMobileNativeChatVisualFrameGrant() && inlineWidth > 0
   const title = directive.title ?? t('chat.nativeChatVisual.defaultTitle', 'Visualization')
   const onFrameFailed = useCallback(() => {
     setFrameFailed(true)
@@ -94,7 +97,7 @@ export const MobileNativeChatVisual = memo(function MobileNativeChatVisual({
           onFailed={onFrameFailed}
         />
       </View>
-      {inlineWidth > 0 ? (
+      {canZoom ? (
         <Pressable
           onPress={() => setZoomWidth(inlineWidth)}
           accessibilityRole="button"

@@ -7,8 +7,10 @@ import { themedStyleSheet, useThemedStyles } from '../../../theme/themed-styles'
 import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import { useMobilePanZoom } from '../../../files/media/presentation/use-mobile-pan-zoom'
-import { MOBILE_NATIVE_CHAT_VISUAL_INITIAL_HEIGHT } from './mobile-native-chat-visual-host-document'
-import { MobileNativeChatVisualFrame } from './MobileNativeChatVisualFrame'
+import {
+  MOBILE_NATIVE_CHAT_VISUAL_INLINE_HEIGHT,
+  MobileNativeChatVisualFrame
+} from './MobileNativeChatVisualFrame'
 
 /** A full-screen view of a chat visual for reading small print: a second copy of the visual, laid
  *  out at the width the chat gave it and scaled as a whole by pinch, double tap and drag, so a
@@ -33,14 +35,14 @@ export function MobileNativeChatVisualZoom({
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const insets = useWindowSafeAreaInsets()
-  // The visual reports its own height once it lays out; until then the box keeps the placeholder's.
-  const [layoutHeight, setLayoutHeight] = useState(MOBILE_NATIVE_CHAT_VISUAL_INITIAL_HEIGHT)
+  // The visual reports its own height once it lays out; until then the box keeps the chat's.
+  const [layoutHeight, setLayoutHeight] = useState(MOBILE_NATIVE_CHAT_VISUAL_INLINE_HEIGHT)
   const content = useMemo(
     () => ({ width: layoutWidth, height: layoutHeight }),
     [layoutWidth, layoutHeight]
   )
   // Vectors stay sharp past the chat's size, so the fit may enlarge the visual.
-  const panZoom = useMobilePanZoom(content, true)
+  const panZoom = useMobilePanZoom(content, true, undefined, null, true)
   const { offset, scale } = panZoom
 
   return (

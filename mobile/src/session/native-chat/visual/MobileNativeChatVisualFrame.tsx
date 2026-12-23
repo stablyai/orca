@@ -29,7 +29,9 @@ export type MobileNativeChatVisualFrameProps = {
 }
 
 // Frames keep a fixed inline height and scroll inside; they are not fitted to the visual.
-const INLINE_HEIGHT = 320
+export const MOBILE_NATIVE_CHAT_VISUAL_INLINE_HEIGHT = 320
+// A view that scales the whole visual cannot scroll inside it, so it takes far taller ones than a chat does.
+const FULL_LAYOUT_MAX_HEIGHT = 20_000
 
 export const MobileNativeChatVisualFrame = memo(function MobileNativeChatVisualFrame({
   html,
@@ -83,8 +85,8 @@ function ScriptedVisualFrame({
     if (!wantsHeight) {
       return
     }
-    // The limits desktop puts on a visual's reports: clamped, rate-limited, runaway growth frozen.
-    const governor = createNativeChatVisualHeightGovernor()
+    // Desktop's guard on a visual's reports: clamped, rate-limited, runaway growth frozen.
+    const governor = createNativeChatVisualHeightGovernor(FULL_LAYOUT_MAX_HEIGHT)
     let latest: number | null = null
     let deferred: ReturnType<typeof setTimeout> | null = null
     const apply = (): void => {
@@ -200,6 +202,6 @@ const IFRAME_STYLE = {
 } as const
 
 const styles = StyleSheet.create({
-  inline: { width: '100%', height: INLINE_HEIGHT },
+  inline: { width: '100%', height: MOBILE_NATIVE_CHAT_VISUAL_INLINE_HEIGHT },
   fullscreen: { flex: 1 }
 })
