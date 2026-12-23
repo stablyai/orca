@@ -66,7 +66,7 @@ export function NativeChatPairedServerAccessCard({
                   role="group"
                   aria-label={title}
                   data-native-chat-approval-card="true"
-                  className="grid w-full grid-cols-[auto_minmax(0,1fr)] gap-2 rounded-[12px] border border-[color-mix(in_srgb,var(--status-warning)_45%,var(--border))] bg-card p-3 shadow-[0_1px_2px_rgba(0,0,0,0.05),0_6px_18px_rgba(0,0,0,0.09)] @sm:gap-x-2.5 dark:bg-[color-mix(in_srgb,var(--foreground)_7.5%,var(--card))] dark:shadow-[0_2px_6px_rgba(0,0,0,0.3),0_8px_22px_rgba(0,0,0,0.4)]"
+                  className="grid w-full grid-cols-[auto_minmax(0,1fr)] gap-2 rounded-[12px] border border-[color-mix(in_srgb,var(--status-warning)_45%,var(--border))] bg-card p-3 shadow-sm @sm:gap-x-2.5 dark:bg-[color-mix(in_srgb,var(--foreground)_7.5%,var(--card))]"
                 >
                   {/* Mixed here, not --status-warning-text: that one resolves against a theme's foreground. */}
                   <span className="flex h-5 w-4 items-center justify-center text-[color-mix(in_srgb,var(--status-warning)_70%,var(--foreground))] @sm:size-7 @sm:rounded-lg @sm:bg-status-warning/16 dark:text-status-warning">
