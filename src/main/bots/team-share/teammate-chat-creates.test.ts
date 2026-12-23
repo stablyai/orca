@@ -82,7 +82,11 @@ it('closes a teammate’s worker in their own list and reopens it there, never t
 
   await ownerUntouchedBy(
     r,
-    () => closeStructuredAgentSessionChild(worker.sessionId, { runtime: r.runtime }),
+    () =>
+      closeStructuredAgentSessionChild(worker.sessionId, {
+        evictedBy: 'worker-stop',
+        runtime: r.runtime
+      }),
     { ends: true }
   )
   expect(r.mine().chats).toEqual([C])
@@ -217,7 +221,8 @@ it('places a worker a teammate’s own terminal started in the teammate’s own 
   expect(r.runtime.chatTabPersonOf(worker)).toBe(teammateTabListKey(TEAMMATE))
   await ownerUntouchedBy(
     r,
-    () => closeStructuredAgentSessionChild(worker, { runtime: r.runtime }),
+    () =>
+      closeStructuredAgentSessionChild(worker, { evictedBy: 'worker-stop', runtime: r.runtime }),
     { ends: true }
   )
   expect(r.mine().chats).toEqual([])

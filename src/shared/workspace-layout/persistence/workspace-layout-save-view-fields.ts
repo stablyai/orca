@@ -8,7 +8,7 @@ import type {
   WorkspaceSessionState
 } from '../../workspace-session/workspace-session-state-types'
 import { BLANK_BROWSER_TAB_STATE } from './workspace-layout-beside'
-import { editorFileKey, editorTabNamesFile } from '../editor-tabs/workspace-layout-editor-tab-file'
+import { editorFileKey, editorTabFile } from '../editor-tabs/workspace-layout-editor-tab-file'
 import type { LoadedWorkspaceLayout } from './workspace-layout-load-types'
 import { tabsInOrder } from '../workspace-layout-model'
 import { saveTabBarEntry, saveTerminalLayout, saveTerminalRow } from './workspace-layout-save-tabs'
@@ -129,13 +129,19 @@ export function saveWorkspaceFieldsForViewRecord(
       }
     }
     if (saveFiles && workspace.editorFiles) {
-      const previewTabs = workspace.tabs.filter((tab) => tab.kind === 'editor' && tab.isPreview)
+      const previewFiles = new Set(
+        workspace.tabs.flatMap((tab) => {
+          if (tab.kind !== 'editor' || !tab.isPreview) {
+            return []
+          }
+          const file = editorTabFile(workspace, tab.entityId)
+          return file ? [file] : []
+        })
+      )
       openFilesByWorktree[key] = workspace.editorFiles.map((file): PersistedOpenFile => ({
         ...file,
         worktreeId,
-        ...(previewTabs.some((tab) => editorTabNamesFile(workspace, tab.entityId, file))
-          ? { isPreview: true }
-          : {}),
+        ...(previewFiles.has(file) ? { isPreview: true } : {}),
         ...view.editorDrafts[key]?.[editorFileKey(file)]
       }))
     }

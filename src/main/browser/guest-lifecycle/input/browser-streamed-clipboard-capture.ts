@@ -5,6 +5,7 @@ import {
 } from '../../../../shared/browser/guest-lifecycle/browser-streamed-clipboard'
 import { isAgentInjectingInput } from '../../cdp/input/agent-input-injection'
 import {
+  armStreamedBrowserClipboardFrame,
   cleanupStreamedClipboardArmOnDestroy,
   clearMainFrameClipboardArmOnNavigate,
   disarmStreamedBrowserClipboardGuest
@@ -106,6 +107,14 @@ export function watchStreamedClipboardGuestLifecycle(guest: WebContents): void {
     credits.delete(id)
     clearMainFrameClipboardArmOnNavigate(guest)
   })
+  guest.on(
+    'did-frame-navigate',
+    (_e, _url, _code, _status, isMainFrame, processId: number, routingId: number) => {
+      if (!isMainFrame) {
+        armStreamedBrowserClipboardFrame(id, processId, routingId)
+      }
+    }
+  )
   // Native desktop input aborts active capture and clears credit, including in OOPIFs.
   guest.on('before-input-event', (_e, i) => i.type === 'keyDown' && onNative())
   guest.on(

@@ -219,7 +219,7 @@ export function RepositoryGitHubAccountSection({
           <p className="text-xs text-muted-foreground">
             {t(
               'auto.components.settings.RepositoryGitHubAccountSection.longDescription',
-              'Orca injects a short-lived token from the selected keyring login into each gh call for this project. Project View stays on the ambient login.'
+              'Each gh call uses a temporary token from the selected keyring login. Project View keeps its usual login.'
             )}
           </p>
         </div>
@@ -271,7 +271,11 @@ export function RepositoryGitHubAccountSection({
             void applyBinding({ host: account.host, user: account.user })
           }}
         >
-          <SelectTrigger size="sm" className="w-full" aria-labelledby={selectLabelId}>
+          <SelectTrigger
+            size="sm"
+            className="h-auto! min-h-8 w-full text-left whitespace-normal wrap-anywhere"
+            aria-labelledby={selectLabelId}
+          >
             <SelectValue />
           </SelectTrigger>
           <SelectContent>

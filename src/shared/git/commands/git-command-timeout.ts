@@ -2,6 +2,9 @@ import { classifyGitCommand, findGitSubcommandIndex } from './git-command-classi
 
 export const GIT_READ_TIMEOUT_MS = 120_000
 
+// Optional local comparisons can defer to the next refresh when a large merge stalls.
+export const GIT_MERGE_PREVIEW_TIMEOUT_MS = 15_000
+
 export class GitCommandTimeoutError extends Error {
   readonly timeoutMs: number
 
