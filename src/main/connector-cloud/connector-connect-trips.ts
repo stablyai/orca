@@ -105,11 +105,17 @@ export async function waitConnectorTrip(
     return { state: 'done', result: { ok: false, error: 'expired' } }
   }
   let timer: ReturnType<typeof setTimeout> | undefined
+  let onAbort = (): void => {}
   const sliced = new Promise<void>((resolve) => {
     timer = setTimeout(resolve, WAIT_SLICE_MS)
-    signal?.addEventListener('abort', () => resolve(), { once: true })
+    onAbort = () => resolve()
+    signal?.addEventListener('abort', onAbort, { once: true })
   })
-  await Promise.race([trip.ended, sliced])
-  clearTimeout(timer)
+  try {
+    await Promise.race([trip.ended, sliced])
+  } finally {
+    clearTimeout(timer)
+    signal?.removeEventListener('abort', onAbort)
+  }
   return trip.result ? { state: 'done', result: trip.result } : { state: 'waiting' }
 }
