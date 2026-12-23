@@ -26,6 +26,7 @@ export function createSupervisorDirectReturnProbe(args: {
   onBeginOperation: () => void
   onEndOperation: () => void
   onDirectMigrated: () => Promise<void>
+  logRelay: RelayRecoveryLog
 }): DirectReturnProbe {
   return new DirectReturnProbe(args.dependencies, {
     hysteresis: args.hysteresis,
@@ -41,7 +42,10 @@ export function createSupervisorDirectReturnProbe(args: {
     onProbeResult: (reachable) => args.directGrace().recordDirectProbe(reachable),
     beginOperation: args.onBeginOperation,
     migrate: (client, path, abort) => args.logical.migrateTo(client, path, undefined, abort),
-    onDirectMigrated: args.onDirectMigrated,
+    onDirectMigrated: () => {
+      relayDiagnosticLog.logDirectAdopted(args.logRelay, args.dependencies.directPath)
+      return args.onDirectMigrated()
+    },
     afterProbe: args.onEndOperation
   })
 }

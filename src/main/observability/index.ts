@@ -152,13 +152,15 @@ export async function shutdownObservability(): Promise<void> {
   setSecurePathHardeningReporter(null)
   // Stop new tracer writes before closing and flushing the sink.
   setActiveSink(null)
-  await withTimeout(flushRelayHistory(), SHUTDOWN_FLUSH_TIMEOUT_MS, undefined)
+  // Beside the trace flush, not before it: an update quit gives both one second.
+  const historySaved = withTimeout(flushRelayHistory(), SHUTDOWN_FLUSH_TIMEOUT_MS, undefined)
   if (sink) {
     // Keep an orderly quit's in-flight batch; a stalled disk costs quit this long, never a hang.
     await withTimeout(sink.flushAsync(), SHUTDOWN_FLUSH_TIMEOUT_MS, undefined)
     sink?.close()
     sink = null
   }
+  await historySaved
   consent = null
 }
 

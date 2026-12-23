@@ -2,7 +2,8 @@ import type { RelayOriginKind } from '../../../../src/shared/remote-runtime/rela
 import type {
   ConnectionDiagnosticCode,
   ConnectionLogLevel,
-  ConnectionLogSink
+  ConnectionLogSink,
+  MobileConnectionDiagnosticPath
 } from './connection-log-types'
 
 export type RelayRecoveryLog = (
@@ -11,6 +12,7 @@ export type RelayRecoveryLog = (
   evidence?: {
     level?: ConnectionLogLevel
     code?: ConnectionDiagnosticCode
+    path?: MobileConnectionDiagnosticPath
     relayCloseCode?: number
     relayOriginKind?: RelayOriginKind
     relayCredentialRejected?: boolean
@@ -32,7 +34,7 @@ export function createRelayRecoveryLog(
       id: `relay-${instanceId}-${++sequence}`,
       ts: now(),
       level: evidence?.level ?? 'info',
-      path: 'relay',
+      path: evidence?.path ?? 'relay',
       ...(evidence?.code ? { code: evidence.code } : {}),
       ...(evidence?.relayCloseCode ? { relayCloseCode: evidence.relayCloseCode } : {}),
       ...(evidence?.relayOriginKind ? { relayOriginKind: evidence.relayOriginKind } : {}),
