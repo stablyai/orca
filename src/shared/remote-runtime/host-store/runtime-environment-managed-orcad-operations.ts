@@ -1,3 +1,7 @@
+import {
+  assertExpectedPairingRevision,
+  currentPairing
+} from './runtime-environment-pairing-replace-guards'
 import { parsePairingCode } from '../pairing/pairing'
 import type { PairingOffer } from '../pairing/mobile-relay-pairing-offer'
 import {
@@ -14,7 +18,11 @@ import {
   readPersistedEnvironmentStore,
   writeEnvironmentStore
 } from './runtime-environment-store-file'
-import { RuntimeEnvironmentStoreError } from './runtime-environment-store-records'
+import {
+  readEnvironmentStoreRecords,
+  RuntimeEnvironmentStoreError
+} from './runtime-environment-store-records'
+import { invalidateEnvironmentStoreObservation } from './runtime-environment-store-observation'
 import {
   readCurrentRuntimeEnvironmentSidecarEntry,
   writeRuntimeEnvironmentSidecarEntry
@@ -89,14 +97,33 @@ export function addManagedOrcadEnvironment(
 }
 
 /** Remove the persisted server and deployment sidecar only once orcad is proven exited. */
-export function removeManagedOrcadEnvironment(userDataPath: string, environmentId: string): void {
+export function removeManagedOrcadEnvironment(
+  userDataPath: string,
+  environmentId: string,
+  expectedPairingRevision?: number
+): void {
   const store = readPersistedEnvironmentStore(userDataPath)
   const persisted = resolveEnvironmentFromStore(store, environmentId)
   // Throws before the store write when the entry is unreadable, so its link is never orphaned.
-  readCurrentRuntimeEnvironmentSidecarEntry(userDataPath, persisted)
+  const current = currentPairing(userDataPath, persisted)
+  assertExpectedPairingRevision(current, expectedPairingRevision, environmentId)
   const remaining = store.environments.filter((entry) => entry.id !== persisted.id)
   writeEnvironmentStore(userDataPath, { version: 1, environments: remaining })
-  writeRuntimeEnvironmentSidecarEntry(userDataPath, remaining, persisted, null)
+  try {
+    writeRuntimeEnvironmentSidecarEntry(userDataPath, remaining, persisted, null)
+  } catch (error) {
+    if (expectedPairingRevision === undefined) {
+      throw error
+    }
+    // VM cleanup still retires a removed server. The next sidecar write prunes orphan links.
+    invalidateEnvironmentStoreObservation()
+    const latest = readEnvironmentStoreRecords(userDataPath, { requireStoreFile: true })
+    const matches = ({ id }: { id: string | undefined }) => id === environmentId
+    if (latest.environments.some(matches) || latest.unreadable.some(matches)) {
+      throw error
+    }
+    console.warn('The removed server may have left a deployment link', error)
+  }
 }
 
 /** Keeps a managed server's pairing current after its orcad changed versions. */

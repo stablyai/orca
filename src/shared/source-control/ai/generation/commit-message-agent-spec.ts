@@ -32,7 +32,7 @@ export type CommitMessageModel = {
   description?: string
   /** Omit when the model does not expose an effort selector — the UI then hides the dropdown. */
   thinkingLevels?: ThinkingLevel[]
-  /** Required when thinkingLevels is present. */
+  /** Sent when no level is picked; without it the CLI decides. */
   defaultThinkingLevel?: string
   /** Whether the model exposes Claude's mid-session Fast mode toggle. */
   supportsFastMode?: boolean

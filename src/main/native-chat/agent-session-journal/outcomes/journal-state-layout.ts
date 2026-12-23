@@ -13,6 +13,7 @@ export const journalStateLayout = {
   items: 'items',
   itemFences: 'map',
   itemExecutionOwners: 'map',
+  itemLaunchAccounts: 'map',
   providerActivityAt: 'map',
   tombstones: 'map',
   removedTurnIds: 'set',

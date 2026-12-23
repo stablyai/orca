@@ -83,6 +83,12 @@ describe('rankQuickOpenFilesWithTotalCount', () => {
     expect(ranked.paths).not.toContain('src/main/file-search.ts')
   })
 
+  it('keeps camel-case boundaries aligned after lowercase recomposes a filename', () => {
+    const paths = ['src/J\u030cfooBar.ts']
+    expect(rankWithPreparedIndex('ǰfoo-bar', paths).paths).toEqual(paths)
+    expect(rankWithPathRanker('ǰfoo-bar', paths).paths).toEqual(paths)
+  })
+
   it('finds a Greek name whose capital sigma precedes the extension, typed with a final sigma', () => {
     const paths = ['docs/ΟΔΗΓΙΕΣ.md', 'src/Sigma.ts']
     for (const query of ['ΟΔΗΓΙΕΣ', 'οδηγιες']) {

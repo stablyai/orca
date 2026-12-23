@@ -93,6 +93,13 @@ fn main() {
         for name in ["ELECTRON_RUN_AS_NODE", "BUN_BE_BUN", "BUN_OPTIONS"] {
             env::remove_var(name);
         }
+        // The runtime lives in the profile, so it cannot find the app's resources by itself.
+        env::set_var("ORCA_CLI_ELECTRON_EXECUTABLE", &electron_path);
+        env::set_var(
+            "ORCA_CLI_APP_ROOT",
+            resources_directory.join("app.asar.unpacked"),
+        );
+        env::set_var("ORCA_APP_RESOURCES_PATH", resources_directory);
         run_cli_with_prefix(
             &bun_aot_path,
             &[OsString::from("--orca-internal-child")],
@@ -149,12 +156,6 @@ fn resolve_desktop_bun_aot_runtime(resources_directory: &Path) -> Option<PathBuf
     {
         return None;
     }
-    let version = read_packaged_version(
-        &resources_directory
-            .join("app.asar.unpacked")
-            .join("out")
-            .join("package.json"),
-    )?;
     let mut user_data_candidates = Vec::new();
     if let Some(custom) = env::var_os("ORCA_USER_DATA_PATH").filter(|v| !v.is_empty()) {
         user_data_candidates.push(PathBuf::from(custom));
@@ -164,10 +165,33 @@ fn resolve_desktop_bun_aot_runtime(resources_directory: &Path) -> Option<PathBuf
         user_data_candidates.push(base.join("Orca"));
         user_data_candidates.push(base.join("orca"));
     }
-    for user_data in user_data_candidates {
-        let aot_dir = user_data.join("runtime").join("bun-aot").join(&version);
+    let mut roots = user_data_candidates
+        .into_iter()
+        .map(|path| path.join("runtime").join("bun-aot"))
+        .skip_while(|root| !root.is_dir())
+        .peekable();
+    roots.peek()?;
+    let version = read_packaged_version(
+        &resources_directory
+            .join("app.asar.unpacked")
+            .join("out")
+            .join("package.json"),
+    )?;
+    let bundled_runtime = resources_directory
+        .join("runtime")
+        .join("bun-aot")
+        .join("orca-runtime.exe");
+    let has_bundled = bundled_runtime.is_file();
+    for root in roots {
+        let aot_dir = root.join(&version);
+        if !aot_dir.join(".cli-enabled").is_file() {
+            continue;
+        }
+        if has_bundled {
+            return Some(bundled_runtime);
+        }
         let runtime = aot_dir.join("orca-runtime.exe");
-        if aot_dir.join(".cli-enabled").is_file() && runtime.is_file() {
+        if runtime.is_file() {
             return Some(runtime);
         }
     }
