@@ -24,6 +24,7 @@ import {
   ORCAD_CHILD_ENTRY_POINTS,
   ORCAD_COMMONJS_MODULE_OPTIONS,
   ORCAD_EXTERNAL_MODULES,
+  ORCAD_PRODUCTION_DEFINES,
   ORCAD_SERVER_BUILD_TARGET,
   orcadChildOutputFilename
 } from './orcad-entry-build.mjs'
@@ -43,6 +44,7 @@ import {
 } from '../../../../src/shared/remote-runtime/orcad-distribution/orcad-agent-browser-name.ts'
 import { computeOrcadFullVersion } from './orcad-artifact-version.mjs'
 import { assertSafeOrcadBunOutDir } from './orcad-bun-out-dir-guard.mjs'
+import { stageOrcadMacosSqlite, verifyOrcadSqlite } from './orcad-bundled-sqlite.mjs'
 import { stageOrcadMobileWebBundle } from './orcad-mobile-web-bundle.mjs'
 import { stageOrcadWindowsCliLauncher } from './orcad-windows-cli-launcher.mjs'
 import { stageOrcadWindowsProcessTree } from './orcad-windows-process-tree.mjs'
@@ -218,6 +220,11 @@ const baseBunArgs = [
   `__ORCA_CLI_VERSION__=${JSON.stringify(rootPackageVersion)}`,
   '--define',
   `__ORCA_BUN_AOT__=${enableAot ? 'true' : 'false'}`,
+  // Bun aliases import.meta.env to process.env, so an undefined MODE would follow the host's environment.
+  ...Object.entries(ORCAD_PRODUCTION_DEFINES).flatMap(([name, value]) => [
+    '--define',
+    `${name}=${value}`
+  ]),
   ...(enableAot
     ? [
         '--aot',
@@ -313,6 +320,15 @@ for (const [crateName, binName, required] of [
     chmodSync(dest, 0o755)
   }
   verifyNativeBinaryFormat(dest, targetPlatform, targetArch, formatOptions)
+}
+
+if (targetPlatform === 'darwin') {
+  await stageOrcadMacosSqlite({
+    orcadBinPath,
+    serverTarget,
+    targetArch,
+    binDir: process.env.ORCAD_RUST_BIN_DIR ?? join(ROOT, 'out', 'orcad-rust-bins')
+  })
 }
 
 // 3. Build child worker scripts flat beside `orcad` and the bundled `orca` CLI entry.
@@ -420,7 +436,6 @@ if (process.env.ORCAD_OMIT_AGENT_BROWSER === '0') {
   const browserName = orcadAgentBrowserNativeName(targetPlatform, targetArch, browserLibc)
   const browserSrc = join(
     ROOT,
-    'node_modules',
     ...agentBrowserDependencyBinaryPath(targetPlatform, targetArch, browserLibc)
   )
   if (existsSync(browserSrc)) {
@@ -429,7 +444,9 @@ if (process.env.ORCAD_OMIT_AGENT_BROWSER === '0') {
     if (!isWindowsTarget) {
       chmodSync(browserDest, 0o755)
     }
-    verifyNativeBinaryFormat(browserDest, targetPlatform, targetArch, formatOptions)
+    // agent-browser has no win32-arm64 build; Windows ARM64 runs the x64 one.
+    const browserArch = isWindowsTarget ? 'x64' : targetArch
+    verifyNativeBinaryFormat(browserDest, targetPlatform, browserArch, formatOptions)
     stagedAgentBrowserFilename = browserName
   }
 }
@@ -491,6 +508,10 @@ if (shouldSmoke) {
         `Internal CLI version check failed (expected ${rootPackageVersion}): status=${cliVersionCheck.status} signal=${cliVersionCheck.signal} error=${cliVersionCheck.error?.message ?? 'none'} stdout=${cliVersionCheck.stdout} stderr=${cliVersionCheck.stderr}`
       )
     }
+    const sqliteVersion = verifyOrcadSqlite(orcadBinPath, {
+      cwd: isolatedCwd,
+      timeout: SMOKE_PROBE_TIMEOUT_MS
+    })
     const ownerAdmissionCheck = spawnSync(
       orcadBinPath,
       ['--orca-internal-child', 'owner-admission', '[]'],
@@ -606,9 +627,10 @@ if (shouldSmoke) {
       })
     })
     console.log(
-      '[build-orcad-bun] Smoke test PASSED (preflight + load-check + live `orcad serve`).'
+      `[build-orcad-bun] Smoke test PASSED (sqlite ${sqliteVersion} + preflight + load-check + live \`orcad serve\`).`
     )
   } finally {
-    rmSync(isolatedCwd, { recursive: true, force: true })
+    // On Windows the killed server's children can hold this folder briefly.
+    rmSync(isolatedCwd, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 })
   }
 }

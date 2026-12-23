@@ -24,6 +24,18 @@ export type BunAotRolloutDecision = {
   killSwitched: boolean
 }
 
+/** Helpers that ramp apart from the shared platform percentages; one without an entry is at 0. */
+export const BUN_AOT_STAGED_HELPERS = ['macos-daemon', 'macos-computer-sidecar'] as const
+
+export type BunAotStagedHelper = (typeof BUN_AOT_STAGED_HELPERS)[number]
+
+export type BunAotStagedHelperPolicy = {
+  revision: number
+  helpers: Partial<
+    Record<BunAotStagedHelper, Pick<BunAotRolloutPolicy, 'killSwitch' | 'rolloutPercent'>>
+  >
+}
+
 function isRolloutPlatform(value: string): value is BunAotRolloutPlatform {
   return BUN_AOT_ROLLOUT_PLATFORMS.some((platform) => platform === value)
 }
@@ -113,6 +125,46 @@ export function resolveBunAotEffectiveRolloutPercent(
   )
 }
 
+/** Skips names it does not know, so a later helper or field cannot freeze released apps; CI rejects them. */
+export function parseBunAotStagedHelperPolicy(
+  text: string
+): { ok: true; policy: BunAotStagedHelperPolicy } | { ok: false; error: string } {
+  let raw: unknown
+  try {
+    raw = JSON.parse(text)
+  } catch {
+    return { ok: false, error: 'Invalid JSON' }
+  }
+  if (!isPlainRecord(raw) || !isPlainRecord(raw.helpers)) {
+    return { ok: false, error: 'Policy must be a JSON object with a helpers object' }
+  }
+  if (typeof raw.revision !== 'number' || !Number.isSafeInteger(raw.revision) || raw.revision < 0) {
+    return { ok: false, error: 'revision must be a non-negative safe integer' }
+  }
+  const helpers: BunAotStagedHelperPolicy['helpers'] = {}
+  for (const helper of BUN_AOT_STAGED_HELPERS) {
+    const entry = raw.helpers[helper]
+    if (entry === undefined) {
+      continue
+    }
+    if (!isPlainRecord(entry)) {
+      return { ok: false, error: `helpers.${helper} must be an object` }
+    }
+    const { killSwitch, rolloutPercent } = entry
+    if (killSwitch !== undefined && typeof killSwitch !== 'boolean') {
+      return { ok: false, error: `helpers.${helper}.killSwitch must be a boolean` }
+    }
+    if (rolloutPercent !== undefined && !isPercentInteger(rolloutPercent)) {
+      return { ok: false, error: `helpers.${helper}.rolloutPercent must be between 0 and 100` }
+    }
+    helpers[helper] = {
+      ...(killSwitch !== undefined ? { killSwitch } : {}),
+      ...(rolloutPercent !== undefined ? { rolloutPercent } : {})
+    }
+  }
+  return { ok: true, policy: { revision: raw.revision, helpers } }
+}
+
 /**
  * Precedence:
  * 1. Remote `killSwitch` overrides all enrollment (including manual opt-in).
@@ -127,7 +179,37 @@ export function evaluateBunAotRolloutDecision(options: {
   platform: BunAotRolloutPlatform
   policy: BunAotRolloutPolicy | null
 }): BunAotRolloutDecision {
-  if (options.policy?.killSwitch === true) {
+  return decideBunAotRollout({
+    ...options,
+    killSwitch: options.policy?.killSwitch === true,
+    percent: resolveBunAotEffectiveRolloutPercent(options.policy, options.platform)
+  })
+}
+
+/** The same precedence for one staged helper; the shared decision must also allow it. */
+export function evaluateBunAotStagedHelper(options: {
+  helper: BunAotStagedHelper
+  optIn: boolean
+  optOut: boolean
+  bucket: number | null
+  policy: BunAotStagedHelperPolicy | null
+}): BunAotRolloutDecision {
+  const entry = options.policy?.helpers[options.helper]
+  return decideBunAotRollout({
+    ...options,
+    killSwitch: entry?.killSwitch === true,
+    percent: entry?.rolloutPercent ?? 0
+  })
+}
+
+function decideBunAotRollout(options: {
+  optIn: boolean
+  optOut: boolean
+  bucket: number | null
+  killSwitch: boolean
+  percent: number
+}): BunAotRolloutDecision {
+  if (options.killSwitch) {
     return { enabled: false, enrollment: 'off', enrolledByRollout: false, killSwitched: true }
   }
   if (options.optOut) {
@@ -136,9 +218,8 @@ export function evaluateBunAotRolloutDecision(options: {
   if (options.optIn) {
     return { enabled: true, enrollment: 'opt_in', enrolledByRollout: false, killSwitched: false }
   }
-  const percent = resolveBunAotEffectiveRolloutPercent(options.policy, options.platform)
-  const inRollout =
-    percent >= 100 || (options.bucket !== null && options.bucket >= 0 && options.bucket < percent)
+  const { bucket, percent } = options
+  const inRollout = percent >= 100 || (bucket !== null && bucket >= 0 && bucket < percent)
   return {
     enabled: inRollout,
     enrollment: inRollout ? 'rollout' : 'off',
