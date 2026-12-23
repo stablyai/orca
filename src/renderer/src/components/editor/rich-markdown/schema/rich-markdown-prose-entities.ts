@@ -1,4 +1,5 @@
 import type { Editor, JSONContent } from '@tiptap/core'
+import { memoizeStringResult } from '../../../../../../shared/collections/string-result-cache'
 import { decodeHtmlTextCharacterReferences } from '../../markdown/source-scanning/html-character-reference-decoder'
 
 // Literal `&` only parses differently before an entity name, `<` unless spaced (HTML, autolinks, MDX JSX), and `>` at a
@@ -63,18 +64,21 @@ function hasMark(marks: NonNullable<JSONContent['marks']>, type: string): boolea
 }
 
 const ENTITY_REFERENCE = /&(?:#[0-9]+|#[xX][0-9A-Fa-f]+|[A-Za-z][A-Za-z0-9]*);/g
-// Decoded, these could start a paragraph, math, a bare link or an image, and the serializer cannot escape them.
-const UNESCAPABLE_SYNTAX = /^[\t\n\f\r $@:./!]$/
+// Decoded, these could start a paragraph, math, an underline, a bare link or an image, and the serializer cannot escape them.
+const UNESCAPABLE_SYNTAX = /^[\t\n\f\r $@:./!+]$/
 const ENTITY_FOR_TIPTAP: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;' }
 
 /** Tiptap decodes only `&amp;`, `&lt;`, `&gt;` and `&quot;`; decode every other reference in prose. */
 export function decodeProseEntities(text: string): string {
-  return text.replace(ENTITY_REFERENCE, (reference) => {
-    const decoded = decodeHtmlTextCharacterReferences(reference)
-    // An unknown name can still decode a legacy prefix, such as `&copycat;`, which leaves its `;`.
-    if (UNESCAPABLE_SYNTAX.test(decoded) || (decoded.length > 1 && decoded.endsWith(';'))) {
-      return reference
-    }
-    return ENTITY_FOR_TIPTAP[decoded] ?? decoded
-  })
+  return text.replace(ENTITY_REFERENCE, decodeProseReference)
 }
+
+// Each decode parses an HTML template, and documents repeat the same few references.
+const decodeProseReference = memoizeStringResult((reference: string): string => {
+  const decoded = decodeHtmlTextCharacterReferences(reference)
+  // An unknown name can still decode a legacy prefix, such as `&copycat;`, which leaves its `;`.
+  if (UNESCAPABLE_SYNTAX.test(decoded) || (decoded.length > 1 && decoded.endsWith(';'))) {
+    return reference
+  }
+  return ENTITY_FOR_TIPTAP[decoded] ?? decoded
+}, 512)
