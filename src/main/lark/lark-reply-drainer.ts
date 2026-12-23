@@ -222,11 +222,8 @@ export class LarkReplyDrainer {
     const { externalId } = row.conversation
     const { stateStore, getBotNameForApp } = this.deps
     const markdown = localReplyText(row.fill, getBotNameForApp(appId))
-    const target =
-      markdown !== null
-        ? resolveLarkDeliveryTarget(stateStore, getBotNameForApp, appId, externalId)
-        : null
-    if (markdown === null || !target) {
+    const target = resolveLarkDeliveryTarget(stateStore, getBotNameForApp, appId, externalId)
+    if (!target) {
       await this.deps.recallStatusCard(client, externalId, deliveryIds)
       return false
     }
@@ -245,7 +242,7 @@ export class LarkReplyDrainer {
         claimed,
         requests: larkRequests(row, deliveryIds)
       })
-      return true
+      return markdown !== null
     } finally {
       claimed?.release()
     }
