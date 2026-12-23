@@ -33,6 +33,8 @@ export type LarkPendingStatusCard = {
   patchedAnswerDeliveryId?: string
   patchConfirmed?: boolean
   patchFolded?: boolean
+  /** Sent, but Lark's answer isn't known: `messageId` is the request id it went under. */
+  unsent?: boolean
 }
 
 const LarkThreadRecordSchema = lazyZodSchema(() =>
@@ -75,7 +77,8 @@ const LarkPendingStatusCardSchema = lazyZodSchema(() =>
     createdAt: z.number(),
     patchedAnswerDeliveryId: z.string().optional(),
     patchConfirmed: z.boolean().optional(),
-    patchFolded: z.boolean().optional()
+    patchFolded: z.boolean().optional(),
+    unsent: z.boolean().optional()
   })
 )
 
