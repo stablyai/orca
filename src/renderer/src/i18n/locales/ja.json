@@ -7791,7 +7791,7 @@
         "AddProjectFromFolderDialog": {
           "7d1f51678c": "プロジェクトを追加",
           "7726a16374": "キャンセル",
-          "046751dbfb": "このフォルダーを別の Orca プロジェクトとして追加します。"
+          "046751dbfb": "このフォルダーを独立した Orca プロジェクトとして追加します。"
         },
         "AddRepoCreateStep": {
           "0ae45b8238": "my-project",
@@ -7807,7 +7807,7 @@
           "85085d74d2": "作成中…",
           "c7b9f94456": "新規プロジェクトを作成",
           "b100311784": "名前を付けると、Orca が適切な既定値で実際のプロジェクトを作成します。",
-          "685b5eefe1": "{{parent}} の {{kind}}",
+          "685b5eefe1": "{{kind}}（{{parent}}）",
           "2a762f3b19": "このホストで Git を確認中…",
           "c234df77f7": "作成する前に、ホストの親フォルダーを選択または入力してください。",
           "3a13f6e88b": "場所が選択されていません",
@@ -7852,7 +7852,7 @@
           "423b5d3d31": "選択したホストに既に存在する Git リポジトリまたはフォルダーを追加します。",
           "3d0c035483": "ホストプロジェクトを開く",
           "438493f214": "ホストパスを入力",
-          "6b9958492a": "一度に多くのリポジトリをインポートしたいですか?親フォルダーを参照します。",
+          "6b9958492a": "一度に多くのリポジトリをインポートしたいですか？親フォルダーを参照してください。",
           "d40d751517": "新規リポジトリまたはフォルダー",
           "a81ffa0a99": "ホスト上に作成する",
           "a2ea37d549": "リモート Git リポジトリ",
@@ -7864,7 +7864,7 @@
           "0f8aba944c": "ディレクトリに移動し、「フォルダーを選択」をクリックして確定してください。"
         },
         "AddRepoStartSteps": {
-          "acf895cb42": "Orca の使用を開始するには、プロジェクトを追加します。",
+          "acf895cb42": "Orca の使用を開始するには、プロジェクトを追加してください。",
           "d13757911c": "プロジェクトを追加する",
           "87596c1446": "その他の追加方法"
         },
@@ -7877,7 +7877,7 @@
           "2ce3f6edf8": "/path/to/destination",
           "b698a4a29d": "https://github.com/user/repo.git",
           "3d4acbe693": "Git URL",
-          "5b2ea674b1": "Git URL を入力し、クローンを作成する場所を選択します。",
+          "5b2ea674b1": "Git URL を入力し、クローンを作成する場所を選択してください。",
           "c05f88a31f": "URL からクローン",
           "fe8e629fe3": "ディレクトリに移動し、「フォルダーを選択」をクリックして確定してください。",
           "df8b0e6c22": "SSH ホスト上のプロジェクトが追加されました",
@@ -7910,7 +7910,7 @@
           "reasonNoDistinctName": "生成された名前が現在の名前と同じでした。",
           "reasonFirstMessageUnavailable": "Orca はこのワークスペースの最初のメッセージを見つけられませんでした。",
           "reasonAlreadyNamed": "このワークスペースはすでに名前が変更されています。",
-          "reasonUnavailable": "Orca はこのブランチに名前を付けられなくなりました。"
+          "reasonUnavailable": "Orca はもうこのブランチに名前を付けられません。"
         },
         "CreateProjectLocationField": {
           "95548e33bf": "親フォルダーを選択…",
@@ -8146,7 +8146,7 @@
         },
         "SidebarFeedbackDialog": {
           "8bf619e4cf": "キャンセル",
-          "8de03e23c5": "入力したフィードバックのみを送信するか、「gh」に接続して GitHub ID を含めます。",
+          "8de03e23c5": "入力したフィードバックのみを送信するか、「gh」と連携して GitHub ID を含めることができます。",
           "d20439c560": "GitHub ID を確認しています…",
           "5b120b9634": "匿名で送信",
           "c9e5ea0791": "GitHub:",
@@ -8155,7 +8155,7 @@
           "26108d3699": "Discord に参加",
           "d245c4ef6c": "GitHub Issue",
           "9b33530b3d": "その他の連絡方法",
-          "a828fa4aee": "何が機能しているのか、何が壊れているのか、Orca が次に何をすべきかを共有します。",
+          "a828fa4aee": "うまく動作している点、不具合のある点、今後 Orca に期待することをお知らせください。",
           "0eb643f07f": "フィードバックを送信する",
           "60b721e857": "フィードバックの送信に失敗しました。もう一度お試しください。",
           "7a46c228b8": "フィードバックありがとうございます。",
@@ -8171,7 +8171,7 @@
           "updateFirstScreenshotsLost": "再起動するとスクリーンショットは保持されません。",
           "sendAnyway": "このまま送信",
           "updateFirstStopped": "アップデートが完了しませんでした。",
-          "updateFirstTextKept": "次にフィードバックを送信するときに、入力したテキストが戻ります。"
+          "updateFirstTextKept": "次にフィードバック画面を開くと、入力したテキストが復元されます。"
         },
         "SidebarFilter": {
           "e3b3898218": "プロジェクトを追加",
@@ -8278,7 +8278,7 @@
           "b451c8b162": "最近",
           "6664282a7b": "プロジェクトをドラッグして配置します",
           "7b316bdd51": "手動",
-          "7153d07485": "ワークスペースをドラッグして、各グループ内に配置します。",
+          "7153d07485": "ワークスペースをドラッグして、各グループ内で並べ替えます。",
           "2170d553cf": "プロジェクト",
           "b759bb87ee": "注意が必要な Agent、次に最新のアクティビティ。",
           "503462f2b4": "Agent のアクティビティ",
@@ -8407,8 +8407,8 @@
           "openAutomationRun": "実行を開く",
           "automationCreated": "オートメーションによって作成",
           "checkingAutomationAvailability": "自動化の利用可否を確認中…",
-          "automationMissing": "自動化は利用できなくなりました。",
-          "automationRunMissing": "実行履歴は利用できなくなりました。",
+          "automationMissing": "自動化はもう利用できません。",
+          "automationRunMissing": "実行履歴はもう利用できません。",
           "automationAvailabilityUnavailable": "自動化の利用可否を確認できませんでした。",
           "moreIssueActions": "その他の Issue 操作",
           "copyLink": "リンクをコピー",
@@ -8565,7 +8565,7 @@
           "remoteSsh": "リモート SSH",
           "remoteRuntimeUnsupported": "このパスをローカルアプリで開くことはできません。",
           "remoteRuntimeUnsupportedDetail": "ローカルまたは SSH のワークスペースに切り替えてから、もう一度お試しください。",
-          "sshTargetNotFound": "SSH ホストが利用できなくなりました。",
+          "sshTargetNotFound": "SSH ホストはもう利用できません。",
           "sshTargetNotFoundDetail": "ワークスペースを更新するかホストに再接続してから、もう一度お試しください。",
           "sshTargetInvalid": "SSH ホストの設定が不完全です。",
           "sshTargetInvalidDetail": "SSH ホストを編集するか再接続してから、もう一度お試しください。",
@@ -8592,7 +8592,7 @@
         "WorktreeVisibilityDialog": {
           "83a5ba8dd1": "Orca 以外のワークツリー",
           "a3f19c07d2": "確認中…",
-          "b8d24e61f5": "このリポジトリのワークツリーを一覧できませんでした。",
+          "b8d24e61f5": "このリポジトリのワークツリーの一覧を取得できませんでした。",
           "c5e70a93b1": "再試行",
           "2f80cd4b97": "表示中…",
           "e64b81d3a9": "表示",
@@ -8695,9 +8695,9 @@
           "header": {
             "create": {
               "state": {
-                "992cfbc44b": "{{value0}} の新規ワークツリーを作成します",
+                "992cfbc44b": "{{value0}} の新規ワークツリーを作成",
                 "3a70acd808": "{{value0}} のワークスペースを作成する前に SSH ターゲットを再接続してください",
-                "6d022563a8": "ワークスペースを作成する前に SSH ターゲットを再接続します",
+                "6d022563a8": "ワークスペースを作成する前に SSH ターゲットを再接続してください",
                 "62e71f2d5d": "{{value0}} のワークスペースを作成"
               }
             }
@@ -8761,7 +8761,7 @@
           "5ccb56c7be": "[プロジェクトの追加] から、ホスト上のパスを入力します。",
           "849ef13dc0": "ローカルフォルダーのドロップはサーバーランタイムでは使用できません。",
           "c0315153d1": "一度に 1 つのフォルダーをドロップします。",
-          "windowsDriveOnWslHost": "Windows ドライブ上のフォルダーは {{value0}} ではなく、このコンピュータに残ります。",
+          "windowsDriveOnWslHost": "Windows ドライブ上のフォルダーは {{value0}} ではなく、このコンピュータ上にあります。",
           "windowsDriveOnWslHostDescription": "WSL の Git は Windows ドライブ上では低速です。追加するにはホストをこのコンピュータに切り替えるか、\\\\wsl.localhost\\{{value0}} からフォルダーをドロップしてください。"
         },
         "workspace": {
@@ -8833,7 +8833,7 @@
                   "confirmedTitle": "自動同期がオンになりました",
                   "confirmedBody": "ワークスペース作成時に Orca が {{branch}} を更新します。<settings>設定</settings>",
                   "promptTitle": "{{branch}} を最新に保ちますか？",
-                  "promptBody_other": "ローカルの {{branch}} は <count>{{count}} コミット遅れています</count>。Orca が同期して AI の差分比較を正確に保てます。",
+                  "promptBody_other": "ローカルの {{branch}} は <count>{{count}} コミット遅れています</count>。Orca で同期すると、AI の差分比較を正確に保てます。",
                   "notNow": "今はしない",
                   "keepUpToDate": "最新に保つ",
                   "promptBody_one": "ローカルの {{branch}} は <count>{{count}} 件のコミット分遅れています</count>。AI 差分を正確に保つため、Orca で同期できます。"
@@ -8863,8 +8863,8 @@
           "wslLabel": "WSL のデフォルト",
           "toastMissingSkill": "Linear スキルがありません",
           "toastInstallSkillDescription": "Linear スキルをインストールして、Agent が Orca CLI を通じて Linear タスクを読み書きできるようにします。",
-          "toastRemoteDescription": "{{value0}} リモート Agent 環境では独自の設定が必要な場合があります。",
-          "toastWslDescription": "{{value0}} この設定は選択した WSL Agent ランタイムで実行されます。",
+          "toastRemoteDescription": "{{value0}}リモート Agent 環境では独自の設定が必要な場合があります。",
+          "toastWslDescription": "{{value0}}この設定は選択した WSL Agent ランタイムで実行されます。",
           "modalInstallDescription": "Agent 用に Linear スキルをインストールします。"
         },
         "FolderWorkspaceComposerDialog": {
@@ -9030,19 +9030,19 @@
           "sshTunnel": "SSH トンネルを使用しています",
           "sshTunnelHelp": "それ以外の場合、このリンクはこのデバイス自身を指すため、もう一方のコンピュータを識別できません。",
           "loopbackBlocked": "「SSH トンネルを使用しています」を有効にするか、もう一方のホストの Tailscale または LAN アドレスを使って新規リンクを作成してください。",
-          "sshAlreadyExists": "その SSH ホストはすでに Orca にあります。",
+          "sshAlreadyExists": "その SSH ホストはすでに Orca に登録されています。",
           "sshConfigPickerLoadFailed": "~/.ssh/configの読み取りに失敗しました。",
           "sshConfigPickerResolveFailed": "SSH 構成ホストを解決できませんでした。",
           "sshConfigPickerRestartRequired": "Orca を再起動して、SSH 構成ピッカーの更新の適用を完了します。",
           "sshConfigPickerFilled": "{{value0}} から入力されました。確認して保存してください。",
-          "sshConfigPickerTitle": "~/.ssh/config から選択します",
-          "sshConfigPickerImportDescription": "フォームに入力するホストを選択するか、すべての新しいホストを Orca のホスト一覧に追加します。",
+          "sshConfigPickerTitle": "~/.ssh/config から選択",
+          "sshConfigPickerImportDescription": "ホストを選択してフォームに入力するか、新規ホストをすべて Orca のホスト一覧に追加します。",
           "sshConfigPickerFilter": "ホストをフィルタリング…",
           "sshConfigPickerHostsLabel": "SSH 構成ホスト",
           "sshConfigPickerLoading": "~/.ssh/config を読み取り中…",
           "sshConfigPickerEmpty": "~/.ssh/config にホストがありません",
           "sshConfigPickerNoMatch": "一致するホストがありません",
-          "sshConfigPickerEmptyHint": "そこにホストエントリを追加するか、戻って詳細を手動で入力します。",
+          "sshConfigPickerEmptyHint": "そこに Host エントリを追加するか、戻って詳細を手動で入力してください。",
           "sshConfigPickerNoMatchHint": "別のフィルターを試すか、戻って手動で入力してください。",
           "sshConfigPickerMoreResults": "最初の {{value0}} 件の一致を表示しています。さらに見つけるにはフィルターを絞り込んでください。",
           "sshConfigPickerInOrca": "Orca に追加済み",
@@ -9078,7 +9078,7 @@
           "preparing": "添付ファイルを準備しています…",
           "attachImages": "添付",
           "removeImage": "{{fileName}} を削除",
-          "screenshotsHint": "スクリーンショットを最大 {{count}} 件、合計 {{maxSize}} まで添付できます"
+          "screenshotsHint": "スクリーンショットを最大 {{count}} 枚、合計 {{maxSize}} まで添付できます"
         },
         "WorkspaceKanbanSearchField": {
           "bdb753c78d": "一致するワークスペースはありません",
@@ -9108,8 +9108,8 @@
               "toast": {
                 "cea24c2b7d_one": "{{count}} ワークスペースが削除されました",
                 "cea24c2b7d_other": "{{count}} 件のワークスペースを削除しました",
-                "e61d78054f": "ローカルブランチの削除: {{value0}}",
-                "1e1a5f6763": "ローカルブランチが削除されました: {{value0}}",
+                "e61d78054f": "ローカルブランチを削除中: {{value0}} 件",
+                "1e1a5f6763": "ローカルブランチを削除しました: {{value0}} 件",
                 "43d9395605": "{{value0}} 件削除、{{value1}} 件未削除",
                 "cea24c2b7d": "{{count}} 件のワークスペースを削除しました",
                 "0e0379f24a_one": "{{count}} ブランチは保持されました",
@@ -9211,7 +9211,7 @@
           "serverFilesMissing": "このビルドの Orca は WSL ホストを実行できません (サーバーファイルが見つかりません)。",
           "serverFilesMissingShort": "このビルドは WSL ホストを実行できません",
           "removalPending": "削除が完了しませんでした",
-          "paused": "このビルドでは WSL ホストは一時停止されています。保存済みのホストとそのプロジェクトは引き続き動作しますが、ホストの追加やホストへのプロジェクトの移動は一時停止されています。",
+          "paused": "このビルドでは、WSL ホストの追加と、プロジェクトの WSL ホストへの移動は一時停止されています。保存済みのホストとそのプロジェクトは引き続き利用できます。",
           "pausedShort": "このビルドでは WSL ディストリビューションの追加は一時停止されています。",
           "notConnected": "未接続",
           "turnedOffInServers": "WSL ホストは「設定 → リモート Orca サーバー」でオフになっています",
