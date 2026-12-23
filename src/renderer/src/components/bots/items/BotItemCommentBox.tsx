@@ -296,7 +296,7 @@ function BotItemCommentField({
   const keyDown = useNativeChatComposerKeyDown({
     inputRef: input,
     autocomplete: mentions.autocomplete,
-    mentionFiles: mentions.mentionFiles,
+    mentionFiles: mentions.listed,
     completeMention: mentions.chooseMention,
     mentionKey: mentions.handleKey,
     activeSuggestion,

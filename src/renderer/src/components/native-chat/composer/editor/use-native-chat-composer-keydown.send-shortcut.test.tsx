@@ -18,7 +18,9 @@ import type { NativeChatPickerItem } from '../../../../../../shared/native-chat/
 import { getDefaultSettings } from '../../../../../../shared/orca-profiles/constants'
 import type { NativeChatSendShortcut } from '../../../../../../shared/native-chat/input/composer/native-chat-send-shortcut'
 import { useNativeChatSteerChordPreview } from '../controls/use-native-chat-steer-chord-preview'
+import { useNativeChatMentionChatDrill } from '../pickers/use-native-chat-mention-chat-drill'
 import type { NativeChatMentionFiles } from '../pickers/use-native-chat-mention-files'
+import type { NativeChatBotChatPicker } from '../../native-chat-mention-chats'
 import type { NativeChatComposerSendIntent } from '../submit/native-chat-composer-send-intent'
 import type { NativeChatComposerInput } from './native-chat-composer-input'
 import { useNativeChatComposerKeyDown } from './use-native-chat-composer-keydown'
@@ -439,5 +441,75 @@ describe('useNativeChatComposerKeyDown send shortcut modes', () => {
     })
     expect(shiftedChord.defaultPrevented).toBe(true)
     expect(onSend).not.toHaveBeenCalled()
+  })
+
+  it('leaves plain Enter unblocked when an open bot chat drill list is empty in mod-enter mode', () => {
+    const emptyBotPicker: NativeChatBotChatPicker = {
+      selfId: 'bot-self',
+      offers: () => true,
+      watch: noop,
+      prefetch: noop,
+      view: noop,
+      shown: { botId: 'bot-self', name: 'Self', avatar: null, chats: { status: 'loading' } },
+      retry: noop,
+      token: () => '@bot-self',
+      pick: () => ({ state: 'ok' }),
+      title: () => null
+    }
+    function BotDrillHarness(): React.JSX.Element {
+      const [draft, setDraft] = useState('@self')
+      const [caret, setCaret] = useState(5)
+      const drill = useNativeChatMentionChatDrill({
+        picker: emptyBotPicker,
+        draft,
+        caret,
+        mentionOpen: true,
+        mentionQuery: 'self',
+        complete: noop
+      })
+      const onKeyDown = useNativeChatComposerKeyDown({
+        autocomplete: { mode: 'mention', query: 'self', triggerKey: '@:0' },
+        mentionFiles: drill.open
+          ? NO_FILES
+          : { files: ['self', 'src/index.ts'], loading: false, failed: false },
+        completeMention: completeMentionSpy,
+        mentionKey: (event) => drill.onKey(event, 'bot-self'),
+        activeSuggestion: 0,
+        draft,
+        isComposing: () => false,
+        completePickerItem: noop,
+        dispatchPickerCommand: noop,
+        dismissPicker: noop,
+        send: sendSpy,
+        setActiveSuggestion: noop,
+        setDraft,
+        setCaret
+      })
+      return (
+        <textarea aria-label="Bot message" value={draft} onChange={noop} onKeyDown={onKeyDown} />
+      )
+    }
+
+    const completeMentionSpy = vi.fn()
+    const sendSpy = vi.fn()
+    setConfiguredSendShortcut('mod-enter')
+    render(<BotDrillHarness />)
+    const editor = screen.getByRole('textbox', { name: 'Bot message' })
+
+    // First Enter opens the self-bot's chat drill (currently loading / empty).
+    expect(dispatchKey(editor, 'keydown', { key: 'Enter' }).defaultPrevented).toBe(true)
+
+    // With the bot chat list empty in mod-enter mode, Tab stays captured, while plain Enter falls through for a newline without picking a file or sending.
+    expect(dispatchKey(editor, 'keydown', { key: 'Tab' }).defaultPrevented).toBe(true)
+    expect(dispatchKey(editor, 'keydown', { key: 'Enter' }).defaultPrevented).toBe(false)
+    expect(completeMentionSpy).not.toHaveBeenCalled()
+    expect(sendSpy).not.toHaveBeenCalled()
+
+    // In default enter mode, plain Enter on the empty drill stays captured so it cannot send early.
+    act(() => {
+      setConfiguredSendShortcut('enter')
+    })
+    expect(dispatchKey(editor, 'keydown', { key: 'Enter' }).defaultPrevented).toBe(true)
+    expect(sendSpy).not.toHaveBeenCalled()
   })
 })

@@ -184,9 +184,12 @@ export function useNativeChatMentionChatDrill({
           if (event.shiftKey || modSend) {
             return false
           }
+          const chosen = options[Math.min(activeIndex, options.length - 1)]
+          if (!chosen && event.key === 'Enter' && configuredSendShortcut === 'mod-enter') {
+            return false
+          }
           // Nothing to pick (still loading, or nothing matches) is no send either.
           event.preventDefault()
-          const chosen = options[Math.min(activeIndex, options.length - 1)]
           if (chosen) {
             pick(chosen)
           }
