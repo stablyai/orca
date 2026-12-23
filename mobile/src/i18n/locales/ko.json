@@ -9169,8 +9169,6 @@
       "stepCreate": "봇 만들기",
       "stepReply": "첫 메시지",
       "retryFailed": "다시 시도할 수 없습니다. 잠시 후 시도하세요.",
-      "subtitle": "새 봇 · {{agent}} 실행",
-      "setup": "설정",
       "failed": "설정을 마치지 못했습니다",
       "tryAgain": "다시 시도",
       "reading": "설정을 파악하는 중…",

@@ -8837,8 +8837,6 @@
       "stepCreate": "Créer le bot",
       "stepReply": "Premier message",
       "retryFailed": "Impossible de réessayer. Réessayez dans un instant.",
-      "subtitle": "Votre nouveau bot · utilise votre {{agent}}",
-      "setup": "Configuration",
       "failed": "Impossible de terminer la configuration",
       "tryAgain": "Réessayer",
       "reading": "Découverte de votre configuration…",
