@@ -1,4 +1,5 @@
 import { stat } from 'node:fs/promises'
+import { homedir } from 'node:os'
 import { join } from 'node:path'
 import type { ClaudeManagedAccount } from '../../../shared/agent-accounts/managed-account-types'
 import { assertManagedAccountEmail } from '../../../shared/agent-accounts/managed-account-display-names'
@@ -10,7 +11,8 @@ import {
   savedWslClaudeAccountHome,
   wslClaudeProfile
 } from '../profiles/wsl/claude-profile-wsl-paths'
-import { readClaudeKeychainCredentialsAllSpellings } from '../runtime-auth/keychain'
+import { execSecurityCommand, isKeychainNotFoundError } from '../../macos-keychain/generic-password'
+import { claudeConfigDirSpellings, claudeKeychainService } from '../runtime-auth/keychain'
 import { claudeStateFileAsync, claudeStateLogin } from '../sign-in/claude-account-folder'
 import { readClaudeStateObjectAsync } from '../sign-in/claude-state-login'
 
@@ -22,6 +24,27 @@ const CLAUDE_FOLDER_UNVERIFIED_MESSAGE =
   "Orca couldn't read this account's Claude folder to check who is signed in there. Nothing was removed; try again."
 const CLAUDE_LOGIN_UNNAMED_MESSAGE =
   "This account still holds a Claude sign-in that doesn't say which login it is, so Orca can't confirm it is the one you chose. Nothing was removed; remove it from the desktop."
+
+/** Whether cleanup would find a Keychain item to delete: it deletes by service under any account name. */
+async function hasClaudeKeychainItems(folder: string): Promise<boolean> {
+  if (process.platform !== 'darwin') {
+    return false
+  }
+  for (const service of new Set(
+    (await claudeConfigDirSpellings(folder, homedir())).map(claudeKeychainService)
+  )) {
+    try {
+      // Attributes only: no secret is read, so no Keychain prompt.
+      await execSecurityCommand(['find-generic-password', '-s', service])
+      return true
+    } catch (error) {
+      if (!isKeychainNotFoundError(error)) {
+        throw error
+      }
+    }
+  }
+  return false
+}
 
 /** Cleanup also deletes the profile's credentials file and Keychain items, which outlive its login record. */
 async function assertNoClaudeCredentials(folder: string, unverified: string): Promise<void> {
@@ -36,9 +59,9 @@ async function assertNoClaudeCredentials(folder: string, unverified: string): Pr
   )
   const held =
     inFile ||
-    (await readClaudeKeychainCredentialsAllSpellings(folder).catch(() => {
+    (await hasClaudeKeychainItems(folder).catch(() => {
       throw new Error(unverified)
-    })) !== null
+    }))
   if (held) {
     throw new Error(CLAUDE_LOGIN_UNNAMED_MESSAGE)
   }
