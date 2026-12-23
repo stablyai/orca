@@ -213,6 +213,9 @@ function cmdWord(value: string): string {
   return /[\s&|<>()!]/.test(cmdSafe(value)) ? `"${value}"` : value
 }
 
+// A terminal daemon that outlives its server keeps the log it inherited open, and cmd.exe cannot reopen it.
+const LOG_SLOTS = ['', '.2', '.3']
+
 /**
  * The task starts with the user's own logon environment, as the desktop app does, so the script sets only the
  * profile. A task has no console, so the output goes to a log, the previous run's kept beside it.
@@ -225,8 +228,14 @@ function renderWindowsLaunchScript(input: ServeServiceInput, logPath: string): s
     // cmd.exe reads the rest of the script in this code page, and the paths need not be ASCII.
     'chcp 65001 >nul',
     `set "ORCA_USER_DATA_PATH=${cmdSafe(input.userDataPath)}"`,
-    `if exist "${log}" move /y "${log}" "${log}.1" >nul`,
-    `call ${launch} > "${log}" 2>&1`,
+    ...LOG_SLOTS.flatMap((slot) => [
+      // The next slot, when the one before could not be rotated away.
+      slot
+        ? `if exist "%LOG%" set "LOG=${log.replace(/\.log$/, `${slot}.log`)}"`
+        : `set "LOG=${log}"`,
+      'if exist "%LOG%" move /y "%LOG%" "%LOG%.1" >nul 2>&1'
+    ]),
+    `call ${launch} > "%LOG%" 2>&1`,
     'exit /b %ERRORLEVEL%',
     ''
   ].join('\r\n')
