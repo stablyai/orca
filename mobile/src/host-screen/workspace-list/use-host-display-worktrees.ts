@@ -12,6 +12,7 @@ import {
   applyWorktreeRowDisplayState,
   withoutEmptyChats
 } from '../../worktree/row-presentation/worktree-host-row-identity'
+import type { HostWorktreeCatalog } from '../catalog/use-host-worktree-catalog'
 import type { HostScreenState } from '../use-host-screen-state'
 
 /** The desktop's platform: its own report, or the paired descriptor's before that lands. */
@@ -27,9 +28,13 @@ export function useHostDisplayWorktrees(
   connState: ConnectionState,
   state: HostScreenState,
   hostPlatform: NodeJS.Platform | null,
-  t: Translate
+  t: Translate,
+  catalog: Pick<HostWorktreeCatalog, 'localChatsLive' | 'serverChatsLive'>
 ) {
   const { serverWorkspaces } = state
+  const connected = connState === 'connected'
+  const localLive = connected && catalog.localChatsLive && state.catalogError === null
+  const serversLive = connected && catalog.serverChatsLive
   const hostLabelById = useMemo(
     () => withServerHosts(state.hostLabelById, serverWorkspaces.hosts, (host) => host.label),
     [state.hostLabelById, serverWorkspaces.hosts]
@@ -44,13 +49,12 @@ export function useHostDisplayWorktrees(
   )
   return useMemo(() => {
     // Use live rows only while connected; connecting/handshaking must preserve the cached list too.
-    const connected = connState === 'connected'
     const base = connected ? state.worktrees : state.lastKnownWorktrees
     const servers = serverWorkspaces.worktrees
     const worktrees = applyWorktreeRowDisplayState(
       [
-        ...(connected && state.catalogError === null ? base : base.map(withoutEmptyChats)),
-        ...(connected ? servers : servers.map(withoutEmptyChats))
+        ...(localLive ? base : base.map(withoutEmptyChats)),
+        ...(serversLive ? servers : servers.map(withoutEmptyChats))
       ],
       state.sleptIds,
       state.optimisticActiveWorktreeIdentity
@@ -64,8 +68,9 @@ export function useHostDisplayWorktrees(
     })
     return { worktrees, hostContextOf }
   }, [
-    connState,
-    state.catalogError,
+    connected,
+    localLive,
+    serversLive,
     state.worktrees,
     state.lastKnownWorktrees,
     serverWorkspaces.worktrees,
