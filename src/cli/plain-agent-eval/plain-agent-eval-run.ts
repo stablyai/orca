@@ -91,6 +91,8 @@ export async function runPlainJob(input: {
   const home = await realpath(await mkdtemp(join(tmpdir(), 'orca-bot-eval-home-')))
   const cwd = join(home, 'parser')
   const folder = evalFolder(home)
+  // Claude names it after the main checkout when the folder is a Git worktree.
+  const sessions = [cwd, join(home, 'api')].map(agentSessionFolder)
   try {
     await mkdir(folder)
     await makeRunFolder(home, cwd, !!input.scenario.unprompted)
@@ -112,7 +114,7 @@ export async function runPlainJob(input: {
     const program = await realpath(realProgram(input.agent === 'antigravity' ? 'agy' : input.agent))
     const profile = join(folder, 'agent.sb')
     const own = [home, await realpath(folder), await realpath(input.arm.dir)]
-    await writeFile(profile, sandboxProfile({ program, own: [...own, agentSessionFolder(cwd)] }))
+    await writeFile(profile, sandboxProfile({ program, own: [...own, ...sessions] }))
     const started = Date.now()
     const result = await runProcess({
       program: '/usr/bin/sandbox-exec',
@@ -172,6 +174,6 @@ export async function runPlainJob(input: {
   } finally {
     await rm(home, { recursive: true, force: true })
     await rm(folder, { recursive: true, force: true })
-    await rm(agentSessionFolder(cwd), { recursive: true, force: true })
+    await Promise.all(sessions.map((path) => rm(path, { recursive: true, force: true })))
   }
 }

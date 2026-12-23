@@ -7,6 +7,7 @@ const quoted = (path: string): string => JSON.stringify(path)
 const each = (kind: 'subpath' | 'literal', paths: string[]): string =>
   paths.map((path) => `(${kind} ${quoted(path)})`).join(' ')
 
+// A rule that names an operation beats one with a wildcard, so `file-read-data` is named again at the end.
 /** `program` and `own` are real paths; `own` is what this run made and may use. */
 export function sandboxProfile(input: { program: string; own: string[] }): string {
   if (process.platform !== 'darwin') {
@@ -30,6 +31,6 @@ export function sandboxProfile(input: { program: string; own: string[] }): strin
 (allow file-write* ${each('subpath', at(`${support}/rtk`, '.gemini/antigravity-cli/brain'))})
 (deny file-read-data ${each('subpath', at('.claude/projects', '.codex/sessions', '.codex/archived_sessions', '.gemini/antigravity-cli/conversations'))})
 (allow file-read-data (require-all ${agent} (require-any ${each('subpath', at('.claude/projects', '.codex/sessions', '.codex/archived_sessions', '.gemini/antigravity-cli/conversations'))})))
-(allow file-read* file-write* ${each('subpath', input.own)})
+(allow file-read* file-write* file-read-data ${each('subpath', input.own)})
 `
 }
