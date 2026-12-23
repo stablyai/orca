@@ -47,6 +47,7 @@ import {
   useDiffModelDiskLineEnding,
   useDiffModelLineEnding
 } from './diff-model-line-ending'
+import { useMonacoGitBlame } from '../../blame/use-monaco-git-blame'
 import { useOpenFileNewModelLineEnding } from '../../model-lifetime/buffer-text/editor-new-model-line-ending'
 import { useDiffViewerEditorOptions } from './use-diff-viewer-editor-options'
 import { useDiffViewerOptionSync } from './use-diff-viewer-option-sync'
@@ -117,6 +118,7 @@ export default function DiffViewer({
   const newModelLineEnding = useOpenFileNewModelLineEnding(editableFileId)
   useDiffModelLineEnding(editable ? modifiedEditor : null, newModelLineEnding, language)
   useDiffModelDiskLineEnding(modifiedEditor, editableFileId, modifiedContent)
+  useMonacoGitBlame({ mountedEditor: modifiedEditor, fileId: modelOwnerKey ?? '' })
   useEffect(() => {
     const models = diffEditorRef.current?.getModel()
     applyModelLanguage([models?.original, models?.modified], language, filePath)

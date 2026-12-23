@@ -38,6 +38,7 @@ import {
 import { currentGitDiscardCount } from '../../autosave/editor-autosave-holds'
 import { isEditorContentAtBaseline } from '../../model-lifetime/buffer-text/editor-content-dirty-state'
 import { appStoreActions } from '@/store/actions'
+import { useMonacoGitBlame } from '../../blame/use-monaco-git-blame'
 
 export const DiffSectionItem = memo(function DiffSectionItem({
   section,
@@ -49,6 +50,7 @@ export const DiffSectionItem = memo(function DiffSectionItem({
   worktreeId,
   noteSource = NO_RESOURCE_EVIDENCE,
   draftScope,
+  blameFileId = '',
   newModelLineEnding = null,
   loadSection,
   loadDeferredSection,
@@ -102,6 +104,7 @@ export const DiffSectionItem = memo(function DiffSectionItem({
 
   const [modifiedEditor, setModifiedEditor] = useState<monacoEditor.ICodeEditor | null>(null)
   useDiffModelLineEnding(isEditable ? modifiedEditor : null, newModelLineEnding, language)
+  useMonacoGitBlame({ mountedEditor: modifiedEditor, fileId: blameFileId, section })
   const diffEditorRef = useRef<monacoEditor.IStandaloneDiffEditor | null>(null)
   const [lineChanges, setLineChanges] = useState<monacoEditor.ILineChange[] | null>(null)
   const commentableLineNumbers = useMemo(
