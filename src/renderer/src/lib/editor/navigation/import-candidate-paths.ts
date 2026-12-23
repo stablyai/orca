@@ -80,15 +80,20 @@ export async function isModuleFileExactlyOnDisk(
   return entries?.some((entry) => entry.name === entryName) ?? false
 }
 
-/** Drops an ES import's query or fragment (`?url`, `#x`); in `require()` those are literal filename characters. */
-export function importSpecifierPath(
+/** Falls back to an ES import's path without its query or fragment (`?url`, `#x`) only when no file has the literal name. */
+export async function resolveLiteralThenStrippedPath<T>(
   specifier: string,
   family: LanguageFamilyId,
-  packageMode: PackageSubpathMode
-): string {
-  return family === 'ecmascript' && packageMode === 'import'
-    ? specifier.replace(/(?<=.)[?#].*/, '')
-    : specifier
+  packageMode: PackageSubpathMode,
+  resolvePath: (path: string) => Promise<T | null>,
+  signal?: AbortSignal
+): Promise<T | null> {
+  const literalTarget = await resolvePath(specifier)
+  if (literalTarget || signal?.aborted || family !== 'ecmascript' || packageMode !== 'import') {
+    return literalTarget
+  }
+  const strippedPath = specifier.replace(/(?<=.)[?#].*/, '')
+  return strippedPath === specifier ? null : resolvePath(strippedPath)
 }
 
 export function isRelativeSpecifier(specifier: string): boolean {

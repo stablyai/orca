@@ -16,6 +16,9 @@ const FILES: Record<string, string> = {
   '/repo/src/logo.svg': '<svg/>\n',
   '/repo/src/main.ts': "import worker from './worker?worker'\nworker()\n",
   '/repo/src/alias.ts': "import logo from '@/logo.svg?url'\nconsole.log(logo)\n",
+  '/repo/src/c.ts': 'export const lang = 1\n',
+  '/repo/src/c#.ts': 'export const lang = 2\n',
+  '/repo/src/sharp.ts': "import { lang } from './c#'\n",
   '/repo/src/foo.cjs': 'module.exports = 1\n',
   '/repo/src/foo#bar.cjs': 'module.exports = 2\n',
   '/repo/src/common.cjs': "const bar = require('./foo#bar.cjs')\n"
@@ -71,6 +74,11 @@ describe('ECMAScript imports with Vite query suffixes', () => {
   it('strips the query suffix before matching tsconfig path aliases', async () => {
     const specifierColumn = FILES['/repo/src/alias.ts'].split('\n')[0].indexOf('?url') + 2
     expect(await resolveAt('src/alias.ts', 1, specifierColumn, 'logo')).toEqual(['src/logo.svg:1'])
+  })
+
+  it('prefers a file whose literal name contains #', async () => {
+    const specifierColumn = FILES['/repo/src/sharp.ts'].indexOf('./c#') + 2
+    expect(await resolveAt('src/sharp.ts', 1, specifierColumn, 'c')).toEqual(['src/c#.ts:1'])
   })
 
   it('keeps ? and # literal in require() paths', async () => {
