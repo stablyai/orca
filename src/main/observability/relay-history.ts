@@ -38,6 +38,7 @@ let entries: RelayHistoryEntry[] = []
 let status: { code: string; since: string } | null = null
 let filePath: string | null = null
 let saveTimer: ReturnType<typeof setTimeout> | null = null
+let saving = Promise.resolve()
 
 /** Loads what the last run saved, then starts saving. Never called where local diagnostics are off. */
 export async function openRelayHistory(path: string): Promise<void> {
@@ -89,18 +90,23 @@ function scheduleSave(): void {
   }
 }
 
-/** Saves what is waiting; quit calls it so the last second is not lost. */
-export async function flushRelayHistory(): Promise<void> {
-  if (filePath === null || saveTimer === null) {
-    return
+/** Saves what is waiting; quit calls it so the last second is not lost. One save at a time. */
+export function flushRelayHistory(): Promise<void> {
+  if (filePath !== null && saveTimer !== null) {
+    clearTimeout(saveTimer)
+    saveTimer = null
+    const path = filePath
+    saving = saving.then(() => save(path))
   }
-  clearTimeout(saveTimer)
-  saveTimer = null
-  const draft = `${filePath}.${process.pid}.tmp`
+  return saving
+}
+
+async function save(path: string): Promise<void> {
+  const draft = `${path}.${process.pid}.tmp`
   try {
-    await mkdir(dirname(filePath), { recursive: true })
+    await mkdir(dirname(path), { recursive: true })
     await writeFile(draft, JSON.stringify(entries), { mode: 0o600 })
-    await rename(draft, filePath)
+    await rename(draft, path)
   } catch {
     // Diagnostics must not disturb the relay; the next event tries again.
   }
