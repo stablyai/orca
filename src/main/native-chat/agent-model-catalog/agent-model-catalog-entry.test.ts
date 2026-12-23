@@ -42,6 +42,47 @@ it("takes an ACP listing's configured default over a chat-learned one and keeps 
   expect(listed?.live).toEqual(learned.live)
 })
 
+it('keeps a Droid model menu a chat learned when a later chat switches to another model', () => {
+  const identity = { agent: 'droid', fingerprint: 'droid' }
+  const stops = [
+    { value: 'low', label: 'Low' },
+    { value: 'medium', label: 'Medium' },
+    { value: 'high', label: 'High' },
+    { value: 'xhigh', label: 'XHigh' },
+    { value: 'max', label: 'Max' }
+  ]
+  const listing = (active: string, other: string) => ({
+    origin: 'live-session' as const,
+    models: [
+      { id: active, label: active, isDefault: false, efforts: stops },
+      { id: other, label: other, isDefault: false, efforts: [], effortsKnown: false as const }
+    ]
+  })
+  const first = agentModelCatalogEntryWithSuccess(
+    undefined,
+    identity,
+    listing('claude-sonnet-5-6', 'claude-opus-5-6'),
+    'live',
+    1
+  )!
+  const switched = agentModelCatalogEntryWithSuccess(
+    first,
+    identity,
+    listing('claude-opus-5-6', 'claude-sonnet-5-6'),
+    'live',
+    2
+  )!
+
+  const sonnet = switched?.models.find((model) => model.id === 'claude-sonnet-5-6')
+  const opus = switched?.models.find((model) => model.id === 'claude-opus-5-6')
+  expect(new Set(switched?.models.map((model) => model.id))).toEqual(
+    new Set(['claude-sonnet-5-6', 'claude-opus-5-6'])
+  )
+  expect(sonnet?.efforts).toEqual(stops)
+  expect(sonnet?.effortsKnown).toBeUndefined()
+  expect(opus?.efforts).toEqual(stops)
+})
+
 it('clears a configured default when a listing read settings that name no start model', () => {
   const identity = { agent: 'antigravity', fingerprint: 'agy' }
   const models = [
