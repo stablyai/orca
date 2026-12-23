@@ -112,6 +112,7 @@ export async function launchForegroundCandidate(options: {
     untrackServeChild(tracked)
   }
   let over = false
+  let mayStart = false
   const fail = async (result: ForegroundCandidateResult): Promise<ForegroundCandidateResult> => {
     over = true
     await stopChild()
@@ -149,6 +150,7 @@ export async function launchForegroundCandidate(options: {
     // The deadline, a stop and the child's exit all bound the pre-arm step too.
     const armed = Promise.resolve(options.beforeArm?.(child)).then(() => {
       if (!over && !stopping) {
+        mayStart = true
         send('arm')
       }
       return bound
@@ -160,7 +162,8 @@ export async function launchForegroundCandidate(options: {
     }
     if (waited.kind !== 'bound') {
       const excused =
-        waited.kind === 'timeout' && child.pid !== undefined && (await isPaused(child.pid))
+        waited.kind === 'timeout' &&
+        (!mayStart || (child.pid !== undefined && (await isPaused(child.pid))))
       const why =
         waited.kind === 'timeout'
           ? `did not report within ${options.timeoutMs}ms`
@@ -211,7 +214,8 @@ export async function launchForegroundCandidate(options: {
   } catch (error) {
     return await fail({
       outcome: 'rejected',
-      excused: true,
+      // Without a pid the build itself could not be started.
+      excused: child.pid !== undefined,
       reason: `The cutover could not be completed: ${error instanceof Error ? error.message : String(error)}`
     })
   } finally {
