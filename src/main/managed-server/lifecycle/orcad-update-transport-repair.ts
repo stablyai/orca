@@ -1,3 +1,4 @@
+import { errorMessage } from '../../../shared/errors/error-message'
 import { getRuntimeEnvironmentTransportGeneration } from '../../ipc/runtime-environments/connections/runtime-environment-transport-generation'
 
 // Keep retry evidence across readiness and pairing failures in the desktop that owns the transport.
@@ -6,6 +7,29 @@ type TransportRepair = {
   browserRetirements: readonly (() => Promise<void>)[]
 }
 export type PrepareOrcadUpdateTransportRepair = (environmentId: string) => () => void
+export class OrcadUpdateForwardingError extends Error {
+  constructor(
+    version: string,
+    cause: unknown,
+    readonly repair: TransportRepair | undefined
+  ) {
+    super(
+      `Server ${version} is active, but SSH forwarding could not be restored. Retry the update to repair the connection. ${errorMessage(cause)}`,
+      { cause }
+    )
+  }
+}
+
+export async function retireOrcadUpdateBrowserRoutes(repair: TransportRepair): Promise<void> {
+  for (const result of await Promise.allSettled(
+    repair.browserRetirements.map((retire) => retire())
+  )) {
+    if (result.status === 'rejected') {
+      console.warn('[managed-orcad] Browser route retirement failed:', result.reason)
+    }
+  }
+}
+
 const repairs = new Map<string, TransportRepair>()
 const key = (userDataPath: string, environmentId: string) =>
   JSON.stringify([userDataPath, environmentId])

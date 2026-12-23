@@ -20,6 +20,7 @@ vi.mock('../../ssh/remote-exec/remote-exec-command', async (importOriginal) => (
 
 import { activateInstalledOrcad } from './orcad-installed-activation'
 import { parseOrcadActivationTransaction } from './orcad-activation-transaction'
+import { withOrcadActivationIncumbentStopped } from './orcad-activation-transaction-transitions'
 import { FakeOrcadHost, isReadinessRead, readyLine } from './orcad-activation-host-test-harness'
 import { emptyOrcadActivationRecord, withActivatedVersion } from './orcad-activation-record'
 import { getRemoteHostPlatform } from '../../ssh/remote-host/ssh-remote-platform'
@@ -202,10 +203,17 @@ it('uses the counted instance for a delayed stop and leaves it serving when the 
     version: INCUMBENT
   })
   expect(request).not.toHaveProperty('retireIdleDaemon')
-  expect(parseOrcadActivationTransaction(journalBeforeStop)).toMatchObject({
+  const journal = parseOrcadActivationTransaction(journalBeforeStop)
+  expect(journal).toMatchObject({
     state: 'ok',
     transaction: { schemaVersion: 2, phase: 'prepared', stopRequest: request }
   })
+  if (journal.state !== 'ok' || journal.transaction.operation !== 'activate') {
+    throw new Error('Expected an activation journal')
+  }
+  const settled = withOrcadActivationIncumbentStopped(journal.transaction, new Date(deadline))
+  expect(settled).toMatchObject({ schemaVersion: 1, phase: 'incumbent-stopped' })
+  expect(settled).not.toHaveProperty('stopRequest')
   expect(recount).toHaveBeenCalledExactlyOnceWith(request.transactionId)
   expect(release).toHaveBeenCalledExactlyOnceWith(request.transactionId)
 })

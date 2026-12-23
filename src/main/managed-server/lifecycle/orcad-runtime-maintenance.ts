@@ -12,7 +12,9 @@ import { holdWslForSshUpgrade } from '../../wsl/execution/wsl-ssh-upgrade-hold'
 import { wakeAlreadyActiveOrcad } from './orcad-already-active-wake'
 import { forgetManagedOrcadAutomaticFailures } from './orcad-managed-loaded-state'
 import {
+  getOrcadUpdateTransportRepair,
   hasCurrentOrcadUpdateTransportRepair,
+  OrcadUpdateForwardingError,
   type PrepareOrcadUpdateTransportRepair
 } from './orcad-update-transport-repair'
 import {
@@ -244,10 +246,19 @@ export async function runManagedOrcadUpdate(
       hasCurrentOrcadUpdateTransportRepair(userDataPath, environment.id)
     if (stillNeedsRepair()) {
       args.checkConnection?.()
-      await rebuildOrcadManagedTunnel(userDataPath, environment.id, () => {
+      try {
+        await rebuildOrcadManagedTunnel(userDataPath, environment.id, () => {
+          args.checkConnection?.()
+          return stillNeedsRepair()
+        })
+      } catch (error) {
         args.checkConnection?.()
-        return stillNeedsRepair()
-      })
+        throw new OrcadUpdateForwardingError(
+          result.fullVersion,
+          error,
+          getOrcadUpdateTransportRepair(userDataPath, environment.id)
+        )
+      }
     } else if (started || !alreadyActive) {
       args.checkConnection?.()
       await followLaunchedServerPort(userDataPath, environment.id)

@@ -5,7 +5,9 @@ import {
 import {
   finishOrcadUpdateTransportRepair,
   getOrcadUpdateTransportRepair,
-  noteOrcadUpdateTransportRepair
+  noteOrcadUpdateTransportRepair,
+  OrcadUpdateForwardingError,
+  retireOrcadUpdateBrowserRoutes
 } from '../../../managed-server/lifecycle/orcad-update-transport-repair'
 import {
   cancelManagedOrcadStop,
@@ -207,15 +209,7 @@ export async function applyManagedOrcadUpdate(
       const id = result.environment.id
       const repair = getOrcadUpdateTransportRepair(userDataPath, id)
       if (repair) {
-        const retireBrowserRoutes = async () => {
-          for (const result of await Promise.allSettled(
-            repair.browserRetirements.map((retire) => retire())
-          )) {
-            if (result.status === 'rejected') {
-              console.warn('[managed-orcad] Browser route retirement failed:', result.reason)
-            }
-          }
-        }
+        const retireBrowserRoutes = () => retireOrcadUpdateBrowserRoutes(repair)
         const current = await resolveEnvironment(userDataPath, id)
         const successor = verifiedRuntimeId
           ? sharedControlReachedRuntime(
@@ -240,6 +234,11 @@ export async function applyManagedOrcadUpdate(
       }
     }
     return result
+  } catch (error) {
+    if (error instanceof OrcadUpdateForwardingError && error.repair) {
+      await retireOrcadUpdateBrowserRoutes(error.repair)
+    }
+    throw error
   } finally {
     for (const release of releaseBrowserAdmission.values()) {
       release()

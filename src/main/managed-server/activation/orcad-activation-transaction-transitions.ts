@@ -36,6 +36,8 @@ export function withOrcadActivationIncumbentStopped(
 ): OrcadActivateTransaction {
   return {
     ...transaction,
+    // The instance-bound stop is settled, so earlier desktops can recover this phase.
+    schemaVersion: ORCAD_ACTIVATION_TRANSACTION_SCHEMA_VERSION,
     phase: 'incumbent-stopped',
     updatedAt: now.toISOString()
   }

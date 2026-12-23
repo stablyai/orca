@@ -207,7 +207,12 @@ describe('runManagedOrcadUpdate WSL keep-alive', () => {
     mocks.deployOrcad.mockResolvedValue({ outcome: 'already-active', fullVersion: 'v2' })
     mocks.rebuildOrcadManagedTunnel.mockRejectedValueOnce(failure).mockResolvedValueOnce(undefined)
     try {
-      await expect(runUpdate('build-box.example.com')).rejects.toBe(failure)
+      await expect(runUpdate('build-box.example.com')).rejects.toMatchObject({
+        message: expect.stringContaining(
+          'Server v2 is active, but SSH forwarding could not be restored.'
+        ),
+        cause: failure
+      })
       expect(getOrcadUpdateTransportRepair(userDataPath, id)).toBe(repair)
       await expect(runUpdate('build-box.example.com')).resolves.toMatchObject({
         outcome: 'already-current'
