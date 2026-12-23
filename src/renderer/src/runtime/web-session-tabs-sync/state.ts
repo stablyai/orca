@@ -67,6 +67,8 @@ export type WebSessionTabsSnapshotApplyOptions = {
   contentScope?: 'all' | 'agent-session'
   requestReceivedFrame?: number
   preserveLocalLayout?: boolean
+  /** Leave pending focus intent intact for frame-drawn workspaces whose snapshot tab patch is dropped. */
+  preserveFocusIntent?: boolean
   terminalPtyMode?: 'local' | 'remote'
   reconcileBrowserPage?: {
     page: BrowserPage
@@ -223,7 +225,7 @@ export type MirroredBrowserTab = {
   certificateFailure: BrowserCertificateFailure | null
   audible: boolean
   audioMuted: boolean
-  agentDriving: boolean
+  sourceTab: ReadyBrowserSurface
   remotePageId: string
   browserProfileId?: string
   placement?: RuntimeBrowserPlacement

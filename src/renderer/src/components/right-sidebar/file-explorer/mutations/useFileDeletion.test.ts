@@ -3,6 +3,10 @@ import { act, renderHook } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../../shared/workspace/identity/floating-workspace-id'
 import { useAppStore } from '@/store'
+import {
+  drawTabsFromMain,
+  type TabsDrawnFromMain
+} from '@/store/slices/tabs/tabs-drawn-from-main.test-fixture'
 import { ORCA_EDITOR_SAVE_FILE_EVENT } from '@/components/editor/autosave/editor-autosave'
 import type { EditorSaveFileDetail } from '@/components/editor/autosave/editor-autosave'
 import {
@@ -13,11 +17,25 @@ import {
 import { useFileDeletion } from './useFileDeletion'
 import type { TreeNode } from '../tree/file-explorer-types'
 
+vi.mock('@/runtime/rpc/calls/runtime-rpc-call', async (importOriginal) =>
+  (
+    await import('@/runtime/workspace-layout/testing/layout-apply-test-transport.test-fixture')
+  ).runtimeRpcClientWithLayoutApply(await importOriginal())
+)
+vi.mock('@/runtime/workspace-layout/frames/runtime-layout-client', async (importOriginal) =>
+  (
+    await import('@/runtime/workspace-layout/testing/layout-apply-test-transport.test-fixture')
+  ).runtimeLayoutClientWithTestFrames(await importOriginal())
+)
 vi.mock('@/components/dismiss/confirmation/confirmation-dialog-context', () => ({
   useConfirmationDialog: () => async () => true
 }))
 
+let mainLayout: TabsDrawnFromMain | null = null
+
 afterEach(() => {
+  mainLayout?.close()
+  mainLayout = null
   clearFileExplorerUndoHistory()
   useAppStore.setState(useAppStore.getInitialState(), true)
   vi.unstubAllGlobals()
@@ -35,9 +53,13 @@ function fileNode(name: string, isSymlink = false): TreeNode {
   }
 }
 
-function renderDeletionOnDisk(disk: Map<string, Buffer>): {
+function renderDeletionOnDisk(
+  disk: Map<string, Buffer>,
+  links: ReadonlySet<string> = new Set()
+): {
   closeFile: ReturnType<typeof vi.fn>
   deleteFile: (name: string, isSymlink?: boolean) => Promise<void>
+  deleteSearchRow: (name: string, path?: string) => Promise<void>
   deleteBatch: (names: string[]) => Promise<void>
   startDelete: (name: string, isSymlink?: boolean) => void
   waitForDeleteEnd: () => Promise<void>
@@ -45,6 +67,18 @@ function renderDeletionOnDisk(disk: Map<string, Buffer>): {
 } {
   vi.stubGlobal('api', {
     fs: {
+      // Reads follow links, but a folder's listing marks them. `C:` names the drive's current
+      // folder, not its root `C:\`, so it lists none of the root's files.
+      readDir: async ({ dirPath }: { dirPath: string }) => {
+        const prefix = /[\\/]$/.test(dirPath) ? dirPath : `${dirPath}/`
+        return [...disk.keys()]
+          .filter((path) => path.startsWith(prefix))
+          .map((path) => ({
+            name: path.slice(prefix.length),
+            isDirectory: false,
+            isSymlink: links.has(path)
+          }))
+      },
       readFile: async ({ filePath }: { filePath: string }) => {
         const bytes = disk.get(filePath)
         if (!bytes) {
@@ -100,6 +134,14 @@ function renderDeletionOnDisk(disk: Map<string, Buffer>): {
       await waitForDeleteEnd()
     })
   }
+  const deleteSearchRow = async (name: string, path = `/repo/${name}`): Promise<void> => {
+    await act(async () => {
+      setSelectedPaths.mockClear()
+      // FileExplorerSearchPane's toTreeNode builds a row from a listed path, with no link flag.
+      result.current.requestDelete({ ...fileNode(name), path, isSymlink: undefined })
+      await waitForDeleteEnd()
+    })
+  }
   const deleteBatch = async (names: string[]): Promise<void> => {
     await act(async () => {
       setSelectedPaths.mockClear()
@@ -110,6 +152,7 @@ function renderDeletionOnDisk(disk: Map<string, Buffer>): {
   return {
     closeFile,
     deleteFile,
+    deleteSearchRow,
     deleteBatch,
     startDelete,
     waitForDeleteEnd,
@@ -139,12 +182,40 @@ it('undoes a delete only when the file text can be written back as the same entr
   expect(disk.has('/repo/link.md')).toBe(false)
 })
 
+it('undoes a delete from a search row only when its folder lists no link', async () => {
+  const disk = new Map([
+    ['/repo/notes.md', Buffer.from('notes\n')],
+    // A link reads as its target's text.
+    ['/repo/link.md', Buffer.from('# rules\n')]
+  ])
+  const { deleteSearchRow } = renderDeletionOnDisk(disk, new Set(['/repo/link.md']))
+
+  await deleteSearchRow('link.md')
+  await undoFileExplorer()
+  expect(disk.has('/repo/link.md')).toBe(false)
+
+  await deleteSearchRow('notes.md')
+  await undoFileExplorer()
+  expect(disk.get('/repo/notes.md')?.toString()).toBe('notes\n')
+})
+
+it('undoes a delete from a search row at the root of a Windows drive', async () => {
+  const disk = new Map([['C:\\notes.md', Buffer.from('notes\n')]])
+  const { deleteSearchRow } = renderDeletionOnDisk(disk)
+
+  await deleteSearchRow('notes.md', 'C:\\notes.md')
+  expect(disk.has('C:\\notes.md')).toBe(false)
+  await undoFileExplorer()
+  expect(disk.get('C:\\notes.md')?.toString()).toBe('notes\n')
+})
+
 it('redoes a delete only while the file and its open tab hold the text Undo restored', async () => {
   const disk = new Map([['/repo/notes.md', Buffer.from('first\n')]])
   const { closeFile, deleteFile } = renderDeletionOnDisk(disk)
   await deleteFile('notes.md')
   await undoFileExplorer()
 
+  mainLayout = await drawTabsFromMain(useAppStore)
   const store = useAppStore.getState()
   store.openFile({
     filePath: '/repo/notes.md',
@@ -153,6 +224,7 @@ it('redoes a delete only while the file and its open tab hold the text Undo rest
     language: 'markdown',
     mode: 'edit'
   })
+  await mainLayout.settle()
   const tabId = useAppStore.getState().openFiles[0].id
   await expect(redoFileExplorer()).resolves.toBe(true)
   expect(disk.has('/repo/notes.md')).toBe(false)

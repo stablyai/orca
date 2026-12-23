@@ -28,12 +28,14 @@ import {
   hostShellEnvironment,
   structuredAgentBaseEnvironment
 } from '../environment/structured-agent-shell-environment'
+import { inheritWindowsDiscoveryPath } from '../../../pty/environment/windows-app-path'
 import type { AgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { nativeChatShellEnvironmentPolicy } from '../../../../shared/native-chat/settings/native-chat-shell-environment'
 import { getProfileUserDataPath } from '../../../orca-profiles/profile-storage-paths'
 import { structuredChatUnavailableOnPlatform } from '../../../../shared/agent-session/capabilities/structured-chat-platform-support'
 import type { AgentCliInstallationProblem } from '../../../../shared/agent-launch/catalog/agent-cli-installation-problem'
 import { isTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-config'
+import { agentSessionInstallCommand } from '../../../../shared/agent-session/lifecycle/launch/agent-session-setup-commands'
 
 export type LaunchEnvironmentSettings = Pick<
   GlobalSettings,
@@ -102,11 +104,13 @@ export async function structuredAgentHostAlternativeReady(
 /** Admission's answer in the workspace `cwd` names: only a too-old or unstartable binary, a workspace
  *  `cwd` the probe cannot enter, or, where Orca installs no release, a host program that cannot serve
  *  the chat keeps the terminal. A too-old release names itself, so a refusal can say which version
- *  chats need; an inaccessible `cwd` is flagged so the refusal blames the folder, not the agent. */
+ *  chats need; an inaccessible `cwd` is flagged so the refusal blames the folder, not the agent. With
+ *  `admitMissingCli`, a missing one is admitted: the start's cliMissing failure offers Install. */
 export async function structuredAgentLaunchAdmission(
   agent: string,
   cwd: () => Promise<string>,
-  runtime: LaunchSettingsRuntime
+  runtime: LaunchSettingsRuntime,
+  admitMissingCli: boolean
 ): Promise<{
   supported: boolean
   installation?: AgentCliInstallationProblem
@@ -125,8 +129,14 @@ export async function structuredAgentLaunchAdmission(
     if (release?.status === 'cwdAccessDenied') {
       return { supported: false, workspaceAccessDenied: true }
     }
+    // Why only with Install: elsewhere a missing CLI's refusal is the answer, e.g. an OpenCode 2
+    // resume then falls back to `opencode`.
+    const offersInstall =
+      release?.status === 'missing' &&
+      admitMissingCli &&
+      agentSessionInstallCommand(agent, process.platform) !== null
     return {
-      supported: release === null || launchableRelease(release),
+      supported: release === null || launchableRelease(release) || offersInstall,
       ...(release?.status === 'ready' ? { installedVersion: release.version } : {})
     }
   } catch (error) {
@@ -144,16 +154,19 @@ export async function resolveHostStructuredAgentLaunchEnvironment(
   settings: LaunchEnvironmentSettings,
   cachedOnly = false
 ): Promise<Record<string, string>> {
-  return overlayEnvironmentVariables(
-    cachedOnly
-      ? structuredAgentBaseEnvironment({
-          shellEnv: await hostShellEnvironment(true),
-          policy: nativeChatShellEnvironmentPolicy(settings)
-        })
-      : await resolveHostAgentBaseEnvironment(settings),
+  const base = cachedOnly
+    ? structuredAgentBaseEnvironment({
+        shellEnv: await hostShellEnvironment(true),
+        policy: nativeChatShellEnvironmentPolicy(settings)
+      })
+    : await resolveHostAgentBaseEnvironment(settings)
+  const overlaid = overlayEnvironmentVariables(
+    base,
     structuredAgentSettingsEnv(agent, settings),
     process.platform
   )
+  inheritWindowsDiscoveryPath(base, overlaid)
+  return overlaid
 }
 
 /** What a chat start of `agent` on this host launches from, for a child that serves no chat. */
@@ -199,12 +212,21 @@ export async function resolveHostStructuredAgentCreateSupport(input: {
   workspacePath: () => Promise<string>
   location: AgentSessionExecutionLocation
   runtime: LaunchSettingsRuntime
+  /** For launches with no chat tab to offer an install. */
+  requireInstalledChatProgram?: boolean
+  /** A CLI conversation moving into the chat, whose refusal keeps its working terminal. */
+  resumesConversation?: boolean
 }): Promise<StructuredAgentSessionCreateSupport & { installedVersion?: string }> {
   const { agent, location, runtime } = input
   const supportsLocation =
     structuredAgentRuntimeMetadata(agent)?.supportsLocation(location) ?? false
   const launch = supportsLocation
-    ? await structuredAgentLaunchAdmission(agent, input.workspacePath, runtime)
+    ? await structuredAgentLaunchAdmission(
+        agent,
+        input.workspacePath,
+        runtime,
+        !input.requireInstalledChatProgram && !input.resumesConversation
+      )
     : null
   const support = resolveStructuredAgentSessionCreateSupport({
     location,

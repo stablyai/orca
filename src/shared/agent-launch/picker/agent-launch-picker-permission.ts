@@ -8,9 +8,21 @@ import {
   agentPermissionChoices,
   type AgentPermissionChoice
 } from '../permissions/tui-agent-permission-choice'
+import type { TuiAgent } from '../catalog/tui-agent'
 import { tokenizeStartupCommand } from '../startup/tui-agent-startup-shell'
 import { agentPickerArgumentsText } from './agent-launch-picker-authority'
 import type { AgentPickerDraft, AgentPickerEntry } from './agent-launch-picker'
+
+/** Read alone, because an unknown word earlier in Arguments leaves the option's words unassigned. */
+function leadingOptionWords(agent: TuiAgent, tokens: readonly string[]): readonly string[] {
+  const { roles } = analyzeAgentChoiceWords(agent, tokens)
+  const end = roles.findIndex((role, index) => index > 0 && !role.startsWith('value:'))
+  return end === -1 ? tokens : tokens.slice(0, end)
+}
+
+function permissionOptionValue([option, ...values]: readonly string[]): string {
+  return option.includes('=') ? option.split('=').slice(1).join('=') : values.join(' ')
+}
 
 /** Keep opaque Arguments literal; only separate spans the common analyzer can cut safely. */
 export function agentPickerArgumentPermission(entry: AgentPickerEntry, draft: AgentPickerDraft) {
@@ -47,14 +59,12 @@ export function agentPickerArgumentPermission(entry: AgentPickerEntry, draft: Ag
   })
   const flag = ranges.map(({ start, end }) => text.slice(start, end)).join(' ')
   const at = carrierIndices[0]
+  const optionWords =
+    roles[at] === 'uncertain'
+      ? leadingOptionWords(entry.agent, parsed.tokens.slice(at))
+      : ranges[0]?.words
   const value =
-    choice ??
-    (carrierIndices.length === 1
-      ? parsed.tokens[at].includes('=')
-        ? parsed.tokens[at].split('=').slice(1).join('=')
-        : parsed.tokens[at + 1]
-      : flag) ??
-    flag
+    choice ?? ((carrierIndices.length === 1 && permissionOptionValue(optionWords)) || flag)
   const remainingArguments = carrierIndices.some((index) => roles[index] === 'uncertain')
     ? null
     : analysis.cut(ranges)

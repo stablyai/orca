@@ -1,4 +1,4 @@
-// A bot's Home holds the left of its page on every client this host serves; its side chats never pin.
+// A bot's Home holds the left of its page on every client this host serves; side chats pin only through its layout.
 import type { RuntimeMobileSessionTabsSnapshot } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import {
   collectTabGroupLayoutGroupIds,
@@ -54,7 +54,7 @@ export function botHomeChatPinRefusal(
   return home ? "A bot's Home chat stays pinned" : "A bot's side chats can't be pinned"
 }
 
-/** Why a pin edit on a bot's page is refused; null when allowed. Home stays pinned, side chats never pin. */
+/** Why a tab-list pin edit on a bot's page is refused; null when allowed. Home stays pinned; side chats pin by `layout.apply`. */
 export function botHomePinRefusal(
   snapshot: Pick<RuntimeMobileSessionTabsSnapshot, 'tabs'> | undefined,
   homeSessionId: string | null,
@@ -70,22 +70,21 @@ export function botHomePinRefusal(
 
 type PinnableRow = { type: string; id: string; isPinned?: boolean; sessionId?: string }
 
-/** Every agent row says whether it is pinned, false too: a client keeps its own pin when the field is absent. */
+/** Every agent row says whether it is pinned, false too: a client keeps its own pin when the field is absent.
+ *  Home is always pinned; a side chat keeps the pin this host's layout holds. */
 export function withBotHomePins<T extends { tabs: readonly PinnableRow[] }>(
   result: T,
   homeSessionId: string
 ): T {
-  if (
-    result.tabs.every(
-      (tab) => tab.type !== 'agent-session' || tab.isPinned === (tab.sessionId === homeSessionId)
-    )
-  ) {
+  const pinned = (tab: PinnableRow): boolean =>
+    tab.sessionId === homeSessionId || tab.isPinned === true
+  if (result.tabs.every((tab) => tab.type !== 'agent-session' || tab.isPinned === pinned(tab))) {
     return result
   }
   return {
     ...result,
     tabs: result.tabs.map((tab) =>
-      tab.type === 'agent-session' ? { ...tab, isPinned: tab.sessionId === homeSessionId } : tab
+      tab.type === 'agent-session' ? { ...tab, isPinned: pinned(tab) } : tab
     )
   }
 }

@@ -14,7 +14,6 @@ import type {
   GitExecutableBitChange,
   GitStatusEntry
 } from '../../../../shared/git/status/git-status-types'
-import { gitOptionalLocksDisabledEnv } from '../../command-runner/git-environment/git-process-env'
 import { gitReadOptionsForWorktree } from '../../command-runner/git-runtime-options'
 import { withLocalGitCapabilityCacheForExecution } from '../../command-runner/host-routing/git-capability-state'
 import { gitStreamStdout, type GitStreamOptions } from '../../command-runner/git-stream-stdout'
@@ -49,11 +48,7 @@ export async function readIndexRowsPastLimit(
   options: GetStatusOptions,
   limit: number
 ): Promise<GitStatusEntry[]> {
-  const gitOptions: IndexReadOptions = {
-    ...gitReadOptionsForWorktree(worktreePath, options),
-    // Read-only polls must not compete with terminal Git for index.lock.
-    env: gitOptionalLocksDisabledEnv()
-  }
+  const gitOptions: IndexReadOptions = gitReadOptionsForWorktree(worktreePath, options)
   // Best-effort supplement: on failure, the capped rows stand alone.
   const withoutRowsOnFailure = (error: unknown): GitStatusEntry[] => {
     if (options.signal?.aborted) {
@@ -155,7 +150,12 @@ class UnmergedStageReader {
 class CachedDiffReader {
   private carry = ''
   private header:
-    | ({ code: string; indexOid: string; gitlink: boolean } & GitExecutableBitChange)
+    | ({
+        code: string
+        indexMode: string
+        indexOid: string
+        gitlink: boolean
+      } & GitExecutableBitChange)
     | null = null
   private readonly listedStaged: Set<string>
   readonly staged: GitStatusEntry[] = []
@@ -190,11 +190,12 @@ class CachedDiffReader {
         code: match.groups.code,
         indexOid: match.groups.newOid,
         ...gitExecutableBitChange(match.groups.oldMode, match.groups.newMode),
+        indexMode: match.groups.newMode,
         gitlink: match.groups.oldMode === GITLINK_MODE || match.groups.newMode === GITLINK_MODE
       }
       return false
     }
-    const { code, gitlink, ...stagedFields } = this.header
+    const { code, indexMode, gitlink, ...stagedFields } = this.header
     this.header = null
     if (this.listedStaged.has(field)) {
       return false
@@ -203,6 +204,7 @@ class CachedDiffReader {
       path: field,
       status: parseStatusChar(code),
       area: 'staged',
+      ...(indexMode !== '100644' ? { indexMode } : {}),
       ...stagedFields,
       // Porcelain v2 gives a staged gitlink with a clean checkout `S...`.
       ...(gitlink ? { submodule: parseSubmoduleStatus('S...', code) } : {})

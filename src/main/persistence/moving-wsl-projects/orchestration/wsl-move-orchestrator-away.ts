@@ -1,0 +1,133 @@
+/**
+ * Orca's own moves that wait for the user to step away: re-checked every few minutes on a timer of
+ * their own (no other commit replaces it) while the last step waited for that, or could not yet
+ * tell whether the distro runs, and reported at most once a day per distro.
+ */
+import type { WslMoveOrchestratorRecord } from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
+import type {
+  WslMoveOrchestratorEvent,
+  WslMoveOrchestratorPorts
+} from './wsl-move-orchestrator-ports'
+import { WSL_MOVE_ORCHESTRATOR_UNPAUSED_RETRY_MS } from './wsl-move-orchestrator-failures'
+import type { WslMoveOrchestratorStepEnd } from './wsl-move-orchestrator-step'
+
+/** Ms between checks while Orca's own move waits for the user to step away. */
+export const WSL_MOVE_ORCHESTRATOR_AWAY_RECHECK_MS = 5 * 60_000
+const REPORT_EVERY_MS = 24 * 60 * 60_000
+
+export class WslMoveOrchestratorAwayWaits {
+  private readonly timers = new Map<string, () => void>()
+  /** Distros whose next timer step is the re-check, which fired it. */
+  private readonly rechecks = new Set<string>()
+  /** Last report per distro and kind, for at most one a day. */
+  private readonly reported = new Map<string, number>()
+  /** Re-checks in a row that could not tell whether the distro runs, for their backoff. */
+  private readonly unverified = new Map<string, number>()
+  private stopped = false
+
+  constructor(
+    private readonly ports: Pick<WslMoveOrchestratorPorts, 'now' | 'schedule' | 'track'>,
+    /** Settles once the trigger ran its step, or absorbed the wake. */
+    private readonly fire: (distro: string) => Promise<void> | void
+  ) {}
+
+  /**
+   * Arms the re-check after a step that waited (see the step's end), keeps it after a step that
+   * learned nothing, and cancels it otherwise. Reads that cannot tell whether the distro runs back
+   * off on the unpaused-failure ladder, so a distro whose state stays unreadable is not read every
+   * five minutes all day.
+   */
+  afterStep(
+    key: string,
+    record: WslMoveOrchestratorRecord,
+    end: WslMoveOrchestratorStepEnd,
+    disposed: boolean
+  ): void {
+    if (end && 'held' in end) {
+      return
+    }
+    this.cancel(key)
+    const unverified = end && 'unverified' in end ? (this.unverified.get(key) ?? 0) : null
+    if (unverified === null) {
+      this.unverified.delete(key)
+    } else {
+      this.unverified.set(key, unverified + 1)
+    }
+    if (!end || disposed) {
+      return
+    }
+    const delay =
+      unverified === null
+        ? WSL_MOVE_ORCHESTRATOR_AWAY_RECHECK_MS
+        : WSL_MOVE_ORCHESTRATOR_UNPAUSED_RETRY_MS[
+            Math.min(unverified, WSL_MOVE_ORCHESTRATOR_UNPAUSED_RETRY_MS.length - 1)
+          ]
+    this.arm(key, record, delay)
+    this.reportDaily(
+      key,
+      record,
+      'away' in end ? { kind: 'away-wait', presence: end.away } : { kind: 'host-unverified' }
+    )
+  }
+
+  private arm(key: string, record: WslMoveOrchestratorRecord, delay: number): void {
+    this.timers.set(
+      key,
+      this.ports.schedule(delay, () => {
+        this.timers.delete(key)
+        // The step takes the mark as it starts. A wake absorbed (a step under way, say the state
+        // timer's due in the same tick) leaves it: that step may end held, re-arming nothing, so
+        // the re-check comes again after the same wait unless a step armed it since. (One that
+        // ends otherwise cancels or replaces it.)
+        this.rechecks.add(key)
+        void Promise.resolve(this.fire(record.distro)).finally(() => {
+          if (this.rechecks.delete(key) && !this.timers.has(key) && !this.stopped) {
+            this.arm(key, record, delay)
+          }
+        })
+      })
+    )
+  }
+
+  private reportDaily(
+    key: string,
+    record: WslMoveOrchestratorRecord,
+    event: WslMoveOrchestratorEvent
+  ): void {
+    const now = this.ports.now()
+    const slot = `${event.kind}:${key}`
+    const last = this.reported.get(slot)
+    if (last === undefined || now - last >= REPORT_EVERY_MS) {
+      this.reported.set(slot, now)
+      this.ports.track('timer', record, undefined, event)
+    }
+  }
+
+  /** Whether this timer step is the re-check (consumed once). */
+  takeRecheck(key: string): boolean {
+    return this.rechecks.delete(key)
+  }
+
+  cancel(key: string): void {
+    this.timers.get(key)?.()
+    this.timers.delete(key)
+  }
+
+  /** A dropped record: its re-check goes, and so does what a distro of that name left behind. */
+  forget(key: string): void {
+    this.cancel(key)
+    this.unverified.delete(key)
+    for (const kind of ['away-wait', 'host-unverified'] as const) {
+      this.reported.delete(`${kind}:${key}`)
+    }
+  }
+
+  /** On dispose: nothing re-arms after it. */
+  cancelAll(): void {
+    this.stopped = true
+    for (const cancel of this.timers.values()) {
+      cancel()
+    }
+    this.timers.clear()
+  }
+}

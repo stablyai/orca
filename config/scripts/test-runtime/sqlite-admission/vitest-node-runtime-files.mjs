@@ -2,14 +2,19 @@ import { findSqliteRuntimeTests } from './vitest-sqlite-runtime-scan.mjs'
 
 // SQLite publication, native bindings, worker IPC, socket liveness, and V8 retention use Node.
 const NODE_RUNTIME_INCLUDE = [
+  // Oxlint's RuleTester requires Node's native AST transfer.
+  'config/oxlint-plugins/host-env-bootstrap-guard.test.mjs',
   // Counts Node filesystem calls through live ESM builtins, matching Electron main.
   'src/shared/agent-hook-listener/claude-session-continuation.performance.test.ts',
+  'src/main/codex/history/bridges/codex-session-bridge.performance.test.ts',
   // The parse cache persists through node:sqlite.
   'src/main/ai-vault/parse-cache/session-parse-cache-persistence.test.ts',
   // The relay's backpressure rides on Node's fetch; Bun's fetch reads a body ahead of its reader.
   'src/main/bots/tool-relay/bot-tool-relay.test.ts',
   // Electron main's undici Request ties its signal to the caller's by WeakRef; Bun's reuses it.
   'src/main/bots/tool-relay/bot-tool-relay-upstream.test.ts',
+  // Its Windows held-file case needs Node's no-sharing open, which Bun ignores.
+  'src/main/filesystem/open-file-check.test.ts',
   // The stand-in Relay cell pauses its sockets' TCP reads as the real cell does, which needs Node's net.
   'src/main/runtime/rpc/server/runtime-one-link-relay-fault.test.ts',
   'src/main/runtime/rpc/server/runtime-one-link-stream-lifecycle.test.ts',
@@ -42,6 +47,8 @@ const NODE_RUNTIME_INCLUDE = [
   'src/**/*.live-shell.test.ts',
   'src/**/*real-pty*.test.ts',
   'src/**/*-native.test.ts',
+  // Paused source-control views assert WeakRef release under V8's exposed GC.
+  'src/renderer/src/components/right-sidebar/source-control/panel/worktree-scope.test.tsx',
   'src/**/*retention*.test.ts',
   'src/**/*lifetime*.test.ts',
   'src/**/*memory*.test.ts',
@@ -60,6 +67,10 @@ const NODE_RUNTIME_INCLUDE = [
   // Bun on macOS fails its read-only directory case with ENOTEMPTY; Node passes it.
   ...(process.platform === 'darwin'
     ? ['config/scripts/worktree-storage/reclaim-worktree-generated-files.test.mjs']
+    : []),
+  // Bun on Windows turns `file:////host/share` into `\host\share`; Electron main's Node rejects it.
+  ...(process.platform === 'win32'
+    ? ['src/main/ipc/filesystem/access/local-file-access-resolution-network-path.test.ts']
     : [])
 ]
 

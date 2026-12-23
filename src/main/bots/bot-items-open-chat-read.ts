@@ -1,6 +1,6 @@
 // Indexed item reads by chat so handover and finished-chat close never scan unrelated chats.
 import type SyncDatabase from '../sqlite/sync-database'
-import { itemRecordOf, optionalInteger, text } from './bot-items-rows'
+import { itemColumns, itemRecordOf, optionalInteger, text } from './bot-items-rows'
 import type { BotItemRecord } from './bot-items-schema'
 
 const COLS = 'owner_bot_id, chat_id, last_activity_at, number, uid'
@@ -64,6 +64,7 @@ export function readOpenChatBotItems(
     return { items: [], total: 0 }
   }
   const cj = JSON.stringify(chatIds)
+  const columns = itemColumns(canMutate)
   const indexed = ensureOpenChatItems(db, canMutate)
   const countSql = indexed
     ? `SELECT COUNT(*) AS total FROM open_chat_items WHERE owner_bot_id = ? AND chat_id IN (SELECT value FROM json_each(?))`
@@ -73,8 +74,8 @@ export function readOpenChatBotItems(
     return { items: [], total }
   }
   const pageSql = indexed
-    ? `SELECT i.* FROM open_chat_items AS o JOIN items AS i ON i.uid = o.uid WHERE o.owner_bot_id = ? AND o.chat_id IN (SELECT value FROM json_each(?)) ORDER BY o.last_activity_at DESC, o.number DESC LIMIT ?`
-    : `SELECT * FROM items WHERE owner_bot_id = ? AND chat_id IN (SELECT value FROM json_each(?)) AND status NOT IN ('done', 'canceled') ORDER BY last_activity_at DESC, number DESC LIMIT ?`
+    ? `SELECT ${columns.joined} FROM open_chat_items AS o JOIN items AS i ON i.uid = o.uid WHERE o.owner_bot_id = ? AND o.chat_id IN (SELECT value FROM json_each(?)) ORDER BY o.last_activity_at DESC, o.number DESC LIMIT ?`
+    : `SELECT ${columns.item} FROM items WHERE owner_bot_id = ? AND chat_id IN (SELECT value FROM json_each(?)) AND status NOT IN ('done', 'canceled') ORDER BY last_activity_at DESC, number DESC LIMIT ?`
   return { items: db.prepare(pageSql).all(botId, cj, limit).map(itemRecordOf), total }
 }
 

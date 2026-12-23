@@ -5,6 +5,7 @@ import {
   lookAroundSupported,
   type BotLookAround
 } from '../../../src/shared/bots/bot-look-around'
+import { BOTS_TIDY_UP_TIME_RUNTIME_CAPABILITY } from '../../../src/shared/bot-runtime-capabilities'
 import { botTidyUp, type BotTidyUp } from '../../../src/shared/bots/bot-tidy-up'
 import { tidyUpSupported } from '../../../src/shared/bot-types'
 import type { BotUpdateParams } from '../../../src/shared/rpc-contract/bots-params'
@@ -25,6 +26,7 @@ import {
 import { MobileTidyUpPage, MobileTidyUpSection, type TidyUpPage } from './MobileBotTidyUp'
 import { useMobileBotTidyUp } from './use-mobile-bot-tidy-up'
 import type { RouteBot } from './use-route-bot'
+import { useRouteCapability } from '../worktree/execution-hosts/use-route-capability'
 
 export function useBotScheduleSettings(
   settings: {
@@ -41,13 +43,15 @@ export function useBotScheduleSettings(
     locked: boolean
     page: SettingsRootPage | null
     setPage: (page: SettingsRootPage | null) => void
+    /** Where a page's header Back goes, and its name. */
+    back: { label: string; onPress: () => void }
     save: (updates: BotUpdateParams['updates']) => Promise<boolean>
   }
 ): SettingsFeature {
   const t = useMobileTranslation()
   const intlLocale = intlLocaleFor(useMobileUiLocale())
   const { bot, reads, activity } = settings.routeBot
-  const { banner, locked, page, setPage, save } = context
+  const { banner, locked, page, setPage, back: backToSettings, save } = context
   // A page drilled into from Look around or Memory upkeep; its Back returns there.
   const [lookPage, setLookPage] = useState<LookAroundPage | null>(null)
   const [tidyPage, setTidyPage] = useState<TidyUpPage | null>(null)
@@ -62,16 +66,13 @@ export function useBotScheduleSettings(
       : null
   )
   const tidyUp = useMobileBotTidyUp(settings.client, bot.id, reads, settings.showToast)
+  const supportsTidyUpTime = useRouteCapability(BOTS_TIDY_UP_TIME_RUNTIME_CAPABILITY)
   const lookAround = lookAroundSupported(bot.agent) ? settings.upNext : null
   if (!tidyUpSupported(bot.agent)) {
     return { rows: [], page: null }
   }
   const saveLookAround = (change: Partial<BotLookAround>) => void save({ lookAround: change })
   const saveTidyUp = (change: Partial<BotTidyUp>) => void save({ tidyUp: change })
-  const backToSettings = {
-    label: t('bots.lookAround.back', 'Back to Settings'),
-    onPress: () => setPage(null)
-  }
   const rows: SettingsFeature['rows'] = [
     ...(lookAround
       ? [
@@ -118,6 +119,7 @@ export function useBotScheduleSettings(
               bot={bot}
               view={tidyUp.view}
               busy={tidyUp.busy}
+              supportsTime={supportsTidyUpTime}
               disabled={!settings.online}
               banner={banner}
               save={saveTidyUp}

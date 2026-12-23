@@ -1,7 +1,10 @@
 import { useMemo, useState } from 'react'
 import { ActivityIndicator, Pressable, Text, View } from 'react-native'
 import { Users, X } from 'lucide-react-native'
-import { MobileStateView } from '../../../../components/feedback/MobileStateView'
+import {
+  MobileLoadErrorState,
+  MobileStateView
+} from '../../../../components/feedback/MobileStateView'
 import { pressedStyle } from '../../../../theme/mobile-theme'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
@@ -14,6 +17,7 @@ import {
   verdictDisplayLabel
 } from '../../../../transport/connection/connection-health'
 import { useReviewerPeople } from './use-reviewer-people'
+import { filterReviewerCandidates } from './reviewer-candidate-search'
 import { SheetHeader } from '../../../../components/nav-bar/SheetHeader'
 import { ListGroup, ListRow } from '../../../../components/list/ListGroup'
 import { MobileSearchField } from '../../../../components/controls/MobileSearchField'
@@ -81,7 +85,9 @@ export function PrReviewersSheet({
     request: tab.sheetRequest === request ? request : null,
     search: searching
   })
-  const { users, error } = people
+  const { users } = people
+  // Without a client no read can run: the sheet explains the connection instead of offering Retry.
+  const error = client ? people.error : null
   const { hostConnection, connState } = tab
   const presentedConnState = useCalmConnectionState(connState, hostConnection.lastConnectedAt)
   // Without candidates, an outage the calm presentation reveals explains the wait with the header's verdict.
@@ -121,15 +127,7 @@ export function PrReviewersSheet({
     if (!users) {
       return []
     }
-    const q = query.trim().toLowerCase()
-    const author = details?.item.author?.toLowerCase()
-    return users
-      .filter((user) => user.login.toLowerCase() !== author)
-      .filter(
-        (user) =>
-          user.login.toLowerCase().includes(q) || (user.name ?? '').toLowerCase().includes(q)
-      )
-      .slice(0, 20)
+    return filterReviewerCandidates(users, query, details?.item.author)
   }, [details, users, query])
 
   return (
@@ -178,10 +176,11 @@ export function PrReviewersSheet({
               </Text>
             )
           ) : error ? (
-            <Text style={sheetStyles.error}>
-              {error.message ??
-                t('pullRequest.reviewerPickerDrawer.loadFailed', 'Failed to load people')}
-            </Text>
+            <MobileLoadErrorState
+              title={t('pullRequest.reviewerPickerDrawer.loadFailed', 'Failed to load people')}
+              error={error.message}
+              onRetry={people.retry}
+            />
           ) : connectionLabel ? (
             <Text style={sheetStyles.note}>{connectionLabel}</Text>
           ) : (

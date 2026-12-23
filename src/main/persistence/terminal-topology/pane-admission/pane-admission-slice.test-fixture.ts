@@ -3,6 +3,7 @@
 import { getDefaultWorkspaceSession } from '../../../../shared/orca-profiles/constants'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+import type { CommandOf } from '../../../../shared/workspace-layout/workspace-layout-command-types'
 
 export const key = (n: number): string => `repo-1::/fleet/w${n}`
 export const leaf = (n: number): string =>
@@ -175,3 +176,57 @@ export function fleet(): WorkspaceSessionState {
   }
   return session
 }
+
+export const sleptRecord = (workspace: string, tabId: string, leafId: string) => ({
+  paneKey: `${tabId}:${leafId}`,
+  tabId,
+  worktreeId: workspace,
+  agent: 'claude' as const,
+  providerSession: { key: 'session_id' as const, id: `s-${tabId}` },
+  prompt: 'hi',
+  state: 'done' as const,
+  capturedAt: 1000,
+  updatedAt: 1000
+})
+
+export const withSleptPane = (
+  session: WorkspaceSessionState,
+  workspace: string,
+  tabId: string,
+  leafId: string
+): WorkspaceSessionState => ({
+  ...session,
+  sleepingAgentSessionsByPaneKey: {
+    ...session.sleepingAgentSessionsByPaneKey,
+    [`${tabId}:${leafId}`]: sleptRecord(workspace, tabId, leafId)
+  }
+})
+
+/** Two tabs in one group of workspace 30, added once per session. */
+export function withPair(session: WorkspaceSessionState): WorkspaceSessionState {
+  if (!session.tabGroups![key(30)]) {
+    addTerminal(session, key(30), 'p1', [leaf(301)], { groupId: 'pair' })
+    addTerminal(session, key(30), 'p2', [leaf(302)], { groupId: 'pair' })
+    session.tabGroups![key(30)] = [
+      { id: 'pair', worktreeId: key(30), activeTabId: 'p1', tabOrder: ['p1', 'p2'] }
+    ]
+  }
+  return session
+}
+
+export const editorOpen = (
+  workspace: string,
+  filePath: string,
+  extra: Partial<CommandOf<'openEditorTab'>> = {}
+): CommandOf<'openEditorTab'> => ({
+  type: 'openEditorTab',
+  workspace,
+  fileId: filePath,
+  contentType: 'editor',
+  file: {
+    filePath,
+    relativePath: filePath.split('/').pop()!,
+    language: 'typescript'
+  },
+  ...extra
+})

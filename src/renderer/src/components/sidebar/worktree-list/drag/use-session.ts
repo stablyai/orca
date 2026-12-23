@@ -22,7 +22,12 @@ import {
   computeWorktreeSidebarDropPreview,
   type WorktreeSidebarDropPreview
 } from './worktree-sidebar-drop-preview'
-import { getWorktreeDragGroups } from './groups'
+import {
+  getDragGroupHostHeaderKey,
+  getWorktreeDragGroups,
+  hasSidebarDragDropTarget,
+  hostScopedDragGroupKey
+} from './groups'
 import type { WorktreeItemRow } from '../listing/renderable-rows'
 import { getNaturalWorktreeKeys } from '../listing/natural-worktree-keys'
 import {
@@ -179,6 +184,7 @@ export function useWorktreeDragSession(args: {
         scrollTop: container.scrollTop,
         rects: dropArgs.rects,
         groupIds: group.worktreeIds,
+        lifts: worktreeDragSessionRef.current?.lifts,
         draggedIds: dropArgs.draggedIds,
         draggingWorktreeId: dropArgs.draggingWorktreeId,
         fallbackGap: WORKTREE_SIDEBAR_VIRTUAL_ROW_GAP,
@@ -227,8 +233,11 @@ export function useWorktreeDragSession(args: {
       if (!container) {
         return null
       }
-      const groupKey = getWorkspaceStatusGroupKey(request.status)
       const session = worktreeDragSessionRef.current
+      const groupKey = hostScopedDragGroupKey(
+        getWorkspaceStatusGroupKey(request.status),
+        session ? getDragGroupHostHeaderKey(session.sourceGroupKey) : null
+      )
       const scrollTop = container.scrollTop
       const heldAnchor = statusDropAnchorsRef.current.get(groupKey) ?? null
       const anchor = shouldReevaluateWorktreeSidebarDropAnchor({
@@ -261,6 +270,12 @@ export function useWorktreeDragSession(args: {
     [computeWorktreeDropForGroup, scrollRef, getRects]
   )
 
+  const hasSidebarDropTarget = useCallback(
+    (sourceGroupKey: string): boolean =>
+      hasSidebarDragDropTarget(rows, getWorktreeDragGroupsCb(), sourceGroupKey),
+    [getWorktreeDragGroupsCb, rows]
+  )
+
   // Keep session callback identity stable for memoized cards.
   return useMemo(
     () => ({
@@ -269,6 +284,7 @@ export function useWorktreeDragSession(args: {
       statusDropAnchorsRef,
       getWorktreeDragGroups: getWorktreeDragGroupsCb,
       getWorktreeDragUnitGroups,
+      hasSidebarDropTarget,
       groupKeyByRowKey,
       groupIndexByRowKey,
       getReorderDraggedIds,
@@ -287,6 +303,7 @@ export function useWorktreeDragSession(args: {
       getReorderUnitDraggedKeys,
       groupIndexByRowKey,
       groupKeyByRowKey,
+      hasSidebarDropTarget,
       refreshWorktreeDragSession,
       getWorktreeDragGroupsCb,
       getWorktreeDragUnitGroups

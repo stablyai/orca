@@ -1,16 +1,24 @@
-import { useBotHostHas } from '@/lib/bot-host-status'
+import { useTranslate } from '@/i18n/use-translate'
+import { botHostHas, useBotHostHas } from '@/lib/bot-host-status'
 import { BOTS_CONNECTORS_RUNTIME_CAPABILITY } from '../../../../shared/bot-runtime-capabilities'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
 import type { ComponentType } from 'react'
-import { Webhook } from 'lucide-react'
+import { useSyncExternalStore } from 'react'
+import {
+  readLocalRuntimeCapabilitiesOrUnknown,
+  subscribeLocalRuntimeCapabilityObservation
+} from '@/runtime/hosts/capabilities/local-runtime-capabilities'
+import { IMESSAGE_HOST_CAPABILITY } from '../../../../shared/connector-imessage-contract'
+import { MessageCircle, Webhook } from 'lucide-react'
 import { translate } from '@/i18n/i18n'
 import { useBotDiscord } from '@/lib/bot-discord-state'
 import { useBotGitHub } from '@/lib/bot-github-state'
 import { useBotLark } from '@/lib/bot-lark-state'
 import { useBotLinear } from '@/lib/bot-linear-state'
+import { imessageState } from '@/lib/bot-imessage-state'
 import { useBotTelegram } from '@/lib/bot-telegram-state'
 import {
   botDiscordServers,
@@ -20,6 +28,7 @@ import {
   botTelegramBots,
   type Bot
 } from '../../../../shared/bot-types'
+import { localConnectorStartupError } from './bot-connector-status'
 import { DiscordIcon } from '../icons/DiscordIcon'
 import { GitHubIcon } from '../icons/GitHubIcon'
 import { GoogleIcon } from '../icons/GoogleIcon'
@@ -30,7 +39,16 @@ import { TelegramIcon } from '../icons/TelegramIcon'
 import { useWebhooksConnector } from './webhooks/use-webhooks-connector'
 
 export type BotConnector = {
-  id: 'slack' | 'discord' | 'telegram' | 'lark' | 'google' | 'linear' | 'github' | 'webhooks'
+  id:
+    | 'imessage'
+    | 'slack'
+    | 'discord'
+    | 'telegram'
+    | 'lark'
+    | 'google'
+    | 'linear'
+    | 'github'
+    | 'webhooks'
   label: string
   Icon: ComponentType<{ className?: string }>
   /** False shows the connector as "Coming soon"; see useBotConnectorAvailable for Linear and GitHub. */
@@ -91,8 +109,8 @@ export function useBotConnectorAvailable(
     linear: cloudHasIt(linear.status),
     github: cloudHasIt(github.status),
     discord: discord.status === 'ready' && discord.discord.allowed,
-    telegram: telegram.status === 'ready',
-    lark: lark.status === 'ready'
+    telegram: localConnectorAvailable(telegram),
+    lark: localConnectorAvailable(lark)
   }
   return (connector) =>
     connector.available &&
@@ -107,8 +125,13 @@ export function useBotConnectorAvailable(
 }
 
 /** The same test the bot's Connectors settings use, for connectors a bot's own record shows. */
-export function connectorAdded(bot: Bot, id: BotConnector['id']): boolean {
+export function connectorAdded(
+  bot: Bot,
+  id: BotConnector['id'],
+  linkedId = imessageState.read(bot.hostId)?.botId ?? null
+): boolean {
   return (
+    (id === 'imessage' && linkedId === bot.id) ||
     (id === 'slack' && botSlackApps(bot).length > 0) ||
     (id === 'discord' && botDiscordServers(bot).length > 0) ||
     (id === 'telegram' && botTelegramBots(bot).length > 0) ||
@@ -140,12 +163,27 @@ export function useBotConnectorState(bot: Bot): {
   available: (connector: BotConnector) => boolean
   added: (connector: BotConnector) => boolean
 } {
+  const t = useTranslate()
+  const supported = useIMessageSupported(bot.hostId)
+  const linkedId = imessageState.useView(bot.hostId, supported)?.botId ?? null
+  const catalog: readonly BotConnector[] = supported
+    ? [
+        ...BOT_CONNECTORS,
+        {
+          id: 'imessage',
+          label: t('bots.imessage.name', 'iMessage'),
+          Icon: MessageCircle,
+          available: true,
+          add: 'link'
+        }
+      ]
+    : BOT_CONNECTORS
   const accountAvailable = useBotConnectorAvailable(bot.hostId)
   const webhooks = useWebhooksConnector(bot)
   // Slack, Linear and GitHub set up on the bot's host; an older one can't from here.
   const setUpHere = useBotHostHas(bot.hostId, BOTS_CONNECTORS_RUNTIME_CAPABILITY)
   return {
-    catalog: BOT_CONNECTORS.filter(
+    catalog: catalog.filter(
       (connector) =>
         (connector.id !== 'webhooks' || webhooks !== null) &&
         (connector.id !== 'telegram' || accountAvailable(connector)) &&
@@ -156,12 +194,18 @@ export function useBotConnectorState(bot: Bot): {
         ? webhooks !== null
         : accountAvailable(connector) && (setUpHere || connector.id === 'google'),
     added: (connector) =>
-      connector.id === 'webhooks' ? webhooks === 'added' : connectorAdded(bot, connector.id)
+      connector.id === 'webhooks'
+        ? webhooks === 'added'
+        : connectorAdded(bot, connector.id, supported ? linkedId : null)
   }
 }
 
 function cloudHasIt(status: 'loading' | 'off' | 'ready' | 'failed'): boolean {
   return status === 'ready' || status === 'failed'
+}
+
+export function localConnectorAvailable(view: { status: string; error?: string }): boolean {
+  return view.status === 'ready' || localConnectorStartupError(view) !== undefined
 }
 
 /** The action that adds access to a connected account connector, on its chat card and its row: GitHub's
@@ -175,3 +219,19 @@ export function connectorAddAccessLabel(id: 'slack' | 'linear' | 'github' | 'dis
   }
   return translate('bots.connectors.addAnotherWorkspace', 'Add another workspace')
 }
+
+export function useIMessageSupported(hostId: ExecutionHostId) {
+  const local = useSyncExternalStore(
+    subscribeLocalRuntimeCapabilityObservation,
+    readLocalRuntimeCapabilitiesOrUnknown
+  )
+  const server = useBotHostHas(hostId, IMESSAGE_HOST_CAPABILITY)
+  const supported =
+    hostId === LOCAL_EXECUTION_HOST_ID ? local?.includes(IMESSAGE_HOST_CAPABILITY) : server
+  return Boolean(supported)
+}
+
+export const readIMessageSupported = (hostId: ExecutionHostId) =>
+  hostId === LOCAL_EXECUTION_HOST_ID
+    ? readLocalRuntimeCapabilitiesOrUnknown()?.includes(IMESSAGE_HOST_CAPABILITY)
+    : botHostHas(hostId, IMESSAGE_HOST_CAPABILITY)

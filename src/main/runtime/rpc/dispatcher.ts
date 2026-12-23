@@ -1,4 +1,4 @@
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../shared/workspace-layout/layout-owner-switch'
+import { MOBILE_TASK_FILE_METHODS } from './server/runtime-rpc-mobile-method-routing'
 import { afterRequestWrites } from '../../persistence/request-write-scope'
 import {
   isStreamingMethod,
@@ -21,9 +21,11 @@ import { createDispatcherStreamingFeatureEmitter } from './dispatch/dispatcher-s
 import { recordRuntimeFeatureInteraction } from './dispatch/runtime-feature-interaction'
 import type { RpcCallerScope } from './callers/rpc-caller-scope'
 import { runWithActiveRpcCaller } from './callers/active-call'
+import { activeRpcDesktopBridgeRequester } from '../desktop-browser-bridge/desktop-browser-bridge-requester'
 import { admitRpcRequest } from './dispatch/rpc-request-admission-prologue'
 import { resolveOrcadFeatureRequirement, rpcMethodFeatureWait } from './startup/orcad-readiness'
 import { LazyRpcMethodLoader, type LazyRpcMethodGroup } from './lazy-rpc-method-group'
+import { traceTrackedRpcCall } from '../../observability/slow-rpc-trace'
 
 export type DispatcherOptions = {
   runtime: OrcaRuntimeService
@@ -60,6 +62,16 @@ export class RpcDispatcher {
   }
 
   async dispatch(request: RpcRequest, options?: RpcDispatchStreamingOptions): Promise<RpcResponse> {
+    const { method, params } = request
+    const signals = [options?.signal, options?.connectionSignal]
+    const run = (): Promise<RpcResponse> => this.dispatchUntraced(request, options)
+    return traceTrackedRpcCall({ scope: 'local', method, params, signals }, run)
+  }
+
+  private async dispatchUntraced(
+    request: RpcRequest,
+    options?: RpcDispatchStreamingOptions
+  ): Promise<RpcResponse> {
     const meta = this.meta()
     const pendingAdmission = this.admit(
       request,
@@ -91,9 +103,7 @@ export class RpcDispatcher {
     } catch (error) {
       options?.onHandlerError?.(error)
       if (probeEmulator) {
-        emulatorProbeError(`rpc ${request.method}`, error, {
-          params: request.params
-        })
+        emulatorProbeError(`rpc ${request.method}`, error, { params: request.params })
       }
       return mapDispatcherError(request, meta, error)
     }
@@ -104,11 +114,8 @@ export class RpcDispatcher {
     reply: (response: string) => void,
     options?: RpcDispatchStreamingOptions
   ): Promise<void> {
-    return this.dispatchStreamingObjects(
-      rawRequest,
-      (response) => reply(JSON.stringify(response)),
-      options
-    )
+    const replyJson = (response: RpcResponse): void => reply(JSON.stringify(response))
+    return this.dispatchStreamingObjects(rawRequest, replyJson, options)
   }
 
   // Transport callbacks must clone or encode synchronously before runtime-owned values change.
@@ -213,19 +220,19 @@ export class RpcDispatcher {
       context.caller
     ) ?? { handled: false as const })
     if (clientHostedBrowser.handled) {
-      recordRuntimeFeatureInteraction(
-        runtime,
-        request.method,
-        clientHostedBrowser.result,
-        undefined,
-        request.params
-      )
-      return clientHostedBrowser.result
+      const { result } = clientHostedBrowser
+      recordRuntimeFeatureInteraction(runtime, request.method, result, undefined, request.params)
+      return result
     }
     const desktopBrowser = await (runtime.routeDesktopBrowserBridgeRpc?.(
       request.method,
       params,
-      context
+      request.orchestrationCompatibilityEvidence
+        ? {
+            ...context,
+            orchestrationCompatibilityEvidence: request.orchestrationCompatibilityEvidence
+          }
+        : context
     ) ?? { handled: false as const })
     if (desktopBrowser.handled) {
       return desktopBrowser.result
@@ -249,14 +256,9 @@ export class RpcDispatcher {
       context
     )
     if (remote.handled) {
-      recordRuntimeFeatureInteraction(
-        runtime,
-        request.method,
-        remote.result,
-        undefined,
-        request.params
-      )
-      return remote.result
+      const { result } = remote
+      recordRuntimeFeatureInteraction(runtime, request.method, result, undefined, request.params)
+      return result
     }
     const result = await this.orchestrationRouting.runWithMutationReceipt(
       request,
@@ -265,12 +267,10 @@ export class RpcDispatcher {
       legacyCoordinator,
       (callerFingerprint, mutation) => {
         const legacyCoordinatorRunId = legacyCoordinator?.revalidate()
-        // Switch point: with main owning the layout, no reply goes out before the writes its call queued commit.
+        // With main owning the layout, no reply goes out before the writes its call queued commit.
         // A layout-write method's reply already waits, and names the frame after its writes.
         const answer = (call: () => unknown): unknown =>
-          ORCA_LAYOUT_OWNER_IS_MAIN && method.answersLayoutWrite !== true
-            ? afterRequestWrites(async () => call())
-            : call()
+          method.answersLayoutWrite !== true ? afterRequestWrites(async () => call()) : call()
         return runWithActiveRpcCaller(
           context.caller,
           () =>
@@ -295,7 +295,11 @@ export class RpcDispatcher {
               })
             ),
           request.orchestrationCompatibilityEvidence?.agentSessionId,
-          context.deviceSelf?.clientInstanceId()
+          context.deviceSelf?.clientInstanceId(),
+          context.clientKind === 'mobile' &&
+            context.clientCapabilities?.includes('mobile.task-folders.v1') === true &&
+            MOBILE_TASK_FILE_METHODS.has(request.method),
+          activeRpcDesktopBridgeRequester(context, request.orchestrationCompatibilityEvidence)
         )
       }
     )

@@ -1,3 +1,4 @@
+import type { WindowDrop } from '@/lib/workspace/ownership/window-drop-answer'
 import type { WorktreeReorderDropPoint } from './worktree-lineage-drag-drop'
 import type React from 'react'
 import type {
@@ -18,6 +19,7 @@ export type WorktreeStatusDropAtIndexArgs = {
   status: WorkspaceStatus
   dropIndex: number
   groups: readonly WorktreeDragGroup[]
+  sourceGroupKey?: string
   draggedCopies?: DraggedWorktreeCopies
 }
 
@@ -67,7 +69,8 @@ export type WorktreeDropCommitContext = {
     /** Where it dropped: a folder's child dropped inside its folder's card reorders, not unnests. */
     dropPoint?: WorktreeReorderDropPoint
   }) => void
-  clearWorktreeDrag: () => void
+  /** With a window drop, the list stays as it was let go until that is answered. */
+  clearWorktreeDrag: (windowDrop?: WindowDrop) => void
   onMoveWorktreesToStatus: (
     worktreeIds: readonly string[],
     status: WorkspaceStatus,

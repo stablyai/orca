@@ -1,11 +1,14 @@
 import { EventEmitter } from 'node:events'
 import { describe, expect, it, vi } from 'vitest'
 
-const { netRequestMock, netFetchMock } = vi.hoisted(() => ({
+const { netRequestMock, mainHttpFetchMock } = vi.hoisted(() => ({
   netRequestMock: vi.fn(),
-  netFetchMock: vi.fn()
+  mainHttpFetchMock: vi.fn()
 }))
-vi.mock('electron', () => ({ net: { request: netRequestMock, fetch: netFetchMock } }))
+vi.mock('electron', () => ({ net: { request: netRequestMock } }))
+vi.mock('../../network/http-client', () => ({
+  getMainHttpClient: () => ({ fetch: mainHttpFetchMock, proxySession: () => null })
+}))
 vi.mock('./updater-release-api-token', () => ({
   resolveReleaseApiToken: async () => null,
   rejectReleaseApiToken: () => {}
@@ -23,6 +26,7 @@ import {
 } from './remote-server-release-policy'
 import { enforceRemoteServerUpdaterPolicy } from '../../ipc/runtime-environments/connectivity/remote-server-updater-policy-gate'
 import { resolveHostPinnedRemoteTarget } from './updater-pinned-remote-target'
+import { validateRemoteServerReleaseTarget } from './remote-server-release-target'
 
 const DAY_MS = 24 * 60 * 60 * 1000
 const NOW = Date.UTC(2026, 11, 1)
@@ -404,7 +408,7 @@ describe('resolveRemoteServerReleaseTarget', () => {
         { status: 200 }
       )
     const stubRest503 = (tag: string, updatedIso: string): void => {
-      netFetchMock.mockImplementation(async (url: string) =>
+      mainHttpFetchMock.mockImplementation(async (url: string) =>
         url.endsWith('/releases.atom')
           ? atomFeed(tag, updatedIso)
           : new Response('', { status: 503 })
@@ -444,7 +448,7 @@ describe('resolveRemoteServerReleaseTarget', () => {
     ).resolves.toEqual({ kind: 'unavailable' })
 
     // 3. When REST succeeds with no older matching releases, minimum still resolves to not-available.
-    netFetchMock.mockImplementation(async (url: string) =>
+    mainHttpFetchMock.mockImplementation(async (url: string) =>
       url.endsWith('/releases.atom')
         ? atomFeed('v2.0.0-rc.1', new Date(NOW - DAY_MS).toISOString())
         : new Response('[]', { status: 200, headers: { 'content-type': 'application/json' } })
@@ -499,7 +503,7 @@ describe('resolveRemoteServerReleaseTarget', () => {
     ).resolves.toEqual({ kind: 'unavailable' })
 
     // 6. Successful REST history still prefers the older aged-out qualifying release (v2.0.1) over yesterday's v2.0.2.
-    netFetchMock.mockImplementation(async (url: string) =>
+    mainHttpFetchMock.mockImplementation(async (url: string) =>
       url.endsWith('/releases.atom')
         ? atomFeed('v2.0.2', new Date(NOW - DAY_MS).toISOString())
         : new Response(
@@ -537,7 +541,7 @@ describe('resolveRemoteServerReleaseTarget', () => {
 
     // 7. Capped 100-release history under minimum + delay: check and install gate agree on the lowest qualifying REST tag.
     let cappedPage = 0
-    netFetchMock.mockImplementation(async (url: string) => {
+    mainHttpFetchMock.mockImplementation(async (url: string) => {
       if (url.endsWith('/releases.atom')) {
         return atomFeed('v1.4.295', new Date(NOW - DAY_MS).toISOString())
       }
@@ -587,7 +591,7 @@ describe('resolveRemoteServerReleaseTarget', () => {
     })
 
     // 8. Rate-limited REST history failure surfaces the existing rateLimitedInMinutes* coded message through the policy gate.
-    netFetchMock.mockImplementation(async (url: string) =>
+    mainHttpFetchMock.mockImplementation(async (url: string) =>
       url.endsWith('/releases.atom')
         ? atomFeed('v2.0.0-rc.1', new Date(NOW - DAY_MS).toISOString())
         : new Response('', { status: 429, headers: { 'retry-after': '300' } })
@@ -620,7 +624,23 @@ describe('resolveRemoteServerReleaseTarget', () => {
       }
     })
 
-    netFetchMock.mockReset()
+    mainHttpFetchMock.mockReset()
+  })
+})
+
+describe('validateRemoteServerReleaseTarget', () => {
+  it('refuses malformed tags and tags with no server build before any probe', async () => {
+    const validate = (tag: string) =>
+      validateRemoteServerReleaseTarget(
+        tag,
+        { currentVersion: '1.4.300' },
+        {},
+        { emergencyFloor: null, memberChannel: null, getUpdateDelayDays: null }
+      )
+    const refused = { kind: 'refused', code: 'remote_update_requested_version_unavailable' }
+
+    expect(await validate('vvv1.4.316')).toEqual(refused)
+    expect(await validate('v1.4.316-hourly.202612181100')).toEqual(refused)
   })
 })
 

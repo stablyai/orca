@@ -14,6 +14,7 @@ import {
   type ExecutionHostId
 } from '../../../shared/execution-host/execution-host'
 import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { botHostTarget, type BotRef } from './bot-hosts'
 import { recomputeOn } from './recompute-on'
 import {
@@ -179,7 +180,10 @@ export function useBotHostOrcaAccountSettled(hostId: ExecutionHostId): boolean {
 /** Whether the host runs as this window's own Orca account; this app's own bots always do. */
 export function useBotHostOnOwnAccount(hostId: ExecutionHostId): boolean {
   const account = useBotHostOrcaAccount(hostId)
-  const ownEmail = useAppStore((state) => state.orcaProfileAuthStatus?.cloud?.email ?? null)
+  const ownEmail = useAppStoreKey(
+    'orcaProfileAuthStatus',
+    (orcaProfileAuthStatus) => orcaProfileAuthStatus?.cloud?.email ?? null
+  )
   return hostId === LOCAL_EXECUTION_HOST_ID || isSameAccount(account, ownEmail)
 }
 
@@ -240,7 +244,7 @@ function setSignIn(hostId: ExecutionHostId, view: BotHostSignInView): void {
  * A host that is still signed in locally is re-authenticated with switch. A plain start is
  * refused while one is signed in.
  */
-export async function startBotHostSignIn(hostId: ExecutionHostId, bot?: BotRef): Promise<void> {
+export async function startBotHostSignIn(hostId: ExecutionHostId, _bot?: BotRef): Promise<void> {
   const entry = entryOf(hostId)
   const attempt = ++entry.startAttempt
   const switchAccount = entry.status?.state === 'signed-in'
@@ -267,21 +271,21 @@ export async function startBotHostSignIn(hostId: ExecutionHostId, bot?: BotRef):
     return
   }
   entry.flowId = flow.flowId
-  await follow(hostId, flow, bot)
+  await follow(hostId, flow, attempt)
 }
 
 /** Follows the host's flow until it settles, opening its page once it has one. */
 async function follow(
   hostId: ExecutionHostId,
   from: OrcaAccountSignInStatus,
-  bot: BotRef | undefined
+  attempt: number
 ): Promise<void> {
   const entry = entryOf(hostId)
   const deadlineMs = Date.now() + MAX_SIGN_IN_FOLLOW_MS
   let flow = from
   let opened = false
   let lastPrompt: OrcaAccountApprovalPrompt | null = null
-  const isCurrent = (): boolean => entry.flowId === flow.flowId
+  const isCurrent = (): boolean => entry.startAttempt === attempt && entry.flowId === flow.flowId
   while (isCurrent()) {
     if (flow.phase === 'signedIn') {
       entry.flowId = null
@@ -298,7 +302,10 @@ async function follow(
       void refreshBotHostOrcaAccount(hostId)
       return
     }
-    const action = resolveWaitingSignInPrompt(hostId, flow, bot, opened, lastPrompt)
+    const action = await resolveWaitingSignInPrompt(hostId, flow, opened, lastPrompt)
+    if (!isCurrent()) {
+      return
+    }
     if (action.kind === 'fail') {
       cancelBotHostSignIn(hostId)
       if (action.error) {
