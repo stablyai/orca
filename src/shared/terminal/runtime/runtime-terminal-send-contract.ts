@@ -5,7 +5,9 @@ export type RuntimeTerminalSend = {
   handle: string
   accepted: boolean
   bytesWritten: number
-  refusedReason?: 'no-agent' | 'permission' | 'approval-unseen'
+  refusedReason?: 'no-agent' | 'permission' | 'approval-unseen' | 'pending-input'
+  /** The unsent composer text behind a `pending-input` refusal. */
+  pendingInput?: string
   prompt?: RuntimeTerminalPromptDelivery
   writeSettlement?: WriteSettlement
 }

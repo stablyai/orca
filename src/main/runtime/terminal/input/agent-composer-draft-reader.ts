@@ -28,6 +28,13 @@ export type DeferredPointerComposerState = 'matched' | 'missing' | 'unreadable'
 
 const MAX_COMPOSER_FOOTER_LINES = 12
 const OPENCODE_BOX_GUTTER = '┃'
+/** Agents whose `❯` or `›` composer readTerminalComposerTypedText can tell from a placeholder. */
+const MARKED_PROMPT_AGENTS: ReadonlySet<TerminalAgent> = new Set([
+  'claude',
+  'claude-agent-teams',
+  'codex',
+  'dsh'
+])
 
 function hasAntigravityCaret(row: string | undefined): boolean {
   const trimmed = row?.trimStart() ?? ''
@@ -158,6 +165,32 @@ export function readRecognizedAgentComposerDraftFromContext(
     return standard
   }
   return agent === 'copilot' ? readCopilotBarPasteDraft(context) : null
+}
+
+/** Unsent text a person typed, never a dim suggestion; null when there is none or it can't be told.
+ *  Only agents with a verified composer: others may paint a placeholder that reads as typed (#53789). */
+export function readAgentComposerTypedDraft(
+  context: TerminalCursorContext | null,
+  agent: TerminalAgent | null
+): string | null {
+  if (!context) {
+    return null
+  }
+  if (agent === 'antigravity') {
+    return antigravityComposerHoldsDraft(context) ? readAntigravityComposerDraft(context) : null
+  }
+  if (agent === 'opencode' || agent === 'opencode2') {
+    return readOpenCodeComposerDraft(context)
+  }
+  if (agent === 'pi' || agent === 'omp') {
+    return readPiOrOmpComposerDraft(context, agent) || null
+  }
+  // Why also the untyped read: under NO_COLOR the stock placeholder is undimmed, and only it knows the wording.
+  return agent !== null &&
+    MARKED_PROMPT_AGENTS.has(agent) &&
+    detectTerminalComposerDraft(context) !== null
+    ? readTerminalComposerTypedText(context) || null
+    : null
 }
 
 /** Reads the composer's current draft from a projected screen, preferring cursor context when available. */

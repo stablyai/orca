@@ -27,7 +27,7 @@ import {
   settleAcceptedAgentPromptDelivery,
   verifyAgentPromptSubmission
 } from './agent-prompt-submission-verification'
-import { OrcaRuntimeWithAgentPromptWriteGuards } from './terminal-agent-prompt-guards'
+import { OrcaRuntimeWithPendingComposerInputGuard } from './terminal-agent-prompt-pending-input'
 import type { OrcaRuntimeWithCreateAgentPromptRenderGate } from './terminal-agent-prompt-render'
 import {
   prepareWindowsAntigravityPromptWrite,
@@ -35,7 +35,7 @@ import {
 } from './windows-antigravity-prompt-file'
 import { isShellInFront } from './terminal-command-paint-record'
 
-export abstract class OrcaRuntimeWithWriteTerminalAgentPrompt extends OrcaRuntimeWithAgentPromptWriteGuards {
+export abstract class OrcaRuntimeWithWriteTerminalAgentPrompt extends OrcaRuntimeWithPendingComposerInputGuard {
   protected abstract createAgentPromptRenderGate(
     ...args: Parameters<OrcaRuntimeWithCreateAgentPromptRenderGate['createAgentPromptRenderGate']>
   ): ReturnType<OrcaRuntimeWithCreateAgentPromptRenderGate['createAgentPromptRenderGate']>
@@ -125,6 +125,7 @@ export abstract class OrcaRuntimeWithWriteTerminalAgentPrompt extends OrcaRuntim
         admissionSignal
       )
       stagedFilePath = activeWrite.filePath
+      await this.assertComposerHoldsNoOtherDraft(ptyId, activeWrite.prompt, admissionSignal)
       const pasteSafe = ensurePermissionSafe()
       if (pasteSafe) {
         await pasteSafe
@@ -136,9 +137,7 @@ export abstract class OrcaRuntimeWithWriteTerminalAgentPrompt extends OrcaRuntim
       }
       // Build renderGate after prompt rewrite so it waits on the actual written bytes and prompt text.
       renderGate = createArmedRenderGate()
-      const initialWrite = submitWithPaste
-        ? activeWrite.pastePayload + AGENT_PROMPT_SUBMIT
-        : activeWrite.pastePayload
+      const initialWrite = activeWrite.pastePayload + (submitWithPaste ? AGENT_PROMPT_SUBMIT : '')
       assertTerminalInputAdmitted(this, ptyId, options.inputSource)
       if (!this.ptyController?.write(ptyId, initialWrite, options.inputKind)) {
         throw new Error('terminal_not_writable')

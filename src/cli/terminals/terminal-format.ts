@@ -180,6 +180,12 @@ function formatTerminalReadLimitedWarning(terminal: RuntimeTerminalRead): string
 }
 
 export function formatTerminalSend(result: { send: RuntimeTerminalSend }): string {
+  if (result.send.refusedReason === 'pending-input') {
+    return [
+      `Input refused by ${result.send.handle}: its composer holds unsent text: ${JSON.stringify(result.send.pendingInput ?? '')}`,
+      'Nothing was sent. Wait for that text to be sent or cleared, then send again.'
+    ].join('\n')
+  }
   if (!result.send.accepted) {
     const reason = result.send.refusedReason ? `: ${result.send.refusedReason}` : ''
     return `Input refused by ${result.send.handle}${reason}.`

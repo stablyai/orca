@@ -3,6 +3,7 @@ import {
   TerminalInputPausedError
 } from '../../../terminal/input/terminal-input-admission'
 import { assertLegacyAiVaultResumeCommandAllowed } from '../../../../ai-vault/structured-sessions/structured-session-ownership'
+import { AgentPromptPendingInputError } from '../../../terminal/input/agent-prompt-pending-input-error'
 import { defineMethod } from '../../core'
 import { isUntypedTerminalInput } from '../../../../../shared/terminal/input/terminal-untyped-input'
 import { assertTerminalAgentSendable } from '../../terminal/terminal-agent-send-guard'
@@ -35,10 +36,7 @@ import {
 } from './terminal-send-input-sequence'
 
 // Every refused send reports the same zero-byte result, with the guard's reason when it has one.
-function refusedSend(
-  handle: string,
-  refusedReason?: NonNullable<ReturnType<typeof getTerminalSendGuardRefusedReason>>
-) {
+function refusedSend(handle: string, refusedReason?: RuntimeTerminalSend['refusedReason']) {
   return {
     send: { handle, accepted: false, bytesWritten: 0, ...(refusedReason ? { refusedReason } : {}) }
   }
@@ -269,6 +267,10 @@ export const TERMINAL_SEND_METHODS = [
           mobileFloorClaim.current?.rollback()
           if (acceptedPromptCheckpoint) {
             return acceptedPromptCheckpoint
+          }
+          if (error instanceof AgentPromptPendingInputError) {
+            const { send } = refusedSend(params.terminal, 'pending-input')
+            return { send: { ...send, pendingInput: error.pendingInput } }
           }
           const refusedReason = getTerminalSendGuardRefusedReason(error)
           if (refusedReason) {
