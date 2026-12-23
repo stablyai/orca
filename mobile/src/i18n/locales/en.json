@@ -4372,8 +4372,7 @@
       "harnessSwitched": "Switched from {{from}} to {{to}}",
       "changedFromCli": "Changed from the command line · {{when}}",
       "changedInChat": "Changed in this chat · {{when}}",
-      "changedAt": "Changed · {{when}}",
-      "opensDetails": "Shows the whole notice"
+      "changedAt": "Changed · {{when}}"
     },
     "lookAroundOff": {
       "turnedOff_one": "Look around turned off: the last {{count}} look failed. Turn it back on in Settings.",
@@ -4570,12 +4569,19 @@
       "metaResets": "Resets {{time}}",
       "metaLimitedAccount": "{{account}} · {{time}}",
       "autoContinue": "Auto-continue",
-      "autoContinueAt": "Auto-continue at {{time}}",
       "autoContinueFailed": "Couldn't change auto-continue. Try again.",
       "providerAccounts": "{{agent}} account",
       "providerAccountsNote": "Changes the account for every {{agent}} chat on this computer.",
       "accountOutUntil": "Out until {{time}}",
-      "accountPercentUsed": "{{value}}% used"
+      "accountPercentUsed": "{{value}}% used",
+      "continuesAt": "Continues at {{time}}",
+      "continueAt": "Continue at {{time}}",
+      "continueOnReset": "Continue when it resets",
+      "sessionReached": "Session limit reached",
+      "weeklyReached": "Weekly limit reached",
+      "weeklyModelReached": "Weekly model limit reached",
+      "creditsReached": "Extra usage limit reached",
+      "limitReached": "Usage limit reached"
     },
     "composerPlaceholder": {
       "waitingForTerminal": "Waiting for terminal…"
@@ -5224,6 +5230,14 @@
         "cantReach": "Can’t reach {{tool}}",
         "unsupported": "{{tool}} isn’t supported yet",
         "updateNeeded": "{{tool}} needs a newer Orca"
+      },
+      "step": {
+        "asks": "Waiting for you",
+        "done": "Done",
+        "current": "In progress",
+        "stopped": "Paused",
+        "failed": "Failed",
+        "todo": "Not started"
       }
     },
     "eventRow": {
@@ -5445,6 +5459,11 @@
       "earlierMessages": "Earlier messages",
       "notCarriedOver": "Not carried over",
       "carriedOver": "Carried over"
+    },
+    "card": {
+      "savedForLater": "{{what}} saved for later",
+      "moreOptions": "More options",
+      "notNow": "Not now"
     }
   },
   "sourceControl": {
@@ -8325,8 +8344,6 @@
       "startAgent": "Start {{agent}}",
       "stepReply": "First message",
       "retryFailed": "Could not try again. Try in a moment.",
-      "subtitle": "Your new bot · runs your {{agent}}",
-      "setup": "Setup",
       "failed": "Couldn’t finish setting up",
       "tryAgain": "Try again",
       "reading": "Getting to know your setup…",
@@ -8355,7 +8372,9 @@
       "toolsDone": "Looked at your MCP servers",
       "toolsNone": "No MCP servers yet",
       "toolsOne": "1 MCP server: {{names}}",
-      "toolsMany": "{{count}} MCP servers: {{names}}"
+      "toolsMany": "{{count}} MCP servers: {{names}}",
+      "settingUp": "Setting up {{name}}",
+      "fewMoments": "This takes a few moments."
     },
     "accessRequest": {
       "review": "Review"

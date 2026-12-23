@@ -390,6 +390,16 @@
     },
     "threadsSplit": {
       "resize": "Höhe des Thread-Bereichs ändern"
+    },
+    "hoverCard": {
+      "pullRequest": "Pull Request {{reference}}",
+      "mergeRequest": "Merge Request {{reference}}",
+      "issue": "Issue {{reference}}",
+      "startedByAutomation": "Von einer Automatisierung gestartet",
+      "startedBy": "Gestartet von {{name}}",
+      "madeWithCli": "Mit der Orca-CLI erstellt",
+      "stopPort": "Stoppen",
+      "stopNamedPort": "{{name}} stoppen"
     }
   },
   "app": {
@@ -1332,7 +1342,7 @@
         "textSize": "Textgröße",
         "textSizeDescription": "Gilt für Nachrichten, Aktivitäten und Eingabe. Im Chat mit {{increase}} oder {{decrease}} anpassen.",
         "codeTextSize": "Code-Textgröße",
-        "codeTextSizeDescription": "Codeblöcke, Inline-Code, Befehle und Werkzeugausgaben.",
+        "codeTextSizeDescription": "Codeblöcke, Befehle und Werkzeugausgaben.",
         "lineHeight": "Zeilenhöhe",
         "lineHeightDescription": "Zeilenabstand für Nachrichtenabsätze und Listen.",
         "lineHeightKeywordLineHeight": "Zeilenhöhe",
@@ -30955,7 +30965,6 @@
       "hideBotWorkspaces": "Arbeitsbereiche von Bots ausblenden",
       "hideBotWorkspacesAria": "Vom Bot erstellte oder übernommene Arbeitsbereiche ausschließlich unter dem Bot auflisten",
       "madeBy": "Erstellt von {{name}}",
-      "botHeader": "Bot",
       "moveToProject": "Ins Projekt verschieben",
       "heading": "Arbeitsbereiche · {{total}}"
     },
