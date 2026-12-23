@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { readAgentSessionRefusalDetails } from '../../../../../src/shared/agent-session/failures/agent-session-refusal-details'
 import { agentSessionWriteNoticeParts } from '../../../../../src/shared/agent-session/failures/agent-session-refusal-notice'
 import { agentSessionRefusalFailure } from '../../../../../src/shared/agent-session/failures/agent-session-write-failure'
@@ -66,5 +66,25 @@ describe('mobileAgentSessionWriteNoticeText earlierQueuedMessagesSent', () => {
     expect(
       mobileAgentSessionWriteNoticeText(agentSessionWriteNoticeParts(failure, 'send'), translate)
     ).toBe(text)
+  })
+})
+
+describe('mobileAgentSessionWriteNoticeText bot failures', () => {
+  it("says a bot guard's refusal in the phone's language", () => {
+    const t = vi.fn((key: string, fallback: string) =>
+      key === 'bots.failures.groupTurnInactive' ? 'Translated inactive group.' : fallback
+    )
+    const failure = agentSessionRefusalFailure({
+      code: 'agent_session_operation_invalid',
+      details: readAgentSessionRefusalDetails('agent_session_operation_invalid', {
+        reason: 'earlierQueuedMessagesSent',
+        botFailure: { code: 'groupTurnInactive' }
+      })
+    })
+    expect(
+      mobileAgentSessionWriteNoticeText(agentSessionWriteNoticeParts(failure, 'send'), t)
+    ).toBe(
+      "Some earlier queued messages were sent, but this one wasn't. Translated inactive group."
+    )
   })
 })

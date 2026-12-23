@@ -25,7 +25,10 @@ import {
 } from './structured-agent-session-queued-send-pick'
 import { tellQueuedMessageAdmitted } from '../operations/structured-agent-session-message-admitted'
 import { codexChoicesDifferFromOpeningSends } from '../options/structured-agent-session-message-options'
-import { QueuedSteersAheadBrokenError } from './structured-agent-session-queued-card-refusal'
+import {
+  QueuedSteersAheadBrokenError,
+  queuedHandOverWritten
+} from './structured-agent-session-queued-card-refusal'
 
 // What a Send answers when its pressed card is refused after steers went lives beside this file.
 export {
@@ -159,6 +162,17 @@ export async function handOverSteersAheadOfSend(
       }
       if (error instanceof QueuedMessageAdmissionUnavailableError) {
         break
+      }
+      // A write can break after it committed, so this steer counts as handed over when it was
+      // written; one that can't be read back counts as not. None behind it, nor the pressed card,
+      // goes ahead of it.
+      if (await queuedHandOverWritten(ctx, clientMessageId, false)) {
+        handedOver += 1
+        tellQueuedMessageAdmitted(context.deps, ctx.sessionId, record, {
+          clientMessageId,
+          body: card.body,
+          steer: true
+        })
       }
       // Earlier ones already reached the agent, so the Send says they went; the failure is logged.
       if (handedOver > 0) {

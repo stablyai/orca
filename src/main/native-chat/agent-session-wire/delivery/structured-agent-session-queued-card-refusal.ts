@@ -68,6 +68,21 @@ export function earlierQueuedMessagesSentRefusal(refusal?: unknown): AgentSessio
   )
 }
 
+/** Whether a hand-off's submission was written, read back by its id when its write threw: a write
+ *  can throw after it committed. `unreadable`: what a read that fails counts as. */
+export async function queuedHandOverWritten(
+  ctx: Pick<AgentSessionTurnContext, 'journal'>,
+  submissionId: string,
+  unreadable: boolean
+): Promise<boolean> {
+  return Promise.resolve()
+    .then(() => ctx.journal.reads.submission(submissionId))
+    .then(
+      (found) => found !== undefined,
+      () => unreadable
+    )
+}
+
 /** A Send's answer when the hand-off of its pressed card threw: the refusal the person is shown, or
  *  undefined when the throw was no refusal and the Send rethrows it. `submissionId`: the pressed
  *  card's own hand-off, read to tell whether it was written before what broke. */
@@ -92,12 +107,7 @@ export async function queuedCardRefusalAnswer(
   // Broken, not refused, after steers went: they went, and this one did not unless its hand-off was
   // written. Written, or unknown, the Send rethrows rather than say it was not sent.
   if (sentAhead > 0 && !isQueuedCardRefusal(error)) {
-    const written = await Promise.resolve()
-      .then(() => ctx.journal.reads.submission(submissionId))
-      .then(
-        (found) => found !== undefined,
-        () => true
-      )
+    const written = await queuedHandOverWritten(ctx, submissionId, true)
     if (written) {
       return undefined
     }

@@ -363,6 +363,37 @@ it('says the earlier steers went when a later one breaks, and logs what broke', 
   expect(rig.admitted).toHaveBeenCalledTimes(1)
 })
 
+describe('a steer ahead that breaks', () => {
+  it('counts it as gone when it was written before it broke, and holds the pressed card', async () => {
+    rig.breaks.set('first', 'after')
+    const answer = await rig.sendNowAnswer(rig.cards.get('pressed')!)
+    expect(answer).toMatchObject({
+      ok: false,
+      refusal: {
+        code: 'agent_session_operation_invalid',
+        details: { reason: 'earlierQueuedMessagesSent' }
+      }
+    })
+    expect(rig.handedOver).toEqual(['first'])
+    expect(rig.admitted.mock.calls.map(([message]) => message.clientMessageId)).toEqual([
+      rig.submitted.get('first')
+    ])
+    expect([rig.state('second'), rig.state('pressed')]).toEqual(['waiting', 'waiting'])
+    expect(rig.warn).toHaveBeenCalledWith(
+      expect.any(String),
+      expect.objectContaining({ error: expect.objectContaining({ message: 'lost the reply' }) })
+    )
+  })
+
+  it('still throws when it broke before it was written and none went before it', async () => {
+    rig.breaks.set('first', 'before')
+    await expect(rig.sendNowAnswer(rig.cards.get('pressed')!)).rejects.toThrow('disk full')
+    expect(rig.handedOver).toEqual([])
+    expect(rig.admitted).not.toHaveBeenCalled()
+    expect(rig.state('pressed')).toBe('waiting')
+  })
+})
+
 describe('a pressed card refused after the steers ahead of it went', () => {
   it.each([
     [
