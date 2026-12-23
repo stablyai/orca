@@ -5416,8 +5416,7 @@
       "waitingUntil": "Waiting until {{time}}",
       "updated": "Updated",
       "created": "Created",
-      "ran": "Ran",
-      "didNotStart": "{{name}} didn’t start"
+      "ran": "Ran"
     },
     "botContext": {
       "soulUpdated": "Soul updated",
