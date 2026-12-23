@@ -201,6 +201,17 @@ describe('a call under a relayed WSL host selector', () => {
     expect(failure instanceof Error ? failure.message : '').not.toContain('your computer')
   })
 
+  it('refuses, unsent, a selection that must come from the socket that sends the call', async () => {
+    const paramsForStatus = vi.fn()
+    await expect(
+      client().call('repo.list', undefined, {
+        requestSelection: { paramsForStatus, separateSocketRefusal: 'Not on this route.' }
+      })
+    ).rejects.toMatchObject({ message: 'Not on this route.', data: { requestSent: false } })
+    expect(paramsForStatus).not.toHaveBeenCalled()
+    expect(sent).toEqual([])
+  })
+
   it('reads the WSL host’s status afresh for every call that selects params from it', async () => {
     const runtime = client()
     const selection = {

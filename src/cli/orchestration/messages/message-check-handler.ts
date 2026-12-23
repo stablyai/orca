@@ -133,6 +133,8 @@ export const ORCHESTRATION_CHECK_HANDLER: Record<string, CommandHandler> = {
 /** Checked on the connection that sends the read, so a runtime replaced in between cannot take it. */
 function namedDispatchSelection(params: unknown): RuntimeRequestSelection {
   return {
+    separateSocketRefusal:
+      "A named Dispatch cannot be read through a paired machine's WSL host. Run check inside that WSL host, or check without --dispatch. No messages were read.",
     paramsForStatus: (status) => {
       const capabilities =
         typeof status === 'object' &&
