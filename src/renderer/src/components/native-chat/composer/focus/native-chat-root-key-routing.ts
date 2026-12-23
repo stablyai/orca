@@ -48,9 +48,8 @@ export function routeNativeChatRootKeyToInput(
   if (!shouldRedirectNativeChatTyping(event, platform === 'darwin')) {
     return
   }
-  if (!composer?.insertTypedText(event.key)) {
-    return
+  // Let Chromium deliver the first character or IME composition to the newly focused editor.
+  if (composer?.focus()) {
+    event.stopPropagation()
   }
-  event.preventDefault()
-  event.stopPropagation()
 }
