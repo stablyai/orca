@@ -41,6 +41,8 @@ class OrcaLiveAlertsModule : Module() {
 
     OnCreate {
       LiveAlertBridge.attachSink(sink)
+      // A crash, force-stop or OEM battery kill can leave an ongoing card with nothing behind it.
+      sweepStaleNotification()
     }
 
     OnDestroy {
@@ -54,8 +56,8 @@ class OrcaLiveAlertsModule : Module() {
 
     // Main queue: service and notification calls stay ordered, and HeadlessJsTaskContext must
     // start tasks on the UI thread.
-    AsyncFunction("show") { payloadJson: String ->
-      show(payloadJson)
+    AsyncFunction("show") { payloadJson: String, channelName: String?, channelDescription: String? ->
+      show(payloadJson, channelName, channelDescription)
     }.runOnQueue(Queues.MAIN)
 
     AsyncFunction("finish") { payloadJson: String? ->
@@ -99,18 +101,27 @@ class OrcaLiveAlertsModule : Module() {
       "sdkInt" to sdk,
       "notificationsEnabled" to (manager?.areNotificationsEnabled() == true),
       "promotionApi" to (sdk >= 36),
-      "canPostPromoted" to canPostPromoted
+      "canPostPromoted" to canPostPromoted,
+      "manufacturer" to Build.MANUFACTURER.lowercase()
     )
   }
 
-  private fun show(payloadJson: String): String {
+  private fun show(
+    payloadJson: String,
+    channelName: String?,
+    channelDescription: String?
+  ): String {
     val payload = LiveAlertPayload.parse(payloadJson) ?: return RESULT_UNAVAILABLE
     val context = reactContextOrNull() ?: return RESULT_UNAVAILABLE
     val manager = notificationManager() ?: return RESULT_UNAVAILABLE
     if (!manager.areNotificationsEnabled()) {
       return RESULT_UNAVAILABLE
     }
-    LiveAlertNotificationFactory.ensureChannel(context)
+    if (channelName != null) {
+      LiveAlertNotificationFactory.ensureChannel(context, channelName, channelDescription ?: "")
+    } else {
+      LiveAlertNotificationFactory.ensureChannel(context)
+    }
     LiveAlertBridge.latestPayload = payload
     val running = LiveAlertBridge.service
     if (running != null) {
@@ -157,6 +168,25 @@ class OrcaLiveAlertsModule : Module() {
     endKeepAlive()
   }
 
+  /**
+   * Cancel an ongoing notification no session owns: without this, a card posted by a process that
+   * was killed afterwards says "Working" until it is swiped. A final card has its own timeout.
+   */
+  private fun sweepStaleNotification() {
+    val manager = notificationManager() ?: return
+    val owned =
+      LiveAlertBridge.service != null || LiveAlertBridge.latestPayload != null
+    // getActiveNotifications is API 23 and minSdk is 24.
+    val active =
+      manager.activeNotifications.any {
+        it.id == LiveAlertNotificationFactory.NOTIFICATION_ID && it.isOngoing
+      }
+    if (LiveAlertLifetime.sweepsOnStartup(owned, active)) {
+      manager.cancel(LiveAlertNotificationFactory.NOTIFICATION_ID)
+      Log.i(LiveAgentService.TAG, "sweep=cancelled-stale")
+    }
+  }
+
   // React Native pauses JS timers in the background unless a Headless JS task is running; this one
   // runs (no timeout) for as long as the foreground service does. JS registers it in index.js.
   private fun startKeepAlive() {
@@ -174,6 +204,8 @@ class OrcaLiveAlertsModule : Module() {
       }
   }
 
+  // The single owner of ending the task: JS only settles its own promise, and React Native reports
+  // the task finished from here. Clear the id first so a re-entrant stop is a no-op.
   private fun endKeepAlive() {
     val taskId = keepAliveTaskId ?: return
     keepAliveTaskId = null

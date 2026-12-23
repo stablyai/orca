@@ -1,0 +1,29 @@
+package expo.modules.orcalivealerts
+
+/**
+ * When the notification may outlive its session. Pure so the decisions are testable on the JVM:
+ * the service and the module only supply the facts.
+ */
+internal object LiveAlertLifetime {
+  /** Ongoing posts carry this timeout; every update re-arms it, so a dead session clears in ~2 min. */
+  const val ONGOING_STALE_MS = 120_000L
+
+  /** The detached final card keeps its own, longer timeout so a result can be read. */
+  const val FINAL_TIMEOUT_MS = 600_000L
+
+  /** Null means no timeout: a build without the API keeps the notification until it is cancelled. */
+  fun timeoutFor(isOngoing: Boolean): Long? = if (isOngoing) ONGOING_STALE_MS else FINAL_TIMEOUT_MS
+
+  /**
+   * A destroyed service removes its ongoing notification: nothing will update it again, and a
+   * stale "Working" is worse than none. A finished session keeps whatever it left behind.
+   */
+  fun cancelsOnDestroy(foreground: Boolean, finished: Boolean): Boolean = foreground && !finished
+
+  /**
+   * The app start sweep: a notification left by a killed process is stale only when no session owns
+   * it. A final card is left to its own timeout.
+   */
+  fun sweepsOnStartup(owned: Boolean, notificationOngoing: Boolean): Boolean =
+    !owned && notificationOngoing
+}

@@ -60,9 +60,10 @@ function last<T>(items: readonly T[]): T | undefined {
 
 const flush = () => new Promise<void>((resolve) => setTimeout(resolve, 0))
 
-function harness(showResult: LiveAlertShowResult = 'foreground-service') {
+function harness(showResult: LiveAlertShowResult = 'foreground-service', pushEnabled = true) {
   let now = START
   let connected = true
+  let push = pushEnabled
   const replies: Reply[] = []
   const calls: NativeCall[] = []
   const keepAlive: boolean[] = []
@@ -90,7 +91,8 @@ function harness(showResult: LiveAlertShowResult = 'foreground-service') {
     },
     setKeepAlive: (active) => {
       keepAlive.push(active)
-    }
+    },
+    isPushEnabled: () => push
   })
   controller.setPreferences({ enabled: true })
   return {
@@ -104,6 +106,9 @@ function harness(showResult: LiveAlertShowResult = 'foreground-service') {
     },
     disconnect: () => {
       connected = false
+    },
+    setPushEnabled: (next: boolean) => {
+      push = next
     },
     /** One tick whose read answers with `worktrees`. */
     poll: async (worktrees: readonly Worktree[]) => {
@@ -138,7 +143,7 @@ describe('LiveAlertsController', () => {
   })
 
   it('lingers on Done for 10 s, then leaves the final notification', async () => {
-    const h = harness()
+    const h = harness('foreground-service', false)
     await h.poll(rows(row()))
     h.advance(3_000)
     await h.poll(rows(row({ state: 'done', lastAssistantMessage: 'Created hello.txt.' })))
@@ -187,6 +192,39 @@ describe('LiveAlertsController', () => {
     await flush()
     expect(last(h.calls)?.kind).toBe('cancel')
     expect(last(h.keepAlive)).toBe(false)
+  })
+
+  it('skips the final card when push already announces completion', async () => {
+    const h = harness('foreground-service', true)
+    await h.poll(rows(row()))
+    h.advance(3_000)
+    await h.poll(rows(row({ state: 'done' })))
+    expect(last(h.calls)).toMatchObject({ kind: 'show', payload: { phase: 'lingering' } })
+    h.advance(10_000)
+    await h.poll(rows(row({ state: 'done' })))
+    // finish(null): the notification goes away instead of showing a second completion.
+    expect(last(h.calls)).toEqual({ kind: 'finish', payload: null })
+    expect(last(h.keepAlive)).toBe(false)
+  })
+
+  it('keeps the final card when push only announces agents that need input', async () => {
+    const h = harness('foreground-service', false)
+    await h.poll(rows(row()))
+    h.advance(3_000)
+    await h.poll(rows(row({ state: 'done', lastAssistantMessage: 'Created hello.txt.' })))
+    h.advance(10_000)
+    await h.poll(rows(row({ state: 'done', lastAssistantMessage: 'Created hello.txt.' })))
+    expect(last(h.calls)).toMatchObject({ kind: 'finish', payload: { phase: 'final' } })
+  })
+
+  it('retries the foreground service after a notification-only post', async () => {
+    const h = harness('notification-only', false)
+    await h.poll(rows(row()))
+    expect(last(h.calls)).toMatchObject({ kind: 'show' })
+    h.advance(3_000)
+    await h.poll(rows(row()))
+    // Nothing changed, but the service start is still owed a retry.
+    expect(h.shown()).toHaveLength(2)
   })
 
   it('reports a lost desktop, then ends after 90 s without fresh rows', async () => {

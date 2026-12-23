@@ -39,6 +39,8 @@ export type LiveAlertsControllerDeps = {
   native: LiveAlertsNativePort
   /** Keeps relays and JS running in the background while the notification is up. */
   setKeepAlive: (active: boolean) => void
+  /** Push notifications already announce a finished agent; the final live card would double it. */
+  isPushEnabled: () => boolean
 }
 
 type ShowStep = Extract<LiveSessionStep, { kind: 'show' }>
@@ -55,6 +57,11 @@ export class LiveAlertsController {
   private sentJson: string | null = null
   /** Notifications are off: stay quiet until no agent is active, then try again. */
   private unavailable = false
+  /**
+   * The notification is posted without its foreground service (Android 12+ refuses the start from
+   * the background). Nothing ticks it, so the next tick tries the service again.
+   */
+  private serviceRetryPending = false
   private nativeQueue: Promise<void> = Promise.resolve()
 
   constructor(private readonly deps: LiveAlertsControllerDeps) {
@@ -179,10 +186,13 @@ export class LiveAlertsController {
   private show(step: ShowStep, agents: readonly LiveAgent[]): void {
     const payload = this.showPayload(step, agents)
     const json = payload ? JSON.stringify(payload) : null
-    if (!payload || json === this.sentJson) {
+    // A pending service retry must repost even when nothing changed.
+    if (!payload || (json === this.sentJson && !this.serviceRetryPending)) {
       return
     }
     this.sentJson = json
+    // One retry per change: a post that is still notification-only re-arms it on its own result.
+    this.serviceRetryPending = false
     this.enqueue(async () => {
       const result = await this.deps.native.show(payload)
       if (result === 'unavailable') {
@@ -190,7 +200,9 @@ export class LiveAlertsController {
         this.unavailable = true
         this.sentJson = null
         this.evaluate()
+        return
       }
+      this.serviceRetryPending = result === 'notification-only'
     })
   }
 
@@ -198,7 +210,7 @@ export class LiveAlertsController {
     const input = this.payloadInput(step.session, agents)
     switch (step.mode) {
       case 'live':
-        return buildLivePayload(input)
+        return buildLivePayload(input, this.deps.now())
       case 'lingering':
         return buildLingerPayload(input)
       case 'disconnected':
@@ -210,14 +222,16 @@ export class LiveAlertsController {
     final: 'done' | 'disconnected',
     session: LiveSessionView,
     agents: readonly LiveAgent[]
-  ): LiveAlertPayload {
+  ): LiveAlertPayload | null {
     if (final === 'disconnected') {
       return buildDisconnectedPayload(session.startedAt, 'final')
     }
-    return buildFinalPayload(this.payloadInput(session, agents))
+    return buildFinalPayload(this.payloadInput(session, agents), {
+      pushEnabled: this.deps.isPushEnabled()
+    })
   }
 
-  private finish(payload: LiveAlertPayload): void {
+  private finish(payload: LiveAlertPayload | null): void {
     this.sentJson = null
     this.enqueue(() => this.deps.native.finish(payload))
   }

@@ -6,6 +6,7 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.content.res.Configuration
 import android.graphics.drawable.Icon
 import android.os.Build
 import android.os.Bundle
@@ -15,6 +16,9 @@ import android.os.Bundle
  * BigText, Call, Progress or Metric style; request promotion; be ongoing; have a content title;
  * have no custom RemoteViews; not be a group summary; not be colorized; and sit on a channel that
  * is not IMPORTANCE_MIN. Older Android gets the same notification without the promotion calls.
+ *
+ * Nothing here uses a native chronometer: ColorOS 17 strips a promoted card's body copy down to
+ * title, clock and subtext when one is set, so the elapsed time is formatted text (elapsedText).
  */
 internal object LiveAlertNotificationFactory {
   const val CHANNEL_ID = "orca-live-activity"
@@ -23,7 +27,6 @@ internal object LiveAlertNotificationFactory {
   private const val REQUEST_OPEN = 7301
   private const val REQUEST_HIDE = 7302
   private const val REQUEST_DELETE = 7303
-  private const val FINAL_TIMEOUT_MS = 600_000L
   private const val CHANNEL_NAME = "Live agent activity"
   private const val CHANNEL_DESCRIPTION = "Ongoing status while coding agents run on your desktop"
   // Notification.EXTRA_REQUEST_PROMOTED_ONGOING; the literal avoids depending on SDK stubs.
@@ -32,14 +35,13 @@ internal object LiveAlertNotificationFactory {
   private val PENDING_FLAGS = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
 
   /** Silent and badge-free. IMPORTANCE_DEFAULT because Live Updates refuse IMPORTANCE_MIN. */
-  fun ensureChannel(context: Context) {
+  fun ensureChannel(context: Context, name: String = CHANNEL_NAME, description: String = CHANNEL_DESCRIPTION) {
     if (Build.VERSION.SDK_INT < 26) {
       return
     }
     val manager = context.getSystemService(NotificationManager::class.java) ?: return
-    val channel =
-      NotificationChannel(CHANNEL_ID, CHANNEL_NAME, NotificationManager.IMPORTANCE_DEFAULT)
-    channel.description = CHANNEL_DESCRIPTION
+    val channel = NotificationChannel(CHANNEL_ID, name, NotificationManager.IMPORTANCE_DEFAULT)
+    channel.description = description
     channel.setSound(null, null)
     channel.enableVibration(false)
     channel.setShowBadge(false)
@@ -63,14 +65,16 @@ internal object LiveAlertNotificationFactory {
     if (subText != null) {
       builder.setSubText(subText)
     }
-    applyStyle(builder, payload)
+    applyStyle(context, builder, payload)
+    // Re-armed on every post and update, so a session that stops updating clears itself.
+    val timeout = LiveAlertLifetime.timeoutFor(payload.isOngoing)
+    if (timeout != null && Build.VERSION.SDK_INT >= 26) {
+      builder.setTimeoutAfter(timeout)
+    }
     if (payload.isOngoing) {
       applyOngoing(context, builder, payload)
     } else {
       builder.setAutoCancel(true)
-      if (Build.VERSION.SDK_INT >= 26) {
-        builder.setTimeoutAfter(FINAL_TIMEOUT_MS)
-      }
     }
     return builder.build()
   }
@@ -88,11 +92,13 @@ internal object LiveAlertNotificationFactory {
 
   // API 36+: a ProgressStyle bar (one segment per session agent) once a session has 2+ agents,
   // else BigText. Older Android: BigText plus the classic progress bar.
-  private fun applyStyle(builder: Notification.Builder, payload: LiveAlertPayload) {
+  private fun applyStyle(context: Context, builder: Notification.Builder, payload: LiveAlertPayload) {
     val total = payload.progressTotal
     val finished = payload.progressFinished ?: 0
     if (Build.VERSION.SDK_INT >= 36 && total != null && total >= 2) {
-      val segment = Notification.ProgressStyle.Segment(total).setColor(ACCENT_COLOR)
+      // Never indeterminate on a ProgressStyle: it hides the tracker and reads as a stalled card.
+      val segment =
+        Notification.ProgressStyle.Segment(total).setColor(segmentColor(context))
       val style =
         Notification.ProgressStyle()
           .setProgressSegments(listOf(segment))
@@ -110,19 +116,18 @@ internal object LiveAlertNotificationFactory {
     }
   }
 
-  private fun applyOngoing(
-    context: Context,
-    builder: Notification.Builder,
-    payload: LiveAlertPayload
-  ) {
+  // ColorOS 17 greys a segment that does not clear 3:1 against the shade, so measure and fall back.
+  private fun segmentColor(context: Context): Int {
+    val night = context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
+    return LiveAlertContrast.segmentColor(night == Configuration.UI_MODE_NIGHT_YES)
+  }
+
+  private fun applyOngoing(context: Context, builder: Notification.Builder, payload: LiveAlertPayload) {
     // A swipe (Android 14+ lets users dismiss ongoing notifications) or Hide ends the session.
     builder
       .setOngoing(true)
       .setDeleteIntent(serviceIntent(context, LiveAgentService.ACTION_DISMISSED, REQUEST_DELETE))
       .addAction(hideAction(context))
-    if (!payload.isLingering) {
-      builder.setUsesChronometer(true)
-    }
     if (Build.VERSION.SDK_INT >= 31) {
       builder.setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE)
     }

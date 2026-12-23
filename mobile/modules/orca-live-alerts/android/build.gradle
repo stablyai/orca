@@ -19,4 +19,7 @@ dependencies {
   // expo-modules-core links react-android as `implementation`, so it is not on this classpath by
   // itself; the React Native Gradle plugin pins the version to the app's react-native.
   implementation 'com.facebook.react:react-android'
+  testImplementation 'junit:junit:4.13.2'
+  // The android.jar used by JVM unit tests stubs org.json, so payload parsing needs a real one.
+  testImplementation 'org.json:json:20240303'
 }

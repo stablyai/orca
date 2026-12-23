@@ -20,6 +20,8 @@ import android.util.Log
 class LiveAgentService : Service() {
   private val handler = Handler(Looper.getMainLooper())
   private var foreground = false
+  /** The session reached a terminal rendering; onDestroy must leave it alone. */
+  private var finished = false
   private var loggedPhase: String? = null
   private val tick =
     object : Runnable {
@@ -72,6 +74,7 @@ class LiveAgentService : Service() {
 
   /** Ends the session: the notification becomes [finalPayload] when given, else it is removed. */
   internal fun finish(finalPayload: LiveAlertPayload?) {
+    finished = true
     handler.removeCallbacks(tick)
     if (finalPayload != null) {
       stopForeground(STOP_FOREGROUND_DETACH)
@@ -96,8 +99,24 @@ class LiveAgentService : Service() {
     finish(null)
   }
 
+  /**
+   * Swiping Orca from Recents: JavaScript state is gone, so the session cannot continue. Remove the
+   * ongoing card rather than leave a "Working" nothing will update, and end the keep-alive.
+   */
+  override fun onTaskRemoved(rootIntent: Intent?) {
+    Log.i(TAG, "task=removed")
+    finish(null)
+    super.onTaskRemoved(rootIntent)
+  }
+
   override fun onDestroy() {
     handler.removeCallbacks(tick)
+    if (LiveAlertLifetime.cancelsOnDestroy(foreground, finished)) {
+      // Destroyed without finish(): nothing updates this card again.
+      stopForeground(STOP_FOREGROUND_REMOVE)
+      notificationManager()?.cancel(LiveAlertNotificationFactory.NOTIFICATION_ID)
+      Log.i(TAG, "fgs=destroyed-cancelled")
+    }
     LiveAlertBridge.detachService(this)
     super.onDestroy()
   }
