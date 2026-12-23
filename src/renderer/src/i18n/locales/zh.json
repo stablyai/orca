@@ -332,7 +332,10 @@
       },
       "worktreeCardStyle": {
         "prFocused": "PR 优先",
-        "minimal": "极简"
+        "minimal": "极简",
+        "preview": "预览",
+        "sampleTitle": "修复结账总额",
+        "sampleAgentMessage": "总额现已含税"
       },
       "warpThemes": {
         "couldNotReadFile": "无法读取文件。",
@@ -12124,7 +12127,7 @@
             },
             "worktreeCardStyle": {
               "title": "卡片样式",
-              "description": "选择侧边栏中工作区卡片的样式"
+              "description": "工作区卡片的样式"
             },
             "appRail": {
               "title": "应用栏",
@@ -30299,7 +30302,7 @@
       "distroReplacedFoldersUnreadable": "无法检查 {{distro}} 中有哪些项目文件夹，因此未移动任何内容。请再次选择“移至主机”。",
       "distroReplacedRegistryUnreadable": "无法读取 Windows 的 WSL 发行版列表，因此未移动任何内容。请再次选择“移至主机”。",
       "distroReplacedMoveRunning": "移至 {{distro}} 主机的操作已在进行中。完成后请再次选择“移至主机”。",
-      "deferred": "正在完成到 {{distro}} 主机的移动：部分终端仍在忙碌",
+      "deferred": "正在完成到 {{distro}} 主机的移动：部分终端或聊天仍在忙碌",
       "stuck": "之前一次到 {{distro}} 主机的移动尚未完全结束",
       "declined": "移动已暂停，因为你已将这些项目恢复到此电脑",
       "stateLost": "Orca 丢失了你之前为 {{distro}} 做的选择，因此不会自动移动这些项目",
@@ -32119,6 +32122,8 @@
       "older": "显示 {{count}} 个更早的",
       "moreMatches_one": "还有 {{count}} 个匹配结果。输入更完整的名称以缩小范围",
       "moreMatches_other": "还有 {{count}} 个匹配项。输入更完整的名称以缩小范围",
+      "moreRuns_one": "另外 {{count}} 次运行",
+      "moreRuns_other": "另外 {{count}} 次运行",
       "searchFailed": "无法搜索此 bot 的聊天",
       "searchRetry": "重试",
       "showMoreWorkers_one": "再显示 {{count}} 个工作者",

@@ -1156,6 +1156,7 @@ import {
 } from './terminal/terminal-daemon-params'
 import {
   TerminalAgentId,
+  TerminalAgentStatus,
   TerminalFocus,
   TerminalHandle,
   TerminalInspectProcess,
@@ -2548,7 +2549,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'terminal.ackOutput': TerminalAckOutput,
   'terminal.adoptOrphans': TerminalAdoptOrphans,
   'terminal.agentId': TerminalAgentId,
-  'terminal.agentStatus': TerminalHandle,
+  'terminal.agentStatus': TerminalAgentStatus,
   'terminal.chatAgentState': TerminalChatAgentState,
   'terminal.clearBuffer': TerminalHandle,
   'terminal.close': TerminalHandle,

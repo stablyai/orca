@@ -988,7 +988,10 @@
       },
       "worktreeCardStyle": {
         "prFocused": "Centré sur les PR",
-        "minimal": "Minimal"
+        "minimal": "Minimal",
+        "preview": "Aperçu",
+        "sampleTitle": "Corriger le total du paiement",
+        "sampleAgentMessage": "Les totaux incluent désormais les taxes"
       },
       "warpThemes": {
         "couldNotReadFile": "Impossible de lire le fichier.",
@@ -13059,7 +13062,7 @@
             },
             "worktreeCardStyle": {
               "title": "Style des cartes",
-              "description": "Choisissez l'apparence des cartes d'espace de travail dans la barre latérale."
+              "description": "Apparence des cartes d'espace de travail."
             },
             "appRail": {
               "title": "Barre d'application",
@@ -30966,7 +30969,7 @@
       "distroReplacedFoldersUnreadable": "Impossible de vérifier quels dossiers de projet sont dans {{distro}}, rien n’a donc été déplacé. Choisissez à nouveau Déplacer vers l’hôte.",
       "distroReplacedRegistryUnreadable": "Impossible de lire la liste des distributions WSL de Windows, rien n’a donc été déplacé. Choisissez à nouveau Déplacer vers l’hôte.",
       "distroReplacedMoveRunning": "Un déplacement vers l’hôte de {{distro}} est déjà en cours. Choisissez à nouveau Déplacer vers l’hôte quand il sera terminé.",
-      "deferred": "Finalisation de votre déplacement vers l'hôte {{distro}} : certains terminaux sont encore occupés.",
+      "deferred": "Finalisation de votre déplacement vers l'hôte {{distro}} : certains terminaux ou chats sont encore occupés.",
       "stuck": "Un déplacement précédent vers l'hôte {{distro}} n'est pas encore entièrement finalisé.",
       "declined": "Le déplacement est en pause, car vous avez ramené ces projets sur cet ordinateur.",
       "stateLost": "Orca a perdu votre choix précédent pour {{distro}} et ne déplacera donc pas ces projets de lui-même.",
@@ -33226,6 +33229,9 @@
       "moreMatches_one": "{{count}} autre résultat. Saisissez davantage de caractères du nom pour affiner la recherche.",
       "moreMatches_other": "{{count}} autres résultats. Saisissez davantage de caractères du nom pour affiner la recherche.",
       "moreMatches_many": "{{count}} autres résultats. Saisissez davantage de caractères du nom pour affiner la recherche.",
+      "moreRuns_one": "{{count}} autre exécution",
+      "moreRuns_many": "{{count}} autres exécutions",
+      "moreRuns_other": "{{count}} autres exécutions",
       "searchFailed": "Impossible de rechercher dans les chats de ce bot.",
       "hideOlder": "Masquer les plus anciens",
       "delete": "Supprimer le chat",

@@ -8311,8 +8311,6 @@
     "items": {
       "chat": {
         "opensInItems": "Abre em Itens",
-        "moreItems": "+{{count}} mais",
-        "commentOn": "Em",
         "marked": "Marcou {{items}} como Concluído",
         "canceled": "Cancelou {{items}}",
         "added": "Adicionou {{items}}",
@@ -8331,12 +8329,10 @@
         "youMoved": "Você moveu {{items}} para {{status}}",
         "youChanged": "Você alterou {{items}}",
         "changes": "{{from}} → {{to}} · {{count}} alterações",
-        "chipLabel": "{{title}}, {{status}}",
         "addedAndMoved": "Adicionou e moveu {{items}} para {{status}}",
         "addedAndAsked": "Adicionou e perguntou a você sobre {{items}}",
         "addedAndDone": "Adicionou e marcou {{items}} como Concluído",
         "addedAndCanceled": "Adicionou e cancelou {{items}}",
-        "openChat": "Abrir {{chat}}",
         "byChat": {
           "moved": "{{chat}} moveu {{items}} para {{status}}",
           "askedYou": "{{chat}} perguntou a você sobre {{items}}",
@@ -9216,6 +9212,9 @@
       "moreMatches_many": "Mais {{count}} correspondências. Digite mais do nome para refinar a busca.",
       "moreMatches_one": "Mais {{count}} correspondência. Digite mais do nome para refinar a busca.",
       "moreMatches_other": "Mais {{count}} correspondências. Digite mais do nome para refinar a busca.",
+      "moreRuns_one": "Mais {{count}} execução",
+      "moreRuns_many": "Mais {{count}} execuções",
+      "moreRuns_other": "Mais {{count}} execuções",
       "readFailedTitle": "Não foi possível carregar os chats",
       "runningCount": "{{count}} em execução",
       "needsYouCount": "{{count}} aguardando você",

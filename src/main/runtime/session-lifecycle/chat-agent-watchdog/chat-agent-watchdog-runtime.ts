@@ -56,9 +56,11 @@ export abstract class OrcaRuntimeWithChatAgentWatchdog extends OrcaRuntimeWithWi
     this.chatAgentWatchdogInstance?.noteCommandFinished(ptyId, exitCode)
   }
 
-  override async getTerminalAgentStatus(handle: string): Promise<RuntimeTerminalAgentStatus> {
-    const status = await super.getTerminalAgentStatus(handle)
-    const chatAgent = await this.chatAgentStateForHandle(handle)
+  override async getTerminalAgentStatus(
+    ...args: Parameters<OrcaRuntimeWithWindowOwnership['getTerminalAgentStatus']>
+  ): Promise<RuntimeTerminalAgentStatus> {
+    const status = await super.getTerminalAgentStatus(...args)
+    const chatAgent = await this.chatAgentStateForHandle(args[0])
     return chatAgent ? { ...status, chatAgent } : status
   }
 
@@ -126,8 +128,7 @@ export abstract class OrcaRuntimeWithChatAgentWatchdog extends OrcaRuntimeWithWi
       return undefined
     }
     const watchdog = this.startChatAgentWatchdog()
-    this.kickChatAgentHeartbeat()
-    await this.chatAgentWatchdogLoaded
+    await this.chatAgentRecordsReady()
     const ptyId = this.resolveLiveLeafForHandle(handle)?.ptyId
     const pane = ptyId ? this.chatAgentPaneForPty(ptyId) : null
     return pane && watchdog && (await watchdog.confirmGone(pane)) ? 'agent-exited' : undefined
