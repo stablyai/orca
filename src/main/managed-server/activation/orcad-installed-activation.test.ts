@@ -133,7 +133,7 @@ describe('activating a bundle whose build identity is unreadable', () => {
   })
 })
 
-it('uses the counted instance for a delayed stop and leaves it serving when the fence expires', async () => {
+async function activateWithCountedIncumbent(recountDelayMs = 0) {
   const host = servingHost()
   host.managedStop = 'stays'
   scriptHost(host)
@@ -160,11 +160,12 @@ it('uses the counted instance for a delayed stop and leaves it serving when the 
     chatSessions: 1,
     activeChatSessions: 0
   }
-  const deadline = Date.parse('2026-02-02T00:01:00.000Z')
-  const recount = vi.fn(async (_fenceId?: string) => ({
-    ...census,
-    admissionClosedUntil: deadline
-  }))
+  let clock = Date.parse('2026-02-02T00:00:00.000Z')
+  const deadline = clock + recountDelayMs + 60_000
+  const recount = vi.fn(async (_fenceId?: string) => {
+    clock += recountDelayMs
+    return { ...census, admissionClosedUntil: deadline }
+  })
   const release = vi.fn(async (_fenceId?: string) => {})
   const result = await activateInstalledOrcad(
     {
@@ -181,12 +182,18 @@ it('uses the counted instance for a delayed stop and leaves it serving when the 
       force: 'live-terminals',
       recountCensus: recount,
       releaseIncumbentAdmission: release,
-      now: () => new Date('2026-02-02T00:00:00.000Z')
+      now: () => new Date(clock)
     },
     CANDIDATE,
     computeRemoteInstallDir(ORCAD_INSTALL_MODEL, '/srv/example', CANDIDATE),
     { retainOnError: () => {}, retain: () => {}, recovered: () => {} }
   )
+  return { host, result, journalBeforeStop, deadline, recount, release }
+}
+
+it('uses the counted instance for a delayed stop and leaves an unconfirmed incumbent serving', async () => {
+  const { host, result, journalBeforeStop, deadline, recount, release } =
+    await activateWithCountedIncumbent()
   expect(result).toMatchObject({
     outcome: 'installed-not-activated',
     code: 'orcad_outgoing_stop_incomplete'
@@ -216,4 +223,17 @@ it('uses the counted instance for a delayed stop and leaves it serving when the 
   expect(settled).not.toHaveProperty('stopRequest')
   expect(recount).toHaveBeenCalledExactlyOnceWith(request.transactionId)
   expect(release).toHaveBeenCalledExactlyOnceWith(request.transactionId)
+})
+
+it('does not dispatch a managed stop after the admission deadline for dispatch passes', async () => {
+  const { host, result, recount, release } = await activateWithCountedIncumbent(46_000)
+  expect(result).toMatchObject({
+    outcome: 'installed-not-activated',
+    code: 'orcad_update_terminal_census_unavailable'
+  })
+  expect(host.commands.filter((command) => command.includes('--complete-managed-stop '))).toEqual(
+    []
+  )
+  expect(host.alive.has(INCUMBENT)).toBe(true)
+  expect(release).toHaveBeenCalledExactlyOnceWith(recount.mock.calls[0]?.[0])
 })
