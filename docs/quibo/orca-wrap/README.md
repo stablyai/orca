@@ -22,7 +22,7 @@ This folder holds the plan for making Quibo the outer layer that wraps Orca. The
 
 - Docs-only changes to the wrap plan go in this folder, in English, through a PR. Omar merges.
 - The Quibo Page "Quibo sobre Orca" is a view of these files. When the plan changes, update these files first, then refresh the Page.
-- Task IDs Q-400..Q-415 are **proposed**. Replace them with real IDs once the tickets exist.
+- Task IDs Q-400..Q-417 are placeholders. [PLAN.md](./PLAN.md) lists what is done and what is left.
 
 ## Phase status
 

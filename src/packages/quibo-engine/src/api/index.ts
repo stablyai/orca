@@ -150,6 +150,10 @@ export function createApiServer(context: EngineContext): ApiServer {
         handle(request).then(
           (body) => reply(response, 200, body),
           (error) => {
+            // The client hung up before it had sent its request: nobody to answer, nothing failed.
+            if (request.destroyed && !request.complete) {
+              return
+            }
             const { status, code, message } = describe(error)
             reply(response, status, { error: { code, message } })
           }

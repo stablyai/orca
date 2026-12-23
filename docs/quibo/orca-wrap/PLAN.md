@@ -1,6 +1,22 @@
 # Orca wrap: phases and tasks
 
-> **Status: proposed.** Task IDs Q-400..Q-417 are placeholders, not real tickets yet. Phases 2 and 3 are shrunk because our fork already includes Orca Bots, multi-account quota auto-switch, and Slack connectors.
+> **Status: mostly done (checked on 23 December 2026).** The table below says where each task stands. The phase tables after it are the original plan, kept for their goals and acceptance checks. The IDs were placeholders: tickets and pull requests with the same numbers can be about something else.
+
+| ID                  | State                              | What is left                                                                                             |
+| ------------------- | ---------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| Q-400               | Done                               | Nothing                                                                                                  |
+| Q-401               | Open                               | Remove the unused app copy in `~/Applications`                                                           |
+| Q-402, Q-403, Q-404 | Done                               | Nothing                                                                                                  |
+| Q-405               | Done                               | Nothing                                                                                                  |
+| Q-406               | Code done, not used for agent runs | The adapter link is off unless `QUIBO_ORCAD_LINK_ENABLED=1`; the canary ticket has not been run          |
+| Q-407, Q-408, Q-409 | Engine part done                   | Use with the LH organisation is paused                                                                   |
+| Q-410               | Not started                        | For LH testers, paused                                                                                   |
+| Q-411               | Replaced                           | The approved UI v3 is part of the app shell instead of a plugin                                          |
+| Q-412               | Code done, off                     | Needs Slack app tokens before it can be switched on                                                      |
+| Q-413               | Paused                             | Waits for the owner's decision on running LH tickets                                                     |
+| Q-414               | Partly done                        | Two Macs share tickets and sessions; running agents on the MacBook is still off (`QUIBO_MACBOOK_RUNNER`) |
+| Q-415               | Not confirmed                      | Approving a gate from the phone over Tailscale has not been tried                                        |
+| Q-416, Q-417        | Later                              | Not for building now; goals exist as records only                                                        |
 
 Constraints: Mac mini 16 GB RAM (max 5 Quibo workers, free RAM > 30%), Omar's human gates (approves specs, merges, deploys), Notion is LH's source of truth, Git + DB hybrid config.
 

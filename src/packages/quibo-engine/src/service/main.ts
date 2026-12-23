@@ -2,6 +2,7 @@
 import { parseArgs } from 'node:util'
 import { createServiceManager } from '.'
 import { ENV_KEYS } from './env-file'
+import { addTimesToLog } from './log-times'
 import { servicePaths } from './paths'
 import { runService } from './run-service'
 import { createShutdown } from './shutdown'
@@ -47,6 +48,7 @@ async function main(): Promise<void> {
   } else if (command === 'status') {
     console.log((await manager.status()).detail)
   } else if (command === 'run') {
+    addTimesToLog()
     const service = await runService({
       envFile: values['env-file'] ?? servicePaths().envFile,
       logFile: values['log-file']
