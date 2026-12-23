@@ -28839,9 +28839,6 @@
     "itemLabel": "{{number}} — {{title}}"
   },
   "projectViews": {
-    "empty": {
-      "repoSelection": "GitHub 傳回的項目中，沒有任何項目與 Orca 中選取的存放庫相符。"
-    },
     "layout": {
       "board": "看板",
       "roadmap": "路線圖",

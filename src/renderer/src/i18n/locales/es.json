@@ -29423,9 +29423,6 @@
     "itemLabel": "{{number}} — {{title}}"
   },
   "projectViews": {
-    "empty": {
-      "repoSelection": "Ninguno de los elementos que devolvió GitHub coincide con los repositorios seleccionados en Orca."
-    },
     "layout": {
       "board": "Tablero",
       "roadmap": "Hoja de ruta",

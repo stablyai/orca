@@ -29886,9 +29886,6 @@
     "itemLabel": "{{number}} — {{title}}"
   },
   "projectViews": {
-    "empty": {
-      "repoSelection": "Orca не удалось сопоставить ни один из элементов, полученных от GitHub, с выбранными репозиториями."
-    },
     "layout": {
       "board": "Доска",
       "roadmap": "Дорожная карта",

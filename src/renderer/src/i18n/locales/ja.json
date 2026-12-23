@@ -28738,9 +28738,6 @@
     "itemLabel": "{{number}} — {{title}}"
   },
   "projectViews": {
-    "empty": {
-      "repoSelection": "GitHub から取得した項目のうち、Orca で選択したリポジトリに一致するものはありません。"
-    },
     "layout": {
       "board": "ボード",
       "roadmap": "ロードマップ",
