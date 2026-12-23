@@ -88,7 +88,6 @@ function AgentLines({
         <HoverCardAgentLine
           key={line.row.paneKey}
           line={line}
-          hostId={hostId}
           cardTitle={cardTitle}
           now={now}
           onOpen={() => {
@@ -104,13 +103,11 @@ function AgentLines({
 
 function HoverCardAgentLine({
   line: { row, state, progress, kind, text, at },
-  hostId,
   cardTitle,
   now,
   onOpen
 }: {
   line: HoverAgentLine
-  hostId?: ExecutionHostId
   cardTitle: string
   now: number
   onOpen: () => void
@@ -118,7 +115,7 @@ function HoverCardAgentLine({
   const t = useTranslate()
   const locale = useIntlLocale()
   const chatName = useAgentRowConversationName(row)
-  const request = useChatRequest(row, hostId)
+  const request = useChatRequest(row)
   const menuTrigger = useAgentRowMenuTrigger(row, onOpen, undefined, () =>
     appStoreActions.dropAgentStatus(row.paneKey)
   )

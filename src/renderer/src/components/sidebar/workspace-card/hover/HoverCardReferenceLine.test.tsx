@@ -45,15 +45,30 @@ it('names a link by kind, number and title, whether or not the card title repeat
   expect(screen.getByRole('link', { name: 'Issue ENG-1, Release' })).toBeTruthy()
 })
 
-it('names the site of two issues with the same key', () => {
-  const linkedItems = ['alpha', 'beta'].map((site): WorkspaceAttachment => ({
-    provider: 'jira',
-    type: 'issue',
+it.each([
+  {
+    provider: 'jira' as const,
     number: 0,
     identifier: 'OPS-1',
     jiraIdentifier: 'OPS-1',
+    shown: 'OPS-1',
+    urls: ['https://alpha.atlassian.net/browse/OPS-1', 'https://beta.atlassian.net/browse/OPS-1'],
+    sources: ['alpha.atlassian.net', 'beta.atlassian.net']
+  },
+  {
+    provider: 'github' as const,
+    number: 24,
+    shown: '#24',
+    urls: ['https://github.com/north/fern/issues/24', 'https://github.com/south/fern/issues/24'],
+    sources: ['north/fern', 'south/fern']
+  }
+])('says where two $provider issues live that would sound the same', (issue) => {
+  const { shown, urls, sources, ...item } = issue
+  const linkedItems = urls.map((url): WorkspaceAttachment => ({
+    ...item,
+    type: 'issue',
     title: 'Release',
-    url: `https://${site}.atlassian.net/browse/OPS-1`
+    url
   }))
   const references = getHoverReferences(
     {
@@ -77,8 +92,8 @@ it('names the site of two issues with the same key', () => {
       ))}
     </TooltipProvider>
   )
-  for (const site of ['alpha', 'beta']) {
-    const name = `Issue OPS-1, Release, ${site}.atlassian.net`
+  for (const source of sources) {
+    const name = `Issue ${shown}, Release, ${source}`
     expect(screen.getByRole('link', { name })).toBeTruthy()
   }
 })

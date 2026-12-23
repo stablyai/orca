@@ -12,6 +12,7 @@ import type { AgentSessionStatusSummary } from '../../../../../../shared/agent-s
 import type { AgentStatusEntry } from '../../../../../../shared/agent-status/contracts/agent-status-types'
 import { chatPaneKey } from '../../../../../../shared/agent-session/view/structured-agent-session-projection'
 import { toAppSshPtyId } from '../../../../../../shared/remote-runtime/ssh/ssh-pty-id'
+import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { Tab } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
 import type { Worktree } from '../../../../../../shared/worktree/types'
@@ -19,14 +20,18 @@ import { useWorktreeCardDetailsHoverControl } from '../details/worktree-card-det
 import WorktreeContextMenu from '../../workspace-actions/context-menu/WorktreeContextMenu'
 import { HoverCardBody } from './HoverCardBody'
 
-const mocks = vi.hoisted(() => ({ chats: new Map<string, unknown>() }))
+const mocks = vi.hoisted(() => ({
+  /** What each host's feed says about its chats. */
+  feeds: new Map<string, Map<string, unknown>>()
+}))
 vi.mock('@/runtime/native-chat/status/structured-agent-session-status-feed', async (original) => ({
   ...(await original<object>()),
-  getStructuredAgentSessionStatusFeed: () => ({
+  getStructuredAgentSessionStatusFeed: (target: RuntimeClientTarget) => ({
     activate: () => () => {},
     subscribe: () => () => {},
     subscribeSession: () => () => {},
-    getSnapshot: () => mocks.chats,
+    getSnapshot: () =>
+      mocks.feeds.get(target.kind === 'local' ? 'local' : target.environmentId) ?? NO_CHATS,
     getNamingSnapshot: () => new Map(),
     getNamingRevision: () => 0,
     getNamingActive: () => null,
@@ -36,6 +41,7 @@ vi.mock('@/runtime/native-chat/status/structured-agent-session-status-feed', asy
   })
 }))
 
+const NO_CHATS = new Map()
 const WORKSPACE = `${TEST_REPO.id}::/sample`
 const NOW = Date.UTC(2026, 0, 5)
 const LEAF = '00000000-0000-4000-8000-000000000001'
@@ -51,7 +57,7 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers()
   cleanup()
-  mocks.chats.clear()
+  mocks.feeds.clear()
   useAppStore.setState(useAppStore.getInitialState(), true)
 })
 
@@ -152,7 +158,15 @@ it.each([
   expect(opened()).toEqual([WORKSPACE, hostId ?? null, 'far'])
 })
 
-it('says what a chat asks for instead of its last message', () => {
+it.each([
+  { name: 'its tab names', tabHost: 'local' as const, repo: TEST_REPO, feed: 'local' },
+  {
+    name: 'only its project names',
+    tabHost: undefined,
+    repo: { ...TEST_REPO, executionHostId: 'runtime:server' as const },
+    feed: 'server'
+  }
+])('says what a chat asks for on the host $name', ({ tabHost, repo, feed }) => {
   const chat: Tab = {
     id: 'chat',
     entityId: CHAT,
@@ -160,7 +174,7 @@ it('says what a chat asks for instead of its last message', () => {
     agentSessionAgent: 'claude',
     worktreeId: WORKSPACE,
     groupId: 'group',
-    executionHostId: 'local',
+    executionHostId: tabHost,
     label: 'Chat',
     customLabel: null,
     color: null,
@@ -169,8 +183,8 @@ it('says what a chat asks for instead of its last message', () => {
   }
   const worktree = makeWorktree({ id: WORKSPACE, repoId: TEST_REPO.id })
   useAppStore.setState({
-    repos: [TEST_REPO],
-    worktreesByRepo: { [TEST_REPO.id]: [worktree] },
+    repos: [repo],
+    worktreesByRepo: { [repo.id]: [worktree] },
     unifiedTabsByWorktree: { [WORKSPACE]: [chat] },
     agentStatusByPaneKey: acceptedAgentStatuses([
       status(chatPaneKey(CHAT), { state: 'blocked', lastAssistantMessage: 'I read the file.' })
@@ -179,8 +193,10 @@ it('says what a chat asks for instead of its last message', () => {
   const summary: Partial<AgentSessionStatusSummary> = {
     awaitsApproval: { tool: 'Bash', input: 'pnpm build' }
   }
-  mocks.chats.set(CHAT, summary)
-  render(<Card worktree={worktree} repo={TEST_REPO} />)
+  // Another host can hold a chat of the same name.
+  mocks.feeds.set('local', new Map([[CHAT, { awaitsApproval: { tool: 'Write', input: 'other' } }]]))
+  mocks.feeds.set(feed, new Map([[CHAT, summary]]))
+  render(<Card worktree={worktree} repo={repo} />)
 
   expect(agentLines()).toEqual([expect.stringContaining('Allow Bash? pnpm build')])
 })

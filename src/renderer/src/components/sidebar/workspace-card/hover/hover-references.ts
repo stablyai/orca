@@ -90,7 +90,7 @@ export type HoverReference = {
   number: string
   /** What only some references need: another repository or provider, an unusual target branch. */
   facts: string[]
-  /** The site or organization among `facts`, only when references would otherwise read the same. */
+  /** Where it lives, only when another link would otherwise have the same name. */
   origin: string | null
   /** Its state is the last known one, not a current one. */
   stale: boolean
@@ -129,13 +129,19 @@ export function getHoverReferences(
       stale: hostOff || detail?.stale === true
     }
   })
-  const reads = ({ number, facts }: HoverReference): string => [number, ...facts].join('\0')
+  const looks = ({ number, facts }: HoverReference): string => [number, ...facts].join('\0')
+  const sounds = ({ row, number, title }: HoverReference): string =>
+    [row.item.type, number, title].join('\0')
   return references.map((reference) => {
-    const same = references.filter((other) => reads(other) === reads(reference))
-    const origin =
-      same.length > 1 &&
-      getWorkspaceAttachmentSourceLabel({ ...reference.row.item, url: reference.row.url })
-    return origin ? { ...reference, origin, facts: [...reference.facts, origin] } : reference
+    const isShared = (key: (reference: HoverReference) => string): boolean =>
+      references.filter((other) => key(other) === key(reference)).length > 1
+    const { row, facts } = reference
+    const origin = getWorkspaceAttachmentSourceLabel({ ...row.item, url: row.url })
+    return {
+      ...reference,
+      origin: isShared(sounds) ? origin : null,
+      facts: origin && !facts.includes(origin) && isShared(looks) ? [...facts, origin] : facts
+    }
   })
 }
 
