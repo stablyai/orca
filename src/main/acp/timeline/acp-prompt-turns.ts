@@ -125,13 +125,12 @@ export class AcpPromptTurns {
     if (!prompt) {
       return false
     }
-    // A quoted diagnostic belongs to the command reply, just as on a normal prompt.
     const notices = failures.provisional
     const { handled } = notices.resolve(
       { ...input, turn: prompt.turn },
-      ({ standard }) => {
-        notices.observeEmitted(prompt.turn, standard.update, true)
-        absorbAcpCompactionFrame(prompt, undefined, standard.update, this.dialect)
+      (entry) => {
+        notices.observeEmitted(prompt.turn, entry.standard.update, true)
+        this.settleCompactionNotices(prompt, failures, false, [entry])
         return []
       },
       () => {
@@ -166,13 +165,16 @@ export class AcpPromptTurns {
   private settleCompactionNotices(
     prompt: AcpPromptTurn,
     failures: AcpTurnFailures,
-    failed: boolean
+    failed: boolean,
+    entries = failures.provisional.take(prompt.turn)
   ): void {
-    for (const { extension, standard, lossTaken } of failures.provisional.take(prompt.turn)) {
-      const report = extension.commitOnlyOnFailure && !failed ? undefined : extension
-      // Preserve a lost session without writing a second failure row for the command.
-      failures.notification(undefined, report, { skipSessionLoss: lossTaken })
-      absorbAcpCompactionFrame(prompt, report, standard.update, this.dialect)
+    for (const { extension, standard, lossTaken } of entries) {
+      // OMP's provisional diagnostics need a failed prompt. Keep them out of the command reply.
+      if (extension.commitOnlyOnFailure && !failed) {
+        continue
+      }
+      failures.notification(undefined, extension, { skipSessionLoss: lossTaken })
+      absorbAcpCompactionFrame(prompt, extension, standard.update, this.dialect)
     }
   }
 

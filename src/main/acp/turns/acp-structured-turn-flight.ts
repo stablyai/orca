@@ -238,20 +238,18 @@ export class AcpTurnFlight {
       // Connection teardown owns unknown-send settlement.
       return
     }
+    const { active } = this
     if (this.waiting.has(entry)) {
       this.onSteerError(entry, error)
-      return
+    } else if (active && entry === (this.joined.at(-1) ?? active)) {
+      // Only the answer that ends the active turn counts, including its in-band session loss.
+      const loss =
+        error instanceof AcpAgentError && entry === active
+          ? settleAcpActiveAgentFailure(this.ctx.deps, this.ctx.sink, active.send, error)
+          : failAcpTurnKeepingSend(this.ctx, active, error)
+      const reportedLoss = this.ctx.deps.lane.translator.failures.takeSessionLoss()
+      this.finish(active, loss ?? reportedLoss)
     }
-    const { active } = this
-    // Only the answer that ends the active turn counts: the last steer released into it, if any.
-    if (!active || entry !== (this.joined.at(-1) ?? active)) {
-      return
-    }
-    const loss =
-      error instanceof AcpAgentError && entry === active
-        ? settleAcpActiveAgentFailure(this.ctx.deps, this.ctx.sink, active.send, error)
-        : failAcpTurnKeepingSend(this.ctx, active, error)
-    this.finish(active, loss)
   }
 
   private onSteerError(entry: AcpInFlightTurn, error: unknown): void {

@@ -3,7 +3,7 @@ import { ANTIGRAVITY_ACP_DIALECT } from '../acp-dialects/antigravity-dialect'
 import { AcpTimelineTranslator } from '../timeline/acp-timeline-translator'
 
 it('keeps the provider refusal on end_turn unless that compaction was cancelled', () => {
-  function finish(cancelledId: string) {
+  function finish(...cancelledIds: string[]) {
     const lane = new AcpTimelineTranslator({ sessionId: 's', dialect: ANTIGRAVITY_ACP_DIALECT })
     lane.openPrompt('c', 1, 'compact:1')
     const report = (update: unknown) =>
@@ -16,7 +16,9 @@ it('keeps the provider refusal on end_turn unless that compaction was cancelled'
         text: '\n⚠ RESOURCE_EXHAUSTED (code 429): You exceeded your current quota. Please retry in 30s.\n'
       }
     })
-    report({ sessionUpdate: 'compaction_update', compactionId: cancelledId, status: 'cancelled' })
+    for (const compactionId of cancelledIds) {
+      report({ sessionUpdate: 'compaction_update', compactionId, status: 'cancelled' })
+    }
     return lane.promptResult('c', { stopReason: 'end_turn' }, 3)
   }
 
@@ -24,5 +26,7 @@ it('keeps the provider refusal on end_turn unless that compaction was cancelled'
     { body: { failure: { kind: 'usageLimitReached', usageLimit: { resetsAt: 30_002 } } } },
     { type: 'turn.end', outcome: 'failure' }
   ])
-  expect(finish('current')).toMatchObject([{ type: 'turn.end', outcome: 'cancellation' }])
+  expect(finish('current', 'earlier')).toMatchObject([
+    { type: 'turn.end', outcome: 'cancellation' }
+  ])
 })

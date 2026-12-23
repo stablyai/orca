@@ -51,7 +51,7 @@ function readAcpCompactionUpdate(compaction: AcpCompaction, update: SessionUpdat
     if (update.status === 'in_progress') {
       compaction.startedId = update.compactionId
     }
-    if (update.status === 'cancelled') {
+    if (update.status === 'cancelled' && update.compactionId === compaction.startedId) {
       compaction.cancelledId = update.compactionId
     }
     // Agents report a failed compaction here and still end the prompt normally.
