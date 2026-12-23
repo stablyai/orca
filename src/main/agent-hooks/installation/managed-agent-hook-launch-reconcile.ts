@@ -1,52 +1,67 @@
 import { isAgentStatusHooksEnabledForAgent } from '../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
-import { isManagedAgentHookTarget } from '../../../shared/agent-hook-listener/configuration/managed-agent-hook-targets'
+import {
+  getManagedAgentHookTarget,
+  isManagedAgentHookTarget
+} from '../../../shared/agent-hook-listener/configuration/managed-agent-hook-targets'
 import type { AgentHookTarget } from '../../../shared/agent-hook-listener/configuration/agent-hook-types'
 import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
 import { getAppEnvironment, hasAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
+import { recordManagedHookInstallFailure } from './install-telemetry'
+import { detectLocalManagedAgentCliPresence } from './local-agent-cli-presence'
+import type { installManagedAgentHooks } from './managed-agent-hook-controls'
+import { lastHookOutcome } from './managed-agent-hook-status-report'
 
-type LaunchHookSettings = Parameters<typeof isAgentStatusHooksEnabledForAgent>[0]
+type LaunchHookSettings = NonNullable<Parameters<typeof installManagedAgentHooks>[0]>
 
 const pendingByAgent = new Map<AgentHookTarget, Promise<void>>()
 
-async function reconcileAgent(
+async function installIfCliAppeared(
   getSettings: () => LaunchHookSettings,
-  agent: AgentHookTarget,
-  shouldHydrateShellPath: boolean
+  agent: AgentHookTarget
 ): Promise<void> {
   try {
-    const [{ MANAGED_AGENT_HOOK_STATUS_READERS }, { installManagedAgentHooks }] = await Promise.all(
-      [import('./managed-agent-hook-registry'), import('./managed-agent-hook-controls')]
+    const target = getManagedAgentHookTarget(agent)
+    const shouldHydrateShellPath = hasAppEnvironment() && getAppEnvironment().isPackaged()
+    const presence = await detectLocalManagedAgentCliPresence(
+      target ? [target] : [],
+      getSettings(),
+      { shouldHydrateShellPath }
     )
-    const readStatus = MANAGED_AGENT_HOOK_STATUS_READERS.find(([target]) => target === agent)?.[1]
-    if ((await readStatus?.())?.state !== 'not_installed') {
+    if (presence[agent]?.state !== 'found') {
       return
     }
+    const { installManagedAgentHooks } = await import('./managed-agent-hook-controls')
     await installManagedAgentHooks(getSettings(), {
       agents: [agent],
       shouldHydrateShellPath,
-      shouldContinue: (target) => isAgentStatusHooksEnabledForAgent(getSettings(), target)
+      onInstallError: recordManagedHookInstallFailure,
+      shouldContinue: (candidate) => isAgentStatusHooksEnabledForAgent(getSettings(), candidate)
     })
   } catch (error) {
-    console.warn('[agent-hooks] failed to reconcile managed hooks for agent launch:', error)
+    console.warn('[agent-hooks] failed to install managed hooks for agent launch:', error)
   }
 }
 
+/** Only an agent whose last install pass found no CLI does any work here; that pass's outcome is in memory. */
 export async function reconcileManagedAgentHooksForLaunch(
   getSettings: () => LaunchHookSettings,
-  agent: TuiAgent
+  agent: TuiAgent,
+  runsInWsl: () => boolean
 ): Promise<void> {
   if (
+    // Codex installs its hooks in its own launch preparation.
+    agent === 'codex' ||
     !isManagedAgentHookTarget(agent) ||
-    !isAgentStatusHooksEnabledForAgent(getSettings(), agent)
+    lastHookOutcome(agent)?.skipReason !== 'cli_not_found' ||
+    !isAgentStatusHooksEnabledForAgent(getSettings(), agent) ||
+    // An agent in WSL reads the distro's hooks, not this home's.
+    runsInWsl()
   ) {
     return
   }
-  const shouldHydrateShellPath = hasAppEnvironment() && getAppEnvironment().isPackaged()
   const task =
     pendingByAgent.get(agent) ??
-    reconcileAgent(getSettings, agent, shouldHydrateShellPath).finally(() =>
-      pendingByAgent.delete(agent)
-    )
+    installIfCliAppeared(getSettings, agent).finally(() => pendingByAgent.delete(agent))
   pendingByAgent.set(agent, task)
   await task
 }

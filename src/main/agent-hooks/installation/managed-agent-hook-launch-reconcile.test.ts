@@ -3,6 +3,9 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { getDefaultSettings } from '../../../shared/orca-profiles/constants'
+import { getMuseConfigPath } from '../../muse/hook-settings'
+import { installManagedAgentHooks } from './managed-agent-hook-controls'
+import { reconcileManagedAgentHooksForLaunch } from './managed-agent-hook-launch-reconcile'
 
 let home: string
 
@@ -15,32 +18,40 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.unstubAllEnvs()
-  vi.resetModules()
   rmSync(home, { recursive: true, force: true })
 })
 
 describe('reconcileManagedAgentHooksForLaunch', () => {
-  it('installs missing hooks for a CLI present at launch', async () => {
+  it('installs hooks once for a CLI that appeared after the startup pass', async () => {
     const cli = join(home, 'bin', process.platform === 'win32' ? 'muse.CMD' : 'muse')
-    mkdirSync(join(home, 'bin'), { recursive: true })
-    writeFileSync(cli, '#!/bin/sh\nexit 0\n')
-    if (process.platform !== 'win32') {
-      chmodSync(cli, 0o755)
-    }
     const settings = {
       ...getDefaultSettings(home),
       agentStatusHooksEnabled: true,
       disabledTuiAgents: [],
       agentCmdOverrides: { muse: cli }
     }
-    const { reconcileManagedAgentHooksForLaunch } =
-      await import('./managed-agent-hook-launch-reconcile')
+    const launch = (runsInWsl = false) =>
+      reconcileManagedAgentHooksForLaunch(
+        () => settings,
+        'muse',
+        () => runsInWsl
+      )
 
-    await reconcileManagedAgentHooksForLaunch(() => settings, 'muse')
+    await installManagedAgentHooks(settings, { agents: ['muse'] })
+    await launch()
+    expect(existsSync(getMuseConfigPath())).toBe(false)
 
-    const { museHookService } = await import('../../muse/hook-service')
-    const { getMuseConfigPath } = await import('../../muse/hook-settings')
-    expect(museHookService.getStatus().state).toBe('installed')
+    mkdirSync(join(home, 'bin'), { recursive: true })
+    writeFileSync(cli, '#!/bin/sh\nexit 0\n')
+    chmodSync(cli, 0o755)
+    await launch(true)
+    expect(existsSync(getMuseConfigPath())).toBe(false)
+
+    await launch()
     expect(existsSync(getMuseConfigPath())).toBe(true)
+
+    rmSync(getMuseConfigPath())
+    await launch()
+    expect(existsSync(getMuseConfigPath())).toBe(false)
   })
 })

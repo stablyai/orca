@@ -14,6 +14,7 @@ import {
   resolveAgentTerminalCreateOptions,
   prepareHostAgentTerminalLaunch
 } from './runtime-agent-terminal-startup'
+import { resolveLocalLaunchRuntime } from './agent-launch-scope-runtime'
 import { RuntimeTerminalNames } from '../title/runtime-terminal-names'
 import {
   firstSizeFor,
@@ -38,11 +39,12 @@ export abstract class RuntimeAgentLaunchPreparation extends RuntimeTerminalNames
       },
       sessionOptions
     )
-    const store = this.store
-    if (!workspace.connectionId && resolvedLaunch.launchAgent && store) {
+    const { store } = this
+    if (store && resolvedLaunch.launchAgent && !workspace.connectionId) {
       await reconcileManagedAgentHooksForLaunch(
         () => store.getSettings(),
-        resolvedLaunch.launchAgent
+        resolvedLaunch.launchAgent,
+        () => Boolean(resolveLocalLaunchRuntime(resolvedLaunch, workspace, store).wsl)
       )
     }
     return prepareHostAgentTerminalLaunch(workspace, opts, resolvedLaunch, this.accounts)
