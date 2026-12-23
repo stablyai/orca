@@ -345,9 +345,7 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
       send: sendDraft,
       hasAttachments: imageAttachments.length > 0,
       ...(!editSession && steerHead ? { steerHead } : {}),
-      chordSteersHead: sendButton.chordSteersHead,
-      alternateSend: sendButton.alternateSend,
-      chordHold: steerChord.hold,
+      ...steerChord.keyDownArgs,
       setActiveSuggestion: picker.navigateSuggestion,
       setDraft,
       setCaret
