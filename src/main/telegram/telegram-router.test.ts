@@ -269,7 +269,7 @@ describe('TelegramRouter', () => {
           { type: 'bold', offset: 30, length: 12 },
           link(30, 12, 'https://github.com/acme/app/releases/tag/v2.4.0'),
           link(49, 9, 'https://docs.acme.example/migrate_(2.4)'),
-          link(64, 24, 'https://acme.example/faq')
+          link(63, 25, 'https://acme.example/faq')
         ],
         reply_to_message: {
           message_id: 9,

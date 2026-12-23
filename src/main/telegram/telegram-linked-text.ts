@@ -9,7 +9,7 @@ function ownTextWithLinks(msg: TelegramMessage): string {
   const addresses = (msg.entities ?? msg.caption_entities ?? [])
     .flatMap(({ type, offset, length, url }) => {
       const label = text.slice(offset, offset + length).trimEnd()
-      return type === 'text_link' && url && label !== url
+      return type === 'text_link' && url && label.trim() !== url
         ? [{ at: offset + label.length, url }]
         : []
     })

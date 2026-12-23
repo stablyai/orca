@@ -15,7 +15,8 @@ function postNodeText(record: LarkRawRecord | null, botMentionKeys: ReadonlySet<
     const key = asLarkString(record.user_id) ?? ''
     return botMentionKeys.has(key) ? '' : key
   }
-  return larkTextWithAddress(record, asLarkString(record?.text) ?? '')
+  const text = asLarkString(record?.text) ?? ''
+  return record?.tag === 'a' ? larkTextWithAddress(text, record.href) : text
 }
 
 /** Joins a post row, keeping a mention key from running into a word or key the next node starts with. */

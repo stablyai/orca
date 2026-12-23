@@ -122,6 +122,15 @@ describe('extractLarkMessageText post anchors', () => {
     expect(extractLarkMessageText('post', content, [])).toBe('https://x.test')
   })
 
+  it('keeps the spacing around a label that is the address, and ignores a blank destination', () => {
+    const content = post([
+      { tag: 'text', text: 'see' },
+      { tag: 'a', text: ' https://x.test ', href: 'https://x.test' },
+      { tag: 'a', text: 'guide', href: '   ' }
+    ])
+    expect(extractLarkMessageText('post', content, [])).toBe('see https://x.test guide')
+  })
+
   it('emits the destination alone for an anchor without a visible label', () => {
     const content = post([
       { tag: 'text', text: 'see ' },
@@ -273,6 +282,55 @@ describe('formatLarkListedMessage interactive card mentions and Card 2.0 payload
     })
     expect(formatLarkListedMessage({ msgType: 'interactive', bodyContent })).toBe(
       'Release\nRead the guide (https://docs.acme.example/guide) or https://acme.example/faq, then ask'
+    )
+  })
+
+  it('keeps the address of link buttons in either card version, once per card', () => {
+    const button = (label: string, link: object) => ({
+      tag: 'button',
+      text: { tag: 'plain_text', content: label },
+      ...link
+    })
+    const opens = (url: string) => ({ behaviors: [{ type: 'open_url', default_url: url }] })
+    const card2 = JSON.stringify({
+      schema: '2.0',
+      body: {
+        elements: [
+          button('Read', opens('https://a.test/guide')),
+          button('Read again', opens('https://a.test/guide')),
+          button('Approve', { behaviors: [{ type: 'callback', value: { url: 'no' } }] })
+        ]
+      }
+    })
+    const card1 = JSON.stringify({
+      elements: [
+        {
+          tag: 'action',
+          actions: [
+            button('Open', { url: 'https://a.test/open' }),
+            button('Logs', { multi_url: { url: 'https://a.test/logs' } })
+          ]
+        }
+      ]
+    })
+    expect(extractLarkCardText(card2)).toBe('Read (https://a.test/guide)\nRead again\nApprove')
+    expect(extractLarkCardText(card1)).toBe(
+      'Open (https://a.test/open)\nLogs (https://a.test/logs)'
+    )
+  })
+
+  it('leaves a mention key inside an address out of mention replacement', () => {
+    const bodyContent = JSON.stringify({
+      elements: [
+        [
+          { tag: 'at', user_id: '@_user_1' },
+          { tag: 'a', text: 'Read', href: 'https://a.test/@_user_1/docs' }
+        ]
+      ]
+    })
+    const mentions = [{ key: '@_user_1', openId: 'ou_ada', name: 'Ada' }]
+    expect(formatLarkListedMessage({ msgType: 'interactive', bodyContent, mentions })).toBe(
+      '@Ada Read (https://a.test/%40_user_1/docs)'
     )
   })
 
