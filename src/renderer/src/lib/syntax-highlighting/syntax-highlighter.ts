@@ -4,9 +4,13 @@ import type {
   codeToTokens as CodeToTokensFn,
   isSupportedLanguage as IsSupportedLanguageFn
 } from '@pierre/highlights/core'
+import type { PluginMonacoTheme } from '../editor/appearance/plugin-monaco-theme'
+import { editorSyntaxTheme } from './editor-syntax-theme'
 import { BoundedMap } from '../../../../shared/collections/bounded-map'
 import { ensurePierreHighlightsLoaded } from './pierre-highlights-loader'
 import type { SyntaxColorScheme } from './syntax-color-scheme'
+
+export type SyntaxTheme = SyntaxColorScheme | PluginMonacoTheme
 
 export type SyntaxToken = {
   content: string
@@ -38,7 +42,7 @@ export type SyntaxHighlightResult = {
 /** Continue code after state’s previous text, producing token styles for the active scheme. */
 export type SyntaxHighlighter = (
   code: string,
-  theme: SyntaxColorScheme,
+  theme: SyntaxTheme,
   state?: SyntaxHighlightState,
   options?: { stateless?: boolean }
 ) => SyntaxHighlightResult
@@ -95,7 +99,7 @@ class ResumeState {
   /** `tokenizer` is null once the document degraded; it never resumes coloring after that. */
   constructor(
     readonly lang: string | null,
-    readonly theme: SyntaxColorScheme | null,
+    readonly theme: SyntaxTheme | null,
     readonly tokenizer: LiveTokenizer | null,
     readonly committedLines: number
   ) {}
@@ -177,14 +181,19 @@ function createSyntaxHighlighter(runtime: HighlightsRuntime, lang: string): Synt
     if (state && !state.tokenizer) {
       return plainResult(code, 'degraded')
     }
-    const defaultFg = runtime.defaultFg[theme]
+    const palette =
+      typeof theme === 'string' ? runtime.themes[theme] : editorSyntaxTheme(theme, runtime.themes)
+    const defaultFg =
+      typeof theme === 'string'
+        ? runtime.defaultFg[theme]
+        : palette.style['editor.foreground']?.toUpperCase()
     // Avoid allocating a throwaway LiveTokenizer WASM instance for stateless single-pass tokenization.
     if (options?.stateless && !state) {
       try {
         const sanitizedCode = code.replace(/\r(?!\n)/g, ' ')
         const { tokens: rawLines } = runtime.codeToTokens(sanitizedCode, {
           lang,
-          theme: runtime.themes[theme],
+          theme: palette,
           tokenizeMaxLineLength: MAX_TOKENIZED_LINE_LENGTH
         })
         const lines = splitLines(code)
@@ -217,7 +226,7 @@ function createSyntaxHighlighter(runtime: HighlightsRuntime, lang: string): Synt
         state?.tokenizer ??
         (createdTokenizer = new runtime.LiveTokenizer({
           lang,
-          theme: runtime.themes[theme],
+          theme: palette,
           code: '',
           tokenizeMaxLineLength: MAX_TOKENIZED_LINE_LENGTH
         }))

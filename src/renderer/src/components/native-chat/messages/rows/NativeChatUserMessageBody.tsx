@@ -1,7 +1,7 @@
 // The words of something the person said in the chat: their prompts, and their comments on items.
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
 import { NativeChatMarkdown } from '../../markdown/NativeChatMarkdown'
-import { NativeChatCodeBlock } from '../../markdown/code/NativeChatCodeBlock'
+import { NativeChatMessageCodeBlock } from '../../markdown/code/NativeChatCodeBlock'
 import { NativeChatTextAttachments } from '../../media/text/NativeChatTextAttachments'
 import { NativeChatUserMessageFold } from './NativeChatUserMessageFold'
 
@@ -44,7 +44,7 @@ export function NativeChatUserMessageBody({
             variant="document"
             slackMentions={drawnMarkdown !== undefined}
             className="text-sm"
-            renderCodeBlock={NativeChatCodeBlock}
+            renderCodeBlock={NativeChatMessageCodeBlock}
           />
         )}
       />

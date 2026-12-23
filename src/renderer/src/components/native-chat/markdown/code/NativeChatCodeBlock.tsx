@@ -7,10 +7,19 @@ import { getCodeFenceLanguageLabel } from './code-fence-language-label'
 import { NativeChatCopyButton } from '../../messages/actions/NativeChatCopyButton'
 import { NativeChatMarkdownCodeBlockContext } from '../native-chat-markdown-code-block-context'
 import { useNativeChatDisclosure } from '../../messages/disclosure/native-chat-disclosure-store'
+import { useCodeEditorThemeStore } from '@/store/appearance/code-editor-theme'
+import type { CodeEditorTheme } from '@/lib/editor/appearance/code-editor-theme'
 import { NativeChatHighlightedCode } from './NativeChatHighlightedCode'
 import { NativeChatHtmlPreview, NativeChatHtmlViewToggle } from './NativeChatHtmlPreview'
 import { isHtmlDocumentCodeBlock } from '../../../../../../shared/markdown/html-document-fences'
 import { observeTranscriptVisibility } from '../../media/images/native-chat-image-visibility'
+
+export function NativeChatMessageCodeBlock(
+  props: React.ComponentProps<typeof NativeChatCodeBlock>
+): React.JSX.Element {
+  const selected = useCodeEditorThemeStore((state) => state.selected)
+  return <NativeChatCodeBlock {...props} palette={selected} />
+}
 
 /** Code fences need their own copy target rather than the whole chat message. */
 export function NativeChatCodeBlock({
@@ -19,6 +28,7 @@ export function NativeChatCodeBlock({
   sourceLine,
   fenceClosed = false,
   plain = false,
+  palette,
   deferHighlight = false
 }: {
   children?: React.ReactNode
@@ -27,6 +37,7 @@ export function NativeChatCodeBlock({
   fenceClosed?: boolean
   plain?: boolean
   /** Color only once on screen (an item's clamped, unvirtualized text); chat colors at once. */
+  palette?: CodeEditorTheme['selected']
   deferHighlight?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
@@ -49,6 +60,15 @@ export function NativeChatCodeBlock({
   const content = useRef<HTMLPreElement | null>(null)
   const highlights = Boolean(language && code && !plain)
   const colored = useSeenOnScreen(content, highlights && deferHighlight && !previewing)
+  const paletteStyle = palette
+    ? {
+        colorScheme: palette.base,
+        '--chat-code-surface': palette.colors.background,
+        '--chat-code-foreground': palette.colors.foreground,
+        '--chat-code-border': palette.colors.border,
+        '--chat-foreground-faint': palette.colors.mutedForeground
+      }
+    : undefined
   const actions = code ? (
     <>
       <NativeChatCodeWrapButton wrapped={wrapped} onToggle={() => setWrapped(!wrapped)} />
@@ -63,6 +83,7 @@ export function NativeChatCodeBlock({
   return (
     <div
       dir="ltr"
+      style={paletteStyle}
       data-native-chat-code-block={code ? '' : undefined}
       className="group/code relative my-3 min-w-0 max-w-full overflow-hidden rounded-lg border border-chat-code-border bg-chat-code-surface"
     >
@@ -110,6 +131,7 @@ export function NativeChatCodeBlock({
               <NativeChatHighlightedCode
                 code={code}
                 language={language}
+                theme={palette?.syntax}
                 streaming={growing && !fenceClosed}
               />
             ) : (
