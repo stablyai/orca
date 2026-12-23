@@ -36,13 +36,25 @@ beforeEach(() => {
 })
 afterEach(() => rmSync(app.historyDir, { recursive: true, force: true }))
 
-function save(sessionId: string, started: string, checkpointed?: string | null): void {
+function save(
+  sessionId: string,
+  started: string,
+  checkpointed?: string | null,
+  probed?: string
+): void {
   const dir = join(app.historyDir, encodeURIComponent(sessionId))
   mkdirSync(dir)
   const size = { cols: 80, rows: 24 }
   writeFileSync(
     join(dir, 'meta.json'),
-    JSON.stringify({ cwd: started, ...size, startedAt: 'x', endedAt: null, exitCode: null })
+    JSON.stringify({
+      cwd: started,
+      lastProbedCwd: probed,
+      ...size,
+      startedAt: 'x',
+      endedAt: null,
+      exitCode: null
+    })
   )
   if (checkpointed === undefined) {
     return
@@ -69,7 +81,7 @@ function save(sessionId: string, started: string, checkpointed?: string | null):
   )
 }
 
-function prove() {
+function prove(keys: string[] = [], isScopeFenced = () => true) {
   const tab = { id: 'tab-1', ptyId: `local|${FLOATING}`, title: 'cmd.exe', customTitle: 'Notes' }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the proof reads only the tabs.
   const store = {
@@ -84,10 +96,14 @@ function prove() {
   const scope = {
     distro: 'Ubuntu',
     mappedDrives: [{ letter: 'W', share: '\\\\wsl.localhost\\Ubuntu\\home' }],
-    workspaceKeys: new Set(['repo-1::\\\\wsl.localhost\\Ubuntu\\home\\me\\app', 'folder:f1']),
+    workspaceKeys: new Set([
+      'repo-1::\\\\wsl.localhost\\Ubuntu\\home\\me\\app',
+      'folder:f1',
+      ...keys
+    ]),
     sessionIds: new Set<string>()
   }
-  return proveWslMoveExitedInApp(store, scope, () => true)
+  return proveWslMoveExitedInApp(store, scope, isScopeFenced)
 }
 
 const silentShell = { sessionId: FLOATING, isAlive: true, cwd: null }
@@ -106,6 +122,54 @@ it.each([
   app.daemon = [silentShell]
   save(FLOATING, started, saved)
   await expect(prove()).resolves.toMatchObject(proof)
+})
+
+it('counts a folder read from the shell since its last checkpoint', async () => {
+  app.daemon = [silentShell]
+  save(FLOATING, OUTSIDE, OUTSIDE, INSIDE)
+  await expect(prove()).resolves.toMatchObject({ verdict: 'live' })
+})
+
+it('cannot place an untagged shell saved in a Linux folder the move covers', async () => {
+  app.daemon = [silentShell]
+  save(FLOATING, '/home/me/app')
+  await expect(prove()).resolves.toMatchObject({
+    verdict: 'unverifiable',
+    pauseReason: 'exit_unknown_terminal'
+  })
+})
+
+const NESTED = 'repo-2::\\\\wsl.localhost\\Ubuntu\\home\\me\\notes\\site'
+it.each([
+  ['its own project inside a moved folder workspace', NESTED, 'W:\\me\\notes\\site\\src', 'exited'],
+  ['the moved folder workspace around it', NESTED, 'W:\\me\\notes\\drafts', 'live'],
+  ['a moved project', NESTED, INSIDE, 'live'],
+  ['a moved project inside its own', 'repo-2::W:\\me', INSIDE, 'live']
+])("judges another project's shell in %s", async (_, owner, cwd, verdict) => {
+  const sessionId = `${owner}@@b2`
+  app.daemon = [{ sessionId, isAlive: true, cwd }]
+  await expect(prove()).resolves.toMatchObject({ verdict })
+  app.daemon = [{ sessionId, isAlive: true, cwd: null }]
+  save(sessionId, cwd)
+  await expect(prove()).resolves.toMatchObject({ verdict })
+})
+
+it("lets another project's silent shell stay in a moved project, but not one that reports it", async () => {
+  const sessionId = `repo-2::${INSIDE}@@b2`
+  app.daemon = [{ sessionId, isAlive: true, cwd: null }]
+  save(sessionId, INSIDE)
+  await expect(prove()).resolves.toEqual({ verdict: 'exited' })
+  app.daemon = [{ sessionId, isAlive: true, cwd: INSIDE }]
+  await expect(prove()).resolves.toMatchObject({ verdict: 'live' })
+})
+
+it('proves nothing for a moved folder workspace whose folder is unknown', async () => {
+  await expect(prove(['folder:gone'])).resolves.toMatchObject({ verdict: 'unverifiable' })
+})
+
+it('proves nothing when new terminals were allowed again during the listing', async () => {
+  const isScopeFenced = vi.fn(() => false).mockReturnValueOnce(true)
+  await expect(prove([], isScopeFenced)).resolves.toMatchObject({ verdict: 'unverifiable' })
 })
 
 it('refuses, by name, a shell with no known folder', async () => {
