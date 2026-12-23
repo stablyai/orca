@@ -216,7 +216,7 @@ export function createDaemonPtyEnvironment(opts: PtySubprocessOptions): Record<s
   delete env.BUN_BE_BUN
   removeAppImageRuntimeEnv(env)
   removeChromiumDisabledSessionBus(env)
-  removeInheritedNoColor(env)
+  removeInheritedNoColor(env, opts.env)
   // Mirror pane identity only after stripping, so aliases cannot retain removed ownership.
   applyScrubSafeAgentEnvAliases(env)
   env.LANG ??= 'en_US.UTF-8'

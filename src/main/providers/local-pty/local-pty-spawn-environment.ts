@@ -79,7 +79,7 @@ export function buildInheritedLocalPtyEnvironment(
   stripPiProcessOwnerEnv(spawnEnv)
   removeAppImageRuntimeEnv(spawnEnv)
   removeChromiumDisabledSessionBus(spawnEnv)
-  removeInheritedNoColor(spawnEnv)
+  removeInheritedNoColor(spawnEnv, explicitEnv)
   stripInheritedAgentSessionEnv(spawnEnv, { launchEnv: explicitEnv, envToDelete })
   for (const key of envToDelete) {
     delete spawnEnv[key]
