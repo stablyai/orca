@@ -3,10 +3,7 @@ import type { parse as ParseDomain } from 'tldts'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import { classifySchemeLessLocalDevAddress } from '../../../../../shared/browser/navigation/browser-url'
-import {
-  IPV4_PATTERN,
-  isPrivateIpv4
-} from '../../../../../shared/browser/navigation/http-default-local-host'
+import { IPV4_PATTERN } from '../../../../../shared/browser/navigation/http-default-local-host'
 import { parseLocalFileUrl } from '../../../../../shared/file-links/html-file-url'
 
 const HOST_FILE_EXTENSIONS = new Set([
@@ -289,12 +286,12 @@ export function classifyHostUrl(
   options: HostUrlClassificationOptions = {},
   t?: Translate
 ): HostUrlClassification | null {
+  const localDevUrl = classifySchemeLessLocalDevAddress(query)
+  if (localDevUrl) {
+    return { kind: 'host-url', url: localDevUrl.href }
+  }
   const candidate = splitHostCandidate(query, options.requireListedDomain)
   if (!candidate) {
-    const localDevUrl = classifySchemeLessLocalDevAddress(query)
-    if (localDevUrl?.hostname) {
-      return { kind: 'host-url', url: localDevUrl.href }
-    }
     return BRACKETED_IPV6_ATTEMPT_PATTERN.test(query) ? invalidUrl(t) : null
   }
   if (candidate.port !== null && !/^\d+$/.test(candidate.port)) {
@@ -302,11 +299,7 @@ export function classifyHostUrl(
     return null
   }
   try {
-    const scheme =
-      candidate.host.toLowerCase() === 'localhost' || isPrivateIpv4(candidate.host)
-        ? 'http'
-        : 'https'
-    const url = new URL(`${scheme}://${query}`)
+    const url = new URL(`https://${query}`)
     return url.hostname ? { kind: 'host-url', url: url.href } : invalidUrl(t)
   } catch {
     return invalidUrl(t)

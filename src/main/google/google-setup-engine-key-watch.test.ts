@@ -257,4 +257,105 @@ describe('watchGoogleSetupEngineDownloads', () => {
     expect(imported).toEqual([keyJson])
     await expect.poll(() => existsSync(keyPath)).toBe(false)
   })
+
+  it('skips tab sync while unloaded, drops closed tabs, and re-arms when the same page id returns', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'orca-google-engine-tabs-'))
+    cleanups.push(() => rmSync(root, { recursive: true, force: true }))
+    const downloadsDir = join(root, 'Downloads')
+
+    const tabListeners = new Set<() => void>()
+    const emitTabsChanged = () => tabListeners.forEach((l) => l())
+    const openPages = new Map<string, string>()
+    let loaded = false
+    let runsReads = 0
+    const runA = makeRun({
+      id: 'run-a',
+      botId: BOT_A.id,
+      projectId: 'proj-a',
+      browserPageId: 'page-a'
+    })
+    const runB = makeRun({
+      id: 'run-b',
+      botId: BOT_B.id,
+      projectId: 'proj-b',
+      browserPageId: 'page-b'
+    })
+    const imported: string[] = []
+    const arrived: string[] = []
+    let releaseImport: (() => void) | null = null
+    let holdNextImport = false
+
+    cleanups.push(
+      watchGoogleSetupEngineDownloads(
+        {
+          runs: () => {
+            runsReads += 1
+            return [runA, runB]
+          },
+          botWorkspace: (id) => (id === BOT_A.id ? FOLDER_A : id === BOT_B.id ? FOLDER_B : null),
+          importKey: async (text) => {
+            if (holdNextImport) {
+              holdNextImport = false
+              await new Promise<void>((resolve) => {
+                releaseImport = resolve
+              })
+            }
+            imported.push(text)
+            return true
+          },
+          keyArrived: async (done) => {
+            arrived.push(done.id)
+          },
+          keyRefused: async () => {}
+        },
+        {
+          downloadsDir: () => downloadsDir,
+          workspaceOfPage: (id) => openPages.get(id) ?? null,
+          onTabsChanged: (l) => (tabListeners.add(l), () => tabListeners.delete(l))
+        },
+        {
+          onChange: () => () => {},
+          onForget: () => () => {},
+          isLoaded: () => loaded,
+          syncOnInstall: false
+        }
+      )
+    )
+
+    // Unloaded store: tab churn must not read runs or start watching Downloads.
+    openPages.set('page-a', FOLDER_A)
+    emitTabsChanged()
+    expect(runsReads).toBe(0)
+    expect(existsSync(downloadsDir)).toBe(false)
+
+    // Once loaded, tab events arm open pages, keep the watch alive while another stays open,
+    // and re-arm the same page id after a full close (e.g. sidecar install-park restart) without onChange.
+    loaded = true
+    openPages.set('page-b', FOLDER_B)
+    emitTabsChanged()
+    await expect.poll(() => existsSync(downloadsDir)).toBe(true)
+
+    openPages.delete('page-a')
+    emitTabsChanged()
+    const keyB = makeKeyJson('proj-b', 'sec-b')
+    writeFileSync(join(downloadsDir, 'client_secret_b.json'), keyB)
+    await expect.poll(() => imported).toEqual([keyB])
+
+    openPages.delete('page-b')
+    emitTabsChanged()
+
+    // Re-opening page-a with the same page id re-arms the watch without any run onChange event.
+    // Closing page-a while importKey commits (even if it stays closed) still completes keyArrived for run-a.
+    holdNextImport = true
+    openPages.set('page-a', FOLDER_A)
+    emitTabsChanged()
+    const keyA = makeKeyJson('proj-a', 'sec-a')
+    writeFileSync(join(downloadsDir, 'client_secret_a.json'), keyA)
+    await expect.poll(() => releaseImport !== null).toBe(true)
+    openPages.delete('page-a')
+    emitTabsChanged()
+    releaseImport!()
+    await expect.poll(() => arrived).toEqual(['run-b', 'run-a'])
+    expect(imported).toEqual([keyB, keyA])
+  })
 })

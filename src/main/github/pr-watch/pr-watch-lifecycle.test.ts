@@ -167,7 +167,7 @@ function fixture(
     }
     return resume.settle(ROW, [0], [entry])
   }
-  const observe = (outcome: PRRefreshOutcome = closed) => {
+  const observe = (outcome: PRRefreshOutcome) => {
     const observer = vi.mocked(refresh.addPRRefreshOutcomeObserver).mock.lastCall?.[0]
     if (!observer) {
       throw new Error('The watch service did not register an outcome observer')
@@ -182,7 +182,6 @@ function fixture(
     observe,
     isWatched,
     scheduled: () => queue.get(prWatchQueueKey(JOB))?.candidate.branch,
-    consumeRead: () => queue.delete(prWatchQueueKey(JOB)),
     pendingCI: () => pendingCI,
     setNow: (value: number) => {
       now = value
@@ -194,28 +193,31 @@ function finishTurn(): Promise<void> {
   return new Promise((resolve) => setImmediate(resolve))
 }
 
-const closed = assemblePRRefreshFoundOutcome({
-  data: {
-    number: 12,
-    title: 'PR',
-    state: 'CLOSED',
-    url: 'https://github.com/example/orca/pull/12',
-    updatedAt: '2026-01-01T00:00:00Z',
+function closedRead(fetchedAt: number): PRRefreshOutcome {
+  const outcome = assemblePRRefreshFoundOutcome({
+    data: {
+      number: 12,
+      title: 'PR',
+      state: 'CLOSED',
+      url: 'https://github.com/example/orca/pull/12',
+      updatedAt: '2026-01-01T00:00:00Z',
+      mergeable: 'MERGEABLE',
+      headRefOid: HEAD,
+      statusCheckRollup: [],
+      checksUnavailable: false
+    },
+    dataRepo: { host: REPO.forgeHost, owner: REPO.owner, repo: REPO.repo },
+    dataHeadRepo: null,
+    stack: undefined,
     mergeable: 'MERGEABLE',
-    headRefOid: HEAD,
-    statusCheckRollup: [],
-    checksUnavailable: false
-  },
-  dataRepo: { host: REPO.forgeHost, owner: REPO.owner, repo: REPO.repo },
-  dataHeadRepo: null,
-  stack: undefined,
-  mergeable: 'MERGEABLE',
-  stackMergeMetadata: undefined,
-  confirmedContainedHeadOid: null,
-  headDivergedFromMergedPRAtOid: null,
-  conflictSummary: undefined
-})
-closed.fetchedAt = NEW_TIME
+    stackMergeMetadata: undefined,
+    confirmedContainedHeadOid: null,
+    headDivergedFromMergedPRAtOid: null,
+    conflictSummary: undefined
+  })
+  outcome.fetchedAt = fetchedAt
+  return outcome
+}
 
 it('keeps a verified watch registered during startup workspace resolution', async () => {
   const entered = Promise.withResolvers<void>()
@@ -280,35 +282,13 @@ it('keeps a verified watch registered during cleanup of the old owner', async ()
   })
   await watch.service.start()
   watch.setNow(NEW_TIME + 60_000)
-  watch.observe()
+  void watch.observe(closedRead(OLD_TIME))
   await entered.promise
   const settling = watch.settle()
   await finishTurn()
   release.resolve()
   await settling
   await finishTurn()
-  expect(watch.scheduled()).toBe('new')
-  expect(watch.pendingCI()).toBe(true)
-})
-
-it('retains a verified watch when an already received CI result is delayed in verification', async () => {
-  const entered = Promise.withResolvers<void>()
-  const release = Promise.withResolvers<void>()
-  resume.verifyRead = async () => {
-    entered.resolve()
-    await release.promise
-  }
-  const watch = fixture()
-  await watch.service.start()
-  void watch.observe()
-  try {
-    await entered.promise
-    await watch.settle()
-  } finally {
-    release.resolve()
-    await finishTurn()
-    resume.verifyRead = async () => {}
-  }
   expect(watch.scheduled()).toBe('new')
   expect(watch.pendingCI()).toBe(true)
 })
@@ -331,7 +311,7 @@ it('keeps pending checks when stale CI arrives before the newer worker settlemen
   await watch.service.start()
   const settling = watch.settle()
   await entered.promise
-  await watch.observe()
+  await watch.observe(closedRead(OLD_TIME))
   release.resolve()
   await settling
   await finishTurn()
@@ -340,15 +320,27 @@ it('keeps pending checks when stale CI arrives before the newer worker settlemen
   expect(watch.pendingCI()).toBe(true)
 })
 
-it('requeues a consumed final read that predates the verified watch', async () => {
-  const watch = fixture()
+it('applies the read that verifies a push on a watched PR, but no read from before that push', async () => {
+  const heads: number[] = []
+  const watch = fixture({
+    async afterWrite(op) {
+      if (op.kind === 'head') {
+        heads.push(op.read.observedAt)
+      }
+    }
+  })
   await watch.service.start()
   await watch.settle()
-  watch.consumeRead()
-  await watch.observe({
-    ...closed,
-    fetchedAt: OLD_TIME
-  })
+  await watch.observe(closedRead(OLD_TIME))
   expect(watch.scheduled()).toBe('new')
   expect(watch.pendingCI()).toBe(true)
+  const nextPush = NEW_TIME + 1_000
+  watch.setNow(nextPush)
+  resume.verifyRead = () => watch.settle(verified(nextPush))
+  try {
+    await watch.observe(closedRead(nextPush))
+  } finally {
+    resume.verifyRead = async () => {}
+  }
+  expect(heads).toEqual([nextPush])
 })
