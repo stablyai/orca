@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { useAppStore } from '@/store/index'
+import { appStoreActions } from '@/store/actions'
 import { extractIpcErrorMessage } from '@/runtime/errors/ipc-error'
 import {
   getRepoExecutionHostId,
@@ -15,7 +15,6 @@ export function useOpenFolderProjectAsGit(repo: Repo): {
   /** Resolves null on success, or the host's reason (possibly empty) on failure. */
   openAsGit: () => Promise<string | null>
 } {
-  const updateRepo = useAppStore((state) => state.updateRepo)
   const repoHostId = getRepoExecutionHostId(repo)
   const isLocalFolder =
     repoHostId === LOCAL_EXECUTION_HOST_ID && isFolderRepo(repo) && !repo.connectionId
@@ -39,14 +38,16 @@ export function useOpenFolderProjectAsGit(repo: Repo): {
     }
   }, [isLocalFolder, repo.path])
   // Why: paired hosts prove the switch and can't be probed here. A local Folder project that holds a .git is one the automatic upgrade skipped, and the refusal says why. SSH switches are not proven.
+  // Linked folders keep one shared Folder project across hosts, so the automatic upgrade leaves them alone too.
   const canOpenAsGit =
     isFolderRepo(repo) &&
+    !repo.linkedFolderProjectId &&
     !repo.connectionId &&
     (parseExecutionHostId(repoHostId)?.kind === 'runtime' ||
       (isLocalFolder && localGitRootPath === repo.path))
   const openAsGit = async (): Promise<string | null> => {
     let failure: unknown = null
-    const opened = await updateRepo(
+    const opened = await appStoreActions.updateRepo(
       repo.id,
       { kind: 'git' },
       {

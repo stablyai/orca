@@ -17,8 +17,10 @@ import type { GhAccountBinding } from '../../../shared/github/accounts/account-b
 import { invalidateGhAccountTokenCache } from '../../github/accounts/gh-account-token'
 import { sanitizeRepoUpdatesForPersistence } from './repo-sanitization'
 import { isFolderRepo } from '../../../shared/repository/repo-kind'
-import { findExtraFolderWorkspaceIds } from '../../workspaces/catalog/folder-workspace-meta-presence'
-import { markRepoProjectMembersAsGit } from './repo-project-member-kind'
+import {
+  assertKindChangeKeepsFolderWorkspaces,
+  markRepoProjectMembersAsGit
+} from './repo-kind-change'
 
 export type RepoUpdateMutationOperations = {
   state: Pick<PersistedState, 'repos' | 'projectGroups' | 'worktreeMeta'> &
@@ -50,23 +52,6 @@ export function findRepoRowForHostScopedWrite(
     )
   }
   return undefined
-}
-
-/** Switching to git-only listing must not hide folder workspaces and trigger saved-tab purging. */
-function assertKindChangeKeepsFolderWorkspaces(
-  repo: Repo,
-  nextKind: Repo['kind'] | undefined,
-  worktreeMeta: PersistedState['worktreeMeta']
-): void {
-  if (nextKind !== 'git' || !isFolderRepo(repo)) {
-    return
-  }
-  const count = findExtraFolderWorkspaceIds(repo, worktreeMeta).length
-  if (count > 0) {
-    throw new Error(
-      `This folder project has ${count} other workspace${count === 1 ? '' : 's'} that a Git project can't show, so its type was not changed. Delete ${count === 1 ? 'that workspace' : 'those workspaces'} first, or keep it as a folder project.`
-    )
-  }
 }
 
 export class RepoUpdatePersistenceOperations {
