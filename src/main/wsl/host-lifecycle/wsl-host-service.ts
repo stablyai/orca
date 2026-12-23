@@ -190,12 +190,8 @@ export class WslHostService {
     if (!options.background && !options.noBoot) {
       this.requestedReconnects.reset(environmentId)
     }
-    const port = {
-      deps: this.deps,
-      connector: this.wsl,
-      removing: this.removing,
-      parked: this.parked
-    }
+    const { deps, removing, parked } = this
+    const port = { deps, connector: this.wsl, removing, parked }
     await this.requestedReconnects.holdDuring(environmentId, () =>
       connectWslHostForUser(port, record, { ...options, withdrawPendingRemoval })
     )
@@ -206,7 +202,8 @@ export class WslHostService {
     environmentId: string,
     isVisible: () => boolean = () => this.visible.has(environmentId),
     wake = false,
-    background = false
+    background = false,
+    personAsked = false
   ): Promise<void> {
     const record = await this.recordForEnvironment(environmentId)
     await ensureWslHostForRuntimeCall(environmentId, {
@@ -226,7 +223,8 @@ export class WslHostService {
       retry: () => this.ensureForRuntimeCall(environmentId),
       reconnectRequested: () => this.reconnectRequested(environmentId),
       wake,
-      background
+      background,
+      personAsked
     })
   }
 

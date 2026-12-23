@@ -45,7 +45,7 @@ export type ManagedRuntimeCallPreparation = {
   recipeVmHoldMs?: number
   background?: boolean
   wake?: boolean
-  /** With `wslStart: 'never'`: a relayed client's own word that a person asked. */
+  /** An explicit act (a relayed client's own word for it): it may reconnect a host that is down. */
   personAsked?: boolean
 }
 
@@ -155,7 +155,8 @@ async function prepareWslHostForCall(
     environment.id,
     undefined,
     preparation?.wake === true,
-    preparation?.background === true
+    preparation?.background === true,
+    preparation?.personAsked === true
   )
 }
 

@@ -162,7 +162,7 @@ describe('a file on a relayed WSL host’s worktree', () => {
     expect(sent).toEqual([
       expect.objectContaining({
         method: 'files.readDocPreview',
-        envelope: { executionHost: 'runtime:wsl%3AUbuntu', personAsked: true }
+        envelope: { executionHost: 'runtime:wsl%3AUbuntu' }
       })
     ])
     // A preview a person clicked open may wake the host.

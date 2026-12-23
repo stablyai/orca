@@ -184,7 +184,7 @@ it('pastes into a host this computer paired with itself as before, and aborts in
   failCommit.next = true
   await expect(paste('windows')).rejects.toThrow('disk full')
   expect(direct.map(({ selector, method, options }) => [selector, method, options])).toEqual([
-    ['windows', 'clipboard.startImageUpload', { wake: true }],
+    ['windows', 'clipboard.startImageUpload', { wake: true, personAsked: true }],
     ['windows', 'clipboard.appendImageUploadChunk', { wake: true }],
     ['windows', 'clipboard.commitImageUpload', { wake: true }],
     ['windows', 'clipboard.abortImageUpload', { background: true }]

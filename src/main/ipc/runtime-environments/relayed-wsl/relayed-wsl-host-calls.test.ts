@@ -121,12 +121,12 @@ describe('relayed WSL host calls', () => {
     expect(sent).toEqual([])
   })
 
-  it('says a person asked only for their own call, never a poll or an untagged one', async () => {
+  it('says a person asked only for an explicit act, never a poll or a call that may only wake', async () => {
     snapshots.set('windows', relaying([RUNTIME_CLIENT_RELAY_RUNTIME_CAPABILITY]))
     const call = { method: 'repo.list' }
+    await callRelayedWslHost('/data', target, { ...call, wake: true, personAsked: true })
+    await callRelayedWslHost('/data', target, { ...call, personAsked: true, background: true })
     await callRelayedWslHost('/data', target, { ...call, wake: true })
-    await callRelayedWslHost('/data', target, { ...call, wake: true, background: true })
-    await callRelayedWslHost('/data', target, call)
     const executionHost = 'runtime:wsl%3AUbuntu'
     expect(sent.map((args) => args[5])).toEqual([
       { executionHost, personAsked: true },

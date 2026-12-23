@@ -131,13 +131,17 @@ it('leaves the host down for untagged requests, polls and streams that follow it
   expect(connect).not.toHaveBeenCalled()
 })
 
-it('reconnects a host with nothing open here only for the user’s own call', async () => {
+it('reconnects a host with nothing open here only for an explicit act', async () => {
   const { connect, created, distro, environmentId } = await crashedHost()
   // What a poll, an automatic project move, automation enable and orchestration send.
   await expect(created.ensureForRuntimeCall(environmentId)).rejects.toThrow()
-  await expect(created.ensureForRuntimeCall(environmentId, undefined, true, true)).rejects.toThrow()
+  await expect(
+    created.ensureForRuntimeCall(environmentId, undefined, true, true, true)
+  ).rejects.toThrow()
+  // `wake` alone is also what a click elsewhere on the host's workspace sends.
+  await expect(created.ensureForRuntimeCall(environmentId, undefined, true)).rejects.toThrow()
   expect(connect).not.toHaveBeenCalled()
-  await created.ensureForRuntimeCall(environmentId, undefined, true)
+  await created.ensureForRuntimeCall(environmentId, undefined, true, false, true)
   expect(connect.mock.calls).toEqual([[distro, NO_BOOT]])
 })
 

@@ -47,12 +47,14 @@ export type WslHostRuntimeCallPort = {
   publishReady: (record: WslHostDeploymentRecord, connection: WslOrcadConnection) => void
   /** The same call again, once the distro is confirmed running. */
   retry: () => Promise<void>
-  /** Reconnects a host with nothing open here for the user's own call; false when it may not. */
+  /** Reconnects a host with nothing open here for an explicit act; false when it may not. */
   reconnectRequested?: () => Promise<boolean>
   /** The user asked for this call (a gesture, a focus, Start): only it wakes an idle-stopped host. */
   wake?: boolean
   /** A poll: refused while idle-stopped, never waiting on a wake. */
   background?: boolean
+  /** An explicit act, never an inferred gesture: only it reconnects a host with nothing open. */
+  personAsked?: boolean
 }
 
 /**
@@ -105,7 +107,7 @@ export async function ensureWslHostForRuntimeCall(
     throw wslHostRuntimeCallGuard(wslHostStoppedMessage(record.distro), 'parked')
   }
   const nothingOpen = !port.isVisible()
-  if (reachability === 'unreachable' && nothingOpen && port.wake && !port.background) {
+  if (reachability === 'unreachable' && nothingOpen && port.personAsked && !port.background) {
     if (await port.reconnectRequested?.()) {
       return
     }
