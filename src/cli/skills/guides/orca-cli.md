@@ -141,8 +141,8 @@ Run `ORCA skills get orca-cli --reference <page>` and read only the page your jo
 | When | Page |
 | --- | --- |
 | Open, test, click through or screenshot a web page | `browser` |
-| An error says several workspaces match or asks for a selector; folder workspaces; a parent or workspace on another server; changing a parent; adding a project; cleanup | `worktrees` |
-| Find an agent by its tab name, or tell two panes of the same agent apart; rename a chat; a mail warning you do not understand; an agent ID that stopped working; an old SSH terminal | `messages` |
+| An error says several workspaces match or asks for a selector; folder workspaces; a parent or workspace on another server; changing a parent; adding or setting up a project; cleanup | `worktrees` |
+| Find an agent by tab name or work; rename one; message a finished worker; match replies; an unclear mail warning; an agent ID that stopped working; an old SSH terminal | `messages` |
 | Find who works on a pull request or issue; link one to a workspace | `links` |
 | Search what agents said in past sessions | `search` |
 | Schedules, reminders, event automations, webhooks, places, waits, `watch-pr` | `automations` |

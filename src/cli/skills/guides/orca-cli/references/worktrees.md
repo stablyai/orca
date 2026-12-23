@@ -23,7 +23,7 @@ ORCA worktree create --repo id:<repoId> --name <name> --parent-worktree folder:<
 ```
 
 - The second makes a worktree that belongs to the folder. A folder has no project of its own, so name one with `--repo`.
-- `worktree rm --worktree folder:<folderId>` makes Orca forget it; the files stay. A folder entry with `taskFolderMembers` in `worktree list` holds Git checkouts: removing the entry deletes them from the disk, and Orca has no way to forget only the entry and keep them.
+- `worktree rm --worktree folder:<folderId>` makes Orca forget it; the files stay. An entry of a folder project with `taskFolderMembers` in `worktree list` holds Git checkouts: removing the entry deletes them from the disk, and `worktree rm` cannot keep them. Their merged branches that Orca made can go too, even without `--delete-branch`.
 
 ## Parents
 
@@ -32,7 +32,7 @@ ORCA worktree set --worktree <selector> --parent-worktree <selector> --json
 ORCA worktree set --worktree <selector> --no-parent --json
 ```
 
-Orca looks for the parent on the server where the child is; only `active` always means this computer. When the two are on different servers, say where the parent is:
+Orca looks for the parent on the server where the child is; only `active` and `current` always mean this computer. When the two are on different servers, say where the parent is:
 
 ```text
 ORCA worktree create --environment local --name <name> --parent-worktree '<address.worktree>' --parent-environment <address.environment> --json
@@ -53,8 +53,8 @@ ORCA repo set-base-ref --repo id:<repoId> --ref origin/main --json
 ```
 
 - `--kind folder` is for a folder that is not a Git repository, or that holds several.
-- `hide` takes a project out of the sidebar and stops nothing; `unhide` brings it back.
-- `--external-worktree-visibility` shows or hides worktrees that Orca did not make. `--browser-profile` takes an id from `ORCA tab profile list`. `inherit` undoes either.
+- `hide` takes a project out of the sidebar and stops nothing; `unhide` brings it back. On a paired server both apply to everyone connected to it.
+- `--external-worktree-visibility` shows or hides worktrees that Orca did not make; a worktree's own setting still wins. `--browser-profile` takes an id from `ORCA tab profile list`. `inherit` undoes either.
 - `set-base-ref` changes the default start of the project's later worktrees.
 
 ## Cleanup
