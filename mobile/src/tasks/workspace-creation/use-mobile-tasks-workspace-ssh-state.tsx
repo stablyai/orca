@@ -7,7 +7,7 @@ import {
   pickWorkspaceAgent,
   resolveWorkspaceAgentSelection
 } from '../../new-workspace/creation/workspace-agent-selection'
-import { useCallback, useEffect, useMemo } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import type {
   RepoSummary,
   SetupDecision,
@@ -20,6 +20,13 @@ import {
   sshRepoConnectRun,
   sshRepoStateRead
 } from '../../new-workspace/creation/mobile-workspace-source-operations'
+import {
+  hiddenDuplicateOpenCodeId,
+  OPENCODE_INSTALL_NOT_DUPLICATE,
+  type OpenCodeDuplicateInstall
+} from '../../../../src/shared/agent-launch/picker/opencode-duplicate-picker'
+import { isTuiAgent } from '../../../../src/shared/agent-launch/catalog/tui-agent-config'
+import { readMobileOpenCodeDuplicateInstall } from '../../session/agent-launch/mobile-opencode-duplicate-install'
 
 export function useMobileTasksWorkspaceSshState(model: WorkspaceSparseActionsModel) {
   const {
@@ -39,8 +46,12 @@ export function useMobileTasksWorkspaceSshState(model: WorkspaceSparseActionsMod
     workspaceCreateTargetConnectionId,
     workspaceCreateTargetRepo,
     workspaceDetectedAgentIds,
-    workspaceSshState
+    workspaceSshState,
+    workspaceAgentOptions
   } = model
+  const [openCodeDuplicate, setOpenCodeDuplicate] = useState<OpenCodeDuplicateInstall>(
+    OPENCODE_INSTALL_NOT_DUPLICATE
+  )
   const connectWorkspaceSshRepo = useCallback(async (): Promise<void> => {
     if (!client || !tasksSupported || !workspaceCreateTargetConnectionId) {
       return
@@ -117,15 +128,18 @@ export function useMobileTasksWorkspaceSshState(model: WorkspaceSparseActionsMod
   useEffect(() => {
     if (!tasksSupported || !workspaceCreateDraft || !client || !workspaceCreateTargetRepo) {
       setWorkspaceDetectedAgentIds(null)
+      setOpenCodeDuplicate(OPENCODE_INSTALL_NOT_DUPLICATE)
       return
     }
     if (workspaceCreateTargetRepo.connectionId && workspaceCreateSshStatus !== 'connected') {
       // Do not cache empty remote-agent detection while SSH is disconnected; probes run on that host.
       setWorkspaceDetectedAgentIds(null)
+      setOpenCodeDuplicate(OPENCODE_INSTALL_NOT_DUPLICATE)
       return
     }
     let stale = false
     setWorkspaceDetectedAgentIds(null)
+    setOpenCodeDuplicate(OPENCODE_INSTALL_NOT_DUPLICATE)
     const repoClient = taskRepoClient(client, workspaceCreateTargetRepo)
     const detection = workspaceCreateTargetRepo.connectionId
       ? {
@@ -146,7 +160,19 @@ export function useMobileTasksWorkspaceSshState(model: WorkspaceSparseActionsMod
           return
         }
         const detected = detection.operation.interpret(reply)
-        setWorkspaceDetectedAgentIds(detected.accepted ? new Set(detected.value) : new Set())
+        if (!detected.accepted) {
+          setWorkspaceDetectedAgentIds(new Set())
+          return
+        }
+        setWorkspaceDetectedAgentIds(new Set(detected.value))
+        if (workspaceCreateTargetRepo.connectionId) {
+          return
+        }
+        void readMobileOpenCodeDuplicateInstall(repoClient, detected.value).then((install) => {
+          if (!stale) {
+            setOpenCodeDuplicate(install)
+          }
+        })
       })
       .catch(() => {
         if (!stale) {
@@ -222,6 +248,15 @@ export function useMobileTasksWorkspaceSshState(model: WorkspaceSparseActionsMod
     },
     [client, tasksSupported]
   )
+  const preferredOpenCode =
+    workspaceAgent && workspaceAgent !== 'blank'
+      ? workspaceAgent
+      : runtimeTaskSettings.defaultTuiAgent
+  const hiddenOpenCode = hiddenDuplicateOpenCodeId(
+    [...(workspaceDetectedAgentIds ?? [])].filter(isTuiAgent),
+    openCodeDuplicate,
+    preferredOpenCode
+  )
   return {
     ...model,
     connectWorkspaceSshRepo,
@@ -229,7 +264,10 @@ export function useMobileTasksWorkspaceSshState(model: WorkspaceSparseActionsMod
     workspaceAgentSelection,
     resolvedWorkspaceAgent,
     workspaceAgentDetectionPending,
-    resolveCreateSetupDecision
+    resolveCreateSetupDecision,
+    workspaceAgentOptions: hiddenOpenCode
+      ? workspaceAgentOptions.filter((option) => option.value !== hiddenOpenCode)
+      : workspaceAgentOptions
   }
 }
 

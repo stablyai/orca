@@ -18,6 +18,7 @@ import { getPreflightWslTarget } from './preflight-runtime-target'
 import { runAsWslExecUserAct } from '../../wsl/discovery/wsl-background-exec-gate'
 import { deferRefusedPreflight } from './preflight-wsl-refusal-retry'
 import { agentCommandOverrideDetectionOptions } from '../../preflight/installed-agent-detection'
+import { readOpenCodeDuplicateInstall } from '../../preflight/opencode-duplicate-install'
 
 type AgentDetectionRequest = PreflightRuntimeContext & { enabledOnly?: boolean }
 /** Set by a user act meant to start the distro (a click, a refresh); opening a menu is not one. */
@@ -70,6 +71,16 @@ export function registerPreflightHandlers(
         const host: AgentDetectionHost = { kind: 'local', context: args }
         await assertAgentDetectionHostRunning(host)
         return detectAgentsOnHost(host, detectionOptions(args))
+      })
+  )
+
+  ipc.handle(
+    'preflight:openCodeDuplicateInstall',
+    async (_event, args?: AgentDetectionRequest & PreflightWake) =>
+      runPreflightAct(args, async () => {
+        const host: AgentDetectionHost = { kind: 'local', context: args }
+        await assertAgentDetectionHostRunning(host)
+        return readOpenCodeDuplicateInstall(args, detectionOptions(args))
       })
   )
 

@@ -10,6 +10,7 @@ import type { TerminalQuickCommand } from '../../../../shared/terminal/quick-com
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import { listedAgentIds } from '../../../../shared/agent-launch/picker/agent-launch-picker-listing'
+import { hiddenDuplicateOpenCodeId } from '../../../../shared/agent-launch/picker/opencode-duplicate-picker'
 import {
   isTerminalAgentQuickCommand,
   supportsTerminalAgentQuickCommand
@@ -19,6 +20,7 @@ import { formatFileSize } from '../../../../shared/text/format-bytes'
 import { Label } from '@/components/ui/label'
 import { AgentLaunchPicker } from '@/components/agent/AgentLaunchPicker'
 import { useDetectedAgents } from '@/lib/agent-session/launch/inventory/useDetectedAgents'
+import { useOpenCodeDuplicateInstall } from '@/lib/agent-session/launch/inventory/use-opencode-duplicate-install'
 import { agentDetectionTargetForHost } from '@/lib/agent-session/launch/inventory/useAgentDetectionTarget'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { AgentPickerEntry } from '../../../../shared/agent-launch/picker/agent-launch-picker'
@@ -108,9 +110,23 @@ export function TerminalQuickCommandContentSection({
     [open, isAgentAction, hostId]
   )
   const detection = useDetectedAgents(detectionTarget, 'enabled')
+  const openCodeDuplicate = useOpenCodeDuplicateInstall(detection.detectedIds, detectionTarget)
   const readyAgentIds = useMemo(
-    () => new Set(listedAgentIds({ detected: detection.detectedIds, disabled: disabledTuiAgents })),
-    [detection.detectedIds, disabledTuiAgents]
+    () =>
+      new Set(
+        listedAgentIds({
+          detected: detection.detectedIds,
+          disabled: disabledTuiAgents,
+          kept: selectedAgent,
+          openCodeDuplicate
+        })
+      ),
+    [detection.detectedIds, disabledTuiAgents, openCodeDuplicate, selectedAgent]
+  )
+  const hiddenOpenCode = hiddenDuplicateOpenCodeId(
+    detection.detectedIds ?? [],
+    openCodeDuplicate,
+    selectedAgent
   )
   const unsupportedLabel = t(
     'auto.components.terminal.quick.commands.TerminalQuickCommandDialog.026cfb232a',
@@ -118,7 +134,9 @@ export function TerminalQuickCommandContentSection({
   )
   const unreadyReason = detection.detectedIds === null ? 'check-failed' : 'not-installed'
   const entries = useMemo<AgentPickerEntry[]>(() => {
-    const built = QUICK_COMMAND_AGENT_OPTIONS.map(({ id, label }): AgentPickerEntry => {
+    const built = QUICK_COMMAND_AGENT_OPTIONS.filter(
+      ({ id }) => id !== hiddenOpenCode || id === selectedAgent
+    ).map(({ id, label }): AgentPickerEntry => {
       const supported = supportsTerminalAgentQuickCommand(id)
       const ready = supported && readyAgentIds.has(id)
       return {
@@ -146,7 +164,7 @@ export function TerminalQuickCommandContentSection({
       ...built.filter((entry) => readyAgentIds.has(entry.agent) && entry.surfaces.length > 0),
       ...built.filter((entry) => !readyAgentIds.has(entry.agent) || entry.surfaces.length === 0)
     ]
-  }, [readyAgentIds, unsupportedLabel, hostId, unreadyReason])
+  }, [hiddenOpenCode, readyAgentIds, selectedAgent, unsupportedLabel, hostId, unreadyReason])
   const detectionLoading =
     detectionTarget !== undefined &&
     detection.detectedIds === null &&

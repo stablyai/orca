@@ -28,6 +28,7 @@ import {
 } from '../../../preflight/workspace-agent-detection'
 import { defineMethod } from '../core'
 import { hostDetectionOptions } from './preflight/preflight'
+import { readOpenCodeDuplicateInstall } from '../../../preflight/opencode-duplicate-install'
 
 // The first health snapshot probes every agent; past this the answer goes out without it.
 const AVAILABILITY_WAIT_MS = 10_000
@@ -76,6 +77,10 @@ export async function hostBotAgentChoices(
     availabilitySnapshot(runtime)
   ])
   const detectedIds = detected?.filter(isTuiAgent) ?? null
+  const openCodeDuplicate =
+    detectedIds?.includes('opencode') && detectedIds.includes('opencode2')
+      ? await readOpenCodeDuplicateInstall(undefined, hostDetectionOptions(runtime))
+      : null
   // As the desktop's menu reads a host's published health: absent or refused can't chat there.
   const hostChatAnswer = (agent: string): HostChatAnswer => {
     if (!roster) {
@@ -103,6 +108,7 @@ export async function hostBotAgentChoices(
   const rows = buildNewTabAgentMenuRows({
     settings,
     detectedOnHost: detectedIds,
+    openCodeDuplicate,
     chatAgents,
     hostChatAnswer,
     chatProgram: (agent) => roster?.get(agent)?.chatProgram ?? 'unknown',

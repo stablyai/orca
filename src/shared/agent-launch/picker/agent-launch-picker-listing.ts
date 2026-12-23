@@ -1,6 +1,10 @@
 import type { TuiAgent } from '../catalog/tui-agent'
 import { isTuiAgent } from '../catalog/tui-agent-config'
 import { filterEnabledTuiAgents, TUI_AGENT_AUTO_PICK_ORDER } from '../catalog/tui-agent-selection'
+import {
+  collapseDuplicateOpenCodeAgents,
+  type OpenCodeDuplicateInstall
+} from './opencode-duplicate-picker'
 import type { AgentPickerEntry } from './agent-launch-picker'
 import {
   agentMenuRowReady,
@@ -50,6 +54,9 @@ export function listedAgentIds(args: {
   disabled?: unknown
   order?: readonly TuiAgent[]
   kept?: TuiAgent | Iterable<TuiAgent> | null
+  /** Picker lists hide the second OpenCode id. Availability checks leave this unset. */
+  openCodeDuplicate?: OpenCodeDuplicateInstall | null
+  openCodePreferred?: TuiAgent | 'blank' | null
 }): TuiAgent[] {
   const order = args.order ?? TUI_AGENT_AUTO_PICK_ORDER
   const detectedSet = new Set<TuiAgent>()
@@ -76,7 +83,9 @@ export function listedAgentIds(args: {
   const enabledDetected = new Set(
     filterEnabledTuiAgents(order, disabled).filter((agent) => detectedSet.has(agent))
   )
-  return order.filter((agent) => enabledDetected.has(agent) || keptSet.has(agent))
+  const listed = order.filter((agent) => enabledDetected.has(agent) || keptSet.has(agent))
+  const preferred = typeof args.kept === 'string' ? args.kept : (args.openCodePreferred ?? null)
+  return collapseDuplicateOpenCodeAgents(listed, args.openCodeDuplicate, preferred)
 }
 
 function agentListed(

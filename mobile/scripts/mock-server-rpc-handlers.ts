@@ -254,6 +254,10 @@ export function handleRequest(
       respond(success(request.id, ['claude', 'codex', 'gemini', 'antigravity']))
       break
 
+    case 'preflight.openCodeDuplicateInstall':
+      respond(success(request.id, { duplicate: false, major: null }))
+      break
+
     case 'worktree.create': {
       const repoId = repoSelectorToId(request.params?.repo) ?? FAKE_REPOS[0]?.id ?? 'repo-1'
       const repo = FAKE_REPOS.find((candidate) => candidate.id === repoId) ?? FAKE_REPOS[0]

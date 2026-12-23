@@ -2399,6 +2399,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'preflight.detectRemoteWindowsTerminalCapabilities':
     PreflightDetectRemoteWindowsTerminalCapabilities,
   'preflight.installedAgents': PreflightAgentDetection,
+  'preflight.openCodeDuplicateInstall': PreflightAgentDetection,
   'preflight.refreshAgents': PreflightAgentRefresh,
   'project.checkSecretsReadiness': ProjectSecretsReadinessCheck,
   'project.deleteSecretBinding': ProjectSecretBindingDelete,

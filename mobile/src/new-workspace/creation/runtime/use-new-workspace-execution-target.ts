@@ -9,6 +9,8 @@ import {
   sshRepoConnectRun,
   sshRepoStateRead
 } from '../mobile-workspace-source-operations'
+import { useMobileOpenCodeDuplicateInstall } from '../../../session/agent-launch/mobile-opencode-duplicate-install'
+import type { OpenCodeDuplicateInstall } from '../../../../../src/shared/agent-launch/picker/opencode-duplicate-picker'
 import {
   deriveWorkspaceSshGate,
   type WorkspaceSshGate,
@@ -43,6 +45,7 @@ export type WorkspaceAgentDetection = {
   /** The last check failed, including while Retry is still running. */
   unconfirmed: boolean
   retry: () => void
+  openCodeDuplicate?: OpenCodeDuplicateInstall | null
 }
 
 type SshRequest = { client: RpcClient; targetId: string }
@@ -108,6 +111,12 @@ export function useNewWorkspaceExecutionTarget(args: {
   const detectedAgentIds = useMemo(
     () => (detectedAgents ? new Set(detectedAgents) : null),
     [detectedAgents]
+  )
+  const openCodeDuplicate = useMobileOpenCodeDuplicateInstall(
+    client,
+    detectedAgents,
+    undefined,
+    visible && canDetect && !connectionId
   )
 
   const settle = useCallback((request: SshRequest, state: WorkspaceSshRecord) => {
@@ -194,7 +203,8 @@ export function useNewWorkspaceExecutionTarget(args: {
       failed: canDetect && detection.isError && !detection.isFetching,
       // Retry resets an answerless query to pending, so read the last outcome from its timestamps.
       unconfirmed: canDetect && detection.errorUpdatedAt > detection.dataUpdatedAt,
-      retry: () => void detection.refetch()
+      retry: () => void detection.refetch(),
+      openCodeDuplicate
     },
     connect
   }

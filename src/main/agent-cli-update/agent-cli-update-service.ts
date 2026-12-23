@@ -46,6 +46,7 @@ import { agentCliUpdateCommand, agentCliUpdaterLaunch } from './agent-cli-update
 import { cleanupNpmRunLogs, watchNpmRuns, type NpmRunLogs } from './agent-cli-npm-failure'
 import { AGENT_CLI_UPDATES_AT_ONCE } from '../../shared/agent-launch/installation/agent-cli-update-runs'
 import { notifyAgentCliUpdateFinished } from './agent-cli-update-events'
+import { dedupeOpenCodeUpdateCheck } from './opencode-duplicate-update'
 
 export {
   announceAgentCliUpdatesFinished,
@@ -174,12 +175,11 @@ export async function checkAgentCliUpdates(
     if (stopped()) {
       return { updates: [], current: [] }
     }
-    const channelLags = reads.flatMap((read) => (read?.channelLag ? [read.channelLag] : []))
+    const deduped = await dedupeOpenCodeUpdateCheck(settings, reads, agents, runs)
     return {
-      updates: reads.flatMap((read) => (read?.update ? [read.update] : [])),
-      // A read from before a running update can't say its CLI is current.
-      current: agents.filter((agent, index) => reads[index]?.current === true && !runs.has(agent)),
-      ...(channelLags.length > 0 ? { channelLags } : {})
+      updates: deduped.updates,
+      current: deduped.current,
+      ...(deduped.channelLags.length > 0 ? { channelLags: deduped.channelLags } : {})
     }
   } finally {
     answering.delete(call)

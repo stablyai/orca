@@ -279,7 +279,8 @@ const TextActionPicker = memo(
       catalogEntries,
       host?.id,
       menuOpen && !(props.repoId && (!repo || !host)),
-      props.remoteEnvironmentId ? disabledAgents : undefined
+      props.remoteEnvironmentId ? disabledAgents : undefined,
+      props.agent && props.agent !== 'custom' ? props.agent : null
     )
     const entries = detectedEntries.map((entry) =>
       textActionPickerEntryView(entry, ownerKey, agentArgs, discovery.listing === entry.agent, t)

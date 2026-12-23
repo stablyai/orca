@@ -36,6 +36,8 @@ import {
   type MobileAgentLaunchContext,
   type MobileAgentRefresh
 } from './mobile-new-tab-agent-loader'
+import { useMobileOpenCodeDuplicateInstall } from './mobile-opencode-duplicate-install'
+import type { OpenCodeDuplicateInstall } from '../../../../src/shared/agent-launch/picker/opencode-duplicate-picker'
 
 type DetectionInput = {
   refusesOtherRuntime: boolean
@@ -136,6 +138,7 @@ type MobileAgentLaunchQueries = {
   input: DetectionInput
   // The host tells this page when settings change, so a sheet open need not read them again.
   settingsSignalled: boolean
+  openCodeDuplicate: OpenCodeDuplicateInstall
 }
 
 // One agent list per workspace and document, shared by the "+" sheet and the "Fix with" labels.
@@ -202,7 +205,13 @@ export function useMobileAgentLaunchQueries(args: {
     subscribed: observed(newTabSettingsQuery.family, settingsTarget, NO_INPUT),
     staleTime: settingsSignalled ? Infinity : undefined
   })
-  return { detection, settings, target, input, settingsSignalled }
+  const openCodeDuplicate = useMobileOpenCodeDuplicateInstall(
+    client,
+    detection.data?.kind === 'detected' ? detection.data.detectedAgents : null,
+    worktreeId,
+    enabled
+  )
+  return { detection, settings, target, input, settingsSignalled, openCodeDuplicate }
 }
 
 export function agentLaunchContextOf({

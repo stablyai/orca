@@ -40,6 +40,7 @@ import {
 } from '@/runtime/hosts/capabilities/local-runtime-capabilities'
 import { useDetectedAgents } from '@/lib/agent-session/launch/inventory/useDetectedAgents'
 import type { AgentDetectionTarget } from '@/lib/agent-session/launch/inventory/useDetectedAgents'
+import { useOpenCodeDuplicateInstall } from '@/lib/agent-session/launch/inventory/use-opencode-duplicate-install'
 import type { AgentMenuObservationOptions } from './agent-menu-observation-options'
 import { useChatProgramFacts } from '@/lib/agent-session/launch/inventory/host-chat-program-acquisition'
 import { readChatProgram } from '@/lib/agent-session/launch/inventory/host-chat-program'
@@ -207,9 +208,11 @@ export function useAgentMenuObservation(
     ? undefined
     : ExecutionHost.parseExecutionHostId(facts.executionHostId)?.id
   const { detectedIds } = detection
+  const openCodeDuplicate = useOpenCodeDuplicateInstall(detectedIds, detectionTarget)
   const rows = buildNewTabAgentMenuRows({
     settings,
     detectedOnHost: detectedIds,
+    openCodeDuplicate,
     chatAgents,
     chatProgram: (agent) =>
       unresolvedTarget ? 'unlearned' : readChatProgram(hostStatuses, agent, input, detectedIds),

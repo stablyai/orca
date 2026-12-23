@@ -94,7 +94,9 @@ export function SourceControlTextGenerationDialogForm({
   const { entries, model: pickerModel } = useCommitMessagePickerDetection(
     baseEntries,
     repo ? getRepoExecutionHostId(repo) : 'local',
-    true
+    true,
+    undefined,
+    baseParams?.agentId && baseParams.agentId !== 'custom' ? baseParams.agentId : null
   )
   const showCustomAgent = Boolean(
     baseParams && (isCustomAgentId(baseParams.agentId) || baseParams.customAgentCommand?.trim())

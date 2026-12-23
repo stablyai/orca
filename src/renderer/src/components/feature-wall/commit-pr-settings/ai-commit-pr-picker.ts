@@ -5,7 +5,9 @@ import type { ExecutionHostId } from '../../../../../shared/execution-host/execu
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import type { SourceControlTextActionId } from '../../../../../shared/source-control/ai/recipes/source-control-ai-actions'
 import { listedAgentIds } from '../../../../../shared/agent-launch/picker/agent-launch-picker-listing'
+import { hiddenDuplicateOpenCodeId } from '../../../../../shared/agent-launch/picker/opencode-duplicate-picker'
 import { useDetectedAgents } from '@/lib/agent-session/launch/inventory/useDetectedAgents'
+import { useOpenCodeDuplicateInstall } from '@/lib/agent-session/launch/inventory/use-opencode-duplicate-install'
 import { agentDetectionTargetForHost } from '@/lib/agent-session/launch/inventory/useAgentDetectionTarget'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { sourceControlModelLabel, sourceControlThinkingLabel } from './source-control-model-label'
@@ -97,7 +99,8 @@ export function useCommitMessagePickerDetection(
   baseEntries: AgentPickerEntry[],
   executionHostId: ExecutionHostId | undefined,
   enabled: boolean,
-  disabledTuiAgentsOverride?: readonly TuiAgent[]
+  disabledTuiAgentsOverride?: readonly TuiAgent[],
+  kept?: TuiAgent | null
 ): { entries: AgentPickerEntry[]; model: NewTabAgentMenuModel } {
   const localDisabledTuiAgents = useAppStoreKey(
     'settings',
@@ -112,30 +115,46 @@ export function useCommitMessagePickerDetection(
     [enabled, executionHostId]
   )
   const detection = useDetectedAgents(detectionTarget, 'enabled')
+  const openCodeDuplicate = useOpenCodeDuplicateInstall(detection.detectedIds, detectionTarget)
   const readyAgentIds = useMemo(
-    () => new Set(listedAgentIds({ detected: detection.detectedIds, disabled: disabledTuiAgents })),
-    [detection.detectedIds, disabledTuiAgents]
+    () =>
+      new Set(
+        listedAgentIds({
+          detected: detection.detectedIds,
+          disabled: disabledTuiAgents,
+          kept,
+          openCodeDuplicate
+        })
+      ),
+    [detection.detectedIds, disabledTuiAgents, kept, openCodeDuplicate]
+  )
+  const hiddenOpenCode = hiddenDuplicateOpenCodeId(
+    detection.detectedIds ?? [],
+    openCodeDuplicate,
+    kept
   )
   const unreadyReason = detection.detectedIds === null ? 'check-failed' : 'not-installed'
   const entries = useMemo(() => {
-    const built = baseEntries.map((entry): AgentPickerEntry => ({
-      ...entry,
-      rows: [
-        readyAgentIds.has(entry.agent)
-          ? { agent: entry.agent, kind: 'cli', executionHostId }
-          : {
-              agent: entry.agent,
-              kind: 'chat-unavailable',
-              reason: unreadyReason,
-              executionHostId
-            }
-      ]
-    }))
+    const built = baseEntries
+      .filter((entry) => entry.agent !== hiddenOpenCode || entry.agent === kept)
+      .map((entry): AgentPickerEntry => ({
+        ...entry,
+        rows: [
+          readyAgentIds.has(entry.agent)
+            ? { agent: entry.agent, kind: 'cli', executionHostId }
+            : {
+                agent: entry.agent,
+                kind: 'chat-unavailable',
+                reason: unreadyReason,
+                executionHostId
+              }
+        ]
+      }))
     return [
       ...built.filter((entry) => readyAgentIds.has(entry.agent)),
       ...built.filter((entry) => !readyAgentIds.has(entry.agent))
     ]
-  }, [baseEntries, readyAgentIds, executionHostId, unreadyReason])
+  }, [baseEntries, hiddenOpenCode, kept, readyAgentIds, executionHostId, unreadyReason])
   const loading =
     Boolean(detectionTarget) &&
     detection.detectedIds === null &&

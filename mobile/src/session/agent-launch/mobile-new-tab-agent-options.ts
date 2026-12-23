@@ -1,5 +1,6 @@
 import type { TuiAgent } from '../../../../src/shared/agent-launch/catalog/tui-agent'
 import { listedAgentIds } from '../../../../src/shared/agent-launch/picker/agent-launch-picker-listing'
+import type { OpenCodeDuplicateInstall } from '../../../../src/shared/agent-launch/picker/opencode-duplicate-picker'
 import { TUI_AGENT_DISPLAY_NAMES as MOBILE_TUI_AGENT_LABELS } from '../../../../src/shared/agent-launch/catalog/tui-agent-display-names'
 
 export type MobileNewTabAgentSettings = {
@@ -23,11 +24,14 @@ export type MobileNewTabAgentOption = {
 export function orderMobileNewTabAgents(
   defaultAgent: TuiAgent | 'blank' | null | undefined,
   detectedAgents: Iterable<unknown>,
-  disabledAgents?: unknown
+  disabledAgents?: unknown,
+  openCodeDuplicate?: OpenCodeDuplicateInstall | null
 ): TuiAgent[] {
   const enabledDetected = listedAgentIds({
     detected: detectedAgents,
-    disabled: disabledAgents
+    disabled: disabledAgents,
+    openCodeDuplicate,
+    openCodePreferred: defaultAgent
   })
 
   if (defaultAgent && defaultAgent !== 'blank' && enabledDetected.includes(defaultAgent)) {
@@ -38,7 +42,8 @@ export function orderMobileNewTabAgents(
 
 export function buildMobileNewTabAgentOptions(
   settings: MobileNewTabAgentSettings | null | undefined,
-  detectedAgentIds: Iterable<unknown> | null
+  detectedAgentIds: Iterable<unknown> | null,
+  openCodeDuplicate?: OpenCodeDuplicateInstall | null
 ): MobileNewTabAgentOption[] {
   if (!detectedAgentIds) {
     return []
@@ -46,7 +51,8 @@ export function buildMobileNewTabAgentOptions(
   return orderMobileNewTabAgents(
     settings?.defaultTuiAgent,
     detectedAgentIds,
-    settings?.disabledTuiAgents
+    settings?.disabledTuiAgents,
+    openCodeDuplicate
   ).map((agent) => ({
     agent,
     label: MOBILE_TUI_AGENT_LABELS[agent]

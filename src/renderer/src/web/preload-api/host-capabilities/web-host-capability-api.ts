@@ -2,6 +2,10 @@ import type {
   PreflightStatus,
   RefreshAgentsResult
 } from '../../../../../preload/api/preflight/preflight-api'
+import {
+  OPENCODE_INSTALL_NOT_DUPLICATE,
+  type OpenCodeDuplicateInstall
+} from '../../../../../shared/agent-launch/picker/opencode-duplicate-picker'
 import type { PreloadApi } from '../../../../../preload/api-types'
 import type {
   ComputerUsePermissionSetupResult,
@@ -73,6 +77,15 @@ export function createPreflightApi(): NonNullable<Partial<PreloadApi>['preflight
         return []
       }
       return callRuntimeResult<string[]>('preflight.detectAgents').catch(() => [])
+    },
+    openCodeDuplicateInstall: async (args) => {
+      if (!requireActiveEnvironmentOrNull()) {
+        return OPENCODE_INSTALL_NOT_DUPLICATE
+      }
+      return callRuntimeResult<OpenCodeDuplicateInstall>(
+        'preflight.openCodeDuplicateInstall',
+        args
+      ).catch(() => OPENCODE_INSTALL_NOT_DUPLICATE)
     },
     refreshAgents: (args) =>
       requireActiveEnvironmentOrNull()

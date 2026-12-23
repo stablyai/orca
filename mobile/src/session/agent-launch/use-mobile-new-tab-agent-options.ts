@@ -62,14 +62,15 @@ export function useMobileNewTabAgentOptions(args: {
   const { client, connState, hostId, open } = args
   const queryClient = useQueryClient()
   const connected = client !== null && connState === 'connected'
-  const { detection, settings, target, input, settingsSignalled } = useMobileAgentLaunchQueries({
-    hostId,
-    client,
-    worktreeId: args.worktreeId,
-    hostCapabilities: args.hostCapabilities,
-    enabled: connected && (open || args.prefetch),
-    observeLoaded: open
-  })
+  const { detection, settings, target, input, settingsSignalled, openCodeDuplicate } =
+    useMobileAgentLaunchQueries({
+      hostId,
+      client,
+      worktreeId: args.worktreeId,
+      hostCapabilities: args.hostCapabilities,
+      enabled: connected && (open || args.prefetch),
+      observeLoaded: open
+    })
   // A list this mount did not load may predate an install into a new PATH directory.
   const [mountedAt] = useState(Date.now)
   const [refreshingCount, setRefreshingCount] = useState(0)
@@ -196,10 +197,10 @@ export function useMobileNewTabAgentOptions(args: {
     const ids = availableChatAgents
       ? [...detected.detectedAgents, ...availableChatAgents]
       : detected.detectedAgents
-    return newTabAgentOptionsFrom(settings.data?.settings, ids).map((option) =>
+    return newTabAgentOptionsFrom(settings.data?.settings, ids, openCodeDuplicate).map((option) =>
       cli.has(option.agent) ? option : { ...option, chatOnly: true, nativeChatDefault: true }
     )
-  }, [availableChatAgents, detected, loadState, settings.data])
+  }, [availableChatAgents, detected, loadState, openCodeDuplicate, settings.data])
   const registered = useMobileRegisteredAgents(client, connected && structuredHost && open)
   const picked = useSerializedStoredState<AgentLaunchSurface | null>(
     null,

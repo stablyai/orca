@@ -26,6 +26,7 @@ import {
   preflightRefreshAgentsRead
 } from '../session/agent-launch/mobile-agent-detection-operations'
 import { buildMobileNewTabAgentOptions } from '../session/agent-launch/mobile-new-tab-agent-options'
+import { readMobileOpenCodeDuplicateInstall } from '../session/agent-launch/mobile-opencode-duplicate-install'
 import { agentLaunchPolicyRead } from '../session/agent-launch/mobile-new-tab-settings-operations'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import {
@@ -205,7 +206,11 @@ export async function loadAutomationAgents(
     const detected = refresh
       ? preflightRefreshAgentsRead.interpret(detectedReply)
       : preflightDetectAgentsRead.interpret(detectedReply)
-    return buildMobileNewTabAgentOptions(settings, detected)
+    const openCodeDuplicate = await readMobileOpenCodeDuplicateInstall(client, detected, {
+      worktreeId
+    })
+    requireCurrent()
+    return buildMobileNewTabAgentOptions(settings, detected, openCodeDuplicate)
   } finally {
     if (pending.get(key) === token) {
       pending.delete(key)

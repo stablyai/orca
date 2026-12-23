@@ -12,7 +12,6 @@ import type {
   SessionOptionDescriptor,
   SessionOptionValue
 } from '../../../../../../src/shared/native-chat/input/native-chat-session-options'
-import { mobileTuiAgentLabel } from '../../../../agents/mobile-tui-agents'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import {
   useHostTargetModelChoices,
@@ -20,13 +19,16 @@ import {
 } from '../../../../bots/use-bot-model-choices'
 import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
 import { useMobileAgentLaunchQueries } from '../../../agent-launch/mobile-agent-launch-queries'
-import { newTabAgentOptionsFrom } from '../../../agent-launch/mobile-new-tab-agent-loader'
 import { isFloatingWorkspaceWorktreeId } from '../../../floating-workspace'
+import {
+  harnessSwitchAgentOptions,
+  type MobileHarnessSwitchAgentOption
+} from './mobile-harness-switch-agents'
 import type { MobileStructuredHarnessSwitch } from '../../agent-session/mobile-structured-agent-session-contract'
 import { useMobileRegisteredAgentsState } from '../../agent-session/use-mobile-registered-agent'
 
 const TARGET_IDS = new Set(['effort', 'fastMode', 'serviceTier'])
-export type MobileHarnessSwitchAgentOption = { agent: string; label: string }
+export type { MobileHarnessSwitchAgentOption }
 export type MobileHarnessSwitchPickerContext = {
   client: RpcClient | null
   hostId: string
@@ -214,7 +216,7 @@ export function useMobileHarnessSwitchPicker(args: {
   const { client, hostId, worktreeId, connected, hostCapabilities } = context
   const { activeAgent, selectedAgent, pendingSwitch, unavailableReason } = harnessSwitch
   const canQuery = Boolean(activeAgent && client && connected && sheetOpen)
-  const { detection, settings } = useMobileAgentLaunchQueries({
+  const { detection, settings, openCodeDuplicate } = useMobileAgentLaunchQueries({
     hostId,
     client,
     worktreeId,
@@ -224,35 +226,18 @@ export function useMobileHarnessSwitchPicker(args: {
   })
   const registered = useMobileRegisteredAgentsState(client, canQuery)
 
-  const agents = useMemo<MobileHarnessSwitchAgentOption[]>(() => {
-    const rows: MobileHarnessSwitchAgentOption[] = []
-    const seen = new Set<string>()
-    const add = (agent: string, label?: string) => {
-      if (agent && !seen.has(agent)) {
-        seen.add(agent)
-        rows.push({ agent, label: label ?? mobileTuiAgentLabel(agent) })
-      }
-    }
-    if (registered.rows && detection.data?.kind === 'detected' && settings.data) {
-      const chatAgents = new Set(registered.rows.map((r) => r.agent))
-      for (const opt of newTabAgentOptionsFrom(
-        settings.data.settings,
-        detection.data.detectedAgents
-      )) {
-        if (chatAgents.has(opt.agent)) {
-          add(opt.agent, opt.label)
-        }
-      }
-    }
-    if (activeAgent && !seen.has(activeAgent)) {
-      rows.unshift({ agent: activeAgent, label: mobileTuiAgentLabel(activeAgent) })
-      seen.add(activeAgent)
-    }
-    if (selectedAgent) {
-      add(selectedAgent)
-    }
-    return rows
-  }, [activeAgent, detection.data, registered.rows, selectedAgent, settings.data])
+  const agents = useMemo(
+    () =>
+      harnessSwitchAgentOptions({
+        registered: registered.rows,
+        detectedAgents: detection.data?.kind === 'detected' ? detection.data.detectedAgents : null,
+        settings: settings.data?.settings,
+        openCodeDuplicate,
+        activeAgent,
+        selectedAgent
+      }),
+    [activeAgent, detection.data, openCodeDuplicate, registered.rows, selectedAgent, settings.data]
+  )
 
   const targetAgent =
     pendingSwitch && unavailableReason === null && pendingSwitch.agent !== activeAgent

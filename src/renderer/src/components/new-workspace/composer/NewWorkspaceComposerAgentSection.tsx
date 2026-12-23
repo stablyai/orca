@@ -1,6 +1,7 @@
 import React from 'react'
 import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
 import { listedAgentIds } from '../../../../../shared/agent-launch/picker/agent-launch-picker-listing'
+import { useOpenCodeDuplicateInstall } from '@/lib/agent-session/launch/inventory/use-opencode-duplicate-install'
 import { agentPickerEntriesFromRows } from '../../../../../shared/agent-launch/picker/agent-launch-picker'
 import { ChevronDown, Settings2 } from 'lucide-react'
 import { AgentLaunchPicker } from '@/components/agent/AgentLaunchPicker'
@@ -14,6 +15,7 @@ type NewWorkspaceComposerAgentSectionProps = Pick<
   NewWorkspaceComposerCardProps,
   | 'quickAgent'
   | 'agentSurfaceRows'
+  | 'agentRows'
   | 'agentPickerDraft'
   | 'agentSetupDisabled'
   | 'onQuickAgentChange'
@@ -33,6 +35,7 @@ type NewWorkspaceComposerAgentSectionProps = Pick<
 export function NewWorkspaceComposerAgentSection({
   quickAgent,
   agentSurfaceRows,
+  agentRows,
   detectedAgentIds,
   disabledTuiAgents,
   agentPickerDraft,
@@ -48,14 +51,21 @@ export function NewWorkspaceComposerAgentSection({
   onSetDefaultAgent
 }: NewWorkspaceComposerAgentSectionProps): React.JSX.Element {
   const t = useTranslate()
+  const detectedList = React.useMemo(
+    () => (detectedAgentIds ? [...detectedAgentIds] : null),
+    [detectedAgentIds]
+  )
+  const openCodeDuplicate = useOpenCodeDuplicateInstall(detectedList, agentRows?.detectionTarget)
   const pendingAgents = React.useMemo(
     () =>
       listedAgentIds({
         detected: detectedAgentIds,
         disabled: disabledTuiAgents,
-        kept: quickAgent
+        kept: quickAgent,
+        openCodeDuplicate,
+        openCodePreferred: defaultTuiAgent
       }),
-    [detectedAgentIds, disabledTuiAgents, quickAgent]
+    [detectedAgentIds, disabledTuiAgents, quickAgent, openCodeDuplicate, defaultTuiAgent]
   )
   const pending = agentSurfaceRows?.model.state === 'loading' && pendingAgents.length > 0
   const getPendingEntries = React.useCallback(

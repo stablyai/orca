@@ -9,6 +9,10 @@ import type { TuiAgent } from '../catalog/tui-agent'
 import { filterEnabledTuiAgents, TUI_AGENT_AUTO_PICK_ORDER } from '../catalog/tui-agent-selection'
 import type { AgentSessionChatProgram } from '../../agent-session/agent-discovery/agent-session-agent-availability'
 import { agentSessionInstallCommand } from '../../agent-session/lifecycle/launch/agent-session-setup-commands'
+import {
+  collapseDuplicateOpenCodeAgents,
+  type OpenCodeDuplicateInstall
+} from './opencode-duplicate-picker'
 
 export type HostChatAnswer =
   | 'yes'
@@ -99,10 +103,14 @@ export function buildNewTabAgentMenuRows(args: {
    *  which CLIs are too old to chat. */
   includeChatOnlyInstalled?: boolean
   hostPlatform?: string | null
+  openCodeDuplicate?: OpenCodeDuplicateInstall | null
 }): NewTabAgentMenuRow[] {
   const { settings } = args
   const defaultAgent = settings?.defaultTuiAgent
-  const installed = filterEnabledTuiAgents(args.detectedOnHost ?? [], settings?.disabledTuiAgents)
+  const detectedOnHost = args.detectedOnHost
+    ? collapseDuplicateOpenCodeAgents(args.detectedOnHost, args.openCodeDuplicate, defaultAgent)
+    : null
+  const installed = filterEnabledTuiAgents(detectedOnHost ?? [], settings?.disabledTuiAgents)
   if (args.hostChatAnswer('claude') === 'no-chats') {
     return orderAgentLaunchPickerAgents(defaultAgent, installed).map((agent) => ({
       kind: 'terminal',
@@ -119,7 +127,7 @@ export function buildNewTabAgentMenuRows(args: {
   const needsSetup = (agent: TuiAgent): boolean =>
     args.offerAgentSetup === true &&
     agentSessionInstallCommand(agent, args.hostPlatform) !== null &&
-    args.detectedOnHost !== null &&
+    detectedOnHost !== null &&
     !installed.includes(agent) &&
     ['missing', 'installable'].includes(args.chatProgram(agent))
   const chatToo = new Set<TuiAgent>()
@@ -153,7 +161,7 @@ export function buildNewTabAgentMenuRows(args: {
           ? program === 'missing'
             ? 'not-installed'
             : 'check-failed'
-          : args.detectedOnHost === null
+          : detectedOnHost === null
             ? 'check-failed'
             : answer === 'not-yet-known'
               ? 'check-failed'
@@ -172,7 +180,7 @@ export function buildNewTabAgentMenuRows(args: {
   const chats = orderAgentLaunchPickerAgents(defaultAgent, runnable).map((agent) => ({
     kind: 'chat' as const,
     agent,
-    ...(!args.detectedOnHost?.includes(agent) && !chatProgramInstalled(args.chatProgram(agent))
+    ...(!detectedOnHost?.includes(agent) && !chatProgramInstalled(args.chatProgram(agent))
       ? { setup: true as const }
       : {})
   }))

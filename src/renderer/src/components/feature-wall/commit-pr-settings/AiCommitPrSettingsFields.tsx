@@ -42,7 +42,13 @@ export function AiCommitPrSettingsFields({
 }: AiCommitPrSettingsFieldsProps): JSX.Element {
   const t = useTranslate()
   const [menuOpen, setMenuOpen] = useState(false)
-  const { entries, model } = useCommitMessagePickerDetection(pickerEntries, 'local', menuOpen)
+  const { entries, model } = useCommitMessagePickerDetection(
+    pickerEntries,
+    'local',
+    menuOpen,
+    undefined,
+    activeCapability?.id ?? null
+  )
   return (
     <div className="flex flex-col gap-2.5">
       <div className="grid grid-cols-[92px_minmax(0,1fr)] items-center gap-3">

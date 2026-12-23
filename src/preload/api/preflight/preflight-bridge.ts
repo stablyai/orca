@@ -37,6 +37,8 @@ export const preflightApi = {
       userInitiated?: boolean
     }
   ): Promise<string[]> => ipcRenderer.invoke('preflight:detectAgents', args),
+  openCodeDuplicateInstall: (args?: PreflightRuntimeContext) =>
+    ipcRenderer.invoke('preflight:openCodeDuplicateInstall', args),
   onWslDistroRunning: (callback: (distro: string) => void): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent, distro: string): void => callback(distro)
     return subscribeToIpc('preflight:wslDistroRunning', listener)

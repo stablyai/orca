@@ -41,6 +41,7 @@ import {
   type MobileNewTabAgentOption,
   type MobileNewTabAgentSettings
 } from './mobile-new-tab-agent-options'
+import type { OpenCodeDuplicateInstall } from '../../../../src/shared/agent-launch/picker/opencode-duplicate-picker'
 
 const WORKSPACE_ON_OTHER_RUNTIME_MESSAGE =
   'This workspace runs on another Orca server. Pair that server directly to see its agents.'
@@ -112,12 +113,14 @@ export async function loadMobileDetectedAgents(
 
 export function newTabAgentOptionsFrom(
   settings: unknown,
-  detectedAgents: unknown[]
+  detectedAgents: unknown[],
+  openCodeDuplicate?: OpenCodeDuplicateInstall | null
 ): MobileNewTabAgentOption[] {
   return buildMobileNewTabAgentOptions(
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Preserve the established response shape at this boundary.
     settings as MobileNewTabAgentSettings | undefined,
-    detectedAgents
+    detectedAgents,
+    openCodeDuplicate
   )
 }
 

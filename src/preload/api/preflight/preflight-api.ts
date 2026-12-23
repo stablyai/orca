@@ -4,6 +4,7 @@ import type {
   PathSource,
   ShellHydrationFailureReason
 } from '../../../shared/shell/launch/shell-path-hydration-types'
+import type { OpenCodeDuplicateInstall } from '../../../shared/agent-launch/picker/opencode-duplicate-picker'
 
 export type PreflightStatus = {
   git: { installed: boolean }
@@ -70,6 +71,8 @@ export type PreflightApi = {
       userInitiated?: boolean
     }
   ) => Promise<string[]>
+  /** Whether `opencode` and `opencode2` are the same install. Absent on older hosts. */
+  openCodeDuplicateInstall?: (args?: PreflightRuntimeContext) => Promise<OpenCodeDuplicateInstall>
   /** A WSL distro a background check was refused for is running now; re-ask. Desktop only. */
   onWslDistroRunning?: (callback: (distro: string) => void) => () => void
   /** Cached in main for the process lifetime. */

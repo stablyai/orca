@@ -9,6 +9,8 @@ import {
 } from './new-worktree-agent-selection'
 import { MOBILE_AGENT_CATALOG as NEW_WORKTREE_AGENT_OPTIONS } from '../../../agents/mobile-agent-catalog'
 import type { WorkspaceAgentDetection } from './use-new-workspace-execution-target'
+import { collapseDuplicateOpenCodeAgents } from '../../../../../src/shared/agent-launch/picker/opencode-duplicate-picker'
+import { isTuiAgent } from '../../../../../src/shared/agent-launch/catalog/tui-agent-config'
 
 const UNVERIFIED_AGENTS = new Set<string>()
 
@@ -34,10 +36,22 @@ export function useNewWorkspaceAgentSelection(args: {
   formNotice?: string
 } {
   const t = useMobileTranslation()
-  const { ids, failed, unconfirmed, retry } = args.detection
+  const { ids, failed, unconfirmed, retry, openCodeDuplicate } = args.detection
   const [selectedAgentState, setSelectedAgent] =
     useState<NewWorktreeAgentOption>(NEW_WORKTREE_BLANK_AGENT)
   const [agentOverriddenState, setAgentOverridden] = useState(false)
+  const preferredOpenCode = agentOverriddenState
+    ? selectedAgentState.id
+    : args.runtimeSettings?.defaultTuiAgent
+  const pickerIds =
+    ids &&
+    new Set(
+      collapseDuplicateOpenCodeAgents(
+        [...ids].filter(isTuiAgent),
+        openCodeDuplicate,
+        preferredOpenCode === '__blank__' ? 'blank' : preferredOpenCode
+      )
+    )
   const resolution = resolveNewWorktreeAgentSelection({
     visible: args.visible,
     selectedAgent: selectedAgentState,
@@ -56,7 +70,7 @@ export function useNewWorkspaceAgentSelection(args: {
   const visibleAgentOptions = NEW_WORKTREE_AGENT_OPTIONS.filter(
     (agent: NewWorktreeAgentOption) =>
       agent.id !== '__blank__' &&
-      ids?.has(agent.id) === true &&
+      pickerIds?.has(agent.id) === true &&
       isMobileTuiAgentEnabled(agent.id, args.runtimeSettings?.disabledTuiAgents)
   )
   const blankAgent = {

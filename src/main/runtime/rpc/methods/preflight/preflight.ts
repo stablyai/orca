@@ -8,6 +8,8 @@ import { resolveQualifiedAgentDetectionHost } from './preflight-workspace-target
 import { listInstalledWorkspaceAgents } from './installed-agents'
 import { runPreflightCheck } from '../../../../preflight/agent-detection'
 import { detectRemoteWindowsTerminalCapabilities } from '../../../../ipc/preflight/preflight-remote-windows-terminal-capabilities'
+import { readOpenCodeDuplicateInstall } from '../../../../preflight/opencode-duplicate-install'
+import { SshHostNotServedError } from '../../../../providers/ssh-host-not-served-error'
 
 import {
   assertAgentDetectionHostRunning,
@@ -76,6 +78,20 @@ export const PREFLIGHT_METHODS = [
       // A client's inventory read is background work: it must not start a stopped WSL distro (E9).
       await assertAgentDetectionHostRunning(host)
       return detectAgentsOnHost(host, hostDetectionOptions(runtime))
+    }
+  }),
+  defineMethod({
+    name: 'preflight.openCodeDuplicateInstall',
+    permission: 'workspace',
+    share: 'not-shared',
+    params: PreflightAgentDetection,
+    handler: async (params, { runtime }) => {
+      const host = await resolveQualifiedAgentDetectionHost(runtime, params)
+      await assertAgentDetectionHostRunning(host)
+      if (host.kind === 'ssh') {
+        throw new SshHostNotServedError(host.connectionId)
+      }
+      return readOpenCodeDuplicateInstall(host.context, hostDetectionOptions(runtime))
     }
   }),
   defineMethod({

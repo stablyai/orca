@@ -225,6 +225,7 @@ export const EXECUTION_HOST_METHODS = [
   'host.wsl.listDistros',
   'preflight.check',
   'preflight.detectAgents',
+  'preflight.openCodeDuplicateInstall',
   'preflight.installedAgents',
   'preflight.detectRemoteAgents',
   'preflight.refreshAgents',
