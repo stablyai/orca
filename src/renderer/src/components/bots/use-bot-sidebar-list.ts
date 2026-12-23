@@ -35,7 +35,7 @@ export function useBotSidebarList(
   let botCount = 0
   const savedHomeBots: BotHomeWorkerInput[] = []
   for (const entry of savedEntries) {
-    const bot = entry.kind === 'bot' && !poppedOutEntryKeys.has(entry.id) ? entry.bot : null
+    const bot = entry.kind === 'bot' ? entry.bot : null
     if (bot) {
       botCount++
     }
