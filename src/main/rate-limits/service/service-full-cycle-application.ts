@@ -273,7 +273,7 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
     const shouldApplyGrok = !prepared.grokDisabled && isCurrent('grok')
     const grok = settleSiblingProviderResult('grok', grokSettled)
     if (shouldApplyGrok) {
-      this.trackActiveFailureStreak('grok', grok)
+      this.trackWatchedProviderSettlement('grok', grok)
     }
     const applyStalePolicy = this.applyStalePolicy.bind(this)
     const muse = resolveMuseCycleState({

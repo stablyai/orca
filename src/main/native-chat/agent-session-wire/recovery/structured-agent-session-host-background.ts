@@ -1,3 +1,4 @@
+import { groupWaitOver } from './structured-agent-session-usage-limit-published'
 import type { StructuredAgentSessionMutationContext } from '../operations/structured-agent-session-mutation-context'
 import type { StructuredAgentSessionClientDelivery } from '../publication/subscribers/structured-agent-session-client-delivery'
 import type { StructuredAgentSessionHost } from '../host/structured-agent-session-host'
@@ -31,6 +32,12 @@ import {
 } from './structured-agent-session-unopened-root-recovery'
 export type { AccountSwitchVerdict } from './structured-agent-session-switch-verdicts'
 
+export type UsageLimitMailHoldWake = {
+  resetsAt: number
+  /** Returns true when a chat's mail release actually activated and woke waiting mail. */
+  wake: () => Promise<boolean>
+}
+
 export type UsageLimitSweepDeps = UsageLimitContinueDeps & {
   accountSwitch?: ReturnType<typeof createAccountSwitchController>
   updateMailHold?: (
@@ -39,7 +46,7 @@ export type UsageLimitSweepDeps = UsageLimitContinueDeps & {
     cut: HostUsageLimitCut,
     holds: UsageLimitAccountHolds,
     attempts: ReadonlyMap<string, UsageLimitContinueAttempt>
-  ) => Promise<void>
+  ) => UsageLimitMailHoldWake | undefined
   unopenedRoots?: UnopenedRootRecovery
   stopRootCommits?: () => void
 }
@@ -144,12 +151,19 @@ export function start(
       )
     },
     hasLiveAgent: (id) => context.sessions.get(id)?.child != null,
-    async updateMailHold(id, saved, cut, holds, attempts) {
+    updateMailHold(id, saved, cut, holds, attempts) {
       const { store, usageLimitAutoContinue: auto } = context.deps
       // Settings and cancellation can change after a sweep, even before the next card is claimed.
       const binding = holds.attributionBinding(id)
       const key = attemptIdentity(cut)
       const current = (sweep = false) => {
+        if (cut.resetsAt === undefined) {
+          return false
+        }
+        const wait = { ...cut, resetsAt: cut.resetsAt }
+        if (groupWaitOver(id, wait, holds, context.now())) {
+          return true
+        }
         const record = store.getRecord(id)
         const live = attempts.get(id)
         const attempt = live?.identity === key ? live : undefined
@@ -167,43 +181,82 @@ export function start(
           isUsageLimitChatOpen(store, id) &&
           !usageLimitAsleep(auto, record) &&
           usageLimitAttributionBindingHolds(id, context.deps, binding)
-        if (!eligible || cut.resetsAt === undefined) {
+        if (!eligible) {
           return false
         }
         const now = context.now()
         if (sweep) {
           holds.askForRelaunchRoom(id, cut, now)
         }
-        return holds.ready(id, { ...cut, resetsAt: cut.resetsAt }, now)
+        return holds.ready(id, wait, now)
+      }
+      const wake = async (): Promise<boolean> => {
+        try {
+          let liveSession = context.sessions.get(id)
+          if (!liveSession) {
+            if (emptyCuts.has(saved) || !current(true)) {
+              return false
+            }
+            const head = await db.readers.point({
+              sessionId: id,
+              operation: { kind: 'metadata' }
+            })
+            if (head.kind !== 'metadata' || head.queueWaitingCount === 0) {
+              emptyCuts.add(saved)
+              return false
+            }
+            if (!current(true)) {
+              return false
+            }
+            liveSession = await host.conversation(id)
+          }
+          const queue = liveSession.journal.queuedMessages
+          const previous = queue.releasedMailTurn
+          queue.mailRelease = current(true) ? { turnItemId: cut.turnItemId, current } : undefined
+          if (previous !== queue.mailRelease?.turnItemId && queue.waitingCount() !== 0) {
+            host.wakeQueuedMessages(id)
+            return Boolean(queue.mailRelease)
+          }
+          return false
+        } catch (error) {
+          context.deps.logger.warn('updating usage-limit mail hold failed', {
+            scope: 'usage-limit-continue',
+            sessionId: id,
+            error
+          })
+          return false
+        }
       }
       try {
-        let session = context.sessions.get(id)
+        const resetsAt = cut.resetsAt
+        const session = context.sessions.get(id)
         if (!session) {
-          if (emptyCuts.has(saved) || !current(true)) {
-            return
+          if (resetsAt === undefined || emptyCuts.has(saved) || !current(true)) {
+            return undefined
           }
-          const head = await db.readers.point({ sessionId: id, operation: { kind: 'metadata' } })
-          if (head.kind !== 'metadata' || head.queueWaitingCount === 0) {
-            emptyCuts.add(saved)
-            return
-          }
-          if (!isUsageLimitChatOpen(context.deps.store, id)) {
-            return
-          }
-          session = await host.conversation(id)
+          return { resetsAt, wake }
         }
         const queue = session.journal.queuedMessages
         const previous = queue.releasedMailTurn
-        queue.mailRelease = current(true) ? { turnItemId: cut.turnItemId, current } : undefined
-        if (previous !== queue.mailRelease?.turnItemId && queue.waitingCount() !== 0) {
-          host.wakeQueuedMessages(id)
+        if (resetsAt === undefined || !current(true)) {
+          queue.mailRelease = undefined
+          if (previous !== undefined && queue.waitingCount() !== 0) {
+            host.wakeQueuedMessages(id)
+          }
+          return undefined
         }
+        if (previous === cut.turnItemId || queue.waitingCount() === 0) {
+          queue.mailRelease = { turnItemId: cut.turnItemId, current }
+          return undefined
+        }
+        return { resetsAt, wake }
       } catch (error) {
         context.deps.logger.warn('updating usage-limit mail hold failed', {
           scope: 'usage-limit-continue',
           sessionId: id,
           error
         })
+        return undefined
       }
     },
     unopenedRoots,

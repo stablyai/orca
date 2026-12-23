@@ -4,7 +4,7 @@ import { EmulatorError } from '../emulator-errors'
 import { emulatorFailureText } from '../../../shared/emulator/emulator-failure-copy'
 import type { AndroidCommandRunner } from './android-command-runner'
 import type { AndroidSdkPaths } from './android-sdk-discovery'
-import { bootCompletedArgs, isBootCompleted } from './adb-devices'
+import { adbConnectionKey, bootCompletedArgs, isBootCompleted } from './adb-devices'
 import { bootAvdArgs } from './avd-manager'
 import {
   findRunningAvdSerial,
@@ -54,7 +54,7 @@ export async function bootAndroidDevice(
       emulatorFailureText('unknownDeviceOrAvd', { device: deviceOrName })
     )
   }
-  const known = new Set(running.map((device) => device.serial))
+  const known = new Set(running.map(adbConnectionKey))
   const launch = launchAvd(sdk.emulator, deviceOrName)
   try {
     return await waitForNewBootedSerial(runner, sdk, deviceOrName, known, launch, options)
@@ -110,7 +110,9 @@ async function waitForNewBootedSerial(
     // Read before polling so an instance that appeared as our launch ended is still seen.
     const failureDetail = launch.failureDetail()
     const devices = await listConfirmedAdbDevices(runner, sdk)
-    const fresh = (devices ?? []).filter((device) => device.isEmulator && !known.has(device.serial))
+    const fresh = (devices ?? []).filter(
+      (device) => device.isEmulator && !known.has(adbConnectionKey(device))
+    )
     const serial = await findRunningAvdSerial(runner, sdk, avdName, fresh)
     if (serial) {
       const booted = await runner(sdk.adb, bootCompletedArgs(serial))

@@ -232,7 +232,6 @@ export function useHostScreenController({
       ),
     [state.view.filters, uniqueRepos, hiddenProjects]
   )
-  const existingWorktreePaths = useMemo(() => state.worktrees.map((w) => w.path), [state.worktrees])
   // Rebuilds the connection where this document owns it; a page in the app shell can only nudge it.
   const reconnect =
     hostId && forceReconnectHost
@@ -260,7 +259,6 @@ export function useHostScreenController({
     contentMaxWidth,
     displayWorktrees,
     embedded,
-    existingWorktreePaths,
     floatingWorkspaceEnabled,
     forceReconnectHost,
     hostCapabilities,

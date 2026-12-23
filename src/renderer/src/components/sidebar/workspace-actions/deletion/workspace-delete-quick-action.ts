@@ -20,7 +20,8 @@ function setDeleteModifierPressed(next: boolean): void {
 }
 
 function onKeyDown(event: KeyboardEvent): void {
-  if (event.altKey || event.key === 'Alt') {
+  // Replayed browser shortcuts have no matching keyup in this window.
+  if (event.isTrusted && (event.altKey || event.key === 'Alt')) {
     setDeleteModifierPressed(true)
   }
 }

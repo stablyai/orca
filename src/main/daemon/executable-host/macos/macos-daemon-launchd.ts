@@ -13,7 +13,12 @@ import {
 } from '../../launch/daemon-endpoint-adoption'
 import { buildMacDaemonLaunchJob, type MacDaemonLaunchOptions } from './macos-daemon-launch-job'
 import { macDaemonJobLabel } from './macos-daemon-job-label'
-import { setLastMacDaemonForkReason, type MacDaemonForkReason } from './macos-daemon-fork-reason'
+import {
+  fallBackToFork,
+  setLastMacDaemonForkReason,
+  type MacDaemonForkReason,
+  type MacStableLaunchFallbackReason
+} from './macos-daemon-fork-reason'
 import type { DaemonProcessHandle } from '../../launch/daemon-spawner'
 import { DAEMON_SHUTDOWN_TIMEOUT_MS } from '../../launch/daemon-shutdown-deadline'
 import * as macBundle from './macos-daemon-bundle'
@@ -27,38 +32,14 @@ import { recoverRetiredMacDaemonJob } from './macos-retired-daemon-recovery'
 import { PROTOCOL_VERSION } from '../../protocol/daemon-protocol-version'
 import { startBunAotHelperHealthProbe } from '../../../runtime/bun-aot-runtime-health'
 
-export type MacStableLaunchFallbackReason =
-  | 'prepare-failed'
-  | 'deadline'
-  | 'bootstrap-refused'
-  | 'exited-before-ready'
-  | 'endpoint-taken'
-
 const BOOTSTRAP_TIMEOUT_MS = 10_000
 const STARTUP_TIMEOUT_MS = 15_000
 const JOB_CHECK_INTERVAL_MS = 250
+const CONNECT_RETRY_INTERVAL_MS = 25
 
 export type MacStableBundleLaunchResult =
   | { kind: 'launched'; handle: DaemonProcessHandle }
   | { kind: 'fallback'; reason: MacDaemonForkReason }
-
-/** Permit fork fallback only before the handoff deadline. */
-function fallBackToFork(
-  reason: MacStableLaunchFallbackReason,
-  error: unknown,
-  deadlineMs: number
-): MacStableBundleLaunchResult {
-  if (Date.now() > deadlineMs) {
-    const base = error instanceof Error ? error.message : String(error)
-    throw new Error(`macOS launchd fallback failed (${reason}): ${base}`, { cause: error })
-  }
-  setLastMacDaemonForkReason(reason)
-  console.warn(
-    `[daemon] macOS terminal host fallback reason=${reason}; forking from the app`,
-    error
-  )
-  return { kind: 'fallback', reason }
-}
 
 /** Recover a verified retired service whose occupied label blocks every new launch. */
 async function recoverBlockingMacDaemonJob(
@@ -159,7 +140,9 @@ export async function launchMacDaemonFromStableBundle(
     reason: MacStableLaunchFallbackReason,
     error: unknown
   ): Promise<MacStableBundleLaunchResult> => {
-    if (!(await jobState.releaseMacDaemonJob(service))) {
+    // The readiness wait already gave a never-run job its time to spawn.
+    const neverRunWaitMs = reason === 'deadline' ? 0 : undefined
+    if (!(await jobState.releaseMacDaemonJob(service, undefined, undefined, neverRunWaitMs))) {
       const base = error instanceof Error ? error.message : String(error)
       throw new Error(`macOS launchd abandon failed (${reason}): ${base}`, { cause: error })
     }
@@ -255,6 +238,8 @@ export async function launchMacDaemonFromStableBundle(
   })
   // Clamp readiness polling inside deadlineMs (leaving 1 s margin for abandon's releaseMacDaemonJob).
   const readyByMs = Math.min(Date.now() + STARTUP_TIMEOUT_MS, deadlineMs - 1_000)
+  let kickstarted = false
+  let nextJobCheckMs = 0
   for (;;) {
     try {
       if (Date.now() >= readyByMs) {
@@ -264,15 +249,23 @@ export async function launchMacDaemonFromStableBundle(
       break
     } catch (error) {
       client.disconnect()
-      // A helper refused at exec cannot answer; fall back once its job stops or readiness times out.
-      const state = await jobState.readMacDaemonStartupJobState(service)
-      if (state === 'stopped' || state === 'missing') {
-        return await abandon('exited-before-ready', error)
+      if (Date.now() >= Math.min(nextJobCheckMs, readyByMs)) {
+        // A helper refused at exec cannot answer; fall back once its job stops or readiness times out.
+        const state = await jobState.readMacDaemonStartupJobState(service)
+        nextJobCheckMs = Date.now() + JOB_CHECK_INTERVAL_MS
+        if (state === 'stopped' || state === 'missing') {
+          return await abandon('exited-before-ready', error)
+        }
+        if (Date.now() >= readyByMs) {
+          return await abandon('deadline', error)
+        }
+        // launchd can register a RunAtLoad job without ever spawning it.
+        if (state === 'starting' && !kickstarted) {
+          kickstarted = true
+          await jobState.kickstartMacDaemonJob(service, readyByMs)
+        }
       }
-      if (Date.now() >= readyByMs) {
-        return await abandon('deadline', error)
-      }
-      await delay(Math.max(1, Math.min(JOB_CHECK_INTERVAL_MS, readyByMs - Date.now())))
+      await delay(Math.max(1, Math.min(CONNECT_RETRY_INTERVAL_MS, readyByMs - Date.now())))
     }
   }
   const owner = client.getDaemonIdentity()

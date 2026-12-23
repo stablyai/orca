@@ -27,6 +27,7 @@ import {
 } from '../../native-chat/conversation-adoption/structured-conversation-key'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import {
+  agentSessionLeasePossiblyWriting,
   listStructuredProviderSessionOwnership,
   type StructuredProviderSessionOwnership
 } from '../../native-chat/agent-session-wire/host/structured-provider-session-ownership'
@@ -134,9 +135,11 @@ function journalConversationOwnership(
   const headKey = head ? recordConversationKey(view, head) : null
   const providerSessionId = (head && history ? history.rowSessionId(head) : null) ?? rowSessionId
   return {
+    executionHostId: view.location.executionHostId,
     sessionId: view.sessionId,
     wslDistro: view.location.wslDistro,
     workspaceId: view.location.workspaceId,
+    ...(view.launchDirectory ? { launchDirectory: view.launchDirectory } : {}),
     provider: view.provider,
     providerSessionId,
     conversationName: view.conversationName,
@@ -210,9 +213,13 @@ export function ownershipMatchesResumePath(
   )
 }
 
-type ResumeInvocation = StructuredAgentResumeInvocation & {
+export type ResumeInvocation = StructuredAgentResumeInvocation & {
   provider: StructuredAgentId
   history: StructuredAgentSessionHistory
+  /** Command index within a compound shell line (0 for the first command or argv array). */
+  commandIndex: number
+  /** Launcher prefix words before the agent binary, used to detect cwd-changing wrappers. */
+  launcherWords: readonly string[]
 }
 
 /** Exact CLI targets can share History's index. Titles, prefixes and paths may need every row. */
@@ -240,7 +247,7 @@ export function resumesOwnedSession(
   }
   // A targetless resume could open any owned session, so require a provably different target.
   if (invocation.target === null) {
-    return true
+    return !invocation.opensPicker || agentSessionLeasePossiblyWriting(ownership)
   }
   const matches = invocation.history.resumeTargetMatches ?? sameIdInAnyCase
   return matches(invocation.target, ownership.providerSessionId)
@@ -260,11 +267,17 @@ export function parseResumeInvocations(command: string | readonly string[]): Res
   }
   // Match programs only; agent names in arguments and prompts cannot resume sessions.
   const invocations: ResumeInvocation[] = []
+  let commandIndex = 0
   for (const words of typeof command === 'string' ? shellCommands(command) : [command]) {
+    const index = commandIndex++
     const program = commandProgramIndex(words, process.platform === 'win32')
+    if (program < 0) {
+      continue
+    }
     const binary = commandName(words[program] ?? '')
     const teams = words[program + 1] === 'claude-teams' && ORCA_CLI_BASENAME.test(binary)
     const args = words.slice(program + (teams ? 2 : 1))
+    const launcherWords = words.slice(0, program)
     for (const registration of binaries.get(teams ? 'claude' : binary) ?? []) {
       const history = registration.sessionHistory
       const resumeArgs = history.parseResumeAfterTerminator
@@ -272,7 +285,13 @@ export function parseResumeInvocations(command: string | readonly string[]): Res
         : args.slice(0, agentArgTerminatorIndex(registration.definition.agent, args))
       const invocation = history.parseResumeArgs(resumeArgs)
       if (invocation) {
-        invocations.push({ ...invocation, provider: registration.definition.agent, history })
+        invocations.push({
+          ...invocation,
+          provider: registration.definition.agent,
+          history,
+          commandIndex: index,
+          launcherWords
+        })
       }
     }
   }
