@@ -1,3 +1,4 @@
+import { isRecord } from '../../../../shared/orcad-migration/orcad-migration-manifest-fields'
 import { randomUUID } from 'node:crypto'
 import {
   isTelemetryInstallId,
@@ -18,20 +19,24 @@ import {
   EXISTING_PROFILE_ON_COHORT_KEYS,
   isTelemetryOnlyProfile,
   NEW_PROFILE_COHORT_SEEDS,
-  NEW_PROFILE_WORKTREE_CARD_NOTICES,
-  ONE_SHOT_MIGRATION_MARKERS
+  NEW_PROFILE_UI_SEEDS,
+  ONE_SHOT_MIGRATION_MARKERS,
+  withSidebarSectionsIntro
 } from './new-profile-cohort-seeds'
 
-const APP_RAIL_ROLLOUT_KEYS = ['experimentalAppRail', 'experimentalActivityCenter'] as const
-
-type LoadedCohortMigrationOperationsRuntime = Pick<StoreRuntimeState, 'loadNeedsSave'>
+const APP_RAIL_ROLLOUT_KEYS = [
+  'experimentalAppRail',
+  'experimentalActivityCenter',
+  'showPluginsButton'
+] as const
 
 export class LoadedCohortMigrationOperations {
-  constructor(private readonly runtime: LoadedCohortMigrationOperationsRuntime) {}
+  constructor(private readonly runtime: Pick<StoreRuntimeState, 'loadNeedsSave'>) {}
 
   /** Freezes each rollout's new-or-existing cohort on first load, before a save makes a fresh install look existing. */
   migrateCohortSeeds(state: PersistedState, fileExistedOnLoad: boolean): PersistedState {
     const existingProfile = fileExistedOnLoad && !isTelemetryOnlyProfile(state)
+    state = withSidebarSectionsIntro(state, existingProfile, this.runtime)
     for (const key of [
       'tabSwitchKeybindingSeed',
       'searchKeybindingSeed',
@@ -152,7 +157,7 @@ export class LoadedCohortMigrationOperations {
       this.runtime.loadNeedsSave = true
       return {
         ...state,
-        ui: { ...state.ui, ...NEW_PROFILE_WORKTREE_CARD_NOTICES }
+        ui: { ...state.ui, ...NEW_PROFILE_UI_SEEDS }
       }
     }
     const saved = isRecord(savedProfile.settings) ? savedProfile.settings : undefined
@@ -172,7 +177,7 @@ export class LoadedCohortMigrationOperations {
     }
   }
 
-  /** App rail and Activity Center start on for new profiles; profiles saved before without a choice keep each off. */
+  /** New profiles start with the rail, Activity Center and Plugins on. Keep missing choices off for existing profiles. */
   keepAppRailAndActivityCenterOffForExistingProfiles(
     state: PersistedState,
     savedProfile: unknown
@@ -324,8 +329,4 @@ export class LoadedCohortMigrationOperations {
       }
     }
   }
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
 }

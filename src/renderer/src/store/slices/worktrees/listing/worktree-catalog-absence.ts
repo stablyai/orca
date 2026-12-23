@@ -6,10 +6,10 @@ import {
 import {
   repoCatalogCoversWorktree,
   splitWorktreeId,
-  worktreeIdsEqual
+  worktreeIdentityKey
 } from '../../../../../../shared/worktree/id'
 import { findIndexedRepoOwnerForHost } from '@/lib/workspace/ownership/repo-owner-index'
-import type { DetectedWorktreeListResult } from '../../../../../../shared/worktree/types'
+import type { DetectedWorktreeListResult, Worktree } from '../../../../../../shared/worktree/types'
 import { structuralValuesEqualIgnoringUndefined } from '../../../../../../shared/collections/structural-value-equality'
 import {
   selectDetectedWorktreesByRepo,
@@ -72,6 +72,22 @@ export function appliedWorktreeCatalogAuthorityPatch(
     : { worktreeCatalogAuthorityByRepoHost: { ...catalogs, [key]: authority } }
 }
 
+type CatalogEntry = Pick<Worktree, 'id' | 'hostId' | 'runtimeOwnerEnvironmentId'>
+const byIdentity = new WeakMap<readonly CatalogEntry[], Map<string, CatalogEntry[]>>()
+
+// Activity can check many missing sessions against one immutable catalog.
+function catalogEntries(
+  rows: readonly CatalogEntry[],
+  identity: string
+): CatalogEntry[] | undefined {
+  let index = byIdentity.get(rows)
+  if (!index) {
+    index = Map.groupBy(rows, (row) => worktreeIdentityKey(row.id))
+    byIdentity.set(rows, index)
+  }
+  return index.get(identity)
+}
+
 export function worktreeCatalogConfirmsAbsence(
   state: CatalogAuthorityState &
     Pick<AppState, 'repos' | 'sshConnectionStates' | 'worktreesByRepo' | 'detectedWorktreesByRepo'>,
@@ -106,10 +122,10 @@ export function worktreeCatalogConfirmsAbsence(
     return false
   }
   const options = worktreeHostMatchOptions(state, repoId, hostId)
-  return ![detected.worktrees, selectWorktreesByRepo(state)[repoId] ?? []].some((rows) =>
-    rows.some(
-      (worktree) =>
-        worktreeIdsEqual(worktree.id, worktreeId) && worktreeMatchesHost(worktree, hostId, options)
-    )
+  const identity = worktreeIdentityKey(worktreeId)
+  return ![detected.worktrees, selectWorktreesByRepo(state)[repoId]].some(
+    (rows) =>
+      rows &&
+      catalogEntries(rows, identity)?.some((row) => worktreeMatchesHost(row, hostId, options))
   )
 }
