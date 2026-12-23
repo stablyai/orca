@@ -84,19 +84,27 @@ it('blocks a failed resume and allows retry', async () => {
   const { activeWorktreeId, activeWorkspaceExecutionHostId } = useAppStore.getState()
   try {
     useAppStore.setState({ activeWorktreeId: worktreeId, activeWorkspaceExecutionHostId: 'local' })
-    const recovery = queueWorktreeActivation(worktreeId, (isCurrent) =>
-      runWorktreeAgentActivationGate(worktreeId, {
-        isCurrent,
-        getState: useAppStore.getState,
-        listSessions: async () => [],
-        listSurfaceOwners: async () => null,
-        resume: () => {
-          throw new Error('resume failed')
-        }
-      })
-    )
-    await expect(recovery).resolves.toBe('blocked')
-    expect(await queueWorktreeActivation(worktreeId, async () => 'empty')).toBe('empty')
+    const attempts: string[] = []
+    const recover = () =>
+      queueWorktreeActivation(worktreeId, (isCurrent) =>
+        runWorktreeAgentActivationGate(worktreeId, {
+          isCurrent,
+          getState: useAppStore.getState,
+          listSessions: async () => [],
+          listSurfaceOwners: async () => null,
+          resume: (id) => {
+            attempts.push(id)
+            if (attempts.length === 1) {
+              throw new Error('resume failed')
+            }
+            return 1
+          }
+        })
+      )
+    await expect(recover()).resolves.toBe('blocked')
+    expect(attempts).toEqual([worktreeId])
+    await expect(recover()).resolves.toBe('resumed')
+    expect(attempts).toEqual([worktreeId, worktreeId])
   } finally {
     useAppStore.setState({ activeWorktreeId, activeWorkspaceExecutionHostId })
   }
