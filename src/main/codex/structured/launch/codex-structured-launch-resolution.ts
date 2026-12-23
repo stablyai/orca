@@ -66,6 +66,7 @@ import { readWindowsDiscoveryPath } from '../../../pty/environment/windows-app-p
 
 export type CodexStructuredLaunchPartDeps = {
   resolveLaunchArgs: () => Promise<string[]> | string[]
+  homeContext?: (record: AgentSessionRecord) => CodexStructuredLaunch['homeContext']
   savedSession: SavedProviderTurnReads
   /** The selected account's home, prepared for this start in `launchDirectory`; null keeps the record's. */
   prepareLaunchAccountHome?: (
@@ -246,6 +247,9 @@ export function codexStructuredLaunchPart(
     if (offered.front !== null && !tools.usesRelay) {
       pinProviderRelayFront(record.sessionId, null)
     }
+    const readHomeContext =
+      !basis.readOnly && deps.homeContext ? () => deps.homeContext?.(record) : undefined
+    const homeContext = readHomeContext?.()
     const threadConfig = basis.readOnly
       ? codexReadOnlyThreadConfig(basis.readOnly)
       : tools.servers.length > 0
@@ -291,6 +295,8 @@ export function codexStructuredLaunchPart(
           ? {}
           : { permissionPolicy: codexStructuredPermissionPolicy(basis.permissionMode ?? 'ask') }),
         ...(model ? { model } : {}),
+        ...(homeContext ? { homeContext } : {}),
+        ...(readHomeContext ? { readHomeContext } : {}),
         ...(developerInstructions ? { developerInstructions } : {}),
         ...(visuals ? { visuals } : {}),
         // Refused even empty: a project linked later must then reach it as a list with paths.

@@ -1,0 +1,192 @@
+import { useEffect, useState } from 'react'
+import { botHostTarget } from '@/lib/bot-hosts'
+import { callStructuredAgentSession } from '@/runtime/native-chat/requests/structured-agent-session-call'
+import type { AgentSessionOptionsResult } from '../../../../../shared/agent-session/options/protocol/agent-session-options-result'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { SettingsInsetGroup } from '@/components/bots/settings-view/BotSettingsRows'
+import { getIntlLocale } from '@/i18n/i18n'
+import { useTranslate } from '@/i18n/use-translate'
+import type { Bot } from '../../../../../shared/bot-types'
+import {
+  CodexHomeContextSchema,
+  type CodexHomeContext
+} from '../../../../../shared/bots/bot-codex-home-context'
+
+export function BotCodexHomeContext({
+  bot,
+  save
+}: {
+  bot: Bot
+  save: (value: CodexHomeContext | null) => Promise<Bot | null>
+}): React.JSX.Element {
+  const t = useTranslate()
+  const { hostId, chatSessionId } = bot
+  const [reported, setReported] = useState<number>()
+  useEffect(() => {
+    if (!chatSessionId) {
+      return
+    }
+    let current = true
+    void callStructuredAgentSession<AgentSessionOptionsResult>(
+      botHostTarget(hostId),
+      'agentSession.options',
+      { sessionId: chatSessionId }
+    )
+      .then((answer) => {
+        const used = answer.contextUsage?.current.used
+        if (current && used?.kind === 'report') {
+          setReported(used.windowTokens)
+        }
+      })
+      .catch(() => undefined)
+    return () => {
+      current = false
+    }
+  }, [hostId, chatSessionId])
+  const model = bot.launch?.model
+  const saved = bot.codexHomeContext
+  const current = saved?.model === model ? saved : undefined
+  const [windowText, setWindowText] = useState(String(current?.window ?? ''))
+  const [compactText, setCompactText] = useState(String(current?.compact ?? ''))
+  const [saving, setSaving] = useState(false)
+  const [failed, setFailed] = useState(false)
+  const parsed = CodexHomeContextSchema.safeParse({
+    model,
+    window: /^\d+$/.test(windowText) ? Number(windowText) : undefined,
+    ...(compactText ? { compact: /^\d+$/.test(compactText) ? Number(compactText) : null } : {})
+  })
+  const dirty =
+    windowText !== String(current?.window ?? '') || compactText !== String(current?.compact ?? '')
+  const invalid = dirty && !parsed.success
+  const submit = async (value: CodexHomeContext | null) => {
+    setSaving(true)
+    setFailed(false)
+    try {
+      const result = await save(value)
+      if (!result || JSON.stringify(result.codexHomeContext ?? null) !== JSON.stringify(value)) {
+        setFailed(true)
+      }
+    } catch {
+      setFailed(true)
+    } finally {
+      setSaving(false)
+    }
+  }
+  return (
+    <SettingsInsetGroup
+      title={t('settings.bots.codexHomeTitle', 'Codex Home Chat')}
+      className="mt-4"
+    >
+      <div className="space-y-3 px-3 py-2.5 text-xs">
+        <p className="leading-4 text-muted-foreground">
+          {model
+            ? t(
+                'settings.bots.codexHomeScope',
+                'Only your Home Chat on {{model}}. Changes apply on the next message when idle.',
+                { model }
+              )
+            : t(
+                'settings.bots.codexHomePick',
+                'Choose a specific Codex model above to set token limits.'
+              )}
+        </p>
+        {saved && !current && (
+          <p>
+            {t('settings.bots.codexHomeInactive', 'Saved limits for {{model}} are inactive.', {
+              model: saved.model
+            })}
+          </p>
+        )}
+        {model && (
+          <>
+            <label className="block space-y-1">
+              <span>{t('settings.bots.codexHomeWindow', 'Context window (tokens)')}</span>
+              <Input
+                density="compact"
+                inputMode="numeric"
+                value={windowText}
+                disabled={saving}
+                aria-invalid={invalid}
+                placeholder={t('settings.bots.codexHomeDefault', 'Codex default')}
+                onChange={(event) => setWindowText(event.target.value)}
+              />
+            </label>
+            <label className="block space-y-1">
+              <span>{t('settings.bots.codexHomeCompact', 'Auto-compact at (optional)')}</span>
+              <Input
+                density="compact"
+                inputMode="numeric"
+                value={compactText}
+                disabled={saving}
+                aria-invalid={invalid}
+                placeholder={t('settings.bots.codexHomeDefault', 'Codex default')}
+                onChange={(event) => setCompactText(event.target.value)}
+              />
+            </label>
+            {invalid && (
+              <p role="alert" className="text-destructive">
+                {t(
+                  'settings.bots.codexHomeInvalid',
+                  'Enter 32,768–2,000,000 tokens. The optional threshold must be at least 16,384 and below the window.'
+                )}
+              </p>
+            )}
+            <p className="leading-4 text-muted-foreground">
+              {t(
+                'settings.bots.codexHomeHelp',
+                'Codex can reserve tokens, cap the window or compact earlier. Unsupported setups keep their defaults. Check the context meter after a reply for the reported capacity.'
+              )}
+            </p>
+          </>
+        )}
+        {reported !== undefined && (
+          <p>
+            {t(
+              'settings.bots.codexHomeReported',
+              'Last reported window on open: {{tokens}} tokens. This may reflect an earlier model or setting.',
+              { tokens: reported.toLocaleString(getIntlLocale()) }
+            )}
+          </p>
+        )}
+        {failed && (
+          <p role="alert" className="text-destructive">
+            {t(
+              'settings.bots.codexHomeFailed',
+              'Could not save limits. Check the host and try again.'
+            )}
+          </p>
+        )}
+        {(saved || model) && (
+          <div className="flex flex-wrap justify-end gap-2">
+            {saved && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={saving}
+                onClick={() => void submit(null)}
+              >
+                {t('settings.bots.codexHomeReset', 'Restore defaults')}
+              </Button>
+            )}
+            {model && (
+              <Button
+                type="button"
+                size="sm"
+                disabled={saving || !dirty || !parsed.success}
+                onClick={() => {
+                  if (parsed.success) {
+                    void submit(parsed.data)
+                  }
+                }}
+              >
+                {t('settings.bots.codexHomeSave', 'Save limits')}
+              </Button>
+            )}
+          </div>
+        )}
+      </div>
+    </SettingsInsetGroup>
+  )
+}

@@ -1,8 +1,19 @@
+import type { CodexHomeContext } from '../../../../shared/bots/bot-codex-home-context'
 // What a bot's Codex chat adds to a structured launch.
 import type { ReadOnlySessionMode } from '../../../bots/bot-look-around-policy'
 import type { CodexLaunchAccountBinding } from '../../app-server/codex-app-server-connection-types'
 
+export type CodexHomeState = Pick<
+  CodexBotLaunchOptions,
+  'readOnly' | 'ephemeral' | 'homeContext' | 'readHomeContext'
+> & {
+  homeContextModel?: string
+  homeContextStale?: boolean
+}
+
 export type CodexBotLaunchOptions = {
+  homeContext?: CodexHomeContext
+  readHomeContext?: () => CodexHomeContext | undefined
   /** Given to a new thread only: a resumed one keeps those it started with. */
   developerInstructions?: string
   /** A bot's look-around or tidy-up: the host answers its approvals by this mode. */

@@ -1,3 +1,4 @@
+import { staleHomeTurn } from '../launch/codex-home-context'
 import { refuseLiveInput } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-dispatch-input'
 import { peekMcpAppModelContext } from '../../../native-chat/mcp-apps/mcp-app-model-context'
 import type { CodexTurnHost, CodexTurnInput } from './codex-structured-turn-contract'
@@ -23,6 +24,15 @@ import { isCodexAppServerUnsupportedError } from '../../app-server/codex-app-ser
 import { readCodexTurnId } from '../../app-server/codex-structured-thread-facts'
 import { codexRunningOrOpeningTurn, codexStopTarget } from './codex-structured-turn-open-wait'
 import { codexDispatchRejection } from './codex-structured-turn-end-settlement'
+
+function restoreTurnOptions(host: CodexTurnHost, previous?: Map<string, string> | null): void {
+  if (previous) {
+    host.options.clear()
+    for (const [key, value] of previous) {
+      host.options.set(key, value)
+    }
+  }
+}
 
 type TargetedTurnInput = CodexTurnInput & { liveTurnId?: string }
 
@@ -121,6 +131,15 @@ export async function startCodexTurn(
         developer_instructions: null
       }
     }
+    if (staleHomeTurn(host, collaborationMode.settings.model)) {
+      restoreTurnOptions(host, previousOptions)
+      throw new StructuredAgentSessionInputNotAdmitted({
+        state: 'rejected',
+        ...codexDispatchRejection(
+          agentSessionFailureFact('restartFailed', { neverReachedAgent: true })
+        )
+      })
+    }
     requestControls = {
       ...requested,
       ...(collaborationMode.settings.model ? { model: collaborationMode.settings.model } : {}),
@@ -212,12 +231,7 @@ export async function startCodexTurn(
       discardSettingsAttempt?.()
       host.appliedTurnOptions = previousApplied
       host.appliedTurnInputOptions = previousInput
-      if (previousOptions) {
-        host.options.clear()
-        for (const [key, value] of previousOptions) {
-          host.options.set(key, value)
-        }
-      }
+      restoreTurnOptions(host, previousOptions)
     }
     throw error
   }

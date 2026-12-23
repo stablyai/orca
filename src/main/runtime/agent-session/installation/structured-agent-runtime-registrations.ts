@@ -91,6 +91,7 @@ function createCodexAdapter(context: StructuredAgentAdapterContext): StructuredA
         CODEX_STRUCTURED_AGENT,
         structuredAgentLaunchSources(context),
         codexStructuredLaunchPart({
+          ...(deps.codexHomeContext ? { homeContext: deps.codexHomeContext } : {}),
           resolveLaunchArgs: () => deps.resolveLaunchArgs('codex'),
           savedSession: savedProviderTurns(context),
           ...(deps.prepareLaunchAccountHome
