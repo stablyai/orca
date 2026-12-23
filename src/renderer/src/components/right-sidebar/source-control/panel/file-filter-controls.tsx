@@ -4,6 +4,10 @@ import { Search, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
+import {
+  EXPLORER_QUERY_FIELD_CLASS,
+  EXPLORER_QUERY_INPUT_CLASS
+} from '../../file-explorer/panel/explorer-query-field-class'
 
 export type SourceControlFileFilterProps = {
   filterQuery: string
@@ -117,37 +121,35 @@ export function SourceControlFilterRow({
     'Clear and close filter'
   )
   return (
-    <>
-      <div className="flex min-w-0 w-full flex-1 items-center gap-1.5">
-        <Search className="size-3.5 shrink-0 text-muted-foreground" />
-        <ImeInput
-          ref={filterInputRef}
-          data-testid="source-control-filter-input"
-          type="text"
-          value={filterQuery}
-          onChange={(event) => onFilterQueryChange(event.target.value)}
-          onKeyDown={(event) => {
-            if (event.key === 'Escape') {
-              event.preventDefault()
-              collapse()
-            }
-          }}
-          placeholder={placeholder}
-          className="min-w-0 w-full flex-1 bg-transparent text-xs text-foreground outline-none placeholder:text-muted-foreground"
-          aria-label={placeholder}
-        />
-      </div>
+    <div className={cn('min-w-0 flex-1', EXPLORER_QUERY_FIELD_CLASS)}>
+      <Search className="size-3 shrink-0 text-muted-foreground/80" />
+      <ImeInput
+        ref={filterInputRef}
+        data-testid="source-control-filter-input"
+        type="text"
+        value={filterQuery}
+        onChange={(event) => onFilterQueryChange(event.target.value)}
+        onKeyDown={(event) => {
+          if (event.key === 'Escape') {
+            event.preventDefault()
+            collapse()
+          }
+        }}
+        placeholder={placeholder}
+        className={EXPLORER_QUERY_INPUT_CLASS}
+        aria-label={placeholder}
+      />
       <Button
         type="button"
-        variant="ghost-muted"
+        variant="muted-field-icon"
         size="icon-xs"
         className="shrink-0"
         aria-label={clearLabel}
         title={clearLabel}
         onClick={clearAndCollapse}
       >
-        <X className="size-3.5" />
+        <X className="size-3" />
       </Button>
-    </>
+    </div>
   )
 }

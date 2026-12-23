@@ -121,6 +121,7 @@ async function establishOwner(
     sessionId,
     fence,
     link: handleLink({ mintedAtFence: fence }),
+    launchAccount: { kind: 'untracked' },
     now: NOW
   })
 }
@@ -216,17 +217,28 @@ describe('acquisition path', () => {
           sessionId,
           fence,
           now: NOW,
-          ...(reattach ? { reattached: true as const } : { link: handleLink() }),
-          launchedAccountHome: home,
-          accountAcquisition: {
-            generation: `g${fence}`,
-            recipe: { route: 'managed', accountId: reattach ? 'b' : 'a', home: home.path }
-          }
+          ...(reattach ? {} : { link: handleLink() }),
+          launchAccount: reattach
+            ? { kind: 'kept', accountAcquisitionGeneration: `g${fence}` }
+            : {
+                kind: 'fresh',
+                route: 'managed',
+                accountHome: home,
+                accountAcquisition: {
+                  generation: `g${fence}`,
+                  recipe: { route: 'managed', accountId: 'a', home: home.path }
+                }
+              }
         })
       }
       await prove(await commit(original), false)
       const kept = await prove(await commit(original), true)
-      expect(kept.launchedAccount).toEqual({ fence: 2, accountHome: first, accountId: 'a' })
+      expect(kept.launchedAccount).toEqual({
+        fence: 2,
+        accountHome: first,
+        route: 'managed',
+        accountId: 'a'
+      })
       expect(kept.acquiredAccount).toMatchObject({
         fence: 2,
         generation: 'g2',
@@ -269,6 +281,7 @@ describe('acquisition path', () => {
         link: handleLink({
           handle: codexProviderHandle('thread-1')
         }),
+        launchAccount: { kind: 'untracked' },
         now: NOW
       })
     ).rejects.toThrow('agent_session_provider_handle_provider_mismatch')
@@ -277,6 +290,7 @@ describe('acquisition path', () => {
         sessionId: 'session-alpha',
         fence: 1,
         link: handleLink({ mintedAtFence: 2 }),
+        launchAccount: { kind: 'untracked' },
         now: NOW
       })
     ).rejects.toThrow('agent_session_provider_handle_stale_fence')
@@ -640,6 +654,7 @@ describe('workspace location rekey', () => {
         mintedAtFence: reserved.record.lease.runtimeFence,
         handle: { transport: 'acp', agent: 'antigravity', nativeId: 'agy-1' }
       }),
+      launchAccount: { kind: 'untracked' },
       now: NOW
     })
     await db.openSession(

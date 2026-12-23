@@ -33,6 +33,7 @@ import {
   sidecarEnrichesWithoutReparse,
   type SidecarEnrichment
 } from './session-scanner-sidecar-enrichment'
+import { hasTranscriptConsumers } from '../transcripts/session-transcript-consumers'
 import {
   readResumableTranscript,
   readWholeTranscript,
@@ -168,7 +169,7 @@ async function parseCachedInLane(
   ): Promise<AiVaultSession | null> => {
     enriched = await enrichSessionFromSidecar(candidate, session, platform, signal)
     const resolver =
-      enriched.session && candidate.antigravityHistoryPath
+      hasTranscriptConsumers() && enriched.session && candidate.antigravityHistoryPath
         ? activeAntigravityWorkspaceResolver()
         : undefined
     if (!resolver || !enriched.session || !candidate.antigravityHistoryPath) {

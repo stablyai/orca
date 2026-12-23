@@ -3,23 +3,17 @@ import { PrioritySemaphore } from '../../shared/concurrency/priority-semaphore'
 import { isDefinitiveAbsence } from '../../shared/errors/definitive-filesystem-absence'
 import { readNodeFileWithinLimit } from '../../shared/file-content/node-bounded-file-reader'
 import { scopeHooksToRepoKind } from '../../shared/folder-workspaces/folder-workspace-hooks'
+import { ORCA_YAML_TOP_LEVEL_KEYS } from '../../shared/workspace-setup/orca-yaml-top-level-keys'
 import { parseOrcaYaml } from '../../shared/workspace-setup/orca-yaml'
 import { MAX_ORCA_YAML_BYTES } from '../../shared/workspace-setup/orca-yaml-file-limit'
 import type { WorkspaceHookOwner } from '../../shared/workspace-setup/hooks/workspace-hook-owner'
 import { blockedWslDistroForPath } from '../wsl/filesystem/wsl-unc-access-gate'
 import { wslBridgeOfflineDistroOfPath } from '../wsl/host-lifecycle/wsl-bridge-offline'
-import { orcaYamlPath } from './hooks'
-import { iterateLfScriptLines } from './setup-runner-script-text'
+import { orcaYamlPath } from './orca-yaml-path'
+import { iterateLfScriptLines } from './setup-runner-script-lines'
 
 // Unknown keys suggest a newer config format; let the UI offer an update.
-const RECOGNIZED_ORCA_YAML_KEYS = new Set([
-  'scripts',
-  'setupAgentStartupPolicy',
-  'issueCommand',
-  'defaultTabs',
-  'environmentRecipes',
-  'worktree'
-])
+const RECOGNIZED_ORCA_YAML_KEYS = new Set<string>(ORCA_YAML_TOP_LEVEL_KEYS)
 
 function hasUnrecognizedOrcaYamlKeys(content: string): boolean {
   for (const line of iterateLfScriptLines(content)) {

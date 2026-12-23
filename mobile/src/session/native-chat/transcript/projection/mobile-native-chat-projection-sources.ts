@@ -53,8 +53,9 @@ function sameSource(left: NativeChatMessage, right: NativeChatMessage): boolean 
 
 export function prepareMobileNativeChatSource(
   candidate: NativeChatMessage,
-  commands: ReadonlySet<string>,
-  before: Source | undefined
+  agent: AgentType,
+  before: Source | undefined,
+  commands?: ReadonlySet<string>
 ): Source {
   if (before && sameSource(before.raw, candidate)) {
     return before
@@ -62,7 +63,13 @@ export function prepareMobileNativeChatSource(
   if (!isMobileNativeChatSource(candidate)) {
     return { raw: candidate }
   }
-  const skill = surfaceSkillInvocationUserTurns([candidate], commands)[0]!
+  const skill =
+    candidate.role === 'user'
+      ? surfaceSkillInvocationUserTurns(
+          [candidate],
+          commands ?? verifiedMobileNativeChatCommands(agent)
+        )[0]!
+      : candidate
   return { raw: candidate, skill, parentId: nativeChatCommandOutputParentId(skill) }
 }
 
@@ -83,12 +90,15 @@ export function withMobileNativeChatHarness(
   if (before?.skill === source.skill && before.parentCommand === parentCommand) {
     return source
   }
+  if (source.parentId === null) {
+    return { ...source, parentCommand, harness: source.skill }
+  }
   const context =
     parent?.skill && parent.skill !== source.skill ? [source.skill, parent.skill] : [source.skill]
   return { ...source, parentCommand, harness: surfaceNativeChatCommandOutputs(context, agent)[0]! }
 }
 
-export function verifiedMobileNativeChatCommands(agent: AgentType): Set<string> {
+function verifiedMobileNativeChatCommands(agent: AgentType): Set<string> {
   return new Set(getVerifiedNativeChatCommands(agent).map((command) => command.name))
 }
 
@@ -102,7 +112,7 @@ export function prepareMobileNativeChatSources(
   for (const candidate of input) {
     sources.set(
       candidate.id,
-      prepareMobileNativeChatSource(candidate, commands, previous?.sources.get(candidate.id))
+      prepareMobileNativeChatSource(candidate, agent, previous?.sources.get(candidate.id), commands)
     )
   }
   for (const [id, source] of sources) {
