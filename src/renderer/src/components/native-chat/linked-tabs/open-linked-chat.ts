@@ -1,3 +1,10 @@
+import {
+  dropTabThroughLayoutOwner,
+  applyTabDropAsToday
+} from '@/runtime/workspace-layout/commands/tab-group-layout-owner-commands'
+import { hostWorktreeTarget } from '../../../../../shared/worktree/host-qualified-identity'
+import { selectWorkspaceByHostTarget } from '@/store/workspaces/selection/workspace-host-target'
+import { createPlacementQueue, placementKey } from './linked-chat-placement'
 import { isOwnWorkspaceKey } from '@/lib/workspace/ownership/own-workspace-entries'
 import { createNonSecureContextUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
@@ -29,11 +36,13 @@ import {
   type ChatReference,
   type ChatTabTarget
 } from '@/lib/agent-session/linked-chat-reference'
-import { afterPendingTab } from '@/runtime/workspace-layout/intents/layout-owner-pending-tabs'
+const queueOpen = createPlacementQueue()
 
 export function targetFor(worktreeId: string, groupId: string): ChatTabTarget | null {
-  return useAppStore.getState().groupsByWorktree[worktreeId]?.some((g) => g.id === groupId)
-    ? { worktreeId, groupId }
+  const state = useAppStore.getState()
+  const hostId = getKnownExecutionHostIdForWorktree(state, worktreeId)
+  return hostId && state.groupsByWorktree[worktreeId]?.some((g) => g.id === groupId)
+    ? { worktreeId, groupId, hostId }
     : null
 }
 
@@ -71,6 +80,7 @@ export function openLinkedChat(target: ChatTabTarget, tab: Tab, owner: Execution
   if (
     !isOwnWorkspaceKey(worktreeId) ||
     !destinationHost ||
+    destinationHost !== target.hostId ||
     !targetFor(worktreeId, groupId) ||
     linkedChatOwner(tab) !== owner ||
     !state.unifiedTabsByWorktree[tab.worktreeId]?.some(
@@ -79,21 +89,26 @@ export function openLinkedChat(target: ChatTabTarget, tab: Tab, owner: Execution
   ) {
     return unavailable()
   }
-  const show = (id: string) => {
-    const state = useAppStore.getState()
-    const placed = state.unifiedTabsByWorktree[worktreeId]?.find((t) => t.id === id)
-    if (!placed) {
+  const show = (id: string, latest: ChatTabTarget) => {
+    const current = useAppStore.getState()
+    const placed = current.unifiedTabsByWorktree[worktreeId]?.find(
+      (t) => t.id === id && t.executionHostId === destinationHost
+    )
+    if (!placed || targetFor(worktreeId, latest.groupId)?.hostId !== destinationHost) {
       return unavailable()
     }
-    if (placed.groupId !== groupId && targetFor(worktreeId, groupId)) {
-      state.moveUnifiedTabToGroup(id, groupId, { activate: true })
-    } else {
-      state.focusGroup(worktreeId, placed.groupId)
-      state.activateTab(id, { worktreeId })
-      state.setActiveTabType('agent-session', worktreeId)
+    if (placed.groupId !== latest.groupId) {
+      const move = { kind: 'move', tabId: id, groupId: latest.groupId } as const
+      if (!dropTabThroughLayoutOwner(worktreeId, move) && !applyTabDropAsToday(worktreeId, move)) {
+        unavailable()
+      }
+      return
     }
+    current.focusGroup(worktreeId, placed.groupId)
+    current.activateTab(id, { worktreeId })
+    current.setActiveTabType('agent-session', worktreeId)
   }
-  if (worktreeId === tab.worktreeId) {
+  if (worktreeId === tab.worktreeId && destinationHost === owner) {
     return unavailable()
   }
   if (
@@ -103,6 +118,9 @@ export function openLinkedChat(target: ChatTabTarget, tab: Tab, owner: Execution
     return unavailable()
   }
   const existing = state.unifiedTabsByWorktree[worktreeId]?.find((candidate) => {
+    if (candidate.executionHostId !== destinationHost) {
+      return false
+    }
     const ref = readLinkedChat(candidate)
     return (
       ref &&
@@ -113,12 +131,10 @@ export function openLinkedChat(target: ChatTabTarget, tab: Tab, owner: Execution
     )
   })
   if (existing) {
-    return show(existing.id)
+    return show(existing.id, target)
   }
   // Reuse the layout's recordless room slot so closing it cannot retire the
   // source agent session. Only the client that created the link can resolve it.
-  const id = createNonSecureContextUuid()
-  const entityId = linkedChatPrefix + id
   const ref: ChatReference = {
     owner,
     source: tab.worktreeId,
@@ -127,44 +143,55 @@ export function openLinkedChat(target: ChatTabTarget, tab: Tab, owner: Execution
     destination: worktreeId,
     destinationHost
   }
-  try {
-    localStorage.setItem(entityId, JSON.stringify(ref))
-  } catch {
-    return unavailable()
-  }
-  const label = `${selectExecutionHostDisplayLabel(state, owner, { t: translate })} · ${
-    readStructuredChatTabName(tab, state) || tab.agentSessionAgent || 'Chat'
-  }`
-  const drawHere = () =>
-    state.createUnifiedTab(worktreeId, 'room', {
-      id,
-      entityId,
-      executionHostId: destinationHost,
-      label,
-      targetGroupId: groupId
-    }).id
-  const sent = openContentTabThroughLayoutOwner(state, {
-    worktreeId,
-    entityId,
-    command: {
-      type: 'openRoomTab',
-      tabId: id,
-      botGroupId: entityId,
-      groupId,
-      ...newGroupSplitOf(state, worktreeId, groupId, id)
-    },
-    facts: { label },
-    shown: show,
-    drawHere
-  })
-  if (!sent) {
-    show(drawHere())
-    return
-  }
-  afterPendingTab(id, (shown) => {
-    if (!shown) {
+  queueOpen(placementKey(ref), target, (finish) => {
+    const id = createNonSecureContextUuid()
+    const entityId = linkedChatPrefix + id
+    try {
+      localStorage.setItem(entityId, JSON.stringify(ref))
+    } catch {
+      finish()
+      return unavailable()
+    }
+    const label = `${selectExecutionHostDisplayLabel(state, owner, { t: translate })} · ${
+      readStructuredChatTabName(tab, state) || tab.agentSessionAgent || 'Chat'
+    }`
+    const refused = () => {
+      finish()
       localStorage.removeItem(entityId)
       unavailable()
+    }
+    const drawHere = () => {
+      const latest = finish()
+      if (targetFor(worktreeId, latest.groupId)?.hostId !== destinationHost) {
+        localStorage.removeItem(entityId)
+        unavailable()
+        return null
+      }
+      return useAppStore.getState().createUnifiedTab(worktreeId, 'room', {
+        id,
+        entityId,
+        executionHostId: destinationHost,
+        label,
+        targetGroupId: latest.groupId
+      }).id
+    }
+    const sent = openContentTabThroughLayoutOwner(state, {
+      worktreeId,
+      entityId,
+      command: {
+        type: 'openRoomTab',
+        tabId: id,
+        botGroupId: entityId,
+        groupId,
+        ...newGroupSplitOf(state, worktreeId, groupId, id)
+      },
+      facts: { label },
+      shown: (shownId) => show(shownId, finish()),
+      refused,
+      drawHere
+    })
+    if (!sent) {
+      drawHere()
     }
   })
 }
@@ -185,8 +212,9 @@ export async function startLinkedChat(
   ])
   const state = useAppStore.getState()
   if (
-    getKnownExecutionHostIdForWorktree(state, source) !== owner ||
-    !targetFor(target.worktreeId, target.groupId)
+    (!selectWorkspaceByHostTarget(state, hostWorktreeTarget({ id: source, hostId: owner })) &&
+      getKnownExecutionHostIdForWorktree(state, source) !== owner) ||
+    targetFor(target.worktreeId, target.groupId)?.hostId !== target.hostId
   ) {
     return unavailable()
   }

@@ -3,7 +3,7 @@ import {
   type ExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
 import type { Tab } from '../../../../shared/workspace-layout/tab-groups/tab-types'
-export type ChatTabTarget = { worktreeId: string; groupId: string }
+export type ChatTabTarget = { worktreeId: string; groupId: string; hostId: ExecutionHostId }
 type LinkedChat = {
   owner: ExecutionHostId
   source: string
@@ -52,7 +52,7 @@ export function decodeLinkedChat(tab: Tab, raw: string | null): LinkedChat | nul
       typeof ref.owner !== 'string' ||
       parseExecutionHostId(ref.owner)?.id !== ref.owner ||
       !ref.source ||
-      ref.source === ref.destination ||
+      (ref.source === ref.destination && ref.owner === ref.destinationHost) ||
       !ref.id ||
       !ref.session
     ) {
@@ -78,4 +78,20 @@ export function forgetLinkedChat(tab: Tab): void {
   } catch {
     // A disabled storage backend must not block closing a view.
   }
+}
+
+// Raw workspace and tab IDs can both repeat on paired hosts. Match the complete
+// identity inside the bucket instead of rejecting its first, unrelated row.
+export function findLinkedChatSource(tabs: readonly Tab[] | undefined, ref: LinkedChat | null) {
+  if (!ref) {
+    return undefined
+  }
+  return tabs?.find(
+    (tab) =>
+      tab.contentType === 'agent-session' &&
+      tab.worktreeId === ref.source &&
+      tab.executionHostId === ref.owner &&
+      tab.id === ref.id &&
+      tab.entityId === ref.session
+  )
 }

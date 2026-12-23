@@ -17,6 +17,7 @@ export type ContentTabOpen = {
   facts: Omit<PendingTabFacts, 'worktreeId' | 'tabId'>
   /** Runs once main's frame drew the tab, with the id it shows. */
   shown: (tabId: string) => void
+  refused?: () => void
   /** Today's draw, for a twin main may route to a paired server; the tab id it drew, if any. */
   drawHere: () => string | null
 }
@@ -51,6 +52,7 @@ export function openContentTabThroughLayoutOwner(
     refused: () => {
       release()
       settle(null)
+      open.refused?.()
     }
   })
   if (!sent) {

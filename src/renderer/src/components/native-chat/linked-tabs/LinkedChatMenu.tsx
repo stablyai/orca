@@ -1,4 +1,8 @@
 import {
+  chatProviderAgents,
+  useHostStructuredAgentsVersion
+} from '@/runtime/native-chat/agent-catalogs/chat-provider-agents'
+import {
   ownWorkspaceValues,
   isOwnWorkspaceKey
 } from '@/lib/workspace/ownership/own-workspace-entries'
@@ -30,7 +34,13 @@ import { useAppStore } from '@/store'
 import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
 import { useWorktreeById } from '@/store/workspaces/selection/use-selected-worktree'
 import type { ChatTabTarget } from '@/lib/agent-session/linked-chat-reference'
-import { linkedChatOwner, openLinkedChat, startLinkedChat, unavailable } from './open-linked-chat'
+import {
+  linkedChatOwner,
+  openLinkedChat,
+  startLinkedChat,
+  unavailable,
+  targetFor
+} from './open-linked-chat'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 
@@ -47,14 +57,8 @@ function WorkspaceItems({
 }) {
   const t = useTranslate()
   const names = useStructuredChatTabNames()
-  const agents = Array.from(
-    new Set(
-      (tabs.length
-        ? tabs.map((tab) => tab.agentSessionAgent)
-        : (readHostStructuredAgents(owner, readRuntimeStatuses())?.map((item) => item.agent) ?? [])
-      ).filter(isTuiAgent)
-    )
-  )
+  useHostStructuredAgentsVersion()
+  const agents = chatProviderAgents(owner, readRuntimeStatuses())
   const workspace = useWorktreeById(source, owner)
   return (
     <>
@@ -111,10 +115,10 @@ function HostItem({
 export function LinkedChatMenu({ worktreeId, groupId }: { worktreeId: string; groupId: string }) {
   const t = useTranslate()
   // Take one inventory snapshot when the + menu mounts. Selection rechecks ownership.
-  const [hosts] = useState(() => listChatHosts(worktreeId))
-  const target = { worktreeId, groupId }
+  const [target] = useState(() => targetFor(worktreeId, groupId))
+  const [hosts] = useState(() => target && listChatHosts(target))
 
-  if (!hosts.size) {
+  if (!target || !hosts?.size) {
     return null
   }
   return (
@@ -132,12 +136,12 @@ export function LinkedChatMenu({ worktreeId, groupId }: { worktreeId: string; gr
   )
 }
 
-function listChatHosts(worktreeId: string) {
+function listChatHosts({ worktreeId, hostId }: ChatTabTarget) {
   const state = useAppStore.getState()
   const hosts = new Map<ExecutionHostId, Map<string, Tab[]>>()
   for (const tabs of ownWorkspaceValues(state.unifiedTabsByWorktree)) {
     for (const tab of tabs) {
-      if (tab.worktreeId === worktreeId) {
+      if (tab.worktreeId === worktreeId && tab.executionHostId === hostId) {
         continue
       }
       const owner = linkedChatOwner(tab)
@@ -157,12 +161,12 @@ function listChatHosts(worktreeId: string) {
     for (const workspace of rows) {
       if (
         !isOwnWorkspaceKey(workspace.id) ||
-        workspace.id === worktreeId ||
+        (workspace.id === worktreeId && (workspace.hostId ?? 'local') === hostId) ||
         unscopeSharedFolderWorkspaceKey(workspace.id) !== workspace.id
       ) {
         continue
       }
-      const owner = getKnownExecutionHostIdForWorktree(state, workspace.id)
+      const owner = workspace.hostId ?? getKnownExecutionHostIdForWorktree(state, workspace.id)
       if (
         !owner ||
         owner === 'local' ||

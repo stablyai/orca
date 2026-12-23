@@ -1,3 +1,4 @@
+import { createPlacementQueue, placementKey } from './linked-chat-placement'
 import { isOwnWorkspaceKey } from '@/lib/workspace/ownership/own-workspace-entries'
 import type { AiVaultSessionDragPayload } from '@/lib/agent-session/resume/history/ai-vault-session-drag'
 import { activateAiVaultStructuredSession } from '@/lib/agent-session/open/activate-ai-vault-structured-session'
@@ -6,6 +7,8 @@ import { structuredAgentSessionTargetForHost } from '@/runtime/native-chat/sessi
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { shareIdOfSharedHostId } from '../../../../../shared/workspace/identity/shared-folder-workspace-id'
 import { targetFor, linkedChatOwner, openLinkedChat, unavailable } from './open-linked-chat'
+
+const queueRestore = createPlacementQueue()
 
 export function openDroppedChat(
   worktreeId: string,
@@ -35,56 +38,62 @@ function dropLinkedChat(
     !owner ||
     !isOwnWorkspaceKey(session.workspaceId) ||
     !isOwnWorkspaceKey(worktreeId) ||
-    session.workspaceId === worktreeId
+    (session.workspaceId === worktreeId && owner === target.hostId)
   ) {
     return false
   }
-  const tab = useAppStore
-    .getState()
-    .unifiedTabsByWorktree[session.workspaceId]?.find(
-      (t) => t.entityId === session.sessionId && linkedChatOwner(t) === owner
-    )
-  if (!tab) {
-    const runtime = structuredAgentSessionTargetForHost(owner)
-    if (!runtime || shareIdOfSharedHostId(owner)) {
-      return false
+  const runtime = structuredAgentSessionTargetForHost(owner)
+  if (!runtime || shareIdOfSharedHostId(owner)) {
+    return false
+  }
+  const findSource = () =>
+    useAppStore
+      .getState()
+      .unifiedTabsByWorktree[session.workspaceId]?.find(
+        (tab) => tab.entityId === session.sessionId && linkedChatOwner(tab) === owner
+      )
+  const key = placementKey({
+    destination: worktreeId,
+    destinationHost: target.hostId,
+    owner,
+    source: session.workspaceId,
+    session: session.sessionId
+  })
+  queueRestore(key, target, (finish) => {
+    const tab = findSource()
+    if (tab) {
+      openLinkedChat(finish(), tab, owner)
+      return
     }
-    const current = () => Boolean(targetFor(worktreeId, groupId))
+    // The restore service shares the first caller's callbacks across destinations.
+    // Validate the session there, then place each destination after settlement.
     void import('@/lib/agent-session/open/open-existing-structured-session')
-      .then(async ({ openExistingStructuredSession, defaultDeps }) => {
-        if (!current()) {
-          return
-        }
-        const result = await openExistingStructuredSession(session, {
+      .then(({ openExistingStructuredSession, defaultDeps }) =>
+        openExistingStructuredSession(session, {
           target: runtime,
-          current,
+          current: () => true,
           present: () => {},
           deps: {
             ...defaultDeps,
-            activate: ({ worktreeId: source, sessionId }) => {
-              if (!current() || source !== session.workspaceId || sessionId !== session.sessionId) {
-                return false
-              }
-              const restored = useAppStore
-                .getState()
-                .unifiedTabsByWorktree[source]?.find(
-                  (t) => t.entityId === sessionId && linkedChatOwner(t) === owner
-                )
-              if (!restored) {
-                return false
-              }
-              openLinkedChat(target, restored, owner)
-              return true
-            }
+            activate: ({ worktreeId: source, sessionId }) =>
+              source === session.workspaceId && sessionId === session.sessionId && !!findSource()
           }
         })
-        if (result !== 'activated' && current()) {
+      )
+      .then(
+        (result) => {
+          const latest = finish()
+          const restored = result === 'activated' ? findSource() : undefined
+          if (!restored) {
+            return unavailable()
+          }
+          openLinkedChat(latest, restored, owner)
+        },
+        () => {
+          finish()
           unavailable()
         }
-      })
-      .catch(unavailable)
-    return true
-  }
-  openLinkedChat(target, tab, owner)
+      )
+  })
   return true
 }

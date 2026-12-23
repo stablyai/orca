@@ -1,3 +1,4 @@
+import { isLinkedChat } from '@/lib/agent-session/linked-chat-reference'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import type { AppState } from '@/store/types'
@@ -23,7 +24,7 @@ export function resolveActiveNativeChatSplitTarget(
   const tab = (state.unifiedTabsByWorktree?.[worktreeId] ?? []).find(
     (entry) => entry.id === group?.activeTabId && entry.groupId === groupId
   )
-  if (tab?.contentType === 'agent-session') {
+  if (tab && (tab.contentType === 'agent-session' || isLinkedChat(tab))) {
     return { kind: 'workspace-tab', unifiedTabId: tab.id, groupId }
   }
   if (tab?.contentType === 'terminal' && tab.viewMode === 'chat') {
@@ -51,7 +52,8 @@ function findSplitSource(
       (candidate) => candidate.id === target.unifiedTabId && candidate.groupId === target.groupId
     )
     if (
-      tab?.contentType === 'agent-session' &&
+      tab &&
+      (tab.contentType === 'agent-session' || isLinkedChat(tab)) &&
       state.groupsByWorktree[worktreeId]?.some((group) => group.id === target.groupId)
     ) {
       return { tab, worktreeId }
