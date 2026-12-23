@@ -2246,7 +2246,9 @@
       "openImage": "Ouvrir l'image",
       "wrapLines": "Retour à la ligne",
       "disableLineWrap": "Désactiver le retour à la ligne",
-      "codeLabel": "Code"
+      "codeLabel": "Code",
+      "copyPath": "Copier le chemin",
+      "pathLabel": "Chemin"
     },
     "markdownCarousel": {
       "label": "Carrousel d’images",

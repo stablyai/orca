@@ -42,13 +42,15 @@ function workerReportPayload(payload: string): [path: string, details: string] |
     if (
       report &&
       typeof report === 'object' &&
+      !Array.isArray(report) &&
       'outcome' in report &&
       report.outcome === 'succeeded' &&
       'reportPath' in report &&
       typeof report.reportPath === 'string' &&
       report.reportPath.length <= 4096 &&
       isRuntimePathAbsolute(report.reportPath) &&
-      !/\p{Cc}/u.test(report.reportPath)
+      !/\p{Cc}/u.test(report.reportPath) &&
+      JSON.stringify(report) === payload
     ) {
       const { reportPath, ...details } = report
       return [reportPath, JSON.stringify(details)]

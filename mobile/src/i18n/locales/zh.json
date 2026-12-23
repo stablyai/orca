@@ -2126,7 +2126,9 @@
       "openImage": "打开图片",
       "wrapLines": "自动换行",
       "disableLineWrap": "关闭自动换行",
-      "codeLabel": "代码"
+      "codeLabel": "代码",
+      "copyPath": "复制路径",
+      "pathLabel": "路径"
     },
     "markdownCarousel": {
       "label": "图集",

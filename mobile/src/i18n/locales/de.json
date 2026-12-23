@@ -2183,7 +2183,9 @@
       "openImage": "Bild öffnen",
       "wrapLines": "Zeilen umbrechen",
       "disableLineWrap": "Zeilenumbruch deaktivieren",
-      "codeLabel": "Code"
+      "codeLabel": "Code",
+      "copyPath": "Pfad kopieren",
+      "pathLabel": "Pfad"
     },
     "markdownCarousel": {
       "label": "Bildkarussell",

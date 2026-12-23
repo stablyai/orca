@@ -2256,7 +2256,9 @@
       "openImage": "Открыть изображение",
       "wrapLines": "Переносить строки",
       "disableLineWrap": "Выключить перенос строк",
-      "codeLabel": "Код"
+      "codeLabel": "Код",
+      "copyPath": "Копировать путь",
+      "pathLabel": "Путь"
     },
     "markdownCarousel": {
       "label": "Карусель изображений",

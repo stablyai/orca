@@ -134,6 +134,24 @@ describe('mail payload on a message card', () => {
     )
   })
 
+  it('keeps the original raw payload when JSON re-serialization would be lossy', () => {
+    const largeInt =
+      '{"dispatchId":"ctx_1","outcome":"succeeded","reportPath":"/tmp/report.md","n":9007199254740993}'
+    const duplicateKey = '{"outcome":"succeeded","reportPath":"/tmp/report.md","count":1,"count":2}'
+    const nonCanonical = '{"outcome": "succeeded", "reportPath": "/tmp/report.md", "score": 1.0}'
+    expect([
+      single(largeInt, 'worker_done'),
+      folded(largeInt, 'worker_done'),
+      single(duplicateKey, 'worker_done'),
+      single(nonCanonical, 'worker_done')
+    ]).toEqual([
+      `Where is the guide\n\nPlease answer.\n\n${fenced(largeInt)}`,
+      `Please answer.\n\n${fenced(largeInt)}`,
+      `Where is the guide\n\nPlease answer.\n\n${fenced(duplicateKey)}`,
+      `Where is the guide\n\nPlease answer.\n\n${fenced(nonCanonical)}`
+    ])
+  })
+
   it('keeps a payload cut by a shortened message visible', () => {
     const other = '{"taskId":"task_1","files":["a.ts","b.ts"]}'
     const { text, mail } = banner('msg_aaaaaaaaaaaa', other)

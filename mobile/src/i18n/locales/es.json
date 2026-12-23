@@ -2246,7 +2246,9 @@
       "openImage": "Abrir imagen",
       "wrapLines": "Ajustar líneas",
       "disableLineWrap": "Desactivar ajuste de línea",
-      "codeLabel": "Código"
+      "codeLabel": "Código",
+      "copyPath": "Copiar ruta",
+      "pathLabel": "Ruta"
     },
     "markdownCarousel": {
       "label": "Carrusel de imágenes",

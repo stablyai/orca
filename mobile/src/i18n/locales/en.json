@@ -1960,7 +1960,9 @@
       "openImage": "Open image",
       "wrapLines": "Wrap lines",
       "disableLineWrap": "Disable line wrap",
-      "codeLabel": "Code"
+      "codeLabel": "Code",
+      "copyPath": "Copy path",
+      "pathLabel": "Path"
     },
     "markdownCarousel": {
       "label": "Image carousel",
