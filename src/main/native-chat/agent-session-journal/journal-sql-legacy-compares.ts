@@ -1,6 +1,12 @@
 import type { JournalSqlOwner } from './journal-sql-owner'
 import type { JournalSqlReaderPool } from './journal-sql-reader-pool'
+import { isAbortSignalReason } from '../../../shared/concurrency/abort-signal-reason'
 import { isSqliteCorruption, isSqliteStorageFailure } from '../../sqlite/sqlite-read-failure'
+
+export function warnLegacy(step: string, sessionId: string, error: unknown): void {
+  const message = `[agent-session-journal] ${step} a chat an older Orca saved failed`
+  console.warn(message, sessionId, error)
+}
 
 /**
  * Converted chats an older Orca may have continued, with no revision to compare, are compared one
@@ -11,11 +17,23 @@ export async function compareJournalLegacyChatsWhenIdle(
   readers: Pick<JournalSqlReaderPool, 'database' | 'compareLegacyChat'>,
   boundary: () => Promise<boolean>,
   stopped: () => boolean,
-  report: (error: unknown, sessionId: string) => void
+  report: (error: unknown, sessionId: string) => void,
+  signal?: AbortSignal
 ): Promise<void> {
   let after: string | null = null
   while (await boundary()) {
-    const page = await readers.database({ kind: 'legacy-compares', after })
+    const page = await readers
+      .database({ kind: 'legacy-compares', after }, { signal })
+      .catch((error: unknown) => {
+        // Stopping cancels the read; the compare resumes next launch.
+        if (isAbortSignalReason(signal, error)) {
+          return null
+        }
+        throw error
+      })
+    if (!page) {
+      return
+    }
     if (page.kind !== 'legacy-compares') {
       throw new Error('journal reader returned no legacy compares')
     }

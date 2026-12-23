@@ -1,7 +1,7 @@
 import { setImmediate } from 'node:timers/promises'
 import type { JournalSqlOwner } from './journal-sql-owner'
 import type { JournalSqlReaderPool } from './journal-sql-reader-pool'
-import { compareJournalLegacyChatsWhenIdle } from './journal-sql-legacy-compares'
+import { compareJournalLegacyChatsWhenIdle, warnLegacy } from './journal-sql-legacy-compares'
 import { isJournalSqlSourceContentFailure } from './journal-sql-failure'
 import { isJournalReaderReplyLimitFailure } from './journal-sql-reader-reply-limit'
 import { isDiskAlmostFull } from '../../../shared/diagnostics/perf-notice-signals'
@@ -29,11 +29,6 @@ type ChatSize = { sizedAt: string; measured: number; used: number }
 
 type Conversion = { promotion: AbortController; result: Promise<string | null> }
 
-function warnLegacy(step: string, sessionId: string, error: unknown): void {
-  const message = `[agent-session-journal] ${step} a chat an older Orca saved failed`
-  console.warn(message, sessionId, error)
-}
-
 /** One lock per chat, shared by background work and opens; promotion wakes a paused conversion. */
 export class JournalSqlConversions {
   private readonly pending = new Map<string, Conversion>()
@@ -59,13 +54,14 @@ export class JournalSqlConversions {
   ) {}
 
   /** Converted chats an older Orca may have continued, compared before idle conversion. */
-  compareLegacyChats(boundary: () => Promise<boolean>): Promise<void> {
+  compareLegacyChats(boundary: () => Promise<boolean>, signal?: AbortSignal): Promise<void> {
     return compareJournalLegacyChatsWhenIdle(
       this.writer,
       this.readers,
       boundary,
       () => this.closed,
-      (error, sessionId) => warnLegacy('comparing', sessionId, error)
+      (error, sessionId) => warnLegacy('comparing', sessionId, error),
+      signal
     ).catch((error: unknown) =>
       console.warn('[agent-session-journal] comparing chats an older Orca saved stopped', error)
     )

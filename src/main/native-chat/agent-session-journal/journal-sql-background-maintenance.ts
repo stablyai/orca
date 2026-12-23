@@ -43,7 +43,7 @@ export class JournalSqlBackgroundMaintenance {
     private readonly onTick?: () => void
   ) {
     this.savedChats = new JournalSavedChatConversion(
-      readers,
+      { database: (operation) => readers.database(operation, { signal: this.stopped.signal }) },
       conversions,
       () => this.boundary(),
       (sessionId) => this.serviceWhile(conversions.ensure(sessionId, false)),
@@ -144,7 +144,7 @@ export class JournalSqlBackgroundMaintenance {
         this.discover = this.resume = false
         try {
           if (compare) {
-            await this.conversions.compareLegacyChats(() => this.boundary())
+            await this.conversions.compareLegacyChats(() => this.boundary(), this.stopped.signal)
           }
           await this.savedChats.run()
         } catch (error) {
