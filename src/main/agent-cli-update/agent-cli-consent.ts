@@ -47,7 +47,11 @@ export function allowed(fence: Fence): boolean {
 }
 
 function consentKeys(settings: GlobalSettings) {
-  return JSON.stringify([settings.agentCliUpdateMode, settings.checkAgentCliUpdates])
+  return JSON.stringify([
+    settings.agentCliUpdateMode,
+    settings.checkAgentCliUpdates,
+    settings.agentCliAutoUpdateDefault
+  ])
 }
 
 // A reopened writer accepts only the last acknowledged SQLite revision.
@@ -176,6 +180,10 @@ export function prepareAgentCliConsent(
   const denied = refusal(store.getSettings())
   if (denied) {
     throw new AgentCliConsentRefused(denied)
+  }
+  // Closing the default-on notice also saves Auto. Only a settings choice opts into overriding Claude.
+  if (mode === 'auto' && !stillWanted) {
+    updates.agentCliAutoUpdateDefault = undefined
   }
   Object.assign(updates, agentCliUpdateSettingsForMode(mode))
   return async (
