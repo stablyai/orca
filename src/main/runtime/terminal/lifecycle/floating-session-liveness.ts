@@ -129,6 +129,12 @@ export abstract class OrcaRuntimeWithRefreshFloatingWorkspacePtyLiveness extends
       void this.windowsAntigravityPromptFiles.discardForPty(ptyId)
     }
     this.advancePtyLifecycleGeneration(ptyId)
+    // Advancing re-adds both entries, and no later exit clears a pruned PTY.
+    this.ptyLifecycleGenerationById.delete(ptyId)
+    if (processDeathCertified) {
+      this.agentPromptExplicitStatusFloorByPtyId.delete(ptyId)
+      this.orchestrationMailboxPointerDelivery.clearPtyColdParked(ptyId)
+    }
     this.forgetAgyInvocation(ptyId)
     this.pairedRendererSessionOwnedPtyIds.delete(ptyId)
     this.terminalIdentity.removePty(ptyId)
