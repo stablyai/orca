@@ -1,10 +1,21 @@
 import { lstat, readlink, realpath } from 'node:fs/promises'
-import { basename, dirname, isAbsolute, join, resolve, sep, toNamespacedPath } from 'node:path'
+import {
+  basename,
+  dirname,
+  isAbsolute,
+  join,
+  parse,
+  resolve,
+  sep,
+  toNamespacedPath
+} from 'node:path'
 import {
   resolveGitPathValue,
   resolveWorktreeHostPath
 } from '../../../../shared/git/metadata/git-metadata-path'
 import { parseWslUncPath, toWindowsWslDrivePath } from '../../../../shared/file-access/wsl-paths'
+import { stripWin32LongPathPrefix } from '../../../../shared/file-access/windows-path-access'
+import { readGitfileTarget } from '../creation/checkout-dir-from-files'
 import { resolveGitCommonDirectory } from '../../../../shared/git/metadata/git-common-directory'
 import { gitRepositoryPathKey } from '../../../../shared/git/metadata/git-repository-path-key'
 import { mapWithConcurrency } from '../../../../shared/concurrency/map-with-concurrency'
@@ -40,10 +51,19 @@ export function getSafeRelativePath(rawPath: string): SafeRelativePathResult {
   return gitRel ? { safe: true, rel: gitRel } : { safe: false }
 }
 
+// A replacement checkout can acquire the same path and link target during the cache lifetime.
+export async function sharedLinkIdentity(path: string): Promise<string | null> {
+  const link = await lstat(path, { bigint: true }).catch(() => null)
+  return link?.isSymbolicLink() && link.ino !== 0n
+    ? `${link.dev}:${link.ino}:${link.ctimeNs}:${link.birthtimeNs}`
+    : null
+}
+
 export type WorktreeSymlinkDetectionOptions = {
   /** Distro that spelled `worktreePath`, for a Windows host reopening a guest path. */
   wslDistro?: string
   primaryPath?: string | null
+  createdLinkIds?: ReadonlyMap<string, string>
 }
 
 function linkPathKey(path: string): string {
@@ -57,10 +77,10 @@ export async function matchesWorktreeLink(
   worktree: string,
   rel: string,
   options: WorktreeSymlinkDetectionOptions,
-  checkoutPrimary?: () => Promise<string | null>
+  checkoutCommon?: () => Promise<string | null>
 ): Promise<boolean> {
   const path = resolve(worktree, rel)
-  if (options.primaryPath === undefined && !checkoutPrimary) {
+  if (options.primaryPath === undefined && !checkoutCommon) {
     return (await lstat(path)).isSymbolicLink()
   }
   let parent = worktree
@@ -77,10 +97,6 @@ export async function matchesWorktreeLink(
   if (options.primaryPath === null) {
     return true
   }
-  const root = options.primaryPath ?? (await checkoutPrimary?.())
-  if (!root) {
-    return false
-  }
   // Compare the pointer rather than following it. The shared directory may already be gone.
   const pointer = await readlink(path)
   const parts = pointer.split(sep === '\\' ? /[\\/]/ : '/')
@@ -92,11 +108,49 @@ export async function matchesWorktreeLink(
   if (!dest) {
     return false
   }
-  const primary = resolveWorktreeHostPath(root, options) ?? root
   const target = linkPathKey(dest)
   const matches = (base: string) => linkPathKey(resolve(base, rel)) === target
-  if (!matches(primary) && !matches(await realpath(primary))) {
-    return false
+  if (options.primaryPath) {
+    const primary = resolveWorktreeHostPath(options.primaryPath, options) ?? options.primaryPath
+    if (!matches(primary) && !matches(await realpath(primary))) {
+      return false
+    }
+  } else {
+    const common = await checkoutCommon?.()
+    if (!common) {
+      return false
+    }
+    const primary = dirname(common)
+    if (basename(common) !== '.git' || (!matches(primary) && !matches(await realpath(primary)))) {
+      // A separate Git directory needs the primary checkout's own marker to point back.
+      let candidate = dest
+      for (const _part of rel.split('/')) {
+        candidate = dirname(candidate)
+      }
+      if (!matches(candidate) || linkPathKey(candidate) === linkPathKey(worktree)) {
+        return false
+      }
+      // A link to another share must not trigger a metadata read there.
+      if (process.platform === 'win32') {
+        const volume = (path: string) => linkPathKey(parse(stripWin32LongPathPrefix(path)).root)
+        if (volume(candidate) !== volume(common) && volume(candidate) !== volume(worktree)) {
+          return false
+        }
+      }
+      const marker = join(candidate, '.git')
+      if (!(await lstat(marker)).isFile()) {
+        return false
+      }
+      const pointed = await readGitfileTarget(
+        marker,
+        (path) => resolveWorktreeHostPath(path, options) ?? path
+      )
+      if (!pointed || linkPathKey(pointed) !== linkPathKey(common)) {
+        return false
+      }
+    } else if (linkPathKey(primary) === linkPathKey(worktree)) {
+      return false
+    }
   }
   // A directory before ".." can be a link, which the kernel follows before going up.
   for (let i = 0; i < lastParent; i++) {
@@ -114,7 +168,8 @@ export async function matchesWorktreeLink(
       return false
     }
   }
-  return true
+  const expected = options.createdLinkIds?.get(rel)
+  return !expected || (await sharedLinkIdentity(path)) === expected
 }
 
 export type SharedLinkOptions = {
@@ -139,15 +194,9 @@ export async function findExistingWorktreeSymlinkPaths(
       ? [{ rel: safePath.rel, verify: stored !== null && !stored.has(rawPath) }]
       : []
   })
-  let primary: Promise<string | null> | undefined
-  // Resolve only if a candidate exists. A new status must notice a replacement checkout.
-  const checkoutPrimary = () =>
-    (primary ??= resolveGitCommonDirectory(hostWorktreePath, { wslDistro: options.wslDistro }).then(
-      (common) =>
-        common && basename(common) === '.git' && dirname(common) !== hostWorktreePath
-          ? dirname(common)
-          : null
-    ))
+  let common: Promise<string | null> | undefined
+  const checkoutCommon = () =>
+    (common ??= resolveGitCommonDirectory(hostWorktreePath, { wslDistro: options.wslDistro }))
   // Independent lstats: overlap them so slow WSL/UNC round-trips don't serialize git status.
   const isSymlink = await mapWithConcurrency(
     safePaths,
@@ -157,7 +206,7 @@ export async function findExistingWorktreeSymlinkPaths(
         hostWorktreePath,
         rel,
         options,
-        verify ? checkoutPrimary : undefined
+        verify ? checkoutCommon : undefined
       ).catch(() => false)
   )
   return safePaths.flatMap(({ rel }, index) => (isSymlink[index] ? [rel] : []))

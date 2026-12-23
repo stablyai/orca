@@ -65,7 +65,7 @@ export async function removeRegisteredLocalWorktree(
     RemoveWorktreeResult,
     'archiveHookOverride' | 'archiveHookRan' | 'archiveHookSkipped'
   >,
-  preloadedLinkedPaths?: string[],
+  preloadedLinkedPaths?: Awaited<ReturnType<typeof getRemovalLinkPaths>>,
   checkoutGuard?: { gitdir: string | undefined }
 ): Promise<RemoveWorktreeResult> {
   const canonicalWorktreePath = registeredWorktree.path
@@ -82,8 +82,7 @@ export async function removeRegisteredLocalWorktree(
     localOptions: localWorktreeGitOptions,
     hasLocalOptions: hasLocalWorktreeGitOptions,
     checkoutGuard,
-    linkedPaths:
-      preloadedLinkedPaths ?? (await getRemovalLinkPaths(repo, canonicalWorktreePath, force)),
+    ...(preloadedLinkedPaths ?? (await getRemovalLinkPaths(repo, canonicalWorktreePath, force))),
     prelistedWorktrees: !expectedCheckout && preloadedLinkedPaths ? prelistedWorktrees : undefined,
     beforeUnlockCheck: expectedCheckout
       ? (refreshed) => assertNestedWorktreeRemovalApproval([refreshed], [expectedCheckout])

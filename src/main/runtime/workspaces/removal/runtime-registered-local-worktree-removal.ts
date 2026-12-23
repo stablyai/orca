@@ -153,7 +153,7 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
     getRepoExecutionHostId(repo),
     args.allowUnverifiedPtyStop
   )
-  const linkedPaths = await getRemovalLinkPaths(repo, canonicalPath, args.force)
+  const links = await getRemovalLinkPaths(repo, canonicalPath, args.force)
   const reuse =
     !args.isArchive &&
     !(hooks?.scripts.archive && args.runHooks) &&
@@ -167,7 +167,7 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
     localOptions,
     hasLocalOptions: args.hasLocalOptions,
     checkoutGuard: args.target.checkoutGuard,
-    linkedPaths,
+    ...links,
     prelistedWorktrees: reuse ? args.prelistedWorktrees : undefined,
     canSkipLocked: !archiveHookRan && !archiveHookOverride
   })

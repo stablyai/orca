@@ -144,6 +144,7 @@ export async function prepareRegisteredLocalWorktreeRemoval(args: {
   hasLocalOptions: boolean
   checkoutGuard?: Pick<AcceptedCheckoutGuard, 'gitdir'>
   linkedPaths: readonly string[]
+  createdLinkIds?: ReadonlyMap<string, string>
   canSkipLocked?: boolean
   verifyCompanions?: () => Promise<void>
   beforeUnlockCheck?: (refreshed: GitWorktreeInfo) => void
@@ -268,7 +269,8 @@ export async function prepareRegisteredLocalWorktreeRemoval(args: {
         force ? linkedPaths : [...observedUntrackedLinks],
         guard,
         markerMissing,
-        localOptions
+        localOptions,
+        args.createdLinkIds
       )
   }
 }
@@ -280,7 +282,8 @@ export async function removeVerifiedWorktreeLinkedPaths(
   linkedPaths: readonly string[],
   guard: AcceptedCheckoutGuard,
   markerMissing: boolean,
-  localOptions: LocalProjectWorktreeGitOptions
+  localOptions: LocalProjectWorktreeGitOptions,
+  createdLinkIds?: ReadonlyMap<string, string>
 ): Promise<void> {
   if (
     !markerMissing &&
@@ -290,7 +293,8 @@ export async function removeVerifiedWorktreeLinkedPaths(
   ) {
     await removeWorktreeLinkedPaths(canonicalWorktreePath, linkedPaths, {
       ...localOptions,
-      primaryPath
+      primaryPath,
+      createdLinkIds
     })
   }
 }

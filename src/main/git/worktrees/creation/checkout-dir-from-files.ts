@@ -7,7 +7,7 @@ import { checkedIo, throwIfCheckExpired } from './file-check-deadline'
 const MAX_GITFILE_BYTES = 1 << 20
 
 /** The git dir a `.git` gitfile points to, parsed as Git does (`gitdir: <path>`, trailing line ends dropped). */
-async function readGitfileTarget(
+export async function readGitfileTarget(
   dotGit: string,
   toHostPath: (path: string) => string
 ): Promise<string | undefined> {

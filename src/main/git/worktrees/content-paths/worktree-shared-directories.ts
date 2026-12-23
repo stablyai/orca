@@ -1,6 +1,6 @@
-import { lstat, stat } from 'node:fs/promises'
+import { stat } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
-import { canonicalWorktreePath } from '../catalog/worktree-path-comparison'
+import { sharedLinkIdentity } from './worktree-symlink-detection'
 import { checkIgnoredPaths } from '../../source-control/ignores/check-ignored-paths'
 import type { GitRuntimeOptions } from '../../command-runner/git-runtime-options'
 import { loadHooksAsync, readHooksFileAsync } from '../../../workspace-hooks/hooks'
@@ -18,7 +18,7 @@ type SharedDirectoryRead = {
   expiresAt: number
   settled?: readonly string[] | null
   removable?: readonly string[]
-  created?: Map<string, string>
+  created?: Set<string>
 }
 const configuredByRepoPath = new Map<string, SharedDirectoryRead>()
 // A project can have many linked checkouts. Never let their local YAML evict removal evidence.
@@ -44,7 +44,7 @@ function configuredSharedDirectories(
     cache.set(repoPath, cached)
     return cached.directories
   }
-  // A retry after a missing configuration cannot make a previously visible link disposable.
+  // An unavailable read exposed all links. A pending reader follows its replacement.
   if (cached?.settled === null && cached.expiresAt > now) {
     cached.removable ??= []
   }
@@ -75,21 +75,13 @@ function configuredSharedDirectories(
   return entry.directories
 }
 
-// A replacement checkout can acquire the same path and link target during the cache lifetime.
-async function sharedLinkIdentity(path: string): Promise<string | null> {
-  const link = await lstat(path, { bigint: true }).catch(() => null)
-  return link?.isSymbolicLink() && link.ino !== 0n
-    ? `${link.dev}:${link.ino}:${link.ctimeNs}:${link.birthtimeNs}`
-    : null
-}
-
 export async function noteSharedLinkCreated(repoPath: string, target: string): Promise<void> {
   const cached = configuredByRepoPath.get(repoPath)
   if (cached && cached.expiresAt > Date.now()) {
     const identity = await sharedLinkIdentity(target)
     if (identity) {
-      cached.created ??= new Map()
-      cached.created.set(canonicalWorktreePath(target), identity)
+      cached.created ??= new Set()
+      cached.created.add(identity)
     }
   }
 }
@@ -102,36 +94,45 @@ export async function getWorktreeSharedLinkPathsAsync(
   return Array.from(new Set([...(repo.symlinkPaths ?? []), ...configured]))
 }
 
+type RemovalLinks = {
+  linkedPaths: string[]
+  createdLinkIds: ReadonlyMap<string, string>
+}
+
 /** A config edit may revoke an exclusion, but must not make a visible link disposable. */
 export async function getRemovalLinkPaths(
   repo: Pick<Repo, 'path' | 'symlinkPaths'>,
   worktreePath: string,
   force = false,
   config = loadHooksAsync(repo.path)
-): Promise<string[]> {
+): Promise<RemovalLinks> {
+  const createdLinkIds = new Map<string, string>()
   const cached = force ? undefined : configuredByRepoPath.get(repo.path)
   const visible = cached && cached.expiresAt > Date.now() ? cached.directories : null
   const current = (await config)?.worktree?.sharedDirectories ?? []
   // Allow another 250 ms after the fresh read. A stalled snapshot cannot authorize unlinking.
   const previous = visible && current.length ? await withTimeout(visible, 250, []) : null
-  const active =
-    previous && cached && cached.expiresAt > Date.now()
-      ? new Set(cached.removable ?? previous)
-      : null
+  // A replacement that settles during removal is not evidence for that removal.
+  const active = previous
+    ? new Set(cached?.removable ?? (visible === cached?.directories ? previous : []))
+    : null
   if (active && cached?.created) {
     const created = cached.created
     await mapWithConcurrency(current, SHARED_DIRECTORY_STAT_CONCURRENCY, async (name) => {
       if (!active.has(name)) {
-        const target = resolve(worktreePath, name)
-        const identity = created.get(canonicalWorktreePath(target))
-        if (identity && (await sharedLinkIdentity(target)) === identity) {
+        const identity = await sharedLinkIdentity(resolve(worktreePath, name))
+        if (identity && created.has(identity)) {
           active.add(name)
+          createdLinkIds.set(name, identity)
         }
       }
     })
   }
   const configured = active ? current.filter((name) => active.has(name)) : current
-  return Array.from(new Set([...(repo.symlinkPaths ?? []), ...configured]))
+  return {
+    linkedPaths: Array.from(new Set([...(repo.symlinkPaths ?? []), ...configured])),
+    createdLinkIds
+  }
 }
 
 /** Share only existing gitignored directories; failures return [] so sharing cannot block creation. */
@@ -149,9 +150,12 @@ export async function resolveWorktreeSharedDirectories(
     // Publish even an empty list, without replacing a newer status or Stage All read.
     const cached = configuredByRepoPath.get(repoPath)
     if (cached && cached.directories === previous && cached.expiresAt > Date.now()) {
-      // Keep the original eligibility across temporary edits. Status always gets the latest list.
+      // Re-adding a name can hide a link the user created while it was visible.
       if (cached.settled !== undefined) {
-        cached.removable ??= cached.settled ?? []
+        const retained = new Set(configured)
+        cached.removable = (cached.removable ?? cached.settled ?? []).filter((name) =>
+          retained.has(name)
+        )
       }
       cached.settled = configured
       cached.directories = Promise.resolve(configured)

@@ -163,17 +163,27 @@ describe('removeWorktreeLinkedPaths', () => {
     const shared = await getWorktreeSharedLinkPathsAsync(repo, 'stage')
     await createWorktreeSharedPaths(primary, sibling, shared)
     for (const path of [worktree, sibling]) {
-      await removeWorktreeLinkedPaths(path, await getRemovalLinkPaths(repo, path), {
-        primaryPath: primary
+      const { linkedPaths, createdLinkIds } = await getRemovalLinkPaths(repo, path)
+      await removeWorktreeLinkedPaths(path, linkedPaths, {
+        primaryPath: primary,
+        createdLinkIds
       })
     }
 
     expect(lstatSync(join(worktree, 'cache')).isSymbolicLink()).toBe(true)
     expect(existsSync(join(sibling, 'cache'))).toBe(false)
 
+    await createWorktreeSharedPaths(primary, sibling, shared)
+    const plan = await getRemovalLinkPaths(repo, sibling)
+    expect(plan.linkedPaths).toEqual(['cache'])
     rmSync(sibling, { recursive: true })
     renameSync(worktree, sibling)
-    expect(await getRemovalLinkPaths(repo, sibling)).toEqual([])
+    await removeWorktreeLinkedPaths(sibling, plan.linkedPaths, {
+      primaryPath: primary,
+      createdLinkIds: plan.createdLinkIds
+    })
+    expect(lstatSync(join(sibling, 'cache')).isSymbolicLink()).toBe(true)
+    expect((await getRemovalLinkPaths(repo, sibling)).linkedPaths).toEqual([])
   })
 
   it('keeps unrelated links and never unlinks through a redirected parent', async () => {

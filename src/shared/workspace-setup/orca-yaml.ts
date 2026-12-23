@@ -241,10 +241,29 @@ export function parseOrcaYaml(
   const environmentRecipes = environmentRecipeParse.recipes
   const environmentRecipeDiagnostics = environmentRecipeParse.diagnostics
   const worktreeRecord = asRecord(record.worktree)
+  // Only an intentional empty declaration can clear a cached exclusion list.
+  if (
+    options?.includeEmpty &&
+    record.worktree !== undefined &&
+    (!worktreeRecord ||
+      (worktreeRecord.sharedDirectories !== undefined
+        ? !Array.isArray(worktreeRecord.sharedDirectories)
+        : worktreeRecord.include !== undefined && !Array.isArray(worktreeRecord.include)))
+  ) {
+    return null
+  }
   const sharedDirectories = worktreeRecord
     ? normalizeSharedDirectories(worktreeRecord.sharedDirectories)
     : []
   const worktreeInclude = worktreeRecord ? normalizeSharedDirectories(worktreeRecord.include) : []
+  if (
+    options?.includeEmpty &&
+    Array.isArray(worktreeRecord?.sharedDirectories) &&
+    worktreeRecord.sharedDirectories.length &&
+    !sharedDirectories.length
+  ) {
+    return null
+  }
 
   if (
     !setup &&
