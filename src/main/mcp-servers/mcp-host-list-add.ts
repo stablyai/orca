@@ -73,6 +73,7 @@ export async function addMcpServers(
     await changeHostEntries(
       folder,
       (entries) => {
+        signal?.throwIfAborted()
         const taken = new Set(entries.map((entry) => entry.server.name))
         const added = sorted.map(({ server }, i): HostEntry => {
           if (nameGiven && taken.has(server.name)) {

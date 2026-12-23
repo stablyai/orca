@@ -6,7 +6,7 @@ import { botToolNameFrom, type BotToolServer } from '../bot-tools'
 const KEY_NAME = String.raw`(?:key|token|secret|pass|pwd|credential|auth(?!ors?\b)|bearer|cookie|(?<![a-z])pat(?![a-z]))[\w.-]*`
 const KEY_FLAG = new RegExp(`^-[^=\\s]*${KEY_NAME}$`, 'i')
 const KEY_WORD = new RegExp(`^/?[\\w.-]*${KEY_NAME}$`, 'i')
-/** Its `-e NAME` only passes a variable on; elsewhere the value may follow. */
+/** A `-e NAME` after it only passes a variable on; elsewhere the value may follow. */
 const CONTAINER = /(?:^|[\\/])(?:docker|podman)(?:\.exe)?$/i
 const HEADER_FLAG = /^(?:-H|--(?:[\w-]*-)?headers?)$/
 const MAY_HOLD_KEY = [
@@ -35,7 +35,10 @@ function mayHoldKey(words: readonly string[], i: number): boolean {
       ((HEADER_FLAG.test(before) && !/[:=\s]/.test(previous)) ||
         (i > 1 &&
           KEY_WORD.test(previous) &&
-          !(/^(?:-e|--env)$/.test(before) && words.some((other) => CONTAINER.test(other)))))) ||
+          !(
+            /^(?:-e|--env)$/.test(before) &&
+            words.slice(0, i - 2).some((earlier) => CONTAINER.test(earlier))
+          )))) ||
     MAY_HOLD_KEY.some((pattern) => pattern.test(word)) ||
     (FULL_ADDRESS.test(word) && !PLAIN_ADDRESS.test(word))
   )

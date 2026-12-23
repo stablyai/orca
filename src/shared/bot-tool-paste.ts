@@ -11,6 +11,7 @@ import {
   type TokenizeCustomCommandResult
 } from './source-control/ai/generation/commit-message-prompt'
 import { englishTranslate, type CopyTranslate } from './i18n/english-translate'
+import { repeatedJsonKeys } from './json/repeated-json-keys'
 import { createScanner, parse as parseJsonc, type ParseError } from 'jsonc-parser'
 import {
   agentMcpConfigEntry,
@@ -114,12 +115,12 @@ type OnLeftOut = (name: string) => void
 function pastedConfigServers(text: string, onLeftOut: OnLeftOut): AgentMcpConfigEntry[] | null {
   const errors: ParseError[] = []
   // Close copied entries on a new line so a trailing // comment cannot swallow the brace.
-  const raw: unknown = parseJsonc(text.startsWith('"') ? `{${text}\n}` : text, errors, {
-    allowTrailingComma: true
-  })
+  const json = text.startsWith('"') ? `{${text}\n}` : text
+  const raw: unknown = parseJsonc(json, errors, { allowTrailingComma: true })
   if (errors.length > 0 || typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
     return null
   }
+  repeatedJsonKeys(json).forEach(onLeftOut)
   const readAll = (entries: object) =>
     Object.entries(entries).flatMap(([name, entry]) => {
       const read = agentMcpConfigEntry(name, entry, 'pasted-json')

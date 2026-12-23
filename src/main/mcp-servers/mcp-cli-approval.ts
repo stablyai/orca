@@ -184,12 +184,14 @@ export async function addMcpServersFromCli(
   return added.map((server, i) => ({ ...server, detail: servers[i]!.target }))
 }
 
-/** What is saved for a server and ends with it, by name only. */
+/** What is saved for a server, by name only, and whether it ends with it. */
 function savedWith(server: BotToolServer, folder: string): { keyNames: string[]; line: string } {
   const id = 'url' in server ? server.credential : undefined
   const saved = id ? botToolCredentialsReader(folder) : null
   if (id && saved?.unreadable(id)) {
-    return { keyNames: [], line: 'a saved key or sign-in that doesn’t open on this computer' }
+    const line =
+      'Its saved key or sign-in doesn’t open on this computer, so it stays on disk, and a sign-in isn’t revoked.'
+    return { keyNames: [], line }
   }
   const headers = id ? saved?.credential(id)?.headers : undefined
   const keyNames = headers ? Object.keys(headers).sort() : mcpServerKeyNames(server)
@@ -197,11 +199,11 @@ function savedWith(server: BotToolServer, folder: string): { keyNames: string[];
   const inside = shownMcpServerTarget(server).hidden.length
     ? `what may be a key in its ${'url' in server ? 'address' : 'command'}`
     : 'no keys'
-  const line = listed([
+  const ending = listed([
     keyNames.length > 0 ? `its keys (${listed(keyNames)})` : inside,
     signIn && signIn.state !== 'signed-out' ? 'its sign-in' : 'no sign-in'
   ])
-  return { keyNames, line }
+  return { keyNames, line: `Goes with it: ${ending}.` }
 }
 
 /** Removes a server for a command line, once `call` carries the fingerprint of it as it stands. */
@@ -231,7 +233,7 @@ export async function removeMcpServerFromCli(
       },
       [
         `- ${server.name} (${transport === 'http' ? 'address' : 'command'})`,
-        `Goes with it: ${line}. There is no undo.`,
+        `${line} There is no undo.`,
         'The code covers the server as it stands. It stops mistakes and is no lock.'
       ]
     )

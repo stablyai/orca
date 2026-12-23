@@ -5,9 +5,15 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { BotToolServer } from '../../../../shared/bot-tools'
 import {
   _resetSecretStoreForTests,
+  getSecretStore,
   setSecretStore
 } from '../../../../shared/secure-storage/secret-store'
-import { commitBotToolOAuth, useBotToolCredentialsRoot } from '../../../bots/bot-tool-credentials'
+import {
+  botToolCredentialsPath,
+  commitBotToolOAuth,
+  useBotToolCredentialsRoot
+} from '../../../bots/bot-tool-credentials'
+import type * as BotToolsFile from '../../../bots/bot-tools-file'
 import { changeBotToolServers } from '../../../bots/bot-tools-file'
 import { setBotToolOAuthDeps } from '../../../bots/tool-oauth/bot-tool-oauth'
 import { setMcpServerAgentEnabled } from '../../../mcp-servers/mcp-host-list'
@@ -26,6 +32,17 @@ const place = vi.hoisted(() => ({ folder: '' }))
 vi.mock('../../../mcp-servers/mcp-host-list-folder', () => ({
   mcpHostListFolder: () => place.folder
 }))
+/** Runs once a change to the list is queued, before its turn comes. */
+const change = vi.hoisted(() => ({ queued: () => {} }))
+vi.mock('../../../bots/bot-tools-file', async (importOriginal) => {
+  const real = await importOriginal<typeof BotToolsFile>()
+  const changeBotToolEntries: typeof real.changeBotToolEntries = (...args) => {
+    const written = real.changeBotToolEntries(...args)
+    change.queued()
+    return written
+  }
+  return { ...real, changeBotToolEntries }
+})
 
 const CLI: RpcCallerIdentity = { kind: 'local-cli' }
 const DESKTOP: RpcCallerIdentity = { kind: 'desktop' }
@@ -103,6 +120,7 @@ beforeEach(() => {
   })
 })
 afterEach(() => {
+  change.queued = () => {}
   vi.restoreAllMocks()
   setBotToolOAuthDeps({})
   useBotToolCredentialsRoot(null)
@@ -184,6 +202,18 @@ it('refuses a file whole when it can’t take one of its servers as written', as
   const twice = JSON.stringify({ 'my.docs': { command: 'one' }, 'my-docs': { command: 'two' } })
   const same = await call('add', { source: `{"mcpServers":${twice}}` })
   expect([same.approve, same.text.includes('my-docs')]).toEqual([undefined, true])
+  // JSON keeps the last of a key given twice, without a word.
+  const [one, two] = ['{"command":"one"}', '{"command":"two"}']
+  for (const [text, name] of [
+    [`{"mcpServers":{"docs":${one},"docs":${two}}}`, 'docs'],
+    [`"docs":${one},"docs":${two}`, 'docs'],
+    [`{"mcpServers":{"docs":${one}},"mcpServers":{"other":${two}}}`, 'mcpServers']
+  ] as const) {
+    const { approve, text: said } = await call('add', { source: text })
+    expect([approve, said.includes(`can’t add ${name} as`)]).toEqual([undefined, true])
+  }
+  const apart = { source: `{"mcpServers":{"docs":${one},"other":${two}}}` }
+  expect(await outcome('add', apart)).toBe('approval_required')
   // A person's paste adds the rest, as before.
   await addedByPerson({ source: source({ type: 'sse', url: 'https://docs.example/sse' }) })
   expect(names()).toEqual(['good'])
@@ -218,6 +248,27 @@ it('adds nothing when the caller hangs up while an address is checked', async ()
   } finally {
     await server.stop()
   }
+})
+
+it('adds nothing when the caller hangs up while the write waits its turn', async () => {
+  const { approve } = await call('add', DOCS)
+  const request = {
+    id: '1',
+    authToken: 't',
+    method: 'mcpServers.add',
+    params: { ...DOCS, approve }
+  }
+  const caller = new AbortController()
+  const record = vi.spyOn(PluginAuditLog.prototype, 'record')
+  change.queued = () => caller.abort()
+  await dispatcher.dispatch(request, { caller: CLI, signal: caller.signal })
+  await vi.waitFor(() => expect(record).toHaveBeenCalledTimes(2))
+  expect(names()).toEqual([])
+
+  change.queued = () => {}
+  const { signal } = new AbortController()
+  expect((await dispatcher.dispatch(request, { caller: CLI, signal })).ok).toBe(true)
+  expect(names()).toEqual(['docs'])
 })
 
 /** Arguments, and the places of those that may hold a key. */
@@ -321,7 +372,7 @@ const ODD_ARGUMENTS: [string[], number[]][] = [
     [2, 4, 6]
   ],
   [
-    ['-e', 'API_KEY', 'HUSH', '--env', 'API_KEY', 'HUSH'],
+    ['-e', 'API_KEY', 'HUSH', '--env', 'API_KEY', 'HUSH', 'docker'],
     [3, 6]
   ],
   [['docker', 'run', '-e', 'API_KEY', '--env', 'DOCS_TOKEN', 'ghcr.io/acme/docs'], []]
@@ -479,6 +530,18 @@ it('says whether keys and a sign-in go with a removed server', async () => {
   const { text } = await call('remove', { id })
   expect(text).toContain(': no keys, its sign-in.')
   expect(text).not.toContain('HUSH')
+
+  setSecretStore({
+    ...getSecretStore(),
+    decryptString: () => {
+      throw new Error('sealed elsewhere')
+    }
+  })
+  const closed = await call('remove', { id })
+  expect(closed.text).not.toContain('Goes with it')
+  expect(closed.text).toContain('stays on disk')
+  expect(await outcome('remove', { id, approve: closed.approve })).toBe('ok')
+  expect(readFileSync(botToolCredentialsPath(place.folder), 'utf8')).toContain(credential)
 })
 
 it('leaves a plugin’s server to the plugin', async () => {
