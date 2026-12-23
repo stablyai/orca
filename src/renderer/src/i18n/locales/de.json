@@ -355,10 +355,11 @@
       "moveToWindow": "In Fenster verschieben",
       "showWindow": "Fenster anzeigen",
       "mainWindow": "Hauptfenster",
-      "moveBackToMainWindow": "Zurück ins Hauptfenster verschieben",
-      "moveCountBackToMainWindow": "{{count}} zurück ins Hauptfenster verschieben",
+      "moveBackToMainWindow": "Ins Hauptfenster verschieben",
+      "moveAllBackToMainWindow": "Alle {{count}} ins Hauptfenster verschieben",
+      "moveCountBackToMainWindow": "{{count}} ins Hauptfenster verschieben",
       "showHostWindow": "{{host}} (Fenster anzeigen)",
-      "moveHostBackToMain": "{{host}} (Zurück ins Hauptfenster)",
+      "moveHostBackToMain": "{{host}} (Ins Hauptfenster)",
       "floatingTerminal": "Schwebendes Terminal",
       "busy": "Arbeitsbereich wird bereits zwischen Fenstern verschoben.",
       "archived": "Archivierte Arbeitsbereiche können nicht in einem neuen Fenster geöffnet werden.",
@@ -3514,7 +3515,7 @@
     "mainWindow": "Hauptfenster",
     "moveWorkspaceToNewWindow": "Arbeitsbereich in neues Fenster verschieben",
     "moveTabToNewWindow": "Tab in neues Fenster verschieben",
-    "moveBackToMainWindow": "Zurück ins Hauptfenster verschieben",
+    "moveBackToMainWindow": "Ins Hauptfenster verschieben",
     "windowTitleFormat": "{{title}} — Orca"
   },
   "tray": {
@@ -28779,9 +28780,6 @@
     "itemLabel": "{{number}} — {{title}}"
   },
   "projectViews": {
-    "empty": {
-      "repoSelection": "Orca konnte keines der von GitHub zurückgegebenen Elemente den ausgewählten Repositorys zuordnen."
-    },
     "layout": {
       "board": "Board",
       "roadmap": "Roadmap",
@@ -34838,7 +34836,6 @@
       "notFound": "Bot ist nicht mehr verfügbar.",
       "failed": "Bot konnte nicht in einem neuen Fenster geöffnet werden.",
       "moveBackFailed": "Bot konnte nicht zurück ins Hauptfenster verschoben werden.",
-      "moveBackToMainWindow": "Zurück ins Hauptfenster verschieben",
       "openCountInNewWindow_one": "{{count}} Bot in neuem Fenster öffnen",
       "openCountInNewWindow_other": "{{count}} Bots in neuem Fenster öffnen"
     },
@@ -35926,7 +35923,6 @@
   "window": {
     "workspaceHeader": {
       "moveBack": "Zurückverschieben",
-      "moveBackToMain": "Zurück ins Hauptfenster verschieben",
       "moveBackToProject": "Zurück ins Projektfenster verschieben",
       "moveBackToBot": "Zurück ins Bot-Fenster verschieben"
     },
@@ -35943,6 +35939,14 @@
       "reparentedTitle": "{{name}} wurde mit dem übergeordneten Element nach {{window}} verschoben",
       "moveFailedNoActiveWorkspace": "Wähle einen Arbeitsbereich aus, bevor du ihn in ein neues Fenster verschiebst",
       "moveFailedArchived": "Archivierte Arbeitsbereiche können nicht in einem neuen Fenster geöffnet werden"
+    },
+    "dropHighlight": {
+      "dropHere": "Hier ablegen",
+      "dropNamed": "{{name}} hier ablegen",
+      "dropBots": "{{count}} Bots hier ablegen",
+      "dropWorkspaces": "{{count}} Arbeitsbereiche hier ablegen",
+      "dropItems": "{{count}} Elemente hier ablegen",
+      "cannotDropHere": "Ablegen hier nicht möglich"
     }
   },
   "ownership": {

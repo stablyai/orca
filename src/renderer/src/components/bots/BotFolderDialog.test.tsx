@@ -111,6 +111,7 @@ function LiveFolderDialog({
       action={action}
       layout={layout}
       entries={entries}
+      order={entries.map(({ id }) => id)}
       onClose={() => setOpen(false)}
       onSaved={(id) => {
         onSaved?.(id)

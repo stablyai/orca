@@ -200,6 +200,18 @@ describe('import-path-resolver', () => {
     expect(extractImportSpecifierAtColumn(longComment, 100, 'ecmascript')).toBeNull()
   })
 
+  it('prefers a Python package over a same-named module for relative imports', () => {
+    // CPython imports `foo/__init__.py` when `foo/` and `foo.py` coexist, as the absolute resolver already does.
+    const moduleCandidates = buildRelativeImportCandidates('app/main.py', '.foo', 'python')
+    expect(moduleCandidates.indexOf('app/foo/__init__.py')).toBeLessThan(
+      moduleCandidates.indexOf('app/foo.py')
+    )
+    const packageCandidates = buildRelativeImportCandidates('app/main.py', '.', 'python')
+    expect(packageCandidates.indexOf('app/__init__.py')).toBeLessThan(
+      packageCandidates.indexOf('app.py')
+    )
+  })
+
   it('ignores comments inside and around an ES import clause', () => {
     const commented = [
       'import {',
