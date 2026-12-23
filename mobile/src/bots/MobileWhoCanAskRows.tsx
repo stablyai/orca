@@ -2,7 +2,7 @@
 // swipe, so no row carries loose text buttons.
 import { useRef, useState, type ReactNode } from 'react'
 import { Image, View, type HostInstance } from 'react-native'
-import { Eye, UserMinus, UserPlus, UserRound, X, type LucideIcon } from 'lucide-react-native'
+import { Eye, UserMinus, UserPlus, UserRound, Users, X, type LucideIcon } from 'lucide-react-native'
 import type { BotMember } from '../../../src/shared/bot-types'
 import { botMemberAvatarUrl } from '../../../src/shared/bots/bot-member-avatar-url'
 import { connectorAskerInitials } from '../../../src/shared/connectors/connector-message-asker-view'
@@ -38,7 +38,7 @@ export function MobilePersonFace(props: {
   id: string
   name: string
   picture?: string
-  mark?: LucideIcon
+  mark?: LucideIcon | typeof RoleDot
 }) {
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
@@ -69,6 +69,14 @@ export function MobilePersonFace(props: {
   )
 }
 
+/** A Discord role, in Discord's blue: a saved role keeps no colour of its own. */
+function RoleDot({ size }: { size: number }) {
+  const dot = Math.round(size * 0.6)
+  return <View style={{ width: dot, height: dot, borderRadius: dot, backgroundColor: '#5865F2' }} />
+}
+
+const MEMBER_MARKS = { app: MobileBotFaceIcon, role: RoleDot, group: Users } as const
+
 /** A person's or an app's picture, else initials or the app's mark. */
 export function MobileWhoCanAskMemberFace({ member }: { member: BotMember }) {
   return (
@@ -76,7 +84,7 @@ export function MobileWhoCanAskMemberFace({ member }: { member: BotMember }) {
       id={member.id}
       name={whoCanAskName(member)}
       picture={botMemberAvatarUrl(member) ?? undefined}
-      mark={member.kind === 'app' ? MobileBotFaceIcon : undefined}
+      mark={member.kind ? MEMBER_MARKS[member.kind] : undefined}
     />
   )
 }

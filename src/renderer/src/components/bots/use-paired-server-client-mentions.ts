@@ -12,7 +12,7 @@ import {
   type PairedServerListItem
 } from '../../../../shared/rpc-contract/paired-server-asks-params'
 import { botHostTarget } from '@/lib/bot-hosts'
-import { readLiveBotHostIds, subscribeToBotChanges } from '@/lib/bot-catalog-snapshot'
+import { useLiveBotHostIds } from '@/lib/bot-host-views'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
 import { createPairedServerHostStore } from '../../../../shared/bots/paired-server-host-store'
@@ -81,21 +81,17 @@ export function requestPairedServerHost(hostId: ExecutionHostId, fresh = false):
   })
 }
 
-const NO_HOSTS: readonly ExecutionHostId[] = []
 const NO_READS: ReadonlyMap<ExecutionHostId, PairedServerHostRead> = new Map()
-const readNoHosts = (): readonly ExecutionHostId[] => NO_HOSTS
+const readNoPairings = () => NO_READS
 const subscribeToNothing = (): (() => void) => () => {}
 
 /** Each connected agent host's pairings, read when `wanted`; a host not read yet is absent. */
 export function usePairedServerHosts(
   wanted: boolean
 ): ReadonlyMap<ExecutionHostId, PairedServerHostRead> {
-  const live = useSyncExternalStore(
-    wanted ? subscribeToBotChanges : subscribeToNothing,
-    wanted ? readLiveBotHostIds : readNoHosts,
-    wanted ? readLiveBotHostIds : readNoHosts
-  )
-  const reads = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot)
+  const live = useLiveBotHostIds(wanted)
+  const read = wanted ? store.getSnapshot : readNoPairings
+  const reads = useSyncExternalStore(wanted ? store.subscribe : subscribeToNothing, read, read)
   useEffect(() => {
     live.forEach((hostId) => requestPairedServerHost(hostId))
   }, [live])

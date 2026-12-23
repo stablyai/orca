@@ -60,7 +60,16 @@ function normalizeCodexScript(value: unknown): string {
   if (typeof value !== 'string' || !isSetupScriptImportFieldWithinLimit(value)) {
     return ''
   }
-  return value.trim()
+  const script = renameCodexVariable(value.trim(), 'CODEX_SOURCE_TREE_PATH', 'ORCA_ROOT_PATH')
+  return renameCodexVariable(script, 'CODEX_WORKTREE_PATH', 'ORCA_WORKTREE_PATH')
+}
+
+function renameCodexVariable(script: string, codexName: string, orcaName: string): string {
+  // A script that assigns the name itself may pass it to a child process, so keep that name.
+  const assignment = new RegExp(`(?<!\\$)\\b${codexName}\\s*:?=`)
+  return assignment.test(script)
+    ? script
+    : script.replace(new RegExp(`\\b${codexName}\\b`, 'g'), orcaName)
 }
 
 function countTomlLines(content: string): number {

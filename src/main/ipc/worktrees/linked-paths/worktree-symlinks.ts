@@ -246,7 +246,7 @@ async function materializeWorktreePaths(
         worktreePath
       )
       if (mode === 'share') {
-        noteSharedLinkCreated(primaryPath, worktreePath, rawPath)
+        await noteSharedLinkCreated(primaryPath, target)
       }
     } catch (error) {
       if (error instanceof WorktreeCopyBudgetFallbackError) {

@@ -6,6 +6,7 @@ import {
   lstatSync,
   readFileSync,
   rmSync,
+  renameSync,
   symlinkSync,
   existsSync
 } from 'node:fs'
@@ -169,6 +170,10 @@ describe('removeWorktreeLinkedPaths', () => {
 
     expect(lstatSync(join(worktree, 'cache')).isSymbolicLink()).toBe(true)
     expect(existsSync(join(sibling, 'cache'))).toBe(false)
+
+    rmSync(sibling, { recursive: true })
+    renameSync(worktree, sibling)
+    expect(await getRemovalLinkPaths(repo, sibling)).toEqual([])
   })
 
   it('keeps unrelated links and never unlinks through a redirected parent', async () => {

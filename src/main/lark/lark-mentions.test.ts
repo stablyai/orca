@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { connectorAskerPrompt } from '../../shared/connector-asker-prompt'
 import type { LocalActionContext } from '../local-connectors/chat-actions'
 import { larkChatActions } from './lark-actions'
+import { prepareAnswerDelivery } from './lark-cards'
 import { larkReplyAccount } from './lark-message-text'
 import { larkMentionText } from './lark-mentions'
 import {
@@ -190,10 +191,26 @@ describe('Feishu/Lark tags in what a bot writes', () => {
       .flatMap((tag) => [tag, `\`${tag}\``, `\`\`\`\n${tag}\n\`\`\``, `> ${tag}`])
       .join('\n\n')
     const place = { openId: SAM }
-    for (const sent of Object.values(await larkMentionText(lark(vi.fn()), place, text))) {
+    const { markdown, message, plain } = await larkMentionText(lark(vi.fn()), place, text)
+    for (const sent of [markdown, message, plain]) {
       expect(sent).toContain('@all')
       expect(sent).not.toMatch(/<at\b/i)
     }
+  })
+
+  it('keeps tags in code as written in the attached file, and only there', async () => {
+    const code = `\`${NATIVE}\`\n\n\`\`\`\n<at id=all></at> <at>\n\`\`\``
+    const rest = 'x'.repeat(30_000)
+    const delivery = await prepareAnswerDelivery(
+      await larkMentionText(lark(vi.fn()), { openId: SAM }, `<@${SAM}|Sam> ${code}\n\n${rest}`)
+    )
+    if (delivery.mode !== 'file_upload') {
+      throw new Error('expected an attached file')
+    }
+    expect(delivery.fileBytes.toString()).toBe(`@Sam ${code}\n\n${rest}`)
+    expect(delivery.summaryCard.body.elements[0]?.content).toMatch(
+      new RegExp(`^${NATIVE} \`@${SAM}\`\\n\\n\`\`\`\\n@all <\u200bat>\\n\`\`\`\\n\\nx+…`)
+    )
   })
 
   it('waits two seconds at most for the chat’s people', async () => {

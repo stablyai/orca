@@ -30,10 +30,8 @@ export function renderWorktreeCardIndicators(
     newCardStyle,
     newCardStyleV2,
     reviewInStatusLane,
-    compactLine
+    hasPorts
   } = card
-  // A bot's worker line has no room for ports or branch/PR marks; its hover card lists them.
-  const hasPorts = card.hasPorts && !compactLine
   if (!hasDetails && !hasPorts) {
     return null
   }
@@ -47,7 +45,7 @@ export function renderWorktreeCardIndicators(
       }
     }
   }
-  const showReviewsInBadges = showPR && !compactLine && (!reviewInStatusLane || reviewCount > 1)
+  const showReviewsInBadges = showPR && (!reviewInStatusLane || reviewCount > 1)
   let referenceItems: WorkspaceAttachment[] | null = null
   for (let index = 0; index < attachments.length; index += 1) {
     const item = attachments[index]
@@ -81,7 +79,7 @@ export function renderWorktreeCardIndicators(
           issue={card.metaIssue}
           linearIssue={card.metaLinearIssue}
           jiraIssue={card.metaJiraIssue}
-          review={newCardStyle || compactLine ? null : card.metaReview}
+          review={newCardStyle ? null : card.metaReview}
           comment={card.metaComment}
           automationProvenance={card.metaAutomationProvenance}
           cliProvenance={card.metaCliProvenance}

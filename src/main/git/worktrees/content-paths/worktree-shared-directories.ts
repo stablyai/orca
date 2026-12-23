@@ -1,5 +1,5 @@
-import { stat } from 'node:fs/promises'
-import { join } from 'node:path'
+import { lstat, stat } from 'node:fs/promises'
+import { join, resolve } from 'node:path'
 import { canonicalWorktreePath } from '../catalog/worktree-path-comparison'
 import { checkIgnoredPaths } from '../../source-control/ignores/check-ignored-paths'
 import type { GitRuntimeOptions } from '../../command-runner/git-runtime-options'
@@ -18,7 +18,7 @@ type SharedDirectoryRead = {
   expiresAt: number
   settled?: readonly string[] | null
   removable?: readonly string[]
-  created?: Set<string>
+  created?: Map<string, string>
 }
 const configuredByRepoPath = new Map<string, SharedDirectoryRead>()
 // A project can have many linked checkouts. Never let their local YAML evict removal evidence.
@@ -75,12 +75,22 @@ function configuredSharedDirectories(
   return entry.directories
 }
 
-// A new checkout can own a link that was visible in a sibling under the old configuration.
-export function noteSharedLinkCreated(repoPath: string, worktreePath: string, name: string): void {
+// A replacement checkout can acquire the same path and link target during the cache lifetime.
+async function sharedLinkIdentity(path: string): Promise<string | null> {
+  const link = await lstat(path, { bigint: true }).catch(() => null)
+  return link?.isSymbolicLink() && link.ino !== 0n
+    ? `${link.dev}:${link.ino}:${link.ctimeNs}:${link.birthtimeNs}`
+    : null
+}
+
+export async function noteSharedLinkCreated(repoPath: string, target: string): Promise<void> {
   const cached = configuredByRepoPath.get(repoPath)
-  if (cached?.removable && cached.expiresAt > Date.now()) {
-    cached.created ??= new Set()
-    cached.created.add(join(canonicalWorktreePath(worktreePath), name))
+  if (cached && cached.expiresAt > Date.now()) {
+    const identity = await sharedLinkIdentity(target)
+    if (identity) {
+      cached.created ??= new Map()
+      cached.created.set(canonicalWorktreePath(target), identity)
+    }
   }
 }
 
@@ -108,12 +118,19 @@ export async function getRemovalLinkPaths(
     previous && cached && cached.expiresAt > Date.now()
       ? new Set(cached.removable ?? previous)
       : null
-  const configured = active
-    ? current.filter(
-        (name) =>
-          active.has(name) || cached?.created?.has(join(canonicalWorktreePath(worktreePath), name))
-      )
-    : current
+  if (active && cached?.created) {
+    const created = cached.created
+    await mapWithConcurrency(current, SHARED_DIRECTORY_STAT_CONCURRENCY, async (name) => {
+      if (!active.has(name)) {
+        const target = resolve(worktreePath, name)
+        const identity = created.get(canonicalWorktreePath(target))
+        if (identity && (await sharedLinkIdentity(target)) === identity) {
+          active.add(name)
+        }
+      }
+    })
+  }
+  const configured = active ? current.filter((name) => active.has(name)) : current
   return Array.from(new Set([...(repo.symlinkPaths ?? []), ...configured]))
 }
 

@@ -1,4 +1,5 @@
 import { resolveWorktreeHostPath } from '../../../../shared/git/metadata/git-metadata-path'
+import type { FolderDiffCatalog } from '../../../source-control/original-folder-diff'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import type { SourceControlAiSettingsInput } from '../../../../shared/source-control/ai/source-control-ai-operation-resolution'
 import {
@@ -42,6 +43,7 @@ export type RuntimeGitTarget = {
 
 export type RuntimeGitCommandHost = {
   resolveRuntimeGitTarget(selector: string): Promise<RuntimeGitTarget>
+  getFolderDiffCatalog?(): FolderDiffCatalog
   getRuntimeSettings(): SourceControlAiSettingsInput &
     Partial<Pick<GlobalSettings, 'agentDefaultEnv' | 'httpProxyUrl'>>
   getCommitMessageAgentEnvironment?(): CommitMessageAgentEnvironmentResolvers | undefined

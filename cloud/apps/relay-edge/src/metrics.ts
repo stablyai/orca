@@ -87,6 +87,25 @@ export type MetricEvent =
   // Director calls through a front door (front-door-director.ts): label '<route>:<status>', or
   // 'config:<problem>' for a malformed FRONT_DOOR_DIRECTOR (per isolate).
   | 'front_door_director'
+  // A phone met a full host (8 live slots): label 'refused' (4429) | 'reclaimed' (it replaced its own
+  // silent splice, SLOT_RECLAIM_SILENT_MS), reason = its credential kind, place = the desktop's.
+  // value = distinct devices holding slots; double2 = slots of the dialing device; double3 = age of
+  // the oldest slot in s (-1 unknown); double4..7 = slots whose phone last spoke < 1 min, < 5 min,
+  // < 30 min, >= 30 min ago; double8 = unknown (older version, or still attaching); double9 = slots
+  // silent both ways past the threshold (the reclaim one, else SILENCE_TIMEOUT_MS); double10 = those
+  // of the dialing device; double11 = slots still waiting for the desktop.
+  | 'slots_full'
+  // A desktop's data socket refused before it could attach: label 'late:timeout' | 'late:phone_gone' |
+  // 'late:data_gone' | 'late:closed' (value = ms since that connection ended) | 'duplicate' |
+  // 'not_pending' | 'bad_ticket' | 'unknown' (value -1; includes a late one after the object slept) |
+  // 'host_refused' (value -1): its ticket was good but the host object did not confirm it; reason
+  // '4401' (the host no longer holds that connection) | '4429' (the call or its write failed).
+  | 'data_refused'
+  // A phone closed 4404 attach-timeout: label 'no_data' | 'data_unproven' (a data socket was
+  // open but had not attached), reason = the desktop control's place, double2 = alarm lag in ms.
+  | 'attach_timeout'
+  // SPLICE_COLO_SAMPLE: label = the splice object's own colo, reason = the desktop's place.
+  | 'splice_colo'
 
 // blobs: [event, label, version, reason, place]; doubles: [value, ...extra]. place is the
 // client's ingress '<continent>/<colo>' (e.g. 'AS/HKG'), '' where no client is involved. A verified
