@@ -334,5 +334,7 @@ export class WindowOwnershipState {
     if (!this.frozenForQuit) {
       this.persistWindowPayload(ports, windowKey)
     }
+    // Why: the menu and plugin panels read a window's active workspace; no claim change reports it.
+    this.notifyStateChanged()
   }
 }

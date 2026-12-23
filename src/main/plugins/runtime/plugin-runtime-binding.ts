@@ -18,6 +18,8 @@ import { pluginRuntimeRpc } from './plugin-runtime-rpc'
 import type { DispatcherOptions } from '../../runtime/rpc/dispatcher'
 import { DEFAULT_RPC_DISPATCH_CONFIG } from '../../runtime/rpc/methods/eager-rpc-method-registry'
 import type { PluginRuntimeRpc } from '../workers/host-api/plugin-host-runtime-call'
+import type { WindowWorkspaceRef } from '../../../shared/window-ownership/window-claims'
+import { pluginFrameWindowOf } from './plugin-frame-window'
 import {
   pluginWorkspaceTerminal,
   projectPluginWorkspaceContext,
@@ -28,16 +30,30 @@ import {
 } from '../workers/host-api/plugin-workspace-projection'
 
 type PluginEvents = {
-  emitEvent(event: PluginEventName, payload: unknown): void
+  /** `window` scopes `workspace.changed`: null is main's, a window key that window's panels. */
+  emitEvent(event: PluginEventName, payload: unknown, window?: string | null): void
   /** Whether any approved worker or open panel listens, so unheard events cost nothing. */
   wantsEvent(event: PluginEventName): boolean
+  /** The secondary windows drawing an open panel that listens; absent where none are drawn. */
+  listeningWindows?(event: PluginEventName): ReadonlySet<string>
+  /** Counts replays of `event` delivered to panels in `window` (null is main's). */
+  replayCount?(event: PluginEventName, window: string | null): number
 }
 
 type RuntimeDelegateSource = Omit<
   PluginRuntimeDelegate,
-  'listAgentStatuses' | 'listAgentTaskTitles' | 'callRuntime'
+  | 'listAgentStatuses'
+  | 'listAgentTaskTitles'
+  | 'callRuntime'
+  | 'resolveActiveWorktreeContext'
+  | 'frameWindowOf'
 > & {
   listAgentTasksByPaneKey(): Readonly<Record<string, PluginAgentTask>>
+  /** The stored session's focus, or the workspace named (null: a window that shows none). */
+  resolveActiveWorktreeContext(
+    workspace?: WindowWorkspaceRef | null
+  ): ReturnType<PluginRuntimeDelegate['resolveActiveWorktreeContext']>
+  windowOwnership: { activeWorkspaceOf(windowKey: string): WindowWorkspaceRef | null }
 }
 
 type PluginAgentTask = Pick<AgentStatusOrchestrationContext, 'taskTitle' | 'dispatchStatus'>
@@ -80,11 +96,17 @@ const WORKSPACE_CHANGE_DEBOUNCE_MS = 150
 export function pluginRuntimeDelegate(
   runtime: RuntimeDelegateSource,
   agentStatuses: () => readonly PluginAgentStatusRow[],
-  callRuntime?: PluginRuntimeRpc
+  callRuntime?: PluginRuntimeRpc,
+  frameWindowOf?: (webContentsId: number) => string | null
 ): PluginRuntimeDelegate {
   return {
     ...(callRuntime ? { callRuntime } : {}),
-    resolveActiveWorktreeContext: () => runtime.resolveActiveWorktreeContext(),
+    ...(frameWindowOf ? { frameWindowOf } : {}),
+    // Why: a secondary window's frames see what that window shows, not the main window's focus.
+    resolveActiveWorktreeContext: (windowKey) =>
+      windowKey
+        ? runtime.resolveActiveWorktreeContext(runtime.windowOwnership.activeWorkspaceOf(windowKey))
+        : runtime.resolveActiveWorktreeContext(),
     listTerminals: (...args) => runtime.listTerminals(...args),
     sendTerminal: (...args) => runtime.sendTerminal(...args),
     dispatchPluginNotification: (input) => runtime.dispatchPluginNotification(input),
@@ -123,7 +145,8 @@ export function bindPluginRuntime(
   const delegate = pluginRuntimeDelegate(
     runtime,
     statuses,
-    pluginRuntimeRpc(runtime, resolved.methods, resolved.lazyGroups)
+    pluginRuntimeRpc(runtime, resolved.methods, resolved.lazyGroups),
+    pluginFrameWindowOf
   )
   service.setRuntimeDelegate(delegate)
   installPluginHookRunner(service, runtime)
@@ -219,14 +242,18 @@ export function createPluginAgentStatusForwarder(
 }
 
 /**
- * The `workspace.changed` payload for the context as it is now, plus the focused worktree id the
- * watcher dedupes on (kept out of the payload because it can embed a provider path).
+ * The `workspace.changed` payload for the context as it is now (main's, or with `windowKey` that
+ * secondary window's), plus the focused worktree id the watcher dedupes on (kept out of the
+ * payload because it can embed a provider path).
  */
-export async function readPluginWorkspaceChange(delegate: PluginRuntimeDelegate): Promise<{
+export async function readPluginWorkspaceChange(
+  delegate: PluginRuntimeDelegate,
+  windowKey?: string
+): Promise<{
   change: { context: PluginWorkspaceContext }
   worktreeId: string | null
 }> {
-  const context = await delegate.resolveActiveWorktreeContext().catch(() => null)
+  const context = await delegate.resolveActiveWorktreeContext(windowKey).catch(() => null)
   const terminals = context
     ? await listWorkspaceTerminals(delegate, context.worktreeId).catch(() => [])
     : []
@@ -238,7 +265,8 @@ export async function readPluginWorkspaceChange(delegate: PluginRuntimeDelegate)
 
 /**
  * `workspace.changed`: after workspace session writes settle (focus moves, terminals open, close
- * or are renamed), re-read the context and emit when it differs from the last one sent.
+ * or are renamed), re-read the context and emit when it differs from the last one sent. Main's
+ * goes to workers and main's panels; each secondary window with a listening panel gets its own.
  * Why: compare by worktree id too, so focus moving between identical-looking workspaces still emits.
  */
 export function watchPluginWorkspaceContext(input: {
@@ -246,27 +274,64 @@ export function watchPluginWorkspaceContext(input: {
   events: PluginEvents
   onSessionWritten: (listener: () => void) => () => void
   onStateWritten: (listener: (domains: readonly string[] | undefined) => void) => () => void
+  /** Windows opening, closing or showing another workspace, which no session write reports. */
+  onWindowsChanged?: (listener: () => void) => () => void
+  /** A replay reached a window's panels after the last check, which only a new check reads. */
+  onReplayed?: (listener: () => void) => () => void
   delayMs?: number
 }): () => void {
   let timer: ReturnType<typeof setTimeout> | null = null
-  let last: string | null = null
-  const check = async (): Promise<void> => {
-    timer = null
-    if (!input.events.wantsEvent('workspace.changed')) {
-      last = null
+  // By window key; null is main's.
+  const last = new Map<string | null, string>()
+  // Why: checks can overlap (a window switch starts one while an older read is pending), so only
+  // the newest read per window may update the cache and emit.
+  const reads = new Map<string | null, number>()
+  const emitFor = async (window: string | null): Promise<void> => {
+    const read = (reads.get(window) ?? 0) + 1
+    reads.set(window, read)
+    // Why: a panel that subscribed since the last emit got its context from the bridge's replay,
+    // which this cache never saw; counting this window's replays makes the next change reach it.
+    // Captured before the read so a replay landing during it is never folded into this signature.
+    const replays = input.events.replayCount?.('workspace.changed', window) ?? 0
+    const { change, worktreeId } = await readPluginWorkspaceChange(
+      input.delegate,
+      window ?? undefined
+    )
+    if (reads.get(window) !== read) {
       return
     }
-    const { change, worktreeId } = await readPluginWorkspaceChange(input.delegate)
-    const signature = JSON.stringify({ worktreeId, change })
-    if (signature !== last) {
-      last = signature
-      input.events.emitEvent('workspace.changed', change)
+    if ((input.events.replayCount?.('workspace.changed', window) ?? 0) !== replays) {
+      // Why: a replay reached this window's panels while the read waited; either may be stale.
+      schedule()
+      return
     }
+    const signature = JSON.stringify({ worktreeId, change, replays })
+    if (signature !== last.get(window)) {
+      last.set(window, signature)
+      input.events.emitEvent('workspace.changed', change, window)
+    }
+  }
+  const check = async (): Promise<void> => {
+    timer = null
+    const windows: (string | null)[] = input.events.wantsEvent('workspace.changed')
+      ? [null, ...(input.events.listeningWindows?.('workspace.changed') ?? [])]
+      : []
+    // Why: a window that stops listening re-subscribes through the bridge's replay, not this cache,
+    // and a read still pending for it must not publish over that replay.
+    for (const window of reads.keys()) {
+      if (!windows.includes(window)) {
+        last.delete(window)
+        reads.set(window, (reads.get(window) ?? 0) + 1)
+      }
+    }
+    await Promise.all(windows.map(emitFor))
   }
   const schedule = (): void => {
     timer ??= setTimeout(() => void check(), input.delayMs ?? WORKSPACE_CHANGE_DEBOUNCE_MS)
   }
   const stopSession = input.onSessionWritten(schedule)
+  const stopWindows = input.onWindowsChanged?.(schedule)
+  const stopReplays = input.onReplayed?.(schedule)
   // A folder workspace rename reaches the context through the catalog, not the session.
   const stopCatalog = input.onStateWritten((domains) => {
     if (savedWorkspaceCatalog(domains)) {
@@ -275,6 +340,8 @@ export function watchPluginWorkspaceContext(input: {
   })
   return () => {
     stopSession()
+    stopWindows?.()
+    stopReplays?.()
     stopCatalog()
     if (timer) {
       clearTimeout(timer)

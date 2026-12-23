@@ -21,17 +21,29 @@ export type ActiveWorkspaceContext = {
   displayName: string
 }
 
+/** A focused workspace and the host it runs on; a window's view of one has the same shape. */
+export type ActiveWorkspaceFocus = { hostId?: ExecutionHostId; workspaceKey: string }
+
 /** The scoped key is set for folder workspaces and remote focus; the legacy id alone misses those. */
-export function activeSessionWorkspaceId(
+export function activeSessionFocus(
   session:
-    | { activeWorkspaceKey?: string | null; activeWorktreeId?: string | null }
+    | {
+        activeWorkspaceKey?: string | null
+        activeWorktreeId?: string | null
+        activeWorkspaceExecutionHostId?: ExecutionHostId | null
+      }
     | null
     | undefined
-): string | null {
-  return getActiveSidebarWorkspaceId(
+): ActiveWorkspaceFocus | null {
+  const workspaceKey = getActiveSidebarWorkspaceId(
     session?.activeWorkspaceKey ?? null,
     session?.activeWorktreeId ?? null
   )
+  if (!workspaceKey) {
+    return null
+  }
+  const hostId = session?.activeWorkspaceExecutionHostId ?? undefined
+  return hostId ? { hostId, workspaceKey } : { workspaceKey }
 }
 
 /**
