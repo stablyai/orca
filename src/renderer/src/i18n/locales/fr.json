@@ -28054,6 +28054,7 @@
       "savedBranchRecipeGlobal": "Recette de nom de branche enregistrée comme valeur par défaut globale."
     },
     "remoteError": {
+      "trackingIncomplete": "Le push a réussi. Vérifiez la configuration de la branche distante suivie avant le prochain push.",
       "submodule": {
         "namedRemoteChanged": "Le sous-module « {{name}} » a des modifications distantes. Faites un pull dans le sous-module, puis réessayez.",
         "remoteChanged": "Un sous-module a des modifications distantes. Faites un pull dans le sous-module, puis réessayez.",

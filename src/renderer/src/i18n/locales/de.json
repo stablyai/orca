@@ -27562,6 +27562,7 @@
       "savedBranchRecipeGlobal": "Rezept für Branch-Namen als globalen Standard gespeichert."
     },
     "remoteError": {
+      "trackingIncomplete": "Push erfolgreich. Prüfe vor dem nächsten Push die Upstream-Einstellungen dieses Branches.",
       "submodule": {
         "namedRemoteChanged": "Submodul „{{name}}“ hat Änderungen im Remote. Im Submodul pullen und erneut versuchen.",
         "remoteChanged": "Ein Submodul hat Änderungen im Remote. Im Submodul pullen und erneut versuchen.",

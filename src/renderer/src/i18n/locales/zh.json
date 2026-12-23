@@ -27547,6 +27547,7 @@
       "savedBranchRecipeGlobal": "已将分支名称预设保存为全局默认值"
     },
     "remoteError": {
+      "trackingIncomplete": "推送成功。再次推送前，请检查此分支的上游设置。",
       "submodule": {
         "namedRemoteChanged": "子模块“{{name}}”有远程更改。请在子模块内拉取后重试",
         "remoteChanged": "某个子模块有远程更改。请在子模块内拉取后重试",

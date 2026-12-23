@@ -1,5 +1,6 @@
 import { lstat } from 'node:fs/promises'
 import path from 'node:path'
+import { PUSH_TRACKING_FAILURE_PREFIX } from '../../../../shared/git/remotes/git-remote-error'
 import { retryOnGitLockContention } from '../../../../shared/git/commands/git-lock-contention'
 import { parseWslUncPath } from '../../../../shared/file-access/wsl-paths'
 import { prepareWorktreePushTarget } from '../../../ipc/worktrees/worktree-remote'
@@ -9,6 +10,7 @@ import type { TaskFolderMemberCheckout } from '../../../../shared/project/task-f
 import { validateGitPushTarget } from '../../../git/remotes/push-target-validation'
 import { getGitCurrentBranchNameStrict } from '../../../../shared/git/refs/git-current-branch'
 import { resolveConfiguredGitPushTarget } from '../../../../shared/git/remotes/git-push-target-resolution'
+import { submodulePushMode } from './task-folder-submodule-push'
 import { buildComparePrUrl } from './companion-compare-url'
 import { assertSafeGitArg, runTaskFolderGit } from './task-folder-git'
 import { assertMemberIdentity, reviewedStatus } from './reviewed-member-action'
@@ -219,14 +221,35 @@ export async function pushFoundCompanionMember(
   } else if (forceWithLease && !pushFlags.some((flag) => flag.startsWith('--force-with-lease'))) {
     pushFlags.push('--force-with-lease')
   }
-  const { headOid } = await reviewedStatus(member, expectedStatus)
-  if (!headOid) {
-    throw new Error('No reviewed commit to push. Commit changes and refresh before pushing.')
+  const recursion = await submodulePushMode(member.checkoutPath)
+  const verifyPush = async () => {
+    const { headOid } = await reviewedStatus(member, expectedStatus)
+    if (!headOid) {
+      throw new Error('No reviewed commit to push. Commit changes and refresh before pushing.')
+    }
+    await assertMemberIdentity(member)
+    if ((await readOperationInProgress(member.checkoutPath, gitOptions)) === 'git am') {
+      throw new Error('Finish or abort the git am in progress before pushing.')
+    }
+    return headOid
   }
-  await assertMemberIdentity(member)
-  if ((await readOperationInProgress(member.checkoutPath, gitOptions)) === 'git am') {
-    throw new Error('Finish or abort the git am in progress before pushing.')
+  if (recursion) {
+    // Git forwards the named source to the children. Only the pinned push may publish the parent.
+    await verifyPush()
+    await runTaskFolderGit(member.checkoutPath, [
+      'push',
+      ...pushFlags,
+      '--recurse-submodules=only',
+      '--end-of-options',
+      effectiveRemote,
+      `${sourceRef}:refs/heads/${destinationBranch}`
+    ])
+    if (recursion === 'only') {
+      return { branch: destinationBranch, remote: effectiveRemote, compareUrl: null }
+    }
+    pushFlags.push('--recurse-submodules=check')
   }
+  const headOid = await verifyPush()
   await runTaskFolderGit(member.checkoutPath, [
     'push',
     ...pushFlags,
@@ -251,9 +274,13 @@ export async function pushFoundCompanionMember(
     try {
       await writeTrackingKey('remote', effectiveRemote)
       await writeTrackingKey('merge', `refs/heads/${destinationBranch}`)
+      const rebase = await readGitConfigValue(member.checkoutPath, 'branch.autoSetupRebase')
+      if (/^(remote|always)$/i.test(rebase)) {
+        await writeTrackingKey('rebase', 'true')
+      }
     } catch (error) {
       throw new Error(
-        `Pushed successfully, but could not set upstream. Check the tracking settings for "${branch}" before pushing again. ${error instanceof Error ? error.message : String(error)}`,
+        `${PUSH_TRACKING_FAILURE_PREFIX} Check the tracking settings for "${branch}" before pushing again. ${error instanceof Error ? error.message : String(error)}`,
         { cause: error }
       )
     }
