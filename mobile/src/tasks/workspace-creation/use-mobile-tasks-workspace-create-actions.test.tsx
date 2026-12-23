@@ -362,3 +362,158 @@ describe('useMobileTasksWorkspaceCreateActions agent.launch routing', () => {
     expect(errorMessage).toContain('already exists')
   })
 })
+
+describe('useMobileTasksWorkspaceCreateActions hosted review start point', () => {
+  const headSha = '0123456789abcdef0123456789abcdef01234567'
+  const pushTarget = { remoteName: 'origin', branchName: 'feature/login-fix' }
+  const source = {
+    id: '42',
+    number: 42,
+    title: 'Fix login',
+    url: 'https://example.com/review/42',
+    labels: [],
+    updatedAt: '2026-12-05T00:00:00Z',
+    author: null,
+    repoId: 'repo-1',
+    repoName: 'orca',
+    branchName: 'feature/login-fix',
+    baseRefName: 'develop',
+    isCrossRepository: false
+  }
+  type HostedCase = {
+    item: ActionableTaskItem
+    resolveMethod: string
+    resolveParams: Record<string, unknown>
+    startPoint: Record<string, unknown>
+  }
+  const githubCase: HostedCase = {
+    item: {
+      key: 'github:42',
+      provider: 'github',
+      title: 'Fix login',
+      subtitle: '#42',
+      status: 'open',
+      updatedAt: source.updatedAt,
+      source: { ...source, type: 'pr', state: 'open' }
+    },
+    resolveMethod: 'worktree.resolvePrBase',
+    resolveParams: {
+      repo: 'id:repo-1',
+      prNumber: 42,
+      headRefName: 'feature/login-fix',
+      baseRefName: 'develop',
+      isCrossRepository: false
+    },
+    startPoint: {
+      baseBranch: headSha,
+      compareBaseRef: 'refs/remotes/origin/develop',
+      branchNameOverride: 'feature/login-fix',
+      pushTarget
+    }
+  }
+  const gitlabCase: HostedCase = {
+    item: {
+      key: 'gitlab:42',
+      provider: 'gitlab',
+      title: 'Fix login',
+      subtitle: '!42',
+      status: 'open',
+      updatedAt: source.updatedAt,
+      source: { ...source, type: 'mr', state: 'opened' }
+    },
+    resolveMethod: 'worktree.resolveMrBase',
+    resolveParams: {
+      repo: 'id:repo-1',
+      mrIid: 42,
+      sourceBranch: 'feature/login-fix',
+      targetBranch: 'develop',
+      isCrossRepository: false
+    },
+    startPoint: {
+      baseBranch: 'origin/feature/login-fix',
+      compareBaseRef: 'refs/remotes/origin/develop',
+      pushTarget
+    }
+  }
+
+  it.each([githubCase, gitlabCase])(
+    'sends the work item branches to $resolveMethod and creates from its start point',
+    async ({ item, resolveMethod, resolveParams, startPoint }) => {
+      const calls: { method: string; params: unknown }[] = []
+      const client: RpcClient = {
+        ...createFakeRpcClient(),
+        sendRequest: async (method, params) => {
+          calls.push({ method, params })
+          if (method === 'settings.get') {
+            return { id: '1', ok: true, result: { settings: { disabledTuiAgents: [] } } }
+          }
+          if (method === resolveMethod) {
+            return { id: '2', ok: true, result: startPoint }
+          }
+          if (method === 'repo.hooks') {
+            return {
+              id: '3',
+              ok: true,
+              result: { hasHooksFile: false, hooks: null, setupRunPolicy: 'run-by-default' }
+            }
+          }
+          if (method === 'worktree.create') {
+            return { id: '4', ok: true, result: { worktree: { id: 'wt-review' } } }
+          }
+          throw new Error(`Unexpected RPC method: ${method}`)
+        }
+      }
+
+      const actions = mountCreateActions({ client, hostCapabilities: [], onPush: () => {} })
+      await act(async () => {
+        await actions.createWorkspace(item, undefined, undefined, 'blank')
+      })
+
+      expect(calls.find((call) => call.method === resolveMethod)?.params).toEqual(resolveParams)
+      const creates = calls.filter((call) => call.method === 'worktree.create')
+      expect(creates).toHaveLength(1)
+      expect(creates[0]?.params).toMatchObject(startPoint)
+    }
+  )
+
+  it('creates once on the PR branch instead of renaming it on a collision', async () => {
+    let createCalls = 0
+    const client: RpcClient = {
+      ...createFakeRpcClient(),
+      sendRequest: async (method) => {
+        if (method === 'settings.get') {
+          return { id: '1', ok: true, result: { settings: { disabledTuiAgents: [] } } }
+        }
+        if (method === 'worktree.resolvePrBase') {
+          return { id: '2', ok: true, result: githubCase.startPoint }
+        }
+        if (method === 'repo.hooks') {
+          return {
+            id: '3',
+            ok: true,
+            result: { hasHooksFile: false, hooks: null, setupRunPolicy: 'run-by-default' }
+          }
+        }
+        if (method === 'worktree.create') {
+          createCalls += 1
+          return {
+            id: '4',
+            ok: false,
+            error: {
+              code: 'worktree_create_failed',
+              message: 'Branch "feature/login-fix" already exists.'
+            }
+          }
+        }
+        throw new Error(`Unexpected RPC method: ${method}`)
+      }
+    }
+
+    const actions = mountCreateActions({ client, hostCapabilities: [], onPush: () => {} })
+    await act(async () => {
+      await actions.createWorkspace(githubCase.item, undefined, undefined, 'blank')
+    })
+
+    expect(createCalls).toBe(1)
+  })
+})

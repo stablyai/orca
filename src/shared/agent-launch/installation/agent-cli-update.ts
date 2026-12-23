@@ -2,6 +2,9 @@
 export const AGENT_CLI_UPDATE_RUNTIME_CAPABILITY = 'agent-cli-update.v1' as const
 // The host lets phones call agentCliUpdate.check and agentCliUpdate.run; older hosts refuse phones them.
 export const AGENT_CLI_UPDATE_MOBILE_RUNTIME_CAPABILITY = 'agent-cli-update.mobile.v1' as const
+// Phones that re-check on agentCliUpdateFinished; older phones expect agentCliUpdate.check to wait for a running update.
+export const AGENT_CLI_UPDATE_FINISH_EVENT_CLIENT_CAPABILITY =
+  'agent-cli-update.finish-event.v1' as const
 
 /** Every agent whose own CLI a native chat runs. */
 export const AGENT_CLI_UPDATE_AGENTS = [
@@ -47,19 +50,24 @@ export type AgentCliUpdate = {
   agent: AgentCliUpdateAgent
   installedVersion: string
   latestVersion: string
-  /** What Update runs; when `runnable` is false, what the user runs themselves, or a bare http(s) URL naming the page they update from. */
+  /** What Update runs; for manual rows, the command or update page URL, or `message` again for a client that predates it. */
   command: string
+  /** Why no update command applies. */
+  message?: string
   runnable: boolean
   /** Newest first, each brought by the latest release; absent from hosts that predate it. */
   models?: AgentCliModelRequirement[]
 }
 
-/** What the user does for an update Orca can't run: run a command, or open a page. */
-export type AgentCliManualUpdate = { command: string } | { url: string }
+/** What the user does for an update Orca can't run: run a command, open a page, or read why neither applies. */
+export type AgentCliManualUpdate = { command: string } | { url: string } | { message: string }
 
 export function agentCliManualUpdate(update: AgentCliUpdate): AgentCliManualUpdate | null {
   if (update.runnable) {
     return null
+  }
+  if (update.message) {
+    return { message: update.message }
   }
   return /^https?:\/\/\S+$/i.test(update.command)
     ? { url: update.command }

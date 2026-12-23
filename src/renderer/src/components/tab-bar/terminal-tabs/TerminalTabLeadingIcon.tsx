@@ -67,6 +67,7 @@ export function TerminalTabLeadingIcon({
     return (
       <span
         data-testid="tab-activity-bell"
+        data-tab-activity-mark=""
         aria-label={t(
           'auto.components.tab.bar.TerminalTabLeadingIcon.7ab2964bea',
           'Unread agent completion'
@@ -85,6 +86,7 @@ export function TerminalTabLeadingIcon({
     return (
       <span
         data-testid="tab-agent-activity-indicator"
+        data-tab-activity-mark=""
         data-agent-activity-status={activityStatus}
         className="mr-1 inline-flex shrink-0 items-center gap-1"
       >

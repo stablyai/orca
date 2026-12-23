@@ -5,13 +5,11 @@ import type {
 } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { NetworkProxySettings } from '../../../shared/network/network-proxy'
 import type { ClaudeRuntimeAuthPreparation } from '../../claude-accounts/runtime-auth/runtime-auth-types'
-import type { GrokAuthReadResult } from '../providers/grok/grok-auth'
+import type { ActiveClaudeOutcomeHooks } from './service-inactive-claude-fetch'
 import type { OpenCodeGoApiKeyResolution } from '../providers/opencode-go/opencode-go-api-key-source'
 import { providerDisabledUsageSnapshot } from './disabled-usage-snapshot'
-import {
-  settleSiblingProviderFetch,
-  type SettledProviderResult
-} from './service-sibling-provider-result'
+import { settleSiblingProviderFetch } from './service-sibling-provider-result'
+import type { FetchAllCyclePrepared, SiblingProviderFetches } from './full-cycle-prepared'
 import type {
   GatedUsageProvider,
   InternalRateLimitState,
@@ -91,6 +89,8 @@ function makeZcodePlanCredentialError(message: string): ProviderRateLimits {
 
 export type StartFullCycleProviderFetchesArgs = {
   force?: boolean
+  explicit?: boolean
+  requestedAt?: number
   previousState: InternalRateLimitState
   cycleSignal: AbortSignal
   providerSignals: Record<GatedUsageProvider, AbortSignal>
@@ -101,6 +101,7 @@ export type StartFullCycleProviderFetchesArgs = {
   claudeAuthPreparation: ClaudeRuntimeAuthPreparation | undefined
   allowClaudePtyFallback: boolean
   allowClaudeUsagePanelSupplement: boolean
+  bindClaudeOutcome?: () => ActiveClaudeOutcomeHooks
   codexDisabled: boolean
   codexFetchGated: boolean
   codexHomePath: string | null
@@ -116,30 +117,19 @@ export type StartFullCycleProviderFetchesArgs = {
   miniMaxDisabled: boolean
   miniMaxConfigResult: MiniMaxResolvedConfig
   grokDisabled: boolean
-  grokAuthReadResult: GrokAuthReadResult | null
+  fetchGrok: (signal: AbortSignal) => Promise<ProviderRateLimits>
   geminiDisabled: boolean
   geminiCliOAuthEnabled: boolean
   cursorDisabled: boolean
+  mistralVibeSkipped: boolean
   onCursorAuthConfigured: (configured: boolean) => void
   zcodeSkipped: boolean
   zcodePlanConfigResult: ZcodePlanResolvedConfig
   zcodePlanCredential: { apiKey: string; baseUrl: string } | null
 }
 
-export type StartedFullCycleProviderFetches = {
-  resultsPromise: Promise<
-    [
-      PromiseSettledResult<ProviderRateLimits>,
-      PromiseSettledResult<ProviderRateLimits>,
-      PromiseSettledResult<ProviderRateLimits>,
-      PromiseSettledResult<ProviderRateLimits>,
-      PromiseSettledResult<ProviderRateLimits>
-    ]
-  >
-  grokResultPromise: Promise<SettledProviderResult>
-  geminiResultPromise: Promise<SettledProviderResult>
-  cursorResultPromise: Promise<SettledProviderResult>
-  zcodeResultPromise: Promise<SettledProviderResult>
+export type StartedFullCycleProviderFetches = SiblingProviderFetches & {
+  resultsPromise: Promise<FetchAllCyclePrepared['results']>
 }
 
 /** Starts all sibling provider fetches for a full cycle while respecting disabled and gated slots. */
@@ -150,6 +140,7 @@ export function startFullCycleProviderFetches(
   // Bind each provider's pre-captured cycle signal before dynamic imports so mid-import disables abort.
   const boundSignal = (provider: GatedUsageProvider): AbortSignal =>
     AbortSignal.any([cycleSignal, providerSignals[provider]])
+  const vibeSignal = boundSignal('mistral-vibe')
   const cursorSignal = boundSignal('cursor')
   const zcodeSignal = boundSignal('zcode')
   const grokSignal = boundSignal('grok')
@@ -160,6 +151,16 @@ export function startFullCycleProviderFetches(
   const miniMaxSignal = boundSignal('minimax')
 
   // Async Keychain/worker DB reads must not delay other providers.
+  const mistralVibeResultPromise = args.mistralVibeSkipped
+    ? null
+    : settleSiblingProviderFetch(
+        import('../providers/mistral-vibe/mistral-vibe-usage-fetcher').then(
+          ({ fetchMistralVibeRateLimits }) =>
+            vibeSignal.aborted
+              ? providerDisabledUsageSnapshot('mistral-vibe')
+              : fetchMistralVibeRateLimits({ signal: vibeSignal, force: args.force === true })
+        )
+      )
   const cursorResultPromise = settleSiblingProviderFetch(
     args.cursorDisabled
       ? Promise.resolve(providerDisabledUsageSnapshot('cursor'))
@@ -202,14 +203,7 @@ export function startFullCycleProviderFetches(
   const grokResultPromise = settleSiblingProviderFetch(
     args.grokDisabled
       ? Promise.resolve(providerDisabledUsageSnapshot('grok'))
-      : import('../providers/grok/grok-fetcher').then(({ fetchGrokRateLimits }) =>
-          grokSignal.aborted
-            ? providerDisabledUsageSnapshot('grok')
-            : fetchGrokRateLimits({
-                signal: grokSignal,
-                authReadResult: args.grokAuthReadResult ?? undefined
-              })
-        )
+      : args.fetchGrok(grokSignal)
   )
 
   const geminiResultPromise = settleSiblingProviderFetch(
@@ -239,6 +233,10 @@ export function startFullCycleProviderFetches(
                   allowPtyFallback: args.allowClaudePtyFallback,
                   allowUsagePanelSupplement: args.allowClaudeUsagePanelSupplement,
                   networkProxySettings: args.networkProxySettings,
+                  explicit: args.explicit === true,
+                  requestedAt: args.requestedAt,
+                  previousReading: previousState.claude,
+                  ...args.bindClaudeOutcome?.(),
                   signal: args.claudeFetchSignal
                 })
         ),
@@ -302,6 +300,7 @@ export function startFullCycleProviderFetches(
     grokResultPromise,
     geminiResultPromise,
     cursorResultPromise,
+    mistralVibeResultPromise,
     zcodeResultPromise
   }
 }

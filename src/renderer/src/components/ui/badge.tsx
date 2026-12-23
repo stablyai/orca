@@ -27,7 +27,10 @@ const badgeVariants = cva(
         link: 'text-primary underline-offset-4 [a&]:hover:underline',
         /** Workspace execution-host context, quieter and squarer than status chips. */
         hostContext:
-          'min-h-4 overflow-visible overflow-x-clip rounded border-border bg-[var(--host-badge,var(--accent))] px-1.5 py-0 text-[10px] leading-3.5 text-[var(--host-badge-foreground,var(--muted-foreground))] dark:border-border/50 dark:bg-[var(--host-badge,color-mix(in_oklab,var(--accent)_80%,transparent))]',
+          'min-h-4 overflow-visible overflow-x-clip rounded border-border outline-none bg-[var(--host-badge,var(--accent))] px-1.5 py-0 text-[10px] leading-3.5 text-[var(--host-badge-foreground,var(--muted-foreground))] dark:border-border/50 dark:bg-[var(--host-badge,color-mix(in_oklab,var(--accent)_80%,transparent))]',
+        /** Project name badge on line 2 of Minimal and PR focused sidebar cards. */
+        projectName:
+          'h-4 min-w-[calc-size(max-content,min(size,34px))] shrink justify-start rounded border-transparent bg-foreground/8 px-1.5 py-0 text-3xs font-medium text-foreground/75',
         /** A task label inside a dense reference row's metadata line. */
         referenceLabel: 'h-3.5 border-border px-1 py-0 text-3xs font-normal text-muted-foreground',
         /** An uppercase kind label set before a banner title; takes its color from the parent. */
@@ -42,10 +45,15 @@ const badgeVariants = cva(
         /** The account card's runtime tag, a step quieter than Active. */
         accountRuntimeTag:
           'h-4 rounded border-border px-1.5 text-3xs leading-none text-foreground/70',
+        /** Icon-only twin of accountRuntimeTag, such as an account paused from switching. */
+        accountIconTag:
+          'h-4 rounded border-border px-[3px] leading-none text-foreground/70 outline-none [&>svg]:size-2.5',
         /** An account card's sign-in to fix, such as Needs re-auth. */
         accountAttentionTag:
           'h-4 rounded bg-destructive px-1.5 text-3xs leading-none text-white dark:bg-destructive/60',
         /** A caution next to a name, such as a community plugin asking for trust. */
+        compactWarning:
+          'border-status-warning-border bg-status-warning-background text-status-warning-text px-1.5 py-0 text-3xs leading-none',
         warning:
           'border-status-warning-border bg-status-warning-background text-status-warning-text',
         /** An approved or ready status next to a name, pairing with `warning`. */
