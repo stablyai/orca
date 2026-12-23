@@ -66,6 +66,8 @@ export type PendingSidebarRevealArgs = {
   scrollRef: RefObject<HTMLDivElement | null>
   worktrees: Worktree[]
   folderWorkspaces: readonly FolderWorkspace[]
+  /** The folders the rows were planned from: no bot-listed ones, no hidden hosts. */
+  visibleFolderWorkspaces: readonly FolderWorkspace[]
   repoMap: Map<string, Repo>
   worktreeMap: Map<string, Worktree>
   worktreeLineageById: Record<string, WorktreeLineage>
@@ -244,7 +246,6 @@ export function preparePendingSidebarRowReveal(
     PendingSidebarRevealArgs,
     | 'collapsedGroups'
     | 'defaultHostId'
-    | 'folderWorkspaces'
     | 'groupBy'
     | 'projectGrouping'
     | 'projectGroups'
@@ -252,6 +253,7 @@ export function preparePendingSidebarRowReveal(
     | 'repoMap'
     | 'scrollRef'
     | 'toggleGroup'
+    | 'visibleFolderWorkspaces'
   >,
   request: PendingSidebarRowReveal
 ): boolean {

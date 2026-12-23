@@ -13,7 +13,6 @@ import {
   PROJECTS_SECTION_GROUP_KEY
 } from '../../../../../../shared/sidebar-list/sections/group-keys'
 import type { ProjectGroupingModel } from '../../../../../../shared/sidebar-list/sections/project-section-grouping'
-import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
 import type { RenderRow } from '../listing/render-row'
 
 function getProjectIdFromHeaderRowKey(rowKey: string): string | null {
@@ -107,7 +106,7 @@ export function getSidebarRowRevealAncestorKeys(args: {
 export function getHeaderRowTargetHostIds(args: {
   rowKey: string
   repoMap: Map<string, Repo>
-  folderWorkspaces: readonly FolderWorkspace[]
+  visibleFolderWorkspaces: readonly FolderWorkspace[]
   projectGroups: readonly ProjectGroup[]
   projectGrouping?: ProjectGroupingModel
   defaultHostId: ExecutionHostId
@@ -129,7 +128,7 @@ export function getHeaderRowTargetHostIds(args: {
       args.defaultHostId
     )(groupId)
   )
-  for (const folderWorkspace of selectFolderWorkspaces(args)) {
+  for (const folderWorkspace of args.visibleFolderWorkspaces) {
     const folderGroupId = folderWorkspace.projectGroupId
     const folderGroup = findGroup(folderGroupId)
     if (

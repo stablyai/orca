@@ -69,7 +69,7 @@ function reveal(
       groupBy: 'repo',
       renderRows,
       repoMap: new Map([[target.repo.id, target.repo]]),
-      folderWorkspaces: target.folders ?? [],
+      visibleFolderWorkspaces: target.folders ?? [],
       projectGroups: target.groups,
       collapsedGroups: new Set(collapsed),
       toggleGroup: (key) => toggled.push(key),
