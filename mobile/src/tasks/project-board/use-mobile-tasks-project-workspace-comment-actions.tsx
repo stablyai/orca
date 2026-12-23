@@ -16,7 +16,7 @@ import {
   githubProjectIssueUpdate,
   githubProjectPullRequestUpdate
 } from './mobile-task-project-board-operations'
-import { projectRowRemovedTask, useProjectBoardTaskSync } from './use-project-board-task-sync'
+import { projectRowTaskItem, useProjectBoardTaskSync } from './use-project-board-task-sync'
 
 export function useMobileTasksProjectWorkspaceCommentActions(model: WorkspaceCreateActionsModel) {
   const {
@@ -164,16 +164,13 @@ export function useMobileTasksProjectWorkspaceCommentActions(model: WorkspaceCre
         const stateChanged =
           (updates.state === 'closed' && priorState !== 'CLOSED' && priorState !== 'MERGED') ||
           (updates.state === 'open' && priorState === 'CLOSED')
-        syncTaskLists(
-          stateChanged
-            ? projectRowRemovedTask(
-                row,
-                findProjectRowRepo(row, activeGitHubProjectHost),
-                type,
-                activeGitHubProjectHost
-              )
-            : undefined
+        const task = projectRowTaskItem(
+          row,
+          findProjectRowRepo(row, activeGitHubProjectHost),
+          type,
+          activeGitHubProjectHost
         )
+        syncTaskLists(stateChanged ? { removed: task, mutatedItem: task } : { mutatedItem: task })
         setProjectRowItem((current) => {
           if (!current || current.id !== row.id) {
             return current
