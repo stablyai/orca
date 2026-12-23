@@ -21,7 +21,11 @@ export function createHoverPreviewCache<T>({
 }): {
   subscribe: (key: string, listener: () => void) => () => void
   read: (key: string) => T | null
-  load: (key: string, fetch: () => Promise<T | null>, accepts?: () => boolean) => Promise<T | null>
+  load: (
+    key: string,
+    fetch: (expire: () => void) => Promise<T | null>,
+    accepts?: () => boolean
+  ) => Promise<T | null>
   /** The next load asks again, even past one already under way; `read` keeps the old answer. */
   expire: (key: string) => void
 } {
@@ -100,7 +104,9 @@ export function createHoverPreviewCache<T>({
           entry.settledAt = 0
         }
       }
-      entry.promise = fetch().then(
+      entry.promise = fetch(() => {
+        entry.expired = true
+      }).then(
         (value) => {
           if (accepts?.() === false) {
             forget()

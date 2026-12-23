@@ -1,16 +1,15 @@
 const HEAD_END = /<\/head[\t\n\f\r />]/i
 
 // A delimiter is only a hint. The parser worker confirms the head closed before we stop reading.
-export function createHeadCutoff(maxBytes: number): (chunk: Buffer, size: number) => boolean {
+export function createHeadCutoff(
+  maxBytes: number
+): (chunk: Buffer, size: number) => boolean | 'deferred' {
   let tail = ''
   let pending = false
   // Bound rescans when a stream keeps sending closing tags inside comments or scripts.
   let bytesLeft = 4 * maxBytes
   let attempts = 32
   return (chunk, size) => {
-    if (!attempts || size > bytesLeft) {
-      return false
-    }
     const text = tail + chunk.toString('latin1')
     tail = text.slice(-6)
     const end = text.lastIndexOf('>')
@@ -23,6 +22,9 @@ export function createHeadCutoff(maxBytes: number): (chunk: Buffer, size: number
     pending = HEAD_END.test(text.slice(end + 1))
     if (!complete) {
       return false
+    }
+    if (!attempts || size > bytesLeft) {
+      return 'deferred'
     }
     bytesLeft -= size
     attempts--

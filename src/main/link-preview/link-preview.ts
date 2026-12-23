@@ -257,7 +257,7 @@ async function loadLinkPreview(url: string, skipCache: () => void): Promise<Link
   }
   const link = { url: page.url.href, contentType: page.contentType }
   const metadata =
-    page.metadata !== undefined ? page.metadata : await readPageMetadata(page.body, link, signal)
+    page.metadata !== undefined ? page.metadata : await readPageMetadata(page.body, link)
   if (!metadata || signal.aborted) {
     skipCache()
   }

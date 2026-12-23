@@ -54,6 +54,7 @@ type ResponseHead = {
 type BodyReader = {
   add(chunk: Buffer): Promise<Hop | null | undefined>
   end(): Hop
+  timeout(): Promise<Hop | null>
 }
 
 /** GET without cookies, re-checking every redirect hop; direct hops pin through `guardedLookup` while proxied hops follow the app's proxy policy. */
@@ -117,12 +118,26 @@ function bodyReader(
   const chunks: Buffer[] = []
   let size = 0
   const checkHead = request.kind === 'page' ? createHeadCutoff(request.maxBytes) : undefined
-  const end = (): Hop => ({
+  let deferred = false
+  const end = (): Extract<Hop, { kind: 'resource' }> => ({
     kind: 'resource',
     resource: { url, mimeType, contentType, body: Buffer.concat(chunks) }
   })
+  const confirmHead = async (): Promise<Hop | undefined> => {
+    const hop = end()
+    // The prefix arrived in time. The worker has its own deadline, including queueing.
+    const metadata = await readPageMetadata(hop.resource.body, { url: url.href, contentType })
+    if (metadata && !metadata.headClosed) {
+      return undefined
+    }
+    hop.resource.metadata = metadata
+    return hop
+  }
   return {
     end,
+    async timeout() {
+      return deferred && request.signal.aborted ? ((await confirmHead()) ?? null) : null
+    },
     async add(chunk) {
       size += chunk.length
       if (size > request.maxBytes) {
@@ -133,18 +148,11 @@ function bodyReader(
         return end()
       }
       chunks.push(chunk)
-      if (checkHead?.(chunk, size)) {
-        const body = Buffer.concat(chunks)
-        const metadata = await readPageMetadata(
-          body,
-          { url: url.href, contentType },
-          request.signal
-        )
-        if (!metadata || metadata.headClosed) {
-          return { kind: 'resource', resource: { url, mimeType, contentType, body, metadata } }
-        }
+      const hint = checkHead?.(chunk, size)
+      if (hint === 'deferred') {
+        deferred = true
       }
-      return undefined
+      return hint === true ? confirmHead() : undefined
     }
   }
 }
@@ -189,7 +197,7 @@ function requestDirect(url: URL, request: LinkPreviewResourceRequest): Promise<H
           return outcome.end()
         }
         // The response now owns completion, including any head already sent to the worker.
-        resolve(read().catch(() => null))
+        resolve(read().catch(outcome.timeout))
       }
     )
     outgoing.on('error', () => resolve(null))
@@ -303,6 +311,6 @@ async function requestProxied(
     }
   } catch {
     await reader.cancel().catch(() => undefined)
-    return null
+    return outcome.timeout()
   }
 }

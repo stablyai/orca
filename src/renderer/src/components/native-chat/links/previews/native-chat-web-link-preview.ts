@@ -49,7 +49,8 @@ function cacheKey(url: string, runtimeEnvironmentId: string | null): string {
 
 async function fetchWebLinkPreview(
   url: string,
-  runtimeEnvironmentId: string | null
+  runtimeEnvironmentId: string | null,
+  expire: () => void
 ): Promise<LinkPreview | null> {
   // A chat on a runtime environment previews from that host, like its GitHub lookups.
   const result = runtimeEnvironmentId
@@ -64,7 +65,7 @@ async function fetchWebLinkPreview(
     return null
   }
   if (result.retryable) {
-    previews.expire(cacheKey(url, runtimeEnvironmentId))
+    expire()
   }
   return result.preview
 }
@@ -80,7 +81,7 @@ export function loadWebLinkPreview(
   url: string,
   runtimeEnvironmentId: string | null
 ): Promise<LinkPreview | null> {
-  return previews.load(cacheKey(url, runtimeEnvironmentId), () =>
-    fetchWebLinkPreview(url, runtimeEnvironmentId)
+  return previews.load(cacheKey(url, runtimeEnvironmentId), (expire) =>
+    fetchWebLinkPreview(url, runtimeEnvironmentId, expire)
   )
 }
