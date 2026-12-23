@@ -4,7 +4,8 @@ import type { ConnectionState } from '../../../transport/connection/connection-s
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import type { MobileDiffReviewQueueItem } from '../diff-state/mobile-diff-review-queue'
 import type { ReviewScreenState } from '../diff-state/mobile-diff-review-screen-model'
-import type { ReviewSheet, ReviewSheetIntents } from './mobile-diff-review-sheets'
+import type { ReviewRangeSheet, ReviewSheet, ReviewSheetIntents } from './mobile-diff-review-sheets'
+import type { LineRange } from '../diff-screen/MobileDiffReviewLines'
 import type { MobileReviewTerminalTab } from '../terminal-delivery/review-terminal-reply-schema'
 import type { MobileDiffReviewNoteDraft } from '../review-notes/use-mobile-diff-review-note-draft'
 import { sourceFileDiffOpenRun } from '../../../files/session-documents/mobile-source-file-open-operations'
@@ -238,10 +239,11 @@ export function useMobileDiffReviewInteractions(input: InteractionInput) {
     loadTerminals,
     // The sheet's own lines and the terminals it already listed; the draft clears once the note is saved.
     sendRange: async (
-      sheet: Extract<ReviewSheet, { kind: 'range' }>,
+      sheet: ReviewRangeSheet,
+      lines: LineRange,
       terminals?: readonly MobileReviewTerminalTab[]
     ): Promise<{ ok: true } | { ok: false; error: string | null }> => {
-      const saved = await saveRangeNote(sheet)
+      const saved = await saveRangeNote(lines)
       if (!('comment' in saved)) {
         return { ok: false, error: saved.error }
       }

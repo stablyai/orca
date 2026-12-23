@@ -200,6 +200,10 @@ export function useMobileDiffReviewDiffLoading(input: DiffLoadingInput): ReviewD
   if (diff.data && diff.data !== lastShown) {
     setLastShown(diff.data)
   }
+  const outdated = useMemo<ReviewDiffState | null>(
+    () => (lastShown?.kind === 'ready' ? { ...lastShown, outdated: true } : lastShown),
+    [lastShown]
+  )
 
   if (!currentItem || !diffInput) {
     return { kind: 'idle' }
@@ -209,8 +213,8 @@ export function useMobileDiffReviewDiffLoading(input: DiffLoadingInput): ReviewD
   const failed = connected && diff.error !== null && !diff.isFetching
   const shown =
     diff.data ??
-    (!failed && lastShown && 'itemKey' in lastShown && lastShown.itemKey === itemKey
-      ? lastShown
+    (!failed && outdated && 'itemKey' in outdated && outdated.itemKey === itemKey
+      ? outdated
       : undefined)
   if (shown) {
     return shown

@@ -1914,6 +1914,7 @@
       "discardChanges": "Değişiklikleri At",
       "rangeLine": "{{line}}. satır",
       "rangeLines": "{{startLine}}–{{line}}. satırlar",
+      "rangeChanged": "Bu satırlar değişti. Yorum yapmak için yeniden seçin.",
       "rangePlaceholder": "Burada ne değişmeli?",
       "send": "Gönder",
       "sendTo": "Şuraya gönder",

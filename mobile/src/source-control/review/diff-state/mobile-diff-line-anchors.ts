@@ -47,7 +47,7 @@ export function findMobileDiffLineAnchors(
   return anchors.toReversed()
 }
 
-function uniqueLinePositions(keys: readonly string[]): Map<string, number> {
+export function uniqueLinePositions(keys: readonly string[]): Map<string, number> {
   const positions = new Map<string, number>()
   for (let index = 0; index < keys.length; index += 1) {
     const key = keys[index]
