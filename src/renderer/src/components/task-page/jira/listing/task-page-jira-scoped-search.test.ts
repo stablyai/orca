@@ -103,6 +103,25 @@ describe('searchScopedTaskPageJiraIssues', () => {
     expect(result.issues).toEqual([ISSUE, other, TEXT_ISSUE])
   })
 
+  it('keeps text hits from sites without inventory when the only key lookup fails', async () => {
+    const result = await searchScopedTaskPageJiraIssues(
+      '1',
+      async (_, siteId) => {
+        if (siteId) {
+          throw new Error('Site unavailable')
+        }
+        return [TEXT_ISSUE]
+      },
+      'input',
+      false,
+      null,
+      [{ id: '1', key: 'XYZ', name: 'Dev', siteId: 'b' }],
+      'all',
+      50
+    )
+    expect(result.issues).toEqual([TEXT_ISSUE])
+  })
+
   it('limits key hits across sites before appending text matches', async () => {
     const newer = { ...ISSUE, updatedAt: '2026-09-26T00:00:00.000Z' }
     const result = await searchScopedTaskPageJiraIssues(

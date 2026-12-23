@@ -69,7 +69,8 @@ export async function searchScopedTaskPageJiraIssues(
   )
   const hits = results.flatMap((result) => (result.status === 'fulfilled' ? result.value : []))
   const first = results[0]
-  if (first?.status === 'rejected' && results.every((result) => result.status === 'rejected')) {
+  // All-sites text search can still reach sites missing from the project inventory.
+  if (first?.status === 'rejected' && (projectFilter || selectedSiteId !== 'all')) {
     throw first.reason
   }
   const matches = results.length > 1 ? sortByUpdatedAtDescending(hits).slice(0, limit) : hits
