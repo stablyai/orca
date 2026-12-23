@@ -53,6 +53,8 @@ export type OwnAgentCli = {
   realPath: string
   /** The npm or bun that owns it, when its own link leads to it. */
   packageManager?: AgentCliPackageManager
+  /** On Windows, the npm prefix that holds both its shim and its package; PATH's npm may use another. */
+  windowsNpmPrefix?: string
   env: Record<string, string>
   /** The command name the user types. */
   command: string
@@ -82,6 +84,14 @@ async function packagedFile(
     return realPath
   }
   return win32.resolve(win32.dirname(realPath), shim.kind === 'node' ? shim.script : shim.target)
+}
+
+function windowsNpmPrefixOf(shim: string | null, realPath: string): string | undefined {
+  if (!shim || !/\.cmd$/i.test(shim)) {
+    return undefined
+  }
+  const folder = win32.dirname(shim)
+  return /^node_modules\\/i.test(win32.relative(folder, realPath)) ? folder : undefined
 }
 
 async function installedFile(
@@ -169,10 +179,12 @@ export async function findOwnAgentCli(
             ''
         )) ?? (await systemPackageOf(realPath))))
   const packageManager = await agentCliPackageManager(program, realPath, env)
+  const windowsNpmPrefix = windowsNpmPrefixOf(programRealPath, realPath)
   return {
     program,
     realPath,
     ...(packageManager ? { packageManager } : {}),
+    ...(windowsNpmPrefix ? { windowsNpmPrefix } : {}),
     env,
     command,
     version: { prefixArgs: spec?.versionArgs ?? [], env: { ...env, ...spec?.env } },
