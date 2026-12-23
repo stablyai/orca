@@ -6,7 +6,7 @@ import type { PluginViewRequestBody } from '../../../shared/plugins/view/plugin-
 import { createPluginViewDesktop, type PluginViewDesktopDeps } from './plugin-view-desktop'
 
 const sent = vi.hoisted((): string[] => [])
-const relay = vi.hoisted(() => ({ editorDrawn: false }))
+const relay = vi.hoisted(() => ({ editorDrawn: false, editorGuest: false }))
 const scratch = vi.hoisted(() => ({ made: 0, removed: [] as { path: string; retried: boolean }[] }))
 
 vi.mock('./plugin-view-renderer-relay', () => ({
@@ -28,7 +28,7 @@ vi.mock('./plugin-view-renderer-relay', () => ({
         panel: {
           rect: { x: 0, y: 0, width: 3, height: 1 },
           ui: 'html',
-          guestUrl: null,
+          guestUrl: relay.editorGuest ? 'guest' : null,
           issue: null,
           colorScheme: 'light',
           themeApplied: false,
@@ -76,6 +76,7 @@ vi.mock('node:fs/promises', () => ({
 afterEach(() => {
   sent.length = 0
   relay.editorDrawn = false
+  relay.editorGuest = false
   scratch.made = 0
   scratch.removed.length = 0
   vi.useRealTimers()
@@ -106,7 +107,8 @@ const listed = [{ pluginKey: 'p', status: 'running' }]
 function panelShots(
   capturePage: () => Promise<NativeImage>,
   windowShown: () => boolean,
-  list = async (): Promise<unknown[]> => listed
+  list = async (): Promise<unknown[]> => listed,
+  guests: unknown[] = []
 ) {
   const contents = {
     isDestroyed: () => false,
@@ -121,7 +123,7 @@ function panelShots(
     rendererContents: () => contents,
     windowShown,
     source: { list, findValidPlugin: () => plugin },
-    guestsOf: () => [],
+    guestsOf: () => guests,
     logsSince: () => ({ lines: [], cursor: 'c' })
   } as unknown as PluginViewDesktopDeps)
 }
@@ -237,6 +239,83 @@ it('removes the scratch folder of an editor shot that was drawn and of one given
     { path: join(tmpdir(), 'orca-editor-shot-1'), retried: true },
     { path: join(tmpdir(), 'orca-editor-shot-2'), retried: true }
   ])
+})
+
+it('ends an editor shot at the first key whose focus never returns and still captures the next shot', async () => {
+  vi.useFakeTimers()
+  relay.editorDrawn = true
+  relay.editorGuest = true
+  let focusTries = 0
+  let keysSent = 0
+  const guest = {
+    id: 7,
+    getURL: () => 'guest',
+    isDestroyed: () => false,
+    getBackgroundThrottling: () => false,
+    sendInputEvent: () => {
+      keysSent += 1
+    },
+    executeJavaScript: (script: string) => {
+      if (!script.includes('activeElement')) {
+        return Promise.resolve(true)
+      }
+      focusTries += 1
+      return new Promise(() => {})
+    }
+  }
+  const view = panelShots(
+    async () => drawn,
+    () => false,
+    undefined,
+    [guest]
+  )
+  const stuck = view.shotEditor({
+    pluginKey: 'p',
+    filePath: '/work/plan.board',
+    acts: [{ key: 'r' }, { key: 'r' }, { key: 'r' }]
+  })
+  const failed = expect(stuck).rejects.toThrow(
+    'Orca did not finish focusing the editor within 10s.'
+  )
+  // The editor shot readies its file first, so let it take its turn before the next one asks.
+  await vi.advanceTimersByTimeAsync(0)
+  const next = view.shot({ pluginKey: 'p' })
+  await vi.advanceTimersByTimeAsync(10_000)
+  await failed
+  await expect(next).resolves.toMatchObject({ png: Buffer.from('png').toString('base64') })
+  expect({ focusTries, keysSent }).toEqual({ focusTries: 1, keysSent: 0 })
+  expect(sent).toEqual(['open-editor', 'end-capture', 'open-panel current theme', 'end-capture'])
+})
+
+it('still sends the keys when focusing the editor fails', async () => {
+  relay.editorDrawn = true
+  relay.editorGuest = true
+  let keysSent = 0
+  const guest = {
+    id: 7,
+    getURL: () => 'guest',
+    isDestroyed: () => false,
+    getBackgroundThrottling: () => false,
+    sendInputEvent: () => {
+      keysSent += 1
+    },
+    executeJavaScript: async (script: string) => {
+      if (script.includes('activeElement')) {
+        throw new Error('still attaching')
+      }
+      return true
+    }
+  }
+  const view = panelShots(
+    async () => drawn,
+    () => false,
+    undefined,
+    [guest]
+  )
+  await expect(
+    view.shotEditor({ pluginKey: 'p', filePath: '/work/plan.board', acts: [{ key: 'r' }] })
+  ).resolves.toMatchObject({ acted: 1 })
+  expect(keysSent).toBeGreaterThan(0)
 })
 
 it('ends a shot whose plugin list takes past the step limit and still captures the next shot', async () => {

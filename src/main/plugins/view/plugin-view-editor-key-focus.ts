@@ -34,13 +34,14 @@ export async function focusEditorGuestForKeys(
   guest: WebContents,
   lastPoint: { x: number; y: number } | null
 ): Promise<void> {
-  // Why caught: a guest still attaching cannot be focused yet; the key is sent regardless.
+  // Why caught: a guest still attaching cannot be focused yet; the key is sent regardless. One that
+  // never answers ends the shot instead, or each further key would wait out the limit again.
   await withinPluginShotStep(
-    host.executeJavaScript(hostWebviewFocusScript(guest.id)),
+    host.executeJavaScript(hostWebviewFocusScript(guest.id)).catch(() => false),
     'focusing the editor'
-  ).catch(() => false)
+  )
   await withinPluginShotStep(
-    guest.executeJavaScript(guestKeyTargetFocusScript(lastPoint)),
+    guest.executeJavaScript(guestKeyTargetFocusScript(lastPoint)).catch(() => false),
     'focusing the editor'
-  ).catch(() => false)
+  )
 }
