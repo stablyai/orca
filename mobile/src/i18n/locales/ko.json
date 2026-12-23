@@ -394,6 +394,20 @@
     }
   },
   "chat": {
+    "question": {
+      "fromChat": "‘{{chat}}’에서 온 질문",
+      "saved": "질문을 ‘항목’에 저장했습니다.",
+      "answer": "답변",
+      "notSent": "답변을 보낼 수 없습니다. 다시 시도하세요.",
+      "movedOn": "이미 답변한 질문입니다.",
+      "typeAnswer": "답변 입력",
+      "answering": "답변 중: {{question}}",
+      "stopAnswering": "답변 중단",
+      "ownWords": "직접 답변 작성하기",
+      "readMore": "탭하여 더 읽기",
+      "wordsOnly": "텍스트로만 답변할 수 있습니다. 채팅에 파일을 보내려면 이 표시줄을 닫으세요.",
+      "noLongerOpen": "더 이상 답변할 필요가 없습니다. 이 표시줄을 닫고 채팅으로 돌아가세요."
+    },
     "botContext": {
       "soulUpdated": "소울 업데이트됨",
       "bothUpdated": "소울과 메모리 업데이트됨",

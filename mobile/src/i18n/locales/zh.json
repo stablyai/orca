@@ -394,6 +394,20 @@
     }
   },
   "chat": {
+    "question": {
+      "fromChat": "来自“{{chat}}”",
+      "saved": "问题已保存到“事项”",
+      "answer": "回答",
+      "notSent": "无法发送回答，请重试",
+      "movedOn": "这个问题已有回答",
+      "typeAnswer": "输入你的回答",
+      "answering": "正在回答“{{question}}”",
+      "stopAnswering": "停止回答",
+      "ownWords": "用自己的话回答",
+      "readMore": "轻点以阅读更多",
+      "wordsOnly": "这里只能用文字回答。关闭此栏后即可向聊天发送文件",
+      "noLongerOpen": "此问题已无需回答。关闭此栏即可返回聊天"
+    },
     "botContext": {
       "soulUpdated": "灵魂已更新",
       "bothUpdated": "灵魂与记忆已更新",

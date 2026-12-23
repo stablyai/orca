@@ -394,6 +394,20 @@
     }
   },
   "chat": {
+    "question": {
+      "fromChat": "「{{chat}}」から",
+      "saved": "質問を「アイテム」に保存しました",
+      "answer": "回答",
+      "notSent": "回答を送信できませんでした。もう一度お試しください。",
+      "movedOn": "この質問は回答済みです。",
+      "typeAnswer": "回答を入力",
+      "answering": "回答中：「{{question}}」",
+      "stopAnswering": "回答をやめる",
+      "ownWords": "自分の言葉で回答する",
+      "readMore": "タップして続きを読む",
+      "wordsOnly": "回答はテキストのみです。チャットにファイルを送るには、このバーを閉じてください。",
+      "noLongerOpen": "回答はもう必要ありません。このバーを閉じてチャットに戻ってください。"
+    },
     "botContext": {
       "soulUpdated": "ソウルを更新しました",
       "bothUpdated": "ソウルとメモリーを更新しました",

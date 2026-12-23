@@ -401,6 +401,20 @@
     }
   },
   "chat": {
+    "question": {
+      "fromChat": "Du chat « {{chat}} »",
+      "saved": "Question enregistrée dans Éléments",
+      "answer": "Répondre",
+      "notSent": "Impossible d’envoyer votre réponse. Réessayez.",
+      "movedOn": "Cette question a déjà reçu une réponse.",
+      "typeAnswer": "Saisissez votre réponse",
+      "answering": "Réponse à « {{question}} »",
+      "stopAnswering": "Arrêter de répondre",
+      "ownWords": "Répondez avec vos propres mots",
+      "readMore": "Touchez pour lire la suite",
+      "wordsOnly": "Texte uniquement. Fermez cette barre pour envoyer des fichiers dans le chat.",
+      "noLongerOpen": "Plus besoin de répondre. Fermez cette barre pour revenir au chat."
+    },
     "botContext": {
       "soulUpdated": "Âme mise à jour",
       "bothUpdated": "Âme et mémoire mises à jour",

@@ -394,6 +394,20 @@
     }
   },
   "chat": {
+    "question": {
+      "fromChat": "來自「{{chat}}」",
+      "saved": "問題已儲存到「項目」",
+      "answer": "回答",
+      "notSent": "無法送出回答，請再試一次。",
+      "movedOn": "這個問題已有人回答。",
+      "typeAnswer": "輸入你的回答",
+      "answering": "正在回答「{{question}}」",
+      "stopAnswering": "停止回答",
+      "ownWords": "用自己的話回答",
+      "readMore": "點一下以閱讀更多",
+      "wordsOnly": "這裡只能用文字回答。關閉此列後，即可在聊天中傳送檔案。",
+      "noLongerOpen": "這個問題已不需要回答。關閉此列即可返回聊天。"
+    },
     "botContext": {
       "soulUpdated": "靈魂已更新",
       "bothUpdated": "靈魂與記憶已更新",

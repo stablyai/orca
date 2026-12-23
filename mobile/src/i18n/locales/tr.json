@@ -394,6 +394,20 @@
     }
   },
   "chat": {
+    "question": {
+      "fromChat": "“{{chat}}” sohbetinden",
+      "saved": "Soru Öğeler bölümüne kaydedildi.",
+      "answer": "Yanıtla",
+      "notSent": "Yanıtınız gönderilemedi. Yeniden deneyin.",
+      "movedOn": "Bu soru zaten yanıtlandı.",
+      "typeAnswer": "Yanıtınızı yazın",
+      "answering": "Yanıtlıyorsunuz: {{question}}",
+      "stopAnswering": "Yanıtlamayı bırak",
+      "ownWords": "Kendi sözlerinizle yanıtlayın",
+      "readMore": "Devamını okumak için dokunun",
+      "wordsOnly": "Yalnızca metinle yanıt verebilirsiniz. Sohbete dosya göndermek için bu çubuğu kapatın.",
+      "noLongerOpen": "Artık yanıt gerekmiyor. Sohbete dönmek için bu çubuğu kapatın."
+    },
     "botContext": {
       "soulUpdated": "Kişilik güncellendi",
       "bothUpdated": "Kişilik ve hafıza güncellendi",
