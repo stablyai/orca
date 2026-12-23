@@ -4,7 +4,7 @@ import { Pressable, Text, View } from 'react-native'
 import { ChevronDown, CircleAlert } from 'lucide-react-native'
 import { MobileNoMatchState, MobileStateView } from '../components/feedback/MobileStateView'
 import { DisclosureChevron } from '../components/list/DisclosureChevron'
-import { ListGroup, ListRow, SectionHeader } from '../components/list/ListGroup'
+import { ListRow, SectionHeader } from '../components/list/ListGroup'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { spacing } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
@@ -37,6 +37,7 @@ import {
 import { MobileBotTextButton } from './MobileBotTextButton'
 import { ChatBadgedIcon, useMobileBotChatLabel } from './MobileBotChatLeading'
 import { MobileBotChatAge } from './items/MobileBotItemRow'
+import { MobileBotChatRunRows } from './MobileBotChatRunRows'
 import { MobileBotChatMenu } from './MobileBotChatDelete'
 import { MobileBotWorkerRow, type TreeBot } from './MobileBotWorkerRow'
 
@@ -102,7 +103,8 @@ const ChatGroup = memo(function ChatGroup({
   matches,
   loadMore,
   actions,
-  note
+  note,
+  underNewerRun
 }: {
   bot: TreeBot
   hostKey: string
@@ -111,6 +113,8 @@ const ChatGroup = memo(function ChatGroup({
   loadMore: (chatId: string) => void
   actions: BotChatTreeActions
   note: ReturnType<BotChatTreeNote>
+  /** An older run in its newest run's open fold, whose icon stands for it. */
+  underNewerRun: boolean
 }) {
   const t = useMobileTranslation()
   const colors = useMobileColors()
@@ -160,7 +164,9 @@ const ChatGroup = memo(function ChatGroup({
             wrapTitle
             titleLines={2}
             subtitle={note?.line ?? (line || undefined)}
-            leading={<ChatBadgedIcon origin={chat.origin} live={chat.live} />}
+            leading={
+              underNewerRun ? null : <ChatBadgedIcon origin={chat.origin} live={chat.live} />
+            }
             emphasis="content"
             strong={chat.unread}
             accessory={
@@ -306,8 +312,11 @@ export function MobileBotChatTree({
   const styles = useThemedStyles(stylesSheet)
   const [steps, setSteps] = useState(0)
   const searchState = useBotChatSearch(search, chats, query)
-  const view = botChatListView(chats, { steps, query, search: searchState })
-  const group = ({ chat, matches }: BotChatSearchHit) => (
+  const view = useMemo(() => {
+    const held = (chat: BotChatTreeChat) => Boolean(note?.(chat))
+    return botChatListView(chats, { steps, query, search: searchState, held })
+  }, [chats, steps, query, searchState, note])
+  const row = ({ chat, matches }: BotChatSearchHit, underNewerRun: boolean) => (
     <ChatGroup
       key={chat.chatId}
       bot={bot}
@@ -317,6 +326,7 @@ export function MobileBotChatTree({
       loadMore={loadMore}
       actions={actions}
       note={note?.(chat) ?? null}
+      underNewerRun={underNewerRun}
     />
   )
   if (searchState && !view.found.length) {
@@ -353,7 +363,7 @@ export function MobileBotChatTree({
               : chats.length
         }
       />
-      <ListGroup>{view.found.map(group)}</ListGroup>
+      <MobileBotChatRunRows hits={view.found} renderHit={row} />
       {!searchState?.pending && view.moreMatches > 0 ? (
         <Text style={styles.note}>{botChatMoreMatchesNote(t, view.moreMatches)}</Text>
       ) : null}
@@ -370,11 +380,11 @@ export function MobileBotChatTree({
           {view.older > 0 ? (
             <MobileBotTextButton
               label={
-                botChatTreeStepIsPartial(view.older)
-                  ? t('bots.chats.olderStep', 'Show 8 more · {{count}} older', {
+                view.lastStep
+                  ? t('bots.chats.older', 'Show {{count}} older', { count: view.older })
+                  : t('bots.chats.olderStep', 'Show 8 more · {{count}} older', {
                       count: view.older
                     })
-                  : t('bots.chats.older', 'Show {{count}} older', { count: view.older })
               }
               onPress={() => setSteps(steps + 1)}
             />
