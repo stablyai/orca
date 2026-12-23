@@ -10,8 +10,10 @@ import { defineLayoutWriteMethod } from '../../layout-write-method'
 import type { RpcCallerScope } from '../../callers/rpc-caller-scope'
 import type { PtyList } from '../../../terminal/records/runtime-terminal-state-records'
 import { callerListIn } from '../../../session-tabs/person/person-workspace-target'
+import { agentHookServer } from '../../../../agent-hooks/server/agent-hook-server'
 import {
   TerminalCloseAll,
+  TerminalDismissFinished,
   TerminalSleep,
   TerminalStop,
   TerminalStopExact
@@ -61,6 +63,16 @@ export const TERMINAL_WORKSPACE_STOP_METHODS = [
         },
         list
       )
+    }
+  }),
+  defineMethod({
+    name: 'terminal.dismissFinished',
+    permission: 'workspace',
+    share: 'not-shared',
+    params: TerminalDismissFinished,
+    handler: async (params, { runtime }) => {
+      const worktree = await runtime.showManagedWorktree(params.worktree)
+      return { dismissed: agentHookServer.dismissFinishedStatusEntries(worktree.id) }
     }
   }),
   defineLayoutWriteMethod({
