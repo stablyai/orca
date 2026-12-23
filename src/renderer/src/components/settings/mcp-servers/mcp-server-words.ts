@@ -2,12 +2,7 @@
 import type { Translate } from '@/i18n/use-translate'
 import { botToolProblemText, type BotToolProblem } from '../../../../../shared/bot-tools'
 import { botToolSignInUnreadable } from '../../../../../shared/bot-tool-sign-in'
-import {
-  isMcpServerAgentOn,
-  type McpAgentFiles,
-  type McpAgentProblem,
-  type McpServer
-} from '../../../../../shared/mcp-servers/mcp-servers'
+import type { McpAgentProblem, McpServer } from '../../../../../shared/mcp-servers/mcp-servers'
 import { MCP_SERVER_CATALOG } from '../../../../../shared/mcp-servers/mcp-server-catalog'
 import { botToolTitle } from '../../../../../shared/bots/bot-tool-labels'
 import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
@@ -148,14 +143,11 @@ export function mcpServerStatus(
 export function mcpAgentsSummary(
   server: McpServer,
   agents: readonly string[] | null,
-  t: Translate,
-  agentFiles: Readonly<Partial<McpAgentFiles>>
+  t: Translate
 ): string {
   const total = agents?.length ?? null
   const on =
-    agents === null
-      ? null
-      : agents.filter((agent) => isMcpServerAgentOn(server.agentsOff, agent, agentFiles)).length
+    agents === null ? null : agents.filter((agent) => !server.agentsOff.includes(agent)).length
   if (on === null || total === null) {
     // Until the host lists its agents, only the ones turned off are known.
     return server.agentsOff.length === 0

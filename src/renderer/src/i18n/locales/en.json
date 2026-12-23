@@ -2890,6 +2890,7 @@
         "restartIdle_other": "Restart {{count}} idle sessions"
       },
       "fileAgent": {
+        "terminalsWait": "Not in {{agent}} terminals until Orca can edit its MCP file",
         "title": "Let Orca edit {{agent}}’s MCP file?",
         "line": "Orca manages its servers in {{agent}}’s settings ({{file}}) and leaves your entries intact.",
         "allow": "Allow"
