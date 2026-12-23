@@ -5,15 +5,25 @@ import { isSafeDisplayText } from '../text/display-text-safety'
 
 export const MCP_HIDDEN_PART = '•••'
 
-const SECRET_NAME = /key|token|secret|pass|pwd|credential|auth|bearer|cookie/i
+const SECRET_NAME = /key|token|secret|pass|pwd|credential|auth(?!ors?\b)|bearer|cookie|\bpat\b/i
 const HEADER_FLAG = /^(?:-H|--headers?)$/
+const HEADER_WORD = /^(?:-H.+|--headers?)$/
 const NAMED_VALUE = /^(-{0,2}[\w.-]+)(=|:\s*)(?=.)/
 const SECRET_ASSIGNMENT =
   /([\w-]*(?:key|token|secret|pass|pwd|credential)[\w-]*=)("[^"]*"|'[^']*'|[^\s;&|]+)/gi
 const KNOWN_TOKEN = /\b(?:sk-|gh[opsu]_|github_pat_|glpat-|xox[a-z]-|AKIA)[\w-]{8,}/g
 
+/** An address alone in its argument, or after `--name=`. */
+const WHOLE_ADDRESS = /^(?:-{0,2}[\w.-]+=)?[a-z][a-z0-9+.-]*:\/\//i
+/** A name and password before the host; one with `/`, `?` or `#` in it only after `name:`, not a port. */
+const SIGN_IN_PART = /(:\/\/)(?:[^/?#]*|[^\s/?#:@[]*:(?!\d+(?:[/?#]|$)).*?)@/s
+
+/** Cut by its parts, since a quote or a space may stand in any of them. */
+const hideInAddress = (url: string): string =>
+  url.replace(SIGN_IN_PART, `$1${MCP_HIDDEN_PART}@`).replace(/[?#].*$/s, `?${MCP_HIDDEN_PART}`)
+
 function hideInText(text: string): string {
-  return text
+  return (WHOLE_ADDRESS.test(text) ? hideInAddress(text) : text)
     .replace(/(:\/\/)[^\s/?#"']*@/g, `$1${MCP_HIDDEN_PART}@`)
     .replace(/(:\/\/[^\s?#"']*)[?#][^\s"']*/g, `$1?${MCP_HIDDEN_PART}`)
     .replace(SECRET_ASSIGNMENT, `$1${MCP_HIDDEN_PART}`)
@@ -22,7 +32,10 @@ function hideInText(text: string): string {
 
 function hideInArgument(arg: string, previous: string): string {
   const named = NAMED_VALUE.exec(arg)
-  if (named && (SECRET_NAME.test(named[1]!) || HEADER_FLAG.test(previous))) {
+  if (
+    named &&
+    (SECRET_NAME.test(named[1]!) || HEADER_WORD.test(named[1]!) || HEADER_FLAG.test(previous))
+  ) {
     return `${named[1]}${named[2]}${MCP_HIDDEN_PART}`
   }
   const isKeyValue =

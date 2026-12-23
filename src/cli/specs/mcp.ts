@@ -33,10 +33,11 @@ export const MCP_COMMAND_SPECS: CommandSpec[] = [
     positionalArgs: ['source'],
     notes: [
       APPROVAL_NOTE,
-      'The code covers the names, the start command and its arguments or the address, the projects, the agents and the names of keys. It does not cover the values of keys. The same request always gets the same code, so a script can keep it.',
+      'The code covers the names, the start command and its arguments or the address, the projects, the agents and the names of keys. It does not cover the values of named keys. It works only on the host that gave it; scripts read it from error.data.approvalFingerprint of the first call with --json.',
       'Keys come only from --file, or stdin with --file -: an mcpServers block, or anything else Settings → MCP servers takes. A header, an environment value, a ? in an address or an argument that looks like a key is refused on the command line. No value is printed.',
       'All projects and agents get the server unless --projects (names or ids from `orca repo list`, or folder:<id>) or --agents-off names some. A name that is taken is refused.',
-      'Sign in to a server that needs it in Orca, in Settings → MCP servers.'
+      'Sign in to a server that needs it in Orca, in Settings → MCP servers. Terminals of Grok, Cursor, Droid and Antigravity get a server only once you allow Orca there to use their own MCP file.',
+      'A file is refused whole when Orca can’t add one of its servers as written.'
     ],
     examples: [
       'orca mcp add "npx -y @acme/docs-mcp" --name docs --projects website',

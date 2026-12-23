@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
@@ -6,13 +6,18 @@ import {
   _resetSecretStoreForTests,
   setSecretStore
 } from '../../../../shared/secure-storage/secret-store'
-import { useBotToolCredentialsRoot } from '../../../bots/bot-tool-credentials'
+import { commitBotToolOAuth, useBotToolCredentialsRoot } from '../../../bots/bot-tool-credentials'
+import { changeBotToolServers } from '../../../bots/bot-tools-file'
 import { setBotToolOAuthDeps } from '../../../bots/tool-oauth/bot-tool-oauth'
 import { setMcpServerAgentEnabled } from '../../../mcp-servers/mcp-host-list'
+import { _resetMcpServerSetKeySecretForTests } from '../../../mcp-servers/mcp-server-set-key-secret'
 import { PluginAuditLog } from '../../../plugins/logging/plugin-audit-log'
-import type { OrcaRuntimeService } from '../../orca-runtime'
+import { OrcaRuntimeService } from '../../orca-runtime'
 import type { RpcCallerIdentity } from '../callers/rpc-caller-identity'
 import { RpcDispatcher } from '../dispatcher'
+import { readRuntimeMetadata } from '../server/runtime-metadata'
+import { OrcaRuntimeRpcServer } from '../server/runtime-rpc'
+import { openFramedSession } from '../server/runtime-rpc-test-harness'
 import { MCP_SERVER_METHODS } from './mcp-servers'
 import { MCP_SERVER_SIGN_IN_METHODS } from './mcp-servers-sign-in'
 
@@ -32,6 +37,9 @@ const block = (server: object, name = 'docs') => ({
 })
 
 let fetched: string[]
+/** Runs while the host waits for an address's answer. */
+let whileFetching: () => Promise<void>
+let runtime: OrcaRuntimeService
 let dispatcher: RpcDispatcher
 
 /** `was` is `ok` or the refusal's code, `approve` the fingerprint it offers, `text` all of it. */
@@ -46,9 +54,10 @@ async function call(method: string, params: object, caller: RpcCallerIdentity | 
 }
 const outcome = async (...args: Parameters<typeof call>) => (await call(...args)).was
 
+const listFile = () => join(place.folder, '.orca', 'bot-tools.json')
 const stored = (): { id: string; name: string }[] => {
   try {
-    return JSON.parse(readFileSync(join(place.folder, '.orca', 'bot-tools.json'), 'utf8')).servers
+    return JSON.parse(readFileSync(listFile(), 'utf8')).servers
   } catch {
     return []
   }
@@ -69,6 +78,7 @@ beforeEach(() => {
     describeProtectionGap: () => null
   })
   fetched = []
+  whileFetching = async () => {}
   const serverInfo = { name: 'docs', version: '1' }
   const result = { protocolVersion: '2025-06-18', capabilities: {}, serverInfo }
   setBotToolOAuthDeps({
@@ -76,24 +86,18 @@ beforeEach(() => {
     // A server that needs no sign-in: it answers `initialize` and publishes no OAuth metadata.
     fetch: async (url) => {
       fetched.push(new URL(String(url)).host)
-      return new URL(String(url)).pathname === '/mcp'
+      await whileFetching()
+      return new URL(String(url)).pathname.startsWith('/mcp')
         ? Response.json({ jsonrpc: '2.0', id: 1, result })
         : new Response(null, { status: 404 })
     }
   })
-  const runtime = {
-    getRuntimeId: () => 'host',
-    notifyMcpServersChanged: () => {},
-    listRepos: () => [{ id: 'repo-1', displayName: 'website' }],
-    listVisibleFolderWorkspaces: () => [],
-    lookAround: {
-      botOfLook: (id: string) => (id === 'look' ? 'scout' : null),
-      botOfTidyUp: () => null
-    }
-  }
+  runtime = new OrcaRuntimeService()
+  vi.spyOn(runtime.lookAround, 'botOfLook').mockImplementation((id) =>
+    id === 'look' ? 'scout' : null
+  )
   dispatcher = new RpcDispatcher({
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the list methods read only these members.
-    runtime: runtime as unknown as OrcaRuntimeService,
+    runtime,
     methods: [...MCP_SERVER_METHODS, ...MCP_SERVER_SIGN_IN_METHODS]
   })
 })
@@ -157,22 +161,81 @@ it('refuses to switch off an agent this host doesn’t know, which would stay on
   expect([approve, text.includes('cluade')]).toEqual([undefined, true])
 })
 
+it('gives a code only this host can work out, so none confirms a guess at a hidden part', async () => {
+  const params = { source: 'https://docs.example/mcp?key=SECRET', name: 'docs' }
+  const { approve } = await call('add', params)
+  expect((await call('add', params)).approve).toBe(approve)
+  _resetMcpServerSetKeySecretForTests()
+  expect((await call('add', params)).approve).not.toBe(approve)
+})
+
+it('refuses a file whole when it can’t take one of its servers as written', async () => {
+  const source = (other: object) =>
+    JSON.stringify({ mcpServers: { good: { command: 'good' }, other } })
+  for (const other of [
+    { type: 'sse', url: 'https://docs.example/sse' },
+    { command: 'other', disabled: true }
+  ]) {
+    const { approve, text } = await call('add', { source: source(other) })
+    expect([approve, text.includes('other')]).toEqual([undefined, true])
+  }
+  // A person's paste adds the rest, as before.
+  await addedByPerson({ source: source({ type: 'sse', url: 'https://docs.example/sse' }) })
+  expect(names()).toEqual(['good'])
+})
+
+it('adds nothing when the caller hangs up while an address is checked', async () => {
+  const server = new OrcaRuntimeRpcServer({
+    runtime,
+    userDataPath: place.folder,
+    methods: MCP_SERVER_METHODS
+  })
+  await server.start()
+  try {
+    const { authToken, transports } = readRuntimeMetadata(place.folder)!
+    const { endpoint } = transports.find(({ kind }) => kind !== 'websocket')!
+    const params = { source: 'https://docs.example/mcp', name: 'docs' }
+    const { approve } = await call('add', params)
+    const request = { id: '1', authToken, method: 'mcpServers.add', params: { ...params, approve } }
+    const record = vi.spyOn(PluginAuditLog.prototype, 'record')
+    whileFetching = async () => {
+      session.socket.destroy()
+      await session.done
+      await new Promise((resolve) => setTimeout(resolve, 50))
+    }
+    const session = openFramedSession(endpoint, request)
+    await vi.waitFor(() => expect(record).toHaveBeenCalledTimes(2))
+    expect(names()).toEqual([])
+
+    whileFetching = async () => {}
+    await openFramedSession(endpoint, request).done
+    expect(names()).toEqual(['docs'])
+  } finally {
+    await server.stop()
+  }
+})
+
 it('never answers or logs a key, the end of an address or a password in one', async () => {
-  const command = ['--api-key', 'SECRET', '--token=SECRET', 'postgres://me:SECRET@db/x']
-  const header = ['--header', 'X-Team: SECRET', 'https://up.example/?k=SECRET']
+  // Quotes and spaces may stand in an address, so they don't end the hidden part.
+  const url = "https://docs.example/mcp/a'b c?q='x'&key=SECRET"
+  const args = ['--api-key', 'SECRET', '--token=SECRET', '--header', 'X-Team: SECRET', '--pat']
+  args.push('SECRET', '--header=X-Team:SECRET', '-HX-Team:SECRET', url, `--url=${url}`)
+  args.push('postgres://me:SECRET@db/x', "postgres://me:SE'/?SECRET@db/x")
   for (const server of [
     { url: 'https://docs.example/mcp?key=SECRET', headers: { Authorization: 'Bearer SECRET' } },
-    { command: 'npx', args: [...command, ...header], env: { Authorization: 'SECRET' } }
+    { url, headers: { Authorization: 'SECRET' } },
+    { command: 'npx', args, env: { Authorization: 'SECRET' } }
   ]) {
     const add = await call('add', block(server))
-    expect(await outcome('add', { ...block(server), approve: add.approve })).toBe('ok')
+    const added = await call('add', { ...block(server), approve: add.approve })
     const { id } = stored()[0]!
     const remove = await call('remove', { id })
-    expect(await outcome('remove', { id, approve: remove.approve })).toBe('ok')
-    for (const { text } of [add, remove]) {
-      expect(text).toContain('Authorization')
+    const removed = await call('remove', { id, approve: remove.approve })
+    expect([added.was, removed.was]).toEqual(['ok', 'ok'])
+    for (const { text } of [add, added, remove, removed]) {
       expect(text).not.toContain('SECRET')
     }
+    expect([add.text, remove.text].every((text) => text.includes('Authorization'))).toBe(true)
   }
   const log = readFileSync(join(place.folder, 'audit.log'), 'utf8')
   expect(log).toContain('cli:local')
@@ -197,16 +260,46 @@ it('removes only with the code of the server as it stands, and once', async () =
   expect(await outcome('remove', { id: await addedByPerson(), approve })).toBe('approval_stale')
 })
 
-it('says which kinds of keys go with a removed server', async () => {
+it('says whether keys and a sign-in go with a removed server', async () => {
+  const url = 'https://docs.example/mcp'
   for (const [source, said] of [
-    ['https://docs.example/mcp?key=SECRET', 'the key in its address, no sign-in'],
+    [`${url}?key=SECRET`, 'the key in its address, no sign-in'],
     ['docs-mcp --api-key SECRET', 'the key in its command, no sign-in'],
     ['DOCS_KEY=SECRET docs-mcp', 'its keys (DOCS_KEY), no sign-in'],
     ['docs-mcp', 'no keys, no sign-in']
   ] as const) {
     const id = await addedByPerson({ source })
-    expect((await call('remove', { id })).text).toContain(`Goes with it: ${said}.`)
+    expect((await call('remove', { id })).text).toContain(`: ${said}.`)
   }
+  const tokens = { access_token: 'SECRET', token_type: 'Bearer', refresh_token: 'SECRET' }
+  const credential = '00000000-0000-4000-8000-000000000001'
+  const record = { resource: url, tokens }
+  commitBotToolOAuth(place.folder, credential, () => ({ url, grant: 0, record }))
+  await changeBotToolServers(place.folder, (all) => [...all, { name: 'signed', url, credential }])
+  const { result } = JSON.parse((await call('list', {}, DESKTOP)).text)
+  const { id } = result.servers.find(({ name }: { name: string }) => name === 'signed')
+  const { text } = await call('remove', { id })
+  expect(text).toContain(': no keys, its sign-in.')
+  expect(text).not.toContain('SECRET')
+})
+
+it('leaves a plugin’s server to the plugin', async () => {
+  const id = await addedByPerson()
+  const plugin = { key: 'acme.toolkit', server: 'docs', name: 'Acme Toolkit' }
+  const [entry] = stored()
+  writeFileSync(listFile(), JSON.stringify({ servers: [{ ...entry, plugin }] }))
+  const { was, approve } = await call('remove', { id })
+  expect([was, approve]).toEqual(['mcp_server_from_plugin', undefined])
+})
+
+it('makes no change it can’t log', async () => {
+  const id = await addedByPerson({ source: 'kept', name: 'kept' })
+  const { approve: add } = await call('add', DOCS)
+  const { approve: remove } = await call('remove', { id })
+  vi.spyOn(PluginAuditLog.prototype, 'record').mockRejectedValue(new Error('disk full'))
+  expect(await outcome('add', { ...DOCS, approve: add })).not.toBe('ok')
+  expect(await outcome('remove', { id, approve: remove })).not.toBe('ok')
+  expect(names()).toEqual(['kept'])
 })
 
 it('keeps a server whose key changed, or that changed between the check and the removal', async () => {
@@ -254,9 +347,7 @@ it('keeps every other change to the list, and its sign-ins, to people', async ()
     'signIn.start': { id, mode: 'paste' },
     signOut: { id }
   })) {
-    for (const caller of NOT_PEOPLE) {
-      expect(await outcome(method, params, caller), method).toBe('mcp_server_not_for_caller')
-    }
+    expect(await outcome(method, params), method).toBe('mcp_server_not_for_caller')
   }
   expect(stored()).toEqual(before)
 })

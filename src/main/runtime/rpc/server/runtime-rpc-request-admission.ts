@@ -18,7 +18,8 @@ const DISCONNECT_FORWARDED_METHODS = new Set([
   'google.drive.move',
   'google.drive.upload',
   'linear.commentEdit',
-  'linear.commentDelete'
+  'linear.commentDelete',
+  'mcpServers.add'
 ])
 
 export class RuntimeRpcRequestAdmission extends RuntimeRpcBinaryRouting {

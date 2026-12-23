@@ -28,9 +28,6 @@ import { peopleOnly } from './mcp-servers-command-line'
 /** The device asking, by the identity its connection proved; only it may wait on, finish or cancel. */
 function signInOwner(context: RpcContext): string {
   peopleOnly(context)
-  if (!context.caller) {
-    throw new Error('This client can’t sign in to servers on this computer.')
-  }
   return rpcCallerOperationKey(context.caller)
 }
 

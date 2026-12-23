@@ -10,8 +10,9 @@ import {
 } from '../../shared/mcp-servers/mcp-server-shown-target'
 import { parseMcpServersPaste } from '../../shared/bot-tool-paste'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
+import { MCP_SERVER_SOURCE_MAX_LENGTH } from '../../shared/rpc-contract/mcp-servers-params'
+import type { RuntimeStatus } from '../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { RuntimeRepoList } from '../../shared/worktree/catalog/runtime-worktree-contracts'
-import { assertHostCapability } from '../accounts/host-sign-in-driver'
 import { readBodyFile } from '../arguments/command-body-input'
 import { getPresentNonBlankStringFlag, getRequiredStringFlag } from '../arguments/flags'
 import { callerChat } from '../automations/automation-caller-chat'
@@ -23,25 +24,48 @@ import { mcpServerSummary } from './mcp-list'
 const invalid = (message: string): RuntimeClientError =>
   new RuntimeClientError('invalid_argument', message)
 
-/** A host from before the approval would act at once, so it is asked first and sent nothing else. */
-const assertHostAsksFirst = (ctx: HandlerContext): Promise<void> =>
-  assertHostCapability(
-    ctx,
-    MCP_SERVERS_CLI_APPROVAL_RUNTIME_CAPABILITY,
-    'Update Orca on that host to add or remove MCP servers from the command line.'
-  )
+/** The host's system. A host from before the approval would act at once, so it gets this question only. */
+async function hostThatAsksFirst({ client }: HandlerContext): Promise<NodeJS.Platform> {
+  const { capabilities, hostPlatform } = (await client.call<RuntimeStatus>('status.get')).result
+  if (!capabilities?.includes(MCP_SERVERS_CLI_APPROVAL_RUNTIME_CAPABILITY)) {
+    throw new RuntimeClientError(
+      'incompatible_runtime',
+      'Update Orca on that host to add or remove MCP servers from the command line.'
+    )
+  }
+  return hostPlatform ?? process.platform
+}
 
-/** Text typed as an argument stands in shell history and process lists, so it may hold no key. */
-function assertNoKeyTyped(source: string): void {
-  const holdsKey = parseMcpServersPaste(source, process.platform).some(
+/** Text typed as an argument stands in shell history and process lists, so it may hold no key.
+ *  Read as the host reads it: Windows keeps the backslashes in a start command. */
+function assertNoKeyTyped(source: string, host: NodeJS.Platform): void {
+  let unread = false
+  const servers = parseMcpServersPaste(source, host, undefined, () => (unread = true))
+  const holdsKey = servers.some(
     (server) =>
       mcpServerKeyNames(server).length > 0 || shownMcpServerTarget(server).includes(MCP_HIDDEN_PART)
   )
-  if (holdsKey) {
+  if (unread || holdsKey) {
     throw invalid(
       'Give headers, environment values, an address with a ? and anything that looks like a key with --file <path>, or --file - for stdin, so they stay out of shell history and process lists.'
     )
   }
+}
+
+async function sourceFile(path: string, cwd: string): Promise<string> {
+  const text = await readBodyFile(path, cwd)
+  const from = path === '-' ? 'stdin' : path
+  if (!text.trim()) {
+    throw invalid(`${from} is empty.`)
+  }
+  if (text.length > MCP_SERVER_SOURCE_MAX_LENGTH) {
+    throw invalid(`${from} is longer than ${MCP_SERVER_SOURCE_MAX_LENGTH} characters.`)
+  }
+  // What stands for a byte that isn't UTF-8: a key would be saved damaged.
+  if (text.includes('\uFFFD')) {
+    throw invalid(`${from} isn’t UTF-8 text.`)
+  }
+  return text
 }
 
 function splitFlag(ctx: HandlerContext, name: string): string[] | undefined {
@@ -89,16 +113,16 @@ const add: CommandHandler = async (ctx) => {
   if ((typed === undefined) === (file === undefined)) {
     throw invalid('Give a URL or start command, or --file <path|->, and not both.')
   }
+  const platform = await hostThatAsksFirst(ctx)
   if (typed !== undefined) {
-    assertNoKeyTyped(typed)
+    assertNoKeyTyped(typed, platform)
   }
-  await assertHostAsksFirst(ctx)
   const name = getPresentNonBlankStringFlag(flags, 'name')
   const agentsOff = splitFlag(ctx, 'agents-off')
   const projects = splitFlag(ctx, 'projects')
   const approve = getPresentNonBlankStringFlag(flags, 'approve')
   const response = await client.call<{ servers: McpServer[] }>('mcpServers.add', {
-    source: typed ?? (await readBodyFile(file!, cwd)),
+    source: typed ?? (await sourceFile(file!, cwd)),
     ...(name ? { name } : {}),
     ...(agentsOff ? { agentsOff } : {}),
     ...(projects ? { workspaces: await onlyProjects(ctx, projects) } : {}),
@@ -123,7 +147,7 @@ const add: CommandHandler = async (ctx) => {
 const remove: CommandHandler = async (ctx) => {
   const { flags, client, json } = ctx
   const selector = getRequiredStringFlag(flags, 'name')
-  await assertHostAsksFirst(ctx)
+  await hostThatAsksFirst(ctx)
   const { servers } = (await client.call<{ servers: McpServer[] }>('mcpServers.list', {})).result
   const server =
     servers.find(({ name }) => name === selector) ?? servers.find(({ id }) => id === selector)

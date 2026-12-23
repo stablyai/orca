@@ -3,11 +3,16 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { dispatch } from '../dispatch/dispatch'
+import { cliErrorExitCode } from '../output/cli-exit-code'
 import { ignoresRemoteSelection } from '../dispatch/remote-selection-scope'
 import { RuntimeClient } from '../runtime/client'
+import { RuntimeClientError } from '../runtime/connection/types'
 
 const CAPABILITY = 'mcp-servers.cli-approval.v1'
 const DETAIL = 'https://docs.example/mcp?key=SECRET'
+const status = (hostPlatform = 'linux') => ({
+  'status.get': { capabilities: [CAPABILITY], hostPlatform }
+})
 let cwd: string
 let printed: string[]
 
@@ -35,6 +40,7 @@ beforeEach(() => {
 })
 afterEach(() => {
   vi.restoreAllMocks()
+  vi.unstubAllEnvs()
   rmSync(cwd, { recursive: true, force: true })
 })
 
@@ -50,13 +56,16 @@ it('sends an older host, which would act at once, only the question what it can 
 })
 
 it('takes keys only from a file or stdin, and repeats none it finds on the command line', async () => {
-  const { calls, run } = host({})
+  const { calls, run } = host(status())
   for (const source of [
     'DOCS_KEY=SECRET docs-mcp',
     "claude mcp add --transport http docs https://docs.example/mcp --header 'X-Key: SECRET'",
     DETAIL,
     'docs-mcp --api-key SECRET',
-    'docs-mcp postgres://me:SECRET@db/x'
+    'docs-mcp postgres://me:SECRET@db/x',
+    `docs-mcp "https://docs.example/a'b?sig=SECRET"`,
+    'docs-mcp --header=X-Team:SECRET',
+    '{"mcpServers":{"docs":{"command":"docs"},"old":{"type":"sse","url":"https://x/?k=SECRET"}}}'
   ]) {
     const error = await run('add', { source }).then(
       () => null,
@@ -65,7 +74,33 @@ it('takes keys only from a file or stdin, and repeats none it finds on the comma
     expect(error?.message, source).toContain('--file')
     expect(error?.message).not.toContain('SECRET')
   }
-  expect(calls).toEqual([])
+  expect(new Set(calls.map(([method]) => method))).toEqual(new Set(['status.get']))
+})
+
+it('reads a start command as the host it is for will', async () => {
+  const source = String.raw`"C:\Program Files\docs\srv.exe" --dir C:\data\ `.trim()
+  const windows = host({ ...status('win32'), 'mcpServers.add': { servers: [] } })
+  await windows.run('add', { source })
+  expect(windows.calls.at(-1)).toMatchObject(['mcpServers.add', { source }])
+  const linux = host(status('linux'))
+  await expect(linux.run('add', { source })).rejects.toThrow()
+  expect(linux.calls.map(([method]) => method)).toEqual(['status.get'])
+})
+
+it('sends no file that is empty, too large or not UTF-8, which would save a damaged key', async () => {
+  const { calls, run } = host(status())
+  for (const bytes of [' \n', 'x'.repeat(65_537), Buffer.from('K\u00e9Y=1 docs-mcp', 'latin1')]) {
+    writeFileSync(join(cwd, 'server.txt'), bytes)
+    await expect(run('add', { file: 'server.txt' })).rejects.toThrow('server.txt')
+  }
+  expect(calls.map(([method]) => method)).not.toContain('mcpServers.add')
+})
+
+it('ends a stop with exit code 3, so a script can tell it from a failure', () => {
+  const stopped = new RuntimeClientError('approval_required', 'stop')
+  expect([cliErrorExitCode(stopped, ['mcp', 'add']), cliErrorExitCode(stopped, ['repo'])]).toEqual([
+    3, 1
+  ])
 })
 
 it('sends a file’s text whole and prints no address or key back', async () => {
@@ -83,11 +118,12 @@ it('sends a file’s text whole and prints no address or key back', async () => 
     sharedProcess: false
   }
   const { calls, run } = host({
-    'status.get': { capabilities: [CAPABILITY] },
+    ...status(),
     'repo.list': { repos: [{ id: 'repo-1', displayName: 'website' }] },
     'folderWorkspace.list': { folderWorkspaces: [{ id: 'notes', name: 'Notes' }] },
     'mcpServers.add': { server: added, servers: [added] }
   })
+  vi.stubEnv('ORCA_AGENT_SESSION_ID', 'chat-1')
   const flags = { file: 'server.json', projects: 'website,Notes', 'agents-off': 'codex' }
   await run('add', { ...flags, approve: 'add1-x' })
   await run('add', flags, false)
@@ -95,7 +131,9 @@ it('sends a file’s text whole and prints no address or key back', async () => 
     source: text,
     agentsOff: ['codex'],
     workspaces: { later: false, on: ['repo-1', 'folder:notes'], off: [] },
-    approve: 'add1-x'
+    approve: 'add1-x',
+    // What the host refuses a bot's read-only run by.
+    callerSessionId: 'chat-1'
   })
   expect(printed.join('\n')).toContain('docs')
   expect(printed.join('\n')).not.toMatch(/SECRET|example/)
@@ -103,7 +141,7 @@ it('sends a file’s text whole and prints no address or key back', async () => 
 
 it('refuses a project it can’t pin to one, instead of adding for all', async () => {
   const { calls, run } = host({
-    'status.get': { capabilities: [CAPABILITY] },
+    ...status(),
     'repo.list': {
       repos: [
         { id: 'repo-1', displayName: 'website' },

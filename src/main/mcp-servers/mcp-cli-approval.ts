@@ -1,7 +1,7 @@
 // The stop a command line meets before it adds or removes a server: the first call changes nothing,
 // says what would change and gives a fingerprint; the same call with it goes ahead. It stops
 // mistakes and leaves a log line. It is no lock: a program running as this user can repeat the call.
-import { createHash, createHmac } from 'node:crypto'
+import { createHmac } from 'node:crypto'
 import type { BotToolServer } from '../../shared/bot-tools'
 import {
   ALL_MCP_SERVER_WORKSPACES,
@@ -18,23 +18,23 @@ import {
 } from '../../shared/mcp-servers/mcp-server-shown-target'
 import {
   PLUGIN_APPROVAL_REQUIRED_CODE,
-  PLUGIN_APPROVAL_STALE_CODE
+  PLUGIN_APPROVAL_STALE_CODE,
+  PluginCliError
 } from '../../shared/plugins/approval/plugin-cli-approval'
 import { botToolCredentialsReader } from '../bots/bot-tool-credentials'
 import { botToolSignInStatusOf } from '../bots/tool-oauth/bot-tool-oauth-tokens'
 import { entryById, removeMcpServer, serverVersion, type HostEntry } from './mcp-host-list'
 import { addMcpServers, assertMcpServerNamesFree } from './mcp-host-list-add'
 import { mcpHostListFolder } from './mcp-host-list-folder'
-import { assertNotFromPlugin } from './mcp-plugin-server-mark'
+import { pluginMarkOf } from './mcp-plugin-server-mark'
 import { mcpServerSetKeySecret } from './mcp-server-set-key-secret'
+import { McpServersError } from './mcp-servers-error'
 
 type Kind = 'http' | 'command'
 type ApprovalRequest = {
   action: 'add' | 'remove'
   approvalFingerprint: string
-  approveFlag: string
   servers: { name: string; transport: Kind; target?: string; keyNames: string[] }[]
-  nextSteps: string[]
 }
 export type McpCliCall = {
   /** The fingerprint the call carries. */
@@ -43,26 +43,21 @@ export type McpCliCall = {
   actor: `cli:${string}`
 }
 
-/** Passed to the CLI with its `data`, as a plugin's approval is. */
-class McpApprovalRequiredError extends Error {
-  readonly code: string
-  constructor(
-    message: string,
-    readonly data: ApprovalRequest,
-    stale: boolean
-  ) {
-    super(message)
-    this.name = 'McpApprovalRequiredError'
-    this.code = stale ? PLUGIN_APPROVAL_STALE_CODE : PLUGIN_APPROVAL_REQUIRED_CODE
-  }
-}
-
 const kindOf = (server: BotToolServer): Kind => ('url' in server ? 'http' : 'command')
 const listed = (values: readonly string[]): string => values.join(', ')
 
+/** Keyed, since it covers what is hidden too: a plain digest would confirm a guess at that. */
+async function fingerprinter(kind: 'add1' | 'rm1'): Promise<(covered: unknown) => string> {
+  const secret = await mcpServerSetKeySecret()
+  return (covered) => {
+    const hmac = createHmac('sha256', secret).update(`orca-mcp-${kind}`).update('\0')
+    return `${kind}-${hmac.update(JSON.stringify(covered)).digest('hex').slice(0, 32)}`
+  }
+}
+
 function assertApproved(
   given: string | undefined,
-  request: Pick<ApprovalRequest, 'action' | 'approvalFingerprint' | 'servers'>,
+  request: ApprovalRequest,
   lines: readonly string[]
 ): void {
   const { action, approvalFingerprint } = request
@@ -74,7 +69,8 @@ function assertApproved(
   const lead = stale
     ? `Nothing was changed: that code is for something else, or something changed since. This is what the command would ${action} now:`
     : `Nothing was changed. This is what the command would ${action}:`
-  throw new McpApprovalRequiredError(
+  throw new PluginCliError(
+    stale ? PLUGIN_APPROVAL_STALE_CODE : PLUGIN_APPROVAL_REQUIRED_CODE,
     [lead, ...lines].join('\n'),
     {
       ...request,
@@ -83,8 +79,7 @@ function assertApproved(
         `Confirm with your user first, unless they already asked for exactly this.`,
         `To ${action} it, run the same command again with ${approveFlag}`
       ]
-    },
-    stale
+    }
   )
 }
 
@@ -154,9 +149,8 @@ export async function addMcpServersFromCli(
     target: shownMcpServerTarget(server),
     keyNames: mcpServerKeyNames(server)
   }))
-  // Everything that decides what runs or is reached; a script may keep it, so a key's value isn't in it.
-  const covered = JSON.stringify([
-    'orca-mcp-add-v1',
+  // Everything that decides what runs or is reached.
+  const approvalFingerprint = (await fingerprinter('add1'))([
     given.map((server) => [
       server.name,
       ...('url' in server ? ['http', server.url] : ['command', server.command, server.args]),
@@ -165,7 +159,6 @@ export async function addMcpServersFromCli(
     agentsOff,
     [later, [...on].sort(), [...off].sort()]
   ])
-  const approvalFingerprint = `add1-${createHash('sha256').update(covered).digest('hex').slice(0, 32)}`
   assertApproved(call.approve, { action: 'add', approvalFingerprint, servers }, [
     ...servers.map(
       ({ name, target, keyNames }) =>
@@ -173,8 +166,8 @@ export async function addMcpServersFromCli(
     ),
     `Projects: ${projectsLine({ later, on, off }, call.projectName)}`,
     `Agents: all${agentsOff.length > 0 ? ` except ${listed(agentsOff)}` : ''}`,
-    'Every later session of these agents starts or contacts it; running chats get it on their next turn.',
-    'The code covers all of this, but not the values of keys. It stops mistakes and is no lock.'
+    'Later sessions of these agents in these projects start or contact it; running chats get it on their next turn.',
+    `The code covers all of this and what ${MCP_HIDDEN_PART} hides, but not the values of named keys. It stops mistakes and is no lock.`
   ])
   let added: McpServer[] = []
   await audited(call, 'mcpServers.add', given, folder, async () => {
@@ -184,7 +177,8 @@ export async function addMcpServersFromCli(
       folder
     )
   })
-  return added
+  // As shown before: the list's own view holds the whole address and command.
+  return added.map((server, i) => ({ ...server, detail: servers[i]!.target }))
 }
 
 /** What is saved for a server and ends with it, by name only. */
@@ -213,19 +207,15 @@ export async function removeMcpServerFromCli(
   call: McpCliCall,
   folder = mcpHostListFolder()
 ): Promise<void> {
-  // Keyed: it covers saved values too, and a plain digest of one could be guessed.
-  const secret = await mcpServerSetKeySecret()
-  const fingerprintOf = ({ server, extras }: HostEntry): string => {
-    const covered = JSON.stringify([
-      'orca-mcp-remove-v1',
-      id,
-      serverVersion(folder, server),
-      extras
-    ])
-    return `rm1-${createHmac('sha256', secret).update(covered).digest('hex').slice(0, 32)}`
-  }
+  const fingerprintOf = await fingerprinter('rm1')
   const check = (entry: HostEntry): void => {
-    assertNotFromPlugin(entry.extras)
+    const plugin = pluginMarkOf(entry.extras)
+    if (plugin) {
+      throw new McpServersError(
+        'mcp_server_from_plugin',
+        `${plugin.name} adds this server, so it goes only with that plugin.`
+      )
+    }
     const { server } = entry
     const transport = kindOf(server)
     const { keyNames, line } = savedWith(server, folder)
@@ -233,7 +223,7 @@ export async function removeMcpServerFromCli(
       call.approve,
       {
         action: 'remove',
-        approvalFingerprint: fingerprintOf(entry),
+        approvalFingerprint: fingerprintOf([id, serverVersion(folder, server), entry.extras]),
         servers: [{ name: server.name, transport, keyNames }]
       },
       [

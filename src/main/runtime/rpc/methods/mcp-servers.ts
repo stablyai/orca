@@ -118,6 +118,10 @@ export const MCP_SERVER_METHODS = [
       onHost(
         context,
         async () => {
+          if (!isPersonRpcCaller(context)) {
+            const added = await addForCommandLine(params, context)
+            return { ...changed(added[0]!), servers: added }
+          }
           const given =
             'config' in params
               ? [resolveBotToolInput(params.config)]
@@ -125,14 +129,8 @@ export const MCP_SERVER_METHODS = [
           // A name the user gave is refused when taken; a paste's own names move to a free one.
           const nameGiven = 'config' in params || (params.name !== undefined && given.length === 1)
           const { workspaces, agentsOff } = params
-          const servers = isPersonRpcCaller(context)
-            ? await addMcpServers(given, {
-                nameGiven,
-                signal: context.signal,
-                workspaces,
-                agentsOff
-              })
-            : await addForCommandLine(given, params, context)
+          const { signal } = context
+          const servers = await addMcpServers(given, { nameGiven, signal, workspaces, agentsOff })
           return { ...changed(servers[0]), servers }
         },
         'written',

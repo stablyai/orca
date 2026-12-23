@@ -20,8 +20,13 @@ const ServerName = lazyZodSchema(() =>
 export const McpServersList = lazyZodSchema(() => z.object({}))
 
 // A server's URL or start command, an mcpServers block, or `claude/codex mcp add` lines.
+export const MCP_SERVER_SOURCE_MAX_LENGTH = 65_536
 const PasteSource = lazyZodSchema(() =>
-  z.string().trim().min(1, 'Paste a URL or the command that starts the server').max(65_536)
+  z
+    .string()
+    .trim()
+    .min(1, 'Paste a URL or the command that starts the server')
+    .max(MCP_SERVER_SOURCE_MAX_LENGTH)
 )
 
 // A command line caller's: the fingerprint its refused first call gave, and the chat it ran in, so a

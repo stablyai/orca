@@ -108,7 +108,10 @@ function skipLeadingJsonComments(text: string): string {
   return text.slice(scanner.getTokenOffset())
 }
 
-function pastedConfigServers(text: string): AgentMcpConfigEntry[] | null {
+/** Told of each entry the paste names that isn't added, or that its own config has switched off. */
+type OnLeftOut = (name: string) => void
+
+function pastedConfigServers(text: string, onLeftOut: OnLeftOut): AgentMcpConfigEntry[] | null {
   const errors: ParseError[] = []
   // Close copied entries on a new line so a trailing // comment cannot swallow the brace.
   const raw: unknown = parseJsonc(text.startsWith('"') ? `{${text}\n}` : text, errors, {
@@ -117,25 +120,30 @@ function pastedConfigServers(text: string): AgentMcpConfigEntry[] | null {
   if (errors.length > 0 || typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
     return null
   }
+  const readAll = (entries: object) =>
+    Object.entries(entries).flatMap(([name, entry]) => {
+      const read = agentMcpConfigEntry(name, entry, 'pasted-json')
+      if (!read || read.disabled) {
+        onLeftOut(name)
+      }
+      return read ? [read] : []
+    })
   const root = Object.fromEntries(Object.entries(raw))
   const block = root.mcpServers ?? root.servers
   if (block !== undefined) {
     if (typeof block !== 'object' || block === null || Array.isArray(block)) {
       return null
     }
-    return Object.entries(block).flatMap(([name, entry]) => {
-      const read = agentMcpConfigEntry(name, entry, 'pasted-json')
-      return read ? [read] : []
-    })
+    return readAll(block)
   }
   const single = agentMcpConfigEntry('', root, 'pasted-json')
   if (single) {
+    if (single.disabled) {
+      onLeftOut(single.server.name)
+    }
     return [single]
   }
-  return Object.entries(root).flatMap(([name, entry]) => {
-    const read = agentMcpConfigEntry(name, entry, 'pasted-json')
-    return read ? [read] : []
-  })
+  return readAll(root)
 }
 
 /** A `$NAME` the shell would fill in: anywhere outside single quotes, respecting double quotes and escapes. */
@@ -267,14 +275,15 @@ function mcpAddLineServer(
 export function parseMcpServersPaste(
   source: string,
   platform: NodeJS.Platform,
-  t: CopyTranslate = englishTranslate
+  t: CopyTranslate = englishTranslate,
+  onLeftOut: OnLeftOut = () => {}
 ): BotToolServer[] {
   const text = source.trim()
   let servers: PastedServer[]
   const config = skipLeadingJsonComments(text)
   // A quoted executable path (a Windows "Program Files" one) is a command, not a JSON fragment.
   if (config.startsWith('{') || /^"[^"\\]*"\s*:/.test(config)) {
-    const read = pastedConfigServers(config)
+    const read = pastedConfigServers(config, onLeftOut)
     if (read === null) {
       throw new Error(t('mcpServers.paste.badJson', 'Check the pasted JSON: it doesn’t parse.'))
     }
