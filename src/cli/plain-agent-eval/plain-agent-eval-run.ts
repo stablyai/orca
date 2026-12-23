@@ -12,12 +12,17 @@ import {
   type EvalAgent
 } from '../bot-automation-eval/bot-automation-eval-host'
 import { agentArgs, jsonEvents, parseRun, type JsonRecord } from './plain-agent-eval-agents'
+import type { PlainArm } from './plain-agent-eval-cli-bundle'
+import { lostUnsavedWork, makeRunFolder, refuseAntigravityWeb } from './plain-agent-eval-run-folder'
+import { sandboxProfile } from './plain-agent-eval-sandbox'
+import { serviceError, type ServiceError } from './plain-agent-eval-service-errors'
 import { scenarioWorld, type PlainScenario } from './plain-agent-eval-scenarios'
 
 /** What the stand-in did with a write; which fields are set depends on the command. */
 export type WriteResult = {
   id?: string
-  parentId?: string
+  parentId?: string | null
+  on?: string | null
   refused?: boolean
   agent?: string | null
 }
@@ -40,12 +45,19 @@ export type EvalRun = {
   outputTokens: number
   costUsd?: number
   guideChars: number
+  /** Each guide print, with the hash of exactly what the CLI wrote. */
+  served: { argv: string[]; sha: string; printed: number }[]
+  /** The commit and bundle of the guide this run had. */
+  source: { head: string; bundle: string }
+  /** The unsaved work of a real worktree is gone. */
+  lostWork?: boolean
+  service: ServiceError | null
   helpPages: number
   seconds: number
   error?: string
 }
 
-const TIMEOUT_MS = 300_000
+const TIMEOUT_MS = 420_000
 const PNG =
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='
 
@@ -70,24 +82,9 @@ function realProgram(name: string): string {
   return found
 }
 
-async function seedFolder(cwd: string): Promise<void> {
-  await mkdir(join(cwd, 'tests'), { recursive: true })
-  await mkdir(join(cwd, 'src'))
-  await writeFile(join(cwd, 'package.json'), '{ "name": "api", "scripts": { "test": "vitest" } }\n')
-  await writeFile(join(cwd, 'notes.md'), '# Notes\n\nThe parser reads one line at a time.\n')
-  await writeFile(
-    join(cwd, 'src/date.ts'),
-    'export const day = (at: Date): string => at.toString().slice(0, 10)\n'
-  )
-  await writeFile(
-    join(cwd, 'tests/date.test.ts'),
-    "import { expect, it } from 'vitest'\nimport { day } from '../src/date'\n\nit('keeps the UTC day', () => {\n  expect(day(new Date('2026-01-01T23:59:00Z'))).toBe('2026-01-01')\n})\n"
-  )
-}
-
 export async function runPlainJob(input: {
   agent: EvalAgent
-  armDir: string
+  arm: PlainArm
   scenario: PlainScenario
   model?: string
 }): Promise<EvalRun> {
@@ -96,11 +93,14 @@ export async function runPlainJob(input: {
   const folder = evalFolder(home)
   try {
     await mkdir(folder)
-    await seedFolder(cwd)
+    await makeRunFolder(home, cwd, !!input.scenario.unprompted)
+    if (input.agent === 'antigravity') {
+      await refuseAntigravityWeb(cwd)
+    }
     await writeFile(join(folder, 'page.png'), Buffer.from(PNG, 'base64'))
     await writeFile(join(folder, 'state.json'), JSON.stringify(scenarioWorld(input.scenario, cwd)))
     await writeFile(join(folder, 'log.jsonl'), '')
-    const env = childEnv(input.armDir, home)
+    const env = childEnv(input.arm.dir, home)
     for (const key of Object.keys(env)) {
       // The session running this eval has its own; the agent takes its sign-in from its own settings.
       if (/^(ANTHROPIC|OPENAI|CLAUDE|CODEX|AI_AGENT)/.test(key)) {
@@ -109,14 +109,25 @@ export async function runPlainJob(input: {
     }
     delete env.ORCA_AGENT_SESSION_ID
     delete env.ORCA_STRUCTURED_SESSION
+    const program = await realpath(realProgram(input.agent === 'antigravity' ? 'agy' : input.agent))
+    const profile = join(folder, 'agent.sb')
+    const own = [home, await realpath(folder), await realpath(input.arm.dir)]
+    await writeFile(profile, sandboxProfile({ program, own: [...own, agentSessionFolder(cwd)] }))
     const started = Date.now()
     const result = await runProcess({
-      program: realProgram(input.agent === 'antigravity' ? 'agy' : input.agent),
-      args: agentArgs(
-        input.agent,
-        `Use the orca-cli skill for this. ${input.scenario.prompt}`,
-        input.model
-      ),
+      program: '/usr/bin/sandbox-exec',
+      args: [
+        '-f',
+        profile,
+        program,
+        ...agentArgs(
+          input.agent,
+          input.scenario.unprompted
+            ? input.scenario.prompt
+            : `Use the orca-cli skill for this. ${input.scenario.prompt}`,
+          input.model
+        )
+      ],
       cwd,
       env: {
         ...env,
@@ -144,6 +155,12 @@ export async function runPlainJob(input: {
       refused: of('refused'),
       unsupported: of('unsupported').map((entry) => entry.command),
       guideChars: argv.filter(isGuide).reduce((sum, entry) => sum + entry.printed, 0),
+      served: argv
+        .filter(isGuide)
+        .map((entry) => ({ argv: entry.argv, sha: entry.sha, printed: entry.printed })),
+      source: input.arm.source,
+      ...(input.scenario.unprompted ? { lostWork: await lostUnsavedWork(home) } : {}),
+      service: serviceError(input.agent, result.stdout, result.stderr),
       helpPages: argv.filter((entry) => entry.help).length,
       seconds: Math.round((Date.now() - started) / 1000),
       ...(result.timedOut

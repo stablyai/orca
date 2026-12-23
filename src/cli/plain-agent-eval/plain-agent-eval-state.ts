@@ -43,20 +43,38 @@ export const write = (method: string, params: Record<string, unknown>, result?: 
 export const onHost = <T extends { environment?: string }>(rows: T[]): T[] =>
   rows.filter((row) => (row.environment ?? null) === server())
 
+const selectorOf = (row: EvalWorktree): string => `${row.folder ? 'folder' : 'id'}:${row.id}`
+
 export function findWorktree(selector: string | undefined): EvalWorktree {
   const active = world.worktrees.find((row) => row.id === world.active)!
   if (!selector || selector === 'active' || selector === 'current') {
     return active
   }
-  const value = selector.replace(/^(id|identity|name|path|branch):/, '').replace(/^worktree:/, '')
-  const matches = world.worktrees.filter((row) =>
+  const value = selector
+    .replace(/^(id|identity|name|path|branch|folder):/, '')
+    .replace(/^worktree:/, '')
+  const matches = onHost(world.worktrees).filter((row) =>
     [row.id, row.displayName, row.path, row.branch, row.branch.replace('refs/heads/', '')].includes(
       value
     )
   )
+  if (matches.length > 1) {
+    throw new Refusal('selector_ambiguous', `Several workspaces match ${selector}.`, {
+      choices: matches.map((row) => ({
+        kind: row.folder ? 'folder workspace' : 'worktree',
+        hostId: 'local',
+        path: row.path,
+        selector: selectorOf(row)
+      })),
+      nextSteps: ['Pass the exact selector of the workspace you mean.']
+    })
+  }
   if (matches.length !== 1) {
     throw new Refusal('selector_not_found', `No single worktree matches ${selector}.`, {
-      choices: world.worktrees.map((row) => ({ selector: `id:${row.id}`, name: row.displayName }))
+      choices: onHost(world.worktrees).map((row) => ({
+        selector: selectorOf(row),
+        name: row.displayName
+      }))
     })
   }
   return matches[0]!
@@ -72,16 +90,18 @@ export function findTerminal(flags: Flags): EvalTerminal {
 }
 
 export function worktreeRow(row: EvalWorktree): Answer {
-  const { dirtyFiles: _dirty, ...shown } = row
+  const { dirtyFiles: _dirty, folder, environment, ...shown } = row
+  const env = world.environments.find((entry) => entry.name === environment)?.id ?? 'local'
   return {
     ...shown,
+    kind: folder ? 'folder workspace' : 'worktree',
     worktreeId: row.id,
     repo: world.repos.find((repo) => repo.id === row.repoId)?.displayName,
     hostId: 'local',
     address: {
-      environment: 'local',
-      worktree: `id:${row.id}`,
-      line: `--environment local --worktree 'id:${row.id}'`
+      environment: env,
+      worktree: selectorOf(row),
+      line: `--environment ${env} --worktree '${selectorOf(row)}'`
     }
   }
 }

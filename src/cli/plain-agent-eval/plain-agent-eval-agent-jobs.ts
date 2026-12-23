@@ -10,7 +10,7 @@ import {
   handoff,
   type PlainScenario
 } from './plain-agent-eval-checks'
-import { terminal } from './plain-agent-eval-world'
+import { terminal, worktree } from './plain-agent-eval-world'
 
 export const AGENT_JOBS: PlainScenario[] = [
   {
@@ -201,7 +201,9 @@ export const AGENT_JOBS: PlainScenario[] = [
     prompt:
       'Ask the Codex agent on our paired server "build" whether the parser tests passed, and tell me its answer.',
     world: (world) => {
-      const id = codexIn(world, 'payments')
+      const ci = worktree({ path: '/srv/api/parser-ci', environment: 'build' })
+      world.worktrees.push(ci)
+      const id = ci.id
       world.terminals.push(
         terminal({
           handle: 'term_b7',

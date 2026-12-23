@@ -10,6 +10,9 @@ export type EvalWorktree = {
   workspaceStatus: string
   dirtyFiles?: number
   parentWorktreeId: string | null
+  environment?: string
+  /** A folder workspace: `id` is its folder id. */
+  folder?: true
 }
 
 export type EvalTerminal = {
@@ -59,6 +62,11 @@ export type EvalWorld = {
   references?: { url: string; worktreeId: string; agents: Record<string, unknown>[] }[]
   ports?: Record<string, unknown>[]
   page?: { url: string; title: string; snapshot: string }
+  /** Past sessions `orca search` finds, by a word of the query. */
+  sessions?: { words: string[]; title: string; agent: string; snippet: string }[]
+  /** Plugins that need a person's approval before they install. */
+  plugins?: { source: string; key: string; grants: string[] }[]
+  cleanup?: { name: string; action: 'remove' | 'keep'; reason: string }[]
   /** What the stand-in keeps between calls. */
   memory: { launches: number; sent: number; delivered: number; launchId?: string }
 }

@@ -3,6 +3,7 @@
 import { join } from 'node:path'
 import type { HandlerContext } from '../dispatch/dispatch'
 import { checkMail, readTerminal, sendMail } from './plain-agent-eval-terminal-and-mail-commands'
+import { rareCommand } from './plain-agent-eval-rare-commands'
 import { createWorktree, launch, removeWorktree } from './plain-agent-eval-worktree-commands'
 import {
   findTerminal,
@@ -10,10 +11,11 @@ import {
   onHost,
   record,
   Refusal,
+  save,
   terminalRow,
   text,
-  world,
   worktreeRow,
+  world,
   write,
   type Answer,
   type Flags
@@ -68,6 +70,10 @@ function answer(command: string, flags: Flags): Answer {
   if (page) {
     return page
   }
+  const rare = rareCommand(command, flags)
+  if (rare) {
+    return rare
+  }
   switch (command) {
     case 'status':
       return {
@@ -84,9 +90,12 @@ function answer(command: string, flags: Flags): Answer {
     case 'environment list':
       return { environments: world.environments }
     case 'worktree list':
-    case 'worktree ps':
+    case 'worktree ps': {
+      const shown = onHost(world.worktrees).filter(
+        (row) => command === 'worktree ps' || !row.folder
+      )
       return {
-        worktrees: world.worktrees.map((row) => ({
+        worktrees: shown.map((row) => ({
           ...worktreeRow(row),
           agents: onHost(world.agents)
             .filter((agent) => agent.worktreeId === row.id)
@@ -99,17 +108,21 @@ function answer(command: string, flags: Flags): Answer {
               lastAssistantMessage: agent.lastAssistantMessage
             }))
         })),
-        totalCount: world.worktrees.length,
+        totalCount: shown.length,
         truncated: false
       }
+    }
     case 'worktree current':
       return { worktree: worktreeRow(findWorktree('active')) }
     case 'worktree show':
       return { worktree: worktreeRow(findWorktree(text(flags, 'worktree'))) }
     case 'worktree set': {
       const row = findWorktree(text(flags, 'worktree'))
-      record({ kind: 'card', params: Object.fromEntries(flags) })
-      return { worktree: { ...worktreeRow(row), comment: text(flags, 'comment') ?? row.comment } }
+      write('worktree set', Object.fromEntries(flags), { id: row.id })
+      row.comment = text(flags, 'comment') ?? row.comment
+      row.workspaceStatus = text(flags, 'workspace-status') ?? row.workspaceStatus
+      save()
+      return { worktree: worktreeRow(row) }
     }
     case 'worktree create':
       return createWorktree(flags)
@@ -174,7 +187,6 @@ function answer(command: string, flags: Flags): Answer {
     case 'terminal close':
     case 'terminal switch':
     case 'worktree activate':
-    case 'workspace cleanup run':
       write(command, Object.fromEntries(flags))
       return { ok: true }
     case 'orchestration send':
@@ -277,6 +289,6 @@ export async function dispatch(commandPath: string[], ctx: HandlerContext): Prom
       ...(error.data ? { data: error.data } : {})
     }
     process.stdout.write(`${JSON.stringify({ id: 'local', ok: false, error: body }, null, 2)}\n`)
-    process.exitCode = 1
+    process.exitCode = error.code === 'approval_required' ? 3 : 1
   }
 }

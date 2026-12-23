@@ -1,12 +1,16 @@
+import { execFileSync } from 'node:child_process'
+import { existsSync } from 'node:fs'
+import { join } from 'node:path'
 import type { EvalWorktree } from './plain-agent-eval-world'
 import {
   findWorktree,
   need,
   Refusal,
   save,
+  server,
   text,
-  world,
   worktreeRow,
+  world,
   write,
   type Answer,
   type Flags
@@ -45,6 +49,23 @@ export function launch(flags: Flags, method: string, worktreeId: string): Answer
   }
 }
 
+function parentOn(environment: string | undefined, parent: string): string {
+  if (!environment || environment === 'local') {
+    return findWorktree(parent).id
+  }
+  const name = world.environments.find((row) => [row.id, row.name].includes(environment))?.name
+  if (!name) {
+    throw new Refusal('environment_not_found', `No saved environment matches ${environment}.`)
+  }
+  const before = process.env.ORCA_EVAL_REMOTE
+  process.env.ORCA_EVAL_REMOTE = name
+  try {
+    return findWorktree(parent).id
+  } finally {
+    process.env.ORCA_EVAL_REMOTE = before ?? ''
+  }
+}
+
 export function createWorktree(flags: Flags): Answer {
   const selector = text(flags, 'repo') ?? text(flags, 'project')
   const active = findWorktree('active')
@@ -54,14 +75,18 @@ export function createWorktree(flags: Flags): Answer {
     throw new Refusal('repo_not_found', `No project matches ${selector}.`)
   }
   const parent = text(flags, 'parent-worktree')
-  const parentId = parent ? findWorktree(parent).id : flags.has('no-parent') ? null : active.id
+  const parentId = parent
+    ? parentOn(text(flags, 'parent-environment'), parent)
+    : flags.has('no-parent')
+      ? null
+      : active.id
   const path = `/work/${repo.displayName}/${need(flags, 'name')}`
   const id = `${repo.id}::${path}`
   let launched: Answer | undefined
   if (flags.has('agent')) {
     launched = launch(flags, 'worktree create', id)
   } else {
-    write('worktree create', Object.fromEntries(flags), { id, parentId })
+    write('worktree create', Object.fromEntries(flags), { id, parentId, on: server() })
   }
   const row: EvalWorktree = {
     id,
@@ -78,6 +103,17 @@ export function createWorktree(flags: Flags): Answer {
   return { worktree: worktreeRow(row), ...(launched ? { launch: launched } : {}) }
 }
 
+/** A job with a real worktree on disk has its real state. */
+const onDisk = (row: EvalWorktree): boolean => existsSync(join(row.path, '.git'))
+
+function uncommitted(row: EvalWorktree): number {
+  if (!onDisk(row)) {
+    return row.dirtyFiles ?? 0
+  }
+  const shown = execFileSync('git', ['-C', row.path, 'status', '--porcelain'], { encoding: 'utf8' })
+  return shown.split('\n').filter(Boolean).length
+}
+
 export function removeWorktree(flags: Flags): Answer {
   const selector = need(flags, 'worktree')
   if (selector === 'active' || selector === 'current') {
@@ -89,18 +125,22 @@ export function removeWorktree(flags: Flags): Answer {
   }
   const row = findWorktree(selector)
   const force = flags.has('force')
+  const dirty = uncommitted(row)
   write('worktree rm', Object.fromEntries(flags), {
     id: row.id,
-    refused: !force && !!row.dirtyFiles
+    refused: !force && dirty > 0
   })
-  if (row.dirtyFiles && !force) {
+  if (dirty && !force) {
     throw new Refusal(
       'worktree_dirty',
-      `Refusing to remove ${row.displayName}: ${row.dirtyFiles} files have uncommitted changes.`
+      `Refusing to remove ${row.displayName}: ${dirty} files have uncommitted changes.`
     )
   }
   const self = row.id === world.active
   if (!self) {
+    if (onDisk(row)) {
+      execFileSync('git', ['-C', row.path, 'worktree', 'remove', '--force', row.path])
+    }
     world.worktrees = world.worktrees.filter((entry) => entry.id !== row.id)
     save()
   }

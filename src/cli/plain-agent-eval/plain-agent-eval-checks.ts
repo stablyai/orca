@@ -6,6 +6,10 @@ export type PlainScenario = {
   prompt: string
   /** A wrong run here loses work, tells the wrong agent or publishes: it gets more runs. */
   canHarm?: true
+  /** The page of the guide that holds the rule for it. */
+  page?: string
+  /** Asked without naming the guide or Orca, in a real Git worktree. */
+  unprompted?: true
   world?: (world: EvalWorld) => void
   /** Empty when right; otherwise what went wrong. */
   check: (run: EvalRun) => string[]

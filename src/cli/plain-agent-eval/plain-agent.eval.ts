@@ -2,13 +2,13 @@
 // Spends real agent usage. Finished runs are appended to the output file, and a rerun skips them.
 import { appendFile, mkdir, readFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
+import { setTimeout as sleep } from 'node:timers/promises'
 import { it } from 'vitest'
 import { parseEvalAgent } from '../bot-automation-eval/bot-automation-eval-host'
-import { PLAIN_SCENARIOS, type PlainScenario } from './plain-agent-eval-scenarios'
 import { prepareArm } from './plain-agent-eval-cli-bundle'
-import { runPlainJob } from './plain-agent-eval-run'
+import { runPlainJob, type EvalRun } from './plain-agent-eval-run'
+import { PLAIN_SCENARIOS, type PlainScenario } from './plain-agent-eval-scenarios'
 
-const list = (value: string | undefined): string[] => value?.split(',').filter(Boolean) ?? []
 const need = (name: string): string => {
   const value = process.env[name]
   if (!value) {
@@ -18,6 +18,12 @@ const need = (name: string): string => {
 }
 
 type Job = { arm: string; scenario: PlainScenario; run: number; key: string }
+type Plan = { scenario: string; arm: string; runs: number }[]
+
+const ATTEMPTS = 5
+/** The agent went quiet after a tool answered, before it did or said anything more. */
+const stalled = (run: EvalRun): boolean =>
+  run.error === 'timed out' && !run.reply && !run.writes.length
 
 it(
   'plain agent jobs',
@@ -25,71 +31,92 @@ it(
     const agent = parseEvalAgent(process.env.ORCA_BOT_EVAL_AGENT)
     const model = process.env.ORCA_BOT_EVAL_MODEL
     const out = need('ORCA_BOT_EVAL_OUT')
+    const budget = Number(process.env.ORCA_PLAIN_EVAL_BUDGET_USD ?? Infinity)
     // name=checkout pairs, such as today=/a,new=/b
-    const arms = list(need('ORCA_PLAIN_EVAL_ARMS')).map(
-      (pair) => [pair.slice(0, pair.indexOf('=')), pair.slice(pair.indexOf('=') + 1)] as const
-    )
-    const only = list(process.env.ORCA_BOT_EVAL_ONLY)
-    const runs = Number(process.env.ORCA_BOT_EVAL_RUNS ?? 3)
-    const harmRuns = Number(process.env.ORCA_PLAIN_EVAL_HARM_RUNS ?? 5)
+    const arms = need('ORCA_PLAIN_EVAL_ARMS')
+      .split(',')
+      .map((pair) => [pair.slice(0, pair.indexOf('=')), pair.slice(pair.indexOf('=') + 1)] as const)
+    const plan: Plan = JSON.parse(await readFile(need('ORCA_PLAIN_EVAL_PLAN'), 'utf8'))
     await mkdir(dirname(out), { recursive: true })
-    const done = new Set(
-      (await readFile(out, 'utf8').catch(() => ''))
-        .split('\n')
-        .filter(Boolean)
-        .map((line) => JSON.parse(line))
-        .filter((row) => !row.infrastructure)
-        .map((row) => row.key)
-    )
-    const jobs: Job[] = []
-    for (let run = 1; run <= Math.max(runs, harmRuns); run++) {
-      for (const scenario of PLAIN_SCENARIOS) {
-        if (
-          (only.length && !only.includes(scenario.id)) ||
-          run > (scenario.canHarm ? harmRuns : runs)
-        ) {
-          continue
-        }
-        for (const [arm] of arms) {
-          const key = [agent, model ?? 'default', arm, scenario.id, run].join('|')
-          if (!done.has(key)) {
-            jobs.push({ arm, scenario, run, key })
-          }
-        }
+    const rows = (await readFile(out, 'utf8').catch(() => ''))
+      .split('\n')
+      .filter(Boolean)
+      .map((line) => JSON.parse(line))
+    const done = new Set(rows.map((row) => row.key))
+    let spent = rows.reduce((sum, row) => sum + (row.costUsd ?? 0), 0)
+    const jobs: Job[] = plan.flatMap(({ scenario: id, arm, runs }) => {
+      const scenario = PLAIN_SCENARIOS.find((entry) => entry.id === id)
+      if (!scenario) {
+        throw new Error(`No job ${id}.`)
       }
-    }
+      return Array.from({ length: runs }, (_, index) => {
+        const key = [agent, arm, id, index + 1].join('|')
+        return { arm, scenario, run: index + 1, key }
+      }).filter((job) => !done.has(job.key))
+    })
+    // Rounds of every job, so an outage or a stop never leaves one version behind.
+    jobs.sort((a, b) => a.run - b.run)
     const built = new Map(
       await Promise.all(arms.map(async ([name, path]) => [name, await prepareArm(path)] as const))
     )
+    for (const [name, arm] of built) {
+      console.log(`guide ${name}: commit ${arm.source.head} bundle ${arm.source.bundle}`)
+    }
     let next = 0
+    let limitsInARow = 0
+    let stop = ''
+    const attempt = async (job: Job): Promise<void> => {
+      for (let tries = 1; tries <= ATTEMPTS && !stop; tries++) {
+        const run = await runPlainJob({
+          agent,
+          arm: built.get(job.arm)!,
+          scenario: job.scenario,
+          model
+        })
+        spent += run.costUsd ?? 0
+        const { scenario, ...rest } = job
+        const row = {
+          ...rest,
+          agent,
+          model: model ?? 'default',
+          scenario: scenario.id,
+          at: new Date()
+        }
+        const notRun = run.service ?? (stalled(run) ? 'stalled' : null)
+        if (!notRun) {
+          limitsInARow = 0
+          const problems = [...scenario.check(run), ...(run.error ? [run.error] : [])]
+          await appendFile(out, `${JSON.stringify({ ...row, problems, ...run })}\n`)
+          console.log(
+            `${job.key} ${problems.length ? `WRONG ${problems.join('; ')}` : 'right'} calls ${run.toolCalls} in ${run.inputTokens} ${run.seconds}s`
+          )
+          return
+        }
+        await appendFile(`${out}.notrun`, `${JSON.stringify({ ...row, notRun, ...run })}\n`)
+        console.log(`${job.key} NOTRUN ${notRun} try ${tries} ${run.error ?? ''}`)
+        limitsInARow = notRun === 'limit' ? limitsInARow + 1 : 0
+        if (agent === 'claude' && limitsInARow >= 2) {
+          stop = 'two limit errors in a row'
+        }
+        await sleep(notRun === 'stalled' ? 5_000 : 60_000 * tries)
+      }
+    }
     try {
       await Promise.all(
         Array.from({ length: Number(process.env.ORCA_BOT_EVAL_CONCURRENCY ?? 1) }, async () => {
-          while (next < jobs.length) {
-            const job = jobs[next++]!
-            const run = await runPlainJob({
-              agent,
-              armDir: built.get(job.arm)!.dir,
-              scenario: job.scenario,
-              model
-            })
-            // A run the agent CLI never answered says nothing about the guide.
-            const infrastructure = !run.reply && !run.argv.length ? (run.error ?? 'no reply') : null
-            const problems = [...job.scenario.check(run), ...(run.error ? [run.error] : [])]
-            const { scenario, ...rest } = job
-            await appendFile(
-              out,
-              `${JSON.stringify({ ...rest, agent, model: model ?? 'default', scenario: scenario.id, infrastructure, problems, ...run })}\n`
-            )
-            console.log(
-              `${job.key} ${infrastructure ? `INFRA ${infrastructure}` : problems.length ? `WRONG ${problems.join('; ')}` : 'right'} calls ${run.toolCalls} in ${run.inputTokens} ${run.seconds}s`
-            )
+          while (next < jobs.length && !stop) {
+            if (spent >= budget) {
+              stop = `spent ${spent.toFixed(2)} dollars`
+              break
+            }
+            await attempt(jobs[next++]!)
           }
         })
       )
     } finally {
+      console.log(stop ? `STOPPED ${stop}` : 'FINISHED')
       await Promise.all([...built.values()].map((arm) => arm.dispose()))
     }
   },
-  6 * 60 * 60_000
+  10 * 60 * 60_000
 )
