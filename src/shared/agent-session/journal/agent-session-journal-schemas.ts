@@ -13,7 +13,7 @@ import { AgentSessionContextUsageSchema } from '../conversation-context/agent-se
 import { AgentJournalThreadGoalStateSchema } from './agent-session-journal-thread-goal-schema'
 import { AgentSessionFailureFactSchema } from '../failures/agent-session-failure-fact-schema'
 import { knownTags, openDiscriminatedUnion } from './agent-session-journal-open-union'
-import { SubagentEntry } from './agent-session-journal-subagent-schema'
+import { CodexSpawn, SubagentEntry } from './agent-session-journal-subagent-schema'
 import * as StatusRowSchemas from './agent-session-status-row-schemas'
 import {
   AgentJournalApprovalMatchedAskRuleSchema as ApprovalMatchedAskRule,
@@ -170,8 +170,6 @@ const TurnLifecycleFields = {
   completedAt: z.number().finite().positive().optional(),
   durationMs: z.number().finite().nonnegative().optional()
 }
-
-const CodexSpawn = z.object({ id: z.string().min(1), label: z.string().nullable() })
 
 const KnownItemBody = z.discriminatedUnion('kind', [
   MessageBody,
