@@ -4,7 +4,11 @@ import { hostConnectionEpoch, readHostStatusReply } from '../query/host-status-q
 import { readProbedHostStatus } from '../transport/connection/host-status-probe-operations'
 import { BOTS_SESSION_LINKS_RUNTIME_CAPABILITY } from '../../../src/shared/bot-runtime-capabilities'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
-import { withoutRelayedTwins, type BotLinkComputerAnswer } from './bot-link-host-reads'
+import {
+  botLinkRoute,
+  withoutRelayedTwins,
+  type BotLinkComputerAnswer
+} from './bot-link-host-reads'
 import type { BotSessionLinkTarget } from './bot-link-target'
 import type { HostBot } from './host-bots-read'
 import { botHomeLinksRead } from './host-bots-operations'
@@ -61,7 +65,7 @@ export async function locateBotSessionLink(
     for (const answer of answers) {
       if (answer && location(answer).current()) {
         const { computer } = location(answer)
-        matches.set(computer.installationId ?? computer, answer)
+        matches.set(botLinkRoute(computer) ?? computer, answer)
       }
     }
     for (const [key, answer] of matches) {
@@ -78,7 +82,7 @@ export async function locateBotSessionLink(
     recoveryUntil ??= Math.min(deadline, performance.now() + 15_000)
     next = withoutRelayedTwins(
       remaining.filter((entry) => {
-        const previous = entry.installationId ? matches.get(entry.installationId) : undefined
+        const previous = matches.get(botLinkRoute(entry) ?? entry)
         return !previous || previous.kind === 'failed'
       }),
       target.botId

@@ -1,6 +1,6 @@
 import { openMobileStructuredSession } from '../session/native-chat/agent-session/open-mobile-structured-session'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
-import type { BotLinkComputerAnswer } from './bot-link-host-reads'
+import { botLinkRoute, type BotLinkComputerAnswer } from './bot-link-host-reads'
 import type { BotSessionLinkTarget } from './bot-link-target'
 import { locateBotSessionLink, type LocatedBotSession } from './bot-session-link-locate'
 
@@ -26,12 +26,12 @@ export async function openBotSessionLink(
       source: { kind: 'notification', sessionId: session.sessionId, worktreeId: session.worktreeId }
     })
   const opened = await open(first)
-  const id = first.computer.installationId
+  const id = botLinkRoute(first.computer)
   // Never replay a reveal or activation. The alternate must authorize the same conversation itself.
   if (!startedWrite && id && !target.hostKey && !signal.aborted && !first.current()) {
     const alternate = await locateBotSessionLink(
       target,
-      computers.filter((entry) => entry !== first.computer && entry.installationId === id),
+      computers.filter((entry) => entry !== first.computer && botLinkRoute(entry) === id),
       clientFor,
       signal,
       deadline

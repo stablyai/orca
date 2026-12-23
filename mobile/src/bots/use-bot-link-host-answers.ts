@@ -14,6 +14,7 @@ import { hostBotsKey } from './host-bots-read'
 import { hostConnectionEpoch } from '../query/host-status-query'
 import {
   readBotLinkComputerAnswers,
+  botLinkComputerIndex,
   withoutRelayedTwins,
   type BotLinkComputerAnswer
 } from './bot-link-host-reads'
@@ -158,10 +159,8 @@ export function useBotLinkHostAnswers(botId?: string): BotLinkHostAnswers {
 
   const computers = useMemo(
     () =>
-      new Map(
-        (hosts ?? NO_HOSTS)
-          .flatMap((host) => answered.get(host.id) ?? [unreachable(host.id)])
-          .map((entry) => [entry.key, entry])
+      botLinkComputerIndex(
+        (hosts ?? NO_HOSTS).flatMap((host) => answered.get(host.id) ?? [unreachable(host.id)])
       ),
     [hosts, answered]
   )

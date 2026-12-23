@@ -47,6 +47,7 @@ export type HostBotsRead =
       kind: 'bots'
       bots: PhoneBot[]
       listedInstallationId?: string | null
+      listedRuntimeId?: string
       listedEpoch?: string
       hideBotCreated: boolean
       view: BotSidebarView
@@ -213,10 +214,12 @@ export async function readHostBots(
     }
     options?.beforeSend?.()
     const feed = botRelayFeeds.get(client) ?? botRelayFeeds.get(readViewBase(client))
+    const status = decodeHostStatusReply(statusReply)?.status
     const verifiedInstall =
-      decodeHostStatusReply(statusReply)?.status?.hostDescriptor?.installationId ??
-      relayInstall(feed, exec) ??
-      null
+      status?.hostDescriptor?.installationId ?? relayInstall(feed, exec) ?? null
+    if (options && status?.runtimeId) {
+      read.listedRuntimeId = status.runtimeId
+    }
     read.listedInstallationId = verifiedInstall
     read.listedEpoch = botListEpoch(client, exec, feed)
     publishHostBots(key, read, source, verifiedInstall, read.listedEpoch)
