@@ -10,6 +10,7 @@ import { hasVisibleOverlay } from '@/lib/overlay-interaction/visible-overlay'
 import { registerDictationInputOwner } from '../../../dictation/dictation-insertion-target'
 import { routeNativeChatRootKeyToInput } from './native-chat-root-key-routing'
 import {
+  isNativeChatRedirectPaused,
   ownsNativeChatKeys,
   shouldFocusNativeChatPaneFromPointerTarget
 } from './native-chat-typing-redirect'
@@ -51,7 +52,7 @@ export function useNativeChatRootInputRouting(
   onPointerDownCapture: (event: ReactPointerEvent) => void
   onKeyDownCapture: (event: ReactKeyboardEvent) => void
 } {
-  const { rootRef, composerRef, questionAnswerInputRef } = args
+  const { tabId, rootRef, composerRef, questionAnswerInputRef } = args
   useNativeChatComposerRevealFocus(args)
   const revealed = args.isVisible && args.isFocusedGroup
   useEffect(() => {
@@ -64,6 +65,7 @@ export function useNativeChatRootInputRouting(
       target instanceof Node &&
       target.contains(root) &&
       revealedChatRoots.size === 1 &&
+      !isNativeChatRedirectPaused(tabId) &&
       !hasVisibleOverlay({ ignoreDismissed: true })
     const onKeyDown = (event: KeyboardEvent): void => {
       if (
@@ -101,7 +103,7 @@ export function useNativeChatRootInputRouting(
       root.ownerDocument.removeEventListener('keydown', onKeyDown)
       releaseDictation()
     }
-  }, [composerRef, questionAnswerInputRef, revealed, rootRef])
+  }, [composerRef, questionAnswerInputRef, revealed, rootRef, tabId])
 
   const onPointerDownCapture = useCallback(
     (event: ReactPointerEvent) => {

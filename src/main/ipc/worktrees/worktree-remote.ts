@@ -83,6 +83,7 @@ import type {
   RemoteFetchResult,
   RemoteTrackingBase
 } from '../../runtime/repositories/runtime-remote-fetch-controller'
+import { resolveRemoteOnlyBase } from '../../runtime/repositories/remote-tracking-base-resolution'
 import { staleRemoteTrackingBaseWarning } from '../../runtime/repositories/runtime-remote-tracking-base-fetch'
 import { getProjectHostSetupWorktreeMeta } from '../../../shared/project/host-setup/project-host-setup-lookup'
 import { getEffectiveHooksAsync, loadHooksAsync } from '../../workspace-hooks/hooks'
@@ -151,11 +152,14 @@ import {
 import type { WorktreeLineageResolution } from '../../runtime/workspaces/lineage/runtime-worktree-lineage-resolution'
 import {
   cleanupUnusedWorktreePushTargetRemoteWithExec,
-  sameGitHubRemoteUrl,
+  referencesPushTargetRemote,
   type GitRemoteExec,
   type WorktreePushTargetStore
 } from '../../git/remotes/worktree-push-target-cleanup'
-import { reconcileOrphanedPrRemotes } from '../../git/remotes/worktree-push-target-reconciliation'
+import {
+  cleanupRemoteExec,
+  reconcileOrphanedPrRemotes
+} from '../../git/remotes/worktree-push-target-reconciliation'
 import {
   configureCreatedWorktreePushTargetWithExec,
   prepareWorktreePushTargetWithExec,
@@ -924,31 +928,26 @@ function isPushTargetRemoteCreatedByKnownWorktree(
     if (!meta.pushTarget?.remoteCreated) {
       return false
     }
-    const otherRemoteUrl = meta.pushTarget.remoteUrl
-    const targetRemoteUrl = target.remoteUrl
-    return (
-      meta.pushTarget.remoteName === target.remoteName ||
-      (typeof otherRemoteUrl === 'string' &&
-        typeof targetRemoteUrl === 'string' &&
-        sameGitHubRemoteUrl(otherRemoteUrl, targetRemoteUrl))
-    )
+    return referencesPushTargetRemote(meta.pushTarget, target)
   })
 }
 
 export async function cleanupUnusedWorktreePushTargetRemote(
   repoPath: string,
   removedWorktreeId: string,
-  target: GitPushTarget | undefined,
+  removed: Pick<WorktreeMeta, 'instanceId' | 'pushTarget'> | undefined,
   store: WorktreePushTargetStore,
-  gitOptions: { wslDistro?: string } = {}
+  gitOptions: { wslDistro?: string } = {},
+  preservedBranchHostId?: ExecutionHostId
 ): Promise<void> {
   try {
     await cleanupUnusedWorktreePushTargetRemoteWithExec(
       repoPath,
       removedWorktreeId,
-      target,
+      removed,
       store,
-      (args, cwd) => gitExecFileAsync(args, { cwd, ...gitOptions })
+      cleanupRemoteExec(gitOptions),
+      preservedBranchHostId
     )
   } catch (error) {
     console.warn(`[worktrees] Failed to clean up fork PR remote for ${removedWorktreeId}`, error)
@@ -958,7 +957,8 @@ export async function cleanupUnusedWorktreePushTargetRemote(
     repoPath,
     getRepoIdFromWorktreeId(removedWorktreeId),
     store,
-    gitOptions
+    gitOptions,
+    preservedBranchHostId
   )
 }
 
@@ -1236,12 +1236,33 @@ async function performLocalWorktreeCreate(
       const localBase = await probeLocalWorktreeBaseRef(repo.path, baseBranch, localGitExecOptions)
       verifiedBase = localBase.verified
       if (!localBase.usable) {
-        // Local bases retain best-effort origin refresh; verified review SHAs already have their objects.
-        legacyFetchPromise = runtime
-          .fetchRemoteWithCache(repo.path, 'origin', ...localWorktreeGitOptionArgs)
-          .then(() => undefined)
-          .catch(() => undefined)
         emitCreateWorktreeProgress(mainWindow, 'fetching', args.creationId)
+        const refreshBase = (base: RemoteTrackingBase): Promise<RemoteFetchResult> =>
+          runtime.getOrStartRemoteTrackingBaseRefresh(
+            repo.path,
+            base,
+            ...localWorktreeGitOptionArgs
+          )
+        remoteTrackingBase = await resolveRemoteOnlyBase(
+          repo.path,
+          baseBranch,
+          localGitExecOptions,
+          refreshBase
+        )
+        if (remoteTrackingBase) {
+          baseBranch = remoteTrackingBase.base
+          remoteTrackingRefresh = {
+            base: remoteTrackingBase,
+            hadLocalBaseRef: true,
+            promise: refreshBase(remoteTrackingBase)
+          }
+        } else {
+          // Local bases retain best-effort origin refresh; verified review SHAs already have their objects.
+          legacyFetchPromise = runtime
+            .fetchRemoteWithCache(repo.path, 'origin', ...localWorktreeGitOptionArgs)
+            .then(() => undefined)
+            .catch(() => undefined)
+        }
       }
     }
   } else {

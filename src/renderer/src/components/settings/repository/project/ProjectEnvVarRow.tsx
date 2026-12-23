@@ -1,7 +1,9 @@
 import { Check, Pencil, Trash2, X } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
+import { isScreenSubmitShortcut } from '@/lib/keyboard/screen-submit-shortcut'
 import { Button } from '../../../ui/button'
 import { Input } from '../../../ui/input'
+import { Textarea } from '../../../ui/textarea'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../../../ui/tooltip'
 import { ProjectKeyValueRow } from './ProjectKeyValueRow'
 
@@ -33,6 +35,30 @@ export function ProjectEnvVarRow({
   onRemove
 }: ProjectEnvVarRowProps): React.JSX.Element {
   const t = useTranslate()
+  const isMultilineEdit = isEditing && /[\r\n]/.test(value)
+  const editorProps = {
+    value: editingValue,
+    disabled: isSaving,
+    autoFocus: true,
+    placeholder: t('settings.project.env.valuePlaceholder', 'Value'),
+    onChange: (e: { target: { value: string } }) => onEditingValueChange(e.target.value),
+    onBlur: () => {
+      if (!isSaving) {
+        onSaveEdit()
+      }
+    },
+    onKeyDown: (e: React.KeyboardEvent) => {
+      if (isMultilineEdit ? isScreenSubmitShortcut(e) : e.key === 'Enter') {
+        e.preventDefault()
+        if (!isSaving) {
+          onSaveEdit()
+        }
+      } else if (e.key === 'Escape') {
+        e.preventDefault()
+        onCancelEdit()
+      }
+    }
+  }
 
   return (
     <ProjectKeyValueRow
@@ -42,32 +68,14 @@ export function ProjectEnvVarRow({
         </span>
       }
       value={
-        isEditing ? (
-          <Input
-            value={editingValue}
-            disabled={isSaving}
-            autoFocus
-            onChange={(e) => onEditingValueChange(e.target.value)}
-            onBlur={() => {
-              if (!isSaving) {
-                onSaveEdit()
-              }
-            }}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') {
-                e.preventDefault()
-                if (!isSaving) {
-                  onSaveEdit()
-                }
-              } else if (e.key === 'Escape') {
-                e.preventDefault()
-                onCancelEdit()
-              }
-            }}
-            placeholder={t('settings.project.env.valuePlaceholder', 'Value')}
+        isMultilineEdit ? (
+          <Textarea
+            {...editorProps}
             variant="code"
-            density="compact"
+            className="block max-h-[7lh] min-h-0 resize-none [field-sizing:content]"
           />
+        ) : isEditing ? (
+          <Input {...editorProps} variant="code" density="compact" />
         ) : (
           <button
             type="button"

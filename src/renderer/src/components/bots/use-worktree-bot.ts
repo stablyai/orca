@@ -15,9 +15,15 @@ export { selectFolderAncestorsByIdentity }
 
 /** Matches a workspace's `botOwner` against listed bots using the sidebar's `createBotOwnerMatcher`. */
 export function useBotOwnerMatcher(
-  enabled: boolean
+  enabled: boolean,
+  /** Limits the match to one owner, so a list row does not read every bot on each store write. */
+  onlyBotId?: string
 ): ((row: Pick<Worktree, 'botOwner' | 'hostId'>) => { bot: Bot } | undefined) | undefined {
-  const bots = useBots(enabled)
+  const listed = useBots(enabled)
+  const bots = useMemo(
+    () => (onlyBotId === undefined ? listed : listed.filter((bot) => bot.id === onlyBotId)),
+    [listed, onlyBotId]
+  )
   const installationKey = useAppStoreWithHostStatusesWhen(
     bots.length > 0,
     (s, statuses) =>
@@ -52,7 +58,10 @@ export function useWorktreeBot(worktree: BotWorkerRow, enabled: boolean): Bot | 
     (s, statuses) => selectFolderAncestors(s, statuses, worktree),
     NO_FOLDERS
   )
-  const matchOwner = useBotOwnerMatcher(enabled && stamped && !worktree.botOwner?.released)
+  const matchOwner = useBotOwnerMatcher(
+    enabled && stamped && !worktree.botOwner?.released,
+    worktree.botOwner?.botId
+  )
   const bots = useBots(enabled && folders.length > 0)
   return stamped ? (matchOwner?.(worktree)?.bot ?? null) : botOfFolders(folders, bots)
 }

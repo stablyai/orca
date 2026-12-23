@@ -1,4 +1,5 @@
 import { BrowserWindow, shell, webContents } from 'electron'
+import { BACKEND_FILESYSTEM_HOST_SEND_CHANNELS } from '../../../shared/backend/backend-filesystem-ipc-channels'
 import {
   isCatalogBroadcast,
   type BackendRuntimeCoreIpcHostParams,
@@ -8,6 +9,7 @@ import type { BackendWindowHostAction } from '../../../shared/backend/backend-wi
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import { applySavedProxySettings } from '../../host/desktop-http-relay'
 import { electronPRRefreshRenderer } from '../../host/electron-pr-refresh-renderer'
+import { reportProfileStateSaveDelay } from '../../startup/profile-startup/profile-state-save-delay'
 import { sendToAllFullWindows, sendToSenderWindow } from '../../window/app-window-routing'
 import { broadcastWhenWslDistroRunning } from '../preflight/preflight-wsl-refusal-retry'
 import {
@@ -24,12 +26,13 @@ let windowHostActionHandler: DesktopWindowHostActionHandler | null = null
 let settingsSnapshotHandler: DesktopSettingsSnapshotHandler | null = null
 let uiStateChangedHandler: DesktopUiStateChangedHandler | null = null
 
-const SENDER_ONLY_HOST_SEND_CHANNELS = new Set([
+const SENDER_ONLY_HOST_SEND_CHANNELS = new Set<string>([
   'ownership:createdElsewhere',
   'repos:clone-progress',
   'projectGroups:scanNestedProgress',
   'workspaceCleanup:scanProgress',
-  'workspaceSpace:progress'
+  'workspaceSpace:progress',
+  ...BACKEND_FILESYSTEM_HOST_SEND_CHANNELS
 ])
 
 export function setDesktopWindowHostActionHandler(
@@ -73,12 +76,6 @@ export async function handleDesktopHostAction(
   if (parsed.op === 'window') {
     return windowHostActionHandler ? windowHostActionHandler(parsed.action) : null
   }
-  if (parsed.op === 'rewatchMountedPaths') {
-    const { rewatchLocalRootAfterRemount } =
-      await import('../filesystem/watchers/filesystem-watcher-local-subscription')
-    await Promise.all(parsed.paths.map(rewatchLocalRootAfterRemount))
-    return null
-  }
   if (parsed.op === 'trash') {
     await shell.trashItem(parsed.path)
     return null
@@ -90,6 +87,10 @@ export async function handleDesktopHostAction(
   if (parsed.op === 'settingsSnapshot') {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Backend pushes its GlobalSettings snapshot over the private control channel.
     settingsSnapshotHandler?.(parsed.settings as unknown as Readonly<GlobalSettings>)
+    return null
+  }
+  if (parsed.op === 'profileSaveDelay') {
+    reportProfileStateSaveDelay(parsed.delayed)
     return null
   }
   await applySavedProxySettings(parsed)

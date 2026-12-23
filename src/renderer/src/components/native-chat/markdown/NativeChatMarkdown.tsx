@@ -20,6 +20,7 @@ import {
   markdownNodeDirection
 } from '@/components/comment-markdown/markdown-text-direction'
 import { cn } from '@/lib/class-names'
+import { withoutPendingCodexAutomationCard } from '../../../../../shared/agent-session/view/messages/codex-automation-cards'
 import { withoutPendingNativeChatVisualDirectiveTail } from '../../../../../shared/native-chat/visuals/native-chat-visual-directive'
 import { NativeChatMarkdownCodeBlockContext } from './native-chat-markdown-code-block-context'
 import { useNativeChatVisualMarkdownExtension } from '../media/visuals/native-chat-visual-markdown-extension'
@@ -378,6 +379,7 @@ export function NativeChatMarkdown({
   const fileLinkRootName = useNativeChatFileLinkRootName()
   const { githubRepo } = useContext(NativeChatLinkPeekContext)
   const contentGrowing = growing || streaming
+  const shownContent = streaming ? withoutPendingCodexAutomationCard(content) : content
   const codeBlockContext = useMemo(
     () => ({ rowKey, growing: contentGrowing }),
     [rowKey, contentGrowing]
@@ -400,8 +402,8 @@ export function NativeChatMarkdown({
           allowFileUriLinks={onLinkClick !== undefined}
           content={
             visualExtension && streaming
-              ? withoutPendingNativeChatVisualDirectiveTail(content)
-              : withoutConversationReferenceInstructions(content)
+              ? withoutPendingNativeChatVisualDirectiveTail(shownContent)
+              : withoutConversationReferenceInstructions(shownContent)
           }
           math
           extension={extension}

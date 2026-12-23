@@ -15,6 +15,7 @@ import {
 import { retainNotificationUntilRelease } from '../ipc/notifications/native-notification-lifecycle'
 import {
   type OwnerNoticeClickTarget,
+  dismissWorkspaceOverlaysIn,
   openNotificationClickRoute,
   resolveOwnerNoticeClickTarget
 } from '../ipc/notifications/notification-click-route'
@@ -25,7 +26,7 @@ function openOnClick(notification: Notification, target: OwnerNoticeClickTarget)
   const click = (): void => {
     release()
     void (target.kind === 'bot'
-      ? routeBotOpenInMain(target.request)
+      ? routeBotOpenInMain(target.request, dismissWorkspaceOverlaysIn)
       : openNotificationClickRoute(target.route))
   }
   // Retained so the click listener outlives garbage collection until the banner leaves.

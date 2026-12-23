@@ -175,6 +175,7 @@ export const EXECUTION_HOST_METHODS = [
   'github.listAssignableUsers',
   'github.listLabels',
   'github.listWorkItems',
+  'github.listWorkItemsBatch',
   'github.markPRDraft',
   'github.markPRReadyForReview',
   'github.mergePR',
@@ -236,8 +237,6 @@ export const EXECUTION_HOST_METHODS = [
   'markdown.readTab',
   'markdown.saveTab',
   'nativeChat.readSession',
-  'conversation.createReference',
-  'conversation.read',
   'nativeChat.subscribe',
   'nativeChat.unsubscribe',
   // Sender cards resolve on the host that owns the orchestration records.
