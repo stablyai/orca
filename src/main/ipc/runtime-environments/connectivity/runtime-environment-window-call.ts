@@ -42,7 +42,7 @@ export type WindowCallArgs = {
   background?: boolean
   wake?: boolean
   personAsked?: boolean
-  freshDirectStatus?: true
+  directSendQueuedAt?: number
   /** An orchestration write's retry key, as local IPC's `orchestration.requestId`. */
   orchestrationRequestId?: string
 }
@@ -148,8 +148,10 @@ export async function callFromWindow(
         background: args.background === true,
         wake: args.wake === true,
         personAsked: args.personAsked === true,
-        ...(args.method === 'status.get' && args.freshDirectStatus === true && !args.background
-          ? { freshDirectStatus: true }
+        ...(args.method === 'status.get' &&
+        Number.isFinite(args.directSendQueuedAt) &&
+        !args.background
+          ? { directSendQueuedAt: args.directSendQueuedAt }
           : {})
       }
     )

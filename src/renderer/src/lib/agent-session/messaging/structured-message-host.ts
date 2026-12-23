@@ -7,6 +7,8 @@ export function checkStructuredMessageHost(environmentId: string, sendQueuedAt?:
   // A new pairing may only be known to main, which verifies the route before forcing a probe.
   return ensureRuntimeEnvironmentCompatible(
     environmentId,
-    !host || canRecheckPairedRuntimeOnSend(host) ? { freshDirectStatus: true, sendQueuedAt } : {}
+    !host || canRecheckPairedRuntimeOnSend(host)
+      ? { directSendQueuedAt: sendQueuedAt ?? Date.now() }
+      : {}
   )
 }

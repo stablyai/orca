@@ -58,7 +58,7 @@ export type CallOptions = {
   wake?: boolean
   /** An explicit act, not an inferred gesture: it may reconnect a host whose server is down. */
   personAsked?: boolean
-  freshDirectStatus?: true
+  directSendQueuedAt?: number
 }
 
 export async function callRuntimeEnvironment(

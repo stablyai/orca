@@ -31,7 +31,7 @@ export async function getRuntimeEnvironmentStatus(
     signal?: AbortSignal
     reconnect?: true
     force?: true
-    freshDirectStatus?: true
+    directSendQueuedAt?: number
     expectedEnvironmentPairingRevision?: number
   },
   /** False for a caller pinned to this pairing revision, which a re-pair must fail instead. */
@@ -49,7 +49,6 @@ export async function getRuntimeEnvironmentStatus(
     }
   }
   const incarnation = getRuntimeEnvironmentCapabilityIncarnation(environment.id)
-  let freshDirectStatus = false
   const response = await withRuntimeEnvironmentStatusOwner(
     userDataPath,
     environment.id,
@@ -63,8 +62,8 @@ export async function getRuntimeEnvironmentStatus(
       if (failure) {
         return Promise.resolve(failure)
       }
-      freshDirectStatus =
-        options?.freshDirectStatus === true && canRecheckPairedRuntimeOnSend(pairing)
+      const freshDirectStatus =
+        Number.isFinite(options?.directSendQueuedAt) && canRecheckPairedRuntimeOnSend(pairing)
       return owner.refresh({
         timeoutMs,
         ...options,
@@ -81,7 +80,7 @@ export async function getRuntimeEnvironmentStatus(
       ? getRuntimeEnvironmentStatus(userDataPath, environment.id, timeoutMs, options, false)
       : runtimeEnvironmentChangedFailure(environment, 'status.get')
   }
-  const status = attachRemoteControlDiagnostics(
+  return attachRemoteControlDiagnostics(
     withTailscaleHintForResponse(
       response,
       getPreferredPairedRuntimeConnection(environment).endpoint,
@@ -89,13 +88,6 @@ export async function getRuntimeEnvironmentStatus(
     ),
     environment.id
   )
-  if (!status.ok && freshDirectStatus) {
-    return {
-      ...status,
-      _meta: { runtimeId: status._meta?.runtimeId ?? null, freshDirectStatus: true }
-    }
-  }
-  return status
 }
 
 /** Follow only SSH-managed repairs under the same pinned host key; other replacements remain changed. */

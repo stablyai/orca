@@ -2,7 +2,7 @@ import type { RuntimeRpcResponse } from '../../../../../shared/remote-runtime/rp
 import type { RuntimeStatus } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { assertRuntimeStatusCompatible } from './runtime-protocol-compat'
 import { callRuntimeEnvironmentWithRevision } from '../calls/runtime-rpc-environment-call'
-import { RuntimeRpcCallError, unwrapRuntimeRpcResult } from '../calls/runtime-rpc-result'
+import { unwrapRuntimeRpcResult } from '../calls/runtime-rpc-result'
 import {
   compatibilityEntry,
   getCachedRuntimeCompatibilityCheck,
@@ -33,15 +33,14 @@ export async function ensureRuntimeEnvironmentCompatible(
     wake?: boolean
     /** The caller's own explicit act: the probe is also what first meets a host that is down. */
     personAsked?: boolean
-    freshDirectStatus?: true
-    sendQueuedAt?: number
+    directSendQueuedAt?: number
     /** An automatic caller (a poll, a catalog load): its probe is tagged so too, and never wakes
      *  a WSL host its machine stopped idle (E9). A person's call probes untagged. */
     background?: boolean
   } = {}
 ): Promise<RuntimeStatus | null> {
   const background = options.background === true
-  const freshDirectStatus = options.freshDirectStatus === true && !background
+  const freshDirectStatus = Number.isFinite(options.directSendQueuedAt) && !background
   const cached = getCachedRuntimeCompatibilityCheck(environmentId, options)
   // Join an automatic probe in main so its retry shares the same deadline as the send.
   if (cached && (!freshDirectStatus || cached.freshDirectStatus || cached.provenCompatible)) {
@@ -72,7 +71,7 @@ export async function ensureRuntimeEnvironmentCompatible(
       expectedEnvironmentPairingRevision: options.expectedEnvironmentPairingRevision,
       wake: options.wake,
       personAsked: options.personAsked,
-      ...(freshDirectStatus ? { freshDirectStatus: true } : {}),
+      ...(freshDirectStatus ? { directSendQueuedAt: options.directSendQueuedAt } : {}),
       ...(background ? { background: true } : {})
     })
     const status = unwrapRuntimeRpcResult<RuntimeStatus>(
@@ -100,10 +99,6 @@ export async function ensureRuntimeEnvironmentCompatible(
       } else {
         // Startup repo/group/folder bursts should pay one offline-host timeout, not three.
         entry.failedAt = Date.now()
-        // The renderer's pairing list can be stale or still loading.
-        if (!(error instanceof RuntimeRpcCallError && error.response._meta?.freshDirectStatus)) {
-          delete entry.freshDirectStatus
-        }
       }
     }
     throw error
