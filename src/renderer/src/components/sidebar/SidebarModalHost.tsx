@@ -17,6 +17,9 @@ const WorktreeVisibilityDialog = lazyWithRetry(
 const ForgetSshWorkspaceDialog = lazyWithRetry(
   () => import('./workspace-actions/deletion/ForgetSshWorkspaceDialog')
 )
+const WslDriveUncConversionDialog = lazyWithRetry(
+  () => import('../wsl-drive-project/WslDriveUncConversionDialog')
+)
 
 /** Sidebar-owned modal flows mounted outside the clipped sidebar shell only while active. */
 export function SidebarModalHost(): React.JSX.Element {
@@ -28,6 +31,7 @@ export function SidebarModalHost(): React.JSX.Element {
       {activeModal === 'confirm-sleep-twin' ? <SleepTwinWorkspaceDialog /> : null}
       {activeModal === 'worktree-visibility' ? <WorktreeVisibilityDialog /> : null}
       {activeModal === 'forget-ssh-workspace' ? <ForgetSshWorkspaceDialog /> : null}
+      {activeModal === 'wsl-drive-unc-convert' ? <WslDriveUncConversionDialog /> : null}
     </React.Suspense>
   )
 }

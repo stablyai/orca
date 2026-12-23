@@ -155,3 +155,40 @@ describe('resolveMarkdownDocLink', () => {
     )
   })
 })
+
+describe('splitMarkdownDocLinkText', () => {
+  it('preserves valid doc links after an unclosed or invalid opener without fragmenting text', () => {
+    expect(splitMarkdownDocLinkText('See [[draft and [[guide]]')).toEqual([
+      { type: 'text', value: 'See [[draft and ' },
+      { type: 'docLink', target: 'guide', label: 'guide' }
+    ])
+    expect(splitMarkdownDocLinkText('[[[guide]]]')).toEqual([
+      { type: 'text', value: '[' },
+      { type: 'docLink', target: 'guide', label: 'guide' },
+      { type: 'text', value: ']' }
+    ])
+    expect(splitMarkdownDocLinkText('a[[0] + [[guide]]')).toEqual([
+      { type: 'text', value: 'a[[0] + ' },
+      { type: 'docLink', target: 'guide', label: 'guide' }
+    ])
+    expect(splitMarkdownDocLinkText('[[a|]] and [[guide]]')).toEqual([
+      { type: 'text', value: '[[a|]] and ' },
+      { type: 'docLink', target: 'guide', label: 'guide' }
+    ])
+  })
+
+  it('keeps unclosed or invalid brackets as a single text part', () => {
+    expect(splitMarkdownDocLinkText('[[unclosed')).toEqual([{ type: 'text', value: '[[unclosed' }])
+    expect(splitMarkdownDocLinkText('[[]]')).toEqual([{ type: 'text', value: '[[]]' }])
+  })
+
+  it('handles many repeated openers before a closer in linear time', () => {
+    expect(splitMarkdownDocLinkText(`${'[['.repeat(2000)}]]`)).toEqual([
+      { type: 'text', value: `${'[['.repeat(2000)}]]` }
+    ])
+    expect(splitMarkdownDocLinkText(`${'[['.repeat(2000)}guide]]`)).toEqual([
+      { type: 'text', value: '[['.repeat(1999) },
+      { type: 'docLink', target: 'guide', label: 'guide' }
+    ])
+  })
+})

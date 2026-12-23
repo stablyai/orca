@@ -18,10 +18,12 @@ import { useCombinedDiffSectionRowKeys } from './resolve-changes/use-combined-di
 import { useCombinedDiffSectionLoadRegistry } from './load-sections/combined-diff-section-load-registry'
 import { useCombinedDiffSectionLoader } from './load-sections/use-combined-diff-section-loader'
 import { useCombinedDiffSectionRetry } from './load-sections/use-combined-diff-section-retry'
+import { useCombinedDiffStaleBaselineRefresh } from './load-sections/use-combined-diff-stale-baseline-refresh'
 import { useCombinedDiffSectionRevalidation } from './load-sections/use-combined-diff-section-revalidation'
 import { useCombinedDiffViewPersist } from './remember-view/use-combined-diff-view-persist'
 import { useCombinedDiffViewRestore } from './remember-view/use-combined-diff-view-restore'
 import { buildCombinedDiffViewTabSuccession } from './remember-view/combined-diff-view-tab-scope'
+import { readCombinedDiffViewSeed } from './remember-view/combined-diff-view-seed'
 import { useCombinedDiffDirectScrollInput } from './scroll-viewport/use-combined-diff-direct-scroll-input'
 import { useCombinedDiffScrollAnchors } from './scroll-viewport/use-combined-diff-scroll-anchors'
 import { useCombinedDiffScrollPersistence } from './scroll-viewport/use-combined-diff-scroll-persistence'
@@ -88,11 +90,20 @@ export default function CombinedDiffViewer({
   const scrollContainerRef = useRef<HTMLDivElement>(null)
 
   const registry = useCombinedDiffSectionLoadRegistry(sections)
+  const succession = buildCombinedDiffViewTabSuccession(file.id, viewStateScopeId)
+  // One read seeds both hooks from the same remembered view.
+  const [viewSeed] = useState(() =>
+    readCombinedDiffViewSeed(viewStateKey, file.worktreeId, succession)
+  )
+  const [viewSeedConsumed, setViewSeedConsumed] = useState(false)
+  const markViewSeedConsumed = useCallback(() => setViewSeedConsumed(true), [])
   const entrySet = useCombinedDiffEntrySet({
     file,
     gitStatusEntries,
     liveBranchEntries,
-    sectionsRef: registry.sectionsRef
+    sectionsRef: registry.sectionsRef,
+    viewSeed,
+    viewSeedConsumed
   })
   const preferences = useCombinedDiffViewPreferences({
     combinedDiffFileTreeVisibleByDefault,
@@ -111,7 +122,9 @@ export default function CombinedDiffViewer({
     setGeneration,
     setSectionHeights,
     setSections,
-    succession: buildCombinedDiffViewTabSuccession(file.id, viewStateScopeId),
+    succession,
+    viewSeed,
+    onViewSeedConsumed: markViewSeedConsumed,
     viewStateKey
   })
   const { loadSection, loadDeferredSection } = useCombinedDiffSectionLoader({
@@ -133,6 +146,7 @@ export default function CombinedDiffViewer({
 
   // Share one incremental scan across virtualizer keys, restore signals and toolbar collapse state.
   const sectionRowKeys = useCombinedDiffSectionRowKeys({ generation, sections })
+  useCombinedDiffStaleBaselineRefresh({ baselineReloads: sectionRowKeys.baselineReloads, registry })
   const sectionIndexByKey = useCombinedDiffSectionIndexMap({
     entrySignature: entrySet.entrySignature,
     sections

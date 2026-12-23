@@ -16,7 +16,7 @@ import {
   getDiffSectionLoadErrorResult
 } from './combined-diff-section-load-timeout'
 import { getInitialCombinedDiffSectionLoadIndices } from './combined-diff-initial-section-load'
-import { isUnchangedDiffSectionReload } from './combined-diff-section-load-state'
+import { hasUnsavedEdit, isUnchangedDiffSectionReload } from './combined-diff-section-load-state'
 import { isRetiredIndexPin, takeIndexPin } from './combined-diff-index-pin'
 import type { CombinedDiffSectionLoadRegistry } from './combined-diff-section-load-registry'
 import { acquireCombinedDiffSectionOperation } from './combined-diff-section-connection'
@@ -83,7 +83,7 @@ export function useCombinedDiffSectionLoader({
       const readEncodingKey = gitDiffEncodingKey(expectedEncoding)
       const encodingChanged = section?.encodingKey !== readEncodingKey
       if (
-        section?.dirty ||
+        hasUnsavedEdit(section) ||
         (section?.diffResult && encodingChanged && !isVisible) ||
         (loadedIndicesRef.current.has(index) && !encodingChanged) ||
         loadingIndicesRef.current.has(index)
@@ -160,7 +160,7 @@ export function useCombinedDiffSectionLoader({
       // Sustained writes can invalidate every fetch; commit after one discard and refetch again to avoid starving visible updates.
       supersededLoadIndicesRef.current.delete(index)
       // User edits outrank incoming disk content.
-      if (sectionsRef.current[index]?.dirty) {
+      if (hasUnsavedEdit(sectionsRef.current[index])) {
         loadedIndicesRef.current.add(index)
         return
       }
@@ -205,13 +205,12 @@ export function useCombinedDiffSectionLoader({
           } catch {
             return prev
           }
-          return metadataChanged
-            ? prev.map((section, i) =>
-                i === index && !section.dirty
-                  ? { ...section, operation, encodingKey: readEncodingKey }
-                  : section
-              )
-            : [...prev]
+          // An accepted reload, unchanged or not, is the refresh a stale baseline waits for.
+          return prev.map((section, i) =>
+            i === index && !hasUnsavedEdit(section) && (metadataChanged || section.baselineStale)
+              ? { ...section, operation, encodingKey: readEncodingKey, baselineStale: undefined }
+              : section
+          )
         })
         return
       }
@@ -225,7 +224,7 @@ export function useCombinedDiffSectionLoader({
           return prev
         }
         return prev.map((s, i) =>
-          i === index && !s.dirty
+          i === index && !hasUnsavedEdit(s)
             ? {
                 ...s,
                 diffResult: storedResult,
@@ -233,9 +232,11 @@ export function useCombinedDiffSectionLoader({
                 operation,
                 originalContent: storedContent.originalContent,
                 modifiedContent: storedContent.modifiedContent,
+                bom: undefined,
                 loading: false,
                 error,
                 largeDiffRenderLimit,
+                baselineStale: undefined,
                 // Changed content needs a fresh generation because model paths otherwise retain the old snapshot.
                 contentGeneration: wasShowingContent
                   ? (s.contentGeneration ?? 0) + 1

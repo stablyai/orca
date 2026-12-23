@@ -2,6 +2,7 @@ import { runProcess } from '@orca/process-host'
 import { app } from 'electron'
 import { posix } from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { readMacosBundleId } from '../macos-permissions/macos-tcc-reset'
 import { openPathWithSystemDefault } from '../system-default-open-path'
 import { formatFileLinkLocation } from '../../shared/file-links/file-link-location'
 import { isPositiveSafeInteger } from '../../shared/validation/positive-safe-integer'
@@ -14,6 +15,16 @@ const GOTO_CAPABLE_MAC_APPS = new Set([
   'Visual Studio Code - Insiders.app'
 ])
 
+// Why: folder names are the fast path; bundle ids survive vendor-renamed .app folders.
+const CURSOR_MAC_BUNDLE_ID = 'com.todesktop.230313mzl4w4u92'
+
+async function isGotoCapableMacApp(appPath: string): Promise<boolean> {
+  if (GOTO_CAPABLE_MAC_APPS.has(posix.basename(appPath))) {
+    return true
+  }
+  return (await readMacosBundleId(appPath)) === CURSOR_MAC_BUNDLE_ID
+}
+
 // Why: the location arrives over IPC, so check its shape rather than trust the type.
 function isFileLocation(
   location: RuntimeFileOpenPosition | undefined
@@ -24,13 +35,13 @@ function isFileLocation(
   )
 }
 
-async function openInMacDefaultAppAtLocation(
+async function openInMacDefaultEditor(
   filePath: string,
-  location: RuntimeFileOpenPosition
+  location: RuntimeFileOpenPosition | undefined
 ): Promise<boolean> {
   try {
     const { path: appPath } = await app.getApplicationInfoForProtocol(pathToFileURL(filePath).href)
-    if (!GOTO_CAPABLE_MAC_APPS.has(posix.basename(appPath))) {
+    if (!(await isGotoCapableMacApp(appPath))) {
       return false
     }
     // Same `open -n -g` hand-off as the editor's CLI, minus its Node startup and `--env` forwarding.
@@ -44,8 +55,16 @@ async function openInMacDefaultAppAtLocation(
         '-a',
         appPath,
         '--args',
-        '--goto',
-        formatFileLinkLocation({ pathText: filePath, line: location.line, column: location.column })
+        ...(location
+          ? [
+              '--goto',
+              formatFileLinkLocation({
+                pathText: filePath,
+                line: location.line,
+                column: location.column
+              })
+            ]
+          : [filePath])
       ],
       env: {},
       timeoutMs: null
@@ -56,16 +75,23 @@ async function openInMacDefaultAppAtLocation(
   }
 }
 
+/** Opens the file in its macOS default app only when that app is a VS Code-family editor. */
+export async function openInDefaultCodeEditor(
+  filePath: string,
+  location: RuntimeFileOpenPosition | undefined
+): Promise<boolean> {
+  return (
+    process.platform === 'darwin' &&
+    (await openInMacDefaultEditor(filePath, isFileLocation(location) ? location : undefined))
+  )
+}
+
 /** `shell.openPath` that keeps the line when the file's macOS default app is a VS Code-family editor. */
 export async function openPathInDefaultApp(
   filePath: string,
   location: RuntimeFileOpenPosition | undefined
 ): Promise<string> {
-  if (
-    process.platform === 'darwin' &&
-    isFileLocation(location) &&
-    (await openInMacDefaultAppAtLocation(filePath, location))
-  ) {
+  if (isFileLocation(location) && (await openInDefaultCodeEditor(filePath, location))) {
     return ''
   }
   return openPathWithSystemDefault(filePath)
