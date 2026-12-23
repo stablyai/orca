@@ -20,6 +20,8 @@ export type BackendCoreHost = {
   desktopTerminal?: BackendTerminalIpcHost['desktopTerminal']
   userDataPath: string
   supervised: boolean
+  /** Desktop only: a server's new profile must not gain a project folder. */
+  initializeHomeWorkspace?: boolean
   options: OrcadOptions
   agentHookEnv?: 'development' | 'production'
   agentHookEndpointNamespace?: string
