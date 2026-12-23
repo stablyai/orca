@@ -144,15 +144,18 @@ function retireStaleStamps(state: StampState, table: StampTable): void {
 }
 
 /**
- * Stamps every copy loaded now (a copy that loads later keeps its own record) and returns the slot patch to set.
+ * Stamps loaded copies, limited to the originating host when known.
  * Null when nothing is loaded.
  */
 export function stampWorkspaceActivity(
   state: StampState,
   workspaceId: string,
-  at: number
+  at: number,
+  owner?: { hostId?: ExecutionHostId }
 ): Partial<WorkspaceActivityStampSlots> | null {
-  const stamped = workspaceCopies(state, workspaceId)
+  const copies = workspaceCopies(state, workspaceId)
+  const identity = owner && composeWorktreeHostIdentity(owner.hostId, workspaceId)
+  const stamped = identity ? copies.filter(([key]) => key === identity) : copies
   if (stamped.length === 0) {
     return null
   }

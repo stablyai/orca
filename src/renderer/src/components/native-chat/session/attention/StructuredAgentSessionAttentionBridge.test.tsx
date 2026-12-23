@@ -31,6 +31,10 @@ vi.mock('@/runtime/native-chat/status/structured-agent-session-turn-completion-f
     }
   })
 }))
+// The store stamp is real. Only skip the disk write through Electron.
+vi.mock('@/store/slices/worktrees/metadata/worktree-meta-persist', () => ({
+  persistWorktreeMeta: async () => {}
+}))
 // Delivery is the OS notification IPC.
 vi.mock('@/attention/agent-attention-notification-delivery', () => ({
   deliverAgentAttentionNotification: () => {},
@@ -184,10 +188,12 @@ it('stamps a viewed native chat workspace when a turn finishes', () => {
   vi.spyOn(document, 'hasFocus').mockReturnValue(true)
   notePresence()
   const readStamp = mountLocalChat({ viewed: true })
+  act(() => useAppStore.getState().bumpWorktreeActivity('repo::/a'))
+  vi.setSystemTime(1_000_500)
   const sortEpoch = useAppStore.getState().sortEpoch
 
   act(() => complete('chat-session', 1))
-  expect(readStamp()).toBe(1_000_000)
+  expect(readStamp()).toBe(1_000_500)
   expect(useAppStore.getState().sortEpoch).toBe(sortEpoch + 1)
   expect(
     useAppStore.getState().worktreesByRepo.repo?.find((w) => w.id === 'repo::/a')?.isUnread

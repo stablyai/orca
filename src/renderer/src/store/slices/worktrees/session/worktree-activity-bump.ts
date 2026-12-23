@@ -22,7 +22,7 @@ export function createBumpWorktreeActivity(
     if (ORCA_SIDEBAR_INPUTS_IS_MAIN) {
       return
     }
-    const allowActiveReorder = options?.allowActiveReorder === true
+    const host = options?.localAgent ? 'local' : undefined
     const now = Date.now()
     const workspaceScope = parseWorkspaceKey(worktreeId)
     if (workspaceScope?.type === 'folder') {
@@ -30,7 +30,12 @@ export function createBumpWorktreeActivity(
       const folderWorkspaceId = workspaceScope.folderWorkspaceId
       let shouldPersist = false
       set((s) => {
-        const stamps = stampWorkspaceActivity(s, worktreeId, now)
+        const stamps = stampWorkspaceActivity(
+          s,
+          worktreeId,
+          now,
+          host ? { hostId: host } : undefined
+        )
         if (!stamps) {
           return s
         }
@@ -38,29 +43,35 @@ export function createBumpWorktreeActivity(
         return {
           ...stamps,
           // Why: active-workspace PTY events are click side-effects, so they must not reorder it.
-          ...(allowActiveReorder || s.activeWorktreeId !== worktreeId
-            ? { sortEpoch: s.sortEpoch + 1 }
-            : {})
+          ...(host || s.activeWorktreeId !== worktreeId ? { sortEpoch: s.sortEpoch + 1 } : {})
         }
       })
-      if (shouldPersist) {
+      if (shouldPersist && host) {
+        // Agent completions are already throttled. Keep their owner even if the selection changes.
+        void get().updateFolderWorkspace(
+          folderWorkspaceId,
+          { lastActivityAt: now },
+          { executionHostId: host }
+        )
+      } else if (shouldPersist) {
         getFolderWorkspaceActivityPersistence(get).record(folderWorkspaceId, now)
       }
       return
     }
     let shouldPersist = false
     set((s) => {
-      if (!findKnownWorktreeById(s, worktreeId)) {
+      const row = findKnownWorktreeById(s, worktreeId, host)
+      if (!row) {
         return s
       }
       shouldPersist = true
-      const stamps = stampWorkspaceActivity(s, worktreeId, now)
+      const stamps = stampWorkspaceActivity(s, worktreeId, now, host ? row : undefined)
       if (!stamps) {
         return s
       }
       // Why: unlisted checkouts are not sidebar rows, and active-worktree PTY side effects hold order (PR #209).
       const shouldBumpSortEpoch =
-        (allowActiveReorder || s.activeWorktreeId !== worktreeId) &&
+        (host || s.activeWorktreeId !== worktreeId) &&
         getIndexedWorktreesById(selectWorktreesByRepo(s), worktreeId).length > 0
       return {
         ...stamps,
@@ -72,7 +83,7 @@ export function createBumpWorktreeActivity(
       return
     }
 
-    const ownerTarget = tryRuntimeTargetForWorktreeOwner(get(), worktreeId)
+    const ownerTarget = tryRuntimeTargetForWorktreeOwner(get(), worktreeId, host)
     if (!ownerTarget) {
       warnAmbiguousOwnerOnce(worktreeId, 'persist worktree activity timestamp')
       return
