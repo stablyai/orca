@@ -315,10 +315,12 @@ export class RuntimeHostStatusOwner {
     const { blockedReason, unanswered: _previous, ...next } = { ...this.snapshot, ...patch }
     // Why: a retired owner is a disconnect, not a refusal, so it never carries a reason.
     const keepReason = blockedReason && next.verification === 'blocked' && !next.retired
+    // A ready connection hears the server, whatever its status checks do.
+    const mayBeUnanswered = !next.retired && next.transport !== 'ready'
     this.snapshot = {
       ...next,
       ...(keepReason ? { blockedReason } : {}),
-      ...(!next.retired && this.options.isUnanswered?.() ? { unanswered: true } : {}),
+      ...(mayBeUnanswered && this.options.isUnanswered?.() ? { unanswered: true } : {}),
       sequence: ++publicationSequence
     }
     this.options.publish(this.snapshot)

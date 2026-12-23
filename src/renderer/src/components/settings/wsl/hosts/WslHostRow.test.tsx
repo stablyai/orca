@@ -241,6 +241,15 @@ describe('a ready WSL host whose server stopped answering', () => {
     expect(screen.queryByRole('button', { name: 'Connect' })).toBeNull()
   })
 
+  it('keeps what a stopped distro or an unfinished Remove says', () => {
+    renderRow(null, { status: { ...ready, state: 'distro-stopped' } })
+    setUnanswered(true)
+    expect(screen.getByText('Distro stopped')).toBeTruthy()
+    cleanup()
+    renderRow(null, { status: { ...ready, removalPending: true } })
+    expect(screen.queryByText(/didn’t answer/)).toBeNull()
+  })
+
   it('reads the same in the sidebar', () => {
     setUnanswered(true)
     const [, host] = buildSidebarHostOptions({
