@@ -31,7 +31,7 @@ import { PROVIDER_LABELS } from '../task-list/mobile-task-view-options'
 import { jiraSiteLabel } from '../providers/jira/jira-mobile-connection'
 import type { Translate } from '../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import { getTaskRepoProjectKey } from '../../../../src/shared/work-items/task-repo-selection'
+import { findMatchingTwinGitHubSources } from '../workspace-creation/create-repo-github-sources'
 import { useThemedStyles } from '../../theme/themed-styles'
 
 function sourceCountLabel(count: number, t: Translate): string {
@@ -59,6 +59,7 @@ export function useMobileTasksPickerProjection(model: DetailCommentRenderersMode
     githubProjectSummaryFields,
     githubProjectTable,
     githubProjectViews,
+    githubRepoSlugCache,
     githubRepoSources,
     hostedRepos,
     items,
@@ -126,16 +127,15 @@ export function useMobileTasksPickerProjection(model: DetailCommentRenderersMode
     ],
     [jiraConnection.sites, t]
   )
-  // The list read one twin per project; another host's twin of it has the same remotes.
-  const createRepoReadTwin =
-    selectedCreateRepo &&
-    selectedHostedRepos.find(
-      (repo) => getTaskRepoProjectKey(repo) === getTaskRepoProjectKey(selectedCreateRepo)
-    )
   const selectedCreateGitHubSources =
     createSource === 'github' && selectedCreateRepo
       ? (githubRepoSources[selectedCreateRepo.id] ??
-        (createRepoReadTwin ? githubRepoSources[createRepoReadTwin.id] : undefined))
+        findMatchingTwinGitHubSources(
+          selectedCreateRepo,
+          selectedHostedRepos,
+          githubRepoSources,
+          githubRepoSlugCache
+        ))
       : undefined
   const selectedCreateIssuePreference =
     selectedCreateRepo?.issueSourcePreference === 'origin' ||
