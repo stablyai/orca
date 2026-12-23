@@ -269,7 +269,11 @@ export function MobileGoogleSetupRunCard({
           sheet: {
             title: settingUp,
             steps,
-            choices: [...(stuck?.actions.slice(2) ?? []), ...handoffs, ...changes]
+            choices: [
+              ...(stuck?.actions.slice(2) ?? []).map((action) => ({ ...action, afterClose: true })),
+              ...handoffs,
+              ...changes
+            ]
           }
         }
       }

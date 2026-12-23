@@ -19,6 +19,8 @@ export type MobileSetupSheetChoice = {
   detail?: string
   onPress: () => void
   disabled?: boolean
+  /** It opens something over the chat, which waits for this sheet to go. */
+  afterClose?: boolean
   /** A way out rather than another way in. */
   destructive?: boolean
 }
@@ -37,6 +39,17 @@ export function MobileSetupSheet({
   note?: ReactNode
 }): React.JSX.Element {
   const styles = useThemedStyles(stylesSheet)
+  // An answer goes out on the tap: the card can be gone before the sheet has closed.
+  const press =
+    ({ onPress, afterClose }: MobileSetupSheetChoice) =>
+    (): void => {
+      if (afterClose) {
+        sheet.close(onPress)
+      } else {
+        onPress()
+        sheet.close()
+      }
+    }
   const ways = choices.filter((choice) => !choice.destructive)
   const outs = choices.filter((choice) => choice.destructive)
   return (
@@ -51,24 +64,24 @@ export function MobileSetupSheet({
         ) : null}
         {ways.length > 0 ? (
           <ListGroup>
-            {ways.map(({ label, detail, onPress, disabled }) => (
+            {ways.map((way) => (
               <ListRow
-                key={label}
-                title={label}
-                subtitle={detail}
-                disabled={disabled}
-                onPress={() => sheet.close(onPress)}
+                key={way.label}
+                title={way.label}
+                subtitle={way.detail}
+                disabled={way.disabled}
+                onPress={press(way)}
               />
             ))}
           </ListGroup>
         ) : null}
-        {outs.map(({ label, onPress, disabled }) => (
+        {outs.map((out) => (
           <MobileNativeChatSheetButton
-            key={label}
-            label={label}
+            key={out.label}
+            label={out.label}
             destructive
-            disabled={disabled}
-            onPress={() => sheet.close(onPress)}
+            disabled={out.disabled}
+            onPress={press(out)}
           />
         ))}
         {note ? <MobileNativeChatSheetNote>{note}</MobileNativeChatSheetNote> : null}
