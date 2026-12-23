@@ -65,7 +65,7 @@ export const ROOT_HELP_TEXT_PRIMARY = [
   "  plugin logs               Print a plugin's recent log lines",
   '  plugin install            Install from a catalog, Git repo or folder (code needs --approve)',
   '  plugin update             Update one plugin or --all (new access needs --approve)',
-  '  plugin uninstall          Remove an installed plugin',
+  '  plugin uninstall          Remove an installed plugin and its saved data',
   '  plugin catalog            List, add (needs --approve) or remove plugin catalogs',
   '  plugin enable             Enable a plugin (code needs --approve)',
   '  plugin disable            Disable a plugin',
