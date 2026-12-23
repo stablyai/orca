@@ -46,7 +46,14 @@ const censusing = new Map<string, number>()
 
 export function beginSshHostCensus(targetId: string): () => void {
   censusing.set(targetId, (censusing.get(targetId) ?? 0) + 1)
-  return () => censusing.set(targetId, (censusing.get(targetId) ?? 1) - 1)
+  return () => {
+    const remaining = (censusing.get(targetId) ?? 1) - 1
+    if (remaining > 0) {
+      censusing.set(targetId, remaining)
+    } else {
+      censusing.delete(targetId)
+    }
+  }
 }
 
 export function isSshHostCensusInFlight(targetId: string): boolean {

@@ -2,6 +2,9 @@ import type { DirectSshAuthority } from '../../../shared/remote-runtime/ssh/ssh-
 import { getSshTargetRegistryStore } from '../../ssh/targets/ssh-target-registry'
 import { clearSshHostServerStatus } from '../../ssh/host-server/ssh-host-server-status'
 import { isSshConnectionSolelyOwnedBy } from '../../ssh/connection/ssh-connection-attribution'
+import { forgetSshHostPlatform } from '../../ssh/remote-host/ssh-host-platform-memo'
+import { forgetTargetCommandDecoder } from '../../ssh/remote-exec/remote-command-decoder-memory'
+import { forgetOrcadTunnelTransport } from '../../managed-server/lifecycle/orcad-tunnel-transport-memo'
 import {
   connectInFlight,
   fenceRunningConnectAttempt,
@@ -64,6 +67,7 @@ export async function removeRegisteredSshTarget(
     persistedStore?.removeSshRemotePtyLeases(targetId)
     forgetLegacyRelayTarget(targetId)
     store.removeTarget(targetId)
+    forgetRemovedSshTargetMemos(targetId)
     // Target removal also retires its scoped browser cookie storage.
     try {
       await sshDesktopHost().clearTargetBrowserStorage(targetId)
@@ -82,6 +86,12 @@ export async function removeRegisteredSshTarget(
   broadcastSshTargetRemoved(targetId)
   dropRemovedSshTargetDisplayLabel(targetId)
   return []
+}
+
+function forgetRemovedSshTargetMemos(targetId: string): void {
+  forgetSshHostPlatform(targetId)
+  forgetOrcadTunnelTransport(targetId)
+  forgetTargetCommandDecoder(targetId)
 }
 
 function dropRemovedSshTargetDisplayLabel(targetId: string): void {

@@ -30,3 +30,7 @@ export function rememberLacksCommandDecoder(conn: object): void {
     targetsWithoutCommandDecoder.add(id)
   }
 }
+
+export function forgetTargetCommandDecoder(targetId: string): void {
+  targetsWithoutCommandDecoder.delete(targetId)
+}
