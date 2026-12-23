@@ -2,7 +2,7 @@
 const BLANKS = /[^\S\r\n]+/y
 // Unquoted text (preserving `\(` / `\)` / `\\` and stopping before `$(`, `<(`, `>(`) or a redirection.
 const WORD_PIECE =
-  /(?:\\(?:\\|[()$<>])|\$(?!\()|[^\s&|;"'<>()$\\]|\\(?![\\()$<>]))+|[<>]&|&>|[<>](?!\()/y
+  /(?:\\(?:\\|[()$<>])|\$(?!\()|[^\s&|;"'<>()$\\]+|\\(?![\\()$<>]))+|[<>]&|&>|[<>](?!\()/y
 const SEPARATOR = /&&|\|\||[$<>]\(|[&|;()]|\r\n|\r|\n/y
 const GROUP_OPEN = new Set(['(', '$(', '<(', '>('])
 const LINE_BREAKS = new Set(['\r\n', '\r', '\n'])
