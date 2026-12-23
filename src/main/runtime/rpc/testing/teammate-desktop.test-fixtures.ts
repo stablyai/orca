@@ -106,7 +106,16 @@ export function teammateDesktop(host: ShareHost, cleanups: (() => Promise<void> 
       cleanups.push(() => control.close())
       return { state, control }
     }
-    return { open, connect, memory }
+    return {
+      open,
+      connect,
+      memory,
+      entry: () => entry,
+      /** As if its credential was last renewed `ms` ago. */
+      ageCredential: (ms: number) => {
+        entry = { ...entry, resume: { ...entry.resume!, renewedAt: Date.now() - ms } }
+      }
+    }
   }
   return { shareLink }
 }
