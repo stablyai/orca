@@ -34,17 +34,19 @@ export function createBulkCloseSheetActions(deps: BulkCloseSheetDeps) {
     })
 
   const bulkClose = async (anchor: MobileSessionTab, tabIds: readonly string[]) => {
-    const targets = deps.sessionTabsRef.current.filter((candidate) => tabIds.includes(candidate.id))
-    const activeWasTargeted = targets.some(
-      (candidate) => candidate.id === deps.activeSessionTabIdRef.current
-    )
+    const activeTabId = deps.activeSessionTabIdRef.current
+    const activeWasTargeted = activeTabId !== null && tabIds.includes(activeTabId)
     // Why: activate the anchor before the per-tab close round-trips so the user
     // never sits on a dying tab or an empty pane while the loop runs.
     if (activeWasTargeted) {
       deps.switchSessionTab(anchor)
     }
-    for (const target of targets) {
-      await deps.closeSessionTab(target)
+    for (const tabId of tabIds) {
+      // Why: a host snapshot can close, pin or dirty a confirmed tab while an earlier close is in flight.
+      const target = selectClosable(anchor.id).find((candidate) => candidate.id === tabId)
+      if (target) {
+        await deps.closeSessionTab(target)
+      }
     }
   }
 
