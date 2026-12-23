@@ -4032,6 +4032,12 @@
     },
     "terminal": {
       "inputLabel": "Terminal input"
+    },
+    "directory": {
+      "startedIn": "Chat started in {{path}}",
+      "workspaceFolder": "Workspace folder {{path}}",
+      "liveUntracked": "Live directory isn’t tracked.",
+      "copy": "Copy working directory"
     }
   },
   "chat": {

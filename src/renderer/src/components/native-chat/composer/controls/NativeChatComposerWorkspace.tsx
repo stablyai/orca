@@ -11,6 +11,7 @@ import { usePublishedMachineName } from '@/components/machine-identity/use-publi
 import { useRuntimeHostStatusSelector } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { getWorktreeGitIdentityDisplay } from '../../../../../../shared/worktree/row-display/git-identity-display'
 import { parseExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import { relativePathInsideRoot } from '../../../../../../shared/file-access/cross-platform-path'
 import {
   createNativeChatComposerWorkspaceSelector,
   type NativeChatComposerWorkspaceTarget
@@ -56,6 +57,7 @@ export function NativeChatComposerWorkspace({
     machine,
     checkout,
     path,
+    startedIn,
     branch,
     head
   } = useAppStore(useShallow(selector))
@@ -87,7 +89,9 @@ export function NativeChatComposerWorkspace({
     toast.error(t('components.native-chat.composerWorkspace.copyFailed', 'Failed to copy'))
   }
   const identityCopy = useClipboardTextCopyFeedback(identityCopyValue ?? '', { onCopyError })
-  const checkoutCopy = useClipboardTextCopyFeedback(checkout ?? '', { onCopyError })
+  const directory = startedIn ?? path
+  const checkoutCopy = useClipboardTextCopyFeedback(directory ?? '', { onCopyError })
+  const subfolder = startedIn && path ? relativePathInsideRoot(path, startedIn) : null
   const copiedLabel = t('components.native-chat.copyMessage.copied', 'Copied')
   const copyIdentityButton =
     identity && label ? (
@@ -148,14 +152,10 @@ export function NativeChatComposerWorkspace({
               type="button"
               variant="ghost"
               size="xs"
-              className={
-                identity
-                  ? 'hidden h-5.5 min-w-0 max-w-56 shrink justify-start @sm:flex'
-                  : 'h-5.5 min-w-0 max-w-56 shrink justify-start'
-              }
+              className="h-5.5 min-w-0 max-w-56 shrink justify-start"
               aria-label={t(
-                'components.native-chat.composerWorkspace.copyIdentity',
-                'Copy {{value0}}',
+                'components.native-chat.composerWorkspace.copyDirectory',
+                'Copy working directory of {{value0}}',
                 { value0: checkout }
               )}
               onClick={() => void checkoutCopy.copyText()}
@@ -166,10 +166,33 @@ export function NativeChatComposerWorkspace({
                 <Folder className="size-3" aria-hidden />
               )}
               <span className={FOOTER_TEXT}>{checkout}</span>
+              {subfolder && (
+                // Its own box, so a long checkout name can't clip away where the chat differs.
+                <span className={`${FOOTER_TEXT} -ml-1.5 max-w-24 shrink-0`}>
+                  /{subfolder.split('/').at(-1)}
+                </span>
+              )}
             </Button>
           </TooltipTrigger>
-          <TooltipContent side="top" sideOffset={4}>
-            {path}
+          <TooltipContent side="top" sideOffset={4} className="max-w-96 break-all">
+            {startedIn && (
+              <>
+                <div>
+                  {t('components.native-chat.composerWorkspace.startedIn', 'Chat started in')}
+                </div>
+                <div className="font-mono">{startedIn}</div>
+              </>
+            )}
+            <div>
+              {t('components.native-chat.composerWorkspace.workspaceFolder', 'Workspace folder')}
+            </div>
+            <div className="font-mono">{path}</div>
+            <div className="mt-1">
+              {t(
+                'components.native-chat.composerWorkspace.liveDirectoryUntracked',
+                'Live directory isn’t tracked. Click to copy.'
+              )}
+            </div>
           </TooltipContent>
         </Tooltip>
       )}

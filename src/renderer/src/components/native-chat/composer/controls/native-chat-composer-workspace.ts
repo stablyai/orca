@@ -29,7 +29,10 @@ import {
 import { getWorktreeGitIdentityDisplay } from '../../../../../../shared/worktree/row-display/git-identity-display'
 import { createNativeChatTabOwnerSelector } from '../../pane/ownership/native-chat-tab-owner'
 import { FILE_LINK_CONTEXT_INPUT_KEYS } from '../../links/actions/native-chat-file-link-context'
-import { resolveNativeChatTabDirectory } from '../../pane/routing/native-chat-tab-directory'
+import {
+  resolveNativeChatSessionFolder,
+  resolveNativeChatTabDirectory
+} from '../../pane/routing/native-chat-tab-directory'
 import type { AppState } from '@/store/types'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { NativeChatStructuredComposerTransport } from '../submit/native-chat-structured-composer-transport'
@@ -69,6 +72,8 @@ export function createNativeChatComposerWorkspaceSelector(
     checkout?: string
     kind?: 'folder' | 'main' | 'worktree'
     path?: string
+    /** Set when the host pinned the chat to a folder other than the workspace's. */
+    startedIn?: string
     branch?: string
     head?: string
   } = {}
@@ -168,7 +173,9 @@ export function createNativeChatComposerWorkspaceSelector(
         repoName !== identity.branchName
           ? repoName
           : row?.displayName
+      const pinned = row ? resolveNativeChatSessionFolder(state, tabId, row.id) : null
       presentation = {
+        startedIn: pinned && pinned !== path ? pinned : undefined,
         worktreeId: row?.id,
         repoId: repo?.id,
         checkout,
