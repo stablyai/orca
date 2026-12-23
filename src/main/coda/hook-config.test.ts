@@ -141,6 +141,37 @@ describe('codaHookService.installRemote', () => {
   )
 })
 
+describe('codaHookService.install (local)', () => {
+  let home: string
+
+  beforeEach(() => {
+    home = mkdtempSync(join(tmpdir(), 'orca-coda-hooks-'))
+    mkdirSync(join(home, '.coda'), { recursive: true })
+    homedirMock.mockReturnValue(home)
+  })
+
+  afterEach(() => {
+    rmSync(home, { recursive: true, force: true })
+  })
+
+  it(
+    'keeps a 0600 settings.json at 0600 after local install under umask 022',
+    { skip: process.platform === 'win32' },
+    async () => {
+      const configPath = join(home, '.coda', 'settings.json')
+      writeFileSync(configPath, JSON.stringify({ theme: 'dark' }), { mode: 0o600 })
+      const previousUmask = process.umask(0o022)
+      try {
+        const status = await codaHookService.install()
+        expect(status.state).toBe('installed')
+      } finally {
+        process.umask(previousUmask)
+      }
+      expect((statSync(configPath).mode & 0o777) === 0o600).toBe(true)
+    }
+  )
+})
+
 function handlerCommand(handler: unknown): string {
   if (typeof handler === 'string') {
     return handler
