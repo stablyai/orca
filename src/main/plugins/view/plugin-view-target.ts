@@ -6,6 +6,7 @@ import { matchPluginFile } from '../../../shared/plugins/contributions/plugin-fi
 import type { PluginHostListEntry } from '../../../shared/plugins/plugin-list-entry'
 import { pluginFrameContentRevision } from '../development/plugin-dev-revision'
 import type { ValidDiscoveredPlugin } from '../discovery/plugin-discovery'
+import { withinPluginShotStep } from './plugin-view-shot-queue'
 
 /** What `plugins.open` / `plugins.shot` need of the plugin service; a fake in tests. */
 export type PluginViewSource = {
@@ -34,7 +35,8 @@ async function liveEntry(
   source: PluginViewSource,
   pluginKey: string
 ): Promise<{ entry: PluginHostListEntry; plugin: ValidDiscoveredPlugin }> {
-  const entry = (await source.list()).find((candidate) => candidate.pluginKey === pluginKey)
+  const entries = await withinPluginShotStep(source.list(), "listing Orca's plugins")
+  const entry = entries.find((candidate) => candidate.pluginKey === pluginKey)
   const plugin = source.findValidPlugin(pluginKey)
   if (!entry || !plugin) {
     throw new PluginNotFoundError(pluginKey)

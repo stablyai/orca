@@ -21,6 +21,7 @@ import { requestPluginViewFromRenderer } from './plugin-view-renderer-relay'
 import { focusEditorGuestForKeys } from './plugin-view-editor-key-focus'
 import { PLUGIN_SHOT_ACT_WINDOW_SHOWN_MESSAGE, pluginShotThemeDecision } from './plugin-shot-policy'
 import { resolvePluginViewEditor } from './plugin-view-target'
+import { withinPluginShotStep } from './plugin-view-shot-queue'
 import type { PluginViewDesktopDeps } from './plugin-view-desktop'
 
 export type PluginEditorShotResult = {
@@ -117,7 +118,10 @@ export async function shootPluginEditor(
   // Why a copy: acts are real input, and a shot must never change the author's file.
   const scratchDir =
     acts && !params.inPlace
-      ? await mkdtemp(join(deps.shotScratchRoot?.() ?? tmpdir(), 'orca-editor-shot-'))
+      ? await withinPluginShotStep(
+          mkdtemp(join(deps.shotScratchRoot?.() ?? tmpdir(), 'orca-editor-shot-')),
+          'making a scratch folder'
+        )
       : null
   const shotPath = scratchDir ? join(scratchDir, basename(filePath)) : filePath
   const captureId = randomUUID()
@@ -125,7 +129,7 @@ export async function shootPluginEditor(
     let wokeGuest: WebContents | undefined
     try {
       if (scratchDir) {
-        await copyFile(filePath, shotPath)
+        await withinPluginShotStep(copyFile(filePath, shotPath), 'copying the file')
       }
       const reply: PluginViewReply = await requestPluginViewFromRenderer(
         contents,
@@ -222,7 +226,10 @@ export async function shootPluginEditor(
         OPEN_TIMEOUT_MS
       ).catch(() => null)
       if (scratchDir) {
-        await rm(scratchDir, { recursive: true, force: true })
+        await withinPluginShotStep(
+          rm(scratchDir, { recursive: true, force: true }),
+          'removing the scratch folder'
+        )
       }
     }
   })
