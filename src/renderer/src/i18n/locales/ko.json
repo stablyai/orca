@@ -29128,7 +29128,7 @@
       "title": "봇 옵션",
       "activeFilters_other": "봇 옵션 (필터 {{count}}개 적용 중)",
       "sortBy": "정렬 기준",
-      "preferWorktreeNames": "워크트리 이름 우선 표시",
+      "showWorktreeDetails": "워크트리 세부 정보 표시",
       "sortManual": "수동",
       "sortSmart": "에이전트 활동",
       "sortRecent": "최근",

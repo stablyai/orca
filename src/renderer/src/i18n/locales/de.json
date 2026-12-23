@@ -28652,7 +28652,7 @@
       "activeFilters_one": "Bot-Optionen ({{count}} Filter aktiv)",
       "activeFilters_other": "Bot-Optionen ({{count}} Filter aktiv)",
       "sortBy": "Sortieren nach",
-      "preferWorktreeNames": "Worktree-Namen bevorzugen",
+      "showWorktreeDetails": "Worktree-Details anzeigen",
       "sortManual": "Manuell",
       "sortSmart": "Agentenaktivität",
       "sortRecent": "Zuletzt aktiv",

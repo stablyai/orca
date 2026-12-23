@@ -83,11 +83,11 @@ describe('Bot options saved and relayed values', () => {
     expect(BotSidebarViewParam.safeParse(old).success).toBe(true)
   })
 
-  it('preserves an explicit worktree name preference across a saved view round trip', () => {
-    const view = { ...DEFAULT_BOT_SIDEBAR_VIEW, preferWorktreeNames: true }
+  it('keeps worktree details opt-in across a saved view round trip', () => {
+    const view = { ...DEFAULT_BOT_SIDEBAR_VIEW, showWorktreeDetails: true }
     const restored = normalizeBotSidebarView(BotSidebarViewParam.parse(view))
-    expect(restored.preferWorktreeNames).toBe(true)
-    expect(normalizeBotSidebarView({ preferWorktreeNames: 'true' })).toEqual(
+    expect(restored.showWorktreeDetails).toBe(true)
+    expect(normalizeBotSidebarView({ showWorktreeDetails: 'true' })).toEqual(
       DEFAULT_BOT_SIDEBAR_VIEW
     )
   })

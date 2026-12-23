@@ -23,6 +23,17 @@ import { useWorktreeActivityStatuses } from './workspace-card/activity/use-workt
 const COMPACT_LINES = { compactLine: true }
 const CHILDREN_INLINE_STYLE = getLineageChildrenInlineStyle(LINEAGE_CHILDREN_INLINE_OFFSET)
 
+// Older renderers have only the store-wide subscription.
+function subscribeToBotView(listener: () => void): () => void {
+  return 'subscribeKeys' in useAppStore && typeof useAppStore.subscribeKeys === 'function'
+    ? useAppStore.subscribeKeys(['botSidebarView'], listener)
+    : useAppStore.subscribe(listener)
+}
+
+const readWorktreeDetails = () => useAppStore.getState().botSidebarView.showWorktreeDetails === true
+const subscribeToNothing = () => () => {}
+const detailsOff = () => false
+
 /** Worktree cards attached to a folder workspace, each with its own child worktrees folded beneath it. */
 export function AttachedWorktreeCards({
   roots,
@@ -118,6 +129,12 @@ export function AttachedWorktreeCards({
     toggleCollapsedGroup(groupKey)
   }
 
+  const showWorktreeDetails = React.useSyncExternalStore(
+    compactLine ? subscribeToBotView : subscribeToNothing,
+    compactLine ? readWorktreeDetails : detailsOff,
+    detailsOff
+  )
+
   if (compactLine) {
     // One block per root keeps a flex list's gap from opening between a line's stem and its children.
     return (
@@ -149,6 +166,7 @@ export function AttachedWorktreeCards({
                     hideRepoBadge={false}
                     showProjectName={showProjectName}
                     compactLine
+                    showWorktreeDetails={showWorktreeDetails}
                     // A bot's line is its own rename target, apart from the same worktree's card elsewhere.
                     renameRowKey={botWorkerLineRowKey(row.rowKey)}
                     lineOwnerHostId={lineOwnerHostId}

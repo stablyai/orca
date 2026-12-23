@@ -179,6 +179,7 @@
             }
           ]
         },
+        { "el": "BotWorktreeDetails", "when": "place.compactLine && !vars.folder" },
         {
           "el": "Row",
           "when": "vars.hasMetaRow",

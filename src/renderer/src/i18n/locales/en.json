@@ -31767,7 +31767,7 @@
       "activeFilters_one": "Bot options ({{count}} filter active)",
       "activeFilters_other": "Bot options ({{count}} filters active)",
       "sortBy": "Sort by",
-      "preferWorktreeNames": "Prefer worktree names",
+      "showWorktreeDetails": "Show worktree details",
       "sortManual": "Manual",
       "sortSmart": "Agent Activity",
       "sortRecent": "Recent",
