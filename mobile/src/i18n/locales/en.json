@@ -2095,10 +2095,12 @@
         "noAccess": "no access",
         "earlierMessages_one": "{{count}} earlier message in the thread",
         "earlierMessages_other": "{{count}} earlier messages in the thread",
-        "via": "{{name}} via {{bot}}"
+        "via": "{{name}} via {{bot}}",
+        "itemPlace": "{{source}} {{place}}",
+        "captionPlace": "via {{place}}",
+        "caption": "{{name}} via {{place}}"
       },
       "slackMirror": {
-        "retry": "Retry",
         "switch": "Post this chat to Slack",
         "delete": "Delete from Slack",
         "channel": "Also posts to {{channel}} thread",
@@ -2129,7 +2131,11 @@
         "shortThread": "Slack thread",
         "someonesDm": "Also posts to a DM with {{bot}}",
         "theirDm": "Also posts to {{name}}'s DM with {{bot}}",
-        "thread": "Also posts to the Slack thread"
+        "thread": "Also posts to the Slack thread",
+        "copyText": "Copy text",
+        "reasonEmpty": "There was nothing to post.",
+        "reasonTooLong": "The message is too long for Slack.",
+        "reasonFile": "A file is too large for Slack."
       },
       "dismissDeliveryNotice": "Dismiss",
       "typedBy": {
@@ -5410,8 +5416,7 @@
       "waitingUntil": "Waiting until {{time}}",
       "updated": "Updated",
       "created": "Created",
-      "ran": "Ran",
-      "didNotStart": "{{name}} didn’t start"
+      "ran": "Ran"
     },
     "botContext": {
       "soulUpdated": "Soul updated",

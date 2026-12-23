@@ -39,12 +39,16 @@ const STAGED_HELPER_POLICY_SPEC: ReleaseAssetPolicySpec<BunAotStagedHelperPolicy
   parse: parseBunAotStagedHelperPolicy
 }
 
-type StagedRole = { helper: BunAotStagedHelper; role: BunAotHealthRole }
+/** Without a role, the helper's failures stay with the shared breaker. */
+type StagedRole = { helper: BunAotStagedHelper; role?: BunAotHealthRole }
 
 const MACOS_STAGED_ROLES: readonly StagedRole[] = [
   { helper: 'macos-daemon', role: 'daemon' },
   { helper: 'macos-computer-sidecar', role: 'sidecar' }
 ]
+
+// The provider relay shares the daemon's role here and stays on the shared rollout and breaker.
+const TERMINAL_DAEMON_STAGED_ROLES: readonly StagedRole[] = [{ helper: 'terminal-daemon' }]
 
 const breakers = new Map<BunAotStagedHelper, BunAotCircuitBreaker>()
 let activePolicy: BunAotStagedHelperPolicy | null = null
@@ -52,7 +56,7 @@ let reportTrip: typeof trackBunAotRuntimeAutoDisabled | null = null
 const unreportedTrips: { reason: string; enrollment: BunAotRolloutEnrollment }[] = []
 
 function stagedRolesForPlatform(): readonly StagedRole[] {
-  return process.platform === 'darwin' ? MACOS_STAGED_ROLES : []
+  return process.platform === 'darwin' ? MACOS_STAGED_ROLES : TERMINAL_DAEMON_STAGED_ROLES
 }
 
 function adoptPolicy(policy: BunAotStagedHelperPolicy | null): void {
@@ -73,7 +77,7 @@ export async function prepareStagedBunAotHelpers(options: {
 }): Promise<void> {
   const { userDataPath, appVersion, enrollment } = options
   const roles = stagedRolesForPlatform()
-  if (roles.length === 0 || process.env[ORCA_DISABLE_BUN_AOT_RUNTIME_ENV] === '1') {
+  if (process.env[ORCA_DISABLE_BUN_AOT_RUNTIME_ENV] === '1') {
     return
   }
   // Another helper's failure leaves no installed path, but must not stop these.
@@ -91,6 +95,9 @@ export async function prepareStagedBunAotHelpers(options: {
         tripped: await hasBunAotDisabledAfterFailureMarker(userDataPath, appVersion, helper)
       })
       breakers.set(helper, breaker)
+      if (!role) {
+        return
+      }
       setBunAotStagedRoleHealth(role, {
         enrollment,
         onReady: () => breaker.recordSuccess(role),
@@ -151,9 +158,6 @@ export async function clearStagedBunAotHelperFailures(
 }
 
 export function startStagedBunAotHelperPolicyLiveUpdates(): void {
-  if (stagedRolesForPlatform().length === 0) {
-    return
-  }
   const environment = getAppEnvironment()
   const updater = new ReleaseAssetPolicyLiveUpdater(STAGED_HELPER_POLICY_SPEC, {
     userDataPath: environment.getPath('userData'),

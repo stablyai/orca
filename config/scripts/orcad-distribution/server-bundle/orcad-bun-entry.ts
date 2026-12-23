@@ -4,7 +4,10 @@ import {
   ORCA_INTERNAL_CHILD_FLAG
 } from '../../../../src/shared/runtime/orcad-internal-child'
 import { enableZodJitlessForBunAot } from '../../../../src/shared/schema/lazy-zod-schema'
+import { excludeReservedMemoryFromCoreDumps } from '../../desktop-build/orca-runtime-core-dump'
 import { loadBundledSqlite, probeSqlite } from '../../desktop-build/orca-runtime-sqlite'
+
+excludeReservedMemoryFromCoreDumps()
 
 declare const __ORCA_BUN_AOT__: boolean | undefined
 if (typeof __ORCA_BUN_AOT__ === 'boolean' && __ORCA_BUN_AOT__) {

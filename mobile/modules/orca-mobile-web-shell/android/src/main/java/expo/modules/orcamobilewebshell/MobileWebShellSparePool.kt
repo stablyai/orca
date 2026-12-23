@@ -18,6 +18,13 @@ private const val MINIMUM_TOTAL_MEMORY_BYTES = 3L shl 30
 /** A claim is adopted on the claiming screen's first commit; this only bounds a screen that never mounts. */
 private const val CLAIM_EXPIRY_MS = 10_000L
 
+private val main = Handler(Looper.getMainLooper())
+
+private fun removeEmptyParking(parking: ViewGroup) {
+  // React can mount a screen while DecorView is measuring a fixed number of children.
+  main.post { (parking.parent as? ViewGroup)?.removeView(parking) }
+}
+
 /** Holds a parked WebView under the app's content: invisible, untouchable and out of accessibility. */
 private class MobileWebShellParking(context: Context) : FrameLayout(context) {
   init {
@@ -71,7 +78,7 @@ internal class MobileWebShellSpare(
 
   fun destroy() {
     document.destroyWebView()
-    (parking.parent as? ViewGroup)?.removeView(parking)
+    removeEmptyParking(parking)
   }
 }
 
@@ -80,7 +87,6 @@ internal class MobileWebShellSpare(
  * Parked attached under the content, not detached: a detached WebView took 0.3–1.9 s to paint after 30 s, vs 0.2 s.
  */
 internal object MobileWebShellSparePool {
-  private val main = Handler(Looper.getMainLooper())
   private var parked: MobileWebShellSpare? = null
   private var claimed: MobileWebShellSpare? = null
   private val shown: MutableSet<MobileWebShellDocument> =
@@ -124,7 +130,7 @@ internal object MobileWebShellSparePool {
     val document = if (spare != null && spare.sessionId == sessionId && spare.document.isUsable) {
       claimed = null
       spare.document.webView?.let { spare.parking.removeView(it) }
-      (spare.parking.parent as? ViewGroup)?.removeView(spare.parking)
+      removeEmptyParking(spare.parking)
       spare.handOver(sink)
       spare.document
     } else {
