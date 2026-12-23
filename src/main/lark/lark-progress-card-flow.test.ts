@@ -207,7 +207,7 @@ describe('Lark quiet progress card flows', () => {
       teammateContext: []
     } as unknown as LarkRoutedMessage
 
-    store.setGroupReplyMode(APP, 'oc_group_docs', 'thread')
+    await store.setGroupReplyMode({ appId: APP, chatId: 'oc_group_docs' }, 'thread')
     await bridge.dispatchInbound(groupRouted)
 
     expect(raw.replyMessage).toHaveBeenCalledTimes(1)

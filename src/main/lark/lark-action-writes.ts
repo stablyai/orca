@@ -8,7 +8,12 @@ import { replyPreferringThread } from './lark-bridge-delivery'
 import { prepareAnswerDelivery } from './lark-cards'
 import type { LarkMessageResult, LarkRestClient } from './lark-rest-client'
 import { recordLarkSentReply } from './lark-topic-history'
-import { abortedLarkAction, resolveBotLarkClient, type LarkActionHost } from './lark-action-context'
+import {
+  abortedLarkAction,
+  getLarkMessage,
+  resolveBotLarkClient,
+  type LarkActionHost
+} from './lark-action-context'
 import {
   formatLarkMessageRef,
   larkActionUuid,
@@ -58,10 +63,21 @@ export async function resolveLarkDeliveryTarget(
     return { kind: 'user', openId: dest.openId }
   }
   if (dest.kind === 'message') {
+    let threadId = dest.threadId ?? dest.messageId
+    const direct = host.stateStore.findThread(dest.appId, { threadId: dest.messageId })
+    if (
+      (dest.threadId || !direct) &&
+      host.stateStore.listThreadsForApp(dest.appId).some((t) => t.quoteReply)
+    ) {
+      const message = await getLarkMessage(client, dest.messageId).catch(() => null)
+      if (message?.messageId === dest.messageId) {
+        threadId = message.threadId || (direct ? dest.messageId : message.rootId || dest.messageId)
+      }
+    }
     return {
       kind: 'reply',
       replyId: dest.messageId,
-      threadId: dest.threadId,
+      threadId,
       appId: dest.appId,
       chatId: dest.chatId
     }

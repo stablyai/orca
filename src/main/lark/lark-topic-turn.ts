@@ -65,7 +65,7 @@ export async function openOrReuseLarkContainer(params: {
     // Unknown chat modes keep the previous behavior so a failed lookup cannot flatten a topic.
     const quoteReply =
       !routed.event.threadId &&
-      !stateStore.prefersThread(routed.app.appId, routed.event.chatId) &&
+      !stateStore.prefersThread(routed.app.appId, routed.event.chatId, routed.app.installationId) &&
       (await client.getChatMode(routed.event.chatId).catch(() => undefined)) === 'group'
     const opened = await openLarkGroupThread(client, routed, replyInThreadDisabled, quoteReply)
     ;({ threadId: containerId, statusMessageId } = opened)

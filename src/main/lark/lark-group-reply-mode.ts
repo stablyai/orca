@@ -25,9 +25,11 @@ export async function handleGroupReplyMode(
   if (mode !== 'quote' && mode !== 'thread') {
     return deps.sendNotice(app, event, 'Use /replymode quote or /replymode thread.')
   }
-  deps.stateStore.setGroupReplyMode(app.appId, event.chatId, mode)
   try {
-    await deps.stateStore.flush({ throwOnError: true })
+    await deps.stateStore.setGroupReplyMode(
+      { appId: app.appId, chatId: event.chatId, installationId: app.installationId },
+      mode
+    )
   } catch {
     return deps.sendNotice(app, event, 'Could not save the reply mode. Please retry.')
   }

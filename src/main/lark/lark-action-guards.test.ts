@@ -87,18 +87,25 @@ describe('lark action review guards', () => {
       rootMessageId: 'om_root_woke',
       quoteReply: true
     })
-    for (const thread of ['', 'omt_woke']) {
+    client.authedGet.mockResolvedValueOnce({
+      data: { items: [{ message_id: 'om_child', root_id: 'om_root_woke', chat_id: CHAT_ID }] }
+    })
+    for (const [thread, messageId] of [
+      ['', 'om_root_woke'],
+      ['', 'om_child'],
+      ['omt_woke', 'om_root_woke']
+    ] as const) {
       const result = await larkChatActions.act(
         {
           verb: 'post',
-          ref: `lark:${APP_ID}:${CHAT_ID}:${thread}:om_root_woke`,
+          ref: `lark:${APP_ID}:${CHAT_ID}:${thread}:${messageId}`,
           args: { text: 'Update' }
         },
         context
       )
       expect(result.ok).toBe(true)
       expect(client.replyMessage).toHaveBeenLastCalledWith(
-        expect.objectContaining({ messageId: 'om_root_woke', replyInThread: thread !== '' })
+        expect.objectContaining({ messageId, replyInThread: thread !== '' })
       )
     }
   })

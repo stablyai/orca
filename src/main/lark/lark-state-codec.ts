@@ -117,7 +117,11 @@ const LarkPendingStatusCardSchema = lazyZodSchema(() =>
 const LarkStateSnapshotSchema = lazyZodSchema(() =>
   z.object({
     version: z.literal(1),
-    threadedGroups: z.array(z.object({ appId: z.string(), chatId: z.string() })).optional(),
+    threadedGroups: z
+      .array(
+        z.object({ appId: z.string(), chatId: z.string(), installationId: z.string().optional() })
+      )
+      .optional(),
     threads: z.array(LarkThreadRecordSchema),
     seenPeople: z.array(LarkSeenPersonSchema),
     seenMessages: z.array(LarkSeenMessageSchema),
@@ -245,7 +249,7 @@ export async function readSnapshotFile(
 }
 
 export function serializeSnapshot(snapshot: {
-  threadedGroups?: { appId: string; chatId: string }[]
+  threadedGroups?: { appId: string; chatId: string; installationId?: string }[]
   threads: Iterable<LarkThreadRecord>
   seenPeople: Iterable<LarkSeenPerson>
   seenMessages: Iterable<LarkSeenMessage>

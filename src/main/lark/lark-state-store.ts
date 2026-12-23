@@ -1,4 +1,5 @@
 // Local async JSON state for Feishu/Lark: active threads, seen people, and 7-day message_id dedup.
+import { LarkGroupPreferences, type LarkGroup } from './lark-group-preferences'
 import {
   capForApp,
   clonePendingStatusCard,
@@ -27,7 +28,7 @@ const MAX_PENDING_CARDS_PER_APP = 500
 const DEFAULT_PERSIST_DEBOUNCE_MS = 50
 
 export class LarkStateStore {
-  private readonly threadedGroups = new Map<string, { appId: string; chatId: string }>()
+  private readonly preferences = new LarkGroupPreferences()
   private readonly threads = new Map<string, LarkThreadRecord>()
   private readonly seenPeople = new Map<string, LarkSeenPerson>()
   private readonly seenMessages = new Map<string, LarkSeenMessage>()
@@ -70,9 +71,7 @@ export class LarkStateStore {
     }
     if (res.status === 'ok') {
       const { threads, seenPeople, seenMessages, pendingStatusCards = [] } = res.snapshot
-      res.snapshot.threadedGroups?.forEach((g) =>
-        this.threadedGroups.set(pairKey(g.appId, g.chatId), g)
-      )
+      this.preferences.restore(res.snapshot.threadedGroups)
       threads.forEach((t) => this.threads.set(pairKey(t.appId, t.threadId), t))
       seenPeople.forEach((p) => this.seenPeople.set(pairKey(p.appId, p.openId), p))
       seenMessages.forEach((m) => this.seenMessages.set(pairKey(m.appId, m.messageId), m))
@@ -149,18 +148,19 @@ export class LarkStateStore {
     return listForApp(this.seenPeople.values(), appId, (entry) => entry.lastSeenAt)
   }
 
-  prefersThread(appId: string, chatId: string): boolean {
-    return this.threadedGroups.has(pairKey(appId, chatId))
-  }
+  prefersThread = this.preferences.prefersThread.bind(this.preferences)
 
-  setGroupReplyMode(appId: string, chatId: string, mode: 'quote' | 'thread'): void {
-    const key = pairKey(appId, chatId)
-    if (mode === 'thread') {
-      this.threadedGroups.set(key, { appId, chatId })
-    } else if (!this.threadedGroups.delete(key)) {
-      return
-    }
-    this.schedulePersist()
+  setGroupReplyMode(group: LarkGroup, mode: 'quote' | 'thread'): Promise<void> {
+    const save = this.preferences.save(group, mode, this.flushChain, async (groups) => {
+      if (this.filePath !== ':memory:') {
+        if (!this.loaded || this.closed) {
+          throw new Error('Lark state store is unavailable')
+        }
+        await this.writeSnapshot(groups)
+      }
+    })
+    this.flushChain = save.catch(() => {})
+    return save
   }
 
   upsertThread(input: LarkThreadInput): void {
@@ -250,7 +250,7 @@ export class LarkStateStore {
   }
 
   purgeApp(appId: string): void {
-    const groupsRemoved = deleteForApp(this.threadedGroups, appId)
+    const groupsRemoved = this.preferences.purge(appId)
     const records = [this.threads, this.seenPeople, this.seenMessages, this.pendingStatusCards]
     if (records.map((m) => deleteForApp(m, appId)).some(Boolean) || groupsRemoved) {
       this.schedulePersist()
@@ -313,11 +313,11 @@ export class LarkStateStore {
       })
   }
 
-  private async writeSnapshot(): Promise<void> {
+  private async writeSnapshot(threadedGroups = this.preferences.snapshot()): Promise<void> {
     await writeSnapshotFile(
       this.filePath,
       serializeSnapshot({
-        threadedGroups: [...this.threadedGroups.values()],
+        threadedGroups,
         threads: this.threads.values(),
         seenPeople: this.seenPeople.values(),
         seenMessages: this.seenMessages.values(),

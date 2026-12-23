@@ -374,7 +374,7 @@ describe('LarkRouter', () => {
     })
     apps[0] = makeApp({ installationId: 'replacement' })
     await pending
-    expect(stateStore.prefersThread(APP_A, 'oc_grp_1')).toBe(false)
+    expect(stateStore.prefersThread(APP_A, 'oc_grp_1', 'original')).toBe(false)
     expect(notices).toHaveLength(0)
   })
 

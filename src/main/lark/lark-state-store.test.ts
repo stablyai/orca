@@ -138,6 +138,36 @@ describe('LarkStateStore', () => {
     }
   })
 
+  it('revokes queued changes on purge without affecting a replacement installation', async () => {
+    const store = makeStore()
+    const group = { appId: 'app', chatId: 'chat', installationId: 'old' }
+    const pending = store.setGroupReplyMode(group, 'thread')
+    store.purgeApp('app')
+    const replacement = store.setGroupReplyMode({ ...group, installationId: 'new' }, 'thread')
+    await expect(pending).rejects.toThrow()
+    await replacement
+    expect(store.prefersThread('app', 'chat', 'new')).toBe(true)
+    expect(store.prefersThread('app', 'chat', 'old')).toBe(false)
+  })
+
+  it('keeps the last saved mode live after a failed snapshot write', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'lark-mode-'))
+    try {
+      const store = new LarkStateStore(join(dir, 'state.json'))
+      await store.load()
+      await store.setGroupReplyMode({ appId: 'app', chatId: 'chat' }, 'thread')
+      await rm(dir, { recursive: true })
+      await writeFile(dir, 'blocked')
+      await expect(
+        store.setGroupReplyMode({ appId: 'app', chatId: 'chat' }, 'quote')
+      ).rejects.toThrow()
+      expect(store.prefersThread('app', 'chat')).toBe(true)
+      store.close()
+    } finally {
+      await rm(dir, { recursive: true, force: true })
+    }
+  })
+
   it('persists threads, seen people, and message dedup across restarts', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'lark-state-'))
     const filePath = join(dir, 'lark-state.json')
@@ -145,7 +175,10 @@ describe('LarkStateStore', () => {
       const first = new LarkStateStore(filePath)
       stores.push(first)
       await first.load()
-      first.setGroupReplyMode('cli_a1b2c3d4e5f60001', 'oc_2', 'thread')
+      await first.setGroupReplyMode(
+        { appId: 'cli_a1b2c3d4e5f60001', chatId: 'oc_2', installationId: 'original' },
+        'thread'
+      )
       first.upsertThread({
         appId: 'cli_a1b2c3d4e5f60001',
         threadId: 'omt_1',
@@ -161,7 +194,8 @@ describe('LarkStateStore', () => {
       const reopened = new LarkStateStore(filePath)
       stores.push(reopened)
       await reopened.load()
-      expect(reopened.prefersThread('cli_a1b2c3d4e5f60001', 'oc_2')).toBe(true)
+      expect(reopened.prefersThread('cli_a1b2c3d4e5f60001', 'oc_2', 'original')).toBe(true)
+      expect(reopened.prefersThread('cli_a1b2c3d4e5f60001', 'oc_2', 'replacement')).toBe(false)
       expect(reopened.prefersThread('cli_a1b2c3d4e5f60001', 'oc_1')).toBe(false)
       expect(reopened.prefersThread('cli_a1b2c3d4e5f60002', 'oc_2')).toBe(false)
       expect(reopened.findThread('cli_a1b2c3d4e5f60001', { threadId: 'omt_1' })).toMatchObject({
