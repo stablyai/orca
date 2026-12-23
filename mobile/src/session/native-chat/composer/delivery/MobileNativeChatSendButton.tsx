@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Pressable } from 'react-native'
-import { CircleStop, CornerDownRight, ListEnd } from 'lucide-react-native'
+import { CircleStop, CornerDownRight, ListEnd, Zap } from 'lucide-react-native'
 import type {
   NativeChatFollowUpBehavior,
   NativeChatSendFollowUp
@@ -38,24 +38,32 @@ export function MobileNativeChatSendButton({
 }): React.JSX.Element {
   const t = useMobileTranslation()
   const [open, setOpen] = useState(false)
-  const label = {
+  const label: Record<NativeChatFollowUpBehavior, string> = {
     queue: t('chat.composer.sendQueue', 'Queue'),
     steer: steerInterrupts
       ? t('session.queuedMessageCardRow.interrupt', 'Interrupt & send')
-      : t('chat.composer.sendSteer', 'Steer')
+      : t('chat.composer.sendSteer', 'Steer'),
+    interrupt: t('session.queuedMessageCardRow.interrupt', 'Interrupt & send')
   }
-  const hint = {
+  const hint: Record<NativeChatFollowUpBehavior, string> = {
     queue: t('chat.composer.sendQueueHint', 'Runs after the current turn'),
     steer: steerInterrupts
       ? t(
           'session.queuedMessageCardRow.interruptHint',
           "Stop the agent's current turn and send this message now"
         )
-      : t('chat.composer.sendSteerHint', 'Goes into what the agent is doing now')
+      : t('chat.composer.sendSteerHint', 'Goes into what the agent is doing now'),
+    interrupt: t(
+      'session.queuedMessageCardRow.interruptHint',
+      "Stop the agent's current turn and send this message now"
+    )
   }
   const action = sendFollowUp?.action
   const choices: NativeChatFollowUpBehavior[] =
     action === 'queue' ? ['queue', 'steer'] : ['steer', 'queue']
+  if (sendFollowUp?.offersInterrupt && !steerInterrupts) {
+    choices.push('interrupt')
+  }
   return (
     <>
       <ComposerSendButton
@@ -72,10 +80,19 @@ export function MobileNativeChatSendButton({
           id: choice,
           label: label[choice],
           hint: hint[choice],
-          icon: choice === 'steer' && steerInterrupts ? CircleStop : FOLLOW_UP_ICON[choice],
+          icon:
+            choice === 'interrupt'
+              ? Zap
+              : choice === 'steer' && steerInterrupts
+                ? CircleStop
+                : FOLLOW_UP_ICON[choice],
           checked: choice === action,
-          // Only the choice other than a tap's is the alternate; the send resolves it against the state then.
-          onPress: () => (choice === action ? onSend() : onSend({ alternate: true }))
+          onPress: () =>
+            choice === 'interrupt'
+              ? onSend({ interrupt: true })
+              : choice === action
+                ? onSend()
+                : onSend({ alternate: true })
         }))}
       />
     </>

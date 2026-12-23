@@ -59,7 +59,7 @@ export function sendingQueuedMessageCards(
 export function pendingSendsOutsideQueuedCards<
   Send extends {
     clientMessageId: string
-    delivery?: 'queue-if-active'
+    delivery?: 'queue-if-active' | 'interrupt'
     phase?: string
     uploadState?: 'uploading' | 'failed'
   }

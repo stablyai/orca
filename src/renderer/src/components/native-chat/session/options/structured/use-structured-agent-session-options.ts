@@ -1,6 +1,7 @@
 import { useNativeChatPaneLifetimeEffect } from '../../../pane/ownership/native-chat-pane-lifetime'
 import { runtimeTargetForOwnerEnvironment } from '@/runtime/rpc/targets/runtime-client-target'
 import {
+  structuredAgentInterruptSteers,
   structuredAgentSteerInterrupts,
   useHostStructuredAgent
 } from '@/runtime/native-chat/agent-catalogs/use-host-structured-agent'
@@ -204,7 +205,8 @@ export function useStructuredAgentSessionOptions(args: StructuredAgentSessionOpt
       hostAgent,
       support?.fence === fence ? support.steering : undefined
     )
-  const fullSessionSupport = { ...sessionSupport, steerInterrupts }
+  const interruptSteers = transportEnabled && structuredAgentInterruptSteers(hostAgent)
+  const fullSessionSupport = { ...sessionSupport, steerInterrupts, interruptSteers }
   return {
     conversationCommands: support?.commands,
     compactInstructions: support?.compactInstructions === true,

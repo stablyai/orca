@@ -21,6 +21,8 @@ import { liftStructuredQueueRestartHold } from './structured-agent-session-queue
 import { BotFailureError } from '../../../../shared/bots/bot-failure-copy'
 import { admitQueuedMessage } from './structured-agent-session-queued-mail'
 import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import { carryInterruptPriority } from './structured-agent-session-interrupt-priority'
+
 export { maybeQueueStructuredAgentSessionSend } from './structured-agent-session-send-admission'
 
 export type QueuedMessageDrainDeps = {
@@ -189,6 +191,7 @@ export class StructuredAgentSessionQueuedMessageDrain {
       throw refused?.error ?? new Error('queued message was not admitted')
     }
     if (result.kind === 'claimed') {
+      carryInterruptPriority(journal, result.messageId, result.clientMessageId)
       // A picked card is told at its handover, whatever agent the chat is on by then.
       if (!(this.deps.isProviderSwitchReleased?.() && result.targetSelection)) {
         this.admitted(sessionId, result)

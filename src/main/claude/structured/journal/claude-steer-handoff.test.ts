@@ -32,6 +32,7 @@ function sentUuid(message: Record<string, unknown> | undefined): string {
 function openHarness(options?: { holdInterrupt?: boolean }) {
   let handlers: ClaudeStreamJsonConnectionHandlers = {}
   const sent: Record<string, unknown>[] = []
+  const backgrounded: string[] = []
   const writes: { identity: AgentJournalItemIdentity; body: AgentJournalItemBody }[] = []
   const itemsById = new Map<string, AgentJournalItemBody>()
   const lateSettlements: ({ sessionId: string } & ClaudeLateDispatchOutcome)[] = []
@@ -83,7 +84,10 @@ function openHarness(options?: { holdInterrupt?: boolean }) {
         setPermissionMode: async () => {},
         applyFlagSettings: async () => {},
         stopTask: async () => {},
-        backgroundTask: async () => false,
+        backgroundTask: async (toolUseId) => {
+          backgrounded.push(toolUseId)
+          return true
+        },
         supportedModels: async () => [],
         mcpServerStatus: async () => [],
         initializationResult: async () => ({
@@ -221,6 +225,7 @@ function openHarness(options?: { holdInterrupt?: boolean }) {
   return {
     adapter,
     sent,
+    backgrounded,
     emit,
     startSession,
     openFirstTurn,
@@ -672,5 +677,40 @@ describe('Claude steer during automatic compaction', () => {
     expect(session.compacting).toBe(true)
     observeClaudeCompaction(session, frame)
     expect(session.compacting).toBe(false)
+  })
+})
+
+describe('Claude Interrupt & send', () => {
+  const send = (h: ReturnType<typeof openHarness>, id: string, interruptPriority?: true) =>
+    h.adapter.dispatch({
+      sessionId: 'chat-1',
+      clientMessageId: id,
+      body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'stop that' }] },
+      fence: 1,
+      ...(interruptPriority ? { interruptPriority } : {})
+    })
+
+  it('moves foreground work aside only for an interrupt, and never aborts compaction', async () => {
+    const h = openHarness()
+    await h.startSession()
+    await h.openFirstTurn()
+    h.emit(11_900, {
+      type: 'system',
+      subtype: 'task_started',
+      task_id: 'task-1',
+      tool_use_id: 'toolu_1',
+      description: 'sleep 90',
+      task_type: 'local_bash',
+      uuid: 'task-start-1'
+    })
+
+    await send(h, 'client-2')
+    expect(h.backgrounded).toEqual([])
+    await send(h, 'client-3', true)
+    expect(h.backgrounded).toEqual(['toolu_1'])
+    h.emit(11_910, { type: 'system', subtype: 'status', status: 'compacting', uuid: 'cs-1' })
+    await send(h, 'client-4', true)
+
+    expect(h.sent.slice(1).map((message) => message.priority)).toEqual(['next', 'now', 'next'])
   })
 })

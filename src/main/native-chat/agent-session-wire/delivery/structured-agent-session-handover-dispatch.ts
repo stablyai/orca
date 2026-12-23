@@ -17,6 +17,7 @@ import type { AgentJournalMessageItem } from '../../../../shared/agent-session/j
 import { messageWords } from '../../../../shared/agent-session/lifecycle/stopping/agent-session-stopped-history'
 import { isBoundProviderChildExitedError } from '../startup/structured-agent-session-acquire-aborts'
 import { StructuredAgentSessionInputNotAdmitted } from './structured-agent-session-input-admission'
+import { interruptPriorityOf } from './structured-agent-session-interrupt-priority'
 import { agentSessionFailureWords } from '../../../../shared/agent-session/failures/agent-session-failure-words'
 import {
   agentSessionFailureFact,
@@ -48,6 +49,7 @@ export async function dispatchSafely(
       ...dispatchedBody(own, body),
       ...(executionOptions ? { executionOptions } : {}),
       ...(signal ? { signal } : {}),
+      ...interruptPriorityOf(ctx.journal, clientMessageId),
       ...(admitFreshInput
         ? {
             admitFreshInput: (enqueue, _signal, kind) => {

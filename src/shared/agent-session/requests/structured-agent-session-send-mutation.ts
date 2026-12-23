@@ -14,7 +14,7 @@ import { structuredAgentSessionPayloadFingerprint } from '../lifecycle/operation
 
 /** Control fields affect the operation fingerprint, never the body hash used for provider echoes. */
 export type StructuredAgentSessionSendControl = {
-  delivery?: 'queue-if-active'
+  delivery?: 'queue-if-active' | 'interrupt'
   options?: Readonly<Record<string, string>>
   selection?: Readonly<Record<string, string>>
   /** Harness the client's options/selection were composed for; mismatch drops stale options after a switch. */

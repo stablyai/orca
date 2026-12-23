@@ -39,8 +39,8 @@ import {
 import { promptPlan } from './structured-agent-session-prompt-plan'
 import { noteBackgroundStopRequested } from '../termination/background-stop-requests'
 import { agentSessionMutationAdmitsNow } from './structured-agent-session-mutation-admits-now'
+import { admitStructuredAgentSessionCommandSend } from '../delivery/structured-agent-session-command-send-admission'
 import {
-  admitStructuredAgentSessionCommandSend,
   admitStructuredAgentSessionSend,
   type StructuredSendHostParams
 } from '../delivery/structured-agent-session-send-admission'
@@ -68,7 +68,7 @@ export function sendStructuredAgentSessionTurn(
     envelope: AgentSessionMutationEnvelope
     body: AgentJournalMessageItem
     retryUnknown?: true
-    delivery?: 'queue-if-active'
+    delivery?: 'queue-if-active' | 'interrupt'
     queuedImageCards?: boolean
     options?: Readonly<Record<string, string>>
     selection?: Readonly<Record<string, string>>

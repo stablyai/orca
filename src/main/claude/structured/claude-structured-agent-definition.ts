@@ -23,6 +23,7 @@ export const CLAUDE_STRUCTURED_AGENT: DirectoryAccountAgentDefinition = {
     contextUsage: true,
     imagePrompts: true,
     steering: 'inject',
+    interruptSteers: true,
     approvalEnforcement: 'provider'
   },
   restingOptions: {

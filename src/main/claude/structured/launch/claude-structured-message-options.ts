@@ -45,6 +45,7 @@ import {
   throwIfSignalAborted,
   waitForPromiseWithSignal
 } from '../../../../shared/concurrency/abort-signal-reason'
+import { backgroundClaudeWorkForSteer } from './claude-steer-background'
 
 const defaultLogger = createStructuredAgentSessionLogger()
 
@@ -233,6 +234,15 @@ export async function dispatchClaudeMessage(
       let steers =
         session.translator?.openTurnHasInputWork === true &&
         input.body.from?.orchestration?.message !== 'mail-notice'
+      // `now` alone waits behind a foreground command, so an interrupt moves that work aside first.
+      if (steers && input.interruptPriority) {
+        await waitForPromiseWithSignal(
+          backgroundClaudeWorkForSteer(session, input, logger),
+          input.signal
+        )
+        // The turn can end during the wait; then this is a plain send with its own choices.
+        steers = session.translator?.openTurnHasInputWork === true
+      }
       // Input joining a running turn runs on the choices Claude already has;
       // new choices apply at the next new turn.
       const freshTurn =
@@ -263,7 +273,7 @@ export async function dispatchClaudeMessage(
       if (messageOptions?.model && ranOptions.model !== messageOptions.model) {
         delete ranOptions.model
       }
-      return { steers }
+      return { steers, interruptPriority: steers && input.interruptPriority === true }
     } catch (error) {
       neverThrowingStructuredAgentSessionLogger(logger).warn(
         'applying Claude message choices failed',

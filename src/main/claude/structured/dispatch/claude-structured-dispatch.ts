@@ -26,6 +26,7 @@ import {
   rejectClaudeBuiltinReset
 } from './claude-structured-dispatch-content'
 import { withClaudeMcpSkill } from '../mcp-skills/claude-mcp-skill-session'
+import { claudeNextJoinsCompactedRequest } from '../../cli-capabilities/claude-hook-event-versions'
 import { dispatchWriteOutcomeUnknownReason } from '../../../native-chat/agent-session-journal/projection/journal-dispatch-doubt-reasons'
 import { DISPATCH_REJECTED_QUEUE_FULL } from '../../../../shared/agent-session/requests/structured-agent-session-dispatch-rejection'
 import {
@@ -133,7 +134,7 @@ export async function dispatchClaudeTurn(
     body: AgentJournalMessageItem
     sentUuid?: string
   },
-  beforeDispatch?: () => Promise<{ steers: boolean }>
+  beforeDispatch?: () => Promise<{ steers: boolean; interruptPriority: boolean }>
 ): Promise<AgentSessionDispatchOutcome> {
   let content: unknown[]
   try {
@@ -204,7 +205,7 @@ export async function dispatchClaudeTurn(
   const authorize = beforeDispatch
     ? async () => {
         checkTarget()
-        const { steers } = await beforeDispatch()
+        const { steers, interruptPriority } = await beforeDispatch()
         await admission.admitStructuredAgentSessionInput(input.admitFreshInput, () => {
           if (session.dispatchWaiters.length >= MAX_ACTIVE_DISPATCH_WAITERS) {
             throw claudeUnwrittenUserMessageError(new Error(DISPATCH_REJECTED_QUEUE_FULL))
@@ -212,9 +213,16 @@ export async function dispatchClaudeTurn(
           checkTarget()
           pending.replay = arm()
           if (steers) {
-            // `next` lets the running step finish, then Claude reads this message. It never aborts
-            // compaction either, since `next` joins the request after the summary.
-            message.priority = 'next'
+            // `next` lets the running step finish. An interrupt ends it with `now`, except during
+            // compaction, which `now` would abort and restart.
+            message.priority =
+              interruptPriority &&
+              !(
+                session.compacting &&
+                claudeNextJoinsCompactedRequest(session.translator?.cliVersion)
+              )
+                ? 'now'
+                : 'next'
             pending.replay.waiter.steers = true
           }
         })

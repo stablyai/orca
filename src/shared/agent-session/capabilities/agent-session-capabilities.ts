@@ -26,6 +26,8 @@ export type AgentSessionCapabilities = {
   /** A message sent while a turn runs: handed to the running agent at once (`inject`), or held by
    *  Orca and sent as the next prompt once the turn ends (`queue`). */
   steering: 'inject' | 'queue'
+  /** An injected steer can carry `priority: 'now'` to interrupt the running step. */
+  interruptSteers?: true
   /** provider enforces its launch permission setting; orca answers emitted requests by the session setting. Provider settings still control when requests are emitted, so this is not sandboxing. */
   approvalEnforcement: 'provider' | 'orca'
 }

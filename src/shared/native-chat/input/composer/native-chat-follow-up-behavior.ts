@@ -1,4 +1,4 @@
-export type NativeChatFollowUpBehavior = 'queue' | 'steer'
+export type NativeChatFollowUpBehavior = 'queue' | 'steer' | 'interrupt'
 
 /** Only explicit OFF disables queueing on capable hosts. */
 export function nativeChatQueueFollowUps(
@@ -8,7 +8,12 @@ export function nativeChatQueueFollowUps(
 }
 
 /** While the agent works on a host that queues: what a plain send does, and whether its alternate would send any differently. */
-export type NativeChatSendFollowUp = { action: NativeChatFollowUpBehavior; offersChoice: boolean }
+export type NativeChatSendFollowUp = {
+  action: NativeChatFollowUpBehavior
+  offersChoice: boolean
+  /** The agent can receive an explicit interrupt (`priority: 'now'`) in addition to steer and queue. */
+  offersInterrupt?: boolean
+}
 
 /** Read from the send's own resolver, so a waiting command or unanswerable prompts that override the choice also withdraw it. */
 export function nativeChatSendFollowUp(
