@@ -1,5 +1,5 @@
 import { chmod, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
-import { accessSync, constants, existsSync } from 'node:fs'
+import { accessSync, constants, statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { delimiter, dirname, isAbsolute, join } from 'node:path'
 import {
@@ -121,7 +121,7 @@ function findExecutableOnPath(command: string, pathValue: string | undefined): s
 
 function isExecutableFile(candidate: string): boolean {
   try {
-    if (!existsSync(candidate)) {
+    if (!statSync(candidate).isFile()) {
       return false
     }
     accessSync(candidate, process.platform === 'win32' ? constants.F_OK : constants.X_OK)

@@ -25,6 +25,8 @@ export async function settleProvenExitedWorkerTerminal(args: {
   chatForgotten?: boolean
   /** The keep-open revision read with `resource`; a keep-open during the proof refuses the settle. */
   expectedAttempt?: number
+  /** Only an explicit release that proved the worktree removed may set this. */
+  allowUserKept?: boolean
 }): Promise<WorkerTerminalResourceRow | null> {
   const { runtime, db, dispatchId, resource } = args
   const processIncarnation = resource.process_incarnation
@@ -52,6 +54,7 @@ export async function settleProvenExitedWorkerTerminal(args: {
       args.expectedAttempt === undefined
         ? resource
         : { ...resource, releaseAttempt: args.expectedAttempt },
+    allowUserKept: args.allowUserKept,
     // The saved session may have moved during the proof; read it from the row being settled.
     output: (current) =>
       releaseCommitFieldsForCapturedArchive(

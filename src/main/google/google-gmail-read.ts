@@ -127,7 +127,7 @@ export async function gmailBodyText(
     const { data, attachmentId } = part.body ?? {}
     const stored =
       !data && attachmentId ? await gmailAttachmentData(api, message.id, attachmentId) : data
-    texts.push(partText(part, stored))
+    texts.push(await partText(part, stored))
   }
   const text = texts.join('\n')
   return options.preserveWhitespace ? text : text.trim()

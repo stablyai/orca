@@ -1,3 +1,4 @@
+import { settleAllOrThrowFirst } from '../../../../../../shared/concurrency/map-with-concurrency'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import type { AppState } from '@/store/types'
@@ -13,7 +14,7 @@ export async function unnestWorktrees(
     return
   }
   try {
-    await Promise.all(
+    await settleAllOrThrowFirst(
       worktrees.map((row) =>
         typeof row === 'string'
           ? updateWorktreeLineage(row, { noParent: true })
