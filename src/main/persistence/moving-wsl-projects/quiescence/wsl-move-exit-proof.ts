@@ -8,6 +8,7 @@ import {
   isAtOrUnder,
   isLinuxSpelled
 } from '../manifest-scope/wsl-move-comparable-path'
+import { splitWorktreeIdForFilesystem } from '../../../../shared/worktree/id'
 import type { SessionInfo } from '../../../daemon/protocol/daemon-session-info'
 import type { WslMappedDrive } from '../../../../shared/wsl-move/wsl-mapped-drive-paths'
 import type { WslMoveOtherDaemon } from '../../../../shared/wsl-move/wsl-move-other-daemon'
@@ -28,6 +29,8 @@ export type WslMoveExitProof =
 /** Folders a terminal was last known in; `complete` is false when a saved record can't be read. */
 export type WslMoveSavedFolders = { folders: readonly string[]; complete: boolean }
 
+type KnownFolders = WslMoveSavedFolders & { from: 'reported' | 'saved' }
+
 type CensusSession = Pick<SessionInfo, 'sessionId' | 'isAlive' | 'cwd' | 'wslDistro'>
 
 /** An in-process terminal: `cwd` is where it started, and nothing reports a later move. */
@@ -45,7 +48,7 @@ export type WslMoveExitProofSources = {
   listFallbackSessions: () => Promise<readonly WslMoveFallbackSession[]>
   /** A running daemon the listing above leaves out, so its terminals are unseen. */
   findUnlistedDaemon: () => Promise<WslMoveOtherDaemon | null>
-  /** Asked only for a shell that never reports its folder, such as cmd.exe. */
+  /** Asked only for a shell that has not reported its folder. */
   savedFolders: (sessionId: string) => Promise<WslMoveSavedFolders>
   /** A `folder:<id>` key names no path of its own. */
   folderPath: (workspaceKey: string) => string | null
@@ -107,9 +110,12 @@ async function proveFromCensus(
         sessionId,
         attribution: attributeTerminal(
           { sessionId, ownerId: parsePtySessionId(sessionId).worktreeId, wslDistro },
-          cwd ? { folders: [cwd], complete: true } : await sources.savedFolders(sessionId),
+          cwd
+            ? { folders: [cwd], complete: true, from: 'reported' }
+            : { ...(await sources.savedFolders(sessionId)), from: 'saved' },
           scope,
-          area
+          area,
+          sources.folderPath
         )
       }))
   )
@@ -117,9 +123,10 @@ async function proveFromCensus(
     sessionId: id,
     attribution: attributeTerminal(
       { sessionId: id, ownerId: fallbackOwnerId(id, worktreeId), wslDistro },
-      { folders: cwd ? [cwd] : [], complete: true },
+      { folders: cwd ? [cwd] : [], complete: true, from: 'reported' },
       scope,
-      area
+      area,
+      sources.folderPath
     )
   }))
   const idsOf = (terminals: typeof daemonTerminals, attribution: Attribution): string[] =>
@@ -160,7 +167,8 @@ async function proveFromCensus(
     : { verdict: 'exited' }
 }
 
-type MoveArea = { scopeKeys: ReadonlySet<string>; roots: readonly string[] }
+type MovedRoot = { path: string; folderWorkspace: boolean }
+type MoveArea = { scopeKeys: ReadonlySet<string>; roots: readonly MovedRoot[] }
 
 function moveArea(
   scope: WslMoveExitProofScope,
@@ -170,12 +178,13 @@ function moveArea(
   return {
     scopeKeys: new Set(keys.map((key) => comparableKey(key, scope))),
     roots: keys.flatMap((key) => {
-      const path = keyPath(key) ?? folderPath(key)
+      const projectPath = keyPath(key)
+      const path = projectPath ?? folderPath(key)
       if (path === null) {
         throw new Error('a workspace in the move has no known folder')
       }
       const root = comparableWslPath(path, scope.distro, scope.mappedDrives)
-      return root === null ? [] : [root]
+      return root === null ? [] : [{ path: root, folderWorkspace: projectPath === null }]
     })
   }
 }
@@ -190,9 +199,10 @@ function fallbackOwnerId(id: string, worktreeId: string | undefined): string | n
 
 function attributeTerminal(
   terminal: { sessionId: string; ownerId: string | null; wslDistro?: string | null },
-  known: WslMoveSavedFolders,
+  known: KnownFolders,
   scope: WslMoveExitProofScope,
-  { scopeKeys, roots }: MoveArea
+  { scopeKeys, roots }: MoveArea,
+  folderPath: WslMoveExitProofSources['folderPath']
 ): Attribution {
   const { sessionId, ownerId, wslDistro } = terminal
   if (
@@ -201,7 +211,10 @@ function attributeTerminal(
   ) {
     return 'in-scope'
   }
-  const attributions = known.folders.map((cwd) => attributeByCwd({ cwd, wslDistro }, scope, roots))
+  const ownRoot = ownerId === null ? null : ownerRoot(ownerId, scope, folderPath)
+  const attributions = known.folders.map((cwd) =>
+    attributeByCwd({ cwd, wslDistro }, scope, movedRootsFor(cwd, ownRoot, known.from, scope, roots))
+  )
   // Another workspace's shell can still be in a moved folder.
   if (attributions.includes('in-scope')) {
     return 'in-scope'
@@ -212,6 +225,38 @@ function attributeTerminal(
   return known.complete && attributions.length > 0 && !attributions.includes('unknown')
     ? 'elsewhere'
     : 'unknown'
+}
+
+function ownerRoot(
+  ownerId: string,
+  { distro, mappedDrives }: WslMoveExitProofScope,
+  folderPath: WslMoveExitProofSources['folderPath']
+): string | null {
+  const path = splitWorktreeIdForFilesystem(ownerId)?.worktreePath ?? folderPath(ownerId)
+  return path === null ? null : comparableWslPath(path, distro, mappedDrives)
+}
+
+/**
+ * A terminal still in its own project, which isn't moving, stays open even when that project sits
+ * inside a moved folder. One that reports a folder inside a moved repository always counts.
+ */
+function movedRootsFor(
+  cwd: string,
+  ownRoot: string | null,
+  from: KnownFolders['from'],
+  { distro, mappedDrives }: WslMoveExitProofScope,
+  roots: readonly MovedRoot[]
+): string[] {
+  const path = comparableWslPath(cwd, distro, mappedDrives)
+  const inOwnProject = path !== null && ownRoot !== null && isAtOrUnder(path, ownRoot)
+  return roots
+    .filter(
+      (root) =>
+        !inOwnProject ||
+        !isAtOrUnder(ownRoot, root.path) ||
+        (from === 'reported' && !root.folderWorkspace)
+    )
+    .map((root) => root.path)
 }
 
 function attributeByCwd(
