@@ -332,7 +332,10 @@
       },
       "worktreeCardStyle": {
         "prFocused": "PR 优先",
-        "minimal": "极简"
+        "minimal": "极简",
+        "preview": "预览",
+        "sampleTitle": "修复结账总额",
+        "sampleAgentMessage": "总额现已含税"
       },
       "warpThemes": {
         "couldNotReadFile": "无法读取文件。",
@@ -2429,7 +2432,7 @@
     "mainWindow": "主窗口",
     "moveWorkspaceToNewWindow": "将工作区移至新窗口",
     "moveTabToNewWindow": "将标签页移至新窗口",
-    "moveBackToMainWindow": "移回主窗口",
+    "moveBackToMainWindow": "移至主窗口",
     "windowTitleFormat": "{{title}} — Orca"
   },
   "tray": {
@@ -12124,7 +12127,7 @@
             },
             "worktreeCardStyle": {
               "title": "卡片样式",
-              "description": "选择侧边栏中工作区卡片的样式"
+              "description": "工作区卡片的样式"
             },
             "appRail": {
               "title": "应用栏",
@@ -27024,10 +27027,11 @@
       "moveToWindow": "移至窗口",
       "showWindow": "显示窗口",
       "mainWindow": "主窗口",
-      "moveBackToMainWindow": "移回主窗口",
-      "moveCountBackToMainWindow": "将 {{count}} 项移回主窗口",
+      "moveBackToMainWindow": "移至主窗口",
+      "moveAllBackToMainWindow": "将全部 {{count}} 项移至主窗口",
+      "moveCountBackToMainWindow": "将 {{count}} 项移至主窗口",
       "showHostWindow": "{{host}}（显示窗口）",
-      "moveHostBackToMain": "{{host}}（移回主窗口）",
+      "moveHostBackToMain": "{{host}}（移至主窗口）",
       "floatingTerminal": "浮动终端",
       "busy": "工作区正在窗口间移动。",
       "archived": "已归档的工作区无法在新窗口中打开。",
@@ -28757,9 +28761,6 @@
     "itemLabel": "{{number}} — {{title}}"
   },
   "projectViews": {
-    "empty": {
-      "repoSelection": "GitHub 返回的事项中，没有与 Orca 中所选仓库匹配的事项"
-    },
     "layout": {
       "board": "看板",
       "roadmap": "路线图",
@@ -30256,7 +30257,7 @@
       "distroReplacedFoldersUnreadable": "无法检查 {{distro}} 中有哪些项目文件夹，因此未移动任何内容。请再次选择“移至主机”。",
       "distroReplacedRegistryUnreadable": "无法读取 Windows 的 WSL 发行版列表，因此未移动任何内容。请再次选择“移至主机”。",
       "distroReplacedMoveRunning": "移至 {{distro}} 主机的操作已在进行中。完成后请再次选择“移至主机”。",
-      "deferred": "正在完成到 {{distro}} 主机的移动：部分终端仍在忙碌",
+      "deferred": "正在完成到 {{distro}} 主机的移动：部分终端或聊天仍在忙碌",
       "stuck": "之前一次到 {{distro}} 主机的移动尚未完全结束",
       "declined": "移动已暂停，因为你已将这些项目恢复到此电脑",
       "stateLost": "Orca 丢失了你之前为 {{distro}} 做的选择，因此不会自动移动这些项目",
@@ -32076,6 +32077,8 @@
       "older": "显示 {{count}} 个更早的",
       "moreMatches_one": "还有 {{count}} 个匹配结果。输入更完整的名称以缩小范围",
       "moreMatches_other": "还有 {{count}} 个匹配项。输入更完整的名称以缩小范围",
+      "moreRuns_one": "另外 {{count}} 次运行",
+      "moreRuns_other": "另外 {{count}} 次运行",
       "searchFailed": "无法搜索此 bot 的聊天",
       "searchRetry": "重试",
       "showMoreWorkers_one": "再显示 {{count}} 个工作者",
@@ -34890,7 +34893,6 @@
       "notFound": "bot 已不可用。",
       "failed": "无法在新窗口中打开 bot。",
       "moveBackFailed": "无法将 bot 移回主窗口。",
-      "moveBackToMainWindow": "移回主窗口",
       "openCountInNewWindow_one": "在新窗口中打开 {{count}} 个 bot",
       "openCountInNewWindow_other": "在新窗口中打开 {{count}} 个 bot"
     },
@@ -35936,7 +35938,6 @@
   "window": {
     "workspaceHeader": {
       "moveBack": "移回",
-      "moveBackToMain": "移回主窗口",
       "moveBackToProject": "移回项目窗口",
       "moveBackToBot": "移回 bot 窗口"
     },
@@ -35953,6 +35954,14 @@
       "reparentedTitle": "{{name}} 已随其父项移至 {{window}}",
       "moveFailedNoActiveWorkspace": "请先选择一个工作区，再将其移至新窗口",
       "moveFailedArchived": "已归档的工作区无法在新窗口中打开"
+    },
+    "dropHighlight": {
+      "dropHere": "拖放到此处",
+      "dropNamed": "将 {{name}} 拖放到此处",
+      "dropBots": "将 {{count}} 个 bot 拖放到此处",
+      "dropWorkspaces": "将 {{count}} 个工作区拖放到此处",
+      "dropItems": "将 {{count}} 个项目拖放到此处",
+      "cannotDropHere": "无法拖放到此处"
     }
   },
   "ownership": {

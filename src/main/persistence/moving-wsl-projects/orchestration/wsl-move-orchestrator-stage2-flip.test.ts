@@ -25,7 +25,8 @@ vi.mock('../../../../shared/wsl-move/wsl-move-rollout-stage', async (importOrigi
   WSL_MOVE_STAGE2_DEFAULT_ROLLOUT_PERCENT: 50
 }))
 
-const DAY = 24 * 60 * 60_000
+const MINUTE = 60_000
+const DAY = 24 * 60 * MINUTE
 
 const wakeAllOf = async (h: Stage2Harness): Promise<void> => {
   for (const wake of WAKES) {
@@ -213,18 +214,24 @@ describe('the Stage 2 flip', () => {
     expect(h.ports.start).toHaveBeenCalledTimes(1)
   })
 
-  it('never connects from a timer re-check, even to a running distro whose host dropped', async () => {
-    vi.mocked(h.ports.preview).mockResolvedValueOnce(
-      ready('Ubuntu', [{ kind: 'agent-working', ids: ['x'], actions: ['wait'] }])
-    )
+  it('moves on a timer once a long turn ends, though the host went idle meanwhile', async () => {
+    const busy = ready('Ubuntu', [{ kind: 'agent-working', ids: ['x'], actions: ['wait'] }])
+    vi.mocked(h.ports.preview).mockResolvedValue(busy)
     await h.orchestrator().trigger('Ubuntu', 'connect')
-    expect(stateOf(h.orchestrator(), 'Ubuntu')).toMatchObject({ kind: 'deferred' })
-    h.connect.mockClear()
+    await h.ports.advance(MINUTE)
+    await h.ports.advance(5 * MINUTE)
+    // Past the last step of the series, and with the distro stopped at one check.
+    await h.ports.advance(30 * MINUTE)
     h.hostReady = false
-    for (let i = 0; i < 10; i++) {
-      await h.ports.advance(DAY)
-    }
+    h.running = []
+    h.connect.mockClear()
+    await h.ports.advance(30 * MINUTE)
     expect(h.connect).not.toHaveBeenCalled()
-    expect(h.ports.start).not.toHaveBeenCalled()
+    h.running = ['Ubuntu']
+    vi.mocked(h.ports.preview).mockResolvedValue(ready('Ubuntu'))
+    await h.ports.advance(30 * MINUTE)
+    expect(h.connect.mock.calls).toEqual([['Ubuntu', { noBoot: true, background: true }]])
+    expect(vi.mocked(h.ports.start)).toHaveBeenCalledTimes(1)
+    expect(h.orchestrator().list()[0]).toMatchObject({ state: { kind: 'done' }, attempts: 0 })
   })
 })
