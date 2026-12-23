@@ -14,8 +14,8 @@ import type { BotGroup } from '../../../../shared/bots/bot-group'
 import { botErrorText } from './bot-presentation'
 
 /** Opens a group just made. It exists now, so a failed open is a toast with Retry: pressing
- *  Create again would make a second group. */
-export function openCreatedBotGroup(group: BotGroup): void {
+ *  Create again would make a second group. Never rejects: it settles when the open ends. */
+export function openCreatedBotGroup(group: BotGroup): Promise<void> {
   const open = async (): Promise<void> => {
     if (isBotWindow()) {
       const claimed = await claimCreatedBotGroupInCurrentWindow(group)
@@ -25,9 +25,11 @@ export function openCreatedBotGroup(group: BotGroup): void {
         )
       }
     }
-    await openBotGroup(group)
+    if ((await openBotGroup(group, undefined, 'shown')) === null) {
+      throw new Error(translate('bots.groups.roomNotShown', 'The window did not open the room.'))
+    }
   }
-  void open().catch((error: unknown) =>
+  return open().catch((error: unknown) => {
     toast.error(
       translate('bots.groups.createdNotOpened', 'Created “{{name}}”, but couldn’t open it.', {
         name: group.name
@@ -39,11 +41,11 @@ export function openCreatedBotGroup(group: BotGroup): void {
         duration: 10000,
         action: {
           label: translate('bots.groups.retryOpen', 'Retry'),
-          onClick: () => openCreatedBotGroup(group)
+          onClick: () => void openCreatedBotGroup(group)
         }
       }
     )
-  )
+  })
 }
 
 /** Opens a bot just created and shows its row; false, with a toast, when its page could not open yet. */

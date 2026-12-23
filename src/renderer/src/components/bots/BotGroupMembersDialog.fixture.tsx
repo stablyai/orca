@@ -9,6 +9,8 @@ import { ConfirmationDialogProvider } from '../dismiss/confirmation/confirmation
 import { BotGroupMembersDialog } from './BotGroupMembersDialog'
 import { Toaster } from '../ui/sonner'
 import { useState } from 'react'
+import { botRefKey } from '@/lib/bot-hosts'
+import type { BotGroupPreset } from './bot-group-presets'
 
 // Bots on two computers: two here, two on a paired workstation. A group here can hold both.
 const WORKSTATION: ExecutionHostId = 'runtime:workstation'
@@ -132,7 +134,7 @@ function ClosingDialog(): React.JSX.Element {
   )
 }
 
-function scene(pick?: string, opts: { createWithoutHome?: boolean } = {}) {
+function scene(pick?: string, opts: { createWithoutHome?: boolean; preset?: BotGroupPreset } = {}) {
   return defineFixture({
     // A toast sits at the window's corner, so the toast scene shoots the whole window.
     width: opts.createWithoutHome ? 1280 : 560,
@@ -174,7 +176,11 @@ function scene(pick?: string, opts: { createWithoutHome?: boolean } = {}) {
     },
     render: () => (
       <ConfirmationDialogProvider>
-        {opts.createWithoutHome ? <ClosingDialog /> : <BotGroupMembersDialog onClose={() => {}} />}
+        {opts.createWithoutHome ? (
+          <ClosingDialog />
+        ) : (
+          <BotGroupMembersDialog preset={opts.preset} onClose={() => {}} />
+        )}
       </ConfirmationDialogProvider>
     ),
     interact: pick ? () => interactOnceFor(pick, opts) : undefined
@@ -195,3 +201,16 @@ export const acrossComputers = scene('Star 管家王|Workstation 管家')
 
 /** 5 · Two workstation bots: the group lives on the workstation, as before. */
 export const onlyWorkstation = scene('Workstation 管家|Nightly builds')
+
+/** 6 · From a preset: its bots across both computers come picked, and a deleted bot is dropped. */
+export const fromPreset = scene(undefined, {
+  preset: {
+    id: 'release',
+    name: 'Release crew',
+    botKeys: [
+      botRefKey({ hostId: 'local', id: 'notes' }),
+      botRefKey({ hostId: 'local', id: 'deleted-bot' }),
+      botRefKey({ hostId: WORKSTATION, id: 'builds' })
+    ]
+  }
+})

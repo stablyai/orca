@@ -1,8 +1,6 @@
-import { missingText } from './bot-group-pick-copy'
+import { missingText, suggestGroupName } from './bot-group-pick-copy'
 import { botErrorText } from './bot-presentation'
-import { translate } from '@/i18n/i18n'
 import { botRefKey } from '@/lib/bot-hosts'
-import { callBotGroupRpc } from '@/lib/bot-group-rpc'
 import { useTranslate } from '@/i18n/use-translate'
 import {
   groupDialogLayout,
@@ -22,10 +20,9 @@ import {
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { useBots } from '@/lib/bot-catalog'
-import { refreshBotGroups } from '@/lib/bot-group-list'
 import { openCreatedBotGroup } from './bot-create-open'
+import { saveBotGroupRoster } from './bot-group-roster-save'
 import type { BotGroup } from '../../../../shared/bots/bot-group'
-import { sliceAtCodeUnitLimit } from '../../../../shared/text/surrogate-safe-text-slice'
 import type { Bot } from '../../../../shared/bot-types'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { BotGroupMemberHostGroup, BotGroupMemberRow } from './BotGroupMemberRow'
@@ -43,27 +40,31 @@ import {
   blocksPick,
   groupMemberKeys,
   isRelayedWslBotHost,
-  remoteRoster,
+  presetPick,
   withUnlistedMembers
 } from './bot-group-members-dialog-roster'
 import {
   BOT_GROUP_NAME_MAX_LENGTH,
   botGroupMissing,
-  botGroupNameSuggestion,
   botGroupPickOrder,
   botGroupUnchanged
 } from '../../../../shared/bots/bot-group-pick'
 import { useBotGroupDelete } from './use-bot-group-delete'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
+import { isBotGroupPresetComplete, type BotGroupPreset } from './bot-group-presets'
+import { SaveBotGroupPresetButton, SaveBotGroupPresetLink } from './BotGroupPresetsDialog'
 
 export function BotGroupMembersDialog({
   dismissRef,
   group,
+  preset,
   availableBots,
   onClose
 }: {
   dismissRef?: BotDialogDismissRef
   group?: BotGroup
+  /** Starts a new group with this preset's bots and name. */
+  preset?: BotGroupPreset
   /** Scopes selectable bots to one window when creating a group inside a popped-out bot window. */
   availableBots?: readonly Bot[]
   onClose: () => void
@@ -86,9 +87,11 @@ export function BotGroupMembersDialog({
   )
   const savedKeys = useMemo(() => (group ? groupMemberKeys(group) : []), [group])
   const nameRef = useBotDialogNameRef(Boolean(dismissRef))
-  const [name, setName] = useState(group?.name ?? '')
+  const [name, setName] = useState(group?.name ?? preset?.name ?? '')
   // In pick order, by host-qualified key: the picture and the suggested name follow it.
-  const [selected, setSelected] = useState<string[]>(savedKeys)
+  const [selected, setSelected] = useState<string[]>(() =>
+    preset && !group ? presetPick(preset.botKeys, allBots, canMix) : savedKeys
+  )
   const filterRef = useRef<HTMLInputElement>(null)
   const [query, setQuery] = useState('')
   const [filterUsed, setFilterUsed] = useState(false)
@@ -178,29 +181,10 @@ export function BotGroupMembersDialog({
     }
     setSaving(true)
     try {
-      // A group whose bots share a computer lives there; one spanning computers lives here.
-      const spans = pickHosts.size > 1 || (group?.remoteMembers?.length ?? 0) > 0
-      const host = group ?? (spans ? { hostId: LOCAL_EXECUTION_HOST_ID } : picked[0])
-      const local = picked.filter((bot) => bot.hostId === host.hostId)
-      const remoteBots =
-        canMix && host.hostId === LOCAL_EXECUTION_HOST_ID
-          ? remoteRoster(order, allBots, group)
-          : undefined
-      const roster = {
-        name: name.trim(),
-        botIds: local.map((bot) => bot.id),
-        // Sent only where a room spans computers, so a same-computer room's call is as before.
-        ...(spans && remoteBots ? { remoteBots } : {})
-      }
-      const { group: saved } = await callBotGroupRpc<{ group: BotGroup }>(
-        host,
-        group ? 'bots.groups.update' : 'bots.groups.create',
-        group ? { groupId: group.id, revision: group.revision, ...roster } : roster
-      )
-      await refreshBotGroups()
+      const saved = await saveBotGroupRoster({ group, name: name.trim(), order, allBots, canMix })
       onClose()
       if (!group) {
-        openCreatedBotGroup(saved)
+        void openCreatedBotGroup(saved)
       }
     } catch (error) {
       setError(botErrorText(error))
@@ -209,6 +193,13 @@ export function BotGroupMembersDialog({
   }
   const actions = (
     <>
+      {group ? null : (
+        <SaveBotGroupPresetButton
+          name={name.trim() || suggestion}
+          botKeys={order}
+          disabled={saving}
+        />
+      )}
       <Button variant="ghost" size="sm" onClick={onClose} disabled={saving}>
         {t('bots.groups.cancel', 'Cancel')}
       </Button>
@@ -279,7 +270,11 @@ export function BotGroupMembersDialog({
             }}
           />
         </div>
-        <BotNameSuggestion suggestion={suggestion} onTake={setName} compact={!group} />
+        <BotNameSuggestion suggestion={suggestion} onTake={setName} compact={!group}>
+          {!group && isBotGroupPresetComplete(name, order) ? (
+            <SaveBotGroupPresetLink name={name.trim()} botKeys={order} />
+          ) : null}
+        </BotNameSuggestion>
       </div>
       {/* Size the picker in the dialog grid so a wrapped error still leaves room to scroll it. */}
       <div className={group ? undefined : 'contents'}>
@@ -393,19 +388,4 @@ export function BotGroupMembersDialog({
       <DialogContent {...groupDialogLayout(Boolean(group))}>{body}</DialogContent>
     </Dialog>
   )
-}
-
-/** The shared suggestion, in this client's words. */
-export function suggestGroupName(names: readonly string[]): string | null {
-  const suggestion = botGroupNameSuggestion(names)
-  if (!suggestion) {
-    return null
-  }
-  const text =
-    suggestion.key === 'suggestTwo'
-      ? translate('bots.groups.suggestTwo', '{{a}} & {{b}}', suggestion.values)
-      : suggestion.key === 'suggestThree'
-        ? translate('bots.groups.suggestThree', '{{a}}, {{b}} & {{c}}', suggestion.values)
-        : translate('bots.groups.suggestMore', '{{a}}, {{b}} & {{count}} more', suggestion.values)
-  return sliceAtCodeUnitLimit(text, BOT_GROUP_NAME_MAX_LENGTH)
 }
