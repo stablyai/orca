@@ -11,6 +11,11 @@ import {
   getWindowOwnershipIndex,
   getWorkspaceMarkerWindowKey
 } from '@/lib/workspace/ownership/window-ownership-index'
+import {
+  currentWindowKey,
+  isMainWindow,
+  ownerWindowKeyOfProject
+} from '@/lib/workspace/ownership/window-ownership-client'
 import { readBotHiddenWorktreeIdentities } from '@/components/bots/use-bot-listed-worktree-identities'
 import { selectBotsListed } from '@/components/sidebar/sidebar-section-visibility'
 import { useAppStore } from '@/store'
@@ -47,20 +52,6 @@ import type { Worktree } from '../../../../../../shared/worktree/types'
 import { buildDesktopWorkspaceRowFactReader } from '../listing/desktop-workspace-row-facts'
 import { buildVisibleWorktreeOptionsFromState } from '../listing/visible-worktree-options-from-state'
 import { dropWriteRows, type DraggedWorktreeCopies } from './dragged-worktree-copies'
-
-function buildProjectDropItems(repo: Repo): readonly WindowDropHighlightItem[] {
-  return [{ claim: { kind: 'project', hostId: getRepoExecutionHostId(repo), repoId: repo.id } }]
-}
-
-export function projectDropHighlightSource(repo: Repo): WindowDropHighlightSource {
-  return {
-    deps: [repo],
-    build: () => ({
-      items: buildProjectDropItems(repo),
-      label: windowDropLabel(1, 'items', repo.displayName)
-    })
-  }
-}
 
 function workspaceDropDeps(state: AppState): readonly unknown[] {
   return [selectWorktreesByRepo(state), selectFolderWorkspaces(state), readBots()]
@@ -114,12 +105,6 @@ function buildRowsDrop<Copy extends DraggedWorktreeCopies[number]>(
   return { items, label: windowDropLabel(copies.length, 'workspaces', firstName) }
 }
 
-export function dropProjectOutsideWindow(event: PointerEvent, repo: Repo): false | WindowDrop {
-  return dropOutsideWindow(event, (target, point, deadline) =>
-    dispatchWindowDropClaims(buildProjectDropItems(repo), target, point, { deadline })
-  )
-}
-
 export function dropWorkspacesOutsideWindow(
   event: PointerEvent,
   copies: DraggedWorktreeCopies
@@ -129,26 +114,21 @@ export function dropWorkspacesOutsideWindow(
   )
 }
 
-/** What a group still has in this window, filtered rows too. As in a project claim, a nested
- *  workspace goes where its topmost parent goes; a window holds only one project claim. */
-function projectGroupRows(groupId: string): Worktree[] {
+/** What a header still has in this window, filtered rows too. As in a project claim, a nested
+ *  workspace goes where its topmost parent here goes; a window holds only one project claim. */
+function headerRows(underHeader: (root: Worktree) => boolean): Worktree[] {
   const state = useAppStore.getState()
   const statuses = readRuntimeStatuses()
-  const rows = buildRowsByHostIdentity(selectWorktreesByRepo(state), selectFolderWorkspaces(state))
+  const rows = new Map(
+    [
+      ...buildRowsByHostIdentity(selectWorktreesByRepo(state), selectFolderWorkspaces(state))
+    ].filter(([, { id, hostId }]) => getWorkspaceMarkerWindowKey(id, hostId) === null)
+  )
   const parents = getSidebarLineageParentsByIdentity(
     state.worktreeLineageById,
     rows,
     selectSidebarLineageParentIdentities(state, statuses)
   )
-  const groupIds = getProjectGroupSubtreeIds(state.projectGroups, groupId)
-  const projects = new Set(
-    state.repos
-      .filter((repo) => groupIds.has(repo.projectGroupId ?? '') && !isRepoHidden(repo))
-      .map((repo) => projectIdentityOf(getRepoExecutionHostId(repo), repo.id))
-  )
-  const inGroup = ({ hostId = LOCAL_EXECUTION_HOST_ID, repoId }: Worktree): boolean =>
-    groupIds.has(projectGroupIdFromRepoId(repoId) ?? '') ||
-    projects.has(projectIdentityOf(hostId, repoId))
   const roots = resolveLineageRootsFromParents(rows, parents)
   const botListed = readBotHiddenWorktreeIdentities(
     { ...state, hideBotCreatedWorkspaces: true },
@@ -157,10 +137,7 @@ function projectGroupRows(groupId: string): Worktree[] {
   const copies = [...rows].flatMap(([identity, row]) => {
     const workspace = rowWorkspaceIdentity(row)
     const root = workspace && roots.get(workspace)
-    const elsewhere = getWorkspaceMarkerWindowKey(row.id, row.hostId) !== null
-    return root && inGroup(root) && !row.isArchived && !elsewhere && !botListed.has(identity)
-      ? [row]
-      : []
+    return root && underHeader(root) && !row.isArchived && !botListed.has(identity) ? [row] : []
   })
   const { isSleeping } = buildDesktopWorkspaceRowFactReader({
     ...buildVisibleWorktreeOptionsFromState(state, statuses, getIndexedRepoMap(state.repos)),
@@ -171,34 +148,72 @@ function projectGroupRows(groupId: string): Worktree[] {
   return copies.sort((a, b) => Number(isSleeping(a)) - Number(isSleeping(b)))
 }
 
-function buildProjectGroupDrop(groupId: string): WindowDropPayload | null {
-  const items = buildRowsDrop(projectGroupRows(groupId), (row) => row).items.filter(
+function buildHeaderRowsDrop(
+  underHeader: (root: Worktree) => boolean,
+  name: string | undefined
+): WindowDropPayload | null {
+  const items = buildRowsDrop(headerRows(underHeader), (row) => row).items.filter(
     ({ availability }) => !availability?.isBotHome
   )
-  const group = useAppStore.getState().projectGroups.find(({ id }) => id === groupId)
-  return items.length > 0 ? { items, label: windowDropLabel(1, 'items', group?.name) } : null
+  return items.length > 0 ? { items, label: windowDropLabel(1, 'items', name) } : null
 }
 
-export const projectGroupWindowDrop = {
-  getWindowDropSource: (groupId: string): WindowDropHighlightSource => {
-    const state = useAppStore.getState()
+/** Main and a window made from the project move all of it; another window moves what it has of it. */
+function buildProjectDrop(repo: Repo): WindowDropPayload | null {
+  const hostId = getRepoExecutionHostId(repo)
+  if (isMainWindow() || ownerWindowKeyOfProject(hostId, repo.id) === currentWindowKey()) {
     return {
-      deps: [
-        groupId,
-        state.projectGroups,
-        state.repos,
-        selectBotsListed(state),
-        // Changes with every kind of parent record.
-        selectSidebarChildrenByParentIdentity(state, readRuntimeStatuses()),
-        getWindowOwnershipIndex(),
-        ...workspaceDropDeps(state)
-      ],
-      build: () => buildProjectGroupDrop(groupId)
+      items: [{ claim: { kind: 'project', hostId, repoId: repo.id } }],
+      label: windowDropLabel(1, 'items', repo.displayName)
     }
-  },
-  onWindowDrop: (event: PointerEvent, groupId: string) =>
-    dropOutsideWindow(event, (target, point, deadline) => {
-      const items = buildProjectGroupDrop(groupId)?.items ?? []
-      return dispatchWindowDropClaims(items, target, point, { deadline, select: false })
-    })
+  }
+  const project = projectIdentityOf(hostId, repo.id)
+  return buildHeaderRowsDrop(
+    (root) => projectIdentityOf(root.hostId ?? LOCAL_EXECUTION_HOST_ID, root.repoId) === project,
+    repo.displayName
+  )
 }
+
+function buildProjectGroupDrop(groupId: string): WindowDropPayload | null {
+  const state = useAppStore.getState()
+  const groupIds = getProjectGroupSubtreeIds(state.projectGroups, groupId)
+  const projects = new Set(
+    state.repos
+      .filter((repo) => groupIds.has(repo.projectGroupId ?? '') && !isRepoHidden(repo))
+      .map((repo) => projectIdentityOf(getRepoExecutionHostId(repo), repo.id))
+  )
+  const inGroup = ({ hostId = LOCAL_EXECUTION_HOST_ID, repoId }: Worktree): boolean =>
+    groupIds.has(projectGroupIdFromRepoId(repoId) ?? '') ||
+    projects.has(projectIdentityOf(hostId, repoId))
+  return buildHeaderRowsDrop(inGroup, state.projectGroups.find(({ id }) => id === groupId)?.name)
+}
+
+function headerWindowDrop<Header>(build: (header: Header) => WindowDropPayload | null) {
+  return {
+    getWindowDropSource: (header: Header): WindowDropHighlightSource => {
+      const state = useAppStore.getState()
+      return {
+        deps: [
+          header,
+          state.projectGroups,
+          state.repos,
+          selectBotsListed(state),
+          // Changes with every kind of parent record.
+          selectSidebarChildrenByParentIdentity(state, readRuntimeStatuses()),
+          getWindowOwnershipIndex(),
+          ...workspaceDropDeps(state)
+        ],
+        build: () => build(header)
+      }
+    },
+    onWindowDrop: (event: PointerEvent, header: Header) =>
+      dropOutsideWindow(event, (target, point, deadline) => {
+        const items = build(header)?.items ?? []
+        const select = items[0]?.claim.kind === 'project'
+        return dispatchWindowDropClaims(items, target, point, { deadline, select })
+      })
+  }
+}
+
+export const projectWindowDrop = headerWindowDrop(buildProjectDrop)
+export const projectGroupWindowDrop = headerWindowDrop(buildProjectGroupDrop)
