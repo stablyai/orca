@@ -1,4 +1,4 @@
-import module from 'node:module'
+import { getCompileCacheDir } from 'node:module'
 import { dirname } from 'node:path'
 
 const INTERNAL_COMPILE_CACHE_SENTINEL = 'ORCA_INTERNAL_COMPILE_CACHE'
@@ -8,6 +8,10 @@ type CompileCacheApi = {
   getCompileCacheDir?: () => string | undefined
 }
 
+const DEFAULT_COMPILE_CACHE_API: CompileCacheApi = {
+  getCompileCacheDir
+}
+
 /**
  * Propagates Main's active Node compile-cache directory to heavy child/utility processes
  * so cold spawns and idle-reaped workers reuse V8 bytecode caches.
@@ -15,7 +19,7 @@ type CompileCacheApi = {
  */
 export function inheritedWorkerCompileCacheEnv(
   env: NodeJS.ProcessEnv = process.env,
-  api: CompileCacheApi = module,
+  api: CompileCacheApi = DEFAULT_COMPILE_CACHE_API,
   platform: NodeJS.Platform = process.platform
 ): Record<string, string> {
   if (env.NODE_COMPILE_CACHE || env[GENERATE_COMPILE_CACHE_ENV]) {

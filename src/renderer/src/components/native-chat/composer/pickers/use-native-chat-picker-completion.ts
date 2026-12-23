@@ -3,7 +3,10 @@ import type { AgentType } from '../../../../../../shared/agent-status/contracts/
 import type { ComposerAutocomplete } from '../../../../../../shared/native-chat/input/composer/native-chat-composer-autocomplete'
 import type { NativeChatPickerItem } from '../../../../../../shared/native-chat/input/composer/native-chat-picker-items'
 import { applyPickerSuggestion } from '../../../../../../shared/native-chat/input/composer/native-chat-picker-triggers'
-import { isNativeChatCommandPosition } from '../../../../../../shared/native-chat/input/commands/native-chat-side-chat-command'
+import {
+  isNativeChatCommandPosition,
+  isNativeChatPickedSkillDraft
+} from '../../../../../../shared/native-chat/input/commands/native-chat-side-chat-command'
 import { emitNativeChatPickerItemAccepted } from '@/components/native-chat/telemetry/native-chat-telemetry'
 import {
   applyNativeChatMention as applyMention,
@@ -58,6 +61,7 @@ export function useNativeChatPickerCompletion(args: {
   autocomplete: ComposerAutocomplete
   disabledRef: RefObject<boolean>
   skillOriginRef: RefObject<string | null>
+  onSkillOriginChange?: (skillOrigin: string | null) => void
   textareaRef: RefObject<NativeChatComposerInput | null>
   isComposing: () => boolean
   mentionNameMatches?: (query: string) => boolean
@@ -77,6 +81,7 @@ export function useNativeChatPickerCompletion(args: {
     autocomplete,
     disabledRef,
     skillOriginRef,
+    onSkillOriginChange,
     textareaRef,
     isComposing,
     mentionNameMatches,
@@ -110,8 +115,16 @@ export function useNativeChatPickerCompletion(args: {
         clearDismissed,
         result
       })
-      if (isNativeChatCommandPosition(result.draft, from)) {
-        skillOriginRef.current = item.kind === 'skill' ? result.insertedToken : null
+      if (result.insertedToken !== '' && isNativeChatCommandPosition(result.draft, from)) {
+        const nextOrigin = item.kind === 'skill' ? result.insertedToken : null
+        skillOriginRef.current = nextOrigin
+        onSkillOriginChange?.(nextOrigin)
+      } else if (
+        skillOriginRef.current &&
+        !isNativeChatPickedSkillDraft(skillOriginRef.current, result.draft)
+      ) {
+        skillOriginRef.current = null
+        onSkillOriginChange?.(null)
       }
       emitNativeChatPickerItemAccepted({ agent, itemKind: item.kind })
     },
@@ -127,6 +140,7 @@ export function useNativeChatPickerCompletion(args: {
       setCaret,
       setDraft,
       skillOriginRef,
+      onSkillOriginChange,
       textareaRef
     ]
   )

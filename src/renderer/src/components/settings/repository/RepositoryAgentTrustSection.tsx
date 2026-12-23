@@ -1,4 +1,6 @@
+import { useState } from 'react'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { useTranslate } from '@/i18n/use-translate'
 import type { Repo } from '../../../../../shared/repository/repo-types'
 import type { AgentWorkspaceTrustDecision } from '../../../../../shared/agent-launch/permissions/agent-workspace-trust-decision'
 import { agentWorkspaceTrustDecisionCopy as copy } from '../../agent-workspace-trust/agent-workspace-trust-decision-copy'
@@ -26,12 +28,21 @@ export function RepositoryAgentTrustSection({
   ) => void | Promise<boolean>
   forceVisible?: boolean
 }): React.JSX.Element {
+  const t = useTranslate()
+  const [saveFailed, setSaveFailed] = useState(false)
   const globalTrustEnabled = useAppStoreKey(
     'settings',
     (settings) => settings?.agentWorkspaceTrustEnabled !== false
   )
   const entry = getRepositoryAgentTrustSearchEntry()
   const value = repo.agentWorkspaceTrust ?? 'pre-trust'
+  const saveDecision = async (next: AgentWorkspaceTrustDecision): Promise<void> => {
+    setSaveFailed(false)
+    const saved = await Promise.resolve(updateRepo(repo.id, { agentWorkspaceTrust: next })).catch(
+      () => false
+    )
+    setSaveFailed(saved === false)
+  }
   return (
     <SearchableSetting
       title={entry.title}
@@ -48,7 +59,7 @@ export function RepositoryAgentTrustSection({
         value={value}
         onChange={(next) => {
           if (next !== value) {
-            void updateRepo(repo.id, { agentWorkspaceTrust: next })
+            void saveDecision(next)
           }
         }}
         ariaLabel={entry.title}
@@ -58,6 +69,11 @@ export function RepositoryAgentTrustSection({
           { value: 'agent-asks', label: copy.letAgentsAsk() }
         ]}
       />
+      {saveFailed ? (
+        <p role="alert" className="text-xs text-destructive">
+          {t('sessionHistory.settings.saveError', 'Could not save. Try again.')}
+        </p>
+      ) : null}
       {!globalTrustEnabled ? (
         <p className="text-xs text-muted-foreground">{copy.settingGlobalOff()}</p>
       ) : null}
