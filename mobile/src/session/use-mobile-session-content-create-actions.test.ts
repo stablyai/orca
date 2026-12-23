@@ -60,7 +60,7 @@ function mountCreateActions() {
       mountFixture<Parameters<typeof useMobileSessionContentCreateActions>[0]>({
         worktreeId: WORKTREE_ID,
         client,
-        creatingBrowser: false,
+        tabSwitchSeqRef: { current: 0 },
         setCreatingBrowser: () => {},
         creatingMarkdown: false,
         setCreatingMarkdown: () => {},

@@ -51,6 +51,7 @@ export type WorkspaceCleanupInactivityInput = {
 
 export type WorkspaceCleanupBlocker =
   | 'main-worktree'
+  | 'locked-by-git'
   | 'folder-repo'
   | 'pinned'
   | 'active-workspace'
@@ -64,6 +65,8 @@ export type WorkspaceCleanupBlocker =
   | 'bot-storage-unverified'
   | 'open-pr'
   | 'ssh-disconnected'
+  /** A refused repo's last-known row: its distro is stopped, so its Git state is unverified (E9). */
+  | 'wsl-stopped'
   | 'git-status-error'
   | 'dirty-files'
   | 'ignored-files'
@@ -130,6 +133,8 @@ export type WorkspaceCleanupScanArgs = {
   worktreeIds?: string[]
   skipGitWorktreeIds?: string[]
   scanId?: string
+  /** Only sequential target batches from one scan share a verified catalog. */
+  catalogPassId?: string
   // Old clients retain suggestion-only broad scans; full-list clients explicitly opt into every row.
   includeAllWorkspaces?: boolean
   /** Re-stat activity for targeted rows; removal preflight needs fresh, batched evidence scans do not. */
@@ -143,6 +148,7 @@ export type WorkspaceCleanupSnapshotPruneBatchArgs = {
 }
 
 export type WorkspaceCleanupSnapshotPruneRecordArgs = WorkspaceCleanupSnapshotPruneBatchArgs & {
+  pairing?: { environmentId: string; revision: number }
   worktreeId: string
   executionHostId?: ExecutionHostId
 }
@@ -186,8 +192,10 @@ export type WorkspaceCleanupDismissArgs = {
 
 const WORKSPACE_CLEANUP_QUEUE_BLOCKERS: ReadonlySet<WorkspaceCleanupBlocker> = new Set([
   'main-worktree',
+  'locked-by-git',
   'folder-repo',
-  'ssh-disconnected'
+  'ssh-disconnected',
+  'wsl-stopped'
 ])
 
 export const WORKSPACE_CLEANUP_FORCE_REMOVE_BLOCKERS: ReadonlySet<WorkspaceCleanupBlocker> =

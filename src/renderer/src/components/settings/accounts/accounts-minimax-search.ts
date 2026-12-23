@@ -56,7 +56,7 @@ export const getAccountsMiniMaxSearchEntries = createLocalizedCatalog(() => [
     title: translate('auto.components.settings.accounts.search.9b6ce52c36', 'MiniMax usage'),
     description: translate(
       'auto.components.settings.accounts.search.f8374c3151',
-      'Configure MiniMax usage tracking. Pick the overseas or China endpoint, then paste a session cookie or save an API key that works on either host.'
+      'Choose the overseas or China endpoint, then add a session cookie or API key.'
     ),
     keywords: uniqueKeywords(Object.values(getAccountsMiniMaxRowKeywords()).flat())
   }

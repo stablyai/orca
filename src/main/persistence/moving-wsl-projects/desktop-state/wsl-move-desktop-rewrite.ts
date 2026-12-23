@@ -2,6 +2,7 @@
 import { toRuntimeExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import {
   WSL_MOVE_CUTOVER_PHASES,
+  wslMoveCutoverScope,
   type WslMoveCutover
 } from '../../../../shared/wsl-move/wsl-move-cutover'
 import type {
@@ -192,11 +193,13 @@ export function runWslMoveDesktopRewritePass(
   return next
 }
 
-/** After a move commits: a no-op unless the internal WSL hosts gate is open. */
+/** Deferred maintenance can race or outlive a failed startup import. */
 export function runGatedWslMoveDesktopRewritePass(
   options: WslMoveDesktopRewritePassOptions
 ): Promise<void> {
-  return wslHostsServing() ? runWslMoveDesktopRewritePass(options) : Promise.resolve()
+  return wslHostsServing() && isWslMoveDesktopRewriteRegistryComplete()
+    ? runWslMoveDesktopRewritePass(options)
+    : Promise.resolve()
 }
 
 const COMMITTED_PHASE_INDEX = WSL_MOVE_CUTOVER_PHASES.indexOf('destination-committed')
@@ -224,6 +227,7 @@ export function listPendingWslMoveRendererRewrites(
               .map((store) => store.id)
           : []
       const { source } = cutover.manifest
+      const scope = wslMoveCutoverScope(cutover)
       return [
         {
           migrationId: cutover.migrationId,
@@ -231,8 +235,8 @@ export function listPendingWslMoveRendererRewrites(
           destinationEnvironmentId: cutover.destinationEnvironmentId,
           destinationHostId: toRuntimeExecutionHostId(cutover.destinationEnvironmentId),
           distro: source.distro,
-          scopeRepoIds: [...source.scopeRepoIds],
-          scopeFolderWorkspaceIds: [...source.scopeFolderWorkspaceIds],
+          scopeRepoIds: scope.repoIds,
+          scopeFolderWorkspaceIds: scope.folderWorkspaceIds,
           scopeRootPaths: wslMoveScopeRootPaths(cutover.manifest),
           ...(cutover.mappedDrives?.length ? { mappedDrives: cutover.mappedDrives } : {})
         }
