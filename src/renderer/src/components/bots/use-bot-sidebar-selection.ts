@@ -4,6 +4,7 @@ import {
   type ListMultiSelection,
   useListMultiSelection
 } from '@/lib/list-interaction/use-list-multi-selection'
+import { shallow } from '@/store/shallow'
 import type { Bot } from '../../../../shared/bot-types'
 import type { BotGroup } from '../../../../shared/bots/bot-group'
 import type { BotSidebarEntry as BotSidebarListEntry } from '../../../../shared/bots/bot-sidebar-entries'
@@ -113,19 +114,26 @@ function createRowSelection({
   ListMultiSelection<BotSidebarSelectionEntry>,
   'updateSelectionForGesture' | 'selectForContextMenu' | 'clearSelection'
 > & { clearIfStill: (keys: ReadonlySet<string>) => () => void }) {
+  // The list rebuilds its entries when any bot changes. Only reuse gestures for an unchanged entry.
   const rows = new WeakMap<
-    BotSidebarSelectionEntry,
-    { selection: BotSidebarRowSelection; keys: ReadonlySet<string> }
+    Bot | BotGroup,
+    {
+      entry: BotSidebarSelectionEntry
+      selection: BotSidebarRowSelection
+      keys: ReadonlySet<string>
+    }
   >()
   const clearNow = () => clearSelection()
   return (entry: BotSidebarSelectionEntry, selectedKeys: ReadonlySet<string>) => {
     const isMultiSelected = selectedKeys.has(entry.id)
     const isBatchSelection = selectedKeys.size > 1
-    const previous = rows.get(entry)
+    const owner = entry.kind === 'bot' ? entry.bot : entry.group
+    const previous = rows.get(owner)
     if (
       previous?.selection.isMultiSelected === isMultiSelected &&
       previous.selection.isBatchSelection === isBatchSelection &&
-      (!isMultiSelected || previous.keys === selectedKeys)
+      (!isMultiSelected || previous.keys === selectedKeys) &&
+      shallow(previous.entry, entry)
     ) {
       return previous.selection
     }
@@ -136,7 +144,7 @@ function createRowSelection({
       onContextMenuSelect: () => selectForContextMenu(entry),
       onClearSelection: isMultiSelected ? clearIfStill(selectedKeys) : clearNow
     }
-    rows.set(entry, { selection, keys: selectedKeys })
+    rows.set(owner, { entry, selection, keys: selectedKeys })
     return selection
   }
 }

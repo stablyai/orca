@@ -284,7 +284,7 @@ export type AcpDialect = AcpDialectBase & {
   /** The used count omits the system prompt until the session's first model response, so it is
    *  held back until one completes. */
   usageAwaitsResponse?: true
-  /** An `in_progress` execute call still open when later planner output arrives in the same turn
+  /** An `in_progress` execute call still open when a later model step starts in the same turn
    *  was handed off to a background task while `session/prompt` remains open. */
   inTurnBackgroundExecute?: true
   /** Open calls that start asynchronously and can keep running after a non-cancel turn failure. */

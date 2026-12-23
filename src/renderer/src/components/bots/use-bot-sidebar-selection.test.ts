@@ -5,8 +5,8 @@ import { describe, expect, it } from 'vitest'
 import { useBotSidebarSelection, type BotSidebarSelectionEntry } from './use-bot-sidebar-selection'
 
 function makeEntry(id: string): BotSidebarSelectionEntry {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: selection reads only ids and the home key.
-  return { id, kind: 'bot', home: { id } } as BotSidebarSelectionEntry
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: selection reads only ids, the home key and which bot object it is.
+  return { id, kind: 'bot', bot: { id }, home: { id } } as BotSidebarSelectionEntry
 }
 
 const isMac = navigator.userAgent.includes('Mac')

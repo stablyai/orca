@@ -134,18 +134,25 @@ export function spawnAiVaultServiceProcess(
           ...(process.platform === 'win32' ? { windowsHide: true } : {})
         })
       })()
-  if (usesDesktopBunAot) {
-    registerBunAotStartupChild(child, 'scanner')
+  if (!isBunAotExecutable()) {
+    registerBunAotStartupChild(child, 'scanner', usesDesktopBunAot ? 'bun_aot' : 'electron_node')
   }
+  // Windows strictly preempts BELOW_NORMAL init under CPU load; POSIX lowers at spawn so worker threads inherit nice.
+  const deferPriorityLoweringUntilReady = process.platform === 'win32'
   const onScannerReadyMessage = (message: unknown): void => {
     if (isAiVaultServiceChildMessage(message) && message.type === 'ready') {
       child.off('message', onScannerReadyMessage)
+      if (deferPriorityLoweringUntilReady) {
+        lowerAiVaultServicePriority(child.pid)
+      }
       healthProbe.markReady(message.pid)
     }
   }
   child.on('message', onScannerReadyMessage)
   child.once('exit', () => child.off('message', onScannerReadyMessage))
-  lowerAiVaultServicePriority(child.pid)
+  if (!deferPriorityLoweringUntilReady) {
+    lowerAiVaultServicePriority(child.pid)
+  }
   child.unref()
   return child
 }
