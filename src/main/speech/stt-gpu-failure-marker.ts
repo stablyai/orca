@@ -7,7 +7,19 @@ import { getSpeechEngineModulesDir } from './stt-worker-paths'
 
 const GPU_FAILURE_MARKER_FILE = 'speech-gpu-failed.json'
 
-export async function restoreSttGpuFailureMarker(from: string, to: string): Promise<void> {
+const restoring = new Map<string, Promise<void>>()
+
+export function restoreSttGpuFailureMarker(from: string, to: string): Promise<void> {
+  const existing = restoring.get(to)
+  if (existing) {
+    return existing
+  }
+  const copy = copyMarker(from, to).finally(() => restoring.delete(to))
+  restoring.set(to, copy)
+  return copy
+}
+
+async function copyMarker(from: string, to: string): Promise<void> {
   const source = join(from, GPU_FAILURE_MARKER_FILE)
   const entry = await lstat(source)
   if (entry.isFile() && entry.size <= 4096) {
@@ -52,7 +64,8 @@ export function createSttGpuPolicy(modelsDir: string, gpuEnabled: () => boolean)
   let failedKey: string | null | undefined
   return {
     allowGpu: () => {
-      if (!gpuEnabled()) {
+      // A worker can start on CPU before a slow migration reveals a previous GPU failure.
+      if (!gpuEnabled() || restoring.has(modelsDir)) {
         return false
       }
       if (failedKey === undefined) {

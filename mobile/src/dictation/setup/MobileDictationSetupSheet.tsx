@@ -22,6 +22,7 @@ import {
   DictationHostUpdateError,
   fetchDictationSetup,
   isModelInFlight,
+  modelPolling,
   setDictationConfig,
   type MobileSpeechModel,
   type MobileSpeechSetup
@@ -95,7 +96,7 @@ export function MobileDictationSetupSheet({ visible, client, onClose, onReady }:
   const [received, setReceived] = useState(false)
   const [error, setError] = useState<SetupError | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
-  const refresh = useCallback(async (): Promise<boolean | undefined> => {
+  const refresh = useCallback(async () => {
     if (!client) {
       return false
     }
@@ -104,7 +105,7 @@ export function MobileDictationSetupSheet({ visible, client, onClose, onReady }:
       setSetup(next)
       setReceived(true)
       setError(null)
-      return next.models.some(isModelInFlight)
+      return modelPolling(next.models)
     } catch (err) {
       setError(
         err instanceof DictationHostUpdateError

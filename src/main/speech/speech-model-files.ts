@@ -95,7 +95,7 @@ export async function snapshotModels(
   downloading: (id: string) => boolean,
   preparing: (id: string) => Promise<false | 'extracting' | 'not-downloaded'> | false | undefined
 ): Promise<SpeechModelState[]> {
-  const restoring = await Promise.all(models.map(({ id }) => preparing(id)))
+  const restoring = await Promise.all(models.map(({ id }) => Promise.resolve(preparing(id))))
   const rows: { id: string; before: SpeechModelState | undefined; state: SpeechModelState }[] = []
   for (const { id } of models) {
     rows.push({ id, before: updates.get(id), state: await read(id) })

@@ -252,6 +252,13 @@ export function isModelInFlight(model: MobileSpeechModel): boolean {
   )
 }
 
+export function modelPolling(models: readonly MobileSpeechModel[]): boolean | 'restoring' {
+  if (models.some((m) => m.status !== 'not-downloaded' && isModelInFlight(m))) {
+    return true
+  }
+  return models.some(isModelInFlight) && 'restoring'
+}
+
 // Hide the mic only when dictation was turned off with a model chosen; with none chosen a tap explains setup.
 export function dictationMicHidden(setup: MobileSpeechSetup): boolean {
   return setup.enabled === false && setup.selectedModelId !== ''

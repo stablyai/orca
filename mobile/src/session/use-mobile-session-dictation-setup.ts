@@ -6,7 +6,7 @@ import {
   dictationMicHidden,
   dictationNeedsSetup,
   fetchDictationSetup,
-  isModelInFlight,
+  modelPolling,
   type MobileSpeechSetup
 } from '../dictation/mobile-dictation-setup'
 import type { MobileSessionFeedbackCapabilitiesModel } from './use-mobile-session-feedback-capabilities'
@@ -72,8 +72,9 @@ export function useMobileSessionDictationSetup(
         setDictationEnabled(!dictationMicHidden(setup))
         dictationNeedsSetupRef.current = dictationNeedsSetup(setup)
         // Refresh the mic gate until the selected import or download finishes.
-        preparing.current = preparingModel(setup)
-        return preparing.current
+        const polling = preparingModel(setup)
+        preparing.current = Boolean(polling)
+        return polling
       }
     } catch {
       // Keep the last settings when an older host cannot report them.
@@ -85,7 +86,7 @@ export function useMobileSessionDictationSetup(
     (latest?: MobileSpeechSetup) => {
       // The sheet can finish setup while the session poll is paused.
       if (latest) {
-        preparing.current = preparingModel(latest)
+        preparing.current = Boolean(preparingModel(latest))
       }
       setShowDictationSetup(false)
       dictationNeedsSetupRef.current = latest ? dictationNeedsSetup(latest) : preparing.current
@@ -134,9 +135,9 @@ export function useMobileSessionDictationSetup(
   }
 }
 
-function preparingModel(setup: MobileSpeechSetup): boolean {
+function preparingModel(setup: MobileSpeechSetup) {
   return (
     setup.enabled !== false &&
-    setup.models.some((m) => m.id === setup.selectedModelId && isModelInFlight(m))
+    modelPolling(setup.models.filter((m) => m.id === setup.selectedModelId))
   )
 }
