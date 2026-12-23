@@ -107,11 +107,16 @@ async function commit(from: string, target: LaunchMoveTarget, journal?: Draft): 
     return
   }
   // Hold subsequent writes until the transaction has incorporated the latest local edit.
-  recoveringChats.add(to)
+  let contribution: Draft | undefined
+  recoveringChats.set(to, (changes) => {
+    const edit = records.get(to) ?? null
+    const merged = contribution && merge(edit, contribution, target)
+    const draft = merged ? { ...merged, launchReceipt: transferId } : edit
+    changes.set(to, { draft: draft && savedForm(draft), at: draft?.savedAt ?? nextSavedAt() })
+  })
   try {
     let result: Draft | null | undefined
     let base: Draft | undefined
-    let contribution: Draft | undefined
     await nativeChatComposerDraftStorage().update(
       to,
       (stored, sources, committed) => {
@@ -148,7 +153,8 @@ async function commit(from: string, target: LaunchMoveTarget, journal?: Draft): 
     if (current === base) {
       dirtyScopes.delete(to)
     } else {
-      result = contribution ? merge(current ?? null, contribution, target) : (current ?? null)
+      const pending = hasLocalChange(to) && contribution
+      result = pending ? merge(current ?? null, pending, target) : (current ?? null)
     }
     if (records.get(from) === source) {
       installNativeChatDraftRecord(from)

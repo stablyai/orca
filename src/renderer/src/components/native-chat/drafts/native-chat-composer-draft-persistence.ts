@@ -56,9 +56,7 @@ function confirm(
   paneEdits.paneWrites.delete(change)
   if (unconfirmed.get(scopeKey) === change) {
     unconfirmed.delete(scopeKey)
-    if (!change.draft && !records.has(scopeKey)) {
-      launches.confirmLaunchDraftRemoval(scopeKey)
-    }
+    launches.confirmLaunchDraftWrite(scopeKey, change.draft && change.draft.launchReceipt)
     paneEdits.replayedPaneEdits.delete(scopeKey)
     if (refusedScopes.delete(scopeKey)) {
       notifyScope(scopeKey)
@@ -162,14 +160,14 @@ export function flushNativeChatComposerDrafts(): void {
 /** Storage settles asynchronously; journal unconfirmed and refused writes synchronously before the window leaves. */
 function journalUnconfirmed(): void {
   flushNativeChatComposerDrafts()
-  journalNativeChatComposerDraftChanges(unconfirmed)
+  const changes = new Map(unconfirmed)
+  for (const scope of dirtyScopes) {
+    launches.recoveringChats.get(scope)?.(changes)
+  }
+  journalNativeChatComposerDraftChanges(changes)
 }
 
-function journalWhenHidden(): void {
-  if (document.visibilityState === 'hidden') {
-    journalUnconfirmed()
-  }
-}
+const journalWhenHidden = () => document.visibilityState === 'hidden' && journalUnconfirmed()
 
 function installFlushOnHide(): void {
   if (
@@ -205,6 +203,7 @@ function appendBeforeLoad(scopeKey: string, append: DraftAppend): void {
     .then(
       () => {
         entry.committed = true
+        launches.confirmLaunchDraftWrite(scopeKey, launchReceipt)
         pruneNativeChatComposerDraftJournal(scopeKey, appendedAt)
         broadcastDraft(scopeKey)
         if (paneDrafts.confirmDraftRemovals(scopeKey, { at: appendedAt }, channel)) {

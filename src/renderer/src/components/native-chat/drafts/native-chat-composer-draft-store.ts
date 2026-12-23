@@ -182,9 +182,10 @@ export function updateNativeChatComposerDraft(
   const owner = ownerForDraftSave(scopeKey, current.owner ?? change.owner)
   holdPendingCreationDraft(scopeKey)
   const launchMoveTarget = launchTargets.get(scopeKey)
+  const launchReceipt = change.launchReceipt ?? current.launchReceipt
   const record: DraftRecord = {
     ...(launchMoveTarget ? { launchMoveTarget } : {}),
-    ...(change.launchReceipt ? { launchReceipt: change.launchReceipt } : {}),
+    ...(launchReceipt ? { launchReceipt } : {}),
     text,
     ...(pastedTextFiles && Object.keys(pastedTextFiles).length ? { pastedTextFiles } : {}),
     ...(document ? { document } : {}),

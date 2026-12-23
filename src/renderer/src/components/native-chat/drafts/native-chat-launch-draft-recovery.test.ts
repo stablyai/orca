@@ -7,10 +7,7 @@ import {
   setNativeChatComposerDraftOwnerResolver
 } from './native-chat-composer-draft-memory'
 import { moveNativeChatComposerDraft } from './native-chat-composer-draft-move'
-import {
-  nativeChatComposerDraftWritesSettled as settled,
-  flushNativeChatComposerDrafts
-} from './native-chat-composer-draft-persistence'
+import * as persistence from './native-chat-composer-draft-persistence'
 import { deleteNativeChatComposerDraftsOwnedBy } from './native-chat-composer-draft-removal'
 import {
   createMemoryNativeChatComposerDraftStorage as memory,
@@ -28,6 +25,7 @@ import {
 } from './native-chat-launch-draft-recovery'
 import { previousPaneDrafts } from './native-chat-pane-draft-moves'
 
+const settled = persistence.nativeChatComposerDraftWritesSettled
 const from = 'pending-worktree-creation:11111111-1111-4111-8111-111111111111'
 const to = 'agent-session:launched'
 const owner: NativeChatComposerDraftOwner = {
@@ -210,14 +208,15 @@ it('keeps new notes on a shared image and respects the agent already picked in t
 
 it('recognizes a committed live move even if the chat was edited before source removal', async () => {
   const storage = memory()
-  await start(storage)
-  edit(from, { text: 'Launch', targetSelection: selection }, 'immediate')
+  storage.drafts.set(from, source)
+  await start(storage, null)
+  storage.refuseWrites = true
   moveNativeChatComposerDraft(from, to, owner)
-  const leftover = storage.drafts.get(from)!
-  await settled()
+  storage.refuseWrites = false
   edit(to, { text: 'New work', targetSelection: undefined }, 'immediate')
   await settled()
-  storage.drafts.set(from, leftover)
+  expect(read(to)).not.toHaveProperty('launchReceipt')
+  storage.drafts.set(from, source)
   await start(storage)
   expect([...storage.drafts.keys()]).toEqual([to])
   expect(read(to).text).toBe('New work')
@@ -310,13 +309,15 @@ it('holds writes made after the transaction read until the merged draft is durab
   storage.update = async (...args) => {
     await update(...args)
     edit(to, { text: 'Typed' }, 'immediate')
+    window.dispatchEvent(new Event('pagehide'))
     storage.refuseWrites = true
   }
   await start(storage)
   expect(storage.drafts.get(to)?.text).toBe('Note 1: move the arrow')
   expect(read(to).text).toBe('Typed\n\nNote 1: move the arrow')
   storage.refuseWrites = false
-  flushNativeChatComposerDrafts()
-  await settled()
+  const replay = localStorage.getItem(journal)!.replace(/"run":"[^"]+"/g, '"run":"older"')
+  localStorage.setItem(journal, replay)
+  await start(storage)
   expect(storage.drafts.get(to)?.text).toBe('Typed\n\nNote 1: move the arrow')
 })
