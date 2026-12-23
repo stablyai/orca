@@ -24,6 +24,7 @@ import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import type { useWorkspaceServer } from '../../worktree/execution-hosts/workspace-server'
 import { isWorktreePinned } from '../../worktree/workspace-list/workspace-list-sections'
 import type { Worktree } from '../../worktree/workspace-list/workspace-list-types'
+import { parseWslUncPath } from '../../../../src/shared/file-access/wsl-paths'
 import { folderIdOfSelector } from '../../../../src/shared/workspace/identity/workspace-scope'
 import { getWorkspaceStatus } from '../../../../src/shared/workspace/status/workspace-statuses'
 import { translateWorkspaceStatusLabel } from '../../worktree/workspace-list/workspace-status-label'
@@ -197,8 +198,12 @@ export function useWorkspaceRowMenuActions(args: {
       onPress: () => onRename(row)
     },
     ...serverOwnPairing,
-    // The desktop's own rows only: a server row's account lives on that server.
-    ...(!server.server && hostCapabilities.includes(PROJECT_AGENT_ACCOUNT_PIN_RUNTIME_CAPABILITY)
+    // The desktop's own local rows only: a server row's account lives on that server, an SSH or WSL
+    // row signs in on its own machine.
+    ...(!server.server &&
+    !row.hostId?.startsWith('ssh:') &&
+    !parseWslUncPath(row.path) &&
+    hostCapabilities.includes(PROJECT_AGENT_ACCOUNT_PIN_RUNTIME_CAPABILITY)
       ? [
           {
             id: 'account',
