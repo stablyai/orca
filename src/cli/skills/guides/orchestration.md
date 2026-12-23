@@ -83,7 +83,11 @@ that the CLI is installed; a missing one fails as an `agent_readiness` timeout.
   project, or when your workspace has no project: load
   `references/placement-and-remote.md` ("Which machine"). Otherwise your
   current workspace's project runs where you are, with no host check.
-- Add `--model` only if the user named one. If it is not one of your agent's models, run `ORCA agent models` to find the installed agent that has it, and use that agent.
+- Tell the user which agent, model and effort you assign to each Task and why.
+  Label unspecified choices as defaults. Add `--model` or `--effort` only for
+  choices the user named or asked you to make. For delegated choices, match
+  the setting to the work. Check supported choices with `ORCA agent models`.
+  If the named model belongs to another installed agent, use that agent.
 - If `worker-start` fails with a `failedStage`, do not rerun it; load
   `references/recovery-and-cleanup.md`. Without a `failedStage` (such as
   `runtime_unavailable`), do only what the CLI prints, including a rerun it
@@ -156,8 +160,16 @@ Never:
   is confirmed — stop if needed, then retry it or tell the user; for other stop
   reasons, steer it with `send`, stop and retry it, or tell the user.
 - A `worker_done` settles its Task; never mark a reported failure completed.
-- When every worker has settled, report to the user per Task: outcome,
-  evidence, open blockers.
+- When every worker has settled, automatically report each Task's outcome,
+  evidence or artifact, blockers, agent and how it ran (fresh, retry or
+  follow-up). Read the admitted model and effort from `workerSettings.runtime`.
+  Distinguish requested and configured settings from what ran. Flag differences.
+- Include `workerUsage.tokens` per Dispatch through `worker_done` (main thread,
+  input including cached reads, output and total). Keep retries and follow-ups
+  separate. Count each Dispatch once. Report `workerUsage.accountQuota` as
+  shared account headroom with each window's remaining percent, reset and
+  observation time (Unix ms). Never attribute quota changes to one Task.
+  Mark missing readings unknown. Never guess, poll, or expose account details.
 - Lost track? `ORCA orchestration inbox --terminal run:<run_id> --limit 50`
   shows mail `check` already handled.
 

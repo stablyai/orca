@@ -1,5 +1,6 @@
 import { BOT_SIDE_CHAT_NOTICE_SENDER } from '../../../../../shared/orchestration/mailbox/background-wake-sender'
 import type { WorkerSettings } from '../../../../../shared/orchestration/workers/worker-settings'
+import type { WorkerUsage } from '../../workers/reports/worker-usage'
 import { OrchestrationError } from '../../orchestration-error'
 import { BOT_ITEM_MAIL_SENDER } from '../../../../../shared/bots/bot-item-mail-sender'
 
@@ -13,6 +14,7 @@ export function callerMailProvenance(msg: {
   from: string
   payload?: string
   workerSettings?: WorkerSettings
+  workerUsage?: WorkerUsage
   orcaAuthored?: OrcaAuthoredMail
 }): string | undefined {
   const { from, payload, orcaAuthored } = msg
@@ -38,13 +40,18 @@ export function callerMailProvenance(msg: {
   const reserved = (key: string) =>
     key === 'workerSettings' ||
     key.startsWith('workerSettings.') ||
+    key === 'workerUsage' ||
+    key.startsWith('workerUsage.') ||
     (!orcaAuthored && key === 'botRequest')
-  if (!msg.workerSettings && !Object.keys(parsed).some(reserved)) {
+  if (!msg.workerSettings && !msg.workerUsage && !Object.keys(parsed).some(reserved)) {
     return payload
   }
   const clean = Object.fromEntries(Object.entries(parsed).filter(([key]) => !reserved(key)))
   if (msg.workerSettings) {
     clean.workerSettings = msg.workerSettings
+  }
+  if (msg.workerUsage) {
+    clean.workerUsage = msg.workerUsage
   }
   return JSON.stringify(clean)
 }
