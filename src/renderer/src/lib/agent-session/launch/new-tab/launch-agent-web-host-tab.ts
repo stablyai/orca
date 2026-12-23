@@ -107,7 +107,11 @@ export async function launchAgentInWebHostTab(args: {
       ? await pairedAgentLaunchInputs({ ...args, environmentId, complete, capable })
       : { preparedAgentCommand: true }
     // Why: negotiation must not retarget this launch to a replacement pairing.
-    if (environmentId && getRuntimeEnvironmentRevision(environmentId) !== pairingRevision) {
+    if (
+      environmentId &&
+      (getRuntimeEnvironmentRevision(environmentId) !== pairingRevision ||
+        (runtimeId && readStatus()?.runtimeId !== runtimeId))
+    ) {
       throw new DOMException('Agent launch cancelled', 'AbortError')
     }
     // Why: prompt delivery is client-owned; the host supplies launch settings.

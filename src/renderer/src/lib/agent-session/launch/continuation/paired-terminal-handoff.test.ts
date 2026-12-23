@@ -335,3 +335,57 @@ it.each([
     ).toBeUndefined()
   }
 )
+
+it('cancels a paired launch when the host runtime changes during preparation', async () => {
+  const worktreeId = 'repo::/repo'
+  const worktree = makeWorktree({
+    id: worktreeId,
+    repoId: 'repo',
+    path: '/repo',
+    branch: '',
+    hostId: 'runtime:host'
+  })
+  useAppStore.setState(
+    runtimeOwnedRepoState('host', 'repo', '/repo', {
+      worktreesByRepo: { repo: [worktree] }
+    })
+  )
+  const state = useAppStore.getState()
+  state.setRuntimeEnvironments([publicRuntimeEnvironment({ id: 'host' })])
+  const initial = connectedRuntimeStatus('runtime-a', 1)
+  if (initial.status) {
+    initial.status.hostPlatform = 'linux'
+  }
+  state.setRuntimeEnvironmentStatus('host', initial)
+
+  capabilities.mockImplementation(async () => {
+    const replacement = connectedRuntimeStatus('runtime-b', 1)
+    if (replacement.status) {
+      replacement.status.hostPlatform = 'linux'
+    }
+    state.setRuntimeEnvironmentStatus('host', replacement)
+    return [true, true]
+  })
+  supports.mockResolvedValue(true)
+  let creates = 0
+  const call = async ({ method }: { method: string }) => {
+    if (method === 'terminal.createAgentSession') {
+      creates += 1
+      return { ok: true, result: { terminal: { handle: 'term-new' } } }
+    }
+    return { ok: true, result: {} }
+  }
+  vi.stubGlobal('window', { api: { runtimeEnvironments: { call } } })
+
+  const started = await launchAgentSessionContinuation({
+    agent: 'codex',
+    prompt: 'Continue the previous session.',
+    worktreeId,
+    launchChoice: { agent: 'codex', route: 'terminal-tui', executionHostId: 'runtime:host' },
+    launchSource: 'sidebar',
+    validateDestination: () => true
+  })
+
+  expect(started).toBe(false)
+  expect(creates).toBe(0)
+})
