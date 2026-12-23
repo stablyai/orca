@@ -63,8 +63,7 @@ export function announceSpawns(
 export function pendingHelpers(
   threadId: string,
   primary: string,
-  parentOf: ReadonlyMap<string, string>,
-  spawns: ReadonlyMap<string, KeptCodexSpawn>
+  parentOf: ReadonlyMap<string, string>
 ) {
   const lineage = [threadId]
   let at = parentOf.get(threadId)
@@ -72,7 +71,7 @@ export function pendingHelpers(
     lineage.push(at)
     at = parentOf.get(at)
   }
-  const children = [...spawns].flatMap(([id, s]) => (s.threadId === threadId ? [id] : []))
+  const children = [...parentOf].flatMap(([id, parent]) => (parent === threadId ? [id] : []))
   if ([...lineage, ...children].some((id) => id.length > 1_024)) {
     throw new Error('too-large')
   }

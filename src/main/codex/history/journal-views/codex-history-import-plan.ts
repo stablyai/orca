@@ -20,7 +20,7 @@ import { codexHelperRowLinkage, type CodexHistoryHelper } from './codex-history-
 import type { CodexThreadItem } from '../../structured/items/codex-thread-item-identity'
 import { codexHistoryItemKeys } from './codex-history-item-keys'
 import { continuedOutsideRecordId } from '../../../native-chat/agent-session-wire/acquisition/structured-agent-session-history-catch-up'
-import { terminalHistoryStatus } from './codex-history-source-facts'
+import { terminalHistoryStatus, type HistoryAnchor } from './codex-history-source-facts'
 import { createCodexHistoryTurnBatch } from './codex-history-turn-batch'
 import { createCodexHistoryObservations } from './codex-history-observations'
 import { withSavedTurnTiming } from './codex-history-workspace'
@@ -90,7 +90,12 @@ export function createCodexHistoryImportPlan(input: {
       observations.release()
       return
     }
-    const require = batch.require
+    const dependencies = new Map<string, HistoryAnchor>()
+    const require = (anchor: HistoryAnchor) =>
+      dependencies.set(
+        JSON.stringify([anchor.key, anchor.saved.itemId, anchor.saved.revision]),
+        anchor
+      )
     const spawned = !helper ? new Map<string, string | null>() : null
     let compacted = false
     const outside =
@@ -267,7 +272,7 @@ export function createCodexHistoryImportPlan(input: {
       }
     }
     observations.release()
-    batch.completeTurn(turn.id)
+    batch.completeTurn(turn.id, dependencies)
   }
   return {
     restore: async (turn: Record<string, unknown>) => {

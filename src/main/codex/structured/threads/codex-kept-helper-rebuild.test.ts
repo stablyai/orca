@@ -124,7 +124,7 @@ it("rebuilds a helper's commands that ended while no app was attached onto their
   expect(last.some((item) => JSON.stringify(item.body).includes('its result'))).toBe(true)
 })
 
-it('reattaches a saved retry’s helper after restart when both turns started in the same second', async () => {
+it('keeps a restored helper reply with the retry when both turns started in the same second', async () => {
   const c = await chat({ now: (STARTED_AT + 10) * 1000 })
   const turn = { itemsView: 'full', startedAt: STARTED_AT }
   const leads: KeptCodexHelperLeads = { spawned: new Map(), working: new Map() }

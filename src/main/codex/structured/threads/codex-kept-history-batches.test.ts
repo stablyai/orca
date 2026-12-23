@@ -6,13 +6,10 @@ it('restores the end of a long Codex page after a journal epoch change', async (
   await c.open([turn(0)])
   await c.replaceEpoch('legacy_import', [])
 
+  const reasoning = (id: string) => ({ type: 'reasoning', id, summary: ['Thinking'] })
   const heavy = (index: number) => ({
     ...turn(index),
-    items: Array.from({ length: 520 }, (_, i) => ({
-      type: 'reasoning',
-      id: `r-${index}-${i}`,
-      summary: ['Thinking']
-    }))
+    items: Array.from({ length: 520 }, (_, i) => reasoning(`${index}-${i}`))
   })
   await c.open([heavy(1), heavy(2), turn(3)])
   expect((await c.texts()).at(-1)).toBe('assistant:answer 3')

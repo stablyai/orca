@@ -31,9 +31,9 @@ export function recordCodexHelperSettlement(
     if (serializedMutations.length) {
       throw new Error('invalid-codex-helper-queue')
     }
-    const last = db.prepare(
-      'SELECT 1 FROM journal_settlements WHERE session_id=? AND epoch=? AND settlement_id>=? AND settlement_id<? LIMIT 1'
-    )
+    const last = db.prepare(`SELECT 1 FROM journal_settlements
+      WHERE session_id=? AND epoch=? AND settlement_id>=? AND settlement_id<?
+      AND settlement_id NOT LIKE '%:retry:%' AND settlement_id NOT LIKE '%:unavailable:%' LIMIT 1`)
     const saved = (key: string) => last.get(target.sessionId, target.epoch, `${key}:`, `${key};`)
     const pending = (ids: string[]) => {
       const key = codexHelperSettlement(ids[0]!, 'ancestry')
@@ -51,10 +51,8 @@ export function recordCodexHelperSettlement(
       return true
     }
   }
-  if (
-    kind === 'finished' ||
-    (kind === 'limit' && version !== 'retry' && version !== 'unavailable')
-  ) {
+  const retry = version === 'retry' || version === 'unavailable'
+  if (kind === 'finished' || (kind === 'limit' && !retry)) {
     remove('ancestry')
   }
   if (serializedMutations.length) {

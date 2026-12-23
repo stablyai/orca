@@ -47,11 +47,11 @@ export function helperLimit(
   let version: string | undefined
   let discovered = false
   const record = (marker: string) => {
-    const key = codexHelperSettlement(threadId, 'limit')
-    const queue = marker === version ? pending?.() : undefined
+    const family = marker === version ? pending?.() : undefined
+    const queue = family?.children.length ? family : undefined
     const time = marker === 'unavailable' ? Date.now() : 0
-    const batch = createHistoryCatchUpBatch()
-    return batch.finish(`${key}:${time}:${marker}`, [], queue?.children.length ? queue : undefined)
+    const id = `${codexHelperSettlement(threadId, 'limit')}:${time}:${marker}`
+    return createHistoryCatchUpBatch().finish(id, queue ? [queue] : [], queue)
   }
   const unavailable = () => {
     // Retry once immediately and once after a delay. After that, wait for a new lead.

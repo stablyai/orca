@@ -23,14 +23,10 @@ export function createCodexHistoryTurnBatch(input: {
   const turnIds: string[] = []
   const batches = createHistoryCatchUpBatches(() => {})
   const expected = new Set<string>()
-  const dependencies = new Map<string, HistoryAnchor>()
   const writes = new Set<string>()
-  const require = ({ key, saved }: HistoryAnchor) =>
-    dependencies.set(JSON.stringify([key, saved.itemId, saved.revision]), { key, saved })
   let group = createHistoryCatchUpGroup()
 
   function resetTurn() {
-    dependencies.clear()
     writes.clear()
     group = createHistoryCatchUpGroup()
   }
@@ -38,7 +34,6 @@ export function createCodexHistoryTurnBatch(input: {
     register(id: string, label: string | null) {
       registrations.push([id, label])
     },
-    require,
     append(
       key: string,
       mutation: HistoryCatchUpBatchEntry['mutation'],
@@ -55,7 +50,7 @@ export function createCodexHistoryTurnBatch(input: {
       }
       writes.add(key)
     },
-    completeTurn(turnId: string) {
+    completeTurn(turnId: string, dependencies: ReadonlyMap<string, HistoryAnchor>) {
       for (const [checked, anchor] of dependencies) {
         if (!writes.has(anchor.key) && !expected.has(checked)) {
           group.append({

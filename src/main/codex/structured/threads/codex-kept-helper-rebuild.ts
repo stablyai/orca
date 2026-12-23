@@ -91,12 +91,13 @@ export async function rebuildKeptCodexHelpers(input: {
   /** Filed under the chat's agent only for want of a better parent (the snapshot's fallback). */
   const weak = new Set<string>()
   const add = (child: string, parent: string, spawn?: KeptCodexSpawn) => {
-    // Past the cap a helper can't be rebuilt, so nothing of it is kept either.
+    // Keep at most one extra snapshot of parent links for children deferred to a later open.
     const full = !tree.has(child) && tree.size >= MAX_SNAPSHOT_THREADS
-    if (child === primary || refused.has(child) || full) {
+    const deferredFull = full && parentOf.size >= 2 * MAX_SNAPSHOT_THREADS
+    if (child === primary || refused.has(child) || deferredFull) {
       return
     }
-    if (spawn && !spawns.has(child)) {
+    if (!full && spawn && !spawns.has(child)) {
       spawns.set(child, spawn)
       parentOf.set(child, parent)
       weak.delete(child)
@@ -119,10 +120,7 @@ export async function rebuildKeptCodexHelpers(input: {
     spawned: input.spawned,
     working: input.working,
     saved: ({ item }) => item.replayed === true,
-    followedChildren: input.followed.flatMap(({ threadId, item }) => [
-      threadId,
-      ...readReceiverThreadIds(item)
-    ])
+    followedChildren: input.followed.flatMap((s) => [s.threadId, ...readReceiverThreadIds(s.item)])
   })
   for (const [child, spawn] of selected.current) {
     add(child, spawn.threadId, spawn)
@@ -162,7 +160,7 @@ export async function rebuildKeptCodexHelpers(input: {
       turnScope: (startedAt) => turnScope(chatTurnAt(startedAt) ?? spawnTurn(threadId)),
       linkage: (turnId) => helperLinkage(threadId, turnId),
       inherited,
-      pending: () => pendingHelpers(threadId, primary, parentOf, spawns)
+      pending: () => pendingHelpers(threadId, primary, parentOf)
     }
     const own = (ids: readonly string[]) => turnIdsOf.set(threadId, new Set([...inherited, ...ids]))
     const budgetMs =
@@ -230,7 +228,6 @@ export async function rebuildKeptCodexHelpers(input: {
       await rebuild(next)
     }
   }
-  await drain()
   for (const { threadId: parent, item } of input.followed) {
     for (const child of readReceiverThreadIds(item)) {
       // A snapshot's guess of the chat's agent never beats a parent a saved card names.
@@ -249,7 +246,7 @@ export async function rebuildKeptCodexHelpers(input: {
   // Only a chat with helpers has any, and only while the cap leaves room for them.
   const room =
     !input.signal?.aborted &&
-    (tree.size > 1 || input.hadHelpers === true) &&
+    (tree.size > 1 || input.hadHelpers === true || input.spawned.size > 0) &&
     tree.size < MAX_SNAPSHOT_THREADS
   const sources = room
     ? await loadedSources(input.connection, tree, input.onError, input.signal)
@@ -257,6 +254,10 @@ export async function rebuildKeptCodexHelpers(input: {
   for (let found = true; found && !input.signal?.aborted;) {
     found = false
     for (const [threadId, source] of sources) {
+      const parent = input.spawned.get(source.parentThreadId)
+      if (parent) {
+        add(source.parentThreadId, parent.threadId, parent)
+      }
       if (tree.has(source.parentThreadId)) {
         sources.delete(threadId)
         labels.set(threadId, source.label)
@@ -268,9 +269,12 @@ export async function rebuildKeptCodexHelpers(input: {
   }
   // A backlog of saved helpers can spend the whole rebuild budget. Let active helpers go first.
   for (const [child, spawn] of selected.replay(MAX_SNAPSHOT_THREADS - tree.size)) {
+    if (input.signal?.aborted || Date.now() >= rebuildUntil || tree.size >= MAX_SNAPSHOT_THREADS) {
+      break
+    }
     add(child, spawn.threadId, spawn)
+    await drain()
   }
-  await drain()
   const registered = rebuilt.map(
     (child) =>
       spawns.get(child) ??

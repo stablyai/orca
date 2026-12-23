@@ -15,15 +15,12 @@ export function codexHelperRecovery(
     ORDER BY settlement_id DESC LIMIT 1`)
   const read = (key: string) => last.get(...prefix, `${key}:`, `${key};`)
   const limit = (id: string) => {
-    const row = read(codexHelperSettlement(id, 'limit'))
-    if (!row) {
-      return undefined
-    }
-    const [, , time, version] = String(row.settlement_id).split(':')
+    const key = codexHelperSettlement(id, 'limit')
+    const [, , time, version] = String(read(key)?.settlement_id ?? '').split(':')
     return { time: Number(time), version }
   }
   const canRetry = (id: string, ancestor = false) => {
-    const { version, time = 0 } = limit(id) ?? {}
+    const { version, time } = limit(id)
     // A large parent still supplies the inherited IDs from its summaries.
     if (!version || version === 'retry' || (ancestor && version.startsWith('full-'))) {
       return true
@@ -32,14 +29,23 @@ export function codexHelperRecovery(
     return version === 'unavailable' && (age < 0 || age >= HELPER_RETRY_MS)
   }
   if (cards) {
+    const parents = new Map<string, boolean>()
+    const retryParent = (id: string) => {
+      const allowed = parents.get(id) ?? canRetry(id, true)
+      parents.set(id, allowed)
+      return allowed
+    }
     const pending = db
-      .prepare(`SELECT settlement_id FROM journal_settlements WHERE ${RANGE} LIMIT ?`)
-      .iterate(...prefix, 'codex-helper-ancestry:', 'codex-helper-ancestry;', HELPER_CAP)
+      .prepare(`SELECT settlement_id FROM journal_settlements WHERE ${RANGE}`)
+      .iterate(...prefix, 'codex-helper-ancestry:', 'codex-helper-ancestry;')
     for (const row of pending) {
+      if (cards.size >= HELPER_CAP) {
+        break
+      }
       const marker = String(row.settlement_id)
       const chain: string[] = JSON.parse(marker.slice(marker.indexOf('[')))
-      const missing = chain.filter((id) => !cards.has(id))
-      const eligible = (id: string) => canRetry(id, id !== chain[0])
+      const missing = chain.filter((id) => !cards.has(id)).toReversed()
+      const eligible = (id: string) => (id === chain[0] ? canRetry(id) : retryParent(id))
       if (cards.size + missing.length > HELPER_CAP || !missing.every(eligible)) {
         continue
       }
