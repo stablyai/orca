@@ -8,6 +8,17 @@ const BEGIN = '\x1b[200~'
 const END = '\x1b[201~'
 
 describe('buildNativeChatPasteBytes', () => {
+  it('closes the path menu of a mention that ends the message', () => {
+    expect(buildNativeChatPasteBytes('@/repo/docs/a.pdf')).toBe('@/repo/docs/a.pdf ')
+    expect(buildNativeChatPasteBytes('read @"/repo/my docs/a.pdf"')).toBe(
+      'read @"/repo/my docs/a.pdf" '
+    )
+    expect(buildNativeChatPasteBytes('@/repo/docs/a.pdf summarize')).toBe(
+      '@/repo/docs/a.pdf summarize'
+    )
+    expect(buildNativeChatPasteBytes('mail me@example.com')).toBe('mail me@example.com')
+  })
+
   it('multi-line text is bracketed-paste wrapped with NO trailing submit', () => {
     const text = 'line one\r\nline two\nline three'
     expect(buildNativeChatPasteBytes(text)).toBe(`${BEGIN}line one\rline two\rline three${END}`)
