@@ -45,6 +45,9 @@ const KEPT_HISTORY = [
 ]
 // Deleted last: a retry after a failed credential delete must still prove the home is Orca's.
 const MANAGED_HOME_MARKER = '.orca-managed-home'
+// A shared Windows home holds its linked form instead; either one proves ownership.
+const isOwnershipMarker = (name: string): boolean =>
+  name === MANAGED_HOME_MARKER || name === `${MANAGED_HOME_MARKER}-linked`
 const KEEP_ON_REMOVAL_SCRIPT = [
   'set -u',
   'home=$1',
@@ -88,7 +91,7 @@ async function removeManagedHomeKeepingSharedHistory(home: string): Promise<bool
     (sharedOnce && entry.isFile() && CODEX_DATABASE_FILE.test(entry.name))
   const removable = entries
     .filter((candidate) => !kept(candidate))
-    .sort((a, b) => Number(a.name === MANAGED_HOME_MARKER) - Number(b.name === MANAGED_HOME_MARKER))
+    .sort((a, b) => Number(isOwnershipMarker(a.name)) - Number(isOwnershipMarker(b.name)))
   for (const entry of removable) {
     const path = join(home, entry.name)
     if (entry.isSymbolicLink()) {

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { existsSync, mkdirSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { installFakeAppEnvironment } from '../../../../config/scripts/test-runtime/environment/vitest-host-ports-setup'
 import type { Store } from '../../persistence/loading-store/store'
@@ -132,4 +132,18 @@ it('removes a confirmed row whose home is already gone', async () => {
 
   expect(ids()).toEqual([])
   expect(state.cleanupWarning).toBeUndefined()
+})
+
+it('finishes a confirmed removal whose cleanup ran but whose row outlived it', async () => {
+  const home = createManagedAuth(testState.userDataDir, 'account-a', '{}')
+  writeFileSync(join(home, 'history.jsonl'), '{}\n')
+  // What a finished cleanup leaves when history keeps the home: no login and no ownership marker.
+  rmSync(join(home, 'auth.json'))
+  rmSync(join(home, '.orca-managed-home'))
+  const { service, ids } = await accountServiceFor(home)
+
+  await service.removeAccount('account-a', 'a@example.test')
+
+  expect(ids()).toEqual([])
+  expect(existsSync(join(home, 'history.jsonl'))).toBe(true)
 })
