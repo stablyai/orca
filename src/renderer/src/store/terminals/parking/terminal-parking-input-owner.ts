@@ -128,6 +128,7 @@ export function acceptTerminalParkingInputs(
       const before = previous?.tabsByWorktree[id] ?? []
       const after = state.tabsByWorktree[id] ?? []
       if (
+        Object.hasOwn(state.tabsByWorktree, id) &&
         before.length === after.length &&
         after.every((tab, index) => sameTerminalParkingTab(before[index], tab))
       ) {
