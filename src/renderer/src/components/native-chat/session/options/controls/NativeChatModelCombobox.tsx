@@ -21,6 +21,7 @@ import {
 import { sayNativeChatSessionOptionTranslated as say } from './native-chat-session-option-labels-text'
 import { NativeChatSessionOptionWriteGroup } from './NativeChatSessionOptionWriteGroup'
 import { modelPickerSections } from '../../../../../../../shared/agent-session/options/model-catalog/legacy-agent-models'
+import { AgentPickerModelGroups } from '../../../../agent/AgentPickerModelGroups'
 import { AgentPickerModelRow } from '../../../../agent/AgentPickerModelRow'
 import { AgentPickerLegacyModelsToggle } from '../../../../agent/AgentPickerLegacyModelsToggle'
 import { useLegacyModelsExpanded } from '../../../../agent/use-legacy-models-expanded'
@@ -119,6 +120,7 @@ export function NativeChatModelCombobox({
       sections.legacy?.rows.some((choice) => choice.value === currentValue))
       ? currentValue
       : undefined
+  const grouped = sections.rows.some((choice) => choice.group !== undefined)
   const highlight = useSetupModelHighlight(list, start, searching ? query : '', choices.length)
   return (
     <div className="contents" onKeyDown={highlight.endKey}>
@@ -162,10 +164,13 @@ export function NativeChatModelCombobox({
             <NativeChatModelCliUpdatePrompt match={promptMatch} cliUpdate={cliUpdate} />
           ) : null}
           <NativeChatSessionOptionWriteGroup busy={busy}>
+            {grouped ? (
+              <AgentPickerModelGroups rows={sections.rows} renderRow={renderChoice} />
+            ) : null}
             <CommandGroup>
               {/* One keyed array, so a row moving between sections keeps its highlight. */}
               {[
-                ...sections.rows.map(renderChoice),
+                ...(grouped ? [] : sections.rows.map(renderChoice)),
                 ...(sections.legacy?.rows ?? []).map(renderChoice),
                 <AgentPickerLegacyModelsToggle
                   key="legacy-toggle"

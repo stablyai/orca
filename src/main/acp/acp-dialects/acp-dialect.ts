@@ -57,7 +57,7 @@ export type AcpAdvertisedEfforts = Pick<
   | 'levelVariants'
 >
 
-type AcpListedModel = { id: string; label: string; description?: string }
+type AcpListedModel = Pick<AgentSessionModelOption, 'id' | 'label' | 'description' | 'group'>
 export type AcpListedModelChoice = AcpListedModel & { levelVariants?: true }
 
 export type AcpModelVariantFamilies = {
@@ -72,10 +72,7 @@ export type AcpModelVariantFamilies = {
     rawModels: readonly AcpListedModelChoice[],
     currentRawModel?: string
   ): string | null
-  efforts(
-    family: string,
-    rawModels: readonly AcpListedModelChoice[]
-  ): AcpAdvertisedEfforts | undefined
+  efforts(family: string, models: readonly AcpListedModelChoice[]): AcpAdvertisedEfforts | undefined
   /** Pre-indexes variant efforts for all families in one pass when building a model menu. */
   effortsByFamily?(
     rawModels: readonly AcpListedModelChoice[]
@@ -330,6 +327,7 @@ export type AcpDialect = AcpDialectBase & {
     params: unknown
   ): { sessionId: string; promptId: string; stopReason: string } | undefined
   contextWindow?(models: unknown): number | undefined
+  fallbackModelGroup?(modelId: string): AgentSessionModelOption['group']
   modelEfforts?(model: ModelInfo, hasModelOption: boolean): AcpAdvertisedEfforts | undefined
   /** Efforts of listed model families that `models` advertises only as per-effort variants, and of
    *  `modelOption` choices that group those variants. */

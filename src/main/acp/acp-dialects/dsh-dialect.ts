@@ -125,6 +125,10 @@ function dshErrorDetail(error: AcpAgentError): string {
 
 export const DSH_ACP_DIALECT: AcpDialect = {
   clientCapabilities: { elicitation: { form: {} } },
+  fallbackModelGroup: (id) => {
+    const tuple = parseDshModelTuple(id)
+    return tuple ? { id: tuple[0], label: tuple[0] } : undefined
+  },
   // DSH advertises model-specific reasoning_effort options and uses '' for Provider default.
   probesModelEfforts: 'eager',
   wireEffortValue: {

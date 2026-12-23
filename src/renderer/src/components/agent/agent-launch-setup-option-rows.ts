@@ -274,17 +274,16 @@ export function agentLaunchSetupModelRows(
   legacyExpanded: boolean,
   modelInArguments: boolean
 ) {
-  type Row = { id: string; label: string; description?: string; legacy?: boolean; unlisted?: true }
+  type Row = Pick<AgentPickerModel, 'id' | 'label' | 'description' | 'group'>
   const sections = modelPickerSections({
     models,
     current: currentModel,
     query,
     expanded: legacyExpanded
   })
-  const rows: Row[] = [...sections.rows]
-  const shownLegacy: Row[] = sections.legacy?.rows ?? []
-  // Why one keyed list: when the catalog later lists an unlisted current model, its row keeps
-  // its identity, so the highlight stays on it instead of jumping to the first model.
+  const rows: (Row & { legacy?: boolean; unlisted?: true })[] = [...sections.rows]
+  const shownLegacy = sections.legacy?.rows ?? []
+  // Keep the unlisted current model keyed in the main rows until its catalog entry arrives.
   if (currentModel && !models.some((model) => model.id === currentModel)) {
     rows.push({
       id: currentModel,
