@@ -1,6 +1,10 @@
 import type { HistorySwipeDirection } from '../../../../../../shared/history-swipe/history-swipe-gesture'
 
 import { useAppStore } from '@/store/index'
+import {
+  editorPlacementIndex,
+  firstOpenFileById
+} from '@/store/slices/editor/tabs/workspace-editor-files'
 import { editorViewTab } from '@/store/slices/editor/tabs/editor-view-placement'
 import type { EditorOpenResult } from '@/store/slices/editor/types/editor-open-link-intent'
 import {
@@ -136,13 +140,19 @@ export class RichMarkdownHistory {
     if (!worktreeId) {
       return undefined
     }
-    const tabs = state.unifiedTabsByWorktree[worktreeId]
-    const source = tabs?.find((tab) => tab.id === this.tabId)
-    const target = tabs?.find((tab) => tab.id === position.tabId)
+    const { tabById, workspaceByTabId } = editorPlacementIndex(state.unifiedTabsByWorktree)
+    if (
+      workspaceByTabId.get(this.tabId) !== worktreeId ||
+      workspaceByTabId.get(position.tabId) !== worktreeId
+    ) {
+      return undefined
+    }
+    const source = tabById.get(this.tabId)
+    const target = tabById.get(position.tabId)
     if (!source || !target || target.groupId !== source.groupId) {
       return undefined
     }
-    const file = state.openFiles.find((entry) => entry.id === target.entityId)
+    const file = firstOpenFileById(state.openFiles, target.entityId)
     return file ? { worktreeId, file } : undefined
   }
 
