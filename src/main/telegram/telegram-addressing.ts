@@ -173,9 +173,11 @@ export function getRealReply(msg: TelegramMessage) {
 }
 
 export function isBotAddressed(msg: TelegramMessage, botId: string, username: string) {
-  if (String(getRealReply(msg)?.from?.id ?? '') === botId) {
-    return true
-  }
+  return String(getRealReply(msg)?.from?.id ?? '') === botId || mentionsTelegramBot(msg, username)
+}
+
+/** Its own @name in the message; a reply to it carries none. */
+export function mentionsTelegramBot(msg: TelegramMessage, username: string): boolean {
   const text = msg.text ?? msg.caption ?? ''
   const target = `@${username.toLowerCase()}`
   const byEnt = (msg.entities ?? msg.caption_entities ?? []).some((e) => {

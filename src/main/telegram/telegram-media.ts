@@ -3,6 +3,7 @@ import {
   formatConnectorFileLines,
   isConnectorFileId
 } from '../../shared/connectors/connector-file-line'
+import { MENTIONED_NOTE } from '../connector-cloud/connector-delivery-notes'
 import type { ConnectorStartInput } from '../external-conversations/external-conversation-types'
 import {
   formatInboundPromptWithAttachments,
@@ -12,6 +13,7 @@ import {
 } from '../external-conversations/connector-inbound-attachments'
 import { formatTelegramMessageRef } from './telegram-action-refs'
 import {
+  mentionsTelegramBot,
   telegramReplyAccount,
   type TelegramConversationTarget,
   type TelegramRoutedMessage
@@ -240,7 +242,12 @@ export function buildTelegramStartInput(
         id: routed.message.chat.title ?? `@${routed.botRef.botUsername}`
       },
       text,
-      context: routed.context
+      context: routed.context,
+      ...(!routed.isDm &&
+      !routed.message.from?.is_bot &&
+      mentionsTelegramBot(routed.message, routed.botRef.botUsername)
+        ? { note: MENTIONED_NOTE }
+        : {})
     },
     reply: {
       account: telegramReplyAccount(routed.target.telegramBotId),

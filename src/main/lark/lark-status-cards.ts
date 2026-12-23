@@ -119,6 +119,8 @@ export function openLarkMessageTurn(
     externalId,
     deliveryId: messageId,
     existingStatusRef: statusMessageId,
+    // Taking a card back leaves a line in the chat, so people talking to each other get none.
+    held: routed.isGroup && !routed.mentionedBot,
     meta: {
       appId,
       botName: routed.bot.name,
@@ -210,7 +212,7 @@ function collectAnswered(
   // Handle live slots first so trimmed deliveryIds update stateStore synchronously before reading it.
   for (const s of Array.from(turnUi.turns.get(externalId) ?? [])) {
     const cardId = s.statusRef
-    if (!cardId || !s.deliveryIds.some((id) => answered.has(id))) {
+    if (!s.deliveryIds.some((id) => answered.has(id))) {
       continue
     }
     if (turnUi.trimSlotDeliveries(s, answered)) {
@@ -219,6 +221,9 @@ function collectAnswered(
     }
     turnUi.shiftTurn(externalId, s)
     s.statusRef = undefined
+    if (!cardId) {
+      continue
+    }
     byId.set(cardId, {
       appId: parsed?.appId ?? s.accountId,
       messageId: cardId,

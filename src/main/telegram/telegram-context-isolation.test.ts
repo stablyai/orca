@@ -249,6 +249,46 @@ describe('Telegram group and topic context isolation', () => {
     bridge.stopWatching()
   })
 
+  it('says a mention reached the assistant, and nothing on a bare reply, a plain topic message or a direct chat', async () => {
+    const { router, bridge, readSavedMessages, settleDispatchedTurn } =
+      await createJournalBackedHarness()
+    const date = Math.floor(FIXED_NOW_MS / 1000)
+    const from = { id: 500001, is_bot: false, first_name: 'Maya' }
+    const topic = {
+      chat: { id: -100600, type: 'supergroup' as const, title: 'Ops', is_forum: true },
+      message_thread_id: 7,
+      is_topic_message: true
+    }
+    const scout = { id: 100001001, is_bot: true, first_name: 'Scout' }
+    const messages = [
+      { ...topic, text: '@scout_a8f29c10fe_bot check logs' },
+      { ...topic, text: 'Sam, lunch?' },
+      {
+        ...topic,
+        text: 'and the second one?',
+        reply_to_message: { message_id: 900, date, from: scout, chat: topic.chat, text: 'First.' }
+      },
+      { chat: { id: 500001, type: 'private' as const }, text: 'hello' }
+    ]
+    for (const [index, message] of messages.entries()) {
+      const routed = await router.routeUpdate(CRED, {
+        update_id: 5001 + index,
+        message: { message_id: 901 + index, date: date + index, from, ...message }
+      })
+      expect(routed.kind).toBe('message')
+      if (routed.kind === 'message') {
+        await bridge.dispatchInbound(routed)
+      }
+      await settleDispatchedTurn(index + 1, `mention-${index}`)
+    }
+    const line = 'They @mentioned you: this message is addressed to you.'
+    const texts = (await readSavedMessages()).map(
+      (saved) => saved.blocks.find((b) => b.type === 'text')?.text ?? ''
+    )
+    expect(texts.map((text) => text.includes(line))).toEqual([true, false, false, false])
+    bridge.stopWatching()
+  })
+
   it('saves buffered non-member lines in a forum topic follow-up as quoted no_access context outside the owner message', async () => {
     const { router, bridge, readSavedMessages, settleDispatchedTurn } =
       await createJournalBackedHarness()
