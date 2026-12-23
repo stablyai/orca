@@ -52,6 +52,8 @@ export function useTaskPageJiraListEffects(model: TaskPageLinearCollectionEffect
     activeJiraPreset,
     jiraCurrentSprint,
     jiraProjectFilter,
+    availableJiraProjects,
+    jiraProjectsLoading,
     jiraRefreshNonce,
     jiraActiveSavedFilterId,
     jiraSavedFilters,
@@ -61,9 +63,7 @@ export function useTaskPageJiraListEffects(model: TaskPageLinearCollectionEffect
     jiraFavouriteFilter,
     setJiraStatusCatalog,
     setJiraProjectStatusOrder,
-    displayedJiraIssues,
-    availableJiraProjects,
-    jiraProjectsLoading
+    displayedJiraIssues
   } = model
   const statusOrderOwner = useMemo(
     () =>
