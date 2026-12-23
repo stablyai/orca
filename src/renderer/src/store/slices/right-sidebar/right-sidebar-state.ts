@@ -1,3 +1,5 @@
+import { rememberBotPanelClosed, rightSidebarBotId } from './bot-panel-preference'
+import type { AppState } from '../../types'
 import type { EditorGet, EditorSet } from '../editor/types/editor-set-get'
 import type {
   ActiveRightSidebarTab,
@@ -20,6 +22,8 @@ export type RightSidebarState = {
   rightSidebarTabBeforeBots: ActiveRightSidebarTab | null
   rightSidebarExplorerView: RightSidebarExplorerView
   rightSidebarRouteRequestId: number
+  /** Last explicit visibility change, independent of tab routes and navigation restores. */
+  rightSidebarVisibilityRequest: { botId: string | null } | null
   /** Whether the latest route asked Agents to focus its search box (keyboard activation of its tab). */
   rightSidebarRouteFocusesVaultSearch: boolean
   /** Set to ask the Agent Session Search panel to widen to all computers and focus its box. */
@@ -38,6 +42,7 @@ export type RightSidebarState = {
   activityBarPosition: ActivityBarPosition
   toggleRightSidebar: () => void
   setRightSidebarOpen: (open: boolean) => void
+  setRightSidebarOpenFromPlugin: (open: boolean) => boolean
   setRightSidebarWidth: (width: number) => void
   setRightSidebarTab: (tab: ActiveRightSidebarTab, options?: { focusVaultSearch?: boolean }) => void
   showRightSidebarFiles: () => void
@@ -51,7 +56,18 @@ export type RightSidebarState = {
   setActivityBarPosition: (position: ActivityBarPosition) => void
 }
 
-export function createRightSidebarState(set: EditorSet, _get: EditorGet): RightSidebarState {
+// A bot can reveal a tab or change visibility before the navigation effect runs.
+// Save the workspace choice on the first such action, before another write can hide it.
+function sidebarVisibility(state: AppState, open: boolean, botId = rightSidebarBotId(state)) {
+  return {
+    rightSidebarOpen: open,
+    rightSidebarOpenBeforeBots: botId
+      ? (state.rightSidebarOpenBeforeBots ?? state.rightSidebarOpen)
+      : null
+  }
+}
+
+export function createRightSidebarState(set: EditorSet, get: EditorGet): RightSidebarState {
   return {
     rightSidebarOpen: false,
     rightSidebarOpenBeforeBots: null,
@@ -60,6 +76,7 @@ export function createRightSidebarState(set: EditorSet, _get: EditorGet): RightS
     rightSidebarTabBeforeBots: null,
     rightSidebarExplorerView: 'files',
     rightSidebarRouteRequestId: 0,
+    rightSidebarVisibilityRequest: null,
     rightSidebarRouteFocusesVaultSearch: false,
     aiVaultSearchFocusRequested: false,
     rightSidebarTabByWorktree: {},
@@ -72,8 +89,26 @@ export function createRightSidebarState(set: EditorSet, _get: EditorGet): RightS
     setActivityBarOrder: (activityBarOrder) => set({ activityBarOrder }),
     setActivityBarBotOrder: (activityBarBotOrder) => set({ activityBarBotOrder }),
     setActivityBarHidden: (activityBarHidden) => set({ activityBarHidden }),
-    toggleRightSidebar: () => set((s) => ({ rightSidebarOpen: !s.rightSidebarOpen })),
-    setRightSidebarOpen: (open) => set({ rightSidebarOpen: open }),
+    toggleRightSidebar: () => {
+      const state = get()
+      const botId = rightSidebarBotId(state)
+      const open = !state.rightSidebarOpen
+      // An intervening plugin write can hide this choice from the next render.
+      if (botId) {
+        rememberBotPanelClosed(botId, !open)
+      }
+      set({ ...sidebarVisibility(state, open, botId), rightSidebarVisibilityRequest: { botId } })
+    },
+    setRightSidebarOpen: (open) => set((s) => sidebarVisibility(s, open)),
+    setRightSidebarOpenFromPlugin: (open) => {
+      const state = get()
+      if (state.rightSidebarOpen === open) {
+        return false
+      }
+      const botId = rightSidebarBotId(state)
+      set({ ...sidebarVisibility(state, open, botId), rightSidebarVisibilityRequest: { botId } })
+      return true
+    },
     setRightSidebarWidth: (width) => set({ rightSidebarWidth: width }),
     setRightSidebarTab: (tab, options) =>
       set((s) => ({
@@ -88,7 +123,7 @@ export function createRightSidebarState(set: EditorSet, _get: EditorGet): RightS
         const search = id ? s.fileSearchStateByWorktree[id] : undefined
         const revision = ++lastFileSearchRevision
         return {
-          rightSidebarOpen: true,
+          ...sidebarVisibility(s, true),
           rightSidebarTab: 'explorer',
           rightSidebarExplorerView: 'files',
           rightSidebarRouteRequestId: s.rightSidebarRouteRequestId + 1,
@@ -124,7 +159,7 @@ export function createRightSidebarState(set: EditorSet, _get: EditorGet): RightS
     showRightSidebarSearch: (payload) =>
       set((s) => {
         const next = {
-          rightSidebarOpen: true,
+          ...sidebarVisibility(s, true),
           rightSidebarTab: 'explorer' as const,
           rightSidebarExplorerView: 'files' as const,
           rightSidebarRouteRequestId: s.rightSidebarRouteRequestId + 1,
@@ -184,7 +219,7 @@ export function createRightSidebarState(set: EditorSet, _get: EditorGet): RightS
     // Settings sends the user here; the panel owns scope, so this asks rather than writes.
     showAiVaultSearch: () =>
       set((s) => ({
-        rightSidebarOpen: true,
+        ...sidebarVisibility(s, true),
         rightSidebarTab: 'vault' as const,
         rightSidebarRouteRequestId: s.rightSidebarRouteRequestId + 1,
         aiVaultSearchFocusRequested: true

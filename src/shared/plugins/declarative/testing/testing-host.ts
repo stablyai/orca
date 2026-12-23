@@ -117,7 +117,19 @@ export function createMockHost(
   declaredCapabilities: readonly string[]
 ): MockHost {
   const capabilities = new Set(options.capabilities ?? declaredCapabilities)
-  const results = new Map<string, unknown>(Object.entries(options.results ?? {}))
+  let rightSidebarOpen = false
+  const results = new Map<string, unknown>([
+    ['sidebar.readRight', () => ({ open: rightSidebarOpen })],
+    [
+      'sidebar.setRightOpen',
+      ({ open }: { open: boolean }) => {
+        const changed = rightSidebarOpen !== open
+        rightSidebarOpen = open
+        return { open, changed }
+      }
+    ],
+    ...Object.entries(options.results ?? {})
+  ])
   const data = createMockPluginData(options)
   const surfaceMethods: Record<Surface, readonly PluginHostMethodName[]> = {
     panel: pluginFrameMethodsFor('panel', true),

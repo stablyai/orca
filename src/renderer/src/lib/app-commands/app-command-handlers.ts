@@ -286,7 +286,7 @@ export function createAppCommandHandlers(
       'sidebar.right.toggle',
       () =>
         rightSidebarVisibility.canShowRightSidebarForView(activeView)
-          ? claim('sidebar.right.toggle', () => actions.toggleRightSidebar())
+          ? claim('sidebar.right.toggle', () => actions.toggleRightSidebar(builtInOnly))
           : false
     ],
     [

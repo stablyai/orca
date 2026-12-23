@@ -12,10 +12,11 @@ import {
   livePluginFrameGuests,
   setPluginFrameGuestLogSink
 } from '../panels/guest-isolation/plugin-frame-guest-diagnostics'
-import { setPluginHostRendererRequest } from './plugin-host-renderer-actions'
+import {
+  HOST_ACTION_TIMEOUT_MS,
+  setPluginHostRendererRequest
+} from './plugin-host-renderer-actions'
 import { requestPluginViewFromRenderer } from './plugin-view-renderer-relay'
-
-const HOST_ACTION_TIMEOUT_MS = 10_000
 
 /** Guest console lines into plugin logs, and `plugins.open` / `plugins.shot` for the desktop
  *  app; a headless serve leaves open and shot refusing. */
