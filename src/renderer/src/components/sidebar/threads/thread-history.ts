@@ -14,8 +14,6 @@ import {
 export type { SavedThread, SidebarThread } from './thread-record'
 import { useActiveThreadRecords } from './use-active-thread-records'
 import { useProfileHistory } from './use-profile-history'
-import type { Worktree } from '../../../../../shared/worktree/types'
-import type { AgentPaneThread } from '../../activity/threads/activity-thread-types'
 import type { ActivityThreadSnapshot } from '../../activity/threads/activity-thread-projection'
 
 type History = ReturnType<typeof useProfileHistory>['history']
@@ -28,14 +26,12 @@ function combinedRows(history: History) {
 const empty = new Map<string, SavedThread>()
 
 export function useThreadHistory(
-  live: AgentPaneThread[],
-  store: ActivityThreadSnapshot['storeData'],
-  isBot: (worktree: Worktree) => boolean,
-  allThreads: AgentPaneThread[]
+  live: SidebarThread[],
+  store: ActivityThreadSnapshot['storeData']
 ) {
   const now = useNow(60000)
   const { profile, persistent, history, setHistory, ready, writer } = useProfileHistory()
-  const { active, excluded } = useActiveThreadRecords(live, store, allThreads)
+  const active = useActiveThreadRecords(live)
   const [saving, setSaving] = useState<ReadonlySet<string>>(() => new Set())
   const base = history.profile === profile ? history.rows : empty
   const recent = history.profile === profile ? (history.live ?? empty) : empty
@@ -145,10 +141,15 @@ export function useThreadHistory(
     }
   }, [migrated, snapshots, recent, store.structuredTabs, now, saving])
   useLayoutEffect(
-    () => registerThreadChats({ profile, records: opened.records }),
+    // A bot's or worker's chat still asks before it closes.
+    () =>
+      registerThreadChats({
+        profile,
+        records: new Map([...opened.records].filter(([, record]) => !record.origin))
+      }),
     [profile, opened.records]
   )
-  const closed = useClosedThreads(archivedRows, opened.visible, excluded, store, isBot, now)
+  const closed = useClosedThreads(archivedRows, opened.visible, store, now)
   const records = {
     get: (key: string) => opened.records.get(key) ?? closed.records.get(key),
     // Merges preserve the pending object even when both the pane and history key change.
@@ -167,12 +168,8 @@ export function useThreadHistory(
     void writer?.flush()
   }, [writer, now])
   useEffect(() => {
-    const changes = new Map(opened.updates)
-    for (const key of closed.removed) {
-      changes.delete(key)
-    }
-    const updates = [...changes.values(), ...closed.updates]
-    const removed = [...opened.removed, ...closed.removed]
+    const updates = [...opened.updates.values(), ...closed.updates]
+    const { removed } = opened
     if (!ready || (!updates.length && !removed.length && !departing.size)) {
       return
     }
@@ -245,6 +242,7 @@ export function useThreadHistory(
       ...record,
       archived: undefined,
       done,
+      unread: done ? false : record.unread,
       completionAt,
       reopenedAt: done ? undefined : completionAt
     }

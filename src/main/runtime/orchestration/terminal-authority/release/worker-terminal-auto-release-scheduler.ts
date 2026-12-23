@@ -55,11 +55,11 @@ export class WorkerTerminalAutoReleaseScheduler {
 
   async releaseDue(): Promise<void> {
     try {
-      const claimed = this.runtime
-        .getOrchestrationDb()
-        .claimDueWorkerTerminalAutoReleases(Date.now(), (resource) =>
-          this.runtime.isWorkerAgentInTurn(resource)
-        )
+      const db = this.runtime.getOrchestrationDb()
+      db.postponeMissedWorkerTerminalAutoReleases(Date.now())
+      const claimed = db.claimDueWorkerTerminalAutoReleases(Date.now(), (resource) =>
+        this.runtime.isWorkerAgentInTurn(resource)
+      )
       if (claimed > 0) {
         await reconcileRequestedWorkerTerminalReleases(this.runtime)
       }

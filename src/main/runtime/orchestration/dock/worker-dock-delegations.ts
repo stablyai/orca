@@ -62,7 +62,7 @@ function root(sessionId: string | null | undefined): string | null {
 }
 
 /** The chat a stored recipient names: a session, a Dispatch's assignee, or a local Run's coordinator. */
-function storedRecipient(db: OrchestrationDb, to: string): string | null {
+export function storedRecipient(db: OrchestrationDb, to: string): string | null {
   const session = parseOrcaSessionAddress(to)
   if (session) {
     return session

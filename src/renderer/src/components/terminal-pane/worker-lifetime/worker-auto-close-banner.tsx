@@ -22,7 +22,9 @@ export function workerAutoCloseBannerProps(
   }
   const minutes = Math.round(WORKER_AUTO_CLOSE_GRACE_MS / 60_000)
   const countdown =
-    state.closesAt === null ? null : formatWorkerAutoCloseCountdown(state.closesAt, nowMs)
+    state.closesAt === null || state.held
+      ? null
+      : formatWorkerAutoCloseCountdown(state.closesAt, nowMs)
   const boundTo = state.boundTo
   const title = boundTo ? (
     <BoundWorkerTitle
@@ -31,6 +33,12 @@ export function workerAutoCloseBannerProps(
       countdown={countdown}
       environmentId={environmentId}
     />
+  ) : state.held ? (
+    t(
+      'components.orchestration.workerAutoClose.bannerHeld',
+      'Finished · closes {{minutes}} min after you leave',
+      { minutes }
+    )
   ) : countdown === null ? (
     t(
       'components.orchestration.workerAutoClose.bannerRunning',

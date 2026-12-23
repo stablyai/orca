@@ -24,6 +24,7 @@ import {
   dispatchLinkRows,
   type DispatchCreatorLink
 } from './dispatch-links-by-id'
+import { recordDispatchDelegation } from '../../chat-delegations/chat-delegations'
 import { retireRemotePlacement } from '../remote-owned/remote-placement-hold'
 import { DISPATCH_CONTEXT_COLUMN_LIST } from '../row-column-lists'
 import {
@@ -123,6 +124,7 @@ export function createDispatchContext(
       .get(id)
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the column list names every column of the row type, and a missing one fails compilation; the row was just claimed in this savepoint.
     const dispatch = row as DispatchContextRow
+    recordDispatchDelegation(this, id)
     this.db.exec('RELEASE create_dispatch_context')
     this.hasAnyDispatchContextsCache = true
     this.workerDockSources?.rememberDispatch(dispatch)

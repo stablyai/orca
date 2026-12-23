@@ -47,6 +47,7 @@ export function resetAll(this: OrchestrationDb): void {
     ${OWE_REMOTE_RUN_CANCELS_SQL}
     DELETE FROM coordinator_runs;
     DELETE FROM worker_dock_delegations;
+    DELETE FROM chat_delegations;
     DELETE FROM decision_gates;
     DELETE FROM remote_questions;
     DELETE FROM question_threads;

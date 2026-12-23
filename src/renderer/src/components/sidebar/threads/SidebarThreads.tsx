@@ -4,15 +4,6 @@ import { THREAD_HOME_GROUP_PREFIX } from '../../../../../shared/folder-workspace
 import { useStructuredChatTabNames } from '@/runtime/native-chat/naming/structured-chat-name-observation'
 import { watchChatOpenIntent } from '@/lib/agent-session/open/chat-open-intent'
 import { cancelPendingBotThreadOpen } from '@/lib/agent-session/open/bot-thread-open-lifecycle'
-import { useBots } from '@/lib/bot-catalog'
-import { useBotGroups } from '@/lib/bot-group-list'
-import { findBotByWorkspace } from '../../bots/bot-workspace'
-import { selectFolderAncestorsByIdentity } from '../../bots/use-worktree-bot'
-import { useRuntimeStatusByEnvironmentId } from '@/store/slices/runtime-status/views/use-runtime-status-view'
-import { getWorktreeHostIdentity } from '../../../../../shared/worktree/host-qualified-identity'
-import { isBotHome } from '../../../../../shared/bots/bot-homes'
-import { physicalWorkspaceOf } from '../../../../../shared/workspace/identity/person-workspace-key'
-import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import { useCallback, useMemo, useRef, useState, useEffect } from 'react'
 import { toast } from 'sonner'
 import { ThreadDoneButton, ThreadCard } from './ThreadCard'
@@ -29,14 +20,13 @@ import { appStoreActions } from '@/store/actions'
 import { useConfirmationDialog } from '@/components/dismiss/confirmation/confirmation-dialog-context'
 import { useDeleteThread } from './use-delete-thread'
 import { ThreadMenu } from './ThreadMenu'
+import { ThreadFilterBar, useThreadFilter } from './ThreadFilterBar'
 import { ThreadList } from './ThreadList'
+import { useThreadBots } from './use-thread-bots'
+import { threadBranch } from './thread-tree'
+import { toggleBranch, useThreadBranches } from './use-thread-branches'
 import { selectFrontTab } from '@/store/slices/tabs/active-tab-selection'
-import {
-  useAppStoreEntry,
-  useAppStoreFields,
-  useAppStoreFieldsWhen,
-  useAppStoreKey
-} from '@/store/use-app-store-keys'
+import { useAppStoreEntry, useAppStoreFieldsWhen, useAppStoreKey } from '@/store/use-app-store-keys'
 import { SidebarSectionSplit } from '../SidebarBotsSplit'
 import { SidebarSectionHeader } from '../SidebarSectionHeader'
 import { chatPaneKey } from '../../../../../shared/agent-session/view/structured-agent-session-projection'
@@ -46,7 +36,6 @@ import {
 } from '../../../../../shared/workspace-layout/stable-pane-id'
 import { useAllAgentPaneThreads } from '../../activity/threads/use-agent-pane-threads'
 import { useThreadHistory, type SidebarThread as AgentPaneThread } from './thread-history'
-import type { Worktree } from '../../../../../shared/worktree/types'
 import { useActivityThreadActionBindings } from '../../activity/thread-list/use-activity-thread-action-bindings'
 import { createThreadOwnerChangeCheck, startThread } from './start-thread'
 
@@ -102,41 +91,7 @@ export default function SidebarThreads({
     terminalId,
     (layout) => layout?.activeLeafId
   )
-  const bots = useBots()
-  const groups = useBotGroups()
-  const statuses = useRuntimeStatusByEnvironmentId()
-  const ancestors = useAppStoreFields(
-    [
-      'worktreesByRepo',
-      'worktreeLineageById',
-      'crossStoreLineageByStoreKey',
-      'ownLineageInstallationId',
-      'removedRuntimeEnvironmentIds',
-      'pendingSidebarParents',
-      'workspaceLineageByChildKey',
-      'folderWorkspaces'
-    ],
-    (state) => selectFolderAncestorsByIdentity(state, statuses)
-  )
-  const botsByHomeFolder = useMemo(() => Map.groupBy(bots, (bot) => bot.folderWorkspaceId), [bots])
-  const groupHomes = useMemo(
-    () => new Set<string>(groups.map((group) => folderWorkspaceKey(group.folderWorkspaceId))),
-    [groups]
-  )
-  const isBotWorkspace = useCallback(
-    (workspace: Worktree) =>
-      Boolean(
-        findBotByWorkspace(bots, workspace.id, workspace.hostId) ||
-        groupHomes.has(physicalWorkspaceOf(workspace.id)) ||
-        (bots.length > 0 &&
-          ancestors
-            .get(getWorktreeHostIdentity(workspace))
-            ?.some((folder) =>
-              botsByHomeFolder.get(folder.id)?.some((bot) => isBotHome(folder, bot))
-            ))
-      ),
-    [bots, botsByHomeFolder, groupHomes, ancestors]
-  )
+  const { isBotWorkspace, isBotRoom } = useThreadBots()
   const names = useStructuredChatTabNames()
   const live = useMemo(
     () =>
@@ -144,12 +99,17 @@ export default function SidebarThreads({
         { allThreads, storeData },
         names,
         t('threads.untitled', 'New thread'),
-        isBotWorkspace
+        isBotWorkspace,
+        isBotRoom
       ),
-    [allThreads, storeData, names, t, isBotWorkspace]
+    [allThreads, storeData, names, t, isBotWorkspace, isBotRoom]
   )
-  const history = useThreadHistory(live, storeData, isBotWorkspace, allThreads)
-  const { threads, doneThreads } = history
+  const history = useThreadHistory(live, storeData)
+  const { threads, doneThreads, parents, isCollapsed } = useThreadBranches(history, visible)
+  const { matches, keepOpened, ...filterBar } = useThreadFilter(
+    useMemo(() => [...threads, ...doneThreads], [threads, doneThreads]),
+    history.records
+  )
   const reopen = useRef<AbortController | null>(null)
   const confirm = useConfirmationDialog()
   const { deleting, deleteThread } = useDeleteThread(history, reopen)
@@ -244,6 +204,7 @@ export default function SidebarThreads({
     () => (thread: AgentPaneThread) => {
       cancelLaunch()
       onOpen()
+      keepOpened(thread.paneKey)
       reopen.current?.abort()
       const saved = thread.saved
       if (saved?.pendingClose) {
@@ -289,7 +250,7 @@ export default function SidebarThreads({
         markThreadRead(thread)
       }
     },
-    [onOpen, selectThread, markThreadRead, t, cancelLaunch, confirm]
+    [onOpen, keepOpened, selectThread, markThreadRead, t, cancelLaunch, confirm]
   )
   if (!visible) {
     return null
@@ -327,14 +288,17 @@ export default function SidebarThreads({
           </>
         }
       />
+      {!folded && threads.length + doneThreads.length > 0 && <ThreadFilterBar {...filterBar} />}
       {!folded && history.ready && (
         <ThreadList
           listRef={listRef}
-          closed={history.closed}
+          parents={parents}
+          isCollapsed={isCollapsed}
+          matches={matches}
           threads={threads}
           doneThreads={doneThreads}
           selectedKey={selectedKey}
-          renderRow={(thread) => {
+          renderRow={({ thread, ...branch }) => {
             const record = history.records.get(thread.paneKey)
             const groupId = projectGroupIdFromRepoId(thread.worktree.repoId)
             const home = groupId?.startsWith(THREAD_HOME_GROUP_PREFIX)
@@ -347,7 +311,16 @@ export default function SidebarThreads({
               editable && !record.pendingClose && thread.paneKey !== `launch-${thread.tab.id}`
             const toggleDone = async () => {
               try {
-                await history.setDone(thread.paneKey, !done)
+                const branch = done ? [thread] : threadBranch(threads, parents, thread)
+                await Promise.all(
+                  branch.map((moved) => {
+                    // Only what happens from here on shows as unread in Done.
+                    if (!done && moved.unread && !moved.saved) {
+                      markThreadRead(moved)
+                    }
+                    return history.setDone(moved.paneKey, !done)
+                  })
+                )
               } catch {
                 toast.error(t('threads.doneError', 'Could not save the thread status.'))
               }
@@ -359,6 +332,8 @@ export default function SidebarThreads({
                 home={home}
                 selected={selectedKey === thread.paneKey}
                 open={open}
+                toggle={toggleBranch}
+                {...branch}
                 action={
                   canToggle ? (
                     <ThreadDoneButton
@@ -383,7 +358,7 @@ export default function SidebarThreads({
                 action={action}
                 onToggle={canToggle ? toggleDone : undefined}
                 disabled={!!deleting}
-                onDelete={() => void deleteThread(thread)}
+                onDelete={thread.origin ? undefined : () => void deleteThread(thread)}
               >
                 {card}
               </ThreadMenu>

@@ -1,42 +1,49 @@
-import { useThreadOrder } from './use-thread-order'
+import type { ThreadParents } from '../../../../../shared/rpc-contract/threads/thread-delegations-params'
+import { useThreadRows, type ThreadRow } from './thread-tree'
 import { useLayoutEffect, useRef, useState, type ReactNode, type Ref } from 'react'
 import { useComposedRefs } from 'radix-ui/internal'
 import { VirtualizedList } from '@/components/ui/virtualized-list'
 import { DoneHeader } from './ThreadCard'
 import type { SidebarThread } from './thread-history'
 import { cn } from '@/lib/class-names'
+import { useTranslate } from '@/i18n/use-translate'
 
 const DONE_HEADER_HEIGHT_PX = 36 // h-7 plus pt-2
-const threadKey = (thread: SidebarThread | string) =>
-  typeof thread === 'string' ? thread : thread.paneKey
+
+const none: readonly SidebarThread[] = []
+const noParents: ThreadParents = {}
+const isExpanded = () => false
 
 export function ThreadList({
   threads,
   doneThreads,
-  closed,
+  parents = noParents,
+  isCollapsed = isExpanded,
+  matches = null,
   selectedKey,
   renderRow,
   listRef
 }: {
   threads: readonly SidebarThread[]
   doneThreads: readonly SidebarThread[]
-  closed?: { threads: readonly SidebarThread[]; doneThreads: readonly SidebarThread[] }
+  parents?: ThreadParents
+  isCollapsed?: (thread: SidebarThread) => boolean
+  /** Null when nothing narrows the list. */
+  matches?: ((thread: SidebarThread) => boolean) | null
   selectedKey?: string
-  renderRow: (thread: SidebarThread) => ReactNode
+  renderRow: (row: ThreadRow) => ReactNode
   listRef?: Ref<HTMLDivElement>
 }) {
+  const t = useTranslate()
   const [scroller, setScroller] = useState<HTMLDivElement | null>(null)
   const ref = useComposedRefs(setScroller, listRef)
   const active = useRef<HTMLDivElement>(null)
   const [expanded, setExpanded] = useState(false)
   const savedTop = useRef<number | null>(null)
-  const count = doneThreads.length + (closed?.doneThreads.length ?? 0)
+  const count = matches ? doneThreads.filter(matches).length : doneThreads.length
   const hasDone = count > 0
-  const openOrder = useThreadOrder(threads, closed?.threads)
-  const doneOrder = useThreadOrder(
-    expanded ? doneThreads : [],
-    expanded ? closed?.doneThreads : undefined
-  )
+  const openRows = useThreadRows(threads, parents, isCollapsed, matches)
+  const doneRows = useThreadRows(expanded ? doneThreads : none, parents, isCollapsed, matches)
   if (!hasDone && expanded) {
     setExpanded(false)
   }
@@ -52,25 +59,33 @@ export function ThreadList({
     }
   }, [expanded, hasDone, scroller])
 
-  const list = ({ rows, current }: ReturnType<typeof useThreadOrder>, done = false) => (
+  const list = (rows: ThreadRow[], done = false) => (
     <VirtualizedList
       rows={rows}
-      getRowKey={threadKey}
+      getRowKey={(row) => row.thread.paneKey}
       activeRowKey={selectedKey}
       revealActiveRowOnKeyChangeOnly
       scrollElement={scroller}
       scrollPaddingStart={done ? DONE_HEADER_HEIGHT_PX : 0}
       scrollPaddingEnd={done ? 0 : DONE_HEADER_HEIGHT_PX}
       estimateRowHeightPx={50}
-      renderRow={(row) => {
-        const thread = typeof row === 'string' ? current.get(row) : row
-        return thread ? renderRow(thread) : null
-      }}
+      renderRow={renderRow}
     />
   )
   return (
-    <div ref={ref} className="worktree-sidebar-scrollbar min-h-0 scroll-py-9 overflow-y-auto pl-1">
-      <div ref={active}>{list(openOrder)}</div>
+    <div
+      ref={ref}
+      data-thread-sidebar-list=""
+      className="worktree-sidebar-scrollbar min-h-0 scroll-py-9 overflow-y-auto pl-1"
+    >
+      <div ref={active}>
+        {matches && openRows.length === 0 && (
+          <p role="status" className="px-3 py-2 text-xs text-muted-foreground">
+            {t('threads.noMatches', 'No open threads match.')}
+          </p>
+        )}
+        {list(openRows)}
+      </div>
       <div
         className={cn(
           'sticky top-0 bottom-0 z-10 pt-2',
@@ -81,6 +96,7 @@ export function ThreadList({
       >
         <DoneHeader
           count={count}
+          unread={doneThreads.some((thread) => thread.unread)}
           expanded={expanded && hasDone}
           onToggle={() => {
             if (!expanded) {
@@ -90,7 +106,7 @@ export function ThreadList({
           }}
         />
       </div>
-      {expanded && hasDone && list(doneOrder, true)}
+      {expanded && hasDone && list(doneRows, true)}
     </div>
   )
 }

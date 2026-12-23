@@ -75,6 +75,25 @@ export function readWorkerAutoClose(
     .catch(() => null)
 }
 
+/** Reads the state of a worker on screen, and keeps its host from closing it under the reader. */
+async function readShownWorkerAutoClose(
+  target: RuntimeClientTarget,
+  subject: WorkerAutoCloseSubject
+): Promise<WorkerAutoCloseState | null> {
+  const state = await readWorkerAutoClose(target, subject)
+  if (!state || state.kept || state.closesAt === null) {
+    return state
+  }
+  // An older host answers without `held`, and its countdown goes on.
+  const reply = await callRuntimeRpc<{ held?: boolean } | null>(
+    target,
+    'orchestration.workerChatTouch',
+    hostWorkerSubject(target, subject),
+    RPC_OPTIONS
+  ).catch(() => null)
+  return { ...state, held: reply?.held === true }
+}
+
 export function setWorkerKeptOpen(
   target: RuntimeClientTarget,
   subject: WorkerAutoCloseSubject,
@@ -157,14 +176,14 @@ export function useWorkerAutoClose(
       return
     }
     return pollWorkerAutoClose(
-      () => readWorkerAutoClose(target, subject),
+      () => readShownWorkerAutoClose(target, subject),
       (next) => publishWorkerAutoClose(key, next)
     )
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- key covers target and subject by value.
   }, [key, active, activity])
 
   const shown = activity === null ? null : state
-  const ticking = active && shown !== null && !shown.kept && shown.closesAt !== null
+  const ticking = active && shown !== null && !shown.kept && shown.closesAt !== null && !shown.held
   useEffect(() => {
     if (!ticking) {
       return

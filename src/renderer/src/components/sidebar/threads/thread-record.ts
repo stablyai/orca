@@ -38,8 +38,17 @@ export type SavedThread = {
   cwd?: string
   provider: string | null
   pane: string
+  origin?: ThreadOrigin
+  /** As last seen open: a worker's tab can close before anyone reads its result. */
+  unread?: boolean
 }
-export type SidebarThread = AgentPaneThread & { saved?: SavedThread; untitledChat?: boolean }
+/** A bot's chat, or an agent another one started; the user's own threads have none. */
+export type ThreadOrigin = 'bot' | 'delegated'
+export type SidebarThread = AgentPaneThread & {
+  saved?: SavedThread
+  untitledChat?: boolean
+  origin?: ThreadOrigin
+}
 
 const STORE = 'threads'
 let connect: (() => Promise<IDBDatabase>) | undefined
@@ -68,10 +77,7 @@ export async function saveChanges(profile: string, rows: SavedThread[], removed:
   await committedTransaction(tx)
 }
 
-export function describe(
-  thread: AgentPaneThread,
-  reported: string | undefined
-): SavedThread | null {
+export function describe(thread: SidebarThread, reported: string | undefined): SavedThread | null {
   const { paneKey: pane, agentType: agent, worktree, tab } = thread
   const chat = chatPaneKeySessionId(pane)
   const entry = thread.currentAgentEntry ?? thread.paneEntry ?? thread.latestEvent?.entry
@@ -95,6 +101,9 @@ export function describe(
     provider,
     cwd: entry?.providerSession?.cwd,
     pane,
+    origin: thread.origin,
+    // A closing tab loses its events first, and with them what is unread.
+    unread: thread.latestEvent || thread.currentAgentState ? thread.unread : undefined,
     title: thread.paneTitle,
     turn:
       entry?.turnStartedAt ??
@@ -128,6 +137,7 @@ export function closedThread(
   const id = `history:${saved.key}`
   const thread: SidebarThread = {
     saved,
+    origin: saved.origin,
     paneKey: id,
     worktree,
     repo,
@@ -144,7 +154,7 @@ export function closedThread(
       color: null,
       sortOrder: 0
     },
-    unread: false,
+    unread: saved.unread === true,
     events: [],
     latestEvent: null,
     currentAgentEntry: null,
@@ -243,6 +253,7 @@ export function mergeThread(
   const at = Math.max(old?.at ?? 0, prior?.at ?? 0, row.at)
   const title = prior && prior.at > row.at && !newTurn && !named ? prior.title : row.title
   const reopenedAt = newTurn ? now : prior?.reopenedAt
+  const unread = row.unread ?? prior?.unread
   if (
     old &&
     old.at === at &&
@@ -252,6 +263,8 @@ export function mergeThread(
     old.cwd === cwd &&
     old.pendingClose === pendingClose &&
     old.agent === row.agent &&
+    old.origin === row.origin &&
+    old.unread === unread &&
     old.done === done &&
     old.completionAt === completionAt &&
     old.turn === turn &&
@@ -270,6 +283,7 @@ export function mergeThread(
       at,
       archived: undefined,
       done,
+      unread,
       completionAt,
       turn,
       reopenedAt

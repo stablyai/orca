@@ -11,6 +11,8 @@ export type NativeChatTranscriptScrollOptions = {
   /** Whether the list draws a row after the transcript (live activity or a wait). */
   showsTailRow: boolean
   isVisible: boolean
+  /** The newest prompt, once the transcript is current: a turn another agent opens must not move the reader. */
+  newestPrompt?: { id: string; fromAgent: boolean }
   alignToViewportTop: (element: HTMLElement, edge?: NativeChatAlignEdge, inset?: number) => void
   isAlignPending: () => boolean
   scrollToEnd: () => void

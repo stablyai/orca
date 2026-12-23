@@ -22,10 +22,13 @@ export function ThreadMenu({
   done: boolean
   action: string
   onToggle?: () => void
-  onDelete: () => void
+  onDelete?: () => void
 }) {
   const t = useTranslate()
   const Icon = done ? RotateCcw : Check
+  if (!onToggle && !onDelete) {
+    return children
+  }
   return (
     <ContextMenu>
       <ContextMenuTrigger asChild>
@@ -33,18 +36,18 @@ export function ThreadMenu({
       </ContextMenuTrigger>
       <ContextMenuContent>
         {onToggle && (
-          <>
-            <ContextMenuItem onSelect={onToggle}>
-              <Icon />
-              {action}
-            </ContextMenuItem>
-            <ContextMenuSeparator />
-          </>
+          <ContextMenuItem onSelect={onToggle}>
+            <Icon />
+            {action}
+          </ContextMenuItem>
         )}
-        <ContextMenuItem disabled={disabled} variant="destructive" onSelect={onDelete}>
-          <Trash2 />
-          {t('threads.delete', 'Delete thread')}
-        </ContextMenuItem>
+        {onToggle && onDelete && <ContextMenuSeparator />}
+        {onDelete && (
+          <ContextMenuItem disabled={disabled} variant="destructive" onSelect={onDelete}>
+            <Trash2 />
+            {t('threads.delete', 'Delete thread')}
+          </ContextMenuItem>
+        )}
       </ContextMenuContent>
     </ContextMenu>
   )

@@ -5,6 +5,7 @@ import {
   DropdownMenuCheckboxItem,
   DropdownMenuContent,
   DropdownMenuLabel,
+  DropdownMenuSeparator,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -30,6 +31,24 @@ export function ThreadDisplayMenu() {
     ['timestamp', t('threads.timestamp', 'Last activity time')],
     ['status', t('threads.status', 'Status indicator')]
   ] as const
+  const kinds = [
+    ['botChats', t('threads.botChats', 'Bot chats')],
+    ['delegatedChats', t('threads.delegatedChats', 'Delegated chats')]
+  ] as const
+  const item = ([key, name]: (typeof options | typeof kinds)[number]) => (
+    <DropdownMenuCheckboxItem
+      key={key}
+      checked={display[key]}
+      onSelect={(event) => event.preventDefault()}
+      onCheckedChange={(checked) =>
+        void appStoreActions.updateSettings({
+          threadRowDisplay: { ...display, [key]: checked === true }
+        })
+      }
+    >
+      {name}
+    </DropdownMenuCheckboxItem>
+  )
   return (
     <DropdownMenu>
       <Tooltip>
@@ -44,20 +63,9 @@ export function ThreadDisplayMenu() {
       </Tooltip>
       <DropdownMenuContent side="right" align="start" sideOffset={14}>
         <DropdownMenuLabel>{label}</DropdownMenuLabel>
-        {options.map(([key, name]) => (
-          <DropdownMenuCheckboxItem
-            key={key}
-            checked={display[key]}
-            onSelect={(event) => event.preventDefault()}
-            onCheckedChange={(checked) =>
-              void appStoreActions.updateSettings({
-                threadRowDisplay: { ...display, [key]: checked === true }
-              })
-            }
-          >
-            {name}
-          </DropdownMenuCheckboxItem>
-        ))}
+        {options.map(item)}
+        <DropdownMenuSeparator />
+        {kinds.map(item)}
       </DropdownMenuContent>
     </DropdownMenu>
   )

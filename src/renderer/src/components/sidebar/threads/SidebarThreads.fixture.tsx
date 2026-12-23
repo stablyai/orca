@@ -5,6 +5,7 @@ import { SidebarSectionHeader } from '../SidebarSectionHeader'
 import { ThreadDisplayMenu } from './ThreadDisplayMenu'
 import { NewThreadButton, ThreadDestinationPicker } from './ThreadDestinationPicker'
 import { ThreadList } from './ThreadList'
+import type { ThreadRow } from './thread-tree'
 import { ThreadDoneButton, ThreadCard } from './ThreadCard'
 
 const [first, ...rest] = THREADS.filter((thread) => thread.repo)
@@ -35,7 +36,7 @@ const completed = Array.from({ length: 128 }, (_, index) => ({
   unread: false
 }))
 
-function sampleRow(thread: typeof first) {
+function sampleRow({ thread, ...branch }: ThreadRow) {
   const done = thread.paneKey.startsWith('done-')
   return (
     <ThreadCard
@@ -44,6 +45,7 @@ function sampleRow(thread: typeof first) {
       home={thread === home}
       selected={thread === home}
       open={() => {}}
+      {...branch}
       action={
         <ThreadDoneButton
           done={done}
@@ -168,8 +170,30 @@ export const threadMenu = defineFixture({
   render: () => (
     <div className="h-48 bg-worktree-sidebar p-2">
       <ThreadMenu done={false} action="Move to Done" onToggle={() => {}} onDelete={() => {}}>
-        {sampleRow(first)}
+        {sampleRow({ thread: first, depth: 0, collapsed: null })}
       </ThreadMenu>
+    </div>
+  )
+})
+
+const [lead, helper, reviewer, worker, other] = [first, ...rest]
+const delegations = {
+  [helper.paneKey]: { id: lead.paneKey, at: 3 },
+  [reviewer.paneKey]: { id: helper.paneKey, at: 2 },
+  [worker.paneKey]: { id: other.paneKey, at: 1 }
+}
+export const tree = defineFixture({
+  width: 280,
+  render: () => (
+    <div className="flex h-72 flex-col bg-worktree-sidebar pb-2">
+      <SidebarSectionHeader title="Threads" sectionId="threads" actions={null} />
+      <ThreadList
+        threads={[lead, helper, reviewer, worker, other]}
+        doneThreads={[]}
+        parents={delegations}
+        isCollapsed={(thread) => thread === other}
+        renderRow={sampleRow}
+      />
     </div>
   )
 })

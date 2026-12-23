@@ -2,7 +2,8 @@
  *  answers null when nothing closes it. Hosts without orchestration.worker-keep-open.v1 lack the method. */
 export type WorkerAutoCloseState =
   | { kept: true }
-  | { kept: false; closesAt: string | null; boundTo?: BoundWorker }
+  /** `held`: its countdown starts over for as long as this client shows it. */
+  | { kept: false; closesAt: string | null; boundTo?: BoundWorker; held?: boolean }
 
 /** On a terminal that closes with a worker: that worker, by its pane and the name its record has.
  *  Older hosts omit it. */

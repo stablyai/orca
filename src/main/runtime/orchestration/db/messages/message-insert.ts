@@ -23,6 +23,7 @@ import {
 } from './worker-mail-cutoff'
 import { recordMessageSenderDispatch } from './message-sender-dispatch'
 import { recordWorkerDockDelegation } from '../../dock/worker-dock-delegations'
+import { recordMailDelegation } from '../../chat-delegations/chat-delegations'
 import { workerDockDelegationWake } from '../../dock/worker-dock-delegation-wake'
 
 const MESSAGE_INSERT_SAVEPOINT = 'message_insert_batch'
@@ -125,6 +126,7 @@ export function insertMessage(this: OrchestrationDb, msg: MessageInsert): Messag
     }
     // A handoff to another chat is remembered with the mail, so the sender's island can show its work.
     delegated = recordWorkerDockDelegation(this, { ...msg, type }, id)
+    recordMailDelegation(this, { ...msg, type })
     if (handoff) {
       this.db.exec(`RELEASE ${HANDOFF_INSERT_SAVEPOINT}`)
     }

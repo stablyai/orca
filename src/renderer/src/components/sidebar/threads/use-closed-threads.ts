@@ -18,44 +18,14 @@ import type { ActivityThreadSnapshot } from '../../activity/threads/activity-thr
 type Store = ActivityThreadSnapshot['storeData']
 const stableSet = (keys: Set<string>) => keys
 
-function createWorkerPaneSelector() {
-  let previous: Store['agentStatusByPaneKey'] | undefined
-  let cursor = 0
-  let keys = new Set<string>()
-  return (statuses: Store['agentStatusByPaneKey']) => {
-    const changed =
-      previous && statuses.sharesOwner(previous) && !statuses.replacementCount
-        ? statuses.projection.changesSince(cursor)
-        : null
-    const next = changed ? new Set(keys) : new Set<string>()
-    for (const key of changed ?? statuses.keys()) {
-      if (statuses.get(key)?.orchestration) {
-        next.add(key)
-      } else {
-        next.delete(key)
-      }
-    }
-    previous = statuses
-    cursor = statuses.projection.changeCursor()
-    keys = next
-    return next
-  }
-}
-
 export function useClosedThreads(
   rows: ReadonlyMap<string, SavedThread>,
   visibleKeys: Set<string>,
-  workerKeys: Set<string>,
   store: Store,
-  isBot: (worktree: Worktree) => boolean,
   now: number
 ) {
   const visible = useShallow(stableSet)(visibleKeys)
-  const excluded = useShallow(stableSet)(workerKeys)
-  const { agentStatusByPaneKey, runtimeAgentOrchestrationByPaneKey, repos, getKnownWorktreeById } =
-    store
-  const workerPanes = useMemo(() => createWorkerPaneSelector(), [])
-  const hidden = useShallow(workerPanes)(agentStatusByPaneKey)
+  const { repos, getKnownWorktreeById } = store
   const worktreesByRepo = selectWorktreesByRepo(store)
   const detectedWorktreesByRepo = selectDetectedWorktreesByRepo(store)
   const folderWorkspaces = selectFolderWorkspaces(store)
@@ -83,33 +53,19 @@ export function useClosedThreads(
   const eligible = useMemo(() => {
     const candidates: { row: SavedThread; worktree: Worktree }[] = []
     let deadline = Infinity
-    const removed: string[] = []
     for (const row of rows.values()) {
       if (row.deleted || visible.has(row.key)) {
         continue
       }
-      if (excluded.has(row.key)) {
-        removed.push(row.key)
-        continue
-      }
-      if (runtimeAgentOrchestrationByPaneKey[row.pane] || hidden.has(row.pane)) {
-        continue
-      }
       const worktree = catalog.getKnownWorktreeById(row.workspace, row.host)
-      if (
-        !worktree ||
-        worktree.isArchived ||
-        worktree.botOwner ||
-        worktree.orchestrationProvenance ||
-        isBot(worktree)
-      ) {
+      if (!worktree || worktree.isArchived) {
         continue
       }
       deadline = Math.min(deadline, completionDeadline(row))
       candidates.push({ row, worktree })
     }
-    return { candidates, deadline, removed }
-  }, [rows, visible, excluded, runtimeAgentOrchestrationByPaneKey, hidden, catalog, isBot])
+    return { candidates, deadline }
+  }, [rows, visible, catalog])
   const due = now >= eligible.deadline ? now : 0
   return useMemo(() => {
     const updates: SavedThread[] = []
@@ -129,7 +85,6 @@ export function useClosedThreads(
     return {
       records,
       updates,
-      removed: eligible.removed,
       threads,
       doneThreads
     }

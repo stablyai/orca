@@ -4276,6 +4276,10 @@
       "count_other": "{{count}} running terminals"
     }
   },
+  "threads": {
+    "searchUnreadable_one": "The content of {{count}} conversation could not be read.",
+    "searchUnreadable_other": "The content of {{count}} conversations could not be read."
+  },
   "updates": {
     "failure": {
       "automaticInstallCheckpointFailed": "Orca could not save the current window before restarting. Try installing the update again.",

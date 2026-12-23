@@ -224,6 +224,7 @@ export function NativeChatMessageList({
     typography,
     transcriptKey
   })
+  const newestPrompt = rows.findLast((message) => message.role === 'user')
   const transcriptScroll = useNativeChatTranscriptScroll({
     scrollRef,
     contentRef,
@@ -232,6 +233,10 @@ export function NativeChatMessageList({
     isWorking: working,
     showsTailRow: tailRow !== null,
     isVisible,
+    newestPrompt:
+      newestPrompt && session.readCurrent === true
+        ? { id: newestPrompt.id, fromAgent: newestPrompt.from !== undefined }
+        : undefined,
     alignToViewportTop: transcriptWindow.alignToViewportTop,
     isAlignPending: transcriptWindow.isAlignPending,
     scrollToEnd: transcriptWindow.scrollToEnd,

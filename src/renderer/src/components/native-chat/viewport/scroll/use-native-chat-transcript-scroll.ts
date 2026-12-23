@@ -29,6 +29,7 @@ export function useNativeChatTranscriptScroll({
   isWorking,
   showsTailRow,
   isVisible,
+  newestPrompt,
   alignToViewportTop,
   isAlignPending,
   scrollToEnd,
@@ -216,6 +217,10 @@ export function useNativeChatTranscriptScroll({
     takePendingApplicationGeometry?.()
   })
 
+  // The prompt the chat last rested on: only a turn that starts from rest is news, not the one being followed.
+  const restedPromptRef = useRef<string | undefined>(undefined)
+  const newestPromptId = newestPrompt?.id
+  const promptFromAgent = newestPrompt?.fromAgent === true
   const committedTranscriptKeyRef = useRef(transcriptKey)
   useLayoutEffect(() => {
     const swapped = committedTranscriptKeyRef.current !== transcriptKey
@@ -225,6 +230,7 @@ export function useNativeChatTranscriptScroll({
       detachedScrollTopRef.current = null
       previousGeometryRef.current = null
       previousDistanceFromEndRef.current = Number.POSITIVE_INFINITY
+      restedPromptRef.current = undefined
       takePendingApplicationGeometry?.()
     }
     if (isVisible !== previousIsVisibleRef.current || swapped) {
@@ -239,6 +245,14 @@ export function useNativeChatTranscriptScroll({
     observeVisibility(isVisible, revealed)
     if (!isVisible) {
       return
+    }
+    const rested = restedPromptRef.current
+    const opened = rested !== undefined && newestPromptId !== rested
+    if (opened && promptFromAgent && !revealed && followingRef.current) {
+      readerLeavesEnd()
+    }
+    if (opened || !isWorking) {
+      restedPromptRef.current = isWorking ? undefined : newestPromptId
     }
     if (!followingRef.current) {
       if (revealed) {
@@ -257,8 +271,11 @@ export function useNativeChatTranscriptScroll({
     isVisible,
     itemCount,
     isWorking,
+    newestPromptId,
+    promptFromAgent,
     performApplicationScroll,
     readerAtEnd,
+    readerLeavesEnd,
     observeVisibility,
     restoreScrollOffset,
     showsTailRow,
