@@ -13,6 +13,7 @@ import { buildParcelWatcherIgnoreOptions } from '../../../ipc/filesystem/watcher
 import { WATCHER_IGNORE_DIRS } from '../../../../shared/file-watch/watcher-ignore-dirs'
 import { createRuntimeRootOwnershipReleaser } from './runtime-root-watch-ownership'
 import { closeRuntimeRootWatch } from './runtime-root-watch-teardown'
+import { retryAfterWatchLimit } from './runtime-root-watch-limit-retry'
 import {
   RUNTIME_FILE_WATCH_CRAWL_TIMEOUT_MS,
   RUNTIME_FILE_WATCH_MAX_SETUP_ATTEMPTS
@@ -37,6 +38,7 @@ type RuntimeRootWatch = {
   closed: boolean
   closePromise: Promise<void> | null
   terminalReleaseError: WatcherProcessFailure | null
+  watchLimitFailures: number
 }
 
 // Share each root across clients; distribute roots over the crash-isolated child pool.
@@ -134,7 +136,7 @@ function subscribeRuntimeRootWatch(root: RuntimeRootWatch, recovering: boolean):
       },
       onInterruption: emitOverflow,
       onOverflow: emitOverflow,
-      onTerminalError: (error) => recoverRuntimeRootWatch(root, generation, error),
+      onTerminalError: () => recoverRuntimeRootWatch(root, generation),
       // Crash-resubscribe has no transport deadline; bound it to avoid freezing the shard.
       subscribeTimeoutMs: RUNTIME_FILE_WATCH_CRAWL_TIMEOUT_MS,
       signal: root.abortController.signal
@@ -145,6 +147,7 @@ function subscribeRuntimeRootWatch(root: RuntimeRootWatch, recovering: boolean):
       return
     }
     root.subscription = subscription
+    root.watchLimitFailures = 0
     // A re-list triggered at interruption can finish before the replacement starts watching.
     if (recovering) {
       emitOverflow()
@@ -158,6 +161,9 @@ async function startInitialRuntimeRootWatch(root: RuntimeRootWatch): Promise<voi
       await subscribeRuntimeRootWatch(root, attempt > 0)
       return
     } catch (error) {
+      if (retryAfterWatchLimit(root, error, resubscribeRuntimeRootWatch)) {
+        return
+      }
       if (
         root.closed ||
         attempt + 1 >= RUNTIME_FILE_WATCH_MAX_SETUP_ATTEMPTS ||
@@ -170,22 +176,26 @@ async function startInitialRuntimeRootWatch(root: RuntimeRootWatch): Promise<voi
   }
 }
 
-function recoverRuntimeRootWatch(
-  root: RuntimeRootWatch,
-  failedGeneration: number,
-  terminalError: Error
-): void {
+function recoverRuntimeRootWatch(root: RuntimeRootWatch, failedGeneration: number): void {
   if (root.closed || root.generation !== failedGeneration) {
     return
   }
   root.subscription = null
   emitToSubscribers(root, overflowEvent(root.rootPath))
-  const recovery = subscribeRuntimeRootWatch(root, true).catch((recoveryError: unknown) => {
-    if (!root.closed) {
-      terminateRootWatch(root, recoveryError instanceof Error ? recoveryError : terminalError)
-      return
+  resubscribeRuntimeRootWatch(root)
+}
+
+function resubscribeRuntimeRootWatch(root: RuntimeRootWatch): void {
+  const recovery = subscribeRuntimeRootWatch(root, true).catch((error: unknown) => {
+    if (root.closed) {
+      throw error
     }
-    throw recoveryError
+    if (!retryAfterWatchLimit(root, error, resubscribeRuntimeRootWatch)) {
+      terminateRootWatch(
+        root,
+        error instanceof Error ? error : new Error('file watcher recovery failed')
+      )
+    }
   })
   root.startWaiters = new PromiseSettlementWaiters(recovery)
 }
@@ -200,7 +210,8 @@ function createRuntimeRootWatch(rootPath: string): RuntimeRootWatch {
     generation: 0,
     closed: false,
     closePromise: null,
-    terminalReleaseError: null
+    terminalReleaseError: null,
+    watchLimitFailures: 0
   }
   runtimeRootWatches.set(rootPath, root)
   root.startWaiters = new PromiseSettlementWaiters(startInitialRuntimeRootWatch(root))
