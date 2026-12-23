@@ -406,3 +406,412 @@ describe('release lookup failure backoff', () => {
     expect(fetch).toHaveBeenCalledTimes(2)
   })
 })
+
+// Release lookups resolve the registry the host's npm is configured to use (#73466).
+describe('npm registry release lookup', () => {
+  let inheritedRegistry: string | undefined
+  let inheritedUpperRegistry: string | undefined
+
+  beforeEach(() => {
+    // An inherited registry env var would bypass the mocked npm probe in these cases.
+    inheritedRegistry = process.env.npm_config_registry
+    inheritedUpperRegistry = process.env.NPM_CONFIG_REGISTRY
+    delete process.env.npm_config_registry
+    delete process.env.NPM_CONFIG_REGISTRY
+  })
+
+  afterEach(() => {
+    if (inheritedRegistry === undefined) {
+      delete process.env.npm_config_registry
+    } else {
+      process.env.npm_config_registry = inheritedRegistry
+    }
+    if (inheritedUpperRegistry === undefined) {
+      delete process.env.NPM_CONFIG_REGISTRY
+    } else {
+      process.env.NPM_CONFIG_REGISTRY = inheritedUpperRegistry
+    }
+  })
+
+  it('queries the registry `npm config get registry` reports', async () => {
+    runProcess.mockImplementation(async ({ args }: { args: readonly string[] }) =>
+      args[0] === 'config' && args[1] === 'get' && args[2] === 'registry'
+        ? { code: 0, stdout: 'https://npm.corp.example/\n', stderr: '', timedOut: false }
+        : { code: 1, stdout: '', stderr: 'nope', timedOut: false }
+    )
+    fetch.mockImplementation(async (url: string) =>
+      url === 'https://npm.corp.example/opencode-ai/latest'
+        ? new Response(JSON.stringify({ version: '1.9.9' }))
+        : new Response('not found', { status: 404 })
+    )
+    const { latestAgentCliRelease } = await import('./agent-cli-latest-release')
+
+    expect(await latestAgentCliRelease({ kind: 'npm', package: 'opencode-ai' })).toBe('1.9.9')
+    expect(fetch.mock.calls.map(([url]) => url)).toEqual([
+      'https://npm.corp.example/opencode-ai/latest'
+    ])
+  })
+
+  it('honors npm_config_registry and keeps public packages off the public registry', async () => {
+    claudeUpdateChannel.mockResolvedValue('stable')
+    fetch.mockImplementation(async (url: string) =>
+      url === 'https://nexus.corp.example/@anthropic-ai%2fclaude-code/stable'
+        ? new Response(JSON.stringify({ version: '2.1.400' }))
+        : new Response('not found', { status: 404 })
+    )
+    const { latestAgentCliRelease } = await import('./agent-cli-latest-release')
+
+    process.env.npm_config_registry = 'https://nexus.corp.example/'
+    try {
+      expect(await latestAgentCliRelease({ kind: 'claude-npm' })).toBe('2.1.400')
+    } finally {
+      delete process.env.npm_config_registry
+    }
+    expect(fetch.mock.calls.map(([url]) => url)).toEqual([
+      'https://nexus.corp.example/@anthropic-ai%2fclaude-code/stable'
+    ])
+    // npm resolves a scoped package's registry before the global one, so the scope key is asked
+    // even when the environment names a registry; the env answer covers hosts that map no scope.
+    expect(runProcess.mock.calls.map(([{ args }]) => args[2])).toEqual(['@anthropic-ai:registry'])
+  })
+
+  it('keeps the public registry when npm cannot answer, and warns with the package when a lookup fails', async () => {
+    runProcess.mockResolvedValue({ code: 1, stdout: '', stderr: 'offline', timedOut: false })
+    fetch.mockImplementation(async (url: string) => {
+      if (url === 'https://registry.npmjs.org/opencode-ai/latest') {
+        return new Response('gone', { status: 500 })
+      }
+      return new Response('not found', { status: 404 })
+    })
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const { latestAgentCliRelease } = await import('./agent-cli-latest-release')
+
+    // Default installs keep today's answer.
+    expect(await latestAgentCliRelease({ kind: 'npm', package: 'opencode-ai' })).toBeNull()
+    const warned = warn.mock.calls.map((args) => args.map(String).join(' ')).join('\n')
+    warn.mockRestore()
+    // The enriched failure names the agent's package and tag, not just the lookup label.
+    expect(warned).toContain('npm release lookup for opencode-ai@latest failed')
+  })
+
+  it('asks for the scoped registry before the global one', async () => {
+    const configAnswers: Record<string, string> = {
+      '@anthropic-ai:registry': 'https://claude.corp.example/',
+      registry: 'https://npm.corp.example/'
+    }
+    runProcess.mockImplementation(async ({ args }: { args: readonly string[] }) => {
+      const value = args[0] === 'config' && args[1] === 'get' ? configAnswers[args[2] ?? ''] : ''
+      return value
+        ? { code: 0, stdout: `${value}\n`, stderr: '', timedOut: false }
+        : { code: 1, stdout: '', stderr: 'nope', timedOut: false }
+    })
+    fetch.mockImplementation(async (url: string) =>
+      url === 'https://claude.corp.example/@anthropic-ai%2fclaude-code/stable'
+        ? new Response(JSON.stringify({ version: '2.1.400' }))
+        : new Response('not found', { status: 404 })
+    )
+    claudeUpdateChannel.mockResolvedValue('stable')
+    const { latestAgentCliRelease } = await import('./agent-cli-latest-release')
+
+    expect(await latestAgentCliRelease({ kind: 'claude-npm' })).toBe('2.1.400')
+    // The scoped mapping wins even though the global registry is also reachable.
+    expect(fetch.mock.calls.map(([url]) => url)).toEqual([
+      'https://claude.corp.example/@anthropic-ai%2fclaude-code/stable'
+    ])
+  })
+
+  it('falls back to the global registry when the host maps no scope', async () => {
+    runProcess.mockImplementation(async ({ args }: { args: readonly string[] }) =>
+      args[0] === 'config' && args[1] === 'get' && args[2] === 'registry'
+        ? { code: 0, stdout: 'https://npm.corp.example/\n', stderr: '', timedOut: false }
+        : { code: 1, stdout: '', stderr: 'nope', timedOut: false }
+    )
+    fetch.mockImplementation(async (url: string) =>
+      url === 'https://npm.corp.example/@anthropic-ai%2fclaude-code/latest'
+        ? new Response(JSON.stringify({ version: '2.1.401' }))
+        : new Response('not found', { status: 404 })
+    )
+    claudeUpdateChannel.mockResolvedValue('latest')
+    const { latestAgentCliRelease } = await import('./agent-cli-latest-release')
+
+    expect(await latestAgentCliRelease({ kind: 'claude-npm' })).toBe('2.1.401')
+  })
+
+  it('rejects non-http registry answers and keeps the public fallback', async () => {
+    runProcess.mockResolvedValue({
+      code: 0,
+      stdout: 'file:///tmp/npm-mirror\n',
+      stderr: '',
+      timedOut: false
+    })
+    fetch.mockImplementation(async (url: string) =>
+      url === 'https://registry.npmjs.org/opencode-ai/latest'
+        ? new Response(JSON.stringify({ version: '1.9.10' }))
+        : new Response('not found', { status: 404 })
+    )
+    const { latestAgentCliRelease } = await import('./agent-cli-latest-release')
+
+    expect(await latestAgentCliRelease({ kind: 'npm', package: 'opencode-ai' })).toBe('1.9.10')
+    expect(fetch.mock.calls.map(([url]) => url)).toEqual([
+      'https://registry.npmjs.org/opencode-ai/latest'
+    ])
+  })
+
+  it('rejects a non-http npm_config_registry and keeps the public fallback', async () => {
+    fetch.mockImplementation(async (url: string) =>
+      url === 'https://registry.npmjs.org/opencode-ai/latest'
+        ? new Response(JSON.stringify({ version: '1.9.10' }))
+        : new Response('not found', { status: 404 })
+    )
+    const { latestAgentCliRelease } = await import('./agent-cli-latest-release')
+
+    process.env.npm_config_registry = 'file:///tmp/npm-mirror'
+    try {
+      expect(await latestAgentCliRelease({ kind: 'npm', package: 'opencode-ai' })).toBe('1.9.10')
+    } finally {
+      delete process.env.npm_config_registry
+    }
+    // An unscoped package skips the scope probe; the invalid env answer falls through to asking npm.
+    expect(runProcess.mock.calls.map(([{ args }]) => args[2])).toEqual(['registry'])
+    expect(fetch.mock.calls.map(([url]) => url)).toEqual([
+      'https://registry.npmjs.org/opencode-ai/latest'
+    ])
+  })
+
+  it('keeps mirror path or query credentials out of failures and their logged cause', async () => {
+    runProcess.mockResolvedValue({
+      code: 0,
+      stdout: 'https://artifacts.corp.example/artifactory/api/npm/npm-virtual?token=secret\n',
+      stderr: '',
+      timedOut: false
+    })
+    fetch.mockImplementation(async () => new Response('denied', { status: 403 }))
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const { latestAgentCliRelease } = await import('./agent-cli-latest-release')
+
+    expect(await latestAgentCliRelease({ kind: 'npm', package: 'opencode-ai' })).toBeNull()
+    const warned = warn.mock.calls.map((args) => args.map(String).join(' ')).join('\n')
+    warn.mockRestore()
+    expect(runProcess).toHaveBeenCalledTimes(1)
+    // npm asks for the scoped key of this unscoped package only via `registry`.
+    const configKeys = runProcess.mock.calls.map(([{ args }]) => args[2])
+    expect(configKeys).toEqual(['registry'])
+    // Neither the warning nor its logged cause may carry the mirror's path or query credentials.
+    expect(warned).toContain('npm release lookup for opencode-ai@latest failed')
+    expect(warned).not.toContain('token=secret')
+    expect(warned).not.toContain('/artifactory')
+  })
+
+  // npm asks a scoped package's `<scope>:registry` before the global registry, so a scope mapping
+  // wins even when the environment names the public registry for everything else.
+  it('resolves the scoped registry even when npm_config_registry names another registry', async () => {
+    runProcess.mockImplementation(async ({ args }: { args: readonly string[] }) =>
+      args[0] === 'config' && args[1] === 'get' && args[2] === '@anthropic-ai:registry'
+        ? { code: 0, stdout: 'https://claude.corp.example/\n', stderr: '', timedOut: false }
+        : { code: 1, stdout: '', stderr: 'nope', timedOut: false }
+    )
+    fetch.mockImplementation(async (url: string) =>
+      url === 'https://claude.corp.example/@anthropic-ai%2fclaude-code/stable'
+        ? new Response(JSON.stringify({ version: '2.1.402' }))
+        : new Response('not found', { status: 404 })
+    )
+    claudeUpdateChannel.mockResolvedValue('stable')
+    const { latestAgentCliRelease } = await import('./agent-cli-latest-release')
+
+    process.env.npm_config_registry = 'https://registry.npmjs.org'
+    try {
+      expect(await latestAgentCliRelease({ kind: 'claude-npm' })).toBe('2.1.402')
+    } finally {
+      delete process.env.npm_config_registry
+    }
+    expect(fetch.mock.calls.map(([url]) => url)).toEqual([
+      'https://claude.corp.example/@anthropic-ai%2fclaude-code/stable'
+    ])
+  })
+
+  // String-concatenating after a registry URL that carries a query would fold the package and tag
+  // into the query value instead of the pathname.
+  it('appends the package and tag to the registry path without folding them into its query', async () => {
+    runProcess.mockResolvedValue({
+      code: 0,
+      stdout: 'https://artifacts.corp.example/repo?token=secret\n',
+      stderr: '',
+      timedOut: false
+    })
+    fetch.mockImplementation(async (url: string) =>
+      url === 'https://artifacts.corp.example/repo/opencode-ai/latest?token=secret'
+        ? new Response(JSON.stringify({ version: '1.9.11' }))
+        : new Response('not found', { status: 404 })
+    )
+    const { latestAgentCliRelease } = await import('./agent-cli-latest-release')
+
+    expect(await latestAgentCliRelease({ kind: 'npm', package: 'opencode-ai' })).toBe('1.9.11')
+    expect(fetch.mock.calls.map(([url]) => url)).toEqual([
+      'https://artifacts.corp.example/repo/opencode-ai/latest?token=secret'
+    ])
+  })
+
+  it('reads the registry from an upper-case NPM_CONFIG_REGISTRY too', async () => {
+    fetch.mockImplementation(async (url: string) =>
+      url === 'https://nexus.corp.example/opencode-ai/latest'
+        ? new Response(JSON.stringify({ version: '1.9.12' }))
+        : new Response('not found', { status: 404 })
+    )
+    const { latestAgentCliRelease } = await import('./agent-cli-latest-release')
+
+    process.env.NPM_CONFIG_REGISTRY = 'https://nexus.corp.example/'
+    try {
+      expect(await latestAgentCliRelease({ kind: 'npm', package: 'opencode-ai' })).toBe('1.9.12')
+    } finally {
+      delete process.env.NPM_CONFIG_REGISTRY
+    }
+    expect(runProcess).not.toHaveBeenCalled()
+    expect(fetch.mock.calls.map(([url]) => url)).toEqual([
+      'https://nexus.corp.example/opencode-ai/latest'
+    ])
+  })
+
+  // The probe caps its answer at 1KB (maxOutputBytes), so a registry URL with a long token can
+  // come back truncated; sending that prefix would quietly miss the configured registry.
+  it('ignores a truncated registry answer and falls back to the public registry', async () => {
+    runProcess.mockImplementation(async ({ args }: { args: readonly string[] }) =>
+      args[0] === 'config' && args[1] === 'get' && args[2] === 'registry'
+        ? {
+            code: 0,
+            stdout: 'https://npm.corp.example/?token=0123456789abcdef0123456789abcdef012345',
+            stderr: '',
+            timedOut: false,
+            stdoutTruncated: true
+          }
+        : { code: 1, stdout: '', stderr: 'nope', timedOut: false }
+    )
+    fetch.mockImplementation(async (url: string) =>
+      url === 'https://registry.npmjs.org/opencode-ai/latest'
+        ? new Response(JSON.stringify({ version: '1.9.9' }))
+        : new Response('not found', { status: 404 })
+    )
+    const { latestAgentCliRelease } = await import('./agent-cli-latest-release')
+
+    expect(await latestAgentCliRelease({ kind: 'npm', package: 'opencode-ai' })).toBe('1.9.9')
+    // The only registry read saw a truncated answer and was not sent as a URL.
+    expect(runProcess.mock.calls.map(([{ args }]) => args[2])).toEqual(['registry'])
+    expect(fetch.mock.calls.map(([url]) => url)).toEqual([
+      'https://registry.npmjs.org/opencode-ai/latest'
+    ])
+  })
+
+  // Trailing-slash trimming must not reach into the query: a token ending in `/` is token
+  // material, and rewriting it would make an exact-token mirror reject the lookup.
+  it('keeps a query value that ends in a slash when trimming the registry path', async () => {
+    runProcess.mockResolvedValue({
+      code: 0,
+      stdout: 'https://artifacts.corp.example/repo?token=abc/\n',
+      stderr: '',
+      timedOut: false
+    })
+    fetch.mockImplementation(async (url: string) =>
+      url === 'https://artifacts.corp.example/repo/opencode-ai/latest?token=abc/'
+        ? new Response(JSON.stringify({ version: '1.9.13' }))
+        : new Response('not found', { status: 404 })
+    )
+    const { latestAgentCliRelease } = await import('./agent-cli-latest-release')
+
+    expect(await latestAgentCliRelease({ kind: 'npm', package: 'opencode-ai' })).toBe('1.9.13')
+    expect(fetch.mock.calls.map(([url]) => url)).toEqual([
+      'https://artifacts.corp.example/repo/opencode-ai/latest?token=abc/'
+    ])
+  })
+
+  // One deadline covers registry discovery and the metadata read: discovery can cost two npm
+  // probes, and letting each add its own budget before the fetch would stretch a version check
+  // past the settle-guarantee the release timeout exists for.
+  it('gives up the whole npm lookup when discovery plus the read outlive the deadline', async () => {
+    runProcess.mockImplementation(
+      async ({ args, signal }: { args: readonly string[]; signal?: AbortSignal }) =>
+        new Promise((resolve) => {
+          signal?.addEventListener('abort', () =>
+            resolve({ code: 1, stdout: '', stderr: 'aborted', timedOut: false })
+          )
+          // A slow scoped probe keeps discovery busy until the deadline cuts in.
+          void args
+        })
+    )
+    fetch.mockImplementation(async () => {
+      throw new Error('fetch must not start after the deadline passed')
+    })
+    const { latestAgentCliRelease } = await import('./agent-cli-latest-release')
+
+    const started = Date.now()
+    // A failed lookup answers null; the point is that it answers inside the deadline.
+    expect(await latestAgentCliRelease({ kind: 'npm', package: '@scope/pkg' })).toBeNull()
+    // The whole lookup settled at the release deadline instead of stacking two 5s probe budgets
+    // on top of the fetch's 10s, and the aborted probe did not spawn a second process.
+    expect(Date.now() - started).toBeLessThan(15_000)
+    expect(runProcess).toHaveBeenCalledTimes(1)
+  })
+
+  // A probe that resolves on abort lets discovery fall through its own signal guards onto a
+  // fallback registry; the metadata read must still never start once the deadline has passed.
+  it('never sends the metadata request when discovery settles past the deadline', async () => {
+    runProcess.mockImplementation(
+      async ({ args, signal }: { args: readonly string[]; signal?: AbortSignal }) =>
+        new Promise((resolve) => {
+          signal?.addEventListener('abort', () =>
+            resolve({ code: 0, stdout: 'https://late-fallback.example/\n', timedOut: false })
+          )
+          void args
+        })
+    )
+    fetch.mockImplementation(async () => {
+      throw new Error('fetch must not start after the deadline passed')
+    })
+    const { latestAgentCliRelease } = await import('./agent-cli-latest-release')
+
+    const started = Date.now()
+    expect(await latestAgentCliRelease({ kind: 'npm', package: '@scope/pkg' })).toBeNull()
+    expect(Date.now() - started).toBeLessThan(15_000)
+    expect(fetch).not.toHaveBeenCalled()
+  })
+
+  // A deadline rejection carries no context of its own; the cached lookup's failure log is the
+  // only place a silent npm lookup surfaces, so the deadline error names the package and tag.
+  it('names the package and tag when the lookup deadline expires', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    runProcess.mockImplementation(
+      async ({ signal }: { signal?: AbortSignal }) =>
+        new Promise((resolve) => {
+          signal?.addEventListener('abort', () =>
+            resolve({ code: 1, stdout: '', stderr: 'aborted', timedOut: false })
+          )
+        })
+    )
+    const { latestAgentCliRelease } = await import('./agent-cli-latest-release')
+
+    const started = Date.now()
+    expect(await latestAgentCliRelease({ kind: 'npm', package: '@scope/pkg' })).toBeNull()
+    expect(Date.now() - started).toBeLessThan(15_000)
+    const message = String(warn.mock.calls[0]?.[1])
+    expect(message).toContain('@scope/pkg@latest')
+    expect(message).toContain('deadline')
+    warn.mockRestore()
+  })
+
+  it('answers a npm lookup that settles inside the deadline', async () => {
+    runProcess.mockImplementation(async ({ args }: { args: readonly string[] }) =>
+      args[2] === 'registry'
+        ? { code: 0, stdout: 'https://npm.corp.example/\n', stderr: '', timedOut: false }
+        : { code: 1, stdout: '', stderr: 'nope', timedOut: false }
+    )
+    fetch.mockImplementation(async (url: string) =>
+      url === 'https://npm.corp.example/@scope%2fpkg/latest'
+        ? new Response(JSON.stringify({ version: '1.9.14' }))
+        : new Response('not found', { status: 404 })
+    )
+    const { latestAgentCliRelease } = await import('./agent-cli-latest-release')
+
+    expect(await latestAgentCliRelease({ kind: 'npm', package: '@scope/pkg' })).toBe('1.9.14')
+    expect(fetch.mock.calls.map(([url]) => url)).toEqual([
+      'https://npm.corp.example/@scope%2fpkg/latest'
+    ])
+  })
+})
