@@ -85,12 +85,6 @@ export function finalizeLocalPtySpawnEnvironment(args: {
     // Wrap after history injection so zsh can repair HISTFILE clobbered by system zshrc.
     const isCodexStartupCommand = plan.startupAgentRecognition?.agent === 'codex'
     const codexStartupCommand = isCodexStartupCommand ? spawn.command : undefined
-    const codexRequiresShellReady =
-      codexStartupCommand !== undefined &&
-      shouldUseShellReadyStartupDelivery({
-        command: codexStartupCommand,
-        startupCommandDelivery: spawn.startupCommandDelivery
-      })
     // Only this shell launch config may choose Orca-owned features.
     delete env.ORCA_SHELL_FEATURES
     delete env[POSIX_SHELL_STARTUP_COMMAND_ENV]
@@ -105,6 +99,13 @@ export function finalizeLocalPtySpawnEnvironment(args: {
         codexStartupCommand !== undefined && supportsPosixShellStartupCommand(shell)
           ? codexStartupCommand
           : undefined
+      const codexRequiresShellReady =
+        codexStartupCommand !== undefined &&
+        shouldUseShellReadyStartupDelivery({
+          command: codexStartupCommand,
+          startupCommandDelivery: spawn.startupCommandDelivery,
+          shellPath: wrapperStartupCommand === undefined ? shell : undefined
+        })
       // Wrapped Codex runs from the prompt hook; no PTY command write needs line-editor double-echo protection.
       const waitsForShellReady =
         Boolean(spawn.command) && (!isCodexStartupCommand || codexRequiresShellReady)

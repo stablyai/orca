@@ -93,7 +93,7 @@ export async function exportSessionHandoverRecord(
   session: {
     readonly isAlive: boolean
     readonly isTerminating: boolean
-    readonly shellState: string
+    readonly shellStartupPending: boolean
     readonly sessionId: string
     readonly incarnationId: string
     readonly terminalHandle: string | null
@@ -110,7 +110,7 @@ export async function exportSessionHandoverRecord(
     !session.isAlive ||
     isDisposed ||
     session.isTerminating ||
-    session.shellState === 'pending'
+    session.shellStartupPending
   ) {
     return null
   }

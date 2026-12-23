@@ -72,8 +72,8 @@ export class SessionEmulatorSlot {
     return { emulatorState: this.state.kind, suspendedBytes }
   }
 
-  get responderParser(): HeadlessEmulator['responderParser'] {
-    return this.ensureResident().responderParser
+  get responderTerminal(): HeadlessEmulator['responderTerminal'] {
+    return this.ensureResident().responderTerminal
   }
 
   private isInactive(): boolean {

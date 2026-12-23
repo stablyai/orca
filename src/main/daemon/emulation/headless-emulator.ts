@@ -134,8 +134,8 @@ export class HeadlessEmulator {
   }
 
   /** Responder installers own disposal of handlers registered here. */
-  get responderParser(): Terminal['parser'] {
-    return this.terminal.parser
+  get responderTerminal(): Pick<Terminal, 'parser' | 'buffer'> {
+    return this.terminal
   }
 
   /** Headless xterm has no theme; use renderer attributes for replies, never in daemon Session. */

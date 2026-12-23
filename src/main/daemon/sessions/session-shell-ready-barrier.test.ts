@@ -1,14 +1,15 @@
 import { describe, expect, it, vi } from 'vitest'
+import { Session } from './session'
 import { SessionShellReadyBarrier } from './session-shell-ready-barrier'
 import type { SubprocessHandle } from './session-subprocess-handle'
 import { HeadlessEmulator } from '../emulation/headless-emulator'
 
-function createBarrier(shellReadyTimeoutMs = 50) {
+function recordingShell(shellPath: string) {
   const writes: string[] = []
-  const emulator = new HeadlessEmulator({ cols: 80, rows: 24 })
+  let emit: (data: string) => void = () => {}
   const subprocess: SubprocessHandle = {
     pid: 1234,
-    shellPath: '/bin/zsh',
+    shellPath,
     getForegroundProcess: () => null,
     write: (data: string) => {
       writes.push(data)
@@ -18,15 +19,23 @@ function createBarrier(shellReadyTimeoutMs = 50) {
     forceKill: () => {},
     terminateOwnedTree: () => 'unavailable',
     signal: () => {},
-    onData: () => {},
+    onData: (cb) => {
+      emit = cb
+    },
     onExit: () => {},
     dispose: () => {}
   }
 
+  return { subprocess, writes, output: (data: string) => emit(data) }
+}
+
+function createBarrier(shellReadyTimeoutMs = 50) {
+  const { subprocess, writes } = recordingShell('/bin/zsh')
+  const emulator = new HeadlessEmulator({ cols: 80, rows: 24 })
   const barrier = new SessionShellReadyBarrier({
     sessionId: 'sess-1',
     subprocess,
-    responderParser: emulator.responderParser,
+    responderTerminal: emulator.responderTerminal,
     shellReadySupported: true,
     shellReadyTimeoutMs,
     installDeviceAttributesFilter: () => {},
@@ -93,3 +102,49 @@ describe('SessionShellReadyBarrier typeahead clear invariants', () => {
     }
   })
 })
+
+it.each([
+  { promptFirst: false, command: 'first\rsecond\r' },
+  { promptFirst: true, command: 'first\rsecond\r' },
+  { promptFirst: true, command: 'first\rif ($true) {\rsecond\r}\r' }
+])(
+  'holds pwsh cursor replies across app markers until the final startup input ($promptFirst, $command)',
+  ({ promptFirst, command }) => {
+    const { subprocess, writes, output } = recordingShell('/opt/pwsh')
+    const session = new Session({
+      sessionId: 'pwsh',
+      cols: 80,
+      rows: 24,
+      subprocess,
+      shellReadySupported: true
+    })
+    let display = ''
+    session.attachClient({
+      onData: (data) => {
+        display += data
+      },
+      onExit: () => {}
+    })
+    try {
+      if (!promptFirst) {
+        session.writeStartupCommand(command)
+      }
+      output('profile\r\nPS> \x1b[0')
+      output('6n\x1b]777;orca-shell-ready\x07')
+      if (promptFirst) {
+        session.writeStartupCommand(command)
+      }
+      const application = '\x1b]133;A\x07\x1b]133;B\x07\x1b]133;C\x07\x1b]133;D;0\x07'
+      output(`\x1b[6n\x1b]133;C;orca-input-pending\x07${application}\r\nPS> \x9b6n\x1b]133;`)
+      expect(session.shellStartupPending).toBe(true)
+      output('C;orca-input-end\x07app\x1b[6n')
+      expect(session.shellStartupPending).toBe(false)
+      expect(writes).toEqual(['\x1b[2;5R', command, '\x1b[2;5R', '\x1b[3;5R'])
+      expect(display).toBe(
+        `profile\r\nPS> \x1b]133;C;orca-input-pending\x07${application}\r\nPS> \x1b]133;C;orca-input-end\x07app\x1b[6n`
+      )
+    } finally {
+      session.dispose()
+    }
+  }
+)

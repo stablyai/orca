@@ -1,9 +1,8 @@
 import { tmpdir } from 'node:os'
 import { basename, join, win32 as pathWin32 } from 'node:path'
 import { statSync } from 'node:fs'
-import { encodePowerShellCommand } from '../../../shared/shell/launch/powershell-command-encoding'
 import {
-  getPowerShellOsc133Bootstrap,
+  getPowerShellUnixLaunchConfig,
   isPowerShellExecutableName
 } from '../../pty/shell-startup/powershell-osc133-bootstrap'
 import { getFishCodexShellLaunchPreflight } from '../../../shared/shell/launch/agents/codex-shell-function'
@@ -105,8 +104,8 @@ export function resolveUnixPaneShellPath(
 
 export function shellPathSupportsPtyStartupBarrier(shellPath: string): boolean {
   const shellName = pathWin32.basename(basename(shellPath)).toLowerCase()
-  // Fish needs readiness gating to avoid losing startup commands during slow prompt initialization.
-  return shellName === 'zsh' || shellName === 'bash' || shellName === 'fish'
+  // Early CR reaches pwsh in canonical mode as LF, which PSReadLine treats as a line break.
+  return shellName === 'zsh' || shellName === 'bash' || shellName === 'fish' || shellName === 'pwsh'
 }
 
 /**
@@ -159,6 +158,7 @@ export function getShellLaunchConfig(
   features: readonly ShellStartupFeature[],
   options?: {
     hasStartupCommand?: boolean
+    startupCommand?: string
     inheritedXdgDataDirs: string | undefined
     inheritedZdotdir?: string | undefined
     shellArgs?: readonly string[]
@@ -203,17 +203,10 @@ export function getShellLaunchConfig(
   }
 
   if (isPowerShellExecutableName(shellName)) {
-    return {
-      args: [
-        '-NoLogo',
-        '-NoExit',
-        // Why base64 and not -Command: see powershell-osc133-bootstrap.ts (MDE review).
-        '-EncodedCommand',
-        encodePowerShellCommand(getPowerShellOsc133Bootstrap())
-      ],
-      env: {},
-      supportsReadyMarker: false
-    }
+    return getPowerShellUnixLaunchConfig(
+      shellName === 'pwsh' && features.includes('ready'),
+      options?.startupCommand
+    )
   }
 
   // Startup fish embeds feature selection in -C; plain panes use the environment handoff below.

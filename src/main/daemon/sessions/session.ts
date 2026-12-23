@@ -65,8 +65,7 @@ export class Session extends SessionProcessInspection {
     this.onSessionExit = opts.onExit
     const isAlive = () => !this._disposed && this._state !== 'exited'
     const canSuspend = () =>
-      this._state === 'exited' ||
-      (this.shellReady !== undefined && this.shellReady.state !== 'pending')
+      this._state === 'exited' || (this.shellReady !== undefined && !this.shellReady.startupPending)
     const pipeline = createSessionOutputPipeline(opts, isAlive, canSuspend)
     this.output = pipeline.output
     this.recoveryBarrier = pipeline.recoveryBarrier
@@ -105,6 +104,9 @@ export class Session extends SessionProcessInspection {
   }
   get shellState(): ShellReadyState {
     return this.shellReady.state
+  }
+  get shellStartupPending(): boolean {
+    return this.shellReady.startupPending
   }
   get historySeedShellPosition(): string | undefined {
     return this.output.historySeedShellPosition
