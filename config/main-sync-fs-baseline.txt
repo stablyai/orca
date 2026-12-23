@@ -205,7 +205,7 @@
 1 src/main/hang-watchdog/previous-hang-detection.ts
 9 src/main/hang-watchdog/renderer-hang-records.ts
 1 src/main/hermes/hermes-default-home.ts
-8 src/main/hermes/hermes-home-filesystem.ts # install-time active-profile lookup (startup/toggle only)
+7 src/main/hermes/hermes-home-filesystem.ts # install-time active-profile lookup (startup/toggle only)
 2 src/main/hermes/hook-service.ts
 2 src/main/host/secret-protection-report.ts
 1 src/main/ipc/command-path/command-path-directory-worker-client.ts
