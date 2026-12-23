@@ -2,7 +2,15 @@ import { useEffect, useRef, useState } from 'react'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
 import { Button } from '../../ui/button'
-import { BellRing, Bot, CircleDot, EyeOff, MessageCircleQuestion, Siren } from 'lucide-react'
+import {
+  BellDot,
+  BellRing,
+  Bot,
+  CircleDot,
+  EyeOff,
+  MessageCircleQuestion,
+  Siren
+} from 'lucide-react'
 import { isMac } from '@/app-shell/chrome/app-window-chrome'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { useAppStore } from '@/store/index'
@@ -238,6 +246,24 @@ export function NotificationsPane({
             }
           />
         ) : null}
+
+        <NotificationSettingToggle
+          icon={<BellDot className="size-4" />}
+          label={t(
+            'auto.components.settings.NotificationsPane.6e2cbb09d0',
+            'Unread only when an agent needs input'
+          )}
+          description={t(
+            'auto.components.settings.NotificationsPane.f1ac89b3b6',
+            'When on, a finished agent turn keeps its status icon but leaves no unread dot. Permission prompts and questions from an agent question tool, such as AskUserQuestion, still mark the workspace unread. A question in plain text does not.'
+          )}
+          checked={notificationSettings.unreadOnlyWhenAgentNeedsInput}
+          onToggle={() =>
+            void updateNotificationSettings({
+              unreadOnlyWhenAgentNeedsInput: !notificationSettings.unreadOnlyWhenAgentNeedsInput
+            })
+          }
+        />
 
         <NotificationSoundSection
           notificationSettings={notificationSettings}

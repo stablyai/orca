@@ -110,3 +110,14 @@ export function isUnreadNews(event: SortStampEvent): boolean {
   }
   return event.transition !== null && event.transition !== 'prompt-submitted'
 }
+
+/** With "unread only when an agent needs input" on, only an input request raises unread; finishes, errors and bells do not. */
+export function raisesUnreadFlag(
+  event: SortStampEvent,
+  unreadOnlyWhenNeedsInput: boolean
+): boolean {
+  if (!isUnreadNews(event)) {
+    return false
+  }
+  return !unreadOnlyWhenNeedsInput || (event.kind === 'agent' && event.transition === 'needs-input')
+}
