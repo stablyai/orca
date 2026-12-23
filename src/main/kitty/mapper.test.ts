@@ -17,3 +17,11 @@ it('imports a hex color followed by a trailing comment, as kitty does', () => {
     unsupportedKeys: []
   })
 })
+
+it('keeps escaped spaces in a font family name, as kitty does', () => {
+  // Why: `family=JetBrains\ Mono` was cut at the space and imported as `JetBrains\`.
+  const options = new Map(parseKittyLines('font_family family=JetBrains\\ Mono style=Regular\n'))
+  expect(mapKittyToOrca({ options, unsupportedKeys: [] }, false).diff).toMatchObject({
+    terminalFontFamily: 'JetBrains Mono'
+  })
+})
