@@ -32794,10 +32794,7 @@
       "lookNowPaused": "开启此 bot 后才能巡视",
       "lookNowFailed": "无法开始巡视。请重试",
       "startFailed": "该建议已不在列表中",
-      "newSuggestions_one": "{{count}} 条新建议 · 点击查看",
-      "newSuggestions_other": "{{count}} 条新建议 · 点击查看",
       "newCount": "新增 {{count}} 条",
-      "newSuggestions": "{{count}} 条新建议 · 点击查看",
       "lookingShort": "正在巡视"
     },
     "search": {

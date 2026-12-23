@@ -33326,11 +33326,8 @@
       "lookNowPaused": "開啟 bot 才能開始檢視。",
       "lookNowFailed": "無法開始檢視。請再試一次。",
       "startFailed": "該建議已不在清單中。",
-      "newSuggestions_other": "{{count}} 則新建議 · 點選查看",
       "newCount": "新增 {{count}} 項",
-      "newSuggestions": "{{count}} 則新建議 · 點選查看",
-      "lookingShort": "檢視中",
-      "newSuggestions_one": "{{count}} 則新建議 · 點選查看"
+      "lookingShort": "檢視中"
     },
     "firstScreen": {
       "namesMore": "{{names}} 及另外 {{count}} 個",
