@@ -6,7 +6,9 @@ import { antigravitySignInReleased, settled } from './antigravity-chat-sign-in'
 const WAIT_MS = 20_000
 
 /** The host's status once it moves past `afterRevision`, or after a while. An ended flow reads as
- *  verifying until its run lets go of agy's login, so the account it added is saved first. */
+ *  verifying until its run lets go of agy's login, so the account it added is saved first. That
+ *  answer carries the revision before the current one, so the end is still news to a client that
+ *  holds it. */
 export async function waitAntigravityChatSignIn(
   owner: string,
   flowId: string,
@@ -49,7 +51,11 @@ export async function waitAntigravityChatSignIn(
       const released = await Promise.race([run.then(() => true), bounded.then(() => false)])
       if (!released) {
         const status = read()
-        return { ...status, flow: { ...status.flow, phase: 'verifying' } }
+        return {
+          ...status,
+          revision: status.revision - 1,
+          flow: { ...status.flow, phase: 'verifying' }
+        }
       }
     }
     return read()

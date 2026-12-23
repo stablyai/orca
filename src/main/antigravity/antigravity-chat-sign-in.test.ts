@@ -7,7 +7,8 @@ import {
   cancelAntigravityChatSignIn,
   completeAntigravityChatSignIn,
   readAntigravityChatSignInStatus,
-  startAntigravityChatSignIn
+  startAntigravityChatSignIn,
+  subscribeAntigravityChatSignIn
 } from './antigravity-chat-sign-in'
 import { waitAntigravityChatSignIn } from './antigravity-chat-sign-in-wait'
 
@@ -316,8 +317,14 @@ it('answers a sign-in still saving its account as verifying, however long the sa
     const answer = await saving
     expect(answer.flow?.phase).toBe('verifying')
 
+    // A client that holds that answer and asks again is held while the save runs, not answered at once.
+    const finished = waitAntigravityChatSignIn(owner, flowId, answer.revision)
+    const answered = vi.fn()
+    void finished.then(answered)
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(answered).not.toHaveBeenCalled()
     saved.resolve()
-    const done = await waitAntigravityChatSignIn(owner, flowId, answer.revision)
+    const done = await finished
     expect(done.flow?.phase).toBe('signedIn')
     // Clients drop an answer whose revision they already hold.
     expect(done.revision).toBeGreaterThan(answer.revision)
@@ -351,6 +358,30 @@ it('answers a wait whose client already left at once, without holding it open', 
   const stopping = cancelAntigravityChatSignIn(owner, flowId)
   proc.emit('close', null, 'SIGTERM')
   await stopping
+})
+
+it('publishes a cancelled sign-in once: a later revision of the same state reads as an account switch', async () => {
+  await vi.waitFor(() => expect(antigravitySignInHoldsNativeLogin()).toBe(false))
+  const owner = 'cli-owner'
+  const proc = fakeAgy()
+  agy.queue = [proc]
+  agy.args = []
+  const { flowId } = startAntigravityChatSignIn(
+    { agy: async () => ({ command: 'agy', env: {} }), signedIn: vi.fn() },
+    owner,
+    'changeAccount'
+  )
+  await vi.waitFor(() => expect(agy.args).toHaveLength(1))
+  const published: unknown[] = []
+  const stop = subscribeAntigravityChatSignIn(() =>
+    published.push(readAntigravityChatSignInStatus(owner).flow?.phase)
+  )
+  const stopping = cancelAntigravityChatSignIn(owner, flowId)
+  proc.emit('close', null, 'SIGTERM')
+  await stopping
+  stop()
+
+  expect(published).toEqual(['cancelled'])
 })
 
 it('tells the starting client when the flow expires, the same when it rejoins later', async () => {

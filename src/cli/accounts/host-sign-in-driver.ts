@@ -3,7 +3,7 @@
 import type { HostAccountSignInPhase } from '../../shared/agent-accounts/host-account-sign-in-types'
 import type { RuntimeStatus } from '../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { HandlerContext } from '../dispatch/dispatch'
-import { RuntimeClientError } from '../runtime/connection/types'
+import { RuntimeClientError, RuntimeRpcFailureError } from '../runtime/connection/types'
 import type { AuthInterruptSource } from './auth-interrupts'
 
 const SETTLED = new Set<HostAccountSignInPhase>(['signedIn', 'failed', 'cancelled'])
@@ -101,7 +101,7 @@ export async function driveHostSignInAs<T extends HostSignInFlow, A>(
     }
     finished = true
     stopListening()
-    throw await cancelAfterInterrupt(ctx, methods.cancel, flow.flowId, args.interrupted, read)
+    throw await cancelAfterInterrupt(ctx, methods, flow.flowId, args.interrupted, read)
   } finally {
     stop()
     stopListening()
@@ -115,15 +115,24 @@ export async function driveHostSignInAs<T extends HostSignInFlow, A>(
 /** Stops the host's sign-in and says plainly whether it had already finished. */
 async function cancelAfterInterrupt<A>(
   ctx: HandlerContext,
-  method: string,
+  methods: { wait: string; cancel: string },
   flowId: string,
   copy: { finished: string; unconfirmed: string },
   read: (answer: A) => HostSignInFlow
 ): Promise<RuntimeClientError> {
   process.stderr.write('\nStopping the sign-in on the host…\n')
-  const outcome = await ctx.client
-    .call<A>(method, { flowId }, { timeoutMs: CANCEL_TIMEOUT_MS })
-    .then((response) => read(response.result).phase)
+  const phaseFrom = (method: string, params: object) =>
+    ctx.client
+      .call<A>(method, params, { timeoutMs: CANCEL_TIMEOUT_MS })
+      .then((response) => read(response.result).phase)
+  const outcome = await phaseFrom(methods.cancel, { flowId })
+    .catch((error: unknown) => {
+      // A host may refuse to cancel a sign-in that already ended; its wait still says how it ended.
+      if (!(error instanceof RuntimeRpcFailureError)) {
+        throw error
+      }
+      return phaseFrom(methods.wait, { flowId, afterRevision: 0 })
+    })
     .catch(() => null)
   if (outcome === 'signedIn') {
     return new RuntimeClientError('sign_in_interrupted', copy.finished)
