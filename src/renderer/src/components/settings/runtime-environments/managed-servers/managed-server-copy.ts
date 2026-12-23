@@ -1,6 +1,7 @@
 import {
   ORCAD_UPDATE_CHATS_RUNNING_CODE,
   ORCAD_UPDATE_CHATS_UNCOUNTED_CODE,
+  ORCAD_UPDATE_LEGACY_CHATS_CODE,
   type OrcadManagedPendingMigrationRow,
   type OrcadManagedRuntimeStatus
 } from '../../../../../../shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
@@ -75,8 +76,14 @@ export function terminalCensusLabel(
 /** Copy for Update anyway; it states only what the forced update was verified to keep. */
 export function forceUpdateMessage(
   t: Translate = translate,
-  held: { uncounted?: true; liveTerminals?: number } = {}
+  held: { uncounted?: true; legacyChatHandoff?: true; liveTerminals?: number } = {}
 ): string {
+  if (held.legacyChatHandoff) {
+    return t(
+      'auto.components.settings.managedServers.row.forceUpdateLegacyChats',
+      'Current chats and terminals can keep running. This older server could interrupt messages sent during the update. Wait until it finishes to send more.'
+    )
+  }
   if (held.uncounted) {
     return uncountedForceUpdateMessage(t)
   }
@@ -225,6 +232,9 @@ export function managedServerOutcomeLabel(
       'auto.components.settings.managedServers.outcome.preflightFailed',
       'Not done: the new Orca server failed its startup check on this host, so Orca left the host as it was.'
     )
+  }
+  if (code === ORCAD_UPDATE_LEGACY_CHATS_CODE) {
+    return forceUpdateMessage(t, { legacyChatHandoff: true })
   }
   if (code === ORCAD_UPDATE_CHATS_RUNNING_CODE) {
     const title = result.firstBlockingChatTitle?.trim()

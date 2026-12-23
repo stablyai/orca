@@ -14992,6 +14992,7 @@
             "updateAnyway": "Actualizar de todos modos",
             "notNow": "Ahora no",
             "forceUpdate": "Los terminales siguen ejecutándose y se reconectan tras reiniciar el servidor.",
+            "forceUpdateLegacyChats": "Los chats y terminales actuales pueden seguir funcionando. Este servidor antiguo podría interrumpir la entrega de mensajes enviados durante la actualización. Espera a que termine antes de enviar más mensajes.",
             "forceUpdateUncounted": "Orca no pudo contar los terminales de este host. La actualización solo continúa si no hay ningún daemon de terminal ejecutándose allí, y los terminales que ejecute el propio servidor de Orca se cerrarán."
           },
           "description": "Orca se instala en un host SSH vacío y se mantiene actualizado.",

@@ -15648,6 +15648,7 @@
             "updateAnyway": "Mettre à jour quand même",
             "notNow": "Pas maintenant",
             "forceUpdate": "Les terminaux continuent de fonctionner et se reconnectent après le redémarrage du serveur.",
+            "forceUpdateLegacyChats": "Les chats et terminaux en cours peuvent rester actifs. Cet ancien serveur risque d’interrompre la transmission des messages envoyés pendant la mise à jour. Attendez la fin de la mise à jour avant d’envoyer d’autres messages.",
             "forceUpdateUncounted": "Orca n'a pas pu compter les terminaux de cet hôte. La mise à jour n'a lieu que si aucun démon de terminal n'y est en cours d'exécution, et tous les terminaux exécutés par le serveur d'Orca lui-même seront fermés."
           },
           "description": "Orca s’installe sur un hôte SSH vide et se maintient à jour.",

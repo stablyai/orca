@@ -1,4 +1,9 @@
 import { expect, it } from 'vitest'
+import {
+  orcadUpdateConsent,
+  readOrcadUpdateConsent
+} from '../../../shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
+import { managedOrcadUpdateForce } from '../lifecycle/orcad-managed-update-decision'
 import type { OrcadTerminalCensus } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-terminal-census'
 import { emptyOrcadActivationRecord } from './orcad-activation-record'
 import {
@@ -52,5 +57,28 @@ it('refuses a newly busy direct chat even when the last terminal exited before t
   })
   expect(refuseIncompleteRecount(kept, { ...direct, updateBlockingChats: 0 })).toMatchObject({
     action: 'defer'
+  })
+})
+
+it('requires separate consent for a legacy handoff and still protects a late direct chat', () => {
+  const legacy = { ...kept, legacyChatHandoff: true as const }
+  expect(plan(legacy)).toMatchObject({ code: 'orcad_update_legacy_chats' })
+  expect(plan({ ...legacy, liveSessions: 2 }, 'live-terminals')).toMatchObject({
+    code: 'orcad_update_legacy_chats'
+  })
+  expect(plan(legacy, true)).toMatchObject({ code: 'orcad_update_legacy_chats' })
+  const consent = orcadUpdateConsent('v1', 'legacy-chats')
+  const pastLiveTerminals = readOrcadUpdateConsent(JSON.parse(JSON.stringify(consent)))
+  expect(pastLiveTerminals).toEqual({ incumbentVersion: 'v1', legacyChatHandoff: true })
+  const force = managedOrcadUpdateForce({ pastLiveTerminals })
+  expect(plan(legacy, force)).toMatchObject({ action: 'proceed', preservesLiveDaemon: true })
+  expect(plan({ ...legacy, updateBlockingChats: 1 }, force)).toMatchObject({
+    code: 'orcad_update_chats_running'
+  })
+  expect(plan({ ...legacy, updateBlockingChats: null }, force)).toMatchObject({
+    code: 'orcad_update_chats_uncounted'
+  })
+  expect(plan({ ...legacy, daemonProtocolVersion: 61 }, force)).toMatchObject({
+    code: 'orcad_update_strands_live_terminals'
   })
 })

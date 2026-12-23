@@ -15790,6 +15790,7 @@
             "updateAnyway": "Update anyway",
             "notNow": "Not now",
             "forceUpdate": "Terminals keep running and reconnect after the server restarts.",
+            "forceUpdateLegacyChats": "Current chats and terminals can keep running. This older server could interrupt messages sent during the update. Wait until it finishes to send more.",
             "forceUpdateUncounted": "Orca couldn’t count the terminals on this host. The update goes ahead only if no terminal daemon is running there, and any terminals Orca’s server runs itself will end."
           },
           "description": "Orca installs itself on an empty SSH host and keeps itself up to date.",

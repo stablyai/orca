@@ -147,8 +147,7 @@ export function RemoteServerAboutRow({
   }
 
   return (
-    // Narrow cards keep the control on the name line and give the subtitle the full width beneath
-    // it, so a warning or version is never cut short by the button.
+    // On narrow cards the longer confirmation goes below its warning, leaving room for the host name.
     <div
       data-settings-row=""
       className="relative grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3"
@@ -160,7 +159,13 @@ export function RemoteServerAboutRow({
         <StatusGlyph entry={entry} />
       </span>
       {/* Shortened in the middle so hosts sharing a long prefix stay distinguishable. */}
-      <div title={entry.name} className="col-start-2 row-start-1 flex min-w-0 text-sm">
+      <div
+        title={entry.name}
+        className={cn(
+          'col-start-2 row-start-1 flex min-w-0 text-sm',
+          entry.updateAnyway && '@max-xs/about-servers:col-end-4'
+        )}
+      >
         {/* Assistive tech reads the full host; the shortened one is visual only. */}
         <span className="sr-only">{entry.name}</span>
         <span aria-hidden className="flex min-w-0 flex-1">
@@ -182,7 +187,14 @@ export function RemoteServerAboutRow({
           {actionHelp}
         </span>
       ) : null}
-      <div className="col-start-3 row-start-1 row-end-3 flex justify-end @max-xs/about-servers:row-end-2">
+      <div
+        className={cn(
+          'col-start-3 row-start-1 row-end-3 flex justify-end',
+          entry.updateAnyway
+            ? '@max-xs/about-servers:col-start-2 @max-xs/about-servers:col-end-4 @max-xs/about-servers:row-start-4 @max-xs/about-servers:row-end-5 @max-xs/about-servers:mt-2'
+            : '@max-xs/about-servers:row-end-2'
+        )}
+      >
         {entry.phase === 'available' || failed ? (
           <ServerRestartButton
             label={

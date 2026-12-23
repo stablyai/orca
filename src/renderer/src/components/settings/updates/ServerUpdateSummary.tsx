@@ -19,8 +19,12 @@ function serverSummaryParts(entries: RemoteServerUpdateEntry[], t: Translate): S
   const offered = entries.filter(
     (entry) => entry.phase === 'available' && isRemoteServerBatchUpdatable(entry)
   )
-  const deferred = offered.filter((entry) => entry.managedOverSsh && entry.error).length
-  const available = offered.length - deferred
+  const retryable = offered.filter((entry) => entry.managedOverSsh && entry.error).length
+  const available = offered.length - retryable
+  const deferred =
+    retryable +
+    entries.filter((entry) => entry.phase === 'available' && entry.updateAnyway?.legacyChatHandoff)
+      .length
   const failed = count('failed')
   const settled = entries.filter((entry) => entry.phase === 'current' || entry.phase === 'updated')
   // A newer server needs nothing from its own updater; this app is the one behind.

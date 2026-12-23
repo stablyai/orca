@@ -32,6 +32,8 @@ export const OrcadTerminalCensusSchema = lazyZodSchema(() =>
 export type OrcadTerminalCensus = z.infer<typeof OrcadTerminalCensusSchema> & {
   /** Client-side stamp, never on the wire: the desktop's census client parsed a server reply. */
   answered?: true
+  /** Client-only. Legacy quit impact verified current relays, but cannot close chat admission. */
+  legacyChatHandoff?: true
   /** Client-side, never on the wire: the check that left an unanswered census uncounted. */
   unansweredBecause?: string
   /** Client-side, never on the wire: the incumbent orcad is proven not running, so it runs no terminals itself. */

@@ -14752,6 +14752,7 @@
             "updateAnyway": "仍然更新",
             "notNow": "暂不",
             "forceUpdate": "终端会继续运行，并在服务器重启后重新连接。",
+            "forceUpdateLegacyChats": "当前的聊天和终端可以继续运行。此服务器版本较旧，更新期间发送的消息可能无法送达。请等更新完成后再发送新消息。",
             "forceUpdateUncounted": "Orca 无法统计此主机上的终端数量。只有在该主机上没有终端守护进程运行时才会继续更新，且由 Orca 服务器自身运行的终端都会结束"
           },
           "description": "Orca 会将自身安装到空的 SSH 主机上，并自动保持最新",

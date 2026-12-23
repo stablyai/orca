@@ -129,7 +129,10 @@ export async function requestOrcadTerminalCensus(
     }
     // Older hosts count all attached providers. Only the same runtime's quit assessment can clear that hold.
     const { chatSessions, liveSessions, liveRelays } = census
-    const fallback = chatSessions === 0 ? census : { ...census, updateBlockingChats: chatSessions }
+    const fallback =
+      chatSessions === 0 && !liveRelays
+        ? census
+        : { ...census, updateBlockingChats: chatSessions || null }
     if (
       chatSessions === null ||
       (chatSessions === 0 && !liveRelays) ||
@@ -152,6 +155,7 @@ export async function requestOrcadTerminalCensus(
     return {
       ...census,
       updateBlockingChats: impact.chats.length,
+      ...(impact.chats.length === 0 ? { legacyChatHandoff: true as const } : {}),
       ...(title ? { firstBlockingChatTitle: title } : {})
     }
   } catch {

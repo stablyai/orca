@@ -1,5 +1,6 @@
 /** Desktop-only WSL host IPC; never part of the wire protocol (C7). */
 import type { WslHostCopyParams } from './wsl-host-failure-copy'
+import type { OrcadManagedPastLiveTerminals } from '../orcad-lifecycle/orcad-managed-runtime'
 
 export const WSL_HOST_STATUS_CHANNEL = 'wslHosts:statusChanged'
 /** Main's capability changed mid-run, such as a live policy block stopping new work. */
@@ -67,12 +68,8 @@ export type WslHostUpdateIntent = 'update' | 'force'
  */
 export const ORCAD_NOT_WSL_HOST_LAUNCH_DEFERRAL_CODE = 'orcad_not_started_as_wsl_host'
 
-/**
- * Update past live terminals with Update's admission (so a newer Orca's host still refuses),
- * pinned to the build the deferral was decided over. Counted terminals survive on their daemon;
- * `uncounted` is the confirmed Update anyway, where terminals the server runs itself end.
- */
-export type WslHostPastLiveTerminals = { incumbentVersion: string | null; uncounted?: true }
+/** WSL and SSH use the same build pin and scope for an explicit update. */
+export type WslHostPastLiveTerminals = OrcadManagedPastLiveTerminals
 
 /** A host a newer Orca runs refused this build: only Force (or updating Orca) changes that. */
 export const ORCAD_HOST_NEWER_DEFERRAL_CODE = 'orcad_host_newer'

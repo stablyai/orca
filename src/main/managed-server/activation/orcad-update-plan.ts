@@ -3,6 +3,7 @@ import { sliceAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-s
 import type { OrcadActivationRecord } from './orcad-activation-record'
 import {
   ORCAD_UPDATE_CHATS_RUNNING_CODE,
+  ORCAD_UPDATE_LEGACY_CHATS_CODE,
   ORCAD_UPDATE_CHATS_UNCOUNTED_CODE
 } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
 import {
@@ -67,8 +68,8 @@ export function refuseIncompleteRecount(
     : null
 }
 
-/** `live-terminals` passes only a counted live-terminal deferral, never an uncounted census. */
-export type OrcadUpdateForce = boolean | 'live-terminals'
+/** Only the legacy confirmation accepts new messages racing handoff. Neither confirmation passes an unknown count. */
+export type OrcadUpdateForce = boolean | 'live-terminals' | 'legacy-chats'
 
 export type OrcadUpdateDeferCode =
   | 'orcad_update_terminals_running'
@@ -77,6 +78,7 @@ export type OrcadUpdateDeferCode =
   | 'orcad_update_daemon_protocol_unverifiable'
   | 'orcad_update_ends_in_process_terminals'
   | typeof ORCAD_UPDATE_CHATS_RUNNING_CODE
+  | typeof ORCAD_UPDATE_LEGACY_CHATS_CODE
   | typeof ORCAD_UPDATE_CHATS_UNCOUNTED_CODE
 
 /** Defer live-session mixed-build pairs unless the operator chooses force; force cannot authorize an unsupported daemon protocol. */
@@ -201,7 +203,8 @@ export function planOrcadUpdate(input: {
     liveSessions > 0 &&
     liveSessions === input.census.liveRelays &&
     input.census.updateBlockingChats === 0
-  if ((input.force || onlyKeptChats) && crossing.state === 'unverifiable') {
+  const legacy = input.census.legacyChatHandoff
+  if ((input.force || onlyKeptChats || legacy) && crossing.state === 'unverifiable') {
     return {
       action: 'defer',
       code: 'orcad_update_daemon_protocol_unverifiable',
@@ -237,6 +240,14 @@ export function planOrcadUpdate(input: {
           'daemon will be preserved across the restart, and the outgoing version directory ' +
           'stays pinned against GC.'
       ]
+    }
+  }
+  if (legacy && input.force !== 'legacy-chats') {
+    return {
+      action: 'defer',
+      code: ORCAD_UPDATE_LEGACY_CHATS_CODE,
+      reason:
+        'Current chats and terminals can keep running. This older server could interrupt messages sent during the update. Wait until it finishes to send more.'
     }
   }
   if (onlyKeptChats && crossing.state === 'attachable') {
