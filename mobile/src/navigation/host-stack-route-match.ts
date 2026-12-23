@@ -68,17 +68,21 @@ export function isSameScreen(
   )
 }
 
-export function sessionUpdateParams(
-  focused: HostStackNavigationRoute,
-  target: HostStackRouteTarget
-) {
-  // A pane request names its whole item intent: without an item it ends an earlier one.
-  const params = target.params.paneKey ? { botItem: '', ...target.params } : target.params
-  return replaceBotRequest(routeParam(focused.params, 'expectedBotRuntimeId'), params)
+// Names each open of a room on show, since its page moves between threads without touching native params.
+export const GROUP_ROOM_OPEN_PARAM = 'roomOpen'
+let groupRoomOpens = 0
+
+// Params merge in place, so a main room's empty threadId clears the thread that was open.
+export function inPlaceParams(target: HostStackRouteTarget): Readonly<Record<string, string>> {
+  return target.name === HOST_GROUP_ROUTE
+    ? { threadId: '', ...target.params, [GROUP_ROOM_OPEN_PARAM]: String(++groupRoomOpens) }
+    : target.params
 }
 
 // Params merge in place, so a main room's empty threadId leaves the thread on show.
 export function inPlaceParams(target: HostStackRouteTarget): Readonly<Record<string, string>> {
-  return target.name === HOST_GROUP_ROUTE ? { threadId: '', ...target.params } : target.params
+  return target.name === HOST_GROUP_ROUTE
+    ? { threadId: '', ...target.params, [GROUP_ROOM_OPEN_PARAM]: String(++groupRoomOpens) }
+    : target.params
 }
 }

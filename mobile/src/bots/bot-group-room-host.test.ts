@@ -18,6 +18,7 @@ import {
   botGroupRoomKey,
   botGroupRouteHref,
   botGroupRouteTarget,
+  botGroupScreenKey,
   parseGroupRouteExecutionHost
 } from './bot-group-room-host'
 
@@ -240,15 +241,49 @@ describe('botGroupRoomKey and botGroupRouteHref', () => {
       type: 'SET_PARAMS',
       target: 'host-stack',
       source: 'room',
-      payload: { params: { threadId: '', hostId: 'desktop', groupId: 'g1' } }
+      payload: {
+        params: { threadId: '', hostId: 'desktop', groupId: 'g1', roomOpen: expect.any(String) }
+      }
     })
     open('t1')
     expect(dispatch).toHaveBeenLastCalledWith({
       type: 'SET_PARAMS',
       target: 'host-stack',
       source: 'room',
-      payload: { params: { hostId: 'desktop', groupId: 'g1', threadId: 't1' } }
+      payload: {
+        params: { hostId: 'desktop', groupId: 'g1', threadId: 't1', roomOpen: expect.any(String) }
+      }
     })
     expect(push).not.toHaveBeenCalled()
+  })
+
+  it('reloads the room on show for each open, though its page moved threads on its own', () => {
+    const params: Record<string, string> = { hostId: 'desktop', groupId: 'g1' }
+    const route = { key: 'room', name: '[hostId]/group/[groupId]', params }
+    const state: HostStackNavigationState = {
+      routes: [{ name: 'h', state: { key: 'host-stack', routes: [route] } }]
+    }
+    // The native screen's key, after the open's params merge into the route.
+    const openedKey = (asked?: string) => {
+      const dispatch = vi.fn()
+      navigateToHostStackRoute(
+        { addListener: () => () => {}, dispatch, getState: () => state },
+        { push: vi.fn(), replace: vi.fn() },
+        'desktop',
+        botGroupRouteTarget('desktop', 'g1', undefined, asked),
+        true
+      )
+      expect(dispatch.mock.lastCall?.[0].type).toBe('SET_PARAMS')
+      route.params = { ...route.params, ...dispatch.mock.lastCall?.[0].payload.params }
+      const { threadId, roomOpen = '' } = route.params
+      return botGroupScreenKey(
+        { pathname: '/h/desktop/group/g1', ...(threadId ? { params: { threadId } } : {}) },
+        roomOpen
+      )
+    }
+    for (const asked of [undefined, 't1']) {
+      const first = openedKey(asked)
+      expect(openedKey(asked)).not.toBe(first)
+    }
   })
 })

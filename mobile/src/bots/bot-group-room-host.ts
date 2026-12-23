@@ -3,6 +3,8 @@ import {
   parseExecutionHostId,
   type ExecutionHostId
 } from '../../../src/shared/execution-host/execution-host'
+import type { BridgeInitRoute } from '../mobile-web-shell/bridge/protocol/bridge-init-route'
+import { shellScreenRouteKey } from '../mobile-web-shell/routing/shell-screen-route'
 import { HOST_GROUP_ROUTE, type HostStackRouteTarget } from '../navigation/host-stack-navigation'
 import { firstParam } from '../navigation/route-param-reader'
 import { workspaceRouteHref } from '../navigation/workspace-execution-host'
@@ -59,6 +61,12 @@ export function botGroupRouteHref(
   return executionHost && executionHost !== LOCAL_EXECUTION_HOST_ID
     ? workspaceRouteHref(base, executionHost)
     : base
+}
+
+/** The room screen's identity: a new open of the room on show reloads its page on the place it names. */
+export function botGroupScreenKey(route: BridgeInitRoute, roomOpen: string): string {
+  const key = shellScreenRouteKey(route)
+  return roomOpen === '' ? key : `${key}#${roomOpen}`
 }
 
 /** The room as a host stack route, for opens that put the computer's screen under it as a chat's do. */

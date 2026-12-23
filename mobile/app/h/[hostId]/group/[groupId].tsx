@@ -1,13 +1,14 @@
 import { useLocalSearchParams } from 'expo-router'
 import { workspaceRouteParams } from '../../../../src/navigation/workspace-execution-host'
 import { MobileWebShellScreen } from '../../../../src/mobile-web-shell/MobileWebShellScreen'
-import {
-  shellScreenRoute,
-  shellScreenRouteKey
-} from '../../../../src/mobile-web-shell/routing/shell-screen-route'
+import { shellScreenRoute } from '../../../../src/mobile-web-shell/routing/shell-screen-route'
 import { PageRouteUnavailableScreen } from '../../../../src/mobile-web-shell/presentation/PageRouteUnavailableScreen'
 import { firstParam } from '../../../../src/navigation/route-param-reader'
-import { parseGroupRouteExecutionHost } from '../../../../src/bots/bot-group-room-host'
+import {
+  botGroupScreenKey,
+  parseGroupRouteExecutionHost
+} from '../../../../src/bots/bot-group-room-host'
+import { GROUP_ROOM_OPEN_PARAM } from '../../../../src/navigation/host-stack-route-match'
 
 // Keep the native shell under the paired desktop's HostStatusGatesContext so it fetches the desktop's
 // web bundle rather than checking an SSH server for mobileWeb.bundle.v1; the web page wraps itself in
@@ -18,6 +19,7 @@ export default function MobileBotGroupRoute() {
     groupId?: string | string[]
     threadId?: string | string[]
     executionHost?: string | string[]
+    [GROUP_ROOM_OPEN_PARAM]?: string | string[]
   }>()
   const hostId = firstParam(params.hostId)
   const groupId = firstParam(params.groupId)
@@ -41,5 +43,11 @@ export default function MobileBotGroupRoute() {
     return <PageRouteUnavailableScreen hostId={hostId} />
   }
   // Keyed on the room and the computer it runs on: a session keeps the grants and route it opened with.
-  return <MobileWebShellScreen key={shellScreenRouteKey(route)} hostId={hostId} route={route} />
+  return (
+    <MobileWebShellScreen
+      key={botGroupScreenKey(route, firstParam(params[GROUP_ROOM_OPEN_PARAM]))}
+      hostId={hostId}
+      route={route}
+    />
+  )
 }
