@@ -56,11 +56,18 @@ export async function unlistedLocalDomainFile(
   fileList: RuntimeFileListState,
   getContext: () => TabEntryFileContext
 ): Promise<ExistingFileMatch | null> {
+  // Never forward URL parameters or fragments to the workspace file host.
+  if (/[?#]/.test(query)) {
+    throw new TabEntrySelectionRequired()
+  }
+  if (query.trimEnd().endsWith('/')) {
+    return null
+  }
   let relativePath: string
   try {
     relativePath = validateNewTabEntryRelativePath(query)
   } catch {
-    return null
+    throw new TabEntrySelectionRequired()
   }
   let context: TabEntryFileContext
   try {

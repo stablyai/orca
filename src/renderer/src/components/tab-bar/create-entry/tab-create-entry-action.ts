@@ -260,7 +260,8 @@ export async function openTabEntryWithOperations({
   await openExistingFile({
     assertCurrent,
     implicitLocalPath,
-    isCurrent: implicitLocalPath ? isCurrent : undefined,
+    // An accepted create may already have changed the workspace.
+    isCurrent: classification.kind === 'new-file' ? undefined : isCurrent,
     context: runtimeContext,
     groupId,
     operations,
