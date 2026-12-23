@@ -26307,6 +26307,7 @@
         "orcaYamlApprovalTitle": "orca.yaml scripts",
         "orcaYamlApprovalDescription": "Approve shared repository scripts to run without prompting.",
         "orcaYamlApproved": "Approved",
+        "orcaYamlApprovalUnavailable": "Server approval unavailable",
         "orcaYamlNeedsApproval": "Needs approval",
         "approveOrcaYaml": "Approve",
         "approveOrcaYamlAria": "Approve orca.yaml scripts",
