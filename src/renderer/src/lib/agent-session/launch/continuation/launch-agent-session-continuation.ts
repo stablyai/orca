@@ -159,6 +159,10 @@ export async function launchAgentSessionContinuation({
         notifyDeliveryUnconfirmed(label, prompt)
         return
       }
+      // An unsent prompt waits in the composer the launch just revealed; nothing was sent.
+      if (keepPromptUnsent) {
+        return
+      }
       toast.success(
         translate(
           'components.agentSessionContinuation.sent',
