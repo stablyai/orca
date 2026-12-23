@@ -108,6 +108,7 @@ export async function openCodexThread(
     commandEnv?: Record<string, string>
     developerInstructions?: string
     botChat?: boolean
+    hideFromDesktop?: boolean
     ephemeral?: boolean
     resumeEvidence?: CodexResumeEvidence
   },

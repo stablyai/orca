@@ -1699,6 +1699,10 @@
       "permissionOverrideMore_other": "另外 {{count}} 個",
       "permissionOverridesUse": "使用 {{mode}}",
       "approveForMe": "代為核准",
+      "codexDesktopRecents": {
+        "title": "在桌面端最近列表中隱藏 Orca 新建的所有 Codex 聊天",
+        "description": "同時隱藏使用者主動建立的 Codex 聊天，仍可在 Orca 中繼續對話。既有聊天、分支聊天及 CLI 工作階段維持原有顯示方式。"
+      },
       "codexHistorySharing": {
         "title": "在帳戶之間共用 Codex 歷史記錄",
         "description": "跨 Codex 帳戶繼續聊天，包括 ~/.codex。關閉後仍會保留已共用的記錄。",

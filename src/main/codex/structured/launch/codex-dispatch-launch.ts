@@ -3,12 +3,15 @@ import type { CodexStructuredLaunch } from '../session-lifecycle/codex-structure
 
 export function shouldAttachOrcaChat(launch: {
   botChat?: boolean
+  hideFromDesktop?: boolean
   ephemeral?: boolean
   commandEnv?: Record<string, string>
 }): boolean {
   return (
     !launch.ephemeral &&
-    (launch.botChat === true || isStructuredWorkerHandle(launch.commandEnv?.ORCA_TERMINAL_HANDLE))
+    (launch.hideFromDesktop === true ||
+      launch.botChat === true ||
+      isStructuredWorkerHandle(launch.commandEnv?.ORCA_TERMINAL_HANDLE))
   )
 }
 

@@ -79,6 +79,15 @@ it('keeps simultaneous dispatches attached to one clean parent and never copies 
   const bot = await openCodexThread(connection, { ...launch, botChat: true }, 1000)
   expect(bot.thread?.attachedToThreadId).toBe(parent)
   expect(bot.threadId).not.toBe(first.threadId)
+  const hidden = await openCodexThread(connection, { ...launch, hideFromDesktop: true }, 1000)
+  expect(hidden.thread?.attachedToThreadId).toBe(parent)
+  expect(hidden.threadId).not.toBe(bot.threadId)
+  const ephemeral = await openCodexThread(
+    connection,
+    { ...launch, hideFromDesktop: true, ephemeral: true },
+    1000
+  )
+  expect(ephemeral.thread?.attachedToThreadId).toBeUndefined()
   const original = parents.get(String(parent))!
   original.preview = 'An unrelated user message'
   const next = await open('structworker_c')

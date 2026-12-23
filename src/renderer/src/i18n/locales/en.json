@@ -1695,6 +1695,10 @@
       "permissionOverrideMore_other": "and {{count}} more",
       "permissionOverridesUse": "Use {{mode}}",
       "approveForMe": "approve for me",
+      "codexDesktopRecents": {
+        "title": "Hide all new Orca Codex chats from Desktop Recents",
+        "description": "Also hide user-started Codex chats while keeping them resumable in Orca. Existing chats, forks and CLI sessions keep their normal visibility."
+      },
       "codexHistorySharing": {
         "title": "Share Codex history across accounts",
         "description": "Resume chats across Codex accounts, including ~/.codex. Turning this off leaves shared history intact.",

@@ -91,6 +91,9 @@ function createCodexAdapter(context: StructuredAgentAdapterContext): StructuredA
         structuredAgentLaunchSources(context),
         codexStructuredLaunchPart({
           ...(deps.isBotChatWorkspace ? { isBotChatWorkspace: deps.isBotChatWorkspace } : {}),
+          ...(deps.codexHideAllNativeChatsFromDesktop
+            ? { hideAllNativeChatsFromDesktop: deps.codexHideAllNativeChatsFromDesktop }
+            : {}),
           resolveLaunchArgs: () => deps.resolveLaunchArgs('codex'),
           savedSession: savedProviderTurns(context),
           ...(deps.prepareLaunchAccountHome

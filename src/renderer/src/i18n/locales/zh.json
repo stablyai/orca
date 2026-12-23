@@ -641,6 +641,10 @@
       "rowPermissionsLabel": "{{agent}} 权限",
       "replaceWithPermissionMode": "替换为{{mode}}",
       "approveForMe": "代我批准",
+      "codexDesktopRecents": {
+        "title": "在桌面端最近列表中隐藏 Orca 新建的所有 Codex 聊天",
+        "description": "同时隐藏用户主动创建的 Codex 聊天，仍可在 Orca 中继续对话。已有聊天、分叉聊天及 CLI 会话保持原有显示方式。"
+      },
       "codexHistorySharing": {
         "title": "在账户之间共享 Codex 历史记录",
         "description": "跨 Codex 账户继续聊天，包括 ~/.codex。关闭后，已共享的历史记录仍会保留。",
