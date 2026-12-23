@@ -5,6 +5,7 @@ on:
     paths:
       - 'config/bundled-bun-aot-runtime.cjs'
       - 'config/scripts/desktop-build/build-desktop-bun-aot-runtime.mjs'
+      - 'config/scripts/desktop-build/mac-bun-aot-compiler.mjs'
       - 'config/scripts/desktop-build/orca-runtime-*.ts'
       - 'config/scripts/native-build/macos/*sqlite-macos*'
       - 'src/shared/runtime/bun-aot-sqlite-library.ts'
