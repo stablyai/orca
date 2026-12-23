@@ -40,7 +40,8 @@ import { useBotHomeStatus } from './use-bot-home-status'
 import {
   botRowLimit,
   usageLimitStopText,
-  type BotRowLimit
+  type BotRowLimit,
+  type UsageLimitStop
 } from '../../../../shared/bots/bot-usage-limit-stop'
 import { useBotUsageLimitStops } from './use-bot-usage-limit-stops'
 
@@ -263,7 +264,8 @@ export function BotRowLineText({
   quietPlace = false
 }: {
   line: BotRowLine | null
-  limit?: BotRowLimit | null
+  /** Its place and stop; the pop-out's card carries only these. */
+  limit?: (Pick<BotRowLimit, 'place'> & { stop: UsageLimitStop }) | null
   /** Shown when there is no line: the bot's purpose. */
   fallback?: string | null
   now: number

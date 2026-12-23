@@ -70,7 +70,7 @@ export function BotHoverDetails({
   const t = useTranslate()
   const shareLine = useBotShareLine(bot)
   const others = useBotOthersWorkScope(windowKey ? null : bot)
-  const current = useWorktreeAgentRows(workspaceId).find(
+  const current = useWorktreeAgentRows(workspaceId, true, bot.hostId).find(
     (row) => row.state === 'working' && !others.hasPane(row.paneKey)
   )
   const action = current

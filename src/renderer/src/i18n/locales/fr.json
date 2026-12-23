@@ -30512,6 +30512,7 @@
       "importCookies": "Importer des cookies",
       "spaceTitle": "Espace Orca bêta",
       "dashboardTitle": "Tableau de bord des agents Orca",
+      "botDashboardTitle": "Tableau de bord des bots Orca",
       "cookieFiles": "Fichiers de cookies",
       "allFiles": "Tous les fichiers",
       "importPetBundle": "Choisir un paquet .codex-pet",
@@ -35776,6 +35777,29 @@
       "thisChatOnly": "Ce chat uniquement",
       "defaultStays": "L’agent par défaut de {{name}} reste {{agent}}. Changez-le dans le Home Chat pour le modifier."
     }
+  },
+  "botDashboard": {
+    "title": "Bots",
+    "open": "Tableau de bord des bots",
+    "close": "Fermer le tableau de bord des bots",
+    "lane": {
+      "needsYou": "Vous concerne",
+      "working": "En cours",
+      "waiting": "En attente"
+    },
+    "search": {
+      "placeholder": "Rechercher un bot, un ordinateur ou un groupe…",
+      "label": "Rechercher des bots"
+    },
+    "filters": {
+      "thisComputer": "Cet ordinateur",
+      "computer": "Ordinateur",
+      "group": "Groupe"
+    },
+    "settingsLabel": "Réglages du tableau de bord des bots",
+    "modeAriaLabel": "Mode d’ouverture du tableau de bord des bots",
+    "reattach": "Revenir dans la fenêtre principale",
+    "reattachTooltip": "Réafficher le tableau à côté de la barre latérale"
   },
   "plugins": {
     "catalogWindowsGitMissing": "Orca ne trouve pas Git sous Windows. Git dans WSL seul ne suffit pas. Installez Git pour Windows ou ajoutez Git au PATH de Windows, puis redémarrez Orca et actualisez.",
