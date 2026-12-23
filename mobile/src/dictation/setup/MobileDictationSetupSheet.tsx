@@ -18,7 +18,6 @@ import {
   cloudModelNeedsKey,
   dictationModelLabel,
   dictationModelRowAction,
-  dictationSetupErrorMessage,
   downloadDictationModel,
   DictationHostUpdateError,
   fetchDictationSetup,
@@ -27,6 +26,11 @@ import {
   type MobileSpeechModel,
   type MobileSpeechSetup
 } from '../mobile-dictation-setup'
+import {
+  dictationSheetErrorMessage,
+  remainingDictationError,
+  type DictationSetupError
+} from './dictation-setup-error'
 
 const POLL_INTERVAL_MS = 1500
 
@@ -36,31 +40,6 @@ type Props = {
   onClose: () => void
   // Called after the user reaches a ready+enabled state, so the caller can retry.
   onReady?: () => void
-}
-
-type SetupError =
-  | { message: string }
-  | { kind: 'load' | 'download' | 'select' | 'update' }
-  /** The computer, or the server it reaches, needs a newer Orca for voice setup from a phone. */
-  | { kind: 'host-update' }
-
-function setupErrorMessage(
-  error: Exclude<SetupError, { kind: 'host-update' }>,
-  t: Translate
-): string {
-  if ('message' in error) {
-    return dictationSetupErrorMessage(error.message, t)
-  }
-  switch (error.kind) {
-    case 'load':
-      return t('components.dictationSetupSheet.loadFailed', 'Failed to load')
-    case 'download':
-      return t('components.dictationSetupSheet.downloadFailed', 'Download failed')
-    case 'select':
-      return t('components.dictationSetupSheet.selectFailed', 'Could not select model')
-    case 'update':
-      return t('components.dictationSetupSheet.updateFailed', 'Could not update')
-  }
 }
 
 function formatSize(bytes: number | null | undefined, t: Translate, locale: string): string {
@@ -86,6 +65,10 @@ function modelMetadata(model: MobileSpeechModel, t: Translate, locale: string): 
     : details
 }
 
+function newSetupRequests() {
+  return { revision: 0, modelRevision: 0, pending: 0, reread: false }
+}
+
 // Configure paired computer’s dictation/model from phone; poll while download is in flight.
 export function MobileDictationSetupSheet({ visible, client, onClose, onReady }: Props) {
   const colors = useMobileColors()
@@ -93,11 +76,9 @@ export function MobileDictationSetupSheet({ visible, client, onClose, onReady }:
   const t = useMobileTranslation()
   const intlLocale = intlLocaleFor(useMobileUiLocale())
   const [setup, setSetup] = useState<MobileSpeechSetup | null>(null)
-  const [loadError, setLoadError] = useState<SetupError | null>(null)
-  const [actionError, setActionError] = useState<SetupError | null>(null)
-  const error = actionError ?? loadError
+  const [error, setError] = useState<DictationSetupError | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
-  const requests = useRef({ revision: 0, pending: 0, reread: false })
+  const requests = useRef(newSetupRequests())
 
   const [last, setLast] = useState({ visible, client })
   if (last.visible !== visible || last.client !== client) {
@@ -106,15 +87,14 @@ export function MobileDictationSetupSheet({ visible, client, onClose, onReady }:
       setSetup(null)
     }
     if (visible) {
-      setLoadError(null)
-      setActionError(null)
+      setError(null)
       setBusy(null)
     }
   }
 
   useLayoutEffect(
     () => () => {
-      requests.current = { revision: 0, pending: 0, reread: false }
+      requests.current = newSetupRequests()
     },
     [visible, client]
   )
@@ -134,13 +114,13 @@ export function MobileDictationSetupSheet({ visible, client, onClose, onReady }:
         return undefined
       }
       setSetup(next)
-      setLoadError(null)
+      setError((failure) => remainingDictationError(failure, next))
       return next.models.some(isModelInFlight)
     } catch (err) {
       if (outdated()) {
         return undefined
       }
-      setLoadError(
+      setError(
         err instanceof DictationHostUpdateError
           ? { kind: 'host-update' }
           : err instanceof Error
@@ -167,7 +147,7 @@ export function MobileDictationSetupSheet({ visible, client, onClose, onReady }:
     // The download starts on the computer now; its end is shown, not buzzed.
     triggerSelection()
     setBusy(model.id)
-    setActionError(null)
+    setError(null)
     try {
       await downloadDictationModel(client, model.id)
       if (opening === requests.current) {
@@ -176,7 +156,11 @@ export function MobileDictationSetupSheet({ visible, client, onClose, onReady }:
     } catch (err) {
       if (opening === requests.current) {
         triggerError()
-        setActionError(err instanceof Error ? { message: err.message } : { kind: 'download' })
+        setError({
+          kind: 'download',
+          modelId: model.id,
+          ...(err instanceof Error ? { message: err.message } : {})
+        })
       }
     } finally {
       if (opening === requests.current) {
@@ -191,30 +175,37 @@ export function MobileDictationSetupSheet({ visible, client, onClose, onReady }:
     }
     const opening = requests.current
     const revision = ++opening.revision
-    const current = () => opening === requests.current && opening.revision === revision
     opening.pending++
     if (modelId) {
+      opening.modelRevision = revision
       triggerSelection()
       setBusy(modelId)
     }
-    setActionError(null)
+    setError(null)
     try {
       const next = await setDictationConfig(client, modelId ? { enabled, modelId } : { enabled })
-      if (current()) {
+      if (opening === requests.current && opening.revision === revision) {
         setSetup(next)
-        setLoadError(null)
+        setError((failure) => remainingDictationError(failure, next))
         if (modelId) {
           onReady?.()
         }
       }
     } catch (err) {
-      if (current()) {
+      if (
+        opening === requests.current &&
+        (modelId ? opening.modelRevision : opening.revision) === revision
+      ) {
         opening.reread = true
         if (modelId) {
           triggerError()
         }
         const kind = modelId ? 'select' : 'update'
-        setActionError(err instanceof Error ? { message: err.message } : { kind })
+        const failure: DictationSetupError = {
+          ...(err instanceof Error ? { message: err.message } : { kind }),
+          requested: modelId ? { modelId } : { enabled }
+        }
+        setError((prior) => (prior && 'requested' in prior && prior.requested ? prior : failure))
       }
     } finally {
       opening.pending--
@@ -354,7 +345,7 @@ export function MobileDictationSetupSheet({ visible, client, onClose, onReady }:
             )}
           />
         ) : error ? (
-          <Text style={styles.error}>{setupErrorMessage(error, t)}</Text>
+          <Text style={styles.error}>{dictationSheetErrorMessage(error, t)}</Text>
         ) : null}
       </View>
     </BottomDrawer>
