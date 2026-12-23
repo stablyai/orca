@@ -4,6 +4,11 @@ import {
   type NativeChatTurnDiff
 } from '../../../../../../src/shared/native-chat/tools/native-chat-turn-diffs'
 import { MobileNativeChatTurnDiffRollup } from '../tool-results/MobileNativeChatTurnDiffRollup'
+import {
+  MobileNativeChatCardRowContext,
+  useMobileNativeChatCardRow
+} from '../kit/mobile-native-chat-open-cards'
+import { MobileNativeChatDisclosureContext } from '../viewport/mobile-native-chat-disclosure-store'
 import { memo, useContext, useMemo, type ComponentProps } from 'react'
 import { View, type ViewStyle } from 'react-native'
 import {
@@ -87,6 +92,11 @@ export const MobileNativeChatRowContent = memo(function MobileNativeChatRowConte
     }
   }, [source])
   const { message } = props
+  const cardRow = useMobileNativeChatCardRow(
+    useContext(MobileNativeChatDisclosureContext)?.cards,
+    props.rowKey ?? message.id,
+    message.timestamp ?? 0
+  )
   // Mail a request card already shows draws nothing, so it keeps no gap either.
   const folded = useMobileFoldedIntoBotRequest(
     message.role === 'user' || message.agentStart ? message.from : undefined
@@ -121,18 +131,20 @@ export const MobileNativeChatRowContent = memo(function MobileNativeChatRowConte
         <MobileNativeChatTimeStamp fontScale={props.fontScale ?? 1} />
         <MobileNativeChatQuietTurnContext.Provider value={quietTurn}>
           <MobileNativeChatImageRowContext.Provider value={props.rowKey ?? props.message.id}>
-            <MobileNativeChatMessage
-              {...props}
-              foldedIntoRequest={folded}
-              beforeActions={
-                diffBeforeActions ? (
-                  // A card under the reply's words, a card's gap from them; copy and ⋯ keep their own.
-                  <View style={{ paddingTop: MOBILE_NATIVE_CHAT_GAP.card }}>
-                    <TurnDiffOutcome diff={turnDiff} fontScale={props.fontScale ?? 1} inRow />
-                  </View>
-                ) : undefined
-              }
-            />
+            <MobileNativeChatCardRowContext value={cardRow}>
+              <MobileNativeChatMessage
+                {...props}
+                foldedIntoRequest={folded}
+                beforeActions={
+                  diffBeforeActions ? (
+                    // A card under the reply's words, a card's gap from them; copy and ⋯ keep their own.
+                    <View style={{ paddingTop: MOBILE_NATIVE_CHAT_GAP.card }}>
+                      <TurnDiffOutcome diff={turnDiff} fontScale={props.fontScale ?? 1} inRow />
+                    </View>
+                  ) : undefined
+                }
+              />
+            </MobileNativeChatCardRowContext>
           </MobileNativeChatImageRowContext.Provider>
         </MobileNativeChatQuietTurnContext.Provider>
       </View>

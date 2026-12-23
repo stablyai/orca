@@ -390,6 +390,16 @@
     },
     "threadsSplit": {
       "resize": "İleti dizileri bölümünün yüksekliğini ayarla"
+    },
+    "hoverCard": {
+      "pullRequest": "Pull request {{reference}}",
+      "mergeRequest": "Merge request {{reference}}",
+      "issue": "Sorun {{reference}}",
+      "startedByAutomation": "Bir otomasyon tarafından başlatıldı",
+      "startedBy": "Başlatan: {{name}}",
+      "madeWithCli": "Orca CLI ile oluşturuldu",
+      "stopPort": "Durdur",
+      "stopNamedPort": "Durdur: {{name}}"
     }
   },
   "app": {
@@ -33642,7 +33652,6 @@
       "hideBotWorkspaces": "Botların çalışma alanlarını gizle",
       "hideBotWorkspacesAria": "Botun oluşturduğu veya devraldığı çalışma alanlarını projelerinde gösterme; yalnızca botun altında listele",
       "madeBy": "Oluşturan: {{name}}",
-      "botHeader": "Bot",
       "moveToProject": "Projeye taşı",
       "heading": "Çalışma alanları · {{total}}"
     },

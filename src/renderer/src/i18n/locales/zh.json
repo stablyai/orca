@@ -27059,6 +27059,16 @@
     },
     "threadsSplit": {
       "resize": "调整对话区域的高度"
+    },
+    "hoverCard": {
+      "pullRequest": "PR {{reference}}",
+      "mergeRequest": "合并请求 {{reference}}",
+      "issue": "议题 {{reference}}",
+      "startedByAutomation": "由自动化启动",
+      "startedBy": "由 {{name}} 启动",
+      "madeWithCli": "使用 Orca CLI 创建",
+      "stopPort": "停止",
+      "stopNamedPort": "停止 {{name}}"
     }
   },
   "editor": {
@@ -34092,7 +34102,6 @@
       "hideBotWorkspaces": "隐藏 bot 工作区",
       "hideBotWorkspacesAria": "bot 创建或接管的工作区只列在该 bot 下，不列在其所属项目中",
       "madeBy": "由 {{name}} 创建",
-      "botHeader": "Bot",
       "moveToProject": "移至项目",
       "heading": "工作区 · {{total}}"
     },

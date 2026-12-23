@@ -444,6 +444,16 @@
     },
     "threadsSplit": {
       "resize": "Изменить высоту раздела обсуждений"
+    },
+    "hoverCard": {
+      "pullRequest": "Пул-реквест {{reference}}",
+      "mergeRequest": "Запрос на слияние {{reference}}",
+      "issue": "Задача {{reference}}",
+      "startedByAutomation": "Запущено автоматизацией",
+      "startedBy": "Запуск: {{name}}",
+      "madeWithCli": "Создано через Orca CLI",
+      "stopPort": "Остановить",
+      "stopNamedPort": "Остановить {{name}}"
     }
   },
   "app": {
@@ -34190,7 +34200,6 @@
       "hideBotWorkspaces": "Скрыть рабочие пространства ботов",
       "hideBotWorkspacesAria": "Показывать рабочие пространства бота, созданные или взятые им на себя, только под этим ботом, а не в их проекте",
       "madeBy": "Создал {{name}}",
-      "botHeader": "Бот",
       "moveToProject": "Переместить в проект",
       "heading": "Рабочие пространства · {{total}}"
     },
