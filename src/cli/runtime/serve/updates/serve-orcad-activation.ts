@@ -24,6 +24,7 @@ import {
 import type { RemoteHostPlatform } from '../../../../main/ssh/remote-host/ssh-remote-platform'
 import { orcadServeProcessSpec } from '../startup/serve-orcad-launch'
 import { supervisedStopSignal } from '../supervision/serve-supervised-stop'
+import { candidateFailureIsBuns } from './serve-orcad-bun-watch'
 import { launchForegroundCandidate } from './serve-orcad-candidate-launch'
 import {
   commitActivatedOrcadSlot,
@@ -284,7 +285,7 @@ export async function executeSupervisedOrcadCutover(options: {
           ? settle(
               judged.reason,
               true,
-              runtime.isStandalone
+              runtime.isStandalone && candidateFailureIsBuns(judged.exit)
                 ? { kind: 'rolled-back', rejected: { intent, reason: judged.reason } }
                 : rolledBack
             )

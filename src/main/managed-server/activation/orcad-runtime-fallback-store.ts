@@ -1,6 +1,7 @@
 /** The host's own memory of which runtime its server may use, so every client and supervisor agrees. */
 import {
   emptyOrcadRuntimeFallbackState,
+  mayRunOrcadOnBun,
   ORCAD_RUNTIME_FALLBACK_FILENAME,
   orcadRuntimePairOf,
   orcadSlotToRun,
@@ -11,6 +12,7 @@ import {
   type OrcadRuntimeFallbackState,
   type OrcadRuntimePair
 } from '../../../shared/remote-runtime/orcad-distribution/orcad-runtime-fallback'
+import { isSshCommandExitError } from '../../ssh/remote-exec/remote-exec-command'
 import { joinRemotePath } from '../../ssh/remote-host/ssh-remote-platform'
 import { RELAY_REMOTE_DIR } from '../install/remote-install-root'
 import {
@@ -24,6 +26,8 @@ import {
   writeOrcadActivationRecord
 } from './orcad-activation-record-store'
 
+/** How the bounded reader reports a file it will not return. */
+const UNREADABLE_RECORD_EXIT = 65
 const MAX_STATE_BYTES = 64 * 1024
 
 type FallbackTarget = OrcadRemoteExecTarget & { remoteHome: string }
@@ -44,7 +48,16 @@ export async function readOrcadRuntimeFallbackState(
   if (target.host.os !== 'linux') {
     return emptyOrcadRuntimeFallbackState()
   }
-  const read = await readBoundedOrcadRemoteRecord(target, statePath(target), MAX_STATE_BYTES)
+  let read
+  try {
+    read = await readBoundedOrcadRemoteRecord(target, statePath(target), MAX_STATE_BYTES)
+  } catch (error) {
+    // Only the host's own refusal, such as an oversized file, says the record itself is unusable.
+    if (isSshCommandExitError(error) && error.exitCode === UNREADABLE_RECORD_EXIT) {
+      return null
+    }
+    throw error
+  }
   return read.state === 'absent'
     ? emptyOrcadRuntimeFallbackState()
     : parseOrcadRuntimeFallbackState(read.raw)
@@ -58,17 +71,19 @@ function writeState(target: FallbackTarget, state: OrcadRuntimeFallbackState): P
   )
 }
 
-/** Call only once the Node slot passed its load check here; no Bun slot may be activated before it. */
+/** Call only once the Node slot passed its load check here. False when this host must stay off that Bun. */
 export async function recordOrcadRuntimePair(
   target: FallbackTarget,
   pair: OrcadRuntimePair,
-  active: string | null
-): Promise<void> {
+  record: Pick<OrcadActivationRecord, 'active' | 'previous'>
+): Promise<boolean> {
   const state = await readOrcadRuntimeFallbackState(target)
-  if (!state) {
-    throw new Error("This host's server runtime record is unreadable, so it stays on Node.")
+  // Read again here: another desktop may have seen this Bun fail while the slots were uploading.
+  if (!state || !mayRunOrcadOnBun(state, pair.bunRuntime)) {
+    return false
   }
-  await writeState(target, withOrcadRuntimePair(state, pair, active))
+  await writeState(target, withOrcadRuntimePair(state, pair, [record.active, record.previous]))
+  return true
 }
 
 /** Returns the state to act on even when it could not be saved: a full disk must not keep a broken build. */
@@ -77,9 +92,13 @@ export async function noteOrcadBunFailure(
   bun: string,
   failure: OrcadBunFailure,
   onUnsaved: (error: unknown) => void,
+  /** What this run could not save earlier, so its crashes still add up on a full disk. */
+  unsaved: Pick<OrcadRuntimeFallbackState, 'crashes' | 'failed'> | null = null,
   now = Date.now()
 ): Promise<{ state: OrcadRuntimeFallbackState; leavesBun: boolean } | null> {
-  const before = await readOrcadRuntimeFallbackState(target)
+  const read = await readOrcadRuntimeFallbackState(target)
+  const before =
+    read && unsaved ? { ...read, crashes: unsaved.crashes, failed: unsaved.failed } : read
   if (!before || !orcadRuntimePairOf(before, bun)) {
     return null
   }

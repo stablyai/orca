@@ -30,6 +30,7 @@ import { installOrcadBundle } from '../install/orcad-remote-install'
 import { preflightInstalledOrcad } from '../install/orcad-remote-preflight'
 import { ORCAD_INSTALL_MODEL } from '../install/remote-install-model'
 import { computeRemoteInstallDir } from '../install/remote-versioned-install'
+import { withReclaimableOrcadFence } from './orcad-managed-wake'
 
 type DeployInput = OrcadDeployOptions &
   Required<Pick<OrcadDeployOptions, 'localOrcadDir' | 'target'>>
@@ -58,14 +59,24 @@ export async function deployOrcadForHost(input: DeployInput): Promise<RuntimeDep
     signal: input.signal
   })
   const [bun, nodeVersion] = await Promise.all([bunDir, input.localOrcadDir].map(slotVersion))
-  const { active } = await readOrcadActivationRecord(input)
+  const record = await readOrcadActivationRecord(input)
+  const { active } = record
   if (active !== bun || !orcadRuntimePairOf(state, bun)) {
     const refusal = await installNodePartner(input, nodeVersion)
     if (refusal) {
       console.warn(`[orcad] ${input.conn.getTarget().label} stays on the Node server: ${refusal}`)
       return node()
     }
-    await recordOrcadRuntimePair(input, { bun, node: nodeVersion, bunRuntime: bunVersion }, active)
+    // Fenced, so it cannot overwrite a failure another desktop is recording.
+    const paired = await withReclaimableOrcadFence(
+      input,
+      () =>
+        recordOrcadRuntimePair(input, { bun, node: nodeVersion, bunRuntime: bunVersion }, record),
+      () => false
+    )
+    if (!paired) {
+      return node()
+    }
   }
   const deployed = await deploy(bunDir)
   const { result } = deployed
@@ -80,7 +91,12 @@ export async function deployOrcadForHost(input: DeployInput): Promise<RuntimeDep
   console.warn(
     `[orcad] Bun server ${bun} failed on ${input.conn.getTarget().label}: ${result.reason}`
   )
-  await noteOrcadBunFailure(input, bun, { kind: 'conclusive', reason: result.reason }, warnUnsaved)
+  await withReclaimableOrcadFence(
+    input,
+    () =>
+      noteOrcadBunFailure(input, bun, { kind: 'conclusive', reason: result.reason }, warnUnsaved),
+    () => null
+  )
   return node()
 }
 

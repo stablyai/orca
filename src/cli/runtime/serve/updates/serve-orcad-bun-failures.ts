@@ -35,7 +35,7 @@ export function trackSupervisedBunFailures(options: {
   log: (line: string) => void
 }): SupervisedBunFailures {
   const { userDataPath, conn, host, log } = options
-  let unsaved: OrcadRuntimeFallbackState['failed'] = null
+  let unsaved: OrcadRuntimeFallbackState | null = null
 
   const note = async (
     version: string,
@@ -50,10 +50,11 @@ export function trackSupervisedBunFailures(options: {
         (error) => {
           saved = false
           log(`[serve] Could not save the server's runtime choice: ${errorMessage(error)}`)
-        }
+        },
+        unsaved
       )
+      unsaved = saved ? null : (noted?.state ?? unsaved)
       if (noted?.leavesBun) {
-        unsaved = saved ? null : noted.state.failed
         log(`[serve] Bun server ${version} failed on this host: ${failure.reason}`)
       }
       return noted
@@ -86,5 +87,5 @@ export function trackSupervisedBunFailures(options: {
     }
   }
 
-  return { note, requestNodeCandidate, unsavedVerdict: () => unsaved }
+  return { note, requestNodeCandidate, unsavedVerdict: () => unsaved?.failed ?? null }
 }

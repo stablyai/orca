@@ -50,7 +50,7 @@ it('never returns to a Bun version that failed, and always leaves it for the Nod
               withOrcadRuntimePair(
                 state,
                 { bun: bun(build), node: node(build), bunRuntime: offered },
-                active
+                [active]
               )
             )
             // An update may be staged and never activated; the serving slot must keep its way back.
@@ -119,7 +119,7 @@ it('leaves Bun after two crashes near startup or three within fifteen minutes, a
               minute * 60_000
             )
           ),
-        withOrcadRuntimePair(emptyOrcadRuntimeFallbackState(), pair, null)
+        withOrcadRuntimePair(emptyOrcadRuntimeFallbackState(), pair, [])
       ),
       pair.bun
     )

@@ -5,7 +5,6 @@ import {
 } from '../../../shared/remote-runtime/orcad-distribution/orcad-runtime-fallback'
 import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quoting'
 import { execCommand } from '../../ssh/remote-exec/remote-exec-command'
-import { withOrcadActivationLock } from '../activation/orcad-activation-lock'
 import { readOrcadActivationRecord } from '../activation/orcad-activation-record-store'
 import { readOrcadActivationTransaction } from '../activation/orcad-activation-transaction-store'
 import {
@@ -22,6 +21,7 @@ import {
 import { joinRemotePath } from '../../ssh/remote-host/ssh-remote-platform'
 import { ORCAD_PID_FILENAME } from '../install/orcad-remote-host-support'
 import { orcadNodeSlotRuntimeCommand } from '../install/orcad-remote-runtime'
+import { withReclaimableOrcadFence } from './orcad-managed-wake'
 import { orcadStopFreedTheHost } from '../install/orcad-remote-process-control'
 import { preflightInstalledOrcad } from '../install/orcad-remote-preflight'
 
@@ -59,7 +59,7 @@ export async function leaveFailedBunServer(
   if (cause.silent && silentPid === null) {
     return false
   }
-  return withOrcadActivationLock(
+  return withReclaimableOrcadFence(
     options,
     async () => {
       if (
@@ -106,7 +106,7 @@ async function silentBunServerPid(
     `const ask = () => { if (!stuck()) done('OTHER');`,
     `const request = http.get({ host: '127.0.0.1', port: ${options.port}, timeout: 15000 }, () => done('ANSWERED'));`,
     `request.on('timeout', () => request.destroy(new Error('silent')));`,
-    `request.on('error', () => Date.now() >= until ? done('SILENT ' + pid) : setTimeout(ask, 1000)); };`,
+    `request.on('error', () => Date.now() >= until ? done(stuck() ? 'SILENT ' + pid : 'OTHER') : setTimeout(ask, 1000)); };`,
     `ask();`
   ].join(' ')
   const pidFile = joinRemotePath(options.host, bunDir, ORCAD_PID_FILENAME)

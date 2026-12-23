@@ -362,7 +362,8 @@ async function main() {
     ? {
         schemaVersion: 6,
         runtime: 'standalone-bun',
-        bunVersion: await compilerBunVersion(),
+        // Prebuilt slots do not say which Bun compiled them, and an unnamed Bun is never offered to a host.
+        ...(prebuiltSlotsDir() ? {} : { bunVersion: await compilerBunVersion() }),
         commonSha256,
         targets,
         ...(targetAliases ? { targetAliases } : {})

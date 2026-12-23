@@ -48,6 +48,11 @@ export function bunServerFailure(
     : { kind: 'crash', reason: `It exited with code ${exit.code}.`, uptimeMs }
 }
 
+/** A candidate that never got ready is its own fault, unless it ended the way any runtime might. */
+export function candidateFailureIsBuns(exit: Omit<ServeChildExit, 'pid'> | undefined): boolean {
+  return !exit || bunServerFailure({ pid: null, ...exit }, 0) !== null
+}
+
 async function answers(userDataPath: string, pid: number): Promise<boolean> {
   try {
     const metadata = tryReadMetadata(userDataPath)

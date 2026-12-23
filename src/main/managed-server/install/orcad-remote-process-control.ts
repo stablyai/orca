@@ -135,6 +135,7 @@ export function stopOrcadCommand(
     ...(options.killBunAfterWait
       ? [
           // Bun only: a stuck server would otherwise hold the host for good, and its terminals live elsewhere.
+          'case "$(ps -o stat= -p "$pid" 2>/dev/null)" in [Tt]*) echo STILL_RUNNING; exit 0;; esac;',
           'if [ -x "$orcad_standalone" ] && orcad_ma=$(orcad_args "$pid") && orcad_matches_args "$orcad_ma"; then',
           'kill -KILL "$pid" 2>/dev/null || :; i=0; while [ "$i" -lt 5 ]; do',
           'orcad_alive "$pid" || { echo KILLED; exit 0; }; sleep 1; i=$((i + 1)); done; fi;'

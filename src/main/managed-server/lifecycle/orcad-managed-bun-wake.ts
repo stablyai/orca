@@ -53,6 +53,6 @@ async function leftFailingBunServer(
   console.warn(
     `[ssh] The Bun server on ${hostLabel} kept failing; running the Node server. ${reason}`
   )
-  brake.forget(environmentId)
+  brake.forgetBunFailures(environmentId)
   return true
 }

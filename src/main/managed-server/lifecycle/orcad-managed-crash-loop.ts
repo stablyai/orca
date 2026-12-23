@@ -117,6 +117,12 @@ export class ManagedOrcadCrashLoopBrake {
     }
   }
 
+  /** The next server's report of the run that ended belongs to the Bun build just left. */
+  forgetBunFailures(environmentId: string): void {
+    this.forget(environmentId)
+    this.countedFailedStarts.add(environmentId)
+  }
+
   forget(environmentId: string): void {
     this.failures.forget(environmentId)
     this.engagedHosts.delete(environmentId)

@@ -13,7 +13,7 @@ type OrcadBunCrash = { bun: string; at: number; early: boolean }
 
 export type OrcadRuntimeFallbackState = {
   schemaVersion: 1
-  /** The serving build's pair, and a staged update's until it takes over. */
+  /** The pairs of the serving and rollback builds, and a staged update's until it takes over. */
   pairs: OrcadRuntimePair[]
   crashes: OrcadBunCrash[]
   /** Holds until a person clears it or a build carries another Bun version. */
@@ -35,14 +35,14 @@ export function orcadRuntimePairOf(
   return state.pairs.find((pair) => pair.bun === bun) ?? null
 }
 
-/** Keeps the serving build's pair, so staging an update never leaves it without its way back. */
+/** `kept` are the serving and rollback slots, so staging an update never leaves either without its way back. */
 export function withOrcadRuntimePair(
   state: OrcadRuntimeFallbackState,
   pair: OrcadRuntimePair,
-  active: string | null
+  kept: readonly (string | null)[]
 ): OrcadRuntimeFallbackState {
-  const serving = state.pairs.filter(({ bun }) => bun === active && bun !== pair.bun)
-  return { ...state, pairs: [...serving, pair] }
+  const pairs = state.pairs.filter(({ bun }) => kept.includes(bun) && bun !== pair.bun)
+  return { ...state, pairs: [...pairs, pair] }
 }
 
 export function mayRunOrcadOnBun(state: OrcadRuntimeFallbackState, bunRuntime: string): boolean {
@@ -130,6 +130,10 @@ export function parseOrcadRuntimeFallbackState(raw: string): OrcadRuntimeFallbac
       ? [{ bun: crash.bun, at: crash.at, early: crash.early }]
       : []
   )
+  // A dropped entry could hide a crash or a way back, so any damage counts as unreadable.
+  if (pairs.length !== value.pairs.length || crashes.length !== value.crashes.length) {
+    return null
+  }
   const { failed } = value
   if (failed === null) {
     return { schemaVersion: 1, pairs, crashes, failed }

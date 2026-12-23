@@ -60,7 +60,7 @@ export type ForegroundCandidateResult =
       bound: OrcadCandidateBound
       handoff: CandidateSupervisionHandoff
     }
-  | { outcome: 'rejected'; reason: string }
+  | { outcome: 'rejected'; reason: string; exit?: ChildExit }
   | { outcome: 'interrupted' }
   /** The child is stopped but the commit step is still running; the journal decides once `committed` settles. */
   | { outcome: 'commit-pending'; committed: Promise<void> }
@@ -161,7 +161,11 @@ export async function launchForegroundCandidate(options: {
         waited.kind === 'timeout'
           ? `did not report within ${options.timeoutMs}ms`
           : `exited first (code ${String(waited.exit.code)}, signal ${String(waited.exit.signal)})`
-      return await fail({ outcome: 'rejected', reason: `The candidate server ${why}.` })
+      return await fail({
+        outcome: 'rejected',
+        reason: `The candidate server ${why}.`,
+        ...(waited.kind === 'exit' ? { exit: waited.exit } : {})
+      })
     }
     const verdict = evaluateOrcadActivation(waited.bound, options.expected)
     if (verdict.decision === 'reject') {

@@ -8,11 +8,17 @@ import type { OrcadDaemonProtocolFacts } from '../../managed-server/activation/o
 import type { OrcadHostTransport } from '../../managed-server/install/orcad-host-transport'
 import { readRemoteOrcadBuildHash } from '../../managed-server/install/orcad-remote-build-hash'
 import { installOrcadBundle } from '../../managed-server/install/orcad-remote-install'
-import { preflightInstalledOrcad } from '../../managed-server/install/orcad-remote-preflight'
+import {
+  OrcadPreflightUnansweredError,
+  preflightInstalledOrcad
+} from '../../managed-server/install/orcad-remote-preflight'
 import { ORCAD_INSTALL_MODEL } from '../../managed-server/install/remote-install-model'
 import { computeRemoteInstallDir } from '../../managed-server/install/remote-versioned-install'
 import type { RemoteHostPlatform } from '../../ssh/remote-host/ssh-remote-platform'
-import { mayRunOrcadOnBun } from '../../../shared/remote-runtime/orcad-distribution/orcad-runtime-fallback'
+import {
+  mayRunOrcadOnBun,
+  orcadRuntimePairOf
+} from '../../../shared/remote-runtime/orcad-distribution/orcad-runtime-fallback'
 import {
   noteOrcadBunFailure,
   readOrcadRuntimeFallbackState,
@@ -128,30 +134,42 @@ export async function stageAndPreflightOrcadRelease(options: {
       bun: Exclude<typeof extracted, { runtime: 'node' }>
     ): Promise<{ build: Build; preflight: Awaited<ReturnType<typeof qualify>> }> => {
       const { fallback, bunVersion } = bun
+      const record = await readOrcadActivationRecordStrict(target)
+      const before = await readOrcadRuntimeFallbackState(target)
       if (!fallback || !bunVersion) {
+        // A server first installed from a Bun download never had a Node partner to lose.
+        if (before && !orcadRuntimePairOf(before, record.active)) {
+          await install(bun)
+          return { build: bun, preflight: await qualify(bun) }
+        }
         throw new Error(
           `Update ${options.release.version} cannot be applied automatically because that release carries no Node server to fall back to. Update this server manually.`
         )
       }
       await install(fallback)
       const node = { build: fallback, preflight: await qualify(fallback) }
-      const state = await readOrcadRuntimeFallbackState(target)
-      if (!state || !mayRunOrcadOnBun(state, bunVersion)) {
+      if (!before || !mayRunOrcadOnBun(before, bunVersion)) {
         return node
       }
       await install(bun)
-      const { active } = await readOrcadActivationRecordStrict(target)
-      await recordOrcadRuntimePair(
-        target,
-        { bun: bun.fullVersion, node: fallback.fullVersion, bunRuntime: bunVersion },
-        active
-      )
+      const pair = { bun: bun.fullVersion, node: fallback.fullVersion, bunRuntime: bunVersion }
+      if (!(await recordOrcadRuntimePair(target, pair, record))) {
+        return node
+      }
       try {
         return { build: bun, preflight: await qualify(bun) }
       } catch (error) {
         signal?.throwIfAborted()
-        const reason = `It failed its load check: ${errorMessage(error)}`
-        await noteOrcadBunFailure(target, bun.fullVersion, { kind: 'conclusive', reason }, () => {})
+        // No answer proves nothing about this Bun, so only this update goes to Node.
+        if (!(error instanceof OrcadPreflightUnansweredError)) {
+          const reason = `It failed its load check: ${errorMessage(error)}`
+          await noteOrcadBunFailure(
+            target,
+            bun.fullVersion,
+            { kind: 'conclusive', reason },
+            () => {}
+          )
+        }
         return node
       }
     }
