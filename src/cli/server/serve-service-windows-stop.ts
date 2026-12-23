@@ -13,6 +13,7 @@ import {
 import { isProcessAlive } from '../../shared/remote-runtime/serve-supervisor/serve-bundle-coordination'
 import type { ServeServiceRun } from '../../shared/remote-runtime/serve-supervisor/serve-service-unit-removal'
 import type { WindowsServeTaskSpec } from './serve-service-windows'
+import { disableWindowsTask, enableWindowsTaskIfItFails } from './serve-service-windows-task'
 
 const KILL_WAIT_MS = 10_000
 const POLL_MS = 500
@@ -20,6 +21,16 @@ const POLL_MS = 500
 /** The native `orca.exe` launcher and the supervisor it starts both run with these arguments. */
 function isSupervising(row: WindowsCimProcessRow): boolean {
   return /(^|\s)serve(\s|$)/.test(row.command) && /(^|\s)--supervise(\s|$)/.test(row.command)
+}
+
+/** cmd.exe running the script itself, not a command line that only mentions it. */
+function runsScript(row: WindowsCimProcessRow, script: string): boolean {
+  const command = row.command.toLowerCase().replace(/["\s]+$/, '')
+  return (
+    row.name.toLowerCase() === 'cmd.exe' &&
+    command.endsWith(script) &&
+    /\s\/c\s+"*$/.test(command.slice(0, -script.length))
+  )
 }
 
 /**
@@ -35,9 +46,7 @@ export function windowsServeTaskProcesses(
 ): { task: number[]; orphaned: number[] } {
   const byPid = new Map(rows.map((row) => [row.pid, row]))
   const script = scriptPath.toLowerCase()
-  const scripts = rows.filter(
-    (row) => row.name.toLowerCase() === 'cmd.exe' && row.command.toLowerCase().includes(script)
-  )
+  const scripts = rows.filter((row) => runsScript(row, script))
   const chain: WindowsCimProcessRow[] = []
   let level = scripts
   while (level.length > 0) {
@@ -98,37 +107,34 @@ export async function stopWindowsServeTask(
   run: ServeServiceRun,
   userDataPath: string
 ): Promise<void> {
-  const schtasks = windowsSystem32Binary('schtasks.exe')
   // Disabled before the process table is read, so the five-minute trigger cannot start a copy the read misses.
-  await run(schtasks, ['/Change', '/TN', spec.name, '/DISABLE'])
+  await disableWindowsTask(run, spec.name)
   try {
-    const running = await taskProcesses(spec, userDataPath)
-    const asked = [...running.task, ...running.orphaned]
-    if (asked.length === 0) {
-      return
-    }
-    requestServeStop(userDataPath)
-    if ((await waitUntilGone(asked, SERVE_STOP_ASK_WAIT_MS)).length === 0) {
-      return
-    }
-    // Read again so only what still matches is ended, never a process that took a freed number.
-    const left = (await taskProcesses(spec, userDataPath)).task
-    for (const pid of left) {
-      await run(windowsSystem32Binary('taskkill.exe'), ['/PID', String(pid), '/F'])
-    }
-    const stuck = await waitUntilGone(left, KILL_WAIT_MS)
-    if (stuck.length > 0) {
-      throw new RuntimeClientError(
-        'service_manager_failed',
-        `The server of ${spec.name} did not stop (process ${stuck.join(', ')}).`
-      )
-    }
-  } catch (error) {
-    // The old server may still be wanted: leave its task able to start it again.
-    await run(schtasks, ['/Change', '/TN', spec.name, '/ENABLE'])
-    throw error
+    await enableWindowsTaskIfItFails(run, spec.name, async () => {
+      const running = await taskProcesses(spec, userDataPath)
+      const asked = [...running.task, ...running.orphaned]
+      if (asked.length === 0) {
+        return
+      }
+      requestServeStop(userDataPath)
+      if ((await waitUntilGone(asked, SERVE_STOP_ASK_WAIT_MS)).length === 0) {
+        return
+      }
+      // Read again so only what still matches is ended, never a process that took a freed number.
+      const left = await taskProcesses(spec, userDataPath)
+      for (const pid of left.task) {
+        await run(windowsSystem32Binary('taskkill.exe'), ['/PID', String(pid), '/F'])
+      }
+      const stuck = await waitUntilGone([...left.task, ...left.orphaned], KILL_WAIT_MS)
+      if (stuck.length > 0) {
+        throw new RuntimeClientError(
+          'service_manager_failed',
+          `The server of ${spec.name} did not stop (process ${stuck.join(', ')}). End it, then run the command again.`
+        )
+      }
+    })
   } finally {
     clearServeStopRequest(userDataPath)
-    await run(schtasks, ['/End', '/TN', spec.name])
+    await run(windowsSystem32Binary('schtasks.exe'), ['/End', '/TN', spec.name])
   }
 }

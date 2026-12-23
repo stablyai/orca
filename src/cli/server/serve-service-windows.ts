@@ -1,10 +1,7 @@
 import { existsSync } from 'node:fs'
 import { mkdir, rm, writeFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
-import {
-  windowsPowerShellPath,
-  windowsSystem32Binary
-} from '@orca/process-host/windows-system-binary'
+import { windowsSystem32Binary } from '@orca/process-host/windows-system-binary'
 import { RuntimeClientError } from '../runtime/connection/types'
 import {
   clearServeSupervisorBrake,
@@ -14,6 +11,11 @@ import type { ServeServiceSpec } from '../runtime/serve/supervision/serve-servic
 import type { ServeServiceRun } from '../../shared/remote-runtime/serve-supervisor/serve-service-unit-removal'
 import type { ServeServiceStatus } from './serve-service'
 import { stopWindowsServeTask } from './serve-service-windows-stop'
+import {
+  enableWindowsTaskIfItFails,
+  powershell,
+  readWindowsTaskState
+} from './serve-service-windows-task'
 
 export type WindowsServeTaskSpec = Extract<ServeServiceSpec, { manager: 'schtasks' }>
 
@@ -25,10 +27,6 @@ async function schtasks(run: ServeServiceRun, args: string[]): Promise<void> {
       `\`schtasks ${args.join(' ')}\` failed: ${result.out.trim() || `exit ${String(result.code)}`}`
     )
   }
-}
-
-function powershell(run: ServeServiceRun, script: string): ReturnType<ServeServiceRun> {
-  return run(windowsPowerShellPath(), ['-NoProfile', '-NonInteractive', '-Command', script])
 }
 
 /** whoami's `DOMAIN\user`: in an SSH session USERDOMAIN can name a workgroup that holds no such account. */
@@ -99,13 +97,15 @@ export async function installWindowsServeTask(
 ): Promise<Record<string, unknown>> {
   const notes = [await ownProfileFolder(run, userDataPath, spec.user)]
   await stopWindowsServeTask(spec, run, userDataPath)
-  await mkdir(dirname(spec.unitPath), { recursive: true })
-  // schtasks reads task XML as UTF-16.
-  await writeFile(spec.unitPath, `\uFEFF${spec.content}`, 'utf16le')
-  await writeFile(spec.launchScript.path, spec.launchScript.content)
-  // Reinstalling retries a supervisor stopped by the crash-loop brake.
-  clearServeSupervisorBrake(userDataPath)
-  await schtasks(run, ['/Create', '/TN', spec.name, '/XML', spec.unitPath, '/F'])
+  await enableWindowsTaskIfItFails(run, spec.name, async () => {
+    await mkdir(dirname(spec.unitPath), { recursive: true })
+    // schtasks reads task XML as UTF-16.
+    await writeFile(spec.unitPath, `\uFEFF${spec.content}`, 'utf16le')
+    await writeFile(spec.launchScript.path, spec.launchScript.content)
+    // Reinstalling retries a supervisor stopped by the crash-loop brake.
+    clearServeSupervisorBrake(userDataPath)
+    await schtasks(run, ['/Create', '/TN', spec.name, '/XML', spec.unitPath, '/F'])
+  })
   notes.push(await grantTaskToItsUser(run, spec.name))
   await schtasks(run, ['/Run', '/TN', spec.name])
   const said = notes.filter((note) => note !== null)
@@ -119,23 +119,12 @@ export async function installWindowsServeTask(
   }
 }
 
-/** `schtasks /Query` answers in the system's language; the state of Get-ScheduledTask reads the same in all of them. */
-async function readTaskState(run: ServeServiceRun, name: string): Promise<string | null> {
-  // A missing task is an ObjectNotFound error, which alone would make PowerShell exit 1.
-  const result = await powershell(
-    run,
-    `$t = Get-ScheduledTask -TaskPath '\\' -TaskName '${name}' -ErrorAction SilentlyContinue -ErrorVariable e; ` +
-      "if ($t) { $t.State.ToString(); exit 0 }; if ($e | Where-Object { $_.CategoryInfo.Category -ne 'ObjectNotFound' }) { exit 1 }; 'not registered'; exit 0"
-  )
-  return result.code === 0 ? result.out.trim() || null : null
-}
-
 export async function readWindowsServeTaskStatus(
   spec: WindowsServeTaskSpec,
   run: ServeServiceRun,
   userDataPath: string
 ): Promise<ServeServiceStatus> {
-  const state = await readTaskState(run, spec.name)
+  const state = await readWindowsTaskState(run, spec.name)
   const base = {
     installed: existsSync(spec.unitPath),
     manager: spec.manager,
@@ -156,19 +145,27 @@ export async function removeWindowsServeTask(
   userDataPath: string
 ): Promise<Record<string, unknown>> {
   await stopWindowsServeTask(spec, run, userDataPath)
-  const schtasksPath = windowsSystem32Binary('schtasks.exe')
-  const deleted = await run(schtasksPath, ['/Delete', '/TN', spec.name, '/F'])
-  // The files go only once the task is known to be gone: an unanswered query leaves that unknown.
-  if (deleted.code !== 0 && (await readTaskState(run, spec.name)) !== 'not registered') {
-    throw new RuntimeClientError(
-      'service_manager_failed',
-      `\`schtasks /Delete /TN ${spec.name} /F\` failed: ${deleted.out.trim() || `exit ${String(deleted.code)}`}`
-    )
-  }
+  let removed = false
+  await enableWindowsTaskIfItFails(run, spec.name, async () => {
+    const deleted = await run(windowsSystem32Binary('schtasks.exe'), [
+      '/Delete',
+      '/TN',
+      spec.name,
+      '/F'
+    ])
+    removed = deleted.code === 0
+    // The files go only once the task is known to be gone: an unanswered query leaves that unknown.
+    if (!removed && (await readWindowsTaskState(run, spec.name)) !== 'not registered') {
+      throw new RuntimeClientError(
+        'service_manager_failed',
+        `\`schtasks /Delete /TN ${spec.name} /F\` failed: ${deleted.out.trim() || `exit ${String(deleted.code)}`}`
+      )
+    }
+  })
   await rm(spec.unitPath, { force: true })
   await rm(spec.launchScript.path, { force: true })
   return {
-    removed: deleted.code === 0,
+    removed,
     manager: spec.manager,
     name: spec.name,
     unitPath: spec.unitPath

@@ -23,11 +23,12 @@ const rows = [
     name: 'cmd.exe',
     command: 'cmd.exe /c "D:\\other\\serve-service\\OrcaServe-0a1b2c3d.cmd"'
   },
-  { pid: 21, ppid: 20, name: 'orca.exe', command: LAUNCHER }
+  { pid: 21, ppid: 20, name: 'orca.exe', command: LAUNCHER },
+  { pid: 30, ppid: 1, name: 'cmd.exe', command: `cmd.exe /c type "${SCRIPT}"` }
 ]
 
 describe('windowsServeTaskProcesses', () => {
-  it("takes the task's script, launcher, supervisor and server, parents first, not the terminal daemon or another profile's task", () => {
+  it("takes the task's script, launcher, supervisor and server, parents first, not the terminal daemon, another profile's task or a shell that only names the script", () => {
     expect(windowsServeTaskProcesses(rows, SCRIPT, 13)).toEqual({
       task: [10, 11, 12, 13],
       orphaned: []
