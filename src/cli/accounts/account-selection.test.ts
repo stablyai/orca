@@ -224,4 +224,37 @@ describe('account selection CLI output', () => {
     expect(console.log).toHaveBeenCalledExactlyOnceWith(roster)
     expect(process.exitCode).toBeUndefined()
   })
+
+  it('reports an Antigravity add the host confirmed even when its account list then fails', async () => {
+    const flow = { flowId: 'flow-1', intent: 'changeAccount' }
+    const stderr = vi.spyOn(process.stderr, 'write').mockImplementation(() => true)
+    stubRpc({
+      'status.get': reply('status', {
+        capabilities: [
+          ANTIGRAVITY_ACCOUNTS_RUNTIME_CAPABILITY,
+          ANTIGRAVITY_CHAT_SIGN_IN_WAIT_RUNTIME_CAPABILITY
+        ]
+      }),
+      'accounts.antigravityChatSignInStart': reply('start', {
+        flowId: 'flow-1',
+        status: { revision: 4, auth: 'signedIn', flow: { ...flow, phase: 'verifying' } }
+      }),
+      'accounts.antigravityChatSignInWait': reply('wait', {
+        revision: 5,
+        auth: 'signedIn',
+        flow: { ...flow, phase: 'signedIn' }
+      }),
+      'accounts.antigravityList': new RuntimeRpcFailureError({
+        id: 'list',
+        ok: false,
+        error: { code: 'runtime_error', message: 'The account list is busy.' }
+      })
+    })
+
+    await main(['account', 'add', '--agent', 'antigravity'], tmpdir())
+
+    expect(console.error).not.toHaveBeenCalled()
+    expect(stderr.mock.calls.join('')).toContain('Antigravity account added')
+    expect(process.exitCode).toBeUndefined()
+  })
 })
