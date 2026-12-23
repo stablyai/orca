@@ -21,6 +21,7 @@ type TerminalWithRenderService = {
   rows?: number
   _core?: {
     _renderService?: MaybePausableRenderService
+    _inputHandler?: { onRequestRefreshRows?: (listener: () => void) => { dispose: () => void } }
     coreService?: { decPrivateModes?: { synchronizedOutput?: boolean } }
     _coreService?: { decPrivateModes?: { synchronizedOutput?: boolean } }
   }
@@ -68,6 +69,90 @@ export function forceRepaintThroughRenderPause(terminal: unknown): boolean {
 
 type RenderObservableTerminal = {
   onRender?: (listener: () => void) => { dispose: () => void }
+  onWriteParsed?: (listener: () => void) => { dispose: () => void }
+}
+
+const SYNC_PRESENT_WATCHDOG_CHECK_MS = 1_050
+const pendingSyncPresents = new WeakMap<object, { cancel: () => void; presentNow: () => void }>()
+
+export function cancelPendingSyncPresent(terminal: unknown): void {
+  if (typeof terminal !== 'object' || terminal === null) {
+    return
+  }
+  pendingSyncPresents.get(terminal)?.cancel()
+}
+
+/** A wake or restore must finish even if Chromium withholds xterm's animation frame. */
+export function presentWhenSyncCloses(
+  terminal: object,
+  view: Window & typeof globalThis,
+  presentNow: () => void
+): void {
+  const pending = pendingSyncPresents.get(terminal)
+  if (!isSynchronizedOutputHeld(terminal)) {
+    pending?.cancel()
+    return
+  }
+  if (pending) {
+    // A settled wake sweep can update the pane without postponing the original watchdog.
+    pending.presentNow = presentNow
+    return
+  }
+  const observable: RenderObservableTerminal & TerminalWithRenderService = terminal
+  let disposed = false
+  let timer: number | null = null
+  const disposables: { dispose: () => void }[] = []
+
+  const cleanup = (): void => {
+    if (disposed) {
+      return
+    }
+    disposed = true
+    if (timer !== null) {
+      view.clearTimeout(timer)
+      timer = null
+    }
+    for (const d of disposables) {
+      try {
+        d.dispose()
+      } catch {}
+    }
+    disposables.length = 0
+    if (pendingSyncPresents.get(terminal)?.cancel === cleanup) {
+      pendingSyncPresents.delete(terminal)
+    }
+  }
+
+  const request = { cancel: cleanup, presentNow }
+  const finishIfSettled = (): boolean => {
+    if (disposed || isSynchronizedOutputHeld(terminal)) {
+      return false
+    }
+    cleanup()
+    request.presentNow()
+    return true
+  }
+
+  const checkWatchdog = (): void => {
+    if (disposed || finishIfSettled()) {
+      return
+    }
+    timer = view.setTimeout(checkWatchdog, SYNC_PRESENT_WATCHDOG_CHECK_MS)
+  }
+
+  // DEC reset requests a refresh before the parser can open and erase the next frame in the same write.
+  const input = observable._core?._inputHandler
+  if (typeof input?.onRequestRefreshRows === 'function') {
+    disposables.push(input.onRequestRefreshRows(finishIfSettled))
+  }
+  if (typeof observable.onWriteParsed === 'function') {
+    disposables.push(observable.onWriteParsed(finishIfSettled))
+  }
+  if (typeof observable.onRender === 'function') {
+    disposables.push(observable.onRender(() => cleanup()))
+  }
+  pendingSyncPresents.set(terminal, request)
+  checkWatchdog()
 }
 
 // Terminals whose WebGL canvas was emptied while paused, mapped to the render listener that clears the mark.
@@ -154,12 +239,24 @@ export function isSynchronizedOutputHeld(terminal: unknown): boolean {
 /** Paints an unpaused viewport now: a replacement canvas is blank until it paints, and a DEC 2026 frame parsed before a scheduled paint would hold it blank until the frame closes. */
 export function paintReplacementCanvasNow(terminal: unknown): boolean {
   const service = getRenderService(terminal)
+  return service !== null && !service._isPaused && presentFullViewportNow(terminal)
+}
+
+/** Wake and canvas restore cannot rely on rAF. RenderService still buffers rows during DEC 2026. */
+export function presentFullViewportNow(terminal: unknown): boolean {
+  const service = getRenderService(terminal)
   const rows = (terminal as TerminalWithRenderService | null)?.rows
-  if (!service || service._isPaused === true || typeof rows !== 'number' || rows < 1) {
+  if (!service || typeof rows !== 'number' || rows < 1) {
     return false
   }
-  // This paint covers the full refresh attach queued; drop it first so the next frame repaints only what the paint itself requests (selection restore, later output).
-  const debouncer = service._renderDebouncer
+  // Clear stale unpainted marks so follow-up reveal presents do not bypass DEC-2026 while xterm holds the frame.
+  forgetUnpaintedCanvas(terminal)
+  if (service._isPaused === true) {
+    releaseRenderPause(service)
+  }
+  const syncHeld = isSynchronizedOutputHeld(terminal)
+  // Drop only the queued rows covered by this paint. A held frame still needs its refresh.
+  const debouncer = !syncHeld ? service._renderDebouncer : undefined
   const queued = debouncer && { start: debouncer._rowStart, end: debouncer._rowEnd }
   if (debouncer) {
     debouncer._rowStart = undefined
@@ -169,7 +266,6 @@ export function paintReplacementCanvasNow(terminal: unknown): boolean {
     service.refreshRows(0, rows - 1, true)
     return true
   } catch {
-    // A pane disposed mid-rebuild keeps its scheduled refresh.
     if (debouncer && queued) {
       debouncer._rowStart = queued.start
       debouncer._rowEnd = queued.end
@@ -183,6 +279,10 @@ export function presentEmptiedCanvas(terminal: unknown): boolean {
   const service = getRenderService(terminal)
   if (!service) {
     return false
+  }
+  // A fit or DPR repair during recovery must respect a new observer pause.
+  if (typeof terminal === 'object' && terminal && pendingSyncPresents.has(terminal)) {
+    return !service._isPaused && presentFullViewportNow(terminal)
   }
   if (service._isPaused === true) {
     rememberUnpaintedCanvas(terminal)

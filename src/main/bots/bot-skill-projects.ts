@@ -19,6 +19,7 @@ import type {
 } from '../native-chat/native-chat-skill-roots'
 import { getProfileUserDataPath } from '../orca-profiles/profile-storage-paths'
 import { retireAtRestCommandContext } from '../native-chat/agent-session-wire/options/at-rest-command-context'
+import { isDefinitiveAbsence } from '../../shared/errors/definitive-filesystem-absence'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 
 /** Where a project keeps skills for every agent, then Claude's own folder. */
@@ -31,7 +32,7 @@ export type ScannedSkill = LinkedProjectSkill & { folder: string }
 type ScannedProject = { skillsDir: string; skills: ScannedSkill[] }
 
 /** A file's text, up to the cap; null when it can't be read. */
-async function readCapped(path: string): Promise<string | null> {
+async function readCapped(path: string, onUnreadable?: () => void): Promise<string | null> {
   try {
     const file = await open(path, 'r')
     try {
@@ -41,20 +42,36 @@ async function readCapped(path: string): Promise<string | null> {
     } finally {
       await file.close()
     }
-  } catch {
+  } catch (error) {
+    if (!isDefinitiveAbsence(error)) {
+      onUnreadable?.()
+    }
     return null
   }
 }
 
 /** A skill folder (team setup scripts link them in) holding a real SKILL.md that declares its name
  *  and description. A SKILL.md that is itself a link could be any file, so it never counts. */
-export async function admittedSkill(skillFile: string): Promise<ScannedSkill | null> {
-  const entry = await lstat(skillFile).catch(() => null)
+export async function admittedSkill(
+  skillFile: string,
+  onUnreadable?: () => void
+): Promise<ScannedSkill | null> {
+  const entry = await lstat(skillFile).catch((error: unknown) => {
+    if (!isDefinitiveAbsence(error)) {
+      onUnreadable?.()
+    }
+    return null
+  })
   if (!entry?.isFile()) {
     return null
   }
-  const folder = await realpath(dirname(skillFile)).catch(() => null)
-  const text = folder ? await readCapped(join(folder, 'SKILL.md')) : null
+  const folder = await realpath(dirname(skillFile)).catch((error: unknown) => {
+    if (!isDefinitiveAbsence(error)) {
+      onUnreadable?.()
+    }
+    return null
+  })
+  const text = folder ? await readCapped(join(folder, 'SKILL.md'), onUnreadable) : null
   const declared = text === null ? null : declaredSkillMetadata(text)
   if (!folder || !declared) {
     return null
@@ -64,7 +81,8 @@ export async function admittedSkill(skillFile: string): Promise<ScannedSkill | n
     name: oneLine(declared.name),
     description: oneLine(declared.description),
     skillFile: join(folder, 'SKILL.md'),
-    folder
+    folder,
+    ...(declared.manualOnly ? { manualOnly: true as const } : {})
   }
 }
 
@@ -74,7 +92,7 @@ export async function scanSkillsFolder(
 ): Promise<ScannedSkill[]> {
   const files = await findSkillFiles(skillsDir, skillDirectoryMaxDepth('repo'), signal)
   signal?.throwIfAborted()
-  const admitted = await Promise.all(files.map(admittedSkill))
+  const admitted = await Promise.all(files.map((file) => admittedSkill(file)))
   const byFolder = new Map<string, ScannedSkill>()
   for (const skill of admitted) {
     if (skill && !byFolder.has(skill.folder)) {

@@ -31,10 +31,7 @@ function remoteCookieImportUnavailable(): BrowserCookieImportResult {
 export function createBrowserProfileImportActions(
   set: BrowserSliceSet,
   get: BrowserSliceGet
-): Pick<
-  BrowserSlice,
-  'importCookiesToProfile' | 'clearBrowserSessionImportState' | 'fetchDetectedBrowsers'
-> {
+): Pick<BrowserSlice, 'importCookiesToProfile' | 'fetchDetectedBrowsers'> {
   return {
     importCookiesToProfile: async (profileId, pageRoute?) => {
       if (pageRoute?.kind === 'ssh') {
@@ -107,10 +104,6 @@ export function createBrowserProfileImportActions(
           'client'
         )
       }
-    },
-
-    clearBrowserSessionImportState: () => {
-      set({ browserSessionImportState: null })
     },
 
     fetchDetectedBrowsers: async () => {

@@ -17,6 +17,8 @@ overrides:
   'glob@>=13.0.5 <=14.0.5': ^14.0.6
   # @expo/fingerprint and @typescript-eslint/typescript-estree still require minimatch 10.x; GHSA-c859-jr93-m5j4 is fixed in 11.0.8 and GHSA-3924-r96c-gp9w in 11.0.10.
   'minimatch@>=7.4.0 <=11.0.9': ^11.0.10
+  # react-native-svg@15.16.2 depends on css-select@^5.1.0 which requests css-what@^6.1.0; GHSA-4x64-245j-54h4, GHSA-2xp8-p559-r942, and GHSA-9j36-46c5-8qff are fixed in 8.1.0.
+  'css-what@>=2.0.0 <8.1.0': ^8.1.0
 
 patchedDependencies:
   sprintf-js@1.1.3: patches/sprintf-js@1.1.3.patch

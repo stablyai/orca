@@ -6,24 +6,49 @@ import { aiVaultScanIssueText } from '../../../shared/ai-vault/scanning/ai-vault
 import { isWslUncPath } from '../../../shared/file-access/wsl-paths'
 
 // The WSL rows of the last scan whose WSL roots a confirmed running list named, per scope key.
-// Map order is recency: the oldest scope is evicted past the cap, so retired scopes don't pile up.
-const lastConfirmedWslSessions = new Map<string, AiVaultSession[]>()
+// Past the cap, the scope whose latest scan is oldest is evicted, so retired scopes don't pile up.
+const lastConfirmedWslSessions = new Map<string, { sessions: AiVaultSession[]; scan: number }>()
+
+// Scans are numbered as they start, since they can finish in another order.
+let latestScan = 0
+// A confirmed scan no newer than this is ignored, whatever its scope.
+let ignoredThroughScan = 0
+// Kept for scopes with no remembered rows too: a late scan must not bring theirs back.
+const CONFIRMED_SCAN_LIMIT = 64
+const latestConfirmedScan = new Map<string, number>()
+
+export function startAiVaultWslSessionScan(): number {
+  return ++latestScan
+}
 
 /** Scopes kept: the active one plus a few recently switched away from, for switching back. */
 export const AI_VAULT_WSL_CARRYOVER_SCOPE_LIMIT = 4
 
-function rememberConfirmedWslSessions(scopeKey: string, sessions: AiVaultSession[]): void {
-  lastConfirmedWslSessions.delete(scopeKey)
-  // A confirmed scan with no WSL rows has nothing to carry; don't spend a slot on it.
-  if (sessions.length === 0) {
+function rememberConfirmedWslSessions(
+  scopeKey: string,
+  sessions: AiVaultSession[],
+  scan: number
+): void {
+  if (scan <= (latestConfirmedScan.get(scopeKey) ?? ignoredThroughScan)) {
     return
   }
-  lastConfirmedWslSessions.set(scopeKey, sessions)
-  for (const oldest of lastConfirmedWslSessions.keys()) {
-    if (lastConfirmedWslSessions.size <= AI_VAULT_WSL_CARRYOVER_SCOPE_LIMIT) {
-      break
-    }
-    lastConfirmedWslSessions.delete(oldest)
+  latestConfirmedScan.set(scopeKey, scan)
+  if (latestConfirmedScan.size > CONFIRMED_SCAN_LIMIT) {
+    const [[oldestKey, oldestScan]] = [...latestConfirmedScan].sort(([, a], [, b]) => a - b)
+    latestConfirmedScan.delete(oldestKey)
+    ignoredThroughScan = Math.max(ignoredThroughScan, oldestScan)
+  }
+  // A confirmed scan with no WSL rows has nothing to carry; don't spend a slot on it.
+  if (sessions.length === 0) {
+    lastConfirmedWslSessions.delete(scopeKey)
+    return
+  }
+  // An unconfirmed scan newer than this one may have used the scope since.
+  const usedAt = Math.max(lastConfirmedWslSessions.get(scopeKey)?.scan ?? 0, scan)
+  lastConfirmedWslSessions.set(scopeKey, { sessions, scan: usedAt })
+  if (lastConfirmedWslSessions.size > AI_VAULT_WSL_CARRYOVER_SCOPE_LIMIT) {
+    const [oldest] = [...lastConfirmedWslSessions].sort(([, a], [, b]) => a.scan - b.scan)
+    lastConfirmedWslSessions.delete(oldest[0])
   }
 }
 
@@ -36,19 +61,20 @@ const isWslSession = (session: AiVaultSession): boolean => isWslUncPath(session.
 export function carryOverUnconfirmedWslSessions(
   scopeKey: string,
   result: AiVaultListResult,
-  wslConfirmed: boolean
+  wslConfirmed: boolean,
+  scan: number
 ): AiVaultListResult {
   if (wslConfirmed) {
-    rememberConfirmedWslSessions(scopeKey, result.sessions.filter(isWslSession))
+    rememberConfirmedWslSessions(scopeKey, result.sessions.filter(isWslSession), scan)
     return result
   }
   const confirmed = lastConfirmedWslSessions.get(scopeKey)
   if (confirmed) {
     // Carrying a scope over is using it: keep the active scope ahead of retired ones.
-    rememberConfirmedWslSessions(scopeKey, confirmed)
+    confirmed.scan = Math.max(confirmed.scan, scan)
   }
   const present = new Set(result.sessions.map((session) => session.id))
-  const carried = (confirmed ?? []).filter((session) => !present.has(session.id))
+  const carried = (confirmed?.sessions ?? []).filter((session) => !present.has(session.id))
   if (carried.length === 0) {
     return result
   }
@@ -71,4 +97,6 @@ export function carryOverUnconfirmedWslSessions(
 
 export function resetAiVaultWslSessionCarryover(): void {
   lastConfirmedWslSessions.clear()
+  latestConfirmedScan.clear()
+  ignoredThroughScan = latestScan
 }

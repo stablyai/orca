@@ -147,7 +147,7 @@ it('routes Jira actions with pairing pin, re-reads once on connect, blocks older
   // Contact loss while connected hides credentialProtection and sites without leaking store jiraStatus.
   act(() => setHost('host-a', 'disconnected'))
   await flush()
-  expect(cur().unreachableNote).toContain("Couldn't read Jira access")
+  expect(cur().unreachableNote).toContain("Couldn't reach")
   expect(cur().status).toEqual(disconnected)
   act(() => setHost('host-a', 'ready'))
   await flush()
