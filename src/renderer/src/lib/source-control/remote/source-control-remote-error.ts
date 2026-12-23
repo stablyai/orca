@@ -9,10 +9,7 @@ import {
   formatSubmodulePushFailureDetail,
   stripCredentialsFromMessage
 } from '../../../../../shared/git/remotes/git-remote-error'
-import {
-  isPushHookFailure,
-  summarizePushFailure
-} from '../../../../../shared/source-control/recovery/source-control-push-failure'
+import { pushHookFailureSummary } from '../../../../../shared/git/remotes/git-push-hook-failure'
 import {
   type PullLikeOperation,
   type PushLikeOperation,
@@ -108,10 +105,11 @@ export function isNonFastForwardRemoteError(error: unknown): boolean {
   if (!(error instanceof Error)) {
     return false
   }
-  const message = stripAnsiEscapeSequences(error.message)
+  const message = stripAnsiEscapeSequences(unwrapIpcErrorMessage(error.message) ?? error.message)
   return (
-    /non-fast-forward|fetch first|updates were rejected|stale info/i.test(message) ||
-    formatSubmodulePushFailureDetail(error.message)?.includes('has remote changes') === true
+    pushHookFailureSummary(message) === null &&
+    (/non-fast-forward|fetch first|updates were rejected|stale info/i.test(message) ||
+      formatSubmodulePushFailureDetail(error.message)?.includes('has remote changes') === true)
   )
 }
 
@@ -193,6 +191,20 @@ export function resolveRemoteOperationErrorMessage(
     stripAnsiEscapeSequences(unwrapIpcErrorMessage(error.message) ?? error.message)
   )
 
+  const isPushLikeOperation =
+    options?.isPush || options?.isForcePush || options?.publish || options?.isSyncPushStage
+  const hookSummary = isPushLikeOperation ? pushHookFailureSummary(message) : null
+  if (hookSummary) {
+    const operation: PushLikeOperation = options?.publish
+      ? 'publish'
+      : options?.isSyncPushStage
+        ? 'sync'
+        : options?.isForcePush
+          ? 'forcePush'
+          : 'push'
+    return pushHookBlockedMessage(operation, hookSummary)
+  }
+
   const pullLikeOperation: PullLikeOperation = options?.isRebase
     ? 'rebase'
     : options?.isSync
@@ -235,19 +247,6 @@ export function resolveRemoteOperationErrorMessage(
     if (submoduleMessage) {
       return submoduleMessage
     }
-  }
-
-  const isPushLikeOperation =
-    options?.isPush || options?.isForcePush || options?.publish || options?.isSyncPushStage
-  if (isPushLikeOperation && isPushHookFailure(message)) {
-    const operation: PushLikeOperation = options?.publish
-      ? 'publish'
-      : options?.isSyncPushStage
-        ? 'sync'
-        : options?.isForcePush
-          ? 'forcePush'
-          : 'push'
-    return pushHookBlockedMessage(operation, summarizePushFailure(message))
   }
 
   // Sync already pulled; NFF means the remote raced before its inner push. Choose sync wording before the shared push path, never misleading Pull first advice.

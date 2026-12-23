@@ -6,6 +6,7 @@ import {
   runPullWithDivergenceFallback,
   stripCredentialsFromMessage
 } from './git-remote-error'
+import { pushHookFailureSummary } from './git-push-hook-failure'
 import { isPushHookFailure } from '../../source-control/recovery/source-control-push-failure'
 
 afterEach(() => {
@@ -119,6 +120,40 @@ describe('normalizeGitErrorMessage', () => {
     expect(message).not.toContain('x-access-token')
     expect(message).not.toContain('ghp_secret')
     expect(message).not.toContain('ghp_tailSecret')
+  })
+
+  // Real Git 2.43 output of a husky v9 hook whose test run prints other failures' wording.
+  it('blames the pre-push hook for a push it stopped, whatever its output says', () => {
+    const hookStderr = [
+      'fatal: Authentication failed for https://example.com/a.git',
+      ' x shows permission denied for a non-fast-forward push',
+      'Tests: 1 failed, 41 passed'
+    ]
+    const summary = "error: failed to push some refs to '/work/origin.git'"
+    const normalizePush = (stderr: string[]): string =>
+      normalizeGitErrorMessage(
+        Object.assign(new Error(['Command failed: git push origin HEAD', ...stderr].join('\n')), {
+          stdout: 'husky - pre-push script failed (code 1)\n',
+          stderr: `${stderr.join('\n')}\n`
+        }),
+        'push'
+      )
+
+    const stoppedByHook = normalizePush([...hookStderr, summary])
+    expect(stoppedByHook).toBe(
+      [
+        'Pre-push hook failed.',
+        'husky - pre-push script failed (code 1)',
+        ...hookStderr,
+        summary
+      ].join('\n')
+    )
+    expect(pushHookFailureSummary(stoppedByHook)).toBe('Pre-push hook failed.')
+
+    const refStatus = ' ! [rejected]        HEAD -> main (fetch first)'
+    expect(normalizePush([...hookStderr, 'To /work/origin.git', refStatus, summary])).toBe(
+      'Push rejected: remote has newer commits (non-fast-forward). Please pull or sync first.'
+    )
   })
 
   it('does not preserve remote pre-receive output as a push hook failure', () => {

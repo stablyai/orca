@@ -1,5 +1,6 @@
 import { stripAnsiEscapeSequences } from '../../terminal/protocol/escape/ansi-escape-sequences'
 import { isPushHookFailure } from '../../source-control/recovery/source-control-push-failure'
+import { describePushHookFailure, PUSH_SUMMARY_ERROR_LINE_PREFIX } from './git-push-hook-failure'
 import { findRemoteRejection } from './git-push-remote-rejection'
 import {
   sliceAtCodeUnitLimit,
@@ -252,8 +253,7 @@ export function isExecKilledError(error: unknown): boolean {
 
 export type GitRemoteOperation = 'push' | 'pull' | 'fetch' | 'upstream'
 
-// Why: Git's closing push summary; it names the remote, not the cause.
-export const PUSH_SUMMARY_ERROR_LINE_PREFIX = 'error: failed to push some refs'
+export { PUSH_SUMMARY_ERROR_LINE_PREFIX }
 
 export const GIT_AUTHENTICATION_FAILED_MESSAGE =
   'Authentication failed. Check your remote credentials.'
@@ -264,7 +264,12 @@ export function normalizeGitErrorMessage(error: unknown, operation?: GitRemoteOp
   }
 
   // Why: scrub credentials up-front so every downstream branch operates on already-redacted text.
-  const raw = stripCredentialsFromMessage(stripAnsiEscapeSequences(error.message))
+  const raw = redactOutput(error.message)
+
+  const hookFailure = operation === 'push' ? readPushHookFailure(error) : null
+  if (hookFailure) {
+    return hookFailure
+  }
 
   const submodulePushFailureDetail = formatSubmodulePushFailureDetail(raw)
   if ((operation === 'push' || operation === undefined) && submodulePushFailureDetail) {
@@ -333,6 +338,17 @@ export function normalizeGitErrorMessage(error: unknown, operation?: GitRemoteOp
   const refStatus = extractDiagnosticLine(rejection.refStatus)
   // Why: the ref status keeps a server refusal out of local push-hook classification downstream.
   return reason === refStatus ? reason : `${reason}\n${refStatus}`
+}
+
+function readPushHookFailure(error: Error & { stdout?: unknown; stderr?: unknown }): string | null {
+  const { stdout, stderr } = error
+  return typeof stdout === 'string' && typeof stderr === 'string'
+    ? describePushHookFailure({ stdout: redactOutput(stdout), stderr: redactOutput(stderr) })
+    : null
+}
+
+function redactOutput(output: string): string {
+  return stripCredentialsFromMessage(stripAnsiEscapeSequences(output))
 }
 
 // Why: require a `fatal:` prefix so wrapped command text or hook/progress output can't spuriously match and mask real failures.

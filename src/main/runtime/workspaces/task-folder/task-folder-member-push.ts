@@ -6,6 +6,8 @@ import type { TaskFolderMemberCheckout } from '../../../../shared/project/task-f
 import { validateGitPushTarget } from '../../../git/remotes/push-target-validation'
 import { getGitCurrentBranchNameStrict } from '../../../../shared/git/refs/git-current-branch'
 import { resolveConfiguredGitPushTarget } from '../../../../shared/git/remotes/git-push-target-resolution'
+import { pushHookFailureSummary } from '../../../../shared/git/remotes/git-push-hook-failure'
+import { normalizeGitErrorMessage } from '../../../../shared/git/remotes/git-remote-error'
 import { buildComparePrUrl } from './companion-compare-url'
 import { assertSafeGitArg, runTaskFolderGit } from './task-folder-git'
 import { assertMemberIdentity, reviewedStatus } from './reviewed-member-action'
@@ -149,7 +151,10 @@ export async function pushFoundCompanionMember(
     '--end-of-options',
     effectiveRemote,
     `${sourceRef}:refs/heads/${destinationBranch}`
-  ])
+  ]).catch((error: unknown) => {
+    const message = normalizeGitErrorMessage(error, 'push')
+    throw pushHookFailureSummary(message) ? new Error(message) : error
+  })
   const pushUrl = (
     await runTaskFolderGit(member.checkoutPath, [
       'remote',

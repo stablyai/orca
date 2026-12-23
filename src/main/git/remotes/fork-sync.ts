@@ -1,3 +1,4 @@
+import { pushHookFailureSummary } from '../../../shared/git/remotes/git-push-hook-failure'
 import { normalizeGitErrorMessage } from '../../../shared/git/remotes/git-remote-error'
 import {
   syncForkDefaultBranch,
@@ -56,6 +57,8 @@ export async function gitSyncForkDefaultBranch(
       }
     )
   } catch (error) {
-    throw new Error(normalizeGitErrorMessage(error, 'push'))
+    const message = normalizeGitErrorMessage(error, 'push')
+    // Why: this lands in a toast, which has no room for a hook's output.
+    throw new Error(pushHookFailureSummary(message) ?? message)
   }
 }
