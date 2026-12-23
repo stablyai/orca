@@ -1,3 +1,7 @@
+import { getChildWorktreeComposerData } from '@/components/sidebar/workspace-actions/context-menu/worktree-context-menu-policy'
+import { getDeleteStateForWorktreeHost } from '@/components/sidebar/workspace-actions/deletion/worktree-delete-state-host-match'
+import { findWorktreeById, getWorktreeLookupIndex } from '@/store/github/refresh/worktree-refresh'
+import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { TOGGLE_QUICK_COMMANDS_MENU_EVENT } from '@/lib/terminal/quick-commands/quick-commands-menu-events'
 import { TOGGLE_WORKSPACE_BOARD_EVENT } from '@/components/sidebar/workspace-board/surface/useWorkspaceBoardPanel'
 import { activateTabNumberShortcut } from '@/lib/keyboard/tab-number-shortcuts'
@@ -5,13 +9,17 @@ import { emitCmdJRowIndexJump } from '@/lib/workspace/search/palette/cmd-j-row-i
 import { getVisibleWorktreeShortcutTargets } from '@/components/sidebar/worktree-list/listing/visible-worktrees'
 import { activateAndRevealWorkspace } from '@/lib/workspace/activation/worktree-activation'
 import { focusWindowByKey } from '@/lib/workspace/ownership/window-ownership-client'
+import { buildProjectWindowComposerModalData } from '@/lib/workspace/creation/project-window-create-target'
 import { isGitRepoKind } from '../../../../shared/repository/repo-kind'
 import { runBuiltInOrReplacement } from '@/lib/plugins/commands/plugin-command-replacements'
 import { useAppStore } from '../../store/index'
 import { showWorkspaceListThen } from '../../components/app-rail/app-rail-navigation'
 import { isWorkspaceBoardAvailable } from '../../../../shared/settings/workspace-board-availability'
 import { toggleAgentDashboardFromShortcut } from './agent-dashboard-command'
-import { openNewWorkspaceFromShortcut } from './new-workspace-command'
+import {
+  openNewWorkspaceFromShortcut,
+  resolveSelectedChildWorktreeParent
+} from './new-workspace-command'
 import { toggleQuickOpenFromShortcut } from './quick-open-command'
 import { selectWorktreeCreationSurfaceShown } from '@/lib/workspace/creation/worktree-creation-surface'
 import { canNavigateWorktreeHistory } from '../../app-shell/chrome/titlebar-worktree-history-controls'
@@ -21,6 +29,47 @@ import { isModalBackdropShown } from '@/lib/overlay-interaction/visible-overlay'
 
 export function toggleQuickCommandsMenuFromShortcut(): void {
   window.dispatchEvent(new CustomEvent(TOGGLE_QUICK_COMMANDS_MENU_EVENT))
+}
+
+export function openWorkspaceFromShortcut(asChild = false): void {
+  const state = useAppStore.getState()
+  if (!asChild) {
+    return openNewWorkspaceFromShortcut(state)
+  }
+  if (state.activeModal !== 'none' || isModalBackdropShown()) {
+    return
+  }
+  const focused = document.activeElement
+  const sidebar =
+    focused instanceof HTMLElement && focused.matches('[data-worktree-sidebar]')
+      ? focused.dataset
+      : null
+  const id = sidebar ? sidebar.selectedWorktreeId : state.activeWorktreeId
+  if (!id || parseWorkspaceKey(id)?.type === 'folder') {
+    return
+  }
+  const parent = sidebar
+    ? resolveSelectedChildWorktreeParent(
+        getWorktreeLookupIndex(state).byId.get(id)?.owners,
+        sidebar.selectedWorktreeOwner,
+        sidebar.selectedWorktreeHostKey
+      )
+    : findWorktreeById(state, id)
+  if (!parent || getDeleteStateForWorktreeHost(parent, state.deleteStateByWorktreeId)?.isDeleting) {
+    return
+  }
+  const data = getChildWorktreeComposerData(state, parent, null)
+  if (data) {
+    const projectWindowData = buildProjectWindowComposerModalData(
+      { repos: state.repos, projectHostSetups: state.projectHostSetups },
+      'shortcut'
+    )
+    state.openModal('new-workspace-composer', {
+      ...(projectWindowData ?? data),
+      ...(projectWindowData ? { initialParentWorktreeId: data.initialParentWorktreeId } : {}),
+      telemetrySource: 'shortcut'
+    })
+  }
 }
 
 export function openWorkspaceBoardFromShortcut(): void {
@@ -109,11 +158,7 @@ export function registerWorkspaceShortcutIpcBridge(unsubs: (() => void)[]): void
     })
   )
   unsubs.push(window.api.ui.onToggleQuickCommandsMenu(toggleQuickCommandsMenuFromShortcut))
-  unsubs.push(
-    window.api.ui.onOpenNewWorkspace(() => {
-      openNewWorkspaceFromShortcut(useAppStore.getState())
-    })
-  )
+  unsubs.push(window.api.ui.onOpenNewWorkspace(openWorkspaceFromShortcut))
   if (window.api.ui.onOpenWorkspaceBoard) {
     unsubs.push(window.api.ui.onOpenWorkspaceBoard(openWorkspaceBoardFromShortcut))
   }

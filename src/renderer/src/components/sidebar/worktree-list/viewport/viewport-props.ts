@@ -77,6 +77,7 @@ export type VirtualizedWorktreeViewportProps = {
   selectedWorktreeIds: ReadonlySet<string>
   selectedWorktrees: readonly Worktree[]
   focusedWorktree?: Worktree | null
+  focusedWorktreeOwner?: string
   focusedWorkspaceExecutionHostId?: ExecutionHostId | null
   onKeyboardSelect?: (worktree: Worktree) => void
   onSelectionGesture: (event: React.MouseEvent<HTMLElement>, worktree: Worktree) => boolean

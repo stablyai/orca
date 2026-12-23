@@ -243,7 +243,7 @@ export function forwardGuestShortcutInput(
   } else if (action?.type === 'toggleQuickCommandsMenu') {
     renderer.send('ui:toggleQuickCommandsMenu')
   } else if (action?.type === 'openNewWorkspace') {
-    renderer.send('ui:openNewWorkspace')
+    renderer.send('ui:openNewWorkspace', action.asChild)
   } else if (action?.type === 'openWorkspaceBoard') {
     renderer.send('ui:openWorkspaceBoard')
   } else if (action?.type === 'openTasks') {

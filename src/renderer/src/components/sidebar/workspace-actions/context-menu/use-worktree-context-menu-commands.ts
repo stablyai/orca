@@ -1,10 +1,5 @@
 import { useCallback } from 'react'
-import {
-  getRepoExecutionHostId,
-  LOCAL_EXECUTION_HOST_ID
-} from '../../../../../../shared/execution-host/execution-host'
-import { getRepoWorkspaceCreationTargetHint } from '@/lib/workspace/creation/project-host-workspace-target'
-import { resolveReviewRepository } from '@/lib/source-control/review/review-owner'
+import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import {
   createWorktreeContextMenuDeleteIntent,
   deferWorktreeContextMenuDeleteIntent
@@ -20,7 +15,8 @@ import { copyPathText } from '@/lib/clipboard/copy-path-text'
 import { translate } from '@/i18n/i18n'
 import { getWorktreeRowLocalPathOpenOwner } from '@/lib/workspace/ownership/worktree-row-open-in-owner'
 import {
-  canCreateChildWorktree,
+  getChildWorktreeComposerData,
+  resolveChildWorktreeRepository,
   planWorkspaceStatusAssignment,
   preserveDeleteSiblingPosition
 } from './worktree-context-menu-policy'
@@ -32,16 +28,6 @@ import type { WorktreeDeleteIdentity } from '../deletion/worktree-delete-request
 export type OpenedWorktreeDeleteTarget = {
   worktree: WorktreeDeleteIdentity
   folderWorkspaceId: string | null
-}
-
-function resolveChildWorktreeRepository(repos: readonly Repo[], worktree: Worktree): Repo | null {
-  return resolveReviewRepository(repos, {
-    ...worktree,
-    // Unstamped clicked rows are local, regardless of the active workspace's owner.
-    hostId:
-      worktree.hostId ??
-      (worktree.runtimeOwnerEnvironmentId?.trim() ? undefined : LOCAL_EXECUTION_HOST_ID)
-  })
 }
 
 export function useWorktreeContextMenuCommands(args: {
@@ -199,17 +185,12 @@ export function useWorktreeContextMenuCommands(args: {
   }, [args])
   const handleNewChildWorktree = useCallback(() => {
     const state = args.getState()
-    const repo = resolveChildWorktreeRepository(state.repos, args.worktree)
-    if (!repo || !canCreateChildWorktree({ ...args, repo })) {
+    const data = getChildWorktreeComposerData(state, args.worktree, args.folderWorkspaceId)
+    if (!data) {
       return
     }
     args.setMenuOpenState(false)
-    args.openModal('new-workspace-composer', {
-      initialRepoId: repo.id,
-      initialWorkspaceTarget: getRepoWorkspaceCreationTargetHint(repo, state.projectHostSetups),
-      initialParentWorktreeId: args.worktree.id,
-      telemetrySource: 'sidebar'
-    })
+    args.openModal('new-workspace-composer', { ...data, telemetrySource: 'sidebar' })
   }, [args])
   const sleepWorktreesAfterMenuClose = useCallback(
     (worktrees: readonly Worktree[]) => {
@@ -264,10 +245,11 @@ export function useWorktreeContextMenuCommands(args: {
     }
   }, [args.validParent])
   return {
-    canCreateChildWorktree: canCreateChildWorktree({
-      ...args,
-      repo: resolveChildWorktreeRepository(args.getState().repos, args.worktree)
-    }),
+    canCreateChildWorktree: !!resolveChildWorktreeRepository(
+      args.getState().repos,
+      args.worktree,
+      args.folderWorkspaceId
+    ),
     handleAssignWorkspaceStatus,
     handleCloseTerminals,
     handleCopyName,

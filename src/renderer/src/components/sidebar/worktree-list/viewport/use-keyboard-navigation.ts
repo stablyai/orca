@@ -1,5 +1,6 @@
 import { useCallback, useLayoutEffect, useMemo } from 'react'
 import type React from 'react'
+import { getWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
 import { useAppStore } from '@/store'
 import { hasVisibleOverlay } from '@/lib/overlay-interaction/visible-overlay'
 import { textInputOwnsComposition } from '../../../../../../shared/keybindings/text-input-shortcut-policy'
@@ -97,15 +98,31 @@ export function useWorktreeViewportKeyboardNavigation(args: {
     },
     [resetDeleteGesture]
   )
+  const selectedParent =
+    props.focusedWorktree ??
+    (props.selectedWorktrees.length === 1 ? props.selectedWorktrees[0] : null)
   const containerProps = useMemo(
     () => ({
+      'data-selected-worktree-id': selectedParent?.id,
+      'data-selected-worktree-owner': props.focusedWorktreeOwner,
+      // A single selection left after deselection has no focused gesture to identify its owner.
+      'data-selected-worktree-host-key':
+        selectedParent && !props.focusedWorktreeOwner
+          ? getWorktreeHostIdentity(selectedParent)
+          : undefined,
       onKeyDown: handleContainerKeyDown,
       onKeyUp: handleContainerKeyUp,
       onFocus: handleSidebarListFocus,
       onBlur: handleContainerBlur,
       onPointerDownCapture: handleSidebarListPointerDownCapture
     }),
-    [handleContainerKeyDown, handleContainerKeyUp, handleContainerBlur]
+    [
+      selectedParent,
+      props.focusedWorktreeOwner,
+      handleContainerKeyDown,
+      handleContainerKeyUp,
+      handleContainerBlur
+    ]
   )
   return {
     containerProps,

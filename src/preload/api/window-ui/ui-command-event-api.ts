@@ -126,7 +126,7 @@ export type UiCommandEventApi = {
   ) => () => void
   onToggleQuickOpen: (callback: () => void) => () => void
   onToggleQuickCommandsMenu: (callback: () => void) => () => void
-  onOpenNewWorkspace: (callback: () => void) => () => void
+  onOpenNewWorkspace: (callback: (asChild?: boolean) => void) => () => void
   onOpenWorkspaceBoard: (callback: () => void) => () => void
   onOpenTasks: (callback: () => void) => () => void
   onToggleAgentDashboard: (callback: () => void) => () => void
