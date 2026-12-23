@@ -2358,7 +2358,6 @@
         "via": "{{name}}（通过 {{bot}}）"
       },
       "slackMirror": {
-        "retry": "重试",
         "switch": "将此聊天发布到 Slack",
         "delete": "从 Slack 中删除",
         "channel": "同时发布到 {{channel}} 中的话题",
