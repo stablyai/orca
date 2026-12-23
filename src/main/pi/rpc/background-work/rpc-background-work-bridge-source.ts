@@ -5,6 +5,7 @@
 // Every native chat loads this file, so it also carries the chat's stand-ins for Pi's TUI-only commands.
 
 export const PI_BACKGROUND_WORK_STATUS_KEY = 'orca-background-work'
+export const PI_RELOAD_STATUS_KEY = 'orca-reload'
 export const PI_BACKGROUND_WORK_DIR_ENV = 'ORCA_PI_BACKGROUND_WORK_DIR'
 export const PI_BACKGROUND_WORK_BRIDGE_FILE = 'orca-background-work.ts'
 export const PI_BACKGROUND_WORK_REQUEST_SUFFIX = '.probe'
@@ -14,6 +15,7 @@ export function getPiBackgroundWorkBridgeSource(): string {
   return [
     `const REGISTRY = Symbol.for(${JSON.stringify(SESSION_LIVENESS_REGISTRY_KEY)})`,
     `const STATUS_KEY = ${JSON.stringify(PI_BACKGROUND_WORK_STATUS_KEY)}`,
+    `const RELOAD_STATUS_KEY = ${JSON.stringify(PI_RELOAD_STATUS_KEY)}`,
     '',
     // Providers register in their own session_start, which can run before ours, so install at load.
     'function sessionLivenessRegistry() {',
@@ -123,17 +125,23 @@ export function getPiBackgroundWorkBridgeSource(): string {
     '    } catch {}',
     '  })',
     // Pi runs /reload only in its TUI; over RPC the text would reach the model.
-    "  pi.registerCommand('reload', {",
-    "    description: 'Reload extensions, skills, prompts, and context files',",
-    '    handler: async (_args, ctx) => {',
-    '      if (!ctx.isIdle()) {',
-    "        ctx.ui.notify('Wait for the current response to finish before reloading.', 'warning')",
-    '        return',
+    "  pi.on('session_start', () => {",
+    // Pi renames commands that share a name, so a second /reload would leave none; the user's own wins.
+    "    if (pi.getCommands().some((command) => command.name === 'reload')) return",
+    "    pi.registerCommand('reload', {",
+    "      description: 'Reload extensions, skills, prompts, and context files',",
+    '      handler: async (_args, ctx) => {',
+    // Reload makes ctx throw, so report through the ui read before it.
+    '        const ui = ctx.ui',
+    "        if (!ctx.isIdle()) return ui.setStatus(RELOAD_STATUS_KEY, 'busy')",
+    '        try {',
+    '          await ctx.reload()',
+    '        } catch (error) {',
+    "          return ui.setStatus(RELOAD_STATUS_KEY, 'failed:' + (error?.message ?? error))",
+    '        }',
+    "        ui.setStatus(RELOAD_STATUS_KEY, 'done')",
     '      }',
-    // Reload replaces this instance, so the old ctx cannot notify afterwards.
-    "      ctx.ui.notify('Reloading extensions, skills, prompts, and context files', 'info')",
-    '      await ctx.reload()',
-    '    }',
+    '    })',
     '  })',
     '}',
     ''
