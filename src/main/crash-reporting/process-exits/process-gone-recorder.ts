@@ -21,6 +21,8 @@ import {
 } from './process-gone-sibling-attribution'
 import {
   childProcessNames,
+  isWindowsRendererKill,
+  MAIN_PROCESS_SURVIVAL_MS,
   shouldRecordProcessGoneCrash,
   type ExpectedTeardownScope,
   type ProcessGoneSource
@@ -235,6 +237,9 @@ export function recordProcessGoneCrash(
   )
   drainActiveSinkAsync()
 
+  if (span.spanId && isWindowsRendererKill(process.platform, event)) {
+    crashDetails.processGoneSpanId = span.spanId
+  }
   const crashedAtMs = Date.now()
   const expectedProcessType = expectedCrashpadProcessType(event)
   // Snapshot baseline synchronously at goneAt and read procfs/cgroupfs without blocking main.
@@ -264,6 +269,12 @@ export function recordProcessGoneCrash(
   )
   void recorded
     .then((report) => {
+      if (crashDetails.processGoneSpanId) {
+        // An unrelated later main exit must not reclassify a renderer-only incident.
+        setTimeout(() => {
+          void store.attachDetails(report.id, { mainProcessSurvived: true }).catch(() => {})
+        }, MAIN_PROCESS_SURVIVAL_MS).unref()
+      }
       void linuxOomKillDetails
         .then((details) =>
           Object.keys(details).length > 0 ? store.attachDetails(report.id, details) : undefined
