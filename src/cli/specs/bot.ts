@@ -7,6 +7,7 @@ import type { CommandSpec } from '../discovery/command-spec'
 import { CLI_GLOBAL_FLAGS as GLOBAL_FLAGS } from '../../shared/cli/cli-argument-boundary'
 import { SLACK_MARKDOWN, SLACK_MENTION, TEXT_FILE } from './slack'
 import { BOT_CHATS_CLOSE_COMMAND_SPEC } from './bot-chats-close'
+import { BOT_AVATAR_SET_COMMAND_SPEC } from './bot-avatar-set'
 
 const BOT_NOTES = ['A bot lives on the computer that runs the command, in ~/.orca/bots/<name>.']
 
@@ -68,6 +69,7 @@ export const BOT_COMMAND_SPECS: CommandSpec[] = [
       'Changes the bot’s default agent, model, or reasoning effort for future chats and automations. On hosts that sync bot settings to open chats, chats using the bot’s defaults also switch on their next turn.'
     ]
   },
+  BOT_AVATAR_SET_COMMAND_SPEC,
   {
     path: ['bot', 'chats'],
     summary:

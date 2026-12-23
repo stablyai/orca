@@ -181,6 +181,7 @@ import {
 } from './automations/automation-params'
 import {
   BotAvatarRead,
+  BotAvatarSet,
   BotAvatarUpload,
   BotSlackIconUpload,
   BotSlackIconWanted
@@ -1503,6 +1504,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'bots.agentChoices': BotAgentChoices,
   'bots.asks': BotAsks,
   'bots.avatar.read': BotAvatarRead,
+  'bots.avatar.set': BotAvatarSet,
   'bots.avatar.slackIcon.upload': BotSlackIconUpload,
   'bots.avatar.slackIcon.wanted': BotSlackIconWanted,
   'bots.avatar.upload': BotAvatarUpload,

@@ -5,7 +5,7 @@ import { showDesktopNotification } from '../notifications/desktop-notification'
 import type { RuntimeDesktopSurface } from '../runtime/construction/runtime-desktop-surface'
 import { electronRendererWindows } from './electron-renderer-windows'
 import { translateMain } from '../i18n/main-i18n'
-import { encodeRepoIconPng } from './electron-repo-icon-png'
+import { encodeRepoIconPng, encodeSquarePng } from './electron-repo-icon-png'
 import { electronBrowserTabFaviconFetch } from './electron-browser-tab-favicon-fetch'
 import { holdPowerSaveBlocker } from '../power/power-save-blocker-hold'
 import {
@@ -92,5 +92,6 @@ export const electronRuntimeDesktopSurface: RuntimeDesktopSurface = {
   },
   // Phone icons (repo icons, browser tab favicons) are fetched and shrunk to data URLs here.
   encodeRepoIconPng,
+  encodeSquarePng,
   browserTabFaviconFetch: electronBrowserTabFaviconFetch
 }
