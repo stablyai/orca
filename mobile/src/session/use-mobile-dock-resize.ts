@@ -24,16 +24,22 @@ function clampDockWidthForRow(width: number, availableWidth: number): number {
 export function useMobileDockResize(availableWidth = 0) {
   const dockWidth = useSharedValue(clampDockWidthForRow(HOST_DOCK_DEFAULT_WIDTH, availableWidth))
   const availableWidthRef = useRef(availableWidth)
+  // Clamp the preference, not the shown width, so a narrow layout does not shrink it for good.
+  const preferredWidthRef = useRef(HOST_DOCK_DEFAULT_WIDTH)
+  const dragRef = useRef<{ start: number; moved: boolean } | null>(null)
   // Before paint, so a layout change does not draw an unclamped dock first.
   useLayoutEffect(() => {
     availableWidthRef.current = availableWidth
-    dockWidth.value = clampDockWidthForRow(dockWidth.value, availableWidth)
+    // A layout change mid-drag ends that drag, so the re-clamped width is never saved as the preference.
+    dragRef.current = null
+    dockWidth.value = clampDockWidthForRow(preferredWidthRef.current, availableWidth)
   }, [availableWidth, dockWidth])
 
   useEffect(() => {
     let stale = false
     void loadHostDockWidth().then((saved) => {
       if (!stale) {
+        preferredWidthRef.current = saved
         dockWidth.value = clampDockWidthForRow(saved, availableWidthRef.current)
       }
     })
@@ -43,20 +49,31 @@ export function useMobileDockResize(availableWidth = 0) {
   }, [dockWidth])
 
   const resizeGesture = useMemo(() => {
-    let dragStart = 0
     return Gesture.Pan()
       .runOnJS(true)
       .minDistance(0)
       .onBegin(() => {
-        dragStart = dockWidth.value
+        dragRef.current = { start: dockWidth.value, moved: false }
       })
       .onUpdate((event) => {
+        const drag = dragRef.current
+        if (!drag) {
+          return
+        }
+        drag.moved ||= event.translationX !== 0
         dockWidth.value = clampDockWidthForRow(
-          dragStart - event.translationX,
+          drag.start - event.translationX,
           availableWidthRef.current
         )
       })
       .onFinalize(() => {
+        // Only a drag that changed the width saves it.
+        const drag = dragRef.current
+        dragRef.current = null
+        if (!drag?.moved || dockWidth.value === drag.start) {
+          return
+        }
+        preferredWidthRef.current = dockWidth.value
         void saveHostDockWidth(dockWidth.value)
       })
   }, [dockWidth])
