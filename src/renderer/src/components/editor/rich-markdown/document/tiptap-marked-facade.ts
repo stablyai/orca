@@ -60,6 +60,14 @@ function isListToken(token: Tokens.Generic | undefined): token is Tokens.List {
   return token?.type === 'list' && Array.isArray(token.items)
 }
 
+// The preview's email shape; its domain may not end in a digit, `-` or `_`, so react@18.2.0 is a package version.
+const EMAIL_AUTOLINK = /^[-.\w+]+@([-\w]+(?:\.[-\w]+)+)/
+
+function isEmailAutolink(source: string): boolean {
+  const domain = EMAIL_AUTOLINK.exec(source)?.[1]
+  return domain !== undefined && !/[-\d_]$/.test(domain)
+}
+
 class RichMarkdownTokenizer extends Tokenizer {
   // Marked v18 lazy quotes call list directly then read raw, bypassing Tiptap’s no-break-space list tokenizer.
   list(source: string): Tokens.List | undefined {
@@ -80,6 +88,9 @@ class RichMarkdownTokenizer extends Tokenizer {
   // GFM ends a bare url only at whitespace; end it at CJK prose punctuation as chat does.
   url(source: string): Tokens.Link | undefined {
     const token = super.url(source)
+    if (token?.href.startsWith('mailto:') && !isEmailAutolink(source)) {
+      return undefined
+    }
     const end = token ? findProseUrlEnd(token.raw) : -1
     return end === -1 ? token : super.url(source.slice(0, end))
   }
