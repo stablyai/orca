@@ -1,4 +1,4 @@
-import type { MobileSessionTab } from './mobile-session-tabs'
+import type { MobileSessionTab, SessionTabsResult } from './mobile-session-tabs'
 
 // Use one pending choice so tab, handle and launch selections cannot each leave stale state; later picks replace launch-owned locks.
 export type PendingSessionSelection =
@@ -106,19 +106,27 @@ export function pinsLaunchedTerminal(
 export function resolvePendingSelection(
   selection: PendingSessionSelection | null,
   tabs: readonly MobileSessionTab[],
-  fromHost: boolean
+  fromHost: boolean,
+  snapshot: SessionTabsResult
 ): {
   selection: PendingSessionSelection | null
   landed: MobileSessionTab | null
   restoredTabId?: string
 } {
-  // A dropped reply can hide a successful return. Settle it on the first host snapshot.
+  // A dropped reply can hide a successful return. A cached row cannot confirm or refuse it.
   if (selection?.kind === 'tab' && selection.fallbackTabId && fromHost) {
-    const confirmed = tabs.some((tab) => tab.id === selection.tabId && tab.isActive)
+    const chat = tabs.find((tab) => tab.id === selection.tabId)
+    if (
+      chat?.type === 'agent-session' &&
+      snapshot.agentSessionsUnverifiable &&
+      !snapshot.tabs.some((tab) => tab.id === chat.id)
+    ) {
+      return { selection, landed: null }
+    }
     return {
       selection: null,
       landed: null,
-      restoredTabId: confirmed ? selection.tabId : selection.fallbackTabId
+      restoredTabId: chat?.isActive ? selection.tabId : selection.fallbackTabId
     }
   }
   if (selection?.kind !== 'launched') {

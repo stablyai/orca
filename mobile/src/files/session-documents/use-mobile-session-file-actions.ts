@@ -70,7 +70,7 @@ export function useMobileSessionFileActions(scope: MobileSessionTerminalInputMod
           if (chatFile.retrySequence === undefined) {
             setChatFile({ ...chatFile, retrySequence: scope.tabSwitchSeqRef.current })
           }
-          void fetchSessionTabs()
+          void fetchSessionTabs('after-activation')
         }
       })
     } else {

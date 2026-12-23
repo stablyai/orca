@@ -44,7 +44,7 @@ type Params<Result, Tab> = {
 }
 
 type ResultActions = {
-  fetchSessionTabs: () => Promise<void>
+  fetchSessionTabs: (source?: 'after-activation') => Promise<void>
   ensureSessionTabs: () => Promise<void>
   fetchPendingBrowserSessionTabs: () => Promise<void>
   retryPendingTerminalRecovery: () => Promise<void>
@@ -260,7 +260,7 @@ export function useMobileSessionTabsReconciliation<Result, Tab>({
 
   return {
     fetchSessionTabs: useCallback(
-      () => controller?.requestReconciliation() ?? resolved,
+      (source) => controller?.requestReconciliation(source) ?? resolved,
       [controller]
     ),
     ensureSessionTabs: useCallback(

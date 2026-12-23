@@ -31,8 +31,12 @@ export class MobileSessionTabsStreamHealth<Result, Tab> {
     this.applicationRevision = this.readApplicationRevision()
   }
 
-  requestReconciliation(): Promise<void> {
+  requestReconciliation(source?: 'after-activation'): Promise<void> {
     this.syncGeneration()
+    // A list captured before activation cannot settle a lost reply.
+    if (source === 'after-activation') {
+      this.barrier += 1
+    }
     this.requirementRevision += 1
     return this.startCurrentRequest()
   }

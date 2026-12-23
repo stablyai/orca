@@ -194,7 +194,7 @@ export function useMobileSessionTabApplication(scope: MobileSessionTerminalListM
         clearPendingTerminalSelection(s, true)
         s.pendingBrowserFocusPageIdRef.current = null
       } else {
-        const launch = resolvePendingSelection(pending, nextTabs, fromHost)
+        const launch = resolvePendingSelection(pending, nextTabs, fromHost, result)
         pendingSelectionRef.current = launch.selection
         selectedSessionTabIdRef.current = launch.restoredTabId ?? selectedSessionTabIdRef.current
         if (launch.landed && pending?.kind === 'launched') {
