@@ -39,6 +39,63 @@ it('leaves an ordinary 429 that names no limit alone', () => {
   expect(row).toBeNull()
 })
 
+// The 5-hour quota sentence as the CLI wraps it behind its 429 prefix, plus gateway labels.
+const FIVE_HOUR_LINE = "You've hit your 5-hour limit · resets 1:30pm (UTC)"
+const JAN = Date.parse('2026-01-15T12:00:00.000Z')
+const fiveHourLimit = {
+  window: 'session',
+  resetsAt: Date.parse('2026-01-15T13:30:00.000Z'),
+  blockers: [{ provider: 'claude', scope: '5h', resetsAt: Date.parse('2026-01-15T13:30:00.000Z') }]
+}
+
+it.each([
+  FIVE_HOUR_LINE,
+  `API Error: Request rejected (429) · ${FIVE_HOUR_LINE}`,
+  `API Error: Request rejected (429) · Example Gateway: Claude Code: ${FIVE_HOUR_LINE} (HTTP 429, rate_limit_error)`
+])('reads a five-hour quota behind the CLI 429 wrapper and gateway labels', (text) => {
+  const row = new ClaudeUsageLimits().result({ ...pooledResult, result: text }, JAN, true, null)
+  expect(readAgentSessionFailureFact(row?.failure)).toMatchObject({
+    kind: 'usageLimitReached',
+    usageLimit: { resetsAt: Date.parse('2026-01-15T13:30:00.000Z') }
+  })
+  expect(row?.failure.usageLimit).toEqual(fiveHourLimit)
+})
+
+it('reads a wrapped quota line on an untyped rate_limit assistant frame', () => {
+  const row = new ClaudeUsageLimits().assistant(
+    limitAssistant(`API Error: Request rejected (429) · ${FIVE_HOUR_LINE}`),
+    JAN
+  )
+  expect(readAgentSessionFailureFact(row?.failure)).toMatchObject({
+    kind: 'usageLimitReached',
+    usageLimit: { resetsAt: Date.parse('2026-01-15T13:30:00.000Z') }
+  })
+})
+
+it('still leaves a wrapped 429 that names no quota alone', () => {
+  const row = new ClaudeUsageLimits().result(
+    {
+      ...pooledResult,
+      result: 'API Error: Request rejected (429) · Example Gateway: Claude Code: overloaded'
+    },
+    JAN,
+    true,
+    null
+  )
+  expect(row).toBeNull()
+})
+
+it('never reads a wrapped quota line once the turn typed another cause', () => {
+  const row = new ClaudeUsageLimits().assistant(
+    {
+      ...limitAssistant(`API Error: Request rejected (429) · ${FIVE_HOUR_LINE}`),
+      api_error: 'authentication_failed'
+    },
+    JAN
+  )
+  expect(row).toBeNull()
+})
+
 it("prefers the pool's earliest reset over an older rejection still cached", () => {
   const limits = new ClaudeUsageLimits()
   // A session limit rejected earlier, resetting later than the pool says it frees up.

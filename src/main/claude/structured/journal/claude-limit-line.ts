@@ -16,8 +16,16 @@ const LIMIT_METERS = new Map([
   ['weekly', 'seven_day'],
   ['fable', 'seven_day_overage_included'],
   ['opus', 'seven_day_opus'],
-  ['sonnet', 'seven_day_sonnet']
+  ['sonnet', 'seven_day_sonnet'],
+  // The 429-wrapped CLI line words it as "5-hour"; the meter pins the same session blocker
+  // the rate_limit_events for it use.
+  ['5-hour', 'five_hour']
 ])
+// A failed 429 repeats the quota line behind the CLI's rejection prefix, and gateways prepend
+// their own labels and append an error trailer; the sentence inside is the line this file parses.
+const CLI_REJECTED_PREFIX = /^API Error: Request rejected \(429\) · ?/
+const LABELS_BEFORE_LINE = /^(?:[^:\n]{1,64}: ){1,3}(?=You(?:'|\u2019)ve hit your )/
+const GATEWAY_TRAILER = / \(HTTP \d{3}(?:, [^()]+)?\)$/
 type ClaudeScope = Extract<AgentSessionUsageLimitBlocker, { provider: 'claude' }>['scope']
 export const CLAUDE_LIMIT_SCOPES = new Map<string, ClaudeScope>([
   ['five_hour', '5h'],
@@ -34,7 +42,7 @@ const DAY_MS = 24 * 60 * 60 * 1000
 
 /** Only for text the CLI sent as a rate-limit error or failed result, never for prose. */
 export function claudeLimitLine(text: string, now: number): AgentSessionUsageLimit | null {
-  const trimmed = text.trim()
+  const trimmed = unwrappedLimitLine(text)
   const legacy = LEGACY_LIMIT.exec(trimmed)?.[1]
   if (legacy) {
     const resetsAt = usageLimitResetsAt(Number(legacy) * 1000, now)
@@ -54,7 +62,29 @@ export function claudeLimitLine(text: string, now: number): AgentSessionUsageLim
 
 /** The rate-limit meter a limit line names, so later rate_limit_events for it clear its refusal. */
 export function claudeLimitLineMeter(text: string): string | undefined {
-  return hitLimitMeter(text.trim()) ?? undefined
+  return hitLimitMeter(unwrappedLimitLine(text)) ?? undefined
+}
+
+/** The quota line behind a CLI 429 prefix, gateway labels and an HTTP trailer; the trimmed text
+ *  itself when it already is one. Nothing is stripped unless what remains is a recognized line. */
+function unwrappedLimitLine(text: string): string {
+  const trimmed = text.trim()
+  if (
+    LEGACY_LIMIT.test(trimmed) ||
+    hitLimitMeter(trimmed) !== null ||
+    !(
+      CLI_REJECTED_PREFIX.test(trimmed) ||
+      LABELS_BEFORE_LINE.test(trimmed) ||
+      GATEWAY_TRAILER.test(trimmed)
+    )
+  ) {
+    return trimmed
+  }
+  const stripped = GATEWAY_TRAILER[Symbol.replace](
+    trimmed.replace(CLI_REJECTED_PREFIX, '').replace(LABELS_BEFORE_LINE, ''),
+    ''
+  )
+  return LEGACY_LIMIT.test(stripped) || hitLimitMeter(stripped) !== null ? stripped.trim() : trimmed
 }
 
 /** The meter a "You've hit your … limit" line names; null when the text is no such line. */
