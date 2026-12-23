@@ -2,6 +2,7 @@
 import { act, renderHook } from '@testing-library/react'
 import { useState } from 'react'
 import { expect, it } from 'vitest'
+import '@/lib/workspace/display/workspace-emoji-shortcode-dataset-eager'
 import { useWorkspaceEmojiShortcodeInput } from './useWorkspaceEmojiShortcodeInput'
 
 function renderShortcodeInput(initial: string, maxLength?: number) {

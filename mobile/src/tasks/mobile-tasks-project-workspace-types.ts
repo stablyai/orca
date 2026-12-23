@@ -4,14 +4,15 @@ import type {
   GitHubWorkItem,
   GitLabWorkItem,
   GitLabTodo,
-  GitPushTarget,
   SetupDecision
 } from './mobile-tasks-provider-detail-types'
 import type { LinearMobileIssue as LinearIssue } from './providers/linear/linear-mobile-issue-read'
 import type { WorkspaceAgentChoice } from '../new-workspace/creation/workspace-agent-selection'
+import type { ComposerHostedBase } from '../new-workspace/source-selection/composer-source-base-resolve'
 import type { SparsePreset } from '../../../src/shared/worktree/create-types'
 import type { GitHubProjectRow } from './mobile-tasks-view-state-types'
 import type { JiraIssue } from '../../../src/shared/jira/jira-types'
+import type { TaskSection } from './task-list/task-streams'
 import type { ExecutionHostId } from '../../../src/shared/execution-host/execution-host'
 
 export type TaskItem =
@@ -116,10 +117,8 @@ export type WorkspaceCreateArgs = {
   branchNameOverride?: string
   sparseCheckoutOverride?: { directories: string[]; presetId?: string }
   /** The PR/MR start point whose setup was shown, so approval doesn't resolve it again. */
-  hostedStartPoint?: HostedStartPoint
+  hostedStartPoint?: ComposerHostedBase
 }
-
-export type HostedStartPoint = { baseBranch: string; pushTarget?: GitPushTarget }
 
 export type OrcaYamlTrustPrompt = WorkspaceCreateArgs &
   OrcaHookTrustPrompt & {
@@ -164,5 +163,5 @@ export type ProjectRepoNotInOrcaPrompt = {
 }
 
 export type TaskListEntry =
-  | { type: 'section'; key: string; label: string; color: string }
-  | { type: 'item'; key: string; item: TaskItem }
+  | { type: 'section'; key: string; label: string; count?: number }
+  | { type: 'item'; key: string; item: TaskItem; section?: TaskSection }

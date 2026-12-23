@@ -2,7 +2,7 @@ import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:f
 import type * as FsPromises from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { delimiter, join } from 'node:path'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 
 const fsStatTargets: string[] = vi.hoisted(() => [])
 
@@ -17,6 +17,7 @@ vi.mock('node:fs/promises', async () => {
   }
 })
 
+import { setAgentFullAccessPolicy } from '../../../shared/agent-launch/permissions/agent-full-access-policy'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import {
   resolveCliCommandAsync,
@@ -59,6 +60,27 @@ afterEach(() => {
 })
 
 describe('resolveStructuredAgentCommandAsync', () => {
+  it('drops a full access flag from the Command setting while a team blocks it', async () => {
+    const binDir = createTempDir()
+    writeExecutable(binDir, 'claude')
+    const settings = {
+      agentCmdOverrides: { claude: 'claude --dangerously-skip-permissions --model opus' }
+    }
+    const options = { pathEnv: binDir }
+    const prefixes = async () => [
+      resolveStructuredAgentCommand('claude', settings, options).prefixArgs,
+      (await resolveStructuredAgentCommandAsync('claude', settings, options)).prefixArgs
+    ]
+    const typed = ['--dangerously-skip-permissions', '--model', 'opus']
+    expect(await prefixes()).toEqual([typed, typed])
+    setAgentFullAccessPolicy(() => true)
+    onTestFinished(() => setAgentFullAccessPolicy(() => false))
+    expect(await prefixes()).toEqual([
+      ['--model', 'opus'],
+      ['--model', 'opus']
+    ])
+  })
+
   it('matches sync resolution for explicit command overrides and prefix args', async () => {
     const root = createTempDir()
     const binDir = join(root, 'bin')

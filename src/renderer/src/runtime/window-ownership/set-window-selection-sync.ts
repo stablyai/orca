@@ -1,18 +1,23 @@
+import { mayBePickedAutomatically } from '@/lib/workspace/activation/automatic-workspace-pick'
 import { activateAndRevealWorkspace } from '@/lib/workspace/activation/worktree-activation'
 import { getWorktreeVisitTimestamp } from '@/lib/workspace/activation/worktree-visit-recency'
 import {
   currentWindowBotClaims,
   currentWindowKey,
   currentWindowWorkspaceClaims,
-  isBotWindow,
-  isSetWindow,
+  isProjectWindow,
+  isSecondarySidebarWindow,
   isWorkspaceOwnedByThisWindow,
-  isWorkspaceWindow,
   releaseWindowItem,
   subscribeWindowOwnershipSnapshot
 } from '@/lib/workspace/ownership/window-ownership-client'
 import { readHostBots, subscribeToBotChanges } from '@/lib/bot-catalog'
 import { readBotHostListed, readBotHostState } from '@/lib/bot-catalog-snapshot'
+import {
+  readBotGroupHostListed,
+  readBotGroupsOnHost,
+  subscribeToBotGroupChanges
+} from '@/lib/bot-group-catalog-snapshot'
 import { isBotHostDown } from '@/lib/bot-host-views'
 import { botHostTarget } from '@/lib/bot-hosts'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
@@ -22,8 +27,6 @@ import {
   selectFolderWorkspaces,
   selectWorktreesByRepo
 } from '@/store/workspaces/catalog/workspace-record-fields'
-import { getDeleteStateForWorktreeHost } from '@/components/sidebar/workspace-actions/deletion/worktree-delete-state-host-match'
-import { isWorktreeRetiredByRemoval } from '../../../../shared/worktree/removal/removal-visibility'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
@@ -43,8 +46,7 @@ function pickOwnedWorktree(
       if (
         worktree.id === excludedId ||
         worktree.isArchived ||
-        isWorktreeRetiredByRemoval(worktree) ||
-        getDeleteStateForWorktreeHost(worktree, state.deleteStateByWorktreeId)?.isDeleting ||
+        !mayBePickedAutomatically(state, worktree) ||
         !isWorkspaceOwnedByThisWindow(worktree.id, worktree.hostId)
       ) {
         continue
@@ -74,11 +76,11 @@ function pickOwnedWorktree(
  * their primary claimed workspace so child workers remain clickable while the root is the fallback.
  */
 export function installSetWindowSelectionSync(unsubs: (() => void)[]): void {
-  if (!isSetWindow() && !isWorkspaceWindow()) {
+  const projectWindow = isProjectWindow()
+  const secondarySidebar = isSecondarySidebarWindow()
+  if (!projectWindow && !secondarySidebar) {
     return
   }
-  const botWindow = isBotWindow()
-  const workspaceWindow = isWorkspaceWindow()
   let syncing = false
   const releasedMissingBotKeys = new Set<string>()
   const requestedHomeFetchKeys = new Set<string>()
@@ -94,36 +96,46 @@ export function installSetWindowSelectionSync(unsubs: (() => void)[]): void {
       if (!state.workspaceSessionReady) {
         return
       }
-      if (botWindow) {
-        const botClaims = currentWindowBotClaims()
+      const botClaims = secondarySidebar ? currentWindowBotClaims() : []
+      const workspaceClaims = secondarySidebar ? currentWindowWorkspaceClaims() : []
+      if (botClaims.length > 0) {
         // R5: remote/shared bots cannot be verified by main at restore; release only the missing claim once its host read lands.
-        let releasingMissing = false
+        let closingOnLastBot = false
         for (const claim of botClaims) {
           if (claim.hostId === LOCAL_EXECUTION_HOST_ID) {
             continue
           }
           const claimIdentity = `${claim.hostId}|${claim.botId}`
+          const hostGroups = readBotGroupsOnHost(claim.hostId)
           if (
             readBotHostState(claim.hostId) === 'live' &&
             readBotHostListed(claim.hostId) &&
-            !readHostBots(claim.hostId).some((entry) => entry.id === claim.botId)
+            readBotGroupHostListed(claim.hostId) &&
+            hostGroups !== undefined &&
+            !readHostBots(claim.hostId).some((entry) => entry.id === claim.botId) &&
+            !hostGroups.some((entry) => entry.id === claim.botId)
           ) {
             if (!releasedMissingBotKeys.has(claimIdentity)) {
               releasedMissingBotKeys.add(claimIdentity)
-              const release =
-                botClaims.length === 1
-                  ? releaseWindowItem(currentWindowKey())
-                  : releaseWindowItem(currentWindowKey(), claim)
-              void release.catch((error: unknown) => {
-                console.warn('[ownership] Release missing remote bot claim failed:', error)
-              })
+              // Nobody asked for this move.
+              void releaseWindowItem(currentWindowKey(), claim, { select: false }).then(
+                (ok) => {
+                  if (!ok) {
+                    releasedMissingBotKeys.delete(claimIdentity)
+                  }
+                },
+                (error: unknown) => {
+                  releasedMissingBotKeys.delete(claimIdentity)
+                  console.warn('[ownership] Release missing remote bot claim failed:', error)
+                }
+              )
             }
-            if (botClaims.length === 1) {
-              releasingMissing = true
+            if (botClaims.length === 1 && workspaceClaims.length === 0) {
+              closingOnLastBot = true
             }
           }
         }
-        if (releasingMissing) {
+        if (closingOnLastBot) {
           return
         }
       }
@@ -136,43 +148,43 @@ export function installSetWindowSelectionSync(unsubs: (() => void)[]): void {
         return
       }
 
-      if (botWindow) {
-        const botClaims = currentWindowBotClaims()
-        for (const claim of botClaims) {
-          if (!isWorkspaceOwnedByThisWindow(claim.homeWorkspaceKey, claim.hostId)) {
-            continue
-          }
-          const homeKnown = state.getKnownWorktreeById(claim.homeWorkspaceKey, claim.hostId)
-          if (homeKnown) {
-            activateAndRevealWorkspace(claim.homeWorkspaceKey, {
-              executionHostId: claim.hostId,
-              revealInSidebar: false,
-              // Home Chat is opened by BotHomeChat; never seed a bare terminal in a bot's home.
-              providesInitialSurface: true
-            })
-            return
-          }
-          if (claim.hostId !== LOCAL_EXECUTION_HOST_ID && !isBotHostDown(claim.hostId)) {
-            const fetchKey = `${claim.hostId}|${claim.homeWorkspaceKey}`
-            if (!requestedHomeFetchKeys.has(fetchKey)) {
-              requestedHomeFetchKeys.add(fetchKey)
-              void state
-                .fetchFolderWorkspaces({
-                  runtimeEnvironmentId: runtimeTargetEnvironmentId(botHostTarget(claim.hostId))
-                })
-                .catch(() => {
-                  requestedHomeFetchKeys.delete(fetchKey)
-                })
-            }
+      for (const claim of botClaims) {
+        if (
+          releasedMissingBotKeys.has(`${claim.hostId}|${claim.botId}`) ||
+          !isWorkspaceOwnedByThisWindow(claim.homeWorkspaceKey, claim.hostId)
+        ) {
+          continue
+        }
+        const homeKnown = state.getKnownWorktreeById(claim.homeWorkspaceKey, claim.hostId)
+        if (homeKnown) {
+          activateAndRevealWorkspace(claim.homeWorkspaceKey, {
+            executionHostId: claim.hostId,
+            revealInSidebar: false,
+            // Home Chat is opened by BotHomeChat; never seed a bare terminal in a bot's home.
+            providesInitialSurface: true
+          })
+          return
+        }
+        if (claim.hostId !== LOCAL_EXECUTION_HOST_ID && !isBotHostDown(claim.hostId)) {
+          const fetchKey = `${claim.hostId}|${claim.homeWorkspaceKey}`
+          if (!requestedHomeFetchKeys.has(fetchKey)) {
+            requestedHomeFetchKeys.add(fetchKey)
+            void state
+              .fetchFolderWorkspaces({
+                runtimeEnvironmentId: runtimeTargetEnvironmentId(botHostTarget(claim.hostId))
+              })
+              .catch(() => {
+                requestedHomeFetchKeys.delete(fetchKey)
+              })
           }
         }
       }
 
-      if (workspaceWindow) {
-        if (state.activeView !== 'terminal') {
+      if (workspaceClaims.length > 0) {
+        if (botClaims.length === 0 && state.activeView !== 'terminal') {
           state.setActiveView('terminal')
         }
-        for (const rootClaim of currentWindowWorkspaceClaims()) {
+        for (const rootClaim of workspaceClaims) {
           if (
             isWorkspaceOwnedByThisWindow(rootClaim.workspaceKey, rootClaim.hostId) &&
             state.getKnownWorktreeById(rootClaim.workspaceKey, rootClaim.hostId)
@@ -207,17 +219,16 @@ export function installSetWindowSelectionSync(unsubs: (() => void)[]): void {
       next.workspaceSessionReady &&
       (!prev.workspaceSessionReady ||
         next.activeWorktreeId !== prev.activeWorktreeId ||
-        (workspaceWindow && next.activeView !== prev.activeView) ||
+        (secondarySidebar && next.activeView !== prev.activeView) ||
         selectWorktreesByRepo(next) !== selectWorktreesByRepo(prev) ||
-        ((botWindow || workspaceWindow) &&
-          selectFolderWorkspaces(next) !== selectFolderWorkspaces(prev)))
+        (secondarySidebar && selectFolderWorkspaces(next) !== selectFolderWorkspaces(prev)))
     ) {
       reconcile()
     }
   })
 
-  if (botWindow) {
-    unsubs.push(subscribeToBotChanges(reconcile))
+  if (secondarySidebar) {
+    unsubs.push(subscribeToBotChanges(reconcile), subscribeToBotGroupChanges(reconcile))
   }
 
   reconcile()
