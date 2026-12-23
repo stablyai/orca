@@ -2,6 +2,7 @@
 /** Share chunk carry and dedupe across main’s local/SSH fact scan and renderer remote-runtime/kill-switch byte scans. */
 
 import { type RepoSlug, parseGitHubIssueOrPRLink } from '../../github/repositories/links'
+import { isProseUrlTerminator } from '../../text/prose-url-boundary'
 
 const GITHUB_PR_PATH_MARKER = '/pull/'
 const TERMINAL_SGR_PATTERN = /\x1b\[[0-?]*[ -/]*m/g
@@ -103,7 +104,14 @@ type TerminalUrlCandidate = {
 }
 
 function isTerminalUrlTerminator(char: string): boolean {
-  return char === '"' || char === "'" || char === '<' || char === '>' || /\s/.test(char)
+  return (
+    char === '"' ||
+    char === "'" ||
+    char === '<' ||
+    char === '>' ||
+    /\s/.test(char) ||
+    (char.charCodeAt(0) > 0x7f && isProseUrlTerminator(char))
+  )
 }
 
 // Why: zero-width BEL, ST (ESC backslash) and OSC (ESC ]) sequences delimit OSC 8 hyperlink URIs.

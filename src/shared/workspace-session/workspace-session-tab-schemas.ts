@@ -61,6 +61,7 @@ export const tabSchema = lazyZodSchema(() =>
     groupId: z.string(),
     worktreeId: z.string(),
     executionHostId: executionHostIdSchema.optional(),
+    sourceControlOwnerHostId: executionHostIdSchema.optional(),
     contentType: tabContentTypeSchema,
     // Accept registered agent slugs across mixed versions; invalid slugs become absent rather than rejecting the session.
     agentSessionAgent: z

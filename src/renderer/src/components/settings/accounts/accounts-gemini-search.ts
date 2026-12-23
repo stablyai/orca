@@ -10,7 +10,7 @@ export const getAccountsGeminiSearchEntries = createLocalizedCatalog(() => [
     ),
     description: translate(
       'auto.components.settings.accounts.search.bada4a3218',
-      'Extracts OAuth credentials from your local Gemini CLI installation to authenticate with Google.'
+      'Sign in to Google with OAuth credentials from your local Gemini CLI.'
     ),
     keywords: [
       ...translateSearchKeyword('auto.components.settings.accounts.search.e8e1ff3887', 'gemini'),

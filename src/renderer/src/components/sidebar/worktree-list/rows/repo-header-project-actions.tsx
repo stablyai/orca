@@ -1,4 +1,3 @@
-import { useTranslation } from 'react-i18next'
 import React, { createContext, useCallback, useContext, useMemo, useState } from 'react'
 import { useRepoSshGate } from '@/lib/workspace/catalog/use-repo-ssh-gate'
 import { Ellipsis, Plus } from 'lucide-react'
@@ -7,12 +6,14 @@ import { useLatchedOpen } from '@/app-shell/root-surfaces/use-latched-open'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { DropdownMenu, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { keepPaneFocusPressProps } from '@/lib/overlay-interaction/focus-keeping-press'
 import { useTranslate } from '@/i18n/use-translate'
 import type { ProjectGroup } from '../../../../../../shared/project/groups/project-group-types'
 import type {
   Repo,
   WorktreeVisibilityDefaults
 } from '../../../../../../shared/repository/repo-types'
+import { isEventTargetInsideCurrentTarget } from '../../workspace-card/controller/worktree-card-dom-events'
 import { REPO_HEADER_ACTION_BUTTON_CLASS } from './repo-header-action-button-class'
 import { getRepoHeaderCreateState } from './repo-header-create-state'
 import {
@@ -116,6 +117,10 @@ export function RepoHeaderMenuScope({
   const handleContextMenu = (event: React.MouseEvent<HTMLDivElement>): void => {
     event.preventDefault()
     event.stopPropagation()
+    // Why: right-clicks on the open menu bubble here through its portal and would move it onto another project.
+    if (!isEventTargetInsideCurrentTarget(event.currentTarget, event.target)) {
+      return
+    }
     const isKeyboardTrigger = event.clientX === 0 && event.clientY === 0
     if (isKeyboardTrigger) {
       requestOpen(null)
@@ -176,8 +181,6 @@ export const RepoHeaderProjectActionsMenu = React.memo(function RepoHeaderProjec
   actions: RepoHeaderProjectActions
 }): React.JSX.Element {
   const t = useTranslate()
-  // Memoized: subscribe so a language change still repaints its labels.
-  useTranslation()
   const scope = useContext(RepoHeaderMenuContext)
   const [localOpen, setLocalOpen] = useState(false)
   const [localResolved, setLocalResolved] = useState<readonly ResolvedProjectWindowEntry[] | null>(
@@ -296,8 +299,6 @@ export const RepoHeaderCreateWorkspaceButton = React.memo(function RepoHeaderCre
   onCreateForRepo: RepoHeaderProjectActions['onCreateForRepo']
 }): React.JSX.Element {
   const t = useTranslate()
-  // Memoized: subscribe so a language change still repaints its labels.
-  useTranslation()
   const sshGate = useRepoSshGate(repo)
   const createState = getRepoHeaderCreateState({ repo, label, sshGate }, t)
   const fallbackLabel = t(
@@ -337,6 +338,7 @@ export const RepoHeaderCreateWorkspaceButton = React.memo(function RepoHeaderCre
             className={REPO_HEADER_ACTION_BUTTON_CLASS}
             data-repo-header-action=""
             aria-label={createState?.ariaLabel ?? fallbackLabel}
+            {...keepPaneFocusPressProps}
             onKeyDown={stopRepoHeaderKeyboardToggle}
             onPointerDown={handleRepoHeaderActionPointerDown}
             onClick={(event) => {
