@@ -87,10 +87,14 @@ export function computeRenderedSidebarRows(
     ? null
     : getVisibleSidebarHostIdSet(state.visibleWorkspaceHostIds, state.workspaceHostScope)
   const allProjectGroups = state.projectGroups ?? []
+  const effectiveRepos = projectWindowScope
+    ? filterReposForProjectWindow(state.repos, projectWindowScope)
+    : state.repos
   const { scopedFolderWorkspaces, scopedProjectGroups } = scopeFolderWorkspacesForProjectWindow({
     scope: projectWindowScope,
     folderWorkspaces: selectFolderWorkspaces(state),
-    projectGroups: allProjectGroups
+    projectGroups: allProjectGroups,
+    scopedRepos: effectiveRepos
   })
   const projectGroups = projectWindowScope ? scopedProjectGroups : allProjectGroups
   const { prCache } = selectWorktreeListReviewCacheInputs(
@@ -105,12 +109,9 @@ export function computeRenderedSidebarRows(
     projectWindowScope?.kind === 'tab'
       ? NO_HIDDEN_PROJECTS
       : indexHiddenProjects(state.repos, defaultHostId)
-  const effectiveRepos = projectWindowScope
-    ? filterReposForProjectWindow(state.repos, projectWindowScope)
-    : state.repos
   const effectiveFilterRepoIds = projectWindowScope ? [] : state.filterRepoIds
   const effectiveCollapsedGroups = projectWindowScope
-    ? filterCollapsedGroupsForProjectWindow(collapsedGroups)
+    ? filterCollapsedGroupsForProjectWindow(collapsedGroups, projectWindowScope)
     : collapsedGroups
   const hostVisibleRepos = filterReposForVisibleHosts(
     effectiveRepos,

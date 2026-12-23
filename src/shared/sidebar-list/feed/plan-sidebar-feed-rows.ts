@@ -223,6 +223,7 @@ export function planSidebarFeedRows(
     projectWindowScope,
     folderWorkspaces,
     projectGroups,
+    scopedRepos: visibleRepos,
     botListedWorktreeIdentities: extras.botListedWorktreeIdentities,
     visibleHostIdSet,
     defaultHostId,

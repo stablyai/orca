@@ -4,6 +4,10 @@ import { botFolderMirrorOf } from '../../../../shared/bots/bot-folder-mirror'
 import { useEffect, useSyncExternalStore } from 'react'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
+import { appStoreActions } from '@/store/actions'
+import { useAppStore } from '@/store'
+import { isSecondaryAppWindow } from '@/lib/workspace/ownership/window-ownership-client'
+import { botFolderFoldKey } from './bot-folder-partial-view'
 import { readFolderLayout, type BotFolder, type FolderLayout } from './bot-sidebar-folders'
 import {
   BOT_FOLDER_KEY as key,
@@ -131,7 +135,30 @@ export async function saveFolders(
     return false
   }
 }
+
+/** Main's fold is part of the shared layout; every other window folds for itself. */
+export function toggleBotFolder({ id, folded }: BotFolder): void {
+  if (isSecondaryAppWindow()) {
+    appStoreActions.toggleCollapsedGroup(botFolderFoldKey(id))
+    return
+  }
+  void saveFolders((layout) => ({
+    ...layout,
+    folders: layout.folders.map((f) => (f.id === id ? { ...f, folded: !folded } : f))
+  }))
+}
+
 export function unfoldBotFolder(entryId: string, current: () => boolean): boolean {
+  if (isSecondaryAppWindow()) {
+    const { collapsedGroups } = useAppStore.getState()
+    const folder = read().layout.folders.find(
+      ({ id, keys }) => keys.includes(entryId) && collapsedGroups.has(botFolderFoldKey(id))
+    )
+    if (folder) {
+      toggleBotFolder(folder)
+    }
+    return folder !== undefined
+  }
   const containsEntry = (f: BotFolder) => f.folded && f.keys.includes(entryId)
   const original = read().layout.folders.find(containsEntry)
   if (!original) {

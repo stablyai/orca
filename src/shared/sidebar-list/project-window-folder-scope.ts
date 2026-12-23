@@ -1,6 +1,7 @@
 import { getWorktreeExecutionHostId, type ExecutionHostId } from '../execution-host/execution-host'
 import { getFolderWorkspaceHostId } from '../folder-workspaces/folder-workspace-host-id'
 import type { FolderWorkspace } from '../folder-workspaces/folder-workspace-types'
+import type { Repo } from '../repository/repo-types'
 import type { ProjectGroup } from '../project/groups/project-group-types'
 import { workspaceIdentityOf } from '../window-ownership/window-claims'
 import { filterFolderWorkspacesFromOtherDevices } from '../workspace-view/workspace-creator-visibility'
@@ -19,6 +20,8 @@ export function scopeFolderWorkspacesForProjectWindow(args: {
   readonly scope: ProjectWindowScope | undefined
   readonly folderWorkspaces: readonly FolderWorkspace[]
   readonly projectGroups: readonly ProjectGroup[]
+  /** The projects this window lists. */
+  readonly scopedRepos: readonly Repo[]
 }): {
   readonly scopedFolderWorkspaces: FolderWorkspace[]
   readonly scopedProjectGroups: ProjectGroup[]
@@ -51,10 +54,16 @@ export function scopeFolderWorkspacesForProjectWindow(args: {
     const hostId = getFolderWorkspaceHostId(folder, projectGroups)
     return targetIdentities.has(workspaceIdentityOf(hostId, folderWorkspaceKey(folder.id)))
   })
-  if (scopedFolderWorkspaces.length === 0) {
-    return { scopedFolderWorkspaces: [], scopedProjectGroups: [] }
+  const parentOf = new Map(projectGroups.map((group) => [group.id, group.parentGroupId]))
+  const neededGroupIds = new Set<string>()
+  const members = scope.kind === 'workspace' ? args.scopedRepos : []
+  for (const { projectGroupId } of [...scopedFolderWorkspaces, ...members]) {
+    let id = projectGroupId
+    while (id && !neededGroupIds.has(id)) {
+      neededGroupIds.add(id)
+      id = scope.kind === 'workspace' ? parentOf.get(id) : null
+    }
   }
-  const neededGroupIds = new Set(scopedFolderWorkspaces.map((folder) => folder.projectGroupId))
   return {
     scopedFolderWorkspaces,
     scopedProjectGroups: projectGroups.filter((group) => neededGroupIds.has(group.id))
@@ -74,6 +83,7 @@ export function resolveFeedFolderScope(args: {
   readonly projectWindowScope: ProjectWindowScope | undefined
   readonly folderWorkspaces: readonly FolderWorkspace[]
   readonly projectGroups: readonly ProjectGroup[]
+  readonly scopedRepos: readonly Repo[]
   readonly botListedWorktreeIdentities: ReadonlySet<string> | undefined
   readonly visibleHostIdSet: ReadonlySet<ExecutionHostId> | null
   readonly defaultHostId: ExecutionHostId
@@ -88,7 +98,8 @@ export function resolveFeedFolderScope(args: {
   const scoped = scopeFolderWorkspacesForProjectWindow({
     scope: args.projectWindowScope,
     folderWorkspaces: args.folderWorkspaces,
-    projectGroups: args.projectGroups
+    projectGroups: args.projectGroups,
+    scopedRepos: args.scopedRepos
   })
   const filteredFolders = skipBotHiddenFilter
     ? scoped.scopedFolderWorkspaces

@@ -84,9 +84,10 @@ export function useWindowSidebarListModel(args: SidebarListModelArgs): SidebarLi
       scopeFolderWorkspacesForProjectWindow({
         scope: projectWindowScope,
         folderWorkspaces,
-        projectGroups: args.projectGroups
+        projectGroups: args.projectGroups,
+        scopedRepos
       }),
-    [folderWorkspaces, args.projectGroups, projectWindowScope]
+    [folderWorkspaces, args.projectGroups, projectWindowScope, scopedRepos]
   )
   const visibleScope = useSidebarHostVisibleScope({
     filterState: effectiveFilterState,
@@ -108,7 +109,7 @@ export function useWindowSidebarListModel(args: SidebarListModelArgs): SidebarLi
   const effectiveCollapsedGroups = useMemo(
     () =>
       projectWindowScope
-        ? filterCollapsedGroupsForProjectWindow(args.collapsedGroups)
+        ? filterCollapsedGroupsForProjectWindow(args.collapsedGroups, projectWindowScope)
         : args.collapsedGroups,
     [args.collapsedGroups, projectWindowScope]
   )

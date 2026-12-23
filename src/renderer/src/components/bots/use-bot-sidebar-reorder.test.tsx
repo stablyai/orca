@@ -112,7 +112,7 @@ function FolderHarness({ selected }: { selected: number[] }) {
   const reorder = useBotSidebarReorder(FOLDER_ENTRIES, listRef, true, true, () => {}, {
     layout: FOLDER_LAYOUT,
     rows: FOLDER_ROWS,
-    savedEntries: FOLDER_ENTRIES,
+    order: FOLDER_ENTRIES.map(({ id }) => id),
     visibleEntries: FOLDER_ENTRIES,
     selectedEntries: selected.map((index) => FOLDER_ENTRIES[index]!),
     clearSelection: () => {}
@@ -231,7 +231,7 @@ describe('dragging a folder out of the window', () => {
     const reorder = useBotSidebarReorder(entries, listRef, true, true, () => {}, {
       layout,
       rows: [{ id: 'folder:f' }, ...entries],
-      savedEntries: all,
+      order: all.map(({ id }) => id),
       visibleEntries: all,
       selectedEntries: [],
       clearSelection: () => {}
@@ -370,7 +370,10 @@ describe('useBotSidebarReorder without folders (folders off / secondary bot wind
         call: vi.fn(async (req: { method: string; params: unknown }) => {
           rpcCalls.push(req)
           if (req.method === 'bots.list') {
-            return { ok: true, result: { bots: [], botsEnabled: true } }
+            return { ok: true, result: { bots: ENTRIES.map(({ bot }) => bot), botsEnabled: true } }
+          }
+          if (req.method === 'bots.groups.list') {
+            return { ok: true, result: { groups: [] } }
           }
           return { ok: true, result: { ok: true, bot: ENTRIES[0].bot } }
         })

@@ -4,20 +4,18 @@ import {
   matchesDragPointerMove,
   type DragPointerSession
 } from '@/components/sidebar/worktree-list/drag/drag-pointer-match'
+import { isSecondaryAppWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { saveFolders } from './bot-folder-storage'
-import {
-  applyFolderReorderDrop,
-  moveToFolder,
-  snapshotVisibleOrder,
-  type FolderLayout
-} from './bot-sidebar-folders'
+import { moveToFolder, type FolderLayout } from './bot-sidebar-folders'
+import { applyFolderReorderDrop, manualDropBase, type DropOrder } from './bot-folder-reorder-drop'
 import { planFolderDrop } from './bot-folder-drop-plan'
 import { captureBotSortSwitchGuard, switchBotSortToManualAfterDrop } from './bot-manual-sort-switch'
 import type { BotSidebarSelectionEntry as Entry } from './use-bot-sidebar-selection'
 
 export type FolderDrag = {
   layout: FolderLayout
-  savedEntries: readonly Entry[]
+  /** The entries a drop may place, also those in other windows, so it keeps their places. */
+  order: readonly string[]
   visibleEntries: readonly Entry[]
   selectedEntries: readonly Entry[]
   clearSelection: () => void
@@ -164,6 +162,16 @@ function restoreFolderLayout(before: FolderLayout, after: FolderLayout): () => P
   }
 }
 
+function dropOrder({ layout, order, visibleEntries }: FolderDrag): DropOrder {
+  const partial = isSecondaryAppWindow()
+  const folders = partial ? layout.folders.map(({ id }) => `folder:${id}`) : []
+  return {
+    savedOrder: order,
+    visibleOrder: [...folders, ...visibleEntries.map(({ id }) => id)],
+    partial
+  }
+}
+
 export function dropInBotFolders(
   event: PointerEvent,
   id: string,
@@ -180,8 +188,6 @@ export function dropInBotFolders(
   if (!target) {
     return
   }
-  const savedIds = drag.savedEntries.map((e) => e.id)
-  const visibleIds = drag.visibleEntries.map((e) => e.id)
   if (id.startsWith('folder:')) {
     const { relativeTo, after } = target
     if (relativeTo && after !== undefined) {
@@ -192,8 +198,7 @@ export function dropInBotFolders(
       void saveFolders((layout) => {
         const result = applyFolderReorderDrop(layout, id, relativeTo, after, {
           manual,
-          savedOrder: savedIds,
-          visibleOrder: visibleIds
+          ...dropOrder(drag)
         })
         switched = result.switchesToManual
         beforeLayout = layout
@@ -226,8 +231,6 @@ export function saveFolderDrop(
   keys: readonly string[],
   manual: boolean
 ): void {
-  const savedIds = drag.savedEntries.map((e) => e.id)
-  const visibleIds = drag.visibleEntries.map((e) => e.id)
   const sortGuard = captureBotSortSwitchGuard()
   let switchesToManual = false
   let beforeLayout: FolderLayout | null = null
@@ -235,8 +238,10 @@ export function saveFolderDrop(
   void saveFolders((layout) => {
     const plan = planFolderDrop(layout, target, keys, manual)
     switchesToManual = plan.switchesToManual
-    const base = switchesToManual ? snapshotVisibleOrder(layout, visibleIds) : layout
-    const moved = moveToFolder(base, keys, plan.place, switchesToManual ? visibleIds : savedIds)
+    const { base, order } = switchesToManual
+      ? manualDropBase(layout, dropOrder(drag))
+      : { base: layout, order: drag.order }
+    const moved = moveToFolder(base, keys, plan.place, order)
     if (moved === base) {
       switchesToManual = false
       return layout

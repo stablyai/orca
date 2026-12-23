@@ -7,7 +7,6 @@ import type { WindowDropHighlightSource } from '@/lib/workspace/ownership/window
 import type {
   ProjectGroupHeaderDragBucketKey,
   ProjectGroupHeaderDragItem,
-  ProjectGroupTabOrderUpdate,
   ProjectGroupHeaderDragRect
 } from './project-group-header-drop'
 import type { SidebarDragPreview } from './worktree-sidebar-pointer-drag-dom'
@@ -35,7 +34,8 @@ export type UseProjectGroupHeaderDragArgs = RootProjectHeaderDrag & {
     readonly string[]
   >
   projectGroupById: ReadonlyMap<string, ProjectGroupHeaderDragItem>
-  onCommitProjectGroupTabOrder: (updates: readonly ProjectGroupTabOrderUpdate[]) => void
+  /** Gets every listed sibling in its new order. */
+  onCommitHeaderOrder: (orderedIds: readonly string[], draggedId: string) => void
   getScrollContainer: () => HTMLElement | null
   /** Drag a floating copy of the row, as workspace rows do, rather than lifting it in place. */
   floatingPreview?: boolean
