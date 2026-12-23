@@ -83,13 +83,35 @@ export function isLatinShortcutKey(key: string): boolean {
   return (upper >= 'A' && upper <= 'Z') || (key >= '0' && key <= '9')
 }
 
+// Letters and marks of non-Latin scripts (ㅡ, м, Thai ่, لا); accented Latin (ü, é) keeps its own key.
+const NON_LATIN_LETTERS = /^(?:(?![\p{Script=Latin}\p{Script=Inherited}])[\p{L}\p{M}])+$/u
+const PHYSICAL_LETTER_CODE = /^Key[A-Z]$/
+
+function isMacNonLatinControlLetter(input: KeybindingInput): boolean {
+  // macOS Ctrl keeps the input source's letter (Korean Ctrl+M -> ㅡ); Cmd reports Latin and Option composes text.
+  const key = input.key ?? ''
+  return (
+    hasModifier(input, 'control') &&
+    // ASCII keys resolve logically; skip the remaining checks on ordinary Ctrl chords.
+    key.charCodeAt(0) > 0x7f &&
+    !hasModifier(input, 'alt') &&
+    !hasModifier(input, 'meta') &&
+    input.isComposing !== true &&
+    input.keyCode !== 229 &&
+    input.nativeEvent?.isComposing !== true &&
+    input.nativeEvent?.keyCode !== 229 &&
+    PHYSICAL_LETTER_CODE.test(input.code ?? '') &&
+    NON_LATIN_LETTERS.test(key)
+  )
+}
+
 export function shouldUseNonLatinShortcutPhysicalFallback(
   input: KeybindingInput,
   platform: NodeJS.Platform
 ): boolean {
   // Non-Latin logical letters break Ctrl/Meta/Alt shortcuts on Windows/Linux; use physical fallback (#6274).
   if (getKeybindingPlatform(platform) === 'darwin') {
-    return false
+    return isMacNonLatinControlLetter(input)
   }
   if (!isWindowsLinuxShortcutChord(input)) {
     return false
