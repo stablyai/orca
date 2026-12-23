@@ -32699,7 +32699,8 @@
         "unreachable": "Orca Cloud war nicht erreichbar. Prüfe deine Verbindung und versuche es erneut.",
         "handOffExpired": "Diese Übergabe ist abgelaufen oder wurde bereits verwendet. Versuche es erneut.",
         "tripExpired": "Slack wurde nicht abgeschlossen. Möglicherweise hat eine neuere Anmeldung sie ersetzt. Starte erneut.",
-        "wrongAccount": "Diese Anmeldung wurde von einem anderen Orca-Konto aus gestartet. Melde dich von diesem Konto aus erneut bei Slack an."
+        "wrongAccount": "Diese Anmeldung wurde von einem anderen Orca-Konto aus gestartet. Melde dich von diesem Konto aus erneut bei Slack an.",
+        "orcaLimit": "Orca kann diesem Slack-Workspace gerade keine weiteren Bots hinzufügen. Du kannst trotzdem nur diesen verbinden."
       },
       "howToAsk": "Erwähne <code>@{{name}}</code> in einem Kanal oder sende ihm eine Direktnachricht.",
       "handOff": {
@@ -32776,7 +32777,15 @@
       "connect": {
         "linked": "Slack verknüpft."
       },
-      "setupTitle": "Slack einrichten"
+      "setupTitle": "Slack einrichten",
+      "orca": {
+        "only": "Nur {{name}} verbinden",
+        "already": "{{workspace}} hat Orca bereits in Slack. Klicke dort auf „Zulassen“, um {{name}} hinzuzufügen.",
+        "waitingDetail": "Schließe den Vorgang in Slack ab. Wenn ein Admin Orca genehmigen muss, komm danach hierher zurück.",
+        "continue": "In Slack fortfahren",
+        "adding": "{{name}} wird zu Slack hinzugefügt…",
+        "ownApproval": "Slack verlangt für {{name}} eine eigene Genehmigung."
+      }
     },
     "whoCanAsk": {
       "searching": "Suche läuft…",

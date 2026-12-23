@@ -10,6 +10,7 @@ import {
   type OrcaQueryStoreBackend
 } from '../device-store/query-storage'
 import type { HostQueryKey } from './host-query-key'
+import { createPrimedQueryBackend } from './primed-query-backend'
 
 /** How a family's data is kept on the phone between launches. A family without it stays in memory. */
 export type HostQueryPersist<TData> = {
@@ -69,7 +70,7 @@ export function holdsRestoredHostQueryData(queryClient: QueryClient, queryHash: 
 }
 
 // TanStack's storage key is `<prefix>-<queryHash>`; the version keeps old shapes from ever being read.
-function familyPrefix(family: string, persist: HostQueryPersist<unknown>): string {
+function familyPrefix(family: string, persist: { readonly version: number }): string {
   return `q1|${family}@${persist.version}`
 }
 
@@ -106,44 +107,12 @@ export function hostQueryPersistenceOf(
 export type HostQueryPersistence = {
   // Restores keys that hold no data yet, from one store read; resolves once each is applied or missed.
   restore(keys: readonly PersistedHostQueryKey[]): Promise<void>
+  // Removes one persisted key from storage and restore tracking.
+  evict(queryKey: readonly unknown[], persist: { readonly version: number }): void
   // Writes what is pending now; for hidden and page close.
   flush(): Promise<void>
   // Stops writing this host's queries, as when the host is removed; writes already pending still flush.
   stop(): void
-}
-
-// The boot read fetches every first-paint key in one store call; each key's later getItem takes its value once.
-function primedBackend(backend: OrcaQueryStoreBackend) {
-  const primed = new Map<string, string | null>()
-  return {
-    async prime(keys: readonly string[]): Promise<void> {
-      if (keys.length === 0) {
-        return
-      }
-      const read = await backend.read(keys)
-      if (read.status === 'ok') {
-        keys.forEach((key, at) => primed.set(key, read.values[at] ?? null))
-      }
-    },
-    backend: {
-      hostId: backend.hostId,
-      read: async (keys: readonly string[]) => {
-        const [key] = keys
-        if (keys.length === 1 && key !== undefined && primed.has(key)) {
-          const value = primed.get(key) ?? null
-          primed.delete(key)
-          return { status: 'ok' as const, values: [value] }
-        }
-        return backend.read(keys)
-      },
-      write: (ops: readonly { readonly key: string; readonly value: string | null }[]) => {
-        for (const op of ops) {
-          primed.delete(op.key)
-        }
-        return backend.write(ops)
-      }
-    } satisfies OrcaQueryStoreBackend
-  }
 }
 
 export function createHostQueryPersistence(
@@ -152,11 +121,27 @@ export function createHostQueryPersistence(
 ): HostQueryPersistence {
   const byHost = persistences.get(queryClient) ?? new Map<string, HostQueryPersistence>()
   persistences.set(queryClient, byHost)
-  const primer = primedBackend(store)
+  const primer = createPrimedQueryBackend(store)
   const storage = createOrcaQueryStorage(primer.backend)
   const persisters = new Map<string, ReturnType<typeof createFamilyPersister>>()
   // The newest dataUpdatedAt each key was persisted or restored with: a restore never writes itself back.
   const settledAt = new Map<string, number>()
+  // Bumped by evict() so an in-flight persistQuery or restoreOne macrotask cannot resurrect an evicted record.
+  const evictEpochs = new Map<string, number>()
+  const persistEpochs = new Map<string, number>()
+  const gatedStorage: typeof storage = {
+    ...storage,
+    setItem(key, query) {
+      const queryHash = query.queryHash
+      if (
+        (persistEpochs.get(key) ?? 0) !== (evictEpochs.get(queryHash) ?? 0) ||
+        query.state.dataUpdatedAt < (settledAt.get(queryHash) ?? 0)
+      ) {
+        return
+      }
+      return storage.setItem(key, query)
+    }
+  }
   // The last data written per key and what it was stored as, so unchanged data keeps one stored object.
   const lastStored = new Map<string, { readonly source: unknown; readonly stored: unknown }>()
   // One store read per key at a time; a second caller waits on the first.
@@ -182,7 +167,7 @@ export function createHostQueryPersistence(
 
   function createFamilyPersister(family: string, persist: HostQueryPersist<unknown>) {
     return experimental_createQueryPersister<PersistedQuery>({
-      storage,
+      storage: gatedStorage,
       prefix: familyPrefix(family, persist),
       maxAge: STORED_FOR_MS,
       serialize: (record) => ({
@@ -233,11 +218,15 @@ export function createHostQueryPersistence(
     if (pending) {
       return pending
     }
+    const startEpoch = evictEpochs.get(queryHash) ?? 0
     const restore = new Promise<void>((settle) => {
       void after
         .then(() =>
           persisterFor(family, persist).retrieveQuery(queryHash, (record) => {
-            if (queryClient.getQueryData(queryKey) === undefined) {
+            if (
+              (evictEpochs.get(queryHash) ?? 0) === startEpoch &&
+              queryClient.getQueryData(queryKey) === undefined
+            ) {
               const { data, dataUpdatedAt } = record.state
               settledAt.set(queryHash, dataUpdatedAt)
               // Marked first: listeners told of this write must already see it as an earlier launch's.
@@ -266,6 +255,12 @@ export function createHostQueryPersistence(
     return restore
   }
 
+  function forgetQuery(queryHash: string): void {
+    settledAt.delete(queryHash)
+    lastStored.delete(queryHash)
+    restored.delete(queryHash)
+  }
+
   const unsubscribe = queryClient.getQueryCache().subscribe((event) => {
     const { query } = event
     const persist = hostQueryPersistOf(query)
@@ -285,9 +280,7 @@ export function createHostQueryPersistence(
       return
     }
     if (event.type === 'removed') {
-      settledAt.delete(query.queryHash)
-      lastStored.delete(query.queryHash)
-      restored.delete(query.queryHash)
+      forgetQuery(query.queryHash)
       missedAtBoot.delete(query.queryHash)
       return
     }
@@ -307,6 +300,10 @@ export function createHostQueryPersistence(
       return
     }
     settledAt.set(query.queryHash, at)
+    persistEpochs.set(
+      `${familyPrefix(family, persist)}-${query.queryHash}`,
+      evictEpochs.get(query.queryHash) ?? 0
+    )
     void persisterFor(family, persist).persistQuery(query)
   })
 
@@ -337,6 +334,16 @@ export function createHostQueryPersistence(
           }
         })
       )
+    },
+    evict(queryKey, persist) {
+      const family = familyOf(queryKey)
+      if (family !== null) {
+        const queryHash = hashKey(queryKey)
+        evictEpochs.set(queryHash, (evictEpochs.get(queryHash) ?? 0) + 1)
+        forgetQuery(queryHash)
+        missedAtBoot.add(queryHash)
+        storage.removeItem(`${familyPrefix(family, persist)}-${queryHash}`)
+      }
     },
     flush: () => storage.flush(),
     stop() {

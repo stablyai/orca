@@ -6599,6 +6599,7 @@
       "createLinearIssueFailed": "Échec de la création de l'issue Linear",
       "createProviderIssueFailed": "Échec de la création de l'issue {{provider}}",
       "createTaskFailed": "Échec de la création de la tâche",
+      "gitlabInboxSourceUnavailable": "La source de boîte de réception sélectionnée n’est pas disponible.",
       "loadGitLabTasksFailed": "Échec du chargement des tâches GitLab",
       "loadGitHubTasksFailed": "Échec du chargement des tâches GitHub",
       "loadLinearContextFailed": "Échec du chargement du contexte Linear",
@@ -9698,7 +9699,8 @@
         "unknownBot": "Orca Cloud n’a pas encore vu ce bot. Réessayez dans une minute.",
         "wrongWorkspace": "L’app Slack de ce bot se trouve dans un autre espace de travail. Retirez-la d’abord de Slack.",
         "notInstalled": "Ajoutez d’abord ce bot à Slack.",
-        "unreachable": "Impossible de joindre Orca Cloud. Vérifiez votre connexion et réessayez."
+        "unreachable": "Impossible de joindre Orca Cloud. Vérifiez votre connexion et réessayez.",
+        "orcaLimit": "Orca ne peut pas ajouter d’autres bots à cet espace de travail Slack pour le moment. Vous pouvez quand même connecter uniquement celui-ci."
       },
       "setup": {
         "checking": "Vérification de Slack…",
@@ -9780,6 +9782,14 @@
         "whyNeeded": "Orca n’a aucun jeton Slack valide pour cet espace de travail.",
         "continue": "Continuer",
         "stopped": "Slack n’accepte plus le jeton qu’utilise {{host}}."
+      },
+      "orca": {
+        "only": "Connecter uniquement {{name}}",
+        "already": "{{workspace}} a déjà Orca dans Slack. Cliquez sur Autoriser dans Slack pour ajouter {{name}}.",
+        "waitingDetail": "Terminez dans Slack. Si un administrateur doit approuver Orca, revenez ici une fois que c’est fait.",
+        "continue": "Continuer dans Slack",
+        "adding": "Ajout de {{name}} à Slack…",
+        "ownApproval": "Slack demande une approbation séparée pour {{name}}."
       }
     },
     "cloudSignIn": {

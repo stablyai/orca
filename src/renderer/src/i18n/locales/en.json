@@ -31383,7 +31383,8 @@
         "unreachable": "Orca Cloud could not be reached. Check your connection and try again.",
         "handOffExpired": "That hand-off expired or was already used. Try again.",
         "tripExpired": "Slack didn’t finish. A newer sign-in may have replaced it. Start again.",
-        "wrongAccount": "This sign-in was started from another Orca account. Sign in with Slack again from this one."
+        "wrongAccount": "This sign-in was started from another Orca account. Sign in with Slack again from this one.",
+        "orcaLimit": "Orca can’t add more bots to this Slack workspace right now. You can still connect only this one."
       },
       "howToAsk": "Mention <code>@{{name}}</code> in a channel, or send it a direct message.",
       "handOff": {
@@ -31460,7 +31461,15 @@
       "connect": {
         "linked": "Slack linked."
       },
-      "setupTitle": "Set up Slack"
+      "setupTitle": "Set up Slack",
+      "orca": {
+        "only": "Connect only {{name}}",
+        "already": "{{workspace}} already has Orca in Slack. Press Allow there to add {{name}}.",
+        "waitingDetail": "Finish in Slack. If an admin has to approve Orca, come back here once they do.",
+        "continue": "Continue in Slack",
+        "ownApproval": "Slack wants {{name}} approved separately.",
+        "adding": "Adding {{name}} to Slack…"
+      }
     },
     "whoCanAsk": {
       "searching": "Searching…",
