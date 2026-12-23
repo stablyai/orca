@@ -1,4 +1,4 @@
-// The one line under the picture carousel: the upload hint, or the intake's result or error.
+// Picture actions stay available for a retry while an error is visible.
 import React from 'react'
 import { ArrowDownToLine, Check, CircleAlert } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
@@ -34,38 +34,40 @@ export function useIntakeErrorMessage(): (error: BotAvatarIntakeError) => string
   }
 }
 
-/** `children` is the upload button, shown with the hint. */
 export function BotPictureIntakeLine({
   line,
+  decide,
   onUndo,
   children
 }: {
   line: BotAvatarIntakeLine
+  /** Shown in place of the buttons while a picture waits. */
+  decide?: React.ReactNode
   onUndo: () => void
   children: React.ReactNode
 }): React.JSX.Element {
   const t = useTranslate()
   const errorMessage = useIntakeErrorMessage()
   return (
-    <div
-      aria-live="polite"
-      className="mt-4 flex h-8 items-center justify-center gap-1 text-xs whitespace-nowrap text-muted-foreground"
-    >
-      {line.kind === 'hint' ? children : null}
-      {line.kind === 'drop' ? t('bots.avatar.intake.dropLine', 'Drop to use this image') : null}
+    <div className="mt-4 space-y-1 text-xs text-muted-foreground">
+      <div className="flex min-h-8 flex-wrap items-center justify-center gap-1">
+        {line.kind === 'drop'
+          ? t('bots.avatar.intake.dropLine', 'Drop to use this image')
+          : (decide ?? children)}
+      </div>
       {line.kind === 'saved' ? (
-        <>
-          <Check className="size-3.5" />
+        <div role="status" className="flex flex-wrap items-center justify-center gap-1.5">
+          <Check className="size-3.5 shrink-0" />
           {t('bots.avatar.intake.saved', 'Picture updated')}
           <span aria-hidden>·</span>
           <LineAction onClick={onUndo}>{t('bots.avatar.intake.undo', 'Undo')}</LineAction>
-        </>
+        </div>
       ) : null}
       {line.kind === 'error' ? (
-        <span role="alert" className="inline-flex items-center gap-1.5 text-destructive">
-          <CircleAlert className="size-3.5" />
+        <div role="alert" className="flex items-start justify-center gap-1.5 text-destructive">
+          <CircleAlert className="mt-px size-3.5 shrink-0" />
           {errorMessage(line.error)}
-        </span>
+        </div>
       ) : null}
     </div>
   )

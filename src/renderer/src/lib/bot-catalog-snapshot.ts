@@ -1,4 +1,5 @@
 // Each listed host's last bot list, held apart from bot-catalog so store code can read it without importing the store.
+import { askSet, publishAttention } from './bot-catalog-attention'
 import type { Bot } from '../../../shared/bot-types'
 import { botHasSyncedConnector } from '../../../shared/bots/bot-synced-connector'
 import type { BotListWait, BotListWaits } from '../../../shared/bots/bot-list-waits'
@@ -33,6 +34,7 @@ const hosts = new Map<ExecutionHostId, BotHostEntry>([
 let hostIds: readonly ExecutionHostId[] = [...hosts.keys()]
 let liveHostIds: readonly ExecutionHostId[] = hostIds
 let flattened: readonly Bot[] = []
+let roster = flattened
 let hasSyncedBot: boolean | undefined
 // Paired servers whose Orca is too old to list bots, for the sidebar's update line.
 let updateNeeded: readonly ExecutionHostId[] = []
@@ -51,6 +53,14 @@ function reflatten(): void {
     hostIds.length === 1
       ? (entryOf(hostIds[0])?.bots ?? [])
       : hostIds.flatMap((id) => entryOf(id)?.bots ?? [])
+  // Keep readBots changing for consumers that also read host activity.
+  if (
+    hostIds.length <= 1 ||
+    roster.length !== flattened.length ||
+    roster.some((bot, i) => bot !== flattened[i])
+  ) {
+    roster = flattened
+  }
 }
 
 /** A bot a host answered with, stamped with that host, as its listing would. */
@@ -80,6 +90,7 @@ export function publishBots(
     return
   }
   const before = botHostEntryFacts(entry)
+  const { needsYou, pairedServerAskBotIds } = entry
   // An unchanged bot keeps its object, so a row of one bot never re-renders for another's change.
   entry.bots = reuseEqualJson(entry.bots, stampBotHostEntries(hostId, next))
   if (answer) {
@@ -124,6 +135,7 @@ export function publishBots(
     })
   }
   reflatten()
+  publishAttention(hostId, entry, needsYou, pairedServerAskBotIds)
   listeners.forEach((listener) => listener())
 }
 
@@ -136,6 +148,7 @@ export function publishBotNeedsYou(hostId: ExecutionHostId, needsYou: BotNeedsYo
   const before = entry.needsYou
   takeBotHostNeedsYou(entry, needsYou)
   if (entry.needsYou !== before) {
+    publishAttention(hostId, entry, before, entry.pairedServerAskBotIds)
     listeners.forEach((listener) => listener())
   }
 }
@@ -222,6 +235,10 @@ export function readBotHostListed(hostId: ExecutionHostId): boolean {
   return entryOf(hostId)?.listed === 'read'
 }
 
+/** Whether some bot of `hostId` passes `expects`; true until its bots are listed. */
+export const botsExpect = (hostId: ExecutionHostId, expects: (bot: Bot) => boolean): boolean =>
+  !readBotHostListed(hostId) || readHostBots(hostId).some(expects)
+
 /** The hosts whose bots are listed, in sidebar order, offline ones included. */
 export function readBotHostIds(): readonly ExecutionHostId[] {
   return hostIds
@@ -297,7 +314,8 @@ export function readBotWaits(
 export function readBotPairedServerAsk(
   bot: Pick<Bot, 'id'> & { hostId: ExecutionHostId }
 ): boolean {
-  return entryOf(bot.hostId)?.pairedServerAskBotIds.includes(bot.id) ?? false
+  const asks = entryOf(bot.hostId)?.pairedServerAskBotIds
+  return asks ? askSet(asks).has(bot.id) : false
 }
 
 /** Hears later changes to the list without loading it; the sidebar keeps it loaded. */
@@ -309,6 +327,11 @@ export function subscribeToBotChanges(listener: () => void): () => void {
 /** Every listed host's bots, for code outside React; the sidebar keeps them loaded. */
 export function readBots(): readonly Bot[] {
   return flattened
+}
+
+/** The same bots in the same order keep their list across host metadata changes. */
+export function readBotRoster(): readonly Bot[] {
+  return roster
 }
 
 export function readHasSyncedBot(): boolean {

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useFocusEffect, useLocalSearchParams, useNavigation } from 'expo-router'
 import { firstParam } from '../navigation/route-param-reader'
-import { useRouteHandoff } from '../navigation/route-handoff'
+import { useBackPastBeneath, useRouteHandoff } from '../navigation/route-handoff'
 import {
   useWorkspaceExecutionHost,
   workspaceRouteHref
@@ -48,9 +48,12 @@ export function MobileBotItemsScreen() {
   const navigation = useNavigation()
   const router = useRouteHandoff()
   const back = useCallback(() => navigation.goBack(), [navigation])
+  // Opening a chat pops only Items. Back from Activity also leaves the bot.
   useBotItemsPageBack(key, back)
+  const backPastBot = useBackPastBeneath()
+  const close = 'only' in open && open.only ? backPastBot : back
   const shown = useInFront()
-  const page = useDrawnPage(key, { open, close: back, docked: false, shown })
+  const page = useDrawnPage(key, { open, close, docked: false, shown })
   // Without its session beneath as it mounts (a page restored on its own), open the session with Items intent once.
   const orphan = useRef(page === null)
   useEffect(() => {

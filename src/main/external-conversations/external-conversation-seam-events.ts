@@ -26,7 +26,7 @@ export function createSeamEvents(
     onAgentPaneChange: deps.onAgentPaneChange,
     agentOf: (id) => sessionProviderOf(host.chat, id),
     ...chatPromptReads(host.chat),
-    onChatNews: (fn) => (host.chat ? watchChatNews(host.chat, fn) : () => {}),
+    onChatNews: (fn, onPlan) => (host.chat ? watchChatNews(host.chat, fn, onPlan) : () => {}),
     onWatchDisposed: () => {
       const { store, enqueueLocalTurnReply } = deps
       chatDeliveries.followUnwatched(
@@ -49,6 +49,7 @@ export function createSeamEvents(
     mirrorTurn: (id) => deps.slackMirror?.()?.turnEnded(id) ?? null,
     replyFill: () => deps.replyFill?.() ?? null,
     enqueueLocalTurnReply: deps.enqueueLocalTurnReply,
+    ...(deps.onTurnEndSettled ? { turnEndSettled: deps.onTurnEndSettled } : {}),
     ...chatPromptFacts(host.chat),
     ...HOST_CLOCK
   })

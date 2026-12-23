@@ -55,7 +55,7 @@ function mergeLaunchEnv(
 }
 
 /** The selected account ('' when none) agy's login was found or put on; undefined when this launch
- *  doesn't select one, null when `quiet` left the login unread. */
+ *  doesn't select one, null when `quiet` left the login unread or skipped an external saved account. */
 export async function prepareAntigravityAccountForLaunch(args: {
   launchAgent?: string
   command?: string

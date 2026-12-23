@@ -26,7 +26,7 @@ import {
   type BotHostRead,
   type BotHostReadState
 } from '../use-bot-host-read'
-import { useBotHostReadState } from '../use-bot-host-read-state'
+import { useBotHostReadPending, useBotHostReadState } from '../use-bot-host-read-state'
 import {
   acquireActiveScopedBotItemsRead,
   compactBotItemsForKeep,
@@ -112,7 +112,8 @@ export function useBotItems(
   retry: () => void
 } {
   const read = useBotHostRead(itemsRead, bot, undefined, kinds, rereadHeld)
-  return { read, ...useBotHostReadState(itemsRead, bot) }
+  const pending = useBotHostReadPending(itemsRead, bot)
+  return { read, ...useBotHostReadState(itemsRead, bot), pending }
 }
 
 /**

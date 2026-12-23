@@ -35,7 +35,7 @@ export function buildActiveOpenFileSignature(
 /** Match diffs to their staging side; plain editors prefer working-tree rows with staged-only fallback. */
 export function buildActiveOpenRowKeys(
   signature: string | null,
-  availableRowKeys: ReadonlySet<string> | undefined,
+  availableRowKeys: Pick<ReadonlySet<string>, 'has'> | undefined,
   foldsUnicodeSpellings: () => boolean
 ): ReadonlySet<string> {
   if (!signature) {
@@ -82,7 +82,7 @@ export function buildActiveOpenRowKeys(
 
 function filterAvailableRowKeys(
   candidates: string[],
-  availableRowKeys: ReadonlySet<string> | undefined
+  availableRowKeys: Pick<ReadonlySet<string>, 'has'> | undefined
 ): ReadonlySet<string> {
   if (!availableRowKeys) {
     return new Set(candidates)

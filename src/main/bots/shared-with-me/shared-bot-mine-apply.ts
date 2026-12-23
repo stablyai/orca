@@ -103,3 +103,20 @@ export function sharedBotCard(entry: SharedBotHostEntry, share: MineShare | unde
     ...(share?.botPurpose ? { botPurpose: share.botPurpose } : {})
   }
 }
+
+/** Saves this viewer's sidebar order for a shared agent locally; returns null when unknown. */
+export function setSharedBotHostSidebarOrder(
+  store: SharedBotHostStore,
+  environmentId: string,
+  sidebarOrder: number
+): 'unchanged' | 'changed' | null {
+  const entry = store.list().find((other) => other.environmentId === environmentId)
+  if (!entry) {
+    return null
+  }
+  if (entry.sidebarOrder === sidebarOrder) {
+    return 'unchanged'
+  }
+  store.put({ ...entry, sidebarOrder })
+  return 'changed'
+}
