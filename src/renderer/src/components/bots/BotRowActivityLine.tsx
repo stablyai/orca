@@ -3,7 +3,7 @@ import { useShallow } from '@/store/shallow'
 import { botTarget } from '@/lib/bot-hosts'
 import { buildWorktreeAgentRows } from '@/components/sidebar/workspace-card/activity/worktree-agent-rows'
 import { selectLiveAgentStatusEntriesForWorktree } from '@/components/sidebar/workspace-card/activity/worktree-agent-row-selectors'
-import { useNow } from '@/lib/window-activity/use-now'
+import { useNow, useNowSnapshot } from '@/lib/window-activity/use-now'
 import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
 import type { BotHostDown } from '@/lib/bot-host-views'
 import {
@@ -53,7 +53,7 @@ export function useBotRowLine(
   bot: Bot,
   home: FolderWorkspace,
   needsYou?: number,
-  options?: { readonly skipHostReads?: boolean }
+  options?: { readonly skipHostReads?: boolean; readonly skipIdleTicks?: boolean }
 ): {
   line: BotRowLine | null
   limit: BotRowLimit | null
@@ -140,7 +140,14 @@ export function useBotRowLine(
   )
   const [stop] = useBotUsageLimitStops(bot, stopWorkspaces)
   const workers = useMemo(() => countLiveBotWorkspaces(workerStatuses.values()), [workerStatuses])
-  const now = useNow(60_000)
+  // Sidebar ages tick separately. The panel also needs the clock for its next scheduled action.
+  const now = useNow(
+    60_000,
+    !options?.skipIdleTicks ||
+      entries.some((entry) => entry.state !== 'done' || entry.subagents?.length) ||
+      waits.length > 0 ||
+      stop !== undefined
+  )
   const rows = useMemo(() => buildWorktreeAgentRows({ tabs: [], entries, now }), [entries, now])
   // Its home's own status also reads terminal pane titles, which `rows` (built without tabs) misses.
   const homeStatus = useBotHomeStatus(bot, homeWorkspaceId, { skipHostReads })
@@ -207,6 +214,12 @@ export function botRowLineAge(
   return line?.kind === 'activity' && line.at !== null
     ? formatUiShortTimeAgo(line.at, intlLocale, now)
     : null
+}
+
+export function BotActivityAge({ at }: { at: number }): React.JSX.Element {
+  const intlLocale = useIntlLocale()
+  const age = useNowSnapshot(60_000, (now) => formatUiShortTimeAgo(at, intlLocale, now))
+  return <span className="min-w-0 truncate py-0.5">{age}</span>
 }
 
 /** The second line: its text truncates first, the trailing control stays. */
