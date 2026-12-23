@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useShallow } from 'zustand/react/shallow'
+import { useReviewerInput } from '@/components/github/use-reviewer-input'
+import { useShallow } from '@/store/shallow'
 import { useAppStore } from '@/store'
 import { useRepoAssignees } from '@/lib/work-items/github/useGitHubRepoMetadata'
 import { useRepoAssigneesBySlug } from '@/lib/work-items/github/useGitHubSlugMetadata'
@@ -19,6 +20,7 @@ import type { PullRequestPageProjectOrigin } from '../page-types'
 import { createReviewerRequestActions } from './request-actions'
 import { ReviewerPicker } from './picker'
 import { ReviewerRequestedList } from './requested-list'
+import { appStoreActions } from '@/store/actions'
 
 export function PRReviewersPanel({
   item,
@@ -39,7 +41,7 @@ export function PRReviewersPanel({
 }): React.JSX.Element {
   const t = useTranslate()
   const [open, setOpen] = useState(false)
-  const [reviewerInput, setReviewerInput] = useState('')
+  const { reviewerInput, setReviewerInput, reviewerField, setReviewerError } = useReviewerInput()
   const [activeReviewerCursor, setActiveReviewerCursor] = useState({
     resetKey: '',
     index: 0
@@ -53,7 +55,7 @@ export function PRReviewersPanel({
     repoId: item.repoId,
     reviewRequests: item.reviewRequests
   }))
-  const patchWorkItem = useAppStore((s) => s.patchWorkItem)
+  const patchWorkItem = appStoreActions.patchWorkItem
   const ownerTarget = useAppStore(
     useShallow((s) => getGitHubRepoRoutingTarget(s, item.repoId ?? null, sourceContext))
   )
@@ -140,7 +142,8 @@ export function PRReviewersPanel({
   const reviewerMetadataByPath = useRepoAssignees(
     open && !reviewRepo ? repoPath : null,
     open && !reviewRepo ? item.repoId : null,
-    { target: ownerTarget }
+    // Read only while the popover the user opened is open: a user act (E9).
+    { target: ownerTarget, wakeWslDistro: true }
   )
   const reviewerMetadata = reviewRepo ? reviewerMetadataBySlug : reviewerMetadataByPath
   const displayItem = { ...item, reviewRequests: localReviewRequests }
@@ -237,6 +240,7 @@ export function PRReviewersPanel({
       submittingRef,
       setSubmitting,
       reviewerInput,
+      setReviewerError,
       setReviewerInput,
       selectedReviewerLogins,
       localReviewRequests,
@@ -272,6 +276,7 @@ export function PRReviewersPanel({
           submitting={submitting}
           canRequestReview={canRequestReview}
           reviewerInput={reviewerInput}
+          reviewerField={reviewerField}
           reviewerInputRef={reviewerInputRef}
           reviewerMetadataLoading={reviewerMetadata.loading}
           reviewerMetadataError={reviewerMetadata.error}

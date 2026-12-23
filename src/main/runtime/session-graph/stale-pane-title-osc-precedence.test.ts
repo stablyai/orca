@@ -4,12 +4,8 @@ import {
   setupLayoutOwnerRuntime,
   WORKTREE_ID
 } from '../terminal/layout/orca-runtime-layout-owner-start-fixture'
+import { registerBoundPty } from '../terminal/layout/bind-first-pane.test-fixture'
 import { getLeafWorktreeStatus } from '../workspaces/process-listing/runtime-worktree-status-projection'
-
-// Its fixture registers terminals before any layout binds them, which only the window-owned path allows.
-vi.mock('../../../shared/workspace-layout/layout-owner-switch', () => ({
-  ORCA_LAYOUT_OWNER_IS_MAIN: false
-}))
 
 function installDesktopSurface(): void {
   setRuntimeDesktopSurface({
@@ -53,6 +49,14 @@ describe('syncWindowGraph paneTitle vs main tracked OSC title precedence', () =>
             title: paneTitle ?? 'Terminal 1'
           }
         ],
+        mountedLeaves: [
+          {
+            tabId,
+            leafId,
+            paneRuntimeId: 1,
+            paneTitle
+          }
+        ],
         mobileSessionTabs: [
           {
             worktree: WORKTREE_ID,
@@ -80,7 +84,7 @@ describe('syncWindowGraph paneTitle vs main tracked OSC title precedence', () =>
     const now = 1_700_000_000_000
     vi.setSystemTime(now)
     runtime.attachWindow(1)
-    runtime.registerPty(ptyId, WORKTREE_ID, null, { tabId, leafId, terminalHandle: handle })
+    registerBoundPty(runtime, ptyId, WORKTREE_ID, null, { tabId, leafId, terminalHandle: handle })
     try {
       await syncGraphWithPaneTitle(null, 1)
 
@@ -144,6 +148,17 @@ describe('syncWindowGraph paneTitle vs main tracked OSC title precedence', () =>
             title: paneTitle ?? 'Terminal 1'
           }
         ],
+        mountedLeaves: [
+          {
+            tabId,
+            leafId,
+            paneRuntimeId: 1,
+            paneTitle,
+            ...(paneTitleAuthoritativeRevision !== undefined
+              ? { paneTitleAuthoritativeRevision }
+              : {})
+          }
+        ],
         mobileSessionTabs: [
           {
             worktree: WORKTREE_ID,
@@ -173,7 +188,7 @@ describe('syncWindowGraph paneTitle vs main tracked OSC title precedence', () =>
     const now = 1_700_000_000_000
     vi.setSystemTime(now)
     runtime.attachWindow(1)
-    runtime.registerPty(ptyId, WORKTREE_ID, null, { tabId, leafId, terminalHandle: handle })
+    registerBoundPty(runtime, ptyId, WORKTREE_ID, null, { tabId, leafId, terminalHandle: handle })
     try {
       await syncGraph(null, 1)
 
@@ -207,6 +222,12 @@ describe('syncWindowGraph paneTitle vs main tracked OSC title precedence', () =>
       runtime.onPtyData(ptyId, '\x1b]0;⠙ Claude Code\x07', now + 50)
       await syncGraph('Terminal 1', 4, 1)
       expect(await runtime.getAgentStatusForHandle(handle)).toBe('working')
+      const mobileAfterNewerOsc = await runtime.listMobileSessionTabs(`id:${WORKTREE_ID}`)
+      const projectedAfterNewerOsc = mobileAfterNewerOsc.tabs.find((entry) => entry.id === rowId)
+      expect(projectedAfterNewerOsc?.type).toBe('terminal')
+      if (projectedAfterNewerOsc?.type === 'terminal') {
+        expect(projectedAfterNewerOsc.agentStatus?.state).toBe('working')
+      }
 
       // A second renderer-owned clear back to the same neutral title string bumps revision and wins again.
       await syncGraph('Terminal 1', 5, 2)
@@ -262,6 +283,20 @@ describe('syncWindowGraph paneTitle vs main tracked OSC title precedence', () =>
             paneTitle: 'Right Pane Own Title',
             title: 'Left Pane Tab Title'
           }
+        ],
+        mountedLeaves: [
+          {
+            tabId,
+            leafId: leftLeafId,
+            paneRuntimeId: 1,
+            paneTitle: 'Left Pane Title'
+          },
+          {
+            tabId,
+            leafId: rightLeafId,
+            paneRuntimeId: 2,
+            paneTitle: 'Right Pane Own Title'
+          }
         ]
       })
 
@@ -269,12 +304,12 @@ describe('syncWindowGraph paneTitle vs main tracked OSC title precedence', () =>
     const now = 1_700_000_000_000
     vi.setSystemTime(now)
     runtime.attachWindow(1)
-    runtime.registerPty(leftPtyId, WORKTREE_ID, null, {
+    registerBoundPty(runtime, leftPtyId, WORKTREE_ID, null, {
       tabId,
       leafId: leftLeafId,
       terminalHandle: 'term_split_left'
     })
-    runtime.registerPty(rightPtyId, WORKTREE_ID, null, {
+    registerBoundPty(runtime, rightPtyId, WORKTREE_ID, null, {
       tabId,
       leafId: rightLeafId,
       terminalHandle: 'term_split_right'

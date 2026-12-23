@@ -67,6 +67,8 @@ export type NotificationEventSource = 'agent-task-complete' | 'terminal-bell' | 
 export type StructuredNotificationRead = StructuredAttentionRead & {
   paneKey: string
   executionHost?: NotificationDispatchRequest['executionHost']
+  /** `explicit`: the user marked the chat read; absent for an on-screen view. */
+  intent?: 'explicit'
 }
 
 export type NotificationAttentionAcknowledgement = {
@@ -113,6 +115,8 @@ export type NotificationDispatchRequest = {
   isActiveWorktree?: boolean
   agentType?: AgentType
   agentState?: AgentStatusState
+  /** Hook time shared by the host and mirrors for this turn end or request for input. */
+  agentAttentionAt?: number
   agentPrompt?: string
   agentToolName?: string
   agentToolInput?: string
@@ -134,6 +138,8 @@ export type NotificationDispatchRequest = {
   structuredOrigin?: StructuredAttentionOrigin
   /** The execution host already pushed this to its paired phones, so main must not fan it out again. */
   mobileDeliveredByHost?: boolean
+  /** A prompt the user has on screen: with suppressWhenFocused off it still alerts until answered. */
+  viewedPrompt?: true
 }
 
 export type NotificationDispatchResult = {

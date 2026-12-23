@@ -32,7 +32,7 @@ async function deadPid(): Promise<number> {
 }
 
 function livePid(): number {
-  const child = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' })
+  const child = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 60_000)'], { stdio: 'ignore' })
   children.push(child)
   return child.pid!
 }

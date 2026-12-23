@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef } from 'react'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { isDotfileRelativePath } from './file-explorer-entries'
 import type { DirCache, TreeNode } from './file-explorer-types'
 import {
   createFileExplorerRowProjectionFromParts,
+  type VisibleExplorerRow,
   type FileExplorerRowProjection
 } from './file-explorer-row-projection'
 import {
@@ -11,10 +12,15 @@ import {
   isPathIgnored
 } from '../../../../../../shared/git/status/git-path-decoration'
 import { useFileExplorerIgnoredPaths } from './use-file-explorer-ignored-paths'
+import { appStoreActions } from '@/store/actions'
 
 const EMPTY_RELATIVE_PATHS: string[] = []
+const MAX_COMPACT_FOLDERS = 3
+const MAX_COMPACT_NAME_LENGTH = 18
 
 type VisibleFileExplorerRowProjectionOptions = {
+  compactFolders: boolean
+  editingPath?: string
   ignoredSet: Set<string>
   showDotfiles: boolean
   showGitIgnoredFiles: boolean
@@ -65,7 +71,8 @@ export function createVisibleFileExplorerRowProjection(
   options: VisibleFileExplorerRowProjectionOptions
 ): FileExplorerRowProjection {
   const { dirCache, expanded, worktreePath, displayRootPath = worktreePath } = input
-  const visibleFlatRows: TreeNode[] = []
+  const visibleFlatRows: VisibleExplorerRow[] = []
+  const compactedLevels = new Map<string, number>()
   const rowsByPath = new Map<string, TreeNode>()
   if (!worktreePath) {
     return createFileExplorerRowProjectionFromParts(visibleFlatRows, rowsByPath)
@@ -77,7 +84,7 @@ export function createVisibleFileExplorerRowProjection(
     return !options.showGitIgnoredFiles && isPathIgnored(options.ignoredSet, row.relativePath)
   }
 
-  const visitChildren = (parentPath: string): void => {
+  const visitChildren = (parentPath: string, levels: number): void => {
     const cached = dirCache[parentPath]
     if (!cached?.children) {
       return
@@ -86,18 +93,59 @@ export function createVisibleFileExplorerRowProjection(
       if (shouldHideRow(row)) {
         continue
       }
-      visibleFlatRows.push(row)
       rowsByPath.set(row.path, row)
-      if (row.isDirectory && expanded.has(row.path)) {
-        visitChildren(row.path)
+      if (!row.isDirectory) {
+        visibleFlatRows.push(row)
+        continue
+      }
+
+      let tail = row
+      let segments: TreeNode[] | undefined
+      let nameLength = row.name.length
+      // Bound both the number of targets in a narrow row and work per virtual item.
+      while (
+        options.compactFolders &&
+        expanded.has(tail.path) &&
+        !tail.isSymlink &&
+        tail.path !== options.editingPath &&
+        (segments?.length ?? 1) < MAX_COMPACT_FOLDERS
+      ) {
+        const listing = dirCache[tail.path]
+        if (!listing || listing.more || listing.error || listing.children.length !== 1) {
+          break
+        }
+        const child = listing.children[0]
+        if (
+          !child.isDirectory ||
+          child.isSymlink ||
+          nameLength + child.name.length > MAX_COMPACT_NAME_LENGTH ||
+          child.path === options.editingPath ||
+          shouldHideRow(child)
+        ) {
+          break
+        }
+        nameLength += child.name.length
+        segments ??= [row]
+        segments.push(child)
+        rowsByPath.set(child.path, child)
+        tail = child
+      }
+
+      const hidden = levels + (segments ? segments.length - 1 : 0)
+      if (hidden) {
+        compactedLevels.set(tail.path, hidden)
+      }
+      visibleFlatRows.push(segments ? { ...tail, segments } : tail)
+      if (expanded.has(tail.path)) {
+        visitChildren(tail.path, hidden)
       }
     }
   }
   if (displayRootPath) {
-    visitChildren(displayRootPath)
+    visitChildren(displayRootPath, 0)
   }
 
-  return createFileExplorerRowProjectionFromParts(visibleFlatRows, rowsByPath)
+  return createFileExplorerRowProjectionFromParts(visibleFlatRows, rowsByPath, compactedLevels)
 }
 
 function relativePathListsEqual(a: readonly string[], b: readonly string[]): boolean {
@@ -133,15 +181,20 @@ export function useFileExplorerVisibleRowProjection(
   expanded: Set<string>,
   activeRepoSupportsGit: boolean,
   showDotfiles: boolean,
-  displayRootPath: string | null = worktreePath
+  displayRootPath: string | null = worktreePath,
+  compactFolders = true,
+  editingPath?: string
 ): {
   rowProjection: FileExplorerRowProjection
   ignoredByRelativePath: Set<string>
   showGitIgnoredFiles: boolean
   toggleGitIgnoredFiles: () => void
 } {
-  const showGitIgnoredFiles = useAppStore((s) => s.settings?.showGitIgnoredFiles ?? true)
-  const updateSettings = useAppStore((s) => s.updateSettings)
+  const showGitIgnoredFiles = useAppStoreKey(
+    'settings',
+    (settings) => settings?.showGitIgnoredFiles ?? true
+  )
+  const updateSettings = appStoreActions.updateSettings
   const rebuiltRelativePaths = useMemo(
     () =>
       activeRepoSupportsGit
@@ -174,6 +227,8 @@ export function useFileExplorerVisibleRowProjection(
       createVisibleFileExplorerRowProjection(
         { dirCache, expanded, worktreePath, displayRootPath },
         {
+          compactFolders,
+          editingPath,
           ignoredSet,
           showDotfiles,
           showGitIgnoredFiles
@@ -183,6 +238,8 @@ export function useFileExplorerVisibleRowProjection(
       dirCache,
       expanded,
       ignoredSet,
+      compactFolders,
+      editingPath,
       showDotfiles,
       showGitIgnoredFiles,
       worktreePath,

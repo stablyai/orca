@@ -6,7 +6,10 @@ import {
 } from '../../session/native-chat/composer/drafts/mobile-native-chat-draft-store'
 import { mobileNativeChatScopeKey } from '../../session/native-chat/conversation/mobile-native-chat-scope-key'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
-import { createWorkspaceFromComposerSource } from './source-workspace-create'
+import {
+  createWorkspaceFromComposerSource,
+  resolveComposerSelectionBase
+} from './source-workspace-create'
 
 const TASK_URL = 'https://github.com/stablyai/orca/issues/57398'
 const HOST_ID = 'host-pi'
@@ -45,8 +48,8 @@ describe('createWorkspaceFromComposerSource work-item launch routing', () => {
             outcome: {
               kind: 'structured',
               sessionId: 'sess-pi',
-              handle: 'agent-session:sess-pi',
-              tabId: 'agent-session:sess-pi'
+              handle: 'structured-agent-session-sess-pi',
+              tabId: 'structured-agent-session-sess-pi'
             },
             receipt: {
               mode: 'structured',
@@ -157,5 +160,29 @@ describe('createWorkspaceFromComposerSource work-item launch routing', () => {
       createdWithAgent: 'pi',
       startupDraft: TASK_URL
     })
+  })
+})
+
+describe('resolveComposerSelectionBase', () => {
+  it.each([
+    { provider: 'github' as const, type: 'pr' as const },
+    { provider: 'gitlab' as const, type: 'mr' as const }
+  ])('rejects when the $type cannot be resolved', async (review) => {
+    const client: RpcClient = {
+      ...createFakeRpcClient(),
+      sendRequest: async () => ({
+        id: 'rpc-1',
+        ok: true,
+        result: { error: 'Failed to fetch the branch.' }
+      })
+    }
+    const selection = {
+      ...workItemSelection,
+      item: { ...workItemSelection.item, ...review }
+    }
+
+    await expect(resolveComposerSelectionBase(client, selection, 'repo-1')).rejects.toThrow(
+      'Failed to fetch the branch.'
+    )
   })
 })

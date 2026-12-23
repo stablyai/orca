@@ -6,6 +6,10 @@ import { hostedReviewProviderSupportsDraft } from '../../../../../src/shared/sou
 import { refusedRpcMessageOrFallback } from '../../../transport/rpc/rpc-refusal-message'
 import { hostedReviewCopy } from './hosted-review-copy'
 import {
+  hostedReviewCreateFailureDetail,
+  hostedReviewCreateFailureText
+} from './hosted-review-create-failure-text'
+import {
   hostedReviewCreateRun,
   hostedReviewEligibilityRead,
   sendMobileHostedReviewCreate,
@@ -29,6 +33,8 @@ export type MobileHostedReviewEligibilityInput = {
   behind?: number
   linkedGitHubPR?: number | null
   linkedGitLabMR?: number | null
+  /** Opening or submitting Create PR may start a stopped WSL distro (E9). */
+  wakeWslDistro?: boolean
 }
 
 export async function fetchMobileHostedReviewEligibility(
@@ -48,7 +54,8 @@ export async function fetchMobileHostedReviewEligibility(
     ...(input.ahead !== undefined ? { ahead: input.ahead } : {}),
     ...(input.behind !== undefined ? { behind: input.behind } : {}),
     linkedGitHubPR: input.linkedGitHubPR ?? null,
-    linkedGitLabMR: input.linkedGitLabMR ?? null
+    linkedGitLabMR: input.linkedGitLabMR ?? null,
+    ...(input.wakeWslDistro ? { wakeWslDistro: true } : {})
   })
   const eligibility = hostedReviewEligibilityRead.interpret(reply)
   return eligibility.accepted ? eligibility.value : null
@@ -79,6 +86,8 @@ export async function resolveMobileHostedReviewPrefill(
     hasUpstream?: boolean
     ahead?: number
     behind?: number
+    /** Opening Create PR or submitting it, once per act; a reconnect's re-read stays passive (E9). */
+    wakeWslDistro: boolean
   }
 ): Promise<MobileHostedReviewPrefill> {
   const fallback: MobileHostedReviewPrefill = {
@@ -97,7 +106,8 @@ export async function resolveMobileHostedReviewPrefill(
       hasUncommittedChanges: args.hasUncommittedChanges,
       hasUpstream: args.hasUpstream,
       ahead: args.ahead,
-      behind: args.behind
+      behind: args.behind,
+      wakeWslDistro: args.wakeWslDistro
     })
     if (!eligibility) {
       // Unresolved eligibility is not canCreate: false; use unavailable copy instead of claiming the branch is unready.
@@ -188,7 +198,7 @@ function formatMobileHostedReviewCreateError(
     return ''
   }
   if (!pushed) {
-    return result.error
+    return hostedReviewCreateFailureText(result, provider, translate)
   }
   const prefix = provider === 'gitlab' ? /^Create MR failed:\s*/i : /^Create PR failed:\s*/i
   return translate(
@@ -196,7 +206,7 @@ function formatMobileHostedReviewCreateError(
     'Push succeeded, but {{shortLabel}} creation failed: {{error}}',
     {
       shortLabel: hostedReviewCopy(provider, translate).shortLabel,
-      error: result.error.replace(prefix, '')
+      error: hostedReviewCreateFailureDetail(result, translate) ?? result.error.replace(prefix, '')
     }
   )
 }

@@ -29,6 +29,7 @@ import {
 import { wslTranscriptFsRefusal } from './transcript-filesystem/wsl-transcript-fs-error'
 import { isZstdTranscriptPath } from './transcript-streaming/transcript-zstd-decompression'
 import { readZstdNativeChatTranscriptTailFile } from './transcript-streaming/transcript-zstd-tail-reader'
+import { HOST_COPY } from '../../shared/host-copy/host-copy'
 
 export const MAX_NATIVE_CHAT_TRANSCRIPT_RECORD_BYTES = 2 * 1024 * 1024
 
@@ -112,40 +113,38 @@ export async function readNativeChatTranscriptTailFile<L = NativeChatTurnLifecyc
     while (cursor > 0 && newestFirst.length <= limit) {
       signal?.throwIfAborted()
       const start = Math.max(0, cursor - TAIL_CHUNK_BYTES)
-      const buffer = Buffer.allocUnsafe(cursor - start)
-      const { bytesRead } = await readTranscriptFile(
-        handle,
-        filePath,
-        buffer,
-        0,
-        buffer.length,
-        start,
-        'exact',
-        signal
-      )
+      const buf = Buffer.allocUnsafe(cursor - start)
+      const size = buf.length
+      const chunk = await readTranscriptFile(handle, filePath, buf, 0, size, start, 'exact', signal)
       signal?.throwIfAborted()
       // Short reads mean shrink; never stitch non-adjacent bytes into a record.
-      if (bytesRead < buffer.length) {
+      if (chunk.bytesRead < size) {
         break
       }
       if (!boundaryCaptured && onConsumedBoundary) {
-        onConsumedBoundary(extendTranscriptBoundary(buffer, finalBoundaryByte))
+        onConsumedBoundary(extendTranscriptBoundary(buf, finalBoundaryByte))
         boundaryCaptured = true
       }
-      let segmentEnd = bytesRead
-      for (let index = bytesRead - 1; index >= 0 && newestFirst.length <= limit; index--) {
-        if (buffer[index] !== 0x0a) {
-          continue
+      let segmentEnd = chunk.bytesRead
+      while (segmentEnd > 0 && newestFirst.length <= limit) {
+        const index = buf.lastIndexOf(0x0a, segmentEnd - 1)
+        if (index === -1) {
+          break
         }
-        retainPart(buffer.subarray(index + 1, segmentEnd))
-        if (!lineOversized) {
-          decodeLine(start + index + 1, newestFirst)
+        const offset = start + index + 1
+        if (lineBytes === 0 && size <= MAX_NATIVE_CHAT_TRANSCRIPT_RECORD_BYTES) {
+          decodeLine(offset, newestFirst, buf.toString('utf8', index + 1, segmentEnd))
+        } else {
+          retainPart(buf.subarray(index + 1, segmentEnd))
+          if (!lineOversized) {
+            decodeLine(offset, newestFirst)
+          }
+          resetLine()
         }
-        resetLine()
         segmentEnd = index
       }
       if (segmentEnd > 0) {
-        retainPart(buffer.subarray(0, segmentEnd))
+        retainPart(buf.subarray(0, segmentEnd))
       }
       cursor = start
     }
@@ -201,11 +200,15 @@ export async function readNativeChatTranscriptTailFile<L = NativeChatTurnLifecyc
 
   function decodeLine(
     lineOffset: number,
-    messages: { message: NativeChatMessage; offset: number }[]
+    messages: { message: NativeChatMessage; offset: number }[],
+    inline?: string
   ): void {
     // Positional reads own their buffers; only split records require a reverse-order join.
-    const bytes = lineParts.length === 1 ? lineParts[0] : Buffer.concat(lineParts.toReversed())
-    let line = bytes.toString('utf8')
+    let line = inline
+    if (line === undefined) {
+      const bytes = lineParts.length === 1 ? lineParts[0] : Buffer.concat(lineParts.toReversed())
+      line = bytes.toString('utf8')
+    }
     if (line.endsWith('\r')) {
       line = line.slice(0, -1)
     }
@@ -264,7 +267,7 @@ export async function readNativeChatTranscriptTail(
   const decode = nativeChatLineDecoderForAgent(args.agent)
   const decodeLifecycle = nativeChatTurnLifecycleDecoderForAgent(args.agent)
   if (!decode) {
-    return { error: 'Transcript unavailable' }
+    return { error: HOST_COPY.transcriptUnavailable }
   }
   let filePath: string | null
   try {
@@ -279,7 +282,7 @@ export async function readNativeChatTranscriptTail(
   signal?.throwIfAborted()
   // Session IDs can arrive before the first flush; missing paths stay retryable.
   if (!filePath) {
-    return { error: 'Transcript unavailable', notFound: true }
+    return { error: HOST_COPY.transcriptUnavailable, notFound: true }
   }
   try {
     const result = await readNativeChatTranscriptTailFile(

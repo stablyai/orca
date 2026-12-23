@@ -13,6 +13,11 @@ export type LarkThreadRecord = {
   botId: string
   createdAt: number
   updatedAt: number
+  lastHandledCreateTime?: string
+  /** A topic in a direct message, not in a group. */
+  direct?: boolean
+  /** The newest message asked there, still answerable when the topic's first one was recalled. */
+  latestMessageId?: string
 }
 
 export type LarkSeenPerson = {
@@ -20,6 +25,7 @@ export type LarkSeenPerson = {
   openId: string
   name: string
   lastSeenAt: number
+  dmChatId?: string
 }
 
 export type LarkPendingStatusCard = {
@@ -28,6 +34,11 @@ export type LarkPendingStatusCard = {
   messageId: string
   deliveryIds: string[]
   createdAt: number
+  patchedAnswerDeliveryId?: string
+  patchConfirmed?: boolean
+  patchFolded?: boolean
+  /** Sent, but Lark's answer isn't known: `messageId` is the request id it went under. */
+  unsent?: boolean
 }
 
 const LarkThreadRecordSchema = lazyZodSchema(() =>
@@ -38,7 +49,10 @@ const LarkThreadRecordSchema = lazyZodSchema(() =>
     chatId: z.string(),
     botId: z.string(),
     createdAt: z.number(),
-    updatedAt: z.number()
+    updatedAt: z.number(),
+    lastHandledCreateTime: z.string().optional(),
+    direct: z.boolean().optional(),
+    latestMessageId: z.string().optional()
   })
 )
 
@@ -47,7 +61,8 @@ const LarkSeenPersonSchema = lazyZodSchema(() =>
     appId: z.string(),
     openId: z.string(),
     name: z.string(),
-    lastSeenAt: z.number()
+    lastSeenAt: z.number(),
+    dmChatId: z.string().optional()
   })
 )
 
@@ -65,7 +80,11 @@ const LarkPendingStatusCardSchema = lazyZodSchema(() =>
     externalId: z.string(),
     messageId: z.string(),
     deliveryIds: z.array(z.string()),
-    createdAt: z.number()
+    createdAt: z.number(),
+    patchedAnswerDeliveryId: z.string().optional(),
+    patchConfirmed: z.boolean().optional(),
+    patchFolded: z.boolean().optional(),
+    unsent: z.boolean().optional()
   })
 )
 
@@ -81,6 +100,16 @@ const LarkStateSnapshotSchema = lazyZodSchema(() =>
 
 export function pairKey(appId: string, id: string): string {
   return `${appId}\0${id}`
+}
+
+export function clonePendingStatusCard(
+  card: LarkPendingStatusCard,
+  dedupeDeliveries = false
+): LarkPendingStatusCard {
+  return {
+    ...card,
+    deliveryIds: dedupeDeliveries ? [...new Set(card.deliveryIds)] : [...card.deliveryIds]
+  }
 }
 
 export function isEnoent(error: unknown): boolean {
@@ -138,6 +167,21 @@ export function parseSnapshot(raw: string): LarkStateSnapshot | 'corrupt' | 'new
   return typeof version === 'number' && version > 1 ? 'newer' : 'corrupt'
 }
 
+export function listForApp<T extends { appId: string }>(
+  values: Iterable<T>,
+  appId: string,
+  sortByDesc: (entry: T) => number
+): T[] {
+  const out: T[] = []
+  for (const entry of values) {
+    if (entry.appId === appId) {
+      out.push({ ...entry })
+    }
+  }
+  out.sort((a, b) => sortByDesc(b) - sortByDesc(a))
+  return out
+}
+
 export function deleteForApp(map: Map<string, { appId: string }>, appId: string): boolean {
   let changed = false
   for (const [key, entry] of map) {
@@ -171,6 +215,23 @@ export async function readSnapshotFile(
     return { status: 'backup' }
   }
   return { status: 'ok', snapshot }
+}
+
+export function serializeSnapshot(snapshot: {
+  threads: Iterable<LarkThreadRecord>
+  seenPeople: Iterable<LarkSeenPerson>
+  seenMessages: Iterable<{ appId: string; messageId: string; seenAt: number }>
+  pendingStatusCards: LarkPendingStatusCard[]
+}): string {
+  return JSON.stringify({
+    version: 1,
+    threads: [...snapshot.threads],
+    seenPeople: [...snapshot.seenPeople],
+    seenMessages: [...snapshot.seenMessages],
+    ...(snapshot.pendingStatusCards.length > 0
+      ? { pendingStatusCards: snapshot.pendingStatusCards }
+      : {})
+  })
 }
 
 export async function writeSnapshotFile(filePath: string, payload: string): Promise<void> {

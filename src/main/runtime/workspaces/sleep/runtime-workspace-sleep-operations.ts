@@ -3,10 +3,9 @@ import { OrcaRuntimeWithRestoreStructuredAgentSessionTabsOnce } from '../../sess
 import type { RuntimeWorktreeTerminalSleepResult } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
 import type {
   WorkspaceSleepNotice,
-  WorkspaceSleepOutcome,
-  WorkspaceSleepRequest
+  WorkspaceSleepOutcome
 } from '../../../../shared/workspace/lifecycle/workspace-sleep'
-import { WorkspaceSleepCoordinator } from './workspace-sleep-runtime'
+import { WorkspaceSleepCoordinator, type LocalSleepRequest } from './workspace-sleep-runtime'
 import type { WorkspaceChatStopAdmission } from '../../../native-chat/agent-session-wire/termination/structured-agent-session-workspace-sleep'
 import type { RecipeVmOpening, RecipeVmState } from './recipe-vm-operations'
 import { dropStrandedSleepRecord } from '../../terminal/stop/worktree-sleep-resume-records'
@@ -21,7 +20,6 @@ import {
 } from '../lifecycle/workspace-lifecycle-commands'
 import { getRuntimeWorktreeRemovalOptionsKey } from '../catalog/runtime-worktree-selection'
 import { parseExecutionHostId } from '../../../../shared/execution-host/execution-host'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import { worktreeIdsEqual } from '../../../../shared/worktree/id'
 import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '../../../../shared/sidebar-list/feed/sidebar-inputs-switch'
 import type {
@@ -33,7 +31,11 @@ import type { RecipeEnvironmentDescription } from '../../../../shared/remote-run
 export type RecipeWorkspaceRemovalHooks = {
   owns: (params: RecipeWorkspaceRemoveParams) => boolean
   remove: (params: RecipeWorkspaceRemoveParams) => Promise<RecipeWorkspaceRemoval>
-  describe: (hostId: string) => ReadonlyMap<string, RecipeEnvironmentDescription>
+  describe: (
+    hostId: string
+  ) =>
+    | ReadonlyMap<string, RecipeEnvironmentDescription>
+    | Promise<ReadonlyMap<string, RecipeEnvironmentDescription>>
 }
 
 export abstract class RuntimeWorkspaceSleepOperations extends OrcaRuntimeWithRestoreStructuredAgentSessionTabsOnce {
@@ -60,7 +62,9 @@ export abstract class RuntimeWorkspaceSleepOperations extends OrcaRuntimeWithRes
   /** The recipe environments a phone's delete sheet names, by workspace id, for one host. */
   describeRecipeWorkspaceEnvironments(
     hostId: string
-  ): ReadonlyMap<string, RecipeEnvironmentDescription> {
+  ):
+    | ReadonlyMap<string, RecipeEnvironmentDescription>
+    | Promise<ReadonlyMap<string, RecipeEnvironmentDescription>> {
     return this.recipeWorkspaceRemoval?.describe(hostId) ?? new Map()
   }
 
@@ -78,10 +82,15 @@ export abstract class RuntimeWorkspaceSleepOperations extends OrcaRuntimeWithRes
   /** Sleeps workspaces on their own hosts, each through its lifecycle queue; the window follows.
    *  `admit` gets the last word on each of this host's chats, in its session lane. */
   sleepWorkspaces(
-    request: WorkspaceSleepRequest,
+    request: LocalSleepRequest,
     admit?: WorkspaceChatStopAdmission
   ): Promise<WorkspaceSleepOutcome[]> {
     return this.workspaceSleep.sleep(request, admit)
+  }
+
+  /** A project move's stop of a workspace's chats on this host, for one its Sleep could not reach. */
+  stopLocalWorkspaceChats(worktreeId: string) {
+    return this.workspaceSleep.stopOwnChats(worktreeId)
   }
 
   /** The window or a phone opened the workspace: a sleep still running leaves its VM up. */
@@ -199,7 +208,6 @@ export abstract class RuntimeWorkspaceSleepOperations extends OrcaRuntimeWithRes
   wakeWindowHibernatedAgents(worktreeId: string): void {
     const records = this.getWorkspaceSessionForWorktree(worktreeId)?.sleepingAgentSessionsByPaneKey
     if (
-      !ORCA_LAYOUT_OWNER_IS_MAIN ||
       Object.values(records ?? {}).some(
         (record) =>
           worktreeIdsEqual(record.worktreeId, worktreeId) &&

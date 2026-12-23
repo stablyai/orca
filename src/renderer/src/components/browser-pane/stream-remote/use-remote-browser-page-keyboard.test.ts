@@ -172,8 +172,14 @@ it('forwards Android IME 229 beforeinput Backspace, Delete, and Enter on an empt
   expect(calls).toEqual([
     { method: 'browser.keypress', params: { worktree: 'wt', page: 'page', key: 'Backspace' } },
     { method: 'browser.keypress', params: { worktree: 'wt', page: 'page', key: 'Delete' } },
-    { method: 'browser.keypress', params: { worktree: 'wt', page: 'page', key: 'Enter' } },
-    { method: 'browser.keypress', params: { worktree: 'wt', page: 'page', key: 'Enter' } }
+    {
+      method: 'browser.keypress',
+      params: { worktree: 'wt', page: 'page', key: 'Enter', captureClipboard: true }
+    },
+    {
+      method: 'browser.keypress',
+      params: { worktree: 'wt', page: 'page', key: 'Enter', captureClipboard: true }
+    }
   ])
 })
 

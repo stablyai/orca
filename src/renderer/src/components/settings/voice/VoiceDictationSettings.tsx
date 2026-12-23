@@ -8,7 +8,6 @@ import {
   dictationShortcutModeSettings,
   type DictationShortcutMode
 } from '../../../../../shared/speech/dictation/dictation-shortcut-mode'
-import { useAppStore } from '@/store'
 import { ShortcutKeyCombo } from '@/components/ui/ShortcutKeyCombo'
 import { useShortcutKeyDetails, useShortcutLabel } from '@/lib/keyboard/useShortcutLabel'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
@@ -20,6 +19,7 @@ import { SettingsGroup } from '../section-layout/SettingsGroup'
 import { isSpeechModelDownloading } from './voice-speech-model-rows'
 import { speechModelLabel } from './speech-model-label'
 import { VOICE_SETTING_ANCHORS } from './voice-pane-search'
+import { appStoreActions } from '@/store/actions'
 
 type VoiceDictationSettingsProps = {
   voiceSettings: VoiceSettings
@@ -27,6 +27,7 @@ type VoiceDictationSettingsProps = {
   catalogLoaded: boolean
   selectedModel: SpeechModelManifest | undefined
   selectedState: SpeechModelState | undefined
+  permissionStatus?: React.ReactNode
   permissionPending: boolean
   onToggleVoiceDictation: () => void
   onUpdateVoiceSettings: (updates: Partial<VoiceSettings>) => void
@@ -58,7 +59,7 @@ function dictationStatus(
   if (!selectedModel || selectedState?.status !== 'ready') {
     return t(
       'components.settings.voice.dictation.noModel',
-      'Download a speech model below to start. It runs on this computer, so your audio stays here.'
+      'Download a local speech model to keep audio on this computer.'
     )
   }
   return voiceSettings.enabled
@@ -77,7 +78,7 @@ function dictationStatus(
 export function VoiceDictationSettings(props: VoiceDictationSettingsProps): React.JSX.Element {
   const { voiceSettings, permissionPending, onToggleVoiceDictation, onUpdateVoiceSettings } = props
   const t = useTranslate()
-  const openSettingsTarget = useAppStore((s) => s.openSettingsTarget)
+  const openSettingsTarget = appStoreActions.openSettingsTarget
   const shortcut = localizeUnassignedDisplay(useShortcutLabel('voice.dictation'))
   const shortcutKeys = useShortcutKeyDetails('voice.dictation')
   const mode = dictationShortcutMode(voiceSettings)
@@ -103,7 +104,12 @@ export function VoiceDictationSettings(props: VoiceDictationSettingsProps): Reac
     <SettingsGroup>
       <SettingsRow
         label={dictationLabel}
-        description={props.catalogLoaded ? dictationStatus(props, shortcut, t) : undefined}
+        description={
+          <>
+            {props.catalogLoaded ? dictationStatus(props, shortcut, t) : null}
+            {props.permissionStatus}
+          </>
+        }
         control={
           <Switch
             checked={voiceSettings.enabled}

@@ -65,27 +65,7 @@ export function useSourceControlBulkActions({
     setBulkActionsWorktreeId(activeWorktreeId)
     setIsExecutingBulk(false)
   }
-  const selectedEntries = useMemo(
-    () =>
-      Array.from(selectedKeys)
-        .map((key) => flatEntriesByKey.get(key))
-        .filter((entry): entry is FlatEntry => Boolean(entry)),
-    [selectedKeys, flatEntriesByKey]
-  )
-
-  const bulkStagePaths = useMemo(
-    () =>
-      selectedEntries
-        .filter((entry) => isStageableStatusEntry(entry.entry))
-        .map((entry) => entry.entry.path),
-    [selectedEntries]
-  )
-
-  const bulkUnstagePaths = useMemo(
-    () => getUnstageAllPaths(selectedEntries.map((entry) => entry.entry)),
-    [selectedEntries]
-  )
-
+  const { bulkStagePaths, bulkUnstagePaths } = useSelectedPaths(selectedKeys, flatEntriesByKey)
   const selectedKeySet = selectedKeys
 
   const handleBulkStage = useCallback(async () => {
@@ -273,14 +253,7 @@ export function useSourceControlBulkActions({
     ]
   )
 
-  // Stage is deliberately absent from DropdownActionKind, so it bypasses that dispatcher.
-  const handleStageAllPrimary = useCallback(async (): Promise<void> => {
-    const filePaths = [
-      ...getStageAllPaths(grouped.unstaged, 'unstaged'),
-      ...getStageAllPaths(grouped.untracked, 'untracked')
-    ]
-    await stagePaths(filePaths, isStatusTruncated ? 'all' : undefined)
-  }, [grouped, isStatusTruncated, stagePaths])
+  const handleStageAllPrimary = useStageAllPrimary(grouped, isStatusTruncated, stagePaths)
 
   // Stage hidden changes after the capped prefix leaves no usable row/primary Stage All action.
   const handleStageWorktreeChanges = useCallback(() => stagePaths([], 'all'), [stagePaths])
@@ -299,4 +272,46 @@ export function useSourceControlBulkActions({
     handleStageAllPrimary,
     handleStageWorktreeChanges
   }
+}
+
+function useStageAllPrimary(
+  grouped: SourceControlEntryGroups,
+  isStatusTruncated: boolean,
+  stagePaths: (paths: readonly string[], scope?: GitStageWorktreeScope) => Promise<void>
+) {
+  // Stage is deliberately absent from DropdownActionKind, so it bypasses that dispatcher.
+  return useCallback(async (): Promise<void> => {
+    const filePaths = [
+      ...getStageAllPaths(grouped.unstaged, 'unstaged'),
+      ...getStageAllPaths(grouped.untracked, 'untracked')
+    ]
+    await stagePaths(filePaths, isStatusTruncated ? 'all' : undefined)
+  }, [grouped, isStatusTruncated, stagePaths])
+}
+
+function useSelectedPaths(
+  selectedKeys: ReadonlySet<string>,
+  flatEntriesByKey: ReadonlyMap<string, FlatEntry>
+) {
+  const selectedEntries = useMemo(
+    () =>
+      Array.from(selectedKeys)
+        .map((key) => flatEntriesByKey.get(key))
+        .filter((entry): entry is FlatEntry => Boolean(entry)),
+    [selectedKeys, flatEntriesByKey]
+  )
+
+  const bulkStagePaths = useMemo(
+    () =>
+      selectedEntries
+        .filter((entry) => isStageableStatusEntry(entry.entry))
+        .map((entry) => entry.entry.path),
+    [selectedEntries]
+  )
+
+  const bulkUnstagePaths = useMemo(
+    () => getUnstageAllPaths(selectedEntries.map((entry) => entry.entry)),
+    [selectedEntries]
+  )
+  return { bulkStagePaths, bulkUnstagePaths }
 }

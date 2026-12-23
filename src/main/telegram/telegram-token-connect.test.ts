@@ -58,6 +58,8 @@ describe('connect Telegram with a pasted token', () => {
   let logged: string[]
   let nextUpdate = 1
   let failRecordWrites = 0
+  let pendingSettings: Promise<unknown>[]
+  let trackedFetch: typeof fetch
 
   const updateBot = async (id: string, updater: (saved: Bot) => Partial<Bot>) => {
     if (failRecordWrites > 0) {
@@ -66,12 +68,13 @@ describe('connect Telegram with a pasted token', () => {
     }
     bots = bots.map((b) => (b.id === id ? { ...b, ...updater(b) } : b))
   }
-  const dm = (fromId: number, name: string, text: string) => {
+  const dm = (fromId: number, name: string, text: string, threadId?: number) => {
     const id = nextUpdate++
     fake.pushUpdate(TOKEN, {
       update_id: id,
       message: {
         message_id: id,
+        ...(threadId !== undefined ? { message_thread_id: threadId, is_topic_message: true } : {}),
         date: NOW_SEC,
         chat: { id: fromId, type: 'private' },
         from: { id: fromId, is_bot: false, first_name: name },
@@ -110,6 +113,14 @@ describe('connect Telegram with a pasted token', () => {
     logged = []
     nextUpdate = 1
     failRecordWrites = 0
+    pendingSettings = []
+    trackedFetch = (input, init) => {
+      const p = fetch(input, init)
+      if (String(input).includes('/setMySettings')) {
+        pendingSettings.push(p)
+      }
+      return p
+    }
     for (const level of ['log', 'warn', 'error', 'info'] as const) {
       vi.spyOn(console, level).mockImplementation((...args: unknown[]) => {
         logged.push(args.map(String).join(' '))
@@ -146,6 +157,7 @@ describe('connect Telegram with a pasted token', () => {
       stateStore: new TelegramStateStore(join(dir, 'state.json')),
       isEnabled: () => true,
       apiBaseUrl: fake.baseUrl,
+      fetchFn: trackedFetch,
       now: () => NOW_MS
     })
     await host.start()
@@ -170,13 +182,19 @@ describe('connect Telegram with a pasted token', () => {
     expect(code).toMatch(/^pair \d{6}$/)
     await vi.waitFor(() => {
       expect(
-        fake.recordedCalls.some(
-          (c) =>
-            c.token === TOKEN &&
-            c.method === 'setMySettings' &&
-            c.body.can_read_all_group_messages === true
-        )
-      ).toBe(true)
+        fake.recordedCalls.filter((c) => c.token === TOKEN && c.method === 'setMySettings')
+      ).toEqual([
+        {
+          token: TOKEN,
+          method: 'setMySettings',
+          body: {
+            can_read_all_group_messages: true,
+            has_topics_enabled: true,
+            allows_users_to_create_topics: true,
+            has_topic_sidebar: true
+          }
+        }
+      ])
     })
     expect(bots[0].telegramBots?.[0]).toMatchObject({ telegramBotId: '800303' })
     expect(bots[0].telegramBots?.[0].ownerTelegramUserId).toBeUndefined()
@@ -186,7 +204,7 @@ describe('connect Telegram with a pasted token', () => {
     expect(turns).toEqual([])
     expect(sentTexts()).toEqual([])
 
-    await handled(dm(7001, 'Ada', code))
+    await handled(dm(7001, 'Ada', code, 42))
     expect(telegramClaimState(host, '800303')).toMatchObject({
       ok: true,
       value: { status: 'claimed', bot: { ownerTelegramUserId: '7001', ownerName: 'Ada' } }
@@ -197,6 +215,9 @@ describe('connect Telegram with a pasted token', () => {
     })
     expect(bots[0].members).toEqual([])
     expect(sentTexts()).toEqual(['Hi Ada! Send me a message anytime to ask Wren.'])
+    expect(fake.recordedCalls.find((c) => c.method === 'sendMessage')?.body.message_thread_id).toBe(
+      42
+    )
 
     // The same code again, from someone else, claims nothing.
     await handled(dm(6001, 'Stranger', code))
@@ -260,6 +281,54 @@ describe('connect Telegram with a pasted token', () => {
     expect(host.listBotStatuses()).toEqual([])
     expect(bots[0].telegramBots ?? []).toEqual([])
     expect(logged.join('\n')).not.toContain(TOKEN.split(':')[1])
+  })
+
+  it('keeps live token connect behavior unchanged when records mention a bot absent from the live credential store', async () => {
+    fake.registerBot(TOKEN, WREN_INFO)
+    const staleOther = {
+      ...makeBot(),
+      id: 'bot-other',
+      telegramBots: [
+        { telegramBotId: '800303', botUsername: 'wren_test_bot', ownerTelegramUserId: '9001' }
+      ]
+    }
+    bots = [
+      {
+        ...bots[0],
+        telegramBots: [
+          {
+            telegramBotId: '800303',
+            botUsername: 'wren_test_bot',
+            ownerTelegramUserId: '5001',
+            ownerName: 'Maya Lin'
+          }
+        ]
+      },
+      staleOther
+    ]
+    const res = await connectTelegramWithToken({
+      host,
+      allBots: bots,
+      updateBot,
+      bot: bots[0],
+      token: TOKEN,
+      replaceTelegramBotId: '800303',
+      apiBaseUrl: fake.baseUrl
+    })
+    expect(res).toMatchObject({
+      ok: true,
+      value: { status: 'pending', bot: { telegramBotId: '800303' } }
+    })
+    if (res.ok && res.value.status === 'pending') {
+      expect(res.value.bot.ownerTelegramUserId).toBeUndefined()
+    }
+    // Drain any in-flight setMySettings call and a real server round-trip before asserting none was sent.
+    await host.getClient('800303')?.getMe()
+    await Promise.allSettled(pendingSettings)
+    expect(pendingSettings).toHaveLength(0)
+    expect(
+      fake.recordedCalls.filter((c) => c.token === TOKEN && c.method === 'setMySettings')
+    ).toEqual([])
   })
 })
 

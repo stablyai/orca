@@ -1,10 +1,18 @@
 import { describe, expect, it } from 'vitest'
+import {
+  ANTIGRAVITY_PREDICTION_PERMISSION_DENIED_FRAME_KIND,
+  readWholeAgentSessionFailureFact
+} from '../../../shared/agent-session/failures/agent-session-failure'
+import { acpAuthenticationRequired } from '../turns/acp-prompt-failure'
+import { rejectAcpPreOpenSend } from '../turns/acp-structured-turn-settlement'
+import { settleAcpAgentPromptError } from '../turns/acp-agent-prompt-error'
 import { AcpTimelineTranslator } from '../timeline/acp-timeline-translator'
 import { AcpAgentError } from '../transport/acp-errors'
 import { ANTIGRAVITY_ACP_DIALECT } from './antigravity-dialect'
 import {
   ANTIGRAVITY_LOST_MODELS_MESSAGE,
   antigravityExecutorErrorWords,
+  isAntigravityPredictionPermissionDeniedText,
   isAntigravityUnknownModelIdError
 } from './antigravity-executor-error'
 
@@ -138,6 +146,28 @@ describe('Antigravity failed-turn row for a Google API error', () => {
     })
   })
 
+  it('explains media over the budget and asks for a resend, its line under Details', () => {
+    // agy's line for a text-only turn after the chat's images passed its inline media budget (#69552).
+    const notice =
+      '\u26a0 agent executor error: generating and executing: resolving message[52] media: mediaresolve: request inline media budget exceeded: request media exceeds limit 25165824'
+    const { rows, turnEnd } = translateTurn(`\n${notice}\n`)
+    expect(rows).toMatchObject([
+      {
+        tone: 'error',
+        text: "Images or videos already in this chat are over Antigravity's 24 MiB limit for one request. Send your message again to continue in a new conversation that has the earlier messages but not those attachments.",
+        providerFrame: { payload: { head: notice } }
+      }
+    ])
+    expect(turnEnd).toMatchObject({ type: 'turn.end', outcome: 'failure' })
+    expect(
+      antigravityExecutorErrorWords(
+        '\u26a0 agent executor error: generating and executing: resolving message[3] media: mediaresolve: request inline media budget exceeded'
+      )?.failureDetail
+    ).toMatch(
+      /^Images or videos already in this chat are over Antigravity's limit for one request\./
+    )
+  })
+
   it('fails the turn for a standalone verification notice while keeping quoted prose', () => {
     const notice = '\u26a0\ufe0f Verification Required'
     const blocked = translateTurn(`\n${notice}\n`)
@@ -247,7 +277,7 @@ describe('Antigravity failed-turn row for a Google API error', () => {
       providerFrame: { payload: { head: notice } }
     })
     expect(lost?.message).toBe(notice)
-    expect(ANTIGRAVITY_ACP_DIALECT.replacesPoisonedSession?.(lost!)).toBe(false)
+    expect(ANTIGRAVITY_ACP_DIALECT.replacesPoisonedSession?.(lost!, true)).toBe(false)
   })
 
   it('retires the connection when the planning model is missing', () => {
@@ -256,7 +286,7 @@ describe('Antigravity failed-turn row for a Google API error', () => {
     const notice = `⚠ ${detail}`
     const { lost } = translateNotice(notice)
     expect(lost?.message).toBe(notice)
-    expect(ANTIGRAVITY_ACP_DIALECT.replacesPoisonedSession?.(lost!)).toBe(false)
+    expect(ANTIGRAVITY_ACP_DIALECT.replacesPoisonedSession?.(lost!, true)).toBe(false)
     const rpcError = new AcpAgentError(-32603, 'Internal error', { details: detail })
     expect(ANTIGRAVITY_ACP_DIALECT.sessionLost?.(rpcError, 'root')).toBe(true)
   })
@@ -518,7 +548,7 @@ describe('Antigravity failed-turn row for a Google API error', () => {
     ).toEqual([])
     const lost = corrupted.failures.takeSessionLoss()
     expect(lost?.message).toBe(corruptedNotice.trim())
-    expect(ANTIGRAVITY_ACP_DIALECT.replacesPoisonedSession?.(lost!)).toBe(true)
+    expect(ANTIGRAVITY_ACP_DIALECT.replacesPoisonedSession?.(lost!, true)).toBe(true)
     expect(
       corrupted
         .promptResult('prompt-corrupt', { stopReason: 'end_turn' }, 3)
@@ -667,7 +697,7 @@ describe('Antigravity failed-turn row for a Google API error', () => {
     (err) => {
       expect(ANTIGRAVITY_ACP_DIALECT.sessionLost?.(err, 'root')).toBe(true)
       expect(ANTIGRAVITY_ACP_DIALECT.promptErrorDetail?.(err)).toBe(ANTIGRAVITY_LOST_MODELS_MESSAGE)
-      expect(ANTIGRAVITY_ACP_DIALECT.replacesPoisonedSession?.(err)).toBe(false)
+      expect(ANTIGRAVITY_ACP_DIALECT.replacesPoisonedSession?.(err, true)).toBe(false)
     }
   )
 
@@ -705,5 +735,114 @@ describe('Antigravity failed-turn row for a Google API error', () => {
         'MODEL_PLACEHOLDER_M532'
       )
     ).toBe(false)
+  })
+
+  it('classifies exact 403 PERMISSION_DENIED aiplatform.endpoints.predict notices, RPC errors, and pre-open rejections without auth or usage facts', () => {
+    const predictNotice =
+      "\u26a0 agent executor error: generating and executing: Error 403, Message: Permission 'aiplatform.endpoints.predict' denied on resource '//aiplatform.googleapis.com/projects/demo/locations/global/publishers/google/models/gemini'. , Status: PERMISSION_DENIED, Details: [map[reason:IAM_PERMISSION_DENIED]]"
+    const { rows, turnEnd } = translateTurn(`\n${predictNotice}\n`)
+    expect(turnEnd).toMatchObject({ type: 'turn.end', outcome: 'failure' })
+    expect(rows).toMatchObject([
+      {
+        tone: 'error',
+        text: expect.stringContaining("Permission 'aiplatform.endpoints.predict' denied"),
+        providerFrame: {
+          provider: 'Antigravity',
+          kind: ANTIGRAVITY_PREDICTION_PERMISSION_DENIED_FRAME_KIND,
+          payload: { head: expect.stringContaining('aiplatform.endpoints.predict') }
+        }
+      }
+    ])
+    expect(rows[0]).not.toHaveProperty('failure')
+
+    // Transient notice followed by substantive assistant output stays text and succeeds.
+    const recovered = translateTurn(`\n${predictNotice}\n`, 'Here is the real reply.')
+    expect(recovered.rows).toEqual([])
+    expect(recovered.turnEnd).toMatchObject({ type: 'turn.end', outcome: 'success' })
+
+    // Quoted assistant prose with blank line is never misclassified.
+    const quoted = translateTurn(`\n${predictNotice}\n\nThat was the error output.`)
+    expect(quoted.rows).toEqual([])
+    expect(quoted.turnEnd).toMatchObject({ type: 'turn.end', outcome: 'success' })
+
+    // Prompt RPC error marks frame kind before truncation and keeps acpAuthenticationRequired false.
+    const longRpcDetails = `Cloud Code Assist API error (403): {"error":{"code":403,"message":"${'x'.repeat(700)} Permission 'aiplatform.endpoints.predict' denied","status":"PERMISSION_DENIED"}}`
+    const rpcErr = new AcpAgentError(-32603, 'Internal error', { details: longRpcDetails })
+    expect(acpAuthenticationRequired(ANTIGRAVITY_ACP_DIALECT, rpcErr)).toBe(false)
+
+    const lane = new AcpTimelineTranslator({
+      sessionId: 'root',
+      dialect: ANTIGRAVITY_ACP_DIALECT,
+      agentName: 'Antigravity'
+    })
+    lane.openPrompt('prompt-rpc', 1)
+    const rpcEvents = lane.promptFailed('prompt-rpc', rpcErr, 2)
+    const rpcRows = rpcEvents.flatMap((e) =>
+      e.type === 'item.update' && e.body.kind === 'status' ? [e.body] : []
+    )
+    expect(rpcRows).toMatchObject([
+      {
+        tone: 'error',
+        providerFrame: { kind: ANTIGRAVITY_PREDICTION_PERMISSION_DENIED_FRAME_KIND }
+      }
+    ])
+
+    // Real pre-open provider rejection preserves predictionPermissionDenied even when detail truncates.
+    const preOpenLane = new AcpTimelineTranslator({
+      sessionId: 'root',
+      dialect: ANTIGRAVITY_ACP_DIALECT,
+      agentName: 'Antigravity'
+    })
+    let rejected: unknown
+    rejectAcpPreOpenSend(
+      {
+        dialect: ANTIGRAVITY_ACP_DIALECT,
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: rejectAcpPreOpenSend only reads lane.translator.
+        lane: { translator: preOpenLane } as never
+      },
+      { reject: (_id, fact) => (rejected = fact) },
+      'prompt-reject',
+      rpcErr
+    )
+    expect(rejected).toMatchObject({
+      kind: 'providerRejected',
+      predictionPermissionDenied: true
+    })
+    expect(readWholeAgentSessionFailureFact(rejected)).toEqual(rejected)
+
+    const injectedDialect = { ...ANTIGRAVITY_ACP_DIALECT, injectedPromptIdentity: true as const }
+    const deferredLane = new AcpTimelineTranslator({
+      sessionId: 'root',
+      dialect: injectedDialect,
+      agentName: 'Antigravity'
+    })
+    deferredLane.openPrompt('prompt-deferred', 1)
+    const settled = settleAcpAgentPromptError(
+      {
+        dialect: injectedDialect,
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: settleAcpAgentPromptError only reads lane.translator.
+        lane: { translator: deferredLane } as never,
+        now: () => 2
+      },
+      'prompt-deferred',
+      rpcErr
+    )
+    expect('rejection' in settled).toBe(true)
+    if ('rejection' in settled) {
+      expect(settled.rejection.kind).toBe('providerRejected')
+      expect(settled.rejection.predictionPermissionDenied).toBe(true)
+      expect(readWholeAgentSessionFailureFact(settled.rejection)).toEqual(settled.rejection)
+    }
+
+    // Precedence & exclusions: validation, rejected key, unrelated 403, superstring permission.
+    for (const ignored of [
+      `${predictNotice} reason:VALIDATION_REQUIRED`,
+      `${predictNotice} reason:API_KEY_INVALID`,
+      'Error 403, Message: Permission aiplatform.endpoints.predictBatch denied, Status: PERMISSION_DENIED',
+      'Error 403, Message: Forbidden, Status: PERMISSION_DENIED',
+      'Error 400, Message: aiplatform.endpoints.predict denied, Status: PERMISSION_DENIED'
+    ]) {
+      expect(isAntigravityPredictionPermissionDeniedText(ignored)).toBe(false)
+    }
   })
 })

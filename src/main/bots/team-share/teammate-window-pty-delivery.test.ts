@@ -32,7 +32,7 @@ function ownersRenderer() {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: delivery reads only these members.
   const session = createPtyIpcSession({ mainWindow: window as unknown as PtyRendererDelivery })
   wirePtyIpcSession(session)
-  session.rendererPtyDispatcherReady = true
+  session.ptyWindowHolders.getDefaultSlot()!.dispatcherReady = true
   return { session, sent }
 }
 
