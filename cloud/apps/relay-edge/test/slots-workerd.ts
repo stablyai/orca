@@ -6,7 +6,8 @@ import { spawn, type ChildProcess } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { existsSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { exportJWK, generateKeyPair, type KeyLike } from 'jose'
 import WebSocket from 'ws'
 import { RELAY_PHONE_AUTH_HEADER, encodeRelayPhoneAuthHeader } from '../../../../src/shared/remote-runtime/relay/mobile-relay-phone-protocol'
@@ -142,7 +143,7 @@ async function rollback(key: KeyLike, oldApp: string, restart: (old: boolean) =>
   record('S4 new version: admitted', before.outcome === 'admitted' && (await before.echo()))
   for (const [name, old] of [['rolled back', true], ['rolled forward', false]] as const) {
     const app = old ? oldApp : new URL('..', import.meta.url).pathname
-    const { RELAY_PROTOCOL_LIMITS } = (await import(join(app, '../../packages/relay-contract/src/protocol-limits.ts'))) as { RELAY_PROTOCOL_LIMITS: { maxConnectionsPerHost: number } }
+    const { RELAY_PROTOCOL_LIMITS } = (await import(pathToFileURL(resolve(app, '../../packages/relay-contract/src/protocol-limits.ts')).href)) as { RELAY_PROTOCOL_LIMITS: { maxConnectionsPerHost: number } }
     const cap = RELAY_PROTOCOL_LIMITS.maxConnectionsPerHost
     await restart(old)
     const desktop = control(h.host, await mint(key, h.host.relayHostId))
