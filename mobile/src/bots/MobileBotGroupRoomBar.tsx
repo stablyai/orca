@@ -19,7 +19,7 @@ import type { MobileBotGroupThreadsState } from './use-closed-bot-group-threads'
 import type { BotGroup } from '../../../src/shared/bots/bot-group'
 
 /** A group's rooms as the session's old tab bar drew tabs: the room you're in, the count of rooms, and +
- *  for a new thread. The original room comes first, then each open thread as the desktop opened them. */
+ *  for a new thread. The original room comes first, then open threads from newest to oldest. */
 export function MobileBotGroupRoomBar({
   group,
   threads,
@@ -53,11 +53,11 @@ export function MobileBotGroupRoomBar({
   const activeThreadListed = !threadId || listedOpenThreads.some((room) => room.id === threadId)
   const openRooms: { id: string | undefined; label: string; icon: typeof Users }[] = [
     { id: undefined, label: groupLabel, icon: Users },
-    ...listedOpenThreads,
-    // A thread just made shows before the read that lists it lands.
+    // Keep a just-created thread in its first slot while the host list catches up.
     ...(threadId && !activeThreadListed
       ? [{ id: threadId, label: newThread, icon: MessageSquare }]
-      : [])
+      : []),
+    ...listedOpenThreads.toReversed()
   ]
   const active = openRooms.find((room) => room.id === threadId) ?? openRooms[0]!
   const ActiveIcon = active.icon
