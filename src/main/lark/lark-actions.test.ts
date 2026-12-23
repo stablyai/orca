@@ -9,7 +9,7 @@ import type { LarkListedMessage } from './lark-rest-client'
 import { invalidateLarkDirectory } from './lark-people-directory'
 import { LarkStateStore } from './lark-state-store'
 import { larkChatActions } from './lark-actions'
-import { larkActionUuid, normalizeLarkCardMentions } from './lark-action-refs'
+import { larkActionUuid } from './lark-action-refs'
 import { normalizeLarkEmoji } from './lark-emoji'
 
 const APP_ID = 'cli_test_app'
@@ -405,155 +405,60 @@ describe('Feishu / Lark local actions', () => {
     })
   })
 
-  it('requests user_card_content and renders raw Card 2.0 markdown with @-mentions resolved', async () => {
+  it('reads a card with its own words and names, and keeps the normal form when that is refused', async () => {
     const { client, context, stateStore } = makeFakeRig()
     stateStore.recordSeenPerson(APP_ID, 'ou_owner', 'Alice')
-    client.listMessages.mockResolvedValueOnce({
+    const readArgs = { verb: 'read' as const, ref: `lark:${APP_ID}:${CHAT_ID}`, args: { limit: 5 } }
+    const card = {
+      messageId: 'om_card2_cold',
+      chatId: CHAT_ID,
+      msgType: 'interactive',
+      senderId: 'cli_other_bot',
+      senderType: 'app',
+      createTime: '1700000002000'
+    }
+    const normal = {
       items: [
         {
-          messageId: 'om_card2_cold',
-          chatId: CHAT_ID,
-          msgType: 'interactive',
-          senderId: APP_ID,
-          senderType: 'app',
-          createTime: '1700000002000',
+          ...card,
+          bodyContent: JSON.stringify({
+            title: 'Probe',
+            elements: [[{ tag: 'img', image_key: 'img_v3_placeholder' }]]
+          })
+        }
+      ],
+      hasMore: false
+    }
+    client.listMessages.mockResolvedValueOnce(normal).mockResolvedValueOnce({
+      items: [
+        {
+          ...card,
           bodyContent: JSON.stringify({
             schema: '2.0',
-            config: { summary: { content: 'Probe card' } },
-            body: {
-              elements: [
-                {
-                  tag: 'markdown',
-                  element_id: '_2',
-                  content: 'Hello **Card 2.0** <at id=ou_owner></at>'
-                }
-              ]
-            }
-          })
+            body: { elements: [{ tag: 'markdown', content: 'Hello <at id=ou_as_they_see></at>' }] }
+          }),
+          mentions: [{ key: '@_user_1', openId: 'ou_owner' }]
         }
       ],
       hasMore: false
     })
-    const res = await larkChatActions.act(
-      { verb: 'read', ref: `lark:${APP_ID}:${CHAT_ID}`, args: { limit: 5 } },
-      context
-    )
-    expect(client.listMessages).toHaveBeenCalledWith(
-      expect.objectContaining({ cardMsgContentType: 'user_card_content' })
-    )
-    expect(res).toMatchObject({
+    expect(await larkChatActions.act(readArgs, context)).toMatchObject({
       ok: true,
-      result: {
-        messages: [
-          expect.objectContaining({
-            ref: `lark:${APP_ID}:${CHAT_ID}::om_card2_cold`,
-            text: 'Hello **Card 2.0** @Alice'
-          })
-        ]
-      }
-    })
-  })
-
-  it('falls back to downgraded payload via getMessage for template cards and retries once without user_card_content on param rejection', async () => {
-    const { client, context } = makeFakeRig()
-    const readArgs = { verb: 'read' as const, ref: `lark:${APP_ID}:${CHAT_ID}`, args: { limit: 5 } }
-    // 1. Template card yields [card] under user_card_content -> falls back to downgraded getMessage payload.
-    client.listMessages.mockResolvedValueOnce({
-      items: [
-        {
-          messageId: 'om_tpl_1',
-          chatId: CHAT_ID,
-          msgType: 'interactive',
-          senderId: 'cli_other_bot',
-          senderType: 'app',
-          createTime: '1700000003000',
-          bodyContent: JSON.stringify({ type: 'template', data: { template_id: 'AAq123' } })
-        }
-      ],
-      hasMore: false
-    })
-    client.authedGet.mockResolvedValueOnce({
-      data: {
-        items: [
-          {
-            message_id: 'om_tpl_1',
-            chat_id: CHAT_ID,
-            msg_type: 'interactive',
-            sender: { id: 'cli_other_bot', sender_type: 'app' },
-            body: {
-              content: JSON.stringify({
-                title: 'Incident #42',
-                elements: [[{ tag: 'text', text: 'Service restored' }]]
-              })
-            }
-          }
-        ]
-      }
-    })
-    const tplRes = await larkChatActions.act(readArgs, context)
-    expect(client.authedGet).toHaveBeenCalledWith('/open-apis/im/v1/messages/om_tpl_1')
-    expect(tplRes).toMatchObject({
-      ok: true,
-      result: { messages: [expect.objectContaining({ text: 'Incident #42\nService restored' })] }
+      result: { messages: [expect.objectContaining({ text: 'Hello @Alice' })] }
     })
 
-    // 2. Tenant rejects card_msg_content_type -> retries once without the parameter.
-    client.listMessages.mockClear()
-    client.listMessages
-      .mockRejectedValueOnce(
-        new LarkApiError({
-          httpStatus: 400,
-          code: 99992402,
-          apiMessage: 'field validation failed: invalid card_msg_content_type',
-          path: '/open-apis/im/v1/messages'
-        })
-      )
-      .mockResolvedValueOnce({
-        items: [
-          {
-            messageId: 'om_downgraded',
-            chatId: CHAT_ID,
-            msgType: 'interactive',
-            senderId: 'ou_nora',
-            senderType: 'user',
-            createTime: '1700000004000',
-            bodyContent: JSON.stringify({
-              title: 'Fallback Card',
-              elements: [[{ tag: 'text', text: 'Body from default read' }]]
-            })
-          }
-        ],
-        hasMore: false
-      })
-    const retryRes = await larkChatActions.act(readArgs, context)
-    expect(client.listMessages).toHaveBeenCalledTimes(2)
-    expect(client.listMessages).toHaveBeenNthCalledWith(
-      1,
-      expect.objectContaining({ cardMsgContentType: 'user_card_content' })
-    )
-    expect(client.listMessages).toHaveBeenNthCalledWith(
-      2,
-      expect.not.objectContaining({ cardMsgContentType: expect.anything() })
-    )
-    expect(retryRes).toMatchObject({
-      ok: true,
-      result: {
-        messages: [expect.objectContaining({ text: 'Fallback Card\nBody from default read' })]
-      }
-    })
-
-    // 3. Non-parameter refusal (bot not in chat) does not retry.
-    client.listMessages.mockClear()
-    client.listMessages.mockRejectedValueOnce(
+    client.listMessages.mockResolvedValueOnce(normal).mockRejectedValueOnce(
       new LarkApiError({
         httpStatus: 400,
-        code: 230002,
-        apiMessage: 'Bot can NOT be out of the chat',
+        code: 99992402,
+        apiMessage: 'field validation failed: invalid card_msg_content_type',
         path: '/open-apis/im/v1/messages'
       })
     )
-    expect(await larkChatActions.act(readArgs, context)).toMatchObject({ ok: false })
-    expect(client.listMessages).toHaveBeenCalledTimes(1)
+    expect(await larkChatActions.act(readArgs, context)).toMatchObject({
+      ok: true,
+      result: { messages: [expect.objectContaining({ text: 'Probe' })] }
+    })
   })
 
   it('produces stable <=50 char dedup uuids per postId and step suffix', () => {
@@ -772,14 +677,6 @@ describe('Feishu / Lark local actions', () => {
     if (!commentTimeout.ok) {
       expect(commentTimeout.message).not.toContain('Nothing sent')
     }
-  })
-
-  it('normalizes text-style <at user_id=...> tags to Card JSON 2.0 <at id=...></at> mentions', () => {
-    expect(normalizeLarkCardMentions('Hi <at user_id="ou_nora">Nora</at>!')).toBe(
-      'Hi <at id=ou_nora></at>!'
-    )
-    expect(normalizeLarkCardMentions('Hi <at id="ou_nora"></at>!')).toBe('Hi <at id=ou_nora></at>!')
-    expect(normalizeLarkCardMentions('Hi <at id=ou_nora></at>!')).toBe('Hi <at id=ou_nora></at>!')
   })
 
   it('removes only this app’s own reaction and guards same-tenant second app in waking group', async () => {
