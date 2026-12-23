@@ -27,11 +27,11 @@ ORCA agent launch --agent <agent> --worktree <selector> --prompt '<brief>' --jso
 ORCA orchestration send --to <handle or orca_session_id:<id>> --type handoff --subject '<task>' --body '<brief>' --json
 ```
 
-The first makes a new worktree, the second starts an agent in one that exists, the third reaches an agent that is already running.
+The first makes a new worktree, the second starts an agent in one that exists, the third reaches an agent that is already running. Use one of them, once.
 
 - Leave out `--base-branch` unless the user asks for stacked work, "branch from current" or a named base. Put branch context in the prompt.
 - Add `--model <id>` and `--effort <level>` only when the user named them; `--effort` needs `--model`.
-- When the user names no agent, use the one with `default: true` in `ORCA agent installed --json`. `--worktree <selector>` checks where that workspace runs agents.
+- When the user names no agent, use the one with `default: true` in `ORCA agent installed --json`. Add `--worktree <selector>` to `agent installed` to check where that workspace runs agents.
 - The user's setting decides between a chat and a terminal. Pass `--surface chat|terminal` only when the user asked for one. `terminal create` is for shells, not agents.
 - Read `result.launch`: `outcome.kind` (`structured` is a chat, or `terminal`), `outcome.handle` (the agent's one handle), `receipt.detail` (why) and `prompt.outcome`. An older host gives only `result.agentTerminalHandle`: report it, say the prompt is unconfirmed, and do not launch again.
 - You are done when the prompt was delivered (`prompt.outcome` is `journaled` or `handed-to-terminal`, or `send` returned a message ID) and you have reported the worktree id and the handle. Do not wait for the other agent. Never use `task-create`, `dispatch --inject` or `check --wait` for a handoff.
@@ -50,7 +50,7 @@ ORCA agent read <orca_session_id:id> --json
 
 - Address a terminal agent by its handle (`launch.outcome.handle` or `terminal list`) and a chat by `orca_session_id:<id>`. `$ORCA_TERMINAL_HANDLE` is your own terminal; never send to it.
 - Set `--type`: `question` when you want an answer, `dispatch` to give a task, `merge_ready`, or `handoff`. Without it the mail is a `status` that asks for nothing.
-- Single-quote `--subject`, `--body` and `--prompt`, or the shell may run words in backticks. Keep subjects simple. Write an apostrophe as `'\''` in Bash, zsh or fish, and double it in PowerShell, curly ones too. cmd.exe needs double quotes. For several lines, or in PowerShell and cmd.exe for embedded quotes, a trailing backslash, `%` or `!`, write the message to a file with your file tool and pass `--body-file <path>`. `--prompt` has no file form: put such a brief in a file the new agent can read and name its path in the prompt. Never use heredocs (`<<`) or here-strings; they can hang the shell. On Windows send with `orca` or `orca.exe`, not `orca.cmd`.
+- Single-quote every text value (`--subject`, `--body`, `--prompt`, `--text`, `--command`, `--comment`), or the shell may run words in backticks. Keep subjects simple. Write an apostrophe as `'\''` in Bash, zsh or fish, and double it in PowerShell, curly ones too. cmd.exe needs double quotes. For several lines, or in PowerShell and cmd.exe for embedded quotes, a trailing backslash, `%` or `!`, write the message to a file with your file tool and pass `--body-file <path>`. `--prompt` has no file form: put such a brief in a file the new agent can read and name its path in the prompt. Never use heredocs (`<<`) or here-strings; they can hang the shell. On Windows send with `orca` or `orca.exe`, not `orca.cmd`.
 - If a send, reply or start fails, do only what the CLI prints, and leave the body file unchanged. Never retry on your own or with a new ID.
 - A receipt means the mail was stored, not read. For a terminal, the warning that it is "a live terminal-only mailbox" is expected: you need no Task or Run. Do what any other warning says.
 - A reply comes to your own inbox, also from a paired server. Orca wakes you with it, or with a note naming the `check` command to run. To wait in this turn, run `ORCA orchestration check --wait --timeout-ms 60000 --json`. A timeout means no answer yet; do not send again. Never run another agent's `check`.
@@ -72,7 +72,7 @@ ORCA worktree show --worktree <selector> --json
 ORCA worktree rm --worktree id:<repoId>::<path> --json
 ```
 
-- Leave out `--repo` and `--project` to stay in your own project. Your folder decides the project, not what the app shows. For another project pass `--repo id:<repoId>` from `repo list`; a parent from the same Orca must be on the same host.
+- Leave out `--repo` and `--project` to stay in your own project. Your folder decides the project, not what the app shows. For another project pass `--repo id:<repoId>` from `repo list`; a parent in the same environment must be on the same execution host.
 - `--parent-worktree active` is for related work, `--no-parent` for independent work. Neither chooses the Git base: leave out `--base-branch` to start from the project's default, and never start from the current feature branch unless the user asks.
 - Name a workspace with `id:<repoId>::<path>`, `name:<name>`, `path:<path>`, `branch:<branch>`, `issue:<number>`, `identity:<key>`, `folder:<folderId>`, or `active` for the one you are in. Quote it. An `id` has both parts; copy it whole from `--json` output.
 - `worktree rm` needs an exact selector, not `active`. If it refuses, for example over uncommitted work, stop and tell the user; `--force` throws that work away, so add it only when the user agrees to lose it.
