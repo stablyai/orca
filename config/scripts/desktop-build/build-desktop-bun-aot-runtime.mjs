@@ -30,7 +30,6 @@ import {
   resolveBundledBunAotCliVersion
 } from '../../bundled-bun-aot-runtime.cjs'
 import { buildSqliteMacos, SQLITE_MACOS_PIN } from '../native-build/macos/build-sqlite-macos.mjs'
-import { desktopCoreDefineArgs, desktopCoreWorkerEntries } from './desktop-core-aot-entries.mjs'
 import { smokeUsageBackend } from './usage-backend-smoke.mjs'
 import { createScannerSmokeFixture } from './scanner-smoke-fixture.mjs'
 import { mergePortableAotOrderFiles, supportsBunAotOrder } from './bun-aot-order-file.mjs'
@@ -102,7 +101,12 @@ const bundledWorkerEntries = [
   join(ROOT, 'src/main/claude/transcripts/claude-conversation-fork-worker-entry.ts')
 ]
 
-const coreWorkerEntries = includeCore ? desktopCoreWorkerEntries(bundledWorkerEntries, ROOT) : {}
+const core = includeCore
+  ? (await import('./desktop-core-aot-entries.mjs')).desktopCoreBuildArgs(
+      bundledWorkerEntries,
+      ROOT
+    )
+  : { entries: [], externalModules: [], defineArgs: [] }
 
 const { version: rootPackageVersion } = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'))
 const cliVersion = resolveBundledBunAotCliVersion(rootPackageVersion)
@@ -130,13 +134,13 @@ const externalModules = [
   '@parcel/watcher',
   'fsevents',
   'cpu-features',
-  ...(includeCore ? ['@napi-rs/canvas'] : [])
+  ...core.externalModules
 ]
 const bunArgs = [
   'build',
   entryPoint,
   ...bundledWorkerEntries,
-  ...Object.values(coreWorkerEntries).map((entry) => join(ROOT, entry)),
+  ...core.entries,
   '--compile',
   '--minify',
   '--no-compile-autoload-dotenv',
@@ -155,7 +159,7 @@ const bunArgs = [
   '__ORCA_BUNDLED_AOT_WORKERS__=true',
   '--define',
   `__ORCA_DESKTOP_AOT_USAGE_ONLY__=${String(!includeCore)}`,
-  ...(includeCore ? desktopCoreDefineArgs(coreWorkerEntries) : []),
+  ...core.defineArgs,
   '--outfile',
   buildBinPath,
   ...externalModules.flatMap((mod) => ['--external', mod])
