@@ -10,12 +10,12 @@ export type ActivePaneConnection = {
   connected: boolean
   holdingInput: boolean
   undeliveredInput: boolean
-  /** Everything the pane's terminal emitted as input since the first read of this mount. */
+  /** Input every pane read so far has emitted since its first read, so a remount keeps what was typed. */
   paneInput: string
   focused: boolean
 }
 
-type PaneInputLog = Window & { __e2ePaneInput?: WeakMap<object, string> }
+type PaneInputLog = Window & { __e2ePaneInput?: { text: string; recorded: WeakSet<object> } }
 type Hook = { memoizedState: { current?: unknown } | null; next?: Hook | null }
 type Fiber = { return: Fiber | null; memoizedState: Hook | null }
 
@@ -47,11 +47,11 @@ export async function readActivePaneConnection(page: Page): Promise<ActivePaneCo
       return null
     }
     const target: PaneInputLog = window
-    const inputs = (target.__e2ePaneInput ??= new WeakMap())
-    if (!inputs.has(active.terminal)) {
-      inputs.set(active.terminal, '')
+    const input = (target.__e2ePaneInput ??= { text: '', recorded: new WeakSet() })
+    if (!input.recorded.has(active.terminal)) {
+      input.recorded.add(active.terminal)
       active.terminal.onData((data) => {
-        inputs.set(active.terminal, (inputs.get(active.terminal) ?? '') + data)
+        input.text += data
       })
     }
     const transport = findTransport()
@@ -62,7 +62,7 @@ export async function readActivePaneConnection(page: Page): Promise<ActivePaneCo
       connected: transport?.isConnected() ?? false,
       holdingInput: transport?.isHoldingInput?.() ?? false,
       undeliveredInput: transport?.hasUndeliveredInput?.() ?? false,
-      paneInput: inputs.get(active.terminal) ?? '',
+      paneInput: input.text,
       focused: textarea !== null && document.activeElement === textarea
     }
   }, tabId)
