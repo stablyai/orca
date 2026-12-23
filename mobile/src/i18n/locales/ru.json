@@ -6729,7 +6729,8 @@
       "openIssues": "Открытые задачи",
       "closedIssues": "Закрытые задачи",
       "closedPullRequests": "Закрытые пул-реквесты",
-      "mergedPullRequests": "Слитые пул-реквесты"
+      "mergedPullRequests": "Слитые пул-реквесты",
+      "showMore": "Показать ещё"
     },
     "itemDetailPage": {
       "checkPassed": "Пройдена",

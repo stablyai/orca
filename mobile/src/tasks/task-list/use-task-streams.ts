@@ -11,6 +11,7 @@ import { readSingleTaskStream } from './task-stream-single-read'
 import { type ActiveTaskStreamEntry, useTaskStreamCacheSync } from './task-stream-cache-sync'
 import { githubQueryStateBucket, type HostedTaskStateBucket } from './task-stream-state-match'
 import { useStreamFailures } from './task-stream-failures'
+import { useTaskStreamPagination } from './use-task-stream-pagination'
 import { useTabSettled } from './use-tab-settled'
 import { useTaskSources } from './use-task-sources'
 import { useTaskStreamServerReposSync } from './use-task-stream-server-repos-sync'
@@ -19,8 +20,8 @@ import {
   combineHeldTaskStreams,
   mergeGitHubRepoSources,
   persistedTaskStreamKeys,
+  serializedTaskStreams,
   taskStreamQueryOptions,
-  taskStreams,
   type TaskStream
 } from './task-streams'
 import { taskBaseQuery } from './task-view'
@@ -41,19 +42,8 @@ export function useTaskStreams(model: ProviderLoadActionsModel) {
     client,
     clientRef,
     connState,
-    fetchGitHubItemsBatch,
-    fetchGitHubItemsPage,
-    githubKind,
-    hiddenSources,
     hostId,
-    items,
-    jiraConnection,
     repoListEnsureLoaded,
-    selectedGitLabTodoRepoId,
-    selectedLinearTeamIds,
-    selectedLinearWorkspaceId,
-    selectedRepoIds,
-    setItems,
     taskState,
     taskStateHydrated,
     tasksSupported,
@@ -61,24 +51,20 @@ export function useTaskStreams(model: ProviderLoadActionsModel) {
   } = model
   const queryClient = useQueryClient()
   const { connectedSources, shownSources } = useTaskSources(model)
-  const searchText = githubSearchFieldText(appliedQuery, taskBaseQuery(githubKind, taskState))
-  const ready = hiddenSources !== null && tasksView !== 'board'
+  const searchText = githubSearchFieldText(appliedQuery, taskBaseQuery(model.githubKind, taskState))
+  const ready = model.hiddenSources !== null && tasksView !== 'board'
   // By content, so a filter that another tab reads (a Linear team) does not restart this one's.
-  const streamsKey = JSON.stringify(
-    ready
-      ? taskStreams({
-          tab: tasksView,
-          state: taskState,
-          sources: shownSources,
-          searchText: searchText.trim(),
-          repoKey: [...selectedRepoIds].sort().join('\n'),
-          gitlabInbox: selectedGitLabTodoRepoId,
-          jiraSite: jiraConnection.selection,
-          linearWorkspace: selectedLinearWorkspaceId,
-          linearTeamKey: [...selectedLinearTeamIds].sort().join('\n')
-        })
-      : []
-  )
+  const streamsKey = serializedTaskStreams(ready, {
+    tab: tasksView,
+    state: taskState,
+    sources: shownSources,
+    searchText,
+    selectedRepoIds: model.selectedRepoIds,
+    gitlabInbox: model.selectedGitLabTodoRepoId,
+    jiraSite: model.jiraConnection.selection,
+    linearWorkspace: model.selectedLinearWorkspaceId,
+    selectedLinearTeamIds: model.selectedLinearTeamIds
+  })
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the key is these same plain rows, written just above.
   const streams = useMemo(() => JSON.parse(streamsKey) as TaskStream[], [streamsKey])
 
@@ -95,45 +81,43 @@ export function useTaskStreams(model: ProviderLoadActionsModel) {
   // Reads that failed, by key; one that has rows keeps them.
   const { failures, failuresRef, noteFailure, clearMatchingFailures } = useStreamFailures()
   const [reading, setReading] = useState(false)
+  const readingRef = useRef(false)
   const runRef = useRef(0)
   // What a read needs beyond its params, which already change with these.
   const inputs = {
-    fetchGitHubItemsBatch,
-    fetchGitHubItemsPage,
-    jiraConnection,
+    fetchGitHubItemsBatch: model.fetchGitHubItemsBatch,
+    fetchGitHubItemsPage: model.fetchGitHubItemsPage,
+    jiraConnection: model.jiraConnection,
     repos: model.repos ?? model.serverRepoList ?? [],
-    selectedGitLabTodoRepoId,
-    selectedLinearTeamIds,
-    selectedLinearWorkspaceId,
-    selectedRepoIds
+    selectedGitLabTodoRepoId: model.selectedGitLabTodoRepoId,
+    selectedLinearTeamIds: model.selectedLinearTeamIds,
+    selectedLinearWorkspaceId: model.selectedLinearWorkspaceId,
+    selectedRepoIds: model.selectedRepoIds
   }
   const inputsRef = useRef(inputs)
   useLayoutEffect(() => {
     inputsRef.current = inputs
   })
   const [inFlight] = useState(() => new WeakMap<RpcClient, Map<string, Promise<string>>>())
-  const activeListState: HostedTaskStateBucket | null =
-    tasksView !== 'for-you' &&
-    tasksView !== 'board' &&
-    model.provider === 'github' &&
-    model.githubMode === 'items'
-      ? githubQueryStateBucket(appliedQuery)
-      : null
-  const activeListStateRef = useRef<HostedTaskStateBucket | null>(activeListState)
-  useLayoutEffect(() => {
-    activeListStateRef.current = activeListState
-  }, [activeListState])
+  const activeListStateRef = useRef<HostedTaskStateBucket | null>(null)
   const activeStreams = useMemo<ActiveTaskStreamEntry[]>(
     () => activeTaskStreamEntries(hostId, streams),
     [hostId, streams]
   )
   const activeStreamsRef = useRef<readonly ActiveTaskStreamEntry[]>(activeStreams)
   useLayoutEffect(() => {
+    activeListStateRef.current =
+      tasksView !== 'for-you' &&
+      tasksView !== 'board' &&
+      model.provider === 'github' &&
+      model.githubMode === 'items'
+        ? githubQueryStateBucket(appliedQuery)
+        : null
     activeStreamsRef.current = activeStreams
     return () => {
       activeStreamsRef.current = []
     }
-  }, [activeStreams])
+  }, [activeStreams, appliedQuery, model.githubMode, model.provider, tasksView])
   // Stable, so a source connecting does not restart GitHub's list, which refreshes through this.
   const readStreamsRef = useRef<
     ((options: { wakeWslDistro?: TasksWslWake; join?: boolean }) => Promise<void>) | null
@@ -143,7 +127,7 @@ export function useTaskStreams(model: ProviderLoadActionsModel) {
   }, [])
   const {
     getStreamInvalidationEpoch,
-    invalidateTaskStreams,
+    invalidateTaskStreams: invalidateCachedStreams,
     patchTaskItems,
     retainStreamEpochRead
   } = useTaskStreamCacheSync(
@@ -151,11 +135,21 @@ export function useTaskStreams(model: ProviderLoadActionsModel) {
     hostId,
     clientRef,
     inFlight,
-    setItems,
+    model.setItems,
     activeListStateRef,
     activeStreamsRef,
     refreshCanceledStreams
   )
+  const pagination = useTaskStreamPagination(model, {
+    getInvalidationEpoch: getStreamInvalidationEpoch,
+    hasMoreByStream: held.hasMoreByStream,
+    inputsRef,
+    invalidateCachedStreams,
+    queryClient,
+    readingRef,
+    retainStreamEpochRead,
+    streams
+  })
 
   const readStreams = useCallback(
     async (options: { wakeWslDistro?: TasksWslWake; join?: boolean }): Promise<void> => {
@@ -172,6 +166,7 @@ export function useTaskStreams(model: ProviderLoadActionsModel) {
       const run = ++runRef.current
       const reads = inFlight.get(client) ?? new Map<string, Promise<string>>()
       inFlight.set(client, reads)
+      readingRef.current = true
       setReading(true)
       const planned = planStreamReads({
         client,
@@ -201,6 +196,9 @@ export function useTaskStreams(model: ProviderLoadActionsModel) {
         getInvalidationEpoch: getStreamInvalidationEpoch,
         wakeWslDistro: rest.wakeWslDistro
       })
+      if (!join || planned.some((entry) => !entry.skip && entry.provider === 'github')) {
+        pagination.resetLoadMoreState()
+      }
       await Promise.all(
         planned.map(async (entry) => {
           if (entry.skip) {
@@ -228,6 +226,7 @@ export function useTaskStreams(model: ProviderLoadActionsModel) {
         })
       )
       if (runRef.current === run && clientRef.current === client) {
+        readingRef.current = false
         setReading(false)
       }
     },
@@ -239,6 +238,7 @@ export function useTaskStreams(model: ProviderLoadActionsModel) {
       hostId,
       inFlight,
       noteFailure,
+      pagination.resetLoadMoreState,
       queryClient,
       repoListEnsureLoaded,
       retainStreamEpochRead,
@@ -262,7 +262,7 @@ export function useTaskStreams(model: ProviderLoadActionsModel) {
     model,
     queryClient,
     readStreams,
-    invalidateTaskStreams,
+    pagination.invalidateTaskStreams,
     clearMatchingFailures
   )
   useEffect(() => {
@@ -270,9 +270,11 @@ export function useTaskStreams(model: ProviderLoadActionsModel) {
     void readStreams({ join: true })
     return () => {
       runRef.current += 1
+      readingRef.current = false
       setReading(false)
+      pagination.resetLoadMoreState()
     }
-  }, [readStreams])
+  }, [pagination.resetLoadMoreState, readStreams])
 
   const streamRows = useMemo<TaskStreamRows[]>(
     () => streams.map((stream, index) => ({ ...stream, items: held.rows[index] ?? [] })),
@@ -290,11 +292,12 @@ export function useTaskStreams(model: ProviderLoadActionsModel) {
     tabKey: `${hostId}\n${tasksView}\n${taskState}\n${tasksView === 'for-you' ? '' : searchText}\n${effectiveRepoKey}`,
     live: taskStateHydrated,
     settled,
-    hasRows: items.length > 0 || held.rows.some((rows) => rows && rows.length > 0)
+    hasRows: model.items.length > 0 || held.rows.some((rows) => rows && rows.length > 0)
   })
 
   return {
     ...model,
+    ...pagination.model,
     connectedSources,
     shownSources,
     /** Whether the tab lists GitHub's own pages; For you and a hidden GitHub don't. */
@@ -305,8 +308,7 @@ export function useTaskStreams(model: ProviderLoadActionsModel) {
     streamRows,
     streamsSettled: tasksView === 'board' || streamsSettled,
     streamsReading: reading,
-    streamNotice: streams.map(failureOf).find(Boolean) ?? '',
-    invalidateTaskStreams,
+    streamNotice: pagination.streamLoadMoreNotice || (streams.map(failureOf).find(Boolean) ?? ''),
     lastServerRepoSyncRef,
     refreshTaskStreams,
     patchTaskItems
