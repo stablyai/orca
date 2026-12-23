@@ -362,7 +362,7 @@ describe('Co-worker review regression invariants', () => {
     const javaKinds = (await findAllDefinitionsInText('java', javaSrc)).map(
       (s) => `${s.name}:${s.kind}`
     )
-    expect(javaKinds).toEqual(['Repo:class', 'Repo:method', 'getName:method', 'Point:struct'])
+    expect(javaKinds).toEqual(['Repo:class', 'Repo:method', 'getName:method', 'Point:class'])
 
     const csSrc = [
       'public class Store {',
@@ -386,6 +386,20 @@ describe('Co-worker review regression invariants', () => {
 
     const cs = await findAllDefinitionsInText('csharp', 'public delegate void Handler(int x);')
     expect(cs.map(({ name, kind }) => [name, kind])).toEqual([['Handler', 'type']])
+  })
+
+  it('classifies Java and C# record classes as class and C# record structs as struct', async () => {
+    const java = await findAllDefinitionsInText('java', 'record Point(int x, int y) {}\n')
+    expect(java.map(({ name, kind }) => [name, kind])).toEqual([['Point', 'class']])
+
+    const cs = await findAllDefinitionsInText(
+      'csharp',
+      'public record Person(string Name);\npublic readonly record struct Pt(int X);\n'
+    )
+    expect(cs.map(({ name, kind }) => [name, kind])).toEqual([
+      ['Person', 'class'],
+      ['Pt', 'struct']
+    ])
   })
 
   it('classifies out-of-line C++ member definitions as function, not variable', async () => {
