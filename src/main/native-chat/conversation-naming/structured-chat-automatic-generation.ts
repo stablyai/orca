@@ -17,6 +17,7 @@ const CHAT_AGENT_NAMING_HISTORY_PROVIDERS: ReadonlySet<string> = new Set([
   'aug',
   'kilo',
   'mimo-code',
+  'minimax-code',
   'gemini',
   'droid',
   'qwen-code',
