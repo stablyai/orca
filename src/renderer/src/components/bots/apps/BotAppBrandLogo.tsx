@@ -22,6 +22,7 @@ import notionLogo from '@/assets/connector-brands/notion.svg'
 import playwrightLogo from '@/assets/connector-brands/playwright.svg'
 import posthogLogo from '@/assets/connector-brands/posthog.svg'
 import posthogDarkLogo from '@/assets/connector-brands/posthog-dark.svg'
+import quireLogo from '@/assets/connector-brands/quire.svg'
 import sentryLogo from '@/assets/connector-brands/sentry.svg'
 import slackLogo from '@/assets/connector-brands/slack.svg'
 import stripeLogo from '@/assets/connector-brands/stripe.svg'
@@ -82,6 +83,7 @@ const BRANDS: Readonly<Record<string, BotAppBrand>> = {
   zapier: { logo: zapierLogo },
   granola: { logo: granolaLogo, darkLogo: granolaDarkLogo },
   intercom: { logo: intercomLogo, whiteMark: true },
+  quire: { logo: quireLogo },
   playwright: { logo: playwrightLogo }
 }
 

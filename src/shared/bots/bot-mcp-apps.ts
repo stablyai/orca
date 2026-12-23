@@ -308,5 +308,14 @@ export const BOT_MCP_APPS: readonly BotMcpApp[] = [
     signIn: 'browser',
     category: 'sales',
     composio: ['intercom']
+  },
+  {
+    id: 'quire',
+    name: 'Quire',
+    line: 'Manage projects, tasks and docs',
+    url: 'https://mcp.quire.app/mcp',
+    signIn: 'browser',
+    category: 'docs',
+    composio: ['quire']
   }
 ]
