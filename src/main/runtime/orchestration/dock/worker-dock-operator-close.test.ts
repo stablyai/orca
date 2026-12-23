@@ -10,6 +10,7 @@ import {
   structuredWorkerProcessIncarnation
 } from '../terminal-authority/structured-sessions/structured-worker-identity'
 import { reportChatWorkerClosedByUser } from '../workers/turn-stops/chat-worker-provider-death'
+import { reconcileLifecycleMessage } from '../workers/lifecycle/lifecycle-reconciliation'
 import { observeTerminalWorkerExit } from '../workers/lifecycle/worker-exit-observation'
 import { readWorkerDock } from './worker-dock-read'
 
@@ -156,12 +157,21 @@ it('keeps a worker stopped with worker-stop out of the dock when its terminal th
 
 it('keeps a worker that reported success out of the dock when a person then closes it', () => {
   const worker = startWorker()
-  db.settleWorkerReport({
-    taskId: worker.taskId,
-    dispatchId: worker.id,
-    outcome: 'succeeded',
-    result: 'Tests pass'
+  // As a worker's own report arrives (send-point-to-point.ts): its mail is stored, then settles the Dispatch.
+  const report = db.insertMessage({
+    from: HANDLE,
+    to: 'term_coordinator',
+    subject: 'Tests pass',
+    type: 'worker_done',
+    payload: JSON.stringify({
+      taskId: worker.taskId,
+      dispatchId: worker.id,
+      outcome: 'succeeded'
+    }),
+    senderPaneKey: PANE,
+    senderDispatchId: worker.id
   })
+  expect(reconcileLifecycleMessage(db, report)).toMatchObject({ action: 'completed' })
   end({ kind: 'operator_close' })
 
   expect(db.getWorkerDispatch(worker.id)?.state).toBe('succeeded')

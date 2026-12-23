@@ -23,7 +23,8 @@ import {
   temporaryDirectories,
   WORKTREE_ID
 } from '../../orchestration/mailbox/terminal-pointer/orchestration-mailbox-notification-test-harness'
-import { seedReadyWorker } from './worker-in-place-replacement.test-fixture'
+import { stopAgentPaneWithOptionalCodexAccountPrep } from '../../../ipc/pty/host-env/codex-restart-runtime'
+import { seedReadyWorker, SESSION_ID } from './worker-in-place-replacement.test-fixture'
 
 vi.mock('electron', () => ({
   app: { getPath: vi.fn(() => tmpdir()), isPackaged: false },
@@ -103,6 +104,75 @@ it('shows the failure when an in-place replacement agent never comes up', async 
   await runtime.onPtyExit(PTY_ID, 0, 'mailbox-incarnation', { hostExitConfirmed: true })
   settle(true)
   await vi.advanceTimersByTimeAsync(IN_PLACE_RESTART_RESUME_WAIT_MS)
+  expectShownFailure(db, id)
+})
+
+/** The stop the account switch and the MCP list restart share, with the exit it causes. */
+async function stopForRestart(
+  runtime: Awaited<ReturnType<typeof start>>['runtime'],
+  worker?: Parameters<typeof stopAgentPaneWithOptionalCodexAccountPrep>[0]['worker']
+) {
+  const controller = runtime['ptyController']!
+  const pty = runtime['ptysById'].get(PTY_ID)!
+  const stop = await stopAgentPaneWithOptionalCodexAccountPrep({
+    ptyController: Object.assign(Object.create(controller), {
+      claimStablePaneCreate: () => () => {},
+      stopAndWait: async (ptyId: string) => {
+        runtime.markPtyStopRequested(ptyId)
+        await runtime.onPtyExit(ptyId, 1, 'mailbox-incarnation', { hostExitConfirmed: true })
+        return true
+      }
+    }),
+    useCodexAccountPrep: false,
+    intentionalPtyStops: runtime.intentionalPtyStops,
+    pty,
+    tabId: TAB_ID,
+    leafId: LEAF_ID,
+    paneKey: PANE_KEY,
+    providerSession: { key: 'session_id', id: SESSION_ID },
+    command: undefined,
+    worker,
+    checkBeforeStop: () => null
+  })
+  stop.release()
+  expect(stop).toMatchObject({ ok: true, stopped: true })
+}
+
+it('shows the failure when an account switch stops a worker and starts no replacement', async () => {
+  const { db, runtime, id } = await start()
+  const worker = runtime['capturePaneRestartWorker']({
+    pty: runtime['ptysById'].get(PTY_ID)!,
+    paneKey: PANE_KEY,
+    agent: 'claude',
+    session: { key: 'session_id', id: SESSION_ID }
+  })
+  expect(worker.dispatchId).toBe(id)
+  await stopForRestart(runtime, worker)
+  expect(seen(db, id).status).toBe('dispatched')
+  worker.finish(true)
+  expectShownFailure(db, id)
+})
+
+it('shows the failure when an MCP list restart never brings the agent back', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  const { db, runtime, id } = await start()
+  await stopForRestart(runtime)
+  expect(seen(db, id).status).toBe('dispatched')
+  await vi.advanceTimersByTimeAsync(IN_PLACE_RESTART_RESUME_WAIT_MS)
+  expectShownFailure(db, id)
+})
+
+it('shows the failure when a restart has no conversation to resume', async () => {
+  const { db, runtime, id } = await start()
+  db.db
+    .prepare(
+      'UPDATE worker_terminal_resources SET resume_session = NULL WHERE owner_dispatch_id = ?'
+    )
+    .run(id)
+  const settle = runtime.intentionalPtyStops.mark(PTY_ID, 'replaced', 'mailbox-incarnation')
+  runtime.markPtyStopRequested(PTY_ID)
+  await runtime.onPtyExit(PTY_ID, 1, 'mailbox-incarnation', { hostExitConfirmed: true })
+  settle(true)
   expectShownFailure(db, id)
 })
 

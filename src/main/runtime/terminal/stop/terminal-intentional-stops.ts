@@ -1,3 +1,8 @@
+import {
+  isDeliberateTerminalExit,
+  resolveUnreportedExitCause,
+  type TerminalExitCause
+} from '../../../../shared/terminal/pty/lifecycle/terminal-exit-cause'
 import { SYNTHETIC_KILL_EXIT_DUPLICATE_WINDOW_MS } from '../../../ipc/pty/delivery/visibility-state'
 
 /** Preserve pane bindings across intentional exits: reversible keeps a wake hint; replaced awaits immediate or reconnect-time replacement; replaced-resume also holds an active worker Dispatch for its resumed agent. */
@@ -5,6 +10,20 @@ export type TerminalIntentionalStopKind = 'reversible' | 'replaced' | 'replaced-
 
 export function isReplacedIntentionalStop(stops: readonly TerminalIntentionalStopKind[]): boolean {
   return stops.includes('replaced') || stops.includes('replaced-resume')
+}
+
+/** Why a worker's process ended, for its Dispatch: a stop Orca made to replace the terminal is no
+ *  close someone asked for, so it reads as what the host saw. */
+export function workerExitCause(
+  stops: readonly TerminalIntentionalStopKind[],
+  cause: TerminalExitCause,
+  observed: TerminalExitCause,
+  exitCode: number
+): TerminalExitCause {
+  if (!isDeliberateTerminalExit(cause) || !isReplacedIntentionalStop(stops)) {
+    return cause
+  }
+  return isDeliberateTerminalExit(observed) ? resolveUnreportedExitCause(exitCode) : observed
 }
 
 type IntentionalStopOwners = { inFlight: number; stopped: boolean }
