@@ -21,7 +21,11 @@ export function isKeychainNotFoundError(error: unknown): boolean {
   return code === 44 || message.includes('could not be found') || message.includes('not be found')
 }
 
-export function execSecurityCommand(args: string[]): Promise<SecurityCommandResult> {
+export function execSecurityCommand(
+  args: string[],
+  connect?: (child: ReturnType<typeof execFile>) => void,
+  keychainCommandTimeoutMs = KEYCHAIN_COMMAND_TIMEOUT_MS
+): Promise<SecurityCommandResult> {
   return new Promise((resolve, reject) => {
     let settled = false
     let child: ReturnType<typeof execFile> | undefined
@@ -32,12 +36,12 @@ export function execSecurityCommand(args: string[]): Promise<SecurityCommandResu
       settled = true
       child?.kill()
       reject(
-        Object.assign(new Error(`security timed out after ${KEYCHAIN_COMMAND_TIMEOUT_MS}ms`), {
+        Object.assign(new Error(`security timed out after ${keychainCommandTimeoutMs}ms`), {
           code: 'ETIMEDOUT',
           stderr: ''
         })
       )
-    }, KEYCHAIN_COMMAND_TIMEOUT_MS)
+    }, keychainCommandTimeoutMs)
 
     const settle = (callback: () => void): void => {
       if (settled) {
@@ -53,7 +57,7 @@ export function execSecurityCommand(args: string[]): Promise<SecurityCommandResu
       child = execFile(
         'security',
         args,
-        { timeout: KEYCHAIN_COMMAND_TIMEOUT_MS },
+        { timeout: keychainCommandTimeoutMs },
         (error, stdout, stderr) => {
           if (error) {
             settle(() =>
@@ -69,7 +73,9 @@ export function execSecurityCommand(args: string[]): Promise<SecurityCommandResu
           settle(() => resolve({ stdout: String(stdout), stderr: String(stderr) }))
         }
       )
+      connect?.(child)
     } catch (error) {
+      child?.kill()
       settle(() => reject(error))
     }
   })
@@ -77,20 +83,18 @@ export function execSecurityCommand(args: string[]): Promise<SecurityCommandResu
 
 export async function readKeychainPassword(
   service: string,
-  account: string
+  account: string,
+  timeoutMs = KEYCHAIN_COMMAND_TIMEOUT_MS
 ): Promise<string | null> {
   if (process.platform !== 'darwin') {
     return null
   }
   try {
-    const { stdout } = await execSecurityCommand([
-      'find-generic-password',
-      '-s',
-      service,
-      '-a',
-      account,
-      '-w'
-    ])
+    const { stdout } = await execSecurityCommand(
+      ['find-generic-password', '-s', service, '-a', account, '-w'],
+      undefined,
+      timeoutMs
+    )
     if (stdout.trim()) {
       return stdout.trim()
     }

@@ -1,6 +1,7 @@
 import { formatWindowLabel } from '../../../../src/shared/agent-usage/rate-limits/rate-limit-window-label'
 import {
   getUsageWindowSections,
+  hasWindowsOrPrepaidBalance,
   WEEKLY_WINDOW_MINUTES,
   type UsageWindowSection
 } from '../../../../src/shared/agent-usage/display/usage-provider-windows'
@@ -78,7 +79,8 @@ export function resolveUsageWindowRows(
   t: Translate,
   options: { showEmptyWindows?: boolean } = {}
 ): UsageWindowRow[] {
-  const showEmptyWindows = options.showEmptyWindows === true
+  const showEmptyWindows =
+    options.showEmptyWindows === true && (!limits || !hasWindowsOrPrepaidBalance(limits))
   const poolLabels = createPoolGroupLabelIndex(limits?.buckets ?? [])
   const sections = (limits ? getUsageWindowSections(limits) : EMPTY_SECTIONS).filter(
     (section) => showEmptyWindows || section.window !== null
