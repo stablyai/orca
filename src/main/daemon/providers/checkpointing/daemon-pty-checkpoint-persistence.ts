@@ -118,8 +118,10 @@ export abstract class DaemonPtyCheckpointPersistence extends DaemonPtyCheckpoint
       return checkpoint.checkpoint === 'retryable' ? 'deferred' : 'done'
     } catch (error) {
       // The daemon may have drained records this reply lost; appending past that gap makes the log unreadable.
-      this.sessionsNeedingFullCheckpoint.add(sessionId)
-      this.sessionsNeedingContinuityCheckpoint.add(sessionId)
+      if (this.historyManager?.hasWriter(sessionId)) {
+        this.sessionsNeedingFullCheckpoint.add(sessionId)
+        this.sessionsNeedingContinuityCheckpoint.add(sessionId)
+      }
       throw error
     }
   }
