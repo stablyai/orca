@@ -79,6 +79,15 @@ describe('deriveGeneratedTabTitle', () => {
     expect(deriveGeneratedTabTitle(`${'a'.repeat(39)}'bc`)).toBe(`A${'a'.repeat(38)}`)
   })
 
+  it('keeps a complete final word ending at the 40-char limit while dropping mid-word cuts', () => {
+    expect(deriveGeneratedTabTitle('Fix authentication middleware validation bug')).toBe(
+      'Fix authentication middleware validation'
+    )
+    expect(deriveGeneratedTabTitle('Fix authentication middleware validations bug')).toBe(
+      'Fix authentication middleware'
+    )
+  })
+
   it('keeps a hyphenated leading word that starts like a ticket prefix', () => {
     expect(deriveGeneratedTabTitle('[feature-flags] cleanup stale flags')).toBe(
       'Feature flags cleanup stale flags'

@@ -63,6 +63,7 @@ function MobileNativeChatMessageImpl({
   fontScale = 1,
   turnStatus,
   turnStatusAbove = false,
+  turnStatusWithin = false,
   turnStatusLive = false,
   turnStatusGap = 0,
   turnSummary,
@@ -339,10 +340,13 @@ function MobileNativeChatMessageImpl({
               </>
             )}
           </View>
+          {turnStatusWithin ? <View style={styles.statusWithin}>{statusRow}</View> : null}
           {parts.lines ? (
             <View
               style={
-                parts.lead ? { paddingTop: mobileNativeChatGap(parts.lead, 'line') } : undefined
+                parts.lead && !(turnStatusWithin && statusRow)
+                  ? { paddingTop: mobileNativeChatGap(parts.lead, 'line') }
+                  : undefined
               }
             >
               {(isReasoning ? [] : backgroundTasks).map((task) => (
@@ -396,7 +400,7 @@ function MobileNativeChatMessageImpl({
           />
         ) : null}
       </View>
-      {turnStatusAbove ? null : statusRow}
+      {turnStatusAbove || turnStatusWithin ? null : statusRow}
     </>
   )
 }
