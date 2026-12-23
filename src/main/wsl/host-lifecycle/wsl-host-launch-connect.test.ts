@@ -329,9 +329,12 @@ describe('connecting WSL hosts at launch', () => {
       expect(h.statuses.get(ID)?.state).toBe('failed')
       await vi.advanceTimersByTimeAsync(3 * 60 * 60_000)
       expect(h.statuses.get(ID)?.state).toBe('ready')
-      expect(h.connects).toEqual(
-        Array.from({ length: 7 }, () => ({ distro: UBUNTU, options: NO_BOOT }))
-      )
+      expect(h.connects.map((connect) => connect.options)).toEqual([
+        NO_BOOT,
+        ...Array.from({ length: 6 }, () => ({ ...NO_BOOT, background: true }))
+      ])
+      // The spinner shows for the first try only, so the failure reason stays readable.
+      expect(h.published).toEqual([{ state: 'connecting' }, { state: 'ready', census: null }])
     })
 
     it('waits for the running edge once a retry finds the distro stopped', async () => {
@@ -348,20 +351,38 @@ describe('connecting WSL hosts at launch', () => {
       expect([...h.deferred.keys()]).toEqual([KEY])
     })
 
-    it('stops for a failure only the user can clear', async () => {
-      const h = flaky(6, new OrcadHostUnsupportedError('glibc too old'))
+    it('leaves a stop published between tries alone and waits for the running edge', async () => {
+      const h = flaky(6, new Error('bridge closed'))
       await connectWslHostsAtLaunch(h.port)
+      h.setState(ID, 'distro-stopped')
+      await vi.advanceTimersByTimeAsync(3 * 60 * 60_000)
+      expect(h.connects).toHaveLength(1)
+      expect(h.statuses.get(ID)?.state).toBe('distro-stopped')
+      expect([...h.deferred.keys()]).toEqual([KEY])
+    })
+
+    it('leaves the failure of a connect the user started meanwhile on screen', async () => {
+      const h = flaky(6, new Error('bridge closed'))
+      await connectWslHostsAtLaunch(h.port)
+      h.setState(ID, 'connecting')
+      h.setState(ID, 'failed')
       await vi.advanceTimersByTimeAsync(3 * 60 * 60_000)
       expect(h.connects).toHaveLength(1)
     })
 
-    it('stops once another path got the host ready, even if Orca then stops it idle', async () => {
-      const h = flaky(6, new Error('bridge closed'))
+    it('stops at the first retry only the user can clear', async () => {
+      let calls = 0
+      const h = harness([record()], RUNNING, {
+        connect: async () => {
+          calls += 1
+          throw calls === 1
+            ? new Error('bridge closed')
+            : new OrcadHostUnsupportedError('glibc too old')
+        }
+      })
       await connectWslHostsAtLaunch(h.port)
-      h.setState(ID, 'ready')
-      h.setState(ID, 'idle')
       await vi.advanceTimersByTimeAsync(3 * 60 * 60_000)
-      expect(h.connects).toHaveLength(1)
+      expect(h.connects).toHaveLength(2)
     })
   })
 })

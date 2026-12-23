@@ -11,15 +11,17 @@ import { resolveEnvironment } from '../../../shared/remote-runtime/host-store/ru
 import { isWslHostRuntimeEnvironment } from '../../../shared/remote-runtime/host-catalog/runtime-environments'
 import type { WslHostStatus } from '../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
 import type { WslOrcadConnectionStatus } from '../orcad/wsl-orcad-connection-status'
-import {
-  deferUntilWslDistroRunning,
-  readConfirmedRunningWslDistros
-} from '../discovery/wsl-background-distro-gate'
+import { readConfirmedRunningWslDistros } from '../discovery/wsl-background-distro-gate'
 import { readWslDistroRegistryIdShared } from '../discovery/wsl-distro-registry-id'
 import type { WslHostConnector, WslHostServiceDependencies } from './wsl-host-connector-contract'
+import { launchDeferrals, type LaunchDeferral } from './wsl-host-launch-retry'
 import { sameWslDistro } from './wsl-host-add-admission'
 import { isWslHostIdleStopped } from './wsl-host-idle-stop'
 import type { WslOrcadConnection } from '../orcad/wsl-orcad-connection-types'
+import {
+  orcadLaunchBlockClearsItself,
+  orcadLaunchBlockedCause
+} from '../../managed-server/activation/orcad-launch-blocked'
 import { isNoBootRefusal, WslOrcadNotInstalledError } from '../orcad/wsl-orcad-connection-errors'
 import { isFinalWslOrcadFailure } from '../orcad/wsl-orcad-liveness-recovery'
 
@@ -55,21 +57,16 @@ const STOPPED: WslOrcadConnectionStatus = {
   recovering: false
 }
 // A status that says nothing is connected or connecting, so the launch may still try.
-const RESTING_STATES = new Set<WslHostStatus['state']>([
-  'distro-stopped',
-  'idle',
-  'closed',
-  'failed'
-])
-/** #78581: waits between tries after a failed launch connect; the last one repeats. */
-const RETRY_DELAYS_MS = [15_000, 60_000, 5 * 60_000, 15 * 60_000]
+const RESTING_STATES = new Set<WslHostStatus['state']>(['distro-stopped', 'idle', 'closed'])
 // One launch per service: a second call (a re-registered window) attempts nothing.
 const launched = new WeakSet<WslHostConnector>()
 
 /** Why the launch leaves this host alone; null when it may try. Spawns nothing. */
 export function wslHostLaunchSkip(
   port: Pick<WslHostLaunchPort, 'deps' | 'connector' | 'mayWake' | 'status'>,
-  record: WslHostDeploymentRecord
+  record: WslHostDeploymentRecord,
+  /** The launch's own connect failed, so a Failed status is its own. */
+  retry = false
 ): WslHostLaunchSkip | null {
   if (record.connectOnLaunch === false) {
     return 'opted-out'
@@ -90,7 +87,9 @@ export function wslHostLaunchSkip(
     return 'update-pending'
   }
   // Something else (a focus, the user's Connect, liveness) already connected or decided it.
-  if ((status && !RESTING_STATES.has(status.state)) || port.connector.get(record.distro)) {
+  const resting =
+    !status || RESTING_STATES.has(status.state) || (retry && status.state === 'failed')
+  if (!resting || port.connector.get(record.distro)) {
     return 'already-handled'
   }
   return null
@@ -107,7 +106,9 @@ export async function connectWslHostsAtLaunch(port: WslHostLaunchPort): Promise<
     return
   }
   const read = await (port.deps.readRunningDistros ?? readConfirmedRunningWslDistros)()
-  const deferral = launchDeferrals(port)
+  const deferral = launchDeferrals(port, (environmentId, held, retry) =>
+    attemptWslHostLaunchConnect(port, environmentId, held, retry)
+  )
   for (const record of candidates) {
     const running =
       read.status === 'confirmed' &&
@@ -128,125 +129,70 @@ export async function connectWslHostsAtLaunch(port: WslHostLaunchPort): Promise<
   }
 }
 
-type LaunchDeferral = {
-  /** Tries again once a read confirms the distro running. */
-  untilRunning: (record: WslHostDeploymentRecord) => void
-  /** Tries again after a backoff: the distro runs, but the connect failed. */
-  retryLater: (record: WslHostDeploymentRecord) => void
-}
-
-/** Waits for a running read or a backoff; cancelled once the host reaches Ready any other way, or is removed. */
-function launchDeferrals(port: WslHostLaunchPort): LaunchDeferral {
-  const cancels = new Map<string, () => void>()
-  const failures = new Map<string, number>()
-  let unsubscribe: (() => void) | null = null
-  const settle = (environmentId: string): void => {
-    cancels.get(environmentId)?.()
-    cancels.delete(environmentId)
-    if (cancels.size === 0) {
-      unsubscribe?.()
-      unsubscribe = null
-    }
-  }
-  const hold = (
-    environmentId: string,
-    wait: (run: () => Promise<void>) => (() => void) | void
-  ): void => {
-    unsubscribe ??= port.onStatusesChanged(() => {
-      // Deleting the visited entry mid-iteration is safe for a Map.
-      for (const id of cancels.keys()) {
-        if (port.status(id)?.state === 'ready') {
-          settle(id)
-        }
-      }
-      // Removed: its record is gone. No status alone isn't removal; an unreadable launch publishes none.
-      if ([...cancels.keys()].some((id) => !port.status(id))) {
-        void port
-          .records()
-          .then((records) => {
-            for (const id of cancels.keys()) {
-              if (!records.some((record) => record.environmentId === id)) {
-                settle(id)
-              }
-            }
-          })
-          .catch(() => {})
-      }
-    })
-    cancels.get(environmentId)?.()
-    const cancel = wait(() => {
-      settle(environmentId)
-      return attemptWslHostLaunchConnect(port, environmentId, deferral)
-    })
-    cancels.set(environmentId, cancel ?? (() => {}))
-  }
-  const deferral: LaunchDeferral = {
-    untilRunning: ({ distro, environmentId }) => {
-      const deferUntilRunning = port.deps.deferUntilRunning ?? deferUntilWslDistroRunning
-      hold(environmentId, (run) =>
-        deferUntilRunning(distro, `wsl-host-launch:${environmentId}`, run)
-      )
-    },
-    retryLater: ({ environmentId }) => {
-      const failed = failures.get(environmentId) ?? 0
-      failures.set(environmentId, failed + 1)
-      hold(environmentId, (run) => {
-        const delay = RETRY_DELAYS_MS[Math.min(failed, RETRY_DELAYS_MS.length - 1)]
-        const timer = setTimeout(() => void run().catch(() => {}), delay)
-        timer.unref?.()
-        return () => clearTimeout(timer)
-      })
-    }
-  }
-  return deferral
-}
-
 /** One no-boot connect that never installs a server; tries again unless the outcome is final. */
 async function attemptWslHostLaunchConnect(
   port: WslHostLaunchPort,
   environmentId: string,
-  deferral: LaunchDeferral
+  deferral: LaunchDeferral,
+  retry = false
 ): Promise<void> {
   const record = (await port.records()).find((entry) => entry.environmentId === environmentId)
   if (!record) {
     return
   }
   const blocked =
-    launchAttemptBlock(port, record) ??
-    ((await pairedAsWslHost(port, record)) ? null : 'final') ??
+    launchAttemptBlock(port, record, retry) ??
+    (await pairingBlock(port, record)) ??
     (await distroIdentityBlock(port, record)) ??
     // Re-checked after those awaits: a focus or the user's Connect may have connected it.
-    launchAttemptBlock(port, record)
+    launchAttemptBlock(port, record, retry)
   if (blocked) {
     if (blocked === 'later') {
       deferral.retryLater(record)
     }
     return
   }
-  port.publish(record, CONNECTING)
-  const connecting = port.status(environmentId)
+  // A retry keeps showing why the last try failed until the connect itself reports.
+  if (!retry) {
+    port.publish(record, CONNECTING)
+  }
+  const shown = port.status(environmentId)
   try {
-    await port.connector.connect(record.distro, { noBoot: true, requireInstalled: true })
+    await port.connector.connect(record.distro, {
+      noBoot: true,
+      requireInstalled: true,
+      ...(retry ? { background: true } : {})
+    })
     // A joined connect may have published Ready before this spinner: never leave it spinning.
-    if (port.status(environmentId) === connecting) {
+    if (port.status(environmentId) === shown) {
       const connection = port.connector.get(record.distro)
       port.publish(record, connection ? READY : CLOSED, connection)
     }
   } catch (error) {
     // A real failure publishes Failed itself (Connect stays offered); a quiet one published
     // nothing, so take back the spinner.
-    if (port.status(environmentId) === connecting) {
+    if (!retry && port.status(environmentId) === shown) {
       port.publish(record, CLOSED)
     }
-    if (port.status(environmentId)?.state === 'ready') {
+    // Another path connected it, or is trying now.
+    const state = port.status(environmentId)?.state
+    if (state === 'ready' || state === 'connecting') {
       return
     }
     if (isNoBootRefusal(error)) {
       deferral.untilRunning(record)
-    } else if (!(error instanceof WslOrcadNotInstalledError) && !isFinalWslOrcadFailure(error)) {
+    } else if (!isFinalLaunchFailure(error)) {
       deferral.retryLater(record)
     }
   }
+}
+
+function isFinalLaunchFailure(error: unknown): boolean {
+  const blocked = orcadLaunchBlockedCause(error)
+  if (blocked && orcadLaunchBlockClearsItself(blocked.reason)) {
+    return false
+  }
+  return error instanceof WslOrcadNotInstalledError || isFinalWslOrcadFailure(error)
 }
 
 /** `later`: something may still clear it. `final`: only the user can. */
@@ -254,29 +200,28 @@ type LaunchAttemptBlock = 'later' | 'final'
 
 function launchAttemptBlock(
   port: WslHostLaunchPort,
-  record: WslHostDeploymentRecord
+  record: WslHostDeploymentRecord,
+  retry: boolean
 ): LaunchAttemptBlock | null {
-  const skip = wslHostLaunchSkip(port, record)
-  if (skip === 'already-handled') {
-    // Another path is still connecting it, and may fail.
-    return port.status(record.environmentId)?.state === 'ready' ? 'final' : 'later'
+  if (wslHostLaunchSkip(port, record, retry)) {
+    return 'final'
   }
-  return skip ? 'final' : port.connector.isSettling(record.distro) ? 'later' : null
+  return port.connector.isSettling(record.distro) ? 'later' : null
 }
 
 /** The pairing still names this host as a WSL host: a key or SSH conflict hides the link. */
-async function pairedAsWslHost(
+async function pairingBlock(
   port: WslHostLaunchPort,
   record: WslHostDeploymentRecord
-): Promise<boolean> {
+): Promise<LaunchAttemptBlock | null> {
   try {
     const environment = await resolveEnvironment(port.deps.userDataPath(), record.environmentId)
-    return (
-      isWslHostRuntimeEnvironment(environment) &&
+    return isWslHostRuntimeEnvironment(environment) &&
       sameWslDistro(environment.orcadDeployment.distro, record.distro)
-    )
+      ? null
+      : 'final'
   } catch {
-    return false
+    return 'later'
   }
 }
 
