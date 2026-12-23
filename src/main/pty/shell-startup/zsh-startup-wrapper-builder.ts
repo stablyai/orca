@@ -74,6 +74,13 @@ __orca_osc133_preexec() {
   builtin typeset -g __orca_in_command=1
 }`
 
+// Why: `cd app && npm run dev` changes directory with no prompt until it exits, so splits opened the old folder.
+const ZSH_CHPWD_CWD_REPORT_BLOCK = `__orca_osc7_chpwd() {
+  [[ -o interactive && -t 1 && $ZSH_SUBSHELL == 0 ]] || return 0
+  __orca_cwd_report
+  return 0
+}`
+
 function joinBlocks(blocks: (string | null)[]): string {
   return blocks.filter((block): block is string => block !== null).join('\n')
 }
@@ -141,6 +148,8 @@ ${permanentPrecmd}
     precmd_functions=(__orca_cwd_report \${precmd_functions:#__orca_cwd_report})
     __orca_cwd_report
   fi
+  builtin typeset -ga chpwd_functions
+  (( \${chpwd_functions[(Ie)__orca_osc7_chpwd]} )) || chpwd_functions+=(__orca_osc7_chpwd)
 ${joinBlocks([
   spec.restores.managedWslCli ? indentBlock(WSL_MANAGED_CLI_PATH_RESTORE, '  ') : null,
   indentBlock(ORCA_CLI_POSIX_PATH_RESTORE, '  ').replace(/\n$/, ''),
@@ -175,6 +184,7 @@ export function buildZshStartupHook(spec: ZshStartupHookSpec): string {
     SHELL_STARTUP_IDENTITY_MARKER_BLOCK,
     spec.osc133CommandMarkers ? ZSH_OSC133_FUNCTION_BLOCK : null,
     ZSH_CWD_REPORT_BLOCK,
+    ZSH_CHPWD_CWD_REPORT_BLOCK,
     ZSH_WSL_SHELL_EXIT_MARKER_BLOCK,
     ZSH_DEFERRED_LINE_INIT_BLOCK,
     buildDeferredInit(spec),
