@@ -26,6 +26,7 @@ const EXT_TO_LANGUAGE: Record<string, string> = {
   '.excalidraw': 'json',
   // Dedicated jsonl coloring avoids whole-document JSON diagnostics flagging every record after the first.
   '.jsonl': 'jsonl',
+  '.ndjson': 'jsonl',
   '.env': 'dotenv',
   '.ipynb': 'notebook',
   '.md': 'markdown',
@@ -161,6 +162,14 @@ const FILENAME_TO_LANGUAGE: Record<string, string> = {
   Appfile: 'ruby',
   'pubspec.lock': 'yaml',
   'Podfile.lock': 'yaml',
+  // Package files that are TOML (shown as ini, like .toml) or JSON under another name.
+  'Cargo.lock': 'ini',
+  'poetry.lock': 'ini',
+  'uv.lock': 'ini',
+  Pipfile: 'ini',
+  'Pipfile.lock': 'json',
+  'composer.lock': 'json',
+  'flake.lock': 'json',
   '.gitignore': 'ini',
   '.gitattributes': 'ini',
   '.editorconfig': 'ini',

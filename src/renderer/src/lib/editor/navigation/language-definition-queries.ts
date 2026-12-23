@@ -57,7 +57,7 @@ export const GO_DEFINITIONS = `
   (function_declaration name: (identifier) @name)
   (method_declaration name: (field_identifier) @name)
   (type_spec name: (type_identifier) @name)
-  (const_spec name: (identifier) @name)
+  (const_spec (identifier) @name)
   (var_spec name: (identifier) @name)
   (type_spec type: (struct_type (field_declaration_list (field_declaration name: (field_identifier) @outline_name))))
 `
@@ -141,6 +141,10 @@ export const RUBY_DEFINITIONS = `
   (module name: (constant) @name)
   (module name: (scope_resolution name: (constant) @name))
   (assignment left: (constant) @name)
+  (call
+    method: (identifier) @_attr_macro
+    arguments: (argument_list (simple_symbol) @outline_name)
+    (#match? @_attr_macro "^attr_(reader|writer|accessor)$"))
 `
 
 export const PHP_DEFINITIONS = `

@@ -6,6 +6,7 @@ import { runProcess } from '@orca/process-host'
 
 import { buildPosixHookSpoolLines } from './hook-stdin-contract'
 import { getManagedScript as getClaudeManagedScript } from '../../../claude/hooks/hook-script'
+import { getManagedScript as getCopilotManagedScript } from '../../../copilot/copilot-managed-script'
 import { readSpoolFile } from '../../../../shared/agent-hook-listener/transport/agent-hook-spool'
 
 describe('POSIX hook spool record', () => {
@@ -183,6 +184,41 @@ describe('POSIX hook spool record', () => {
           { hook_event_name: 'Stop' },
           { hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_use_id: 't2' }
         ])
+      } finally {
+        await rm(dir, { recursive: true, force: true })
+      }
+    }
+  )
+
+  it.skipIf(process.platform === 'win32')(
+    'names Copilot events whose payload does not, and skips its tool events',
+    async () => {
+      const dir = await mkdtemp(join(tmpdir(), 'orca-spool-event-'))
+      try {
+        const endpoint = join(dir, 'endpoint.env')
+        await writeFile(endpoint, '')
+        const scriptPath = join(dir, 'hook.sh')
+        await writeFile(scriptPath, getCopilotManagedScript('posix'))
+        const run = (event: string) =>
+          runProcess({
+            program: '/bin/sh',
+            args: [scriptPath],
+            env: {
+              PATH: '/usr/bin:/bin',
+              ORCA_PANE_KEY: 'tab1:pane',
+              ORCA_WORKTREE_ID: 'w',
+              ORCA_AGENT_HOOK_ENDPOINT: endpoint,
+              ORCA_COPILOT_HOOK_EVENT: event
+            },
+            input: '{"sessionId":"s"}\n',
+            timeoutMs: 5000
+          })
+        await run('PreToolUse')
+        await run('SessionEnd')
+        const [file] = await readdir(join(dir, 'spool'))
+        const { records } = readSpoolFile(join(dir, 'spool', file))
+        expect(records).toHaveLength(1)
+        expect(records[0]).toMatchObject({ source: 'copilot', hookEventName: 'SessionEnd' })
       } finally {
         await rm(dir, { recursive: true, force: true })
       }

@@ -8,14 +8,16 @@ import { ConnectorAckReactions } from '../external-conversations/connector-ack-r
 import { ConnectorPromptCards } from '../external-conversations/connector-prompt-cards'
 import { LocalTurnUi } from '../local-connectors/turn-ui'
 import { LarkBridge } from './lark-bridge'
+import type { LarkBridgeDeps } from './lark-bridge-types'
+import { LarkConversationTurns } from './lark-conversation-turns'
 import type { LarkReplyDrainer } from './lark-reply-drainer'
-import { settleLarkTurnEnd } from './lark-status-card-updater'
 import { recallAnsweredTurnCards, type LarkTurnContext } from './lark-status-cards'
 import { LarkApiError } from './lark-http-transport'
 import { larkConversationExternalId, larkReplyAccount } from './lark-message-text'
 import type { LarkRestClient } from './lark-rest-client'
 import type { LarkRoutedMessage, LarkRouter } from './lark-router'
 import { LarkStateStore } from './lark-state-store'
+import { settleLarkTurnEnd } from './lark-turn-end'
 
 const APP = 'cli_a1b2c3d4e5f60001'
 
@@ -176,13 +178,18 @@ function setup(send: { outcome: 'accepted'; inTurn?: boolean }) {
       teammateContext: []
     }) as unknown as LarkRoutedMessage
   const externalId = larkConversationExternalId(APP, 'oc_dm')
+  let answers = ['om_msg_0001']
+  let turnId = 0
   const startTurn = (at: number, deliveryId?: string) => {
+    answers = deliveryId ? [deliveryId] : answers
+    turnId = at
     for (const listener of listeners) {
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the bridge reads only kind, conversation, at and deliveryId
       listener({
         kind: 'turn-started',
         conversation: { source: 'lark', externalId },
         at,
+        answers,
         ...(deliveryId ? { deliveryId } : {})
       } as never)
     }
@@ -194,6 +201,8 @@ function setup(send: { outcome: 'accepted'; inTurn?: boolean }) {
         kind: 'turn-ended',
         conversation: { source: 'lark', externalId },
         stateOnly: true,
+        answers,
+        turnId,
         ...overrides
       } as never)
     }
@@ -202,11 +211,16 @@ function setup(send: { outcome: 'accepted'; inTurn?: boolean }) {
     text: string | undefined,
     steps?: { title: string; status: 'pending' | 'in_progress' | 'completed' }[]
   ) => {
+    if (turnId === 0) {
+      startTurn(1_001)
+    }
     for (const listener of listeners) {
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the bridge reads only kind, conversation, text and steps
       listener({
         kind: 'activity',
         conversation: { source: 'lark', externalId },
+        answers,
+        turnId,
         ...(text !== undefined ? { text } : {}),
         ...(steps !== undefined ? { steps } : {})
       } as never)
@@ -324,6 +338,20 @@ describe('LarkBridge status card recall', () => {
     close()
   })
 
+  it('keeps the only card when its message joined a running turn', async () => {
+    const { bridge, routed, owed, deleted, store, close } = setup({
+      outcome: 'accepted',
+      inTurn: true
+    })
+    await bridge.dispatchInbound(routed('om_msg_0001'))
+    owed.push(answeredRow(1, 'oc_dm'))
+    await bridge.drainReplies(APP)
+    await bridge.dispatchInbound(routed('om_msg_0002'))
+    expect(deleted).toEqual([])
+    expect(store.listPendingStatusCards(APP).map((c) => c.deliveryIds)).toEqual([['om_msg_0002']])
+    close()
+  })
+
   it('keeps the status card live and rebinds Stop when a mid-turn follow-up becomes its own turn', async () => {
     const {
       bridge,
@@ -360,6 +388,7 @@ describe('LarkBridge status card recall', () => {
 
     // Turn 2 starts for om_msg_0002: tapping Stop on om_card_1 targets turnId 2002 even with stale button payload 1001.
     startTurn(2002, 'om_msg_0002')
+    await new Promise<void>((resolve) => setImmediate(resolve))
     await bridge.cancelConversation(APP, externalId, 'om_card_1', 1001)
     expect(cancelSpy).toHaveBeenLastCalledWith(
       expect.anything(),
@@ -672,9 +701,10 @@ describe('LarkBridge status card recall', () => {
   it('flushes throttled activity at the end of the 3s window and cancels the timer on turn end or dispose', async () => {
     vi.useFakeTimers()
     try {
-      const { bridge, routed, owed, emitActivity, advanceNow, endTurn, raw, close } = setup({
-        outcome: 'accepted'
-      })
+      const { bridge, routed, owed, startTurn, emitActivity, advanceNow, endTurn, raw, close } =
+        setup({
+          outcome: 'accepted'
+        })
       await bridge.dispatchInbound(routed('om_msg_0001'))
 
       // Two activities arrive within the initial 3s throttle window: neither patches immediately, one trailing timer schedules.
@@ -721,6 +751,7 @@ describe('LarkBridge status card recall', () => {
 
       // Pending trailing timer on a new turn is also cancelled on dispose (stopWatching).
       await bridge.dispatchInbound(routed('om_msg_0002'))
+      startTurn(2002, 'om_msg_0002')
       advanceNow(500)
       emitActivity('Checking logs')
       await vi.advanceTimersByTimeAsync(0)
@@ -769,10 +800,16 @@ describe('LarkBridge status card recall', () => {
     } as unknown as LarkReplyDrainer
 
     let settled = false
+    const stateStore = new LarkStateStore(':memory:')
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: no host is reached with no client
+    const deps = {
+      stateStore,
+      getClient: () => null,
+      getBotNameForApp: () => 'Scout'
+    } as unknown as LarkBridgeDeps
+    const turns = new LarkConversationTurns({ ...deps, turnUi, drain: () => undefined })
     void settleLarkTurnEnd(
-      turnUi,
-      ackReactions,
-      drainer,
+      { ...deps, turns, ackReactions, drainer },
       APP,
       {
         kind: 'turn-ended',
@@ -780,13 +817,14 @@ describe('LarkBridge status card recall', () => {
         worktreeId: 'ws-1',
         paneKey: 'pane-1',
         turnId: 1001,
+        answers: ['om_msg_0001'],
         answerDeliveryId: 'om_msg_0001',
         stopReason: 'success',
         lastAssistantMessage: 'Fallback answer',
         at: 1_700_000_001_000
       },
-      false,
-      1_700_000_001_000
+      1_700_000_001_000,
+      async () => undefined
     ).then(() => {
       settled = true
     })

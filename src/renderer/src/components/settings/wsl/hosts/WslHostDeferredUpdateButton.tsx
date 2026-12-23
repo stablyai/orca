@@ -17,36 +17,23 @@ export function WslHostDeferredUpdateButton({
   deferred: WslHostDeferredUpdate | null | undefined
   disabled: boolean
   onUpdate: (request: WslHostDeferredUpdateRequest) => void
-  /** Opens the row's Update anyway confirm, for a server that stopped and couldn't restart. */
+  /** Opens the row's Update anyway confirmation. */
   onConfirmFirst: () => void
 }): React.JSX.Element | null {
   const t = useTranslate()
-  if (wslHostDeferredUpdateAction(deferred) === 'repair-stopped-server') {
-    return (
-      <Button
-        type="button"
-        size="xs"
-        variant="outline"
-        disabled={disabled}
-        onClick={onConfirmFirst}
-      >
-        {t('auto.components.settings.managedServers.row.update', 'Update')}
-      </Button>
-    )
-  }
-  const request = wslHostDeferredUpdateRequest(deferred)
-  if (!request) {
+  if (!wslHostDeferredUpdateAction(deferred)) {
     return null
   }
+  const request = wslHostDeferredUpdateRequest(deferred)
   return (
     <Button
       type="button"
       size="xs"
       variant="outline"
       disabled={disabled}
-      onClick={() => onUpdate(request)}
+      onClick={request ? () => onUpdate(request) : onConfirmFirst}
     >
-      {request.pastLiveTerminals
+      {request?.pastLiveTerminals
         ? t(
             'auto.components.settings.wslHosts.updateKeepingTerminals',
             'Update now (terminals keep running)'

@@ -1,4 +1,3 @@
-import type { AgentSessionFailureFact } from '../../../shared/agent-session/failures/agent-session-failure'
 import type {
   AgentSessionDispatchOutcome,
   StructuredAgentSessionCommandRun
@@ -9,9 +8,9 @@ import { PiRpcContextUsage } from './rpc-context-usage'
 import { PiRpcUsageReadBack } from './rpc-usage-read-back'
 import { PiRpcMessages, piRpcSkippedEventNotice } from './rpc-messages'
 import { PiRpcPromptDelivery } from './prompts/rpc-prompt-delivery'
-import { piAssistantFailure } from './prompts/rpc-assistant-failure'
+import { PiRpcTurnFailure } from './prompts/rpc-assistant-failure'
 import { PiRpcIdleCheck } from './rpc-idle-check'
-import { piRpcRetryActivity, piRpcRetryFailure } from './rpc-retry-activity'
+import { piRpcRetryActivity } from './rpc-retry-activity'
 import { piRpcSkippedEvent, type PiRpcMessage } from './rpc-protocol'
 import { placePiRpcIdleRows, showPiRpcIdleRows } from './rpc-idle-rows'
 import type { PiRpcTurnDeps } from './rpc-session-contracts'
@@ -32,9 +31,7 @@ export class PiRpcTurns {
   private stopped = false
   private ended = false
   private adopted?: 'idle' | 'ended'
-  private failure?: AgentSessionFailureFact
-  /** Settles once the failure's credential source is known. */
-  private failureSource?: Promise<void>
+  private readonly failure = new PiRpcTurnFailure()
   private opening = false
 
   constructor(private readonly deps: PiRpcTurnDeps) {
@@ -43,7 +40,8 @@ export class PiRpcTurns {
     this.messages = new PiRpcMessages(deps.generation, context)
     this.usage = new PiRpcUsageReadBack(context, deps, () => this.ended)
     this.idleCheck = new PiRpcIdleCheck({
-      request: async () => (await Promise.all([deps.request('get_state'), this.failureSource]))[0],
+      request: async () =>
+        (await Promise.all([deps.request('get_state'), this.failure.pending]))[0],
       prepareObservation: deps.prepareStateObservation,
       current: (revision) =>
         !this.ended && this.settling && !this.compaction.running && revision === this.revision,
@@ -70,7 +68,7 @@ export class PiRpcTurns {
         this.commandCompleted()
       },
       rejectedAfterAcceptance: (fact) => {
-        this.failure = fact
+        this.failure.set(fact)
       },
       beforeWrite: () => this.touch(),
       refused: (held) => {
@@ -123,7 +121,9 @@ export class PiRpcTurns {
           } else {
             const replayed = this.active ? interpretReplayedPiPromptReply(frame) : null
             if (replayed) {
-              this.failure = replayed.failure ?? this.failure
+              if (replayed.failure) {
+                this.failure.set(replayed.failure)
+              }
               this.commandCompleted()
             }
           }
@@ -133,6 +133,7 @@ export class PiRpcTurns {
         // A run Pi starts while idle (an extension wake) opens with its own prompt.
         const idle = !this.active
         this.adopted = undefined
+        this.failure.clearTimestamp()
         this.touch()
         this.open(at)
         // From idle, the send this run takes opened the turn; it joined none.
@@ -182,7 +183,7 @@ export class PiRpcTurns {
       case 'auto_compaction_end':
         this.deps.lane.apply(this.compaction.end(frame))
         if (frame.willRetry === true) {
-          this.failure = undefined
+          this.failure.clear()
         }
         this.usage.refresh()
         if (this.settling) {
@@ -191,11 +192,12 @@ export class PiRpcTurns {
         return
       case 'auto_retry_start':
         this.touch()
+        this.failure.clearTimestamp()
         this.deps.lane.apply([piRpcRetryActivity(frame)])
         return
       case 'auto_retry_end':
         this.deps.lane.apply([piRpcRetryActivity(frame)])
-        this.failure = piRpcRetryFailure(frame)
+        this.failure.fromRetryEnd(frame, this.deps.replaying?.() === true)
         break
     }
   }
@@ -226,7 +228,7 @@ export class PiRpcTurns {
 
   markAdopted(turnId: string, mode?: 'idle' | 'ended'): string {
     this.active = turnId
-    this.failure = undefined
+    this.failure.clear()
     this.stopped = false
     this.adopted = mode
     this.revision++
@@ -271,7 +273,7 @@ export class PiRpcTurns {
       return
     }
     this.active = `run:${this.deps.generation}:${++this.turn}`
-    this.failure = undefined
+    this.failure.clear()
     this.stopped = false
     this.deps.lane.apply([{ type: 'turn.open', turn: this.active, at }])
   }
@@ -284,34 +286,26 @@ export class PiRpcTurns {
     this.deps.lane.apply(
       interruptedUnknown
         ? [{ type: 'turn.end', at: Date.now(), state: 'interrupted' }]
-        : piTurnEndEvents(this.active, this.stopped, this.failure)
+        : piTurnEndEvents(this.active, this.stopped, this.failure.current)
     )
     this.active = this.adopted = undefined
+    this.failure.clear()
     this.settling = false
     this.messages.reset()
     this.deps.idle()
     this.deps.claimHistory?.()
   }
 
-  private messageEnded({ role, stopReason, errorMessage, provider }: PiRpcMessage): void {
-    if (role !== 'system') {
+  private messageEnded(message: PiRpcMessage): void {
+    if (message.role !== 'system') {
       // A run's first message is the prompt that started it; later user echoes consume queued inputs.
-      if (role === 'user' && !this.awaitingRunTrigger) {
+      if (message.role === 'user' && !this.awaitingRunTrigger) {
         this.delivery.consumeNext()
       }
       this.awaitingRunTrigger = false
     }
-    if (role === 'assistant') {
-      const failed =
-        stopReason === 'error'
-          ? piAssistantFailure(errorMessage || 'Pi request failed', provider, this.deps.accountDir)
-          : undefined
-      this.failure = failed?.failure
-      this.failureSource = failed?.checked?.then((fact) => {
-        if (this.failure === failed.failure) {
-          this.failure = fact
-        }
-      })
+    if (message.role === 'assistant') {
+      this.failure.fromAssistant(message, this.deps.accountDir, this.deps.replaying?.() === true)
     }
   }
 
