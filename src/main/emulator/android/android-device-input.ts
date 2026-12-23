@@ -1,7 +1,7 @@
 import { EmulatorError } from '../emulator-errors'
 import type { EmulatorGesturePoint } from '../emulator-gesture-sender'
 import { scrcpyVideoRegistry } from '../scrcpy-video-registry'
-import { parseCurrentDisplaySize, parseWmSize, windowDisplaysArgs, wmSizeArgs } from './adb-devices'
+import { parseCurrentDisplaySize, windowDisplaysArgs } from './adb-devices'
 import type { AndroidCommandRunner } from './android-command-runner'
 import { androidButton, androidSwipe, androidTap, androidTypeText } from './android-input-commands'
 import type { DeviceScreenSize } from './android-input-mapping'
@@ -77,11 +77,10 @@ export class AndroidDeviceInput {
   // `input` takes pixels of the current rotation, so read the size per call instead of caching it.
   private async screenSize(sdk: AndroidSdkPaths, serial: string): Promise<DeviceScreenSize> {
     // Short, so a stalled read cannot send the input after the caller has given up.
-    const options = { timeoutMs: 5_000 }
-    const displays = await this.deps.runner(sdk.adb, windowDisplaysArgs(serial), options)
-    const size =
-      parseCurrentDisplaySize(displays.stdout) ??
-      parseWmSize((await this.deps.runner(sdk.adb, wmSizeArgs(serial), options)).stdout)
+    const displays = await this.deps.runner(sdk.adb, windowDisplaysArgs(serial), {
+      timeoutMs: 5_000
+    })
+    const size = parseCurrentDisplaySize(displays.stdout)
     if (!size) {
       throw new EmulatorError('emulator_error', `Could not read screen size for ${serial}.`)
     }
