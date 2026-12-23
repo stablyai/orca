@@ -2397,7 +2397,6 @@
         "unavailable": "狀態未知"
       },
       "slackMirror": {
-        "retry": "重試",
         "switch": "將此聊天張貼到 Slack",
         "delete": "從 Slack 刪除",
         "channel": "同時張貼到 {{channel}} 討論串",

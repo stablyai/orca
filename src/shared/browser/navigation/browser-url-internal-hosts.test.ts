@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { looksLikeSearchQuery, normalizeBrowserNavigationUrl } from './browser-url'
+import {
+  isEligibleLocalCertificateHost,
+  looksLikeSearchQuery,
+  normalizeBrowserNavigationUrl
+} from './browser-url'
 
 describe('internal addresses with paths or query params', () => {
   it('navigates single-label hosts with paths, queries, or fragments instead of searching', () => {
@@ -58,11 +62,21 @@ describe('internal addresses with paths or query params', () => {
     ['192.168.1.20/Team Docs', 'http://192.168.1.20/Team%20Docs'],
     ['http://2.5', 'http://2.0.0.5/'],
     ['private!.dev?token=sample', 'https://private!.dev/?token=sample'],
+    ['my_service:3000/health?x=1', 'http://my_service:3000/health?x=1'],
+    ['my_app.local:3000', 'http://my_app.local:3000/'],
+    ['my_app.local:443/health', 'https://my_app.local/health'],
+    ['example@my-app.local:443/x', 'https://example@my-app.local/x'],
+    ['my_app.local/x', 'https://my_app.local/x'],
     ['my_app.corp/x', 'https://my_app.corp/x'],
     ['münchen.de', 'https://xn--mnchen-3ya.de/'],
     ['ex%61mple.com', 'https://example.com/']
   ])('resolves %s from the address bar', (input, url) => {
     expect(normalizeBrowserNavigationUrl(input, 'google')).toBe(url)
+  })
+
+  it('only relaxes underscore hosts for typed input and keeps certificate checks strict', () => {
+    expect(normalizeBrowserNavigationUrl('my_app.local:3000')).toBe('https://my_app.local:3000/')
+    expect(isEligibleLocalCertificateHost('my_app.localhost')).toBe(false)
   })
 
   it.each(['.gitignore', '*.ts', 'user.save()', 'a.b=c'])(
