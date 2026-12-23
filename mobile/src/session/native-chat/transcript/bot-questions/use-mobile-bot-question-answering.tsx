@@ -21,9 +21,13 @@ import {
   readMobileNativeChatPickedSkills,
   readMobileNativeChatDraftText
 } from '../../composer/drafts/mobile-native-chat-draft-store'
+import { randomV4Uuid } from '../../../../platform/random-v4-uuid'
+import { useMobileBotQuestion } from './mobile-bot-question-reads'
+import { mobileNativeChatDraftDestination } from '../../composer/drafts/mobile-native-chat-draft-inputs'
 import { useMobileBotCardHost } from '../bot-cards/mobile-bot-card-host'
 import {
   goesToMobileChat,
+  sameMobileBotQuestion,
   type MobileBotQuestionAnswering,
   type MobileBotQuestionAnsweringControl
 } from './mobile-bot-question-answering'
@@ -64,12 +68,28 @@ export function useMobileBotQuestionAnswering(
   const support = useMobileBotQuestionSupport()
   const [held, setHeld] = useState<(MobileBotQuestionAnswering & { scope: string }) | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [sending, setSending] = useState(false)
   if (held && held.scope !== scope) {
     // Leaving the chat ends it, so coming back never answers by surprise.
     setHeld(null)
     setError(null)
   }
   const answering = held?.scope === scope ? held : null
+  // Answered on another device, it lets the box go.
+  const live = useMobileBotQuestion({
+    client: answering ? (host?.client ?? null) : null,
+    hostKey: answering?.hostKey ?? '',
+    botId: answering?.botId ?? null,
+    uid: answering?.uid ?? '',
+    questionId: answering?.questionId
+  })
+  if (answering && live.read && live.kind !== 'open' && !sending) {
+    setHeld(null)
+    setError(null)
+  }
+  const attempt = useRef<{ question: MobileBotQuestionAnswering; text: string; id: string } | null>(
+    null
+  )
   const shown = useRef(answering)
   useLayoutEffect(() => {
     shown.current = answering
@@ -84,7 +104,8 @@ export function useMobileBotQuestionAnswering(
         // In the tap itself: iOS opens the keyboard only then.
         inputRef?.current?.focus()
       },
-      stop: (questionId) => setHeld((now) => (now?.questionId === questionId ? null : now))
+      stop: (question) =>
+        setHeld((now) => (now && sameMobileBotQuestion(now, question) ? null : now))
     }),
     [answering, boxShown, scope, inputRef]
   )
@@ -104,20 +125,26 @@ export function useMobileBotQuestionAnswering(
     ),
     send: async (text, intent) => {
       const picked = draftKey === null ? [] : readMobileNativeChatPickedSkills(draftKey)
-      if (goesToMobileChat(text, intent, picked)) {
+      if (goesToMobileChat(text, intent, agent)) {
         return send(text, intent)
       }
-      // Files go with a chat message, which the bot matches to its question itself.
-      if (!answering || hasAttachments || !text.trim()) {
-        const sent = await send(text, intent)
-        if (sent && answering) {
-          control.stop(answering.questionId)
-        }
-        return sent
+      if (!answering) {
+        return send(text, intent)
+      }
+      if (hasAttachments || !text.trim()) {
+        // Never sent somewhere other than the strip says.
+        setError(
+          t(
+            'chat.question.wordsOnly',
+            'An answer here is words only. Close this to send files to the chat.'
+          )
+        )
+        return false
       }
       let skills: BotItemCommentSkill[]
       try {
-        skills = isTuiAgent(agent) ? sentBotItemCommentSkills(text, picked, agent) : []
+        skills =
+          isTuiAgent(agent) && support?.skills ? sentBotItemCommentSkills(text, picked, agent) : []
       } catch {
         setError(
           t(
@@ -129,6 +156,13 @@ export function useMobileBotQuestionAnswering(
         return false
       }
       setError(null)
+      const destination = draftKey === null ? null : mobileNativeChatDraftDestination(draftKey)
+      const last = attempt.current
+      const again =
+        last !== null && last.text === text && sameMobileBotQuestion(last.question, answering)
+      const once = again ? last.id : randomV4Uuid()
+      attempt.current = { question: answering, text, id: once }
+      setSending(true)
       const edits = draftKey === null ? 0 : readMobileNativeChatDraftEditGeneration(draftKey)
       const typed = draftKey === null ? '' : readMobileNativeChatDraftText(draftKey)
       const failed = await sendMobileBotQuestionAnswer({
@@ -136,23 +170,27 @@ export function useMobileBotQuestionAnswering(
         target: answering,
         text,
         skills,
+        once,
+        again,
         requestIds: support?.requestIds === true,
         hostName: host?.hostLabel ?? '',
         t
       }).catch(() => t('chat.question.notSent', 'Couldn’t send your answer. Try again.'))
+      setSending(false)
       if (failed) {
         triggerError()
         // Another chat or question may hold the box by now.
-        if (shown.current?.questionId === answering.questionId) {
+        if (shown.current === answering) {
           setError(failed)
         }
         return false
       }
-      if (draftKey !== null) {
-        // Not what was typed since.
-        clearMobileNativeChatDraftForSend(draftKey, edits, typed)
+      attempt.current = null
+      if (destination !== null) {
+        // Not what was typed since, nor in a chat opened since under the same name.
+        clearMobileNativeChatDraftForSend(destination, edits, typed)
       }
-      control.stop(answering.questionId)
+      control.stop(answering)
       return true
     }
   }

@@ -77,6 +77,17 @@ function joined(before: Read | undefined, page: BotItemShowRead): MobileBotQuest
     : { item: page.item, events: page.events, earlier: page.earlierCursor ?? null }
 }
 
+/** Whether one of the questions can be on a page not read yet. */
+function lacksQuestion(
+  read: MobileBotQuestionRead,
+  questionIds: readonly (string | undefined)[]
+): boolean {
+  return (
+    read.earlier !== null &&
+    questionIds.some((id) => id !== undefined && !read.events.some((event) => event.id === id))
+  )
+}
+
 async function backToQuestions(
   client: RpcClient,
   uid: string,
@@ -84,13 +95,16 @@ async function backToQuestions(
   read: MobileBotQuestionRead
 ): Promise<MobileBotQuestionRead> {
   const back = { ...read }
-  const missing = (): boolean =>
-    questionIds.some((id) => id !== undefined && !back.events.some((event) => event.id === id))
-  for (let pages = 0; back.earlier !== null && missing(); pages += 1) {
+  for (let pages = 0; lacksQuestion(back, questionIds); pages += 1) {
     if (pages === MAX_EARLIER_PAGES) {
+      // A question the item still waits on stays open whatever is read: the host names it.
       return { ...back, earlier: null }
     }
-    const page = await readBotItem(client, uid, { newest: true, before: back.earlier })
+    const before = back.earlier
+    if (before === null) {
+      break
+    }
+    const page = await readBotItem(client, uid, { newest: true, before })
     if (page.kind !== 'read') {
       break
     }
@@ -132,7 +146,12 @@ function watchQuestion(
       stop: startHostBotRefresh({
         client,
         appState: AppState,
-        listed: () => [...uids.keys()].every((one) => reads.has(readKey(hostKey, one))),
+        // An older page that failed is read again, as a failed read is.
+        listed: () =>
+          [...uids].every(([one, ids]) => {
+            const read = reads.get(readKey(hostKey, one))
+            return read !== undefined && (read === 'gone' || !lacksQuestion(read, ids))
+          }),
         interest: () => ({ botId, kinds: ['items'] }),
         refresh: (changed) => {
           const named = changed?.itemUids?.[botId]

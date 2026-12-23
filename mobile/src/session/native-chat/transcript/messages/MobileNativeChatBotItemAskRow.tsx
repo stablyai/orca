@@ -63,10 +63,12 @@ export function MobileNativeChatBotItemAskRow({
   const questionId = row.askPreview?.questionId
   const question = row.askPreview?.question || row.item.title
   const hostKey = host?.hostKey ?? ''
+  const botId = note.owner?.botId ?? identity?.botId ?? null
+  const [tried, setTried] = useState<string | null>(null)
   const live = useMobileBotQuestion({
     client: host?.client ?? null,
     hostKey,
-    botId: note.owner?.botId ?? identity?.botId ?? null,
+    botId,
     uid,
     questionId
   })
@@ -82,7 +84,7 @@ export function MobileNativeChatBotItemAskRow({
     single !== null &&
     (offers || ready.length === 0)
   const answer = inBox
-    ? () => answering.start({ hostKey, uid, questionId, question })
+    ? () => answering.start({ hostKey, botId, uid, questionId, question })
     : open
       ? () => open(uid)
       : null
@@ -92,12 +94,14 @@ export function MobileNativeChatBotItemAskRow({
     }
     triggerSelection()
     setSending(label)
+    setTried(label)
     setError(null)
     void sendMobileBotQuestionAnswer({
       client: host?.client ?? null,
       target: { hostKey, uid, questionId },
       text: label,
       once: `option-${option}`,
+      again: tried === label,
       requestIds: support.requestIds,
       hostName: host?.hostLabel ?? '',
       t
@@ -109,7 +113,7 @@ export function MobileNativeChatBotItemAskRow({
           triggerError()
           setError(failed)
         } else {
-          answering?.stop(questionId)
+          answering?.stop({ hostKey, uid, questionId })
         }
       })
   }
@@ -146,7 +150,7 @@ export function MobileNativeChatBotItemAskRow({
         onClose: () => {
           setError(null)
           if (questionId) {
-            answering?.stop(questionId)
+            answering?.stop({ hostKey, uid, questionId })
           }
         }
       }}

@@ -2,10 +2,10 @@
 // the item is read again first, so words meant for one question never answer another.
 import {
   BOTS_ITEM_COMMENT_QUESTION_ID_RUNTIME_CAPABILITY,
-  BOTS_ITEM_COMMENT_REQUEST_ID_RUNTIME_CAPABILITY
+  BOTS_ITEM_COMMENT_REQUEST_ID_RUNTIME_CAPABILITY,
+  BOTS_ITEM_COMMENT_SKILLS_RUNTIME_CAPABILITY
 } from '../../../../../../src/shared/bot-runtime-capabilities'
 import type { BotItemCommentSkill } from '../../../../../../src/shared/bots/bot-items'
-import { randomV4Uuid } from '../../../../platform/random-v4-uuid'
 import { commentOnBotItem } from '../../../../bots/items/bot-item-operations'
 import { botItemWriteFailure } from '../../../../bots/items/use-bot-item-moves'
 import type { Translate } from '../../../../i18n/mobile-i18n'
@@ -17,10 +17,11 @@ import { rereadMobileBotQuestion } from './mobile-bot-question-reads'
 export type MobileBotQuestionTarget = { hostKey: string; uid: string; questionId: string }
 
 /** Null where the host can't take an answer by its question: it goes through the item's page. */
-export function useMobileBotQuestionSupport(): { requestIds: boolean } | null {
+export function useMobileBotQuestionSupport(): { requestIds: boolean; skills: boolean } | null {
   const questionIds = useOptionalRouteCapability(BOTS_ITEM_COMMENT_QUESTION_ID_RUNTIME_CAPABILITY)
   const requestIds = useOptionalRouteCapability(BOTS_ITEM_COMMENT_REQUEST_ID_RUNTIME_CAPABILITY)
-  return questionIds ? { requestIds } : null
+  const skills = useOptionalRouteCapability(BOTS_ITEM_COMMENT_SKILLS_RUNTIME_CAPABILITY)
+  return questionIds ? { requestIds, skills } : null
 }
 
 /** What went wrong, or null once the host took it. */
@@ -30,6 +31,7 @@ export async function sendMobileBotQuestionAnswer({
   text,
   skills,
   once,
+  again = false,
   requestIds,
   hostName,
   t
@@ -40,7 +42,9 @@ export async function sendMobileBotQuestionAnswer({
   /** Skills picked in the message box, by the file the bot loads. */
   skills?: readonly BotItemCommentSkill[]
   /** A short name for the press, so sent again it is one answer; the host caps a request's id. */
-  once?: string
+  once: string
+  /** The same press went before and wasn't confirmed. */
+  again?: boolean
   requestIds: boolean
   hostName: string
   t: Translate
@@ -52,13 +56,18 @@ export async function sendMobileBotQuestionAnswer({
   if (!fresh || fresh === 'gone') {
     return t('chat.question.notSent', 'Couldn’t send your answer. Try again.')
   }
-  if (mobileBotQuestionState(questionId, fresh).kind !== 'open') {
+  const now = mobileBotQuestionState(questionId, fresh)
+  if (again && now.kind === 'answered' && now.answers.some((answer) => answer.text === text)) {
+    // It did arrive; only its reply was lost.
+    return null
+  }
+  if (now.kind !== 'open') {
     return t('chat.question.movedOn', 'This question was already answered.')
   }
   const outcome = await commentOnBotItem(client, uid, text, {
     questionId,
     ...(skills?.length ? { skills } : {}),
-    ...(requestIds ? { requestId: `chat-question:${questionId}:${once ?? randomV4Uuid()}` } : {})
+    ...(requestIds ? { requestId: `chat-question:${questionId}:${once}` } : {})
   })
   if (outcome.kind !== 'done') {
     return botItemWriteFailure(outcome, hostName, t)
