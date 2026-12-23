@@ -47,110 +47,109 @@ export async function importCookiesFromBrowser(
     throw error
   }
   // Keep refresh planning and recording in the same order as writes to this jar.
-  return runKeyedSerializedOperation(importsByPartition, targetPartition, () =>
-    importIntoPartition(browser, targetPartition, targetProfileId, options, generation)
-  )
-}
-
-async function importIntoPartition(
-  browser: DetectedBrowser,
-  targetPartition: string,
-  targetProfileId: string | null,
-  options: CookieImportOptions,
-  generation: number
-): Promise<BrowserCookieImportResult> {
-  if (
-    targetProfileId !== null &&
-    browserSessionRegistry.profileIdForPartition?.(targetPartition) !== targetProfileId
-  ) {
-    return browserCookieImportFailure('profileNotFound')
-  }
-  const cleared = generation !== readCookieImportPartitionGeneration(targetPartition)
-  if (options.signal?.aborted || (cleared && !options.refresh)) {
-    return { ok: false, reason: 'Import was canceled.' }
-  }
-  if (isTeamBrowserCookieImportBlocked()) {
-    return browserCookieImportFailure('blockedByTeamPolicy')
-  }
-  if (cleared) {
-    return browserCookieImportFailure('noRefreshSource')
-  }
-  // Capture the freshness watermark and clear epoch before snapshot acquisition so mid-import changes win.
-  const startedAt = Date.now()
-  const signInMemory = await import('./sign-in-import/browser-sign-in-import-memory').catch(
-    () => null
-  )
-  const clearEpoch = signInMemory?.signInImportClearEpoch(targetPartition)
-  const { prepareCookieRefresh, finishCookieRefresh, recordBrowserCookieImport } =
-    await import('./refresh/browser-cookie-refresh')
-  const refreshPlan = options.refresh
-    ? await prepareCookieRefresh(browser, targetPartition, options.refresh)
-    : null
-  if (refreshPlan && 'result' in refreshPlan) {
-    return refreshPlan.result
-  }
-  const isTargetProfileActive = (): boolean =>
-    targetProfileId === null ||
-    browserSessionRegistry.profileIdForPartition?.(targetPartition) === targetProfileId
-  const baseShouldWrite = options.shouldWrite
-  const effectiveOptions: CookieImportOptions = refreshPlan
-    ? {
-        ...options,
-        refresh: undefined,
-        sites: refreshPlan.targets,
-        shouldWrite: () =>
-          isTargetProfileActive() &&
-          (!baseShouldWrite || baseShouldWrite()) &&
-          readCookieImportPartitionGeneration(targetPartition) === generation
+  return runKeyedSerializedOperation(
+    importsByPartition,
+    targetPartition,
+    async (): Promise<BrowserCookieImportResult> => {
+      if (
+        targetProfileId !== null &&
+        browserSessionRegistry.profileIdForPartition?.(targetPartition) !== targetProfileId
+      ) {
+        return browserCookieImportFailure('profileNotFound')
       }
-    : targetProfileId !== null
-      ? {
-          ...options,
-          shouldWrite: () => isTargetProfileActive() && (!baseShouldWrite || baseShouldWrite())
+      const cleared = generation !== readCookieImportPartitionGeneration(targetPartition)
+      if (options.signal?.aborted || (cleared && !options.refresh)) {
+        return { ok: false, reason: 'Import was canceled.' }
+      }
+      if (isTeamBrowserCookieImportBlocked()) {
+        return browserCookieImportFailure('blockedByTeamPolicy')
+      }
+      if (cleared) {
+        return browserCookieImportFailure('noRefreshSource')
+      }
+      // Capture the freshness watermark and clear epoch before snapshot acquisition so mid-import changes win.
+      const startedAt = Date.now()
+      const signInMemory = await import('./sign-in-import/browser-sign-in-import-memory').catch(
+        () => null
+      )
+      const clearEpoch = signInMemory?.signInImportClearEpoch(targetPartition)
+      const { prepareCookieRefresh, finishCookieRefresh, recordBrowserCookieImport } =
+        await import('./refresh/browser-cookie-refresh')
+      const refreshPlan = options.refresh
+        ? await prepareCookieRefresh(browser, targetPartition, options.refresh)
+        : null
+      if (refreshPlan && 'result' in refreshPlan) {
+        return refreshPlan.result
+      }
+      const isTargetProfileActive = (): boolean =>
+        targetProfileId === null ||
+        browserSessionRegistry.profileIdForPartition?.(targetPartition) === targetProfileId
+      const baseShouldWrite = options.shouldWrite
+      const effectiveOptions: CookieImportOptions = refreshPlan
+        ? {
+            ...options,
+            refresh: undefined,
+            sites: refreshPlan.targets,
+            shouldWrite: () =>
+              isTargetProfileActive() &&
+              (!baseShouldWrite || baseShouldWrite()) &&
+              readCookieImportPartitionGeneration(targetPartition) === generation
+          }
+        : targetProfileId !== null
+          ? {
+              ...options,
+              shouldWrite: () => isTargetProfileActive() && (!baseShouldWrite || baseShouldWrite())
+            }
+          : options
+      const result: BrowserCookieImportResult | null =
+        refreshPlan && refreshPlan.targets.length === 0
+          ? null
+          : browser.family === 'firefox'
+            ? await importCookiesFromFirefox(browser, targetPartition, effectiveOptions)
+            : browser.family === 'safari'
+              ? await importCookiesFromSafari(browser, targetPartition, effectiveOptions)
+              : await importChromiumCookies(browser, targetPartition, effectiveOptions)
+      if (result?.ok && result.summary.importedCookies > 0) {
+        if (options.saveSessionCookies !== false) {
+          await saveSessionCookiesAfterImport(targetPartition)
         }
-      : options
-  const result: BrowserCookieImportResult | null =
-    refreshPlan && refreshPlan.targets.length === 0
-      ? null
-      : browser.family === 'firefox'
-        ? await importCookiesFromFirefox(browser, targetPartition, effectiveOptions)
-        : browser.family === 'safari'
-          ? await importCookiesFromSafari(browser, targetPartition, effectiveOptions)
-          : await importChromiumCookies(browser, targetPartition, effectiveOptions)
-  if (result?.ok && result.summary.importedCookies > 0) {
-    if (options.saveSessionCookies !== false) {
-      await saveSessionCookiesAfterImport(targetPartition)
-    }
-    const importedSites = [
-      ...new Set(
-        result.summary.domains
-          .map((domain) => cookieImportSite(domain))
-          .filter((site): site is string => site !== null)
-      )
-    ]
-    if (importedSites.length > 0 && signInMemory) {
-      try {
-        signInMemory.recordSignInCookieImport(targetPartition, importedSites, startedAt, clearEpoch)
-      } catch {
-        // Best-effort freshness memory; never fail a completed cookie import.
+        const importedSites = [
+          ...new Set(
+            result.summary.domains
+              .map((domain) => cookieImportSite(domain))
+              .filter((site): site is string => site !== null)
+          )
+        ]
+        if (importedSites.length > 0 && signInMemory) {
+          try {
+            signInMemory.recordSignInCookieImport(
+              targetPartition,
+              importedSites,
+              startedAt,
+              clearEpoch
+            )
+          } catch {
+            // Best-effort freshness memory; never fail a completed cookie import.
+          }
+        }
       }
+      if (refreshPlan) {
+        return finishCookieRefresh(targetPartition, refreshPlan, result)
+      }
+      if (result?.ok && result.summary.importedCookies > 0) {
+        try {
+          await recordBrowserCookieImport(
+            browser,
+            targetPartition,
+            options,
+            result.summary.domains,
+            generation
+          )
+        } catch {
+          // The import landed; losing its record only loses Refresh for it.
+        }
+      }
+      return result ?? { ok: false, reason: 'Import did not produce a result.' }
     }
-  }
-  if (refreshPlan) {
-    return finishCookieRefresh(targetPartition, refreshPlan, result)
-  }
-  if (result?.ok && result.summary.importedCookies > 0) {
-    try {
-      await recordBrowserCookieImport(
-        browser,
-        targetPartition,
-        options,
-        result.summary.domains,
-        generation
-      )
-    } catch {
-      // The import landed; losing its record only loses Refresh for it.
-    }
-  }
-  return result ?? { ok: false, reason: 'Import did not produce a result.' }
+  )
 }
