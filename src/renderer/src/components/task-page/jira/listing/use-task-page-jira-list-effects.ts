@@ -113,7 +113,7 @@ export function useTaskPageJiraListEffects(model: TaskPageLinearCollectionEffect
     const trimmed = jiraRemoteSearch.trim()
     const savedFilter = jiraSavedFilters.find((filter) => filter.id === jiraActiveSavedFilterId)
     const exactSavedJql = savedFilter?.jql === trimmed
-    const searchWithinLimit = async (query: string) => {
+    const searchWithinLimit = async (query: string, siteId?: string) => {
       if (
         favourite &&
         (!jiraTaskSourceContext ||
@@ -137,7 +137,9 @@ export function useTaskPageJiraListEffects(model: TaskPageLinearCollectionEffect
           ? { siteId: favourite.siteId }
           : jiraProjectFilter
             ? { siteId: jiraProjectFilter.siteId }
-            : {}),
+            : siteId
+              ? { siteId }
+              : {}),
         force
       })
     }
@@ -150,7 +152,9 @@ export function useTaskPageJiraListEffects(model: TaskPageLinearCollectionEffect
             favourite || exactSavedJql ? 'jql' : 'input',
             jiraCurrentSprint,
             jiraProjectFilter,
-            jiraKeyLookupProjects
+            jiraKeyLookupProjects,
+            selectedJiraSiteId,
+            JIRA_ITEM_LIMIT
           ).then((result) => ({ ...result, error: null }))
         : jiraProjectFilter
           ? // Why: site authType is optional from older runtimes, so this path can't tell Server from
