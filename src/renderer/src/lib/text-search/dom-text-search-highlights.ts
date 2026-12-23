@@ -120,6 +120,8 @@ export type DomTextSearchScope = {
   rejectElement?: (element: HTMLElement) => boolean
   /** Selector for elements whose text matches as one string (e.g. highlighted code split into spans). */
   joinedTextSelector?: string
+  /** Selector for block containers whose consecutive text nodes match as one string, so queries can span inline elements (bold, links). */
+  blockGroupSelector?: string
   matchOptions?: TextMatchOptions
   /** Move previous ranges rather than allocating: live Ranges slow DOM writes until collection, which per-frame search outpaces. */
   reuse?: Range[]
@@ -160,7 +162,7 @@ export function findDomTextSearchRanges(
   if (!query || isTextSearchQueryTooLarge(query)) {
     return ranges
   }
-  const { rejectElement, joinedTextSelector } = scope
+  const { rejectElement, joinedTextSelector, blockGroupSelector } = scope
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
     acceptNode(node) {
       const parent = node.parentElement
@@ -169,7 +171,8 @@ export function findDomTextSearchRanges(
       }
       if (
         !node.textContent?.trim() &&
-        !(joinedTextSelector && parent.closest(joinedTextSelector))
+        !(joinedTextSelector && parent.closest(joinedTextSelector)) &&
+        !(blockGroupSelector && parent.closest(blockGroupSelector))
       ) {
         return NodeFilter.FILTER_REJECT
       }
@@ -191,6 +194,26 @@ export function findDomTextSearchRanges(
       }
       joined = outer
     }
+    const block =
+      !joined && blockGroupSelector
+        ? blockGroupOf(root, currentNode.parentElement, blockGroupSelector)
+        : null
+    if (block) {
+      const nodes = [currentNode]
+      let next = walker.nextNode()
+      while (
+        next instanceof Text &&
+        blockGroupOf(root, next.parentElement, blockGroupSelector) === block &&
+        !(joinedTextSelector && next.parentElement?.closest(joinedTextSelector)) &&
+        !hasBlockBoundaryBetween(block, nodes.at(-1)!, next, blockGroupSelector!)
+      ) {
+        nodes.push(next)
+        next = walker.nextNode()
+      }
+      appendTextSearchRanges(nodes, query, ranges, scope)
+      currentNode = next
+      continue
+    }
     const nodes = [currentNode]
     let next = walker.nextNode()
     while (joined && next instanceof Text && joined.contains(next)) {
@@ -201,4 +224,37 @@ export function findDomTextSearchRanges(
     currentNode = next
   }
   return ranges
+}
+
+/** Innermost block container shared by consecutive text nodes; null when outside the root or without a block ancestor. */
+function blockGroupOf(
+  root: HTMLElement,
+  element: Element | null | undefined,
+  selector: string | undefined
+): Element | null {
+  if (!element || !selector) {
+    return null
+  }
+  const block = element.closest(selector)
+  return block && root.contains(block) ? block : null
+}
+
+// Empty nested blocks have no text nodes, so same-block text nodes on either side must still split.
+function hasBlockBoundaryBetween(
+  block: Element,
+  prev: Text,
+  next: Text,
+  selector: string
+): boolean {
+  const walker = document.createTreeWalker(block, NodeFilter.SHOW_ELEMENT)
+  walker.currentNode = prev
+  for (let el = walker.nextNode(); el; el = walker.nextNode()) {
+    if (el.compareDocumentPosition(next) & Node.DOCUMENT_POSITION_PRECEDING) {
+      break
+    }
+    if (el instanceof Element && el.matches(selector)) {
+      return true
+    }
+  }
+  return false
 }
