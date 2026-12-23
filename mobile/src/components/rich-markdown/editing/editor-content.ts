@@ -11,7 +11,13 @@ import { post } from '../document/host-bridge'
 import { editorElement } from './editor-surface'
 import type { RichMarkdownEditorScope } from '../document/document-scope'
 import {
+  detectDominantEol,
+  restoreEol,
+  toLf
+} from '../../../../../src/shared/editor/saving/editor-line-endings'
+import {
   extractFrontMatter,
+  frontMatterLineEnding,
   prependFrontMatter
 } from '../../../../../src/shared/markdown/markdown-front-matter'
 import {
@@ -29,7 +35,9 @@ function blockGap(node: Node, previous: Node): string {
   }
   const run = node.getAttribute(LIST_RUN_ATTRIBUTE)
   const sibling = node.previousElementSibling
-  return run && sibling === previous && sibling.getAttribute(LIST_RUN_ATTRIBUTE) === run
+  return sibling === previous &&
+    (sibling.hasAttribute('data-setext-tight') ||
+      (run && sibling.getAttribute(LIST_RUN_ATTRIBUTE) === run))
     ? '\n'
     : '\n\n'
 }
@@ -108,9 +116,10 @@ export function emitChange(scope: RichMarkdownEditorScope) {
   showWorkspaceImages(scope)
   const pendingGeneration = scope.documentGeneration
   const body = currentMarkdown(scope)
+  const text = body ? `${body}${scope.trailingNewline ? '\n' : ''}` : ''
   const markdown = prependFrontMatter(
     scope.frontMatter,
-    body ? `${body}${scope.trailingNewline ? '\n' : ''}` : ''
+    scope.crlf ? restoreEol(toLf(text), '\r\n') : text
   )
   scope.lastMarkdown = withByteOrderMarkOf(scope.bom, markdown)
   post(scope, { type: 'change', markdown: scope.lastMarkdown, generation: pendingGeneration })
@@ -130,6 +139,10 @@ export function setMarkdown(scope: RichMarkdownEditorScope, markdown: string, ge
   // Why: the surface drops blank blocks, so the blank lines after the front matter stay with it.
   const body = extractFrontMatter(text)?.body.replace(LEADING_BLANK_LINES, '') ?? text
   scope.frontMatter = text.slice(0, text.length - body.length)
+  // Why: the surface reads LF only; like the desktop rich editor, the body alone picks the ending it saves.
+  scope.crlf = body.includes('\n')
+    ? detectDominantEol(body) === '\r\n'
+    : frontMatterLineEnding(scope.frontMatter) === '\r\n'
   scope.workspaceImageSources.clear()
   editorElement(scope).innerHTML = frontMatterHtml(scope.frontMatter) + markdownToHtml(scope, body)
   syncTaskCheckboxes(scope)

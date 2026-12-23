@@ -260,6 +260,7 @@ export async function initializeAcpStructuredSession(
     assertStarting
   })
   const { link, resumeCursor } = await cursorSync.completeAcpHandshakeLink(input, started, takeover)
+  const warnings = await acpStartWarningRows(launch, takeover, initialized, started)
   assertStarting()
   const reading = liveLane
   child.unbindReadingControl = acquire.events?.bindReadingControl?.(
@@ -268,7 +269,6 @@ export async function initializeAcpStructuredSession(
   if (connection.exited || connection.closed) {
     throw new Error(connection.stderrTail() || `${spec.command} exited while starting`)
   }
-  const warnings = acpStartWarningRows(launch, takeover, initialized, started.sessionId)
   if (warnings.length > 0) {
     reading.apply(warnings)
   }
@@ -309,7 +309,7 @@ export async function initializeAcpStructuredSession(
     (steering?.live && steeringSupported)
       ? { steering: 'inject' as const }
       : {}),
-    catalogListing: options.startListing(),
+    catalogListing: options.modelListing.start(Boolean(connection.kept)),
     ...(permissionFallback ? { permissionFallback } : {})
   }
 }

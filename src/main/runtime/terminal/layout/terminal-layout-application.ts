@@ -195,7 +195,12 @@ export abstract class OrcaRuntimeWithApplyLayout extends OrcaRuntimeWithPickMost
   }
 
   setMobileDisplayMode(ptyId: string, mode: 'auto' | 'desktop'): void {
-    if (mode === this.getDefaultMobileDisplayMode(ptyId)) {
+    this.mobileDisplayModeChoices.set(ptyId, Symbol())
+    this.commitMobileDisplayMode(ptyId, mode)
+  }
+
+  protected commitMobileDisplayMode(ptyId: string, mode: 'auto' | 'desktop'): void {
+    if (mode === 'auto' && this.getDefaultMobileDisplayMode(ptyId) === 'auto') {
       this.mobileDisplayModes.delete(ptyId)
     } else {
       this.mobileDisplayModes.set(ptyId, mode)
@@ -203,9 +208,13 @@ export abstract class OrcaRuntimeWithApplyLayout extends OrcaRuntimeWithPickMost
   }
 
   protected holdMobileDisplayModeForDesktopRestore(ptyId: string): void {
+    this.mobileDisplayModeChoices.set(ptyId, Symbol())
+    if (this.mobileDisplayModes.get(ptyId) === 'desktop') {
+      return
+    }
     if (this.getDefaultMobileDisplayMode(ptyId) === 'desktop') {
       this.mobileDisplayModes.delete(ptyId)
-    } else if (this.mobileDisplayModes.get(ptyId) !== 'desktop') {
+    } else {
       this.mobileDisplayModes.set(ptyId, 'desktop-restore-hold')
     }
   }
@@ -224,8 +233,8 @@ export abstract class OrcaRuntimeWithApplyLayout extends OrcaRuntimeWithPickMost
   }
 
   // Why: a headless runtime (orca serve, orcad) serves several clients at once, so a phone that
-  // only views a terminal must not shrink it for all of them. Phone input or an explicit
-  // phone-mode request still claims the size. servesHeadlessGraph is fixed for the process, so
+  // only views a terminal must not shrink it for all of them. Phone input fits unless Desktop
+  // was explicitly pinned. Phone-mode requests always claim the size. servesHeadlessGraph is fixed for the process, so
   // a desktop host keeps fitting phones on open and no PTY's mode flips mid-session. A PTY the window
   // does not show (a teammate's own) is served as a headless host serves it; its holder never changes.
   protected getDefaultMobileDisplayMode(ptyId: string): 'auto' | 'desktop' {
@@ -261,11 +270,12 @@ export abstract class OrcaRuntimeWithApplyLayout extends OrcaRuntimeWithPickMost
       : undefined
   }
 
-  // A phone opening a terminal no phone is on (or holding at phone size) starts passive again.
+  // A fresh phone view starts passive unless Desktop is explicitly pinned.
   // Phones still present or in their leave grace keep the earlier claim, as before.
   protected resetMobileDisplayModeForFreshViewer(ptyId: string): void {
     if (
       this.getDefaultMobileDisplayMode(ptyId) === 'desktop' &&
+      this.mobileDisplayModes.get(ptyId) !== 'desktop' &&
       !this.mobileSubscribers.get(ptyId)?.size &&
       !this.pendingSoftLeavers.has(ptyId) &&
       !this.terminalFitOverrides.has(ptyId)

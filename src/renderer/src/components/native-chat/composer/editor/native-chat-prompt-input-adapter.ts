@@ -152,9 +152,10 @@ export function createNativeChatPromptInput({
         return
       }
       // A draft loaded or adopted whole keeps its skill chips: its stored document wins.
+      // An empty box has no place to keep: its caret goes after the text.
       const previousRange = {
-        from: promptTextOffset(doc, editor.state.selection.from),
-        to: promptTextOffset(doc, editor.state.selection.to)
+        from: old ? promptTextOffset(doc, editor.state.selection.from) : value.length,
+        to: old ? promptTextOffset(doc, editor.state.selection.to) : value.length
       }
       adopted.current = readNativeChatDraftSnapshot(scopeKey, value)
       const stored = adopted.current?.document

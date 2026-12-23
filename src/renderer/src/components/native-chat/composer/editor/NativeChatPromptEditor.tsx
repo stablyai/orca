@@ -86,7 +86,7 @@ function NativePromptEditor({
   const claimSelection = () => {
     selection.claim()
     const position = adopted.current && nativeChatDraftPositions.get(adopted.current)
-    if (position && position.at !== 'start' && position.target === positionTarget) {
+    if (position && position.at !== 'loaded' && position.target === positionTarget) {
       position.pending = false
     }
   }
@@ -199,12 +199,12 @@ function NativePromptEditor({
         isNativeChatComposerEditorDisposed(editor) ||
         !position?.pending ||
         selection.hasApplied(position) ||
-        (position.at !== 'start' && position.target !== positionTarget)
+        (position.at !== 'loaded' && position.target !== positionTarget)
       ) {
         return
       }
       if (selection.isUserOwned()) {
-        if (position.at !== 'start') {
+        if (position.at !== 'loaded') {
           position.pending = false
         } else if (previousRange) {
           editor.commands.setTextSelection({
@@ -224,13 +224,11 @@ function NativePromptEditor({
                   promptTextPosition(editor.state.doc, position.from),
                   promptTextPosition(editor.state.doc, position.to)
                 )
-              : position.at === 'end'
-                ? TextSelection.atEnd(editor.state.doc)
-                : TextSelection.atStart(editor.state.doc)
+              : TextSelection.atEnd(editor.state.doc)
           )
           .setMeta('preventUpdate', true)
       )
-      if (position.at !== 'start') {
+      if (position.at !== 'loaded') {
         position.pending = false
       }
     },
