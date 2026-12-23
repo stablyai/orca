@@ -25059,7 +25059,7 @@
         "markNewMessagesTitle": "Marcar mensajes nuevos",
         "markNewMessagesCopy": "Marca dónde empiezan los mensajes nuevos al volver. Si estabas en el último mensaje, se desplaza hasta la marca.",
         "markNewMessagesSearchUnread": "no leído",
-        "followUpBehaviorCopy": "Retiene mensajes e imágenes hasta que termine el turno. Cmd/Ctrl+Intro invierte esto para un mensaje. Con el cuadro vacío, envía ahora el primer mensaje en espera.",
+        "followUpBehaviorCopy": "En los chats de proyectos, retiene los mensajes e imágenes hasta que termine el turno. Cmd/Ctrl+Intro invierte esto para un mensaje. Con el cuadro vacío, envía ahora el primer mensaje en espera. Para los chats con bots, ve a Ajustes → Bots en la aplicación de escritorio.",
         "inlineVisualsTitle": "Elementos visuales inline",
         "inlineVisualsCopy": "Permite que los agentes incluyan gráficos, diagramas y maquetas en chats nuevos.",
         "inlineVisualsToggleLabel": "Alternar elementos visuales inline",

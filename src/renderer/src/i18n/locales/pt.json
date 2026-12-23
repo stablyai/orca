@@ -27218,7 +27218,7 @@
         "inlineVisualsTitle": "Visualizações nas respostas",
         "inlineVisualsCopy": "Permita que agentes incluam gráficos, diagramas e mockups em novos chats.",
         "inlineVisualsToggleLabel": "Ativar ou desativar visualizações nas respostas",
-        "followUpBehaviorCopy": "Aguarde o fim do turno para enviar mensagens e imagens. Cmd/Ctrl+Enter inverte isso para uma mensagem. Com a caixa vazia, envia agora a primeira mensagem da fila.",
+        "followUpBehaviorCopy": "Nos chats de projetos, aguarde o fim do turno para enviar mensagens e imagens. Cmd/Ctrl+Enter inverte isso para uma mensagem. Com a caixa vazia, envia agora a primeira mensagem da fila. Para chats com bots, acesse Configurações → Bots no aplicativo para computador.",
         "behaviorTitle": "Comportamento",
         "resumeSearchUpdate": "atualizar",
         "resumeSearchRelaunch": "reiniciar",

@@ -24807,7 +24807,7 @@
         "scrollToLatestOnSendTitle": "发送时滚动到最新消息",
         "scrollToLatestOnSendCopy": "发送消息时跟随回复，即使你已向上滚动。",
         "scrollToLatestOnSendSearchPosition": "位置",
-        "followUpBehaviorCopy": "消息和图片等待至本轮结束。Cmd/Ctrl+Enter 可对单条消息反向操作。输入框为空时，会立即发送首条排队消息。",
+        "followUpBehaviorCopy": "项目聊天中的消息和图片会等到本轮结束再发送。按 Cmd/Ctrl+Enter 可临时切换单条消息的发送方式，输入框为空时则立即发送队首消息。bot 聊天的排队选项在桌面端「设置 → Bots」中。",
         "inlineVisualsTitle": "内嵌可视化",
         "inlineVisualsCopy": "允许智能体在新聊天中加入图表、示意图和原型图。",
         "inlineVisualsToggleLabel": "切换内嵌可视化",

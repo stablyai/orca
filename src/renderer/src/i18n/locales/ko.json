@@ -24806,7 +24806,7 @@
         "markNewMessagesTitle": "새 메시지 표시",
         "markNewMessagesCopy": "돌아오면 새 메시지가 시작되는 위치를 표시합니다. 최신 메시지를 보고 있었다면 표시 위치로 스크롤합니다.",
         "markNewMessagesSearchUnread": "읽지 않음",
-        "followUpBehaviorCopy": "턴이 끝날 때까지 메시지와 이미지를 대기시킵니다. Cmd/Ctrl+Enter는 메시지 하나에 대해 이 동작을 반대로 적용합니다. 입력란이 비어 있으면 첫 대기 메시지를 즉시 보냅니다.",
+        "followUpBehaviorCopy": "프로젝트 채팅에서 턴이 끝날 때까지 메시지와 이미지를 대기시킵니다. Cmd/Ctrl+Enter는 메시지 하나에 대해 이 동작을 반대로 적용합니다. 입력란이 비어 있으면 첫 대기 메시지를 즉시 보냅니다. 봇 채팅은 데스크톱 앱의 설정 → Bots에서 따로 설정하세요.",
         "inlineVisualsTitle": "인라인 시각 자료",
         "inlineVisualsCopy": "새 채팅에 에이전트가 차트, 다이어그램 및 목업을 포함하도록 허용합니다.",
         "inlineVisualsToggleLabel": "인라인 시각 자료 전환",

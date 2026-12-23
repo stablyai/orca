@@ -24806,7 +24806,7 @@
         "markNewMessagesTitle": "新着メッセージに印を表示",
         "markNewMessagesCopy": "戻ったときに新着メッセージの開始位置を示します。最新のメッセージを表示していた場合は、その印までスクロールします。",
         "markNewMessagesSearchUnread": "未読",
-        "followUpBehaviorCopy": "ターンの終了までメッセージと画像を待機させます。Cmd/Ctrl+Enter で 1 件だけ逆の動作にします。入力欄が空の場合は、最初の待機メッセージをすぐに送信します。",
+        "followUpBehaviorCopy": "プロジェクトのチャットでは、ターンが終わるまでメッセージと画像の送信を待ちます。Cmd/Ctrl+Enter で 1 件だけ逆の動作にします。入力欄が空の場合は、最初の待機メッセージをすぐに送信します。ボットとのチャットはデスクトップ版の「設定 → Bots」で設定します。",
         "inlineVisualsTitle": "インライン表示",
         "inlineVisualsCopy": "新規チャットで、Agent がグラフ、図、モックアップを含められるようにします。",
         "inlineVisualsToggleLabel": "インライン表示を切り替え",
