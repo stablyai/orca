@@ -16,6 +16,15 @@ import {
   type AgentStatusReport
 } from './agent-prompt-aftermath'
 import { mapExplicitAgentStateToRuntimeTerminalStatus } from '../../workspaces/process-listing/runtime-worktree-status-projection'
+import { readCursorComposerDraft } from '../../../../shared/terminal/input/cursor-composer-draft'
+
+export type CursorWorkerComposerSnapshot = {
+  draft: string
+  ptyId: string
+  generation: number
+  processIncarnation: string
+  typedInputRevision: number
+}
 
 export abstract class OrcaRuntimeWithAgentPromptRequestCorrelation extends OrcaRuntimeWithHookSilentSendGuard {
   private readonly agentPromptCorrelation = new AgentPromptRequestCorrelation()
@@ -37,6 +46,38 @@ export abstract class OrcaRuntimeWithAgentPromptRequestCorrelation extends OrcaR
       processIncarnation: incarnationId ?? `${this.runtimeId}:${ptyId}:${generation}`,
       generation
     }
+  }
+
+  async readCursorWorkerComposer(handle: string): Promise<CursorWorkerComposerSnapshot | null> {
+    const binding = this.getTerminalPromptRequestBinding(handle)
+    if (
+      this.providerSnapshotPreferredPtys.has(binding.ptyId) ||
+      !(await this.readCurrentTerminalWaitScreen(binding.ptyId))
+    ) {
+      return null
+    }
+    const current = this.getTerminalPromptRequestBinding(handle)
+    const state = this.readWholeScreenModel(binding.ptyId)
+    const agent = this.getPaneAgentForTuiIdle(binding.ptyId)
+    if (
+      current.ptyId !== binding.ptyId ||
+      current.generation !== binding.generation ||
+      current.processIncarnation !== binding.processIncarnation ||
+      (agent !== null && agent !== 'cursor') ||
+      !state ||
+      state.unrepaintedReflowGrid !== undefined ||
+      state.emulator.isSynchronizedOutput
+    ) {
+      return null
+    }
+    const draft = readCursorComposerDraft(this.readCaughtUpCursor(binding.ptyId, 1))
+    return draft === null
+      ? null
+      : {
+          ...binding,
+          draft,
+          typedInputRevision: this.terminalRunFacts.readTypedInputRevision(binding.ptyId)
+        }
   }
 
   /** Register a spawn-baseline prompt receipt so carried argv launches reuse observeTerminalAgentPrompt. */

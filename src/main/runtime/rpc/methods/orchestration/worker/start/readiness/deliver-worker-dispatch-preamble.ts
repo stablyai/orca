@@ -27,7 +27,10 @@ import { OrchestrationError } from '../../../../../../orchestration/orchestratio
 import { sendChatTask, type ChatTaskDelivery } from '../../../chat-task-delivery'
 import { dispatchTaskSource } from '../../../../../../orchestration/coordinator/dispatch/dispatch-task-source'
 import type { AgentMessageSource } from '../../../../../../../../shared/agent-session/journal/agent-session-message-source'
-import type { WorkerTurnStartObservation } from './worker-start-turn-observation'
+import {
+  cursorWorkerBriefRemainsHeld,
+  type WorkerTurnStartObservation
+} from './worker-start-turn-observation'
 import { STRUCTURED_AGENT_SESSION_STARTUP_CEILING_MS } from '../../../../../../../native-chat/agent-session-wire/startup/structured-agent-session-startup-attempt-contract'
 import type { createStructuredWorkerSessionForWorktree } from '../placement/worker-placement-topology'
 
@@ -57,6 +60,7 @@ export async function deliverWorkerDispatchPreamble(args: {
 }): Promise<{
   prompt?: RuntimeTerminalSend['prompt']
   structuredTurnStart?: WorkerTurnStartObservation
+  cursorBriefHeld?: boolean
 }> {
   const { runtime, structuredSession, terminalHandle } = args
   // A reused structured worker is a chat too, though its handle is not an Orca session ID.
@@ -173,6 +177,10 @@ export async function deliverWorkerDispatchPreamble(args: {
         operationId: args.requestId
       }
   try {
+    const cursorComposer =
+      !args.launchedAgent && cliTarget.agent === 'cursor'
+        ? await runtime.readCursorWorkerComposer(terminalHandle).catch(() => null)
+        : null
     const sent = await sendAgentTurn({
       kind: 'terminal',
       runtime,
@@ -182,7 +190,16 @@ export async function deliverWorkerDispatchPreamble(args: {
       withholdSubmitOnDialog: true,
       turn
     })
-    return { prompt: sent.prompt }
+    const cursorBriefHeld =
+      cursorComposer !== null &&
+      (await cursorWorkerBriefRemainsHeld(
+        runtime,
+        terminalHandle,
+        cursorComposer,
+        sent.prompt,
+        turn.body
+      ))
+    return { prompt: sent.prompt, ...(cursorBriefHeld ? { cursorBriefHeld } : {}) }
   } finally {
     briefGuard?.dispose()
   }

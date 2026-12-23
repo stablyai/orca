@@ -1,7 +1,12 @@
+import { setTimeout as delay } from 'node:timers/promises'
+import { isHeldAgentPromptDraft } from '../../../../../../../../shared/agent-launch/startup/agent-prompt-injection'
 import { AGENT_PROMPT_EFFECT_TIMEOUT_MS } from '../../../../../../../../shared/orchestration/orchestration-timing-budgets'
 import type { RuntimeTerminalPromptDelivery } from '../../../../../../../../shared/terminal/runtime/runtime-terminal-send-contract'
 import type { OrcaRuntimeService } from '../../../../../../orca-runtime'
 import type { OrchestrationDb } from '../../../../../../orchestration/db/orchestration-db'
+import type { CursorWorkerComposerSnapshot } from '../../../../../../terminal/input/orca-runtime-agent-prompt-request-correlation'
+
+const CURSOR_BRIEF_CONFIRM_MS = 250
 
 /** Observed/permission prove live input handling; unsupported keeps accepted-write evidence.
  * Unobserved means supported observation timed out after write: unverifiable, never dead, and no safe blind resend. */
@@ -32,6 +37,43 @@ function classifyPromptDelivery(prompt: RuntimeTerminalPromptDelivery): WorkerTu
   return 'unsupported'
 }
 
+export async function cursorWorkerBriefRemainsHeld(
+  runtime: Pick<OrcaRuntimeService, 'readCursorWorkerComposer'>,
+  handle: string,
+  before: CursorWorkerComposerSnapshot | null,
+  prompt: RuntimeTerminalPromptDelivery | undefined,
+  brief: string
+): Promise<boolean> {
+  if (
+    before?.draft !== '' ||
+    prompt?.observation !== 'unsupported' ||
+    !prompt.submit ||
+    !('enteredAt' in prompt.submit) ||
+    before.processIncarnation !== prompt.processIncarnation ||
+    before.generation !== prompt.generation
+  ) {
+    return false
+  }
+  const matchingDraft = async (): Promise<string | null> => {
+    const current = await runtime.readCursorWorkerComposer(handle).catch(() => null)
+    return current &&
+      current.ptyId === before.ptyId &&
+      current.generation === before.generation &&
+      current.processIncarnation === before.processIncarnation &&
+      current.typedInputRevision === before.typedInputRevision &&
+      isHeldAgentPromptDraft(current.draft, brief, 1)
+      ? current.draft
+      : null
+  }
+  const draft = await matchingDraft()
+  if (!draft) {
+    return false
+  }
+  // Give a submitted composer time to clear before treating its draft as held.
+  await delay(CURSOR_BRIEF_CONFIRM_MS)
+  return (await matchingDraft()) === draft
+}
+
 /** Reuse terminal.send's lifecycle/hook observer, never output bytes; client grace already includes AGENT_PROMPT_EFFECT_TIMEOUT_MS. */
 export async function observeWorkerTurnStart(args: {
   runtime: OrcaRuntimeService
@@ -39,6 +81,7 @@ export async function observeWorkerTurnStart(args: {
   dispatchId?: string
   terminalHandle: string
   prompt: RuntimeTerminalPromptDelivery | undefined
+  cursorBriefHeld?: boolean
   timeoutMs?: number
 }): Promise<WorkerTurnStartObservation> {
   if (args.db && args.dispatchId) {
@@ -71,6 +114,14 @@ export async function observeWorkerTurnStart(args: {
     }
   }
   const verdict = classifyPromptDelivery(args.prompt)
+  if (verdict === 'unsupported' && args.cursorBriefHeld) {
+    return {
+      verdict: 'unobserved',
+      prompt: args.prompt,
+      reason:
+        'Cursor still showed the brief in the worker composer after Enter. Check the terminal before sending it again.'
+    }
+  }
   if (verdict !== 'unobserved') {
     return { verdict, prompt: args.prompt }
   }

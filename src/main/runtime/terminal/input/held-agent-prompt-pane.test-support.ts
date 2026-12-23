@@ -3,11 +3,11 @@ import { AGENT_PROMPT_BRACKETED_PASTE_END } from '../../../../shared/agent-launc
 import type { RuntimeAgentPromptWriteOptions } from './agent-prompt-write-options'
 
 type HeldPromptPaneOptions = {
-  agent: 'pi' | 'omp'
+  agent: 'pi' | 'omp' | 'cursor'
   /** The screen the agent shows before the send. */
   idleScreen: string
   /** The screen the agent paints once a paste lands, whether or not Enter came with it. */
-  afterPaste: string
+  afterPaste: string | ((bytes: string) => string)
   /** The agent's reaction to each bare Enter, by its 1-based count: the screen it paints, if any. */
   onEnter?: (bareEnters: number) => string | undefined
 }
@@ -34,7 +34,9 @@ export async function startHeldPromptPane(options: HeldPromptPaneOptions) {
     write: (_ptyId: string, data: string) => {
       writes.push(data)
       const screen = data.includes(AGENT_PROMPT_BRACKETED_PASTE_END)
-        ? options.afterPaste
+        ? typeof options.afterPaste === 'function'
+          ? options.afterPaste(data)
+          : options.afterPaste
         : data === '\r'
           ? options.onEnter?.(bareEnters())
           : undefined
@@ -59,6 +61,8 @@ export async function startHeldPromptPane(options: HeldPromptPaneOptions) {
   }
   await paint(options.idleScreen)
   return {
+    runtime,
+    handle,
     writes,
     bareEnters,
     /** Paints a screen and waits until the runtime has read it. */
