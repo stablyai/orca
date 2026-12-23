@@ -7,34 +7,35 @@ import type { MobileNativeChatStamp } from '../messages/MobileNativeChatTimeStam
 /** Updates this long after what came before them get a time, though no turn's break parts them. */
 const QUIET_MS = 15 * 60_000
 
-/** By the row that opens the run. `opens`: a turn's break sits above the row. */
+/** By a run's first row, which is also the one its group draws at. `opens`: a turn's break sits above
+ *  the row. */
 export function mobileBotUpdateStamps(
   rows: readonly NativeChatMessage[],
   opens: (index: number, row: NativeChatMessage) => boolean
 ): ReadonlyMap<string, MobileNativeChatStamp> {
   const stamps = new Map<string, MobileNativeChatStamp>()
-  let first: string | null = null
+  let run: { id: string; from: number; to: number; parted: boolean } | null = null
   let before: number | null = null
+  const end = (): void => {
+    if (run && (run.parted || (before !== null && run.to - before >= QUIET_MS))) {
+      const { id, from, to, parted } = run
+      stamps.set(id, { from, to, ...(parted ? {} : { spaced: true }) })
+    }
+    run = null
+  }
   rows.forEach((row, index) => {
+    const at = row.timestamp !== null && Number.isFinite(row.timestamp) ? row.timestamp : null
     if (!isMobileBotUpdate(row)) {
-      first = nativeChatBotChatRowKind(row) === 'hidden' ? first : null
-      before = row.timestamp ?? before
-      return
-    }
-    const at = row.timestamp
-    if (at === null || !Number.isFinite(at)) {
-      return
-    }
-    const parted = index === 0 || opens(index, row)
-    if (first === null && (parted || (before !== null && at - before >= QUIET_MS))) {
-      first = row.id
-      stamps.set(first, { from: at, to: at, ...(parted ? {} : { spaced: true }) })
-    }
-    if (first !== null) {
+      if (nativeChatBotChatRowKind(row) !== 'hidden') {
+        end()
+        before = at ?? before
+      }
+    } else if (at !== null) {
+      run ??= { id: row.id, from: at, to: at, parted: index === 0 || opens(index, row) }
       // The journal's order isn't always the clock's.
-      const { from, to, ...rest } = stamps.get(first)!
-      stamps.set(first, { ...rest, from: Math.min(from, at), to: Math.max(to, at) })
+      run = { ...run, from: Math.min(run.from, at), to: Math.max(run.to, at) }
     }
   })
+  end()
   return stamps
 }
