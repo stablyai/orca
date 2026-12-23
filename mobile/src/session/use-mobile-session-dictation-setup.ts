@@ -3,6 +3,7 @@ import { AppState } from 'react-native'
 import { DictationSetupPollController } from '../dictation/dictation-setup-poll-controller'
 import { usePhoneDictationReady } from '../hooks/use-phone-dictation-ready'
 import {
+  DictationHostUpdateError,
   dictationMicHidden,
   dictationNeedsSetup,
   fetchDictationSetup,
@@ -44,8 +45,12 @@ export function useMobileSessionDictationSetup(
   // Only a host setup read sets this; while false, the host's start refusal decides (older hosts, first tap before the read).
   const dictationNeedsSetupRef = useRef(false)
 
+  useEffect(() => {
+    dictationNeedsSetupRef.current = false
+  }, [client])
+
   const dictationSettingsReadRef = useRef(0)
-  const preparing = useRef(false)
+  const refreshingClient = useRef<typeof client>(null)
   const readSetup = useCallback(async () => {
     const read = ++dictationSettingsReadRef.current
     if (!client || connState !== 'connected') {
@@ -73,26 +78,23 @@ export function useMobileSessionDictationSetup(
         dictationNeedsSetupRef.current = dictationNeedsSetup(setup)
         // Refresh the mic gate until the selected import or download finishes.
         const polling = preparingModel(setup)
-        preparing.current = Boolean(polling)
+        refreshingClient.current = polling ? client : null
         return polling
       }
-    } catch {
-      // Keep the last settings when an older host cannot report them.
+    } catch (error) {
+      if (error instanceof DictationHostUpdateError) {
+        return false
+      }
     }
     return undefined
   }, [client, connState, setDictationEnabled, setDictationMode, worktreeId])
 
-  const closeDictationSetup = useCallback(
-    (latest?: MobileSpeechSetup) => {
-      // The sheet can finish setup while the session poll is paused.
-      if (latest) {
-        preparing.current = Boolean(preparingModel(latest))
-      }
-      setShowDictationSetup(false)
-      dictationNeedsSetupRef.current = latest ? dictationNeedsSetup(latest) : preparing.current
-    },
-    [setShowDictationSetup]
-  )
+  // The drawer's last answer can be stale. Let the host judge taps until the next read.
+  const closeDictationSetup = useCallback(() => {
+    refreshingClient.current = client
+    dictationNeedsSetupRef.current = false
+    setShowDictationSetup(false)
+  }, [client, setShowDictationSetup])
 
   useEffect(() => {
     // The setup sheet runs its own poller.
@@ -102,13 +104,16 @@ export function useMobileSessionDictationSetup(
     let failures = 0
     const poller = new DictationSetupPollController(async () => {
       const polling = await readSetup()
-      failures = polling === undefined ? failures + 1 : 0
-      return failures >= 3 ? false : polling
+      if (polling === undefined) {
+        return ++failures < 3 && !!client && refreshingClient.current === client
+      }
+      failures = 0
+      return polling
     }, 1_500)
-    poller.setPolling(preparing.current)
     poller.setVisible(true)
     const foreground = (active: boolean) => {
       if (active) {
+        failures = 0
         void phoneDictation.refresh()
       }
       poller.setForeground(active)
@@ -123,7 +128,7 @@ export function useMobileSessionDictationSetup(
       poller.dispose()
       subscription.remove()
     }
-  }, [inFront, phoneDictation.refresh, readSetup, showDictationSetup])
+  }, [client, inFront, phoneDictation.refresh, readSetup, showDictationSetup])
 
   return {
     phoneDictation,

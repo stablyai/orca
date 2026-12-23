@@ -17,17 +17,16 @@ import {
   dictationModelLabel,
   dictationModelRowAction,
   isModelInFlight,
-  type MobileSpeechModel,
-  type MobileSpeechSetup
+  type MobileSpeechModel
 } from '../mobile-dictation-setup'
 import { dictationSheetErrorMessage } from './dictation-setup-error'
 
 type Props = {
   visible: boolean
   client: RpcClient | null
-  onClose: (setup?: MobileSpeechSetup) => void
+  onClose: () => void
   // Called after the user reaches a ready+enabled state, so the caller can retry.
-  onReady?: (selection: MobileSpeechSetup) => void
+  onReady?: () => void
 }
 
 function formatSize(bytes: number | null | undefined, t: Translate, locale: string): string {
@@ -59,14 +58,14 @@ export function MobileDictationSetupSheet({ visible, client, onClose, onReady }:
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const intlLocale = intlLocaleFor(useMobileUiLocale())
-  const { setup, received, error, busy, changeConfig, handleDownload } = useMobileDictationSetup(
+  const { setup, error, busy, changeConfig, handleDownload } = useMobileDictationSetup(
     visible,
     client,
     onReady
   )
 
   return (
-    <BottomDrawer visible={visible} onClose={() => onClose(received && setup ? setup : undefined)}>
+    <BottomDrawer visible={visible} onClose={onClose}>
       {/* BottomDrawer already scrolls above keyboard; nested capped ScrollView clipped lower controls. */}
       <View>
         <SheetHeader title={t('components.dictationSetupSheet.title', 'Set up voice dictation')} />
