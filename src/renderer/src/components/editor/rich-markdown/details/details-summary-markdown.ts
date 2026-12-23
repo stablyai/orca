@@ -1,0 +1,121 @@
+import {
+  decodeHtmlEntities as decodeSerializedEntities,
+  encodeHtmlEntities,
+  type JSONContent,
+  type MarkdownToken
+} from '@tiptap/core'
+import { replaceInlineCodeSpans } from '../../../../../../shared/markdown/markdown-inline-code-spans'
+import { decodeHtmlEntities } from '../../../../../../shared/text/html-entities'
+import { escapeDetailsHtml } from './details-markdown-html'
+
+type InlineLexer = (markdown: string) => MarkdownToken[]
+
+// Orca writes a backslash only before these; before anything else it is part of the title.
+const ESCAPE_OR_BACKSLASH = /\\([\\`*_[\]~()])|\\/g
+// GitHub shows `__init__.py` as typed, and Orca writes these marks only as `**`, `*` and `~~`.
+const LITERAL_DELIMITERS = new Map([
+  ['strong', '__'],
+  ['em', '_'],
+  ['del', '~']
+])
+// Marked is quadratic on hostile emphasis; a longer title keeps its references.
+const MAX_PLAIN_TITLE_LENGTH = 2_000
+
+/** GFM drops a named entity from the end of a bare URL, but only the `;` of a numeric one. */
+function nameNumericEntities(html: string): string {
+  return html.replace(/&#(x[\da-f]+|\d+);/gi, '&ref$1;')
+}
+
+function decodeNamedEntities(text: string): string {
+  return decodeHtmlEntities(text.replace(/&ref(x[\da-f]+|\d+);/gi, '&#$1;'))
+}
+
+function decodeSummaryToken(token: MarkdownToken): MarkdownToken {
+  const decoded = { ...token }
+  for (const key of ['text', 'href', 'title', 'latex']) {
+    if (typeof token[key] === 'string') {
+      decoded[key] = decodeNamedEntities(token[key])
+    }
+  }
+  if (token.type === 'text' || token.type === 'escape') {
+    // Tiptap decodes text tokens once more.
+    decoded.text = encodeHtmlEntities(decoded.text ?? '')
+  }
+  return decoded
+}
+
+function toSummaryTokens(tokens: MarkdownToken[]): MarkdownToken[] {
+  return tokens.flatMap((token) => {
+    const decoded = decodeSummaryToken(token)
+    if (!token.tokens) {
+      return [decoded]
+    }
+    const inner = toSummaryTokens(token.tokens)
+    const raw = token.raw ?? ''
+    const delimiter = LITERAL_DELIMITERS.get(token.type ?? '')
+    if (delimiter && raw.startsWith(delimiter) && !raw.startsWith('~~')) {
+      const text = { type: 'text', raw: delimiter, text: delimiter }
+      return [text, ...inner, text]
+    }
+    return [{ ...decoded, tokens: inner }]
+  })
+}
+
+/** Decodes entities after lexing, so an escaped character never reads as a tag or as Markdown. */
+export function readDetailsSummary(html: string, lexInline: InlineLexer): MarkdownToken[] {
+  const markdown = html
+    .trim()
+    .replaceAll('&quot;', '"')
+    .replace(ESCAPE_OR_BACKSLASH, (match, escaped?: string) => (escaped ? match : '&#92;'))
+  return toSummaryTokens(lexInline(nameNumericEntities(markdown)))
+}
+
+function describeTokens(tokens: MarkdownToken[], marks = ''): string {
+  return tokens
+    .map(({ type, raw, text, href, title, tokens: inner }) => {
+      if (inner) {
+        return describeTokens(inner, `${marks}${type} ${href ?? ''} ${title ?? ''} `)
+      }
+      return type === 'text' || type === 'escape'
+        ? Array.from(text ?? '', (char) => marks + char).join('\n')
+        : `${marks}${raw}`
+    })
+    .join('\n')
+}
+
+function toSummaryHtml(markdown: string, writeLiteral: (char: string) => string): string {
+  return replaceInlineCodeSpans(
+    markdown,
+    (_code, span) => escapeDetailsHtml(span),
+    (text) =>
+      escapeDetailsHtml(decodeSerializedEntities(text)).replace(
+        /\\([\\`*_[\]~])/g,
+        (_escape, char: string) => writeLiteral(char)
+      )
+  )
+}
+
+function withoutBareUrlLink(node: JSONContent): JSONContent {
+  return {
+    ...node,
+    marks: node.marks?.filter(
+      ({ type, attrs }) =>
+        type !== 'link' || !['', 'mailto:', 'http://'].some((p) => p + node.text === attrs?.href)
+    )
+  }
+}
+
+/** GitHub shows a title's backslashes, so a character Orca would read as syntax is a reference. */
+export function renderDetailsSummary(
+  content: JSONContent[],
+  renderInline: (content: JSONContent[]) => string,
+  lexInline: InlineLexer
+): string {
+  const exact = toSummaryHtml(renderInline(content), (char) => `&#${char.charCodeAt(0)};`)
+  const plain = toSummaryHtml(renderInline(content.map(withoutBareUrlLink)), (char) => char)
+  const describe = (html: string): string => describeTokens(readDetailsSummary(html, lexInline))
+  const readsTheSame =
+    plain === exact ||
+    (plain.length <= MAX_PLAIN_TITLE_LENGTH && describe(plain) === describe(exact))
+  return readsTheSame ? plain : exact
+}
