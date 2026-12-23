@@ -44,7 +44,7 @@ export function HoverCardReferenceLine({
   // The link covers its whole line; the marks and the three dots sit above it.
   const nameClassName = cn(
     short ? 'shrink-0' : 'line-clamp-2 min-w-0 break-words',
-    ' text-left outline-none after:absolute after:inset-0 after:rounded-md focus-visible:after:ring-2 focus-visible:after:ring-ring',
+    'text-left outline-none after:absolute after:inset-0 after:rounded-md focus-visible:after:ring-2 focus-visible:after:ring-ring',
     short && stale && STALE_REVIEW_SHIMMER
   )
   return (
@@ -99,7 +99,7 @@ export function HoverCardReferenceLine({
           </button>
         )}
         <div className="flex min-w-0 flex-1 items-end gap-2 text-muted-foreground">
-          <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-1">
+          <span className="flex min-h-lh min-w-0 flex-1 flex-wrap items-center gap-x-1">
             {!short ? <span className={cn(stale && STALE_REVIEW_SHIMMER)}>{number}</span> : null}
             {live?.status ? (
               <span className="relative inline-flex">
