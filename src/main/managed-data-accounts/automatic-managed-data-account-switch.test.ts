@@ -155,7 +155,8 @@ describe.skipIf(process.platform === 'win32')(
 
       expect(result).toBeUndefined()
       expect(service.list('opencode').activeAccountId).toBe(B)
-      expect(state.settings.accountCooldowns?.opencode ?? {}).toEqual({})
+      expect(state.settings.accountCooldowns?.opencode ?? {}).toEqual({ [A]: RESET })
+      expect(state.settings.automaticAccountSwitchHandledCuts?.opencode ?? []).toEqual([])
     })
 
     it('skips paused profiles and is not blocked by a limited chat no other profile can run', async () => {
@@ -217,7 +218,8 @@ describe.skipIf(process.platform === 'win32')(
 
       expect(await run(onProfile(A))).toBeUndefined()
       expect(service.list('opencode').activeAccountId).toBe(A)
-      expect(state.settings.accountCooldowns?.opencode ?? {}).toEqual({})
+      expect(state.settings.accountCooldowns?.opencode ?? {}).toEqual({ [A]: RESET })
+      expect(state.settings.automaticAccountSwitchHandledCuts?.opencode ?? []).toEqual([])
     })
 
     it('counts nothing when a person already picked the same profile', async () => {
@@ -230,7 +232,7 @@ describe.skipIf(process.platform === 'win32')(
 
       expect(result).toBeUndefined()
       expect(service.list('opencode').activeAccountId).toBe(C)
-      expect(state.settings.accountCooldowns?.opencode ?? {}).toEqual({})
+      expect(state.settings.accountCooldowns?.opencode ?? {}).toEqual({ [A]: RESET })
       expect(state.settings.automaticAccountSwitchHandledCuts?.opencode ?? []).toEqual([])
     })
 

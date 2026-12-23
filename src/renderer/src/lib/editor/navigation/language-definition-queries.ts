@@ -19,6 +19,12 @@ export const TS_COMMON_DEFINITIONS = `
   (variable_declarator name: (array_pattern (rest_pattern (identifier) @name)))
   (variable_declarator name: (array_pattern (assignment_pattern left: (identifier) @name)))
   (ambient_declaration (function_signature name: (identifier) @name))
+  (ambient_declaration (statement_block (function_signature name: (identifier) @name)))
+  (ambient_declaration (statement_block (export_statement declaration: (function_signature name: (identifier) @name))))
+  (internal_module body: (statement_block (function_signature name: (identifier) @name)))
+  (internal_module body: (statement_block (export_statement declaration: (function_signature name: (identifier) @name))))
+  (module body: (statement_block (function_signature name: (identifier) @name)))
+  (module body: (statement_block (export_statement declaration: (function_signature name: (identifier) @name))))
   (import_statement) @import
 `
 
@@ -51,11 +57,12 @@ export const GO_DEFINITIONS = `
   (function_declaration name: (identifier) @name)
   (method_declaration name: (field_identifier) @name)
   (type_spec name: (type_identifier) @name)
-  (const_spec name: (identifier) @name)
+  (const_spec (identifier) @name)
   (var_spec name: (identifier) @name)
   (type_spec type: (struct_type (field_declaration_list (field_declaration name: (field_identifier) @outline_name))))
 `
 
+// Macro invocation and macro_rules! bodies are opaque token trees, so their `use crate::y::Z;` imports are read from the macro text.
 export const RUST_DEFINITIONS = `
   (function_item name: (identifier) @name)
   (function_signature_item name: (identifier) @name)
@@ -68,6 +75,10 @@ export const RUST_DEFINITIONS = `
   (const_item name: (identifier) @name)
   (static_item name: (identifier) @name)
   (macro_definition name: (identifier) @name)
+  (use_declaration) @import
+  (mod_item !body) @import
+  (macro_invocation) @import
+  (macro_definition) @import
 `
 
 export const JAVA_DEFINITIONS = `
@@ -78,6 +89,7 @@ export const JAVA_DEFINITIONS = `
   (annotation_type_declaration name: (identifier) @name)
   (method_declaration name: (identifier) @name)
   (constructor_declaration name: (identifier) @name)
+  (compact_constructor_declaration name: (identifier) @outline_name)
   (field_declaration declarator: (variable_declarator name: (identifier) @name))
   (constant_declaration declarator: (variable_declarator name: (identifier) @name))
 `
@@ -123,13 +135,17 @@ export const CSHARP_DEFINITIONS = `
 `
 
 export const RUBY_DEFINITIONS = `
-  (method name: (identifier) @name)
-  (singleton_method name: (identifier) @name)
+  (method name: [(identifier) (operator) (setter)] @name)
+  (singleton_method name: [(identifier) (operator) (setter)] @name)
   (class name: (constant) @name)
   (class name: (scope_resolution name: (constant) @name))
   (module name: (constant) @name)
   (module name: (scope_resolution name: (constant) @name))
   (assignment left: (constant) @name)
+  (call
+    method: (identifier) @_attr_macro
+    arguments: (argument_list (simple_symbol) @outline_name)
+    (#match? @_attr_macro "^attr_(reader|writer|accessor)$"))
 `
 
 export const PHP_DEFINITIONS = `
@@ -142,6 +158,8 @@ export const PHP_DEFINITIONS = `
   (const_element (name) @name)
   (namespace_definition name: (namespace_name) @outline_name)
   (property_declaration (property_element (variable_name) @outline_name))
+  (namespace_use_declaration) @import
+  (use_declaration) @import
 `
 
 export const BASH_DEFINITIONS = `
