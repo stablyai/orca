@@ -117,3 +117,32 @@ it('ends a shot whose capture never returns and still captures the next shot', a
     'end-capture'
   ])
 })
+
+it('decides the theme when its turn comes, so a window shown while it waited is not themed', async () => {
+  let finishFirstCapture = (): void => {}
+  const capturePage = vi
+    .fn<() => Promise<NativeImage>>()
+    .mockReturnValueOnce(
+      new Promise((resolve) => {
+        finishFirstCapture = () => resolve(drawn)
+      })
+    )
+    .mockResolvedValue(drawn)
+  let shown = false
+  const view = panelShots(capturePage, () => shown)
+  const first = view.shot({ pluginKey: 'p' })
+  const second = view.shot({ pluginKey: 'p', colorScheme: 'dark' })
+  await vi.waitFor(() => expect(capturePage).toHaveBeenCalledTimes(1))
+  shown = true
+  finishFirstCapture()
+  await first
+  await expect(second).resolves.toMatchObject({
+    themeReason: expect.stringContaining('the Orca window is visible')
+  })
+  expect(sent).toEqual([
+    'open-panel current theme',
+    'end-capture',
+    'open-panel current theme',
+    'end-capture'
+  ])
+})

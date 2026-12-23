@@ -206,19 +206,21 @@ export function createPluginViewDesktop(deps: PluginViewDesktopDeps): PluginView
     },
 
     shot: async ({ pluginKey, panelId, colorScheme: requested, width, ifShown, acts }) => {
-      const panel = await resolvePluginViewPanel(deps.source, pluginKey, panelId)
       const contents = requireContents()
-      const actRefusal = acts ? pluginShotActRefusal(panel.ui, deps.windowShown()) : null
-      if (actRefusal) {
-        throw new PluginCliError('invalid_argument', actRefusal.message, {
-          reason: actRefusal.reason,
-          nextSteps: actRefusal.nextSteps
-        })
-      }
-      const actsTimeoutMs = (acts?.length ?? 0) * ACT_TIMEOUT_MS
-      const { colorScheme, themeReason } = pluginShotThemeDecision(requested, deps.windowShown())
-      return queuePluginShot(contents, () =>
-        withPaintingWhileHidden([contents, ...deps.guestsOf(pluginKey)], async () => {
+      // Why the panel and both window decisions inside the queue: an earlier shot can run for
+      // tens of seconds, and a window shown meanwhile must not be themed or clicked.
+      return queuePluginShot(contents, async () => {
+        const panel = await resolvePluginViewPanel(deps.source, pluginKey, panelId)
+        const actRefusal = acts ? pluginShotActRefusal(panel.ui, deps.windowShown()) : null
+        if (actRefusal) {
+          throw new PluginCliError('invalid_argument', actRefusal.message, {
+            reason: actRefusal.reason,
+            nextSteps: actRefusal.nextSteps
+          })
+        }
+        const actsTimeoutMs = (acts?.length ?? 0) * ACT_TIMEOUT_MS
+        const { colorScheme, themeReason } = pluginShotThemeDecision(requested, deps.windowShown())
+        return withPaintingWhileHidden([contents, ...deps.guestsOf(pluginKey)], async () => {
           const { cursor } = deps.logsSince(pluginKey)
           const captureId = randomUUID()
           let restored: boolean | undefined
@@ -304,7 +306,7 @@ export function createPluginViewDesktop(deps: PluginViewDesktopDeps): PluginView
           // After --act: whether the panel's atoms were put back once the capture ended.
           return 'png' in shot && acts ? { ...shot, restored: restored === true } : shot
         })
-      )
+      })
     }
   }
 }
