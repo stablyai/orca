@@ -28,7 +28,7 @@ export function LiveVoiceCallChip({
       {...STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS}
       className={
         floating
-          ? 'fixed right-4 bottom-4 z-50 flex items-center gap-2 rounded-md border border-border bg-popover px-2 py-1 text-xs text-popover-foreground shadow-floating'
+          ? 'fixed right-4 bottom-2 z-50 flex items-center gap-2 rounded-md border border-border bg-popover px-2 py-1 text-xs text-popover-foreground shadow-floating'
           : 'flex shrink-0 items-center gap-1.5'
       }
     >

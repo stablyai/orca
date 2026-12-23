@@ -67,7 +67,7 @@ export function StatusBarSurface({
   // Mounted from the first open on, so the menu keeps its close animation and focus return.
   const [menuMounted, setMenuMounted] = useState(false)
   if (!controller) {
-    return <LiveVoiceCallChip floating />
+    return null
   }
   if (controller.menuOpen && !menuMounted) {
     setMenuMounted(true)

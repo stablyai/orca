@@ -73,6 +73,7 @@ import {
   StatusBar,
   WorkspaceCleanupDialog
 } from './root-surfaces/app-root-lazy-surfaces'
+import { FloatingLiveVoice } from './root-surfaces/FloatingLiveVoice'
 
 // Headless toast driver over async-loaded restart offers.
 const NativeChatResumeToasts = lazyWithRetry(() =>
@@ -152,7 +153,9 @@ export const AppRootSurfaces = memo(function AppRootSurfaces({
             <StatusBar floatingTerminalOpen={floatingWorkspace.open} />
           </OverlayBoundary>
         </Suspense>
-      ) : null}
+      ) : (
+        <FloatingLiveVoice />
+      )}
       {activeModal === 'new-workspace-composer' ? (
         <ModalBoundary boundaryId="modal.new-workspace-composer" resetKey>
           <NewWorkspaceComposerSurface />
