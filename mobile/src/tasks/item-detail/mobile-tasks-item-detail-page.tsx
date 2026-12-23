@@ -37,6 +37,7 @@ import { openExternalLink } from '../../platform/external-links/external-link'
 import { classifyCheckOutcome } from '../../../../src/shared/source-control/checks/provider-check-summary'
 import { formatUpdatedAt, taskStatusLabel } from './mobile-tasks-item-mapping'
 import { taskExternalOpenLabel } from './mobile-tasks-item-comments'
+import { authorOf, navSubtitle, navTitle } from './task-item-heading'
 import { taskItemStateGlyph } from './mobile-tasks-item-state-glyph'
 import { mobileTasksItemMenuActions } from './mobile-tasks-item-actions'
 import {
@@ -46,32 +47,6 @@ import {
 
 // SheetPrimaryButton's height, for the toast to clear the Start workspace bar.
 const BAR_BUTTON_HEIGHT = 48
-
-function navTitle(item: ActionableTaskItem): string {
-  switch (item.provider) {
-    case 'github':
-    case 'gitea':
-      return `#${item.source.number}`
-    case 'gitlab':
-      return `${item.source.type === 'mr' ? '!' : '#'}${item.source.number}`
-    case 'linear':
-      return item.source.identifier
-    case 'jira':
-      return item.source.key
-  }
-}
-
-function navSubtitle(item: ActionableTaskItem): string {
-  return item.provider === 'github' || item.provider === 'gitlab' || item.provider === 'gitea'
-    ? item.source.repoName
-    : item.subtitle
-}
-
-function authorOf(item: ActionableTaskItem): string | null {
-  return item.provider === 'github' || item.provider === 'gitlab' || item.provider === 'gitea'
-    ? item.source.author
-    : null
-}
 
 /** One issue or PR as a page pushed over the list: facts, description, discussion, and Start workspace at the foot. */
 export function MobileTasksItemDetailPage({

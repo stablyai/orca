@@ -4,6 +4,7 @@ import { STAGED_FILE_SAVE_METHODS } from '../../../../shared/file-write/staged-f
 import { MOBILE_AGENT_SESSION_RPC_METHODS } from './runtime-rpc-mobile-agent-session-methods'
 import { PAIRED_DESKTOP_METHODS } from './runtime-rpc-mobile-paired-desktop-methods'
 import { MOBILE_BOT_RPC_METHODS } from './runtime-rpc-mobile-bot-methods'
+import { MOBILE_FILE_RPC_METHODS } from './runtime-rpc-mobile-file-methods'
 import { MOBILE_GITEA_RPC_METHODS } from './runtime-rpc-mobile-gitea-methods'
 import { MOBILE_HOST_UPDATE_RPC_METHODS } from './runtime-rpc-mobile-host-update-methods'
 import { MOBILE_MCP_SERVER_RPC_METHODS } from './runtime-rpc-mobile-mcp-server-methods'
@@ -122,7 +123,7 @@ export const EXECUTION_HOST_METHODS = [
   'clipboard.commitImageUpload',
   'clipboard.saveImageAsTempFile',
   'clipboard.startImageUpload',
-  ...taskFileMethods,
+  ...MOBILE_FILE_RPC_METHODS,
   'files.browseServerDir',
   'files.openDiff',
   'files.readChatImage',
