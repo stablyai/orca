@@ -5,7 +5,7 @@ import { useAppStore } from '@/store'
 import { DEFAULT_BOT_SIDEBAR_VIEW } from '../../../../shared/bots/bot-sidebar-view'
 import { BotFolderDialog } from './BotFolderDialog'
 import type { FolderAction } from './BotFolderMenu'
-import { folderLayoutHere } from './bot-folder-partial-view'
+import { folderLayoutHere, withoutFoldersElsewhere } from './bot-folder-partial-view'
 import { BOT_FOLDER_KEY } from './bot-folder-preference'
 import { toggleBotFolder, unfoldBotFolder } from './bot-folder-storage'
 import {
@@ -224,4 +224,44 @@ it('keeps the folders here where they are shown when a drop switches to Manual',
   await vi.waitFor(() => expect(stored()).not.toEqual(layout))
   const here = arrangeFolders(['h1', 'h4', 'h2', 'h3'].map(item), stored(), true)
   expect(here.rows.map(({ id }) => id)).toEqual('folder:team h1 folder:ops h4 h3 h2'.split(' '))
+})
+
+it('leaves out only the folders whose every member is in another window, and keeps their place', () => {
+  const layout: FolderLayout = {
+    folders: [folder('partly', 'x1 h1'), folder('away', 'x3 gone x4', true), folder('last', 'h4')],
+    loose: ['h2', 'folder:partly', 'folder:away', 'h3', 'folder:empty', 'folder:last']
+  }
+  layout.folders.splice(2, 0, { ...folder('empty', ''), keys: [] })
+  const every = 'x1 h1 h2 h3 x3 x4 h4'.split(' ').map(item)
+  const here = every.filter(({ id }) => id.startsWith('h'))
+  const ids = (from: FolderLayout, entries = here) =>
+    arrangeFolders(entries, from, true).rows.map(({ id }) => id)
+  const hide = (from: FolderLayout, away: string) =>
+    withoutFoldersElsewhere(from, every, new Set(away.split(' ')))
+
+  expect(ids(hide(layout, 'x1 x3 x4'))).toEqual(
+    'h2 folder:partly h1 h3 folder:empty folder:last h4'.split(' ')
+  )
+  // One came home; the other is hidden for another reason.
+  expect(hide(layout, 'x1 x3')).toEqual(layout)
+
+  // Moves made around the hidden folder: a row to where it was, and a folder past it.
+  const dropped = moveToFolder(
+    layout,
+    ['h2'],
+    { folder: null, relativeTo: 'folder:partly', after: true },
+    every.map(({ id }) => id)
+  )
+  const { layout: moved } = applyFolderReorderDrop(dropped, 'folder:last', 'h2', false, {
+    manual: true,
+    savedOrder: every.map(({ id }) => id),
+    visibleOrder: here.map(({ id }) => id)
+  })
+  expect(ids(hide(moved, 'x1 x3 x4'))).toEqual(
+    'folder:partly h1 folder:last h4 h2 h3 folder:empty'.split(' ')
+  )
+  expect(ids(moved, every)).toEqual(
+    'folder:partly x1 h1 folder:last h4 h2 folder:away h3 folder:empty'.split(' ')
+  )
+  expect(moved.folders.find(({ id }) => id === 'away')).toEqual(layout.folders[1])
 })
