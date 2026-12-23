@@ -48,6 +48,11 @@ const CJK_URL_START = new RegExp(
   String.raw`${CJK_LETTER_SOURCE}(https?:\/\/|www\.(?=[\p{L}\p{N}-]+\.[\p{L}\p{N}]))`,
   'giu'
 )
+// Only digits can follow a port (RFC 3986): CJK there is prose, or a password if an `@` follows.
+const PORT_BEFORE_CJK_PROSE = new RegExp(
+  String.raw`^[^\/?#\u0080-\u{10FFFF}]*:\d+(?=${CJK_LETTER_SOURCE})(?![^\/?#]*@)`,
+  'u'
+)
 
 export function isProseUrlTerminator(char: string): boolean {
   return PROSE_URL_TERMINATOR.test(char)
@@ -55,6 +60,10 @@ export function isProseUrlTerminator(char: string): boolean {
 
 // Bare URLs need a heuristic; explicit Markdown links retain their complete destination.
 function cjkProseCutIndex(text: string, hostStart: number): number {
+  const port = PORT_BEFORE_CJK_PROSE.exec(text.slice(hostStart))
+  if (port) {
+    return hostStart + port[0].length
+  }
   const body = text.slice(hostStart).split(/[?#]/, 1)[0]
   if (/[^?#]/.test(text.slice(hostStart + body.length))) {
     return -1

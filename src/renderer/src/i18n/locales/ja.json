@@ -27027,6 +27027,7 @@
     },
     "botWindow": {
       "offlineNotice": "ホストがオフラインです。再接続されるまで操作できません。",
+      "hostFullNotice": "{{bot}} のコンピュータは接続数の上限に達しています。Orca が引き続き接続を試みます。",
       "offlineBot": "オフラインのボット"
     },
     "tabWindow": {
@@ -32443,6 +32444,7 @@
       "delete": "ボットを削除",
       "runsOn": "{{host}} で実行中",
       "disconnected": "切断済み",
+      "hostFull": "接続数の上限に達しました",
       "idle": "アイドル",
       "paused": "一時停止中",
       "reading": "メッセージを読んでいます",

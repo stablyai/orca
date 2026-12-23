@@ -376,6 +376,7 @@
     },
     "botWindow": {
       "offlineNotice": "主機已離線。重新連線前無法執行操作。",
+      "hostFullNotice": "{{bot}} 的電腦已達到連線上限。Orca 會繼續嘗試連線。",
       "offlineBot": "離線 bot"
     },
     "agentMarkStack": {
@@ -32263,6 +32264,7 @@
       "delete": "刪除 bot",
       "runsOn": "在 {{host}} 上執行",
       "disconnected": "已中斷連線",
+      "hostFull": "已達到連線上限",
       "idle": "閒置",
       "paused": "已暫停",
       "reading": "正在閱讀你的訊息",

@@ -14,7 +14,7 @@ function formatChat(chat: BotChatRow, address: string, now: number): string {
   const name = chat.closed
     ? `earlier chat, closed (takes no mail)${title ? `  ${JSON.stringify(title)}` : ''}`
     : ownerHome
-      ? 'Home Chat (current)'
+      ? 'Home Chat'
       : title
         ? JSON.stringify(title)
         : '(untitled)'
