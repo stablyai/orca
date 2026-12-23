@@ -12,6 +12,8 @@ import type { ClientHostedBrowserPagePaneProps } from '../../describe-page/brows
 /** What the Reload control asked for while the pane has no guest. */
 export type ClientHostedMissingGuestIntent = 'stop' | 'reload'
 
+export const CLIENT_PAGE_UNSAVED_ELSEWHERE = 'browser_client_page_unsaved_elsewhere'
+
 // A Reload retry is pending until the pane's next wake claims it, then owned by that wake until it settles.
 type RetryState = 'idle' | 'pending' | 'waking'
 
@@ -27,6 +29,7 @@ export function useClientHostedPageAttachment(
   const retryGuestRecoveryRef = useRef<() => void>(() => {})
   const stopWakeRef = useRef<() => void>(() => {})
   const retryRef = useRef<RetryState>('idle')
+  const forceRelocateRef = useRef(false)
   const updatePageStateRef = useRef(onUpdatePageState)
   useLayoutEffect(() => {
     updatePageStateRef.current = onUpdatePageState
@@ -41,6 +44,7 @@ export function useClientHostedPageAttachment(
     if (error === null) {
       stopWakeRef.current()
       retryRef.current = 'idle'
+      forceRelocateRef.current = false
     }
     setAttachmentError(error)
   }, [])
@@ -55,6 +59,8 @@ export function useClientHostedPageAttachment(
     ): (() => void) => {
       stopWakeRef.current()
       const ownsRetry = retryRef.current === 'pending'
+      const force = forceRelocateRef.current
+      forceRelocateRef.current = false
       const settleRetry = (): void => {
         if (ownsRetry && retryRef.current === 'waking') {
           retryRef.current = 'idle'
@@ -85,17 +91,20 @@ export function useClientHostedPageAttachment(
             settleRetry()
             setRemountRevision((revision) => revision + 1)
           },
-          () => {
+          (unsavedElsewhere) => {
             if (ownsRetry && retryRef.current === 'waking') {
               updatePageStateRef.current(browserPageId, { loading: false })
             }
             settleRetry()
-            if (onUnavailable) {
+            if (unsavedElsewhere) {
+              setAttachmentError(CLIENT_PAGE_UNSAVED_ELSEWHERE)
+            } else if (onUnavailable) {
               onUnavailable()
             } else {
               setAttachmentError(code)
             }
-          }
+          },
+          force
         )
       })
       stopWakeRef.current = () => {
@@ -149,6 +158,16 @@ export function useClientHostedPageAttachment(
     },
     [browserPageId]
   )
+  // The user chose to lose the other window's unsaved edits: the next wake moves the page here.
+  const reopenHere = useCallback((): void => {
+    if (retryRef.current !== 'idle') {
+      return
+    }
+    forceRelocateRef.current = true
+    retryRef.current = 'pending'
+    updatePageStateRef.current(browserPageId, { loading: true })
+    setRemountRevision((revision) => revision + 1)
+  }, [browserPageId])
   return {
     attachmentError,
     setAttachmentError: setPaneAttachmentError,
@@ -157,6 +176,10 @@ export function useClientHostedPageAttachment(
     reloadRecovery: {
       retryGuestRecoveryRef,
       onGuestMissing: attachmentError ? retryAttachment : undefined
+    },
+    standInRelocation: {
+      unsavedElsewhere: attachmentError === CLIENT_PAGE_UNSAVED_ELSEWHERE,
+      onReopenHere: reopenHere
     },
     wakeWhenShown,
     recoverLostGuest

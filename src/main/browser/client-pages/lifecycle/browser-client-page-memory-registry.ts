@@ -1,3 +1,5 @@
+import type { BrowserClientPageWakeResult } from '../../../../shared/browser/guest-lifecycle/browser-guest-discard-protection'
+
 /** One paired server's This-device pages, as Memory Saver's discard IPC and notice see them. */
 export type BrowserClientPageMemoryOwner = {
   ownsGuest(browserPageId: string, guestId: number): boolean
@@ -10,8 +12,10 @@ export type BrowserClientPageMemoryOwner = {
   wake(
     browserPageId: string,
     targetRendererWebContentsId?: number,
-    expectedPageHostGeneration?: number
-  ): Promise<boolean> | null
+    expectedPageHostGeneration?: number,
+    force?: boolean
+  ): Promise<BrowserClientPageWakeResult> | null
+  hasUnsavedPageInRenderer(rendererWebContentsId: number): boolean
 }
 
 const owners = new Set<BrowserClientPageMemoryOwner>()
@@ -49,14 +53,45 @@ export async function freeBrowserClientPageGuest(
   return false
 }
 
-/** Remakes a freed This-device page or relocates a live one into the requesting window. */
+/** Synchronous: a window about to close asks whether any This-device page in it has unsaved edits. */
+export function hasUnsavedBrowserClientPageInRenderer(
+  rendererWebContentsId: number | null | undefined
+): boolean {
+  if (typeof rendererWebContentsId !== 'number') {
+    return false
+  }
+  for (const owner of owners) {
+    if (owner.hasUnsavedPageInRenderer(rendererWebContentsId)) {
+      return true
+    }
+  }
+  return false
+}
+
+/**
+ * Remakes a freed This-device page or relocates a live one into the requesting window.
+ * 'protected' only answers a relocation: the live page has unsaved edits and `force` was not set.
+ */
+export function wakeBrowserClientPage(browserPageId: string): Promise<boolean>
+export function wakeBrowserClientPage(
+  browserPageId: string,
+  targetRendererWebContentsId: number,
+  expectedPageHostGeneration?: number,
+  force?: boolean
+): Promise<BrowserClientPageWakeResult>
 export async function wakeBrowserClientPage(
   browserPageId: string,
   targetRendererWebContentsId?: number,
-  expectedPageHostGeneration?: number
-): Promise<boolean> {
+  expectedPageHostGeneration?: number,
+  force?: boolean
+): Promise<BrowserClientPageWakeResult> {
   for (const owner of owners) {
-    const woken = owner.wake(browserPageId, targetRendererWebContentsId, expectedPageHostGeneration)
+    const woken = owner.wake(
+      browserPageId,
+      targetRendererWebContentsId,
+      expectedPageHostGeneration,
+      force
+    )
     if (woken) {
       return woken
     }

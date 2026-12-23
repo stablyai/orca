@@ -54,3 +54,20 @@ export const narrowDetailsOpen = noticeFixture(272, true)
 export const narrowNoBrowser = noticeFixture(272, false, true)
 // A short split pane: the open Details box must stay reachable by scrolling.
 export const shortDetailsOpen = noticeFixture(272, true, false, 200)
+// The tab was moved here while its page still holds unsaved edits in the window it came from.
+export const unsavedElsewhere = defineFixture({
+  width: 272,
+  render: () => (
+    <div className="relative bg-background" style={{ height: 320 }}>
+      <ClientHostedBrowserUnavailableNotice
+        browserPageId="page-1"
+        runtimeEnvironmentId="env-1"
+        worktreeId="wt-1"
+        reopenUrl="https://example.com/dashboard"
+        placementHostClientId={null}
+        unsavedElsewhere
+        onReopenHere={() => {}}
+      />
+    </div>
+  )
+})
