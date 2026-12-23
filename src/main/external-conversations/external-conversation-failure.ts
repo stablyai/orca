@@ -1,5 +1,5 @@
 // Why a connector conversation's agent couldn't do what was asked, from the chat's typed failure facts
-// (never its text), in the categories the connectors word.
+// and public provider messages, in the categories the connectors word.
 import {
   readAgentSessionFailureFact,
   type AgentSessionFailureFact,
@@ -9,6 +9,7 @@ import type {
   ConnectorFailure,
   ConnectorFailureCategory
 } from '../../shared/connectors/connector-cloud-contract'
+import { publicProviderError } from '../../shared/connectors/connector-failure-contract'
 import { tuiAgentDisplayName } from '../../shared/agent-launch/catalog/tui-agent-display-names'
 import { usageLimitModelFamily } from '../../shared/agent-session/failures/agent-session-usage-limit'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
@@ -69,6 +70,14 @@ export function connectorFailure(
   sessionId?: string
 ): ConnectorFailure {
   const agentName = tuiAgentDisplayName(agent)
+  const category = (fact && CATEGORY_OF[fact.kind]) ?? 'agent_error'
+  const providerError =
+    (fact?.kind === 'providerResponseFailed' ||
+      fact?.kind === 'providerRejected' ||
+      fact?.kind === 'providerUnavailable') &&
+    fact.detail?.audience === 'person'
+      ? publicProviderError(fact.detail.text)
+      : undefined
   const limit = fact?.kind === 'usageLimitReached' ? fact.usageLimit : undefined
   const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone
   // A per-model limit names its model from the chat's, so the thread doesn't read it as the account's.
@@ -79,7 +88,8 @@ export function connectorFailure(
         )
       : undefined
   return {
-    category: (fact && CATEGORY_OF[fact.kind]) ?? 'agent_error',
+    category,
+    ...(providerError ? { providerError } : {}),
     ...(agentName ? { agentName } : {}),
     ...(limit ? { usageLimit: model ? { ...limit, model } : limit } : {}),
     ...(timeZone ? { timeZone } : {})

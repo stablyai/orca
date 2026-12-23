@@ -14,9 +14,26 @@ export const CONNECTOR_FAILURE_CATEGORIES = [
 ] as const
 export type ConnectorFailureCategory = (typeof CONNECTOR_FAILURE_CATEGORIES)[number]
 
+// Only complete public messages can cross the chat boundary.
+export const CONNECTOR_PROVIDER_ERRORS = [
+  'API Error: 429 Too Many Requests',
+  'API Error: 500 Internal Server Error',
+  'API Error: 502 Bad Gateway',
+  'API Error: 503 Service Unavailable',
+  'API Error: 503 All accounts are temporarily unavailable',
+  'API Error: 503 All accounts are temporarily unavailable.',
+  'API Error: 504 Gateway Timeout',
+  'API Error: 529 Overloaded'
+] as const
+
+export function publicProviderError(value: unknown) {
+  return CONNECTOR_PROVIDER_ERRORS.find((message) => message === value)
+}
+
 export const ConnectorFailure = lazyZodSchema(() =>
   z.object({
     category: z.enum(CONNECTOR_FAILURE_CATEGORIES),
+    providerError: z.enum(CONNECTOR_PROVIDER_ERRORS).optional().catch(undefined),
     /** The agent's display name, e.g. "Codex". */
     agentName: z.string().optional(),
     /** Only what the agent said: which limit, and when it resets (epoch ms). `model` names the

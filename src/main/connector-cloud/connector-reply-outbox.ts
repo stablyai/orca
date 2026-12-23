@@ -21,9 +21,10 @@ import { JOURNAL_CONNECTOR_REPLY_PROSE_BYTES } from '../../shared/agent-session/
 import type { ConnectorResult } from './connector-cloud-request'
 import { flushPendingSentReplies } from './connector-event-wire'
 import { capAnswer } from './connector-snapshot'
-import { outcomeSentence } from './connector-reply-outcome-sentence'
+import { drainReplyText } from './connector-reply-outcome-sentence'
 import type { ConnectorReplyBody } from './connector-replies'
 
+export type ReplyConversation = JournalConnectorReplyRow['conversation']
 export type ConnectorReplyJournal = {
   /** True when the underlying journal database is opened read-only and cannot accept writes. */
   readonly readOnly?: boolean
@@ -66,6 +67,7 @@ export type ConnectorReplyClient = {
   /** Under one that doesn't: one /replies post. */
   post: (body: ConnectorReplyBody) => Promise<ConnectorResult<unknown>>
   hostName: () => string
+  replyBotName?: (sessionId: string) => string | undefined
 }
 
 const RETRY_MS = 30_000
@@ -290,7 +292,7 @@ export class ConnectorReplyOutbox {
   ): Promise<number | null> {
     let left = owed.length
     for (const row of owed) {
-      const { outcome, prose, answerDeliveryId, filledAt, turnStartedAt, toolsRan } = row.fill
+      const { outcome, answerDeliveryId, filledAt, turnStartedAt } = row.fill
       const conversation = cloudConversation(row.conversation)
       // A deliberate silence, answered together with another turn, or told by the turn its Stop
       // stopped: the cloud posts none of them.
@@ -310,10 +312,7 @@ export class ConnectorReplyOutbox {
           replyId: drainReplyId(row.deliveryId),
           conversation,
           turnId: turnStartedAt ?? filledAt,
-          text:
-            outcome === 'answered' && prose
-              ? prose
-              : outcomeSentence(outcome, client.hostName(), toolsRan),
+          text: drainReplyText(row, client),
           answerDeliveryId
         })
         if (this.retired) {
