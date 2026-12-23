@@ -204,7 +204,7 @@ const ACTION_KEY_LIST = [
   'setHideDefaultBranchWorkspace setHideDetachedHeadWorkspaces setHidePoppedOutWorkspaces',
   'setHideWorkspacesFromOtherDevices setHydrationSucceeded setIsFullScreen',
   'setIssueSourcePreference setKeybindingOverride setKeybindingSnapshot',
-  'setLastKnownDiskSignature setLiveText setMarkdownDefaultViewMode',
+  'setLastKnownDiskSignature setLastSettingsSectionId setLiveText setMarkdownDefaultViewMode',
   'setMarkdownFrontmatterVisible setMarkdownRichModeSizeOverride',
   'setMarkdownTableOfContentsVisible setMarkdownTocPanelWidth setMarkdownViewMode',
   'setMigrationUnsupportedPty setModelStates setMuseUsageEnabled setMuseUsageRange',
