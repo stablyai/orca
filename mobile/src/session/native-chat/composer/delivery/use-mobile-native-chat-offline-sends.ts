@@ -158,7 +158,7 @@ export function useMobileNativeChatOfflineQueue(args: {
           images: [],
           files: []
         }))
-        setMobileNativeChatDraftText(scope, (current) => (current === text ? '' : current))
+        setMobileNativeChatDraftText(scope, (current) => (current === text ? '' : current), 'sent')
       }
       // A queued message is a sent one to the user, so the terminal's History offers it too.
       recordTerminalInputHistory(text, 'chat')

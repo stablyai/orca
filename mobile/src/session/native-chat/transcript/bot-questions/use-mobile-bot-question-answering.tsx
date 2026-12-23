@@ -22,6 +22,7 @@ import {
   readMobileNativeChatDraftText,
   useMobileNativeChatDraftHasText
 } from '../../composer/drafts/mobile-native-chat-draft-store'
+import { answerInMobileNativeChatBox } from '../../composer/drafts/mobile-native-chat-draft-table'
 import { randomV4Uuid } from '../../../../platform/random-v4-uuid'
 import { useMobileBotQuestion } from './mobile-bot-question-reads'
 import {
@@ -97,6 +98,14 @@ export function useMobileBotQuestionAnswering(
     setError(null)
   }
   const answering = held?.scope === scope ? held : null
+  const answeringKey =
+    answering && [answering.hostKey, answering.uid, answering.questionId].join('\0')
+  // Its words and the chat's never share a draft, however answering ends.
+  useLayoutEffect(
+    () =>
+      draftKey && answeringKey ? answerInMobileNativeChatBox(draftKey, answeringKey) : undefined,
+    [draftKey, answeringKey]
+  )
   // Answered on another device, it lets an empty box go.
   const live = useMobileBotQuestion({
     client: answering ? (host?.client ?? null) : null,
@@ -157,12 +166,11 @@ export function useMobileBotQuestionAnswering(
         {answering ? (
           <AnsweringStrip
             question={answering.question}
-            // Words meant for the question never slip into the chat: closing the strip says they may.
             error={
               settled
                 ? t(
                     'chat.question.answeredElsewhere',
-                    'This was answered already. Close this to send your words to the chat.'
+                    'This was answered already. Close this to go back to the chat.'
                   )
                 : error
             }
