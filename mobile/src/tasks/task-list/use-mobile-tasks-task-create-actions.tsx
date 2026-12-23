@@ -21,12 +21,14 @@ export function useMobileTasksTaskCreateActions(model: LinearItemActionsModel) {
   const colors = useMobileColors()
   const {
     client,
+    clientRef,
     createBody,
     createRepoId,
     createTeamId,
     createTitle,
     creatingTask,
     hostedRepos,
+    invalidateTaskStreams,
     linearTeams,
     loadTasks,
     createSource,
@@ -49,6 +51,7 @@ export function useMobileTasksTaskCreateActions(model: LinearItemActionsModel) {
     if (!title) {
       return
     }
+    const generation = client.getGeneration?.()
     setCreatingTask(true)
     setError('')
     try {
@@ -156,7 +159,12 @@ export function useMobileTasksTaskCreateActions(model: LinearItemActionsModel) {
       // Text typed while the create ran, here or in a reopened sheet, is not what it sent.
       setCreateTitle((current) => (current === createTitle ? '' : current))
       setCreateBody((current) => (current === createBody ? '' : current))
-      await loadTasks({ silent: true })
+      const sameConnection =
+        (!clientRef || clientRef.current === client) && client.getGeneration?.() === generation
+      invalidateTaskStreams?.({ provider: createSource, activeConnection: sameConnection })
+      if (sameConnection) {
+        await loadTasks({ silent: true, joinStreams: true })
+      }
     } catch (err) {
       triggerError()
       setError(
@@ -169,12 +177,14 @@ export function useMobileTasksTaskCreateActions(model: LinearItemActionsModel) {
     }
   }, [
     client,
+    clientRef,
     createBody,
     createRepoId,
     createTeamId,
     createTitle,
     creatingTask,
     hostedRepos,
+    invalidateTaskStreams,
     linearTeams,
     loadTasks,
     createSource,
@@ -188,6 +198,7 @@ export function useMobileTasksTaskCreateActions(model: LinearItemActionsModel) {
       if (!client || !taskUiReady) {
         return
       }
+      const generation = client.getGeneration?.()
       setError('')
       try {
         const reply = await taskRepoPreferenceWrite.request(
@@ -201,7 +212,12 @@ export function useMobileTasksTaskCreateActions(model: LinearItemActionsModel) {
         taskRepoPreferenceWrite.interpret(reply)
         // The host owns issue-source preference; reread authoritative repos instead of patching cached state.
         await repoListReload().catch(() => {})
-        await loadTasks({ silent: true })
+        const sameConnection =
+          (!clientRef || clientRef.current === client) && client.getGeneration?.() === generation
+        invalidateTaskStreams?.({ provider: 'github', activeConnection: sameConnection })
+        if (sameConnection) {
+          await loadTasks({ silent: true, joinStreams: true })
+        }
       } catch (err) {
         triggerError()
         setError(
@@ -211,7 +227,7 @@ export function useMobileTasksTaskCreateActions(model: LinearItemActionsModel) {
         )
       }
     },
-    [client, loadTasks, repoListReload, taskUiReady]
+    [client, clientRef, invalidateTaskStreams, loadTasks, repoListReload, taskUiReady]
   )
   return { ...model, createTask, setGitHubIssueSourcePreference }
 }

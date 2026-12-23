@@ -62,6 +62,8 @@ export type BotActivityHost = {
   upNext?: (bot: Bot) => BotUpNext | undefined
   /** Origin chat sessions stamped on local workspaces under the bot's home. */
   workspaceOriginChats?: (bot: Bot, workspaceIds: ReadonlySet<string>) => Record<string, string>
+  /** Whether this computer still has the workspace. */
+  workspaceExists?: (worktreeId: string) => boolean
   /** Open run chats no saved run names: the name the chats tree gives each, by session id. */
   automationChats?: (inputs: BotChatInputs) => ReadonlyMap<string, string>
 }
@@ -276,6 +278,7 @@ export function runtimeBotActivityHost(runtime: OrcaRuntimeService): BotActivity
       )
     },
     workspaceOriginChats: (bot, ids) => readLocalWorkspaceOriginChats(runtime, bot, ids),
+    workspaceExists: (id) => runtime.requireStore().getWorktreeMeta(id) !== undefined,
     // Before the record store opens, the index would keep a base with no chats.
     automationChats: (inputs) =>
       recordedAutomationChatNames(

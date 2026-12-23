@@ -41,7 +41,7 @@ export type GoogleSetupWithheldPageOptions = {
   botWorkspace?: (botId: string) => string | null
   workspaceOfPage?: (browserPageId: string) => string | null
   isLoaded?: () => boolean
-  load?: () => Promise<void>
+  load?: () => Promise<unknown>
   /** True when this desktop is running a browser action for a remote host whose runs live there. */
   isRemoteHostedPage?: (browserPageId?: string) => boolean
 }

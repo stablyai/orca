@@ -89,7 +89,6 @@ export function BotPanelSection({
   actionsShown,
   live,
   folded,
-  className,
   ref,
   children
 }: {
@@ -101,14 +100,13 @@ export function BotPanelSection({
   live?: React.ReactNode
   /** What stays listed under the header while folded. */
   folded?: React.ReactNode
-  className?: string
   ref?: React.Ref<HTMLElement>
   children: React.ReactNode
 }): React.JSX.Element {
   const bodyId = useId()
   const open = fold?.open ?? true
   return (
-    <section ref={ref} className={cn('flex flex-col gap-0.5', className)}>
+    <section ref={ref} className="flex flex-col gap-0.5">
       <BotPanelSectionHeader
         title={title}
         fold={fold}

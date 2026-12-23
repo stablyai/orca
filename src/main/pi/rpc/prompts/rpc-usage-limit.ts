@@ -81,19 +81,36 @@ function absoluteResetAtFromText(error: string, now: number): number | undefined
   return undefined
 }
 
-function resetAtFromText(error: string, now: number): number | undefined {
+function resetAtFromText(
+  error: string,
+  now: number,
+  relativeFrom: number | null = now
+): number | undefined {
   const absolute = absoluteResetAtFromText(error, now)
   if (absolute !== undefined) {
     return absolute
   }
+  if (
+    relativeFrom === null ||
+    !Number.isFinite(relativeFrom) ||
+    relativeFrom <= 0 ||
+    relativeFrom > now
+  ) {
+    return undefined
+  }
   const wait = providerResetWaitMs(error)
-  return wait ? usageLimitResetsAt(Math.ceil(now + wait), now) : undefined
+  if (wait === undefined) {
+    return undefined
+  }
+  const resetsAt = Math.ceil(relativeFrom + wait)
+  return resetsAt > now ? usageLimitResetsAt(resetsAt, now) : undefined
 }
 
 export function piUsageLimitFailure(
   error: string,
   status: number | undefined,
-  now: number = Date.now()
+  now: number = Date.now(),
+  relativeFrom: number | null = now
 ): AgentSessionFailureFact | undefined {
   if ((status !== undefined && status !== 429) || isProviderBillingRefusal(error)) {
     return undefined
@@ -105,7 +122,7 @@ export function piUsageLimitFailure(
   ) {
     return undefined
   }
-  const resetsAt = resetAtFromText(error, now)
+  const resetsAt = resetAtFromText(error, now, relativeFrom)
   return agentSessionFailureFact('usageLimitReached', {
     detail: providerDiagnostic(error, 'person'),
     ...(resetsAt === undefined ? {} : { usageLimit: { resetsAt } })
