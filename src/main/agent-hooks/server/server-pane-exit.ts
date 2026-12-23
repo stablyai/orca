@@ -1,6 +1,8 @@
 import type { AgentProcessPresence } from '../../../shared/agent-status/process/agent-process-presence'
 import { isSystemSessionEnding } from '../../crash-reporting/process-exits/expected-teardown-state'
 import { isHostShuttingDown } from '../../startup/quit/host-shutdown-state'
+import type { AgentHookEventPayload } from '../../../shared/agent-hook-listener/listener-event'
+import type { WithAgentStatusObservation } from '../../../shared/agent-status/contracts/agent-status-observation'
 import { recordAgentExit } from './agent-exit-evidence'
 import type { PaneAgentIdentity } from './pane-agent-identity'
 import { AgentHookServerState } from './server-state'
@@ -62,6 +64,34 @@ export abstract class AgentHookServerPaneExit extends AgentHookServerState {
     return ended
   }
 
+  /** Whether a running program's report replaces the pane's row rather than updating it, which
+   *  would keep an ended agent's presence, session, cancelled turn and children. It replaces the
+   *  row of an agent that ended, and the hidden row a retired pane kept for resume: whether that
+   *  agent still runs is unproven, and an unknown conversation is safer than the wrong one. */
+  protected takesOverEndedAgentRow(paneKey: string, retired: boolean): boolean {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: this server stores enriched accepted rows in the listener's base-typed cache.
+    const row = this.state.lastStatusByPaneKey.get(paneKey) as
+      | (AgentHookEventPayload & WithAgentStatusObservation)
+      | undefined
+    const keptForResume = row?.providerSessionOnly === true
+    // A launch seed names the conversation of the run now reporting, even one seeded in the
+    // millisecond its predecessor's exit was recorded.
+    const seeded =
+      keptForResume && row.observation?.origin === 'launch' && !row.agentPresence?.ended
+    // Why the cheap reads first: this runs on every live report, and few panes hold an exit.
+    const exit = this.agentExitedAtByPaneKey.get(paneKey)
+    const ended =
+      row !== undefined &&
+      !seeded &&
+      (row.agentPresence?.ended || exit !== undefined) &&
+      this.paneAgentIdentity(paneKey, null)?.ended === true
+    // An exit recorded this millisecond would read the successor's row as ended too.
+    if (exit && exit.at >= Date.now()) {
+      this.forgetAgentExit(paneKey)
+    }
+    return ended || (retired && keptForResume && !seeded)
+  }
+
   /** Users' quits seen before their agents' exits were recorded. */
   protected readonly userEndedAgents = new UserEndedAgents()
 
@@ -69,6 +99,19 @@ export abstract class AgentHookServerPaneExit extends AgentHookServerState {
     const stable = this.resolvePaneKeyAlias(paneKey)
     const aliases = [...this.legacyPaneKeyAliases].filter(([, a]) => a.stablePaneKey === stable)
     return new Set([stable, paneKey, ...aliases.map(([aliasKey]) => aliasKey)])
+  }
+
+  /** A pane main closed still has a resume in every live window. Forget its exact session,
+   *  including the old numeric keys, before provider teardown clears that identity. */
+  retireUserClosedPaneResume(paneKey: string): void {
+    if (this.resolvePaneKeyAlias(paneKey) !== paneKey || this.preservesStoppingAgent(paneKey)) {
+      return
+    }
+    this.retirePaneResume(
+      this.paneKeysWithAliases(paneKey),
+      this.paneAgentIdentity(paneKey)?.status,
+      Date.now()
+    )
   }
 
   protected retirePaneResume(

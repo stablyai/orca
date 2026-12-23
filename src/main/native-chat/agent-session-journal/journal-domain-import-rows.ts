@@ -187,7 +187,8 @@ export function finishJournalDomainImport(
       history_origin_json=excluded.history_origin_json,
       queue_latest_stop_json=excluded.queue_latest_stop_json,queue_manual_stop_json=excluded.queue_manual_stop_json,
       queue_resumed_sequence=excluded.queue_resumed_sequence,queue_reopened_sequence=excluded.queue_reopened_sequence,
-      queue_held_sequence=excluded.queue_held_sequence,queue_restart_released_sequence=0,
+      queue_held_sequence=excluded.queue_held_sequence,queue_restart_released_sequence=0,queue_mail_held_sequence=0,
+      queue_lost_held_json=NULL,
       queue_clear_sequence=excluded.queue_clear_sequence,queue_clear_operation_id=excluded.queue_clear_operation_id,
       queue_clear_lifted=excluded.queue_clear_lifted,queue_failure_boundary=excluded.queue_failure_boundary,
       accepted_handover_sequence=excluded.accepted_handover_sequence,queue_revision=0
@@ -243,7 +244,7 @@ export function insertJournalDomainItemRows(
         sequence,sequence_index,owner_fence,execution_owner,payload_json,hidden,original_stop_note_json,
         queue_command_turn,queue_failed_outcome,queue_failed_at,queue_failure_witnessed_through,queue_failure_report_turn_item_id,
         placement_json,${JOURNAL_DOMAIN_ITEM_COLUMNS.join(',')},output_blob,item_owner_json)
-        VALUES(${Array.from({ length: 20 + JOURNAL_DOMAIN_ITEM_COLUMNS.length }, () => '?').join(',')}) ${replace ? `ON CONFLICT(session_id,epoch,item_id) DO UPDATE SET ${['ordinal', 'revision', 'sequence', 'sequence_index', 'owner_fence', 'execution_owner', 'payload_json', 'hidden', 'original_stop_note_json', 'queue_command_turn', 'queue_failed_outcome', 'queue_failed_at', 'queue_failure_witnessed_through', 'queue_failure_report_turn_item_id', 'placement_json', ...JOURNAL_DOMAIN_ITEM_COLUMNS].map((column) => `${column}=excluded.${column}`).join(',')},output_blob=CASE WHEN ? THEN journal_items.output_blob ELSE excluded.output_blob END,item_owner_json=excluded.item_owner_json` : 'ON CONFLICT DO NOTHING'}`)
+        VALUES(${Array.from({ length: 20 + JOURNAL_DOMAIN_ITEM_COLUMNS.length }, () => '?').join(',')}) ${replace ? `ON CONFLICT(session_id,epoch,item_id) DO UPDATE SET ${['ordinal', 'revision', 'sequence', 'sequence_index', 'owner_fence', 'execution_owner', 'payload_json', 'hidden', 'original_stop_note_json', 'queue_command_turn', 'queue_failed_outcome', 'queue_failed_at', 'queue_failure_witnessed_through', 'queue_failure_report_turn_item_id', 'placement_json', ...JOURNAL_DOMAIN_ITEM_COLUMNS].map((column) => `${column}=excluded.${column}`).join(',')},output_blob=CASE WHEN ? THEN journal_items.output_blob ELSE excluded.output_blob END,item_owner_json=excluded.item_owner_json,launch_account_json=journal_items.launch_account_json` : 'ON CONFLICT DO NOTHING'}`)
   for (const entry of rows) {
     const item = hydrateJournalStoredItem(db, prefix, entry.item)
     const displayed = entry.displayed && hydrateJournalStoredItem(db, prefix, entry.displayed)
@@ -309,7 +310,7 @@ export function prepareJournalDomainItemRow(
   displayed: Parameters<typeof journalDomainItemColumns>[2] = item
 ) {
   const payload = JSON.stringify(item)
-  const { metadata, values } = journalDomainItemColumns(item, payload, displayed)
+  const { metadata, values } = journalDomainItemColumns(item, payload, displayed, 'serializedItem')
   const placement = journalDomainItemPlacement(item)
   const bytes = [payload, placement, ...values].reduce<number>(
     (total, v) =>

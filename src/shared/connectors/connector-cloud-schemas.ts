@@ -184,6 +184,7 @@ export const ConnectorPollResponse = lazyZodSchema(() =>
       .transform((entries) => entries.flatMap((entry) => Unsettled.safeParse(entry).data ?? []))
       .optional(),
     deliveries: z.array(z.unknown()),
+    refillItemAsks: z.literal(true).optional().catch(undefined),
     control: z.unknown().optional()
   })
 )
