@@ -5,6 +5,7 @@ import { useRpcClientContext } from '../transport/connection/client-context'
 import { loadHostCatalog } from '../host-catalog/host-store'
 import type { RpcClientContextValue } from '../transport/connection/rpc-client-context-contract'
 import { WorktreeCatalogSnapshotClient } from '../worktree/catalog/worktree-catalog-snapshot-client'
+import { loadNotificationDeliveryPreferences } from '../notifications/delivery-policy/notification-delivery-preferences'
 import type { LiveAlertsNativeAdapter } from './live-alert-types'
 import { LiveAlertsController, startLiveAlertsController } from './live-alerts-controller'
 import type { FetchHostRows } from './live-alerts-host-poller'
@@ -44,6 +45,18 @@ function startLiveAlertsWatcher(
   }
   refreshNames()
   const stopNames = context.subscribeAllHosts(refreshNames)
+  // Push announces completion on its own, so the live card skips its final post while push is on.
+  // Only "needs input" pushes leave completions unannounced, so only then does the card post.
+  let pushEnabled = false
+  const refreshPush = () => {
+    void loadNotificationDeliveryPreferences().then(
+      (preferences) => {
+        pushEnabled = !preferences.onlyWhenAgentNeedsInput
+      },
+      () => {}
+    )
+  }
+  refreshPush()
   let keepAlive = false
   const controller = new LiveAlertsController({
     now: () => Date.now(),
@@ -52,6 +65,7 @@ function startLiveAlertsWatcher(
     isConnected: (hostId) => context.getState(hostId) === 'connected',
     hostName: (hostId) => names.get(hostId) ?? 'Desktop',
     isForeground: () => AppState.currentState === 'active',
+    isPushEnabled: () => pushEnabled,
     native,
     setKeepAlive: (active) => {
       setBackgroundKeepAlive(active)
@@ -70,6 +84,8 @@ function startLiveAlertsWatcher(
     subscribeAppActive: (onActive) => {
       const subscription = AppState.addEventListener('change', (state) => {
         if (state === 'active') {
+          // Delivery preferences are set on another screen, so re-read them on every return.
+          refreshPush()
           onActive()
         }
       })
