@@ -12,6 +12,7 @@ import { normalizeVisibleExecutionHostIds } from '../../../../../shared/executio
 import { botChatFoldKey, withBotChatFold } from '../../../../../shared/bots/bot-chat-tree'
 import { BOT_ITEM_ACTIVITY_MARKS_MAX } from '../../../../../shared/bots/bot-item-activity-marks'
 import { writeBotItemActivityMarks } from './bot-item-activity-marks-write'
+import { writeBotSidebarPinnedKeys } from './bot-sidebar-pinned-keys-write'
 import { withActivityMarkSeeds } from '../../../../../shared/agent-status/activity-marks/activity-mark-seeds'
 
 /** The bot sidebar's persisted preferences: its height, view, chat folds and hidden bot workspaces. */
@@ -36,7 +37,7 @@ export function createUiBotPreferenceActions(set: UISliceSet, get: UISliceGet): 
         return
       }
       set({ botSidebarPinnedKeys })
-      window.api.ui.set({ botSidebarPinnedKeys: [...botSidebarPinnedKeys] }).catch(console.error)
+      writeBotSidebarPinnedKeys(botSidebarPinnedKeys)
     },
     toggleBotSidebarPinned: (key) => {
       const current = get().botSidebarPinnedKeys
@@ -45,7 +46,7 @@ export function createUiBotPreferenceActions(set: UISliceSet, get: UISliceGet): 
         return
       }
       set({ botSidebarPinnedKeys })
-      window.api.ui.set({ botSidebarPinnedKeys: [...botSidebarPinnedKeys] }).catch(console.error)
+      writeBotSidebarPinnedKeys(botSidebarPinnedKeys)
     },
     botsVisibleHostIds: null,
     setBotsVisibleHostIds: (ids) => {

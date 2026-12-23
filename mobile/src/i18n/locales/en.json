@@ -9508,6 +9508,11 @@
         "peopleIn": "People in {{org}}",
         "noMatchWithGroups": "No group or person matching “{{query}}”"
       }
+    },
+    "options": {
+      "noneMatch": "No bots match these filters.",
+      "noPinned": "No pinned bots.",
+      "showAll": "Show all bots"
     }
   },
   "mobileWebShell": {

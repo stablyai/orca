@@ -1,11 +1,8 @@
 import type { PersistedUIState } from '../../../../../shared/orca-profiles/persisted-ui-state-types'
 import { normalizeSidebarBotsHeight } from '../../../../../shared/sidebar-bots-height'
 import { normalizeSidebarThreadsPosition } from '../../../../../shared/sidebar-section-order'
-import {
-  normalizeBotSidebarPinnedKeys,
-  normalizeBotSidebarView
-} from '../../../../../shared/bots/bot-sidebar-view'
-import { preserveStringArrayIdentity } from './ui-slice-hydration-array-identity'
+import { normalizeBotSidebarView } from '../../../../../shared/bots/bot-sidebar-view'
+import { hydrateBotSidebarPinnedKeys } from './bot-sidebar-pinned-keys-write'
 import { normalizeBotChatFolds } from '../../../../../shared/bots/bot-chat-tree'
 import type { BotItemActivityMark } from '../../../../../shared/bots/bot-item-activity-marks'
 import { hydrateBotItemActivityMarks } from './bot-item-activity-marks-write'
@@ -35,10 +32,7 @@ export function hydrateBotSidebarState(
   return {
     hideBotCreatedWorkspaces: ui.hideBotCreatedWorkspaces !== false,
     botSidebarView: normalizeBotSidebarView(ui.botSidebarView),
-    botSidebarPinnedKeys: preserveStringArrayIdentity(
-      localPinnedKeys,
-      normalizeBotSidebarPinnedKeys(ui.botSidebarPinnedKeys)
-    ),
+    botSidebarPinnedKeys: hydrateBotSidebarPinnedKeys(ui.botSidebarPinnedKeys, localPinnedKeys),
     botChatFolds: normalizeBotChatFolds(ui.botChatFolds),
     botItemActivityMarks: hydrateBotItemActivityMarks(ui.botItemActivityMarks, localMarks),
     sidebarBotsHeight: normalizeSidebarBotsHeight(ui.sidebarBotsHeight),

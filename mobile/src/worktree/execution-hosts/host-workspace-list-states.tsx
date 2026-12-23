@@ -21,6 +21,9 @@ export function HostWorkspaceListStates(
     /** A search's paused bots the Bot options hide, when nothing else matched. */
     pausedBotMatches?: number
     onShowPausedBots?: () => void
+    /** A search's unpinned bots the Pinned only filter hides, when nothing else matched. */
+    pinnedOnlyHiddenBotMatches?: number
+    onShowAllBots?: () => void
     onClearSearch: () => void
     onReconnect: (() => void) | null
     onRetryPairing: (() => void) | null
@@ -101,6 +104,7 @@ export function HostWorkspaceListStates(
   }
   if (state === 'empty') {
     const paused = props.pausedBotMatches ?? 0
+    const pinnedHidden = props.pinnedOnlyHiddenBotMatches ?? 0
     return props.search ? (
       paused > 0 && props.onShowPausedBots ? (
         <MobileNoMatchState
@@ -110,6 +114,13 @@ export function HostWorkspaceListStates(
           })}
           onClear={props.onShowPausedBots}
           clearLabel={t('bots.search.showPausedAction', 'Show paused')}
+          bottomInset={bottomInset}
+        />
+      ) : pinnedHidden > 0 && props.onShowAllBots ? (
+        <MobileNoMatchState
+          message={t('bots.options.noneMatch', 'No bots match these filters.')}
+          onClear={props.onShowAllBots}
+          clearLabel={t('bots.options.showAll', 'Show all bots')}
           bottomInset={bottomInset}
         />
       ) : (

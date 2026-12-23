@@ -302,4 +302,95 @@ describe('drawHostBotEntries', () => {
       }))
     ).toEqual(expectedAgentSection)
   })
+
+  it('shows a Show all bots recovery line when Pinned only hides every bot and counts only pin-visible paused search matches', () => {
+    const pinnedHome = row('folder:pinned', {
+      displayName: 'Alpha',
+      workspaceKind: 'folder-workspace',
+      botHome: true
+    })
+    const unpinnedHome = row('folder:unpinned', {
+      displayName: 'Beta',
+      workspaceKind: 'folder-workspace',
+      botHome: true
+    })
+    const makeListing = (
+      pinnedKeys: string[],
+      view: Partial<typeof DEFAULT_BOT_SIDEBAR_VIEW>
+    ): HostBotListing => ({
+      kind: 'listed',
+      hostId: LOCAL_EXECUTION_HOST_ID,
+      hostLabel: 'Mac',
+      bots: [
+        {
+          id: 'alpha',
+          name: 'Alpha',
+          folderWorkspaceId: 'pinned',
+          avatar: null,
+          paused: true,
+          chatSessionId: null
+        },
+        {
+          id: 'beta',
+          name: 'Beta',
+          folderWorkspaceId: 'unpinned',
+          avatar: null,
+          paused: true,
+          chatSessionId: null
+        }
+      ],
+      hideBotCreated: true,
+      view: { ...DEFAULT_BOT_SIDEBAR_VIEW, ...view },
+      pinnedKeys,
+      workspaceLineage: {},
+      worktreeLineage: {}
+    })
+    const run = (
+      listing: HostBotListing,
+      opts: { search?: string; ignorePinnedOnly?: boolean } = {}
+    ) =>
+      buildHostBotSections({
+        rows: [pinnedHome, unpinnedHome],
+        listings: [listing],
+        collapsedGroups: new Set(),
+        repoHostIdByRepoId: new Map(),
+        search: opts.search ?? '',
+        ignorePinnedOnly: opts.ignorePinnedOnly,
+        drawRow: (r) => ({ row: r, view: {} }),
+        pairedHostId: 'paired',
+        chatTrees: new Map(),
+        chatFolds: {},
+        chatSteps: {},
+        t
+      })
+
+    // Pinned only with 0 pins shows an explicit empty state with Show all bots recovery.
+    const emptyPinned = run(makeListing([], { pinnedOnly: true }))
+    expect(emptyPinned.sections[0]?.data).toEqual([])
+    expect(emptyPinned.sections[0]?.endLines).toEqual([
+      {
+        key: 'pinned-only-empty',
+        text: 'No pinned bots.',
+        action: { kind: 'show-all-bots', label: 'Show all bots' }
+      }
+    ])
+
+    // Lifting Pinned only locally on the phone restores all bots without desktop changes.
+    const recovered = run(makeListing([], { pinnedOnly: true }), { ignorePinnedOnly: true })
+    expect(recovered.sections[0]?.count).toBe(2)
+    expect(recovered.sections[0]?.endLines).toBeUndefined()
+
+    // With Pinned only + Hide paused, searching an unpinned paused bot does not offer Show paused.
+    const pinnedOnlyAndHidePaused = makeListing([`${LOCAL_EXECUTION_HOST_ID}/alpha`], {
+      pinnedOnly: true,
+      hidePausedBots: true
+    })
+    const unpinnedSearch = run(pinnedOnlyAndHidePaused, { search: 'Beta' })
+    expect(unpinnedSearch.pausedMatches).toBe(0)
+    expect(unpinnedSearch.pinnedOnlyHiddenMatches).toBe(1)
+
+    // Searching a pinned paused bot counts it as a paused match that Show paused can reveal.
+    const pinnedSearch = run(pinnedOnlyAndHidePaused, { search: 'Alpha' })
+    expect(pinnedSearch.pausedMatches).toBe(1)
+  })
 })

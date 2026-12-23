@@ -4,9 +4,11 @@ import { ChevronDown, Plus } from 'lucide-react-native'
 import { summarizeBotPreview } from '../../../src/shared/bots/bot-collapsed-preview'
 import type {
   BotsListEndLine,
+  BotsListEndLineActionKind,
   Section,
   WorktreeRowView
 } from '../worktree/workspace-list/workspace-list-types'
+import { MobileBotTextButton } from './MobileBotTextButton'
 import { pressedStyle, spacing, type } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
@@ -132,19 +134,28 @@ export function MobileBotsSectionHeader({
 /** Quiet lines after the last bot: no bots yet, or a computer whose bots can't list. */
 export function MobileBotsListEnd({
   lines,
-  underRows
+  underRows,
+  onAction
 }: {
   lines: readonly BotsListEndLine[]
   /** Under bot rows, the lines start where their names do; else where the header's title does. */
   underRows: boolean
+  onAction?: (kind: BotsListEndLineActionKind) => void
 }) {
   const styles = useThemedStyles(stylesSheet)
   return (
     <View style={[styles.end, underRows && styles.endUnderRows]}>
       {lines.map((line) => (
-        <Text key={line.key} style={styles.endLine}>
-          {line.text}
-        </Text>
+        <View key={line.key} style={styles.endItem}>
+          <Text style={styles.endLine}>{line.text}</Text>
+          {line.action && onAction ? (
+            <MobileBotTextButton
+              label={line.action.label}
+              accent
+              onPress={() => onAction(line.action!.kind)}
+            />
+          ) : null}
+        </View>
       ))}
     </View>
   )
@@ -259,6 +270,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
     gap: spacing.md
   },
   endUnderRows: { paddingLeft: BOT_ROW_TEXT_INSET },
+  endItem: { alignItems: 'flex-start', gap: spacing.xs },
   endLine: { ...type.footnote, color: colors.textSecondary },
   loadingLabel: { ...type.footnote, color: colors.textMuted, alignSelf: 'center', flexShrink: 1 },
   // A quiet row under the bots: its words start where their names do, and it presses like a row.

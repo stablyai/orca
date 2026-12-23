@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { useEffect, useMemo } from 'react'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
@@ -19,6 +19,10 @@ import { useHostBotChatListInputs } from './use-host-bot-chat-trees'
 import { usePublishedBotStatuses } from './use-published-bot-statuses'
 import { hostBotFoldKey } from './host-bot-fold-key'
 import { HOST_BOTS_PAUSED_OPEN_KEY, useHostBotListOpens } from './host-bot-list-opens-store'
+import {
+  setHostBotsIgnorePinnedOnly,
+  useHostBotsIgnorePinnedOnly
+} from './host-bots-shown-all-store'
 import { useSlowPendingKeys } from '../host-screen/workspace-list/use-slow-pending-keys'
 
 const BOTS_LOADING_DELAY_MS = 200
@@ -64,6 +68,15 @@ export function useHostBotSections(args: {
   )
   const showLoading = useSlowPendingKeys(pendingLoadingKeys, BOTS_LOADING_DELAY_MS).has(loadingKey)
   const opens = useHostBotListOpens(args.hostId)
+  const ignorePinnedOnly = useHostBotsIgnorePinnedOnly(args.hostId)
+  const localListing = listings.find((listing) => listing.hostId === LOCAL_EXECUTION_HOST_ID)
+  const desktopPinnedOnly = localListing?.kind === 'listed' && localListing.view.pinnedOnly
+  // Clear the phone-local override once desktop turns Pinned only off so a later re-enable applies.
+  useEffect(() => {
+    if (args.hostId && ignorePinnedOnly && localListing?.kind === 'listed' && !desktopPinnedOnly) {
+      setHostBotsIgnorePinnedOnly(args.hostId, false)
+    }
+  }, [args.hostId, ignorePinnedOnly, localListing?.kind, desktopPinnedOnly])
   const pausedOpen = opens.has(HOST_BOTS_PAUSED_OPEN_KEY)
   const searching = search.trim() !== ''
   const folds = useMemo(
@@ -106,6 +119,7 @@ export function useHostBotSections(args: {
         repoHostIdByRepoId,
         search,
         showPaused,
+        ignorePinnedOnly,
         pausedOpen,
         purposes,
         drawRow: drawBotRow(lastVisited),
@@ -124,6 +138,7 @@ export function useHostBotSections(args: {
       repoHostIdByRepoId,
       search,
       showPaused,
+      ignorePinnedOnly,
       pausedOpen,
       purposes,
       lastVisited,

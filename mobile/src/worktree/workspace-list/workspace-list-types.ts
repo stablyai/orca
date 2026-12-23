@@ -105,8 +105,14 @@ export type SectionRepo = ProjectSectionRepo & {
 // Pending creations name only their project; null belongs under the list’s own header.
 export type SectionPendingCreation = { key: string; repoName: string | null }
 
+export type BotsListEndLineActionKind = 'show-all-bots'
+
 /** One quiet line after a Bots list, keyed by the computer it is about. */
-export type BotsListEndLine = { key: string; text: string }
+export type BotsListEndLine = {
+  key: string
+  text: string
+  action?: { kind: BotsListEndLineActionKind; label: string }
+}
 
 export type Section = {
   /** The list identity; unique even when one header repeats in several host sections. */

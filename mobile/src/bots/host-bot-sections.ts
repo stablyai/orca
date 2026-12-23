@@ -1,8 +1,5 @@
-import {
-  arrangeBotSidebarEntries,
-  DEFAULT_BOT_SIDEBAR_VIEW
-} from '../../../src/shared/bots/bot-sidebar-view'
 import { groupedBy } from '../../../src/shared/collections/grouped-by'
+import { arrangeMobileHostBots } from './host-bot-section-arrange'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
@@ -41,6 +38,8 @@ export type HostBotSections = {
   listedIdentities: ReadonlySet<string>
   /** A search's paused bots the options hide, when they are its only bot matches. */
   pausedMatches?: number
+  /** A search's unpinned bots the Pinned only filter hides, when nothing else matched. */
+  pinnedOnlyHiddenMatches?: number
   /** The section's rows as a phone first draws a long list; the full rows stay in `sections`. */
   capped?: HostBotsCap
 }
@@ -195,29 +194,28 @@ export function buildHostBotSections(inputs: HostBotSectionInputs): HostBotSecti
   }
   // The paired computer's Bot options order and filter every computer's bots: Manual keeps this
   // computer's, then each server's, in their saved orders. Show paused lifts its filter for a search.
-  const saved = local?.kind === 'listed' ? local.view : DEFAULT_BOT_SIDEBAR_VIEW
-  const pinnedKeys =
-    local?.kind === 'listed' && local.pinnedKeys?.length ? new Set(local.pinnedKeys) : null
-  const view = searching && inputs.showPaused ? { ...saved, hidePausedBots: false } : saved
-  const arranged = arrangeBotSidebarEntries(
-    drawn.map((entry) => ({ ...entry.entry, drawn: entry })),
-    view,
-    ({ drawn: entry }) => entry.activity,
-    pinnedKeys
-      ? ({ drawn: entry }) => entry.entryKey !== undefined && pinnedKeys.has(entry.entryKey)
-      : undefined
-  ).map(({ drawn: entry }) => entry)
-  // Matching paused bots the options hide are counted, as the desktop's search does.
-  const pausedMatches =
-    searching && view.hidePausedBots
-      ? drawn.filter(({ entry }) => entry.kind === 'bot' && entry.bot.paused).length
-      : 0
+  const { arranged, pausedMatches, pinnedOnlyHiddenMatches, pinnedOnlyEmptyLine } =
+    arrangeMobileHostBots({
+      local,
+      drawn,
+      total,
+      searching,
+      loading,
+      showPaused: inputs.showPaused,
+      ignorePinnedOnly: inputs.ignorePinnedOnly,
+      t
+    })
   // Nothing shown matches: the section goes, so the list's no-match view shows (with Show paused
-  // when paused bots matched) unless a workspace matches.
+  // or Show all bots when hidden bots matched) unless a workspace matches.
   if (searching && arranged.length === 0) {
-    return { sections: [], listedIdentities, pausedMatches }
+    return {
+      sections: [],
+      listedIdentities,
+      pausedMatches,
+      ...(pinnedOnlyHiddenMatches > 0 ? { pinnedOnlyHiddenMatches } : {})
+    }
   }
-  const lines = searching
+  const lines: BotsListEndLine[] = searching
     ? pausedMatches > 0
       ? [{ key: 'paused-matches', text: pausedMatchesLine(pausedMatches, t) }]
       : []
@@ -225,6 +223,7 @@ export function buildHostBotSections(inputs: HostBotSectionInputs): HostBotSecti
         ...(total === 0 && newBotHostId && !loading && endLines.length === 0
           ? [{ key: 'no-bots', text: t('bots.list.noBotsYet', 'No bots yet.') }]
           : []),
+        ...(pinnedOnlyEmptyLine ? [pinnedOnlyEmptyLine] : []),
         ...endLines
       ]
   // Paused bots fold into one section after the rest; a search lists its matches in place.
