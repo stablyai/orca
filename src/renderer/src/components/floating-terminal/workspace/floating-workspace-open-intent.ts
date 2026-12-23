@@ -18,3 +18,30 @@ export function consumeFloatingTerminalOpenMaximizedIntent(): boolean {
   openMaximizedIntentAt = null
   return Date.now() - requestedAt <= OPEN_MAXIMIZED_INTENT_TTL_MS
 }
+
+// The open panel owns its maximize state; a toggle asked while its lazy chunk loads waits for it.
+let maximizeToggleHandler: (() => void) | null = null
+let pendingMaximizeToggleAt: number | null = null
+
+export function requestFloatingTerminalMaximizeToggle(): void {
+  if (maximizeToggleHandler) {
+    maximizeToggleHandler()
+    return
+  }
+  pendingMaximizeToggleAt = Date.now()
+}
+
+/** Called by the open panel; runs a toggle asked before it was ready, within the same TTL. */
+export function registerFloatingTerminalMaximizeToggle(handler: () => void): () => void {
+  maximizeToggleHandler = handler
+  const requestedAt = pendingMaximizeToggleAt
+  pendingMaximizeToggleAt = null
+  if (requestedAt !== null && Date.now() - requestedAt <= OPEN_MAXIMIZED_INTENT_TTL_MS) {
+    handler()
+  }
+  return () => {
+    if (maximizeToggleHandler === handler) {
+      maximizeToggleHandler = null
+    }
+  }
+}
