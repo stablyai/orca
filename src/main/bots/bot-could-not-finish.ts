@@ -60,6 +60,7 @@ export function notifyBotCouldNotFinish(
     id: `bot-could-not-finish:${bot.id}:${automation.name}`,
     ...notice,
     worktreeId: folderWorkspaceKey(bot.folderWorkspaceId),
+    botId: bot.id,
     ...(tapSession
       ? {
           paneKey: chatPaneKey(tapSession)

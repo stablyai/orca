@@ -6,7 +6,7 @@ Found a security vulnerability? Do not open a public issue or PR; report it priv
 
 ## Local Setup
 
-Install Node 24, the pnpm version in `packageManager` in [`package.json`](https://github.com/stablyai/orca/blob/main/package.json), and the Bun version in [`config/.bun-version`](https://github.com/stablyai/orca/blob/main/config/.bun-version). `pnpm install` compiles native modules, so you also need a C++ toolchain and Python 3 (Xcode Command Line Tools on macOS, Visual Studio Build Tools on Windows, `build-essential` and Electron's libraries on Linux).
+Install Node 24 (24.16.0 or later), the pnpm version in `packageManager` in [`package.json`](https://github.com/stablyai/orca/blob/main/package.json), and the Bun version in [`config/.bun-version`](https://github.com/stablyai/orca/blob/main/config/.bun-version). `pnpm install` compiles native modules, so you also need a C++ toolchain and Python 3 (Xcode Command Line Tools on macOS, Visual Studio Build Tools on Windows, `build-essential` and Electron's libraries on Linux).
 
 ```bash
 pnpm install
@@ -48,7 +48,11 @@ pnpm build
 
 For faster repeat typechecks use `pnpm tc` (or `pnpm tc:node`, `pnpm tc:web`, `pnpm tc:cli`); run `pnpm tc:node` after editing shared tests.
 
-Root checks use the pinned Bun with four threads per project and up to two projects at once. With CPU to spare, try `pnpm tc --bun-threads=8` (up to 16). Different thread counts use separate caches. The E2E lint check caps Bun at 16 threads. Each project stores incremental results in `.cache/typecheck/bun/`. Linked worktrees copy missing results from the primary checkout when available. Run `pnpm tc` there to prime the cache. PRs restore a seed from main’s ARM Linux cache, refreshed hourly and on toolchain or dependency changes. Local checks reuse their own cache across pulls. Deleting the local cache forces a fresh check in the primary checkout.
+Root checks use the pinned Bun with four threads per project and up to two projects at once. With CPU to spare, try `pnpm tc --bun-threads=8` (up to 16). Different thread counts use separate caches. The E2E lint check caps Bun at 16 threads.
+
+Each worktree keeps its own incremental results in `.cache/typecheck/bun/` across pulls. A successful local project check shares an updated snapshot in the clone’s Git directory under `orca-cache/bun-typecheck-v1/`. A worktree missing that project’s cache can start from a compatible snapshot less than seven days old, even if the primary checkout is idle. Bun rechecks affected files. An ARM Linux job refreshes the separate PR cache from `main` hourly and on toolchain or dependency changes.
+
+Only share caches between trusted worktrees. The checksum detects corruption, but anyone with write access to the clone can replace the snapshot. Set `ORCA_TYPECHECK_SHARED_CACHE=0` to disable both reading and publishing. For a cold check, also remove the worktree’s `.cache/typecheck/bun/` before running `pnpm tc`.
 
 CLI builds use tsrs on Apple Silicon and supported Linux hosts. Set `ORCA_CLI_BUILD_COMPILER=bun` to use Bun checking and TypeScript emission instead.
 

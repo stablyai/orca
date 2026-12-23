@@ -8,6 +8,7 @@ it('drops a Home open still waiting on its host once a newer open or leaving the
   const opener = botCardChatOpener({
     ready: () => new Promise(() => {}),
     show: () => {},
+    room: () => {},
     home: (target, current) => waiting.push([target.id, current])
   })
 
