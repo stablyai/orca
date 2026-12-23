@@ -94,6 +94,8 @@ export type WorktreeCreationRequest = {
   agent: TuiAgent | null
   /** Renderer-owned route decision captured at submit time and reused on retry. */
   agentLaunchRoute?: AgentLaunchRoute
+  /** Both surfaces are available. Leave the agent launch to the window until checkout finishes. */
+  canSwitchToChat?: boolean
   launchInputs?: ReturnType<typeof agentPickerLaunchInputs>
   legacyLaunchInputs?: ReturnType<typeof agentPickerLaunchInputs>
   creationStartup?: {
@@ -258,6 +260,16 @@ export function pendingCreationChatOptions(
         entry?.request.launchInputs?.sessionOptions)
 }
 
+export function canSwitchCreationToChat(entry: PendingWorktreeCreation): boolean {
+  return (
+    entry.status === 'creating' &&
+    !entry.request.hookPreparation &&
+    entry.request.canSwitchToChat === true &&
+    entry.request.agentLaunchRoute === 'terminal-tui' &&
+    entry.request.agent !== null
+  )
+}
+
 /** True when this creation ends in a native chat, so its pending surface is the chat itself. */
 export function pendingCreationOpensNativeChat(
   entry: Pick<PendingWorktreeCreation, 'phase' | 'request' | 'chatLaunchPick'>
@@ -278,19 +290,14 @@ export function findPendingWorktreeCreationId(
   if (!pendingCreations || !worktreeId) {
     return null
   }
-  return (
-    Object.values(pendingCreations).find((entry) => {
-      if (
-        entry.status !== 'creating' ||
-        !entry.worktreeId ||
-        !worktreeIdsEqual(entry.worktreeId, worktreeId)
-      ) {
-        return false
-      }
-      const host = entry.request.workspaceRunContext?.hostId ?? entry.request.executionHostId
-      return !target || !host || (typeof target === 'function' ? target(host) : host === target)
-    })?.creationId ?? null
-  )
+  const match = Object.values(pendingCreations).find(({ status, worktreeId: id, request }) => {
+    if (status !== 'creating' || !id || !worktreeIdsEqual(id, worktreeId)) {
+      return false
+    }
+    const host = request.workspaceRunContext?.hostId ?? request.executionHostId
+    return !target || !host || (typeof target === 'function' ? target(host) : host === target)
+  })
+  return match?.creationId ?? null
 }
 
 export function findPendingLinkedWorkItemCreationId(

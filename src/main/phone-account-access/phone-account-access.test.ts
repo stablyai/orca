@@ -29,8 +29,11 @@ import {
 import { publishSystemResume, publishSystemSuspend } from '../power/system-power-lifecycle'
 import { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { OrcaRuntimeRpcServer } from '../runtime/rpc/server/runtime-rpc'
+import { AccountPhonesStore } from './account-phones-store'
+import { SignedInPhones } from './signed-in-phones'
 import { PhoneAccountAccess } from './phone-account-access'
 import { PhonePassVerifier } from './phone-pass-verifier'
+import { TeammatePhones } from './teammate-phones'
 import {
   AUTH,
   auth,
@@ -61,6 +64,7 @@ const profile = { ...createDefaultLocalOrcaProfile(1), cloud: identity }
 let root = ''
 let server: OrcaRuntimeRpcServer
 let access: PhoneAccountAccess
+let phones: SignedInPhones
 let connector: ConnectorCloud
 let machine: ReturnType<typeof fakeMachine>
 let wake: FakeWakeSockets
@@ -181,6 +185,7 @@ const opened = (index = 0, key = phone.secretKey, requestId = 'open-1') => {
 }
 
 function build(kind: 'desktop' | 'serve' = 'desktop'): PhoneAccountAccess {
+  const passes = new PhonePassVerifier({ origin: AUTH, fetchImpl: authFetch })
   return new PhoneAccountAccess({
     cloud: connector,
     kind,
@@ -190,9 +195,15 @@ function build(kind: 'desktop' | 'serve' = 'desktop'): PhoneAccountAccess {
       publicKey: server.getE2EEPublicKey() ?? ''
     }),
     onComputerReady: () => () => {},
-    passes: new PhonePassVerifier({ origin: AUTH, fetchImpl: authFetch }),
+    passes,
+    teammates: new TeammatePhones({
+      passes,
+      endPhones: (ended) => server.endTeammatePhones(ended)
+    }),
     mintCode: (name, proved) => server.createAccountPhoneOffer(name, proved),
-    endPhones: (removed) => server.endAccountPhones(removed),
+    endPhones: () => server.endAccountPhones(),
+    linkedAccount: () => 'ada',
+    phones,
     discardCode: (deviceId) => server.discardPendingMobilePairingDevice(deviceId),
     random: () => 0.5
   })
@@ -288,6 +299,15 @@ beforeEach(async () => {
   })
   connector.connect()
   initializeActiveTeamProfile(root, profile)
+  phones = new SignedInPhones({
+    store: new AccountPhonesStore(root),
+    signedInAccount: () => account,
+    signOutPhone: async () => true,
+    reportOpened: async () => true,
+    endPhones: (removed) => server.endAccountPhones(removed),
+    forgetPhones: (kept) => server.forgetAccountPhones(kept)
+  })
+  await phones.load()
   access = build()
 })
 

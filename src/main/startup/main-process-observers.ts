@@ -74,7 +74,7 @@ export function initializeMainProcessObservers(store: Store): void {
       : holdPowerSaveBlocker('prevent-app-suspension')
   })
   state.stopDesktopPresenceReporter = startDesktopPresenceReporter({
-    readAway: () => readDesktopAwayState(powerMonitor),
+    readAway: (recentInputSeconds) => readDesktopAwayState(powerMonitor, recentInputSeconds),
     listTargets: listCapableSharedControlSockets,
     subscribePowerEvents: ({ away, back }) => {
       powerMonitor.on('suspend', away)

@@ -22,6 +22,8 @@ test('adds workspace chats to a grid without replacing drafts, then removes a vi
   await page.evaluate(() =>
     window.__store!.getState().updateSettings({
       uiLanguage: 'en',
+      sidebarSectionsIntro: 'dismissed',
+      agentCliUpdateMode: 'off',
       nativeChatProviders: { claude: true },
       hostSettingOverrides: { local: { displayLabel: 'Local test host' } }
     })
@@ -306,6 +308,8 @@ test('adds bot chats from the bot row menu and preserves their drafts @golden', 
   await page.evaluate(() =>
     window.__store!.getState().updateSettings({
       uiLanguage: 'en',
+      sidebarSectionsIntro: 'dismissed',
+      agentCliUpdateMode: 'off',
       hostSettingOverrides: { local: { displayLabel: 'Local test host' } }
     })
   )
