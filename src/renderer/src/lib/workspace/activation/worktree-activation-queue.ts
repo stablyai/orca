@@ -1,4 +1,5 @@
 import { useAppStore } from '@/store/index'
+import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
 import { sleepingAgentRecordIndex } from '@/store/terminals/sleep/sleeping-agent-record-index'
 import { getProviderSessionClaimKey } from '../../../../../shared/agent-session/lifecycle/resume/sleeping-record-legacy-pane-key'
 import { dispatchHibernatedAgentWake } from '../../agent-session/resume/hibernated-agent-wake-owners'
@@ -28,11 +29,8 @@ function rememberWake(owner: string, worktreeId: string, wake: Wake) {
       .entries(records, worktreeId)
       .map(([key, record]) => [key, getProviderSessionClaimKey(record)] as const)
   )
-  const unsubscribe = useAppStore.subscribe((state, previous) => {
-    const current = state.sleepingAgentSessionsByPaneKey
-    if (current === previous.sleepingAgentSessionsByPaneKey) {
-      return
-    }
+  const unsubscribe = subscribeAppStoreKeys(['sleepingAgentSessionsByPaneKey'], () => {
+    const current = useAppStore.getState().sleepingAgentSessionsByPaneKey
     for (const [key, claim] of claims) {
       const record = current[key]
       if (!record || getProviderSessionClaimKey(record) !== claim) {
