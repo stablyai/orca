@@ -33028,6 +33028,7 @@
         "otherToBox": "Maj+Entrée permet de répondre dans la zone de commentaire, pour joindre des fichiers",
         "sendOther": "Envoyer la réponse",
         "answered": "Répondue",
+        "showInChat": "Afficher dans la conversation",
         "answeredCount": "Réponses : {{count}} sur {{total}}",
         "change": "Modifier",
         "answeredSkippedCount": "Réponses : {{count}}, ignorées : {{skipped}}",

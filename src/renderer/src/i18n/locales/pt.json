@@ -32802,6 +32802,7 @@
         "otherToBox": "Pressione Shift+Enter para responder no campo de comentários, onde você pode anexar arquivos",
         "sendOther": "Enviar resposta",
         "answered": "Respondida",
+        "showInChat": "Mostrar no chat",
         "answeredCount": "{{count}} de {{total}} respondidas",
         "change": "Alterar",
         "answeredSkippedCount": "Respondidas: {{count}}, puladas: {{skipped}}",

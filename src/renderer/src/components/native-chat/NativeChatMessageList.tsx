@@ -1,3 +1,4 @@
+import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import type { NativeChatMessageListProps } from './native-chat-message-list-props'
 import { nativeChatTranscriptOuterClass } from './appearance/native-chat-appearance-style'
 import { NativeChatTranscriptViewport } from './NativeChatTranscriptViewport'
@@ -57,6 +58,7 @@ import { NativeChatPullRequestChangeContext } from './tools/pull-requests/Native
 import { useNativeChatTranscriptTail } from './conversation/slots/native-chat-transcript-tail-row'
 import { useRereadWorkersOnNewRows } from './native-chat-workers-context'
 import { NativeChatBotHomeScope } from './NativeChatBotHomeScope'
+import { useNativeChatVisualOwner } from './media/visuals/native-chat-visual-owner'
 
 const NO_SLOTS: readonly NativeChatTranscriptSlot[] = []
 
@@ -86,6 +88,7 @@ export function NativeChatMessageList({
   structuredAttachments = false,
   workerChip
 }: NativeChatMessageListProps): React.JSX.Element {
+  const visualOwner = useNativeChatVisualOwner()
   const receipts = useNativeChatQuestionReceipts(journalItems)
   const settledTurns = useNativeChatHeldSettledTurns(
     journalSettledTurns,
@@ -277,6 +280,8 @@ export function NativeChatMessageList({
     subagentId,
     transcriptKey,
     session,
+    hostId: visualOwner ? getRuntimeTargetHostId(visualOwner.target) : undefined,
+    workspaceId: visualOwner?.worktreeId,
     isVisible,
     loadEarlier: olderHistory.loadEarlier,
     offerManualPaging: olderHistory.offerManualPaging,

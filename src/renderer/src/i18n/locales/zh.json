@@ -32356,6 +32356,7 @@
         "skip": "跳过",
         "skipQuestion": "跳过此问题",
         "answered": "已回答",
+        "showInChat": "在聊天中查看",
         "answeredCount": "已回答 {{count}}/{{total}}",
         "change": "更改"
       },

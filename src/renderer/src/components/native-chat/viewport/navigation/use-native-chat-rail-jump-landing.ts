@@ -10,6 +10,7 @@ export type NativeChatRailJump = {
   requestId: number
   offset?: number
   highlight?: true
+  botQuestion?: { itemUid: string; questionId: string }
   signal: AbortSignal
 }
 
@@ -160,9 +161,13 @@ export function useNativeChatRailJumpLanding({
     const memberSelector = memberId
       ? `[data-native-chat-bot-fold-member="${CSS.escape(memberId)}"]`
       : null
+    const questionSelector = railJump.botQuestion
+      ? `[data-bot-needs-you-item="${CSS.escape(railJump.botQuestion.itemUid)}"][data-bot-needs-you-question="${CSS.escape(railJump.botQuestion.questionId)}"]`
+      : null
     const targetOf = (): HTMLElement | null => {
       const row = nativeChatTranscriptSlotRow(root, index)
-      return memberSelector ? (row?.querySelector<HTMLElement>(memberSelector) ?? null) : row
+      const selector = questionSelector ?? memberSelector
+      return selector ? (row?.querySelector<HTMLElement>(selector) ?? null) : row
     }
     const finish = (target: HTMLElement | null): void => {
       if (target && memberId) {
@@ -172,7 +177,11 @@ export function useNativeChatRailJumpLanding({
         cancelHighlight.current?.()
         cancelHighlight.current = highlightRailMessage(
           root,
-          memberSelector ?? `[data-native-chat-message-id="${CSS.escape(railJump.messageId)}"]`
+          (questionSelector
+            ? `[data-native-chat-message-id="${CSS.escape(railJump.messageId)}"] ${questionSelector}`
+            : null) ??
+            memberSelector ??
+            `[data-native-chat-message-id="${CSS.escape(railJump.messageId)}"]`
         )
       }
       complete(railJump, target !== null)

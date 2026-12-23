@@ -32672,6 +32672,7 @@
         "otherToBox": "Shift+Enter를 누르면 댓글 입력란에서 파일을 첨부하여 답변할 수 있습니다",
         "sendOther": "답변 보내기",
         "answered": "답변함",
+        "showInChat": "대화에서 보기",
         "answeredCount": "{{total}}개 중 {{count}}개 답변함",
         "change": "변경",
         "answeredSkippedCount": "{{count}}개 답변함, {{skipped}}개 건너뜀",

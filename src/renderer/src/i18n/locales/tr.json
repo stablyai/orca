@@ -31772,6 +31772,7 @@
         "otherToBox": "Dosya eklemek için Shift+Enter ile yanıtınızı yorum kutusuna taşıyın",
         "sendOther": "Yanıtı gönder",
         "answered": "Yanıtlandı",
+        "showInChat": "Sohbette göster",
         "answeredCount": "{{count}}/{{total}} yanıtlandı",
         "change": "Değiştir",
         "replacedByNewer": "Daha yeni bir soruyla değiştirildi",

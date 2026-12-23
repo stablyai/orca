@@ -32552,6 +32552,7 @@
         "otherToBox": "按 Shift+Enter 可在留言方塊中回答，以便附加檔案",
         "sendOther": "傳送回答",
         "answered": "已回答",
+        "showInChat": "在聊天中查看",
         "answeredCount": "已回答 {{count}}/{{total}}",
         "change": "變更",
         "answeredSkippedCount": "已回答 {{count}} 題，已跳過 {{skipped}} 題",

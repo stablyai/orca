@@ -10,6 +10,7 @@ export const NATIVE_CHAT_HISTORY_JUMP_MAX_PAGES = 1000
 /** A rail pick, or the subagent a view shows, whose spawn may sit in older history. */
 export type NativeChatHistoryJumpTarget =
   | { kind: 'rail'; id: string }
+  | { kind: 'bot-question'; itemUid: string; questionId: string; requestId: number }
   /** `budget` counts down the older pages it may read, shared by every try; spent, it is `budget-exhausted`. */
   | { kind: 'item'; id: string; offset?: number; sequence?: number; budget?: { pages: number } }
   | { kind: 'subagent'; agentId: string }
@@ -104,7 +105,10 @@ export function useNativeChatHistoryJump({
       signal: AbortSignal
     ): Promise<HistoryJumpResult> => {
       const budget = target.kind === 'item' ? target.budget : undefined
-      let retryAfterActivation = target.kind === 'subagent' || (target.kind === 'item' && !budget)
+      let retryAfterActivation =
+        target.kind === 'subagent' ||
+        target.kind === 'bot-question' ||
+        (target.kind === 'item' && !budget)
       let pages = 0
       for (;;) {
         if (signal.aborted) {
@@ -115,7 +119,10 @@ export function useNativeChatHistoryJump({
           return 'landed'
         }
         // A linked message may be newer than the warm tail, even when older history is exhausted.
-        if (target.kind === 'item' && !budget && committedRef.current.readCurrent === false) {
+        if (
+          (target.kind === 'bot-question' || (target.kind === 'item' && !budget)) &&
+          committedRef.current.readCurrent === false
+        ) {
           await nextCommit(signal, false)
           continue
         }
