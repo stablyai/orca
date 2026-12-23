@@ -180,7 +180,9 @@ it('keeps one saved image in the first read slot when the file path arrives afte
   expect(paths).toHaveLength(2)
   await Promise.all(paths.map((path) => store.whenWritten(path)))
   await expect(readFile(source)).rejects.toMatchObject({ code: 'ENOENT' })
-  expect(await readFile(paths[0]!)).toEqual(PNG)
+  const savedImage = await readFile(paths[0]!)
+  expect(savedImage).toHaveLength(PNG.length)
+  expect(savedImage.equals(PNG)).toBe(true)
 
   const blocks = [
     structuredAgentSessionToolCallBlock(first, 'first'),
