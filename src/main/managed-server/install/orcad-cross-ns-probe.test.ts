@@ -212,6 +212,48 @@ describe('runOrcadInternalCrossNsSocketProbe loopback timeout fallback', () => {
     expect(result).toBe('MISSING_SOCK')
   })
 
+  it('rechecks orcad.lock and returns MISSING_SOCK when the lock appears while loopback TCP is pending', async () => {
+    const dir = tempDir()
+    const metaPath = join(dir, 'orca-runtime.json')
+    const lockPath = join(dir, 'orcad.lock')
+    writeFileSync(
+      metaPath,
+      JSON.stringify({
+        pid: 424242,
+        transports: [{ kind: 'websocket', endpoint: 'ws://127.0.0.1:6800' }]
+      })
+    )
+    const pendingTimeout = runProbe({
+      metaPath,
+      lockPath,
+      socket: new HangingTcpSocket(),
+      loopbackDeps: procNetDeps(`${PROC_TCP_HEADER}\n`)
+    })
+    writeFileSync(lockPath, JSON.stringify({ pid: 424243 }))
+    expect(await pendingTimeout).toBe('MISSING_SOCK')
+
+    const dir2 = tempDir()
+    const metaPath2 = join(dir2, 'orca-runtime.json')
+    const lockPath2 = join(dir2, 'orcad.lock')
+    writeFileSync(
+      metaPath2,
+      JSON.stringify({
+        pid: 424242,
+        transports: [{ kind: 'websocket', endpoint: 'ws://127.0.0.1:6800' }]
+      })
+    )
+    const socket2 = new HangingTcpSocket()
+    const pendingEtimedout = runProbe({
+      metaPath: metaPath2,
+      lockPath: lockPath2,
+      socket: socket2,
+      loopbackDeps: procNetDeps(`${PROC_TCP_HEADER}\n`)
+    })
+    writeFileSync(lockPath2, JSON.stringify({ pid: 424244 }))
+    socket2.emit('error', errno('ETIMEDOUT'))
+    expect(await pendingEtimedout).toBe('MISSING_SOCK')
+  })
+
   it('recovers as CLEAN when ETIMEDOUT fires before connect and no listener exists', async () => {
     const dir = tempDir()
     const metaPath = join(dir, 'orca-runtime.json')

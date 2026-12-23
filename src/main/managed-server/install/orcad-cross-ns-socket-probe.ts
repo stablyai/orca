@@ -122,10 +122,12 @@ export function runOrcadInternalCrossNsSocketProbe(
         socket.destroy()
         done(value)
       }
+      const timeoutRefusedResult = (): string =>
+        refusedResult === 'CLEAN' && existsSync(lockPath) ? 'MISSING_SOCK' : refusedResult
       const onTimeout = (): void => {
         finish(
           !connected && hasNoLinuxLoopbackTcpListener(host, port, options?.loopbackDeps)
-            ? refusedResult
+            ? timeoutRefusedResult()
             : 'UNKNOWN'
         )
       }
@@ -208,12 +210,15 @@ export function runOrcadInternalCrossNsSocketProbe(
       socket.on('close', () => finish('UNKNOWN'))
       socket.on('timeout', onTimeout)
       socket.on('error', (error: NodeJS.ErrnoException) => {
+        if (error?.code === 'ECONNREFUSED') {
+          finish(refusedResult)
+          return
+        }
         finish(
-          error?.code === 'ECONNREFUSED' ||
-            (error?.code === 'ETIMEDOUT' &&
-              !connected &&
-              hasNoLinuxLoopbackTcpListener(host, port, options?.loopbackDeps))
-            ? refusedResult
+          error?.code === 'ETIMEDOUT' &&
+            !connected &&
+            hasNoLinuxLoopbackTcpListener(host, port, options?.loopbackDeps)
+            ? timeoutRefusedResult()
             : 'UNKNOWN'
         )
       })

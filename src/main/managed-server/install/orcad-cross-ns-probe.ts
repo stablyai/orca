@@ -64,7 +64,8 @@ export const CROSS_NS_NODE_SOCKET_PROBE =
   'function tcp(er){try{const u=new URL(w);if(u.protocol!=="ws:")return false;' +
   'const h=u.hostname.replace(/^\\[|\\]$/g,""),p=Number(u.port||80);let buf=Buffer.alloc(0),sent=false,fin=false,conn=false;' +
   'const done=(v)=>{if(!fin){fin=true;clearTimeout(tm);t.destroy();E(v);}};' +
-  'const onTo=()=>done(!conn&&nl(h,p)?er:"UNKNOWN");' +
+  'const rv=()=>er==="CLEAN"&&X(l)?"MISSING_SOCK":er;' +
+  'const onTo=()=>done(!conn&&nl(h,p)?rv():"UNKNOWN");' +
   'const t=net.createConnection({host:h,port:p});const tm=setTimeout(onTo,1000);t.setTimeout(1000);' +
   't.on("connect",()=>{conn=true;t.write(`GET / HTTP/1.1\\r\\nHost: ${u.host}\\r\\nUpgrade: websocket\\r\\nConnection: Upgrade\\r\\nSec-WebSocket-Key: AAAAAAAAAAAAAAAAAAAAAA==\\r\\nSec-WebSocket-Version: 13\\r\\n\\r\\n`);});' +
   't.on("data",(ch)=>{buf=Buffer.concat([buf,ch]);if(buf.length>8192)return done("UNKNOWN");' +
@@ -78,7 +79,7 @@ export const CROSS_NS_NODE_SOCKET_PROBE =
   'if((b[0]&15)===8)return done(f.includes("Invalid e2ee_hello")?"BUSY":"UNKNOWN");' +
   'try{const j=JSON.parse(f);done(j&&j.type==="e2ee_ready"?(!kp||j.desktopPublicKeyB64===kp?"BUSY":typeof j.desktopPublicKeyB64==="string"?er:"UNKNOWN"):"UNKNOWN");}catch{done("UNKNOWN");}});' +
   't.on("end",()=>done("UNKNOWN"));t.on("close",()=>done("UNKNOWN"));t.on("timeout",onTo);' +
-  't.on("error",(te)=>done(te&&(te.code==="ECONNREFUSED"||(te.code==="ETIMEDOUT"&&!conn&&nl(h,p)))?er:"UNKNOWN"));return true;}catch{return false;}}' +
+  't.on("error",(te)=>done(te&&te.code==="ECONNREFUSED"?er:te&&te.code==="ETIMEDOUT"&&!conn&&nl(h,p)?rv():"UNKNOWN"));return true;}catch{return false;}}' +
   'if(!s){if(w&&tcp(X(l)?"MISSING_SOCK":"CLEAN"))return;E(X(l)||X(m)?"BAD_META":"CLEAN");}' +
   'const c=net.createConnection(s);c.setTimeout(1000);' +
   'c.on("connect",()=>{c.destroy();E("BUSY");});c.on("timeout",()=>{c.destroy();E("UNKNOWN");});' +
