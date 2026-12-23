@@ -1,4 +1,6 @@
 import { getMainHttpClient } from '../network/http-client'
+import { OpenAiRealtimeTranscriptionStream } from './openai-realtime-transcription-stream'
+import { writePcm16Samples } from './pcm16-samples'
 import { resampleToRate } from './stt-audio-resample'
 import type { CloudTranscriptionTarget } from './cloud-transcription-target'
 import {
@@ -28,14 +30,6 @@ export function sanitizeOpenAiTranscriptionErrorMessage(message: string, apiKey 
     .trim()
 
   return sanitized || 'Transcription request failed'
-}
-
-function writePcm16Samples(view: DataView, samples: Float32Array, offset: number): void {
-  for (let i = 0; i < samples.length; i += 1) {
-    const clamped = Math.max(-1, Math.min(1, samples[i]))
-    const value = clamped < 0 ? clamped * 0x8000 : clamped * 0x7fff
-    view.setInt16(offset + i * 2, Math.round(value), true)
-  }
 }
 
 function encodePcm16Wav(chunks: Float32Array[], sampleRate: number): Buffer<ArrayBuffer> {
@@ -107,17 +101,21 @@ export class OpenAiTranscriptionSession {
   private chunks: Float32Array[] = []
   private audioSamples = 0
   private readonly abortController = new AbortController()
+  private stream: OpenAiRealtimeTranscriptionStream | null = null
 
   constructor(
     private readonly readTarget: () => CloudTranscriptionTarget | Promise<CloudTranscriptionTarget>,
     private readonly language?: string,
-    private readonly vocabulary: readonly string[] = []
+    private readonly vocabulary: readonly string[] = [],
+    /** The target may name a streaming URL, so it is read when audio starts. */
+    private readonly mayStream = false
   ) {}
 
   cancel(): void {
     this.chunks = []
     this.audioSamples = 0
     this.abortController.abort()
+    this.stream?.cancel()
   }
 
   /** Keeps audio up to the 10-minute upload cap; returns true on the chunk that reaches it. */
@@ -130,6 +128,13 @@ export class OpenAiTranscriptionSession {
     const kept = normalized.slice(0, room)
     this.audioSamples += kept.length
     this.chunks.push(kept)
+    if (this.mayStream) {
+      this.stream ??= new OpenAiRealtimeTranscriptionStream(
+        Promise.resolve().then(this.readTarget),
+        this.language
+      )
+      this.stream.send(kept)
+    }
     return this.audioSamples === MAX_CLOUD_AUDIO_SAMPLES
   }
 
@@ -141,6 +146,15 @@ export class OpenAiTranscriptionSession {
     const target = await this.readTarget()
     const chunks = this.chunks
     this.chunks = []
+    // One deadline covers the streamed answer and the upload that replaces it.
+    const timeout = AbortSignal.timeout(cloudTranscriptionTimeoutMs(this.audioSamples))
+    if (this.stream) {
+      const streamed = await this.stream.finish()
+      this.abortController.signal.throwIfAborted()
+      if (streamed !== null) {
+        return streamed.trim()
+      }
+    }
     const wav = encodePcm16Wav(chunks, CLOUD_TRANSCRIPTION_SAMPLE_RATE)
     const wavBlob = new Blob([wav], { type: 'audio/wav' })
     const buildForm = (includeKeywords: boolean): { form: FormData; hasKeywords: boolean } => {
@@ -169,7 +183,6 @@ export class OpenAiTranscriptionSession {
     }
 
     const initial = buildForm(true)
-    const timeout = AbortSignal.timeout(cloudTranscriptionTimeoutMs(this.audioSamples))
     try {
       return await upload(
         target,

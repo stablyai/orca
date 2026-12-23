@@ -60,6 +60,8 @@ export type OpenAiCompatibleSpeechProvider = {
   model: string
   /** Empty for servers that take no key. */
   apiKey: string
+  /** Send audio while speaking, over the server's Realtime transcription socket. */
+  streamAudio?: boolean
 }
 
 export type OpenAiCompatibleSpeechProviderSummary = Omit<

@@ -26,6 +26,16 @@ export function openAiCompatibleTranscriptionUrl(baseUrl: string): string {
   return url.toString()
 }
 
+/** The Realtime transcription socket beside the upload URL: http is ws, https is wss. */
+export function openAiCompatibleRealtimeUrl(baseUrl: string): string {
+  const url = new URL(openAiCompatibleTranscriptionUrl(baseUrl))
+  url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:'
+  url.pathname = `${url.pathname.slice(0, -TRANSCRIPTION_PATH.length)}/realtime`
+  url.searchParams.set('intent', 'transcription')
+  url.hash = ''
+  return url.toString()
+}
+
 /** Whether a saved key may be reused: both base URLs must reach the same valid endpoint. */
 export function isSameOpenAiCompatibleEndpoint(savedBaseUrl: string, baseUrl: string): boolean {
   try {
