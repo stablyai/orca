@@ -43,7 +43,7 @@ export const SPEECH_READ_ALOUD_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     params: ReadAloudSynthesize,
-    handler: async (params) => {
+    handler: async (params, { runtime }) => {
       // A code, not the store's message: the phone sends this reply to its own voice.
       const provider = await readReadAloudServer().catch(() => {
         throw new InvalidArgumentError('read_aloud_unreadable')
@@ -52,7 +52,8 @@ export const SPEECH_READ_ALOUD_METHODS = [
         throw new InvalidArgumentError('read_aloud_not_configured')
       }
       try {
-        return await synthesizeReadAloudClip(provider, params.text)
+        const speed = runtime.requireStore().getSettings().voice?.callReplyRate
+        return await synthesizeReadAloudClip(provider, params.text, speed)
       } catch (error) {
         if (error instanceof ReadAloudSynthesisError) {
           // Codes only, here and to the phone: provider prose can echo a key too short to redact.

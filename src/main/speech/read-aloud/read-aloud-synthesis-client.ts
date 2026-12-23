@@ -30,7 +30,8 @@ export class ReadAloudSynthesisError extends Error {
 /** Turns one segment of text into one mp3 clip with the saved voice server. */
 export async function synthesizeReadAloudClip(
   provider: ReadAloudServer,
-  text: string
+  text: string,
+  speed = 1
 ): Promise<ReadAloudClip> {
   const url = openAiCompatibleSpeechUrl(provider.baseUrl)
   // A plain timer (not AbortSignal.timeout) so the deadline also covers reading the body.
@@ -52,7 +53,9 @@ export async function synthesizeReadAloudClip(
           model: provider.model,
           input: text,
           voice: provider.voice,
-          response_format: 'mp3'
+          response_format: 'mp3',
+          // Sent only when changed: some OpenAI-compatible servers reject unknown fields.
+          ...(speed === 1 ? {} : { speed })
         })
       })
       .catch((error: unknown) => {
