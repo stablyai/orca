@@ -255,21 +255,23 @@ describe('released orchestration worker remote-head cleanup invariants', () => {
     })
     commitFile(api.checkoutPath, 'api.txt')
     git(api.repo.path, ['branch', 'coordinator', 'worker'])
-    const landingReasons = async (prCache?: PRCacheView<PRInfo>) => {
+    const scanBoth = (prCache?: PRCacheView<PRInfo>) => {
       const head = git(web.checkoutPath, ['rev-parse', 'HEAD'])
-      const { reasons } = await scan(web.repo, web.checkoutPath, 'refs/heads/worker', head, {
+      return scan(web.repo, web.checkoutPath, 'refs/heads/worker', head, {
         baseRef: web.baseRef,
         coordinatorBranch: 'coordinator',
         companion: api,
         prCache
       })
-      return reasons.filter((reason) => reason !== 'inactive')
     }
+    const landingReasons = async (prCache?: PRCacheView<PRInfo>) =>
+      (await scanBoth(prCache)).reasons.filter((reason) => reason !== 'inactive')
     const squashIntoBase = (repo: Repo) => {
       git(repo.path, ['merge', '--squash', 'worker'])
       git(repo.path, ['commit', '-m', 'squash'])
     }
     expect(await landingReasons()).toEqual(['orchestration-worker'])
+    expect((await scanBoth()).git.merge?.anchorUnchanged).toBe(true)
 
     commitFile(web.checkoutPath, 'web.txt')
     squashIntoBase(web.repo)

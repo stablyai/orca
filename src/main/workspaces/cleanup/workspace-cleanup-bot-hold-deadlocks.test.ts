@@ -216,7 +216,13 @@ describe('bot workspace cleanup hold deadlocks', () => {
     ]).toEqual([['bot-work-active'], unv, unv, unv, unv])
   })
 
-  it('waits for the user of an open agent when only another repo of the workspace merged', () => {
+  it.each([
+    ['merged', { headInDefaultBranch: true, companionMerged: true }],
+    [
+      'reached the coordinator branch',
+      { headInDefaultBranch: false, headInCoordinatorBranch: true, companionMerged: false }
+    ]
+  ])('waits for the user of an open agent when only another repo %s', (_name, landed) => {
     const store = partialRuntimeStore({
       getRepos: () => [repo],
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: holds read botOwner and linkedPR.
@@ -230,7 +236,7 @@ describe('bot workspace cleanup hold deadlocks', () => {
         prCache: {},
         botHomeKeys: new Set(),
         input: {
-          reasons: ['merged'],
+          reasons: [],
           blockers: [],
           lastActivityAt: NOW - idleMs,
           git: {
@@ -238,7 +244,7 @@ describe('bot workspace cleanup hold deadlocks', () => {
             upstreamAhead: 0,
             upstreamBehind: 0,
             checkedAt: NOW,
-            merge: { headInDefaultBranch: true, aheadOfDefault: 1, companionMerged: true }
+            merge: { ...landed, aheadOfDefault: 1, anchorUnchanged: true }
           }
         },
         automationIndex: buildBotAutomationIndex(store),

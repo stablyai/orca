@@ -44,6 +44,8 @@ export type WorkspaceCleanupMergeEvidence = {
   headInCoordinatorBranch?: boolean
   /** This evidence is a companion repo's, whose merged review is left out: its number and head are not the row's. */
   companionMerged?: boolean
+  /** The row's own repo holds no commits, although a companion's evidence stands in for it here. */
+  anchorUnchanged?: boolean
 }
 
 export type WorkspaceCleanupInactivityInput = {

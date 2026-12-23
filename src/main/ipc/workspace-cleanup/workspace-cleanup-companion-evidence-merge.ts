@@ -64,7 +64,9 @@ function moreCarefulMerge(
       companion.headInDefaultBranch || companion.mergedReview?.containsHead === true,
     aheadOfDefault: companion.aheadOfDefault,
     headInCoordinatorBranch: companion.headInCoordinatorBranch,
-    companionMerged: getWorkspaceCleanupMergeReasons(companion).includes('merged')
+    companionMerged: getWorkspaceCleanupMergeReasons(companion).includes('merged'),
+    anchorUnchanged:
+      row.anchorUnchanged || getWorkspaceCleanupMergeReasons(row).includes('unchanged')
   }
 }
 
