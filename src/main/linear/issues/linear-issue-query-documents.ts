@@ -3,6 +3,7 @@ import type { LinearIssueWriteRecord } from './linear-issue-write-support'
 
 export type LinearIssueListOptions = {
   teamId?: string
+  teamIds?: string[]
   attributeFilter?: LinearIssueAttributeFilter | null
   /** Skip description and labels when the caller only returns summaries. */
   summaryOnly?: boolean

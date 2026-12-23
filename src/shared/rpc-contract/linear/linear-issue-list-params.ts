@@ -6,7 +6,8 @@ import { LinearIssueAttributeFilterSchema } from './linear-issue-attribute-filte
 export const LegacyListIssues = lazyZodSchema(() =>
   z
     .object({
-      filter: z.enum(['assigned', 'created', 'all', 'completed']).optional(),
+      filter: z.enum(['assigned', 'created', 'all', 'completed', 'open']).optional(),
+      teamIds: z.array(z.uuid()).optional(),
       limit: OptionalFiniteNumber,
       workspaceId: OptionalString,
       attributeFilter: LinearIssueAttributeFilterSchema.optional()
