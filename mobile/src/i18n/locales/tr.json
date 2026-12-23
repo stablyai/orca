@@ -703,7 +703,9 @@
       "waitingFor": "{{host}} geri geldiğinde gönderilecek",
       "waiting": "Masaüstü geri geldiğinde gönderilecek",
       "behind": "Bekliyor — öndeki bir mesajın ilgilenilmesi gerekiyor",
-      "closed": "Orca kapanmadan önce gönderilmedi"
+      "closed": "Orca kapanmadan önce gönderilmedi",
+      "member": "Bu mesajı grup sohbetinde gönderin.",
+      "unsent": "Gönderilmedi"
     },
     "receipt": {
       "cancelled": "İptal edildi",
@@ -2827,6 +2829,7 @@
     "fileExplorerPanel": {
       "backToSession": "Oturuma dön",
       "closeFiles": "Dosyaları kapat",
+      "contentSearchIncomplete": "Dosya içeriklerindeki bazı eşleşmeler eksik olabilir.",
       "emptyState": "Dosya bulunamadı",
       "loadFailed": "Dosyalar yüklenemedi",
       "title": "Dosyalar",
@@ -4844,7 +4847,8 @@
     },
     "nativeChatView": {
       "linkedMessageMissing": "Bu mesaj bulunamadı.",
-      "loading": "Konuşma yükleniyor…"
+      "loading": "Konuşma yükleniyor…",
+      "sendInRoom": "Mesajları grup sohbetinde gönderin."
     },
     "tabsSheet": {
       "needsYou": "İlginizi bekliyor",
@@ -4948,7 +4952,8 @@
       "tryAgain": "Tekrar deneyin.",
       "unavailable": "{{agent}} sohbetleri bu bilgisayarda kullanılamıyor.",
       "uncheckable": "Orca bu terminalde neyin çalıştığını kontrol edemedi. Tekrar deneyin.",
-      "unconfirmed": "Orca sohbetin açıldığını doğrulayamadı. Tekrar denemeden önce sekmelerinizi kontrol edin."
+      "unconfirmed": "Orca sohbetin açıldığını doğrulayamadı. Tekrar denemeden önce sekmelerinizi kontrol edin.",
+      "workerTaskOpen": "Bu terminalde hâlâ açık bir çalışan görevi var. Görev bittikten sonra tekrar deneyin."
     },
     "textSizeSheet": {
       "chatTitle": "Sohbet metni",
@@ -6630,6 +6635,10 @@
     }
   },
   "worktree": {
+    "serverHostHealth": {
+      "startOnComputer": "Bilgisayarda başlat",
+      "openOnComputer": "Bilgisayarda aç"
+    },
     "desktopWslHostNotice": {
       "yourComputer": "bilgisayarınız",
       "distroHost": "WSL dağıtımı {{distro}}",
@@ -7109,6 +7118,12 @@
             "deepseek": {
               "expired": {
                 "apiKey": "DeepSeek API anahtarı reddedildi. Ayarlar bölümünden değiştirin."
+              }
+            },
+            "mistralVibe": {
+              "refresh": {
+                "label": "Yenilemek için Vibe’ı çalıştırın",
+                "message": "Orca’nın çalıştığı bilgisayarda bir terminal açıp vibe komutunu çalıştırın. Başlamasını bekleyip kullanımı tekrar sorgulayın."
               }
             }
           },

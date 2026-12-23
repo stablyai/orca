@@ -2,7 +2,10 @@ import { useSyncExternalStore } from 'react'
 import type { parse as ParseDomain } from 'tldts'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
-import { classifySchemeLessLocalDevAddress } from '../../../../../shared/browser/navigation/browser-url'
+import {
+  classifySchemeLessLocalDevAddress,
+  LOCAL_DOMAIN_PATTERN
+} from '../../../../../shared/browser/navigation/browser-url'
 import { IPV4_PATTERN } from '../../../../../shared/browser/navigation/http-default-local-host'
 import { parseLocalFileUrl } from '../../../../../shared/file-links/html-file-url'
 
@@ -145,6 +148,15 @@ function isListedDomain(host: string): boolean {
   return parsed.domain !== null && parsed.isIcann === true
 }
 
+export function needsLocalDomainFileCheck(query: string): boolean {
+  // Bare DNS names and host:port already navigate without a file index.
+  return (
+    LOCAL_DOMAIN_PATTERN.test(query) &&
+    !DOMAIN_PATTERN.test(query.replace(/:\d+$/, '')) &&
+    classifySchemeLessLocalDevAddress(query, true) !== null
+  )
+}
+
 function splitHostCandidate(
   query: string,
   requireListedDomain = false
@@ -224,7 +236,7 @@ export function getHostClassificationReadiness(
     HTTP_SCHEME_PATTERN.test(query) ||
     FILE_SCHEME_PATTERN.test(query) ||
     SCHEME_WITH_SLASHES_PATTERN.test(query) ||
-    classifySchemeLessLocalDevAddress(query)
+    classifySchemeLessLocalDevAddress(query, !options.requireListedDomain)
   ) {
     return 'ready'
   }
@@ -260,7 +272,7 @@ export function classifyExplicitUrl(
   if (SCHEME_WITH_SLASHES_PATTERN.test(query)) {
     return invalidUrl(t)
   }
-  if (classifySchemeLessLocalDevAddress(query)) {
+  if (classifySchemeLessLocalDevAddress(query, true)) {
     return null
   }
   if (needsListedDomainLookup(query)) {
@@ -286,7 +298,7 @@ export function classifyHostUrl(
   options: HostUrlClassificationOptions = {},
   t?: Translate
 ): HostUrlClassification | null {
-  const localDevUrl = classifySchemeLessLocalDevAddress(query)
+  const localDevUrl = classifySchemeLessLocalDevAddress(query, !options.requireListedDomain)
   if (localDevUrl) {
     return { kind: 'host-url', url: localDevUrl.href }
   }

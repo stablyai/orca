@@ -1053,7 +1053,9 @@
       "waitingFor": "{{host}}에 다시 연결되면 보냅니다",
       "waiting": "데스크톱에 다시 연결되면 보냅니다",
       "behind": "대기 중 — 앞의 메시지를 확인해야 합니다",
-      "closed": "Orca가 닫히기 전에 보내지 못했습니다"
+      "closed": "Orca가 닫히기 전에 보내지 못했습니다",
+      "member": "이 메시지는 그룹 채팅에서 보내세요.",
+      "unsent": "전송되지 않음"
     },
     "receipt": {
       "cancelled": "취소됨",
@@ -2823,6 +2825,7 @@
     "fileExplorerPanel": {
       "backToSession": "세션으로 돌아가기",
       "closeFiles": "파일 닫기",
+      "contentSearchIncomplete": "파일 내용 검색 결과가 일부 누락되었을 수 있습니다.",
       "emptyState": "찾은 파일이 없습니다.",
       "loading": "파일 로드 중…",
       "searching": "검색 중…",
@@ -4846,7 +4849,8 @@
     },
     "nativeChatView": {
       "linkedMessageMissing": "해당 메시지를 찾을 수 없습니다.",
-      "loading": "대화 로드 중…"
+      "loading": "대화 로드 중…",
+      "sendInRoom": "그룹 채팅에서 메시지를 보내세요."
     },
     "contentState": {
       "connectingTo": "{{host}}에 연결 중…",
@@ -4950,7 +4954,8 @@
       "tryAgain": "다시 시도하세요.",
       "unavailable": "이 컴퓨터에서는 {{agent}} 채팅을 사용할 수 없습니다.",
       "uncheckable": "Orca가 이 터미널에서 실행 중인 항목을 확인하지 못했습니다. 다시 시도하세요.",
-      "unconfirmed": "Orca가 채팅이 열렸는지 확인하지 못했습니다. 다시 시도하기 전에 탭을 확인하세요."
+      "unconfirmed": "Orca가 채팅이 열렸는지 확인하지 못했습니다. 다시 시도하기 전에 탭을 확인하세요.",
+      "workerTaskOpen": "이 터미널에 아직 열려 있는 워커 작업이 있습니다. 작업이 끝난 후 다시 시도하세요."
     },
     "textSizeSheet": {
       "chatTitle": "채팅 텍스트",
@@ -6632,6 +6637,10 @@
     }
   },
   "worktree": {
+    "serverHostHealth": {
+      "startOnComputer": "컴퓨터에서 시작",
+      "openOnComputer": "컴퓨터에서 열기"
+    },
     "desktopWslHostNotice": {
       "yourComputer": "내 컴퓨터",
       "distroHost": "WSL 배포판 {{distro}}",
@@ -7111,6 +7120,12 @@
             "deepseek": {
               "expired": {
                 "apiKey": "DeepSeek API 키가 거부되었습니다. 설정에서 교체하세요."
+              }
+            },
+            "mistralVibe": {
+              "refresh": {
+                "label": "Vibe를 실행하여 새로고침",
+                "message": "Orca가 실행 중인 컴퓨터의 터미널에서 vibe를 실행하세요. 시작될 때까지 기다린 다음 사용량을 다시 확인하세요."
               }
             }
           },
@@ -10395,6 +10410,13 @@
     "notSent": "크래시 보고서가 전송되지 않았습니다. 연결 상태를 확인한 후 다시 시도하세요.",
     "details": "세부 정보",
     "sendReport": "보고서 보내기",
-    "dontSend": "보내지 않음"
+    "dontSend": "보내지 않음",
+    "test": {
+      "title": "비정상 종료 테스트",
+      "message": "비정상 종료 보고서를 확인하기 위한 테스트입니다. 각 테스트는 의도적으로 앱에 오류를 일으킵니다.",
+      "screen": "이 화면에 오류 발생시키기",
+      "app": "앱 강제 종료",
+      "native": "네이티브 코드에서 비정상 종료 유발"
+    }
   }
 }

@@ -333,6 +333,13 @@ it('does not overwrite a legacy hostless local run when removing an SSH host sha
     sharedRoot,
     'Local Root'
   )
+  const localDeletedAutoLegacy = createCompletedAutomationRun(
+    store,
+    'Legacy deleted automation local root',
+    localTwin,
+    sharedRoot,
+    'Deleted Automation Local Root'
+  )
   const sshLegacy = createCompletedAutomationRun(
     store,
     'Legacy SSH root',
@@ -378,6 +385,9 @@ it('does not overwrite a legacy hostless local run when removing an SSH host sha
     automations: Record<string, unknown>[]
     automationRuns: Record<string, unknown>[]
   } = JSON.parse(readPersistedStateJson(dataFile))
+  persisted.automations = persisted.automations.filter(
+    (automation) => automation.id !== localDeletedAutoLegacy.automationId
+  )
   for (const automation of persisted.automations) {
     if (automation.id === localLegacy.automationId || automation.id === sshLegacy.automationId) {
       delete automation.runContext
@@ -387,7 +397,11 @@ it('does not overwrite a legacy hostless local run when removing an SSH host sha
     }
   }
   for (const run of persisted.automationRuns) {
-    if (run.id === localLegacy.runId || run.id === sshLegacy.runId) {
+    if (
+      run.id === localLegacy.runId ||
+      run.id === localDeletedAutoLegacy.runId ||
+      run.id === sshLegacy.runId
+    ) {
       delete run.runContext
     }
     if (run.id === sshStamped.runId || run.id === sshOnlyLegacy.runId) {
@@ -427,6 +441,7 @@ it('does not overwrite a legacy hostless local run when removing an SSH host sha
     reopened.listAutomationRuns().find((run) => run.id === runId)?.workspaceDisplayName
 
   expect(displayNameOf(localLegacy.runId)).toBe('Local Root')
+  expect(displayNameOf(localDeletedAutoLegacy.runId)).toBe('Deleted Automation Local Root')
   expect(displayNameOf(sshLegacy.runId)).toBe('SSH Root Name')
   expect(displayNameOf(sshStamped.runId)).toBe('SSH Root Name')
   expect(displayNameOf(sshModern.runId)).toBe('SSH Root Name')
