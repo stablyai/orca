@@ -10,3 +10,7 @@ export type RendererRemoveWorktreeResult = Omit<RemoveWorktreeResult, 'preserved
     runtimeEnvironmentId?: string
   }
 }
+
+export type WorktreeRemovalOutcome =
+  | ({ ok: true } & RendererRemoveWorktreeResult)
+  | { ok: false; error: string; superseded?: true }
