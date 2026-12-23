@@ -21,6 +21,7 @@ import {
 import { getStatusBarToggles } from './appearance-status-bar-search'
 import {
   getUsagePercentageDisplayEntry,
+  getUsageUnitLabelEntry,
   USAGE_PERCENTAGE_DISPLAY_SETTING_ID
 } from './appearance-usage-percentage-search'
 
@@ -70,6 +71,9 @@ export function AppearanceWindowSidebarSection({
   const setWorktreeCardMode = appStoreActions.setWorktreeCardMode
   const visibleStatusBarToggles = useAvailableStatusBarToggles(getStatusBarToggles())
   const usagePercentageDisplayEntry = getUsagePercentageDisplayEntry()
+  const usageUnitLabelEntry = getUsageUnitLabelEntry()
+  const usageUnitLabelHidden = useAppStoreKey('statusBarUsageUnitLabelHidden')
+  const setUsageUnitLabelHidden = appStoreActions.setStatusBarUsageUnitLabelHidden
   const statusBarUsageFormatEntry = getStatusBarUsageFormatEntry()
   const statusBarUsageFormat = useAppStoreKey('statusBarUsageFormat')
   const setStatusBarUsageFormat = appStoreActions.setStatusBarUsageFormat
@@ -90,6 +94,7 @@ export function AppearanceWindowSidebarSection({
   })
   const statusBarControlMatches =
     matchesSettingsSearch(searchQuery, usagePercentageDisplayEntry) ||
+    matchesSettingsSearch(searchQuery, usageUnitLabelEntry) ||
     matchesSettingsSearch(searchQuery, statusBarUsageFormatEntry) ||
     visibleStatusBarToggles.some((toggle) =>
       matchesSettingsSearch(searchQuery, {
@@ -202,6 +207,20 @@ export function AppearanceWindowSidebarSection({
                     ]}
                   />
                 }
+              />
+            </SearchableSetting>
+
+            <SearchableSetting
+              title={usageUnitLabelEntry.title}
+              description={usageUnitLabelEntry.description}
+              keywords={usageUnitLabelEntry.keywords}
+            >
+              <SettingsSwitchRow
+                label={usageUnitLabelEntry.title}
+                description={usageUnitLabelEntry.description}
+                checked={!usageUnitLabelHidden}
+                onChange={(checked) => setUsageUnitLabelHidden(!checked)}
+                ariaLabel={usageUnitLabelEntry.title}
               />
             </SearchableSetting>
 

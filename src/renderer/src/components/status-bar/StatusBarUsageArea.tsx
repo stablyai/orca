@@ -65,7 +65,8 @@ export function StatusBarUsageArea({
     usageSurface,
     usageMenuFocusHandoff,
     usageMenuOpen,
-    usagePercentageDisplay
+    usagePercentageDisplay,
+    usageUnitLabelHidden
   } = controller
   const levelMode = (level: number) =>
     USAGE_ROW_LEVELS[level]?.tightestOnly ? 'compact' : statusBarUsageMode
@@ -85,7 +86,22 @@ export function StatusBarUsageArea({
   const usageCompact = USAGE_ROW_LEVELS[usageLayout.level]?.compact ?? false
   const shownProviders = rosterProviders.filter((p) => !usageLayout.collapsed.includes(p.provider))
   const hiddenProviders = rosterProviders.filter((p) => usageLayout.collapsed.includes(p.provider))
-  const showUnitLabel = shownProviders.some((p) => usageChipShowsPercentage(p, usageMode, t))
+  const chipsShowPercentage = shownProviders.some((p) => usageChipShowsPercentage(p, usageMode, t))
+  const showUnitLabel = !usageUnitLabelHidden && chipsShowPercentage
+  // Why: with the word hidden, the trigger's description still tells screen readers what the percentages mean.
+  const unitDescriptionId = useId()
+  const unitDescription =
+    usageUnitLabelHidden && chipsShowPercentage
+      ? usagePercentageDisplay === 'used'
+        ? t(
+            'auto.components.status.bar.usageUnitLabel.usedDescription',
+            'Percentages show usage used'
+          )
+        : t(
+            'auto.components.status.bar.usageUnitLabel.remainingDescription',
+            'Percentages show usage remaining'
+          )
+      : null
   // Why: chips show errors as bare alerts, so the menu button carries their messages for keyboard users.
   const alertDescriptionId = useId()
   const alertDescription = rosterProviders
@@ -132,9 +148,21 @@ export function StatusBarUsageArea({
                     compactBar ? 'gap-3.5' : 'gap-3'
                   )}
                   aria-label={t('auto.components.status.bar.UsageRosterPanel.title', 'Usage')}
-                  aria-describedby={alertDescription ? alertDescriptionId : undefined}
+                  aria-describedby={
+                    [
+                      unitDescription ? unitDescriptionId : null,
+                      alertDescription ? alertDescriptionId : null
+                    ]
+                      .filter(Boolean)
+                      .join(' ') || undefined
+                  }
                   title={remoteOwner?.label}
                 >
+                  {unitDescription ? (
+                    <span id={unitDescriptionId} className="sr-only">
+                      {unitDescription}
+                    </span>
+                  ) : null}
                   {alertDescription ? (
                     <span id={alertDescriptionId} className="sr-only">
                       {alertDescription}
@@ -258,9 +286,12 @@ export function StatusBarUsageArea({
           inert
           className="pointer-events-none invisible absolute left-0 top-0 flex w-max items-center"
         >
-          <span data-measure-unit="" className="inline-flex">
-            <UsageUnitLabel display={usagePercentageDisplay} />
-          </span>
+          {/* Why: with the label off, no measured width means the collapse never reserves room for it. */}
+          {usageUnitLabelHidden ? null : (
+            <span data-measure-unit="" className="inline-flex">
+              <UsageUnitLabel display={usagePercentageDisplay} />
+            </span>
+          )}
           {rosterProviders.flatMap((p) =>
             USAGE_ROW_LEVELS.map((level, index) => (
               <span
