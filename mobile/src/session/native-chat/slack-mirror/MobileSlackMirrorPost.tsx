@@ -50,11 +50,11 @@ function useMobileSlackMirrorPostView(messageId: string) {
   return {
     line,
     quiet: line.copy.key === FAILED_EMPTY_KEY,
-    failure: line.kind === 'failed' ? { reason, canRetry: !mirror.link.mirrorBlocked } : null
+    failure: line.kind === 'failed' ? { reason } : null
   }
 }
 
-type Failure = { reason: string | undefined; canRetry: boolean }
+type Failure = { reason: string | undefined }
 
 /** The failure sheet with what it said when opened, so it can slide away after the failure has gone. */
 function useFailureSheet(failure: Failure | null) {
@@ -100,14 +100,15 @@ function MobileSlackMirrorFailedSheet({
     })
   }
   const actions: ActionSheetAction[] = [
-    ...(sheet.canRetry
+    // Read live: a delivery can unblock the thread while the sheet is open.
+    ...(mirror && !mirror.link.mirrorBlocked
       ? [
           {
             id: 'retry',
             label: t('bots.slack.setup.retry', 'Try again'),
             icon: RotateCcw,
             // Sent on the tap, not after the sheet slides away: a dropped connection can unmount the sheet.
-            onPress: () => void mirror?.post(message.id, 'retry')
+            onPress: () => void mirror.post(message.id, 'retry')
           }
         ]
       : []),
