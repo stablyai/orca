@@ -23,7 +23,7 @@ import {
   speedButtonTiers
 } from '../../../../../../src/shared/native-chat/input/session-options/native-chat-session-speed-tiers'
 import { mobileNativeChatSessionOptionSay } from './native-chat-session-option-copy'
-import { MoreModelsRow } from './MoreModelsRow'
+import { foldWindowVariants } from './fold-window-variants'
 import { mobileSessionOptionChoiceCopy } from './mobile-native-chat-session-option-labels'
 import { modelPickerSections } from '../../../../../../src/shared/agent-session/options/model-catalog/legacy-agent-models'
 import { orderEffortLevels } from '../../../../../../src/shared/agent-session/options/view/effort-level-order'
@@ -286,12 +286,13 @@ export function browsedSelectItems(
   const currentValue = descriptor.fallbackModel ?? kind.currentValue
   const choices =
     descriptor.category === 'thought_level' ? orderEffortLevels(kind.choices) : kind.choices
+  const inUse = [currentValue, kind.currentValue]
   const { rows, legacy } = modelPickerSections({
-    models: choices,
-    current: [currentValue, kind.currentValue],
+    models: moreChoices ? foldWindowVariants(choices, inUse) : choices,
+    current: inUse,
     expanded: moreChoices?.shown ?? false
   })
-  return legacy && moreChoices ? [...rows, MORE_CHOICES, ...legacy.rows] : rows
+  return legacy && moreChoices ? [...rows, ...legacy.rows, MORE_CHOICES] : rows
 }
 
 /** One row of a select's list: a choice, checked when it is the one running, or the More models toggle. */
@@ -303,10 +304,14 @@ export function selectItemRow(
 ): ReactElement {
   if (item === MORE_CHOICES) {
     return (
-      <MoreModelsRow
+      <ListRow
         key={MORE_CHOICES}
-        expanded={moreChoices?.shown ?? false}
-        onToggle={() => moreChoices?.onToggle()}
+        title={
+          moreChoices?.shown
+            ? t('chat.sessionOptionRows.fewerModels', 'Fewer models')
+            : t('chat.sessionOptionRows.moreModels', 'More models')
+        }
+        onPress={moreChoices?.onToggle}
       />
     )
   }

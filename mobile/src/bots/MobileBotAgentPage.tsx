@@ -20,7 +20,7 @@ import {
 } from '../host-screen/workspace-options/workspace-option-rows'
 import { useBackClaim } from '../navigation/use-back-claim'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
-import { MoreModelsRow } from '../session/native-chat/input/session-options/MoreModelsRow'
+import { foldWindowVariants } from '../session/native-chat/input/session-options/fold-window-variants'
 import { SettingsSection } from '../settings/settings-screen-frame'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import { spacing, type } from '../theme/mobile-theme'
@@ -103,7 +103,7 @@ export function MobileBotAgentPage(props: {
           {picking === 'model' ? (
             (() => {
               const sections = modelPickerSections({
-                models: modelChoices.models,
+                models: foldWindowVariants(modelChoices.models, [selectedModelId]),
                 current: selectedModelId || undefined,
                 expanded: legacyExpanded
               })
@@ -121,14 +121,18 @@ export function MobileBotAgentPage(props: {
               return (
                 <ListGroup>
                   {sections.rows.map(renderModel)}
+                  {(sections.legacy?.rows ?? []).map(renderModel)}
                   {sections.legacy ? (
-                    <MoreModelsRow
+                    <ListRow
                       key="more-models"
-                      expanded={legacyExpanded}
-                      onToggle={() => setLegacyToggled(!legacyExpanded)}
+                      title={
+                        legacyExpanded
+                          ? t('chat.sessionOptionRows.fewerModels', 'Fewer models')
+                          : t('chat.sessionOptionRows.moreModels', 'More models')
+                      }
+                      onPress={() => setLegacyToggled(!legacyExpanded)}
                     />
                   ) : null}
-                  {(sections.legacy?.rows ?? []).map(renderModel)}
                 </ListGroup>
               )
             })()

@@ -93,10 +93,11 @@ export function buildTargetSessionOptions(args: {
             kind: {
               type: 'select',
               currentValue: modelId,
-              choices: models.map(({ id, label, description, isLegacy, hidden }) => ({
+              choices: models.map(({ id, label, description, isDefault, isLegacy, hidden }) => ({
                 value: id,
                 label,
                 ...(description && { description }),
+                ...(isDefault && { isDefault: true as const }),
                 ...(isLegacy && { legacy: true as const }),
                 ...(hidden && { hidden: true as const })
               }))
