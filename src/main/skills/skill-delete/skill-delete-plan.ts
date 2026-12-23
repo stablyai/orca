@@ -35,11 +35,12 @@ type IndexedSkillPlacement = { candidate: SkillPlacementCandidate; ordinal: numb
 /** Deduplicate overlapping roots or the second stage rename fails and rolls the skill back. */
 function dedupePlacements(
   placements: readonly ClassifiedPlacement[],
-  semantics: SkillPathSemantics
+  semantics: SkillPathSemantics,
+  realEntryPaths: ReadonlyMap<string, string>
 ): ClassifiedPlacement[] {
   const seen = new Set<string>()
   return placements.filter((placement) => {
-    const key = normalizedSkillPath(placement.path, semantics)
+    const key = normalizedSkillPath(realEntryPaths.get(placement.path) ?? placement.path, semantics)
     if (seen.has(key)) {
       return false
     }
@@ -115,7 +116,15 @@ export async function buildSkillDeletePlan(
 
   const candidatesByFile = new Map<string, IndexedSkillPlacement[]>()
   const candidatesByDirectory = new Map<string, IndexedSkillPlacement[]>()
+  const realRootPaths = new Map(
+    roots.map((root, index) => [root, canonicalContext.roots[index].path])
+  )
+  // Agent folders linked to one real folder hold the same entry once, whatever their spelling.
+  const realEntryPaths = new Map<string, string>()
   for (const [ordinal, candidate] of candidates.entries()) {
+    const { path, root } = candidate
+    const realRootPath = realRootPaths.get(root) ?? root.path
+    realEntryPaths.set(path, api.join(realRootPath, api.relative(root.path, path)))
     const isDirectoryAlias = candidate.entryKind === 'symlink'
     const identity = isDirectoryAlias ? candidate.directoryRealpath : candidate.skillFileRealpath
     if (!identity) {
@@ -154,7 +163,8 @@ export async function buildSkillDeletePlan(
         .sort((left, right) => left.ordinal - right.ordinal)
         .map(({ candidate }) => classifySkillPlacement(candidate, canonicalPath, context))
         .filter((placement): placement is ClassifiedPlacement => placement !== null),
-      semantics
+      semantics,
+      realEntryPaths
     )
     if (placements.length === 0) {
       return blockedEntry(skill, canonicalPath, 'unowned')

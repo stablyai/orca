@@ -105,6 +105,29 @@ describe('deleteSkills', () => {
     expect(await exists(skillDeleteJournalPath(stateDirectory, canonicalDirectory))).toBe(false)
   })
 
+  it('deletes the one real folder two linked roots share, and each of two real copies', async () => {
+    const { home, stateDirectory, canonicalDirectory, file } = await fixture()
+    const claudeRoot = join(home, '.claude', 'skills')
+    await mkdir(join(home, '.claude'), { recursive: true })
+    await symlink(join(home, '.agents', 'skills'), claudeRoot, 'junction')
+    const cursorCopy = join(home, '.cursor', 'skills', 'demo')
+    await mkdir(cursorCopy, { recursive: true })
+    await writeFile(join(cursorCopy, 'SKILL.md'), '---\nname: demo\ndescription: Demo\n---\n')
+
+    const first = await request(file)
+    const copy = await request(join(cursorCopy, 'SKILL.md'))
+    const result = await run(home, stateDirectory, {
+      ...first,
+      skills: [...first.skills, { ...copy.skills[0], id: 'copy-id' }]
+    })
+    expect(result.skills).toEqual([
+      { id: 'skill-id', name: 'demo', status: 'deleted', removedPaths: [canonicalDirectory] },
+      { id: 'copy-id', name: 'demo', status: 'deleted', removedPaths: [cursorCopy] }
+    ])
+    expect(await readdir(claudeRoot)).toEqual([])
+    expect(await exists(cursorCopy)).toBe(false)
+  })
+
   it('finishes a delete journal startup kept before reusing its slot', async () => {
     const { home, stateDirectory, canonicalDirectory, file } = await fixture()
     const skillsRoot = join(home, '.agents', 'skills')
