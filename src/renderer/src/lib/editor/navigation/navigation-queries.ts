@@ -1,3 +1,4 @@
+import { scanBashVariable } from './bash-variable-definition'
 import { scanSameFileDefinitions } from './same-file-definition-scan'
 import { readModuleExports } from './ecmascript-module-exports'
 import {
@@ -13,6 +14,7 @@ import {
 import { findDefinitionsInText } from './tree-sitter-runtime'
 
 export const queries = {
+  scanBashVariable,
   scanSameFileDefinitions,
   collectDocumentHighlightsForSymbol,
   findDocumentHighlightAtPosition,

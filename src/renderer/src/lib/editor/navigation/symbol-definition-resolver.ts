@@ -8,6 +8,7 @@ import {
   mapWithBoundedConcurrency,
   selectRankedCrossFileCandidates
 } from './definition-candidate-ranking'
+import { resolveBashVariable } from './bash-variable-resolver'
 import { resolveDirectImportDefinitions } from './direct-import-definition-resolver'
 import { toModuleStartTarget } from './import-candidate-paths'
 import {
@@ -26,6 +27,11 @@ import { lookupSameFileDefinitions, type SameFileDefinitions } from './same-file
 import { findDefinitionsInText, scanSameFileDefinitions } from './navigation-worker-client'
 import { MAX_PARSE_BYTES, type SymbolDefinitionSite } from './tree-sitter-runtime'
 
+type SourcePreview = {
+  content: string
+  owner?: { worktreeId: string; runtimeEnvironmentId: string }
+}
+
 export type SymbolDefinitionTarget = {
   filePath: string
   relativePath: string
@@ -39,11 +45,14 @@ export type SymbolDefinitionTarget = {
   endColumn: number
   /** True when the target is the start of a whole module rather than a declaration. */
   isModule?: boolean
+  /** Reuse the authorized bytes for hover and peek without an ordinary file read. */
+  sourcePreview?: SourcePreview
 }
 
 export type DefinitionSearchHost = {
   searchFiles: (options: SearchOptions, signal?: AbortSignal) => Promise<SearchResult>
   readFile: (filePath: string) => Promise<{ content: string; isBinary?: boolean } | null>
+  readSourceFile?: (filePath: string) => Promise<(SourcePreview & { isBinary?: boolean }) | null>
   pathsExist: (filePaths: string[]) => Promise<boolean[]>
   listDir?: (dirPath: string) => Promise<readonly { name: string; isDirectory: boolean }[]>
   findDefinitions?: (
@@ -152,6 +161,14 @@ export async function resolveSymbolDefinitions(
 
   if (!request.symbolName || request.signal?.aborted) {
     return []
+  }
+
+  if (grammar.id === 'bash') {
+    const variableTargets = await resolveBashVariable(request, host)
+    if (variableTargets) {
+      // Sourced files and links can change independently of the requesting model.
+      return variableTargets
+    }
   }
 
   const reexportAtCursor =

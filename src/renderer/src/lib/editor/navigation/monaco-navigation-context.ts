@@ -6,9 +6,14 @@ import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-rec
 import { runtimeEnvironmentIdOrLocalUnlessTwin } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import { buildWorkspaceFileContextForFile } from '@/runtime/files/workspace-file-host-routing'
 import { searchRuntimeFiles } from '@/runtime/files/search/runtime-file-search-client'
-import { readWorktreeFileContent } from '@/runtime/files/reads/runtime-file-read-client'
+import {
+  readWorktreeFileContent,
+  readWorktreeScopedText
+} from '@/runtime/files/reads/runtime-file-read-client'
 import { readRuntimeDirectory } from '@/runtime/files/reads/runtime-directory-read'
 import { runtimePathsExist } from '@/runtime/files/metadata/runtime-path-existence-batch'
+import { resolveServedSshRuntimeChannel } from '@/components/editor/markdown/link-routing/markdown-ssh-served-channel'
+import { runtimeTargetForOwnerEnvironment } from '@/runtime/rpc/targets/runtime-client-target'
 import type { DefinitionSearchHost } from './symbol-definition-resolver'
 import type { ResolvedEditorNavContext } from './monaco-navigation-providers'
 import { MAX_PARSE_BYTES } from './tree-sitter-runtime'
@@ -162,6 +167,32 @@ export function resolveModelNavContext(
   const readCache = new Map<string, string>()
   const host: DefinitionSearchHost = {
     searchFiles: (options, signal) => searchRuntimeFiles(fileContext, options, signal),
+    readSourceFile: async (targetPath) => {
+      const { connectionId, target } = fileContext
+      if (!connectionId || target.kind === 'environment') {
+        return readWorktreeScopedText(fileContext, targetPath)
+      }
+      // A direct SSH row and the serving runtime can use different IDs for the same root.
+      const channel = resolveServedSshRuntimeChannel(
+        state,
+        connectionId,
+        null,
+        worktreePath,
+        worktreePath
+      )
+      if (!channel || channel.worktreePath !== worktreePath) {
+        return null
+      }
+      const result = await readWorktreeScopedText(
+        {
+          target: runtimeTargetForOwnerEnvironment(channel.runtimeEnvironmentId),
+          worktreePath,
+          worktreeId: channel.worktreeId
+        },
+        targetPath
+      )
+      return result && { ...result, owner: channel }
+    },
     readFile: async (targetPath) => {
       const result = await readWorktreeFileContent(fileContext, targetPath)
       if (!result.isBinary && result.content.length <= MAX_PARSE_BYTES) {

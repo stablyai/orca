@@ -123,7 +123,8 @@ export class RuntimeFileReads {
     entryRelativePath: string,
     implicitRootRelativePath: string | null,
     authorizedRootRelativePaths: string[],
-    maxContentBytes?: number
+    maxContentBytes?: number,
+    passiveSource?: boolean
   ): Promise<DocPreviewFileAccessResult> {
     const { target, provider } = await this.resolveDocPreviewTarget(
       worktreeSelector,
@@ -132,17 +133,21 @@ export class RuntimeFileReads {
       implicitRootRelativePath,
       authorizedRootRelativePaths
     )
-    if (!provider.readDocPreviewFile) {
+    const read = provider.readDocPreviewFile?.bind(provider)
+    if (!read) {
       throw new Error('Secure document previews require a newer SSH relay')
     }
-    return assertPreviewWithinTransportBudget(
-      await provider.readDocPreviewFile({
+    const access = () =>
+      read({
         ...target,
+        passiveSource,
         maxTextBytes: MOBILE_FILE_READ_MAX_BYTES,
         maxBinaryBytes: binaryPreviewMaxBytes(maxContentBytes)
-      }),
-      maxContentBytes
-    )
+      })
+    const result = await (passiveSource
+      ? guardWslUncPathAccess(target.targetPath, access)
+      : access())
+    return assertPreviewWithinTransportBudget(result, maxContentBytes)
   }
 
   async readDocPreviewChunk(

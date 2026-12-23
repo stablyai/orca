@@ -36,7 +36,7 @@ export function ensureNavigationPreviewModel(
   const key = uri.toString()
   const existing = monaco.editor.getModel(uri)
   if (existing) {
-    if (previewModels.has(key)) {
+    if (previewModels.get(key) === existing) {
       // Refresh recency for true LRU eviction order.
       previewModels.delete(key)
       previewModels.set(key, existing)
