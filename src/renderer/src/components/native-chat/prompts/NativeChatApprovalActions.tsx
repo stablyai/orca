@@ -43,7 +43,7 @@ export function NativeChatApprovalActions({
       type="button"
       aria-expanded={details.open}
       onClick={() => details.setOpen(!details.open)}
-      className="inline-flex h-6 items-center gap-0.5 rounded-md px-1.5 text-xs font-medium text-chat-foreground-faint transition-colors hover:bg-chat-foreground/5 hover:text-chat-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      className="inline-flex h-6 items-center gap-0.5 rounded-md px-1.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
     >
       {t('components.native-chat.notices.details', 'Details')}
       <ChevronDown className={cn('size-3.5', details.open && 'rotate-180')} aria-hidden />

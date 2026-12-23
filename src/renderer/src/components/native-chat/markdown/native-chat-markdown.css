@@ -77,6 +77,23 @@
   background-color: var(--chat-inline-code-surface);
 }
 
+/* The approval plan renders inside the security chrome's host palette: re-point the chat tokens
+   its markdown consumes, so links and code follow the card instead of the chat appearance. */
+[data-native-chat-approval-plan] .native-chat-markdown {
+  --chat-link: var(--primary);
+  --chat-bold-foreground: currentColor;
+  --chat-code-foreground: var(--foreground);
+  --chat-code-border: var(--border);
+  --chat-code-surface: var(--muted);
+  --chat-inline-code-surface: var(--muted);
+  --chat-inline-code-border-color: var(--border);
+  --chat-inline-code-foreground: var(--foreground);
+}
+
+[data-native-chat-approval-plan] .native-chat-markdown [data-native-chat-code-block] {
+  background-color: var(--muted);
+}
+
 .native-chat-markdown pre code {
   box-shadow: none;
   outline: none;

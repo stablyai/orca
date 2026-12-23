@@ -17,7 +17,8 @@ export function NativeChatApprovalDetail({
   const triggerRef = useRef<HTMLButtonElement>(null)
   const preview = approvalDetailPreview(detail)
   const hasMore = preview !== detail
-  const textClassName = 'whitespace-pre-wrap break-words font-mono text-chat-code'
+  const textClassName =
+    'whitespace-pre-wrap break-words font-mono text-chat-code text-muted-foreground'
   return (
     <Collapsible
       open={expanded}

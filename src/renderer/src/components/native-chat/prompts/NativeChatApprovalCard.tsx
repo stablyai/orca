@@ -208,7 +208,7 @@ export function NativeChatApprovalCard({
                   className={cn(
                     'shrink-0',
                     quiet
-                      ? 'mt-[5px] size-3.5 text-chat-foreground-faint'
+                      ? 'mt-[5px] size-3.5 text-muted-foreground'
                       : 'mt-0.5 size-4 text-muted-foreground'
                   )}
                 />
@@ -217,7 +217,7 @@ export function NativeChatApprovalCard({
                     className={cn(
                       'scrollbar-sleek max-h-[4lh] overflow-y-auto text-pretty wrap-anywhere text-sm',
                       quiet
-                        ? 'font-medium leading-relaxed text-chat-foreground'
+                        ? 'font-medium leading-relaxed text-foreground'
                         : 'font-semibold text-foreground'
                     )}
                   >
@@ -227,7 +227,7 @@ export function NativeChatApprovalCard({
                     <p
                       className={cn(
                         'flex min-w-0 flex-wrap items-baseline gap-x-1.5 gap-y-0.5 text-xs',
-                        quiet ? 'text-chat-foreground-faint' : 'mt-0.5 text-muted-foreground'
+                        quiet ? 'text-muted-foreground' : 'mt-0.5 text-muted-foreground'
                       )}
                     >
                       <span className="scrollbar-sleek max-h-[3lh] overflow-y-auto text-pretty wrap-anywhere">
@@ -240,7 +240,7 @@ export function NativeChatApprovalCard({
                         onClick={worker.onOpen}
                         className={cn(
                           'max-w-full rounded-sm text-left font-medium underline decoration-dotted underline-offset-2 wrap-anywhere hover:decoration-solid focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-                          quiet ? 'text-chat-foreground' : 'text-foreground'
+                          'text-foreground'
                         )}
                       >
                         {t('components.native-chat.approval.openWorker', 'Open worker')}
@@ -255,9 +255,7 @@ export function NativeChatApprovalCard({
                     aria-label={t('components.native-chat.approval.cancel', 'Cancel')}
                     className={cn(
                       'flex size-6 shrink-0 items-center justify-center rounded-md transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-                      quiet
-                        ? 'text-chat-foreground-faint hover:bg-chat-foreground/5 hover:text-chat-foreground'
-                        : 'text-muted-foreground hover:bg-accent hover:text-accent-foreground'
+                      'text-muted-foreground hover:bg-accent hover:text-accent-foreground'
                     )}
                   >
                     <X className={quiet ? 'size-3.5' : 'size-4'} />
@@ -293,7 +291,7 @@ export function NativeChatApprovalCard({
                     joined ? 'shrink-0' : 'max-h-72 shrink overflow-auto scrollbar-sleek',
                     // Quiet: under the title, as a folded row's lines sit under its own.
                     quiet
-                      ? 'space-y-1.5 pl-5 text-chat-foreground-faint'
+                      ? 'space-y-1.5 pl-5 text-muted-foreground'
                       : 'space-y-2 text-muted-foreground'
                   )}
                 >
@@ -303,12 +301,7 @@ export function NativeChatApprovalCard({
                   ) : null}
                   {approval.decisionReason ? (
                     <p className="whitespace-pre-wrap break-words">
-                      <span
-                        className={cn(
-                          'font-medium',
-                          quiet ? 'text-chat-foreground' : 'text-foreground'
-                        )}
-                      >
+                      <span className={cn('font-medium', 'text-foreground')}>
                         {t('components.native-chat.approval.reason', 'Reason')}:{' '}
                       </span>
                       {approval.decisionReason}
@@ -316,12 +309,7 @@ export function NativeChatApprovalCard({
                   ) : null}
                   {neededPath ? (
                     <p className="break-words">
-                      <span
-                        className={cn(
-                          'font-medium',
-                          quiet ? 'text-chat-foreground' : 'text-foreground'
-                        )}
-                      >
+                      <span className={cn('font-medium', 'text-foreground')}>
                         {t('components.native-chat.approval.needsAccess', 'Needs access to')}:{' '}
                       </span>
                       <span className="font-mono">{neededPath}</span>
@@ -332,7 +320,7 @@ export function NativeChatApprovalCard({
                       <NativeChatMarkdown
                         content={approval.subject.text}
                         variant="document"
-                        className="text-sm text-chat-foreground"
+                        className="text-sm text-foreground"
                         renderCodeBlock={NativeChatCodeBlock}
                         linkifyFilePaths
                       />
@@ -354,7 +342,7 @@ export function NativeChatApprovalCard({
                         data-native-chat-approval-detail="true"
                         data-native-chat-code-content
                         className={cn(
-                          'whitespace-pre-wrap break-words font-mono text-chat-code text-chat-code-foreground',
+                          'whitespace-pre-wrap break-words font-mono text-chat-code text-foreground',
                           !quietDetailOpen && 'line-clamp-3'
                         )}
                       >
@@ -364,7 +352,7 @@ export function NativeChatApprovalCard({
                         <div
                           ref={quietOtherArgumentsRef}
                           className={cn(
-                            'break-words font-mono text-chat-code',
+                            'break-words font-mono text-chat-code text-muted-foreground',
                             !quietDetailOpen && 'line-clamp-2'
                           )}
                         >

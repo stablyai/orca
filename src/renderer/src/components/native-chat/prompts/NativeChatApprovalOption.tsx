@@ -44,7 +44,7 @@ export function NativeChatApprovalOption({
           : ghost
             ? 'text-muted-foreground hover:bg-accent hover:text-accent-foreground'
             : quiet
-              ? 'bg-chat-foreground/5 text-chat-foreground hover:bg-chat-foreground/10'
+              ? 'border border-border bg-background text-foreground hover:bg-accent hover:text-accent-foreground'
               : 'border border-border bg-background text-foreground hover:bg-accent hover:text-accent-foreground'
       )}
     >
