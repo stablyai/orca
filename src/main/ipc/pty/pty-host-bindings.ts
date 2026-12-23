@@ -30,6 +30,8 @@ export const noopPtyPowerSurface: PtyPowerSurface = {
   on: () => {}
 }
 
+type PtyWindowKeyResolver = (sender: WebContents) => string | null
+let currentWindowKeyOfSender: PtyWindowKeyResolver | null = null
 let currentIpc: PtyIpcSurface = noopPtyIpcSurface
 let currentPower: PtyPowerSurface = noopPtyPowerSurface
 let currentResolveFullTrustWindowOfSender: PtyFullTrustWindowResolver | null = null
@@ -38,8 +40,10 @@ let currentResolveFullTrustWindowOfSender: PtyFullTrustWindowResolver | null = n
 export function setPtyHostBindings(bindings: {
   ipc?: PtyIpcSurface
   power?: PtyPowerSurface
+  windowKeyOfSender?: PtyWindowKeyResolver
   resolveFullTrustWindowOfSender?: PtyFullTrustWindowResolver | null
 }): void {
+  currentWindowKeyOfSender = bindings.windowKeyOfSender ?? null
   currentIpc = bindings.ipc ?? noopPtyIpcSurface
   currentPower = bindings.power ?? noopPtyPowerSurface
   currentResolveFullTrustWindowOfSender = bindings.resolveFullTrustWindowOfSender ?? null
@@ -56,10 +60,12 @@ export function getPtyPower(): PtyPowerSurface {
 export function getPtyHostBindings(): {
   ipc: PtyIpcSurface
   power: PtyPowerSurface
+  windowKeyOfSender: PtyWindowKeyResolver | null
   resolveFullTrustWindowOfSender: PtyFullTrustWindowResolver | null
 } {
   return {
     ipc: currentIpc,
+    windowKeyOfSender: currentWindowKeyOfSender,
     power: currentPower,
     resolveFullTrustWindowOfSender: currentResolveFullTrustWindowOfSender
   }

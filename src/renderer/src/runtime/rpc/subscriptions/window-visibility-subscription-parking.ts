@@ -4,9 +4,16 @@ import {
   WINDOW_HIDE_PARK_GRACE_MS
 } from '@/lib/window-activity/window-park-visibility'
 import {
+  clearSubscriptionEntryRetry as clearRetry,
+  clearSubscriptionEntryStart as clearStart,
   createWindowVisibilitySubscriptionEntry,
+  unsubscribeSubscriptionEntry as unsubscribeEntry,
   type SubscriptionEntry
 } from './window-visibility-subscription-entry'
+import {
+  createWindowVisibilityWakes,
+  type WakeableWindowVisibilitySubscriptionParking
+} from './window-visibility-wake-hold'
 
 // Why: resuming re-enumerates every host, so repeated short hides must widen the park delay instead of paying that cost each cycle.
 export const WINDOW_VISIBILITY_SUBSCRIPTION_PARK_DELAY_BACKOFF_LIMIT = 8
@@ -16,6 +23,10 @@ const WINDOW_VISIBILITY_SUBSCRIPTION_RETRY_JITTER_MS = 250
 
 export type WindowVisibilitySubscriptionContext = {
   visibilityGeneration: number
+  /** Opened by a wake, not by the user: the host must count neither it nor its end as use. */
+  background?: boolean
+  /** With `background`: when the window was hidden, so the woken inventory announces only news. */
+  wakeHiddenSinceMs?: number
   /** Resubscribe host-ended/error streams on backoff. Transport drops are reconnect replay’s responsibility; lost contact alone is no stream end. */
   ended: () => void
 }
@@ -47,7 +58,7 @@ export type WindowVisibilitySubscriptionParking = (() => void) & {
 export function installWindowVisibilitySubscriptionParking(
   specs: readonly WindowVisibilitySubscriptionSpec[],
   options: WindowVisibilitySubscriptionParkingOptions = {}
-): WindowVisibilitySubscriptionParking {
+): WakeableWindowVisibilitySubscriptionParking {
   const parkDelayMs = options.parkDelayMs ?? WINDOW_HIDE_PARK_GRACE_MS
   const maxParkDelayMs = parkDelayMs * WINDOW_VISIBILITY_SUBSCRIPTION_PARK_DELAY_BACKOFF_LIMIT
   let disposed = false
@@ -56,34 +67,20 @@ export function installWindowVisibilitySubscriptionParking(
   let parkTimer: ReturnType<typeof setTimeout> | null = null
   let currentParkDelayMs = parkDelayMs
   let hiddenSinceMs: number | null = null
+  // A window hidden from the start has no hide event; its mirrors' rows predate this at most.
+  const installedAtMs = Date.now()
   const entries = specs.map(createWindowVisibilitySubscriptionEntry)
-
-  const clearRetry = (entry: SubscriptionEntry): void => {
-    if (entry.retryTimer !== null) {
-      clearTimeout(entry.retryTimer)
-      entry.retryTimer = null
-    }
-  }
-
-  const clearStart = (entry: SubscriptionEntry): void => {
-    if (entry.startTimer !== null) {
-      clearTimeout(entry.startTimer)
-      entry.startTimer = null
-    }
-  }
-
-  const unsubscribeEntry = (entry: SubscriptionEntry, spec: WindowVisibilitySubscriptionSpec) => {
-    const unsubscribe = entry.unsubscribe
-    entry.unsubscribe = null
-    if (!unsubscribe) {
-      return
-    }
-    try {
-      unsubscribe()
-    } catch (error) {
-      spec.onUnsubscribeError?.(error)
-    }
-  }
+  const wakes = createWindowVisibilityWakes({
+    entries,
+    // A shown window's streams are live and park on their own grace once it hides.
+    canWake: () => !disposed && !getWindowParkVisible(),
+    hiddenSinceMs: () => hiddenSinceMs ?? installedAtMs,
+    visibilityGeneration: () => visibilityGeneration,
+    isEffectivelyVisible: () => effectiveVisible,
+    onVisibilityResume: options.onVisibilityResume,
+    start: (index) => startEntry(entries[index], specs[index]),
+    stop: (index) => stopEntry(index)
+  })
 
   function scheduleRetry(entry: SubscriptionEntry, spec: WindowVisibilitySubscriptionSpec): void {
     if (disposed || !entry.desired || entry.retryTimer !== null) {
@@ -137,6 +134,8 @@ export function installWindowVisibilitySubscriptionParking(
     try {
       subscription = spec.subscribe(isCurrent, {
         visibilityGeneration: entry.visibilityGeneration,
+        background: entry.background,
+        ...(entry.background ? { wakeHiddenSinceMs: entry.wakeHiddenSinceMs } : {}),
         ended: () => endEntry(entry, spec, generation)
       })
     } catch (error) {
@@ -191,6 +190,8 @@ export function installWindowVisibilitySubscriptionParking(
   }
 
   const startAll = (isVisibilityResume: boolean): void => {
+    // A shown window's streams are the user's again, including ones a wake opened.
+    entries.forEach((entry) => (entry.background = false))
     const restartingSpecIndexes = entries.flatMap((entry, index) => (entry.desired ? [] : [index]))
     if (isVisibilityResume && restartingSpecIndexes.length > 0) {
       options.onVisibilityResume?.({ visibilityGeneration, restartingSpecIndexes })
@@ -233,14 +234,20 @@ export function installWindowVisibilitySubscriptionParking(
     }
     startNext(0)
   }
-  const stopAll = (): void => {
-    entries.forEach((entry, index) => {
-      entry.desired = false
-      entry.generation += 1
-      entry.retryAttempt = 0
-      clearStart(entry)
-      clearRetry(entry)
-      unsubscribeEntry(entry, specs[index])
+  function stopEntry(index: number): void {
+    const entry = entries[index]
+    entry.desired = false
+    entry.generation += 1
+    entry.retryAttempt = 0
+    clearStart(entry)
+    clearRetry(entry)
+    unsubscribeEntry(entry, specs[index])
+  }
+  const stopAll = (keepHeld: boolean): void => {
+    entries.forEach((_entry, index) => {
+      if (!keepHeld || !wakes.isHeld(index)) {
+        stopEntry(index)
+      }
     })
   }
   const cancelPark = (): void => {
@@ -279,7 +286,7 @@ export function installWindowVisibilitySubscriptionParking(
       }
       effectiveVisible = false
       visibilityGeneration += 1
-      stopAll()
+      stopAll(true)
     }, currentParkDelayMs)
   }
 
@@ -299,9 +306,10 @@ export function installWindowVisibilitySubscriptionParking(
   const dispose = (): void => {
     disposed = true
     cancelPark()
+    wakes.clear()
     unsubscribeVisibility()
     effectiveVisible = false
-    stopAll()
+    stopAll(false)
   }
-  return Object.assign(dispose, { restartEnded })
+  return Object.assign(dispose, { restartEnded, wakeWhileHidden: wakes.wake })
 }

@@ -1,4 +1,4 @@
-import { createTimedLruCache } from './definition-candidate-ranking'
+import { createTimedLruCache, foldNameSeparators } from './definition-candidate-ranking'
 import type { LanguageFamilyId } from './language-grammar-registry'
 import { MAX_PASSIVE_PROBES } from './import-path-resolver'
 import {
@@ -74,16 +74,19 @@ function flattenRustUseGroup(prefix: readonly string[], body: string, out: RustU
   }
 }
 
-/** Resolves Rust `use crate::...` / `use super::...` / `use self::...` / `mod foo;` imports for `symbolName`. */
+/**
+ * Resolves Rust `use crate::...` / `use super::...` / `use self::...` / `mod foo;` imports for `symbolName`.
+ * `importText` is the file's real `use` / `mod` / macro statements from the syntax tree, or the raw source without a parse.
+ */
 export function findRustLocalSymbolImport(
-  sourceText: string,
+  importText: string,
   currentRelativePath: string,
   symbolName: string
 ): LanguageImportMatch | null {
   // Modules and functions live in separate Rust namespaces, so a `{self}` module import yields to any
   // same-named item imported elsewhere in the file.
   let selfModuleMatch: LanguageImportMatch | null = null
-  for (const match of sourceText.matchAll(RUST_USE_PATTERN)) {
+  for (const match of importText.matchAll(RUST_USE_PATTERN)) {
     const basePath = match[1]
     const braceList = match[2]
     const alias = match[3]
@@ -137,7 +140,7 @@ export function findRustLocalSymbolImport(
     }
   }
 
-  for (const match of sourceText.matchAll(RUST_MOD_PATTERN)) {
+  for (const match of importText.matchAll(RUST_MOD_PATTERN)) {
     if (match[1] === symbolName) {
       const candidates = buildRustModuleCandidates(currentRelativePath, ['self', symbolName], {
         childModuleOnly: true
@@ -270,18 +273,20 @@ export async function listGoPackageSiblingFiles(
   }
 
   const symLower = symbolName.toLowerCase()
+  const symFolded = foldNameSeparators(symbolName)
   const scoreName = (name: string): number => {
     const stem = name.slice(0, -3).toLowerCase()
     const testPenalty = name.endsWith('_test.go') ? -50 : 0
-    const tokenBonus = symLower.includes(stem) || stem.includes(symLower) ? 25 : 0
-    return tokenBonus + testPenalty
+    const partialBonus = symLower.includes(stem) || stem.includes(symLower) ? 25 : 0
+    return (foldNameSeparators(stem) === symFolded ? 100 : partialBonus) + testPenalty
   }
 
   return allGoNames
     .filter((name) => name !== curName)
-    .sort((a, b) => scoreName(b) - scoreName(a) || a.localeCompare(b))
+    .map((name) => ({ name, score: scoreName(name) }))
+    .sort((a, b) => b.score - a.score || a.name.localeCompare(b.name))
     .slice(0, MAX_GO_SIBLINGS)
-    .map((name) => {
+    .map(({ name }) => {
       const relativePath = dirRel ? `${dirRel}/${name}` : name
       return { filePath: joinWorktreePath(worktreePath, relativePath), relativePath }
     })

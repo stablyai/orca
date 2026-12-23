@@ -8,7 +8,10 @@ import type {
   DaemonPtySpawnPreparations,
   PendingPtySpawnPreparation
 } from './daemon-pty-spawn-preparations'
-import type { DaemonSessionAttachments } from './daemon-session-attachments'
+import {
+  notifyDaemonSessionFocusInvalidated,
+  type DaemonSessionAttachments
+} from './daemon-session-attachments'
 import { recordDaemonStreamBacklogEvent } from '../transport/stream/daemon-stream-backlog-probe'
 import type { DaemonStreamDataBatcher } from '../transport/stream/daemon-stream-data-batcher'
 import type { TerminalHistorySeedTransferRegistry } from '../history/seed-transfer/terminal-history-seed-transfer-registry'
@@ -119,6 +122,7 @@ export class DaemonTerminalAdmission {
         sessionId: payload.sessionId,
         cols: payload.cols,
         rows: payload.rows,
+        cell: payload.cell,
         cwd: payload.cwd,
         env: payload.env,
         envToDelete: payload.envToDelete,
@@ -164,15 +168,28 @@ export class DaemonTerminalAdmission {
     }
 
     routedSessionId = result.agentSessionEnsure?.owner.ptyId ?? payload.sessionId
+    const previousClientId = this.options.attachments.clientIdForSession(routedSessionId)
     if (
       this.options.connections.get(clientId) !== client ||
       !client.authenticatedPairEstablished ||
       client.streamSocket === null
     ) {
       this.options.host.detach(routedSessionId, result.attachToken)
+      notifyDaemonSessionFocusInvalidated(
+        this.options.streamDataBatcher,
+        previousClientId,
+        clientId,
+        routedSessionId
+      )
       throw new TerminalAttachCanceledError(routedSessionId)
     }
     this.options.attachments.attach(routedSessionId, clientId, result.attachToken)
+    notifyDaemonSessionFocusInvalidated(
+      this.options.streamDataBatcher,
+      previousClientId,
+      clientId,
+      routedSessionId
+    )
     this.options.streamDataBatcher.refreshSessionDroppability(routedSessionId)
     if (this.options.transientFactRelay.isBackgrounded(routedSessionId)) {
       this.options.streamDataBatcher.enqueueControlEvent(clientId, routedSessionId, {
@@ -189,6 +206,7 @@ export class DaemonTerminalAdmission {
     const rustPtyHostLaunch = getLastRustPtyHostLaunchStatus()
     return {
       isNew: result.isNew,
+      appliedCell: result.appliedCell,
       snapshot: result.snapshot,
       pid: result.pid,
       shellState: result.shellState,

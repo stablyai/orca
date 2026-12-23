@@ -1,6 +1,7 @@
 import type { TitleBarOverlayColors } from '../../../../shared/app-lifecycle/windows/title-bar-overlay-colors'
 import { browserColorProbe, type ColorProbe } from '../../../../shared/color/browser-color-probe'
-import { over, rgbaToHex, type Rgba } from '../../../../shared/color/rgba-contrast'
+import { hexToRgb, over, rgbaToHex, type Rgba } from '../../../../shared/color/rgba-contrast'
+import { dialogOverlayStylesInPaintOrder, observeDialogOverlays } from './observe-dialog-overlays'
 import { getUIZoomFactor } from './ui-zoom'
 
 const BLACK: Rgba = [0, 0, 0, 1]
@@ -87,7 +88,12 @@ export type CssVariableReader = {
   getPropertyValue: (name: string) => string
 }
 
-export type TitleBarOverlaySurface = 'frame' | 'left-titlebar' | 'content' | 'tab-strip'
+export type TitleBarOverlaySurface =
+  | 'frame'
+  | 'left-titlebar'
+  | 'right-sidebar'
+  | 'content'
+  | 'tab-strip'
 
 export type TitleBarOverlayLayoutInput = {
   /** Native buttons sit on the leading (left) edge only (Linux with left-aligned buttons). */
@@ -117,7 +123,7 @@ export function resolveTitleBarOverlaySurface(
     return layout.showSidebar && layout.sidebarOpen ? 'left-titlebar' : 'frame'
   }
   if (layout.showRightSidebarControls && layout.rightSidebarOpen) {
-    return 'frame'
+    return 'right-sidebar'
   }
   if (!layout.workspaceChromeActive) {
     return layout.stackedSidebarOpen || (layout.creationLayoutActive && !layout.cardBelowHeader)
@@ -157,6 +163,7 @@ const FRAME_OWNED_SURFACE_TOKENS: ReadonlySet<string> = new Set([
 ])
 
 const FRAME_SYMBOL_TOKENS = [
+  '--shell-frame-foreground',
   '--worktree-sidebar-foreground',
   '--sidebar-foreground',
   '--foreground'
@@ -269,6 +276,10 @@ function findTopRightStripElement(groupId: string | null | undefined): Element |
 }
 
 function resolveStyleElement(root: HTMLElement, target: TitleBarOverlayTarget): Element {
+  // A tinted frame is scoped to .app-layout; the right sidebar's header keeps the root's frame color.
+  if (target.surface === 'frame') {
+    return document.querySelector('.app-layout') ?? root
+  }
   if (target.surface === 'left-titlebar') {
     return document.querySelector('.titlebar-left') ?? root
   }
@@ -276,6 +287,13 @@ function resolveStyleElement(root: HTMLElement, target: TitleBarOverlayTarget): 
     return findTopRightStripElement(target.topRightGroupId) ?? root
   }
   return root
+}
+
+export function observeTitleBarDialogs(): (() => void) | undefined {
+  if (window.api?.ui?.hasNativeTitleBarOverlay !== true) {
+    return
+  }
+  return observeDialogOverlays(syncTitleBarOverlayColors)
 }
 
 /** Reads the painted color of the active surface behind the native Window Controls Overlay and syncs main. */
@@ -295,6 +313,21 @@ export function syncTitleBarOverlayColors(target?: TitleBarOverlayTarget): void 
     surface: activeOverlayTarget.surface,
     hasBackdrop
   })
+  // Native controls paint above the DOM. Composite the same scrims over their theme colors.
+  for (const style of dialogOverlayStylesInPaintOrder()) {
+    const background = parseCssColorToRgba(style.backgroundColor)
+    if (!background || background[3] === 0) {
+      continue
+    }
+    const [r, g, b, alpha] = background
+    const scrim: Rgba = [r, g, b, alpha * Number(style.opacity)]
+    if (colors.color) {
+      colors.color = rgbaToHex(over(scrim, hexToRgb(colors.color)))
+    }
+    if (colors.symbolColor) {
+      colors.symbolColor = rgbaToHex(over(scrim, hexToRgb(colors.symbolColor)))
+    }
+  }
   const key = `${colors.color ?? ''}|${colors.symbolColor ?? ''}`
   if (key === lastSyncedOverlayKey) {
     return

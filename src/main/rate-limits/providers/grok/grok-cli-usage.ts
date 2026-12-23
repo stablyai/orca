@@ -168,7 +168,7 @@ function recordRefreshCooldown(tokenHash: string, now: number): void {
   refreshCooldownUntil.set(tokenHash, now + REFRESH_COOLDOWN_MS)
 }
 
-/** Trigger a bounded, capability- and cooldown-gated `grok sessions list` to refresh expired xAI tokens (#36679). */
+/** Trigger a bounded, capability- and cooldown-gated CLI call to refresh expired xAI tokens (#36679). */
 export async function refreshGrokCliSession(
   session: GrokAuthSession,
   options: GrokCliCommandOptions = {}
@@ -187,12 +187,21 @@ export async function refreshGrokCliSession(
         return false
       }
       const resolved = await resolveGrokBinary(options, signal)
-      if (signal.aborted || resolved.kind !== 'ok' || !resolved.capabilities.sessions) {
+      if (signal.aborted || resolved.kind !== 'ok') {
+        return false
+      }
+      // `grok models` makes an authenticated request that rotates auth.json; `sessions list` is a legacy fallback.
+      const args = resolved.capabilities.models
+        ? ['models']
+        : resolved.capabilities.sessions
+          ? ['sessions', 'list']
+          : null
+      if (!args) {
         return false
       }
       const proc = await runGrokSubprocess(
         options.runCommand ?? runProcess,
-        { ...resolved, args: ['sessions', 'list'], timeoutMs: GROK_CLI_TIMEOUT_MS },
+        { ...resolved, args, timeoutMs: GROK_CLI_TIMEOUT_MS },
         signal
       )
       if (!signal.aborted) {

@@ -55,6 +55,18 @@ export function githubAvatarIcon(slug: GitHubAvatarSlug): RepoIcon {
   }
 }
 
+export function isGitHubAvatarOf(
+  icon: RepoIcon | null | undefined,
+  slug: GitHubAvatarSlug | null | undefined
+): boolean {
+  return (
+    !!slug &&
+    icon?.type === 'image' &&
+    icon.source === 'github' &&
+    icon.label?.trim().toLowerCase() === `${slug.owner}/${slug.repo}`.toLowerCase()
+  )
+}
+
 function normalizeGitHubAvatarHost(rawHost?: string): string {
   const candidate = rawHost?.trim().toLowerCase() || 'github.com'
   try {
@@ -126,15 +138,27 @@ function isSupportedImageSrc(
   return supported
 }
 
+const graphemeSegmenter =
+  typeof Intl.Segmenter === 'function'
+    ? new Intl.Segmenter(undefined, { granularity: 'grapheme' })
+    : null
+
+export const segmentMonogramGraphemes = (text: string): string[] =>
+  graphemeSegmenter
+    ? Array.from(graphemeSegmenter.segment(text), (part) => part.segment)
+    : Array.from(text)
+
 export const MAX_REPO_MONOGRAM_CHARACTERS = 2
 
-/** Letters and digits only, at most two code points, so the mark stays legible at 16px. */
+/** Letters and digits only, at most two grapheme clusters, so the mark stays legible at 16px. */
 export function sanitizeRepoMonogramText(value: unknown): string | null {
   if (typeof value !== 'string') {
     return null
   }
-  const characters = Array.from(value.trim()).filter((character) => /[\p{L}\p{N}]/u.test(character))
-  return characters.length > 0 ? characters.slice(0, MAX_REPO_MONOGRAM_CHARACTERS).join('') : null
+  const graphemes = segmentMonogramGraphemes(value.trim().normalize('NFC')).filter(
+    (g) => g.length <= 16 && /^[\p{L}\p{N}][\p{L}\p{N}\p{M}\u200C\u200D]*$/u.test(g)
+  )
+  return graphemes.length > 0 ? graphemes.slice(0, MAX_REPO_MONOGRAM_CHARACTERS).join('') : null
 }
 
 export function sanitizeRepoIcon(value: unknown): RepoIcon | null | undefined {
