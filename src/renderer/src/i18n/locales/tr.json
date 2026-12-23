@@ -1517,7 +1517,7 @@
         "worktreeProfileLabel": "Çalışma alanı: {{name}}"
       },
       "extensions": {
-        "teamDisabled": "Ekibiniz tarayıcı uzantılarını kapattı.",
+        "teamDisabled": "Ekibiniz tarayıcı eklentilerini kapattı.",
         "sourceUnpacked": "Paketlenmemiş",
         "sourceWebStore": "Chrome Web Store",
         "options": "Seçenekler",

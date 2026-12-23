@@ -427,7 +427,7 @@
         "repoProfileLabel": "仓库：{{name}}"
       },
       "extensions": {
-        "teamDisabled": "你的团队已关闭浏览器扩展功能",
+        "teamDisabled": "你的团队已关闭浏览器扩展程序",
         "sourceUnpacked": "已解压",
         "sourceWebStore": "Chrome 应用商店",
         "options": "选项",
