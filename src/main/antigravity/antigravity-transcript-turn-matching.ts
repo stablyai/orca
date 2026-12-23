@@ -78,6 +78,15 @@ export type AntigravityJournalTurn = {
   turnItemIds: Set<string>
   /** Sent during another message's turn and never replied to: agy may not have recorded it yet. */
   unansweredSteer: boolean
+  /** Output-less failed or interrupted native turn: agy may not have recorded it on disk. */
+  unrecordedFailure?: boolean
+  failedAttempt?: boolean
+  /** Last position of each answer in this run of identical native retries. */
+  recordedRetry?: {
+    index: number
+    answers?: ReadonlyMap<string, number>
+    following?: AntigravityJournalTurn
+  }
 }
 
 export function antigravityUserPromptsMatch(
@@ -85,6 +94,9 @@ export function antigravityUserPromptsMatch(
   transcriptTurn: AntigravityTranscriptTurn,
   cache?: AntigravityPromptMatchCache
 ): boolean {
+  if (cache?.budget?.exceeded) {
+    return false
+  }
   if (journalTurn.userItemId === null && transcriptTurn.user === null) {
     return true
   }
@@ -116,7 +128,7 @@ export function antigravityUserPromptsMatch(
           matchesAntigravityAttachmentPromptText(candidate, digest, length, cache))
     )
   )
-  if (cache) {
+  if (cache && !cache.budget?.exceeded) {
     ;(
       byTranscript ??
       cache.pairMatches.set(journalTurn, (byTranscript = new WeakMap())).get(journalTurn)!
@@ -129,17 +141,12 @@ export function antigravityAssistantsMatch(
   journalTurn: AntigravityJournalTurn,
   transcriptTurn: AntigravityTranscriptTurn
 ): boolean {
-  if (journalTurn.hasAssistText !== transcriptTurn.hasAssistText) {
-    return false
-  }
-  if (
-    journalTurn.hasAssistText &&
-    journalTurn.assistTextDigest !== transcriptTurn.fullAssistDigest &&
-    journalTurn.assistTextDigest !== transcriptTurn.boundedAssistDigest
-  ) {
-    return false
-  }
-  return true
+  return (
+    journalTurn.hasAssistText === transcriptTurn.hasAssistText &&
+    (!journalTurn.hasAssistText ||
+      journalTurn.assistTextDigest === transcriptTurn.fullAssistDigest ||
+      journalTurn.assistTextDigest === transcriptTurn.boundedAssistDigest)
+  )
 }
 
 /**

@@ -41,7 +41,7 @@ export const REPO_COMMAND_SPECS: CommandSpec[] = [
       '--upstream links the repo to a GitHub project as <owner>/<repo>; none clears the link so the repo keys by its own folder or remote, which unlinks a folder filed under the wrong GitHub project.',
       'show and hide override the global non-Orca worktree visibility default for this repo; inherit clears the override.',
       'Per-worktree visibility rules still apply.',
-      "--browser-profile picks the profile new browser tabs in this repo use, overriding the Browser setting's profile for new tabs; inherit clears it. Ids come from `orca tab profile list`; `default` is the Default profile."
+      "--browser-profile picks the profile new browser tabs in this repo use, overriding the Browser setting's profile for new tabs; inherit clears it. Ids come from `orca browser tab profile list`; `default` is the Default profile."
     ],
     examples: [
       'orca repo set --repo path:/path/to/repo --external-worktree-visibility show --json',

@@ -1,3 +1,4 @@
+import { ipcMain } from 'electron'
 import { browserSessionRegistry } from './profiles/browser-session-registry'
 import type { BrowserSessionRegistryProfileOptions } from './profiles/browser-session-registry'
 import type { SavedBrowserTabsSource } from '../extensions/tabs-and-windows/browser-extension-discarded-tabs'
@@ -20,6 +21,7 @@ import { listenForBrowserPasskeyRequests } from '../webauthn/browser-passkey-req
 import { cancelBrowserWebAuthnAccountRequests } from '../webauthn/browser-webauthn-account-picker'
 import { browserManager } from '../guest-lifecycle/manager/browser-manager'
 import { listenForBrowserSystemDialogs } from '../guest-lifecycle/prompts/browser-system-dialogs'
+import { listenForBrowserPinchZoom } from '../guest-lifecycle/input/browser-pinch-zoom'
 import { listenForBrowserGuestPageVisibility } from '../guest-lifecycle/visibility/browser-guest-page-visibility'
 import { ensureLocalBrowserWebRtcGuard } from '../network/egress/local-browser-webrtc-policy'
 import { setLoadedBrowserSessionRegistry } from '../loaded-browser-singletons'
@@ -43,6 +45,7 @@ export async function initializeBrowserSessionsForApp(
       onCancelPage: cancelBrowserWebAuthnAccountRequests
     })
     listenForBrowserGuestPageVisibility()
+    listenForBrowserPinchZoom(ipcMain)
     listenForBrowserSystemDialogs()
     listenersInstalled = true
   }

@@ -69,6 +69,26 @@ it('keeps an unanswered AskUserQuestion fresh while Claude still reports it bloc
   ).toBe(true)
 })
 
+// The answer gate must read the renewed evidence clock, not the last hook's receivedAt.
+it('accepts an answer to a renewed question past the hook staleness window', async () => {
+  const blocked = await askQuestion()
+  vi.setSystemTime(START + 40 * MINUTE)
+  server.ingestTerminalStatus({ ...blocked, renewsProgramStatusLease: true })
+  vi.setSystemTime(START + 45 * MINUTE)
+  const current = row()
+
+  expect(
+    server.inferQuestionAnswered({
+      paneKey: PANE,
+      baselineUpdatedAt: current.receivedAt,
+      baselineStateStartedAt: current.stateStartedAt,
+      baselinePrompt: current.prompt,
+      baselineAgentType: current.agentType
+    })
+  ).toBe(true)
+  expect(row().state).toBe('working')
+})
+
 // A dismissed question sends no hook; a renewal must not count as hook evidence that delays the program's end.
 it('lets a program idle settle a renewed question at once', async () => {
   const blocked = await askQuestion()

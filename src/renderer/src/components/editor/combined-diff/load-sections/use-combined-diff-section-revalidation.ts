@@ -138,7 +138,7 @@ export function useCombinedDiffSectionRevalidation({
     }
     const handler = (event: Event): void => {
       const detail = (event as CustomEvent<EditorPathMutationTarget>).detail
-      if (!detail || detail.worktreeId !== file.worktreeId) {
+      if (!detail || detail.documentPath || detail.worktreeId !== file.worktreeId) {
         return
       }
       const hasRuntimeOwnerFilter = Object.hasOwn(detail, 'runtimeEnvironmentId')

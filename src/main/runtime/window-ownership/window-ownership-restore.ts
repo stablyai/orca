@@ -1,20 +1,14 @@
 import {
-  EMPTY_WORKSPACE_MEMBERSHIP_ROOTS,
-  resolveWindowClaimMembershipRoots
-} from '../../../shared/window-ownership/project-membership-roots'
-import {
   pruneRestoredWindowClaims,
   type PersistedOwnershipWindowRecord,
   type PrunedRestoreClaimsResult
 } from '../../../shared/window-ownership/window-claim-restore'
-import { MAIN_WINDOW_KEY, hasMembershipClaim } from '../../../shared/window-ownership/window-claims'
-import {
-  desiredOwners,
-  diffWorkspaceOwners
-} from '../../../shared/window-ownership/window-owner-resolution'
+import { hasMembershipClaim, MAIN_WINDOW_KEY } from '../../../shared/window-ownership/window-claims'
+import { diffWorkspaceOwners } from '../../../shared/window-ownership/window-owner-resolution'
 import { applyRestoreReserveToState } from './window-ownership-lifecycle'
 import type { WindowOwnershipPorts } from './window-ownership-ports'
 import type { WindowOwnershipState } from './window-ownership-state'
+import { planWindowMembership } from './window-ownership-membership'
 import { normalizeMembershipInput } from './window-ownership-validation'
 
 const INITIAL_ROWS_RESTORE_TIMEOUT_MS = 5_000
@@ -46,11 +40,12 @@ async function refreshRestoreMembershipToState(
     if (windowClaims.length === 0) {
       return
     }
-    const { membershipInput, rows } = normalizeMembershipInput(ports.catalog.getMembershipInput())
-    const roots = hasMembershipClaim(windowClaims)
-      ? resolveWindowClaimMembershipRoots(membershipInput, windowClaims)
-      : EMPTY_WORKSPACE_MEMBERSHIP_ROOTS
-    const desired = desiredOwners(windowClaims, rows, roots)
+    const { membershipInput } = normalizeMembershipInput(ports.catalog.getMembershipInput())
+    const { roots, desired, claimByWorkspace } = planWindowMembership(
+      windowClaims,
+      membershipInput,
+      state
+    )
     const diff = diffWorkspaceOwners(state.applied, desired)
     const transferring = diff.changes
       .filter((change) => state.isTransferring(change.workspace))
@@ -74,6 +69,7 @@ async function refreshRestoreMembershipToState(
         ownersChanged = true
       }
     }
+    state.rememberAppliedClaims(claimByWorkspace, diff)
     if (parentChanged || ownersChanged) {
       state.publishStateChanged(ports)
     }

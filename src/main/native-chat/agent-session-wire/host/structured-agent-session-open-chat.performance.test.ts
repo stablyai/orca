@@ -2,7 +2,7 @@
 import * as fs from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, expect, it, vi } from 'vitest'
+import { afterAll, afterEach, beforeAll, expect, it, vi } from 'vitest'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import { agentSessionConversationView } from '../../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 import { countIo, expectIoAtScale } from '../../../../shared/testing/operation-count.test-support'
@@ -32,18 +32,21 @@ import { StructuredAgentSessionHost } from './structured-agent-session-host'
 import { recordingStructuredAgentSessionLogger } from './testing/structured-agent-session-logger.test-fixture'
 
 const TARGET_ID = '11111111-2222-3333-4444-000000000001'
+const IDLE_SESSION_ID = 'chat-open-idle'
+const GONE_SESSION_ID = 'chat-open-gone'
 const otherId = (n: number) => `11111111-2222-3333-4444-${String(n + 100).padStart(12, '0')}`
 
-afterEach(() => {
-  vi.useRealTimers()
-  vi.restoreAllMocks()
-})
+type SeededSize = {
+  root: string
+  stateDir: string
+  codexHome: string
+  store: Awaited<ReturnType<typeof openTestAgentSessionRecordStore>>
+  journalDatabase: Awaited<ReturnType<typeof openTestAgentSessionDatabase>>
+}
 
-async function seedCodexOpen(
-  size: number,
-  withRunningTurn: boolean,
-  io: ReturnType<typeof countIo>
-) {
+const seededBySize = new Map<number, SeededSize>()
+
+async function createSeededSize(size: number): Promise<SeededSize> {
   const root = fs.realpathSync.native(fs.mkdtempSync(join(tmpdir(), 'orca-open-chat-io-')))
   const stateDir = join(root, 'state')
   const codexHome = join(root, 'codex-home')
@@ -57,57 +60,95 @@ async function seedCodexOpen(
     fs.writeFileSync(join(dir, `rollout-2025-${month}-${day}T00-00-00-${otherId(i)}.jsonl`), '')
   }
 
-  const link = codexProviderHandleLink({
-    threadId: TARGET_ID,
-    fence: 1,
-    resumed: false,
-    observedAt: NOW
-  })
-  const base = makeRecord({ chain: [link] })
-  const saved = {
-    ...base,
-    sessionId: 'chat-open-target',
-    accountHome: { variable: 'CODEX_HOME' as const, path: codexHome },
-    launchedAccount: {
+  const makeSaved = (sessionId: string, withRunningTurn: boolean) => {
+    const link = codexProviderHandleLink({
+      threadId: TARGET_ID,
       fence: 1,
+      resumed: false,
+      observedAt: NOW
+    })
+    const base = makeRecord({ chain: [link] })
+    return {
+      ...base,
+      sessionId,
       accountHome: { variable: 'CODEX_HOME' as const, path: codexHome },
-      route: 'unknown' as const
-    },
-    lease: {
-      ...base.lease,
-      sessionId: 'chat-open-target',
-      claimStatus: 'released' as const,
-      ownerProcess: null,
-      deathEvidence: withRunningTurn
-        ? {
-            kind: 'exit-observed' as const,
-            detail: 'SIGTERM',
-            observedAt: NOW + 8_000,
-            ownerFence: 1
-          }
-        : null
+      launchedAccount: {
+        fence: 1,
+        accountHome: { variable: 'CODEX_HOME' as const, path: codexHome },
+        route: 'unknown' as const
+      },
+      lease: {
+        ...base.lease,
+        sessionId,
+        claimStatus: 'released' as const,
+        ownerProcess: null,
+        deathEvidence: withRunningTurn
+          ? {
+              kind: 'exit-observed' as const,
+              detail: 'SIGTERM',
+              observedAt: NOW + 8_000,
+              ownerFence: 1
+            }
+          : null
+      }
     }
   }
-  await seedTestAgentSessionRecordStore(stateDir, { records: [saved] })
+
+  const idleSaved = makeSaved(IDLE_SESSION_ID, false)
+  const goneSaved = makeSaved(GONE_SESSION_ID, true)
+  await seedTestAgentSessionRecordStore(stateDir, { records: [idleSaved, goneSaved] })
   const store = await openTestAgentSessionRecordStore(stateDir)
   const journalDatabase = await openTestAgentSessionDatabase(stateDir)
   const { logger } = recordingStructuredAgentSessionLogger()
-  if (withRunningTurn) {
-    const { session } = await openStructuredAgentSessionConversationJournal(
-      { journalDatabase, logger },
-      agentSessionConversationView(saved),
-      { acquisition: true }
+  const { session } = await openStructuredAgentSessionConversationJournal(
+    { journalDatabase, logger },
+    agentSessionConversationView(goneSaved),
+    { acquisition: true }
+  )
+  try {
+    await session.journal.appendItem(
+      { provider: 'orca', clientMessageId: 'turn-1' },
+      { kind: 'turn', turnId: 'turn-1', state: 'running', startedAt: NOW },
+      { fence: 1, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
     )
-    try {
-      await session.journal.appendItem(
-        { provider: 'orca', clientMessageId: 'turn-1' },
-        { kind: 'turn', turnId: 'turn-1', state: 'running', startedAt: NOW },
-        { fence: 1, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
-      )
-    } finally {
-      await session.journal.close()
-    }
+  } finally {
+    await session.journal.close()
   }
+  return { root, stateDir, codexHome, store, journalDatabase }
+}
+
+beforeAll(async () => {
+  const entries = await Promise.all(
+    [10, 100].map(async (size) => [size, await createSeededSize(size)] as const)
+  )
+  for (const [size, entry] of entries) {
+    seededBySize.set(size, entry)
+  }
+})
+
+afterAll(async () => {
+  await Promise.all(
+    [...seededBySize.values()].map(async (entry) => {
+      await closeTestAgentSessionDatabase(entry.stateDir)
+      fs.rmSync(entry.root, { recursive: true, force: true })
+    })
+  )
+  seededBySize.clear()
+})
+
+afterEach(() => {
+  vi.useRealTimers()
+  vi.restoreAllMocks()
+})
+
+function seedCodexOpen(size: number, withRunningTurn: boolean, io: ReturnType<typeof countIo>) {
+  const seeded = seededBySize.get(size)
+  if (!seeded) {
+    throw new Error(`Missing seeded fixture for size ${size}`)
+  }
+  const { codexHome, store, journalDatabase } = seeded
+  const sessionId = withRunningTurn ? GONE_SESSION_ID : IDLE_SESSION_ID
+  const { logger } = recordingStructuredAgentSessionLogger()
   const adapter = new CodexStructuredSessionAdapter({
     resolveLaunch: async () => {
       throw new Error('Unexpected Codex launch')
@@ -135,7 +176,7 @@ async function seedCodexOpen(
   const unsubStatus = host.subscribeStatus({
     id: 'open-chat-status',
     emit: (event) => {
-      if (event.type === 'status' && event.session.sessionId === saved.sessionId) {
+      if (event.type === 'status' && event.session.sessionId === sessionId) {
         statusPublished.resolve()
       }
     }
@@ -143,7 +184,7 @@ async function seedCodexOpen(
 
   return {
     host,
-    sessionId: saved.sessionId,
+    sessionId,
     statusPublished: statusPublished.promise,
     cleanup: async () => {
       unsubStatus()
@@ -151,8 +192,6 @@ async function seedCodexOpen(
       managedSpy.mockRestore()
       systemSpy.mockRestore()
       await host.flushAllStreamedEvents().catch(() => undefined)
-      await closeTestAgentSessionDatabase(stateDir)
-      fs.rmSync(root, { recursive: true, force: true })
     }
   }
 }
