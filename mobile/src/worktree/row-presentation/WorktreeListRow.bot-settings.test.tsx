@@ -102,7 +102,7 @@ function rowSettings(props: {
   const view = {
     botFacts: {
       botId: 'b1',
-      line: { chatSessionId: 'chat-1' },
+      line: { chatSessionId: 'chat-1', waits: [] },
       workspaceIds: [],
       host: props.down ? { id: 'h', label: 'Server', word: 'Offline' } : undefined
     }
