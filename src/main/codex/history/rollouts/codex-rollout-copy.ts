@@ -32,7 +32,9 @@ export function isHardLinkUnsupportedError(error: unknown): boolean {
  */
 export async function linkStagedRollout(
   temporaryPath: string,
-  targetPath: string
+  targetPath: string,
+  stillWanted?: undefined,
+  checkNamed?: () => Promise<void>
 ): Promise<'copied' | 'existing'>
 /** `stillWanted` is checked again before a retry, which follows an awaited flag clear: `refused` once it fails. */
 export async function linkStagedRollout(
@@ -45,10 +47,11 @@ export async function linkStagedRollout(
   temporaryPath: string,
   targetPath: string,
   stillWanted?: () => boolean,
-  isStoreCurrent?: () => Promise<boolean>
+  checkTarget?: () => Promise<boolean | void>
 ): Promise<'copied' | 'existing' | 'refused'> {
   for (let attempt = 0; ; attempt += 1) {
-    if ((isStoreCurrent && !(await isStoreCurrent())) || (stillWanted && !stillWanted())) {
+    const current = checkTarget && (await checkTarget())
+    if (stillWanted && (current === false || !stillWanted())) {
       return 'refused'
     }
     try {
@@ -83,22 +86,13 @@ export async function linkStagedRollout(
 export async function copyCodexRolloutWithoutOverwrite(
   sourcePath: string,
   targetPath: string,
-  assertCurrent?: () => void
+  checkNamed?: () => Promise<void>
 ): Promise<'copied' | 'existing'> {
   const temporaryPath = join(dirname(targetPath), `.orca-backfill-${randomUUID()}.tmp`)
   const source = await stat(sourcePath, { bigint: true })
   try {
-    assertCurrent?.()
     await stageRolloutCopy(source, sourcePath, temporaryPath)
-    assertCurrent?.()
-    const result = await linkStagedRollout(temporaryPath, targetPath, () => {
-      assertCurrent?.()
-      return true
-    })
-    if (result === 'refused') {
-      throw new Error('Rollout installation cancelled')
-    }
-    return result
+    return await linkStagedRollout(temporaryPath, targetPath, undefined, checkNamed)
   } finally {
     try {
       await removeStagedCopy(temporaryPath)

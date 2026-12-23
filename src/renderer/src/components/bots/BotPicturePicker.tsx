@@ -21,7 +21,8 @@ import { BotPictureRowFold } from './BotPictureRowFold'
 import {
   avatarGenerationApi,
   readAvatarCapability,
-  refreshAvatarCapability
+  refreshAvatarCapability,
+  useAntigravitySignInCheck
 } from './avatar-generation-capability-store'
 import { rememberGeneratedPicture } from './generated-avatar-descriptions'
 import { CUSTOM_FACE, pictureFaceOrder, type PictureFaceKey } from './bot-picture-face-order'
@@ -157,6 +158,7 @@ export function BotPicturePicker({
       refreshAvatarCapability()
     }
   }, [])
+  useAntigravitySignInCheck()
   const order = pictureFaceOrder(custom ? custom.after : null)
   const currentKey: PictureFaceKey = showingCustom
     ? CUSTOM_FACE

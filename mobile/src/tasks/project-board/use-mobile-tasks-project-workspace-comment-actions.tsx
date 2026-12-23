@@ -22,6 +22,7 @@ export function useMobileTasksProjectWorkspaceCommentActions(model: WorkspaceCre
     activeGitHubProjectHost,
     client,
     findProjectRowRepo,
+    invalidateTaskStreams,
     isProjectRowOpen,
     openWorkspaceCreate,
     patchOpenProjectRowDetail,
@@ -157,6 +158,7 @@ export function useMobileTasksProjectWorkspaceCommentActions(model: WorkspaceCre
               translate('tasks.projectBoard.updateGitHubItemFailed', 'Failed to update GitHub item')
           )
         }
+        invalidateTaskStreams?.({ provider: 'github' })
         setProjectRowItem((current) => {
           if (!current || current.id !== row.id) {
             return current
@@ -210,7 +212,7 @@ export function useMobileTasksProjectWorkspaceCommentActions(model: WorkspaceCre
         setProjectMutating(false)
       }
     },
-    [activeGitHubProjectHost, client, projectMutating]
+    [activeGitHubProjectHost, client, invalidateTaskStreams, projectMutating]
   )
 
   const addProjectRowComment = useCallback(

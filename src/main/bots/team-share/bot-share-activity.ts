@@ -50,6 +50,7 @@ export function botShareActivityHost(
     externalConversations: () => [],
     automations: () => [],
     automationRuns: () => new Map(),
+    automationChats: undefined,
     handedWorktreeIds: undefined,
     pairedHandedAgents: undefined,
     upNext: undefined

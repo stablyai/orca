@@ -32,7 +32,7 @@ export function ActivityThreadHoverCardSummary({
   canJumpToWorkspace
 }: {
   thread: AgentPaneThread
-  settings: GlobalSettings | null | undefined
+  settings: Pick<GlobalSettings, 'hostSettingOverrides'> | null | undefined
   onJumpToWorkspace?: (event: React.MouseEvent) => void
   canJumpToWorkspace?: boolean
 }): React.JSX.Element {

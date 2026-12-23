@@ -1,0 +1,10 @@
+{
+  "revision": 1,
+  "rolloutPercent": 0,
+  "platforms": {
+    "darwin": 0,
+    "darwin-pre-14.6": 0,
+    "linux": 100,
+    "win32": 0
+  }
+}

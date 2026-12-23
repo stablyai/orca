@@ -68,6 +68,8 @@ export class SqlAgentSessionJournal extends SqlJournalAppends {
   private readonly reopenMarks = new SqlJournalReopenMarks()
   private readonly openedThrough: AgentJournalCursor
   private acknowledged: AgentJournalCursor
+  /** Commits dispatched and not yet adopted; only their acknowledgements move `cursor`. */
+  commitsInFlight = 0
   private closed = false
   private closing: Promise<void> | undefined
   private listener: ((commit: JournalWriterCommit) => void) | undefined
@@ -168,16 +170,18 @@ export class SqlAgentSessionJournal extends SqlJournalAppends {
       const savedAt = this.now()
       const context: JournalReceiptStage = { savedAt, row: receiptRow(operation) }
       const preparation = (await prepare?.(context)) ?? {}
+      const stopSettle = this.stopMarks.fact()
       const facts: JournalWriterHostFacts = {
         identity: this.identity,
         openedThrough: this.openedThrough,
         goals: this.goalAttachments.snapshot(),
         reopenFloor: this.reopenFloor(),
-        ...settled(this.stopMarks.fact()),
+        ...(stopSettle ? { stopSettle } : {}),
         ...preparation.facts
       }
       let staged: JournalStagedReceipt | undefined
       let commit: JournalWriterCommit | undefined
+      this.commitsInFlight += 1
       try {
         if (preparation.receipt) {
           if (!preparation.receipt.stage) {
@@ -226,6 +230,9 @@ export class SqlAgentSessionJournal extends SqlJournalAppends {
         this.stopMarks.invalidate()
         this.queuedMessages.invalidateWaitingCount()
         throw error
+      } finally {
+        // The adoption below follows synchronously, so no read runs between.
+        this.commitsInFlight -= 1
       }
       if (commit.goals) {
         this.goalAttachments.adopt(commit.goals)
@@ -328,8 +335,4 @@ export class SqlAgentSessionJournal extends SqlJournalAppends {
     }
     return this.database.serialize(this.identity.sessionId, run)
   }
-}
-
-function settled(stopSettle: JournalWriterHostFacts['stopSettle']) {
-  return stopSettle ? { stopSettle } : {}
 }

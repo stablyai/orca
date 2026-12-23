@@ -1,10 +1,6 @@
-import {
-  expectRestartDatabase,
-  observeTerminalLimit,
-  NOW,
-  restartCases,
-  restartMover
-} from '../recovery/terminal-usage-limit.test-fixture'
+import { SESSION_ID, seedReadyWorker } from './worker-in-place-replacement.test-fixture'
+import * as limit from '../recovery/terminal-usage-limit.test-fixture'
+import { restartCases } from '../recovery/terminal-usage-limit-restart-cases.test-fixture'
 import { NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE } from '../../../../shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
 import type { AutomaticSwitchAdapter } from '../../../providers/accounts/automatic-switch-adapter'
 import type { OwnedMobileTerminalCreateOptions } from '../launch/mobile-terminal-create'
@@ -34,56 +30,7 @@ vi.mock('electron', () => ({
   webContents: { fromId: vi.fn(() => null) }
 }))
 
-const SESSION_ID = 'claude-session-1'
-
-function seedReadyWorker(
-  db: OrchestrationDb,
-  options: { agent?: 'claude' | 'codex'; retained?: boolean; presence?: 'working' | 'resting' } = {}
-): string {
-  const run = db.createRun({
-    objective: 'replace in place',
-    coordinatorHandle: 'term_coordinator',
-    coordinatorPaneKey: 'tab_coord:leaf_coord'
-  })
-  const task = db.createTask({ spec: 'work across restart', runId: run.id })
-  const { dispatch } = db.createStartingWorkerDispatch({
-    creator: { kind: 'system' },
-    maxDepth: Number.MAX_SAFE_INTEGER,
-    taskId: task.id,
-    startOptions: { topology: 'current', agent: options.agent ?? 'claude' }
-  })
-  db.prepareStartingWorkerAuthority({
-    dispatchId: dispatch.id,
-    handle: TERMINAL_HANDLE,
-    paneKey: PANE_KEY,
-    processIncarnation: `${PTY_ID}:mailbox-incarnation`,
-    worktreeId: WORKTREE_ID,
-    setupState: 'not_applicable',
-    effects: [],
-    terminalOwnership: 'created'
-  })
-  db.markWorkerDispatchReady(dispatch.id)
-  db.db
-    .prepare(
-      `UPDATE worker_terminal_resources
-          SET resume_session = ?, release_state = ?
-        WHERE owner_dispatch_id = ?`
-    )
-    .run(
-      JSON.stringify({
-        agent: options.agent ?? 'claude',
-        providerSession: { key: 'session_id', id: SESSION_ID },
-        connectionId: null
-      }),
-      options.retained ? 'retained' : 'not_requested',
-      dispatch.id
-    )
-  db.db
-    .prepare('INSERT INTO worker_presence (dispatch_id, presence, generation) VALUES (?, ?, 1)')
-    .run(dispatch.id, options.presence ?? 'resting')
-  return dispatch.id
-}
-
+const { expectRestartDatabase, observeTerminalLimit, NOW, restartMover } = limit
 async function replacePaneWithNewProcess(
   runtime: OrcaRuntimeService,
   nextPtyId: string,
@@ -815,6 +762,7 @@ describe('terminal worker Dispatch across in-place pane replacement', () => {
           return { ...cuts[0], movedTo: 'B' }
         }
       }
+      const opened = limit.holdOpening(runtime, scenario, pane, exits)
       const outcome = observeTerminalLimit(adapter, mover, PANE_KEY, timing, () => {
         if (scenario === 'cold assigned') {
           return openAt('cold assigned')
@@ -824,6 +772,7 @@ describe('terminal worker Dispatch across in-place pane replacement', () => {
           seedReadyWorker(db)
         }
       })
+      await opened?.()
       await vi.advanceTimersByTimeAsync(91_000)
       pastDeadline.resolve()
       await vi.advanceTimersByTimeAsync(1_000)
