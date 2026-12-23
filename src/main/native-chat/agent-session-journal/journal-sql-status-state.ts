@@ -1,3 +1,4 @@
+import { nativeChatTaskListTool } from '../../../shared/native-chat/input/task-lists/native-chat-task-list'
 import type { AgentJournalRenderItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import type { StructuredAgentSessionWorkScope } from '../../../shared/agent-session/view/structured-agent-session-main-agent-working'
 import {
@@ -133,6 +134,14 @@ export function readJournalSqlStatusState(
     latestRequest: requests.latestRequest,
     ...(turnFailure ? { turnFailure } : {}),
     ...(toolCommand ? { toolCommand } : {}),
+    ...(tool && toolName && nativeChatTaskListTool(toolName)
+      ? {
+          planWrite: {
+            revision: `${tool.itemId}:${tool.revision}`,
+            running: tool.body.kind === 'tool-call' && tool.body.state === 'running'
+          }
+        }
+      : {}),
     ...(requests.quietAnswer ? { quietAnswer: true as const } : {}),
     owesWork: status !== 'idle' && owesWork,
     pendingPromptIds: status === 'attention' ? actionable.map((item) => item.itemId) : [],

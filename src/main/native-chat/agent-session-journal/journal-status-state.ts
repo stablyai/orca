@@ -13,6 +13,7 @@ export type JournalStatusState = ReturnType<typeof projectStructuredAgentSession
   turnFailure?: AgentSessionFailureFact
   /** The command `summary.toolName` runs; host-only, so rows and clients keep the preview alone. */
   toolCommand?: ConnectorTurnCommand
+  planWrite?: { revision: string; running: boolean }
   /** The newest answer is a bot's quiet marker. */
   quietAnswer?: true
   /** Set by the host: the latest request ended in a way its host keeps quiet. */

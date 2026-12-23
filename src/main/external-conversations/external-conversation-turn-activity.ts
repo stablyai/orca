@@ -53,8 +53,7 @@ function stepsOf(list: NativeChatTaskList | null): ConnectorTurnActivityStep[] |
 export class ConversationTurnActivity {
   private readonly told = new Map<string, Told>()
   private readonly timers = new Map<string, ReturnType<typeof setTimeout>>()
-  // The plan-tool call each chat's plan was last read for, so one call is one read.
-  private readonly planRead = new Map<string, string>()
+  private readonly planRead = new Map<string, { key: string; running: boolean }>()
   // Each chat's newest plan read, numbered across the teller's whole life (a cleared teller is
   // watched again): one that answers after a later one began is out of date.
   private readonly planReads = new Map<string, number>()
@@ -69,14 +68,21 @@ export class ConversationTurnActivity {
       linkedFor: (paneKey: string) => ActivityLink | null
       /** The command the row's tool runs; the row holds only its preview. */
       turnCommand?: (sessionId: string) => ConnectorTurnCommand | undefined
+      planWrite?: (sessionId: string) => { revision: string; running: boolean } | undefined
       /** The plan the chat's running turn last wrote (its todo list); null with none. */
       turnPlan?: (sessionId: string) => Promise<NativeChatTaskList | null>
       now?: () => number
     }
   ) {}
 
-  observe(paneKey: string): void {
+  observe(paneKey: string, planRevision?: string): void {
     const turnId = this.deps.toldTurn(paneKey)
+    if (
+      planRevision &&
+      (turnId === null || this.planRead.get(paneKey)?.key === `${turnId}:${planRevision}`)
+    ) {
+      return
+    }
     const linked = turnId === null ? null : this.deps.linkedFor(paneKey)
     if (turnId === null || !linked) {
       this.forget(paneKey)
@@ -125,16 +131,21 @@ export class ConversationTurnActivity {
 
   /** The row shows the agent writing its plan: the journal has it whole, the row only a preview. */
   private readPlan(paneKey: string, turnId: number, sessionId: string, row: ActivityRow): void {
-    if (!nativeChatTaskListTool(row.toolName ?? '')) {
-      // Another tool since: the next plan call is a new one, whatever its preview reads.
+    const previous = this.planRead.get(paneKey)
+    if (nativeChatTaskListTool(row.toolName ?? '')) {
+      const write = this.deps.planWrite?.(sessionId)
+      const key = `${turnId}:${write?.revision ?? row.toolInput ?? ''}`
+      if (previous?.key === key) {
+        return
+      }
+      this.planRead.set(paneKey, { key, running: write?.running === true })
+    } else {
       this.planRead.delete(paneKey)
-      return
+      // A write can settle in the same journal update that starts the next tool.
+      if (!previous?.running) {
+        return
+      }
     }
-    const call = `${turnId}:${row.toolInput ?? ''}`
-    if (this.planRead.get(paneKey) === call) {
-      return
-    }
-    this.planRead.set(paneKey, call)
     const read = ++this.planReadCount
     this.planReads.set(paneKey, read)
     void this.deps
