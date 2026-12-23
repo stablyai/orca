@@ -1764,7 +1764,7 @@ const ORCA_CLI_WORKTREES_REFERENCE_MARKDOWN = [
   "- `--kind folder` is for a folder that is not a Git repository, or that holds several.",
   "- `hide` takes a project out of the sidebar and stops nothing; `unhide` brings it back.",
   "- `--external-worktree-visibility` shows or hides worktrees that Orca did not make. `--browser-profile` takes an id from `ORCA tab profile list`. `inherit` undoes either.",
-  "- `set-base-ref` changes where every later worktree of the project starts.",
+  "- `set-base-ref` changes the default start of the project's later worktrees.",
   "",
   "## Cleanup",
   "",
@@ -1774,9 +1774,9 @@ const ORCA_CLI_WORKTREES_REFERENCE_MARKDOWN = [
   "ORCA workspace cleanup report --json",
   "```",
   "",
-  "These three only read. In `preview`, `rows[].evaluation` says what the user's rules would remove now and why the rest stays; use it to answer what could go.",
+  "These three only read. In `preview`, `rows[].evaluation` says what the user's rules would remove if they ran now, and why the rest stays; use it to answer what could go.",
   "",
-  "`ORCA workspace cleanup run --json` removes those workspaces. `ORCA workspace cleanup rules set --rule <rule> --on|--off --json` changes one rule for every project, and a rule turned on can remove workspaces later by itself.",
+  "`ORCA workspace cleanup run --json` applies the rules now: it checks each workspace again and removes what still matches. `ORCA workspace cleanup rules set --rule <rule> --on|--off --json` changes one rule for the whole host; a project's own setting still wins. A rule turned on can remove workspaces later by itself.",
   "",
 ].join('\n')
 
