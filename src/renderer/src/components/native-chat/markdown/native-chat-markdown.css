@@ -58,6 +58,11 @@
   font-size: var(--chat-inline-code-ratio, 0.8571428571em);
 }
 
+/* Leave room between code backgrounds on consecutive lines without changing the prose line height. */
+.native-chat-markdown li code {
+  padding-block: calc(var(--spacing) * 0.25);
+}
+
 .native-chat-markdown pre:not([data-native-chat-code-content]) {
   border: 1px solid var(--chat-code-border);
   border-radius: var(--radius);
