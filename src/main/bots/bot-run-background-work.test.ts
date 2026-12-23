@@ -443,7 +443,7 @@ function makeDeliveryDeps() {
   const deliver = (ended: BotRunResult['ended']) =>
     deliverBotRunResult(deps, {
       automation: { id: 'auto-1', name: 'Weekly check', dtstart: NOW },
-      run: { id: 'run-1', trigger: 'scheduled' },
+      run: { id: 'run-1', trigger: 'scheduled', createdAt: NOW },
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: deliverBotRunResult reads only id, name, agent, folderWorkspaceId, and notifications on bot
       bot: {
         id: 'bot-1',
