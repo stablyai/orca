@@ -199,6 +199,42 @@ describe('import-path-resolver', () => {
     const longComment = `// ${'import '.repeat(5000)}`
     expect(extractImportSpecifierAtColumn(longComment, 100, 'ecmascript')).toBeNull()
   })
+
+  it('prefers a Python package over a same-named module for relative imports', () => {
+    // CPython imports `foo/__init__.py` when `foo/` and `foo.py` coexist, as the absolute resolver already does.
+    const moduleCandidates = buildRelativeImportCandidates('app/main.py', '.foo', 'python')
+    expect(moduleCandidates.indexOf('app/foo/__init__.py')).toBeLessThan(
+      moduleCandidates.indexOf('app/foo.py')
+    )
+    const packageCandidates = buildRelativeImportCandidates('app/main.py', '.', 'python')
+    expect(packageCandidates.indexOf('app/__init__.py')).toBeLessThan(
+      packageCandidates.indexOf('app.py')
+    )
+  })
+
+  it('ignores comments inside and around an ES import clause', () => {
+    const commented = [
+      'import {',
+      '  pay, // legacy alias',
+      '  /* billing */ refund',
+      "} from './billing'"
+    ].join('\n')
+    expect(findLocalSymbolImport(commented, 'pay', 'ecmascript')).toEqual({
+      specifier: './billing',
+      importedName: 'pay'
+    })
+    expect(findLocalSymbolImport(commented, 'refund', 'ecmascript')).toEqual({
+      specifier: './billing',
+      importedName: 'refund'
+    })
+    expect(
+      findLocalSymbolImport(`import pay /* primary */ from './pay'`, 'pay', 'ecmascript')
+    ).toEqual({
+      specifier: './pay',
+      importedName: 'pay',
+      isDefault: true
+    })
+  })
 })
 
 describe('destructured bindings, default imports, shadowing, and cache safety', () => {
