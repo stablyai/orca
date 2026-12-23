@@ -44,6 +44,7 @@ const aiVaultPrepareSessionResumeResultSchema = lazyZodSchema(() =>
     useRealCodexHome: z.boolean(),
     cliForkSource: AiVaultChatForkSourceSchema.optional(),
     substituteCodexHome: z.string().optional(),
+    installedAgentCommand: z.string().optional(),
     forkedSession: z
       .object({
         sessionId: z.string(),
