@@ -251,7 +251,7 @@
         "textSize": "Tamaño del texto",
         "textSizeDescription": "Se aplica a los mensajes, la actividad y la entrada. Ajústalo en el chat con {{increase}} o {{decrease}}.",
         "codeTextSize": "Tamaño del texto del código",
-        "codeTextSizeDescription": "Bloques de código, código en línea, comandos y salida de herramientas.",
+        "codeTextSizeDescription": "Bloques de código, comandos y salida de herramientas.",
         "lineHeight": "Altura de línea",
         "lineHeightDescription": "Interlineado para párrafos y listas de mensajes.",
         "lineHeightKeywordLineHeight": "altura de línea",
@@ -332,7 +332,10 @@
       },
       "worktreeCardStyle": {
         "prFocused": "Centrado en PR",
-        "minimal": "Minimalista"
+        "minimal": "Minimalista",
+        "preview": "Vista previa",
+        "sampleTitle": "Corregir el total del pago",
+        "sampleAgentMessage": "Los totales ya incluyen impuestos"
       },
       "warpThemes": {
         "couldNotReadFile": "No se pudo leer el archivo.",
@@ -2478,7 +2481,7 @@
     "mainWindow": "Ventana principal",
     "moveWorkspaceToNewWindow": "Mover espacio de trabajo a una ventana nueva",
     "moveTabToNewWindow": "Mover pestaña a una ventana nueva",
-    "moveBackToMainWindow": "Devolver a la ventana principal",
+    "moveBackToMainWindow": "Mover a la ventana principal",
     "windowTitleFormat": "{{title}} — Orca"
   },
   "tray": {
@@ -12371,7 +12374,7 @@
             },
             "worktreeCardStyle": {
               "title": "Estilo de tarjeta",
-              "description": "Elige cómo se ven las tarjetas de espacios de trabajo en la barra lateral."
+              "description": "Aspecto de las tarjetas de espacios de trabajo."
             },
             "appRail": {
               "title": "Barra de apps",
@@ -13755,11 +13758,6 @@
           "permissionsTitle": "Completa la configuración para usar apps locales."
         },
         "WorkspaceDirectorySetting": {
-          "1a2b3c4d5e": "Predeterminado del cliente",
-          "2b3c4d5e6f": "Aplicar a",
-          "3c4d5e6f7a": "Anula el valor predeterminado del cliente",
-          "4d5e6f7a8b": "Hereda el valor predeterminado del cliente",
-          "5e6f7a8b9c": "Restablecer",
           "6f7a8b9cad": "Usa una ruta relativa como .orca/worktrees por proyecto o una ruta absoluta para una carpeta compartida."
         },
         "ProviderHostScopeControl": {
@@ -13777,8 +13775,6 @@
           "projectOnThisHost": "Proyecto en este host",
           "repositorySourceControlAi": "Este proyecto hereda los valores predeterminados de IA de Control de código fuente de este dispositivo hasta que los cambies.",
           "agentLaunchDefaults": "El host seleccionado guarda los valores predeterminados de agentes, comandos, argumentos y variables de inicio.",
-          "hostOverride": "Anulación del host",
-          "workspaceDirectory": "Se hereda el valor predeterminado del cliente hasta que un host necesite su propio directorio de worktree.",
           "providerHost": "Host del proveedor",
           "providerAccounts": "El host que gestiona cada integración guarda sus credenciales y comprueba sus cuentas.",
           "hostCollectionProjectScopes": "Alcance de comandos",
@@ -22876,7 +22872,13 @@
         "temporaryErrorWithHttpStatusRetryingIn": "Error temporal · reintentando en {{duration}} (HTTP {{httpStatus}})",
         "temporaryErrorWithHttpStatusRetryingAttempts": "Error temporal · reintentando ({{attempt}}/{{maxAttempts}}) (HTTP {{httpStatus}})",
         "temporaryErrorWithHttpStatusRetrying": "Error temporal · reintentando (HTTP {{httpStatus}})",
-        "switchingAccounts": "{{agent}} alcanzó su límite de uso · cambiando de cuenta…"
+        "switchingAccounts": "{{agent}} alcanzó su límite de uso · cambiando de cuenta…",
+        "retryWithAttemptNumber": "{{label}} (#{{attempt}})",
+        "retryReasonStreamIdleTimeout": "Tiempo de espera de inactividad del flujo agotado",
+        "retryReasonRequestTimedOut": "Tiempo de espera de la solicitud agotado",
+        "retryReasonConnectionRefused": "Conexión rechazada",
+        "retryReasonConnectionClosed": "Conexión cerrada",
+        "retryReasonNetworkError": "Error de red"
       },
       "jumpToLatest": "Saltar a lo último",
       "newRowsAnnouncement": "Llegaron mensajes nuevos mientras no estabas",
@@ -24322,9 +24324,12 @@
         "alwaysAllow": "Permitir siempre",
         "thisServer": "este servidor",
         "title": "{{from}} quiere enviar un mensaje a {{to}} en este equipo",
-        "notNow": "Ahora no",
-        "serverTitle": "¿Permitir que los agentes de {{server}} envíen mensajes a los bots de aquí?",
-        "serverTitlePills": "¿Permitir que los agentes de <server>{{server}}</server> envíen mensajes a los bots de aquí?"
+        "accessTitle": "¿Permitir que {{server}} envíe mensajes a tus bots?",
+        "about": "Acerca de esta solicitud",
+        "aboutBody": "Un agente de {{server}} envió un mensaje a uno de tus bots. Está esperando tu decisión.",
+        "onceEffect": "Entregar este mensaje",
+        "alwaysAllowEffect": "Entregar todos los de {{server}}",
+        "denyEffect": "Descartar este mensaje"
       },
       "clientAsk": {
         "declined": "Rechazada",
@@ -28308,10 +28313,11 @@
       "moveToWindow": "Mover a ventana",
       "showWindow": "Mostrar ventana",
       "mainWindow": "Ventana principal",
-      "moveBackToMainWindow": "Devolver a la ventana principal",
-      "moveCountBackToMainWindow": "Devolver {{count}} a la ventana principal",
+      "moveBackToMainWindow": "Mover a la ventana principal",
+      "moveAllBackToMainWindow": "Mover los {{count}} a la ventana principal",
+      "moveCountBackToMainWindow": "Mover {{count}} a la ventana principal",
       "showHostWindow": "{{host}} (Mostrar ventana)",
-      "moveHostBackToMain": "{{host}} (Devolver a principal)",
+      "moveHostBackToMain": "{{host}} (Mover a principal)",
       "floatingTerminal": "Terminal flotante",
       "busy": "El espacio de trabajo ya se está moviendo entre ventanas.",
       "archived": "Los espacios de trabajo archivados no se pueden abrir en una ventana nueva.",
@@ -28343,6 +28349,16 @@
     },
     "threadsSplit": {
       "resize": "Ajustar la altura de la sección de hilos"
+    },
+    "hoverCard": {
+      "pullRequest": "Pull request {{reference}}",
+      "mergeRequest": "Merge request {{reference}}",
+      "issue": "Issue {{reference}}",
+      "startedByAutomation": "Iniciado por una automatización",
+      "startedBy": "Iniciado por {{name}}",
+      "madeWithCli": "Creado con la CLI de Orca",
+      "stopPort": "Detener",
+      "stopNamedPort": "Detener {{name}}"
     }
   },
   "rendererRecovery": {
@@ -29420,9 +29436,6 @@
     "itemLabel": "{{number}} — {{title}}"
   },
   "projectViews": {
-    "empty": {
-      "repoSelection": "Ninguno de los elementos que devolvió GitHub coincide con los repositorios seleccionados en Orca."
-    },
     "layout": {
       "board": "Tablero",
       "roadmap": "Hoja de ruta",
@@ -30314,6 +30327,7 @@
     "leaveDefault": "WSL no se puede volver a seleccionar; puedes añadir proyectos en su host de WSL en su lugar. Los proyectos que usan la opción predeterminada también dejan de usar WSL."
   },
   "wslDriveUnc": {
+    "chatsBusy": "Algunos chats de este proyecto están trabajando. Deja que terminen o detenlos y vuelve a intentarlo.",
     "label": "Ubicación",
     "description": "Orca abre este proyecto a través de WSL. Ábrelo en {{drivePath}}: Git se ejecuta en Windows, que aquí es mucho más rápido, y los terminales y agentes se quedan en {{distro}}.",
     "convert": "Abrir en {{drivePath}}",
@@ -30851,6 +30865,10 @@
       "done": "Listo"
     },
     "blocker": {
+      "chatWorking": "Un chat está trabajando o esperando una respuesta",
+      "chatWorkingNamed": "Chats trabajando o esperando una respuesta: {{names}}",
+      "chatUnverifiable": "Orca no puede comprobar un chat ahora mismo",
+      "chatUnverifiableNamed": "Orca no puede comprobar estos chats ahora mismo: {{names}}",
       "agentWorkingOne": "Un agente está trabajando o esperando una respuesta",
       "agentWorkingMany": "{{n}} agentes están trabajando o esperando una respuesta",
       "processRunningOne": "Una terminal está ejecutando un programa",
@@ -30867,6 +30885,7 @@
       "scrollbackTooLargeMany": "{{n}} terminales tienen demasiado historial de salida para moverlas"
     },
     "blockerHint": {
+      "chatWorking": "Deja que termine o detenlo en el chat y vuelve a comprobar.",
       "agentWorking": "Deja que termine, o detenlo en su terminal, y vuelve a comprobarlo.",
       "processRunning": "Detén el programa (por ejemplo, un servidor de desarrollo o un editor) y vuelve a comprobarlo.",
       "agentNotResumable": "Sal del agente en su terminal y vuelve a comprobarlo.",
@@ -30890,6 +30909,8 @@
       "title": "Recarga para terminar el traslado"
     },
     "orchestrator": {
+      "chatNotOpened": "Orca no pudo abrir ese chat. Vuelve a comprobar para actualizar.",
+      "showChat": "Mostrar chat",
       "showTerminal": "Mostrar terminal",
       "moveAgain": "Mover de nuevo",
       "move": "Mover",
@@ -30912,7 +30933,7 @@
       "distroReplacedFoldersUnreadable": "No se pudo comprobar qué carpetas de proyecto hay en {{distro}}, así que no se movió nada. Vuelve a elegir Mover al host.",
       "distroReplacedRegistryUnreadable": "No se pudo leer la lista de distribuciones WSL de Windows, así que no se movió nada. Vuelve a elegir Mover al host.",
       "distroReplacedMoveRunning": "Ya hay un traslado al host de {{distro}} en curso. Vuelve a elegir Mover al host cuando termine.",
-      "deferred": "Terminando tu traslado al host {{distro}}: algunas terminales siguen ocupadas.",
+      "deferred": "Terminando tu traslado al host {{distro}}: algunas terminales o chats siguen ocupados.",
       "stuck": "Un traslado anterior al host {{distro}} todavía no ha terminado de asentarse.",
       "declined": "El traslado está en pausa porque devolviste estos proyectos a este equipo.",
       "stateLost": "Orca perdió tu elección anterior para {{distro}}, así que no moverá estos proyectos por su cuenta.",
@@ -31696,7 +31717,6 @@
       "hideBotWorkspaces": "Ocultar espacios de trabajo de bots",
       "hideBotWorkspacesAria": "Mostrar los espacios de trabajo de un bot, creados o asumidos por él, solo bajo el bot y no en su proyecto",
       "madeBy": "Creado por {{name}}",
-      "botHeader": "Bot",
       "moveToProject": "Mover al proyecto",
       "heading": "Espacios de trabajo · {{total}}"
     },
@@ -33410,6 +33430,9 @@
       "moreMatches_one": "{{count}} coincidencia más. Escribe más letras del nombre para acotar la búsqueda.",
       "moreMatches_other": "{{count}} coincidencias más. Escribe más letras del nombre para acotar la búsqueda.",
       "moreMatches_many": "{{count}} coincidencias más. Escribe más letras del nombre para acotar la búsqueda.",
+      "moreRuns_one": "{{count}} ejecución más",
+      "moreRuns_many": "{{count}} ejecuciones más",
+      "moreRuns_other": "{{count}} ejecuciones más",
       "searchFailed": "No se pudieron buscar los chats de este bot.",
       "hideOlder": "Ocultar anteriores",
       "personHome": "Home de {{name}}",
@@ -35590,7 +35613,6 @@
       "notFound": "El bot ya no está disponible.",
       "failed": "No se pudo abrir el bot en una ventana nueva.",
       "moveBackFailed": "No se pudo devolver el bot a la ventana principal.",
-      "moveBackToMainWindow": "Devolver a la ventana principal",
       "openCountInNewWindow_one": "Abrir {{count}} bot en una ventana nueva",
       "openCountInNewWindow_many": "Abrir {{count}} bots en una ventana nueva",
       "openCountInNewWindow_other": "Abrir {{count}} bots en una ventana nueva"
@@ -36577,7 +36599,6 @@
   "window": {
     "workspaceHeader": {
       "moveBack": "Devolver",
-      "moveBackToMain": "Devolver a la ventana principal",
       "moveBackToProject": "Devolver a la ventana del proyecto",
       "moveBackToBot": "Devolver a la ventana del bot"
     },
@@ -36594,6 +36615,14 @@
       "reparentedTitle": "{{name}} se movió a {{window}} junto con su elemento principal",
       "moveFailedNoActiveWorkspace": "Selecciona un espacio de trabajo antes de moverlo a una ventana nueva",
       "moveFailedArchived": "Los espacios de trabajo archivados no se pueden abrir en una ventana nueva"
+    },
+    "dropHighlight": {
+      "dropHere": "Soltar aquí",
+      "dropNamed": "Soltar {{name}} aquí",
+      "dropBots": "Soltar {{count}} bots aquí",
+      "dropWorkspaces": "Soltar {{count}} espacios de trabajo aquí",
+      "dropItems": "Soltar {{count}} elementos aquí",
+      "cannotDropHere": "No se puede soltar aquí"
     }
   },
   "ownership": {

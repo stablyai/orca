@@ -25,9 +25,19 @@ export type BunAotRolloutDecision = {
 }
 
 /** Helpers that ramp apart from the shared platform percentages; one without an entry is at 0. */
-export const BUN_AOT_STAGED_HELPERS = ['macos-daemon', 'macos-computer-sidecar'] as const
+export const BUN_AOT_STAGED_HELPERS = [
+  'macos-daemon',
+  'macos-computer-sidecar',
+  'terminal-daemon'
+] as const
 
 export type BunAotStagedHelper = (typeof BUN_AOT_STAGED_HELPERS)[number]
+
+/** Without a policy entry these are off even for people who opted in. */
+export const BUN_AOT_HELPERS_OFF_WITHOUT_POLICY: ReadonlySet<BunAotStagedHelper> = new Set([
+  'macos-daemon',
+  'terminal-daemon'
+])
 
 export type BunAotStagedHelperPolicy = {
   revision: number
@@ -197,7 +207,9 @@ export function evaluateBunAotStagedHelper(options: {
   const entry = options.policy?.helpers[options.helper]
   return decideBunAotRollout({
     ...options,
-    killSwitch: entry?.killSwitch === true,
+    killSwitch: entry
+      ? entry.killSwitch === true
+      : BUN_AOT_HELPERS_OFF_WITHOUT_POLICY.has(options.helper),
     percent: entry?.rolloutPercent ?? 0
   })
 }

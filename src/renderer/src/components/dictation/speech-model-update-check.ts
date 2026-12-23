@@ -57,7 +57,7 @@ async function runCheck(voice: CheckedVoice): Promise<SpeechModelUpdateTarget | 
   try {
     const [catalog, states] = await Promise.all([
       loadSpeechCatalog(),
-      window.api.speech.getModelStates()
+      window.api.speech.getModelStates(voice.sttModel)
     ])
     useAppStore.getState().setModelStates(states)
     const selected = states.find((state) => state.id === voice.sttModel)

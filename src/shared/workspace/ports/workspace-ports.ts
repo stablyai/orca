@@ -27,6 +27,7 @@ type WorkspacePortBase = {
   connectHost: string
   port: number
   pid?: number
+  socketId?: string
   processName?: string
   protocol: 'http' | 'https' | 'unknown'
 }
@@ -63,7 +64,13 @@ export type WorkspacePortPageProbeRequest = {
 }
 
 export type WorkspacePortPageProbeResult =
-  | { kind: 'page'; title: string | null; faviconDataUrl: string | null }
+  | {
+      kind: 'page'
+      title: string | null
+      faviconDataUrl: string | null
+      metadataUnavailable?: true
+      verifyListener?: true
+    }
   | { kind: 'not-page' }
 
 export type WorkspacePortKillRequest = {

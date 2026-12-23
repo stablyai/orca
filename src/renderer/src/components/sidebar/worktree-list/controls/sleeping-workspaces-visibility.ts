@@ -1,7 +1,6 @@
 import {
   canHidePoppedOut,
-  isProjectWindow,
-  isSingleWorkspaceWindow
+  isSecondaryAppWindow
 } from '@/lib/workspace/ownership/window-ownership-client'
 import { useAppStore } from '@/store'
 import { getActiveSidebarWorkspaceId } from '../../../../../../shared/workspace/identity/workspace-scope'
@@ -64,7 +63,7 @@ export function clearSidebarFiltersKeepingActiveRow(): void {
   keepActiveRowInView(true, () => {
     const state = useAppStore.getState()
     clearSidebarFilters(selectSidebarFilterState(state), state, {
-      ignoreProjectAndHost: isProjectWindow() || isSingleWorkspaceWindow(),
+      ignoreProjectAndHost: isSecondaryAppWindow(),
       ignorePoppedOut: !canHidePoppedOut()
     })
   })

@@ -549,8 +549,9 @@ describe('tab windows (stage 2 §11 file 3)', () => {
     const tree = structuredClone(h.layout().groupLayout)
     const groupC = h.groupOf(h.c)
 
-    const moved = await h.service.groups.moveTabs(
-      { hostId: HOST, workspaceKey: WS, tabIds: [h.c], target: { windowKey: tabWindow } },
+    const moved = await h.service.groups.claimGroup(
+      { kind: 'group', hostId: HOST, workspaceKey: WS, groupId: groupC },
+      { windowKey: tabWindow },
       { cause: 'user' }
     )
     expect(moved).toEqual({ ok: true, windowKey: tabWindow })
@@ -775,6 +776,19 @@ describe('tab windows (stage 2 §11 file 3)', () => {
     ])
     expect(h.service.groups.ownerOfTab(WS_ID, 'agent-session:side-reopened')).toBe(tabWindow)
     h.assertInvariants()
+  })
+
+  it('says a split workspace may have a group chat open only when it does', async () => {
+    const without = harness()
+    await without.popOut(without.b)
+    expect(without.service.claimsSnapshot().splitByWorkspace?.[WS_ID]?.[0]?.mayHaveRoom).toBe(
+      undefined
+    )
+    const withRoom = harness({
+      more: () => [{ type: 'openRoomTab', workspace: WS, botGroupId: 'group-1' }]
+    })
+    await withRoom.popOut(withRoom.b)
+    expect(withRoom.service.claimsSnapshot().splitByWorkspace?.[WS_ID]?.[0]?.mayHaveRoom).toBe(true)
   })
 
   it('refuses popping out a bot locked Home tab via claimTab, claimGroup, and moveTabs (B7)', async () => {
