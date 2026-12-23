@@ -145,6 +145,9 @@ const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
     force:
       '--force                Remove the setup even if the project has open terminals or saved workspace details'
   },
+  'emulator attach': {
+    share: '--share                Attach even when another worktree is using the device'
+  },
   'file open': {
     line: '--line <n>             Cursor line (1-based)',
     column: '--column <n>           Cursor column (1-based; requires --line)',

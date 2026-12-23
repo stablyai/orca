@@ -1,4 +1,5 @@
 import type { EmulatorBridge } from '../../emulator/emulator-bridge'
+import { assertDeviceNotInUse, deviceInUseError } from '../../emulator/emulator-device-occupancy'
 import { EmulatorError } from '../../emulator/emulator-errors'
 import { emulatorFailureText } from '../../../shared/emulator/emulator-failure-copy'
 import { resolveDefaultAttachDevice } from '../../emulator/emulator-default-attach-device'
@@ -21,6 +22,8 @@ export type RuntimeEmulatorAttachParams = {
   worktree?: string
   focus?: boolean
   userInitiated?: boolean
+  /** Refuse a device another workspace is using instead of sharing it. */
+  exclusive?: boolean
 }
 type Result = {
   attached: boolean
@@ -203,6 +206,10 @@ export class RuntimeEmulatorAttach {
         if (!params.device && switching && !ofBackend(switching)) {
           throw otherBackendError(switching.backend)
         }
+        if (params.exclusive) {
+          await assertDeviceNotInUse(bridge, worktreeId, device)
+          assertCurrent()
+        }
         await bridge.stopActiveForSwitch(worktreeId)
         assertCurrent()
       }
@@ -218,6 +225,14 @@ export class RuntimeEmulatorAttach {
           throw new EmulatorError('emulator_no_active', emulatorFailureText('workspaceChanged'))
         }
         assertCurrent()
+        // Another workspace may have attached the device while it was booting.
+        if (
+          params.exclusive &&
+          worktreeId &&
+          bridge.isDeviceOccupiedByOther(worktreeId, info.deviceUdid)
+        ) {
+          throw deviceInUseError(info.deviceUdid)
+        }
       } catch (error) {
         await lease.release({ cleanupIfUnused: true }).catch(() => {})
         if (error instanceof Error && error.message === 'selector_not_found') {

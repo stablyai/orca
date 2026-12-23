@@ -69,6 +69,7 @@ export const CLI_BOOLEAN_FLAGS = new Set([
   'rotate',
   'run-hooks',
   'run-setup',
+  'share',
   'show-profile',
   'staged',
   'supervise',

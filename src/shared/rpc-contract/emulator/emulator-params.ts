@@ -156,7 +156,9 @@ export const AttachParams = lazyZodSchema(() =>
      *  Android emulators. Older servers drop it, so their callers still check what attached. */
     backend: z.enum(['ios', 'android']).optional(),
     worktree: z.string().optional(),
-    focus: z.boolean().optional()
+    focus: z.boolean().optional(),
+    /** Refuse a device another workspace is using. Older servers drop it and share the device. */
+    exclusive: z.boolean().optional()
   })
 )
 
