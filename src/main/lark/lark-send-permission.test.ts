@@ -301,6 +301,7 @@ describe('isLarkPermanentSendFailure', () => {
       apiErr(400, 99991672, 'One of the following scopes is required: [im:resource].'),
       apiErr(400, 230020, 'This operation triggers the frequency limit.'),
       apiErr(400, 230006, 'bot ability is not activated'),
+      apiErr(400, 230049, 'The message is being sent'),
       apiErr(429, 99991400, 'too many requests'),
       apiErr(429, 99991403, 'monthly api quota exceeded'),
       apiErr(200, 99991403, 'monthly api quota exceeded'),

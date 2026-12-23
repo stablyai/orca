@@ -318,7 +318,8 @@ describe('LarkReplyDrainer', () => {
         { httpStatus: 400, code: 230025, msg: 'message content exceeds limit' },
         { httpStatus: 400, code: 230099, msg: 'Failed to create card content' },
         { httpStatus: 503, code: 99991401, msg: 'service unavailable' },
-        { httpStatus: 400, code: 10003, msg: 'invalid app credentials' }
+        { httpStatus: 400, code: 10003, msg: 'invalid app credentials' },
+        { httpStatus: 400, code: 230049, msg: 'The message is being sent' }
       ],
       fileUploadErrors: [
         {
@@ -362,7 +363,8 @@ describe('LarkReplyDrainer', () => {
       makeRow('d_12_limit_230025', 'oc_230025'),
       makeRow('d_13_card_230099', 'oc_230099', '', 'no_answer'),
       makeRow('d_14_server_503', 'oc_503'),
-      makeRow('d_15_auth_10003', 'oc_auth')
+      makeRow('d_15_auth_10003', 'oc_auth'),
+      makeRow('d_16_sending_230049', 'oc_230049')
     ]
     const sent = new Set<string>()
     const journal: ConnectorReplyJournal = {
@@ -430,8 +432,8 @@ describe('LarkReplyDrainer', () => {
       }
       expect(outcomes).toEqual(['missing_permission'])
 
-      // 230027, frequency limit 230020, codeless 403/404, 230006, file-upload 99991672,
-      // 5xx, and auth errors stay owed and retry without flipping the app-wide card.
+      // 230027, frequency limit 230020, codeless 403/404, 230006, in-flight send 230049,
+      // file-upload 99991672, 5xx, and auth errors stay owed and retry without flipping the app-wide card.
       for (const id of [
         'd_02_perm_230027',
         'd_05_rate_230020',
@@ -440,14 +442,16 @@ describe('LarkReplyDrainer', () => {
         'd_08_bot_off',
         'd_09_file_perm',
         'd_14_server_503',
-        'd_15_auth_10003'
+        'd_15_auth_10003',
+        'd_16_sending_230049'
       ]) {
         expect(sent.has(sentKey(id))).toBe(false)
       }
       expect(store.hasPendingStatusCard(APP, 'om_status_d_14_server_503')).toBe(true)
       expect(store.hasPendingStatusCard(APP, 'om_status_d_15_auth_10003')).toBe(true)
+      expect(store.hasPendingStatusCard(APP, 'om_status_d_16_sending_230049')).toBe(true)
 
-      // Scheduled retry delivers all 8 retried rows cleanly.
+      // Scheduled retry delivers all 9 retried rows cleanly.
       await vi.waitFor(() => expect(sent.size).toBe(owed.length))
       for (const chat of [
         'oc_perm2',
@@ -457,7 +461,8 @@ describe('LarkReplyDrainer', () => {
         'oc_off',
         'oc_file',
         'oc_503',
-        'oc_auth'
+        'oc_auth',
+        'oc_230049'
       ]) {
         expect(server.ops.map((op) => op.targetId)).toContain(chat)
       }

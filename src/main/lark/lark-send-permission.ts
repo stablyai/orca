@@ -23,8 +23,9 @@ const HEAR_APPS_SCOPES = new Set([
 ])
 const SEND_SCOPE_IN_MSG = /(?:^|[\s,[\]('"])im:message(?::send(?:_as_bot)?)?(?:$|[\s,[\])'".])/
 
-// Recoverable Feishu 4xx send codes: 230006 bot ability not yet activated; 230020 send frequency limit.
-const RETRYABLE_SEND_CODES = new Set([230006, 230020])
+// Recoverable Feishu 4xx send codes: 230006 bot ability not yet activated; 230020 send frequency
+// limit; 230049 message is being sent (retry later).
+const RETRYABLE_SEND_CODES = new Set([230006, 230020, 230049])
 const inFlightOutcomeWrites = new Map<string, number>()
 
 export type LarkSendOutcome = 'sent' | 'missing_permission'
