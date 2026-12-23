@@ -5,10 +5,12 @@ import {
 } from '../../../../shared/bots/bot-chat-tree-model'
 import type { Bot } from '../../../../shared/bot-types'
 import { makeTestBot } from '../../../bots/bot.test-fixture'
+import { botChatTreeForViewer } from '../../../bots/bot-chat-tree-viewer'
 import type * as ChatTreeHost from '../../../bots/bot-chat-tree-host'
 import { BOT_CHATS_PLACE_METHOD } from './bots-chat-placement'
 
 const BOT = makeTestBot()
+const PLACEHOLDER = 'no-home:alice'
 const PARTS = vi.hoisted(
   (): {
     current: ChatTreeHost.BotChatTreeParts | null
@@ -44,13 +46,14 @@ function chat(chatId: string, fields: Partial<BotChatHostFacts> = {}): BotChatHo
   }
 }
 
-function installParts() {
+function installParts(placeholder = false) {
   PARTS.selection = undefined
   const tree = buildBotChatTree({
     chats: [
       chat('home', { origin: 'home', whoseHome: 'owner' }),
       chat('project', { tab: false }),
-      chat('closed', { closed: true })
+      chat('closed', { closed: true }),
+      ...(placeholder ? [chat(PLACEHOLDER, { whoseHome: { accountId: 'alice' } })] : [])
     ],
     placed: [],
     workers: new Map()
@@ -143,5 +146,29 @@ describe('bots.chats.place', () => {
       active: false
     })
     expect(placeWorkspaceChat).toHaveBeenLastCalledWith(BOT.id, 'instance', null)
+  })
+
+  it('accepts only teammate placeholders retained by the owner projection', async () => {
+    installParts(true)
+    const placeholder = PLACEHOLDER
+    expect(
+      botChatTreeForViewer(PARTS.current!.tree, { person: 'owner', bot: BOT }, { page: false })
+        .chats
+    ).not.toEqual(expect.arrayContaining([expect.objectContaining({ chatId: placeholder })]))
+    const { rpc, placeWorkspaceChat } = context(BOT)
+
+    await expect(call(rpc, { chatId: placeholder })).rejects.toThrow('Choose an open chat')
+    expect(placeWorkspaceChat).not.toHaveBeenCalled()
+
+    PARTS.current!.tree.chats.find(({ chatId }) => chatId === placeholder)!.runningTotal = 1
+    expect(
+      botChatTreeForViewer(PARTS.current!.tree, { person: 'owner', bot: BOT }, { page: false })
+        .chats
+    ).toEqual(expect.arrayContaining([expect.objectContaining({ chatId: placeholder })]))
+    await expect(call(rpc, { chatId: placeholder })).resolves.toMatchObject({
+      chatId: placeholder,
+      active: true
+    })
+    expect(placeWorkspaceChat).toHaveBeenCalledWith(BOT.id, 'instance', placeholder)
   })
 })
