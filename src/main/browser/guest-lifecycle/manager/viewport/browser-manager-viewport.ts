@@ -13,8 +13,7 @@ import {
 } from '../../../../../shared/browser/runtime/runtime-browser-screencast-contracts'
 import {
   readGuestDeviceMetricsEpoch,
-  sendGuestViewportOverride,
-  viewerOwnsViewport
+  sendGuestViewportOverride
 } from '../../../cdp/debugger/guest-cdp-command'
 import { assertRemoteCliBrowserAccess } from '../../../../runtime/desktop-browser-bridge/remote-cli-browser-scope'
 import {
@@ -64,8 +63,8 @@ export abstract class BrowserManagerViewport extends BrowserManagerAgentViewport
         const enqueue = (): Promise<boolean> =>
           this.enqueueViewportOp(browserPageId, async () => {
             // A replacement stream or later CDP write supersedes the queued restore.
-            const preset = current() ? this.viewportPresetByTabId.get(browserPageId) : undefined
-            if (preset?.guestWebContentsId !== guestWebContentsId || preset.requested === null) {
+            const preset = current() && this.presetForRestore(browserPageId, guestWebContentsId)
+            if (!preset) {
               return true
             }
             this.viewportScrollStateByTabId.delete(browserPageId)
@@ -255,18 +254,15 @@ export abstract class BrowserManagerViewport extends BrowserManagerAgentViewport
       this.runViewportEmulationStep(browserTabId, name, send, errors)
     const metricsApplied =
       metrics === 'preserve' ||
-      viewerOwnsViewport(guest) ||
+      this.deferMetricsToViewer(browserTabId, guest, override) ||
       (await step('device metrics', () =>
         sendGuestViewportOverride(guest, override, attempt?.onMetricsApplied, options.restoreEpoch)
       ))
     // Record before awaiting again so a later detach cannot be overwritten by stale applied metrics.
     // A kept device user agent stays the page's identity, so Orca's mobile one must not follow.
     if (metricsApplied) {
-      this.recordAppliedViewportOverride(
-        browserTabId,
-        webContentsId,
-        keepUserAgent ? null : identityPreset
-      )
+      const identity = keepUserAgent ? null : identityPreset
+      this.recordAppliedViewportOverride(browserTabId, webContentsId, identity)
     }
     // A viewer changes only metrics. Leave newer touch and identity settings alone on disconnect.
     if (metrics === 'only') {
@@ -284,11 +280,15 @@ export abstract class BrowserManagerViewport extends BrowserManagerAgentViewport
     }
     // Match identity to accepted device metrics even when the requested preset fails.
     assertRemoteCliBrowserAccess(webContentsId)
+    const url = this.resolveTabNavigationUrl(guest)
     const identityApplied =
       keepUserAgent ||
+      (!metricsApplied && attempt?.identity === undefined) ||
       !prepareViewportSetting(guest, 'identity', options) ||
       (await step('identity', () =>
-        this.retargetTabIdentity(guest, this.resolveTabNavigationUrl(guest))
+        options.rollback?.device && !this.hasTabIdentityOverrideWork(guest, url)
+          ? this.writeCdpUserAgentOverride(guest, { userAgent: '' })
+          : this.retargetTabIdentity(guest, url)
       ))
     return (
       metricsApplied &&

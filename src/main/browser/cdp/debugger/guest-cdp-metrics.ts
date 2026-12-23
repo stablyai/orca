@@ -88,7 +88,8 @@ export function beginGuestMetricsWrite(
 }
 
 type Setting = 'touch' | 'identity'
-const debuggerSettings = new WeakMap<WebContents, Partial<Record<Setting, number>>>()
+type SettingWrites = { issued: number; confirmed: number; pending: number }
+const debuggerSettings = new WeakMap<WebContents, Partial<Record<Setting, SettingWrites>>>()
 let settingSequence = 0
 
 export function readSettingsEpoch(): number {
@@ -113,15 +114,27 @@ export function trackDebuggerSetting(
     return sent
   }
   const sequence = ++settingSequence
-  return sent.then((result) => {
-    const settings = debuggerSettings.get(guest) ?? {}
-    settings[setting] = Math.max(sequence, settings[setting] ?? 0)
-    debuggerSettings.set(guest, settings)
-    return result
-  })
+  const settings = debuggerSettings.get(guest) ?? {}
+  const writes = settings[setting] ?? { issued: 0, confirmed: 0, pending: 0 }
+  // Chromium can apply a setting long before the debugger replies.
+  writes.issued = sequence
+  writes.pending++
+  settings[setting] = writes
+  debuggerSettings.set(guest, settings)
+  return sent
+    .then((result) => {
+      writes.confirmed = Math.max(writes.confirmed, sequence)
+      return result
+    })
+    .finally(() => {
+      if (--writes.pending === 0) {
+        writes.issued = writes.confirmed
+      }
+    })
 }
 
 export type ViewportAttempt = Partial<Record<Setting, number>> & {
+  device?: boolean
   onMetricsApplied: (epoch: number) => void
 }
 
@@ -133,7 +146,7 @@ export function prepareViewportSetting(
 ): boolean {
   if (rollback) {
     const since = rollback[setting]
-    return since !== undefined && (debuggerSettings.get(guest)?.[setting] ?? 0) <= since
+    return since !== undefined && (debuggerSettings.get(guest)?.[setting]?.issued ?? 0) <= since
   }
   if (attempt) {
     attempt[setting] = settingSequence

@@ -1,3 +1,4 @@
+import { viewerOwnsViewport } from '../../../cdp/debugger/guest-cdp-command'
 import { webContents } from 'electron'
 import type { ViewportAttempt } from '../../../cdp/debugger/guest-cdp-metrics'
 import { BROWSER_AGENT_VIEWPORT_CHANNEL } from '../../../../../shared/browser/automation/browser-agent-activity-contract'
@@ -30,6 +31,7 @@ export type ApplyViewportOptions = {
 type ViewportPresetState = {
   guestWebContentsId: number
   requested: BrowserViewportOverride | null
+  deferredReset?: boolean
   /** Metrics Chromium accepted for this guest, independent of the requested preset. */
   applied: BrowserViewportOverride | null
 }
@@ -152,7 +154,8 @@ export abstract class BrowserManagerViewportScrollState {
       this.viewportPresetByTabId.set(browserTabId, {
         guestWebContentsId: guestId,
         requested: retainCurrent ? (prior?.requested ?? null) : override,
-        applied: prior?.applied ?? null
+        applied: prior?.applied ?? null,
+        deferredReset: prior?.deferredReset
       })
     }
     // Discard stale wheel bounds until the renderer re-reports them; a same-size request never would.
@@ -162,6 +165,31 @@ export abstract class BrowserManagerViewportScrollState {
     ) {
       this.viewportScrollStateByTabId.delete(browserTabId)
     }
+  }
+
+  protected deferMetricsToViewer(
+    browserPageId: string,
+    guest: Electron.WebContents,
+    override: BrowserViewportOverride | null
+  ): boolean {
+    const deferred = viewerOwnsViewport(guest)
+    const preset = this.viewportPresetByTabId.get(browserPageId)
+    if (preset?.guestWebContentsId === guest.id) {
+      // A deferred reset needs a confirmed clear even if the viewer has released its owner.
+      preset.deferredReset = deferred && (override === null || !!preset.deferredReset)
+    }
+    return deferred
+  }
+
+  protected presetForRestore(
+    browserPageId: string,
+    guestWebContentsId: number
+  ): ViewportPresetState | undefined {
+    const preset = this.viewportPresetByTabId.get(browserPageId)
+    return preset?.guestWebContentsId === guestWebContentsId &&
+      (preset.requested || preset.deferredReset)
+      ? preset
+      : undefined
   }
 
   protected recordAppliedViewportOverride(
