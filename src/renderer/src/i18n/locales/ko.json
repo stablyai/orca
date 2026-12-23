@@ -28323,7 +28323,7 @@
       "notSignedIn": "Mistral Vibe에 로그인하지 않았습니다",
       "signInHint": "호스트에서 vibe를 실행하고 로그인하거나 MISTRAL_API_KEY를 설정한 다음 사용량을 새로 고치세요.",
       "refresh": "사용량 새로 고침",
-      "monthlyTitle": "월간 예산 사용액",
+      "monthlyTitle": "월간 예산 사용률",
       "resets": "{{when}} 초기화",
       "searchTitle": "Mistral Vibe 사용량",
       "searchDescription": "vibe CLI 로그인 정보 또는 MISTRAL_API_KEY로 확인한 Vibe Code 월간 예산입니다.",
