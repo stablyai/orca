@@ -12,6 +12,8 @@ import {
 export type SenderChatClientAsk = {
   messageId: string
   installationId: string
+  toBotId: string
+  toBotName: string
 }
 
 export type PairedServerAskEntry = {
@@ -37,7 +39,9 @@ export function clientAsksFromJournal(
     seen.add(request.messageId)
     asks.push({
       messageId: request.messageId,
-      installationId: request.client.installationId
+      installationId: request.client.installationId,
+      toBotId: request.toBotId,
+      toBotName: request.toBotName
     })
   }
   return asks
@@ -59,7 +63,8 @@ export function senderChatReceivingHosts(
 }
 
 /** Held prompts on receiving computers that hold an ask from this chat; targets this chat's oldest
- *  held ask behind each prompt so Allow once / Not now answer what the viewer is looking at. */
+ *  held ask behind each prompt so Allow once / Deny answer what the viewer is looking at,
+ *  and names the bot that ask went to: the card's own is its server's oldest ask's. */
 export function resolveSenderChatPairedServerAsks({
   clientAsks,
   reads,
@@ -69,34 +74,38 @@ export function resolveSenderChatPairedServerAsks({
   reads: ReadonlyMap<ExecutionHostId, PairedServerHostRead>
   cardsByHost: ReadonlyMap<ExecutionHostId, readonly PairedServerAskCard[]>
 }): PairedServerAskEntry[] {
-  const messageIdsByHost = new Map<ExecutionHostId, Set<string>>()
+  const asksByHost = new Map<ExecutionHostId, Map<string, SenderChatClientAsk>>()
   for (const ask of clientAsks) {
     const hostId = hostWithInstallation(reads, ask.installationId)
     if (hostId === null) {
       continue
     }
-    let ids = messageIdsByHost.get(hostId)
-    if (!ids) {
-      ids = new Set()
-      messageIdsByHost.set(hostId, ids)
+    let asks = asksByHost.get(hostId)
+    if (!asks) {
+      asks = new Map()
+      asksByHost.set(hostId, asks)
     }
-    ids.add(ask.messageId)
+    asks.set(ask.messageId, ask)
   }
   const entries: PairedServerAskEntry[] = []
-  for (const [hostId, messageIds] of messageIdsByHost) {
+  for (const [hostId, asks] of asksByHost) {
     const cards = cardsByHost.get(hostId)
     if (!cards || cards.length === 0) {
       continue
     }
     for (const card of cards) {
       const waiting = card.waitingMessageIds ?? [card.messageId]
-      const matchedId = waiting.find((id) => messageIds.has(id))
-      if (!matchedId) {
+      const matchedId = waiting.find((id) => asks.has(id))
+      const ask = matchedId ? asks.get(matchedId) : undefined
+      if (!ask) {
         continue
       }
       entries.push({
         hostId,
-        card: matchedId === card.messageId ? card : { ...card, messageId: matchedId }
+        card:
+          ask.messageId === card.messageId && card.botName
+            ? card
+            : { ...card, messageId: ask.messageId, botId: ask.toBotId, botName: ask.toBotName }
       })
     }
   }

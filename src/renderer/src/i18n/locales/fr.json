@@ -24976,7 +24976,7 @@
         "aboutBody": "Un agent sur {{server}} a envoyé un message à {{bot}}. Il attend votre décision.",
         "onceEffect": "Remettre ce message",
         "alwaysAllowEffect": "Remettre tous les messages de {{server}}",
-        "denyEffect": "Ignorer ce message"
+        "denyEffect": "Rejeter ce message"
       },
       "clientAsk": {
         "declined": "Refusé",

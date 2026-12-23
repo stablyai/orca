@@ -38,6 +38,7 @@ const popoverToneVariants = cva('', {
       // Host-owned `menu` for a trust prompt; dark mixes the notice lift here, as themes replace --notice-surface.
       security: cn(
         `overflow-hidden ${SECURITY_SURFACE_CLASS} ${MENU_SURFACE_CLASS}`,
+        FLOATING_SHADOW,
         'dark:border-popover-foreground/20 dark:bg-[color-mix(in_srgb,var(--foreground)_15%,var(--popover))]'
       ),
       // Opaque floating panel with solid lift and no inner padding, for rich content with sticky headers and scroll fades.

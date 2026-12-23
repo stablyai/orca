@@ -222,6 +222,33 @@ describe('NativeChatPairedServerAskStack sender-chat behavior', () => {
     await vi.waitFor(() => expect(buttons()).toEqual([]))
   })
 
+  it('names and answers this chat’s own ask when an older one to another bot heads the prompt', async () => {
+    liveCards = [
+      { ...makeCard('msg-1', ['msg-1', 'msg-2']), botId: 'agent-release', botName: 'Release bot' }
+    ]
+    render(
+      <NativeChatPairedServerAskStack
+        bot={null}
+        sessionId="chat-builder"
+        items={[journalAsk('msg-2', STUDIO_MAC_INSTALL)]}
+      />
+    )
+    await vi.waitFor(() => expect(buttons()).toHaveLength(3))
+
+    act(() => container.querySelector<HTMLButtonElement>('[aria-haspopup="dialog"]')!.click())
+    const popover = document.querySelector('[data-slot="popover-content"]')
+    expect(popover?.textContent).toContain('An agent on dev-linux sent Design a message.')
+    expect(popover?.textContent).not.toContain('Release bot')
+
+    act(() => buttons()[0]!.click())
+    await vi.waitFor(() =>
+      expect(rpcCalls).toHaveBeenCalledWith({ kind: 'local' }, 'pairedServerAsks.decide', {
+        messageId: 'msg-2',
+        decision: 'once'
+      })
+    )
+  })
+
   it('shows no buttons when the viewer cannot act on the receiving computer', async () => {
     render(
       <NativeChatPairedServerAskStack

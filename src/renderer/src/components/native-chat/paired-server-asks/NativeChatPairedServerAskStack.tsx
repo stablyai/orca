@@ -99,7 +99,7 @@ function PairedServerAskCards({
   const { submitting, decide } = usePairedServerAskDecisions()
   return (
     <div
-      className="scrollbar-sleek max-h-[40%] min-h-0 shrink-[4] overflow-y-auto"
+      className="scrollbar-sleek relative z-[1] -mb-2 max-h-[40%] min-h-0 shrink-[4] overflow-y-auto pb-2"
       data-native-chat-paired-server-asks=""
     >
       {entries.map(({ hostId, card }) => {
