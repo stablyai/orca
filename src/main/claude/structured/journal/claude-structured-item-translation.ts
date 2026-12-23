@@ -144,6 +144,10 @@ function resultText(value: unknown): string {
         return [entry]
       }
       const part = claudeRecord(entry)
+      if (part?.type === 'tool_reference' && typeof part.tool_name === 'string') {
+        // Why: ToolSearch answers with the names of the tools it found.
+        return [part.tool_name]
+      }
       return part?.type === 'text' && typeof part.text === 'string' ? [part.text] : []
     })
     .join('\n')
