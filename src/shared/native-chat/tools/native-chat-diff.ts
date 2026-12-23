@@ -127,6 +127,12 @@ type PatchText = {
 
 const NO_HEADER_LINES: ReadonlyMap<number, SectionBody> = new Map()
 
+// A filename can contain a line break. Each generated header must still occupy one line.
+function headerPath(path: string): string {
+  const clipped = sliceAtCodeUnitLimit(path, MAX_DIFF_CHARS + 1)
+  return /[\r\n]/.test(clipped) ? JSON.stringify(clipped) : clipped
+}
+
 function patchTextFromToolInput(
   value: Record<string, unknown>,
   maxLines: number
@@ -152,12 +158,12 @@ function patchTextFromToolInput(
     if (typeof change.diff !== 'string') {
       continue
     }
-    const path = typeof change.path === 'string' ? change.path : 'file'
+    const path = typeof change.path === 'string' ? headerPath(change.path) : 'file'
     const kind =
       typeof change.kind === 'object' && change.kind !== null
         ? (change.kind as Record<string, unknown>)
         : null
-    const nextPath = kind && typeof kind.move_path === 'string' ? kind.move_path : path
+    const nextPath = kind && typeof kind.move_path === 'string' ? headerPath(kind.move_path) : path
     const header = `--- ${path}\n+++ ${nextPath}\n`
     const remaining = MAX_DIFF_CHARS + 1 - length - header.length
     const section = header + change.diff.slice(0, Math.max(0, remaining))
