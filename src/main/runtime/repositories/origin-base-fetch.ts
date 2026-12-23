@@ -1,62 +1,101 @@
+import { createHash } from 'node:crypto'
 import { gitExecFileAsync } from '../../git/command-runner/git-exec-file'
+import type { GitExecOptions } from '../../git/command-runner/git-exec-options'
+import { isMaxBufferOverflowError } from '../../git/command-runner/process-capture/max-buffer-overflow'
 import { canQueryRemoteBranchName } from '../../git/refs/resolution/branch-conflict-ref-probes'
 import { isFullGitObjectId } from '../../git/refs/resolution/commit-object-ref'
 import type { LocalGitExecOptions } from '../../git/refs/resolution/repo-default-base-ref'
 import { probeLocalExactCommitRef } from '../../git/worktrees/creation/worktree-base-ref-probe'
+import type { RemoteTrackingBase } from './runtime-remote-fetch-controller'
 
-async function standardFetchMapping(cwd: string, options: LocalGitExecOptions): Promise<boolean> {
-  // Porcelain identifies the destination only. A custom mapping could put a different branch there.
-  const { stdout } = await gitExecFileAsync(['config', '--get-all', 'remote.origin.fetch'], {
-    cwd,
-    ...options
-  })
-  return stdout.trim() === '+refs/heads/*:refs/remotes/origin/*'
+export type OriginBaseReport = { ref: string; oid: string; origin: string }
+
+async function originIdentity(options: GitExecOptions): Promise<string | undefined> {
+  // Porcelain reports destinations only. Require the standard mapping and bind it to the effective URL.
+  const { stdout } = await gitExecFileAsync(
+    ['config', '--get-regexp', '^(remote\\.origin\\.fetch|submodule\\..*\\.url)$'],
+    options
+  )
+  if (stdout.trim() !== 'remote.origin.fetch +refs/heads/*:refs/remotes/origin/*') {
+    return undefined
+  }
+  const url = await gitExecFileAsync(['remote', 'get-url', 'origin'], options)
+  return url.stdout.trim()
+    ? createHash('sha256').update(options.cwd).update('\0').update(url.stdout).digest('hex')
+    : undefined
 }
 
-export async function canReportOriginBase(
+async function reportableOrigin(options: GitExecOptions): Promise<string | undefined> {
+  const { stdout } = await gitExecFileAsync(['--version'], options)
+  const version = /^git version (\d+)\.(\d+)/.exec(stdout)
+  if (!version || Number(version[1]) < 2 || (version[1] === '2' && Number(version[2]) < 41)) {
+    return undefined
+  }
+  // Porcelain suppresses recursive fetching, so preserve plain fetch for repositories with submodules.
+  const modules = await gitExecFileAsync(['ls-files', '--', ':(top,literal).gitmodules'], options)
+  if (modules.stdout) {
+    return undefined
+  }
+  return originIdentity(options)
+}
+
+export async function fetchWithOriginBaseReport(
+  remote: string,
+  branch: string | undefined,
+  options: GitExecOptions
+): Promise<OriginBaseReport | undefined> {
+  const origin =
+    remote === 'origin' &&
+    branch &&
+    branch !== 'HEAD' &&
+    canQueryRemoteBranchName(branch) &&
+    !branch.startsWith('refs/') &&
+    !isFullGitObjectId(branch)
+      ? await reportableOrigin(options).catch(() => undefined)
+      : undefined
+  if (origin) {
+    try {
+      const { stdout } = await gitExecFileAsync(
+        ['fetch', '--porcelain', '--verbose', remote],
+        options
+      )
+      const ref = `refs/remotes/origin/${branch}`
+      for (const line of stdout.split(/\r?\n/)) {
+        // --verbose includes unchanged refs (=), fast-forwards, forced updates and new refs.
+        const match = /^[ =+*] [0-9a-f]+ ([0-9a-f]+) (\S+)$/.exec(line)
+        if (match?.[2] === ref && isFullGitObjectId(match[1])) {
+          return { ref, oid: match[1], origin }
+        }
+      }
+      return undefined
+    } catch (error) {
+      // A verbose listing can exceed the capture limit even when the normal fetch fits.
+      if (!isMaxBufferOverflowError(error)) {
+        throw error
+      }
+    }
+  }
+  await gitExecFileAsync(['fetch', remote], options)
+  return undefined
+}
+
+export async function matchesOriginBaseReport(
   cwd: string,
-  branch: string,
+  base: RemoteTrackingBase,
+  report: OriginBaseReport,
   options: LocalGitExecOptions
 ): Promise<boolean> {
   if (
-    branch === 'HEAD' ||
-    !canQueryRemoteBranchName(branch) ||
-    branch.startsWith('refs/') ||
-    isFullGitObjectId(branch)
+    base.remote !== 'origin' ||
+    base.ref !== report.ref ||
+    report.ref !== `refs/remotes/origin/${base.branch}`
   ) {
     return false
   }
-  try {
-    const { stdout } = await gitExecFileAsync(['--version'], { cwd, ...options })
-    const version = /^git version (\d+)\.(\d+)/.exec(stdout)
-    if (!version || Number(version[1]) < 2 || (version[1] === '2' && Number(version[2]) < 41)) {
-      return false
-    }
-    return await standardFetchMapping(cwd, options)
-  } catch {
-    return false
-  }
-}
-
-export async function confirmedOriginBase(
-  cwd: string,
-  branch: string,
-  output: string,
-  options: LocalGitExecOptions
-): Promise<boolean> {
-  const ref = `refs/remotes/origin/${branch}`
-  for (const line of output.split(/\r?\n/)) {
-    // --verbose includes unchanged refs (=), alongside fast-forwards, forced updates and new refs.
-    const match = /^[ =+*] [0-9a-f]+ ([0-9a-f]+) (\S+)$/.exec(line)
-    if (match?.[2] !== ref || !isFullGitObjectId(match[1])) {
-      continue
-    }
-    const probe = await probeLocalExactCommitRef(cwd, ref, options)
-    return (
-      probe.status === 'present' &&
-      probe.oid === match[1] &&
-      (await standardFetchMapping(cwd, options).catch(() => false))
-    )
-  }
-  return false
+  const probe = await probeLocalExactCommitRef(cwd, base.ref, options)
+  return (
+    probe.status === 'present' &&
+    probe.oid === report.oid &&
+    report.origin === (await originIdentity({ cwd, ...options }).catch(() => undefined))
+  )
 }

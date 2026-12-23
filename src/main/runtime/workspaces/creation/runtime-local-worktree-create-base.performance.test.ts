@@ -1,4 +1,4 @@
-import { mkdtemp, realpath } from 'node:fs/promises'
+import { mkdtemp, realpath, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
@@ -117,7 +117,8 @@ it('re-probes when the verified base was for a different requested base', async 
   expect(await git(worktreePath, 'rev-parse', 'HEAD')).toBe(topicOid)
 })
 
-it.for(['standard', 'restricted', 'negative', 'deleted'])(
+// #79059: avoid a duplicate origin contact without masking a stale bare workspace base.
+it.for(['standard', 'restricted', 'negative', 'deleted', 'repointed', 'overwritten', 'submodules'])(
   'reuses only a confirmed origin refresh for a nested bare base (%s)',
   async (mapping, context) => {
     const { root, repoPath, topicOid } = await createRepo()
@@ -135,7 +136,10 @@ it.for(['standard', 'restricted', 'negative', 'deleted'])(
     const tip = await git(repoPath, 'rev-parse', 'HEAD')
     if (mapping === 'deleted') {
       await git(remote, 'branch', '-D', branch)
-    } else if (mapping !== 'standard') {
+    } else if (mapping === 'submodules') {
+      await writeFile(join(repoPath, '.gitmodules'), '')
+      await git(repoPath, 'add', '.gitmodules')
+    } else if (mapping === 'restricted' || mapping === 'negative') {
       await git(remote, 'update-ref', `refs/heads/${branch}`, tip)
       const args =
         mapping === 'negative'
@@ -165,6 +169,14 @@ it.for(['standard', 'restricted', 'negative', 'deleted'])(
       timing: createWorktreeCreateTimingRecorder()
     })
     expect(base.remoteTrackingBase?.ref).toBe(ref)
+    if (mapping === 'repointed') {
+      const replacement = join(root, 'replacement.git')
+      await git(root, 'clone', '--quiet', '--bare', remote, replacement)
+      await git(replacement, 'update-ref', `refs/heads/${branch}`, tip)
+      await git(repoPath, 'remote', 'set-url', 'origin', replacement)
+    } else if (mapping === 'overwritten') {
+      await git(repoPath, 'update-ref', ref, tip)
+    }
     const result = await controller.getOrStartRemoteTrackingBaseRefresh(
       repoPath,
       base.remoteTrackingBase!
@@ -172,7 +184,7 @@ it.for(['standard', 'restricted', 'negative', 'deleted'])(
     expect(result.ok).toBe(mapping !== 'deleted')
     expect(fetchCount).toBe(mapping === 'standard' ? 1 : 2)
     expect(await git(repoPath, 'rev-parse', ref)).toBe(
-      mapping === 'standard' || mapping === 'deleted' ? topicOid : tip
+      ['restricted', 'negative', 'repointed'].includes(mapping) ? tip : topicOid
     )
   }
 )
