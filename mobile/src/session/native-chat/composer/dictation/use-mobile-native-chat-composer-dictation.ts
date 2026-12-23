@@ -9,18 +9,21 @@ import {
   registerMobileNativeChatTextDestination
 } from '../drafts/mobile-native-chat-draft-inputs'
 import { MobileNativeChatDictationPreviewContext } from './mobile-native-chat-dictation-preview-context'
+import { readMobileNativeChatBoxQuestion } from '../drafts/mobile-native-chat-draft-table'
 import { setMobileNativeChatDraftText } from '../drafts/mobile-native-chat-draft-store'
 
 // Only the shared draft store needs a destination. A field with its own writer keeps none: nothing
 // would ever close it, and each tab update scans every one held.
-function draftWriter(scope: string): (insert: (draft: string) => string) => boolean | void {
+type DraftWriter = (insert: (draft: string) => string, question: string | null) => boolean | void
+
+function draftWriter(scope: string): DraftWriter {
   const destination = mobileNativeChatDraftDestination(scope)
-  return (insert) => {
+  return (insert, question) => {
     // A retired tab's late dictation must not revive its draft.
     if (!destination.active) {
       return false
     }
-    setMobileNativeChatDraftText(destination, insert)
+    setMobileNativeChatDraftText(destination, insert, 'edit', question)
   }
 }
 
@@ -48,11 +51,13 @@ export function useMobileNativeChatComposerDictation({
     if (!draftScopeKey) {
       return
     }
-    const write = insertDictation ?? draftWriter(draftScopeKey)
+    const write: DraftWriter = insertDictation ?? draftWriter(draftScopeKey)
     return registerMobileNativeChatTextDestination(draftScopeKey, () => {
       const anchor = selectionRef.current
+      const question = readMobileNativeChatBoxQuestion(draftScopeKey)
       return {
         scope: draftScopeKey,
+        question,
         anchor,
         insert: (text) => {
           const landed = { caret: 0, text: '' }
@@ -61,9 +66,13 @@ export function useMobileNativeChatComposerDictation({
             landed.caret = next.caret
             landed.text = next.text
             return next.text
-          })
+          }, question)
           // A reused composer may show another chat by now; only its own draft's caret moves.
-          if (inserted !== false && shownScopeRef.current === draftScopeKey) {
+          if (
+            inserted !== false &&
+            shownScopeRef.current === draftScopeKey &&
+            readMobileNativeChatBoxQuestion(draftScopeKey) === question
+          ) {
             selectionRef.current = { start: landed.caret, end: landed.caret, text: landed.text }
             placeCaret(landed.caret)
           }
@@ -74,7 +83,10 @@ export function useMobileNativeChatComposerDictation({
   }, [draftScopeKey, insertDictation, placeCaret])
   const heard = useContext(MobileNativeChatDictationPreviewContext)
   const preview =
-    heard && heard.scope === (draftScopeKey ?? null)
+    heard &&
+    heard.scope === (draftScopeKey ?? null) &&
+    (heard.question ?? null) ===
+      (draftScopeKey ? readMobileNativeChatBoxQuestion(draftScopeKey) : null)
       ? { ...splitDraftForDictation(value, heard.text, heard.anchor), text: heard.text }
       : null
   return {
