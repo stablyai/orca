@@ -149,9 +149,9 @@ export function botSessionHooks(runtime: OrcaRuntimeService): BotSessionHooks {
       import('./bot-recent-chats').then(({ readBotRecentChats }) =>
         readBotRecentChats(runtime, botId, sessionId, agent)
       ),
-    activeWork: (botId, scope, agent) =>
+    activeWork: (botId, scope, turn) =>
       import('./bot-active-work-read').then(({ readBotActiveWork }) =>
-        readBotActiveWork(runtime, botId, scope, agent)
+        readBotActiveWork(runtime, botId, scope, turn)
       ),
     bot: (botId) => runtime.bots.list().find((bot) => bot.id === botId) ?? null,
     routeIdleItems: (botId, sessionId, candidates) => {
@@ -178,7 +178,7 @@ export function botSessionHooks(runtime: OrcaRuntimeService): BotSessionHooks {
     unansweredQuestionNote: notes.turnNote,
     chatsOf: async (bot, sessionId) => {
       const { readBotChats } = await import('../runtime/rpc/methods/bots-chats')
-      return readBotChats(runtime, bot, sessionId, true)
+      return readBotChats(runtime, bot, sessionId, true, 'sessions')
     },
     sendItemMail: async (mail) => {
       const { sendBotItemMail } = await import('../runtime/rpc/methods/bots-items-mail')

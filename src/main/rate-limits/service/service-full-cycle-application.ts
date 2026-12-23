@@ -5,14 +5,12 @@ import { hasKnownProvenanceChange } from './service-result-policy'
 import { resolveMuseCycleState, startMuseUsageFetch } from './service-muse-usage-fetch'
 import { resolveDeepSeekCycleState, startDeepSeekUsageFetch } from './service-deepseek-usage-fetch'
 import { startCopilotUsageFetch } from './service-copilot-usage-fetch'
+import { isIdenticalClaudeObservation } from './service-claude-freshness'
 import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
-import type { GatedUsageProvider } from './service-types'
+import type { FullFetchOptions, GatedUsageProvider } from './service-types'
 
 export abstract class RateLimitServiceFullCycleApplication extends RateLimitServiceFullCyclePreparation {
-  protected async runFetchAllCycle(
-    signal: AbortSignal,
-    options?: { force?: boolean }
-  ): Promise<void> {
+  protected async runFetchAllCycle(signal: AbortSignal, options?: FullFetchOptions): Promise<void> {
     const museBeforeFetch = this.state.muse
     const museEnabled = this.isProviderUsageEnabled('muse')
     const museProviderSignal = this.providerUsageAbortSignal('muse')
@@ -139,14 +137,17 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
       isCurrent('minimax') &&
       prepared.miniMaxGeneration === this.minimaxFetchGeneration
 
+    const nextClaude = shouldApplyClaude
+      ? this.resolveClaudeFetchApply(claude, previousState.claude)
+      : this.state.claude
+    const claudeChanged =
+      shouldApplyClaude && !isIdenticalClaudeObservation(this.state.claude, nextClaude)
     if (shouldApplyClaude) {
       this.trackWatchedProviderSettlement('claude', claude)
-      this.rememberUsageReadingAccount(
-        'claude',
-        claudeTarget,
-        prepared.claudeAuthPreparation?.configDir,
-        claudeProvenance
-      )
+    }
+    if (claudeChanged) {
+      const dir = prepared.claudeAuthPreparation?.configDir
+      this.rememberUsageReadingAccount('claude', claudeTarget, dir, claudeProvenance)
     }
     if (shouldApplyCodex) {
       this.trackWatchedProviderSettlement('codex', codex)
@@ -170,9 +171,7 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
     // Both generation and provenance must match before an in-flight Codex result can publish.
     this.updateState({
       ...this.state,
-      claude: shouldApplyClaude
-        ? this.resolveClaudeFetchApply(claude, previousState.claude)
-        : this.state.claude,
+      claude: claudeChanged ? nextClaude : this.state.claude,
       codex: shouldApplyCodex
         ? this.applyStalePolicy(codex, previousState.codex)
         : codexBecameUnavailable
@@ -274,7 +273,7 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
     const shouldApplyGrok = !prepared.grokDisabled && isCurrent('grok')
     const grok = settleSiblingProviderResult('grok', grokSettled)
     if (shouldApplyGrok) {
-      this.trackActiveFailureStreak('grok', grok)
+      this.trackWatchedProviderSettlement('grok', grok)
     }
     const applyStalePolicy = this.applyStalePolicy.bind(this)
     const muse = resolveMuseCycleState({
