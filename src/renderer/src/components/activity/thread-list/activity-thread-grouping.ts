@@ -7,6 +7,10 @@ import { getAgentRowPrimaryText } from '../../../../../shared/agent-status/prese
 import { getActivityThreadWorkspaceTitle } from '@/lib/workspace/activity/activity-thread-display'
 import { isClipboardTextByteLengthOverLimit } from '../../../../../shared/clipboard/clipboard-text'
 import {
+  includesComposedSearchText,
+  toComposedSearchQuery
+} from '../../../../../shared/quick-open/quick-open-path-search'
+import {
   activityThreadStatusId,
   agentMeta,
   agentSummary,
@@ -121,8 +125,8 @@ export function createActivityThreadSearchMatcher(
   if (!trimmedQuery) {
     return () => true
   }
-  const normalizedQuery = trimmedQuery.toLowerCase()
-  return (thread) => threadSearchText(thread).includes(normalizedQuery)
+  const composedQuery = toComposedSearchQuery(trimmedQuery)
+  return (thread) => includesComposedSearchText(threadSearchText(thread), composedQuery)
 }
 
 export function activityThreadMatchesSearchQuery({
@@ -139,5 +143,5 @@ export function activityThreadMatchesSearchQuery({
   if (!trimmedQuery) {
     return true
   }
-  return threadSearchText(thread).includes(trimmedQuery.toLowerCase())
+  return includesComposedSearchText(threadSearchText(thread), toComposedSearchQuery(trimmedQuery))
 }

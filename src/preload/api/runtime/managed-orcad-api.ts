@@ -29,7 +29,11 @@ export type ManagedOrcadPreloadApi = {
     sshTargetId: string
     force?: boolean
   }) => Promise<OrcadManagedDeployResult>
-  getStatus: (args: { selector: string }) => Promise<OrcadManagedRuntimeStatus>
+  /** `terminalCensus: false` skips asking the host for its terminal count. */
+  getStatus: (args: {
+    selector: string
+    terminalCensus?: false
+  }) => Promise<OrcadManagedRuntimeStatus>
   update: (args: {
     selector: string
     force?: boolean

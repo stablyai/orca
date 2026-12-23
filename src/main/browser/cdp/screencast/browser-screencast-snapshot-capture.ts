@@ -1,3 +1,4 @@
+import { screencastHostViewportSize } from './browser-screencast-guest-view-limit'
 import { captureOffscreenPage } from '../../backends/offscreen-page-viewport-capture-gate'
 import { Buffer } from 'node:buffer'
 import type { Debugger, WebContents } from 'electron'
@@ -44,6 +45,8 @@ type BrowserScreencastSnapshotCaptureDeps = {
   getSeq: () => number
   queueFrame: (frame: PendingScreencastFrame) => void
   applyDeviceMetricsOverride: () => Promise<boolean>
+  isDeviceMetricsApplied: () => boolean
+  invalidateDeviceMetrics: () => void
   /** One capture at a time per page: clipped CDP captures swap the page's emulation while they run. */
   runExclusive: <T>(capture: () => Promise<T>) => Promise<T>
 }
@@ -66,8 +69,6 @@ export function createBrowserScreencastSnapshotCapture(
   deps: BrowserScreencastSnapshotCaptureDeps
 ): BrowserScreencastSnapshotCapture {
   const { webContents, dbg, options, isClosed, isStopping, stopSignal, getSeq, queueFrame } = deps
-  const { applyDeviceMetricsOverride } = deps
-  const { holdPaint } = options
 
   let snapshotGeneration = 0
   let generationAbort: AbortController | null = null
@@ -99,6 +100,9 @@ export function createBrowserScreencastSnapshotCapture(
     if (isClosed() || isStopping()) {
       return
     }
+    if (reason === 'viewport-recovery' && navigationCaptureGeneration === snapshotGeneration) {
+      return
+    }
     if (isApplyRetry) {
       if (navigationRetryCount >= MAX_UNCONFIRMED_APPLY_RETRIES) {
         return
@@ -106,9 +110,6 @@ export function createBrowserScreencastSnapshotCapture(
       navigationRetryCount += 1
     } else {
       navigationRetryCount = 0
-    }
-    if (reason === 'viewport-recovery' && navigationCaptureGeneration === snapshotGeneration) {
-      return
     }
     clearNavigationCaptureTimer()
     const generation = advanceGeneration()
@@ -162,11 +163,20 @@ export function createBrowserScreencastSnapshotCapture(
     resizeSignal?: AbortSignal,
     cleanOptions?: CleanSnapshotOptions
   ): Promise<boolean> => {
+    let needsConfirmedMetrics = false
     const isStale = (): boolean =>
-      isSnapshotStale(initialOnly, generation, resizeSignal, cleanOptions)
+      isSnapshotStale(initialOnly, generation, resizeSignal, cleanOptions) ||
+      (needsConfirmedMetrics && !deps.isDeviceMetricsApplied())
     const bailIfStale = (): boolean | null => {
       if (!isStale()) {
         return null
+      }
+      if (
+        needsConfirmedMetrics &&
+        cleanMark === undefined &&
+        !isSnapshotStale(initialOnly, generation, resizeSignal, cleanOptions)
+      ) {
+        scheduleNavigationFrameCapture('navigation', true)
       }
       // Carry a still-live cleanMark onto the superseding resize snapshot; aborted or expired marks never leak.
       return resizeSignal?.aborted === true && deferredCleanMarks.defer(cleanMark, cleanOptions)
@@ -177,7 +187,7 @@ export function createBrowserScreencastSnapshotCapture(
     }
     try {
       let image: Uint8Array | null = null
-      const applied = await applyDeviceMetricsOverride()
+      const applied = await deps.applyDeviceMetricsOverride()
       const bailedAfterApply = bailIfStale()
       if (bailedAfterApply !== null) {
         return bailedAfterApply
@@ -188,9 +198,9 @@ export function createBrowserScreencastSnapshotCapture(
         }
         return false
       }
-      navigationRetryCount = 0
       const viewportWidth = positiveInteger(options.viewportWidth)
       const viewportHeight = positiveInteger(options.viewportHeight)
+      needsConfirmedMetrics = !!(viewportWidth && viewportHeight)
       const offscreen = webContents.isOffscreen?.() === true
       if (viewportWidth && viewportHeight && typeof webContents.capturePage === 'function') {
         const remainingMs =
@@ -209,14 +219,15 @@ export function createBrowserScreencastSnapshotCapture(
         const signals = [stopSignal, resizeSignal, generationSignal, cleanOptions?.signal].filter(
           (signal): signal is AbortSignal => signal !== undefined
         )
-        const captureSignal = signals.length === 1 ? stopSignal : AbortSignal.any(signals)
         try {
+          const hostScale = options.readHostDeviceScaleFactor?.() ?? 1
           const nativeImage = await captureScreencastNativePageImage({
             webContents,
-            holdPaint,
-            viewportWidth,
-            viewportHeight,
-            captureSignal,
+            holdPaint: options.holdPaint,
+            size: screencastHostViewportSize(options, hostScale)!,
+            hostDeviceScaleFactor: hostScale,
+            onViewportMismatch: deps.invalidateDeviceMetrics,
+            captureSignal: signals.length === 1 ? stopSignal : AbortSignal.any(signals),
             timeoutMs: nativeTimeoutMs,
             isStale
           })
@@ -256,7 +267,7 @@ export function createBrowserScreencastSnapshotCapture(
         }
         // Not raced with stop or short clean deadlines: a clipped capture Chromium finishes late re-applies metrics after clear.
         const result = await runDebuggerCommandWithTimeout('Page.captureScreenshot', () =>
-          holdPaintUntilCdpCaptureSettles(webContents, holdPaint, () =>
+          holdPaintUntilCdpCaptureSettles(webContents, options.holdPaint, () =>
             captureOffscreenPage(webContents, () =>
               dbg.sendCommand('Page.captureScreenshot', screenshotParams)
             )
@@ -280,6 +291,7 @@ export function createBrowserScreencastSnapshotCapture(
         return bailedBeforeQueue
       }
       const effectiveCleanMark = deferredCleanMarks.resolveEffective(cleanMark)
+      navigationRetryCount = 0
       const imageSize = readBrowserScreencastImageSize(image, options.format)
       const baseMetadata =
         viewportWidth && viewportHeight

@@ -28,16 +28,21 @@ import { getGeneralEditorSearchDescriptors } from '../editor/general-editor-sear
 import { GENERAL_SUB_PAGE_ENTRY_ANCHORS } from '../general/general-setting-anchors'
 import { getGeneralSubPageTitle } from '../general/general-sub-pages'
 import { translate } from '@/i18n/i18n'
+import { useTranslate } from '@/i18n/use-translate'
 import { createSettingsProjectHeaderRepoLookup } from './settings-project-tree'
 import { useSettingsProjectTree } from './use-settings-project-tree'
 import type { SettingsProjectNavSection } from './SettingsProjectNavRow'
+import { buildSettingsPageNavGroups, buildSettingsPageRows } from './settings-pages'
+import { useActivePageSectionIds } from './use-active-page-section-ids'
 
 const EMPTY_SECTION_SEARCH_ENTRIES: SettingsSearchEntry[] = []
 
 export function useSettingsNavigationModel(
   model: SettingsStoreModel,
-  interactions: SettingsInteractionController
+  interactions: SettingsInteractionController,
+  sidebarAppearanceInSettings: boolean
 ) {
+  const t = useTranslate()
   // Unrelated settings mutations must not recompute scrollback mode.
   if (model.settings?.terminalScrollbackRows !== model.prevScrollbackRows) {
     model.setPrevScrollbackRows(model.settings?.terminalScrollbackRows)
@@ -63,7 +68,8 @@ export function useSettingsNavigationModel(
   const baseNavSections = useSettingsNavigationMetadata(
     model.settingsHostScope.target,
     true,
-    model.optInOnlyExperimentRows
+    model.optInOnlyExperimentRows,
+    sidebarAppearanceInSettings
   )
   const { installed: orchestrationSkillInstalled, loading: orchestrationSkillLoading } =
     model.orchestrationSkill
@@ -222,18 +228,29 @@ export function useSettingsNavigationModel(
     }
     return nextProjectByRepoId
   }, [model.projectHostSetups, model.projects, model.repos])
+  // Pages come from every section, not the search-filtered list, so membership never shifts while typing.
+  const pageRows = useMemo(
+    () =>
+      buildSettingsPageRows(
+        navSections.filter((section) => section.group !== 'repositories'),
+        t
+      ),
+    [navSections, t]
+  )
+  const pageNavGroups = useMemo(() => buildSettingsPageNavGroups(pageRows, t), [pageRows, t])
+  const activePageSectionIds = useActivePageSectionIds(model, pageRows)
   const neededSectionIds = useMemo(
     () =>
       deriveNeededSectionIds({
         navSectionIds: navSections.map((section) => section.id),
         mountedSectionIds: model.mountedSectionIds,
-        activeSectionId: model.activeSectionId,
+        activeSectionIds: activePageSectionIds,
         pendingSectionId: interactions.pendingNavSectionRef.current,
         query: model.settingsSearchQuery,
         visibleSectionIds
       }),
     [
-      model.activeSectionId,
+      activePageSectionIds,
       model.mountedSectionIds,
       interactions.pendingNavSectionRef,
       navSections,
@@ -274,9 +291,13 @@ export function useSettingsNavigationModel(
   })
 
   return {
+    sidebarAppearanceInSettings,
     applyTheme,
     displayedGitUsername,
     navSections,
+    pageRows,
+    pageNavGroups,
+    activePageSectionIds,
     projectNavSections,
     projectTree,
     getSectionSearchEntries,

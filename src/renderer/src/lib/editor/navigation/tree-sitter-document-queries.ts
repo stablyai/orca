@@ -1,6 +1,11 @@
 import type { Node } from '@vscode/tree-sitter-wasm'
 import type { TreeSitterGrammarId } from './language-grammar-registry'
-import { nodeToSite, withParsedTree, type SymbolDefinitionSite } from './tree-sitter-runtime'
+import {
+  isOverloadSignature,
+  nodeToSite,
+  withParsedTree,
+  type SymbolDefinitionSite
+} from './tree-sitter-runtime'
 import {
   classifyDocumentSymbolKind,
   isClassFieldDeclarator,
@@ -67,7 +72,9 @@ export async function findAllDefinitionsInText(
           continue
         }
         const declNode = resolveDeclarationNode(capture.node)
-        let name = capture.node.text
+        // Ruby `attr_accessor :name` captures a `:name` symbol; list the attribute without the colon.
+        const isRubySymbol = capture.node.type === 'simple_symbol'
+        let name = isRubySymbol ? capture.node.text.slice(1) : capture.node.text
         if (declNode.type === 'destructor_declaration') {
           name = `~${name}`
         } else if (
@@ -89,6 +96,9 @@ export async function findAllDefinitionsInText(
           continue
         }
         const site = nodeToSite(capture.node)
+        if (isRubySymbol) {
+          site.column += 1
+        }
         const key = `${site.line}:${site.column}:${name}`
         if (seen.has(key)) {
           continue
@@ -246,10 +256,10 @@ function isInsideCommentOrString(node: Node): boolean {
   return false
 }
 
-/** Excludes function-local `const`/`let` bindings from `Cmd+Shift+O` outline while keeping module-level & function bindings. */
+/** Excludes function-local `const`/`let` bindings and non-ambient overload signatures from `Cmd+Shift+O` outline while keeping module-level & function bindings. */
 function shouldIncludeDocumentSymbol(decl: Node): boolean {
   if (decl.type !== 'variable_declarator') {
-    return true
+    return !isOverloadSignature(decl)
   }
   const valueType = decl.childForFieldName('value')?.type ?? ''
   if (/function|arrow|class/.test(valueType)) {
@@ -264,6 +274,10 @@ function shouldIncludeDocumentSymbol(decl: Node): boolean {
     scopeParent.type === 'program' ||
     scopeParent.type === 'export_statement' ||
     scopeParent.type === 'module' ||
-    (scopeParent.type === 'statement_block' && scopeParent.parent?.type === 'internal_module')
+    scopeParent.type === 'ambient_declaration' ||
+    (scopeParent.type === 'statement_block' &&
+      (scopeParent.parent?.type === 'internal_module' ||
+        scopeParent.parent?.type === 'module' ||
+        scopeParent.parent?.type === 'ambient_declaration'))
   )
 }

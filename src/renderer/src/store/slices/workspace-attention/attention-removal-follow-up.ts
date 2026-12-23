@@ -129,14 +129,19 @@ export function settleAttentionRemovedBy(
   remove: () => void,
   options?: {
     settleFlags?: boolean
-    /** Where the tabs were before a removal main's frame already made. */
-    tabsBefore?: Pick<
-      AttentionRemovalSnapshot,
-      'tabsByWorktree' | 'unifiedTabsByWorktree' | 'terminalLayoutsByTabId'
-    >
+    /** Tab ownership and markers before a removal main's frame already made. */
+    before?: AttentionRemovalSnapshot
   }
 ): void {
-  const before = { ...get(), ...options?.tabsBefore }
+  // A transaction draft can change during remove(), so capture the five record references now.
+  const source = options?.before ?? get()
+  const before: AttentionRemovalSnapshot = {
+    unreadTerminalTabs: source.unreadTerminalTabs,
+    unreadAgentCompletionPanes: source.unreadAgentCompletionPanes,
+    tabsByWorktree: source.tabsByWorktree,
+    unifiedTabsByWorktree: source.unifiedTabsByWorktree,
+    terminalLayoutsByTabId: source.terminalLayoutsByTabId
+  }
   remove()
   const removed = collectRemovedAttention(before, get())
   if (!removed) {

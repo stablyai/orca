@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { findAllDefinitionsInText } from './tree-sitter-document-queries'
+import { findDefinitionsInText } from './tree-sitter-runtime'
 
 const CSHARP_SOURCE = [
   'public interface IIndexed { int this[int i] { get; } }',
@@ -39,5 +40,17 @@ describe('C# indexers and operator overloads in Go to Symbol', () => {
       'this:property',
       'implicit operator string:method'
     ])
+  })
+
+  it('keeps a conversion from becoming a definition of its target type', async () => {
+    const source = [
+      'public struct Meters {}',
+      'public struct Feet',
+      '{',
+      '  public static implicit operator Meters(Feet value) => default;',
+      '}'
+    ].join('\n')
+    const definitions = await findDefinitionsInText('csharp', source, 'Meters')
+    expect(definitions.map(({ line }) => line)).toEqual([1])
   })
 })
