@@ -197,4 +197,4 @@ test('a photo capability is single-use and scoped to the paired phone, chat and 
     await server.stop()
     rmSync(userDataPath, { recursive: true, force: true })
   }
-}, 20000)
+})

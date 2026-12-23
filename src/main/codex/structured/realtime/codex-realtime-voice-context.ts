@@ -8,6 +8,8 @@ import { codexRealtimeDelegationInput } from '../items/codex-realtime-delegation
 
 export type CodexVoiceInitialItem = { role: 'user' | 'assistant'; text: string }
 
+export type CodexVoiceConnection = Pick<CodexAppServerConnection, 'closed' | 'request'>
+
 const TIMELINE_PAGE = 80
 // Codex accepts 128 items and about 8,192 tokens; stay far below both.
 const MAX_ITEMS = 24
@@ -17,7 +19,7 @@ const HISTORY_TIMEOUT_MS = 5_000
 
 /** Best effort: without readable history the voice starts empty; the chat's agent keeps it all. */
 export async function readCodexVoiceInitialItems(
-  connection: CodexAppServerConnection,
+  connection: CodexVoiceConnection,
   threadId: string
 ): Promise<CodexVoiceInitialItem[]> {
   try {

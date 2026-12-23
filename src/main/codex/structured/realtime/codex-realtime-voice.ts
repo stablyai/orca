@@ -1,4 +1,3 @@
-import type { CodexAppServerConnection } from '../../app-server/codex-app-server-connection-types'
 import { readRecord, readString } from '../../app-server/codex-item-field-readers'
 import type {
   AgentVoiceEvent,
@@ -6,15 +5,20 @@ import type {
 } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-voice-adapter'
 import { codexRealtimeDelegationInput } from '../items/codex-realtime-delegation-text'
 import type { CodexSession } from '../session-lifecycle/codex-structured-session-state'
-import { readCodexVoiceInitialItems } from './codex-realtime-voice-context'
+import {
+  readCodexVoiceInitialItems,
+  type CodexVoiceConnection
+} from './codex-realtime-voice-context'
 
 const ANSWER_TIMEOUT_MS = 30_000
 const REQUEST_TIMEOUT_MS = 15_000
 const CLOSING_WAIT_MS = 5_000
 
+type VoiceSession = Pick<CodexSession, 'threadId' | 'ended'> & { connection: CodexVoiceConnection }
+
 type Slot = {
   threadId: string
-  connection: CodexAppServerConnection
+  connection: CodexVoiceConnection
   phase: 'starting' | 'active' | 'stopping'
   /** Cleared once the client is told the call ended; nothing reaches it afterwards. */
   emit: ((event: AgentVoiceEvent) => void) | null
@@ -38,7 +42,7 @@ type Slot = {
 export class CodexRealtimeVoice {
   private readonly slots = new Map<string, Slot>()
 
-  constructor(private readonly sessions: ReadonlyMap<string, CodexSession>) {}
+  constructor(private readonly sessions: ReadonlyMap<string, VoiceSession>) {}
 
   /** A live call keeps its child from the idle sweep. */
   confirmIdle = (sessionId: string): Promise<'busy'> | undefined =>
@@ -139,7 +143,7 @@ export class CodexRealtimeVoice {
 
   observe = (
     sessionId: string,
-    connection: CodexAppServerConnection | null,
+    connection: CodexVoiceConnection | null,
     method: string,
     params: unknown
   ): void => {
@@ -228,7 +232,7 @@ export class CodexRealtimeVoice {
   }
 
   /** The child is gone, and its call with it; a newer child's call stays. */
-  connectionClosed = (sessionId: string, connection: CodexAppServerConnection | null): void => {
+  connectionClosed = (sessionId: string, connection: CodexVoiceConnection | null): void => {
     const slot = this.slots.get(sessionId)
     if (slot && slot.connection === connection) {
       this.finish(sessionId, slot, 'codex: chat stopped running')

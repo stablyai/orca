@@ -1,5 +1,4 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import type { CodexSession } from '../session-lifecycle/codex-structured-session-state'
 import { CodexRealtimeVoice } from './codex-realtime-voice'
 
 beforeEach(() => vi.useFakeTimers())
@@ -13,8 +12,8 @@ function setup() {
       sent.push(method.replace('thread/realtime/', ''))
       return {}
     }
-  } as unknown as CodexSession['connection']
-  const session = { connection, threadId: 'thread', ended: false } as unknown as CodexSession
+  }
+  const session = { connection, threadId: 'thread', ended: false }
   const voice = new CodexRealtimeVoice(new Map([['chat', session]]))
   const ended: string[] = []
   const start = (name: string) =>
