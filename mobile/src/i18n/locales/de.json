@@ -1726,6 +1726,18 @@
       "waitingOnCommands_other": "Warten auf {{count}} Befehle",
       "waitingOnTasks_one": "Warten auf {{count}} Hintergrundaufgabe",
       "waitingOnTasks_other": "Warten auf {{count}} Hintergrundaufgaben"
+    },
+    "voiceCall": {
+      "start": "Sprachanruf starten",
+      "end": "Anruf beenden",
+      "listening": "Hört zu…",
+      "thinking": "Denkt nach…",
+      "thinkingMuted": "Denkt nach… Stumm",
+      "speaking": "Spricht…",
+      "muted": "Stumm",
+      "mute": "Stummschalten",
+      "unmute": "Stummschaltung aufheben",
+      "stopSpeaking": "Vorlesen stoppen"
     }
   },
   "common": {

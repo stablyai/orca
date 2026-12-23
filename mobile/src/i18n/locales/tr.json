@@ -1726,6 +1726,18 @@
       "waitingOnCommands_other": "{{count}} komutun tamamlanması bekleniyor",
       "waitingOnTasks_one": "{{count}} arka plan görevinin tamamlanması bekleniyor",
       "waitingOnTasks_other": "{{count}} arka plan görevinin tamamlanması bekleniyor"
+    },
+    "voiceCall": {
+      "start": "Sesli arama başlat",
+      "end": "Aramayı bitir",
+      "listening": "Dinliyor…",
+      "thinking": "Düşünüyor…",
+      "thinkingMuted": "Düşünüyor… Sessizde",
+      "speaking": "Konuşuyor…",
+      "muted": "Sessizde",
+      "mute": "Sesi kapat",
+      "unmute": "Sesi aç",
+      "stopSpeaking": "Konuşmayı durdur"
     }
   },
   "common": {

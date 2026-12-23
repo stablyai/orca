@@ -4,4 +4,6 @@ export type ReadAloudEngine = {
   /** Resolves when the voice finishes, is stopped, or fails. */
   speak: (text: string) => Promise<void>
   stop: () => void
+  /** Called inside a tap, for a voice that will first speak without one (a voice call). */
+  prime?: () => void
 }

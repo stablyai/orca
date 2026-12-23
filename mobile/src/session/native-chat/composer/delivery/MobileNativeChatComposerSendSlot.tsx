@@ -15,6 +15,7 @@ import type { MobileNativeChatSteerChordPreview } from '../field/use-mobile-nati
 import { useMobileNativeChatDictationFailed } from '../dictation/MobileNativeChatDictationLeading'
 import { useThemedStyles } from '../../../../theme/themed-styles'
 import { useMobileStopAfterSendGuard } from './use-mobile-stop-after-send-guard'
+import { MobileVoiceCallButton } from '../../voice-call/MobileVoiceCallButton'
 
 /** Send's slot outside a queued edit: the mic while empty or after a failed dictation, beside Send
  *  once a draft exists, beside Stop where Send can't deliver, or beside a held Cmd/Ctrl preview. */
@@ -83,6 +84,7 @@ export function MobileNativeChatComposerSendSlot({
       onLayout={(event) => onWidth(event.nativeEvent.layout.width)}
     >
       {/* Always first, so a held mic is never remounted when Send, Stop or a preview comes or goes mid-hold. */}
+      <MobileVoiceCallButton />
       {mic}
       {preview && steerChord.preview ? (
         // As desktop, the preview takes Send's slot at once, with no ease.

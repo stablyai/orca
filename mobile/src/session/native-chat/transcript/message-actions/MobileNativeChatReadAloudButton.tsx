@@ -1,7 +1,8 @@
-import { useMemo } from 'react'
+import { useContext, useMemo } from 'react'
 import { Pressable } from 'react-native'
 import { Square, Volume2 } from 'lucide-react-native'
 import { mobileMarkdownSpokenText } from '../../../../components/markdown/parsing/mobile-markdown-spoken-text'
+import { MobileDictationHostContext } from '../../../../dictation/mobile-dictation-host-context'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { useReadAloudEngine } from '../../../../platform/read-aloud/read-aloud'
 import {
@@ -23,6 +24,7 @@ export function MobileNativeChatReadAloudButton({
   useMobileColorScheme()
   const t = useMobileTranslation()
   const engine = useReadAloudEngine()
+  const dictationHost = useContext(MobileDictationHostContext)
   const speaking = useReadAloudSpeaking(messageId)
   // Parsed only where the phone can speak, so chats without a voice never pay for it.
   const spokenText = useMemo(
@@ -47,6 +49,11 @@ export function MobileNativeChatReadAloudButton({
       accessibilityState={{ selected: speaking }}
       onPress={() => {
         toggleReadAloud(engine, messageId, speaking ? '' : spokenText)
+        // Typed dictation keeps its words and closes the mic before the voice plays into it.
+        const dictation = dictationHost?.getDictation()
+        if (!speaking && (dictation?.isStarting || dictation?.isRecording)) {
+          dictationHost?.stop()
+        }
       }}
     >
       <Icon size={14} color={speaking ? colors.textPrimary : colors.textMuted} />

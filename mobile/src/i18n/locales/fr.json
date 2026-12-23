@@ -1777,6 +1777,18 @@
       "waitingOnTasks_one": "En attente de la fin de {{count}} tâche en arrière-plan",
       "waitingOnTasks_other": "En attente de la fin de {{count}} tâches en arrière-plan",
       "waitingOnTasks_many": "En attente de la fin de {{count}} tâches en arrière-plan"
+    },
+    "voiceCall": {
+      "start": "Démarrer un appel vocal",
+      "end": "Terminer l’appel",
+      "listening": "Écoute…",
+      "thinking": "Réflexion…",
+      "thinkingMuted": "Réflexion… Micro coupé",
+      "speaking": "Parle…",
+      "muted": "Micro coupé",
+      "mute": "Couper le micro",
+      "unmute": "Réactiver le micro",
+      "stopSpeaking": "Arrêter de parler"
     }
   },
   "common": {

@@ -76,6 +76,7 @@ export function createHostVoiceEngine(deps: {
 
   return {
     available: true,
+    prime: () => deps.player.unlock(),
     speak(text) {
       // Inside the tap, before any await: iOS only lets a gesture start audio.
       deps.player.unlock()

@@ -1722,6 +1722,18 @@
       "waitingOnCommands_other": "正在等待 {{count}} 条命令执行完毕",
       "waitingOnTasks_one": "正在等待 {{count}} 个后台任务完成",
       "waitingOnTasks_other": "正在等待 {{count}} 个后台任务完成"
+    },
+    "voiceCall": {
+      "start": "开始语音通话",
+      "end": "结束通话",
+      "listening": "正在聆听…",
+      "thinking": "正在思考…",
+      "thinkingMuted": "正在思考… 已静音",
+      "speaking": "正在朗读…",
+      "muted": "已静音",
+      "mute": "静音",
+      "unmute": "取消静音",
+      "stopSpeaking": "停止朗读"
     }
   },
   "common": {

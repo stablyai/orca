@@ -5426,6 +5426,18 @@
       "earlierMessages": "Earlier messages",
       "notCarriedOver": "Not carried over",
       "carriedOver": "Carried over"
+    },
+    "voiceCall": {
+      "start": "Start voice call",
+      "end": "End call",
+      "listening": "Listening…",
+      "thinking": "Thinking…",
+      "thinkingMuted": "Thinking… Muted",
+      "speaking": "Speaking…",
+      "muted": "Muted",
+      "mute": "Mute",
+      "unmute": "Unmute",
+      "stopSpeaking": "Stop speaking"
     }
   },
   "sourceControl": {

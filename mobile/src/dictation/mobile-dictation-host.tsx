@@ -1,4 +1,5 @@
 import { translate } from '../i18n/mobile-i18n'
+import { stopReadAloud } from '../platform/read-aloud/read-aloud-turn'
 import { recordTerminalInputHistory } from '../terminal/history/terminal-input-history'
 import { useHostUpdateToast } from '../host-update-notice/HostUpdateNotice'
 import {
@@ -146,6 +147,10 @@ export function MobileDictationHostProvider({ children }: { children: ReactNode 
       if (!current) {
         return
       }
+      if (current.call) {
+        current.call.deliver(text)
+        return
+      }
       // Kept wherever the words land, even if they end up only on the clipboard.
       recordTerminalInputHistory(text, 'dictation')
       const starting = screenFor(screensRef.current, current, true)
@@ -165,6 +170,7 @@ export function MobileDictationHostProvider({ children }: { children: ReactNode 
       })
     },
     onError: (err, { kept }) => {
+      ownerRef.current?.call?.failed()
       if (kept) {
         triggerError()
       } else {
@@ -248,11 +254,14 @@ export function MobileDictationHostProvider({ children }: { children: ReactNode 
     async (next: MobileDictationOwner) => {
       // On the press, the same frame as the mic: recording begins (a refusal buzzes again as an error).
       triggerEdgeBump()
+      // The mic and a voice never run together.
+      stopReadAloud()
       ownerRef.current = next
       setOwner(next)
       try {
         await startDictation(next.client)
       } catch (err) {
+        next.call?.failed()
         // The starting screen may already be gone, so a refused start is told wherever the user is now.
         reportFailureRef.current(err instanceof Error ? err : new Error(String(err)))
       }
