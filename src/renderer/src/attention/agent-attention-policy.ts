@@ -68,7 +68,7 @@ export function resolveAgentAttention(
 ): AgentAttentionDecision {
   const { workspaceId } = request.subject
   // Muted workspaces get no unread, banner, sound or push.
-  if (surface.isWorkspaceMuted(workspaceId)) {
+  if (surface.isWorkspaceMuted(request.subject)) {
     return { admitted: false, cause: 'muted-workspace' }
   }
   if (holds(request.coordinatorOnlyNews)) {

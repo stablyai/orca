@@ -20,6 +20,8 @@ import {
 import { isTabOnScreen, isWorkspaceOnScreen } from '@/attention/agent-auto-ack-targets'
 import { isWorkspaceNotificationMutedBySidebarFilters } from '@/attention/hidden-workspace-notification-mute'
 import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
+import { resolveTerminalNotificationOwner } from '@/attention/notification-subject-owner'
+import { executionHostIdForNotificationOwner } from '@/attention/bot-spawned-agent'
 
 type StoreSnapshot = ReturnType<typeof useAppStore.getState>
 
@@ -80,8 +82,15 @@ export function createTerminalAttentionSurface(
       !ownerWindowClosed && isWorkspaceOnScreen(state, workspaceId),
     isWorkspaceActive: (workspaceId) =>
       !ownerWindowClosed && state.activeWorktreeId === workspaceId,
-    isWorkspaceMuted: (workspaceId) =>
-      isWorkspaceNotificationMutedBySidebarFilters(state, readRuntimeStatuses(), workspaceId),
+    isWorkspaceMuted: ({ workspaceId, surfaceKey }) =>
+      isWorkspaceNotificationMutedBySidebarFilters(
+        state,
+        readRuntimeStatuses(),
+        workspaceId,
+        executionHostIdForNotificationOwner(
+          resolveTerminalNotificationOwner(state, workspaceId, { paneKey: surfaceKey })
+        )
+      ),
     resolveViewedSubjectKey: (groupId) => resolveViewedPaneKey(state, groupId)
   }
 }

@@ -9,6 +9,8 @@ import type {
 import { isTabOnScreen, isWorkspaceOnScreen } from '@/attention/agent-auto-ack-targets'
 import { isWorkspaceNotificationMutedBySidebarFilters } from '@/attention/hidden-workspace-notification-mute'
 import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
+import { resolveNotificationTabOwner } from '@/attention/notification-subject-owner'
+import { executionHostIdForNotificationOwner } from '@/attention/bot-spawned-agent'
 import type { Tab } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
 import type { StructuredTab } from '../status/structured-agent-session-tabs'
 import {
@@ -111,8 +113,16 @@ export function createStructuredAttentionSurface(
     // Why: in-app selection alone is not viewing — a backgrounded Orca, Settings or an away user still need unread.
     isWorkspaceViewed: (workspaceId) => isWorkspaceOnScreen(state, workspaceId),
     isWorkspaceActive: (workspaceId) => state.activeWorktreeId === workspaceId,
-    isWorkspaceMuted: (workspaceId) =>
-      isWorkspaceNotificationMutedBySidebarFilters(state, readRuntimeStatuses(), workspaceId),
+    isWorkspaceMuted: ({ workspaceId, surfaceKey }) => {
+      const tab =
+        surfaceKey === undefined ? null : findSubjectTab(state, workspaceId, surfaceKey, standInTab)
+      return isWorkspaceNotificationMutedBySidebarFilters(
+        state,
+        readRuntimeStatuses(),
+        workspaceId,
+        tab ? executionHostIdForNotificationOwner(resolveNotificationTabOwner(state, tab)) : null
+      )
+    },
     resolveViewedSubjectKey: (groupId) => {
       // Stand-ins can change independently of the workspace tabs.
       const tab =
