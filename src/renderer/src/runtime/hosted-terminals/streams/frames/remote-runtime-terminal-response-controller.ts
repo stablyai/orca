@@ -20,6 +20,7 @@ type SubscribedCapabilities = {
   outputPause: boolean
   outputPauseDropNotice: boolean
   inputAck: boolean
+  previewPhoneFit: boolean
   outputCadence: boolean
 }
 
@@ -31,6 +32,7 @@ function parseSubscribedCapabilities(value: unknown): SubscribedCapabilities {
       outputPause: false,
       outputPauseDropNotice: false,
       inputAck: false,
+      previewPhoneFit: false,
       outputCadence: false
     }
   }
@@ -39,6 +41,7 @@ function parseSubscribedCapabilities(value: unknown): SubscribedCapabilities {
     outputPause?: unknown
     outputPauseDropNotice?: unknown
     inputAck?: unknown
+    previewPhoneFit?: unknown
     outputCadence?: unknown
   } = value
   return {
@@ -46,6 +49,7 @@ function parseSubscribedCapabilities(value: unknown): SubscribedCapabilities {
     outputPause: record.outputPause === 1,
     outputPauseDropNotice: record.outputPause === 1 && record.outputPauseDropNotice === 1,
     inputAck: record.inputAck === 1,
+    previewPhoneFit: record.previewPhoneFit === 1,
     outputCadence: record.outputCadence === 1
   }
 }
@@ -103,6 +107,9 @@ export abstract class RemoteRuntimeTerminalResponseController extends RemoteRunt
       stream.supportsInputAck = stream.inputLedgerId !== null
       stream.supportsOutputCadence = capabilities.outputCadence
       this.syncOutputCadence(stream)
+      if (capabilities.previewPhoneFit) {
+        stream.callbacks.onPreviewPhoneFitCapability?.()
+      }
       if (stream.supportsOutputPause) {
         stream.callbacks.onOutputPauseCapability?.()
       }

@@ -127,7 +127,7 @@ function ShellEnvironmentNamesField({
       <p className="text-xs text-muted-foreground">
         {t(
           'auto.components.settings.ExperimentalPane.nativeChat.shellEnvNamesAlwaysPassed',
-          'PATH, locale, and SSH_AUTH_SOCK are always passed. Applies the next time a chat starts or resumes.'
+          'Always includes PATH, locale and SSH_AUTH_SOCK. Applies when chats start or resume.'
         )}
       </p>
     </div>

@@ -1,3 +1,9 @@
+import {
+  hasQuoteOpeningApostrophe,
+  tokenizeSearchQueryWithRaw,
+  type SearchQueryToken
+} from './search-query-tokens'
+
 export type ParsedTaskQuery = {
   scope: 'all' | 'issue' | 'pr'
   state: 'open' | 'closed' | 'all' | 'merged' | null
@@ -8,49 +14,6 @@ export type ParsedTaskQuery = {
   reviewedBy: string | null
   labels: string[]
   freeText: string
-}
-
-type SearchQueryToken = {
-  value: string
-  raw: string
-}
-
-function tokenizeSearchQueryWithRaw(rawQuery: string): SearchQueryToken[] {
-  const tokens: SearchQueryToken[] = []
-  let value = ''
-  let raw = ''
-  let quote: '"' | "'" | null = null
-
-  const flush = (): void => {
-    if (value || raw) {
-      tokens.push({ value, raw })
-      value = ''
-      raw = ''
-    }
-  }
-
-  for (let i = 0; i < rawQuery.length; i += 1) {
-    const char = rawQuery[i]
-    if (/\s/.test(char) && quote === null) {
-      flush()
-      continue
-    }
-    raw += char
-    // Why: an apostrophe inside a word (won't-fix, don't) is text, not an opening quote.
-    const opensQuote =
-      char === '"' || (char === "'" && !/[\p{L}\p{N}]/u.test(rawQuery[i - 1] ?? ''))
-    if (opensQuote && quote === null) {
-      quote = char
-      continue
-    }
-    if (char === quote) {
-      quote = null
-      continue
-    }
-    value += char
-  }
-  flush()
-  return tokens
 }
 
 export function tokenizeSearchQuery(rawQuery: string): string[] {
@@ -66,10 +29,17 @@ const TASK_SCOPE_QUALIFIERS = new Map<string, 'issue' | 'pr'>([
   ['type:pr', 'pr']
 ])
 
+const isTaskScopeToken = ({ value, raw }: SearchQueryToken): boolean =>
+  !/^["']/.test(raw) && TASK_SCOPE_QUALIFIERS.has(value.toLowerCase())
+
 export function hasExplicitTaskScope(rawQuery: string): boolean {
-  return tokenizeSearchQueryWithRaw(rawQuery).some(
-    ({ value, raw }) => !/^["']/.test(raw) && TASK_SCOPE_QUALIFIERS.has(value.toLowerCase())
-  )
+  return tokenizeSearchQueryWithRaw(rawQuery).some(isTaskScopeToken)
+}
+
+/** Replaces every unquoted type qualifier with one for `scope`; other tokens keep their raw text. */
+export function withTaskScope(rawQuery: string, scope: 'issue' | 'pr'): string {
+  const kept = tokenizeSearchQueryWithRaw(rawQuery).filter((token) => !isTaskScopeToken(token))
+  return [`is:${scope}`, ...kept.map(({ raw }) => raw)].join(' ')
 }
 
 export function parseTaskQuery(rawQuery: string): ParsedTaskQuery {
@@ -180,8 +150,12 @@ export function parseTaskQuery(rawQuery: string): ParsedTaskQuery {
   return query
 }
 
+export function quoteSearchValue(value: string): string {
+  return `"${value.replaceAll('\\', '\\\\').replaceAll('"', '\\"')}"`
+}
+
 function quoteIfNeeded(value: string): string {
-  return /\s/.test(value) ? `"${value.replaceAll('"', '\\"')}"` : value
+  return /[\s"]/.test(value) || hasQuoteOpeningApostrophe(value) ? quoteSearchValue(value) : value
 }
 
 /** Round-trip recognized qualifiers, appending freeText last. */
@@ -296,25 +270,18 @@ export function stripRepoQualifiers(rawQuery: string): string {
     if (!quoted && /^repo:[^\s]+$/i.test(token)) {
       continue
     }
-    // Why: this tokenizer has no escape for " inside "...", so re-wrapping would split the phrase into qualifiers.
     if (token.includes('"')) {
       kept.push(raw)
-      continue
-    }
-    // Double quotes because GitHub search ignores single-quoted phrases.
-    if (quoted) {
-      kept.push(`"${token}"`)
-      continue
-    }
-    if (/\s/.test(token)) {
+    } else if (quoted) {
+      // Double quotes because GitHub search ignores single-quoted phrases.
+      kept.push(quoteSearchValue(token))
+    } else if (/\s/.test(token)) {
       const [rawKey, ...rest] = token.split(':')
-      if (rest.length > 0) {
-        kept.push(`${rawKey}:"${rest.join(':')}"`)
-      } else {
-        kept.push(`"${token}"`)
-      }
+      kept.push(
+        rest.length > 0 ? `${rawKey}:${quoteSearchValue(rest.join(':'))}` : quoteSearchValue(token)
+      )
     } else {
-      kept.push(token)
+      kept.push(hasQuoteOpeningApostrophe(token) ? raw : token)
     }
   }
   return kept.join(' ')

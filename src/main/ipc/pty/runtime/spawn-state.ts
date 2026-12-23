@@ -37,6 +37,7 @@ import type {
 import { localProvider } from '../provider/registry'
 import type { PaneResumeOutcome } from '../../../../shared/workspace-layout/published-layout/workspace-layout-published'
 import type { StartupCwdFallback } from '../../../../shared/shell/launch/startup-cwd-fallback'
+import type { SessionOptionValue } from '../../../../shared/native-chat/input/native-chat-session-options'
 import type { TerminalWorkspaceLaunchScope } from '../../../runtime/orchestration/terminal-authority/structured-sessions/runtime-legacy-worker-terminal-recovery-types'
 
 export type RuntimePtySpawnState = {
@@ -96,6 +97,7 @@ export type RuntimePtySpawnState = {
   codexResumeUnavailable: boolean
   skipCodexHomeEnv: boolean
   stripInheritedOrcaCodexHome: boolean
+  validateCodexResumeDispatch?: () => void
   spawnOptions: PtySpawnOptions
   provisionalPtySize: PtySpawnSizeSeed | undefined
   materializedPaneKey: string | null
@@ -134,6 +136,8 @@ export type RuntimePtySpawnArgs = {
   launchAgent?: TuiAgent
   trustWorktreeId?: string
   launchConfig?: SleepingAgentLaunchConfig
+  /** Options `command` applies, recorded for the process once it commits. */
+  appliedSessionOptions?: Readonly<Record<string, SessionOptionValue>>
   launchToken?: string
   commandDelivery?: 'renderer' | 'provider'
   startupCommandDelivery?: StartupCommandDelivery
@@ -180,6 +184,7 @@ export type RuntimePtySpawnArgs = {
   signal?: AbortSignal
   refuseSleptWorktree?: boolean
   onPtySpawnCommitted?: () => void
+  assertManualResume?: () => void
   /** Right before the provider spawn; a throw refuses the start. */
   onBeforeProviderSpawn?: () => void
   /** Publish fresh resume outcome before writing its pane binding. */

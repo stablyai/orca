@@ -17,7 +17,7 @@ export type Tree = { id: string; tabs: { id: string; kind: string; panes: string
 
 /** The server's own layout of the workspace: the first snapshot of a stream of the test's own. */
 export async function readServerLayout(
-  host: HeadlessPairedRuntimeHost,
+  host: Pick<HeadlessPairedRuntimeHost, 'offer'>,
   worktreeId: string
 ): Promise<PublishedWorkspaceLayout | null> {
   let resolveSnapshot: (value: unknown) => void = () => {}
@@ -126,7 +126,7 @@ export async function isFrameDrawn(
 
 /** Polls until the workspace is frame-drawn and both trees agree three reads in a row. */
 export async function expectFrameDrawnTreeMatchesServer(
-  host: HeadlessPairedRuntimeHost,
+  host: Pick<HeadlessPairedRuntimeHost, 'offer'>,
   client: PairedElectronClient,
   worktreeId: string,
   message: string

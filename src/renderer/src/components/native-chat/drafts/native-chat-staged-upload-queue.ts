@@ -1,6 +1,10 @@
+import { useCallback, useSyncExternalStore } from 'react'
 import { AGENT_SESSION_ATTACHMENT_UPLOAD_FILE_CONCURRENCY } from '../../../../../shared/agent-session/agent-session-attachment-upload-pipeline'
 import { isAgentSessionAttachmentStorePath } from '../../../../../shared/agent-session/agent-session-attachments'
-import { isAbsoluteChatPath } from '../../../../../shared/native-chat/attachments/native-chat-text-attachment-references'
+import {
+  isAbsoluteChatPath,
+  nativeChatTextAttachmentParts
+} from '../../../../../shared/native-chat/attachments/native-chat-text-attachment-references'
 import type { NativeChatComposerDraft } from './native-chat-composer-draft-storage'
 
 const envQueues = new Map<
@@ -9,7 +13,57 @@ const envQueues = new Map<
 >()
 export const restoredDraftPaths = new Map<string, Set<string>>()
 export const restoredHeldPaths = new Map<string, Set<string>>()
+const EMPTY_STAGED_PATHS: ReadonlySet<string> = new Set()
 const stagedPathCounts = new Map<string, number>()
+const stagedScopePaths = new Map<string, ReadonlySet<string>>()
+const scopeListeners = new Map<string, Set<() => void>>()
+
+export function syncStagedScopePaths(scope: string, paths?: ReadonlySet<string>): void {
+  void (paths?.size ? stagedScopePaths.set(scope, new Set(paths)) : stagedScopePaths.delete(scope))
+  scopeListeners.get(scope)?.forEach((listener) => listener())
+}
+
+export const isNativeChatStagedFileInScope = (s: string | null | undefined, p: string): boolean =>
+  Boolean(s && stagedScopePaths.get(s)?.has(p))
+
+function subscribeStagedScope(scope: string | null | undefined, listener: () => void): () => void {
+  if (!scope) {
+    return () => {}
+  }
+  const set = scopeListeners.get(scope) ?? new Set<() => void>()
+  scopeListeners.set(scope, set)
+  set.add(listener)
+  return () => {
+    set.delete(listener)
+    void (!set.size && scopeListeners.delete(scope))
+  }
+}
+
+export function useNativeChatStagedScopePaths(
+  scope: string | null | undefined
+): ReadonlySet<string> {
+  const subscribe = useCallback(
+    (listener: () => void) => subscribeStagedScope(scope, listener),
+    [scope]
+  )
+  const snap = useCallback(
+    () => (scope ? (stagedScopePaths.get(scope) ?? EMPTY_STAGED_PATHS) : EMPTY_STAGED_PATHS),
+    [scope]
+  )
+  return useSyncExternalStore(subscribe, snap, () => EMPTY_STAGED_PATHS)
+}
+
+export function useIsNativeChatStagedFileInScope(
+  scope: string | null | undefined,
+  path: string
+): boolean {
+  const subscribe = useCallback(
+    (listener: () => void) => subscribeStagedScope(scope, listener),
+    [scope]
+  )
+  const snap = useCallback(() => isNativeChatStagedFileInScope(scope, path), [path, scope])
+  return useSyncExternalStore(subscribe, snap, () => false)
+}
 
 export const adjustTrackedPath = (paths: Set<string>, p: string, add: boolean): void => {
   if (!(add ? !paths.has(p) : paths.delete(p))) {
@@ -191,4 +245,15 @@ export async function resolveRestoredRemoteClientFiles(
       )
     )
   ).filter((p): p is string => p !== null)
+}
+
+export function stagedInputPaths(paths: ReadonlySet<string>, input: StagedInput): string[] {
+  const referenced = new Set(
+    nativeChatTextAttachmentParts(input.text, true, (path) => paths.has(path)).flatMap((part) =>
+      part.path ? [part.path] : []
+    )
+  )
+  return [...paths].filter(
+    (path) => input.attachments?.some((image) => image.path === path) || referenced.has(path)
+  )
 }

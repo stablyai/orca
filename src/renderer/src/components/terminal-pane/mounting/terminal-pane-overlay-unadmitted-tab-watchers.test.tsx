@@ -98,7 +98,8 @@ describe('targeted background mount of an inactive worktree (#58721)', () => {
 
     const graph: RuntimeRendererSyncWindowGraph = { tabs: [], leaves: [], rendererGeneration: 'r' }
     appendParkedTerminalTabsToGraph(graph, useAppStore.getState(), new Set(), false)
-    expect(graph.tabs.map((tab) => tab.tabId)).toEqual(['tab-startup'])
-    expect(graph.leaves.map((leaf) => leaf.ptyId)).toEqual([STARTUP_PTY])
+    expect(graph.mountedLeaves?.map((leaf) => [leaf.tabId, leaf.leafId, leaf.parked])).toEqual([
+      ['tab-startup', STARTUP_LEAF, true]
+    ])
   })
 })

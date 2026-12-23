@@ -1,3 +1,4 @@
+import { GIT_MERGE_PREVIEW_TIMEOUT_MS } from '../../../../shared/git/commands/git-command-timeout'
 import type { PRConflictSummary } from '../../../../shared/github/pull-requests/pull-request-types'
 import {
   isUnsupportedMergeTreeMergeBaseError,
@@ -16,13 +17,11 @@ import { withLocalGitCapabilityCacheForExecution } from '../../../git/command-ru
 import {
   buildConflictSummaryCacheKey,
   dedupeBaseOidResolve,
-  dedupeSummaryDerivation,
+  cachedConflictSummary,
   getConflictSummaryGitRuntimeKey,
-  readCachedSummary,
   readFreshBaseTipResolution,
   rememberUnresolvedBaseTip,
-  storeResolvedBaseTip,
-  storeCachedSummary
+  storeResolvedBaseTip
 } from './conflict-summary-cache'
 
 type LocalGitExecOptions = Pick<GitRuntimeOptions, 'wslDistro' | 'admissionTier'>
@@ -65,57 +64,25 @@ export async function getPRConflictSummary(
     headRefOid,
     latestBaseOid
   )
-  const cached = readCachedSummary(summaryKey)
-  if (cached) {
-    return cached.value
-  }
+  return cachedConflictSummary(
+    summaryKey,
+    localGitOptions.admissionTier === 'background',
+    async () => {
+      const mergeBase = await resolveMergeBase(repoPath, headRefOid, latestBaseOid, localGitOptions)
+      const [commitsBehind, files] = await Promise.all([
+        countCommits(repoPath, `${headRefOid}..${latestBaseOid}`, localGitOptions),
+        loadConflictingFiles(repoPath, mergeBase, headRefOid, latestBaseOid, localGitOptions)
+      ])
 
-  // Distinct pinned base snapshots can resolve to one live tip; dedupe by the actual commit pair.
-  return dedupeSummaryDerivation(summaryKey, () =>
-    derivePRConflictSummary(
-      repoPath,
-      baseRefName,
-      headRefOid,
-      latestBaseOid,
-      summaryKey,
-      localGitOptions
-    )
-  )
-}
-
-async function derivePRConflictSummary(
-  repoPath: string,
-  baseRefName: string,
-  headRefOid: string,
-  latestBaseOid: string,
-  summaryKey: string,
-  localGitOptions: LocalGitExecOptions
-): Promise<PRConflictSummary | undefined> {
-  const cached = readCachedSummary(summaryKey)
-  if (cached) {
-    return cached.value
-  }
-
-  try {
-    const mergeBase = await resolveMergeBase(repoPath, headRefOid, latestBaseOid, localGitOptions)
-    const [commitsBehind, files] = await Promise.all([
-      countCommits(repoPath, `${headRefOid}..${latestBaseOid}`, localGitOptions),
-      loadConflictingFiles(repoPath, mergeBase, headRefOid, latestBaseOid, localGitOptions)
-    ])
-
-    const summary = {
-      baseRef: baseRefName,
-      baseCommit: latestBaseOid.slice(0, 7),
-      commitsBehind,
-      files,
-      ...(files.length === 0 ? { localMergeState: 'clean' as const } : {})
+      return {
+        baseRef: baseRefName,
+        baseCommit: latestBaseOid.slice(0, 7),
+        commitsBehind,
+        files,
+        ...(files.length === 0 ? { localMergeState: 'clean' as const } : {})
+      }
     }
-    storeCachedSummary(summaryKey, summary)
-    return summary
-  } catch {
-    storeCachedSummary(summaryKey, undefined)
-    return undefined
-  }
+  )
 }
 
 async function resolveLatestBaseOidThrottled(
@@ -247,6 +214,9 @@ async function loadConflictingFiles(
         ) =>
           gitExecFileAsync(args, {
             ...backgroundReadOptions(repoPath, localGitOptions),
+            ...(localGitOptions.admissionTier === 'background'
+              ? { timeout: GIT_MERGE_PREVIEW_TIMEOUT_MS }
+              : {}),
             ...(env ? { env } : {}),
             ...(observeChildTermination ? { observeChildTermination } : {})
           })

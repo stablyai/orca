@@ -12,7 +12,7 @@ import { runtimeEnvironmentIdUnlessTwin } from '@/lib/workspace/ownership/resolv
 import { hydrateRuntimeEnvironmentSshState } from '@/runtime/hosts/ssh/runtime-environment-ssh-state'
 import { isRuntimeHostKnownUnreachable } from '@/runtime/hosts/connections/runtime-host-connection-state'
 import { useAppStore } from '@/store'
-import { useAppStoreKeys3When, useAppStoreKeyWhen } from '@/store/use-app-store-keys'
+import { useAppStoreFieldsWhen, useAppStoreKeyWhen } from '@/store/use-app-store-keys'
 import {
   useAppStoreWithHostStatusesWhen,
   useRuntimeHostDisconnected,
@@ -64,7 +64,9 @@ export function useWorktreeCardHostStatus({
   worktree,
   repo,
   settings
-}: Pick<WorktreeCardProps, 'worktree' | 'repo'> & { settings: GlobalSettings | null }) {
+}: Pick<WorktreeCardProps, 'worktree' | 'repo'> & {
+  settings: Pick<GlobalSettings, 'hostSettingOverrides'> | null
+}) {
   // Avoid per-card host-qualified scans; twins use direct SSH status for this status-only chip.
   const sshConnectionId = repo?.connectionId ?? null
   const hasSshConnection = Boolean(sshConnectionId)
@@ -139,12 +141,10 @@ export function useWorktreeCardHostStatus({
     selectKnownUnreachable
   )
   // Why: read the target label from its owning host's store instead of exposing HUB-private SSH metadata as client-local state.
-  const sshTargetLabel = useAppStoreKeys3When(
+  const sshTargetLabel = useAppStoreFieldsWhen(
     hasSshConnection,
-    'sshTargetLabels',
-    'removedSshTargetLabels',
-    'sshStateByEnvironment',
-    (sshTargetLabels, removedSshTargetLabels, sshStateByEnvironment) =>
+    ['sshTargetLabels', 'removedSshTargetLabels', 'sshStateByEnvironment'],
+    ({ sshTargetLabels, removedSshTargetLabels, sshStateByEnvironment }) =>
       sshConnectionId
         ? selectRuntimeAwareSshTargetLabel(
             { sshTargetLabels, removedSshTargetLabels, sshStateByEnvironment },
