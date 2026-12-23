@@ -228,6 +228,43 @@ export abstract class OrcaRuntimeWithAgentSessionResumeOwnership extends OrcaRun
     legacyOwnPaneKey?: string | null,
     listing?: object
   ): Promise<boolean> {
+    const holderPaneKeys = this.providerSessionHolderPaneKeys(
+      session,
+      ownPaneKey,
+      legacyOwnPaneKey,
+      listing
+    )
+    if (holderPaneKeys.length === 0) {
+      return false
+    }
+    // Agents can exit while shells live; proven hook exit releases the hold.
+    const verdicts = await Promise.all(
+      holderPaneKeys.map((paneKey) =>
+        this.checkHookAgentPresenceFn
+          ? this.checkHookAgentPresenceFn(paneKey, 0).catch(() => null)
+          : Promise.resolve(null)
+      )
+    )
+    return verdicts.some((verdict) => verdict !== 'exited')
+  }
+
+  /** True once a pane that did not hold this conversation at the call holds it, read synchronously. */
+  protected providerSessionHolderWatch(
+    session: ResumedAgentSession | null,
+    ownPaneKey: string | null
+  ): () => boolean {
+    const holders = () => (session ? this.providerSessionHolderPaneKeys(session, ownPaneKey) : [])
+    const before = new Set(holders())
+    return () => holders().some((key) => !before.has(key))
+  }
+
+  /** Panes other than `ownPaneKey` whose hook rows hold this conversation, sampled synchronously. */
+  protected providerSessionHolderPaneKeys(
+    session: ResumedAgentSession,
+    ownPaneKey: string | null,
+    legacyOwnPaneKey?: string | null,
+    listing?: object
+  ): string[] {
     const otherPaneKeys = new Set(
       this.getAgentRowsForProviderSession(session.agent, session.providerSession)
         .filter(
@@ -240,7 +277,7 @@ export abstract class OrcaRuntimeWithAgentSessionResumeOwnership extends OrcaRun
         .map((row) => row.paneKey)
     )
     if (otherPaneKeys.size === 0) {
-      return false
+      return []
     }
     // Only a listing shares this snapshot. The restart always checks current bindings.
     let panePtyIdsByPaneKey = listing && this.paneIdsByListing.get(listing)
@@ -260,23 +297,11 @@ export abstract class OrcaRuntimeWithAgentSessionResumeOwnership extends OrcaRun
       }
     }
     // Only proven exit releases holders; dropped relays or unhydrated PTYs may still write the transcript.
-    const holderPaneKeys = [...otherPaneKeys].filter((paneKey) =>
+    return [...otherPaneKeys].filter((paneKey) =>
       paneHoldsSession(this, paneKey, panePtyIdsByPaneKey.get(paneKey) ?? [], (ptyId) =>
         this.isPtyKnownExited(ptyId)
       )
     )
-    if (holderPaneKeys.length === 0) {
-      return false
-    }
-    // Agents can exit while shells live; proven hook exit releases the hold.
-    const verdicts = await Promise.all(
-      holderPaneKeys.map((paneKey) =>
-        this.checkHookAgentPresenceFn
-          ? this.checkHookAgentPresenceFn(paneKey, 0).catch(() => null)
-          : Promise.resolve(null)
-      )
-    )
-    return verdicts.some((verdict) => verdict !== 'exited')
   }
 
   /** The pane moved on to another conversation after the record was saved; the hook store is authoritative. */

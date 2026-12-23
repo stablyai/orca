@@ -112,6 +112,7 @@ export abstract class OrcaRuntimeWithRestartAgentPaneInPlace extends OrcaRuntime
       }
       // Asked together, so neither answer waits out the other's await; a conversation
       // started outside Orca holds no claim and may have appeared since the first check.
+      const holderAppeared = this.providerSessionHolderWatch(resumed, ownPaneKey)
       const [wanted, elsewhere] = await Promise.all([
         stillCurrentLater(stillCurrent),
         liveElsewhere()
@@ -142,7 +143,9 @@ export abstract class OrcaRuntimeWithRestartAgentPaneInPlace extends OrcaRuntime
         if (manual && !this.isRestoredPaneBoundTo(paneRef, ptyId)) {
           return 'saved_layout_differs'
         }
+        // A holder that appeared during the concurrent checks was not in their sample.
         return (
+          (holderAppeared() ? (manual ? 'shared_session' : 'busy') : null) ??
           this.restartRefusalBeforeStop(current) ??
           manual?.beforeStop() ??
           (beforeStop(current) ? null : 'busy')
