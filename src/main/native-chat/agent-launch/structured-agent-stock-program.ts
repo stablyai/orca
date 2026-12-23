@@ -50,9 +50,10 @@ export async function resolveStockProgramAsync(
   if (!(platform === 'win32' ? win32 : posix).isAbsolute(path)) {
     return command
   }
+  // Only these establish the file is absent; a refused read (EACCES) is not a missing file.
   const present = await stat(path).then(
     () => true,
-    () => false
+    (error: NodeJS.ErrnoException) => error.code !== 'ENOENT' && error.code !== 'ENOTDIR'
   )
   throw new AgentSessionPreSpawnError(`${command} isn't a file Orca can run`, {
     reason: present ? 'agentCommandNotRunnable' : 'cliMissing'

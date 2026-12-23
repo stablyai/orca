@@ -104,8 +104,9 @@ function saveInstalled(store: SettingsStore, registryId: string, install: Instal
     command: join(folder, ...member.split('/')),
     args: [...(target.args ?? [])],
     env: { ...target.env, ...existing?.env },
-    // Trusting a download to run is not consent to approve its tool requests unasked.
-    newChatPermission: existing?.newChatPermission ?? 'ask',
+    // Trusting a download to run is not consent to approve its tool requests unasked; a saved row
+    // keeps what it already grants, where unset reads as full access.
+    newChatPermission: existing ? (existing.newChatPermission ?? 'full-access') : 'ask',
     registry: { id: registryId, version: pin.version }
   }
   // Normalizing drops a row past its limits, which would read as uninstalled; keep the old row.
@@ -137,7 +138,9 @@ function installFor(registryId: string, store: SettingsStore): Install {
     pin: () => release?.pin ?? null,
     refreshPin: async (signal) => {
       release = await acpRegistryRelease(registryId, label, () => true, signal)
-    }
+    },
+    // Custom-agent launches use the saved path, so its release outlives an update settings refused.
+    retained: () => savedAgents(store).find((row) => row.id === agent)?.registry?.version ?? null
   }
   const installation = new ManagedRuntimeInstallation(agent, runtime, {
     dataDirectory: getProfileUserDataPath(),

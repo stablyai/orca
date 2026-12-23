@@ -460,6 +460,13 @@ describe('the managed CLI, which follows its latest release', () => {
     })
   })
 
+  it('keeps a retained release, such as one saved settings still launch, through every reclaim', async () => {
+    await Promise.all([seedRelease(OLD), seedRelease(PINNED)])
+    const subject = installation(serve(), { runtime: { ...cli(), retained: () => '1.5.0' } })
+    subject.install()
+    expect(await settled(subject).then(() => readdir(root))).toContain('1.5.0')
+  })
+
   it('stops a release lookup when the agent is disabled and still permits an explicit update', async () => {
     await seedRelease(OLD)
     let enabled = true

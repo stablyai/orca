@@ -17,11 +17,6 @@ const PROGRESS_MS = 1_000
 
 const ENDED = new Set(['succeeded', 'failed', 'cancelled'])
 
-const installedKey = (catalog: AcpRegistryCatalog): string =>
-  catalog.agents
-    .flatMap(({ installed }) => (installed ? [`${installed.agent}@${installed.version}`] : []))
-    .join(' ')
-
 export function acpRegistryOperationRunning(agent: AcpRegistryCatalogAgent): boolean {
   return agent.operation !== null && !ENDED.has(agent.operation.phase)
 }
@@ -40,19 +35,24 @@ async function readCatalog(target: RuntimeClientTarget): Promise<CatalogRead> {
   }
 }
 
-/** Removes a registry agent and follows the host's removal to its end; resolves the failed one,
- *  `unknown` when the host no longer has its outcome, else null. */
-async function removeAcpRegistryAgentToEnd(
+type AcpRegistryAction = 'acpRegistry.install' | 'acpRegistry.remove'
+
+/** Starts an install or removal and follows the host's operation to its end; resolves the failed
+ *  one, `unknown` when the host no longer has its outcome, else null. */
+async function acpRegistryActionToEnd(
   target: RuntimeClientTarget,
-  id: string
+  method: AcpRegistryAction,
+  id: string,
+  onStarted?: () => void
 ): Promise<ManagedRuntimeOperation | 'unknown' | null> {
-  const { operation } = await callRuntimeRpc<{ operation?: ManagedRuntimeOperation }>(
+  const { operation } = await callRuntimeRpc<{ operation?: ManagedRuntimeOperation | null }>(
     target,
-    'acpRegistry.remove',
+    method,
     { id }
   )
+  onStarted?.()
   let latest = operation
-  // Read by id, not from the listing, so a delisted agent's removal is still followed to its end.
+  // Read by id, not from the listing, so a delisted agent's operation is still followed to its end.
   while (latest && !ENDED.has(latest.phase)) {
     await new Promise((resolve) => setTimeout(resolve, PROGRESS_MS))
     const read = await callRuntimeRpc<{ operation: ManagedRuntimeOperation | null }>(
@@ -74,7 +74,7 @@ export function useAcpRegistryAgentRemoval() {
   const [error, setError] = useState<string | null>(null)
   const remove = (registryId: string): void => {
     setError(null)
-    void removeAcpRegistryAgentToEnd({ kind: 'local' }, registryId)
+    void acpRegistryActionToEnd({ kind: 'local' }, 'acpRegistry.remove', registryId)
       .then(
         (failed) =>
           failed &&
@@ -103,13 +103,12 @@ const targetKeyOf = (target: RuntimeClientTarget): string =>
 
 /** The ACP Registry as `target` lists it, read while `open`, with Install and Remove on that host. */
 export function useAcpRegistryCatalog(target: RuntimeClientTarget, open: boolean) {
+  const t = useTranslate()
   const targetKey = targetKeyOf(target)
   const [view, setView] = useState<CatalogView>({ key: targetKey, catalog: null, error: null })
   const [loading, setLoading] = useState(false)
   const targetRef = useRef(target)
   const requestRef = useRef(0)
-  // Each host's installed set as last read, kept while hidden so a change made meanwhile still shows.
-  const installedRef = useRef(new Map<string, string>())
   // A view read for another host is not shown while this host's first read is out.
   const current = view.key === targetKey ? view : { catalog: null, error: null }
 
@@ -127,21 +126,16 @@ export function useAcpRegistryCatalog(target: RuntimeClientTarget, open: boolean
       return
     }
     setLoading(false)
-    if ('error' in read) {
+    // A failed fetch with no cache lists nothing; keep the rows last read instead.
+    if ('error' in read || (read.catalog.error && read.catalog.agents.length === 0)) {
+      const error = 'error' in read ? read.error : (read.catalog.error ?? null)
       setView((previous) => ({
         key,
         catalog: previous.key === key ? previous.catalog : null,
-        error: read.error
+        error
       }))
       return
     }
-    // New chat menus list the host's agents from their own read; an install or removal changes them.
-    const installed = installedKey(read.catalog)
-    const baseline = installedRef.current.get(key)
-    if (baseline !== undefined && baseline !== installed) {
-      void reloadHostStructuredAgents(readTarget)
-    }
-    installedRef.current.set(key, installed)
     setView({ key, catalog: read.catalog, error: null })
   }, [])
 
@@ -173,26 +167,37 @@ export function useAcpRegistryCatalog(target: RuntimeClientTarget, open: boolean
   }, [open, running, refresh])
 
   const act = useCallback(
-    async (method: 'acpRegistry.install' | 'acpRegistry.remove', id: string): Promise<void> => {
+    async (method: AcpRegistryAction, id: string): Promise<void> => {
       const actTarget = targetRef.current
       const key = targetKeyOf(actTarget)
-      try {
-        await callRuntimeRpc(actTarget, method, { id })
-      } catch (failure) {
-        if (targetKeyOf(targetRef.current) !== key) {
-          return
-        }
-        const message = failure instanceof Error ? failure.message : String(failure)
+      // The listing shows progress; the outcome is read by id, so a delisted agent's still arrives.
+      const message = await acpRegistryActionToEnd(
+        actTarget,
+        method,
+        id,
+        () => void refresh()
+      ).then(
+        (failed) =>
+          failed && failed !== 'unknown'
+            ? (failed.error ?? t('settings.agents.acpRegistry.failed', 'It didn’t finish.'))
+            : null,
+        (failure: unknown) => (failure instanceof Error ? failure.message : String(failure))
+      )
+      // New chat menus list the host's agents from their own read; an install or removal changes them.
+      void reloadHostStructuredAgents(actTarget)
+      if (targetKeyOf(targetRef.current) !== key) {
+        return
+      }
+      await refresh()
+      if (message !== null && targetKeyOf(targetRef.current) === key) {
         setView((previous) => ({
           key,
           catalog: previous.key === key ? previous.catalog : null,
           error: message
         }))
-        return
       }
-      await refresh()
     },
-    [refresh]
+    [refresh, t]
   )
 
   return {
