@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { parsePluginManifest } from '../manifest/plugin-manifest'
+import { pluginContributionSummary } from './plugin-contribution-summary'
 import { PLUGIN_TASK_SOURCES_SINCE } from '../manifest/plugin-schema-field-docs'
 
 function baseManifest(overrides: Record<string, unknown> = {}) {
@@ -136,5 +137,46 @@ describe('contributes.taskSources manifest validation', () => {
       })
     )
     expect(badComponentsEntry.ok).toBe(false)
+
+    const v1Manifest = parsePluginManifest({
+      manifestVersion: 1,
+      publisher: 'local',
+      id: 'legacy-tracker',
+      name: 'Legacy Tracker',
+      version: '0.1.0',
+      engines: { orca: '>=1.4.160' },
+      pluginApi: 1,
+      contributes: {
+        taskSources: [
+          {
+            id: 'legacy',
+            title: 'Legacy',
+            entry: 'tasks.html'
+          }
+        ]
+      }
+    })
+    expect(v1Manifest.ok).toBe(false)
+
+    const longTitle = 'T'.repeat(200)
+    const parsedLong = parsePluginManifest(
+      baseManifest({
+        contributes: {
+          taskSources: [
+            {
+              id: 'long-title',
+              title: longTitle,
+              entry: 'tasks.html'
+            }
+          ]
+        }
+      })
+    )
+    expect(parsedLong.ok).toBe(true)
+    if (parsedLong.ok) {
+      const summary = pluginContributionSummary(parsedLong.manifest)
+      const item = summary.find((entry) => entry.kind === 'taskSources')
+      expect(item?.name.length).toBeLessThanOrEqual(160)
+    }
   })
 })

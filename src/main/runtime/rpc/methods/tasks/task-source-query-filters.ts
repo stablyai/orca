@@ -85,19 +85,25 @@ export function matchesOpenClosedState(state: string, filter: UnifiedTaskStateFi
   return filter === 'closed' ? isClosed : !isClosed
 }
 
-export function buildGitHubSearchQuery(
+export function buildGitHubSearchQueries(
   state: UnifiedTaskStateFilter,
   query?: string
-): string | undefined {
+): (string | undefined)[] {
   const trimmed = query?.trim() ?? ''
   if (trimmed && GITHUB_EXPLICIT_STATE_RE.test(trimmed)) {
-    return trimmed
+    return [trimmed]
   }
-  if (state === 'open' && !trimmed) {
-    return undefined
+  if (state === 'open') {
+    return [trimmed ? `state:open ${trimmed}` : undefined]
   }
-  const stateToken = `state:${state}`
-  return trimmed ? `${stateToken} ${trimmed}` : stateToken
+  if (state === 'closed') {
+    // GitHub list requests exclude merged PRs from `state:closed`, so query both closed and merged.
+    return [
+      trimmed ? `state:closed ${trimmed}` : 'state:closed',
+      trimmed ? `state:merged ${trimmed}` : 'state:merged'
+    ]
+  }
+  return [trimmed ? `state:all ${trimmed}` : 'state:all']
 }
 
 function escapeJqlString(value: string): string {

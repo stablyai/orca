@@ -8,6 +8,7 @@ import {
 } from '../../../shared/plugins/frames/plugin-tab-key'
 import type { PluginLockfile } from '../../../shared/plugins/installation/plugin-install-lockfile'
 import { isInvalidDiscoveredPlugin, type DiscoveredPlugin } from './plugin-discovery'
+import { lockEntrySource } from './plugin-lock-entry-source'
 import { pluginFontSlot } from '../../../shared/plugins/contributions/plugin-font-contribution'
 import {
   pluginInstalledImageUrl,
@@ -21,7 +22,6 @@ import { pluginMcpServerListing } from '../../../shared/plugins/contributions/pl
 import {
   isOfficialMarketplaceGitSource,
   isOfficialOrganizationGitSource,
-  pluginSourceLabel,
   splitQualifiedPluginKey
 } from '../../../shared/plugins/catalog/plugin-marketplace'
 import { pluginCatalogTypes } from '../../../shared/plugins/catalog/plugin-catalog-types'
@@ -40,49 +40,6 @@ import { isRequiredTeamPluginInstall } from '../installation/plugin-team-install
 import { installedPluginReleasePolicyError } from '../activation/plugin-activation-policy'
 
 const PLUGIN_LIST_PROJECTION_CONCURRENCY = 4
-
-type PluginLockEntry = PluginLockfile['plugins'][string]
-
-function lockEntrySource(
-  lockEntry: PluginLockEntry | undefined
-): Pick<PluginHostListEntry, 'source'> {
-  if (!lockEntry) {
-    return {}
-  }
-  const { source } = lockEntry
-  const reference =
-    source.kind === 'local-path'
-      ? source.path
-      : source.kind === 'git'
-        ? source.url
-        : source.kind === 'marketplace'
-          ? pluginSourceLabel(source.plugin)
-          : `bundled:${source.bundleId}`
-  const originFields =
-    source.kind === 'git'
-      ? { url: source.url }
-      : source.kind === 'marketplace'
-        ? {
-            url: source.plugin.url,
-            ...(source.plugin.path ? { path: source.plugin.path } : {}),
-            ...(lockEntry.authorRepository ? { authorRepository: lockEntry.authorRepository } : {}),
-            marketplace: {
-              reference: source.marketplace.url,
-              ref: source.marketplace.ref,
-              resolvedCommit: source.marketplace.resolvedCommit
-            }
-          }
-        : {}
-  return {
-    source: {
-      kind: source.kind,
-      reference,
-      ...originFields,
-      resolvedCommit: lockEntry.resolvedCommit,
-      contentHash: lockEntry.contentHash
-    }
-  }
-}
 
 const devChangeCountOf = (plugin: DiscoveredPlugin) =>
   plugin.devChangeCount === undefined ? {} : { devChangeCount: plugin.devChangeCount }
@@ -161,18 +118,18 @@ export async function buildPluginList(
         activation === 'disabled' && !killListEntry
           ? installedPluginReleasePolicyError(plugin)
           : null
-      let status: PluginHostStatus =
-        activation === 'disabled'
-          ? 'disabled'
-          : activation === 'pending'
-            ? 'pending'
-            : worker.state === 'errored' || activationError
-              ? 'errored'
-              : worker.state === 'restarting'
-                ? 'restarting'
-                : worker.state === 'running'
-                  ? 'running'
-                  : 'idle'
+      let status: PluginHostStatus
+      if (activation === 'disabled') {
+        status = 'disabled'
+      } else if (activation === 'pending') {
+        status = 'pending'
+      } else if (worker.state === 'errored' || activationError) {
+        status = 'errored'
+      } else if (worker.state === 'restarting') {
+        status = 'restarting'
+      } else {
+        status = worker.state === 'running' ? 'running' : 'idle'
+      }
       const candidateLockEntry = lock.plugins[plugin.pluginKey]
       // Show provenance only for current immutable bytes; dev overrides cannot inherit installed attribution.
       const lockEntry =
@@ -223,57 +180,63 @@ export async function buildPluginList(
         ...devChangeCountOf(plugin),
         official,
         bundled,
-        capabilities: plugin.manifest.capabilities.map(({ kind }) => ({
-          kind,
-          description: PLUGIN_CAPABILITY_DESCRIPTIONS[kind]
+        capabilities: plugin.manifest.capabilities.map((capability) => ({
+          kind: capability.kind,
+          description: PLUGIN_CAPABILITY_DESCRIPTIONS[capability.kind]
         })),
-        panels: plugin.manifest.contributes.panels.map((p) => ({
-          id: p.id,
-          title: p.title,
-          ...projectPluginPanelIcon(p.icon),
-          tabKey: pluginPanelTabKey(plugin.pluginKey, p.id),
-          ...projectPluginPanelRetention(p)
+        panels: plugin.manifest.contributes.panels.map((panel) => ({
+          id: panel.id,
+          title: panel.title,
+          ...projectPluginPanelIcon(panel.icon),
+          tabKey: pluginPanelTabKey(plugin.pluginKey, panel.id),
+          ...projectPluginPanelRetention(panel)
         })),
-        taskSources: plugin.manifest.contributes.taskSources.map((s) => ({
-          id: s.id,
-          title: s.title,
-          ...projectPluginPanelIcon(s.icon),
-          sourceKey: pluginTaskSourceKey(plugin.pluginKey, s.id),
-          ...(s.repoHosts?.length ? { repoHosts: s.repoHosts } : {}),
-          ...(s.fallback ? { fallback: true as const } : {}),
-          ...projectPluginPanelRetention(s)
+        taskSources: plugin.manifest.contributes.taskSources.map((source) => ({
+          id: source.id,
+          title: source.title,
+          ...projectPluginPanelIcon(source.icon),
+          sourceKey: pluginTaskSourceKey(plugin.pluginKey, source.id),
+          ...(source.repoHosts?.length ? { repoHosts: source.repoHosts } : {}),
+          ...(source.fallback ? { fallback: true as const } : {}),
+          ...projectPluginPanelRetention(source)
         })),
-        customEditors: plugin.manifest.contributes.customEditors.map((e, i) => ({
-          id: e.id,
-          title: e.title,
-          extensions: e.extensions,
-          filenames: e.filenames,
-          priority: e.priority ?? 'default',
-          contentKind: customEditorContentKind(e),
-          frame: customEditorFrame(e),
-          ...contributionIcon(`editor-${i}`, e.icon)
+        customEditors: plugin.manifest.contributes.customEditors.map((editor, index) => ({
+          id: editor.id,
+          title: editor.title,
+          extensions: editor.extensions,
+          filenames: editor.filenames,
+          priority: editor.priority ?? 'default',
+          contentKind: customEditorContentKind(editor),
+          frame: customEditorFrame(editor),
+          ...contributionIcon(`editor-${index}`, editor.icon)
         })),
-        newFiles: plugin.manifest.contributes.newFiles.map(({ id, title, extension, icon }, i) => ({
-          id,
-          title,
-          extension,
-          ...contributionIcon(`new-file-${i}`, icon)
+        newFiles: plugin.manifest.contributes.newFiles.map((newFile, index) => ({
+          id: newFile.id,
+          title: newFile.title,
+          extension: newFile.extension,
+          ...contributionIcon(`new-file-${index}`, newFile.icon)
         })),
         fonts: plugin.manifest.contributes.fonts.map((font, familyIndex) => ({
           family: font.family,
           faces: font.faces.map((face, faceIndex) => ({
-            url: `${pluginInstalledImageUrl(plugin.pluginKey, plugin.contentHash ?? 'dev', pluginFontSlot(familyIndex, faceIndex))}${plugin.isDev ? `?v=${plugin.devChangeCount ?? 0}` : ''}`,
+            // Why the change count for dev folders: their URL is otherwise fixed, so an edited
+            // font would keep its loaded face.
+            url: `${pluginInstalledImageUrl(
+              plugin.pluginKey,
+              plugin.contentHash ?? 'dev',
+              pluginFontSlot(familyIndex, faceIndex)
+            )}${plugin.isDev ? `?v=${plugin.devChangeCount ?? 0}` : ''}`,
             weight: face.weight ?? '400',
             style: face.style ?? 'normal'
           }))
         })),
-        commands: service.contentPacks.commands.preview(plugin.pluginKey).map((c) => ({
-          id: c.id,
-          title: c.title,
-          context: c.context,
-          handler: c.handler,
-          keybindings: c.keybindings,
-          ...(c.replaces ? { replaces: c.replaces } : {})
+        commands: service.contentPacks.commands.preview(plugin.pluginKey).map((command) => ({
+          id: command.id,
+          title: command.title,
+          context: command.context,
+          handler: command.handler,
+          keybindings: command.keybindings,
+          ...(command.replaces ? { replaces: command.replaces } : {})
         })),
         statusBarItems: plugin.manifest.contributes.statusBarItems,
         hooks: plugin.manifest.contributes.hooks.map((hook) => hook.event),
@@ -286,17 +249,17 @@ export async function buildPluginList(
           commands: listPluginVmRecipeCommands(recipe)
         })),
         restarts: worker.restarts,
-        ...(killListEntry || releasePolicyError
+        ...(killListEntry
           ? {
-              blockedByKillList: killListEntry
-                ? {
-                    reason: killListEntry.reason,
-                    ...(killListEntry.team ? { team: true as const } : {}),
-                    ...(killListEntry.advisoryUrl ? { advisoryUrl: killListEntry.advisoryUrl } : {})
-                  }
-                : { reason: releasePolicyError!, team: true as const }
+              blockedByKillList: {
+                reason: killListEntry.reason,
+                ...(killListEntry.team ? { team: true as const } : {}),
+                ...(killListEntry.advisoryUrl ? { advisoryUrl: killListEntry.advisoryUrl } : {})
+              }
             }
-          : {}),
+          : releasePolicyError
+            ? { blockedByKillList: { reason: releasePolicyError, team: true as const } }
+            : {}),
         ...lockEntrySource(lockEntry)
       }
     }
@@ -305,7 +268,7 @@ export async function buildPluginList(
     (a, b) =>
       (lock.plugins[a.pluginKey]?.installedAt ?? Infinity) -
         (lock.plugins[b.pluginKey]?.installedAt ?? Infinity) ||
-      a.pluginKey.localeCompare(b.pluginKey, 'en')
+      (a.pluginKey < b.pluginKey ? -1 : a.pluginKey > b.pluginKey ? 1 : 0)
   )
   return markCommandReplacementOwners(orderedEntries, lock, (pluginKey, line) =>
     service.captureLog(pluginKey)('warn', line)

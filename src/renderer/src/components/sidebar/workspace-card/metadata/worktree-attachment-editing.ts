@@ -56,7 +56,7 @@ export function isAttachmentInputKind(value: string): value is AttachmentInputKi
 
 export function workspaceAttachmentProviderLabel(item: WorkspaceAttachment): string {
   if (item.provider === 'plugin') {
-    return item.providerLabel ?? 'Plugin'
+    return item.providerLabel ?? translate('workspace.links.provider.plugin', 'Plugin')
   }
   const labels = {
     github: 'GitHub',

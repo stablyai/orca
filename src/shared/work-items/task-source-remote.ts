@@ -17,15 +17,34 @@ export type TaskSourceRemoteInfo = {
   repoPath: string | null
 }
 
-const SCP_USERPASS_PREFIX_RE = /^([^@\s/:]+):[^@\s/]+@/
+const SCHEME_URL_RE = /^[a-z][a-z0-9+.-]*:\/\//i
+const SCHEME_USERINFO_RE = /^([a-z][a-z0-9+.-]*:\/\/)[^@\s/]*@/i
+const SCP_PASSWORD_PREFIX_RE = /^([^@\s/:]*):[^@\s/]*@/
+const QUERY_OR_FRAGMENT_RE = /[?#].*$/
 
-/** Strips embedded HTTP(S)/SSH/SCP credentials before sharing a Git remote URL with plugins. */
+/** Strips embedded credentials, query strings, and fragments before sharing a Git remote URL with plugins. */
 export function sanitizeRemoteUrlForPlugin(remoteUrl: string | null | undefined): string | null {
   const trimmed = remoteUrl?.trim()
   if (!trimmed) {
     return null
   }
-  const stripped = stripCredentialsFromMessage(trimmed).replace(SCP_USERPASS_PREFIX_RE, '$1@')
+  if (SCHEME_URL_RE.test(trimmed)) {
+    try {
+      const parsed = new URL(trimmed)
+      parsed.username = ''
+      parsed.password = ''
+      parsed.search = ''
+      parsed.hash = ''
+      return parsed.toString()
+    } catch {
+      const fallback = trimmed.replace(SCHEME_USERINFO_RE, '$1').replace(QUERY_OR_FRAGMENT_RE, '')
+      return fallback || null
+    }
+  }
+  const withoutSecret = trimmed
+    .replace(SCP_PASSWORD_PREFIX_RE, (_match, user: string) => (user ? `${user}@` : ''))
+    .replace(QUERY_OR_FRAGMENT_RE, '')
+  const stripped = stripCredentialsFromMessage(withoutSecret)
   return stripped || null
 }
 

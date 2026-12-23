@@ -28974,6 +28974,9 @@
         "azure_devops_pr": "Azure DevOps PR",
         "gitea_pr": "Gitea PR"
       },
+      "provider": {
+        "plugin": "Plugin"
+      },
       "mrReference": "MR !{{number}}",
       "prReference": "PR #{{number}}",
       "issueReference": "Issue #{{number}}",

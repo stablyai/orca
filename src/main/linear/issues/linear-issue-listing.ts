@@ -34,7 +34,7 @@ import {
 import { linearConnectionHasNextPage } from './context/linear-connection-pages'
 import { linearUncappedReadDeadline } from '../requests/linear-read-budget'
 
-export type LinearListFilter = 'assigned' | 'created' | 'all' | 'completed' | 'open'
+export type LinearListFilter = 'assigned' | 'created' | 'all' | 'completed' | 'open' | 'closed'
 
 type LinearIssuePageResult = {
   items: LinearIssue[]

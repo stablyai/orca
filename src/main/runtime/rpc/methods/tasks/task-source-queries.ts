@@ -16,7 +16,7 @@ import {
 } from '../../../../../shared/work-items/unified-task-item'
 import type { PluginTaskQueryFn, SingleSourceQueryResult } from './task-source-plugin-query'
 import {
-  buildGitHubSearchQuery,
+  buildGitHubSearchQueries,
   buildUnifiedJiraJql,
   builtinReport,
   errorMessage,
@@ -38,7 +38,7 @@ export { buildUnifiedJiraJql } from './task-source-query-filters'
 type GitHubWorkItemLike = Omit<GitHubWorkItem, 'repoId'> & { repoId?: string }
 type GitLabWorkItemLike = Omit<GitLabWorkItem, 'repoId'> & { repoId?: string }
 
-export type UnifiedLinearListFilter = 'open' | 'completed' | 'all'
+export type UnifiedLinearListFilter = 'open' | 'closed' | 'all'
 
 export type TaskSourceQueryDeps = {
   listGitHubRepoWorkItems: (
@@ -77,20 +77,36 @@ export async function queryGitHubSource(
     }
   }
   const perRepoLimit = Math.max(10, Math.min(options.limit, 50))
-  const githubQuery = buildGitHubSearchQuery(options.state, options.query)
+  const githubQueries = buildGitHubSearchQueries(options.state, options.query)
   const settled = await Promise.allSettled(
     gitRepos.map(async (repo) => {
-      const response = await deps.listGitHubRepoWorkItems(repo.id, perRepoLimit, githubQuery)
-      const partialErrors = [
-        providerErrorText(response.errors?.issues),
-        providerErrorText(response.errors?.prs)
-      ].filter((text): text is string => text !== null)
-      return {
-        items: response.items.map((item) =>
-          normalizeGitHubWorkItemToUnifiedTask(item, { id: repo.id, displayName: repo.displayName })
-        ),
-        partialErrors
+      const responses = await Promise.all(
+        githubQueries.map((githubQuery) =>
+          deps.listGitHubRepoWorkItems(repo.id, perRepoLimit, githubQuery)
+        )
+      )
+      const partialErrors: string[] = []
+      const seenIds = new Set<string>()
+      const mergedItems: UnifiedTaskItem[] = []
+      for (const response of responses) {
+        for (const err of [response.errors?.issues, response.errors?.prs]) {
+          const text = providerErrorText(err)
+          if (text) {
+            partialErrors.push(text)
+          }
+        }
+        for (const item of response.items) {
+          const normalized = normalizeGitHubWorkItemToUnifiedTask(item, {
+            id: repo.id,
+            displayName: repo.displayName
+          })
+          if (!seenIds.has(normalized.id)) {
+            seenIds.add(normalized.id)
+            mergedItems.push(normalized)
+          }
+        }
       }
+      return { items: mergedItems, partialErrors }
     })
   )
   const items: UnifiedTaskItem[] = []
@@ -198,8 +214,7 @@ export async function queryLinearSource(
       }
     }
     const trimmedQuery = options.query?.trim()
-    const linearFilter: UnifiedLinearListFilter =
-      options.state === 'open' ? 'open' : options.state === 'closed' ? 'completed' : 'all'
+    const linearFilter: UnifiedLinearListFilter = options.state
     const fetchLimit = Math.min(Math.max(options.limit, 20), 100)
     const rawIssues =
       trimmedQuery && deps.searchLinearIssues

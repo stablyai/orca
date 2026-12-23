@@ -182,6 +182,9 @@ export async function listUnifiedTasks(
     })
   }
 
+  const deadlineMs = Date.now() + timeoutMs
+  const remainingTimeoutMs = (): number => Math.max(0, deadlineMs - Date.now())
+
   const runHandler = async (
     handler: TaskSourceHandler,
     targetRepos: readonly Repo[]
@@ -216,17 +219,22 @@ export async function listUnifiedTasks(
       query: request.query,
       state,
       limit,
-      timeoutMs,
+      timeoutMs: remainingTimeoutMs(),
       signal: request.signal
     })
   }
 
   const initialPairs = selectedHandlers.map((handler) => ({
     handler,
-    targetRepos: request.source
-      ? repos
-      : routingRegistry.selectReposForSource(handler.id, repos).consumedRepos
+    targetRepos:
+      request.source && handler.kind === 'builtin'
+        ? repos
+        : routingRegistry.selectReposForSource(handler.id, repos).consumedRepos
   }))
+  const queriedRepoIdsBySource = new Map<TaskSourceId, Set<string>>()
+  for (const { handler, targetRepos } of initialPairs) {
+    queriedRepoIdsBySource.set(handler.id, new Set(targetRepos.map((repo) => repo.id)))
+  }
   const results: SingleSourceQueryResult[] = await Promise.all(
     initialPairs.map(({ handler, targetRepos }) => runHandler(handler, targetRepos))
   )
@@ -244,7 +252,7 @@ export async function listUnifiedTasks(
             query: request.query,
             state,
             limit,
-            timeoutMs,
+            timeoutMs: remainingTimeoutMs(),
             signal: request.signal
           })
         )
@@ -253,7 +261,7 @@ export async function listUnifiedTasks(
   }
 
   // If an auto-routed plugin worker does not implement tasks.list, retry its repos on remaining fallback handlers.
-  if (!request.source) {
+  if (!request.source && remainingTimeoutMs() > 0) {
     const unsupportedPluginIds = new Set<TaskSourceId>()
     const orphanedById = new Map<string, Repo>()
     for (let i = 0; i < initialPairs.length; i++) {
@@ -275,10 +283,10 @@ export async function listUnifiedTasks(
         fallbackRegistry.handlers
           .filter((handler) => handler.scope === 'repo')
           .map(async (handler) => {
-            const retryRepos = fallbackRegistry.selectReposForSource(
-              handler.id,
-              orphanedRepos
-            ).consumedRepos
+            const alreadyQueried = queriedRepoIdsBySource.get(handler.id)
+            const retryRepos = fallbackRegistry
+              .selectReposForSource(handler.id, orphanedRepos)
+              .consumedRepos.filter((repo) => !alreadyQueried?.has(repo.id))
             if (retryRepos.length === 0) {
               return null
             }

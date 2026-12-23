@@ -23,6 +23,7 @@ export type PluginTaskSourceEntry = {
   repoHosts?: string[]
   fallback?: true
   hasWorker: boolean
+  hasWorkspaceRead?: boolean
 }
 
 export type PluginTaskQueryOutcome =
@@ -85,13 +86,32 @@ export async function queryPluginSource(
       }
     }
   }
+  if (options.timeoutMs <= 0) {
+    return {
+      items: [],
+      report: {
+        sourceId: plugin.sourceKey,
+        label: plugin.title,
+        kind: 'plugin',
+        scope: handler.scope,
+        status: 'error',
+        itemCount: 0,
+        repoIds,
+        pluginKey: plugin.pluginKey,
+        pluginSourceId: plugin.pluginSourceId,
+        message: `Timed out waiting for earlier task sources before querying "${plugin.pluginKey}".`
+      }
+    }
+  }
+  const projects =
+    plugin.hasWorkspaceRead === true ? repos.map((repo) => toPluginProjectInput(repo)) : []
   const request: PluginTaskListRequest = {
     sourceId: plugin.pluginSourceId,
     sourceKey: plugin.sourceKey,
     ...(options.query ? { query: options.query } : {}),
     state: options.state,
     limit: options.limit,
-    projects: repos.map((repo) => toPluginProjectInput(repo))
+    projects
   }
   const outcome = await queryPluginTaskSource(plugin, request, {
     timeoutMs: options.timeoutMs,
@@ -131,6 +151,14 @@ export async function queryPluginSource(
       }
     }
   }
+  const rawCount = Array.isArray(outcome.data)
+    ? outcome.data.length
+    : typeof outcome.data === 'object' &&
+        outcome.data !== null &&
+        'items' in outcome.data &&
+        Array.isArray(outcome.data.items)
+      ? outcome.data.items.length
+      : 0
   const reposById = new Map(
     repos.map((repo) => [repo.id, { id: repo.id, displayName: repo.displayName }] as const)
   )
@@ -141,6 +169,23 @@ export async function queryPluginSource(
     pluginSourceId: plugin.pluginSourceId,
     reposById
   })
+  if (rawCount > 0 && items.length === 0) {
+    return {
+      items: [],
+      report: {
+        sourceId: plugin.sourceKey,
+        label: plugin.title,
+        kind: 'plugin',
+        scope: handler.scope,
+        status: 'error',
+        itemCount: 0,
+        repoIds,
+        pluginKey: plugin.pluginKey,
+        pluginSourceId: plugin.pluginSourceId,
+        message: `Plugin "${plugin.pluginKey}" returned ${rawCount} row(s) from '${PLUGIN_TASK_SOURCE_LIST_METHOD}', none of which were valid task items.`
+      }
+    }
+  }
   return {
     items,
     report: {

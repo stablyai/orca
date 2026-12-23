@@ -21,6 +21,7 @@ export type ActivePluginPanel = PluginHostPanel & {
 export type ActivePluginTaskSource = PluginHostTaskSource & {
   pluginKey: string
   pluginName: string
+  hasWorkspaceRead: boolean
 }
 
 export type ActivePluginCommand = PluginHostListEntry['commands'][number] & {
@@ -290,11 +291,13 @@ export function collectActivePluginTaskSources(
   plugins: readonly PluginHostListEntry[]
 ): ActivePluginTaskSource[] {
   const names = installedPluginDisplayNames(plugins)
-  return plugins
-    .filter(isLivePlugin)
-    .flatMap((plugin) =>
-      (plugin.taskSources ?? []).map((source) => fromPlugin(plugin, source, names))
-    )
+  return plugins.filter(isLivePlugin).flatMap((plugin) => {
+    const hasWorkspaceRead = plugin.capabilities.some((cap) => cap.kind === 'workspace:read')
+    return (plugin.taskSources ?? []).map((source) => ({
+      ...fromPlugin(plugin, source, names),
+      hasWorkspaceRead
+    }))
+  })
 }
 
 /** Panel contributions of enabled plugins, loading the list on first use. */

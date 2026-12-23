@@ -33,7 +33,7 @@ export function PluginTaskSourceView({
   model: TaskPageComposerActionsModel
 }): React.JSX.Element {
   const t = useTranslate()
-  const { taskSource, pluginTaskSources, selectedRepos, sourceRepoSelection } = model
+  const { taskSource, pluginTaskSources, sourceRepoSelection } = model
   const source = useMemo(
     () => pluginTaskSources.find((entry) => entry.sourceKey === taskSource) ?? null,
     [pluginTaskSources, taskSource]
@@ -63,30 +63,37 @@ export function PluginTaskSourceView({
   })
 
   const taskContextPayload = useMemo(() => {
-    const consumedIds = new Set(sourceRepoSelection.consumedRepos.map((repo) => repo.id))
-    const projectEntry = (repo: (typeof selectedRepos)[number]) => {
-      const remote = extractTaskSourceRemoteInfo(repo)
-      return {
-        id: repo.id,
-        name: repo.displayName,
-        path: repo.path,
-        hostId: getRepoExecutionHostId(repo),
-        remoteUrl: remote.remoteUrl,
-        remoteCanonicalKey: remote.canonicalKey,
-        remoteHost: remote.rawBareHost ?? remote.bareHost,
-        repoPath: remote.repoPath,
-        consumed: consumedIds.has(repo.id)
-      }
-    }
-    const selectedProjects = selectedRepos.map(projectEntry)
+    const canReadWorkspaces = source?.hasWorkspaceRead === true
+    const visibleProjects = canReadWorkspaces
+      ? sourceRepoSelection.consumedRepos.map((repo) => {
+          const remote = extractTaskSourceRemoteInfo(repo)
+          return {
+            id: repo.id,
+            name: repo.displayName,
+            path: repo.path,
+            hostId: getRepoExecutionHostId(repo),
+            remoteUrl: remote.remoteUrl,
+            remoteCanonicalKey: remote.canonicalKey,
+            remoteHost: remote.rawBareHost ?? remote.bareHost,
+            repoPath: remote.repoPath,
+            consumed: true
+          }
+        })
+      : []
     return {
       sourceKey: taskSource,
       sourceId: source?.id ?? null,
       pluginKey: source?.pluginKey ?? null,
-      selectedProjects,
-      consumedProjects: selectedProjects.filter((project) => project.consumed)
+      selectedProjects: visibleProjects,
+      consumedProjects: visibleProjects
     }
-  }, [selectedRepos, source?.id, source?.pluginKey, sourceRepoSelection.consumedRepos, taskSource])
+  }, [
+    source?.hasWorkspaceRead,
+    source?.id,
+    source?.pluginKey,
+    sourceRepoSelection.consumedRepos,
+    taskSource
+  ])
 
   const declarativeHostEvent = useMemo(
     () => ({ event: TASK_SOURCE_CONTEXT_EVENT, payload: taskContextPayload }),

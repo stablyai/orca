@@ -77,9 +77,11 @@ export function pluginContributionSummary(
       const extra = detail?.(item)
       return { kind, name: name(item), ...(extra ? { detail: extra } : {}) }
     })
+  const boundName = (value: string): string =>
+    value.length > 160 ? `${sliceAtCodeUnitLimit(value, 159)}…` : value
   return [
     ...named('panels', c.panels, (panel) => panel.title),
-    ...named('taskSources', c.taskSources, (source) => source.title),
+    ...named('taskSources', c.taskSources, (source) => boundName(source.title)),
     ...named('commands', c.commands, (command) => command.title),
     ...named('events', c.events, (event) => event.on),
     ...named('hooks', c.hooks, (hook) => hook.event),

@@ -56,6 +56,7 @@ async function listEnabledPluginTaskSources(): Promise<PluginTaskSourceEntry[]> 
     ) {
       continue
     }
+    const hasWorkspaceRead = entry.capabilities.some((cap) => cap.kind === 'workspace:read')
     for (const source of entry.taskSources) {
       results.push({
         sourceKey: source.sourceKey,
@@ -64,7 +65,8 @@ async function listEnabledPluginTaskSources(): Promise<PluginTaskSourceEntry[]> 
         title: source.title,
         repoHosts: source.repoHosts,
         fallback: source.fallback,
-        hasWorker: entry.hasWorker
+        hasWorker: entry.hasWorker,
+        hasWorkspaceRead
       })
     }
   }
@@ -97,6 +99,12 @@ async function queryPluginTaskSourceViaBridge(
       message: `Plugin "${plugin.pluginKey}" has no worker entry; register orca.panels.handle('${PLUGIN_TASK_SOURCE_LIST_METHOD}', ...) to support orca tasks list.`
     }
   }
+  const hasWorkspaceRead = approved.manifest.capabilities.some(
+    (cap) => cap.kind === 'workspace:read'
+  )
+  const scopedRequest: PluginTaskListRequest = hasWorkspaceRead
+    ? request
+    : { ...request, projects: [] }
   try {
     const data = await service.panelBridge.request({
       pluginKey: plugin.pluginKey,
@@ -106,7 +114,7 @@ async function queryPluginTaskSourceViaBridge(
         contributionId: plugin.pluginSourceId
       },
       name: PLUGIN_TASK_SOURCE_LIST_METHOD,
-      input: serializePluginTaskListRequest(request),
+      input: serializePluginTaskListRequest(scopedRequest),
       timeoutMs: options.timeoutMs,
       signal: options.signal
     })

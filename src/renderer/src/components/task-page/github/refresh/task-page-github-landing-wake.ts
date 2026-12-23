@@ -21,6 +21,10 @@ export function resolveGitHubTargetRepos(
 
 export function resetEmptyGitHubLandingState(
   model: {
+    taskRefreshNonce: number
+    workItemsInvalidationNonce: number
+    lastFetchedNonceRef: { current: number }
+    lastFetchedInvalidationNonceRef: { current: number }
     pagesRef: { current: (unknown[] | null)[] }
     currentPageRef: { current: number }
     countedTotalPagesRef: { current: number | null }
@@ -39,6 +43,8 @@ export function resetEmptyGitHubLandingState(
   },
   landingRequestKey: string
 ): void {
+  model.lastFetchedNonceRef.current = model.taskRefreshNonce
+  model.lastFetchedInvalidationNonceRef.current = model.workItemsInvalidationNonce
   model.pagesRef.current = [[]]
   model.currentPageRef.current = 0
   model.setPages([[]])

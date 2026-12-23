@@ -64,7 +64,8 @@ describe('unified task source aggregator', () => {
     pluginSourceId: 'gongfeng',
     title: 'Gongfeng',
     repoHosts: ['git.woa.com'],
-    hasWorker: true
+    hasWorker: true,
+    hasWorkspaceRead: true
   }
   const uiOnlyPlugin: PluginTaskSourceEntry = {
     sourceKey: 'plugin:acme.board/board',
@@ -254,7 +255,7 @@ describe('unified task source aggregator', () => {
   })
 
   it('rejects malformed plugin payloads, passes state queries to providers, and falls back when a plugin lacks tasks.list', async () => {
-    const ghMock = vi.fn(async () => ({
+    const ghMock = vi.fn(async (_repoId: string, _limit: number, _query?: string) => ({
       items: [],
       errors: { issues: { message: 'GitHub 403 rate limit' } }
     }))
@@ -274,11 +275,23 @@ describe('unified task source aggregator', () => {
       ]
     }))
     const jiraSearchMock = vi.fn(async () => [])
+    const linearListMock = vi.fn(async () => [])
+    const overlappingGithubPlugin: PluginTaskSourceEntry = {
+      sourceKey: 'plugin:acme.gh-mirror/gh',
+      pluginKey: 'acme.gh-mirror',
+      pluginSourceId: 'gh',
+      title: 'GH Mirror',
+      repoHosts: ['github.com'],
+      hasWorker: true,
+      hasWorkspaceRead: true
+    }
     const deps = createDeps({
       listRepos: () => [ghRepo, gongfengRepo],
-      listPluginTaskSources: async () => [gongfengPlugin],
+      listPluginTaskSources: async () => [gongfengPlugin, overlappingGithubPlugin],
       listGitHubRepoWorkItems: ghMock,
       listGitLabRepoWorkItems: glMock,
+      isLinearConnected: async () => true,
+      listLinearIssues: linearListMock,
       isJiraConnected: async () => true,
       searchJiraIssues: jiraSearchMock,
       queryPluginTaskSource: async () => ({
@@ -292,7 +305,13 @@ describe('unified task source aggregator', () => {
       state: 'closed',
       query: 'release'
     })
-    expect(ghMock).toHaveBeenCalledWith('repo-gh', 50, 'state:closed release')
+    // Closed GitHub queries include both closed and merged PRs, and overlapping fallback does not double-query repo-gh.
+    const ghCallsForGhRepo = ghMock.mock.calls.filter(([repoId]) => repoId === 'repo-gh')
+    expect(ghCallsForGhRepo).toEqual([
+      ['repo-gh', 50, 'state:closed release'],
+      ['repo-gh', 50, 'state:merged release']
+    ])
+    expect(linearListMock).toHaveBeenCalledWith('closed', 50)
     expect(jiraSearchMock).toHaveBeenCalledWith(
       'statusCategory = Done AND text ~ "release" ORDER BY updated DESC',
       50
@@ -325,5 +344,37 @@ describe('unified task source aggregator', () => {
       sourceId: 'plugin:tencent.gongfeng/gongfeng',
       status: 'error'
     })
+
+    const allInvalidRows = await listUnifiedTasks(
+      createDeps({
+        listRepos: () => [gongfengRepo],
+        listPluginTaskSources: async () => [gongfengPlugin],
+        queryPluginTaskSource: async () => ({
+          status: 'ok',
+          data: { items: [null, { id: 'bad', title: '   ' }] }
+        })
+      }),
+      { source: 'gongfeng' }
+    )
+    expect(allInvalidRows.sources[0]).toMatchObject({
+      sourceId: 'plugin:tencent.gongfeng/gongfeng',
+      status: 'error'
+    })
+
+    // A plugin without workspace:read must not receive repository paths or remote identities.
+    const noGrantRequests: PluginTaskListRequest[] = []
+    await listUnifiedTasks(
+      createDeps({
+        listRepos: () => [gongfengRepo],
+        listPluginTaskSources: async () => [{ ...gongfengPlugin, hasWorkspaceRead: false }],
+        queryPluginTaskSource: async (_plugin, request) => {
+          noGrantRequests.push(request)
+          return { status: 'ok', data: { items: [] } }
+        }
+      }),
+      { source: 'gongfeng' }
+    )
+    expect(noGrantRequests).toHaveLength(1)
+    expect(noGrantRequests[0].projects).toEqual([])
   })
 })

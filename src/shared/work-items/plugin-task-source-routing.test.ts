@@ -93,11 +93,27 @@ describe('plugin task source settings and repository routing', () => {
   it('strips embedded credentials from remote URLs and matches explicit default ports', () => {
     const credRepo = repoWithRemote(
       'cred',
-      'https://alice:secret-token@git.corp.local:443/team/app.git',
+      'https://alice:secret-token@git.corp.local:443/team/app.git?private_token=abc#frag',
       'git.corp.local/team/app'
     )
     const info = extractTaskSourceRemoteInfo(credRepo)
-    expect(info.remoteUrl).toBe('https://git.corp.local:443/team/app.git')
+    expect(info.remoteUrl).toBe('https://git.corp.local/team/app.git')
+
+    const emptyUserRepo = repoWithRemote(
+      'empty-user',
+      'https://:secret-only@git.corp.local/team/app.git',
+      'git.corp.local/team/app'
+    )
+    expect(extractTaskSourceRemoteInfo(emptyUserRepo).remoteUrl).toBe(
+      'https://git.corp.local/team/app.git'
+    )
+
+    const scpEmptyUserRepo = repoWithRemote(
+      'scp-empty-user',
+      ':secret@git.woa.com:team/app.git?token=1',
+      'git.woa.com/team/app'
+    )
+    expect(extractTaskSourceRemoteInfo(scpEmptyUserRepo).remoteUrl).toBe('git.woa.com:team/app.git')
 
     const httpsPortHandler = createPluginTaskSourceHandler({
       sourceKey: 'plugin:acme.corp/code',

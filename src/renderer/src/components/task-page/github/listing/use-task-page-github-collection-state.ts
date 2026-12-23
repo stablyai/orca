@@ -10,9 +10,10 @@ import { buildTaskPageGitHubResumeContextKey } from '../cache/task-page-github-r
 
 type CollectionInput = Pick<
   TaskPageProviderStateModel,
-  'selectedRepos' | 'getCachedWorkItems' | 'initialTaskQuery'
+  'getCachedWorkItems' | 'initialTaskQuery'
 > & {
   collections: GitHubSourceCollections
+  selectedRepos: readonly TaskPageProviderStateModel['selectedRepos'][number][]
   selectedReposKey: string
   appliedTaskSearch: string
   githubPageSize: number

@@ -59,6 +59,12 @@ export function runTaskPageGitHubQuietRefresh(model: TaskPageGitHubQuietRefreshP
   if (taskSource !== 'github' || githubMode !== 'items' || selectedRepos.length === 0) {
     return
   }
+  const targetRepos = Array.isArray(model.sourceConsumedRepos)
+    ? model.sourceConsumedRepos
+    : selectedRepos
+  if (targetRepos.length === 0) {
+    return
+  }
   const quietState = getOrCreateQuietRevalidateState(githubWorkItemMutationQueryKey)
   const loadedItemKeys = new Set(
     pagesRef.current.flatMap((page) =>
@@ -107,12 +113,6 @@ export function runTaskPageGitHubQuietRefresh(model: TaskPageGitHubQuietRefreshP
   const authorityPageItemKeys = pageItemKeys(quietPage)
   const visiblePageItemKeys = visiblePage === undefined ? undefined : pageItemKeys(visiblePage)
   const revalidatedItemKeys = new Set([...authorityPageItemKeys, ...(visiblePageItemKeys ?? [])])
-  const targetRepos = Array.isArray(model.sourceConsumedRepos)
-    ? model.sourceConsumedRepos
-    : selectedRepos
-  if (targetRepos.length === 0) {
-    return
-  }
   const repoArgs = targetRepos.map((r) => ({
     repoId: r.id,
     path: r.path,

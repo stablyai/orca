@@ -207,7 +207,17 @@ function buildPluginManifestSchema(enforceEngineFloor: boolean) {
   return z.preprocess(
     upgradePluginManifestV1Names,
     z.discriminatedUnion('manifestVersion', [
-      pluginManifestV1Object.superRefine(validatePluginManifestContributions),
+      pluginManifestV1Object.superRefine((manifest, ctx) => {
+        validatePluginManifestContributions(manifest, ctx)
+        if (manifest.contributes.taskSources.length > 0) {
+          ctx.addIssue({
+            code: 'custom',
+            path: ['contributes', 'taskSources'],
+            message:
+              'contributes.taskSources requires manifestVersion 2 and engines.orca >= 1.4.292'
+          })
+        }
+      }),
       pluginManifestV2Object.superRefine((manifest, ctx) => {
         validatePluginManifestContributions(manifest, ctx)
         validatePluginExecutionProfile(manifest, ctx)
