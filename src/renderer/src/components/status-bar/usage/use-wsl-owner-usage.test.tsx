@@ -167,7 +167,7 @@ describe('WSL host owner usage', () => {
       claude: { accountId: null, reading: provider('claude', 61) }
     })
     const { result } = renderHook(() => useOwnerUsageRateLimits(local))
-    let pending: Promise<void> | undefined
+    let pending: Promise<unknown> | undefined
     await act(async () => {
       pending = result.current.refreshRemote?.(['claude'])
     })
@@ -684,7 +684,7 @@ describe('WSL host owner usage', () => {
             : claudeAuto.promise
       )
     const queued = renderHook(() => useOwnerUsageRateLimits(copilotLocal))
-    let refreshAll: Promise<void> | undefined
+    let refreshAll: Promise<unknown> | undefined
     await act(async () => {
       refreshAll = queued.result.current.refreshRemote?.()
     })

@@ -61,7 +61,8 @@ async function requestRemoteAccountsRefresh(
       { kind: 'environment', environmentId: ownerId },
       'accounts.list',
       {
-        refreshUsage: true,
+        // Hosts that strip an unsupported provider must not run a second broad refresh.
+        refreshUsage: !provider || fallbackToBroad,
         ...(provider ? { refreshProvider: provider } : {}),
         ...(displayedAccounts?.length ? { displayedAccounts } : {})
       },
@@ -122,7 +123,7 @@ export type OwnerUsageRateLimits = {
         displayedAccounts?: readonly RuntimeTargetUsageProvider[],
         refreshProvider?: ProviderRateLimits['provider'],
         options?: { fallbackToBroad?: boolean }
-      ) => Promise<void>)
+      ) => Promise<ProviderAccountsSnapshot | null> | Promise<void>)
     | null
 }
 
@@ -201,7 +202,7 @@ export function useAccountOwnerUsage(
       options?: { fallbackToBroad?: boolean }
     ) => {
       if (!ownerId) {
-        return
+        return null
       }
       const startedOn = currentOwnerAccountsStream(ownerId)
       const explicitProvider =
@@ -215,8 +216,10 @@ export function useAccountOwnerUsage(
         )
         // Keyed by host and stream, so a refresh that outlives an owner switch never becomes current.
         applyOwnerAccountsSnapshot(ownerId, snapshot, startedOn)
+        return snapshot
       } catch {
         // Why: a slow forced refresh is not loss of contact; the stream owns reachability.
+        return null
       }
     },
     [ownerId]

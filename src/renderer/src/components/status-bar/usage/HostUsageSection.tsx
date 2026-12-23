@@ -32,6 +32,7 @@ import {
 } from './ProviderDetailsMenu'
 import { useProviderUsageRefresh } from './UsageRefreshButton'
 import { needsUsageRefresh } from './usage-row-actions'
+import { needsSavedClaudeRefresh } from './saved-claude-refresh'
 import { UsageRow } from './UsageRosterPanel'
 import { hostUsageClockTimes, hostUsageRows } from './host-usage-rows'
 import { hostUsageRowCaption } from './host-usage-row-caption'
@@ -128,16 +129,14 @@ export function HostUsageSection({
     if (!environmentId || !refreshRemote) {
       return
     }
-    let registered = true
     refreshers.set(environmentId, async () => {
-      await refreshRemote()
-      // Only an explicit Claude request reads saved logins. This desktop already reads WSL accounts.
-      if (registered && !distro && statusBarItems.includes('claude')) {
+      const reply = await refreshRemote()
+      // Closing the menu unregisters future refreshes but does not cancel this explicit request.
+      if (reply && !distro && statusBarItems.includes('claude') && needsSavedClaudeRefresh(reply)) {
         await refreshRemote(['claude'], 'claude', { fallbackToBroad: false })
       }
     })
     return () => {
-      registered = false
       refreshers.delete(environmentId)
     }
   }, [distro, environmentId, refreshRemote, refreshers, statusBarItems])

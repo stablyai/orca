@@ -5,10 +5,8 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { runWithFinally } from '@/lib/run-with-finally'
-import type {
-  ProviderRateLimits,
-  RuntimeTargetUsageProvider
-} from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import type { OwnerUsageRateLimits } from './use-owner-usage-rate-limits'
 import { canRefreshProviderUsage } from './usage-row-actions'
 
 type ProviderId = ProviderRateLimits['provider']
@@ -55,11 +53,6 @@ export function RowActionGuard({
   )
 }
 
-type RemoteRefresh = (
-  displayedAccounts?: readonly RuntimeTargetUsageProvider[],
-  refreshProvider?: ProviderId
-) => Promise<void>
-
 export function useProviderUsageRefresh({
   canRefresh,
   isAllRefreshing,
@@ -68,7 +61,7 @@ export function useProviderUsageRefresh({
 }: {
   canRefresh: boolean
   isAllRefreshing: boolean
-  refreshRemote: RemoteRefresh | null
+  refreshRemote: OwnerUsageRateLimits['refreshRemote']
   refreshLocal: (provider: ProviderId) => Promise<void>
 }) {
   const mountedRef = useRef(true)
