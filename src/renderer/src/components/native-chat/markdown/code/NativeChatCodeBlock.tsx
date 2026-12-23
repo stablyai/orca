@@ -32,7 +32,7 @@ export function NativeChatCodeBlock({
   const t = useTranslate()
   const code = extractCodeText(children)
   const { rowKey, growing } = useContext(NativeChatMarkdownCodeBlockContext)
-  // Chat wraps by default while deferred item blocks stay unwrapped; keep choices in the transcript store, never persisted.
+  // Wraps by default except item text. Kept in the transcript store so windowing and streaming block recuts cannot reset it; never persisted.
   const blockKey =
     rowKey === undefined || sourceLine === undefined ? undefined : `${rowKey}:${sourceLine}`
   const { open: wrapped, setOpen: setWrapped } = useNativeChatDisclosure(
