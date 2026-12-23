@@ -2,14 +2,17 @@ import { useEffect, useRef, useState } from 'react'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { isBlankBrowserUrl } from './browser-url'
 
+/** One handoff: a pane acknowledges the instance it delivered, never a newer one that replaced it. */
+export type BrowserResumeHandoff = { readonly url: string }
+
 type Args = {
   client: RpcClient | null
   pageId: string | null
   tabUrl: string
-  resumeUrl: string | undefined
+  handoff: BrowserResumeHandoff | undefined
   // Resolves true once the host tab settled on the address.
   navigateTo: (url: string) => Promise<boolean>
-  onResumed: (() => void) | undefined
+  onResumed: ((handoff: BrowserResumeHandoff) => void) | undefined
 }
 
 /**
@@ -20,17 +23,17 @@ export function useBrowserResumeHandoff({
   client,
   pageId,
   tabUrl,
-  resumeUrl,
+  handoff,
   navigateTo,
   onResumed
 }: Args): void {
   const [reconnects, setReconnects] = useState(0)
-  const inFlight = useRef<string | null>(null)
+  const inFlight = useRef<BrowserResumeHandoff | null>(null)
   const onResumedRef = useRef(onResumed)
   onResumedRef.current = onResumed
 
   useEffect(() => {
-    if (!resumeUrl || !client) {
+    if (!handoff || !client) {
       return
     }
     return client.onStateChange((state) => {
@@ -38,28 +41,28 @@ export function useBrowserResumeHandoff({
         setReconnects((current) => current + 1)
       }
     })
-  }, [client, resumeUrl])
+  }, [client, handoff])
 
   useEffect(() => {
-    if (!resumeUrl) {
+    if (!handoff) {
       return
     }
     // The host tab already shows it, which also settles a request whose answer was lost on the way back.
-    if (resumeUrl === tabUrl || isBlankBrowserUrl(resumeUrl)) {
-      onResumedRef.current?.()
+    if (handoff.url === tabUrl || isBlankBrowserUrl(handoff.url)) {
+      onResumedRef.current?.(handoff)
       return
     }
-    if (!pageId || inFlight.current === resumeUrl) {
+    if (!pageId || inFlight.current === handoff) {
       return
     }
-    inFlight.current = resumeUrl
-    void navigateTo(resumeUrl).then((adopted) => {
-      if (inFlight.current === resumeUrl) {
+    inFlight.current = handoff
+    void navigateTo(handoff.url).then((adopted) => {
+      if (inFlight.current === handoff) {
         inFlight.current = null
       }
       if (adopted) {
-        onResumedRef.current?.()
+        onResumedRef.current?.(handoff)
       }
     })
-  }, [navigateTo, pageId, reconnects, resumeUrl, tabUrl])
+  }, [handoff, navigateTo, pageId, reconnects, tabUrl])
 }

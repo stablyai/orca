@@ -159,6 +159,8 @@ export function useMobileBrowserLocalTunnel(
           }
         }),
       onClosed: () => {
+        // Only the host's next ready reopens it: a proxy starting meanwhile must not report it ready.
+        hostReady = false
         hostClosedFailure = {
           status: 'failed',
           message: translate('browser.localTunnel.hostClosed', 'the host closed the tunnel')

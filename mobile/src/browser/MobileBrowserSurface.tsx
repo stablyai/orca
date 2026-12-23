@@ -6,6 +6,7 @@ import { useShellLocalBrowser } from '../platform/shell-local-browser'
 import { loadBrowserDrawing, type MobileBrowserDrawing } from '../storage/preferences'
 import type { MobileBrowserViewMode } from './screencast/browser-screencast-request-parameters'
 import { isBlankBrowserUrl, isPhoneDrawableBrowserUrl } from './pane-view/browser-url'
+import type { BrowserResumeHandoff } from './pane-view/use-browser-resume-handoff'
 import { mobileBrowserPaneStylesSheet } from './pane-view/mobile-browser-pane-styles'
 import { useThemedStyles } from '../theme/themed-styles'
 import {
@@ -49,7 +50,7 @@ export function MobileBrowserSurface({ hostId, ...paneProps }: Props): React.JSX
   // Bumped when the drawn tab must reopen: full screen came or went, or the tab came back from streaming.
   const [resume, setResume] = useState({ url: tab.url, generation: 0 })
   // The drawn tab's page when the user switched to streaming; the streamed pane sends the host page there first.
-  const [handoffUrl, setHandoffUrl] = useState<string | null>(null)
+  const [handoff, setHandoff] = useState<BrowserResumeHandoff | null>(null)
   // Host files and custom schemes cannot load on the phone, so those tabs stay streamed.
   const drawable = isPhoneDrawableBrowserUrl(tab.url)
   // A new tab opens blank and learns its address from the host a moment later; reopen the drawn tab there. The drawn
@@ -77,11 +78,11 @@ export function MobileBrowserSurface({ hostId, ...paneProps }: Props): React.JSX
 
   const choose = (next: MobileBrowserDrawing): void => {
     if (next === 'stream' && mode !== 'stream') {
-      setHandoffUrl(resume.url)
+      setHandoff({ url: resume.url })
     }
     if (next !== 'stream') {
       // Drawing again drops a handoff the streamed pane has not delivered yet.
-      setHandoffUrl(null)
+      setHandoff(null)
     }
     if (next !== 'stream' && (picked ?? mode) === 'stream') {
       // The streamed page is where the drawn tab picks up.
@@ -101,10 +102,12 @@ export function MobileBrowserSurface({ hostId, ...paneProps }: Props): React.JSX
   }
   const onHostTunnelFailed = useCallback(
     (reason: string) => {
+      // Only a host-routed view fails, so the host already carried this browsing; its stream picks it up.
+      setHandoff({ url: resume.url })
       setPicked('stream')
       onToast(failureMessage(reason))
     },
-    [onToast]
+    [onToast, resume.url]
   )
   const inFullScreen = (content: React.JSX.Element): React.JSX.Element =>
     fullScreen ? (
@@ -123,8 +126,8 @@ export function MobileBrowserSurface({ hostId, ...paneProps }: Props): React.JSX
         {...paneProps}
         bottomInset={fullScreen ? 0 : paneProps.bottomInset}
         drawing={drawable ? offer : undefined}
-        resumeUrl={handoffUrl ?? undefined}
-        onResumed={() => setHandoffUrl(null)}
+        resumeHandoff={handoff ?? undefined}
+        onResumed={(done) => setHandoff((current) => (current === done ? null : current))}
       />
     )
 
@@ -176,7 +179,7 @@ export function MobileBrowserSurface({ hostId, ...paneProps }: Props): React.JSX
         }
         if (leftOn && ending !== 'hidden') {
           setResume((current) => ({ ...current, url: leftOn }))
-          setHandoffUrl(leftOn)
+          setHandoff({ url: leftOn })
         }
         setShellFullScreen(false)
         if (ending !== 'hidden') {

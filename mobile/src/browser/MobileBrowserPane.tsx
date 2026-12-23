@@ -26,7 +26,10 @@ import {
   peekCachedBrowserFrame
 } from './screencast/mobile-browser-frame-state'
 import { displayBrowserUrl, normalizeBrowserUrl } from './pane-view/browser-url'
-import { useBrowserResumeHandoff } from './pane-view/use-browser-resume-handoff'
+import {
+  useBrowserResumeHandoff,
+  type BrowserResumeHandoff
+} from './pane-view/use-browser-resume-handoff'
 import { useMobileBrowserCertificateProceed } from './certificate/mobile-browser-certificate-proceed'
 import type { BrowserDialogState } from './screencast/mobile-browser-stream-events'
 import {
@@ -65,8 +68,8 @@ type MobileBrowserPaneProps = {
   // Offered when this phone can draw the page itself instead of streaming it.
   drawing?: MobileBrowserStreamedDrawing
   // The page the user left the phone-drawn tab on; the host page goes there before it streams.
-  resumeUrl?: string
-  onResumed?: () => void
+  resumeHandoff?: BrowserResumeHandoff
+  onResumed?: (handoff: BrowserResumeHandoff) => void
 }
 
 const DEFAULT_ZOOM: BrowserZoomState = { scale: 1, offsetX: 0, offsetY: 0 }
@@ -83,7 +86,7 @@ export function MobileBrowserPane({
   bare,
   pageOverlay,
   drawing,
-  resumeUrl,
+  resumeHandoff,
   onResumed
 }: MobileBrowserPaneProps) {
   const windowDimensions = useWindowDimensions()
@@ -255,7 +258,7 @@ export function MobileBrowserPane({
     client,
     pageId: tab.browserPageId,
     tabUrl: tab.url,
-    resumeUrl,
+    handoff: resumeHandoff,
     navigateTo,
     onResumed
   })
@@ -267,9 +270,11 @@ export function MobileBrowserPane({
       return
     }
     // The user's own address replaces the page the drawn tab handed over.
-    onResumed?.()
+    if (resumeHandoff) {
+      onResumed?.(resumeHandoff)
+    }
     await navigateTo(url)
-  }, [addressValue, navigateTo, onResumed])
+  }, [addressValue, navigateTo, onResumed, resumeHandoff])
 
   const { setViewportSurfaceNode, cancelGesture, pageInput, sendDialogCommand } =
     useMobileBrowserInteractions({
