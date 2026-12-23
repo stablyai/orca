@@ -162,6 +162,7 @@ export abstract class OrcaRuntimeWithRunCreateMobileSessionTerminal extends Orca
           ),
           supportsSplitGroupPlacement: opts.supportsSplitGroupPlacement,
           launchConfig: startupCommand.launchConfig,
+          appliedSessionOptions: startupCommand.sessionOptions,
           launchRuntime: startupCommand.launchRuntime,
           signal: opts.signal
         }
@@ -199,6 +200,9 @@ export abstract class OrcaRuntimeWithRunCreateMobileSessionTerminal extends Orca
           ...(startupCommand.envToDelete ? { envToDelete: startupCommand.envToDelete } : {}),
           ...(startupCommand.launchConfig ? { launchConfig: startupCommand.launchConfig } : {}),
           ...(startupCommand.launchAgent ? { launchAgent: startupCommand.launchAgent } : {}),
+          ...(startupCommand.sessionOptions
+            ? { sessionOptions: startupCommand.sessionOptions }
+            : {}),
           ...(opts.trustWorktreeId ? { trustWorktreeId: opts.trustWorktreeId } : {}),
           ...(opts.viewMode ? { viewMode: opts.viewMode } : {}),
           startupCommandDelivery: startupCommand.startupCommandDelivery,
@@ -275,6 +279,7 @@ export abstract class OrcaRuntimeWithRunCreateMobileSessionTerminal extends Orca
             targetGroupId: opts.targetGroupId,
             supportsSplitGroupPlacement: opts.supportsSplitGroupPlacement,
             launchConfig: startupCommand.launchConfig,
+            appliedSessionOptions: startupCommand.sessionOptions,
             launchRuntime: startupCommand.launchRuntime,
             signal: opts.signal
           }

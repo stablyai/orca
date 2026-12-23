@@ -93,6 +93,40 @@ export async function listSimulatorDevices(): Promise<SimulatorDevice[]> {
   })
 }
 
+function simulatorMatchRank(device: SimulatorDevice): number {
+  const available = device.isAvailable !== false ? 4 : 0
+  const state = device.state === 'Booted' ? 2 : device.state === 'Booting' ? 1 : 0
+  return available + state
+}
+
+/** Pick the best simulator match, preferring available and booted devices over stale runtimes. */
+export function selectSimulatorDevice(
+  devices: readonly SimulatorDevice[],
+  deviceOrName: string
+): SimulatorDevice | undefined {
+  const byUdid = devices.find((device) => device.udid === deviceOrName)
+  if (byUdid) {
+    return byUdid
+  }
+  const needle = deviceOrName.toLowerCase()
+  // An exact name wins so `iPhone 17` cannot resolve to an earlier `iPhone 17e`.
+  const exact = devices.filter((device) => device.name.toLowerCase() === needle)
+  const candidates =
+    exact.length > 0
+      ? exact
+      : devices.filter((device) => device.name.toLowerCase().includes(needle))
+  let best: SimulatorDevice | undefined
+  let bestRank = -1
+  for (const candidate of candidates) {
+    const rank = simulatorMatchRank(candidate)
+    if (rank > bestRank) {
+      best = candidate
+      bestRank = rank
+    }
+  }
+  return best
+}
+
 export async function resolveSimulatorUdid(
   deviceOrName: string,
   serveSimExecutable: ServeSimExecutable
@@ -102,13 +136,7 @@ export async function resolveSimulatorUdid(
   }
   try {
     const devices = await listSimulatorDevices()
-    const needle = deviceOrName.toLowerCase()
-    // An exact name wins so `iPhone 17` cannot resolve to an earlier `iPhone 17e`.
-    const match =
-      devices.find((device) => device.name.toLowerCase() === needle) ??
-      devices.find(
-        (device) => device.name.toLowerCase().includes(needle) || device.udid === deviceOrName
-      )
+    const match = selectSimulatorDevice(devices, deviceOrName)
     if (match) {
       return match.udid
     }
@@ -131,7 +159,7 @@ export async function resolveSimulatorUdid(
   return deviceOrName
 }
 
-/** False only when the simulator was already Booted; any other state counts as booted by Orca. */
+/** True only when this call's `simctl boot` actually starts the boot. */
 export async function ensureSimulatorBooted(udid: string): Promise<boolean> {
   if (platform() !== 'darwin') {
     throw new EmulatorError('emulator_not_macos', emulatorFailureText('requiresMacosXcode'))
@@ -148,24 +176,12 @@ export async function ensureSimulatorBooted(udid: string): Promise<boolean> {
     return false
   }
 
-  try {
-    await new Promise<void>((resolve, reject) => {
-      execFile('xcrun', ['simctl', 'boot', udid], { timeout: 45_000 }, (error, _stdout, stderr) => {
-        if (error) {
-          const message = error.message.toLowerCase()
-          if (message.includes('booted') || message.includes('current state')) {
-            resolve()
-            return
-          }
-          reject(mapSimctlError(error, stderr))
-          return
-        }
-        resolve()
-      })
+  const startedBoot = await new Promise<boolean>((resolve) => {
+    execFile('xcrun', ['simctl', 'boot', udid], { timeout: 45_000 }, (error) => {
+      // Boot can already be in progress or finished; the poll below is the source of truth.
+      resolve(!error)
     })
-  } catch {
-    // Boot can already be in progress; the poll below is the source of truth.
-  }
+  })
 
   const deadline = Date.now() + 22_000
   while (Date.now() < deadline) {
@@ -173,13 +189,13 @@ export async function ensureSimulatorBooted(udid: string): Promise<boolean> {
     try {
       const fresh = await listSimulatorDevices()
       if (fresh.find((candidate) => candidate.udid === udid)?.state === 'Booted') {
-        return true
+        return startedBoot
       }
     } catch {
       // Ignore transient simctl failures while CoreSimulator is booting.
     }
   }
-  return true
+  return startedBoot
 }
 
 export async function shutdownSimulatorDevice(udid: string): Promise<void> {

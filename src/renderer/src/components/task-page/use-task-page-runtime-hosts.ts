@@ -2,7 +2,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { translateHostDisplayLabel } from '@/runtime/hosts/display/execution-host-label'
 import type { TaskPageRepoSelectionModel } from './use-task-page-repo-selection'
 import { resolveGitHubLandingPreset } from '../../../../shared/work-items/task-github-search'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { getTaskPresetQuery } from '../../../../shared/work-items/task-preset-query'
 import { useState, useRef, useEffect, useMemo, useCallback } from 'react'
 import {
@@ -33,7 +33,10 @@ export function useTaskPageRuntimeHosts(model: TaskPageRepoSelectionModel) {
     visibleTaskProviders
   } = model
   // Seed preset/query synchronously to avoid a throwaway initial empty-query request.
-  const savedGithubPreset = useAppStore((s) => s.taskResumeState?.githubItemsPreset)
+  const savedGithubPreset = useAppStoreKey(
+    'taskResumeState',
+    (taskResumeState) => taskResumeState?.githubItemsPreset
+  )
   const defaultTaskViewPreset = resolveGitHubLandingPreset(
     savedGithubPreset,
     settings?.defaultTaskViewPreset

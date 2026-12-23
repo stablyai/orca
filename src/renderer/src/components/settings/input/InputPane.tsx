@@ -27,7 +27,7 @@ export function InputPane({ settings, updateSettings }: InputPaneProps): React.J
         )}
         description={t(
           'auto.components.settings.InputPane.db15068196',
-          'Enabled by default on Linux and macOS. Linux uses the system selection clipboard; other platforms use a private buffer.'
+          'Uses the Linux selection clipboard or a private buffer elsewhere. On by default on Linux and macOS.'
         )}
         keywords={getInputPaneSearchEntries()[0]?.keywords}
         className="flex items-center justify-between gap-4 py-2"
@@ -42,7 +42,7 @@ export function InputPane({ settings, updateSettings }: InputPaneProps): React.J
           <p className="text-xs text-muted-foreground">
             {t(
               'auto.components.settings.InputPane.db15068196',
-              'Enabled by default on Linux and macOS. Linux uses the system selection clipboard; other platforms use a private buffer.'
+              'Uses the Linux selection clipboard or a private buffer elsewhere. On by default on Linux and macOS.'
             )}
           </p>
         </div>

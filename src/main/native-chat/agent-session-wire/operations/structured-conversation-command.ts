@@ -23,6 +23,7 @@ import {
   type AgentSessionFailureWordsContext
 } from '../../../../shared/agent-session/failures/agent-session-failure-words'
 import {
+  contextIdForClear,
   providerContextBoundaryForClear,
   type AgentSessionConversationClear
 } from '../../../runtime/agent-session/records/agent-session-conversation-command-record'
@@ -178,10 +179,33 @@ async function clearUnderSerialize(
         { scope: 'conversation-name', sessionId, error }
       )
     }
+    reportContextCleared(context, sessionId, contextIdForClear(caller.callerKey, clientOperationId))
   }
   return result.ok &&
     'runtimeFence' in result.value &&
     typeof result.value.runtimeFence === 'number'
     ? { ...result, fence: result.value.runtimeFence }
     : result
+}
+
+/** Reads the time the clear committed, so a replay repairs a report the first run lost to a quit. */
+function reportContextCleared(
+  { deps }: StructuredAgentSessionMutationContext,
+  sessionId: string,
+  contextId: string
+): void {
+  const record = deps.store.getRecord(sessionId)
+  const boundary = record?.providerContextBoundary
+  // A later clear or agent switch owns the boundary now.
+  if (!record || boundary?.operationId !== contextId) {
+    return
+  }
+  void deps
+    .onContextCleared?.(record, boundary.clearedAt)
+    .catch((error: unknown) =>
+      neverThrowingStructuredAgentSessionLogger(deps.logger).warn(
+        'Reporting a cleared chat failed',
+        { scope: 'context-cleared', sessionId, error }
+      )
+    )
 }
