@@ -291,6 +291,24 @@ describe('a project saved through a link', () => {
       expect(attempts).toEqual([[id(link), id(repoPath)], [id(link)]])
     }
   )
+
+  it.skipIf(process.platform === 'win32')(
+    'never counts a real folder that keeps failing as paused',
+    async () => {
+      const link = join(root, 'link')
+      symlinkSync(repoPath, link)
+      const outcomes = [notFound(link), { ...slept(repoPath), failure: 'still running' }]
+      const result = await sleepUntilPaused(
+        {
+          sleepWorkspaces: (_ids, pausedIds) =>
+            sleep(outcomes, { repo: { path: link }, pausedIds }),
+          wait: async () => {}
+        },
+        [id(link), id(repoPath)]
+      )
+      expect(result.failedWorktreeIds).toEqual([id(link), id(repoPath)])
+    }
+  )
 })
 
 describe('a folder project session', () => {
