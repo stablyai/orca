@@ -98,11 +98,11 @@ export function BotGroupChat({
   const group = data?.group ?? found
   const target = group ? botTarget(group) : null
   const support = useStructuredAgentSessionHostCapabilityState(
-    target?.kind === 'environment' ? target : null,
+    target,
     BOTS_GROUP_INDENTED_CODE_RUNTIME_CAPABILITY,
     true
   )
-  const legacy = target?.kind === 'environment' && support !== 'supported'
+  const legacy = support !== 'supported'
   const composerGroup = useMemo(
     () => (group && legacy ? { ...group, legacyMentions: true } : group),
     [group, legacy]

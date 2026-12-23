@@ -1,6 +1,7 @@
 // The group composer's structured transport: routes sends and attachment uploads to the room's host
 // using a stable member session id, and falls back to text-only on older paired servers.
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { useLatestHandler } from '@/lib/use-latest-handler'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
 import { botTarget, callBotRpc } from '@/lib/bot-hosts'
@@ -103,13 +104,18 @@ export function useBotGroupComposerTransport(props: {
     return false
   }
 
+  const currentLegacy = useLatestHandler(() => group?.legacyMentions)
   const postToGroup = async (
     sendGroup: BotGroup & { legacyMentions?: boolean },
-    sendThreadId: string | undefined,
     messageId: string,
     text: string,
     images: readonly string[]
   ): Promise<BotGroupMessage | null> => {
+    // A reconnect during upload can change which names the host will recognize.
+    if (sendGroup.legacyMentions !== currentLegacy()) {
+      onError(botFailureText(botFailure('groupChangedBeforeSend'), t))
+      return null
+    }
     try {
       const { message } = await callBotRpc<{ message: BotGroupMessage }>(
         sendGroup,
@@ -117,7 +123,7 @@ export function useBotGroupComposerTransport(props: {
         {
           groupId: sendGroup.id,
           ...(!sendGroup.legacyMentions ? { indentedCode: true } : {}),
-          threadId: sendThreadId,
+          threadId,
           revision: sendGroup.revision,
           messageId,
           followUps,
@@ -142,7 +148,7 @@ export function useBotGroupComposerTransport(props: {
     const messageId = createBrowserUuid()
     activeRef.current = { id: messageId, decide: null }
     setPendingPost({ id: messageId, text, images })
-    const message = await postToGroup(group, threadId, messageId, text, images)
+    const message = await postToGroup(group, messageId, text, images)
     clearPending(messageId)
     return message
   }
@@ -232,8 +238,6 @@ export function useBotGroupComposerTransport(props: {
       }
 
       const messageId = createBrowserUuid()
-      const sendGroup = group
-      const sendThreadId = threadId
       registerBotItemPendingUpload(messageId, {
         prepare: async (controls) => {
           const prepared = await prepareAttachments(
@@ -270,13 +274,7 @@ export function useBotGroupComposerTransport(props: {
             text: outcome.text,
             images: [...outcome.paths]
           })
-          const message = await postToGroup(
-            sendGroup,
-            sendThreadId,
-            messageId,
-            outcome.text,
-            outcome.paths
-          )
+          const message = await postToGroup(group, messageId, outcome.text, outcome.paths)
           if (!message) {
             return abortPending(messageId)
           }
