@@ -2,6 +2,7 @@ import { sha256 } from '@noble/hashes/sha256'
 import { describe, expect, it, vi } from 'vitest'
 import { computeMobileWebBundleId } from '../../../../src/shared/mobile-web-bundle/manifest-contract'
 import { createFakeGenerationFileSystem } from '../../mobile-web-shell/generations/generation-file-system-fake'
+import { generationSeedUri } from '../../mobile-web-shell/generations/generation-seed-location'
 import { createGenerationStore } from '../../mobile-web-shell/generations/generation-store'
 import { deriveHostCacheKey } from '../../mobile-web-shell/generations/host-cache-key'
 import { fetchMobileWebBundle } from './mobile-web-bundle-fetch'
@@ -19,6 +20,14 @@ vi.mock('expo-crypto', async () => {
     digest: async (_algorithm: string, data: Uint8Array) => hash(data).buffer
   }
 })
+
+const device = vi.hoisted(() => ({ OS: 'ios' }))
+vi.mock('react-native', () => ({ Platform: device }))
+vi.mock('expo-file-system', () => ({
+  Directory: class {},
+  File: class {},
+  Paths: { bundle: { uri: 'file:///app/' } }
+}))
 
 function toHex(bytes: Uint8Array): string {
   return Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('')
@@ -206,6 +215,50 @@ describe('the seed the app ships', () => {
     expect(await store.readActiveGeneration(HOST_KEY)).toBeNull()
   })
 
+  it.each([
+    ['ios', ['index.html@0'], true],
+    ['android', everything, false]
+  ])('on %s is read only where it is turned on', async (os, expected, looksUp) => {
+    device.OS = os
+    const { fs } = await phoneWithSeed(null)
+    for (const location of [
+      'file:///app/OrcaMobileWebSeed.bundle/mobile-web-seed',
+      'asset:///mobile-web-seed'
+    ]) {
+      const { sha256: hash, bytes } = seedEntry('FONT')
+      const assets = [{ sha256: hash, byteLength: bytes.byteLength }]
+      await fs.writeText(`${location}/seed.json`, JSON.stringify({ assets }))
+      await fs.writeBytes(`${location}/${hash}`, bytes)
+    }
+    const touched: string[] = []
+    const noting =
+      <Rest extends unknown[], T>(run: (uri: string, ...rest: Rest) => Promise<T>) =>
+      (uri: string, ...rest: Rest): Promise<T> => {
+        touched.push(uri)
+        return run(uri, ...rest)
+      }
+    const store = createGenerationStore({
+      fileSystem: {
+        ...fs,
+        readText: noting(fs.readText),
+        fileSize: noting(fs.fileSize),
+        sha256: noting(fs.sha256),
+        copyFile: noting(fs.copyFile)
+      },
+      seedUri: generationSeedUri()
+    })
+    const host = bundleHost(files)
+    const reusable = await store.openReusableAssets(HOST_KEY, host.manifest)
+    const fetched = await fetchMobileWebBundle({ client: host.client, reusable })
+    const active = await store.commitGeneration(
+      await store.stageGeneration(HOST_KEY, fetched, undefined, reusable)
+    )
+
+    expect(windowsRead(host.calls).sort()).toEqual(expected)
+    expect(touched.some((uri) => uri.includes('mobile-web-seed'))).toBe(looksUp)
+    expect(await fs.readText(`${active.directory}/font.woff2`)).toBe('FONT')
+  })
+
   it('is given up when its files hash but cannot be copied, so the retry fetches them', async () => {
     const { fs, seedUri } = await phoneWithSeed([seedEntry('FONT'), seedEntry('ICON')])
     const copyFile = async (from: string, to: string) =>
@@ -242,7 +295,13 @@ describe('unfinished windows', () => {
       vi.advanceTimersByTime(9 * 60_000)
       expect(windows.take(asset, 8, 4)).toBe(partial)
 
-      windows.put(asset, 4, partial)
+      // The first one's ten minutes end while the second still has nine left.
+      const second = { whole: new Uint8Array(8), received: new Set([4]) }
+      windows.put(asset, 4, second)
+      vi.advanceTimersByTime(9 * 60_000)
+      expect(windows.take(asset, 8, 4)).toBe(second)
+
+      windows.put(asset, 4, { whole: new Uint8Array(8), received: new Set([0]) })
       vi.advanceTimersByTime(10 * 60_000)
       expect(windows.take(asset, 8, 4)).toBeUndefined()
     } finally {

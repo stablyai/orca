@@ -16,10 +16,11 @@ export function processGenerationStore(): GenerationStore {
     const cacheRoot = new Directory(Paths.cache, GENERATION_STORE_DIRECTORY_NAME).uri
     // A binary from before the durable directory keeps the cache root.
     const durableRoot = generationStoreDirectory(GENERATION_STORE_DIRECTORY_NAME)
+    const seedUri = generationSeedUri()
     processStore = createGenerationStore({
       fileSystem: createExpoGenerationFileSystem(durableRoot ?? cacheRoot),
       beforeHostFilesDeleted: dropHomeSparePage,
-      seedUri: generationSeedUri(),
+      ...(seedUri === undefined ? {} : { seedUri }),
       ...(durableRoot === null ? {} : { legacyRootUri: cacheRoot })
     })
   }

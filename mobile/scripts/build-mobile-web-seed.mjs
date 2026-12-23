@@ -2,16 +2,20 @@ import { createHash } from 'node:crypto'
 import { globSync } from 'node:fs'
 import { copyFile, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import path from 'node:path'
+import { GENERATION_SEED_PLATFORMS } from '../src/mobile-web-shell/generations/generation-seed-platforms.mjs'
 import { isDirectInvocation } from '../../config/scripts/tool-invocation/script-entry-detection.mjs'
 
 const mobileRoot = path.resolve(import.meta.dirname, '..')
 const shellModule = path.join(mobileRoot, 'modules', 'orca-mobile-web-shell')
 
 // The iOS podspec and Android's default assets folder package these; generation-seed-location.ts reads them.
-export const MOBILE_WEB_SEED_DIRS = [
-  path.join(shellModule, 'ios', 'mobile-web-seed'),
-  path.join(shellModule, 'android', 'src', 'main', 'assets', 'mobile-web-seed')
-]
+const SEED_DIR_BY_PLATFORM = {
+  ios: path.join(shellModule, 'ios', 'mobile-web-seed'),
+  android: path.join(shellModule, 'android', 'src', 'main', 'assets', 'mobile-web-seed')
+}
+export const MOBILE_WEB_SEED_DIRS = GENERATION_SEED_PLATFORMS.map(
+  (platform) => SEED_DIR_BY_PLATFORM[platform]
+)
 
 // Every font and image the web bundle emits; check-mobile-web-seed.mjs fails when one is missing here.
 const SEED_SOURCES = [
@@ -43,6 +47,15 @@ async function collectSeed() {
   return [...files].sort(([left], [right]) => (left < right ? -1 : 1))
 }
 
+// What a release app should carry: the seed, its index and the licences, or nothing on a platform turned off.
+export async function packagedSeedFileCount(platform) {
+  if (!GENERATION_SEED_PLATFORMS.includes(platform)) {
+    return 0
+  }
+  const files = await collectSeed()
+  return files.length + 1 + globSync(FONT_LICENSES, { cwd: mobileRoot }).length
+}
+
 async function main() {
   const files = await collectSeed()
   const licenses = globSync(FONT_LICENSES, { cwd: mobileRoot })
@@ -50,8 +63,11 @@ async function main() {
     throw new Error(`[build-mobile-web-seed] no file matches ${FONT_LICENSES}`)
   }
   const assets = files.map(([sha256, bytes]) => ({ sha256, byteLength: bytes.byteLength }))
-  for (const directory of MOBILE_WEB_SEED_DIRS) {
+  // A platform turned off must not package what an earlier install left.
+  for (const directory of Object.values(SEED_DIR_BY_PLATFORM)) {
     await rm(directory, { recursive: true, force: true })
+  }
+  for (const directory of MOBILE_WEB_SEED_DIRS) {
     await mkdir(directory, { recursive: true })
     for (const [sha256, bytes] of files) {
       await writeFile(path.join(directory, sha256), bytes)
