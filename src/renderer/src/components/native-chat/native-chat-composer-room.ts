@@ -192,7 +192,13 @@ export function useNativeChatComposerMentions(
   const handleKey = useCallback(
     (event: KeyboardEvent<HTMLElement>, activeSuggestion: number): boolean => {
       // Alt+↓ opens the chat list of the bot pill beside the caret.
-      if (event.key === 'ArrowDown' && event.altKey && !event.metaKey && !event.ctrlKey) {
+      if (
+        event.key === 'ArrowDown' &&
+        event.altKey &&
+        !event.shiftKey &&
+        !event.metaKey &&
+        !event.ctrlKey
+      ) {
         const index = chosen.pills.findIndex(
           (entry) => entry.start <= caret && caret <= entry.end + 1
         )

@@ -327,6 +327,7 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
 
     const sendDraft: typeof send = (intent) => (up.clearRefusals(), send(intent))
     const handleKeyDown = useNativeChatComposerKeyDown({
+      modelSurface: editSession || inputOwnedByCard ? undefined : sessionOptions.modelSurface,
       inputRef: textareaRef,
       autocomplete: mentions.autocomplete,
       mentionFiles: mentions.mentionFiles,

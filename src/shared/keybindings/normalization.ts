@@ -23,6 +23,9 @@ export function normalizeKeybindingWithOptions(
   if (parsed.mod && (parsed.meta || parsed.control)) {
     return keybindingValidationFailure('mixedModifiers')
   }
+  if (parsed.doubleTapModifier && options.requirePrimaryKey) {
+    return keybindingValidationFailure('modifierOnly')
+  }
   if (parsed.doubleTapModifier) {
     return { ok: true, value: canonicalizeParsedKeybinding(parsed) }
   }
@@ -125,6 +128,12 @@ export function normalizeOptionsForAction(
 ): NormalizeKeybindingOptions {
   const definition = DEFINITIONS_BY_ID.get(actionId)
   return {
+    requirePrimaryKey: [
+      'chat.previousModel',
+      'chat.nextModel',
+      'chat.increaseReasoningEffort',
+      'chat.decreaseReasoningEffort'
+    ].includes(actionId),
     allowBareKeybindings: definition?.allowBareKeybindings === true,
     allowShiftOnlyKeybindings: definition?.allowShiftOnlyKeybindings === true
   }

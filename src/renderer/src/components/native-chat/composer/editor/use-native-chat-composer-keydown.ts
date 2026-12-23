@@ -1,3 +1,5 @@
+import { useComposerModelShortcut } from './use-composer-model-shortcut'
+import type { ComposerModelSurface } from './use-composer-model-shortcut'
 import { cancelNativeChatReplyFrom } from '../reply/native-chat-reply-target'
 import {
   useCallback,
@@ -25,6 +27,7 @@ import {
 } from '../../drafts/native-chat-sent-prompt-history'
 
 export type UseNativeChatComposerKeyDownArgs = {
+  modelSurface?: ComposerModelSurface
   inputRef?: RefObject<NativeChatComposerInput | null>
   autocomplete: ComposerAutocomplete
   mentionFiles: NativeChatMentionFiles
@@ -58,6 +61,7 @@ export type UseNativeChatComposerKeyDownArgs = {
 
 export function useNativeChatComposerKeyDown({
   inputRef,
+  modelSurface,
   autocomplete,
   mentionFiles,
   completeMention,
@@ -80,6 +84,7 @@ export function useNativeChatComposerKeyDown({
   setDraft,
   setCaret
 }: UseNativeChatComposerKeyDownArgs): KeyboardEventHandler<HTMLElement> {
+  const modelShortcut = useComposerModelShortcut(modelSurface)
   // Read through a ref: the transcript changes on every streamed frame.
   const recallRef = useRef(recall)
   recallRef.current = recall
@@ -101,6 +106,9 @@ export function useNativeChatComposerKeyDown({
         return
       }
 
+      if (modelShortcut(event, autocomplete.mode !== 'none')) {
+        return
+      }
       if (autocomplete.mode !== 'none') {
         const items = autocomplete.mode === 'slash' ? autocomplete.items : mentionFiles.files
         if (event.key === 'ArrowDown' && items.length > 0) {
@@ -223,6 +231,7 @@ export function useNativeChatComposerKeyDown({
       autocomplete,
       completeMention,
       mentionKey,
+      modelShortcut,
       completePickerItem,
       dismissPicker,
       dispatchPickerCommand,
