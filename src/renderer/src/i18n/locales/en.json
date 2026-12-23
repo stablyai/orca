@@ -4879,7 +4879,8 @@
         }
       },
       "workspacePorts": {
-        "targetUnavailable": "Workspace ports are unavailable for this execution host."
+        "targetUnavailable": "Workspace ports are unavailable for this execution host.",
+        "managementUnsupported": "The connected runtime does not support workspace port management yet."
       }
     },
     "hooks": {
@@ -36478,7 +36479,17 @@
     "googleReadinessUnreachable": "Couldn't reach Google.",
     "claudeUnrenderableContent": "Claude sent content Orca cannot display yet",
     "commandNotStarted": "The command has not started yet.",
-    "piDialogTooLarge": "Pi requested a dialog that was too large or exceeded the open dialog limit, so Orca cancelled it."
+    "piDialogTooLarge": "Pi requested a dialog that was too large or exceeded the open dialog limit, so Orca cancelled it.",
+    "workspacePortInvalidTarget": "Invalid process or port.",
+    "workspacePortCannotStopSelf": "Orca cannot stop its own process.",
+    "workspacePortOwnershipTimeout": "Port ownership verification timed out. Rescan and try again.",
+    "workspacePortNotListening": "The port is no longer listening.",
+    "workspacePortLocalOwnedOnly": "Only workspace-owned local processes can be stopped here.",
+    "workspacePortOwnershipChanged": "Workspace ownership changed. Rescan before stopping the process.",
+    "workspacePortStopFailed": "Failed to stop the process.",
+    "workspacePortHostMismatch": "This port was found on a different host than the workspace runs on. Rescan first.",
+    "workspacePortSshStopUnsupported": "Stopping processes on an SSH host is not supported yet.",
+    "workspacePortNotOnServer": "This workspace does not run on this server."
   },
   "ports": {
     "relayedForwards": {

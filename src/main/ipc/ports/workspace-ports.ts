@@ -11,6 +11,7 @@ import type {
 import {
   getCachedStoreWorkspacePortProbes,
   killWorkspacePort,
+  refuseWorkspacePortStop,
   scanWorkspacePortProbes
 } from '../../ports/workspace-port-ownership'
 import { skippedWorkspacePortScan } from '../../ports/local-workspace-port-scanner'
@@ -69,7 +70,7 @@ export function registerWorkspacePortIpcHandlers(
     async (_event, rawArgs?: unknown): Promise<WorkspacePortKillResult> => {
       const args = parseKillRequest(rawArgs)
       if (!args) {
-        return { ok: false, reason: 'Invalid process or port.' }
+        return refuseWorkspacePortStop('workspacePortInvalidTarget')
       }
       return killWorkspacePort(store, args)
     }

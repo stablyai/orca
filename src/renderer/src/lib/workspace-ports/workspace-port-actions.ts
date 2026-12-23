@@ -22,8 +22,7 @@ import {
 } from '@/lib/workspace/activation/worktree-activation'
 import { workspaceNavigationRequested } from '@/lib/workspace/activation/worktree-activation-outcome'
 import type { WorkspacePortGroup } from './workspace-port-groups'
-import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
-import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
+import { requestWorkspacePortKill } from './workspace-port-scan-client'
 import { startWorkspacePortScan } from './workspace-port-scan-requests'
 import {
   publishWorkspacePortScanForHost,
@@ -300,20 +299,5 @@ export async function killWorkspacePortForTarget(
   if (!target) {
     return { ok: false, reason: workspacePortTargetUnavailableReason() }
   }
-  if (target.kind === 'local') {
-    return window.api.workspacePorts.kill(args)
-  }
-  try {
-    return await callRuntimeRpc<WorkspacePortKillResult>(target, 'workspacePorts.kill', args, {
-      timeoutMs: 15_000
-    })
-  } catch (error) {
-    if (error instanceof RuntimeRpcCallError && error.code === 'method_not_found') {
-      return {
-        ok: false,
-        reason: 'The connected runtime does not support workspace port management yet.'
-      }
-    }
-    throw error
-  }
+  return requestWorkspacePortKill(target, args)
 }

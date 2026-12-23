@@ -59,6 +59,29 @@ export function hostCopyCodedText(
       return t('hostCopy.noMergeInProgress', HOST_COPY.noMergeInProgress)
     case 'rebaseStateChanged':
       return t('hostCopy.rebaseStateChanged', HOST_COPY.rebaseStateChanged)
+    case 'workspacePortInvalidTarget':
+      return t('hostCopy.workspacePortInvalidTarget', HOST_COPY.workspacePortInvalidTarget)
+    case 'workspacePortCannotStopSelf':
+      return t('hostCopy.workspacePortCannotStopSelf', HOST_COPY.workspacePortCannotStopSelf)
+    case 'workspacePortOwnershipTimeout':
+      return t('hostCopy.workspacePortOwnershipTimeout', HOST_COPY.workspacePortOwnershipTimeout)
+    case 'workspacePortNotListening':
+      return t('hostCopy.workspacePortNotListening', HOST_COPY.workspacePortNotListening)
+    case 'workspacePortLocalOwnedOnly':
+      return t('hostCopy.workspacePortLocalOwnedOnly', HOST_COPY.workspacePortLocalOwnedOnly)
+    case 'workspacePortOwnershipChanged':
+      return t('hostCopy.workspacePortOwnershipChanged', HOST_COPY.workspacePortOwnershipChanged)
+    case 'workspacePortStopFailed':
+      return t('hostCopy.workspacePortStopFailed', HOST_COPY.workspacePortStopFailed)
+    case 'workspacePortHostMismatch':
+      return t('hostCopy.workspacePortHostMismatch', HOST_COPY.workspacePortHostMismatch)
+    case 'workspacePortSshStopUnsupported':
+      return t(
+        'hostCopy.workspacePortSshStopUnsupported',
+        HOST_COPY.workspacePortSshStopUnsupported
+      )
+    case 'workspacePortNotOnServer':
+      return t('hostCopy.workspacePortNotOnServer', HOST_COPY.workspacePortNotOnServer)
     case undefined:
     default:
       return english

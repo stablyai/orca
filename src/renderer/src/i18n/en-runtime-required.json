@@ -3471,7 +3471,17 @@
     "skillSourceClaudePlugin": "Claude plugin {{plugin}}",
     "skillSourceClaudePlugins": "Claude plugins",
     "skillSourceRepo": "Repo {{name}}",
-    "transcriptUnavailable": "Transcript unavailable"
+    "transcriptUnavailable": "Transcript unavailable",
+    "workspacePortCannotStopSelf": "Orca cannot stop its own process.",
+    "workspacePortHostMismatch": "This port was found on a different host than the workspace runs on. Rescan first.",
+    "workspacePortInvalidTarget": "Invalid process or port.",
+    "workspacePortLocalOwnedOnly": "Only workspace-owned local processes can be stopped here.",
+    "workspacePortNotListening": "The port is no longer listening.",
+    "workspacePortNotOnServer": "This workspace does not run on this server.",
+    "workspacePortOwnershipChanged": "Workspace ownership changed. Rescan before stopping the process.",
+    "workspacePortOwnershipTimeout": "Port ownership verification timed out. Rescan and try again.",
+    "workspacePortSshStopUnsupported": "Stopping processes on an SSH host is not supported yet.",
+    "workspacePortStopFailed": "Failed to stop the process."
   },
   "jira": {
     "workspace": {

@@ -4855,7 +4855,8 @@
         }
       },
       "workspacePorts": {
-        "targetUnavailable": "此執行主機無法使用工作區連接埠。"
+        "targetUnavailable": "此執行主機無法使用工作區連接埠。",
+        "managementUnsupported": "目前連線的執行環境尚不支援管理工作區的連接埠。"
       }
     },
     "hooks": {
@@ -36439,7 +36440,17 @@
     "googleReadinessUnreachable": "無法連線至 Google。",
     "claudeUnrenderableContent": "Claude 傳送了 Orca 目前還無法顯示的內容",
     "commandNotStarted": "命令尚未開始執行。",
-    "piDialogTooLarge": "Pi 要求的對話方塊過大，或超過可同時開啟的對話方塊上限，因此 Orca 已將其取消。"
+    "piDialogTooLarge": "Pi 要求的對話方塊過大，或超過可同時開啟的對話方塊上限，因此 Orca 已將其取消。",
+    "workspacePortInvalidTarget": "行程或連接埠無效。",
+    "workspacePortCannotStopSelf": "Orca 無法停止自己的行程。",
+    "workspacePortOwnershipTimeout": "驗證連接埠歸屬逾時。請重新掃描後再試一次。",
+    "workspacePortNotListening": "此連接埠已停止監聽。",
+    "workspacePortLocalOwnedOnly": "這裡只能停止屬於工作區的本機行程。",
+    "workspacePortOwnershipChanged": "連接埠與工作區的對應關係已變更。請先重新掃描，再停止行程。",
+    "workspacePortStopFailed": "無法停止行程。",
+    "workspacePortHostMismatch": "掃描到此連接埠的主機與執行工作區的主機不同。請先重新掃描。",
+    "workspacePortSshStopUnsupported": "目前還不支援停止 SSH 主機上的行程。",
+    "workspacePortNotOnServer": "此工作區並非在這台伺服器上執行。"
   },
   "ports": {
     "relayedForwards": {

@@ -26,6 +26,17 @@ export const HOST_COPY = {
   gitAmInProgress: 'Finish or abort the git am in progress before committing.',
   noMergeInProgress: 'There is no merge in progress.',
   rebaseStateChanged: 'Rebase state changed while checking.',
+  workspacePortInvalidTarget: 'Invalid process or port.',
+  workspacePortCannotStopSelf: 'Orca cannot stop its own process.',
+  workspacePortOwnershipTimeout: 'Port ownership verification timed out. Rescan and try again.',
+  workspacePortNotListening: 'The port is no longer listening.',
+  workspacePortLocalOwnedOnly: 'Only workspace-owned local processes can be stopped here.',
+  workspacePortOwnershipChanged: 'Workspace ownership changed. Rescan before stopping the process.',
+  workspacePortStopFailed: 'Failed to stop the process.',
+  workspacePortHostMismatch:
+    'This port was found on a different host than the workspace runs on. Rescan first.',
+  workspacePortSshStopUnsupported: 'Stopping processes on an SSH host is not supported yet.',
+  workspacePortNotOnServer: 'This workspace does not run on this server.',
   ...ANTIGRAVITY_HOST_COPY,
   ...GOOGLE_HOST_COPY
 } as const
@@ -44,6 +55,9 @@ export type GitHostCopyCode = Extract<
   HostCopyCode,
   'gitAmInProgress' | 'noMergeInProgress' | 'rebaseStateChanged'
 >
+
+/** Orca's own refusals to stop a workspace port; the OS's message never carries a code. */
+export type WorkspacePortHostCopyCode = Extract<HostCopyCode, `workspacePort${string}`>
 
 /** A commit or merge result: `error` stays English for older readers and logs. */
 export type GitCommitOutcome = { success: boolean; error?: string; errorCode?: string }
