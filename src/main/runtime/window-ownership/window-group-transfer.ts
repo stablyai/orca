@@ -102,7 +102,12 @@ export async function executeTabsMove(
       return { ok: false, code: 'invalid_target' }
     }
   }
-  const front = layout.tabs.find((tab) => tab.id === params.tabIds[0])
+  const grabbed = params.tabIds[0]!
+  const shownId = params.asGroup
+    ? ports.layout.activeTabOfGroup?.(ws, groupOfTab(layout, grabbed)!)
+    : undefined
+  const front =
+    layout.tabs.find((tab) => tab.id === shownId) ?? layout.tabs.find((tab) => tab.id === grabbed)
   state.lockWorkspaces([ws])
   const windowKey = targetKey ?? randomUUID()
   let createdWindow = false
@@ -175,7 +180,7 @@ export async function executeTabsMove(
     if (!committed.ok) {
       return failMove(ctx, windowKey, createdWindow, committed.code)
     }
-    if (targetKey !== null && opts.cause === 'user') {
+    if (opts.cause === 'user') {
       showInFront(ctx, { hostId, workspaceKey }, receiver, front)
     }
     if (!state.frozenForQuit && state.claimsByWindow.has(receiver)) {

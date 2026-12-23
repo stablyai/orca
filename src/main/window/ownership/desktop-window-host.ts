@@ -197,6 +197,7 @@ export function createDesktopWindowHost(deps: DesktopWindowHostDeps): DesktopWin
           worktreeId,
           executionHostId: ref.hostId,
           ...(options?.tabId ? { tabId: options.tabId } : {}),
+          ...(options?.leafId ? { leafId: options.leafId } : {}),
           ...(options?.providesInitialSurface ? { providesInitialSurface: true } : {})
         })
       }
