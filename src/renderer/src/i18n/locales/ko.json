@@ -13526,11 +13526,6 @@
           "permissionsTitle": "로컬 앱을 사용하려면 설정을 완료하세요."
         },
         "WorkspaceDirectorySetting": {
-          "1a2b3c4d5e": "클라이언트 기본값",
-          "2b3c4d5e6f": "적용 대상",
-          "3c4d5e6f7a": "클라이언트 기본값 재정의",
-          "4d5e6f7a8b": "클라이언트 기본값 상속",
-          "5e6f7a8b9c": "재설정",
           "6f7a8b9cad": "프로젝트별로는 .orca/worktrees 같은 상대 경로를, 공유 폴더에는 절대 경로를 사용하세요."
         },
         "ProviderHostScopeControl": {
@@ -13548,8 +13543,6 @@
           "projectOnThisHost": "이 호스트의 프로젝트",
           "repositorySourceControlAi": "이 프로젝트는 변경할 때까지 이 기기의 소스 제어 AI 기본값을 상속합니다.",
           "agentLaunchDefaults": "선택한 호스트가 에이전트 기본값, 명령, 인수 및 실행 변수를 저장합니다.",
-          "hostOverride": "호스트 재정의",
-          "workspaceDirectory": "호스트에 자체 워크트리 디렉터리가 필요하기 전까지 클라이언트 기본값을 상속합니다.",
           "providerHost": "공급자 호스트",
           "providerAccounts": "각 통합을 관리하는 호스트가 자격 증명을 저장하고 계정을 확인합니다.",
           "hostCollectionProjectScopes": "명령 범위",
@@ -27047,6 +27040,16 @@
     },
     "threadsSplit": {
       "resize": "스레드 영역 높이 조절"
+    },
+    "hoverCard": {
+      "pullRequest": "PR {{reference}}",
+      "mergeRequest": "MR {{reference}}",
+      "issue": "이슈 {{reference}}",
+      "startedByAutomation": "자동화로 시작됨",
+      "startedBy": "시작: {{name}}",
+      "madeWithCli": "Orca CLI로 생성",
+      "stopPort": "중지",
+      "stopNamedPort": "{{name}} 중지"
     }
   },
   "editor": {
@@ -29735,6 +29738,7 @@
     "leaveDefault": "WSL은 다시 선택할 수 없습니다. 대신 각 프로젝트를 WSL 호스트에 추가할 수 있습니다. 기본값을 사용하는 프로젝트도 WSL에서 제외됩니다."
   },
   "wslDriveUnc": {
+    "chatsBusy": "이 프로젝트의 일부 채팅이 작업 중입니다. 끝날 때까지 기다리거나 중지한 다음 다시 시도하세요.",
     "label": "위치",
     "description": "Orca가 이 프로젝트를 WSL을 통해 엽니다. 대신 {{drivePath}}에서 여세요. Git이 Windows에서 실행되어 훨씬 빠르고, 터미널과 에이전트는 {{distro}}에 그대로 남습니다.",
     "convert": "{{drivePath}}에서 열기",
@@ -30270,6 +30274,10 @@
       "done": "완료"
     },
     "blocker": {
+      "chatWorking": "채팅이 작업 중이거나 답변을 기다리고 있습니다",
+      "chatWorkingNamed": "작업 중이거나 답변을 기다리는 채팅: {{names}}",
+      "chatUnverifiable": "Orca가 지금 채팅을 확인할 수 없습니다",
+      "chatUnverifiableNamed": "Orca가 지금 이 채팅을 확인할 수 없습니다: {{names}}",
       "agentWorkingOne": "에이전트가 작업 중이거나 응답을 기다리고 있습니다",
       "agentWorkingMany": "에이전트 {{n}}개가 작업 중이거나 응답을 기다리고 있습니다",
       "processRunningOne": "터미널에서 프로그램이 실행 중입니다",
@@ -30286,6 +30294,7 @@
       "scrollbackTooLargeMany": "터미널 {{n}}개의 출력 기록이 너무 많아 이동할 수 없습니다"
     },
     "blockerHint": {
+      "chatWorking": "끝날 때까지 기다리거나 채팅에서 중지한 다음 다시 확인하세요.",
       "agentWorking": "완료될 때까지 기다리거나 해당 터미널에서 중지한 후 다시 확인하세요.",
       "processRunning": "프로그램(예: 개발 서버나 편집기)을 중지한 후 다시 확인하세요.",
       "agentNotResumable": "해당 터미널에서 에이전트를 종료한 후 다시 확인하세요.",
@@ -30309,6 +30318,8 @@
       "title": "이동을 완료하려면 다시 로드하세요"
     },
     "orchestrator": {
+      "chatNotOpened": "Orca가 해당 채팅을 열 수 없습니다. 다시 확인하여 새로 고치세요.",
+      "showChat": "채팅 표시",
       "showTerminal": "터미널 표시",
       "moveAgain": "다시 이동",
       "move": "이동",
@@ -31103,7 +31114,6 @@
       "hideBotWorkspaces": "봇 워크스페이스 숨기기",
       "hideBotWorkspacesAria": "봇이 만들거나 넘겨받은 워크스페이스를 프로젝트가 아닌 봇 아래에만 표시",
       "madeBy": "{{name}}이(가) 만듦",
-      "botHeader": "봇",
       "moveToProject": "프로젝트로 이동",
       "heading": "워크스페이스 · {{total}}"
     },
