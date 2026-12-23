@@ -28,7 +28,7 @@ export type GrokCliCommandOptions = {
   platform?: NodeJS.Platform
 }
 
-export type GrokCapabilities = { usage: boolean; sessions: boolean }
+export type GrokCapabilities = { usage: boolean; sessions: boolean; models: boolean }
 
 type CachedGrokBinary = {
   program: string
@@ -165,7 +165,8 @@ export async function resolveGrokBinary(
   const helpOutput = `${help.stdout}\n${help.stderr}`
   const capabilities: GrokCapabilities = {
     usage: grokHelpListsSubcommand(helpOutput, 'usage'),
-    sessions: grokHelpListsSubcommand(helpOutput, 'sessions')
+    sessions: grokHelpListsSubcommand(helpOutput, 'sessions'),
+    models: grokHelpListsSubcommand(helpOutput, 'models')
   }
   if (!custom) {
     const info = await stat(program).catch(() => null)

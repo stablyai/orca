@@ -4,6 +4,7 @@ import type {
   GitHubAssignableUser,
   GitHubPRFileViewedState
 } from '../../../../shared/github/pull-requests/pull-request-types'
+import type { GitHubWorkItem } from '../../../../shared/github/work-items/work-item-types'
 import { extractExecError } from '../../../git/command-runner/process-capture/exec-error'
 import { ghExecFileAsync } from '../../../git/command-runner/hosted-cli/gh-exec-file'
 import {
@@ -26,6 +27,7 @@ function detailContextQuery(includeContext: boolean): string {
       participants(first: 100) {
         nodes { login avatarUrl(size: 48) ... on User { name } }
       }
+      latestOpinionatedReviews(first: 100) { nodes { state author { login } } }
     }`
     : ''
   return `query($owner: String!, $repo: String!, $number: Int!, $after: String) {
@@ -66,6 +68,13 @@ const participantsSchema = lazyZodSchema(() =>
     )
   })
 )
+const opinionatedReviewsSchema = lazyZodSchema(() =>
+  z.object({
+    nodes: z.array(
+      z.object({ state: z.string(), author: z.object({ login: z.string() }).nullable() }).nullable()
+    )
+  })
+)
 const metadataSchema = lazyZodSchema(() =>
   z.object({
     body: z.string(),
@@ -97,6 +106,8 @@ export type PRFileViewedStatesResult = {
 type PRDetailContext = {
   participants: GitHubAssignableUser[]
   viewedStates: PRFileViewedStatesResult | null
+  /** Approvals and change requests GitHub still counts, by reviewer login. */
+  standingVerdicts?: Map<string, string>
   metadata?: PRDetailMetadata
   /** The body has attachments, whose URLs only the REST read's rendered body carries. */
   needsRenderedBody?: boolean
@@ -177,6 +188,16 @@ async function readPRDetailContext(
             user?.login ? [{ ...user, name: user.name ?? null }] : []
           )
         }
+        const reviews = opinionatedReviewsSchema.safeParse(pr?.latestOpinionatedReviews)
+        if (reviews.success && !sourceFailed(envelope, 'pullRequest', 'latestOpinionatedReviews')) {
+          result.standingVerdicts = new Map(
+            reviews.data.nodes.flatMap((review) =>
+              review?.author && ['APPROVED', 'CHANGES_REQUESTED'].includes(review.state)
+                ? [[review.author.login, review.state] as const]
+                : []
+            )
+          )
+        }
         const metadata = metadataSchema.safeParse(pr)
         if (
           metadata.success &&
@@ -238,7 +259,26 @@ export async function getPRDetailContext(
   return {
     participants,
     viewedStates: context.viewedStates ?? null,
+    standingVerdicts: context.standingVerdicts,
     metadata: context.metadata,
     needsRenderedBody: context.needsRenderedBody
+  }
+}
+
+/** GitHub's latest review can be a comment left after a verdict that still counts. */
+export function withStandingReviewVerdicts<T extends Pick<GitHubWorkItem, 'latestReviews'>>(
+  item: T,
+  verdicts: Map<string, string> | undefined
+): T {
+  if (!verdicts?.size || !item.latestReviews) {
+    return item
+  }
+  return {
+    ...item,
+    latestReviews: item.latestReviews.map((review) =>
+      review.state === 'COMMENTED'
+        ? { ...review, state: verdicts.get(review.login) ?? review.state }
+        : review
+    )
   }
 }

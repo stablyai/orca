@@ -2,25 +2,27 @@ import {
   orchestrationMailNotice,
   type AgentMessageSource
 } from '../../../shared/agent-session/journal/agent-session-message-source'
+import { isBotGroupMemberSession } from '../../../shared/bots/bot-group'
 import type Database from '../../sqlite/sync-database'
 import type {
   JournalQueuePauseMarks,
-  JournalQueueReopenCause,
   JournalReopenFloor
 } from './queued-messages/queued-message-pause-marks'
 import {
   createQueuePauseContext,
   failureHoldsMail,
   failedQueueTurnSequence,
+  roomPostWaits,
   type QueuePauseContext,
   type QueuePauseFacts
 } from './queued-messages/queued-message-pause'
 import { JOURNAL_SQL_ACCEPTED_INPUT_COLUMNS } from './journal-sql-accepted-inputs'
 import type { SqliteRow } from '../../sqlite/sqlite-statement'
 import { readJournalDomainQueueFailure } from './journal-domain-queue-failures'
-import { invalidateJournalDomainQueue } from './journal-domain-queue-revision'
+import { writeJournalDomainQueueReopenMark } from './journal-domain-queue-reopen-mark'
 import { JournalSqlScope } from './journal-sql-scope'
 import { JournalSqlStatusContext } from './journal-sql-status-context'
+import { hasPendingJournalSubmission } from './journal-sql-usage-limit-lookup'
 import {
   readJournalSqlTurnUsageLimit,
   readJournalSqlUsageLimitCut
@@ -77,7 +79,7 @@ export function readJournalDomainQueuePauseContext(
     db
       .prepare(`SELECT queue_latest_stop_json, queue_manual_stop_json,
     queue_resumed_sequence, queue_reopened_sequence, queue_held_sequence,queue_mail_held_sequence,
-    queue_restart_released_sequence, queue_clear_sequence,
+    queue_lost_held_json,queue_restart_released_sequence, queue_clear_sequence,
     queue_clear_operation_id, queue_clear_lifted, ${JOURNAL_SQL_ACCEPTED_INPUT_COLUMNS}
     FROM journal_chat_state head
     WHERE session_id=? AND epoch=?`)
@@ -128,11 +130,15 @@ export function readJournalDomainQueuePauseContext(
       marks,
       ...accepted,
       mailHeldSequence: Number(head.queue_mail_held_sequence ?? 0),
+      ...(head.queue_lost_held_json
+        ? { lostHeld: JSON.parse(String(head.queue_lost_held_json)) }
+        : {}),
       latestPersonAcceptedTurnSequence: accepted.latestPersonAcceptedSequence,
       failedAt,
       ...(failedQueueTurnSequence(failedAt, marks.resumedSequence) && turnItemId !== null
         ? failedTurnLimitFacts(db, target, turnItemId, commandTurn, releasedMailTurn)
         : {}),
+      roomSeat: isBotGroupMemberSession(target.sessionId),
       reopenFloor
     },
     clearMembers
@@ -147,7 +153,9 @@ function failedTurnLimitFacts(
   turnItemId: string,
   commandTurn: boolean,
   releasedMailTurn?: string
-): Pick<QueuePauseFacts, 'failedAtUsageLimit' | 'limitAwaitsContinue'> & { released?: true } {
+): Pick<QueuePauseFacts, 'failedAtUsageLimit' | 'limitAwaitsContinue' | 'limitCarriesOn'> & {
+  released?: true
+} {
   const status = new JournalSqlStatusContext(
     new JournalSqlScope(db, target.sessionId, target.epoch)
   )
@@ -155,7 +163,8 @@ function failedTurnLimitFacts(
   if (!limit) {
     return { failedAtUsageLimit: false, limitAwaitsContinue: false }
   }
-  const cut = commandTurn ? readJournalSqlUsageLimitCut(status) : null
+  const seat = isBotGroupMemberSession(target.sessionId)
+  const cut = commandTurn || seat ? readJournalSqlUsageLimitCut(status) : null
   // A command may have hit a later limit than the request the host released.
   const released = commandTurn
     ? !!cut && cut.turnItemId === releasedMailTurn && cut.resetsAt === limit.resetsAt
@@ -163,6 +172,7 @@ function failedTurnLimitFacts(
   return {
     failedAtUsageLimit: true,
     limitAwaitsContinue: !released && (!commandTurn || !!cut),
+    limitCarriesOn: cut?.resetsAt !== undefined || (seat && hasPendingJournalSubmission(status, 0)),
     ...(released ? { released: true } : {})
   }
 }
@@ -226,33 +236,6 @@ export function extendDraftMailHold(
   }
 }
 
-/** The command appends its own reopen event before the admission event. Every cause raises the
- *  reopen boundary, which older builds read; a close or split also raises the held one, which a
- *  restart release never lifts. */
-export function writeJournalDomainQueueReopenMark(
-  db: Database.Database,
-  target: Target,
-  sequence: number,
-  since: number,
-  cause: JournalQueueReopenCause
-): void {
-  if (!db.isTransaction) {
-    throw new Error('journal queue reopen requires its writer transaction')
-  }
-  const start = since > 0 && since <= sequence ? since : sequence
-  const held = cause === 'restart' ? 0 : start
-  const changed = db
-    .prepare(`UPDATE journal_chat_state
-    SET queue_reopened_sequence=MAX(queue_reopened_sequence,?),
-      queue_held_sequence=MAX(queue_held_sequence,?),
-      queue_mail_held_sequence=MAX(queue_mail_held_sequence,?) WHERE session_id=? AND epoch=?`)
-    .run(start, held, cause === 'mail' ? start : 0, target.sessionId, target.epoch)
-  if (Number(changed.changes) !== 1) {
-    throw new Error('journal queue reopen targets a retired chat epoch')
-  }
-  invalidateJournalDomainQueue(db, target, sequence)
-}
-
 export function journalFailureHoldsMail(
   db: Database.Database,
   target: Target,
@@ -266,4 +249,24 @@ export function journalFailureHoldsMail(
     [],
     mailNotice ? facts.releasedMailTurn : undefined
   ).pauses.some(failureHoldsMail)
+}
+
+/** Whether a group seat's new post waits behind an answer Orca is about to carry on. */
+export function journalRoomPostWaits(
+  db: Database.Database,
+  target: Target,
+  facts: { reopenFloor?: JournalReopenFloor | null; releasedMailTurn?: string }
+): boolean {
+  return (
+    isBotGroupMemberSession(target.sessionId) &&
+    roomPostWaits(
+      readJournalDomainQueuePauseContext(
+        db,
+        target,
+        facts.reopenFloor ?? null,
+        [],
+        facts.releasedMailTurn
+      )
+    )
+  )
 }

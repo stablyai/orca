@@ -100,6 +100,13 @@ export type NativeChatNoticeLook =
   | { kind: 'auto-review-denied'; agent: 'Codex'; denial: CodexAutoReviewDenial }
   /** A pi-goal extension lifecycle/continuation update, collapsed to one line with full goal details. */
   | { kind: 'pi-goal-event'; event: PiGoalEventDetails | null }
+  /** Codex's own configuration or deprecation notice, collapsed behind a summary. */
+  | {
+      kind: 'codex-notice'
+      label: 'configuration' | 'deprecation'
+      agent: 'Codex'
+      tone: NativeChatNoticeTone
+    }
   /** A boxed line with its icon when it has a tone; plain text when it has none. */
   | { kind: 'line'; tone: NativeChatNoticeTone | null }
 
@@ -218,6 +225,12 @@ export function nativeChatNoticeLook(
     const denial = readCodexAutoReviewDenialFrame(frame)
     if (denial) {
       return { kind: 'auto-review-denied', agent: 'Codex', denial }
+    }
+    if (frame?.provider === 'codex' && frame.kind === 'notification:configWarning') {
+      return { kind: 'codex-notice', label: 'configuration', agent: 'Codex', tone: 'warning' }
+    }
+    if (frame?.provider === 'codex' && frame.kind === 'notification:deprecationNotice') {
+      return { kind: 'codex-notice', label: 'deprecation', agent: 'Codex', tone: 'notice' }
     }
     if (frame?.provider === 'codex' && frame.kind === 'notification:guardianWarning') {
       // Codex also reports approvals here; its own TUI hides them by this prefix.
