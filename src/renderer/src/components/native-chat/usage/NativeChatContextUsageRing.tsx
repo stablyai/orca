@@ -145,9 +145,12 @@ function ContextUsageRowList({
 
 /** Composer ring for context-window usage; hover, click, tap, or Enter shows the provider's breakdown. */
 export function NativeChatContextUsageRing({
-  usage
+  usage,
+  onCompact
 }: {
   usage: NativeChatContextUsageSummary
+  /** Runs the chat's `/compact`; absent where it has none to run. */
+  onCompact?: () => void
 }): React.JSX.Element {
   const t = useTranslate()
   const { filled, critical, tokens } = contextUsageRingReadout(usage)
@@ -199,6 +202,7 @@ export function NativeChatContextUsageRing({
               // Open, never toggle: a hover already opened it, and a click must not close it.
               event.preventDefault()
               setOpen(true)
+              onCompact?.()
             }}
           >
             <svg
