@@ -73,7 +73,11 @@ it.each(['all sessions', 'project sessions'])(
         ])}\n`
       )
       expect(await list()).toEqual(['Active conversation'])
-      await appendFile(transcript, `${jsonLines([{ ...userTurn, timestamp }])}\n`)
+      const assistantOutput = { type: 'assistant', message: { content: 'x'.repeat(80 * 1024) } }
+      await appendFile(transcript, `${jsonLines([assistantOutput, { ...userTurn, timestamp }])}\n`)
+      expect(await list()).toEqual(['A real prompt', 'Active conversation'])
+
+      await appendFile(transcript, `${jsonLines([assistantOutput])}\n`)
       expect(await list()).toEqual(['A real prompt', 'Active conversation'])
     } finally {
       await rm(root, { recursive: true, force: true })

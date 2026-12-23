@@ -1,5 +1,9 @@
 import { basename, dirname, extname, join } from 'node:path'
+import { createInterface } from 'node:readline'
+import { isWslUncPath } from '../../../../shared/file-access/wsl-paths'
+import { readNodeFileWithinLimit } from '../../../../shared/file-content/node-bounded-file-reader'
 import {
+  openTranscriptReadStream,
   readTranscriptSlice,
   wslGatedLstat,
   wslGatedReaddir
@@ -11,7 +15,6 @@ import { claudeProjectBuckets } from './claude-project-dir-encoding'
 
 const CLAUDE_SESSION_UUID = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i
 const ARCHIVE_MARKER_BYTES = 4096
-const PROMPT_WINDOW_BYTES = 64 * 1024
 const LEGACY_NON_PROMPT = /^(?:<[a-z][\w-]*[\s>]|\[Request interrupted by user[^\]]*\])/
 
 /**
@@ -28,16 +31,14 @@ export async function isClaudeJournalRowArchived(
     return false
   }
   const fileName = `${row.nativeId}.jsonl`
-  // A transcript that exists settles the row, so only a missing one needs the relocation search.
-  const verdictAt = async (path: string): Promise<'archived' | 'active' | 'missing'> => {
+  const verdictAt = async (bucket: string): Promise<'archived' | 'active' | 'missing'> => {
+    const path = join(bucket, fileName)
     try {
       const stats = await wslGatedLstat(path, 'scan', signal)
-      if (!stats.isFile()) {
+      if (!stats.isFile() || !(await wslGatedLstat(bucket, 'scan', signal)).isDirectory()) {
         return 'missing'
       }
-      return (await isClaudeSessionArchived({ path, sizeBytes: stats.size }, signal))
-        ? 'archived'
-        : 'active'
+      return (await isClaudeSessionArchived({ path }, signal)) ? 'archived' : 'active'
     } catch {
       // A missing or unreadable transcript leaves the row visible, as discovery does.
       return 'missing'
@@ -47,7 +48,7 @@ export async function isClaudeJournalRowArchived(
   let archivedCopy = false
   for (const rootDir of projectRootDirs) {
     for (const bucket of row.cwd ? claudeProjectBuckets(row.cwd) : []) {
-      const verdict = await verdictAt(join(rootDir, bucket, fileName))
+      const verdict = await verdictAt(join(rootDir, bucket))
       if (verdict === 'active') {
         return false
       }
@@ -61,7 +62,7 @@ export async function isClaudeJournalRowArchived(
         if (!entry.isDirectory()) {
           continue
         }
-        const verdict = await verdictAt(join(rootDir, entry.name, fileName))
+        const verdict = await verdictAt(join(rootDir, entry.name))
         if (verdict === 'active') {
           return false
         }
@@ -83,19 +84,33 @@ export async function isClaudeSessionArchived(
     return false
   }
   // Claude writes this beside the JSONL, so check anew even when the transcript stat was cached.
-  const marker = join(dirname(file.path), id, 'archived.json')
+  const sidecar = join(dirname(file.path), id)
+  const marker = join(sidecar, 'archived.json')
   try {
     const stats = await wslGatedLstat(marker, 'scan', signal)
-    if (!stats.isFile() || stats.size > ARCHIVE_MARKER_BYTES) {
+    if (
+      !stats.isFile() ||
+      stats.size > ARCHIVE_MARKER_BYTES ||
+      !(await wslGatedLstat(sidecar, 'scan', signal)).isDirectory()
+    ) {
       return false
     }
-    const bytes = await readTranscriptSlice(marker, 0, ARCHIVE_MARKER_BYTES + 1, 'scan', signal)
+    const bytes = isWslUncPath(marker)
+      ? await readTranscriptSlice(marker, 0, ARCHIVE_MARKER_BYTES + 1, 'scan', signal)
+      : (
+          await readNodeFileWithinLimit(marker, ARCHIVE_MARKER_BYTES, {
+            regularFileOnly: true,
+            signal
+          })
+        ).buffer
     const archive = bytes.length <= ARCHIVE_MARKER_BYTES ? parseJsonObject(bytes.toString()) : null
     if (archive?.archived !== true || typeof archive.at !== 'string') {
       return false
     }
     const archivedAt = Date.parse(archive.at)
-    return Number.isFinite(archivedAt) && !(await hasLaterClaudePrompt(file, archivedAt, signal))
+    return (
+      Number.isFinite(archivedAt) && !(await hasLaterClaudePrompt(file.path, archivedAt, signal))
+    )
   } catch {
     // Discovery handles cancellation when it consumes the file or batch.
     return false
@@ -103,62 +118,59 @@ export async function isClaudeSessionArchived(
 }
 
 async function hasLaterClaudePrompt(
-  file: Pick<FileWithMtime, 'path' | 'sizeBytes'>,
+  path: string,
   archivedAt: number,
   signal?: AbortSignal
 ): Promise<boolean> {
-  // Like Claude's session reader, inspect bounded transcript ends only for marked sessions.
-  const head = await readTranscriptSlice(file.path, 0, PROMPT_WINDOW_BYTES, 'scan', signal)
-  if (containsLaterPrompt(head, archivedAt)) {
-    return true
-  }
-  const tailOffset = (file.sizeBytes ?? 0) - PROMPT_WINDOW_BYTES
-  if (tailOffset <= 0) {
+  const input = openTranscriptReadStream(path, { encoding: 'utf8' }, 'scan', signal)
+  const lines = createInterface({ input, crlfDelay: Infinity })
+  try {
+    for await (const line of lines) {
+      if (isLaterClaudePrompt(line, archivedAt)) {
+        return true
+      }
+    }
     return false
+  } finally {
+    lines.close()
+    input.destroy()
   }
-  const tail = await readTranscriptSlice(file.path, tailOffset, PROMPT_WINDOW_BYTES, 'scan', signal)
-  return containsLaterPrompt(tail, archivedAt)
 }
 
-function containsLaterPrompt(bytes: Buffer, archivedAt: number): boolean {
-  return bytes
-    .toString()
-    .split('\n')
-    .some((line) => {
-      if (!line.includes('"user"') && !line.includes('"queued_command"')) {
-        return false
-      }
-      const row = parseJsonObject(line)
-      if (
-        typeof row?.timestamp !== 'string' ||
-        !(Date.parse(row.timestamp) > archivedAt) ||
-        row.isSidechain === true
-      ) {
-        return false
-      }
-      if (row.type === 'attachment') {
-        const attachment = asRecord(row.attachment)
-        return (
-          attachment?.type === 'queued_command' &&
-          attachment.isMeta !== true &&
-          isClaudePrompt(attachment.prompt, attachment.origin)
-        )
-      }
-      return (
-        row.type === 'user' &&
-        row.isMeta !== true &&
-        row.isCompactSummary !== true &&
-        row.isVirtual !== true &&
-        row.isVisibleInTranscriptOnly !== true &&
-        row.textNotTyped !== true &&
-        row.handedOff !== true &&
-        row.toolUseResult === undefined &&
-        row.wakeupSource === undefined &&
-        row.scheduledTaskId === undefined &&
-        (row.turnOrigin === undefined || row.turnOrigin === 'human') &&
-        isClaudePrompt(asRecord(row.message)?.content, row.origin)
-      )
-    })
+function isLaterClaudePrompt(line: string, archivedAt: number): boolean {
+  if (!line.includes('"user"') && !line.includes('"queued_command"')) {
+    return false
+  }
+  const row = parseJsonObject(line)
+  if (
+    typeof row?.timestamp !== 'string' ||
+    !(Date.parse(row.timestamp) > archivedAt) ||
+    row.isSidechain === true
+  ) {
+    return false
+  }
+  if (row.type === 'attachment') {
+    const attachment = asRecord(row.attachment)
+    return (
+      attachment?.type === 'queued_command' &&
+      attachment.isMeta !== true &&
+      isClaudePrompt(attachment.prompt, attachment.origin)
+    )
+  }
+  return (
+    row.type === 'user' &&
+    row.isMeta !== true &&
+    row.isCompactSummary !== true &&
+    row.isVirtual !== true &&
+    row.isVisibleInTranscriptOnly !== true &&
+    row.textNotTyped !== true &&
+    row.handedOff !== true &&
+    row.toolUseResult === undefined &&
+    row.wakeupSource === undefined &&
+    row.scheduledTaskId === undefined &&
+    (row.turnOrigin === undefined || row.turnOrigin === 'human') &&
+    isClaudePrompt(asRecord(row.message)?.content, row.origin)
+  )
 }
 
 function isClaudePrompt(content: unknown, origin: unknown): boolean {

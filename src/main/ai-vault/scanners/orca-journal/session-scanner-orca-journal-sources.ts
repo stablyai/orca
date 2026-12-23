@@ -123,31 +123,9 @@ export async function orcaJournalDiscoveries(
   const antigravityConversationIdSets = nativeDiscoveries.flatMap((discovery) =>
     discovery.antigravityConversationIds ? [discovery.antigravityConversationIds] : []
   )
-  // Full-text indexing does not opt in, so it keeps skipping the archive lookup entirely.
-  const archivedClaudeRows = new Set<string>()
-  if (excludeArchivedClaude) {
-    const claudeProjectRoots = claudeProjectsRootDirs({
-      claudeProjectsDir: options.claudeProjectsDir,
-      wslHomeDirs: options.wslHomeDirs,
-      claudeProfileProjectsDirs: options.claudeProfileProjectsDirs
-    })
-    for (const sessionId of await mapWithConcurrency(rawRows, 4, async (row) =>
-      row.agent === 'claude' &&
-      (await isClaudeJournalRowArchived(row, claudeProjectRoots, options.signal))
-        ? row.sessionId
-        : null
-    )) {
-      if (sessionId !== null) {
-        archivedClaudeRows.add(sessionId)
-      }
-    }
-  }
-  const rows = rawRows.filter((row) => {
+  const uncoveredRows = rawRows.filter((row) => {
     const matchesScope = inScope ? inScope(row.cwd, dbPath) : false
     if (scopeOnly && !matchesScope) {
-      return false
-    }
-    if (archivedClaudeRows.has(row.sessionId)) {
       return false
     }
     const primary = JOURNAL_PRIMARY_AGENTS.has(row.agent)
@@ -165,6 +143,27 @@ export async function orcaJournalDiscoveries(
       nativePathsCoverSession(indexByAgent.get(agent), row.nativeId)
     )
   })
+
+  // Full-text indexing does not opt in, so it keeps skipping the archive lookup entirely.
+  const archivedClaudeRows = new Set<string>()
+  if (excludeArchivedClaude) {
+    const claudeProjectRoots = claudeProjectsRootDirs({
+      claudeProjectsDir: options.claudeProjectsDir,
+      wslHomeDirs: options.wslHomeDirs,
+      claudeProfileProjectsDirs: options.claudeProfileProjectsDirs
+    })
+    for (const sessionId of await mapWithConcurrency(uncoveredRows, 4, async (row) =>
+      row.agent === 'claude' &&
+      (await isClaudeJournalRowArchived(row, claudeProjectRoots, options.signal))
+        ? row.sessionId
+        : null
+    )) {
+      if (sessionId !== null) {
+        archivedClaudeRows.add(sessionId)
+      }
+    }
+  }
+  const rows = uncoveredRows.filter((row) => !archivedClaudeRows.has(row.sessionId))
 
   const byAgent = new Map<AiVaultAgent, OrcaJournalDiscoveryRow[]>()
   for (const row of rows) {
